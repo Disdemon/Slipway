@@ -11,6 +11,7 @@ later record supersedes an earlier one instead.
 | [003](0003-running-workloads-with-docker.md) | Running workloads with the Docker Engine API | Accepted |
 | [004](0004-postgres-state-projects-and-placement.md) | Postgres state, projects and placement | Accepted |
 | [005](0005-edge-proxy-and-tls.md) | Edge proxy, domains and automatic HTTPS | Accepted |
+| [006](0006-health-gated-deploys-and-rollback.md) | Health-gated deploys and rollback | Accepted |
 
 ## Template
 

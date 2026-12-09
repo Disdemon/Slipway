@@ -32,6 +32,8 @@ type ControlPlane interface {
 	PutService(ctx context.Context, project string, spec workload.Spec, opts state.ServiceOptions) (controlplane.ServiceView, error)
 	DeleteService(ctx context.Context, project, name string) error
 	ListServices(ctx context.Context, project string) ([]controlplane.ServiceView, error)
+	ListDeploys(ctx context.Context, project, name string) ([]state.Deploy, error)
+	Rollback(ctx context.Context, project, name string, to int) (controlplane.ServiceView, error)
 }
 
 // NewHandler returns the HTTP handler for the slipd API.
@@ -50,6 +52,8 @@ func NewHandler(cp ControlPlane, log *slog.Logger) http.Handler {
 	mux.HandleFunc("GET /api/v1/projects/{project}/services", s.listServices)
 	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}", s.putService)
 	mux.HandleFunc("DELETE /api/v1/projects/{project}/services/{name}", s.deleteService)
+	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/deploys", s.listDeploys)
+	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/rollback", s.rollback)
 	return mux
 }
 
@@ -199,6 +203,39 @@ func (s *server) deleteService(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *server) listDeploys(w http.ResponseWriter, r *http.Request) {
+	deploys, err := s.cp.ListDeploys(r.Context(), r.PathValue("project"), r.PathValue("name"))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"deploys": deploys})
+}
+
+// RollbackRequest is the optional body of POST .../services/{name}/rollback.
+// To is the deploy to return to; 0 or no body means the newest deploy that
+// succeeded before the latest one.
+type RollbackRequest struct {
+	To int `json:"to,omitempty"`
+}
+
+func (s *server) rollback(w http.ResponseWriter, r *http.Request) {
+	var req RollbackRequest
+	if r.ContentLength != 0 && !decodeStrict(w, r, &req, 1<<10) {
+		return
+	}
+	if req.To < 0 {
+		writeError(w, http.StatusBadRequest, "to must be a deploy number")
+		return
+	}
+	svc, err := s.cp.Rollback(r.Context(), r.PathValue("project"), r.PathValue("name"), req.To)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, svc)
 }
 
 // decodeStrict decodes a JSON body that may not have unknown fields. It

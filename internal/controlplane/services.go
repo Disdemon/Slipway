@@ -66,7 +66,9 @@ func desiredState(node state.Node, services []state.Service, acmeEmail string) *
 	}
 	for _, svc := range services {
 		w := svc.Workload()
-		doc.Workloads = append(doc.Workloads, w.Proto())
+		pw := w.Proto()
+		pw.Deploy = uint64(svc.Deploy.Number)
+		doc.Workloads = append(doc.Workloads, pw)
 		for _, d := range svc.Domains {
 			doc.Routes = append(doc.Routes, &agentv1.Route{Domain: d.Host, Workload: w.Name, Port: uint32(d.Port)})
 		}

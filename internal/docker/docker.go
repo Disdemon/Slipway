@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -230,6 +231,51 @@ func (c *Client) CreateContainer(ctx context.Context, name string, cfg Container
 		return "", fmt.Errorf("create container %s: %w", name, err)
 	}
 	return out.ID, nil
+}
+
+// ContainerDetails is a container as Docker inspects it.
+type ContainerDetails struct {
+	ID    string `json:"Id"`
+	Name  string `json:"Name"`
+	State struct {
+		Status     string `json:"Status"`
+		Running    bool   `json:"Running"`
+		Restarting bool   `json:"Restarting"`
+		ExitCode   int    `json:"ExitCode"`
+		Error      string `json:"Error"`
+	} `json:"State"`
+	RestartCount    int `json:"RestartCount"`
+	NetworkSettings struct {
+		Networks map[string]struct {
+			IPAddress string `json:"IPAddress"`
+		} `json:"Networks"`
+	} `json:"NetworkSettings"`
+}
+
+// IP returns the container's address on a network, or on any network if
+// that one is empty or not attached.
+func (d ContainerDetails) IP(network string) string {
+	if n, ok := d.NetworkSettings.Networks[network]; ok && n.IPAddress != "" {
+		return n.IPAddress
+	}
+	names := make([]string, 0, len(d.NetworkSettings.Networks))
+	for name := range d.NetworkSettings.Networks {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		if ip := d.NetworkSettings.Networks[name].IPAddress; ip != "" {
+			return ip
+		}
+	}
+	return ""
+}
+
+// InspectContainer returns a container's state and addresses.
+func (c *Client) InspectContainer(ctx context.Context, id string) (ContainerDetails, error) {
+	var out ContainerDetails
+	err := c.do(ctx, http.MethodGet, "/containers/"+url.PathEscape(id)+"/json", nil, nil, &out)
+	return out, err
 }
 
 // StartContainer starts a container. Starting a running one is not an error.

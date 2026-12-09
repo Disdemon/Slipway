@@ -141,7 +141,12 @@ func TestProxyAgainstRealDocker(t *testing.T) {
 // serves the test page; the certificate may take a moment.
 func expectPage(ctx context.Context, t *testing.T, port int, domain string) {
 	t.Helper()
-	c := &http.Client{
+	expectBody(ctx, t, port, domain, "hello-slipway")
+}
+
+// edgeClient talks HTTPS to the proxy on port, whatever the URL's host.
+func edgeClient(port int, domain string) *http.Client {
+	return &http.Client{
 		Timeout: 5 * time.Second,
 		Transport: &http.Transport{
 			// The certificate comes from Caddy's own CA for .localhost names.
@@ -152,6 +157,12 @@ func expectPage(ctx context.Context, t *testing.T, port int, domain string) {
 			},
 		},
 	}
+}
+
+// expectBody fetches https://domain/ until it answers want.
+func expectBody(ctx context.Context, t *testing.T, port int, domain, want string) {
+	t.Helper()
+	c := edgeClient(port, domain)
 	deadline := time.Now().Add(90 * time.Second)
 	var last string
 	for time.Now().Before(deadline) {
@@ -159,7 +170,7 @@ func expectPage(ctx context.Context, t *testing.T, port int, domain string) {
 		if err == nil {
 			body, _ := io.ReadAll(resp.Body)
 			resp.Body.Close()
-			if resp.StatusCode == http.StatusOK && strings.TrimSpace(string(body)) == "hello-slipway" {
+			if resp.StatusCode == http.StatusOK && strings.TrimSpace(string(body)) == want {
 				return
 			}
 			last = fmt.Sprintf("%s: %q", resp.Status, body)
@@ -172,7 +183,7 @@ func expectPage(ctx context.Context, t *testing.T, port int, domain string) {
 		case <-time.After(500 * time.Millisecond):
 		}
 	}
-	t.Fatalf("https://%s never served the page; last: %s", domain, last)
+	t.Fatalf("https://%s never answered %q; last: %s", domain, want, last)
 }
 
 func freePort(t *testing.T) int {

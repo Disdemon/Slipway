@@ -27,6 +27,27 @@ type fakeControlPlane struct {
 	setPinned     string
 	setDomains    []state.Domain
 	listedProject string
+	rolledBackTo  int
+}
+
+func (f *fakeControlPlane) ListDeploys(_ context.Context, project, name string) ([]state.Deploy, error) {
+	if project != "default" || name != "web" {
+		return nil, controlplane.ErrNotFound
+	}
+	return []state.Deploy{{DeploySummary: state.DeploySummary{Number: 2, Status: state.DeployFailed, Message: "health check did not pass"},
+		Spec: workload.Spec{Name: "web", Image: "nginx:1.27"}}}, nil
+}
+
+func (f *fakeControlPlane) Rollback(_ context.Context, project, name string, to int) (controlplane.ServiceView, error) {
+	if project != "default" || name != "web" {
+		return controlplane.ServiceView{}, controlplane.ErrNotFound
+	}
+	if to == 2 {
+		return controlplane.ServiceView{}, fmt.Errorf("%w: deploy #2 is failed", controlplane.ErrInvalidArgument)
+	}
+	f.rolledBackTo = to
+	return controlplane.ServiceView{Service: state.Service{Project: project, Name: name,
+		Deploy: state.DeploySummary{Number: 3, Status: state.DeployPending, RollbackOf: 1}}}, nil
 }
 
 func (f *fakeControlPlane) CreateProject(_ context.Context, name string) (state.Project, error) {
@@ -264,5 +285,41 @@ func TestDeleteAndListServices(t *testing.T) {
 	cp = &fakeControlPlane{}
 	if rec := serve(t, cp, http.MethodGet, "/api/v1/services", ""); rec.Code != http.StatusOK || cp.listedProject != "" {
 		t.Fatalf("list all: %d (project %q)", rec.Code, cp.listedProject)
+	}
+}
+
+func TestDeploysAndRollback(t *testing.T) {
+	cp := &fakeControlPlane{}
+	rec := serve(t, cp, http.MethodGet, "/api/v1/projects/default/services/web/deploys", "")
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"status":"failed"`) || !strings.Contains(rec.Body.String(), `"image":"nginx:1.27"`) {
+		t.Fatalf("list: %d %s", rec.Code, rec.Body)
+	}
+	if rec := serve(t, cp, http.MethodGet, "/api/v1/projects/default/services/nope/deploys", ""); rec.Code != http.StatusNotFound {
+		t.Fatalf("missing service: %d", rec.Code)
+	}
+
+	// No body means the previous deploy that succeeded.
+	rec = serve(t, cp, http.MethodPost, "/api/v1/projects/default/services/web/rollback", "")
+	if rec.Code != http.StatusOK || cp.rolledBackTo != 0 || !strings.Contains(rec.Body.String(), `"rollback_of":1`) {
+		t.Fatalf("rollback: %d %s", rec.Code, rec.Body)
+	}
+	if rec := serve(t, cp, http.MethodPost, "/api/v1/projects/default/services/web/rollback", `{"to":1}`); rec.Code != http.StatusOK || cp.rolledBackTo != 1 {
+		t.Fatalf("rollback to 1: %d", rec.Code)
+	}
+	for body, want := range map[string]int{`{"to":2}`: http.StatusBadRequest, `{"to":-1}`: http.StatusBadRequest, `{"too":1}`: http.StatusBadRequest} {
+		if rec := serve(t, cp, http.MethodPost, "/api/v1/projects/default/services/web/rollback", body); rec.Code != want {
+			t.Errorf("rollback %s: %d, want %d", body, rec.Code, want)
+		}
+	}
+}
+
+func TestPutServiceTakesAHealthCheck(t *testing.T) {
+	cp := &fakeControlPlane{}
+	body := `{"image":"nginx","health":{"path":"/healthz","port":8080,"timeout_seconds":30}}`
+	if rec := serve(t, cp, http.MethodPut, "/api/v1/projects/default/services/web", body); rec.Code != http.StatusOK {
+		t.Fatalf("put: %d %s", rec.Code, rec.Body)
+	}
+	if h := cp.setSpec.Health; h == nil || h.Path != "/healthz" || h.Port != 8080 || h.TimeoutSeconds != 30 {
+		t.Fatalf("health = %+v", h)
 	}
 }

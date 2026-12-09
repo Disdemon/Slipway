@@ -92,11 +92,12 @@ func TestServiceState(t *testing.T) {
 		Current     bool   `json:"current"`
 	}
 	for want, s := range map[string]serviceView{
-		"unplaced": {},
-		"pending":  {NodeID: "n1"},
-		"running":  {NodeID: "n1", Status: &status{State: "running", Current: true}},
-		"updating": {NodeID: "n1", Status: &status{State: "running"}},
-		"failed":   {NodeID: "n1", Status: &status{State: "failed"}},
+		"unplaced":     {},
+		"pending":      {NodeID: "n1"},
+		"running":      {NodeID: "n1", Status: &status{State: "running", Current: true}},
+		"updating":     {NodeID: "n1", Status: &status{State: "running"}},
+		"deploying #4": {NodeID: "n1", Status: &status{State: "running"}, Deploy: deploySummary{Number: 4, Status: "pending"}},
+		"failed":       {NodeID: "n1", Status: &status{State: "failed"}},
 	} {
 		if got, _, _ := serviceState(s); got != want {
 			t.Errorf("serviceState(%+v) = %q, want %q", s, got, want)

@@ -390,3 +390,79 @@ func (c *cluster) generation(t *testing.T, nodeID string) uint64 {
 	t.Fatalf("node %s not found", nodeID)
 	return 0
 }
+
+// TestFailedDeployRollsBack drives the deploy flow across the gRPC API: the
+// agent's report settles deploys, and a failure rolls the service back.
+func TestFailedDeployRollsBack(t *testing.T) {
+	c := startCluster(t)
+	dataDir := t.TempDir()
+	id, err := agent.Join(ctx(t), c.addr, c.token(t, 1), dataDir, info)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, _ := runAgent(t, ctx(t), dataDir)
+	bg := context.Background()
+
+	put := func(image string) controlplane.ServiceView {
+		t.Helper()
+		svc, err := c.cp.PutService(bg, "default", workload.Spec{Name: "web", Image: image}, state.ServiceOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		waitForGeneration(t, a, c.generation(t, id.NodeID))
+		if d := a.Current().GetWorkloads()[0].GetDeploy(); d != uint64(svc.Deploy.Number) {
+			t.Fatalf("agent got deploy %d, want %d", d, svc.Deploy.Number)
+		}
+		return svc
+	}
+	report := func(st *agentv1.WorkloadStatus) {
+		st.Name = "default-web"
+		a.SetStatus(&agentv1.ReportStatusRequest{Generation: c.generation(t, id.NodeID), Workloads: []*agentv1.WorkloadStatus{st}})
+	}
+	waitDeploy := func(number int, status state.DeployStatus) []state.Deploy {
+		t.Helper()
+		deadline := time.Now().Add(10 * time.Second)
+		for {
+			ds, err := c.cp.ListDeploys(bg, "default", "web")
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, d := range ds {
+				if d.Number == number && d.Status == status {
+					return ds
+				}
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("deploy #%d never became %s: %+v", number, status, ds)
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+	}
+
+	v1 := put("app:1")
+	report(&agentv1.WorkloadStatus{State: agentv1.WorkloadState_WORKLOAD_STATE_RUNNING, SpecHash: v1.Workload().Hash()})
+	waitDeploy(1, state.DeploySucceeded)
+
+	v2 := put("app:2")
+	report(&agentv1.WorkloadStatus{
+		State: agentv1.WorkloadState_WORKLOAD_STATE_RUNNING, SpecHash: v1.Workload().Hash(),
+		FailedSpecHash: v2.Workload().Hash(), FailedDeploy: 2, FailedMessage: "health check did not pass",
+	})
+	waitDeploy(2, state.DeployFailed)
+	ds := waitDeploy(3, state.DeployPending)
+	if ds[0].Number != 3 || !ds[0].Automatic || ds[0].RollbackOf != 1 || ds[0].Spec.Image != "app:1" {
+		t.Fatalf("rollback deploy = %+v", ds[0])
+	}
+	// The node is told to run app:1 again, which it still does.
+	waitForGeneration(t, a, c.generation(t, id.NodeID))
+	if w := a.Current().GetWorkloads()[0]; w.GetImage() != "app:1" || w.GetDeploy() != 3 {
+		t.Fatalf("agent has %v", w)
+	}
+	report(&agentv1.WorkloadStatus{State: agentv1.WorkloadState_WORKLOAD_STATE_RUNNING, SpecHash: v1.Workload().Hash()})
+	waitDeploy(3, state.DeploySucceeded)
+
+	// Rolling back by hand needs an earlier deploy that succeeded.
+	if _, err := c.cp.Rollback(bg, "default", "web", 2); !errors.Is(err, controlplane.ErrInvalidArgument) {
+		t.Fatalf("rollback to a failed deploy: %v", err)
+	}
+}

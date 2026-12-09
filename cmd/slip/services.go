@@ -33,6 +33,11 @@ serves the service over HTTPS through the server's edge proxy; point the
 domain's DNS at that server. The flags describe the whole service: leaving
 out --node or --domain removes an earlier pin or domains.
 
+Every change to the container is a deploy. The new version takes traffic only
+once it passes its health check; if it fails, the previous version keeps
+serving and the service rolls back to it. slip run waits for the outcome
+unless given --detach. Running the same spec again retries a failed deploy.
+
 Flags:
 `)
 		fs.PrintDefaults()
@@ -48,6 +53,8 @@ Flags:
 	fs.Var(&volumes, "v", "mount a named volume, NAME:/path[:ro] (repeatable)")
 	memory := fs.String("memory", "", "memory limit, such as 256m or 1g")
 	cpus := fs.Float64("cpus", 0, "CPU limit in cores, such as 0.5")
+	health := addHealthFlags(fs)
+	detach := fs.Bool("detach", false, "return at once instead of waiting for the deploy")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -88,6 +95,11 @@ Flags:
 		}
 		spec.MemoryBytes = n
 	}
+	hc, err := health.check()
+	if err != nil {
+		return err
+	}
+	spec.Health = hc
 	if err := spec.Validate(); err != nil {
 		return err
 	}
@@ -108,15 +120,15 @@ Flags:
 	if err := c.do(http.MethodPut, servicePath(*project, spec.Name), body, &svc); err != nil {
 		return err
 	}
-	if svc.NodeID == "" {
-		fmt.Fprintf(stdout, "%s/%s saved. It will start when a server joins.\n", *project, spec.Name)
-		return nil
-	}
-	fmt.Fprintf(stdout, "%s/%s set on %s. Check progress with: slip ps\n", *project, spec.Name, svc.NodeID)
 	for _, d := range svc.Domains {
-		fmt.Fprintf(stdout, "  https://%s -> port %d (point its DNS at %s)\n", d.Host, d.Port, svc.NodeID)
+		if svc.NodeID != "" {
+			fmt.Fprintf(stdout, "  https://%s -> port %d (point its DNS at %s)\n", d.Host, d.Port, svc.NodeID)
+		}
 	}
-	return nil
+	if svc.Deploy.Status == "pending" && svc.Deploy.Number > 1 && (len(spec.Ports) > 0 || len(spec.Volumes) > 0) {
+		fmt.Fprintln(stdout, "Note: it publishes host ports or mounts volumes, so the old container stops before the new one starts.")
+	}
+	return reportDeploy(c, svc, !*detach, waitTimeout(spec), stdout)
 }
 
 // domain is a service domain as the API takes and returns it.
@@ -161,6 +173,7 @@ type serviceView struct {
 	PinnedNode string        `json:"pinned_node"`
 	NodeID     string        `json:"node_id"`
 	Domains    []domain      `json:"domains"`
+	Deploy     deploySummary `json:"deploy"`
 	Status     *struct {
 		State       string `json:"state"`
 		ContainerID string `json:"container_id"`
@@ -234,6 +247,9 @@ func serviceState(s serviceView) (state, container, msg string) {
 	state = s.Status.State
 	if !s.Status.Current && state != "failed" {
 		state = "updating"
+		if s.Deploy.Status == "pending" {
+			state = fmt.Sprintf("deploying #%d", s.Deploy.Number)
+		}
 	}
 	return state, shortID(s.Status.ContainerID), s.Status.Message
 }

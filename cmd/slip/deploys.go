@@ -1,0 +1,233 @@
+package main
+
+import (
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"text/tabwriter"
+	"time"
+
+	"github.com/Disdemon/Slipway/internal/workload"
+)
+
+// deploySummary is a service's latest deploy as the API returns it.
+type deploySummary struct {
+	Number     int    `json:"number"`
+	Status     string `json:"status"`
+	Message    string `json:"message"`
+	RollbackOf int    `json:"rollback_of"`
+	Automatic  bool   `json:"automatic"`
+}
+
+// deployView is one deploy from the history.
+type deployView struct {
+	deploySummary
+	Spec       workload.Spec `json:"spec"`
+	CreatedAt  time.Time     `json:"created_at"`
+	FinishedAt *time.Time    `json:"finished_at"`
+}
+
+// pollInterval is how often waiting commands ask about a deploy.
+var pollInterval = time.Second
+
+func deploysPath(project, name string) string { return servicePath(project, name) + "/deploys" }
+
+func getDeploys(c *client, project, name string) ([]deployView, error) {
+	var resp struct {
+		Deploys []deployView `json:"deploys"`
+	}
+	err := c.do(http.MethodGet, deploysPath(project, name), nil, &resp)
+	return resp.Deploys, err
+}
+
+// waitForDeploy follows a deploy until it finishes, and prints the outcome.
+// It returns an error if the deploy failed.
+func waitForDeploy(c *client, project, name string, number int, timeout time.Duration, stdout io.Writer) error {
+	ref := fmt.Sprintf("%s/%s deploy #%d", project, name, number)
+	fmt.Fprintf(stdout, "Waiting for %s to pass its health check...\n", ref)
+	deadline := time.Now().Add(timeout)
+	for {
+		deploys, err := getDeploys(c, project, name)
+		if err != nil {
+			return err
+		}
+		var d *deployView
+		for i := range deploys {
+			if deploys[i].Number == number {
+				d = &deploys[i]
+			}
+		}
+		if d == nil {
+			return fmt.Errorf("%s is no longer listed", ref)
+		}
+		switch d.Status {
+		case "succeeded":
+			fmt.Fprintf(stdout, "%s succeeded.\n", ref)
+			return nil
+		case "superseded":
+			fmt.Fprintf(stdout, "%s was replaced by a newer deploy before it finished.\n", ref)
+			return nil
+		case "failed":
+			fmt.Fprintf(stdout, "%s failed: %s\n", ref, orDash(d.Message))
+			if latest := deploys[0]; latest.Number > number && latest.Automatic {
+				fmt.Fprintf(stdout, "Rolled back to deploy #%d, which kept serving throughout.\n", latest.RollbackOf)
+			} else {
+				fmt.Fprintln(stdout, "There is no earlier deploy that succeeded to roll back to.")
+			}
+			return errors.New("deploy failed")
+		}
+		if time.Now().After(deadline) {
+			fmt.Fprintf(stdout, "%s is still pending. Follow it with: slip deploys --project %s %s\n", ref, project, name)
+			return nil
+		}
+		time.Sleep(pollInterval)
+	}
+}
+
+// reportDeploy prints what a run or rollback started and waits for it
+// unless detach is set.
+func reportDeploy(c *client, svc serviceView, wait bool, timeout time.Duration, stdout io.Writer) error {
+	d := svc.Deploy
+	switch {
+	case svc.NodeID == "":
+		fmt.Fprintf(stdout, "%s/%s saved as deploy #%d. It will start when a server can run it.\n", svc.Project, svc.Name, d.Number)
+		return nil
+	case d.Status != "pending":
+		fmt.Fprintf(stdout, "%s/%s is unchanged; deploy #%d %s.\n", svc.Project, svc.Name, d.Number, d.Status)
+		return nil
+	}
+	fmt.Fprintf(stdout, "%s/%s deploy #%d set on %s.\n", svc.Project, svc.Name, d.Number, svc.NodeID)
+	if !wait {
+		fmt.Fprintf(stdout, "Follow it with: slip deploys --project %s %s\n", svc.Project, svc.Name)
+		return nil
+	}
+	return waitForDeploy(c, svc.Project, svc.Name, d.Number, timeout, stdout)
+}
+
+func listDeploys(c *client, args []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("deploys", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	project := fs.String("project", "default", "project the service belongs to")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 1 {
+		return errors.New("deploys needs exactly one service name")
+	}
+	name := fs.Arg(0)
+	deploys, err := getDeploys(c, *project, name)
+	if err != nil {
+		return err
+	}
+	tw := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(tw, "DEPLOY\tSTATUS\tIMAGE\tCREATED\tTOOK\tNOTE")
+	for _, d := range deploys {
+		took := "-"
+		if d.FinishedAt != nil {
+			took = d.FinishedAt.Sub(d.CreatedAt).Round(time.Second).String()
+		}
+		fmt.Fprintf(tw, "#%d\t%s\t%s\t%s\t%s\t%s\n", d.Number, d.Status, d.Spec.Image,
+			d.CreatedAt.Local().Format(time.DateTime), took, deployNote(d.deploySummary))
+	}
+	return tw.Flush()
+}
+
+func deployNote(d deploySummary) string {
+	var parts []string
+	if d.RollbackOf != 0 {
+		if d.Automatic {
+			parts = append(parts, fmt.Sprintf("automatic rollback to #%d", d.RollbackOf))
+		} else {
+			parts = append(parts, fmt.Sprintf("rollback to #%d", d.RollbackOf))
+		}
+	}
+	if d.Message != "" {
+		parts = append(parts, d.Message)
+	}
+	return strings.Join(parts, ": ")
+}
+
+func rollbackService(c *client, args []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("rollback", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	fs.Usage = func() {
+		fmt.Fprint(stderr, `Usage: slip rollback [--project P] [--to N] NAME
+
+Returns a service to the spec of an earlier deploy that succeeded: deploy N,
+or the newest one before the latest deploy. The rollback is a new deploy,
+health-checked like any other.
+
+Flags:
+`)
+		fs.PrintDefaults()
+	}
+	project := fs.String("project", "default", "project the service belongs to")
+	to := fs.Int("to", 0, "deploy number to return to; by default the previous one that succeeded")
+	detach := fs.Bool("detach", false, "return at once instead of waiting for the rollback")
+	timeout := fs.Duration("wait", 10*time.Minute, "how long to wait for the rollback")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 1 {
+		fs.Usage()
+		return errors.New("rollback needs exactly one service name")
+	}
+	var body any
+	if *to != 0 {
+		body = map[string]int{"to": *to}
+	}
+	var svc serviceView
+	if err := c.do(http.MethodPost, servicePath(*project, fs.Arg(0))+"/rollback", body, &svc); err != nil {
+		return err
+	}
+	fmt.Fprintf(stdout, "Rolling back to deploy #%d.\n", svc.Deploy.RollbackOf)
+	return reportDeploy(c, svc, !*detach, *timeout, stdout)
+}
+
+func orDash(s string) string {
+	if s == "" {
+		return "-"
+	}
+	return s
+}
+
+// healthFlags are the health check flags of slip run.
+type healthFlags struct {
+	path    *string
+	port    *int
+	timeout *time.Duration
+}
+
+func addHealthFlags(fs *flag.FlagSet) healthFlags {
+	return healthFlags{
+		path:    fs.String("health-path", "", "HTTP path that must answer 2xx or 3xx before the new version gets traffic, such as /healthz"),
+		port:    fs.Int("health-port", 0, "container port to health-check; by default the domain's port or the first published port"),
+		timeout: fs.Duration("health-timeout", 0, "how long a new version has to pass its health check (default 60s)"),
+	}
+}
+
+func (h healthFlags) check() (*workload.HealthCheck, error) {
+	hc := &workload.HealthCheck{Path: *h.path, Port: *h.port}
+	if *h.timeout != 0 {
+		if *h.timeout < time.Second || *h.timeout%time.Second != 0 {
+			return nil, fmt.Errorf("--health-timeout %s: use whole seconds, such as 30s or 2m", h.timeout)
+		}
+		hc.TimeoutSeconds = int(*h.timeout / time.Second)
+	}
+	if *hc == (workload.HealthCheck{}) {
+		return nil, nil
+	}
+	if hc.Path != "" && !strings.HasPrefix(hc.Path, "/") {
+		return nil, fmt.Errorf("--health-path %q must start with /", hc.Path)
+	}
+	return hc, nil
+}
+
+// waitTimeout is how long slip run waits: the health check's time plus
+// room for pulling the image.
+func waitTimeout(spec workload.Spec) time.Duration {
+	return time.Duration(spec.HealthTimeout())*time.Second + 10*time.Minute
+}

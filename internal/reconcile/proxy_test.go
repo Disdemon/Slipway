@@ -223,3 +223,23 @@ func TestDesiredFrom(t *testing.T) {
 		t.Fatalf("desired = %+v", d)
 	}
 }
+
+func TestProxyRoutesOnlyToServingContainers(t *testing.T) {
+	h := newProxyHarness(t)
+	serving := map[string]string{}
+	h.p.Serving = func(w string) string { return serving[w] }
+	h.route("www.example.com")
+	if err := h.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(h.loader.last(), "www.example.com") {
+		t.Fatalf("a workload with no healthy container got a route:\n%s", h.loader.last())
+	}
+	serving["default-web"] = "slipway-default-web-0123abcd"
+	if err := h.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(h.loader.last(), `"dial": "slipway-default-web-0123abcd:8080"`) {
+		t.Fatalf("route does not dial the serving container:\n%s", h.loader.last())
+	}
+}

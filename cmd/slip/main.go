@@ -34,6 +34,9 @@ Commands:
                                        Create or update a service (see slip run -h)
   ps [--project P]                     List services, where they run and their status
   rm [--project P] <name>              Stop and remove a service
+  deploys [--project P] <name>         Show a service's deploy history
+  rollback [--project P] [--to N] <name>
+                                       Return a service to an earlier deploy
   version                              Print the CLI version
   help                                 Show this help
 
@@ -84,6 +87,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = listServices(c, args[1:], stdout, stderr)
 	case args[0] == "rm":
 		err = removeService(c, args[1:], stdout, stderr)
+	case args[0] == "deploys":
+		err = listDeploys(c, args[1:], stdout, stderr)
+	case args[0] == "rollback":
+		err = rollbackService(c, args[1:], stdout, stderr)
 	case args[0] == "projects":
 		err = projectsCommand(c, args[1:], stdout)
 	default:

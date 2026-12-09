@@ -286,14 +286,21 @@ func (s *PostgresStore) DeleteProject(ctx context.Context, name string) error {
 const serviceSelect = `SELECT s.id, p.name, s.name, s.spec, coalesce(s.pinned_node_id, ''),
 	coalesce(s.node_id, ''), s.was_placed, s.created_at, s.updated_at,
 	coalesce((SELECT jsonb_agg(jsonb_build_object('host', d.host, 'port', d.port) ORDER BY d.host)
-	          FROM service_domains d WHERE d.service_id = s.id), '[]'::jsonb)
-	FROM services s JOIN projects p ON p.id = s.project_id`
+	          FROM service_domains d WHERE d.service_id = s.id), '[]'::jsonb),
+	coalesce(dl.number, 0), coalesce(dl.status, ''), coalesce(dl.message, ''),
+	coalesce(dl.rollback_of, 0), coalesce(dl.automatic, false)
+	FROM services s JOIN projects p ON p.id = s.project_id
+	LEFT JOIN LATERAL (SELECT number, status, message, rollback_of, automatic FROM deploys
+	                   WHERE service_id = s.id ORDER BY number DESC LIMIT 1) dl ON true`
 
 func scanService(row pgx.Row) (Service, error) {
 	var svc Service
 	var spec, domains []byte
+	var status string
 	err := row.Scan(&svc.ID, &svc.Project, &svc.Name, &spec, &svc.PinnedNode,
-		&svc.NodeID, &svc.WasPlaced, &svc.CreatedAt, &svc.UpdatedAt, &domains)
+		&svc.NodeID, &svc.WasPlaced, &svc.CreatedAt, &svc.UpdatedAt, &domains,
+		&svc.Deploy.Number, &status, &svc.Deploy.Message, &svc.Deploy.RollbackOf, &svc.Deploy.Automatic)
+	svc.Deploy.Status = DeployStatus(status)
 	if err != nil {
 		return Service{}, err
 	}
@@ -356,74 +363,98 @@ func (s *PostgresStore) PutService(ctx context.Context, project string, spec wor
 	if err != nil {
 		return Service{}, Change{}, kindError(ErrInvalid, err)
 	}
-	pinnedNode := opts.PinnedNode
 	var svc Service
 	var change Change
 	err = s.placementTx(ctx, func(tx pgx.Tx) error {
-		var projectID string
-		err := tx.QueryRow(ctx, "SELECT id FROM projects WHERE name = $1", project).Scan(&projectID)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return kindError(ErrNotFound, fmt.Errorf("project %s does not exist", project))
-		}
-		if err != nil {
-			return err
-		}
-
-		existing, err := scanService(tx.QueryRow(ctx, serviceSelect+" WHERE p.name = $1 AND s.name = $2 FOR UPDATE OF s", project, spec.Name))
-		found := err == nil
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			return err
-		}
-
-		svc = existing
-		if !found {
-			svc = Service{ID: newID("svc"), Project: project, Name: spec.Name, CreatedAt: now}
-		}
-		unchanged := found && existing.Spec.Hash() == spec.Hash() && existing.PinnedNode == pinnedNode &&
-			slices.Equal(existing.Domains, domains)
-		svc.Spec = spec
-		svc.PinnedNode = pinnedNode
-		svc.Domains = domains
-		if err := svc.Workload().Validate(); err != nil {
-			return kindError(ErrInvalid, err)
-		}
-		if unchanged && svc.NodeID != "" {
-			return nil // nothing to do
-		}
-		svc.UpdatedAt = now
-
-		oldNode := svc.NodeID
-		nodeID, placed, err := chooseNode(ctx, tx, svc)
-		if err != nil {
-			return kindError(ErrInvalid, err)
-		}
-		svc.NodeID = nodeID
-		svc.WasPlaced = svc.WasPlaced || placed
-
-		specJSON, err := json.Marshal(spec)
-		if err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx,
-			`INSERT INTO services (id, project_id, name, spec, pinned_node_id, node_id, was_placed, created_at, updated_at)
-			 VALUES ($1, $2, $3, $4, nullif($5, ''), nullif($6, ''), $7, $8, $9)
-			 ON CONFLICT (project_id, name) DO UPDATE SET
-			   spec = EXCLUDED.spec, pinned_node_id = EXCLUDED.pinned_node_id, node_id = EXCLUDED.node_id,
-			   was_placed = EXCLUDED.was_placed, updated_at = EXCLUDED.updated_at`,
-			svc.ID, projectID, svc.Name, specJSON, svc.PinnedNode, svc.NodeID, svc.WasPlaced, svc.CreatedAt, svc.UpdatedAt); err != nil {
-			return err
-		}
-		if err := setDomains(ctx, tx, svc.ID, domains); err != nil {
-			return err
-		}
-		for _, n := range []string{oldNode, nodeID} {
-			if n != "" && !slices.Contains(change.Nodes, n) {
-				change.Nodes = append(change.Nodes, n)
-			}
-		}
-		return bumpNodes(ctx, tx, change.Nodes)
+		var err error
+		svc, change, err = putServiceTx(ctx, tx, project, spec, opts.PinnedNode, domains, now, deployMeta{})
+		return err
 	})
 	return svc, change, err
+}
+
+// deployMeta describes the deploy a change to a service makes.
+type deployMeta struct {
+	// force makes a deploy even if the spec has not changed.
+	force      bool
+	rollbackOf int
+	automatic  bool
+	message    string
+}
+
+// putServiceTx creates or replaces a service and places it. It makes a new
+// deploy when the spec changed, when the latest deploy failed (so running
+// it again retries), or when meta.force is set.
+func putServiceTx(ctx context.Context, tx pgx.Tx, project string, spec workload.Spec, pinnedNode string, domains []Domain, now time.Time, meta deployMeta) (Service, Change, error) {
+	var svc Service
+	var change Change
+	var projectID string
+	err := tx.QueryRow(ctx, "SELECT id FROM projects WHERE name = $1", project).Scan(&projectID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return svc, change, kindError(ErrNotFound, fmt.Errorf("project %s does not exist", project))
+	}
+	if err != nil {
+		return svc, change, err
+	}
+
+	existing, err := scanService(tx.QueryRow(ctx, serviceSelect+" WHERE p.name = $1 AND s.name = $2 FOR UPDATE OF s", project, spec.Name))
+	found := err == nil
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return svc, change, err
+	}
+
+	svc = existing
+	if !found {
+		svc = Service{ID: newID("svc"), Project: project, Name: spec.Name, CreatedAt: now}
+	}
+	deploy := !found || existing.Spec.Hash() != spec.Hash() || existing.Deploy.Status == DeployFailed || meta.force
+	unchanged := !deploy && existing.PinnedNode == pinnedNode && slices.Equal(existing.Domains, domains)
+	svc.Spec = spec
+	svc.PinnedNode = pinnedNode
+	svc.Domains = domains
+	if err := svc.Workload().Validate(); err != nil {
+		return svc, change, kindError(ErrInvalid, err)
+	}
+	if unchanged && svc.NodeID != "" {
+		return svc, change, nil // nothing to do
+	}
+	svc.UpdatedAt = now
+
+	oldNode := svc.NodeID
+	nodeID, placed, err := chooseNode(ctx, tx, svc)
+	if err != nil {
+		return svc, change, kindError(ErrInvalid, err)
+	}
+	svc.NodeID = nodeID
+	svc.WasPlaced = svc.WasPlaced || placed
+
+	specJSON, err := json.Marshal(spec)
+	if err != nil {
+		return svc, change, err
+	}
+	if _, err := tx.Exec(ctx,
+		`INSERT INTO services (id, project_id, name, spec, pinned_node_id, node_id, was_placed, created_at, updated_at)
+		 VALUES ($1, $2, $3, $4, nullif($5, ''), nullif($6, ''), $7, $8, $9)
+		 ON CONFLICT (project_id, name) DO UPDATE SET
+		   spec = EXCLUDED.spec, pinned_node_id = EXCLUDED.pinned_node_id, node_id = EXCLUDED.node_id,
+		   was_placed = EXCLUDED.was_placed, updated_at = EXCLUDED.updated_at`,
+		svc.ID, projectID, svc.Name, specJSON, svc.PinnedNode, svc.NodeID, svc.WasPlaced, svc.CreatedAt, svc.UpdatedAt); err != nil {
+		return svc, change, err
+	}
+	if err := setDomains(ctx, tx, svc.ID, domains); err != nil {
+		return svc, change, err
+	}
+	if deploy {
+		if svc.Deploy, err = insertDeploy(ctx, tx, svc.ID, specJSON, meta, now); err != nil {
+			return svc, change, err
+		}
+	}
+	for _, n := range []string{oldNode, nodeID} {
+		if n != "" && !slices.Contains(change.Nodes, n) {
+			change.Nodes = append(change.Nodes, n)
+		}
+	}
+	return svc, change, bumpNodes(ctx, tx, change.Nodes)
 }
 
 // DeleteService implements Store.

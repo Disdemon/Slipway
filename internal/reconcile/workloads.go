@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
@@ -37,6 +38,7 @@ type Runtime interface {
 	RemoveContainer(ctx context.Context, id string) error
 	EnsureNetwork(ctx context.Context, name string, labels map[string]string) error
 	ConnectNetwork(ctx context.Context, network, containerID string, aliases []string) error
+	InspectContainer(ctx context.Context, id string) (docker.ContainerDetails, error)
 }
 
 // Desired is what a node should run: its workloads and the generation of the
@@ -45,6 +47,8 @@ type Desired struct {
 	Known      bool
 	Generation uint64
 	Workloads  []workload.Spec
+	// Deploys gives the deploy number of each workload's spec, by name.
+	Deploys map[string]uint64
 	// Routes are the domains the edge proxy serves.
 	Routes []*agentv1.Route
 	// ACMEEmail is the contact address for certificate authorities.
@@ -65,6 +69,12 @@ func DesiredFrom(ds *agentv1.DesiredState) Desired {
 	}
 	for _, w := range ds.GetWorkloads() {
 		d.Workloads = append(d.Workloads, workload.FromProto(w))
+		if w.GetDeploy() != 0 {
+			if d.Deploys == nil {
+				d.Deploys = map[string]uint64{}
+			}
+			d.Deploys[w.GetName()] = w.GetDeploy()
+		}
 	}
 	return d
 }
@@ -85,6 +95,50 @@ type Workloads struct {
 	StopTimeout time.Duration
 	// PullTimeout bounds one image pull.
 	PullTimeout time.Duration
+	// Probe checks a new container's health; HTTPProbe by default.
+	Probe func(context.Context, ProbeTarget) error
+	// ProbeInterval and MinUptime default to DefaultProbeInterval and
+	// DefaultMinUptime.
+	ProbeInterval time.Duration
+	MinUptime     time.Duration
+	// OnSwitch, if set, is called when a new container has passed its health
+	// check and is about to replace the old one, so the edge proxy can move
+	// traffic to it first.
+	OnSwitch func(context.Context) error
+
+	mu sync.Mutex
+	// serving is the container name that serves each workload.
+	serving map[string]string
+	// failed remembers rollouts that failed, so they are not retried until
+	// the desired state changes.
+	failed map[string]failure
+}
+
+type failure struct {
+	hash    string
+	deploy  uint64
+	message string
+}
+
+// Serving returns the name of the container serving a workload, or "" if
+// none passed its health check.
+func (w *Workloads) Serving(name string) string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.serving[name]
+}
+
+func (w *Workloads) setServing(name, container string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.serving == nil {
+		w.serving = map[string]string{}
+	}
+	if container == "" {
+		delete(w.serving, name)
+	} else {
+		w.serving[name] = container
+	}
 }
 
 // Reconcile makes one pass. A failure on one workload does not stop the
@@ -127,13 +181,19 @@ func (w *Workloads) Reconcile(ctx context.Context) error {
 
 	specs := slices.Clone(desired.Workloads)
 	sort.Slice(specs, func(i, j int) bool { return specs[i].Name < specs[j].Name })
+	routes := firstRoutes(desired.Routes)
+	// Before any rollout moves traffic, know what serves every workload, so
+	// the proxy configuration a rollout loads leaves the others' routes be.
+	for _, spec := range specs {
+		w.setServing(spec.Name, servingContainer(spec.Hash(), byWorkload[spec.Name]))
+	}
 
 	var errs []error
 	report := &agentv1.ReportStatusRequest{Generation: desired.Generation}
 	wanted := map[string]bool{}
 	for _, spec := range specs {
 		wanted[spec.Name] = true
-		st, err := w.reconcileOne(ctx, spec, byWorkload[spec.Name])
+		st, err := w.reconcileOne(ctx, spec, desired.Deploys[spec.Name], routes[spec.Name], byWorkload[spec.Name])
 		if err != nil {
 			errs = append(errs, fmt.Errorf("workload %s: %w", spec.Name, err))
 			if st.State == agentv1.WorkloadState_WORKLOAD_STATE_UNSPECIFIED {
@@ -152,6 +212,18 @@ func (w *Workloads) Reconcile(ctx context.Context) error {
 		}
 	}
 	sort.Strings(unwanted)
+	w.mu.Lock()
+	for name := range w.serving {
+		if !wanted[name] {
+			delete(w.serving, name)
+		}
+	}
+	for name := range w.failed {
+		if !wanted[name] {
+			delete(w.failed, name)
+		}
+	}
+	w.mu.Unlock()
 	for _, name := range unwanted {
 		if err := w.removeAll(ctx, byWorkload[name]); err != nil {
 			errs = append(errs, fmt.Errorf("remove workload %s: %w", name, err))
@@ -166,10 +238,11 @@ func (w *Workloads) Reconcile(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
-func (w *Workloads) reconcileOne(ctx context.Context, spec workload.Spec, existing []docker.Container) (*agentv1.WorkloadStatus, error) {
+func (w *Workloads) reconcileOne(ctx context.Context, spec workload.Spec, deploy uint64, r route, existing []docker.Container) (*agentv1.WorkloadStatus, error) {
 	hash := spec.Hash()
-	st := &agentv1.WorkloadStatus{Name: spec.Name, SpecHash: hash}
+	st := &agentv1.WorkloadStatus{Name: spec.Name}
 	if err := spec.Validate(); err != nil {
+		st.SpecHash = hash
 		return st, fmt.Errorf("invalid spec, leaving containers as they are: %w", err)
 	}
 
@@ -197,6 +270,9 @@ func (w *Workloads) reconcileOne(ctx context.Context, spec workload.Spec, existi
 				old = append(old, c)
 			}
 		}
+		w.clearFailure(spec.Name)
+		w.setServing(spec.Name, keep.Name())
+		st.SpecHash = hash
 		st.ContainerId = keep.ID
 		switch {
 		case keep.State == "restarting":
@@ -218,34 +294,105 @@ func (w *Workloads) reconcileOne(ctx context.Context, spec workload.Spec, existi
 		return st, w.removeAll(ctx, old)
 	}
 
-	// A new container is needed.
-	image := workload.NormalizeImage(spec.Image)
-	if err := w.ensureImage(ctx, image); err != nil {
-		return st, err
+	// Until a new container passes its health check, an old one that runs
+	// still serves the workload.
+	previous := w.describeOld(st, old)
+	w.setServing(spec.Name, previous)
+
+	if f, ok := w.failure(spec.Name); ok && f.hash == hash && f.deploy == deploy {
+		// Tried and failed: wait for a new desired state.
+		w.reportFailure(st, f)
+		return st, nil
 	}
-	if len(spec.Ports) > 0 && len(old) > 0 {
-		// The old container holds the host ports the new one needs.
-		if err := w.removeAll(ctx, old); err != nil {
-			return st, err
+
+	id, err := w.rollout(ctx, spec, hash, r, old)
+	if id == "" && err != nil {
+		f := failure{hash: hash, deploy: deploy, message: err.Error()}
+		w.mu.Lock()
+		if w.failed == nil {
+			w.failed = map[string]failure{}
 		}
-		old = nil
+		w.failed[spec.Name] = f
+		w.mu.Unlock()
+		w.Log.Warn("rollout failed", "workload", spec.Name, "deploy", deploy, "err", err)
+		w.setServing(spec.Name, w.describeOld(st, old))
+		w.reportFailure(st, f)
+		return st, errors.New(st.Message)
 	}
-	name := "slipway-" + spec.Name + "-" + hash[:8]
-	id, err := w.Runtime.CreateContainer(ctx, name, w.containerConfig(spec, image, hash))
-	if err != nil {
-		return st, err
-	}
-	if err := w.Runtime.StartContainer(ctx, id); err != nil {
-		// Remove it so the next pass starts clean.
-		if rmErr := w.Runtime.RemoveContainer(ctx, id); rmErr != nil {
-			w.Log.Warn("remove container that failed to start", "container", short(id), "err", rmErr)
-		}
-		return st, fmt.Errorf("start: %w", err)
-	}
-	w.Log.Info("workload started", "workload", spec.Name, "container", short(id), "image", image)
+	w.clearFailure(spec.Name)
+	st.SpecHash = hash
 	st.ContainerId = id
 	st.State = agentv1.WorkloadState_WORKLOAD_STATE_RUNNING
-	return st, w.removeAll(ctx, old)
+	return st, err
+}
+
+// describeOld fills in the status from the old container that still runs,
+// if any, and returns its name.
+func (w *Workloads) describeOld(st *agentv1.WorkloadStatus, old []docker.Container) string {
+	for _, c := range old {
+		if c.Running() {
+			st.SpecHash = c.Labels[LabelSpecHash]
+			st.ContainerId = c.ID
+			st.State = agentv1.WorkloadState_WORKLOAD_STATE_RUNNING
+			return c.Name()
+		}
+	}
+	st.SpecHash, st.ContainerId, st.State = "", "", agentv1.WorkloadState_WORKLOAD_STATE_UNSPECIFIED
+	return ""
+}
+
+func (w *Workloads) reportFailure(st *agentv1.WorkloadStatus, f failure) {
+	st.FailedSpecHash = f.hash
+	st.FailedDeploy = f.deploy
+	st.FailedMessage = f.message
+	st.Message = "deploy failed: " + f.message
+	if st.State == agentv1.WorkloadState_WORKLOAD_STATE_UNSPECIFIED {
+		st.State = agentv1.WorkloadState_WORKLOAD_STATE_FAILED
+	}
+}
+
+func (w *Workloads) failure(name string) (failure, bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	f, ok := w.failed[name]
+	return f, ok
+}
+
+func (w *Workloads) clearFailure(name string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	delete(w.failed, name)
+}
+
+// servingContainer picks the container that serves a workload: one running
+// the desired spec, or else one still running an older spec.
+func servingContainer(hash string, containers []docker.Container) string {
+	fallback := ""
+	for _, c := range containers {
+		if !c.Running() {
+			continue
+		}
+		if c.Labels[LabelSpecHash] == hash {
+			return c.Name()
+		}
+		if fallback == "" {
+			fallback = c.Name()
+		}
+	}
+	return fallback
+}
+
+// firstRoutes returns each workload's first route by domain, which default
+// health checks use.
+func firstRoutes(routes []*agentv1.Route) map[string]route {
+	out := map[string]route{}
+	for _, r := range routes {
+		cur, ok := out[r.GetWorkload()]
+		if !ok || r.GetDomain() < cur.domain {
+			out[r.GetWorkload()] = route{domain: r.GetDomain(), port: int(r.GetPort())}
+		}
+	}
+	return out
 }
 
 // joinNetwork attaches a container created before workloads joined the

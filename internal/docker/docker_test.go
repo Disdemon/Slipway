@@ -206,3 +206,21 @@ func TestContainerNetworksAreParsed(t *testing.T) {
 		t.Fatalf("networks = %v", c.NetworkSettings.Networks)
 	}
 }
+
+func TestInspectContainer(t *testing.T) {
+	c := fakeDaemon(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || !strings.HasSuffix(r.URL.Path, "/containers/c1/json") {
+			http.Error(w, `{"message":"unexpected"}`, http.StatusBadRequest)
+			return
+		}
+		_, _ = w.Write([]byte(`{"Id":"c1","Name":"/web","State":{"Status":"running","Running":true,"ExitCode":0},
+			"RestartCount":2,"NetworkSettings":{"Networks":{"bridge":{"IPAddress":"172.17.0.5"},"slipway":{"IPAddress":"172.18.0.2"}}}}`))
+	})
+	d, err := c.InspectContainer(context.Background(), "c1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !d.State.Running || d.RestartCount != 2 || d.IP("slipway") != "172.18.0.2" || d.IP("other") != "172.17.0.5" {
+		t.Fatalf("details = %+v", d)
+	}
+}
