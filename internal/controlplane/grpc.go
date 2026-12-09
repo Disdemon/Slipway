@@ -1,0 +1,249 @@
+package controlplane
+
+import (
+	"context"
+	"crypto/ed25519"
+	"crypto/x509"
+	"errors"
+	"strings"
+	"time"
+	"unicode"
+
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/keepalive"
+	"google.golang.org/grpc/peer"
+	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
+	"github.com/Disdemon/Slipway/internal/desiredstate"
+	"github.com/Disdemon/Slipway/internal/jointoken"
+	"github.com/Disdemon/Slipway/internal/pki"
+	"github.com/Disdemon/Slipway/internal/state"
+)
+
+// Keepalive settings shared with the agent: a dead link is noticed within
+// about 40 seconds.
+const (
+	KeepaliveTime    = 30 * time.Second
+	KeepaliveTimeout = 10 * time.Second
+)
+
+// NewGRPCServer returns a gRPC server for the agent endpoint, with TLS,
+// authentication and keepalives configured.
+func (cp *ControlPlane) NewGRPCServer() *grpc.Server {
+	srv := grpc.NewServer(
+		grpc.Creds(credentials.NewTLS(cp.TLSConfig())),
+		grpc.ChainUnaryInterceptor(cp.unaryAuth),
+		grpc.ChainStreamInterceptor(cp.streamAuth),
+		grpc.KeepaliveParams(keepalive.ServerParameters{Time: KeepaliveTime, Timeout: KeepaliveTimeout}),
+		grpc.KeepaliveEnforcementPolicy(keepalive.EnforcementPolicy{MinTime: KeepaliveTime / 2, PermitWithoutStream: true}),
+	)
+	agentv1.RegisterAgentServiceServer(srv, &agentService{cp: cp})
+	return srv
+}
+
+type nodeIDKey struct{}
+
+func nodeIDFrom(ctx context.Context) string {
+	id, _ := ctx.Value(nodeIDKey{}).(string)
+	return id
+}
+
+// authenticate requires a verified node certificate for every method except
+// Enroll, and checks that the node it names still exists.
+func (cp *ControlPlane) authenticate(ctx context.Context, method string) (context.Context, error) {
+	if method == agentv1.AgentService_Enroll_FullMethodName {
+		return ctx, nil
+	}
+	p, ok := peer.FromContext(ctx)
+	if !ok {
+		return nil, status.Error(codes.Unauthenticated, "no peer information")
+	}
+	info, ok := p.AuthInfo.(credentials.TLSInfo)
+	if !ok || len(info.State.VerifiedChains) == 0 || len(info.State.VerifiedChains[0]) == 0 {
+		return nil, status.Error(codes.Unauthenticated, "a node certificate is required")
+	}
+	// Check again at the current time: a connection can outlive the
+	// certificate it was opened with.
+	nodeID, err := pki.VerifyNode(cp.ca.Cert, info.State.VerifiedChains[0][0], cp.now())
+	if err != nil {
+		return nil, status.Error(codes.Unauthenticated, "node certificate is not valid")
+	}
+	if _, err := cp.store.GetNode(ctx, nodeID); err != nil {
+		if errors.Is(err, state.ErrNotFound) {
+			return nil, status.Error(codes.PermissionDenied, "node is not enrolled")
+		}
+		return nil, status.Error(codes.Internal, "look up node")
+	}
+	return context.WithValue(ctx, nodeIDKey{}, nodeID), nil
+}
+
+func (cp *ControlPlane) unaryAuth(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
+	ctx, err := cp.authenticate(ctx, info.FullMethod)
+	if err != nil {
+		return nil, err
+	}
+	return handler(ctx, req)
+}
+
+func (cp *ControlPlane) streamAuth(srv any, ss grpc.ServerStream, info *grpc.StreamServerInfo, handler grpc.StreamHandler) error {
+	ctx, err := cp.authenticate(ss.Context(), info.FullMethod)
+	if err != nil {
+		return err
+	}
+	return handler(srv, &contextStream{ServerStream: ss, ctx: ctx})
+}
+
+type contextStream struct {
+	grpc.ServerStream
+	ctx context.Context
+}
+
+func (s *contextStream) Context() context.Context { return s.ctx }
+
+type agentService struct {
+	agentv1.UnimplementedAgentServiceServer
+	cp *ControlPlane
+}
+
+func (s *agentService) Enroll(ctx context.Context, req *agentv1.EnrollRequest) (*agentv1.EnrollResponse, error) {
+	cp := s.cp
+	tok, err := jointoken.Parse(req.GetToken())
+	if err != nil {
+		return nil, status.Error(codes.Unauthenticated, "join token rejected")
+	}
+	if tok.CAFingerprint != cp.ca.Fingerprint() {
+		return nil, status.Error(codes.Unauthenticated, "join token is for a different cluster")
+	}
+
+	nodeID, err := newNodeID()
+	if err != nil {
+		return nil, status.Error(codes.Internal, "generate node ID")
+	}
+	now := cp.now()
+	cert, err := cp.ca.SignNodeCSR(req.GetCsrDer(), nodeID, now)
+	if err != nil {
+		return nil, status.Errorf(codes.InvalidArgument, "certificate request: %v", err)
+	}
+
+	info := cleanInfo(req.GetInfo())
+	node := state.Node{
+		ID:           nodeID,
+		Hostname:     info.Hostname,
+		OS:           info.OS,
+		Arch:         info.Arch,
+		AgentVersion: info.AgentVersion,
+		EnrolledAt:   now,
+		Generation:   1,
+	}
+	if err := cp.store.EnrollNode(ctx, tok.ID, tok.Secret, now, node); err != nil {
+		if errors.Is(err, state.ErrTokenRejected) {
+			cp.log.Warn("enrollment refused", "token_id", tok.ID, "hostname", info.Hostname)
+			return nil, status.Error(codes.Unauthenticated, "join token rejected")
+		}
+		cp.log.Error("enroll node", "err", err)
+		return nil, status.Error(codes.Internal, "store node")
+	}
+	cp.log.Info("node enrolled", "node_id", nodeID, "hostname", info.Hostname, "token_id", tok.ID)
+
+	return &agentv1.EnrollResponse{
+		NodeId:                nodeID,
+		CertificateDer:        cert.Raw,
+		CaCertificateDer:      cp.ca.Cert.Raw,
+		StateSigningPublicKey: cp.signingKey.Public().(ed25519.PublicKey),
+	}, nil
+}
+
+func (s *agentService) RenewCertificate(ctx context.Context, req *agentv1.RenewCertificateRequest) (*agentv1.RenewCertificateResponse, error) {
+	nodeID := nodeIDFrom(ctx)
+	cert, err := s.cp.ca.SignNodeCSR(req.GetCsrDer(), nodeID, s.cp.now())
+	if err != nil {
+		return nil, status.Errorf(codes.InvalidArgument, "certificate request: %v", err)
+	}
+	s.cp.log.Info("node certificate renewed", "node_id", nodeID, "expires_at", cert.NotAfter)
+	return &agentv1.RenewCertificateResponse{CertificateDer: cert.Raw}, nil
+}
+
+func (s *agentService) WatchDesiredState(req *agentv1.WatchDesiredStateRequest, stream grpc.ServerStreamingServer[agentv1.WatchDesiredStateResponse]) error {
+	cp := s.cp
+	ctx := stream.Context()
+	nodeID := nodeIDFrom(ctx)
+
+	if req.GetInfo() != nil {
+		if err := cp.store.UpdateNodeInfo(ctx, nodeID, cleanInfo(req.GetInfo())); err != nil {
+			cp.log.Warn("update node info", "node_id", nodeID, "err", err)
+		}
+	}
+
+	// Subscribe before the first read so a change between the read and the
+	// wait is not missed.
+	sub := cp.hub.subscribe(nodeID, cp.now())
+	defer func() { cp.hub.unsubscribe(sub, cp.now()) }()
+	cp.log.Info("node connected", "node_id", nodeID)
+	defer cp.log.Info("node disconnected", "node_id", nodeID)
+
+	known := req.GetKnownGeneration()
+	for {
+		node, err := cp.store.GetNode(ctx, nodeID)
+		if errors.Is(err, state.ErrNotFound) {
+			return status.Error(codes.PermissionDenied, "node has been removed")
+		}
+		if err != nil {
+			return status.Error(codes.Internal, "look up node")
+		}
+		if node.Generation > known {
+			signed, err := desiredstate.Sign(cp.signingKey, &agentv1.DesiredState{
+				NodeId:     node.ID,
+				Generation: node.Generation,
+				IssuedAt:   timestamppb.New(cp.now()),
+			})
+			if err != nil {
+				return status.Error(codes.Internal, "sign desired state")
+			}
+			if err := stream.Send(&agentv1.WatchDesiredStateResponse{State: signed}); err != nil {
+				return err
+			}
+			known = node.Generation
+		}
+
+		select {
+		case <-ctx.Done():
+			return status.FromContextError(ctx.Err()).Err()
+		case <-sub.wake:
+		}
+	}
+}
+
+// cleanInfo bounds and strips control characters from what an agent reports,
+// since it is shown in the dashboard and logs.
+func cleanInfo(in *agentv1.NodeInfo) state.NodeInfo {
+	return state.NodeInfo{
+		Hostname:     clean(in.GetHostname()),
+		OS:           clean(in.GetOs()),
+		Arch:         clean(in.GetArch()),
+		AgentVersion: clean(in.GetAgentVersion()),
+	}
+}
+
+func clean(s string) string {
+	s = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, s)
+	const maxRunes = 253
+	if r := []rune(s); len(r) > maxRunes {
+		s = string(r[:maxRunes])
+	}
+	return s
+}
+
+func newCertPool(ca *pki.CA) *x509.CertPool {
+	pool := x509.NewCertPool()
+	pool.AddCert(ca.Cert)
+	return pool
+}

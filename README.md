@@ -28,6 +28,8 @@ controls you set.
 | `cmd/slip-agent` | Node agent: reconciles containers, edge proxy and mesh |
 | `cmd/slip` | CLI |
 | `internal/` | Shared packages (`api`, `state`, `reconcile`, `build`, `proxy`, `mesh`, `data`, `observe`, `ai`, `auth`) |
+| `proto/`, `gen/` | Agent protocol (gRPC) and its generated Go code |
+| `tools/` | Pinned code-generation tools, run with `go tool -modfile=tools/go.mod` |
 | `web/` | Control Center dashboard (React, TypeScript, Vite, Tailwind) |
 | `templates/` | One-click app templates |
 | `deploy/` | Install scripts and dev environment |
@@ -36,18 +38,28 @@ controls you set.
 
 ## Development
 
-Requirements: Go 1.25+, Node 24+, pnpm, Docker.
+Requirements: Go 1.26+, Node 24+, pnpm, Docker.
+
+Run a control plane and join this machine to it as a node:
 
 ```sh
-make dev-db          # local Postgres
-go run ./cmd/slipd   # API on :7070
-cd web && pnpm install && pnpm dev   # dashboard on :5173, proxies /api to slipd
+go run ./cmd/slipd --data-dir ./.dev/slipd     # API on 127.0.0.1:7070, agents on :7443
+go run ./cmd/slip token create                 # prints a join command
+go run ./cmd/slip-agent join --server localhost:7443 --token <token> --data-dir ./.dev/agent
+go run ./cmd/slip-agent run --data-dir ./.dev/agent
+go run ./cmd/slip nodes                        # the node shows as connected
 ```
+
+The dashboard: `cd web && pnpm install && pnpm dev` (port 5173, proxies `/api` to slipd).
+
+The agent protocol is defined in [`proto/`](proto/slipway/agent/v1/agent.proto). After changing it,
+run `make proto` and commit the regenerated code in `gen/`.
 
 Run the checks CI runs:
 
 ```sh
-go vet ./... && go test ./...
+gofmt -l . && go vet ./... && go test ./...
+go tool -modfile=tools/go.mod buf lint
 cd web && pnpm build
 ```
 

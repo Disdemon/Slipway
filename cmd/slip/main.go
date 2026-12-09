@@ -2,9 +2,18 @@
 package main
 
 import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"flag"
 	"fmt"
 	"io"
+	"net/http"
+	"net/url"
 	"os"
+	"strings"
+	"text/tabwriter"
+	"time"
 
 	"github.com/Disdemon/Slipway/internal/version"
 )
@@ -12,11 +21,16 @@ import (
 const usage = `slip is the command-line client for Slipway.
 
 Usage:
-  slip <command>
+  slip [--server URL] <command>
 
 Commands:
-  version   Print the CLI version
-  help      Show this help
+  token create [--ttl 1h] [--uses 1]   Create a token for adding a server
+  nodes                                List servers and whether they are connected
+  nodes remove <node-id>               Remove a server from the cluster
+  version                              Print the CLI version
+  help                                 Show this help
+
+The server defaults to $SLIP_SERVER, or http://127.0.0.1:7070.
 `
 
 func main() {
@@ -24,19 +38,163 @@ func main() {
 }
 
 func run(args []string, stdout, stderr io.Writer) int {
+	global := flag.NewFlagSet("slip", flag.ContinueOnError)
+	global.SetOutput(stderr)
+	global.Usage = func() { fmt.Fprint(stderr, usage) }
+	server := global.String("server", envOr("SLIP_SERVER", "http://127.0.0.1:7070"), "slipd API URL")
+	if err := global.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+	args = global.Args()
 	if len(args) == 0 {
 		fmt.Fprint(stderr, usage)
 		return 2
 	}
-	switch args[0] {
-	case "version", "--version", "-v":
+
+	c := &client{base: strings.TrimRight(*server, "/"), http: &http.Client{Timeout: 30 * time.Second}}
+	var err error
+	switch {
+	case args[0] == "version" || args[0] == "--version" || args[0] == "-v":
 		fmt.Fprintln(stdout, "slip "+version.Get().String())
 		return 0
-	case "help", "--help", "-h":
+	case args[0] == "help" || args[0] == "--help" || args[0] == "-h":
 		fmt.Fprint(stdout, usage)
 		return 0
+	case args[0] == "token" && len(args) > 1 && args[1] == "create":
+		err = tokenCreate(c, args[2:], stdout, stderr)
+	case args[0] == "nodes" && len(args) == 1:
+		err = nodesList(c, stdout)
+	case args[0] == "nodes" && len(args) == 3 && args[1] == "remove":
+		err = nodesRemove(c, args[2], stdout)
 	default:
-		fmt.Fprintf(stderr, "slip: unknown command %q\n\n%s", args[0], usage)
+		fmt.Fprintf(stderr, "slip: unknown command %q\n\n%s", strings.Join(args, " "), usage)
 		return 2
 	}
+	if errors.Is(err, flag.ErrHelp) {
+		return 0
+	}
+	if err != nil {
+		fmt.Fprintln(stderr, "slip:", err)
+		return 1
+	}
+	return 0
+}
+
+func tokenCreate(c *client, args []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("token create", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	ttl := fs.Duration("ttl", time.Hour, "how long the token stays valid")
+	uses := fs.Int("uses", 1, "how many servers can join with it")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+
+	var tok struct {
+		Token       string    `json:"token"`
+		ExpiresAt   time.Time `json:"expires_at"`
+		Uses        int       `json:"uses"`
+		JoinCommand string    `json:"join_command"`
+	}
+	body := map[string]any{"ttl": ttl.String(), "uses": *uses}
+	if err := c.do(http.MethodPost, "/api/v1/join-tokens", body, &tok); err != nil {
+		return err
+	}
+	fmt.Fprintf(stdout, "Join token (valid until %s, %d use(s)):\n\n  %s\n\nOn the new server, run:\n\n  %s\n",
+		tok.ExpiresAt.Local().Format(time.RFC1123), tok.Uses, tok.Token, tok.JoinCommand)
+	return nil
+}
+
+func nodesList(c *client, stdout io.Writer) error {
+	var resp struct {
+		Nodes []struct {
+			ID           string     `json:"id"`
+			Hostname     string     `json:"hostname"`
+			OS           string     `json:"os"`
+			Arch         string     `json:"arch"`
+			AgentVersion string     `json:"agent_version"`
+			Generation   uint64     `json:"generation"`
+			Connected    bool       `json:"connected"`
+			LastSeen     *time.Time `json:"last_seen"`
+		} `json:"nodes"`
+	}
+	if err := c.do(http.MethodGet, "/api/v1/nodes", nil, &resp); err != nil {
+		return err
+	}
+	if len(resp.Nodes) == 0 {
+		fmt.Fprintln(stdout, "No servers yet. Add one with: slip token create")
+		return nil
+	}
+	tw := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(tw, "ID\tHOSTNAME\tPLATFORM\tAGENT\tSTATUS\tGENERATION")
+	for _, n := range resp.Nodes {
+		status := "disconnected"
+		if n.Connected {
+			status = "connected"
+		} else if n.LastSeen != nil {
+			status = "last seen " + n.LastSeen.Local().Format(time.DateTime)
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s/%s\t%s\t%s\t%d\n", n.ID, n.Hostname, n.OS, n.Arch, n.AgentVersion, status, n.Generation)
+	}
+	return tw.Flush()
+}
+
+func nodesRemove(c *client, id string, stdout io.Writer) error {
+	if err := c.do(http.MethodDelete, "/api/v1/nodes/"+url.PathEscape(id), nil, nil); err != nil {
+		return err
+	}
+	fmt.Fprintf(stdout, "Removed %s.\n", id)
+	return nil
+}
+
+type client struct {
+	base string
+	http *http.Client
+}
+
+// do sends a JSON request and decodes a JSON response into out (if non-nil).
+func (c *client) do(method, path string, in, out any) error {
+	var body io.Reader
+	if in != nil {
+		raw, err := json.Marshal(in)
+		if err != nil {
+			return err
+		}
+		body = bytes.NewReader(raw)
+	}
+	req, err := http.NewRequest(method, c.base+path, body)
+	if err != nil {
+		return err
+	}
+	if in != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return fmt.Errorf("cannot reach slipd at %s: %w", c.base, err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode >= 300 {
+		var apiErr struct {
+			Error string `json:"error"`
+		}
+		if json.NewDecoder(resp.Body).Decode(&apiErr) == nil && apiErr.Error != "" {
+			return errors.New(apiErr.Error)
+		}
+		return fmt.Errorf("slipd returned %s", resp.Status)
+	}
+	if out == nil {
+		return nil
+	}
+	return json.NewDecoder(resp.Body).Decode(out)
+}
+
+func envOr(key, fallback string) string {
+	if v, ok := os.LookupEnv(key); ok && v != "" {
+		return v
+	}
+	return fallback
 }

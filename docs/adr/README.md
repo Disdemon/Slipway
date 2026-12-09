@@ -7,6 +7,7 @@ later record supersedes an earlier one instead.
 | # | Decision | Status |
 |---|----------|--------|
 | [001](0001-no-orchestrator-in-core.md) | No Swarm, no Kubernetes in the core | Accepted |
+| [002](0002-agent-enrollment-and-desired-state.md) | Agent enrollment and the desired-state stream | Accepted |
 
 ## Template
 

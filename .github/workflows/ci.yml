@@ -22,6 +22,20 @@ jobs:
       - run: go test -race ./...
       - run: go build ./cmd/...
 
+  proto:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: tools/go.mod
+          cache-dependency-path: tools/go.sum
+      - run: go tool -modfile=tools/go.mod buf lint
+      - name: Check generated code is up to date
+        run: |
+          go tool -modfile=tools/go.mod buf generate
+          git diff --exit-code -- gen/ || (echo "Run 'make proto' and commit the result." && exit 1)
+
   web:
     runs-on: ubuntu-latest
     defaults:

@@ -1,0 +1,74 @@
+package controlplane
+
+import (
+	"sync"
+	"time"
+)
+
+// hub tracks which nodes have a desired-state stream open and wakes those
+// streams when a node's state changes.
+type hub struct {
+	mu       sync.Mutex
+	subs     map[string]map[*subscription]struct{}
+	lastSeen map[string]time.Time
+}
+
+type subscription struct {
+	nodeID string
+	// wake has room for one pending signal; more signals while one is pending
+	// add nothing, because the stream rereads the whole state.
+	wake chan struct{}
+}
+
+func newHub() *hub {
+	return &hub{
+		subs:     map[string]map[*subscription]struct{}{},
+		lastSeen: map[string]time.Time{},
+	}
+}
+
+func (h *hub) subscribe(nodeID string, now time.Time) *subscription {
+	sub := &subscription{nodeID: nodeID, wake: make(chan struct{}, 1)}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.subs[nodeID] == nil {
+		h.subs[nodeID] = map[*subscription]struct{}{}
+	}
+	h.subs[nodeID][sub] = struct{}{}
+	h.lastSeen[nodeID] = now
+	return sub
+}
+
+func (h *hub) unsubscribe(sub *subscription, now time.Time) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	delete(h.subs[sub.nodeID], sub)
+	if len(h.subs[sub.nodeID]) == 0 {
+		delete(h.subs, sub.nodeID)
+	}
+	h.lastSeen[sub.nodeID] = now
+}
+
+func (h *hub) notify(nodeID string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for sub := range h.subs[nodeID] {
+		select {
+		case sub.wake <- struct{}{}:
+		default:
+		}
+	}
+}
+
+// status reports whether a node has a stream open, and when it was last
+// connected or disconnected (nil if never seen since slipd started).
+func (h *hub) status(nodeID string) (bool, *time.Time) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	connected := len(h.subs[nodeID]) > 0
+	seen, ok := h.lastSeen[nodeID]
+	if !ok {
+		return connected, nil
+	}
+	return connected, &seen
+}

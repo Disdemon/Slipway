@@ -1,0 +1,236 @@
+// Package controlplane is slipd's side of the agent protocol: enrollment, the
+// cluster CA, and the signed desired-state stream. See
+// docs/adr/0002-agent-enrollment-and-desired-state.md.
+package controlplane
+
+import (
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/tls"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"github.com/Disdemon/Slipway/internal/desiredstate"
+	"github.com/Disdemon/Slipway/internal/jointoken"
+	"github.com/Disdemon/Slipway/internal/pki"
+	"github.com/Disdemon/Slipway/internal/state"
+)
+
+const (
+	// DefaultTokenTTL is how long a join token lasts unless told otherwise.
+	DefaultTokenTTL = time.Hour
+	// MaxTokenTTL caps how long a join token can last.
+	MaxTokenTTL = 7 * 24 * time.Hour
+	// MaxTokenUses caps how many nodes one join token can enroll.
+	MaxTokenUses = 100
+
+	// serverCertRenewBefore is how long before expiry the server certificate
+	// is replaced.
+	serverCertRenewBefore = 30 * 24 * time.Hour
+
+	signingKeyFile = "state-signing.key"
+)
+
+// Config configures a control plane.
+type Config struct {
+	// DataDir holds the CA, the state signing key and other secrets.
+	DataDir string
+	// Hosts are the names and IP addresses agents use to reach slipd. They go
+	// into the server certificate.
+	Hosts []string
+	// AgentEndpoint is the host:port agents dial, as shown in join commands.
+	AgentEndpoint string
+	Logger        *slog.Logger
+	// Now returns the current time. Tests set it; nil means time.Now.
+	Now func() time.Time
+}
+
+// ControlPlane serves the agent protocol and the operations the HTTP API
+// exposes on nodes and join tokens.
+type ControlPlane struct {
+	store         state.Store
+	ca            *pki.CA
+	signingKey    ed25519.PrivateKey
+	hosts         []string
+	agentEndpoint string
+	log           *slog.Logger
+	now           func() time.Time
+	hub           *hub
+
+	certMu     sync.Mutex
+	serverCert *tls.Certificate
+}
+
+// New loads (or on first start creates) the CA and state signing key in
+// cfg.DataDir and returns a control plane backed by store.
+func New(cfg Config, store state.Store) (*ControlPlane, error) {
+	if cfg.Now == nil {
+		cfg.Now = time.Now
+	}
+	if cfg.Logger == nil {
+		cfg.Logger = slog.Default()
+	}
+	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
+		return nil, err
+	}
+	ca, err := pki.LoadOrCreateCA(cfg.DataDir, cfg.Now())
+	if err != nil {
+		return nil, fmt.Errorf("cluster CA: %w", err)
+	}
+	key, err := desiredstate.LoadOrCreateSigningKey(filepath.Join(cfg.DataDir, signingKeyFile))
+	if err != nil {
+		return nil, err
+	}
+	return &ControlPlane{
+		store:         store,
+		ca:            ca,
+		signingKey:    key,
+		hosts:         cfg.Hosts,
+		agentEndpoint: cfg.AgentEndpoint,
+		log:           cfg.Logger,
+		now:           cfg.Now,
+		hub:           newHub(),
+	}, nil
+}
+
+// CAFingerprint returns the hex SHA-256 of the cluster CA certificate.
+func (cp *ControlPlane) CAFingerprint() string { return cp.ca.Fingerprint() }
+
+// TLSConfig returns the TLS configuration for the agent endpoint. Client
+// certificates are optional at this layer so Enroll can work without one; the
+// gRPC interceptors require one for every other call.
+func (cp *ControlPlane) TLSConfig() *tls.Config {
+	pool := newCertPool(cp.ca)
+	return &tls.Config{
+		MinVersion:     tls.VersionTLS13,
+		ClientAuth:     tls.VerifyClientCertIfGiven,
+		ClientCAs:      pool,
+		GetCertificate: func(*tls.ClientHelloInfo) (*tls.Certificate, error) { return cp.currentServerCert() },
+	}
+}
+
+func (cp *ControlPlane) currentServerCert() (*tls.Certificate, error) {
+	cp.certMu.Lock()
+	defer cp.certMu.Unlock()
+	now := cp.now()
+	if cp.serverCert == nil || now.After(cp.serverCert.Leaf.NotAfter.Add(-serverCertRenewBefore)) {
+		cert, err := cp.ca.IssueServerCert(cp.hosts, now)
+		if err != nil {
+			return nil, err
+		}
+		cp.serverCert = &cert
+	}
+	return cp.serverCert, nil
+}
+
+// IssuedToken is a join token just created, with the command that uses it.
+type IssuedToken struct {
+	Token       string    `json:"token"`
+	ExpiresAt   time.Time `json:"expires_at"`
+	Uses        int       `json:"uses"`
+	JoinCommand string    `json:"join_command"`
+}
+
+// CreateJoinToken creates a join token that lasts ttl and can enroll uses
+// nodes. Zero values mean the defaults: one hour, one node.
+func (cp *ControlPlane) CreateJoinToken(ctx context.Context, ttl time.Duration, uses int) (IssuedToken, error) {
+	if ttl == 0 {
+		ttl = DefaultTokenTTL
+	}
+	if uses == 0 {
+		uses = 1
+	}
+	if ttl < time.Minute || ttl > MaxTokenTTL {
+		return IssuedToken{}, fmt.Errorf("%w: ttl must be between 1m and %s", ErrInvalidArgument, MaxTokenTTL)
+	}
+	if uses < 1 || uses > MaxTokenUses {
+		return IssuedToken{}, fmt.Errorf("%w: uses must be between 1 and %d", ErrInvalidArgument, MaxTokenUses)
+	}
+
+	tok, err := jointoken.Generate(cp.ca.Fingerprint())
+	if err != nil {
+		return IssuedToken{}, err
+	}
+	now := cp.now()
+	stored := state.JoinToken{
+		ID:         tok.ID,
+		SecretHash: jointoken.HashSecret(tok.Secret),
+		CreatedAt:  now,
+		ExpiresAt:  now.Add(ttl),
+		UsesLeft:   uses,
+	}
+	if err := cp.store.AddJoinToken(ctx, stored); err != nil {
+		return IssuedToken{}, err
+	}
+	cp.log.Info("join token created", "token_id", tok.ID, "expires_at", stored.ExpiresAt, "uses", uses)
+	return IssuedToken{
+		Token:       tok.String(),
+		ExpiresAt:   stored.ExpiresAt,
+		Uses:        uses,
+		JoinCommand: fmt.Sprintf("slip-agent join --server %s --token %s", cp.agentEndpoint, tok.String()),
+	}, nil
+}
+
+// ErrInvalidArgument marks errors caused by bad input from the caller.
+var ErrInvalidArgument = errors.New("invalid argument")
+
+// ErrNodeNotFound is returned for an unknown node ID.
+var ErrNodeNotFound = state.ErrNotFound
+
+// NodeStatus is a node as the API shows it.
+type NodeStatus struct {
+	state.Node
+	Connected bool       `json:"connected"`
+	LastSeen  *time.Time `json:"last_seen,omitempty"`
+}
+
+// ListNodes returns every node with its connection status.
+func (cp *ControlPlane) ListNodes(ctx context.Context) ([]NodeStatus, error) {
+	nodes, err := cp.store.ListNodes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]NodeStatus, len(nodes))
+	for i, n := range nodes {
+		connected, lastSeen := cp.hub.status(n.ID)
+		out[i] = NodeStatus{Node: n, Connected: connected, LastSeen: lastSeen}
+	}
+	return out, nil
+}
+
+// RemoveNode deletes a node. Its open stream ends and its certificate is
+// refused from then on.
+func (cp *ControlPlane) RemoveNode(ctx context.Context, id string) error {
+	if err := cp.store.DeleteNode(ctx, id); err != nil {
+		return err
+	}
+	cp.hub.notify(id)
+	cp.log.Info("node removed", "node_id", id)
+	return nil
+}
+
+// UpdateDesiredState raises a node's desired-state generation and pushes the
+// new document to the node if it is connected.
+func (cp *ControlPlane) UpdateDesiredState(ctx context.Context, id string) (uint64, error) {
+	gen, err := cp.store.BumpGeneration(ctx, id)
+	if err != nil {
+		return 0, err
+	}
+	cp.hub.notify(id)
+	return gen, nil
+}
+
+func newNodeID() (string, error) {
+	b := make([]byte, 8)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return "node-" + hex.EncodeToString(b), nil
+}

@@ -21,3 +21,6 @@ web/dist/
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Local dev data (README quick start)
+/.dev/
