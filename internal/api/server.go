@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/Disdemon/Slipway/internal/controlplane"
+	"github.com/Disdemon/Slipway/internal/state"
 	"github.com/Disdemon/Slipway/internal/version"
 	"github.com/Disdemon/Slipway/internal/workload"
 )
@@ -25,9 +26,12 @@ type ControlPlane interface {
 	CreateJoinToken(ctx context.Context, ttl time.Duration, uses int) (controlplane.IssuedToken, error)
 	ListNodes(ctx context.Context) ([]controlplane.NodeStatus, error)
 	RemoveNode(ctx context.Context, id string) error
-	SetWorkload(ctx context.Context, nodeID string, spec workload.Spec) (uint64, error)
-	RemoveWorkload(ctx context.Context, nodeID, name string) (uint64, error)
-	NodeWorkloads(ctx context.Context, nodeID string) (controlplane.NodeWorkloads, error)
+	CreateProject(ctx context.Context, name string) (state.Project, error)
+	ListProjects(ctx context.Context) ([]state.Project, error)
+	DeleteProject(ctx context.Context, name string) error
+	PutService(ctx context.Context, project string, spec workload.Spec, pinnedNode string) (controlplane.ServiceView, error)
+	DeleteService(ctx context.Context, project, name string) error
+	ListServices(ctx context.Context, project string) ([]controlplane.ServiceView, error)
 }
 
 // NewHandler returns the HTTP handler for the slipd API.
@@ -39,9 +43,13 @@ func NewHandler(cp ControlPlane, log *slog.Logger) http.Handler {
 	mux.HandleFunc("POST /api/v1/join-tokens", s.createJoinToken)
 	mux.HandleFunc("GET /api/v1/nodes", s.listNodes)
 	mux.HandleFunc("DELETE /api/v1/nodes/{id}", s.removeNode)
-	mux.HandleFunc("GET /api/v1/nodes/{id}/workloads", s.nodeWorkloads)
-	mux.HandleFunc("PUT /api/v1/nodes/{id}/workloads/{name}", s.putWorkload)
-	mux.HandleFunc("DELETE /api/v1/nodes/{id}/workloads/{name}", s.deleteWorkload)
+	mux.HandleFunc("GET /api/v1/projects", s.listProjects)
+	mux.HandleFunc("POST /api/v1/projects", s.createProject)
+	mux.HandleFunc("DELETE /api/v1/projects/{project}", s.deleteProject)
+	mux.HandleFunc("GET /api/v1/services", s.listServices)
+	mux.HandleFunc("GET /api/v1/projects/{project}/services", s.listServices)
+	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}", s.putService)
+	mux.HandleFunc("DELETE /api/v1/projects/{project}/services/{name}", s.deleteService)
 	return mux
 }
 
@@ -107,46 +115,98 @@ func (s *server) removeNode(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (s *server) nodeWorkloads(w http.ResponseWriter, r *http.Request) {
-	out, err := s.cp.NodeWorkloads(r.Context(), r.PathValue("id"))
+// CreateProjectRequest is the body of POST /api/v1/projects.
+type CreateProjectRequest struct {
+	Name string `json:"name"`
+}
+
+func (s *server) createProject(w http.ResponseWriter, r *http.Request) {
+	var req CreateProjectRequest
+	if !decodeStrict(w, r, &req, 64<<10) {
+		return
+	}
+	p, err := s.cp.CreateProject(r.Context(), req.Name)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, out)
+	writeJSON(w, http.StatusCreated, p)
 }
 
-func (s *server) putWorkload(w http.ResponseWriter, r *http.Request) {
-	var spec workload.Spec
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&spec); err != nil {
-		writeError(w, http.StatusBadRequest, "request body must be a workload spec: "+err.Error())
+func (s *server) listProjects(w http.ResponseWriter, r *http.Request) {
+	projects, err := s.cp.ListProjects(r.Context())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"projects": projects})
+}
+
+func (s *server) deleteProject(w http.ResponseWriter, r *http.Request) {
+	if err := s.cp.DeleteProject(r.Context(), r.PathValue("project")); err != nil {
+		s.fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// listServices serves both GET /api/v1/services (every project) and
+// GET /api/v1/projects/{project}/services.
+func (s *server) listServices(w http.ResponseWriter, r *http.Request) {
+	services, err := s.cp.ListServices(r.Context(), r.PathValue("project"))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"services": services})
+}
+
+// PutServiceRequest is the body of PUT /api/v1/projects/{project}/services/{name}:
+// a workload spec, and optionally the node to pin the service to.
+type PutServiceRequest struct {
+	workload.Spec
+	PinnedNode string `json:"pinned_node,omitempty"`
+}
+
+func (s *server) putService(w http.ResponseWriter, r *http.Request) {
+	var req PutServiceRequest
+	if !decodeStrict(w, r, &req, 1<<20) {
 		return
 	}
 	name := r.PathValue("name")
-	if spec.Name == "" {
-		spec.Name = name
+	if req.Name == "" {
+		req.Name = name
 	}
-	if spec.Name != name {
+	if req.Name != name {
 		writeError(w, http.StatusBadRequest, "name in the body does not match the URL")
 		return
 	}
-	gen, err := s.cp.SetWorkload(r.Context(), r.PathValue("id"), spec)
+	svc, err := s.cp.PutService(r.Context(), r.PathValue("project"), req.Spec, req.PinnedNode)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]uint64{"generation": gen})
+	writeJSON(w, http.StatusOK, svc)
 }
 
-func (s *server) deleteWorkload(w http.ResponseWriter, r *http.Request) {
-	gen, err := s.cp.RemoveWorkload(r.Context(), r.PathValue("id"), r.PathValue("name"))
-	if err != nil {
+func (s *server) deleteService(w http.ResponseWriter, r *http.Request) {
+	if err := s.cp.DeleteService(r.Context(), r.PathValue("project"), r.PathValue("name")); err != nil {
 		s.fail(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]uint64{"generation": gen})
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// decodeStrict decodes a JSON body that may not have unknown fields. It
+// writes the error response and returns false if the body is not valid.
+func decodeStrict(w http.ResponseWriter, r *http.Request, v any, limit int64) bool {
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request body: "+err.Error())
+		return false
+	}
+	return true
 }
 
 // fail maps a control-plane error to an HTTP status.
@@ -154,8 +214,10 @@ func (s *server) fail(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, controlplane.ErrInvalidArgument):
 		writeError(w, http.StatusBadRequest, err.Error())
-	case errors.Is(err, controlplane.ErrNodeNotFound):
-		writeError(w, http.StatusNotFound, "not found")
+	case errors.Is(err, controlplane.ErrNotFound):
+		writeError(w, http.StatusNotFound, err.Error())
+	case errors.Is(err, controlplane.ErrConflict):
+		writeError(w, http.StatusConflict, err.Error())
 	default:
 		s.log.Error("api request failed", "err", err)
 		writeError(w, http.StatusInternalServerError, "internal error")

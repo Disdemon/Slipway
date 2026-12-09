@@ -18,9 +18,12 @@ import (
 	"github.com/Disdemon/Slipway/internal/agent"
 	"github.com/Disdemon/Slipway/internal/controlplane"
 	"github.com/Disdemon/Slipway/internal/jointoken"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/Slipway/internal/pgtest"
+	"github.com/Disdemon/Slipway/internal/state/statetest"
 	"github.com/Disdemon/Slipway/internal/workload"
 )
+
+func TestMain(m *testing.M) { pgtest.Main(m) }
 
 var quiet = slog.New(slog.DiscardHandler)
 
@@ -35,10 +38,7 @@ type cluster struct {
 func startCluster(t *testing.T) *cluster {
 	t.Helper()
 	dir := t.TempDir()
-	store, err := state.OpenFileStore(filepath.Join(dir, "state.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	store := statetest.Open(t)
 	lis, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -283,7 +283,7 @@ func TestNodeFromOtherClusterRejected(t *testing.T) {
 	}
 }
 
-func TestWorkloadsFlowToAgentAndStatusFlowsBack(t *testing.T) {
+func TestServicesFlowToAgentAndStatusFlowsBack(t *testing.T) {
 	c := startCluster(t)
 	dataDir := t.TempDir()
 	id, err := agent.Join(ctx(t), c.addr, c.token(t, 1), dataDir, info)
@@ -294,45 +294,74 @@ func TestWorkloadsFlowToAgentAndStatusFlowsBack(t *testing.T) {
 	waitForGeneration(t, a, 1)
 
 	spec := workload.Spec{Name: "web", Image: "nginx:1.27", Env: map[string]string{"MODE": "prod"}}
-	gen, err := c.cp.SetWorkload(context.Background(), id.NodeID, spec)
+	svc, err := c.cp.PutService(context.Background(), "default", spec, "")
 	if err != nil {
 		t.Fatal(err)
 	}
+	if svc.NodeID != id.NodeID {
+		t.Fatalf("service placed on %q, want the only node %s", svc.NodeID, id.NodeID)
+	}
+	gen := c.generation(t, id.NodeID)
 	waitForGeneration(t, a, gen)
 	got := a.Current().GetWorkloads()
-	if len(got) != 1 || workload.FromProto(got[0]).Hash() != spec.Hash() {
+	want := svc.Workload()
+	if len(got) != 1 || got[0].GetName() != "default-web" || workload.FromProto(got[0]).Hash() != want.Hash() {
 		t.Fatalf("agent received %v", got)
 	}
 
 	// What the reconciler would report after starting the container.
 	a.SetStatus(&agentv1.ReportStatusRequest{Generation: gen, Workloads: []*agentv1.WorkloadStatus{{
-		Name:        "web",
+		Name:        "default-web",
 		State:       agentv1.WorkloadState_WORKLOAD_STATE_RUNNING,
 		ContainerId: "abc123",
-		SpecHash:    spec.Hash(),
+		SpecHash:    want.Hash(),
 	}}})
 	deadline := time.Now().Add(10 * time.Second)
 	for {
-		nw, err := c.cp.NodeWorkloads(context.Background(), id.NodeID)
+		services, err := c.cp.ListServices(context.Background(), "default")
 		if err != nil {
 			t.Fatal(err)
 		}
-		if nw.ReportedGeneration == gen {
-			st := nw.Workloads[0].Status
-			if st == nil || st.State != "running" || st.ContainerID != "abc123" || !st.Current {
+		if st := services[0].Status; st != nil {
+			if st.State != "running" || st.ContainerID != "abc123" || !st.Current {
 				t.Fatalf("status = %+v", st)
 			}
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("status never arrived: %+v", nw)
+			t.Fatalf("status never arrived: %+v", services)
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
 
-	// Invalid workloads are refused by the control plane.
-	_, err = c.cp.SetWorkload(context.Background(), id.NodeID, workload.Spec{Name: "Bad Name", Image: "x"})
+	// Invalid services are refused by the control plane.
+	_, err = c.cp.PutService(context.Background(), "default", workload.Spec{Name: "Bad Name", Image: "x"}, "")
 	if !errors.Is(err, controlplane.ErrInvalidArgument) {
-		t.Fatalf("invalid workload: err = %v", err)
+		t.Fatalf("invalid service: err = %v", err)
 	}
+
+	// Deleting the service empties the node's desired state.
+	if err := c.cp.DeleteService(context.Background(), "default", "web"); err != nil {
+		t.Fatal(err)
+	}
+	waitForGeneration(t, a, c.generation(t, id.NodeID))
+	if n := len(a.Current().GetWorkloads()); n != 0 {
+		t.Fatalf("agent still has %d workloads", n)
+	}
+}
+
+// generation returns a node's current desired-state generation.
+func (c *cluster) generation(t *testing.T, nodeID string) uint64 {
+	t.Helper()
+	nodes, err := c.cp.ListNodes(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range nodes {
+		if n.ID == nodeID {
+			return n.Generation
+		}
+	}
+	t.Fatalf("node %s not found", nodeID)
+	return 0
 }

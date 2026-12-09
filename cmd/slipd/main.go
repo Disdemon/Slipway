@@ -29,15 +29,30 @@ type config struct {
 	agentAddr string
 	dataDir   string
 	advertise []string
+	db        dbConfig
 }
 
 func main() {
+	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
+	if len(os.Args) > 1 && os.Args[1] == "migrate" {
+		if err := runMigrate(os.Args[2:], logger); err != nil {
+			fmt.Fprintln(os.Stderr, "slipd migrate:", err)
+			os.Exit(1)
+		}
+		return
+	}
+
 	var cfg config
 	var advertise string
 	flag.StringVar(&cfg.apiAddr, "addr", envOr("SLIPD_ADDR", "127.0.0.1:7070"), "address of the HTTP API; it has no authentication yet, so keep it on loopback (env SLIPD_ADDR)")
 	flag.StringVar(&cfg.agentAddr, "agent-addr", envOr("SLIPD_AGENT_ADDR", ":7443"), "address agents connect to (env SLIPD_AGENT_ADDR)")
 	flag.StringVar(&cfg.dataDir, "data-dir", envOr("SLIPD_DATA_DIR", defaultDataDir()), "directory for state, the cluster CA and signing keys (env SLIPD_DATA_DIR)")
 	flag.StringVar(&advertise, "advertise", os.Getenv("SLIPD_ADVERTISE"), "comma-separated host names or IPs agents use to reach slipd; the first goes into join commands (env SLIPD_ADVERTISE)")
+	cfg.db.register(flag.CommandLine)
+	flag.Usage = func() {
+		fmt.Fprintln(flag.CommandLine.Output(), "usage: slipd [flags]\n       slipd migrate [flags] status | up | down [n]")
+		flag.PrintDefaults()
+	}
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	flag.Parse()
 
@@ -46,12 +61,12 @@ func main() {
 		return
 	}
 
+	cfg.db.dataDir = cfg.dataDir
 	cfg.advertise = splitList(advertise)
 	if len(cfg.advertise) == 0 {
 		cfg.advertise = defaultAdvertise()
 	}
 
-	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
 	if err := run(cfg, logger); err != nil {
 		logger.Error("slipd stopped", "err", err)
 		os.Exit(1)
@@ -65,9 +80,21 @@ func run(cfg config, logger *slog.Logger) error {
 	if err := os.MkdirAll(cfg.dataDir, 0o700); err != nil {
 		return err
 	}
-	store, err := state.OpenFileStore(filepath.Join(cfg.dataDir, "state.json"))
+	store, closeDB, err := openDatabase(ctx, cfg.db, logger)
 	if err != nil {
 		return err
+	}
+	defer closeDB()
+	migrator, err := state.NewMigrator(store.Pool())
+	if err != nil {
+		return err
+	}
+	ran, err := migrator.Up(ctx)
+	if err != nil {
+		return fmt.Errorf("migrate database: %w", err)
+	}
+	for _, m := range ran {
+		logger.Info("database migrated", "migration", fmt.Sprintf("%04d_%s", m.Version, m.Name))
 	}
 	_, agentPort, err := net.SplitHostPort(cfg.agentAddr)
 	if err != nil {

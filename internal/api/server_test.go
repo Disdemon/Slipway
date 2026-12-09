@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -22,29 +23,55 @@ type fakeControlPlane struct {
 	gotUses int
 	removed string
 	setSpec workload.Spec
+
+	setPinned     string
+	listedProject string
 }
 
-func (f *fakeControlPlane) SetWorkload(_ context.Context, nodeID string, spec workload.Spec) (uint64, error) {
-	if nodeID != "node-1" {
-		return 0, controlplane.ErrNodeNotFound
+func (f *fakeControlPlane) CreateProject(_ context.Context, name string) (state.Project, error) {
+	if name == "default" {
+		return state.Project{}, fmt.Errorf("%w: project default already exists", controlplane.ErrConflict)
+	}
+	if !state.ValidProjectName(name) {
+		return state.Project{}, controlplane.ErrInvalidArgument
+	}
+	return state.Project{ID: "prj_1", Name: name}, nil
+}
+
+func (f *fakeControlPlane) ListProjects(context.Context) ([]state.Project, error) {
+	return []state.Project{{ID: "prj_default", Name: "default"}}, nil
+}
+
+func (f *fakeControlPlane) DeleteProject(_ context.Context, name string) error {
+	if name != "shop" {
+		return controlplane.ErrNotFound
+	}
+	return nil
+}
+
+func (f *fakeControlPlane) PutService(_ context.Context, project string, spec workload.Spec, pinned string) (controlplane.ServiceView, error) {
+	if project != "default" {
+		return controlplane.ServiceView{}, controlplane.ErrNotFound
 	}
 	if err := spec.Validate(); err != nil {
-		return 0, controlplane.ErrInvalidArgument
+		return controlplane.ServiceView{}, controlplane.ErrInvalidArgument
 	}
-	f.setSpec = spec
-	return 7, nil
+	f.setSpec, f.setPinned = spec, pinned
+	return controlplane.ServiceView{Service: state.Service{Project: project, Name: spec.Name, Spec: spec, NodeID: "node-1"}}, nil
 }
 
-func (f *fakeControlPlane) RemoveWorkload(_ context.Context, nodeID, name string) (uint64, error) {
-	if nodeID != "node-1" || name != "web" {
-		return 0, controlplane.ErrNodeNotFound
+func (f *fakeControlPlane) DeleteService(_ context.Context, project, name string) error {
+	if project != "default" || name != "web" {
+		return controlplane.ErrNotFound
 	}
-	return 8, nil
+	return nil
 }
 
-func (f *fakeControlPlane) NodeWorkloads(_ context.Context, nodeID string) (controlplane.NodeWorkloads, error) {
-	return controlplane.NodeWorkloads{NodeID: nodeID, Workloads: []controlplane.WorkloadView{
-		{Spec: workload.Spec{Name: "web", Image: "nginx"}, Status: &controlplane.WorkloadStatus{State: "running", Current: true}},
+func (f *fakeControlPlane) ListServices(_ context.Context, project string) ([]controlplane.ServiceView, error) {
+	f.listedProject = project
+	return []controlplane.ServiceView{{
+		Service: state.Service{Project: "default", Name: "web", Spec: workload.Spec{Name: "web", Image: "nginx"}, NodeID: "node-1"},
+		Status:  &controlplane.WorkloadStatus{State: "running", Current: true},
 	}}, nil
 }
 
@@ -62,7 +89,7 @@ func (f *fakeControlPlane) ListNodes(context.Context) ([]controlplane.NodeStatus
 
 func (f *fakeControlPlane) RemoveNode(_ context.Context, id string) error {
 	if id != "node-1" {
-		return controlplane.ErrNodeNotFound
+		return controlplane.ErrNotFound
 	}
 	f.removed = id
 	return nil
@@ -160,27 +187,53 @@ func TestRemoveNode(t *testing.T) {
 	}
 }
 
-func TestPutWorkload(t *testing.T) {
+func TestProjects(t *testing.T) {
 	cp := &fakeControlPlane{}
-	rec := serve(t, cp, http.MethodPut, "/api/v1/nodes/node-1/workloads/web", `{"image":"nginx:1.27","ports":[{"host_port":8080,"container_port":80}]}`)
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"generation":7`) {
-		t.Fatalf("status = %d: %s", rec.Code, rec.Body)
+	if rec := serve(t, cp, http.MethodPost, "/api/v1/projects", `{"name":"shop"}`); rec.Code != http.StatusCreated {
+		t.Fatalf("create: %d %s", rec.Code, rec.Body)
 	}
-	if cp.setSpec.Name != "web" || cp.setSpec.Image != "nginx:1.27" || cp.setSpec.Ports[0].HostPort != 8080 {
-		t.Fatalf("spec = %+v", cp.setSpec)
+	for body, want := range map[string]int{
+		`{"name":"default"}`:          http.StatusConflict,
+		`{"name":"Bad Name"}`:         http.StatusBadRequest,
+		`{"name":"x","owner":"root"}`: http.StatusBadRequest,
+	} {
+		if rec := serve(t, cp, http.MethodPost, "/api/v1/projects", body); rec.Code != want {
+			t.Errorf("create %s: %d, want %d", body, rec.Code, want)
+		}
+	}
+	if rec := serve(t, cp, http.MethodGet, "/api/v1/projects", ""); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"name":"default"`) {
+		t.Fatalf("list: %d %s", rec.Code, rec.Body)
+	}
+	if rec := serve(t, cp, http.MethodDelete, "/api/v1/projects/shop", ""); rec.Code != http.StatusNoContent {
+		t.Fatalf("delete: %d", rec.Code)
+	}
+	if rec := serve(t, cp, http.MethodDelete, "/api/v1/projects/nope", ""); rec.Code != http.StatusNotFound {
+		t.Fatalf("delete missing: %d", rec.Code)
 	}
 }
 
-func TestPutWorkloadRejects(t *testing.T) {
+func TestPutService(t *testing.T) {
+	cp := &fakeControlPlane{}
+	rec := serve(t, cp, http.MethodPut, "/api/v1/projects/default/services/web",
+		`{"image":"nginx:1.27","ports":[{"host_port":8080,"container_port":80}],"pinned_node":"node-1"}`)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"node_id":"node-1"`) {
+		t.Fatalf("status = %d: %s", rec.Code, rec.Body)
+	}
+	if cp.setSpec.Name != "web" || cp.setSpec.Image != "nginx:1.27" || cp.setSpec.Ports[0].HostPort != 8080 || cp.setPinned != "node-1" {
+		t.Fatalf("spec = %+v, pinned %q", cp.setSpec, cp.setPinned)
+	}
+}
+
+func TestPutServiceRejects(t *testing.T) {
 	for name, c := range map[string]struct {
 		path, body string
 		want       int
 	}{
-		"unknown field":   {"/api/v1/nodes/node-1/workloads/web", `{"image":"nginx","privileged":true}`, http.StatusBadRequest},
-		"name mismatch":   {"/api/v1/nodes/node-1/workloads/web", `{"name":"api","image":"nginx"}`, http.StatusBadRequest},
-		"invalid spec":    {"/api/v1/nodes/node-1/workloads/web", `{"image":""}`, http.StatusBadRequest},
-		"unknown node":    {"/api/v1/nodes/node-9/workloads/web", `{"image":"nginx"}`, http.StatusNotFound},
-		"not json at all": {"/api/v1/nodes/node-1/workloads/web", `image=nginx`, http.StatusBadRequest},
+		"unknown field":   {"/api/v1/projects/default/services/web", `{"image":"nginx","privileged":true}`, http.StatusBadRequest},
+		"name mismatch":   {"/api/v1/projects/default/services/web", `{"name":"api","image":"nginx"}`, http.StatusBadRequest},
+		"invalid spec":    {"/api/v1/projects/default/services/web", `{"image":""}`, http.StatusBadRequest},
+		"unknown project": {"/api/v1/projects/nope/services/web", `{"image":"nginx"}`, http.StatusNotFound},
+		"not json at all": {"/api/v1/projects/default/services/web", `image=nginx`, http.StatusBadRequest},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if rec := serve(t, &fakeControlPlane{}, http.MethodPut, c.path, c.body); rec.Code != c.want {
@@ -190,15 +243,20 @@ func TestPutWorkloadRejects(t *testing.T) {
 	}
 }
 
-func TestDeleteAndListWorkloads(t *testing.T) {
-	if rec := serve(t, &fakeControlPlane{}, http.MethodDelete, "/api/v1/nodes/node-1/workloads/web", ""); rec.Code != http.StatusOK {
+func TestDeleteAndListServices(t *testing.T) {
+	if rec := serve(t, &fakeControlPlane{}, http.MethodDelete, "/api/v1/projects/default/services/web", ""); rec.Code != http.StatusNoContent {
 		t.Fatalf("delete: %d", rec.Code)
 	}
-	if rec := serve(t, &fakeControlPlane{}, http.MethodDelete, "/api/v1/nodes/node-1/workloads/nope", ""); rec.Code != http.StatusNotFound {
+	if rec := serve(t, &fakeControlPlane{}, http.MethodDelete, "/api/v1/projects/default/services/nope", ""); rec.Code != http.StatusNotFound {
 		t.Fatalf("delete missing: %d", rec.Code)
 	}
-	rec := serve(t, &fakeControlPlane{}, http.MethodGet, "/api/v1/nodes/node-1/workloads", "")
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"state":"running"`) {
-		t.Fatalf("list: %d %s", rec.Code, rec.Body)
+	cp := &fakeControlPlane{}
+	rec := serve(t, cp, http.MethodGet, "/api/v1/projects/shop/services", "")
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"state":"running"`) || cp.listedProject != "shop" {
+		t.Fatalf("list: %d %s (project %q)", rec.Code, rec.Body, cp.listedProject)
+	}
+	cp = &fakeControlPlane{}
+	if rec := serve(t, cp, http.MethodGet, "/api/v1/services", ""); rec.Code != http.StatusOK || cp.listedProject != "" {
+		t.Fatalf("list all: %d (project %q)", rec.Code, cp.listedProject)
 	}
 }

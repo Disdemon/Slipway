@@ -1,0 +1,535 @@
+package state
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Disdemon/Slipway/internal/jointoken"
+	"github.com/Disdemon/Slipway/internal/workload"
+)
+
+// placementLockID is the advisory lock held by every transaction that
+// places services, so no two see the cluster in different states.
+const placementLockID = 0x5117_0002
+
+// PostgresStore is the Store backed by Postgres.
+type PostgresStore struct {
+	pool *pgxpool.Pool
+}
+
+var _ Store = (*PostgresStore)(nil)
+
+// Open connects to the database at url. It does not migrate; see Migrator.
+func Open(ctx context.Context, url string) (*PostgresStore, error) {
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		return nil, fmt.Errorf("database URL: %w", err)
+	}
+	if err := pool.Ping(ctx); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("connect to database: %w", err)
+	}
+	return &PostgresStore{pool: pool}, nil
+}
+
+// Pool returns the connection pool, for the migrator.
+func (s *PostgresStore) Pool() *pgxpool.Pool { return s.pool }
+
+// Close closes all connections.
+func (s *PostgresStore) Close() { s.pool.Close() }
+
+type querier interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+}
+
+// placementTx runs fn in a transaction that holds the placement lock.
+func (s *PostgresStore) placementTx(ctx context.Context, fn func(tx pgx.Tx) error) error {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", placementLockID); err != nil {
+			return err
+		}
+		return fn(tx)
+	})
+}
+
+func newID(prefix string) string {
+	b := make([]byte, 8)
+	_, _ = rand.Read(b)
+	return prefix + "_" + hex.EncodeToString(b)
+}
+
+func isUniqueViolation(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23505"
+}
+
+// ---- Join tokens and nodes ----
+
+// AddJoinToken stores a new join token.
+func (s *PostgresStore) AddJoinToken(ctx context.Context, t JoinToken) error {
+	_, err := s.pool.Exec(ctx,
+		"INSERT INTO join_tokens (id, secret_hash, created_at, expires_at, uses_left) VALUES ($1, $2, $3, $4, $5)",
+		t.ID, t.SecretHash, t.CreatedAt, t.ExpiresAt, t.UsesLeft)
+	return err
+}
+
+// EnrollNode implements Store.
+func (s *PostgresStore) EnrollNode(ctx context.Context, tokenID, secret string, now time.Time, n Node) (Change, error) {
+	var change Change
+	err := s.placementTx(ctx, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "DELETE FROM join_tokens WHERE expires_at <= $1", now); err != nil {
+			return err
+		}
+		var hash string
+		var uses int
+		err := tx.QueryRow(ctx, "SELECT secret_hash, uses_left FROM join_tokens WHERE id = $1 FOR UPDATE", tokenID).Scan(&hash, &uses)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrTokenRejected
+		}
+		if err != nil {
+			return err
+		}
+		if !jointoken.SecretMatches(hash, secret) {
+			return ErrTokenRejected
+		}
+		if uses <= 1 {
+			_, err = tx.Exec(ctx, "DELETE FROM join_tokens WHERE id = $1", tokenID)
+		} else {
+			_, err = tx.Exec(ctx, "UPDATE join_tokens SET uses_left = uses_left - 1 WHERE id = $1", tokenID)
+		}
+		if err != nil {
+			return err
+		}
+
+		gen := n.Generation
+		if gen == 0 {
+			gen = 1
+		}
+		if _, err := tx.Exec(ctx,
+			`INSERT INTO nodes (id, hostname, os, arch, agent_version, enrolled_at, generation)
+			 VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+			n.ID, n.Hostname, n.OS, n.Arch, n.AgentVersion, n.EnrolledAt, gen); err != nil {
+			if isUniqueViolation(err) {
+				return kindError(ErrConflict, fmt.Errorf("node %s already exists", n.ID))
+			}
+			return err
+		}
+		change, err = placeWaiting(ctx, tx)
+		return err
+	})
+	return change, err
+}
+
+const nodeCols = "id, hostname, os, arch, agent_version, enrolled_at, generation"
+
+func scanNode(row pgx.Row) (Node, error) {
+	var n Node
+	var gen int64
+	err := row.Scan(&n.ID, &n.Hostname, &n.OS, &n.Arch, &n.AgentVersion, &n.EnrolledAt, &gen)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Node{}, ErrNotFound
+	}
+	n.Generation = uint64(gen)
+	return n, err
+}
+
+// GetNode returns the node with the given ID.
+func (s *PostgresStore) GetNode(ctx context.Context, id string) (Node, error) {
+	return scanNode(s.pool.QueryRow(ctx, "SELECT "+nodeCols+" FROM nodes WHERE id = $1", id))
+}
+
+// ListNodes returns all nodes, oldest enrollment first.
+func (s *PostgresStore) ListNodes(ctx context.Context) ([]Node, error) {
+	rows, err := s.pool.Query(ctx, "SELECT "+nodeCols+" FROM nodes ORDER BY enrolled_at, id")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	nodes := []Node{}
+	for rows.Next() {
+		n, err := scanNode(rows)
+		if err != nil {
+			return nil, err
+		}
+		nodes = append(nodes, n)
+	}
+	return nodes, rows.Err()
+}
+
+// UpdateNodeInfo records what an agent reported about its machine.
+func (s *PostgresStore) UpdateNodeInfo(ctx context.Context, id string, info NodeInfo) error {
+	tag, err := s.pool.Exec(ctx,
+		"UPDATE nodes SET hostname = $2, os = $3, arch = $4, agent_version = $5 WHERE id = $1",
+		id, info.Hostname, info.OS, info.Arch, info.AgentVersion)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// BumpGeneration implements Store.
+func (s *PostgresStore) BumpGeneration(ctx context.Context, id string) (uint64, error) {
+	var gen int64
+	err := s.pool.QueryRow(ctx, "UPDATE nodes SET generation = generation + 1 WHERE id = $1 RETURNING generation", id).Scan(&gen)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, ErrNotFound
+	}
+	return uint64(gen), err
+}
+
+// DeleteNode implements Store.
+func (s *PostgresStore) DeleteNode(ctx context.Context, id string) (Change, error) {
+	var change Change
+	err := s.placementTx(ctx, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, "DELETE FROM nodes WHERE id = $1", id)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return kindError(ErrNotFound, fmt.Errorf("server %s does not exist", id))
+		}
+		// The foreign key left the node's services unplaced.
+		change, err = placeWaiting(ctx, tx)
+		return err
+	})
+	return change, err
+}
+
+// NodeWorkloads implements Store.
+func (s *PostgresStore) NodeWorkloads(ctx context.Context, id string) (Node, []workload.Spec, error) {
+	var node Node
+	var out []workload.Spec
+	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{AccessMode: pgx.ReadOnly, IsoLevel: pgx.RepeatableRead}, func(tx pgx.Tx) error {
+		var err error
+		node, err = scanNode(tx.QueryRow(ctx, "SELECT "+nodeCols+" FROM nodes WHERE id = $1", id))
+		if err != nil {
+			return err
+		}
+		services, err := listServices(ctx, tx, "s.node_id = $1", id)
+		if err != nil {
+			return err
+		}
+		for _, svc := range services {
+			out = append(out, svc.Workload())
+		}
+		return nil
+	})
+	return node, out, err
+}
+
+// ---- Projects ----
+
+// CreateProject implements Store.
+func (s *PostgresStore) CreateProject(ctx context.Context, name string, now time.Time) (Project, error) {
+	if !ValidProjectName(name) {
+		return Project{}, kindError(ErrInvalid, fmt.Errorf("project name %q must be lowercase letters, digits and dashes, at most 30 characters", name))
+	}
+	p := Project{ID: newID("prj"), Name: name, CreatedAt: now}
+	_, err := s.pool.Exec(ctx, "INSERT INTO projects (id, name, created_at) VALUES ($1, $2, $3)", p.ID, p.Name, p.CreatedAt)
+	if isUniqueViolation(err) {
+		return Project{}, kindError(ErrConflict, fmt.Errorf("project %s already exists", name))
+	}
+	return p, err
+}
+
+// ListProjects implements Store.
+func (s *PostgresStore) ListProjects(ctx context.Context) ([]Project, error) {
+	rows, err := s.pool.Query(ctx, "SELECT id, name, created_at FROM projects ORDER BY name")
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (Project, error) {
+		var p Project
+		err := row.Scan(&p.ID, &p.Name, &p.CreatedAt)
+		return p, err
+	})
+}
+
+// DeleteProject implements Store.
+func (s *PostgresStore) DeleteProject(ctx context.Context, name string) error {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		var id string
+		var services int
+		err := tx.QueryRow(ctx,
+			`SELECT p.id, (SELECT count(*) FROM services s WHERE s.project_id = p.id)
+			 FROM projects p WHERE p.name = $1 FOR UPDATE`, name).Scan(&id, &services)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return kindError(ErrNotFound, fmt.Errorf("project %s does not exist", name))
+		}
+		if err != nil {
+			return err
+		}
+		if services > 0 {
+			return kindError(ErrConflict, fmt.Errorf("project %s still has %d service(s)", name, services))
+		}
+		_, err = tx.Exec(ctx, "DELETE FROM projects WHERE id = $1", id)
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23503" {
+			// A service was added while we checked.
+			return kindError(ErrConflict, fmt.Errorf("project %s still has services", name))
+		}
+		return err
+	})
+}
+
+// ---- Services ----
+
+const serviceSelect = `SELECT s.id, p.name, s.name, s.spec, coalesce(s.pinned_node_id, ''),
+	coalesce(s.node_id, ''), s.was_placed, s.created_at, s.updated_at
+	FROM services s JOIN projects p ON p.id = s.project_id`
+
+func scanService(row pgx.Row) (Service, error) {
+	var svc Service
+	var spec []byte
+	err := row.Scan(&svc.ID, &svc.Project, &svc.Name, &spec, &svc.PinnedNode,
+		&svc.NodeID, &svc.WasPlaced, &svc.CreatedAt, &svc.UpdatedAt)
+	if err != nil {
+		return Service{}, err
+	}
+	if err := json.Unmarshal(spec, &svc.Spec); err != nil {
+		return Service{}, fmt.Errorf("service %s spec: %w", svc.ID, err)
+	}
+	svc.Spec.Name = svc.Name
+	return svc, nil
+}
+
+// listServices returns services matching where, ordered by project and name.
+func listServices(ctx context.Context, q querier, where string, args ...any) ([]Service, error) {
+	sql := serviceSelect
+	if where != "" {
+		sql += " WHERE " + where
+	}
+	rows, err := q.Query(ctx, sql+" ORDER BY p.name, s.name", args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Service{}
+	for rows.Next() {
+		svc, err := scanService(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, svc)
+	}
+	return out, rows.Err()
+}
+
+// ListServices implements Store.
+func (s *PostgresStore) ListServices(ctx context.Context, project string) ([]Service, error) {
+	if project == "" {
+		return listServices(ctx, s.pool, "")
+	}
+	var exists bool
+	if err := s.pool.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM projects WHERE name = $1)", project).Scan(&exists); err != nil {
+		return nil, err
+	}
+	if !exists {
+		return nil, kindError(ErrNotFound, fmt.Errorf("project %s does not exist", project))
+	}
+	return listServices(ctx, s.pool, "p.name = $1", project)
+}
+
+// PutService implements Store.
+func (s *PostgresStore) PutService(ctx context.Context, project string, spec workload.Spec, pinnedNode string, now time.Time) (Service, Change, error) {
+	if !ValidServiceName(spec.Name) {
+		return Service{}, Change{}, kindError(ErrInvalid, fmt.Errorf("service name %q must be lowercase letters, digits and dashes, at most 32 characters", spec.Name))
+	}
+	var svc Service
+	var change Change
+	err := s.placementTx(ctx, func(tx pgx.Tx) error {
+		var projectID string
+		err := tx.QueryRow(ctx, "SELECT id FROM projects WHERE name = $1", project).Scan(&projectID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return kindError(ErrNotFound, fmt.Errorf("project %s does not exist", project))
+		}
+		if err != nil {
+			return err
+		}
+
+		existing, err := scanService(tx.QueryRow(ctx, serviceSelect+" WHERE p.name = $1 AND s.name = $2 FOR UPDATE OF s", project, spec.Name))
+		found := err == nil
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+
+		svc = existing
+		if !found {
+			svc = Service{ID: newID("svc"), Project: project, Name: spec.Name, CreatedAt: now}
+		}
+		unchanged := found && existing.Spec.Hash() == spec.Hash() && existing.PinnedNode == pinnedNode
+		svc.Spec = spec
+		svc.PinnedNode = pinnedNode
+		if err := svc.Workload().Validate(); err != nil {
+			return kindError(ErrInvalid, err)
+		}
+		if unchanged && svc.NodeID != "" {
+			return nil // nothing to do
+		}
+		svc.UpdatedAt = now
+
+		oldNode := svc.NodeID
+		nodeID, placed, err := chooseNode(ctx, tx, svc)
+		if err != nil {
+			return kindError(ErrInvalid, err)
+		}
+		svc.NodeID = nodeID
+		svc.WasPlaced = svc.WasPlaced || placed
+
+		specJSON, err := json.Marshal(spec)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx,
+			`INSERT INTO services (id, project_id, name, spec, pinned_node_id, node_id, was_placed, created_at, updated_at)
+			 VALUES ($1, $2, $3, $4, nullif($5, ''), nullif($6, ''), $7, $8, $9)
+			 ON CONFLICT (project_id, name) DO UPDATE SET
+			   spec = EXCLUDED.spec, pinned_node_id = EXCLUDED.pinned_node_id, node_id = EXCLUDED.node_id,
+			   was_placed = EXCLUDED.was_placed, updated_at = EXCLUDED.updated_at`,
+			svc.ID, projectID, svc.Name, specJSON, svc.PinnedNode, svc.NodeID, svc.WasPlaced, svc.CreatedAt, svc.UpdatedAt); err != nil {
+			return err
+		}
+		for _, n := range []string{oldNode, nodeID} {
+			if n != "" && !slices.Contains(change.Nodes, n) {
+				change.Nodes = append(change.Nodes, n)
+			}
+		}
+		return bumpNodes(ctx, tx, change.Nodes)
+	})
+	return svc, change, err
+}
+
+// DeleteService implements Store.
+func (s *PostgresStore) DeleteService(ctx context.Context, project, name string) (Change, error) {
+	var change Change
+	err := s.placementTx(ctx, func(tx pgx.Tx) error {
+		var nodeID string
+		err := tx.QueryRow(ctx,
+			`DELETE FROM services s USING projects p
+			 WHERE s.project_id = p.id AND p.name = $1 AND s.name = $2
+			 RETURNING coalesce(s.node_id, '')`, project, name).Scan(&nodeID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return kindError(ErrNotFound, fmt.Errorf("service %s/%s does not exist", project, name))
+		}
+		if err != nil {
+			return err
+		}
+		if nodeID != "" {
+			change.Nodes = []string{nodeID}
+		}
+		return bumpNodes(ctx, tx, change.Nodes)
+	})
+	return change, err
+}
+
+// ---- Placement ----
+
+// chooseNode picks the node for a service, following ADR-004. placed is
+// false, with no error, when the service should wait unplaced: there are no
+// nodes yet, or its data is on a node that is gone.
+func chooseNode(ctx context.Context, tx pgx.Tx, svc Service) (nodeID string, placed bool, err error) {
+	rows, err := tx.Query(ctx,
+		`SELECT n.id FROM nodes n LEFT JOIN services s ON s.node_id = n.id AND s.id <> $1
+		 GROUP BY n.id, n.enrolled_at ORDER BY count(s.id), n.enrolled_at, n.id`, svc.ID)
+	if err != nil {
+		return "", false, err
+	}
+	byLoad, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return "", false, err
+	}
+
+	var candidates []string
+	stateful := len(svc.Spec.Volumes) > 0 && svc.WasPlaced
+	switch {
+	case svc.PinnedNode != "":
+		if !slices.Contains(byLoad, svc.PinnedNode) {
+			return "", false, fmt.Errorf("server %s does not exist", svc.PinnedNode)
+		}
+		candidates = []string{svc.PinnedNode}
+	case stateful:
+		// Its volumes are on its node. Without that node it waits for the
+		// operator to pin it somewhere.
+		if svc.NodeID == "" {
+			return "", false, nil
+		}
+		candidates = []string{svc.NodeID}
+	default:
+		if svc.NodeID != "" {
+			candidates = append(candidates, svc.NodeID)
+		}
+		for _, id := range byLoad {
+			if id != svc.NodeID {
+				candidates = append(candidates, id)
+			}
+		}
+	}
+	if len(candidates) == 0 {
+		return "", false, nil
+	}
+
+	var lastErr error
+	for _, id := range candidates {
+		others, err := listServices(ctx, tx, "s.node_id = $1 AND s.id <> $2", id, svc.ID)
+		if err != nil {
+			return "", false, err
+		}
+		set := []workload.Spec{svc.Workload()}
+		for _, o := range others {
+			set = append(set, o.Workload())
+		}
+		if lastErr = workload.ValidateSet(set); lastErr == nil {
+			return id, true, nil
+		}
+	}
+	if len(candidates) == 1 {
+		return "", false, fmt.Errorf("server %s cannot run it alongside its other services: %w", candidates[0], lastErr)
+	}
+	return "", false, fmt.Errorf("no server can run it alongside its other services: %w", lastErr)
+}
+
+// placeWaiting places every unplaced service that can be placed, and bumps
+// the nodes it placed them on.
+func placeWaiting(ctx context.Context, tx pgx.Tx) (Change, error) {
+	waiting, err := listServices(ctx, tx, "s.node_id IS NULL")
+	if err != nil {
+		return Change{}, err
+	}
+	var change Change
+	for _, svc := range waiting {
+		nodeID, placed, err := chooseNode(ctx, tx, svc)
+		if err != nil || !placed {
+			continue // stays unplaced; ListServices shows why
+		}
+		if _, err := tx.Exec(ctx, "UPDATE services SET node_id = $2, was_placed = true WHERE id = $1", svc.ID, nodeID); err != nil {
+			return Change{}, err
+		}
+		if !slices.Contains(change.Nodes, nodeID) {
+			change.Nodes = append(change.Nodes, nodeID)
+		}
+	}
+	return change, bumpNodes(ctx, tx, change.Nodes)
+}
+
+func bumpNodes(ctx context.Context, tx pgx.Tx, ids []string) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	_, err := tx.Exec(ctx, "UPDATE nodes SET generation = generation + 1 WHERE id = ANY($1)", ids)
+	return err
+}
