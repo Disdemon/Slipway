@@ -195,11 +195,15 @@ func (s *agentService) WatchDesiredState(req *agentv1.WatchDesiredStateRequest, 
 			return status.Error(codes.Internal, "look up node")
 		}
 		if node.Generation > known {
-			signed, err := desiredstate.Sign(cp.signingKey, &agentv1.DesiredState{
+			doc := &agentv1.DesiredState{
 				NodeId:     node.ID,
 				Generation: node.Generation,
 				IssuedAt:   timestamppb.New(cp.now()),
-			})
+			}
+			for _, w := range node.Workloads {
+				doc.Workloads = append(doc.Workloads, w.Proto())
+			}
+			signed, err := desiredstate.Sign(cp.signingKey, doc)
 			if err != nil {
 				return status.Error(codes.Internal, "sign desired state")
 			}
@@ -215,6 +219,39 @@ func (s *agentService) WatchDesiredState(req *agentv1.WatchDesiredStateRequest, 
 		case <-sub.wake:
 		}
 	}
+}
+
+func (s *agentService) ReportStatus(ctx context.Context, req *agentv1.ReportStatusRequest) (*agentv1.ReportStatusResponse, error) {
+	const maxWorkloads = 1000
+	if len(req.GetWorkloads()) > maxWorkloads {
+		return nil, status.Error(codes.InvalidArgument, "too many workloads in report")
+	}
+	for _, w := range req.GetWorkloads() {
+		w.Name = clean(w.GetName())
+		w.ContainerId = clean(w.GetContainerId())
+		w.Message = cleanMessage(w.GetMessage())
+		w.SpecHash = clean(w.GetSpecHash())
+	}
+	s.cp.reports.set(nodeIDFrom(ctx), req, s.cp.now())
+	return &agentv1.ReportStatusResponse{}, nil
+}
+
+// cleanMessage keeps an error message readable and bounded.
+func cleanMessage(s string) string {
+	s = strings.Map(func(r rune) rune {
+		if r == '\n' || r == '\t' {
+			return ' '
+		}
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, s)
+	const maxRunes = 1000
+	if r := []rune(s); len(r) > maxRunes {
+		s = string(r[:maxRunes]) + "…"
+	}
+	return s
 }
 
 // cleanInfo bounds and strips control characters from what an agent reports,

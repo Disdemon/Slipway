@@ -27,10 +27,16 @@ Commands:
   token create [--ttl 1h] [--uses 1]   Create a token for adding a server
   nodes                                List servers and whether they are connected
   nodes remove <node-id>               Remove a server from the cluster
+  run --name N --image I [flags] [-- command...]
+                                       Run a container on a server (see slip run -h)
+  ps                                   List workloads and their status
+  rm <name>                            Stop and remove a workload
   version                              Print the CLI version
   help                                 Show this help
 
 The server defaults to $SLIP_SERVER, or http://127.0.0.1:7070.
+run, ps and rm take --node <node-id>, which may be left out when the cluster
+has a single server.
 `
 
 func main() {
@@ -69,6 +75,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = nodesList(c, stdout)
 	case args[0] == "nodes" && len(args) == 3 && args[1] == "remove":
 		err = nodesRemove(c, args[2], stdout)
+	case args[0] == "run":
+		err = runWorkload(c, args[1:], stdout, stderr)
+	case args[0] == "ps":
+		err = listWorkloads(c, args[1:], stdout, stderr)
+	case args[0] == "rm":
+		err = removeWorkload(c, args[1:], stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "slip: unknown command %q\n\n%s", strings.Join(args, " "), usage)
 		return 2

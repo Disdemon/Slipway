@@ -13,6 +13,7 @@ import (
 
 	"github.com/Disdemon/Slipway/internal/fileutil"
 	"github.com/Disdemon/Slipway/internal/jointoken"
+	"github.com/Disdemon/Slipway/internal/workload"
 )
 
 var (
@@ -22,6 +23,8 @@ var (
 	// expired, has no uses left, or whose secret does not match. The causes
 	// are not told apart, so a caller learns nothing about which tokens exist.
 	ErrTokenRejected = errors.New("join token rejected")
+	// ErrInvalidWorkload wraps the reasons a workload change was refused.
+	ErrInvalidWorkload = errors.New("invalid workload")
 )
 
 // Node is a server that has enrolled with the control plane.
@@ -34,6 +37,8 @@ type Node struct {
 	EnrolledAt   time.Time `json:"enrolled_at"`
 	// Generation is the version of the node's desired state. It only grows.
 	Generation uint64 `json:"generation"`
+	// Workloads are the containers the node should run, sorted by name.
+	Workloads []workload.Spec `json:"workloads,omitempty"`
 }
 
 // NodeInfo is what an agent reports about its machine.
@@ -67,6 +72,12 @@ type Store interface {
 	// returns the new value.
 	BumpGeneration(ctx context.Context, id string) (uint64, error)
 	DeleteNode(ctx context.Context, id string) error
+	// PutWorkload adds or replaces a workload on a node and raises its
+	// generation. It returns ErrInvalidWorkload if the node's workloads would
+	// not be valid together.
+	PutWorkload(ctx context.Context, nodeID string, spec workload.Spec) (uint64, error)
+	// DeleteWorkload removes a workload from a node and raises its generation.
+	DeleteWorkload(ctx context.Context, nodeID, name string) (uint64, error)
 }
 
 // FileStore is a Store kept in one JSON file, rewritten atomically on every
@@ -251,6 +262,50 @@ func (s *FileStore) BumpGeneration(_ context.Context, id string) (uint64, error)
 		n.Generation++
 		gen = n.Generation
 		d.Nodes[id] = n
+		return nil
+	})
+	return gen, err
+}
+
+// PutWorkload implements Store.
+func (s *FileStore) PutWorkload(_ context.Context, nodeID string, spec workload.Spec) (uint64, error) {
+	var gen uint64
+	err := s.update(func(d *fileData) error {
+		n, ok := d.Nodes[nodeID]
+		if !ok {
+			return ErrNotFound
+		}
+		next := slices.DeleteFunc(slices.Clone(n.Workloads), func(w workload.Spec) bool { return w.Name == spec.Name })
+		next = append(next, spec)
+		slices.SortFunc(next, func(a, b workload.Spec) int { return strings.Compare(a.Name, b.Name) })
+		if err := workload.ValidateSet(next); err != nil {
+			return fmt.Errorf("%w: %w", ErrInvalidWorkload, err)
+		}
+		n.Workloads = next
+		n.Generation++
+		gen = n.Generation
+		d.Nodes[nodeID] = n
+		return nil
+	})
+	return gen, err
+}
+
+// DeleteWorkload implements Store.
+func (s *FileStore) DeleteWorkload(_ context.Context, nodeID, name string) (uint64, error) {
+	var gen uint64
+	err := s.update(func(d *fileData) error {
+		n, ok := d.Nodes[nodeID]
+		if !ok {
+			return ErrNotFound
+		}
+		before := len(n.Workloads)
+		n.Workloads = slices.DeleteFunc(slices.Clone(n.Workloads), func(w workload.Spec) bool { return w.Name == name })
+		if len(n.Workloads) == before {
+			return ErrNotFound
+		}
+		n.Generation++
+		gen = n.Generation
+		d.Nodes[nodeID] = n
 		return nil
 	})
 	return gen, err

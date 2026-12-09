@@ -17,6 +17,7 @@ import (
 
 	"github.com/Disdemon/Slipway/internal/controlplane"
 	"github.com/Disdemon/Slipway/internal/version"
+	"github.com/Disdemon/Slipway/internal/workload"
 )
 
 // ControlPlane is what the API needs from the control plane.
@@ -24,6 +25,9 @@ type ControlPlane interface {
 	CreateJoinToken(ctx context.Context, ttl time.Duration, uses int) (controlplane.IssuedToken, error)
 	ListNodes(ctx context.Context) ([]controlplane.NodeStatus, error)
 	RemoveNode(ctx context.Context, id string) error
+	SetWorkload(ctx context.Context, nodeID string, spec workload.Spec) (uint64, error)
+	RemoveWorkload(ctx context.Context, nodeID, name string) (uint64, error)
+	NodeWorkloads(ctx context.Context, nodeID string) (controlplane.NodeWorkloads, error)
 }
 
 // NewHandler returns the HTTP handler for the slipd API.
@@ -35,6 +39,9 @@ func NewHandler(cp ControlPlane, log *slog.Logger) http.Handler {
 	mux.HandleFunc("POST /api/v1/join-tokens", s.createJoinToken)
 	mux.HandleFunc("GET /api/v1/nodes", s.listNodes)
 	mux.HandleFunc("DELETE /api/v1/nodes/{id}", s.removeNode)
+	mux.HandleFunc("GET /api/v1/nodes/{id}/workloads", s.nodeWorkloads)
+	mux.HandleFunc("PUT /api/v1/nodes/{id}/workloads/{name}", s.putWorkload)
+	mux.HandleFunc("DELETE /api/v1/nodes/{id}/workloads/{name}", s.deleteWorkload)
 	return mux
 }
 
@@ -100,13 +107,55 @@ func (s *server) removeNode(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+func (s *server) nodeWorkloads(w http.ResponseWriter, r *http.Request) {
+	out, err := s.cp.NodeWorkloads(r.Context(), r.PathValue("id"))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *server) putWorkload(w http.ResponseWriter, r *http.Request) {
+	var spec workload.Spec
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&spec); err != nil {
+		writeError(w, http.StatusBadRequest, "request body must be a workload spec: "+err.Error())
+		return
+	}
+	name := r.PathValue("name")
+	if spec.Name == "" {
+		spec.Name = name
+	}
+	if spec.Name != name {
+		writeError(w, http.StatusBadRequest, "name in the body does not match the URL")
+		return
+	}
+	gen, err := s.cp.SetWorkload(r.Context(), r.PathValue("id"), spec)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]uint64{"generation": gen})
+}
+
+func (s *server) deleteWorkload(w http.ResponseWriter, r *http.Request) {
+	gen, err := s.cp.RemoveWorkload(r.Context(), r.PathValue("id"), r.PathValue("name"))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]uint64{"generation": gen})
+}
+
 // fail maps a control-plane error to an HTTP status.
 func (s *server) fail(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, controlplane.ErrInvalidArgument):
 		writeError(w, http.StatusBadRequest, err.Error())
 	case errors.Is(err, controlplane.ErrNodeNotFound):
-		writeError(w, http.StatusNotFound, "node not found")
+		writeError(w, http.StatusNotFound, "not found")
 	default:
 		s.log.Error("api request failed", "err", err)
 		writeError(w, http.StatusInternalServerError, "internal error")

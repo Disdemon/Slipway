@@ -1,0 +1,405 @@
+package reconcile
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
+	"github.com/Disdemon/Slipway/internal/docker"
+	"github.com/Disdemon/Slipway/internal/workload"
+)
+
+// fakeRuntime is an in-memory Docker that records the calls made to it.
+type fakeRuntime struct {
+	mu         sync.Mutex
+	containers map[string]*fakeContainer
+	images     map[string]bool
+	calls      []string
+	nextID     int
+	// failStart makes StartContainer fail for containers of these images.
+	failStart map[string]bool
+	failPull  bool
+}
+
+type fakeContainer struct {
+	docker.Container
+	cfg docker.ContainerConfig
+}
+
+func newFakeRuntime() *fakeRuntime {
+	return &fakeRuntime{containers: map[string]*fakeContainer{}, images: map[string]bool{}, failStart: map[string]bool{}}
+}
+
+func (f *fakeRuntime) record(format string, args ...any) {
+	f.calls = append(f.calls, fmt.Sprintf(format, args...))
+}
+
+func (f *fakeRuntime) ListContainers(_ context.Context, labels map[string]string) ([]docker.Container, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []docker.Container
+	for _, c := range f.containers {
+		match := true
+		for k, v := range labels {
+			if c.Labels[k] != v {
+				match = false
+			}
+		}
+		if match {
+			out = append(out, c.Container)
+		}
+	}
+	slices.SortFunc(out, func(a, b docker.Container) int { return strings.Compare(a.ID, b.ID) })
+	return out, nil
+}
+
+func (f *fakeRuntime) ImageExists(_ context.Context, ref string) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.images[ref], nil
+}
+
+func (f *fakeRuntime) PullImage(_ context.Context, ref string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.record("pull %s", ref)
+	if f.failPull {
+		return errors.New("pull access denied")
+	}
+	f.images[ref] = true
+	return nil
+}
+
+func (f *fakeRuntime) CreateContainer(_ context.Context, name string, cfg docker.ContainerConfig) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.nextID++
+	id := fmt.Sprintf("c%02d", f.nextID)
+	f.record("create %s %s", id, name)
+	f.containers[id] = &fakeContainer{
+		Container: docker.Container{ID: id, Names: []string{"/" + name}, Image: cfg.Image, State: "created", Labels: cfg.Labels},
+		cfg:       cfg,
+	}
+	return id, nil
+}
+
+func (f *fakeRuntime) StartContainer(_ context.Context, id string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.record("start %s", id)
+	c := f.containers[id]
+	if f.failStart[c.Image] {
+		return errors.New("port is already allocated")
+	}
+	c.State = "running"
+	return nil
+}
+
+func (f *fakeRuntime) StopContainer(_ context.Context, id string, _ time.Duration) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.record("stop %s", id)
+	f.containers[id].State = "exited"
+	return nil
+}
+
+func (f *fakeRuntime) RemoveContainer(_ context.Context, id string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.record("remove %s", id)
+	delete(f.containers, id)
+	return nil
+}
+
+func (f *fakeRuntime) takeCalls() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	calls := f.calls
+	f.calls = nil
+	return calls
+}
+
+func (f *fakeRuntime) running() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var names []string
+	for _, c := range f.containers {
+		if c.State == "running" {
+			names = append(names, c.Labels[LabelWorkload])
+		}
+	}
+	slices.Sort(names)
+	return names
+}
+
+type harness struct {
+	rt      *fakeRuntime
+	w       *Workloads
+	desired Desired
+	status  *agentv1.ReportStatusRequest
+}
+
+func newHarness() *harness {
+	h := &harness{rt: newFakeRuntime()}
+	h.w = &Workloads{
+		Runtime:  h.rt,
+		NodeID:   "node-1",
+		Desired:  func() Desired { return h.desired },
+		OnStatus: func(st *agentv1.ReportStatusRequest) { h.status = st },
+		Log:      slog.New(slog.DiscardHandler),
+	}
+	return h
+}
+
+func (h *harness) set(gen uint64, specs ...workload.Spec) {
+	h.desired = Desired{Known: true, Generation: gen, Workloads: specs}
+}
+
+func (h *harness) pass(t *testing.T) error {
+	t.Helper()
+	return h.w.Reconcile(context.Background())
+}
+
+func web(image string) workload.Spec {
+	return workload.Spec{Name: "web", Image: image}
+}
+
+func assertCalls(t *testing.T, got []string, want ...string) {
+	t.Helper()
+	if !slices.Equal(got, want) {
+		t.Fatalf("calls:\n got %q\nwant %q", got, want)
+	}
+}
+
+func TestNothingHappensWithoutDesiredState(t *testing.T) {
+	h := newHarness()
+	h.rt.containers["x"] = &fakeContainer{Container: docker.Container{ID: "x", State: "running",
+		Labels: map[string]string{LabelManaged: "true", LabelNode: "node-1", LabelWorkload: "old"}}}
+	if err := h.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	assertCalls(t, h.rt.takeCalls())
+	if h.status != nil {
+		t.Fatal("status reported without a desired state")
+	}
+}
+
+func TestCreatesPullsAndIsIdempotent(t *testing.T) {
+	h := newHarness()
+	h.set(1, web("nginx"))
+	if err := h.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	calls := h.rt.takeCalls()
+	hash := web("nginx").Hash()
+	assertCalls(t, calls, "pull nginx:latest", "create c01 slipway-web-"+hash[:8], "start c01")
+
+	cfg := h.rt.containers["c01"].cfg
+	if cfg.Labels[LabelSpecHash] != hash || cfg.Labels[LabelNode] != "node-1" || cfg.HostConfig.RestartPolicy.Name != "unless-stopped" {
+		t.Fatalf("container config: %+v", cfg)
+	}
+	if st := h.status.GetWorkloads()[0]; st.GetState() != agentv1.WorkloadState_WORKLOAD_STATE_RUNNING || st.GetContainerId() != "c01" {
+		t.Fatalf("status = %v", st)
+	}
+
+	// A second pass with the same spec does nothing.
+	if err := h.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	assertCalls(t, h.rt.takeCalls())
+}
+
+func TestChangedSpecStartsNewBeforeRemovingOld(t *testing.T) {
+	h := newHarness()
+	h.rt.images["nginx:1.26"], h.rt.images["nginx:1.27"] = true, true
+	h.set(1, web("nginx:1.26"))
+	_ = h.pass(t)
+	h.rt.takeCalls()
+
+	h.set(2, web("nginx:1.27"))
+	if err := h.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	hash := web("nginx:1.27").Hash()
+	assertCalls(t, h.rt.takeCalls(), "create c02 slipway-web-"+hash[:8], "start c02", "stop c01", "remove c01")
+	if h.status.GetGeneration() != 2 {
+		t.Fatalf("status generation = %d", h.status.GetGeneration())
+	}
+}
+
+func TestChangedSpecWithHostPortsRemovesOldFirst(t *testing.T) {
+	h := newHarness()
+	h.rt.images["nginx:1.26"], h.rt.images["nginx:1.27"] = true, true
+	spec := web("nginx:1.26")
+	spec.Ports = []workload.Port{{HostPort: 8080, ContainerPort: 80}}
+	h.set(1, spec)
+	_ = h.pass(t)
+	h.rt.takeCalls()
+
+	spec.Image = "nginx:1.27"
+	h.set(2, spec)
+	if err := h.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	calls := h.rt.takeCalls()
+	assertCalls(t, calls, "stop c01", "remove c01", "create c02 slipway-web-"+spec.Hash()[:8], "start c02")
+
+	cfg := h.rt.containers["c02"].cfg
+	if b := cfg.HostConfig.PortBindings["80/tcp"]; len(b) != 1 || b[0].HostPort != "8080" {
+		t.Fatalf("port bindings = %+v", cfg.HostConfig.PortBindings)
+	}
+}
+
+func TestRestartsStoppedContainer(t *testing.T) {
+	h := newHarness()
+	h.rt.images["nginx:latest"] = true
+	h.set(1, web("nginx"))
+	_ = h.pass(t)
+	h.rt.containers["c01"].State = "exited"
+	h.rt.takeCalls()
+
+	if err := h.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	assertCalls(t, h.rt.takeCalls(), "start c01")
+}
+
+func TestRemovesUndesiredButNotOtherContainers(t *testing.T) {
+	h := newHarness()
+	h.rt.images["nginx:latest"] = true
+	// Not managed by Slipway, and managed by another node on the same host.
+	h.rt.containers["user"] = &fakeContainer{Container: docker.Container{ID: "user", State: "running"}}
+	h.rt.containers["other"] = &fakeContainer{Container: docker.Container{ID: "other", State: "running",
+		Labels: map[string]string{LabelManaged: "true", LabelNode: "node-2", LabelWorkload: "web"}}}
+
+	h.set(1, web("nginx"), workload.Spec{Name: "api", Image: "nginx"})
+	_ = h.pass(t)
+	if got := h.rt.running(); !slices.Equal(got, []string{"", "api", "web", "web"}) {
+		t.Fatalf("running = %q", got)
+	}
+
+	h.set(2, web("nginx"))
+	h.rt.takeCalls()
+	if err := h.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	if got := h.rt.running(); !slices.Equal(got, []string{"", "web", "web"}) {
+		t.Fatalf("after removing api, running = %q", got)
+	}
+	if _, ok := h.rt.containers["user"]; !ok {
+		t.Fatal("an unmanaged container was removed")
+	}
+	if _, ok := h.rt.containers["other"]; !ok {
+		t.Fatal("another node's container was removed")
+	}
+}
+
+func TestOneFailureDoesNotStopOthers(t *testing.T) {
+	h := newHarness()
+	h.rt.images["good:1"], h.rt.images["bad:1"] = true, true
+	h.rt.failStart["bad:1"] = true
+	h.set(1, workload.Spec{Name: "bad", Image: "bad:1"}, workload.Spec{Name: "good", Image: "good:1"})
+
+	err := h.pass(t)
+	if err == nil || !strings.Contains(err.Error(), "workload bad") {
+		t.Fatalf("err = %v, want the bad workload's failure", err)
+	}
+	if got := h.rt.running(); !slices.Equal(got, []string{"good"}) {
+		t.Fatalf("running = %q", got)
+	}
+	if len(h.rt.containers) != 1 {
+		t.Fatal("the container that failed to start was left behind")
+	}
+	bad := h.status.GetWorkloads()[0]
+	if bad.GetName() != "bad" || bad.GetState() != agentv1.WorkloadState_WORKLOAD_STATE_FAILED || !strings.Contains(bad.GetMessage(), "port is already allocated") {
+		t.Fatalf("bad status = %v", bad)
+	}
+}
+
+func TestPullFailureReported(t *testing.T) {
+	h := newHarness()
+	h.rt.failPull = true
+	h.set(1, web("private/app:1"))
+	if err := h.pass(t); err == nil {
+		t.Fatal("no error for a failed pull")
+	}
+	st := h.status.GetWorkloads()[0]
+	if st.GetState() != agentv1.WorkloadState_WORKLOAD_STATE_FAILED || !strings.Contains(st.GetMessage(), "pull access denied") {
+		t.Fatalf("status = %v", st)
+	}
+}
+
+func TestInvalidSpecLeavesContainersAlone(t *testing.T) {
+	h := newHarness()
+	h.rt.images["nginx:latest"] = true
+	h.set(1, web("nginx"))
+	_ = h.pass(t)
+	h.rt.takeCalls()
+
+	bad := web("nginx")
+	bad.Volumes = []workload.Volume{{Name: "data", Path: "relative"}}
+	h.set(2, bad)
+	if err := h.pass(t); err == nil {
+		t.Fatal("no error for an invalid spec")
+	}
+	assertCalls(t, h.rt.takeCalls())
+}
+
+func TestContainerConfig(t *testing.T) {
+	h := newHarness()
+	spec := workload.Spec{
+		Name:        "db",
+		Image:       "postgres:17",
+		Command:     []string{"postgres", "-c", "max_connections=50"},
+		Env:         map[string]string{"B": "2", "A": "1"},
+		Ports:       []workload.Port{{HostPort: 5432, ContainerPort: 5432, HostIP: "127.0.0.1"}, {HostPort: 53, ContainerPort: 53, Protocol: "udp"}},
+		Volumes:     []workload.Volume{{Name: "pg", Path: "/var/lib/postgresql/data"}},
+		MemoryBytes: 512 << 20,
+		CPUMillis:   1500,
+	}
+	cfg := h.w.containerConfig(spec, "postgres:17", spec.Hash())
+	if !slices.Equal(cfg.Env, []string{"A=1", "B=2"}) {
+		t.Errorf("Env = %q", cfg.Env)
+	}
+	if b := cfg.HostConfig.PortBindings["5432/tcp"]; len(b) != 1 || b[0].HostIP != "127.0.0.1" {
+		t.Errorf("tcp binding = %+v", b)
+	}
+	if _, ok := cfg.ExposedPorts["53/udp"]; !ok {
+		t.Errorf("ExposedPorts = %v", cfg.ExposedPorts)
+	}
+	if m := cfg.HostConfig.Mounts; len(m) != 1 || m[0].Source != "slipway-pg" || m[0].Type != "volume" {
+		t.Errorf("Mounts = %+v", m)
+	}
+	if cfg.HostConfig.NanoCPUs != 1_500_000_000 || cfg.HostConfig.Memory != 512<<20 {
+		t.Errorf("limits = %d CPU, %d memory", cfg.HostConfig.NanoCPUs, cfg.HostConfig.Memory)
+	}
+}
+
+type unreachableRuntime struct{ Runtime }
+
+func (unreachableRuntime) ListContainers(context.Context, map[string]string) ([]docker.Container, error) {
+	return nil, errors.New("dial unix /var/run/docker.sock: connect: no such file or directory")
+}
+
+func TestDockerUnreachableReportedPerWorkload(t *testing.T) {
+	h := newHarness()
+	h.w.Runtime = unreachableRuntime{}
+	h.set(4, web("nginx"))
+	if err := h.pass(t); err == nil {
+		t.Fatal("no error when Docker is unreachable")
+	}
+	if h.status.GetGeneration() != 4 || len(h.status.GetWorkloads()) != 1 {
+		t.Fatalf("status = %v", h.status)
+	}
+	st := h.status.GetWorkloads()[0]
+	if st.GetState() != agentv1.WorkloadState_WORKLOAD_STATE_FAILED || !strings.Contains(st.GetMessage(), "docker.sock") {
+		t.Fatalf("status = %v", st)
+	}
+}

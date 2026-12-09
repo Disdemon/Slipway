@@ -8,6 +8,7 @@ later record supersedes an earlier one instead.
 |---|----------|--------|
 | [001](0001-no-orchestrator-in-core.md) | No Swarm, no Kubernetes in the core | Accepted |
 | [002](0002-agent-enrollment-and-desired-state.md) | Agent enrollment and the desired-state stream | Accepted |
+| [003](0003-running-workloads-with-docker.md) | Running workloads with the Docker Engine API | Accepted |
 
 ## Template
 

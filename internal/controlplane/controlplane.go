@@ -63,6 +63,7 @@ type ControlPlane struct {
 	log           *slog.Logger
 	now           func() time.Time
 	hub           *hub
+	reports       *reports
 
 	certMu     sync.Mutex
 	serverCert *tls.Certificate
@@ -97,6 +98,7 @@ func New(cfg Config, store state.Store) (*ControlPlane, error) {
 		log:           cfg.Logger,
 		now:           cfg.Now,
 		hub:           newHub(),
+		reports:       newReports(),
 	}, nil
 }
 
@@ -212,6 +214,7 @@ func (cp *ControlPlane) RemoveNode(ctx context.Context, id string) error {
 		return err
 	}
 	cp.hub.notify(id)
+	cp.reports.forget(id)
 	cp.log.Info("node removed", "node_id", id)
 	return nil
 }

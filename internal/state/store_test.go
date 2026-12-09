@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Disdemon/Slipway/internal/jointoken"
+	"github.com/Disdemon/Slipway/internal/workload"
 )
 
 var (
@@ -127,5 +128,46 @@ func TestUpdateListDelete(t *testing.T) {
 	}
 	if _, err := s.BumpGeneration(ctx, "a"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("bump deleted node: err = %v", err)
+	}
+}
+
+func TestWorkloads(t *testing.T) {
+	s, path := openStore(t)
+	addToken(t, s, "tok", "secret", 1)
+	if err := s.EnrollNode(ctx, "tok", "secret", t0, Node{ID: "n1", Generation: 1}); err != nil {
+		t.Fatal(err)
+	}
+	web := workload.Spec{Name: "web", Image: "nginx", Ports: []workload.Port{{HostPort: 80, ContainerPort: 80}}}
+	if gen, err := s.PutWorkload(ctx, "n1", web); err != nil || gen != 2 {
+		t.Fatalf("put web = %d, %v", gen, err)
+	}
+	// A second workload on the same host port is refused, and changes nothing.
+	clash := workload.Spec{Name: "api", Image: "api:1", Ports: []workload.Port{{HostPort: 80, ContainerPort: 8080}}}
+	if _, err := s.PutWorkload(ctx, "n1", clash); !errors.Is(err, ErrInvalidWorkload) {
+		t.Fatalf("clash: err = %v", err)
+	}
+	// Replacing web with new settings is fine.
+	web.Image = "nginx:1.27"
+	if gen, err := s.PutWorkload(ctx, "n1", web); err != nil || gen != 3 {
+		t.Fatalf("replace web = %d, %v", gen, err)
+	}
+	if _, err := s.PutWorkload(ctx, "nope", web); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("unknown node: err = %v", err)
+	}
+
+	reopened, err := OpenFileStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n, _ := reopened.GetNode(ctx, "n1")
+	if len(n.Workloads) != 1 || n.Workloads[0].Image != "nginx:1.27" || n.Generation != 3 {
+		t.Fatalf("after reopen: %+v", n)
+	}
+
+	if gen, err := reopened.DeleteWorkload(ctx, "n1", "web"); err != nil || gen != 4 {
+		t.Fatalf("delete = %d, %v", gen, err)
+	}
+	if _, err := reopened.DeleteWorkload(ctx, "n1", "web"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("second delete: err = %v", err)
 	}
 }

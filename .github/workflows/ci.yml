@@ -20,6 +20,9 @@ jobs:
         run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
       - run: go vet ./...
       - run: go test -race ./...
+        env:
+          # Also run the reconciler against the runner's real Docker daemon.
+          SLIPWAY_DOCKER_TESTS: "1"
       - run: go build ./cmd/...
 
   proto:

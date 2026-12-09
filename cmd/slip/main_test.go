@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+
+	"github.com/Disdemon/Slipway/internal/workload"
 )
 
 func TestRun(t *testing.T) {
@@ -33,5 +35,51 @@ func TestRun(t *testing.T) {
 				t.Errorf("stderr = %q, want it to contain %q", stderr.String(), tt.wantStderr)
 			}
 		})
+	}
+}
+
+func TestParsePort(t *testing.T) {
+	for in, want := range map[string]workload.Port{
+		"8080:80":             {HostPort: 8080, ContainerPort: 80},
+		"53:53/udp":           {HostPort: 53, ContainerPort: 53, Protocol: "udp"},
+		"127.0.0.1:5432:5432": {HostPort: 5432, ContainerPort: 5432, HostIP: "127.0.0.1"},
+		"[::1]:80:8080":       {HostPort: 80, ContainerPort: 8080, HostIP: "::1"},
+	} {
+		got, err := parsePort(in)
+		if err != nil || got != want {
+			t.Errorf("parsePort(%q) = %+v, %v; want %+v", in, got, err, want)
+		}
+	}
+	for _, bad := range []string{"80", "a:b", "1:2:x"} {
+		if _, err := parsePort(bad); err == nil {
+			t.Errorf("parsePort(%q) accepted", bad)
+		}
+	}
+}
+
+func TestParseVolume(t *testing.T) {
+	if v, err := parseVolume("pg:/var/lib/postgresql/data"); err != nil || v.Name != "pg" || v.ReadOnly {
+		t.Errorf("got %+v, %v", v, err)
+	}
+	if v, err := parseVolume("cfg:/etc/app:ro"); err != nil || !v.ReadOnly {
+		t.Errorf("got %+v, %v", v, err)
+	}
+	for _, bad := range []string{"novolume", "a:/b:rw", "a:/b:ro:x"} {
+		if _, err := parseVolume(bad); err == nil {
+			t.Errorf("parseVolume(%q) accepted", bad)
+		}
+	}
+}
+
+func TestParseBytes(t *testing.T) {
+	for in, want := range map[string]int64{"256m": 256 << 20, "1g": 1 << 30, "1G": 1 << 30, "512MB": 512 << 20, "1048576": 1 << 20} {
+		if got, err := parseBytes(in); err != nil || got != want {
+			t.Errorf("parseBytes(%q) = %d, %v; want %d", in, got, err, want)
+		}
+	}
+	for _, bad := range []string{"", "b", "m", "-1m", "lots"} {
+		if _, err := parseBytes(bad); err == nil {
+			t.Errorf("parseBytes(%q) accepted", bad)
+		}
 	}
 }
