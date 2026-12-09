@@ -1,0 +1,15 @@
+# Local dependencies for developing slipd. Not for production.
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: slipway
+      POSTGRES_PASSWORD: slipway
+      POSTGRES_DB: slipway
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - slipway-pg:/var/lib/postgresql/data
+
+volumes:
+  slipway-pg:
