@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -65,7 +66,7 @@ func enroll(t *testing.T, s *PostgresStore, id string, at time.Time) Change {
 
 func put(t *testing.T, s *PostgresStore, project string, spec workload.Spec, pinned string) (Service, Change) {
 	t.Helper()
-	svc, change, err := s.PutService(ctx, project, spec, pinned, t0)
+	svc, change, err := s.PutService(ctx, project, spec, ServiceOptions{PinnedNode: pinned}, t0)
 	if err != nil {
 		t.Fatalf("put %s/%s: %v", project, spec.Name, err)
 	}
@@ -271,7 +272,7 @@ func TestServiceWaitsForFirstNode(t *testing.T) {
 	if gen := generation(t, s, "n1"); gen != 2 {
 		t.Fatalf("generation = %d, want 2 after placing the waiting service", gen)
 	}
-	_, workloads, err := s.NodeWorkloads(ctx, "n1")
+	_, workloads, err := nodeWorkloads(s, "n1")
 	if err != nil || len(workloads) != 1 || workloads[0].Name != "default-web" {
 		t.Fatalf("workloads = %+v, %v", workloads, err)
 	}
@@ -282,18 +283,18 @@ func TestPlacementSpreadsAndAvoidsPortClashes(t *testing.T) {
 	enroll(t, s, "n1", t0)
 	enroll(t, s, "n2", t0.Add(time.Minute))
 
-	a, _ := put(t, s, "default", workload.Spec{Name: "a", Image: "x", Ports: []workload.Port{{HostPort: 80, ContainerPort: 80}}}, "")
+	a, _ := put(t, s, "default", workload.Spec{Name: "a", Image: "x", Ports: []workload.Port{{HostPort: 8080, ContainerPort: 80}}}, "")
 	b, _ := put(t, s, "default", workload.Spec{Name: "b", Image: "x"}, "")
 	if a.NodeID != "n1" || b.NodeID != "n2" {
 		t.Fatalf("a on %s, b on %s; want least-loaded spreading n1, n2", a.NodeID, b.NodeID)
 	}
-	// n1 and n2 now have one service each. c wants port 80, taken on n1.
-	c, _ := put(t, s, "default", workload.Spec{Name: "c", Image: "x", Ports: []workload.Port{{HostPort: 80, ContainerPort: 8080}}}, "")
+	// n1 and n2 now have one service each. c wants port 8080, taken on n1.
+	c, _ := put(t, s, "default", workload.Spec{Name: "c", Image: "x", Ports: []workload.Port{{HostPort: 8080, ContainerPort: 8080}}}, "")
 	if c.NodeID != "n2" {
-		t.Fatalf("c on %s, want n2 (port 80 is taken on n1)", c.NodeID)
+		t.Fatalf("c on %s, want n2 (port 8080 is taken on n1)", c.NodeID)
 	}
-	// Port 80 is now taken everywhere.
-	_, _, err := s.PutService(ctx, "default", workload.Spec{Name: "d", Image: "x", Ports: []workload.Port{{HostPort: 80, ContainerPort: 80}}}, "", t0)
+	// Port 8080 is now taken everywhere.
+	_, _, err := s.PutService(ctx, "default", workload.Spec{Name: "d", Image: "x", Ports: []workload.Port{{HostPort: 8080, ContainerPort: 80}}}, ServiceOptions{PinnedNode: ""}, t0)
 	if !errors.Is(err, ErrInvalid) {
 		t.Fatalf("d: err = %v, want no server can run it", err)
 	}
@@ -334,7 +335,7 @@ func TestPinning(t *testing.T) {
 	if web.NodeID != "n2" || !slices.Equal(change.Nodes, []string{"n1", "n2"}) {
 		t.Fatalf("after pin: %+v, change %+v", web, change)
 	}
-	if _, _, err := s.PutService(ctx, "default", workload.Spec{Name: "api", Image: "x"}, "n9", t0); !errors.Is(err, ErrInvalid) {
+	if _, _, err := s.PutService(ctx, "default", workload.Spec{Name: "api", Image: "x"}, ServiceOptions{PinnedNode: "n9"}, t0); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("pin to missing node: err = %v", err)
 	}
 }
@@ -414,7 +415,7 @@ func TestWorkloadNamesAreScopedToTheProject(t *testing.T) {
 	spec := workload.Spec{Name: "web", Image: "nginx", Volumes: []workload.Volume{{Name: "data", Path: "/data"}}}
 	put(t, s, "default", spec, "")
 	put(t, s, "shop", spec, "")
-	_, workloads, err := s.NodeWorkloads(ctx, "n1")
+	_, workloads, err := nodeWorkloads(s, "n1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -436,13 +437,13 @@ func TestServiceValidationAndDeletion(t *testing.T) {
 		"long name":    {Name: "a-service-name-that-is-far-too-long-x", Image: "x"},
 		"bad spec":     {Name: "web", Image: ""},
 		"bad volume":   {Name: "web", Image: "x", Volumes: []workload.Volume{{Name: "d", Path: "rel"}}},
-		"port clashes": {Name: "web", Image: "x", Ports: []workload.Port{{HostPort: 80, ContainerPort: 80}, {HostPort: 80, ContainerPort: 81}}},
+		"port clashes": {Name: "web", Image: "x", Ports: []workload.Port{{HostPort: 8080, ContainerPort: 80}, {HostPort: 8080, ContainerPort: 81}}},
 	} {
-		if _, _, err := s.PutService(ctx, "default", spec, "", t0); !errors.Is(err, ErrInvalid) {
+		if _, _, err := s.PutService(ctx, "default", spec, ServiceOptions{PinnedNode: ""}, t0); !errors.Is(err, ErrInvalid) {
 			t.Errorf("%s: err = %v, want ErrInvalid", name, err)
 		}
 	}
-	if _, _, err := s.PutService(ctx, "nope", workload.Spec{Name: "web", Image: "x"}, "", t0); !errors.Is(err, ErrNotFound) {
+	if _, _, err := s.PutService(ctx, "nope", workload.Spec{Name: "web", Image: "x"}, ServiceOptions{PinnedNode: ""}, t0); !errors.Is(err, ErrNotFound) {
 		t.Errorf("unknown project: err = %v", err)
 	}
 
@@ -457,5 +458,99 @@ func TestServiceValidationAndDeletion(t *testing.T) {
 	}
 	if _, err := s.ListServices(ctx, "nope"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("list unknown project: %v", err)
+	}
+}
+
+// nodeWorkloads returns the workloads placed on a node.
+func nodeWorkloads(s *PostgresStore, id string) (Node, []workload.Spec, error) {
+	node, services, err := s.NodeServices(ctx, id)
+	var out []workload.Spec
+	for _, svc := range services {
+		out = append(out, svc.Workload())
+	}
+	return node, out, err
+}
+
+func TestDomains(t *testing.T) {
+	s := openStore(t)
+	enroll(t, s, "n1", t0)
+	web := workload.Spec{Name: "web", Image: "nginx"}
+	svc, change, err := s.PutService(ctx, "default", web, ServiceOptions{Domains: []Domain{
+		{Host: "www.example.com"}, {Host: "api.example.com", Port: 8080},
+	}}, t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Domain{{Host: "api.example.com", Port: 8080}, {Host: "www.example.com", Port: 80}}
+	if !slices.Equal(svc.Domains, want) {
+		t.Fatalf("domains = %+v, want %+v (sorted, default port 80)", svc.Domains, want)
+	}
+	gen := generation(t, s, "n1")
+
+	// A domain belongs to one service.
+	if _, err := s.CreateProject(ctx, "shop", t0); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err = s.PutService(ctx, "shop", web, ServiceOptions{Domains: []Domain{{Host: "www.example.com"}}}, t0)
+	if !errors.Is(err, ErrConflict) || !strings.Contains(err.Error(), "default/web") {
+		t.Fatalf("taken domain: err = %v", err)
+	}
+	if _, err := s.ListServices(ctx, "shop"); err != nil {
+		t.Fatal(err)
+	}
+
+	// Changing only domains bumps the node without touching the spec.
+	svc, change, err = s.PutService(ctx, "default", web, ServiceOptions{Domains: []Domain{{Host: "www.example.com"}}}, t0)
+	if err != nil || !slices.Equal(change.Nodes, []string{"n1"}) || generation(t, s, "n1") != gen+1 {
+		t.Fatalf("domain change: %+v, %v", change, err)
+	}
+	if len(svc.Domains) != 1 {
+		t.Fatalf("domains = %+v", svc.Domains)
+	}
+	// The freed domain can now go to another service.
+	if _, _, err := s.PutService(ctx, "shop", web, ServiceOptions{Domains: []Domain{{Host: "api.example.com"}}}, t0); err != nil {
+		t.Fatal(err)
+	}
+	_, services, err := s.NodeServices(ctx, "n1")
+	if err != nil || len(services) != 2 || services[0].Domains[0].Host != "www.example.com" || services[1].Domains[0].Host != "api.example.com" {
+		t.Fatalf("node services = %+v, %v", services, err)
+	}
+
+	// Deleting a service frees its domains.
+	if _, err := s.DeleteService(ctx, "default", "web"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.PutService(ctx, "shop", web, ServiceOptions{Domains: []Domain{{Host: "www.example.com"}}}, t0); err != nil {
+		t.Fatalf("domain of a deleted service: %v", err)
+	}
+}
+
+func TestDomainAndReservedPortValidation(t *testing.T) {
+	s := openStore(t)
+	web := workload.Spec{Name: "web", Image: "nginx"}
+	for _, host := range []string{"", "localhost", "*.example.com", "Example.com", "example.com.", "1.2.3.4",
+		"example.com:443", "https://example.com", "-a.example.com", "a_b.example.com"} {
+		if _, _, err := s.PutService(ctx, "default", web, ServiceOptions{Domains: []Domain{{Host: host}}}, t0); !errors.Is(err, ErrInvalid) {
+			t.Errorf("domain %q: err = %v, want ErrInvalid", host, err)
+		}
+	}
+	twice := []Domain{{Host: "a.example.com"}, {Host: "a.example.com", Port: 81}}
+	if _, _, err := s.PutService(ctx, "default", web, ServiceOptions{Domains: twice}, t0); !errors.Is(err, ErrInvalid) {
+		t.Errorf("duplicate domain: err = %v", err)
+	}
+	if _, _, err := s.PutService(ctx, "default", web, ServiceOptions{Domains: []Domain{{Host: "a.example.com", Port: 70000}}}, t0); !errors.Is(err, ErrInvalid) {
+		t.Errorf("bad port: err = %v", err)
+	}
+	for _, p := range []workload.Port{{HostPort: 80, ContainerPort: 80}, {HostPort: 443, ContainerPort: 443}, {HostPort: 443, ContainerPort: 443, Protocol: "udp"}} {
+		spec := web
+		spec.Ports = []workload.Port{p}
+		if _, _, err := s.PutService(ctx, "default", spec, ServiceOptions{}, t0); !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "reserved") {
+			t.Errorf("host port %+v: err = %v", p, err)
+		}
+	}
+	spec := web
+	spec.Ports = []workload.Port{{HostPort: 80, ContainerPort: 80, Protocol: "udp"}}
+	if _, _, err := s.PutService(ctx, "default", spec, ServiceOptions{}, t0); err != nil {
+		t.Errorf("80/udp is not reserved: %v", err)
 	}
 }

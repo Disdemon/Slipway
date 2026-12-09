@@ -210,26 +210,20 @@ func (s *PostgresStore) DeleteNode(ctx context.Context, id string) (Change, erro
 	return change, err
 }
 
-// NodeWorkloads implements Store.
-func (s *PostgresStore) NodeWorkloads(ctx context.Context, id string) (Node, []workload.Spec, error) {
+// NodeServices implements Store.
+func (s *PostgresStore) NodeServices(ctx context.Context, id string) (Node, []Service, error) {
 	var node Node
-	var out []workload.Spec
+	var services []Service
 	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{AccessMode: pgx.ReadOnly, IsoLevel: pgx.RepeatableRead}, func(tx pgx.Tx) error {
 		var err error
 		node, err = scanNode(tx.QueryRow(ctx, "SELECT "+nodeCols+" FROM nodes WHERE id = $1", id))
 		if err != nil {
 			return err
 		}
-		services, err := listServices(ctx, tx, "s.node_id = $1", id)
-		if err != nil {
-			return err
-		}
-		for _, svc := range services {
-			out = append(out, svc.Workload())
-		}
-		return nil
+		services, err = listServices(ctx, tx, "s.node_id = $1", id)
+		return err
 	})
-	return node, out, err
+	return node, services, err
 }
 
 // ---- Projects ----
@@ -290,19 +284,24 @@ func (s *PostgresStore) DeleteProject(ctx context.Context, name string) error {
 // ---- Services ----
 
 const serviceSelect = `SELECT s.id, p.name, s.name, s.spec, coalesce(s.pinned_node_id, ''),
-	coalesce(s.node_id, ''), s.was_placed, s.created_at, s.updated_at
+	coalesce(s.node_id, ''), s.was_placed, s.created_at, s.updated_at,
+	coalesce((SELECT jsonb_agg(jsonb_build_object('host', d.host, 'port', d.port) ORDER BY d.host)
+	          FROM service_domains d WHERE d.service_id = s.id), '[]'::jsonb)
 	FROM services s JOIN projects p ON p.id = s.project_id`
 
 func scanService(row pgx.Row) (Service, error) {
 	var svc Service
-	var spec []byte
+	var spec, domains []byte
 	err := row.Scan(&svc.ID, &svc.Project, &svc.Name, &spec, &svc.PinnedNode,
-		&svc.NodeID, &svc.WasPlaced, &svc.CreatedAt, &svc.UpdatedAt)
+		&svc.NodeID, &svc.WasPlaced, &svc.CreatedAt, &svc.UpdatedAt, &domains)
 	if err != nil {
 		return Service{}, err
 	}
 	if err := json.Unmarshal(spec, &svc.Spec); err != nil {
 		return Service{}, fmt.Errorf("service %s spec: %w", svc.ID, err)
+	}
+	if err := json.Unmarshal(domains, &svc.Domains); err != nil {
+		return Service{}, fmt.Errorf("service %s domains: %w", svc.ID, err)
 	}
 	svc.Spec.Name = svc.Name
 	return svc, nil
@@ -346,13 +345,21 @@ func (s *PostgresStore) ListServices(ctx context.Context, project string) ([]Ser
 }
 
 // PutService implements Store.
-func (s *PostgresStore) PutService(ctx context.Context, project string, spec workload.Spec, pinnedNode string, now time.Time) (Service, Change, error) {
+func (s *PostgresStore) PutService(ctx context.Context, project string, spec workload.Spec, opts ServiceOptions, now time.Time) (Service, Change, error) {
 	if !ValidServiceName(spec.Name) {
 		return Service{}, Change{}, kindError(ErrInvalid, fmt.Errorf("service name %q must be lowercase letters, digits and dashes, at most 32 characters", spec.Name))
 	}
+	if err := checkReservedPorts(spec); err != nil {
+		return Service{}, Change{}, kindError(ErrInvalid, err)
+	}
+	domains, err := normalizeDomains(opts.Domains)
+	if err != nil {
+		return Service{}, Change{}, kindError(ErrInvalid, err)
+	}
+	pinnedNode := opts.PinnedNode
 	var svc Service
 	var change Change
-	err := s.placementTx(ctx, func(tx pgx.Tx) error {
+	err = s.placementTx(ctx, func(tx pgx.Tx) error {
 		var projectID string
 		err := tx.QueryRow(ctx, "SELECT id FROM projects WHERE name = $1", project).Scan(&projectID)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -372,9 +379,11 @@ func (s *PostgresStore) PutService(ctx context.Context, project string, spec wor
 		if !found {
 			svc = Service{ID: newID("svc"), Project: project, Name: spec.Name, CreatedAt: now}
 		}
-		unchanged := found && existing.Spec.Hash() == spec.Hash() && existing.PinnedNode == pinnedNode
+		unchanged := found && existing.Spec.Hash() == spec.Hash() && existing.PinnedNode == pinnedNode &&
+			slices.Equal(existing.Domains, domains)
 		svc.Spec = spec
 		svc.PinnedNode = pinnedNode
+		svc.Domains = domains
 		if err := svc.Workload().Validate(); err != nil {
 			return kindError(ErrInvalid, err)
 		}
@@ -402,6 +411,9 @@ func (s *PostgresStore) PutService(ctx context.Context, project string, spec wor
 			   spec = EXCLUDED.spec, pinned_node_id = EXCLUDED.pinned_node_id, node_id = EXCLUDED.node_id,
 			   was_placed = EXCLUDED.was_placed, updated_at = EXCLUDED.updated_at`,
 			svc.ID, projectID, svc.Name, specJSON, svc.PinnedNode, svc.NodeID, svc.WasPlaced, svc.CreatedAt, svc.UpdatedAt); err != nil {
+			return err
+		}
+		if err := setDomains(ctx, tx, svc.ID, domains); err != nil {
 			return err
 		}
 		for _, n := range []string{oldNode, nodeID} {

@@ -29,7 +29,7 @@ type ControlPlane interface {
 	CreateProject(ctx context.Context, name string) (state.Project, error)
 	ListProjects(ctx context.Context) ([]state.Project, error)
 	DeleteProject(ctx context.Context, name string) error
-	PutService(ctx context.Context, project string, spec workload.Spec, pinnedNode string) (controlplane.ServiceView, error)
+	PutService(ctx context.Context, project string, spec workload.Spec, opts state.ServiceOptions) (controlplane.ServiceView, error)
 	DeleteService(ctx context.Context, project, name string) error
 	ListServices(ctx context.Context, project string) ([]controlplane.ServiceView, error)
 }
@@ -162,10 +162,13 @@ func (s *server) listServices(w http.ResponseWriter, r *http.Request) {
 }
 
 // PutServiceRequest is the body of PUT /api/v1/projects/{project}/services/{name}:
-// a workload spec, and optionally the node to pin the service to.
+// a workload spec, optionally the node to pin the service to, and the
+// domains to route to it. The request replaces the service's previous pin and
+// domains.
 type PutServiceRequest struct {
 	workload.Spec
-	PinnedNode string `json:"pinned_node,omitempty"`
+	PinnedNode string         `json:"pinned_node,omitempty"`
+	Domains    []state.Domain `json:"domains,omitempty"`
 }
 
 func (s *server) putService(w http.ResponseWriter, r *http.Request) {
@@ -181,7 +184,8 @@ func (s *server) putService(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "name in the body does not match the URL")
 		return
 	}
-	svc, err := s.cp.PutService(r.Context(), r.PathValue("project"), req.Spec, req.PinnedNode)
+	svc, err := s.cp.PutService(r.Context(), r.PathValue("project"), req.Spec,
+		state.ServiceOptions{PinnedNode: req.PinnedNode, Domains: req.Domains})
 	if err != nil {
 		s.fail(w, err)
 		return

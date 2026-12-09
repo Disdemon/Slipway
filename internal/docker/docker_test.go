@@ -143,3 +143,66 @@ func TestErrorMessageFromDaemon(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+func TestNetworks(t *testing.T) {
+	var seen []string
+	exists := false
+	c := fakeDaemon(t, func(w http.ResponseWriter, r *http.Request) {
+		seen = append(seen, r.Method+" "+r.URL.Path)
+		switch {
+		case r.Method == http.MethodGet && !exists:
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = io.WriteString(w, `{"message":"network slipway not found"}`)
+		case r.Method == http.MethodGet:
+			_, _ = io.WriteString(w, `{"Name":"slipway"}`)
+		case strings.HasSuffix(r.URL.Path, "/networks/create"):
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			if body["Name"] != "slipway" || body["Driver"] != "bridge" {
+				t.Errorf("create body: %v", body)
+			}
+			exists = true
+			w.WriteHeader(http.StatusCreated)
+			_, _ = io.WriteString(w, `{"Id":"net1"}`)
+		case strings.HasSuffix(r.URL.Path, "/connect"):
+			var body struct {
+				Container      string
+				EndpointConfig EndpointSettings
+			}
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			if body.Container != "c1" || len(body.EndpointConfig.Aliases) != 1 || body.EndpointConfig.Aliases[0] != "default-web" {
+				t.Errorf("connect body: %+v", body)
+			}
+		}
+	})
+	ctx := context.Background()
+	if err := c.EnsureNetwork(ctx, "slipway", map[string]string{"slipway.managed": "true"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.EnsureNetwork(ctx, "slipway", nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.ConnectNetwork(ctx, "slipway", "c1", []string{"default-web"}); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"GET /v1.44/networks/slipway",
+		"POST /v1.44/networks/create",
+		"GET /v1.44/networks/slipway",
+		"POST /v1.44/networks/slipway/connect",
+	}
+	if strings.Join(seen, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("requests:\n%s\nwant:\n%s", strings.Join(seen, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func TestContainerNetworksAreParsed(t *testing.T) {
+	var c Container
+	raw := `{"Id":"c1","NetworkSettings":{"Networks":{"slipway":{"IPAddress":"172.18.0.2"}}}}`
+	if err := json.Unmarshal([]byte(raw), &c); err != nil {
+		t.Fatal(err)
+	}
+	if !c.OnNetwork("slipway") || c.OnNetwork("bridge") {
+		t.Fatalf("networks = %v", c.NetworkSettings.Networks)
+	}
+}

@@ -24,6 +24,10 @@ const APIVersion = "1.44"
 // ErrNotFound is returned when Docker reports that an object does not exist.
 var ErrNotFound = errors.New("not found")
 
+// ErrConflict is returned when Docker refuses a request because something
+// with the same name already exists.
+var ErrConflict = errors.New("conflict")
+
 // Client talks to one Docker daemon.
 type Client struct {
 	http *http.Client
@@ -74,6 +78,16 @@ type Container struct {
 	State  string            `json:"State"` // created, running, restarting, exited, paused, dead
 	Status string            `json:"Status"`
 	Labels map[string]string `json:"Labels"`
+	// NetworkSettings lists the networks the container is attached to.
+	NetworkSettings struct {
+		Networks map[string]json.RawMessage `json:"Networks"`
+	} `json:"NetworkSettings"`
+}
+
+// OnNetwork reports whether the container is attached to the named network.
+func (c Container) OnNetwork(name string) bool {
+	_, ok := c.NetworkSettings.Networks[name]
+	return ok
 }
 
 // Running reports whether the container is up (or being restarted by Docker).
@@ -162,6 +176,19 @@ type ContainerConfig struct {
 	Labels       map[string]string   `json:"Labels,omitempty"`
 	ExposedPorts map[string]struct{} `json:"ExposedPorts,omitempty"`
 	HostConfig   HostConfig          `json:"HostConfig"`
+	// NetworkingConfig attaches the container to networks at creation.
+	NetworkingConfig *NetworkingConfig `json:"NetworkingConfig,omitempty"`
+}
+
+// NetworkingConfig lists the networks a new container joins.
+type NetworkingConfig struct {
+	EndpointsConfig map[string]EndpointSettings `json:"EndpointsConfig"`
+}
+
+// EndpointSettings configures a container's attachment to one network.
+type EndpointSettings struct {
+	// Aliases are extra DNS names for the container on the network.
+	Aliases []string `json:"Aliases,omitempty"`
 }
 
 // HostConfig is the host side of a container's configuration.
@@ -171,6 +198,8 @@ type HostConfig struct {
 	RestartPolicy RestartPolicy            `json:"RestartPolicy"`
 	Memory        int64                    `json:"Memory,omitempty"`
 	NanoCPUs      int64                    `json:"NanoCpus,omitempty"`
+	// NetworkMode is the network the container joins first, by name.
+	NetworkMode string `json:"NetworkMode,omitempty"`
 }
 
 // PortBinding binds a container port to a host address.
@@ -179,9 +208,9 @@ type PortBinding struct {
 	HostPort string `json:"HostPort"`
 }
 
-// Mount mounts a volume into the container.
+// Mount mounts a volume or a host directory into the container.
 type Mount struct {
-	Type     string `json:"Type"` // "volume"
+	Type     string `json:"Type"` // "volume" or "bind"
 	Source   string `json:"Source"`
 	Target   string `json:"Target"`
 	ReadOnly bool   `json:"ReadOnly,omitempty"`
@@ -285,6 +314,9 @@ func responseError(resp *http.Response) error {
 	if resp.StatusCode == http.StatusNotFound {
 		return fmt.Errorf("%w: %s", ErrNotFound, msg)
 	}
+	if resp.StatusCode == http.StatusConflict {
+		return fmt.Errorf("%w: %s", ErrConflict, msg)
+	}
 	return fmt.Errorf("docker: %s: %s", resp.Status, msg)
 }
 
@@ -296,4 +328,51 @@ func escapeRef(ref string) string {
 		parts[i] = url.PathEscape(p)
 	}
 	return strings.Join(parts, "/")
+}
+
+// EnsureNetwork creates a bridge network with the given name and labels
+// unless one with that name exists.
+func (c *Client) EnsureNetwork(ctx context.Context, name string, labels map[string]string) error {
+	err := c.do(ctx, http.MethodGet, "/networks/"+url.PathEscape(name), nil, nil, nil)
+	if err == nil {
+		return nil
+	}
+	if !errors.Is(err, ErrNotFound) {
+		return fmt.Errorf("inspect network %s: %w", name, err)
+	}
+	body := map[string]any{"Name": name, "Driver": "bridge", "Labels": labels}
+	err = c.do(ctx, http.MethodPost, "/networks/create", nil, body, nil)
+	if errors.Is(err, ErrConflict) {
+		return nil // created in the meantime
+	}
+	if err != nil {
+		return fmt.Errorf("create network %s: %w", name, err)
+	}
+	return nil
+}
+
+// ConnectNetwork attaches a running or stopped container to a network,
+// reachable there under aliases as well as its name.
+func (c *Client) ConnectNetwork(ctx context.Context, network, containerID string, aliases []string) error {
+	body := map[string]any{"Container": containerID, "EndpointConfig": EndpointSettings{Aliases: aliases}}
+	if err := c.do(ctx, http.MethodPost, "/networks/"+url.PathEscape(network)+"/connect", nil, body, nil); err != nil {
+		return fmt.Errorf("connect %s to network %s: %w", short(containerID), network, err)
+	}
+	return nil
+}
+
+// RemoveNetwork removes a network. Removing a missing one is not an error.
+func (c *Client) RemoveNetwork(ctx context.Context, name string) error {
+	err := c.do(ctx, http.MethodDelete, "/networks/"+url.PathEscape(name), nil, nil, nil)
+	if errors.Is(err, ErrNotFound) {
+		return nil
+	}
+	return err
+}
+
+func short(id string) string {
+	if len(id) > 12 {
+		return id[:12]
+	}
+	return id
 }

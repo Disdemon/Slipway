@@ -135,6 +135,10 @@ func nodesList(c *client, stdout io.Writer) error {
 			Generation   uint64     `json:"generation"`
 			Connected    bool       `json:"connected"`
 			LastSeen     *time.Time `json:"last_seen"`
+			Proxy        *struct {
+				State   string `json:"state"`
+				Message string `json:"message"`
+			} `json:"proxy"`
 		} `json:"nodes"`
 	}
 	if err := c.do(http.MethodGet, "/api/v1/nodes", nil, &resp); err != nil {
@@ -145,7 +149,8 @@ func nodesList(c *client, stdout io.Writer) error {
 		return nil
 	}
 	tw := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "ID\tHOSTNAME\tPLATFORM\tAGENT\tSTATUS\tGENERATION")
+	fmt.Fprintln(tw, "ID\tHOSTNAME\tPLATFORM\tAGENT\tSTATUS\tGENERATION\tPROXY")
+	var proxyErrors []string
 	for _, n := range resp.Nodes {
 		status := "disconnected"
 		if n.Connected {
@@ -153,9 +158,25 @@ func nodesList(c *client, stdout io.Writer) error {
 		} else if n.LastSeen != nil {
 			status = "last seen " + n.LastSeen.Local().Format(time.DateTime)
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s/%s\t%s\t%s\t%d\n", n.ID, n.Hostname, n.OS, n.Arch, n.AgentVersion, status, n.Generation)
+		proxy := "-"
+		if n.Proxy != nil {
+			proxy = n.Proxy.State
+			if n.Proxy.Message != "" {
+				proxyErrors = append(proxyErrors, n.ID+": "+n.Proxy.Message)
+			}
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s/%s\t%s\t%s\t%d\t%s\n", n.ID, n.Hostname, n.OS, n.Arch, n.AgentVersion, status, n.Generation, proxy)
 	}
-	return tw.Flush()
+	if err := tw.Flush(); err != nil {
+		return err
+	}
+	if len(proxyErrors) > 0 {
+		fmt.Fprintln(stdout, "\nEdge proxy errors:")
+		for _, e := range proxyErrors {
+			fmt.Fprintln(stdout, "  "+e)
+		}
+	}
+	return nil
 }
 
 func nodesRemove(c *client, id string, stdout io.Writer) error {

@@ -35,6 +35,8 @@ type Runtime interface {
 	StartContainer(ctx context.Context, id string) error
 	StopContainer(ctx context.Context, id string, timeout time.Duration) error
 	RemoveContainer(ctx context.Context, id string) error
+	EnsureNetwork(ctx context.Context, name string, labels map[string]string) error
+	ConnectNetwork(ctx context.Context, network, containerID string, aliases []string) error
 }
 
 // Desired is what a node should run: its workloads and the generation of the
@@ -43,6 +45,28 @@ type Desired struct {
 	Known      bool
 	Generation uint64
 	Workloads  []workload.Spec
+	// Routes are the domains the edge proxy serves.
+	Routes []*agentv1.Route
+	// ACMEEmail is the contact address for certificate authorities.
+	ACMEEmail string
+}
+
+// DesiredFrom converts a desired-state document. A nil document means none
+// has arrived yet.
+func DesiredFrom(ds *agentv1.DesiredState) Desired {
+	if ds == nil {
+		return Desired{}
+	}
+	d := Desired{
+		Known:      true,
+		Generation: ds.GetGeneration(),
+		Routes:     ds.GetRoutes(),
+		ACMEEmail:  ds.GetProxy().GetAcmeEmail(),
+	}
+	for _, w := range ds.GetWorkloads() {
+		d.Workloads = append(d.Workloads, workload.FromProto(w))
+	}
+	return d
 }
 
 // Workloads makes the containers on a node match its desired workloads.
@@ -51,6 +75,9 @@ type Workloads struct {
 	NodeID  string
 	// Desired returns the current desired state.
 	Desired func() Desired
+	// Network, if set, is the Docker network every workload joins under its
+	// name, so the edge proxy can reach it.
+	Network string
 	// OnStatus, if set, receives the status after every pass.
 	OnStatus func(*agentv1.ReportStatusRequest)
 	Log      *slog.Logger
@@ -86,6 +113,11 @@ func (w *Workloads) Reconcile(ctx context.Context) error {
 			w.OnStatus(report)
 		}
 		return err
+	}
+	if w.Network != "" {
+		if err := w.Runtime.EnsureNetwork(ctx, w.Network, map[string]string{LabelManaged: "true"}); err != nil {
+			return err
+		}
 	}
 	byWorkload := map[string][]docker.Container{}
 	for _, c := range containers {
@@ -180,6 +212,9 @@ func (w *Workloads) reconcileOne(ctx context.Context, spec workload.Spec, existi
 			w.Log.Info("workload restarted", "workload", spec.Name, "container", short(keep.ID))
 			st.State = agentv1.WorkloadState_WORKLOAD_STATE_RUNNING
 		}
+		if err := w.joinNetwork(ctx, spec, keep); err != nil {
+			return st, err
+		}
 		return st, w.removeAll(ctx, old)
 	}
 
@@ -211,6 +246,19 @@ func (w *Workloads) reconcileOne(ctx context.Context, spec workload.Spec, existi
 	st.ContainerId = id
 	st.State = agentv1.WorkloadState_WORKLOAD_STATE_RUNNING
 	return st, w.removeAll(ctx, old)
+}
+
+// joinNetwork attaches a container created before workloads joined the
+// network. It needs no restart.
+func (w *Workloads) joinNetwork(ctx context.Context, spec workload.Spec, c docker.Container) error {
+	if w.Network == "" || c.OnNetwork(w.Network) {
+		return nil
+	}
+	if err := w.Runtime.ConnectNetwork(ctx, w.Network, c.ID, []string{spec.Name}); err != nil {
+		return err
+	}
+	w.Log.Info("workload joined network", "workload", spec.Name, "network", w.Network)
+	return nil
 }
 
 func (w *Workloads) ensureImage(ctx context.Context, image string) error {
@@ -262,6 +310,12 @@ func (w *Workloads) containerConfig(spec workload.Spec, image, hash string) dock
 			Memory:        spec.MemoryBytes,
 			NanoCPUs:      spec.CPUMillis * 1_000_000,
 		},
+	}
+	if w.Network != "" {
+		cfg.HostConfig.NetworkMode = w.Network
+		cfg.NetworkingConfig = &docker.NetworkingConfig{EndpointsConfig: map[string]docker.EndpointSettings{
+			w.Network: {Aliases: []string{spec.Name}},
+		}}
 	}
 	for k, v := range spec.Env {
 		cfg.Env = append(cfg.Env, k+"="+v)

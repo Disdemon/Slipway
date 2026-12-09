@@ -71,7 +71,9 @@ type Service struct {
 	// PinnedNode is the node the operator chose, or empty.
 	PinnedNode string `json:"pinned_node,omitempty"`
 	// NodeID is where the service is placed, or empty while unplaced.
-	NodeID    string    `json:"node_id,omitempty"`
+	NodeID string `json:"node_id,omitempty"`
+	// Domains route HTTPS traffic to the service, sorted by host.
+	Domains   []Domain  `json:"domains"`
 	WasPlaced bool      `json:"-"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
@@ -127,17 +129,17 @@ type Store interface {
 	// DeleteNode removes a node and re-places the services it ran where
 	// that is safe.
 	DeleteNode(ctx context.Context, id string) (Change, error)
-	// NodeWorkloads returns a node and the workloads placed on it.
-	NodeWorkloads(ctx context.Context, id string) (Node, []workload.Spec, error)
+	// NodeServices returns a node and the services placed on it.
+	NodeServices(ctx context.Context, id string) (Node, []Service, error)
 
 	CreateProject(ctx context.Context, name string, now time.Time) (Project, error)
 	ListProjects(ctx context.Context) ([]Project, error)
 	// DeleteProject removes an empty project; ErrConflict if it has services.
 	DeleteProject(ctx context.Context, name string) error
 
-	// PutService creates or replaces a service and places it. pinnedNode,
-	// if not empty, pins it to that node.
-	PutService(ctx context.Context, project string, spec workload.Spec, pinnedNode string, now time.Time) (Service, Change, error)
+	// PutService creates or replaces a service with its options and places
+	// it. The options replace the service's previous ones.
+	PutService(ctx context.Context, project string, spec workload.Spec, opts ServiceOptions, now time.Time) (Service, Change, error)
 	DeleteService(ctx context.Context, project, name string) (Change, error)
 	// ListServices lists a project's services, or all services if project
 	// is empty.

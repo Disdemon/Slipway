@@ -190,7 +190,7 @@ func (s *agentService) WatchDesiredState(req *agentv1.WatchDesiredStateRequest, 
 
 	known := req.GetKnownGeneration()
 	for {
-		node, workloads, err := cp.store.NodeWorkloads(ctx, nodeID)
+		node, services, err := cp.store.NodeServices(ctx, nodeID)
 		if errors.Is(err, state.ErrNotFound) {
 			return status.Error(codes.PermissionDenied, "node has been removed")
 		}
@@ -198,14 +198,8 @@ func (s *agentService) WatchDesiredState(req *agentv1.WatchDesiredStateRequest, 
 			return status.Error(codes.Internal, "look up node")
 		}
 		if node.Generation > known {
-			doc := &agentv1.DesiredState{
-				NodeId:     node.ID,
-				Generation: node.Generation,
-				IssuedAt:   timestamppb.New(cp.now()),
-			}
-			for _, w := range workloads {
-				doc.Workloads = append(doc.Workloads, w.Proto())
-			}
+			doc := desiredState(node, services, cp.acmeEmail)
+			doc.IssuedAt = timestamppb.New(cp.now())
 			signed, err := desiredstate.Sign(cp.signingKey, doc)
 			if err != nil {
 				return status.Error(codes.Internal, "sign desired state")
@@ -234,6 +228,9 @@ func (s *agentService) ReportStatus(ctx context.Context, req *agentv1.ReportStat
 		w.ContainerId = clean(w.GetContainerId())
 		w.Message = cleanMessage(w.GetMessage())
 		w.SpecHash = clean(w.GetSpecHash())
+	}
+	if p := req.GetProxy(); p != nil {
+		p.Message = cleanMessage(p.GetMessage())
 	}
 	s.cp.reports.set(nodeIDFrom(ctx), req, s.cp.now())
 	return &agentv1.ReportStatusResponse{}, nil

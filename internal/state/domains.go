@@ -1,0 +1,142 @@
+package state
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/Disdemon/Slipway/internal/workload"
+)
+
+// Domain routes HTTPS traffic for a host name to one of a service's container
+// ports. See docs/adr/0005-edge-proxy-and-tls.md.
+type Domain struct {
+	Host string `json:"host"`
+	// Port is the container port; 0 means DefaultDomainPort.
+	Port int `json:"port,omitempty"`
+}
+
+// DefaultDomainPort is the container port a domain routes to when none is
+// given.
+const DefaultDomainPort = 80
+
+// ServiceOptions are the settings of a service beyond its workload spec.
+type ServiceOptions struct {
+	// PinnedNode, if not empty, pins the service to that node.
+	PinnedNode string
+	Domains    []Domain
+}
+
+var hostLabelRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+
+// validateDomain checks that host is a plain lowercase host name with at
+// least two labels: no wildcard, port, IP address or trailing dot.
+func validateDomain(host string) error {
+	bad := func(why string) error { return fmt.Errorf("domain %q %s", host, why) }
+	switch {
+	case host == "":
+		return bad("is empty")
+	case len(host) > 253:
+		return bad("is longer than 253 characters")
+	case strings.HasPrefix(host, "*."):
+		return bad("is a wildcard; wildcard domains are not supported yet")
+	case net.ParseIP(host) != nil:
+		return bad("is an IP address; give a host name")
+	case strings.ContainsAny(host, ":/"):
+		return bad("must be a host name only, without a scheme, port or path")
+	case host != strings.ToLower(host):
+		return bad("must be lowercase")
+	}
+	labels := strings.Split(host, ".")
+	if len(labels) < 2 {
+		return bad("needs at least two labels, such as app.example.com")
+	}
+	for _, l := range labels {
+		if !hostLabelRe.MatchString(l) {
+			return bad("is not a valid host name")
+		}
+	}
+	return nil
+}
+
+// normalizeDomains validates domains, fills in default ports and sorts them.
+func normalizeDomains(in []Domain) ([]Domain, error) {
+	out := make([]Domain, 0, len(in))
+	seen := map[string]bool{}
+	for _, d := range in {
+		if err := validateDomain(d.Host); err != nil {
+			return nil, err
+		}
+		if seen[d.Host] {
+			return nil, fmt.Errorf("domain %s is listed twice", d.Host)
+		}
+		seen[d.Host] = true
+		if d.Port == 0 {
+			d.Port = DefaultDomainPort
+		}
+		if d.Port < 1 || d.Port > 65535 {
+			return nil, fmt.Errorf("domain %s: port %d is out of range", d.Host, d.Port)
+		}
+		out = append(out, d)
+	}
+	slices.SortFunc(out, func(a, b Domain) int { return strings.Compare(a.Host, b.Host) })
+	return out, nil
+}
+
+// reservedHostPorts are taken by the edge proxy on every node.
+var reservedHostPorts = []workload.Port{
+	{HostPort: 80, Protocol: "tcp"},
+	{HostPort: 443, Protocol: "tcp"},
+	{HostPort: 443, Protocol: "udp"},
+}
+
+// checkReservedPorts refuses a spec that publishes a host port the edge
+// proxy needs.
+func checkReservedPorts(spec workload.Spec) error {
+	for _, p := range spec.Normalized().Ports {
+		for _, r := range reservedHostPorts {
+			if p.HostPort == r.HostPort && p.Protocol == r.Protocol {
+				return fmt.Errorf("host port %d/%s is reserved for the Slipway edge proxy; route traffic to the service with a domain instead", p.HostPort, p.Protocol)
+			}
+		}
+	}
+	return nil
+}
+
+// setDomains replaces a service's domains. It refuses a domain another
+// service already has. The caller holds the placement lock, so no other
+// service can claim one in between.
+func setDomains(ctx context.Context, tx pgx.Tx, serviceID string, domains []Domain) error {
+	hosts := make([]string, len(domains))
+	for i, d := range domains {
+		hosts[i] = d.Host
+	}
+	var host, project, service string
+	err := tx.QueryRow(ctx,
+		`SELECT d.host, p.name, s.name FROM service_domains d
+		 JOIN services s ON s.id = d.service_id JOIN projects p ON p.id = s.project_id
+		 WHERE d.host = ANY($1) AND d.service_id <> $2 ORDER BY d.host LIMIT 1`,
+		hosts, serviceID).Scan(&host, &project, &service)
+	if err == nil {
+		return kindError(ErrConflict, fmt.Errorf("domain %s is already used by %s/%s", host, project, service))
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
+	if _, err := tx.Exec(ctx, "DELETE FROM service_domains WHERE service_id = $1", serviceID); err != nil {
+		return err
+	}
+	for _, d := range domains {
+		if _, err := tx.Exec(ctx, "INSERT INTO service_domains (host, service_id, port) VALUES ($1, $2, $3)",
+			d.Host, serviceID, d.Port); err != nil {
+			return err
+		}
+	}
+	return nil
+}
