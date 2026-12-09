@@ -51,8 +51,15 @@ func TestAgainstRealDocker(t *testing.T) {
 		return cs
 	}
 	t.Cleanup(func() {
-		for _, c := range list() {
-			_ = client.RemoveContainer(context.Background(), c.ID)
+		// ctx is cancelled by now: deferred calls run before cleanups.
+		bg := context.Background()
+		cs, err := client.ListContainers(bg, map[string]string{LabelNode: nodeID})
+		if err != nil {
+			t.Errorf("cleanup: %v", err)
+			return
+		}
+		for _, c := range cs {
+			_ = client.RemoveContainer(bg, c.ID)
 		}
 	})
 
