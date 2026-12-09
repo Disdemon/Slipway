@@ -1,45 +1,137 @@
 // Command slip-agent runs on every node. It dials out to slipd (no inbound
-// ports), fetches the signed desired state for the node and reconciles the
+// ports), receives the signed desired state for the node and reconciles the
 // containers, edge proxy and mesh on that node to match it.
 package main
 
 import (
 	"context"
+	"errors"
 	"flag"
+	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"os/signal"
+	"path/filepath"
+	"runtime"
 	"syscall"
+	"time"
 
+	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
+	"github.com/Disdemon/Slipway/internal/agent"
 	"github.com/Disdemon/Slipway/internal/reconcile"
 	"github.com/Disdemon/Slipway/internal/version"
 )
 
+const usage = `slip-agent runs on each server and keeps it in step with slipd.
+
+Usage:
+  slip-agent join --server <host:port> --token <token> [--data-dir <dir>]
+  slip-agent run [--data-dir <dir>] [--interval 10s]
+  slip-agent version
+`
+
 func main() {
-	controlPlane := flag.String("control-plane", os.Getenv("SLIP_CONTROL_PLANE"), "URL of the slipd control plane (env SLIP_CONTROL_PLANE)")
-	interval := flag.Duration("interval", reconcile.DefaultInterval, "time between reconcile passes")
-	showVersion := flag.Bool("version", false, "print the version and exit")
-	flag.Parse()
+	os.Exit(runMain(os.Args[1:], os.Stdout, os.Stderr))
+}
 
-	if *showVersion {
-		os.Stdout.WriteString("slip-agent " + version.Get().String() + "\n")
-		return
+func runMain(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 {
+		fmt.Fprint(stderr, usage)
+		return 2
 	}
-
-	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
+	logger := slog.New(slog.NewTextHandler(stderr, nil))
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	logger.Info("slip-agent starting", "control_plane", *controlPlane, "interval", *interval, "version", version.Version)
+	var err error
+	switch args[0] {
+	case "join":
+		err = join(ctx, args[1:], stdout)
+	case "run":
+		err = run(ctx, args[1:], logger)
+	case "version", "--version", "-v":
+		fmt.Fprintln(stdout, "slip-agent "+version.Get().String())
+	case "help", "--help", "-h":
+		fmt.Fprint(stdout, usage)
+	default:
+		fmt.Fprintf(stderr, "slip-agent: unknown command %q\n\n%s", args[0], usage)
+		return 2
+	}
+	if errors.Is(err, flag.ErrHelp) {
+		return 0
+	}
+	if err != nil {
+		fmt.Fprintln(stderr, "slip-agent:", err)
+		return 1
+	}
+	return 0
+}
 
-	// Placeholder pass until the desired-state client and Docker driver land.
-	pass := reconcile.ReconcilerFunc(func(context.Context) error {
-		logger.Debug("reconcile pass: no desired state yet")
+func join(ctx context.Context, args []string, stdout io.Writer) error {
+	fs := flag.NewFlagSet("join", flag.ContinueOnError)
+	server := fs.String("server", "", "slipd agent endpoint, host:port")
+	token := fs.String("token", os.Getenv("SLIP_JOIN_TOKEN"), "join token from `slip token create` (env SLIP_JOIN_TOKEN)")
+	dataDir := fs.String("data-dir", defaultDataDir(), "directory for the node identity and state cache")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if *server == "" || *token == "" {
+		return errors.New("join needs --server and --token")
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	id, err := agent.Join(ctx, *server, *token, *dataDir, nodeInfo())
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(stdout, "Joined as %s. Start the agent with: slip-agent run --data-dir %s\n", id.NodeID, *dataDir)
+	return nil
+}
+
+func run(ctx context.Context, args []string, logger *slog.Logger) error {
+	fs := flag.NewFlagSet("run", flag.ContinueOnError)
+	dataDir := fs.String("data-dir", defaultDataDir(), "directory for the node identity and state cache")
+	interval := fs.Duration("interval", reconcile.DefaultInterval, "time between reconcile passes")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+
+	a, err := agent.New(*dataDir, nodeInfo(), logger)
+	if err != nil {
+		return err
+	}
+	logger.Info("slip-agent starting", "node_id", a.NodeID(), "version", version.Version)
+
+	// The reconcile loop runs from the cached state whether or not slipd is
+	// reachable. The Docker driver lands in slice 2.
+	go reconcile.Run(ctx, *interval, reconcile.ReconcilerFunc(func(context.Context) error {
+		if ds := a.Current(); ds != nil {
+			logger.Debug("reconcile pass", "generation", ds.GetGeneration())
+		}
 		return nil
-	})
-	reconcile.Run(ctx, *interval, pass, func(err error) {
-		logger.Warn("reconcile pass failed", "err", err)
-	})
+	}), func(err error) { logger.Warn("reconcile pass failed", "err", err) })
 
-	logger.Info("slip-agent stopped")
+	return a.Run(ctx)
+}
+
+func nodeInfo() *agentv1.NodeInfo {
+	host, _ := os.Hostname()
+	return &agentv1.NodeInfo{
+		Hostname:     host,
+		Os:           runtime.GOOS,
+		Arch:         runtime.GOARCH,
+		AgentVersion: version.Version,
+	}
+}
+
+func defaultDataDir() string {
+	if runtime.GOOS == "linux" {
+		return "/var/lib/slip-agent"
+	}
+	if dir, err := os.UserConfigDir(); err == nil {
+		return filepath.Join(dir, "slipway", "agent")
+	}
+	return "slip-agent-data"
 }

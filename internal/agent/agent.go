@@ -1,0 +1,256 @@
+package agent
+
+import (
+	"context"
+	"crypto/tls"
+	"errors"
+	"fmt"
+	"log/slog"
+	"math/rand/v2"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
+
+	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
+	"github.com/Disdemon/Slipway/internal/desiredstate"
+	"github.com/Disdemon/Slipway/internal/fileutil"
+	"github.com/Disdemon/Slipway/internal/pki"
+)
+
+const (
+	// renewBefore is how long before expiry the node renews its certificate.
+	renewBefore = 120 * 24 * time.Hour
+
+	minBackoff = time.Second
+	maxBackoff = time.Minute
+)
+
+// ErrRejected is returned by Run when the control plane no longer accepts
+// this node, for example because it was removed. The node must join again.
+var ErrRejected = errors.New("the control plane rejected this node; join again with a new token")
+
+// Agent keeps a node's desired state in step with the control plane.
+type Agent struct {
+	dataDir string
+	info    *agentv1.NodeInfo
+	log     *slog.Logger
+
+	id *Identity
+
+	certMu sync.RWMutex // guards id.Cert
+
+	stateMu sync.RWMutex
+	current *agentv1.DesiredState
+	changed chan struct{} // closed and replaced on every accepted state
+}
+
+// New loads the node identity and the cached desired state from dataDir.
+// A missing, damaged or tampered cache is ignored with a warning.
+func New(dataDir string, info *agentv1.NodeInfo, log *slog.Logger) (*Agent, error) {
+	id, err := LoadIdentity(dataDir)
+	if err != nil {
+		return nil, err
+	}
+	a := &Agent{dataDir: dataDir, info: info, log: log, id: id, changed: make(chan struct{})}
+	if err := a.loadCache(); err != nil && !errors.Is(err, os.ErrNotExist) {
+		log.Warn("ignoring cached desired state", "err", err)
+	}
+	return a, nil
+}
+
+// NodeID returns the node's ID.
+func (a *Agent) NodeID() string { return a.id.NodeID }
+
+// Current returns the newest accepted desired state, or nil if there is none.
+func (a *Agent) Current() *agentv1.DesiredState {
+	a.stateMu.RLock()
+	defer a.stateMu.RUnlock()
+	return a.current
+}
+
+// Changed returns a channel that is closed when a newer desired state is
+// accepted.
+func (a *Agent) Changed() <-chan struct{} {
+	a.stateMu.RLock()
+	defer a.stateMu.RUnlock()
+	return a.changed
+}
+
+// Run connects to the control plane and receives desired state until ctx is
+// done, reconnecting with backoff when the connection drops. It returns nil
+// when ctx is done, and ErrRejected if the control plane refuses the node.
+func (a *Agent) Run(ctx context.Context) error {
+	backoff := minBackoff
+	for {
+		received, err := a.session(ctx)
+		if ctx.Err() != nil {
+			return nil
+		}
+		if code := status.Code(err); code == codes.Unauthenticated || code == codes.PermissionDenied {
+			a.log.Error("control plane rejected this node", "err", err)
+			return ErrRejected
+		}
+		if received {
+			backoff = minBackoff
+		}
+		// Full jitter, so many nodes don't reconnect in step after an outage.
+		wait := rand.N(backoff) + time.Millisecond
+		a.log.Warn("lost connection to control plane; retrying", "err", err, "retry_in", wait.Round(time.Millisecond))
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(wait):
+		}
+		backoff = min(backoff*2, maxBackoff)
+	}
+}
+
+// session holds one connection open until it fails. It reports whether any
+// state arrived, so Run can reset its backoff.
+func (a *Agent) session(ctx context.Context) (received bool, err error) {
+	conn, err := dial(a.id.Server, a.tlsConfig())
+	if err != nil {
+		return false, err
+	}
+	defer conn.Close()
+	client := agentv1.NewAgentServiceClient(conn)
+
+	if err := a.renewIfDue(ctx, client); err != nil {
+		// Keep going on the current certificate; the next session retries.
+		a.log.Warn("certificate renewal failed", "err", err)
+	}
+
+	var known uint64
+	if cur := a.Current(); cur != nil {
+		known = cur.GetGeneration()
+	}
+	stream, err := client.WatchDesiredState(ctx, &agentv1.WatchDesiredStateRequest{
+		KnownGeneration: known,
+		Info:            a.info,
+	})
+	if err != nil {
+		return false, err
+	}
+	a.log.Info("connected to control plane", "server", a.id.Server, "known_generation", known)
+	for {
+		msg, err := stream.Recv()
+		if err != nil {
+			return received, err
+		}
+		if err := a.accept(msg.GetState()); err != nil {
+			// A document that fails checks means something is wrong upstream.
+			// Drop the connection rather than act on it.
+			return received, fmt.Errorf("refused desired state: %w", err)
+		}
+		received = true
+	}
+}
+
+// accept verifies a signed document, caches it and makes it current.
+func (a *Agent) accept(signed *agentv1.SignedDesiredState) error {
+	ds, err := a.verify(signed)
+	if err != nil {
+		return err
+	}
+	raw, err := proto.Marshal(signed)
+	if err != nil {
+		return err
+	}
+
+	a.stateMu.Lock()
+	defer a.stateMu.Unlock()
+	if a.current != nil && ds.GetGeneration() < a.current.GetGeneration() {
+		return fmt.Errorf("generation %d is older than %d", ds.GetGeneration(), a.current.GetGeneration())
+	}
+	if err := fileutil.WriteAtomic(filepath.Join(a.dataDir, stateCacheFile), raw, 0o600); err != nil {
+		return fmt.Errorf("cache desired state: %w", err)
+	}
+	a.current = ds
+	close(a.changed)
+	a.changed = make(chan struct{})
+	a.log.Info("desired state accepted", "generation", ds.GetGeneration())
+	return nil
+}
+
+func (a *Agent) verify(signed *agentv1.SignedDesiredState) (*agentv1.DesiredState, error) {
+	ds, err := desiredstate.Verify(a.id.StateKey, signed)
+	if err != nil {
+		return nil, err
+	}
+	if ds.GetNodeId() != a.id.NodeID {
+		return nil, fmt.Errorf("document is for node %q, not %q", ds.GetNodeId(), a.id.NodeID)
+	}
+	return ds, nil
+}
+
+func (a *Agent) loadCache() error {
+	raw, err := os.ReadFile(filepath.Join(a.dataDir, stateCacheFile))
+	if err != nil {
+		return err
+	}
+	var signed agentv1.SignedDesiredState
+	if err := proto.Unmarshal(raw, &signed); err != nil {
+		return err
+	}
+	ds, err := a.verify(&signed)
+	if err != nil {
+		return err
+	}
+	a.current = ds
+	a.log.Info("loaded cached desired state", "generation", ds.GetGeneration())
+	return nil
+}
+
+// tlsConfig trusts only a server certificate from the cluster CA, and
+// presents whatever node certificate is current, so a renewal takes effect on
+// the next connection.
+func (a *Agent) tlsConfig() *tls.Config {
+	return &tls.Config{
+		MinVersion:         tls.VersionTLS13,
+		InsecureSkipVerify: true, // replaced by VerifyConnection below
+		VerifyConnection: func(cs tls.ConnectionState) error {
+			return pki.VerifyServer(a.id.CA, cs.PeerCertificates, time.Now())
+		},
+		GetClientCertificate: func(*tls.CertificateRequestInfo) (*tls.Certificate, error) {
+			a.certMu.RLock()
+			defer a.certMu.RUnlock()
+			cert := a.id.Cert
+			return &cert, nil
+		},
+	}
+}
+
+func (a *Agent) renewIfDue(ctx context.Context, client agentv1.AgentServiceClient) error {
+	a.certMu.RLock()
+	expires := a.id.Cert.Leaf.NotAfter
+	a.certMu.RUnlock()
+	if time.Until(expires) > renewBefore {
+		return nil
+	}
+
+	key, csr, err := pki.NewNodeKey()
+	if err != nil {
+		return err
+	}
+	resp, err := client.RenewCertificate(ctx, &agentv1.RenewCertificateRequest{CsrDer: csr})
+	if err != nil {
+		return err
+	}
+	cert, err := nodeCert(resp.GetCertificateDer(), key, a.id.CA, a.id.NodeID)
+	if err != nil {
+		return err
+	}
+	if err := saveCert(a.dataDir, cert); err != nil {
+		return err
+	}
+	a.certMu.Lock()
+	a.id.Cert = cert
+	a.certMu.Unlock()
+	a.log.Info("node certificate renewed", "expires_at", cert.Leaf.NotAfter)
+	return nil
+}

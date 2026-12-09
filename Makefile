@@ -4,7 +4,7 @@ DATE    ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 PKG     := github.com/Disdemon/Slipway/internal/version
 LDFLAGS := -s -w -X $(PKG).Version=$(VERSION) -X $(PKG).Commit=$(COMMIT) -X $(PKG).Date=$(DATE)
 
-.PHONY: build test vet fmt web dev-db clean
+.PHONY: build test vet fmt proto web dev-db clean
 
 build: ## Build slipd, slip-agent and slip into ./bin
 	go build -ldflags "$(LDFLAGS)" -o bin/ ./cmd/...
@@ -17,6 +17,10 @@ vet:
 
 fmt:
 	gofmt -w .
+
+proto: ## Lint the .proto files and regenerate gen/go
+	go tool -modfile=tools/go.mod buf lint
+	go tool -modfile=tools/go.mod buf generate
 
 web:
 	cd web && pnpm install && pnpm build

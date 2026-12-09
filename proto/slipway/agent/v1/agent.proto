@@ -1,0 +1,87 @@
+syntax = "proto3";
+
+package slipway.agent.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1;agentv1";
+
+// AgentService is what slip-agent calls on slipd. Agents always dial out; slipd
+// never connects to a node. See docs/adr/0002-agent-enrollment-and-desired-state.md.
+service AgentService {
+  // Enroll exchanges a join token and a certificate signing request for a node
+  // identity. It is the only call that works without a client certificate.
+  rpc Enroll(EnrollRequest) returns (EnrollResponse);
+
+  // RenewCertificate issues a new certificate for the calling node.
+  rpc RenewCertificate(RenewCertificateRequest) returns (RenewCertificateResponse);
+
+  // WatchDesiredState streams the calling node's signed desired state: the
+  // current document if it is newer than known_generation, then every change.
+  rpc WatchDesiredState(WatchDesiredStateRequest) returns (stream WatchDesiredStateResponse);
+}
+
+// NodeInfo describes the machine an agent runs on.
+message NodeInfo {
+  string hostname = 1;
+  // Operating system and architecture, as Go names them (linux, amd64).
+  string os = 2;
+  string arch = 3;
+  string agent_version = 4;
+}
+
+message EnrollRequest {
+  // The full join token, as printed by `slip token create`.
+  string token = 1;
+  // DER-encoded PKCS #10 certificate signing request for the node's key.
+  bytes csr_der = 2;
+  NodeInfo info = 3;
+}
+
+message EnrollResponse {
+  string node_id = 1;
+  // DER-encoded node certificate, for client authentication.
+  bytes certificate_der = 2;
+  // DER-encoded cluster CA certificate.
+  bytes ca_certificate_der = 3;
+  // Ed25519 public key that signs desired-state documents.
+  bytes state_signing_public_key = 4;
+}
+
+message RenewCertificateRequest {
+  // DER-encoded certificate signing request. It may use a new key.
+  bytes csr_der = 1;
+}
+
+message RenewCertificateResponse {
+  bytes certificate_der = 1;
+}
+
+message WatchDesiredStateRequest {
+  // Generation of the newest document the agent already holds, or 0.
+  uint64 known_generation = 1;
+  NodeInfo info = 2;
+}
+
+message WatchDesiredStateResponse {
+  SignedDesiredState state = 1;
+}
+
+// SignedDesiredState is a DesiredState exactly as signed. Agents cache this
+// message and verify it again when they load it.
+message SignedDesiredState {
+  // Serialized DesiredState.
+  bytes payload = 1;
+  // Ed25519 signature over "slipway.desired-state.v1\x00" followed by payload.
+  bytes signature = 2;
+}
+
+// DesiredState is everything one node should be running.
+message DesiredState {
+  string node_id = 1;
+  // Increases with every change. Agents refuse a lower generation than the one
+  // they hold.
+  uint64 generation = 2;
+  google.protobuf.Timestamp issued_at = 3;
+  // Workloads, routes and mesh peers are added from slice 2 on.
+}
