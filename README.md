@@ -48,7 +48,13 @@ go run ./cmd/slip token create                 # prints a join command
 go run ./cmd/slip-agent join --server localhost:7443 --token <token> --data-dir ./.dev/agent
 go run ./cmd/slip-agent run --data-dir ./.dev/agent
 go run ./cmd/slip nodes                        # the node shows as connected
+go run ./cmd/slip run --name web --image nginx:1.27 -p 8080:80
+go run ./cmd/slip ps                           # running, once the image is pulled
 ```
+
+The agent needs Docker 25 or later on the node (it uses the Unix socket, or
+`DOCKER_HOST=tcp://...`). Set `SLIPWAY_DOCKER_TESTS=1` to also run the tests
+that drive a real Docker daemon.
 
 The dashboard: `cd web && pnpm install && pnpm dev` (port 5173, proxies `/api` to slipd).
 

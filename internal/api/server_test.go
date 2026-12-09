@@ -14,12 +14,38 @@ import (
 	"github.com/Disdemon/Slipway/internal/controlplane"
 	"github.com/Disdemon/Slipway/internal/state"
 	"github.com/Disdemon/Slipway/internal/version"
+	"github.com/Disdemon/Slipway/internal/workload"
 )
 
 type fakeControlPlane struct {
 	gotTTL  time.Duration
 	gotUses int
 	removed string
+	setSpec workload.Spec
+}
+
+func (f *fakeControlPlane) SetWorkload(_ context.Context, nodeID string, spec workload.Spec) (uint64, error) {
+	if nodeID != "node-1" {
+		return 0, controlplane.ErrNodeNotFound
+	}
+	if err := spec.Validate(); err != nil {
+		return 0, controlplane.ErrInvalidArgument
+	}
+	f.setSpec = spec
+	return 7, nil
+}
+
+func (f *fakeControlPlane) RemoveWorkload(_ context.Context, nodeID, name string) (uint64, error) {
+	if nodeID != "node-1" || name != "web" {
+		return 0, controlplane.ErrNodeNotFound
+	}
+	return 8, nil
+}
+
+func (f *fakeControlPlane) NodeWorkloads(_ context.Context, nodeID string) (controlplane.NodeWorkloads, error) {
+	return controlplane.NodeWorkloads{NodeID: nodeID, Workloads: []controlplane.WorkloadView{
+		{Spec: workload.Spec{Name: "web", Image: "nginx"}, Status: &controlplane.WorkloadStatus{State: "running", Current: true}},
+	}}, nil
 }
 
 func (f *fakeControlPlane) CreateJoinToken(_ context.Context, ttl time.Duration, uses int) (controlplane.IssuedToken, error) {
@@ -131,5 +157,48 @@ func TestRemoveNode(t *testing.T) {
 	}
 	if rec := serve(t, cp, http.MethodDelete, "/api/v1/nodes/nope", ""); rec.Code != http.StatusNotFound {
 		t.Fatalf("unknown node: status = %d, want 404", rec.Code)
+	}
+}
+
+func TestPutWorkload(t *testing.T) {
+	cp := &fakeControlPlane{}
+	rec := serve(t, cp, http.MethodPut, "/api/v1/nodes/node-1/workloads/web", `{"image":"nginx:1.27","ports":[{"host_port":8080,"container_port":80}]}`)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"generation":7`) {
+		t.Fatalf("status = %d: %s", rec.Code, rec.Body)
+	}
+	if cp.setSpec.Name != "web" || cp.setSpec.Image != "nginx:1.27" || cp.setSpec.Ports[0].HostPort != 8080 {
+		t.Fatalf("spec = %+v", cp.setSpec)
+	}
+}
+
+func TestPutWorkloadRejects(t *testing.T) {
+	for name, c := range map[string]struct {
+		path, body string
+		want       int
+	}{
+		"unknown field":   {"/api/v1/nodes/node-1/workloads/web", `{"image":"nginx","privileged":true}`, http.StatusBadRequest},
+		"name mismatch":   {"/api/v1/nodes/node-1/workloads/web", `{"name":"api","image":"nginx"}`, http.StatusBadRequest},
+		"invalid spec":    {"/api/v1/nodes/node-1/workloads/web", `{"image":""}`, http.StatusBadRequest},
+		"unknown node":    {"/api/v1/nodes/node-9/workloads/web", `{"image":"nginx"}`, http.StatusNotFound},
+		"not json at all": {"/api/v1/nodes/node-1/workloads/web", `image=nginx`, http.StatusBadRequest},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if rec := serve(t, &fakeControlPlane{}, http.MethodPut, c.path, c.body); rec.Code != c.want {
+				t.Fatalf("status = %d, want %d: %s", rec.Code, c.want, rec.Body)
+			}
+		})
+	}
+}
+
+func TestDeleteAndListWorkloads(t *testing.T) {
+	if rec := serve(t, &fakeControlPlane{}, http.MethodDelete, "/api/v1/nodes/node-1/workloads/web", ""); rec.Code != http.StatusOK {
+		t.Fatalf("delete: %d", rec.Code)
+	}
+	if rec := serve(t, &fakeControlPlane{}, http.MethodDelete, "/api/v1/nodes/node-1/workloads/nope", ""); rec.Code != http.StatusNotFound {
+		t.Fatalf("delete missing: %d", rec.Code)
+	}
+	rec := serve(t, &fakeControlPlane{}, http.MethodGet, "/api/v1/nodes/node-1/workloads", "")
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"state":"running"`) {
+		t.Fatalf("list: %d %s", rec.Code, rec.Body)
 	}
 }

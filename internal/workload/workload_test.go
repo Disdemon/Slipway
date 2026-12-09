@@ -1,0 +1,115 @@
+package workload
+
+import (
+	"strings"
+	"testing"
+)
+
+func valid() Spec {
+	return Spec{
+		Name:    "web",
+		Image:   "nginx:1.27",
+		Env:     map[string]string{"A": "1", "B": "2"},
+		Ports:   []Port{{HostPort: 8080, ContainerPort: 80}},
+		Volumes: []Volume{{Name: "web-data", Path: "/data"}},
+	}
+}
+
+func TestValidateAcceptsGoodSpec(t *testing.T) {
+	if err := valid().Validate(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestValidateRejects(t *testing.T) {
+	cases := map[string]func(*Spec){
+		"uppercase name":   func(s *Spec) { s.Name = "Web" },
+		"empty image":      func(s *Spec) { s.Image = "" },
+		"image with space": func(s *Spec) { s.Image = "nginx latest" },
+		"env with =":       func(s *Spec) { s.Env = map[string]string{"A=B": "x"} },
+		"port 0":           func(s *Spec) { s.Ports = []Port{{HostPort: 0, ContainerPort: 80}} },
+		"bad protocol":     func(s *Spec) { s.Ports = []Port{{HostPort: 1, ContainerPort: 1, Protocol: "sctp"}} },
+		"bad host ip":      func(s *Spec) { s.Ports = []Port{{HostPort: 1, ContainerPort: 1, HostIP: "nope"}} },
+		"relative path":    func(s *Spec) { s.Volumes = []Volume{{Name: "v", Path: "data"}} },
+		"root path":        func(s *Spec) { s.Volumes = []Volume{{Name: "v", Path: "/"}} },
+		"unclean path":     func(s *Spec) { s.Volumes = []Volume{{Name: "v", Path: "/a/../etc"}} },
+		"bad volume name":  func(s *Spec) { s.Volumes = []Volume{{Name: "../x", Path: "/x"}} },
+		"tiny memory":      func(s *Spec) { s.MemoryBytes = 1024 },
+		"negative cpu":     func(s *Spec) { s.CPUMillis = -1 },
+	}
+	for name, mutate := range cases {
+		s := valid()
+		mutate(&s)
+		if err := s.Validate(); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+func TestValidateSetPortClash(t *testing.T) {
+	a := valid()
+	b := valid()
+	b.Name = "api"
+	if err := ValidateSet([]Spec{a, b}); err == nil || !strings.Contains(err.Error(), "8080/tcp") {
+		t.Fatalf("err = %v, want a port clash", err)
+	}
+	b.Ports = []Port{{HostPort: 8080, ContainerPort: 80, Protocol: "udp"}}
+	if err := ValidateSet([]Spec{a, b}); err != nil {
+		t.Fatalf("tcp and udp on one port: %v", err)
+	}
+	b.Name = "web"
+	b.Ports = nil
+	if err := ValidateSet([]Spec{a, b}); err == nil {
+		t.Fatal("duplicate names accepted")
+	}
+}
+
+func TestHashIgnoresDefaultsAndOrderOfMaps(t *testing.T) {
+	a := valid()
+	b := valid()
+	b.Image = "nginx:1.27"
+	b.Ports[0].Protocol = "tcp"
+	b.Env = map[string]string{"B": "2", "A": "1"}
+	if a.Hash() != b.Hash() {
+		t.Fatal("equivalent specs hash differently")
+	}
+
+	c := valid()
+	c.Env["A"] = "changed"
+	if a.Hash() == c.Hash() {
+		t.Fatal("changed env did not change the hash")
+	}
+
+	d := valid()
+	d.Image = "nginx"
+	e := valid()
+	e.Image = "nginx:latest"
+	if d.Hash() != e.Hash() {
+		t.Fatal("nginx and nginx:latest hash differently")
+	}
+}
+
+func TestNormalizeImage(t *testing.T) {
+	for in, want := range map[string]string{
+		"nginx":                          "nginx:latest",
+		"nginx:1.27":                     "nginx:1.27",
+		"localhost:5000/app":             "localhost:5000/app:latest",
+		"localhost:5000/app:v2":          "localhost:5000/app:v2",
+		"ghcr.io/org/app@sha256:abcdef0": "ghcr.io/org/app@sha256:abcdef0",
+	} {
+		if got := NormalizeImage(in); got != want {
+			t.Errorf("NormalizeImage(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestProtoRoundTrip(t *testing.T) {
+	s := valid()
+	s.Command = []string{"nginx", "-g", "daemon off;"}
+	s.Ports = append(s.Ports, Port{HostPort: 53, ContainerPort: 53, Protocol: "udp", HostIP: "127.0.0.1"})
+	s.MemoryBytes = 64 << 20
+	s.CPUMillis = 500
+	if got := FromProto(s.Proto()); got.Hash() != s.Hash() {
+		t.Fatalf("round trip changed the spec:\n got %+v\nwant %+v", got, s)
+	}
+}

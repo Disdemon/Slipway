@@ -22,6 +22,7 @@ const (
 	AgentService_Enroll_FullMethodName            = "/slipway.agent.v1.AgentService/Enroll"
 	AgentService_RenewCertificate_FullMethodName  = "/slipway.agent.v1.AgentService/RenewCertificate"
 	AgentService_WatchDesiredState_FullMethodName = "/slipway.agent.v1.AgentService/WatchDesiredState"
+	AgentService_ReportStatus_FullMethodName      = "/slipway.agent.v1.AgentService/ReportStatus"
 )
 
 // AgentServiceClient is the client API for AgentService service.
@@ -39,6 +40,8 @@ type AgentServiceClient interface {
 	// WatchDesiredState streams the calling node's signed desired state: the
 	// current document if it is newer than known_generation, then every change.
 	WatchDesiredState(ctx context.Context, in *WatchDesiredStateRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[WatchDesiredStateResponse], error)
+	// ReportStatus tells slipd what is running on the calling node.
+	ReportStatus(ctx context.Context, in *ReportStatusRequest, opts ...grpc.CallOption) (*ReportStatusResponse, error)
 }
 
 type agentServiceClient struct {
@@ -88,6 +91,16 @@ func (c *agentServiceClient) WatchDesiredState(ctx context.Context, in *WatchDes
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type AgentService_WatchDesiredStateClient = grpc.ServerStreamingClient[WatchDesiredStateResponse]
 
+func (c *agentServiceClient) ReportStatus(ctx context.Context, in *ReportStatusRequest, opts ...grpc.CallOption) (*ReportStatusResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ReportStatusResponse)
+	err := c.cc.Invoke(ctx, AgentService_ReportStatus_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // AgentServiceServer is the server API for AgentService service.
 // All implementations must embed UnimplementedAgentServiceServer
 // for forward compatibility.
@@ -103,6 +116,8 @@ type AgentServiceServer interface {
 	// WatchDesiredState streams the calling node's signed desired state: the
 	// current document if it is newer than known_generation, then every change.
 	WatchDesiredState(*WatchDesiredStateRequest, grpc.ServerStreamingServer[WatchDesiredStateResponse]) error
+	// ReportStatus tells slipd what is running on the calling node.
+	ReportStatus(context.Context, *ReportStatusRequest) (*ReportStatusResponse, error)
 	mustEmbedUnimplementedAgentServiceServer()
 }
 
@@ -121,6 +136,9 @@ func (UnimplementedAgentServiceServer) RenewCertificate(context.Context, *RenewC
 }
 func (UnimplementedAgentServiceServer) WatchDesiredState(*WatchDesiredStateRequest, grpc.ServerStreamingServer[WatchDesiredStateResponse]) error {
 	return status.Error(codes.Unimplemented, "method WatchDesiredState not implemented")
+}
+func (UnimplementedAgentServiceServer) ReportStatus(context.Context, *ReportStatusRequest) (*ReportStatusResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ReportStatus not implemented")
 }
 func (UnimplementedAgentServiceServer) mustEmbedUnimplementedAgentServiceServer() {}
 func (UnimplementedAgentServiceServer) testEmbeddedByValue()                      {}
@@ -190,6 +208,24 @@ func _AgentService_WatchDesiredState_Handler(srv interface{}, stream grpc.Server
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type AgentService_WatchDesiredStateServer = grpc.ServerStreamingServer[WatchDesiredStateResponse]
 
+func _AgentService_ReportStatus_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ReportStatusRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentServiceServer).ReportStatus(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AgentService_ReportStatus_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentServiceServer).ReportStatus(ctx, req.(*ReportStatusRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // AgentService_ServiceDesc is the grpc.ServiceDesc for AgentService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -204,6 +240,10 @@ var AgentService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "RenewCertificate",
 			Handler:    _AgentService_RenewCertificate_Handler,
+		},
+		{
+			MethodName: "ReportStatus",
+			Handler:    _AgentService_ReportStatus_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

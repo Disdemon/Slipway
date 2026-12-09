@@ -1,0 +1,287 @@
+// Package workload defines a workload spec, the container a node should run,
+// as slipd stores it and slip-agent applies it. See
+// docs/adr/0003-running-workloads-with-docker.md.
+package workload
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"path"
+	"regexp"
+	"slices"
+	"strings"
+
+	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
+)
+
+// Spec is one workload.
+type Spec struct {
+	Name        string            `json:"name"`
+	Image       string            `json:"image"`
+	Command     []string          `json:"command,omitempty"`
+	Env         map[string]string `json:"env,omitempty"`
+	Ports       []Port            `json:"ports,omitempty"`
+	Volumes     []Volume          `json:"volumes,omitempty"`
+	MemoryBytes int64             `json:"memory_bytes,omitempty"`
+	CPUMillis   int64             `json:"cpu_millis,omitempty"`
+}
+
+// Port publishes a container port on the host.
+type Port struct {
+	HostPort      int    `json:"host_port"`
+	ContainerPort int    `json:"container_port"`
+	Protocol      string `json:"protocol,omitempty"` // "tcp" (default) or "udp"
+	HostIP        string `json:"host_ip,omitempty"`  // empty means all addresses
+}
+
+// Volume mounts a named volume.
+type Volume struct {
+	Name     string `json:"name"`
+	Path     string `json:"path"`
+	ReadOnly bool   `json:"read_only,omitempty"`
+}
+
+// Limits keep one bad request from producing an unwieldy container.
+const (
+	maxPorts      = 64
+	maxVolumes    = 32
+	maxEnv        = 512
+	maxCommand    = 256
+	minMemory     = 6 << 20 // Docker refuses less
+	maxCPUMillis  = 1_000_000
+	maxImageBytes = 512
+)
+
+var (
+	nameRe   = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+	volumeRe = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$`)
+)
+
+// Validate checks a spec on its own. ValidateSet checks a node's workloads
+// together.
+func (s Spec) Validate() error {
+	var errs []error
+	add := func(format string, args ...any) { errs = append(errs, fmt.Errorf(format, args...)) }
+
+	if !nameRe.MatchString(s.Name) {
+		add("name %q must be lowercase letters, digits and dashes, at most 63 characters", s.Name)
+	}
+	if s.Image == "" || len(s.Image) > maxImageBytes || strings.ContainsAny(s.Image, " \t\r\n") {
+		add("image %q is not a valid image reference", s.Image)
+	}
+	if len(s.Command) > maxCommand {
+		add("command has more than %d arguments", maxCommand)
+	}
+	for _, arg := range s.Command {
+		if strings.ContainsRune(arg, 0) {
+			add("command contains a NUL byte")
+			break
+		}
+	}
+	if len(s.Env) > maxEnv {
+		add("more than %d environment variables", maxEnv)
+	}
+	for k, v := range s.Env {
+		if k == "" || strings.ContainsAny(k, "=\x00") || strings.ContainsRune(v, 0) {
+			add("environment variable %q is not valid", k)
+		}
+	}
+	if len(s.Ports) > maxPorts {
+		add("more than %d ports", maxPorts)
+	}
+	for _, p := range s.Ports {
+		if p.HostPort < 1 || p.HostPort > 65535 || p.ContainerPort < 1 || p.ContainerPort > 65535 {
+			add("port %d:%d is out of range", p.HostPort, p.ContainerPort)
+		}
+		if p.Protocol != "" && p.Protocol != "tcp" && p.Protocol != "udp" {
+			add("port protocol %q must be tcp or udp", p.Protocol)
+		}
+		if p.HostIP != "" && net.ParseIP(p.HostIP) == nil {
+			add("host IP %q is not an IP address", p.HostIP)
+		}
+	}
+	if len(s.Volumes) > maxVolumes {
+		add("more than %d volumes", maxVolumes)
+	}
+	paths := map[string]bool{}
+	for _, v := range s.Volumes {
+		if !volumeRe.MatchString(v.Name) {
+			add("volume name %q is not valid", v.Name)
+		}
+		if !strings.HasPrefix(v.Path, "/") || path.Clean(v.Path) != v.Path || v.Path == "/" {
+			add("volume path %q must be a clean absolute path other than /", v.Path)
+		}
+		if paths[v.Path] {
+			add("two volumes are mounted at %s", v.Path)
+		}
+		paths[v.Path] = true
+	}
+	if s.MemoryBytes != 0 && s.MemoryBytes < minMemory {
+		add("memory limit must be at least 6 MiB")
+	}
+	if s.MemoryBytes < 0 || s.CPUMillis < 0 || s.CPUMillis > maxCPUMillis {
+		add("resource limits are out of range")
+	}
+	return errors.Join(errs...)
+}
+
+// ValidateSet checks a node's workloads: each one, unique names, and no two
+// binding the same host port.
+func ValidateSet(specs []Spec) error {
+	var errs []error
+	names := map[string]bool{}
+	type bind struct {
+		ip    string
+		port  int
+		proto string
+	}
+	var binds []bind
+	for _, s := range specs {
+		if err := s.Validate(); err != nil {
+			errs = append(errs, fmt.Errorf("workload %s: %w", s.Name, err))
+		}
+		if names[s.Name] {
+			errs = append(errs, fmt.Errorf("workload name %s is used twice", s.Name))
+		}
+		names[s.Name] = true
+		for _, p := range s.Ports {
+			b := bind{ip: p.HostIP, port: p.HostPort, proto: protocol(p.Protocol)}
+			for _, o := range binds {
+				// An empty IP binds every address, so it clashes with any IP.
+				if o.port == b.port && o.proto == b.proto && (o.ip == b.ip || o.ip == "" || b.ip == "") {
+					errs = append(errs, fmt.Errorf("host port %d/%s is used twice", b.port, b.proto))
+				}
+			}
+			binds = append(binds, b)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func protocol(p string) string {
+	if p == "" {
+		return "tcp"
+	}
+	return p
+}
+
+// Normalized returns the spec with defaults filled in, so equal specs compare
+// and hash equal.
+func (s Spec) Normalized() Spec {
+	out := s
+	out.Image = NormalizeImage(s.Image)
+	if len(s.Command) == 0 {
+		out.Command = nil
+	}
+	if len(s.Env) == 0 {
+		out.Env = nil
+	}
+	out.Ports = nil
+	for _, p := range s.Ports {
+		p.Protocol = protocol(p.Protocol)
+		out.Ports = append(out.Ports, p)
+	}
+	out.Volumes = slices.Clone(s.Volumes)
+	if len(out.Volumes) == 0 {
+		out.Volumes = nil
+	}
+	return out
+}
+
+// Hash identifies a spec. It is the SHA-256 of the normalized spec as JSON,
+// which sorts map keys, so it does not depend on the agent's version.
+func (s Spec) Hash() string {
+	raw, err := json.Marshal(s.Normalized())
+	if err != nil {
+		panic("workload: marshal spec: " + err.Error()) // only plain types
+	}
+	sum := sha256.Sum256(append([]byte("slipway.workload.v1\n"), raw...))
+	return hex.EncodeToString(sum[:])
+}
+
+// NormalizeImage adds ":latest" to a reference with neither tag nor digest.
+// Docker would otherwise pull every tag of the repository.
+func NormalizeImage(ref string) string {
+	if strings.Contains(ref, "@") {
+		return ref
+	}
+	last := ref[strings.LastIndex(ref, "/")+1:]
+	if strings.Contains(last, ":") {
+		return ref
+	}
+	return ref + ":latest"
+}
+
+// DockerVolumeName is the Docker volume backing a workload volume. The prefix
+// keeps workloads away from volumes Slipway did not create.
+func DockerVolumeName(name string) string { return "slipway-" + name }
+
+// Proto converts a spec for the desired-state document.
+func (s Spec) Proto() *agentv1.Workload {
+	w := &agentv1.Workload{
+		Name:        s.Name,
+		Image:       s.Image,
+		Command:     slices.Clone(s.Command),
+		MemoryBytes: s.MemoryBytes,
+		CpuMillis:   s.CPUMillis,
+	}
+	if len(s.Env) > 0 {
+		w.Env = make(map[string]string, len(s.Env))
+		for k, v := range s.Env {
+			w.Env[k] = v
+		}
+	}
+	for _, p := range s.Ports {
+		proto := agentv1.Protocol_PROTOCOL_TCP
+		if p.Protocol == "udp" {
+			proto = agentv1.Protocol_PROTOCOL_UDP
+		}
+		w.Ports = append(w.Ports, &agentv1.PortMapping{
+			HostPort:      uint32(p.HostPort),
+			ContainerPort: uint32(p.ContainerPort),
+			Protocol:      proto,
+			HostIp:        p.HostIP,
+		})
+	}
+	for _, v := range s.Volumes {
+		w.Volumes = append(w.Volumes, &agentv1.VolumeMount{Name: v.Name, Path: v.Path, ReadOnly: v.ReadOnly})
+	}
+	return w
+}
+
+// FromProto converts a workload from a desired-state document.
+func FromProto(w *agentv1.Workload) Spec {
+	s := Spec{
+		Name:        w.GetName(),
+		Image:       w.GetImage(),
+		Command:     slices.Clone(w.GetCommand()),
+		MemoryBytes: w.GetMemoryBytes(),
+		CPUMillis:   w.GetCpuMillis(),
+	}
+	if len(w.GetEnv()) > 0 {
+		s.Env = make(map[string]string, len(w.GetEnv()))
+		for k, v := range w.GetEnv() {
+			s.Env[k] = v
+		}
+	}
+	for _, p := range w.GetPorts() {
+		proto := "tcp"
+		if p.GetProtocol() == agentv1.Protocol_PROTOCOL_UDP {
+			proto = "udp"
+		}
+		s.Ports = append(s.Ports, Port{
+			HostPort:      int(p.GetHostPort()),
+			ContainerPort: int(p.GetContainerPort()),
+			Protocol:      proto,
+			HostIP:        p.GetHostIp(),
+		})
+	}
+	for _, v := range w.GetVolumes() {
+		s.Volumes = append(s.Volumes, Volume{Name: v.GetName(), Path: v.GetPath(), ReadOnly: v.GetReadOnly()})
+	}
+	return s
+}

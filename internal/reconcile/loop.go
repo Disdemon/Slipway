@@ -29,6 +29,12 @@ func (f ReconcilerFunc) Reconcile(ctx context.Context) error { return f(ctx) }
 // the loop: the next pass retries. A non-positive interval means
 // DefaultInterval.
 func Run(ctx context.Context, interval time.Duration, r Reconciler, onErr func(error)) {
+	RunTriggered(ctx, interval, nil, r, onErr)
+}
+
+// RunTriggered is Run with an extra pass whenever wake receives, such as
+// when a new desired state arrives. A nil wake never fires.
+func RunTriggered(ctx context.Context, interval time.Duration, wake <-chan struct{}, r Reconciler, onErr func(error)) {
 	if interval <= 0 {
 		interval = DefaultInterval
 	}
@@ -47,6 +53,7 @@ func Run(ctx context.Context, interval time.Duration, r Reconciler, onErr func(e
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
+		case <-wake:
 		}
 	}
 }

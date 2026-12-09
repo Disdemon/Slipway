@@ -1,0 +1,299 @@
+// Package docker is a minimal client for the Docker Engine API, covering the
+// calls slip-agent needs. See docs/adr/0003-running-workloads-with-docker.md.
+package docker
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// APIVersion is the Docker Engine API version used (Docker 25 and later).
+const APIVersion = "1.44"
+
+// ErrNotFound is returned when Docker reports that an object does not exist.
+var ErrNotFound = errors.New("not found")
+
+// Client talks to one Docker daemon.
+type Client struct {
+	http *http.Client
+	base string // scheme://host/v1.44
+}
+
+// NewFromEnv connects as the docker CLI would: DOCKER_HOST if set, otherwise
+// the default Unix socket. TLS connections are not supported yet.
+func NewFromEnv() (*Client, error) {
+	host := os.Getenv("DOCKER_HOST")
+	if host == "" {
+		host = "unix:///var/run/docker.sock"
+	}
+	return New(host)
+}
+
+// New connects to host, a unix:// socket path or a tcp:// address.
+func New(host string) (*Client, error) {
+	u, err := url.Parse(host)
+	if err != nil {
+		return nil, fmt.Errorf("docker host %q: %w", host, err)
+	}
+	transport := &http.Transport{
+		MaxIdleConns:    4,
+		IdleConnTimeout: 30 * time.Second,
+	}
+	var base string
+	switch u.Scheme {
+	case "unix":
+		socket := u.Path
+		transport.DialContext = func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return (&net.Dialer{}).DialContext(ctx, "unix", socket)
+		}
+		base = "http://docker"
+	case "tcp", "http":
+		base = "http://" + u.Host
+	default:
+		return nil, fmt.Errorf("docker host %q: only unix:// and tcp:// are supported", host)
+	}
+	return &Client{http: &http.Client{Transport: transport}, base: base + "/v" + APIVersion}, nil
+}
+
+// Container is a container as listed by Docker.
+type Container struct {
+	ID     string            `json:"Id"`
+	Names  []string          `json:"Names"`
+	Image  string            `json:"Image"`
+	State  string            `json:"State"` // created, running, restarting, exited, paused, dead
+	Status string            `json:"Status"`
+	Labels map[string]string `json:"Labels"`
+}
+
+// Running reports whether the container is up (or being restarted by Docker).
+func (c Container) Running() bool { return c.State == "running" || c.State == "restarting" }
+
+// Name returns the container's name without the leading slash.
+func (c Container) Name() string {
+	if len(c.Names) == 0 {
+		return ""
+	}
+	return strings.TrimPrefix(c.Names[0], "/")
+}
+
+// Ping checks that the daemon answers.
+func (c *Client) Ping(ctx context.Context) error {
+	return c.do(ctx, http.MethodGet, "/_ping", nil, nil, nil)
+}
+
+// ListContainers lists all containers, running or not, that have every one
+// of the given labels (key=value).
+func (c *Client) ListContainers(ctx context.Context, labels map[string]string) ([]Container, error) {
+	filter := map[string][]string{"label": {}}
+	for k, v := range labels {
+		filter["label"] = append(filter["label"], k+"="+v)
+	}
+	raw, err := json.Marshal(filter)
+	if err != nil {
+		return nil, err
+	}
+	q := url.Values{"all": {"1"}, "filters": {string(raw)}}
+	var out []Container
+	if err := c.do(ctx, http.MethodGet, "/containers/json", q, nil, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// ImageExists reports whether an image is present on the node.
+func (c *Client) ImageExists(ctx context.Context, ref string) (bool, error) {
+	err := c.do(ctx, http.MethodGet, "/images/"+escapeRef(ref)+"/json", nil, nil, nil)
+	if errors.Is(err, ErrNotFound) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// PullImage pulls ref, which must carry a tag or digest (see
+// workload.NormalizeImage); without one Docker pulls every tag.
+func (c *Client) PullImage(ctx context.Context, ref string) error {
+	req, err := c.newRequest(ctx, http.MethodPost, "/images/create", url.Values{"fromImage": {ref}}, nil)
+	if err != nil {
+		return err
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		return responseError(resp)
+	}
+	// The pull runs while the progress stream is read. Errors part-way arrive
+	// inside the stream with a 200 status.
+	dec := json.NewDecoder(resp.Body)
+	for {
+		var msg struct {
+			Error string `json:"error"`
+		}
+		if err := dec.Decode(&msg); err == io.EOF {
+			return nil
+		} else if err != nil {
+			return fmt.Errorf("pull %s: %w", ref, err)
+		}
+		if msg.Error != "" {
+			return fmt.Errorf("pull %s: %s", ref, msg.Error)
+		}
+	}
+}
+
+// ContainerConfig is the body of a create request. Only the fields Slipway
+// sets are listed.
+type ContainerConfig struct {
+	Image        string              `json:"Image"`
+	Cmd          []string            `json:"Cmd,omitempty"`
+	Env          []string            `json:"Env,omitempty"`
+	Labels       map[string]string   `json:"Labels,omitempty"`
+	ExposedPorts map[string]struct{} `json:"ExposedPorts,omitempty"`
+	HostConfig   HostConfig          `json:"HostConfig"`
+}
+
+// HostConfig is the host side of a container's configuration.
+type HostConfig struct {
+	PortBindings  map[string][]PortBinding `json:"PortBindings,omitempty"`
+	Mounts        []Mount                  `json:"Mounts,omitempty"`
+	RestartPolicy RestartPolicy            `json:"RestartPolicy"`
+	Memory        int64                    `json:"Memory,omitempty"`
+	NanoCPUs      int64                    `json:"NanoCpus,omitempty"`
+}
+
+// PortBinding binds a container port to a host address.
+type PortBinding struct {
+	HostIP   string `json:"HostIp,omitempty"`
+	HostPort string `json:"HostPort"`
+}
+
+// Mount mounts a volume into the container.
+type Mount struct {
+	Type     string `json:"Type"` // "volume"
+	Source   string `json:"Source"`
+	Target   string `json:"Target"`
+	ReadOnly bool   `json:"ReadOnly,omitempty"`
+}
+
+// RestartPolicy tells Docker when to restart the container.
+type RestartPolicy struct {
+	Name string `json:"Name"`
+}
+
+// CreateContainer creates a container and returns its ID.
+func (c *Client) CreateContainer(ctx context.Context, name string, cfg ContainerConfig) (string, error) {
+	var out struct {
+		ID string `json:"Id"`
+	}
+	if err := c.do(ctx, http.MethodPost, "/containers/create", url.Values{"name": {name}}, cfg, &out); err != nil {
+		return "", fmt.Errorf("create container %s: %w", name, err)
+	}
+	return out.ID, nil
+}
+
+// StartContainer starts a container. Starting a running one is not an error.
+func (c *Client) StartContainer(ctx context.Context, id string) error {
+	return c.do(ctx, http.MethodPost, "/containers/"+url.PathEscape(id)+"/start", nil, nil, nil)
+}
+
+// StopContainer stops a container, killing it after timeout. Stopping a
+// stopped one is not an error.
+func (c *Client) StopContainer(ctx context.Context, id string, timeout time.Duration) error {
+	q := url.Values{"t": {strconv.Itoa(int(timeout.Seconds()))}}
+	return c.do(ctx, http.MethodPost, "/containers/"+url.PathEscape(id)+"/stop", q, nil, nil)
+}
+
+// RemoveContainer removes a container, killing it if it still runs. Its
+// volumes are kept. Removing a missing container is not an error.
+func (c *Client) RemoveContainer(ctx context.Context, id string) error {
+	err := c.do(ctx, http.MethodDelete, "/containers/"+url.PathEscape(id), url.Values{"force": {"1"}}, nil, nil)
+	if errors.Is(err, ErrNotFound) {
+		return nil
+	}
+	return err
+}
+
+func (c *Client) newRequest(ctx context.Context, method, path string, q url.Values, body any) (*http.Request, error) {
+	u := c.base + path
+	if len(q) > 0 {
+		u += "?" + q.Encode()
+	}
+	var r io.Reader
+	if body != nil {
+		raw, err := json.Marshal(body)
+		if err != nil {
+			return nil, err
+		}
+		r = bytes.NewReader(raw)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, u, r)
+	if err != nil {
+		return nil, err
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	return req, nil
+}
+
+// do sends a request and decodes a JSON response into out, if out is not nil.
+// 304 Not Modified (already started or stopped) counts as success.
+func (c *Client) do(ctx context.Context, method, path string, q url.Values, body, out any) error {
+	req, err := c.newRequest(ctx, method, path, q, body)
+	if err != nil {
+		return err
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return fmt.Errorf("docker: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotModified {
+		return nil
+	}
+	if resp.StatusCode >= 300 {
+		return responseError(resp)
+	}
+	if out == nil {
+		_, _ = io.Copy(io.Discard, resp.Body)
+		return nil
+	}
+	return json.NewDecoder(resp.Body).Decode(out)
+}
+
+func responseError(resp *http.Response) error {
+	var body struct {
+		Message string `json:"message"`
+	}
+	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+	msg := strings.TrimSpace(string(raw))
+	if json.Unmarshal(raw, &body) == nil && body.Message != "" {
+		msg = body.Message
+	}
+	if resp.StatusCode == http.StatusNotFound {
+		return fmt.Errorf("%w: %s", ErrNotFound, msg)
+	}
+	return fmt.Errorf("docker: %s: %s", resp.Status, msg)
+}
+
+// escapeRef escapes an image reference for use in a path. Slashes stay, as
+// Docker expects them in repository names.
+func escapeRef(ref string) string {
+	parts := strings.Split(ref, "/")
+	for i, p := range parts {
+		parts[i] = url.PathEscape(p)
+	}
+	return strings.Join(parts, "/")
+}

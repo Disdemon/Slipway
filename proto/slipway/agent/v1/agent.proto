@@ -19,6 +19,9 @@ service AgentService {
   // WatchDesiredState streams the calling node's signed desired state: the
   // current document if it is newer than known_generation, then every change.
   rpc WatchDesiredState(WatchDesiredStateRequest) returns (stream WatchDesiredStateResponse);
+
+  // ReportStatus tells slipd what is running on the calling node.
+  rpc ReportStatus(ReportStatusRequest) returns (ReportStatusResponse);
 }
 
 // NodeInfo describes the machine an agent runs on.
@@ -83,5 +86,73 @@ message DesiredState {
   // they hold.
   uint64 generation = 2;
   google.protobuf.Timestamp issued_at = 3;
-  // Workloads, routes and mesh peers are added from slice 2 on.
+  // Containers the node should run. Routes and mesh peers come later.
+  repeated Workload workloads = 4;
+}
+
+// Workload is one container the node should run.
+// See docs/adr/0003-running-workloads-with-docker.md.
+message Workload {
+  // DNS label, unique on the node.
+  string name = 1;
+  // Image reference. Without a tag or digest it means :latest.
+  string image = 2;
+  // Overrides the image's command when not empty.
+  repeated string command = 3;
+  map<string, string> env = 4;
+  repeated PortMapping ports = 5;
+  repeated VolumeMount volumes = 6;
+  // Limits; 0 means none.
+  int64 memory_bytes = 7;
+  int64 cpu_millis = 8;
+}
+
+message PortMapping {
+  uint32 host_port = 1;
+  uint32 container_port = 2;
+  Protocol protocol = 3;
+  // Host address to bind; empty means all addresses.
+  string host_ip = 4;
+}
+
+enum Protocol {
+  // Treated as TCP.
+  PROTOCOL_UNSPECIFIED = 0;
+  PROTOCOL_TCP = 1;
+  PROTOCOL_UDP = 2;
+}
+
+// VolumeMount mounts a named Docker volume. Volumes outlive the workload.
+message VolumeMount {
+  string name = 1;
+  // Absolute path inside the container.
+  string path = 2;
+  bool read_only = 3;
+}
+
+message ReportStatusRequest {
+  // Generation of the desired state this report was computed against.
+  uint64 generation = 1;
+  repeated WorkloadStatus workloads = 2;
+}
+
+message ReportStatusResponse {}
+
+message WorkloadStatus {
+  string name = 1;
+  WorkloadState state = 2;
+  string container_id = 3;
+  // The last error, when state is WORKLOAD_STATE_FAILED.
+  string message = 4;
+  string spec_hash = 5;
+}
+
+enum WorkloadState {
+  WORKLOAD_STATE_UNSPECIFIED = 0;
+  // Pulling the image or creating the container.
+  WORKLOAD_STATE_STARTING = 1;
+  WORKLOAD_STATE_RUNNING = 2;
+  // The container exists but is not running.
+  WORKLOAD_STATE_STOPPED = 3;
+  WORKLOAD_STATE_FAILED = 4;
 }

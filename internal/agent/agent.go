@@ -47,6 +47,11 @@ type Agent struct {
 	stateMu sync.RWMutex
 	current *agentv1.DesiredState
 	changed chan struct{} // closed and replaced on every accepted state
+	updates chan struct{} // signalled on every accepted state, for the reconciler
+
+	statusMu   sync.Mutex
+	status     *agentv1.ReportStatusRequest
+	statusWake chan struct{}
 }
 
 // New loads the node identity and the cached desired state from dataDir.
@@ -56,7 +61,15 @@ func New(dataDir string, info *agentv1.NodeInfo, log *slog.Logger) (*Agent, erro
 	if err != nil {
 		return nil, err
 	}
-	a := &Agent{dataDir: dataDir, info: info, log: log, id: id, changed: make(chan struct{})}
+	a := &Agent{
+		dataDir:    dataDir,
+		info:       info,
+		log:        log,
+		id:         id,
+		changed:    make(chan struct{}),
+		updates:    make(chan struct{}, 1),
+		statusWake: make(chan struct{}, 1),
+	}
 	if err := a.loadCache(); err != nil && !errors.Is(err, os.ErrNotExist) {
 		log.Warn("ignoring cached desired state", "err", err)
 	}
@@ -79,6 +92,32 @@ func (a *Agent) Changed() <-chan struct{} {
 	a.stateMu.RLock()
 	defer a.stateMu.RUnlock()
 	return a.changed
+}
+
+// Updates receives a signal whenever a newer desired state is accepted. It
+// has one consumer: the reconcile loop.
+func (a *Agent) Updates() <-chan struct{} { return a.updates }
+
+// SetStatus records the latest reconcile status. It is sent to the control
+// plane when it differs from what was last sent.
+func (a *Agent) SetStatus(st *agentv1.ReportStatusRequest) {
+	a.statusMu.Lock()
+	a.status = st
+	a.statusMu.Unlock()
+	signal(a.statusWake)
+}
+
+func (a *Agent) latestStatus() *agentv1.ReportStatusRequest {
+	a.statusMu.Lock()
+	defer a.statusMu.Unlock()
+	return a.status
+}
+
+func signal(ch chan struct{}) {
+	select {
+	case ch <- struct{}{}:
+	default:
+	}
 }
 
 // Run connects to the control plane and receives desired state until ctx is
@@ -137,6 +176,11 @@ func (a *Agent) session(ctx context.Context) (received bool, err error) {
 		return false, err
 	}
 	a.log.Info("connected to control plane", "server", a.id.Server, "known_generation", known)
+
+	reportCtx, stopReports := context.WithCancel(ctx)
+	defer stopReports()
+	go a.reportStatus(reportCtx, client)
+
 	for {
 		msg, err := stream.Recv()
 		if err != nil {
@@ -173,8 +217,36 @@ func (a *Agent) accept(signed *agentv1.SignedDesiredState) error {
 	a.current = ds
 	close(a.changed)
 	a.changed = make(chan struct{})
+	signal(a.updates)
 	a.log.Info("desired state accepted", "generation", ds.GetGeneration())
 	return nil
+}
+
+// reportStatus sends each new status to the control plane for as long as the
+// session lasts. A failed send is retried after a short wait.
+func (a *Agent) reportStatus(ctx context.Context, client agentv1.AgentServiceClient) {
+	const retry = 5 * time.Second
+	var sent *agentv1.ReportStatusRequest
+	for {
+		var retryC <-chan time.Time
+		if st := a.latestStatus(); st != nil && !proto.Equal(st, sent) {
+			if _, err := client.ReportStatus(ctx, st); err != nil {
+				if ctx.Err() != nil {
+					return
+				}
+				a.log.Debug("status report failed", "err", err)
+				retryC = time.After(retry)
+			} else {
+				sent = st
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-a.statusWake:
+		case <-retryC:
+		}
+	}
 }
 
 func (a *Agent) verify(signed *agentv1.SignedDesiredState) (*agentv1.DesiredState, error) {

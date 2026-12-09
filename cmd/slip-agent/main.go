@@ -19,8 +19,10 @@ import (
 
 	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
 	"github.com/Disdemon/Slipway/internal/agent"
+	"github.com/Disdemon/Slipway/internal/docker"
 	"github.com/Disdemon/Slipway/internal/reconcile"
 	"github.com/Disdemon/Slipway/internal/version"
+	"github.com/Disdemon/Slipway/internal/workload"
 )
 
 const usage = `slip-agent runs on each server and keeps it in step with slipd.
@@ -104,14 +106,39 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 	}
 	logger.Info("slip-agent starting", "node_id", a.NodeID(), "version", version.Version)
 
+	dockerClient, err := docker.NewFromEnv()
+	if err != nil {
+		return err
+	}
+	if err := dockerClient.Ping(ctx); err != nil {
+		// Keep going: workloads start once Docker answers.
+		logger.Warn("docker is not reachable yet", "err", err)
+	}
+
 	// The reconcile loop runs from the cached state whether or not slipd is
-	// reachable. The Docker driver lands in slice 2.
-	go reconcile.Run(ctx, *interval, reconcile.ReconcilerFunc(func(context.Context) error {
-		if ds := a.Current(); ds != nil {
-			logger.Debug("reconcile pass", "generation", ds.GetGeneration())
-		}
-		return nil
-	}), func(err error) { logger.Warn("reconcile pass failed", "err", err) })
+	// reachable, and straight away when a new state arrives.
+	workloads := &reconcile.Workloads{
+		Runtime: dockerClient,
+		NodeID:  a.NodeID(),
+		Desired: func() reconcile.Desired {
+			ds := a.Current()
+			if ds == nil {
+				return reconcile.Desired{}
+			}
+			d := reconcile.Desired{Known: true, Generation: ds.GetGeneration()}
+			for _, w := range ds.GetWorkloads() {
+				d.Workloads = append(d.Workloads, workload.FromProto(w))
+			}
+			return d
+		},
+		OnStatus:    a.SetStatus,
+		Log:         logger,
+		StopTimeout: 10 * time.Second,
+		PullTimeout: 15 * time.Minute,
+	}
+	go reconcile.RunTriggered(ctx, *interval, a.Updates(), workloads, func(err error) {
+		logger.Warn("reconcile pass failed", "err", err)
+	})
 
 	return a.Run(ctx)
 }
