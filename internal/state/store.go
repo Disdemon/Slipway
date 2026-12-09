@@ -73,10 +73,12 @@ type Service struct {
 	// NodeID is where the service is placed, or empty while unplaced.
 	NodeID string `json:"node_id,omitempty"`
 	// Domains route HTTPS traffic to the service, sorted by host.
-	Domains   []Domain  `json:"domains"`
-	WasPlaced bool      `json:"-"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	Domains []Domain `json:"domains"`
+	// Deploy is the service's latest deploy.
+	Deploy    DeploySummary `json:"deploy"`
+	WasPlaced bool          `json:"-"`
+	CreatedAt time.Time     `json:"created_at"`
+	UpdatedAt time.Time     `json:"updated_at"`
 }
 
 // WorkloadName is the name the service runs under on its node.
@@ -144,6 +146,19 @@ type Store interface {
 	// ListServices lists a project's services, or all services if project
 	// is empty.
 	ListServices(ctx context.Context, project string) ([]Service, error)
+
+	// ListDeploys returns a service's deploys, newest first, at most limit.
+	ListDeploys(ctx context.Context, project, name string, limit int) ([]Deploy, error)
+	// Rollback makes a new deploy with the spec of deploy to, or of the
+	// newest succeeded deploy before the latest one if to is 0.
+	Rollback(ctx context.Context, project, name string, to int, now time.Time) (Service, Change, error)
+	// PendingDeploys returns the services on a node whose latest deploy is
+	// pending.
+	PendingDeploys(ctx context.Context, nodeID string) ([]Service, error)
+	// FinishDeploy marks a pending deploy succeeded or failed. A failed
+	// deploy that is still the service's latest rolls the service back to
+	// its newest succeeded deploy, if it has one.
+	FinishDeploy(ctx context.Context, serviceID string, number int, status DeployStatus, message string, now time.Time) (DeployOutcome, error)
 }
 
 // kindedError is an error of one of this package's kinds whose message is

@@ -28,15 +28,18 @@ type fakeRuntime struct {
 	failStart map[string]bool
 	failPull  bool
 	networks  map[string]bool
+	// crash makes containers of these images exit with code 1 once started.
+	crash map[string]bool
 }
 
 type fakeContainer struct {
 	docker.Container
-	cfg docker.ContainerConfig
+	cfg      docker.ContainerConfig
+	exitCode int
 }
 
 func newFakeRuntime() *fakeRuntime {
-	return &fakeRuntime{containers: map[string]*fakeContainer{}, images: map[string]bool{}, failStart: map[string]bool{}, networks: map[string]bool{}}
+	return &fakeRuntime{containers: map[string]*fakeContainer{}, images: map[string]bool{}, failStart: map[string]bool{}, networks: map[string]bool{}, crash: map[string]bool{}}
 }
 
 func (f *fakeRuntime) record(format string, args ...any) {
@@ -129,6 +132,9 @@ func (f *fakeRuntime) StartContainer(_ context.Context, id string) error {
 		return errors.New("port is already allocated")
 	}
 	c.State = "running"
+	if f.crash[c.Image] {
+		c.State, c.exitCode = "exited", 1
+	}
 	return nil
 }
 
@@ -146,6 +152,24 @@ func (f *fakeRuntime) RemoveContainer(_ context.Context, id string) error {
 	f.record("remove %s", id)
 	delete(f.containers, id)
 	return nil
+}
+
+func (f *fakeRuntime) InspectContainer(_ context.Context, id string) (docker.ContainerDetails, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var d docker.ContainerDetails
+	c, ok := f.containers[id]
+	if !ok {
+		return d, docker.ErrNotFound
+	}
+	d.ID, d.Name = c.ID, "/"+c.Name()
+	d.State.Status = c.State
+	d.State.Running = c.State == "running"
+	d.State.ExitCode = c.exitCode
+	d.NetworkSettings.Networks = map[string]struct {
+		IPAddress string `json:"IPAddress"`
+	}{"slipway": {IPAddress: "10.0.0." + strings.TrimPrefix(c.ID, "c")}}
+	return d, nil
 }
 
 func (f *fakeRuntime) takeCalls() []string {
@@ -174,6 +198,9 @@ type harness struct {
 	w       *Workloads
 	desired Desired
 	status  *agentv1.ReportStatusRequest
+	// probe decides health checks; nil passes them all.
+	probe  func(ProbeTarget) error
+	probes []ProbeTarget
 }
 
 func newHarness() *harness {
@@ -184,6 +211,15 @@ func newHarness() *harness {
 		Desired:  func() Desired { return h.desired },
 		OnStatus: func(st *agentv1.ReportStatusRequest) { h.status = st },
 		Log:      slog.New(slog.DiscardHandler),
+		Probe: func(_ context.Context, t ProbeTarget) error {
+			h.probes = append(h.probes, t)
+			if h.probe != nil {
+				return h.probe(t)
+			}
+			return nil
+		},
+		ProbeInterval: time.Millisecond,
+		MinUptime:     time.Millisecond,
 	}
 	return h
 }
@@ -264,7 +300,7 @@ func TestChangedSpecStartsNewBeforeRemovingOld(t *testing.T) {
 	}
 }
 
-func TestChangedSpecWithHostPortsRemovesOldFirst(t *testing.T) {
+func TestChangedSpecWithHostPortsStopsOldFirst(t *testing.T) {
 	h := newHarness()
 	h.rt.images["nginx:1.26"], h.rt.images["nginx:1.27"] = true, true
 	spec := web("nginx:1.26")
@@ -279,7 +315,9 @@ func TestChangedSpecWithHostPortsRemovesOldFirst(t *testing.T) {
 		t.Fatal(err)
 	}
 	calls := h.rt.takeCalls()
-	assertCalls(t, calls, "stop c01", "remove c01", "create c02 slipway-web-"+spec.Hash()[:8], "start c02")
+	// The old container is only stopped until the new one passes, in case
+	// it has to come back.
+	assertCalls(t, calls, "stop c01", "create c02 slipway-web-"+spec.Hash()[:8], "start c02", "remove c01")
 
 	cfg := h.rt.containers["c02"].cfg
 	if b := cfg.HostConfig.PortBindings["80/tcp"]; len(b) != 1 || b[0].HostPort != "8080" {

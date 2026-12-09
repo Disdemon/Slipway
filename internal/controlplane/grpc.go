@@ -232,7 +232,13 @@ func (s *agentService) ReportStatus(ctx context.Context, req *agentv1.ReportStat
 	if p := req.GetProxy(); p != nil {
 		p.Message = cleanMessage(p.GetMessage())
 	}
-	s.cp.reports.set(nodeIDFrom(ctx), req, s.cp.now())
+	for _, w := range req.GetWorkloads() {
+		w.FailedSpecHash = clean(w.GetFailedSpecHash())
+		w.FailedMessage = cleanMessage(w.GetFailedMessage())
+	}
+	nodeID := nodeIDFrom(ctx)
+	s.cp.reports.set(nodeID, req, s.cp.now())
+	s.cp.settleDeploys(ctx, nodeID, req)
 	return &agentv1.ReportStatusResponse{}, nil
 }
 

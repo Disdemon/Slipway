@@ -124,6 +124,22 @@ message Workload {
   // Limits; 0 means none.
   int64 memory_bytes = 7;
   int64 cpu_millis = 8;
+  // How the agent decides a new container is ready for traffic. Unset means
+  // the defaults in docs/adr/0006-health-gated-deploys-and-rollback.md.
+  HealthCheck health = 9;
+  // The deploy this spec comes from. It is not part of the spec: a new deploy
+  // of the same spec retries a rollout that failed.
+  uint64 deploy = 10;
+}
+
+message HealthCheck {
+  // HTTP path to GET; empty means a TCP connect.
+  string path = 1;
+  // Container port to probe; 0 means the route's port or the first
+  // published container port.
+  uint32 port = 2;
+  // How long a new container has to pass; 0 means 60 seconds.
+  uint32 timeout_seconds = 3;
 }
 
 message PortMapping {
@@ -172,7 +188,14 @@ message WorkloadStatus {
   string container_id = 3;
   // The last error, when state is WORKLOAD_STATE_FAILED.
   string message = 4;
+  // The spec of the container serving the workload, which may be older than
+  // the desired spec while a rollout is under way or after one failed.
   string spec_hash = 5;
+  // Set when the rollout of the desired spec failed: its spec hash, deploy
+  // number and why. The serving container, if any, is the previous one.
+  string failed_spec_hash = 6;
+  uint64 failed_deploy = 7;
+  string failed_message = 8;
 }
 
 enum WorkloadState {

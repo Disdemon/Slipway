@@ -787,8 +787,14 @@ type Workload struct {
 	Ports   []*PortMapping    `protobuf:"bytes,5,rep,name=ports,proto3" json:"ports,omitempty"`
 	Volumes []*VolumeMount    `protobuf:"bytes,6,rep,name=volumes,proto3" json:"volumes,omitempty"`
 	// Limits; 0 means none.
-	MemoryBytes   int64 `protobuf:"varint,7,opt,name=memory_bytes,json=memoryBytes,proto3" json:"memory_bytes,omitempty"`
-	CpuMillis     int64 `protobuf:"varint,8,opt,name=cpu_millis,json=cpuMillis,proto3" json:"cpu_millis,omitempty"`
+	MemoryBytes int64 `protobuf:"varint,7,opt,name=memory_bytes,json=memoryBytes,proto3" json:"memory_bytes,omitempty"`
+	CpuMillis   int64 `protobuf:"varint,8,opt,name=cpu_millis,json=cpuMillis,proto3" json:"cpu_millis,omitempty"`
+	// How the agent decides a new container is ready for traffic. Unset means
+	// the defaults in docs/adr/0006-health-gated-deploys-and-rollback.md.
+	Health *HealthCheck `protobuf:"bytes,9,opt,name=health,proto3" json:"health,omitempty"`
+	// The deploy this spec comes from. It is not part of the spec: a new deploy
+	// of the same spec retries a rollout that failed.
+	Deploy        uint64 `protobuf:"varint,10,opt,name=deploy,proto3" json:"deploy,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -879,6 +885,84 @@ func (x *Workload) GetCpuMillis() int64 {
 	return 0
 }
 
+func (x *Workload) GetHealth() *HealthCheck {
+	if x != nil {
+		return x.Health
+	}
+	return nil
+}
+
+func (x *Workload) GetDeploy() uint64 {
+	if x != nil {
+		return x.Deploy
+	}
+	return 0
+}
+
+type HealthCheck struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// HTTP path to GET; empty means a TCP connect.
+	Path string `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
+	// Container port to probe; 0 means the route's port or the first
+	// published container port.
+	Port uint32 `protobuf:"varint,2,opt,name=port,proto3" json:"port,omitempty"`
+	// How long a new container has to pass; 0 means 60 seconds.
+	TimeoutSeconds uint32 `protobuf:"varint,3,opt,name=timeout_seconds,json=timeoutSeconds,proto3" json:"timeout_seconds,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *HealthCheck) Reset() {
+	*x = HealthCheck{}
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HealthCheck) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HealthCheck) ProtoMessage() {}
+
+func (x *HealthCheck) ProtoReflect() protoreflect.Message {
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HealthCheck.ProtoReflect.Descriptor instead.
+func (*HealthCheck) Descriptor() ([]byte, []int) {
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *HealthCheck) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *HealthCheck) GetPort() uint32 {
+	if x != nil {
+		return x.Port
+	}
+	return 0
+}
+
+func (x *HealthCheck) GetTimeoutSeconds() uint32 {
+	if x != nil {
+		return x.TimeoutSeconds
+	}
+	return 0
+}
+
 type PortMapping struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	HostPort      uint32                 `protobuf:"varint,1,opt,name=host_port,json=hostPort,proto3" json:"host_port,omitempty"`
@@ -892,7 +976,7 @@ type PortMapping struct {
 
 func (x *PortMapping) Reset() {
 	*x = PortMapping{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[12]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -904,7 +988,7 @@ func (x *PortMapping) String() string {
 func (*PortMapping) ProtoMessage() {}
 
 func (x *PortMapping) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[12]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -917,7 +1001,7 @@ func (x *PortMapping) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PortMapping.ProtoReflect.Descriptor instead.
 func (*PortMapping) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{12}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *PortMapping) GetHostPort() uint32 {
@@ -961,7 +1045,7 @@ type VolumeMount struct {
 
 func (x *VolumeMount) Reset() {
 	*x = VolumeMount{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[13]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -973,7 +1057,7 @@ func (x *VolumeMount) String() string {
 func (*VolumeMount) ProtoMessage() {}
 
 func (x *VolumeMount) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[13]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -986,7 +1070,7 @@ func (x *VolumeMount) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VolumeMount.ProtoReflect.Descriptor instead.
 func (*VolumeMount) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{13}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *VolumeMount) GetName() string {
@@ -1022,7 +1106,7 @@ type ReportStatusRequest struct {
 
 func (x *ReportStatusRequest) Reset() {
 	*x = ReportStatusRequest{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[14]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1034,7 +1118,7 @@ func (x *ReportStatusRequest) String() string {
 func (*ReportStatusRequest) ProtoMessage() {}
 
 func (x *ReportStatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[14]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1047,7 +1131,7 @@ func (x *ReportStatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportStatusRequest.ProtoReflect.Descriptor instead.
 func (*ReportStatusRequest) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{14}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *ReportStatusRequest) GetGeneration() uint64 {
@@ -1084,7 +1168,7 @@ type ProxyStatus struct {
 
 func (x *ProxyStatus) Reset() {
 	*x = ProxyStatus{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[15]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1096,7 +1180,7 @@ func (x *ProxyStatus) String() string {
 func (*ProxyStatus) ProtoMessage() {}
 
 func (x *ProxyStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[15]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1109,7 +1193,7 @@ func (x *ProxyStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxyStatus.ProtoReflect.Descriptor instead.
 func (*ProxyStatus) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{15}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *ProxyStatus) GetState() WorkloadState {
@@ -1134,7 +1218,7 @@ type ReportStatusResponse struct {
 
 func (x *ReportStatusResponse) Reset() {
 	*x = ReportStatusResponse{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[16]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1146,7 +1230,7 @@ func (x *ReportStatusResponse) String() string {
 func (*ReportStatusResponse) ProtoMessage() {}
 
 func (x *ReportStatusResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[16]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1159,7 +1243,7 @@ func (x *ReportStatusResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportStatusResponse.ProtoReflect.Descriptor instead.
 func (*ReportStatusResponse) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{16}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{17}
 }
 
 type WorkloadStatus struct {
@@ -1168,15 +1252,22 @@ type WorkloadStatus struct {
 	State       WorkloadState          `protobuf:"varint,2,opt,name=state,proto3,enum=slipway.agent.v1.WorkloadState" json:"state,omitempty"`
 	ContainerId string                 `protobuf:"bytes,3,opt,name=container_id,json=containerId,proto3" json:"container_id,omitempty"`
 	// The last error, when state is WORKLOAD_STATE_FAILED.
-	Message       string `protobuf:"bytes,4,opt,name=message,proto3" json:"message,omitempty"`
-	SpecHash      string `protobuf:"bytes,5,opt,name=spec_hash,json=specHash,proto3" json:"spec_hash,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Message string `protobuf:"bytes,4,opt,name=message,proto3" json:"message,omitempty"`
+	// The spec of the container serving the workload, which may be older than
+	// the desired spec while a rollout is under way or after one failed.
+	SpecHash string `protobuf:"bytes,5,opt,name=spec_hash,json=specHash,proto3" json:"spec_hash,omitempty"`
+	// Set when the rollout of the desired spec failed: its spec hash, deploy
+	// number and why. The serving container, if any, is the previous one.
+	FailedSpecHash string `protobuf:"bytes,6,opt,name=failed_spec_hash,json=failedSpecHash,proto3" json:"failed_spec_hash,omitempty"`
+	FailedDeploy   uint64 `protobuf:"varint,7,opt,name=failed_deploy,json=failedDeploy,proto3" json:"failed_deploy,omitempty"`
+	FailedMessage  string `protobuf:"bytes,8,opt,name=failed_message,json=failedMessage,proto3" json:"failed_message,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *WorkloadStatus) Reset() {
 	*x = WorkloadStatus{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[17]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1188,7 +1279,7 @@ func (x *WorkloadStatus) String() string {
 func (*WorkloadStatus) ProtoMessage() {}
 
 func (x *WorkloadStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[17]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1201,7 +1292,7 @@ func (x *WorkloadStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkloadStatus.ProtoReflect.Descriptor instead.
 func (*WorkloadStatus) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{17}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *WorkloadStatus) GetName() string {
@@ -1235,6 +1326,27 @@ func (x *WorkloadStatus) GetMessage() string {
 func (x *WorkloadStatus) GetSpecHash() string {
 	if x != nil {
 		return x.SpecHash
+	}
+	return ""
+}
+
+func (x *WorkloadStatus) GetFailedSpecHash() string {
+	if x != nil {
+		return x.FailedSpecHash
+	}
+	return ""
+}
+
+func (x *WorkloadStatus) GetFailedDeploy() uint64 {
+	if x != nil {
+		return x.FailedDeploy
+	}
+	return 0
+}
+
+func (x *WorkloadStatus) GetFailedMessage() string {
+	if x != nil {
+		return x.FailedMessage
 	}
 	return ""
 }
@@ -1285,7 +1397,7 @@ const file_slipway_agent_v1_agent_proto_rawDesc = "" +
 	"\x04port\x18\x03 \x01(\rR\x04port\".\n" +
 	"\rProxySettings\x12\x1d\n" +
 	"\n" +
-	"acme_email\x18\x01 \x01(\tR\tacmeEmail\"\xed\x02\n" +
+	"acme_email\x18\x01 \x01(\tR\tacmeEmail\"\xbc\x03\n" +
 	"\bWorkload\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
 	"\x05image\x18\x02 \x01(\tR\x05image\x12\x18\n" +
@@ -1295,10 +1407,17 @@ const file_slipway_agent_v1_agent_proto_rawDesc = "" +
 	"\avolumes\x18\x06 \x03(\v2\x1d.slipway.agent.v1.VolumeMountR\avolumes\x12!\n" +
 	"\fmemory_bytes\x18\a \x01(\x03R\vmemoryBytes\x12\x1d\n" +
 	"\n" +
-	"cpu_millis\x18\b \x01(\x03R\tcpuMillis\x1a6\n" +
+	"cpu_millis\x18\b \x01(\x03R\tcpuMillis\x125\n" +
+	"\x06health\x18\t \x01(\v2\x1d.slipway.agent.v1.HealthCheckR\x06health\x12\x16\n" +
+	"\x06deploy\x18\n" +
+	" \x01(\x04R\x06deploy\x1a6\n" +
 	"\bEnvEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xa2\x01\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"^\n" +
+	"\vHealthCheck\x12\x12\n" +
+	"\x04path\x18\x01 \x01(\tR\x04path\x12\x12\n" +
+	"\x04port\x18\x02 \x01(\rR\x04port\x12'\n" +
+	"\x0ftimeout_seconds\x18\x03 \x01(\rR\x0etimeoutSeconds\"\xa2\x01\n" +
 	"\vPortMapping\x12\x1b\n" +
 	"\thost_port\x18\x01 \x01(\rR\bhostPort\x12%\n" +
 	"\x0econtainer_port\x18\x02 \x01(\rR\rcontainerPort\x126\n" +
@@ -1317,13 +1436,16 @@ const file_slipway_agent_v1_agent_proto_rawDesc = "" +
 	"\vProxyStatus\x125\n" +
 	"\x05state\x18\x01 \x01(\x0e2\x1f.slipway.agent.v1.WorkloadStateR\x05state\x12\x18\n" +
 	"\amessage\x18\x02 \x01(\tR\amessage\"\x16\n" +
-	"\x14ReportStatusResponse\"\xb5\x01\n" +
+	"\x14ReportStatusResponse\"\xab\x02\n" +
 	"\x0eWorkloadStatus\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x125\n" +
 	"\x05state\x18\x02 \x01(\x0e2\x1f.slipway.agent.v1.WorkloadStateR\x05state\x12!\n" +
 	"\fcontainer_id\x18\x03 \x01(\tR\vcontainerId\x12\x18\n" +
 	"\amessage\x18\x04 \x01(\tR\amessage\x12\x1b\n" +
-	"\tspec_hash\x18\x05 \x01(\tR\bspecHash*H\n" +
+	"\tspec_hash\x18\x05 \x01(\tR\bspecHash\x12(\n" +
+	"\x10failed_spec_hash\x18\x06 \x01(\tR\x0efailedSpecHash\x12#\n" +
+	"\rfailed_deploy\x18\a \x01(\x04R\ffailedDeploy\x12%\n" +
+	"\x0efailed_message\x18\b \x01(\tR\rfailedMessage*H\n" +
 	"\bProtocol\x12\x18\n" +
 	"\x14PROTOCOL_UNSPECIFIED\x10\x00\x12\x10\n" +
 	"\fPROTOCOL_TCP\x10\x01\x12\x10\n" +
@@ -1353,7 +1475,7 @@ func file_slipway_agent_v1_agent_proto_rawDescGZIP() []byte {
 }
 
 var file_slipway_agent_v1_agent_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_slipway_agent_v1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
+var file_slipway_agent_v1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 20)
 var file_slipway_agent_v1_agent_proto_goTypes = []any{
 	(Protocol)(0),                     // 0: slipway.agent.v1.Protocol
 	(WorkloadState)(0),                // 1: slipway.agent.v1.WorkloadState
@@ -1369,44 +1491,46 @@ var file_slipway_agent_v1_agent_proto_goTypes = []any{
 	(*Route)(nil),                     // 11: slipway.agent.v1.Route
 	(*ProxySettings)(nil),             // 12: slipway.agent.v1.ProxySettings
 	(*Workload)(nil),                  // 13: slipway.agent.v1.Workload
-	(*PortMapping)(nil),               // 14: slipway.agent.v1.PortMapping
-	(*VolumeMount)(nil),               // 15: slipway.agent.v1.VolumeMount
-	(*ReportStatusRequest)(nil),       // 16: slipway.agent.v1.ReportStatusRequest
-	(*ProxyStatus)(nil),               // 17: slipway.agent.v1.ProxyStatus
-	(*ReportStatusResponse)(nil),      // 18: slipway.agent.v1.ReportStatusResponse
-	(*WorkloadStatus)(nil),            // 19: slipway.agent.v1.WorkloadStatus
-	nil,                               // 20: slipway.agent.v1.Workload.EnvEntry
-	(*timestamppb.Timestamp)(nil),     // 21: google.protobuf.Timestamp
+	(*HealthCheck)(nil),               // 14: slipway.agent.v1.HealthCheck
+	(*PortMapping)(nil),               // 15: slipway.agent.v1.PortMapping
+	(*VolumeMount)(nil),               // 16: slipway.agent.v1.VolumeMount
+	(*ReportStatusRequest)(nil),       // 17: slipway.agent.v1.ReportStatusRequest
+	(*ProxyStatus)(nil),               // 18: slipway.agent.v1.ProxyStatus
+	(*ReportStatusResponse)(nil),      // 19: slipway.agent.v1.ReportStatusResponse
+	(*WorkloadStatus)(nil),            // 20: slipway.agent.v1.WorkloadStatus
+	nil,                               // 21: slipway.agent.v1.Workload.EnvEntry
+	(*timestamppb.Timestamp)(nil),     // 22: google.protobuf.Timestamp
 }
 var file_slipway_agent_v1_agent_proto_depIdxs = []int32{
 	2,  // 0: slipway.agent.v1.EnrollRequest.info:type_name -> slipway.agent.v1.NodeInfo
 	2,  // 1: slipway.agent.v1.WatchDesiredStateRequest.info:type_name -> slipway.agent.v1.NodeInfo
 	9,  // 2: slipway.agent.v1.WatchDesiredStateResponse.state:type_name -> slipway.agent.v1.SignedDesiredState
-	21, // 3: slipway.agent.v1.DesiredState.issued_at:type_name -> google.protobuf.Timestamp
+	22, // 3: slipway.agent.v1.DesiredState.issued_at:type_name -> google.protobuf.Timestamp
 	13, // 4: slipway.agent.v1.DesiredState.workloads:type_name -> slipway.agent.v1.Workload
 	11, // 5: slipway.agent.v1.DesiredState.routes:type_name -> slipway.agent.v1.Route
 	12, // 6: slipway.agent.v1.DesiredState.proxy:type_name -> slipway.agent.v1.ProxySettings
-	20, // 7: slipway.agent.v1.Workload.env:type_name -> slipway.agent.v1.Workload.EnvEntry
-	14, // 8: slipway.agent.v1.Workload.ports:type_name -> slipway.agent.v1.PortMapping
-	15, // 9: slipway.agent.v1.Workload.volumes:type_name -> slipway.agent.v1.VolumeMount
-	0,  // 10: slipway.agent.v1.PortMapping.protocol:type_name -> slipway.agent.v1.Protocol
-	19, // 11: slipway.agent.v1.ReportStatusRequest.workloads:type_name -> slipway.agent.v1.WorkloadStatus
-	17, // 12: slipway.agent.v1.ReportStatusRequest.proxy:type_name -> slipway.agent.v1.ProxyStatus
-	1,  // 13: slipway.agent.v1.ProxyStatus.state:type_name -> slipway.agent.v1.WorkloadState
-	1,  // 14: slipway.agent.v1.WorkloadStatus.state:type_name -> slipway.agent.v1.WorkloadState
-	3,  // 15: slipway.agent.v1.AgentService.Enroll:input_type -> slipway.agent.v1.EnrollRequest
-	5,  // 16: slipway.agent.v1.AgentService.RenewCertificate:input_type -> slipway.agent.v1.RenewCertificateRequest
-	7,  // 17: slipway.agent.v1.AgentService.WatchDesiredState:input_type -> slipway.agent.v1.WatchDesiredStateRequest
-	16, // 18: slipway.agent.v1.AgentService.ReportStatus:input_type -> slipway.agent.v1.ReportStatusRequest
-	4,  // 19: slipway.agent.v1.AgentService.Enroll:output_type -> slipway.agent.v1.EnrollResponse
-	6,  // 20: slipway.agent.v1.AgentService.RenewCertificate:output_type -> slipway.agent.v1.RenewCertificateResponse
-	8,  // 21: slipway.agent.v1.AgentService.WatchDesiredState:output_type -> slipway.agent.v1.WatchDesiredStateResponse
-	18, // 22: slipway.agent.v1.AgentService.ReportStatus:output_type -> slipway.agent.v1.ReportStatusResponse
-	19, // [19:23] is the sub-list for method output_type
-	15, // [15:19] is the sub-list for method input_type
-	15, // [15:15] is the sub-list for extension type_name
-	15, // [15:15] is the sub-list for extension extendee
-	0,  // [0:15] is the sub-list for field type_name
+	21, // 7: slipway.agent.v1.Workload.env:type_name -> slipway.agent.v1.Workload.EnvEntry
+	15, // 8: slipway.agent.v1.Workload.ports:type_name -> slipway.agent.v1.PortMapping
+	16, // 9: slipway.agent.v1.Workload.volumes:type_name -> slipway.agent.v1.VolumeMount
+	14, // 10: slipway.agent.v1.Workload.health:type_name -> slipway.agent.v1.HealthCheck
+	0,  // 11: slipway.agent.v1.PortMapping.protocol:type_name -> slipway.agent.v1.Protocol
+	20, // 12: slipway.agent.v1.ReportStatusRequest.workloads:type_name -> slipway.agent.v1.WorkloadStatus
+	18, // 13: slipway.agent.v1.ReportStatusRequest.proxy:type_name -> slipway.agent.v1.ProxyStatus
+	1,  // 14: slipway.agent.v1.ProxyStatus.state:type_name -> slipway.agent.v1.WorkloadState
+	1,  // 15: slipway.agent.v1.WorkloadStatus.state:type_name -> slipway.agent.v1.WorkloadState
+	3,  // 16: slipway.agent.v1.AgentService.Enroll:input_type -> slipway.agent.v1.EnrollRequest
+	5,  // 17: slipway.agent.v1.AgentService.RenewCertificate:input_type -> slipway.agent.v1.RenewCertificateRequest
+	7,  // 18: slipway.agent.v1.AgentService.WatchDesiredState:input_type -> slipway.agent.v1.WatchDesiredStateRequest
+	17, // 19: slipway.agent.v1.AgentService.ReportStatus:input_type -> slipway.agent.v1.ReportStatusRequest
+	4,  // 20: slipway.agent.v1.AgentService.Enroll:output_type -> slipway.agent.v1.EnrollResponse
+	6,  // 21: slipway.agent.v1.AgentService.RenewCertificate:output_type -> slipway.agent.v1.RenewCertificateResponse
+	8,  // 22: slipway.agent.v1.AgentService.WatchDesiredState:output_type -> slipway.agent.v1.WatchDesiredStateResponse
+	19, // 23: slipway.agent.v1.AgentService.ReportStatus:output_type -> slipway.agent.v1.ReportStatusResponse
+	20, // [20:24] is the sub-list for method output_type
+	16, // [16:20] is the sub-list for method input_type
+	16, // [16:16] is the sub-list for extension type_name
+	16, // [16:16] is the sub-list for extension extendee
+	0,  // [0:16] is the sub-list for field type_name
 }
 
 func init() { file_slipway_agent_v1_agent_proto_init() }
@@ -1420,7 +1544,7 @@ func file_slipway_agent_v1_agent_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_slipway_agent_v1_agent_proto_rawDesc), len(file_slipway_agent_v1_agent_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   19,
+			NumMessages:   20,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

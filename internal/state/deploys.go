@@ -1,0 +1,233 @@
+package state
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/Disdemon/Slipway/internal/workload"
+)
+
+// DeployStatus is where a deploy stands. See
+// docs/adr/0006-health-gated-deploys-and-rollback.md.
+type DeployStatus string
+
+const (
+	DeployPending    DeployStatus = "pending"
+	DeploySucceeded  DeployStatus = "succeeded"
+	DeployFailed     DeployStatus = "failed"
+	DeploySuperseded DeployStatus = "superseded"
+)
+
+// DeploySummary is a deploy without its spec.
+type DeploySummary struct {
+	Number  int          `json:"number"`
+	Status  DeployStatus `json:"status"`
+	Message string       `json:"message,omitempty"`
+	// RollbackOf is the deploy whose spec a rollback restores.
+	RollbackOf int `json:"rollback_of,omitempty"`
+	// Automatic marks a rollback slipd made because a deploy failed.
+	Automatic bool `json:"automatic,omitempty"`
+}
+
+// Deploy is one change to a service's workload spec.
+type Deploy struct {
+	DeploySummary
+	Spec       workload.Spec `json:"spec"`
+	CreatedAt  time.Time     `json:"created_at"`
+	FinishedAt *time.Time    `json:"finished_at,omitempty"`
+}
+
+// DeployOutcome is what FinishDeploy did.
+type DeployOutcome struct {
+	// Settled is false if the deploy was no longer pending.
+	Settled bool
+	// RolledBackTo is the deploy an automatic rollback restored, or 0.
+	RolledBackTo int
+	// RollbackError says why a failed deploy could not be rolled back.
+	RollbackError string
+	// Service and Change describe the service after a rollback.
+	Service Service
+	Change  Change
+}
+
+// insertDeploy records a new deploy of a service, superseding any that are
+// still pending.
+func insertDeploy(ctx context.Context, tx pgx.Tx, serviceID string, spec []byte, meta deployMeta, now time.Time) (DeploySummary, error) {
+	if _, err := tx.Exec(ctx,
+		`UPDATE deploys SET status = 'superseded', finished_at = $2 WHERE service_id = $1 AND status = 'pending'`,
+		serviceID, now); err != nil {
+		return DeploySummary{}, err
+	}
+	d := DeploySummary{Status: DeployPending, Message: meta.message, RollbackOf: meta.rollbackOf, Automatic: meta.automatic}
+	err := tx.QueryRow(ctx,
+		`INSERT INTO deploys (service_id, number, spec, status, message, rollback_of, automatic, created_at)
+		 SELECT $1, coalesce(max(number), 0) + 1, $2, 'pending', $3, nullif($4, 0), $5, $6
+		 FROM deploys WHERE service_id = $1
+		 RETURNING number`,
+		serviceID, spec, meta.message, meta.rollbackOf, meta.automatic, now).Scan(&d.Number)
+	return d, err
+}
+
+// ListDeploys implements Store.
+func (s *PostgresStore) ListDeploys(ctx context.Context, project, name string, limit int) ([]Deploy, error) {
+	var serviceID string
+	err := s.pool.QueryRow(ctx,
+		`SELECT s.id FROM services s JOIN projects p ON p.id = s.project_id WHERE p.name = $1 AND s.name = $2`,
+		project, name).Scan(&serviceID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, kindError(ErrNotFound, fmt.Errorf("service %s/%s does not exist", project, name))
+	}
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.pool.Query(ctx,
+		`SELECT number, spec, status, message, coalesce(rollback_of, 0), automatic, created_at, finished_at
+		 FROM deploys WHERE service_id = $1 ORDER BY number DESC LIMIT $2`, serviceID, limit)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, scanDeploy)
+}
+
+func scanDeploy(row pgx.CollectableRow) (Deploy, error) {
+	var d Deploy
+	var status string
+	var spec []byte
+	if err := row.Scan(&d.Number, &spec, &status, &d.Message, &d.RollbackOf, &d.Automatic, &d.CreatedAt, &d.FinishedAt); err != nil {
+		return d, err
+	}
+	d.Status = DeployStatus(status)
+	if err := json.Unmarshal(spec, &d.Spec); err != nil {
+		return d, fmt.Errorf("deploy #%d spec: %w", d.Number, err)
+	}
+	return d, nil
+}
+
+// deployToRestore finds the deploy a rollback goes to: number to, which must
+// have succeeded, or the newest succeeded deploy before the latest one.
+func deployToRestore(ctx context.Context, tx pgx.Tx, svc Service, to int) (Deploy, error) {
+	sql := `SELECT number, spec, status, message, coalesce(rollback_of, 0), automatic, created_at, finished_at
+		FROM deploys WHERE service_id = $1 `
+	var rows pgx.Rows
+	var err error
+	if to > 0 {
+		rows, err = tx.Query(ctx, sql+"AND number = $2", svc.ID, to)
+	} else {
+		rows, err = tx.Query(ctx, sql+"AND status = 'succeeded' AND number < $2 ORDER BY number DESC LIMIT 1", svc.ID, svc.Deploy.Number)
+	}
+	if err != nil {
+		return Deploy{}, err
+	}
+	d, err := pgx.CollectExactlyOneRow(rows, scanDeploy)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows) && to > 0:
+		return d, kindError(ErrNotFound, fmt.Errorf("%s/%s has no deploy #%d", svc.Project, svc.Name, to))
+	case errors.Is(err, pgx.ErrNoRows):
+		return d, kindError(ErrInvalid, fmt.Errorf("%s/%s has no earlier deploy that succeeded", svc.Project, svc.Name))
+	case err != nil:
+		return d, err
+	case d.Status != DeploySucceeded:
+		return d, kindError(ErrInvalid, fmt.Errorf("deploy #%d is %s; only a deploy that succeeded can be rolled back to", d.Number, d.Status))
+	}
+	return d, nil
+}
+
+// restore puts a service back to the spec of an earlier deploy, keeping its
+// domains and pin, as a new deploy.
+func restore(ctx context.Context, tx pgx.Tx, svc Service, target Deploy, meta deployMeta, now time.Time) (Service, Change, error) {
+	spec := target.Spec
+	spec.Name = svc.Name
+	meta.force = true
+	meta.rollbackOf = target.Number
+	return putServiceTx(ctx, tx, svc.Project, spec, svc.PinnedNode, svc.Domains, now, meta)
+}
+
+// Rollback implements Store.
+func (s *PostgresStore) Rollback(ctx context.Context, project, name string, to int, now time.Time) (Service, Change, error) {
+	var svc Service
+	var change Change
+	err := s.placementTx(ctx, func(tx pgx.Tx) error {
+		cur, err := scanService(tx.QueryRow(ctx, serviceSelect+" WHERE p.name = $1 AND s.name = $2 FOR UPDATE OF s", project, name))
+		if errors.Is(err, pgx.ErrNoRows) {
+			return kindError(ErrNotFound, fmt.Errorf("service %s/%s does not exist", project, name))
+		}
+		if err != nil {
+			return err
+		}
+		target, err := deployToRestore(ctx, tx, cur, to)
+		if err != nil {
+			return err
+		}
+		svc, change, err = restore(ctx, tx, cur, target, deployMeta{}, now)
+		return err
+	})
+	return svc, change, err
+}
+
+// PendingDeploys implements Store.
+func (s *PostgresStore) PendingDeploys(ctx context.Context, nodeID string) ([]Service, error) {
+	return listServices(ctx, s.pool, "s.node_id = $1 AND dl.status = 'pending'", nodeID)
+}
+
+// FinishDeploy implements Store.
+func (s *PostgresStore) FinishDeploy(ctx context.Context, serviceID string, number int, status DeployStatus, message string, now time.Time) (DeployOutcome, error) {
+	if status != DeploySucceeded && status != DeployFailed {
+		return DeployOutcome{}, fmt.Errorf("state: a deploy cannot finish as %q", status)
+	}
+	var out DeployOutcome
+	err := s.placementTx(ctx, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx,
+			`UPDATE deploys SET status = $3, message = CASE WHEN $4 = '' THEN message ELSE $4 END, finished_at = $5
+			 WHERE service_id = $1 AND number = $2 AND status = 'pending'`,
+			serviceID, number, string(status), message, now)
+		if err != nil || tag.RowsAffected() == 0 {
+			return err
+		}
+		out.Settled = true
+		if status != DeployFailed {
+			return nil
+		}
+
+		svc, err := scanService(tx.QueryRow(ctx, serviceSelect+" WHERE s.id = $1 FOR UPDATE OF s", serviceID))
+		if err != nil {
+			return err
+		}
+		if svc.Deploy.Number != number {
+			return nil // a newer deploy came meanwhile
+		}
+		target, err := deployToRestore(ctx, tx, svc, 0)
+		if errors.Is(err, ErrInvalid) {
+			return nil // nothing to roll back to
+		}
+		if err != nil {
+			return err
+		}
+		// A rollback that cannot be placed must not undo marking the deploy
+		// failed.
+		sp, err := tx.Begin(ctx)
+		if err != nil {
+			return err
+		}
+		rolled, change, err := restore(ctx, sp, svc, target,
+			deployMeta{automatic: true, message: fmt.Sprintf("deploy #%d failed", number)}, now)
+		if err != nil {
+			_ = sp.Rollback(ctx)
+			if errors.Is(err, ErrInvalid) {
+				out.RollbackError = err.Error()
+				return nil
+			}
+			return err
+		}
+		if err := sp.Commit(ctx); err != nil {
+			return err
+		}
+		out.RolledBackTo, out.Service, out.Change = target.Number, rolled, change
+		return nil
+	})
+	return out, err
+}

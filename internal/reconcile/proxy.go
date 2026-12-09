@@ -57,6 +57,10 @@ type Proxy struct {
 	// HTTPPort and HTTPSPort are the host ports published; 80 and 443 when 0.
 	HTTPPort  int
 	HTTPSPort int
+	// Serving, if set, names the container serving a workload, which routes
+	// dial; "" leaves the workload's domains out. Without it, routes dial the
+	// workload's network alias.
+	Serving func(workload string) string
 	// Admin loads configurations; by default the admin socket in Dir.
 	Admin ConfigLoader
 	// OnStatus, if set, receives the proxy's status after every pass.
@@ -122,7 +126,15 @@ func (p *Proxy) Reconcile(ctx context.Context) error {
 func (p *Proxy) reconcile(ctx context.Context, desired Desired) (*agentv1.ProxyStatus, error) {
 	routes := make([]proxy.Route, 0, len(desired.Routes))
 	for _, r := range desired.Routes {
-		routes = append(routes, proxy.Route{Domain: r.GetDomain(), Upstream: proxy.Upstream(r.GetWorkload(), r.GetPort())})
+		host := r.GetWorkload()
+		if p.Serving != nil {
+			// Only a container that passed its health check gets traffic.
+			// Until one has, the domain answers 404.
+			if host = p.Serving(r.GetWorkload()); host == "" {
+				continue
+			}
+		}
+		routes = append(routes, proxy.Route{Domain: r.GetDomain(), Upstream: proxy.Upstream(host, r.GetPort())})
 	}
 	config, err := proxy.Config(routes, proxy.Options{
 		AdminSocket: proxyMount + "/admin.sock",

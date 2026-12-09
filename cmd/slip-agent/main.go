@@ -138,10 +138,13 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		Desired:     desired,
 		Dir:         filepath.Join(*dataDir, "proxy"),
 		Image:       *proxyImage,
+		Serving:     workloads.Serving,
 		OnStatus:    status.setProxy,
 		Log:         logger,
 		PullTimeout: 15 * time.Minute,
 	}
+	// A rollout moves traffic to its new container before the old one stops.
+	workloads.OnSwitch = edge.Reconcile
 	// Workloads first, so a new service's container exists before the proxy
 	// routes to it. The proxy pass runs even if a workload failed.
 	pass := reconcile.ReconcilerFunc(func(ctx context.Context) error {

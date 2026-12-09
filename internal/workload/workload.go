@@ -28,7 +28,30 @@ type Spec struct {
 	Volumes     []Volume          `json:"volumes,omitempty"`
 	MemoryBytes int64             `json:"memory_bytes,omitempty"`
 	CPUMillis   int64             `json:"cpu_millis,omitempty"`
+	// Health decides when a new container may take traffic. Nil means the
+	// defaults in docs/adr/0006-health-gated-deploys-and-rollback.md.
+	Health *HealthCheck `json:"health,omitempty"`
 }
+
+// HealthCheck is how the agent probes a new container.
+type HealthCheck struct {
+	// Path is the HTTP path to GET; empty means a TCP connect.
+	Path string `json:"path,omitempty"`
+	// Port is the container port; 0 means the route's port or the first
+	// published container port.
+	Port int `json:"port,omitempty"`
+	// TimeoutSeconds is how long a new container has to pass; 0 means
+	// DefaultHealthTimeout.
+	TimeoutSeconds int `json:"timeout_seconds,omitempty"`
+}
+
+// DefaultHealthTimeout is how long a new container has to pass its health
+// check when the spec does not say.
+const DefaultHealthTimeout = 60
+
+// maxHealthTimeout bounds a health check, which holds up the node's reconcile
+// pass while it runs.
+const maxHealthTimeout = 600
 
 // Port publishes a container port on the host.
 type Port struct {
@@ -126,6 +149,17 @@ func (s Spec) Validate() error {
 	if s.MemoryBytes < 0 || s.CPUMillis < 0 || s.CPUMillis > maxCPUMillis {
 		add("resource limits are out of range")
 	}
+	if h := s.Health; h != nil {
+		if h.Path != "" && (!strings.HasPrefix(h.Path, "/") || len(h.Path) > 1024 || strings.ContainsAny(h.Path, " \t\r\n\x00")) {
+			add("health check path %q must start with / and contain no spaces", h.Path)
+		}
+		if h.Port < 0 || h.Port > 65535 {
+			add("health check port %d is out of range", h.Port)
+		}
+		if h.TimeoutSeconds < 0 || h.TimeoutSeconds > maxHealthTimeout {
+			add("health check timeout must be between 1 and %d seconds", maxHealthTimeout)
+		}
+	}
 	return errors.Join(errs...)
 }
 
@@ -189,6 +223,14 @@ func (s Spec) Normalized() Spec {
 	if len(out.Volumes) == 0 {
 		out.Volumes = nil
 	}
+	if s.Health != nil {
+		h := *s.Health
+		if h == (HealthCheck{}) {
+			out.Health = nil
+		} else {
+			out.Health = &h
+		}
+	}
 	return out
 }
 
@@ -201,6 +243,14 @@ func (s Spec) Hash() string {
 	}
 	sum := sha256.Sum256(append([]byte("slipway.workload.v1\n"), raw...))
 	return hex.EncodeToString(sum[:])
+}
+
+// HealthTimeout is how long a new container has to pass its health check.
+func (s Spec) HealthTimeout() int {
+	if s.Health != nil && s.Health.TimeoutSeconds > 0 {
+		return s.Health.TimeoutSeconds
+	}
+	return DefaultHealthTimeout
 }
 
 // NormalizeImage adds ":latest" to a reference with neither tag nor digest.
@@ -250,6 +300,9 @@ func (s Spec) Proto() *agentv1.Workload {
 	for _, v := range s.Volumes {
 		w.Volumes = append(w.Volumes, &agentv1.VolumeMount{Name: v.Name, Path: v.Path, ReadOnly: v.ReadOnly})
 	}
+	if h := s.Health; h != nil {
+		w.Health = &agentv1.HealthCheck{Path: h.Path, Port: uint32(h.Port), TimeoutSeconds: uint32(h.TimeoutSeconds)}
+	}
 	return w
 }
 
@@ -282,6 +335,9 @@ func FromProto(w *agentv1.Workload) Spec {
 	}
 	for _, v := range w.GetVolumes() {
 		s.Volumes = append(s.Volumes, Volume{Name: v.GetName(), Path: v.GetPath(), ReadOnly: v.GetReadOnly()})
+	}
+	if h := w.GetHealth(); h != nil {
+		s.Health = &HealthCheck{Path: h.GetPath(), Port: int(h.GetPort()), TimeoutSeconds: int(h.GetTimeoutSeconds())}
 	}
 	return s
 }

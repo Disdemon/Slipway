@@ -113,3 +113,34 @@ func TestProtoRoundTrip(t *testing.T) {
 		t.Fatalf("round trip changed the spec:\n got %+v\nwant %+v", got, s)
 	}
 }
+
+func TestHealthCheck(t *testing.T) {
+	s := valid()
+	s.Health = &HealthCheck{Path: "/healthz", Port: 8080, TimeoutSeconds: 30}
+	if err := s.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if s.HealthTimeout() != 30 || valid().HealthTimeout() != DefaultHealthTimeout {
+		t.Fatalf("timeouts %d, %d", s.HealthTimeout(), valid().HealthTimeout())
+	}
+	if got := FromProto(s.Proto()); got.Hash() != s.Hash() || *got.Health != *s.Health {
+		t.Fatalf("round trip lost the health check: %+v", got.Health)
+	}
+	// A health check changes the spec; an empty one does not.
+	if s.Hash() == valid().Hash() {
+		t.Fatal("health check does not change the hash")
+	}
+	empty := valid()
+	empty.Health = &HealthCheck{}
+	if empty.Hash() != valid().Hash() {
+		t.Fatal("an empty health check changes the hash")
+	}
+	for _, h := range []HealthCheck{
+		{Path: "healthz"}, {Path: "/a b"}, {Port: 70000}, {TimeoutSeconds: -1}, {TimeoutSeconds: 601},
+	} {
+		s.Health = &h
+		if err := s.Validate(); err == nil || !strings.Contains(err.Error(), "health check") {
+			t.Errorf("%+v: err = %v", h, err)
+		}
+	}
+}

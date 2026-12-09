@@ -53,7 +53,16 @@ go run ./cmd/slip ps                           # running, once the image is pull
 go run ./cmd/slip projects create shop         # services live in projects ("default" otherwise)
 go run ./cmd/slip run --name app --image nginx:1.27 --domain app.localhost
 curl -k https://app.localhost/                 # through the node's Caddy edge proxy
+go run ./cmd/slip run --name app --image nginx:1.28 --domain app.localhost   # waits for the health check
+go run ./cmd/slip deploys app                  # deploy history
+go run ./cmd/slip rollback app                 # back to the previous deploy that succeeded
 ```
+
+Every change to a service is a deploy. The new container takes traffic only
+once it passes its health check (`--health-path`, `--health-port`,
+`--health-timeout`, or a sensible default). If it fails, the previous version
+keeps serving and the service rolls back to it. See
+[ADR-006](docs/adr/0006-health-gated-deploys-and-rollback.md).
 
 Each node runs Caddy as its edge proxy on ports 80 and 443 (so services cannot
 publish those), with automatic HTTPS for every `--domain`. Point a domain's DNS
