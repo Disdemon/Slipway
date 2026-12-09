@@ -183,8 +183,29 @@ func (cp *ControlPlane) CreateJoinToken(ctx context.Context, ttl time.Duration, 
 // ErrInvalidArgument marks errors caused by bad input from the caller.
 var ErrInvalidArgument = errors.New("invalid argument")
 
-// ErrNodeNotFound is returned for an unknown node ID.
-var ErrNodeNotFound = state.ErrNotFound
+// ErrNotFound is returned for an unknown node, project or service.
+var ErrNotFound = state.ErrNotFound
+
+// ErrConflict is returned when something already exists, or cannot be
+// removed while others depend on it.
+var ErrConflict = state.ErrConflict
+
+// storeErr turns store errors caused by the caller's input into
+// ErrInvalidArgument.
+func storeErr(err error) error {
+	if errors.Is(err, state.ErrInvalid) {
+		return &invalidArgError{err}
+	}
+	return err
+}
+
+// invalidArgError marks a store error as the caller's fault without
+// changing its message.
+type invalidArgError struct{ err error }
+
+func (e *invalidArgError) Error() string        { return e.err.Error() }
+func (e *invalidArgError) Is(target error) bool { return target == ErrInvalidArgument }
+func (e *invalidArgError) Unwrap() error        { return e.err }
 
 // NodeStatus is a node as the API shows it.
 type NodeStatus struct {
@@ -210,13 +231,23 @@ func (cp *ControlPlane) ListNodes(ctx context.Context) ([]NodeStatus, error) {
 // RemoveNode deletes a node. Its open stream ends and its certificate is
 // refused from then on.
 func (cp *ControlPlane) RemoveNode(ctx context.Context, id string) error {
-	if err := cp.store.DeleteNode(ctx, id); err != nil {
+	change, err := cp.store.DeleteNode(ctx, id)
+	if err != nil {
 		return err
 	}
 	cp.hub.notify(id)
 	cp.reports.forget(id)
-	cp.log.Info("node removed", "node_id", id)
+	cp.notify(change)
+	cp.log.Info("node removed", "node_id", id, "services_moved_to", change.Nodes)
 	return nil
+}
+
+// notify tells the nodes a store change affected to fetch their new desired
+// state.
+func (cp *ControlPlane) notify(change state.Change) {
+	for _, id := range change.Nodes {
+		cp.hub.notify(id)
+	}
 }
 
 // UpdateDesiredState raises a node's desired-state generation and pushes the

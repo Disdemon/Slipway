@@ -6,7 +6,6 @@ import (
 	"errors"
 	"log/slog"
 	"net"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -16,16 +15,16 @@ import (
 	"google.golang.org/grpc/status"
 
 	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
-	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/Slipway/internal/pgtest"
+	"github.com/Disdemon/Slipway/internal/state/statetest"
 )
+
+func TestMain(m *testing.M) { pgtest.Main(m) }
 
 func newControlPlane(t *testing.T, now func() time.Time) *ControlPlane {
 	t.Helper()
 	dir := t.TempDir()
-	store, err := state.OpenFileStore(filepath.Join(dir, "state.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	store := statetest.Open(t)
 	cp, err := New(Config{
 		DataDir:       dir,
 		Hosts:         []string{"127.0.0.1"},

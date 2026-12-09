@@ -139,7 +139,8 @@ func (s *agentService) Enroll(ctx context.Context, req *agentv1.EnrollRequest) (
 		EnrolledAt:   now,
 		Generation:   1,
 	}
-	if err := cp.store.EnrollNode(ctx, tok.ID, tok.Secret, now, node); err != nil {
+	change, err := cp.store.EnrollNode(ctx, tok.ID, tok.Secret, now, node)
+	if err != nil {
 		if errors.Is(err, state.ErrTokenRejected) {
 			cp.log.Warn("enrollment refused", "token_id", tok.ID, "hostname", info.Hostname)
 			return nil, status.Error(codes.Unauthenticated, "join token rejected")
@@ -147,7 +148,9 @@ func (s *agentService) Enroll(ctx context.Context, req *agentv1.EnrollRequest) (
 		cp.log.Error("enroll node", "err", err)
 		return nil, status.Error(codes.Internal, "store node")
 	}
-	cp.log.Info("node enrolled", "node_id", nodeID, "hostname", info.Hostname, "token_id", tok.ID)
+	cp.notify(change)
+	cp.log.Info("node enrolled", "node_id", nodeID, "hostname", info.Hostname, "token_id", tok.ID,
+		"services_placed", len(change.Nodes) > 0)
 
 	return &agentv1.EnrollResponse{
 		NodeId:                nodeID,
@@ -187,7 +190,7 @@ func (s *agentService) WatchDesiredState(req *agentv1.WatchDesiredStateRequest, 
 
 	known := req.GetKnownGeneration()
 	for {
-		node, err := cp.store.GetNode(ctx, nodeID)
+		node, workloads, err := cp.store.NodeWorkloads(ctx, nodeID)
 		if errors.Is(err, state.ErrNotFound) {
 			return status.Error(codes.PermissionDenied, "node has been removed")
 		}
@@ -200,7 +203,7 @@ func (s *agentService) WatchDesiredState(req *agentv1.WatchDesiredStateRequest, 
 				Generation: node.Generation,
 				IssuedAt:   timestamppb.New(cp.now()),
 			}
-			for _, w := range node.Workloads {
+			for _, w := range workloads {
 				doc.Workloads = append(doc.Workloads, w.Proto())
 			}
 			signed, err := desiredstate.Sign(cp.signingKey, doc)

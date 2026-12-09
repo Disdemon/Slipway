@@ -1,0 +1,319 @@
+package main
+
+import (
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"text/tabwriter"
+	"time"
+
+	"github.com/Disdemon/Slipway/internal/workload"
+)
+
+// stringList is a flag that can be given more than once.
+type stringList []string
+
+func (l *stringList) String() string     { return strings.Join(*l, ",") }
+func (l *stringList) Set(v string) error { *l = append(*l, v); return nil }
+
+func runService(c *client, args []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("run", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	fs.Usage = func() {
+		fmt.Fprint(stderr, `Usage: slip run --name NAME --image IMAGE [flags] [-- command args...]
+
+Creates a service, or replaces it if NAME already exists in the project.
+Slipway picks a server for it unless --node pins it to one.
+
+Flags:
+`)
+		fs.PrintDefaults()
+	}
+	project := fs.String("project", "default", "project the service belongs to")
+	node := fs.String("node", "", "pin the service to this server; leave out to let Slipway choose")
+	name := fs.String("name", "", "service name: lowercase letters, digits and dashes")
+	image := fs.String("image", "", "image reference, such as nginx:1.27")
+	var ports, env, volumes stringList
+	fs.Var(&ports, "p", "publish a port, HOST:CONTAINER[/udp] or IP:HOST:CONTAINER (repeatable)")
+	fs.Var(&env, "e", "set an environment variable, KEY=VALUE (repeatable)")
+	fs.Var(&volumes, "v", "mount a named volume, NAME:/path[:ro] (repeatable)")
+	memory := fs.String("memory", "", "memory limit, such as 256m or 1g")
+	cpus := fs.Float64("cpus", 0, "CPU limit in cores, such as 0.5")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if *name == "" || *image == "" {
+		fs.Usage()
+		return errors.New("run needs --name and --image")
+	}
+
+	spec := workload.Spec{Name: *name, Image: *image, Command: fs.Args(), CPUMillis: int64(*cpus * 1000)}
+	for _, p := range ports {
+		port, err := parsePort(p)
+		if err != nil {
+			return err
+		}
+		spec.Ports = append(spec.Ports, port)
+	}
+	for _, e := range env {
+		k, v, ok := strings.Cut(e, "=")
+		if !ok {
+			return fmt.Errorf("-e %q: want KEY=VALUE", e)
+		}
+		if spec.Env == nil {
+			spec.Env = map[string]string{}
+		}
+		spec.Env[k] = v
+	}
+	for _, v := range volumes {
+		vol, err := parseVolume(v)
+		if err != nil {
+			return err
+		}
+		spec.Volumes = append(spec.Volumes, vol)
+	}
+	if *memory != "" {
+		n, err := parseBytes(*memory)
+		if err != nil {
+			return err
+		}
+		spec.MemoryBytes = n
+	}
+	if err := spec.Validate(); err != nil {
+		return err
+	}
+
+	body := struct {
+		workload.Spec
+		PinnedNode string `json:"pinned_node,omitempty"`
+	}{spec, *node}
+	var svc serviceView
+	if err := c.do(http.MethodPut, servicePath(*project, spec.Name), body, &svc); err != nil {
+		return err
+	}
+	if svc.NodeID == "" {
+		fmt.Fprintf(stdout, "%s/%s saved. It will start when a server joins.\n", *project, spec.Name)
+		return nil
+	}
+	fmt.Fprintf(stdout, "%s/%s set on %s. Check progress with: slip ps\n", *project, spec.Name, svc.NodeID)
+	return nil
+}
+
+// serviceView is a service as the API returns it.
+type serviceView struct {
+	Project    string        `json:"project"`
+	Name       string        `json:"name"`
+	Spec       workload.Spec `json:"spec"`
+	PinnedNode string        `json:"pinned_node"`
+	NodeID     string        `json:"node_id"`
+	Status     *struct {
+		State       string `json:"state"`
+		ContainerID string `json:"container_id"`
+		Message     string `json:"message"`
+		Current     bool   `json:"current"`
+	} `json:"status"`
+}
+
+func servicePath(project, name string) string {
+	return "/api/v1/projects/" + url.PathEscape(project) + "/services/" + url.PathEscape(name)
+}
+
+func listServices(c *client, args []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("ps", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	project := fs.String("project", "", "only list this project's services")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	path := "/api/v1/services"
+	if *project != "" {
+		path = "/api/v1/projects/" + url.PathEscape(*project) + "/services"
+	}
+	var resp struct {
+		Services []serviceView `json:"services"`
+	}
+	if err := c.do(http.MethodGet, path, nil, &resp); err != nil {
+		return err
+	}
+	if len(resp.Services) == 0 {
+		fmt.Fprintln(stdout, "No services yet. Start one with: slip run --name web --image nginx:1.27 -p 8080:80")
+		return nil
+	}
+
+	tw := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(tw, "PROJECT\tNAME\tIMAGE\tPORTS\tSERVER\tSTATE\tCONTAINER\tMESSAGE")
+	unplaced := 0
+	for _, s := range resp.Services {
+		state, container, msg := serviceState(s)
+		if s.NodeID == "" {
+			unplaced++
+		}
+		server := s.NodeID
+		if server == "" {
+			server = "-"
+		}
+		if s.PinnedNode != "" {
+			server += " (pinned)"
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", s.Project, s.Name, s.Spec.Image,
+			formatPorts(s.Spec.Ports), server, state, container, msg)
+	}
+	if err := tw.Flush(); err != nil {
+		return err
+	}
+	if unplaced > 0 {
+		fmt.Fprintf(stdout, "\n%d service(s) are waiting for a server. A service with volumes whose server was\n"+
+			"removed waits until you pin it to another one: slip run ... --node <node-id>\n", unplaced)
+	}
+	return nil
+}
+
+// serviceState sums up a service for slip ps.
+func serviceState(s serviceView) (state, container, msg string) {
+	switch {
+	case s.NodeID == "":
+		return "unplaced", "", ""
+	case s.Status == nil:
+		return "pending", "", ""
+	}
+	state = s.Status.State
+	if !s.Status.Current && state != "failed" {
+		state = "updating"
+	}
+	return state, shortID(s.Status.ContainerID), s.Status.Message
+}
+
+func removeService(c *client, args []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("rm", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	project := fs.String("project", "default", "project the service belongs to")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 1 {
+		return errors.New("rm needs exactly one service name")
+	}
+	name := fs.Arg(0)
+	if err := c.do(http.MethodDelete, servicePath(*project, name), nil, nil); err != nil {
+		return err
+	}
+	fmt.Fprintf(stdout, "%s/%s removed. Its volumes are kept on its server.\n", *project, name)
+	return nil
+}
+
+func projectsCommand(c *client, args []string, stdout io.Writer) error {
+	switch {
+	case len(args) == 0:
+		var resp struct {
+			Projects []struct {
+				Name      string    `json:"name"`
+				CreatedAt time.Time `json:"created_at"`
+			} `json:"projects"`
+		}
+		if err := c.do(http.MethodGet, "/api/v1/projects", nil, &resp); err != nil {
+			return err
+		}
+		tw := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
+		fmt.Fprintln(tw, "NAME\tCREATED")
+		for _, p := range resp.Projects {
+			fmt.Fprintf(tw, "%s\t%s\n", p.Name, p.CreatedAt.Local().Format(time.DateTime))
+		}
+		return tw.Flush()
+	case len(args) == 2 && args[0] == "create":
+		if err := c.do(http.MethodPost, "/api/v1/projects", map[string]string{"name": args[1]}, nil); err != nil {
+			return err
+		}
+		fmt.Fprintf(stdout, "Project %s created. Add a service with: slip run --project %s --name web --image nginx:1.27\n", args[1], args[1])
+		return nil
+	case len(args) == 2 && args[0] == "rm":
+		if err := c.do(http.MethodDelete, "/api/v1/projects/"+url.PathEscape(args[1]), nil, nil); err != nil {
+			return err
+		}
+		fmt.Fprintf(stdout, "Project %s removed.\n", args[1])
+		return nil
+	default:
+		return errors.New("usage: slip projects | slip projects create <name> | slip projects rm <name>")
+	}
+}
+
+// parsePort parses HOST:CONTAINER[/udp] or IP:HOST:CONTAINER[/udp].
+func parsePort(s string) (workload.Port, error) {
+	bad := fmt.Errorf("-p %q: want HOST:CONTAINER[/udp] or IP:HOST:CONTAINER[/udp]", s)
+	spec, proto, _ := strings.Cut(s, "/")
+	var p workload.Port
+	if proto != "" {
+		p.Protocol = proto
+	}
+	i := strings.LastIndex(spec, ":")
+	if i < 0 {
+		return p, bad
+	}
+	hostPart, containerPart := spec[:i], spec[i+1:]
+	if j := strings.LastIndex(hostPart, ":"); j >= 0 {
+		p.HostIP = strings.Trim(hostPart[:j], "[]")
+		hostPart = hostPart[j+1:]
+	}
+	var err error
+	if p.HostPort, err = strconv.Atoi(hostPart); err != nil {
+		return p, bad
+	}
+	if p.ContainerPort, err = strconv.Atoi(containerPart); err != nil {
+		return p, bad
+	}
+	return p, nil
+}
+
+// parseVolume parses NAME:/path[:ro].
+func parseVolume(s string) (workload.Volume, error) {
+	parts := strings.Split(s, ":")
+	if len(parts) < 2 || len(parts) > 3 || (len(parts) == 3 && parts[2] != "ro") {
+		return workload.Volume{}, fmt.Errorf("-v %q: want NAME:/path or NAME:/path:ro", s)
+	}
+	return workload.Volume{Name: parts[0], Path: parts[1], ReadOnly: len(parts) == 3}, nil
+}
+
+// parseBytes parses sizes such as 512m, 1g or 1048576.
+func parseBytes(s string) (int64, error) {
+	units := map[string]int64{"k": 1 << 10, "m": 1 << 20, "g": 1 << 30}
+	mult := int64(1)
+	lower := strings.TrimSuffix(strings.ToLower(s), "b")
+	if lower == "" {
+		return 0, fmt.Errorf("--memory %q: want a size such as 256m or 1g", s)
+	}
+	if u, ok := units[lower[len(lower)-1:]]; ok {
+		mult = u
+		lower = lower[:len(lower)-1]
+	}
+	n, err := strconv.ParseInt(lower, 10, 64)
+	if err != nil || n <= 0 {
+		return 0, fmt.Errorf("--memory %q: want a size such as 256m or 1g", s)
+	}
+	return n * mult, nil
+}
+
+func formatPorts(ports []workload.Port) string {
+	var out []string
+	for _, p := range ports {
+		s := strconv.Itoa(p.HostPort) + "->" + strconv.Itoa(p.ContainerPort)
+		if p.HostIP != "" {
+			s = p.HostIP + ":" + s
+		}
+		if p.Protocol == "udp" {
+			s += "/udp"
+		}
+		out = append(out, s)
+	}
+	return strings.Join(out, ", ")
+}
+
+func shortID(id string) string {
+	if len(id) > 12 {
+		return id[:12]
+	}
+	return id
+}

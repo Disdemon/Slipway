@@ -38,19 +38,30 @@ controls you set.
 
 ## Development
 
-Requirements: Go 1.26+, Node 24+, pnpm, Docker.
+Requirements: Go 1.26+, Node 24+, pnpm, and Docker on the nodes.
 
 Run a control plane and join this machine to it as a node:
 
 ```sh
-go run ./cmd/slipd --data-dir ./.dev/slipd     # API on 127.0.0.1:7070, agents on :7443
+go run ./cmd/slipd --dev-postgres --data-dir ./.dev/slipd   # API on 127.0.0.1:7070, agents on :7443
 go run ./cmd/slip token create                 # prints a join command
 go run ./cmd/slip-agent join --server localhost:7443 --token <token> --data-dir ./.dev/agent
 go run ./cmd/slip-agent run --data-dir ./.dev/agent
 go run ./cmd/slip nodes                        # the node shows as connected
 go run ./cmd/slip run --name web --image nginx:1.27 -p 8080:80
 go run ./cmd/slip ps                           # running, once the image is pulled
+go run ./cmd/slip projects create shop         # services live in projects ("default" otherwise)
 ```
+
+slipd keeps its state in Postgres 15 or later. `--dev-postgres` runs a private
+one inside the data directory (downloaded on first use); to use your own, pass
+`--database-url postgres://...` instead; `make dev-db` starts one at
+`postgres://slipway:slipway@127.0.0.1:5432/slipway?sslmode=disable`. slipd applies database migrations when it starts;
+`slipd migrate status|up|down [n]` manages them by hand.
+
+`go test ./...` starts its own throwaway Postgres too, so it needs no setup. Set
+`SLIPWAY_TEST_DATABASE_URL` to run the tests against a server of your own
+instead; each test creates and drops its own database there.
 
 The agent needs Docker 25 or later on the node (it uses the Unix socket, or
 `DOCKER_HOST=tcp://...`). Set `SLIPWAY_DOCKER_TESTS=1` to also run the tests

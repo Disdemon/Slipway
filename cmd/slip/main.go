@@ -27,16 +27,19 @@ Commands:
   token create [--ttl 1h] [--uses 1]   Create a token for adding a server
   nodes                                List servers and whether they are connected
   nodes remove <node-id>               Remove a server from the cluster
+  projects                             List projects
+  projects create <name>               Create a project
+  projects rm <name>                   Remove an empty project
   run --name N --image I [flags] [-- command...]
-                                       Run a container on a server (see slip run -h)
-  ps                                   List workloads and their status
-  rm <name>                            Stop and remove a workload
+                                       Create or update a service (see slip run -h)
+  ps [--project P]                     List services, where they run and their status
+  rm [--project P] <name>              Stop and remove a service
   version                              Print the CLI version
   help                                 Show this help
 
 The server defaults to $SLIP_SERVER, or http://127.0.0.1:7070.
-run, ps and rm take --node <node-id>, which may be left out when the cluster
-has a single server.
+run and rm work in the "default" project unless given --project. Slipway
+picks a server for each service; run --node <node-id> pins it to one.
 `
 
 func main() {
@@ -76,11 +79,13 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case args[0] == "nodes" && len(args) == 3 && args[1] == "remove":
 		err = nodesRemove(c, args[2], stdout)
 	case args[0] == "run":
-		err = runWorkload(c, args[1:], stdout, stderr)
+		err = runService(c, args[1:], stdout, stderr)
 	case args[0] == "ps":
-		err = listWorkloads(c, args[1:], stdout, stderr)
+		err = listServices(c, args[1:], stdout, stderr)
 	case args[0] == "rm":
-		err = removeWorkload(c, args[1:], stdout, stderr)
+		err = removeService(c, args[1:], stdout, stderr)
+	case args[0] == "projects":
+		err = projectsCommand(c, args[1:], stdout)
 	default:
 		fmt.Fprintf(stderr, "slip: unknown command %q\n\n%s", strings.Join(args, " "), usage)
 		return 2
