@@ -2,6 +2,7 @@ package reconcile
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -26,6 +27,7 @@ type fakeRuntime struct {
 	// failStart makes StartContainer fail for containers of these images.
 	failStart map[string]bool
 	failPull  bool
+	networks  map[string]bool
 }
 
 type fakeContainer struct {
@@ -34,7 +36,7 @@ type fakeContainer struct {
 }
 
 func newFakeRuntime() *fakeRuntime {
-	return &fakeRuntime{containers: map[string]*fakeContainer{}, images: map[string]bool{}, failStart: map[string]bool{}}
+	return &fakeRuntime{containers: map[string]*fakeContainer{}, images: map[string]bool{}, failStart: map[string]bool{}, networks: map[string]bool{}}
 }
 
 func (f *fakeRuntime) record(format string, args ...any) {
@@ -87,7 +89,35 @@ func (f *fakeRuntime) CreateContainer(_ context.Context, name string, cfg docker
 		Container: docker.Container{ID: id, Names: []string{"/" + name}, Image: cfg.Image, State: "created", Labels: cfg.Labels},
 		cfg:       cfg,
 	}
+	if n := cfg.HostConfig.NetworkMode; n != "" {
+		if !f.networks[n] {
+			return "", fmt.Errorf("network %s not found", n)
+		}
+		f.containers[id].NetworkSettings.Networks = map[string]json.RawMessage{n: nil}
+	}
 	return id, nil
+}
+
+func (f *fakeRuntime) EnsureNetwork(_ context.Context, name string, _ map[string]string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !f.networks[name] {
+		f.record("create network %s", name)
+		f.networks[name] = true
+	}
+	return nil
+}
+
+func (f *fakeRuntime) ConnectNetwork(_ context.Context, network, id string, aliases []string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.record("connect %s %s as %s", id, network, strings.Join(aliases, ","))
+	c := f.containers[id]
+	if c.NetworkSettings.Networks == nil {
+		c.NetworkSettings.Networks = map[string]json.RawMessage{}
+	}
+	c.NetworkSettings.Networks[network] = nil
+	return nil
 }
 
 func (f *fakeRuntime) StartContainer(_ context.Context, id string) error {
@@ -401,5 +431,38 @@ func TestDockerUnreachableReportedPerWorkload(t *testing.T) {
 	st := h.status.GetWorkloads()[0]
 	if st.GetState() != agentv1.WorkloadState_WORKLOAD_STATE_FAILED || !strings.Contains(st.GetMessage(), "docker.sock") {
 		t.Fatalf("status = %v", st)
+	}
+}
+
+func TestWorkloadsJoinTheProxyNetwork(t *testing.T) {
+	h := newHarness()
+	// A container from before workloads joined the network.
+	h.set(1, web("nginx:1.27"))
+	if err := h.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	h.rt.takeCalls()
+
+	h.w.Network = "slipway"
+	if err := h.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	assertCalls(t, h.rt.takeCalls(), "create network slipway", "connect c01 slipway as web")
+	if err := h.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	assertCalls(t, h.rt.takeCalls()) // already attached: nothing to do
+
+	// New containers join at creation, under the workload name.
+	h.set(2, web("nginx:1.28"))
+	if err := h.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range h.rt.containers {
+		cfg := c.cfg
+		if cfg.HostConfig.NetworkMode != "slipway" || cfg.NetworkingConfig == nil ||
+			!slices.Equal(cfg.NetworkingConfig.EndpointsConfig["slipway"].Aliases, []string{"web"}) {
+			t.Fatalf("new container networking = %+v / %+v", cfg.HostConfig.NetworkMode, cfg.NetworkingConfig)
+		}
 	}
 }

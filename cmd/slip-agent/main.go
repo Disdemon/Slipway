@@ -14,15 +14,17 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"sync"
 	"syscall"
 	"time"
+
+	"google.golang.org/protobuf/proto"
 
 	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
 	"github.com/Disdemon/Slipway/internal/agent"
 	"github.com/Disdemon/Slipway/internal/docker"
 	"github.com/Disdemon/Slipway/internal/reconcile"
 	"github.com/Disdemon/Slipway/internal/version"
-	"github.com/Disdemon/Slipway/internal/workload"
 )
 
 const usage = `slip-agent runs on each server and keeps it in step with slipd.
@@ -96,6 +98,7 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 	fs := flag.NewFlagSet("run", flag.ContinueOnError)
 	dataDir := fs.String("data-dir", defaultDataDir(), "directory for the node identity and state cache")
 	interval := fs.Duration("interval", reconcile.DefaultInterval, "time between reconcile passes")
+	proxyImage := fs.String("proxy-image", reconcile.DefaultProxyImage, "image of the Caddy edge proxy")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -117,30 +120,70 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 
 	// The reconcile loop runs from the cached state whether or not slipd is
 	// reachable, and straight away when a new state arrives.
+	desired := func() reconcile.Desired { return reconcile.DesiredFrom(a.Current()) }
+	status := &statusMerger{send: a.SetStatus}
 	workloads := &reconcile.Workloads{
-		Runtime: dockerClient,
-		NodeID:  a.NodeID(),
-		Desired: func() reconcile.Desired {
-			ds := a.Current()
-			if ds == nil {
-				return reconcile.Desired{}
-			}
-			d := reconcile.Desired{Known: true, Generation: ds.GetGeneration()}
-			for _, w := range ds.GetWorkloads() {
-				d.Workloads = append(d.Workloads, workload.FromProto(w))
-			}
-			return d
-		},
-		OnStatus:    a.SetStatus,
+		Runtime:     dockerClient,
+		NodeID:      a.NodeID(),
+		Desired:     desired,
+		Network:     reconcile.DefaultProxyNetwork,
+		OnStatus:    status.setWorkloads,
 		Log:         logger,
 		StopTimeout: 10 * time.Second,
 		PullTimeout: 15 * time.Minute,
 	}
-	go reconcile.RunTriggered(ctx, *interval, a.Updates(), workloads, func(err error) {
+	edge := &reconcile.Proxy{
+		Runtime:     dockerClient,
+		NodeID:      a.NodeID(),
+		Desired:     desired,
+		Dir:         filepath.Join(*dataDir, "proxy"),
+		Image:       *proxyImage,
+		OnStatus:    status.setProxy,
+		Log:         logger,
+		PullTimeout: 15 * time.Minute,
+	}
+	// Workloads first, so a new service's container exists before the proxy
+	// routes to it. The proxy pass runs even if a workload failed.
+	pass := reconcile.ReconcilerFunc(func(ctx context.Context) error {
+		return errors.Join(workloads.Reconcile(ctx), edge.Reconcile(ctx))
+	})
+	go reconcile.RunTriggered(ctx, *interval, a.Updates(), pass, func(err error) {
 		logger.Warn("reconcile pass failed", "err", err)
 	})
 
 	return a.Run(ctx)
+}
+
+// statusMerger combines the workload and proxy reconcilers' reports into
+// the one status the agent sends.
+type statusMerger struct {
+	mu        sync.Mutex
+	workloads *agentv1.ReportStatusRequest
+	proxy     *agentv1.ProxyStatus
+	send      func(*agentv1.ReportStatusRequest)
+}
+
+func (m *statusMerger) setWorkloads(r *agentv1.ReportStatusRequest) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.workloads = r
+	m.push()
+}
+
+func (m *statusMerger) setProxy(p *agentv1.ProxyStatus) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.proxy = p
+	m.push()
+}
+
+func (m *statusMerger) push() {
+	merged := &agentv1.ReportStatusRequest{}
+	if m.workloads != nil {
+		merged = proto.Clone(m.workloads).(*agentv1.ReportStatusRequest)
+	}
+	merged.Proxy = m.proxy
+	m.send(merged)
 }
 
 func nodeInfo() *agentv1.NodeInfo {

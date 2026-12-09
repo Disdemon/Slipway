@@ -29,6 +29,7 @@ type config struct {
 	agentAddr string
 	dataDir   string
 	advertise []string
+	acmeEmail string
 	db        dbConfig
 }
 
@@ -48,6 +49,7 @@ func main() {
 	flag.StringVar(&cfg.agentAddr, "agent-addr", envOr("SLIPD_AGENT_ADDR", ":7443"), "address agents connect to (env SLIPD_AGENT_ADDR)")
 	flag.StringVar(&cfg.dataDir, "data-dir", envOr("SLIPD_DATA_DIR", defaultDataDir()), "directory for state, the cluster CA and signing keys (env SLIPD_DATA_DIR)")
 	flag.StringVar(&advertise, "advertise", os.Getenv("SLIPD_ADVERTISE"), "comma-separated host names or IPs agents use to reach slipd; the first goes into join commands (env SLIPD_ADVERTISE)")
+	flag.StringVar(&cfg.acmeEmail, "acme-email", os.Getenv("SLIPD_ACME_EMAIL"), "contact address for the certificate authorities that issue HTTPS certificates; recommended (env SLIPD_ACME_EMAIL)")
 	cfg.db.register(flag.CommandLine)
 	flag.Usage = func() {
 		fmt.Fprintln(flag.CommandLine.Output(), "usage: slipd [flags]\n       slipd migrate [flags] status | up | down [n]")
@@ -104,6 +106,7 @@ func run(cfg config, logger *slog.Logger) error {
 		DataDir:       cfg.dataDir,
 		Hosts:         cfg.advertise,
 		AgentEndpoint: net.JoinHostPort(cfg.advertise[0], agentPort),
+		ACMEEmail:     cfg.acmeEmail,
 		Logger:        logger,
 	}, store)
 	if err != nil {

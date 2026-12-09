@@ -19,6 +19,7 @@ import (
 	"github.com/Disdemon/Slipway/internal/controlplane"
 	"github.com/Disdemon/Slipway/internal/jointoken"
 	"github.com/Disdemon/Slipway/internal/pgtest"
+	"github.com/Disdemon/Slipway/internal/state"
 	"github.com/Disdemon/Slipway/internal/state/statetest"
 	"github.com/Disdemon/Slipway/internal/workload"
 )
@@ -294,7 +295,9 @@ func TestServicesFlowToAgentAndStatusFlowsBack(t *testing.T) {
 	waitForGeneration(t, a, 1)
 
 	spec := workload.Spec{Name: "web", Image: "nginx:1.27", Env: map[string]string{"MODE": "prod"}}
-	svc, err := c.cp.PutService(context.Background(), "default", spec, "")
+	svc, err := c.cp.PutService(context.Background(), "default", spec, state.ServiceOptions{
+		Domains: []state.Domain{{Host: "web.example.com", Port: 8080}},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -308,6 +311,10 @@ func TestServicesFlowToAgentAndStatusFlowsBack(t *testing.T) {
 	if len(got) != 1 || got[0].GetName() != "default-web" || workload.FromProto(got[0]).Hash() != want.Hash() {
 		t.Fatalf("agent received %v", got)
 	}
+	routes := a.Current().GetRoutes()
+	if len(routes) != 1 || routes[0].GetDomain() != "web.example.com" || routes[0].GetWorkload() != "default-web" || routes[0].GetPort() != 8080 {
+		t.Fatalf("agent received routes %v", routes)
+	}
 
 	// What the reconciler would report after starting the container.
 	a.SetStatus(&agentv1.ReportStatusRequest{Generation: gen, Workloads: []*agentv1.WorkloadStatus{{
@@ -315,7 +322,7 @@ func TestServicesFlowToAgentAndStatusFlowsBack(t *testing.T) {
 		State:       agentv1.WorkloadState_WORKLOAD_STATE_RUNNING,
 		ContainerId: "abc123",
 		SpecHash:    want.Hash(),
-	}}})
+	}}, Proxy: &agentv1.ProxyStatus{State: agentv1.WorkloadState_WORKLOAD_STATE_RUNNING}})
 	deadline := time.Now().Add(10 * time.Second)
 	for {
 		services, err := c.cp.ListServices(context.Background(), "default")
@@ -326,6 +333,9 @@ func TestServicesFlowToAgentAndStatusFlowsBack(t *testing.T) {
 			if st.State != "running" || st.ContainerID != "abc123" || !st.Current {
 				t.Fatalf("status = %+v", st)
 			}
+			if p := c.proxyStatus(t, id.NodeID); p == nil || p.State != "running" {
+				t.Fatalf("proxy status = %+v", p)
+			}
 			break
 		}
 		if time.Now().After(deadline) {
@@ -335,7 +345,7 @@ func TestServicesFlowToAgentAndStatusFlowsBack(t *testing.T) {
 	}
 
 	// Invalid services are refused by the control plane.
-	_, err = c.cp.PutService(context.Background(), "default", workload.Spec{Name: "Bad Name", Image: "x"}, "")
+	_, err = c.cp.PutService(context.Background(), "default", workload.Spec{Name: "Bad Name", Image: "x"}, state.ServiceOptions{})
 	if !errors.Is(err, controlplane.ErrInvalidArgument) {
 		t.Fatalf("invalid service: err = %v", err)
 	}
@@ -348,6 +358,21 @@ func TestServicesFlowToAgentAndStatusFlowsBack(t *testing.T) {
 	if n := len(a.Current().GetWorkloads()); n != 0 {
 		t.Fatalf("agent still has %d workloads", n)
 	}
+}
+
+// proxyStatus returns what a node last reported about its edge proxy.
+func (c *cluster) proxyStatus(t *testing.T, nodeID string) *controlplane.ProxyStatus {
+	t.Helper()
+	nodes, err := c.cp.ListNodes(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range nodes {
+		if n.ID == nodeID {
+			return n.Proxy
+		}
+	}
+	return nil
 }
 
 // generation returns a node's current desired-state generation.

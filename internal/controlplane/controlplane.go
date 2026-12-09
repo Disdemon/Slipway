@@ -47,7 +47,10 @@ type Config struct {
 	Hosts []string
 	// AgentEndpoint is the host:port agents dial, as shown in join commands.
 	AgentEndpoint string
-	Logger        *slog.Logger
+	// ACMEEmail is given to the certificate authority by every node's edge
+	// proxy. A change reaches a node with its next desired-state change.
+	ACMEEmail string
+	Logger    *slog.Logger
 	// Now returns the current time. Tests set it; nil means time.Now.
 	Now func() time.Time
 }
@@ -60,6 +63,7 @@ type ControlPlane struct {
 	signingKey    ed25519.PrivateKey
 	hosts         []string
 	agentEndpoint string
+	acmeEmail     string
 	log           *slog.Logger
 	now           func() time.Time
 	hub           *hub
@@ -95,6 +99,7 @@ func New(cfg Config, store state.Store) (*ControlPlane, error) {
 		signingKey:    key,
 		hosts:         cfg.Hosts,
 		agentEndpoint: cfg.AgentEndpoint,
+		acmeEmail:     cfg.ACMEEmail,
 		log:           cfg.Logger,
 		now:           cfg.Now,
 		hub:           newHub(),
@@ -212,6 +217,14 @@ type NodeStatus struct {
 	state.Node
 	Connected bool       `json:"connected"`
 	LastSeen  *time.Time `json:"last_seen,omitempty"`
+	// Proxy is what the node last reported about its edge proxy.
+	Proxy *ProxyStatus `json:"proxy,omitempty"`
+}
+
+// ProxyStatus is the state of a node's edge proxy.
+type ProxyStatus struct {
+	State   string `json:"state"` // starting, running, stopped, failed
+	Message string `json:"message,omitempty"`
 }
 
 // ListNodes returns every node with its connection status.
@@ -223,7 +236,7 @@ func (cp *ControlPlane) ListNodes(ctx context.Context) ([]NodeStatus, error) {
 	out := make([]NodeStatus, len(nodes))
 	for i, n := range nodes {
 		connected, lastSeen := cp.hub.status(n.ID)
-		out[i] = NodeStatus{Node: n, Connected: connected, LastSeen: lastSeen}
+		out[i] = NodeStatus{Node: n, Connected: connected, LastSeen: lastSeen, Proxy: cp.reports.proxy(n.ID)}
 	}
 	return out, nil
 }

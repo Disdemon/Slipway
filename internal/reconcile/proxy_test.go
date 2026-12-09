@@ -1,0 +1,225 @@
+package reconcile
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
+)
+
+// fakeLoader stands in for Caddy's admin API.
+type fakeLoader struct {
+	mu      sync.Mutex
+	configs [][]byte
+	// failures makes the next calls fail, like a socket that is not open yet.
+	failures int
+	refuse   bool
+}
+
+func (f *fakeLoader) Load(_ context.Context, config []byte) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.failures > 0 {
+		f.failures--
+		return errors.New("dial unix admin.sock: no such file or directory")
+	}
+	if f.refuse {
+		return errors.New("caddy refused the configuration")
+	}
+	f.configs = append(f.configs, bytes.Clone(config))
+	return nil
+}
+
+func (f *fakeLoader) loads() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.configs)
+}
+
+func (f *fakeLoader) last() string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.configs) == 0 {
+		return ""
+	}
+	return string(f.configs[len(f.configs)-1])
+}
+
+type proxyHarness struct {
+	rt      *fakeRuntime
+	loader  *fakeLoader
+	p       *Proxy
+	desired Desired
+	status  *agentv1.ProxyStatus
+}
+
+func newProxyHarness(t *testing.T) *proxyHarness {
+	h := &proxyHarness{rt: newFakeRuntime(), loader: &fakeLoader{}}
+	h.p = &Proxy{
+		Runtime:     h.rt,
+		NodeID:      "node-1",
+		Desired:     func() Desired { return h.desired },
+		Dir:         t.TempDir(),
+		Admin:       h.loader,
+		OnStatus:    func(st *agentv1.ProxyStatus) { h.status = st },
+		Log:         slog.New(slog.DiscardHandler),
+		LoadTimeout: 2 * time.Second,
+	}
+	return h
+}
+
+func (h *proxyHarness) route(domains ...string) {
+	h.desired = Desired{Known: true, Generation: 1}
+	for _, d := range domains {
+		h.desired.Routes = append(h.desired.Routes, &agentv1.Route{Domain: d, Workload: "default-web", Port: 8080})
+	}
+}
+
+func (h *proxyHarness) pass(t *testing.T) error {
+	t.Helper()
+	return h.p.Reconcile(context.Background())
+}
+
+func TestProxyNothingWithoutDesiredState(t *testing.T) {
+	h := newProxyHarness(t)
+	if err := h.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	assertCalls(t, h.rt.takeCalls())
+	if h.status != nil {
+		t.Fatalf("status = %v", h.status)
+	}
+}
+
+func TestProxyStartsAndLoadsRoutes(t *testing.T) {
+	h := newProxyHarness(t)
+	h.route("www.example.com")
+	if err := h.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	assertCalls(t, h.rt.takeCalls(),
+		"create network slipway",
+		"pull "+DefaultProxyImage,
+		"create c01 slipway-proxy",
+		"start c01",
+	)
+	if h.status.GetState() != agentv1.WorkloadState_WORKLOAD_STATE_RUNNING {
+		t.Fatalf("status = %v", h.status)
+	}
+	cfg := h.rt.containers["c01"].cfg
+	if cfg.Labels[LabelProxy] != "node-1" || cfg.Labels[LabelNode] != "" {
+		t.Fatalf("labels = %v; the workload reconciler must not see the proxy", cfg.Labels)
+	}
+	if cfg.HostConfig.PortBindings["443/udp"][0].HostPort != "443" || cfg.HostConfig.PortBindings["80/tcp"][0].HostPort != "80" {
+		t.Fatalf("ports = %v", cfg.HostConfig.PortBindings)
+	}
+	if m := cfg.HostConfig.Mounts; len(m) != 2 || m[0].Source != DefaultProxyVolume || m[1].Source != h.p.Dir || m[1].Type != "bind" {
+		t.Fatalf("mounts = %+v", m)
+	}
+
+	if !strings.Contains(h.loader.last(), `"dial": "default-web:8080"`) {
+		t.Fatalf("loaded config lacks the route:\n%s", h.loader.last())
+	}
+	file, err := os.ReadFile(filepath.Join(h.p.Dir, "caddy.json"))
+	if err != nil || string(file) != h.loader.last() {
+		t.Fatalf("caddy.json differs from the loaded config (%v)", err)
+	}
+
+	// Nothing changed: nothing happens, not even a reload.
+	if err := h.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	assertCalls(t, h.rt.takeCalls())
+	if h.loader.loads() != 1 {
+		t.Fatalf("reloaded an unchanged config: %d loads", h.loader.loads())
+	}
+}
+
+func TestProxyRouteChangeOnlyReloads(t *testing.T) {
+	h := newProxyHarness(t)
+	h.route("www.example.com")
+	if err := h.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	h.rt.takeCalls()
+	h.route("www.example.com", "api.example.com")
+	if err := h.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	assertCalls(t, h.rt.takeCalls()) // no container changes
+	if h.loader.loads() != 2 || !strings.Contains(h.loader.last(), "api.example.com") {
+		t.Fatalf("loads = %d, last:\n%s", h.loader.loads(), h.loader.last())
+	}
+}
+
+func TestProxyRestartedAndReplaced(t *testing.T) {
+	h := newProxyHarness(t)
+	h.route("www.example.com")
+	if err := h.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	h.rt.takeCalls()
+
+	// Stopped by someone: started again, and the config is loaded into it,
+	// waiting for its socket to open.
+	h.rt.containers["c01"].State = "exited"
+	h.loader.failures = 2
+	if err := h.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	assertCalls(t, h.rt.takeCalls(), "start c01")
+	if h.loader.loads() != 2 {
+		t.Fatalf("loads = %d, want a reload into the restarted proxy", h.loader.loads())
+	}
+
+	// A new image replaces the container, removing the old one first since
+	// it holds ports 80 and 443. Its certificates live on in the volume.
+	h.p.Image = "caddy:2.11.0"
+	if err := h.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	assertCalls(t, h.rt.takeCalls(), "remove c01", "pull caddy:2.11.0", "create c02 slipway-proxy", "start c02")
+}
+
+func TestProxyFailureIsReported(t *testing.T) {
+	h := newProxyHarness(t)
+	h.route("www.example.com")
+	h.loader.refuse = true
+	if err := h.pass(t); err == nil {
+		t.Fatal("pass succeeded")
+	}
+	if h.status.GetState() != agentv1.WorkloadState_WORKLOAD_STATE_FAILED || !strings.Contains(h.status.GetMessage(), "refused") {
+		t.Fatalf("status = %v", h.status)
+	}
+	// The next pass retries.
+	h.loader.refuse = false
+	if err := h.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	if h.status.GetState() != agentv1.WorkloadState_WORKLOAD_STATE_RUNNING || h.loader.loads() != 1 {
+		t.Fatalf("status = %v, loads = %d", h.status, h.loader.loads())
+	}
+}
+
+func TestDesiredFrom(t *testing.T) {
+	if DesiredFrom(nil).Known {
+		t.Fatal("nil document is known")
+	}
+	d := DesiredFrom(&agentv1.DesiredState{
+		Generation: 3,
+		Workloads:  []*agentv1.Workload{{Name: "default-web", Image: "nginx"}},
+		Routes:     []*agentv1.Route{{Domain: "www.example.com", Workload: "default-web", Port: 80}},
+		Proxy:      &agentv1.ProxySettings{AcmeEmail: "ops@example.com"},
+	})
+	if !d.Known || d.Generation != 3 || len(d.Workloads) != 1 || len(d.Routes) != 1 || d.ACMEEmail != "ops@example.com" {
+		t.Fatalf("desired = %+v", d)
+	}
+}

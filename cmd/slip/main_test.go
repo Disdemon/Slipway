@@ -103,3 +103,22 @@ func TestServiceState(t *testing.T) {
 		}
 	}
 }
+
+func TestParseDomain(t *testing.T) {
+	for in, want := range map[string]domain{
+		"app.example.com":      {Host: "app.example.com"},
+		"App.Example.com:8080": {Host: "app.example.com", Port: 8080},
+	} {
+		if got, err := parseDomain(in); err != nil || got != want {
+			t.Errorf("parseDomain(%q) = %+v, %v; want %+v", in, got, err, want)
+		}
+	}
+	for _, bad := range []string{"", ":80", "app.example.com:http", "app.example.com:0", "https://app.example.com"} {
+		if _, err := parseDomain(bad); err == nil {
+			t.Errorf("parseDomain(%q) accepted", bad)
+		}
+	}
+	if got := formatDomains([]domain{{Host: "a.example.com", Port: 80}, {Host: "b.example.com", Port: 8080}}); got != "a.example.com, b.example.com->8080" {
+		t.Errorf("formatDomains = %q", got)
+	}
+}

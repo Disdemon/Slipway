@@ -86,8 +86,27 @@ message DesiredState {
   // they hold.
   uint64 generation = 2;
   google.protobuf.Timestamp issued_at = 3;
-  // Containers the node should run. Routes and mesh peers come later.
+  // Containers the node should run.
   repeated Workload workloads = 4;
+  // Domains the node's edge proxy serves. Mesh peers come later.
+  repeated Route routes = 5;
+  ProxySettings proxy = 6;
+}
+
+// Route sends HTTPS traffic for one domain to a workload on the node.
+message Route {
+  // Lowercase host name, without a port.
+  string domain = 1;
+  // Name of the workload that serves it.
+  string workload = 2;
+  // Container port the workload listens on.
+  uint32 port = 3;
+}
+
+// ProxySettings are cluster-wide settings for the edge proxy.
+message ProxySettings {
+  // Contact address given to the ACME certificate authority. Optional.
+  string acme_email = 1;
 }
 
 // Workload is one container the node should run.
@@ -134,6 +153,15 @@ message ReportStatusRequest {
   // Generation of the desired state this report was computed against.
   uint64 generation = 1;
   repeated WorkloadStatus workloads = 2;
+  ProxyStatus proxy = 3;
+}
+
+// ProxyStatus is the state of the node's edge proxy.
+message ProxyStatus {
+  // Uses the workload states: starting, running, stopped or failed.
+  WorkloadState state = 1;
+  // The last error, when state is WORKLOAD_STATE_FAILED.
+  string message = 2;
 }
 
 message ReportStatusResponse {}

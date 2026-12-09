@@ -28,7 +28,10 @@ func runService(c *client, args []string, stdout, stderr io.Writer) error {
 		fmt.Fprint(stderr, `Usage: slip run --name NAME --image IMAGE [flags] [-- command args...]
 
 Creates a service, or replaces it if NAME already exists in the project.
-Slipway picks a server for it unless --node pins it to one.
+Slipway picks a server for it unless --node pins it to one. Each --domain
+serves the service over HTTPS through the server's edge proxy; point the
+domain's DNS at that server. The flags describe the whole service: leaving
+out --node or --domain removes an earlier pin or domains.
 
 Flags:
 `)
@@ -38,7 +41,8 @@ Flags:
 	node := fs.String("node", "", "pin the service to this server; leave out to let Slipway choose")
 	name := fs.String("name", "", "service name: lowercase letters, digits and dashes")
 	image := fs.String("image", "", "image reference, such as nginx:1.27")
-	var ports, env, volumes stringList
+	var ports, env, volumes, domains stringList
+	fs.Var(&domains, "domain", "serve the service at a domain over HTTPS, HOST or HOST:CONTAINER_PORT; the port defaults to 80 (repeatable)")
 	fs.Var(&ports, "p", "publish a port, HOST:CONTAINER[/udp] or IP:HOST:CONTAINER (repeatable)")
 	fs.Var(&env, "e", "set an environment variable, KEY=VALUE (repeatable)")
 	fs.Var(&volumes, "v", "mount a named volume, NAME:/path[:ro] (repeatable)")
@@ -90,8 +94,16 @@ Flags:
 
 	body := struct {
 		workload.Spec
-		PinnedNode string `json:"pinned_node,omitempty"`
-	}{spec, *node}
+		PinnedNode string   `json:"pinned_node,omitempty"`
+		Domains    []domain `json:"domains,omitempty"`
+	}{Spec: spec, PinnedNode: *node}
+	for _, d := range domains {
+		dom, err := parseDomain(d)
+		if err != nil {
+			return err
+		}
+		body.Domains = append(body.Domains, dom)
+	}
 	var svc serviceView
 	if err := c.do(http.MethodPut, servicePath(*project, spec.Name), body, &svc); err != nil {
 		return err
@@ -101,7 +113,44 @@ Flags:
 		return nil
 	}
 	fmt.Fprintf(stdout, "%s/%s set on %s. Check progress with: slip ps\n", *project, spec.Name, svc.NodeID)
+	for _, d := range svc.Domains {
+		fmt.Fprintf(stdout, "  https://%s -> port %d (point its DNS at %s)\n", d.Host, d.Port, svc.NodeID)
+	}
 	return nil
+}
+
+// domain is a service domain as the API takes and returns it.
+type domain struct {
+	Host string `json:"host"`
+	Port int    `json:"port,omitempty"`
+}
+
+// parseDomain parses HOST or HOST:PORT. The server validates the host.
+func parseDomain(s string) (domain, error) {
+	host, port, found := strings.Cut(s, ":")
+	d := domain{Host: strings.ToLower(strings.TrimSpace(host))}
+	if d.Host == "" || strings.Contains(s, "/") {
+		return d, fmt.Errorf("--domain %q: want HOST or HOST:CONTAINER_PORT, such as app.example.com:8080", s)
+	}
+	if found {
+		n, err := strconv.Atoi(port)
+		if err != nil || n < 1 || n > 65535 {
+			return d, fmt.Errorf("--domain %q: %q is not a port", s, port)
+		}
+		d.Port = n
+	}
+	return d, nil
+}
+
+func formatDomains(ds []domain) string {
+	out := make([]string, len(ds))
+	for i, d := range ds {
+		out[i] = d.Host
+		if d.Port != 80 {
+			out[i] += "->" + strconv.Itoa(d.Port)
+		}
+	}
+	return strings.Join(out, ", ")
 }
 
 // serviceView is a service as the API returns it.
@@ -111,6 +160,7 @@ type serviceView struct {
 	Spec       workload.Spec `json:"spec"`
 	PinnedNode string        `json:"pinned_node"`
 	NodeID     string        `json:"node_id"`
+	Domains    []domain      `json:"domains"`
 	Status     *struct {
 		State       string `json:"state"`
 		ContainerID string `json:"container_id"`
@@ -146,7 +196,7 @@ func listServices(c *client, args []string, stdout, stderr io.Writer) error {
 	}
 
 	tw := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "PROJECT\tNAME\tIMAGE\tPORTS\tSERVER\tSTATE\tCONTAINER\tMESSAGE")
+	fmt.Fprintln(tw, "PROJECT\tNAME\tIMAGE\tDOMAINS\tPORTS\tSERVER\tSTATE\tCONTAINER\tMESSAGE")
 	unplaced := 0
 	for _, s := range resp.Services {
 		state, container, msg := serviceState(s)
@@ -160,8 +210,8 @@ func listServices(c *client, args []string, stdout, stderr io.Writer) error {
 		if s.PinnedNode != "" {
 			server += " (pinned)"
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", s.Project, s.Name, s.Spec.Image,
-			formatPorts(s.Spec.Ports), server, state, container, msg)
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", s.Project, s.Name, s.Spec.Image,
+			formatDomains(s.Domains), formatPorts(s.Spec.Ports), server, state, container, msg)
 	}
 	if err := tw.Flush(); err != nil {
 		return err

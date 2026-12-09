@@ -51,7 +51,15 @@ go run ./cmd/slip nodes                        # the node shows as connected
 go run ./cmd/slip run --name web --image nginx:1.27 -p 8080:80
 go run ./cmd/slip ps                           # running, once the image is pulled
 go run ./cmd/slip projects create shop         # services live in projects ("default" otherwise)
+go run ./cmd/slip run --name app --image nginx:1.27 --domain app.localhost
+curl -k https://app.localhost/                 # through the node's Caddy edge proxy
 ```
+
+Each node runs Caddy as its edge proxy on ports 80 and 443 (so services cannot
+publish those), with automatic HTTPS for every `--domain`. Point a domain's DNS
+at the node that runs the service; `slip ps` shows which one. Pass
+`slipd --acme-email you@example.com` so the certificate authority can reach
+you. Names under `.localhost` get certificates from Caddy's own CA.
 
 slipd keeps its state in Postgres 15 or later. `--dev-postgres` runs a private
 one inside the data directory (downloaded on first use); to use your own, pass

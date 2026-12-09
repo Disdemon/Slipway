@@ -46,6 +46,34 @@ func (r *reports) workloads(nodeID string) map[string]*agentv1.WorkloadStatus {
 	return out
 }
 
+// proxy returns what a node last reported about its edge proxy.
+func (r *reports) proxy(nodeID string) *ProxyStatus {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	p := r.byID[nodeID].req.GetProxy()
+	if p == nil {
+		return nil
+	}
+	return &ProxyStatus{State: stateName(p.GetState()), Message: p.GetMessage()}
+}
+
+// desiredState builds a node's desired state from the services placed on it.
+func desiredState(node state.Node, services []state.Service, acmeEmail string) *agentv1.DesiredState {
+	doc := &agentv1.DesiredState{
+		NodeId:     node.ID,
+		Generation: node.Generation,
+		Proxy:      &agentv1.ProxySettings{AcmeEmail: acmeEmail},
+	}
+	for _, svc := range services {
+		w := svc.Workload()
+		doc.Workloads = append(doc.Workloads, w.Proto())
+		for _, d := range svc.Domains {
+			doc.Routes = append(doc.Routes, &agentv1.Route{Domain: d.Host, Workload: w.Name, Port: uint32(d.Port)})
+		}
+	}
+	return doc
+}
+
 func (r *reports) forget(nodeID string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -97,17 +125,17 @@ type WorkloadStatus struct {
 	Current bool `json:"current"`
 }
 
-// PutService creates or replaces a service, places it and tells the nodes
-// involved. pinnedNode, if not empty, pins the service to that node.
-func (cp *ControlPlane) PutService(ctx context.Context, project string, spec workload.Spec, pinnedNode string) (ServiceView, error) {
-	svc, change, err := cp.store.PutService(ctx, project, spec, pinnedNode, cp.now())
+// PutService creates or replaces a service with its options, places it and
+// tells the nodes involved.
+func (cp *ControlPlane) PutService(ctx context.Context, project string, spec workload.Spec, opts state.ServiceOptions) (ServiceView, error) {
+	svc, change, err := cp.store.PutService(ctx, project, spec, opts, cp.now())
 	if err != nil {
 		return ServiceView{}, storeErr(err)
 	}
 	cp.notify(change)
 	if len(change.Nodes) > 0 || svc.NodeID == "" {
 		cp.log.Info("service set", "project", project, "service", spec.Name, "image", spec.Image,
-			"node_id", svc.NodeID, "pinned", pinnedNode != "")
+			"node_id", svc.NodeID, "pinned", opts.PinnedNode != "", "domains", len(svc.Domains))
 	}
 	return cp.view(svc, cp.reports.workloads(svc.NodeID)), nil
 }

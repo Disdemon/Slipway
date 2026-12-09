@@ -1,0 +1,49 @@
+package proxy
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"strings"
+	"time"
+)
+
+// Admin talks to a Caddy admin API listening on a Unix socket.
+type Admin struct {
+	http *http.Client
+}
+
+// NewAdmin returns a client for the admin API at socketPath on this host.
+func NewAdmin(socketPath string) *Admin {
+	transport := &http.Transport{
+		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			var d net.Dialer
+			return d.DialContext(ctx, "unix", socketPath)
+		},
+		DisableKeepAlives: true,
+	}
+	return &Admin{http: &http.Client{Transport: transport, Timeout: 30 * time.Second}}
+}
+
+// Load replaces Caddy's whole configuration. Caddy applies it without
+// dropping connections, and keeps the old one if the new one fails.
+func (a *Admin) Load(ctx context.Context, config []byte) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://caddy/load", bytes.NewReader(config))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := a.http.Do(req)
+	if err != nil {
+		return fmt.Errorf("caddy admin: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 8<<10))
+		return fmt.Errorf("caddy refused the configuration: %s: %s", resp.Status, strings.TrimSpace(string(body)))
+	}
+	return nil
+}

@@ -25,6 +25,7 @@ type fakeControlPlane struct {
 	setSpec workload.Spec
 
 	setPinned     string
+	setDomains    []state.Domain
 	listedProject string
 }
 
@@ -49,7 +50,9 @@ func (f *fakeControlPlane) DeleteProject(_ context.Context, name string) error {
 	return nil
 }
 
-func (f *fakeControlPlane) PutService(_ context.Context, project string, spec workload.Spec, pinned string) (controlplane.ServiceView, error) {
+func (f *fakeControlPlane) PutService(_ context.Context, project string, spec workload.Spec, opts state.ServiceOptions) (controlplane.ServiceView, error) {
+	pinned := opts.PinnedNode
+	f.setDomains = opts.Domains
 	if project != "default" {
 		return controlplane.ServiceView{}, controlplane.ErrNotFound
 	}
@@ -215,9 +218,12 @@ func TestProjects(t *testing.T) {
 func TestPutService(t *testing.T) {
 	cp := &fakeControlPlane{}
 	rec := serve(t, cp, http.MethodPut, "/api/v1/projects/default/services/web",
-		`{"image":"nginx:1.27","ports":[{"host_port":8080,"container_port":80}],"pinned_node":"node-1"}`)
+		`{"image":"nginx:1.27","ports":[{"host_port":8080,"container_port":80}],"pinned_node":"node-1","domains":[{"host":"web.example.com","port":8080}]}`)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"node_id":"node-1"`) {
 		t.Fatalf("status = %d: %s", rec.Code, rec.Body)
+	}
+	if len(cp.setDomains) != 1 || cp.setDomains[0] != (state.Domain{Host: "web.example.com", Port: 8080}) {
+		t.Fatalf("domains = %+v", cp.setDomains)
 	}
 	if cp.setSpec.Name != "web" || cp.setSpec.Image != "nginx:1.27" || cp.setSpec.Ports[0].HostPort != 8080 || cp.setPinned != "node-1" {
 		t.Fatalf("spec = %+v, pinned %q", cp.setSpec, cp.setPinned)
