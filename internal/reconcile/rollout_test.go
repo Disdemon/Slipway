@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
+	"github.com/Disdemon/Slipway/internal/docker"
 	"github.com/Disdemon/Slipway/internal/workload"
 )
 
@@ -282,5 +283,25 @@ func TestRolloutKeepsOtherWorkloadsRouted(t *testing.T) {
 	}
 	if zAtSwitch != "slipway-z-"+z.Hash()[:8] {
 		t.Fatalf("z served by %q while a switched", zAtSwitch)
+	}
+}
+
+func TestCrashed(t *testing.T) {
+	var d docker.ContainerDetails
+	d.State.Running = true
+	if err := crashed(d); err != nil {
+		t.Fatalf("healthy: %v", err)
+	}
+	d.State.Running, d.State.ExitCode = false, 3
+	if err := crashed(d); err == nil || !strings.Contains(err.Error(), "code 3") {
+		t.Fatalf("exited: %v", err)
+	}
+	d.State.Running, d.State.Restarting = true, true
+	if err := crashed(d); err == nil || !strings.Contains(err.Error(), "code 3") {
+		t.Fatalf("restarting: %v", err)
+	}
+	d.State.Restarting, d.State.ExitCode, d.RestartCount = false, 0, 2
+	if err := crashed(d); err == nil || !strings.Contains(err.Error(), "restarted it (2 restart(s))") {
+		t.Fatalf("restarted: %v", err)
 	}
 }

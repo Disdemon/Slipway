@@ -140,7 +140,8 @@ func TestRolloutAgainstRealDocker(t *testing.T) {
 	// One that crashes fails at once.
 	crash := workload.Spec{Name: app, Image: "busybox:1.37", Command: []string{"sh", "-c", "echo boom; exit 3"}}
 	deploy(4, crash)
-	if err := pass(); err == nil || !strings.Contains(err.Error(), "exited with code 3") {
+	// Docker may already have restarted it, so the exit code can be gone.
+	if err := pass(); err == nil || !strings.Contains(err.Error(), "the container exited") {
 		t.Fatalf("err = %v", err)
 	}
 	expectBody(ctx, t, httpsPort, domain, "v2")

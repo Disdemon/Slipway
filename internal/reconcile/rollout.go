@@ -197,6 +197,10 @@ func crashed(d docker.ContainerDetails) error {
 	if d.State.Running && !d.State.Restarting && d.RestartCount == 0 {
 		return nil
 	}
+	if d.State.Running && d.State.ExitCode == 0 {
+		// Docker restarted it already; the exit code of the crash is gone.
+		return fmt.Errorf("the container exited and Docker restarted it (%d restart(s))", max(d.RestartCount, 1))
+	}
 	msg := fmt.Sprintf("the container exited with code %d", d.State.ExitCode)
 	if d.State.Error != "" {
 		msg += ": " + d.State.Error
