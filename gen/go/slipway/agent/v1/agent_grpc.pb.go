@@ -24,6 +24,7 @@ const (
 	AgentService_WatchDesiredState_FullMethodName = "/slipway.agent.v1.AgentService/WatchDesiredState"
 	AgentService_ReportStatus_FullMethodName      = "/slipway.agent.v1.AgentService/ReportStatus"
 	AgentService_GetBuildSecrets_FullMethodName   = "/slipway.agent.v1.AgentService/GetBuildSecrets"
+	AgentService_GetBackupURL_FullMethodName      = "/slipway.agent.v1.AgentService/GetBackupURL"
 )
 
 // AgentServiceClient is the client API for AgentService service.
@@ -47,6 +48,10 @@ type AgentServiceClient interface {
 	// but the desired state must not carry, such as a git token. See
 	// docs/adr/0007-builds-from-git.md.
 	GetBuildSecrets(ctx context.Context, in *GetBuildSecretsRequest, opts ...grpc.CallOption) (*GetBuildSecretsResponse, error)
+	// GetBackupURL returns the presigned URL a backup assigned to the calling
+	// node uploads to, or a restore downloads from. See
+	// docs/adr/0012-databases.md.
+	GetBackupURL(ctx context.Context, in *GetBackupURLRequest, opts ...grpc.CallOption) (*GetBackupURLResponse, error)
 }
 
 type agentServiceClient struct {
@@ -116,6 +121,16 @@ func (c *agentServiceClient) GetBuildSecrets(ctx context.Context, in *GetBuildSe
 	return out, nil
 }
 
+func (c *agentServiceClient) GetBackupURL(ctx context.Context, in *GetBackupURLRequest, opts ...grpc.CallOption) (*GetBackupURLResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetBackupURLResponse)
+	err := c.cc.Invoke(ctx, AgentService_GetBackupURL_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // AgentServiceServer is the server API for AgentService service.
 // All implementations must embed UnimplementedAgentServiceServer
 // for forward compatibility.
@@ -137,6 +152,10 @@ type AgentServiceServer interface {
 	// but the desired state must not carry, such as a git token. See
 	// docs/adr/0007-builds-from-git.md.
 	GetBuildSecrets(context.Context, *GetBuildSecretsRequest) (*GetBuildSecretsResponse, error)
+	// GetBackupURL returns the presigned URL a backup assigned to the calling
+	// node uploads to, or a restore downloads from. See
+	// docs/adr/0012-databases.md.
+	GetBackupURL(context.Context, *GetBackupURLRequest) (*GetBackupURLResponse, error)
 	mustEmbedUnimplementedAgentServiceServer()
 }
 
@@ -161,6 +180,9 @@ func (UnimplementedAgentServiceServer) ReportStatus(context.Context, *ReportStat
 }
 func (UnimplementedAgentServiceServer) GetBuildSecrets(context.Context, *GetBuildSecretsRequest) (*GetBuildSecretsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetBuildSecrets not implemented")
+}
+func (UnimplementedAgentServiceServer) GetBackupURL(context.Context, *GetBackupURLRequest) (*GetBackupURLResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetBackupURL not implemented")
 }
 func (UnimplementedAgentServiceServer) mustEmbedUnimplementedAgentServiceServer() {}
 func (UnimplementedAgentServiceServer) testEmbeddedByValue()                      {}
@@ -266,6 +288,24 @@ func _AgentService_GetBuildSecrets_Handler(srv interface{}, ctx context.Context,
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AgentService_GetBackupURL_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetBackupURLRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentServiceServer).GetBackupURL(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AgentService_GetBackupURL_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentServiceServer).GetBackupURL(ctx, req.(*GetBackupURLRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // AgentService_ServiceDesc is the grpc.ServiceDesc for AgentService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -288,6 +328,10 @@ var AgentService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetBuildSecrets",
 			Handler:    _AgentService_GetBuildSecrets_Handler,
+		},
+		{
+			MethodName: "GetBackupURL",
+			Handler:    _AgentService_GetBackupURL_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

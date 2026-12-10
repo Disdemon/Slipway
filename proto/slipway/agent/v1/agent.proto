@@ -27,6 +27,11 @@ service AgentService {
   // but the desired state must not carry, such as a git token. See
   // docs/adr/0007-builds-from-git.md.
   rpc GetBuildSecrets(GetBuildSecretsRequest) returns (GetBuildSecretsResponse);
+
+  // GetBackupURL returns the presigned URL a backup assigned to the calling
+  // node uploads to, or a restore downloads from. See
+  // docs/adr/0012-databases.md.
+  rpc GetBackupURL(GetBackupURLRequest) returns (GetBackupURLResponse);
 }
 
 // NodeInfo describes the machine an agent runs on.
@@ -100,6 +105,26 @@ message DesiredState {
   repeated Build builds = 7;
   // Set when the node is a builder.
   BuilderSettings builder = 8;
+  // Database backups and restores the node should run, oldest first.
+  repeated Backup backups = 9;
+}
+
+// Backup is one backup or restore of a database workload on the node.
+message Backup {
+  string workload = 1;
+  // Numbered per workload.
+  uint64 number = 2;
+  // postgres, mysql or redis.
+  string engine = 3;
+  BackupKind kind = 4;
+}
+
+enum BackupKind {
+  BACKUP_KIND_UNSPECIFIED = 0;
+  // Dump the database and upload it.
+  BACKUP_KIND_BACKUP = 1;
+  // Download a dump and load it into the database.
+  BACKUP_KIND_RESTORE = 2;
 }
 
 // BuilderSettings caps the BuildKit daemon on a builder node.
@@ -214,6 +239,27 @@ message ReportStatusRequest {
   ProxyStatus proxy = 3;
   // Builds in the desired state, as far as the node has got with them.
   repeated BuildStatus builds = 4;
+  // Backups in the desired state, as far as the node has got with them.
+  repeated BackupStatus backups = 5;
+}
+
+message BackupStatus {
+  string workload = 1;
+  uint64 number = 2;
+  BackupState state = 3;
+  // Why it failed, when state is BACKUP_STATE_FAILED.
+  string message = 4;
+  // Bytes uploaded, for a backup that succeeded.
+  uint64 size = 5;
+}
+
+enum BackupState {
+  BACKUP_STATE_UNSPECIFIED = 0;
+  // Waiting for an earlier backup on the node.
+  BACKUP_STATE_QUEUED = 1;
+  BACKUP_STATE_RUNNING = 2;
+  BACKUP_STATE_SUCCEEDED = 3;
+  BACKUP_STATE_FAILED = 4;
 }
 
 message BuildStatus {
@@ -245,6 +291,17 @@ message GetBuildSecretsRequest {
 message GetBuildSecretsResponse {
   // Token for the repository; empty for a public one.
   string git_token = 1;
+}
+
+message GetBackupURLRequest {
+  string workload = 1;
+  uint64 number = 2;
+}
+
+message GetBackupURLResponse {
+  // A URL to PUT the backup to, or GET the dump to restore from. It works
+  // for a short time and only for that object.
+  string url = 1;
 }
 
 // ProxyStatus is the state of the node's edge proxy.

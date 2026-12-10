@@ -165,7 +165,7 @@ func TestPreviewsFromPullRequests(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ds := desiredState(node, services, nil, "")
+	ds := desiredState(node, services, nil, nil, "")
 	discard := map[string]bool{}
 	for _, w := range ds.GetWorkloads() {
 		discard[w.GetName()] = w.GetDiscardVolumes()

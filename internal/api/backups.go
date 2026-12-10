@@ -1,0 +1,111 @@
+package api
+
+import (
+	"net/http"
+	"strconv"
+
+	"github.com/Disdemon/Slipway/internal/state"
+)
+
+// The database backup routes; see docs/adr/0012-databases.md.
+
+func (s *server) getBackupStorage(w http.ResponseWriter, r *http.Request) {
+	view, err := s.cp.BackupStorage(r.Context())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
+// BackupStorageRequest is the body of PUT /api/v1/backup-storage. An empty
+// secret key keeps the stored one.
+type BackupStorageRequest struct {
+	Endpoint  string `json:"endpoint"`
+	Region    string `json:"region,omitempty"`
+	Bucket    string `json:"bucket"`
+	Prefix    string `json:"prefix,omitempty"`
+	PathStyle bool   `json:"path_style,omitempty"`
+	AccessKey string `json:"access_key"`
+	SecretKey string `json:"secret_key,omitempty"`
+}
+
+func (s *server) setBackupStorage(w http.ResponseWriter, r *http.Request) {
+	var req BackupStorageRequest
+	if !decodeStrict(w, r, &req, 8<<10) {
+		return
+	}
+	view, err := s.cp.SetBackupStorage(r.Context(), state.BackupStorage{Endpoint: req.Endpoint, Region: req.Region,
+		Bucket: req.Bucket, Prefix: req.Prefix, PathStyle: req.PathStyle, AccessKey: req.AccessKey, SecretKey: req.SecretKey})
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
+func (s *server) deleteBackupStorage(w http.ResponseWriter, r *http.Request) {
+	if err := s.cp.DeleteBackupStorage(r.Context()); err != nil {
+		s.fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *server) listBackups(w http.ResponseWriter, r *http.Request) {
+	list, err := s.cp.ListBackups(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"backups": list})
+}
+
+func (s *server) backupNow(w http.ResponseWriter, r *http.Request) {
+	b, err := s.cp.BackupNow(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, b)
+}
+
+func backupNumber(w http.ResponseWriter, r *http.Request) (int, bool) {
+	n, err := strconv.Atoi(r.PathValue("number"))
+	if err != nil || n < 1 {
+		writeError(w, http.StatusBadRequest, "a backup is a positive number")
+		return 0, false
+	}
+	return n, true
+}
+
+func (s *server) restore(w http.ResponseWriter, r *http.Request) {
+	n, ok := backupNumber(w, r)
+	if !ok {
+		return
+	}
+	b, err := s.cp.Restore(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"), n)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, b)
+}
+
+// DownloadResponse is a link to a backup that works for a short time.
+type DownloadResponse struct {
+	URL string `json:"url"`
+}
+
+func (s *server) downloadBackup(w http.ResponseWriter, r *http.Request) {
+	n, ok := backupNumber(w, r)
+	if !ok {
+		return
+	}
+	url, err := s.cp.BackupDownloadURL(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"), n)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, DownloadResponse{URL: url})
+}

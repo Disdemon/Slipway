@@ -3,6 +3,7 @@ import { api, PRODUCTION, type Environment, type Node, type Project, type Servic
 import { healthOf, kindOf, plural, references, useCluster, worst } from '../cluster'
 import { Link, navigate, projectPath, servicePath, type Route } from '../router'
 import { Button, Card, Code, Confirm, CopyButton, ErrorNote, Field, Icon, Input, Menu, MenuItem, Modal, Pill, Status, StatusDot, Tabs, Time, shortCommit } from '../ui'
+import { CreateDatabase } from './Database'
 import { RepoPicker } from './GitHub'
 import { ServicePanel } from './ServicePanel'
 
@@ -10,7 +11,7 @@ type ProjectRoute = Extract<Route, { page: 'project' }>
 
 export function ProjectPage({ route }: { route: ProjectRoute }) {
   const { data, error, reload } = useCluster()
-  const [creating, setCreating] = useState<'image' | 'git' | null>(null)
+  const [creating, setCreating] = useState<'image' | 'git' | 'database' | null>(null)
   const [newEnv, setNewEnv] = useState(false)
   const { project: name, env } = route
 
@@ -53,6 +54,10 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
                     <span className="grid size-7 place-items-center rounded-lg bg-violet-400/10 text-violet-300 ring-1 ring-violet-400/20"><Icon name="box" /></span>
                     <span><span className="block">Docker image</span><span className="block text-xs text-zinc-500">Run an image from any registry</span></span>
                   </MenuItem>
+                  <MenuItem onClick={() => { close(); setCreating('database') }}>
+                    <span className="grid size-7 place-items-center rounded-lg bg-sky-400/10 text-sky-300 ring-1 ring-sky-400/20"><Icon name="database" /></span>
+                    <span><span className="block">Database</span><span className="block text-xs text-zinc-500">Postgres, MySQL or Redis, with backups</span></span>
+                  </MenuItem>
                   <div className="my-1 border-t border-line" />
                   <MenuItem onClick={() => { close(); setNewEnv(true) }}>
                     <span className="grid size-7 place-items-center rounded-lg bg-raised text-zinc-300 ring-1 ring-line"><Icon name="layers" /></span>
@@ -82,10 +87,16 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
         </div>
       )}
 
-      {creating && environment && (
+      {creating && creating !== 'database' && environment && (
         <CreateService kind={creating} project={name} env={env} onClose={() => setCreating(null)} onCreated={(svc) => {
           reload()
           navigate(servicePath(name, env, svc))
+        }} />
+      )}
+      {creating === 'database' && environment && (
+        <CreateDatabase project={name} env={env} taken={services.map((s) => s.name)} onClose={() => setCreating(null)} onCreated={(svc) => {
+          reload()
+          navigate(servicePath(name, env, svc, 'database'))
         }} />
       )}
       {newEnv && (
@@ -196,7 +207,7 @@ function Canvas({ project: p, env, services, nodes, selected, onCreate }: {
   services: Service[]
   nodes: Node[]
   selected?: string
-  onCreate: (kind: 'image' | 'git') => void
+  onCreate: (kind: 'image' | 'git' | 'database') => void
 }) {
   const { positions, move } = useLayout(`${p.name}/${env.name}`, services)
   const drag = useRef<{ name: string; start: Pos; from: Pos; moved: boolean } | null>(null)
@@ -235,10 +246,11 @@ function Canvas({ project: p, env, services, nodes, selected, onCreate }: {
           <div className="pop-in w-full max-w-md rounded-2xl border border-line bg-panel/90 p-8 text-center shadow-2xl shadow-black/50 backdrop-blur">
             <div className="mx-auto grid size-12 place-items-center rounded-xl bg-accent/10 text-accent-strong ring-1 ring-accent/30"><Icon name="rocket" className="size-6" /></div>
             <h2 className="mt-4 text-lg font-semibold">Deploy something to {env.name}</h2>
-            <p className="mt-1 text-sm text-zinc-400">Start from a repository with a Dockerfile, or from any image.</p>
+            <p className="mt-1 text-sm text-zinc-400">Start from a repository with a Dockerfile, any image, or a database.</p>
             <div className="mt-6 flex justify-center gap-2">
               <Button variant="accent" onClick={() => onCreate('git')}><Icon name="git" /> Git repository</Button>
               <Button onClick={() => onCreate('image')}><Icon name="box" /> Docker image</Button>
+              <Button onClick={() => onCreate('database')}><Icon name="database" /> Database</Button>
             </div>
           </div>
         </div>

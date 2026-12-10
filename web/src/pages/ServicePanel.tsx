@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api, PRODUCTION, type Build, type Deploy, type EnvChange, type Service } from '../api'
 import { kindOf, plural, privateHost } from '../cluster'
 import { diagnose, sourceOf } from '../diagnose'
+import { DatabaseTab } from './Database'
 import { useResource } from '../live'
 import { navigate, projectPath, servicePath, type PanelTab } from '../router'
 import { Button, Code, Confirm, CopyButton, ErrorNote, Icon, Pill, Status, Tabs, Time, duration, shortCommit, type Tone } from '../ui'
@@ -114,6 +115,7 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
         <Tabs className="-mb-px h-10" value={tab} onChange={go} tabs={[
           { id: 'deployments', label: 'Deployments' },
           { id: 'variables', label: <>Variables <span className="ml-1 text-xs text-zinc-500">{Object.keys(s.spec.env ?? {}).length + (s.secret_keys?.length ?? 0)}</span></> },
+          ...(s.database ? [{ id: 'database' as const, label: 'Database' }] : []),
           { id: 'settings', label: 'Settings' },
         ]} />
       </header>
@@ -145,6 +147,7 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
               res.reload()
             }} />
         )}
+        {tab === 'database' && s.database && <DatabaseTab s={s} onChanged={res.reload} />}
         {tab === 'settings' && <ServiceSettings s={s} nodeName={node?.hostname} onDelete={() => setAction({
           title: `Delete ${s.name}?`,
           body: <>Its containers stop and it is removed from {env}. Its volumes stay on the server. Services that refer to it must stop first.</>,

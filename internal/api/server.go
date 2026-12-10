@@ -49,6 +49,13 @@ type ControlPlane interface {
 	GitHubInstalled(ctx context.Context, id int64) (controlplane.GitHubInfo, error)
 	GitHubDisconnect(ctx context.Context) error
 	GitHubRepositories(ctx context.Context) ([]controlplane.GitHubRepository, error)
+	BackupStorage(ctx context.Context) (controlplane.BackupStorageView, error)
+	SetBackupStorage(ctx context.Context, b state.BackupStorage) (controlplane.BackupStorageView, error)
+	DeleteBackupStorage(ctx context.Context) error
+	ListBackups(ctx context.Context, project, env, name string) ([]state.Backup, error)
+	BackupNow(ctx context.Context, project, env, name string) (state.Backup, error)
+	Restore(ctx context.Context, project, env, name string, number int) (state.Backup, error)
+	BackupDownloadURL(ctx context.Context, project, env, name string, number int) (string, error)
 	GitHubAppHook(ctx context.Context, event, signature string, body []byte) controlplane.HookResult
 	GetService(ctx context.Context, project, env, name string) (controlplane.ServiceView, error)
 	Redeploy(ctx context.Context, project, env, name string) (controlplane.ServiceView, error)
@@ -129,6 +136,13 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("POST /api/v1/github/connect", a(s.githubConnect))
 	mux.HandleFunc("POST /api/v1/github/installations", a(s.githubInstalled))
 	mux.HandleFunc("GET /api/v1/github/repositories", a(s.githubRepositories))
+	mux.HandleFunc("GET /api/v1/backup-storage", a(s.getBackupStorage))
+	mux.HandleFunc("PUT /api/v1/backup-storage", a(s.setBackupStorage))
+	mux.HandleFunc("DELETE /api/v1/backup-storage", a(s.deleteBackupStorage))
+	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/backups", a(s.listBackups))
+	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/backups", a(s.backupNow))
+	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/backups/{number}/restore", a(s.restore))
+	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/backups/{number}/download", a(s.downloadBackup))
 	// Webhook deliveries are checked by their signature instead.
 	mux.HandleFunc("POST "+controlplane.HooksPath+"{id}", s.githubHook)
 	mux.HandleFunc("POST "+controlplane.AppHookPath, s.githubAppHook)
@@ -292,6 +306,9 @@ type PutServiceRequest struct {
 	// GitToken replaces the service's git token; "" removes it, and leaving
 	// it out keeps it.
 	GitToken *string `json:"git_token,omitempty"`
+	// Database makes the service a database Slipway runs; see
+	// docs/adr/0012-databases.md.
+	Database *state.Database `json:"database,omitempty"`
 }
 
 func (s *server) putService(w http.ResponseWriter, r *http.Request) {
@@ -308,7 +325,7 @@ func (s *server) putService(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	svc, err := s.cp.PutService(r.Context(), r.PathValue("project"), environment(r), req.Spec,
-		state.ServiceOptions{PinnedNode: req.PinnedNode, Domains: req.Domains, Git: req.Git, GitToken: req.GitToken})
+		state.ServiceOptions{PinnedNode: req.PinnedNode, Domains: req.Domains, Git: req.Git, GitToken: req.GitToken, Database: req.Database})
 	if err != nil {
 		s.fail(w, err)
 		return

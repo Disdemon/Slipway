@@ -17,6 +17,7 @@ later record supersedes an earlier one instead.
 | [009](0009-preview-environments.md) | Preview environments | Accepted |
 | [010](0010-environments-and-variables.md) | Environments, variable references and secrets | Accepted |
 | [011](0011-github-app.md) | Connecting GitHub through a GitHub App | Accepted |
+| [012](0012-databases.md) | Databases and backups | Accepted |
 
 ## Template
 

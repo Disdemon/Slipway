@@ -1,0 +1,251 @@
+package main
+
+import (
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"text/tabwriter"
+	"time"
+)
+
+// dbCommand makes a database service: slip db create.
+func dbCommand(c *client, args []string, stdout, stderr io.Writer) error {
+	if len(args) == 0 || args[0] != "create" {
+		return errors.New("usage: slip db create [--project P] [--environment E] [--engine postgres|mysql|redis] [--version V] [--backup hourly|daily|weekly] [--keep N] <name>")
+	}
+	fs := flag.NewFlagSet("db create", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	scope := addScopeFlags(fs)
+	engine := fs.String("engine", "postgres", "postgres, mysql or redis")
+	version := fs.String("version", "", "image tag, such as 17 or 8.4 (default the engine's)")
+	backup := fs.String("backup", "", "back it up hourly, daily or weekly (needs backup storage)")
+	keep := fs.Int("keep", 0, "scheduled backups to keep (default 7)")
+	node := fs.String("node", "", "pin it to this node")
+	if err := fs.Parse(args[1:]); err != nil {
+		return err
+	}
+	if fs.NArg() != 1 {
+		return errors.New("db create needs exactly one name")
+	}
+	ref := scope.ref(fs.Arg(0))
+	body := map[string]any{
+		"name":        ref.name,
+		"pinned_node": *node,
+		"database":    map[string]any{"engine": *engine, "version": *version, "backup": *backup, "keep": *keep},
+	}
+	var svc struct {
+		serviceView
+		Database *struct {
+			Engine  string `json:"engine"`
+			Version string `json:"version"`
+		} `json:"database"`
+	}
+	if err := c.do(http.MethodPut, ref.path(""), body, &svc); err != nil {
+		return err
+	}
+	urlVar := "DATABASE_URL"
+	if *engine == "redis" {
+		urlVar = "REDIS_URL"
+	}
+	fmt.Fprintf(stdout, "Created %s %s database %s.\n", svc.Database.Engine, svc.Database.Version, ref)
+	fmt.Fprintf(stdout, "Its passwords are generated secrets. Other services in %s connect with:\n", ref.envLabel())
+	fmt.Fprintf(stdout, "  slip env set%s <service> %s='${{%s.%s}}'\n", ref.flags(), urlVar, ref.name, urlVar)
+	return nil
+}
+
+func (r svcRef) envLabel() string {
+	if r.production() {
+		return r.project
+	}
+	return r.project + "/" + r.env
+}
+
+type backupView struct {
+	Number     int        `json:"number"`
+	Kind       string     `json:"kind"`
+	Trigger    string     `json:"trigger"`
+	Status     string     `json:"status"`
+	Key        string     `json:"key"`
+	RestoreOf  int        `json:"restore_of"`
+	Size       int64      `json:"size"`
+	Message    string     `json:"message"`
+	CreatedAt  time.Time  `json:"created_at"`
+	FinishedAt *time.Time `json:"finished_at"`
+}
+
+const backupsUsage = `usage:
+  slip backups [--project P] [--environment E] <name>       List a database's backups
+  slip backups now [--project P] [--environment E] <name>   Back it up now
+  slip backups restore [--yes] [...] <name> <number>         Replace its data with a backup
+  slip backups download [...] <name> <number>                Print a link to download one
+  slip backups storage                                       Show where backups go
+  slip backups storage set --endpoint URL --bucket B --access-key K [--region R] [--prefix P] [--path-style]
+                                                             Set it; the secret key is read from standard input
+  slip backups storage rm                                    Forget it (the backups stay in the bucket)`
+
+func backupsCommand(c *client, args []string, stdout, stderr io.Writer) error {
+	sub := ""
+	if len(args) > 0 {
+		switch args[0] {
+		case "now", "restore", "download", "storage", "help":
+			sub, args = args[0], args[1:]
+		}
+	}
+	if sub == "help" {
+		fmt.Fprintln(stdout, backupsUsage)
+		return nil
+	}
+	if sub == "storage" {
+		return backupStorage(c, args, stdout, stderr)
+	}
+	fs := flag.NewFlagSet("backups "+sub, flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	scope := addScopeFlags(fs)
+	yes := fs.Bool("yes", false, "restore without asking (it replaces the database's data)")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	want := 1
+	if sub == "restore" || sub == "download" {
+		want = 2
+	}
+	if fs.NArg() != want {
+		return errors.New(backupsUsage)
+	}
+	ref := scope.ref(fs.Arg(0))
+	number := 0
+	if want == 2 {
+		if _, err := fmt.Sscanf(strings.TrimPrefix(fs.Arg(1), "#"), "%d", &number); err != nil || number < 1 {
+			return fmt.Errorf("%q is not a backup number", fs.Arg(1))
+		}
+	}
+	switch sub {
+	case "now":
+		var b backupView
+		if err := c.do(http.MethodPost, ref.path("/backups"), nil, &b); err != nil {
+			return err
+		}
+		fmt.Fprintf(stdout, "Backup #%d of %s is queued. Follow it with: slip backups%s %s\n", b.Number, ref, ref.flags(), ref.name)
+		return nil
+	case "restore":
+		if !*yes {
+			return fmt.Errorf("restoring #%d replaces the data of %s; run again with --yes to go ahead", number, ref)
+		}
+		var b backupView
+		if err := c.do(http.MethodPost, ref.path(fmt.Sprintf("/backups/%d/restore", number)), nil, &b); err != nil {
+			return err
+		}
+		fmt.Fprintf(stdout, "Restore #%d of backup #%d into %s is queued.\n", b.Number, number, ref)
+		return nil
+	case "download":
+		var d struct {
+			URL string `json:"url"`
+		}
+		if err := c.do(http.MethodGet, ref.path(fmt.Sprintf("/backups/%d/download", number)), nil, &d); err != nil {
+			return err
+		}
+		fmt.Fprintln(stdout, d.URL)
+		return nil
+	}
+	var resp struct {
+		Backups []backupView `json:"backups"`
+	}
+	if err := c.do(http.MethodGet, ref.path("/backups"), nil, &resp); err != nil {
+		return err
+	}
+	if len(resp.Backups) == 0 {
+		fmt.Fprintf(stdout, "No backups yet. Make one with: slip backups now%s %s\n", ref.flags(), ref.name)
+		return nil
+	}
+	tw := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(tw, "NUMBER\tKIND\tSTATUS\tTRIGGER\tSIZE\tCREATED\tNOTE")
+	for _, b := range resp.Backups {
+		size, note := "-", b.Message
+		if b.Size > 0 {
+			size = humanSize(b.Size)
+		}
+		if b.Kind == "restore" {
+			note = strings.TrimSpace(fmt.Sprintf("of #%d %s", b.RestoreOf, b.Message))
+		}
+		fmt.Fprintf(tw, "#%d\t%s\t%s\t%s\t%s\t%s\t%s\n", b.Number, b.Kind, b.Status, b.Trigger, size,
+			b.CreatedAt.Local().Format(time.DateTime), note)
+	}
+	return tw.Flush()
+}
+
+// humanSize is a size such as 2.0 KiB.
+func humanSize(n int64) string {
+	const unit = 1024
+	if n < unit {
+		return fmt.Sprintf("%d B", n)
+	}
+	div, exp := int64(unit), 0
+	for m := n / unit; m >= unit && exp < 4; m /= unit {
+		div *= unit
+		exp++
+	}
+	return fmt.Sprintf("%.1f %ciB", float64(n)/float64(div), "KMGTP"[exp])
+}
+
+func backupStorage(c *client, args []string, stdout, stderr io.Writer) error {
+	switch {
+	case len(args) == 1 && args[0] == "rm":
+		if err := c.do(http.MethodDelete, "/api/v1/backup-storage", nil, nil); err != nil {
+			return err
+		}
+		fmt.Fprintln(stdout, "Backup storage removed. The backups already made stay in the bucket.")
+		return nil
+	case len(args) > 0 && args[0] == "set":
+		fs := flag.NewFlagSet("backups storage set", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		endpoint := fs.String("endpoint", "", "the storage's URL, such as https://s3.us-east-1.amazonaws.com")
+		region := fs.String("region", "", "region (default us-east-1)")
+		bucket := fs.String("bucket", "", "bucket name")
+		prefix := fs.String("prefix", "", "folder in the bucket, such as slipway/")
+		pathStyle := fs.Bool("path-style", false, "put the bucket in the path, as MinIO needs")
+		accessKey := fs.String("access-key", "", "access key ID")
+		keep := fs.Bool("keep-secret", false, "keep the secret key already set instead of reading one")
+		if err := fs.Parse(args[1:]); err != nil {
+			return err
+		}
+		secret := ""
+		if !*keep {
+			raw, err := io.ReadAll(io.LimitReader(stdin, 4<<10))
+			if err != nil {
+				return err
+			}
+			if secret = strings.TrimSpace(string(raw)); secret == "" {
+				return errors.New("give the secret key on standard input, such as: echo $S3_SECRET | slip backups storage set ...")
+			}
+		}
+		body := map[string]any{"endpoint": *endpoint, "region": *region, "bucket": *bucket, "prefix": *prefix,
+			"path_style": *pathStyle, "access_key": *accessKey, "secret_key": secret}
+		if err := c.do(http.MethodPut, "/api/v1/backup-storage", body, nil); err != nil {
+			return err
+		}
+		fmt.Fprintf(stdout, "Backups go to %s in %s. Slipway wrote to it and removed what it wrote.\n", *bucket, *endpoint)
+		return nil
+	case len(args) != 0:
+		return errors.New(backupsUsage)
+	}
+	var v struct {
+		Configured bool   `json:"configured"`
+		Endpoint   string `json:"endpoint"`
+		Region     string `json:"region"`
+		Bucket     string `json:"bucket"`
+		Prefix     string `json:"prefix"`
+		AccessKey  string `json:"access_key"`
+	}
+	if err := c.do(http.MethodGet, "/api/v1/backup-storage", nil, &v); err != nil {
+		return err
+	}
+	if !v.Configured {
+		fmt.Fprintln(stdout, "No backup storage is set. Set an S3-compatible bucket with: slip backups storage set")
+		return nil
+	}
+	fmt.Fprintf(stdout, "Endpoint:    %s (%s)\nBucket:      %s/%s\nAccess key:  %s\n", v.Endpoint, v.Region, v.Bucket, v.Prefix, v.AccessKey)
+	return nil
+}
