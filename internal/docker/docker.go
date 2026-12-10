@@ -201,6 +201,9 @@ type HostConfig struct {
 	NanoCPUs      int64                    `json:"NanoCpus,omitempty"`
 	// NetworkMode is the network the container joins first, by name.
 	NetworkMode string `json:"NetworkMode,omitempty"`
+	// Privileged gives the container every capability and device. Only the
+	// BuildKit daemon on a builder gets it.
+	Privileged bool `json:"Privileged,omitempty"`
 }
 
 // PortBinding binds a container port to a host address.

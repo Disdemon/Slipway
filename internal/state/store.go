@@ -34,6 +34,8 @@ type Node struct {
 	EnrolledAt   time.Time `json:"enrolled_at"`
 	// Generation is the version of the node's desired state. It only grows.
 	Generation uint64 `json:"generation"`
+	// Builder is set when the node runs builds.
+	Builder *BuilderSettings `json:"builder,omitempty"`
 }
 
 // NodeInfo is what an agent reports about its machine.
@@ -75,10 +77,17 @@ type Service struct {
 	// Domains route HTTPS traffic to the service, sorted by host.
 	Domains []Domain `json:"domains"`
 	// Deploy is the service's latest deploy.
-	Deploy    DeploySummary `json:"deploy"`
-	WasPlaced bool          `json:"-"`
-	CreatedAt time.Time     `json:"created_at"`
-	UpdatedAt time.Time     `json:"updated_at"`
+	Deploy DeploySummary `json:"deploy"`
+	// Git is set for a service built from git; its image is Slipway's.
+	Git *GitSource `json:"git,omitempty"`
+	// GitTokenSet is true when the service has a git token. The token
+	// itself is never shown.
+	GitTokenSet bool `json:"git_token_set,omitempty"`
+	// Build is the service's latest build.
+	Build     BuildSummary `json:"build"`
+	WasPlaced bool         `json:"-"`
+	CreatedAt time.Time    `json:"created_at"`
+	UpdatedAt time.Time    `json:"updated_at"`
 }
 
 // WorkloadName is the name the service runs under on its node.
@@ -159,6 +168,40 @@ type Store interface {
 	// deploy that is still the service's latest rolls the service back to
 	// its newest succeeded deploy, if it has one.
 	FinishDeploy(ctx context.Context, serviceID string, number int, status DeployStatus, message string, now time.Time) (DeployOutcome, error)
+
+	// GetService returns one service.
+	GetService(ctx context.Context, project, name string) (Service, error)
+	// SetBuilder makes a node a builder with the given limits, or stops it
+	// being one if settings is nil. A node that runs services built from git
+	// cannot stop.
+	SetBuilder(ctx context.Context, nodeID string, settings *BuilderSettings) (Node, Change, error)
+	// GitToken returns a service's git token, or "".
+	GitToken(ctx context.Context, serviceID string) (string, error)
+	// Webhook returns a service's webhook ID and secret.
+	Webhook(ctx context.Context, serviceID string) (id, secret string, err error)
+	// ServiceByWebhook returns the service built from git with a webhook ID,
+	// and the webhook's secret.
+	ServiceByWebhook(ctx context.Context, webhookID string) (Service, string, error)
+	// QueueBuild queues a build of a service built from git, canceling any
+	// build of it still to finish.
+	QueueBuild(ctx context.Context, serviceID string, req BuildRequest, now time.Time) (Build, Change, error)
+	// ListBuilds returns a service's builds without their logs, newest
+	// first, at most limit.
+	ListBuilds(ctx context.Context, project, name string, limit int) ([]Build, error)
+	// GetBuild returns one build with its log.
+	GetBuild(ctx context.Context, project, name string, number int) (Build, error)
+	// BuildForDeploy returns the build that made a deploy.
+	BuildForDeploy(ctx context.Context, serviceID string, deploy int) (Build, error)
+	// ActiveBuilds returns the queued and running builds of the services on
+	// a node, oldest first.
+	ActiveBuilds(ctx context.Context, nodeID string) ([]BuildJob, error)
+	// BuildToken returns the git token for an active build of a service on
+	// the node; ErrNotFound if there is no such build.
+	BuildToken(ctx context.Context, nodeID, workloadName string, number int) (string, error)
+	// UpdateBuild records what a node reported about a build of one of its
+	// services. A build that succeeds while it is the service's latest
+	// deploys its image.
+	UpdateBuild(ctx context.Context, nodeID, workloadName string, number int, upd BuildUpdate, now time.Time) (BuildOutcome, error)
 }
 
 // kindedError is an error of one of this package's kinds whose message is

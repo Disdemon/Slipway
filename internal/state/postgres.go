@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -132,16 +133,22 @@ func (s *PostgresStore) EnrollNode(ctx context.Context, tokenID, secret string, 
 	return change, err
 }
 
-const nodeCols = "id, hostname, os, arch, agent_version, enrolled_at, generation"
+const nodeCols = "id, hostname, os, arch, agent_version, enrolled_at, generation, builder, build_cpu_millis, build_memory_bytes"
 
 func scanNode(row pgx.Row) (Node, error) {
 	var n Node
 	var gen int64
-	err := row.Scan(&n.ID, &n.Hostname, &n.OS, &n.Arch, &n.AgentVersion, &n.EnrolledAt, &gen)
+	var builder bool
+	var settings BuilderSettings
+	err := row.Scan(&n.ID, &n.Hostname, &n.OS, &n.Arch, &n.AgentVersion, &n.EnrolledAt, &gen,
+		&builder, &settings.CPUMillis, &settings.MemoryBytes)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Node{}, ErrNotFound
 	}
 	n.Generation = uint64(gen)
+	if builder {
+		n.Builder = &settings
+	}
 	return n, err
 }
 
@@ -288,21 +295,34 @@ const serviceSelect = `SELECT s.id, p.name, s.name, s.spec, coalesce(s.pinned_no
 	coalesce((SELECT jsonb_agg(jsonb_build_object('host', d.host, 'port', d.port) ORDER BY d.host)
 	          FROM service_domains d WHERE d.service_id = s.id), '[]'::jsonb),
 	coalesce(dl.number, 0), coalesce(dl.status, ''), coalesce(dl.message, ''),
-	coalesce(dl.rollback_of, 0), coalesce(dl.automatic, false)
+	coalesce(dl.rollback_of, 0), coalesce(dl.automatic, false),
+	s.git, s.git_token IS NOT NULL,
+	coalesce(bl.number, 0), coalesce(bl.status, ''), coalesce(bl.commit, ''), coalesce(bl.message, '')
 	FROM services s JOIN projects p ON p.id = s.project_id
 	LEFT JOIN LATERAL (SELECT number, status, message, rollback_of, automatic FROM deploys
-	                   WHERE service_id = s.id ORDER BY number DESC LIMIT 1) dl ON true`
+	                   WHERE service_id = s.id ORDER BY number DESC LIMIT 1) dl ON true
+	LEFT JOIN LATERAL (SELECT number, status, commit, message FROM builds
+	                   WHERE service_id = s.id ORDER BY number DESC LIMIT 1) bl ON true`
 
 func scanService(row pgx.Row) (Service, error) {
 	var svc Service
-	var spec, domains []byte
-	var status string
+	var spec, domains, git []byte
+	var status, buildStatus string
 	err := row.Scan(&svc.ID, &svc.Project, &svc.Name, &spec, &svc.PinnedNode,
 		&svc.NodeID, &svc.WasPlaced, &svc.CreatedAt, &svc.UpdatedAt, &domains,
-		&svc.Deploy.Number, &status, &svc.Deploy.Message, &svc.Deploy.RollbackOf, &svc.Deploy.Automatic)
+		&svc.Deploy.Number, &status, &svc.Deploy.Message, &svc.Deploy.RollbackOf, &svc.Deploy.Automatic,
+		&git, &svc.GitTokenSet,
+		&svc.Build.Number, &buildStatus, &svc.Build.Commit, &svc.Build.Message)
 	svc.Deploy.Status = DeployStatus(status)
+	svc.Build.Status = BuildStatus(buildStatus)
 	if err != nil {
 		return Service{}, err
+	}
+	if git != nil {
+		svc.Git = &GitSource{}
+		if err := json.Unmarshal(git, svc.Git); err != nil {
+			return Service{}, fmt.Errorf("service %s git source: %w", svc.ID, err)
+		}
 	}
 	if err := json.Unmarshal(spec, &svc.Spec); err != nil {
 		return Service{}, fmt.Errorf("service %s spec: %w", svc.ID, err)
@@ -363,14 +383,70 @@ func (s *PostgresStore) PutService(ctx context.Context, project string, spec wor
 	if err != nil {
 		return Service{}, Change{}, kindError(ErrInvalid, err)
 	}
+	settings := serviceSettings{pinnedNode: opts.PinnedNode, domains: domains}
+	if opts.Git != nil {
+		if spec.Image != "" {
+			return Service{}, Change{}, kindError(ErrInvalid, errors.New("give either an image or a git repository, not both"))
+		}
+		g, err := opts.Git.Normalized()
+		if err != nil {
+			return Service{}, Change{}, kindError(ErrInvalid, err)
+		}
+		settings.git = &g
+	}
 	var svc Service
 	var change Change
 	err = s.placementTx(ctx, func(tx pgx.Tx) error {
 		var err error
-		svc, change, err = putServiceTx(ctx, tx, project, spec, opts.PinnedNode, domains, now, deployMeta{})
-		return err
+		svc, change, err = putServiceTx(ctx, tx, project, spec, settings, now, deployMeta{})
+		if err != nil {
+			return err
+		}
+		return setGitSecrets(ctx, tx, &svc, opts.GitToken)
 	})
 	return svc, change, err
+}
+
+// serviceSettings are the parts of a service beyond its spec that
+// putServiceTx writes.
+type serviceSettings struct {
+	pinnedNode string
+	domains    []Domain
+	git        *GitSource
+}
+
+// settingsOf returns a service's current settings, to change its spec only.
+func settingsOf(svc Service) serviceSettings {
+	return serviceSettings{pinnedNode: svc.PinnedNode, domains: svc.Domains, git: svc.Git}
+}
+
+// setGitSecrets gives a service built from git its webhook, the first time,
+// and replaces its token when one is given. A service not built from git
+// has no token.
+func setGitSecrets(ctx context.Context, tx pgx.Tx, svc *Service, token *string) error {
+	if svc.Git == nil {
+		_, err := tx.Exec(ctx, "UPDATE services SET git_token = NULL WHERE id = $1", svc.ID)
+		svc.GitTokenSet = false
+		return err
+	}
+	set, value := token != nil, ""
+	if set {
+		value = strings.TrimSpace(*token)
+	}
+	err := tx.QueryRow(ctx,
+		`UPDATE services SET
+		   git_token = CASE WHEN $2 THEN nullif($3, '') ELSE git_token END,
+		   webhook_id = coalesce(webhook_id, $4),
+		   webhook_secret = coalesce(webhook_secret, $5)
+		 WHERE id = $1 RETURNING git_token IS NOT NULL`,
+		svc.ID, set, value, randomHex(12), randomHex(32)).Scan(&svc.GitTokenSet)
+	return err
+}
+
+func randomHex(n int) string {
+	b := make([]byte, n)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
 }
 
 // deployMeta describes the deploy a change to a service makes.
@@ -384,8 +460,10 @@ type deployMeta struct {
 
 // putServiceTx creates or replaces a service and places it. It makes a new
 // deploy when the spec changed, when the latest deploy failed (so running
-// it again retries), or when meta.force is set.
-func putServiceTx(ctx context.Context, tx pgx.Tx, project string, spec workload.Spec, pinnedNode string, domains []Domain, now time.Time, meta deployMeta) (Service, Change, error) {
+// it again retries), or when meta.force is set. A service built from git
+// keeps the image of its last build, and makes no deploy until it has one.
+func putServiceTx(ctx context.Context, tx pgx.Tx, project string, spec workload.Spec, settings serviceSettings, now time.Time, meta deployMeta) (Service, Change, error) {
+	pinnedNode, domains := settings.pinnedNode, settings.domains
 	var svc Service
 	var change Change
 	var projectID string
@@ -407,12 +485,20 @@ func putServiceTx(ctx context.Context, tx pgx.Tx, project string, spec workload.
 	if !found {
 		svc = Service{ID: newID("svc"), Project: project, Name: spec.Name, CreatedAt: now}
 	}
-	deploy := !found || existing.Spec.Hash() != spec.Hash() || existing.Deploy.Status == DeployFailed || meta.force
-	unchanged := !deploy && existing.PinnedNode == pinnedNode && slices.Equal(existing.Domains, domains)
+	if settings.git != nil && spec.Image == "" && found {
+		// The image is Slipway's: the last build's, or until the first build
+		// the image the service ran before.
+		spec.Image = existing.Spec.Image
+	}
+	deploy := spec.Image != "" &&
+		(!found || existing.Spec.Hash() != spec.Hash() || existing.Deploy.Status == DeployFailed || meta.force)
+	unchanged := !deploy && existing.PinnedNode == pinnedNode && slices.Equal(existing.Domains, domains) &&
+		found && gitEqual(existing.Git, settings.git) && (spec.Image != "" || existing.Spec.Image == "")
 	svc.Spec = spec
 	svc.PinnedNode = pinnedNode
 	svc.Domains = domains
-	if err := svc.Workload().Validate(); err != nil {
+	svc.Git = settings.git
+	if err := checkWorkload(svc).Validate(); err != nil {
 		return svc, change, kindError(ErrInvalid, err)
 	}
 	if unchanged && svc.NodeID != "" {
@@ -432,13 +518,19 @@ func putServiceTx(ctx context.Context, tx pgx.Tx, project string, spec workload.
 	if err != nil {
 		return svc, change, err
 	}
+	var gitJSON []byte
+	if svc.Git != nil {
+		if gitJSON, err = json.Marshal(svc.Git); err != nil {
+			return svc, change, err
+		}
+	}
 	if _, err := tx.Exec(ctx,
-		`INSERT INTO services (id, project_id, name, spec, pinned_node_id, node_id, was_placed, created_at, updated_at)
-		 VALUES ($1, $2, $3, $4, nullif($5, ''), nullif($6, ''), $7, $8, $9)
+		`INSERT INTO services (id, project_id, name, spec, pinned_node_id, node_id, was_placed, created_at, updated_at, git)
+		 VALUES ($1, $2, $3, $4, nullif($5, ''), nullif($6, ''), $7, $8, $9, $10)
 		 ON CONFLICT (project_id, name) DO UPDATE SET
 		   spec = EXCLUDED.spec, pinned_node_id = EXCLUDED.pinned_node_id, node_id = EXCLUDED.node_id,
-		   was_placed = EXCLUDED.was_placed, updated_at = EXCLUDED.updated_at`,
-		svc.ID, projectID, svc.Name, specJSON, svc.PinnedNode, svc.NodeID, svc.WasPlaced, svc.CreatedAt, svc.UpdatedAt); err != nil {
+		   was_placed = EXCLUDED.was_placed, updated_at = EXCLUDED.updated_at, git = EXCLUDED.git`,
+		svc.ID, projectID, svc.Name, specJSON, svc.PinnedNode, svc.NodeID, svc.WasPlaced, svc.CreatedAt, svc.UpdatedAt, gitJSON); err != nil {
 		return svc, change, err
 	}
 	if err := setDomains(ctx, tx, svc.ID, domains); err != nil {
@@ -487,14 +579,37 @@ func (s *PostgresStore) DeleteService(ctx context.Context, project, name string)
 // nodes yet, or its data is on a node that is gone.
 func chooseNode(ctx context.Context, tx pgx.Tx, svc Service) (nodeID string, placed bool, err error) {
 	rows, err := tx.Query(ctx,
-		`SELECT n.id FROM nodes n LEFT JOIN services s ON s.node_id = n.id AND s.id <> $1
+		`SELECT n.id, n.builder FROM nodes n LEFT JOIN services s ON s.node_id = n.id AND s.id <> $1
 		 GROUP BY n.id, n.enrolled_at ORDER BY count(s.id), n.enrolled_at, n.id`, svc.ID)
 	if err != nil {
 		return "", false, err
 	}
-	byLoad, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	type nodeRow struct {
+		id      string
+		builder bool
+	}
+	all, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (nodeRow, error) {
+		var n nodeRow
+		err := row.Scan(&n.id, &n.builder)
+		return n, err
+	})
 	if err != nil {
 		return "", false, err
+	}
+	var byLoad []string
+	for _, n := range all {
+		if svc.Git == nil || n.builder {
+			byLoad = append(byLoad, n.id)
+		}
+	}
+	if svc.Git != nil {
+		// See docs/adr/0007-builds-from-git.md: it builds where it runs.
+		if svc.PinnedNode != "" && !slices.Contains(byLoad, svc.PinnedNode) && slices.ContainsFunc(all, func(n nodeRow) bool { return n.id == svc.PinnedNode }) {
+			return "", false, fmt.Errorf("server %s is not a builder, and a service built from git runs where it is built; make it one with: slip nodes builder %s", svc.PinnedNode, svc.PinnedNode)
+		}
+		if len(byLoad) == 0 {
+			return "", false, errors.New("no server builds images yet; make one a builder with: slip nodes builder <server>")
+		}
 	}
 
 	var candidates []string
@@ -511,9 +626,12 @@ func chooseNode(ctx context.Context, tx pgx.Tx, svc Service) (nodeID string, pla
 		if svc.NodeID == "" {
 			return "", false, nil
 		}
+		if svc.Git != nil && !slices.Contains(byLoad, svc.NodeID) {
+			return "", false, fmt.Errorf("its volumes are on server %s, which is not a builder; make it one with: slip nodes builder %s", svc.NodeID, svc.NodeID)
+		}
 		candidates = []string{svc.NodeID}
 	default:
-		if svc.NodeID != "" {
+		if svc.NodeID != "" && slices.Contains(byLoad, svc.NodeID) {
 			candidates = append(candidates, svc.NodeID)
 		}
 		for _, id := range byLoad {
@@ -532,9 +650,9 @@ func chooseNode(ctx context.Context, tx pgx.Tx, svc Service) (nodeID string, pla
 		if err != nil {
 			return "", false, err
 		}
-		set := []workload.Spec{svc.Workload()}
+		set := []workload.Spec{checkWorkload(svc)}
 		for _, o := range others {
-			set = append(set, o.Workload())
+			set = append(set, checkWorkload(o))
 		}
 		if lastErr = workload.ValidateSet(set); lastErr == nil {
 			return id, true, nil
@@ -575,4 +693,14 @@ func bumpNodes(ctx context.Context, tx pgx.Tx, ids []string) error {
 	}
 	_, err := tx.Exec(ctx, "UPDATE nodes SET generation = generation + 1 WHERE id = ANY($1)", ids)
 	return err
+}
+
+// checkWorkload is a service's workload for validation. A service built from
+// git that has no image yet gets a stand-in, so the rest is still checked.
+func checkWorkload(svc Service) workload.Spec {
+	w := svc.Workload()
+	if w.Image == "" && svc.Git != nil {
+		w.Image = workload.BuiltImage(w.Name, 1, "pending")
+	}
+	return w
 }

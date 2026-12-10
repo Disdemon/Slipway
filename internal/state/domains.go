@@ -31,6 +31,12 @@ type ServiceOptions struct {
 	// PinnedNode, if not empty, pins the service to that node.
 	PinnedNode string
 	Domains    []Domain
+	// Git, if set, builds the service from a repository; its spec then has
+	// no image. See docs/adr/0007-builds-from-git.md.
+	Git *GitSource
+	// GitToken, if not nil, replaces the service's git token; "" removes it.
+	// Nil keeps it.
+	GitToken *string
 }
 
 var hostLabelRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)

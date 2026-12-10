@@ -22,6 +22,11 @@ service AgentService {
 
   // ReportStatus tells slipd what is running on the calling node.
   rpc ReportStatus(ReportStatusRequest) returns (ReportStatusResponse);
+
+  // GetBuildSecrets returns what a build assigned to the calling node needs
+  // but the desired state must not carry, such as a git token. See
+  // docs/adr/0007-builds-from-git.md.
+  rpc GetBuildSecrets(GetBuildSecretsRequest) returns (GetBuildSecretsResponse);
 }
 
 // NodeInfo describes the machine an agent runs on.
@@ -91,6 +96,39 @@ message DesiredState {
   // Domains the node's edge proxy serves. Mesh peers come later.
   repeated Route routes = 5;
   ProxySettings proxy = 6;
+  // Builds the node should run, oldest first. Only builders get any.
+  repeated Build builds = 7;
+  // Set when the node is a builder.
+  BuilderSettings builder = 8;
+}
+
+// BuilderSettings caps the BuildKit daemon on a builder node.
+message BuilderSettings {
+  // Limits for all builds together; 0 means half of the node's cores or
+  // memory.
+  int64 cpu_millis = 1;
+  int64 memory_bytes = 2;
+}
+
+// Build is one image to build from a git repository.
+message Build {
+  // The workload the image is for.
+  string workload = 1;
+  // Numbered per workload.
+  uint64 number = 2;
+  // https URL of the repository, ending in .git.
+  string repository = 3;
+  // Full commit SHA.
+  string commit = 4;
+  // Path of the Dockerfile inside the context directory.
+  string dockerfile = 5;
+  // Directory in the repository to build in; empty means the root.
+  string context = 6;
+  // Tag to give the image.
+  string image = 7;
+  // True when the repository needs a token; the agent fetches it with
+  // GetBuildSecrets.
+  bool private = 8;
 }
 
 // Route sends HTTPS traffic for one domain to a workload on the node.
@@ -170,6 +208,39 @@ message ReportStatusRequest {
   uint64 generation = 1;
   repeated WorkloadStatus workloads = 2;
   ProxyStatus proxy = 3;
+  // Builds in the desired state, as far as the node has got with them.
+  repeated BuildStatus builds = 4;
+}
+
+message BuildStatus {
+  string workload = 1;
+  uint64 number = 2;
+  BuildState state = 3;
+  // Why the build failed, when state is BUILD_STATE_FAILED.
+  string message = 4;
+  // The end of the build log, at most 64 KiB, and the size of the whole log.
+  string log_tail = 5;
+  uint64 log_size = 6;
+}
+
+enum BuildState {
+  BUILD_STATE_UNSPECIFIED = 0;
+  // Waiting for an earlier build on the node.
+  BUILD_STATE_QUEUED = 1;
+  BUILD_STATE_RUNNING = 2;
+  // The image is in the node's Docker.
+  BUILD_STATE_SUCCEEDED = 3;
+  BUILD_STATE_FAILED = 4;
+}
+
+message GetBuildSecretsRequest {
+  string workload = 1;
+  uint64 number = 2;
+}
+
+message GetBuildSecretsResponse {
+  // Token for the repository; empty for a public one.
+  string git_token = 1;
 }
 
 // ProxyStatus is the state of the node's edge proxy.

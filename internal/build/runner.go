@@ -1,0 +1,629 @@
+package build
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/url"
+	"strings"
+	"sync"
+	"time"
+
+	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
+	"github.com/Disdemon/Slipway/internal/docker"
+	"github.com/Disdemon/Slipway/internal/workload"
+)
+
+// Defaults for the BuildKit daemon on a builder.
+const (
+	DefaultImage  = "moby/buildkit:v0.35.1"
+	DefaultName   = "slipway-buildkit"
+	DefaultVolume = "slipway-buildkit"
+)
+
+// Container labels. LabelManaged matches the reconciler's; the daemon has no
+// workload label, so the workload reconciler never touches it.
+const (
+	labelManaged  = "slipway.managed"
+	labelSpecHash = "slipway.spec-hash"
+	// LabelBuildKit marks the BuildKit container with its node ID.
+	LabelBuildKit = "slipway.buildkit"
+)
+
+// MaxLogTail is how much of the end of a build log is reported.
+const MaxLogTail = 64 << 10
+
+// tokenEnv carries a git token to buildctl, which passes it to BuildKit as a
+// build secret.
+const tokenEnv = "SLIPWAY_GIT_TOKEN"
+
+// Docker is what the runner needs from the Docker daemon. *docker.Client
+// implements it.
+type Docker interface {
+	ListContainers(ctx context.Context, labels map[string]string) ([]docker.Container, error)
+	ImageExists(ctx context.Context, ref string) (bool, error)
+	PullImage(ctx context.Context, ref string) error
+	CreateContainer(ctx context.Context, name string, cfg docker.ContainerConfig) (string, error)
+	StartContainer(ctx context.Context, id string) error
+	RemoveContainer(ctx context.Context, id string) error
+	Info(ctx context.Context) (docker.Info, error)
+	Exec(ctx context.Context, containerID string, cmd, env []string, stdout, stderr io.Writer) (int, error)
+	LoadImage(ctx context.Context, tarball io.Reader) error
+}
+
+// Runner runs the builds in a builder node's desired state, one at a time.
+// See docs/adr/0007-builds-from-git.md.
+type Runner struct {
+	Docker Docker
+	NodeID string
+	// Current returns the newest desired state, or nil before one arrives.
+	Current func() *agentv1.DesiredState
+	// Changed returns a channel that is closed when the desired state changes.
+	Changed func() <-chan struct{}
+	// Secrets returns a private repository's token for a build.
+	Secrets func(ctx context.Context, workload string, number uint64) (string, error)
+	// OnStatus receives the status of every build in the desired state
+	// whenever one changes.
+	OnStatus func([]*agentv1.BuildStatus)
+	Log      *slog.Logger
+
+	// Image, Name and Volume default to the Default* constants.
+	Image  string
+	Name   string
+	Volume string
+	// Interval is how often the runner looks again without a change; 10s
+	// by default. ReportInterval is how often a running build's log is
+	// reported; 2s by default.
+	Interval       time.Duration
+	ReportInterval time.Duration
+	// ReadyTimeout bounds waiting for a new BuildKit daemon; 60s by default.
+	ReadyTimeout time.Duration
+	PullTimeout  time.Duration
+
+	mu       sync.Mutex
+	statuses map[key]*agentv1.BuildStatus
+	order    []key
+	ready    string // the daemon container known to answer
+	info     *docker.Info
+	stopped  bool // no daemon runs, as the node is not a builder
+}
+
+type key struct {
+	workload string
+	number   uint64
+}
+
+func (r *Runner) defaults() {
+	if r.Image == "" {
+		r.Image = DefaultImage
+	}
+	if r.Name == "" {
+		r.Name = DefaultName
+	}
+	if r.Volume == "" {
+		r.Volume = DefaultVolume
+	}
+	if r.Interval == 0 {
+		r.Interval = 10 * time.Second
+	}
+	if r.ReportInterval == 0 {
+		r.ReportInterval = 2 * time.Second
+	}
+	if r.ReadyTimeout == 0 {
+		r.ReadyTimeout = time.Minute
+	}
+	if r.Log == nil {
+		r.Log = slog.Default()
+	}
+	if r.statuses == nil {
+		r.statuses = map[key]*agentv1.BuildStatus{}
+	}
+}
+
+// Run runs builds until ctx is done.
+func (r *Runner) Run(ctx context.Context) {
+	r.defaults()
+	for {
+		changed := r.Changed()
+		ran := r.Pass(ctx)
+		if ctx.Err() != nil {
+			return
+		}
+		if ran {
+			continue // look for the next build straight away
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-changed:
+		case <-time.After(r.Interval):
+		}
+	}
+}
+
+// Pass brings the statuses in step with the desired state and runs the
+// oldest queued build, if there is one. It reports whether it ran one.
+func (r *Runner) Pass(ctx context.Context) bool {
+	r.defaults()
+	ds := r.Current()
+	if ds == nil {
+		return false
+	}
+	settings := ds.GetBuilder()
+	if settings == nil {
+		r.stopDaemon(ctx)
+	}
+	job := r.track(ds.GetBuilds())
+	if job == nil || settings == nil {
+		return false
+	}
+	r.run(ctx, settings, job)
+	return true
+}
+
+// track forgets builds no longer in the desired state, queues new ones, and
+// returns the first that is still queued.
+func (r *Runner) track(jobs []*agentv1.Build) *agentv1.Build {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	listed := map[key]bool{}
+	r.order = r.order[:0]
+	var next *agentv1.Build
+	for _, j := range jobs {
+		k := key{j.GetWorkload(), j.GetNumber()}
+		if listed[k] {
+			continue
+		}
+		listed[k] = true
+		r.order = append(r.order, k)
+		st, ok := r.statuses[k]
+		if !ok {
+			st = &agentv1.BuildStatus{Workload: k.workload, Number: k.number, State: agentv1.BuildState_BUILD_STATE_QUEUED}
+			r.statuses[k] = st
+		}
+		if next == nil && st.GetState() == agentv1.BuildState_BUILD_STATE_QUEUED {
+			next = j
+		}
+	}
+	for k := range r.statuses {
+		if !listed[k] {
+			delete(r.statuses, k)
+		}
+	}
+	r.publishLocked()
+	return next
+}
+
+func (r *Runner) listed(k key) bool {
+	ds := r.Current()
+	for _, j := range ds.GetBuilds() {
+		if j.GetWorkload() == k.workload && j.GetNumber() == k.number {
+			return ds.GetBuilder() != nil
+		}
+	}
+	return false
+}
+
+func (r *Runner) setStatus(k key, state agentv1.BuildState, message string, log *logTail) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	st, ok := r.statuses[k]
+	if !ok {
+		return // no longer wanted
+	}
+	st = &agentv1.BuildStatus{Workload: k.workload, Number: k.number, State: state, Message: message}
+	if log != nil {
+		st.LogTail, st.LogSize = log.snapshot()
+	}
+	r.statuses[k] = st
+	r.publishLocked()
+}
+
+func (r *Runner) publishLocked() {
+	if r.OnStatus == nil {
+		return
+	}
+	out := make([]*agentv1.BuildStatus, 0, len(r.order))
+	for _, k := range r.order {
+		if st, ok := r.statuses[k]; ok {
+			out = append(out, st)
+		}
+	}
+	r.OnStatus(out)
+}
+
+// Statuses returns the current build statuses, in desired-state order.
+func (r *Runner) Statuses() []*agentv1.BuildStatus {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := make([]*agentv1.BuildStatus, 0, len(r.order))
+	for _, k := range r.order {
+		if st, ok := r.statuses[k]; ok {
+			out = append(out, st)
+		}
+	}
+	return out
+}
+
+// run builds one job and records the outcome. A build that leaves the
+// desired state while it runs is stopped.
+func (r *Runner) run(ctx context.Context, settings *agentv1.BuilderSettings, job *agentv1.Build) {
+	k := key{job.GetWorkload(), job.GetNumber()}
+	buildCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	go func() {
+		for {
+			changed := r.Changed()
+			if !r.listed(k) {
+				cancel()
+				return
+			}
+			select {
+			case <-buildCtx.Done():
+				return
+			case <-changed:
+			}
+		}
+	}()
+
+	log := newLogTail(MaxLogTail)
+	r.setStatus(k, agentv1.BuildState_BUILD_STATE_RUNNING, "", log)
+	r.Log.Info("build started", "workload", k.workload, "build", k.number, "commit", job.GetCommit())
+	start := time.Now()
+
+	reportDone := make(chan struct{})
+	var reporting sync.WaitGroup
+	reporting.Add(1)
+	go func() {
+		defer reporting.Done()
+		t := time.NewTicker(r.ReportInterval)
+		defer t.Stop()
+		for {
+			select {
+			case <-reportDone:
+				return
+			case <-t.C:
+				r.setStatus(k, agentv1.BuildState_BUILD_STATE_RUNNING, "", log)
+			}
+		}
+	}()
+	err := r.build(buildCtx, settings, job, log)
+	close(reportDone)
+	reporting.Wait()
+
+	switch {
+	case ctx.Err() != nil:
+		// The agent is stopping. The build stays in the desired state and
+		// runs again when the agent is back.
+		return
+	case buildCtx.Err() != nil:
+		r.Log.Info("build canceled", "workload", k.workload, "build", k.number)
+		return
+	case err != nil:
+		fmt.Fprintf(log, "\nBuild failed: %v\n", err)
+		r.setStatus(k, agentv1.BuildState_BUILD_STATE_FAILED, err.Error(), log)
+		r.Log.Warn("build failed", "workload", k.workload, "build", k.number, "err", err)
+	default:
+		fmt.Fprintf(log, "\nBuilt %s in %s.\n", job.GetImage(), time.Since(start).Round(time.Second))
+		r.setStatus(k, agentv1.BuildState_BUILD_STATE_SUCCEEDED, "", log)
+		r.Log.Info("build succeeded", "workload", k.workload, "build", k.number, "image", job.GetImage(),
+			"took", time.Since(start).Round(time.Second))
+	}
+}
+
+func (r *Runner) build(ctx context.Context, settings *agentv1.BuilderSettings, job *agentv1.Build, log *logTail) error {
+	fmt.Fprintf(log, "Building %s at %s\n", job.GetRepository(), job.GetCommit())
+	daemon, err := r.ensureDaemon(ctx, settings, log)
+	if err != nil {
+		return fmt.Errorf("start BuildKit: %w", err)
+	}
+	var token string
+	if job.GetPrivate() {
+		if r.Secrets == nil {
+			return errors.New("this agent cannot fetch repository tokens")
+		}
+		if token, err = r.Secrets(ctx, job.GetWorkload(), job.GetNumber()); err != nil {
+			return fmt.Errorf("get the repository token: %w", err)
+		}
+	}
+	cmd, err := buildctlCommand(job, token != "")
+	if err != nil {
+		return err
+	}
+	var env []string
+	if token != "" {
+		env = []string{tokenEnv + "=" + token}
+	}
+
+	// buildctl writes the image tarball to stdout, which goes straight into
+	// docker load; its progress goes to stderr, which is the build log.
+	pr, pw := io.Pipe()
+	loaded := make(chan error, 1)
+	go func() {
+		err := r.Docker.LoadImage(ctx, pr)
+		if err != nil {
+			pr.CloseWithError(err)
+		} else {
+			_, _ = io.Copy(io.Discard, pr)
+		}
+		loaded <- err
+	}()
+	code, execErr := r.Docker.Exec(ctx, daemon, cmd, env, pw, log)
+	pw.CloseWithError(execErr)
+	loadErr := <-loaded
+
+	switch {
+	case ctx.Err() != nil:
+		return ctx.Err()
+	case execErr != nil && loadErr != nil:
+		return fmt.Errorf("load the image into Docker: %w", loadErr)
+	case execErr != nil:
+		return fmt.Errorf("run buildctl: %w", execErr)
+	case code != 0:
+		return failure(log, code)
+	case loadErr != nil:
+		return fmt.Errorf("load the image into Docker: %w", loadErr)
+	}
+	ok, err := r.Docker.ImageExists(ctx, job.GetImage())
+	if err != nil {
+		return fmt.Errorf("check the image: %w", err)
+	}
+	if !ok {
+		return fmt.Errorf("the build finished but %s is not in Docker", job.GetImage())
+	}
+	return nil
+}
+
+// failure explains a build that buildctl reported as failed, using the last
+// error line BuildKit printed.
+func failure(log *logTail, code int) error {
+	text, _ := log.snapshot()
+	lines := strings.Split(strings.TrimRight(text, "\n"), "\n")
+	for i := len(lines) - 1; i >= 0; i-- {
+		if msg, ok := strings.CutPrefix(strings.TrimSpace(lines[i]), "error: "); ok {
+			return errors.New(msg)
+		}
+	}
+	for i := len(lines) - 1; i >= 0; i-- {
+		if l := strings.TrimSpace(lines[i]); l != "" && !strings.HasPrefix(l, "Building ") {
+			return fmt.Errorf("buildctl exited with code %d: %s", code, l)
+		}
+	}
+	return fmt.Errorf("buildctl exited with code %d", code)
+}
+
+// buildctlCommand is the buildctl invocation for a job. BuildKit fetches the
+// repository at the commit itself and reads the Dockerfile from it.
+func buildctlCommand(job *agentv1.Build, withToken bool) ([]string, error) {
+	u, err := url.Parse(job.GetRepository())
+	if err != nil || u.Scheme != "https" || u.Host == "" {
+		return nil, fmt.Errorf("repository %q is not an https URL", job.GetRepository())
+	}
+	source := job.GetRepository() + "#" + job.GetCommit()
+	if c := strings.Trim(job.GetContext(), "/"); c != "" && c != "." {
+		source += ":" + c
+	}
+	dockerfile := job.GetDockerfile()
+	if dockerfile == "" {
+		dockerfile = "Dockerfile"
+	}
+	cmd := []string{
+		"buildctl", "build",
+		"--progress=plain",
+		"--frontend=dockerfile.v0",
+		"--opt", "context=" + source,
+		"--opt", "filename=" + dockerfile,
+		"--output", "type=docker,name=" + job.GetImage(),
+	}
+	if withToken {
+		// Scoped to the repository's host, so no other git source in the
+		// build sees it.
+		cmd = append(cmd, "--secret", "id=GIT_AUTH_TOKEN."+u.Host+",env="+tokenEnv)
+	}
+	return cmd, nil
+}
+
+// ensureDaemon makes sure the BuildKit container with the current settings
+// runs and answers, and returns its ID.
+func (r *Runner) ensureDaemon(ctx context.Context, settings *agentv1.BuilderSettings, log io.Writer) (string, error) {
+	r.stopped = false
+	cfg, err := r.daemonConfig(ctx, settings)
+	if err != nil {
+		return "", err
+	}
+	hash := cfg.Labels[labelSpecHash]
+	containers, err := r.Docker.ListContainers(ctx, map[string]string{labelManaged: "true", LabelBuildKit: r.NodeID})
+	if err != nil {
+		return "", fmt.Errorf("list containers: %w", err)
+	}
+	var keep *docker.Container
+	for _, c := range containers {
+		if c.Labels[labelSpecHash] == hash && keep == nil {
+			c := c
+			keep = &c
+			continue
+		}
+		// Older settings: replace it. The cache volume stays.
+		if err := r.Docker.RemoveContainer(ctx, c.ID); err != nil {
+			return "", fmt.Errorf("remove old BuildKit container: %w", err)
+		}
+		r.Log.Info("old BuildKit container removed", "container", shortID(c.ID))
+	}
+
+	var id string
+	switch {
+	case keep != nil && keep.Running():
+		id = keep.ID
+		if id == r.ready {
+			return id, nil
+		}
+	case keep != nil:
+		id = keep.ID
+		if err := r.Docker.StartContainer(ctx, id); err != nil {
+			return "", err
+		}
+	default:
+		if err := r.ensureImage(ctx, log); err != nil {
+			return "", err
+		}
+		if id, err = r.Docker.CreateContainer(ctx, r.Name, cfg); err != nil {
+			return "", err
+		}
+		if err := r.Docker.StartContainer(ctx, id); err != nil {
+			_ = r.Docker.RemoveContainer(ctx, id)
+			return "", err
+		}
+		r.Log.Info("BuildKit started", "container", shortID(id), "image", r.Image,
+			"cpus", float64(cfg.HostConfig.NanoCPUs)/1e9, "memory_bytes", cfg.HostConfig.Memory)
+	}
+	if err := r.waitReady(ctx, id); err != nil {
+		return "", err
+	}
+	r.ready = id
+	return id, nil
+}
+
+func (r *Runner) ensureImage(ctx context.Context, log io.Writer) error {
+	ok, err := r.Docker.ImageExists(ctx, r.Image)
+	if err != nil || ok {
+		return err
+	}
+	fmt.Fprintf(log, "Pulling %s\n", r.Image)
+	pullCtx := ctx
+	if r.PullTimeout > 0 {
+		var cancel context.CancelFunc
+		pullCtx, cancel = context.WithTimeout(ctx, r.PullTimeout)
+		defer cancel()
+	}
+	if err := r.Docker.PullImage(pullCtx, r.Image); err != nil {
+		return fmt.Errorf("pull %s: %w", r.Image, err)
+	}
+	return nil
+}
+
+// waitReady waits until buildctl inside the container reaches the daemon.
+func (r *Runner) waitReady(ctx context.Context, id string) error {
+	deadline := time.Now().Add(r.ReadyTimeout)
+	var last string
+	for {
+		var out strings.Builder
+		code, err := r.Docker.Exec(ctx, id, []string{"buildctl", "debug", "workers"}, nil, io.Discard, &out)
+		if err == nil && code == 0 {
+			return nil
+		}
+		if err != nil {
+			last = err.Error()
+		} else {
+			last = strings.TrimSpace(out.String())
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("BuildKit did not answer within %s: %s", r.ReadyTimeout, last)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(500 * time.Millisecond):
+		}
+	}
+}
+
+// daemonConfig is the BuildKit container. Its limits cap every build.
+func (r *Runner) daemonConfig(ctx context.Context, settings *agentv1.BuilderSettings) (docker.ContainerConfig, error) {
+	cpuMillis, memory := settings.GetCpuMillis(), settings.GetMemoryBytes()
+	if cpuMillis == 0 || memory == 0 {
+		if r.info == nil {
+			info, err := r.Docker.Info(ctx)
+			if err != nil {
+				return docker.ContainerConfig{}, fmt.Errorf("read the server's size: %w", err)
+			}
+			r.info = &info
+		}
+		if cpuMillis == 0 {
+			cpuMillis = max(1000, int64(r.info.NCPU)*1000/2)
+		}
+		if memory == 0 {
+			memory = r.info.MemTotal / 2
+		}
+	}
+	cfg := docker.ContainerConfig{
+		Image:  workload.NormalizeImage(r.Image),
+		Labels: map[string]string{labelManaged: "true", LabelBuildKit: r.NodeID},
+		HostConfig: docker.HostConfig{
+			Privileged:    true,
+			Mounts:        []docker.Mount{{Type: "volume", Source: r.Volume, Target: "/var/lib/buildkit"}},
+			RestartPolicy: docker.RestartPolicy{Name: "unless-stopped"},
+			NanoCPUs:      cpuMillis * 1_000_000,
+			Memory:        memory,
+		},
+	}
+	raw, _ := json.Marshal(cfg)
+	sum := sha256.Sum256(append([]byte("slipway.buildkit.v1\n"), raw...))
+	cfg.Labels[labelSpecHash] = hex.EncodeToString(sum[:])
+	return cfg, nil
+}
+
+// stopDaemon removes the BuildKit container on a node that is no longer a
+// builder. The cache volume stays.
+func (r *Runner) stopDaemon(ctx context.Context) {
+	if r.stopped {
+		return
+	}
+	containers, err := r.Docker.ListContainers(ctx, map[string]string{labelManaged: "true", LabelBuildKit: r.NodeID})
+	if err != nil {
+		r.Log.Warn("list BuildKit containers", "err", err)
+		return
+	}
+	for _, c := range containers {
+		if err := r.Docker.RemoveContainer(ctx, c.ID); err != nil {
+			r.Log.Warn("remove BuildKit container", "container", shortID(c.ID), "err", err)
+			return
+		}
+		r.Log.Info("BuildKit removed: this server is no longer a builder", "container", shortID(c.ID))
+	}
+	r.ready = ""
+	r.stopped = true
+}
+
+func shortID(id string) string {
+	if len(id) > 12 {
+		return id[:12]
+	}
+	return id
+}
+
+// logTail keeps the end of a build log and counts the whole.
+type logTail struct {
+	mu   sync.Mutex
+	buf  []byte
+	size uint64
+	max  int
+}
+
+func newLogTail(max int) *logTail { return &logTail{max: max} }
+
+func (t *logTail) Write(p []byte) (int, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.size += uint64(len(p))
+	t.buf = append(t.buf, p...)
+	if len(t.buf) > 2*t.max {
+		t.buf = append([]byte(nil), t.buf[len(t.buf)-t.max:]...)
+	}
+	return len(p), nil
+}
+
+// snapshot returns the tail, as valid UTF-8, and the size of the whole log.
+func (t *logTail) snapshot() (string, uint64) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	b := t.buf
+	if len(b) > t.max {
+		b = b[len(b)-t.max:]
+	}
+	return strings.ToValidUTF8(string(b), ""), t.size
+}

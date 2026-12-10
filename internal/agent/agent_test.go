@@ -36,7 +36,11 @@ type cluster struct {
 }
 
 // startCluster runs a control plane with a real TLS listener on loopback.
-func startCluster(t *testing.T) *cluster {
+func startCluster(t *testing.T) *cluster { return startClusterWith(t, nil) }
+
+// startClusterWith is startCluster with changes to the control plane's
+// configuration.
+func startClusterWith(t *testing.T, configure func(*controlplane.Config)) *cluster {
 	t.Helper()
 	dir := t.TempDir()
 	store := statetest.Open(t)
@@ -44,12 +48,16 @@ func startCluster(t *testing.T) *cluster {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cp, err := controlplane.New(controlplane.Config{
+	cfg := controlplane.Config{
 		DataDir:       dir,
 		Hosts:         []string{"127.0.0.1"},
 		AgentEndpoint: lis.Addr().String(),
 		Logger:        quiet,
-	}, store)
+	}
+	if configure != nil {
+		configure(&cfg)
+	}
+	cp, err := controlplane.New(cfg, store)
 	if err != nil {
 		t.Fatal(err)
 	}

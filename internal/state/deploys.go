@@ -144,7 +144,7 @@ func restore(ctx context.Context, tx pgx.Tx, svc Service, target Deploy, meta de
 	spec.Name = svc.Name
 	meta.force = true
 	meta.rollbackOf = target.Number
-	return putServiceTx(ctx, tx, svc.Project, spec, svc.PinnedNode, svc.Domains, now, meta)
+	return putServiceTx(ctx, tx, svc.Project, spec, settingsOf(svc), now, meta)
 }
 
 // Rollback implements Store.

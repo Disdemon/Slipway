@@ -26,6 +26,7 @@ func runService(c *client, args []string, stdout, stderr io.Writer) error {
 	fs.SetOutput(stderr)
 	fs.Usage = func() {
 		fmt.Fprint(stderr, `Usage: slip run --name NAME --image IMAGE [flags] [-- command args...]
+       slip run --name NAME --git URL [--branch B] [flags] [-- command args...]
 
 Creates a service, or replaces it if NAME already exists in the project.
 Slipway picks a server for it unless --node pins it to one. Each --domain
@@ -38,6 +39,12 @@ once it passes its health check; if it fails, the previous version keeps
 serving and the service rolls back to it. slip run waits for the outcome
 unless given --detach. Running the same spec again retries a failed deploy.
 
+With --git instead of --image, Slipway builds the service from the repository
+with its Dockerfile, on a server marked as a builder (slip nodes builder), and
+deploys each build. It builds the head of the branch when the service is new or
+its source changes; slip deploy builds again, and slip webhook sets up builds
+on every push. A private repository needs a token: --git-token-stdin.
+
 Flags:
 `)
 		fs.PrintDefaults()
@@ -46,6 +53,11 @@ Flags:
 	node := fs.String("node", "", "pin the service to this server; leave out to let Slipway choose")
 	name := fs.String("name", "", "service name: lowercase letters, digits and dashes")
 	image := fs.String("image", "", "image reference, such as nginx:1.27")
+	gitRepo := fs.String("git", "", "build from this repository's https URL instead of running an image")
+	branch := fs.String("branch", "", "branch to build, with --git (default main)")
+	dockerfile := fs.String("dockerfile", "", "path of the Dockerfile in the build context, with --git (default Dockerfile)")
+	buildContext := fs.String("context", "", "directory of the repository to build in, with --git (default the root)")
+	tokenStdin := fs.Bool("git-token-stdin", false, "read a token for the repository from standard input: for private repositories and commit statuses")
 	var ports, env, volumes, domains stringList
 	fs.Var(&domains, "domain", "serve the service at a domain over HTTPS, HOST or HOST:CONTAINER_PORT; the port defaults to 80 (repeatable)")
 	fs.Var(&ports, "p", "publish a port, HOST:CONTAINER[/udp] or IP:HOST:CONTAINER (repeatable)")
@@ -58,9 +70,12 @@ Flags:
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	if *name == "" || *image == "" {
+	if *name == "" || (*image == "") == (*gitRepo == "") {
 		fs.Usage()
-		return errors.New("run needs --name and --image")
+		return errors.New("run needs --name, and either --image or --git")
+	}
+	if *gitRepo == "" && (*branch != "" || *dockerfile != "" || *buildContext != "" || *tokenStdin) {
+		return errors.New("--branch, --dockerfile, --context and --git-token-stdin go with --git")
 	}
 
 	spec := workload.Spec{Name: *name, Image: *image, Command: fs.Args(), CPUMillis: int64(*cpus * 1000)}
@@ -100,15 +115,31 @@ Flags:
 		return err
 	}
 	spec.Health = hc
-	if err := spec.Validate(); err != nil {
+	check := spec
+	if *gitRepo != "" {
+		check.Image = "slipway.local/check:b1" // the image will be the build's
+	}
+	if err := check.Validate(); err != nil {
 		return err
 	}
 
 	body := struct {
 		workload.Spec
-		PinnedNode string   `json:"pinned_node,omitempty"`
-		Domains    []domain `json:"domains,omitempty"`
+		PinnedNode string     `json:"pinned_node,omitempty"`
+		Domains    []domain   `json:"domains,omitempty"`
+		Git        *gitSource `json:"git,omitempty"`
+		GitToken   *string    `json:"git_token,omitempty"`
 	}{Spec: spec, PinnedNode: *node}
+	if *gitRepo != "" {
+		body.Git = &gitSource{Repository: *gitRepo, Branch: *branch, Dockerfile: *dockerfile, Context: *buildContext}
+		if *tokenStdin {
+			token, err := readToken()
+			if err != nil {
+				return err
+			}
+			body.GitToken = &token
+		}
+	}
 	for _, d := range domains {
 		dom, err := parseDomain(d)
 		if err != nil {
@@ -127,6 +158,9 @@ Flags:
 	}
 	if svc.Deploy.Status == "pending" && svc.Deploy.Number > 1 && (len(spec.Ports) > 0 || len(spec.Volumes) > 0) {
 		fmt.Fprintln(stdout, "Note: it publishes host ports or mounts volumes, so the old container stops before the new one starts.")
+	}
+	if svc.Git != nil {
+		return reportBuild(c, svc, !*detach, waitTimeout(spec)+defaultBuildWait, stdout)
 	}
 	return reportDeploy(c, svc, !*detach, waitTimeout(spec), stdout)
 }
@@ -167,14 +201,17 @@ func formatDomains(ds []domain) string {
 
 // serviceView is a service as the API returns it.
 type serviceView struct {
-	Project    string        `json:"project"`
-	Name       string        `json:"name"`
-	Spec       workload.Spec `json:"spec"`
-	PinnedNode string        `json:"pinned_node"`
-	NodeID     string        `json:"node_id"`
-	Domains    []domain      `json:"domains"`
-	Deploy     deploySummary `json:"deploy"`
-	Status     *struct {
+	Project     string        `json:"project"`
+	Name        string        `json:"name"`
+	Spec        workload.Spec `json:"spec"`
+	PinnedNode  string        `json:"pinned_node"`
+	NodeID      string        `json:"node_id"`
+	Domains     []domain      `json:"domains"`
+	Deploy      deploySummary `json:"deploy"`
+	Git         *gitSource    `json:"git"`
+	GitTokenSet bool          `json:"git_token_set"`
+	Build       buildSummary  `json:"build"`
+	Status      *struct {
 		State       string `json:"state"`
 		ContainerID string `json:"container_id"`
 		Message     string `json:"message"`
@@ -223,7 +260,11 @@ func listServices(c *client, args []string, stdout, stderr io.Writer) error {
 		if s.PinnedNode != "" {
 			server += " (pinned)"
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", s.Project, s.Name, s.Spec.Image,
+		image := s.Spec.Image
+		if s.Git != nil {
+			image = shortRepo(s.Git.Repository) + "@" + s.Git.Branch
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", s.Project, s.Name, image,
 			formatDomains(s.Domains), formatPorts(s.Spec.Ports), server, state, container, msg)
 	}
 	if err := tw.Flush(); err != nil {
@@ -238,6 +279,27 @@ func listServices(c *client, args []string, stdout, stderr io.Writer) error {
 
 // serviceState sums up a service for slip ps.
 func serviceState(s serviceView) (state, container, msg string) {
+	state, container, msg = workloadState(s)
+	if s.Git == nil {
+		return state, container, msg
+	}
+	b := s.Build
+	switch {
+	case b.active() && s.Spec.Image == "":
+		return fmt.Sprintf("building #%d", b.Number), "", ""
+	case b.active():
+		return fmt.Sprintf("%s, building #%d", state, b.Number), container, msg
+	case s.Spec.Image == "" && b.Status == "failed":
+		return fmt.Sprintf("build #%d failed", b.Number), "", b.Message
+	case s.Spec.Image == "":
+		return "no image", "", "build it with slip deploy"
+	case b.Status == "failed" && msg == "":
+		msg = fmt.Sprintf("build #%d failed: %s", b.Number, b.Message)
+	}
+	return state, container, msg
+}
+
+func workloadState(s serviceView) (state, container, msg string) {
 	switch {
 	case s.NodeID == "":
 		return "unplaced", "", ""

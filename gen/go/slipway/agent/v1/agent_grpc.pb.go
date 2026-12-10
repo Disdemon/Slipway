@@ -23,6 +23,7 @@ const (
 	AgentService_RenewCertificate_FullMethodName  = "/slipway.agent.v1.AgentService/RenewCertificate"
 	AgentService_WatchDesiredState_FullMethodName = "/slipway.agent.v1.AgentService/WatchDesiredState"
 	AgentService_ReportStatus_FullMethodName      = "/slipway.agent.v1.AgentService/ReportStatus"
+	AgentService_GetBuildSecrets_FullMethodName   = "/slipway.agent.v1.AgentService/GetBuildSecrets"
 )
 
 // AgentServiceClient is the client API for AgentService service.
@@ -42,6 +43,10 @@ type AgentServiceClient interface {
 	WatchDesiredState(ctx context.Context, in *WatchDesiredStateRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[WatchDesiredStateResponse], error)
 	// ReportStatus tells slipd what is running on the calling node.
 	ReportStatus(ctx context.Context, in *ReportStatusRequest, opts ...grpc.CallOption) (*ReportStatusResponse, error)
+	// GetBuildSecrets returns what a build assigned to the calling node needs
+	// but the desired state must not carry, such as a git token. See
+	// docs/adr/0007-builds-from-git.md.
+	GetBuildSecrets(ctx context.Context, in *GetBuildSecretsRequest, opts ...grpc.CallOption) (*GetBuildSecretsResponse, error)
 }
 
 type agentServiceClient struct {
@@ -101,6 +106,16 @@ func (c *agentServiceClient) ReportStatus(ctx context.Context, in *ReportStatusR
 	return out, nil
 }
 
+func (c *agentServiceClient) GetBuildSecrets(ctx context.Context, in *GetBuildSecretsRequest, opts ...grpc.CallOption) (*GetBuildSecretsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetBuildSecretsResponse)
+	err := c.cc.Invoke(ctx, AgentService_GetBuildSecrets_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // AgentServiceServer is the server API for AgentService service.
 // All implementations must embed UnimplementedAgentServiceServer
 // for forward compatibility.
@@ -118,6 +133,10 @@ type AgentServiceServer interface {
 	WatchDesiredState(*WatchDesiredStateRequest, grpc.ServerStreamingServer[WatchDesiredStateResponse]) error
 	// ReportStatus tells slipd what is running on the calling node.
 	ReportStatus(context.Context, *ReportStatusRequest) (*ReportStatusResponse, error)
+	// GetBuildSecrets returns what a build assigned to the calling node needs
+	// but the desired state must not carry, such as a git token. See
+	// docs/adr/0007-builds-from-git.md.
+	GetBuildSecrets(context.Context, *GetBuildSecretsRequest) (*GetBuildSecretsResponse, error)
 	mustEmbedUnimplementedAgentServiceServer()
 }
 
@@ -139,6 +158,9 @@ func (UnimplementedAgentServiceServer) WatchDesiredState(*WatchDesiredStateReque
 }
 func (UnimplementedAgentServiceServer) ReportStatus(context.Context, *ReportStatusRequest) (*ReportStatusResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ReportStatus not implemented")
+}
+func (UnimplementedAgentServiceServer) GetBuildSecrets(context.Context, *GetBuildSecretsRequest) (*GetBuildSecretsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetBuildSecrets not implemented")
 }
 func (UnimplementedAgentServiceServer) mustEmbedUnimplementedAgentServiceServer() {}
 func (UnimplementedAgentServiceServer) testEmbeddedByValue()                      {}
@@ -226,6 +248,24 @@ func _AgentService_ReportStatus_Handler(srv interface{}, ctx context.Context, de
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AgentService_GetBuildSecrets_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetBuildSecretsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentServiceServer).GetBuildSecrets(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AgentService_GetBuildSecrets_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentServiceServer).GetBuildSecrets(ctx, req.(*GetBuildSecretsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // AgentService_ServiceDesc is the grpc.ServiceDesc for AgentService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -244,6 +284,10 @@ var AgentService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ReportStatus",
 			Handler:    _AgentService_ReportStatus_Handler,
+		},
+		{
+			MethodName: "GetBuildSecrets",
+			Handler:    _AgentService_GetBuildSecrets_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

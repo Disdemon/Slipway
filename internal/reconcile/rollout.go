@@ -236,6 +236,9 @@ func (w *Workloads) minUptime() time.Duration {
 func (w *Workloads) rollout(ctx context.Context, spec workload.Spec, hash string, r route, old []docker.Container) (string, error) {
 	image := workload.NormalizeImage(spec.Image)
 	if err := w.ensureImage(ctx, image); err != nil {
+		if workload.IsBuiltImage(image) {
+			return "", err
+		}
 		return "", fmt.Errorf("pull %s: %w", image, err)
 	}
 

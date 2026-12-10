@@ -12,6 +12,7 @@ later record supersedes an earlier one instead.
 | [004](0004-postgres-state-projects-and-placement.md) | Postgres state, projects and placement | Accepted |
 | [005](0005-edge-proxy-and-tls.md) | Edge proxy, domains and automatic HTTPS | Accepted |
 | [006](0006-health-gated-deploys-and-rollback.md) | Health-gated deploys and rollback | Accepted |
+| [007](0007-builds-from-git.md) | Builds from git | Accepted |
 
 ## Template
 

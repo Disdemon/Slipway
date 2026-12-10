@@ -57,14 +57,47 @@ func (r *reports) proxy(nodeID string) *ProxyStatus {
 	return &ProxyStatus{State: stateName(p.GetState()), Message: p.GetMessage()}
 }
 
-// desiredState builds a node's desired state from the services placed on it.
-func desiredState(node state.Node, services []state.Service, acmeEmail string) *agentv1.DesiredState {
+// builds returns the build statuses a node last reported, by workload and
+// number.
+func (r *reports) builds(nodeID string) map[string]*agentv1.BuildStatus {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := map[string]*agentv1.BuildStatus{}
+	if rep, ok := r.byID[nodeID]; ok {
+		for _, b := range rep.req.GetBuilds() {
+			out[buildKey(b)] = b
+		}
+	}
+	return out
+}
+
+// desiredState builds a node's desired state from the services placed on it
+// and the builds it should run.
+func desiredState(node state.Node, services []state.Service, builds []state.BuildJob, acmeEmail string) *agentv1.DesiredState {
 	doc := &agentv1.DesiredState{
 		NodeId:     node.ID,
 		Generation: node.Generation,
 		Proxy:      &agentv1.ProxySettings{AcmeEmail: acmeEmail},
 	}
+	if node.Builder != nil {
+		doc.Builder = &agentv1.BuilderSettings{CpuMillis: node.Builder.CPUMillis, MemoryBytes: node.Builder.MemoryBytes}
+		for _, b := range builds {
+			doc.Builds = append(doc.Builds, &agentv1.Build{
+				Workload:   b.Workload,
+				Number:     uint64(b.Number),
+				Repository: b.Source.Repository,
+				Commit:     b.Commit,
+				Dockerfile: b.Source.Dockerfile,
+				Context:    b.Source.Context,
+				Image:      b.Image,
+				Private:    b.Private,
+			})
+		}
+	}
 	for _, svc := range services {
+		if svc.Spec.Image == "" {
+			continue // built from git, before its first build
+		}
 		w := svc.Workload()
 		pw := w.Proto()
 		pw.Deploy = uint64(svc.Deploy.Number)
@@ -129,15 +162,32 @@ type WorkloadStatus struct {
 
 // PutService creates or replaces a service with its options, places it and
 // tells the nodes involved.
+// A service built from git builds its branch when it is new to git, its
+// source changed, or it has no image yet.
 func (cp *ControlPlane) PutService(ctx context.Context, project string, spec workload.Spec, opts state.ServiceOptions) (ServiceView, error) {
+	commit, err := cp.prepareGit(ctx, project, spec.Name, &opts)
+	if err != nil {
+		return ServiceView{}, err
+	}
 	svc, change, err := cp.store.PutService(ctx, project, spec, opts, cp.now())
 	if err != nil {
 		return ServiceView{}, storeErr(err)
 	}
 	cp.notify(change)
 	if len(change.Nodes) > 0 || svc.NodeID == "" {
-		cp.log.Info("service set", "project", project, "service", spec.Name, "image", spec.Image,
+		source := spec.Image
+		if svc.Git != nil {
+			source = svc.Git.Repository + "#" + svc.Git.Branch
+		}
+		cp.log.Info("service set", "project", project, "service", spec.Name, "source", source,
 			"node_id", svc.NodeID, "pinned", opts.PinnedNode != "", "domains", len(svc.Domains))
+	}
+	if commit != "" {
+		b, err := cp.queueBuild(ctx, svc, state.BuildRequest{Commit: commit, Trigger: state.TriggerChange})
+		if err != nil {
+			return ServiceView{}, err
+		}
+		svc.Build = b.BuildSummary
 	}
 	return cp.view(svc, cp.reports.workloads(svc.NodeID)), nil
 }

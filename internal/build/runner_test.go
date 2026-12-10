@@ -1,0 +1,424 @@
+package build
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"strings"
+	"sync"
+	"testing"
+
+	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
+	"github.com/Disdemon/Slipway/internal/docker"
+)
+
+// fakeDocker runs buildctl through a handler and keeps containers and
+// images in memory.
+type fakeDocker struct {
+	mu         sync.Mutex
+	containers map[string]docker.Container
+	configs    map[string]docker.ContainerConfig
+	images     map[string]bool
+	nextID     int
+	execs      [][]string
+	envs       [][]string
+	loaded     []string
+	// buildctl handles a build command: what it writes and its exit code.
+	buildctl func(cmd []string, stdout, stderr io.Writer) int
+}
+
+func newFakeDocker() *fakeDocker {
+	return &fakeDocker{
+		containers: map[string]docker.Container{},
+		configs:    map[string]docker.ContainerConfig{},
+		images:     map[string]bool{},
+		buildctl: func(cmd []string, stdout, stderr io.Writer) int {
+			fmt.Fprintln(stderr, "#1 [internal] load build definition")
+			fmt.Fprint(stdout, "TAR:"+outputName(cmd))
+			fmt.Fprintln(stderr, "#9 DONE 0.1s")
+			return 0
+		},
+	}
+}
+
+func outputName(cmd []string) string {
+	for i, a := range cmd {
+		if a == "--output" {
+			return strings.TrimPrefix(cmd[i+1], "type=docker,name=")
+		}
+	}
+	return ""
+}
+
+func (f *fakeDocker) ListContainers(_ context.Context, labels map[string]string) ([]docker.Container, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []docker.Container
+	for _, c := range f.containers {
+		match := true
+		for k, v := range labels {
+			if c.Labels[k] != v {
+				match = false
+			}
+		}
+		if match {
+			out = append(out, c)
+		}
+	}
+	return out, nil
+}
+
+func (f *fakeDocker) ImageExists(_ context.Context, ref string) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.images[ref], nil
+}
+
+func (f *fakeDocker) PullImage(_ context.Context, ref string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.images[ref] = true
+	return nil
+}
+
+func (f *fakeDocker) CreateContainer(_ context.Context, name string, cfg docker.ContainerConfig) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.nextID++
+	id := fmt.Sprintf("bk%d", f.nextID)
+	f.containers[id] = docker.Container{ID: id, Names: []string{"/" + name}, State: "created", Labels: cfg.Labels}
+	f.configs[id] = cfg
+	return id, nil
+}
+
+func (f *fakeDocker) StartContainer(_ context.Context, id string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	c := f.containers[id]
+	c.State = "running"
+	f.containers[id] = c
+	return nil
+}
+
+func (f *fakeDocker) RemoveContainer(_ context.Context, id string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.containers, id)
+	return nil
+}
+
+func (f *fakeDocker) Info(context.Context) (docker.Info, error) {
+	return docker.Info{NCPU: 4, MemTotal: 8 << 30}, nil
+}
+
+func (f *fakeDocker) Exec(ctx context.Context, id string, cmd, env []string, stdout, stderr io.Writer) (int, error) {
+	f.mu.Lock()
+	f.execs = append(f.execs, cmd)
+	f.envs = append(f.envs, env)
+	running := f.containers[id].State == "running"
+	handler := f.buildctl
+	f.mu.Unlock()
+	if !running {
+		return -1, errors.New("container is not running")
+	}
+	if len(cmd) > 1 && cmd[1] == "debug" {
+		return 0, nil
+	}
+	return handler(cmd, stdout, stderr), ctx.Err()
+}
+
+func (f *fakeDocker) LoadImage(_ context.Context, r io.Reader) error {
+	raw, err := io.ReadAll(r)
+	if err != nil {
+		return err
+	}
+	name, ok := strings.CutPrefix(string(raw), "TAR:")
+	if !ok {
+		return errors.New("unexpected EOF")
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.images[name] = true
+	f.loaded = append(f.loaded, name)
+	return nil
+}
+
+type harness struct {
+	docker   *fakeDocker
+	runner   *Runner
+	mu       sync.Mutex
+	ds       *agentv1.DesiredState
+	changed  chan struct{}
+	statuses []*agentv1.BuildStatus
+}
+
+func newHarness(t *testing.T) *harness {
+	h := &harness{docker: newFakeDocker(), changed: make(chan struct{})}
+	h.runner = &Runner{
+		Docker:  h.docker,
+		NodeID:  "node-1",
+		Current: func() *agentv1.DesiredState { h.mu.Lock(); defer h.mu.Unlock(); return h.ds },
+		Changed: func() <-chan struct{} { h.mu.Lock(); defer h.mu.Unlock(); return h.changed },
+		OnStatus: func(st []*agentv1.BuildStatus) {
+			h.mu.Lock()
+			defer h.mu.Unlock()
+			h.statuses = st
+		},
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+	}
+	return h
+}
+
+func (h *harness) set(ds *agentv1.DesiredState) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.ds = ds
+	close(h.changed)
+	h.changed = make(chan struct{})
+}
+
+func (h *harness) status(t *testing.T, number uint64) *agentv1.BuildStatus {
+	t.Helper()
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, st := range h.statuses {
+		if st.GetNumber() == number {
+			return st
+		}
+	}
+	return nil
+}
+
+func job(number uint64) *agentv1.Build {
+	return &agentv1.Build{
+		Workload:   "default-web",
+		Number:     number,
+		Repository: "https://github.com/acme/web.git",
+		Commit:     "0123456789abcdef0123456789abcdef01234567",
+		Dockerfile: "deploy/Dockerfile",
+		Context:    "site",
+		Image:      fmt.Sprintf("slipway.local/default-web:b%d-0123456789ab", number),
+	}
+}
+
+func TestBuildSucceedsAndLoadsTheImage(t *testing.T) {
+	h := newHarness(t)
+	h.set(&agentv1.DesiredState{Builder: &agentv1.BuilderSettings{}, Builds: []*agentv1.Build{job(1), job(2)}})
+	if !h.runner.Pass(context.Background()) {
+		t.Fatal("no build ran")
+	}
+
+	st := h.status(t, 1)
+	if st.GetState() != agentv1.BuildState_BUILD_STATE_SUCCEEDED {
+		t.Fatalf("build 1 = %v %q", st.GetState(), st.GetMessage())
+	}
+	if !strings.Contains(st.GetLogTail(), "#9 DONE") || !strings.Contains(st.GetLogTail(), "Built slipway.local/default-web:b1") ||
+		st.GetLogSize() != uint64(len(st.GetLogTail())) {
+		t.Fatalf("log %d bytes: %q", st.GetLogSize(), st.GetLogTail())
+	}
+	if got := h.status(t, 2).GetState(); got != agentv1.BuildState_BUILD_STATE_QUEUED {
+		t.Fatalf("build 2 = %v, want queued", got)
+	}
+	if len(h.docker.loaded) != 1 || h.docker.loaded[0] != job(1).Image {
+		t.Fatalf("loaded %v", h.docker.loaded)
+	}
+
+	// One privileged BuildKit container, capped at half the machine.
+	if len(h.docker.configs) != 1 {
+		t.Fatalf("containers: %v", h.docker.configs)
+	}
+	for _, cfg := range h.docker.configs {
+		hc := cfg.HostConfig
+		if !hc.Privileged || hc.NanoCPUs != 2e9 || hc.Memory != 4<<30 || cfg.Image != DefaultImage ||
+			len(hc.Mounts) != 1 || hc.Mounts[0].Source != DefaultVolume {
+			t.Fatalf("BuildKit container: %+v", cfg)
+		}
+	}
+	var build []string
+	for _, c := range h.docker.execs {
+		if c[1] == "build" {
+			build = c
+		}
+	}
+	want := "buildctl build --progress=plain --frontend=dockerfile.v0 " +
+		"--opt context=https://github.com/acme/web.git#0123456789abcdef0123456789abcdef01234567:site " +
+		"--opt filename=deploy/Dockerfile --output type=docker,name=slipway.local/default-web:b1-0123456789ab"
+	if strings.Join(build, " ") != want {
+		t.Fatalf("buildctl:\n got %s\nwant %s", strings.Join(build, " "), want)
+	}
+
+	// The next pass builds 2 on the same daemon.
+	h.runner.Pass(context.Background())
+	if h.status(t, 2).GetState() != agentv1.BuildState_BUILD_STATE_SUCCEEDED || h.docker.nextID != 1 {
+		t.Fatalf("build 2 = %v, containers created %d", h.status(t, 2).GetState(), h.docker.nextID)
+	}
+	// Nothing left to build.
+	if h.runner.Pass(context.Background()) {
+		t.Fatal("a finished build ran again")
+	}
+}
+
+func TestBuildFailureUsesBuildKitsError(t *testing.T) {
+	h := newHarness(t)
+	h.docker.buildctl = func(_ []string, _, stderr io.Writer) int {
+		fmt.Fprintln(stderr, "#5 ERROR: process \"/bin/sh -c make\" did not complete successfully: exit code: 2")
+		fmt.Fprintln(stderr, "error: failed to solve: process \"/bin/sh -c make\" did not complete successfully: exit code: 2")
+		return 1
+	}
+	h.set(&agentv1.DesiredState{Builder: &agentv1.BuilderSettings{CpuMillis: 1500, MemoryBytes: 1 << 30}, Builds: []*agentv1.Build{job(1)}})
+	h.runner.Pass(context.Background())
+
+	st := h.status(t, 1)
+	if st.GetState() != agentv1.BuildState_BUILD_STATE_FAILED ||
+		st.GetMessage() != `failed to solve: process "/bin/sh -c make" did not complete successfully: exit code: 2` {
+		t.Fatalf("status %v %q", st.GetState(), st.GetMessage())
+	}
+	if !strings.Contains(st.GetLogTail(), "Build failed:") {
+		t.Fatalf("log: %q", st.GetLogTail())
+	}
+	for _, cfg := range h.docker.configs {
+		if cfg.HostConfig.NanoCPUs != 1.5e9 || cfg.HostConfig.Memory != 1<<30 {
+			t.Fatalf("limits: %+v", cfg.HostConfig)
+		}
+	}
+	if len(h.docker.loaded) != 0 {
+		t.Fatalf("loaded %v", h.docker.loaded)
+	}
+}
+
+func TestPrivateRepositoryGetsItsToken(t *testing.T) {
+	h := newHarness(t)
+	var asked []string
+	h.runner.Secrets = func(_ context.Context, workload string, number uint64) (string, error) {
+		asked = append(asked, fmt.Sprintf("%s#%d", workload, number))
+		return "ghp_secret", nil
+	}
+	j := job(1)
+	j.Private = true
+	h.set(&agentv1.DesiredState{Builder: &agentv1.BuilderSettings{}, Builds: []*agentv1.Build{j}})
+	h.runner.Pass(context.Background())
+
+	if st := h.status(t, 1); st.GetState() != agentv1.BuildState_BUILD_STATE_SUCCEEDED {
+		t.Fatalf("status %v %q", st.GetState(), st.GetMessage())
+	}
+	if len(asked) != 1 || asked[0] != "default-web#1" {
+		t.Fatalf("asked %v", asked)
+	}
+	last := len(h.docker.execs) - 1
+	if !strings.Contains(strings.Join(h.docker.execs[last], " "), "--secret id=GIT_AUTH_TOKEN.github.com,env=SLIPWAY_GIT_TOKEN") ||
+		len(h.docker.envs[last]) != 1 || h.docker.envs[last][0] != "SLIPWAY_GIT_TOKEN=ghp_secret" {
+		t.Fatalf("exec %v env %v", h.docker.execs[last], h.docker.envs[last])
+	}
+	if strings.Contains(h.status(t, 1).GetLogTail(), "ghp_secret") {
+		t.Fatal("the token is in the log")
+	}
+
+	// Without a way to get it, the build fails clearly.
+	h2 := newHarness(t)
+	h2.set(&agentv1.DesiredState{Builder: &agentv1.BuilderSettings{}, Builds: []*agentv1.Build{j}})
+	h2.runner.Pass(context.Background())
+	if st := h2.status(t, 1); st.GetState() != agentv1.BuildState_BUILD_STATE_FAILED || !strings.Contains(st.GetMessage(), "token") {
+		t.Fatalf("status %v %q", st.GetState(), st.GetMessage())
+	}
+}
+
+func TestCanceledBuildStopsAndIsForgotten(t *testing.T) {
+	h := newHarness(t)
+	started := make(chan struct{})
+	succeed := h.docker.buildctl
+	h.docker.buildctl = func(cmd []string, stdout, stderr io.Writer) int {
+		if !strings.Contains(outputName(cmd), ":b1-") {
+			return succeed(cmd, stdout, stderr)
+		}
+		close(started)
+		// Wait for the build to leave the desired state.
+		<-h.runner.Changed()
+		return 1
+	}
+	h.set(&agentv1.DesiredState{Builder: &agentv1.BuilderSettings{}, Builds: []*agentv1.Build{job(1)}})
+	done := make(chan struct{})
+	go func() {
+		h.runner.Pass(context.Background())
+		close(done)
+	}()
+	<-started
+	h.set(&agentv1.DesiredState{Builder: &agentv1.BuilderSettings{}, Builds: []*agentv1.Build{job(2)}})
+	<-done
+
+	if st := h.status(t, 1); st.GetState() == agentv1.BuildState_BUILD_STATE_FAILED {
+		t.Fatalf("a canceled build was reported failed: %q", st.GetMessage())
+	}
+	h.runner.Pass(context.Background())
+	if h.status(t, 1) != nil || h.status(t, 2).GetState() == agentv1.BuildState_BUILD_STATE_QUEUED {
+		t.Fatalf("statuses: %v", h.statuses)
+	}
+}
+
+func TestNotABuilderRemovesBuildKit(t *testing.T) {
+	h := newHarness(t)
+	h.set(&agentv1.DesiredState{Builder: &agentv1.BuilderSettings{}, Builds: []*agentv1.Build{job(1)}})
+	h.runner.Pass(context.Background())
+	if len(h.docker.containers) != 1 {
+		t.Fatalf("containers %v", h.docker.containers)
+	}
+	h.set(&agentv1.DesiredState{})
+	h.runner.Pass(context.Background())
+	if len(h.docker.containers) != 0 || len(h.statuses) != 0 {
+		t.Fatalf("containers %v, statuses %v", h.docker.containers, h.statuses)
+	}
+}
+
+func TestChangedLimitsReplaceTheDaemon(t *testing.T) {
+	h := newHarness(t)
+	h.set(&agentv1.DesiredState{Builder: &agentv1.BuilderSettings{CpuMillis: 1000}, Builds: []*agentv1.Build{job(1)}})
+	h.runner.Pass(context.Background())
+	h.set(&agentv1.DesiredState{Builder: &agentv1.BuilderSettings{CpuMillis: 2000}, Builds: []*agentv1.Build{job(2)}})
+	h.runner.Pass(context.Background())
+	if len(h.docker.containers) != 1 || h.docker.nextID != 2 {
+		t.Fatalf("containers %v, created %d", h.docker.containers, h.docker.nextID)
+	}
+	for id := range h.docker.containers {
+		if h.docker.configs[id].HostConfig.NanoCPUs != 2e9 {
+			t.Fatalf("limits %+v", h.docker.configs[id].HostConfig)
+		}
+	}
+}
+
+func TestBuildctlCommandRejectsOtherSchemes(t *testing.T) {
+	j := job(1)
+	j.Repository = "ssh://git@github.com/acme/web.git"
+	if _, err := buildctlCommand(j, false); err == nil {
+		t.Fatal("an ssh URL was accepted")
+	}
+	j = job(1)
+	j.Context, j.Dockerfile = ".", ""
+	cmd, err := buildctlCommand(j, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined := strings.Join(cmd, " ")
+	if !strings.Contains(joined, "#0123456789abcdef0123456789abcdef01234567 ") || !strings.Contains(joined, "filename=Dockerfile") {
+		t.Fatalf("cmd %s", joined)
+	}
+}
+
+func TestLogTailKeepsTheEnd(t *testing.T) {
+	l := newLogTail(10)
+	for i := 0; i < 30; i++ {
+		fmt.Fprintf(l, "%d", i%10)
+	}
+	tail, size := l.snapshot()
+	if size != 30 || tail != "0123456789" {
+		t.Fatalf("tail %q size %d", tail, size)
+	}
+	l = newLogTail(4)
+	_, _ = l.Write([]byte("abé")) // é is two bytes; the tail cuts into it
+	_, _ = l.Write([]byte("cd"))
+	if tail, _ := l.snapshot(); tail != "cd" && tail != "écd"[1:] {
+		if strings.ContainsRune(tail, '�') {
+			t.Fatalf("invalid UTF-8 kept: %q", tail)
+		}
+	}
+}

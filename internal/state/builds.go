@@ -1,0 +1,596 @@
+package state
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/url"
+	"path"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/Disdemon/Slipway/internal/workload"
+)
+
+// GitSource is where a service built from git gets its image. See
+// docs/adr/0007-builds-from-git.md.
+type GitSource struct {
+	// Repository is an https URL; normalized to end in .git.
+	Repository string `json:"repository"`
+	// Branch defaults to main.
+	Branch string `json:"branch,omitempty"`
+	// Dockerfile is a path inside Context; Dockerfile by default.
+	Dockerfile string `json:"dockerfile,omitempty"`
+	// Context is a directory in the repository; empty means the root.
+	Context string `json:"context,omitempty"`
+}
+
+var (
+	branchRe   = regexp.MustCompile(`^[A-Za-z0-9._/+-]{1,200}$`)
+	repoPathRe = regexp.MustCompile(`^[A-Za-z0-9._/@+~-]{1,500}$`)
+)
+
+// Normalized checks a source and fills in its defaults.
+func (g GitSource) Normalized() (GitSource, error) {
+	repo := strings.TrimSpace(g.Repository)
+	u, err := url.Parse(repo)
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" ||
+		strings.Trim(u.Path, "/") == "" || strings.ContainsAny(repo, " \t\r\n#?") {
+		return g, fmt.Errorf("repository %q must be an https URL such as https://github.com/you/app", g.Repository)
+	}
+	u.Host = strings.ToLower(u.Host)
+	u.Path = strings.TrimRight(u.Path, "/")
+	if !strings.HasSuffix(u.Path, ".git") {
+		u.Path += ".git"
+	}
+	g.Repository = u.String()
+
+	if g.Branch == "" {
+		g.Branch = "main"
+	}
+	g.Branch = strings.TrimPrefix(g.Branch, "refs/heads/")
+	if !branchRe.MatchString(g.Branch) || strings.Contains(g.Branch, "..") || strings.HasPrefix(g.Branch, "-") ||
+		strings.HasPrefix(g.Branch, "/") || strings.HasSuffix(g.Branch, "/") || strings.HasSuffix(g.Branch, ".lock") {
+		return g, fmt.Errorf("branch %q is not a valid branch name", g.Branch)
+	}
+
+	if g.Dockerfile == "" {
+		g.Dockerfile = "Dockerfile"
+	}
+	if g.Dockerfile, err = repoPath(g.Dockerfile, "dockerfile"); err != nil {
+		return g, err
+	}
+	if g.Dockerfile == "" {
+		return g, errors.New("dockerfile must be a file path")
+	}
+	if g.Context, err = repoPath(g.Context, "context"); err != nil {
+		return g, err
+	}
+	return g, nil
+}
+
+// repoPath cleans a relative path inside the repository; "" and "." mean
+// the root.
+func repoPath(p, what string) (string, error) {
+	if p == "" {
+		return "", nil
+	}
+	clean := path.Clean(strings.TrimPrefix(p, "./"))
+	if clean == "." {
+		return "", nil
+	}
+	if !repoPathRe.MatchString(clean) || path.IsAbs(clean) || clean == ".." || strings.HasPrefix(clean, "../") {
+		return "", fmt.Errorf("%s %q must be a relative path inside the repository", what, p)
+	}
+	return clean, nil
+}
+
+// GitHubRepo returns the owner and name of a github.com repository.
+func (g GitSource) GitHubRepo() (owner, name string, ok bool) {
+	u, err := url.Parse(g.Repository)
+	if err != nil || u.Host != "github.com" {
+		return "", "", false
+	}
+	parts := strings.Split(strings.TrimSuffix(strings.Trim(u.Path, "/"), ".git"), "/")
+	if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
+		return "", "", false
+	}
+	return parts[0], parts[1], true
+}
+
+// BuildStatus is where a build has got to.
+type BuildStatus string
+
+const (
+	BuildQueued    BuildStatus = "queued"
+	BuildRunning   BuildStatus = "running"
+	BuildSucceeded BuildStatus = "succeeded"
+	BuildFailed    BuildStatus = "failed"
+	BuildCanceled  BuildStatus = "canceled"
+)
+
+// Active reports whether the build is still to finish.
+func (s BuildStatus) Active() bool { return s == BuildQueued || s == BuildRunning }
+
+// Build triggers.
+const (
+	TriggerChange = "change"
+	TriggerPush   = "push"
+	TriggerManual = "manual"
+)
+
+// BuildSummary is a build as a service view shows its latest.
+type BuildSummary struct {
+	Number  int         `json:"number"`
+	Status  BuildStatus `json:"status,omitempty"`
+	Commit  string      `json:"commit,omitempty"`
+	Message string      `json:"message,omitempty"`
+}
+
+// Build is one build of a service.
+type Build struct {
+	BuildSummary
+	Source  GitSource `json:"source"`
+	Trigger string    `json:"trigger"`
+	Title   string    `json:"title,omitempty"`
+	Image   string    `json:"image"`
+	// Deploy is the deploy the build made, if it made one.
+	Deploy int `json:"deploy,omitempty"`
+	// Log is the end of the build log; only GetBuild fills it in.
+	Log        string     `json:"log,omitempty"`
+	LogSize    int64      `json:"log_size"`
+	CreatedAt  time.Time  `json:"created_at"`
+	StartedAt  *time.Time `json:"started_at,omitempty"`
+	FinishedAt *time.Time `json:"finished_at,omitempty"`
+}
+
+// BuildRequest is a build to queue.
+type BuildRequest struct {
+	// Commit is a full SHA.
+	Commit  string
+	Trigger string
+	// Title is the first line of the commit message, if known.
+	Title string
+}
+
+// BuildJob is a build as a builder runs it.
+type BuildJob struct {
+	Workload string
+	Number   int
+	Source   GitSource
+	Commit   string
+	Image    string
+	// Private is true when the service has a git token.
+	Private bool
+}
+
+// BuildUpdate is what a node reported about a build.
+type BuildUpdate struct {
+	Status  BuildStatus
+	Message string
+	Log     string
+	LogSize int64
+}
+
+// BuildOutcome is what recording a build update did.
+type BuildOutcome struct {
+	// Settled is true when the update finished the build.
+	Settled bool
+	Build   Build
+	// Service is the service after the update; on a deploy, with the new
+	// deploy.
+	Service Service
+	// Deployed is true when the build made a deploy; NotDeployed says why
+	// a successful build did not.
+	Deployed    bool
+	NotDeployed string
+	Change      Change
+}
+
+// BuilderSettings are the limits of a builder node; 0 means half the
+// server's cores or memory.
+type BuilderSettings struct {
+	CPUMillis   int64 `json:"cpu_millis,omitempty"`
+	MemoryBytes int64 `json:"memory_bytes,omitempty"`
+}
+
+var commitRe = regexp.MustCompile(`^[0-9a-f]{40}$`)
+
+// ValidCommit reports whether c is a full, lowercase commit SHA.
+func ValidCommit(c string) bool { return commitRe.MatchString(c) }
+
+const buildCols = `b.number, b.status, b.commit, b.message, b.source, b.trigger, b.title, b.image,
+	coalesce(b.deploy, 0), b.log_size, b.created_at, b.started_at, b.finished_at`
+
+func scanBuild(row pgx.Row, withLog bool) (Build, error) {
+	var b Build
+	var status string
+	var source []byte
+	dest := []any{&b.Number, &status, &b.Commit, &b.Message, &source, &b.Trigger, &b.Title, &b.Image,
+		&b.Deploy, &b.LogSize, &b.CreatedAt, &b.StartedAt, &b.FinishedAt}
+	if withLog {
+		dest = append(dest, &b.Log)
+	}
+	if err := row.Scan(dest...); err != nil {
+		return b, err
+	}
+	b.Status = BuildStatus(status)
+	return b, json.Unmarshal(source, &b.Source)
+}
+
+// serviceID looks up a service's ID by project and name.
+func serviceID(ctx context.Context, q querier, project, name string) (string, error) {
+	var id string
+	err := q.QueryRow(ctx,
+		`SELECT s.id FROM services s JOIN projects p ON p.id = s.project_id WHERE p.name = $1 AND s.name = $2`,
+		project, name).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", kindError(ErrNotFound, fmt.Errorf("service %s/%s does not exist", project, name))
+	}
+	return id, err
+}
+
+// GetService implements Store.
+func (s *PostgresStore) GetService(ctx context.Context, project, name string) (Service, error) {
+	svc, err := scanService(s.pool.QueryRow(ctx, serviceSelect+" WHERE p.name = $1 AND s.name = $2", project, name))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return svc, kindError(ErrNotFound, fmt.Errorf("service %s/%s does not exist", project, name))
+	}
+	return svc, err
+}
+
+// GitToken implements Store.
+func (s *PostgresStore) GitToken(ctx context.Context, serviceID string) (string, error) {
+	var token string
+	err := s.pool.QueryRow(ctx, "SELECT coalesce(git_token, '') FROM services WHERE id = $1", serviceID).Scan(&token)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	return token, err
+}
+
+// Webhook implements Store.
+func (s *PostgresStore) Webhook(ctx context.Context, serviceID string) (id, secret string, err error) {
+	err = s.pool.QueryRow(ctx, "SELECT coalesce(webhook_id, ''), coalesce(webhook_secret, '') FROM services WHERE id = $1",
+		serviceID).Scan(&id, &secret)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", "", ErrNotFound
+	}
+	return id, secret, err
+}
+
+// ServiceByWebhook implements Store.
+func (s *PostgresStore) ServiceByWebhook(ctx context.Context, webhookID string) (Service, string, error) {
+	var secret string
+	err := s.pool.QueryRow(ctx, "SELECT coalesce(webhook_secret, '') FROM services WHERE webhook_id = $1 AND git IS NOT NULL",
+		webhookID).Scan(&secret)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Service{}, "", ErrNotFound
+	}
+	if err != nil {
+		return Service{}, "", err
+	}
+	svc, err := scanService(s.pool.QueryRow(ctx, serviceSelect+" WHERE s.webhook_id = $1", webhookID))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Service{}, "", ErrNotFound
+	}
+	return svc, secret, err
+}
+
+// QueueBuild implements Store.
+func (s *PostgresStore) QueueBuild(ctx context.Context, serviceID string, req BuildRequest, now time.Time) (Build, Change, error) {
+	if !ValidCommit(req.Commit) {
+		return Build{}, Change{}, kindError(ErrInvalid, fmt.Errorf("commit %q must be a full SHA", req.Commit))
+	}
+	switch req.Trigger {
+	case TriggerChange, TriggerPush, TriggerManual:
+	default:
+		return Build{}, Change{}, fmt.Errorf("state: unknown build trigger %q", req.Trigger)
+	}
+	var b Build
+	var change Change
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		svc, err := scanService(tx.QueryRow(ctx, serviceSelect+" WHERE s.id = $1 FOR UPDATE OF s", serviceID))
+		if errors.Is(err, pgx.ErrNoRows) {
+			return kindError(ErrNotFound, errors.New("the service no longer exists"))
+		}
+		if err != nil {
+			return err
+		}
+		if svc.Git == nil {
+			return kindError(ErrInvalid, fmt.Errorf("%s/%s is not built from git", svc.Project, svc.Name))
+		}
+		if svc.NodeID == "" {
+			return kindError(ErrInvalid, fmt.Errorf("%s/%s is not placed on a server yet", svc.Project, svc.Name))
+		}
+		var number int
+		if err := tx.QueryRow(ctx, "SELECT coalesce(max(number), 0) + 1 FROM builds WHERE service_id = $1", svc.ID).Scan(&number); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx,
+			`UPDATE builds SET status = 'canceled', message = $2, finished_at = $3
+			 WHERE service_id = $1 AND status IN ('queued', 'running')`,
+			svc.ID, fmt.Sprintf("superseded by build #%d", number), now); err != nil {
+			return err
+		}
+		source, err := json.Marshal(svc.Git)
+		if err != nil {
+			return err
+		}
+		title := req.Title
+		if i := strings.IndexByte(title, '\n'); i >= 0 {
+			title = title[:i]
+		}
+		if r := []rune(title); len(r) > 200 {
+			title = string(r[:200]) + "…"
+		}
+		b = Build{
+			BuildSummary: BuildSummary{Number: number, Status: BuildQueued, Commit: req.Commit},
+			Source:       *svc.Git,
+			Trigger:      req.Trigger,
+			Title:        strings.TrimSpace(title),
+			Image:        workload.BuiltImage(svc.WorkloadName(), number, req.Commit),
+			CreatedAt:    now,
+		}
+		if _, err := tx.Exec(ctx,
+			`INSERT INTO builds (service_id, number, source, commit, branch, trigger, title, image, status, created_at)
+			 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'queued', $9)`,
+			svc.ID, number, source, b.Commit, svc.Git.Branch, b.Trigger, b.Title, b.Image, now); err != nil {
+			return err
+		}
+		change.Nodes = []string{svc.NodeID}
+		return bumpNodes(ctx, tx, change.Nodes)
+	})
+	return b, change, err
+}
+
+// ListBuilds implements Store.
+func (s *PostgresStore) ListBuilds(ctx context.Context, project, name string, limit int) ([]Build, error) {
+	id, err := serviceID(ctx, s.pool, project, name)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.pool.Query(ctx, "SELECT "+buildCols+" FROM builds b WHERE b.service_id = $1 ORDER BY b.number DESC LIMIT $2", id, limit)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (Build, error) { return scanBuild(row, false) })
+}
+
+// GetBuild implements Store.
+func (s *PostgresStore) GetBuild(ctx context.Context, project, name string, number int) (Build, error) {
+	id, err := serviceID(ctx, s.pool, project, name)
+	if err != nil {
+		return Build{}, err
+	}
+	b, err := scanBuild(s.pool.QueryRow(ctx, "SELECT "+buildCols+", b.log FROM builds b WHERE b.service_id = $1 AND b.number = $2", id, number), true)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return b, kindError(ErrNotFound, fmt.Errorf("%s/%s has no build #%d", project, name, number))
+	}
+	return b, err
+}
+
+// BuildForDeploy implements Store.
+func (s *PostgresStore) BuildForDeploy(ctx context.Context, serviceID string, deploy int) (Build, error) {
+	b, err := scanBuild(s.pool.QueryRow(ctx, "SELECT "+buildCols+" FROM builds b WHERE b.service_id = $1 AND b.deploy = $2", serviceID, deploy), false)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return b, ErrNotFound
+	}
+	return b, err
+}
+
+// workloadMatch selects the service a node runs under a workload name.
+const workloadMatch = "s.node_id = $1 AND p.name || '-' || s.name = $2"
+
+// ActiveBuilds implements Store.
+func (s *PostgresStore) ActiveBuilds(ctx context.Context, nodeID string) ([]BuildJob, error) {
+	rows, err := s.pool.Query(ctx,
+		`SELECT p.name || '-' || s.name, b.number, b.source, b.commit, b.image, s.git_token IS NOT NULL
+		 FROM builds b JOIN services s ON s.id = b.service_id JOIN projects p ON p.id = s.project_id
+		 WHERE s.node_id = $1 AND b.status IN ('queued', 'running')
+		 ORDER BY b.created_at, b.service_id, b.number`, nodeID)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (BuildJob, error) {
+		var j BuildJob
+		var source []byte
+		if err := row.Scan(&j.Workload, &j.Number, &source, &j.Commit, &j.Image, &j.Private); err != nil {
+			return j, err
+		}
+		return j, json.Unmarshal(source, &j.Source)
+	})
+}
+
+// BuildToken implements Store.
+func (s *PostgresStore) BuildToken(ctx context.Context, nodeID, workloadName string, number int) (string, error) {
+	var token string
+	err := s.pool.QueryRow(ctx,
+		`SELECT coalesce(s.git_token, '') FROM builds b JOIN services s ON s.id = b.service_id JOIN projects p ON p.id = s.project_id
+		 WHERE `+workloadMatch+` AND b.number = $3 AND b.status IN ('queued', 'running')`,
+		nodeID, workloadName, number).Scan(&token)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	return token, err
+}
+
+// UpdateBuild implements Store.
+func (s *PostgresStore) UpdateBuild(ctx context.Context, nodeID, workloadName string, number int, upd BuildUpdate, now time.Time) (BuildOutcome, error) {
+	var out BuildOutcome
+	if upd.Status == BuildQueued {
+		return out, nil // nothing to record
+	}
+	if upd.Status != BuildRunning && upd.Status != BuildSucceeded && upd.Status != BuildFailed {
+		return out, fmt.Errorf("state: a node cannot report a build as %q", upd.Status)
+	}
+	err := s.placementTx(ctx, func(tx pgx.Tx) error {
+		svc, err := scanService(tx.QueryRow(ctx, serviceSelect+" WHERE "+workloadMatch+" FOR UPDATE OF s", nodeID, workloadName))
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil // not this node's, or gone
+		}
+		if err != nil {
+			return err
+		}
+		out.Service = svc
+		var status string
+		err = tx.QueryRow(ctx, "SELECT status FROM builds WHERE service_id = $1 AND number = $2 FOR UPDATE", svc.ID, number).Scan(&status)
+		if errors.Is(err, pgx.ErrNoRows) || (err == nil && !BuildStatus(status).Active()) {
+			return nil // canceled, or settled already
+		}
+		if err != nil {
+			return err
+		}
+
+		if upd.Status == BuildRunning {
+			_, err := tx.Exec(ctx,
+				`UPDATE builds SET status = 'running', started_at = coalesce(started_at, $3), log = $4, log_size = $5
+				 WHERE service_id = $1 AND number = $2`,
+				svc.ID, number, now, upd.Log, upd.LogSize)
+			if err != nil {
+				return err
+			}
+			out.Build, err = scanBuild(tx.QueryRow(ctx, "SELECT "+buildCols+" FROM builds b WHERE b.service_id = $1 AND b.number = $2", svc.ID, number), false)
+			return err
+		}
+
+		out.Settled = true
+		if _, err := tx.Exec(ctx,
+			`UPDATE builds SET status = $3, message = $4, log = $5, log_size = $6,
+			   started_at = coalesce(started_at, $7), finished_at = $7
+			 WHERE service_id = $1 AND number = $2`,
+			svc.ID, number, string(upd.Status), upd.Message, upd.Log, upd.LogSize, now); err != nil {
+			return err
+		}
+		build, err := scanBuild(tx.QueryRow(ctx, "SELECT "+buildCols+" FROM builds b WHERE b.service_id = $1 AND b.number = $2", svc.ID, number), false)
+		if err != nil {
+			return err
+		}
+		out.Build = build
+		// The build leaves the node's desired state either way.
+		out.Change.Nodes = []string{nodeID}
+		if upd.Status == BuildFailed {
+			return bumpNodes(ctx, tx, out.Change.Nodes)
+		}
+		if svc.Build.Number != number {
+			out.NotDeployed = fmt.Sprintf("build #%d is newer", svc.Build.Number)
+		} else if err := deployBuild(ctx, tx, svc, build, now, &out); err != nil {
+			return err
+		}
+		if out.NotDeployed != "" {
+			if _, err := tx.Exec(ctx, "UPDATE builds SET message = $3 WHERE service_id = $1 AND number = $2",
+				svc.ID, number, "not deployed: "+out.NotDeployed); err != nil {
+				return err
+			}
+			out.Build.Message = "not deployed: " + out.NotDeployed
+			return bumpNodes(ctx, tx, out.Change.Nodes)
+		}
+		return nil
+	})
+	return out, err
+}
+
+// deployBuild makes a deploy of the service's current spec with the build's
+// image. A deploy that cannot be placed leaves the build succeeded but not
+// deployed.
+func deployBuild(ctx context.Context, tx pgx.Tx, svc Service, b Build, now time.Time, out *BuildOutcome) error {
+	sp, err := tx.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	spec := svc.Spec
+	spec.Image = b.Image
+	deployed, change, err := putServiceTx(ctx, sp, svc.Project, spec, settingsOf(svc), now,
+		deployMeta{force: true, message: fmt.Sprintf("build #%d", b.Number)})
+	if err != nil {
+		_ = sp.Rollback(ctx)
+		if errors.Is(err, ErrInvalid) {
+			out.NotDeployed = err.Error()
+			return nil
+		}
+		return err
+	}
+	if _, err := sp.Exec(ctx, "UPDATE builds SET deploy = $3 WHERE service_id = $1 AND number = $2",
+		svc.ID, b.Number, deployed.Deploy.Number); err != nil {
+		_ = sp.Rollback(ctx)
+		return err
+	}
+	if err := sp.Commit(ctx); err != nil {
+		return err
+	}
+	out.Deployed = true
+	out.Build.Deploy = deployed.Deploy.Number
+	out.Service = deployed
+	for _, n := range change.Nodes {
+		if n != out.Change.Nodes[0] {
+			out.Change.Nodes = append(out.Change.Nodes, n)
+		}
+	}
+	return nil
+}
+
+// SetBuilder implements Store.
+func (s *PostgresStore) SetBuilder(ctx context.Context, nodeID string, settings *BuilderSettings) (Node, Change, error) {
+	if settings != nil {
+		if settings.CPUMillis != 0 && settings.CPUMillis < 100 {
+			return Node{}, Change{}, kindError(ErrInvalid, errors.New("a builder needs at least 0.1 CPU"))
+		}
+		if settings.MemoryBytes != 0 && settings.MemoryBytes < 256<<20 {
+			return Node{}, Change{}, kindError(ErrInvalid, errors.New("a builder needs at least 256 MiB of memory"))
+		}
+	}
+	var node Node
+	var change Change
+	err := s.placementTx(ctx, func(tx pgx.Tx) error {
+		var cpu, mem int64
+		on := settings != nil
+		if on {
+			cpu, mem = settings.CPUMillis, settings.MemoryBytes
+		} else {
+			rows, err := tx.Query(ctx, `SELECT p.name || '/' || s.name FROM services s JOIN projects p ON p.id = s.project_id
+				WHERE s.node_id = $1 AND s.git IS NOT NULL ORDER BY 1`, nodeID)
+			if err != nil {
+				return err
+			}
+			names, err := pgx.CollectRows(rows, pgx.RowTo[string])
+			if err != nil {
+				return err
+			}
+			if len(names) > 0 {
+				return kindError(ErrConflict, fmt.Errorf("server %s runs services built from git (%s); move or delete them first",
+					nodeID, strings.Join(names, ", ")))
+			}
+		}
+		tag, err := tx.Exec(ctx,
+			"UPDATE nodes SET builder = $2, build_cpu_millis = $3, build_memory_bytes = $4, generation = generation + 1 WHERE id = $1",
+			nodeID, on, cpu, mem)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return kindError(ErrNotFound, fmt.Errorf("server %s does not exist", nodeID))
+		}
+		change, err = placeWaiting(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if !slices.Contains(change.Nodes, nodeID) {
+			change.Nodes = append(change.Nodes, nodeID)
+		}
+		node, err = scanNode(tx.QueryRow(ctx, "SELECT "+nodeCols+" FROM nodes WHERE id = $1", nodeID))
+		return err
+	})
+	return node, change, err
+}
+
+func gitEqual(a, b *GitSource) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
+}

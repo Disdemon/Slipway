@@ -52,6 +52,9 @@ type Agent struct {
 	statusMu   sync.Mutex
 	status     *agentv1.ReportStatusRequest
 	statusWake chan struct{}
+
+	clientMu sync.Mutex
+	client   agentv1.AgentServiceClient // set while a session is open
 }
 
 // New loads the node identity and the cached desired state from dataDir.
@@ -158,6 +161,8 @@ func (a *Agent) session(ctx context.Context) (received bool, err error) {
 	}
 	defer conn.Close()
 	client := agentv1.NewAgentServiceClient(conn)
+	a.setClient(client)
+	defer a.setClient(nil)
 
 	if err := a.renewIfDue(ctx, client); err != nil {
 		// Keep going on the current certificate; the next session retries.
@@ -193,6 +198,34 @@ func (a *Agent) session(ctx context.Context) (received bool, err error) {
 		}
 		received = true
 	}
+}
+
+func (a *Agent) setClient(c agentv1.AgentServiceClient) {
+	a.clientMu.Lock()
+	defer a.clientMu.Unlock()
+	a.client = c
+}
+
+// ErrNotConnected is returned by calls that need the control plane while
+// the agent is not connected to it.
+var ErrNotConnected = errors.New("not connected to the control plane")
+
+// BuildSecrets asks the control plane for a build's git token. The token is
+// never cached.
+func (a *Agent) BuildSecrets(ctx context.Context, workload string, number uint64) (string, error) {
+	a.clientMu.Lock()
+	client := a.client
+	a.clientMu.Unlock()
+	if client == nil {
+		return "", ErrNotConnected
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	resp, err := client.GetBuildSecrets(ctx, &agentv1.GetBuildSecretsRequest{Workload: workload, Number: number})
+	if err != nil {
+		return "", err
+	}
+	return resp.GetGitToken(), nil
 }
 
 // accept verifies a signed document, caches it and makes it current.

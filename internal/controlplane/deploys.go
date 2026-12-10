@@ -51,6 +51,7 @@ func (cp *ControlPlane) finishDeploy(ctx context.Context, svc state.Service, sta
 	if !out.Settled {
 		return
 	}
+	cp.deployCommitStatus(ctx, svc, number, status, message, out)
 	if status == state.DeploySucceeded {
 		cp.log.Info("deploy succeeded", "project", svc.Project, "service", svc.Name, "deploy", number)
 		return

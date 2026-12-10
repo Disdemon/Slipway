@@ -1,0 +1,117 @@
+package build
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"log/slog"
+	"os"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
+	"github.com/Disdemon/Slipway/internal/docker"
+	"github.com/Disdemon/Slipway/internal/workload"
+)
+
+// TestBuildKitAgainstRealDocker builds testdata/site from this repository,
+// at the commit under test, with a real BuildKit daemon, and checks that the
+// image lands in Docker. It runs when SLIPWAY_DOCKER_TESTS=1 and CI names the
+// repository and commit in SLIPWAY_BUILD_TEST_REPO and SLIPWAY_BUILD_TEST_COMMIT.
+func TestBuildKitAgainstRealDocker(t *testing.T) {
+	repo, commit := os.Getenv("SLIPWAY_BUILD_TEST_REPO"), os.Getenv("SLIPWAY_BUILD_TEST_COMMIT")
+	if os.Getenv("SLIPWAY_DOCKER_TESTS") != "1" || repo == "" || commit == "" {
+		t.Skip("set SLIPWAY_DOCKER_TESTS=1, SLIPWAY_BUILD_TEST_REPO and SLIPWAY_BUILD_TEST_COMMIT to build with real BuildKit")
+	}
+	client, err := docker.NewFromEnv()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancel()
+	if err := client.Ping(ctx); err != nil {
+		t.Fatalf("docker: %v", err)
+	}
+
+	b := make([]byte, 4)
+	_, _ = rand.Read(b)
+	suffix := hex.EncodeToString(b)
+	nodeID := "test-" + suffix
+	name := "slipway-buildkit-test-" + suffix
+	app := "default-site-" + suffix
+	image := workload.BuiltImage(app, 1, commit)
+	t.Cleanup(func() {
+		bg := context.Background()
+		cs, err := client.ListContainers(bg, map[string]string{LabelBuildKit: nodeID})
+		if err != nil {
+			t.Errorf("cleanup: %v", err)
+		}
+		for _, c := range cs {
+			_ = client.RemoveContainer(bg, c.ID)
+		}
+		if err := client.RemoveImage(bg, image); err != nil {
+			t.Errorf("cleanup image: %v", err)
+		}
+		if err := client.RemoveVolume(bg, name); err != nil {
+			t.Errorf("cleanup volume: %v", err)
+		}
+	})
+
+	var mu sync.Mutex
+	desired := &agentv1.DesiredState{
+		Builder: &agentv1.BuilderSettings{CpuMillis: 1000, MemoryBytes: 1 << 30},
+		Builds: []*agentv1.Build{{
+			Workload: app, Number: 1, Repository: repo, Commit: commit,
+			Dockerfile: "Dockerfile", Context: "internal/build/testdata/site", Image: image,
+		}},
+	}
+	never := make(chan struct{})
+	r := &Runner{
+		Docker: client, NodeID: nodeID, Name: name, Volume: name,
+		Current: func() *agentv1.DesiredState { mu.Lock(); defer mu.Unlock(); return desired },
+		Changed: func() <-chan struct{} { return never },
+		Log:     slog.New(slog.NewTextHandler(os.Stderr, nil)),
+		// Pulling BuildKit and busybox can take a while on a cold runner.
+		ReadyTimeout: 2 * time.Minute, PullTimeout: 5 * time.Minute,
+	}
+	status := func(number uint64) *agentv1.BuildStatus {
+		t.Helper()
+		for _, s := range r.Statuses() {
+			if s.GetNumber() == number {
+				return s
+			}
+		}
+		t.Fatalf("no status for build #%d", number)
+		return nil
+	}
+
+	if !r.Pass(ctx) {
+		t.Fatal("the runner did not take the build")
+	}
+	s := status(1)
+	if s.GetState() != agentv1.BuildState_BUILD_STATE_SUCCEEDED {
+		t.Fatalf("build #1 is %s: %s\n%s", s.GetState(), s.GetMessage(), s.GetLogTail())
+	}
+	if ok, err := client.ImageExists(ctx, image); err != nil || !ok {
+		t.Fatalf("image %s after the build: %v %v", image, ok, err)
+	}
+	if !strings.Contains(s.GetLogTail(), "Built "+image) {
+		t.Errorf("log lacks the outcome:\n%s", s.GetLogTail())
+	}
+
+	// A Dockerfile that is not there fails the build with BuildKit's reason.
+	mu.Lock()
+	desired = &agentv1.DesiredState{Builder: desired.Builder, Builds: []*agentv1.Build{{
+		Workload: app, Number: 2, Repository: repo, Commit: commit,
+		Dockerfile: "Missing.Dockerfile", Context: "internal/build/testdata/site", Image: workload.BuiltImage(app, 2, commit),
+	}}}
+	mu.Unlock()
+	if !r.Pass(ctx) {
+		t.Fatal("the runner did not take build #2")
+	}
+	if s := status(2); s.GetState() != agentv1.BuildState_BUILD_STATE_FAILED || s.GetMessage() == "" {
+		t.Fatalf("build #2 is %s: %q\n%s", s.GetState(), s.GetMessage(), s.GetLogTail())
+	}
+}
