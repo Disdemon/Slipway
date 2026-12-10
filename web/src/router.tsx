@@ -1,40 +1,66 @@
 import { useEffect, useState, type MouseEvent, type ReactNode } from 'react'
 
-// A small router over the History API: the dashboard has a handful of pages,
-// and slipd serves index.html for any of their paths.
+// A small router over the History API: slipd serves index.html for any path.
+//
+//   /                                         projects
+//   /projects/<project>[/<environment>]       the environment's canvas
+//   /projects/<project>/<environment>/settings
+//   /projects/<project>/<environment>/services/<name>[/<tab>]
+//   /servers, /settings
+//
+// The older /services/<project>[/<environment>]/<name> paths still work.
+
+export type PanelTab = 'deployments' | 'variables' | 'settings'
+export type ProjectTab = 'canvas' | 'settings'
 
 export type Route =
-  | { page: 'overview' }
+  | { page: 'projects' }
   | { page: 'servers' }
   | { page: 'settings' }
-  | { page: 'service'; project: string; env: string; name: string }
+  | { page: 'project'; project: string; env: string; tab: ProjectTab; service?: string; panel: PanelTab }
   | { page: 'notfound' }
+
+const PRODUCTION = 'production'
+const panelTabs: PanelTab[] = ['deployments', 'variables', 'settings']
 
 export function parse(path: string): Route {
   const parts = path.split('/').filter(Boolean).map(decodeURIComponent)
-  if (parts.length === 0) return { page: 'overview' }
+  const project = (p: string, env = PRODUCTION, rest: string[] = []): Route => {
+    if (rest.length === 0) return { page: 'project', project: p, env, tab: 'canvas', panel: 'deployments' }
+    if (rest.length === 1 && rest[0] === 'settings') return { page: 'project', project: p, env, tab: 'settings', panel: 'deployments' }
+    if (rest[0] === 'services' && (rest.length === 2 || (rest.length === 3 && panelTabs.includes(rest[2] as PanelTab)))) {
+      return { page: 'project', project: p, env, tab: 'canvas', service: rest[1], panel: (rest[2] as PanelTab) ?? 'deployments' }
+    }
+    return { page: 'notfound' }
+  }
+  if (parts.length === 0) return { page: 'projects' }
   if (parts.length === 1 && parts[0] === 'servers') return { page: 'servers' }
   if (parts.length === 1 && parts[0] === 'settings') return { page: 'settings' }
-  // /services/<project>/<name> is in production, and
-  // /services/<project>/<environment>/<name> elsewhere.
-  if (parts.length === 3 && parts[0] === 'services') return { page: 'service', project: parts[1], env: 'production', name: parts[2] }
-  if (parts.length === 4 && parts[0] === 'services') return { page: 'service', project: parts[1], env: parts[2], name: parts[3] }
+  if (parts[0] === 'projects' && parts.length >= 2) return project(parts[1], parts[2], parts.slice(3))
+  if (parts[0] === 'services' && parts.length === 3) return project(parts[1], PRODUCTION, ['services', parts[2]])
+  if (parts[0] === 'services' && parts.length === 4) return project(parts[1], parts[2], ['services', parts[3]])
   return { page: 'notfound' }
 }
 
-export const servicePath = (project: string, env: string, name: string) =>
-  `/services/${encodeURIComponent(project)}/${env && env !== 'production' ? encodeURIComponent(env) + '/' : ''}${encodeURIComponent(name)}`
+const enc = encodeURIComponent
+
+export const projectPath = (project: string, env = PRODUCTION, suffix = '') =>
+  `/projects/${enc(project)}/${enc(env || PRODUCTION)}${suffix}`
+
+export const servicePath = (project: string, env: string, name: string, tab?: PanelTab) =>
+  projectPath(project, env, `/services/${enc(name)}${tab && tab !== 'deployments' ? '/' + tab : ''}`)
 
 // label names a service for people: project/name in production,
 // project/environment/name elsewhere.
 export const label = (s: { project: string; environment?: string; name: string }) =>
-  s.environment && s.environment !== 'production' ? `${s.project}/${s.environment}/${s.name}` : `${s.project}/${s.name}`
+  s.environment && s.environment !== PRODUCTION ? `${s.project}/${s.environment}/${s.name}` : `${s.project}/${s.name}`
 
-export function navigate(to: string) {
-  if (to === window.location.pathname) return
-  window.history.pushState(null, '', to)
+export function navigate(to: string, { replace = false, keepScroll = false } = {}) {
+  if (to === window.location.pathname + window.location.search) return
+  if (replace) window.history.replaceState(null, '', to)
+  else window.history.pushState(null, '', to)
   window.dispatchEvent(new PopStateEvent('popstate'))
-  window.scrollTo(0, 0)
+  if (!keepScroll) window.scrollTo(0, 0)
 }
 
 export function useRoute(): Route {
@@ -47,14 +73,14 @@ export function useRoute(): Route {
   return parse(path)
 }
 
-export function Link({ to, className, children }: { to: string; className?: string; children: ReactNode }) {
+export function Link({ to, className, children, title, keepScroll }: { to: string; className?: string; children: ReactNode; title?: string; keepScroll?: boolean }) {
   const onClick = (e: MouseEvent) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return
     e.preventDefault()
-    navigate(to)
+    navigate(to, { keepScroll })
   }
   return (
-    <a href={to} onClick={onClick} className={className}>
+    <a href={to} onClick={onClick} className={className} title={title}>
       {children}
     </a>
   )

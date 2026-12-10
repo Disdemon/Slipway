@@ -3,7 +3,8 @@ import type { Tone } from './ui'
 
 // Health is a service's state in one line, and why, for the spec's test:
 // see why a service is unhealthy without leaving its page.
-export type Health = { tone: Tone; label: string; detail?: string }
+// short, when set, is label cut down for small places such as canvas cards.
+export type Health = { tone: Tone; label: string; short?: string; detail?: string }
 
 export function diagnose(s: Service, node?: Node, deploys?: Deploy[], builds?: Build[]): Health {
   const b = s.build
@@ -12,6 +13,7 @@ export function diagnose(s: Service, node?: Node, deploys?: Deploy[], builds?: B
     return {
       tone: 'warn',
       label: 'Waiting for a server',
+      short: 'No server',
       detail: s.git
         ? 'A service built from git runs only on builders. Mark a server as one with: slip nodes builder <server>'
         : 'No server can run it now. A service with volumes whose server was removed waits until it is pinned to another one.',
@@ -21,6 +23,7 @@ export function diagnose(s: Service, node?: Node, deploys?: Deploy[], builds?: B
     return {
       tone: 'warn',
       label: `${node.hostname} is disconnected`,
+      short: 'Server offline',
       detail: `Slipway has not heard from ${node.id} since ${node.last_seen ? new Date(node.last_seen).toLocaleString() : 'it joined'}. The service may still be running there.`,
     }
   }

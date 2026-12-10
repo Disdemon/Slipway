@@ -184,6 +184,9 @@ const svc = (project: string, env: string, name: string, suffix = '') =>
 
 // EnvChange changes a service's variables: env replaces the plain ones, and
 // secrets sets those named, removing the ones set to null.
+// PutService creates or replaces a service: its spec, domains and source.
+export type PutService = Partial<Spec> & { domains?: Domain[]; git?: GitSource; pinned_node?: string }
+
 export type EnvChange = { env?: Record<string, string>; secrets?: Record<string, string | null> }
 
 export const api = {
@@ -213,6 +216,12 @@ export const api = {
   startBuild: (project: string, env: string, name: string) => call<Build>('POST', svc(project, env, name, '/builds')),
   setEnv: (project: string, env: string, name: string, change: EnvChange) =>
     call<Service>('PUT', svc(project, env, name, '/env'), change),
+
+  createProject: (name: string) => call<Project>('POST', '/api/v1/projects', { name }),
+  deleteProject: (name: string) => call<void>('DELETE', proj(name)),
+  putService: (project: string, env: string, name: string, body: PutService) =>
+    call<Service>('PUT', svc(project, env, name), body),
+  deleteService: (project: string, env: string, name: string) => call<void>('DELETE', svc(project, env, name)),
 
   createEnvironment: (project: string, name: string, from: string) =>
     call<EnvironmentCopy>('POST', `${proj(project)}/environments`, { name, from: from || undefined }),
