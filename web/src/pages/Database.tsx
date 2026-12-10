@@ -262,6 +262,7 @@ export function BackupStorageCard() {
         <Button size="sm" variant="ghost" onClick={() => setRemove(true)}>Remove</Button>
       </>
     )}>
+      <div className="px-5 py-4">
       {!s ? <div className="text-sm text-zinc-500">Loading…</div> : editing || !s.configured ? (
         <StorageForm current={s.configured ? s : undefined} onDone={() => { setEditing(false); res.reload() }} onCancel={s.configured ? () => setEditing(false) : undefined} />
       ) : (
@@ -271,6 +272,7 @@ export function BackupStorageCard() {
           <dt className="text-zinc-500">Access key</dt><dd className="font-mono text-xs">{s.access_key}</dd>
         </dl>
       )}
+      </div>
       {remove && (
         <Confirm title="Remove backup storage?" danger confirm="Remove"
           body="Scheduled backups stop until storage is set again. The backups already made stay in the bucket."

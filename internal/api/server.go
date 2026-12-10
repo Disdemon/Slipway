@@ -49,6 +49,13 @@ type ControlPlane interface {
 	GitHubInstalled(ctx context.Context, id int64) (controlplane.GitHubInfo, error)
 	GitHubDisconnect(ctx context.Context) error
 	GitHubRepositories(ctx context.Context) ([]controlplane.GitHubRepository, error)
+	AISettings(ctx context.Context) (controlplane.AISettingsView, error)
+	SetAISettings(ctx context.Context, a state.AISettings) (controlplane.AISettingsView, error)
+	DeleteAISettings(ctx context.Context) error
+	ServiceLogs(ctx context.Context, project, env, name string, lines int) (controlplane.WorkloadLogs, error)
+	Diagnose(ctx context.Context, project, env, name string, req controlplane.DiagnoseRequest) (state.Diagnosis, error)
+	ListDiagnoses(ctx context.Context, project, env, name string) ([]state.Diagnosis, error)
+	GetDiagnosis(ctx context.Context, project, env, name string, number int) (state.Diagnosis, error)
 	BackupStorage(ctx context.Context) (controlplane.BackupStorageView, error)
 	SetBackupStorage(ctx context.Context, b state.BackupStorage) (controlplane.BackupStorageView, error)
 	DeleteBackupStorage(ctx context.Context) error
@@ -136,6 +143,13 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("POST /api/v1/github/connect", a(s.githubConnect))
 	mux.HandleFunc("POST /api/v1/github/installations", a(s.githubInstalled))
 	mux.HandleFunc("GET /api/v1/github/repositories", a(s.githubRepositories))
+	mux.HandleFunc("GET /api/v1/ai", a(s.getAISettings))
+	mux.HandleFunc("PUT /api/v1/ai", a(s.setAISettings))
+	mux.HandleFunc("DELETE /api/v1/ai", a(s.deleteAISettings))
+	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/logs", a(s.serviceLogs))
+	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/diagnoses", a(s.listDiagnoses))
+	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/diagnoses", a(s.diagnose))
+	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/diagnoses/{number}", a(s.getDiagnosis))
 	mux.HandleFunc("GET /api/v1/backup-storage", a(s.getBackupStorage))
 	mux.HandleFunc("PUT /api/v1/backup-storage", a(s.setBackupStorage))
 	mux.HandleFunc("DELETE /api/v1/backup-storage", a(s.deleteBackupStorage))
@@ -538,6 +552,8 @@ func (s *server) fail(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusNotFound, err.Error())
 	case errors.Is(err, controlplane.ErrConflict):
 		writeError(w, http.StatusConflict, err.Error())
+	case errors.Is(err, controlplane.ErrUnavailable):
+		writeError(w, http.StatusServiceUnavailable, err.Error())
 	default:
 		s.log.Error("api request failed", "err", err)
 		writeError(w, http.StatusInternalServerError, "internal error")

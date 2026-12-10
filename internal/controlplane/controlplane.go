@@ -19,6 +19,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Disdemon/Slipway/internal/ai"
 	"github.com/Disdemon/Slipway/internal/desiredstate"
 	"github.com/Disdemon/Slipway/internal/gitsource"
 	"github.com/Disdemon/Slipway/internal/jointoken"
@@ -60,6 +61,8 @@ type Config struct {
 	GitHTTP *http.Client
 	// S3HTTP reaches backup storage; nil means a client with a timeout.
 	S3HTTP *http.Client
+	// AIHTTP reaches the AI provider; nil means the SDK's default client.
+	AIHTTP *http.Client
 	// GitHubAPI is the GitHub API's base URL; empty means api.github.com.
 	GitHubAPI string
 	// GitHubWeb is GitHub's address, for app links; empty means github.com.
@@ -84,6 +87,7 @@ type ControlPlane struct {
 	log           *slog.Logger
 	now           func() time.Time
 	hub           *hub
+	requests      requests
 	reports       *reports
 	events        *Broker
 	publicURL     string
@@ -92,6 +96,9 @@ type ControlPlane struct {
 	githubWeb     string
 	gh            githubApp
 	s3HTTP        *http.Client
+	aiHTTP        *http.Client
+	// newProvider replaces the AI provider, for tests.
+	newProvider func(state.AISettings) ai.Provider
 	// statusWG tracks commit statuses and comments being sent, for tests.
 	statusWG sync.WaitGroup
 	// commentMu keeps preview comments from being written at once.
@@ -133,6 +140,7 @@ func New(cfg Config, store state.Store) (*ControlPlane, error) {
 		resolveBranch: resolve,
 		github:        &gitsource.StatusClient{API: cfg.GitHubAPI, HTTP: cfg.GitHTTP},
 		s3HTTP:        cfg.S3HTTP,
+		aiHTTP:        cfg.AIHTTP,
 		githubWeb:     cfg.GitHubWeb,
 		gh:            githubApp{tokens: map[int64]appToken{}, states: map[string]time.Time{}},
 		store:         store,
@@ -253,6 +261,16 @@ type invalidArgError struct{ err error }
 func (e *invalidArgError) Error() string        { return e.err.Error() }
 func (e *invalidArgError) Is(target error) bool { return target == ErrInvalidArgument }
 func (e *invalidArgError) Unwrap() error        { return e.err }
+
+// ErrUnavailable means something slipd depends on, such as a node or the
+// AI provider, could not be reached or did not answer.
+var ErrUnavailable = errors.New("unavailable")
+
+// unavailableError is an ErrUnavailable with a message for the user.
+type unavailableError struct{ msg string }
+
+func (e unavailableError) Error() string        { return e.msg }
+func (e unavailableError) Is(target error) bool { return target == ErrUnavailable }
 
 // NodeStatus is a node as the API shows it.
 type NodeStatus struct {

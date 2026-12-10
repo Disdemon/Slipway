@@ -3,6 +3,7 @@ import { api, type Token, type User } from '../api'
 import { useResource } from '../live'
 import { Button, Card, Code, Confirm, Empty, ErrorNote, Time } from '../ui'
 import { BackupStorageCard } from './Database'
+import { AICard } from './Diagnosis'
 import { GitHubCard } from './GitHub'
 
 export function Settings({ user }: { user: User }) {
@@ -38,6 +39,7 @@ export function Settings({ user }: { user: User }) {
 
       <GitHubCard />
       <BackupStorageCard />
+      <AICard />
 
       <Card title="API tokens">
         <div className="space-y-3 border-b border-line px-5 py-4">

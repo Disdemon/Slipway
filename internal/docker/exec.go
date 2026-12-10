@@ -244,3 +244,53 @@ func (c *Client) CopyFile(ctx context.Context, containerID, dir, name string, si
 	}
 	return nil
 }
+
+// Logs returns the last lines of a container's output, stdout and stderr
+// together, each line starting with its time. It works on stopped
+// containers too.
+func (c *Client) Logs(ctx context.Context, containerID string, lines int) (string, error) {
+	q := url.Values{
+		"stdout":     {"1"},
+		"stderr":     {"1"},
+		"timestamps": {"1"},
+		"tail":       {fmt.Sprint(lines)},
+	}
+	req, err := c.newRequest(ctx, http.MethodGet, "/containers/"+url.PathEscape(containerID)+"/logs", q, nil)
+	if err != nil {
+		return "", err
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("docker: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		return "", responseError(resp)
+	}
+	out := tailBuffer{max: maxLogBytes}
+	if err := demux(resp.Body, &out, &out); err != nil {
+		return "", fmt.Errorf("logs of %s: %w", short(containerID), err)
+	}
+	return out.String(), nil
+}
+
+// maxLogBytes caps what Logs returns.
+const maxLogBytes = 1 << 20
+
+// tailBuffer keeps the last max bytes written to it.
+type tailBuffer struct {
+	buf []byte
+	max int
+}
+
+func (b *tailBuffer) Write(p []byte) (int, error) {
+	b.buf = append(b.buf, p...)
+	if len(b.buf) > 2*b.max {
+		b.buf = append(b.buf[:0], b.buf[len(b.buf)-b.max:]...)
+	}
+	return len(p), nil
+}
+
+func (b *tailBuffer) String() string {
+	return string(b.buf[max(len(b.buf)-b.max, 0):])
+}

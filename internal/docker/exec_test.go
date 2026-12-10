@@ -145,3 +145,42 @@ func TestListAndRemoveVolumes(t *testing.T) {
 		t.Fatalf("removing a missing volume: %v", err)
 	}
 }
+
+func TestLogs(t *testing.T) {
+	c := fakeDaemon(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1.44/containers/web1/logs" {
+			t.Errorf("unexpected %s %s", r.Method, r.URL)
+			return
+		}
+		q := r.URL.Query()
+		if q.Get("tail") != "50" || q.Get("timestamps") != "1" || q.Get("stdout") != "1" || q.Get("stderr") != "1" {
+			t.Errorf("query = %v", q)
+		}
+		_, _ = w.Write(frame(1, "2026-12-09T10:00:00Z listening on :8080\n"))
+		_, _ = w.Write(frame(2, "2026-12-09T10:00:01Z panic: no DATABASE_URL\n"))
+	})
+	logs, err := c.Logs(context.Background(), "web1", 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if logs != "2026-12-09T10:00:00Z listening on :8080\n2026-12-09T10:00:01Z panic: no DATABASE_URL\n" {
+		t.Fatalf("logs = %q", logs)
+	}
+}
+
+func TestLogsAreCapped(t *testing.T) {
+	c := fakeDaemon(t, func(w http.ResponseWriter, r *http.Request) {
+		line := strings.Repeat("x", 1023) + "\n"
+		for range 2100 {
+			_, _ = w.Write(frame(1, line))
+		}
+		_, _ = w.Write(frame(1, "the end\n"))
+	})
+	logs, err := c.Logs(context.Background(), "web1", 2000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(logs) != maxLogBytes || !strings.HasSuffix(logs, "the end\n") {
+		t.Fatalf("len = %d, want the last %d bytes", len(logs), maxLogBytes)
+	}
+}

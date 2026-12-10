@@ -55,6 +55,10 @@ type Agent struct {
 
 	clientMu sync.Mutex
 	client   agentv1.AgentServiceClient // set while a session is open
+
+	// OnRequest answers a request slipd makes outside the desired state,
+	// such as for a workload's logs. Set it before Run; nil refuses them.
+	OnRequest func(context.Context, *agentv1.WatchRequestsResponse) *agentv1.ReplyRequest
 }
 
 // New loads the node identity and the cached desired state from dataDir.
@@ -185,6 +189,7 @@ func (a *Agent) session(ctx context.Context) (received bool, err error) {
 	reportCtx, stopReports := context.WithCancel(ctx)
 	defer stopReports()
 	go a.reportStatus(reportCtx, client)
+	go a.serveRequests(reportCtx, client)
 
 	for {
 		msg, err := stream.Recv()
@@ -197,6 +202,37 @@ func (a *Agent) session(ctx context.Context) (received bool, err error) {
 			return received, fmt.Errorf("refused desired state: %w", err)
 		}
 		received = true
+	}
+}
+
+// serveRequests answers slipd's requests until ctx ends or the stream drops;
+// the next session opens it again.
+func (a *Agent) serveRequests(ctx context.Context, client agentv1.AgentServiceClient) {
+	stream, err := client.WatchRequests(ctx, &agentv1.WatchRequestsRequest{})
+	if err != nil {
+		a.log.Warn("watch requests", "err", err)
+		return
+	}
+	for {
+		req, err := stream.Recv()
+		if err != nil {
+			if ctx.Err() == nil && status.Code(err) != codes.Unimplemented {
+				a.log.Warn("request stream ended", "err", err)
+			}
+			return
+		}
+		go func() {
+			reply := &agentv1.ReplyRequest{Error: "the node does not take this request"}
+			if a.OnRequest != nil {
+				reply = a.OnRequest(ctx, req)
+			}
+			reply.Id = req.GetId()
+			rctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+			defer cancel()
+			if _, err := client.Reply(rctx, reply); err != nil {
+				a.log.Warn("reply to request", "err", err)
+			}
+		}()
 	}
 }
 
