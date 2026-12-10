@@ -45,44 +45,43 @@ func (cp *ControlPlane) finishDeploy(ctx context.Context, svc state.Service, sta
 	number := svc.Deploy.Number
 	out, err := cp.store.FinishDeploy(ctx, svc.ID, number, status, message, cp.now())
 	if err != nil {
-		cp.log.Warn("record deploy outcome", "project", svc.Project, "service", svc.Name, "deploy", number, "err", err)
+		cp.log.Warn("record deploy outcome", "service", svc.Label(), "deploy", number, "err", err)
 		return
 	}
 	if !out.Settled {
 		return
 	}
-	cp.emit(EventDeploy, svc.Project, svc.Name)
+	cp.emit(EventDeploy, svc.Project, svc.Environment, svc.Name)
 	cp.deployCommitStatus(ctx, svc, number, status, message, out)
 	if status == state.DeploySucceeded {
-		cp.log.Info("deploy succeeded", "project", svc.Project, "service", svc.Name, "deploy", number)
+		cp.log.Info("deploy succeeded", "service", svc.Label(), "deploy", number)
 		return
 	}
-	cp.log.Warn("deploy failed", "project", svc.Project, "service", svc.Name, "deploy", number, "reason", message)
+	cp.log.Warn("deploy failed", "service", svc.Label(), "deploy", number, "reason", message)
 	switch {
 	case out.RolledBackTo != 0:
 		cp.notify(out.Change)
-		cp.log.Info("service rolled back", "project", svc.Project, "service", svc.Name,
+		cp.log.Info("service rolled back", "service", svc.Label(),
 			"to_deploy", out.RolledBackTo, "as_deploy", out.Service.Deploy.Number)
 	case out.RollbackError != "":
-		cp.log.Warn("could not roll back", "project", svc.Project, "service", svc.Name, "err", out.RollbackError)
+		cp.log.Warn("could not roll back", "service", svc.Label(), "err", out.RollbackError)
 	}
 }
 
 // ListDeploys returns a service's deploy history, newest first.
-func (cp *ControlPlane) ListDeploys(ctx context.Context, project, name string) ([]state.Deploy, error) {
-	return cp.store.ListDeploys(ctx, project, name, maxDeploysListed)
+func (cp *ControlPlane) ListDeploys(ctx context.Context, project, env, name string) ([]state.Deploy, error) {
+	return cp.store.ListDeploys(ctx, project, env, name, maxDeploysListed)
 }
 
 // Rollback returns a service to the spec of deploy to, or of its newest
 // succeeded deploy before the latest one if to is 0.
-func (cp *ControlPlane) Rollback(ctx context.Context, project, name string, to int) (ServiceView, error) {
-	svc, change, err := cp.store.Rollback(ctx, project, name, to, cp.now())
+func (cp *ControlPlane) Rollback(ctx context.Context, project, env, name string, to int) (ServiceView, error) {
+	svc, change, err := cp.store.Rollback(ctx, project, env, name, to, cp.now())
 	if err != nil {
 		return ServiceView{}, storeErr(err)
 	}
-	cp.notify(change)
-	cp.emit(EventService, project, name)
-	cp.log.Info("service rolled back", "project", project, "service", name,
+	cp.changed(svc, change)
+	cp.log.Info("service rolled back", "service", svc.Label(),
 		"to_deploy", svc.Deploy.RollbackOf, "as_deploy", svc.Deploy.Number)
 	return cp.view(svc, cp.reports.workloads(svc.NodeID)), nil
 }

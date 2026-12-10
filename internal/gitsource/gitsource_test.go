@@ -154,3 +154,69 @@ func TestSetStatus(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+func TestComment(t *testing.T) {
+	var calls []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var in map[string]string
+		_ = json.NewDecoder(r.Body).Decode(&in)
+		calls = append(calls, r.Method+" "+r.URL.Path+" "+in["body"])
+		switch {
+		case r.Method == http.MethodPatch && strings.HasSuffix(r.URL.Path, "/comments/7"):
+			fmt.Fprint(w, `{"id":7}`)
+		case r.Method == http.MethodPatch:
+			w.WriteHeader(http.StatusNotFound)
+			fmt.Fprint(w, `{"message":"Not Found"}`)
+		case r.Method == http.MethodPost && r.URL.Path == "/repos/acme/shop/issues/12/comments":
+			w.WriteHeader(http.StatusCreated)
+			fmt.Fprint(w, `{"id":42}`)
+		default:
+			w.WriteHeader(http.StatusTeapot)
+		}
+	}))
+	defer srv.Close()
+	c := &StatusClient{API: srv.URL, HTTP: srv.Client()}
+	ctx := context.Background()
+	if id, err := c.Comment(ctx, "t", "acme", "shop", 12, 0, "new"); err != nil || id != 42 {
+		t.Fatalf("new comment: %d, %v", id, err)
+	}
+	if id, err := c.Comment(ctx, "t", "acme", "shop", 12, 7, "edit"); err != nil || id != 7 {
+		t.Fatalf("edit: %d, %v", id, err)
+	}
+	// A deleted comment is posted again.
+	if id, err := c.Comment(ctx, "t", "acme", "shop", 12, 8, "again"); err != nil || id != 42 {
+		t.Fatalf("deleted comment: %d, %v", id, err)
+	}
+	want := []string{
+		"POST /repos/acme/shop/issues/12/comments new",
+		"PATCH /repos/acme/shop/issues/comments/7 edit",
+		"PATCH /repos/acme/shop/issues/comments/8 again",
+		"POST /repos/acme/shop/issues/12/comments again",
+	}
+	if strings.Join(calls, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("calls:\n%s", strings.Join(calls, "\n"))
+	}
+	if _, err := c.Comment(ctx, "t", "acme", "other", 1, 0, "x"); err == nil || !strings.Contains(err.Error(), "418") {
+		t.Fatalf("an error: %v", err)
+	}
+}
+
+func TestPullRequestFromFork(t *testing.T) {
+	parse := func(body string) PullRequestEvent {
+		var e PullRequestEvent
+		if err := json.Unmarshal([]byte(body), &e); err != nil {
+			t.Fatal(err)
+		}
+		return e
+	}
+	same := parse(`{"action":"opened","number":12,"pull_request":{"head":{"ref":"cart","sha":"abc","repo":{"full_name":"Acme/Shop"}},"base":{"ref":"main","repo":{"full_name":"acme/shop"}}}}`)
+	if same.FromFork() || same.Number != 12 || same.PullRequest.Head.Ref != "cart" {
+		t.Fatalf("same repository: %+v", same)
+	}
+	if !parse(`{"pull_request":{"head":{"repo":{"full_name":"eve/shop"}},"base":{"repo":{"full_name":"acme/shop"}}}}`).FromFork() {
+		t.Error("a fork is not a fork")
+	}
+	if !parse(`{"pull_request":{"head":{"repo":null},"base":{"repo":{"full_name":"acme/shop"}}}}`).FromFork() {
+		t.Error("a deleted head repository is not a fork")
+	}
+}

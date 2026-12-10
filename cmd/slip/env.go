@@ -16,11 +16,31 @@ import (
 	"golang.org/x/term"
 )
 
-func getService(c *client, project, name string) (serviceView, error) {
+func getService(c *client, ref svcRef) (serviceView, error) {
 	var svc serviceView
-	err := c.do(http.MethodGet, servicePath(project, name), nil, &svc)
+	err := c.do(http.MethodGet, ref.path(""), nil, &svc)
 	return svc, err
 }
+
+const envUsage = `Usage: slip env [--project P] [--environment E] NAME
+       slip env set [--secret] [flags] NAME KEY=VALUE...
+       slip env set --secret [flags] NAME KEY < value
+       slip env unset [flags] NAME KEY...
+
+Shows or changes a service's variables. A value can refer to a variable of
+another service in the same environment, as ${{db.PASSWORD}} or
+${{db.SLIPWAY_PRIVATE_HOST}}; Slipway fills it in, and deploys the services
+that refer to a variable again when it changes.
+
+A secret is a variable whose value Slipway never shows, and never copies into
+another environment or a preview. With --secret and one KEY without a value,
+slip reads the value from standard input, so it stays out of your shell
+history.
+
+Every change keeps the rest of the service and deploys it, health-checked.
+
+Flags:
+`
 
 func envCommand(c *client, args []string, stdout, stderr io.Writer) error {
 	sub := ""
@@ -30,18 +50,11 @@ func envCommand(c *client, args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("env", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.Usage = func() {
-		fmt.Fprint(stderr, `Usage: slip env [--project P] NAME
-       slip env set [--project P] [--detach] NAME KEY=VALUE...
-       slip env unset [--project P] [--detach] NAME KEY...
-
-Shows or changes a service's environment variables. A change keeps the rest
-of the service and deploys it like any other, health-checked.
-
-Flags:
-`)
+		fmt.Fprint(stderr, envUsage)
 		fs.PrintDefaults()
 	}
-	project := fs.String("project", "default", "project the service belongs to")
+	scope := addScopeFlags(fs)
+	secret := fs.Bool("secret", false, "with set, set secrets instead of plain variables")
 	detach := fs.Bool("detach", false, "return at once instead of waiting for the deploy")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -50,8 +63,11 @@ Flags:
 		fs.Usage()
 		return errors.New("env needs a service name, and with set or unset what to change")
 	}
-	name := fs.Arg(0)
-	svc, err := getService(c, *project, name)
+	if *secret && sub != "set" {
+		return errors.New("--secret goes with slip env set")
+	}
+	ref := scope.ref(fs.Arg(0))
+	svc, err := getService(c, ref)
 	if err != nil {
 		return err
 	}
@@ -59,46 +75,126 @@ Flags:
 	for k, v := range svc.Spec.Env {
 		env[k] = v
 	}
+	secrets := map[string]bool{}
+	for _, k := range svc.SecretKeys {
+		secrets[k] = true
+	}
 	if sub == "" {
-		keys := make([]string, 0, len(env))
+		keys := make([]string, 0, len(env)+len(secrets))
 		for k := range env {
+			keys = append(keys, k)
+		}
+		for k := range secrets {
 			keys = append(keys, k)
 		}
 		sort.Strings(keys)
 		if len(keys) == 0 {
-			fmt.Fprintf(stdout, "%s/%s has no environment variables. Set one with: slip env set %s KEY=VALUE\n", *project, name, name)
+			fmt.Fprintf(stdout, "%s has no variables. Set one with: slip env set%s %s KEY=VALUE\n", ref, ref.flags(), ref.name)
 		}
 		for _, k := range keys {
-			fmt.Fprintf(stdout, "%s=%s\n", k, env[k])
+			if secrets[k] {
+				fmt.Fprintf(stdout, "%s=******** (secret)\n", k)
+			} else {
+				fmt.Fprintf(stdout, "%s=%s\n", k, env[k])
+			}
 		}
 		return nil
 	}
-	for _, a := range fs.Args()[1:] {
-		if sub == "set" {
+
+	body := map[string]any{}
+	switch {
+	case sub == "set" && *secret:
+		change := map[string]*string{}
+		pairs := fs.Args()[1:]
+		if len(pairs) == 1 && !strings.Contains(pairs[0], "=") {
+			value, err := readSecret()
+			if err != nil {
+				return err
+			}
+			change[pairs[0]] = &value
+		} else {
+			for _, a := range pairs {
+				k, v, ok := strings.Cut(a, "=")
+				if !ok || k == "" {
+					return fmt.Errorf("%q: want KEY=VALUE, or one KEY with the value on standard input", a)
+				}
+				change[k] = &v
+			}
+		}
+		body["secrets"] = change
+		// A plain variable of the same name becomes the secret, in the same
+		// deploy, so references to it never break.
+		moved := false
+		for k := range change {
+			if _, ok := env[k]; ok {
+				delete(env, k)
+				moved = true
+				fmt.Fprintf(stdout, "%s was a plain variable; it is now a secret.\n", k)
+			}
+		}
+		if moved {
+			body["env"] = env
+		}
+	case sub == "set":
+		for _, a := range fs.Args()[1:] {
 			k, v, ok := strings.Cut(a, "=")
 			if !ok || k == "" {
 				return fmt.Errorf("%q: want KEY=VALUE", a)
 			}
+			if secrets[k] {
+				return fmt.Errorf("%s is a secret of %s; change it with slip env set --secret", k, ref)
+			}
 			env[k] = v
-			continue
 		}
-		if _, ok := env[a]; !ok {
-			return fmt.Errorf("%s/%s has no variable %s", *project, name, a)
+		body["env"] = env
+	default: // unset
+		removed := map[string]*string{}
+		for _, a := range fs.Args()[1:] {
+			switch {
+			case secrets[a]:
+				removed[a] = nil
+			case hasEnv(env, a):
+				delete(env, a)
+				body["env"] = env
+			default:
+				return fmt.Errorf("%s has no variable %s", ref, a)
+			}
 		}
-		delete(env, a)
+		if len(removed) > 0 {
+			body["secrets"] = removed
+		}
 	}
 	var out serviceView
-	if err := c.do(http.MethodPut, servicePath(*project, name)+"/env", map[string]any{"env": env}, &out); err != nil {
+	if err := c.do(http.MethodPut, ref.path("/env"), body, &out); err != nil {
 		return err
 	}
 	return reportDeploy(c, out, !*detach, waitTimeout(out.Spec), stdout)
+}
+
+func hasEnv(env map[string]string, k string) bool {
+	_, ok := env[k]
+	return ok
+}
+
+// readSecret reads a secret's value from standard input, without the line
+// break at its end.
+func readSecret() (string, error) {
+	raw, err := io.ReadAll(io.LimitReader(stdin, 1<<20))
+	if err != nil {
+		return "", err
+	}
+	value := strings.TrimRight(string(raw), "\r\n")
+	if value == "" {
+		return "", errors.New("--secret: give the value on standard input, such as: echo $PASSWORD | slip env set --secret db PASSWORD")
+	}
+	return value, nil
 }
 
 func redeployService(c *client, args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("redeploy", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.Usage = func() {
-		fmt.Fprint(stderr, `Usage: slip redeploy [--project P] [--detach] NAME
+		fmt.Fprint(stderr, `Usage: slip redeploy [--project P] [--environment E] [--detach] NAME
 
 Deploys a service's current spec again, with fresh containers: a restart that
 waits for the health check like any deploy. A service built from git runs its
@@ -108,7 +204,7 @@ Flags:
 `)
 		fs.PrintDefaults()
 	}
-	project := fs.String("project", "default", "project the service belongs to")
+	scope := addScopeFlags(fs)
 	detach := fs.Bool("detach", false, "return at once instead of waiting for the deploy")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -118,7 +214,7 @@ Flags:
 		return errors.New("redeploy needs exactly one service name")
 	}
 	var svc serviceView
-	if err := c.do(http.MethodPost, servicePath(*project, fs.Arg(0))+"/redeploy", nil, &svc); err != nil {
+	if err := c.do(http.MethodPost, scope.ref(fs.Arg(0)).path("/redeploy"), nil, &svc); err != nil {
 		return err
 	}
 	return reportDeploy(c, svc, !*detach, waitTimeout(svc.Spec), stdout)

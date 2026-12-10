@@ -28,22 +28,34 @@ type ControlPlane interface {
 	CreateProject(ctx context.Context, name string) (state.Project, error)
 	ListProjects(ctx context.Context) ([]state.Project, error)
 	DeleteProject(ctx context.Context, name string) error
-	PutService(ctx context.Context, project string, spec workload.Spec, opts state.ServiceOptions) (controlplane.ServiceView, error)
-	DeleteService(ctx context.Context, project, name string) error
-	ListServices(ctx context.Context, project string) ([]controlplane.ServiceView, error)
-	ListDeploys(ctx context.Context, project, name string) ([]state.Deploy, error)
-	Rollback(ctx context.Context, project, name string, to int) (controlplane.ServiceView, error)
-	Build(ctx context.Context, project, name, commit string) (state.Build, error)
-	ListBuilds(ctx context.Context, project, name string) ([]state.Build, error)
-	GetBuild(ctx context.Context, project, name string, number int) (state.Build, error)
-	Webhook(ctx context.Context, project, name string) (controlplane.WebhookInfo, error)
+	CreateEnvironment(ctx context.Context, project, name, from string) (controlplane.EnvironmentCopy, error)
+	DeleteEnvironment(ctx context.Context, project, name, reason string) (state.Environment, error)
+	// The service methods take a project, an environment ("" is
+	// production) and a service name.
+	PutService(ctx context.Context, project, env string, spec workload.Spec, opts state.ServiceOptions) (controlplane.ServiceView, error)
+	DeleteService(ctx context.Context, project, env, name string) error
+	ListServices(ctx context.Context, project, env string) ([]controlplane.ServiceView, error)
+	ListDeploys(ctx context.Context, project, env, name string) ([]state.Deploy, error)
+	Rollback(ctx context.Context, project, env, name string, to int) (controlplane.ServiceView, error)
+	Build(ctx context.Context, project, env, name, commit string) (state.Build, error)
+	ListBuilds(ctx context.Context, project, env, name string) ([]state.Build, error)
+	GetBuild(ctx context.Context, project, env, name string, number int) (state.Build, error)
+	Webhook(ctx context.Context, project, env, name string) (controlplane.WebhookInfo, error)
 	SetBuilder(ctx context.Context, nodeID string, settings *state.BuilderSettings) (controlplane.NodeStatus, error)
 	GitHubHook(ctx context.Context, webhookID, event, signature string, body []byte) controlplane.HookResult
-	GetService(ctx context.Context, project, name string) (controlplane.ServiceView, error)
-	Redeploy(ctx context.Context, project, name string) (controlplane.ServiceView, error)
-	SetEnv(ctx context.Context, project, name string, env map[string]string) (controlplane.ServiceView, error)
+	GetService(ctx context.Context, project, env, name string) (controlplane.ServiceView, error)
+	Redeploy(ctx context.Context, project, env, name string) (controlplane.ServiceView, error)
+	SetEnv(ctx context.Context, project, env, name string, change state.EnvChange) (controlplane.ServiceView, error)
 	Subscribe() *controlplane.Subscription
+	SetPreviewSettings(ctx context.Context, project string, settings state.PreviewSettings) (state.Project, error)
+	DisablePreviews(ctx context.Context, project string) (state.Project, error)
+	ListPreviews(ctx context.Context, project string) ([]state.Preview, error)
+	RemovePreview(ctx context.Context, project, env, reason string) error
 }
+
+// environment is the environment a request names with ?environment=; empty
+// means production.
+func environment(r *http.Request) string { return r.URL.Query().Get("environment") }
 
 // Options are what NewHandler serves besides the control plane.
 type Options struct {
@@ -84,6 +96,13 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("GET /api/v1/projects", a(s.listProjects))
 	mux.HandleFunc("POST /api/v1/projects", a(s.createProject))
 	mux.HandleFunc("DELETE /api/v1/projects/{project}", a(s.deleteProject))
+	mux.HandleFunc("PUT /api/v1/projects/{project}/previews", a(s.setPreviewSettings))
+	mux.HandleFunc("DELETE /api/v1/projects/{project}/previews", a(s.disablePreviews))
+	mux.HandleFunc("GET /api/v1/projects/{project}/previews", a(s.listPreviews))
+	mux.HandleFunc("DELETE /api/v1/projects/{project}/previews/{environment}", a(s.removePreview))
+	mux.HandleFunc("GET /api/v1/previews", a(s.listPreviews))
+	mux.HandleFunc("POST /api/v1/projects/{project}/environments", a(s.createEnvironment))
+	mux.HandleFunc("DELETE /api/v1/projects/{project}/environments/{environment}", a(s.deleteEnvironment))
 	mux.HandleFunc("GET /api/v1/services", a(s.listServices))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services", a(s.listServices))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}", a(s.getService))
@@ -229,9 +248,15 @@ func (s *server) deleteProject(w http.ResponseWriter, r *http.Request) {
 }
 
 // listServices serves both GET /api/v1/services (every project) and
-// GET /api/v1/projects/{project}/services.
+// GET /api/v1/projects/{project}/services, of every environment unless
+// ?environment= names one.
 func (s *server) listServices(w http.ResponseWriter, r *http.Request) {
-	services, err := s.cp.ListServices(r.Context(), r.PathValue("project"))
+	project, env := r.PathValue("project"), environment(r)
+	if project == "" && env != "" {
+		writeError(w, http.StatusBadRequest, "an environment belongs to a project; list /api/v1/projects/{project}/services")
+		return
+	}
+	services, err := s.cp.ListServices(r.Context(), project, env)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -267,7 +292,7 @@ func (s *server) putService(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "name in the body does not match the URL")
 		return
 	}
-	svc, err := s.cp.PutService(r.Context(), r.PathValue("project"), req.Spec,
+	svc, err := s.cp.PutService(r.Context(), r.PathValue("project"), environment(r), req.Spec,
 		state.ServiceOptions{PinnedNode: req.PinnedNode, Domains: req.Domains, Git: req.Git, GitToken: req.GitToken})
 	if err != nil {
 		s.fail(w, err)
@@ -277,7 +302,7 @@ func (s *server) putService(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) getService(w http.ResponseWriter, r *http.Request) {
-	svc, err := s.cp.GetService(r.Context(), r.PathValue("project"), r.PathValue("name"))
+	svc, err := s.cp.GetService(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"))
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -285,10 +310,13 @@ func (s *server) getService(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, svc)
 }
 
-// SetEnvRequest is the body of PUT .../services/{name}/env: the service's
-// environment variables, replacing all of them.
+// SetEnvRequest is the body of PUT .../services/{name}/env. Env replaces
+// the service's variables; leaving it out keeps them. Secrets sets the
+// secrets named, removing those set to null, and keeps the rest; their
+// values are never returned.
 type SetEnvRequest struct {
-	Env map[string]string `json:"env"`
+	Env     map[string]string  `json:"env,omitempty"`
+	Secrets map[string]*string `json:"secrets,omitempty"`
 }
 
 func (s *server) setEnv(w http.ResponseWriter, r *http.Request) {
@@ -296,7 +324,12 @@ func (s *server) setEnv(w http.ResponseWriter, r *http.Request) {
 	if !decodeStrict(w, r, &req, 1<<20) {
 		return
 	}
-	svc, err := s.cp.SetEnv(r.Context(), r.PathValue("project"), r.PathValue("name"), req.Env)
+	if req.Env == nil && len(req.Secrets) == 0 {
+		writeError(w, http.StatusBadRequest, "give env, secrets or both")
+		return
+	}
+	svc, err := s.cp.SetEnv(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"),
+		state.EnvChange{Env: req.Env, Secrets: req.Secrets})
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -305,7 +338,7 @@ func (s *server) setEnv(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) redeploy(w http.ResponseWriter, r *http.Request) {
-	svc, err := s.cp.Redeploy(r.Context(), r.PathValue("project"), r.PathValue("name"))
+	svc, err := s.cp.Redeploy(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"))
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -314,7 +347,7 @@ func (s *server) redeploy(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) deleteService(w http.ResponseWriter, r *http.Request) {
-	if err := s.cp.DeleteService(r.Context(), r.PathValue("project"), r.PathValue("name")); err != nil {
+	if err := s.cp.DeleteService(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name")); err != nil {
 		s.fail(w, err)
 		return
 	}
@@ -322,7 +355,7 @@ func (s *server) deleteService(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) listDeploys(w http.ResponseWriter, r *http.Request) {
-	deploys, err := s.cp.ListDeploys(r.Context(), r.PathValue("project"), r.PathValue("name"))
+	deploys, err := s.cp.ListDeploys(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"))
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -346,7 +379,7 @@ func (s *server) rollback(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "to must be a deploy number")
 		return
 	}
-	svc, err := s.cp.Rollback(r.Context(), r.PathValue("project"), r.PathValue("name"), req.To)
+	svc, err := s.cp.Rollback(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"), req.To)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -365,7 +398,7 @@ func (s *server) build(w http.ResponseWriter, r *http.Request) {
 	if r.ContentLength != 0 && !decodeStrict(w, r, &req, 1<<10) {
 		return
 	}
-	b, err := s.cp.Build(r.Context(), r.PathValue("project"), r.PathValue("name"), req.Commit)
+	b, err := s.cp.Build(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"), req.Commit)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -374,7 +407,7 @@ func (s *server) build(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) listBuilds(w http.ResponseWriter, r *http.Request) {
-	builds, err := s.cp.ListBuilds(r.Context(), r.PathValue("project"), r.PathValue("name"))
+	builds, err := s.cp.ListBuilds(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"))
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -388,7 +421,7 @@ func (s *server) getBuild(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "a build is a positive number")
 		return
 	}
-	b, err := s.cp.GetBuild(r.Context(), r.PathValue("project"), r.PathValue("name"), number)
+	b, err := s.cp.GetBuild(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"), number)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -397,7 +430,7 @@ func (s *server) getBuild(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) webhook(w http.ResponseWriter, r *http.Request) {
-	info, err := s.cp.Webhook(r.Context(), r.PathValue("project"), r.PathValue("name"))
+	info, err := s.cp.Webhook(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"))
 	if err != nil {
 		s.fail(w, err)
 		return

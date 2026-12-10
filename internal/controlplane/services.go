@@ -2,6 +2,7 @@ package controlplane
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"sync"
 	"time"
@@ -116,6 +117,7 @@ func desiredState(node state.Node, services []state.Service, builds []state.Buil
 		w := svc.Workload()
 		pw := w.Proto()
 		pw.Deploy = uint64(svc.Deploy.Number)
+		pw.DiscardVolumes = svc.Preview
 		doc.Workloads = append(doc.Workloads, pw)
 		for _, d := range svc.Domains {
 			doc.Routes = append(doc.Routes, &agentv1.Route{Domain: d.Host, Workload: w.Name, Port: uint32(d.Port)})
@@ -132,14 +134,14 @@ func (r *reports) forget(nodeID string) {
 
 // ---- Projects ----
 
-// CreateProject creates an empty project.
+// CreateProject creates a project with an empty production environment.
 func (cp *ControlPlane) CreateProject(ctx context.Context, name string) (state.Project, error) {
 	p, err := cp.store.CreateProject(ctx, name, cp.now())
 	if err != nil {
 		return state.Project{}, storeErr(err)
 	}
 	cp.log.Info("project created", "project", name)
-	cp.emit(EventProject, name, "")
+	cp.emit(EventProject, name, "", "")
 	return p, nil
 }
 
@@ -154,8 +156,75 @@ func (cp *ControlPlane) DeleteProject(ctx context.Context, name string) error {
 		return err
 	}
 	cp.log.Info("project deleted", "project", name)
-	cp.emit(EventProject, name, "")
+	cp.emit(EventProject, name, "", "")
 	return nil
+}
+
+// ---- Environments ----
+
+// EnvironmentCopy is what making an environment did.
+type EnvironmentCopy struct {
+	Environment state.Environment `json:"environment"`
+	Services    []ServiceView     `json:"services"`
+	// Building names the services being built from git.
+	Building []string `json:"building,omitempty"`
+	// Notes say what was not copied, did not resolve or did not build.
+	Notes []string `json:"notes,omitempty"`
+}
+
+// CreateEnvironment makes an environment of a project: empty, or a copy of
+// the services of environment from, without their secrets or domains.
+// Copies built from git build the head of their branch.
+func (cp *ControlPlane) CreateEnvironment(ctx context.Context, project, name, from string) (EnvironmentCopy, error) {
+	res, err := cp.store.CreateEnvironment(ctx, project, name, from, cp.now())
+	if err != nil {
+		return EnvironmentCopy{}, storeErr(err)
+	}
+	cp.notify(res.Change)
+	cp.emit(EventProject, project, name, "")
+	cp.log.Info("environment created", "project", project, "environment", name, "from", from,
+		"services", len(res.Services), "builds", len(res.Build))
+	out := EnvironmentCopy{Environment: res.Environment, Notes: res.Notes, Services: []ServiceView{}}
+	for _, svc := range res.Build {
+		token, err := cp.store.GitToken(ctx, svc.ID)
+		if err == nil {
+			var commit string
+			if commit, err = cp.resolve(ctx, *svc.Git, token); err == nil {
+				_, err = cp.queueBuild(ctx, svc, state.BuildRequest{Commit: commit, Trigger: state.TriggerChange})
+			}
+		}
+		if err != nil {
+			out.Notes = append(out.Notes, fmt.Sprintf("%s was not built: %v", svc.Name, err))
+			continue
+		}
+		out.Building = append(out.Building, svc.Name)
+	}
+	for _, svc := range res.Services {
+		svc, err := cp.store.GetService(ctx, project, name, svc.Name)
+		if err != nil {
+			return out, err
+		}
+		out.Services = append(out.Services, cp.view(svc, cp.reports.workloads(svc.NodeID)))
+	}
+	return out, nil
+}
+
+// DeleteEnvironment removes an environment and its services. Removing a
+// preview says so on its pull request.
+func (cp *ControlPlane) DeleteEnvironment(ctx context.Context, project, name, reason string) (state.Environment, error) {
+	env, change, err := cp.store.DeleteEnvironment(ctx, project, name)
+	if err != nil {
+		return env, storeErr(err)
+	}
+	cp.notify(change)
+	cp.emit(EventProject, project, name, "")
+	if p := env.Preview; p != nil {
+		cp.log.Info("preview removed", "project", project, "environment", name, "pr", p.PR, "reason", reason)
+		cp.previewComment(*p, nil, "The preview was removed: "+reason+".")
+	} else {
+		cp.log.Info("environment removed", "project", project, "environment", name)
+	}
+	return env, nil
 }
 
 // ---- Services ----
@@ -181,23 +250,22 @@ type WorkloadStatus struct {
 // tells the nodes involved.
 // A service built from git builds its branch when it is new to git, its
 // source changed, or it has no image yet.
-func (cp *ControlPlane) PutService(ctx context.Context, project string, spec workload.Spec, opts state.ServiceOptions) (ServiceView, error) {
-	commit, err := cp.prepareGit(ctx, project, spec.Name, &opts)
+func (cp *ControlPlane) PutService(ctx context.Context, project, env string, spec workload.Spec, opts state.ServiceOptions) (ServiceView, error) {
+	commit, err := cp.prepareGit(ctx, project, env, spec.Name, &opts)
 	if err != nil {
 		return ServiceView{}, err
 	}
-	svc, change, err := cp.store.PutService(ctx, project, spec, opts, cp.now())
+	svc, change, err := cp.store.PutService(ctx, project, env, spec, opts, cp.now())
 	if err != nil {
 		return ServiceView{}, storeErr(err)
 	}
-	cp.notify(change)
-	cp.emit(EventService, project, spec.Name)
+	cp.changed(svc, change)
 	if len(change.Nodes) > 0 || svc.NodeID == "" {
 		source := spec.Image
 		if svc.Git != nil {
 			source = svc.Git.Repository + "#" + svc.Git.Branch
 		}
-		cp.log.Info("service set", "project", project, "service", spec.Name, "source", source,
+		cp.log.Info("service set", "service", svc.Label(), "source", source,
 			"node_id", svc.NodeID, "pinned", opts.PinnedNode != "", "domains", len(svc.Domains))
 	}
 	if commit != "" {
@@ -210,22 +278,30 @@ func (cp *ControlPlane) PutService(ctx context.Context, project string, spec wor
 	return cp.view(svc, cp.reports.workloads(svc.NodeID)), nil
 }
 
+// changed tells the nodes about a change to a service and its environment,
+// whose other services may have been deployed again with it.
+func (cp *ControlPlane) changed(svc state.Service, change state.Change) {
+	cp.notify(change)
+	cp.emit(EventService, svc.Project, svc.Environment, svc.Name)
+}
+
 // DeleteService removes a service and tells its node.
-func (cp *ControlPlane) DeleteService(ctx context.Context, project, name string) error {
-	change, err := cp.store.DeleteService(ctx, project, name)
+func (cp *ControlPlane) DeleteService(ctx context.Context, project, env, name string) error {
+	change, err := cp.store.DeleteService(ctx, project, env, name)
 	if err != nil {
-		return err
+		return storeErr(err)
 	}
 	cp.notify(change)
-	cp.emit(EventService, project, name)
-	cp.log.Info("service deleted", "project", project, "service", name)
+	cp.emit(EventService, project, env, name)
+	cp.log.Info("service deleted", "project", project, "environment", env, "service", name)
 	return nil
 }
 
-// ListServices returns a project's services, or every service if project is
-// empty, with their reported status.
-func (cp *ControlPlane) ListServices(ctx context.Context, project string) ([]ServiceView, error) {
-	services, err := cp.store.ListServices(ctx, project)
+// ListServices returns the services of an environment of a project, of all
+// its environments if env is empty, or every service if project is empty
+// too, with their reported status.
+func (cp *ControlPlane) ListServices(ctx context.Context, project, env string) ([]ServiceView, error) {
+	services, err := cp.store.ListServices(ctx, project, env)
 	if err != nil {
 		return nil, err
 	}
@@ -265,8 +341,8 @@ func stateName(s agentv1.WorkloadState) string {
 }
 
 // GetService returns one service with its reported status.
-func (cp *ControlPlane) GetService(ctx context.Context, project, name string) (ServiceView, error) {
-	svc, err := cp.store.GetService(ctx, project, name)
+func (cp *ControlPlane) GetService(ctx context.Context, project, env, name string) (ServiceView, error) {
+	svc, err := cp.store.GetService(ctx, project, env, name)
 	if err != nil {
 		return ServiceView{}, err
 	}
@@ -275,25 +351,25 @@ func (cp *ControlPlane) GetService(ctx context.Context, project, name string) (S
 
 // Redeploy starts a new deploy of a service's current spec: fresh
 // containers, health-checked like any deploy.
-func (cp *ControlPlane) Redeploy(ctx context.Context, project, name string) (ServiceView, error) {
-	svc, change, err := cp.store.Redeploy(ctx, project, name, cp.now())
+func (cp *ControlPlane) Redeploy(ctx context.Context, project, env, name string) (ServiceView, error) {
+	svc, change, err := cp.store.Redeploy(ctx, project, env, name, cp.now())
 	if err != nil {
 		return ServiceView{}, storeErr(err)
 	}
-	cp.notify(change)
-	cp.emit(EventService, project, name)
-	cp.log.Info("service redeployed", "project", project, "service", name, "deploy", svc.Deploy.Number)
+	cp.changed(svc, change)
+	cp.log.Info("service redeployed", "service", svc.Label(), "deploy", svc.Deploy.Number)
 	return cp.view(svc, cp.reports.workloads(svc.NodeID)), nil
 }
 
-// SetEnv replaces a service's environment variables and deploys the change.
-func (cp *ControlPlane) SetEnv(ctx context.Context, project, name string, env map[string]string) (ServiceView, error) {
-	svc, change, err := cp.store.SetEnv(ctx, project, name, env, cp.now())
+// SetEnv changes a service's variables and secrets and deploys the change,
+// with the services that refer to them.
+func (cp *ControlPlane) SetEnv(ctx context.Context, project, env, name string, change state.EnvChange) (ServiceView, error) {
+	svc, ch, err := cp.store.SetEnv(ctx, project, env, name, change, cp.now())
 	if err != nil {
 		return ServiceView{}, storeErr(err)
 	}
-	cp.notify(change)
-	cp.emit(EventService, project, name)
-	cp.log.Info("environment set", "project", project, "service", name, "variables", len(env), "deploy", svc.Deploy.Number)
+	cp.changed(svc, ch)
+	cp.log.Info("variables set", "service", svc.Label(), "variables", len(svc.Spec.Env), "secrets", len(svc.SecretKeys),
+		"deploy", svc.Deploy.Number)
 	return cp.view(svc, cp.reports.workloads(svc.NodeID)), nil
 }

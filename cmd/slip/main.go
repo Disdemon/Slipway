@@ -33,15 +33,19 @@ Commands:
   nodes remove <node-id>               Remove a server from the cluster
   nodes builder [--cpus N] [--memory SIZE] [--off] <node-id>
                                        Let a server build images from git
-  projects                             List projects
+  projects                             List projects and their environments
   projects create <name>               Create a project
   projects rm <name>                   Remove an empty project
+  environments [--project P]           List a project's environments
+  environments create [--from E] <name> | rm <name>
+                                       Make one, empty or a copy, or remove one
   run --name N --image I [flags] [-- command...]
   run --name N --git URL [flags] [-- command...]
                                        Create or update a service (see slip run -h)
   ps [--project P] [--watch]           List services, where they run and their status
-  env [--project P] <name>             Show a service's environment variables
-  env set|unset <name> KEY=VALUE|KEY... Change them, as a new deploy
+  env [--project P] <name>             Show a service's variables and secrets
+  env set [--secret] | unset <name> KEY=VALUE|KEY...
+                                       Change them, as a new deploy
   redeploy [--project P] <name>        Deploy a service again with fresh containers
   rm [--project P] <name>              Stop and remove a service
   deploys [--project P] <name>         Show a service's deploy history
@@ -52,13 +56,16 @@ Commands:
   builds [--project P] [--log N] <name>
                                        Show a service's builds, or one build's log
   webhook [--project P] <name>         Show how to build on every git push
+  previews [--project P]               List preview environments of pull requests
+  previews enable|env|rm|disable ...   Turn them on and set them up (see slip previews help)
   version                              Print the CLI version
   help                                 Show this help
 
 The server defaults to $SLIP_SERVER, the one slip login last signed in to,
 or http://127.0.0.1:7070. $SLIP_TOKEN overrides the saved token.
-run and rm work in the "default" project unless given --project. Slipway
-picks a server for each service; run --node <node-id> pins it to one.
+Commands on a service work in the "default" project and its production
+environment unless given --project and --environment. Slipway picks a server
+for each service; run --node <node-id> pins it to one.
 `
 
 func main() {
@@ -136,6 +143,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = rollbackService(c, args[1:], stdout, stderr)
 	case args[0] == "projects":
 		err = projectsCommand(c, args[1:], stdout)
+	case args[0] == "previews":
+		err = previewsCommand(c, args[1:], stdout, stderr)
+	case args[0] == "environments" || args[0] == "envs":
+		err = environmentsCommand(c, args[1:], stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "slip: unknown command %q\n\n%s", strings.Join(args, " "), usage)
 		return 2

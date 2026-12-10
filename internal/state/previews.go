@@ -1,0 +1,541 @@
+package state
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+)
+
+// Preview environments: a temporary environment per pull request, copied
+// from a base environment. See docs/adr/0009-preview-environments.md.
+
+// ErrPreviewLimit is returned, wrapped in ErrConflict, when a project already
+// has as many previews as its settings allow.
+var ErrPreviewLimit = errors.New("preview limit reached")
+
+// Preview limits and defaults.
+const (
+	DefaultPreviewTTL = 72 * time.Hour
+	MinPreviewTTL     = time.Hour
+	MaxPreviewTTL     = 30 * 24 * time.Hour
+	DefaultPreviewMax = 5
+	MaxPreviewMax     = 50
+	// maxPreviewDomain leaves room for <service>-<project>. in front.
+	maxPreviewDomain = 253 - 64
+)
+
+// PreviewSettings turn previews on for a project.
+type PreviewSettings struct {
+	// Domain is the base of preview hosts, such as preview.example.com.
+	Domain string `json:"domain"`
+	// TTLSeconds is how long a preview lives after its last update.
+	TTLSeconds int64 `json:"ttl_seconds"`
+	// Max caps how many previews the project has at once.
+	Max int `json:"max"`
+	// Base is the environment previews copy.
+	Base string `json:"base"`
+	// Env overrides the copied environment variables of every service in
+	// every preview.
+	Env map[string]string `json:"env,omitempty"`
+}
+
+// TTL is how long a preview lives after its last update.
+func (s PreviewSettings) TTL() time.Duration { return time.Duration(s.TTLSeconds) * time.Second }
+
+// Normalized checks settings and fills in their defaults.
+func (s PreviewSettings) Normalized() (PreviewSettings, error) {
+	s.Domain = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(s.Domain), "."))
+	if err := validateDomain(s.Domain); err != nil {
+		return s, fmt.Errorf("preview %w", err)
+	}
+	if len(s.Domain) > maxPreviewDomain {
+		return s, fmt.Errorf("preview domain %q is longer than %d characters", s.Domain, maxPreviewDomain)
+	}
+	if s.TTLSeconds == 0 {
+		s.TTLSeconds = int64(DefaultPreviewTTL / time.Second)
+	}
+	if ttl := s.TTL(); ttl < MinPreviewTTL || ttl > MaxPreviewTTL {
+		return s, fmt.Errorf("preview time to live %s must be between 1h and 720h (30 days)", ttl)
+	}
+	if s.Max == 0 {
+		s.Max = DefaultPreviewMax
+	}
+	if s.Max < 1 || s.Max > MaxPreviewMax {
+		return s, fmt.Errorf("previews at once must be between 1 and %d, not %d", MaxPreviewMax, s.Max)
+	}
+	if s.Base == "" {
+		s.Base = DefaultEnvironment
+	}
+	if !ValidEnvironmentName(s.Base) {
+		return s, fmt.Errorf("base environment %q is not a valid name", s.Base)
+	}
+	if len(s.Env) == 0 {
+		s.Env = nil
+	}
+	for k, v := range s.Env {
+		if k == "" || strings.ContainsAny(k, "=\x00") || strings.ContainsRune(v, 0) {
+			return s, fmt.Errorf("environment variable %q is not valid", k)
+		}
+	}
+	return s, nil
+}
+
+// Preview is an environment made for a pull request.
+type Preview struct {
+	// Project and Environment name the preview.
+	Project     string `json:"project"`
+	Environment string `json:"environment"`
+	// Repository is owner/name, and PR the pull request's number there.
+	Repository string `json:"repository"`
+	PR         int    `json:"pr"`
+	// Branch and Commit are the pull request's head as of the last update.
+	Branch    string    `json:"branch"`
+	Commit    string    `json:"commit"`
+	Title     string    `json:"title,omitempty"`
+	URL       string    `json:"url,omitempty"`
+	Author    string    `json:"author,omitempty"`
+	CommentID int64     `json:"-"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+	ExpiresAt time.Time `json:"expires_at"`
+}
+
+// Label names the preview for people: project/environment.
+func (p Preview) Label() string { return p.Project + "/" + p.Environment }
+
+// PreviewRequest asks for a pull request's preview to be made or updated.
+type PreviewRequest struct {
+	// Project is the project to preview.
+	Project string
+	// RepoURL is the repository as its services name it, normalized; its
+	// services build the pull request.
+	RepoURL string
+	// Repository is owner/name, and PR the pull request's number there.
+	Repository string
+	PR         int
+	// Branch and Commit are the pull request's head.
+	Branch string
+	Commit string
+	Title  string
+	URL    string
+	Author string
+}
+
+// PreviewSync is what making or updating a preview did.
+type PreviewSync struct {
+	Preview Preview
+	// Created is true when the preview is new.
+	Created bool
+	// Base is the environment it copies.
+	Base string
+	// Services are the preview's services.
+	Services []Service
+	// Build are the services to build at the pull request's head commit.
+	Build []Service
+	// Skipped says what was left out of the copy, or did not resolve.
+	Skipped []string
+	Change  Change
+}
+
+// previewEnvironmentNames are the names a pull request's preview tries, in
+// order: pr-12, then pr-12-2 and so on.
+func previewEnvironmentNames(pr int) []string {
+	var names []string
+	for i := 1; i <= 9; i++ {
+		name := "pr-" + strconv.Itoa(pr)
+		if i > 1 {
+			name += "-" + strconv.Itoa(i)
+		}
+		names = append(names, name)
+	}
+	return names
+}
+
+// previewHost is a preview service's domain:
+// <service>-<project>-<environment>.<domain>, the project cut short if the
+// label would pass 63 characters.
+func previewHost(service, project, env, domain string) string {
+	if room := 63 - len(service) - len(env) - 2; len(project) > room {
+		project = strings.TrimRight(project[:max(room, 0)], "-")
+	}
+	label := service + "-" + project + "-" + env
+	if project == "" {
+		label = service + "-" + env
+	}
+	return label + "." + domain
+}
+
+// rewriteNames replaces whole mentions of the keys of names in s by their
+// values: a mention is not next to a letter, digit, dot or dash. Longer keys
+// win, and replaced text is not looked at again.
+func rewriteNames(s string, names map[string]string) string {
+	if len(names) == 0 || s == "" {
+		return s
+	}
+	keys := slices.Collect(maps.Keys(names))
+	sort.Slice(keys, func(i, j int) bool {
+		if len(keys[i]) != len(keys[j]) {
+			return len(keys[i]) > len(keys[j])
+		}
+		return keys[i] < keys[j]
+	})
+	part := func(c byte) bool {
+		return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '.' || c == '-'
+	}
+	var b strings.Builder
+	for i := 0; i < len(s); {
+		replaced := false
+		if i == 0 || !part(s[i-1]) {
+			for _, k := range keys {
+				end := i + len(k)
+				if strings.HasPrefix(s[i:], k) && (end == len(s) || !part(s[end])) {
+					b.WriteString(names[k])
+					i = end
+					replaced = true
+					break
+				}
+			}
+		}
+		if !replaced {
+			b.WriteByte(s[i])
+			i++
+		}
+	}
+	return b.String()
+}
+
+// previewEnv is a preview service's environment: the base's, with literal
+// names and domains of the base moved to the preview's, then the overrides,
+// then the preview's own variables.
+func previewEnv(base, names, overrides, own map[string]string) map[string]string {
+	env := make(map[string]string, len(base)+len(overrides)+len(own))
+	for k, v := range base {
+		env[k] = rewriteNames(v, names)
+	}
+	maps.Copy(env, overrides)
+	maps.Copy(env, own)
+	return env
+}
+
+const previewSelect = `SELECT p.name, e.name, pv.repository, pv.pr, pv.branch, pv.commit, pv.title, pv.url,
+	pv.author, coalesce(pv.comment_id, 0), pv.created_at, pv.updated_at, pv.expires_at
+	FROM previews pv JOIN environments e ON e.id = pv.environment_id JOIN projects p ON p.id = pv.project_id`
+
+func scanPreview(row pgx.Row) (Preview, error) {
+	var p Preview
+	err := row.Scan(&p.Project, &p.Environment, &p.Repository, &p.PR, &p.Branch, &p.Commit, &p.Title, &p.URL,
+		&p.Author, &p.CommentID, &p.CreatedAt, &p.UpdatedAt, &p.ExpiresAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return p, ErrNotFound
+	}
+	return p, err
+}
+
+func listPreviews(ctx context.Context, q querier, where string, args ...any) ([]Preview, error) {
+	sql := previewSelect
+	if where != "" {
+		sql += " WHERE " + where
+	}
+	rows, err := q.Query(ctx, sql+" ORDER BY p.name, pv.repository, pv.pr", args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Preview{}
+	for rows.Next() {
+		p, err := scanPreview(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+// ListPreviews implements Store.
+func (s *PostgresStore) ListPreviews(ctx context.Context, project string) ([]Preview, error) {
+	if project == "" {
+		return listPreviews(ctx, s.pool, "")
+	}
+	return listPreviews(ctx, s.pool, "p.name = $1", project)
+}
+
+// GetPreview implements Store.
+func (s *PostgresStore) GetPreview(ctx context.Context, project, env string) (Preview, error) {
+	p, err := scanPreview(s.pool.QueryRow(ctx, previewSelect+" WHERE p.name = $1 AND e.name = $2", project, env))
+	if errors.Is(err, ErrNotFound) {
+		return p, kindError(ErrNotFound, fmt.Errorf("%s/%s is not a preview", project, env))
+	}
+	return p, err
+}
+
+// PreviewByPR implements Store.
+func (s *PostgresStore) PreviewByPR(ctx context.Context, project, repository string, pr int) (Preview, error) {
+	return scanPreview(s.pool.QueryRow(ctx, previewSelect+" WHERE p.name = $1 AND pv.repository = $2 AND pv.pr = $3",
+		project, repository, pr))
+}
+
+// ExpiredPreviews implements Store.
+func (s *PostgresStore) ExpiredPreviews(ctx context.Context, now time.Time) ([]Preview, error) {
+	return listPreviews(ctx, s.pool, "pv.expires_at <= $1", now)
+}
+
+// SetPreviewComment implements Store.
+func (s *PostgresStore) SetPreviewComment(ctx context.Context, project, env string, id int64) error {
+	tag, err := s.pool.Exec(ctx,
+		`UPDATE previews SET comment_id = $3 FROM environments e, projects p
+		 WHERE e.id = previews.environment_id AND p.id = previews.project_id AND p.name = $1 AND e.name = $2`, project, env, id)
+	if err == nil && tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return err
+}
+
+// SetPreviewSettings implements Store.
+func (s *PostgresStore) SetPreviewSettings(ctx context.Context, project string, settings *PreviewSettings) (Project, error) {
+	var raw []byte
+	var norm PreviewSettings
+	if settings != nil {
+		var err error
+		if norm, err = settings.Normalized(); err != nil {
+			return Project{}, kindError(ErrInvalid, err)
+		}
+		if raw, err = json.Marshal(norm); err != nil {
+			return Project{}, err
+		}
+	}
+	var out Project
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		var id string
+		var previews int
+		err := tx.QueryRow(ctx,
+			`SELECT p.id, (SELECT count(*) FROM previews WHERE project_id = p.id)
+			 FROM projects p WHERE p.name = $1 FOR UPDATE`, project).Scan(&id, &previews)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return kindError(ErrNotFound, fmt.Errorf("project %s does not exist", project))
+		}
+		if err != nil {
+			return err
+		}
+		if raw == nil && previews > 0 {
+			return kindError(ErrConflict, fmt.Errorf("project %s still has %d preview(s)", project, previews))
+		}
+		if raw != nil {
+			base, err := lookupEnvironment(ctx, tx, project, norm.Base)
+			if errors.Is(err, ErrNotFound) {
+				return kindError(ErrInvalid, err)
+			}
+			if err != nil {
+				return err
+			}
+			if base.preview {
+				return kindError(ErrInvalid, fmt.Errorf("%s is a preview; previews copy a lasting environment", norm.Base))
+			}
+		}
+		if _, err := tx.Exec(ctx, "UPDATE projects SET preview_settings = $2 WHERE id = $1", id, raw); err != nil {
+			return err
+		}
+		out, err = getProject(ctx, tx, project)
+		return err
+	})
+	return out, err
+}
+
+// SyncPreview makes a pull request's preview, or brings it up to date with
+// the pull request's head and the base environment's services, as one step.
+func (s *PostgresStore) SyncPreview(ctx context.Context, req PreviewRequest, now time.Time) (PreviewSync, error) {
+	var out PreviewSync
+	switch {
+	case req.PR < 1:
+		return out, kindError(ErrInvalid, fmt.Errorf("pull request number %d is not valid", req.PR))
+	case !ValidCommit(req.Commit):
+		return out, kindError(ErrInvalid, fmt.Errorf("commit %q must be a full SHA", req.Commit))
+	case req.Repository == "" || len(req.Repository) > 200:
+		return out, kindError(ErrInvalid, errors.New("the pull request's repository is missing"))
+	}
+	source, err := GitSource{Repository: req.RepoURL, Branch: req.Branch}.Normalized()
+	if err != nil {
+		return out, kindError(ErrInvalid, err)
+	}
+	req.RepoURL, req.Branch = source.Repository, source.Branch
+	req.Title, req.URL, req.Author = clip(req.Title, 200), clip(req.URL, 500), clip(req.Author, 100)
+
+	err = s.placementTx(ctx, func(tx pgx.Tx) error {
+		out = PreviewSync{}
+		var projectID string
+		var raw []byte
+		err := tx.QueryRow(ctx, "SELECT id, preview_settings FROM projects WHERE name = $1 FOR UPDATE", req.Project).Scan(&projectID, &raw)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return kindError(ErrNotFound, fmt.Errorf("project %s does not exist", req.Project))
+		}
+		if err != nil {
+			return err
+		}
+		if raw == nil {
+			return kindError(ErrInvalid, fmt.Errorf("previews are off for project %s", req.Project))
+		}
+		var settings PreviewSettings
+		if err := json.Unmarshal(raw, &settings); err != nil {
+			return fmt.Errorf("project %s preview settings: %w", req.Project, err)
+		}
+		if settings.Base == "" {
+			settings.Base = DefaultEnvironment
+		}
+		base, err := lookupEnvironment(ctx, tx, req.Project, settings.Base)
+		if err != nil {
+			return kindError(ErrInvalid, fmt.Errorf("previews of %s copy environment %s: %w", req.Project, settings.Base, err))
+		}
+		expires := now.Add(settings.TTL())
+		out.Base = settings.Base
+
+		var envID, name string
+		err = tx.QueryRow(ctx,
+			`SELECT pv.environment_id, e.name FROM previews pv JOIN environments e ON e.id = pv.environment_id
+			 WHERE pv.project_id = $1 AND pv.repository = $2 AND pv.pr = $3`,
+			projectID, req.Repository, req.PR).Scan(&envID, &name)
+		switch {
+		case errors.Is(err, pgx.ErrNoRows):
+			var count int
+			if err := tx.QueryRow(ctx, "SELECT count(*) FROM previews WHERE project_id = $1", projectID).Scan(&count); err != nil {
+				return err
+			}
+			if count >= settings.Max {
+				return kindError(ErrConflict, fmt.Errorf("%w: project %s already has %d preview(s), its limit", ErrPreviewLimit, req.Project, count))
+			}
+			for _, candidate := range previewEnvironmentNames(req.PR) {
+				id := newID("env")
+				tag, err := tx.Exec(ctx,
+					`INSERT INTO environments (id, project_id, name, created_at) VALUES ($1, $2, $3, $4)
+					 ON CONFLICT (project_id, name) DO NOTHING`, id, projectID, candidate, now)
+				if err != nil {
+					return err
+				}
+				if tag.RowsAffected() == 1 {
+					envID, name = id, candidate
+					break
+				}
+			}
+			if envID == "" {
+				return kindError(ErrConflict, fmt.Errorf("no free environment name for the preview of pull request #%d", req.PR))
+			}
+			if _, err := tx.Exec(ctx,
+				`INSERT INTO previews (environment_id, project_id, repository, pr, branch, commit, title, url, author, created_at, updated_at, expires_at)
+				 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10, $11)`,
+				envID, projectID, req.Repository, req.PR, req.Branch, req.Commit, req.Title, req.URL, req.Author, now, expires); err != nil {
+				return err
+			}
+			out.Created = true
+		case err != nil:
+			return err
+		default:
+			if _, err := tx.Exec(ctx,
+				`UPDATE previews SET branch = $2, commit = $3, title = $4, url = $5, author = $6, updated_at = $7, expires_at = $8
+				 WHERE environment_id = $1`,
+				envID, req.Branch, req.Commit, req.Title, req.URL, req.Author, now, expires); err != nil {
+				return err
+			}
+		}
+		if out.Preview, err = scanPreview(tx.QueryRow(ctx, previewSelect+" WHERE pv.environment_id = $1", envID)); err != nil {
+			return err
+		}
+
+		bases, err := listServices(ctx, tx, "s.environment_id = $1", base.id)
+		if err != nil {
+			return err
+		}
+		current, err := listServices(ctx, tx, "s.environment_id = $1", envID)
+		if err != nil {
+			return err
+		}
+		stale := map[string]Service{}
+		for _, svc := range current {
+			stale[svc.Name] = svc
+		}
+
+		// Literal names and domains of the base move to the preview's.
+		names := map[string]string{}
+		for _, b := range bases {
+			names[b.WorkloadName()] = environmentPrefix(req.Project, name) + "-" + b.Name
+			for _, d := range b.Domains {
+				names[d.Host] = previewHost(b.Name, req.Project, name, settings.Domain)
+			}
+		}
+
+		var items []copyItem
+		for _, b := range bases {
+			spec := copySpec(b.Spec)
+			var settingsOut serviceSettings
+			own := map[string]string{"SLIPWAY_PREVIEW": "true", "SLIPWAY_PREVIEW_PR": strconv.Itoa(req.PR)}
+			if len(b.Domains) > 0 {
+				domains, err := normalizeDomains([]Domain{{Host: previewHost(b.Name, req.Project, name, settings.Domain), Port: b.Domains[0].Port}})
+				if err != nil {
+					return kindError(ErrInvalid, fmt.Errorf("%s: %w", b.Name, err))
+				}
+				settingsOut.domains = domains
+			}
+			build := false
+			switch {
+			case b.Git != nil && b.Git.Repository == req.RepoURL:
+				g := *b.Git
+				g.Branch = req.Branch
+				settingsOut.git = &g
+				spec.Image = ""
+				build = true
+			case b.Git != nil && b.Spec.Image == "":
+				out.Skipped = append(out.Skipped, fmt.Sprintf("%s: it is built from %s and has no image yet", b.Name, b.Git.Repository))
+				continue
+			}
+			spec.Env = previewEnv(spec.Env, names, settings.Env, own)
+			if len(b.Secrets) > 0 {
+				out.Skipped = append(out.Skipped, fmt.Sprintf("%s's secrets (%s) are not copied", b.Name, joinKeys(b.Secrets)))
+			}
+			items = append(items, copyItem{from: b, spec: spec, settings: settingsOut, build: build})
+			delete(stale, b.Name)
+		}
+		// Services the base no longer has go first, so names stay free.
+		var nodes []string
+		for _, svc := range stale {
+			if _, err := tx.Exec(ctx, "DELETE FROM services WHERE id = $1", svc.ID); err != nil {
+				return err
+			}
+			if svc.NodeID != "" {
+				nodes = append(nodes, svc.NodeID)
+			}
+		}
+		res, err := copyServices(ctx, tx, req.Project, name, items, now, req.Commit,
+			fmt.Sprintf("preview of pull request #%d", req.PR))
+		if err != nil {
+			return err
+		}
+		for i := range res.services {
+			res.services[i].Preview = true
+		}
+		for i := range res.build {
+			res.build[i].Preview = true
+		}
+		out.Services, out.Build = res.services, res.build
+		out.Skipped = append(out.Skipped, res.notes...)
+		nodes = append(nodes, res.change.Nodes...)
+		slices.Sort(nodes)
+		out.Change.Nodes = slices.Compact(nodes)
+		return bumpNodes(ctx, tx, out.Change.Nodes)
+	})
+	return out, err
+}
+
+// clip cuts s to at most n runes.
+func clip(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n])
+	}
+	return s
+}

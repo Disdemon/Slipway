@@ -1,5 +1,5 @@
 import { useCluster } from './Overview'
-import { Link, servicePath } from '../router'
+import { Link, label, servicePath } from '../router'
 import { Card, Code, Empty, ErrorNote, Status, Time } from '../ui'
 
 const gib = (b: number) => `${Math.round((b / (1 << 30)) * 10) / 10} GiB`
@@ -46,8 +46,8 @@ export function Servers() {
               ) : (
                 <div className="flex flex-wrap gap-2">
                   {here.map((s) => (
-                    <Link key={s.id} to={servicePath(s.project, s.name)} className="rounded-md border border-zinc-800 px-2 py-0.5 text-zinc-300 hover:border-zinc-600">
-                      {s.project}/{s.name}
+                    <Link key={s.id} to={servicePath(s.project, s.environment, s.name)} className="rounded-md border border-zinc-800 px-2 py-0.5 text-zinc-300 hover:border-zinc-600">
+                      {label(s)}
                     </Link>
                   ))}
                 </div>

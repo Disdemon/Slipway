@@ -122,6 +122,8 @@ const (
 	TriggerChange = "change"
 	TriggerPush   = "push"
 	TriggerManual = "manual"
+	// TriggerPreview builds a preview's service at its pull request's head.
+	TriggerPreview = "preview"
 )
 
 // BuildSummary is a build as a service view shows its latest.
@@ -224,24 +226,20 @@ func scanBuild(row pgx.Row, withLog bool) (Build, error) {
 }
 
 // serviceID looks up a service's ID by project and name.
-func serviceID(ctx context.Context, q querier, project, name string) (string, error) {
+func serviceID(ctx context.Context, q querier, project, env, name string) (string, error) {
 	var id string
 	err := q.QueryRow(ctx,
-		`SELECT s.id FROM services s JOIN projects p ON p.id = s.project_id WHERE p.name = $1 AND s.name = $2`,
-		project, name).Scan(&id)
+		`SELECT s.id FROM services s JOIN environments e ON e.id = s.environment_id JOIN projects p ON p.id = s.project_id`+
+			whereService, project, environmentName(env), name).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", kindError(ErrNotFound, fmt.Errorf("service %s/%s does not exist", project, name))
+		return "", kindError(ErrNotFound, fmt.Errorf("service %s does not exist", serviceLabel(project, env, name)))
 	}
 	return id, err
 }
 
 // GetService implements Store.
-func (s *PostgresStore) GetService(ctx context.Context, project, name string) (Service, error) {
-	svc, err := scanService(s.pool.QueryRow(ctx, serviceSelect+" WHERE p.name = $1 AND s.name = $2", project, name))
-	if errors.Is(err, pgx.ErrNoRows) {
-		return svc, kindError(ErrNotFound, fmt.Errorf("service %s/%s does not exist", project, name))
-	}
-	return svc, err
+func (s *PostgresStore) GetService(ctx context.Context, project, env, name string) (Service, error) {
+	return getService(ctx, s.pool, project, env, name, false)
 }
 
 // GitToken implements Store.
@@ -288,7 +286,7 @@ func (s *PostgresStore) QueueBuild(ctx context.Context, serviceID string, req Bu
 		return Build{}, Change{}, kindError(ErrInvalid, fmt.Errorf("commit %q must be a full SHA", req.Commit))
 	}
 	switch req.Trigger {
-	case TriggerChange, TriggerPush, TriggerManual:
+	case TriggerChange, TriggerPush, TriggerManual, TriggerPreview:
 	default:
 		return Build{}, Change{}, fmt.Errorf("state: unknown build trigger %q", req.Trigger)
 	}
@@ -350,8 +348,8 @@ func (s *PostgresStore) QueueBuild(ctx context.Context, serviceID string, req Bu
 }
 
 // ListBuilds implements Store.
-func (s *PostgresStore) ListBuilds(ctx context.Context, project, name string, limit int) ([]Build, error) {
-	id, err := serviceID(ctx, s.pool, project, name)
+func (s *PostgresStore) ListBuilds(ctx context.Context, project, env, name string, limit int) ([]Build, error) {
+	id, err := serviceID(ctx, s.pool, project, env, name)
 	if err != nil {
 		return nil, err
 	}
@@ -363,14 +361,14 @@ func (s *PostgresStore) ListBuilds(ctx context.Context, project, name string, li
 }
 
 // GetBuild implements Store.
-func (s *PostgresStore) GetBuild(ctx context.Context, project, name string, number int) (Build, error) {
-	id, err := serviceID(ctx, s.pool, project, name)
+func (s *PostgresStore) GetBuild(ctx context.Context, project, env, name string, number int) (Build, error) {
+	id, err := serviceID(ctx, s.pool, project, env, name)
 	if err != nil {
 		return Build{}, err
 	}
 	b, err := scanBuild(s.pool.QueryRow(ctx, "SELECT "+buildCols+", b.log FROM builds b WHERE b.service_id = $1 AND b.number = $2", id, number), true)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return b, kindError(ErrNotFound, fmt.Errorf("%s/%s has no build #%d", project, name, number))
+		return b, kindError(ErrNotFound, fmt.Errorf("%s has no build #%d", serviceLabel(project, env, name), number))
 	}
 	return b, err
 }
@@ -385,13 +383,13 @@ func (s *PostgresStore) BuildForDeploy(ctx context.Context, serviceID string, de
 }
 
 // workloadMatch selects the service a node runs under a workload name.
-const workloadMatch = "s.node_id = $1 AND p.name || '-' || s.name = $2"
+const workloadMatch = "s.node_id = $1 AND s.workload = $2"
 
 // ActiveBuilds implements Store.
 func (s *PostgresStore) ActiveBuilds(ctx context.Context, nodeID string) ([]BuildJob, error) {
 	rows, err := s.pool.Query(ctx,
-		`SELECT p.name || '-' || s.name, b.number, b.source, b.commit, b.image, s.git_token IS NOT NULL
-		 FROM builds b JOIN services s ON s.id = b.service_id JOIN projects p ON p.id = s.project_id
+		`SELECT s.workload, b.number, b.source, b.commit, b.image, s.git_token IS NOT NULL
+		 FROM builds b JOIN services s ON s.id = b.service_id
 		 WHERE s.node_id = $1 AND b.status IN ('queued', 'running')
 		 ORDER BY b.created_at, b.service_id, b.number`, nodeID)
 	if err != nil {
@@ -505,7 +503,7 @@ func deployBuild(ctx context.Context, tx pgx.Tx, svc Service, b Build, now time.
 	}
 	spec := svc.Spec
 	spec.Image = b.Image
-	deployed, change, err := putServiceTx(ctx, sp, svc.Project, spec, settingsOf(svc), now,
+	deployed, change, err := putServiceTx(ctx, sp, svc.Project, svc.Environment, spec, settingsOf(svc), now,
 		deployMeta{force: true, message: fmt.Sprintf("build #%d", b.Number)})
 	if err != nil {
 		_ = sp.Rollback(ctx)

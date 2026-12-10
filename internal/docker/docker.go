@@ -218,6 +218,13 @@ type Mount struct {
 	Source   string `json:"Source"`
 	Target   string `json:"Target"`
 	ReadOnly bool   `json:"ReadOnly,omitempty"`
+	// VolumeOptions apply when Docker creates the volume for the mount.
+	VolumeOptions *VolumeOptions `json:"VolumeOptions,omitempty"`
+}
+
+// VolumeOptions are the settings of a volume a mount creates.
+type VolumeOptions struct {
+	Labels map[string]string `json:"Labels,omitempty"`
 }
 
 // RestartPolicy tells Docker when to restart the container.

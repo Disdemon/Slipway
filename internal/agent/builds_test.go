@@ -94,7 +94,7 @@ func TestBuildFromGitDeploys(t *testing.T) {
 	}
 
 	token := "ghp_x"
-	svc, err := c.cp.PutService(bg, "default", workload.Spec{Name: "web"}, state.ServiceOptions{
+	svc, err := c.cp.PutService(bg, "default", "", workload.Spec{Name: "web"}, state.ServiceOptions{
 		Git:      &state.GitSource{Repository: "https://github.com/acme/web"},
 		GitToken: &token,
 	})
@@ -138,7 +138,7 @@ func TestBuildFromGitDeploys(t *testing.T) {
 		t.Helper()
 		deadline := time.Now().Add(10 * time.Second)
 		for {
-			b, err := c.cp.GetBuild(bg, "default", "web", number)
+			b, err := c.cp.GetBuild(bg, "default", "", "web", number)
 			if err == nil && b.Status == status {
 				return b
 			}
@@ -164,12 +164,12 @@ func TestBuildFromGitDeploys(t *testing.T) {
 	if len(ds.GetBuilds()) != 0 || len(ds.GetWorkloads()) != 1 || ds.GetWorkloads()[0].GetImage() != job.GetImage() || ds.GetWorkloads()[0].GetDeploy() != 1 {
 		t.Fatalf("desired state %v", ds)
 	}
-	services, _ := c.cp.ListServices(bg, "default")
+	services, _ := c.cp.ListServices(bg, "default", "")
 	report(nil, &agentv1.WorkloadStatus{Name: "default-web", State: agentv1.WorkloadState_WORKLOAD_STATE_RUNNING, SpecHash: services[0].Workload().Hash()})
 	gh.waitFor(t, "1 success Deployed as deploy #1")
 
 	// A push to the branch builds the pushed commit.
-	wh, err := c.cp.Webhook(bg, "default", "web")
+	wh, err := c.cp.Webhook(bg, "default", "", "web")
 	if err != nil || !strings.HasPrefix(wh.URL, "https://slip.example.com/hooks/github/") || wh.Path != wh.URL[len("https://slip.example.com"):] {
 		t.Fatalf("webhook %+v %v", wh, err)
 	}
@@ -209,15 +209,15 @@ func TestBuildFromGitDeploys(t *testing.T) {
 	report([]*agentv1.BuildStatus{{Workload: "default-web", Number: 2, State: agentv1.BuildState_BUILD_STATE_FAILED, Message: "failed to solve: no Dockerfile"}})
 	waitBuild(2, state.BuildFailed)
 	gh.waitFor(t, "2 failure Build #2 failed: failed to solve: no Dockerfile")
-	if services, _ := c.cp.ListServices(bg, "default"); services[0].Deploy.Number != 1 {
+	if services, _ := c.cp.ListServices(bg, "default", ""); services[0].Deploy.Number != 1 {
 		t.Fatalf("a failed build deployed: %+v", services[0].Deploy)
 	}
 
 	// A manual build of an exact commit.
-	if _, err := c.cp.Build(bg, "default", "web", "abc"); err == nil {
+	if _, err := c.cp.Build(bg, "default", "", "web", "abc"); err == nil {
 		t.Fatal("a short commit was accepted")
 	}
-	if b, err := c.cp.Build(bg, "default", "web", strings.ToUpper(pushSHA)); err != nil || b.Number != 3 || b.Trigger != state.TriggerManual {
+	if b, err := c.cp.Build(bg, "default", "", "web", strings.ToUpper(pushSHA)); err != nil || b.Number != 3 || b.Trigger != state.TriggerManual {
 		t.Fatalf("manual build %+v %v", b, err)
 	}
 }

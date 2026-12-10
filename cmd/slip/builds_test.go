@@ -165,7 +165,7 @@ func TestWebhookAndBuilderCommands(t *testing.T) {
 	defer srv.Close()
 	out, code := runCLI(t, srv, "webhook", "web")
 	for _, want := range []string{"https://github.com/acme/web/settings/hooks/new", "Payload URL:   https://slip.example.com/hooks/github/abc",
-		"Secret:        s3cret", "Each push to main", "--git-token-stdin"} {
+		"Secret:        s3cret", "Each push then builds", "--git-token-stdin"} {
 		if code != 0 || !strings.Contains(out, want) {
 			t.Errorf("webhook output lacks %q:\n%s", want, out)
 		}

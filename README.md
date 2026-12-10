@@ -63,14 +63,16 @@ go run ./cmd/slip nodes builder <node-id>      # let this node build images from
 go run ./cmd/slip run --name site --git https://github.com/you/site --domain site.localhost
 go run ./cmd/slip deploy site                  # build the branch head again and deploy it
 go run ./cmd/slip builds site                  # build history; --log N for one build's log
-go run ./cmd/slip env set app LOG_LEVEL=debug  # change env vars, as a health-checked deploy
+go run ./cmd/slip env set app LOG_LEVEL=debug  # change variables, as a health-checked deploy
 go run ./cmd/slip ps --watch                   # live status, updated as things change
+go run ./cmd/slip environments create --from production staging   # a copy of production, without its secrets
 ```
 
 The Control Center at http://127.0.0.1:7070 shows every server, project,
-service and domain with live status. A service's page says why it is
-unhealthy, and has its deploy and build history, build logs, its environment
-variables, and buttons to redeploy, build and roll back. Press Ctrl+K (⌘K) to
+service and domain with live status, a tab per environment, and a button to
+make one. A service's page says why it is unhealthy, and has its deploy and
+build history, build logs, its variables and secrets, and buttons to
+redeploy, build and roll back. Press Ctrl+K (⌘K) to
 jump to anything. Instead of the setup code, `slipd admin create --email
 you@example.com` makes the account from the server's shell, and `slipd admin
 password` resets a password. For CI, make an API token in Settings or with
@@ -93,6 +95,46 @@ so every push to the branch builds and deploys; serve it with
 `slipd --hooks-addr :8080 --public-url https://slip.example.com` behind HTTPS.
 A token (`--git-token-stdin`) reaches private repositories and marks GitHub
 commits with each build's status. See [ADR-007](docs/adr/0007-builds-from-git.md).
+
+A project's services run in environments. Every project has `production`;
+`slip environments create staging --from production` copies its services and
+variables into another, with its own volumes and names, and builds the copies
+from git. Commands take `--environment staging` to act there. A variable can
+refer to another service's in the same environment, so copies point at their
+own services without editing anything:
+
+```sh
+slip env set --secret db POSTGRES_PASSWORD          # a secret: the value is read from stdin and never shown again
+slip run --name web --image you/web \
+  -e 'DATABASE_URL=postgres://app:${{db.POSTGRES_PASSWORD}}@${{db.SLIPWAY_PRIVATE_HOST}}/app'
+```
+
+When a variable changes, the services that refer to it deploy again. Secrets
+are never copied into another environment or a preview: set them in each.
+Every service also gets `SLIPWAY_PROJECT`, `SLIPWAY_ENVIRONMENT`,
+`SLIPWAY_SERVICE`, `SLIPWAY_PRIVATE_HOST` and `SLIPWAY_PUBLIC_URL`. See
+[ADR-010](docs/adr/0010-environments-and-variables.md).
+
+With previews on, each pull request into a git service's branch gets a
+temporary environment, `pr-<N>`: a copy of production (or `--base`), built
+from the pull request and served at `<service>-<project>-pr-<N>.<domain>`:
+
+```sh
+slip previews enable --project shop --domain preview.example.com   # then point *.preview.example.com at your servers
+slip previews env set --project shop STRIPE_KEY=sk_test_...         # variables every preview gets
+slip previews                                                      # list them; slip previews rm shop/pr-12 removes one
+```
+
+The webhook must also send pull request events. A preview is updated on each
+push, removed when its pull request closes or after `--ttl` (72h) without a
+push, and capped at `--max` (5) per project; with a token, Slipway keeps one
+comment on the pull request with its links. Previews start with empty volumes
+and have the base's variables, with references resolved to the preview's own
+services, but **none of its secrets**: keep production credentials as secrets
+and previews cannot reach them. A plain variable such as an external
+`DATABASE_URL` is copied as it is, and the Control Center warns about ones
+that look like credentials. Pull requests from forks get no preview. See
+[ADR-009](docs/adr/0009-preview-environments.md).
 
 Each node runs Caddy as its edge proxy on ports 80 and 443 (so services cannot
 publish those), with automatic HTTPS for every `--domain`. Point a domain's DNS

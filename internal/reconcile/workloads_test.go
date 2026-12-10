@@ -30,6 +30,8 @@ type fakeRuntime struct {
 	networks  map[string]bool
 	// crash makes containers of these images exit with code 1 once started.
 	crash map[string]bool
+	// volumes are made, as Docker makes them, by the first mount.
+	volumes map[string]docker.Volume
 }
 
 type fakeContainer struct {
@@ -39,7 +41,7 @@ type fakeContainer struct {
 }
 
 func newFakeRuntime() *fakeRuntime {
-	return &fakeRuntime{containers: map[string]*fakeContainer{}, images: map[string]bool{}, failStart: map[string]bool{}, networks: map[string]bool{}, crash: map[string]bool{}}
+	return &fakeRuntime{containers: map[string]*fakeContainer{}, images: map[string]bool{}, failStart: map[string]bool{}, networks: map[string]bool{}, crash: map[string]bool{}, volumes: map[string]docker.Volume{}}
 }
 
 func (f *fakeRuntime) record(format string, args ...any) {
@@ -91,6 +93,15 @@ func (f *fakeRuntime) CreateContainer(_ context.Context, name string, cfg docker
 	f.containers[id] = &fakeContainer{
 		Container: docker.Container{ID: id, Names: []string{"/" + name}, Image: cfg.Image, State: "created", Labels: cfg.Labels},
 		cfg:       cfg,
+	}
+	for _, m := range cfg.HostConfig.Mounts {
+		if _, ok := f.volumes[m.Source]; !ok && m.Type == "volume" {
+			v := docker.Volume{Name: m.Source}
+			if m.VolumeOptions != nil {
+				v.Labels = m.VolumeOptions.Labels
+			}
+			f.volumes[m.Source] = v
+		}
 	}
 	if n := cfg.HostConfig.NetworkMode; n != "" {
 		if !f.networks[n] {
@@ -151,6 +162,39 @@ func (f *fakeRuntime) RemoveContainer(_ context.Context, id string) error {
 	defer f.mu.Unlock()
 	f.record("remove %s", id)
 	delete(f.containers, id)
+	return nil
+}
+
+func (f *fakeRuntime) ListVolumes(_ context.Context, labels map[string]string) ([]docker.Volume, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []docker.Volume
+	for _, v := range f.volumes {
+		match := true
+		for k, want := range labels {
+			if v.Labels[k] != want {
+				match = false
+			}
+		}
+		if match {
+			out = append(out, v)
+		}
+	}
+	return out, nil
+}
+
+func (f *fakeRuntime) RemoveVolume(_ context.Context, name string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, c := range f.containers {
+		for _, m := range c.cfg.HostConfig.Mounts {
+			if m.Source == name {
+				return fmt.Errorf("volume %s is in use by %s", name, c.ID)
+			}
+		}
+	}
+	f.record("remove volume %s", name)
+	delete(f.volumes, name)
 	return nil
 }
 
@@ -447,6 +491,47 @@ func TestContainerConfig(t *testing.T) {
 	}
 	if cfg.HostConfig.NanoCPUs != 1_500_000_000 || cfg.HostConfig.Memory != 512<<20 {
 		t.Errorf("limits = %d CPU, %d memory", cfg.HostConfig.NanoCPUs, cfg.HostConfig.Memory)
+	}
+}
+
+func TestPreviewVolumesAreThrownAway(t *testing.T) {
+	h := newHarness()
+	h.rt.images["postgres:17"] = true
+	prod := workload.Spec{Name: "shop-db", Image: "postgres:17", Volumes: []workload.Volume{{Name: "shop-pg", Path: "/data"}}}
+	preview := workload.Spec{Name: "shop-pr12-db", Image: "postgres:17", Volumes: []workload.Volume{{Name: "shop-pr12-pg", Path: "/data"}}}
+	h.set(1, prod, preview)
+	h.desired.Discard = map[string]bool{"shop-pr12-db": true}
+	if err := h.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	if v := h.rt.volumes["slipway-shop-pr12-pg"]; v.Labels[LabelDiscard] != "true" || v.Labels[LabelWorkload] != "shop-pr12-db" || v.Labels[LabelNode] != "node-1" {
+		t.Fatalf("preview volume labels = %v", v.Labels)
+	}
+	if v := h.rt.volumes["slipway-shop-pg"]; v.Labels != nil {
+		t.Fatalf("production volume labels = %v", v.Labels)
+	}
+	h.rt.takeCalls()
+
+	// The preview goes away, and its volume with it; production's stays.
+	h.set(2, prod)
+	if err := h.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	calls := h.rt.takeCalls()
+	if !slices.Contains(calls, "remove volume slipway-shop-pr12-pg") {
+		t.Fatalf("calls = %q", calls)
+	}
+	if _, ok := h.rt.volumes["slipway-shop-pg"]; !ok {
+		t.Fatal("production volume removed")
+	}
+
+	// Even when production goes too, its volume is kept.
+	h.set(3)
+	if err := h.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := h.rt.volumes["slipway-shop-pg"]; !ok {
+		t.Fatal("a volume not marked to be thrown away was removed")
 	}
 }
 

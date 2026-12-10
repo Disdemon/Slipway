@@ -7,7 +7,7 @@ export type Route =
   | { page: 'overview' }
   | { page: 'servers' }
   | { page: 'settings' }
-  | { page: 'service'; project: string; name: string }
+  | { page: 'service'; project: string; env: string; name: string }
   | { page: 'notfound' }
 
 export function parse(path: string): Route {
@@ -15,12 +15,20 @@ export function parse(path: string): Route {
   if (parts.length === 0) return { page: 'overview' }
   if (parts.length === 1 && parts[0] === 'servers') return { page: 'servers' }
   if (parts.length === 1 && parts[0] === 'settings') return { page: 'settings' }
-  if (parts.length === 3 && parts[0] === 'services') return { page: 'service', project: parts[1], name: parts[2] }
+  // /services/<project>/<name> is in production, and
+  // /services/<project>/<environment>/<name> elsewhere.
+  if (parts.length === 3 && parts[0] === 'services') return { page: 'service', project: parts[1], env: 'production', name: parts[2] }
+  if (parts.length === 4 && parts[0] === 'services') return { page: 'service', project: parts[1], env: parts[2], name: parts[3] }
   return { page: 'notfound' }
 }
 
-export const servicePath = (project: string, name: string) =>
-  `/services/${encodeURIComponent(project)}/${encodeURIComponent(name)}`
+export const servicePath = (project: string, env: string, name: string) =>
+  `/services/${encodeURIComponent(project)}/${env && env !== 'production' ? encodeURIComponent(env) + '/' : ''}${encodeURIComponent(name)}`
+
+// label names a service for people: project/name in production,
+// project/environment/name elsewhere.
+export const label = (s: { project: string; environment?: string; name: string }) =>
+  s.environment && s.environment !== 'production' ? `${s.project}/${s.environment}/${s.name}` : `${s.project}/${s.name}`
 
 export function navigate(to: string) {
   if (to === window.location.pathname) return

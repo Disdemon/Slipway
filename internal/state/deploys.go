@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -74,14 +75,8 @@ func insertDeploy(ctx context.Context, tx pgx.Tx, serviceID string, spec []byte,
 }
 
 // ListDeploys implements Store.
-func (s *PostgresStore) ListDeploys(ctx context.Context, project, name string, limit int) ([]Deploy, error) {
-	var serviceID string
-	err := s.pool.QueryRow(ctx,
-		`SELECT s.id FROM services s JOIN projects p ON p.id = s.project_id WHERE p.name = $1 AND s.name = $2`,
-		project, name).Scan(&serviceID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, kindError(ErrNotFound, fmt.Errorf("service %s/%s does not exist", project, name))
-	}
+func (s *PostgresStore) ListDeploys(ctx context.Context, project, env, name string, limit int) ([]Deploy, error) {
+	serviceID, err := serviceID(ctx, s.pool, project, env, name)
 	if err != nil {
 		return nil, err
 	}
@@ -126,9 +121,9 @@ func deployToRestore(ctx context.Context, tx pgx.Tx, svc Service, to int) (Deplo
 	d, err := pgx.CollectExactlyOneRow(rows, scanDeploy)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows) && to > 0:
-		return d, kindError(ErrNotFound, fmt.Errorf("%s/%s has no deploy #%d", svc.Project, svc.Name, to))
+		return d, kindError(ErrNotFound, fmt.Errorf("%s has no deploy #%d", svc.Label(), to))
 	case errors.Is(err, pgx.ErrNoRows):
-		return d, kindError(ErrInvalid, fmt.Errorf("%s/%s has no earlier deploy that succeeded", svc.Project, svc.Name))
+		return d, kindError(ErrInvalid, fmt.Errorf("%s has no earlier deploy that succeeded", svc.Label()))
 	case err != nil:
 		return d, err
 	case d.Status != DeploySucceeded:
@@ -144,18 +139,15 @@ func restore(ctx context.Context, tx pgx.Tx, svc Service, target Deploy, meta de
 	spec.Name = svc.Name
 	meta.force = true
 	meta.rollbackOf = target.Number
-	return putServiceTx(ctx, tx, svc.Project, spec, settingsOf(svc), now, meta)
+	return putServiceTx(ctx, tx, svc.Project, svc.Environment, spec, settingsOf(svc), now, meta)
 }
 
 // Rollback implements Store.
-func (s *PostgresStore) Rollback(ctx context.Context, project, name string, to int, now time.Time) (Service, Change, error) {
+func (s *PostgresStore) Rollback(ctx context.Context, project, env, name string, to int, now time.Time) (Service, Change, error) {
 	var svc Service
 	var change Change
 	err := s.placementTx(ctx, func(tx pgx.Tx) error {
-		cur, err := scanService(tx.QueryRow(ctx, serviceSelect+" WHERE p.name = $1 AND s.name = $2 FOR UPDATE OF s", project, name))
-		if errors.Is(err, pgx.ErrNoRows) {
-			return kindError(ErrNotFound, fmt.Errorf("service %s/%s does not exist", project, name))
-		}
+		cur, err := getService(ctx, tx, project, env, name, true)
 		if err != nil {
 			return err
 		}
@@ -234,43 +226,58 @@ func (s *PostgresStore) FinishDeploy(ctx context.Context, serviceID string, numb
 
 // changeService locks a service, lets edit change its spec, and saves it
 // with its other settings kept.
-func (s *PostgresStore) changeService(ctx context.Context, project, name string, now time.Time, meta deployMeta,
-	edit func(cur Service, spec *workload.Spec) error) (Service, Change, error) {
+func (s *PostgresStore) changeService(ctx context.Context, project, env, name string, now time.Time, meta deployMeta,
+	edit func(cur Service, spec *workload.Spec, settings *serviceSettings) error) (Service, Change, error) {
 	var svc Service
 	var change Change
 	err := s.placementTx(ctx, func(tx pgx.Tx) error {
-		cur, err := scanService(tx.QueryRow(ctx, serviceSelect+" WHERE p.name = $1 AND s.name = $2 FOR UPDATE OF s", project, name))
-		if errors.Is(err, pgx.ErrNoRows) {
-			return kindError(ErrNotFound, fmt.Errorf("service %s/%s does not exist", project, name))
-		}
+		cur, err := getService(ctx, tx, project, env, name, true)
 		if err != nil {
 			return err
 		}
 		spec := cur.Spec
-		if err := edit(cur, &spec); err != nil {
+		settings := settingsOf(cur)
+		if err := edit(cur, &spec, &settings); err != nil {
 			return err
 		}
-		svc, change, err = putServiceTx(ctx, tx, project, spec, settingsOf(cur), now, meta)
+		svc, change, err = putServiceTx(ctx, tx, project, cur.Environment, spec, settings, now, meta)
 		return err
 	})
 	return svc, change, err
 }
 
 // Redeploy implements Store.
-func (s *PostgresStore) Redeploy(ctx context.Context, project, name string, now time.Time) (Service, Change, error) {
-	return s.changeService(ctx, project, name, now, deployMeta{force: true, message: "redeploy"},
-		func(cur Service, _ *workload.Spec) error {
+func (s *PostgresStore) Redeploy(ctx context.Context, project, env, name string, now time.Time) (Service, Change, error) {
+	return s.changeService(ctx, project, env, name, now, deployMeta{force: true, message: "redeploy"},
+		func(cur Service, _ *workload.Spec, _ *serviceSettings) error {
 			if cur.Spec.Image == "" {
-				return kindError(ErrInvalid, fmt.Errorf("%s/%s has no image yet; build it first", project, name))
+				return kindError(ErrInvalid, fmt.Errorf("%s has no image yet; build it first", cur.Label()))
 			}
 			return nil
 		})
 }
 
 // SetEnv implements Store.
-func (s *PostgresStore) SetEnv(ctx context.Context, project, name string, env map[string]string, now time.Time) (Service, Change, error) {
-	return s.changeService(ctx, project, name, now, deployMeta{}, func(_ Service, spec *workload.Spec) error {
-		spec.Env = env
+func (s *PostgresStore) SetEnv(ctx context.Context, project, env, name string, ch EnvChange, now time.Time) (Service, Change, error) {
+	return s.changeService(ctx, project, env, name, now, deployMeta{}, func(_ Service, spec *workload.Spec, settings *serviceSettings) error {
+		if ch.Env != nil {
+			spec.Env = ch.Env
+		}
+		if len(ch.Secrets) == 0 {
+			return nil
+		}
+		secrets := maps.Clone(settings.secrets)
+		if secrets == nil {
+			secrets = map[string]string{}
+		}
+		for k, v := range ch.Secrets {
+			if v == nil {
+				delete(secrets, k)
+			} else {
+				secrets[k] = *v
+			}
+		}
+		settings.secrets = secrets
 		return nil
 	})
 }

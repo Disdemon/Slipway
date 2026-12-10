@@ -49,7 +49,7 @@ Flags:
 `)
 		fs.PrintDefaults()
 	}
-	project := fs.String("project", "default", "project the service belongs to")
+	scope := addScopeFlags(fs)
 	node := fs.String("node", "", "pin the service to this server; leave out to let Slipway choose")
 	name := fs.String("name", "", "service name: lowercase letters, digits and dashes")
 	image := fs.String("image", "", "image reference, such as nginx:1.27")
@@ -61,7 +61,7 @@ Flags:
 	var ports, env, volumes, domains stringList
 	fs.Var(&domains, "domain", "serve the service at a domain over HTTPS, HOST or HOST:CONTAINER_PORT; the port defaults to 80 (repeatable)")
 	fs.Var(&ports, "p", "publish a port, HOST:CONTAINER[/udp] or IP:HOST:CONTAINER (repeatable)")
-	fs.Var(&env, "e", "set an environment variable, KEY=VALUE (repeatable)")
+	fs.Var(&env, "e", "set an environment variable, KEY=VALUE; a value can refer to another service's variable as ${{service.KEY}} (repeatable)")
 	fs.Var(&volumes, "v", "mount a named volume, NAME:/path[:ro] (repeatable)")
 	memory := fs.String("memory", "", "memory limit, such as 256m or 1g")
 	cpus := fs.Float64("cpus", 0, "CPU limit in cores, such as 0.5")
@@ -148,7 +148,7 @@ Flags:
 		body.Domains = append(body.Domains, dom)
 	}
 	var svc serviceView
-	if err := c.do(http.MethodPut, servicePath(*project, spec.Name), body, &svc); err != nil {
+	if err := c.do(http.MethodPut, scope.ref(spec.Name).path(""), body, &svc); err != nil {
 		return err
 	}
 	for _, d := range svc.Domains {
@@ -202,7 +202,9 @@ func formatDomains(ds []domain) string {
 // serviceView is a service as the API returns it.
 type serviceView struct {
 	Project     string        `json:"project"`
+	Environment string        `json:"environment"`
 	Name        string        `json:"name"`
+	SecretKeys  []string      `json:"secret_keys"`
 	Spec        workload.Spec `json:"spec"`
 	PinnedNode  string        `json:"pinned_node"`
 	NodeID      string        `json:"node_id"`
@@ -219,21 +221,77 @@ type serviceView struct {
 	} `json:"status"`
 }
 
-func servicePath(project, name string) string {
-	return "/api/v1/projects/" + url.PathEscape(project) + "/services/" + url.PathEscape(name)
+func (s serviceView) ref() svcRef {
+	return svcRef{project: s.Project, env: s.Environment, name: s.Name}
+}
+
+// svcRef names a service: its project, its environment ("" or production
+// for production) and its name.
+type svcRef struct{ project, env, name string }
+
+func (r svcRef) production() bool { return r.env == "" || r.env == defaultEnvironment }
+
+// path is the service's API path, followed by suffix.
+func (r svcRef) path(suffix string) string {
+	p := "/api/v1/projects/" + url.PathEscape(r.project) + "/services/" + url.PathEscape(r.name) + suffix
+	if !r.production() {
+		p += "?environment=" + url.QueryEscape(r.env)
+	}
+	return p
+}
+
+// String is project/name in production, project/environment/name elsewhere.
+func (r svcRef) String() string {
+	if r.production() {
+		return r.project + "/" + r.name
+	}
+	return r.project + "/" + r.env + "/" + r.name
+}
+
+// flags are the flags that name the service's project and environment, for
+// hints: " --project shop --environment staging".
+func (r svcRef) flags() string {
+	f := " --project " + r.project
+	if !r.production() {
+		f += " --environment " + r.env
+	}
+	return f
+}
+
+const defaultEnvironment = "production"
+
+// scopeFlags are the --project and --environment flags of commands that act
+// on one service.
+type scopeFlags struct{ project, env *string }
+
+func addScopeFlags(fs *flag.FlagSet) scopeFlags {
+	return scopeFlags{
+		project: fs.String("project", "default", "project the service belongs to"),
+		env:     fs.String("environment", "", "environment of the project the service is in (default production)"),
+	}
+}
+
+func (s scopeFlags) ref(name string) svcRef {
+	return svcRef{project: *s.project, env: *s.env, name: name}
 }
 
 func listServices(c *client, args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("ps", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	project := fs.String("project", "", "only list this project's services")
+	env := fs.String("environment", "", "only list this environment's services, with --project")
 	watch := fs.Bool("watch", false, "keep the list on screen, updating it as services change")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	path := "/api/v1/services"
 	if *project != "" {
-		path = "/api/v1/projects/" + url.PathEscape(*project) + "/services"
+		path = projectPath(*project) + "/services"
+		if *env != "" {
+			path += "?environment=" + url.QueryEscape(*env)
+		}
+	} else if *env != "" {
+		return errors.New("--environment goes with --project")
 	}
 	if *watch {
 		return watchServices(c, path, stdout)
@@ -255,7 +313,7 @@ func printServices(c *client, path string, stdout io.Writer) error {
 	}
 
 	tw := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "PROJECT\tNAME\tIMAGE\tDOMAINS\tPORTS\tSERVER\tSTATE\tCONTAINER\tMESSAGE")
+	fmt.Fprintln(tw, "PROJECT\tENVIRONMENT\tNAME\tIMAGE\tDOMAINS\tPORTS\tSERVER\tSTATE\tCONTAINER\tMESSAGE")
 	unplaced := 0
 	for _, s := range resp.Services {
 		state, container, msg := serviceState(s)
@@ -273,7 +331,7 @@ func printServices(c *client, path string, stdout io.Writer) error {
 		if s.Git != nil {
 			image = shortRepo(s.Git.Repository) + "@" + s.Git.Branch
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", s.Project, s.Name, image,
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", s.Project, orDash(s.Environment), s.Name, image,
 			formatDomains(s.Domains), formatPorts(s.Spec.Ports), server, state, container, msg)
 	}
 	if err := tw.Flush(); err != nil {
@@ -328,18 +386,18 @@ func workloadState(s serviceView) (state, container, msg string) {
 func removeService(c *client, args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("rm", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	project := fs.String("project", "default", "project the service belongs to")
+	scope := addScopeFlags(fs)
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if fs.NArg() != 1 {
 		return errors.New("rm needs exactly one service name")
 	}
-	name := fs.Arg(0)
-	if err := c.do(http.MethodDelete, servicePath(*project, name), nil, nil); err != nil {
+	ref := scope.ref(fs.Arg(0))
+	if err := c.do(http.MethodDelete, ref.path(""), nil, nil); err != nil {
 		return err
 	}
-	fmt.Fprintf(stdout, "%s/%s removed. Its volumes are kept on its server.\n", *project, name)
+	fmt.Fprintf(stdout, "%s removed. Its volumes are kept on its server.\n", ref)
 	return nil
 }
 
@@ -347,18 +405,19 @@ func projectsCommand(c *client, args []string, stdout io.Writer) error {
 	switch {
 	case len(args) == 0:
 		var resp struct {
-			Projects []struct {
-				Name      string    `json:"name"`
-				CreatedAt time.Time `json:"created_at"`
-			} `json:"projects"`
+			Projects []projectView `json:"projects"`
 		}
 		if err := c.do(http.MethodGet, "/api/v1/projects", nil, &resp); err != nil {
 			return err
 		}
 		tw := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
-		fmt.Fprintln(tw, "NAME\tCREATED")
+		fmt.Fprintln(tw, "NAME\tENVIRONMENTS\tCREATED")
 		for _, p := range resp.Projects {
-			fmt.Fprintf(tw, "%s\t%s\n", p.Name, p.CreatedAt.Local().Format(time.DateTime))
+			var names []string
+			for _, e := range p.Environments {
+				names = append(names, e.Name)
+			}
+			fmt.Fprintf(tw, "%s\t%s\t%s\n", p.Name, orDash(strings.Join(names, ", ")), p.CreatedAt.Local().Format(time.DateTime))
 		}
 		return tw.Flush()
 	case len(args) == 2 && args[0] == "create":

@@ -14,7 +14,7 @@ import (
 	"github.com/Disdemon/Slipway/internal/state"
 )
 
-func (f *fakeControlPlane) Build(_ context.Context, project, name, commit string) (state.Build, error) {
+func (f *fakeControlPlane) Build(_ context.Context, project, env, name, commit string) (state.Build, error) {
 	if project != "default" || name != "web" {
 		return state.Build{}, controlplane.ErrNotFound
 	}
@@ -25,22 +25,22 @@ func (f *fakeControlPlane) Build(_ context.Context, project, name, commit string
 	return state.Build{BuildSummary: state.BuildSummary{Number: 4, Status: state.BuildQueued, Commit: "abc"}, Trigger: state.TriggerManual}, nil
 }
 
-func (f *fakeControlPlane) ListBuilds(_ context.Context, project, name string) ([]state.Build, error) {
+func (f *fakeControlPlane) ListBuilds(_ context.Context, project, env, name string) ([]state.Build, error) {
 	if name != "web" {
 		return nil, controlplane.ErrNotFound
 	}
 	return []state.Build{{BuildSummary: state.BuildSummary{Number: 1, Status: state.BuildSucceeded}}}, nil
 }
 
-func (f *fakeControlPlane) GetBuild(_ context.Context, project, name string, number int) (state.Build, error) {
+func (f *fakeControlPlane) GetBuild(_ context.Context, project, env, name string, number int) (state.Build, error) {
 	if number != 1 {
 		return state.Build{}, fmt.Errorf("%w: no build #%d", controlplane.ErrNotFound, number)
 	}
 	return state.Build{BuildSummary: state.BuildSummary{Number: 1, Status: state.BuildSucceeded}, Log: "#1 DONE\n", LogSize: 8}, nil
 }
 
-func (f *fakeControlPlane) Webhook(_ context.Context, project, name string) (controlplane.WebhookInfo, error) {
-	return controlplane.WebhookInfo{Path: "/hooks/github/abc", Secret: "s3cret", ContentType: "application/json", Events: []string{"push"}}, nil
+func (f *fakeControlPlane) Webhook(_ context.Context, project, env, name string) (controlplane.WebhookInfo, error) {
+	return controlplane.WebhookInfo{Path: "/hooks/github/abc", Secret: "s3cret", ContentType: "application/json", Events: []string{"push", "pull_request"}}, nil
 }
 
 func (f *fakeControlPlane) SetBuilder(_ context.Context, id string, settings *state.BuilderSettings) (controlplane.NodeStatus, error) {

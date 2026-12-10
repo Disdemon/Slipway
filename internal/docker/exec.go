@@ -175,6 +175,32 @@ func (c *Client) RemoveImage(ctx context.Context, ref string) error {
 	return err
 }
 
+// Volume is a Docker volume as ListVolumes returns it.
+type Volume struct {
+	Name   string            `json:"Name"`
+	Labels map[string]string `json:"Labels"`
+}
+
+// ListVolumes lists the volumes that have every one of the given labels
+// (key=value).
+func (c *Client) ListVolumes(ctx context.Context, labels map[string]string) ([]Volume, error) {
+	filter := map[string][]string{"label": {}}
+	for k, v := range labels {
+		filter["label"] = append(filter["label"], k+"="+v)
+	}
+	raw, err := json.Marshal(filter)
+	if err != nil {
+		return nil, err
+	}
+	var out struct {
+		Volumes []Volume `json:"Volumes"`
+	}
+	if err := c.do(ctx, http.MethodGet, "/volumes", url.Values{"filters": {string(raw)}}, nil, &out); err != nil {
+		return nil, err
+	}
+	return out.Volumes, nil
+}
+
 // RemoveVolume deletes a volume. A missing volume is not an error.
 func (c *Client) RemoveVolume(ctx context.Context, name string) error {
 	err := c.do(ctx, http.MethodDelete, "/volumes/"+url.PathEscape(name), nil, nil, nil)
