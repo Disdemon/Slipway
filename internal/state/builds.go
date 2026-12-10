@@ -143,6 +143,9 @@ type Build struct {
 	Image   string    `json:"image"`
 	// Deploy is the deploy the build made, if it made one.
 	Deploy int `json:"deploy,omitempty"`
+	// GitHubDeployment is the GitHub deployment the build reports to, if
+	// any; see ADR-011.
+	GitHubDeployment int64 `json:"github_deployment,omitempty"`
 	// Log is the end of the build log; only GetBuild fills it in.
 	Log        string     `json:"log,omitempty"`
 	LogSize    int64      `json:"log_size"`
@@ -207,14 +210,14 @@ var commitRe = regexp.MustCompile(`^[0-9a-f]{40}$`)
 func ValidCommit(c string) bool { return commitRe.MatchString(c) }
 
 const buildCols = `b.number, b.status, b.commit, b.message, b.source, b.trigger, b.title, b.image,
-	coalesce(b.deploy, 0), b.log_size, b.created_at, b.started_at, b.finished_at`
+	coalesce(b.deploy, 0), b.log_size, b.created_at, b.started_at, b.finished_at, coalesce(b.github_deployment, 0)`
 
 func scanBuild(row pgx.Row, withLog bool) (Build, error) {
 	var b Build
 	var status string
 	var source []byte
 	dest := []any{&b.Number, &status, &b.Commit, &b.Message, &source, &b.Trigger, &b.Title, &b.Image,
-		&b.Deploy, &b.LogSize, &b.CreatedAt, &b.StartedAt, &b.FinishedAt}
+		&b.Deploy, &b.LogSize, &b.CreatedAt, &b.StartedAt, &b.FinishedAt, &b.GitHubDeployment}
 	if withLog {
 		dest = append(dest, &b.Log)
 	}
@@ -388,7 +391,7 @@ const workloadMatch = "s.node_id = $1 AND s.workload = $2"
 // ActiveBuilds implements Store.
 func (s *PostgresStore) ActiveBuilds(ctx context.Context, nodeID string) ([]BuildJob, error) {
 	rows, err := s.pool.Query(ctx,
-		`SELECT s.workload, b.number, b.source, b.commit, b.image, s.git_token IS NOT NULL
+		`SELECT s.workload, b.number, b.source, b.commit, b.image, s.git_token IS NOT NULL OR `+appCovers+`
 		 FROM builds b JOIN services s ON s.id = b.service_id
 		 WHERE s.node_id = $1 AND b.status IN ('queued', 'running')
 		 ORDER BY b.created_at, b.service_id, b.number`, nodeID)
@@ -406,16 +409,21 @@ func (s *PostgresStore) ActiveBuilds(ctx context.Context, nodeID string) ([]Buil
 }
 
 // BuildToken implements Store.
-func (s *PostgresStore) BuildToken(ctx context.Context, nodeID, workloadName string, number int) (string, error) {
-	var token string
-	err := s.pool.QueryRow(ctx,
-		`SELECT coalesce(s.git_token, '') FROM builds b JOIN services s ON s.id = b.service_id JOIN projects p ON p.id = s.project_id
+func (s *PostgresStore) BuildToken(ctx context.Context, nodeID, workloadName string, number int) (token, repository string, err error) {
+	err = s.pool.QueryRow(ctx,
+		`SELECT coalesce(s.git_token, ''), b.source->>'repository' FROM builds b JOIN services s ON s.id = b.service_id JOIN projects p ON p.id = s.project_id
 		 WHERE `+workloadMatch+` AND b.number = $3 AND b.status IN ('queued', 'running')`,
-		nodeID, workloadName, number).Scan(&token)
+		nodeID, workloadName, number).Scan(&token, &repository)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", ErrNotFound
+		return "", "", ErrNotFound
 	}
-	return token, err
+	return token, repository, err
+}
+
+// SetBuildGitHubDeployment implements Store.
+func (s *PostgresStore) SetBuildGitHubDeployment(ctx context.Context, serviceID string, number int, id int64) error {
+	_, err := s.pool.Exec(ctx, "UPDATE builds SET github_deployment = $3 WHERE service_id = $1 AND number = $2", serviceID, number, id)
+	return err
 }
 
 // UpdateBuild implements Store.

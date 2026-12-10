@@ -189,6 +189,34 @@ export type PutService = Partial<Spec> & { domains?: Domain[]; git?: GitSource; 
 
 export type EnvChange = { env?: Record<string, string>; secrets?: Record<string, string | null> }
 
+export type GitHubApp = { app_id: number; slug: string; name: string; html_url: string; owner: string; created_at: string }
+export type GitHubInstallation = {
+  id: number
+  account: string
+  account_type: string
+  repository_selection: 'all' | 'selected' | string
+  suspended?: boolean
+  created_at: string
+}
+export type GitHubInfo = {
+  connected: boolean
+  app?: GitHubApp
+  installations: GitHubInstallation[]
+  install_url?: string
+  webhook_url?: string
+  blocked?: string
+}
+export type GitHubRepository = { full_name: string; url: string; default_branch: string; private: boolean; pushed_at?: string }
+export type Webhook = {
+  url?: string
+  path: string
+  secret: string
+  repository: string
+  branch: string
+  token_set: boolean
+  via_app: boolean
+}
+
 export const api = {
   session: async (): Promise<{ user?: User; setup_needed: boolean }> => {
     const res = await fetch('/api/v1/auth/session', { credentials: 'same-origin' })
@@ -231,6 +259,15 @@ export const api = {
   tokens: () => call<{ tokens: Token[] }>('GET', '/api/v1/tokens').then((r) => r.tokens),
   createToken: (name: string) => call<Token & { token: string }>('POST', '/api/v1/tokens', { name }),
   revokeToken: (id: string) => call<void>('DELETE', `/api/v1/tokens/${encodeURIComponent(id)}`),
+
+  github: () => call<GitHubInfo>('GET', '/api/v1/github'),
+  githubManifest: (origin: string, organization: string) =>
+    call<{ url: string; manifest: string }>('POST', '/api/v1/github/manifest', { origin, organization: organization || undefined }),
+  githubConnect: (code: string, state: string) => call<GitHubInfo>('POST', '/api/v1/github/connect', { code, state }),
+  githubInstalled: (id: number) => call<GitHubInfo>('POST', '/api/v1/github/installations', { installation_id: id }),
+  githubDisconnect: () => call<void>('DELETE', '/api/v1/github'),
+  githubRepositories: () => call<GitHubRepository[]>('GET', '/api/v1/github/repositories'),
+  webhook: (project: string, env: string, name: string) => call<Webhook>('GET', svc(project, env, name, '/webhook')),
 
   removePreview: (project: string, env: string) =>
     call<void>('DELETE', `${proj(project)}/previews/${encodeURIComponent(env)}`),

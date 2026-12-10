@@ -51,3 +51,11 @@ func TestNotBuilt(t *testing.T) {
 		t.Fatalf("%s", rec.Body)
 	}
 }
+
+func TestFormTargets(t *testing.T) {
+	rec := httptest.NewRecorder()
+	handler(fstest.MapFS{}, GitHub).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/settings", nil))
+	if got := rec.Header().Get("Content-Security-Policy"); !strings.Contains(got, "form-action 'self' https://github.com;") {
+		t.Fatalf("CSP %q", got)
+	}
+}

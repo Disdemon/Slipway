@@ -56,6 +56,7 @@ Commands:
   builds [--project P] [--log N] <name>
                                        Show a service's builds, or one build's log
   webhook [--project P] <name>         Show how to build on every git push
+  github [repos]                       Show the GitHub App, or the repositories it reaches
   previews [--project P]               List preview environments of pull requests
   previews enable|env|rm|disable ...   Turn them on and set them up (see slip previews help)
   version                              Print the CLI version
@@ -131,6 +132,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = listBuilds(c, args[1:], stdout, stderr)
 	case args[0] == "webhook":
 		err = showWebhook(c, args[1:], stdout, stderr)
+	case args[0] == "github":
+		err = githubCommand(c, args[1:], stdout)
 	case args[0] == "run":
 		err = runService(c, args[1:], stdout, stderr)
 	case args[0] == "ps":

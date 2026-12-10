@@ -146,10 +146,10 @@ func TestBuildLifecycle(t *testing.T) {
 	if err != nil || len(jobs) != 1 || jobs[0].Workload != "default-web" || jobs[0].Source.Context != "site" || !jobs[0].Private {
 		t.Fatalf("jobs %+v %v", jobs, err)
 	}
-	if tok, err := s.BuildToken(ctx, "n1", "default-web", 1); err != nil || tok != "ghp_x" {
+	if tok, repo, err := s.BuildToken(ctx, "n1", "default-web", 1); err != nil || tok != "ghp_x" || !strings.HasPrefix(repo, "https://") {
 		t.Fatalf("token %q %v", tok, err)
 	}
-	if _, err := s.BuildToken(ctx, "n2", "default-web", 1); !errors.Is(err, ErrNotFound) {
+	if _, _, err := s.BuildToken(ctx, "n2", "default-web", 1); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("token for another node: %v", err)
 	}
 

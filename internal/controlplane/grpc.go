@@ -274,12 +274,17 @@ func (s *agentService) ReportStatus(ctx context.Context, req *agentv1.ReportStat
 
 func (s *agentService) GetBuildSecrets(ctx context.Context, req *agentv1.GetBuildSecretsRequest) (*agentv1.GetBuildSecretsResponse, error) {
 	nodeID := nodeIDFrom(ctx)
-	token, err := s.cp.store.BuildToken(ctx, nodeID, req.GetWorkload(), int(req.GetNumber()))
+	token, repo, err := s.cp.store.BuildToken(ctx, nodeID, req.GetWorkload(), int(req.GetNumber()))
 	if errors.Is(err, state.ErrNotFound) {
 		return nil, status.Error(codes.NotFound, "this node has no such build to run")
 	}
 	if err != nil {
 		return nil, status.Error(codes.Internal, "look up build")
+	}
+	if token == "" {
+		if token, err = s.cp.gitToken(ctx, "", state.GitSource{Repository: repo}); err != nil {
+			return nil, status.Error(codes.Internal, "look up the GitHub App's token")
+		}
 	}
 	s.cp.log.Info("build token sent", "node_id", nodeID, "workload", req.GetWorkload(), "build", req.GetNumber())
 	return &agentv1.GetBuildSecretsResponse{GitToken: token}, nil

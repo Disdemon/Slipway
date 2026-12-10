@@ -186,7 +186,7 @@ func (cp *ControlPlane) CreateEnvironment(ctx context.Context, project, name, fr
 		"services", len(res.Services), "builds", len(res.Build))
 	out := EnvironmentCopy{Environment: res.Environment, Notes: res.Notes, Services: []ServiceView{}}
 	for _, svc := range res.Build {
-		token, err := cp.store.GitToken(ctx, svc.ID)
+		token, err := cp.gitToken(ctx, svc.ID, *svc.Git)
 		if err == nil {
 			var commit string
 			if commit, err = cp.resolve(ctx, *svc.Git, token); err == nil {

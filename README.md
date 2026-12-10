@@ -96,6 +96,16 @@ so every push to the branch builds and deploys; serve it with
 A token (`--git-token-stdin`) reaches private repositories and marks GitHub
 commits with each build's status. See [ADR-007](docs/adr/0007-builds-from-git.md).
 
+Connecting GitHub replaces the webhook and the token. In the Control Center's
+Settings, **Create GitHub App** makes a GitHub App that belongs to you (on your
+account or an organization), then installs it. From then on the repositories it
+reaches appear when you create a service, private ones build, pushes and pull
+requests arrive without a webhook per repository, and each commit and pull
+request shows its build and a GitHub deployment linking to the service. The app
+needs `--public-url`, so GitHub can deliver its events; `slip github` shows it
+and `slip github repos` lists its repositories. Webhooks still work for other
+git hosts. See [ADR-011](docs/adr/0011-github-app.md).
+
 A project's services run in environments. Every project has `production`;
 `slip environments create staging --from production` copies its services and
 variables into another, with its own volumes and names, and builds the copies
@@ -133,7 +143,8 @@ and have the base's variables, with references resolved to the preview's own
 services, but **none of its secrets**: keep production credentials as secrets
 and previews cannot reach them. A plain variable such as an external
 `DATABASE_URL` is copied as it is, and the Control Center warns about ones
-that look like credentials. Pull requests from forks get no preview. See
+that look like credentials. Pull requests from forks get a preview only with
+the GitHub App, and only when their author can write to the repository. See
 [ADR-009](docs/adr/0009-preview-environments.md).
 
 Each node runs Caddy as its edge proxy on ports 80 and 443 (so services cannot
