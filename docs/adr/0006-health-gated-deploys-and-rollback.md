@@ -24,7 +24,8 @@ service: 1, 2, 3 and so on. A deploy keeps a copy of the spec, so the history
 shows what changed and a rollback has something to return to.
 
 - Changing only a service's domains or pin is not a deploy, because the
-  container stays the same. The pin decides where the service runs.
+  container stays the same. (ADR-010 narrows this: a new first domain
+  changes `SLIPWAY_PUBLIC_URL`, so it is a deploy.) The pin decides where the service runs.
 - Running a service again with the same spec makes a new deploy only if the
   last one failed. That is how a failed deploy is retried, for example after
   the missing image tag has been pushed.

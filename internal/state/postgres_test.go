@@ -66,7 +66,7 @@ func enroll(t *testing.T, s *PostgresStore, id string, at time.Time) Change {
 
 func put(t *testing.T, s *PostgresStore, project string, spec workload.Spec, pinned string) (Service, Change) {
 	t.Helper()
-	svc, change, err := s.PutService(ctx, project, spec, ServiceOptions{PinnedNode: pinned}, t0)
+	svc, change, err := s.PutService(ctx, project, "", spec, ServiceOptions{PinnedNode: pinned}, t0)
 	if err != nil {
 		t.Fatalf("put %s/%s: %v", project, spec.Name, err)
 	}
@@ -245,7 +245,7 @@ func TestProjects(t *testing.T) {
 	if err := s.DeleteProject(ctx, "shop"); !errors.Is(err, ErrConflict) {
 		t.Fatalf("delete with services: err = %v", err)
 	}
-	if _, err := s.DeleteService(ctx, "shop", "web"); err != nil {
+	if _, err := s.DeleteService(ctx, "shop", "", "web"); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.DeleteProject(ctx, "shop"); err != nil {
@@ -294,7 +294,7 @@ func TestPlacementSpreadsAndAvoidsPortClashes(t *testing.T) {
 		t.Fatalf("c on %s, want n2 (port 8080 is taken on n1)", c.NodeID)
 	}
 	// Port 8080 is now taken everywhere.
-	_, _, err := s.PutService(ctx, "default", workload.Spec{Name: "d", Image: "x", Ports: []workload.Port{{HostPort: 8080, ContainerPort: 80}}}, ServiceOptions{PinnedNode: ""}, t0)
+	_, _, err := s.PutService(ctx, "default", "", workload.Spec{Name: "d", Image: "x", Ports: []workload.Port{{HostPort: 8080, ContainerPort: 80}}}, ServiceOptions{PinnedNode: ""}, t0)
 	if !errors.Is(err, ErrInvalid) {
 		t.Fatalf("d: err = %v, want no server can run it", err)
 	}
@@ -335,7 +335,7 @@ func TestPinning(t *testing.T) {
 	if web.NodeID != "n2" || !slices.Equal(change.Nodes, []string{"n1", "n2"}) {
 		t.Fatalf("after pin: %+v, change %+v", web, change)
 	}
-	if _, _, err := s.PutService(ctx, "default", workload.Spec{Name: "api", Image: "x"}, ServiceOptions{PinnedNode: "n9"}, t0); !errors.Is(err, ErrInvalid) {
+	if _, _, err := s.PutService(ctx, "default", "", workload.Spec{Name: "api", Image: "x"}, ServiceOptions{PinnedNode: "n9"}, t0); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("pin to missing node: err = %v", err)
 	}
 }
@@ -351,7 +351,7 @@ func TestNodeRemoval(t *testing.T) {
 	// Unpin stateless so it may move.
 	put(t, s, "default", workload.Spec{Name: "stateless", Image: "x"}, "")
 
-	services, _ := s.ListServices(ctx, "")
+	services, _ := s.ListServices(ctx, "", "")
 	onN1 := 0
 	for _, svc := range services {
 		if svc.NodeID == "n1" {
@@ -366,7 +366,7 @@ func TestNodeRemoval(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	services, _ = s.ListServices(ctx, "")
+	services, _ = s.ListServices(ctx, "", "")
 	for _, svc := range services {
 		switch {
 		case len(svc.Spec.Volumes) > 0 && svc.WasPlaced && svc.NodeID != "n2":
@@ -396,7 +396,7 @@ func TestStatefulServiceWaitsUntilPinned(t *testing.T) {
 		t.Fatal(err)
 	}
 	enroll(t, s, "n2", t0)
-	services, _ := s.ListServices(ctx, "default")
+	services, _ := s.ListServices(ctx, "default", "")
 	if services[0].NodeID != "" {
 		t.Fatalf("db moved to %s on its own; its data is on the removed node", services[0].NodeID)
 	}
@@ -439,24 +439,24 @@ func TestServiceValidationAndDeletion(t *testing.T) {
 		"bad volume":   {Name: "web", Image: "x", Volumes: []workload.Volume{{Name: "d", Path: "rel"}}},
 		"port clashes": {Name: "web", Image: "x", Ports: []workload.Port{{HostPort: 8080, ContainerPort: 80}, {HostPort: 8080, ContainerPort: 81}}},
 	} {
-		if _, _, err := s.PutService(ctx, "default", spec, ServiceOptions{PinnedNode: ""}, t0); !errors.Is(err, ErrInvalid) {
+		if _, _, err := s.PutService(ctx, "default", "", spec, ServiceOptions{PinnedNode: ""}, t0); !errors.Is(err, ErrInvalid) {
 			t.Errorf("%s: err = %v, want ErrInvalid", name, err)
 		}
 	}
-	if _, _, err := s.PutService(ctx, "nope", workload.Spec{Name: "web", Image: "x"}, ServiceOptions{PinnedNode: ""}, t0); !errors.Is(err, ErrNotFound) {
+	if _, _, err := s.PutService(ctx, "nope", "", workload.Spec{Name: "web", Image: "x"}, ServiceOptions{PinnedNode: ""}, t0); !errors.Is(err, ErrNotFound) {
 		t.Errorf("unknown project: err = %v", err)
 	}
 
 	put(t, s, "default", workload.Spec{Name: "web", Image: "x"}, "")
 	before := generation(t, s, "n1")
-	change, err := s.DeleteService(ctx, "default", "web")
+	change, err := s.DeleteService(ctx, "default", "", "web")
 	if err != nil || !slices.Equal(change.Nodes, []string{"n1"}) || generation(t, s, "n1") != before+1 {
 		t.Fatalf("delete: %+v, %v", change, err)
 	}
-	if _, err := s.DeleteService(ctx, "default", "web"); !errors.Is(err, ErrNotFound) {
+	if _, err := s.DeleteService(ctx, "default", "", "web"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("second delete: %v", err)
 	}
-	if _, err := s.ListServices(ctx, "nope"); !errors.Is(err, ErrNotFound) {
+	if _, err := s.ListServices(ctx, "nope", ""); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("list unknown project: %v", err)
 	}
 }
@@ -475,7 +475,7 @@ func TestDomains(t *testing.T) {
 	s := openStore(t)
 	enroll(t, s, "n1", t0)
 	web := workload.Spec{Name: "web", Image: "nginx"}
-	svc, change, err := s.PutService(ctx, "default", web, ServiceOptions{Domains: []Domain{
+	svc, change, err := s.PutService(ctx, "default", "", web, ServiceOptions{Domains: []Domain{
 		{Host: "www.example.com"}, {Host: "api.example.com", Port: 8080},
 	}}, t0)
 	if err != nil {
@@ -491,16 +491,16 @@ func TestDomains(t *testing.T) {
 	if _, err := s.CreateProject(ctx, "shop", t0); err != nil {
 		t.Fatal(err)
 	}
-	_, _, err = s.PutService(ctx, "shop", web, ServiceOptions{Domains: []Domain{{Host: "www.example.com"}}}, t0)
+	_, _, err = s.PutService(ctx, "shop", "", web, ServiceOptions{Domains: []Domain{{Host: "www.example.com"}}}, t0)
 	if !errors.Is(err, ErrConflict) || !strings.Contains(err.Error(), "default/web") {
 		t.Fatalf("taken domain: err = %v", err)
 	}
-	if _, err := s.ListServices(ctx, "shop"); err != nil {
+	if _, err := s.ListServices(ctx, "shop", ""); err != nil {
 		t.Fatal(err)
 	}
 
 	// Changing only domains bumps the node without touching the spec.
-	svc, change, err = s.PutService(ctx, "default", web, ServiceOptions{Domains: []Domain{{Host: "www.example.com"}}}, t0)
+	svc, change, err = s.PutService(ctx, "default", "", web, ServiceOptions{Domains: []Domain{{Host: "www.example.com"}}}, t0)
 	if err != nil || !slices.Equal(change.Nodes, []string{"n1"}) || generation(t, s, "n1") != gen+1 {
 		t.Fatalf("domain change: %+v, %v", change, err)
 	}
@@ -508,7 +508,7 @@ func TestDomains(t *testing.T) {
 		t.Fatalf("domains = %+v", svc.Domains)
 	}
 	// The freed domain can now go to another service.
-	if _, _, err := s.PutService(ctx, "shop", web, ServiceOptions{Domains: []Domain{{Host: "api.example.com"}}}, t0); err != nil {
+	if _, _, err := s.PutService(ctx, "shop", "", web, ServiceOptions{Domains: []Domain{{Host: "api.example.com"}}}, t0); err != nil {
 		t.Fatal(err)
 	}
 	_, services, err := s.NodeServices(ctx, "n1")
@@ -517,10 +517,10 @@ func TestDomains(t *testing.T) {
 	}
 
 	// Deleting a service frees its domains.
-	if _, err := s.DeleteService(ctx, "default", "web"); err != nil {
+	if _, err := s.DeleteService(ctx, "default", "", "web"); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := s.PutService(ctx, "shop", web, ServiceOptions{Domains: []Domain{{Host: "www.example.com"}}}, t0); err != nil {
+	if _, _, err := s.PutService(ctx, "shop", "", web, ServiceOptions{Domains: []Domain{{Host: "www.example.com"}}}, t0); err != nil {
 		t.Fatalf("domain of a deleted service: %v", err)
 	}
 }
@@ -530,27 +530,27 @@ func TestDomainAndReservedPortValidation(t *testing.T) {
 	web := workload.Spec{Name: "web", Image: "nginx"}
 	for _, host := range []string{"", "localhost", "*.example.com", "Example.com", "example.com.", "1.2.3.4",
 		"example.com:443", "https://example.com", "-a.example.com", "a_b.example.com"} {
-		if _, _, err := s.PutService(ctx, "default", web, ServiceOptions{Domains: []Domain{{Host: host}}}, t0); !errors.Is(err, ErrInvalid) {
+		if _, _, err := s.PutService(ctx, "default", "", web, ServiceOptions{Domains: []Domain{{Host: host}}}, t0); !errors.Is(err, ErrInvalid) {
 			t.Errorf("domain %q: err = %v, want ErrInvalid", host, err)
 		}
 	}
 	twice := []Domain{{Host: "a.example.com"}, {Host: "a.example.com", Port: 81}}
-	if _, _, err := s.PutService(ctx, "default", web, ServiceOptions{Domains: twice}, t0); !errors.Is(err, ErrInvalid) {
+	if _, _, err := s.PutService(ctx, "default", "", web, ServiceOptions{Domains: twice}, t0); !errors.Is(err, ErrInvalid) {
 		t.Errorf("duplicate domain: err = %v", err)
 	}
-	if _, _, err := s.PutService(ctx, "default", web, ServiceOptions{Domains: []Domain{{Host: "a.example.com", Port: 70000}}}, t0); !errors.Is(err, ErrInvalid) {
+	if _, _, err := s.PutService(ctx, "default", "", web, ServiceOptions{Domains: []Domain{{Host: "a.example.com", Port: 70000}}}, t0); !errors.Is(err, ErrInvalid) {
 		t.Errorf("bad port: err = %v", err)
 	}
 	for _, p := range []workload.Port{{HostPort: 80, ContainerPort: 80}, {HostPort: 443, ContainerPort: 443}, {HostPort: 443, ContainerPort: 443, Protocol: "udp"}} {
 		spec := web
 		spec.Ports = []workload.Port{p}
-		if _, _, err := s.PutService(ctx, "default", spec, ServiceOptions{}, t0); !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "reserved") {
+		if _, _, err := s.PutService(ctx, "default", "", spec, ServiceOptions{}, t0); !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "reserved") {
 			t.Errorf("host port %+v: err = %v", p, err)
 		}
 	}
 	spec := web
 	spec.Ports = []workload.Port{{HostPort: 80, ContainerPort: 80, Protocol: "udp"}}
-	if _, _, err := s.PutService(ctx, "default", spec, ServiceOptions{}, t0); err != nil {
+	if _, _, err := s.PutService(ctx, "default", "", spec, ServiceOptions{}, t0); err != nil {
 		t.Errorf("80/udp is not reserved: %v", err)
 	}
 }

@@ -53,7 +53,7 @@ func needsBuild(existing *state.Service, git state.GitSource) bool {
 // prepareGit normalizes a git source and, if the change will build, resolves
 // the commit to build before anything is saved, so a wrong repository or
 // branch is refused at once.
-func (cp *ControlPlane) prepareGit(ctx context.Context, project, name string, opts *state.ServiceOptions) (string, error) {
+func (cp *ControlPlane) prepareGit(ctx context.Context, project, env, name string, opts *state.ServiceOptions) (string, error) {
 	if opts.Git == nil {
 		return "", nil
 	}
@@ -63,7 +63,7 @@ func (cp *ControlPlane) prepareGit(ctx context.Context, project, name string, op
 	}
 	opts.Git = &git
 	var existing *state.Service
-	cur, err := cp.store.GetService(ctx, project, name)
+	cur, err := cp.store.GetService(ctx, project, env, name)
 	switch {
 	case err == nil:
 		existing = &cur
@@ -91,8 +91,8 @@ func (cp *ControlPlane) queueBuild(ctx context.Context, svc state.Service, req s
 		return state.Build{}, storeErr(err)
 	}
 	cp.notify(change)
-	cp.emit(EventBuild, svc.Project, svc.Name)
-	cp.log.Info("build queued", "project", svc.Project, "service", svc.Name, "build", b.Number,
+	cp.emit(EventBuild, svc.Project, svc.Environment, svc.Name)
+	cp.log.Info("build queued", "service", svc.Label(), "build", b.Number,
 		"commit", b.Commit, "trigger", b.Trigger, "node_id", svc.NodeID)
 	cp.commitStatus(svc, b.Commit, gitsource.StatusPending, fmt.Sprintf("Building as build #%d", b.Number))
 	return b, nil
@@ -100,13 +100,13 @@ func (cp *ControlPlane) queueBuild(ctx context.Context, svc state.Service, req s
 
 // Build queues a build of a service built from git: of commit, or of the
 // head of its branch if commit is empty.
-func (cp *ControlPlane) Build(ctx context.Context, project, name, commit string) (state.Build, error) {
-	svc, err := cp.store.GetService(ctx, project, name)
+func (cp *ControlPlane) Build(ctx context.Context, project, env, name, commit string) (state.Build, error) {
+	svc, err := cp.store.GetService(ctx, project, env, name)
 	if err != nil {
 		return state.Build{}, err
 	}
 	if svc.Git == nil {
-		return state.Build{}, invalidArg("%s/%s is not built from git; give it a repository with slip run --git", project, name)
+		return state.Build{}, invalidArg("%s is not built from git; give it a repository with slip run --git", svc.Label())
 	}
 	if commit == "" {
 		token, err := cp.store.GitToken(ctx, svc.ID)
@@ -123,13 +123,13 @@ func (cp *ControlPlane) Build(ctx context.Context, project, name, commit string)
 }
 
 // ListBuilds returns a service's builds, newest first, without logs.
-func (cp *ControlPlane) ListBuilds(ctx context.Context, project, name string) ([]state.Build, error) {
-	return cp.store.ListBuilds(ctx, project, name, maxBuildsListed)
+func (cp *ControlPlane) ListBuilds(ctx context.Context, project, env, name string) ([]state.Build, error) {
+	return cp.store.ListBuilds(ctx, project, env, name, maxBuildsListed)
 }
 
 // GetBuild returns one build with the end of its log.
-func (cp *ControlPlane) GetBuild(ctx context.Context, project, name string, number int) (state.Build, error) {
-	return cp.store.GetBuild(ctx, project, name, number)
+func (cp *ControlPlane) GetBuild(ctx context.Context, project, env, name string, number int) (state.Build, error) {
+	return cp.store.GetBuild(ctx, project, env, name, number)
 }
 
 // WebhookInfo is what an operator adds to a repository's webhooks.
@@ -148,14 +148,16 @@ type WebhookInfo struct {
 	TokenSet   bool   `json:"token_set"`
 }
 
-// Webhook returns the webhook settings of a service built from git.
-func (cp *ControlPlane) Webhook(ctx context.Context, project, name string) (WebhookInfo, error) {
-	svc, err := cp.store.GetService(ctx, project, name)
+// Webhook returns the webhook settings of a service built from git. One
+// webhook per repository is enough: a push builds every service of the
+// project that builds the pushed branch.
+func (cp *ControlPlane) Webhook(ctx context.Context, project, env, name string) (WebhookInfo, error) {
+	svc, err := cp.store.GetService(ctx, project, env, name)
 	if err != nil {
 		return WebhookInfo{}, err
 	}
 	if svc.Git == nil {
-		return WebhookInfo{}, invalidArg("%s/%s is not built from git", project, name)
+		return WebhookInfo{}, invalidArg("%s is not built from git", svc.Label())
 	}
 	id, secret, err := cp.store.Webhook(ctx, svc.ID)
 	if err != nil {
@@ -176,9 +178,11 @@ type HookResult struct {
 	Build   int    `json:"build,omitempty"`
 }
 
-// GitHubHook handles one GitHub webhook delivery. A push to the service's
-// branch queues a build of the pushed commit; a pull request into it makes,
-// updates or removes its preview when the project has previews on.
+// GitHubHook handles one GitHub webhook delivery. A push queues a build of
+// the pushed commit for every service of the project, outside previews, that
+// builds the pushed branch of the repository; a pull request into the
+// service's branch makes, updates or removes its preview when the project has
+// previews on.
 func (cp *ControlPlane) GitHubHook(ctx context.Context, webhookID, event, signature string, body []byte) HookResult {
 	svc, secret, err := cp.store.ServiceByWebhook(ctx, webhookID)
 	if errors.Is(err, state.ErrNotFound) {
@@ -189,7 +193,7 @@ func (cp *ControlPlane) GitHubHook(ctx context.Context, webhookID, event, signat
 		return HookResult{Status: http.StatusInternalServerError, Message: "internal error"}
 	}
 	if !gitsource.VerifySignature(secret, body, signature) {
-		cp.log.Warn("webhook with a wrong signature", "project", svc.Project, "service", svc.Name)
+		cp.log.Warn("webhook with a wrong signature", "service", svc.Label())
 		return HookResult{Status: http.StatusUnauthorized, Message: "unknown webhook, or wrong signature"}
 	}
 	switch event {
@@ -205,8 +209,9 @@ func (cp *ControlPlane) GitHubHook(ctx context.Context, webhookID, event, signat
 	if err := json.Unmarshal(body, &push); err != nil {
 		return HookResult{Status: http.StatusBadRequest, Message: "the payload is not a push event"}
 	}
-	if want := "refs/heads/" + svc.Git.Branch; push.Ref != want {
-		return HookResult{Status: http.StatusOK, Message: fmt.Sprintf("ignored: a push to %s, and the service builds %s", push.Ref, want)}
+	branch, ok := strings.CutPrefix(push.Ref, "refs/heads/")
+	if !ok {
+		return HookResult{Status: http.StatusOK, Message: fmt.Sprintf("ignored: %s is not a branch", push.Ref)}
 	}
 	if push.Deleted || strings.Trim(push.After, "0") == "" {
 		return HookResult{Status: http.StatusOK, Message: "ignored: the branch was deleted"}
@@ -214,15 +219,35 @@ func (cp *ControlPlane) GitHubHook(ctx context.Context, webhookID, event, signat
 	if !state.ValidCommit(push.After) {
 		return HookResult{Status: http.StatusBadRequest, Message: "the push has no valid commit"}
 	}
-	b, err := cp.queueBuild(ctx, svc, state.BuildRequest{Commit: push.After, Trigger: state.TriggerPush, Title: push.Title()})
+	targets, err := cp.store.ServicesForPush(ctx, svc.Project, svc.Git.Repository, branch)
 	if err != nil {
-		if errors.Is(err, ErrInvalidArgument) {
-			return HookResult{Status: http.StatusConflict, Message: err.Error()}
-		}
-		cp.log.Error("queue build from webhook", "err", err)
+		cp.log.Error("look up services for a push", "err", err)
 		return HookResult{Status: http.StatusInternalServerError, Message: "internal error"}
 	}
-	return HookResult{Status: http.StatusAccepted, Message: fmt.Sprintf("queued build #%d of %s", b.Number, b.Commit[:12]), Build: b.Number}
+	if len(targets) == 0 {
+		return HookResult{Status: http.StatusOK, Message: fmt.Sprintf("ignored: no service of %s builds %s", svc.Project, branch)}
+	}
+	var queued []string
+	var first int
+	for _, t := range targets {
+		b, err := cp.queueBuild(ctx, t, state.BuildRequest{Commit: push.After, Trigger: state.TriggerPush, Title: push.Title()})
+		if err != nil {
+			if errors.Is(err, ErrInvalidArgument) && len(targets) == 1 {
+				return HookResult{Status: http.StatusConflict, Message: err.Error()}
+			}
+			cp.log.Warn("queue build from webhook", "service", t.Label(), "err", err)
+			continue
+		}
+		if first == 0 {
+			first = b.Number
+		}
+		queued = append(queued, fmt.Sprintf("build #%d of %s", b.Number, t.Label()))
+	}
+	if len(queued) == 0 {
+		return HookResult{Status: http.StatusInternalServerError, Message: "no build was queued"}
+	}
+	return HookResult{Status: http.StatusAccepted, Build: first,
+		Message: fmt.Sprintf("queued %s at %s", strings.Join(queued, ", "), push.After[:12])}
 }
 
 // SetBuilder makes a node a builder, or stops it being one if settings is
@@ -285,17 +310,17 @@ func (cp *ControlPlane) settleBuilds(ctx context.Context, nodeID string, prev ma
 		}
 		cp.notify(out.Change)
 		svc, build := out.Service, out.Build
-		cp.emit(EventBuild, svc.Project, svc.Name)
+		cp.emit(EventBuild, svc.Project, svc.Environment, svc.Name)
 		switch {
 		case st == state.BuildFailed:
-			cp.log.Warn("build failed", "project", svc.Project, "service", svc.Name, "build", build.Number, "reason", build.Message)
+			cp.log.Warn("build failed", "service", svc.Label(), "build", build.Number, "reason", build.Message)
 			cp.commitStatus(svc, build.Commit, gitsource.StatusFailure, fmt.Sprintf("Build #%d failed: %s", build.Number, build.Message))
 		case out.Deployed:
-			cp.log.Info("build succeeded; deploying", "project", svc.Project, "service", svc.Name, "build", build.Number,
+			cp.log.Info("build succeeded; deploying", "service", svc.Label(), "build", build.Number,
 				"deploy", build.Deploy, "image", build.Image)
 			cp.commitStatus(svc, build.Commit, gitsource.StatusPending, fmt.Sprintf("Built; deploying as deploy #%d", build.Deploy))
 		default:
-			cp.log.Info("build succeeded; not deployed", "project", svc.Project, "service", svc.Name, "build", build.Number,
+			cp.log.Info("build succeeded; not deployed", "service", svc.Label(), "build", build.Number,
 				"reason", out.NotDeployed)
 			cp.commitStatus(svc, build.Commit, gitsource.StatusSuccess, fmt.Sprintf("Built, not deployed: %s", out.NotDeployed))
 		}
@@ -349,10 +374,10 @@ func (cp *ControlPlane) commitStatus(svc state.Service, commit, st, description 
 		err = cp.github.Set(ctx, token, owner, repo, commit, gitsource.Status{
 			State:       st,
 			Description: description,
-			Context:     "slipway/" + svc.Project + "/" + svc.Name,
+			Context:     "slipway/" + svc.Label(),
 		})
 		if err != nil {
-			cp.log.Warn("set commit status", "project", svc.Project, "service", svc.Name, "commit", commit, "err", err)
+			cp.log.Warn("set commit status", "service", svc.Label(), "commit", commit, "err", err)
 		}
 	}()
 }

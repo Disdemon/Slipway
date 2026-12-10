@@ -44,9 +44,30 @@ type fakeControlPlane struct {
 
 	previewSettings *state.PreviewSettings
 	removeReason    string
+
+	gotEnv     string
+	setSecrets map[string]*string
+	createdEnv [2]string
+	deletedEnv string
 }
 
-func (f *fakeControlPlane) ListDeploys(_ context.Context, project, name string) ([]state.Deploy, error) {
+func (f *fakeControlPlane) CreateEnvironment(_ context.Context, project, name, from string) (controlplane.EnvironmentCopy, error) {
+	if project != "shop" {
+		return controlplane.EnvironmentCopy{}, controlplane.ErrNotFound
+	}
+	f.createdEnv = [2]string{name, from}
+	return controlplane.EnvironmentCopy{Environment: state.Environment{Name: name}, Notes: []string{"db's secrets are not copied"}}, nil
+}
+
+func (f *fakeControlPlane) DeleteEnvironment(_ context.Context, project, name, reason string) (state.Environment, error) {
+	if project != "shop" || name == "production" {
+		return state.Environment{}, controlplane.ErrInvalidArgument
+	}
+	f.deletedEnv, f.removeReason = name, reason
+	return state.Environment{Name: name}, nil
+}
+
+func (f *fakeControlPlane) ListDeploys(_ context.Context, project, env, name string) ([]state.Deploy, error) {
 	if project != "default" || name != "web" {
 		return nil, controlplane.ErrNotFound
 	}
@@ -54,7 +75,7 @@ func (f *fakeControlPlane) ListDeploys(_ context.Context, project, name string) 
 		Spec: workload.Spec{Name: "web", Image: "nginx:1.27"}}}, nil
 }
 
-func (f *fakeControlPlane) Rollback(_ context.Context, project, name string, to int) (controlplane.ServiceView, error) {
+func (f *fakeControlPlane) Rollback(_ context.Context, project, env, name string, to int) (controlplane.ServiceView, error) {
 	if project != "default" || name != "web" {
 		return controlplane.ServiceView{}, controlplane.ErrNotFound
 	}
@@ -87,7 +108,7 @@ func (f *fakeControlPlane) DeleteProject(_ context.Context, name string) error {
 	return nil
 }
 
-func (f *fakeControlPlane) PutService(_ context.Context, project string, spec workload.Spec, opts state.ServiceOptions) (controlplane.ServiceView, error) {
+func (f *fakeControlPlane) PutService(_ context.Context, project, env string, spec workload.Spec, opts state.ServiceOptions) (controlplane.ServiceView, error) {
 	pinned := opts.PinnedNode
 	f.setDomains = opts.Domains
 	if project != "default" {
@@ -101,15 +122,15 @@ func (f *fakeControlPlane) PutService(_ context.Context, project string, spec wo
 	return controlplane.ServiceView{Service: state.Service{Project: project, Name: spec.Name, Spec: spec, NodeID: "node-1"}}, nil
 }
 
-func (f *fakeControlPlane) DeleteService(_ context.Context, project, name string) error {
+func (f *fakeControlPlane) DeleteService(_ context.Context, project, env, name string) error {
 	if project != "default" || name != "web" {
 		return controlplane.ErrNotFound
 	}
 	return nil
 }
 
-func (f *fakeControlPlane) ListServices(_ context.Context, project string) ([]controlplane.ServiceView, error) {
-	f.listedProject = project
+func (f *fakeControlPlane) ListServices(_ context.Context, project, env string) ([]controlplane.ServiceView, error) {
+	f.listedProject, f.gotEnv = project, env
 	return []controlplane.ServiceView{{
 		Service: state.Service{Project: "default", Name: "web", Spec: workload.Spec{Name: "web", Image: "nginx"}, NodeID: "node-1"},
 		Status:  &controlplane.WorkloadStatus{State: "running", Current: true},

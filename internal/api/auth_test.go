@@ -132,7 +132,8 @@ func TestEveryRouteNeedsSignIn(t *testing.T) {
 		"POST /api/v1/projects/default/services/web/redeploy", "GET /api/v1/events", "GET /api/v1/tokens",
 		"DELETE /api/v1/nodes/node-1", "GET /api/v1/projects/default/services/web/webhook",
 		"PUT /api/v1/projects/shop/previews", "DELETE /api/v1/projects/shop/previews", "GET /api/v1/previews",
-		"DELETE /api/v1/previews/shop-pr12",
+		"DELETE /api/v1/projects/shop/previews/pr-12",
+		"POST /api/v1/projects/shop/environments", "DELETE /api/v1/projects/shop/environments/staging",
 	} {
 		method, path, _ := strings.Cut(route, " ")
 		for _, authz := range []string{"", "Bearer slp_wrong", "Basic abc"} {
@@ -259,24 +260,24 @@ func TestSetupAndTokens(t *testing.T) {
 	}
 }
 
-func (f *fakeControlPlane) GetService(_ context.Context, project, name string) (controlplane.ServiceView, error) {
+func (f *fakeControlPlane) GetService(_ context.Context, project, env, name string) (controlplane.ServiceView, error) {
 	if name != "web" {
 		return controlplane.ServiceView{}, controlplane.ErrNotFound
 	}
 	return controlplane.ServiceView{Service: state.Service{Project: project, Name: name, Spec: workload.Spec{Name: name, Image: "nginx"}}}, nil
 }
 
-func (f *fakeControlPlane) Redeploy(_ context.Context, project, name string) (controlplane.ServiceView, error) {
+func (f *fakeControlPlane) Redeploy(_ context.Context, project, env, name string) (controlplane.ServiceView, error) {
 	f.redeployed = project + "/" + name
 	return controlplane.ServiceView{Service: state.Service{Project: project, Name: name, Deploy: state.DeploySummary{Number: 5, Status: state.DeployPending}}}, nil
 }
 
-func (f *fakeControlPlane) SetEnv(_ context.Context, project, name string, env map[string]string) (controlplane.ServiceView, error) {
-	if env["BAD KEY"] != "" {
+func (f *fakeControlPlane) SetEnv(_ context.Context, project, env, name string, change state.EnvChange) (controlplane.ServiceView, error) {
+	if change.Env["BAD KEY"] != "" {
 		return controlplane.ServiceView{}, controlplane.ErrInvalidArgument
 	}
-	f.setEnv = env
-	return controlplane.ServiceView{Service: state.Service{Project: project, Name: name}}, nil
+	f.setEnv, f.setSecrets, f.gotEnv = change.Env, change.Secrets, env
+	return controlplane.ServiceView{Service: state.Service{Project: project, Environment: env, Name: name}}, nil
 }
 
 func (f *fakeControlPlane) Subscribe() *controlplane.Subscription {

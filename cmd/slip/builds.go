@@ -53,8 +53,6 @@ var stdin io.Reader = os.Stdin
 // defaultBuildWait is how long slip deploy waits for a build and its deploy.
 const defaultBuildWait = 30 * time.Minute
 
-func buildsPath(project, name string) string { return servicePath(project, name) + "/builds" }
-
 func shortCommit(c string) string {
 	if len(c) > 12 {
 		return c[:12]
@@ -81,25 +79,25 @@ func reportBuild(c *client, svc serviceView, wait bool, timeout time.Duration, s
 	b := svc.Build
 	if !b.active() {
 		if svc.Spec.Image == "" {
-			fmt.Fprintf(stdout, "%s/%s has no image yet. Build it with: slip deploy --project %s %s\n", svc.Project, svc.Name, svc.Project, svc.Name)
+			fmt.Fprintf(stdout, "%s has no image yet. Build it with: slip deploy%s %s\n", svc.ref(), svc.ref().flags(), svc.Name)
 			return nil
 		}
 		return reportDeploy(c, svc, wait, timeout, stdout)
 	}
-	fmt.Fprintf(stdout, "%s/%s build #%d of %s (%s) queued on %s.\n", svc.Project, svc.Name, b.Number, shortCommit(b.Commit),
+	fmt.Fprintf(stdout, "%s build #%d of %s (%s) queued on %s.\n", svc.ref(), b.Number, shortCommit(b.Commit),
 		svc.Git.Branch, svc.NodeID)
 	if !wait {
-		fmt.Fprintf(stdout, "Follow it with: slip builds --project %s %s\n", svc.Project, svc.Name)
+		fmt.Fprintf(stdout, "Follow it with: slip builds%s %s\n", svc.ref().flags(), svc.Name)
 		return nil
 	}
-	return followBuild(c, svc.Project, svc.Name, b.Number, timeout, stdout)
+	return followBuild(c, svc.ref(), b.Number, timeout, stdout)
 }
 
 // followBuild prints a build's log as it arrives, then follows the deploy it
 // makes. It returns an error if the build or the deploy failed.
-func followBuild(c *client, project, name string, number int, timeout time.Duration, stdout io.Writer) error {
-	ref := fmt.Sprintf("%s/%s build #%d", project, name, number)
-	path := fmt.Sprintf("%s/%d", buildsPath(project, name), number)
+func followBuild(c *client, svc svcRef, number int, timeout time.Duration, stdout io.Writer) error {
+	ref := fmt.Sprintf("%s build #%d", svc, number)
+	path := svc.path(fmt.Sprintf("/builds/%d", number))
 	deadline := time.Now().Add(timeout)
 	var printed int64
 	said := ""
@@ -120,7 +118,7 @@ func followBuild(c *client, project, name string, number int, timeout time.Durat
 				fmt.Fprintf(stdout, "It was not deployed: %s\n", orDash(strings.TrimPrefix(b.Message, "not deployed: ")))
 				return nil
 			}
-			return waitForDeploy(c, project, name, b.Deploy, time.Until(deadline)+time.Minute, stdout)
+			return waitForDeploy(c, svc, b.Deploy, time.Until(deadline)+time.Minute, stdout)
 		case "failed":
 			fmt.Fprintf(stdout, "%s failed: %s\n", ref, orDash(b.Message))
 			fmt.Fprintln(stdout, "Nothing was deployed; the service keeps running what it ran before.")
@@ -130,7 +128,7 @@ func followBuild(c *client, project, name string, number int, timeout time.Durat
 			return nil
 		}
 		if time.Now().After(deadline) {
-			fmt.Fprintf(stdout, "%s is still %s. Follow it with: slip builds --project %s --log %d %s\n", ref, b.Status, project, number, name)
+			fmt.Fprintf(stdout, "%s is still %s. Follow it with: slip builds%s --log %d %s\n", ref, b.Status, svc.flags(), number, svc.name)
 			return nil
 		}
 		time.Sleep(pollInterval)
@@ -159,7 +157,7 @@ func deployService(c *client, args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("deploy", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.Usage = func() {
-		fmt.Fprint(stderr, `Usage: slip deploy [--project P] [--commit SHA] NAME
+		fmt.Fprint(stderr, `Usage: slip deploy [--project P] [--environment E] [--commit SHA] NAME
 
 Builds a service from git, at the head of its branch or at --commit, and
 deploys the result. The deploy is health-checked; if it fails, the service
@@ -170,7 +168,7 @@ Flags:
 `)
 		fs.PrintDefaults()
 	}
-	project := fs.String("project", "default", "project the service belongs to")
+	scope := addScopeFlags(fs)
 	commit := fs.String("commit", "", "full commit SHA to build; by default the head of the service's branch")
 	detach := fs.Bool("detach", false, "return at once instead of following the build")
 	timeout := fs.Duration("wait", defaultBuildWait, "how long to wait for the build and its deploy")
@@ -181,27 +179,27 @@ Flags:
 		fs.Usage()
 		return errors.New("deploy needs exactly one service name")
 	}
-	name := fs.Arg(0)
+	ref := scope.ref(fs.Arg(0))
 	var body any
 	if *commit != "" {
 		body = map[string]string{"commit": *commit}
 	}
 	var b buildView
-	if err := c.do(http.MethodPost, buildsPath(*project, name), body, &b); err != nil {
+	if err := c.do(http.MethodPost, ref.path("/builds"), body, &b); err != nil {
 		return err
 	}
-	fmt.Fprintf(stdout, "%s/%s build #%d of %s (%s) queued.\n", *project, name, b.Number, shortCommit(b.Commit), b.Source.Branch)
+	fmt.Fprintf(stdout, "%s build #%d of %s (%s) queued.\n", ref, b.Number, shortCommit(b.Commit), b.Source.Branch)
 	if *detach {
-		fmt.Fprintf(stdout, "Follow it with: slip builds --project %s %s\n", *project, name)
+		fmt.Fprintf(stdout, "Follow it with: slip builds%s %s\n", ref.flags(), ref.name)
 		return nil
 	}
-	return followBuild(c, *project, name, b.Number, *timeout, stdout)
+	return followBuild(c, ref, b.Number, *timeout, stdout)
 }
 
 func listBuilds(c *client, args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("builds", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	project := fs.String("project", "default", "project the service belongs to")
+	scope := addScopeFlags(fs)
 	logOf := fs.Int("log", 0, "print the log of this build instead of the list")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -209,10 +207,10 @@ func listBuilds(c *client, args []string, stdout, stderr io.Writer) error {
 	if fs.NArg() != 1 {
 		return errors.New("builds needs exactly one service name")
 	}
-	name := fs.Arg(0)
+	ref := scope.ref(fs.Arg(0))
 	if *logOf != 0 {
 		var b buildView
-		if err := c.do(http.MethodGet, fmt.Sprintf("%s/%d", buildsPath(*project, name), *logOf), nil, &b); err != nil {
+		if err := c.do(http.MethodGet, ref.path(fmt.Sprintf("/builds/%d", *logOf)), nil, &b); err != nil {
 			return err
 		}
 		printLog(stdout, b, 0)
@@ -225,11 +223,11 @@ func listBuilds(c *client, args []string, stdout, stderr io.Writer) error {
 	var resp struct {
 		Builds []buildView `json:"builds"`
 	}
-	if err := c.do(http.MethodGet, buildsPath(*project, name), nil, &resp); err != nil {
+	if err := c.do(http.MethodGet, ref.path("/builds"), nil, &resp); err != nil {
 		return err
 	}
 	if len(resp.Builds) == 0 {
-		fmt.Fprintf(stdout, "No builds yet. Start one with: slip deploy --project %s %s\n", *project, name)
+		fmt.Fprintf(stdout, "No builds yet. Start one with: slip deploy%s %s\n", ref.flags(), ref.name)
 		return nil
 	}
 	tw := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
@@ -268,14 +266,15 @@ func buildNote(b buildView) string {
 func showWebhook(c *client, args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("webhook", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	project := fs.String("project", "default", "project the service belongs to")
+	scope := addScopeFlags(fs)
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if fs.NArg() != 1 {
 		return errors.New("webhook needs exactly one service name")
 	}
-	name := fs.Arg(0)
+	ref := scope.ref(fs.Arg(0))
+	project := scope.project
 	var wh struct {
 		URL         string `json:"url"`
 		Path        string `json:"path"`
@@ -285,7 +284,7 @@ func showWebhook(c *client, args []string, stdout, stderr io.Writer) error {
 		Branch      string `json:"branch"`
 		TokenSet    bool   `json:"token_set"`
 	}
-	if err := c.do(http.MethodGet, servicePath(*project, name)+"/webhook", nil, &wh); err != nil {
+	if err := c.do(http.MethodGet, ref.path("/webhook"), nil, &wh); err != nil {
 		return err
 	}
 	repo := strings.TrimSuffix(wh.Repository, ".git")
@@ -302,9 +301,10 @@ func showWebhook(c *client, args []string, stdout, stderr io.Writer) error {
 	fmt.Fprintf(stdout, "  Content type:  %s\n", wh.ContentType)
 	fmt.Fprintf(stdout, "  Secret:        %s\n", wh.Secret)
 	fmt.Fprintf(stdout, "  Events:        Pushes and Pull requests (\"Let me select individual events\")\n\n")
-	fmt.Fprintf(stdout, "Each push to %s then builds and deploys %s/%s. With previews on, each pull\n"+
-		"request into %s gets a preview: slip previews enable --project %s --domain <domain>\n",
-		wh.Branch, *project, name, wh.Branch, *project)
+	fmt.Fprintf(stdout, "Each push then builds and deploys every service of %s built from the pushed\n"+
+		"branch, in every environment; one webhook per repository is enough. With previews\n"+
+		"on, each pull request into %s gets a preview: slip previews enable --project %s --domain <domain>\n",
+		*project, wh.Branch, *project)
 	if wh.URL == "" {
 		fmt.Fprintln(stdout, "\nslipd has no public URL yet. Start it with --hooks-addr :8080 and --public-url\n"+
 			"https://<host that reaches it>, and put HTTPS in front of the hooks listener.")

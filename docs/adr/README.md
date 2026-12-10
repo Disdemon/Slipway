@@ -15,6 +15,7 @@ later record supersedes an earlier one instead.
 | [007](0007-builds-from-git.md) | Builds from git | Accepted |
 | [008](0008-control-center-auth-and-events.md) | Control Center, sign-in and live events | Accepted |
 | [009](0009-preview-environments.md) | Preview environments | Accepted |
+| [010](0010-environments-and-variables.md) | Environments, variable references and secrets | Accepted |
 
 ## Template
 

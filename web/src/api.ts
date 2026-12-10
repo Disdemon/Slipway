@@ -55,7 +55,11 @@ export type WorkloadStatus = { state: string; container_id?: string; message?: s
 export type Service = {
   id: string
   project: string
+  // environment is the project's environment the service runs in (ADR-010).
+  environment: string
   name: string
+  // secret_keys names the service's secrets; their values are never sent.
+  secret_keys?: string[]
   spec: Spec
   pinned_node?: string
   node_id?: string
@@ -86,11 +90,11 @@ export type Node = {
 }
 
 // Preview environments (ADR-009).
-export type PreviewSettings = { domain: string; ttl_seconds: number; max: number; env?: Record<string, string> }
+export type PreviewSettings = { base?: string; domain: string; ttl_seconds: number; max: number; env?: Record<string, string> }
 
 export type Preview = {
   project: string
-  parent: string
+  environment: string
   repository: string
   pr: number
   branch: string
@@ -103,15 +107,28 @@ export type Preview = {
   expires_at: string
 }
 
+// Environment is one copy of a project's services (ADR-010).
+export type Environment = {
+  name: string
+  created_at: string
+  // preview is set for a pull request's preview.
+  preview?: Preview
+}
+
+export const PRODUCTION = 'production'
+
 export type Project = {
   id: string
   name: string
   created_at: string
+  // environments lists the project's environments, production first.
+  environments: Environment[]
   // previews is set when the project's pull requests get previews.
   previews?: PreviewSettings
-  // preview is set when the project is itself a preview.
-  preview?: Preview
 }
+
+// EnvironmentCopy is what making an environment did.
+export type EnvironmentCopy = { environment: Environment; services: Service[]; building?: string[]; notes?: string[] }
 
 export type Token = {
   id: string
@@ -157,8 +174,17 @@ export function setUnauthorizedHandler(f: () => void) {
   onUnauthorized = f
 }
 
-const svc = (project: string, name: string) =>
-  `/api/v1/projects/${encodeURIComponent(project)}/services/${encodeURIComponent(name)}`
+const proj = (project: string) => `/api/v1/projects/${encodeURIComponent(project)}`
+
+// svc is a service's API path, followed by suffix; the environment goes in the
+// query.
+const svc = (project: string, env: string, name: string, suffix = '') =>
+  `${proj(project)}/services/${encodeURIComponent(name)}${suffix}` +
+  (env && env !== PRODUCTION ? `?environment=${encodeURIComponent(env)}` : '')
+
+// EnvChange changes a service's variables: env replaces the plain ones, and
+// secrets sets those named, removing the ones set to null.
+export type EnvChange = { env?: Record<string, string>; secrets?: Record<string, string | null> }
 
 export const api = {
   session: async (): Promise<{ user?: User; setup_needed: boolean }> => {
@@ -174,23 +200,29 @@ export const api = {
   nodes: () => call<{ nodes: Node[] }>('GET', '/api/v1/nodes').then((r) => r.nodes),
   projects: () => call<{ projects: Project[] }>('GET', '/api/v1/projects').then((r) => r.projects),
   services: () => call<{ services: Service[] }>('GET', '/api/v1/services').then((r) => r.services),
-  service: (project: string, name: string) => call<Service>('GET', svc(project, name)),
-  deploys: (project: string, name: string) =>
-    call<{ deploys: Deploy[] }>('GET', svc(project, name) + '/deploys').then((r) => r.deploys),
-  builds: (project: string, name: string) =>
-    call<{ builds: Build[] }>('GET', svc(project, name) + '/builds').then((r) => r.builds),
-  build: (project: string, name: string, n: number) => call<Build>('GET', `${svc(project, name)}/builds/${n}`),
+  service: (project: string, env: string, name: string) => call<Service>('GET', svc(project, env, name)),
+  deploys: (project: string, env: string, name: string) =>
+    call<{ deploys: Deploy[] }>('GET', svc(project, env, name, '/deploys')).then((r) => r.deploys),
+  builds: (project: string, env: string, name: string) =>
+    call<{ builds: Build[] }>('GET', svc(project, env, name, '/builds')).then((r) => r.builds),
+  build: (project: string, env: string, name: string, n: number) => call<Build>('GET', svc(project, env, name, `/builds/${n}`)),
 
-  redeploy: (project: string, name: string) => call<Service>('POST', svc(project, name) + '/redeploy'),
-  rollback: (project: string, name: string, to: number) =>
-    call<Service>('POST', svc(project, name) + '/rollback', { to }),
-  startBuild: (project: string, name: string) => call<Build>('POST', svc(project, name) + '/builds'),
-  setEnv: (project: string, name: string, env: Record<string, string>) =>
-    call<Service>('PUT', svc(project, name) + '/env', { env }),
+  redeploy: (project: string, env: string, name: string) => call<Service>('POST', svc(project, env, name, '/redeploy')),
+  rollback: (project: string, env: string, name: string, to: number) =>
+    call<Service>('POST', svc(project, env, name, '/rollback'), { to }),
+  startBuild: (project: string, env: string, name: string) => call<Build>('POST', svc(project, env, name, '/builds')),
+  setEnv: (project: string, env: string, name: string, change: EnvChange) =>
+    call<Service>('PUT', svc(project, env, name, '/env'), change),
+
+  createEnvironment: (project: string, name: string, from: string) =>
+    call<EnvironmentCopy>('POST', `${proj(project)}/environments`, { name, from: from || undefined }),
+  deleteEnvironment: (project: string, name: string) =>
+    call<void>('DELETE', `${proj(project)}/environments/${encodeURIComponent(name)}`),
 
   tokens: () => call<{ tokens: Token[] }>('GET', '/api/v1/tokens').then((r) => r.tokens),
   createToken: (name: string) => call<Token & { token: string }>('POST', '/api/v1/tokens', { name }),
   revokeToken: (id: string) => call<void>('DELETE', `/api/v1/tokens/${encodeURIComponent(id)}`),
 
-  removePreview: (name: string) => call<void>('DELETE', `/api/v1/previews/${encodeURIComponent(name)}`),
+  removePreview: (project: string, env: string) =>
+    call<void>('DELETE', `${proj(project)}/previews/${encodeURIComponent(env)}`),
 }

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, type Node, type Service } from './api'
 import { diagnose } from './diagnose'
-import { navigate, servicePath } from './router'
+import { label, navigate, servicePath } from './router'
 import { StatusDot, type Tone } from './ui'
 
 // The ⌘K palette: from anywhere, a few keystrokes reach any service, server
@@ -71,11 +71,12 @@ export function Palette({ onSignOut }: { onSignOut: () => void }) {
     const out: Item[] = []
     for (const s of data.services) {
       const h = diagnose(s, s.node_id ? byNode.get(s.node_id) : undefined)
-      const path = servicePath(s.project, s.name)
-      out.push({ id: `s:${s.id}`, group: 'Services', label: `${s.project}/${s.name}`, hint: h.label, tone: h.tone, run: close(() => navigate(path)) })
-      out.push({ id: `r:${s.id}`, group: 'Actions', label: `Redeploy ${s.project}/${s.name}`, hint: 'asks first', run: close(() => navigate(path + '?do=redeploy')) })
-      if (s.git) out.push({ id: `b:${s.id}`, group: 'Actions', label: `Build ${s.project}/${s.name}`, hint: 'asks first', run: close(() => navigate(path + '?do=build')) })
-      for (const d of s.domains) out.push({ id: `d:${d.host}`, group: 'Domains', label: d.host, hint: `${s.project}/${s.name}`, run: close(() => navigate(path)) })
+      const path = servicePath(s.project, s.environment, s.name)
+      const name = label(s)
+      out.push({ id: `s:${s.id}`, group: 'Services', label: name, hint: h.label, tone: h.tone, run: close(() => navigate(path)) })
+      out.push({ id: `r:${s.id}`, group: 'Actions', label: `Redeploy ${name}`, hint: 'asks first', run: close(() => navigate(path + '?do=redeploy')) })
+      if (s.git) out.push({ id: `b:${s.id}`, group: 'Actions', label: `Build ${name}`, hint: 'asks first', run: close(() => navigate(path + '?do=build')) })
+      for (const d of s.domains) out.push({ id: `d:${d.host}`, group: 'Domains', label: d.host, hint: name, run: close(() => navigate(path)) })
     }
     for (const n of data.nodes) {
       out.push({ id: `n:${n.id}`, group: 'Servers', label: n.hostname, hint: n.connected ? 'connected' : 'disconnected', tone: n.connected ? 'ok' : 'warn', run: close(() => navigate('/servers')) })

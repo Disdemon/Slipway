@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { api, type Build, type Deploy, type Preview, type Service } from '../api'
+import { api, PRODUCTION, type Build, type Deploy, type Preview, type Service } from '../api'
 import { diagnose, sourceOf } from '../diagnose'
 import { useResource } from '../live'
 import { Link } from '../router'
@@ -7,18 +7,19 @@ import { Button, Card, Code, Confirm, Empty, ErrorNote, Status, Time, duration, 
 
 type Action = { title: string; body: React.ReactNode; confirm: string; danger?: boolean; run: () => Promise<void> }
 
-export function ServicePage({ project, name }: { project: string; name: string }) {
+export function ServicePage({ project, env, name }: { project: string; env: string; name: string }) {
   const res = useResource(async () => {
-    const service = await api.service(project, name)
+    const service = await api.service(project, env, name)
     const [deploys, builds, nodes, projects] = await Promise.all([
-      api.deploys(project, name),
-      service.git ? api.builds(project, name) : Promise.resolve([] as Build[]),
+      api.deploys(project, env, name),
+      service.git ? api.builds(project, env, name) : Promise.resolve([] as Build[]),
       api.nodes(),
       service.preview ? api.projects() : Promise.resolve([]),
     ])
-    const preview = projects.find((p) => p.name === project)?.preview
-    return { service, deploys, builds, node: nodes.find((n) => n.id === service.node_id), preview }
-  }, [project, name])
+    const p = projects.find((p) => p.name === project)
+    const preview = p?.environments?.find((e) => e.name === env)?.preview
+    return { service, deploys, builds, node: nodes.find((n) => n.id === service.node_id), preview, base: p?.previews?.base || PRODUCTION }
+  }, [project, env, name])
   const [action, setAction] = useState<Action | null>(null)
   const [logOf, setLogOf] = useState<number | null>(null)
   // The palette opens an action here with ?do=redeploy or ?do=build.
@@ -36,7 +37,7 @@ export function ServicePage({ project, name }: { project: string; name: string }
     )
   }
   if (!res.data) return <div className="text-sm text-zinc-500">Loading…</div>
-  const { service: s, deploys, builds, node, preview } = res.data
+  const { service: s, deploys, builds, node, preview, base } = res.data
   const health = diagnose(s, node, deploys, builds)
   const latestBuild = builds[0]
   const shownLog = logOf ?? (latestBuild && (latestBuild.status === 'running' || latestBuild.status === 'queued' || latestBuild.status === 'failed') ? latestBuild.number : null)
@@ -45,14 +46,14 @@ export function ServicePage({ project, name }: { project: string; name: string }
     title: `Redeploy ${s.name}?`,
     body: <>Slipway starts fresh containers of the current spec as deploy #{s.deploy.number + 1}. They take traffic only once they pass the health check.</>,
     confirm: 'Redeploy',
-    run: async () => void (await api.redeploy(project, name)),
+    run: async () => void (await api.redeploy(project, env, name)),
   }
   const build: Action = {
     title: `Build ${s.name}?`,
     body: <>Slipway builds the head of <Code>{s.git?.branch || 'main'}</Code> and deploys it if the build succeeds. A build in progress is canceled.</>,
     confirm: 'Build and deploy',
     run: async () => {
-      const b = await api.startBuild(project, name)
+      const b = await api.startBuild(project, env, name)
       setLogOf(b.number)
     },
   }
@@ -66,10 +67,15 @@ export function ServicePage({ project, name }: { project: string; name: string }
   return (
     <div className="space-y-6">
       <div className="space-y-4">
-        <Link to="/" className="text-sm text-zinc-400 hover:text-zinc-100">← {project}</Link>
+        <Link to="/" className="text-sm text-zinc-400 hover:text-zinc-100">← {project}{env !== PRODUCTION && <> · {env}</>}</Link>
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0 space-y-1">
-            <h1 className="text-2xl font-semibold tracking-tight">{s.name}</h1>
+            <h1 className="flex items-center gap-3 text-2xl font-semibold tracking-tight">
+              {s.name}
+              <span className={`rounded-md border px-2 py-0.5 text-xs font-normal ${env === PRODUCTION ? 'border-emerald-900 text-emerald-300' : 'border-sky-900 text-sky-300'}`}>
+                {env}
+              </span>
+            </h1>
             <div className="truncate font-mono text-sm text-zinc-500">{sourceOf(s) || 'no image yet'}</div>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -85,7 +91,7 @@ export function ServicePage({ project, name }: { project: string; name: string }
         </div>
       </div>
 
-      {preview && <PreviewBanner preview={preview} />}
+      {preview && <PreviewBanner preview={preview} base={base} />}
 
       <HealthPanel tone={health.tone} label={health.label} detail={health.detail} />
 
@@ -94,7 +100,7 @@ export function ServicePage({ project, name }: { project: string; name: string }
           {s.git && (
             <Card title="Builds">
               <BuildList builds={builds} selected={shownLog} onSelect={(n) => setLogOf(n === shownLog ? -1 : n)} />
-              {shownLog !== null && shownLog > 0 && <BuildLog project={project} name={name} number={shownLog} />}
+              {shownLog !== null && shownLog > 0 && <BuildLog project={project} env={env} name={name} number={shownLog} />}
             </Card>
           )}
           <Card title="Deploys">
@@ -107,7 +113,7 @@ export function ServicePage({ project, name }: { project: string; name: string }
                   body: <>Slipway deploys the spec of #{d.number} (<Code>{d.spec.image}</Code>) as a new deploy, health-checked like any other.</>,
                   confirm: `Roll back to #${d.number}`,
                   danger: true,
-                  run: async () => void (await api.rollback(project, name, d.number)),
+                  run: async () => void (await api.rollback(project, env, name, d.number)),
                 })
               }
             />
@@ -115,12 +121,24 @@ export function ServicePage({ project, name }: { project: string; name: string }
         </div>
         <div className="space-y-6">
           <Details s={s} nodeName={node?.hostname} />
-          <EnvEditor key={s.deploy.number} service={s} onSave={(env, count) =>
+          <EnvEditor key={`v${s.deploy.number}`} service={s} onSave={(vars, count) =>
             setAction({
-              title: 'Save environment variables?',
-              body: <>{count} change{count === 1 ? '' : 's'}. Slipway deploys them as deploy #{s.deploy.number + 1}, health-checked; if it fails, the service rolls back.</>,
+              title: 'Save variables?',
+              body: <>{count} change{count === 1 ? '' : 's'}. Slipway deploys them as deploy #{s.deploy.number + 1}, health-checked, with the services that refer to them; if it fails, the service rolls back.</>,
               confirm: 'Save and deploy',
-              run: async () => void (await api.setEnv(project, name, env)),
+              run: async () => void (await api.setEnv(project, env, name, { env: vars })),
+            })
+          } />
+          <Secrets key={`s${s.deploy.number}`} service={s} onSave={(secrets, count, moved) =>
+            setAction({
+              title: 'Save secrets?',
+              body: <>{count} change{count === 1 ? '' : 's'}. Slipway never shows a secret's value again, and never copies it into another environment or a preview. The change deploys as deploy #{s.deploy.number + 1}.</>,
+              confirm: 'Save and deploy',
+              run: async () => {
+                const vars = { ...(s.spec.env ?? {}) }
+                for (const k of moved) delete vars[k]
+                await api.setEnv(project, env, name, moved.length ? { env: vars, secrets } : { secrets })
+              },
             })
           } />
         </div>
@@ -219,8 +237,8 @@ function BuildList({ builds, selected, onSelect }: { builds: Build[]; selected: 
   )
 }
 
-function BuildLog({ project, name, number }: { project: string; name: string; number: number }) {
-  const { data, error } = useResource(() => api.build(project, name, number), [project, name, number])
+function BuildLog({ project, env, name, number }: { project: string; env: string; name: string; number: number }) {
+  const { data, error } = useResource(() => api.build(project, env, name, number), [project, env, name, number])
   const ref = useRef<HTMLPreElement>(null)
   const follow = useRef(true)
   useEffect(() => {
@@ -294,7 +312,7 @@ function EnvEditor({ service, onSave }: { service: Service; onSave: (env: Record
 
   return (
     <Card
-      title="Environment"
+      title="Variables"
       actions={rows.length > 0 && (
         <Button variant="ghost" className="px-2 py-0.5 text-xs" onClick={() => setReveal((v) => !v)}>{reveal ? 'Hide values' : 'Show values'}</Button>
       )}
@@ -313,6 +331,10 @@ function EnvEditor({ service, onSave }: { service: Service; onSave: (env: Record
           </div>
         ))}
         {(duplicate || invalid) && <p className="text-xs text-rose-300">{duplicate ? `${duplicate} is listed twice.` : `${invalid}: a name cannot contain =.`}</p>}
+        <p className="text-xs text-zinc-500">
+          Refer to another service's variable as <Code>{'${{db.PASSWORD}}'}</Code>, or to where it runs as{' '}
+          <Code>{'${{db.SLIPWAY_PRIVATE_HOST}}'}</Code>.
+        </p>
         <div className="flex justify-between pt-2">
           <Button variant="ghost" className="px-2 text-xs" onClick={() => setRows((rs) => [...rs, { id: nextId.current++, key: '', value: '' }])}>+ Add variable</Button>
           <Button variant="primary" className="text-xs" disabled={changes === 0 || !!duplicate || !!invalid} onClick={() => onSave(env, changes)}>
@@ -324,12 +346,72 @@ function EnvEditor({ service, onSave }: { service: Service; onSave: (env: Record
   )
 }
 
+type SecretRow = { id: number; key: string; value: string }
+
+// Secrets lists a service's secrets by name, and sets or removes them. Their
+// values never come back from slipd.
+function Secrets({ service, onSave }: { service: Service; onSave: (secrets: Record<string, string | null>, changes: number, moved: string[]) => void }) {
+  const existing = service.secret_keys ?? []
+  const [removed, setRemoved] = useState<Set<string>>(new Set())
+  const [rows, setRows] = useState<SecretRow[]>([])
+  const nextId = useRef(0)
+  const change: Record<string, string | null> = {}
+  for (const k of removed) change[k] = null
+  for (const r of rows) if (r.key.trim() && r.value) change[r.key.trim()] = r.value
+  const keys = rows.map((r) => r.key.trim()).filter(Boolean)
+  // A plain variable of the same name moves to the secrets, in the same deploy.
+  const moved = keys.filter((k) => k in (service.spec.env ?? {}))
+  const invalid = keys.find((k) => k.includes('=') || k.startsWith('SLIPWAY_'))
+  const changes = Object.keys(change).length
+  const update = (id: number, patch: Partial<SecretRow>) => setRows((rs) => rs.map((r) => (r.id === id ? { ...r, ...patch } : r)))
+  return (
+    <Card title="Secrets">
+      <div className="space-y-2 p-4">
+        {existing.length === 0 && rows.length === 0 && (
+          <p className="text-sm text-zinc-500">No secrets. Keep passwords and keys here: copies of this environment and previews never get them.</p>
+        )}
+        {existing.map((k) => (
+          <div key={k} className="flex items-center gap-2">
+            <span className={`w-2/5 min-w-0 truncate font-mono text-xs ${removed.has(k) ? 'text-zinc-600 line-through' : 'text-zinc-100'}`}>{k}</span>
+            <span className="flex-1 font-mono text-xs text-zinc-500">{removed.has(k) ? 'removed on save' : '••••••••'}</span>
+            <Button variant="ghost" className="px-2 py-0.5 text-xs" onClick={() => setRemoved((s) => {
+              const next = new Set(s)
+              if (next.has(k)) next.delete(k)
+              else next.add(k)
+              return next
+            })}>{removed.has(k) ? 'Keep' : 'Remove'}</Button>
+          </div>
+        ))}
+        {rows.map((r) => (
+          <div key={r.id} className="flex gap-2">
+            <input aria-label="Secret name" value={r.key} placeholder="NAME" spellCheck={false} onChange={(e) => update(r.id, { key: e.target.value })}
+              className="w-2/5 min-w-0 rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1 font-mono text-xs text-zinc-100 focus:border-sky-500 focus:outline-none" />
+            <input aria-label={`Value of ${r.key || 'secret'}`} value={r.value} placeholder={existing.includes(r.key.trim()) ? 'new value' : 'value'}
+              spellCheck={false} type="password" autoComplete="new-password" onChange={(e) => update(r.id, { value: e.target.value })}
+              className="min-w-0 flex-1 rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1 font-mono text-xs text-zinc-100 focus:border-sky-500 focus:outline-none" />
+            <Button variant="ghost" className="px-2 py-0.5" aria-label={`Remove ${r.key || 'secret'}`}
+              onClick={() => setRows((rs) => rs.filter((x) => x.id !== r.id))}>×</Button>
+          </div>
+        ))}
+        {moved.length > 0 && <p className="text-xs text-zinc-400">{moved.join(', ')} {moved.length === 1 ? 'moves' : 'move'} from the variables to the secrets.</p>}
+        {invalid && <p className="text-xs text-rose-300">{invalid}: names cannot contain = or start with SLIPWAY_.</p>}
+        <div className="flex justify-between pt-2">
+          <Button variant="ghost" className="px-2 text-xs" onClick={() => setRows((rs) => [...rs, { id: nextId.current++, key: '', value: '' }])}>+ Set secret</Button>
+          <Button variant="primary" className="text-xs" disabled={changes === 0 || !!invalid} onClick={() => onSave(change, changes, moved)}>
+            Save{changes ? ` ${changes} change${changes === 1 ? '' : 's'}` : ''}
+          </Button>
+        </div>
+      </div>
+    </Card>
+  )
+}
+
 // PreviewBanner says a service belongs to a pull request's preview.
-function PreviewBanner({ preview: p }: { preview: Preview }) {
+function PreviewBanner({ preview: p, base }: { preview: Preview; base: string }) {
   return (
     <div role="note" className="rounded-xl border border-violet-900 bg-violet-950/30 px-5 py-3 text-sm text-violet-100">
       <div>
-        Preview of <Link to="/" className="font-medium underline-offset-2 hover:underline">{p.parent}</Link> for{' '}
+        Preview of <Link to="/" className="font-medium underline-offset-2 hover:underline">{p.project}</Link>'s {base} for{' '}
         {p.url ? (
           <a href={p.url} target="_blank" rel="noreferrer" className="font-medium underline-offset-2 hover:underline">pull request #{p.pr} ↗</a>
         ) : (
@@ -340,7 +422,7 @@ function PreviewBanner({ preview: p }: { preview: Preview }) {
       <div className="mt-1 text-violet-300">
         Built from <Code>{p.branch}</Code> at <Code>{shortCommit(p.commit)}</Code>. It is removed when the pull request
         closes, or <Time iso={p.expires_at} /> without a push. Each push replaces changes made here, and its volumes
-        start empty and are thrown away. Environment variables not overridden for previews are production's.
+        start empty and are thrown away. It has {base}'s variables, without its secrets.
       </div>
     </div>
   )

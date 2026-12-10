@@ -27,28 +27,29 @@ a masked copy of. The choices made with the user:
 
 ## Decision
 
-### A preview is a project
+### A preview is an environment
 
-A preview is an ordinary project with a link to the project it previews (its
-*parent*) and the pull request it is for. Its services are ordinary services,
-so everything that works for a service works for a preview's: placement,
-builds, health-gated deploys and rollback, domains, the service page, the
-palette, `slip ps`, live events. Nothing in the deploy path knows about
-previews.
+A preview is a temporary environment of the project (ADR-010) linked to the
+pull request it is for. Its services are ordinary services, so everything
+that works for a service works for a preview's: placement, builds,
+health-gated deploys and rollback, domains, the service page, the palette,
+`slip ps`, live events. Nothing in the deploy path knows about previews.
 
-The preview of pull request 12 of project `shop` is the project `shop-pr12`
-(the parent's name is cut short to keep it within 30 characters; if the name
-is taken, `-2`, `-3` and so on are added). People cannot create projects whose
-names end in `-pr<number>` or `-pr<number>-<number>`, so the names stay free
-for previews. A parent cannot be deleted while it has previews, and a preview
-cannot have previews of its own.
+The preview of pull request 12 of project `shop` is the environment `pr-12`
+of `shop` (if that name is taken, `pr-12-2` and so on). Its services run as
+`shop-pr-12-web` and so on. Previews copy a *base* environment, `production`
+unless the project's settings name another, such as `staging`. A project
+cannot be deleted while it has previews.
+
+*This ADR first made each preview a project of its own; ADR-010 replaced that
+before it was released.*
 
 ### Turning previews on
 
 Previews are off until turned on per project:
 
 ```sh
-slip previews enable --project shop --domain preview.example.com [--ttl 72h] [--max 5]
+slip previews enable --project shop --domain preview.example.com [--ttl 72h] [--max 5] [--base staging]
 slip previews env set --project shop DATABASE_URL=postgres://staging...
 ```
 
@@ -59,6 +60,7 @@ slip previews env set --project shop DATABASE_URL=postgres://staging...
   after the last push to its pull request.
 - `--max` (default 5, at most 50) caps how many previews the project has at
   once, so a busy repository cannot fill the servers.
+- `--base` (default `production`) is the environment previews copy.
 - The preview overrides apply to every service of every preview.
 
 `slip previews disable` removes all of the project's previews and turns them
@@ -89,7 +91,7 @@ preview is idempotent, so the second delivery changes nothing.
 ### What a preview contains
 
 Each time a preview is created or updated, Slipway copies every service of
-the parent as it is at that moment:
+the base environment as it is at that moment:
 
 - **Services built from the pull request's repository** get the pull
   request's branch as their source and build its head commit. Until the first
@@ -97,8 +99,8 @@ the parent as it is at that moment:
 - **Every other service** runs the parent's current image. A service built
   from another repository is copied as an image, so it does not build.
 - **Domains:** a service with a domain gets one preview host,
-  `<service>-<preview project>.<preview domain>`, such as
-  `web-shop-pr12.preview.example.com`, on the port of its first domain.
+  `<service>-<project>-<preview>.<preview domain>`, such as
+  `web-shop-pr-12.preview.example.com`, on the port of its first domain.
 - **Host ports are dropped.** They would clash with production's on the same
   server. Previews are reached through their domains.
 - **Volumes start empty** and are thrown away with the preview: the agent
@@ -109,35 +111,39 @@ the parent as it is at that moment:
 
 Environment variables are built in this order:
 
-1. The parent service's variables.
-2. Every mention of a parent service's name on the node network
-   (`shop-api`) becomes the preview's (`shop-pr12-api`), and every production
-   domain of the project (`api.shop.com`) becomes its preview host. A
-   frontend's `API_URL` therefore points at the preview's API, not
-   production's. Only whole names are replaced.
-3. The project's preview overrides.
-4. `SLIPWAY_PREVIEW=true`, `SLIPWAY_PREVIEW_PR` (the pull request number) and,
-   for a service with a domain, `SLIPWAY_PREVIEW_URL`.
+1. The base service's variables, **without its secrets** (ADR-010).
+   References such as `${{db.SLIPWAY_PRIVATE_HOST}}` stay references, so they
+   resolve to the preview's own services.
+2. As a safety net for values written before references existed, every
+   literal mention of a base service's name on the node network (`shop-api`)
+   becomes the preview's (`shop-pr-12-api`), and every domain of the base
+   environment (`api.shop.com`) becomes its preview host. Only whole names are
+   replaced.
+3. The project's preview overrides, which may contain references too.
+4. `SLIPWAY_PREVIEW=true` and `SLIPWAY_PREVIEW_PR` (the pull request number),
+   next to the variables every service gets, such as `SLIPWAY_PUBLIC_URL`.
 
-Anything not overridden, such as a database URL, still points where
-production's does. The CLI and the dashboard say so where previews are turned
-on.
+A reference that cannot resolve in the preview, usually to a secret that was
+not copied, becomes empty, and the pull request comment says which. Anything
+neither a reference, a secret nor overridden, such as an external database
+URL, still points where the base's does. The CLI and the dashboard say so
+where previews are turned on.
 
-A change to the parent reaches its previews on the pull request's next push.
+A change to the base environment reaches previews on the pull request's next
+push.
 
 ### Lifetime
 
 A preview's expiry is its last update plus the project's TTL. slipd checks
 once a minute and removes expired previews; a later push to the pull request
 makes it again. Removing a preview deletes its services (the agents remove
-their containers and volumes), the preview's record and its project, in one
-transaction.
+their containers and volumes) and its environment, in one transaction.
 
 ### Telling GitHub
 
 Preview builds and deploys set commit statuses on the pull request's commits,
 as any build does (ADR-007), under the preview's own context
-(`slipway/shop-pr12/web`). When the service has a git token, Slipway also
+(`slipway/shop/pr-12/web`). When the service has a git token, Slipway also
 posts one comment on the pull request listing the preview's URLs and expiry,
 edits it when the preview is updated, and edits it again when the preview is
 removed. The token then needs write access to pull requests.
@@ -162,9 +168,10 @@ removed. The token then needs write access to pull requests.
 
 ## Alternatives considered
 
-- **Preview services inside the parent project**, marked with the pull
-  request. Every list, name check and network alias would need to tell them
-  apart. A project per preview gets all of that for free.
+- **A project per preview** (this ADR's first version). It reused everything,
+  but reserved project names, linked projects to each other and needed
+  name rewriting to point copies at each other. Environments (ADR-010) give
+  the same reuse without those.
 - **Previewing a single service.** Lighter, but a frontend preview would talk
   to production's API, which is rarely what a reviewer wants.
 - **Copying no environment variables.** Safest for production's data, but

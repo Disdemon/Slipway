@@ -303,7 +303,7 @@ func TestServicesFlowToAgentAndStatusFlowsBack(t *testing.T) {
 	waitForGeneration(t, a, 1)
 
 	spec := workload.Spec{Name: "web", Image: "nginx:1.27", Env: map[string]string{"MODE": "prod"}}
-	svc, err := c.cp.PutService(context.Background(), "default", spec, state.ServiceOptions{
+	svc, err := c.cp.PutService(context.Background(), "default", "", spec, state.ServiceOptions{
 		Domains: []state.Domain{{Host: "web.example.com", Port: 8080}},
 	})
 	if err != nil {
@@ -333,7 +333,7 @@ func TestServicesFlowToAgentAndStatusFlowsBack(t *testing.T) {
 	}}, Proxy: &agentv1.ProxyStatus{State: agentv1.WorkloadState_WORKLOAD_STATE_RUNNING}})
 	deadline := time.Now().Add(10 * time.Second)
 	for {
-		services, err := c.cp.ListServices(context.Background(), "default")
+		services, err := c.cp.ListServices(context.Background(), "default", "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -353,13 +353,13 @@ func TestServicesFlowToAgentAndStatusFlowsBack(t *testing.T) {
 	}
 
 	// Invalid services are refused by the control plane.
-	_, err = c.cp.PutService(context.Background(), "default", workload.Spec{Name: "Bad Name", Image: "x"}, state.ServiceOptions{})
+	_, err = c.cp.PutService(context.Background(), "default", "", workload.Spec{Name: "Bad Name", Image: "x"}, state.ServiceOptions{})
 	if !errors.Is(err, controlplane.ErrInvalidArgument) {
 		t.Fatalf("invalid service: err = %v", err)
 	}
 
 	// Deleting the service empties the node's desired state.
-	if err := c.cp.DeleteService(context.Background(), "default", "web"); err != nil {
+	if err := c.cp.DeleteService(context.Background(), "default", "", "web"); err != nil {
 		t.Fatal(err)
 	}
 	waitForGeneration(t, a, c.generation(t, id.NodeID))
@@ -413,7 +413,7 @@ func TestFailedDeployRollsBack(t *testing.T) {
 
 	put := func(image string) controlplane.ServiceView {
 		t.Helper()
-		svc, err := c.cp.PutService(bg, "default", workload.Spec{Name: "web", Image: image}, state.ServiceOptions{})
+		svc, err := c.cp.PutService(bg, "default", "", workload.Spec{Name: "web", Image: image}, state.ServiceOptions{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -431,7 +431,7 @@ func TestFailedDeployRollsBack(t *testing.T) {
 		t.Helper()
 		deadline := time.Now().Add(10 * time.Second)
 		for {
-			ds, err := c.cp.ListDeploys(bg, "default", "web")
+			ds, err := c.cp.ListDeploys(bg, "default", "", "web")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -470,7 +470,7 @@ func TestFailedDeployRollsBack(t *testing.T) {
 	waitDeploy(3, state.DeploySucceeded)
 
 	// Rolling back by hand needs an earlier deploy that succeeded.
-	if _, err := c.cp.Rollback(bg, "default", "web", 2); !errors.Is(err, controlplane.ErrInvalidArgument) {
+	if _, err := c.cp.Rollback(bg, "default", "", "web", 2); !errors.Is(err, controlplane.ErrInvalidArgument) {
 		t.Fatalf("rollback to a failed deploy: %v", err)
 	}
 }

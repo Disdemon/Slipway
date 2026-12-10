@@ -11,7 +11,7 @@ import (
 
 func deployNumbers(t *testing.T, s *PostgresStore, name string) []string {
 	t.Helper()
-	ds, err := s.ListDeploys(ctx, "default", name, 100)
+	ds, err := s.ListDeploys(ctx, "default", "", name, 100)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,21 +58,17 @@ func TestDeploysAndAutomaticRollback(t *testing.T) {
 		t.Fatalf("still pending: %+v", pending)
 	}
 
-	// The same spec, or new domains, is not a deploy.
+	// The same spec is not a deploy.
 	if svc, _ = put(t, s, "default", spec("app:1"), ""); svc.Deploy.Number != 1 {
 		t.Fatalf("unchanged spec made deploy %d", svc.Deploy.Number)
-	}
-	svc, _, err = s.PutService(ctx, "default", spec("app:1"), ServiceOptions{Domains: []Domain{{Host: "app.example.com"}}}, t0)
-	if err != nil || svc.Deploy.Number != 1 {
-		t.Fatalf("domain change: deploy %d, %v", svc.Deploy.Number, err)
 	}
 
 	// A newer deploy supersedes one still pending.
 	withDomain := ServiceOptions{Domains: []Domain{{Host: "app.example.com"}}}
-	if _, _, err := s.PutService(ctx, "default", spec("app:2"), withDomain, t0); err != nil {
+	if _, _, err := s.PutService(ctx, "default", "", spec("app:2"), withDomain, t0); err != nil {
 		t.Fatal(err)
 	}
-	svc, _, err = s.PutService(ctx, "default", spec("app:3"), withDomain, t0)
+	svc, _, err = s.PutService(ctx, "default", "", spec("app:3"), withDomain, t0)
 	if err != nil || svc.Deploy.Number != 3 {
 		t.Fatalf("deploy = %+v", svc.Deploy)
 	}
@@ -94,7 +90,7 @@ func TestDeploysAndAutomaticRollback(t *testing.T) {
 	if got := deployNumbers(t, s, "web"); !slices.Equal(got, want) {
 		t.Fatalf("history = %q\nwant %q", got, want)
 	}
-	ds, _ := s.ListDeploys(ctx, "default", "web", 10)
+	ds, _ := s.ListDeploys(ctx, "default", "", "web", 10)
 	if ds[1].Message != "health check did not pass" || ds[1].FinishedAt == nil {
 		t.Fatalf("failed deploy = %+v", ds[1])
 	}
@@ -110,6 +106,24 @@ func TestDeploysAndAutomaticRollback(t *testing.T) {
 	put(t, s, "default", spec("app:6"), "")
 	if out := finish(t, s, svc, 5, DeployFailed, "x"); out.Settled {
 		t.Fatal("a superseded deploy was settled")
+	}
+}
+
+// A first domain is a deploy, since it changes SLIPWAY_PUBLIC_URL; more
+// domains, and the pin, are not.
+func TestDomainDeploys(t *testing.T) {
+	s := openStore(t)
+	enroll(t, s, "n1", t0)
+	spec := workload.Spec{Name: "web", Image: "app:1"}
+	put(t, s, "default", spec, "")
+	svc, _, err := s.PutService(ctx, "default", "", spec, ServiceOptions{Domains: []Domain{{Host: "app.example.com"}}}, t0)
+	if err != nil || svc.Deploy.Number != 2 || svc.Workload().Env[VarPublicURL] != "https://app.example.com" {
+		t.Fatalf("first domain: deploy %d, %v", svc.Deploy.Number, err)
+	}
+	svc, _, err = s.PutService(ctx, "default", "", spec,
+		ServiceOptions{Domains: []Domain{{Host: "app.example.com"}, {Host: "www.example.com"}}, PinnedNode: "n1"}, t0)
+	if err != nil || svc.Deploy.Number != 2 || len(svc.Domains) != 2 {
+		t.Fatalf("second domain: deploy %d, %v", svc.Deploy.Number, err)
 	}
 }
 
@@ -135,12 +149,12 @@ func TestManualRollback(t *testing.T) {
 	enroll(t, s, "n1", t0)
 	spec := func(image string) workload.Spec { return workload.Spec{Name: "web", Image: image} }
 
-	if _, _, err := s.Rollback(ctx, "default", "web", 0, t0); !errors.Is(err, ErrNotFound) {
+	if _, _, err := s.Rollback(ctx, "default", "", "web", 0, t0); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("missing service: %v", err)
 	}
 	svc, _ := put(t, s, "default", spec("app:1"), "")
 	finish(t, s, svc, 1, DeploySucceeded, "")
-	if _, _, err := s.Rollback(ctx, "default", "web", 0, t0); !errors.Is(err, ErrInvalid) {
+	if _, _, err := s.Rollback(ctx, "default", "", "web", 0, t0); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("nothing to roll back to: %v", err)
 	}
 	put(t, s, "default", spec("app:2"), "")
@@ -150,26 +164,26 @@ func TestManualRollback(t *testing.T) {
 	finish(t, s, svc, 4, DeploySucceeded, "")
 
 	// Without --to: the newest succeeded deploy before the latest one.
-	rolled, change, err := s.Rollback(ctx, "default", "web", 0, t0.Add(time.Minute))
+	rolled, change, err := s.Rollback(ctx, "default", "", "web", 0, t0.Add(time.Minute))
 	if err != nil || rolled.Spec.Image != "app:2" || rolled.Deploy.Number != 5 || rolled.Deploy.RollbackOf != 2 ||
 		rolled.Deploy.Automatic || len(change.Nodes) != 1 {
 		t.Fatalf("rollback = %+v, %+v, %v", rolled.Deploy, change, err)
 	}
 	finish(t, s, svc, 5, DeploySucceeded, "")
-	rolled, _, err = s.Rollback(ctx, "default", "web", 1, t0)
+	rolled, _, err = s.Rollback(ctx, "default", "", "web", 1, t0)
 	if err != nil || rolled.Spec.Image != "app:1" || rolled.Deploy.RollbackOf != 1 {
 		t.Fatalf("rollback to 1 = %+v, %v", rolled, err)
 	}
-	if _, _, err := s.Rollback(ctx, "default", "web", 3, t0); !errors.Is(err, ErrInvalid) {
+	if _, _, err := s.Rollback(ctx, "default", "", "web", 3, t0); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("rollback to a failed deploy: %v", err)
 	}
-	if _, _, err := s.Rollback(ctx, "default", "web", 99, t0); !errors.Is(err, ErrNotFound) {
+	if _, _, err := s.Rollback(ctx, "default", "", "web", 99, t0); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("rollback to a missing deploy: %v", err)
 	}
-	if _, err := s.ListDeploys(ctx, "default", "nope", 10); !errors.Is(err, ErrNotFound) {
+	if _, err := s.ListDeploys(ctx, "default", "", "nope", 10); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("list for a missing service: %v", err)
 	}
-	if ds, _ := s.ListDeploys(ctx, "default", "web", 2); len(ds) != 2 || ds[0].Number != 6 {
+	if ds, _ := s.ListDeploys(ctx, "default", "", "web", 2); len(ds) != 2 || ds[0].Number != 6 {
 		t.Fatalf("limit: %+v", ds)
 	}
 }

@@ -1,0 +1,366 @@
+package state
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"maps"
+	"regexp"
+	"slices"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/Disdemon/Slipway/internal/workload"
+)
+
+// Environments. See docs/adr/0010-environments-and-variables.md.
+
+// DefaultEnvironment is the environment every project has, and where a
+// service goes when none is named.
+const DefaultEnvironment = "production"
+
+// Environment is one copy of a project's services.
+type Environment struct {
+	Name      string    `json:"name"`
+	CreatedAt time.Time `json:"created_at"`
+	// Preview is set for a pull request's preview.
+	Preview *Preview `json:"preview,omitempty"`
+}
+
+// EnvironmentCopy is what making an environment did.
+type EnvironmentCopy struct {
+	Environment Environment
+	// Services are its services; Build those to build from git.
+	Services []Service
+	Build    []Service
+	// Notes say what was left out or could not resolve.
+	Notes  []string
+	Change Change
+}
+
+// EnvChange changes a service's variables.
+type EnvChange struct {
+	// Env replaces the plain variables; nil keeps them.
+	Env map[string]string
+	// Secrets sets the secrets named, or removes those whose value is nil.
+	// Secrets not named are kept.
+	Secrets map[string]*string
+}
+
+var (
+	environmentNameRe     = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,18}[a-z0-9])?$`)
+	reservedEnvironmentRe = regexp.MustCompile(`^pr-[0-9]+(-[0-9]+)?$`)
+)
+
+// ValidEnvironmentName reports whether name can name an environment: a DNS
+// label of at most 20 characters.
+func ValidEnvironmentName(name string) bool { return environmentNameRe.MatchString(name) }
+
+// environmentName is env, or the default environment if env is empty.
+func environmentName(env string) string {
+	if env == "" {
+		return DefaultEnvironment
+	}
+	return env
+}
+
+// environmentPrefix starts the names of an environment's workloads and
+// volumes: the project in production, project-environment elsewhere.
+func environmentPrefix(project, env string) string {
+	if environmentName(env) == DefaultEnvironment {
+		return project
+	}
+	return project + "-" + env
+}
+
+func scopeLabel(project, env string) string { return project + "/" + environmentName(env) }
+
+// envRow is an environment as stored.
+type envRow struct {
+	id, projectID string
+	preview       bool
+}
+
+// lookupEnvironment finds an environment of a project.
+func lookupEnvironment(ctx context.Context, q querier, project, env string) (envRow, error) {
+	env = environmentName(env)
+	var e envRow
+	var id *string
+	err := q.QueryRow(ctx,
+		`SELECT e.id, p.id, EXISTS (SELECT 1 FROM previews pv WHERE pv.environment_id = e.id)
+		 FROM projects p LEFT JOIN environments e ON e.project_id = p.id AND e.name = $2
+		 WHERE p.name = $1`, project, env).Scan(&id, &e.projectID, &e.preview)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return e, kindError(ErrNotFound, fmt.Errorf("project %s does not exist", project))
+	case err != nil:
+		return e, err
+	case id == nil:
+		return e, kindError(ErrNotFound, fmt.Errorf("project %s has no environment %s", project, env))
+	}
+	e.id = *id
+	return e, nil
+}
+
+// listEnvironments returns the environments of every project by project
+// name, production first, with their previews.
+func listEnvironments(ctx context.Context, q querier) (map[string][]Environment, error) {
+	rows, err := q.Query(ctx,
+		`SELECT p.name, e.name, e.created_at FROM environments e JOIN projects p ON p.id = e.project_id
+		 ORDER BY p.name, e.name <> 'production', e.created_at, e.name`)
+	if err != nil {
+		return nil, err
+	}
+	type row struct {
+		project string
+		env     Environment
+	}
+	all, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (row, error) {
+		var x row
+		err := r.Scan(&x.project, &x.env.Name, &x.env.CreatedAt)
+		return x, err
+	})
+	if err != nil {
+		return nil, err
+	}
+	previews, err := listPreviews(ctx, q, "")
+	if err != nil {
+		return nil, err
+	}
+	byEnv := map[string]*Preview{}
+	for i := range previews {
+		byEnv[previews[i].Project+"/"+previews[i].Environment] = &previews[i]
+	}
+	out := map[string][]Environment{}
+	for _, x := range all {
+		x.env.Preview = byEnv[x.project+"/"+x.env.Name]
+		out[x.project] = append(out[x.project], x.env)
+	}
+	return out, nil
+}
+
+// CreateEnvironment implements Store.
+func (s *PostgresStore) CreateEnvironment(ctx context.Context, project, name, from string, now time.Time) (EnvironmentCopy, error) {
+	var out EnvironmentCopy
+	switch {
+	case !ValidEnvironmentName(name):
+		return out, kindError(ErrInvalid, fmt.Errorf("environment name %q must be lowercase letters, digits and dashes, at most 20 characters", name))
+	case reservedEnvironmentRe.MatchString(name):
+		return out, kindError(ErrInvalid, fmt.Errorf("environment name %q is kept for previews: names like pr-<number> are", name))
+	}
+	err := s.placementTx(ctx, func(tx pgx.Tx) error {
+		out = EnvironmentCopy{}
+		var source envRow
+		if from != "" {
+			var err error
+			if source, err = lookupEnvironment(ctx, tx, project, from); err != nil {
+				return err
+			}
+			if source.preview {
+				return kindError(ErrInvalid, fmt.Errorf("%s is a preview; copy a lasting environment instead", from))
+			}
+		}
+		projectID, err := projectIDOf(ctx, tx, project)
+		if err != nil {
+			return err
+		}
+		if _, err := insertEnvironment(ctx, tx, projectID, name, now); err != nil {
+			if isUniqueViolation(err) {
+				return kindError(ErrConflict, fmt.Errorf("project %s already has an environment %s", project, name))
+			}
+			return err
+		}
+		out.Environment = Environment{Name: name, CreatedAt: now}
+		if from == "" {
+			return nil
+		}
+		base, err := listServices(ctx, tx, "s.environment_id = $1", source.id)
+		if err != nil {
+			return err
+		}
+		// Literal names of the source's services, such as shop-db in a
+		// DATABASE_URL, move to the copy's, as in previews: a copy never
+		// talks to the source's services by accident.
+		names := map[string]string{}
+		for _, b := range base {
+			names[b.WorkloadName()] = environmentPrefix(project, name) + "-" + b.Name
+		}
+		var items []copyItem
+		for _, b := range base {
+			spec := copySpec(b.Spec)
+			for k, v := range spec.Env {
+				spec.Env[k] = rewriteNames(v, names)
+			}
+			var settings serviceSettings
+			if b.Git != nil {
+				g := *b.Git
+				settings.git = &g
+				spec.Image = ""
+			}
+			items = append(items, copyItem{from: b, spec: spec, settings: settings, build: b.Git != nil})
+		}
+		res, err := copyServices(ctx, tx, project, name, items, now, "", fmt.Sprintf("copied from %s", from))
+		if err != nil {
+			return err
+		}
+		out.Services, out.Build, out.Notes, out.Change = res.services, res.build, res.notes, res.change
+		for _, b := range base {
+			if len(b.Secrets) > 0 {
+				out.Notes = append(out.Notes, fmt.Sprintf("%s's secrets (%s) are not copied; set them with slip env set --secret",
+					b.Name, joinKeys(b.Secrets)))
+			}
+			if len(b.Domains) > 0 {
+				out.Notes = append(out.Notes, fmt.Sprintf("%s's domains are not copied; a domain belongs to one service", b.Name))
+			}
+		}
+		return nil
+	})
+	return out, err
+}
+
+func joinKeys(m map[string]string) string {
+	keys := sortedKeys(m)
+	out := ""
+	for i, k := range keys {
+		if i > 0 {
+			out += ", "
+		}
+		out += k
+	}
+	return out
+}
+
+func projectIDOf(ctx context.Context, q querier, project string) (string, error) {
+	var id string
+	err := q.QueryRow(ctx, "SELECT id FROM projects WHERE name = $1", project).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", kindError(ErrNotFound, fmt.Errorf("project %s does not exist", project))
+	}
+	return id, err
+}
+
+func insertEnvironment(ctx context.Context, q querier, projectID, name string, now time.Time) (string, error) {
+	id := newID("env")
+	_, err := q.Exec(ctx, "INSERT INTO environments (id, project_id, name, created_at) VALUES ($1, $2, $3, $4)",
+		id, projectID, name, now)
+	return id, err
+}
+
+// copySpec is a service's spec for a copy: host ports dropped, the rest
+// cloned.
+func copySpec(src workload.Spec) workload.Spec {
+	spec := src
+	spec.Ports = nil
+	spec.Env = maps.Clone(src.Env)
+	spec.Volumes = slices.Clone(src.Volumes)
+	spec.Command = slices.Clone(src.Command)
+	if src.Health != nil {
+		h := *src.Health
+		spec.Health = &h
+	}
+	return spec
+}
+
+// copyItem is one service to write into a copied environment.
+type copyItem struct {
+	from     Service
+	spec     workload.Spec
+	settings serviceSettings
+	// build is true when it builds from git and needs a build.
+	build bool
+}
+
+type copyResult struct {
+	services, build []Service
+	notes           []string
+	change          Change
+}
+
+// copyServices writes services into an environment, resolving their
+// variables together, leniently: a reference that cannot resolve becomes
+// empty and a note says so. Services that build from git keep the source's
+// token, and are to be built unless their last build is of commit.
+func copyServices(ctx context.Context, tx pgx.Tx, project, env string, items []copyItem, now time.Time, commit, message string) (copyResult, error) {
+	var out copyResult
+	planned := make([]Service, len(items))
+	for i, it := range items {
+		planned[i] = Service{Project: project, Environment: env, Name: it.spec.Name, Spec: it.spec,
+			Domains: it.settings.domains, Git: it.settings.git}
+	}
+	resolved, notes, err := resolveVariables(scopeLabel(project, env), planned, false)
+	if err != nil {
+		return out, err
+	}
+	out.notes = notes
+	var nodes []string
+	for _, it := range items {
+		it.settings.secrets = map[string]string{}
+		svc, change, err := putServiceTx(ctx, tx, project, env, it.spec, it.settings, now,
+			deployMeta{message: message, resolved: resolved[it.spec.Name]})
+		if err != nil {
+			return out, fmt.Errorf("%s: %w", it.spec.Name, err)
+		}
+		nodes = append(nodes, change.Nodes...)
+		if it.build {
+			// Builds need the source's token for a private repository.
+			if err := tx.QueryRow(ctx,
+				`UPDATE services SET git_token = (SELECT git_token FROM services WHERE id = $2)
+				 WHERE id = $1 RETURNING git_token IS NOT NULL`, svc.ID, it.from.ID).Scan(&svc.GitTokenSet); err != nil {
+				return out, err
+			}
+			if err := setGitSecrets(ctx, tx, &svc, nil); err != nil {
+				return out, err
+			}
+			if commit == "" || svc.Build.Commit != commit {
+				out.build = append(out.build, svc)
+			}
+		}
+		out.services = append(out.services, svc)
+	}
+	slices.Sort(nodes)
+	out.change.Nodes = slices.Compact(nodes)
+	return out, nil
+}
+
+// DeleteEnvironment implements Store.
+func (s *PostgresStore) DeleteEnvironment(ctx context.Context, project, name string) (Environment, Change, error) {
+	var out Environment
+	var change Change
+	if environmentName(name) == DefaultEnvironment {
+		return out, change, kindError(ErrInvalid, fmt.Errorf("production cannot be removed; remove the project instead"))
+	}
+	err := s.placementTx(ctx, func(tx pgx.Tx) error {
+		e, err := lookupEnvironment(ctx, tx, project, name)
+		if err != nil {
+			return err
+		}
+		out = Environment{Name: name}
+		if e.preview {
+			p, err := scanPreview(tx.QueryRow(ctx, previewSelect+" WHERE pv.environment_id = $1 FOR UPDATE OF pv", e.id))
+			if err != nil {
+				return err
+			}
+			out.Preview = &p
+		}
+		if err := tx.QueryRow(ctx, "SELECT created_at FROM environments WHERE id = $1", e.id).Scan(&out.CreatedAt); err != nil {
+			return err
+		}
+		rows, err := tx.Query(ctx, "DELETE FROM services WHERE environment_id = $1 RETURNING coalesce(node_id, '')", e.id)
+		if err != nil {
+			return err
+		}
+		nodes, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			return err
+		}
+		nodes = slices.DeleteFunc(nodes, func(n string) bool { return n == "" })
+		slices.Sort(nodes)
+		change.Nodes = slices.Compact(nodes)
+		if _, err := tx.Exec(ctx, "DELETE FROM environments WHERE id = $1", e.id); err != nil {
+			return err
+		}
+		return bumpNodes(ctx, tx, change.Nodes)
+	})
+	return out, change, err
+}

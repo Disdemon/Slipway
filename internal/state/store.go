@@ -3,6 +3,7 @@ package state
 import (
 	"context"
 	"errors"
+	"maps"
 	"regexp"
 	"time"
 
@@ -55,15 +56,15 @@ type JoinToken struct {
 	UsesLeft   int
 }
 
-// Project groups services.
+// Project groups services, in environments.
 type Project struct {
 	ID        string    `json:"id"`
 	Name      string    `json:"name"`
 	CreatedAt time.Time `json:"created_at"`
+	// Environments are the project's environments, production first.
+	Environments []Environment `json:"environments"`
 	// Previews is set when the project's pull requests get previews.
 	Previews *PreviewSettings `json:"previews,omitempty"`
-	// Preview is set when the project is itself a preview.
-	Preview *Preview `json:"preview,omitempty"`
 }
 
 // Service is a workload spec inside a project. See
@@ -71,7 +72,9 @@ type Project struct {
 type Service struct {
 	ID      string `json:"id"`
 	Project string `json:"project"`
-	Name    string `json:"name"`
+	// Environment is the environment the service belongs to.
+	Environment string `json:"environment"`
+	Name        string `json:"name"`
 	// Spec is the workload spec. Its Name is the service name.
 	Spec workload.Spec `json:"spec"`
 	// PinnedNode is the node the operator chose, or empty.
@@ -91,26 +94,54 @@ type Service struct {
 	Build BuildSummary `json:"build"`
 	// Preview is true for a service of a preview environment, whose
 	// volumes are thrown away with it.
-	Preview   bool      `json:"preview,omitempty"`
-	WasPlaced bool      `json:"-"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	Preview bool `json:"preview,omitempty"`
+	// SecretKeys names the service's secrets. Their values are never shown.
+	SecretKeys []string `json:"secret_keys,omitempty"`
+	// Secrets are the secret variables, kept out of the API.
+	Secrets map[string]string `json:"-"`
+	// Resolved are the variables the container gets: references resolved,
+	// secrets and Slipway's own added. Nil for a service not deployed since
+	// environments came in; it then runs with Spec.Env.
+	Resolved  map[string]string `json:"-"`
+	WasPlaced bool              `json:"-"`
+	CreatedAt time.Time         `json:"created_at"`
+	UpdatedAt time.Time         `json:"updated_at"`
 }
 
-// WorkloadName is the name the service runs under on its node.
-func (s Service) WorkloadName() string { return s.Project + "-" + s.Name }
+// WorkloadName is the name the service runs under on its node:
+// <project>-<service> in production, <project>-<environment>-<service>
+// elsewhere.
+func (s Service) WorkloadName() string {
+	return environmentPrefix(s.Project, s.Environment) + "-" + s.Name
+}
 
-// Workload is the spec the node runs: named after the project and service,
-// with volumes scoped to the project.
+// Workload is the spec the node runs: named after the project, environment
+// and service, with its variables resolved and its volumes scoped to the
+// environment.
 func (s Service) Workload() workload.Spec {
 	w := s.Spec
 	w.Name = s.WorkloadName()
+	if s.Resolved != nil {
+		w.Env = maps.Clone(s.Resolved)
+	}
 	w.Volumes = nil
+	prefix := environmentPrefix(s.Project, s.Environment)
 	for _, v := range s.Spec.Volumes {
-		v.Name = s.Project + "-" + v.Name
+		v.Name = prefix + "-" + v.Name
 		w.Volumes = append(w.Volumes, v)
 	}
 	return w
+}
+
+// Label names the service for people: project/service in production,
+// project/environment/service elsewhere.
+func (s Service) Label() string { return serviceLabel(s.Project, s.Environment, s.Name) }
+
+func serviceLabel(project, env, name string) string {
+	if environmentName(env) == DefaultEnvironment {
+		return project + "/" + name
+	}
+	return project + "/" + env + "/" + name
 }
 
 var (
@@ -121,10 +152,6 @@ var (
 // ValidProjectName reports whether name can name a project: a DNS label of
 // at most 30 characters.
 func ValidProjectName(name string) bool { return projectNameRe.MatchString(name) }
-
-// ReservedProjectName reports whether name is kept for previews: it ends in
-// -pr<number>, or -pr<number>-<number>.
-func ReservedProjectName(name string) bool { return reservedProjectName.MatchString(name) }
 
 // ValidServiceName reports whether name can name a service: a DNS label of
 // at most 32 characters, so project-service fits in 63.
@@ -178,49 +205,63 @@ type Store interface {
 	// NodeServices returns a node and the services placed on it.
 	NodeServices(ctx context.Context, id string) (Node, []Service, error)
 
+	// CreateProject makes a project with its production environment.
 	CreateProject(ctx context.Context, name string, now time.Time) (Project, error)
 	ListProjects(ctx context.Context) ([]Project, error)
 	// DeleteProject removes an empty project; ErrConflict if it has services
 	// or previews.
 	DeleteProject(ctx context.Context, name string) error
 
+	// CreateEnvironment makes an environment, empty or a copy of from.
+	CreateEnvironment(ctx context.Context, project, name, from string, now time.Time) (EnvironmentCopy, error)
+	// DeleteEnvironment removes an environment and its services; production
+	// cannot be removed. For a preview, the result's Preview is set.
+	DeleteEnvironment(ctx context.Context, project, name string) (Environment, Change, error)
+
 	// SetPreviewSettings turns previews on for a project, or off if settings
 	// is nil; turning them off fails with ErrConflict while it has some.
 	SetPreviewSettings(ctx context.Context, project string, settings *PreviewSettings) (Project, error)
 	// SyncPreview makes or updates a pull request's preview.
 	SyncPreview(ctx context.Context, req PreviewRequest, now time.Time) (PreviewSync, error)
-	// DeletePreview removes a preview and its services.
-	DeletePreview(ctx context.Context, project string) (Preview, Change, error)
-	// ListPreviews returns a project's previews, or all if parent is empty.
-	ListPreviews(ctx context.Context, parent string) ([]Preview, error)
-	// GetPreview returns the preview whose project is named project.
-	GetPreview(ctx context.Context, project string) (Preview, error)
+	// ListPreviews returns a project's previews, or all if project is empty.
+	ListPreviews(ctx context.Context, project string) ([]Preview, error)
+	// GetPreview returns the preview that is environment env of project.
+	GetPreview(ctx context.Context, project, env string) (Preview, error)
 	// PreviewByPR returns a pull request's preview; ErrNotFound if none.
-	PreviewByPR(ctx context.Context, parent, repository string, pr int) (Preview, error)
+	PreviewByPR(ctx context.Context, project, repository string, pr int) (Preview, error)
 	// ExpiredPreviews returns the previews that expired by now.
 	ExpiredPreviews(ctx context.Context, now time.Time) ([]Preview, error)
 	// SetPreviewComment records a preview's pull request comment.
-	SetPreviewComment(ctx context.Context, project string, id int64) error
+	SetPreviewComment(ctx context.Context, project, env string, id int64) error
+
+	// The methods below address a service by project, environment and name;
+	// an empty environment is production.
 
 	// PutService creates or replaces a service with its options and places
-	// it. The options replace the service's previous ones.
-	PutService(ctx context.Context, project string, spec workload.Spec, opts ServiceOptions, now time.Time) (Service, Change, error)
-	DeleteService(ctx context.Context, project, name string) (Change, error)
-	// ListServices lists a project's services, or all services if project
-	// is empty.
-	ListServices(ctx context.Context, project string) ([]Service, error)
+	// it. The options replace the service's previous ones; its secrets are
+	// kept.
+	PutService(ctx context.Context, project, env string, spec workload.Spec, opts ServiceOptions, now time.Time) (Service, Change, error)
+	// DeleteService removes a service; ErrConflict if others refer to it.
+	DeleteService(ctx context.Context, project, env, name string) (Change, error)
+	// ListServices lists the services of an environment of a project, of
+	// every environment if env is empty, or of every project if project is
+	// empty too.
+	ListServices(ctx context.Context, project, env string) ([]Service, error)
+	// ServicesForPush returns the services of a project, outside previews,
+	// that build a repository's branch.
+	ServicesForPush(ctx context.Context, project, repository, branch string) ([]Service, error)
 
 	// ListDeploys returns a service's deploys, newest first, at most limit.
-	ListDeploys(ctx context.Context, project, name string, limit int) ([]Deploy, error)
+	ListDeploys(ctx context.Context, project, env, name string, limit int) ([]Deploy, error)
 	// Rollback makes a new deploy with the spec of deploy to, or of the
 	// newest succeeded deploy before the latest one if to is 0.
-	Rollback(ctx context.Context, project, name string, to int, now time.Time) (Service, Change, error)
+	Rollback(ctx context.Context, project, env, name string, to int, now time.Time) (Service, Change, error)
 	// Redeploy makes a new deploy of a service's current spec, as a
 	// restart: fresh containers, health-checked.
-	Redeploy(ctx context.Context, project, name string, now time.Time) (Service, Change, error)
-	// SetEnv replaces a service's environment variables, keeping the rest
-	// of it, and deploys the change.
-	SetEnv(ctx context.Context, project, name string, env map[string]string, now time.Time) (Service, Change, error)
+	Redeploy(ctx context.Context, project, env, name string, now time.Time) (Service, Change, error)
+	// SetEnv changes a service's variables and secrets, keeping the rest of
+	// it, and deploys the change.
+	SetEnv(ctx context.Context, project, env, name string, change EnvChange, now time.Time) (Service, Change, error)
 	// PendingDeploys returns the services on a node whose latest deploy is
 	// pending.
 	PendingDeploys(ctx context.Context, nodeID string) ([]Service, error)
@@ -230,7 +271,7 @@ type Store interface {
 	FinishDeploy(ctx context.Context, serviceID string, number int, status DeployStatus, message string, now time.Time) (DeployOutcome, error)
 
 	// GetService returns one service.
-	GetService(ctx context.Context, project, name string) (Service, error)
+	GetService(ctx context.Context, project, env, name string) (Service, error)
 	// SetBuilder makes a node a builder with the given limits, or stops it
 	// being one if settings is nil. A node that runs services built from git
 	// cannot stop.
@@ -247,9 +288,9 @@ type Store interface {
 	QueueBuild(ctx context.Context, serviceID string, req BuildRequest, now time.Time) (Build, Change, error)
 	// ListBuilds returns a service's builds without their logs, newest
 	// first, at most limit.
-	ListBuilds(ctx context.Context, project, name string, limit int) ([]Build, error)
+	ListBuilds(ctx context.Context, project, env, name string, limit int) ([]Build, error)
 	// GetBuild returns one build with its log.
-	GetBuild(ctx context.Context, project, name string, number int) (Build, error)
+	GetBuild(ctx context.Context, project, env, name string, number int) (Build, error)
 	// BuildForDeploy returns the build that made a deploy.
 	BuildForDeploy(ctx context.Context, serviceID string, deploy int) (Build, error)
 	// ActiveBuilds returns the queued and running builds of the services on

@@ -62,7 +62,7 @@ func TestGitSourceNormalized(t *testing.T) {
 
 func putGit(t *testing.T, s *PostgresStore, spec workload.Spec, git GitSource, token *string, pinned string) (Service, error) {
 	t.Helper()
-	svc, _, err := s.PutService(ctx, "default", spec, ServiceOptions{Git: &git, GitToken: token, PinnedNode: pinned}, t0)
+	svc, _, err := s.PutService(ctx, "default", "", spec, ServiceOptions{Git: &git, GitToken: token, PinnedNode: pinned}, t0)
 	return svc, err
 }
 
@@ -167,7 +167,7 @@ func TestBuildLifecycle(t *testing.T) {
 	if out, err := s.UpdateBuild(ctx, "n1", "default-web", 1, BuildUpdate{Status: BuildSucceeded}, t0); err != nil || out.Settled {
 		t.Fatalf("canceled build settled: %+v %v", out, err)
 	}
-	if got, _ := s.GetBuild(ctx, "default", "web", 1); got.Status != BuildCanceled || got.Message != "superseded by build #2" || got.Log != "step 1\n" {
+	if got, _ := s.GetBuild(ctx, "default", "", "web", 1); got.Status != BuildCanceled || got.Message != "superseded by build #2" || got.Log != "step 1\n" {
 		t.Fatalf("build 1 = %+v", got)
 	}
 	// Reports for other nodes' services do nothing.
@@ -188,7 +188,7 @@ func TestBuildLifecycle(t *testing.T) {
 	if d, err := s.BuildForDeploy(ctx, svc.ID, 1); err != nil || d.Number != 2 {
 		t.Fatalf("build for deploy: %+v %v", d, err)
 	}
-	if ds, _ := s.ListDeploys(ctx, "default", "web", 10); len(ds) != 1 || ds[0].Message != "build #2" {
+	if ds, _ := s.ListDeploys(ctx, "default", "", "web", 10); len(ds) != 1 || ds[0].Message != "build #2" {
 		t.Fatalf("deploys %+v", ds)
 	}
 
@@ -209,16 +209,16 @@ func TestBuildLifecycle(t *testing.T) {
 	if err != nil || !out.Settled || out.Deployed || out.Build.Status != BuildFailed || generation(t, s, "n1") != gen+1 {
 		t.Fatalf("failure: %+v %v", out, err)
 	}
-	cur, _ := s.GetService(ctx, "default", "web")
+	cur, _ := s.GetService(ctx, "default", "", "web")
 	if cur.Deploy.Number != 2 || cur.Build.Number != 3 || cur.Build.Status != BuildFailed || cur.Build.Message != "failed to solve" {
 		t.Fatalf("after failure: deploy %+v build %+v", cur.Deploy, cur.Build)
 	}
 
-	builds, err := s.ListBuilds(ctx, "default", "web", 10)
+	builds, err := s.ListBuilds(ctx, "default", "", "web", 10)
 	if err != nil || len(builds) != 3 || builds[0].Number != 3 || builds[0].Log != "" || builds[2].Trigger != TriggerChange {
 		t.Fatalf("list %+v %v", builds, err)
 	}
-	if _, err := s.GetBuild(ctx, "default", "web", 9); !errors.Is(err, ErrNotFound) {
+	if _, err := s.GetBuild(ctx, "default", "", "web", 9); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("missing build: %v", err)
 	}
 

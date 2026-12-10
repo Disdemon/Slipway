@@ -1,6 +1,7 @@
 package controlplane
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -13,8 +14,8 @@ import (
 	"github.com/Disdemon/Slipway/internal/state"
 )
 
-// Preview environments: a copy of a project per pull request. See
-// docs/adr/0009-preview-environments.md.
+// Preview environments: a temporary environment per pull request, copied
+// from a base environment. See docs/adr/0009-preview-environments.md.
 
 // PreviewSweepInterval is how often expired previews are removed.
 const PreviewSweepInterval = time.Minute
@@ -27,9 +28,9 @@ func (cp *ControlPlane) SetPreviewSettings(ctx context.Context, project string, 
 	if err != nil {
 		return state.Project{}, storeErr(err)
 	}
-	cp.log.Info("previews on", "project", project, "domain", p.Previews.Domain, "ttl", p.Previews.TTL(), "max", p.Previews.Max,
-		"overrides", len(p.Previews.Env))
-	cp.emit(EventProject, project, "")
+	cp.log.Info("previews on", "project", project, "base", p.Previews.Base, "domain", p.Previews.Domain, "ttl", p.Previews.TTL(),
+		"max", p.Previews.Max, "overrides", len(p.Previews.Env))
+	cp.emit(EventProject, project, "", "")
 	return p, nil
 }
 
@@ -41,7 +42,7 @@ func (cp *ControlPlane) DisablePreviews(ctx context.Context, project string) (st
 			return state.Project{}, err
 		}
 		for _, p := range previews {
-			if err := cp.RemovePreview(ctx, p.Project, "previews were turned off for "+project); err != nil && !errors.Is(err, state.ErrNotFound) {
+			if err := cp.RemovePreview(ctx, p.Project, p.Environment, "previews were turned off for "+project); err != nil && !errors.Is(err, state.ErrNotFound) {
 				return state.Project{}, err
 			}
 		}
@@ -54,7 +55,7 @@ func (cp *ControlPlane) DisablePreviews(ctx context.Context, project string) (st
 			return state.Project{}, storeErr(err)
 		}
 		cp.log.Info("previews off", "project", project)
-		cp.emit(EventProject, project, "")
+		cp.emit(EventProject, project, "", "")
 		return p, nil
 	}
 }
@@ -65,19 +66,14 @@ func (cp *ControlPlane) ListPreviews(ctx context.Context, project string) ([]sta
 	return cp.store.ListPreviews(ctx, project)
 }
 
-// RemovePreview removes a preview and its services, and says why on its pull
-// request.
-func (cp *ControlPlane) RemovePreview(ctx context.Context, project, reason string) error {
-	p, change, err := cp.store.DeletePreview(ctx, project)
-	if err != nil {
+// RemovePreview removes a preview, the environment env of project, and says
+// why on its pull request. ErrNotFound if env is not a preview.
+func (cp *ControlPlane) RemovePreview(ctx context.Context, project, env, reason string) error {
+	if _, err := cp.store.GetPreview(ctx, project, env); err != nil {
 		return err
 	}
-	cp.notify(change)
-	cp.emit(EventProject, p.Project, "")
-	cp.emit(EventProject, p.Parent, "")
-	cp.log.Info("preview removed", "project", p.Project, "parent", p.Parent, "pr", p.PR, "reason", reason)
-	cp.previewComment(p, nil, "The preview was removed: "+reason+".")
-	return nil
+	_, err := cp.DeleteEnvironment(ctx, project, env, reason)
+	return err
 }
 
 // SweepPreviews removes the previews that have expired.
@@ -89,8 +85,8 @@ func (cp *ControlPlane) SweepPreviews(ctx context.Context) error {
 	var errs []error
 	for _, p := range expired {
 		reason := fmt.Sprintf("nothing was pushed to the pull request for %s", cp.now().Sub(p.UpdatedAt).Round(time.Hour))
-		if err := cp.RemovePreview(ctx, p.Project, reason); err != nil && !errors.Is(err, state.ErrNotFound) {
-			errs = append(errs, fmt.Errorf("remove preview %s: %w", p.Project, err))
+		if err := cp.RemovePreview(ctx, p.Project, p.Environment, reason); err != nil && !errors.Is(err, state.ErrNotFound) {
+			errs = append(errs, fmt.Errorf("remove preview %s: %w", p.Label(), err))
 		}
 	}
 	return errors.Join(errs...)
@@ -125,7 +121,7 @@ func (cp *ControlPlane) pullRequestHook(ctx context.Context, svc state.Service, 
 	pr := ev.PullRequest
 	repository := pr.Base.Repo.FullName
 	if base := strings.TrimPrefix(pr.Base.Ref, "refs/heads/"); base != svc.Git.Branch {
-		return ignored("pull request #%d is into %s, and %s/%s builds %s", ev.Number, base, svc.Project, svc.Name, svc.Git.Branch)
+		return ignored("pull request #%d is into %s, and %s builds %s", ev.Number, base, svc.Label(), svc.Git.Branch)
 	}
 	switch ev.Action {
 	case "closed":
@@ -141,23 +137,23 @@ func (cp *ControlPlane) pullRequestHook(ctx context.Context, svc state.Service, 
 		if pr.Merged {
 			reason = "the pull request was merged"
 		}
-		if err := cp.RemovePreview(ctx, p.Project, reason); err != nil && !errors.Is(err, state.ErrNotFound) {
-			cp.log.Error("remove preview", "project", p.Project, "err", err)
+		if err := cp.RemovePreview(ctx, p.Project, p.Environment, reason); err != nil && !errors.Is(err, state.ErrNotFound) {
+			cp.log.Error("remove preview", "preview", p.Label(), "err", err)
 			return HookResult{Status: http.StatusInternalServerError, Message: "internal error"}
 		}
-		return HookResult{Status: http.StatusOK, Message: "removed preview " + p.Project}
+		return HookResult{Status: http.StatusOK, Message: "removed preview " + p.Label()}
 	case "opened", "reopened", "synchronize":
 	default:
 		return ignored("Slipway acts on pull requests opened, reopened, pushed to and closed, not %q", ev.Action)
 	}
 	if ev.FromFork() {
-		return ignored("pull request #%d comes from a fork, and previews run with production's environment variables", ev.Number)
+		return ignored("pull request #%d comes from a fork, and previews run with your environment variables", ev.Number)
 	}
 	if !state.ValidCommit(pr.Head.SHA) {
 		return HookResult{Status: http.StatusBadRequest, Message: "the pull request has no valid head commit"}
 	}
 	sync, err := cp.SyncPreview(ctx, state.PreviewRequest{
-		Parent:     svc.Project,
+		Project:    svc.Project,
 		RepoURL:    svc.Git.Repository,
 		Repository: repository,
 		PR:         ev.Number,
@@ -183,7 +179,7 @@ func (cp *ControlPlane) pullRequestHook(ctx context.Context, svc state.Service, 
 	if sync.Created {
 		verb = "created"
 	}
-	msg := fmt.Sprintf("%s preview %s", verb, sync.Preview.Project)
+	msg := fmt.Sprintf("%s preview %s", verb, sync.Preview.Label())
 	if len(sync.Build) > 0 {
 		var names []string
 		for _, b := range sync.Build {
@@ -202,14 +198,13 @@ func (cp *ControlPlane) SyncPreview(ctx context.Context, req state.PreviewReques
 		return sync, storeErr(err)
 	}
 	cp.notify(sync.Change)
-	cp.emit(EventProject, sync.Preview.Project, "")
-	cp.emit(EventProject, req.Parent, "")
-	cp.log.Info("preview set", "project", sync.Preview.Project, "parent", req.Parent, "pr", req.PR, "commit", req.Commit,
+	cp.emit(EventProject, req.Project, sync.Preview.Environment, "")
+	cp.log.Info("preview set", "preview", sync.Preview.Label(), "pr", req.PR, "commit", req.Commit,
 		"created", sync.Created, "services", len(sync.Services), "builds", len(sync.Build), "skipped", len(sync.Skipped))
 	var errs []string
 	for _, svc := range sync.Build {
 		if _, err := cp.queueBuild(ctx, svc, state.BuildRequest{Commit: req.Commit, Trigger: state.TriggerPreview, Title: req.Title}); err != nil {
-			cp.log.Warn("preview build not queued", "project", svc.Project, "service", svc.Name, "err", err)
+			cp.log.Warn("preview build not queued", "service", svc.Label(), "err", err)
 			errs = append(errs, fmt.Sprintf("%s was not built: %v", svc.Name, err))
 		}
 	}
@@ -218,9 +213,9 @@ func (cp *ControlPlane) SyncPreview(ctx context.Context, req state.PreviewReques
 }
 
 // previewToken finds a git token that can write to a preview's pull request:
-// that of a service of its parent built from the same GitHub repository.
+// that of a service of its project built from the same GitHub repository.
 func (cp *ControlPlane) previewToken(ctx context.Context, p state.Preview) (token, owner, repo string) {
-	services, err := cp.store.ListServices(ctx, p.Parent)
+	services, err := cp.store.ListServices(ctx, p.Project, "")
 	if err != nil {
 		return "", "", ""
 	}
@@ -240,7 +235,7 @@ func (cp *ControlPlane) previewToken(ctx context.Context, p state.Preview) (toke
 }
 
 // previewComment writes a preview's pull request comment in the background,
-// when the parent has a token for the repository. With sync nil, the preview
+// when the project has a token for the repository. With sync nil, the preview
 // is gone and note says why.
 func (cp *ControlPlane) previewComment(p state.Preview, sync *state.PreviewSync, note string) {
 	cp.statusWG.Add(1)
@@ -258,7 +253,7 @@ func (cp *ControlPlane) previewComment(p state.Preview, sync *state.PreviewSync,
 		defer cp.commentMu.Unlock()
 		id := p.CommentID
 		if sync != nil {
-			cur, err := cp.store.GetPreview(ctx, p.Project)
+			cur, err := cp.store.GetPreview(ctx, p.Project, p.Environment)
 			if err != nil {
 				return // removed meanwhile
 			}
@@ -269,18 +264,18 @@ func (cp *ControlPlane) previewComment(p state.Preview, sync *state.PreviewSync,
 			if id == 0 {
 				return
 			}
-			body = fmt.Sprintf("**Slipway preview** `%s`\n\n%s", p.Project, note)
+			body = fmt.Sprintf("**Slipway preview** `%s`\n\n%s", p.Label(), note)
 		} else {
 			body = previewCommentBody(*sync, note)
 		}
 		newID, err := cp.github.Comment(ctx, token, owner, repo, p.PR, id, body)
 		if err != nil {
-			cp.log.Warn("write preview comment", "project", p.Project, "pr", p.PR, "err", err)
+			cp.log.Warn("write preview comment", "preview", p.Label(), "pr", p.PR, "err", err)
 			return
 		}
 		if sync != nil && newID != id {
-			if err := cp.store.SetPreviewComment(ctx, p.Project, newID); err != nil && !errors.Is(err, state.ErrNotFound) {
-				cp.log.Warn("record preview comment", "project", p.Project, "err", err)
+			if err := cp.store.SetPreviewComment(ctx, p.Project, p.Environment, newID); err != nil && !errors.Is(err, state.ErrNotFound) {
+				cp.log.Warn("record preview comment", "preview", p.Label(), "err", err)
 			}
 		}
 	}()
@@ -290,7 +285,7 @@ func (cp *ControlPlane) previewComment(p state.Preview, sync *state.PreviewSync,
 func previewCommentBody(sync state.PreviewSync, note string) string {
 	p := sync.Preview
 	var b strings.Builder
-	fmt.Fprintf(&b, "**Slipway preview** `%s` of commit %s\n\n", p.Project, shortSHA(p.Commit))
+	fmt.Fprintf(&b, "**Slipway preview** `%s` of commit %s\n\n", p.Label(), shortSHA(p.Commit))
 	b.WriteString("| Service | URL |\n|---|---|\n")
 	for _, svc := range sync.Services {
 		url := "—"
@@ -301,7 +296,7 @@ func previewCommentBody(sync state.PreviewSync, note string) string {
 	}
 	fmt.Fprintf(&b, "\nEach service's build and deploy show in the checks below. The preview is removed when this pull request closes, or %s after the last push (%s).\n",
 		p.ExpiresAt.Sub(p.UpdatedAt).Round(time.Hour), p.ExpiresAt.UTC().Format("2 Jan 15:04 UTC"))
-	b.WriteString("\nIt runs with production's environment variables, except those overridden for previews.\n")
+	fmt.Fprintf(&b, "\nIt is a copy of %s without its secrets, with the variables set for previews.\n", cmp.Or(sync.Base, state.DefaultEnvironment))
 	if note != "" {
 		b.WriteString("\n> " + strings.ReplaceAll(note, "\n", "\n> ") + "\n")
 	}

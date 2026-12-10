@@ -16,6 +16,7 @@ import (
 // Preview environments. See docs/adr/0009-preview-environments.md.
 
 type previewSettings struct {
+	Base       string            `json:"base,omitempty"`
 	Domain     string            `json:"domain"`
 	TTLSeconds int64             `json:"ttl_seconds,omitempty"`
 	Max        int               `json:"max,omitempty"`
@@ -23,32 +24,33 @@ type previewSettings struct {
 }
 
 type previewView struct {
-	Project    string    `json:"project"`
-	Parent     string    `json:"parent"`
-	Repository string    `json:"repository"`
-	PR         int       `json:"pr"`
-	Branch     string    `json:"branch"`
-	Commit     string    `json:"commit"`
-	Title      string    `json:"title"`
-	URL        string    `json:"url"`
-	Author     string    `json:"author"`
-	UpdatedAt  time.Time `json:"updated_at"`
-	ExpiresAt  time.Time `json:"expires_at"`
+	Project     string    `json:"project"`
+	Environment string    `json:"environment"`
+	Repository  string    `json:"repository"`
+	PR          int       `json:"pr"`
+	Branch      string    `json:"branch"`
+	Commit      string    `json:"commit"`
+	Title       string    `json:"title"`
+	URL         string    `json:"url"`
+	Author      string    `json:"author"`
+	UpdatedAt   time.Time `json:"updated_at"`
+	ExpiresAt   time.Time `json:"expires_at"`
 }
 
 const previewsUsage = `Usage: slip previews [--project P]
-       slip previews enable --project P --domain D [--ttl 72h] [--max 5]
+       slip previews enable --project P --domain D [--base production] [--ttl 72h] [--max 5]
        slip previews env --project P
        slip previews env set|unset --project P KEY=VALUE...|KEY...
-       slip previews rm <preview>
+       slip previews rm --project P pr-<N>
        slip previews disable --project P
 
-With previews on, each pull request into a git service's branch gets a copy of
-its project, built from the pull request and served at
-<service>-<project>-pr<N>.<domain>. Point a wildcard DNS record for the
-domain at your servers. Previews start with empty volumes and run with the
-project's environment variables: override the ones that reach production,
-such as DATABASE_URL, with slip previews env set.
+With previews on, each pull request into a git service's branch gets an
+environment of its own, pr-<N>: a copy of the base environment, built from
+the pull request and served at <service>-<project>-pr-<N>.<domain>. Point a
+wildcard DNS record for the domain at your servers. Previews start with
+empty volumes and get the base's variables but never its secrets, so keep
+passwords and keys as secrets (slip env set --secret). Variables set with
+slip previews env set apply to every preview.
 `
 
 func previewsCommand(c *client, args []string, stdout, stderr io.Writer) error {
@@ -64,13 +66,22 @@ func previewsCommand(c *client, args []string, stdout, stderr io.Writer) error {
 	case "env":
 		return previewsEnv(c, args, stdout, stderr)
 	case "rm":
-		if len(args) != 1 {
-			return errors.New("usage: slip previews rm <preview>")
-		}
-		if err := c.do(http.MethodDelete, "/api/v1/previews/"+url.PathEscape(args[0]), nil, nil); err != nil {
+		fs := previewFlags("previews rm", stderr)
+		project := fs.String("project", "default", "project the preview belongs to")
+		if err := fs.Parse(args); err != nil {
 			return err
 		}
-		fmt.Fprintf(stdout, "Preview %s removed. A push to its pull request makes it again.\n", args[0])
+		if fs.NArg() != 1 {
+			return errors.New("usage: slip previews rm --project P pr-<N>")
+		}
+		env := fs.Arg(0)
+		if p, e, ok := strings.Cut(env, "/"); ok {
+			*project, env = p, e // shop/pr-12, as slip previews lists it
+		}
+		if err := c.do(http.MethodDelete, projectPath(*project)+"/previews/"+url.PathEscape(env), nil, nil); err != nil {
+			return err
+		}
+		fmt.Fprintf(stdout, "Preview %s/%s removed. A push to its pull request makes it again.\n", *project, env)
 		return nil
 	case "disable":
 		fs := previewFlags("previews disable", stderr)
@@ -130,7 +141,7 @@ func previewsList(c *client, args []string, stdout, stderr io.Writer) error {
 		return nil
 	}
 	tw := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "PREVIEW\tOF\tPULL REQUEST\tCOMMIT\tEXPIRES")
+	fmt.Fprintln(tw, "PREVIEW\tPULL REQUEST\tCOMMIT\tEXPIRES")
 	for _, p := range resp.Previews {
 		commit := p.Commit
 		if len(commit) > 12 {
@@ -140,7 +151,7 @@ func previewsList(c *client, args []string, stdout, stderr io.Writer) error {
 		if p.Title != "" {
 			pr += " " + clipText(p.Title, 40)
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", p.Project, p.Parent, pr, commit, p.ExpiresAt.Local().Format(time.DateTime))
+		fmt.Fprintf(tw, "%s/%s\t%s\t%s\t%s\n", p.Project, p.Environment, pr, commit, p.ExpiresAt.Local().Format(time.DateTime))
 	}
 	return tw.Flush()
 }
@@ -189,6 +200,7 @@ func previewsEnable(c *client, args []string, stdout, stderr io.Writer) error {
 	fs := previewFlags("previews enable", stderr)
 	project := fs.String("project", "", "project whose pull requests get previews")
 	domain := fs.String("domain", "", "domain the previews are served under, e.g. preview.example.com")
+	base := fs.String("base", "", "environment the previews copy (default production)")
 	ttl := fs.Duration("ttl", 0, "remove a preview this long after its last push (default 72h)")
 	max := fs.Int("max", 0, "most previews at once (default 5)")
 	if err := fs.Parse(args); err != nil {
@@ -212,6 +224,9 @@ func previewsEnable(c *client, args []string, stdout, stderr io.Writer) error {
 	if s.Domain == "" {
 		return errors.New("previews enable needs --domain")
 	}
+	if *base != "" {
+		s.Base = *base
+	}
 	if *ttl != 0 {
 		s.TTLSeconds = int64(ttl.Seconds())
 	}
@@ -225,16 +240,16 @@ func previewsEnable(c *client, args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	got := p.Previews
-	fmt.Fprintf(stdout, "Previews are on for %s: each pull request gets <service>-%s-pr<N>.%s,\n"+
-		"for %s after its last push, at most %d at once.\n",
-		*project, *project, got.Domain, shortDuration(time.Duration(got.TTLSeconds)*time.Second), got.Max)
+	if got.Base == "" {
+		got.Base = defaultEnvironment
+	}
+	fmt.Fprintf(stdout, "Previews are on for %s: each pull request gets a copy of %s, served at\n"+
+		"<service>-%s-pr-<N>.%s, for %s after its last push, at most %d at once.\n",
+		*project, got.Base, *project, got.Domain, shortDuration(time.Duration(got.TTLSeconds)*time.Second), got.Max)
 	fmt.Fprintf(stdout, "\nPoint a wildcard DNS record, *.%s, at your servers. Each service's webhook\n"+
 		"must send pull requests: see slip webhook --project %s <service>.\n", got.Domain, *project)
-	if len(got.Env) == 0 {
-		fmt.Fprintf(stdout, "\nWarning: previews run with %s's environment variables. Override any that\n"+
-			"reach production data, such as DATABASE_URL:\n"+
-			"  slip previews env set --project %s DATABASE_URL=postgres://staging...\n", *project, *project)
-	}
+	fmt.Fprintf(stdout, "\nPreviews get %s's variables but not its secrets. Keep passwords and keys as\n"+
+		"secrets so previews never see them: slip env set --project %s --secret <service> KEY=VALUE\n", got.Base, *project)
 	return nil
 }
 
@@ -266,7 +281,8 @@ func previewsEnv(c *client, args []string, stdout, stderr io.Writer) error {
 		}
 		sort.Strings(keys)
 		if len(keys) == 0 {
-			fmt.Fprintf(stdout, "%s's previews override no environment variables, so they run with production's.\n", *project)
+			fmt.Fprintf(stdout, "%s's previews set no variables of their own; they run with %s's, without its secrets.\n",
+				*project, orDash(cur.Base))
 		}
 		for _, k := range keys {
 			fmt.Fprintf(stdout, "%s=%s\n", k, cur.Env[k])

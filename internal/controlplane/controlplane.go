@@ -284,7 +284,7 @@ func (cp *ControlPlane) RemoveNode(ctx context.Context, id string) error {
 	cp.reports.forget(id)
 	cp.notify(change)
 	cp.emitNode(EventNode, id)
-	cp.emit(EventService, "", "")
+	cp.emit(EventService, "", "", "")
 	cp.log.Info("node removed", "node_id", id, "services_moved_to", change.Nodes)
 	return nil
 }

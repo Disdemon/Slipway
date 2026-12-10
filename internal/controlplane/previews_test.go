@@ -97,19 +97,19 @@ func TestPreviewsFromPullRequests(t *testing.T) {
 		t.Fatal(err)
 	}
 	token := "ghp_x"
-	if _, err := cp.PutService(ctx, "shop", workload.Spec{Name: "web", Env: map[string]string{"API": "https://api.shop.com"}},
+	if _, err := cp.PutService(ctx, "shop", "", workload.Spec{Name: "web", Env: map[string]string{"API": "https://api.shop.com"}},
 		state.ServiceOptions{Git: &state.GitSource{Repository: "https://github.com/acme/shop"}, GitToken: &token,
 			Domains: []state.Domain{{Host: "shop.com", Port: 3000}}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := cp.PutService(ctx, "shop", workload.Spec{Name: "db", Image: "postgres:17", Volumes: []workload.Volume{{Name: "pg", Path: "/data"}}},
+	if _, err := cp.PutService(ctx, "shop", "", workload.Spec{Name: "db", Image: "postgres:17", Volumes: []workload.Volume{{Name: "pg", Path: "/data"}}},
 		state.ServiceOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	cp.statusWG.Wait()
 	gh.take()
 
-	wh, err := cp.Webhook(ctx, "shop", "web")
+	wh, err := cp.Webhook(ctx, "shop", "", "web")
 	if err != nil || len(wh.Events) != 2 || wh.Events[1] != "pull_request" {
 		t.Fatalf("webhook = %+v, %v", wh, err)
 	}
@@ -149,15 +149,15 @@ func TestPreviewsFromPullRequests(t *testing.T) {
 	}
 
 	res := deliver("opened", "main", "acme/shop", head, false)
-	if res.Status != http.StatusAccepted || res.Message != "created preview shop-pr12; building web" {
+	if res.Status != http.StatusAccepted || res.Message != "created preview shop/pr-12; building web" {
 		t.Fatalf("opened: %+v", res)
 	}
 	comments := gh.take()
 	if len(comments) != 1 || !strings.HasPrefix(comments[0], "POST /repos/acme/shop/issues/12/comments") ||
-		!strings.Contains(comments[0], "https://web-shop-pr12.preview.example.com") || !strings.Contains(comments[0], "| db | — |") {
+		!strings.Contains(comments[0], "https://web-shop-pr-12.preview.example.com") || !strings.Contains(comments[0], "| db | — |") {
 		t.Fatalf("comment = %q", comments)
 	}
-	builds, err := cp.ListBuilds(ctx, "shop-pr12", "web")
+	builds, err := cp.ListBuilds(ctx, "shop", "pr-12", "web")
 	if err != nil || len(builds) != 1 || builds[0].Commit != head || builds[0].Trigger != state.TriggerPreview || builds[0].Source.Branch != "cart" {
 		t.Fatalf("builds = %+v, %v", builds, err)
 	}
@@ -170,14 +170,14 @@ func TestPreviewsFromPullRequests(t *testing.T) {
 	for _, w := range ds.GetWorkloads() {
 		discard[w.GetName()] = w.GetDiscardVolumes()
 	}
-	if !discard["shop-pr12-db"] || discard["shop-db"] {
+	if !discard["shop-pr-12-db"] || discard["shop-db"] {
 		t.Fatalf("discarded volumes = %v", discard)
 	}
 
 	// A push updates the preview and the same comment.
 	advance(30 * time.Minute)
 	res = deliver("synchronize", "main", "acme/shop", "3333333333333333333333333333333333333333", false)
-	if res.Status != http.StatusAccepted || res.Message != "updated preview shop-pr12; building web" {
+	if res.Status != http.StatusAccepted || res.Message != "updated preview shop/pr-12; building web" {
 		t.Fatalf("synchronize: %+v", res)
 	}
 	if comments := gh.take(); len(comments) != 1 || !strings.HasPrefix(comments[0], "PATCH /repos/acme/shop/issues/comments/100") ||
@@ -186,7 +186,7 @@ func TestPreviewsFromPullRequests(t *testing.T) {
 	}
 
 	// Merging removes it.
-	if res := deliver("closed", "main", "acme/shop", head, true); res.Status != http.StatusOK || res.Message != "removed preview shop-pr12" {
+	if res := deliver("closed", "main", "acme/shop", head, true); res.Status != http.StatusOK || res.Message != "removed preview shop/pr-12" {
 		t.Fatalf("closed: %+v", res)
 	}
 	if comments := gh.take(); len(comments) != 1 || !strings.Contains(comments[0], "removed: the pull request was merged") {
@@ -227,3 +227,91 @@ func TestPreviewsFromPullRequests(t *testing.T) {
 	}
 	cp.statusWG.Wait()
 }
+
+func TestEnvironmentsAndPushes(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	store := statetest.Open(t)
+	cp, err := New(Config{
+		DataDir:       t.TempDir(),
+		Hosts:         []string{"127.0.0.1"},
+		AgentEndpoint: "panel.example.com:7443",
+		ResolveBranch: func(context.Context, string, string, string) (string, error) {
+			return "1111111111111111111111111111111111111111", nil
+		},
+		Logger: slog.New(slog.DiscardHandler),
+		Now:    func() time.Time { return now },
+	}, store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.AddJoinToken(ctx, state.JoinToken{ID: "tok", SecretHash: jointoken.HashSecret("s"), CreatedAt: now,
+		ExpiresAt: now.Add(time.Hour), UsesLeft: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.EnrollNode(ctx, "tok", "s", now, state.Node{ID: "n1", EnrolledAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cp.SetBuilder(ctx, "n1", &state.BuilderSettings{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cp.CreateProject(ctx, "shop"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cp.PutService(ctx, "shop", "", workload.Spec{Name: "db", Image: "postgres:17"}, state.ServiceOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cp.SetEnv(ctx, "shop", "", "db", state.EnvChange{Secrets: map[string]*string{"PASSWORD": strPtr("s3cret")}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cp.PutService(ctx, "shop", "", workload.Spec{Name: "web", Env: map[string]string{"DB": "${{db.SLIPWAY_PRIVATE_HOST}}"}},
+		state.ServiceOptions{Git: &state.GitSource{Repository: "https://github.com/acme/shop"}}); err != nil {
+		t.Fatal(err)
+	}
+
+	cp2, err := cp.CreateEnvironment(ctx, "shop", "staging", "production")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cp2.Services) != 2 || len(cp2.Building) != 1 || cp2.Building[0] != "web" || len(cp2.Notes) != 1 {
+		t.Fatalf("copy = %+v", cp2)
+	}
+	staged, _ := cp.GetService(ctx, "shop", "staging", "web")
+	if staged.Workload().Env["DB"] != "shop-staging-db" || staged.Build.Number != 1 {
+		t.Fatalf("staging web = %+v", staged)
+	}
+
+	wh, err := cp.Webhook(ctx, "shop", "", "web")
+	if err != nil {
+		t.Fatal(err)
+	}
+	push := func(ref string) HookResult {
+		t.Helper()
+		body := fmt.Sprintf(`{"ref":%q,"after":"3333333333333333333333333333333333333333","head_commit":{"message":"Fix"}}`, ref)
+		mac := hmac.New(sha256.New, []byte(wh.Secret))
+		mac.Write([]byte(body))
+		return cp.GitHubHook(ctx, strings.TrimPrefix(wh.Path, HooksPath), "push", "sha256="+hex.EncodeToString(mac.Sum(nil)), []byte(body))
+	}
+	res := push("refs/heads/main")
+	if res.Status != http.StatusAccepted || !strings.Contains(res.Message, "of shop/web") || !strings.Contains(res.Message, "of shop/staging/web") {
+		t.Fatalf("push to main: %+v", res)
+	}
+	if res := push("refs/heads/develop"); res.Status != http.StatusOK || !strings.Contains(res.Message, "no service of shop builds develop") {
+		t.Fatalf("push to develop: %+v", res)
+	}
+
+	if _, err := cp.DeleteEnvironment(ctx, "shop", "production", ""); err == nil {
+		t.Fatal("removed production")
+	}
+	if _, err := cp.DeleteEnvironment(ctx, "shop", "staging", ""); err != nil {
+		t.Fatal(err)
+	}
+	if res := push("refs/heads/main"); res.Status != http.StatusAccepted || strings.Contains(res.Message, "staging") {
+		t.Fatalf("push after staging went: %+v", res)
+	}
+	if err := cp.RemovePreview(ctx, "shop", "production", "x"); err == nil {
+		t.Fatal("removed production as a preview")
+	}
+}
+
+func strPtr(s string) *string { return &s }

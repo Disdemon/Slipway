@@ -33,24 +33,22 @@ type deployView struct {
 // pollInterval is how often waiting commands ask about a deploy.
 var pollInterval = time.Second
 
-func deploysPath(project, name string) string { return servicePath(project, name) + "/deploys" }
-
-func getDeploys(c *client, project, name string) ([]deployView, error) {
+func getDeploys(c *client, svc svcRef) ([]deployView, error) {
 	var resp struct {
 		Deploys []deployView `json:"deploys"`
 	}
-	err := c.do(http.MethodGet, deploysPath(project, name), nil, &resp)
+	err := c.do(http.MethodGet, svc.path("/deploys"), nil, &resp)
 	return resp.Deploys, err
 }
 
 // waitForDeploy follows a deploy until it finishes, and prints the outcome.
 // It returns an error if the deploy failed.
-func waitForDeploy(c *client, project, name string, number int, timeout time.Duration, stdout io.Writer) error {
-	ref := fmt.Sprintf("%s/%s deploy #%d", project, name, number)
+func waitForDeploy(c *client, svc svcRef, number int, timeout time.Duration, stdout io.Writer) error {
+	ref := fmt.Sprintf("%s deploy #%d", svc, number)
 	fmt.Fprintf(stdout, "Waiting for %s to pass its health check...\n", ref)
 	deadline := time.Now().Add(timeout)
 	for {
-		deploys, err := getDeploys(c, project, name)
+		deploys, err := getDeploys(c, svc)
 		if err != nil {
 			return err
 		}
@@ -80,7 +78,7 @@ func waitForDeploy(c *client, project, name string, number int, timeout time.Dur
 			return errors.New("deploy failed")
 		}
 		if time.Now().After(deadline) {
-			fmt.Fprintf(stdout, "%s is still pending. Follow it with: slip deploys --project %s %s\n", ref, project, name)
+			fmt.Fprintf(stdout, "%s is still pending. Follow it with: slip deploys%s %s\n", ref, svc.flags(), svc.name)
 			return nil
 		}
 		time.Sleep(pollInterval)
@@ -90,35 +88,34 @@ func waitForDeploy(c *client, project, name string, number int, timeout time.Dur
 // reportDeploy prints what a run or rollback started and waits for it
 // unless detach is set.
 func reportDeploy(c *client, svc serviceView, wait bool, timeout time.Duration, stdout io.Writer) error {
-	d := svc.Deploy
+	d, ref := svc.Deploy, svc.ref()
 	switch {
 	case svc.NodeID == "":
-		fmt.Fprintf(stdout, "%s/%s saved as deploy #%d. It will start when a server can run it.\n", svc.Project, svc.Name, d.Number)
+		fmt.Fprintf(stdout, "%s saved as deploy #%d. It will start when a server can run it.\n", ref, d.Number)
 		return nil
 	case d.Status != "pending":
-		fmt.Fprintf(stdout, "%s/%s is unchanged; deploy #%d %s.\n", svc.Project, svc.Name, d.Number, d.Status)
+		fmt.Fprintf(stdout, "%s is unchanged; deploy #%d %s.\n", ref, d.Number, d.Status)
 		return nil
 	}
-	fmt.Fprintf(stdout, "%s/%s deploy #%d set on %s.\n", svc.Project, svc.Name, d.Number, svc.NodeID)
+	fmt.Fprintf(stdout, "%s deploy #%d set on %s.\n", ref, d.Number, svc.NodeID)
 	if !wait {
-		fmt.Fprintf(stdout, "Follow it with: slip deploys --project %s %s\n", svc.Project, svc.Name)
+		fmt.Fprintf(stdout, "Follow it with: slip deploys%s %s\n", ref.flags(), svc.Name)
 		return nil
 	}
-	return waitForDeploy(c, svc.Project, svc.Name, d.Number, timeout, stdout)
+	return waitForDeploy(c, ref, d.Number, timeout, stdout)
 }
 
 func listDeploys(c *client, args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("deploys", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	project := fs.String("project", "default", "project the service belongs to")
+	scope := addScopeFlags(fs)
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if fs.NArg() != 1 {
 		return errors.New("deploys needs exactly one service name")
 	}
-	name := fs.Arg(0)
-	deploys, err := getDeploys(c, *project, name)
+	deploys, err := getDeploys(c, scope.ref(fs.Arg(0)))
 	if err != nil {
 		return err
 	}
@@ -154,7 +151,7 @@ func rollbackService(c *client, args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("rollback", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.Usage = func() {
-		fmt.Fprint(stderr, `Usage: slip rollback [--project P] [--to N] NAME
+		fmt.Fprint(stderr, `Usage: slip rollback [--project P] [--environment E] [--to N] NAME
 
 Returns a service to the spec of an earlier deploy that succeeded: deploy N,
 or the newest one before the latest deploy. The rollback is a new deploy,
@@ -164,7 +161,7 @@ Flags:
 `)
 		fs.PrintDefaults()
 	}
-	project := fs.String("project", "default", "project the service belongs to")
+	scope := addScopeFlags(fs)
 	to := fs.Int("to", 0, "deploy number to return to; by default the previous one that succeeded")
 	detach := fs.Bool("detach", false, "return at once instead of waiting for the rollback")
 	timeout := fs.Duration("wait", 10*time.Minute, "how long to wait for the rollback")
@@ -180,7 +177,7 @@ Flags:
 		body = map[string]int{"to": *to}
 	}
 	var svc serviceView
-	if err := c.do(http.MethodPost, servicePath(*project, fs.Arg(0))+"/rollback", body, &svc); err != nil {
+	if err := c.do(http.MethodPost, scope.ref(fs.Arg(0)).path("/rollback"), body, &svc); err != nil {
 		return err
 	}
 	fmt.Fprintf(stdout, "Rolling back to deploy #%d.\n", svc.Deploy.RollbackOf)

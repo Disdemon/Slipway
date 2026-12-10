@@ -69,7 +69,7 @@ function Shell({ user, onSignOut }: { user: User; onSignOut: () => void }) {
       page = <Settings user={user} />
       break
     case 'service':
-      page = <ServicePage key={`${route.project}/${route.name}`} project={route.project} name={route.name} />
+      page = <ServicePage key={`${route.project}/${route.env}/${route.name}`} project={route.project} env={route.env} name={route.name} />
       break
     default:
       page = <p className="text-zinc-400">There is no such page. <Link to="/" className="underline">Go to the overview</Link>.</p>

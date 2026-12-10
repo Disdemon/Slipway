@@ -18,10 +18,11 @@ const (
 // fetches what it shows again. Project and Service, or Node, are set when
 // they are known.
 type Event struct {
-	Kind    string `json:"kind"`
-	Project string `json:"project,omitempty"`
-	Service string `json:"service,omitempty"`
-	Node    string `json:"node,omitempty"`
+	Kind        string `json:"kind"`
+	Project     string `json:"project,omitempty"`
+	Environment string `json:"environment,omitempty"`
+	Service     string `json:"service,omitempty"`
+	Node        string `json:"node,omitempty"`
 }
 
 // Subscription receives events until it is closed.
@@ -81,8 +82,8 @@ func (b *Broker) Publish(e Event) {
 // Subscribe returns a subscription to the control plane's events.
 func (cp *ControlPlane) Subscribe() *Subscription { return cp.events.Subscribe() }
 
-func (cp *ControlPlane) emit(kind, project, service string) {
-	cp.events.Publish(Event{Kind: kind, Project: project, Service: service})
+func (cp *ControlPlane) emit(kind, project, env, service string) {
+	cp.events.Publish(Event{Kind: kind, Project: project, Environment: env, Service: service})
 }
 
 func (cp *ControlPlane) emitNode(kind, nodeID string) {

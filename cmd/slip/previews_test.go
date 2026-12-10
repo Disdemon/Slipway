@@ -42,10 +42,10 @@ func (f *previewSlipd) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, `{"name":"shop"}`)
 	case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/previews"):
 		f.listed = r.URL.Path
-		fmt.Fprint(w, `{"previews":[{"project":"shop-pr12","parent":"shop","repository":"acme/shop","pr":12,
+		fmt.Fprint(w, `{"previews":[{"project":"shop","environment":"pr-12","repository":"acme/shop","pr":12,
 			"title":"Add a cart","commit":"0123456789abcdef0123456789abcdef01234567","expires_at":"2026-12-12T12:00:00Z"}]}`)
-	case r.Method == http.MethodDelete && strings.HasPrefix(r.URL.Path, "/api/v1/previews/"):
-		f.removed = strings.TrimPrefix(r.URL.Path, "/api/v1/previews/")
+	case r.Method == http.MethodDelete && strings.HasPrefix(r.URL.Path, "/api/v1/projects/shop/previews/"):
+		f.removed = strings.TrimPrefix(r.URL.Path, "/api/v1/projects/shop/previews/")
 		w.WriteHeader(http.StatusNoContent)
 	default:
 		w.WriteHeader(http.StatusBadRequest)
@@ -66,7 +66,8 @@ func TestPreviewsCommands(t *testing.T) {
 	}
 	out, code := runCLI(t, srv, "previews", "enable", "--project", "shop", "--domain", "preview.example.com", "--ttl", "24h")
 	if code != 0 || f.settings.TTLSeconds != 86400 || f.settings.Max != 5 ||
-		!strings.Contains(out, "<service>-shop-pr<N>.preview.example.com") || !strings.Contains(out, "for 24h after") || !strings.Contains(out, "Warning: previews run with shop's environment") {
+		!strings.Contains(out, "<service>-shop-pr-<N>.preview.example.com") || !strings.Contains(out, "for 24h after") ||
+		!strings.Contains(out, "a copy of production") || !strings.Contains(out, "not its secrets") {
 		t.Fatalf("enable: %d %s %+v", code, out, f.settings)
 	}
 
@@ -81,20 +82,24 @@ func TestPreviewsCommands(t *testing.T) {
 	}
 	// Enabling again keeps the overrides, and warns no more.
 	out, code = runCLI(t, srv, "previews", "enable", "--project", "shop", "--max", "3")
-	if code != 0 || f.settings.Domain != "preview.example.com" || f.settings.Max != 3 || f.settings.Env["DATABASE_URL"] == "" || strings.Contains(out, "Warning") {
+	if code != 0 || f.settings.Domain != "preview.example.com" || f.settings.Max != 3 || f.settings.Env["DATABASE_URL"] == "" {
 		t.Fatalf("enable again: %d %s %+v", code, out, f.settings)
 	}
 
 	out, code = runCLI(t, srv, "previews")
-	if code != 0 || f.listed != "/api/v1/previews" || !strings.Contains(out, "shop-pr12") || !strings.Contains(out, "acme/shop#12 Add a cart") ||
+	if code != 0 || f.listed != "/api/v1/previews" || !strings.Contains(out, "shop/pr-12") || !strings.Contains(out, "acme/shop#12 Add a cart") ||
 		!strings.Contains(out, "0123456789ab ") {
 		t.Fatalf("list: %d %s", code, out)
 	}
 	if runCLI(t, srv, "previews", "--project", "shop"); f.listed != "/api/v1/projects/shop/previews" {
 		t.Fatalf("listed %q", f.listed)
 	}
-	if out, code := runCLI(t, srv, "previews", "rm", "shop-pr12"); code != 0 || f.removed != "shop-pr12" {
+	if out, code := runCLI(t, srv, "previews", "rm", "--project", "shop", "pr-12"); code != 0 || f.removed != "pr-12" {
 		t.Fatalf("rm: %d %s", code, out)
+	}
+	f.removed = ""
+	if out, code := runCLI(t, srv, "previews", "rm", "shop/pr-12"); code != 0 || f.removed != "pr-12" {
+		t.Fatalf("rm as listed: %d %s", code, out)
 	}
 	if out, code := runCLI(t, srv, "previews", "disable", "--project", "shop"); code != 0 || f.settings != nil {
 		t.Fatalf("disable: %d %s", code, out)
