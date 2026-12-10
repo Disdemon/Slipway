@@ -182,6 +182,19 @@ func TestEnvironments(t *testing.T) {
 	if sweb.Spec.Env["LEGACY_DB"] != "shop-staging-db:5432" {
 		t.Errorf("staging LEGACY_DB = %q", sweb.Spec.Env["LEGACY_DB"])
 	}
+	// web's reference to db's secret is broken in staging until the secret is
+	// set there, but that does not stop other services being saved; one whose
+	// own reference is broken still is refused.
+	if _, _, err := s.PutService(ctx, "shop", "staging", workload.Spec{Name: "whoami", Image: "traefik/whoami"}, ServiceOptions{}, t0); err != nil {
+		t.Errorf("an unrelated service in an environment with a broken reference: %v", err)
+	}
+	broken := workload.Spec{Name: "worker", Image: "x", Env: map[string]string{"PW": "${{db.POSTGRES_PASSWORD}}"}}
+	if _, _, err := s.PutService(ctx, "shop", "staging", broken, ServiceOptions{}, t0); !errors.Is(err, ErrInvalid) {
+		t.Errorf("a service whose own reference is broken: %v", err)
+	}
+	if _, err := s.DeleteService(ctx, "shop", "staging", "whoami"); err != nil {
+		t.Errorf("delete a service nobody refers to: %v", err)
+	}
 	// Setting staging's secret resolves web there, not in production.
 	if _, _, err := s.SetEnv(ctx, "shop", "staging", "db", EnvChange{Secrets: map[string]*string{"POSTGRES_PASSWORD": strPtr("stage")}}, t0); err != nil {
 		t.Fatal(err)

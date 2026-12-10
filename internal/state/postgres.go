@@ -616,7 +616,7 @@ func putServiceTx(ctx context.Context, tx pgx.Tx, project, env string, spec work
 		if others, err = listServices(ctx, tx, "s.environment_id = $1 AND s.id <> $2", e.id, svc.ID); err != nil {
 			return svc, change, err
 		}
-		if all, _, err = resolveVariables(scopeLabel(project, env), append(slices.Clone(others), svc), true); err != nil {
+		if all, _, err = resolveStrictFor(scopeLabel(project, env), append(slices.Clone(others), svc), svc.Name); err != nil {
 			return svc, change, err
 		}
 		resolved = all[svc.Name]
@@ -805,8 +805,8 @@ func (s *PostgresStore) DeleteService(ctx context.Context, project, env, name st
 		if err != nil {
 			return err
 		}
-		if _, _, err := resolveVariables(scopeLabel(project, env), others, true); err != nil {
-			return kindError(ErrConflict, fmt.Errorf("other services refer to %s: %v", name, err))
+		if users := referrers(others, name); len(users) > 0 {
+			return kindError(ErrConflict, fmt.Errorf("%s refer to %s; change them first", strings.Join(users, ", "), name))
 		}
 		if _, err := tx.Exec(ctx, "DELETE FROM services WHERE id = $1", svc.ID); err != nil {
 			return err

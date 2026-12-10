@@ -91,10 +91,13 @@ and in staging or a preview the same value names that environment's database.
   domains change, or a service is created, Slipway resolves the other
   services of the environment again and deploys those whose variables
   changed, health-gated like any deploy, in the same transaction.
-- **Broken references are refused.** A change is rejected if any service of
-  the environment would refer to a service or variable that does not exist,
-  or to itself in a loop; removing a service others refer to is a conflict.
-  Nothing is ever deployed with a reference left in it.
+- **Broken references are refused.** Saving a service is rejected if one of
+  its references, or another service's reference into it, would point at a
+  service or variable that does not exist, or loop back on itself; removing
+  a service others refer to is a conflict. A reference that was already
+  broken elsewhere, such as one to a secret not yet set in a copied
+  environment, resolves to empty with a note and does not block unrelated
+  changes. Nothing is ever deployed with a reference left in it.
 - Rolling back restores a deploy's spec, references included, and resolves
   them with today's values.
 

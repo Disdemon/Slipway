@@ -57,22 +57,49 @@ type resolver struct {
 	done   map[string]map[string]string
 	active map[string]bool
 	strict bool
-	notes  []string
-	err    error
+	// only, when set, makes failures strict only while resolving that
+	// service's own variables: root is the service being resolved.
+	only  string
+	root  string
+	notes []string
+	err   error
 }
 
 // resolveVariables resolves the variables of every service of an
 // environment, by service name. With strict, a reference that does not
 // resolve is an error; otherwise it becomes empty and notes say so.
 func resolveVariables(scope string, services []Service, strict bool) (map[string]map[string]string, []string, error) {
-	r := &resolver{scope: scope, raw: map[string]map[string]string{}, done: map[string]map[string]string{},
-		active: map[string]bool{}, strict: strict}
+	return resolve(&resolver{scope: scope, strict: strict}, services)
+}
+
+// resolveStrictFor is resolveVariables, strict about the references of the
+// service named only and lenient about the rest: a service being saved must
+// resolve, but another service's broken reference, such as to a secret not
+// yet set in a copied environment, is not its problem.
+func resolveStrictFor(scope string, services []Service, only string) (map[string]map[string]string, []string, error) {
+	// The service named goes first, so nothing it needs was cached leniently.
+	sorted := slices.Clone(services)
+	slices.SortStableFunc(sorted, func(a, b Service) int {
+		switch {
+		case a.Name == only && b.Name != only:
+			return -1
+		case b.Name == only && a.Name != only:
+			return 1
+		}
+		return 0
+	})
+	return resolve(&resolver{scope: scope, only: only}, sorted)
+}
+
+func resolve(r *resolver, services []Service) (map[string]map[string]string, []string, error) {
+	r.raw, r.done, r.active = map[string]map[string]string{}, map[string]map[string]string{}, map[string]bool{}
 	for _, svc := range services {
 		r.raw[svc.Name] = rawVars(svc)
 		r.done[svc.Name] = map[string]string{}
 	}
 	out := make(map[string]map[string]string, len(services))
 	for _, svc := range services {
+		r.root = svc.Name
 		vars := make(map[string]string, len(r.raw[svc.Name]))
 		for _, k := range slices.Sorted(maps.Keys(r.raw[svc.Name])) {
 			vars[k] = r.value(svc.Name, k)
@@ -92,7 +119,7 @@ func (r *resolver) value(service, key string) string {
 	}
 	id := service + "." + key
 	if r.active[id] {
-		r.fail(fmt.Sprintf("${{%s}} refers back to itself", id))
+		r.fail(service, fmt.Sprintf("${{%s}} refers back to itself", id))
 		return ""
 	}
 	r.active[id] = true
@@ -102,10 +129,10 @@ func (r *resolver) value(service, key string) string {
 		vars, ok := r.raw[target]
 		switch {
 		case !ok:
-			r.fail(fmt.Sprintf("%s's %s refers to %s, but %s has no service %s", service, key, ref, r.scope, target))
+			r.fail(target, fmt.Sprintf("%s's %s refers to %s, but %s has no service %s", service, key, ref, r.scope, target))
 			return ""
 		case !hasKey(vars, name):
-			r.fail(fmt.Sprintf("%s's %s refers to %s, but %s has no variable %s", service, key, ref, target, name))
+			r.fail(target, fmt.Sprintf("%s's %s refers to %s, but %s has no variable %s", service, key, ref, target, name))
 			return ""
 		}
 		return r.value(target, name)
@@ -120,8 +147,11 @@ func hasKey(m map[string]string, k string) bool {
 	return ok
 }
 
-func (r *resolver) fail(msg string) {
-	if r.strict {
+// fail records a reference that does not resolve; target is the service it
+// points into. With only, it is an error for the service named only and for
+// references into it: saving a service must not break those who use it.
+func (r *resolver) fail(target, msg string) {
+	if r.strict || (r.only != "" && (r.root == r.only || target == r.only)) {
 		if r.err == nil {
 			r.err = kindError(ErrInvalid, fmt.Errorf("%s", msg))
 		}
@@ -155,4 +185,19 @@ func sortedKeys(m map[string]string) []string {
 		return nil
 	}
 	return slices.Sorted(maps.Keys(m))
+}
+
+// referrers names the services, among services, whose variables or secrets
+// refer to the service named target.
+func referrers(services []Service, target string) []string {
+	var out []string
+	for _, svc := range services {
+		for _, v := range rawVars(svc) {
+			if slices.ContainsFunc(referenceRe.FindAllStringSubmatch(v, -1), func(m []string) bool { return m[1] == target }) {
+				out = append(out, svc.Name)
+				break
+			}
+		}
+	}
+	return out
 }
