@@ -75,6 +75,18 @@ func (r *reports) proxy(nodeID string) *ProxyStatus {
 
 // builds returns the build statuses a node last reported, by workload and
 // number.
+func (r *reports) backups(nodeID string) map[string]*agentv1.BackupStatus {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := map[string]*agentv1.BackupStatus{}
+	if rep, ok := r.byID[nodeID]; ok {
+		for _, b := range rep.req.GetBackups() {
+			out[backupKey(b)] = b
+		}
+	}
+	return out
+}
+
 func (r *reports) builds(nodeID string) map[string]*agentv1.BuildStatus {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -89,11 +101,12 @@ func (r *reports) builds(nodeID string) map[string]*agentv1.BuildStatus {
 
 // desiredState builds a node's desired state from the services placed on it
 // and the builds it should run.
-func desiredState(node state.Node, services []state.Service, builds []state.BuildJob, acmeEmail string) *agentv1.DesiredState {
+func desiredState(node state.Node, services []state.Service, builds []state.BuildJob, backups []state.BackupJob, acmeEmail string) *agentv1.DesiredState {
 	doc := &agentv1.DesiredState{
 		NodeId:     node.ID,
 		Generation: node.Generation,
 		Proxy:      &agentv1.ProxySettings{AcmeEmail: acmeEmail},
+		Backups:    backupJobs(backups),
 	}
 	if node.Builder != nil {
 		doc.Builder = &agentv1.BuilderSettings{CpuMillis: node.Builder.CPUMillis, MemoryBytes: node.Builder.MemoryBytes}

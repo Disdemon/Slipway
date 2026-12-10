@@ -93,18 +93,32 @@ func (cp *ControlPlane) SweepPreviews(ctx context.Context) error {
 }
 
 // Run does the control plane's periodic work until ctx ends: it removes
-// expired previews.
+// expired previews and queues scheduled backups.
 func (cp *ControlPlane) Run(ctx context.Context) {
-	t := time.NewTicker(PreviewSweepInterval)
-	defer t.Stop()
-	for {
+	previews := time.NewTicker(PreviewSweepInterval)
+	defer previews.Stop()
+	backups := time.NewTicker(BackupSweepInterval)
+	defer backups.Stop()
+	sweepPreviews := func() {
 		if err := cp.SweepPreviews(ctx); err != nil && ctx.Err() == nil {
 			cp.log.Error("remove expired previews", "err", err)
 		}
+	}
+	sweepBackups := func() {
+		if err := cp.SweepBackups(ctx); err != nil && ctx.Err() == nil {
+			cp.log.Error("queue scheduled backups", "err", err)
+		}
+	}
+	sweepPreviews()
+	sweepBackups()
+	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-t.C:
+		case <-previews.C:
+			sweepPreviews()
+		case <-backups.C:
+			sweepBackups()
 		}
 	}
 }

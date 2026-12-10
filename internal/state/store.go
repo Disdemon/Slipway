@@ -95,6 +95,8 @@ type Service struct {
 	// Preview is true for a service of a preview environment, whose
 	// volumes are thrown away with it.
 	Preview bool `json:"preview,omitempty"`
+	// Database is set when the service is a database Slipway runs.
+	Database *Database `json:"database,omitempty"`
 	// SecretKeys names the service's secrets. Their values are never shown.
 	SecretKeys []string `json:"secret_keys,omitempty"`
 	// Secrets are the secret variables, kept out of the API.
@@ -301,6 +303,34 @@ type Store interface {
 	// of an active build of a service on the node; ErrNotFound if there is
 	// no such build.
 	BuildToken(ctx context.Context, nodeID, workloadName string, number int) (token, repository string, err error)
+	// BackupStorage returns where backups go, or ErrNotFound.
+	BackupStorage(ctx context.Context) (BackupStorage, error)
+	// SaveBackupStorage sets where backups go; an empty secret key keeps
+	// the stored one.
+	SaveBackupStorage(ctx context.Context, b BackupStorage, now time.Time) (BackupStorage, error)
+	DeleteBackupStorage(ctx context.Context) error
+	// QueueBackup queues a backup or restore of a database. A database
+	// runs one at a time: ErrConflict while another is queued or running.
+	QueueBackup(ctx context.Context, project, env, name string, req BackupRequest, now time.Time) (Backup, Change, error)
+	// ListBackups returns a database's backups and restores, newest first.
+	ListBackups(ctx context.Context, project, env, name string) ([]Backup, error)
+	GetBackup(ctx context.Context, project, env, name string, number int) (Backup, error)
+	// ActiveBackups returns the queued and running backups and restores of
+	// the databases on a node, oldest first.
+	ActiveBackups(ctx context.Context, nodeID string) ([]BackupJob, error)
+	// BackupFor returns an active backup or restore of a node's workload.
+	BackupFor(ctx context.Context, nodeID, workload string, number int) (Backup, error)
+	// UpdateBackup records a node's report of a backup or restore.
+	UpdateBackup(ctx context.Context, nodeID, workload string, number int, upd BackupUpdate, now time.Time) (BackupOutcome, error)
+	// DueBackups returns the databases a scheduled backup is due for.
+	DueBackups(ctx context.Context, now time.Time) ([]Service, error)
+	// ExpiredBackups returns a database's scheduled backups past the
+	// newest keep.
+	ExpiredBackups(ctx context.Context, serviceID string, keep int) ([]Backup, error)
+	// DeleteBackupRecord forgets a backup, and restores of it.
+	DeleteBackupRecord(ctx context.Context, serviceID string, number int) error
+	// FailStaleBackups fails backups queued before a time and not finished.
+	FailStaleBackups(ctx context.Context, before, now time.Time) (Change, error)
 	// SetBuildGitHubDeployment records the GitHub deployment a build
 	// reports to.
 	SetBuildGitHubDeployment(ctx context.Context, serviceID string, number int, id int64) error

@@ -29,6 +29,7 @@ const databases = /(^|\/)(postgres|postgis|mysql|mariadb|mongo|redis|valkey|keyd
 // kindOf picks a service's icon and color from where it comes from.
 export function kindOf(s: Service): { icon: IconName; tint: string } {
   if (s.git) return { icon: 'git', tint: 'text-orange-300 bg-orange-400/10 ring-orange-400/20' }
+  if (s.database) return { icon: 'database', tint: 'text-sky-300 bg-sky-400/10 ring-sky-400/20' }
   if (databases.test(s.spec.image)) return { icon: 'database', tint: 'text-sky-300 bg-sky-400/10 ring-sky-400/20' }
   return { icon: 'box', tint: 'text-violet-300 bg-violet-400/10 ring-violet-400/20' }
 }

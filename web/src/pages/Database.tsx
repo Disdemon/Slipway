@@ -1,0 +1,336 @@
+import { useState, type FormEvent, type ReactNode } from 'react'
+import { api, PRODUCTION, type Backup, type BackupSchedule, type Engine, type Service } from '../api'
+import { useResource } from '../live'
+import { Link } from '../router'
+import { Button, Card, Code, Confirm, CopyButton, ErrorNote, Field, Icon, Input, Modal, Pill, Status, Time, duration, type Tone } from '../ui'
+
+// Databases Slipway runs: see docs/adr/0012-databases.md.
+
+const engines: { id: Engine; label: string; blurb: string; version: string; name: string }[] = [
+  { id: 'postgres', label: 'PostgreSQL', blurb: 'The default for most apps', version: '17', name: 'postgres' },
+  { id: 'mysql', label: 'MySQL', blurb: 'For apps that expect MySQL', version: '8.4', name: 'mysql' },
+  { id: 'redis', label: 'Redis', blurb: 'Cache, queues and sessions', version: '7.4', name: 'redis' },
+]
+
+const schedules: { id: BackupSchedule; label: string }[] = [
+  { id: '', label: 'Only when asked' },
+  { id: 'hourly', label: 'Every hour' },
+  { id: 'daily', label: 'Every day' },
+  { id: 'weekly', label: 'Every week' },
+]
+
+const nameRe = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/
+
+// urlVar is the variable other services connect with.
+export const urlVar = (e?: Engine) => (e === 'redis' ? 'REDIS_URL' : 'DATABASE_URL')
+
+function Select<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: { id: T; label: string }[] }) {
+  return (
+    <select value={value} onChange={(e) => onChange(e.target.value as T)}
+      className="h-9 w-full rounded-lg border border-line bg-raised px-2.5 text-sm text-zinc-100 outline-none focus:border-accent">
+      {options.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+    </select>
+  )
+}
+
+export function CreateDatabase({ project, env, taken, onClose, onCreated }: {
+  project: string
+  env: string
+  taken: string[]
+  onClose: () => void
+  onCreated: (name: string) => void
+}) {
+  const [engine, setEngine] = useState<Engine>('postgres')
+  const [name, setName] = useState('postgres')
+  const [named, setNamed] = useState(false)
+  const [version, setVersion] = useState('')
+  const [backup, setBackup] = useState<BackupSchedule>(env === PRODUCTION ? 'daily' : '')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const storage = useResource(api.backupStorage, [])
+  const e = engines.find((x) => x.id === engine)!
+
+  const pick = (id: Engine) => {
+    setEngine(id)
+    if (!named) setName(engines.find((x) => x.id === id)!.name)
+  }
+  const submit = async (ev: FormEvent) => {
+    ev.preventDefault()
+    setError('')
+    if (!nameRe.test(name)) return setError('Give the database a name: lowercase letters, digits and dashes.')
+    if (taken.includes(name)) return setError(`${env} already has a service called ${name}.`)
+    setBusy(true)
+    try {
+      await api.putService(project, env, name, { name, database: { engine, version: version.trim() || undefined, backup: backup || undefined } })
+      onClose()
+      onCreated(name)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+      setBusy(false)
+    }
+  }
+  const noStorage = backup && storage.data && !storage.data.configured
+
+  return (
+    <Modal wide title={<span className="flex items-center gap-2.5"><Icon name="database" className="size-5 text-zinc-400" />Create a database</span>} onClose={onClose}>
+      <form onSubmit={submit} className="space-y-4">
+        <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Engine">
+          {engines.map((x) => (
+            <button key={x.id} type="button" role="radio" aria-checked={engine === x.id} onClick={() => pick(x.id)}
+              className={`rounded-xl border px-3.5 py-3 text-left transition ${engine === x.id ? 'border-accent bg-accent/10 ring-1 ring-accent/40' : 'border-line bg-raised hover:border-line-strong'}`}>
+              <span className="block text-sm font-medium">{x.label}</span>
+              <span className="mt-0.5 block text-xs text-zinc-500">{x.blurb}</span>
+            </button>
+          ))}
+        </div>
+        <div className="grid gap-3 sm:grid-cols-[1fr_8rem]">
+          <Field label="Name" hint={<>Others in {env} connect with <span className="font-mono text-zinc-400">{'${{'}{name || 'name'}.{urlVar(engine)}{'}}'}</span>.</>}>
+            <Input mono value={name} onChange={(ev) => { setNamed(true); setName(ev.target.value.toLowerCase()) }} />
+          </Field>
+          <Field label="Version"><Input mono value={version} onChange={(ev) => setVersion(ev.target.value)} placeholder={e.version} /></Field>
+        </div>
+        <Field label="Backups" hint={noStorage
+          ? <>Backups need storage first: set an S3 bucket in <Link to="/settings" className="text-zinc-300 underline">Settings</Link>.</>
+          : 'Backups go to your S3-compatible bucket; the last 7 scheduled ones are kept.'}>
+          <Select value={backup} onChange={setBackup} options={schedules} />
+        </Field>
+        <p className="text-xs leading-relaxed text-zinc-500">
+          Slipway makes its user and passwords, keeps its data on a volume of the server it runs on, and checks it is up before it takes connections.
+          {env !== PRODUCTION && ' A copy of this environment gets its own, empty database.'}
+        </p>
+        {error && <ErrorNote>{error}</ErrorNote>}
+        <div className="flex justify-end gap-2 pt-2">
+          <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
+          <Button type="submit" variant="accent" busy={busy}>Create {e.label}</Button>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
+const statusTone: Record<Backup['status'], Tone> = { queued: 'busy', running: 'busy', succeeded: 'ok', failed: 'bad' }
+
+export function formatSize(n?: number) {
+  if (!n) return '—'
+  const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB']
+  let i = 0
+  let v = n
+  while (v >= 1024 && i < units.length - 1) {
+    v /= 1024
+    i++
+  }
+  return `${i === 0 ? v : v.toFixed(1)} ${units[i]}`
+}
+
+function Section({ title, hint, actions, children }: { title: string; hint?: ReactNode; actions?: ReactNode; children: ReactNode }) {
+  return (
+    <section>
+      <div className="mb-2.5 flex items-baseline gap-2">
+        <h3 className="text-sm font-medium text-zinc-200">{title}</h3>
+        {hint && <span className="text-xs text-zinc-500">{hint}</span>}
+        {actions && <div className="ml-auto flex items-center gap-1.5">{actions}</div>}
+      </div>
+      {children}
+    </section>
+  )
+}
+
+// DatabaseTab is a database's connection details and backups.
+export function DatabaseTab({ s, onChanged }: { s: Service; onChanged: () => void }) {
+  const d = s.database!
+  const { project, environment: env, name } = s
+  const backups = useResource(() => api.backups(project, env, name), [project, env, name])
+  const storage = useResource(api.backupStorage, [])
+  const [restore, setRestore] = useState<Backup | null>(null)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [schedule, setSchedule] = useState<BackupSchedule>(d.backup ?? '')
+  const [keep, setKeep] = useState(String(d.keep || 7))
+  const ref = `\${{${name}.${urlVar(d.engine)}}}`
+  const list = backups.data ?? []
+  const active = list.find((b) => b.status === 'queued' || b.status === 'running')
+  const configured = storage.data?.configured
+
+  const run = async (f: () => Promise<unknown>) => {
+    setError('')
+    setBusy(true)
+    try {
+      await f()
+      backups.reload()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const saveSchedule = () => run(async () => {
+    const n = Number(keep)
+    if (schedule && (!Number.isInteger(n) || n < 1)) throw new Error('Keep at least one backup.')
+    await api.putService(project, env, name, { ...s.spec, database: { ...d, backup: schedule, keep: schedule ? n : undefined } })
+    onChanged()
+  })
+  const download = (b: Backup) => run(async () => {
+    window.location.href = await api.backupDownload(project, env, name, b.number)
+  })
+  const changed = schedule !== (d.backup ?? '') || (schedule !== '' && Number(keep) !== (d.keep || 7))
+
+  return (
+    <div className="space-y-6 p-6">
+      <Section title="Connect" hint={`${d.engine} ${d.version ?? ''}`}>
+        <div className="space-y-3 rounded-xl border border-line p-4">
+          <p className="text-sm text-zinc-400">
+            Set a variable of another service in {env} to this reference. Slipway fills in the address and generated password, and
+            redeploys that service if they change.
+          </p>
+          <div className="flex items-center justify-between gap-2 rounded-lg bg-raised px-3 py-2 font-mono text-sm">
+            <span className="truncate">{urlVar(d.engine)}={ref}</span>
+            <CopyButton text={ref} />
+          </div>
+          <p className="text-xs text-zinc-500">
+            Only services in {env} can reach it; it has no public port. Its passwords are secrets on the Variables tab; changing one
+            there does not change the password inside the database.
+          </p>
+        </div>
+      </Section>
+
+      <Section title="Backups" hint={configured ? `to ${storage.data?.bucket}` : undefined} actions={
+        <Button size="sm" busy={busy && !restore} disabled={!configured || !!active || !s.node_id} onClick={() => run(() => api.backupNow(project, env, name))}>
+          <Icon name="disk" className="size-3.5" /> Back up now
+        </Button>
+      }>
+        {storage.data && !configured && (
+          <div className="mb-3 rounded-xl border border-amber-900/60 bg-amber-400/5 px-4 py-3 text-sm text-amber-200">
+            Backups need an S3-compatible bucket. <Link to="/settings" className="underline">Set one in Settings</Link>.
+          </div>
+        )}
+        {error && <div className="mb-3"><ErrorNote>{error}</ErrorNote></div>}
+        <div className="mb-3 flex flex-wrap items-end gap-3 rounded-xl border border-line px-4 py-3">
+          <div className="w-44"><Field label="Schedule"><Select value={schedule} onChange={setSchedule} options={schedules} /></Field></div>
+          {schedule && <div className="w-24"><Field label="Keep"><Input mono value={keep} onChange={(e) => setKeep(e.target.value.replace(/\D/g, ''))} inputMode="numeric" /></Field></div>}
+          <Button size="sm" variant="accent" disabled={!changed} busy={busy && changed} onClick={saveSchedule}>Save</Button>
+          {d.backup && <span className="pb-2 text-xs text-zinc-500">Older scheduled backups are removed from the bucket.</span>}
+        </div>
+        {list.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-line px-4 py-6 text-center text-sm text-zinc-500">No backups yet.</div>
+        ) : (
+          <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line">
+            {list.map((b) => (
+              <li key={b.number} className="flex items-center gap-3 px-4 py-2.5 text-sm">
+                <span className="w-9 font-mono text-xs text-zinc-500">#{b.number}</span>
+                <Status tone={statusTone[b.status]}>{b.kind === 'restore' ? `Restore of #${b.restore_of}` : b.trigger === 'schedule' ? 'Scheduled' : 'Manual'}</Status>
+                <span className="min-w-0 flex-1 truncate text-xs text-zinc-500" title={b.message || b.key}>
+                  {b.status === 'failed' ? <span className="text-rose-300">{b.message}</span> : b.status === 'succeeded' ? `${formatSize(b.size)} · ${duration(b.created_at, b.finished_at)}` : b.status}
+                </span>
+                <span className="shrink-0 text-xs text-zinc-500"><Time iso={b.created_at} /></span>
+                {b.kind === 'backup' && b.status === 'succeeded' && (
+                  <span className="flex shrink-0 gap-1">
+                    <Button size="sm" variant="ghost" onClick={() => download(b)}>Download</Button>
+                    <Button size="sm" variant="ghost" disabled={!!active} onClick={() => setRestore(b)}>Restore</Button>
+                  </span>
+                )}
+                {b.kind === 'restore' && <Pill>restore</Pill>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Section>
+
+      {restore && (
+        <Confirm title={`Restore backup #${restore.number}?`} danger confirm={`Replace ${name}'s data`}
+          body={<>The data in <Code>{name}</Code> is replaced with backup #{restore.number}, made <Time iso={restore.created_at} />.
+            {d.engine === 'redis' ? ' Redis restarts to load it.' : ' Tables in the backup are dropped and loaded again; others are left alone.'} Back it up first if you may want today's data.</>}
+          onConfirm={async () => {
+            await api.restoreBackup(project, env, name, restore.number)
+            backups.reload()
+          }}
+          onClose={() => setRestore(null)} />
+      )}
+    </div>
+  )
+}
+
+// BackupStorageCard sets the bucket database backups go to.
+export function BackupStorageCard() {
+  const res = useResource(api.backupStorage, [])
+  const [editing, setEditing] = useState(false)
+  const [remove, setRemove] = useState(false)
+  const s = res.data
+  return (
+    <Card title="Backup storage" actions={s?.configured && !editing && (
+      <>
+        <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>Change</Button>
+        <Button size="sm" variant="ghost" onClick={() => setRemove(true)}>Remove</Button>
+      </>
+    )}>
+      {!s ? <div className="text-sm text-zinc-500">Loading…</div> : editing || !s.configured ? (
+        <StorageForm current={s.configured ? s : undefined} onDone={() => { setEditing(false); res.reload() }} onCancel={s.configured ? () => setEditing(false) : undefined} />
+      ) : (
+        <dl className="grid grid-cols-[7rem_1fr] gap-x-4 gap-y-1.5 text-sm">
+          <dt className="text-zinc-500">Bucket</dt><dd className="font-mono text-xs">{s.bucket}/{s.prefix}</dd>
+          <dt className="text-zinc-500">Endpoint</dt><dd className="font-mono text-xs">{s.endpoint} <span className="text-zinc-500">({s.region})</span></dd>
+          <dt className="text-zinc-500">Access key</dt><dd className="font-mono text-xs">{s.access_key}</dd>
+        </dl>
+      )}
+      {remove && (
+        <Confirm title="Remove backup storage?" danger confirm="Remove"
+          body="Scheduled backups stop until storage is set again. The backups already made stay in the bucket."
+          onConfirm={async () => {
+            await api.deleteBackupStorage()
+            res.reload()
+          }}
+          onClose={() => setRemove(false)} />
+      )}
+    </Card>
+  )
+}
+
+function StorageForm({ current, onDone, onCancel }: { current?: { endpoint?: string; region?: string; bucket?: string; prefix?: string; path_style?: boolean; access_key?: string }; onDone: () => void; onCancel?: () => void }) {
+  const [endpoint, setEndpoint] = useState(current?.endpoint ?? '')
+  const [region, setRegion] = useState(current?.region ?? '')
+  const [bucket, setBucket] = useState(current?.bucket ?? '')
+  const [prefix, setPrefix] = useState(current?.prefix ?? '')
+  const [pathStyle, setPathStyle] = useState(current?.path_style ?? false)
+  const [accessKey, setAccessKey] = useState(current?.access_key ?? '')
+  const [secretKey, setSecretKey] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    setError('')
+    setBusy(true)
+    try {
+      await api.setBackupStorage({ endpoint: endpoint.trim(), region: region.trim() || undefined, bucket: bucket.trim(), prefix: prefix.trim() || undefined,
+        path_style: pathStyle, access_key: accessKey.trim(), secret_key: secretKey || undefined })
+      onDone()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+      setBusy(false)
+    }
+  }
+  return (
+    <form onSubmit={submit} className="space-y-3">
+      <p className="text-sm text-zinc-400">Database backups go to an S3-compatible bucket: AWS S3, Cloudflare R2, Backblaze B2, MinIO and others. Slipway writes a small file and removes it, to check, before saving.</p>
+      <div className="grid gap-3 sm:grid-cols-[1fr_9rem]">
+        <Field label="Endpoint"><Input mono value={endpoint} onChange={(e) => setEndpoint(e.target.value)} placeholder="https://s3.us-east-1.amazonaws.com" /></Field>
+        <Field label="Region"><Input mono value={region} onChange={(e) => setRegion(e.target.value)} placeholder="us-east-1" /></Field>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Bucket"><Input mono value={bucket} onChange={(e) => setBucket(e.target.value)} placeholder="my-backups" /></Field>
+        <Field label="Folder (optional)"><Input mono value={prefix} onChange={(e) => setPrefix(e.target.value)} placeholder="slipway/" /></Field>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Access key ID"><Input mono value={accessKey} onChange={(e) => setAccessKey(e.target.value)} autoComplete="off" /></Field>
+        <Field label="Secret access key"><Input mono type="password" value={secretKey} onChange={(e) => setSecretKey(e.target.value)} autoComplete="new-password"
+          placeholder={current ? 'unchanged' : ''} /></Field>
+      </div>
+      <label className="flex items-center gap-2 text-sm text-zinc-400">
+        <input type="checkbox" checked={pathStyle} onChange={(e) => setPathStyle(e.target.checked)} /> Bucket in the path (MinIO and some others)
+      </label>
+      {error && <ErrorNote>{error}</ErrorNote>}
+      <div className="flex justify-end gap-2">
+        {onCancel && <Button type="button" variant="ghost" onClick={onCancel}>Cancel</Button>}
+        <Button type="submit" variant="accent" busy={busy}>Check and save</Button>
+      </div>
+    </form>
+  )
+}

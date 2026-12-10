@@ -473,7 +473,7 @@ func (s *PostgresStore) SyncPreview(ctx context.Context, req PreviewRequest, now
 		var items []copyItem
 		for _, b := range bases {
 			spec := copySpec(b.Spec)
-			var settingsOut serviceSettings
+			settingsOut := serviceSettings{database: b.Database.Copied()}
 			own := map[string]string{"SLIPWAY_PREVIEW": "true", "SLIPWAY_PREVIEW_PR": strconv.Itoa(req.PR)}
 			if len(b.Domains) > 0 {
 				domains, err := normalizeDomains([]Domain{{Host: previewHost(b.Name, req.Project, name, settings.Domain), Port: b.Domains[0].Port}})
@@ -495,8 +495,8 @@ func (s *PostgresStore) SyncPreview(ctx context.Context, req PreviewRequest, now
 				continue
 			}
 			spec.Env = previewEnv(spec.Env, names, settings.Env, own)
-			if len(b.Secrets) > 0 {
-				out.Skipped = append(out.Skipped, fmt.Sprintf("%s's secrets (%s) are not copied", b.Name, joinKeys(b.Secrets)))
+			if own := ownSecrets(b); len(own) > 0 {
+				out.Skipped = append(out.Skipped, fmt.Sprintf("%s's secrets (%s) are not copied", b.Name, joinKeys(own)))
 			}
 			items = append(items, copyItem{from: b, spec: spec, settings: settingsOut, build: build})
 			delete(stale, b.Name)

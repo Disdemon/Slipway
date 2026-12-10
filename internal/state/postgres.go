@@ -354,7 +354,7 @@ const serviceSelect = `SELECT s.id, p.name, e.name, s.name, s.spec, coalesce(s.p
 	s.git, s.git_token IS NOT NULL,
 	coalesce(bl.number, 0), coalesce(bl.status, ''), coalesce(bl.commit, ''), coalesce(bl.message, ''),
 	EXISTS (SELECT 1 FROM previews pv WHERE pv.environment_id = s.environment_id),
-	s.secrets, s.resolved_env
+	s.secrets, s.resolved_env, s.database
 	FROM services s JOIN environments e ON e.id = s.environment_id JOIN projects p ON p.id = s.project_id
 	LEFT JOIN LATERAL (SELECT number, status, message, rollback_of, automatic FROM deploys
 	                   WHERE service_id = s.id ORDER BY number DESC LIMIT 1) dl ON true
@@ -366,18 +366,24 @@ const whereService = " WHERE p.name = $1 AND e.name = $2 AND s.name = $3"
 
 func scanService(row pgx.Row) (Service, error) {
 	var svc Service
-	var spec, domains, git, secrets, resolved []byte
+	var spec, domains, git, secrets, resolved, database []byte
 	var status, buildStatus string
 	err := row.Scan(&svc.ID, &svc.Project, &svc.Environment, &svc.Name, &spec, &svc.PinnedNode,
 		&svc.NodeID, &svc.WasPlaced, &svc.CreatedAt, &svc.UpdatedAt, &domains,
 		&svc.Deploy.Number, &status, &svc.Deploy.Message, &svc.Deploy.RollbackOf, &svc.Deploy.Automatic,
 		&git, &svc.GitTokenSet,
 		&svc.Build.Number, &buildStatus, &svc.Build.Commit, &svc.Build.Message, &svc.Preview,
-		&secrets, &resolved)
+		&secrets, &resolved, &database)
 	svc.Deploy.Status = DeployStatus(status)
 	svc.Build.Status = BuildStatus(buildStatus)
 	if err != nil {
 		return Service{}, err
+	}
+	if database != nil {
+		svc.Database = &Database{}
+		if err := json.Unmarshal(database, svc.Database); err != nil {
+			return Service{}, fmt.Errorf("service %s database: %w", svc.ID, err)
+		}
 	}
 	if git != nil {
 		svc.Git = &GitSource{}
@@ -492,6 +498,16 @@ func (s *PostgresStore) PutService(ctx context.Context, project, env string, spe
 		}
 		settings.git = &g
 	}
+	if opts.Database != nil {
+		if opts.Git != nil {
+			return Service{}, Change{}, kindError(ErrInvalid, errors.New("a database is not built from git"))
+		}
+		d, err := opts.Database.Normalized()
+		if err != nil {
+			return Service{}, Change{}, kindError(ErrInvalid, err)
+		}
+		settings.database = &d
+	}
 	var svc Service
 	var change Change
 	err = s.placementTx(ctx, func(tx pgx.Tx) error {
@@ -511,13 +527,14 @@ type serviceSettings struct {
 	pinnedNode string
 	domains    []Domain
 	git        *GitSource
+	database   *Database
 	// secrets replace the service's secrets; nil keeps them.
 	secrets map[string]string
 }
 
 // settingsOf returns a service's current settings, to change its spec only.
 func settingsOf(svc Service) serviceSettings {
-	return serviceSettings{pinnedNode: svc.PinnedNode, domains: svc.Domains, git: svc.Git, secrets: svc.Secrets}
+	return serviceSettings{pinnedNode: svc.PinnedNode, domains: svc.Domains, git: svc.Git, database: svc.Database, secrets: svc.Secrets}
 }
 
 // setGitSecrets gives a service built from git its webhook, the first time,
@@ -588,6 +605,38 @@ func putServiceTx(ctx context.Context, tx pgx.Tx, project, env string, spec work
 	if !found {
 		svc = Service{ID: newID("svc"), Project: project, Environment: env, Name: spec.Name, CreatedAt: now}
 	}
+	// A database stays one; Slipway keeps its image, volume and variables
+	// right, and makes its passwords when it is new.
+	if found && settings.database == nil && existing.Database != nil && settings.git == nil {
+		settings.database = existing.Database
+	}
+	if settings.database != nil {
+		if found && existing.Database == nil {
+			return svc, change, kindError(ErrConflict, fmt.Errorf("%s exists and is not a database; remove it or pick another name", existing.Label()))
+		}
+		if found {
+			if err := checkDatabaseChange(existing.Database, settings.database); err != nil {
+				return svc, change, kindError(ErrInvalid, err)
+			}
+		}
+		if spec, err = databaseSpec(*settings.database, spec); err != nil {
+			return svc, change, kindError(ErrInvalid, err)
+		}
+		// Its passwords are always there: kept when the service has them,
+		// made when it is new (a copy too: its data is new).
+		switch {
+		case settings.secrets == nil && !found:
+			settings.secrets = databaseSecrets(*settings.database)
+		case settings.secrets != nil:
+			have := maps.Clone(existing.Secrets)
+			if have == nil {
+				have = map[string]string{}
+			}
+			maps.Copy(have, settings.secrets)
+			settings.secrets = maps.Clone(settings.secrets)
+			maps.Copy(settings.secrets, keepDatabaseSecrets(*settings.database, have))
+		}
+	}
 	if settings.git != nil && spec.Image == "" && found {
 		// The image is Slipway's: the last build's, or until the first build
 		// the image the service ran before.
@@ -597,6 +646,7 @@ func putServiceTx(ctx context.Context, tx pgx.Tx, project, env string, spec work
 	svc.PinnedNode = pinnedNode
 	svc.Domains = domains
 	svc.Git = settings.git
+	svc.Database = settings.database
 	if settings.secrets != nil || !found {
 		svc.Secrets = settings.secrets
 	}
@@ -628,7 +678,8 @@ func putServiceTx(ctx context.Context, tx pgx.Tx, project, env string, spec work
 			existing.Deploy.Status == DeployFailed || meta.force)
 	unchanged := !deploy && found && existing.PinnedNode == pinnedNode && slices.Equal(existing.Domains, domains) &&
 		gitEqual(existing.Git, settings.git) && (spec.Image != "" || existing.Spec.Image == "") &&
-		maps.Equal(existing.Secrets, svc.Secrets) && maps.Equal(existing.Resolved, resolved)
+		maps.Equal(existing.Secrets, svc.Secrets) && maps.Equal(existing.Resolved, resolved) &&
+		databaseEqual(existing.Database, svc.Database)
 	if err := checkWorkload(svc).Validate(); err != nil {
 		return svc, change, kindError(ErrInvalid, err)
 	}
@@ -666,16 +717,22 @@ func putServiceTx(ctx context.Context, tx pgx.Tx, project, env string, spec work
 	if err != nil {
 		return svc, change, err
 	}
+	var databaseJSON []byte
+	if svc.Database != nil {
+		if databaseJSON, err = json.Marshal(svc.Database); err != nil {
+			return svc, change, err
+		}
+	}
 	if _, err := tx.Exec(ctx,
 		`INSERT INTO services (id, project_id, environment_id, name, workload, spec, pinned_node_id, node_id, was_placed,
-		                       created_at, updated_at, git, secrets, resolved_env)
-		 VALUES ($1, $2, $3, $4, $5, $6, nullif($7, ''), nullif($8, ''), $9, $10, $11, $12, $13, $14)
+		                       created_at, updated_at, git, secrets, resolved_env, database)
+		 VALUES ($1, $2, $3, $4, $5, $6, nullif($7, ''), nullif($8, ''), $9, $10, $11, $12, $13, $14, $15)
 		 ON CONFLICT (environment_id, name) DO UPDATE SET
 		   spec = EXCLUDED.spec, pinned_node_id = EXCLUDED.pinned_node_id, node_id = EXCLUDED.node_id,
 		   was_placed = EXCLUDED.was_placed, updated_at = EXCLUDED.updated_at, git = EXCLUDED.git,
-		   secrets = EXCLUDED.secrets, resolved_env = EXCLUDED.resolved_env`,
+		   secrets = EXCLUDED.secrets, resolved_env = EXCLUDED.resolved_env, database = EXCLUDED.database`,
 		svc.ID, e.projectID, e.id, svc.Name, svc.WorkloadName(), specJSON, svc.PinnedNode, svc.NodeID, svc.WasPlaced,
-		svc.CreatedAt, svc.UpdatedAt, gitJSON, secretsJSON, resolvedJSON); err != nil {
+		svc.CreatedAt, svc.UpdatedAt, gitJSON, secretsJSON, resolvedJSON, databaseJSON); err != nil {
 		if isUniqueViolation(err) {
 			return svc, change, kindError(ErrConflict, fmt.Errorf("another service already runs as %s; rename the service or the environment", svc.WorkloadName()))
 		}

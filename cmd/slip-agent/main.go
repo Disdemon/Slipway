@@ -22,6 +22,7 @@ import (
 
 	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
 	"github.com/Disdemon/Slipway/internal/agent"
+	"github.com/Disdemon/Slipway/internal/backup"
 	"github.com/Disdemon/Slipway/internal/build"
 	"github.com/Disdemon/Slipway/internal/docker"
 	"github.com/Disdemon/Slipway/internal/reconcile"
@@ -170,6 +171,21 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 	}
 	go builds.Run(ctx)
 
+	// Database backups too: a dump can take a while.
+	backups := &backup.Runner{
+		Docker:   dockerClient,
+		Current:  a.Current,
+		Changed:  a.Changed,
+		URL:      a.BackupURL,
+		OnStatus: status.setBackups,
+		TempDir:  filepath.Join(*dataDir, "backups"),
+		Log:      logger,
+	}
+	if err := os.MkdirAll(backups.TempDir, 0o700); err != nil {
+		return err
+	}
+	go backups.Run(ctx)
+
 	return a.Run(ctx)
 }
 
@@ -180,7 +196,15 @@ type statusMerger struct {
 	workloads *agentv1.ReportStatusRequest
 	proxy     *agentv1.ProxyStatus
 	builds    []*agentv1.BuildStatus
+	backups   []*agentv1.BackupStatus
 	send      func(*agentv1.ReportStatusRequest)
+}
+
+func (m *statusMerger) setBackups(b []*agentv1.BackupStatus) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.backups = b
+	m.push()
 }
 
 func (m *statusMerger) setBuilds(b []*agentv1.BuildStatus) {
@@ -211,6 +235,7 @@ func (m *statusMerger) push() {
 	}
 	merged.Proxy = m.proxy
 	merged.Builds = m.builds
+	merged.Backups = m.backups
 	m.send(merged)
 }
 

@@ -125,6 +125,26 @@ Every service also gets `SLIPWAY_PROJECT`, `SLIPWAY_ENVIRONMENT`,
 `SLIPWAY_SERVICE`, `SLIPWAY_PRIVATE_HOST` and `SLIPWAY_PUBLIC_URL`. See
 [ADR-010](docs/adr/0010-environments-and-variables.md).
 
+Slipway also runs databases: PostgreSQL, MySQL and Redis. It picks the image,
+the data volume and the health check, generates the passwords as secrets, and
+gives the database a connection URL other services refer to:
+
+```sh
+slip db create --project shop --backup daily db                       # or --engine mysql|redis, --version 16
+slip env set --project shop web 'DATABASE_URL=${{db.DATABASE_URL}}'   # REDIS_URL for Redis
+echo $S3_SECRET | slip backups storage set --endpoint https://s3.us-east-1.amazonaws.com   --bucket my-backups --access-key AKIA...                            # where backups go, once
+slip backups --project shop db                                        # list; slip backups now|restore|download ...
+```
+
+Backups go to an S3-compatible bucket (AWS S3, R2, B2, MinIO): hourly, daily or
+weekly, keeping the last 7 by default, or on demand, and any can be restored or
+downloaded. The node dumps the database inside its container and uploads it
+through a link slipd signs for that one file, so the bucket's keys stay with
+slipd. A copied environment or a preview gets its own, empty database with new
+passwords. In the Control Center, **Create → Database** does the same, and a
+database's **Database** tab has its connection reference and backups. See
+[ADR-012](docs/adr/0012-databases.md).
+
 With previews on, each pull request into a git service's branch gets a
 temporary environment, `pr-<N>`: a copy of production (or `--base`), built
 from the pull request and served at `<service>-<project>-pr-<N>.<domain>`:

@@ -37,6 +37,11 @@ type ServiceOptions struct {
 	// GitToken, if not nil, replaces the service's git token; "" removes it.
 	// Nil keeps it.
 	GitToken *string
+	// Database, if set, makes the service a database: Slipway picks its
+	// image, volume and health check, and generates its passwords when it
+	// is made. A database stays one when changed without it. See
+	// docs/adr/0012-databases.md.
+	Database *Database
 }
 
 var hostLabelRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)

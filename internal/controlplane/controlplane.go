@@ -58,6 +58,8 @@ type Config struct {
 	PublicURL string
 	// GitHTTP reaches git hosts; nil means gitsource.DefaultClient.
 	GitHTTP *http.Client
+	// S3HTTP reaches backup storage; nil means a client with a timeout.
+	S3HTTP *http.Client
 	// GitHubAPI is the GitHub API's base URL; empty means api.github.com.
 	GitHubAPI string
 	// GitHubWeb is GitHub's address, for app links; empty means github.com.
@@ -89,6 +91,7 @@ type ControlPlane struct {
 	github        *gitsource.StatusClient
 	githubWeb     string
 	gh            githubApp
+	s3HTTP        *http.Client
 	// statusWG tracks commit statuses and comments being sent, for tests.
 	statusWG sync.WaitGroup
 	// commentMu keeps preview comments from being written at once.
@@ -129,6 +132,7 @@ func New(cfg Config, store state.Store) (*ControlPlane, error) {
 		publicURL:     strings.TrimSuffix(cfg.PublicURL, "/"),
 		resolveBranch: resolve,
 		github:        &gitsource.StatusClient{API: cfg.GitHubAPI, HTTP: cfg.GitHTTP},
+		s3HTTP:        cfg.S3HTTP,
 		githubWeb:     cfg.GitHubWeb,
 		gh:            githubApp{tokens: map[int64]appToken{}, states: map[string]time.Time{}},
 		store:         store,
