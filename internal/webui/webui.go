@@ -13,19 +13,28 @@ import (
 //go:embed all:dist
 var dist embed.FS
 
-// csp lets the dashboard load only its own scripts, styles and data.
-const csp = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; " +
-	"connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"
+// csp lets the dashboard load only its own scripts, styles and data. Forms
+// post only to the dashboard, and to formTargets.
+func csp(formTargets []string) string {
+	return "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; " +
+		"connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action " +
+		strings.Join(append([]string{"'self'"}, formTargets...), " ") + "; object-src 'none'"
+}
+
+// GitHub is where the dashboard posts a GitHub App's manifest (ADR-011).
+const GitHub = "https://github.com"
 
 // Handler serves the dashboard. Paths that are not files get index.html, so
 // the app's own routes load on a reload. Without a built dashboard it serves
-// a page that says how to build one.
-func Handler() http.Handler {
+// a page that says how to build one. formTargets are the origins besides
+// its own that its forms may post to, such as GitHub.
+func Handler(formTargets ...string) http.Handler {
 	files, _ := fs.Sub(dist, "dist")
-	return handler(files)
+	return handler(files, formTargets...)
 }
 
-func handler(files fs.FS) http.Handler {
+func handler(files fs.FS, formTargets ...string) http.Handler {
+	policy := csp(formTargets)
 	index, err := fs.ReadFile(files, "index.html")
 	if err != nil {
 		index = []byte(notBuilt)
@@ -38,7 +47,7 @@ func handler(files fs.FS) http.Handler {
 			return
 		}
 		h := w.Header()
-		h.Set("Content-Security-Policy", csp)
+		h.Set("Content-Security-Policy", policy)
 		name := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
 		if name != "" && name != "index.html" {
 			if st, err := fs.Stat(files, name); err == nil && !st.IsDir() {

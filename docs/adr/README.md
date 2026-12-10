@@ -16,6 +16,7 @@ later record supersedes an earlier one instead.
 | [008](0008-control-center-auth-and-events.md) | Control Center, sign-in and live events | Accepted |
 | [009](0009-preview-environments.md) | Preview environments | Accepted |
 | [010](0010-environments-and-variables.md) | Environments, variable references and secrets | Accepted |
+| [011](0011-github-app.md) | Connecting GitHub through a GitHub App | Accepted |
 
 ## Template
 

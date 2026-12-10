@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { api, type Token, type User } from '../api'
 import { useResource } from '../live'
 import { Button, Card, Code, Confirm, Empty, ErrorNote, Time } from '../ui'
+import { GitHubCard } from './GitHub'
 
 export function Settings({ user }: { user: User }) {
   const tokens = useResource(api.tokens, [])
@@ -33,6 +34,8 @@ export function Settings({ user }: { user: User }) {
           <div className="grid grid-cols-[8rem_1fr] px-5 py-2.5"><dt className="text-zinc-500">Password</dt><dd className="text-zinc-400">Change it on the server: <Code>slipd admin password --email {user.email}</Code></dd></div>
         </dl>
       </Card>
+
+      <GitHubCard />
 
       <Card title="API tokens">
         <div className="space-y-3 border-b border-line px-5 py-4">

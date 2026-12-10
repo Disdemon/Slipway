@@ -76,8 +76,13 @@ func (cp *ControlPlane) prepareGit(ctx context.Context, project, env, name strin
 	var token string
 	if opts.GitToken != nil {
 		token = strings.TrimSpace(*opts.GitToken)
-	} else if existing != nil {
-		if token, err = cp.store.GitToken(ctx, existing.ID); err != nil {
+	}
+	if token == "" {
+		var id string
+		if existing != nil && opts.GitToken == nil {
+			id = existing.ID
+		}
+		if token, err = cp.gitToken(ctx, id, git); err != nil {
 			return "", err
 		}
 	}
@@ -86,6 +91,11 @@ func (cp *ControlPlane) prepareGit(ctx context.Context, project, env, name strin
 
 // queueBuild queues a build and tells the node and the commit.
 func (cp *ControlPlane) queueBuild(ctx context.Context, svc state.Service, req state.BuildRequest) (state.Build, error) {
+	// The same push can arrive twice, through a repository webhook and the
+	// GitHub App: a build of the commit under way is enough.
+	if svc.Build.Status.Active() && svc.Build.Commit == req.Commit && req.Trigger == state.TriggerPush {
+		return state.Build{BuildSummary: svc.Build}, nil
+	}
 	b, change, err := cp.store.QueueBuild(ctx, svc.ID, req, cp.now())
 	if err != nil {
 		return state.Build{}, storeErr(err)
@@ -95,6 +105,8 @@ func (cp *ControlPlane) queueBuild(ctx context.Context, svc state.Service, req s
 	cp.log.Info("build queued", "service", svc.Label(), "build", b.Number,
 		"commit", b.Commit, "trigger", b.Trigger, "node_id", svc.NodeID)
 	cp.commitStatus(svc, b.Commit, gitsource.StatusPending, fmt.Sprintf("Building as build #%d", b.Number))
+	cp.githubDeployment(svc, b.Number, 0, b.Commit, gitsource.DeploymentStatus{
+		State: gitsource.DeployInProgress, Description: fmt.Sprintf("Building as build #%d", b.Number)})
 	return b, nil
 }
 
@@ -109,7 +121,7 @@ func (cp *ControlPlane) Build(ctx context.Context, project, env, name, commit st
 		return state.Build{}, invalidArg("%s is not built from git; give it a repository with slip run --git", svc.Label())
 	}
 	if commit == "" {
-		token, err := cp.store.GitToken(ctx, svc.ID)
+		token, err := cp.gitToken(ctx, svc.ID, *svc.Git)
 		if err != nil {
 			return state.Build{}, err
 		}
@@ -146,6 +158,10 @@ type WebhookInfo struct {
 	Repository string `json:"repository"`
 	Branch     string `json:"branch"`
 	TokenSet   bool   `json:"token_set"`
+	// ViaApp is true when the GitHub App is installed on the repository's
+	// owner: pushes and pull requests arrive without this webhook, and the
+	// app reports commit statuses.
+	ViaApp bool `json:"via_app"`
 }
 
 // Webhook returns the webhook settings of a service built from git. One
@@ -167,6 +183,10 @@ func (cp *ControlPlane) Webhook(ctx context.Context, project, env, name string) 
 		Repository: svc.Git.Repository, Branch: svc.Git.Branch, TokenSet: svc.GitTokenSet}
 	if cp.publicURL != "" {
 		info.URL = cp.publicURL + info.Path
+	}
+	if owner, _, ok := svc.Git.GitHubRepo(); ok {
+		_, err := cp.store.InstallationFor(ctx, owner)
+		info.ViaApp = err == nil
 	}
 	return info, nil
 }
@@ -209,6 +229,13 @@ func (cp *ControlPlane) GitHubHook(ctx context.Context, webhookID, event, signat
 	if err := json.Unmarshal(body, &push); err != nil {
 		return HookResult{Status: http.StatusBadRequest, Message: "the payload is not a push event"}
 	}
+	return cp.pushHook(ctx, svc.Project, svc.Git.Repository, push)
+}
+
+// pushHook queues builds for a push to repository: for every service of
+// project, or of every project if project is empty, outside previews, that
+// builds the pushed branch.
+func (cp *ControlPlane) pushHook(ctx context.Context, project, repository string, push gitsource.PushEvent) HookResult {
 	branch, ok := strings.CutPrefix(push.Ref, "refs/heads/")
 	if !ok {
 		return HookResult{Status: http.StatusOK, Message: fmt.Sprintf("ignored: %s is not a branch", push.Ref)}
@@ -219,13 +246,17 @@ func (cp *ControlPlane) GitHubHook(ctx context.Context, webhookID, event, signat
 	if !state.ValidCommit(push.After) {
 		return HookResult{Status: http.StatusBadRequest, Message: "the push has no valid commit"}
 	}
-	targets, err := cp.store.ServicesForPush(ctx, svc.Project, svc.Git.Repository, branch)
+	targets, err := cp.store.ServicesForPush(ctx, project, repository, branch)
 	if err != nil {
 		cp.log.Error("look up services for a push", "err", err)
 		return HookResult{Status: http.StatusInternalServerError, Message: "internal error"}
 	}
 	if len(targets) == 0 {
-		return HookResult{Status: http.StatusOK, Message: fmt.Sprintf("ignored: no service of %s builds %s", svc.Project, branch)}
+		where := "no service"
+		if project != "" {
+			where = "no service of " + project
+		}
+		return HookResult{Status: http.StatusOK, Message: fmt.Sprintf("ignored: %s builds %s", where, branch)}
 	}
 	var queued []string
 	var first int
@@ -315,14 +346,17 @@ func (cp *ControlPlane) settleBuilds(ctx context.Context, nodeID string, prev ma
 		case st == state.BuildFailed:
 			cp.log.Warn("build failed", "service", svc.Label(), "build", build.Number, "reason", build.Message)
 			cp.commitStatus(svc, build.Commit, gitsource.StatusFailure, fmt.Sprintf("Build #%d failed: %s", build.Number, build.Message))
+			cp.reportBuild(svc, build, gitsource.DeployFailure, fmt.Sprintf("Build #%d failed: %s", build.Number, build.Message))
 		case out.Deployed:
 			cp.log.Info("build succeeded; deploying", "service", svc.Label(), "build", build.Number,
 				"deploy", build.Deploy, "image", build.Image)
 			cp.commitStatus(svc, build.Commit, gitsource.StatusPending, fmt.Sprintf("Built; deploying as deploy #%d", build.Deploy))
+			cp.reportBuild(svc, build, gitsource.DeployInProgress, fmt.Sprintf("Built; deploying as deploy #%d", build.Deploy))
 		default:
 			cp.log.Info("build succeeded; not deployed", "service", svc.Label(), "build", build.Number,
 				"reason", out.NotDeployed)
 			cp.commitStatus(svc, build.Commit, gitsource.StatusSuccess, fmt.Sprintf("Built, not deployed: %s", out.NotDeployed))
+			cp.reportBuild(svc, build, gitsource.DeployInactive, fmt.Sprintf("Built, not deployed: %s", out.NotDeployed))
 		}
 	}
 	return errors.Join(errs...)
@@ -334,7 +368,7 @@ func buildKey(b *agentv1.BuildStatus) string {
 
 // deployCommitStatus reports a finished deploy of a build to its commit.
 func (cp *ControlPlane) deployCommitStatus(ctx context.Context, svc state.Service, number int, status state.DeployStatus, message string, out state.DeployOutcome) {
-	if svc.Git == nil || !svc.GitTokenSet {
+	if svc.Git == nil {
 		return
 	}
 	b, err := cp.store.BuildForDeploy(ctx, svc.ID, number)
@@ -342,7 +376,9 @@ func (cp *ControlPlane) deployCommitStatus(ctx context.Context, svc state.Servic
 		return // not a build's deploy, such as a rollback
 	}
 	if status == state.DeploySucceeded {
-		cp.commitStatus(svc, b.Commit, gitsource.StatusSuccess, fmt.Sprintf("Deployed as deploy #%d", number))
+		desc := fmt.Sprintf("Deployed as deploy #%d", number)
+		cp.commitStatus(svc, b.Commit, gitsource.StatusSuccess, desc)
+		cp.reportBuild(svc, b, gitsource.DeploySuccess, desc)
 		return
 	}
 	desc := fmt.Sprintf("Deploy #%d failed: %s", number, message)
@@ -350,12 +386,25 @@ func (cp *ControlPlane) deployCommitStatus(ctx context.Context, svc state.Servic
 		desc = fmt.Sprintf("Deploy #%d failed and rolled back to #%d: %s", number, out.RolledBackTo, message)
 	}
 	cp.commitStatus(svc, b.Commit, gitsource.StatusFailure, desc)
+	cp.reportBuild(svc, b, gitsource.DeployFailure, desc)
+}
+
+// reportBuild sets the state of a build's GitHub deployment, if it has one.
+func (cp *ControlPlane) reportBuild(svc state.Service, b state.Build, st, description string) {
+	if b.GitHubDeployment == 0 {
+		return
+	}
+	ds := gitsource.DeploymentStatus{State: st, Description: description}
+	if st == gitsource.DeploySuccess {
+		ds.EnvironmentURL, ds.AutoInactive = serviceURL(svc), true
+	}
+	cp.githubDeployment(svc, b.Number, b.GitHubDeployment, b.Commit, ds)
 }
 
 // commitStatus sets a GitHub commit status in the background, for a service
-// with a token and a github.com repository.
+// with a github.com repository and a token, its own or the GitHub App's.
 func (cp *ControlPlane) commitStatus(svc state.Service, commit, st, description string) {
-	if svc.Git == nil || !svc.GitTokenSet {
+	if svc.Git == nil {
 		return
 	}
 	owner, repo, ok := svc.Git.GitHubRepo()
@@ -367,7 +416,7 @@ func (cp *ControlPlane) commitStatus(svc state.Service, commit, st, description 
 		defer cp.statusWG.Done()
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
-		token, err := cp.store.GitToken(ctx, svc.ID)
+		token, err := cp.gitToken(ctx, svc.ID, *svc.Git)
 		if err != nil || token == "" {
 			return
 		}

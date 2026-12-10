@@ -60,6 +60,8 @@ type Config struct {
 	GitHTTP *http.Client
 	// GitHubAPI is the GitHub API's base URL; empty means api.github.com.
 	GitHubAPI string
+	// GitHubWeb is GitHub's address, for app links; empty means github.com.
+	GitHubWeb string
 	// ResolveBranch finds the commit at a branch's head; tests replace it.
 	// Nil means gitsource.ResolveBranch over GitHTTP.
 	ResolveBranch func(ctx context.Context, repo, branch, token string) (string, error)
@@ -85,6 +87,8 @@ type ControlPlane struct {
 	publicURL     string
 	resolveBranch func(ctx context.Context, repo, branch, token string) (string, error)
 	github        *gitsource.StatusClient
+	githubWeb     string
+	gh            githubApp
 	// statusWG tracks commit statuses and comments being sent, for tests.
 	statusWG sync.WaitGroup
 	// commentMu keeps preview comments from being written at once.
@@ -125,6 +129,8 @@ func New(cfg Config, store state.Store) (*ControlPlane, error) {
 		publicURL:     strings.TrimSuffix(cfg.PublicURL, "/"),
 		resolveBranch: resolve,
 		github:        &gitsource.StatusClient{API: cfg.GitHubAPI, HTTP: cfg.GitHTTP},
+		githubWeb:     cfg.GitHubWeb,
+		gh:            githubApp{tokens: map[int64]appToken{}, states: map[string]time.Time{}},
 		store:         store,
 		ca:            ca,
 		signingKey:    key,

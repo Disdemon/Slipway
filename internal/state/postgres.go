@@ -464,7 +464,7 @@ func (s *PostgresStore) ListServices(ctx context.Context, project, env string) (
 // ServicesForPush implements Store.
 func (s *PostgresStore) ServicesForPush(ctx context.Context, project, repository, branch string) ([]Service, error) {
 	return listServices(ctx, s.pool,
-		`p.name = $1 AND s.git->>'repository' = $2 AND s.git->>'branch' = $3
+		`($1 = '' OR p.name = $1) AND lower(s.git->>'repository') = lower($2) AND s.git->>'branch' = $3
 		 AND NOT EXISTS (SELECT 1 FROM previews pv WHERE pv.environment_id = s.environment_id)`,
 		project, repository, branch)
 }

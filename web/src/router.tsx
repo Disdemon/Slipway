@@ -35,7 +35,8 @@ export function parse(path: string): Route {
   }
   if (parts.length === 0) return { page: 'projects' }
   if (parts.length === 1 && parts[0] === 'servers') return { page: 'servers' }
-  if (parts.length === 1 && parts[0] === 'settings') return { page: 'settings' }
+  // /settings/github is where GitHub sends the browser back to.
+  if (parts[0] === 'settings' && (parts.length === 1 || (parts.length === 2 && parts[1] === 'github'))) return { page: 'settings' }
   if (parts[0] === 'projects' && parts.length >= 2) return project(parts[1], parts[2], parts.slice(3))
   if (parts[0] === 'services' && parts.length === 3) return project(parts[1], PRODUCTION, ['services', parts[2]])
   if (parts[0] === 'services' && parts.length === 4) return project(parts[1], parts[2], ['services', parts[3]])

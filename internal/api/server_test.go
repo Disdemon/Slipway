@@ -45,6 +45,11 @@ type fakeControlPlane struct {
 	previewSettings *state.PreviewSettings
 	removeReason    string
 
+	ghConnected bool
+	ghOrigin    string
+	ghOrg       string
+	ghInstalled int64
+
 	gotEnv     string
 	setSecrets map[string]*string
 	createdEnv [2]string

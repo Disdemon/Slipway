@@ -551,6 +551,29 @@ function IconButton({ label, icon, onClick, active }: { label: string; icon: Par
   )
 }
 
+// OnPush says how pushes reach a service built from git: through the
+// GitHub App, or a repository webhook to add by hand.
+function OnPush({ s }: { s: Service }) {
+  const wh = useResource(() => api.webhook(s.project, s.environment ?? '', s.name), [s.project, s.environment, s.name])
+  const [show, setShow] = useState(false)
+  if (!wh.data) return <span className="text-zinc-500">Builds and deploys.</span>
+  if (wh.data.via_app) {
+    return <span className="text-zinc-400">Builds and deploys. Pushes and pull requests arrive through the GitHub App.</span>
+  }
+  const url = wh.data.url ?? wh.data.path
+  return (
+    <div className="space-y-1.5 text-zinc-400">
+      <div>Builds and deploys once the repository sends its pushes here, through the GitHub App or this webhook:</div>
+      <div className="flex items-center gap-1"><span className="truncate font-mono text-xs text-zinc-300">{url}</span><CopyButton text={url} /></div>
+      <div className="flex items-center gap-1">
+        <span className="font-mono text-xs text-zinc-300">{show ? wh.data.secret : '•'.repeat(16)}</span>
+        <Button variant="ghost" size="sm" onClick={() => setShow((v) => !v)}>{show ? 'Hide' : 'Show'} secret</Button>
+        <CopyButton text={wh.data.secret} />
+      </div>
+    </div>
+  )
+}
+
 function ServiceSettings({ s, nodeName, onDelete }: { s: Service; nodeName?: string; onDelete: () => void }) {
   const row = (k: string, v: ReactNode) => (
     <div key={k} className="grid grid-cols-[9rem_1fr] gap-4 border-b border-line px-4 py-2.5 text-sm last:border-b-0">
@@ -570,7 +593,7 @@ function ServiceSettings({ s, nodeName, onDelete }: { s: Service; nodeName?: str
               {row('Branch', mono(s.git.branch || 'main'))}
               {row('Dockerfile', mono([s.git.context, s.git.dockerfile || 'Dockerfile'].filter(Boolean).join('/')))}
               {row('Image', mono(s.spec.image || '—'))}
-              {row('On push', <span className="text-zinc-400">Builds and deploys. Webhook: <Code>slip webhook --project {s.project} {s.name}</Code></span>)}
+              {row('On push', <OnPush s={s} />)}
             </>
           ) : row('Image', mono(s.spec.image))}
           {s.spec.command?.length ? row('Command', mono(s.spec.command.join(' '))) : null}

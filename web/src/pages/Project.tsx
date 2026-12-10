@@ -3,6 +3,7 @@ import { api, PRODUCTION, type Environment, type Node, type Project, type Servic
 import { healthOf, kindOf, plural, references, useCluster, worst } from '../cluster'
 import { Link, navigate, projectPath, servicePath, type Route } from '../router'
 import { Button, Card, Code, Confirm, CopyButton, ErrorNote, Field, Icon, Input, Menu, MenuItem, Modal, Pill, Status, StatusDot, Tabs, Time, shortCommit } from '../ui'
+import { RepoPicker } from './GitHub'
 import { ServicePanel } from './ServicePanel'
 
 type ProjectRoute = Extract<Route, { page: 'project' }>
@@ -367,7 +368,8 @@ function CreateService({ kind, project, env, onClose, onCreated }: {
 
   // The name follows the source until it is typed.
   const guess = (src: string) => {
-    const last = src.replace(/\.git$/, '').replace(/[:@].*$/, '').split('/').filter(Boolean).at(-1) ?? ''
+    // The last part of a path or URL, without a tag, digest or .git.
+    const last = (src.trim().replace(/\/+$/, '').split('/').at(-1) ?? '').replace(/[:@].*$/, '').replace(/\.git$/, '')
     return last.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 63)
   }
   const onSource = (v: string) => {
@@ -402,12 +404,15 @@ function CreateService({ kind, project, env, onClose, onCreated }: {
     <Modal wide title={<span className="flex items-center gap-2.5"><Icon name={kind === 'git' ? 'git' : 'box'} className="size-5 text-zinc-400" />{kind === 'git' ? 'Deploy a git repository' : 'Deploy a Docker image'}</span>} onClose={onClose}>
       <form onSubmit={submit} className="space-y-4">
         {kind === 'git' ? (
-          <div className="grid gap-3 sm:grid-cols-[1fr_8rem]">
-            <Field label="Repository" hint="Slipway builds its Dockerfile on a builder server, then on every push to the branch.">
-              <Input mono value={source} onChange={(e) => onSource(e.target.value)} placeholder="https://github.com/you/app" autoFocus />
-            </Field>
-            <Field label="Branch"><Input mono value={branch} onChange={(e) => setBranch(e.target.value)} /></Field>
-          </div>
+          <>
+            <RepoPicker selected={source} onPick={(r) => { onSource(r.url); setBranch(r.default_branch || 'main') }} />
+            <div className="grid gap-3 sm:grid-cols-[1fr_8rem]">
+              <Field label="Repository" hint="Slipway builds its Dockerfile on a builder server, then on every push to the branch.">
+                <Input mono value={source} onChange={(e) => onSource(e.target.value)} placeholder="https://github.com/you/app" />
+              </Field>
+              <Field label="Branch"><Input mono value={branch} onChange={(e) => setBranch(e.target.value)} /></Field>
+            </div>
+          </>
         ) : (
           <Field label="Image">
             <Input mono value={source} onChange={(e) => onSource(e.target.value)} placeholder="ghcr.io/you/app:1.0 or nginx:1.27" autoFocus />
