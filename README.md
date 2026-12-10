@@ -96,6 +96,16 @@ so every push to the branch builds and deploys; serve it with
 A token (`--git-token-stdin`) reaches private repositories and marks GitHub
 commits with each build's status. See [ADR-007](docs/adr/0007-builds-from-git.md).
 
+Connecting GitHub replaces the webhook and the token. In the Control Center's
+Settings, **Create GitHub App** makes a GitHub App that belongs to you (on your
+account or an organization), then installs it. From then on the repositories it
+reaches appear when you create a service, private ones build, pushes and pull
+requests arrive without a webhook per repository, and each commit and pull
+request shows its build and a GitHub deployment linking to the service. The app
+needs `--public-url`, so GitHub can deliver its events; `slip github` shows it
+and `slip github repos` lists its repositories. Webhooks still work for other
+git hosts. See [ADR-011](docs/adr/0011-github-app.md).
+
 A project's services run in environments. Every project has `production`;
 `slip environments create staging --from production` copies its services and
 variables into another, with its own volumes and names, and builds the copies
@@ -115,6 +125,26 @@ Every service also gets `SLIPWAY_PROJECT`, `SLIPWAY_ENVIRONMENT`,
 `SLIPWAY_SERVICE`, `SLIPWAY_PRIVATE_HOST` and `SLIPWAY_PUBLIC_URL`. See
 [ADR-010](docs/adr/0010-environments-and-variables.md).
 
+Slipway also runs databases: PostgreSQL, MySQL and Redis. It picks the image,
+the data volume and the health check, generates the passwords as secrets, and
+gives the database a connection URL other services refer to:
+
+```sh
+slip db create --project shop --backup daily db                       # or --engine mysql|redis, --version 16
+slip env set --project shop web 'DATABASE_URL=${{db.DATABASE_URL}}'   # REDIS_URL for Redis
+echo $S3_SECRET | slip backups storage set --endpoint https://s3.us-east-1.amazonaws.com   --bucket my-backups --access-key AKIA...                            # where backups go, once
+slip backups --project shop db                                        # list; slip backups now|restore|download ...
+```
+
+Backups go to an S3-compatible bucket (AWS S3, R2, B2, MinIO): hourly, daily or
+weekly, keeping the last 7 by default, or on demand, and any can be restored or
+downloaded. The node dumps the database inside its container and uploads it
+through a link slipd signs for that one file, so the bucket's keys stay with
+slipd. A copied environment or a preview gets its own, empty database with new
+passwords. In the Control Center, **Create → Database** does the same, and a
+database's **Database** tab has its connection reference and backups. See
+[ADR-012](docs/adr/0012-databases.md).
+
 With previews on, each pull request into a git service's branch gets a
 temporary environment, `pr-<N>`: a copy of production (or `--base`), built
 from the pull request and served at `<service>-<project>-pr-<N>.<domain>`:
@@ -133,7 +163,8 @@ and have the base's variables, with references resolved to the preview's own
 services, but **none of its secrets**: keep production credentials as secrets
 and previews cannot reach them. A plain variable such as an external
 `DATABASE_URL` is copied as it is, and the Control Center warns about ones
-that look like credentials. Pull requests from forks get no preview. See
+that look like credentials. Pull requests from forks get a preview only with
+the GitHub App, and only when their author can write to the repository. See
 [ADR-009](docs/adr/0009-preview-environments.md).
 
 Each node runs Caddy as its edge proxy on ports 80 and 443 (so services cannot

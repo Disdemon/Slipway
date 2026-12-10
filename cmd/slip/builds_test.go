@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -21,6 +22,7 @@ type buildSlipd struct {
 	posted  string
 	builder string
 	method  string
+	viaApp  bool
 }
 
 func (f *buildSlipd) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -52,7 +54,8 @@ func (f *buildSlipd) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"deploys": []map[string]any{d(1, "succeeded", nil)}})
 	case r.Method == http.MethodGet && r.URL.Path == "/api/v1/projects/default/services/web/webhook":
 		_, _ = io.WriteString(w, `{"url":"https://slip.example.com/hooks/github/abc","path":"/hooks/github/abc","secret":"s3cret",
-			"content_type":"application/json","repository":"https://github.com/acme/web.git","branch":"main","token_set":false}`)
+			"content_type":"application/json","repository":"https://github.com/acme/web.git","branch":"main","token_set":false,
+			"via_app":`+strconv.FormatBool(f.viaApp)+`}`)
 	case r.URL.Path == "/api/v1/nodes/node-1/builder":
 		body, _ := io.ReadAll(r.Body)
 		f.method, f.builder = r.Method, string(body)
@@ -178,6 +181,10 @@ func TestWebhookAndBuilderCommands(t *testing.T) {
 	out, code = runCLI(t, srv, "nodes", "builder", "node-1")
 	if code != 0 || f.builder != `{}` || !strings.Contains(out, "half the cores, half the memory") {
 		t.Fatalf("defaults: %q %s", f.builder, out)
+	}
+	f.viaApp = true
+	if out, code = runCLI(t, srv, "webhook", "web"); code != 0 || !strings.Contains(out, "without a webhook") || strings.Contains(out, "s3cret") {
+		t.Fatalf("webhook with the GitHub App: %s", out)
 	}
 	if out, code = runCLI(t, srv, "nodes", "builder", "--off", "node-1"); code != 0 || f.method != http.MethodDelete {
 		t.Fatalf("off: %d %s %s", code, f.method, out)

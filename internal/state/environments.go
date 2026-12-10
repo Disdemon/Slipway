@@ -192,7 +192,7 @@ func (s *PostgresStore) CreateEnvironment(ctx context.Context, project, name, fr
 			for k, v := range spec.Env {
 				spec.Env[k] = rewriteNames(v, names)
 			}
-			var settings serviceSettings
+			settings := serviceSettings{database: b.Database.Copied()}
 			if b.Git != nil {
 				g := *b.Git
 				settings.git = &g
@@ -206,9 +206,12 @@ func (s *PostgresStore) CreateEnvironment(ctx context.Context, project, name, fr
 		}
 		out.Services, out.Build, out.Notes, out.Change = res.services, res.build, res.notes, res.change
 		for _, b := range base {
-			if len(b.Secrets) > 0 {
+			if own := ownSecrets(b); len(own) > 0 {
 				out.Notes = append(out.Notes, fmt.Sprintf("%s's secrets (%s) are not copied; set them with slip env set --secret",
-					b.Name, joinKeys(b.Secrets)))
+					b.Name, joinKeys(own)))
+			}
+			if b.Database != nil {
+				out.Notes = append(out.Notes, fmt.Sprintf("%s is a new, empty %s database with its own passwords", b.Name, b.Database.Engine))
 			}
 			if len(b.Domains) > 0 {
 				out.Notes = append(out.Notes, fmt.Sprintf("%s's domains are not copied; a domain belongs to one service", b.Name))
@@ -217,6 +220,18 @@ func (s *PostgresStore) CreateEnvironment(ctx context.Context, project, name, fr
 		return nil
 	})
 	return out, err
+}
+
+// ownSecrets are a service's secrets other than a database's passwords,
+// which a copy makes again.
+func ownSecrets(svc Service) map[string]string {
+	out := map[string]string{}
+	for k, v := range svc.Secrets {
+		if !svc.Database.IsDatabaseSecret(k) {
+			out[k] = v
+		}
+	}
+	return out
 }
 
 func joinKeys(m map[string]string) string {
@@ -285,8 +300,22 @@ func copyServices(ctx context.Context, tx pgx.Tx, project, env string, items []c
 	var out copyResult
 	planned := make([]Service, len(items))
 	for i, it := range items {
+		// A database's passwords come first, so references to them resolve:
+		// those of the copy made before, or new ones.
+		secrets := map[string]string{}
+		if d := it.settings.database; d != nil {
+			have, err := getService(ctx, tx, project, env, it.spec.Name, false)
+			if err != nil && !errors.Is(err, ErrNotFound) {
+				return out, err
+			}
+			if have.Database == nil {
+				have.Secrets = nil
+			}
+			secrets = keepDatabaseSecrets(*d, have.Secrets)
+		}
+		items[i].settings.secrets = secrets
 		planned[i] = Service{Project: project, Environment: env, Name: it.spec.Name, Spec: it.spec,
-			Domains: it.settings.domains, Git: it.settings.git}
+			Domains: it.settings.domains, Git: it.settings.git, Secrets: secrets}
 	}
 	resolved, notes, err := resolveVariables(scopeLabel(project, env), planned, false)
 	if err != nil {
@@ -295,7 +324,6 @@ func copyServices(ctx context.Context, tx pgx.Tx, project, env string, items []c
 	out.notes = notes
 	var nodes []string
 	for _, it := range items {
-		it.settings.secrets = map[string]string{}
 		svc, change, err := putServiceTx(ctx, tx, project, env, it.spec, it.settings, now,
 			deployMeta{message: message, resolved: resolved[it.spec.Name]})
 		if err != nil {

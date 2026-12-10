@@ -135,6 +135,10 @@ func VerifySignature(secret string, body []byte, header string) bool {
 
 // PushEvent is the part of a GitHub push event Slipway reads.
 type PushEvent struct {
+	Repository struct {
+		FullName string `json:"full_name"`
+		CloneURL string `json:"clone_url"`
+	} `json:"repository"`
 	Ref        string `json:"ref"`
 	After      string `json:"after"`
 	Deleted    bool   `json:"deleted"`
@@ -246,8 +250,9 @@ func (c *StatusClient) Comment(ctx context.Context, token, owner, repo string, p
 	return out.ID, nil
 }
 
-// call makes one GitHub API request with a JSON body and decodes the JSON
-// answer into out, if out is not nil.
+// call makes one GitHub API request with a JSON body, if in is not nil, as
+// token, if it is not empty, and decodes the JSON answer into out, if out is
+// not nil.
 func (c *StatusClient) call(ctx context.Context, method, path, token string, in, out any) error {
 	api := c.API
 	if api == "" {
@@ -257,18 +262,26 @@ func (c *StatusClient) call(ctx context.Context, method, path, token string, in,
 	if hc == nil {
 		hc = DefaultClient
 	}
-	body, err := json.Marshal(in)
+	var body io.Reader
+	if in != nil {
+		b, err := json.Marshal(in)
+		if err != nil {
+			return err
+		}
+		body = bytes.NewReader(b)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, strings.TrimSuffix(api, "/")+path, body)
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequestWithContext(ctx, method, strings.TrimSuffix(api, "/")+path, bytes.NewReader(body))
-	if err != nil {
-		return err
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
 	}
-	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
-	req.Header.Set("Content-Type", "application/json")
+	if in != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	resp, err := hc.Do(req)
 	if err != nil {
 		return err

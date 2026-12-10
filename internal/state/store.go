@@ -95,6 +95,8 @@ type Service struct {
 	// Preview is true for a service of a preview environment, whose
 	// volumes are thrown away with it.
 	Preview bool `json:"preview,omitempty"`
+	// Database is set when the service is a database Slipway runs.
+	Database *Database `json:"database,omitempty"`
 	// SecretKeys names the service's secrets. Their values are never shown.
 	SecretKeys []string `json:"secret_keys,omitempty"`
 	// Secrets are the secret variables, kept out of the API.
@@ -247,8 +249,9 @@ type Store interface {
 	// every environment if env is empty, or of every project if project is
 	// empty too.
 	ListServices(ctx context.Context, project, env string) ([]Service, error)
-	// ServicesForPush returns the services of a project, outside previews,
-	// that build a repository's branch.
+	// ServicesForPush returns the services of a project, or of every project
+	// if project is empty, outside previews, that build a repository's
+	// branch. Repositories match without regard to case.
 	ServicesForPush(ctx context.Context, project, repository, branch string) ([]Service, error)
 
 	// ListDeploys returns a service's deploys, newest first, at most limit.
@@ -296,9 +299,59 @@ type Store interface {
 	// ActiveBuilds returns the queued and running builds of the services on
 	// a node, oldest first.
 	ActiveBuilds(ctx context.Context, nodeID string) ([]BuildJob, error)
-	// BuildToken returns the git token for an active build of a service on
-	// the node; ErrNotFound if there is no such build.
-	BuildToken(ctx context.Context, nodeID, workloadName string, number int) (string, error)
+	// BuildToken returns the service's git token, or "", and the repository
+	// of an active build of a service on the node; ErrNotFound if there is
+	// no such build.
+	BuildToken(ctx context.Context, nodeID, workloadName string, number int) (token, repository string, err error)
+	// BackupStorage returns where backups go, or ErrNotFound.
+	BackupStorage(ctx context.Context) (BackupStorage, error)
+	// SaveBackupStorage sets where backups go; an empty secret key keeps
+	// the stored one.
+	SaveBackupStorage(ctx context.Context, b BackupStorage, now time.Time) (BackupStorage, error)
+	DeleteBackupStorage(ctx context.Context) error
+	// QueueBackup queues a backup or restore of a database. A database
+	// runs one at a time: ErrConflict while another is queued or running.
+	QueueBackup(ctx context.Context, project, env, name string, req BackupRequest, now time.Time) (Backup, Change, error)
+	// ListBackups returns a database's backups and restores, newest first.
+	ListBackups(ctx context.Context, project, env, name string) ([]Backup, error)
+	GetBackup(ctx context.Context, project, env, name string, number int) (Backup, error)
+	// ActiveBackups returns the queued and running backups and restores of
+	// the databases on a node, oldest first.
+	ActiveBackups(ctx context.Context, nodeID string) ([]BackupJob, error)
+	// BackupFor returns an active backup or restore of a node's workload.
+	BackupFor(ctx context.Context, nodeID, workload string, number int) (Backup, error)
+	// UpdateBackup records a node's report of a backup or restore.
+	UpdateBackup(ctx context.Context, nodeID, workload string, number int, upd BackupUpdate, now time.Time) (BackupOutcome, error)
+	// DueBackups returns the databases a scheduled backup is due for.
+	DueBackups(ctx context.Context, now time.Time) ([]Service, error)
+	// ExpiredBackups returns a database's scheduled backups past the
+	// newest keep.
+	ExpiredBackups(ctx context.Context, serviceID string, keep int) ([]Backup, error)
+	// DeleteBackupRecord forgets a backup, and restores of it.
+	DeleteBackupRecord(ctx context.Context, serviceID string, number int) error
+	// FailStaleBackups fails backups queued before a time and not finished.
+	FailStaleBackups(ctx context.Context, before, now time.Time) (Change, error)
+	// SetBuildGitHubDeployment records the GitHub deployment a build
+	// reports to.
+	SetBuildGitHubDeployment(ctx context.Context, serviceID string, number int, id int64) error
+
+	// GitHubApp returns the GitHub App; ErrNotFound if there is none.
+	GitHubApp(ctx context.Context) (GitHubApp, error)
+	// SaveGitHubApp stores the GitHub App; ErrConflict if there is one.
+	SaveGitHubApp(ctx context.Context, app GitHubApp) error
+	// DeleteGitHubApp forgets the GitHub App and its installations.
+	DeleteGitHubApp(ctx context.Context) error
+	// SaveInstallation records or updates an installation of the app.
+	SaveInstallation(ctx context.Context, inst Installation) error
+	// DeleteInstallation forgets an installation.
+	DeleteInstallation(ctx context.Context, id int64) error
+	// ListInstallations returns the app's installations by account.
+	ListInstallations(ctx context.Context) ([]Installation, error)
+	// InstallationFor returns the installation on a GitHub account, by its
+	// login without regard to case; ErrNotFound if there is none or it is
+	// suspended.
+	InstallationFor(ctx context.Context, account string) (Installation, error)
+
 	// UpdateBuild records what a node reported about a build of one of its
 	// services. A build that succeeds while it is the service's latest
 	// deploys its image.

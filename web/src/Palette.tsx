@@ -82,7 +82,7 @@ export function Palette({ onSignOut }: { onSignOut: () => void }) {
       out.push({ id: `n:${n.id}`, group: 'Servers', label: n.hostname, hint: n.connected ? 'connected' : 'disconnected', tone: n.connected ? 'ok' : 'warn', run: close(() => navigate('/servers')) })
     }
     out.push(
-      { id: 'p:overview', group: 'Go to', label: 'Overview', hint: '', run: close(() => navigate('/')) },
+      { id: 'p:overview', group: 'Go to', label: 'Projects', hint: '', run: close(() => navigate('/')) },
       { id: 'p:servers', group: 'Go to', label: 'Servers', hint: '', run: close(() => navigate('/servers')) },
       { id: 'p:settings', group: 'Go to', label: 'Settings and API tokens', hint: '', run: close(() => navigate('/settings')) },
       { id: 'a:signout', group: 'Actions', label: 'Sign out', hint: '', run: close(onSignOut) },
@@ -116,16 +116,16 @@ export function Palette({ onSignOut }: { onSignOut: () => void }) {
   return (
     <dialog ref={dialog} onClose={() => setOpen(false)} aria-label="Command palette"
       onClick={(e) => e.target === dialog.current && setOpen(false)}
-      className="mx-auto mt-[12vh] w-full max-w-xl overflow-hidden rounded-xl border border-zinc-700 bg-zinc-950 p-0 text-zinc-100 shadow-2xl backdrop:bg-black/60">
+      className="mx-auto mt-[12vh] w-full max-w-xl overflow-hidden rounded-xl border border-zinc-700 bg-panel p-0 text-zinc-100 shadow-2xl backdrop:bg-black/60">
       <input ref={input} value={query} onKeyDown={onKeyDown} onChange={(e) => { setQuery(e.target.value); setActive(0) }}
         placeholder="Find a service, server or domain, or type an action…" aria-label="Search" role="combobox"
         aria-expanded aria-controls="palette-results" aria-activedescendant={results[active]?.id}
-        className="w-full border-b border-zinc-800 bg-transparent px-4 py-3.5 text-base placeholder:text-zinc-500 focus:outline-none" />
+        className="w-full border-b border-line bg-transparent px-4 py-3.5 text-base placeholder:text-zinc-500 focus:outline-none" />
       <ul id="palette-results" role="listbox" className="max-h-[50vh] overflow-y-auto py-2">
         {results.length === 0 && <li className="px-4 py-6 text-center text-sm text-zinc-500">{data.loaded ? 'Nothing matches.' : 'Loading…'}</li>}
         {results.map((r, i) => (
           <li key={r.id} id={r.id} role="option" aria-selected={i === active} onMouseMove={() => setActive(i)} onClick={r.run}
-            className={`flex cursor-pointer items-center justify-between gap-4 px-4 py-2 text-sm ${i === active ? 'bg-zinc-800/80' : ''}`}>
+            className={`flex cursor-pointer items-center justify-between gap-4 px-4 py-2 text-sm ${i === active ? 'bg-hover' : ''}`}>
             <span className="flex min-w-0 items-center gap-2.5">
               {r.tone ? <StatusDot tone={r.tone} /> : <span className="size-2" />}
               <span className="truncate">{r.label}</span>
@@ -134,7 +134,7 @@ export function Palette({ onSignOut }: { onSignOut: () => void }) {
           </li>
         ))}
       </ul>
-      <div className="flex gap-4 border-t border-zinc-800 px-4 py-2 text-xs text-zinc-500">
+      <div className="flex gap-4 border-t border-line px-4 py-2 text-xs text-zinc-500">
         <span><kbd className="font-sans">↑↓</kbd> move</span><span><kbd className="font-sans">↵</kbd> open</span><span><kbd className="font-sans">esc</kbd> close</span>
       </div>
     </dialog>

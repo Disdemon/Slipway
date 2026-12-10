@@ -283,11 +283,17 @@ func showWebhook(c *client, args []string, stdout, stderr io.Writer) error {
 		Repository  string `json:"repository"`
 		Branch      string `json:"branch"`
 		TokenSet    bool   `json:"token_set"`
+		ViaApp      bool   `json:"via_app"`
 	}
 	if err := c.do(http.MethodGet, ref.path("/webhook"), nil, &wh); err != nil {
 		return err
 	}
 	repo := strings.TrimSuffix(wh.Repository, ".git")
+	if wh.ViaApp {
+		fmt.Fprintf(stdout, "The GitHub App is installed on %s's owner: its pushes and pull requests reach\n"+
+			"Slipway without a webhook, and the app marks each commit with its build and deploy.\n", repo)
+		return nil
+	}
 	where := repo + "'s webhook settings"
 	if strings.HasPrefix(repo, "https://github.com/") {
 		where = repo + "/settings/hooks/new"

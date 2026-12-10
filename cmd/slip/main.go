@@ -56,6 +56,11 @@ Commands:
   builds [--project P] [--log N] <name>
                                        Show a service's builds, or one build's log
   webhook [--project P] <name>         Show how to build on every git push
+  github [repos]                       Show the GitHub App, or the repositories it reaches
+  db create [--engine E] <name>        Make a Postgres, MySQL or Redis database
+  backups [--project P] <name>         List a database's backups
+  backups now|restore|download|storage ...
+                                       Back up, restore, and set where backups go
   previews [--project P]               List preview environments of pull requests
   previews enable|env|rm|disable ...   Turn them on and set them up (see slip previews help)
   version                              Print the CLI version
@@ -131,6 +136,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = listBuilds(c, args[1:], stdout, stderr)
 	case args[0] == "webhook":
 		err = showWebhook(c, args[1:], stdout, stderr)
+	case args[0] == "github":
+		err = githubCommand(c, args[1:], stdout)
+	case args[0] == "db":
+		err = dbCommand(c, args[1:], stdout, stderr)
+	case args[0] == "backups":
+		err = backupsCommand(c, args[1:], stdout, stderr)
 	case args[0] == "run":
 		err = runService(c, args[1:], stdout, stderr)
 	case args[0] == "ps":

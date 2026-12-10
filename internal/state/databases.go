@@ -1,0 +1,295 @@
+package state
+
+import (
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"maps"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/Disdemon/Slipway/internal/workload"
+)
+
+// Database makes a service a database Slipway runs: it picks the image, the
+// volume, the health check and the credentials. See
+// docs/adr/0012-databases.md.
+type Database struct {
+	// Engine is postgres, mysql or redis.
+	Engine string `json:"engine"`
+	// Version is the image tag, such as 17 or 8.4; empty means the engine's
+	// default.
+	Version string `json:"version,omitempty"`
+	// Backup is how often it is backed up: hourly, daily, weekly, or empty
+	// for only when asked. Keep is how many scheduled backups are kept; 0
+	// means DefaultKeep.
+	Backup string `json:"backup,omitempty"`
+	Keep   int    `json:"keep,omitempty"`
+}
+
+// Backup schedules.
+const (
+	BackupHourly = "hourly"
+	BackupDaily  = "daily"
+	BackupWeekly = "weekly"
+)
+
+// BackupEvery is how long apart scheduled backups are.
+var BackupEvery = map[string]time.Duration{
+	BackupHourly: time.Hour,
+	BackupDaily:  24 * time.Hour,
+	BackupWeekly: 7 * 24 * time.Hour,
+}
+
+// DefaultKeep is how many scheduled backups are kept when not said.
+const DefaultKeep = 7
+
+const maxKeep = 1000
+
+// Database engines.
+const (
+	EnginePostgres = "postgres"
+	EngineMySQL    = "mysql"
+	EngineRedis    = "redis"
+)
+
+// engine is what Slipway knows about running one database engine.
+type engine struct {
+	image          string
+	defaultVersion string
+	port           int
+	// path is where its data lives, for a version.
+	path func(version string) string
+	// user and name are plain variables it is set up with; secrets are the
+	// passwords Slipway generates.
+	plain   map[string]string
+	secrets []string
+	// urlVar is the variable with a URL to connect with, and url builds it
+	// from a reference to the service's variables.
+	urlVar string
+	url    func(ref func(key string) string, port int) string
+	// command, if set, is the container's command.
+	command []string
+}
+
+var engines = map[string]engine{
+	EnginePostgres: {
+		image: "postgres", defaultVersion: "17", port: 5432,
+		// Postgres 18 images keep data in a directory per major version
+		// under /var/lib/postgresql.
+		path: func(v string) string {
+			if major(v) >= 18 {
+				return "/var/lib/postgresql"
+			}
+			return "/var/lib/postgresql/data"
+		},
+		plain:   map[string]string{"POSTGRES_USER": "app", "POSTGRES_DB": "app"},
+		secrets: []string{"POSTGRES_PASSWORD"},
+		urlVar:  "DATABASE_URL",
+		url: func(ref func(string) string, port int) string {
+			return fmt.Sprintf("postgresql://%s:%s@%s:%d/%s", ref("POSTGRES_USER"), ref("POSTGRES_PASSWORD"), ref(VarPrivateHost), port, ref("POSTGRES_DB"))
+		},
+	},
+	EngineMySQL: {
+		image: "mysql", defaultVersion: "8.4", port: 3306,
+		path:    func(string) string { return "/var/lib/mysql" },
+		plain:   map[string]string{"MYSQL_USER": "app", "MYSQL_DATABASE": "app"},
+		secrets: []string{"MYSQL_PASSWORD", "MYSQL_ROOT_PASSWORD"},
+		urlVar:  "DATABASE_URL",
+		url: func(ref func(string) string, port int) string {
+			return fmt.Sprintf("mysql://%s:%s@%s:%d/%s", ref("MYSQL_USER"), ref("MYSQL_PASSWORD"), ref(VarPrivateHost), port, ref("MYSQL_DATABASE"))
+		},
+	},
+	EngineRedis: {
+		image: "redis", defaultVersion: "7.4", port: 6379,
+		path:    func(string) string { return "/data" },
+		secrets: []string{"REDIS_PASSWORD"},
+		urlVar:  "REDIS_URL",
+		url: func(ref func(string) string, port int) string {
+			return fmt.Sprintf("redis://default:%s@%s:%d", ref("REDIS_PASSWORD"), ref(VarPrivateHost), port)
+		},
+		// The password comes from the environment, so it is not in the
+		// command line Docker shows. A restore leaves slipway-restore.rdb in
+		// the volume and starts the container again: Redis then loads it
+		// with the append-only file off, and turns that on again, which
+		// rewrites it from what was loaded.
+		command: []string{"sh", "-c", redisStart},
+	},
+}
+
+const redisStart = `cd /data
+if [ -f slipway-restore.rdb ]; then
+  rm -rf appendonlydir appendonly.aof
+  mv slipway-restore.rdb dump.rdb
+  (until REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli config set appendonly yes 2>/dev/null | grep -q OK; do sleep 1; done) &
+  exec docker-entrypoint.sh redis-server --appendonly no --requirepass "$REDIS_PASSWORD"
+fi
+exec docker-entrypoint.sh redis-server --appendonly yes --requirepass "$REDIS_PASSWORD"`
+
+// Engines lists the database engines, for messages.
+func Engines() []string { return slices.Sorted(maps.Keys(engines)) }
+
+// DatabaseVolume is the name of a database's data volume.
+const DatabaseVolume = "data"
+
+var versionRe = regexp.MustCompile(`^[0-9]+(\.[0-9]+){0,2}(-alpine)?$`)
+
+// major is a version's major number, or 0.
+func major(v string) int {
+	n, _ := strconv.Atoi(strings.SplitN(v, ".", 2)[0])
+	return n
+}
+
+// Normalized checks a database and fills in its default version.
+func (d Database) Normalized() (Database, error) {
+	d.Engine = strings.ToLower(strings.TrimSpace(d.Engine))
+	e, ok := engines[d.Engine]
+	if !ok {
+		return d, fmt.Errorf("database engine %q is not one of %s", d.Engine, strings.Join(Engines(), ", "))
+	}
+	d.Version = strings.TrimSpace(d.Version)
+	if d.Version == "" {
+		d.Version = e.defaultVersion
+	}
+	if !versionRe.MatchString(d.Version) {
+		return d, fmt.Errorf("database version %q must be a version such as %s", d.Version, e.defaultVersion)
+	}
+	d.Backup = strings.ToLower(strings.TrimSpace(d.Backup))
+	if _, ok := BackupEvery[d.Backup]; !ok && d.Backup != "" {
+		return d, fmt.Errorf("backup schedule %q is not hourly, daily or weekly", d.Backup)
+	}
+	switch {
+	case d.Keep < 0 || d.Keep > maxKeep:
+		return d, fmt.Errorf("keep must be between 1 and %d backups", maxKeep)
+	case d.Keep == 0 && d.Backup != "":
+		d.Keep = DefaultKeep
+	case d.Backup == "":
+		d.Keep = 0
+	}
+	return d, nil
+}
+
+// Copied is the database as an environment copy or preview gets it: the
+// same engine and version, empty, and not backed up on a schedule.
+func (d *Database) Copied() *Database {
+	if d == nil {
+		return nil
+	}
+	return &Database{Engine: d.Engine, Version: d.Version}
+}
+
+// IsDatabaseSecret reports whether key is one of the passwords Slipway made
+// for the database.
+func (d *Database) IsDatabaseSecret(key string) bool {
+	return d != nil && slices.Contains(engines[d.Engine].secrets, key)
+}
+
+// Image is the image the database runs.
+func (d Database) Image() string { return engines[d.Engine].image + ":" + d.Version }
+
+// Port is the port the database listens on.
+func (d Database) Port() int { return engines[d.Engine].port }
+
+// URLVar is the variable other services refer to, to connect.
+func (d Database) URLVar() string { return engines[d.Engine].urlVar }
+
+// databaseSpec makes the spec a database service runs from what was given:
+// the engine's image, its data volume, a health check and its variables.
+// Variables already given are kept, so they can be changed.
+func databaseSpec(d Database, spec workload.Spec) (workload.Spec, error) {
+	e := engines[d.Engine]
+	if spec.Image != "" && spec.Image != d.Image() {
+		return spec, fmt.Errorf("a %s database runs %s; change its version instead of its image", d.Engine, d.Image())
+	}
+	spec.Image = d.Image()
+	if e.command != nil {
+		spec.Command = slices.Clone(e.command)
+	}
+	path := e.path(d.Version)
+	i := slices.IndexFunc(spec.Volumes, func(v workload.Volume) bool { return v.Name == DatabaseVolume })
+	if i < 0 {
+		spec.Volumes = append(spec.Volumes, workload.Volume{Name: DatabaseVolume, Path: path})
+	} else {
+		spec.Volumes[i] = workload.Volume{Name: DatabaseVolume, Path: path}
+	}
+	if spec.Health == nil {
+		spec.Health = &workload.HealthCheck{Port: e.port}
+	}
+	env := maps.Clone(spec.Env)
+	if env == nil {
+		env = map[string]string{}
+	}
+	for k, v := range e.plain {
+		if _, ok := env[k]; !ok {
+			env[k] = v
+		}
+	}
+	if _, ok := env[e.urlVar]; !ok {
+		ref := func(key string) string { return "${{" + spec.Name + "." + key + "}}" }
+		env[e.urlVar] = e.url(ref, e.port)
+	}
+	for _, k := range e.secrets {
+		delete(env, k) // passwords are secrets
+	}
+	spec.Env = env
+	return spec, nil
+}
+
+// databaseSecrets generates a database's passwords.
+func databaseSecrets(d Database) map[string]string {
+	out := map[string]string{}
+	for _, k := range engines[d.Engine].secrets {
+		out[k] = password()
+	}
+	return out
+}
+
+// keepDatabaseSecrets returns the passwords of a database that already has
+// them, so a copy made again keeps the credentials its data was made with,
+// and generates any that are missing.
+func keepDatabaseSecrets(d Database, have map[string]string) map[string]string {
+	out := databaseSecrets(d)
+	for k := range out {
+		if v, ok := have[k]; ok && v != "" {
+			out[k] = v
+		}
+	}
+	return out
+}
+
+// password is 32 random letters and digits: safe in a URL without escaping.
+func password() string {
+	const chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+	out := make([]byte, 0, 32)
+	var b [64]byte
+	for len(out) < 32 {
+		_, _ = rand.Read(b[:])
+		for _, c := range b {
+			// 248 is the largest multiple of 62 below 256: no bias.
+			if c < 248 && len(out) < 32 {
+				out = append(out, chars[int(c)%len(chars)])
+			}
+		}
+	}
+	return string(out)
+}
+
+func databaseEqual(a, b *Database) bool {
+	return (a == nil) == (b == nil) && (a == nil || *a == *b)
+}
+
+// checkDatabaseChange refuses changes a database's data would not survive.
+func checkDatabaseChange(old, d *Database) error {
+	switch {
+	case old == nil || d == nil:
+		return nil
+	case old.Engine != d.Engine:
+		return fmt.Errorf("a %s database cannot become %s; make a new service", old.Engine, d.Engine)
+	case old.Engine == EnginePostgres && major(old.Version) != major(d.Version):
+		return errors.New("a Postgres major version upgrade needs a dump and restore; make a new database and move the data")
+	}
+	return nil
+}

@@ -69,6 +69,8 @@ export type Service = {
   git_token_set?: boolean
   // preview is true for a service of a pull request's preview.
   preview?: boolean
+  // database is set when Slipway runs the service as a database (ADR-012).
+  database?: Database
   build: BuildSummary
   created_at: string
   updated_at: string
@@ -184,7 +186,75 @@ const svc = (project: string, env: string, name: string, suffix = '') =>
 
 // EnvChange changes a service's variables: env replaces the plain ones, and
 // secrets sets those named, removing the ones set to null.
+// PutService creates or replaces a service: its spec, domains and source.
+export type PutService = Partial<Spec> & { domains?: Domain[]; git?: GitSource; pinned_node?: string; database?: Database }
+
+export type Engine = 'postgres' | 'mysql' | 'redis'
+export type BackupSchedule = '' | 'hourly' | 'daily' | 'weekly'
+export type Database = { engine: Engine; version?: string; backup?: BackupSchedule; keep?: number }
+export type Backup = {
+  number: number
+  kind: 'backup' | 'restore'
+  trigger: 'manual' | 'schedule'
+  status: 'queued' | 'running' | 'succeeded' | 'failed'
+  engine: Engine
+  key: string
+  restore_of?: number
+  size?: number
+  message?: string
+  created_at: string
+  finished_at?: string
+}
+export type BackupStorage = {
+  configured: boolean
+  endpoint?: string
+  region?: string
+  bucket?: string
+  prefix?: string
+  path_style?: boolean
+  access_key?: string
+  secret_key_set?: boolean
+  updated_at?: string
+}
+export type BackupStorageInput = {
+  endpoint: string
+  region?: string
+  bucket: string
+  prefix?: string
+  path_style?: boolean
+  access_key: string
+  secret_key?: string
+}
+
 export type EnvChange = { env?: Record<string, string>; secrets?: Record<string, string | null> }
+
+export type GitHubApp = { app_id: number; slug: string; name: string; html_url: string; owner: string; created_at: string }
+export type GitHubInstallation = {
+  id: number
+  account: string
+  account_type: string
+  repository_selection: 'all' | 'selected' | string
+  suspended?: boolean
+  created_at: string
+}
+export type GitHubInfo = {
+  connected: boolean
+  app?: GitHubApp
+  installations: GitHubInstallation[]
+  install_url?: string
+  webhook_url?: string
+  blocked?: string
+}
+export type GitHubRepository = { full_name: string; url: string; default_branch: string; private: boolean; pushed_at?: string }
+export type Webhook = {
+  url?: string
+  path: string
+  secret: string
+  repository: string
+  branch: string
+  token_set: boolean
+  via_app: boolean
+}
 
 export const api = {
   session: async (): Promise<{ user?: User; setup_needed: boolean }> => {
@@ -214,6 +284,12 @@ export const api = {
   setEnv: (project: string, env: string, name: string, change: EnvChange) =>
     call<Service>('PUT', svc(project, env, name, '/env'), change),
 
+  createProject: (name: string) => call<Project>('POST', '/api/v1/projects', { name }),
+  deleteProject: (name: string) => call<void>('DELETE', proj(name)),
+  putService: (project: string, env: string, name: string, body: PutService) =>
+    call<Service>('PUT', svc(project, env, name), body),
+  deleteService: (project: string, env: string, name: string) => call<void>('DELETE', svc(project, env, name)),
+
   createEnvironment: (project: string, name: string, from: string) =>
     call<EnvironmentCopy>('POST', `${proj(project)}/environments`, { name, from: from || undefined }),
   deleteEnvironment: (project: string, name: string) =>
@@ -222,6 +298,26 @@ export const api = {
   tokens: () => call<{ tokens: Token[] }>('GET', '/api/v1/tokens').then((r) => r.tokens),
   createToken: (name: string) => call<Token & { token: string }>('POST', '/api/v1/tokens', { name }),
   revokeToken: (id: string) => call<void>('DELETE', `/api/v1/tokens/${encodeURIComponent(id)}`),
+
+  github: () => call<GitHubInfo>('GET', '/api/v1/github'),
+  githubManifest: (origin: string, organization: string) =>
+    call<{ url: string; manifest: string }>('POST', '/api/v1/github/manifest', { origin, organization: organization || undefined }),
+  githubConnect: (code: string, state: string) => call<GitHubInfo>('POST', '/api/v1/github/connect', { code, state }),
+  githubInstalled: (id: number) => call<GitHubInfo>('POST', '/api/v1/github/installations', { installation_id: id }),
+  githubDisconnect: () => call<void>('DELETE', '/api/v1/github'),
+  githubRepositories: () => call<GitHubRepository[]>('GET', '/api/v1/github/repositories'),
+  webhook: (project: string, env: string, name: string) => call<Webhook>('GET', svc(project, env, name, '/webhook')),
+
+  backups: (project: string, env: string, name: string) =>
+    call<{ backups: Backup[] }>('GET', svc(project, env, name, '/backups')).then((r) => r.backups),
+  backupNow: (project: string, env: string, name: string) => call<Backup>('POST', svc(project, env, name, '/backups')),
+  restoreBackup: (project: string, env: string, name: string, n: number) =>
+    call<Backup>('POST', svc(project, env, name, `/backups/${n}/restore`)),
+  backupDownload: (project: string, env: string, name: string, n: number) =>
+    call<{ url: string }>('GET', svc(project, env, name, `/backups/${n}/download`)).then((r) => r.url),
+  backupStorage: () => call<BackupStorage>('GET', '/api/v1/backup-storage'),
+  setBackupStorage: (b: BackupStorageInput) => call<BackupStorage>('PUT', '/api/v1/backup-storage', b),
+  deleteBackupStorage: () => call<void>('DELETE', '/api/v1/backup-storage'),
 
   removePreview: (project: string, env: string) =>
     call<void>('DELETE', `${proj(project)}/previews/${encodeURIComponent(env)}`),

@@ -3,6 +3,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -130,13 +131,18 @@ func run(cfg config, logger *slog.Logger) error {
 	if err != nil {
 		return fmt.Errorf("agent-addr: %w", err)
 	}
+	githubWeb := cmp.Or(os.Getenv("SLIPD_GITHUB_WEB_URL"), webui.GitHub)
 	cp, err := controlplane.New(controlplane.Config{
 		DataDir:       cfg.dataDir,
 		Hosts:         cfg.advertise,
 		AgentEndpoint: net.JoinHostPort(cfg.advertise[0], agentPort),
 		ACMEEmail:     cfg.acmeEmail,
 		PublicURL:     cfg.publicURL,
-		Logger:        logger,
+		// For testing against a stand-in GitHub only; not flags, so they
+		// are not mistaken for GitHub Enterprise support.
+		GitHubAPI: os.Getenv("SLIPD_GITHUB_API_URL"),
+		GitHubWeb: githubWeb,
+		Logger:    logger,
 	}, store)
 	if err != nil {
 		return err
@@ -153,7 +159,7 @@ func run(cfg config, logger *slog.Logger) error {
 	grpcSrv := cp.NewGRPCServer()
 	httpSrv := &http.Server{
 		Addr:              cfg.apiAddr,
-		Handler:           api.NewHandler(cp, api.Options{Auth: authn, UI: webui.Handler(), Log: logger}),
+		Handler:           api.NewHandler(cp, api.Options{Auth: authn, UI: webui.Handler(githubWeb), Log: logger}),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	if cfg.tlsCert == "" && !loopback(cfg.apiAddr) {

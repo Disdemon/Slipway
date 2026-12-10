@@ -31,6 +31,9 @@ type fakeControlPlane struct {
 
 	setGit        *state.GitSource
 	setToken      *string
+	setDatabase   *state.Database
+	bkStorage     *state.BackupStorage
+	bkRestored    int
 	builtCommit   string
 	builder       *state.BuilderSettings
 	builderCalled bool
@@ -44,6 +47,11 @@ type fakeControlPlane struct {
 
 	previewSettings *state.PreviewSettings
 	removeReason    string
+
+	ghConnected bool
+	ghOrigin    string
+	ghOrg       string
+	ghInstalled int64
 
 	gotEnv     string
 	setSecrets map[string]*string
@@ -115,6 +123,7 @@ func (f *fakeControlPlane) PutService(_ context.Context, project, env string, sp
 		return controlplane.ServiceView{}, controlplane.ErrNotFound
 	}
 	f.setGit, f.setToken = opts.Git, opts.GitToken
+	f.setDatabase = opts.Database
 	if err := spec.Validate(); err != nil && opts.Git == nil {
 		return controlplane.ServiceView{}, controlplane.ErrInvalidArgument
 	}

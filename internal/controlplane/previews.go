@@ -93,18 +93,32 @@ func (cp *ControlPlane) SweepPreviews(ctx context.Context) error {
 }
 
 // Run does the control plane's periodic work until ctx ends: it removes
-// expired previews.
+// expired previews and queues scheduled backups.
 func (cp *ControlPlane) Run(ctx context.Context) {
-	t := time.NewTicker(PreviewSweepInterval)
-	defer t.Stop()
-	for {
+	previews := time.NewTicker(PreviewSweepInterval)
+	defer previews.Stop()
+	backups := time.NewTicker(BackupSweepInterval)
+	defer backups.Stop()
+	sweepPreviews := func() {
 		if err := cp.SweepPreviews(ctx); err != nil && ctx.Err() == nil {
 			cp.log.Error("remove expired previews", "err", err)
 		}
+	}
+	sweepBackups := func() {
+		if err := cp.SweepBackups(ctx); err != nil && ctx.Err() == nil {
+			cp.log.Error("queue scheduled backups", "err", err)
+		}
+	}
+	sweepPreviews()
+	sweepBackups()
+	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-t.C:
+		case <-previews.C:
+			sweepPreviews()
+		case <-backups.C:
+			sweepBackups()
 		}
 	}
 }
@@ -115,6 +129,12 @@ func (cp *ControlPlane) pullRequestHook(ctx context.Context, svc state.Service, 
 	if err := json.Unmarshal(body, &ev); err != nil || ev.Number < 1 {
 		return HookResult{Status: http.StatusBadRequest, Message: "the payload is not a pull request event"}
 	}
+	return cp.pullRequest(ctx, svc, ev)
+}
+
+// pullRequest makes, updates or removes the preview of svc's project for a
+// pull request into the branch svc builds.
+func (cp *ControlPlane) pullRequest(ctx context.Context, svc state.Service, ev gitsource.PullRequestEvent) HookResult {
 	ignored := func(format string, args ...any) HookResult {
 		return HookResult{Status: http.StatusOK, Message: "ignored: " + fmt.Sprintf(format, args...)}
 	}
@@ -147,7 +167,9 @@ func (cp *ControlPlane) pullRequestHook(ctx context.Context, svc state.Service, 
 		return ignored("Slipway acts on pull requests opened, reopened, pushed to and closed, not %q", ev.Action)
 	}
 	if ev.FromFork() {
-		return ignored("pull request #%d comes from a fork, and previews run with your environment variables", ev.Number)
+		if ok, why := cp.forkAllowed(ctx, ev); !ok {
+			return ignored("%s", why)
+		}
 	}
 	if !state.ValidCommit(pr.Head.SHA) {
 		return HookResult{Status: http.StatusBadRequest, Message: "the pull request has no valid head commit"}
@@ -228,6 +250,13 @@ func (cp *ControlPlane) previewToken(ctx context.Context, p state.Preview) (toke
 			continue
 		}
 		if token, err = cp.store.GitToken(ctx, svc.ID); err == nil && token != "" {
+			return token, o, r
+		}
+	}
+	// Otherwise the GitHub App's, if it is installed on the repository's
+	// owner.
+	if o, r, ok := strings.Cut(p.Repository, "/"); ok {
+		if token, err = cp.appTokenFor(ctx, o); err == nil {
 			return token, o, r
 		}
 	}

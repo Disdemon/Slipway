@@ -228,6 +228,24 @@ func (a *Agent) BuildSecrets(ctx context.Context, workload string, number uint64
 	return resp.GetGitToken(), nil
 }
 
+// BackupURL asks the control plane where a backup uploads to, or a restore
+// downloads from. The URL is never cached.
+func (a *Agent) BackupURL(ctx context.Context, workload string, number uint64) (string, error) {
+	a.clientMu.Lock()
+	client := a.client
+	a.clientMu.Unlock()
+	if client == nil {
+		return "", ErrNotConnected
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	resp, err := client.GetBackupURL(ctx, &agentv1.GetBackupURLRequest{Workload: workload, Number: number})
+	if err != nil {
+		return "", err
+	}
+	return resp.GetUrl(), nil
+}
+
 // accept verifies a signed document, caches it and makes it current.
 func (a *Agent) accept(signed *agentv1.SignedDesiredState) error {
 	ds, err := a.verify(signed)

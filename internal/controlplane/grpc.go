@@ -210,8 +210,12 @@ func (s *agentService) WatchDesiredState(req *agentv1.WatchDesiredStateRequest, 
 				return status.Error(codes.Internal, "look up builds")
 			}
 		}
+		backups, err := cp.store.ActiveBackups(ctx, nodeID)
+		if err != nil {
+			return status.Error(codes.Internal, "look up backups")
+		}
 		if node.Generation > known {
-			doc := desiredState(node, services, builds, cp.acmeEmail)
+			doc := desiredState(node, services, builds, backups, cp.acmeEmail)
 			doc.IssuedAt = timestamppb.New(cp.now())
 			signed, err := desiredstate.Sign(cp.signingKey, doc)
 			if err != nil {
@@ -258,12 +262,23 @@ func (s *agentService) ReportStatus(ctx context.Context, req *agentv1.ReportStat
 		b.Message = cleanMessage(b.GetMessage())
 		b.LogTail = cleanLog(b.GetLogTail())
 	}
+	if len(req.GetBackups()) > maxBuilds {
+		return nil, status.Error(codes.InvalidArgument, "too many backups in report")
+	}
+	for _, b := range req.GetBackups() {
+		b.Workload = clean(b.GetWorkload())
+		b.Message = cleanMessage(b.GetMessage())
+	}
 	nodeID := nodeIDFrom(ctx)
 	// Builds first: if one cannot be recorded, the agent sends the report
 	// again.
 	if err := s.cp.settleBuilds(ctx, nodeID, s.cp.reports.builds(nodeID), req); err != nil {
 		s.cp.log.Warn("record build status", "node_id", nodeID, "err", err)
 		return nil, status.Error(codes.Unavailable, "could not record build status; send it again")
+	}
+	if err := s.cp.settleBackups(ctx, nodeID, s.cp.reports.backups(nodeID), req); err != nil {
+		s.cp.log.Warn("record backup status", "node_id", nodeID, "err", err)
+		return nil, status.Error(codes.Unavailable, "could not record backup status; send it again")
 	}
 	if s.cp.reports.set(nodeID, req, s.cp.now()) {
 		s.cp.events.Publish(Event{Kind: EventService, Node: nodeID})
@@ -274,12 +289,17 @@ func (s *agentService) ReportStatus(ctx context.Context, req *agentv1.ReportStat
 
 func (s *agentService) GetBuildSecrets(ctx context.Context, req *agentv1.GetBuildSecretsRequest) (*agentv1.GetBuildSecretsResponse, error) {
 	nodeID := nodeIDFrom(ctx)
-	token, err := s.cp.store.BuildToken(ctx, nodeID, req.GetWorkload(), int(req.GetNumber()))
+	token, repo, err := s.cp.store.BuildToken(ctx, nodeID, req.GetWorkload(), int(req.GetNumber()))
 	if errors.Is(err, state.ErrNotFound) {
 		return nil, status.Error(codes.NotFound, "this node has no such build to run")
 	}
 	if err != nil {
 		return nil, status.Error(codes.Internal, "look up build")
+	}
+	if token == "" {
+		if token, err = s.cp.gitToken(ctx, "", state.GitSource{Repository: repo}); err != nil {
+			return nil, status.Error(codes.Internal, "look up the GitHub App's token")
+		}
 	}
 	s.cp.log.Info("build token sent", "node_id", nodeID, "workload", req.GetWorkload(), "build", req.GetNumber())
 	return &agentv1.GetBuildSecretsResponse{GitToken: token}, nil
