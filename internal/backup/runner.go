@@ -199,8 +199,15 @@ func (r *Runner) Statuses() []*agentv1.BackupStatus {
 func (r *Runner) run(ctx context.Context, job *agentv1.Backup) {
 	k := key{job.GetWorkload(), job.GetNumber()}
 	jobCtx, cancel := context.WithTimeout(ctx, Timeout)
-	defer cancel()
+	// The watcher stops the job if it leaves the desired state. run waits
+	// for it to exit, so it never reads the desired state after run returns.
+	watching := make(chan struct{})
+	defer func() {
+		cancel()
+		<-watching
+	}()
 	go func() {
+		defer close(watching)
 		for {
 			changed := r.Changed()
 			if !r.listed(k) {
