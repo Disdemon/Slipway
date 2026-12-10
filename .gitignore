@@ -9,6 +9,9 @@ coverage.*
 # Web
 web/node_modules/
 web/dist/
+# The built dashboard slipd embeds (make web)
+internal/webui/dist/*
+!internal/webui/dist/.gitkeep
 
 # Local config and secrets
 .env

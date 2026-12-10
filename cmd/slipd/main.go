@@ -20,9 +20,11 @@ import (
 	"time"
 
 	"github.com/Disdemon/Slipway/internal/api"
+	"github.com/Disdemon/Slipway/internal/auth"
 	"github.com/Disdemon/Slipway/internal/controlplane"
 	"github.com/Disdemon/Slipway/internal/state"
 	"github.com/Disdemon/Slipway/internal/version"
+	"github.com/Disdemon/Slipway/internal/webui"
 )
 
 type config struct {
@@ -33,11 +35,20 @@ type config struct {
 	acmeEmail string
 	hooksAddr string
 	publicURL string
+	tlsCert   string
+	tlsKey    string
 	db        dbConfig
 }
 
 func main() {
 	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
+	if len(os.Args) > 1 && os.Args[1] == "admin" {
+		if err := runAdmin(os.Args[2:], logger); err != nil {
+			fmt.Fprintln(os.Stderr, "slipd admin:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "migrate" {
 		if err := runMigrate(os.Args[2:], logger); err != nil {
 			fmt.Fprintln(os.Stderr, "slipd migrate:", err)
@@ -48,7 +59,9 @@ func main() {
 
 	var cfg config
 	var advertise string
-	flag.StringVar(&cfg.apiAddr, "addr", envOr("SLIPD_ADDR", "127.0.0.1:7070"), "address of the HTTP API; it has no authentication yet, so keep it on loopback (env SLIPD_ADDR)")
+	flag.StringVar(&cfg.apiAddr, "addr", envOr("SLIPD_ADDR", "127.0.0.1:7070"), "address of the dashboard and HTTP API; beyond loopback, give it HTTPS with --tls-cert or a proxy (env SLIPD_ADDR)")
+	flag.StringVar(&cfg.tlsCert, "tls-cert", os.Getenv("SLIPD_TLS_CERT"), "certificate file (PEM) to serve the dashboard and API over HTTPS, with --tls-key (env SLIPD_TLS_CERT)")
+	flag.StringVar(&cfg.tlsKey, "tls-key", os.Getenv("SLIPD_TLS_KEY"), "private key file (PEM) for --tls-cert (env SLIPD_TLS_KEY)")
 	flag.StringVar(&cfg.agentAddr, "agent-addr", envOr("SLIPD_AGENT_ADDR", ":7443"), "address agents connect to (env SLIPD_AGENT_ADDR)")
 	flag.StringVar(&cfg.dataDir, "data-dir", envOr("SLIPD_DATA_DIR", defaultDataDir()), "directory for state, the cluster CA and signing keys (env SLIPD_DATA_DIR)")
 	flag.StringVar(&advertise, "advertise", os.Getenv("SLIPD_ADVERTISE"), "comma-separated host names or IPs agents use to reach slipd; the first goes into join commands (env SLIPD_ADVERTISE)")
@@ -57,7 +70,7 @@ func main() {
 	flag.StringVar(&cfg.publicURL, "public-url", os.Getenv("SLIPD_PUBLIC_URL"), "base URL GitHub reaches the webhook listener at, such as https://slip.example.com; shown in webhook settings (env SLIPD_PUBLIC_URL)")
 	cfg.db.register(flag.CommandLine)
 	flag.Usage = func() {
-		fmt.Fprintln(flag.CommandLine.Output(), "usage: slipd [flags]\n       slipd migrate [flags] status | up | down [n]")
+		fmt.Fprintln(flag.CommandLine.Output(), "usage: slipd [flags]\n       slipd migrate [flags] status | up | down [n]\n       slipd admin [flags] create | password --email EMAIL")
 		flag.PrintDefaults()
 	}
 	showVersion := flag.Bool("version", false, "print the version and exit")
@@ -68,6 +81,10 @@ func main() {
 		return
 	}
 
+	if (cfg.tlsCert == "") != (cfg.tlsKey == "") {
+		fmt.Fprintln(os.Stderr, "slipd: give --tls-cert and --tls-key together")
+		os.Exit(2)
+	}
 	if cfg.publicURL != "" {
 		if u, err := url.Parse(cfg.publicURL); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
 			fmt.Fprintln(os.Stderr, "slipd: --public-url must be a URL such as https://slip.example.com")
@@ -129,16 +146,30 @@ func run(cfg config, logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	authn, err := auth.New(ctx, store, logger)
+	if err != nil {
+		return err
+	}
 	grpcSrv := cp.NewGRPCServer()
 	httpSrv := &http.Server{
 		Addr:              cfg.apiAddr,
-		Handler:           api.NewHandler(cp, logger),
+		Handler:           api.NewHandler(cp, api.Options{Auth: authn, UI: webui.Handler(), Log: logger}),
 		ReadHeaderTimeout: 10 * time.Second,
+	}
+	if cfg.tlsCert == "" && !loopback(cfg.apiAddr) {
+		logger.Warn("the dashboard and API listen beyond loopback without HTTPS; passwords and tokens cross the network in the clear. "+
+			"Give slipd --tls-cert and --tls-key, or put a proxy that serves HTTPS in front of it", "addr", cfg.apiAddr)
 	}
 
 	errc := make(chan error, 3)
 	go func() { errc <- grpcSrv.Serve(agentLis) }()
-	go func() { errc <- httpSrv.ListenAndServe() }()
+	go func() {
+		if cfg.tlsCert != "" {
+			errc <- httpSrv.ListenAndServeTLS(cfg.tlsCert, cfg.tlsKey)
+			return
+		}
+		errc <- httpSrv.ListenAndServe()
+	}()
 	var hooksSrv *http.Server
 	if cfg.hooksAddr != "" {
 		hooksSrv = &http.Server{
@@ -219,4 +250,17 @@ func envOr(key, fallback string) string {
 		return v
 	}
 	return fallback
+}
+
+// loopback reports whether a listen address is reachable only from this host.
+func loopback(addr string) bool {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return false
+	}
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }

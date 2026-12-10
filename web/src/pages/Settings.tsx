@@ -1,0 +1,95 @@
+import { useState, type FormEvent } from 'react'
+import { api, type Token, type User } from '../api'
+import { useResource } from '../live'
+import { Button, Card, Code, Confirm, Empty, ErrorNote, Time } from '../ui'
+
+export function Settings({ user }: { user: User }) {
+  const tokens = useResource(api.tokens, [])
+  const [name, setName] = useState('')
+  const [created, setCreated] = useState<{ name: string; token: string } | null>(null)
+  const [error, setError] = useState('')
+  const [revoke, setRevoke] = useState<Token | null>(null)
+
+  const create = async (e: FormEvent) => {
+    e.preventDefault()
+    setError('')
+    try {
+      const t = await api.createToken(name)
+      setCreated({ name: t.name, token: t.token })
+      setName('')
+      tokens.reload()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    }
+  }
+
+  return (
+    <div className="max-w-3xl space-y-6">
+      <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
+      <Card title="Account">
+        <dl className="divide-y divide-zinc-800 text-sm">
+          <div className="grid grid-cols-[8rem_1fr] px-5 py-2.5"><dt className="text-zinc-500">Email</dt><dd>{user.email}</dd></div>
+          <div className="grid grid-cols-[8rem_1fr] px-5 py-2.5"><dt className="text-zinc-500">Role</dt><dd>{user.role}</dd></div>
+          <div className="grid grid-cols-[8rem_1fr] px-5 py-2.5"><dt className="text-zinc-500">Password</dt><dd className="text-zinc-400">Change it on the server: <Code>slipd admin password --email {user.email}</Code></dd></div>
+        </dl>
+      </Card>
+
+      <Card title="API tokens">
+        <div className="space-y-3 border-b border-zinc-800 px-5 py-4">
+          <p className="text-sm text-zinc-400">
+            For CI and scripts: <Code>SLIP_TOKEN=… slip deploy web</Code>. On your own computer, <Code>slip login</Code> makes one for you.
+          </p>
+          <form onSubmit={create} className="flex gap-2">
+            <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={100} placeholder="Name, such as github-actions"
+              aria-label="Token name"
+              className="min-w-0 flex-1 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-sky-500 focus:outline-none" />
+            <Button type="submit" variant="primary">Create token</Button>
+          </form>
+          {error && <ErrorNote>{error}</ErrorNote>}
+          {created && (
+            <div className="space-y-2 rounded-lg border border-emerald-900/70 bg-emerald-950/20 p-3 text-sm">
+              <div>Token <span className="font-medium">{created.name}</span> — copy it now, it is not shown again:</div>
+              <div className="flex gap-2">
+                <input readOnly value={created.token} onFocus={(e) => e.currentTarget.select()} aria-label="New token"
+                  className="min-w-0 flex-1 rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1 font-mono text-xs" />
+                <Button onClick={() => navigator.clipboard?.writeText(created.token)}>Copy</Button>
+              </div>
+            </div>
+          )}
+        </div>
+        {tokens.error && <div className="p-4"><ErrorNote>{tokens.error}</ErrorNote></div>}
+        {tokens.data?.length === 0 ? (
+          <Empty>No tokens.</Empty>
+        ) : (
+          <ul className="divide-y divide-zinc-800 text-sm">
+            {tokens.data?.map((t) => (
+              <li key={t.id} className="flex items-center justify-between gap-4 px-5 py-2.5">
+                <div className="min-w-0">
+                  <div className="truncate text-zinc-100">{t.name}</div>
+                  <div className="text-xs text-zinc-500">
+                    <span className="font-mono">{t.prefix}…</span> · made <Time iso={t.created_at} /> · used <Time iso={t.last_used_at} />
+                  </div>
+                </div>
+                <Button variant="ghost" className="text-xs" onClick={() => setRevoke(t)}>Revoke</Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+
+      {revoke && (
+        <Confirm
+          title={`Revoke ${revoke.name}?`}
+          body="Anything using this token stops working at once."
+          confirm="Revoke"
+          danger
+          onConfirm={async () => {
+            await api.revokeToken(revoke.id)
+            tokens.reload()
+          }}
+          onClose={() => setRevoke(null)}
+        />
+      )}
+    </div>
+  )
+}

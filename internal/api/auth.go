@@ -1,0 +1,325 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"net"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/Disdemon/Slipway/internal/auth"
+	"github.com/Disdemon/Slipway/internal/state"
+)
+
+// Authenticator signs people in and checks sessions and API tokens
+// (ADR-008). *auth.Service implements it.
+type Authenticator interface {
+	SetupNeeded() bool
+	Setup(ctx context.Context, code, email, password string, c auth.Client) (auth.NewSession, error)
+	Login(ctx context.Context, email, password string, c auth.Client) (auth.NewSession, error)
+	Logout(ctx context.Context, cookie string) error
+	FromSession(ctx context.Context, cookie string) (state.User, error)
+	FromToken(ctx context.Context, secret string) (state.User, state.APIToken, error)
+	CreateToken(ctx context.Context, u state.User, name string) (auth.NewToken, error)
+	TokenForPassword(ctx context.Context, email, password, name string, c auth.Client) (auth.NewToken, error)
+	ListTokens(ctx context.Context, u state.User) ([]state.APIToken, error)
+	RevokeToken(ctx context.Context, u state.User, id string) error
+}
+
+const (
+	// SessionCookie holds a dashboard session.
+	SessionCookie = "slipway_session"
+	// RequestHeader must be on every request that changes something and
+	// signs in with a cookie, and on sign-in itself. Browsers send a custom
+	// header cross-site only after a CORS preflight, which slipd refuses.
+	RequestHeader = "X-Slipway-Request"
+)
+
+type principalKey struct{}
+
+// principal is who made a request.
+type principal struct {
+	User state.User
+	// Token is set when the request used an API token.
+	Token *state.APIToken
+	// Cookie is set when it used a session.
+	Cookie string
+}
+
+func principalFrom(ctx context.Context) principal {
+	p, _ := ctx.Value(principalKey{}).(principal)
+	return p
+}
+
+func clientOf(r *http.Request) auth.Client {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		host = r.RemoteAddr
+	}
+	return auth.Client{Address: host, UserAgent: r.UserAgent()}
+}
+
+func safeMethod(m string) bool {
+	return m == http.MethodGet || m == http.MethodHead || m == http.MethodOptions
+}
+
+// sameOrigin checks a browser request comes from slipd's own pages: it
+// carries the custom header, and its Origin, if any, is this host.
+func sameOrigin(r *http.Request) bool {
+	if r.Header.Get(RequestHeader) != "1" {
+		return false
+	}
+	origin := r.Header.Get("Origin")
+	if origin == "" {
+		return true
+	}
+	u, err := url.Parse(origin)
+	return err == nil && strings.EqualFold(u.Host, r.Host)
+}
+
+// authed wraps a handler that needs a signed-in user.
+func (s *server) authed(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		p, err := s.authenticate(r)
+		switch {
+		case errors.Is(err, errForgery):
+			writeError(w, http.StatusForbidden, err.Error())
+			return
+		case errors.Is(err, auth.ErrUnauthenticated):
+			writeError(w, http.StatusUnauthorized, "sign in first: slip login, or open the dashboard")
+			return
+		case err != nil:
+			s.fail(w, err)
+			return
+		}
+		h(w, r.WithContext(context.WithValue(r.Context(), principalKey{}, p)))
+	}
+}
+
+var errForgery = errors.New("cross-site request refused")
+
+func (s *server) authenticate(r *http.Request) (principal, error) {
+	if h := r.Header.Get("Authorization"); h != "" {
+		secret, ok := strings.CutPrefix(h, "Bearer ")
+		if !ok {
+			return principal{}, auth.ErrUnauthenticated
+		}
+		u, t, err := s.auth.FromToken(r.Context(), strings.TrimSpace(secret))
+		if err != nil {
+			return principal{}, err
+		}
+		return principal{User: u, Token: &t}, nil
+	}
+	c, err := r.Cookie(SessionCookie)
+	if err != nil {
+		return principal{}, auth.ErrUnauthenticated
+	}
+	if !safeMethod(r.Method) && !sameOrigin(r) {
+		return principal{}, errForgery
+	}
+	u, err := s.auth.FromSession(r.Context(), c.Value)
+	if err != nil {
+		return principal{}, err
+	}
+	return principal{User: u, Cookie: c.Value}, nil
+}
+
+func secureRequest(r *http.Request) bool {
+	return r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
+}
+
+func setSessionCookie(w http.ResponseWriter, r *http.Request, value string, expires time.Time) {
+	c := &http.Cookie{Name: SessionCookie, Value: value, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode,
+		Secure: secureRequest(r)}
+	if value == "" {
+		c.MaxAge = -1
+	} else {
+		c.Expires = expires
+	}
+	http.SetCookie(w, c)
+}
+
+// authFail maps a sign-in error to an HTTP status.
+func (s *server) authFail(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, auth.ErrInvalidCredentials), errors.Is(err, auth.ErrBadSetupCode):
+		writeError(w, http.StatusUnauthorized, err.Error())
+	case errors.Is(err, auth.ErrRateLimited):
+		w.Header().Set("Retry-After", "900")
+		writeError(w, http.StatusTooManyRequests, err.Error())
+	case errors.Is(err, auth.ErrSetupDone):
+		writeError(w, http.StatusConflict, err.Error())
+	case errors.Is(err, state.ErrInvalid):
+		writeError(w, http.StatusBadRequest, strings.TrimPrefix(err.Error(), "invalid: "))
+	case errors.Is(err, state.ErrConflict):
+		writeError(w, http.StatusConflict, strings.TrimPrefix(err.Error(), "conflict: "))
+	case errors.Is(err, state.ErrNotFound):
+		writeError(w, http.StatusNotFound, "no such token")
+	default:
+		s.fail(w, err)
+	}
+}
+
+// SessionResponse is GET /api/v1/auth/session: who is signed in, or, when
+// nobody is, whether the server still needs its first account.
+type SessionResponse struct {
+	User        *state.User `json:"user,omitempty"`
+	SetupNeeded bool        `json:"setup_needed"`
+	Error       string      `json:"error,omitempty"`
+}
+
+func (s *server) session(w http.ResponseWriter, r *http.Request) {
+	p, err := s.authenticate(r)
+	if err != nil {
+		if !errors.Is(err, auth.ErrUnauthenticated) && !errors.Is(err, errForgery) {
+			s.fail(w, err)
+			return
+		}
+		writeJSON(w, http.StatusUnauthorized, SessionResponse{SetupNeeded: s.auth.SetupNeeded(), Error: "sign in first"})
+		return
+	}
+	writeJSON(w, http.StatusOK, SessionResponse{User: &p.User})
+}
+
+// LoginRequest is the body of POST /api/v1/auth/login.
+type LoginRequest struct {
+	Email    string `json:"email"`
+	Password string `json:"password"`
+}
+
+// SetupRequest is the body of POST /api/v1/auth/setup.
+type SetupRequest struct {
+	Code     string `json:"code"`
+	Email    string `json:"email"`
+	Password string `json:"password"`
+}
+
+func (s *server) login(w http.ResponseWriter, r *http.Request) {
+	if !sameOrigin(r) {
+		writeError(w, http.StatusForbidden, errForgery.Error())
+		return
+	}
+	var req LoginRequest
+	if !decodeStrict(w, r, &req, 8<<10) {
+		return
+	}
+	ns, err := s.auth.Login(r.Context(), req.Email, req.Password, clientOf(r))
+	if err != nil {
+		s.authFail(w, err)
+		return
+	}
+	setSessionCookie(w, r, ns.Cookie, ns.ExpiresAt)
+	writeJSON(w, http.StatusOK, SessionResponse{User: &ns.User})
+}
+
+func (s *server) setup(w http.ResponseWriter, r *http.Request) {
+	if !sameOrigin(r) {
+		writeError(w, http.StatusForbidden, errForgery.Error())
+		return
+	}
+	var req SetupRequest
+	if !decodeStrict(w, r, &req, 8<<10) {
+		return
+	}
+	ns, err := s.auth.Setup(r.Context(), req.Code, req.Email, req.Password, clientOf(r))
+	if err != nil {
+		s.authFail(w, err)
+		return
+	}
+	setSessionCookie(w, r, ns.Cookie, ns.ExpiresAt)
+	writeJSON(w, http.StatusCreated, SessionResponse{User: &ns.User})
+}
+
+func (s *server) logout(w http.ResponseWriter, r *http.Request) {
+	if c, err := r.Cookie(SessionCookie); err == nil {
+		if !sameOrigin(r) {
+			writeError(w, http.StatusForbidden, errForgery.Error())
+			return
+		}
+		if err := s.auth.Logout(r.Context(), c.Value); err != nil {
+			s.fail(w, err)
+			return
+		}
+	}
+	setSessionCookie(w, r, "", time.Time{})
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// PasswordTokenRequest is the body of POST /api/v1/auth/tokens, which
+// slip login uses to swap an email and password for an API token.
+type PasswordTokenRequest struct {
+	Email    string `json:"email"`
+	Password string `json:"password"`
+	Name     string `json:"name"`
+}
+
+func (s *server) tokenForPassword(w http.ResponseWriter, r *http.Request) {
+	var req PasswordTokenRequest
+	if !decodeStrict(w, r, &req, 8<<10) {
+		return
+	}
+	tok, err := s.auth.TokenForPassword(r.Context(), req.Email, req.Password, req.Name, clientOf(r))
+	if err != nil {
+		s.authFail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, tok)
+}
+
+// CreateTokenRequest is the body of POST /api/v1/tokens.
+type CreateTokenRequest struct {
+	Name string `json:"name"`
+}
+
+func (s *server) createToken(w http.ResponseWriter, r *http.Request) {
+	var req CreateTokenRequest
+	if !decodeStrict(w, r, &req, 8<<10) {
+		return
+	}
+	tok, err := s.auth.CreateToken(r.Context(), principalFrom(r.Context()).User, req.Name)
+	if err != nil {
+		s.authFail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, tok)
+}
+
+// TokenView is an API token in a list; Current marks the one the request
+// used.
+type TokenView struct {
+	state.APIToken
+	Current bool `json:"current"`
+}
+
+func (s *server) listTokens(w http.ResponseWriter, r *http.Request) {
+	p := principalFrom(r.Context())
+	tokens, err := s.auth.ListTokens(r.Context(), p.User)
+	if err != nil {
+		s.authFail(w, err)
+		return
+	}
+	out := make([]TokenView, 0, len(tokens))
+	for _, t := range tokens {
+		out = append(out, TokenView{APIToken: t, Current: p.Token != nil && p.Token.ID == t.ID})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"tokens": out})
+}
+
+func (s *server) revokeToken(w http.ResponseWriter, r *http.Request) {
+	p := principalFrom(r.Context())
+	id := r.PathValue("id")
+	if id == "current" {
+		if p.Token == nil {
+			writeError(w, http.StatusBadRequest, "this request did not use an API token")
+			return
+		}
+		id = p.Token.ID
+	}
+	if err := s.auth.RevokeToken(r.Context(), p.User, id); err != nil {
+		s.authFail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}

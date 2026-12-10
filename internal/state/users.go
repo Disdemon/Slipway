@@ -1,0 +1,273 @@
+package state
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+)
+
+// RoleOwner can do everything. It is the only role for now (ADR-008).
+const RoleOwner = "owner"
+
+// User is a person who signs in to the Control Center.
+type User struct {
+	ID        string    `json:"id"`
+	Email     string    `json:"email"`
+	Role      string    `json:"role"`
+	CreatedAt time.Time `json:"created_at"`
+	// PasswordHash is the argon2id hash, in PHC format.
+	PasswordHash string `json:"-"`
+}
+
+// Session is a signed-in browser.
+type Session struct {
+	// ID is the SHA-256 of the cookie value.
+	ID         []byte    `json:"-"`
+	UserID     string    `json:"user_id"`
+	CreatedAt  time.Time `json:"created_at"`
+	LastSeenAt time.Time `json:"last_seen_at"`
+	ExpiresAt  time.Time `json:"expires_at"`
+	UserAgent  string    `json:"user_agent"`
+	Address    string    `json:"address"`
+}
+
+// APIToken is a token for the CLI or automation.
+type APIToken struct {
+	ID     string `json:"id"`
+	UserID string `json:"user_id"`
+	Name   string `json:"name"`
+	// Prefix is the start of the token, to tell tokens apart.
+	Prefix     string     `json:"prefix"`
+	CreatedAt  time.Time  `json:"created_at"`
+	LastUsedAt *time.Time `json:"last_used_at"`
+	// Hash is the SHA-256 of the token.
+	Hash []byte `json:"-"`
+}
+
+// touchEvery is how often a session's or token's last use is written.
+const touchEvery = time.Minute
+
+// NormalizeEmail trims an email address and checks it has the shape of one.
+func NormalizeEmail(email string) (string, error) {
+	email = strings.TrimSpace(email)
+	at := strings.LastIndex(email, "@")
+	if at < 1 || at == len(email)-1 || len(email) > 254 || strings.ContainsAny(email, " \t\r\n<>\"") {
+		return "", fmt.Errorf("%w: %q is not an email address", ErrInvalid, email)
+	}
+	return email, nil
+}
+
+const userCols = "id, email, role, created_at, password_hash"
+
+func scanUser(row pgx.Row) (User, error) {
+	var u User
+	err := row.Scan(&u.ID, &u.Email, &u.Role, &u.CreatedAt, &u.PasswordHash)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return User{}, ErrNotFound
+	}
+	return u, err
+}
+
+// CountUsers implements Store.
+func (s *PostgresStore) CountUsers(ctx context.Context) (int, error) {
+	var n int
+	err := s.pool.QueryRow(ctx, "SELECT count(*) FROM users").Scan(&n)
+	return n, err
+}
+
+// CreateUser implements Store.
+func (s *PostgresStore) CreateUser(ctx context.Context, u User, onlyFirst bool) (User, error) {
+	email, err := NormalizeEmail(u.Email)
+	if err != nil {
+		return User{}, err
+	}
+	if u.Role == "" {
+		u.Role = RoleOwner
+	}
+	if u.ID == "" {
+		u.ID = "usr_" + randomHex(8)
+	}
+	u.Email = email
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if onlyFirst {
+			// Two setups at once must not both succeed.
+			if _, err := tx.Exec(ctx, "LOCK TABLE users IN EXCLUSIVE MODE"); err != nil {
+				return err
+			}
+			var n int
+			if err := tx.QueryRow(ctx, "SELECT count(*) FROM users").Scan(&n); err != nil {
+				return err
+			}
+			if n > 0 {
+				return fmt.Errorf("%w: the server already has an account", ErrConflict)
+			}
+		}
+		_, err := tx.Exec(ctx, "INSERT INTO users (id, email, password_hash, role, created_at) VALUES ($1, $2, $3, $4, $5)",
+			u.ID, u.Email, u.PasswordHash, u.Role, u.CreatedAt)
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			return fmt.Errorf("%w: %s already has an account", ErrConflict, u.Email)
+		}
+		return err
+	})
+	return u, err
+}
+
+// UserByEmail implements Store.
+func (s *PostgresStore) UserByEmail(ctx context.Context, email string) (User, error) {
+	return scanUser(s.pool.QueryRow(ctx, "SELECT "+userCols+" FROM users WHERE lower(email) = lower($1)", strings.TrimSpace(email)))
+}
+
+// SetPassword implements Store.
+func (s *PostgresStore) SetPassword(ctx context.Context, email, hash string) (User, error) {
+	var u User
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		var err error
+		u, err = scanUser(tx.QueryRow(ctx,
+			"UPDATE users SET password_hash = $2 WHERE lower(email) = lower($1) RETURNING "+userCols, strings.TrimSpace(email), hash))
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, "DELETE FROM sessions WHERE user_id = $1", u.ID); err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, "DELETE FROM api_tokens WHERE user_id = $1", u.ID)
+		return err
+	})
+	return u, err
+}
+
+// CreateSession implements Store.
+func (s *PostgresStore) CreateSession(ctx context.Context, sess Session) error {
+	// Ended sessions are cleared out as new ones begin.
+	if _, err := s.pool.Exec(ctx, "DELETE FROM sessions WHERE expires_at <= $1", sess.CreatedAt); err != nil {
+		return err
+	}
+	_, err := s.pool.Exec(ctx,
+		"INSERT INTO sessions (id, user_id, created_at, last_seen_at, expires_at, user_agent, address) VALUES ($1, $2, $3, $4, $5, $6, $7)",
+		sess.ID, sess.UserID, sess.CreatedAt, sess.LastSeenAt, sess.ExpiresAt, sess.UserAgent, sess.Address)
+	return err
+}
+
+// SessionUser implements Store.
+func (s *PostgresStore) SessionUser(ctx context.Context, id []byte, now time.Time, idle time.Duration) (User, Session, error) {
+	sess := Session{ID: id}
+	var u User
+	err := s.pool.QueryRow(ctx, "SELECT u.id, u.email, u.role, u.created_at, u.password_hash, "+
+		"s.user_id, s.created_at, s.last_seen_at, s.expires_at, s.user_agent, s.address "+
+		"FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = $1", id).
+		Scan(&u.ID, &u.Email, &u.Role, &u.CreatedAt, &u.PasswordHash,
+			&sess.UserID, &sess.CreatedAt, &sess.LastSeenAt, &sess.ExpiresAt, &sess.UserAgent, &sess.Address)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return User{}, Session{}, ErrNotFound
+	}
+	if err != nil {
+		return User{}, Session{}, err
+	}
+	if !now.Before(sess.ExpiresAt) || !now.Before(sess.LastSeenAt.Add(idle)) {
+		_, _ = s.pool.Exec(ctx, "DELETE FROM sessions WHERE id = $1", id)
+		return User{}, Session{}, ErrNotFound
+	}
+	if now.Sub(sess.LastSeenAt) >= touchEvery {
+		if _, err := s.pool.Exec(ctx, "UPDATE sessions SET last_seen_at = $2 WHERE id = $1", id, now); err != nil {
+			return User{}, Session{}, err
+		}
+		sess.LastSeenAt = now
+	}
+	return u, sess, nil
+}
+
+// DeleteSession implements Store.
+func (s *PostgresStore) DeleteSession(ctx context.Context, id []byte) error {
+	_, err := s.pool.Exec(ctx, "DELETE FROM sessions WHERE id = $1", id)
+	return err
+}
+
+const tokenCols = "id, user_id, name, prefix, created_at, last_used_at, hash"
+
+func scanToken(row pgx.Row) (APIToken, error) {
+	var t APIToken
+	err := row.Scan(&t.ID, &t.UserID, &t.Name, &t.Prefix, &t.CreatedAt, &t.LastUsedAt, &t.Hash)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return APIToken{}, ErrNotFound
+	}
+	return t, err
+}
+
+// maxTokensPerUser bounds how many API tokens one user can hold.
+const maxTokensPerUser = 100
+
+// CreateAPIToken implements Store.
+func (s *PostgresStore) CreateAPIToken(ctx context.Context, t APIToken) (APIToken, error) {
+	t.Name = strings.TrimSpace(t.Name)
+	if t.Name == "" || len(t.Name) > 100 {
+		return APIToken{}, fmt.Errorf("%w: a token needs a name of up to 100 characters", ErrInvalid)
+	}
+	if t.ID == "" {
+		t.ID = "tok_" + randomHex(8)
+	}
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		var n int
+		if err := tx.QueryRow(ctx, "SELECT count(*) FROM api_tokens WHERE user_id = $1", t.UserID).Scan(&n); err != nil {
+			return err
+		}
+		if n >= maxTokensPerUser {
+			return fmt.Errorf("%w: you have %d tokens; revoke some first", ErrConflict, n)
+		}
+		_, err := tx.Exec(ctx, "INSERT INTO api_tokens (id, user_id, name, hash, prefix, created_at) VALUES ($1, $2, $3, $4, $5, $6)",
+			t.ID, t.UserID, t.Name, t.Hash, t.Prefix, t.CreatedAt)
+		return err
+	})
+	return t, err
+}
+
+// TokenUser implements Store.
+func (s *PostgresStore) TokenUser(ctx context.Context, hash []byte, now time.Time) (User, APIToken, error) {
+	t, err := scanToken(s.pool.QueryRow(ctx, "SELECT "+tokenCols+" FROM api_tokens WHERE hash = $1", hash))
+	if err != nil {
+		return User{}, APIToken{}, err
+	}
+	u, err := scanUser(s.pool.QueryRow(ctx, "SELECT "+userCols+" FROM users WHERE id = $1", t.UserID))
+	if err != nil {
+		return User{}, APIToken{}, err
+	}
+	if t.LastUsedAt == nil || now.Sub(*t.LastUsedAt) >= touchEvery {
+		if _, err := s.pool.Exec(ctx, "UPDATE api_tokens SET last_used_at = $2 WHERE id = $1", t.ID, now); err != nil {
+			return User{}, APIToken{}, err
+		}
+		t.LastUsedAt = &now
+	}
+	return u, t, nil
+}
+
+// ListAPITokens implements Store.
+func (s *PostgresStore) ListAPITokens(ctx context.Context, userID string) ([]APIToken, error) {
+	rows, err := s.pool.Query(ctx, "SELECT "+tokenCols+" FROM api_tokens WHERE user_id = $1 ORDER BY created_at DESC, id", userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []APIToken{}
+	for rows.Next() {
+		t, err := scanToken(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+// DeleteAPIToken implements Store.
+func (s *PostgresStore) DeleteAPIToken(ctx context.Context, userID, id string) error {
+	tag, err := s.pool.Exec(ctx, "DELETE FROM api_tokens WHERE user_id = $1 AND id = $2", userID, id)
+	if err == nil && tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return err
+}

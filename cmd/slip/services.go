@@ -227,6 +227,7 @@ func listServices(c *client, args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("ps", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	project := fs.String("project", "", "only list this project's services")
+	watch := fs.Bool("watch", false, "keep the list on screen, updating it as services change")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -234,6 +235,14 @@ func listServices(c *client, args []string, stdout, stderr io.Writer) error {
 	if *project != "" {
 		path = "/api/v1/projects/" + url.PathEscape(*project) + "/services"
 	}
+	if *watch {
+		return watchServices(c, path, stdout)
+	}
+	return printServices(c, path, stdout)
+}
+
+// printServices prints the services at path as a table.
+func printServices(c *client, path string, stdout io.Writer) error {
 	var resp struct {
 		Services []serviceView `json:"services"`
 	}

@@ -43,7 +43,10 @@ Requirements: Go 1.26+, Node 24+, pnpm, and Docker on the nodes.
 Run a control plane and join this machine to it as a node:
 
 ```sh
-go run ./cmd/slipd --dev-postgres --data-dir ./.dev/slipd   # API on 127.0.0.1:7070, agents on :7443
+make web                                       # build the dashboard that slipd embeds
+go run ./cmd/slipd --dev-postgres --data-dir ./.dev/slipd   # API and dashboard on 127.0.0.1:7070, agents on :7443
+# open http://127.0.0.1:7070 and make the owner account with the setup code slipd logs
+go run ./cmd/slip login                        # signs the CLI in; the token goes in your config folder
 go run ./cmd/slip token create                 # prints a join command
 go run ./cmd/slip-agent join --server localhost:7443 --token <token> --data-dir ./.dev/agent
 go run ./cmd/slip-agent run --data-dir ./.dev/agent
@@ -60,7 +63,21 @@ go run ./cmd/slip nodes builder <node-id>      # let this node build images from
 go run ./cmd/slip run --name site --git https://github.com/you/site --domain site.localhost
 go run ./cmd/slip deploy site                  # build the branch head again and deploy it
 go run ./cmd/slip builds site                  # build history; --log N for one build's log
+go run ./cmd/slip env set app LOG_LEVEL=debug  # change env vars, as a health-checked deploy
+go run ./cmd/slip ps --watch                   # live status, updated as things change
 ```
+
+The Control Center at http://127.0.0.1:7070 shows every server, project,
+service and domain with live status. A service's page says why it is
+unhealthy, and has its deploy and build history, build logs, its environment
+variables, and buttons to redeploy, build and roll back. Press Ctrl+K (⌘K) to
+jump to anything. Instead of the setup code, `slipd admin create --email
+you@example.com` makes the account from the server's shell, and `slipd admin
+password` resets a password. For CI, make an API token in Settings or with
+`slip tokens create ci`, and pass it as `SLIP_TOKEN`. slipd serves plain HTTP
+on 127.0.0.1 by default: to reach it from elsewhere, put it behind an HTTPS
+proxy, or pass `--tls-cert` and `--tls-key`. See
+[ADR-008](docs/adr/0008-control-center-auth-and-events.md).
 
 Every change to a service is a deploy. The new container takes traffic only
 once it passes its health check (`--health-path`, `--health-port`,
@@ -99,7 +116,10 @@ that drive a real Docker daemon; with `SLIPWAY_BUILD_TEST_REPO` (this
 repository's https URL) and `SLIPWAY_BUILD_TEST_COMMIT` (a pushed commit) they
 also build with a real BuildKit.
 
-The dashboard: `cd web && pnpm install && pnpm dev` (port 5173, proxies `/api` to slipd).
+To work on the dashboard, `cd web && pnpm install && pnpm dev` serves it on
+port 5173 with live reload, proxying `/api` to slipd. `make web` builds it into
+`internal/webui/dist`, which slipd embeds; a slipd built without it serves a
+page saying to run `make web`.
 
 The agent protocol is defined in [`proto/`](proto/slipway/agent/v1/agent.proto). After changing it,
 run `make proto` and commit the regenerated code in `gen/`.

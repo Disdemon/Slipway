@@ -24,6 +24,10 @@ Usage:
   slip [--server URL] <command>
 
 Commands:
+  login [--email E]                    Sign in and save a token for this computer
+  logout                               Revoke this computer's token
+  tokens                               List your API tokens
+  tokens create <name> | rm <id>       Make a token for CI, or revoke one
   token create [--ttl 1h] [--uses 1]   Create a token for adding a server
   nodes                                List servers and whether they are connected
   nodes remove <node-id>               Remove a server from the cluster
@@ -35,7 +39,10 @@ Commands:
   run --name N --image I [flags] [-- command...]
   run --name N --git URL [flags] [-- command...]
                                        Create or update a service (see slip run -h)
-  ps [--project P]                     List services, where they run and their status
+  ps [--project P] [--watch]           List services, where they run and their status
+  env [--project P] <name>             Show a service's environment variables
+  env set|unset <name> KEY=VALUE|KEY... Change them, as a new deploy
+  redeploy [--project P] <name>        Deploy a service again with fresh containers
   rm [--project P] <name>              Stop and remove a service
   deploys [--project P] <name>         Show a service's deploy history
   rollback [--project P] [--to N] <name>
@@ -48,7 +55,8 @@ Commands:
   version                              Print the CLI version
   help                                 Show this help
 
-The server defaults to $SLIP_SERVER, or http://127.0.0.1:7070.
+The server defaults to $SLIP_SERVER, the one slip login last signed in to,
+or http://127.0.0.1:7070. $SLIP_TOKEN overrides the saved token.
 run and rm work in the "default" project unless given --project. Slipway
 picks a server for each service; run --node <node-id> pins it to one.
 `
@@ -61,7 +69,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 	global := flag.NewFlagSet("slip", flag.ContinueOnError)
 	global.SetOutput(stderr)
 	global.Usage = func() { fmt.Fprint(stderr, usage) }
-	server := global.String("server", envOr("SLIP_SERVER", "http://127.0.0.1:7070"), "slipd API URL")
+	cfg := loadConfig()
+	defaultServer := envOr("SLIP_SERVER", cfg.Server)
+	if defaultServer == "" {
+		defaultServer = "http://127.0.0.1:7070"
+	}
+	server := global.String("server", defaultServer, "slipd API URL")
 	if err := global.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -75,6 +88,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 
 	c := &client{base: strings.TrimRight(*server, "/"), http: &http.Client{Timeout: 30 * time.Second}}
+	c.token = os.Getenv("SLIP_TOKEN")
+	if c.token == "" && strings.TrimRight(cfg.Server, "/") == c.base {
+		c.token = cfg.Token
+	}
 	var err error
 	switch {
 	case args[0] == "version" || args[0] == "--version" || args[0] == "-v":
@@ -83,6 +100,16 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case args[0] == "help" || args[0] == "--help" || args[0] == "-h":
 		fmt.Fprint(stdout, usage)
 		return 0
+	case args[0] == "login":
+		err = login(c, args[1:], stdout, stderr)
+	case args[0] == "logout" && len(args) == 1:
+		err = logout(c, stdout)
+	case args[0] == "tokens":
+		err = tokensCommand(c, args[1:], stdout)
+	case args[0] == "env":
+		err = envCommand(c, args[1:], stdout, stderr)
+	case args[0] == "redeploy":
+		err = redeployService(c, args[1:], stdout, stderr)
 	case args[0] == "token" && len(args) > 1 && args[1] == "create":
 		err = tokenCreate(c, args[2:], stdout, stderr)
 	case args[0] == "nodes" && len(args) == 1:
@@ -219,8 +246,11 @@ func nodesRemove(c *client, id string, stdout io.Writer) error {
 }
 
 type client struct {
-	base string
-	http *http.Client
+	base  string
+	http  *http.Client
+	token string
+	// anon marks requests that sign in rather than carry a token.
+	anon bool
 }
 
 // do sends a JSON request and decodes a JSON response into out (if non-nil).
@@ -240,6 +270,9 @@ func (c *client) do(method, path string, in, out any) error {
 	if in != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
+	if c.token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.token)
+	}
 	resp, err := c.http.Do(req)
 	if err != nil {
 		return fmt.Errorf("cannot reach slipd at %s: %w", c.base, err)
@@ -247,18 +280,52 @@ func (c *client) do(method, path string, in, out any) error {
 	defer resp.Body.Close()
 
 	if resp.StatusCode >= 300 {
-		var apiErr struct {
-			Error string `json:"error"`
-		}
-		if json.NewDecoder(resp.Body).Decode(&apiErr) == nil && apiErr.Error != "" {
-			return errors.New(apiErr.Error)
-		}
-		return fmt.Errorf("slipd returned %s", resp.Status)
+		return c.apiError(resp)
 	}
 	if out == nil {
 		return nil
 	}
 	return json.NewDecoder(resp.Body).Decode(out)
+}
+
+// doAnon sends a request without the token. With any401 it decodes the
+// body of a 401 response too.
+func (c *client) doAnon(method, path string, in, out any, any401 bool) error {
+	anon := *c
+	anon.token, anon.anon = "", true
+	if !any401 {
+		return anon.do(method, path, in, out)
+	}
+	req, err := http.NewRequest(method, c.base+path, nil)
+	if err != nil {
+		return err
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return fmt.Errorf("cannot reach slipd at %s: %w", c.base, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 300 && resp.StatusCode != http.StatusUnauthorized {
+		return c.apiError(resp)
+	}
+	return json.NewDecoder(resp.Body).Decode(out)
+}
+
+// apiError turns an error response into an error.
+func (c *client) apiError(resp *http.Response) error {
+	if resp.StatusCode == http.StatusUnauthorized && !c.anon {
+		if c.token == "" {
+			return fmt.Errorf("not signed in to %s; run: slip login", c.base)
+		}
+		return fmt.Errorf("the token for %s is not valid any more; run: slip login", c.base)
+	}
+	var apiErr struct {
+		Error string `json:"error"`
+	}
+	if json.NewDecoder(resp.Body).Decode(&apiErr) == nil && apiErr.Error != "" {
+		return errors.New(apiErr.Error)
+	}
+	return fmt.Errorf("slipd returned %s", resp.Status)
 }
 
 func envOr(key, fallback string) string {

@@ -37,6 +37,10 @@ type fakeControlPlane struct {
 	hookEvent     string
 	hookSignature string
 	hookBody      string
+
+	redeployed string
+	setEnv     map[string]string
+	events     *controlplane.Broker
 }
 
 func (f *fakeControlPlane) ListDeploys(_ context.Context, project, name string) ([]state.Deploy, error) {
@@ -136,7 +140,9 @@ func serve(t *testing.T, cp ControlPlane, method, path, body string) *httptest.R
 		r = strings.NewReader(body)
 	}
 	rec := httptest.NewRecorder()
-	NewHandler(cp, slog.New(slog.DiscardHandler)).ServeHTTP(rec, httptest.NewRequest(method, path, r))
+	req := httptest.NewRequest(method, path, r)
+	req.Header.Set("Authorization", "Bearer "+testToken)
+	NewHandler(cp, Options{Auth: newFakeAuth(), Log: slog.New(slog.DiscardHandler)}).ServeHTTP(rec, req)
 	return rec
 }
 

@@ -1,0 +1,79 @@
+import type { Build, Deploy, Node, Service } from './api'
+import type { Tone } from './ui'
+
+// Health is a service's state in one line, and why, for the spec's test:
+// see why a service is unhealthy without leaving its page.
+export type Health = { tone: Tone; label: string; detail?: string }
+
+export function diagnose(s: Service, node?: Node, deploys?: Deploy[], builds?: Build[]): Health {
+  const b = s.build
+  const building = b.status === 'queued' || b.status === 'running'
+  if (!s.node_id) {
+    return {
+      tone: 'warn',
+      label: 'Waiting for a server',
+      detail: s.git
+        ? 'A service built from git runs only on builders. Mark a server as one with: slip nodes builder <server>'
+        : 'No server can run it now. A service with volumes whose server was removed waits until it is pinned to another one.',
+    }
+  }
+  if (node && !node.connected) {
+    return {
+      tone: 'warn',
+      label: `${node.hostname} is disconnected`,
+      detail: `Slipway has not heard from ${node.id} since ${node.last_seen ? new Date(node.last_seen).toLocaleString() : 'it joined'}. The service may still be running there.`,
+    }
+  }
+  if (s.git && !s.spec.image) {
+    if (building) return { tone: 'busy', label: `Building #${b.number}`, detail: `The first build, of ${b.commit?.slice(0, 12)}.` }
+    if (b.status === 'failed') return { tone: 'bad', label: `Build #${b.number} failed`, detail: b.message || lastLines(builds, b.number) }
+    return { tone: 'idle', label: 'No image yet', detail: 'Build it to deploy it.' }
+  }
+  const d = s.deploy
+  if (d.status === 'pending') {
+    return {
+      tone: 'busy',
+      label: d.rollback_of ? `Rolling back to #${d.rollback_of}` : `Deploying #${d.number}`,
+      detail: 'The new version takes traffic once it passes its health check.',
+    }
+  }
+  if (d.status === 'failed') {
+    return {
+      tone: 'bad',
+      label: `Deploy #${d.number} failed`,
+      detail: `${d.message || 'It did not pass its health check.'} There was no earlier deploy that succeeded to roll back to.`,
+    }
+  }
+  const st = s.status
+  if (!st) return { tone: 'busy', label: 'Starting', detail: `Waiting for ${s.node_id} to report it.` }
+  if (st.state === 'failed') return { tone: 'bad', label: 'Failed', detail: st.message }
+  if (st.state === 'stopped') return { tone: 'warn', label: 'Stopped', detail: st.message }
+  if (st.state === 'starting' || !st.current) return { tone: 'busy', label: st.current ? 'Starting' : 'Updating', detail: st.message }
+
+  // Running. Say so, with anything recent that went wrong.
+  if (d.automatic && d.rollback_of) {
+    const failed = deploys?.find((x) => x.number === d.number - 1 && x.status === 'failed')
+    return {
+      tone: 'warn',
+      label: `Running deploy #${d.rollback_of} again`,
+      detail: `Deploy #${d.number - 1} failed${failed?.message ? `: ${failed.message}` : ''}. Slipway rolled back; the earlier version kept serving.`,
+    }
+  }
+  if (building) return { tone: 'busy', label: `Running, building #${b.number}` }
+  if (b.status === 'failed') {
+    return { tone: 'warn', label: `Running; build #${b.number} failed`, detail: b.message || lastLines(builds, b.number) }
+  }
+  return { tone: 'ok', label: 'Running', detail: st.message }
+}
+
+function lastLines(builds: Build[] | undefined, n: number): string | undefined {
+  const log = builds?.find((b) => b.number === n)?.log
+  if (!log) return undefined
+  return log.trimEnd().split('\n').slice(-3).join('\n')
+}
+
+// sourceOf says where a service's image comes from.
+export function sourceOf(s: Service): string {
+  if (s.git) return `${s.git.repository.replace(/^https:\/\//, '').replace(/\.git$/, '')}@${s.git.branch || 'main'}`
+  return s.spec.image
+}

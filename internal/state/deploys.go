@@ -231,3 +231,46 @@ func (s *PostgresStore) FinishDeploy(ctx context.Context, serviceID string, numb
 	})
 	return out, err
 }
+
+// changeService locks a service, lets edit change its spec, and saves it
+// with its other settings kept.
+func (s *PostgresStore) changeService(ctx context.Context, project, name string, now time.Time, meta deployMeta,
+	edit func(cur Service, spec *workload.Spec) error) (Service, Change, error) {
+	var svc Service
+	var change Change
+	err := s.placementTx(ctx, func(tx pgx.Tx) error {
+		cur, err := scanService(tx.QueryRow(ctx, serviceSelect+" WHERE p.name = $1 AND s.name = $2 FOR UPDATE OF s", project, name))
+		if errors.Is(err, pgx.ErrNoRows) {
+			return kindError(ErrNotFound, fmt.Errorf("service %s/%s does not exist", project, name))
+		}
+		if err != nil {
+			return err
+		}
+		spec := cur.Spec
+		if err := edit(cur, &spec); err != nil {
+			return err
+		}
+		svc, change, err = putServiceTx(ctx, tx, project, spec, settingsOf(cur), now, meta)
+		return err
+	})
+	return svc, change, err
+}
+
+// Redeploy implements Store.
+func (s *PostgresStore) Redeploy(ctx context.Context, project, name string, now time.Time) (Service, Change, error) {
+	return s.changeService(ctx, project, name, now, deployMeta{force: true, message: "redeploy"},
+		func(cur Service, _ *workload.Spec) error {
+			if cur.Spec.Image == "" {
+				return kindError(ErrInvalid, fmt.Errorf("%s/%s has no image yet; build it first", project, name))
+			}
+			return nil
+		})
+}
+
+// SetEnv implements Store.
+func (s *PostgresStore) SetEnv(ctx context.Context, project, name string, env map[string]string, now time.Time) (Service, Change, error) {
+	return s.changeService(ctx, project, name, now, deployMeta{}, func(_ Service, spec *workload.Spec) error {
+		spec.Env = env
+		return nil
+	})
+}

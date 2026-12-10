@@ -6,7 +6,7 @@ LDFLAGS := -s -w -X $(PKG).Version=$(VERSION) -X $(PKG).Commit=$(COMMIT) -X $(PK
 
 .PHONY: build test vet fmt proto web dev-db clean
 
-build: ## Build slipd, slip-agent and slip into ./bin
+build: ## Build slipd, slip-agent and slip into ./bin (run make web first to embed the dashboard)
 	go build -ldflags "$(LDFLAGS)" -o bin/ ./cmd/...
 
 test:
@@ -22,11 +22,11 @@ proto: ## Lint the .proto files and regenerate gen/go
 	go tool -modfile=tools/go.mod buf lint
 	go tool -modfile=tools/go.mod buf generate
 
-web:
+web: ## Build the dashboard into internal/webui/dist, which slipd embeds
 	cd web && pnpm install && pnpm build
 
 dev-db: ## Start a local Postgres for slipd
 	docker compose -f deploy/dev/compose.yaml up -d
 
 clean:
-	rm -rf bin dist web/dist
+	rm -rf bin dist internal/webui/dist/assets internal/webui/dist/index.html
