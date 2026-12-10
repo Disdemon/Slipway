@@ -127,6 +127,30 @@ type Change struct {
 
 // Store holds the control plane's state.
 type Store interface {
+	// CountUsers returns how many accounts there are.
+	CountUsers(ctx context.Context) (int, error)
+	// CreateUser adds an account. With onlyFirst it fails with ErrConflict
+	// unless there are no accounts yet, atomically.
+	CreateUser(ctx context.Context, u User, onlyFirst bool) (User, error)
+	// UserByEmail finds an account, ignoring the email's case.
+	UserByEmail(ctx context.Context, email string) (User, error)
+	// SetPassword replaces an account's password hash and ends its sessions
+	// and API tokens.
+	SetPassword(ctx context.Context, email, hash string) (User, error)
+	CreateSession(ctx context.Context, sess Session) error
+	// SessionUser returns the session with the given ID and its user, or
+	// ErrNotFound if there is none or it has ended: past its expiry, or
+	// unused for idle.
+	SessionUser(ctx context.Context, id []byte, now time.Time, idle time.Duration) (User, Session, error)
+	DeleteSession(ctx context.Context, id []byte) error
+	CreateAPIToken(ctx context.Context, t APIToken) (APIToken, error)
+	// TokenUser returns the API token with the given hash and its user, and
+	// records its use.
+	TokenUser(ctx context.Context, hash []byte, now time.Time) (User, APIToken, error)
+	ListAPITokens(ctx context.Context, userID string) ([]APIToken, error)
+	// DeleteAPIToken revokes one of a user's tokens.
+	DeleteAPIToken(ctx context.Context, userID, id string) error
+
 	AddJoinToken(ctx context.Context, t JoinToken) error
 	// EnrollNode consumes one use of the join token, creates the node and
 	// places services waiting for one, as one step. It returns
@@ -161,6 +185,12 @@ type Store interface {
 	// Rollback makes a new deploy with the spec of deploy to, or of the
 	// newest succeeded deploy before the latest one if to is 0.
 	Rollback(ctx context.Context, project, name string, to int, now time.Time) (Service, Change, error)
+	// Redeploy makes a new deploy of a service's current spec, as a
+	// restart: fresh containers, health-checked.
+	Redeploy(ctx context.Context, project, name string, now time.Time) (Service, Change, error)
+	// SetEnv replaces a service's environment variables, keeping the rest
+	// of it, and deploys the change.
+	SetEnv(ctx context.Context, project, name string, env map[string]string, now time.Time) (Service, Change, error)
 	// PendingDeploys returns the services on a node whose latest deploy is
 	// pending.
 	PendingDeploys(ctx context.Context, nodeID string) ([]Service, error)

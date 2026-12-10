@@ -1,0 +1,70 @@
+// Package webui serves the dashboard: the React app in web/, which
+// `make web` builds into dist/ for slipd to embed (ADR-008).
+package webui
+
+import (
+	"embed"
+	"io/fs"
+	"net/http"
+	"path"
+	"strings"
+)
+
+//go:embed all:dist
+var dist embed.FS
+
+// csp lets the dashboard load only its own scripts, styles and data.
+const csp = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; " +
+	"connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"
+
+// Handler serves the dashboard. Paths that are not files get index.html, so
+// the app's own routes load on a reload. Without a built dashboard it serves
+// a page that says how to build one.
+func Handler() http.Handler {
+	files, _ := fs.Sub(dist, "dist")
+	return handler(files)
+}
+
+func handler(files fs.FS) http.Handler {
+	index, err := fs.ReadFile(files, "index.html")
+	if err != nil {
+		index = []byte(notBuilt)
+	}
+	fileServer := http.FileServerFS(files)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			w.Header().Set("Allow", "GET, HEAD")
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		h := w.Header()
+		h.Set("Content-Security-Policy", csp)
+		name := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
+		if name != "" && name != "index.html" {
+			if st, err := fs.Stat(files, name); err == nil && !st.IsDir() {
+				if strings.HasPrefix(name, "assets/") {
+					// Vite puts a hash of the content in every asset's name.
+					h.Set("Cache-Control", "public, max-age=31536000, immutable")
+				}
+				fileServer.ServeHTTP(w, r)
+				return
+			}
+			if path.Ext(name) != "" {
+				http.NotFound(w, r)
+				return
+			}
+		}
+		h.Set("Content-Type", "text/html; charset=utf-8")
+		h.Set("Cache-Control", "no-cache")
+		_, _ = w.Write(index)
+	})
+}
+
+const notBuilt = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Slipway</title></head>
+<body>
+<h1>Slipway</h1>
+<p>This slipd was built without the dashboard. Build it with <code>make web</code>
+and then build slipd again. The API and the <code>slip</code> CLI work either way.</p>
+</body></html>
+`

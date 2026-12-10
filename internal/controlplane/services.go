@@ -27,10 +27,25 @@ type report struct {
 
 func newReports() *reports { return &reports{byID: map[string]report{}} }
 
-func (r *reports) set(nodeID string, req *agentv1.ReportStatusRequest, at time.Time) {
+// set records a node's report. It reports whether the workloads or edge
+// proxy differ from the node's previous report.
+func (r *reports) set(nodeID string, req *agentv1.ReportStatusRequest, at time.Time) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	prev, had := r.byID[nodeID]
 	r.byID[nodeID] = report{req: proto.Clone(req).(*agentv1.ReportStatusRequest), at: at}
+	if !had {
+		return true
+	}
+	if !proto.Equal(prev.req.GetProxy(), req.GetProxy()) || len(prev.req.GetWorkloads()) != len(req.GetWorkloads()) {
+		return true
+	}
+	for i, w := range req.GetWorkloads() {
+		if !proto.Equal(prev.req.GetWorkloads()[i], w) {
+			return true
+		}
+	}
+	return false
 }
 
 // workloads returns the statuses a node last reported, by workload name.
@@ -124,6 +139,7 @@ func (cp *ControlPlane) CreateProject(ctx context.Context, name string) (state.P
 		return state.Project{}, storeErr(err)
 	}
 	cp.log.Info("project created", "project", name)
+	cp.emit(EventProject, name, "")
 	return p, nil
 }
 
@@ -138,6 +154,7 @@ func (cp *ControlPlane) DeleteProject(ctx context.Context, name string) error {
 		return err
 	}
 	cp.log.Info("project deleted", "project", name)
+	cp.emit(EventProject, name, "")
 	return nil
 }
 
@@ -174,6 +191,7 @@ func (cp *ControlPlane) PutService(ctx context.Context, project string, spec wor
 		return ServiceView{}, storeErr(err)
 	}
 	cp.notify(change)
+	cp.emit(EventService, project, spec.Name)
 	if len(change.Nodes) > 0 || svc.NodeID == "" {
 		source := spec.Image
 		if svc.Git != nil {
@@ -199,6 +217,7 @@ func (cp *ControlPlane) DeleteService(ctx context.Context, project, name string)
 		return err
 	}
 	cp.notify(change)
+	cp.emit(EventService, project, name)
 	cp.log.Info("service deleted", "project", project, "service", name)
 	return nil
 }
@@ -243,4 +262,38 @@ func (cp *ControlPlane) view(svc state.Service, reported map[string]*agentv1.Wor
 func stateName(s agentv1.WorkloadState) string {
 	name := strings.TrimPrefix(s.String(), "WORKLOAD_STATE_")
 	return strings.ToLower(name)
+}
+
+// GetService returns one service with its reported status.
+func (cp *ControlPlane) GetService(ctx context.Context, project, name string) (ServiceView, error) {
+	svc, err := cp.store.GetService(ctx, project, name)
+	if err != nil {
+		return ServiceView{}, err
+	}
+	return cp.view(svc, cp.reports.workloads(svc.NodeID)), nil
+}
+
+// Redeploy starts a new deploy of a service's current spec: fresh
+// containers, health-checked like any deploy.
+func (cp *ControlPlane) Redeploy(ctx context.Context, project, name string) (ServiceView, error) {
+	svc, change, err := cp.store.Redeploy(ctx, project, name, cp.now())
+	if err != nil {
+		return ServiceView{}, storeErr(err)
+	}
+	cp.notify(change)
+	cp.emit(EventService, project, name)
+	cp.log.Info("service redeployed", "project", project, "service", name, "deploy", svc.Deploy.Number)
+	return cp.view(svc, cp.reports.workloads(svc.NodeID)), nil
+}
+
+// SetEnv replaces a service's environment variables and deploys the change.
+func (cp *ControlPlane) SetEnv(ctx context.Context, project, name string, env map[string]string) (ServiceView, error) {
+	svc, change, err := cp.store.SetEnv(ctx, project, name, env, cp.now())
+	if err != nil {
+		return ServiceView{}, storeErr(err)
+	}
+	cp.notify(change)
+	cp.emit(EventService, project, name)
+	cp.log.Info("environment set", "project", project, "service", name, "variables", len(env), "deploy", svc.Deploy.Number)
+	return cp.view(svc, cp.reports.workloads(svc.NodeID)), nil
 }

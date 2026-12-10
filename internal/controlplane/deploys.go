@@ -51,6 +51,7 @@ func (cp *ControlPlane) finishDeploy(ctx context.Context, svc state.Service, sta
 	if !out.Settled {
 		return
 	}
+	cp.emit(EventDeploy, svc.Project, svc.Name)
 	cp.deployCommitStatus(ctx, svc, number, status, message, out)
 	if status == state.DeploySucceeded {
 		cp.log.Info("deploy succeeded", "project", svc.Project, "service", svc.Name, "deploy", number)
@@ -80,6 +81,7 @@ func (cp *ControlPlane) Rollback(ctx context.Context, project, name string, to i
 		return ServiceView{}, storeErr(err)
 	}
 	cp.notify(change)
+	cp.emit(EventService, project, name)
 	cp.log.Info("service rolled back", "project", project, "service", name,
 		"to_deploy", svc.Deploy.RollbackOf, "as_deploy", svc.Deploy.Number)
 	return cp.view(svc, cp.reports.workloads(svc.NodeID)), nil

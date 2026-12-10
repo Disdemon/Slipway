@@ -81,6 +81,7 @@ type ControlPlane struct {
 	now           func() time.Time
 	hub           *hub
 	reports       *reports
+	events        *Broker
 	publicURL     string
 	resolveBranch func(ctx context.Context, repo, branch, token string) (string, error)
 	github        *gitsource.StatusClient
@@ -132,6 +133,7 @@ func New(cfg Config, store state.Store) (*ControlPlane, error) {
 		now:           cfg.Now,
 		hub:           newHub(),
 		reports:       newReports(),
+		events:        NewBroker(),
 	}, nil
 }
 
@@ -279,6 +281,8 @@ func (cp *ControlPlane) RemoveNode(ctx context.Context, id string) error {
 	cp.hub.notify(id)
 	cp.reports.forget(id)
 	cp.notify(change)
+	cp.emitNode(EventNode, id)
+	cp.emit(EventService, "", "")
 	cp.log.Info("node removed", "node_id", id, "services_moved_to", change.Nodes)
 	return nil
 }

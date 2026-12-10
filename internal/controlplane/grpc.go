@@ -140,6 +140,9 @@ func (s *agentService) Enroll(ctx context.Context, req *agentv1.EnrollRequest) (
 		Generation:   1,
 	}
 	change, err := cp.store.EnrollNode(ctx, tok.ID, tok.Secret, now, node)
+	if err == nil {
+		defer cp.emitNode(EventNode, node.ID)
+	}
 	if err != nil {
 		if errors.Is(err, state.ErrTokenRejected) {
 			cp.log.Warn("enrollment refused", "token_id", tok.ID, "hostname", info.Hostname)
@@ -184,7 +187,11 @@ func (s *agentService) WatchDesiredState(req *agentv1.WatchDesiredStateRequest, 
 	// Subscribe before the first read so a change between the read and the
 	// wait is not missed.
 	sub := cp.hub.subscribe(nodeID, cp.now())
-	defer func() { cp.hub.unsubscribe(sub, cp.now()) }()
+	cp.emitNode(EventNode, nodeID)
+	defer func() {
+		cp.hub.unsubscribe(sub, cp.now())
+		cp.emitNode(EventNode, nodeID)
+	}()
 	cp.log.Info("node connected", "node_id", nodeID)
 	defer cp.log.Info("node disconnected", "node_id", nodeID)
 
@@ -258,7 +265,9 @@ func (s *agentService) ReportStatus(ctx context.Context, req *agentv1.ReportStat
 		s.cp.log.Warn("record build status", "node_id", nodeID, "err", err)
 		return nil, status.Error(codes.Unavailable, "could not record build status; send it again")
 	}
-	s.cp.reports.set(nodeID, req, s.cp.now())
+	if s.cp.reports.set(nodeID, req, s.cp.now()) {
+		s.cp.events.Publish(Event{Kind: EventService, Node: nodeID})
+	}
 	s.cp.settleDeploys(ctx, nodeID, req)
 	return &agentv1.ReportStatusResponse{}, nil
 }

@@ -1,0 +1,226 @@
+package main
+
+import (
+	"bufio"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"text/tabwriter"
+	"time"
+
+	"golang.org/x/term"
+)
+
+// config is what slip login saves: the server and a token for it.
+type config struct {
+	Server string `json:"server"`
+	Token  string `json:"token,omitempty"`
+	Email  string `json:"email,omitempty"`
+}
+
+// configPath is where slip keeps its config; tests replace it.
+var configPath = func() string {
+	if p := os.Getenv("SLIP_CONFIG"); p != "" {
+		return p
+	}
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(dir, "slipway", "slip.json")
+}
+
+func loadConfig() config {
+	var cfg config
+	p := configPath()
+	if p == "" {
+		return cfg
+	}
+	raw, err := os.ReadFile(p)
+	if err == nil {
+		_ = json.Unmarshal(raw, &cfg)
+	}
+	return cfg
+}
+
+func saveConfig(cfg config) error {
+	p := configPath()
+	if p == "" {
+		return errors.New("cannot find a config directory for slip; set SLIP_CONFIG to a file path")
+	}
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		return err
+	}
+	raw, _ := json.MarshalIndent(cfg, "", "  ")
+	// Write the new file next to the old one, then rename it into place.
+	tmp := p + ".tmp"
+	if err := os.WriteFile(tmp, append(raw, '\n'), 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, p)
+}
+
+// passwordReader reads a password; tests replace it.
+var passwordReader = func(prompt string, stderr io.Writer) (string, error) {
+	fd := int(os.Stdin.Fd())
+	if !term.IsTerminal(fd) {
+		return "", errors.New("no terminal to read a password from; use --password-stdin")
+	}
+	fmt.Fprint(stderr, prompt)
+	b, err := term.ReadPassword(fd)
+	fmt.Fprintln(stderr)
+	return string(b), err
+}
+
+func login(c *client, args []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("login", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	fs.Usage = func() {
+		fmt.Fprint(stderr, `Usage: slip [--server URL] login [--email EMAIL] [--password-stdin]
+
+Signs in to slipd and saves an API token for this computer, so the other
+commands work. A CI job can set SLIP_TOKEN to a token from slip tokens create
+instead.
+
+Flags:
+`)
+		fs.PrintDefaults()
+	}
+	email := fs.String("email", "", "your account's email address; asked for if not given")
+	passwordStdin := fs.Bool("password-stdin", false, "read the password from standard input")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 0 {
+		fs.Usage()
+		return errors.New("login takes no arguments")
+	}
+
+	var sess struct {
+		SetupNeeded bool `json:"setup_needed"`
+	}
+	// The session route answers 401 when nobody is signed in; only its body matters.
+	if err := c.doAnon(http.MethodGet, "/api/v1/auth/session", nil, &sess, true); err != nil {
+		return err
+	}
+	if sess.SetupNeeded {
+		return fmt.Errorf("%s has no account yet. Open %s in a browser and enter the setup code from slipd's log, "+
+			"or run on the server: slipd admin create --email you@example.com", c.base, c.base)
+	}
+
+	in := bufio.NewReader(stdin)
+	if *email == "" {
+		fmt.Fprint(stderr, "Email: ")
+		line, err := in.ReadString('\n')
+		if err != nil && line == "" {
+			return errors.New("give --email")
+		}
+		*email = strings.TrimSpace(line)
+	}
+	var password string
+	if *passwordStdin {
+		line, err := in.ReadString('\n')
+		if err != nil && line == "" {
+			return errors.New("--password-stdin: nothing on standard input")
+		}
+		password = strings.TrimRight(line, "\r\n")
+	} else {
+		var err error
+		if password, err = passwordReader("Password: ", stderr); err != nil {
+			return err
+		}
+	}
+
+	host, _ := os.Hostname()
+	if host == "" {
+		host = "this computer"
+	}
+	var tok struct {
+		Token string `json:"token"`
+		ID    string `json:"id"`
+	}
+	body := map[string]string{"email": *email, "password": password, "name": "slip on " + host}
+	if err := c.doAnon(http.MethodPost, "/api/v1/auth/tokens", body, &tok, false); err != nil {
+		return err
+	}
+	if err := saveConfig(config{Server: c.base, Token: tok.Token, Email: *email}); err != nil {
+		return fmt.Errorf("signed in, but could not save the token: %w", err)
+	}
+	fmt.Fprintf(stdout, "Signed in to %s as %s. The token is saved in %s.\n", c.base, *email, configPath())
+	return nil
+}
+
+func logout(c *client, stdout io.Writer) error {
+	cfg := loadConfig()
+	if c.token != "" {
+		if err := c.do(http.MethodDelete, "/api/v1/tokens/current", nil, nil); err != nil {
+			fmt.Fprintf(stdout, "Could not revoke the token on %s (%v); forgetting it here.\n", c.base, err)
+		}
+	}
+	if cfg.Token != "" && cfg.Server == c.base {
+		cfg.Token, cfg.Email = "", ""
+		if err := saveConfig(cfg); err != nil {
+			return err
+		}
+	}
+	fmt.Fprintf(stdout, "Signed out of %s.\n", c.base)
+	return nil
+}
+
+func tokensCommand(c *client, args []string, stdout io.Writer) error {
+	switch {
+	case len(args) == 0:
+		var resp struct {
+			Tokens []struct {
+				ID         string     `json:"id"`
+				Name       string     `json:"name"`
+				Prefix     string     `json:"prefix"`
+				CreatedAt  time.Time  `json:"created_at"`
+				LastUsedAt *time.Time `json:"last_used_at"`
+				Current    bool       `json:"current"`
+			} `json:"tokens"`
+		}
+		if err := c.do(http.MethodGet, "/api/v1/tokens", nil, &resp); err != nil {
+			return err
+		}
+		tw := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
+		fmt.Fprintln(tw, "ID\tNAME\tTOKEN\tCREATED\tLAST USED")
+		for _, t := range resp.Tokens {
+			used := "never"
+			if t.LastUsedAt != nil {
+				used = t.LastUsedAt.Local().Format(time.DateTime)
+			}
+			name := t.Name
+			if t.Current {
+				name += " (this one)"
+			}
+			fmt.Fprintf(tw, "%s\t%s\t%s...\t%s\t%s\n", t.ID, name, t.Prefix, t.CreatedAt.Local().Format(time.DateTime), used)
+		}
+		return tw.Flush()
+	case len(args) == 2 && args[0] == "create":
+		var tok struct {
+			Token string `json:"token"`
+			ID    string `json:"id"`
+		}
+		if err := c.do(http.MethodPost, "/api/v1/tokens", map[string]string{"name": args[1]}, &tok); err != nil {
+			return err
+		}
+		fmt.Fprintf(stdout, "Created %s. It is shown only now:\n\n  %s\n\nUse it with: SLIP_TOKEN=<token> slip ...\n", tok.ID, tok.Token)
+		return nil
+	case len(args) == 2 && args[0] == "rm":
+		if err := c.do(http.MethodDelete, "/api/v1/tokens/"+url.PathEscape(args[1]), nil, nil); err != nil {
+			return err
+		}
+		fmt.Fprintf(stdout, "Revoked %s.\n", args[1])
+		return nil
+	default:
+		return errors.New("usage: slip tokens | slip tokens create <name> | slip tokens rm <id>")
+	}
+}

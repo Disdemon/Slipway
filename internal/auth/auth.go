@@ -1,0 +1,387 @@
+package auth
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/subtle"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/Disdemon/Slipway/internal/state"
+)
+
+var (
+	// ErrInvalidCredentials is returned for a wrong email or password, or a
+	// session or token that does not exist or has ended. The causes are not
+	// told apart.
+	ErrInvalidCredentials = errors.New("wrong email or password")
+	// ErrUnauthenticated is returned for a session or token that does not
+	// exist or has ended.
+	ErrUnauthenticated = errors.New("sign in first")
+	// ErrRateLimited is returned after too many failed sign-ins.
+	ErrRateLimited = errors.New("too many failed sign-ins; wait a few minutes and try again")
+	// ErrSetupDone is returned by Setup once an account exists.
+	ErrSetupDone = errors.New("this server already has an account; sign in instead")
+	// ErrBadSetupCode is returned by Setup for a wrong setup code.
+	ErrBadSetupCode = errors.New("wrong setup code; it is in slipd's log")
+)
+
+// Session lifetimes (ADR-008).
+const (
+	SessionLifetime = 30 * 24 * time.Hour
+	SessionIdle     = 7 * 24 * time.Hour
+)
+
+// Store is the part of the state store that sign-in needs.
+type Store interface {
+	CountUsers(ctx context.Context) (int, error)
+	CreateUser(ctx context.Context, u state.User, onlyFirst bool) (state.User, error)
+	UserByEmail(ctx context.Context, email string) (state.User, error)
+	SetPassword(ctx context.Context, email, hash string) (state.User, error)
+	CreateSession(ctx context.Context, sess state.Session) error
+	SessionUser(ctx context.Context, id []byte, now time.Time, idle time.Duration) (state.User, state.Session, error)
+	DeleteSession(ctx context.Context, id []byte) error
+	CreateAPIToken(ctx context.Context, t state.APIToken) (state.APIToken, error)
+	TokenUser(ctx context.Context, hash []byte, now time.Time) (state.User, state.APIToken, error)
+	ListAPITokens(ctx context.Context, userID string) ([]state.APIToken, error)
+	DeleteAPIToken(ctx context.Context, userID, id string) error
+}
+
+// Client describes where a sign-in comes from.
+type Client struct {
+	Address   string
+	UserAgent string
+}
+
+// NewSession is a session that was just made; Cookie goes to the browser.
+type NewSession struct {
+	User      state.User
+	Cookie    string
+	ExpiresAt time.Time
+}
+
+// NewToken is an API token that was just made; Secret is shown once.
+type NewToken struct {
+	state.APIToken
+	Secret string `json:"token"`
+}
+
+// Service signs people in and checks sessions and tokens.
+type Service struct {
+	store Store
+	log   *slog.Logger
+	now   func() time.Time
+
+	mu        sync.Mutex
+	setupCode string // empty once an account exists
+	failures  map[string][]time.Time
+
+	// hashing bounds how many argon2id hashes run at once (64 MiB each).
+	hashing chan struct{}
+	// dummy is a hash to check against for an unknown email, so a wrong
+	// email takes as long as a wrong password.
+	dummy string
+}
+
+// Limits on failed sign-ins (ADR-008).
+const (
+	maxFailures   = 10
+	failureWindow = 15 * time.Minute
+)
+
+// New returns a Service. If there is no account yet it makes a setup code
+// and logs it: whoever can read slipd's log can make the first account.
+func New(ctx context.Context, store Store, log *slog.Logger) (*Service, error) {
+	if log == nil {
+		log = slog.New(slog.DiscardHandler)
+	}
+	dummy, err := HashPassword("not a password anybody has")
+	if err != nil {
+		return nil, err
+	}
+	s := &Service{store: store, log: log, now: time.Now, failures: map[string][]time.Time{},
+		hashing: make(chan struct{}, 4), dummy: dummy}
+	n, err := store.CountUsers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if n == 0 {
+		code, err := newSetupCode()
+		if err != nil {
+			return nil, err
+		}
+		s.setupCode = code
+		log.Warn("no account yet: open the dashboard and enter this setup code, or run slipd admin create",
+			"setup_code", s.setupCode)
+	}
+	return s, nil
+}
+
+// SetupNeeded reports whether the server has no account yet.
+func (s *Service) SetupNeeded() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.setupCode != ""
+}
+
+func (s *Service) hash(password string) (string, error) {
+	s.hashing <- struct{}{}
+	defer func() { <-s.hashing }()
+	return HashPassword(password)
+}
+
+func (s *Service) verify(hash, password string) bool {
+	s.hashing <- struct{}{}
+	defer func() { <-s.hashing }()
+	ok, err := VerifyPassword(hash, password)
+	if err != nil {
+		s.log.Warn("cannot check a password hash", "err", err)
+	}
+	return ok
+}
+
+// limited reports whether a key has failed too often, forgetting old
+// failures.
+func (s *Service) limited(keys ...string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	cutoff := s.now().Add(-failureWindow)
+	limited := false
+	for _, k := range keys {
+		kept := s.failures[k][:0]
+		for _, t := range s.failures[k] {
+			if t.After(cutoff) {
+				kept = append(kept, t)
+			}
+		}
+		if len(kept) == 0 {
+			delete(s.failures, k)
+		} else {
+			s.failures[k] = kept
+		}
+		if len(kept) >= maxFailures {
+			limited = true
+		}
+	}
+	// Bound memory when many addresses fail.
+	if len(s.failures) > 100_000 {
+		s.failures = map[string][]time.Time{}
+	}
+	return limited
+}
+
+func (s *Service) fail(keys ...string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, k := range keys {
+		s.failures[k] = append(s.failures[k], s.now())
+	}
+}
+
+func limitKeys(email string, c Client) []string {
+	return []string{"email:" + strings.ToLower(strings.TrimSpace(email)), "addr:" + c.Address}
+}
+
+// check signs a user in by email and password.
+func (s *Service) check(ctx context.Context, email, password string, c Client) (state.User, error) {
+	keys := limitKeys(email, c)
+	if s.limited(keys...) {
+		return state.User{}, ErrRateLimited
+	}
+	u, err := s.store.UserByEmail(ctx, email)
+	switch {
+	case errors.Is(err, state.ErrNotFound):
+		s.verify(s.dummy, password)
+		s.fail(keys...)
+		return state.User{}, ErrInvalidCredentials
+	case err != nil:
+		return state.User{}, err
+	}
+	if !s.verify(u.PasswordHash, password) {
+		s.fail(keys...)
+		s.log.Info("failed sign-in", "email", u.Email, "address", c.Address)
+		return state.User{}, ErrInvalidCredentials
+	}
+	return u, nil
+}
+
+func (s *Service) startSession(ctx context.Context, u state.User, c Client) (NewSession, error) {
+	cookie, err := newSecret()
+	if err != nil {
+		return NewSession{}, err
+	}
+	now := s.now()
+	sess := state.Session{ID: digest(cookie), UserID: u.ID, CreatedAt: now, LastSeenAt: now,
+		ExpiresAt: now.Add(SessionLifetime), UserAgent: truncate(c.UserAgent, 300), Address: truncate(c.Address, 100)}
+	if err := s.store.CreateSession(ctx, sess); err != nil {
+		return NewSession{}, err
+	}
+	return NewSession{User: u, Cookie: cookie, ExpiresAt: sess.ExpiresAt}, nil
+}
+
+// Login checks an email and password and starts a session.
+func (s *Service) Login(ctx context.Context, email, password string, c Client) (NewSession, error) {
+	u, err := s.check(ctx, email, password, c)
+	if err != nil {
+		return NewSession{}, err
+	}
+	s.log.Info("signed in", "email", u.Email, "address", c.Address)
+	return s.startSession(ctx, u, c)
+}
+
+// Setup makes the first account, given the setup code from slipd's log, and
+// starts a session for it.
+func (s *Service) Setup(ctx context.Context, code, email, password string, c Client) (NewSession, error) {
+	s.mu.Lock()
+	want := s.setupCode
+	s.mu.Unlock()
+	if want == "" {
+		return NewSession{}, ErrSetupDone
+	}
+	keys := []string{"setup", "addr:" + c.Address}
+	if s.limited(keys...) {
+		return NewSession{}, ErrRateLimited
+	}
+	if subtle.ConstantTimeCompare([]byte(strings.ToUpper(strings.TrimSpace(code))), []byte(want)) != 1 {
+		s.fail(keys...)
+		return NewSession{}, ErrBadSetupCode
+	}
+	u, err := s.CreateUser(ctx, email, password, true)
+	if err != nil {
+		return NewSession{}, err
+	}
+	return s.startSession(ctx, u, c)
+}
+
+// CreateUser makes an account. With onlyFirst it fails unless there is none.
+func (s *Service) CreateUser(ctx context.Context, email, password string, onlyFirst bool) (state.User, error) {
+	if _, err := state.NormalizeEmail(email); err != nil {
+		return state.User{}, err
+	}
+	hash, err := s.hash(password)
+	if err != nil {
+		return state.User{}, fmt.Errorf("%w: %w", state.ErrInvalid, err)
+	}
+	u, err := s.store.CreateUser(ctx, state.User{Email: email, PasswordHash: hash, Role: state.RoleOwner, CreatedAt: s.now()}, onlyFirst)
+	if errors.Is(err, state.ErrConflict) && onlyFirst {
+		return state.User{}, ErrSetupDone
+	}
+	if err != nil {
+		return state.User{}, err
+	}
+	s.mu.Lock()
+	s.setupCode = ""
+	s.mu.Unlock()
+	s.log.Info("account created", "email", u.Email)
+	return u, nil
+}
+
+// SetPassword gives an account a new password, ending its sessions and
+// tokens.
+func (s *Service) SetPassword(ctx context.Context, email, password string) (state.User, error) {
+	hash, err := s.hash(password)
+	if err != nil {
+		return state.User{}, fmt.Errorf("%w: %w", state.ErrInvalid, err)
+	}
+	return s.store.SetPassword(ctx, email, hash)
+}
+
+// Logout ends a session.
+func (s *Service) Logout(ctx context.Context, cookie string) error {
+	return s.store.DeleteSession(ctx, digest(cookie))
+}
+
+// FromSession returns the user a session cookie belongs to.
+func (s *Service) FromSession(ctx context.Context, cookie string) (state.User, error) {
+	if cookie == "" || len(cookie) > 100 {
+		return state.User{}, ErrUnauthenticated
+	}
+	u, _, err := s.store.SessionUser(ctx, digest(cookie), s.now(), SessionIdle)
+	if errors.Is(err, state.ErrNotFound) {
+		return state.User{}, ErrUnauthenticated
+	}
+	return u, err
+}
+
+// FromToken returns the user an API token belongs to, and the token.
+func (s *Service) FromToken(ctx context.Context, secret string) (state.User, state.APIToken, error) {
+	if !strings.HasPrefix(secret, TokenPrefix) || len(secret) > 100 {
+		return state.User{}, state.APIToken{}, ErrUnauthenticated
+	}
+	u, t, err := s.store.TokenUser(ctx, digest(secret), s.now())
+	if errors.Is(err, state.ErrNotFound) {
+		return state.User{}, state.APIToken{}, ErrUnauthenticated
+	}
+	return u, t, err
+}
+
+// CreateToken makes an API token for a user.
+func (s *Service) CreateToken(ctx context.Context, u state.User, name string) (NewToken, error) {
+	raw, err := newSecret()
+	if err != nil {
+		return NewToken{}, err
+	}
+	secret := TokenPrefix + raw
+	t, err := s.store.CreateAPIToken(ctx, state.APIToken{UserID: u.ID, Name: name, Hash: digest(secret),
+		Prefix: secret[:len(TokenPrefix)+6], CreatedAt: s.now()})
+	if err != nil {
+		return NewToken{}, err
+	}
+	s.log.Info("API token created", "email", u.Email, "token", t.ID, "name", t.Name)
+	return NewToken{APIToken: t, Secret: secret}, nil
+}
+
+// TokenForPassword checks an email and password and makes an API token, as
+// slip login does.
+func (s *Service) TokenForPassword(ctx context.Context, email, password, name string, c Client) (NewToken, error) {
+	u, err := s.check(ctx, email, password, c)
+	if err != nil {
+		return NewToken{}, err
+	}
+	return s.CreateToken(ctx, u, name)
+}
+
+// ListTokens lists a user's API tokens.
+func (s *Service) ListTokens(ctx context.Context, u state.User) ([]state.APIToken, error) {
+	return s.store.ListAPITokens(ctx, u.ID)
+}
+
+// RevokeToken deletes one of a user's API tokens.
+func (s *Service) RevokeToken(ctx context.Context, u state.User, id string) error {
+	err := s.store.DeleteAPIToken(ctx, u.ID, id)
+	if err == nil {
+		s.log.Info("API token revoked", "email", u.Email, "token", id)
+	}
+	return err
+}
+
+// truncate shortens s to at most n bytes of valid UTF-8.
+func truncate(s string, n int) string {
+	if len(s) > n {
+		s = s[:n]
+	}
+	return strings.ToValidUTF8(s, "")
+}
+
+// setupAlphabet leaves out letters and digits that are easy to confuse.
+const setupAlphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+
+// newSetupCode returns a code such as K7QXM-3RTZP: 50 bits, easy to type.
+func newSetupCode() (string, error) {
+	b := make([]byte, 10)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	out := make([]byte, 0, 11)
+	for i, c := range b {
+		if i == 5 {
+			out = append(out, '-')
+		}
+		out = append(out, setupAlphabet[int(c)%len(setupAlphabet)])
+	}
+	return string(out), nil
+}

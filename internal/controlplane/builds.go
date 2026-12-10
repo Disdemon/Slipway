@@ -91,6 +91,7 @@ func (cp *ControlPlane) queueBuild(ctx context.Context, svc state.Service, req s
 		return state.Build{}, storeErr(err)
 	}
 	cp.notify(change)
+	cp.emit(EventBuild, svc.Project, svc.Name)
 	cp.log.Info("build queued", "project", svc.Project, "service", svc.Name, "build", b.Number,
 		"commit", b.Commit, "trigger", b.Trigger, "node_id", svc.NodeID)
 	cp.commitStatus(svc, b.Commit, gitsource.StatusPending, fmt.Sprintf("Building as build #%d", b.Number))
@@ -229,6 +230,7 @@ func (cp *ControlPlane) SetBuilder(ctx context.Context, nodeID string, settings 
 		return NodeStatus{}, storeErr(err)
 	}
 	cp.notify(change)
+	cp.emitNode(EventNode, nodeID)
 	if settings != nil {
 		cp.log.Info("node is a builder", "node_id", nodeID, "cpu_millis", settings.CPUMillis, "memory_bytes", settings.MemoryBytes)
 	} else {
@@ -275,10 +277,12 @@ func (cp *ControlPlane) settleBuilds(ctx context.Context, nodeID string, prev ma
 			continue
 		}
 		if !out.Settled {
+			cp.events.Publish(Event{Kind: EventBuild, Node: nodeID})
 			continue
 		}
 		cp.notify(out.Change)
 		svc, build := out.Service, out.Build
+		cp.emit(EventBuild, svc.Project, svc.Name)
 		switch {
 		case st == state.BuildFailed:
 			cp.log.Warn("build failed", "project", svc.Project, "service", svc.Name, "build", build.Number, "reason", build.Message)

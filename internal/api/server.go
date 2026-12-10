@@ -1,9 +1,7 @@
-// Package api serves the slipd HTTP API: the REST endpoints described by the
-// OpenAPI 3.1 document and, later, the WebSocket event stream the dashboard
-// and CLI subscribe to.
-//
-// There is no user authentication yet, so slipd binds this API to 127.0.0.1
-// by default.
+// Package api serves the slipd HTTP API: the REST endpoints, the
+// server-sent events stream the dashboard and CLI follow, and the dashboard
+// itself. Every /api/v1 route but a few needs a signed-in user: a session
+// cookie from the dashboard or an API token (ADR-008).
 package api
 
 import (
@@ -41,34 +39,85 @@ type ControlPlane interface {
 	Webhook(ctx context.Context, project, name string) (controlplane.WebhookInfo, error)
 	SetBuilder(ctx context.Context, nodeID string, settings *state.BuilderSettings) (controlplane.NodeStatus, error)
 	GitHubHook(ctx context.Context, webhookID, event, signature string, body []byte) controlplane.HookResult
+	GetService(ctx context.Context, project, name string) (controlplane.ServiceView, error)
+	Redeploy(ctx context.Context, project, name string) (controlplane.ServiceView, error)
+	SetEnv(ctx context.Context, project, name string, env map[string]string) (controlplane.ServiceView, error)
+	Subscribe() *controlplane.Subscription
 }
 
-// NewHandler returns the HTTP handler for the slipd API.
-func NewHandler(cp ControlPlane, log *slog.Logger) http.Handler {
-	s := &server{cp: cp, log: log}
+// Options are what NewHandler serves besides the control plane.
+type Options struct {
+	// Auth checks sign-ins, sessions and tokens. It is required.
+	Auth Authenticator
+	// UI serves the dashboard at every path outside /api/; nil serves
+	// nothing there.
+	UI  http.Handler
+	Log *slog.Logger
+}
+
+// NewHandler returns the HTTP handler for the slipd API and dashboard.
+func NewHandler(cp ControlPlane, opts Options) http.Handler {
+	if opts.Log == nil {
+		opts.Log = slog.New(slog.DiscardHandler)
+	}
+	s := &server{cp: cp, auth: opts.Auth, log: opts.Log}
 	mux := http.NewServeMux()
+	a := s.authed
 	mux.HandleFunc("GET /healthz", handleHealth)
 	mux.HandleFunc("GET /api/v1/version", handleVersion)
-	mux.HandleFunc("POST /api/v1/join-tokens", s.createJoinToken)
-	mux.HandleFunc("GET /api/v1/nodes", s.listNodes)
-	mux.HandleFunc("DELETE /api/v1/nodes/{id}", s.removeNode)
-	mux.HandleFunc("GET /api/v1/projects", s.listProjects)
-	mux.HandleFunc("POST /api/v1/projects", s.createProject)
-	mux.HandleFunc("DELETE /api/v1/projects/{project}", s.deleteProject)
-	mux.HandleFunc("GET /api/v1/services", s.listServices)
-	mux.HandleFunc("GET /api/v1/projects/{project}/services", s.listServices)
-	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}", s.putService)
-	mux.HandleFunc("DELETE /api/v1/projects/{project}/services/{name}", s.deleteService)
-	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/deploys", s.listDeploys)
-	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/rollback", s.rollback)
-	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/builds", s.build)
-	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/builds", s.listBuilds)
-	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/builds/{number}", s.getBuild)
-	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/webhook", s.webhook)
-	mux.HandleFunc("PUT /api/v1/nodes/{id}/builder", s.setBuilder)
-	mux.HandleFunc("DELETE /api/v1/nodes/{id}/builder", s.unsetBuilder)
+
+	mux.HandleFunc("GET /api/v1/auth/session", s.session)
+	mux.HandleFunc("POST /api/v1/auth/login", s.login)
+	mux.HandleFunc("POST /api/v1/auth/logout", s.logout)
+	mux.HandleFunc("POST /api/v1/auth/setup", s.setup)
+	mux.HandleFunc("POST /api/v1/auth/tokens", s.tokenForPassword)
+	mux.HandleFunc("GET /api/v1/tokens", a(s.listTokens))
+	mux.HandleFunc("POST /api/v1/tokens", a(s.createToken))
+	mux.HandleFunc("DELETE /api/v1/tokens/{id}", a(s.revokeToken))
+	mux.HandleFunc("GET /api/v1/events", a(s.events))
+
+	mux.HandleFunc("POST /api/v1/join-tokens", a(s.createJoinToken))
+	mux.HandleFunc("GET /api/v1/nodes", a(s.listNodes))
+	mux.HandleFunc("DELETE /api/v1/nodes/{id}", a(s.removeNode))
+	mux.HandleFunc("PUT /api/v1/nodes/{id}/builder", a(s.setBuilder))
+	mux.HandleFunc("DELETE /api/v1/nodes/{id}/builder", a(s.unsetBuilder))
+	mux.HandleFunc("GET /api/v1/projects", a(s.listProjects))
+	mux.HandleFunc("POST /api/v1/projects", a(s.createProject))
+	mux.HandleFunc("DELETE /api/v1/projects/{project}", a(s.deleteProject))
+	mux.HandleFunc("GET /api/v1/services", a(s.listServices))
+	mux.HandleFunc("GET /api/v1/projects/{project}/services", a(s.listServices))
+	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}", a(s.getService))
+	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}", a(s.putService))
+	mux.HandleFunc("DELETE /api/v1/projects/{project}/services/{name}", a(s.deleteService))
+	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/env", a(s.setEnv))
+	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/redeploy", a(s.redeploy))
+	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/deploys", a(s.listDeploys))
+	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/rollback", a(s.rollback))
+	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/builds", a(s.build))
+	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/builds", a(s.listBuilds))
+	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/builds/{number}", a(s.getBuild))
+	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/webhook", a(s.webhook))
+	// Webhook deliveries are checked by their signature instead.
 	mux.HandleFunc("POST "+controlplane.HooksPath+"{id}", s.githubHook)
-	return mux
+
+	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
+		writeError(w, http.StatusNotFound, "no such API route")
+	})
+	if opts.UI != nil {
+		mux.Handle("/", opts.UI)
+	}
+	return securityHeaders(mux)
+}
+
+// securityHeaders sets the headers every response carries.
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Referrer-Policy", "same-origin")
+		h.Set("X-Frame-Options", "DENY")
+		next.ServeHTTP(w, r)
+	})
 }
 
 // NewHooksHandler serves only the webhook routes, for a listener that faces
@@ -82,8 +131,9 @@ func NewHooksHandler(cp ControlPlane, log *slog.Logger) http.Handler {
 }
 
 type server struct {
-	cp  ControlPlane
-	log *slog.Logger
+	cp   ControlPlane
+	auth Authenticator
+	log  *slog.Logger
 }
 
 func handleHealth(w http.ResponseWriter, _ *http.Request) {
@@ -219,6 +269,43 @@ func (s *server) putService(w http.ResponseWriter, r *http.Request) {
 	}
 	svc, err := s.cp.PutService(r.Context(), r.PathValue("project"), req.Spec,
 		state.ServiceOptions{PinnedNode: req.PinnedNode, Domains: req.Domains, Git: req.Git, GitToken: req.GitToken})
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, svc)
+}
+
+func (s *server) getService(w http.ResponseWriter, r *http.Request) {
+	svc, err := s.cp.GetService(r.Context(), r.PathValue("project"), r.PathValue("name"))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, svc)
+}
+
+// SetEnvRequest is the body of PUT .../services/{name}/env: the service's
+// environment variables, replacing all of them.
+type SetEnvRequest struct {
+	Env map[string]string `json:"env"`
+}
+
+func (s *server) setEnv(w http.ResponseWriter, r *http.Request) {
+	var req SetEnvRequest
+	if !decodeStrict(w, r, &req, 1<<20) {
+		return
+	}
+	svc, err := s.cp.SetEnv(r.Context(), r.PathValue("project"), r.PathValue("name"), req.Env)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, svc)
+}
+
+func (s *server) redeploy(w http.ResponseWriter, r *http.Request) {
+	svc, err := s.cp.Redeploy(r.Context(), r.PathValue("project"), r.PathValue("name"))
 	if err != nil {
 		s.fail(w, err)
 		return
