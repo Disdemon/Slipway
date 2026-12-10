@@ -301,8 +301,10 @@ func showWebhook(c *client, args []string, stdout, stderr io.Writer) error {
 	fmt.Fprintf(stdout, "  Payload URL:   %s\n", payload)
 	fmt.Fprintf(stdout, "  Content type:  %s\n", wh.ContentType)
 	fmt.Fprintf(stdout, "  Secret:        %s\n", wh.Secret)
-	fmt.Fprintf(stdout, "  Events:        Just the push event\n\n")
-	fmt.Fprintf(stdout, "Each push to %s then builds and deploys %s/%s.\n", wh.Branch, *project, name)
+	fmt.Fprintf(stdout, "  Events:        Pushes and Pull requests (\"Let me select individual events\")\n\n")
+	fmt.Fprintf(stdout, "Each push to %s then builds and deploys %s/%s. With previews on, each pull\n"+
+		"request into %s gets a preview: slip previews enable --project %s --domain <domain>\n",
+		wh.Branch, *project, name, wh.Branch, *project)
 	if wh.URL == "" {
 		fmt.Fprintln(stdout, "\nslipd has no public URL yet. Start it with --hooks-addr :8080 and --public-url\n"+
 			"https://<host that reaches it>, and put HTTPS in front of the hooks listener.")

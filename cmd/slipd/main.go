@@ -162,6 +162,7 @@ func run(cfg config, logger *slog.Logger) error {
 	}
 
 	errc := make(chan error, 3)
+	go cp.Run(ctx)
 	go func() { errc <- grpcSrv.Serve(agentLis) }()
 	go func() {
 		if cfg.tlsCert != "" {

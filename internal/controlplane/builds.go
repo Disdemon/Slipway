@@ -161,7 +161,7 @@ func (cp *ControlPlane) Webhook(ctx context.Context, project, name string) (Webh
 	if err != nil {
 		return WebhookInfo{}, err
 	}
-	info := WebhookInfo{Path: HooksPath + id, Secret: secret, ContentType: "application/json", Events: []string{"push"},
+	info := WebhookInfo{Path: HooksPath + id, Secret: secret, ContentType: "application/json", Events: []string{"push", "pull_request"},
 		Repository: svc.Git.Repository, Branch: svc.Git.Branch, TokenSet: svc.GitTokenSet}
 	if cp.publicURL != "" {
 		info.URL = cp.publicURL + info.Path
@@ -177,7 +177,8 @@ type HookResult struct {
 }
 
 // GitHubHook handles one GitHub webhook delivery. A push to the service's
-// branch queues a build of the pushed commit.
+// branch queues a build of the pushed commit; a pull request into it makes,
+// updates or removes its preview when the project has previews on.
 func (cp *ControlPlane) GitHubHook(ctx context.Context, webhookID, event, signature string, body []byte) HookResult {
 	svc, secret, err := cp.store.ServiceByWebhook(ctx, webhookID)
 	if errors.Is(err, state.ErrNotFound) {
@@ -195,8 +196,10 @@ func (cp *ControlPlane) GitHubHook(ctx context.Context, webhookID, event, signat
 	case "ping":
 		return HookResult{Status: http.StatusOK, Message: "pong"}
 	case "push":
+	case "pull_request":
+		return cp.pullRequestHook(ctx, svc, body)
 	default:
-		return HookResult{Status: http.StatusOK, Message: fmt.Sprintf("ignored: Slipway only acts on push events, not %q", event)}
+		return HookResult{Status: http.StatusOK, Message: fmt.Sprintf("ignored: Slipway acts on push and pull_request events, not %q", event)}
 	}
 	var push gitsource.PushEvent
 	if err := json.Unmarshal(body, &push); err != nil {

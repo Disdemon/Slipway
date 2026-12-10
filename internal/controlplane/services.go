@@ -116,6 +116,7 @@ func desiredState(node state.Node, services []state.Service, builds []state.Buil
 		w := svc.Workload()
 		pw := w.Proto()
 		pw.Deploy = uint64(svc.Deploy.Number)
+		pw.DiscardVolumes = svc.Preview
 		doc.Workloads = append(doc.Workloads, pw)
 		for _, d := range svc.Domains {
 			doc.Routes = append(doc.Routes, &agentv1.Route{Domain: d.Host, Workload: w.Name, Port: uint32(d.Port)})

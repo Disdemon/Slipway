@@ -240,6 +240,9 @@ func (s *PostgresStore) CreateProject(ctx context.Context, name string, now time
 	if !ValidProjectName(name) {
 		return Project{}, kindError(ErrInvalid, fmt.Errorf("project name %q must be lowercase letters, digits and dashes, at most 30 characters", name))
 	}
+	if ReservedProjectName(name) {
+		return Project{}, kindError(ErrInvalid, fmt.Errorf("project name %q is kept for previews: names ending in -pr<number> are", name))
+	}
 	p := Project{ID: newID("prj"), Name: name, CreatedAt: now}
 	_, err := s.pool.Exec(ctx, "INSERT INTO projects (id, name, created_at) VALUES ($1, $2, $3)", p.ID, p.Name, p.CreatedAt)
 	if isUniqueViolation(err) {
@@ -250,25 +253,18 @@ func (s *PostgresStore) CreateProject(ctx context.Context, name string, now time
 
 // ListProjects implements Store.
 func (s *PostgresStore) ListProjects(ctx context.Context) ([]Project, error) {
-	rows, err := s.pool.Query(ctx, "SELECT id, name, created_at FROM projects ORDER BY name")
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (Project, error) {
-		var p Project
-		err := row.Scan(&p.ID, &p.Name, &p.CreatedAt)
-		return p, err
-	})
+	return listProjects(ctx, s.pool, "")
 }
 
 // DeleteProject implements Store.
 func (s *PostgresStore) DeleteProject(ctx context.Context, name string) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var id string
-		var services int
+		var services, previews int
 		err := tx.QueryRow(ctx,
-			`SELECT p.id, (SELECT count(*) FROM services s WHERE s.project_id = p.id)
-			 FROM projects p WHERE p.name = $1 FOR UPDATE`, name).Scan(&id, &services)
+			`SELECT p.id, (SELECT count(*) FROM services s WHERE s.project_id = p.id),
+			        (SELECT count(*) FROM previews pv WHERE pv.parent_id = p.id)
+			 FROM projects p WHERE p.name = $1 FOR UPDATE`, name).Scan(&id, &services, &previews)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return kindError(ErrNotFound, fmt.Errorf("project %s does not exist", name))
 		}
@@ -277,6 +273,9 @@ func (s *PostgresStore) DeleteProject(ctx context.Context, name string) error {
 		}
 		if services > 0 {
 			return kindError(ErrConflict, fmt.Errorf("project %s still has %d service(s)", name, services))
+		}
+		if previews > 0 {
+			return kindError(ErrConflict, fmt.Errorf("project %s still has %d preview(s); turn them off with: slip previews disable --project %s", name, previews, name))
 		}
 		_, err = tx.Exec(ctx, "DELETE FROM projects WHERE id = $1", id)
 		var pgErr *pgconn.PgError
@@ -297,7 +296,8 @@ const serviceSelect = `SELECT s.id, p.name, s.name, s.spec, coalesce(s.pinned_no
 	coalesce(dl.number, 0), coalesce(dl.status, ''), coalesce(dl.message, ''),
 	coalesce(dl.rollback_of, 0), coalesce(dl.automatic, false),
 	s.git, s.git_token IS NOT NULL,
-	coalesce(bl.number, 0), coalesce(bl.status, ''), coalesce(bl.commit, ''), coalesce(bl.message, '')
+	coalesce(bl.number, 0), coalesce(bl.status, ''), coalesce(bl.commit, ''), coalesce(bl.message, ''),
+	EXISTS (SELECT 1 FROM previews pv WHERE pv.project_id = s.project_id)
 	FROM services s JOIN projects p ON p.id = s.project_id
 	LEFT JOIN LATERAL (SELECT number, status, message, rollback_of, automatic FROM deploys
 	                   WHERE service_id = s.id ORDER BY number DESC LIMIT 1) dl ON true
@@ -312,7 +312,7 @@ func scanService(row pgx.Row) (Service, error) {
 		&svc.NodeID, &svc.WasPlaced, &svc.CreatedAt, &svc.UpdatedAt, &domains,
 		&svc.Deploy.Number, &status, &svc.Deploy.Message, &svc.Deploy.RollbackOf, &svc.Deploy.Automatic,
 		&git, &svc.GitTokenSet,
-		&svc.Build.Number, &buildStatus, &svc.Build.Commit, &svc.Build.Message)
+		&svc.Build.Number, &buildStatus, &svc.Build.Commit, &svc.Build.Message, &svc.Preview)
 	svc.Deploy.Status = DeployStatus(status)
 	svc.Build.Status = BuildStatus(buildStatus)
 	if err != nil {

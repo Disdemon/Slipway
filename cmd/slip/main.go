@@ -52,6 +52,8 @@ Commands:
   builds [--project P] [--log N] <name>
                                        Show a service's builds, or one build's log
   webhook [--project P] <name>         Show how to build on every git push
+  previews [--project P]               List preview environments of pull requests
+  previews enable|env|rm|disable ...   Turn them on and set them up (see slip previews help)
   version                              Print the CLI version
   help                                 Show this help
 
@@ -136,6 +138,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = rollbackService(c, args[1:], stdout, stderr)
 	case args[0] == "projects":
 		err = projectsCommand(c, args[1:], stdout)
+	case args[0] == "previews":
+		err = previewsCommand(c, args[1:], stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "slip: unknown command %q\n\n%s", strings.Join(args, " "), usage)
 		return 2

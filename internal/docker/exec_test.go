@@ -120,3 +120,28 @@ func TestInfo(t *testing.T) {
 		t.Fatalf("info %+v, err %v", info, err)
 	}
 }
+
+func TestListAndRemoveVolumes(t *testing.T) {
+	c := fakeDaemon(t, func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/v1.44/volumes":
+			var filters map[string][]string
+			if err := json.Unmarshal([]byte(r.URL.Query().Get("filters")), &filters); err != nil || len(filters["label"]) != 1 || filters["label"][0] != "slipway.discard=true" {
+				t.Errorf("filters = %q (%v)", r.URL.Query().Get("filters"), err)
+			}
+			_, _ = io.WriteString(w, `{"Volumes":[{"Name":"slipway-shop-pr12-pg","Labels":{"slipway.discard":"true"}}],"Warnings":null}`)
+		case r.Method == http.MethodDelete && r.URL.Path == "/v1.44/volumes/slipway-gone":
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = io.WriteString(w, `{"message":"no such volume"}`)
+		default:
+			t.Errorf("request = %s %s", r.Method, r.URL)
+		}
+	})
+	got, err := c.ListVolumes(context.Background(), map[string]string{"slipway.discard": "true"})
+	if err != nil || len(got) != 1 || got[0].Name != "slipway-shop-pr12-pg" || got[0].Labels["slipway.discard"] != "true" {
+		t.Fatalf("ListVolumes = %+v, %v", got, err)
+	}
+	if err := c.RemoveVolume(context.Background(), "slipway-gone"); err != nil {
+		t.Fatalf("removing a missing volume: %v", err)
+	}
+}

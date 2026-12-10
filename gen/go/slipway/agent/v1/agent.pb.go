@@ -1034,9 +1034,13 @@ type Workload struct {
 	Health *HealthCheck `protobuf:"bytes,9,opt,name=health,proto3" json:"health,omitempty"`
 	// The deploy this spec comes from. It is not part of the spec: a new deploy
 	// of the same spec retries a rollout that failed.
-	Deploy        uint64 `protobuf:"varint,10,opt,name=deploy,proto3" json:"deploy,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Deploy uint64 `protobuf:"varint,10,opt,name=deploy,proto3" json:"deploy,omitempty"`
+	// The workload's volumes are thrown away once no desired workload uses
+	// them, as a preview environment's are. Not part of the spec either. See
+	// docs/adr/0009-preview-environments.md.
+	DiscardVolumes bool `protobuf:"varint,11,opt,name=discard_volumes,json=discardVolumes,proto3" json:"discard_volumes,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *Workload) Reset() {
@@ -1137,6 +1141,13 @@ func (x *Workload) GetDeploy() uint64 {
 		return x.Deploy
 	}
 	return 0
+}
+
+func (x *Workload) GetDiscardVolumes() bool {
+	if x != nil {
+		return x.DiscardVolumes
+	}
+	return false
 }
 
 type HealthCheck struct {
@@ -1848,7 +1859,7 @@ const file_slipway_agent_v1_agent_proto_rawDesc = "" +
 	"\x04port\x18\x03 \x01(\rR\x04port\".\n" +
 	"\rProxySettings\x12\x1d\n" +
 	"\n" +
-	"acme_email\x18\x01 \x01(\tR\tacmeEmail\"\xbc\x03\n" +
+	"acme_email\x18\x01 \x01(\tR\tacmeEmail\"\xe5\x03\n" +
 	"\bWorkload\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
 	"\x05image\x18\x02 \x01(\tR\x05image\x12\x18\n" +
@@ -1861,7 +1872,8 @@ const file_slipway_agent_v1_agent_proto_rawDesc = "" +
 	"cpu_millis\x18\b \x01(\x03R\tcpuMillis\x125\n" +
 	"\x06health\x18\t \x01(\v2\x1d.slipway.agent.v1.HealthCheckR\x06health\x12\x16\n" +
 	"\x06deploy\x18\n" +
-	" \x01(\x04R\x06deploy\x1a6\n" +
+	" \x01(\x04R\x06deploy\x12'\n" +
+	"\x0fdiscard_volumes\x18\v \x01(\bR\x0ediscardVolumes\x1a6\n" +
 	"\bEnvEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"^\n" +

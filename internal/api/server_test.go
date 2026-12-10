@@ -41,6 +41,9 @@ type fakeControlPlane struct {
 	redeployed string
 	setEnv     map[string]string
 	events     *controlplane.Broker
+
+	previewSettings *state.PreviewSettings
+	removeReason    string
 }
 
 func (f *fakeControlPlane) ListDeploys(_ context.Context, project, name string) ([]state.Deploy, error) {

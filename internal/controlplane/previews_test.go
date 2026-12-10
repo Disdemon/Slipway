@@ -1,0 +1,229 @@
+package controlplane
+
+import (
+	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/Disdemon/Slipway/internal/jointoken"
+	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/Slipway/internal/state/statetest"
+	"github.com/Disdemon/Slipway/internal/workload"
+)
+
+// commentRecorder is a GitHub API that records pull request comments and
+// accepts commit statuses.
+type commentRecorder struct {
+	mu       sync.Mutex
+	comments []string
+}
+
+func (c *commentRecorder) serve(t *testing.T) *httptest.Server {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer ghp_x" {
+			t.Errorf("%s %s without the token", r.Method, r.URL.Path)
+		}
+		if strings.Contains(r.URL.Path, "/statuses/") {
+			w.WriteHeader(http.StatusCreated)
+			return
+		}
+		var in map[string]string
+		_ = json.NewDecoder(r.Body).Decode(&in)
+		c.mu.Lock()
+		c.comments = append(c.comments, r.Method+" "+r.URL.Path+"\n"+in["body"])
+		c.mu.Unlock()
+		w.WriteHeader(http.StatusCreated)
+		fmt.Fprint(w, `{"id":100}`)
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func (c *commentRecorder) take() []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := c.comments
+	c.comments = nil
+	return out
+}
+
+func TestPreviewsFromPullRequests(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	var mu sync.Mutex
+	clock := func() time.Time { mu.Lock(); defer mu.Unlock(); return now }
+	advance := func(d time.Duration) { mu.Lock(); now = now.Add(d); mu.Unlock() }
+
+	gh := &commentRecorder{}
+	api := gh.serve(t)
+	store := statetest.Open(t)
+	cp, err := New(Config{
+		DataDir:       t.TempDir(),
+		Hosts:         []string{"127.0.0.1"},
+		AgentEndpoint: "panel.example.com:7443",
+		GitHubAPI:     api.URL,
+		ResolveBranch: func(context.Context, string, string, string) (string, error) {
+			return "1111111111111111111111111111111111111111", nil
+		},
+		Logger: slog.New(slog.DiscardHandler),
+		Now:    clock,
+	}, store)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// One builder, and a shop whose web is built from acme/shop.
+	if err := store.AddJoinToken(ctx, state.JoinToken{ID: "tok", SecretHash: jointoken.HashSecret("s"), CreatedAt: now,
+		ExpiresAt: now.Add(time.Hour), UsesLeft: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.EnrollNode(ctx, "tok", "s", now, state.Node{ID: "n1", EnrolledAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cp.SetBuilder(ctx, "n1", &state.BuilderSettings{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cp.CreateProject(ctx, "shop"); err != nil {
+		t.Fatal(err)
+	}
+	token := "ghp_x"
+	if _, err := cp.PutService(ctx, "shop", workload.Spec{Name: "web", Env: map[string]string{"API": "https://api.shop.com"}},
+		state.ServiceOptions{Git: &state.GitSource{Repository: "https://github.com/acme/shop"}, GitToken: &token,
+			Domains: []state.Domain{{Host: "shop.com", Port: 3000}}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cp.PutService(ctx, "shop", workload.Spec{Name: "db", Image: "postgres:17", Volumes: []workload.Volume{{Name: "pg", Path: "/data"}}},
+		state.ServiceOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	cp.statusWG.Wait()
+	gh.take()
+
+	wh, err := cp.Webhook(ctx, "shop", "web")
+	if err != nil || len(wh.Events) != 2 || wh.Events[1] != "pull_request" {
+		t.Fatalf("webhook = %+v, %v", wh, err)
+	}
+	hookID := strings.TrimPrefix(wh.Path, HooksPath)
+	deliver := func(action, base, headRepo, sha string, merged bool) HookResult {
+		t.Helper()
+		body := fmt.Sprintf(`{"action":%q,"number":12,"pull_request":{"title":"Add a cart","html_url":"https://github.com/acme/shop/pull/12",
+			"merged":%t,"user":{"login":"ada"},"head":{"ref":"cart","sha":%q,"repo":{"full_name":%q}},
+			"base":{"ref":%q,"repo":{"full_name":"acme/shop"}}}}`, action, merged, sha, headRepo, base)
+		mac := hmac.New(sha256.New, []byte(wh.Secret))
+		mac.Write([]byte(body))
+		res := cp.GitHubHook(ctx, hookID, "pull_request", "sha256="+hex.EncodeToString(mac.Sum(nil)), []byte(body))
+		cp.statusWG.Wait()
+		return res
+	}
+	head := "2222222222222222222222222222222222222222"
+
+	if res := deliver("opened", "main", "acme/shop", head, false); res.Status != http.StatusOK || !strings.Contains(res.Message, "previews are off") {
+		t.Fatalf("previews off: %+v", res)
+	}
+	if _, err := cp.SetPreviewSettings(ctx, "shop", state.PreviewSettings{Domain: "preview.example.com", TTLSeconds: 3600}); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ base, repo, want string }{
+		{"develop", "acme/shop", "is into develop"},
+		{"main", "eve/shop", "comes from a fork"},
+	} {
+		if res := deliver("opened", tc.base, tc.repo, head, false); res.Status != http.StatusOK || !strings.Contains(res.Message, tc.want) {
+			t.Fatalf("%s from %s: %+v", tc.base, tc.repo, res)
+		}
+	}
+	if res := deliver("labeled", "main", "acme/shop", head, false); !strings.HasPrefix(res.Message, "ignored") {
+		t.Fatalf("labeled: %+v", res)
+	}
+	if got := gh.take(); len(got) != 0 {
+		t.Fatalf("comments on ignored deliveries: %q", got)
+	}
+
+	res := deliver("opened", "main", "acme/shop", head, false)
+	if res.Status != http.StatusAccepted || res.Message != "created preview shop-pr12; building web" {
+		t.Fatalf("opened: %+v", res)
+	}
+	comments := gh.take()
+	if len(comments) != 1 || !strings.HasPrefix(comments[0], "POST /repos/acme/shop/issues/12/comments") ||
+		!strings.Contains(comments[0], "https://web-shop-pr12.preview.example.com") || !strings.Contains(comments[0], "| db | — |") {
+		t.Fatalf("comment = %q", comments)
+	}
+	builds, err := cp.ListBuilds(ctx, "shop-pr12", "web")
+	if err != nil || len(builds) != 1 || builds[0].Commit != head || builds[0].Trigger != state.TriggerPreview || builds[0].Source.Branch != "cart" {
+		t.Fatalf("builds = %+v, %v", builds, err)
+	}
+	node, services, err := store.NodeServices(ctx, "n1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ds := desiredState(node, services, nil, "")
+	discard := map[string]bool{}
+	for _, w := range ds.GetWorkloads() {
+		discard[w.GetName()] = w.GetDiscardVolumes()
+	}
+	if !discard["shop-pr12-db"] || discard["shop-db"] {
+		t.Fatalf("discarded volumes = %v", discard)
+	}
+
+	// A push updates the preview and the same comment.
+	advance(30 * time.Minute)
+	res = deliver("synchronize", "main", "acme/shop", "3333333333333333333333333333333333333333", false)
+	if res.Status != http.StatusAccepted || res.Message != "updated preview shop-pr12; building web" {
+		t.Fatalf("synchronize: %+v", res)
+	}
+	if comments := gh.take(); len(comments) != 1 || !strings.HasPrefix(comments[0], "PATCH /repos/acme/shop/issues/comments/100") ||
+		!strings.Contains(comments[0], "333333333333") {
+		t.Fatalf("comment = %q", comments)
+	}
+
+	// Merging removes it.
+	if res := deliver("closed", "main", "acme/shop", head, true); res.Status != http.StatusOK || res.Message != "removed preview shop-pr12" {
+		t.Fatalf("closed: %+v", res)
+	}
+	if comments := gh.take(); len(comments) != 1 || !strings.Contains(comments[0], "removed: the pull request was merged") {
+		t.Fatalf("comment = %q", comments)
+	}
+	if previews, _ := cp.ListPreviews(ctx, "shop"); len(previews) != 0 {
+		t.Fatalf("previews = %+v", previews)
+	}
+	if res := deliver("closed", "main", "acme/shop", head, true); !strings.Contains(res.Message, "has no preview") {
+		t.Fatalf("closed again: %+v", res)
+	}
+
+	// Expiry removes it too.
+	deliver("reopened", "main", "acme/shop", head, false)
+	if err := cp.SweepPreviews(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if previews, _ := cp.ListPreviews(ctx, "shop"); len(previews) != 1 {
+		t.Fatalf("removed before it expired: %+v", previews)
+	}
+	advance(2 * time.Hour)
+	if err := cp.SweepPreviews(ctx); err != nil {
+		t.Fatal(err)
+	}
+	cp.statusWG.Wait()
+	if previews, _ := cp.ListPreviews(ctx, "shop"); len(previews) != 0 {
+		t.Fatalf("not removed when it expired: %+v", previews)
+	}
+
+	// Turning previews off removes the ones left.
+	deliver("reopened", "main", "acme/shop", head, false)
+	p, err := cp.DisablePreviews(ctx, "shop")
+	if err != nil || p.Previews != nil {
+		t.Fatalf("disable = %+v, %v", p, err)
+	}
+	if previews, _ := cp.ListPreviews(ctx, "shop"); len(previews) != 0 {
+		t.Fatalf("previews left = %+v", previews)
+	}
+	cp.statusWG.Wait()
+}

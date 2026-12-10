@@ -131,6 +131,8 @@ func TestEveryRouteNeedsSignIn(t *testing.T) {
 		"PUT /api/v1/projects/default/services/web", "PUT /api/v1/projects/default/services/web/env",
 		"POST /api/v1/projects/default/services/web/redeploy", "GET /api/v1/events", "GET /api/v1/tokens",
 		"DELETE /api/v1/nodes/node-1", "GET /api/v1/projects/default/services/web/webhook",
+		"PUT /api/v1/projects/shop/previews", "DELETE /api/v1/projects/shop/previews", "GET /api/v1/previews",
+		"DELETE /api/v1/previews/shop-pr12",
 	} {
 		method, path, _ := strings.Cut(route, " ")
 		for _, authz := range []string{"", "Bearer slp_wrong", "Basic abc"} {

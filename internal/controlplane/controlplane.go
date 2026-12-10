@@ -85,8 +85,10 @@ type ControlPlane struct {
 	publicURL     string
 	resolveBranch func(ctx context.Context, repo, branch, token string) (string, error)
 	github        *gitsource.StatusClient
-	// statusWG tracks commit statuses being sent, for tests.
+	// statusWG tracks commit statuses and comments being sent, for tests.
 	statusWG sync.WaitGroup
+	// commentMu keeps preview comments from being written at once.
+	commentMu sync.Mutex
 
 	certMu     sync.Mutex
 	serverCert *tls.Certificate

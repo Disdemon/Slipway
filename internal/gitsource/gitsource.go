@@ -1,6 +1,8 @@
 // Package gitsource talks to git hosts for slipd: it resolves a branch to its
-// commit over git's smart HTTP protocol, checks GitHub webhook signatures, and
-// sets GitHub commit statuses. See docs/adr/0007-builds-from-git.md.
+// commit over git's smart HTTP protocol, checks GitHub webhook signatures and
+// reads their events, sets GitHub commit statuses and keeps a pull request
+// comment up to date. See docs/adr/0007-builds-from-git.md and
+// docs/adr/0009-preview-environments.md.
 package gitsource
 
 import (
@@ -150,6 +152,40 @@ func (e PushEvent) Title() string {
 	return strings.TrimSpace(title)
 }
 
+// PullRequestEvent is the part of a GitHub pull_request event Slipway reads.
+type PullRequestEvent struct {
+	Action      string `json:"action"`
+	Number      int    `json:"number"`
+	PullRequest struct {
+		Title   string `json:"title"`
+		HTMLURL string `json:"html_url"`
+		Merged  bool   `json:"merged"`
+		User    struct {
+			Login string `json:"login"`
+		} `json:"user"`
+		Head struct {
+			Ref  string `json:"ref"`
+			SHA  string `json:"sha"`
+			Repo *struct {
+				FullName string `json:"full_name"`
+			} `json:"repo"`
+		} `json:"head"`
+		Base struct {
+			Ref  string `json:"ref"`
+			Repo struct {
+				FullName string `json:"full_name"`
+			} `json:"repo"`
+		} `json:"base"`
+	} `json:"pull_request"`
+}
+
+// FromFork reports whether the pull request's head is in another
+// repository than its base, or in one that was deleted.
+func (e PullRequestEvent) FromFork() bool {
+	head := e.PullRequest.Head.Repo
+	return head == nil || !strings.EqualFold(head.FullName, e.PullRequest.Base.Repo.FullName)
+}
+
 // Commit status states.
 const (
 	StatusPending = "pending"
@@ -165,7 +201,8 @@ type Status struct {
 	Context     string `json:"context"`
 }
 
-// StatusClient sets commit statuses through the GitHub API.
+// StatusClient sets commit statuses and writes pull request comments through
+// the GitHub API.
 type StatusClient struct {
 	// API is the API's base URL; https://api.github.com when empty.
 	API  string
@@ -174,6 +211,44 @@ type StatusClient struct {
 
 // Set sets a status on a commit of owner/repo.
 func (c *StatusClient) Set(ctx context.Context, token, owner, repo, sha string, st Status) error {
+	if r := []rune(st.Description); len(r) > 140 {
+		st.Description = string(r[:139]) + "…"
+	}
+	path := fmt.Sprintf("/repos/%s/%s/statuses/%s", url.PathEscape(owner), url.PathEscape(repo), url.PathEscape(sha))
+	return c.call(ctx, http.MethodPost, path, token, st, nil)
+}
+
+// errGone marks an answer of 404 Not Found.
+var errGone = errors.New("not found")
+
+// Comment writes a comment on pull request pr of owner/repo: it edits the
+// comment with ID id, or posts a new one if id is 0 or that comment is gone.
+// It returns the comment's ID.
+func (c *StatusClient) Comment(ctx context.Context, token, owner, repo string, pr int, id int64, body string) (int64, error) {
+	if r := []rune(body); len(r) > 60000 {
+		body = string(r[:60000]) + "…"
+	}
+	in := map[string]string{"body": body}
+	var out struct {
+		ID int64 `json:"id"`
+	}
+	if id != 0 {
+		path := fmt.Sprintf("/repos/%s/%s/issues/comments/%d", url.PathEscape(owner), url.PathEscape(repo), id)
+		err := c.call(ctx, http.MethodPatch, path, token, in, &out)
+		if !errors.Is(err, errGone) {
+			return id, err
+		}
+	}
+	path := fmt.Sprintf("/repos/%s/%s/issues/%d/comments", url.PathEscape(owner), url.PathEscape(repo), pr)
+	if err := c.call(ctx, http.MethodPost, path, token, in, &out); err != nil {
+		return 0, err
+	}
+	return out.ID, nil
+}
+
+// call makes one GitHub API request with a JSON body and decodes the JSON
+// answer into out, if out is not nil.
+func (c *StatusClient) call(ctx context.Context, method, path, token string, in, out any) error {
 	api := c.API
 	if api == "" {
 		api = "https://api.github.com"
@@ -182,15 +257,11 @@ func (c *StatusClient) Set(ctx context.Context, token, owner, repo, sha string, 
 	if hc == nil {
 		hc = DefaultClient
 	}
-	if r := []rune(st.Description); len(r) > 140 {
-		st.Description = string(r[:139]) + "…"
-	}
-	body, err := json.Marshal(st)
+	body, err := json.Marshal(in)
 	if err != nil {
 		return err
 	}
-	u := fmt.Sprintf("%s/repos/%s/%s/statuses/%s", strings.TrimSuffix(api, "/"), url.PathEscape(owner), url.PathEscape(repo), url.PathEscape(sha))
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, method, strings.TrimSuffix(api, "/")+path, bytes.NewReader(body))
 	if err != nil {
 		return err
 	}
@@ -203,9 +274,17 @@ func (c *StatusClient) Set(ctx context.Context, token, owner, repo, sha string, 
 		return err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		return fmt.Errorf("GitHub answered %s: %w", resp.Status, errGone)
+	}
 	if resp.StatusCode >= 300 {
 		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<10))
 		return fmt.Errorf("GitHub answered %s: %s", resp.Status, strings.TrimSpace(string(msg)))
+	}
+	if out != nil {
+		if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(out); err != nil {
+			return fmt.Errorf("read GitHub's answer: %w", err)
+		}
 	}
 	return nil
 }

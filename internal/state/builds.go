@@ -122,6 +122,8 @@ const (
 	TriggerChange = "change"
 	TriggerPush   = "push"
 	TriggerManual = "manual"
+	// TriggerPreview builds a preview's service at its pull request's head.
+	TriggerPreview = "preview"
 )
 
 // BuildSummary is a build as a service view shows its latest.
@@ -288,7 +290,7 @@ func (s *PostgresStore) QueueBuild(ctx context.Context, serviceID string, req Bu
 		return Build{}, Change{}, kindError(ErrInvalid, fmt.Errorf("commit %q must be a full SHA", req.Commit))
 	}
 	switch req.Trigger {
-	case TriggerChange, TriggerPush, TriggerManual:
+	case TriggerChange, TriggerPush, TriggerManual, TriggerPreview:
 	default:
 		return Build{}, Change{}, fmt.Errorf("state: unknown build trigger %q", req.Trigger)
 	}

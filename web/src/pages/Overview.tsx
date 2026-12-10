@@ -1,8 +1,9 @@
-import { api, type Node, type Service } from '../api'
+import { useState } from 'react'
+import { api, type Node, type Project, type Service } from '../api'
 import { diagnose, sourceOf } from '../diagnose'
 import { useResource } from '../live'
 import { Link, servicePath } from '../router'
-import { Card, Empty, ErrorNote, Status, StatusDot, type Tone } from '../ui'
+import { Button, Card, Code, Confirm, Empty, ErrorNote, Status, StatusDot, Time, shortCommit, type Tone } from '../ui'
 
 export function useCluster() {
   return useResource(async () => {
@@ -34,21 +35,25 @@ export function Overview() {
   const failing = services.filter((s) => health.get(s.id)!.tone === 'bad').length
   const busy = services.filter((s) => health.get(s.id)!.tone === 'busy').length
   const connected = nodes.filter((n) => n.connected).length
-  const domains = services.flatMap((s) => s.domains.map((d) => ({ ...d, service: s })))
+  const domains = services.filter((s) => !s.preview).flatMap((s) => s.domains.map((d) => ({ ...d, service: s })))
+  // Previews show under the project they copy.
+  const previews = projects.filter((p) => p.preview)
 
   return (
     <div className="space-y-8">
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <Stat label="Services" value={services.length} sub={`in ${projects.length} project${projects.length === 1 ? '' : 's'}`} />
+        <Stat label="Services" value={services.length} sub={`in ${projects.length - previews.length} project${projects.length - previews.length === 1 ? '' : 's'}${previews.length ? ` and ${previews.length} preview${previews.length === 1 ? '' : 's'}` : ''}`} />
         <Stat label="Need attention" value={failing} tone={failing ? 'bad' : 'ok'} sub={busy ? `${busy} deploying or building` : 'nothing in flight'} />
         <Stat label="Servers" value={`${connected}/${nodes.length}`} tone={connected === nodes.length ? 'ok' : 'warn'} sub="connected" />
         <Stat label="Domains" value={domains.length} sub="with automatic HTTPS" />
       </div>
 
-      {projects.map((p) => {
+      {projects.filter((p) => !p.preview).map((p) => {
         const list = services.filter((s) => s.project === p.name)
+        const mine = previews.filter((pv) => pv.preview!.parent === p.name)
         return (
-          <Card key={p.id} title={<span><span className="text-zinc-500">Project</span> {p.name}</span>}>
+          <Card key={p.id} title={<span><span className="text-zinc-500">Project</span> {p.name}</span>}
+            actions={p.previews && <span className="text-xs text-zinc-500">previews on · {p.previews.domain}</span>}>
             {list.length === 0 ? (
               <Empty>
                 No services. Start one with <code className="text-zinc-300">slip run --project {p.name} --name web --image nginx:1.27</code>
@@ -59,6 +64,9 @@ export function Overview() {
                   <ServiceRow key={s.id} service={s} node={s.node_id ? byNode.get(s.node_id) : undefined} />
                 ))}
               </ul>
+            )}
+            {p.previews && (
+              <Previews project={p} previews={mine} services={services} byNode={byNode} />
             )}
           </Card>
         )
@@ -131,3 +139,90 @@ export function NodeLine({ node: n, services }: { node: Node; services: number }
     </li>
   )
 }
+
+// Previews lists a project's pull request previews, under its services.
+function Previews({ project: p, previews, services, byNode }: {
+  project: Project
+  previews: Project[]
+  services: Service[]
+  byNode: Map<string, Node>
+}) {
+  const [remove, setRemove] = useState<Project | null>(null)
+  const overrides = Object.keys(p.previews!.env ?? {}).length
+  return (
+    <div className="border-t border-zinc-800">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 px-5 pt-3 text-xs uppercase tracking-wide text-zinc-500">
+        <span>Pull request previews · {previews.length} of at most {p.previews!.max}</span>
+      </div>
+      {overrides === 0 && (
+        <div role="note" className="mx-5 mt-3 rounded-lg border border-amber-900 bg-amber-950/30 px-4 py-2.5 text-sm text-amber-200">
+          Previews run with {p.name}'s environment variables, so a <Code>DATABASE_URL</Code> or API key here reaches production.
+          Override them for previews with <Code>slip previews env set --project {p.name} KEY=VALUE</Code>.
+        </div>
+      )}
+      {previews.length === 0 ? (
+        <div className="px-5 py-4 text-sm text-zinc-500">
+          No previews. A pull request into a git service's branch makes one, served at{' '}
+          <span className="font-mono text-zinc-400">&lt;service&gt;-{p.name}-pr&lt;N&gt;.{p.previews!.domain}</span>.
+        </div>
+      ) : (
+        <ul className="divide-y divide-zinc-800">
+          {previews.map((pv) => {
+            const info = pv.preview!
+            const list = services.filter((s) => s.project === pv.name)
+            const worst = list.map((s) => diagnose(s, s.node_id ? byNode.get(s.node_id) : undefined))
+              .sort((a, b) => rank(b.tone) - rank(a.tone))[0]
+            const url = list.find((s) => s.domains[0])?.domains[0]?.host
+            return (
+              <li key={pv.id} className="grid gap-x-6 gap-y-1 px-5 py-3 sm:grid-cols-[minmax(10rem,1fr)_minmax(10rem,2fr)_auto] sm:items-center">
+                <div className="min-w-0">
+                  {info.url ? (
+                    <a href={info.url} target="_blank" rel="noreferrer" className="font-medium text-zinc-100 hover:underline">
+                      #{info.pr} ↗
+                    </a>
+                  ) : (
+                    <span className="font-medium text-zinc-100">#{info.pr}</span>
+                  )}{' '}
+                  <span className="text-sm text-zinc-400">{info.title}</span>
+                  <div className="truncate font-mono text-xs text-zinc-500">
+                    {info.branch} · {shortCommit(info.commit)}{info.author && <> · {info.author}</>}
+                  </div>
+                </div>
+                <div className="min-w-0 text-sm">
+                  {url && (
+                    <a href={`https://${url}`} target="_blank" rel="noreferrer" className="block truncate font-mono text-xs text-zinc-300 hover:underline">
+                      {url}
+                    </a>
+                  )}
+                  <div className="flex flex-wrap gap-x-3 text-xs">
+                    {list.map((s) => (
+                      <Link key={s.id} to={servicePath(s.project, s.name)} className="text-zinc-400 hover:text-zinc-100">{s.name}</Link>
+                    ))}
+                  </div>
+                </div>
+                <div className="flex items-center gap-4 text-sm">
+                  {worst && <Status tone={worst.tone}>{worst.label}</Status>}
+                  <span className="text-xs text-zinc-500">expires <Time iso={info.expires_at} /></span>
+                  <Button variant="ghost" className="text-xs" onClick={() => setRemove(pv)}>Remove</Button>
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      <div className="h-2" />
+      {remove && (
+        <Confirm
+          title={`Remove preview ${remove.name}?`}
+          body={<>Its services and volumes are deleted, and its pull request comment says so. The next push to pull request #{remove.preview!.pr} makes it again.</>}
+          confirm="Remove preview"
+          danger
+          onConfirm={() => api.removePreview(remove.name)}
+          onClose={() => setRemove(null)}
+        />
+      )}
+    </div>
+  )
+}
+
+const rank = (t: Tone) => ({ idle: 0, ok: 1, busy: 2, warn: 3, bad: 4 })[t]

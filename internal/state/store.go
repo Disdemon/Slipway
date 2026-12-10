@@ -60,6 +60,10 @@ type Project struct {
 	ID        string    `json:"id"`
 	Name      string    `json:"name"`
 	CreatedAt time.Time `json:"created_at"`
+	// Previews is set when the project's pull requests get previews.
+	Previews *PreviewSettings `json:"previews,omitempty"`
+	// Preview is set when the project is itself a preview.
+	Preview *Preview `json:"preview,omitempty"`
 }
 
 // Service is a workload spec inside a project. See
@@ -84,10 +88,13 @@ type Service struct {
 	// itself is never shown.
 	GitTokenSet bool `json:"git_token_set,omitempty"`
 	// Build is the service's latest build.
-	Build     BuildSummary `json:"build"`
-	WasPlaced bool         `json:"-"`
-	CreatedAt time.Time    `json:"created_at"`
-	UpdatedAt time.Time    `json:"updated_at"`
+	Build BuildSummary `json:"build"`
+	// Preview is true for a service of a preview environment, whose
+	// volumes are thrown away with it.
+	Preview   bool      `json:"preview,omitempty"`
+	WasPlaced bool      `json:"-"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 // WorkloadName is the name the service runs under on its node.
@@ -114,6 +121,10 @@ var (
 // ValidProjectName reports whether name can name a project: a DNS label of
 // at most 30 characters.
 func ValidProjectName(name string) bool { return projectNameRe.MatchString(name) }
+
+// ReservedProjectName reports whether name is kept for previews: it ends in
+// -pr<number>, or -pr<number>-<number>.
+func ReservedProjectName(name string) bool { return reservedProjectName.MatchString(name) }
 
 // ValidServiceName reports whether name can name a service: a DNS label of
 // at most 32 characters, so project-service fits in 63.
@@ -169,8 +180,27 @@ type Store interface {
 
 	CreateProject(ctx context.Context, name string, now time.Time) (Project, error)
 	ListProjects(ctx context.Context) ([]Project, error)
-	// DeleteProject removes an empty project; ErrConflict if it has services.
+	// DeleteProject removes an empty project; ErrConflict if it has services
+	// or previews.
 	DeleteProject(ctx context.Context, name string) error
+
+	// SetPreviewSettings turns previews on for a project, or off if settings
+	// is nil; turning them off fails with ErrConflict while it has some.
+	SetPreviewSettings(ctx context.Context, project string, settings *PreviewSettings) (Project, error)
+	// SyncPreview makes or updates a pull request's preview.
+	SyncPreview(ctx context.Context, req PreviewRequest, now time.Time) (PreviewSync, error)
+	// DeletePreview removes a preview and its services.
+	DeletePreview(ctx context.Context, project string) (Preview, Change, error)
+	// ListPreviews returns a project's previews, or all if parent is empty.
+	ListPreviews(ctx context.Context, parent string) ([]Preview, error)
+	// GetPreview returns the preview whose project is named project.
+	GetPreview(ctx context.Context, project string) (Preview, error)
+	// PreviewByPR returns a pull request's preview; ErrNotFound if none.
+	PreviewByPR(ctx context.Context, parent, repository string, pr int) (Preview, error)
+	// ExpiredPreviews returns the previews that expired by now.
+	ExpiredPreviews(ctx context.Context, now time.Time) ([]Preview, error)
+	// SetPreviewComment records a preview's pull request comment.
+	SetPreviewComment(ctx context.Context, project string, id int64) error
 
 	// PutService creates or replaces a service with its options and places
 	// it. The options replace the service's previous ones.

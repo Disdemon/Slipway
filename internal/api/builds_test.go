@@ -40,7 +40,7 @@ func (f *fakeControlPlane) GetBuild(_ context.Context, project, name string, num
 }
 
 func (f *fakeControlPlane) Webhook(_ context.Context, project, name string) (controlplane.WebhookInfo, error) {
-	return controlplane.WebhookInfo{Path: "/hooks/github/abc", Secret: "s3cret", ContentType: "application/json", Events: []string{"push"}}, nil
+	return controlplane.WebhookInfo{Path: "/hooks/github/abc", Secret: "s3cret", ContentType: "application/json", Events: []string{"push", "pull_request"}}, nil
 }
 
 func (f *fakeControlPlane) SetBuilder(_ context.Context, id string, settings *state.BuilderSettings) (controlplane.NodeStatus, error) {

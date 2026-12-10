@@ -168,6 +168,10 @@ message Workload {
   // The deploy this spec comes from. It is not part of the spec: a new deploy
   // of the same spec retries a rollout that failed.
   uint64 deploy = 10;
+  // The workload's volumes are thrown away once no desired workload uses
+  // them, as a preview environment's are. Not part of the spec either. See
+  // docs/adr/0009-preview-environments.md.
+  bool discard_volumes = 11;
 }
 
 message HealthCheck {

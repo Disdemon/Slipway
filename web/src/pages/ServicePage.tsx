@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { api, type Build, type Deploy, type Service } from '../api'
+import { api, type Build, type Deploy, type Preview, type Service } from '../api'
 import { diagnose, sourceOf } from '../diagnose'
 import { useResource } from '../live'
 import { Link } from '../router'
@@ -10,12 +10,14 @@ type Action = { title: string; body: React.ReactNode; confirm: string; danger?: 
 export function ServicePage({ project, name }: { project: string; name: string }) {
   const res = useResource(async () => {
     const service = await api.service(project, name)
-    const [deploys, builds, nodes] = await Promise.all([
+    const [deploys, builds, nodes, projects] = await Promise.all([
       api.deploys(project, name),
       service.git ? api.builds(project, name) : Promise.resolve([] as Build[]),
       api.nodes(),
+      service.preview ? api.projects() : Promise.resolve([]),
     ])
-    return { service, deploys, builds, node: nodes.find((n) => n.id === service.node_id) }
+    const preview = projects.find((p) => p.name === project)?.preview
+    return { service, deploys, builds, node: nodes.find((n) => n.id === service.node_id), preview }
   }, [project, name])
   const [action, setAction] = useState<Action | null>(null)
   const [logOf, setLogOf] = useState<number | null>(null)
@@ -34,7 +36,7 @@ export function ServicePage({ project, name }: { project: string; name: string }
     )
   }
   if (!res.data) return <div className="text-sm text-zinc-500">Loading…</div>
-  const { service: s, deploys, builds, node } = res.data
+  const { service: s, deploys, builds, node, preview } = res.data
   const health = diagnose(s, node, deploys, builds)
   const latestBuild = builds[0]
   const shownLog = logOf ?? (latestBuild && (latestBuild.status === 'running' || latestBuild.status === 'queued' || latestBuild.status === 'failed') ? latestBuild.number : null)
@@ -82,6 +84,8 @@ export function ServicePage({ project, name }: { project: string; name: string }
           </div>
         </div>
       </div>
+
+      {preview && <PreviewBanner preview={preview} />}
 
       <HealthPanel tone={health.tone} label={health.label} detail={health.detail} />
 
@@ -317,5 +321,27 @@ function EnvEditor({ service, onSave }: { service: Service; onSave: (env: Record
         </div>
       </div>
     </Card>
+  )
+}
+
+// PreviewBanner says a service belongs to a pull request's preview.
+function PreviewBanner({ preview: p }: { preview: Preview }) {
+  return (
+    <div role="note" className="rounded-xl border border-violet-900 bg-violet-950/30 px-5 py-3 text-sm text-violet-100">
+      <div>
+        Preview of <Link to="/" className="font-medium underline-offset-2 hover:underline">{p.parent}</Link> for{' '}
+        {p.url ? (
+          <a href={p.url} target="_blank" rel="noreferrer" className="font-medium underline-offset-2 hover:underline">pull request #{p.pr} ↗</a>
+        ) : (
+          <>pull request #{p.pr}</>
+        )}
+        {p.title && <span className="text-violet-300"> · {p.title}</span>}
+      </div>
+      <div className="mt-1 text-violet-300">
+        Built from <Code>{p.branch}</Code> at <Code>{shortCommit(p.commit)}</Code>. It is removed when the pull request
+        closes, or <Time iso={p.expires_at} /> without a push. Each push replaces changes made here, and its volumes
+        start empty and are thrown away. Environment variables not overridden for previews are production's.
+      </div>
+    </div>
   )
 }

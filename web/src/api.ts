@@ -63,6 +63,8 @@ export type Service = {
   deploy: DeploySummary
   git?: GitSource
   git_token_set?: boolean
+  // preview is true for a service of a pull request's preview.
+  preview?: boolean
   build: BuildSummary
   created_at: string
   updated_at: string
@@ -83,7 +85,33 @@ export type Node = {
   proxy?: { state: string; message?: string }
 }
 
-export type Project = { id: string; name: string; created_at: string }
+// Preview environments (ADR-009).
+export type PreviewSettings = { domain: string; ttl_seconds: number; max: number; env?: Record<string, string> }
+
+export type Preview = {
+  project: string
+  parent: string
+  repository: string
+  pr: number
+  branch: string
+  commit: string
+  title?: string
+  url?: string
+  author?: string
+  created_at: string
+  updated_at: string
+  expires_at: string
+}
+
+export type Project = {
+  id: string
+  name: string
+  created_at: string
+  // previews is set when the project's pull requests get previews.
+  previews?: PreviewSettings
+  // preview is set when the project is itself a preview.
+  preview?: Preview
+}
 
 export type Token = {
   id: string
@@ -163,4 +191,6 @@ export const api = {
   tokens: () => call<{ tokens: Token[] }>('GET', '/api/v1/tokens').then((r) => r.tokens),
   createToken: (name: string) => call<Token & { token: string }>('POST', '/api/v1/tokens', { name }),
   revokeToken: (id: string) => call<void>('DELETE', `/api/v1/tokens/${encodeURIComponent(id)}`),
+
+  removePreview: (name: string) => call<void>('DELETE', `/api/v1/previews/${encodeURIComponent(name)}`),
 }

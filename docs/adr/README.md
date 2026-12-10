@@ -14,6 +14,7 @@ later record supersedes an earlier one instead.
 | [006](0006-health-gated-deploys-and-rollback.md) | Health-gated deploys and rollback | Accepted |
 | [007](0007-builds-from-git.md) | Builds from git | Accepted |
 | [008](0008-control-center-auth-and-events.md) | Control Center, sign-in and live events | Accepted |
+| [009](0009-preview-environments.md) | Preview environments | Accepted |
 
 ## Template
 

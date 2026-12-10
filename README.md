@@ -94,6 +94,26 @@ so every push to the branch builds and deploys; serve it with
 A token (`--git-token-stdin`) reaches private repositories and marks GitHub
 commits with each build's status. See [ADR-007](docs/adr/0007-builds-from-git.md).
 
+With previews on, each pull request into a git service's branch gets its own
+copy of the project, built from the pull request and served at
+`<service>-<project>-pr<N>.<domain>`:
+
+```sh
+slip previews enable --project shop --domain preview.example.com   # then point *.preview.example.com at your servers
+slip previews env set --project shop DATABASE_URL=postgres://staging...
+slip previews                                                      # list them; slip previews rm shop-pr12 removes one
+```
+
+The webhook must also send pull request events. A preview is updated on each
+push, removed when its pull request closes or after `--ttl` (72h) without a
+push, and capped at `--max` (5) per project; with a token, Slipway keeps one
+comment on the pull request with its links. Previews start with empty volumes
+and run with the project's environment variables, references to its services
+pointed at their preview copies. **Anything else, such as an external
+`DATABASE_URL` or a payment key, still reaches production** unless you
+override it with `slip previews env set`. Pull requests from forks get no
+preview. See [ADR-009](docs/adr/0009-preview-environments.md).
+
 Each node runs Caddy as its edge proxy on ports 80 and 443 (so services cannot
 publish those), with automatic HTTPS for every `--domain`. Point a domain's DNS
 at the node that runs the service; `slip ps` shows which one. Pass

@@ -24,6 +24,10 @@ const (
 	LabelNode     = "slipway.node"
 	LabelWorkload = "slipway.workload"
 	LabelSpecHash = "slipway.spec-hash"
+	// LabelDiscard marks a volume that is removed once no desired workload
+	// uses it, such as a preview environment's. See
+	// docs/adr/0009-preview-environments.md.
+	LabelDiscard = "slipway.discard"
 )
 
 // Runtime is the container runtime the reconciler drives. *docker.Client
@@ -36,6 +40,8 @@ type Runtime interface {
 	StartContainer(ctx context.Context, id string) error
 	StopContainer(ctx context.Context, id string, timeout time.Duration) error
 	RemoveContainer(ctx context.Context, id string) error
+	ListVolumes(ctx context.Context, labels map[string]string) ([]docker.Volume, error)
+	RemoveVolume(ctx context.Context, name string) error
 	EnsureNetwork(ctx context.Context, name string, labels map[string]string) error
 	ConnectNetwork(ctx context.Context, network, containerID string, aliases []string) error
 	InspectContainer(ctx context.Context, id string) (docker.ContainerDetails, error)
@@ -49,6 +55,9 @@ type Desired struct {
 	Workloads  []workload.Spec
 	// Deploys gives the deploy number of each workload's spec, by name.
 	Deploys map[string]uint64
+	// Discard names the workloads whose volumes are thrown away once no
+	// desired workload uses them.
+	Discard map[string]bool
 	// Routes are the domains the edge proxy serves.
 	Routes []*agentv1.Route
 	// ACMEEmail is the contact address for certificate authorities.
@@ -74,6 +83,12 @@ func DesiredFrom(ds *agentv1.DesiredState) Desired {
 				d.Deploys = map[string]uint64{}
 			}
 			d.Deploys[w.GetName()] = w.GetDeploy()
+		}
+		if w.GetDiscardVolumes() {
+			if d.Discard == nil {
+				d.Discard = map[string]bool{}
+			}
+			d.Discard[w.GetName()] = true
 		}
 	}
 	return d
@@ -112,6 +127,8 @@ type Workloads struct {
 	// failed remembers rollouts that failed, so they are not retried until
 	// the desired state changes.
 	failed map[string]failure
+	// discard is the desired state's Discard, for the containers it creates.
+	discard map[string]bool
 }
 
 type failure struct {
@@ -149,6 +166,9 @@ func (w *Workloads) Reconcile(ctx context.Context) error {
 		// Never remove anything without knowing what should run.
 		return nil
 	}
+	w.mu.Lock()
+	w.discard = desired.Discard
+	w.mu.Unlock()
 
 	containers, err := w.Runtime.ListContainers(ctx, map[string]string{LabelManaged: "true", LabelNode: w.NodeID})
 	if err != nil {
@@ -230,6 +250,9 @@ func (w *Workloads) Reconcile(ctx context.Context) error {
 			continue
 		}
 		w.Log.Info("workload removed", "workload", name)
+	}
+	if err := w.removeDiscarded(ctx, wanted); err != nil {
+		errs = append(errs, err)
 	}
 
 	if w.OnStatus != nil {
@@ -395,6 +418,28 @@ func firstRoutes(routes []*agentv1.Route) map[string]route {
 	return out
 }
 
+// removeDiscarded removes the volumes labeled to be thrown away whose
+// workload is no longer wanted. A volume still in use, by a container that
+// is going away, is tried again on the next pass.
+func (w *Workloads) removeDiscarded(ctx context.Context, wanted map[string]bool) error {
+	volumes, err := w.Runtime.ListVolumes(ctx, map[string]string{LabelManaged: "true", LabelNode: w.NodeID, LabelDiscard: "true"})
+	if err != nil {
+		return fmt.Errorf("list volumes: %w", err)
+	}
+	sort.Slice(volumes, func(i, j int) bool { return volumes[i].Name < volumes[j].Name })
+	for _, v := range volumes {
+		if wanted[v.Labels[LabelWorkload]] {
+			continue
+		}
+		if err := w.Runtime.RemoveVolume(ctx, v.Name); err != nil {
+			w.Log.Warn("volume not removed yet", "volume", v.Name, "err", err)
+			continue
+		}
+		w.Log.Info("volume removed", "volume", v.Name, "workload", v.Labels[LabelWorkload])
+	}
+	return nil
+}
+
 // joinNetwork attaches a container created before workloads joined the
 // network. It needs no restart.
 func (w *Workloads) joinNetwork(ctx context.Context, spec workload.Spec, c docker.Container) error {
@@ -482,13 +527,23 @@ func (w *Workloads) containerConfig(spec workload.Spec, image, hash string) dock
 		cfg.HostConfig.PortBindings[key] = append(cfg.HostConfig.PortBindings[key],
 			docker.PortBinding{HostIP: p.HostIP, HostPort: strconv.Itoa(p.HostPort)})
 	}
+	w.mu.Lock()
+	discard := w.discard[spec.Name]
+	w.mu.Unlock()
 	for _, v := range spec.Volumes {
-		cfg.HostConfig.Mounts = append(cfg.HostConfig.Mounts, docker.Mount{
+		m := docker.Mount{
 			Type:     "volume",
 			Source:   workload.DockerVolumeName(v.Name),
 			Target:   v.Path,
 			ReadOnly: v.ReadOnly,
-		})
+		}
+		if discard {
+			// Docker creates the volume with these labels on first use.
+			m.VolumeOptions = &docker.VolumeOptions{Labels: map[string]string{
+				LabelManaged: "true", LabelNode: w.NodeID, LabelWorkload: spec.Name, LabelDiscard: "true",
+			}}
+		}
+		cfg.HostConfig.Mounts = append(cfg.HostConfig.Mounts, m)
 	}
 	return cfg
 }

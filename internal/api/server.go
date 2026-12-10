@@ -43,6 +43,10 @@ type ControlPlane interface {
 	Redeploy(ctx context.Context, project, name string) (controlplane.ServiceView, error)
 	SetEnv(ctx context.Context, project, name string, env map[string]string) (controlplane.ServiceView, error)
 	Subscribe() *controlplane.Subscription
+	SetPreviewSettings(ctx context.Context, project string, settings state.PreviewSettings) (state.Project, error)
+	DisablePreviews(ctx context.Context, project string) (state.Project, error)
+	ListPreviews(ctx context.Context, project string) ([]state.Preview, error)
+	RemovePreview(ctx context.Context, project, reason string) error
 }
 
 // Options are what NewHandler serves besides the control plane.
@@ -84,6 +88,11 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("GET /api/v1/projects", a(s.listProjects))
 	mux.HandleFunc("POST /api/v1/projects", a(s.createProject))
 	mux.HandleFunc("DELETE /api/v1/projects/{project}", a(s.deleteProject))
+	mux.HandleFunc("PUT /api/v1/projects/{project}/previews", a(s.setPreviewSettings))
+	mux.HandleFunc("DELETE /api/v1/projects/{project}/previews", a(s.disablePreviews))
+	mux.HandleFunc("GET /api/v1/projects/{project}/previews", a(s.listPreviews))
+	mux.HandleFunc("GET /api/v1/previews", a(s.listPreviews))
+	mux.HandleFunc("DELETE /api/v1/previews/{name}", a(s.removePreview))
 	mux.HandleFunc("GET /api/v1/services", a(s.listServices))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services", a(s.listServices))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}", a(s.getService))
