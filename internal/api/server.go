@@ -13,6 +13,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/Disdemon/Slipway/internal/controlplane"
@@ -34,6 +35,12 @@ type ControlPlane interface {
 	ListServices(ctx context.Context, project string) ([]controlplane.ServiceView, error)
 	ListDeploys(ctx context.Context, project, name string) ([]state.Deploy, error)
 	Rollback(ctx context.Context, project, name string, to int) (controlplane.ServiceView, error)
+	Build(ctx context.Context, project, name, commit string) (state.Build, error)
+	ListBuilds(ctx context.Context, project, name string) ([]state.Build, error)
+	GetBuild(ctx context.Context, project, name string, number int) (state.Build, error)
+	Webhook(ctx context.Context, project, name string) (controlplane.WebhookInfo, error)
+	SetBuilder(ctx context.Context, nodeID string, settings *state.BuilderSettings) (controlplane.NodeStatus, error)
+	GitHubHook(ctx context.Context, webhookID, event, signature string, body []byte) controlplane.HookResult
 }
 
 // NewHandler returns the HTTP handler for the slipd API.
@@ -54,6 +61,23 @@ func NewHandler(cp ControlPlane, log *slog.Logger) http.Handler {
 	mux.HandleFunc("DELETE /api/v1/projects/{project}/services/{name}", s.deleteService)
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/deploys", s.listDeploys)
 	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/rollback", s.rollback)
+	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/builds", s.build)
+	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/builds", s.listBuilds)
+	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/builds/{number}", s.getBuild)
+	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/webhook", s.webhook)
+	mux.HandleFunc("PUT /api/v1/nodes/{id}/builder", s.setBuilder)
+	mux.HandleFunc("DELETE /api/v1/nodes/{id}/builder", s.unsetBuilder)
+	mux.HandleFunc("POST "+controlplane.HooksPath+"{id}", s.githubHook)
+	return mux
+}
+
+// NewHooksHandler serves only the webhook routes, for a listener that faces
+// the internet. Deliveries are checked by their signature.
+func NewHooksHandler(cp ControlPlane, log *slog.Logger) http.Handler {
+	s := &server{cp: cp, log: log}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", handleHealth)
+	mux.HandleFunc("POST "+controlplane.HooksPath+"{id}", s.githubHook)
 	return mux
 }
 
@@ -173,6 +197,11 @@ type PutServiceRequest struct {
 	workload.Spec
 	PinnedNode string         `json:"pinned_node,omitempty"`
 	Domains    []state.Domain `json:"domains,omitempty"`
+	// Git builds the service from a repository instead of running an image.
+	Git *state.GitSource `json:"git,omitempty"`
+	// GitToken replaces the service's git token; "" removes it, and leaving
+	// it out keeps it.
+	GitToken *string `json:"git_token,omitempty"`
 }
 
 func (s *server) putService(w http.ResponseWriter, r *http.Request) {
@@ -189,7 +218,7 @@ func (s *server) putService(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	svc, err := s.cp.PutService(r.Context(), r.PathValue("project"), req.Spec,
-		state.ServiceOptions{PinnedNode: req.PinnedNode, Domains: req.Domains})
+		state.ServiceOptions{PinnedNode: req.PinnedNode, Domains: req.Domains, Git: req.Git, GitToken: req.GitToken})
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -236,6 +265,104 @@ func (s *server) rollback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, svc)
+}
+
+// BuildRequest is the optional body of POST .../services/{name}/builds.
+// Commit is a full SHA; empty or no body means the head of the branch.
+type BuildRequest struct {
+	Commit string `json:"commit,omitempty"`
+}
+
+func (s *server) build(w http.ResponseWriter, r *http.Request) {
+	var req BuildRequest
+	if r.ContentLength != 0 && !decodeStrict(w, r, &req, 1<<10) {
+		return
+	}
+	b, err := s.cp.Build(r.Context(), r.PathValue("project"), r.PathValue("name"), req.Commit)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, b)
+}
+
+func (s *server) listBuilds(w http.ResponseWriter, r *http.Request) {
+	builds, err := s.cp.ListBuilds(r.Context(), r.PathValue("project"), r.PathValue("name"))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"builds": builds})
+}
+
+func (s *server) getBuild(w http.ResponseWriter, r *http.Request) {
+	number, err := strconv.Atoi(r.PathValue("number"))
+	if err != nil || number < 1 {
+		writeError(w, http.StatusBadRequest, "a build is a positive number")
+		return
+	}
+	b, err := s.cp.GetBuild(r.Context(), r.PathValue("project"), r.PathValue("name"), number)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, b)
+}
+
+func (s *server) webhook(w http.ResponseWriter, r *http.Request) {
+	info, err := s.cp.Webhook(r.Context(), r.PathValue("project"), r.PathValue("name"))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, info)
+}
+
+// SetBuilderRequest is the body of PUT /api/v1/nodes/{id}/builder: the
+// limits of all builds on the node together. 0 or no body means half the
+// node's cores or memory.
+type SetBuilderRequest struct {
+	CPUMillis   int64 `json:"cpu_millis,omitempty"`
+	MemoryBytes int64 `json:"memory_bytes,omitempty"`
+}
+
+func (s *server) setBuilder(w http.ResponseWriter, r *http.Request) {
+	var req SetBuilderRequest
+	if r.ContentLength != 0 && !decodeStrict(w, r, &req, 1<<10) {
+		return
+	}
+	if req.CPUMillis < 0 || req.MemoryBytes < 0 {
+		writeError(w, http.StatusBadRequest, "limits cannot be negative")
+		return
+	}
+	n, err := s.cp.SetBuilder(r.Context(), r.PathValue("id"), &state.BuilderSettings{CPUMillis: req.CPUMillis, MemoryBytes: req.MemoryBytes})
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, n)
+}
+
+func (s *server) unsetBuilder(w http.ResponseWriter, r *http.Request) {
+	n, err := s.cp.SetBuilder(r.Context(), r.PathValue("id"), nil)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, n)
+}
+
+// maxHookBody is the largest delivery GitHub sends.
+const maxHookBody = 25 << 20
+
+func (s *server) githubHook(w http.ResponseWriter, r *http.Request) {
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxHookBody))
+	if err != nil {
+		writeError(w, http.StatusRequestEntityTooLarge, "the payload is too large")
+		return
+	}
+	res := s.cp.GitHubHook(r.Context(), r.PathValue("id"), r.Header.Get("X-GitHub-Event"), r.Header.Get("X-Hub-Signature-256"), body)
+	writeJSON(w, res.Status, res)
 }
 
 // decodeStrict decodes a JSON body that may not have unknown fields. It

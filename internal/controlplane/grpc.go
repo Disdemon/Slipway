@@ -197,8 +197,14 @@ func (s *agentService) WatchDesiredState(req *agentv1.WatchDesiredStateRequest, 
 		if err != nil {
 			return status.Error(codes.Internal, "look up node")
 		}
+		var builds []state.BuildJob
+		if node.Builder != nil {
+			if builds, err = cp.store.ActiveBuilds(ctx, nodeID); err != nil {
+				return status.Error(codes.Internal, "look up builds")
+			}
+		}
 		if node.Generation > known {
-			doc := desiredState(node, services, cp.acmeEmail)
+			doc := desiredState(node, services, builds, cp.acmeEmail)
 			doc.IssuedAt = timestamppb.New(cp.now())
 			signed, err := desiredstate.Sign(cp.signingKey, doc)
 			if err != nil {
@@ -236,10 +242,57 @@ func (s *agentService) ReportStatus(ctx context.Context, req *agentv1.ReportStat
 		w.FailedSpecHash = clean(w.GetFailedSpecHash())
 		w.FailedMessage = cleanMessage(w.GetFailedMessage())
 	}
+	const maxBuilds = 100
+	if len(req.GetBuilds()) > maxBuilds {
+		return nil, status.Error(codes.InvalidArgument, "too many builds in report")
+	}
+	for _, b := range req.GetBuilds() {
+		b.Workload = clean(b.GetWorkload())
+		b.Message = cleanMessage(b.GetMessage())
+		b.LogTail = cleanLog(b.GetLogTail())
+	}
 	nodeID := nodeIDFrom(ctx)
+	// Builds first: if one cannot be recorded, the agent sends the report
+	// again.
+	if err := s.cp.settleBuilds(ctx, nodeID, s.cp.reports.builds(nodeID), req); err != nil {
+		s.cp.log.Warn("record build status", "node_id", nodeID, "err", err)
+		return nil, status.Error(codes.Unavailable, "could not record build status; send it again")
+	}
 	s.cp.reports.set(nodeID, req, s.cp.now())
 	s.cp.settleDeploys(ctx, nodeID, req)
 	return &agentv1.ReportStatusResponse{}, nil
+}
+
+func (s *agentService) GetBuildSecrets(ctx context.Context, req *agentv1.GetBuildSecretsRequest) (*agentv1.GetBuildSecretsResponse, error) {
+	nodeID := nodeIDFrom(ctx)
+	token, err := s.cp.store.BuildToken(ctx, nodeID, req.GetWorkload(), int(req.GetNumber()))
+	if errors.Is(err, state.ErrNotFound) {
+		return nil, status.Error(codes.NotFound, "this node has no such build to run")
+	}
+	if err != nil {
+		return nil, status.Error(codes.Internal, "look up build")
+	}
+	s.cp.log.Info("build token sent", "node_id", nodeID, "workload", req.GetWorkload(), "build", req.GetNumber())
+	return &agentv1.GetBuildSecretsResponse{GitToken: token}, nil
+}
+
+// cleanLog keeps a build log's lines and tabs, drops other control
+// characters, and bounds it.
+func cleanLog(s string) string {
+	s = strings.Map(func(r rune) rune {
+		if r == '\n' || r == '\t' {
+			return r
+		}
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, strings.ToValidUTF8(s, ""))
+	const maxBytes = 64 << 10
+	if len(s) > maxBytes {
+		s = strings.ToValidUTF8(s[len(s)-maxBytes:], "")
+	}
+	return s
 }
 
 // cleanMessage keeps an error message readable and bounded.

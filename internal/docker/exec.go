@@ -1,0 +1,185 @@
+package docker
+
+import (
+	"bufio"
+	"context"
+	"encoding/binary"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+)
+
+// Info is what the daemon reports about its machine.
+type Info struct {
+	NCPU     int   `json:"NCPU"`
+	MemTotal int64 `json:"MemTotal"`
+}
+
+// Info returns the daemon's view of the machine.
+func (c *Client) Info(ctx context.Context) (Info, error) {
+	var out Info
+	err := c.do(ctx, http.MethodGet, "/info", nil, nil, &out)
+	return out, err
+}
+
+// Exec runs cmd in a running container and waits for it, copying its output
+// to stdout and stderr as it arrives. It returns the command's exit code. If
+// stdout stops accepting output, the stream is closed and the write error is
+// returned.
+func (c *Client) Exec(ctx context.Context, containerID string, cmd, env []string, stdout, stderr io.Writer) (int, error) {
+	create := map[string]any{
+		"AttachStdout": true,
+		"AttachStderr": true,
+		"Cmd":          cmd,
+		"Env":          env,
+	}
+	var created struct {
+		ID string `json:"Id"`
+	}
+	if err := c.do(ctx, http.MethodPost, "/containers/"+url.PathEscape(containerID)+"/exec", nil, create, &created); err != nil {
+		return -1, fmt.Errorf("exec in %s: %w", short(containerID), err)
+	}
+
+	req, err := c.newRequest(ctx, http.MethodPost, "/exec/"+url.PathEscape(created.ID)+"/start", nil,
+		map[string]bool{"Detach": false, "Tty": false})
+	if err != nil {
+		return -1, err
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return -1, fmt.Errorf("docker: %w", err)
+	}
+	if resp.StatusCode >= 300 {
+		defer resp.Body.Close()
+		return -1, responseError(resp)
+	}
+	err = demux(resp.Body, stdout, stderr)
+	resp.Body.Close()
+	if err != nil {
+		return -1, err
+	}
+
+	var inspect struct {
+		Running  bool `json:"Running"`
+		ExitCode int  `json:"ExitCode"`
+	}
+	if err := c.do(ctx, http.MethodGet, "/exec/"+url.PathEscape(created.ID)+"/json", nil, nil, &inspect); err != nil {
+		return -1, err
+	}
+	if inspect.Running {
+		return -1, errors.New("the command's output ended while it was still running")
+	}
+	return inspect.ExitCode, nil
+}
+
+// demux splits Docker's multiplexed stream: frames of an 8-byte header (the
+// stream, three zero bytes, a big-endian length) and the payload.
+func demux(r io.Reader, stdout, stderr io.Writer) error {
+	br := bufio.NewReaderSize(r, 32<<10)
+	var header [8]byte
+	for {
+		if _, err := io.ReadFull(br, header[:]); err != nil {
+			if errors.Is(err, io.EOF) {
+				return nil
+			}
+			return fmt.Errorf("read exec output: %w", err)
+		}
+		size := int64(binary.BigEndian.Uint32(header[4:]))
+		var dst io.Writer
+		switch header[0] {
+		case 1:
+			dst = stdout
+		case 2:
+			dst = stderr
+		default:
+			dst = io.Discard
+		}
+		if dst == nil {
+			dst = io.Discard
+		}
+		n, err := io.Copy(markWrites{dst}, io.LimitReader(br, size))
+		if err != nil {
+			var we *writeError
+			if errors.As(err, &we) {
+				return we.err
+			}
+			return fmt.Errorf("read exec output: %w", err)
+		}
+		if n < size {
+			return fmt.Errorf("read exec output: %w", io.ErrUnexpectedEOF)
+		}
+	}
+}
+
+// writeError marks an error from the destination of a copy, as opposed to
+// the stream it is read from.
+type writeError struct{ err error }
+
+func (e *writeError) Error() string { return e.err.Error() }
+
+type markWrites struct{ w io.Writer }
+
+func (m markWrites) Write(p []byte) (int, error) {
+	n, err := m.w.Write(p)
+	if err != nil {
+		err = &writeError{err}
+	}
+	return n, err
+}
+
+// LoadImage loads an image tarball, as `docker load` does.
+func (c *Client) LoadImage(ctx context.Context, tarball io.Reader) error {
+	req, err := c.newRequest(ctx, http.MethodPost, "/images/load", url.Values{"quiet": {"1"}}, nil)
+	if err != nil {
+		return err
+	}
+	req.Body = io.NopCloser(tarball)
+	req.ContentLength = -1
+	req.Header.Set("Content-Type", "application/x-tar")
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return fmt.Errorf("docker: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		return responseError(resp)
+	}
+	// As with pulls, an error part-way arrives in the stream.
+	dec := json.NewDecoder(resp.Body)
+	for {
+		var msg struct {
+			Error string `json:"error"`
+		}
+		if err := dec.Decode(&msg); err == io.EOF {
+			return nil
+		} else if err != nil {
+			return fmt.Errorf("load image: %w", err)
+		}
+		if msg.Error != "" {
+			return fmt.Errorf("load image: %s", msg.Error)
+		}
+	}
+}
+
+// RemoveImage deletes an image, even if a stopped container uses it. A
+// missing image is not an error.
+func (c *Client) RemoveImage(ctx context.Context, ref string) error {
+	q := url.Values{"force": {"1"}}
+	err := c.do(ctx, http.MethodDelete, "/images/"+escapeRef(ref), q, nil, nil)
+	if errors.Is(err, ErrNotFound) {
+		return nil
+	}
+	return err
+}
+
+// RemoveVolume deletes a volume. A missing volume is not an error.
+func (c *Client) RemoveVolume(ctx context.Context, name string) error {
+	err := c.do(ctx, http.MethodDelete, "/volumes/"+url.PathEscape(name), nil, nil, nil)
+	if errors.Is(err, ErrNotFound) {
+		return nil
+	}
+	return err
+}

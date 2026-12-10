@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -30,6 +31,8 @@ type config struct {
 	dataDir   string
 	advertise []string
 	acmeEmail string
+	hooksAddr string
+	publicURL string
 	db        dbConfig
 }
 
@@ -50,6 +53,8 @@ func main() {
 	flag.StringVar(&cfg.dataDir, "data-dir", envOr("SLIPD_DATA_DIR", defaultDataDir()), "directory for state, the cluster CA and signing keys (env SLIPD_DATA_DIR)")
 	flag.StringVar(&advertise, "advertise", os.Getenv("SLIPD_ADVERTISE"), "comma-separated host names or IPs agents use to reach slipd; the first goes into join commands (env SLIPD_ADVERTISE)")
 	flag.StringVar(&cfg.acmeEmail, "acme-email", os.Getenv("SLIPD_ACME_EMAIL"), "contact address for the certificate authorities that issue HTTPS certificates; recommended (env SLIPD_ACME_EMAIL)")
+	flag.StringVar(&cfg.hooksAddr, "hooks-addr", os.Getenv("SLIPD_HOOKS_ADDR"), "address of a listener that serves only GitHub webhooks, which may face the internet; off when empty (env SLIPD_HOOKS_ADDR)")
+	flag.StringVar(&cfg.publicURL, "public-url", os.Getenv("SLIPD_PUBLIC_URL"), "base URL GitHub reaches the webhook listener at, such as https://slip.example.com; shown in webhook settings (env SLIPD_PUBLIC_URL)")
 	cfg.db.register(flag.CommandLine)
 	flag.Usage = func() {
 		fmt.Fprintln(flag.CommandLine.Output(), "usage: slipd [flags]\n       slipd migrate [flags] status | up | down [n]")
@@ -63,6 +68,12 @@ func main() {
 		return
 	}
 
+	if cfg.publicURL != "" {
+		if u, err := url.Parse(cfg.publicURL); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+			fmt.Fprintln(os.Stderr, "slipd: --public-url must be a URL such as https://slip.example.com")
+			os.Exit(2)
+		}
+	}
 	cfg.db.dataDir = cfg.dataDir
 	cfg.advertise = splitList(advertise)
 	if len(cfg.advertise) == 0 {
@@ -107,6 +118,7 @@ func run(cfg config, logger *slog.Logger) error {
 		Hosts:         cfg.advertise,
 		AgentEndpoint: net.JoinHostPort(cfg.advertise[0], agentPort),
 		ACMEEmail:     cfg.acmeEmail,
+		PublicURL:     cfg.publicURL,
 		Logger:        logger,
 	}, store)
 	if err != nil {
@@ -124,9 +136,23 @@ func run(cfg config, logger *slog.Logger) error {
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
-	errc := make(chan error, 2)
+	errc := make(chan error, 3)
 	go func() { errc <- grpcSrv.Serve(agentLis) }()
 	go func() { errc <- httpSrv.ListenAndServe() }()
+	var hooksSrv *http.Server
+	if cfg.hooksAddr != "" {
+		hooksSrv = &http.Server{
+			Addr:              cfg.hooksAddr,
+			Handler:           api.NewHooksHandler(cp, logger),
+			ReadHeaderTimeout: 10 * time.Second,
+			ReadTimeout:       time.Minute,
+		}
+		go func() { errc <- hooksSrv.ListenAndServe() }()
+		logger.Info("webhook listener started", "addr", cfg.hooksAddr, "public_url", cfg.publicURL)
+		if cfg.publicURL == "" {
+			logger.Warn("no --public-url: webhook settings will show only the path")
+		}
+	}
 	logger.Info("slipd started",
 		"version", version.Version,
 		"api", cfg.apiAddr,
@@ -148,6 +174,11 @@ func run(cfg config, logger *slog.Logger) error {
 	grpcSrv.Stop()
 	if err := httpSrv.Shutdown(shutdownCtx); err != nil && runErr == nil {
 		runErr = err
+	}
+	if hooksSrv != nil {
+		if err := hooksSrv.Shutdown(shutdownCtx); err != nil && runErr == nil {
+			runErr = err
+		}
 	}
 	if errors.Is(runErr, http.ErrServerClosed) {
 		runErr = nil

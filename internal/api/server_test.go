@@ -28,6 +28,15 @@ type fakeControlPlane struct {
 	setDomains    []state.Domain
 	listedProject string
 	rolledBackTo  int
+
+	setGit        *state.GitSource
+	setToken      *string
+	builtCommit   string
+	builder       *state.BuilderSettings
+	builderCalled bool
+	hookEvent     string
+	hookSignature string
+	hookBody      string
 }
 
 func (f *fakeControlPlane) ListDeploys(_ context.Context, project, name string) ([]state.Deploy, error) {
@@ -77,7 +86,8 @@ func (f *fakeControlPlane) PutService(_ context.Context, project string, spec wo
 	if project != "default" {
 		return controlplane.ServiceView{}, controlplane.ErrNotFound
 	}
-	if err := spec.Validate(); err != nil {
+	f.setGit, f.setToken = opts.Git, opts.GitToken
+	if err := spec.Validate(); err != nil && opts.Git == nil {
 		return controlplane.ServiceView{}, controlplane.ErrInvalidArgument
 	}
 	f.setSpec, f.setPinned = spec, pinned

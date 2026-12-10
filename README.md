@@ -56,6 +56,10 @@ curl -k https://app.localhost/                 # through the node's Caddy edge p
 go run ./cmd/slip run --name app --image nginx:1.28 --domain app.localhost   # waits for the health check
 go run ./cmd/slip deploys app                  # deploy history
 go run ./cmd/slip rollback app                 # back to the previous deploy that succeeded
+go run ./cmd/slip nodes builder <node-id>      # let this node build images from git
+go run ./cmd/slip run --name site --git https://github.com/you/site --domain site.localhost
+go run ./cmd/slip deploy site                  # build the branch head again and deploy it
+go run ./cmd/slip builds site                  # build history; --log N for one build's log
 ```
 
 Every change to a service is a deploy. The new container takes traffic only
@@ -63,6 +67,15 @@ once it passes its health check (`--health-path`, `--health-port`,
 `--health-timeout`, or a sensible default). If it fails, the previous version
 keeps serving and the service rolls back to it. See
 [ADR-006](docs/adr/0006-health-gated-deploys-and-rollback.md).
+
+A service can come from a git repository instead of an image: Slipway builds
+its Dockerfile with BuildKit on a node marked as a builder (capped at
+`--cpus` and `--memory`, half the node by default), and deploys each build
+like any other change. `slip webhook site` prints a webhook for the repository
+so every push to the branch builds and deploys; serve it with
+`slipd --hooks-addr :8080 --public-url https://slip.example.com` behind HTTPS.
+A token (`--git-token-stdin`) reaches private repositories and marks GitHub
+commits with each build's status. See [ADR-007](docs/adr/0007-builds-from-git.md).
 
 Each node runs Caddy as its edge proxy on ports 80 and 443 (so services cannot
 publish those), with automatic HTTPS for every `--domain`. Point a domain's DNS
@@ -82,7 +95,9 @@ instead; each test creates and drops its own database there.
 
 The agent needs Docker 25 or later on the node (it uses the Unix socket, or
 `DOCKER_HOST=tcp://...`). Set `SLIPWAY_DOCKER_TESTS=1` to also run the tests
-that drive a real Docker daemon.
+that drive a real Docker daemon; with `SLIPWAY_BUILD_TEST_REPO` (this
+repository's https URL) and `SLIPWAY_BUILD_TEST_COMMIT` (a pushed commit) they
+also build with a real BuildKit.
 
 The dashboard: `cd web && pnpm install && pnpm dev` (port 5173, proxies `/api` to slipd).
 

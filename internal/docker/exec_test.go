@@ -1,0 +1,122 @@
+package docker
+
+import (
+	"bytes"
+	"context"
+	"encoding/binary"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"strings"
+	"testing"
+)
+
+func frame(stream byte, payload string) []byte {
+	b := make([]byte, 8, 8+len(payload))
+	b[0] = stream
+	binary.BigEndian.PutUint32(b[4:], uint32(len(payload)))
+	return append(b, payload...)
+}
+
+func TestExecDemuxesOutputAndReturnsExitCode(t *testing.T) {
+	c := fakeDaemon(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1.44/containers/bk/exec":
+			var body struct {
+				Cmd []string
+				Env []string
+			}
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			if strings.Join(body.Cmd, " ") != "buildctl build" || len(body.Env) != 1 || body.Env[0] != "TOKEN=s" {
+				t.Errorf("exec body = %+v", body)
+			}
+			_, _ = io.WriteString(w, `{"Id":"ex1"}`)
+		case "/v1.44/exec/ex1/start":
+			w.Header().Set("Content-Type", "application/vnd.docker.raw-stream")
+			_, _ = w.Write(frame(2, "#1 resolving\n"))
+			_, _ = w.Write(frame(1, "TARBALL"))
+			_, _ = w.Write(frame(2, "#2 done\n"))
+			_, _ = w.Write(frame(1, "-END"))
+		case "/v1.44/exec/ex1/json":
+			_, _ = io.WriteString(w, `{"Running":false,"ExitCode":3}`)
+		default:
+			t.Errorf("unexpected %s %s", r.Method, r.URL)
+		}
+	})
+	var stdout, stderr bytes.Buffer
+	code, err := c.Exec(context.Background(), "bk", []string{"buildctl", "build"}, []string{"TOKEN=s"}, &stdout, &stderr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code != 3 || stdout.String() != "TARBALL-END" || stderr.String() != "#1 resolving\n#2 done\n" {
+		t.Fatalf("code %d, stdout %q, stderr %q", code, stdout.String(), stderr.String())
+	}
+}
+
+type failingWriter struct{}
+
+func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("load refused the image") }
+
+func TestExecReturnsTheWriteError(t *testing.T) {
+	c := fakeDaemon(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1.44/containers/bk/exec":
+			_, _ = io.WriteString(w, `{"Id":"ex1"}`)
+		case "/v1.44/exec/ex1/start":
+			_, _ = w.Write(frame(1, "TARBALL"))
+		default:
+			t.Errorf("unexpected %s %s", r.Method, r.URL)
+		}
+	})
+	_, err := c.Exec(context.Background(), "bk", []string{"true"}, nil, failingWriter{}, io.Discard)
+	if err == nil || err.Error() != "load refused the image" {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestExecTruncatedStream(t *testing.T) {
+	c := fakeDaemon(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1.44/containers/bk/exec":
+			_, _ = io.WriteString(w, `{"Id":"ex1"}`)
+		case "/v1.44/exec/ex1/start":
+			_, _ = w.Write(frame(1, "TARBALL")[:10])
+		}
+	})
+	_, err := c.Exec(context.Background(), "bk", []string{"true"}, nil, io.Discard, io.Discard)
+	if !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestLoadImage(t *testing.T) {
+	var got []byte
+	c := fakeDaemon(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1.44/images/load" || r.Header.Get("Content-Type") != "application/x-tar" {
+			t.Errorf("request = %s %s", r.URL, r.Header.Get("Content-Type"))
+		}
+		got, _ = io.ReadAll(r.Body)
+		if string(got) == "bad" {
+			_, _ = io.WriteString(w, `{"error":"unexpected EOF"}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"stream":"Loaded image: slipway.local/a:b1\n"}`)
+	})
+	if err := c.LoadImage(context.Background(), strings.NewReader("tar")); err != nil || string(got) != "tar" {
+		t.Fatalf("err %v, body %q", err, got)
+	}
+	if err := c.LoadImage(context.Background(), strings.NewReader("bad")); err == nil || !strings.Contains(err.Error(), "unexpected EOF") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestInfo(t *testing.T) {
+	c := fakeDaemon(t, func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, `{"NCPU":8,"MemTotal":16000000000}`)
+	})
+	info, err := c.Info(context.Background())
+	if err != nil || info.NCPU != 8 || info.MemTotal != 16000000000 {
+		t.Fatalf("info %+v, err %v", info, err)
+	}
+}

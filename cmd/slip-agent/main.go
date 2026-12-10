@@ -22,6 +22,7 @@ import (
 
 	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
 	"github.com/Disdemon/Slipway/internal/agent"
+	"github.com/Disdemon/Slipway/internal/build"
 	"github.com/Disdemon/Slipway/internal/docker"
 	"github.com/Disdemon/Slipway/internal/reconcile"
 	"github.com/Disdemon/Slipway/internal/version"
@@ -99,6 +100,7 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 	dataDir := fs.String("data-dir", defaultDataDir(), "directory for the node identity and state cache")
 	interval := fs.Duration("interval", reconcile.DefaultInterval, "time between reconcile passes")
 	proxyImage := fs.String("proxy-image", reconcile.DefaultProxyImage, "image of the Caddy edge proxy")
+	buildkitImage := fs.String("buildkit-image", build.DefaultImage, "image of the BuildKit daemon, on builders")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -154,6 +156,20 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		logger.Warn("reconcile pass failed", "err", err)
 	})
 
+	// Builds run apart from the reconcile loop: they take minutes.
+	builds := &build.Runner{
+		Docker:      dockerClient,
+		NodeID:      a.NodeID(),
+		Current:     a.Current,
+		Changed:     a.Changed,
+		Secrets:     a.BuildSecrets,
+		OnStatus:    status.setBuilds,
+		Log:         logger,
+		Image:       *buildkitImage,
+		PullTimeout: 15 * time.Minute,
+	}
+	go builds.Run(ctx)
+
 	return a.Run(ctx)
 }
 
@@ -163,7 +179,15 @@ type statusMerger struct {
 	mu        sync.Mutex
 	workloads *agentv1.ReportStatusRequest
 	proxy     *agentv1.ProxyStatus
+	builds    []*agentv1.BuildStatus
 	send      func(*agentv1.ReportStatusRequest)
+}
+
+func (m *statusMerger) setBuilds(b []*agentv1.BuildStatus) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.builds = b
+	m.push()
 }
 
 func (m *statusMerger) setWorkloads(r *agentv1.ReportStatusRequest) {
@@ -186,6 +210,7 @@ func (m *statusMerger) push() {
 		merged = proto.Clone(m.workloads).(*agentv1.ReportStatusRequest)
 	}
 	merged.Proxy = m.proxy
+	merged.Builds = m.builds
 	m.send(merged)
 }
 

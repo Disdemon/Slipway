@@ -27,16 +27,24 @@ Commands:
   token create [--ttl 1h] [--uses 1]   Create a token for adding a server
   nodes                                List servers and whether they are connected
   nodes remove <node-id>               Remove a server from the cluster
+  nodes builder [--cpus N] [--memory SIZE] [--off] <node-id>
+                                       Let a server build images from git
   projects                             List projects
   projects create <name>               Create a project
   projects rm <name>                   Remove an empty project
   run --name N --image I [flags] [-- command...]
+  run --name N --git URL [flags] [-- command...]
                                        Create or update a service (see slip run -h)
   ps [--project P]                     List services, where they run and their status
   rm [--project P] <name>              Stop and remove a service
   deploys [--project P] <name>         Show a service's deploy history
   rollback [--project P] [--to N] <name>
                                        Return a service to an earlier deploy
+  deploy [--project P] [--commit SHA] <name>
+                                       Build a service from git and deploy it
+  builds [--project P] [--log N] <name>
+                                       Show a service's builds, or one build's log
+  webhook [--project P] <name>         Show how to build on every git push
   version                              Print the CLI version
   help                                 Show this help
 
@@ -81,6 +89,14 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = nodesList(c, stdout)
 	case args[0] == "nodes" && len(args) == 3 && args[1] == "remove":
 		err = nodesRemove(c, args[2], stdout)
+	case args[0] == "nodes" && len(args) > 1 && args[1] == "builder":
+		err = nodesBuilder(c, args[2:], stdout, stderr)
+	case args[0] == "deploy":
+		err = deployService(c, args[1:], stdout, stderr)
+	case args[0] == "builds":
+		err = listBuilds(c, args[1:], stdout, stderr)
+	case args[0] == "webhook":
+		err = showWebhook(c, args[1:], stdout, stderr)
 	case args[0] == "run":
 		err = runService(c, args[1:], stdout, stderr)
 	case args[0] == "ps":
@@ -146,6 +162,10 @@ func nodesList(c *client, stdout io.Writer) error {
 				State   string `json:"state"`
 				Message string `json:"message"`
 			} `json:"proxy"`
+			Builder *struct {
+				CPUMillis   int64 `json:"cpu_millis"`
+				MemoryBytes int64 `json:"memory_bytes"`
+			} `json:"builder"`
 		} `json:"nodes"`
 	}
 	if err := c.do(http.MethodGet, "/api/v1/nodes", nil, &resp); err != nil {
@@ -156,7 +176,7 @@ func nodesList(c *client, stdout io.Writer) error {
 		return nil
 	}
 	tw := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "ID\tHOSTNAME\tPLATFORM\tAGENT\tSTATUS\tGENERATION\tPROXY")
+	fmt.Fprintln(tw, "ID\tHOSTNAME\tPLATFORM\tAGENT\tSTATUS\tGENERATION\tPROXY\tBUILDER")
 	var proxyErrors []string
 	for _, n := range resp.Nodes {
 		status := "disconnected"
@@ -172,7 +192,11 @@ func nodesList(c *client, stdout io.Writer) error {
 				proxyErrors = append(proxyErrors, n.ID+": "+n.Proxy.Message)
 			}
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s/%s\t%s\t%s\t%d\t%s\n", n.ID, n.Hostname, n.OS, n.Arch, n.AgentVersion, status, n.Generation, proxy)
+		builder := "-"
+		if n.Builder != nil {
+			builder = builderLimits(n.Builder.CPUMillis, n.Builder.MemoryBytes)
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s/%s\t%s\t%s\t%d\t%s\t%s\n", n.ID, n.Hostname, n.OS, n.Arch, n.AgentVersion, status, n.Generation, proxy, builder)
 	}
 	if err := tw.Flush(); err != nil {
 		return err

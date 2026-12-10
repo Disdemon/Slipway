@@ -416,6 +416,9 @@ func (w *Workloads) ensureImage(ctx context.Context, image string) error {
 	if ok {
 		return nil
 	}
+	if workload.IsBuiltImage(image) {
+		return fmt.Errorf("image %s is not on this server; it was built on another one. Build the service again with slip deploy", image)
+	}
 	w.Log.Info("pulling image", "image", image)
 	pullCtx := ctx
 	if w.PullTimeout > 0 {

@@ -12,12 +12,15 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/Disdemon/Slipway/internal/desiredstate"
+	"github.com/Disdemon/Slipway/internal/gitsource"
 	"github.com/Disdemon/Slipway/internal/jointoken"
 	"github.com/Disdemon/Slipway/internal/pki"
 	"github.com/Disdemon/Slipway/internal/state"
@@ -50,7 +53,17 @@ type Config struct {
 	// ACMEEmail is given to the certificate authority by every node's edge
 	// proxy. A change reaches a node with its next desired-state change.
 	ACMEEmail string
-	Logger    *slog.Logger
+	// PublicURL is the base URL GitHub reaches slipd's webhook listener at,
+	// shown in webhook settings. Optional.
+	PublicURL string
+	// GitHTTP reaches git hosts; nil means gitsource.DefaultClient.
+	GitHTTP *http.Client
+	// GitHubAPI is the GitHub API's base URL; empty means api.github.com.
+	GitHubAPI string
+	// ResolveBranch finds the commit at a branch's head; tests replace it.
+	// Nil means gitsource.ResolveBranch over GitHTTP.
+	ResolveBranch func(ctx context.Context, repo, branch, token string) (string, error)
+	Logger        *slog.Logger
 	// Now returns the current time. Tests set it; nil means time.Now.
 	Now func() time.Time
 }
@@ -68,6 +81,11 @@ type ControlPlane struct {
 	now           func() time.Time
 	hub           *hub
 	reports       *reports
+	publicURL     string
+	resolveBranch func(ctx context.Context, repo, branch, token string) (string, error)
+	github        *gitsource.StatusClient
+	// statusWG tracks commit statuses being sent, for tests.
+	statusWG sync.WaitGroup
 
 	certMu     sync.Mutex
 	serverCert *tls.Certificate
@@ -93,7 +111,17 @@ func New(cfg Config, store state.Store) (*ControlPlane, error) {
 	if err != nil {
 		return nil, err
 	}
+	resolve := cfg.ResolveBranch
+	if resolve == nil {
+		hc := cfg.GitHTTP
+		resolve = func(ctx context.Context, repo, branch, token string) (string, error) {
+			return gitsource.ResolveBranch(ctx, hc, repo, branch, token)
+		}
+	}
 	return &ControlPlane{
+		publicURL:     strings.TrimSuffix(cfg.PublicURL, "/"),
+		resolveBranch: resolve,
+		github:        &gitsource.StatusClient{API: cfg.GitHubAPI, HTTP: cfg.GitHTTP},
 		store:         store,
 		ca:            ca,
 		signingKey:    key,

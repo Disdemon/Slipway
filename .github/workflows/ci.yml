@@ -23,6 +23,9 @@ jobs:
         env:
           # Also run the reconciler against the runner's real Docker daemon.
           SLIPWAY_DOCKER_TESTS: "1"
+          # And build from this repository, at the commit under test, with BuildKit.
+          SLIPWAY_BUILD_TEST_REPO: ${{ github.server_url }}/${{ github.repository }}.git
+          SLIPWAY_BUILD_TEST_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
       - run: go build ./cmd/...
 
   proto:
