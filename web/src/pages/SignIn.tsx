@@ -7,7 +7,7 @@ function Field({ label, hint, ...rest }: { label: string; hint?: ReactNode } & R
     <label className="block space-y-1.5">
       <span className="text-sm text-zinc-300">{label}</span>
       <input
-        className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-zinc-100 placeholder:text-zinc-600 focus:border-sky-500 focus:outline-none"
+        className="w-full rounded-lg border border-line bg-panel px-3 py-2 text-zinc-100 placeholder:text-zinc-600 focus:border-accent focus:outline-none"
         {...rest}
       />
       {hint && <span className="block text-xs text-zinc-500">{hint}</span>}
@@ -17,7 +17,7 @@ function Field({ label, hint, ...rest }: { label: string; hint?: ReactNode } & R
 
 function Frame({ title, subtitle, children }: { title: string; subtitle: ReactNode; children: ReactNode }) {
   return (
-    <main className="flex min-h-screen items-center justify-center bg-zinc-950 p-6 text-zinc-100">
+    <main className="flex min-h-screen items-center justify-center dot-grid p-6 text-zinc-100">
       <div className="w-full max-w-sm space-y-6">
         <div className="space-y-2">
           <div className="flex items-center gap-2 text-sm font-semibold tracking-wide text-zinc-400">
@@ -34,9 +34,11 @@ function Frame({ title, subtitle, children }: { title: string; subtitle: ReactNo
 
 export function Mark() {
   return (
-    <svg viewBox="0 0 24 24" className="size-5 text-sky-400" aria-hidden>
-      <path d="M3 17h18M5 13l7-8 7 8M8 21h8" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
+    <span className="grid size-7 place-items-center rounded-lg bg-gradient-to-br from-accent-strong to-violet-700 shadow-[0_0_16px] shadow-accent/30" aria-hidden>
+      <svg viewBox="0 0 24 24" className="size-4 text-white">
+        <path d="M3 17h18M5 13l7-8 7 8M8 21h8" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </span>
   )
 }
 

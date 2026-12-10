@@ -1,1 +1,54 @@
 @import "tailwindcss";
+
+/* Slipway's palette: near-black surfaces in three steps, hairline borders,
+   one violet accent. Status colors come from Tailwind's own. */
+@theme {
+  --color-canvas: #0c0b10;
+  --color-panel: #131219;
+  --color-raised: #1b1a23;
+  --color-hover: #22212c;
+  --color-line: #26242f;
+  --color-line-strong: #363441;
+  --color-accent: #8b7cf6;
+  --color-accent-strong: #a397ff;
+  --font-sans: "Inter", "Inter var", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", "Cascadia Code", Consolas, monospace;
+}
+
+html {
+  color-scheme: dark;
+  background: var(--color-canvas);
+}
+
+body {
+  font-feature-settings: "cv11", "ss01";
+  -webkit-font-smoothing: antialiased;
+}
+
+/* The project canvas: a dot grid that scrolls with its cards. */
+.dot-grid {
+  background-color: var(--color-canvas);
+  background-image: radial-gradient(circle, rgb(255 255 255 / 0.09) 1px, transparent 1.2px);
+  background-size: 22px 22px;
+}
+
+@keyframes slide-in {
+  from { transform: translateX(24px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+.slide-in { animation: slide-in 160ms ease-out; }
+
+@keyframes pop-in {
+  from { transform: translateY(-4px) scale(0.98); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+.pop-in { animation: pop-in 120ms ease-out; }
+
+@media (prefers-reduced-motion: reduce) {
+  .slide-in, .pop-in { animation: none; }
+}
+
+::selection { background: rgb(139 124 246 / 0.35); }
+
+/* Thin scrollbars on dark surfaces. */
+* { scrollbar-width: thin; scrollbar-color: var(--color-line-strong) transparent; }

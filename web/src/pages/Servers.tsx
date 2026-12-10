@@ -1,61 +1,78 @@
-import { useCluster } from './Overview'
+import { useCluster, healthOf, kindOf } from '../cluster'
 import { Link, label, servicePath } from '../router'
-import { Card, Code, Empty, ErrorNote, Status, Time } from '../ui'
+import { Code, CopyButton, ErrorNote, Icon, Pill, Status, StatusDot, Time } from '../ui'
 
 const gib = (b: number) => `${Math.round((b / (1 << 30)) * 10) / 10} GiB`
 
 export function Servers() {
   const { data, error } = useCluster()
-  if (error && !data) return <ErrorNote>{error}</ErrorNote>
-  if (!data) return <div className="text-sm text-zinc-500">Loading…</div>
+  if (error && !data) return <div className="p-10"><ErrorNote>{error}</ErrorNote></div>
+  if (!data) return <div className="p-10 text-sm text-zinc-500">Loading…</div>
   const { nodes, services } = data
   return (
-    <div className="space-y-6">
+    <div className="mx-auto max-w-6xl px-8 py-10">
       <h1 className="text-2xl font-semibold tracking-tight">Servers</h1>
-      {nodes.length === 0 && (
-        <Card>
-          <Empty>No servers yet. Run <Code>slip token create</Code> and follow the join command it prints.</Empty>
-        </Card>
-      )}
-      {nodes.map((n) => {
-        const here = services.filter((s) => s.node_id === n.id)
-        return (
-          <Card
-            key={n.id}
-            title={<Status tone={n.connected ? 'ok' : 'warn'}><span className="text-zinc-100">{n.hostname}</span></Status>}
-            actions={<span className="font-mono text-xs text-zinc-500">{n.id}</span>}
-          >
-            <dl className="grid grid-cols-2 gap-x-6 gap-y-3 px-5 py-4 text-sm sm:grid-cols-4">
-              <div><dt className="text-xs text-zinc-500">Connection</dt><dd>{n.connected ? 'connected' : <>last seen <Time iso={n.last_seen} /></>}</dd></div>
-              <div><dt className="text-xs text-zinc-500">Platform</dt><dd>{n.os}/{n.arch}</dd></div>
-              <div><dt className="text-xs text-zinc-500">Agent</dt><dd className="font-mono text-xs">{n.agent_version}</dd></div>
-              <div>
-                <dt className="text-xs text-zinc-500">Edge proxy</dt>
-                <dd>{n.proxy ? <Status tone={n.proxy.state === 'running' ? 'ok' : n.proxy.state === 'failed' ? 'bad' : 'busy'}>{n.proxy.state}</Status> : '—'}</dd>
-              </div>
-              <div className="col-span-2">
-                <dt className="text-xs text-zinc-500">Builder</dt>
-                <dd>{n.builder ? `${n.builder.cpu_millis ? n.builder.cpu_millis / 1000 + ' CPU' : 'half the cores'}, ${n.builder.memory_bytes ? gib(n.builder.memory_bytes) : 'half the memory'}` : <span className="text-zinc-400">no — <Code>slip nodes builder {n.id}</Code></span>}</dd>
-              </div>
-              <div className="col-span-2"><dt className="text-xs text-zinc-500">Joined</dt><dd><Time iso={n.enrolled_at} /></dd></div>
-            </dl>
-            {n.proxy?.message && <div className="mx-5 mb-4"><ErrorNote>{n.proxy.message}</ErrorNote></div>}
-            <div className="border-t border-zinc-800 px-5 py-3 text-sm">
-              {here.length === 0 ? (
-                <span className="text-zinc-500">No services.</span>
-              ) : (
-                <div className="flex flex-wrap gap-2">
-                  {here.map((s) => (
-                    <Link key={s.id} to={servicePath(s.project, s.environment, s.name)} className="rounded-md border border-zinc-800 px-2 py-0.5 text-zinc-300 hover:border-zinc-600">
-                      {label(s)}
-                    </Link>
-                  ))}
+      <p className="mt-1 text-sm text-zinc-400">Each server runs slip-agent, which keeps its services running even when the control plane is away.</p>
+
+      <div className="mt-8 grid gap-5 lg:grid-cols-2">
+        {nodes.map((n) => {
+          const here = services.filter((s) => s.node_id === n.id)
+          return (
+            <section key={n.id} className="overflow-hidden rounded-2xl border border-line bg-panel">
+              <header className="flex items-center gap-3 border-b border-line px-5 py-4">
+                <span className="grid size-10 place-items-center rounded-xl bg-raised text-zinc-300 ring-1 ring-line"><Icon name="server" className="size-5" /></span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    <span className="truncate font-semibold">{n.hostname}</span>
+                    {n.builder && <Pill tone="accent">builder</Pill>}
+                  </div>
+                  <div className="truncate font-mono text-[11px] text-zinc-500">{n.id}</div>
                 </div>
-              )}
-            </div>
-          </Card>
-        )
-      })}
+                <Status tone={n.connected ? 'ok' : 'warn'}>{n.connected ? 'Connected' : <>Last seen <Time iso={n.last_seen} /></>}</Status>
+              </header>
+              <dl className="grid grid-cols-2 gap-x-6 gap-y-3 px-5 py-4 text-sm sm:grid-cols-4">
+                <div><dt className="text-xs text-zinc-500">Platform</dt><dd>{n.os}/{n.arch}</dd></div>
+                <div><dt className="text-xs text-zinc-500">Agent</dt><dd className="font-mono text-xs leading-5">{n.agent_version}</dd></div>
+                <div>
+                  <dt className="text-xs text-zinc-500">Edge proxy</dt>
+                  <dd>{n.proxy ? <Status tone={n.proxy.state === 'running' ? 'ok' : n.proxy.state === 'failed' ? 'bad' : 'busy'}>{n.proxy.state}</Status> : '—'}</dd>
+                </div>
+                <div><dt className="text-xs text-zinc-500">Joined</dt><dd><Time iso={n.enrolled_at} /></dd></div>
+                <div className="col-span-2 sm:col-span-4">
+                  <dt className="text-xs text-zinc-500">Builds</dt>
+                  <dd>{n.builder
+                    ? `${n.builder.cpu_millis ? n.builder.cpu_millis / 1000 + ' CPU' : 'half the cores'}, ${n.builder.memory_bytes ? gib(n.builder.memory_bytes) : 'half the memory'}`
+                    : <span className="text-zinc-400">Not a builder: <Code>slip nodes builder {n.id}</Code></span>}</dd>
+                </div>
+              </dl>
+              {n.proxy?.message && <div className="mx-5 mb-4"><ErrorNote>{n.proxy.message}</ErrorNote></div>}
+              <div className="border-t border-line px-5 py-3">
+                <div className="mb-2 text-xs text-zinc-500">{here.length} service{here.length === 1 ? '' : 's'}</div>
+                <div className="flex flex-wrap gap-1.5">
+                  {here.map((s) => {
+                    const k = kindOf(s)
+                    return (
+                      <Link key={s.id} to={servicePath(s.project, s.environment, s.name)}
+                        className="flex items-center gap-1.5 rounded-lg border border-line bg-canvas px-2 py-1 text-xs text-zinc-300 hover:border-line-strong">
+                        <StatusDot tone={healthOf(s, nodes).tone} />
+                        <Icon name={k.icon} className="size-3 text-zinc-500" />
+                        {label(s)}
+                      </Link>
+                    )
+                  })}
+                </div>
+              </div>
+            </section>
+          )
+        })}
+        <section className="flex flex-col justify-center gap-3 rounded-2xl border border-dashed border-line-strong p-6 text-sm text-zinc-400">
+          <div className="flex items-center gap-2 font-medium text-zinc-200"><Icon name="plus" /> Add a server</div>
+          <p>Make a join token, then run the command it prints on the new server. It dials out to slipd, so it needs no open ports.</p>
+          <div className="flex items-center gap-1 self-start rounded-lg border border-line bg-canvas py-1 pl-3 pr-1 font-mono text-xs text-zinc-300">
+            slip token create <CopyButton text="slip token create" />
+          </div>
+        </section>
+      </div>
     </div>
   )
 }

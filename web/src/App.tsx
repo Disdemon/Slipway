@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { api, setUnauthorizedHandler, type User } from './api'
+import { useCluster, worst } from './cluster'
 import { LiveProvider, useLive } from './live'
 import { Palette } from './Palette'
-import { Link, navigate, useRoute } from './router'
-import { Overview } from './pages/Overview'
+import { Link, navigate, projectPath, useRoute } from './router'
+import { ProjectPage } from './pages/Project'
+import { Projects } from './pages/Projects'
 import { Servers } from './pages/Servers'
-import { ServicePage } from './pages/ServicePage'
 import { Settings } from './pages/Settings'
 import { Login, Mark, Setup } from './pages/SignIn'
-import { ErrorNote } from './ui'
+import { ErrorNote, Icon, StatusDot, type IconName } from './ui'
 
 type Session = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'signedOut'; setup: boolean } | { kind: 'signedIn'; user: User }
 
@@ -27,10 +28,10 @@ export function App() {
 
   switch (session.kind) {
     case 'loading':
-      return <main className="min-h-screen bg-zinc-950" />
+      return <main className="min-h-screen bg-canvas" />
     case 'error':
       return (
-        <main className="flex min-h-screen items-center justify-center bg-zinc-950 p-6">
+        <main className="flex min-h-screen items-center justify-center bg-canvas p-6">
           <div className="max-w-md"><ErrorNote>Cannot reach slipd: {session.message}</ErrorNote></div>
         </main>
       )
@@ -56,11 +57,14 @@ export function App() {
 
 function Shell({ user, onSignOut }: { user: User; onSignOut: () => void }) {
   const route = useRoute()
-  const { connected } = useLive()
+  const [menu, setMenu] = useState(false)
+  const where = route.page === 'project' ? `${route.project}/${route.env}/${route.service ?? ''}` : route.page
+  useEffect(() => setMenu(false), [where])
+
   let page: ReactNode
   switch (route.page) {
-    case 'overview':
-      page = <Overview />
+    case 'projects':
+      page = <Projects />
       break
     case 'servers':
       page = <Servers />
@@ -68,40 +72,95 @@ function Shell({ user, onSignOut }: { user: User; onSignOut: () => void }) {
     case 'settings':
       page = <Settings user={user} />
       break
-    case 'service':
-      page = <ServicePage key={`${route.project}/${route.env}/${route.name}`} project={route.project} env={route.env} name={route.name} />
+    case 'project':
+      page = <ProjectPage key={`${route.project}/${route.env}`} route={route} />
       break
     default:
-      page = <p className="text-zinc-400">There is no such page. <Link to="/" className="underline">Go to the overview</Link>.</p>
-  }
-  const nav = (to: string, label: string, active: boolean) => (
-    <Link to={to} className={`rounded-md px-2.5 py-1 text-sm ${active ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-400 hover:text-zinc-100'}`}>{label}</Link>
-  )
-  return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-100">
-      <header className="sticky top-0 z-10 border-b border-zinc-800 bg-zinc-950/90 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center gap-4 px-6 py-3">
-          <Link to="/" className="flex items-center gap-2 font-semibold"><Mark /> Slipway</Link>
-          <nav className="flex gap-1">
-            {nav('/', 'Overview', route.page === 'overview' || route.page === 'service')}
-            {nav('/servers', 'Servers', route.page === 'servers')}
-            {nav('/settings', 'Settings', route.page === 'settings')}
-          </nav>
-          <div className="ml-auto flex items-center gap-3">
-            <button type="button" onClick={() => window.dispatchEvent(new Event('slipway:palette'))}
-              className="hidden items-center gap-6 rounded-lg border border-zinc-800 px-3 py-1 text-sm text-zinc-500 hover:border-zinc-600 sm:flex">
-              Search <kbd className="font-sans text-xs">{navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl'} K</kbd>
-            </button>
-            <span className="flex items-center gap-1.5 text-xs text-zinc-500" title={connected ? 'Live updates on' : 'Reconnecting to slipd…'}>
-              <span className={`size-1.5 rounded-full ${connected ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
-              {connected ? 'live' : 'reconnecting'}
-            </span>
-            <button type="button" onClick={onSignOut} className="text-xs text-zinc-500 hover:text-zinc-100" title={`Signed in as ${user.email}`}>Sign out</button>
-          </div>
+      page = (
+        <div className="p-10 text-zinc-400">
+          There is no such page. <Link to="/" className="text-zinc-100 underline">See your projects</Link>.
         </div>
-      </header>
-      <main className="mx-auto max-w-6xl px-6 py-8">{page}</main>
+      )
+  }
+  return (
+    <div className="flex h-screen overflow-hidden bg-canvas text-zinc-100">
+      <Sidebar user={user} onSignOut={onSignOut} open={menu} />
+      {menu && <div className="fixed inset-0 z-30 bg-black/60 md:hidden" onClick={() => setMenu(false)} />}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex h-12 shrink-0 items-center gap-3 border-b border-line px-4 md:hidden">
+          <button type="button" aria-label="Menu" onClick={() => setMenu(true)} className="rounded-md p-1 text-zinc-400 hover:text-zinc-100"><Icon name="menu" /></button>
+          <Mark /> <span className="font-semibold">Slipway</span>
+        </div>
+        <main className="min-h-0 flex-1 overflow-y-auto">{page}</main>
+      </div>
       <Palette onSignOut={onSignOut} />
     </div>
+  )
+}
+
+function Sidebar({ user, onSignOut, open }: { user: User; onSignOut: () => void; open: boolean }) {
+  const route = useRoute()
+  const { connected } = useLive()
+  const { data } = useCluster()
+  const projects = data?.projects ?? []
+  const current = route.page === 'project' ? route.project : ''
+
+  const item = (to: string, icon: IconName, text: string, active: boolean, extra?: ReactNode) => (
+    <Link to={to} className={`group flex h-8 items-center gap-2.5 rounded-lg px-2.5 text-sm transition-colors ${active ? 'bg-raised text-zinc-100' : 'text-zinc-400 hover:bg-raised/60 hover:text-zinc-100'}`}>
+      <Icon name={icon} className={`size-4 ${active ? 'text-accent-strong' : 'text-zinc-500 group-hover:text-zinc-300'}`} />
+      <span className="truncate">{text}</span>
+      {extra && <span className="ml-auto">{extra}</span>}
+    </Link>
+  )
+
+  return (
+    <aside className={`fixed inset-y-0 left-0 z-40 flex w-60 shrink-0 flex-col border-r border-line bg-panel transition-transform md:static md:translate-x-0 ${open ? 'translate-x-0' : '-translate-x-full'}`}>
+      <div className="flex h-14 items-center gap-2.5 px-4">
+        <Link to="/" className="flex items-center gap-2.5 font-semibold tracking-tight"><Mark /> Slipway</Link>
+      </div>
+      <div className="px-3">
+        <button type="button" onClick={() => window.dispatchEvent(new Event('slipway:palette'))}
+          className="flex h-8 w-full items-center gap-2 rounded-lg border border-line bg-canvas px-2.5 text-sm text-zinc-500 hover:border-line-strong hover:text-zinc-300">
+          <Icon name="search" className="size-3.5" /> Search
+          <kbd className="ml-auto rounded border border-line px-1 font-sans text-[10px] text-zinc-500">{navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl'} K</kbd>
+        </button>
+      </div>
+
+      <nav className="mt-4 min-h-0 flex-1 space-y-0.5 overflow-y-auto px-3">
+        {item('/', 'layers', 'Projects', route.page === 'projects')}
+        <div className="space-y-0.5 py-1 pl-3">
+          {projects.map((p) => {
+            const h = data ? worst(data.services.filter((s) => s.project === p.name), data.nodes) : undefined
+            const active = p.name === current
+            return (
+              <Link key={p.id} to={projectPath(p.name)}
+                className={`flex h-7 items-center gap-2.5 border-l pl-3 pr-2 text-[13px] ${active ? 'border-accent text-zinc-100' : 'border-line text-zinc-400 hover:text-zinc-100'}`}>
+                <span className="truncate">{p.name}</span>
+                <span className="ml-auto">{h ? <StatusDot tone={h.tone} /> : <span className="block size-2 rounded-full bg-zinc-700" />}</span>
+              </Link>
+            )
+          })}
+        </div>
+        {item('/servers', 'server', 'Servers', route.page === 'servers',
+          data && <span className="text-xs tabular-nums text-zinc-500">{data.nodes.filter((n) => n.connected).length}/{data.nodes.length}</span>)}
+        {item('/settings', 'settings', 'Settings', route.page === 'settings')}
+      </nav>
+
+      <div className="border-t border-line p-3">
+        <div className="flex items-center gap-2.5 rounded-lg px-2 py-1.5">
+          <span className="grid size-7 shrink-0 place-items-center rounded-full bg-raised text-xs font-semibold uppercase text-zinc-300">{user.email[0]}</span>
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-xs text-zinc-300" title={user.email}>{user.email}</div>
+            <div className="flex items-center gap-1.5 text-[11px] text-zinc-500" title={connected ? 'Live updates on' : 'Reconnecting to slipd…'}>
+              <span className={`size-1.5 rounded-full ${connected ? 'bg-emerald-400' : 'animate-pulse bg-amber-400'}`} />
+              {connected ? 'Live' : 'Reconnecting'}
+            </div>
+          </div>
+          <button type="button" onClick={onSignOut} title="Sign out" aria-label="Sign out" className="rounded-md p-1.5 text-zinc-500 hover:bg-hover hover:text-zinc-100">
+            <Icon name="logout" />
+          </button>
+        </div>
+      </div>
+    </aside>
   )
 }

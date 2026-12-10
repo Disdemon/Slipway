@@ -1,0 +1,53 @@
+import { api, type Node, type Service } from './api'
+import { diagnose, type Health } from './diagnose'
+import { useResource } from './live'
+import type { IconName, Tone } from './ui'
+
+// useCluster loads everything the shell and the overview pages show, again
+// whenever slipd reports a change.
+export function useCluster() {
+  return useResource(async () => {
+    const [services, nodes, projects] = await Promise.all([api.services(), api.nodes(), api.projects()])
+    return { services, nodes, projects }
+  }, [])
+}
+
+export const rank = (t: Tone) => ({ idle: 0, ok: 1, busy: 2, warn: 3, bad: 4 })[t]
+
+export function healthOf(s: Service, nodes: Map<string, Node> | Node[]): Health {
+  const byNode = nodes instanceof Map ? nodes : new Map(nodes.map((n) => [n.id, n]))
+  return diagnose(s, s.node_id ? byNode.get(s.node_id) : undefined)
+}
+
+// worst is the most urgent health among services, or undefined for none.
+export function worst(list: Service[], nodes: Map<string, Node> | Node[]): Health | undefined {
+  return list.map((s) => healthOf(s, nodes)).sort((a, b) => rank(b.tone) - rank(a.tone))[0]
+}
+
+const databases = /(^|\/)(postgres|postgis|mysql|mariadb|mongo|redis|valkey|keydb|clickhouse|cockroach|timescale|memcached|elasticsearch|opensearch|minio)\b/i
+
+// kindOf picks a service's icon and color from where it comes from.
+export function kindOf(s: Service): { icon: IconName; tint: string } {
+  if (s.git) return { icon: 'git', tint: 'text-orange-300 bg-orange-400/10 ring-orange-400/20' }
+  if (databases.test(s.spec.image)) return { icon: 'database', tint: 'text-sky-300 bg-sky-400/10 ring-sky-400/20' }
+  return { icon: 'box', tint: 'text-violet-300 bg-violet-400/10 ring-violet-400/20' }
+}
+
+const referenceRe = /\$\{\{\s*([A-Za-z0-9_.-]+?)\.[A-Za-z_][A-Za-z0-9_]*\s*\}\}/g
+
+// references lists the services of s's environment that s refers to with
+// ${{service.VAR}}.
+export function references(s: Service): string[] {
+  const out = new Set<string>()
+  for (const v of Object.values(s.spec.env ?? {})) {
+    for (const m of v.matchAll(referenceRe)) if (m[1] !== s.name) out.add(m[1])
+  }
+  return [...out]
+}
+
+// privateHost is the name other services of the environment reach s at.
+export function privateHost(s: Service): string {
+  return s.environment && s.environment !== 'production' ? `${s.project}-${s.environment}-${s.name}` : `${s.project}-${s.name}`
+}
+
+export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
