@@ -129,12 +129,35 @@ type Workloads struct {
 	failed map[string]failure
 	// discard is the desired state's Discard, for the containers it creates.
 	discard map[string]bool
+	// captured holds the output of a container that failed its rollout,
+	// read before it was removed, until the failure is recorded.
+	captured map[string]string
 }
 
 type failure struct {
 	hash    string
 	deploy  uint64
 	message string
+	// logs is the end of the failed container's output, kept because the
+	// container itself is removed.
+	logs string
+}
+
+// FailedLogLines is how much of a failed container's output is kept.
+const FailedLogLines = 300
+
+// LogReader reads a container's output. *docker.Client implements it; a
+// Runtime that does not keeps no logs of failed rollouts.
+type LogReader interface {
+	Logs(ctx context.Context, containerID string, lines int) (string, error)
+}
+
+// FailedLogs returns the end of the output of the container whose rollout
+// failed last, and that rollout's deploy number; ok is false if the
+// workload's last rollout did not fail.
+func (w *Workloads) FailedLogs(name string) (deploy uint64, logs string, ok bool) {
+	f, ok := w.failure(name)
+	return f.deploy, f.logs, ok
 }
 
 // Serving returns the name of the container serving a workload, or "" if
@@ -332,6 +355,8 @@ func (w *Workloads) reconcileOne(ctx context.Context, spec workload.Spec, deploy
 	if id == "" && err != nil {
 		f := failure{hash: hash, deploy: deploy, message: err.Error()}
 		w.mu.Lock()
+		f.logs = w.captured[spec.Name]
+		delete(w.captured, spec.Name)
 		if w.failed == nil {
 			w.failed = map[string]failure{}
 		}
@@ -553,4 +578,58 @@ func short(id string) string {
 		return id[:12]
 	}
 	return strings.TrimSpace(id)
+}
+
+// MaxLogLines caps the lines Logs reads.
+const MaxLogLines = 1000
+
+// Logs answers a request for a workload's recent output: its newest
+// container's, and, if its last rollout failed, the failed container's kept
+// output. A workload this node does not run is an error.
+func (w *Workloads) Logs(ctx context.Context, req *agentv1.LogsRequest) (*agentv1.LogsReply, error) {
+	name := req.GetWorkload()
+	known := false
+	for _, spec := range w.Desired().Workloads {
+		known = known || spec.Name == name
+	}
+	if !known {
+		return nil, fmt.Errorf("no workload %q on this node", name)
+	}
+	reader, ok := w.Runtime.(LogReader)
+	if !ok {
+		return nil, errors.New("the container runtime cannot read logs")
+	}
+	lines := int(min(max(req.GetLines(), 1), MaxLogLines))
+
+	out := &agentv1.LogsReply{}
+	if deploy, logs, failed := w.FailedLogs(name); failed {
+		out.FailedDeploy, out.FailedLogs = deploy, logs
+	}
+	cs, err := w.Runtime.ListContainers(ctx, map[string]string{LabelNode: w.NodeID, LabelWorkload: name})
+	if err != nil {
+		return nil, err
+	}
+	// The serving container if there is one, else any, preferring one
+	// that runs.
+	var pick *docker.Container
+	serving := w.Serving(name)
+	for i := range cs {
+		c := &cs[i]
+		if serving != "" && slices.Contains(c.Names, "/"+serving) {
+			pick = c
+			break
+		}
+		if pick == nil || (!pick.Running() && c.Running()) {
+			pick = c
+		}
+	}
+	if pick == nil {
+		return out, nil
+	}
+	logs, err := reader.Logs(ctx, pick.ID, lines)
+	if err != nil {
+		return nil, err
+	}
+	out.Logs, out.ContainerState = logs, pick.State
+	return out, nil
 }

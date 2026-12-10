@@ -145,6 +145,21 @@ passwords. In the Control Center, **Create → Database** does the same, and a
 database's **Database** tab has its connection reference and backups. See
 [ADR-012](docs/adr/0012-databases.md).
 
+When something fails, Slipway can ask Claude why, with your own Anthropic API
+key. It reads the service's recent deploys, what changed, the build log and
+the container's output, with secrets taken out, and suggests a fix. It only
+reads: it cannot change anything.
+
+```sh
+echo $ANTHROPIC_API_KEY | slip ai set      # once; or Settings → AI diagnosis
+slip logs --project shop web               # the end of a service's output
+slip diagnose --project shop web           # why did the last deploy or build fail?
+```
+
+In the Control Center, a service has a **Logs** tab, and a failed deploy has
+a **Diagnose** button. Each diagnosis keeps the exact text that was sent. See
+[ADR-013](docs/adr/0013-ai-diagnosis.md).
+
 With previews on, each pull request into a git service's branch gets a
 temporary environment, `pr-<N>`: a copy of production (or `--base`), built
 from the pull request and served at `<service>-<project>-pr-<N>.<domain>`:

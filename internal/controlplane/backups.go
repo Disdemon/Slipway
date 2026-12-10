@@ -145,6 +145,12 @@ func (cp *ControlPlane) BackupDownloadURL(ctx context.Context, project, env, nam
 // scheduled backups that are due.
 func (cp *ControlPlane) SweepBackups(ctx context.Context) error {
 	now := cp.now()
+	// Diagnoses that outlived their timeout were cut off by a restart.
+	if n, err := cp.store.FailStaleDiagnoses(ctx, now.Add(-DiagnosisTimeout-time.Minute), now); err != nil {
+		return err
+	} else if n > 0 {
+		cp.events.Publish(Event{Kind: EventDiagnosis})
+	}
 	change, err := cp.store.FailStaleBackups(ctx, now.Add(-BackupTimeout), now)
 	if err != nil {
 		return err

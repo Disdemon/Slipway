@@ -260,6 +260,7 @@ func (w *Workloads) rollout(ctx context.Context, spec workload.Spec, hash string
 	}
 	fail := func(id string, err error) (string, error) {
 		if id != "" {
+			w.capture(ctx, spec.Name, id)
 			if rmErr := w.Runtime.RemoveContainer(ctx, id); rmErr != nil {
 				w.Log.Warn("remove failed container", "workload", spec.Name, "container", short(id), "err", rmErr)
 			}
@@ -293,6 +294,26 @@ func (w *Workloads) rollout(ctx context.Context, spec workload.Spec, hash string
 	}
 	w.Log.Info("workload started", "workload", spec.Name, "container", short(id), "image", image)
 	return id, nil
+}
+
+// capture keeps the end of a failed container's output, which goes away
+// with the container.
+func (w *Workloads) capture(ctx context.Context, name, id string) {
+	r, ok := w.Runtime.(LogReader)
+	if !ok {
+		return
+	}
+	logs, err := r.Logs(ctx, id, FailedLogLines)
+	if err != nil {
+		w.Log.Warn("read the failed container's logs", "workload", name, "container", short(id), "err", err)
+		return
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.captured == nil {
+		w.captured = map[string]string{}
+	}
+	w.captured[name] = logs
 }
 
 // restart starts containers that a stop-first rollout stopped, after the

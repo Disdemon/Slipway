@@ -256,6 +256,11 @@ type Store interface {
 
 	// ListDeploys returns a service's deploys, newest first, at most limit.
 	ListDeploys(ctx context.Context, project, env, name string, limit int) ([]Deploy, error)
+	// GetDeploy returns one deploy, or ErrNotFound.
+	GetDeploy(ctx context.Context, project, env, name string, number int) (Deploy, error)
+	// LastGoodDeploy returns the newest deploy before a number that
+	// succeeded, or ErrNotFound.
+	LastGoodDeploy(ctx context.Context, project, env, name string, before int) (Deploy, error)
 	// Rollback makes a new deploy with the spec of deploy to, or of the
 	// newest succeeded deploy before the latest one if to is 0.
 	Rollback(ctx context.Context, project, env, name string, to int, now time.Time) (Service, Change, error)
@@ -303,6 +308,24 @@ type Store interface {
 	// of an active build of a service on the node; ErrNotFound if there is
 	// no such build.
 	BuildToken(ctx context.Context, nodeID, workloadName string, number int) (token, repository string, err error)
+	// AISettings returns the AI provider diagnosis uses, or ErrNotFound.
+	AISettings(ctx context.Context) (AISettings, error)
+	// SaveAISettings sets the AI provider; an empty API key keeps the
+	// stored one.
+	SaveAISettings(ctx context.Context, a AISettings, now time.Time) (AISettings, error)
+	DeleteAISettings(ctx context.Context) error
+	// CreateDiagnosis records a diagnosis that is starting. A service has
+	// at most MaxRunningDiagnoses running: ErrConflict past that.
+	CreateDiagnosis(ctx context.Context, project, env, name string, subject DiagnosisSubject, subjectNumber int, by string, now time.Time) (Diagnosis, error)
+	// FinishDiagnosis records how a running diagnosis ended.
+	FinishDiagnosis(ctx context.Context, project, env, name string, number int, out DiagnosisOutcome, now time.Time) error
+	// FailStaleDiagnoses fails running diagnoses created before a time,
+	// which slipd stopped before finishing.
+	FailStaleDiagnoses(ctx context.Context, before, now time.Time) (int, error)
+	// ListDiagnoses returns a service's diagnoses, newest first, without
+	// their prompts.
+	ListDiagnoses(ctx context.Context, project, env, name string, limit int) ([]Diagnosis, error)
+	GetDiagnosis(ctx context.Context, project, env, name string, number int) (Diagnosis, error)
 	// BackupStorage returns where backups go, or ErrNotFound.
 	BackupStorage(ctx context.Context) (BackupStorage, error)
 	// SaveBackupStorage sets where backups go; an empty secret key keeps

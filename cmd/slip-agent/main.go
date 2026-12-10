@@ -146,6 +146,19 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		Log:         logger,
 		PullTimeout: 15 * time.Minute,
 	}
+	// slipd asks for a workload's recent logs when a user or the AI
+	// diagnosis needs them.
+	a.OnRequest = func(ctx context.Context, req *agentv1.WatchRequestsResponse) *agentv1.ReplyRequest {
+		logs := req.GetLogs()
+		if logs == nil {
+			return &agentv1.ReplyRequest{Error: "the node does not take this request"}
+		}
+		out, err := workloads.Logs(ctx, logs)
+		if err != nil {
+			return &agentv1.ReplyRequest{Error: err.Error()}
+		}
+		return &agentv1.ReplyRequest{Reply: &agentv1.ReplyRequest_Logs{Logs: out}}
+	}
 	// A rollout moves traffic to its new container before the old one stops.
 	workloads.OnSwitch = edge.Reconcile
 	// Workloads first, so a new service's container exists before the proxy
