@@ -281,3 +281,31 @@ func (s *PostgresStore) SetEnv(ctx context.Context, project, env, name string, c
 		return nil
 	})
 }
+
+// GetDeploy implements Store.
+func (s *PostgresStore) GetDeploy(ctx context.Context, project, env, name string, number int) (Deploy, error) {
+	return s.oneDeploy(ctx, project, env, name, "number = $2", number)
+}
+
+// LastGoodDeploy implements Store.
+func (s *PostgresStore) LastGoodDeploy(ctx context.Context, project, env, name string, before int) (Deploy, error) {
+	return s.oneDeploy(ctx, project, env, name, "number < $2 AND status = 'succeeded' ORDER BY number DESC LIMIT 1", before)
+}
+
+func (s *PostgresStore) oneDeploy(ctx context.Context, project, env, name, where string, n int) (Deploy, error) {
+	serviceID, err := serviceID(ctx, s.pool, project, env, name)
+	if err != nil {
+		return Deploy{}, err
+	}
+	rows, err := s.pool.Query(ctx,
+		`SELECT number, spec, status, message, coalesce(rollback_of, 0), automatic, created_at, finished_at
+		 FROM deploys WHERE service_id = $1 AND `+where, serviceID, n)
+	if err != nil {
+		return Deploy{}, err
+	}
+	d, err := pgx.CollectExactlyOneRow(rows, scanDeploy)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return d, kindError(ErrNotFound, fmt.Errorf("no such deploy"))
+	}
+	return d, err
+}

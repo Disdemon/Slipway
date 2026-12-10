@@ -226,6 +226,38 @@ export type BackupStorageInput = {
   secret_key?: string
 }
 
+// AI diagnosis: see docs/adr/0013-ai-diagnosis.md.
+export type AISettings = {
+  configured: boolean
+  provider?: 'anthropic'
+  model?: string
+  api_key_set?: boolean
+  updated_at?: string
+}
+export type AISettingsInput = { provider?: 'anthropic'; model?: string; api_key?: string }
+export type DiagnosisSubject = 'deploy' | 'build' | 'service'
+export type Diagnosis = {
+  number: number
+  subject: DiagnosisSubject
+  subject_number?: number
+  status: 'running' | 'succeeded' | 'failed'
+  requested_by?: string
+  prompt?: string
+  result?: string
+  message?: string
+  model?: string
+  input_tokens?: number
+  output_tokens?: number
+  created_at: string
+  finished_at?: string
+}
+export type WorkloadLogs = {
+  logs: string
+  container_state?: string
+  failed_deploy?: number
+  failed_logs?: string
+}
+
 export type EnvChange = { env?: Record<string, string>; secrets?: Record<string, string | null> }
 
 export type GitHubApp = { app_id: number; slug: string; name: string; html_url: string; owner: string; created_at: string }
@@ -318,6 +350,20 @@ export const api = {
   backupStorage: () => call<BackupStorage>('GET', '/api/v1/backup-storage'),
   setBackupStorage: (b: BackupStorageInput) => call<BackupStorage>('PUT', '/api/v1/backup-storage', b),
   deleteBackupStorage: () => call<void>('DELETE', '/api/v1/backup-storage'),
+
+  aiSettings: () => call<AISettings>('GET', '/api/v1/ai'),
+  setAISettings: (a: AISettingsInput) => call<AISettings>('PUT', '/api/v1/ai', a),
+  deleteAISettings: () => call<void>('DELETE', '/api/v1/ai'),
+  logs: (project: string, env: string, name: string, lines = 200) => {
+    const path = svc(project, env, name, '/logs')
+    return call<WorkloadLogs>('GET', `${path}${path.includes('?') ? '&' : '?'}lines=${lines}`)
+  },
+  diagnoses: (project: string, env: string, name: string) =>
+    call<{ diagnoses: Diagnosis[] }>('GET', svc(project, env, name, '/diagnoses')).then((r) => r.diagnoses),
+  diagnosis: (project: string, env: string, name: string, n: number) =>
+    call<Diagnosis>('GET', svc(project, env, name, `/diagnoses/${n}`)),
+  startDiagnosis: (project: string, env: string, name: string, subject?: { subject: DiagnosisSubject; number?: number }) =>
+    call<Diagnosis>('POST', svc(project, env, name, '/diagnoses'), subject ?? {}),
 
   removePreview: (project: string, env: string) =>
     call<void>('DELETE', `${proj(project)}/previews/${encodeURIComponent(env)}`),

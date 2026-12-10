@@ -1,0 +1,345 @@
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { api, type Diagnosis, type Service } from '../api'
+import { useResource } from '../live'
+import { Link } from '../router'
+import { Button, Card, Confirm, ErrorNote, Field, Icon, Input, Pill, Status, Time, duration, type Tone } from '../ui'
+
+// Logs and read-only AI diagnosis: see docs/adr/0013-ai-diagnosis.md.
+
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
+
+// LogsTab shows the end of a service's output, read from its node.
+export function LogsTab({ s }: { s: Service }) {
+  const { project, environment: env, name } = s
+  const [lines, setLines] = useState(200)
+  const [follow, setFollow] = useState(false)
+  const [nonce, setNonce] = useState(0)
+  const logs = useResource(() => api.logs(project, env, name, lines), [project, env, name, lines, nonce])
+  useEffect(() => {
+    if (!follow) return
+    const t = window.setInterval(() => setNonce((n) => n + 1), 3000)
+    return () => window.clearInterval(t)
+  }, [follow])
+  const l = logs.data
+  return (
+    <div className="space-y-4 p-6">
+      <div className="flex items-center gap-2">
+        <h3 className="text-sm font-medium text-zinc-200">Output</h3>
+        {l?.container_state && <Pill tone={l.container_state === 'running' ? 'ok' : 'warn'}>{l.container_state}</Pill>}
+        <div className="ml-auto flex items-center gap-1.5">
+          <select value={lines} onChange={(e) => setLines(Number(e.target.value))} aria-label="Lines"
+            className="h-7 rounded-lg border border-line bg-raised px-2 text-xs text-zinc-200 outline-none focus:border-accent">
+            {[100, 200, 500, 1000].map((n) => <option key={n} value={n}>Last {n} lines</option>)}
+          </select>
+          <Button size="sm" variant={follow ? 'accent' : 'secondary'} onClick={() => setFollow((f) => !f)} aria-pressed={follow}>
+            {follow ? 'Following' : 'Follow'}
+          </Button>
+          <Button size="sm" onClick={() => setNonce((n) => n + 1)} busy={logs.loading && !follow}><Icon name="refresh" className="size-3.5" /> Refresh</Button>
+        </div>
+      </div>
+      {logs.error && <ErrorNote>{logs.error}</ErrorNote>}
+      {l && (l.container_state ? <LogBox text={l.logs} /> : (
+        <div className="rounded-xl border border-dashed border-line px-4 py-8 text-center text-sm text-zinc-500">The service has no container on its node.</div>
+      ))}
+      {l?.failed_deploy ? (
+        <section className="space-y-2">
+          <h3 className="text-sm font-medium text-zinc-200">Deploy #{l.failed_deploy} failed <span className="text-xs font-normal text-zinc-500">its container was removed; this is the end of its output</span></h3>
+          <LogBox text={l.failed_logs ?? ''} tone="bad" />
+        </section>
+      ) : null}
+      <p className="text-xs text-zinc-500">Read from the node when you open this tab; Slipway does not store logs yet.</p>
+    </div>
+  )
+}
+
+function LogBox({ text, tone }: { text: string; tone?: 'bad' }) {
+  return (
+    <pre className={`max-h-[28rem] overflow-auto rounded-xl border bg-canvas p-3 font-mono text-[11.5px] leading-relaxed whitespace-pre-wrap break-all text-zinc-300 ${tone === 'bad' ? 'border-rose-900/70' : 'border-line'}`}>
+      {text.trim() || '(no output)'}
+    </pre>
+  )
+}
+
+export type DiagnoseStart = { subject?: 'deploy' | 'build'; number?: number }
+
+const subjectLabel = (d: Diagnosis) => (d.subject === 'service' ? 'the service now' : `${d.subject} #${d.subject_number}`)
+
+const statusTone: Record<Diagnosis['status'], Tone> = { running: 'busy', succeeded: 'ok', failed: 'bad' }
+
+// DiagnosisTab asks the AI why a deploy or build failed, and keeps its
+// answers. The AI only reads: it changes nothing.
+export function DiagnosisTab({ s, start, onStarted }: {
+  s: Service
+  // start asks for a diagnosis on opening: of a deploy or build, or with no
+  // subject, of whatever failed last.
+  start?: DiagnoseStart | null
+  onStarted: () => void
+}) {
+  const { project, environment: env, name } = s
+  const list = useResource(() => api.diagnoses(project, env, name), [project, env, name])
+  const ai = useResource(api.aiSettings, [])
+  const [open, setOpen] = useState<number | null>(null)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const items = list.data ?? []
+  const running = items.some((d) => d.status === 'running')
+  const shown = open ?? items[0]?.number ?? null
+
+  const run = async (subject?: { subject: 'deploy' | 'build' | 'service'; number?: number }) => {
+    setError('')
+    setBusy(true)
+    try {
+      const d = await api.startDiagnosis(project, env, name, subject)
+      setOpen(d.number)
+      list.reload()
+    } catch (e) {
+      setError(message(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  // Opened from a Diagnose button: start straight away.
+  useEffect(() => {
+    if (start && ai.data?.configured) {
+      onStarted()
+      void run(start.subject ? { subject: start.subject, number: start.number } : undefined)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [start, ai.data?.configured])
+
+  if (ai.data && !ai.data.configured) {
+    return (
+      <div className="p-6">
+        <div className="rounded-xl border border-line bg-raised/40 p-5 text-sm">
+          <div className="flex items-center gap-2 font-medium text-zinc-200"><Icon name="sparkle" className="size-4 text-accent-strong" /> Diagnose with AI</div>
+          <p className="mt-2 text-zinc-400">
+            Claude reads this service's deploys, config changes, build log and recent output, and explains what went wrong and how to fix it. It cannot change anything.
+            Add your Anthropic API key in <Link to="/settings" className="text-accent-strong hover:underline">Settings</Link> first.
+          </p>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-5 p-6">
+      <div className="flex items-start gap-3">
+        <p className="min-w-0 flex-1 text-sm text-zinc-400">
+          Claude reads this service's deploys, config changes, build log and recent output, with secrets taken out, and suggests a fix. It only reads: it changes nothing.
+        </p>
+        <Button size="sm" variant="accent" busy={busy} disabled={running} onClick={() => void run()}>
+          <Icon name="sparkle" className="size-3.5" /> Diagnose
+        </Button>
+      </div>
+      {error && <ErrorNote>{error}</ErrorNote>}
+      {list.error && <ErrorNote>{list.error}</ErrorNote>}
+      {items.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-line px-4 py-8 text-center text-sm text-zinc-500">
+          No diagnoses yet. Diagnose looks at the newest failed deploy or build, or the service as it is.
+        </div>
+      ) : (
+        <ul className="space-y-2">
+          {items.map((d) => (
+            <li key={d.number} className="rounded-xl border border-line bg-raised/40">
+              <button type="button" onClick={() => setOpen(shown === d.number ? -1 : d.number)} aria-expanded={shown === d.number}
+                className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm">
+                <Status tone={statusTone[d.status]}><span className="font-medium">#{d.number}</span></Status>
+                <span className="text-zinc-300">{subjectLabel(d)}</span>
+                <span className="ml-auto flex items-center gap-3 text-xs text-zinc-500">
+                  {d.status === 'running' ? 'thinking…' : d.finished_at && duration(d.created_at, d.finished_at)}
+                  <Time iso={d.created_at} />
+                  <Icon name="chevron" className={`size-3.5 transition-transform ${shown === d.number ? 'rotate-180' : ''}`} />
+                </span>
+              </button>
+              {shown === d.number && <DiagnosisBody s={s} d={d} />}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+function DiagnosisBody({ s, d }: { s: Service; d: Diagnosis }) {
+  const [prompt, setPrompt] = useState<string | null>(null)
+  const [error, setError] = useState('')
+  const showPrompt = async () => {
+    if (prompt !== null) return setPrompt(null)
+    try {
+      setPrompt((await api.diagnosis(s.project, s.environment, s.name, d.number)).prompt ?? '')
+    } catch (e) {
+      setError(message(e))
+    }
+  }
+  return (
+    <div className="space-y-3 border-t border-line px-4 py-3">
+      {d.status === 'running' && <div className="flex items-center gap-2 text-sm text-zinc-400"><span className="size-3 animate-spin rounded-full border-2 border-current border-t-transparent" /> Gathering the evidence and asking {d.model || 'Claude'}…</div>}
+      {d.status === 'failed' && <ErrorNote>{d.message}</ErrorNote>}
+      {d.status === 'succeeded' && <Markdown text={d.result ?? ''} />}
+      {d.status !== 'running' && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-500">
+          {d.model && <span>{d.model}</span>}
+          {d.input_tokens ? <span>{d.input_tokens.toLocaleString()} tokens in, {(d.output_tokens ?? 0).toLocaleString()} out</span> : null}
+          {d.requested_by && <span>asked by {d.requested_by}</span>}
+          <button type="button" onClick={showPrompt} className="ml-auto text-zinc-400 hover:text-zinc-100">{prompt === null ? 'What was sent' : 'Hide what was sent'}</button>
+        </div>
+      )}
+      {error && <ErrorNote>{error}</ErrorNote>}
+      {prompt !== null && (
+        <pre className="max-h-96 overflow-auto rounded-lg border border-line bg-canvas p-3 font-mono text-[11px] whitespace-pre-wrap break-all text-zinc-400">{prompt || '(nothing was sent)'}</pre>
+      )}
+    </div>
+  )
+}
+
+// Markdown renders the subset a diagnosis uses (paragraphs, bullet and
+// numbered lists, bold, inline code and code blocks) as elements, never as
+// HTML: the text comes from a model that read the service's logs.
+export function Markdown({ text }: { text: string }) {
+  const blocks: ReactNode[] = []
+  const lines = text.replace(/\r\n/g, '\n').split('\n')
+  let i = 0
+  while (i < lines.length) {
+    const line = lines[i]
+    if (line.trim() === '') {
+      i++
+      continue
+    }
+    if (line.trimStart().startsWith('```')) {
+      const body: string[] = []
+      i++
+      while (i < lines.length && !lines[i].trimStart().startsWith('```')) body.push(lines[i++])
+      i++
+      blocks.push(<pre key={blocks.length} className="overflow-auto rounded-lg border border-line bg-canvas p-2.5 font-mono text-[11.5px] text-zinc-300">{body.join('\n')}</pre>)
+      continue
+    }
+    const bullet = /^\s*[-*]\s+/
+    const numbered = /^\s*\d+[.)]\s+/
+    if (bullet.test(line) || numbered.test(line)) {
+      const re = bullet.test(line) ? bullet : numbered
+      const items: string[] = []
+      while (i < lines.length && (re.test(lines[i]) || (/^\s{2,}\S/.test(lines[i]) && items.length > 0))) {
+        if (re.test(lines[i])) items.push(lines[i].replace(re, ''))
+        else items[items.length - 1] += ' ' + lines[i].trim()
+        i++
+      }
+      const List = re === bullet ? 'ul' : 'ol'
+      blocks.push(
+        <List key={blocks.length} className={`space-y-1 pl-5 ${List === 'ul' ? 'list-disc' : 'list-decimal'} marker:text-zinc-600`}>
+          {items.map((t, j) => <li key={j}>{inline(t)}</li>)}
+        </List>,
+      )
+      continue
+    }
+    const para: string[] = []
+    while (i < lines.length && lines[i].trim() !== '' && !bullet.test(lines[i]) && !numbered.test(lines[i]) && !lines[i].trimStart().startsWith('```')) {
+      para.push(lines[i++].replace(/^#+\s*/, ''))
+    }
+    blocks.push(<p key={blocks.length}>{inline(para.join(' '))}</p>)
+  }
+  return <div className="space-y-2.5 text-sm leading-relaxed text-zinc-300">{blocks}</div>
+}
+
+// inline renders **bold** and `code` within a line.
+function inline(text: string): ReactNode[] {
+  const out: ReactNode[] = []
+  const re = /(\*\*[^*]+\*\*|`[^`]+`)/g
+  let last = 0
+  for (const m of text.matchAll(re)) {
+    if (m.index > last) out.push(text.slice(last, m.index))
+    const t = m[0]
+    out.push(t.startsWith('**')
+      ? <strong key={m.index} className="font-semibold text-zinc-100">{t.slice(2, -2)}</strong>
+      : <code key={m.index} className="rounded bg-raised px-1 py-0.5 font-mono text-[0.85em] text-zinc-200">{t.slice(1, -1)}</code>)
+    last = m.index + t.length
+  }
+  if (last < text.length) out.push(text.slice(last))
+  return out
+}
+
+const models = [
+  { id: 'claude-opus-5-5', label: 'Claude Opus 5.5 (recommended)' },
+  { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5 (cheaper)' },
+  { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5 (cheapest)' },
+]
+
+// AICard sets the AI provider in Settings.
+export function AICard() {
+  const res = useResource(api.aiSettings, [])
+  const [editing, setEditing] = useState(false)
+  const [remove, setRemove] = useState(false)
+  const a = res.data
+  return (
+    <Card title="AI diagnosis" actions={a?.configured && !editing && (
+      <>
+        <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>Change</Button>
+        <Button size="sm" variant="ghost" onClick={() => setRemove(true)}>Remove</Button>
+      </>
+    )}>
+      <div className="px-5 py-4">
+        {!a ? <div className="text-sm text-zinc-500">Loading…</div> : editing || !a.configured ? (
+          <AIForm current={a.configured ? a.model : undefined} onDone={() => { setEditing(false); res.reload() }} onCancel={a.configured ? () => setEditing(false) : undefined} />
+        ) : (
+          <dl className="grid grid-cols-[7rem_1fr] gap-x-4 gap-y-1.5 text-sm">
+            <dt className="text-zinc-500">Provider</dt><dd>Anthropic</dd>
+            <dt className="text-zinc-500">Model</dt><dd className="font-mono text-xs">{a.model}</dd>
+            <dt className="text-zinc-500">API key</dt><dd className="text-zinc-400">set, never shown</dd>
+          </dl>
+        )}
+      </div>
+      {remove && (
+        <Confirm title="Remove the AI provider?" danger confirm="Remove"
+          body="Slipway forgets the API key. Diagnoses already made stay."
+          onConfirm={async () => {
+            await api.deleteAISettings()
+            res.reload()
+          }}
+          onClose={() => setRemove(false)} />
+      )}
+    </Card>
+  )
+}
+
+function AIForm({ current, onDone, onCancel }: { current?: string; onDone: () => void; onCancel?: () => void }) {
+  const [model, setModel] = useState(current ?? models[0].id)
+  const [key, setKey] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    setError('')
+    setBusy(true)
+    try {
+      await api.setAISettings({ provider: 'anthropic', model, api_key: key.trim() || undefined })
+      onDone()
+    } catch (err) {
+      setError(message(err))
+      setBusy(false)
+    }
+  }
+  return (
+    <form onSubmit={submit} className="space-y-3">
+      <p className="text-sm text-zinc-400">
+        When a deploy or build fails, Claude can read what happened and suggest a fix. It uses your own Anthropic API key, and only reads: it cannot change anything.
+        Secrets are taken out before anything is sent.
+      </p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Model">
+          <select value={model} onChange={(e) => setModel(e.target.value)}
+            className="h-8 w-full rounded-lg border border-line bg-canvas px-2 text-sm text-zinc-100 outline-none focus:border-accent">
+            {models.some((m) => m.id === model) ? null : <option value={model}>{model}</option>}
+            {models.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+          </select>
+        </Field>
+        <Field label="Anthropic API key" hint={current ? 'Leave empty to keep the current key.' : <>From <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noreferrer" className="text-accent-strong hover:underline">console.anthropic.com</a>.</>}>
+          <Input type="password" mono value={key} onChange={(e) => setKey(e.target.value)} placeholder={current ? '••••••••' : 'sk-ant-…'} autoComplete="off" required={!current} />
+        </Field>
+      </div>
+      {error && <ErrorNote>{error}</ErrorNote>}
+      <div className="flex justify-end gap-2">
+        {onCancel && <Button variant="ghost" onClick={onCancel}>Cancel</Button>}
+        <Button type="submit" variant="accent" busy={busy}>Check and save</Button>
+      </div>
+    </form>
+  )
+}

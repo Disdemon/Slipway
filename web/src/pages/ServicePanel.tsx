@@ -3,6 +3,7 @@ import { api, PRODUCTION, type Build, type Deploy, type EnvChange, type Service 
 import { kindOf, plural, privateHost } from '../cluster'
 import { diagnose, sourceOf } from '../diagnose'
 import { DatabaseTab } from './Database'
+import { DiagnosisTab, LogsTab, type DiagnoseStart } from './Diagnosis'
 import { useResource } from '../live'
 import { navigate, projectPath, servicePath, type PanelTab } from '../router'
 import { Button, Code, Confirm, CopyButton, ErrorNote, Icon, Pill, Status, Tabs, Time, duration, shortCommit, type Tone } from '../ui'
@@ -29,6 +30,7 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
   }, [project, env, name])
   const [action, setAction] = useState<Action | null>(null)
   const [logOf, setLogOf] = useState<number | null>(null)
+  const [diagnoseStart, setDiagnoseStart] = useState<DiagnoseStart | null>(null)
   // The palette opens an action here with ?do=redeploy or ?do=build.
   const [requested, setRequested] = useState(() => new URLSearchParams(window.location.search).get('do'))
   useEffect(() => {
@@ -111,9 +113,12 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
             <CloseButton onClose={onClose} />
           </div>
         </div>
-        <HealthStrip tone={health.tone} label={health.label} detail={health.detail} />
+        <HealthStrip tone={health.tone} label={health.label} detail={health.detail}
+          onDiagnose={health.tone === 'bad' ? () => { setDiagnoseStart({}); go('diagnosis') } : undefined} />
         <Tabs className="-mb-px h-10" value={tab} onChange={go} tabs={[
           { id: 'deployments', label: 'Deployments' },
+          { id: 'logs', label: 'Logs' },
+          { id: 'diagnosis', label: 'Diagnosis' },
           { id: 'variables', label: <>Variables <span className="ml-1 text-xs text-zinc-500">{Object.keys(s.spec.env ?? {}).length + (s.secret_keys?.length ?? 0)}</span></> },
           ...(s.database ? [{ id: 'database' as const, label: 'Database' }] : []),
           { id: 'settings', label: 'Settings' },
@@ -130,7 +135,9 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
               </Section>
             )}
             <Section title="Deploys" hint="each change is a health-checked deploy">
-              <DeployList deploys={deploys} current={s.deploy.number} onRollback={(d) => setAction({
+              <DeployList deploys={deploys} current={s.deploy.number}
+                onDiagnose={(d) => { setDiagnoseStart({ subject: 'deploy', number: d.number }); go('diagnosis') }}
+                onRollback={(d) => setAction({
                 title: `Roll back to deploy #${d.number}?`,
                 body: <>Slipway deploys the spec of #{d.number} (<Code>{d.spec.image}</Code>) as a new deploy, health-checked like any other.</>,
                 confirm: `Roll back to #${d.number}`,
@@ -147,6 +154,8 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
               res.reload()
             }} />
         )}
+        {tab === 'logs' && <LogsTab s={s} />}
+        {tab === 'diagnosis' && <DiagnosisTab s={s} start={diagnoseStart} onStarted={() => setDiagnoseStart(null)} />}
         {tab === 'database' && s.database && <DatabaseTab s={s} onChanged={res.reload} />}
         {tab === 'settings' && <ServiceSettings s={s} nodeName={node?.hostname} onDelete={() => setAction({
           title: `Delete ${s.name}?`,
@@ -198,7 +207,7 @@ function Section({ title, hint, actions, children }: { title: string; hint?: str
   )
 }
 
-function HealthStrip({ tone, label, detail }: { tone: Tone; label: string; detail?: string }) {
+function HealthStrip({ tone, label, detail, onDiagnose }: { tone: Tone; label: string; detail?: string; onDiagnose?: () => void }) {
   const style = {
     ok: 'border-emerald-900/60 bg-emerald-950/20',
     busy: 'border-sky-900/60 bg-sky-950/20',
@@ -208,7 +217,12 @@ function HealthStrip({ tone, label, detail }: { tone: Tone; label: string; detai
   }[tone]
   return (
     <div className={`rounded-lg border px-3.5 py-2.5 text-sm ${style}`} role={tone === 'bad' ? 'alert' : 'status'}>
-      <Status tone={tone}><span className="font-medium">{label}</span></Status>
+      <div className="flex items-center gap-2">
+        <Status tone={tone}><span className="font-medium">{label}</span></Status>
+        {onDiagnose && (
+          <Button size="sm" variant="ghost" className="ml-auto -my-1" onClick={onDiagnose}><Icon name="sparkle" className="size-3.5" /> Diagnose</Button>
+        )}
+      </div>
       {detail && <pre className="mt-1 max-h-24 overflow-y-auto whitespace-pre-wrap break-words pl-4 font-sans text-xs text-zinc-400">{detail}</pre>}
     </div>
   )
@@ -219,7 +233,12 @@ const deployPill = (d: Deploy, current: number): [Tone | 'accent', string] => {
   return ({ pending: ['busy', 'Deploying'], succeeded: ['idle', 'Succeeded'], failed: ['bad', 'Failed'], superseded: ['idle', 'Replaced'] } as const)[d.status] as [Tone, string]
 }
 
-function DeployList({ deploys, current, onRollback }: { deploys: Deploy[]; current: number; onRollback: (d: Deploy) => void }) {
+function DeployList({ deploys, current, onRollback, onDiagnose }: {
+  deploys: Deploy[]
+  current: number
+  onRollback: (d: Deploy) => void
+  onDiagnose: (d: Deploy) => void
+}) {
   if (deploys.length === 0) return <div className="rounded-xl border border-dashed border-line px-4 py-8 text-center text-sm text-zinc-500">No deploys yet.</div>
   return (
     <ul className="space-y-2">
@@ -245,6 +264,9 @@ function DeployList({ deploys, current, onRollback }: { deploys: Deploy[]; curre
             <div className="w-24 shrink-0 text-right">
               {d.status === 'succeeded' && !active && (
                 <Button variant="ghost" size="sm" onClick={() => onRollback(d)}><Icon name="undo" className="size-3.5" /> Roll back</Button>
+              )}
+              {d.status === 'failed' && (
+                <Button variant="ghost" size="sm" onClick={() => onDiagnose(d)} title={`Ask the AI why deploy #${d.number} failed`}><Icon name="sparkle" className="size-3.5" /> Diagnose</Button>
               )}
             </div>
           </li>

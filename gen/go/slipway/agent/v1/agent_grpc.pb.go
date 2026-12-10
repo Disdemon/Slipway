@@ -25,6 +25,8 @@ const (
 	AgentService_ReportStatus_FullMethodName      = "/slipway.agent.v1.AgentService/ReportStatus"
 	AgentService_GetBuildSecrets_FullMethodName   = "/slipway.agent.v1.AgentService/GetBuildSecrets"
 	AgentService_GetBackupURL_FullMethodName      = "/slipway.agent.v1.AgentService/GetBackupURL"
+	AgentService_WatchRequests_FullMethodName     = "/slipway.agent.v1.AgentService/WatchRequests"
+	AgentService_Reply_FullMethodName             = "/slipway.agent.v1.AgentService/Reply"
 )
 
 // AgentServiceClient is the client API for AgentService service.
@@ -52,6 +54,12 @@ type AgentServiceClient interface {
 	// node uploads to, or a restore downloads from. See
 	// docs/adr/0012-databases.md.
 	GetBackupURL(ctx context.Context, in *GetBackupURLRequest, opts ...grpc.CallOption) (*GetBackupURLResponse, error)
+	// WatchRequests streams what slipd asks of the node outside its desired
+	// state, such as a workload's recent logs. The node answers each request
+	// with Reply. See docs/adr/0013-ai-diagnosis.md.
+	WatchRequests(ctx context.Context, in *WatchRequestsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[WatchRequestsResponse], error)
+	// Reply answers a request from WatchRequests.
+	Reply(ctx context.Context, in *ReplyRequest, opts ...grpc.CallOption) (*ReplyResponse, error)
 }
 
 type agentServiceClient struct {
@@ -131,6 +139,35 @@ func (c *agentServiceClient) GetBackupURL(ctx context.Context, in *GetBackupURLR
 	return out, nil
 }
 
+func (c *agentServiceClient) WatchRequests(ctx context.Context, in *WatchRequestsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[WatchRequestsResponse], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &AgentService_ServiceDesc.Streams[1], AgentService_WatchRequests_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[WatchRequestsRequest, WatchRequestsResponse]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type AgentService_WatchRequestsClient = grpc.ServerStreamingClient[WatchRequestsResponse]
+
+func (c *agentServiceClient) Reply(ctx context.Context, in *ReplyRequest, opts ...grpc.CallOption) (*ReplyResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ReplyResponse)
+	err := c.cc.Invoke(ctx, AgentService_Reply_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // AgentServiceServer is the server API for AgentService service.
 // All implementations must embed UnimplementedAgentServiceServer
 // for forward compatibility.
@@ -156,6 +193,12 @@ type AgentServiceServer interface {
 	// node uploads to, or a restore downloads from. See
 	// docs/adr/0012-databases.md.
 	GetBackupURL(context.Context, *GetBackupURLRequest) (*GetBackupURLResponse, error)
+	// WatchRequests streams what slipd asks of the node outside its desired
+	// state, such as a workload's recent logs. The node answers each request
+	// with Reply. See docs/adr/0013-ai-diagnosis.md.
+	WatchRequests(*WatchRequestsRequest, grpc.ServerStreamingServer[WatchRequestsResponse]) error
+	// Reply answers a request from WatchRequests.
+	Reply(context.Context, *ReplyRequest) (*ReplyResponse, error)
 	mustEmbedUnimplementedAgentServiceServer()
 }
 
@@ -183,6 +226,12 @@ func (UnimplementedAgentServiceServer) GetBuildSecrets(context.Context, *GetBuil
 }
 func (UnimplementedAgentServiceServer) GetBackupURL(context.Context, *GetBackupURLRequest) (*GetBackupURLResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetBackupURL not implemented")
+}
+func (UnimplementedAgentServiceServer) WatchRequests(*WatchRequestsRequest, grpc.ServerStreamingServer[WatchRequestsResponse]) error {
+	return status.Error(codes.Unimplemented, "method WatchRequests not implemented")
+}
+func (UnimplementedAgentServiceServer) Reply(context.Context, *ReplyRequest) (*ReplyResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method Reply not implemented")
 }
 func (UnimplementedAgentServiceServer) mustEmbedUnimplementedAgentServiceServer() {}
 func (UnimplementedAgentServiceServer) testEmbeddedByValue()                      {}
@@ -306,6 +355,35 @@ func _AgentService_GetBackupURL_Handler(srv interface{}, ctx context.Context, de
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AgentService_WatchRequests_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(WatchRequestsRequest)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(AgentServiceServer).WatchRequests(m, &grpc.GenericServerStream[WatchRequestsRequest, WatchRequestsResponse]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type AgentService_WatchRequestsServer = grpc.ServerStreamingServer[WatchRequestsResponse]
+
+func _AgentService_Reply_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ReplyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentServiceServer).Reply(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AgentService_Reply_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentServiceServer).Reply(ctx, req.(*ReplyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // AgentService_ServiceDesc is the grpc.ServiceDesc for AgentService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -333,11 +411,20 @@ var AgentService_ServiceDesc = grpc.ServiceDesc{
 			MethodName: "GetBackupURL",
 			Handler:    _AgentService_GetBackupURL_Handler,
 		},
+		{
+			MethodName: "Reply",
+			Handler:    _AgentService_Reply_Handler,
+		},
 	},
 	Streams: []grpc.StreamDesc{
 		{
 			StreamName:    "WatchDesiredState",
 			Handler:       _AgentService_WatchDesiredState_Handler,
+			ServerStreams: true,
+		},
+		{
+			StreamName:    "WatchRequests",
+			Handler:       _AgentService_WatchRequests_Handler,
 			ServerStreams: true,
 		},
 	},

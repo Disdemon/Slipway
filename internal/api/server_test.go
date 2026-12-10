@@ -33,6 +33,9 @@ type fakeControlPlane struct {
 	setToken      *string
 	setDatabase   *state.Database
 	bkStorage     *state.BackupStorage
+	aiSettings    *state.AISettings
+	diagnosed     controlplane.DiagnoseRequest
+	logLines      int
 	bkRestored    int
 	builtCommit   string
 	builder       *state.BuilderSettings

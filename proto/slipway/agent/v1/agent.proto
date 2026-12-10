@@ -32,7 +32,54 @@ service AgentService {
   // node uploads to, or a restore downloads from. See
   // docs/adr/0012-databases.md.
   rpc GetBackupURL(GetBackupURLRequest) returns (GetBackupURLResponse);
+
+  // WatchRequests streams what slipd asks of the node outside its desired
+  // state, such as a workload's recent logs. The node answers each request
+  // with Reply. See docs/adr/0013-ai-diagnosis.md.
+  rpc WatchRequests(WatchRequestsRequest) returns (stream WatchRequestsResponse);
+
+  // Reply answers a request from WatchRequests.
+  rpc Reply(ReplyRequest) returns (ReplyResponse);
 }
+
+message WatchRequestsRequest {}
+
+// WatchRequestsResponse is one request; id matches it to its reply.
+message WatchRequestsResponse {
+  string id = 1;
+  oneof request {
+    LogsRequest logs = 2;
+  }
+}
+
+// LogsRequest asks for the end of a workload's output.
+message LogsRequest {
+  string workload = 1;
+  // Lines from the end; the node caps it.
+  uint32 lines = 2;
+}
+
+message ReplyRequest {
+  string id = 1;
+  // Why the request could not be met; empty when it was.
+  string error = 2;
+  oneof reply {
+    LogsReply logs = 3;
+  }
+}
+
+message LogsReply {
+  // The output of the workload's newest container, if it has one, and that
+  // container's state (running, exited and so on).
+  string logs = 1;
+  string container_state = 2;
+  // When the last rollout failed: its deploy, and the end of the output of
+  // its container, kept after the container was removed.
+  uint64 failed_deploy = 3;
+  string failed_logs = 4;
+}
+
+message ReplyResponse {}
 
 // NodeInfo describes the machine an agent runs on.
 message NodeInfo {
