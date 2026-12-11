@@ -21,6 +21,7 @@ later record supersedes an earlier one instead.
 | [013](0013-ai-diagnosis.md) | Read-only AI diagnosis | Accepted |
 | [014](0014-observability.md) | Metrics, log search and alerts | Accepted |
 | [015](0015-install.md) | Install and first run | Accepted |
+| [016](0016-mesh.md) | Server mesh and internal names | Accepted |
 
 ## Template
 

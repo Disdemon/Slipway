@@ -26,9 +26,12 @@ import (
 	"github.com/Disdemon/Slipway/internal/backup"
 	"github.com/Disdemon/Slipway/internal/build"
 	"github.com/Disdemon/Slipway/internal/docker"
+	"github.com/Disdemon/Slipway/internal/mesh"
 	"github.com/Disdemon/Slipway/internal/observe"
 	"github.com/Disdemon/Slipway/internal/reconcile"
 	"github.com/Disdemon/Slipway/internal/version"
+
+	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 )
 
 const usage = `slip-agent runs on each server and keeps it in step with slipd.
@@ -108,11 +111,26 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		"on the control plane's own server: serve slipd's dashboard at this domain through the edge proxy (env SLIP_AGENT_DASHBOARD_DOMAIN)")
 	dashSocket := fs.String("dashboard-socket", envOr("SLIP_AGENT_DASHBOARD_SOCKET", "/var/lib/slipd/run/slipd.sock"),
 		"slipd's Unix socket, from slipd --socket (env SLIP_AGENT_DASHBOARD_SOCKET)")
+	meshOn := fs.Bool("mesh", envOr("SLIP_AGENT_MESH", "on") != "off",
+		"join the WireGuard mesh between servers, on Linux (env SLIP_AGENT_MESH=off turns it off); see docs/adr/0016-mesh.md")
+	meshEndpoint := fs.String("mesh-endpoint", os.Getenv("SLIP_AGENT_MESH_ENDPOINT"),
+		"host:port other servers reach this one's WireGuard port at; empty means the address slipd sees it connect from (env SLIP_AGENT_MESH_ENDPOINT)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 
-	a, err := agent.New(*dataDir, nodeInfo(), logger)
+	info := nodeInfo()
+	var meshKey wgtypes.Key
+	if *meshOn && mesh.Supported {
+		key, err := mesh.LoadOrCreateKey(filepath.Join(*dataDir, "mesh.key"))
+		if err != nil {
+			return err
+		}
+		meshKey = key
+		info.MeshPublicKey = key.PublicKey().String()
+		info.MeshEndpoint = *meshEndpoint
+	}
+	a, err := agent.New(*dataDir, info, logger)
 	if err != nil {
 		return err
 	}
@@ -126,16 +144,45 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		// Keep going: workloads start once Docker answers.
 		logger.Warn("docker is not reachable yet", "err", err)
 	}
+	// Docker 28 protects containers from other hosts by default; the mesh
+	// turns that off for its own networks and keeps its own firewall.
+	engine := docker.Engine{Major: 28, Firewall: "iptables"}
+	if e, err := dockerClient.Engine(ctx); err == nil {
+		engine = e
+	}
 
+	meshDNS := &mesh.DNS{Log: logger}
+	defer meshDNS.Close()
+	meshes := &mesh.Reconciler{
+		Desired:  func() *agentv1.Mesh { return a.Current().GetMesh() },
+		NodeID:   a.NodeID(),
+		Key:      meshKey,
+		Docker:   dockerClient,
+		Firewall: engine.Firewall,
+		DNS:      meshDNS,
+		Log:      logger,
+		Labels:   map[string]string{reconcile.LabelManaged: "true", reconcile.LabelNode: a.NodeID(), reconcile.LabelMesh: "true"},
+	}
+	if !*meshOn || !mesh.Supported {
+		meshes.Desired = func() *agentv1.Mesh { return nil }
+	}
 	// The reconcile loop runs from the cached state whether or not slipd is
-	// reachable, and straight away when a new state arrives.
-	desired := func() reconcile.Desired { return reconcile.DesiredFrom(a.Current()) }
+	// reachable, and straight away when a new state arrives. Workloads use
+	// mesh networks only once the mesh's firewall is in place.
+	desired := func() reconcile.Desired {
+		d := reconcile.DesiredFrom(a.Current())
+		if !meshes.Ready() {
+			d = d.WithoutMesh()
+		}
+		return d
+	}
 	status := &statusMerger{send: a.SetStatus}
 	workloads := &reconcile.Workloads{
 		Runtime:     dockerClient,
 		NodeID:      a.NodeID(),
 		Desired:     desired,
 		Network:     reconcile.DefaultProxyNetwork,
+		Unprotected: engine.Major >= 28,
 		OnStatus:    status.setWorkloads,
 		Log:         logger,
 		StopTimeout: 10 * time.Second,
@@ -168,10 +215,12 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 	}
 	// A rollout moves traffic to its new container before the old one stops.
 	workloads.OnSwitch = edge.Reconcile
-	// Workloads first, so a new service's container exists before the proxy
-	// routes to it. The proxy pass runs even if a workload failed.
+	// The mesh first, so workloads find it ready; then workloads, so a new
+	// service's container exists before the proxy routes to it; last, the
+	// networks both left go. Each runs even if an earlier one failed.
 	pass := reconcile.ReconcilerFunc(func(ctx context.Context) error {
-		return errors.Join(workloads.Reconcile(ctx), edge.Reconcile(ctx))
+		meshErr := meshes.Reconcile(ctx)
+		return errors.Join(meshErr, workloads.Reconcile(ctx), edge.Reconcile(ctx), meshes.Cleanup(ctx))
 	})
 	go reconcile.RunTriggered(ctx, *interval, a.Updates(), pass, func(err error) {
 		logger.Warn("reconcile pass failed", "err", err)

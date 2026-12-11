@@ -1,0 +1,159 @@
+package mesh
+
+import (
+	"log/slog"
+	"net"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"golang.org/x/net/dns/dnsmessage"
+
+	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
+)
+
+func query(t *testing.T, name string, typ dnsmessage.Type) []byte {
+	t.Helper()
+	b := dnsmessage.NewBuilder(nil, dnsmessage.Header{ID: 77, RecursionDesired: true})
+	if err := b.StartQuestions(); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Question(dnsmessage.Question{Name: dnsmessage.MustNewName(name), Type: typ, Class: dnsmessage.ClassINET}); err != nil {
+		t.Fatal(err)
+	}
+	out, err := b.Finish()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func parse(t *testing.T, resp []byte) (dnsmessage.Header, []dnsmessage.Resource) {
+	t.Helper()
+	var m dnsmessage.Message
+	if err := m.Unpack(resp); err != nil {
+		t.Fatal(err)
+	}
+	return m.Header, m.Answers
+}
+
+func testDNS() *DNS {
+	d := &DNS{Log: slog.New(slog.DiscardHandler)}
+	d.Update(&agentv1.Mesh{Networks: []*agentv1.MeshNetwork{
+		{Subnet: "10.240.0.64/26", Domain: "shop.internal", Records: []*agentv1.MeshRecord{{Name: "db", Address: "10.240.16.66"}}},
+		{Subnet: "10.240.0.128/26", Domain: "staging.shop.internal", Records: []*agentv1.MeshRecord{{Name: "db", Address: "10.240.16.130"}}},
+	}})
+	return d
+}
+
+func TestDNSAnswers(t *testing.T) {
+	d := testDNS()
+	shop, staging, stranger := netip.MustParseAddr("10.240.0.70"), netip.MustParseAddr("10.240.0.130"), netip.MustParseAddr("172.17.0.2")
+	for _, c := range []struct {
+		name    string
+		typ     dnsmessage.Type
+		from    netip.Addr
+		rcode   dnsmessage.RCode
+		answer  string
+		forward bool
+	}{
+		{"db.shop.internal.", dnsmessage.TypeA, shop, dnsmessage.RCodeSuccess, "10.240.16.66", false},
+		{"DB.Shop.Internal.", dnsmessage.TypeA, shop, dnsmessage.RCodeSuccess, "10.240.16.66", false},
+		{"db.staging.shop.internal.", dnsmessage.TypeA, staging, dnsmessage.RCodeSuccess, "10.240.16.130", false},
+		{"db.shop.internal.", dnsmessage.TypeAAAA, shop, dnsmessage.RCodeSuccess, "", false},
+		// Another environment's names do not exist for a container.
+		{"db.staging.shop.internal.", dnsmessage.TypeA, shop, dnsmessage.RCodeNameError, "", false},
+		{"db.shop.internal.", dnsmessage.TypeA, staging, dnsmessage.RCodeNameError, "", false},
+		{"cache.shop.internal.", dnsmessage.TypeA, shop, dnsmessage.RCodeNameError, "", false},
+		{"x.db.shop.internal.", dnsmessage.TypeA, shop, dnsmessage.RCodeNameError, "", false},
+		{"db.shop.internal.", dnsmessage.TypeA, stranger, dnsmessage.RCodeRefused, "", false},
+		{"example.com.", dnsmessage.TypeA, shop, 0, "", true},
+	} {
+		resp, forward := d.answer(query(t, c.name, c.typ), c.from)
+		if forward != c.forward {
+			t.Errorf("%s from %s: forward %v", c.name, c.from, forward)
+			continue
+		}
+		if forward {
+			continue
+		}
+		h, answers := parse(t, resp)
+		if h.ID != 77 || !h.Response || h.RCode != c.rcode {
+			t.Errorf("%s from %s: header %+v", c.name, c.from, h)
+		}
+		var got string
+		if len(answers) == 1 {
+			a := answers[0].Body.(*dnsmessage.AResource).A
+			got = netip.AddrFrom4(a).String()
+		}
+		if got != c.answer {
+			t.Errorf("%s from %s: answer %q, want %q", c.name, c.from, got, c.answer)
+		}
+	}
+}
+
+func TestDNSForwards(t *testing.T) {
+	// A stand-in upstream that answers everything with 192.0.2.1.
+	up, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer up.Close()
+	go func() {
+		buf := make([]byte, 512)
+		for {
+			n, from, err := up.ReadFrom(buf)
+			if err != nil {
+				return
+			}
+			a := netip.MustParseAddr("192.0.2.1")
+			_, _ = up.WriteTo(reply(buf[:n], dnsmessage.RCodeSuccess, &a), from)
+		}
+	}()
+	d := testDNS()
+	d.Upstream = []string{up.LocalAddr().String()}
+	h, answers := parse(t, d.Handle(query(t, "example.com.", dnsmessage.TypeA), netip.MustParseAddr("10.240.0.70"), "udp"))
+	if h.RCode != dnsmessage.RCodeSuccess || len(answers) != 1 {
+		t.Fatalf("forwarded: %+v %v", h, answers)
+	}
+	d.Upstream = []string{}
+	if h, _ := parse(t, d.Handle(query(t, "example.com.", dnsmessage.TypeA), netip.MustParseAddr("10.240.0.70"), "udp")); h.RCode != dnsmessage.RCodeServerFailure {
+		t.Fatalf("without upstream: %+v", h)
+	}
+}
+
+func TestResolvConf(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "resolv.conf")
+	if err := os.WriteFile(path, []byte("# stub\nnameserver 127.0.0.53\nnameserver ::1\noptions edns0\nsearch example.com\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := resolvConf(path); !slices.Equal(got, []string{"127.0.0.53:53", "[::1]:53"}) {
+		t.Fatalf("%q", got)
+	}
+}
+
+func TestRules(t *testing.T) {
+	m := &agentv1.Mesh{Cidr: "10.240.0.0/12", NodeCidr: "10.240.0.0/20", NodeAddress: "10.240.0.1", ListenPort: 51820,
+		Networks: []*agentv1.MeshNetwork{{Bridge: "slw1", Subnet: "10.240.0.64/26", PeerSubnets: []string{"10.240.16.64/26"}}}}
+	rules := Rules(m)
+	for _, want := range []string{
+		"-A SLIPWAY-FWD -i slw-mesh -s 10.240.16.64/26 -d 10.240.0.64/26 -j ACCEPT\n",
+		"-A SLIPWAY-FWD -i slw1 -o slw-mesh -s 10.240.0.64/26 -d 10.240.16.64/26 -j ACCEPT\n",
+		"-A SLIPWAY-FWD -i slw1 -d 10.240.0.0/20 ! -o slw1 -j DROP\n",
+		"-A SLIPWAY-FWD -i slw-mesh -j DROP\n",
+		"-A SLIPWAY-IN -p udp --dport 51820 -j ACCEPT\n",
+		"-A SLIPWAY-IN -s 10.240.0.0/20 -d 10.240.0.1 -p udp --dport 53 -j ACCEPT\n",
+		"-A SLIPWAY-NAT -s 10.240.0.0/20 -d 10.240.0.0/12 -j RETURN\n",
+		"-A SLIPWAY-NAT -s 10.240.0.0/20 ! -o slw+ -j MASQUERADE\n",
+	} {
+		if !strings.Contains(rules, want) {
+			t.Errorf("rules lack %q", want)
+		}
+	}
+	if n := strings.Count(rules, "\nCOMMIT\n"); n != 3 {
+		t.Fatalf("%d tables:\n%s", n, rules)
+	}
+}

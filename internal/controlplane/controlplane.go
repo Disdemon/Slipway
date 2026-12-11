@@ -4,6 +4,7 @@
 package controlplane
 
 import (
+	"cmp"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
@@ -23,6 +24,7 @@ import (
 	"github.com/Disdemon/Slipway/internal/desiredstate"
 	"github.com/Disdemon/Slipway/internal/gitsource"
 	"github.com/Disdemon/Slipway/internal/jointoken"
+	"github.com/Disdemon/Slipway/internal/mesh"
 	"github.com/Disdemon/Slipway/internal/pki"
 	"github.com/Disdemon/Slipway/internal/state"
 	"github.com/Disdemon/Slipway/internal/version"
@@ -55,6 +57,9 @@ type Config struct {
 	// ACMEEmail is given to the certificate authority by every node's edge
 	// proxy. A change reaches a node with its next desired-state change.
 	ACMEEmail string
+	// MeshCIDR is the address range of the WireGuard mesh between nodes;
+	// empty means mesh.DefaultCIDR. See docs/adr/0016-mesh.md.
+	MeshCIDR string
 	// PublicURL is the base URL GitHub reaches slipd's webhook listener at,
 	// shown in webhook settings. Optional.
 	PublicURL string
@@ -94,6 +99,7 @@ type ControlPlane struct {
 	requests      requests
 	reports       *reports
 	events        *Broker
+	mesh          mesh.Plan
 	publicURL     string
 	resolveBranch func(ctx context.Context, repo, branch, token string) (string, error)
 	github        *gitsource.StatusClient
@@ -134,6 +140,10 @@ func New(cfg Config, store state.Store) (*ControlPlane, error) {
 	if err != nil {
 		return nil, err
 	}
+	plan, err := mesh.NewPlan(cmp.Or(cfg.MeshCIDR, mesh.DefaultCIDR))
+	if err != nil {
+		return nil, err
+	}
 	resolve := cfg.ResolveBranch
 	if resolve == nil {
 		hc := cfg.GitHTTP
@@ -143,6 +153,7 @@ func New(cfg Config, store state.Store) (*ControlPlane, error) {
 	}
 	return &ControlPlane{
 		publicURL:     strings.TrimSuffix(cfg.PublicURL, "/"),
+		mesh:          plan,
 		resolveBranch: resolve,
 		github:        &gitsource.StatusClient{API: cfg.GitHubAPI, HTTP: cfg.GitHTTP},
 		s3HTTP:        cfg.S3HTTP,

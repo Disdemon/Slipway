@@ -46,9 +46,12 @@ export function references(s: Service): string[] {
   return [...out]
 }
 
-// privateHost is the name other services of the environment reach s at.
+// privateHost is the name other services of the environment reach s at,
+// from any server of the mesh. See docs/adr/0016-mesh.md.
 export function privateHost(s: Service): string {
-  return s.environment && s.environment !== 'production' ? `${s.project}-${s.environment}-${s.name}` : `${s.project}-${s.name}`
+  return s.environment && s.environment !== 'production'
+    ? `${s.name}.${s.environment}.${s.project}.internal`
+    : `${s.name}.${s.project}.internal`
 }
 
 export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`

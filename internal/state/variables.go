@@ -32,7 +32,7 @@ func builtinVars(svc Service) map[string]string {
 		VarProject:     svc.Project,
 		VarEnvironment: environmentName(svc.Environment),
 		VarService:     svc.Name,
-		VarPrivateHost: svc.WorkloadName(),
+		VarPrivateHost: svc.PrivateHost(),
 	}
 	if len(svc.Domains) > 0 {
 		vars[VarPublicURL] = "https://" + svc.Domains[0].Host

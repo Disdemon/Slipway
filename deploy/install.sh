@@ -378,7 +378,7 @@ install_control_plane() {
 	wait_slipd
 	join_local
 	start slip-agent
-	open_firewall 80/tcp 443/tcp 443/udp 7443/tcp
+	open_firewall 80/tcp 443/tcp 443/udp 7443/tcp 51820/udp
 	step "Waiting for https://$DOMAIN (the first certificate can take a minute)"
 	wait_dashboard
 
@@ -407,7 +407,7 @@ install_node() {
 		say "Already joined; upgrading slip-agent."
 	fi
 	start slip-agent
-	open_firewall 80/tcp 443/tcp 443/udp
+	open_firewall 80/tcp 443/tcp 443/udp 51820/udp
 	step "This server is part of the cluster"
 	say "It shows on the dashboard's Servers page, or with: slip nodes"
 }

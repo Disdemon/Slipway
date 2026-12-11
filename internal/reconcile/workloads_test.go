@@ -122,6 +122,16 @@ func (f *fakeRuntime) EnsureNetwork(_ context.Context, name string, _ map[string
 	return nil
 }
 
+func (f *fakeRuntime) EnsureMeshNetwork(_ context.Context, spec docker.NetworkSpec) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !f.networks[spec.Name] {
+		f.record("create network %s %s %s", spec.Name, spec.Subnet, spec.Bridge)
+		f.networks[spec.Name] = true
+	}
+	return nil
+}
+
 func (f *fakeRuntime) ConnectNetwork(_ context.Context, network, id string, aliases []string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -204,16 +214,45 @@ func (f *fakeRuntime) InspectContainer(_ context.Context, id string) (docker.Con
 	var d docker.ContainerDetails
 	c, ok := f.containers[id]
 	if !ok {
+		// Docker takes a name too.
+		for _, other := range f.containers {
+			if other.Name() == id {
+				c, ok = other, true
+			}
+		}
+	}
+	if !ok {
 		return d, docker.ErrNotFound
 	}
 	d.ID, d.Name = c.ID, "/"+c.Name()
 	d.State.Status = c.State
 	d.State.Running = c.State == "running"
 	d.State.ExitCode = c.exitCode
+	ip := "10.0.0." + strings.TrimPrefix(c.ID, "c")
 	d.NetworkSettings.Networks = map[string]struct {
 		IPAddress string `json:"IPAddress"`
-	}{"slipway": {IPAddress: "10.0.0." + strings.TrimPrefix(c.ID, "c")}}
+	}{"slipway": {IPAddress: ip}}
+	if n := c.cfg.HostConfig.NetworkMode; n != "" {
+		d.NetworkSettings.Networks[n] = struct {
+			IPAddress string `json:"IPAddress"`
+		}{ip}
+	}
+	for n := range c.NetworkSettings.Networks {
+		d.NetworkSettings.Networks[n] = struct {
+			IPAddress string `json:"IPAddress"`
+		}{ip}
+	}
 	return d, nil
+}
+
+func (f *fakeRuntime) DisconnectNetwork(_ context.Context, network, id string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.record("disconnect %s %s", id, network)
+	if c := f.containers[id]; c != nil {
+		delete(c.NetworkSettings.Networks, network)
+	}
+	return nil
 }
 
 func (f *fakeRuntime) takeCalls() []string {

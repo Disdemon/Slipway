@@ -199,6 +199,15 @@ type Store interface {
 	GetNode(ctx context.Context, id string) (Node, error)
 	ListNodes(ctx context.Context) ([]Node, error)
 	UpdateNodeInfo(ctx context.Context, id string, info NodeInfo) error
+	// SetNodeMesh records a node's WireGuard key and endpoint; see
+	// docs/adr/0016-mesh.md.
+	SetNodeMesh(ctx context.Context, id, key, endpoint string, maxNodes int) ([]string, error)
+	// NodeMesh returns a node's view of the mesh, after giving it networks.
+	NodeMesh(ctx context.Context, id string) (MeshView, []string, error)
+	// MeshNeighbours returns the nodes that share an environment with one.
+	MeshNeighbours(ctx context.Context, id string) ([]string, error)
+	// RefreshResolved resolves every environment's variables again.
+	RefreshResolved(ctx context.Context, reason string, now time.Time) (Change, error)
 	// BumpGeneration raises a node's generation by one and returns it.
 	BumpGeneration(ctx context.Context, id string) (uint64, error)
 	// DeleteNode removes a node and re-places the services it ran where

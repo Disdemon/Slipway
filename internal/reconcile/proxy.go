@@ -193,6 +193,9 @@ func (p *Proxy) reconcile(ctx context.Context, desired Desired) (*agentv1.ProxyS
 	if err != nil {
 		return nil, err
 	}
+	if err := p.joinMeshNetworks(ctx, id, desired.Mesh); err != nil {
+		return nil, err
+	}
 
 	// A proxy started in this pass reads caddy.json itself, but loading
 	// through the socket also confirms that Caddy came up.
@@ -341,3 +344,39 @@ func (p *Proxy) containerConfig() docker.ContainerConfig {
 	cfg.Labels[LabelSpecHash] = hex.EncodeToString(sum[:])
 	return cfg
 }
+
+// joinMeshNetworks attaches the proxy to every environment's mesh network,
+// where it reaches workloads by name, and detaches it from networks no longer
+// wanted so they can be removed. See docs/adr/0016-mesh.md.
+func (p *Proxy) joinMeshNetworks(ctx context.Context, id string, m *agentv1.Mesh) error {
+	if m == nil {
+		return nil
+	}
+	d, err := p.Runtime.InspectContainer(ctx, id)
+	if err != nil {
+		return fmt.Errorf("inspect proxy: %w", err)
+	}
+	wanted := map[string]bool{}
+	for _, n := range m.GetNetworks() {
+		wanted[n.GetName()] = true
+		if _, ok := d.NetworkSettings.Networks[n.GetName()]; ok {
+			continue
+		}
+		if err := p.Runtime.ConnectNetwork(ctx, n.GetName(), id, nil); err != nil {
+			return err
+		}
+		p.Log.Info("edge proxy joined network", "network", n.GetName())
+	}
+	for name := range d.NetworkSettings.Networks {
+		if strings.HasPrefix(name, meshNetworkPrefix) && !wanted[name] {
+			if err := p.Runtime.DisconnectNetwork(ctx, name, id); err != nil {
+				return err
+			}
+			p.Log.Info("edge proxy left network", "network", name)
+		}
+	}
+	return nil
+}
+
+// meshNetworkPrefix starts the name of every environment's mesh network.
+const meshNetworkPrefix = "slipway-"

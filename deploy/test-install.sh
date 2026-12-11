@@ -1,18 +1,24 @@
 #!/bin/sh
 # End-to-end test of deploy/install.sh, run by CI on a fresh Ubuntu runner:
 # install from built binaries, make the owner account with the setup code,
-# deploy a container at a domain and reach it through the edge proxy, then
-# run the installer again as an upgrade. Needs root, Docker and free ports
-# 80, 443 and 7443. Usage: sudo deploy/test-install.sh DIST
+# deploy a container at a domain and reach it through the edge proxy, join a
+# second server (Docker in a container) and check the mesh between them, then
+# run the installer again as an upgrade. Needs root, Docker, jq, WireGuard in
+# the kernel and free ports 80, 443 and 7443.
+# Usage: sudo deploy/test-install.sh DIST
 set -eu
-dist="${1:?usage: test-install.sh DIST}"
+dist="$(realpath "${1:?usage: test-install.sh DIST}")"
 domain="slipway.localhost"
 jar="$(mktemp)"
-trap 'rm -f "$jar"' EXIT
+trap 'rm -f "$jar"; docker rm -f node2 >/dev/null 2>&1 || true' EXIT
 
 fail() {
 	echo "FAIL: $*" >&2
-	journalctl -u slipd -u slip-agent --no-pager -n 80 >&2 || true
+	journalctl -u slipd -u slip-agent --no-pager -n 120 >&2 || true
+	if docker inspect node2 >/dev/null 2>&1; then
+		echo "--- node2's agent" >&2
+		docker exec node2 tail -n 60 /var/log/slip-agent.log >&2 || true
+	fi
 	exit 1
 }
 # api METHOD PATH [BODY]: a request to the dashboard through the edge proxy.
@@ -56,9 +62,57 @@ retry 90 "web.localhost never served nginx" web_serves
 api PUT /api/v1/projects/default/services/taken '{"image":"nginx:1.27-alpine","domains":[{"host":"slipway.localhost","port":80}]}' >/dev/null 2>&1 &&
 	fail "a service took the dashboard's domain"
 
+echo "--- a second server"
+# Agents tell each other where their WireGuard port is. The other server
+# reaches this one at Docker's bridge address.
+modprobe wireguard || fail "no WireGuard in this kernel"
+echo "SLIP_AGENT_MESH_ENDPOINT=172.17.0.1:51820" >>/etc/slipway/slip-agent.env
+systemctl restart slip-agent
+docker run -d --privileged --name node2 --hostname node2 -v "$dist:/dist:ro" docker:dind >/dev/null
+retry 60 "node2's Docker never started" docker exec node2 docker info
+docker exec node2 apk add --no-cache iproute2 >/dev/null || fail "install iproute2 on node2"
+token="$(api POST /api/v1/join-tokens '{}' | jq -r .token)"
+docker exec node2 /dist/slip-agent-linux-amd64 join --server 172.17.0.1:7443 --token "$token" \
+	--data-dir /var/lib/slip-agent >/dev/null || fail "node2 did not join"
+docker exec -d node2 sh -c '/dist/slip-agent-linux-amd64 run --data-dir /var/lib/slip-agent >/var/log/slip-agent.log 2>&1'
+nodes_connected() { [ "$(api GET /api/v1/nodes | jq '[.nodes[] | select(.connected)] | length')" = 2 ]; }
+retry 30 "node2 never connected" nodes_connected
+node1="$(api GET /api/v1/nodes | jq -r '.nodes[] | select(.hostname != "node2") | .id')"
+node2="$(api GET /api/v1/nodes | jq -r '.nodes[] | select(.hostname == "node2") | .id')"
+
+echo "--- services reach each other by name across servers"
+api POST /api/v1/projects '{"name":"shop"}' >/dev/null || fail "create project shop"
+api PUT /api/v1/projects/shop/services/db "{\"image\":\"nginx:1.27-alpine\",\"pinned_node\":\"$node2\"}" >/dev/null ||
+	fail "deploy shop/db"
+api PUT /api/v1/projects/shop/services/app "{\"image\":\"nginx:1.27-alpine\",\"pinned_node\":\"$node1\"}" >/dev/null ||
+	fail "deploy shop/app"
+# inside WORKLOAD NETWORK COMMAND...: run a command in a workload's container on this
+# server, once it is on its environment's mesh network.
+inside() {
+	w="$1" net="$2"
+	shift 2
+	c="$(docker ps -q --filter "label=slipway.workload=$w" --filter "network=$net" | head -n 1)"
+	[ -n "$c" ] && docker exec "$c" "$@"
+}
+fetch() { inside "$1" "$2" wget -q -T 3 -O /dev/null "http://$3/"; }
+retry 90 "shop/app never reached db.shop.internal on node2" fetch shop-app slipway-shop db.shop.internal
+fetch shop-app slipway-shop db || fail "the short name db does not resolve"
+retry 60 "default/web never moved onto its mesh network" inside default-web slipway-default true
+web_serves || fail "web.localhost not served on the mesh"
+
+echo "--- other projects cannot reach them"
+db_ip="$(docker exec node2 sh -c 'docker inspect -f "{{(index .NetworkSettings.Networks \"slipway-shop\").IPAddress}}" $(docker ps -q --filter label=slipway.workload=shop-db)')"
+app_ip="$(docker inspect -f '{{(index .NetworkSettings.Networks "slipway-shop").IPAddress}}' "$(docker ps -q --filter label=slipway.workload=shop-app)")"
+fetch shop-app slipway-shop "$db_ip" || fail "shop/app cannot reach db at $db_ip"
+fetch default-web slipway-default "$db_ip" && fail "default/web reached shop's db on node2 at $db_ip"
+fetch default-web slipway-default "$app_ip" && fail "default/web reached shop's app on this server at $app_ip"
+fetch default-web slipway-default db.shop.internal && fail "default/web resolved db.shop.internal"
+inside default-web slipway-default wget -q -T 5 -O /dev/null https://example.com/ || fail "default/web cannot reach the internet"
+
 echo "--- upgrade"
 sh deploy/install.sh --binaries "$dist"
 api GET /api/v1/auth/session | grep -q ci@example.com || fail "signed out by the upgrade"
 retry 60 "web.localhost not served after the upgrade" web_serves
+retry 60 "shop/app lost db.shop.internal after the upgrade" fetch shop-app slipway-shop db.shop.internal
 
 echo "PASS"

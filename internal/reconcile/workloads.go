@@ -28,6 +28,13 @@ const (
 	// uses it, such as a preview environment's. See
 	// docs/adr/0009-preview-environments.md.
 	LabelDiscard = "slipway.discard"
+	// LabelMesh marks an environment's mesh network. See
+	// docs/adr/0016-mesh.md.
+	LabelMesh = "slipway.mesh"
+	// LabelNet records a container's mesh network and DNS settings, which
+	// Docker fixes when it makes the container: a container made with other
+	// settings is replaced like one of an older spec.
+	LabelNet = "slipway.net"
 )
 
 // Runtime is the container runtime the reconciler drives. *docker.Client
@@ -44,6 +51,8 @@ type Runtime interface {
 	RemoveVolume(ctx context.Context, name string) error
 	EnsureNetwork(ctx context.Context, name string, labels map[string]string) error
 	ConnectNetwork(ctx context.Context, network, containerID string, aliases []string) error
+	EnsureMeshNetwork(ctx context.Context, spec docker.NetworkSpec) error
+	DisconnectNetwork(ctx context.Context, network, containerID string) error
 	InspectContainer(ctx context.Context, id string) (docker.ContainerDetails, error)
 }
 
@@ -62,6 +71,44 @@ type Desired struct {
 	Routes []*agentv1.Route
 	// ACMEEmail is the contact address for certificate authorities.
 	ACMEEmail string
+	// Mesh is the node's part of the WireGuard mesh; nil without one.
+	Mesh *agentv1.Mesh
+	// Names gives each workload's service name, domain and mesh network, by
+	// workload name.
+	Names map[string]WorkloadNames
+}
+
+// WithoutMesh is the desired state with workloads on the shared network,
+// for a node whose part of the mesh is not set up.
+func (d Desired) WithoutMesh() Desired {
+	d.Mesh = nil
+	if d.Names != nil {
+		names := make(map[string]WorkloadNames, len(d.Names))
+		for k, n := range d.Names {
+			n.Network = ""
+			names[k] = n
+		}
+		d.Names = names
+	}
+	return d
+}
+
+// WorkloadNames are where a workload is reached from its environment.
+type WorkloadNames struct {
+	Service, Domain, Network string
+}
+
+// Aliases are the DNS names of a workload on its network: its workload
+// name, its service name and its name in the environment's domain.
+func (n WorkloadNames) Aliases(workload string) []string {
+	out := []string{workload}
+	if n.Service != "" && n.Service != workload {
+		out = append(out, n.Service)
+	}
+	if n.Service != "" && n.Domain != "" {
+		out = append(out, n.Service+"."+n.Domain)
+	}
+	return out
 }
 
 // DesiredFrom converts a desired-state document. A nil document means none
@@ -75,9 +122,16 @@ func DesiredFrom(ds *agentv1.DesiredState) Desired {
 		Generation: ds.GetGeneration(),
 		Routes:     ds.GetRoutes(),
 		ACMEEmail:  ds.GetProxy().GetAcmeEmail(),
+		Mesh:       ds.GetMesh(),
 	}
 	for _, w := range ds.GetWorkloads() {
 		d.Workloads = append(d.Workloads, workload.FromProto(w))
+		if w.GetService() != "" || w.GetNetwork() != "" {
+			if d.Names == nil {
+				d.Names = map[string]WorkloadNames{}
+			}
+			d.Names[w.GetName()] = WorkloadNames{Service: w.GetService(), Domain: w.GetDomain(), Network: w.GetNetwork()}
+		}
 		if w.GetDeploy() != 0 {
 			if d.Deploys == nil {
 				d.Deploys = map[string]uint64{}
@@ -101,8 +155,11 @@ type Workloads struct {
 	// Desired returns the current desired state.
 	Desired func() Desired
 	// Network, if set, is the Docker network every workload joins under its
-	// name, so the edge proxy can reach it.
+	// name, so the edge proxy can reach it, when it has no mesh network.
 	Network string
+	// Unprotected makes mesh networks reachable from other nodes by Docker's
+	// own rules (Docker 28 and later), leaving the firewall to the mesh.
+	Unprotected bool
 	// OnStatus, if set, receives the status after every pass.
 	OnStatus func(*agentv1.ReportStatusRequest)
 	Log      *slog.Logger
@@ -129,6 +186,11 @@ type Workloads struct {
 	failed map[string]failure
 	// discard is the desired state's Discard, for the containers it creates.
 	discard map[string]bool
+	// names and mesh are the desired state's, for the containers it creates.
+	names map[string]WorkloadNames
+	mesh  *agentv1.Mesh
+	// addresses caches serving containers' mesh addresses by container name.
+	addresses map[string]string
 	// captured holds the output of a container that failed its rollout,
 	// read before it was removed, until the failure is recorded.
 	captured map[string]string
@@ -191,6 +253,8 @@ func (w *Workloads) Reconcile(ctx context.Context) error {
 	}
 	w.mu.Lock()
 	w.discard = desired.Discard
+	w.names = desired.Names
+	w.mesh = desired.Mesh
 	w.mu.Unlock()
 
 	containers, err := w.Runtime.ListContainers(ctx, map[string]string{LabelManaged: "true", LabelNode: w.NodeID})
@@ -216,6 +280,17 @@ func (w *Workloads) Reconcile(ctx context.Context) error {
 			return err
 		}
 	}
+	// A workload whose network cannot be made fails; the others go on.
+	badNetwork := map[string]error{}
+	for _, n := range desired.Mesh.GetNetworks() {
+		err := w.Runtime.EnsureMeshNetwork(ctx, docker.NetworkSpec{
+			Name: n.GetName(), Subnet: n.GetSubnet(), Bridge: n.GetBridge(), Unprotected: w.Unprotected,
+			Labels: map[string]string{LabelManaged: "true", LabelNode: w.NodeID, LabelMesh: "true"},
+		})
+		if err != nil {
+			badNetwork[n.GetName()] = err
+		}
+	}
 	byWorkload := map[string][]docker.Container{}
 	for _, c := range containers {
 		name := c.Labels[LabelWorkload]
@@ -236,7 +311,14 @@ func (w *Workloads) Reconcile(ctx context.Context) error {
 	wanted := map[string]bool{}
 	for _, spec := range specs {
 		wanted[spec.Name] = true
-		st, err := w.reconcileOne(ctx, spec, desired.Deploys[spec.Name], routes[spec.Name], byWorkload[spec.Name])
+		var st *agentv1.WorkloadStatus
+		var err error
+		if nerr := badNetwork[desired.Names[spec.Name].Network]; nerr != nil {
+			st, err = &agentv1.WorkloadStatus{Name: spec.Name, SpecHash: spec.Hash()}, nerr
+		} else {
+			st, err = w.reconcileOne(ctx, spec, desired.Deploys[spec.Name], routes[spec.Name], byWorkload[spec.Name])
+		}
+		st.Address = w.address(ctx, spec.Name, desired.Names[spec.Name].Network)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("workload %s: %w", spec.Name, err))
 			if st.State == agentv1.WorkloadState_WORKLOAD_STATE_UNSPECIFIED {
@@ -292,9 +374,12 @@ func (w *Workloads) reconcileOne(ctx context.Context, spec workload.Spec, deploy
 		return st, fmt.Errorf("invalid spec, leaving containers as they are: %w", err)
 	}
 
+	// Off the mesh, containers made for it stay: they still serve, and the
+	// mesh may only be down for a moment.
+	nk := w.netKey(spec.Name)
 	var current, old []docker.Container
 	for _, c := range existing {
-		if c.Labels[LabelSpecHash] == hash {
+		if c.Labels[LabelSpecHash] == hash && (nk == "" || c.Labels[LabelNet] == nk) {
 			current = append(current, c)
 		} else {
 			old = append(old, c)
@@ -465,17 +550,90 @@ func (w *Workloads) removeDiscarded(ctx context.Context, wanted map[string]bool)
 	return nil
 }
 
-// joinNetwork attaches a container created before workloads joined the
-// network. It needs no restart.
+// network is the network a workload's containers join: its mesh network,
+// or the shared one without a mesh.
+func (w *Workloads) network(name string) (string, WorkloadNames) {
+	w.mu.Lock()
+	n := w.names[name]
+	w.mu.Unlock()
+	if n.Network != "" {
+		return n.Network, n
+	}
+	return w.Network, n
+}
+
+// netKey sums up the mesh settings a workload's containers are made with,
+// or is "" off the mesh.
+func (w *Workloads) netKey(name string) string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	n := w.names[name]
+	if n.Network == "" || w.mesh == nil {
+		return ""
+	}
+	return n.Network + "|" + w.mesh.GetNodeAddress() + "|" + n.Domain
+}
+
+// joinNetwork attaches a container to its network if it is not on it, such
+// as a mesh container to the shared network when the mesh is down. It needs
+// no restart.
 func (w *Workloads) joinNetwork(ctx context.Context, spec workload.Spec, c docker.Container) error {
-	if w.Network == "" || c.OnNetwork(w.Network) {
+	network, names := w.network(spec.Name)
+	if network == "" || c.OnNetwork(network) {
 		return nil
 	}
-	if err := w.Runtime.ConnectNetwork(ctx, w.Network, c.ID, []string{spec.Name}); err != nil {
+	if err := w.Runtime.ConnectNetwork(ctx, network, c.ID, names.Aliases(spec.Name)); err != nil {
 		return err
 	}
-	w.Log.Info("workload joined network", "workload", spec.Name, "network", w.Network)
+	w.Log.Info("workload joined network", "workload", spec.Name, "network", network)
 	return nil
+}
+
+// address is the mesh address of the container serving a workload, or "".
+func (w *Workloads) address(ctx context.Context, name, network string) string {
+	container := w.Serving(name)
+	if network == "" || container == "" {
+		return ""
+	}
+	key := container + "/" + network
+	w.mu.Lock()
+	ip, ok := w.addresses[key]
+	w.mu.Unlock()
+	if ok {
+		return ip
+	}
+	d, err := w.Runtime.InspectContainer(ctx, container)
+	if err != nil {
+		return ""
+	}
+	n, ok := d.NetworkSettings.Networks[network]
+	if !ok || n.IPAddress == "" {
+		return ""
+	}
+	w.mu.Lock()
+	if w.addresses == nil {
+		w.addresses = map[string]string{}
+	}
+	// Only serving containers are kept.
+	for k := range w.addresses {
+		if c, _, _ := strings.Cut(k, "/"); w.servingNameLocked(c) == "" {
+			delete(w.addresses, k)
+		}
+	}
+	w.addresses[key] = n.IPAddress
+	w.mu.Unlock()
+	return n.IPAddress
+}
+
+// servingNameLocked returns container if it serves some workload. w.mu is
+// held.
+func (w *Workloads) servingNameLocked(container string) string {
+	for _, c := range w.serving {
+		if c == container {
+			return c
+		}
+	}
+	return ""
 }
 
 func (w *Workloads) ensureImage(ctx context.Context, image string) error {
@@ -531,11 +689,21 @@ func (w *Workloads) containerConfig(spec workload.Spec, image, hash string) dock
 			NanoCPUs:      spec.CPUMillis * 1_000_000,
 		},
 	}
-	if w.Network != "" {
-		cfg.HostConfig.NetworkMode = w.Network
+	if network, names := w.network(spec.Name); network != "" {
+		cfg.HostConfig.NetworkMode = network
 		cfg.NetworkingConfig = &docker.NetworkingConfig{EndpointsConfig: map[string]docker.EndpointSettings{
-			w.Network: {Aliases: []string{spec.Name}},
+			network: {Aliases: names.Aliases(spec.Name)},
 		}}
+		// On the mesh, names of the environment's services on other nodes
+		// come from the agent's DNS server; the rest it forwards.
+		w.mu.Lock()
+		m := w.mesh
+		w.mu.Unlock()
+		if key := w.netKey(spec.Name); key != "" {
+			cfg.HostConfig.DNS = []string{m.GetNodeAddress()}
+			cfg.HostConfig.DNSSearch = []string{names.Domain}
+			cfg.Labels[LabelNet] = key
+		}
 	}
 	for k, v := range spec.Env {
 		cfg.Env = append(cfg.Env, k+"="+v)

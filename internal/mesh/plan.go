@@ -1,0 +1,98 @@
+package mesh
+
+import (
+	"fmt"
+	"net/netip"
+	"strconv"
+)
+
+// DefaultCIDR is the address range of the mesh, unless slipd is given
+// another with --mesh-cidr. It must not overlap any network the servers are
+// on. See docs/adr/0016-mesh.md.
+const DefaultCIDR = "10.240.0.0/12"
+
+// DefaultPort is the UDP port WireGuard listens on.
+const DefaultPort = 51820
+
+// Each node gets a /20 of the mesh, and each environment on a node a /26 of
+// that: 61 containers, counting a rollout's second one.
+const (
+	nodeBits = 20
+	envBits  = 26
+)
+
+// Plan divides the mesh into node blocks and environment subnets.
+type Plan struct {
+	prefix netip.Prefix
+}
+
+// NewPlan checks a mesh range: an IPv4 prefix big enough for two nodes.
+func NewPlan(cidr string) (Plan, error) {
+	p, err := netip.ParsePrefix(cidr)
+	if err != nil {
+		return Plan{}, fmt.Errorf("mesh range %q: %w", cidr, err)
+	}
+	if !p.Addr().Is4() || p.Bits() > nodeBits-1 {
+		return Plan{}, fmt.Errorf("mesh range %s must be an IPv4 range of /%d or larger", cidr, nodeBits-1)
+	}
+	return Plan{prefix: p.Masked()}, nil
+}
+
+// MustPlan is NewPlan for a range known to be valid.
+func MustPlan(cidr string) Plan {
+	p, err := NewPlan(cidr)
+	if err != nil {
+		panic(err)
+	}
+	return p
+}
+
+// CIDR is the whole mesh.
+func (p Plan) CIDR() string { return p.prefix.String() }
+
+// MaxNodes is how many node blocks the mesh has.
+func (p Plan) MaxNodes() int { return 1 << (nodeBits - p.prefix.Bits()) }
+
+// Slots is the number of subnets in a node block, slot 0 being the node's
+// own.
+const Slots = 1 << (envBits - nodeBits)
+
+func (p Plan) offset(index, slot int) netip.Addr {
+	n := uint32(index)<<(32-nodeBits) | uint32(slot)<<(32-envBits)
+	b := p.prefix.Addr().As4()
+	base := uint32(b[0])<<24 | uint32(b[1])<<16 | uint32(b[2])<<8 | uint32(b[3])
+	v := base + n
+	return netip.AddrFrom4([4]byte{byte(v >> 24), byte(v >> 16), byte(v >> 8), byte(v)})
+}
+
+// NodeCIDR is node block index.
+func (p Plan) NodeCIDR(index int) string {
+	return netip.PrefixFrom(p.offset(index, 0), nodeBits).String()
+}
+
+// NodeAddress is the node's own address in its block.
+func (p Plan) NodeAddress(index int) string {
+	return p.offset(index, 0).Next().String()
+}
+
+// Subnet is an environment's subnet on a node.
+func (p Plan) Subnet(index, slot int) string {
+	return netip.PrefixFrom(p.offset(index, slot), envBits).String()
+}
+
+// Bridge names the Linux bridge of a slot's network; interface names have
+// at most 15 characters.
+func Bridge(slot int) string { return "slw" + strconv.Itoa(slot) }
+
+// Interface is the WireGuard interface's name.
+const Interface = "slw-mesh"
+
+// NetworkName names the Docker network of an environment on a node. The dot
+// cannot be in a project or environment name, so no two environments share
+// one.
+func NetworkName(project, env string) string {
+	if env == "" || env == "production" {
+		return "slipway-" + project
+	}
+	return "slipway-" + project + "." + env
+}
