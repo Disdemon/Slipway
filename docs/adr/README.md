@@ -20,6 +20,7 @@ later record supersedes an earlier one instead.
 | [012](0012-databases.md) | Databases and backups | Accepted |
 | [013](0013-ai-diagnosis.md) | Read-only AI diagnosis | Accepted |
 | [014](0014-observability.md) | Metrics, log search and alerts | Accepted |
+| [015](0015-install.md) | Install and first run | Accepted |
 
 ## Template
 

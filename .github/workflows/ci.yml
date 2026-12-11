@@ -59,3 +59,39 @@ jobs:
           cache-dependency-path: web/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
+
+  shell:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: shellcheck deploy/*.sh
+
+  # Runs the installer for real on a fresh runner: Postgres container, systemd
+  # units, the dashboard through the edge proxy, setup, a deploy and an
+  # upgrade. See deploy/test-install.sh.
+  install:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build the dashboard
+        working-directory: web
+        run: pnpm install --frozen-lockfile && pnpm build
+      - name: Build the binaries
+        run: |
+          mkdir -p dist
+          for c in slipd slip-agent slip; do
+            CGO_ENABLED=0 go build -o "dist/$c-linux-amd64" "./cmd/$c"
+          done
+      - name: Install and use Slipway
+        run: sudo deploy/test-install.sh dist

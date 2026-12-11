@@ -79,6 +79,19 @@ func NewCA(now time.Time) (*CA, error) {
 	return &CA{Cert: cert, key: key}, nil
 }
 
+// LoadCA loads the CA from dir, which must have one.
+func LoadCA(dir string) (*CA, error) {
+	certPEM, err := os.ReadFile(filepath.Join(dir, caCertFile))
+	if err != nil {
+		return nil, err
+	}
+	keyPEM, err := os.ReadFile(filepath.Join(dir, caKeyFile))
+	if err != nil {
+		return nil, err
+	}
+	return parseCA(certPEM, keyPEM)
+}
+
 // LoadOrCreateCA loads the CA from dir, or creates and saves one if dir has
 // none. The key file is written readable only by its owner.
 func LoadOrCreateCA(dir string, now time.Time) (*CA, error) {

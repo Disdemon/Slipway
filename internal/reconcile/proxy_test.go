@@ -243,3 +243,27 @@ func TestProxyRoutesOnlyToServingContainers(t *testing.T) {
 		t.Fatalf("route does not dial the serving container:\n%s", h.loader.last())
 	}
 }
+
+func TestProxyServesDashboard(t *testing.T) {
+	h := newProxyHarness(t)
+	sock := filepath.Join(t.TempDir(), "run", "slipd.sock")
+	h.p.Dashboard = &DashboardRoute{Domain: "slip.example.com", Socket: sock}
+	h.route("www.example.com", "SLIP.example.com") // a service cannot take the dashboard's domain
+	if err := h.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	cfg := h.rt.containers["c01"].cfg
+	if m := cfg.HostConfig.Mounts; len(m) != 3 || m[2].Source != filepath.Dir(sock) || m[2].Target != "/run/slipd" {
+		t.Fatalf("mounts = %+v", m)
+	}
+	if fi, err := os.Stat(filepath.Dir(sock)); err != nil || !fi.IsDir() {
+		t.Fatalf("socket directory not made: %v", err)
+	}
+	conf := h.loader.last()
+	if !strings.Contains(conf, `"dial": "unix//run/slipd/slipd.sock"`) || !strings.Contains(conf, `"slip.example.com"`) {
+		t.Fatalf("config:\n%s", conf)
+	}
+	if strings.Contains(conf, "SLIP.example.com") {
+		t.Fatalf("a service took the dashboard's domain:\n%s", conf)
+	}
+}

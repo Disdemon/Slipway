@@ -14,6 +14,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -34,7 +35,7 @@ const usage = `slip-agent runs on each server and keeps it in step with slipd.
 
 Usage:
   slip-agent join --server <host:port> --token <token> [--data-dir <dir>]
-  slip-agent run [--data-dir <dir>] [--interval 10s]
+  slip-agent run [--data-dir <dir>] [--interval 10s] [--dashboard-domain <domain>]
   slip-agent version
 `
 
@@ -103,6 +104,10 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 	interval := fs.Duration("interval", reconcile.DefaultInterval, "time between reconcile passes")
 	proxyImage := fs.String("proxy-image", reconcile.DefaultProxyImage, "image of the Caddy edge proxy")
 	buildkitImage := fs.String("buildkit-image", build.DefaultImage, "image of the BuildKit daemon, on builders")
+	dashDomain := fs.String("dashboard-domain", os.Getenv("SLIP_AGENT_DASHBOARD_DOMAIN"),
+		"on the control plane's own server: serve slipd's dashboard at this domain through the edge proxy (env SLIP_AGENT_DASHBOARD_DOMAIN)")
+	dashSocket := fs.String("dashboard-socket", envOr("SLIP_AGENT_DASHBOARD_SOCKET", "/var/lib/slipd/run/slipd.sock"),
+		"slipd's Unix socket, from slipd --socket (env SLIP_AGENT_DASHBOARD_SOCKET)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -143,6 +148,7 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		Dir:         filepath.Join(*dataDir, "proxy"),
 		Image:       *proxyImage,
 		Serving:     workloads.Serving,
+		Dashboard:   dashboardRoute(*dashDomain, *dashSocket),
 		OnStatus:    status.setProxy,
 		Log:         logger,
 		PullTimeout: 15 * time.Minute,
@@ -291,4 +297,20 @@ func defaultDataDir() string {
 		return filepath.Join(dir, "slipway", "agent")
 	}
 	return "slip-agent-data"
+}
+
+// dashboardRoute is the proxy's route to slipd, on the control plane's own
+// server, or nil elsewhere.
+func dashboardRoute(domain, socket string) *reconcile.DashboardRoute {
+	if domain == "" {
+		return nil
+	}
+	return &reconcile.DashboardRoute{Domain: strings.ToLower(strings.TrimSpace(domain)), Socket: socket}
+}
+
+func envOr(key, fallback string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return fallback
 }

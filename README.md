@@ -20,6 +20,23 @@ controls you set.
 - **An assistant you can trust with production.** Typed tools in risk tiers,
   a policy engine, plan → approve → act → verify, a full audit log and undo.
 
+## Install
+
+On a fresh Ubuntu 22.04/24.04 or Debian 12 server (amd64 or arm64), with a
+DNS name pointing at it:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Disdemon/Slipway/main/deploy/install.sh | sudo sh -s -- --domain slip.example.com --email you@example.com
+```
+
+It installs Docker if needed, runs Postgres in a container and slipd and
+slip-agent under systemd, and serves the dashboard at `https://slip.example.com`
+through the server's own edge proxy. It ends by printing a setup code: open the
+dashboard and enter it to make the owner account. Without `--domain` the
+dashboard is at `<server-ip>.sslip.io`. To add a server, run `slip token create`
+and paste the command it prints on the new server. Run the installer again to
+upgrade. See [ADR-015](docs/adr/0015-install.md).
+
 ## Components
 
 | Path | What it is |

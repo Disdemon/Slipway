@@ -1,0 +1,420 @@
+#!/bin/sh
+# Slipway installer for Ubuntu 22.04/24.04 and Debian 12, amd64 and arm64.
+# See docs/adr/0015-install.md.
+#
+# Control plane (the first server; it runs apps too):
+#   curl -fsSL https://raw.githubusercontent.com/Disdemon/Slipway/main/deploy/install.sh | sudo sh -s -- --domain slip.example.com
+#
+# Another server, with the command `slip token create` prints:
+#   curl -fsSL .../install.sh | sudo sh -s -- join --server slip.example.com:7443 --token sj1....
+#
+# Upgrade: run the same command again. Settings and data are kept.
+set -eu
+
+REPO="Disdemon/Slipway"
+VERSION="latest"
+MODE="control-plane"
+DOMAIN=""
+EMAIL=""
+SERVER=""
+TOKEN=""
+BINARIES="" # a folder of already-built binaries, instead of downloading (tests)
+
+PG_IMAGE="postgres:17"
+PG_CONTAINER="slipway-postgres"
+PG_PORT="5439"
+ETC="/etc/slipway"
+SLIPD_DATA="/var/lib/slipd"
+AGENT_DATA="/var/lib/slip-agent"
+SOCKET="$SLIPD_DATA/run/slipd.sock"
+BIN="/usr/local/bin"
+UNITS="/etc/systemd/system"
+
+say() { printf '%s\n' "$*"; }
+step() { printf '\n==> %s\n' "$*"; }
+warn() { printf 'warning: %s\n' "$*" >&2; }
+die() {
+	printf '\nslipway install: %s\n' "$*" >&2
+	exit 1
+}
+
+usage() {
+	cat <<'EOF'
+Install Slipway on this server.
+
+  install.sh [--domain NAME] [--email ADDRESS] [--version vX.Y.Z]
+      Install the control plane (slipd), and join this server to it so it
+      runs apps too. The dashboard is served at https://NAME; without
+      --domain, at <this server's IP>.sslip.io.
+
+  install.sh join --server HOST:7443 --token TOKEN [--version vX.Y.Z]
+      Install slip-agent and join this server to a control plane.
+
+Run it again to upgrade. --email is given to Let's Encrypt.
+EOF
+}
+
+# ---- arguments ----
+
+need_value() {
+	[ $# -ge 2 ] && [ -n "$2" ] || die "$1 needs a value"
+}
+
+while [ $# -gt 0 ]; do
+	case "$1" in
+	join) MODE="join" ;;
+	--domain) need_value "$@"; DOMAIN="$2"; shift ;;
+	--email) need_value "$@"; EMAIL="$2"; shift ;;
+	--server) need_value "$@"; SERVER="$2"; shift ;;
+	--token) need_value "$@"; TOKEN="$2"; shift ;;
+	--version) need_value "$@"; VERSION="$2"; shift ;;
+	--binaries) need_value "$@"; BINARIES="$2"; shift ;;
+	-h | --help) usage; exit 0 ;;
+	*) usage >&2; die "unknown argument: $1" ;;
+	esac
+	shift
+done
+
+# ---- checks ----
+
+preflight() {
+	[ "$(id -u)" = 0 ] || die "run this as root, for example with sudo"
+	command -v systemctl >/dev/null 2>&1 || die "this server has no systemd"
+	[ -r /etc/os-release ] || die "cannot tell which Linux this is (no /etc/os-release)"
+	# In a subshell: os-release sets VERSION, which is also ours.
+	OS_ID="$(os_release ID)"
+	OS_CODENAME="$(os_release VERSION_CODENAME)"
+	OS_NAME="$(os_release PRETTY_NAME)"
+	case "$OS_ID:$(os_release VERSION_ID)" in
+	ubuntu:22.04 | ubuntu:24.04 | debian:12) ;;
+	*)
+		if [ -z "${SLIPWAY_ANY_OS:-}" ]; then
+			die "Slipway supports Ubuntu 22.04 and 24.04 and Debian 12; this is ${OS_NAME:-unknown}. Set SLIPWAY_ANY_OS=1 to try anyway."
+		fi
+		warn "${OS_NAME:-this Linux} is not supported; going on because SLIPWAY_ANY_OS is set"
+		;;
+	esac
+	case "$(uname -m)" in
+	x86_64 | amd64) ARCH="amd64" ;;
+	aarch64 | arm64) ARCH="arm64" ;;
+	*) die "Slipway runs on amd64 and arm64; this server is $(uname -m)" ;;
+	esac
+	case "$DOMAIN" in
+	*[!A-Za-z0-9.-]* | .* | *. ) die "--domain $DOMAIN is not a host name" ;;
+	esac
+	if [ "$MODE" = "join" ] && [ ! -f "$AGENT_DATA/node.json" ]; then
+		[ -n "$SERVER" ] && [ -n "$TOKEN" ] || die "join needs --server and --token; run slip token create to get them"
+	fi
+}
+
+# os_release prints one field of /etc/os-release.
+os_release() {
+	# shellcheck disable=SC1091
+	(. /etc/os-release && eval "printf '%s' \"\${$1:-}\"")
+}
+
+APT_UPDATED=""
+apt_install() {
+	if [ -z "$APT_UPDATED" ]; then
+		DEBIAN_FRONTEND=noninteractive apt-get update -q >/dev/null
+		APT_UPDATED=1
+	fi
+	DEBIAN_FRONTEND=noninteractive apt-get install -y -q "$@" >/dev/null
+}
+
+# ports_free fails if one of the ports is in use by something other than
+# Slipway's own containers.
+ports_free() {
+	command -v ss >/dev/null 2>&1 || return 0
+	for p in "$@"; do
+		if ss -Hltn "sport = :$p" 2>/dev/null | grep -q .; then
+			die "port $p is in use. Slipway's edge proxy needs 80 and 443, and slipd needs 7443: stop what uses it (ss -ltnp 'sport = :$p' shows what) and run this again"
+		fi
+	done
+}
+
+# ---- Docker ----
+
+install_docker() {
+	if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+		say "Docker $(docker version --format '{{.Server.Version}}' 2>/dev/null || echo '') is already installed."
+		return
+	fi
+	step "Installing Docker"
+	apt_install ca-certificates curl
+	install -m 0755 -d /etc/apt/keyrings
+	curl -fsSL "https://download.docker.com/linux/$OS_ID/gpg" -o /etc/apt/keyrings/docker.asc
+	chmod a+r /etc/apt/keyrings/docker.asc
+	printf 'deb [arch=%s signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/%s %s stable\n' \
+		"$(dpkg --print-architecture)" "$OS_ID" "$OS_CODENAME" >/etc/apt/sources.list.d/docker.list
+	APT_UPDATED=""
+	apt_install docker-ce docker-ce-cli containerd.io
+	systemctl enable --now docker >/dev/null 2>&1
+	docker info >/dev/null 2>&1 || die "Docker was installed but does not answer; see: journalctl -u docker"
+}
+
+# ---- Slipway's binaries ----
+
+TMP=""
+cleanup() { [ -z "$TMP" ] || rm -rf "$TMP"; }
+trap cleanup EXIT
+
+# fetch installs the named binaries into $BIN, checked against the release's
+# SHA256SUMS.
+fetch() {
+	command -v curl >/dev/null 2>&1 || apt_install curl ca-certificates
+	TMP="$(mktemp -d)"
+	if [ -n "$BINARIES" ]; then
+		step "Installing $* from $BINARIES"
+		for name in "$@"; do
+			cp "$BINARIES/$name-linux-$ARCH" "$TMP/$name"
+		done
+	else
+		if [ "$VERSION" = "latest" ]; then
+			base="https://github.com/$REPO/releases/latest/download"
+		else
+			base="https://github.com/$REPO/releases/download/$VERSION"
+		fi
+		step "Downloading $* ($VERSION, linux/$ARCH)"
+		curl -fsSL -o "$TMP/SHA256SUMS" "$base/SHA256SUMS" ||
+			die "could not download $base/SHA256SUMS. Has Slipway $VERSION been released?"
+		for name in "$@"; do
+			file="$name-linux-$ARCH"
+			curl -fsSL -o "$TMP/$file" "$base/$file" || die "could not download $base/$file"
+			(cd "$TMP" && grep "  $file\$" SHA256SUMS | sha256sum -c --quiet - >/dev/null 2>&1) ||
+				die "$file does not match the release's checksum; not installing it"
+			mv "$TMP/$file" "$TMP/$name"
+		done
+	fi
+	for name in "$@"; do
+		install -m 0755 "$TMP/$name" "$BIN/$name"
+	done
+	say "Installed $("$BIN/$1" -version 2>/dev/null || "$BIN/$1" version 2>/dev/null || echo "$1")."
+}
+
+# ---- settings ----
+
+secret() { od -An -N24 -tx1 /dev/urandom | tr -d ' \n'; }
+
+public_ip() {
+	ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -n 1
+}
+
+pick_domain() {
+	[ -z "$DOMAIN" ] || return 0
+	addr="$(public_ip)"
+	case "$addr" in
+	"" | 10.* | 192.168.* | 127.* | 169.254.* | 172.1[6-9].* | 172.2[0-9].* | 172.3[01].* | 100.6[4-9].* | 100.[7-9][0-9].* | 100.1[01][0-9].* | 100.12[0-7].*)
+		die "this server's address is ${addr:-unknown}, which is not public, so <ip>.sslip.io cannot reach it. Point a DNS name at this server and pass --domain NAME"
+		;;
+	esac
+	DOMAIN="$(printf '%s' "$addr" | tr . -).sslip.io"
+	say "No --domain given: the dashboard will be at https://$DOMAIN"
+}
+
+write_settings() {
+	umask 077
+	mkdir -p "$ETC"
+	pg_password="$(secret)"
+	cat >"$ETC/postgres.env" <<EOF
+POSTGRES_USER=slipway
+POSTGRES_DB=slipway
+POSTGRES_PASSWORD=$pg_password
+EOF
+	cat >"$ETC/slipd.env" <<EOF
+# slipd's settings (slipd -help lists them). After a change: systemctl restart slipd
+SLIPD_DATABASE_URL=postgres://slipway:$pg_password@127.0.0.1:$PG_PORT/slipway?sslmode=disable
+SLIPD_DATA_DIR=$SLIPD_DATA
+SLIPD_ADDR=127.0.0.1:7070
+SLIPD_SOCKET=$SOCKET
+SLIPD_AGENT_ADDR=:7443
+SLIPD_ADVERTISE=$DOMAIN,localhost,127.0.0.1
+SLIPD_PUBLIC_URL=https://$DOMAIN
+SLIPD_ACME_EMAIL=$EMAIL
+EOF
+	cat >"$ETC/slip-agent.env" <<EOF
+# slip-agent's settings on the control plane's server. After a change: systemctl restart slip-agent
+SLIP_AGENT_DASHBOARD_DOMAIN=$DOMAIN
+SLIP_AGENT_DASHBOARD_SOCKET=$SOCKET
+EOF
+	umask 022
+}
+
+# setting reads one value from an env file.
+setting() { sed -n "s/^$2=//p" "$1" | tail -n 1; }
+
+# ---- services ----
+
+start_postgres() {
+	if docker inspect "$PG_CONTAINER" >/dev/null 2>&1; then
+		docker start "$PG_CONTAINER" >/dev/null
+	else
+		step "Starting Postgres for slipd"
+		docker run -d --name "$PG_CONTAINER" --restart unless-stopped \
+			--env-file "$ETC/postgres.env" \
+			-v slipway-postgres:/var/lib/postgresql/data \
+			-p "127.0.0.1:$PG_PORT:5432" \
+			"$PG_IMAGE" >/dev/null
+	fi
+	i=0
+	# Over TCP: during its first start Postgres listens only on its socket.
+	until docker exec "$PG_CONTAINER" pg_isready -q -h 127.0.0.1 -U slipway -d slipway >/dev/null 2>&1; do
+		i=$((i + 1))
+		[ "$i" -lt 90 ] || die "Postgres did not start; see: docker logs $PG_CONTAINER"
+		sleep 1
+	done
+}
+
+write_units() {
+	if [ "$MODE" = "control-plane" ]; then
+		cat >"$UNITS/slipd.service" <<EOF
+[Unit]
+Description=Slipway control plane (slipd)
+Documentation=https://github.com/$REPO
+After=network-online.target docker.service
+Wants=network-online.target docker.service
+
+[Service]
+EnvironmentFile=$ETC/slipd.env
+ExecStart=$BIN/slipd
+Restart=always
+RestartSec=3
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target
+EOF
+	fi
+	cat >"$UNITS/slip-agent.service" <<EOF
+[Unit]
+Description=Slipway node agent (slip-agent)
+Documentation=https://github.com/$REPO
+After=network-online.target docker.service
+Wants=network-online.target docker.service
+
+[Service]
+EnvironmentFile=-$ETC/slip-agent.env
+ExecStart=$BIN/slip-agent run --data-dir $AGENT_DATA
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+EOF
+	systemctl daemon-reload
+}
+
+# start enables a service and starts it, or restarts it to run new binaries.
+start() {
+	systemctl enable "$1" >/dev/null 2>&1
+	systemctl restart "$1"
+}
+
+wait_slipd() {
+	i=0
+	until curl -fsS -o /dev/null http://127.0.0.1:7070/healthz 2>/dev/null; do
+		i=$((i + 1))
+		[ "$i" -lt 60 ] || die "slipd did not start; see: journalctl -u slipd"
+		sleep 1
+	done
+}
+
+join_local() {
+	[ ! -f "$AGENT_DATA/node.json" ] || return 0
+	step "Joining this server to the control plane"
+	# shellcheck disable=SC1091
+	token="$(set -a && . "$ETC/slipd.env" && set +a && "$BIN/slipd" admin join-token)" ||
+		die "could not make a join token; see: journalctl -u slipd"
+	"$BIN/slip-agent" join --server 127.0.0.1:7443 --token "$token" --data-dir "$AGENT_DATA" >/dev/null
+}
+
+open_firewall() {
+	command -v ufw >/dev/null 2>&1 || return 0
+	ufw status 2>/dev/null | grep -q "Status: active" || return 0
+	for rule in "$@"; do
+		ufw allow "$rule" >/dev/null
+	done
+	say "Opened $* in ufw."
+}
+
+# wait_dashboard waits for the edge proxy to serve the dashboard over HTTPS,
+# which includes getting its certificate.
+wait_dashboard() {
+	insecure=""
+	case "$DOMAIN" in *.localhost) insecure="-k" ;; esac
+	i=0
+	# shellcheck disable=SC2086
+	until curl -fsS $insecure -o /dev/null --resolve "$DOMAIN:443:127.0.0.1" "https://$DOMAIN/healthz" 2>/dev/null; do
+		i=$((i + 1))
+		if [ "$i" -ge 120 ]; then
+			warn "https://$DOMAIN does not answer yet. Check that its DNS points at this server and ports 80 and 443 are open, then see: journalctl -u slip-agent"
+			return 0
+		fi
+		sleep 1
+	done
+}
+
+# ---- the two installs ----
+
+install_control_plane() {
+	upgrade=""
+	[ ! -f "$ETC/slipd.env" ] || upgrade=1
+	if [ -z "$upgrade" ]; then
+		ports_free 80 443 7443
+	fi
+	install_docker
+	fetch slipd slip-agent slip
+	if [ -z "$upgrade" ]; then
+		pick_domain
+		write_settings
+	else
+		DOMAIN="$(setting "$ETC/slip-agent.env" SLIP_AGENT_DASHBOARD_DOMAIN)"
+		say "Upgrading; keeping the settings in $ETC."
+	fi
+	start_postgres
+	write_units
+	step "Starting slipd"
+	start slipd
+	wait_slipd
+	join_local
+	start slip-agent
+	open_firewall 80/tcp 443/tcp 443/udp 7443/tcp
+	step "Waiting for https://$DOMAIN (the first certificate can take a minute)"
+	wait_dashboard
+
+	step "Slipway is running"
+	say "Dashboard:  https://$DOMAIN"
+	if [ -s "$SLIPD_DATA/setup-code" ]; then
+		say "Setup code: $(cat "$SLIPD_DATA/setup-code")"
+		say ""
+		say "Open the dashboard and enter the setup code to make the owner account."
+	fi
+	say "From your computer:  slip --server https://$DOMAIN login"
+	say "Add a server:        slip token create, then run what it prints there."
+}
+
+install_node() {
+	if [ ! -f "$AGENT_DATA/node.json" ]; then
+		ports_free 80 443
+	fi
+	install_docker
+	fetch slip-agent
+	write_units
+	if [ ! -f "$AGENT_DATA/node.json" ]; then
+		step "Joining $SERVER"
+		"$BIN/slip-agent" join --server "$SERVER" --token "$TOKEN" --data-dir "$AGENT_DATA"
+	else
+		say "Already joined; upgrading slip-agent."
+	fi
+	start slip-agent
+	open_firewall 80/tcp 443/tcp 443/udp
+	step "This server is part of the cluster"
+	say "It shows on the dashboard's Servers page, or with: slip nodes"
+}
+
+preflight
+if [ "$MODE" = "join" ]; then
+	install_node
+else
+	install_control_plane
+fi

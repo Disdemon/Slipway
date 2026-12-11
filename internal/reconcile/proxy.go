@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
@@ -35,6 +36,19 @@ const (
 
 // proxyMount is where the agent's proxy directory appears in the container.
 const proxyMount = "/run/slipway"
+
+// dashboardMount is where the directory of slipd's socket appears in the
+// container, on the control plane's own node.
+const dashboardMount = "/run/slipd"
+
+// DashboardRoute serves slipd's dashboard and API at a domain, through the
+// Unix socket slipd listens on (docs/adr/0015-install.md). Containers cannot
+// reach the socket: only the proxy has its directory mounted.
+type DashboardRoute struct {
+	Domain string
+	// Socket is the socket's path on the host.
+	Socket string
+}
 
 // ConfigLoader loads a Caddy configuration. *proxy.Admin implements it.
 type ConfigLoader interface {
@@ -63,6 +77,8 @@ type Proxy struct {
 	Serving func(workload string) string
 	// Admin loads configurations; by default the admin socket in Dir.
 	Admin ConfigLoader
+	// Dashboard, if set, routes a domain to slipd on this node.
+	Dashboard *DashboardRoute
 	// OnStatus, if set, receives the proxy's status after every pass.
 	OnStatus    func(*agentv1.ProxyStatus)
 	Log         *slog.Logger
@@ -124,8 +140,19 @@ func (p *Proxy) Reconcile(ctx context.Context) error {
 }
 
 func (p *Proxy) reconcile(ctx context.Context, desired Desired) (*agentv1.ProxyStatus, error) {
-	routes := make([]proxy.Route, 0, len(desired.Routes))
+	routes := make([]proxy.Route, 0, len(desired.Routes)+1)
+	if d := p.Dashboard; d != nil {
+		routes = append(routes, proxy.Route{Domain: d.Domain, Upstream: "unix/" + dashboardMount + "/" + filepath.Base(d.Socket)})
+		// The socket's directory must exist before Docker can mount it.
+		if err := os.MkdirAll(filepath.Dir(d.Socket), 0o700); err != nil {
+			return nil, err
+		}
+	}
 	for _, r := range desired.Routes {
+		// The dashboard's domain is never a service's.
+		if p.Dashboard != nil && strings.EqualFold(r.GetDomain(), p.Dashboard.Domain) {
+			continue
+		}
 		host := r.GetWorkload()
 		if p.Serving != nil {
 			// Only a container that passed its health check gets traffic.
@@ -304,6 +331,10 @@ func (p *Proxy) containerConfig() docker.ContainerConfig {
 			RestartPolicy: docker.RestartPolicy{Name: "unless-stopped"},
 			NetworkMode:   p.Network,
 		},
+	}
+	if p.Dashboard != nil {
+		cfg.HostConfig.Mounts = append(cfg.HostConfig.Mounts,
+			docker.Mount{Type: "bind", Source: filepath.Dir(p.Dashboard.Socket), Target: dashboardMount})
 	}
 	raw, _ := json.Marshal(cfg)
 	sum := sha256.Sum256(append([]byte("slipway.proxy.v1\n"), raw...))

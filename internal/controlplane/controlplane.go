@@ -25,6 +25,7 @@ import (
 	"github.com/Disdemon/Slipway/internal/jointoken"
 	"github.com/Disdemon/Slipway/internal/pki"
 	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/Slipway/internal/version"
 )
 
 const (
@@ -199,6 +200,19 @@ type IssuedToken struct {
 	ExpiresAt   time.Time `json:"expires_at"`
 	Uses        int       `json:"uses"`
 	JoinCommand string    `json:"join_command"`
+	// InstallCommand installs Docker and slip-agent on a fresh Ubuntu or
+	// Debian server and joins it (docs/adr/0015-install.md).
+	InstallCommand string `json:"install_command"`
+}
+
+// installScript is where servers get the installer: the one of this
+// release, or main's for a development build.
+func installScript() (url, versionFlag string) {
+	v := version.Version
+	if strings.HasPrefix(v, "v") && !strings.Contains(v, "-") {
+		return "https://raw.githubusercontent.com/Disdemon/Slipway/" + v + "/deploy/install.sh", " --version " + v
+	}
+	return "https://raw.githubusercontent.com/Disdemon/Slipway/main/deploy/install.sh", ""
 }
 
 // CreateJoinToken creates a join token that lasts ttl and can enroll uses
@@ -238,6 +252,10 @@ func (cp *ControlPlane) CreateJoinToken(ctx context.Context, ttl time.Duration, 
 		ExpiresAt:   stored.ExpiresAt,
 		Uses:        uses,
 		JoinCommand: fmt.Sprintf("slip-agent join --server %s --token %s", cp.agentEndpoint, tok.String()),
+		InstallCommand: func() string {
+			script, v := installScript()
+			return fmt.Sprintf("curl -fsSL %s | sudo sh -s -- join --server %s --token %s%s", script, cp.agentEndpoint, tok.String(), v)
+		}(),
 	}, nil
 }
 

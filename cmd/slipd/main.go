@@ -38,6 +38,7 @@ type config struct {
 	publicURL string
 	tlsCert   string
 	tlsKey    string
+	socket    string
 	db        dbConfig
 }
 
@@ -63,6 +64,7 @@ func main() {
 	flag.StringVar(&cfg.apiAddr, "addr", envOr("SLIPD_ADDR", "127.0.0.1:7070"), "address of the dashboard and HTTP API; beyond loopback, give it HTTPS with --tls-cert or a proxy (env SLIPD_ADDR)")
 	flag.StringVar(&cfg.tlsCert, "tls-cert", os.Getenv("SLIPD_TLS_CERT"), "certificate file (PEM) to serve the dashboard and API over HTTPS, with --tls-key (env SLIPD_TLS_CERT)")
 	flag.StringVar(&cfg.tlsKey, "tls-key", os.Getenv("SLIPD_TLS_KEY"), "private key file (PEM) for --tls-cert (env SLIPD_TLS_KEY)")
+	flag.StringVar(&cfg.socket, "socket", os.Getenv("SLIPD_SOCKET"), "also serve the dashboard and API on this Unix socket, for the node's edge proxy to reach (env SLIPD_SOCKET); see docs/adr/0015-install.md")
 	flag.StringVar(&cfg.agentAddr, "agent-addr", envOr("SLIPD_AGENT_ADDR", ":7443"), "address agents connect to (env SLIPD_AGENT_ADDR)")
 	flag.StringVar(&cfg.dataDir, "data-dir", envOr("SLIPD_DATA_DIR", defaultDataDir()), "directory for state, the cluster CA and signing keys (env SLIPD_DATA_DIR)")
 	flag.StringVar(&advertise, "advertise", os.Getenv("SLIPD_ADVERTISE"), "comma-separated host names or IPs agents use to reach slipd; the first goes into join commands (env SLIPD_ADVERTISE)")
@@ -156,18 +158,33 @@ func run(cfg config, logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	if err := writeSetupCode(cfg.dataDir, authn); err != nil {
+		return err
+	}
 	grpcSrv := cp.NewGRPCServer()
+	handler := api.NewHandler(cp, api.Options{Auth: authn, UI: webui.Handler(githubWeb), Log: logger})
 	httpSrv := &http.Server{
 		Addr:              cfg.apiAddr,
-		Handler:           api.NewHandler(cp, api.Options{Auth: authn, UI: webui.Handler(githubWeb), Log: logger}),
+		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
+	}
+	var sockSrv *http.Server
+	var sockLis net.Listener
+	if cfg.socket != "" {
+		if sockLis, err = listenSocket(cfg.socket); err != nil {
+			return err
+		}
+		sockSrv = &http.Server{Handler: api.BehindProxy(handler), ReadHeaderTimeout: 10 * time.Second}
 	}
 	if cfg.tlsCert == "" && !loopback(cfg.apiAddr) {
 		logger.Warn("the dashboard and API listen beyond loopback without HTTPS; passwords and tokens cross the network in the clear. "+
 			"Give slipd --tls-cert and --tls-key, or put a proxy that serves HTTPS in front of it", "addr", cfg.apiAddr)
 	}
 
-	errc := make(chan error, 3)
+	errc := make(chan error, 4)
+	if sockSrv != nil {
+		go func() { errc <- sockSrv.Serve(sockLis) }()
+	}
 	go cp.Run(ctx)
 	go func() { errc <- grpcSrv.Serve(agentLis) }()
 	go func() {
@@ -195,6 +212,7 @@ func run(cfg config, logger *slog.Logger) error {
 		"version", version.Version,
 		"api", cfg.apiAddr,
 		"agents", cfg.agentAddr,
+		"socket", cfg.socket,
 		"advertise", strings.Join(cfg.advertise, ","),
 		"data_dir", cfg.dataDir,
 		"ca_fingerprint", cp.CAFingerprint())
@@ -218,10 +236,57 @@ func run(cfg config, logger *slog.Logger) error {
 			runErr = err
 		}
 	}
+	if sockSrv != nil {
+		if err := sockSrv.Shutdown(shutdownCtx); err != nil && runErr == nil {
+			runErr = err
+		}
+	}
 	if errors.Is(runErr, http.ErrServerClosed) {
 		runErr = nil
 	}
 	return runErr
+}
+
+// listenSocket listens on a Unix socket only its owner can use, replacing a
+// socket a previous run left behind.
+func listenSocket(path string) (net.Listener, error) {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return nil, err
+	}
+	if fi, err := os.Lstat(path); err == nil {
+		if fi.Mode()&os.ModeSocket == 0 {
+			return nil, fmt.Errorf("socket: %s exists and is not a socket", path)
+		}
+		if err := os.Remove(path); err != nil {
+			return nil, err
+		}
+	}
+	lis, err := net.Listen("unix", path)
+	if err != nil {
+		return nil, fmt.Errorf("socket: %w", err)
+	}
+	if err := os.Chmod(path, 0o600); err != nil {
+		lis.Close()
+		return nil, err
+	}
+	return lis, nil
+}
+
+// setupCodeFile holds the first-account setup code while there is no
+// account, so the installer can show it (docs/adr/0015-install.md).
+const setupCodeFile = "setup-code"
+
+func writeSetupCode(dataDir string, authn *auth.Service) error {
+	path := filepath.Join(dataDir, setupCodeFile)
+	code := authn.SetupCode()
+	if code == "" {
+		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		return nil
+	}
+	authn.OnSetupDone = func() { _ = os.Remove(path) }
+	return os.WriteFile(path, []byte(code+"\n"), 0o600)
 }
 
 func defaultDataDir() string {
