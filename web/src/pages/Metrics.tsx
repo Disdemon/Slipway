@@ -94,6 +94,23 @@ export function ServiceMetricsTab({ s }: { s: Service }) {
   const c = useMemo(() => columns(m), [m])
   const limit = c.last?.memory_total || s.spec.memory_bytes || 0
   const restarts = c.last?.restarts ?? 0
+  // Restarts in the last 10 minutes of data, as the restart-loop alert counts
+  // them; a count that went down is a new container.
+  const recent = useMemo(() => {
+    const points = m?.points ?? []
+    const last = points[points.length - 1]
+    if (!last) return 0
+    const from = Date.parse(last.at) - 10 * 60_000
+    let n = 0
+    let prev: number | undefined
+    for (const p of points) {
+      if (Date.parse(p.at) < from) continue
+      const r = p.restarts ?? 0
+      if (prev !== undefined && r > prev) n += r - prev
+      prev = r
+    }
+    return n
+  }, [m])
   const step = m?.step_seconds ?? 60
   return (
     <div className="space-y-4 p-6">
@@ -116,7 +133,9 @@ export function ServiceMetricsTab({ s }: { s: Service }) {
             <h4 className="text-xs font-medium text-zinc-400">Restarts of the current container</h4>
             <div className="mt-2 text-2xl font-semibold tabular-nums text-zinc-100">{c.last ? restarts : '—'}</div>
             <p className="mt-1 text-xs text-zinc-500">
-              {restarts >= 3 ? 'It keeps restarting: see its logs, or ask for a diagnosis.' : 'Docker restarts a container that exits; a deploy starts a new one at 0.'}
+              {recent >= 3
+                ? `${recent} in the last 10 minutes: it keeps restarting. See its logs, or ask for a diagnosis.`
+                : 'Docker restarts a container that exits; a deploy starts a new one at 0.'}
             </p>
           </section>
         </div>

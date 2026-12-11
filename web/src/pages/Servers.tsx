@@ -17,7 +17,7 @@ export function Servers() {
       <h1 className="text-2xl font-semibold tracking-tight">Servers</h1>
       <p className="mt-1 text-sm text-zinc-400">Each server runs slip-agent, which keeps its services running even when the control plane is away.</p>
 
-      <div className="mt-8 grid gap-5 lg:grid-cols-2">
+      <div className="mt-8 grid items-start gap-5 lg:grid-cols-2">
         {nodes.map((n) => {
           const here = services.filter((s) => s.node_id === n.id)
           return (
