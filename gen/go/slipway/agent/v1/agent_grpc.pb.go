@@ -27,6 +27,7 @@ const (
 	AgentService_GetBackupURL_FullMethodName      = "/slipway.agent.v1.AgentService/GetBackupURL"
 	AgentService_WatchRequests_FullMethodName     = "/slipway.agent.v1.AgentService/WatchRequests"
 	AgentService_Reply_FullMethodName             = "/slipway.agent.v1.AgentService/Reply"
+	AgentService_ReportMetrics_FullMethodName     = "/slipway.agent.v1.AgentService/ReportMetrics"
 )
 
 // AgentServiceClient is the client API for AgentService service.
@@ -60,6 +61,9 @@ type AgentServiceClient interface {
 	WatchRequests(ctx context.Context, in *WatchRequestsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[WatchRequestsResponse], error)
 	// Reply answers a request from WatchRequests.
 	Reply(ctx context.Context, in *ReplyRequest, opts ...grpc.CallOption) (*ReplyResponse, error)
+	// ReportMetrics sends the node's and its workloads' usage, one sample a
+	// minute. See docs/adr/0014-observability.md.
+	ReportMetrics(ctx context.Context, in *ReportMetricsRequest, opts ...grpc.CallOption) (*ReportMetricsResponse, error)
 }
 
 type agentServiceClient struct {
@@ -168,6 +172,16 @@ func (c *agentServiceClient) Reply(ctx context.Context, in *ReplyRequest, opts .
 	return out, nil
 }
 
+func (c *agentServiceClient) ReportMetrics(ctx context.Context, in *ReportMetricsRequest, opts ...grpc.CallOption) (*ReportMetricsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ReportMetricsResponse)
+	err := c.cc.Invoke(ctx, AgentService_ReportMetrics_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // AgentServiceServer is the server API for AgentService service.
 // All implementations must embed UnimplementedAgentServiceServer
 // for forward compatibility.
@@ -199,6 +213,9 @@ type AgentServiceServer interface {
 	WatchRequests(*WatchRequestsRequest, grpc.ServerStreamingServer[WatchRequestsResponse]) error
 	// Reply answers a request from WatchRequests.
 	Reply(context.Context, *ReplyRequest) (*ReplyResponse, error)
+	// ReportMetrics sends the node's and its workloads' usage, one sample a
+	// minute. See docs/adr/0014-observability.md.
+	ReportMetrics(context.Context, *ReportMetricsRequest) (*ReportMetricsResponse, error)
 	mustEmbedUnimplementedAgentServiceServer()
 }
 
@@ -232,6 +249,9 @@ func (UnimplementedAgentServiceServer) WatchRequests(*WatchRequestsRequest, grpc
 }
 func (UnimplementedAgentServiceServer) Reply(context.Context, *ReplyRequest) (*ReplyResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method Reply not implemented")
+}
+func (UnimplementedAgentServiceServer) ReportMetrics(context.Context, *ReportMetricsRequest) (*ReportMetricsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ReportMetrics not implemented")
 }
 func (UnimplementedAgentServiceServer) mustEmbedUnimplementedAgentServiceServer() {}
 func (UnimplementedAgentServiceServer) testEmbeddedByValue()                      {}
@@ -384,6 +404,24 @@ func _AgentService_Reply_Handler(srv interface{}, ctx context.Context, dec func(
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AgentService_ReportMetrics_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ReportMetricsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentServiceServer).ReportMetrics(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AgentService_ReportMetrics_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentServiceServer).ReportMetrics(ctx, req.(*ReportMetricsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // AgentService_ServiceDesc is the grpc.ServiceDesc for AgentService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -414,6 +452,10 @@ var AgentService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Reply",
 			Handler:    _AgentService_Reply_Handler,
+		},
+		{
+			MethodName: "ReportMetrics",
+			Handler:    _AgentService_ReportMetrics_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

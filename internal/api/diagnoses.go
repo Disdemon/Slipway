@@ -3,6 +3,7 @@ package api
 import (
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/Disdemon/Slipway/internal/controlplane"
 	"github.com/Disdemon/Slipway/internal/state"
@@ -48,17 +49,28 @@ func (s *server) deleteAISettings(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// serviceLogs answers GET .../logs?lines=N&since=T&q=TEXT&search_lines=N.
 func (s *server) serviceLogs(w http.ResponseWriter, r *http.Request) {
-	lines := 200
-	if v := r.URL.Query().Get("lines"); v != "" {
-		n, err := strconv.Atoi(v)
-		if err != nil || n < 1 {
-			writeError(w, http.StatusBadRequest, "lines is a positive number")
+	q := controlplane.LogQuery{Lines: 200, Search: r.URL.Query().Get("q")}
+	for key, dst := range map[string]*int{"lines": &q.Lines, "search_lines": &q.SearchLines} {
+		if v := r.URL.Query().Get(key); v != "" {
+			n, err := strconv.Atoi(v)
+			if err != nil || n < 1 {
+				writeError(w, http.StatusBadRequest, key+" is a positive number")
+				return
+			}
+			*dst = n
+		}
+	}
+	if v := r.URL.Query().Get("since"); v != "" {
+		t, err := time.Parse(time.RFC3339Nano, v)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "since is an RFC 3339 time, such as 2026-12-11T10:00:00Z")
 			return
 		}
-		lines = n
+		q.Since = t
 	}
-	logs, err := s.cp.ServiceLogs(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"), lines)
+	logs, err := s.cp.ServiceLogs(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"), q)
 	if err != nil {
 		s.fail(w, err)
 		return

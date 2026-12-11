@@ -326,6 +326,38 @@ type Store interface {
 	// their prompts.
 	ListDiagnoses(ctx context.Context, project, env, name string, limit int) ([]Diagnosis, error)
 	GetDiagnosis(ctx context.Context, project, env, name string, number int) (Diagnosis, error)
+	// SaveMetrics stores a node's samples and its workloads'.
+	SaveMetrics(ctx context.Context, nodeID string, nodes []NodeSample, workloads []WorkloadSample) error
+	// NodeMetrics and WorkloadMetrics return points from a time on, one a
+	// step.
+	NodeMetrics(ctx context.Context, nodeID string, from time.Time, step time.Duration) ([]MetricPoint, error)
+	WorkloadMetrics(ctx context.Context, workload string, from time.Time, step time.Duration) ([]MetricPoint, error)
+	// RecentNodeSamples returns each node's newest sample since a time.
+	RecentNodeSamples(ctx context.Context, since time.Time) (map[string]NodeSample, error)
+	// RecentWorkloadSamples returns every workload sample since a time, by
+	// workload, oldest first.
+	RecentWorkloadSamples(ctx context.Context, since time.Time) ([]WorkloadSample, error)
+	// PruneMetrics deletes samples from before a time.
+	PruneMetrics(ctx context.Context, before time.Time) error
+	// CreateAlertChannel adds a channel; ErrConflict past MaxAlertChannels.
+	CreateAlertChannel(ctx context.Context, c AlertChannel, now time.Time) (AlertChannel, error)
+	ListAlertChannels(ctx context.Context) ([]AlertChannel, error)
+	DeleteAlertChannel(ctx context.Context, id string) error
+	// RecordAlertDelivery notes when a channel was last sent to, and the
+	// error if that failed.
+	RecordAlertDelivery(ctx context.Context, id string, at time.Time, sendErr string) error
+	// AlertRules returns the rules switched on or off; others are on.
+	AlertRules(ctx context.Context) (map[string]bool, error)
+	SetAlertRule(ctx context.Context, rule string, enabled bool) error
+	// FireAlert records that a rule's condition holds for a key, unless it
+	// already fires for it; created tells which.
+	FireAlert(ctx context.Context, a Alert, now time.Time) (alert Alert, created bool, err error)
+	// ResolveAlert records that a firing alert's condition ended.
+	ResolveAlert(ctx context.Context, id int64, now time.Time) (Alert, bool, error)
+	// ListAlerts returns firing alerts, then resolved ones, newest first.
+	ListAlerts(ctx context.Context, firingOnly bool, limit int) ([]Alert, error)
+	// PruneAlerts deletes alerts resolved before a time.
+	PruneAlerts(ctx context.Context, before time.Time) error
 	// BackupStorage returns where backups go, or ErrNotFound.
 	BackupStorage(ctx context.Context) (BackupStorage, error)
 	// SaveBackupStorage sets where backups go; an empty secret key keeps

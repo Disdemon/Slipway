@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 )
 
 func frame(stream byte, payload string) []byte {
@@ -159,7 +160,7 @@ func TestLogs(t *testing.T) {
 		_, _ = w.Write(frame(1, "2026-12-09T10:00:00Z listening on :8080\n"))
 		_, _ = w.Write(frame(2, "2026-12-09T10:00:01Z panic: no DATABASE_URL\n"))
 	})
-	logs, err := c.Logs(context.Background(), "web1", 50)
+	logs, err := c.Logs(context.Background(), "web1", LogOptions{Tail: 50})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -176,11 +177,23 @@ func TestLogsAreCapped(t *testing.T) {
 		}
 		_, _ = w.Write(frame(1, "the end\n"))
 	})
-	logs, err := c.Logs(context.Background(), "web1", 2000)
+	logs, err := c.Logs(context.Background(), "web1", LogOptions{Tail: 2000})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(logs) != maxLogBytes || !strings.HasSuffix(logs, "the end\n") {
 		t.Fatalf("len = %d, want the last %d bytes", len(logs), maxLogBytes)
+	}
+}
+
+func TestLogsSince(t *testing.T) {
+	c := fakeDaemon(t, func(w http.ResponseWriter, r *http.Request) {
+		if got := r.URL.Query().Get("since"); got != "1781006400.250000000" {
+			t.Errorf("since = %q", got)
+		}
+	})
+	since := time.Date(2026, 6, 9, 12, 0, 0, 250_000_000, time.UTC)
+	if _, err := c.Logs(context.Background(), "web1", LogOptions{Tail: 10, Since: since}); err != nil {
+		t.Fatal(err)
 	}
 }

@@ -18,6 +18,8 @@ import (
 type Info struct {
 	NCPU     int   `json:"NCPU"`
 	MemTotal int64 `json:"MemTotal"`
+	// DockerRootDir is where Docker keeps images, containers and volumes.
+	DockerRootDir string `json:"DockerRootDir"`
 }
 
 // Info returns the daemon's view of the machine.
@@ -245,15 +247,26 @@ func (c *Client) CopyFile(ctx context.Context, containerID, dir, name string, si
 	return nil
 }
 
+// LogOptions choose the output Logs returns.
+type LogOptions struct {
+	// Tail is how many lines from the end.
+	Tail int
+	// Since, if set, leaves out lines from before it.
+	Since time.Time
+}
+
 // Logs returns the last lines of a container's output, stdout and stderr
 // together, each line starting with its time. It works on stopped
 // containers too.
-func (c *Client) Logs(ctx context.Context, containerID string, lines int) (string, error) {
+func (c *Client) Logs(ctx context.Context, containerID string, opts LogOptions) (string, error) {
 	q := url.Values{
 		"stdout":     {"1"},
 		"stderr":     {"1"},
 		"timestamps": {"1"},
-		"tail":       {fmt.Sprint(lines)},
+		"tail":       {fmt.Sprint(opts.Tail)},
+	}
+	if !opts.Since.IsZero() {
+		q.Set("since", fmt.Sprintf("%d.%09d", opts.Since.Unix(), opts.Since.Nanosecond()))
 	}
 	req, err := c.newRequest(ctx, http.MethodGet, "/containers/"+url.PathEscape(containerID)+"/logs", q, nil)
 	if err != nil {

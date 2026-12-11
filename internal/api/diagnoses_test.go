@@ -35,11 +35,11 @@ func (f *fakeControlPlane) DeleteAISettings(context.Context) error {
 	return nil
 }
 
-func (f *fakeControlPlane) ServiceLogs(_ context.Context, project, env, name string, lines int) (controlplane.WorkloadLogs, error) {
+func (f *fakeControlPlane) ServiceLogs(_ context.Context, project, env, name string, q controlplane.LogQuery) (controlplane.WorkloadLogs, error) {
 	if name == "offline" {
 		return controlplane.WorkloadLogs{}, fmt.Errorf("%w: the service's node is not connected", controlplane.ErrUnavailable)
 	}
-	f.logLines = lines
+	f.logLines, f.logQuery = q.Lines, q
 	return controlplane.WorkloadLogs{Logs: "listening\n", ContainerState: "running", FailedDeploy: 3, FailedLogs: "panic\n"}, nil
 }
 

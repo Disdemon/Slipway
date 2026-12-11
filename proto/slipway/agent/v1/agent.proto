@@ -40,6 +40,10 @@ service AgentService {
 
   // Reply answers a request from WatchRequests.
   rpc Reply(ReplyRequest) returns (ReplyResponse);
+
+  // ReportMetrics sends the node's and its workloads' usage, one sample a
+  // minute. See docs/adr/0014-observability.md.
+  rpc ReportMetrics(ReportMetricsRequest) returns (ReportMetricsResponse);
 }
 
 message WatchRequestsRequest {}
@@ -55,8 +59,15 @@ message WatchRequestsResponse {
 // LogsRequest asks for the end of a workload's output.
 message LogsRequest {
   string workload = 1;
-  // Lines from the end; the node caps it.
+  // Lines from the end; the node caps it. With query, the most matches.
   uint32 lines = 2;
+  // Only lines after this time (RFC 3339, as the lines start), to follow
+  // the output.
+  string since = 3;
+  // Only lines that contain this text, ignoring case. The node searches the
+  // container's last search_lines lines.
+  string query = 4;
+  uint32 search_lines = 5;
 }
 
 message ReplyRequest {
@@ -80,6 +91,49 @@ message LogsReply {
 }
 
 message ReplyResponse {}
+
+message ReportMetricsRequest {
+  // Oldest first. A node that was cut off sends what it kept, up to an hour.
+  repeated MetricsSample samples = 1;
+}
+
+message ReportMetricsResponse {}
+
+// MetricsSample is the average over one minute.
+message MetricsSample {
+  // The start of the minute, in Unix seconds.
+  int64 time = 1;
+  NodeMetrics node = 2;
+  repeated WorkloadMetrics workloads = 3;
+}
+
+message NodeMetrics {
+  // Of all cores together: 100 is every core busy.
+  double cpu_percent = 1;
+  uint64 memory_used = 2;
+  uint64 memory_total = 3;
+  // Of the file system Docker keeps its data on.
+  uint64 disk_used = 4;
+  uint64 disk_total = 5;
+  // Bytes a second, over every interface but loopback and Docker's own.
+  uint64 net_rx = 6;
+  uint64 net_tx = 7;
+  uint32 cpus = 8;
+}
+
+message WorkloadMetrics {
+  string name = 1;
+  // Of one core: 200 is two cores busy.
+  double cpu_percent = 2;
+  uint64 memory_used = 3;
+  // The container's memory limit; 0 when it has none.
+  uint64 memory_limit = 4;
+  // Bytes a second.
+  uint64 net_rx = 5;
+  uint64 net_tx = 6;
+  // How often Docker has restarted the serving container.
+  uint32 restarts = 7;
+}
 
 // NodeInfo describes the machine an agent runs on.
 message NodeInfo {

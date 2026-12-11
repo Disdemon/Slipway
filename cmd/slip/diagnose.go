@@ -6,31 +6,60 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 )
+
+// withQuery adds q to a path that may already have a query.
+func withQuery(path string, q url.Values) string {
+	if len(q) == 0 {
+		return path
+	}
+	if strings.Contains(path, "?") {
+		return path + "&" + q.Encode()
+	}
+	return path + "?" + q.Encode()
+}
+
+type logsView struct {
+	Logs           string `json:"logs"`
+	ContainerState string `json:"container_state"`
+	FailedDeploy   int    `json:"failed_deploy"`
+	FailedLogs     string `json:"failed_logs"`
+}
+
+// followPolls stops slip logs --follow after this many polls; 0 means
+// never. Tests set it.
+var followPolls = 0
 
 // logsCommand prints the end of a service's output: slip logs.
 func logsCommand(c *client, args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("logs", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	scope := addScopeFlags(fs)
-	lines := fs.Int("lines", 200, "lines from the end, up to 1000")
+	lines := fs.Int("lines", 200, "lines from the end, up to 1000; with --grep, the most matches")
 	failed := fs.Bool("failed", false, "show the output of the last failed deploy's container instead")
+	follow := fs.Bool("follow", false, "keep printing new lines as they come")
+	fs.BoolVar(follow, "f", false, "short for --follow")
+	grep := fs.String("grep", "", "only lines containing this text, ignoring case")
+	searchLines := fs.Int("search-lines", 0, "with --grep, how many lines back to search (default 5000, up to 20000)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if fs.NArg() != 1 {
-		return errors.New("usage: slip logs [--project P] [--environment E] [--lines N] [--failed] <name>")
+		return errors.New("usage: slip logs [--project P] [--environment E] [--lines N] [--grep TEXT] [-f] [--failed] <name>")
 	}
 	ref := scope.ref(fs.Arg(0))
-	var logs struct {
-		Logs           string `json:"logs"`
-		ContainerState string `json:"container_state"`
-		FailedDeploy   int    `json:"failed_deploy"`
-		FailedLogs     string `json:"failed_logs"`
+	q := url.Values{"lines": {fmt.Sprint(*lines)}}
+	if *grep != "" {
+		q.Set("q", *grep)
+		if *searchLines > 0 {
+			q.Set("search_lines", fmt.Sprint(*searchLines))
+		}
 	}
-	if err := c.do(http.MethodGet, ref.path(fmt.Sprintf("/logs?lines=%d", *lines)), nil, &logs); err != nil {
+	var logs logsView
+	if err := c.do(http.MethodGet, withQuery(ref.path("/logs"), q), nil, &logs); err != nil {
 		return err
 	}
 	if *failed {
@@ -47,10 +76,45 @@ func logsCommand(c *client, args []string, stdout, stderr io.Writer) error {
 	} else {
 		fmt.Fprint(stdout, logs.Logs)
 	}
-	if logs.FailedDeploy > 0 {
+	if logs.FailedDeploy > 0 && !*follow {
 		fmt.Fprintf(stderr, "Deploy #%d failed; see its container's output with: slip logs --failed%s %s\n", logs.FailedDeploy, ref.flags(), ref.name)
 	}
+	if !*follow {
+		return nil
+	}
+	// Ask for what came after the last line seen, until interrupted.
+	last := lastStamp(logs.Logs)
+	if last == "" {
+		last = time.Now().UTC().Format(time.RFC3339Nano)
+	}
+	q.Set("lines", "1000")
+	for i := 0; followPolls == 0 || i < followPolls; i++ {
+		time.Sleep(pollInterval)
+		q.Set("since", last)
+		var more logsView
+		if err := c.do(http.MethodGet, withQuery(ref.path("/logs"), q), nil, &more); err != nil {
+			fmt.Fprintln(stderr, "slip:", err)
+			continue
+		}
+		fmt.Fprint(stdout, more.Logs)
+		if s := lastStamp(more.Logs); s != "" {
+			last = s
+		}
+	}
 	return nil
+}
+
+// lastStamp is the time the last line of logs starts with.
+func lastStamp(logs string) string {
+	logs = strings.TrimRight(logs, "\n")
+	if i := strings.LastIndexByte(logs, '\n'); i >= 0 {
+		logs = logs[i+1:]
+	}
+	stamp, _, _ := strings.Cut(logs, " ")
+	if _, err := time.Parse(time.RFC3339Nano, stamp); err != nil {
+		return ""
+	}
+	return stamp
 }
 
 type diagnosisView struct {

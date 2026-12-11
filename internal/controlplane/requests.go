@@ -153,8 +153,24 @@ type WorkloadLogs struct {
 	FailedLogs   string `json:"failed_logs,omitempty"`
 }
 
+// LogQuery chooses the output ServiceLogs returns.
+type LogQuery struct {
+	// Lines from the end; with Search, the most matches. 0 means 200.
+	Lines int
+	// Since, if set, leaves out lines up to and including that time, to
+	// follow the output.
+	Since time.Time
+	// Search, if set, keeps only lines containing it, ignoring case, from
+	// the last SearchLines lines (0: the node's default).
+	Search      string
+	SearchLines int
+}
+
+// MaxSearchLines caps how far back a search reads.
+const MaxSearchLines = 20_000
+
 // ServiceLogs asks a service's node for the end of its output.
-func (cp *ControlPlane) ServiceLogs(ctx context.Context, project, env, name string, lines int) (WorkloadLogs, error) {
+func (cp *ControlPlane) ServiceLogs(ctx context.Context, project, env, name string, q LogQuery) (WorkloadLogs, error) {
 	svc, err := cp.store.GetService(ctx, project, env, name)
 	if err != nil {
 		return WorkloadLogs{}, err
@@ -162,17 +178,24 @@ func (cp *ControlPlane) ServiceLogs(ctx context.Context, project, env, name stri
 	if svc.NodeID == "" {
 		return WorkloadLogs{}, &invalidArgError{errors.New("the service is not placed on a node yet")}
 	}
-	if lines <= 0 || lines > MaxLogLines {
-		lines = min(max(lines, 0), MaxLogLines)
-		if lines == 0 {
-			lines = 200
-		}
+	lines := min(max(q.Lines, 0), MaxLogLines)
+	if lines == 0 {
+		lines = 200
+	}
+	if len(q.Search) > 200 {
+		return WorkloadLogs{}, &invalidArgError{errors.New("search for at most 200 characters")}
+	}
+	req := &agentv1.LogsRequest{
+		Workload:    svc.WorkloadName(),
+		Lines:       uint32(lines),
+		Query:       q.Search,
+		SearchLines: uint32(min(max(q.SearchLines, 0), MaxSearchLines)),
+	}
+	if !q.Since.IsZero() {
+		req.Since = q.Since.UTC().Format(time.RFC3339Nano)
 	}
 	rep, err := cp.requests.ask(ctx, svc.NodeID, &agentv1.WatchRequestsResponse{
-		Request: &agentv1.WatchRequestsResponse_Logs{Logs: &agentv1.LogsRequest{
-			Workload: svc.WorkloadName(),
-			Lines:    uint32(lines),
-		}},
+		Request: &agentv1.WatchRequestsResponse_Logs{Logs: req},
 	})
 	if errors.Is(err, ErrNodeOffline) {
 		return WorkloadLogs{}, unavailableError{"the service's node is not connected"}

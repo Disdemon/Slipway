@@ -264,6 +264,18 @@ func (a *Agent) BuildSecrets(ctx context.Context, workload string, number uint64
 	return resp.GetGitToken(), nil
 }
 
+// SendMetrics sends metrics samples to the control plane.
+func (a *Agent) SendMetrics(ctx context.Context, req *agentv1.ReportMetricsRequest) error {
+	a.clientMu.Lock()
+	client := a.client
+	a.clientMu.Unlock()
+	if client == nil {
+		return ErrNotConnected
+	}
+	_, err := client.ReportMetrics(ctx, req)
+	return err
+}
+
 // BackupURL asks the control plane where a backup uploads to, or a restore
 // downloads from. The URL is never cached.
 func (a *Agent) BackupURL(ctx context.Context, workload string, number uint64) (string, error) {

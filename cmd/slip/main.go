@@ -55,7 +55,9 @@ Commands:
                                        Build a service from git and deploy it
   builds [--project P] [--log N] <name>
                                        Show a service's builds, or one build's log
-  logs [--project P] [--failed] <name> Show the end of a service's output
+  logs [--project P] [-f] [--grep T] <name>  Show a service's output; follow it or search it
+  metrics [--range 1h] <name>          A service's CPU, memory and network (--node ID for a server)
+  alerts                               Firing and recent alerts; rules and channels (slip alerts help)
   diagnose [--project P] <name>        Ask the AI why a deploy or build failed
   ai [set|rm]                          Show or set the AI provider and its key
   webhook [--project P] <name>         Show how to build on every git push
@@ -145,6 +147,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = logsCommand(c, args[1:], stdout, stderr)
 	case args[0] == "diagnose":
 		err = diagnoseCommand(c, args[1:], stdout, stderr)
+	case args[0] == "metrics":
+		err = metricsCommand(c, args[1:], stdout, stderr)
+	case args[0] == "alerts":
+		err = alertsCommand(c, args[1:], stdout, stderr)
 	case args[0] == "ai":
 		err = aiCommand(c, args[1:], stdout, stderr)
 	case args[0] == "db":

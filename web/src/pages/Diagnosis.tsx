@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode, type Ref } from 'react'
 import { api, type Diagnosis, type Service } from '../api'
 import { useResource } from '../live'
 import { Link } from '../router'
@@ -8,37 +8,96 @@ import { Button, Card, Confirm, ErrorNote, Field, Icon, Input, Pill, Status, Tim
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
-// LogsTab shows the end of a service's output, read from its node.
+// lastStamp is the timestamp the last line of logs starts with.
+function lastStamp(logs: string): string {
+  const lines = logs.trimEnd().split('\n')
+  const stamp = lines[lines.length - 1]?.split(' ', 1)[0] ?? ''
+  return /^\d{4}-\d\d-\d\dT/.test(stamp) ? stamp : ''
+}
+
+const MAX_SHOWN = 5000
+
+// LogsTab shows the end of a service's output, read from its node: follows
+// it by asking for the lines after the last one shown, and searches it.
 export function LogsTab({ s }: { s: Service }) {
   const { project, environment: env, name } = s
   const [lines, setLines] = useState(200)
   const [follow, setFollow] = useState(false)
+  const [draft, setDraft] = useState('')
+  const [query, setQuery] = useState('')
   const [nonce, setNonce] = useState(0)
-  const logs = useResource(() => api.logs(project, env, name, lines), [project, env, name, lines, nonce])
+  const logs = useResource(() => api.logs(project, env, name, { lines, q: query }), [project, env, name, lines, query, nonce])
+  // more holds lines that arrived while following, after logs.data.
+  const [more, setMore] = useState('')
+  const [followError, setFollowError] = useState('')
+  const box = useRef<HTMLPreElement>(null)
+  const base = logs.data?.logs ?? ''
+  useEffect(() => setMore(''), [base])
+  const text = base + more
+  const textRef = useRef(text)
+  textRef.current = text
+
   useEffect(() => {
     if (!follow) return
-    const t = window.setInterval(() => setNonce((n) => n + 1), 3000)
-    return () => window.clearInterval(t)
-  }, [follow])
+    let stopped = false
+    const poll = async () => {
+      const since = lastStamp(textRef.current) || new Date(Date.now() - 2000).toISOString()
+      try {
+        const r = await api.logs(project, env, name, { lines: 1000, since, q: query })
+        if (!stopped && r.logs) {
+          setMore((m) => {
+            const all = (m + r.logs).split('\n')
+            return all.length > MAX_SHOWN ? all.slice(-MAX_SHOWN).join('\n') : all.join('\n')
+          })
+        }
+        if (!stopped) setFollowError('')
+      } catch (e) {
+        if (!stopped) setFollowError(message(e))
+      }
+    }
+    const t = window.setInterval(poll, 2000)
+    return () => {
+      stopped = true
+      window.clearInterval(t)
+    }
+  }, [follow, project, env, name, query])
+
+  // Keep the newest line in view while following.
+  useEffect(() => {
+    if (follow && box.current) box.current.scrollTop = box.current.scrollHeight
+  }, [text, follow])
+
+  const search = (e: FormEvent) => {
+    e.preventDefault()
+    setQuery(draft.trim())
+  }
   const l = logs.data
   return (
     <div className="space-y-4 p-6">
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <h3 className="text-sm font-medium text-zinc-200">Output</h3>
         {l?.container_state && <Pill tone={l.container_state === 'running' ? 'ok' : 'warn'}>{l.container_state}</Pill>}
-        <div className="ml-auto flex items-center gap-1.5">
-          <select value={lines} onChange={(e) => setLines(Number(e.target.value))} aria-label="Lines"
-            className="h-7 rounded-lg border border-line bg-raised px-2 text-xs text-zinc-200 outline-none focus:border-accent">
-            {[100, 200, 500, 1000].map((n) => <option key={n} value={n}>Last {n} lines</option>)}
-          </select>
-          <Button size="sm" variant={follow ? 'accent' : 'secondary'} onClick={() => setFollow((f) => !f)} aria-pressed={follow}>
-            {follow ? 'Following' : 'Follow'}
-          </Button>
-          <Button size="sm" onClick={() => setNonce((n) => n + 1)} busy={logs.loading && !follow}><Icon name="refresh" className="size-3.5" /> Refresh</Button>
-        </div>
+        <form onSubmit={search} className="ml-auto flex items-center gap-1.5" role="search">
+          <div className="relative">
+            <Icon name="search" className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-zinc-500" />
+            <input value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={200} placeholder="Search output" aria-label="Search output"
+              className="h-7 w-48 rounded-lg border border-line bg-raised pl-7 pr-2 text-xs text-zinc-200 outline-none placeholder:text-zinc-600 focus:border-accent" />
+          </div>
+          {query && <Button size="sm" variant="ghost" type="button" onClick={() => { setDraft(''); setQuery('') }}>Clear</Button>}
+        </form>
+        <select value={lines} onChange={(e) => setLines(Number(e.target.value))} aria-label="Lines"
+          className="h-7 rounded-lg border border-line bg-raised px-2 text-xs text-zinc-200 outline-none focus:border-accent">
+          {[100, 200, 500, 1000].map((n) => <option key={n} value={n}>{query ? `Up to ${n} matches` : `Last ${n} lines`}</option>)}
+        </select>
+        <Button size="sm" variant={follow ? 'accent' : 'secondary'} onClick={() => setFollow((f) => !f)} aria-pressed={follow}>
+          {follow ? 'Following' : 'Follow'}
+        </Button>
+        <Button size="sm" onClick={() => setNonce((n) => n + 1)} busy={logs.loading && !follow}><Icon name="refresh" className="size-3.5" /> Refresh</Button>
       </div>
       {logs.error && <ErrorNote>{logs.error}</ErrorNote>}
-      {l && (l.container_state ? <LogBox text={l.logs} /> : (
+      {followError && <ErrorNote>Following stopped getting lines: {followError}</ErrorNote>}
+      {query && l && <p className="text-xs text-zinc-500">Lines containing “{query}” among the last 5,000, ignoring case.</p>}
+      {l && (l.container_state ? <LogBox text={text} mark={query} boxRef={box} /> : (
         <div className="rounded-xl border border-dashed border-line px-4 py-8 text-center text-sm text-zinc-500">The service has no container on its node.</div>
       ))}
       {l?.failed_deploy ? (
@@ -47,17 +106,32 @@ export function LogsTab({ s }: { s: Service }) {
           <LogBox text={l.failed_logs ?? ''} tone="bad" />
         </section>
       ) : null}
-      <p className="text-xs text-zinc-500">Read from the node when you open this tab; Slipway does not store logs yet.</p>
+      <p className="text-xs text-zinc-500">Read from the server when you open this tab. Slipway does not store logs: the container's own log is the record.</p>
     </div>
   )
 }
 
-function LogBox({ text, tone }: { text: string; tone?: 'bad' }) {
+function LogBox({ text, tone, mark, boxRef }: { text: string; tone?: 'bad'; mark?: string; boxRef?: Ref<HTMLPreElement> }) {
+  const body = text.trim() || (mark ? '(no matching lines)' : '(no output)')
   return (
-    <pre className={`max-h-[28rem] overflow-auto rounded-xl border bg-canvas p-3 font-mono text-[11.5px] leading-relaxed whitespace-pre-wrap break-all text-zinc-300 ${tone === 'bad' ? 'border-rose-900/70' : 'border-line'}`}>
-      {text.trim() || '(no output)'}
+    <pre ref={boxRef} className={`max-h-[28rem] overflow-auto rounded-xl border bg-canvas p-3 font-mono text-[11.5px] leading-relaxed whitespace-pre-wrap break-all text-zinc-300 ${tone === 'bad' ? 'border-rose-900/70' : 'border-line'}`}>
+      {mark ? highlight(body, mark) : body}
     </pre>
   )
+}
+
+// highlight marks each case-insensitive match of q in text.
+function highlight(text: string, q: string): ReactNode[] {
+  const out: ReactNode[] = []
+  const lower = text.toLowerCase()
+  const needle = q.toLowerCase()
+  let at = 0
+  for (let i = lower.indexOf(needle); i >= 0 && out.length < 4000; i = lower.indexOf(needle, i + needle.length)) {
+    out.push(text.slice(at, i), <mark key={i} className="rounded-sm bg-amber-400/25 text-amber-100">{text.slice(i, i + needle.length)}</mark>)
+    at = i + needle.length
+  }
+  out.push(text.slice(at))
+  return out
 }
 
 export type DiagnoseStart = { subject?: 'deploy' | 'build'; number?: number }

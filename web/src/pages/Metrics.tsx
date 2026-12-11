@@ -1,0 +1,154 @@
+import { useEffect, useMemo, useState } from 'react'
+import { api, type Metrics, type MetricsRange, type Service } from '../api'
+import { Meter, TimeChart, bytes, percent } from '../charts'
+import { useResource } from '../live'
+import { Button, ErrorNote } from '../ui'
+
+// Metrics (ADR-014): each server's agent sends one-minute averages, which
+// slipd keeps for 7 days.
+
+const RANGES: { id: MetricsRange; label: string }[] = [
+  { id: '1h', label: 'Last hour' },
+  { id: '6h', label: '6 hours' },
+  { id: '24h', label: '24 hours' },
+  { id: '7d', label: '7 days' },
+]
+
+const rate = (v: number) => `${bytes(v)}/s`
+
+// useMetrics fetches a range, and again every minute, when a new point lands.
+function useMetrics(load: (r: MetricsRange) => Promise<Metrics>, key: string) {
+  const [range, setRange] = useState<MetricsRange>('1h')
+  const [tick, setTick] = useState(0)
+  useEffect(() => {
+    const t = window.setInterval(() => setTick((n) => n + 1), 60_000)
+    return () => window.clearInterval(t)
+  }, [])
+  const res = useResource(() => load(range), [key, range, tick])
+  return { range, setRange, res }
+}
+
+function RangePicker({ value, onChange }: { value: MetricsRange; onChange: (r: MetricsRange) => void }) {
+  return (
+    <div role="radiogroup" aria-label="Time range" className="flex rounded-lg border border-line bg-canvas p-0.5">
+      {RANGES.map((r) => (
+        <button key={r.id} type="button" role="radio" aria-checked={value === r.id} onClick={() => onChange(r.id)}
+          className={`h-6 rounded-md px-2.5 text-xs transition-colors ${value === r.id ? 'bg-raised text-zinc-100' : 'text-zinc-500 hover:text-zinc-200'}`}>
+          {r.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function columns(m?: Metrics) {
+  const points = m?.points ?? []
+  return {
+    times: points.map((p) => Date.parse(p.at)),
+    cpu: points.map((p) => p.cpu),
+    mem: points.map((p) => p.memory_used),
+    rx: points.map((p) => p.net_rx),
+    tx: points.map((p) => p.net_tx),
+    last: points[points.length - 1],
+  }
+}
+
+function MetricsTable({ m, node }: { m: Metrics; node?: boolean }) {
+  const rows = [...m.points].reverse()
+  return (
+    <div className="max-h-80 overflow-auto rounded-xl border border-line">
+      <table className="w-full text-left text-xs tabular-nums">
+        <thead className="sticky top-0 bg-panel text-zinc-500">
+          <tr>
+            <th className="px-3 py-2 font-medium">Time</th>
+            <th className="px-3 py-2 text-right font-medium">CPU</th>
+            <th className="px-3 py-2 text-right font-medium">Memory</th>
+            <th className="px-3 py-2 text-right font-medium">Network in</th>
+            <th className="px-3 py-2 text-right font-medium">Network out</th>
+            {!node && <th className="px-3 py-2 text-right font-medium">Restarts</th>}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-line text-zinc-300">
+          {rows.map((p) => (
+            <tr key={p.at}>
+              <td className="px-3 py-1.5 text-zinc-400">{new Date(p.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</td>
+              <td className="px-3 py-1.5 text-right">{percent(p.cpu)}</td>
+              <td className="px-3 py-1.5 text-right">{bytes(p.memory_used)}</td>
+              <td className="px-3 py-1.5 text-right">{rate(p.net_rx)}</td>
+              <td className="px-3 py-1.5 text-right">{rate(p.net_tx)}</td>
+              {!node && <td className="px-3 py-1.5 text-right">{p.restarts ?? 0}</td>}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+// ServiceMetricsTab charts a service's container.
+export function ServiceMetricsTab({ s }: { s: Service }) {
+  const { project, environment: env, name } = s
+  const { range, setRange, res } = useMetrics((r) => api.serviceMetrics(project, env, name, r), `${project}/${env}/${name}`)
+  const [table, setTable] = useState(false)
+  const m = res.data
+  const c = useMemo(() => columns(m), [m])
+  const limit = c.last?.memory_total || s.spec.memory_bytes || 0
+  const restarts = c.last?.restarts ?? 0
+  const step = m?.step_seconds ?? 60
+  return (
+    <div className="space-y-4 p-6">
+      <div className="flex items-center gap-2">
+        <RangePicker value={range} onChange={setRange} />
+        <span className="text-xs text-zinc-500">{m && m.points.length > 0 && `${step / 60}-minute average${step > 60 ? 's' : ''}`}</span>
+        <Button size="sm" className="ml-auto" variant={table ? 'accent' : 'secondary'} aria-pressed={table} onClick={() => setTable((t) => !t)}>Table</Button>
+      </div>
+      {res.error && <ErrorNote>{res.error}</ErrorNote>}
+      {m && (table ? <MetricsTable m={m} /> : (
+        <div className="grid gap-3 xl:grid-cols-2">
+          <TimeChart title="CPU, share of one core" value={c.last && percent(c.last.cpu)} times={c.times} step={step}
+            series={[{ label: 'CPU', values: c.cpu }]} format={percent} minTop={10} loading={res.loading} />
+          <TimeChart title="Memory" value={c.last && bytes(c.last.memory_used)} times={c.times} step={step} binary
+            series={[{ label: 'Memory', values: c.mem }]} format={bytes} loading={res.loading}
+            reference={limit ? { value: limit, label: `limit ${bytes(limit)}` } : undefined} />
+          <TimeChart title="Network" times={c.times} step={step} binary
+            series={[{ label: 'In', values: c.rx }, { label: 'Out', values: c.tx }]} format={rate} loading={res.loading} />
+          <section className="rounded-xl border border-line bg-panel p-4">
+            <h4 className="text-xs font-medium text-zinc-400">Restarts of the current container</h4>
+            <div className="mt-2 text-2xl font-semibold tabular-nums text-zinc-100">{c.last ? restarts : '—'}</div>
+            <p className="mt-1 text-xs text-zinc-500">
+              {restarts >= 3 ? 'It keeps restarting: see its logs, or ask for a diagnosis.' : 'Docker restarts a container that exits; a deploy starts a new one at 0.'}
+            </p>
+          </section>
+        </div>
+      ))}
+      <p className="text-xs text-zinc-500">The server's agent samples every 10 seconds and sends one-minute averages. Slipway keeps 7 days.</p>
+    </div>
+  )
+}
+
+// NodeMetrics charts a server, below its card on the Servers page.
+export function NodeMetrics({ id }: { id: string }) {
+  const { range, setRange, res } = useMetrics((r) => api.nodeMetrics(id, r), id)
+  const m = res.data
+  const c = useMemo(() => columns(m), [m])
+  const step = m?.step_seconds ?? 60
+  const last = c.last
+  return (
+    <div className="space-y-3 border-t border-line px-5 py-4">
+      <RangePicker value={range} onChange={setRange} />
+      {res.error && <ErrorNote>{res.error}</ErrorNote>}
+      {m && (
+        <div className="grid gap-3">
+          <TimeChart title="CPU, all cores" value={last && percent(last.cpu)} times={c.times} step={step}
+            series={[{ label: 'CPU', values: c.cpu }]} format={percent} minTop={100} loading={res.loading} />
+          <TimeChart title="Memory" value={last && bytes(last.memory_used)} times={c.times} step={step} binary
+            series={[{ label: 'Memory', values: c.mem }]} format={bytes} loading={res.loading}
+            reference={last?.memory_total ? { value: last.memory_total, label: `total ${bytes(last.memory_total)}` } : undefined} />
+          <TimeChart title="Network" times={c.times} step={step} binary
+            series={[{ label: 'In', values: c.rx }, { label: 'Out', values: c.tx }]} format={rate} loading={res.loading} />
+          {last?.disk_total ? <Meter title="Disk (Docker's data)" used={last.disk_used ?? 0} total={last.disk_total} format={bytes} /> : null}
+        </div>
+      )}
+    </div>
+  )
+}

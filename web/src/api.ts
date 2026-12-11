@@ -184,6 +184,9 @@ const svc = (project: string, env: string, name: string, suffix = '') =>
   `${proj(project)}/services/${encodeURIComponent(name)}${suffix}` +
   (env && env !== PRODUCTION ? `?environment=${encodeURIComponent(env)}` : '')
 
+// withQuery adds params to a path that may already have a query.
+const withQuery = (path: string, params: URLSearchParams) => `${path}${path.includes('?') ? '&' : '?'}${params}`
+
 // EnvChange changes a service's variables: env replaces the plain ones, and
 // secrets sets those named, removing the ones set to null.
 // PutService creates or replaces a service: its spec, domains and source.
@@ -256,6 +259,46 @@ export type WorkloadLogs = {
   container_state?: string
   failed_deploy?: number
   failed_logs?: string
+}
+
+// Observability (ADR-014).
+export type MetricsRange = '1h' | '6h' | '24h' | '7d'
+export type MetricPoint = {
+  at: string
+  cpu: number
+  memory_used: number
+  memory_total?: number
+  disk_used?: number
+  disk_total?: number
+  net_rx: number
+  net_tx: number
+  restarts?: number
+}
+export type Metrics = { range: MetricsRange; step_seconds: number; points: MetricPoint[] }
+export type LogQuery = { lines?: number; since?: string; q?: string; searchLines?: number }
+export type Alert = {
+  id: number
+  rule: string
+  subject: string
+  project?: string
+  environment?: string
+  service?: string
+  node_id?: string
+  message: string
+  firing: boolean
+  started_at: string
+  resolved_at?: string
+}
+export type AlertRule = { id: string; name: string; description: string; enabled: boolean }
+export type AlertChannel = {
+  id: string
+  kind: 'discord' | 'webhook'
+  name: string
+  url: string
+  created_at: string
+  last_sent_at?: string
+  last_error?: string
+  secret?: string
 }
 
 export type EnvChange = { env?: Record<string, string>; secrets?: Record<string, string | null> }
@@ -354,10 +397,26 @@ export const api = {
   aiSettings: () => call<AISettings>('GET', '/api/v1/ai'),
   setAISettings: (a: AISettingsInput) => call<AISettings>('PUT', '/api/v1/ai', a),
   deleteAISettings: () => call<void>('DELETE', '/api/v1/ai'),
-  logs: (project: string, env: string, name: string, lines = 200) => {
-    const path = svc(project, env, name, '/logs')
-    return call<WorkloadLogs>('GET', `${path}${path.includes('?') ? '&' : '?'}lines=${lines}`)
+  logs: (project: string, env: string, name: string, q: LogQuery = {}) => {
+    const params = new URLSearchParams({ lines: String(q.lines ?? 200) })
+    if (q.since) params.set('since', q.since)
+    if (q.q) params.set('q', q.q)
+    if (q.q && q.searchLines) params.set('search_lines', String(q.searchLines))
+    return call<WorkloadLogs>('GET', withQuery(svc(project, env, name, '/logs'), params))
   },
+  serviceMetrics: (project: string, env: string, name: string, range: MetricsRange) =>
+    call<Metrics>('GET', withQuery(svc(project, env, name, '/metrics'), new URLSearchParams({ range }))),
+  nodeMetrics: (id: string, range: MetricsRange) =>
+    call<Metrics>('GET', `/api/v1/nodes/${encodeURIComponent(id)}/metrics?range=${range}`),
+  alerts: (firing = false) => call<{ alerts: Alert[] }>('GET', `/api/v1/alerts${firing ? '?firing=1' : ''}`).then((r) => r.alerts),
+  alertRules: () => call<{ rules: AlertRule[] }>('GET', '/api/v1/alert-rules').then((r) => r.rules),
+  setAlertRule: (id: string, enabled: boolean) =>
+    call<AlertRule>('PUT', `/api/v1/alert-rules/${encodeURIComponent(id)}`, { enabled }),
+  alertChannels: () => call<{ channels: AlertChannel[] }>('GET', '/api/v1/alert-channels').then((r) => r.channels),
+  addAlertChannel: (kind: AlertChannel['kind'], name: string, url: string) =>
+    call<AlertChannel>('POST', '/api/v1/alert-channels', { kind, name, url }),
+  deleteAlertChannel: (id: string) => call<void>('DELETE', `/api/v1/alert-channels/${encodeURIComponent(id)}`),
+  testAlertChannel: (id: string) => call<{ sent: boolean }>('POST', `/api/v1/alert-channels/${encodeURIComponent(id)}/test`),
   diagnoses: (project: string, env: string, name: string) =>
     call<{ diagnoses: Diagnosis[] }>('GET', svc(project, env, name, '/diagnoses')).then((r) => r.diagnoses),
   diagnosis: (project: string, env: string, name: string, n: number) =>
