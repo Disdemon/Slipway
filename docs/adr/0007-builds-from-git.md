@@ -21,7 +21,8 @@ choices made with the user for this slice:
   service. An optional GitHub token gives commit statuses and private
   repositories. A GitHub App comes later.
 - Only **Dockerfile** builds for now. Zero-config builds (detecting the
-  language) and Compose follow in their own changes.
+  language) and Compose follow in their own changes. Zero-config builds
+  came with [ADR-018](0018-zero-config-builds.md).
 
 ## Decision
 

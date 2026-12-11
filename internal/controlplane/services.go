@@ -121,6 +121,7 @@ func desiredState(node state.Node, services []state.Service, builds []state.Buil
 				Context:    b.Source.Context,
 				Image:      b.Image,
 				Private:    b.Private,
+				Builder:    b.Source.BuildWith(),
 			})
 		}
 	}

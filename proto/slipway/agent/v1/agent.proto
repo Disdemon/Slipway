@@ -334,6 +334,10 @@ message Build {
   // True when the repository needs a token; the agent fetches it with
   // GetBuildSecrets.
   bool private = 8;
+  // How to build: "dockerfile" builds the Dockerfile, "railpack" detects the
+  // language with Railpack, and empty uses the Dockerfile if the repository
+  // has one, Railpack if not.
+  string builder = 9;
 }
 
 // Route sends HTTPS traffic for one domain to a workload on the node.

@@ -74,6 +74,8 @@ type Runner struct {
 	// serves, or "". Each image built is pushed there, for other nodes to
 	// pull. See docs/adr/0017-registry.md.
 	Registry func() string
+	// Arch picks the Railpack CLI to download; empty means this machine's.
+	Arch string
 	// OnStatus receives the status of every build in the desired state
 	// whenever one changes.
 	OnStatus func([]*agentv1.BuildStatus)
@@ -348,6 +350,18 @@ func (r *Runner) build(ctx context.Context, settings *agentv1.BuilderSettings, j
 	if token != "" {
 		env = []string{tokenEnv + "=" + token}
 	}
+	if builderFor(job) != BuilderDockerfile {
+		work := workDir(job)
+		defer r.cleanWork(ctx, daemon, work)
+		method, err := r.prepare(ctx, daemon, job, work, env, log)
+		if err != nil {
+			return err
+		}
+		if method == BuilderRailpack {
+			// The source is already here: no token needed.
+			cmd, env = railpackCommand(job, work), nil
+		}
+	}
 
 	// buildctl writes the image tarball to stdout, which goes straight into
 	// docker load; its progress goes to stderr, which is the build log.
@@ -441,28 +455,15 @@ func buildctlCommand(job *agentv1.Build, withToken bool) ([]string, error) {
 	if err != nil || u.Scheme != "https" || u.Host == "" {
 		return nil, fmt.Errorf("repository %q is not an https URL", job.GetRepository())
 	}
-	source := job.GetRepository() + "#" + job.GetCommit()
-	if c := strings.Trim(job.GetContext(), "/"); c != "" && c != "." {
-		source += ":" + c
-	}
-	dockerfile := job.GetDockerfile()
-	if dockerfile == "" {
-		dockerfile = "Dockerfile"
-	}
 	cmd := []string{
 		"buildctl", "build",
 		"--progress=plain",
 		"--frontend=dockerfile.v0",
-		"--opt", "context=" + source,
-		"--opt", "filename=" + dockerfile,
+		"--opt", "context=" + gitSource(job),
+		"--opt", "filename=" + dockerfileName(job),
 		"--output", "type=docker,name=" + job.GetImage(),
 	}
-	if withToken {
-		// Scoped to the repository's host, so no other git source in the
-		// build sees it.
-		cmd = append(cmd, "--secret", "id=GIT_AUTH_TOKEN."+u.Host+",env="+tokenEnv)
-	}
-	return cmd, nil
+	return withSecret(cmd, job, withToken), nil
 }
 
 // ensureDaemon makes sure the BuildKit container with the current settings

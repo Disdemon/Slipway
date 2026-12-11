@@ -2165,7 +2165,11 @@ type Build struct {
 	Image string `protobuf:"bytes,7,opt,name=image,proto3" json:"image,omitempty"`
 	// True when the repository needs a token; the agent fetches it with
 	// GetBuildSecrets.
-	Private       bool `protobuf:"varint,8,opt,name=private,proto3" json:"private,omitempty"`
+	Private bool `protobuf:"varint,8,opt,name=private,proto3" json:"private,omitempty"`
+	// How to build: "dockerfile" builds the Dockerfile, "railpack" detects the
+	// language with Railpack, and empty uses the Dockerfile if the repository
+	// has one, Railpack if not.
+	Builder       string `protobuf:"bytes,9,opt,name=builder,proto3" json:"builder,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2254,6 +2258,13 @@ func (x *Build) GetPrivate() bool {
 		return x.Private
 	}
 	return false
+}
+
+func (x *Build) GetBuilder() string {
+	if x != nil {
+		return x.Builder
+	}
+	return ""
 }
 
 // Route sends HTTPS traffic for one domain to a workload on the node.
@@ -3518,7 +3529,7 @@ const file_slipway_agent_v1_agent_proto_rawDesc = "" +
 	"cpu_millis\x18\x01 \x01(\x03R\tcpuMillis\x12!\n" +
 	"\fmemory_bytes\x18\x02 \x01(\x03R\vmemoryBytes\x12\x1f\n" +
 	"\vkeep_images\x18\x03 \x03(\tR\n" +
-	"keepImages\"\xdd\x01\n" +
+	"keepImages\"\xf7\x01\n" +
 	"\x05Build\x12\x1a\n" +
 	"\bworkload\x18\x01 \x01(\tR\bworkload\x12\x16\n" +
 	"\x06number\x18\x02 \x01(\x04R\x06number\x12\x1e\n" +
@@ -3531,7 +3542,8 @@ const file_slipway_agent_v1_agent_proto_rawDesc = "" +
 	"dockerfile\x12\x18\n" +
 	"\acontext\x18\x06 \x01(\tR\acontext\x12\x14\n" +
 	"\x05image\x18\a \x01(\tR\x05image\x12\x18\n" +
-	"\aprivate\x18\b \x01(\bR\aprivate\"O\n" +
+	"\aprivate\x18\b \x01(\bR\aprivate\x12\x18\n" +
+	"\abuilder\x18\t \x01(\tR\abuilder\"O\n" +
 	"\x05Route\x12\x16\n" +
 	"\x06domain\x18\x01 \x01(\tR\x06domain\x12\x1a\n" +
 	"\bworkload\x18\x02 \x01(\tR\bworkload\x12\x12\n" +

@@ -28,6 +28,26 @@ type GitSource struct {
 	Dockerfile string `json:"dockerfile,omitempty"`
 	// Context is a directory in the repository; empty means the root.
 	Context string `json:"context,omitempty"`
+	// Builder is "dockerfile", "railpack", or empty for the Dockerfile if
+	// there is one and Railpack if not. See
+	// docs/adr/0018-zero-config-builds.md.
+	Builder string `json:"builder,omitempty"`
+}
+
+// Builders a git source can name.
+const (
+	BuilderDockerfile = "dockerfile"
+	BuilderRailpack   = "railpack"
+)
+
+// BuildWith is the builder the agent uses. A Dockerfile path other than
+// the default means that Dockerfile, so a missing one fails the build
+// rather than turning into a Railpack build.
+func (g GitSource) BuildWith() string {
+	if g.Builder == "" && g.Dockerfile != "" && g.Dockerfile != "Dockerfile" {
+		return BuilderDockerfile
+	}
+	return g.Builder
 }
 
 var (
@@ -70,6 +90,13 @@ func (g GitSource) Normalized() (GitSource, error) {
 	}
 	if g.Context, err = repoPath(g.Context, "context"); err != nil {
 		return g, err
+	}
+	switch g.Builder = strings.ToLower(strings.TrimSpace(g.Builder)); g.Builder {
+	case "auto":
+		g.Builder = ""
+	case "", BuilderDockerfile, BuilderRailpack:
+	default:
+		return g, fmt.Errorf("builder %q must be auto, dockerfile or railpack", g.Builder)
 	}
 	return g, nil
 }
