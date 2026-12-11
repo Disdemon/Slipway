@@ -225,4 +225,4 @@ export const bytes = (n: number) => {
   return `${v >= 100 ? Math.round(v) : v.toFixed(1)} ${units[i]}`
 }
 
-export const percent = (v: number) => `${v >= 10 ? Math.round(v) : v.toFixed(1)}%`
+export const percent = (v: number) => `${v === 0 ? 0 : v >= 10 ? Math.round(v) : v.toFixed(1)}%`
