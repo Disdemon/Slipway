@@ -29,7 +29,9 @@ cluster's servers can push or pull. For each registry it uses, the agent
 writes the cluster CA and the node's own certificate and key into Docker's
 `/etc/docker/certs.d/<address>/`, which Docker reads at each pull and push:
 no change to Docker's configuration and no restart. The firewall lets the
-registry port in only through the tunnel and from the server itself.
+registry port in only through the tunnel and from the server itself, and
+lets in, from the tunnel, the replies to a server's own connections, which
+pulls are the first of.
 
 **Builds and pulls.** After a build loads its image into the builder's Docker,
 the agent pushes it to the registry as `<address>/<project>-<service>:<tag>`,

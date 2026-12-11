@@ -76,14 +76,12 @@ func (r *Registry) collect(ctx context.Context, address string, keepImages []str
 		return err
 	}
 	base := "https://" + address + "/v2/"
-	var catalog struct {
-		Repositories []string `json:"repositories"`
-	}
-	if err := getJSON(ctx, c, base+"_catalog?n=10000", &catalog); err != nil {
+	repos, err := repositories(ctx, c, base)
+	if err != nil {
 		return err
 	}
 	deleted := 0
-	for _, repo := range catalog.Repositories {
+	for _, repo := range repos {
 		var list struct {
 			Tags []string `json:"tags"`
 		}
@@ -115,6 +113,33 @@ func (r *Registry) collect(ctx context.Context, address string, keepImages []str
 	}
 	r.Log.Info("old images deleted from the registry", "images", deleted)
 	return nil
+}
+
+// catalogPage is how many repositories one catalog request asks for: the
+// registry refuses more than 1000.
+const catalogPage = 1000
+
+// repositories lists the registry's repositories, a page at a time.
+func repositories(ctx context.Context, c *http.Client, base string) ([]string, error) {
+	var all []string
+	last := ""
+	for {
+		u := base + "_catalog?n=" + strconv.Itoa(catalogPage)
+		if last != "" {
+			u += "&last=" + url.QueryEscape(last)
+		}
+		var page struct {
+			Repositories []string `json:"repositories"`
+		}
+		if err := getJSON(ctx, c, u, &page); err != nil {
+			return nil, err
+		}
+		all = append(all, page.Repositories...)
+		if len(page.Repositories) < catalogPage {
+			return all, nil
+		}
+		last = page.Repositories[len(page.Repositories)-1]
+	}
 }
 
 func getJSON(ctx context.Context, c *http.Client, u string, out any) error {

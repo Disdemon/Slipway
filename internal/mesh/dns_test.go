@@ -158,6 +158,11 @@ func TestRules(t *testing.T) {
 			t.Errorf("rules lack %q", want)
 		}
 	}
+	// The server's own connections over the mesh get their replies.
+	replies := strings.Index(rules, "-A SLIPWAY-IN -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT\n")
+	if drop := strings.Index(rules, "-A SLIPWAY-IN -i slw-mesh -j DROP\n"); replies < 0 || replies > drop {
+		t.Errorf("replies over the mesh are not accepted before the drop:\n%s", rules)
+	}
 	if n := strings.Count(rules, "\nCOMMIT\n"); n != 3 {
 		t.Fatalf("%d tables:\n%s", n, rules)
 	}

@@ -2,9 +2,12 @@ package registry
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -187,5 +190,37 @@ func TestConfigRequiresClientCertificates(t *testing.T) {
 	cfg := r.containerConfig("abc")
 	if cfg.HostConfig.NetworkMode != "host" || cfg.Image != Image || len(cfg.HostConfig.Mounts) != 3 || cfg.Labels[LabelRegistry] != "node-1" {
 		t.Fatalf("container %+v", cfg)
+	}
+}
+
+func TestRepositoriesAreListedAPageAtATime(t *testing.T) {
+	var all []string
+	for i := range catalogPage + 5 {
+		all = append(all, fmt.Sprintf("repo-%05d", i))
+	}
+	var asked []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = append(asked, r.URL.RawQuery)
+		if n, _ := strconv.Atoi(r.URL.Query().Get("n")); n > catalogPage {
+			http.Error(w, "too many", http.StatusBadRequest)
+			return
+		}
+		from := 0
+		if last := r.URL.Query().Get("last"); last != "" {
+			from = slices.Index(all, last) + 1
+		}
+		page := all[from:min(from+catalogPage, len(all))]
+		fmt.Fprintf(w, `{"repositories":["%s"]}`, strings.Join(page, `","`))
+	}))
+	defer srv.Close()
+	got, err := repositories(context.Background(), srv.Client(), srv.URL+"/v2/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(got, all) {
+		t.Fatalf("got %d repositories, want %d", len(got), len(all))
+	}
+	if len(asked) != 2 || !strings.Contains(asked[1], "last=repo-00999") {
+		t.Fatalf("requests: %q", asked)
 	}
 }

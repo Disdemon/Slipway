@@ -133,10 +133,10 @@ func (r *Registry) Reconcile(ctx context.Context) error {
 	}
 	r.setAddress(own)
 	if len(ds.GetBuilds()) == 0 && r.now().Sub(r.lastGC) >= gcEvery {
+		// Tried again in an hour, failed or not.
+		r.lastGC = r.now()
 		if err := r.collect(ctx, own, ds.GetBuilder().GetKeepImages()); err != nil {
 			errs = append(errs, fmt.Errorf("registry retention: %w", err))
-		} else {
-			r.lastGC = r.now()
 		}
 	}
 	return errors.Join(errs...)

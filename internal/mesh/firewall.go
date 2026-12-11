@@ -74,6 +74,9 @@ func Rules(m *agentv1.Mesh) string {
 	// The server's own traffic to its mesh address, such as Docker pushing
 	// to its registry.
 	w("-A %s -i lo -j RETURN", chainInput)
+	// Replies to the server's own connections, such as Docker pulling from
+	// another server's registry.
+	w("-A %s -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT", chainInput)
 	w("-A %s -p udp --dport %d -j ACCEPT", chainInput, m.GetListenPort())
 	// A builder's registry, for the other servers' Docker. Containers do not
 	// reach it: they send into the tunnel only to their environment's
