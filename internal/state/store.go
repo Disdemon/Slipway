@@ -313,6 +313,12 @@ type Store interface {
 	// ActiveBuilds returns the queued and running builds of the services on
 	// a node, oldest first.
 	ActiveBuilds(ctx context.Context, nodeID string) ([]BuildJob, error)
+	// BuildNodes returns the builder that made each of images that Slipway
+	// built, by image. Images without a known builder are left out.
+	BuildNodes(ctx context.Context, images []string) (map[string]string, error)
+	// RegistryKeep returns the images built on a builder that services use
+	// now, which its registry keeps past retention.
+	RegistryKeep(ctx context.Context, nodeID string) ([]string, error)
 	// BuildToken returns the service's git token, or "", and the repository
 	// of an active build of a service on the node; ErrNotFound if there is
 	// no such build.

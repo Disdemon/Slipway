@@ -71,7 +71,14 @@ func Rules(m *agentv1.Mesh) string {
 	w("-A %s -d %s ! -i %s -j DROP", chainForward, node, ifaceMatch)
 	w("-A %s -j RETURN", chainForward)
 
+	// The server's own traffic to its mesh address, such as Docker pushing
+	// to its registry.
+	w("-A %s -i lo -j RETURN", chainInput)
 	w("-A %s -p udp --dport %d -j ACCEPT", chainInput, m.GetListenPort())
+	// A builder's registry, for the other servers' Docker. Containers do not
+	// reach it: they send into the tunnel only to their environment's
+	// subnets, and the registry also wants a node's certificate.
+	w("-A %s -i %s -d %s -p tcp --dport %d -j ACCEPT", chainInput, wg, m.GetNodeAddress(), RegistryPort)
 	w("-A %s -s %s -d %s -p udp --dport %d -j ACCEPT", chainInput, node, m.GetNodeAddress(), dnsPort)
 	w("-A %s -s %s -d %s -p tcp --dport %d -j ACCEPT", chainInput, node, m.GetNodeAddress(), dnsPort)
 	// Neither other nodes nor containers reach the host's own services

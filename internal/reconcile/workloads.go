@@ -54,6 +54,8 @@ type Runtime interface {
 	EnsureMeshNetwork(ctx context.Context, spec docker.NetworkSpec) error
 	DisconnectNetwork(ctx context.Context, network, containerID string) error
 	InspectContainer(ctx context.Context, id string) (docker.ContainerDetails, error)
+	TagImage(ctx context.Context, source, target string) error
+	RemoveImage(ctx context.Context, ref string) error
 }
 
 // Desired is what a node should run: its workloads and the generation of the
@@ -76,6 +78,9 @@ type Desired struct {
 	// Names gives each workload's service name, domain and mesh network, by
 	// workload name.
 	Names map[string]WorkloadNames
+	// Sources gives, for workloads whose image Slipway built on another
+	// server, the registry to pull it from, by workload name.
+	Sources map[string]string
 }
 
 // WithoutMesh is the desired state with workloads on the shared network,
@@ -126,6 +131,12 @@ func DesiredFrom(ds *agentv1.DesiredState) Desired {
 	}
 	for _, w := range ds.GetWorkloads() {
 		d.Workloads = append(d.Workloads, workload.FromProto(w))
+		if w.GetImageSource() != "" {
+			if d.Sources == nil {
+				d.Sources = map[string]string{}
+			}
+			d.Sources[w.GetName()] = w.GetImageSource()
+		}
 		if w.GetService() != "" || w.GetNetwork() != "" {
 			if d.Names == nil {
 				d.Names = map[string]WorkloadNames{}
@@ -186,9 +197,11 @@ type Workloads struct {
 	failed map[string]failure
 	// discard is the desired state's Discard, for the containers it creates.
 	discard map[string]bool
-	// names and mesh are the desired state's, for the containers it creates.
-	names map[string]WorkloadNames
-	mesh  *agentv1.Mesh
+	// names, sources and mesh are the desired state's, for the containers it
+	// creates.
+	names   map[string]WorkloadNames
+	sources map[string]string
+	mesh    *agentv1.Mesh
 	// addresses caches serving containers' mesh addresses by container name.
 	addresses map[string]string
 	// captured holds the output of a container that failed its rollout,
@@ -254,6 +267,7 @@ func (w *Workloads) Reconcile(ctx context.Context) error {
 	w.mu.Lock()
 	w.discard = desired.Discard
 	w.names = desired.Names
+	w.sources = desired.Sources
 	w.mesh = desired.Mesh
 	w.mu.Unlock()
 
@@ -636,7 +650,7 @@ func (w *Workloads) servingNameLocked(container string) string {
 	return ""
 }
 
-func (w *Workloads) ensureImage(ctx context.Context, image string) error {
+func (w *Workloads) ensureImage(ctx context.Context, name, image string) error {
 	ok, err := w.Runtime.ImageExists(ctx, image)
 	if err != nil {
 		return fmt.Errorf("inspect image: %w", err)
@@ -644,17 +658,36 @@ func (w *Workloads) ensureImage(ctx context.Context, image string) error {
 	if ok {
 		return nil
 	}
-	if workload.IsBuiltImage(image) {
-		return fmt.Errorf("image %s is not on this server; it was built on another one. Build the service again with slip deploy", image)
-	}
-	w.Log.Info("pulling image", "image", image)
 	pullCtx := ctx
 	if w.PullTimeout > 0 {
 		var cancel context.CancelFunc
 		pullCtx, cancel = context.WithTimeout(ctx, w.PullTimeout)
 		defer cancel()
 	}
-	return w.Runtime.PullImage(pullCtx, image)
+	if !workload.IsBuiltImage(image) {
+		w.Log.Info("pulling image", "image", image)
+		return w.Runtime.PullImage(pullCtx, image)
+	}
+	// Built on another server: from its builder's registry, under the name
+	// Slipway gave it. See docs/adr/0017-registry.md.
+	w.mu.Lock()
+	source := w.sources[name]
+	w.mu.Unlock()
+	if source == "" {
+		return fmt.Errorf("image %s is not on this server, and no registry has it: the server that built it is gone or is not on the mesh. Build the service again with slip deploy", image)
+	}
+	remote := source + "/" + strings.TrimPrefix(image, workload.BuiltImageRegistry+"/")
+	w.Log.Info("pulling image", "image", remote)
+	if err := w.Runtime.PullImage(pullCtx, remote); err != nil {
+		return fmt.Errorf("from the builder's registry: %w", err)
+	}
+	if err := w.Runtime.TagImage(ctx, remote, image); err != nil {
+		return err
+	}
+	if err := w.Runtime.RemoveImage(ctx, remote); err != nil {
+		w.Log.Warn("remove the registry tag", "image", remote, "err", err)
+	}
+	return nil
 }
 
 // removeAll stops each container gracefully, then removes it.

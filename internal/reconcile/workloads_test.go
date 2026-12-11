@@ -73,6 +73,22 @@ func (f *fakeRuntime) ImageExists(_ context.Context, ref string) (bool, error) {
 	return f.images[ref], nil
 }
 
+func (f *fakeRuntime) TagImage(_ context.Context, source, target string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.record("tag %s %s", source, target)
+	f.images[target] = true
+	return nil
+}
+
+func (f *fakeRuntime) RemoveImage(_ context.Context, ref string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.record("untag %s", ref)
+	delete(f.images, ref)
+	return nil
+}
+
 func (f *fakeRuntime) PullImage(_ context.Context, ref string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()

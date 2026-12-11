@@ -19,15 +19,16 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	AgentService_Enroll_FullMethodName            = "/slipway.agent.v1.AgentService/Enroll"
-	AgentService_RenewCertificate_FullMethodName  = "/slipway.agent.v1.AgentService/RenewCertificate"
-	AgentService_WatchDesiredState_FullMethodName = "/slipway.agent.v1.AgentService/WatchDesiredState"
-	AgentService_ReportStatus_FullMethodName      = "/slipway.agent.v1.AgentService/ReportStatus"
-	AgentService_GetBuildSecrets_FullMethodName   = "/slipway.agent.v1.AgentService/GetBuildSecrets"
-	AgentService_GetBackupURL_FullMethodName      = "/slipway.agent.v1.AgentService/GetBackupURL"
-	AgentService_WatchRequests_FullMethodName     = "/slipway.agent.v1.AgentService/WatchRequests"
-	AgentService_Reply_FullMethodName             = "/slipway.agent.v1.AgentService/Reply"
-	AgentService_ReportMetrics_FullMethodName     = "/slipway.agent.v1.AgentService/ReportMetrics"
+	AgentService_Enroll_FullMethodName                   = "/slipway.agent.v1.AgentService/Enroll"
+	AgentService_RenewCertificate_FullMethodName         = "/slipway.agent.v1.AgentService/RenewCertificate"
+	AgentService_WatchDesiredState_FullMethodName        = "/slipway.agent.v1.AgentService/WatchDesiredState"
+	AgentService_ReportStatus_FullMethodName             = "/slipway.agent.v1.AgentService/ReportStatus"
+	AgentService_GetBuildSecrets_FullMethodName          = "/slipway.agent.v1.AgentService/GetBuildSecrets"
+	AgentService_GetBackupURL_FullMethodName             = "/slipway.agent.v1.AgentService/GetBackupURL"
+	AgentService_WatchRequests_FullMethodName            = "/slipway.agent.v1.AgentService/WatchRequests"
+	AgentService_Reply_FullMethodName                    = "/slipway.agent.v1.AgentService/Reply"
+	AgentService_ReportMetrics_FullMethodName            = "/slipway.agent.v1.AgentService/ReportMetrics"
+	AgentService_IssueRegistryCertificate_FullMethodName = "/slipway.agent.v1.AgentService/IssueRegistryCertificate"
 )
 
 // AgentServiceClient is the client API for AgentService service.
@@ -64,6 +65,10 @@ type AgentServiceClient interface {
 	// ReportMetrics sends the node's and its workloads' usage, one sample a
 	// minute. See docs/adr/0014-observability.md.
 	ReportMetrics(ctx context.Context, in *ReportMetricsRequest, opts ...grpc.CallOption) (*ReportMetricsResponse, error)
+	// IssueRegistryCertificate issues the server certificate of the image
+	// registry on the calling node, a builder, for its mesh address. See
+	// docs/adr/0017-registry.md.
+	IssueRegistryCertificate(ctx context.Context, in *IssueRegistryCertificateRequest, opts ...grpc.CallOption) (*IssueRegistryCertificateResponse, error)
 }
 
 type agentServiceClient struct {
@@ -182,6 +187,16 @@ func (c *agentServiceClient) ReportMetrics(ctx context.Context, in *ReportMetric
 	return out, nil
 }
 
+func (c *agentServiceClient) IssueRegistryCertificate(ctx context.Context, in *IssueRegistryCertificateRequest, opts ...grpc.CallOption) (*IssueRegistryCertificateResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(IssueRegistryCertificateResponse)
+	err := c.cc.Invoke(ctx, AgentService_IssueRegistryCertificate_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // AgentServiceServer is the server API for AgentService service.
 // All implementations must embed UnimplementedAgentServiceServer
 // for forward compatibility.
@@ -216,6 +231,10 @@ type AgentServiceServer interface {
 	// ReportMetrics sends the node's and its workloads' usage, one sample a
 	// minute. See docs/adr/0014-observability.md.
 	ReportMetrics(context.Context, *ReportMetricsRequest) (*ReportMetricsResponse, error)
+	// IssueRegistryCertificate issues the server certificate of the image
+	// registry on the calling node, a builder, for its mesh address. See
+	// docs/adr/0017-registry.md.
+	IssueRegistryCertificate(context.Context, *IssueRegistryCertificateRequest) (*IssueRegistryCertificateResponse, error)
 	mustEmbedUnimplementedAgentServiceServer()
 }
 
@@ -252,6 +271,9 @@ func (UnimplementedAgentServiceServer) Reply(context.Context, *ReplyRequest) (*R
 }
 func (UnimplementedAgentServiceServer) ReportMetrics(context.Context, *ReportMetricsRequest) (*ReportMetricsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ReportMetrics not implemented")
+}
+func (UnimplementedAgentServiceServer) IssueRegistryCertificate(context.Context, *IssueRegistryCertificateRequest) (*IssueRegistryCertificateResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method IssueRegistryCertificate not implemented")
 }
 func (UnimplementedAgentServiceServer) mustEmbedUnimplementedAgentServiceServer() {}
 func (UnimplementedAgentServiceServer) testEmbeddedByValue()                      {}
@@ -422,6 +444,24 @@ func _AgentService_ReportMetrics_Handler(srv interface{}, ctx context.Context, d
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AgentService_IssueRegistryCertificate_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(IssueRegistryCertificateRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentServiceServer).IssueRegistryCertificate(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AgentService_IssueRegistryCertificate_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentServiceServer).IssueRegistryCertificate(ctx, req.(*IssueRegistryCertificateRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // AgentService_ServiceDesc is the grpc.ServiceDesc for AgentService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -456,6 +496,10 @@ var AgentService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ReportMetrics",
 			Handler:    _AgentService_ReportMetrics_Handler,
+		},
+		{
+			MethodName: "IssueRegistryCertificate",
+			Handler:    _AgentService_IssueRegistryCertificate_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

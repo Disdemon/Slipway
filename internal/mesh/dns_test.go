@@ -149,6 +149,7 @@ func TestRules(t *testing.T) {
 		"-A SLIPWAY-FWD -i slw1 -d 10.240.0.0/20 ! -o slw1 -j DROP\n",
 		"-A SLIPWAY-FWD -i slw-mesh -j DROP\n",
 		"-A SLIPWAY-IN -p udp --dport 51820 -j ACCEPT\n",
+		"-A SLIPWAY-IN -i slw-mesh -d 10.240.0.1 -p tcp --dport 5443 -j ACCEPT\n",
 		"-A SLIPWAY-IN -s 10.240.0.0/20 -d 10.240.0.1 -p udp --dport 53 -j ACCEPT\n",
 		"-A SLIPWAY-NAT -s 10.240.0.0/20 -d 10.240.0.0/12 -j RETURN\n",
 		"-A SLIPWAY-NAT -s 10.240.0.0/20 ! -o slw+ -j MASQUERADE\n",

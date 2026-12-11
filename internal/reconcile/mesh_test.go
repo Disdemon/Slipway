@@ -106,3 +106,37 @@ func TestProxyJoinsMeshNetworks(t *testing.T) {
 	}
 	assertCalls(t, h.rt.takeCalls(), "disconnect c01 slipway-shop")
 }
+
+func TestBuiltImageComesFromItsBuildersRegistry(t *testing.T) {
+	h := newHarness()
+	image := "slipway.local/shop-web:b3-0123456789ab"
+	h.desired = Desired{Known: true, Generation: 1, Workloads: []workload.Spec{{Name: "shop-web", Image: image}},
+		Sources: map[string]string{"shop-web": "10.240.16.1:5443"}}
+	if err := h.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	calls := h.rt.takeCalls()
+	want := []string{
+		"pull 10.240.16.1:5443/shop-web:b3-0123456789ab",
+		"tag 10.240.16.1:5443/shop-web:b3-0123456789ab " + image,
+		"untag 10.240.16.1:5443/shop-web:b3-0123456789ab",
+	}
+	if len(calls) < 3 || !slices.Equal(calls[:3], want) {
+		t.Fatalf("calls %q", calls)
+	}
+	if h.status.GetWorkloads()[0].GetState() != agentv1.WorkloadState_WORKLOAD_STATE_RUNNING {
+		t.Fatalf("status %v", h.status.GetWorkloads()[0])
+	}
+}
+
+func TestBuiltImageWithoutARegistryFails(t *testing.T) {
+	h := newHarness()
+	h.set(1, workload.Spec{Name: "shop-web", Image: "slipway.local/shop-web:b3-0123456789ab"})
+	err := h.pass(t)
+	if err == nil || !strings.Contains(err.Error(), "no registry has it") {
+		t.Fatalf("err = %v", err)
+	}
+	if calls := h.rt.takeCalls(); slices.ContainsFunc(calls, func(c string) bool { return strings.HasPrefix(c, "pull") }) {
+		t.Fatalf("pulled: %q", calls)
+	}
+}

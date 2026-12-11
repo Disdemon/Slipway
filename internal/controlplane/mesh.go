@@ -12,6 +12,7 @@ import (
 	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
 	"github.com/Disdemon/Slipway/internal/mesh"
 	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/Slipway/internal/workload"
 )
 
 // The WireGuard mesh between nodes. See docs/adr/0016-mesh.md.
@@ -119,6 +120,38 @@ func (cp *ControlPlane) meshState(ctx context.Context, doc *agentv1.DesiredState
 		w.Network = networks[w.GetDomain()]
 	}
 	doc.Mesh = m
+	return cp.registryState(ctx, doc, view)
+}
+
+// registryState says where each image Slipway built is pulled from, and
+// which images a builder's registry keeps. See docs/adr/0017-registry.md.
+func (cp *ControlPlane) registryState(ctx context.Context, doc *agentv1.DesiredState, view state.MeshView) error {
+	index := map[string]int{doc.GetNodeId(): view.Self.Index}
+	for _, n := range view.Nodes {
+		index[n.ID] = n.Index
+	}
+	var images []string
+	for _, w := range doc.Workloads {
+		if workload.IsBuiltImage(w.GetImage()) {
+			images = append(images, w.GetImage())
+		}
+	}
+	builders, err := cp.store.BuildNodes(ctx, images)
+	if err != nil {
+		return err
+	}
+	for _, w := range doc.Workloads {
+		if i, ok := index[builders[w.GetImage()]]; ok {
+			w.ImageSource = mesh.RegistryAddress(cp.mesh.NodeAddress(i))
+		}
+	}
+	if doc.Builder != nil {
+		keep, err := cp.store.RegistryKeep(ctx, doc.GetNodeId())
+		if err != nil {
+			return err
+		}
+		doc.Builder.KeepImages = keep
+	}
 	return nil
 }
 

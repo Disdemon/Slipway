@@ -1,0 +1,191 @@
+package registry
+
+import (
+	"context"
+	"io"
+	"log/slog"
+	"net"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
+	"github.com/Disdemon/Slipway/internal/docker"
+	"github.com/Disdemon/Slipway/internal/pki"
+)
+
+var t0 = time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)
+
+func TestExpired(t *testing.T) {
+	var tags []string
+	for n := 1; n <= 14; n++ {
+		tags = append(tags, "b"+strconv.Itoa(n)+"-0123456789ab")
+	}
+	tags = append(tags, "latest", "b-x", "bad")
+	keep := map[string]bool{"shop-web:b2-0123456789ab": true}
+	got := expired("shop-web", tags, keep)
+	want := []string{"b1-0123456789ab", "b3-0123456789ab", "b4-0123456789ab"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("expired %q, want %q", got, want)
+	}
+	if got := expired("shop-web", tags[:Keep], nil); len(got) != 0 {
+		t.Fatalf("within retention: %q", got)
+	}
+}
+
+type testCA struct {
+	ca *pki.CA
+}
+
+func newCA(t *testing.T) testCA {
+	ca, err := pki.NewCA(t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return testCA{ca}
+}
+
+// files returns the CA and a node certificate and key, as an agent has them.
+func (c testCA) files(t *testing.T) func() ([]byte, []byte, []byte, error) {
+	key, csr, err := pki.NewNodeKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cert, err := c.ca.SignNodeCSR(csr, "node-1", t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyPEM, err := pki.EncodePrivateKeyPEM(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return func() ([]byte, []byte, []byte, error) {
+		return pki.EncodeCertPEM(c.ca.Cert), pki.EncodeCertPEM(cert), keyPEM, nil
+	}
+}
+
+func TestTrustWritesAndCleansCertsD(t *testing.T) {
+	ca := newCA(t)
+	dir := t.TempDir()
+	// Someone else's registry configuration stays.
+	if err := os.MkdirAll(filepath.Join(dir, "registry.example.com"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	r := &Registry{CertsDir: dir, TLSFiles: ca.files(t), Log: slog.New(slog.DiscardHandler)}
+	if err := r.trust([]string{"node-a", "node-b"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{"node-a/ca.crt", "node-a/client.cert", "node-a/client.key", "node-b/ca.crt"} {
+		if _, err := os.Stat(filepath.Join(dir, f)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := r.trust([]string{"node-b"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "node-a")); !os.IsNotExist(err) {
+		t.Fatalf("node-a left: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "registry.example.com")); err != nil {
+		t.Fatalf("another registry's folder removed: %v", err)
+	}
+}
+
+func TestCertificateIsIssuedOnceAndRenewed(t *testing.T) {
+	ca := newCA(t)
+	now := t0
+	issued := 0
+	r := &Registry{
+		Dir: t.TempDir(), Log: slog.New(slog.DiscardHandler), Now: func() time.Time { return now },
+		Issue: func(_ context.Context, csr []byte) ([]byte, error) {
+			issued++
+			c, err := ca.ca.SignRegistryCSR(csr, "node-1", net.ParseIP("10.240.0.1"), now)
+			if err != nil {
+				return nil, err
+			}
+			return c.Raw, nil
+		},
+	}
+	first, err := r.ensureCert(context.Background(), "10.240.0.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := r.ensureCert(context.Background(), "10.240.0.1")
+	if err != nil || string(again) != string(first) || issued != 1 {
+		t.Fatalf("reissued: %d, %v", issued, err)
+	}
+	// Close to expiry: a new one.
+	now = t0.Add(pki.ServerCertValidity - renewBefore + time.Hour)
+	if _, err := r.ensureCert(context.Background(), "10.240.0.1"); err != nil || issued != 2 {
+		t.Fatalf("not renewed: %d, %v", issued, err)
+	}
+	// The node's mesh address moved: the certificate is for the old one.
+	if _, err := r.ensureCert(context.Background(), "10.240.16.1"); err == nil {
+		t.Fatal("a certificate for the wrong address was accepted")
+	}
+	if _, err := os.Stat(filepath.Join(r.Dir, "tls", "key.pem")); err != nil {
+		t.Fatal(err)
+	}
+}
+
+type fakeDocker struct {
+	containers []docker.Container
+	removed    []string
+}
+
+func (f *fakeDocker) ListContainers(context.Context, map[string]string) ([]docker.Container, error) {
+	return f.containers, nil
+}
+func (f *fakeDocker) ImageExists(context.Context, string) (bool, error) { return true, nil }
+func (f *fakeDocker) PullImage(context.Context, string) error           { return nil }
+func (f *fakeDocker) CreateContainer(context.Context, string, docker.ContainerConfig) (string, error) {
+	return "c1", nil
+}
+func (f *fakeDocker) StartContainer(context.Context, string) error { return nil }
+func (f *fakeDocker) RemoveContainer(_ context.Context, id string) error {
+	f.removed = append(f.removed, id)
+	return nil
+}
+func (f *fakeDocker) Exec(context.Context, string, []string, []string, io.Writer, io.Writer) (int, error) {
+	return 0, nil
+}
+
+func TestNotABuilderRunsNoRegistry(t *testing.T) {
+	ca := newCA(t)
+	d := &fakeDocker{containers: []docker.Container{{ID: "old-registry-container"}}}
+	dir := t.TempDir()
+	ds := &agentv1.DesiredState{
+		Mesh:      &agentv1.Mesh{NodeAddress: "10.240.0.1"},
+		Workloads: []*agentv1.Workload{{Name: "shop-web", ImageSource: "builder-b"}},
+	}
+	r := &Registry{Docker: d, NodeID: "node-1", Desired: func() *agentv1.DesiredState { return ds },
+		CertsDir: dir, Dir: t.TempDir(), TLSFiles: ca.files(t), Log: slog.New(slog.DiscardHandler)}
+	if err := r.Reconcile(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(d.removed, []string{"old-registry-container"}) || r.Address() != "" {
+		t.Fatalf("removed %v, address %q", d.removed, r.Address())
+	}
+	// It still trusts the builder it pulls from.
+	if _, err := os.Stat(filepath.Join(dir, "builder-b", "client.cert")); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestConfigRequiresClientCertificates(t *testing.T) {
+	c := config("10.240.0.1:5443")
+	for _, want := range []string{"addr: 10.240.0.1:5443", "clientcas:\n      - /certs/ca.pem", "delete:\n    enabled: true"} {
+		if !strings.Contains(c, want) {
+			t.Errorf("config lacks %q:\n%s", want, c)
+		}
+	}
+	r := &Registry{NodeID: "node-1", Dir: "/var/lib/slip-agent/registry"}
+	cfg := r.containerConfig("abc")
+	if cfg.HostConfig.NetworkMode != "host" || cfg.Image != Image || len(cfg.HostConfig.Mounts) != 3 || cfg.Labels[LabelRegistry] != "node-1" {
+		t.Fatalf("container %+v", cfg)
+	}
+}

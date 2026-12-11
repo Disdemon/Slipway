@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"crypto"
 	"crypto/tls"
 	"errors"
 	"fmt"
@@ -424,4 +425,39 @@ func (a *Agent) renewIfDue(ctx context.Context, client agentv1.AgentServiceClien
 	a.certMu.Unlock()
 	a.log.Info("node certificate renewed", "expires_at", cert.Leaf.NotAfter)
 	return nil
+}
+
+// RegistryCertificate asks the control plane to sign the certificate of this
+// node's image registry. See docs/adr/0017-registry.md.
+func (a *Agent) RegistryCertificate(ctx context.Context, csrDER []byte) ([]byte, error) {
+	a.clientMu.Lock()
+	client := a.client
+	a.clientMu.Unlock()
+	if client == nil {
+		return nil, ErrNotConnected
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	resp, err := client.IssueRegistryCertificate(ctx, &agentv1.IssueRegistryCertificateRequest{CsrDer: csrDER})
+	if err != nil {
+		return nil, err
+	}
+	return resp.GetCertificateDer(), nil
+}
+
+// TLSFiles returns the cluster CA and the node's current certificate and
+// key, as PEM, for Docker to reach the registries with.
+func (a *Agent) TLSFiles() (caPEM, certPEM, keyPEM []byte, err error) {
+	a.certMu.RLock()
+	cert := a.id.Cert
+	a.certMu.RUnlock()
+	signer, ok := cert.PrivateKey.(crypto.Signer)
+	if !ok || cert.Leaf == nil {
+		return nil, nil, nil, errors.New("the node certificate has no usable key")
+	}
+	keyPEM, err = pki.EncodePrivateKeyPEM(signer)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	return pki.EncodeCertPEM(a.id.CA), pki.EncodeCertPEM(cert.Leaf), keyPEM, nil
 }

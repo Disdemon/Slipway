@@ -29,6 +29,7 @@ import (
 	"github.com/Disdemon/Slipway/internal/mesh"
 	"github.com/Disdemon/Slipway/internal/observe"
 	"github.com/Disdemon/Slipway/internal/reconcile"
+	"github.com/Disdemon/Slipway/internal/registry"
 	"github.com/Disdemon/Slipway/internal/version"
 
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
@@ -113,6 +114,8 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		"slipd's Unix socket, from slipd --socket (env SLIP_AGENT_DASHBOARD_SOCKET)")
 	meshOn := fs.Bool("mesh", envOr("SLIP_AGENT_MESH", "on") != "off",
 		"join the WireGuard mesh between servers, on Linux (env SLIP_AGENT_MESH=off turns it off); see docs/adr/0016-mesh.md")
+	dockerCertsDir := fs.String("docker-certs-dir", "/etc/docker/certs.d",
+		"Docker's certs.d, where the agent puts what Docker needs to reach the builders' registries")
 	meshEndpoint := fs.String("mesh-endpoint", os.Getenv("SLIP_AGENT_MESH_ENDPOINT"),
 		"host:port other servers reach this one's WireGuard port at; empty means the address slipd sees it connect from (env SLIP_AGENT_MESH_ENDPOINT)")
 	if err := fs.Parse(args); err != nil {
@@ -218,9 +221,23 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 	// The mesh first, so workloads find it ready; then workloads, so a new
 	// service's container exists before the proxy routes to it; last, the
 	// networks both left go. Each runs even if an earlier one failed.
+	// The registry after the mesh, whose address it listens on, and before
+	// workloads, which may pull from other builders' registries.
+	registries := &registry.Registry{
+		Docker:    dockerClient,
+		NodeID:    a.NodeID(),
+		Desired:   a.Current,
+		MeshReady: meshes.Ready,
+		Dir:       filepath.Join(*dataDir, "registry"),
+		CertsDir:  *dockerCertsDir,
+		Issue:     a.RegistryCertificate,
+		TLSFiles:  a.TLSFiles,
+		Log:       logger,
+	}
 	pass := reconcile.ReconcilerFunc(func(ctx context.Context) error {
 		meshErr := meshes.Reconcile(ctx)
-		return errors.Join(meshErr, workloads.Reconcile(ctx), edge.Reconcile(ctx), meshes.Cleanup(ctx))
+		registryErr := registries.Reconcile(ctx)
+		return errors.Join(meshErr, registryErr, workloads.Reconcile(ctx), edge.Reconcile(ctx), meshes.Cleanup(ctx))
 	})
 	go reconcile.RunTriggered(ctx, *interval, a.Updates(), pass, func(err error) {
 		logger.Warn("reconcile pass failed", "err", err)
@@ -233,6 +250,7 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		Current:     a.Current,
 		Changed:     a.Changed,
 		Secrets:     a.BuildSecrets,
+		Registry:    registries.Address,
 		OnStatus:    status.setBuilds,
 		Log:         logger,
 		Image:       *buildkitImage,

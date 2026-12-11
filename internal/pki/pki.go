@@ -230,6 +230,39 @@ func (ca *CA) SignNodeCSR(csrDER []byte, nodeID string, now time.Time) (*x509.Ce
 	return x509.ParseCertificate(der)
 }
 
+// SignRegistryCSR issues the server certificate of the image registry on a
+// builder, for its mesh address. See docs/adr/0017-registry.md.
+func (ca *CA) SignRegistryCSR(csrDER []byte, nodeID string, ip net.IP, now time.Time) (*x509.Certificate, error) {
+	csr, err := x509.ParseCertificateRequest(csrDER)
+	if err != nil {
+		return nil, fmt.Errorf("parse CSR: %w", err)
+	}
+	if err := csr.CheckSignature(); err != nil {
+		return nil, fmt.Errorf("CSR signature: %w", err)
+	}
+	if err := checkNodeKey(csr.PublicKey); err != nil {
+		return nil, err
+	}
+	serial, err := randomSerial()
+	if err != nil {
+		return nil, err
+	}
+	tmpl := &x509.Certificate{
+		SerialNumber: serial,
+		Subject:      pkix.Name{CommonName: "registry " + nodeID},
+		NotBefore:    now.Add(-clockSkew),
+		NotAfter:     now.Add(ServerCertValidity),
+		KeyUsage:     x509.KeyUsageDigitalSignature,
+		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		IPAddresses:  []net.IP{ip},
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, ca.Cert, csr.PublicKey, ca.key)
+	if err != nil {
+		return nil, fmt.Errorf("create registry certificate: %w", err)
+	}
+	return x509.ParseCertificate(der)
+}
+
 func checkNodeKey(pub crypto.PublicKey) error {
 	switch k := pub.(type) {
 	case *ecdsa.PublicKey:

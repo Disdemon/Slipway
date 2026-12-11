@@ -43,6 +43,9 @@ staging. Each project's environment sees only its own services. Every server
 needs UDP port 51820 reachable from the others (the installer opens it in
 ufw; open it in your cloud firewall too). See [ADR-016](docs/adr/0016-mesh.md).
 
+Builders keep the images they build in a private registry on the mesh, so a
+service built from git runs on any server. See [ADR-017](docs/adr/0017-registry.md).
+
 ## Components
 
 | Path | What it is |

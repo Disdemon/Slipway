@@ -901,19 +901,17 @@ func chooseNode(ctx context.Context, tx pgx.Tx, svc Service) (nodeID string, pla
 		return "", false, err
 	}
 	var byLoad []string
+	builders := 0
 	for _, n := range all {
-		if svc.Git == nil || n.builder {
-			byLoad = append(byLoad, n.id)
+		byLoad = append(byLoad, n.id)
+		if n.builder {
+			builders++
 		}
 	}
-	if svc.Git != nil {
-		// See docs/adr/0007-builds-from-git.md: it builds where it runs.
-		if svc.PinnedNode != "" && !slices.Contains(byLoad, svc.PinnedNode) && slices.ContainsFunc(all, func(n nodeRow) bool { return n.id == svc.PinnedNode }) {
-			return "", false, fmt.Errorf("server %s is not a builder, and a service built from git runs where it is built; make it one with: slip nodes builder %s", svc.PinnedNode, svc.PinnedNode)
-		}
-		if len(byLoad) == 0 {
-			return "", false, errors.New("no server builds images yet; make one a builder with: slip nodes builder <server>")
-		}
+	// A service built from git runs anywhere: its builder's registry serves
+	// the image to the other servers. See docs/adr/0017-registry.md.
+	if svc.Git != nil && builders == 0 {
+		return "", false, errors.New("no server builds images yet; make one a builder with: slip nodes builder <server>")
 	}
 
 	var candidates []string
@@ -929,9 +927,6 @@ func chooseNode(ctx context.Context, tx pgx.Tx, svc Service) (nodeID string, pla
 		// operator to pin it somewhere.
 		if svc.NodeID == "" {
 			return "", false, nil
-		}
-		if svc.Git != nil && !slices.Contains(byLoad, svc.NodeID) {
-			return "", false, fmt.Errorf("its volumes are on server %s, which is not a builder; make it one with: slip nodes builder %s", svc.NodeID, svc.NodeID)
 		}
 		candidates = []string{svc.NodeID}
 	default:

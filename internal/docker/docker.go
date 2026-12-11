@@ -150,22 +150,8 @@ func (c *Client) PullImage(ctx context.Context, ref string) error {
 	if resp.StatusCode >= 300 {
 		return responseError(resp)
 	}
-	// The pull runs while the progress stream is read. Errors part-way arrive
-	// inside the stream with a 200 status.
-	dec := json.NewDecoder(resp.Body)
-	for {
-		var msg struct {
-			Error string `json:"error"`
-		}
-		if err := dec.Decode(&msg); err == io.EOF {
-			return nil
-		} else if err != nil {
-			return fmt.Errorf("pull %s: %w", ref, err)
-		}
-		if msg.Error != "" {
-			return fmt.Errorf("pull %s: %s", ref, msg.Error)
-		}
-	}
+	// The pull runs while the progress stream is read.
+	return progressError(resp.Body, "pull "+ref)
 }
 
 // ContainerConfig is the body of a create request. Only the fields Slipway

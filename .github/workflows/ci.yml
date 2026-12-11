@@ -94,4 +94,6 @@ jobs:
             CGO_ENABLED=0 go build -o "dist/$c-linux-amd64" "./cmd/$c"
           done
       - name: Install and use Slipway
-        run: sudo deploy/test-install.sh dist
+        env:
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: sudo deploy/test-install.sh dist "$BRANCH"

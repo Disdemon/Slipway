@@ -52,7 +52,8 @@ The source is part of the service, not of its workload spec: the node needs the
 image, not where it came from. Changing the source does not deploy anything; it
 builds the branch, and the build deploys. A service built from git is placed
 only on a builder. If none exists, the change is refused and says how to make
-one.
+one. ([ADR-017](0017-registry.md) lets it run on any server, with its builds
+on a builder.)
 
 The service's image belongs to Slipway: the operator gives either `--image` or
 `--git`, never both. Until its first build succeeds, the service has no image

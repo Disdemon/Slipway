@@ -309,6 +309,10 @@ func (s *PostgresStore) QueueBuild(ctx context.Context, serviceID string, req Bu
 		if svc.NodeID == "" {
 			return kindError(ErrInvalid, fmt.Errorf("%s/%s is not placed on a server yet", svc.Project, svc.Name))
 		}
+		builder, err := chooseBuilder(ctx, tx, svc.NodeID)
+		if err != nil {
+			return err
+		}
 		var number int
 		if err := tx.QueryRow(ctx, "SELECT coalesce(max(number), 0) + 1 FROM builds WHERE service_id = $1", svc.ID).Scan(&number); err != nil {
 			return err
@@ -339,12 +343,24 @@ func (s *PostgresStore) QueueBuild(ctx context.Context, serviceID string, req Bu
 			CreatedAt:    now,
 		}
 		if _, err := tx.Exec(ctx,
-			`INSERT INTO builds (service_id, number, source, commit, branch, trigger, title, image, status, created_at)
-			 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'queued', $9)`,
-			svc.ID, number, source, b.Commit, svc.Git.Branch, b.Trigger, b.Title, b.Image, now); err != nil {
+			`INSERT INTO builds (service_id, number, source, commit, branch, trigger, title, image, status, created_at, node_id)
+			 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'queued', $9, $10)`,
+			svc.ID, number, source, b.Commit, svc.Git.Branch, b.Trigger, b.Title, b.Image, now, builder); err != nil {
 			return err
 		}
-		change.Nodes = []string{svc.NodeID}
+		// The builder gets the build; a build it replaced may be on another.
+		rows, err := tx.Query(ctx,
+			`SELECT DISTINCT node_id FROM builds WHERE service_id = $1 AND node_id IS NOT NULL AND finished_at = $2`, svc.ID, now)
+		if err != nil {
+			return err
+		}
+		change.Nodes, err = pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			return err
+		}
+		if !slices.Contains(change.Nodes, builder) {
+			change.Nodes = append(change.Nodes, builder)
+		}
 		return bumpNodes(ctx, tx, change.Nodes)
 	})
 	return b, change, err
@@ -388,12 +404,33 @@ func (s *PostgresStore) BuildForDeploy(ctx context.Context, serviceID string, de
 // workloadMatch selects the service a node runs under a workload name.
 const workloadMatch = "s.node_id = $1 AND s.workload = $2"
 
+// buildMatch selects the service of a build that a builder runs, by the
+// builder, the workload name and the build number.
+const buildMatch = "s.workload = $2 AND s.id IN (SELECT service_id FROM builds WHERE node_id = $1 AND number = $3)"
+
+// chooseBuilder picks the builder for a service's build: the service's own
+// node if it is one, or else the builder with the fewest builds waiting.
+func chooseBuilder(ctx context.Context, tx pgx.Tx, serviceNode string) (string, error) {
+	var id string
+	err := tx.QueryRow(ctx,
+		`SELECT n.id FROM nodes n
+		 WHERE n.builder
+		 ORDER BY n.id = $1 DESC,
+		   (SELECT count(*) FROM builds b WHERE b.node_id = n.id AND b.status IN ('queued', 'running')),
+		   n.enrolled_at, n.id
+		 LIMIT 1`, serviceNode).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", kindError(ErrInvalid, errors.New("no server builds images yet; make one a builder with: slip nodes builder <server>"))
+	}
+	return id, err
+}
+
 // ActiveBuilds implements Store.
 func (s *PostgresStore) ActiveBuilds(ctx context.Context, nodeID string) ([]BuildJob, error) {
 	rows, err := s.pool.Query(ctx,
 		`SELECT s.workload, b.number, b.source, b.commit, b.image, s.git_token IS NOT NULL OR `+appCovers+`
 		 FROM builds b JOIN services s ON s.id = b.service_id
-		 WHERE s.node_id = $1 AND b.status IN ('queued', 'running')
+		 WHERE b.node_id = $1 AND b.status IN ('queued', 'running')
 		 ORDER BY b.created_at, b.service_id, b.number`, nodeID)
 	if err != nil {
 		return nil, err
@@ -412,7 +449,7 @@ func (s *PostgresStore) ActiveBuilds(ctx context.Context, nodeID string) ([]Buil
 func (s *PostgresStore) BuildToken(ctx context.Context, nodeID, workloadName string, number int) (token, repository string, err error) {
 	err = s.pool.QueryRow(ctx,
 		`SELECT coalesce(s.git_token, ''), b.source->>'repository' FROM builds b JOIN services s ON s.id = b.service_id JOIN projects p ON p.id = s.project_id
-		 WHERE `+workloadMatch+` AND b.number = $3 AND b.status IN ('queued', 'running')`,
+		 WHERE b.node_id = $1 AND s.workload = $2 AND b.number = $3 AND b.status IN ('queued', 'running')`,
 		nodeID, workloadName, number).Scan(&token, &repository)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", "", ErrNotFound
@@ -436,7 +473,7 @@ func (s *PostgresStore) UpdateBuild(ctx context.Context, nodeID, workloadName st
 		return out, fmt.Errorf("state: a node cannot report a build as %q", upd.Status)
 	}
 	err := s.placementTx(ctx, func(tx pgx.Tx) error {
-		svc, err := scanService(tx.QueryRow(ctx, serviceSelect+" WHERE "+workloadMatch+" FOR UPDATE OF s", nodeID, workloadName))
+		svc, err := scanService(tx.QueryRow(ctx, serviceSelect+" WHERE "+buildMatch+" FOR UPDATE OF s", nodeID, workloadName, number))
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil // not this node's, or gone
 		}
@@ -558,8 +595,9 @@ func (s *PostgresStore) SetBuilder(ctx context.Context, nodeID string, settings 
 		if on {
 			cpu, mem = settings.CPUMillis, settings.MemoryBytes
 		} else {
-			rows, err := tx.Query(ctx, `SELECT p.name || '/' || s.name FROM services s JOIN projects p ON p.id = s.project_id
-				WHERE s.node_id = $1 AND s.git IS NOT NULL ORDER BY 1`, nodeID)
+			rows, err := tx.Query(ctx, `SELECT p.name || '/' || s.name FROM builds b JOIN services s ON s.id = b.service_id
+				JOIN projects p ON p.id = s.project_id
+				WHERE b.node_id = $1 AND b.status IN ('queued', 'running') ORDER BY 1`, nodeID)
 			if err != nil {
 				return err
 			}
@@ -568,7 +606,7 @@ func (s *PostgresStore) SetBuilder(ctx context.Context, nodeID string, settings 
 				return err
 			}
 			if len(names) > 0 {
-				return kindError(ErrConflict, fmt.Errorf("server %s runs services built from git (%s); move or delete them first",
+				return kindError(ErrConflict, fmt.Errorf("server %s is building %s; wait for the builds to finish first",
 					nodeID, strings.Join(names, ", ")))
 			}
 		}
@@ -599,4 +637,39 @@ func gitEqual(a, b *GitSource) bool {
 		return a == b
 	}
 	return *a == *b
+}
+
+// BuildNodes implements Store.
+func (s *PostgresStore) BuildNodes(ctx context.Context, images []string) (map[string]string, error) {
+	out := map[string]string{}
+	if len(images) == 0 {
+		return out, nil
+	}
+	rows, err := s.pool.Query(ctx,
+		`SELECT DISTINCT ON (image) image, node_id FROM builds
+		 WHERE image = ANY($1) AND node_id IS NOT NULL AND status = 'succeeded'
+		 ORDER BY image, finished_at DESC`, images)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var image, node string
+		if err := rows.Scan(&image, &node); err != nil {
+			return nil, err
+		}
+		out[image] = node
+	}
+	return out, rows.Err()
+}
+
+// RegistryKeep implements Store.
+func (s *PostgresStore) RegistryKeep(ctx context.Context, nodeID string) ([]string, error) {
+	rows, err := s.pool.Query(ctx,
+		`SELECT DISTINCT b.image FROM builds b JOIN services s ON s.id = b.service_id
+		 WHERE b.node_id = $1 AND b.image = s.spec->>'image' ORDER BY 1`, nodeID)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
 }

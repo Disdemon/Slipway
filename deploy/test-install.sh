@@ -3,11 +3,14 @@
 # install from built binaries, make the owner account with the setup code,
 # deploy a container at a domain and reach it through the edge proxy, join a
 # second server (Docker in a container) and check the mesh between them, then
-# run the installer again as an upgrade. Needs root, Docker, jq, WireGuard in
-# the kernel and free ports 80, 443 and 7443.
-# Usage: sudo deploy/test-install.sh DIST
+# build this repository's test site on one server and run it on the other
+# through the builder's registry, then run the installer again as an
+# upgrade. Needs root, Docker, jq, WireGuard in the kernel, free ports 80,
+# 443 and 7443, and BRANCH pushed to GitHub.
+# Usage: sudo deploy/test-install.sh DIST BRANCH
 set -eu
-dist="$(realpath "${1:?usage: test-install.sh DIST}")"
+dist="$(realpath "${1:?usage: test-install.sh DIST BRANCH}")"
+branch="${2:?usage: test-install.sh DIST BRANCH}"
 domain="slipway.localhost"
 jar="$(mktemp)"
 trap 'rm -f "$jar"; docker rm -f node2 >/dev/null 2>&1 || true' EXIT
@@ -108,6 +111,17 @@ fetch default-web slipway-default "$db_ip" && fail "default/web reached shop's d
 fetch default-web slipway-default "$app_ip" && fail "default/web reached shop's app on this server at $app_ip"
 fetch default-web slipway-default db.shop.internal && fail "default/web resolved db.shop.internal"
 inside default-web slipway-default wget -q -T 5 -O /dev/null https://example.com/ || fail "default/web cannot reach the internet"
+
+echo "--- a build on one server runs on the other"
+api PUT "/api/v1/nodes/$node1/builder" >/dev/null || fail "make this server a builder"
+api PUT /api/v1/projects/shop/services/site "{\"git\":{\"repository\":\"https://github.com/Disdemon/Slipway\",\"branch\":\"$branch\",\"context\":\"internal/build/testdata/site\"},\"pinned_node\":\"$node2\"}" >/dev/null ||
+	fail "create shop/site from git"
+site_serves() { inside shop-app slipway-shop wget -q -T 3 -O - http://site.shop.internal:8080/ | grep -q "built by slipway"; }
+retry 150 "shop/site never served its build from node2" site_serves
+docker exec node2 docker image ls --format '{{.Repository}}:{{.Tag}}' | grep -q '^slipway.local/shop-site:b1-' ||
+	fail "node2 does not have the built image under its Slipway name"
+ls /etc/docker/certs.d/10.240.0.1:5443/client.cert >/dev/null || fail "no registry trust on the builder"
+curl -sk --max-time 5 https://10.240.0.1:5443/v2/ >/dev/null 2>&1 && fail "the registry answered without a client certificate"
 
 echo "--- upgrade"
 sh deploy/install.sh --binaries "$dist"

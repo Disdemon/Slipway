@@ -177,6 +177,39 @@ func (s *agentService) RenewCertificate(ctx context.Context, req *agentv1.RenewC
 	return &agentv1.RenewCertificateResponse{CertificateDer: cert.Raw}, nil
 }
 
+// IssueRegistryCertificate signs the certificate of a builder's registry for
+// the builder's mesh address. See docs/adr/0017-registry.md.
+func (s *agentService) IssueRegistryCertificate(ctx context.Context, req *agentv1.IssueRegistryCertificateRequest) (*agentv1.IssueRegistryCertificateResponse, error) {
+	nodeID := nodeIDFrom(ctx)
+	node, _, err := s.cp.store.NodeServices(ctx, nodeID)
+	if errors.Is(err, state.ErrNotFound) {
+		return nil, status.Error(codes.PermissionDenied, "node has been removed")
+	}
+	if err != nil {
+		return nil, status.Error(codes.Internal, "look up node")
+	}
+	if node.Builder == nil {
+		return nil, status.Error(codes.FailedPrecondition, "this server is not a builder")
+	}
+	view, bumped, err := s.cp.store.NodeMesh(ctx, nodeID)
+	if err != nil {
+		return nil, status.Error(codes.Internal, "look up the mesh")
+	}
+	for _, id := range bumped {
+		s.cp.hub.notify(id)
+	}
+	if view.Self.Index < 0 {
+		return nil, status.Error(codes.FailedPrecondition, "this server is not on the mesh")
+	}
+	addr := s.cp.mesh.NodeAddress(view.Self.Index)
+	cert, err := s.cp.ca.SignRegistryCSR(req.GetCsrDer(), nodeID, net.ParseIP(addr), s.cp.now())
+	if err != nil {
+		return nil, status.Errorf(codes.InvalidArgument, "certificate request: %v", err)
+	}
+	s.cp.log.Info("registry certificate issued", "node_id", nodeID, "address", addr, "expires_at", cert.NotAfter)
+	return &agentv1.IssueRegistryCertificateResponse{CertificateDer: cert.Raw}, nil
+}
+
 func (s *agentService) WatchDesiredState(req *agentv1.WatchDesiredStateRequest, stream grpc.ServerStreamingServer[agentv1.WatchDesiredStateResponse]) error {
 	cp := s.cp
 	ctx := stream.Context()

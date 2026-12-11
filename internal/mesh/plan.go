@@ -14,6 +14,16 @@ const DefaultCIDR = "10.240.0.0/12"
 // DefaultPort is the UDP port WireGuard listens on.
 const DefaultPort = 51820
 
+// RegistryPort is the TCP port of a builder's image registry, on its mesh
+// address. See docs/adr/0017-registry.md.
+const RegistryPort = 5443
+
+// RegistryAddress is the host:port of the registry on the node with this
+// mesh address.
+func RegistryAddress(nodeAddress string) string {
+	return nodeAddress + ":" + strconv.Itoa(RegistryPort)
+}
+
 // Each node gets a /20 of the mesh, and each environment on a node a /26 of
 // that: 61 containers, counting a rollout's second one.
 const (
