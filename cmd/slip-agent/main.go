@@ -25,6 +25,7 @@ import (
 	"github.com/Disdemon/Slipway/internal/backup"
 	"github.com/Disdemon/Slipway/internal/build"
 	"github.com/Disdemon/Slipway/internal/docker"
+	"github.com/Disdemon/Slipway/internal/observe"
 	"github.com/Disdemon/Slipway/internal/reconcile"
 	"github.com/Disdemon/Slipway/internal/version"
 )
@@ -198,6 +199,26 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		return err
 	}
 	go backups.Run(ctx)
+
+	// Resource use, averaged over each minute.
+	dataRoot := ""
+	if info, err := dockerClient.Info(ctx); err == nil {
+		dataRoot = info.DockerRootDir
+	}
+	sampler := &observe.Sampler{
+		Docker: dockerClient,
+		Host:   observe.Host{Disk: dataRoot},
+		Workloads: func() map[string]string {
+			out := map[string]string{}
+			for _, spec := range desired().Workloads {
+				out[spec.Name] = workloads.Serving(spec.Name)
+			}
+			return out
+		},
+		Send: a.SendMetrics,
+		Log:  logger,
+	}
+	go sampler.Run(ctx)
 
 	return a.Run(ctx)
 }

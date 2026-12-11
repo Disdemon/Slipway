@@ -36,6 +36,11 @@ type fakeControlPlane struct {
 	aiSettings    *state.AISettings
 	diagnosed     controlplane.DiagnoseRequest
 	logLines      int
+	logQuery      controlplane.LogQuery
+	metricsOf     string
+	firingOnly    bool
+	ruleSet       string
+	channelAdded  controlplane.ChannelRequest
 	bkRestored    int
 	builtCommit   string
 	builder       *state.BuilderSettings

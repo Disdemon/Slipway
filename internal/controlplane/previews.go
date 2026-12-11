@@ -93,7 +93,8 @@ func (cp *ControlPlane) SweepPreviews(ctx context.Context) error {
 }
 
 // Run does the control plane's periodic work until ctx ends: it removes
-// expired previews and queues scheduled backups.
+// expired previews, queues scheduled backups, checks the alert rules and
+// deletes old metrics.
 func (cp *ControlPlane) Run(ctx context.Context) {
 	previews := time.NewTicker(PreviewSweepInterval)
 	defer previews.Stop()
@@ -109,8 +110,23 @@ func (cp *ControlPlane) Run(ctx context.Context) {
 			cp.log.Error("queue scheduled backups", "err", err)
 		}
 	}
+	alerts := time.NewTicker(AlertInterval)
+	defer alerts.Stop()
+	checkAlerts := func() {
+		if err := cp.CheckAlerts(ctx); err != nil && ctx.Err() == nil {
+			cp.log.Error("check alerts", "err", err)
+		}
+	}
+	prune := time.NewTicker(time.Hour)
+	defer prune.Stop()
+	pruneObservations := func() {
+		if err := cp.pruneObservations(ctx); err != nil && ctx.Err() == nil {
+			cp.log.Error("delete old metrics and alerts", "err", err)
+		}
+	}
 	sweepPreviews()
 	sweepBackups()
+	pruneObservations()
 	for {
 		select {
 		case <-ctx.Done():
@@ -119,6 +135,10 @@ func (cp *ControlPlane) Run(ctx context.Context) {
 			sweepPreviews()
 		case <-backups.C:
 			sweepBackups()
+		case <-alerts.C:
+			checkAlerts()
+		case <-prune.C:
+			pruneObservations()
 		}
 	}
 }

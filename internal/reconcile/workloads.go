@@ -149,7 +149,7 @@ const FailedLogLines = 300
 // LogReader reads a container's output. *docker.Client implements it; a
 // Runtime that does not keeps no logs of failed rollouts.
 type LogReader interface {
-	Logs(ctx context.Context, containerID string, lines int) (string, error)
+	Logs(ctx context.Context, containerID string, opts docker.LogOptions) (string, error)
 }
 
 // FailedLogs returns the end of the output of the container whose rollout
@@ -580,8 +580,13 @@ func short(id string) string {
 	return strings.TrimSpace(id)
 }
 
-// MaxLogLines caps the lines Logs reads.
-const MaxLogLines = 1000
+// MaxLogLines caps the lines Logs returns, and MaxSearchLines the lines a
+// search reads; DefaultSearchLines is what it reads when not told.
+const (
+	MaxLogLines        = 1000
+	MaxSearchLines     = 20_000
+	DefaultSearchLines = 5000
+)
 
 // Logs answers a request for a workload's recent output: its newest
 // container's, and, if its last rollout failed, the failed container's kept
@@ -600,6 +605,21 @@ func (w *Workloads) Logs(ctx context.Context, req *agentv1.LogsRequest) (*agentv
 		return nil, errors.New("the container runtime cannot read logs")
 	}
 	lines := int(min(max(req.GetLines(), 1), MaxLogLines))
+	opts := docker.LogOptions{Tail: lines}
+	if s := req.GetSince(); s != "" {
+		since, err := time.Parse(time.RFC3339Nano, s)
+		if err != nil {
+			return nil, fmt.Errorf("since %q is not an RFC 3339 time", s)
+		}
+		opts.Since = since
+	}
+	query := strings.ToLower(strings.TrimSpace(req.GetQuery()))
+	if query != "" {
+		opts.Tail = int(min(req.GetSearchLines(), MaxSearchLines))
+		if opts.Tail == 0 {
+			opts.Tail = DefaultSearchLines
+		}
+	}
 
 	out := &agentv1.LogsReply{}
 	if deploy, logs, failed := w.FailedLogs(name); failed {
@@ -626,10 +646,38 @@ func (w *Workloads) Logs(ctx context.Context, req *agentv1.LogsRequest) (*agentv
 	if pick == nil {
 		return out, nil
 	}
-	logs, err := reader.Logs(ctx, pick.ID, lines)
+	logs, err := reader.Logs(ctx, pick.ID, opts)
 	if err != nil {
 		return nil, err
 	}
-	out.Logs, out.ContainerState = logs, pick.State
+	out.Logs, out.ContainerState = filterLogs(logs, opts.Since, query, lines), pick.State
 	return out, nil
+}
+
+// filterLogs keeps the lines after since (Docker's since is inclusive) that
+// contain query, and of those the last max. Each line starts with its time.
+func filterLogs(logs string, since time.Time, query string, max int) string {
+	if since.IsZero() && query == "" {
+		return logs
+	}
+	var kept []string
+	for line := range strings.SplitAfterSeq(logs, "\n") {
+		if line == "" {
+			continue
+		}
+		if !since.IsZero() {
+			stamp, _, _ := strings.Cut(line, " ")
+			if t, err := time.Parse(time.RFC3339Nano, stamp); err == nil && !t.After(since) {
+				continue
+			}
+		}
+		if query != "" && !strings.Contains(strings.ToLower(line), query) {
+			continue
+		}
+		kept = append(kept, line)
+	}
+	if len(kept) > max {
+		kept = kept[len(kept)-max:]
+	}
+	return strings.Join(kept, "")
 }

@@ -19,6 +19,7 @@ later record supersedes an earlier one instead.
 | [011](0011-github-app.md) | Connecting GitHub through a GitHub App | Accepted |
 | [012](0012-databases.md) | Databases and backups | Accepted |
 | [013](0013-ai-diagnosis.md) | Read-only AI diagnosis | Accepted |
+| [014](0014-observability.md) | Metrics, log search and alerts | Accepted |
 
 ## Template
 

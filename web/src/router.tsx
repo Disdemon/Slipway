@@ -6,22 +6,23 @@ import { useEffect, useState, type MouseEvent, type ReactNode } from 'react'
 //   /projects/<project>[/<environment>]       the environment's canvas
 //   /projects/<project>/<environment>/settings
 //   /projects/<project>/<environment>/services/<name>[/<tab>]
-//   /servers, /settings
+//   /servers, /alerts, /settings
 //
 // The older /services/<project>[/<environment>]/<name> paths still work.
 
-export type PanelTab = 'deployments' | 'logs' | 'diagnosis' | 'variables' | 'database' | 'settings'
+export type PanelTab = 'deployments' | 'logs' | 'metrics' | 'diagnosis' | 'variables' | 'database' | 'settings'
 export type ProjectTab = 'canvas' | 'settings'
 
 export type Route =
   | { page: 'projects' }
   | { page: 'servers' }
+  | { page: 'alerts' }
   | { page: 'settings' }
   | { page: 'project'; project: string; env: string; tab: ProjectTab; service?: string; panel: PanelTab }
   | { page: 'notfound' }
 
 const PRODUCTION = 'production'
-const panelTabs: PanelTab[] = ['deployments', 'logs', 'diagnosis', 'variables', 'database', 'settings']
+const panelTabs: PanelTab[] = ['deployments', 'logs', 'metrics', 'diagnosis', 'variables', 'database', 'settings']
 
 export function parse(path: string): Route {
   const parts = path.split('/').filter(Boolean).map(decodeURIComponent)
@@ -35,6 +36,7 @@ export function parse(path: string): Route {
   }
   if (parts.length === 0) return { page: 'projects' }
   if (parts.length === 1 && parts[0] === 'servers') return { page: 'servers' }
+  if (parts.length === 1 && parts[0] === 'alerts') return { page: 'alerts' }
   // /settings/github is where GitHub sends the browser back to.
   if (parts[0] === 'settings' && (parts.length === 1 || (parts.length === 2 && parts[1] === 'github'))) return { page: 'settings' }
   if (parts[0] === 'projects' && parts.length >= 2) return project(parts[1], parts[2], parts.slice(3))

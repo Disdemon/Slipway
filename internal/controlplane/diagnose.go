@@ -272,7 +272,7 @@ func (cp *ControlPlane) evidence(ctx context.Context, svc state.Service, d state
 		question = fmt.Sprintf("Is anything wrong with %s right now? If so, why, and how is it fixed?", svc.Label())
 	}
 
-	logs, err := cp.ServiceLogs(ctx, svc.Project, svc.Environment, svc.Name, diagnosisLogLines)
+	logs, err := cp.ServiceLogs(ctx, svc.Project, svc.Environment, svc.Name, LogQuery{Lines: diagnosisLogLines})
 	switch {
 	case err != nil:
 		sections = append(sections, ai.Section{Title: "Container output", Body: "Could not be read: " + err.Error()})

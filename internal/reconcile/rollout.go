@@ -303,7 +303,7 @@ func (w *Workloads) capture(ctx context.Context, name, id string) {
 	if !ok {
 		return
 	}
-	logs, err := r.Logs(ctx, id, FailedLogLines)
+	logs, err := r.Logs(ctx, id, docker.LogOptions{Tail: FailedLogLines})
 	if err != nil {
 		w.Log.Warn("read the failed container's logs", "workload", name, "container", short(id), "err", err)
 		return

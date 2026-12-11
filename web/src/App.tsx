@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { api, setUnauthorizedHandler, type User } from './api'
 import { useCluster, worst } from './cluster'
-import { LiveProvider, useLive } from './live'
+import { LiveProvider, useLive, useResource } from './live'
 import { Palette } from './Palette'
 import { Link, navigate, projectPath, useRoute } from './router'
 import { ProjectPage } from './pages/Project'
 import { Projects } from './pages/Projects'
 import { Servers } from './pages/Servers'
+import { Alerts } from './pages/Alerts'
 import { Settings } from './pages/Settings'
 import { Login, Mark, Setup } from './pages/SignIn'
 import { ErrorNote, Icon, StatusDot, type IconName } from './ui'
@@ -72,6 +73,9 @@ function Shell({ user, onSignOut }: { user: User; onSignOut: () => void }) {
     case 'settings':
       page = <Settings user={user} />
       break
+    case 'alerts':
+      page = <Alerts />
+      break
     case 'project':
       page = <ProjectPage key={`${route.project}/${route.env}`} route={route} />
       break
@@ -104,6 +108,7 @@ function Sidebar({ user, onSignOut, open }: { user: User; onSignOut: () => void;
   const { data } = useCluster()
   const projects = data?.projects ?? []
   const current = route.page === 'project' ? route.project : ''
+  const firing = useResource(() => api.alerts(true), []).data ?? []
 
   const item = (to: string, icon: IconName, text: string, active: boolean, extra?: ReactNode) => (
     <Link to={to} className={`group flex h-8 items-center gap-2.5 rounded-lg px-2.5 text-sm transition-colors ${active ? 'bg-raised text-zinc-100' : 'text-zinc-400 hover:bg-raised/60 hover:text-zinc-100'}`}>
@@ -143,6 +148,8 @@ function Sidebar({ user, onSignOut, open }: { user: User; onSignOut: () => void;
         </div>
         {item('/servers', 'server', 'Servers', route.page === 'servers',
           data && <span className="text-xs tabular-nums text-zinc-500">{data.nodes.filter((n) => n.connected).length}/{data.nodes.length}</span>)}
+        {item('/alerts', 'bell', 'Alerts', route.page === 'alerts',
+          firing.length > 0 && <span className="rounded-full bg-rose-500/15 px-1.5 text-xs tabular-nums text-rose-300" aria-label={`${firing.length} firing`}>{firing.length}</span>)}
         {item('/settings', 'settings', 'Settings', route.page === 'settings')}
       </nav>
 

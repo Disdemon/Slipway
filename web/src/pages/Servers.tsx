@@ -1,4 +1,6 @@
+import { useState } from 'react'
 import { useCluster, healthOf, kindOf } from '../cluster'
+import { NodeMetrics } from './Metrics'
 import { Link, label, servicePath } from '../router'
 import { Code, CopyButton, ErrorNote, Icon, Pill, Status, StatusDot, Time } from '../ui'
 
@@ -6,6 +8,7 @@ const gib = (b: number) => `${Math.round((b / (1 << 30)) * 10) / 10} GiB`
 
 export function Servers() {
   const { data, error } = useCluster()
+  const [charts, setCharts] = useState<Record<string, boolean>>({})
   if (error && !data) return <div className="p-10"><ErrorNote>{error}</ErrorNote></div>
   if (!data) return <div className="p-10 text-sm text-zinc-500">Loading…</div>
   const { nodes, services } = data
@@ -47,7 +50,13 @@ export function Servers() {
               </dl>
               {n.proxy?.message && <div className="mx-5 mb-4"><ErrorNote>{n.proxy.message}</ErrorNote></div>}
               <div className="border-t border-line px-5 py-3">
-                <div className="mb-2 text-xs text-zinc-500">{here.length} service{here.length === 1 ? '' : 's'}</div>
+                <div className="mb-2 flex items-center text-xs text-zinc-500">
+                  {here.length} service{here.length === 1 ? '' : 's'}
+                  <button type="button" aria-expanded={!!charts[n.id]} onClick={() => setCharts((c) => ({ ...c, [n.id]: !c[n.id] }))}
+                    className="ml-auto flex items-center gap-1 text-zinc-400 hover:text-zinc-100">
+                    <Icon name="chart" className="size-3.5" /> {charts[n.id] ? 'Hide metrics' : 'Metrics'}
+                  </button>
+                </div>
                 <div className="flex flex-wrap gap-1.5">
                   {here.map((s) => {
                     const k = kindOf(s)
@@ -62,6 +71,7 @@ export function Servers() {
                   })}
                 </div>
               </div>
+              {charts[n.id] && <NodeMetrics id={n.id} />}
             </section>
           )
         })}

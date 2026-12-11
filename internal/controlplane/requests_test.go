@@ -48,7 +48,7 @@ func TestServiceLogs(t *testing.T) {
 	}
 
 	// The node is not connected yet.
-	if _, err := cp.ServiceLogs(ctx, "shop", "", "web", 100); !errors.Is(err, ErrUnavailable) {
+	if _, err := cp.ServiceLogs(ctx, "shop", "", "web", LogQuery{Lines: 100}); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("offline: %v", err)
 	}
 
@@ -94,7 +94,7 @@ func TestServiceLogs(t *testing.T) {
 			t.Error("answered twice")
 		}
 	}()
-	logs, err := cp.ServiceLogs(ctx, "shop", "", "web", 50_000)
+	logs, err := cp.ServiceLogs(ctx, "shop", "", "web", LogQuery{Lines: 50_000})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +107,7 @@ func TestServiceLogs(t *testing.T) {
 		req := <-stream.sent
 		_, _ = svc.Reply(nodeCtx, &agentv1.ReplyRequest{Id: req.GetId(), Error: "docker is down"})
 	}()
-	if _, err := cp.ServiceLogs(ctx, "shop", "", "web", 0); !errors.Is(err, ErrUnavailable) {
+	if _, err := cp.ServiceLogs(ctx, "shop", "", "web", LogQuery{Lines: 0}); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("node error: %v", err)
 	}
 
@@ -115,7 +115,7 @@ func TestServiceLogs(t *testing.T) {
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
-	if _, err := cp.ServiceLogs(ctx, "shop", "", "web", 10); !errors.Is(err, ErrUnavailable) {
+	if _, err := cp.ServiceLogs(ctx, "shop", "", "web", LogQuery{Lines: 10}); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("after disconnect: %v", err)
 	}
 }

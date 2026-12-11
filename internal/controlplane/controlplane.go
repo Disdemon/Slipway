@@ -63,6 +63,9 @@ type Config struct {
 	S3HTTP *http.Client
 	// AIHTTP reaches the AI provider; nil means the SDK's default client.
 	AIHTTP *http.Client
+	// AlertHTTP sends alerts; nil means a client with a timeout that does
+	// not follow redirects.
+	AlertHTTP *http.Client
 	// GitHubAPI is the GitHub API's base URL; empty means api.github.com.
 	GitHubAPI string
 	// GitHubWeb is GitHub's address, for app links; empty means github.com.
@@ -97,6 +100,8 @@ type ControlPlane struct {
 	gh            githubApp
 	s3HTTP        *http.Client
 	aiHTTP        *http.Client
+	alertHTTP     *http.Client
+	alerts        alertState
 	// newProvider replaces the AI provider, for tests.
 	newProvider func(state.AISettings) ai.Provider
 	// statusWG tracks commit statuses and comments being sent, for tests.
@@ -141,6 +146,7 @@ func New(cfg Config, store state.Store) (*ControlPlane, error) {
 		github:        &gitsource.StatusClient{API: cfg.GitHubAPI, HTTP: cfg.GitHTTP},
 		s3HTTP:        cfg.S3HTTP,
 		aiHTTP:        cfg.AIHTTP,
+		alertHTTP:     cfg.AlertHTTP,
 		githubWeb:     cfg.GitHubWeb,
 		gh:            githubApp{tokens: map[int64]appToken{}, states: map[string]time.Time{}},
 		store:         store,
