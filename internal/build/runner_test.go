@@ -332,9 +332,11 @@ func TestCanceledBuildStopsAndIsForgotten(t *testing.T) {
 		if !strings.Contains(outputName(cmd), ":b1-") {
 			return succeed(cmd, stdout, stderr)
 		}
+		// Wait for the build to leave the desired state, watching from
+		// before the test is told to remove it.
+		changed := h.runner.Changed()
 		close(started)
-		// Wait for the build to leave the desired state.
-		<-h.runner.Changed()
+		<-changed
 		return 1
 	}
 	h.set(&agentv1.DesiredState{Builder: &agentv1.BuilderSettings{}, Builds: []*agentv1.Build{job(1)}})
