@@ -343,8 +343,9 @@ func FromProto(w *agentv1.Workload) Spec {
 }
 
 // BuiltImageRegistry is the registry name of images Slipway builds. Nothing
-// is served there: built images exist only in the Docker of the builder that
-// made them, so they are never pulled. See docs/adr/0007-builds-from-git.md.
+// is served under this name: a node that lacks the image pulls it from the
+// registry of the builder that made it and gives it this name. See
+// docs/adr/0007-builds-from-git.md and docs/adr/0017-registry.md.
 const BuiltImageRegistry = "slipway.local"
 
 // BuiltImage is the tag of a workload's build: unique to the build, so it pins

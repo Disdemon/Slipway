@@ -224,3 +224,17 @@ func TestInspectContainer(t *testing.T) {
 		t.Fatalf("details = %+v", d)
 	}
 }
+
+func TestSplitTag(t *testing.T) {
+	for ref, want := range map[string][2]string{
+		"nginx":                           {"nginx", "latest"},
+		"nginx:1.27":                      {"nginx", "1.27"},
+		"slipway.local/shop-web:b3-abc":   {"slipway.local/shop-web", "b3-abc"},
+		"10.240.0.1:5443/shop-web:b3-abc": {"10.240.0.1:5443/shop-web", "b3-abc"},
+		"10.240.0.1:5443/shop-web":        {"10.240.0.1:5443/shop-web", "latest"},
+	} {
+		if repo, tag := SplitTag(ref); repo != want[0] || tag != want[1] {
+			t.Errorf("%s: %s %s", ref, repo, tag)
+		}
+	}
+}

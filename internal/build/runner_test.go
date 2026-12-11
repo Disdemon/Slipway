@@ -25,6 +25,7 @@ type fakeDocker struct {
 	execs      [][]string
 	envs       [][]string
 	loaded     []string
+	pushed     []string
 	// buildctl handles a build command: what it writes and its exit code.
 	buildctl func(cmd []string, stdout, stderr io.Writer) int
 }
@@ -145,6 +146,33 @@ func (f *fakeDocker) LoadImage(_ context.Context, r io.Reader) error {
 	return nil
 }
 
+func (f *fakeDocker) TagImage(_ context.Context, source, target string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !f.images[source] {
+		return docker.ErrNotFound
+	}
+	f.images[target] = true
+	return nil
+}
+
+func (f *fakeDocker) PushImage(_ context.Context, ref string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !f.images[ref] {
+		return docker.ErrNotFound
+	}
+	f.pushed = append(f.pushed, ref)
+	return nil
+}
+
+func (f *fakeDocker) RemoveImage(_ context.Context, ref string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.images, ref)
+	return nil
+}
+
 type harness struct {
 	docker   *fakeDocker
 	runner   *Runner
@@ -257,6 +285,24 @@ func TestBuildSucceedsAndLoadsTheImage(t *testing.T) {
 	// Nothing left to build.
 	if h.runner.Pass(context.Background()) {
 		t.Fatal("a finished build ran again")
+	}
+}
+
+func TestBuildIsPushedToTheRegistry(t *testing.T) {
+	h := newHarness(t)
+	h.runner.Registry = func() string { return "10.240.0.1:5443" }
+	h.set(&agentv1.DesiredState{Builder: &agentv1.BuilderSettings{}, Builds: []*agentv1.Build{job(1)}})
+	h.runner.Pass(context.Background())
+	st := h.status(t, 1)
+	if st.GetState() != agentv1.BuildState_BUILD_STATE_SUCCEEDED || !strings.Contains(st.GetLogTail(), "Pushing 10.240.0.1:5443/default-web:b1-") {
+		t.Fatalf("build = %v %q\n%s", st.GetState(), st.GetMessage(), st.GetLogTail())
+	}
+	if len(h.docker.pushed) != 1 || h.docker.pushed[0] != "10.240.0.1:5443/default-web:b1-0123456789ab" {
+		t.Fatalf("pushed %v", h.docker.pushed)
+	}
+	// The local name stays; the registry's goes.
+	if !h.docker.images[job(1).Image] || h.docker.images[h.docker.pushed[0]] {
+		t.Fatalf("images %v", h.docker.images)
 	}
 }
 

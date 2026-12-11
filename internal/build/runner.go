@@ -54,6 +54,9 @@ type Docker interface {
 	Info(ctx context.Context) (docker.Info, error)
 	Exec(ctx context.Context, containerID string, cmd, env []string, stdout, stderr io.Writer) (int, error)
 	LoadImage(ctx context.Context, tarball io.Reader) error
+	TagImage(ctx context.Context, source, target string) error
+	PushImage(ctx context.Context, ref string) error
+	RemoveImage(ctx context.Context, ref string) error
 }
 
 // Runner runs the builds in a builder node's desired state, one at a time.
@@ -67,6 +70,10 @@ type Runner struct {
 	Changed func() <-chan struct{}
 	// Secrets returns a private repository's token for a build.
 	Secrets func(ctx context.Context, workload string, number uint64) (string, error)
+	// Registry returns the host:port of the node's registry while it
+	// serves, or "". Each image built is pushed there, for other nodes to
+	// pull. See docs/adr/0017-registry.md.
+	Registry func() string
 	// OnStatus receives the status of every build in the desired state
 	// whenever one changes.
 	OnStatus func([]*agentv1.BuildStatus)
@@ -377,6 +384,34 @@ func (r *Runner) build(ctx context.Context, settings *agentv1.BuilderSettings, j
 	}
 	if !ok {
 		return fmt.Errorf("the build finished but %s is not in Docker", job.GetImage())
+	}
+	return r.push(ctx, job.GetImage(), log)
+}
+
+// push copies a built image to the node's registry, if it runs. Without one
+// the image stays only on this node, as before the mesh.
+func (r *Runner) push(ctx context.Context, image string, log io.Writer) error {
+	if r.Registry == nil {
+		return nil
+	}
+	addr := r.Registry()
+	if addr == "" {
+		fmt.Fprintf(log, "\nNo registry on this server: the image stays here.\n")
+		return nil
+	}
+	remote := addr + "/" + strings.TrimPrefix(image, workload.BuiltImageRegistry+"/")
+	fmt.Fprintf(log, "\nPushing %s\n", remote)
+	if err := r.Docker.TagImage(ctx, image, remote); err != nil {
+		return fmt.Errorf("tag the image for the registry: %w", err)
+	}
+	// The registry's name for it is not needed once pushed.
+	defer func() {
+		if err := r.Docker.RemoveImage(context.WithoutCancel(ctx), remote); err != nil {
+			r.Log.Warn("remove the registry tag", "image", remote, "err", err)
+		}
+	}()
+	if err := r.Docker.PushImage(ctx, remote); err != nil {
+		return fmt.Errorf("push the image to the registry: %w", err)
 	}
 	return nil
 }

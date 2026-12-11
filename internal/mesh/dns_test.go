@@ -149,6 +149,7 @@ func TestRules(t *testing.T) {
 		"-A SLIPWAY-FWD -i slw1 -d 10.240.0.0/20 ! -o slw1 -j DROP\n",
 		"-A SLIPWAY-FWD -i slw-mesh -j DROP\n",
 		"-A SLIPWAY-IN -p udp --dport 51820 -j ACCEPT\n",
+		"-A SLIPWAY-IN -i slw-mesh -d 10.240.0.1 -p tcp --dport 5443 -j ACCEPT\n",
 		"-A SLIPWAY-IN -s 10.240.0.0/20 -d 10.240.0.1 -p udp --dport 53 -j ACCEPT\n",
 		"-A SLIPWAY-NAT -s 10.240.0.0/20 -d 10.240.0.0/12 -j RETURN\n",
 		"-A SLIPWAY-NAT -s 10.240.0.0/20 ! -o slw+ -j MASQUERADE\n",
@@ -156,6 +157,11 @@ func TestRules(t *testing.T) {
 		if !strings.Contains(rules, want) {
 			t.Errorf("rules lack %q", want)
 		}
+	}
+	// The server's own connections over the mesh get their replies.
+	replies := strings.Index(rules, "-A SLIPWAY-IN -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT\n")
+	if drop := strings.Index(rules, "-A SLIPWAY-IN -i slw-mesh -j DROP\n"); replies < 0 || replies > drop {
+		t.Errorf("replies over the mesh are not accepted before the drop:\n%s", rules)
 	}
 	if n := strings.Count(rules, "\nCOMMIT\n"); n != 3 {
 		t.Fatalf("%d tables:\n%s", n, rules)

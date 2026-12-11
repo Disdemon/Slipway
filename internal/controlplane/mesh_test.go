@@ -2,15 +2,20 @@ package controlplane
 
 import (
 	"context"
+	"crypto/x509"
 	"net"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/peer"
+	"google.golang.org/grpc/status"
 
 	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
 	"github.com/Disdemon/Slipway/internal/jointoken"
+	"github.com/Disdemon/Slipway/internal/pki"
 	"github.com/Disdemon/Slipway/internal/state"
 	"github.com/Disdemon/Slipway/internal/workload"
 )
@@ -145,4 +150,69 @@ func mustNode(t *testing.T, cp *ControlPlane, id string) state.Node {
 		t.Fatal(err)
 	}
 	return n
+}
+
+func TestRegistryState(t *testing.T) {
+	cp := newControlPlane(t, nil)
+	ctx := context.Background()
+	enrollTestNode(t, cp, "node-a")
+	enrollTestNode(t, cp, "node-b")
+	cp.meshInfo(fromAddr("203.0.113.1"), "node-a", &agentv1.NodeInfo{MeshPublicKey: keyA})
+	cp.meshInfo(fromAddr("203.0.113.2"), "node-b", &agentv1.NodeInfo{MeshPublicKey: keyB})
+	if _, _, err := cp.store.SetBuilder(ctx, "node-a", &state.BuilderSettings{}); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	svc, _, err := cp.store.PutService(ctx, "default", "", workload.Spec{Name: "site"},
+		state.ServiceOptions{PinnedNode: "node-b", Git: &state.GitSource{Repository: "https://github.com/acme/site"}}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _, err := cp.store.QueueBuild(ctx, svc.ID, state.BuildRequest{Commit: strings.Repeat("1", 40), Trigger: state.TriggerManual}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cp.store.UpdateBuild(ctx, "node-a", "default-site", b.Number, state.BuildUpdate{Status: state.BuildSucceeded}, now); err != nil {
+		t.Fatal(err)
+	}
+
+	docFor := func(id string) *agentv1.DesiredState {
+		t.Helper()
+		node, services, err := cp.store.NodeServices(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		doc := desiredState(node, services, nil, nil, "")
+		if err := cp.meshState(ctx, doc, services); err != nil {
+			t.Fatal(err)
+		}
+		return doc
+	}
+	// node-b runs the image node-a built, from node-a's registry.
+	w := docFor("node-b").GetWorkloads()
+	if len(w) != 1 || w[0].GetImage() != b.Image || w[0].GetImageSource() != "10.240.0.1:5443" {
+		t.Fatalf("workloads %v", w)
+	}
+	// node-a's registry keeps it.
+	if keep := docFor("node-a").GetBuilder().GetKeepImages(); !slices.Equal(keep, []string{b.Image}) {
+		t.Fatalf("keep %v", keep)
+	}
+
+	// Only a builder gets a registry certificate, for its mesh address.
+	agents := &agentService{cp: cp}
+	_, csr, err := pki.NewNodeKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := agents.IssueRegistryCertificate(context.WithValue(ctx, nodeIDKey{}, "node-a"), &agentv1.IssueRegistryCertificateRequest{CsrDer: csr})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cert, err := x509.ParseCertificate(resp.GetCertificateDer())
+	if err != nil || len(cert.IPAddresses) != 1 || cert.IPAddresses[0].String() != "10.240.0.1" || cert.ExtKeyUsage[0] != x509.ExtKeyUsageServerAuth {
+		t.Fatalf("certificate %+v, %v", cert, err)
+	}
+	if _, err := agents.IssueRegistryCertificate(context.WithValue(ctx, nodeIDKey{}, "node-b"), &agentv1.IssueRegistryCertificateRequest{CsrDer: csr}); status.Code(err) != codes.FailedPrecondition {
+		t.Fatalf("not a builder: %v", err)
+	}
 }

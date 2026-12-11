@@ -2,8 +2,10 @@ package state
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Disdemon/Slipway/internal/workload"
 )
@@ -68,7 +70,7 @@ func putGit(t *testing.T, s *PostgresStore, spec workload.Spec, git GitSource, t
 
 func strPtr(s string) *string { return &s }
 
-func TestGitServicesRunOnlyOnBuilders(t *testing.T) {
+func TestGitServicesBuildOnBuildersAndRunAnywhere(t *testing.T) {
 	s := openStore(t)
 	enroll(t, s, "n1", t0)
 	enroll(t, s, "n2", t0.Add(1))
@@ -89,32 +91,49 @@ func TestGitServicesRunOnlyOnBuilders(t *testing.T) {
 		t.Fatalf("tiny memory: %v", err)
 	}
 
-	svc, err := putGit(t, s, workload.Spec{Name: "web"}, git, nil, "")
+	// Pinned to a server that is not a builder: it runs there, and builds on
+	// the builder.
+	svc, err := putGit(t, s, workload.Spec{Name: "web"}, git, nil, "n1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if svc.NodeID != "n2" || svc.Spec.Image != "" || svc.Deploy.Number != 0 || svc.Git == nil ||
+	if svc.NodeID != "n1" || svc.Spec.Image != "" || svc.Deploy.Number != 0 || svc.Git == nil ||
 		svc.Git.Repository != "https://github.com/acme/web.git" || svc.GitTokenSet {
 		t.Fatalf("service %+v", svc)
 	}
 	if id, secret, err := s.Webhook(ctx, svc.ID); err != nil || len(id) != 24 || len(secret) != 64 {
 		t.Fatalf("webhook %q %q %v", id, secret, err)
 	}
-	if _, err := putGit(t, s, workload.Spec{Name: "web"}, git, nil, "n1"); err == nil || !strings.Contains(err.Error(), "n1 is not a builder") {
-		t.Fatalf("pinned to a non-builder: %v", err)
-	}
 	if _, err := putGit(t, s, workload.Spec{Name: "web", Image: "nginx"}, git, nil, ""); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("image and git: %v", err)
 	}
+	b, change, err := s.QueueBuild(ctx, svc.ID, BuildRequest{Commit: sha1, Trigger: TriggerManual}, t0)
+	if err != nil || !slices.Equal(change.Nodes, []string{"n2"}) {
+		t.Fatalf("queue: %+v %+v %v", b, change, err)
+	}
+	if jobs, err := s.ActiveBuilds(ctx, "n2"); err != nil || len(jobs) != 1 || jobs[0].Workload != "default-web" {
+		t.Fatalf("builder's builds: %+v %v", jobs, err)
+	}
+	if jobs, err := s.ActiveBuilds(ctx, "n1"); err != nil || len(jobs) != 0 {
+		t.Fatalf("runner's builds: %+v %v", jobs, err)
+	}
 	if _, _, err := s.SetBuilder(ctx, "n2", nil); !errors.Is(err, ErrConflict) || !strings.Contains(err.Error(), "default/web") {
-		t.Fatalf("stop a builder in use: %v", err)
+		t.Fatalf("stop a builder while it builds: %v", err)
 	}
 
-	// An image service switched to git keeps its image until a build.
-	put(t, s, "default", workload.Spec{Name: "api", Image: "api:1"}, "")
-	api, err := putGit(t, s, workload.Spec{Name: "api"}, git, nil, "")
-	if err != nil || api.Spec.Image != "api:1" || api.NodeID != "n2" {
-		t.Fatalf("switched: %+v, %v", api, err)
+	// The builder reports the build; the service deploys where it runs.
+	out, err := s.UpdateBuild(ctx, "n2", "default-web", 1, BuildUpdate{Status: BuildSucceeded}, t0.Add(time.Minute))
+	if err != nil || !out.Deployed || out.Service.NodeID != "n1" || !slices.Contains(out.Change.Nodes, "n1") || !slices.Contains(out.Change.Nodes, "n2") {
+		t.Fatalf("settle: %+v %v", out, err)
+	}
+	if nodes, err := s.BuildNodes(ctx, []string{b.Image, "nginx:1"}); err != nil || len(nodes) != 1 || nodes[b.Image] != "n2" {
+		t.Fatalf("build nodes: %v %v", nodes, err)
+	}
+	if keep, err := s.RegistryKeep(ctx, "n2"); err != nil || !slices.Equal(keep, []string{b.Image}) {
+		t.Fatalf("keep: %v %v", keep, err)
+	}
+	if _, _, err := s.SetBuilder(ctx, "n2", nil); err != nil {
+		t.Fatalf("stop a builder with no builds: %v", err)
 	}
 }
 
