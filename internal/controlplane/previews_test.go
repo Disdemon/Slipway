@@ -277,7 +277,7 @@ func TestEnvironmentsAndPushes(t *testing.T) {
 		t.Fatalf("copy = %+v", cp2)
 	}
 	staged, _ := cp.GetService(ctx, "shop", "staging", "web")
-	if staged.Workload().Env["DB"] != "shop-staging-db" || staged.Build.Number != 1 {
+	if staged.Workload().Env["DB"] != "db.staging.shop.internal" || staged.Build.Number != 1 {
 		t.Fatalf("staging web = %+v", staged)
 	}
 

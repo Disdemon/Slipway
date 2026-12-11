@@ -2,6 +2,8 @@ package reconcile
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net"
@@ -162,7 +164,8 @@ func (w *Workloads) waitHealthy(ctx context.Context, spec workload.Spec, id stri
 				return nil
 			}
 		} else {
-			ip := d.IP(w.Network)
+			network, _ := w.network(spec.Name)
+			ip := d.IP(network)
 			if ip == "" {
 				last = errors.New("the container has no address yet")
 			} else {
@@ -269,7 +272,7 @@ func (w *Workloads) rollout(ctx context.Context, spec workload.Spec, hash string
 		return "", err
 	}
 
-	name := containerName(spec.Name, hash)
+	name := containerName(spec.Name, hash, w.netKey(spec.Name))
 	id, err := w.Runtime.CreateContainer(ctx, name, w.containerConfig(spec, image, hash))
 	if err != nil {
 		return fail("", err)
@@ -328,6 +331,11 @@ func (w *Workloads) restart(ctx context.Context, workloadName string, stopped []
 	}
 }
 
-func containerName(workloadName, hash string) string {
-	return "slipway-" + workloadName + "-" + hash[:8]
+func containerName(workloadName, hash, net string) string {
+	name := "slipway-" + workloadName + "-" + hash[:8]
+	if net != "" {
+		sum := sha256.Sum256([]byte(net))
+		name += "-" + hex.EncodeToString(sum[:2])
+	}
+	return name
 }

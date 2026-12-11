@@ -74,7 +74,7 @@ func TestDatabases(t *testing.T) {
 		t.Fatalf("volumes %+v", db.Spec.Volumes)
 	case len(pw) != 32 || db.Spec.Env["POSTGRES_PASSWORD"] != "":
 		t.Fatalf("password %q, env %v", pw, db.Spec.Env)
-	case db.Workload().Env["DATABASE_URL"] != "postgresql://app:"+pw+"@shop-db:5432/app":
+	case db.Workload().Env["DATABASE_URL"] != "postgresql://app:"+pw+"@db.shop.internal:5432/app":
 		t.Fatalf("url %q", db.Workload().Env["DATABASE_URL"])
 	case db.NodeID != "n1":
 		t.Fatal("not placed")
@@ -86,7 +86,7 @@ func TestDatabases(t *testing.T) {
 	// Another service refers to its URL.
 	web, _, err := s.PutService(ctx, "shop", "", workload.Spec{Name: "web", Image: "acme/web:1",
 		Env: map[string]string{"DATABASE_URL": "${{db.DATABASE_URL}}"}}, ServiceOptions{}, t0)
-	if err != nil || web.Workload().Env["DATABASE_URL"] != "postgresql://app:"+pw+"@shop-db:5432/app" {
+	if err != nil || web.Workload().Env["DATABASE_URL"] != "postgresql://app:"+pw+"@db.shop.internal:5432/app" {
 		t.Fatalf("web %v %v", web.Workload().Env, err)
 	}
 
@@ -96,7 +96,7 @@ func TestDatabases(t *testing.T) {
 	spec.Env = map[string]string{"POSTGRES_DB": "shop"}
 	db, _, err = s.PutService(ctx, "shop", "", spec, ServiceOptions{}, t0)
 	if err != nil || db.Database == nil || db.Secrets["POSTGRES_PASSWORD"] != pw || db.Spec.Env["POSTGRES_USER"] != "app" ||
-		db.Workload().Env["DATABASE_URL"] != "postgresql://app:"+pw+"@shop-db:5432/shop" {
+		db.Workload().Env["DATABASE_URL"] != "postgresql://app:"+pw+"@db.shop.internal:5432/shop" {
 		t.Fatalf("changed db %+v %v", db, err)
 	}
 	spec.Image = "postgres:16"
@@ -123,7 +123,7 @@ func TestDatabases(t *testing.T) {
 	// Redis and MySQL.
 	r, _, err := s.PutService(ctx, "shop", "", workload.Spec{Name: "cache"}, ServiceOptions{Database: &Database{Engine: "redis"}}, t0)
 	if err != nil || r.Spec.Image != "redis:7.4" || len(r.Spec.Command) == 0 ||
-		r.Workload().Env["REDIS_URL"] != "redis://default:"+r.Secrets["REDIS_PASSWORD"]+"@shop-cache:6379" {
+		r.Workload().Env["REDIS_URL"] != "redis://default:"+r.Secrets["REDIS_PASSWORD"]+"@cache.shop.internal:6379" {
 		t.Fatalf("redis %+v %v", r, err)
 	}
 	m, _, err := s.PutService(ctx, "shop", "", workload.Spec{Name: "legacy"}, ServiceOptions{Database: &Database{Engine: "mysql"}}, t0)

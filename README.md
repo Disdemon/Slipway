@@ -37,6 +37,12 @@ dashboard is at `<server-ip>.sslip.io`. To add a server, run `slip token create`
 and paste the command it prints on the new server. Run the installer again to
 upgrade. See [ADR-015](docs/adr/0015-install.md).
 
+Servers join a WireGuard mesh, so services reach each other by name from any
+server: `db.shop.internal` in production, `db.staging.shop.internal` in
+staging. Each project's environment sees only its own services. Every server
+needs UDP port 51820 reachable from the others (the installer opens it in
+ufw; open it in your cloud firewall too). See [ADR-016](docs/adr/0016-mesh.md).
+
 ## Components
 
 | Path | What it is |

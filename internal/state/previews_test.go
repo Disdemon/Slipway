@@ -136,7 +136,7 @@ func TestPreviews(t *testing.T) {
 		"DATABASE_URL":        "postgres://shop-pr-12-db:5432/shop",
 		"STRIPE_KEY":          "test",
 		"DB_PASSWORD":         "",
-		"DB_HOST":             "shop-pr-12-db",
+		"DB_HOST":             "db.pr-12.shop.internal",
 		"SLIPWAY_PREVIEW":     "true",
 		"SLIPWAY_PREVIEW_PR":  "12",
 		"SLIPWAY_ENVIRONMENT": "pr-12",
@@ -174,7 +174,7 @@ func TestPreviews(t *testing.T) {
 		t.Fatalf("ListServices = %+v, %v", listed, err)
 	}
 	parent, _ := s.GetService(ctx, "shop", "", "web")
-	if parent.Preview || parent.Workload().Env["DB_PASSWORD"] != "s3cret" || parent.Workload().Env["DB_HOST"] != "shop-db" {
+	if parent.Preview || parent.Workload().Env["DB_PASSWORD"] != "s3cret" || parent.Workload().Env["DB_HOST"] != "db.shop.internal" {
 		t.Errorf("production's web = %+v", parent.Workload().Env)
 	}
 	if push, err := s.ServicesForPush(ctx, "shop", repo, "feature/cart"); err != nil || len(push) != 0 {

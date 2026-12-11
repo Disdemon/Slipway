@@ -201,6 +201,10 @@ type HostConfig struct {
 	NanoCPUs      int64                    `json:"NanoCpus,omitempty"`
 	// NetworkMode is the network the container joins first, by name.
 	NetworkMode string `json:"NetworkMode,omitempty"`
+	// DNS servers and search domains, which Docker's own resolver forwards
+	// names it does not know to.
+	DNS       []string `json:"Dns,omitempty"`
+	DNSSearch []string `json:"DnsSearch,omitempty"`
 	// Privileged gives the container every capability and device. Only the
 	// BuildKit daemon on a builder gets it.
 	Privileged bool `json:"Privileged,omitempty"`

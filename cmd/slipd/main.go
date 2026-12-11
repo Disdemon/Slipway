@@ -23,6 +23,7 @@ import (
 	"github.com/Disdemon/Slipway/internal/api"
 	"github.com/Disdemon/Slipway/internal/auth"
 	"github.com/Disdemon/Slipway/internal/controlplane"
+	"github.com/Disdemon/Slipway/internal/mesh"
 	"github.com/Disdemon/Slipway/internal/state"
 	"github.com/Disdemon/Slipway/internal/version"
 	"github.com/Disdemon/Slipway/internal/webui"
@@ -39,6 +40,7 @@ type config struct {
 	tlsCert   string
 	tlsKey    string
 	socket    string
+	meshCIDR  string
 	db        dbConfig
 }
 
@@ -65,6 +67,7 @@ func main() {
 	flag.StringVar(&cfg.tlsCert, "tls-cert", os.Getenv("SLIPD_TLS_CERT"), "certificate file (PEM) to serve the dashboard and API over HTTPS, with --tls-key (env SLIPD_TLS_CERT)")
 	flag.StringVar(&cfg.tlsKey, "tls-key", os.Getenv("SLIPD_TLS_KEY"), "private key file (PEM) for --tls-cert (env SLIPD_TLS_KEY)")
 	flag.StringVar(&cfg.socket, "socket", os.Getenv("SLIPD_SOCKET"), "also serve the dashboard and API on this Unix socket, for the node's edge proxy to reach (env SLIPD_SOCKET); see docs/adr/0015-install.md")
+	flag.StringVar(&cfg.meshCIDR, "mesh-cidr", envOr("SLIPD_MESH_CIDR", mesh.DefaultCIDR), "address range of the WireGuard mesh between servers; it must not overlap their own networks, and cannot change once servers have joined (env SLIPD_MESH_CIDR); see docs/adr/0016-mesh.md")
 	flag.StringVar(&cfg.agentAddr, "agent-addr", envOr("SLIPD_AGENT_ADDR", ":7443"), "address agents connect to (env SLIPD_AGENT_ADDR)")
 	flag.StringVar(&cfg.dataDir, "data-dir", envOr("SLIPD_DATA_DIR", defaultDataDir()), "directory for state, the cluster CA and signing keys (env SLIPD_DATA_DIR)")
 	flag.StringVar(&advertise, "advertise", os.Getenv("SLIPD_ADVERTISE"), "comma-separated host names or IPs agents use to reach slipd; the first goes into join commands (env SLIPD_ADVERTISE)")
@@ -140,6 +143,7 @@ func run(cfg config, logger *slog.Logger) error {
 		AgentEndpoint: net.JoinHostPort(cfg.advertise[0], agentPort),
 		ACMEEmail:     cfg.acmeEmail,
 		PublicURL:     cfg.publicURL,
+		MeshCIDR:      cfg.meshCIDR,
 		// For testing against a stand-in GitHub only; not flags, so they
 		// are not mistaken for GitHub Enterprise support.
 		GitHubAPI: os.Getenv("SLIPD_GITHUB_API_URL"),

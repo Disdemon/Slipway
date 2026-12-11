@@ -77,7 +77,7 @@ references:
 | Variable | Value |
 |---|---|
 | `SLIPWAY_PROJECT`, `SLIPWAY_ENVIRONMENT`, `SLIPWAY_SERVICE` | its names |
-| `SLIPWAY_PRIVATE_HOST` | the name other services reach it by, such as `shop-db` |
+| `SLIPWAY_PRIVATE_HOST` | the name other services reach it by, from any server: `db.shop.internal`, or `db.staging.shop.internal` outside production ([ADR-016](0016-mesh.md)) |
 | `SLIPWAY_PUBLIC_URL` | `https://` and its first domain, when it has one |
 
 So a web service sets

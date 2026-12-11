@@ -4,7 +4,11 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/x509"
+	"encoding/base64"
 	"errors"
+	"net"
+	"net/netip"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -182,6 +186,7 @@ func (s *agentService) WatchDesiredState(req *agentv1.WatchDesiredStateRequest, 
 		if err := cp.store.UpdateNodeInfo(ctx, nodeID, cleanInfo(req.GetInfo())); err != nil {
 			cp.log.Warn("update node info", "node_id", nodeID, "err", err)
 		}
+		cp.meshInfo(ctx, nodeID, cleanMeshInfo(req.GetInfo()))
 	}
 
 	// Subscribe before the first read so a change between the read and the
@@ -216,6 +221,10 @@ func (s *agentService) WatchDesiredState(req *agentv1.WatchDesiredStateRequest, 
 		}
 		if node.Generation > known {
 			doc := desiredState(node, services, builds, backups, cp.acmeEmail)
+			if err := cp.meshState(ctx, doc, services); err != nil {
+				cp.log.Error("mesh state", "node_id", nodeID, "err", err)
+				return status.Error(codes.Internal, "look up the mesh")
+			}
 			doc.IssuedAt = timestamppb.New(cp.now())
 			signed, err := desiredstate.Sign(cp.signingKey, doc)
 			if err != nil {
@@ -250,6 +259,9 @@ func (s *agentService) ReportStatus(ctx context.Context, req *agentv1.ReportStat
 		p.Message = cleanMessage(p.GetMessage())
 	}
 	for _, w := range req.GetWorkloads() {
+		if a, err := netip.ParseAddr(w.GetAddress()); err != nil || !a.Is4() {
+			w.Address = ""
+		}
 		w.FailedSpecHash = clean(w.GetFailedSpecHash())
 		w.FailedMessage = cleanMessage(w.GetFailedMessage())
 	}
@@ -280,7 +292,10 @@ func (s *agentService) ReportStatus(ctx context.Context, req *agentv1.ReportStat
 		s.cp.log.Warn("record backup status", "node_id", nodeID, "err", err)
 		return nil, status.Error(codes.Unavailable, "could not record backup status; send it again")
 	}
-	if s.cp.reports.set(nodeID, req, s.cp.now()) {
+	before := s.cp.reports.workloads(nodeID)
+	changed := s.cp.reports.set(nodeID, req, s.cp.now())
+	s.cp.meshAddressesChanged(ctx, nodeID, before, req)
+	if changed {
 		s.cp.events.Publish(Event{Kind: EventService, Node: nodeID})
 	}
 	s.cp.settleDeploys(ctx, nodeID, req)
@@ -344,6 +359,21 @@ func cleanMessage(s string) string {
 
 // cleanInfo bounds and strips control characters from what an agent reports,
 // since it is shown in the dashboard and logs.
+// cleanMeshInfo keeps the mesh fields of a node's info that are well formed:
+// a WireGuard key, and a host:port.
+func cleanMeshInfo(in *agentv1.NodeInfo) *agentv1.NodeInfo {
+	out := &agentv1.NodeInfo{}
+	if key, err := base64.StdEncoding.DecodeString(in.GetMeshPublicKey()); err == nil && len(key) == 32 {
+		out.MeshPublicKey = in.GetMeshPublicKey()
+	}
+	if host, port, err := net.SplitHostPort(in.GetMeshEndpoint()); err == nil && host != "" && len(in.GetMeshEndpoint()) <= 255 {
+		if n, err := strconv.Atoi(port); err == nil && n > 0 && n < 65536 && clean(host) == host {
+			out.MeshEndpoint = in.GetMeshEndpoint()
+		}
+	}
+	return out
+}
+
 func cleanInfo(in *agentv1.NodeInfo) state.NodeInfo {
 	return state.NodeInfo{
 		Hostname:     clean(in.GetHostname()),

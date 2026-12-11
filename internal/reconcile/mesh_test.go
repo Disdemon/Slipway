@@ -1,0 +1,108 @@
+package reconcile
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
+	"github.com/Disdemon/Slipway/internal/workload"
+)
+
+func meshDesired(gen uint64, specs ...workload.Spec) Desired {
+	return Desired{
+		Known: true, Generation: gen, Workloads: specs,
+		Mesh: &agentv1.Mesh{NodeAddress: "10.240.0.1", Networks: []*agentv1.MeshNetwork{
+			{Name: "slipway-shop", Subnet: "10.240.0.64/26", Bridge: "slw1", Domain: "shop.internal"},
+		}},
+		Names: map[string]WorkloadNames{"shop-web": {Service: "web", Domain: "shop.internal", Network: "slipway-shop"}},
+	}
+}
+
+func TestWorkloadOnMeshNetwork(t *testing.T) {
+	h := newHarness()
+	h.w.Network = "slipway"
+	h.desired = meshDesired(1, workload.Spec{Name: "shop-web", Image: "nginx:1.27"})
+	if err := h.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	calls := h.rt.takeCalls()
+	if !slices.Contains(calls, "create network slipway-shop 10.240.0.64/26 slw1") {
+		t.Fatalf("calls %q", calls)
+	}
+	var cfg *fakeContainer
+	for _, c := range h.rt.containers {
+		cfg = c
+	}
+	hc := cfg.cfg.HostConfig
+	if hc.NetworkMode != "slipway-shop" || !slices.Equal(hc.DNS, []string{"10.240.0.1"}) || !slices.Equal(hc.DNSSearch, []string{"shop.internal"}) {
+		t.Fatalf("host config %+v", hc)
+	}
+	aliases := cfg.cfg.NetworkingConfig.EndpointsConfig["slipway-shop"].Aliases
+	if !slices.Equal(aliases, []string{"shop-web", "web", "web.shop.internal"}) {
+		t.Fatalf("aliases %q", aliases)
+	}
+	if _, legacy := cfg.cfg.NetworkingConfig.EndpointsConfig["slipway"]; legacy {
+		t.Fatal("a mesh workload also joined the shared network")
+	}
+	if a := h.status.GetWorkloads()[0].GetAddress(); !strings.HasPrefix(a, "10.0.0.") {
+		t.Fatalf("address %q", a)
+	}
+}
+
+func TestExistingContainerMovesToMesh(t *testing.T) {
+	h := newHarness()
+	h.w.Network = "slipway"
+	spec := workload.Spec{Name: "shop-web", Image: "nginx:1.27"}
+	h.set(1, spec)
+	if err := h.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	h.rt.takeCalls()
+	// The mesh arrives with the spec unchanged. Docker fixes a container's
+	// DNS servers when it makes it, so a new container replaces the old one,
+	// health-checked like any rollout.
+	h.desired = meshDesired(2, spec)
+	if err := h.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	calls := h.rt.takeCalls()
+	if len(calls) != 5 || !strings.HasPrefix(calls[1], "create c02 slipway-shop-web-") || calls[4] != "remove c01" {
+		t.Fatalf("calls %q", calls)
+	}
+	// Settled: nothing more to do.
+	if err := h.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	assertCalls(t, h.rt.takeCalls())
+
+	// The mesh goes down: the container stays, and joins the shared network.
+	h.desired = h.desired.WithoutMesh()
+	if err := h.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	assertCalls(t, h.rt.takeCalls(), "connect c02 slipway as shop-web,web,web.shop.internal")
+}
+
+func TestProxyJoinsMeshNetworks(t *testing.T) {
+	h := newProxyHarness(t)
+	h.route("www.example.com")
+	h.desired.Mesh = &agentv1.Mesh{Networks: []*agentv1.MeshNetwork{{Name: "slipway-shop"}}}
+	if err := h.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	if calls := h.rt.takeCalls(); !slices.Contains(calls, "connect c01 slipway-shop as ") {
+		t.Fatalf("calls %q", calls)
+	}
+	// Unchanged: nothing to do.
+	if err := h.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	assertCalls(t, h.rt.takeCalls())
+	// The environment is gone: the proxy leaves its network.
+	h.desired.Mesh = &agentv1.Mesh{}
+	if err := h.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	assertCalls(t, h.rt.takeCalls(), "disconnect c01 slipway-shop")
+}

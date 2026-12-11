@@ -26,12 +26,12 @@ func TestResolveVariables(t *testing.T) {
 		t.Fatal(err, notes)
 	}
 	for k, want := range map[string]string{
-		"DATABASE_URL": "postgres://app:s3cret@shop-db/shop",
+		"DATABASE_URL": "postgres://app:s3cret@db.shop.internal/shop",
 		"SELF":         "web in production",
 		"CHAIN":        "web in production!",
 		"LITERAL":      "${{ not a reference }}",
 		VarProject:     "shop",
-		VarPrivateHost: "shop-web",
+		VarPrivateHost: "web.shop.internal",
 		VarEnvironment: "production",
 		VarService:     "web",
 	} {
@@ -92,7 +92,7 @@ func TestEnvironments(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if web.Spec.Env["DATABASE_URL"] != url || web.Workload().Env["DATABASE_URL"] != "postgres://app:s3cret@shop-db/shop" ||
+	if web.Spec.Env["DATABASE_URL"] != url || web.Workload().Env["DATABASE_URL"] != "postgres://app:s3cret@db.shop.internal/shop" ||
 		web.Workload().Env[VarPublicURL] != "https://shop.com" {
 		t.Fatalf("web env = %v", web.Workload().Env)
 	}
@@ -118,7 +118,7 @@ func TestEnvironments(t *testing.T) {
 		t.Fatal(err)
 	}
 	web, _ = s.GetService(ctx, "shop", "", "web")
-	if web.Workload().Env["DATABASE_URL"] != "postgres://app:n3w@shop-db/shop" || web.Deploy.Number != 2 || web.Deploy.Message != "db changed" {
+	if web.Workload().Env["DATABASE_URL"] != "postgres://app:n3w@db.shop.internal/shop" || web.Deploy.Number != 2 || web.Deploy.Message != "db changed" {
 		t.Fatalf("web after db changed: %v, %+v", web.Workload().Env, web.Deploy)
 	}
 	// Setting it to the same value changes nothing.
@@ -174,7 +174,7 @@ func TestEnvironments(t *testing.T) {
 	if sdb.WorkloadName() != "shop-staging-db" || sdb.Workload().Volumes[0].Name != "shop-staging-pg" || len(sdb.Secrets) != 0 {
 		t.Errorf("staging db = %+v", sdb)
 	}
-	if sweb.Workload().Env["DATABASE_URL"] != "postgres://app:@shop-staging-db/shop" || len(sweb.Domains) != 0 ||
+	if sweb.Workload().Env["DATABASE_URL"] != "postgres://app:@db.staging.shop.internal/shop" || len(sweb.Domains) != 0 ||
 		len(sweb.Spec.Ports) != 0 || sweb.Label() != "shop/staging/web" || sweb.Deploy.Message != "copied from production" {
 		t.Errorf("staging web = %+v, %v", sweb, sweb.Workload().Env)
 	}
@@ -201,8 +201,8 @@ func TestEnvironments(t *testing.T) {
 	}
 	sweb, _ = s.GetService(ctx, "shop", "staging", "web")
 	web, _ = s.GetService(ctx, "shop", "", "web")
-	if sweb.Workload().Env["DATABASE_URL"] != "postgres://app:stage@shop-staging-db/shop" ||
-		web.Workload().Env["DATABASE_URL"] != "postgres://app:n3w@shop-db/shop" {
+	if sweb.Workload().Env["DATABASE_URL"] != "postgres://app:stage@db.staging.shop.internal/shop" ||
+		web.Workload().Env["DATABASE_URL"] != "postgres://app:n3w@db.shop.internal/shop" {
 		t.Errorf("staging %q, production %q", sweb.Workload().Env["DATABASE_URL"], web.Workload().Env["DATABASE_URL"])
 	}
 

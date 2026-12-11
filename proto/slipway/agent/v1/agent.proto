@@ -142,6 +142,13 @@ message NodeInfo {
   string os = 2;
   string arch = 3;
   string agent_version = 4;
+  // The node's WireGuard public key (base64), for the mesh. Empty from agents
+  // that have no mesh. See docs/adr/0016-mesh.md.
+  string mesh_public_key = 5;
+  // Address other nodes reach the node's WireGuard port at (host:port), when
+  // the operator set one. Empty means the address slipd sees the agent
+  // connect from.
+  string mesh_endpoint = 6;
 }
 
 message EnrollRequest {
@@ -199,7 +206,7 @@ message DesiredState {
   google.protobuf.Timestamp issued_at = 3;
   // Containers the node should run.
   repeated Workload workloads = 4;
-  // Domains the node's edge proxy serves. Mesh peers come later.
+  // Domains the node's edge proxy serves.
   repeated Route routes = 5;
   ProxySettings proxy = 6;
   // Builds the node should run, oldest first. Only builders get any.
@@ -208,6 +215,61 @@ message DesiredState {
   BuilderSettings builder = 8;
   // Database backups and restores the node should run, oldest first.
   repeated Backup backups = 9;
+  // The WireGuard mesh and the private networks of the node's environments.
+  // Unset until the node has sent its mesh key. See docs/adr/0016-mesh.md.
+  Mesh mesh = 10;
+}
+
+// Mesh is a node's part of the WireGuard mesh between nodes.
+message Mesh {
+  // The whole mesh, such as 10.240.0.0/12; the node routes it over WireGuard.
+  string cidr = 1;
+  // The node's own block of it, such as 10.240.16.0/20.
+  string node_cidr = 2;
+  // The node's address in the mesh: its WireGuard interface's, and the DNS
+  // server's its containers use.
+  string node_address = 3;
+  uint32 listen_port = 4;
+  repeated MeshPeer peers = 5;
+  // A private network for each environment with workloads on the node.
+  repeated MeshNetwork networks = 6;
+}
+
+// MeshPeer is another node in the mesh.
+message MeshPeer {
+  string node_id = 1;
+  // WireGuard public key, base64.
+  string public_key = 2;
+  // host:port of its WireGuard port.
+  string endpoint = 3;
+  // Its block of the mesh.
+  string cidr = 4;
+}
+
+// MeshNetwork is the private network of one environment on the node. Only
+// that environment's workloads join it, and only the same environment's
+// networks on other nodes can reach it.
+message MeshNetwork {
+  // Docker network name.
+  string name = 1;
+  // Its subnet; the first address is its gateway.
+  string subnet = 2;
+  // Name of its Linux bridge, for the firewall.
+  string bridge = 3;
+  // DNS domain of the environment: <project>.internal, or
+  // <environment>.<project>.internal outside production.
+  string domain = 4;
+  // The same environment's subnets on other nodes.
+  repeated string peer_subnets = 5;
+  // The environment's services on other nodes and where they are served.
+  repeated MeshRecord records = 6;
+}
+
+// MeshRecord is a DNS name in an environment's domain.
+message MeshRecord {
+  // Service name, the first label of the name.
+  string name = 1;
+  string address = 2;
 }
 
 // Backup is one backup or restore of a database workload on the node.
@@ -298,6 +360,14 @@ message Workload {
   // them, as a preview environment's are. Not part of the spec either. See
   // docs/adr/0009-preview-environments.md.
   bool discard_volumes = 11;
+  // The service's name and its environment's DNS domain: the workload is
+  // reachable as <service> and <service>.<domain> from its environment.
+  // Not part of the spec.
+  string service = 12;
+  string domain = 13;
+  // The mesh network the workload joins, from Mesh.networks; empty without
+  // a mesh. Not part of the spec.
+  string network = 14;
 }
 
 message HealthCheck {
@@ -429,6 +499,8 @@ message WorkloadStatus {
   string failed_spec_hash = 6;
   uint64 failed_deploy = 7;
   string failed_message = 8;
+  // The serving container's address on its mesh network.
+  string address = 9;
 }
 
 enum WorkloadState {

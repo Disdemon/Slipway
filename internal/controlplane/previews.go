@@ -96,6 +96,7 @@ func (cp *ControlPlane) SweepPreviews(ctx context.Context) error {
 // expired previews, queues scheduled backups, checks the alert rules and
 // deletes old metrics.
 func (cp *ControlPlane) Run(ctx context.Context) {
+	cp.refreshVariables(ctx)
 	previews := time.NewTicker(PreviewSweepInterval)
 	defer previews.Stop()
 	backups := time.NewTicker(BackupSweepInterval)
