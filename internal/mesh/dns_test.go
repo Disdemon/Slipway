@@ -70,6 +70,10 @@ func TestDNSAnswers(t *testing.T) {
 		{"cache.shop.internal.", dnsmessage.TypeA, shop, dnsmessage.RCodeNameError, "", false},
 		{"x.db.shop.internal.", dnsmessage.TypeA, shop, dnsmessage.RCodeNameError, "", false},
 		{"db.shop.internal.", dnsmessage.TypeA, stranger, dnsmessage.RCodeRefused, "", false},
+		// A bare name, as musl sends it with Docker's ndots:0.
+		{"db.", dnsmessage.TypeA, shop, dnsmessage.RCodeSuccess, "10.240.16.66", false},
+		{"db.", dnsmessage.TypeA, staging, dnsmessage.RCodeSuccess, "10.240.16.130", false},
+		{"cache.", dnsmessage.TypeA, shop, 0, "", true},
 		{"example.com.", dnsmessage.TypeA, shop, 0, "", true},
 	} {
 		resp, forward := d.answer(query(t, c.name, c.typ), c.from)

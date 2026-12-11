@@ -301,7 +301,9 @@ func (r *Runner) run(ctx context.Context, settings *agentv1.BuilderSettings, job
 		// The agent is stopping. The build stays in the desired state and
 		// runs again when the agent is back.
 		return
-	case buildCtx.Err() != nil:
+	case buildCtx.Err() != nil || !r.listed(k):
+		// Also when it ended just as it left the desired state, before the
+		// watcher stopped it.
 		r.Log.Info("build canceled", "workload", k.workload, "build", k.number)
 		return
 	case err != nil:

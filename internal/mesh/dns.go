@@ -204,13 +204,25 @@ func (d *DNS) answer(query []byte, from netip.Addr) (resp []byte, forward bool) 
 		return reply(query, dnsmessage.RCodeRefused, nil), false
 	}
 	name := strings.TrimSuffix(strings.ToLower(q.Name.String()), ".")
-	if name != "internal" && !strings.HasSuffix(name, ".internal") {
+	var addr netip.Addr
+	switch {
+	case !strings.Contains(name, "."):
+		// A bare service name. Docker gives containers ndots:0, and musl
+		// then never tries the search domain, so it arrives here as is.
+		a, found := nw.records[name]
+		if !found {
+			return nil, true
+		}
+		addr = a
+	case name == "internal" || strings.HasSuffix(name, ".internal"):
+		label, ok := strings.CutSuffix(name, "."+nw.domain)
+		a, found := nw.records[label]
+		if !ok || strings.Contains(label, ".") || !found {
+			return reply(query, dnsmessage.RCodeNameError, nil), false
+		}
+		addr = a
+	default:
 		return nil, true
-	}
-	label, ok := strings.CutSuffix(name, "."+nw.domain)
-	addr, found := nw.records[label]
-	if !ok || strings.Contains(label, ".") || !found {
-		return reply(query, dnsmessage.RCodeNameError, nil), false
 	}
 	if q.Type != dnsmessage.TypeA && q.Type != dnsmessage.TypeALL {
 		return reply(query, dnsmessage.RCodeSuccess, nil), false // the name exists, without that type
