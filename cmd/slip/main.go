@@ -197,17 +197,22 @@ func tokenCreate(c *client, args []string, stdout, stderr io.Writer) error {
 	}
 
 	var tok struct {
-		Token       string    `json:"token"`
-		ExpiresAt   time.Time `json:"expires_at"`
-		Uses        int       `json:"uses"`
-		JoinCommand string    `json:"join_command"`
+		Token          string    `json:"token"`
+		ExpiresAt      time.Time `json:"expires_at"`
+		Uses           int       `json:"uses"`
+		JoinCommand    string    `json:"join_command"`
+		InstallCommand string    `json:"install_command"`
 	}
 	body := map[string]any{"ttl": ttl.String(), "uses": *uses}
 	if err := c.do(http.MethodPost, "/api/v1/join-tokens", body, &tok); err != nil {
 		return err
 	}
-	fmt.Fprintf(stdout, "Join token (valid until %s, %d use(s)):\n\n  %s\n\nOn the new server, run:\n\n  %s\n",
-		tok.ExpiresAt.Local().Format(time.RFC1123), tok.Uses, tok.Token, tok.JoinCommand)
+	fmt.Fprintf(stdout, "Join token (valid until %s, %d use(s)):\n\n  %s\n\n", tok.ExpiresAt.Local().Format(time.RFC1123), tok.Uses, tok.Token)
+	if tok.InstallCommand != "" {
+		fmt.Fprintf(stdout, "On a fresh Ubuntu or Debian server, run:\n\n  %s\n\nWhere slip-agent is already installed:\n\n  %s\n", tok.InstallCommand, tok.JoinCommand)
+		return nil
+	}
+	fmt.Fprintf(stdout, "On the new server, run:\n\n  %s\n", tok.JoinCommand)
 	return nil
 }
 

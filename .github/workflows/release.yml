@@ -1,0 +1,43 @@
+name: Release
+
+# Pushing a version tag (v0.1.0) builds slipd, slip-agent and slip and
+# publishes them, with SHA256SUMS and the installer, as a GitHub release.
+# deploy/install.sh downloads from there. See docs/adr/0015-install.md.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build the dashboard
+        working-directory: web
+        run: pnpm install --frozen-lockfile && pnpm build
+      - name: Build the binaries
+        env:
+          VERSION: ${{ github.ref_name }}
+        run: deploy/build-release.sh dist
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          pre=""
+          case "$TAG" in *-*) pre="--prerelease" ;; esac
+          gh release create "$TAG" dist/* --title "Slipway $TAG" --generate-notes $pre

@@ -79,6 +79,8 @@ type Service struct {
 	mu        sync.Mutex
 	setupCode string // empty once an account exists
 	failures  map[string][]time.Time
+	// OnSetupDone, if set, runs once the first account exists.
+	OnSetupDone func()
 
 	// hashing bounds how many argon2id hashes run at once (64 MiB each).
 	hashing chan struct{}
@@ -119,6 +121,14 @@ func New(ctx context.Context, store Store, log *slog.Logger) (*Service, error) {
 			"setup_code", s.setupCode)
 	}
 	return s, nil
+}
+
+// SetupCode returns the code that makes the first account, or "" once one
+// exists.
+func (s *Service) SetupCode() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.setupCode
 }
 
 // SetupNeeded reports whether the server has no account yet.
@@ -274,8 +284,13 @@ func (s *Service) CreateUser(ctx context.Context, email, password string, onlyFi
 		return state.User{}, err
 	}
 	s.mu.Lock()
+	wasSetup := s.setupCode != ""
 	s.setupCode = ""
+	done := s.OnSetupDone
 	s.mu.Unlock()
+	if wasSetup && done != nil {
+		done()
+	}
 	s.log.Info("account created", "email", u.Email)
 	return u, nil
 }

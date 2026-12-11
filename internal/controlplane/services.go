@@ -3,6 +3,7 @@ package controlplane
 import (
 	"context"
 	"fmt"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -264,6 +265,13 @@ type WorkloadStatus struct {
 // A service built from git builds its branch when it is new to git, its
 // source changed, or it has no image yet.
 func (cp *ControlPlane) PutService(ctx context.Context, project, env string, spec workload.Spec, opts state.ServiceOptions) (ServiceView, error) {
+	if host := cp.dashboardHost(); host != "" {
+		for _, d := range opts.Domains {
+			if strings.EqualFold(d.Host, host) {
+				return ServiceView{}, fmt.Errorf("%w: %s is the dashboard's own domain", ErrInvalidArgument, d.Host)
+			}
+		}
+	}
 	commit, err := cp.prepareGit(ctx, project, env, spec.Name, &opts)
 	if err != nil {
 		return ServiceView{}, err
@@ -385,4 +393,17 @@ func (cp *ControlPlane) SetEnv(ctx context.Context, project, env, name string, c
 	cp.log.Info("variables set", "service", svc.Label(), "variables", len(svc.Spec.Env), "secrets", len(svc.SecretKeys),
 		"deploy", svc.Deploy.Number)
 	return cp.view(svc, cp.reports.workloads(svc.NodeID)), nil
+}
+
+// dashboardHost is the host of slipd's public URL, which the installer also
+// serves the dashboard at (docs/adr/0015-install.md), or "".
+func (cp *ControlPlane) dashboardHost() string {
+	if cp.publicURL == "" {
+		return ""
+	}
+	u, err := url.Parse(cp.publicURL)
+	if err != nil {
+		return ""
+	}
+	return u.Hostname()
 }

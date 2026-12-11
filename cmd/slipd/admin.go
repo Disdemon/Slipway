@@ -10,18 +10,25 @@ import (
 	"log/slog"
 	"os"
 	"strings"
+	"time"
 
 	"golang.org/x/term"
 
 	"github.com/Disdemon/Slipway/internal/auth"
+	"github.com/Disdemon/Slipway/internal/controlplane"
+	"github.com/Disdemon/Slipway/internal/jointoken"
+	"github.com/Disdemon/Slipway/internal/pki"
 	"github.com/Disdemon/Slipway/internal/state"
 )
 
 const adminUsage = `usage: slipd admin [flags] create --email EMAIL
        slipd admin [flags] password --email EMAIL
+       slipd admin [flags] join-token
 
-create    makes an owner account, while the server has none
-password  sets a new password and ends the account's sessions and API tokens
+create      makes an owner account, while the server has none
+password    sets a new password and ends the account's sessions and API tokens
+join-token  prints a join token for one server, valid for an hour; the
+            installer uses it to join the control plane's own server
 
 The password is read from the terminal, or from standard input when it is
 not a terminal.
@@ -43,6 +50,13 @@ func runAdmin(args []string, logger *slog.Logger) error {
 		os.Exit(2)
 	}
 	cmd := fs.Arg(0)
+	if cmd == "join-token" {
+		if fs.NArg() != 1 {
+			fs.Usage()
+			os.Exit(2)
+		}
+		return adminJoinToken(db, logger)
+	}
 	sub := flag.NewFlagSet("slipd admin "+cmd, flag.ExitOnError)
 	email := sub.String("email", "", "the account's email address")
 	_ = sub.Parse(fs.Args()[1:])
@@ -92,6 +106,35 @@ func runAdmin(args []string, logger *slog.Logger) error {
 		}
 		fmt.Printf("Set a new password for %s and ended its sessions and API tokens.\n", u.Email)
 	}
+	return nil
+}
+
+// adminJoinToken stores and prints a join token. It needs the CA slipd makes
+// on its first start, so slipd must have run once.
+func adminJoinToken(db dbConfig, logger *slog.Logger) error {
+	ca, err := pki.LoadCA(db.dataDir)
+	if errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("no cluster CA in %s: start slipd once first", db.dataDir)
+	}
+	if err != nil {
+		return err
+	}
+	ctx := context.Background()
+	store, closeDB, err := openDatabase(ctx, db, logger)
+	if err != nil {
+		return err
+	}
+	defer closeDB()
+	tok, err := jointoken.Generate(ca.Fingerprint())
+	if err != nil {
+		return err
+	}
+	now := time.Now()
+	if err := store.AddJoinToken(ctx, state.JoinToken{ID: tok.ID, SecretHash: jointoken.HashSecret(tok.Secret),
+		CreatedAt: now, ExpiresAt: now.Add(controlplane.DefaultTokenTTL), UsesLeft: 1}); err != nil {
+		return err
+	}
+	fmt.Println(tok.String())
 	return nil
 }
 
