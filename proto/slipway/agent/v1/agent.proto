@@ -58,7 +58,54 @@ service AgentService {
   // the calling node's architecture, for an upgrade slipd asked for. See
   // docs/adr/0029-self-upgrade.md.
   rpc GetAgentBinary(GetAgentBinaryRequest) returns (stream GetAgentBinaryResponse);
+
+  // Shell carries a terminal session slipd asked for with a StartShellRequest:
+  // the node opens it, names the session in its first message, and then
+  // sends the command's output while slipd sends its input. See
+  // docs/adr/0032-container-shell.md.
+  rpc Shell(stream ShellRequest) returns (stream ShellResponse);
 }
+
+// ShellRequest is a message from the node on a Shell stream.
+message ShellRequest {
+  // The session, in the first message only.
+  string session = 1;
+  // What the command wrote: stdout and stderr together, as a terminal
+  // shows them.
+  bytes output = 2;
+  // Set on the last message: the command ended, with this exit code, or
+  // could not run, for this reason.
+  bool exited = 3;
+  int32 exit_code = 4;
+  string error = 5;
+}
+
+// ShellResponse is a message from slipd on a Shell stream.
+message ShellResponse {
+  // What was typed.
+  bytes input = 1;
+  // The terminal's new size, when both are set.
+  uint32 rows = 2;
+  uint32 cols = 3;
+  // No more input: the command reads end of file.
+  bool close_input = 4;
+}
+
+// StartShellRequest asks the node to run a command in a workload's running
+// container and to connect it to slipd with Shell, naming session. The
+// reply comes once the stream is open, or says why it could not start.
+message StartShellRequest {
+  string session = 1;
+  string workload = 2;
+  repeated string command = 3;
+  // Attach a terminal of this size; without one, output is plain.
+  bool tty = 4;
+  uint32 rows = 5;
+  uint32 cols = 6;
+}
+
+// StartShellReply answers a StartShellRequest that started.
+message StartShellReply {}
 
 message GetAgentBinaryRequest {
   string version = 1;
@@ -89,6 +136,7 @@ message WatchRequestsResponse {
     PruneRequest prune = 3;
     UpgradeAgentRequest upgrade = 4;
     FinishUpgradeRequest finish_upgrade = 5;
+    StartShellRequest shell = 6;
   }
 }
 
@@ -150,6 +198,7 @@ message ReplyRequest {
     LogsReply logs = 3;
     PruneReport prune = 4;
     UpgradeAgentReply upgrade = 5;
+    StartShellReply shell = 6;
   }
 }
 

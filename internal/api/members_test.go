@@ -32,6 +32,8 @@ func TestRolesOnRoutes(t *testing.T) {
 		// Viewers look.
 		{"c-viewer", "GET", "/api/v1/projects", "", 200},
 		{"c-viewer", "GET", "/api/v1/services", "", 200},
+		{"c-viewer", "GET", "/api/v1/projects/default/services/web/shell", "", 403},
+		{"c-shopdev", "GET", "/api/v1/projects/default/services/web/shell", "", 404},
 		{"c-viewer", "GET", "/api/v1/projects/default/services/web/logs?lines=5", "", 0},
 		{"c-viewer", "PUT", "/api/v1/projects/default/services/web", svc, 403},
 		{"c-viewer", "POST", "/api/v1/projects/default/services/web/redeploy", "", 403},

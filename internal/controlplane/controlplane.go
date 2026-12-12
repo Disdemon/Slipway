@@ -105,6 +105,7 @@ type ControlPlane struct {
 	now           func() time.Time
 	hub           *hub
 	requests      requests
+	shells        shells
 	reports       *reports
 	events        *Broker
 	mesh          mesh.Plan

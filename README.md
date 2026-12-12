@@ -66,6 +66,13 @@ one shows. See it in Settings → Audit log, on each project's Activity tab, or
 with `slip audit` (and `slip audit verify`, `slip audit export`). See
 [ADR-028](docs/adr/0028-audit-log.md).
 
+Open a shell in a running container from a service's Shell tab, or with
+`slip shell web` (`slip shell web -- rails db:migrate` for one command).
+Database services also get their own client, signed in: psql, mysql,
+mariadb, mongosh or redis-cli (`slip shell --console db`). Developers and
+Admins can open them; the audit log keeps who did, and each line typed. See
+[ADR-032](docs/adr/0032-container-shell.md).
+
 Add your team in Settings → Members or with `slip members add`. Each member is
 an Admin (runs servers, members and settings), a Developer (ships apps) or a
 Viewer (looks), and an Admin can limit a Developer or Viewer to some projects.

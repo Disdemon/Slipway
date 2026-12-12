@@ -33,6 +33,9 @@ var ErrConflict = errors.New("conflict")
 type Client struct {
 	http *http.Client
 	base string // scheme://host/v1.44
+	// dial opens a connection to the daemon, for requests that take it
+	// over, such as an interactive exec.
+	dial func(ctx context.Context) (net.Conn, error)
 }
 
 // NewFromEnv connects as the docker CLI would: DOCKER_HOST if set, otherwise
@@ -56,19 +59,21 @@ func New(host string) (*Client, error) {
 		IdleConnTimeout: 30 * time.Second,
 	}
 	var base string
+	var dial func(ctx context.Context) (net.Conn, error)
 	switch u.Scheme {
 	case "unix":
 		socket := u.Path
-		transport.DialContext = func(ctx context.Context, _, _ string) (net.Conn, error) {
-			return (&net.Dialer{}).DialContext(ctx, "unix", socket)
-		}
+		dial = func(ctx context.Context) (net.Conn, error) { return (&net.Dialer{}).DialContext(ctx, "unix", socket) }
+		transport.DialContext = func(ctx context.Context, _, _ string) (net.Conn, error) { return dial(ctx) }
 		base = "http://docker"
 	case "tcp", "http":
+		addr := u.Host
+		dial = func(ctx context.Context) (net.Conn, error) { return (&net.Dialer{}).DialContext(ctx, "tcp", addr) }
 		base = "http://" + u.Host
 	default:
 		return nil, fmt.Errorf("docker host %q: only unix:// and tcp:// are supported", host)
 	}
-	return &Client{http: &http.Client{Transport: transport}, base: base + "/v" + APIVersion}, nil
+	return &Client{http: &http.Client{Transport: transport}, base: base + "/v" + APIVersion, dial: dial}, nil
 }
 
 // Container is a container as listed by Docker.
@@ -77,8 +82,10 @@ type Container struct {
 	Names []string `json:"Names"`
 	Image string   `json:"Image"`
 	// ImageID is the ID of the image the container was made from.
-	ImageID string            `json:"ImageID"`
-	State   string            `json:"State"` // created, running, restarting, exited, paused, dead
+	ImageID string `json:"ImageID"`
+	State   string `json:"State"` // created, running, restarting, exited, paused, dead
+	// Created is when the container was made, in Unix seconds.
+	Created int64             `json:"Created"`
 	Status  string            `json:"Status"`
 	Labels  map[string]string `json:"Labels"`
 	// NetworkSettings lists the networks the container is attached to.

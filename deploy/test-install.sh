@@ -245,6 +245,16 @@ slip audit --action project.eject | grep -q "local" || fail "the eject is not in
 slip audit export --format json | grep -q hello-sealed && fail "a secret value is in the audit log"
 sql "UPDATE audit_log SET actor = 'someone'" 2>/dev/null && fail "the audit log took an update"
 
+echo "--- a shell in a container, and a database's console"
+[ "$(slip shell web -- sh -c 'echo $((6 * 7))')" = 42 ] || fail "slip shell did not run a command in web"
+code=0
+slip shell web -- sh -c 'exit 3' || code=$?
+[ "$code" = 3 ] || fail "slip shell exited with $code, not the command's 3"
+printf 'select 41 + 1 as answer;\n' | slip shell --project tools --console pg | grep -q 42 ||
+	fail "the Postgres console did not answer"
+slip shell --console web 2>&1 | grep -q "no console" || fail "an app offered a database console"
+slip audit --action service.shell.close | grep -q "default/web" || fail "the shell is not in the audit log"
+
 echo "--- members"
 # as_dev METHOD PATH [BODY]: a request as the Developer; prints its status.
 as_dev() {
