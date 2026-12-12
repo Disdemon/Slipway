@@ -330,7 +330,7 @@ func (s *PostgresStore) RefreshResolved(ctx context.Context, reason string, now 
 			return err
 		}
 		for _, e := range envs {
-			services, err := listServices(ctx, tx, "s.environment_id = $1", e.id)
+			services, err := s.listServices(ctx, tx, "s.environment_id = $1", e.id)
 			if err != nil {
 				return err
 			}
@@ -342,7 +342,7 @@ func (s *PostgresStore) RefreshResolved(ctx context.Context, reason string, now 
 				if svc.Resolved == nil || maps.Equal(svc.Resolved, all[svc.Name]) {
 					continue
 				}
-				nodes, err := redeployResolved(ctx, tx, svc, all[svc.Name], reason, now)
+				nodes, err := s.redeployResolved(ctx, tx, svc, all[svc.Name], reason, now)
 				if err != nil {
 					return err
 				}

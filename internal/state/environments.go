@@ -175,7 +175,7 @@ func (s *PostgresStore) CreateEnvironment(ctx context.Context, project, name, fr
 		if from == "" {
 			return nil
 		}
-		base, err := listServices(ctx, tx, "s.environment_id = $1", source.id)
+		base, err := s.listServices(ctx, tx, "s.environment_id = $1", source.id)
 		if err != nil {
 			return err
 		}
@@ -205,7 +205,7 @@ func (s *PostgresStore) CreateEnvironment(ctx context.Context, project, name, fr
 			}
 			items = append(items, copyItem{from: b, spec: spec, settings: settings, build: build})
 		}
-		res, err := copyServices(ctx, tx, project, name, items, now, "", fmt.Sprintf("copied from %s", from))
+		res, err := s.copyServices(ctx, tx, project, name, items, now, "", fmt.Sprintf("copied from %s", from))
 		if err != nil {
 			return err
 		}
@@ -301,7 +301,7 @@ type copyResult struct {
 // variables together, leniently: a reference that cannot resolve becomes
 // empty and a note says so. Services that build from git keep the source's
 // token, and are to be built unless their last build is of commit.
-func copyServices(ctx context.Context, tx pgx.Tx, project, env string, items []copyItem, now time.Time, commit, message string) (copyResult, error) {
+func (s *PostgresStore) copyServices(ctx context.Context, tx pgx.Tx, project, env string, items []copyItem, now time.Time, commit, message string) (copyResult, error) {
 	var out copyResult
 	planned := make([]Service, len(items))
 	for i, it := range items {
@@ -309,7 +309,7 @@ func copyServices(ctx context.Context, tx pgx.Tx, project, env string, items []c
 		// those of the copy made before, or new ones.
 		secrets := map[string]string{}
 		if d := it.settings.database; d != nil {
-			have, err := getService(ctx, tx, project, env, it.spec.Name, false)
+			have, err := s.getService(ctx, tx, project, env, it.spec.Name, false)
 			if err != nil && !errors.Is(err, ErrNotFound) {
 				return out, err
 			}
@@ -329,7 +329,7 @@ func copyServices(ctx context.Context, tx pgx.Tx, project, env string, items []c
 	out.notes = notes
 	var nodes []string
 	for _, it := range items {
-		svc, change, err := putServiceTx(ctx, tx, project, env, it.spec, it.settings, now,
+		svc, change, err := s.putServiceTx(ctx, tx, project, env, it.spec, it.settings, now,
 			deployMeta{message: message, resolved: resolved[it.spec.Name]})
 		if err != nil {
 			return out, fmt.Errorf("%s: %w", it.spec.Name, err)
@@ -342,7 +342,7 @@ func copyServices(ctx context.Context, tx pgx.Tx, project, env string, items []c
 				 WHERE id = $1 RETURNING git_token IS NOT NULL`, svc.ID, it.from.ID).Scan(&svc.GitTokenSet); err != nil {
 				return out, err
 			}
-			if err := setGitSecrets(ctx, tx, &svc, nil); err != nil {
+			if err := s.setGitSecrets(ctx, tx, &svc, nil); err != nil {
 				return out, err
 			}
 			if commit == "" || svc.Build.Commit != commit {

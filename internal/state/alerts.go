@@ -85,9 +85,13 @@ func (s *PostgresStore) CreateAlertChannel(ctx context.Context, c AlertChannel, 
 		if c.Recipients == nil {
 			c.Recipients = []string{}
 		}
+		url, secret := c.URL, c.Secret
+		if err := s.keys.sealStrings(settingsScope, labelChannelURL, &url, labelChannelSecret, &secret); err != nil {
+			return err
+		}
 		_, err := tx.Exec(ctx, `INSERT INTO alert_channels (id, kind, name, url, secret, created_at, recipients, rules)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-			c.ID, c.Kind, c.Name, c.URL, c.Secret, c.CreatedAt, c.Recipients, c.Rules)
+			c.ID, c.Kind, c.Name, url, secret, c.CreatedAt, c.Recipients, c.Rules)
 		return err
 	})
 	return c, err
@@ -105,6 +109,9 @@ func (s *PostgresStore) ListAlertChannels(ctx context.Context) ([]AlertChannel, 
 	for rows.Next() {
 		var c AlertChannel
 		if err := rows.Scan(&c.ID, &c.Kind, &c.Name, &c.URL, &c.Secret, &c.CreatedAt, &c.LastSentAt, &c.LastError, &c.Recipients, &c.Rules); err != nil {
+			return nil, err
+		}
+		if err := s.keys.openStrings(settingsScope, labelChannelURL, &c.URL, labelChannelSecret, &c.Secret); err != nil {
 			return nil, err
 		}
 		out = append(out, c)

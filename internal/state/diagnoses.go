@@ -56,6 +56,10 @@ func (s *PostgresStore) AISettings(ctx context.Context) (AISettings, error) {
 	if errors.Is(err, pgx.ErrNoRows) {
 		return a, kindError(ErrNotFound, errors.New("no AI provider is set"))
 	}
+	if err != nil {
+		return a, err
+	}
+	a.APIKey, err = s.keys.openString(settingsScope, labelAIKey, a.APIKey)
 	return a, err
 }
 
@@ -67,17 +71,24 @@ func (s *PostgresStore) SaveAISettings(ctx context.Context, a AISettings, now ti
 			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 				return err
 			}
+			if a.APIKey, err = s.keys.openString(settingsScope, labelAIKey, a.APIKey); err != nil {
+				return err
+			}
 		}
 		var err error
 		if a, err = a.Normalized(); err != nil {
 			return kindError(ErrInvalid, err)
 		}
 		a.UpdatedAt = now
+		sealed, err := s.keys.sealString(settingsScope, labelAIKey, a.APIKey)
+		if err != nil {
+			return err
+		}
 		_, err = tx.Exec(ctx,
 			`INSERT INTO ai_settings (provider, model, api_key, updated_at) VALUES ($1, $2, $3, $4)
 			 ON CONFLICT (singleton) DO UPDATE SET provider = EXCLUDED.provider, model = EXCLUDED.model,
 			   api_key = EXCLUDED.api_key, updated_at = EXCLUDED.updated_at`,
-			a.Provider, a.Model, a.APIKey, now)
+			a.Provider, a.Model, sealed, now)
 		return err
 	})
 	return a, err

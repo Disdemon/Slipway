@@ -5,8 +5,10 @@ package statetest
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/Disdemon/Slipway/internal/pgtest"
+	"github.com/Disdemon/Slipway/internal/seal"
 	"github.com/Disdemon/Slipway/internal/state"
 )
 
@@ -24,6 +26,13 @@ func Open(t testing.TB) *state.PostgresStore {
 		t.Fatal(err)
 	}
 	if _, err := m.Up(ctx); err != nil {
+		t.Fatal(err)
+	}
+	master, err := seal.NewKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.UnlockSecrets(ctx, master, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	return s

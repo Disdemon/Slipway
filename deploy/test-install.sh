@@ -6,7 +6,8 @@
 # build this repository's test site on one server and run it on the other
 # through the builder's registry, build an app without a Dockerfile, deploy
 # a Compose file from the repository, apply a slipway.toml with slip up from
-# a folder and eject it, then run the installer again as an upgrade. Needs root, Docker, jq, WireGuard in the kernel, free ports 80,
+# a folder and eject it, check secrets are sealed and rotate the master key,
+# then run the installer again as an upgrade. Needs root, Docker, jq, WireGuard in the kernel, free ports 80,
 # 443 and 7443, and BRANCH pushed to GitHub.
 # Usage: sudo deploy/test-install.sh DIST BRANCH
 set -eu
@@ -203,6 +204,27 @@ slip export --project local | grep -q '^\[databases.cache\]' || fail "slip expor
 [ -x "$work/eject/backup/backup.sh" ] || fail "backup.sh is not executable"
 cp -r "$work/site" "$work/eject/site" # as its note says to
 (cd "$work/eject" && docker compose config -q) || fail "the ejected docker-compose.yml is not valid"
+rm -rf "$work"
+
+echo "--- secrets are sealed in the database, and survive a key rotation"
+[ "$(stat -c %a /etc/slipway/master.key)" = 600 ] || fail "master.key is not 0600"
+sql() { docker exec slipway-postgres psql -U slipway -d slipway -tAc "$1"; }
+api PUT /api/v1/projects/local/services/site/env '{"secrets":{"GREETING":"hello-sealed"}}' >/dev/null || fail "set a secret"
+[ "$(sql "SELECT count(*) FROM services WHERE jsonb_typeof(secrets) <> 'string'")" = 0 ] || fail "a service's secrets are stored as plain JSON"
+sql "SELECT secrets::text, resolved_env::text FROM services" | grep -q hello-sealed && fail "a secret is readable in the database"
+# The installer wrote slipd.env; there is nothing to follow here.
+# shellcheck disable=SC1091
+slipd_keys() { (set -a && . /etc/slipway/slipd.env && set +a && /usr/local/bin/slipd keys "$@"); }
+slipd_keys rotate 2>/dev/null && fail "slipd keys rotate ran while slipd was running"
+old_key="$(sha256sum /etc/slipway/master.key)"
+systemctl stop slipd
+slipd_keys rotate || fail "slipd keys rotate"
+[ "$(sha256sum /etc/slipway/master.key)" != "$old_key" ] || fail "the key file did not change"
+systemctl start slipd
+retry 60 "slipd did not start with the rotated key" api GET /healthz
+work="$(mktemp -d)"
+(cd "$work" && slip eject --project local --with-secrets -o eject) || fail "slip eject after the rotation"
+grep -q "=.hello-sealed.$" "$work/eject/.env" || fail "the secret did not read back after the rotation"
 rm -rf "$work"
 
 echo "--- upgrade"

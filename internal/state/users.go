@@ -67,13 +67,17 @@ func NormalizeEmail(email string) (string, error) {
 
 const userCols = "id, email, role, created_at, password_hash, totp_secret"
 
-func scanUser(row pgx.Row) (User, error) {
+func (s *PostgresStore) scanUser(row pgx.Row) (User, error) {
 	var u User
 	err := row.Scan(&u.ID, &u.Email, &u.Role, &u.CreatedAt, &u.PasswordHash, &u.TOTPSecret)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return User{}, ErrNotFound
 	}
+	if err != nil {
+		return User{}, err
+	}
 	u.TOTP = u.TOTPSecret != nil
+	u.TOTPSecret, err = s.keys.openBytes(settingsScope, labelTOTPSecret, u.TOTPSecret)
 	return u, err
 }
 
@@ -124,7 +128,7 @@ func (s *PostgresStore) CreateUser(ctx context.Context, u User, onlyFirst bool) 
 
 // UserByEmail implements Store.
 func (s *PostgresStore) UserByEmail(ctx context.Context, email string) (User, error) {
-	return scanUser(s.pool.QueryRow(ctx, "SELECT "+userCols+" FROM users WHERE lower(email) = lower($1)", strings.TrimSpace(email)))
+	return s.scanUser(s.pool.QueryRow(ctx, "SELECT "+userCols+" FROM users WHERE lower(email) = lower($1)", strings.TrimSpace(email)))
 }
 
 // SetPassword implements Store.
@@ -132,7 +136,7 @@ func (s *PostgresStore) SetPassword(ctx context.Context, email, hash string) (Us
 	var u User
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var err error
-		u, err = scanUser(tx.QueryRow(ctx,
+		u, err = s.scanUser(tx.QueryRow(ctx,
 			"UPDATE users SET password_hash = $2 WHERE lower(email) = lower($1) RETURNING "+userCols, strings.TrimSpace(email), hash))
 		if err != nil {
 			return err
@@ -174,6 +178,9 @@ func (s *PostgresStore) SessionUser(ctx context.Context, id []byte, now time.Tim
 		return User{}, Session{}, err
 	}
 	u.TOTP = u.TOTPSecret != nil
+	if u.TOTPSecret, err = s.keys.openBytes(settingsScope, labelTOTPSecret, u.TOTPSecret); err != nil {
+		return User{}, Session{}, err
+	}
 	if !now.Before(sess.ExpiresAt) || !now.Before(sess.LastSeenAt.Add(idle)) {
 		_, _ = s.pool.Exec(ctx, "DELETE FROM sessions WHERE id = $1", id)
 		return User{}, Session{}, ErrNotFound
@@ -237,7 +244,7 @@ func (s *PostgresStore) TokenUser(ctx context.Context, hash []byte, now time.Tim
 	if err != nil {
 		return User{}, APIToken{}, err
 	}
-	u, err := scanUser(s.pool.QueryRow(ctx, "SELECT "+userCols+" FROM users WHERE id = $1", t.UserID))
+	u, err := s.scanUser(s.pool.QueryRow(ctx, "SELECT "+userCols+" FROM users WHERE id = $1", t.UserID))
 	if err != nil {
 		return User{}, APIToken{}, err
 	}
@@ -279,9 +286,13 @@ func (s *PostgresStore) DeleteAPIToken(ctx context.Context, userID, id string) e
 
 // EnableTOTP implements Store.
 func (s *PostgresStore) EnableTOTP(ctx context.Context, userID string, secret []byte, step int64, recovery [][]byte) error {
+	sealed, err := s.keys.seal(settingsScope, labelTOTPSecret, secret)
+	if err != nil {
+		return err
+	}
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, "UPDATE users SET totp_secret = $2, totp_last_step = $3 WHERE id = $1 AND totp_secret IS NULL",
-			userID, secret, step)
+			userID, []byte(sealed), step)
 		if err != nil {
 			return err
 		}

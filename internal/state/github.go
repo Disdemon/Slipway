@@ -52,11 +52,19 @@ func (s *PostgresStore) GitHubApp(ctx context.Context) (GitHubApp, error) {
 	if errors.Is(err, pgx.ErrNoRows) {
 		return a, kindError(ErrNotFound, errors.New("Slipway has no GitHub App"))
 	}
-	return a, err
+	if err != nil {
+		return a, err
+	}
+	return a, s.keys.openStrings(settingsScope, labelAppClientSecret, &a.ClientSecret, labelAppPrivateKey, &a.PrivateKey,
+		labelAppWebhookSecret, &a.WebhookSecret)
 }
 
 // SaveGitHubApp implements Store.
 func (s *PostgresStore) SaveGitHubApp(ctx context.Context, a GitHubApp) error {
+	if err := s.keys.sealStrings(settingsScope, labelAppClientSecret, &a.ClientSecret, labelAppPrivateKey, &a.PrivateKey,
+		labelAppWebhookSecret, &a.WebhookSecret); err != nil {
+		return err
+	}
 	tag, err := s.pool.Exec(ctx,
 		`INSERT INTO github_app (app_id, slug, name, html_url, owner, client_id, client_secret, private_key, webhook_secret, created_at)
 		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT DO NOTHING`,

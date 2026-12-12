@@ -32,6 +32,7 @@ later record supersedes an earlier one instead.
 | [024](0024-palette-actions.md) | Actions in the ⌘K palette | Accepted |
 | [025](0025-image-cleanup.md) | Cleaning up old images on servers | Accepted |
 | [026](0026-mongodb-and-mariadb.md) | MongoDB and MariaDB | Accepted |
+| [027](0027-secrets-at-rest.md) | Secrets at rest | Accepted |
 
 ## Template
 
