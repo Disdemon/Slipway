@@ -102,6 +102,20 @@ func (r *reports) backups(nodeID string) map[string]*agentv1.BackupStatus {
 	return out
 }
 
+// cronRuns returns the cron run statuses a node last reported, by job and
+// number.
+func (r *reports) cronRuns(nodeID string) map[string]*agentv1.CronRunStatus {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := map[string]*agentv1.CronRunStatus{}
+	if rep, ok := r.byID[nodeID]; ok {
+		for _, c := range rep.req.GetCronRuns() {
+			out[cronRunKey(c)] = c
+		}
+	}
+	return out
+}
+
 func (r *reports) builds(nodeID string) map[string]*agentv1.BuildStatus {
 	r.mu.Lock()
 	defer r.mu.Unlock()

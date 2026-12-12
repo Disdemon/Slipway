@@ -48,6 +48,8 @@ const (
 	RuleDiskFull     = "disk_full"
 	RuleMemoryHigh   = "memory_high"
 	RuleBackupFailed = "backup_failed"
+	RuleCronFailed   = "cron_failed"
+	RuleCronSkipped  = "cron_skipped"
 )
 
 // AlertRules are the built-in rules, in the order they are shown.
@@ -59,6 +61,8 @@ var AlertRules = []AlertRule{
 	{ID: RuleDiskFull, Name: "Disk almost full", Description: "A server's disk is more than 90% full."},
 	{ID: RuleMemoryHigh, Name: "Memory near limit", Description: "A service uses more than 90% of its memory limit."},
 	{ID: RuleBackupFailed, Name: "Backup failed", Description: "A database's newest backup failed, until one succeeds."},
+	{ID: RuleCronFailed, Name: "Cron job failed", Description: "A cron job's newest run failed or timed out, and has no retries left, until a run succeeds."},
+	{ID: RuleCronSkipped, Name: "Cron run skipped or missed", Description: "A cron job's newest run was skipped because the last one still ran, or missed, until a run finishes."},
 }
 
 func knownRule(id string) bool {
@@ -357,6 +361,39 @@ func (cp *ControlPlane) conditions(ctx context.Context, now time.Time) (map[stri
 			add(about(RuleMemoryHigh, fmt.Sprintf("%s uses %s of its %s memory limit (%.0f%%).", svc.Label(),
 				bytesText(l.MemoryUsed), bytesText(l.MemoryLimit), 100*float64(l.MemoryUsed)/float64(l.MemoryLimit))))
 		}
+	}
+
+	// Cron jobs whose newest finished run went wrong.
+	crons, err := cp.store.CronAlerts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, c := range crons {
+		a := state.Alert{Rule: RuleCronFailed, Key: c.Job.ID, Subject: c.Service.Label() + " cron " + c.Job.Name,
+			Project: c.Service.Project, Environment: c.Service.Environment, Service: c.Service.Name, NodeID: c.Run.NodeID}
+		what := fmt.Sprintf("Cron job %s of %s: run #%d", c.Job.Name, c.Service.Label(), c.Run.Number)
+		switch c.Run.Status {
+		case state.CronFailed:
+			a.Message = what + " failed"
+			if c.Run.ExitCode != nil {
+				a.Message += fmt.Sprintf(" with exit code %d", *c.Run.ExitCode)
+			}
+		case state.CronTimedOut:
+			a.Message = fmt.Sprintf("%s timed out after %s", what, time.Duration(c.Run.TimeoutSeconds)*time.Second)
+		case state.CronSkipped:
+			a.Rule, a.Message = RuleCronSkipped, what+" was skipped"
+		case state.CronMissed:
+			a.Rule, a.Message = RuleCronSkipped, what+" was missed"
+		default:
+			continue
+		}
+		if c.Run.Message != "" {
+			a.Message += ": " + c.Run.Message
+		}
+		if c.Run.Attempt > 1 {
+			a.Message += fmt.Sprintf(" (after %d tries)", c.Run.Attempt)
+		}
+		add(a)
 	}
 	return out, nil
 }

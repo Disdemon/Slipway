@@ -344,6 +344,9 @@ message DesiredState {
   // Which images the node may delete to free disk. Unset, the node deletes
   // none. See docs/adr/0025-image-cleanup.md.
   ImageSettings images = 11;
+  // Cron job runs the node should run, in the order they may start. See
+  // docs/adr/0033-cron-jobs.md.
+  repeated CronRun cron_runs = 12;
 }
 
 // ImageSettings tells a node which images are Slipway's to delete.
@@ -562,6 +565,8 @@ message ReportStatusRequest {
   repeated BackupStatus backups = 5;
   // The node's last image cleanup, if it has made one.
   PruneReport last_prune = 6;
+  // The cron runs in the desired state the agent has started or finished.
+  repeated CronRunStatus cron_runs = 7;
 }
 
 message BackupStatus {
@@ -572,6 +577,46 @@ message BackupStatus {
   string message = 4;
   // Bytes uploaded, for a backup that succeeded.
   uint64 size = 5;
+}
+
+// CronRun is one run of a cron job: a fresh container from a workload's
+// image, with its variables, volumes and network, running a command.
+message CronRun {
+  string job_id = 1;
+  // The job's name, for the container's name and the agent's log.
+  string job = 2;
+  uint64 number = 3;
+  // The workload whose container the run copies.
+  string workload = 4;
+  // What the container runs.
+  repeated string command = 5;
+  // How long the run may take before it is stopped.
+  uint32 timeout_seconds = 6;
+  // The run waits until then, as a retry does.
+  google.protobuf.Timestamp not_before = 7;
+}
+
+// CronRunStatus is how a cron run went.
+message CronRunStatus {
+  string job_id = 1;
+  uint64 number = 2;
+  CronRunState state = 3;
+  // The command's exit code, once it has finished.
+  int32 exit_code = 4;
+  // Why it failed without an exit code, or timed out.
+  string message = 5;
+  // The end of its output, once it has finished.
+  string output = 6;
+  google.protobuf.Timestamp started_at = 7;
+}
+
+enum CronRunState {
+  CRON_RUN_STATE_UNSPECIFIED = 0;
+  CRON_RUN_STATE_RUNNING = 1;
+  CRON_RUN_STATE_SUCCEEDED = 2;
+  // It exited with a code other than 0, or could not start.
+  CRON_RUN_STATE_FAILED = 3;
+  CRON_RUN_STATE_TIMED_OUT = 4;
 }
 
 enum BackupState {

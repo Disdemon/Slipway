@@ -254,8 +254,13 @@ func (s *agentService) WatchDesiredState(req *agentv1.WatchDesiredStateRequest, 
 		if err != nil {
 			return status.Error(codes.Internal, "look up backups")
 		}
+		crons, err := cp.store.ActiveCronRuns(ctx, nodeID)
+		if err != nil {
+			return status.Error(codes.Internal, "look up cron runs")
+		}
 		if node.Generation > known {
 			doc := desiredState(node, services, builds, backups, cp.acmeEmail)
+			doc.CronRuns = cronRunJobs(crons)
 			if err := cp.meshState(ctx, doc, services); err != nil {
 				cp.log.Error("mesh state", "node_id", nodeID, "err", err)
 				return status.Error(codes.Internal, "look up the mesh")
@@ -320,6 +325,14 @@ func (s *agentService) ReportStatus(ctx context.Context, req *agentv1.ReportStat
 		b.Workload = clean(b.GetWorkload())
 		b.Message = cleanMessage(b.GetMessage())
 	}
+	if len(req.GetCronRuns()) > maxBuilds {
+		return nil, status.Error(codes.InvalidArgument, "too many cron runs in report")
+	}
+	for _, c := range req.GetCronRuns() {
+		c.JobId = clean(c.GetJobId())
+		c.Message = cleanMessage(c.GetMessage())
+		c.Output = state.TrimOutput(cleanLog(c.GetOutput()))
+	}
 	cleanPrune(req.GetLastPrune())
 	nodeID := nodeIDFrom(ctx)
 	// Builds first: if one cannot be recorded, the agent sends the report
@@ -331,6 +344,10 @@ func (s *agentService) ReportStatus(ctx context.Context, req *agentv1.ReportStat
 	if err := s.cp.settleBackups(ctx, nodeID, s.cp.reports.backups(nodeID), req); err != nil {
 		s.cp.log.Warn("record backup status", "node_id", nodeID, "err", err)
 		return nil, status.Error(codes.Unavailable, "could not record backup status; send it again")
+	}
+	if err := s.cp.settleCronRuns(ctx, nodeID, s.cp.reports.cronRuns(nodeID), req); err != nil {
+		s.cp.log.Warn("record cron run status", "node_id", nodeID, "err", err)
+		return nil, status.Error(codes.Unavailable, "could not record cron run status; send it again")
 	}
 	before := s.cp.reports.workloads(nodeID)
 	prunedBefore := s.cp.reports.lastPrune(nodeID)

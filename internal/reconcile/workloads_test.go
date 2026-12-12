@@ -677,3 +677,31 @@ func TestRolloutOrder(t *testing.T) {
 		t.Fatalf("order %v, want %v", got, want)
 	}
 }
+
+func TestJobConfig(t *testing.T) {
+	h := newHarness()
+	spec := workload.Spec{Name: "shop-web", Image: "nginx:1", Command: []string{"nginx"}, Env: map[string]string{"A": "1"},
+		Ports:   []workload.Port{{HostPort: 8080, ContainerPort: 80}},
+		Volumes: []workload.Volume{{Name: "shop-data", Path: "/data"}}, MemoryBytes: 256 << 20}
+	h.set(1, spec)
+	if err := h.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := h.w.JobConfig(context.Background(), "shop-web")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Image != "nginx:1" || !slices.Equal(cfg.Env, []string{"A=1"}) || cfg.HostConfig.Memory != 256<<20 ||
+		len(cfg.HostConfig.Mounts) != 1 || cfg.HostConfig.Mounts[0].Target != "/data" {
+		t.Errorf("copied: %+v", cfg)
+	}
+	// No ports to clash with the service's, no restarts, and nothing that
+	// makes the reconcile pass think it is the service's container.
+	if cfg.ExposedPorts != nil || cfg.HostConfig.PortBindings != nil || cfg.HostConfig.RestartPolicy.Name != "no" ||
+		cfg.Labels[LabelManaged] != "" || cfg.Labels[LabelWorkload] != "" || cfg.Labels[LabelNode] != "node-1" {
+		t.Errorf("job config: %+v", cfg)
+	}
+	if _, err := h.w.JobConfig(context.Background(), "shop-gone"); err == nil {
+		t.Error("a workload that is not desired")
+	}
+}
