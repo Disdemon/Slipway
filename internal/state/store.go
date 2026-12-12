@@ -396,6 +396,14 @@ type Store interface {
 	CreateAlertChannel(ctx context.Context, c AlertChannel, now time.Time) (AlertChannel, error)
 	ListAlertChannels(ctx context.Context) ([]AlertChannel, error)
 	DeleteAlertChannel(ctx context.Context, id string) error
+	// SetAlertChannelRules sets the rules a channel gets; nil is every rule.
+	SetAlertChannelRules(ctx context.Context, id string, rules []string) error
+	// SMTPSettings returns the server alert emails go through, or
+	// ErrNotFound.
+	SMTPSettings(ctx context.Context) (SMTPSettings, error)
+	// SaveSMTPSettings sets it; an empty password keeps the stored one.
+	SaveSMTPSettings(ctx context.Context, s SMTPSettings, now time.Time) (SMTPSettings, error)
+	DeleteSMTPSettings(ctx context.Context) error
 	// RecordAlertDelivery notes when a channel was last sent to, and the
 	// error if that failed.
 	RecordAlertDelivery(ctx context.Context, id string, at time.Time, sendErr string) error

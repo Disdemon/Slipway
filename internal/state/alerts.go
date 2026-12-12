@@ -17,6 +17,8 @@ type ChannelKind string
 const (
 	ChannelDiscord ChannelKind = "discord"
 	ChannelWebhook ChannelKind = "webhook"
+	ChannelSlack   ChannelKind = "slack"
+	ChannelEmail   ChannelKind = "email"
 )
 
 // AlertChannel is a place alerts are sent to.
@@ -24,8 +26,13 @@ type AlertChannel struct {
 	ID   string      `json:"id"`
 	Kind ChannelKind `json:"kind"`
 	Name string      `json:"name"`
-	// URL holds a Discord webhook's token, so the API shows it shortened.
+	// URL holds a Discord or Slack webhook's token, so the API shows it
+	// shortened. Email channels have none.
 	URL string `json:"-"`
+	// Recipients are an email channel's addresses.
+	Recipients []string `json:"recipients,omitempty"`
+	// Rules are the rules the channel gets; nil is every rule.
+	Rules []string `json:"rules"`
 	// Secret signs a webhook's body. The API shows it once, when the
 	// channel is made.
 	Secret     string     `json:"-"`
@@ -75,8 +82,12 @@ func (s *PostgresStore) CreateAlertChannel(ctx context.Context, c AlertChannel, 
 		if n >= MaxAlertChannels {
 			return kindError(ErrConflict, fmt.Errorf("there are already %d alert channels", n))
 		}
-		_, err := tx.Exec(ctx, `INSERT INTO alert_channels (id, kind, name, url, secret, created_at) VALUES ($1, $2, $3, $4, $5, $6)`,
-			c.ID, c.Kind, c.Name, c.URL, c.Secret, c.CreatedAt)
+		if c.Recipients == nil {
+			c.Recipients = []string{}
+		}
+		_, err := tx.Exec(ctx, `INSERT INTO alert_channels (id, kind, name, url, secret, created_at, recipients, rules)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+			c.ID, c.Kind, c.Name, c.URL, c.Secret, c.CreatedAt, c.Recipients, c.Rules)
 		return err
 	})
 	return c, err
@@ -84,7 +95,7 @@ func (s *PostgresStore) CreateAlertChannel(ctx context.Context, c AlertChannel, 
 
 // ListAlertChannels implements Store.
 func (s *PostgresStore) ListAlertChannels(ctx context.Context) ([]AlertChannel, error) {
-	rows, err := s.pool.Query(ctx, `SELECT id, kind, name, url, secret, created_at, last_sent_at, last_error
+	rows, err := s.pool.Query(ctx, `SELECT id, kind, name, url, secret, created_at, last_sent_at, last_error, recipients, rules
 		FROM alert_channels ORDER BY created_at, id`)
 	if err != nil {
 		return nil, err
@@ -93,7 +104,7 @@ func (s *PostgresStore) ListAlertChannels(ctx context.Context) ([]AlertChannel, 
 	out := []AlertChannel{}
 	for rows.Next() {
 		var c AlertChannel
-		if err := rows.Scan(&c.ID, &c.Kind, &c.Name, &c.URL, &c.Secret, &c.CreatedAt, &c.LastSentAt, &c.LastError); err != nil {
+		if err := rows.Scan(&c.ID, &c.Kind, &c.Name, &c.URL, &c.Secret, &c.CreatedAt, &c.LastSentAt, &c.LastError, &c.Recipients, &c.Rules); err != nil {
 			return nil, err
 		}
 		out = append(out, c)
@@ -104,6 +115,15 @@ func (s *PostgresStore) ListAlertChannels(ctx context.Context) ([]AlertChannel, 
 // DeleteAlertChannel implements Store.
 func (s *PostgresStore) DeleteAlertChannel(ctx context.Context, id string) error {
 	tag, err := s.pool.Exec(ctx, "DELETE FROM alert_channels WHERE id = $1", id)
+	if err == nil && tag.RowsAffected() == 0 {
+		return kindError(ErrNotFound, fmt.Errorf("no alert channel %q", id))
+	}
+	return err
+}
+
+// SetAlertChannelRules implements Store.
+func (s *PostgresStore) SetAlertChannelRules(ctx context.Context, id string, rules []string) error {
+	tag, err := s.pool.Exec(ctx, "UPDATE alert_channels SET rules = $2 WHERE id = $1", id, rules)
 	if err == nil && tag.RowsAffected() == 0 {
 		return kindError(ErrNotFound, fmt.Errorf("no alert channel %q", id))
 	}

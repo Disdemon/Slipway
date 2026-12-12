@@ -12,6 +12,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -23,7 +24,7 @@ import (
 // Alert channels: see docs/adr/0014-observability.md.
 
 // ChannelView is an alert channel as the API shows it: the URL shortened,
-// because a Discord webhook URL holds its token.
+// because a Discord or Slack webhook URL holds its token.
 type ChannelView struct {
 	state.AlertChannel
 	URLHint string `json:"url"`
@@ -33,24 +34,28 @@ type ChannelView struct {
 
 func viewChannel(c state.AlertChannel) ChannelView {
 	hint := c.URL
-	if u, err := url.Parse(c.URL); err == nil {
+	if u, err := url.Parse(c.URL); err == nil && c.URL != "" {
 		hint = u.Scheme + "://" + u.Host + "/…"
 	}
 	return ChannelView{AlertChannel: c, URLHint: hint}
 }
 
-// ChannelRequest makes an alert channel.
+// ChannelRequest makes an alert channel: a URL for Discord, Slack and
+// webhooks, recipients for email. Rules are the rules it gets; leave them
+// out for every rule.
 type ChannelRequest struct {
-	Kind state.ChannelKind `json:"kind"`
-	Name string            `json:"name"`
-	URL  string            `json:"url"`
+	Kind       state.ChannelKind `json:"kind"`
+	Name       string            `json:"name"`
+	URL        string            `json:"url,omitempty"`
+	Recipients []string          `json:"recipients,omitempty"`
+	Rules      []string          `json:"rules,omitempty"`
 }
 
 // discordHosts serve Discord's webhooks.
 var discordHosts = map[string]bool{"discord.com": true, "discordapp.com": true, "ptb.discord.com": true, "canary.discord.com": true}
 
-// checkChannelURL accepts a Discord webhook URL for Discord, and any http
-// or https URL for a webhook.
+// checkChannelURL accepts a Discord or Slack webhook URL for those, and any
+// http or https URL for a webhook.
 func checkChannelURL(kind state.ChannelKind, raw string) error {
 	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
@@ -63,19 +68,70 @@ func checkChannelURL(kind state.ChannelKind, raw string) error {
 			!strings.HasPrefix(u.Path, "/api/webhooks/") {
 			return errors.New("a Discord URL looks like https://discord.com/api/webhooks/…: in Discord, open the channel's settings, then Integrations, then Webhooks")
 		}
+	case state.ChannelSlack:
+		if u.Scheme != "https" || strings.ToLower(u.Hostname()) != "hooks.slack.com" || !strings.HasPrefix(u.Path, "/services/") {
+			return errors.New("a Slack URL looks like https://hooks.slack.com/services/…: in Slack, add the Incoming Webhooks app to a channel and copy its webhook URL")
+		}
 	case state.ChannelWebhook:
 	default:
-		return errors.New("kind is discord or webhook")
+		return errors.New("kind is discord, slack, email or webhook")
 	}
 	return nil
+}
+
+// checkRules accepts nil, for every rule, or a list of known rules.
+func checkRules(rules []string) ([]string, error) {
+	if rules == nil {
+		return nil, nil
+	}
+	if len(rules) == 0 {
+		return nil, errors.New("pick at least one rule, or leave rules out to get every rule")
+	}
+	out := []string{}
+	for _, r := range rules {
+		if !knownRule(r) {
+			return nil, fmt.Errorf("there is no rule %q; see slip alerts rules", r)
+		}
+		if !slices.Contains(out, r) {
+			out = append(out, r)
+		}
+	}
+	return out, nil
+}
+
+// wants says whether a channel gets alerts of a rule. Tests go everywhere.
+func wants(c state.AlertChannel, rule string) bool {
+	return c.Rules == nil || rule == "test" || slices.Contains(c.Rules, rule)
 }
 
 // AddAlertChannel adds a place alerts go. A webhook's signing secret is
 // in the reply, and never shown again.
 func (cp *ControlPlane) AddAlertChannel(ctx context.Context, req ChannelRequest) (ChannelView, error) {
 	req.Name, req.URL = strings.TrimSpace(req.Name), strings.TrimSpace(req.URL)
-	if err := checkChannelURL(req.Kind, req.URL); err != nil {
+	rules, err := checkRules(req.Rules)
+	if err != nil {
 		return ChannelView{}, &invalidArgError{err}
+	}
+	var recipients []string
+	if req.Kind == state.ChannelEmail {
+		if req.URL != "" {
+			return ChannelView{}, &invalidArgError{errors.New("an email channel takes recipients, not a URL")}
+		}
+		if recipients, err = checkRecipients(req.Recipients); err != nil {
+			return ChannelView{}, &invalidArgError{err}
+		}
+		if _, err := cp.store.SMTPSettings(ctx); errors.Is(err, state.ErrNotFound) {
+			return ChannelView{}, &invalidArgError{errors.New("set up an SMTP server first: Settings → Email, or slip alerts smtp set")}
+		} else if err != nil {
+			return ChannelView{}, err
+		}
+	} else {
+		if len(req.Recipients) > 0 {
+			return ChannelView{}, &invalidArgError{errors.New("only email channels take recipients")}
+		}
+		if err := checkChannelURL(req.Kind, req.URL); err != nil {
+			return ChannelView{}, &invalidArgError{err}
+		}
 	}
 	if len(req.URL) > 2000 {
 		return ChannelView{}, &invalidArgError{errors.New("the URL is too long")}
@@ -86,7 +142,8 @@ func (cp *ControlPlane) AddAlertChannel(ctx context.Context, req ChannelRequest)
 	if len([]rune(req.Name)) > 60 {
 		return ChannelView{}, &invalidArgError{errors.New("name a channel in at most 60 characters")}
 	}
-	c, err := cp.store.CreateAlertChannel(ctx, state.AlertChannel{Kind: req.Kind, Name: req.Name, URL: req.URL}, cp.now())
+	c, err := cp.store.CreateAlertChannel(ctx, state.AlertChannel{Kind: req.Kind, Name: req.Name, URL: req.URL,
+		Recipients: recipients, Rules: rules}, cp.now())
 	if err != nil {
 		return ChannelView{}, err
 	}
@@ -106,6 +163,51 @@ func (cp *ControlPlane) ListAlertChannels(ctx context.Context) ([]ChannelView, e
 		out[i] = viewChannel(c)
 	}
 	return out, nil
+}
+
+// checkRecipients accepts 1 to maxRecipients email addresses.
+func checkRecipients(list []string) ([]string, error) {
+	var out []string
+	for _, s := range list {
+		if strings.TrimSpace(s) == "" {
+			continue
+		}
+		a, err := parseRecipient(s)
+		if err != nil {
+			return nil, err
+		}
+		if !slices.Contains(out, a) {
+			out = append(out, a)
+		}
+	}
+	switch {
+	case len(out) == 0:
+		return nil, errors.New("give at least one email address")
+	case len(out) > maxRecipients:
+		return nil, fmt.Errorf("an email channel has at most %d addresses", maxRecipients)
+	}
+	return out, nil
+}
+
+// SetAlertChannelRules sets which rules a channel gets; nil is every rule.
+func (cp *ControlPlane) SetAlertChannelRules(ctx context.Context, id string, rules []string) (ChannelView, error) {
+	rules, err := checkRules(rules)
+	if err != nil {
+		return ChannelView{}, &invalidArgError{err}
+	}
+	if err := cp.store.SetAlertChannelRules(ctx, id, rules); err != nil {
+		return ChannelView{}, err
+	}
+	chans, err := cp.ListAlertChannels(ctx)
+	if err != nil {
+		return ChannelView{}, err
+	}
+	for _, c := range chans {
+		if c.ID == id {
+			return c, nil
+		}
+	}
+	return ChannelView{}, fmt.Errorf("%w: no alert channel %q", state.ErrNotFound, id)
 }
 
 // DeleteAlertChannel removes an alert channel.
@@ -151,6 +253,9 @@ func (cp *ControlPlane) sendAlert(ctx context.Context, a state.Alert) {
 	}
 	var wg sync.WaitGroup
 	for _, c := range chans {
+		if !wants(c, a.Rule) {
+			continue
+		}
 		wg.Go(func() {
 			err := cp.deliver(ctx, c, a)
 			msg := ""
@@ -172,8 +277,16 @@ func (cp *ControlPlane) deliver(ctx context.Context, c state.AlertChannel, a sta
 	var body []byte
 	var err error
 	switch c.Kind {
+	case state.ChannelEmail:
+		m, err := cp.store.SMTPSettings(ctx)
+		if err != nil {
+			return err
+		}
+		return cp.sendAlertEmail(ctx, m, c.Recipients, a)
 	case state.ChannelDiscord:
 		body, err = json.Marshal(cp.discordMessage(a))
+	case state.ChannelSlack:
+		body, err = json.Marshal(cp.slackMessage(a))
 	default:
 		body, err = json.Marshal(cp.webhookEvent(a))
 	}
@@ -204,8 +317,12 @@ func (cp *ControlPlane) deliver(ctx context.Context, c state.AlertChannel, a sta
 		return fmt.Errorf("could not reach the channel: %w", err)
 	}
 	defer resp.Body.Close()
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
+	reply, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
 	if resp.StatusCode >= 300 {
+		// Slack says why in a word, such as no_service or channel_is_archived.
+		if why := strings.TrimSpace(string(reply)); c.Kind == state.ChannelSlack && why != "" && len(why) < 100 {
+			return fmt.Errorf("the channel answered %s: %s", resp.Status, why)
+		}
 		return fmt.Errorf("the channel answered %s", resp.Status)
 	}
 	return nil
@@ -296,6 +413,48 @@ func (cp *ControlPlane) discordMessage(a state.Alert) map[string]any {
 	}
 	// No mentions: an alert's text comes partly from containers.
 	return map[string]any{"username": "Slipway", "embeds": []any{embed}, "allowed_mentions": map[string]any{"parse": []string{}}}
+}
+
+// slackMessage is a Slack incoming-webhook body: a coloured attachment,
+// red while firing and green once resolved, with the title linking to the
+// Control Center.
+func (cp *ControlPlane) slackMessage(a state.Alert) map[string]any {
+	title, color := "🔴 "+ruleName(a.Rule)+": "+a.Subject, "#E5484D"
+	if a.Rule == "test" {
+		title, color = "Slipway alerts work", "#6E56CF"
+	} else if !a.Firing {
+		title, color = "✅ Resolved: "+ruleName(a.Rule)+": "+a.Subject, "#30A46C"
+	}
+	heading := "*" + slackEscape(clipRunes(title, 250)) + "*"
+	if link := cp.alertLink(a); link != "" {
+		heading = "*<" + link + "|" + slackEscape(clipRunes(title, 250)) + ">*"
+	}
+	text := heading
+	if a.Message != "" {
+		text += "\n" + slackEscape(clipRunes(a.Message, 2500))
+	}
+	at := a.StartedAt
+	if a.ResolvedAt != nil {
+		at = *a.ResolvedAt
+	}
+	when := fmt.Sprintf("Slipway · <!date^%d^{date_short_pretty} at {time}|%s>", at.Unix(), at.UTC().Format("2006-01-02 15:04 UTC"))
+	return map[string]any{
+		"text":         title, // for notifications
+		"unfurl_links": false,
+		"attachments": []any{map[string]any{
+			"color": color,
+			"blocks": []any{
+				map[string]any{"type": "section", "text": map[string]any{"type": "mrkdwn", "text": text}},
+				map[string]any{"type": "context", "elements": []any{map[string]any{"type": "mrkdwn", "text": when}}},
+			},
+		}},
+	}
+}
+
+// slackEscape keeps text from containers from forming links or mentions
+// such as <!channel>.
+func slackEscape(s string) string {
+	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace(s)
 }
 
 // WebhookEvent is the JSON body a webhook channel receives.

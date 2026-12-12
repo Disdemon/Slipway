@@ -9,6 +9,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -114,6 +115,9 @@ type ControlPlane struct {
 	s3HTTP    *http.Client
 	aiHTTP    *http.Client
 	alertHTTP *http.Client
+	// smtpRoots, when set, are the CAs SMTP servers' certificates must
+	// chain to, for tests; nil is the system's.
+	smtpRoots *x509.CertPool
 	alerts    alertState
 	// newProvider replaces the AI provider, for tests.
 	newProvider func(state.AISettings) ai.Provider

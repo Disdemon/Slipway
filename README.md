@@ -223,19 +223,22 @@ a **Diagnose** button. Each diagnosis keeps the exact text that was sent. See
 Every server sends its CPU, memory, disk and network, and each service's, once
 a minute; Slipway keeps 7 days. Built-in alert rules (a service down, a failed
 deploy or backup, a restart loop, a server offline, a full disk, memory near
-its limit) tell Discord or a signed webhook when something breaks and when it
-recovers.
+its limit) tell Discord, Slack, email or a signed webhook when something breaks
+and when it recovers, and each channel can pick which rules it gets. Email goes
+through an SMTP server you set once in Settings.
 
 ```sh
 slip logs -f --grep error --project shop web           # follow a service's output, matching lines only
 slip metrics --project shop --range 24h web            # CPU, memory and network; --node ID for a server
 slip alerts channel add --discord https://discord.com/api/webhooks/...
+slip alerts channel add --email ops@example.com --rules service_down,backup_failed
 slip alerts                                            # what is firing; slip alerts rules to switch rules off
 ```
 
 In the Control Center, a service has a **Metrics** tab, a server's card shows
 its charts, and **Alerts** lists what is firing, the rules and the channels.
-See [ADR-014](docs/adr/0014-observability.md).
+See [ADR-014](docs/adr/0014-observability.md) and
+[ADR-023](docs/adr/0023-slack-and-email-alerts.md).
 
 With previews on, each pull request into a git service's branch gets a
 temporary environment, `pr-<N>`: a copy of production (or `--base`), built
