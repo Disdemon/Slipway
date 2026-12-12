@@ -21,7 +21,8 @@ dist="$(realpath "${1:?usage: test-install.sh DIST BRANCH}")"
 branch="${2:?usage: test-install.sh DIST BRANCH}"
 domain="slipway.localhost"
 jar="$(mktemp)"
-trap 'rm -f "$jar"; docker rm -f node2 s3 >/dev/null 2>&1 || true' EXIT
+dev_jar="$(mktemp)"
+trap 'rm -f "$jar" "$dev_jar"; docker rm -f node2 s3 >/dev/null 2>&1 || true' EXIT
 
 fail() {
 	echo "FAIL: $*" >&2
@@ -243,6 +244,28 @@ slip audit --action service.env.set --project local | grep -q "local/site" || fa
 slip audit --action project.eject | grep -q "local" || fail "the eject is not in the audit log"
 slip audit export --format json | grep -q hello-sealed && fail "a secret value is in the audit log"
 sql "UPDATE audit_log SET actor = 'someone'" 2>/dev/null && fail "the audit log took an update"
+
+echo "--- members"
+# as_dev METHOD PATH [BODY]: a request as the Developer; prints its status.
+as_dev() {
+	curl -sS -k --resolve "$domain:443:127.0.0.1" -b "$dev_jar" -c "$dev_jar" -o /dev/null -w '%{http_code}' \
+		-H "X-Slipway-Request: 1" -H "Content-Type: application/json" \
+		-X "$1" "https://$domain$2" ${3:+--data "$3"}
+}
+temp="$(slip members add --role developer --projects shop dev@example.com | awk '/^  [a-z2-9-]+$/ { print $1 }')"
+[ -n "$temp" ] || fail "slip members add printed no temporary password"
+[ "$(as_dev POST /api/v1/auth/login "{\"email\":\"dev@example.com\",\"password\":\"$temp\"}")" = 200 ] ||
+	fail "the new member cannot sign in"
+[ "$(as_dev GET /api/v1/projects)" = 403 ] || fail "a member with a temporary password got past the gate"
+[ "$(as_dev POST /api/v1/auth/password "{\"current_password\":\"$temp\",\"password\":\"developer-own-password\"}")" = 200 ] ||
+	fail "the member cannot choose their own password"
+[ "$(as_dev GET /api/v1/projects/shop/services)" = 200 ] || fail "the Developer cannot see their project"
+[ "$(as_dev GET /api/v1/projects/local/services)" = 404 ] || fail "the Developer reaches a project they are not in"
+[ "$(as_dev DELETE "/api/v1/nodes/$node2")" = 403 ] || fail "a Developer can remove a server"
+[ "$(as_dev GET /api/v1/audit)" = 403 ] || fail "a Developer can read the audit log"
+slip audit --action member.add | grep -q "dev@example.com" || fail "adding a member is not in the audit log"
+slip members rm dev@example.com >/dev/null || fail "remove the member"
+[ "$(as_dev GET /api/v1/projects/shop/services)" = 401 ] || fail "a removed member is still signed in"
 
 echo "--- upgrade"
 sh deploy/install.sh --binaries "$dist"

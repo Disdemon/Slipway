@@ -3,6 +3,7 @@ import { api, type Node, type Service } from './api'
 import { diagnose } from './diagnose'
 import { label, navigate, servicePath, useRoute, type PanelTab } from './router'
 import { Button, ErrorNote, StatusDot, type Tone } from './ui'
+import { useCan } from './me'
 
 // The ⌘K palette: from anywhere, a few keystrokes reach any service, server
 // or page, or run a service action (redeploy, build, roll back, back up,
@@ -178,6 +179,8 @@ export function Palette({ onSignOut }: { onSignOut: () => void }) {
   const [data, setData] = useState<Data>({ services: [], nodes: [], ai: false, storage: false, loaded: false })
   const route = useRoute()
   const input = useRef<HTMLInputElement>(null)
+  // Viewers get no service actions.
+  const deploy = useCan('developer')
   const panel = useRef<HTMLDivElement>(null)
   const dialog = useRef<HTMLDialogElement>(null)
 
@@ -223,7 +226,9 @@ export function Palette({ onSignOut }: { onSignOut: () => void }) {
   const items = useMemo<Item[]>(() => {
     const byNode = new Map(data.nodes.map((n) => [n.id, n]))
     const out: Item[] = []
-    for (const s of data.services) out.push(...serviceItems(s, s.node_id ? byNode.get(s.node_id) : undefined, data))
+    for (const s of data.services) {
+      out.push(...serviceItems(s, s.node_id ? byNode.get(s.node_id) : undefined, data).filter((i) => deploy || i.group !== 'Actions'))
+    }
     for (const s of data.services) {
       for (const d of s.domains) out.push({ id: `d:${d.host}`, group: 'Domains', label: d.host, hint: label(s), go: () => navigate(servicePath(s.project, s.environment, s.name)) })
     }
@@ -238,7 +243,7 @@ export function Palette({ onSignOut }: { onSignOut: () => void }) {
       { id: 'a:signout', group: 'Go to', label: 'Sign out', hint: '', go: onSignOut },
     )
     return out
-  }, [data, onSignOut])
+  }, [data, onSignOut, deploy])
 
   // sections is what the palette lists: with no query, recent items, then
   // what belongs to the page on screen, then the rest; with a query, the

@@ -29,6 +29,17 @@ type Authenticator interface {
 	DisableTOTP(ctx context.Context, u state.User, password, code string) error
 	NewRecoveryCodes(ctx context.Context, u state.User, password, code string) ([]string, error)
 	TOTPStatus(ctx context.Context, u state.User) (auth.TOTPStatus, error)
+	Gate(u state.User) error
+	RequireTOTP() bool
+	TeamSettings(ctx context.Context) (state.TeamSettings, error)
+	SetTeamSettings(ctx context.Context, actor state.User, t state.TeamSettings) (state.TeamSettings, error)
+	ListMembers(ctx context.Context) ([]state.User, error)
+	AddMember(ctx context.Context, actor state.User, m auth.NewMember) (state.User, error)
+	UpdateMember(ctx context.Context, actor state.User, id string, m state.MemberUpdate) (state.User, error)
+	ResetMemberPassword(ctx context.Context, actor state.User, id, password string) (state.User, error)
+	ResetMemberTOTP(ctx context.Context, actor state.User, id string) error
+	RemoveMember(ctx context.Context, actor state.User, id string) error
+	ChangePassword(ctx context.Context, u state.User, current, password, cookie string, c auth.Client) (state.User, error)
 	ListTokens(ctx context.Context, u state.User) ([]state.APIToken, error)
 	RevokeToken(ctx context.Context, u state.User, id string) error
 }
@@ -159,6 +170,8 @@ func (s *server) authFail(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusTooManyRequests, err.Error())
 	case errors.Is(err, auth.ErrSetupDone):
 		writeError(w, http.StatusConflict, err.Error())
+	case errors.Is(err, auth.ErrMustChangePassword), errors.Is(err, auth.ErrTOTPSetupRequired):
+		writeError(w, http.StatusForbidden, err.Error())
 	case errors.Is(err, state.ErrInvalid):
 		writeError(w, http.StatusBadRequest, strings.TrimPrefix(err.Error(), "invalid: "))
 	case errors.Is(err, state.ErrConflict):
@@ -175,7 +188,14 @@ func (s *server) authFail(w http.ResponseWriter, err error) {
 type SessionResponse struct {
 	User        *state.User `json:"user,omitempty"`
 	SetupNeeded bool        `json:"setup_needed"`
-	Error       string      `json:"error,omitempty"`
+	// TOTPSetupRequired: the team requires two-factor sign-in and the user
+	// has not set it up, so that comes first.
+	TOTPSetupRequired bool   `json:"totp_setup_required,omitempty"`
+	Error             string `json:"error,omitempty"`
+}
+
+func (s *server) sessionView(u state.User) SessionResponse {
+	return SessionResponse{User: &u, TOTPSetupRequired: !u.TOTP && s.auth.RequireTOTP()}
 }
 
 func (s *server) session(w http.ResponseWriter, r *http.Request) {
@@ -188,7 +208,7 @@ func (s *server) session(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnauthorized, SessionResponse{SetupNeeded: s.auth.SetupNeeded(), Error: "sign in first"})
 		return
 	}
-	writeJSON(w, http.StatusOK, SessionResponse{User: &p.User})
+	writeJSON(w, http.StatusOK, s.sessionView(p.User))
 }
 
 // LoginRequest is the body of POST /api/v1/auth/login. Code is the
@@ -222,7 +242,7 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	setSessionCookie(w, r, ns.Cookie, ns.ExpiresAt)
-	writeJSON(w, http.StatusOK, SessionResponse{User: &ns.User})
+	writeJSON(w, http.StatusOK, s.sessionView(ns.User))
 }
 
 func (s *server) setup(w http.ResponseWriter, r *http.Request) {
@@ -240,7 +260,7 @@ func (s *server) setup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	setSessionCookie(w, r, ns.Cookie, ns.ExpiresAt)
-	writeJSON(w, http.StatusCreated, SessionResponse{User: &ns.User})
+	writeJSON(w, http.StatusCreated, s.sessionView(ns.User))
 }
 
 func (s *server) logout(w http.ResponseWriter, r *http.Request) {

@@ -178,6 +178,20 @@ type Store interface {
 	CreateUser(ctx context.Context, u User, onlyFirst bool) (User, error)
 	// UserByEmail finds an account, ignoring the email's case.
 	UserByEmail(ctx context.Context, email string) (User, error)
+	UserByID(ctx context.Context, id string) (User, error)
+	// ListUsers lists every member, the owner first, with when each was
+	// last seen.
+	ListUsers(ctx context.Context) ([]User, error)
+	// UpdateMember changes a member's role and project limits. The owner
+	// cannot be changed, and nobody becomes the owner.
+	UpdateMember(ctx context.Context, id string, m MemberUpdate) (User, error)
+	// SetMemberPassword replaces a member's password hash, ends their
+	// sessions but keepSession and revokes their API tokens.
+	SetMemberPassword(ctx context.Context, id, hash string, mustChange bool, keepSession []byte) (User, error)
+	// DeleteUser removes a member; the owner cannot be removed.
+	DeleteUser(ctx context.Context, id string) error
+	TeamSettings(ctx context.Context) (TeamSettings, error)
+	SetTeamSettings(ctx context.Context, t TeamSettings, now time.Time) (TeamSettings, error)
 	// SetPassword replaces an account's password hash and ends its sessions
 	// and API tokens.
 	SetPassword(ctx context.Context, email, hash string) (User, error)

@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -35,6 +36,11 @@ type fakeAuth struct {
 	cookies map[string]bool
 	// totp turns two-factor sign-in on; its code is always 123456.
 	totp bool
+	// users are the members other session cookies belong to; the rest
+	// are the owner's.
+	users       map[string]state.User
+	requireTOTP bool
+	calls       []string
 }
 
 func newFakeAuth() *fakeAuth { return &fakeAuth{cookies: map[string]bool{testCookie: true}} }
@@ -75,6 +81,9 @@ func (f *fakeAuth) Logout(_ context.Context, cookie string) error {
 func (f *fakeAuth) FromSession(_ context.Context, cookie string) (state.User, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if u, ok := f.users[cookie]; ok {
+		return u, nil
+	}
 	if !f.cookies[cookie] {
 		return state.User{}, auth.ErrUnauthenticated
 	}
@@ -110,6 +119,81 @@ func (f *fakeAuth) RevokeToken(_ context.Context, _ state.User, id string) error
 	}
 	f.revoked = append(f.revoked, id)
 	return nil
+}
+
+func (f *fakeAuth) Gate(u state.User) error {
+	switch {
+	case u.MustChangePassword:
+		return auth.ErrMustChangePassword
+	case !u.TOTP && f.requireTOTP:
+		return auth.ErrTOTPSetupRequired
+	}
+	return nil
+}
+
+func (f *fakeAuth) RequireTOTP() bool { return f.requireTOTP }
+
+func (f *fakeAuth) TeamSettings(context.Context) (state.TeamSettings, error) {
+	return state.TeamSettings{RequireTOTP: f.requireTOTP}, nil
+}
+
+func (f *fakeAuth) SetTeamSettings(_ context.Context, _ state.User, t state.TeamSettings) (state.TeamSettings, error) {
+	f.requireTOTP = t.RequireTOTP
+	return t, nil
+}
+
+func (f *fakeAuth) call(c string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, c)
+}
+
+func (f *fakeAuth) ListMembers(context.Context) ([]state.User, error) {
+	out := []state.User{owner}
+	for _, u := range f.users {
+		out = append(out, u)
+	}
+	return out, nil
+}
+
+func (f *fakeAuth) AddMember(_ context.Context, actor state.User, m auth.NewMember) (state.User, error) {
+	f.call("add " + m.Email + " " + m.Role)
+	return state.User{ID: "usr_new", Email: m.Email, Role: m.Role, MustChangePassword: true}, nil
+}
+
+func (f *fakeAuth) UpdateMember(_ context.Context, actor state.User, id string, m state.MemberUpdate) (state.User, error) {
+	if id == "usr_owner" {
+		return state.User{}, fmt.Errorf("%w: the owner cannot be changed", state.ErrInvalid)
+	}
+	f.call("update " + id + " " + m.Role)
+	return state.User{ID: id, Role: m.Role}, nil
+}
+
+func (f *fakeAuth) ResetMemberPassword(_ context.Context, actor state.User, id, password string) (state.User, error) {
+	f.call("password " + id)
+	return state.User{ID: id, MustChangePassword: true}, nil
+}
+
+func (f *fakeAuth) ResetMemberTOTP(_ context.Context, actor state.User, id string) error {
+	f.call("totp " + id)
+	return nil
+}
+
+func (f *fakeAuth) RemoveMember(_ context.Context, actor state.User, id string) error {
+	if id == "usr_gone" {
+		return state.ErrNotFound
+	}
+	f.call("remove " + id)
+	return nil
+}
+
+func (f *fakeAuth) ChangePassword(_ context.Context, u state.User, current, password, cookie string, _ auth.Client) (state.User, error) {
+	if current != testPass {
+		return state.User{}, fmt.Errorf("%w: the current password is wrong", state.ErrInvalid)
+	}
+	f.call("change " + u.Email + " keep " + cookie)
+	u.MustChangePassword = false
+	return u, nil
 }
 
 // browser sends requests as the dashboard does, with or without a session.

@@ -55,6 +55,7 @@ type Store interface {
 	TokenUser(ctx context.Context, hash []byte, now time.Time) (state.User, state.APIToken, error)
 	ListAPITokens(ctx context.Context, userID string) ([]state.APIToken, error)
 	DeleteAPIToken(ctx context.Context, userID, id string) error
+	MemberStore
 }
 
 // Client describes where a sign-in comes from.
@@ -82,9 +83,10 @@ type Service struct {
 	log   *slog.Logger
 	now   func() time.Time
 
-	mu        sync.Mutex
-	setupCode string // empty once an account exists
-	failures  map[string][]time.Time
+	mu          sync.Mutex
+	setupCode   string // empty once an account exists
+	requireTOTP bool   // the team's rule, kept here so requests need no query
+	failures    map[string][]time.Time
 	// OnSetupDone, if set, runs once the first account exists.
 	OnSetupDone func()
 
@@ -113,6 +115,11 @@ func New(ctx context.Context, store Store, log *slog.Logger) (*Service, error) {
 	}
 	s := &Service{store: store, log: log, now: time.Now, failures: map[string][]time.Time{},
 		hashing: make(chan struct{}, 4), dummy: dummy}
+	team, err := store.TeamSettings(ctx)
+	if err != nil {
+		return nil, err
+	}
+	s.requireTOTP = team.RequireTOTP
 	n, err := store.CountUsers(ctx)
 	if err != nil {
 		return nil, err
@@ -370,6 +377,9 @@ func (s *Service) TokenForPassword(ctx context.Context, email, password, code, n
 	}
 	if err := s.secondFactor(ctx, u, code, limitKeys(email, c)); err != nil {
 		return NewToken{}, err
+	}
+	if err := s.Gate(u); err != nil {
+		return NewToken{}, fmt.Errorf("%w: sign in to the dashboard to do that, then run slip login again", err)
 	}
 	return s.CreateToken(ctx, u, name)
 }
