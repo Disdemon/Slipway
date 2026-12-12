@@ -299,6 +299,22 @@ passwords. In the Control Center, **Create → Database** does the same, and a
 database's **Database** tab has its connection reference and backups. See
 [ADR-012](docs/adr/0012-databases.md).
 
+Volumes are backed up the same way: a service's volumes go into one
+`.tar.gz` in the same bucket, with a folder per volume and owners and
+permissions kept, on a schedule or on demand. Files are copied while it
+runs, or with the service stopped for the copy, for files such as SQLite
+databases. A restore backs up what is there first, then stops the service,
+replaces its volumes' contents and starts it again:
+
+```sh
+slip backups schedule --project shop --every daily --stop uploads     # --every off for only when asked
+slip backups now --project shop uploads
+slip backups restore --yes --project shop uploads 4
+```
+
+A service with volumes has a **Backups** tab for the same. See
+[ADR-037](docs/adr/0037-volume-backups.md).
+
 When something fails, Slipway can ask Claude why, with your own Anthropic API
 key. It reads the service's recent deploys, what changed, the build log and
 the container's output, with secrets taken out, and suggests a fix. It only

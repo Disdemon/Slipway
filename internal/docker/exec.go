@@ -247,6 +247,27 @@ func (c *Client) CopyFile(ctx context.Context, containerID, dir, name string, si
 	return nil
 }
 
+// ArchiveFrom returns a tar stream of path in a container's file system,
+// whose entries start with path's last element. The container does not have
+// to be running; volumes mounted under path are included. The caller closes
+// it.
+func (c *Client) ArchiveFrom(ctx context.Context, containerID, path string) (io.ReadCloser, error) {
+	u := c.base + "/containers/" + url.PathEscape(containerID) + "/archive?" + url.Values{"path": {path}}.Encode()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("docker: %w", err)
+	}
+	if resp.StatusCode >= 300 {
+		defer resp.Body.Close()
+		return nil, responseError(resp)
+	}
+	return resp.Body, nil
+}
+
 // LogOptions choose the output Logs returns.
 type LogOptions struct {
 	// Tail is how many lines from the end.

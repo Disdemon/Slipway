@@ -428,9 +428,23 @@ message Backup {
   string workload = 1;
   // Numbered per workload.
   uint64 number = 2;
-  // postgres, mysql or redis.
+  // postgres, mysql, mariadb, mongodb or redis; or volumes, for a copy of
+  // the files in a service's volumes (ADR-037).
   string engine = 3;
   BackupKind kind = 4;
+  // For volumes: the volumes, each a directory of the archive.
+  repeated BackupVolume volumes = 5;
+  // For volumes: stop the workload while its volumes are copied, and start
+  // it again after. A restore always stops it.
+  bool stop = 6;
+}
+
+// BackupVolume is one of a workload's volumes in a volume backup.
+message BackupVolume {
+  // The directory it is in the archive: the service's name for it.
+  string name = 1;
+  // The Docker volume.
+  string volume = 2;
 }
 
 enum BackupKind {

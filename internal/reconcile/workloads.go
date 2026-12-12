@@ -273,6 +273,9 @@ type Workloads struct {
 	// check and is about to replace the old one, so the edge proxy can move
 	// traffic to it first.
 	OnSwitch func(context.Context) error
+	// Pauses, if set, are workloads held stopped by something else, which
+	// the reconciler leaves alone.
+	Pauses *Pauses
 
 	mu sync.Mutex
 	// serving is the container name that serves each workload.
@@ -411,7 +414,10 @@ func (w *Workloads) Reconcile(ctx context.Context) error {
 		wanted[spec.Name] = true
 		var st *agentv1.WorkloadStatus
 		var err error
-		if nerr := badNetwork[desired.Names[spec.Name].Network]; nerr != nil {
+		if reason, ok := w.Pauses.Paused(spec.Name); ok {
+			st = &agentv1.WorkloadStatus{Name: spec.Name, SpecHash: spec.Hash(),
+				State: agentv1.WorkloadState_WORKLOAD_STATE_STOPPED, Message: reason}
+		} else if nerr := badNetwork[desired.Names[spec.Name].Network]; nerr != nil {
 			st, err = &agentv1.WorkloadStatus{Name: spec.Name, SpecHash: spec.Hash()}, nerr
 		} else {
 			st, err = w.reconcileOne(ctx, spec, desired.Deploys[spec.Name], desired.Hold[spec.Name], routes[spec.Name], byWorkload[spec.Name])

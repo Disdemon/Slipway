@@ -83,7 +83,8 @@ const (
 // Done reports whether the backup has finished.
 func (s BackupStatus) Done() bool { return s == BackupSucceeded || s == BackupFailed }
 
-// Backup is one backup or restore of a database.
+// Backup is one backup or restore of a database, or of a service's
+// volumes.
 type Backup struct {
 	ServiceID string       `json:"-"`
 	Number    int          `json:"number"`
@@ -94,7 +95,10 @@ type Backup struct {
 	// Key is the object's key in the bucket, under the storage's prefix.
 	Key string `json:"key"`
 	// RestoreOf is the backup a restore restores.
-	RestoreOf  int        `json:"restore_of,omitempty"`
+	RestoreOf int `json:"restore_of,omitempty"`
+	// After is the backup a restore of volumes waits for: the one it makes
+	// of what is there first.
+	After      int        `json:"after,omitempty"`
 	Size       int64      `json:"size,omitempty"`
 	Message    string     `json:"message,omitempty"`
 	CreatedAt  time.Time  `json:"created_at"`
@@ -107,6 +111,8 @@ type BackupJob struct {
 	Number   int
 	Kind     BackupKind
 	Engine   string
+	// Stop is set for a volume backup that stops the service meanwhile.
+	Stop bool
 }
 
 // BackupRequest asks for a backup, or for a restore of one.
@@ -128,13 +134,13 @@ type BackupOutcome struct {
 }
 
 const backupCols = `b.service_id, b.number, b.kind, b.trigger, b.status, b.engine, b.object_key,
-	coalesce(b.restore_of, 0), b.size, b.message, b.created_at, b.finished_at`
+	coalesce(b.restore_of, 0), coalesce(b.after_number, 0), b.size, b.message, b.created_at, b.finished_at`
 
 func scanBackup(row pgx.Row) (Backup, error) {
 	var b Backup
 	var kind, status string
 	err := row.Scan(&b.ServiceID, &b.Number, &kind, &b.Trigger, &status, &b.Engine, &b.Key,
-		&b.RestoreOf, &b.Size, &b.Message, &b.CreatedAt, &b.FinishedAt)
+		&b.RestoreOf, &b.After, &b.Size, &b.Message, &b.CreatedAt, &b.FinishedAt)
 	b.Kind, b.Status = BackupKind(kind), BackupStatus(status)
 	return b, err
 }
@@ -148,6 +154,8 @@ func backupExt(engine string) string {
 		return ".sql.gz"
 	case EngineMongoDB:
 		return ".archive.gz"
+	case EngineVolumes:
+		return ".tar.gz"
 	}
 	return ".rdb.gz"
 }
@@ -227,10 +235,11 @@ func (s *PostgresStore) queueBackupTx(ctx context.Context, tx pgx.Tx, project, e
 	if err != nil {
 		return b, change, err
 	}
-	switch {
-	case svc.Database == nil:
-		return b, change, kindError(ErrInvalid, fmt.Errorf("%s is not a database", svc.Label()))
-	case svc.NodeID == "":
+	engine, err := backupEngine(svc)
+	if err != nil {
+		return b, change, kindError(ErrInvalid, err)
+	}
+	if svc.NodeID == "" {
 		return b, change, kindError(ErrInvalid, fmt.Errorf("%s is not running on a node yet", svc.Label()))
 	}
 	var storage bool
@@ -251,7 +260,7 @@ func (s *PostgresStore) queueBackupTx(ctx context.Context, tx pgx.Tx, project, e
 		return b, change, err
 	}
 	b = Backup{ServiceID: svc.ID, Kind: req.Kind, Trigger: req.Trigger, Status: BackupQueued,
-		Engine: svc.Database.Engine, CreatedAt: now}
+		Engine: engine, CreatedAt: now}
 	if b.Trigger == "" {
 		b.Trigger = BackupManual
 	}
@@ -259,10 +268,13 @@ func (s *PostgresStore) queueBackupTx(ctx context.Context, tx pgx.Tx, project, e
 		Scan(&b.Number); err != nil {
 		return b, change, err
 	}
+	key := func(number int) string {
+		return fmt.Sprintf("%s/%s/%s/%s-%d%s", svc.Project, environmentName(svc.Environment), svc.Name,
+			now.UTC().Format("20060102T150405Z"), number, backupExt(b.Engine))
+	}
 	switch req.Kind {
 	case KindBackup:
-		b.Key = fmt.Sprintf("%s/%s/%s/%s-%d%s", svc.Project, environmentName(svc.Environment), svc.Name,
-			now.UTC().Format("20060102T150405Z"), b.Number, backupExt(b.Engine))
+		b.Key = key(b.Number)
 	case KindRestore:
 		from, err := scanBackup(tx.QueryRow(ctx, "SELECT "+backupCols+" FROM backups b WHERE b.service_id = $1 AND b.number = $2",
 			svc.ID, req.RestoreOf))
@@ -279,17 +291,33 @@ func (s *PostgresStore) queueBackupTx(ctx context.Context, tx pgx.Tx, project, e
 			return b, change, kindError(ErrInvalid, fmt.Errorf("#%d is a %s backup", from.Number, from.Engine))
 		}
 		b.Key, b.RestoreOf = from.Key, from.Number
+		if b.Engine == EngineVolumes {
+			// What is in the volumes now is backed up first, so a restore
+			// can be undone; the restore waits for that backup.
+			before := Backup{ServiceID: svc.ID, Number: b.Number, Kind: KindBackup, Trigger: BackupBeforeRestore,
+				Status: BackupQueued, Engine: b.Engine, Key: key(b.Number), CreatedAt: now}
+			if err := insertBackup(ctx, tx, before); err != nil {
+				return b, change, err
+			}
+			b.Number++
+			b.After = before.Number
+		}
 	default:
 		return b, change, kindError(ErrInvalid, fmt.Errorf("unknown kind %q", req.Kind))
 	}
-	if _, err := tx.Exec(ctx,
-		`INSERT INTO backups (service_id, number, kind, trigger, status, engine, object_key, restore_of, created_at)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, nullif($8, 0), $9)`,
-		b.ServiceID, b.Number, b.Kind, b.Trigger, b.Status, b.Engine, b.Key, b.RestoreOf, now); err != nil {
+	if err := insertBackup(ctx, tx, b); err != nil {
 		return b, change, err
 	}
 	change.Nodes = []string{svc.NodeID}
 	return b, change, bumpNodes(ctx, tx, change.Nodes)
+}
+
+func insertBackup(ctx context.Context, tx pgx.Tx, b Backup) error {
+	_, err := tx.Exec(ctx,
+		`INSERT INTO backups (service_id, number, kind, trigger, status, engine, object_key, restore_of, after_number, created_at)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, nullif($8, 0), nullif($9, 0), $10)`,
+		b.ServiceID, b.Number, b.Kind, b.Trigger, b.Status, b.Engine, b.Key, b.RestoreOf, b.After, b.CreatedAt)
+	return err
 }
 
 // ListBackups implements Store. Newest first.
@@ -318,11 +346,15 @@ func (s *PostgresStore) GetBackup(ctx context.Context, project, env, name string
 	return b, err
 }
 
-// ActiveBackups implements Store.
+// ActiveBackups implements Store. A restore that waits for a backup is
+// left out until that backup has succeeded.
 func (s *PostgresStore) ActiveBackups(ctx context.Context, nodeID string) ([]BackupJob, error) {
 	rows, err := s.pool.Query(ctx,
-		`SELECT s.workload, b.number, b.kind, b.engine FROM backups b JOIN services s ON s.id = b.service_id
+		`SELECT s.workload, b.number, b.kind, b.engine, coalesce((s.volume_backup->>'stop')::boolean, false)
+		 FROM backups b JOIN services s ON s.id = b.service_id
 		 WHERE s.node_id = $1 AND b.status IN ('queued', 'running')
+		   AND (b.after_number IS NULL OR EXISTS (SELECT 1 FROM backups a
+		        WHERE a.service_id = b.service_id AND a.number = b.after_number AND a.status = 'succeeded'))
 		 ORDER BY b.created_at, b.service_id, b.number`, nodeID)
 	if err != nil {
 		return nil, err
@@ -330,7 +362,7 @@ func (s *PostgresStore) ActiveBackups(ctx context.Context, nodeID string) ([]Bac
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (BackupJob, error) {
 		var j BackupJob
 		var kind string
-		err := row.Scan(&j.Workload, &j.Number, &kind, &j.Engine)
+		err := row.Scan(&j.Workload, &j.Number, &kind, &j.Engine, &j.Stop)
 		j.Kind = BackupKind(kind)
 		return j, err
 	})
@@ -389,6 +421,16 @@ func (s *PostgresStore) UpdateBackup(ctx context.Context, nodeID, workloadName s
 			serviceID, number, b.Status, b.Message, b.Size, b.FinishedAt); err != nil {
 			return err
 		}
+		if b.Status == BackupFailed {
+			// A restore waiting for this backup does not run.
+			if _, err := tx.Exec(ctx,
+				`UPDATE backups SET status = 'failed', finished_at = $3,
+				   message = 'the backup of what was there first, #' || $2::text || ', failed, so nothing was restored'
+				 WHERE service_id = $1 AND after_number = $2 AND status = 'queued'`,
+				serviceID, number, now); err != nil {
+				return err
+			}
+		}
 		out.Backup = b
 		if out.Service, err = s.scanService(tx.QueryRow(ctx, serviceSelect+" WHERE s.id = $1", serviceID)); err != nil {
 			return err
@@ -398,11 +440,12 @@ func (s *PostgresStore) UpdateBackup(ctx context.Context, nodeID, workloadName s
 	return out, err
 }
 
-// DueBackups implements Store: the databases whose schedule says a backup
-// is due, which are running on a node and not backing up already.
+// DueBackups implements Store: the databases and services with volumes
+// whose schedule says a backup is due, which are running on a node and not
+// backing up already.
 func (s *PostgresStore) DueBackups(ctx context.Context, now time.Time) ([]Service, error) {
 	rows, err := s.pool.Query(ctx,
-		serviceSelect+` WHERE s.database->>'backup' IS NOT NULL AND s.node_id IS NOT NULL
+		serviceSelect+` WHERE (s.database->>'backup' IS NOT NULL OR s.volume_backup->>'schedule' IS NOT NULL) AND s.node_id IS NOT NULL
 		   AND NOT EXISTS (SELECT 1 FROM backups b WHERE b.service_id = s.id AND b.status IN ('queued', 'running'))
 		 ORDER BY s.id`)
 	if err != nil {
@@ -414,7 +457,7 @@ func (s *PostgresStore) DueBackups(ctx context.Context, now time.Time) ([]Servic
 	}
 	var due []Service
 	for _, svc := range services {
-		every, ok := BackupEvery[svc.Database.Backup]
+		every, _, ok := backupSchedule(svc)
 		if !ok {
 			continue
 		}

@@ -50,6 +50,28 @@ func (f *fakeControlPlane) BackupDownloadURL(_ context.Context, project, env, na
 	return "https://bucket.example.com/1.dump.gz?X-Amz-Signature=x", nil
 }
 
+func (f *fakeControlPlane) SetVolumeBackup(_ context.Context, project, env, name string, v state.VolumeBackup) (controlplane.ServiceView, error) {
+	if v.Schedule == "yearly" {
+		return controlplane.ServiceView{}, controlplane.ErrInvalidArgument
+	}
+	f.volumeBackup = &v
+	return controlplane.ServiceView{}, nil
+}
+
+func TestVolumeBackupRoute(t *testing.T) {
+	f := &fakeControlPlane{}
+	rec := serve(t, f, http.MethodPut, "/api/v1/projects/shop/services/web/volume-backup", `{"schedule":"daily","keep":3,"stop":true}`)
+	if rec.Code != http.StatusOK || f.volumeBackup == nil || *f.volumeBackup != (state.VolumeBackup{Schedule: "daily", Keep: 3, Stop: true}) {
+		t.Fatalf("set: %d %s %+v", rec.Code, rec.Body, f.volumeBackup)
+	}
+	if rec = serve(t, f, http.MethodPut, "/api/v1/projects/shop/services/web/volume-backup", `{"schedule":"yearly"}`); rec.Code != http.StatusBadRequest {
+		t.Fatalf("bad schedule: %d", rec.Code)
+	}
+	if rec = serve(t, f, http.MethodPut, "/api/v1/projects/shop/services/web/volume-backup", `{"every":"day"}`); rec.Code != http.StatusBadRequest {
+		t.Fatalf("unknown field: %d", rec.Code)
+	}
+}
+
 func TestBackupRoutes(t *testing.T) {
 	f := &fakeControlPlane{}
 	if rec := serve(t, f, http.MethodGet, "/api/v1/backup-storage", ""); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"configured":false`) {

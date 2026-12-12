@@ -135,7 +135,7 @@ func desiredState(node state.Node, services []state.Service, builds []state.Buil
 		NodeId:     node.ID,
 		Generation: node.Generation,
 		Proxy:      &agentv1.ProxySettings{AcmeEmail: acmeEmail},
-		Backups:    backupJobs(backups),
+		Backups:    backupJobs(backups, services),
 	}
 	if node.Builder != nil {
 		doc.Builder = &agentv1.BuilderSettings{CpuMillis: node.Builder.CPUMillis, MemoryBytes: node.Builder.MemoryBytes}

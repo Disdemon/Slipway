@@ -61,6 +61,7 @@ type fakeControlPlane struct {
 	smtpSet       state.SMTPSettings
 	smtpTestTo    string
 	bkRestored    int
+	volumeBackup  *state.VolumeBackup
 	builtCommit   string
 	builder       *state.BuilderSettings
 	builderCalled bool

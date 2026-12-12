@@ -109,3 +109,26 @@ func (s *server) downloadBackup(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, DownloadResponse{URL: url})
 }
+
+// VolumeBackupRequest is the body of PUT .../services/{name}/volume-backup:
+// how a service's volumes are backed up. See
+// docs/adr/0037-volume-backups.md.
+type VolumeBackupRequest struct {
+	Schedule string `json:"schedule"`
+	Keep     int    `json:"keep,omitempty"`
+	Stop     bool   `json:"stop,omitempty"`
+}
+
+func (s *server) setVolumeBackup(w http.ResponseWriter, r *http.Request) {
+	var req VolumeBackupRequest
+	if !decodeStrict(w, r, &req, 4<<10) {
+		return
+	}
+	v, err := s.cp.SetVolumeBackup(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"),
+		state.VolumeBackup{Schedule: req.Schedule, Keep: req.Keep, Stop: req.Stop})
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, v)
+}

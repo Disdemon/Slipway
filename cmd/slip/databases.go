@@ -77,6 +77,7 @@ type backupView struct {
 	Status     string     `json:"status"`
 	Key        string     `json:"key"`
 	RestoreOf  int        `json:"restore_of"`
+	After      int        `json:"after"`
 	Size       int64      `json:"size"`
 	Message    string     `json:"message"`
 	CreatedAt  time.Time  `json:"created_at"`
@@ -84,10 +85,13 @@ type backupView struct {
 }
 
 const backupsUsage = `usage:
-  slip backups [--project P] [--environment E] <name>       List a database's backups
+  slip backups [--project P] [--environment E] <name>       List a database's or a service's volume backups
   slip backups now [--project P] [--environment E] <name>   Back it up now
   slip backups restore [--yes] [...] <name> <number>         Replace its data with a backup
   slip backups download [...] <name> <number>                Print a link to download one
+  slip backups schedule [...] [--every hourly|daily|weekly|off] [--keep N] [--stop] <name>
+                                                             Back up a service's volumes on a schedule;
+                                                             --stop stops it while they are copied
   slip backups storage                                       Show where backups go
   slip backups storage set --endpoint URL --bucket B --access-key K [--region R] [--prefix P] [--path-style]
                                                              Set it; the secret key is read from standard input
@@ -97,7 +101,7 @@ func backupsCommand(c *client, args []string, stdout, stderr io.Writer) error {
 	sub := ""
 	if len(args) > 0 {
 		switch args[0] {
-		case "now", "restore", "download", "storage", "help":
+		case "now", "restore", "download", "storage", "schedule", "help":
 			sub, args = args[0], args[1:]
 		}
 	}
@@ -107,6 +111,9 @@ func backupsCommand(c *client, args []string, stdout, stderr io.Writer) error {
 	}
 	if sub == "storage" {
 		return backupStorage(c, args, stdout, stderr)
+	}
+	if sub == "schedule" {
+		return volumeBackupSchedule(c, args, stdout, stderr)
 	}
 	fs := flag.NewFlagSet("backups "+sub, flag.ContinueOnError)
 	fs.SetOutput(stderr)
@@ -145,6 +152,11 @@ func backupsCommand(c *client, args []string, stdout, stderr io.Writer) error {
 		if err := c.do(http.MethodPost, ref.path(fmt.Sprintf("/backups/%d/restore", number)), nil, &b); err != nil {
 			return err
 		}
+		if b.After > 0 {
+			fmt.Fprintf(stdout, "Restore #%d of backup #%d into %s is queued. Its volumes are backed up first, as #%d,\n"+
+				"so this can be undone; the service is stopped while they are replaced.\n", b.Number, number, ref, b.After)
+			return nil
+		}
 		fmt.Fprintf(stdout, "Restore #%d of backup #%d into %s is queued.\n", b.Number, number, ref)
 		return nil
 	case "download":
@@ -177,10 +189,55 @@ func backupsCommand(c *client, args []string, stdout, stderr io.Writer) error {
 		if b.Kind == "restore" {
 			note = strings.TrimSpace(fmt.Sprintf("of #%d %s", b.RestoreOf, b.Message))
 		}
+		if b.Trigger == "before-restore" {
+			note = strings.TrimSpace("what was there before #" + fmt.Sprint(b.Number+1) + " " + b.Message)
+		}
 		fmt.Fprintf(tw, "#%d\t%s\t%s\t%s\t%s\t%s\t%s\n", b.Number, b.Kind, b.Status, b.Trigger, size,
 			b.CreatedAt.Local().Format(time.DateTime), note)
 	}
 	return tw.Flush()
+}
+
+// volumeBackupSchedule sets how a service's volumes are backed up.
+func volumeBackupSchedule(c *client, args []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("backups schedule", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	scope := addScopeFlags(fs)
+	every := fs.String("every", "", "hourly, daily, weekly, or off for only when asked")
+	keep := fs.Int("keep", 0, "scheduled backups to keep (default 7)")
+	stop := fs.Bool("stop", false, "stop the service while its volumes are copied, for files such as SQLite databases")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 1 || *every == "" {
+		return errors.New("usage: slip backups schedule [--project P] [--environment E] --every hourly|daily|weekly|off [--keep N] [--stop] <name>")
+	}
+	ref := scope.ref(fs.Arg(0))
+	schedule := *every
+	if schedule == "off" {
+		schedule = ""
+	}
+	var svc struct {
+		VolumeBackup *struct {
+			Schedule string `json:"schedule"`
+			Keep     int    `json:"keep"`
+			Stop     bool   `json:"stop"`
+		} `json:"volume_backup"`
+	}
+	if err := c.do(http.MethodPut, ref.path("/volume-backup"), map[string]any{"schedule": schedule, "keep": *keep, "stop": *stop}, &svc); err != nil {
+		return err
+	}
+	v := svc.VolumeBackup
+	switch {
+	case v == nil || v.Schedule == "":
+		fmt.Fprintf(stdout, "%s's volumes are backed up only when asked: slip backups now%s %s\n", ref, ref.flags(), ref.name)
+	default:
+		fmt.Fprintf(stdout, "%s's volumes are backed up %s, keeping the last %d.\n", ref, v.Schedule, v.Keep)
+	}
+	if v != nil && v.Stop {
+		fmt.Fprintln(stdout, "It is stopped while they are copied, then started again.")
+	}
+	return nil
 }
 
 // humanSize is a size such as 2.0 KiB.

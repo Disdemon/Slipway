@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
-import { api, PRODUCTION, type Backup, type BackupSchedule, type Engine, type Service } from '../api'
+import { api, PRODUCTION, type Backup, type BackupSchedule, type Engine, type Service, type VolumeBackup } from '../api'
 import { useResource } from '../live'
 import { useCan } from '../me'
 import { Link } from '../router'
@@ -215,29 +215,7 @@ export function DatabaseTab({ s, onChanged }: { s: Service; onChanged: () => voi
           <Button size="sm" variant="accent" disabled={!changed} busy={busy && changed} onClick={saveSchedule}>Save</Button>
           {d.backup && <span className="pb-2 text-xs text-zinc-500">Older scheduled backups are removed from the bucket.</span>}
         </div>
-        {list.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-line px-4 py-6 text-center text-sm text-zinc-500">No backups yet.</div>
-        ) : (
-          <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line">
-            {list.map((b) => (
-              <li key={b.number} className="flex items-center gap-3 px-4 py-2.5 text-sm">
-                <span className="w-9 font-mono text-xs text-zinc-500">#{b.number}</span>
-                <Status tone={statusTone[b.status]}>{b.kind === 'restore' ? `Restore of #${b.restore_of}` : b.trigger === 'schedule' ? 'Scheduled' : 'Manual'}</Status>
-                <span className="min-w-0 flex-1 truncate text-xs text-zinc-500" title={b.message || b.key}>
-                  {b.status === 'failed' ? <span className="text-rose-300">{b.message}</span> : b.status === 'succeeded' ? `${formatSize(b.size)} · ${duration(b.created_at, b.finished_at)}` : b.status}
-                </span>
-                <span className="shrink-0 text-xs text-zinc-500"><Time iso={b.created_at} /></span>
-                {b.kind === 'backup' && b.status === 'succeeded' && (
-                  <span className="flex shrink-0 gap-1">
-                    <Button size="sm" variant="ghost" onClick={() => download(b)}>Download</Button>
-                    <Button size="sm" variant="ghost" disabled={!!active} onClick={() => setRestore(b)}>Restore</Button>
-                  </span>
-                )}
-                {b.kind === 'restore' && <Pill>restore</Pill>}
-              </li>
-            ))}
-          </ul>
-        )}
+        <BackupRows list={list} active={!!active} onDownload={download} onRestore={setRestore} />
       </Section>
 
       {restore && (
@@ -246,6 +224,138 @@ export function DatabaseTab({ s, onChanged }: { s: Service; onChanged: () => voi
             {d.engine === 'redis' ? ' Redis restarts to load it.'
               : d.engine === 'mongodb' ? ' Collections in the backup are dropped and loaded again; others, and the users, are left alone.'
               : ' Tables in the backup are dropped and loaded again; others are left alone.'} Back it up first if you may want today's data.</>}
+          onConfirm={async () => {
+            await api.restoreBackup(project, env, name, restore.number)
+            backups.reload()
+          }}
+          onClose={() => setRestore(null)} />
+      )}
+    </div>
+  )
+}
+
+// backupLabel says what started a backup, or what a restore restores.
+function backupLabel(b: Backup) {
+  if (b.kind === 'restore') return `Restore of #${b.restore_of}`
+  return b.trigger === 'schedule' ? 'Scheduled' : b.trigger === 'before-restore' ? 'Before restore' : 'Manual'
+}
+
+// BackupRows lists a service's backups and restores, newest first.
+function BackupRows({ list, active, onDownload, onRestore }: {
+  list: Backup[]; active: boolean; onDownload?: (b: Backup) => void; onRestore?: (b: Backup) => void
+}) {
+  if (list.length === 0) {
+    return <div className="rounded-xl border border-dashed border-line px-4 py-6 text-center text-sm text-zinc-500">No backups yet.</div>
+  }
+  return (
+    <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line">
+      {list.map((b) => (
+        <li key={b.number} className="flex items-center gap-3 px-4 py-2.5 text-sm">
+          <span className="w-9 font-mono text-xs text-zinc-500">#{b.number}</span>
+          <Status tone={statusTone[b.status]}>{backupLabel(b)}</Status>
+          <span className="min-w-0 flex-1 truncate text-xs text-zinc-500" title={b.message || b.key}>
+            {b.status === 'failed' ? <span className="text-rose-300">{b.message}</span>
+              : b.status === 'succeeded' ? `${formatSize(b.size)} · ${duration(b.created_at, b.finished_at)}`
+              : b.after ? `waits for #${b.after}` : b.status}
+          </span>
+          <span className="shrink-0 text-xs text-zinc-500"><Time iso={b.created_at} /></span>
+          {b.kind === 'backup' && b.status === 'succeeded' && (onDownload || onRestore) && (
+            <span className="flex shrink-0 gap-1">
+              {onDownload && <Button size="sm" variant="ghost" onClick={() => onDownload(b)}>Download</Button>}
+              {onRestore && <Button size="sm" variant="ghost" disabled={active} onClick={() => onRestore(b)}>Restore</Button>}
+            </span>
+          )}
+          {b.kind === 'restore' && <Pill>restore</Pill>}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+// VolumeBackupsTab backs up the files in a service's volumes: on a
+// schedule or when asked, optionally stopping it meanwhile. See
+// docs/adr/0037-volume-backups.md.
+export function VolumeBackupsTab({ s, onChanged }: { s: Service; onChanged: () => void }) {
+  const { project, environment: env, name } = s
+  const deploy = useCan('developer')
+  const admin = useCan('admin')
+  const backups = useResource(() => api.backups(project, env, name), [project, env, name])
+  const storage = useResource(api.backupStorage, [])
+  const v: VolumeBackup = s.volume_backup ?? {}
+  const [schedule, setSchedule] = useState<BackupSchedule>(v.schedule ?? '')
+  const [keep, setKeep] = useState(String(v.keep || 7))
+  const [stop, setStop] = useState(!!v.stop)
+  const [restore, setRestore] = useState<Backup | null>(null)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const list = backups.data ?? []
+  const active = list.find((b) => b.status === 'queued' || b.status === 'running')
+  const configured = storage.data?.configured
+  const volumes = s.spec.volumes ?? []
+
+  const run = async (f: () => Promise<unknown>) => {
+    setError('')
+    setBusy(true)
+    try {
+      await f()
+      backups.reload()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const save = () => run(async () => {
+    const n = Number(keep)
+    if (schedule && (!Number.isInteger(n) || n < 1)) throw new Error('Keep at least one backup.')
+    await api.setVolumeBackup(project, env, name, { schedule, keep: schedule ? n : undefined, stop })
+    onChanged()
+  })
+  const download = (b: Backup) => run(async () => {
+    window.location.href = await api.backupDownload(project, env, name, b.number)
+  })
+  const changed = schedule !== (v.schedule ?? '') || stop !== !!v.stop || (schedule !== '' && Number(keep) !== (v.keep || 7))
+
+  return (
+    <div className="space-y-6 p-6">
+      <Section title="Backups" hint={configured ? `${volumes.map((x) => x.name).join(', ')} to ${storage.data?.bucket}` : undefined} actions={deploy &&
+        <Button size="sm" busy={busy && !restore} disabled={!configured || !!active || !s.node_id} onClick={() => run(() => api.backupNow(project, env, name))}>
+          <Icon name="disk" className="size-3.5" /> Back up now
+        </Button>
+      }>
+        {storage.data && !configured && (
+          <div className="mb-3 rounded-xl border border-amber-900/60 bg-amber-400/5 px-4 py-3 text-sm text-amber-200">
+            Backups need an S3-compatible bucket. <Link to="/settings" className="underline">Set one in Settings</Link>.
+          </div>
+        )}
+        {error && <div className="mb-3"><ErrorNote>{error}</ErrorNote></div>}
+        {deploy && (
+          <div className="mb-3 space-y-3 rounded-xl border border-line px-4 py-3">
+            <div className="flex flex-wrap items-end gap-3">
+              <div className="w-44"><Field label="Schedule"><Select value={schedule} onChange={setSchedule} options={schedules} /></Field></div>
+              {schedule && <div className="w-24"><Field label="Keep"><Input mono value={keep} onChange={(e) => setKeep(e.target.value.replace(/\D/g, ''))} inputMode="numeric" /></Field></div>}
+              <Button size="sm" variant="accent" disabled={!changed} busy={busy && changed} onClick={save}>Save</Button>
+            </div>
+            <label className="flex items-start gap-2 text-sm text-zinc-300">
+              <input type="checkbox" className="mt-0.5" checked={stop} onChange={(e) => setStop(e.target.checked)} />
+              <span>Stop {name} while its volumes are copied
+                <span className="block text-xs text-zinc-500">
+                  For files that must not change mid-copy, such as SQLite databases. It starts again as soon as the copy is made. Otherwise
+                  the files are copied while it runs.
+                </span>
+              </span>
+            </label>
+          </div>
+        )}
+        <BackupRows list={list} active={!!active} onDownload={admin ? download : undefined} onRestore={deploy ? setRestore : undefined} />
+        <p className="mt-2 text-xs text-zinc-500">Each backup is a .tar.gz with a folder per volume, owners and permissions kept.</p>
+      </Section>
+
+      {restore && (
+        <Confirm title={`Restore backup #${restore.number}?`} danger confirm={`Replace ${name}'s volumes`}
+          body={<><Code>{name}</Code> is stopped and the files in its volumes are replaced with backup #{restore.number}, made{' '}
+            <Time iso={restore.created_at} />. Then it starts again. Slipway backs up what is there first, so you can undo this by
+            restoring that backup.</>}
           onConfirm={async () => {
             await api.restoreBackup(project, env, name, restore.number)
             backups.reload()

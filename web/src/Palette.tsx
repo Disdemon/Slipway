@@ -129,17 +129,19 @@ function serviceItems(s: Service, node: Node | undefined, data: Data): Item[] {
       }
     }, 'to the previous deploy')
   }
-  if (s.database) {
-    action('k', 'Back up', 'backup snapshot dump', () => {
+  if (s.database || s.spec.volumes?.length) {
+    action('k', 'Back up', 'backup snapshot dump volumes files', () => {
       if (!data.storage) throw new Error('Backups need an S3-compatible bucket. Set one in Settings first.')
       if (!s.node_id) throw new Error(`${who} is not running on a server yet.`)
       return {
         title: `Back up ${who} now?`,
-        body: 'Slipway dumps the database and uploads it to your backup bucket. The database stays online.',
+        body: s.database ? 'Slipway dumps the database and uploads it to your backup bucket. The database stays online.'
+          : s.volume_backup?.stop ? `Slipway stops ${who}, copies the files in its volumes, starts it again, and uploads them to your backup bucket.`
+          : `Slipway copies the files in its volumes, while it runs, to your backup bucket.`,
         confirm: 'Back up now',
         run: async () => {
           const b = await api.backupNow(project, env, name)
-          return { message: `Backup #${b.number} of ${who} started.`, open: tab('database') }
+          return { message: `Backup #${b.number} of ${who} started.`, open: tab(s.database ? 'database' : 'backups') }
         },
       }
     }, 'to your bucket')
