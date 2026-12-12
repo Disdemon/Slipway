@@ -35,6 +35,7 @@ later record supersedes an earlier one instead.
 | [027](0027-secrets-at-rest.md) | Secrets at rest | Accepted |
 | [028](0028-audit-log.md) | Audit log | Accepted |
 | [029](0029-self-upgrade.md) | Safe self-upgrade | Accepted |
+| [030](0030-control-plane-backup.md) | Control-plane backup | Accepted |
 
 ## Template
 

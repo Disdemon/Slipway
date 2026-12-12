@@ -440,6 +440,15 @@ type Store interface {
 	ListAlerts(ctx context.Context, firingOnly bool, limit int) ([]Alert, error)
 	// PruneAlerts deletes alerts resolved before a time.
 	PruneAlerts(ctx context.Context, before time.Time) error
+	// ControlPlaneBackup returns the control plane's backup settings and
+	// last run, or ErrNotFound when its backups are off.
+	ControlPlaneBackup(ctx context.Context) (ControlPlaneBackup, error)
+	// SetRecoveryKey turns control-plane backups on, or changes the key
+	// they are encrypted to.
+	SetRecoveryKey(ctx context.Context, public []byte, id, by string, now time.Time) error
+	DeleteControlPlaneBackup(ctx context.Context) error
+	RecordControlPlaneBackup(ctx context.Context, r ControlPlaneBackupRun) error
+
 	// BackupStorage returns where backups go, or ErrNotFound.
 	BackupStorage(ctx context.Context) (BackupStorage, error)
 	// SaveBackupStorage sets where backups go; an empty secret key keeps

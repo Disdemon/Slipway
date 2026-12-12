@@ -478,3 +478,28 @@ func TestFailedDeployRollsBack(t *testing.T) {
 		t.Fatalf("rollback to a failed deploy: %v", err)
 	}
 }
+
+func TestRepoint(t *testing.T) {
+	c := startCluster(t)
+	dataDir := t.TempDir()
+	if _, err := agent.Repoint(dataDir, "new.example.com:7443"); !errors.Is(err, agent.ErrNotEnrolled) {
+		t.Fatalf("before joining: %v", err)
+	}
+	id, err := agent.Join(ctx(t), c.addr, c.token(t, 1), dataDir, info)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{"", "new.example.com", ":7443"} {
+		if _, err := agent.Repoint(dataDir, bad); err == nil {
+			t.Errorf("repointed to %q", bad)
+		}
+	}
+	old, err := agent.Repoint(dataDir, "new.example.com:7443")
+	if err != nil || old != c.addr {
+		t.Fatalf("repoint: %q %v", old, err)
+	}
+	got, err := agent.LoadIdentity(dataDir)
+	if err != nil || got.Server != "new.example.com:7443" || got.NodeID != id.NodeID {
+		t.Fatalf("after repoint: %+v %v", got, err)
+	}
+}

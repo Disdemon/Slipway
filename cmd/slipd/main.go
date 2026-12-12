@@ -71,6 +71,16 @@ func main() {
 		}
 		return
 	}
+	if len(os.Args) > 1 && os.Args[1] == "restore" {
+		if err := runRestore(os.Args[2:]); err != nil {
+			if errors.Is(err, flag.ErrHelp) {
+				return
+			}
+			fmt.Fprintln(os.Stderr, "slipd restore:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "migrate" {
 		if err := runMigrate(os.Args[2:], logger); err != nil {
 			fmt.Fprintln(os.Stderr, "slipd migrate:", err)
@@ -95,7 +105,7 @@ func main() {
 	cfg.db.register(flag.CommandLine)
 	masterKeyFlag(flag.CommandLine, &cfg.masterKey)
 	flag.Usage = func() {
-		fmt.Fprintln(flag.CommandLine.Output(), "usage: slipd [flags]\n       slipd migrate [flags] status | up | down [n]\n       slipd admin [flags] create | password --email EMAIL\n       slipd keys [flags] rotate\n       slipd upgrade [--version vX.Y.Z] | status")
+		fmt.Fprintln(flag.CommandLine.Output(), "usage: slipd [flags]\n       slipd migrate [flags] status | up | down [n]\n       slipd admin [flags] create | password --email EMAIL\n       slipd keys [flags] rotate\n       slipd upgrade [--version vX.Y.Z] | status\n       slipd restore [--backup NAME | --file PATH] [--list]")
 		flag.PrintDefaults()
 	}
 	showVersion := flag.Bool("version", false, "print the version and exit")
@@ -180,6 +190,7 @@ func run(cfg config, logger *slog.Logger) error {
 		GitHubAPI: os.Getenv("SLIPD_GITHUB_API_URL"),
 		GitHubWeb: githubWeb,
 		Upgrades:  upgradeConfig(cfg, true),
+		Backups:   backupConfig(cfg),
 		Logger:    logger,
 	}, store)
 	if err != nil {

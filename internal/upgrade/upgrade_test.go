@@ -354,6 +354,16 @@ func TestStart(t *testing.T) {
 		Launch: func(context.Context, string) error { t.Error("launched"); return nil }}, st); err == nil || !strings.Contains(err.Error(), "not v3") {
 		t.Errorf("wrong version: %v", err)
 	}
+
+	// A failed backup of the control plane stops it too.
+	st = &Status{ID: "u4", From: "v1"}
+	backedUp := false
+	if err := Start(ctx, Prepare{Source: Source{Dir: src}, Plan: Plan{DataDir: t.TempDir()}, From: "v1",
+		Backup: func(context.Context) error { backedUp = true; return errors.New("bucket gone") },
+		Launch: func(context.Context, string) error { t.Error("launched"); return nil }}, st); err == nil ||
+		!backedUp || st.State != StateFailed || st.Message != "bucket gone" {
+		t.Errorf("failed backup: %v %+v", err, st)
+	}
 }
 
 func TestPruneReleases(t *testing.T) {

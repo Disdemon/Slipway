@@ -8,17 +8,20 @@
 # a Compose file from the repository, apply a slipway.toml with slip up from
 # a folder and eject it, check secrets are sealed and rotate the master key,
 # check the audit log,
-# then run the installer again as an upgrade, then let slipd upgrade itself:
-# first to a broken release, which must roll back with its database, then to
-# DIST-next, which must reach this server's agent too. Needs root, Docker, jq, WireGuard in the kernel, free ports 80,
-# 443 and 7443, and BRANCH pushed to GitHub.
+# then run the installer again as an upgrade, turn on control-plane backups
+# to an S3 server (RustFS), then let slipd upgrade itself: first to a broken
+# release, which must roll back with its database, then to DIST-next, which
+# must reach this server's agent too. Last, lose this server and restore the
+# control plane onto a fresh install from its backup. Needs root, Docker,
+# jq, curl with --aws-sigv4, WireGuard in the kernel, free ports 80, 443,
+# 7443 and 9000, and BRANCH pushed to GitHub.
 # Usage: sudo deploy/test-install.sh DIST BRANCH
 set -eu
 dist="$(realpath "${1:?usage: test-install.sh DIST BRANCH}")"
 branch="${2:?usage: test-install.sh DIST BRANCH}"
 domain="slipway.localhost"
 jar="$(mktemp)"
-trap 'rm -f "$jar"; docker rm -f node2 >/dev/null 2>&1 || true' EXIT
+trap 'rm -f "$jar"; docker rm -f node2 s3 >/dev/null 2>&1 || true' EXIT
 
 fail() {
 	echo "FAIL: $*" >&2
@@ -26,6 +29,10 @@ fail() {
 	if [ -n "${show_build:-}" ]; then
 		echo "--- $show_build" >&2
 		api GET "$show_build" >&2 || true
+	fi
+	if docker inspect s3 >/dev/null 2>&1; then
+		echo "--- the S3 server" >&2
+		docker logs --tail 30 s3 >&2 || true
 	fi
 	if docker inspect node2 >/dev/null 2>&1; then
 		echo "--- node2's agent" >&2
@@ -243,6 +250,23 @@ api GET /api/v1/auth/session | grep -q ci@example.com || fail "signed out by the
 retry 60 "web.localhost not served after the upgrade" web_serves
 retry 60 "shop/app lost db.shop.internal after the upgrade" fetch shop-app slipway-shop db.shop.internal
 
+echo "--- the control plane backs itself up"
+s3_key=slipwayci s3_secret=slipwayci-secret-key
+docker run -d --name s3 -p 127.0.0.1:9000:9000 -e RUSTFS_ACCESS_KEY="$s3_key" -e RUSTFS_SECRET_KEY="$s3_secret" \
+	-e RUSTFS_VOLUMES=/data -e RUSTFS_ADDRESS=:9000 rustfs/rustfs:1.0.7 >/dev/null || fail "start the S3 server"
+make_bucket() { curl -fsS --aws-sigv4 "aws:amz:us-east-1:s3" --user "$s3_key:$s3_secret" -X PUT http://127.0.0.1:9000/slipway; }
+retry 60 "the S3 server never made the bucket" make_bucket
+api PUT /api/v1/backup-storage "{\"endpoint\":\"http://127.0.0.1:9000\",\"bucket\":\"slipway\",\"prefix\":\"ci\",\"path_style\":true,\"access_key\":\"$s3_key\",\"secret_key\":\"$s3_secret\"}" >/dev/null ||
+	fail "set the backup storage"
+show_build=/api/v1/control-plane-backup
+recovery_key="$(api POST /api/v1/control-plane-backup/key | jq -r .recovery_key)"
+case "$recovery_key" in SWRK1-*) ;; *) fail "no recovery key" ;; esac
+cp_backed_up() { api GET /api/v1/control-plane-backup | jq -e '.last_run.ok and (.running // "") == "" and (.backups | length) == 1'; }
+retry 90 "the first control-plane backup did not finish" cp_backed_up
+show_build=
+backups_by() { api GET "/api/v1/audit?action=control_plane.backup" | jq "[.entries[] | select(.details.trigger == \"$1\")] | length"; }
+[ "$(backups_by manual)" = 1 ] || fail "turning backups on did not back up, by the audit log"
+
 echo "--- a broken release is rolled back with its database"
 next="$dist-next"
 [ -x "$next/slipd-linux-amd64" ] || fail "no $next: build slipd and slip-agent there with another version"
@@ -283,8 +307,69 @@ systemctl is-active --quiet slip-agent-upgrade-guard.timer && fail "the agent's 
 slip upgrade | grep -q "slipd v99.0.0-test" || fail "slip upgrade does not show the new version"
 slip audit --action slipd.upgrade | grep -q "slipd" || fail "the upgrade is not in the audit log"
 slip audit --action server.upgrade | grep -q "slipd" || fail "the agent upgrade is not in the audit log"
+[ "$(backups_by upgrade)" = 2 ] || fail "the two upgrades did not each back the control plane up first"
 slip audit verify || fail "the audit log does not check out after the upgrade"
 api GET /api/v1/auth/session | grep -q ci@example.com || fail "signed out by the self-upgrade"
 retry 60 "web.localhost not served after the self-upgrade" web_serves
+
+echo "--- the control plane is restored onto a fresh install"
+api PUT /api/v1/projects/local/services/site/env '{"secrets":{"GREETING":"hello-restored"}}' >/dev/null || fail "set a secret"
+api POST /api/v1/control-plane-backup/run >/dev/null || fail "back up now"
+show_build=/api/v1/control-plane-backup
+manual_done() { [ "$(backups_by manual)" = 2 ] && api GET /api/v1/control-plane-backup | jq -e '(.running // "") == ""'; }
+retry 90 "Back up now did not finish" manual_done
+show_build=
+# A change after the backup: node2 takes a newer desired state than the
+# backup knows, and must still take the restored control plane's.
+api PUT /api/v1/projects/shop/services/late "{\"image\":\"nginx:1.27-alpine\",\"pinned_node\":\"$node2\"}" >/dev/null ||
+	fail "deploy shop/late"
+on_node2() { docker exec node2 sh -c "docker ps -q --filter label=slipway.workload=$1" | grep -q .; }
+retry 60 "shop/late never ran on node2" on_node2 shop-late
+old_master="$(sha256sum </etc/slipway/master.key)"
+old_ca="$(sha256sum </var/lib/slipd/ca.crt)"
+# Lose the server: everything of Slipway's here goes, but not node2 or the bucket.
+systemctl disable --now slip-agent slipd >/dev/null 2>&1
+for c in $(docker ps -aq); do
+	case "$(docker inspect -f '{{.Name}}' "$c")" in /s3 | /node2) ;; *) docker rm -f "$c" >/dev/null ;; esac
+done
+docker volume rm slipway-postgres >/dev/null
+docker network prune -f >/dev/null
+ip link del slw-mesh 2>/dev/null || true
+rm -rf /etc/slipway /var/lib/slipd /var/lib/slip-agent /etc/systemd/system/slipd.service /etc/systemd/system/slip-agent.service
+systemctl daemon-reload
+# The release running when the backup was made; this repository's slip.
+bins="$(mktemp -d)"
+cp "$next"/*-linux-amd64 "$dist/slip-linux-amd64" "$bins/"
+out="$(SLIPD_RESTORE_ENDPOINT=http://127.0.0.1:9000 SLIPD_RESTORE_BUCKET=slipway SLIPD_RESTORE_PREFIX=ci \
+	SLIPD_RESTORE_PATH_STYLE=y SLIPD_RESTORE_ACCESS_KEY="$s3_key" SLIPD_RESTORE_SECRET_KEY="$s3_secret" \
+	SLIPD_RECOVERY_KEY="$recovery_key" sh deploy/install.sh --binaries "$bins" --domain "$domain" --restore 2>&1)" ||
+	{ echo "$out"; fail "install --restore"; }
+echo "$out"
+rm -rf "$bins"
+echo "$out" | grep -q "Setup code" && fail "the restored control plane asked to be set up again"
+echo "$out" | grep -q "slip nodes remove $node1" || fail "the restore did not say to remove the old server"
+echo "$out" | grep -q "slip-agent repoint --server $domain:7443" || fail "the restore did not say how to repoint servers"
+[ "$(sha256sum </etc/slipway/master.key)" = "$old_master" ] || fail "the master key was not restored"
+[ "$(sha256sum </var/lib/slipd/ca.crt)" = "$old_ca" ] || fail "the cluster CA was not restored"
+[ "$(running_version)" = v99.0.0-test ] || fail "the restored slipd runs $(running_version)"
+api GET /api/v1/auth/session | grep -q ci@example.com || fail "signed out by the restore"
+work="$(mktemp -d)"
+(cd "$work" && slip eject --project local --with-secrets -o eject) || fail "slip eject after the restore"
+grep -q "=.hello-restored.$" "$work/eject/.env" || fail "a secret did not read back after the restore"
+rm -rf "$work"
+slip audit verify || fail "the audit log does not check out after the restore"
+node2_back() { api GET /api/v1/nodes | jq -e '.nodes[] | select(.hostname == "node2") | .connected'; }
+retry 60 "node2 did not reconnect to the restored control plane" node2_back
+late_gone() { ! on_node2 shop-late; }
+retry 60 "node2 kept running shop/late, which the restored control plane does not have" late_gone
+on_node2 shop-db || fail "node2 stopped shop/db"
+docker exec node2 /dist/slip-agent-linux-amd64 repoint --server 172.17.0.1:7443 --data-dir /var/lib/slip-agent |
+	grep -q "already reaches" || fail "slip-agent repoint"
+new_local() { api GET /api/v1/nodes | jq -e "[.nodes[] | select(.connected and .hostname != \"node2\")] | length == 1"; }
+retry 60 "this server's new agent never connected" new_local
+slip nodes remove "$node1" || fail "remove the old server"
+web_moved() { n="$(api GET /api/v1/projects/default/services/web | jq -r '.node_id // empty')"; [ -n "$n" ] && [ "$n" != "$node1" ]; }
+retry 30 "default/web did not move off the old server" web_moved
+api GET /api/v1/control-plane-backup | jq -e '.enabled' >/dev/null || fail "backups are not on after the restore"
 
 echo "PASS"

@@ -54,6 +54,10 @@ type ControlPlane interface {
 	Upgrade(ctx context.Context) (controlplane.UpgradeInfo, error)
 	StartUpgrade(ctx context.Context, version, by string) (*upgrade.Status, error)
 	UpgradeServers(ctx context.Context, by string) (*upgrade.Status, error)
+	ControlPlaneBackup(ctx context.Context) (controlplane.ControlPlaneBackupView, error)
+	EnableControlPlaneBackup(ctx context.Context, by string) (string, error)
+	DisableControlPlaneBackup(ctx context.Context) error
+	StartControlPlaneBackup(ctx context.Context) error
 	GitHubHook(ctx context.Context, webhookID, event, signature string, body []byte) controlplane.HookResult
 	GitHub(ctx context.Context) (controlplane.GitHubInfo, error)
 	GitHubManifest(ctx context.Context, origin, org string) (controlplane.GitHubManifestForm, error)
@@ -150,6 +154,10 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("GET /api/v1/upgrade", a(s.upgradeInfo))
 	mux.HandleFunc("POST /api/v1/upgrade", a(s.startUpgrade))
 	mux.HandleFunc("POST /api/v1/upgrade/servers", a(s.upgradeServers))
+	mux.HandleFunc("GET /api/v1/control-plane-backup", a(s.getControlPlaneBackup))
+	mux.HandleFunc("POST /api/v1/control-plane-backup/key", a(s.newRecoveryKey))
+	mux.HandleFunc("DELETE /api/v1/control-plane-backup/key", a(s.disableControlPlaneBackup))
+	mux.HandleFunc("POST /api/v1/control-plane-backup/run", a(s.runControlPlaneBackup))
 	mux.HandleFunc("GET /api/v1/tokens", a(s.listTokens))
 	mux.HandleFunc("POST /api/v1/tokens", a(s.createToken))
 	mux.HandleFunc("DELETE /api/v1/tokens/{id}", a(s.revokeToken))

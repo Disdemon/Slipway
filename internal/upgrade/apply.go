@@ -59,6 +59,9 @@ type Prepare struct {
 	Launch func(ctx context.Context, path string) error
 	// Progress, when set, is told of the status as it changes.
 	Progress func(*Status)
+	// Backup, when set, backs the control plane up once the release is
+	// checked, before anything changes; its error stops the upgrade.
+	Backup func(ctx context.Context) error
 }
 
 // Start fetches and checks the release, writes the plan and launches the
@@ -105,6 +108,13 @@ func Start(ctx context.Context, p Prepare, st *Status) error {
 		return fail(fmt.Errorf("the new slipd says it is %s, not %s", got, version))
 	}
 	_ = PruneReleases(p.Plan.DataDir, p.From, version)
+	if p.Backup != nil {
+		st.Step = "Backing up the control plane"
+		save()
+		if err := p.Backup(ctx); err != nil {
+			return fail(err)
+		}
+	}
 
 	plan := p.Plan
 	plan.ID, plan.From, plan.To, plan.New = st.ID, p.From, version, b.Files[slipd].Path

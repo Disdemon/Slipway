@@ -73,6 +73,13 @@ Then the servers' agents upgrade, one server first and the rest in waves, each
 rolling back on its own if it does not come back healthy. See
 [ADR-029](docs/adr/0029-self-upgrade.md).
 
+slipd backs itself up every night once Settings → Control-plane backup is on:
+its database, the master key and the cluster CA, encrypted to a recovery key
+that only you keep, in the same S3 bucket as database backups. If its server
+is lost, `install.sh --restore` on a new one brings the control plane back,
+and the other servers reconnect to it. See
+[ADR-030](docs/adr/0030-control-plane-backup.md).
+
 ## Components
 
 | Path | What it is |

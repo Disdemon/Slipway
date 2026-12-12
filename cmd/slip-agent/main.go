@@ -41,6 +41,7 @@ const usage = `slip-agent runs on each server and keeps it in step with slipd.
 Usage:
   slip-agent join --server <host:port> --token <token> [--data-dir <dir>]
   slip-agent run [--data-dir <dir>] [--interval 10s] [--dashboard-domain <domain>]
+  slip-agent repoint --server <host:port> [--data-dir <dir>]   (after slipd moved; then restart slip-agent)
   slip-agent version
   slip-agent upgrade-guard [--data-dir <dir>]   (run by systemd during an upgrade)
 `
@@ -66,6 +67,8 @@ func runMain(args []string, stdout, stderr io.Writer) int {
 		err = run(ctx, args[1:], logger)
 	case "upgrade-guard":
 		err = upgradeGuard(ctx, args[1:], logger)
+	case "repoint":
+		err = repoint(args[1:], stdout)
 	case "version", "--version", "-v":
 		fmt.Fprintln(stdout, "slip-agent "+version.Get().String())
 	case "help", "--help", "-h":
@@ -103,6 +106,26 @@ func join(ctx context.Context, args []string, stdout io.Writer) error {
 		return err
 	}
 	fmt.Fprintf(stdout, "Joined as %s. Start the agent with: slip-agent run --data-dir %s\n", id.NodeID, *dataDir)
+	return nil
+}
+
+// repoint is `slip-agent repoint`: slipd was restored onto another server.
+func repoint(args []string, stdout io.Writer) error {
+	fs := flag.NewFlagSet("repoint", flag.ContinueOnError)
+	server := fs.String("server", "", "slipd's new agent endpoint, host:port")
+	dataDir := fs.String("data-dir", defaultDataDir(), "directory for the node identity and state cache")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	old, err := agent.Repoint(*dataDir, *server)
+	if err != nil {
+		return err
+	}
+	if old == *server {
+		fmt.Fprintf(stdout, "slip-agent already reaches slipd at %s. Restart it to connect again: systemctl restart slip-agent\n", *server)
+		return nil
+	}
+	fmt.Fprintf(stdout, "slip-agent now reaches slipd at %s, not %s. Restart it: systemctl restart slip-agent\n", *server, old)
 	return nil
 }
 

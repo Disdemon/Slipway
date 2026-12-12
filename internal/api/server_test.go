@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Disdemon/Slipway/internal/controlplane"
+	"github.com/Disdemon/Slipway/internal/cpbackup"
 	"github.com/Disdemon/Slipway/internal/state"
 	"github.com/Disdemon/Slipway/internal/upgrade"
 	"github.com/Disdemon/Slipway/internal/version"
@@ -23,6 +24,7 @@ type fakeControlPlane struct {
 	audits     []state.AuditEntry
 	auditDays  int
 	upgradedBy string
+	cpBackupOn bool
 	gotTTL     time.Duration
 	gotUses    int
 	removed    string
@@ -424,6 +426,27 @@ func (f *fakeControlPlane) StartUpgrade(_ context.Context, version, by string) (
 	}
 	f.upgradedBy = by
 	return &upgrade.Status{ID: "u1", From: "v1.0.0", To: version, StartedBy: by, State: upgrade.StateDownloading}, nil
+}
+
+func (f *fakeControlPlane) ControlPlaneBackup(context.Context) (controlplane.ControlPlaneBackupView, error) {
+	return controlplane.ControlPlaneBackupView{Available: true, StorageConfigured: true, Enabled: f.cpBackupOn, Backups: []cpbackup.Backup{}}, nil
+}
+
+func (f *fakeControlPlane) EnableControlPlaneBackup(_ context.Context, by string) (string, error) {
+	f.cpBackupOn, f.upgradedBy = true, by
+	return "SWRK1-TEST", nil
+}
+
+func (f *fakeControlPlane) DisableControlPlaneBackup(context.Context) error {
+	f.cpBackupOn = false
+	return nil
+}
+
+func (f *fakeControlPlane) StartControlPlaneBackup(context.Context) error {
+	if !f.cpBackupOn {
+		return fmt.Errorf("%w: turn control-plane backups on first", controlplane.ErrInvalidArgument)
+	}
+	return nil
 }
 
 func (f *fakeControlPlane) UpgradeServers(_ context.Context, by string) (*upgrade.Status, error) {

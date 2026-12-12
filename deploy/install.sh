@@ -11,6 +11,10 @@
 # Upgrade: from the dashboard, slip upgrade latest, or sudo slipd upgrade
 # (docs/adr/0029-self-upgrade.md); or run the same command again. Settings
 # and data are kept.
+#
+# Restore a control plane from its backup onto a new server (it asks for the
+# S3 storage and the recovery key; docs/adr/0030-control-plane-backup.md):
+#   curl -fsSL .../install.sh | sudo sh -s -- --domain slip.example.com --restore
 set -eu
 
 REPO="Disdemon/Slipway"
@@ -21,6 +25,7 @@ EMAIL=""
 SERVER=""
 TOKEN=""
 BINARIES="" # a folder of already-built binaries, instead of downloading (tests)
+RESTORE=""
 
 PG_IMAGE="postgres:17"
 PG_CONTAINER="slipway-postgres"
@@ -52,6 +57,11 @@ Install Slipway on this server.
   install.sh join --server HOST:7443 --token TOKEN [--version vX.Y.Z]
       Install slip-agent and join this server to a control plane.
 
+  install.sh --restore [--domain NAME] [--version vX.Y.Z]
+      Install the control plane from its backup, on a new server: it asks
+      for the S3 storage the backups are in and the recovery key, and
+      restores the newest. Use the old --domain to keep the address.
+
 Once installed, upgrade from the dashboard or with: sudo slipd upgrade
 Running this again upgrades too, without the automatic rollback.
 --email is given to Let's Encrypt.
@@ -73,6 +83,7 @@ while [ $# -gt 0 ]; do
 	--token) need_value "$@"; TOKEN="$2"; shift ;;
 	--version) need_value "$@"; VERSION="$2"; shift ;;
 	--binaries) need_value "$@"; BINARIES="$2"; shift ;;
+	--restore) RESTORE=1 ;;
 	-h | --help) usage; exit 0 ;;
 	*) usage >&2; die "unknown argument: $1" ;;
 	esac
@@ -106,6 +117,10 @@ preflight() {
 	case "$DOMAIN" in
 	*[!A-Za-z0-9.-]* | .* | *. ) die "--domain $DOMAIN is not a host name" ;;
 	esac
+	if [ -n "$RESTORE" ]; then
+		[ "$MODE" = "control-plane" ] || die "--restore is for the control plane, not join"
+		[ ! -f "$ETC/slipd.env" ] || die "Slipway is already installed here; restore onto a new server"
+	fi
 	if [ "$MODE" = "join" ] && [ ! -f "$AGENT_DATA/node.json" ]; then
 		[ -n "$SERVER" ] && [ -n "$TOKEN" ] || die "join needs --server and --token; run slip token create to get them"
 	fi
@@ -381,6 +396,12 @@ install_control_plane() {
 	fi
 	start_postgres
 	write_units
+	if [ -n "$RESTORE" ]; then
+		step "Restoring the control plane from its backup"
+		# shellcheck disable=SC1091
+		(set -a && . "$ETC/slipd.env" && set +a && "$BIN/slipd" restore) ||
+			die "the restore did not finish. Fix what it says, run: sudo slipd restore, then run this installer again without --restore"
+	fi
 	step "Starting slipd"
 	start slipd
 	wait_slipd
@@ -397,7 +418,13 @@ install_control_plane() {
 		say ""
 		say "Open the dashboard and enter the setup code to make the owner account."
 	fi
-	say "Back up $ETC/master.key with your database backups: the secrets in the database cannot be read without it."
+	if [ -s "$SLIPD_DATA/restore-notes.txt" ]; then
+		cat "$SLIPD_DATA/restore-notes.txt"
+		rm -f "$SLIPD_DATA/restore-notes.txt"
+	else
+		say "Turn on Settings → Control-plane backup: if this server is lost, install.sh --restore rebuilds it from the backup."
+		say "Until then, keep a copy of $ETC/master.key: the secrets in the database cannot be read without it."
+	fi
 	say "From your computer:  slip --server https://$DOMAIN login"
 	say "Add a server:        slip token create, then run what it prints there."
 }

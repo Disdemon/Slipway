@@ -149,6 +149,7 @@ func (cp *ControlPlane) StartUpgrade(ctx context.Context, to, by string) (*upgra
 		From:     version.Version,
 		Launch:   u.cfg.Launch,
 		Progress: func(*upgrade.Status) { cp.emit(EventSettings, "", "", "") },
+		Backup:   cp.backupBeforeUpgrade,
 	}
 	st.State = upgrade.StateDownloading
 	if err := upgrade.WriteStatus(u.dataDir, st); err != nil {

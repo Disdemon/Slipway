@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"time"
@@ -247,4 +248,32 @@ func dial(server string, tlsConf *tls.Config) (*grpc.ClientConn, error) {
 			PermitWithoutStream: true,
 		}),
 	)
+}
+
+// Repoint changes the control plane address saved in dataDir, for when the
+// control plane moved to another server (restored from a backup). The node
+// keeps its identity: the new control plane has the same CA.
+func Repoint(dataDir, server string) (old string, err error) {
+	host, port, err := net.SplitHostPort(server)
+	if err != nil || host == "" || port == "" {
+		return "", fmt.Errorf("--server must be host:port, such as slip.example.com:7443; not %q", server)
+	}
+	path := filepath.Join(dataDir, nodeFile)
+	raw, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return "", ErrNotEnrolled
+	}
+	if err != nil {
+		return "", err
+	}
+	var rec nodeRecord
+	if err := json.Unmarshal(raw, &rec); err != nil {
+		return "", fmt.Errorf("%s: %w", nodeFile, err)
+	}
+	old, rec.Server = rec.Server, server
+	raw, err = json.MarshalIndent(rec, "", "  ")
+	if err != nil {
+		return "", err
+	}
+	return old, fileutil.WriteAtomic(path, raw, 0o600)
 }
