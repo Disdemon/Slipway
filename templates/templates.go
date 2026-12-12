@@ -194,6 +194,13 @@ func loadOne(fsys fs.FS, name string) (Template, error) {
 		if err := pinned(p.Spec.Image); err != nil {
 			return Template{}, fmt.Errorf("%s: %w", p.Name, err)
 		}
+		// Volumes are shared by name within an environment: named after
+		// their service, another app's cannot be this one's.
+		for _, v := range p.Spec.Volumes {
+			if !strings.HasPrefix(v.Name, p.Name+"-") {
+				return Template{}, fmt.Errorf("%s: volume %s must be named %s-..., since volumes are shared by name in an environment", p.Name, v.Name, p.Name)
+			}
+		}
 		for _, k := range p.NeedsSecrets {
 			if _, ok := t.Generate[p.Name][k]; !ok {
 				return Template{}, fmt.Errorf("%s needs secret %s, which [generate.%s] does not make", p.Name, k, p.Name)

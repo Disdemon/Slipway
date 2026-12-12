@@ -3,7 +3,7 @@
 [services.ghost]
 image = "ghost:6.83.0-alpine"
 domains = ["{{domain}}:2368"]
-volumes = ["content:/var/lib/ghost/content"]
+volumes = ["ghost-content:/var/lib/ghost/content"]
 health = { timeout = "300s" }
 
 [services.ghost.env]

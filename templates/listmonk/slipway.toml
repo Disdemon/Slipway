@@ -5,7 +5,7 @@ image = "listmonk/listmonk:v6.2.0"
 command = ["sh", "-c", "./listmonk --install --idempotent --yes --config '' && ./listmonk --upgrade --yes --config '' && exec ./listmonk --config ''"]
 domains = ["{{domain}}:9000"]
 secrets = ["LISTMONK_ADMIN_PASSWORD"]
-volumes = ["uploads:/listmonk/uploads"]
+volumes = ["listmonk-uploads:/listmonk/uploads"]
 health = { timeout = "180s" }
 
 [services.listmonk.env]

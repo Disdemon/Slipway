@@ -4,7 +4,7 @@
 image = "getmeili/meilisearch:v1.60.1"
 domains = ["{{domain}}:7700"]
 secrets = ["MEILI_MASTER_KEY"]
-volumes = ["data:/meili_data"]
+volumes = ["meilisearch-data:/meili_data"]
 health = { path = "/health" }
 
 [services.meilisearch.env]

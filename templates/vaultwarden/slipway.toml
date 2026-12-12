@@ -4,7 +4,7 @@
 image = "vaultwarden/server:1.37.5"
 domains = ["{{domain}}:80"]
 secrets = ["ADMIN_TOKEN"]
-volumes = ["data:/data"]
+volumes = ["vaultwarden-data:/data"]
 health = { path = "/alive" }
 
 [services.vaultwarden.env]

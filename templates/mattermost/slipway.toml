@@ -3,8 +3,8 @@
 [services.mattermost]
 image = "mattermost/mattermost-team-edition:12.2.0"
 domains = ["{{domain}}:8065"]
-volumes = ["config:/mattermost/config", "data:/mattermost/data", "logs:/mattermost/logs",
-  "plugins:/mattermost/plugins", "client-plugins:/mattermost/client/plugins", "indexes:/mattermost/bleve-indexes"]
+volumes = ["mattermost-config:/mattermost/config", "mattermost-data:/mattermost/data", "mattermost-logs:/mattermost/logs",
+  "mattermost-plugins:/mattermost/plugins", "mattermost-client-plugins:/mattermost/client/plugins", "mattermost-indexes:/mattermost/bleve-indexes"]
 health = { path = "/api/v4/system/ping", timeout = "300s" }
 
 [services.mattermost.env]

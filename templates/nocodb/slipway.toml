@@ -4,7 +4,7 @@
 image = "nocodb/nocodb:2026.11.0"
 domains = ["{{domain}}:8080"]
 secrets = ["NC_AUTH_JWT_SECRET"]
-volumes = ["data:/usr/app/data"]
+volumes = ["nocodb-data:/usr/app/data"]
 health = { path = "/api/v1/health", timeout = "180s" }
 
 [services.nocodb.env]

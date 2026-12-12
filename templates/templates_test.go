@@ -128,6 +128,8 @@ func TestBadTemplates(t *testing.T) {
 		{"warning", meta, file + "ports = [\"bad\"]\n", "slipway.toml"},
 		{"project", meta, "project = \"x\"\n" + file, "names project"},
 		{"show", "show = [\"app.KEY\"]\n" + meta, file, "show \"app.KEY\" is not"},
+		{"volume", meta, file + "volumes = [\"data:/data\"]\n", "volume data must be named app-..."},
+		{"own volume", meta, file + "volumes = [\"app-data:/data\"]\n", ""},
 	} {
 		fsys := fstest.MapFS{"app/template.toml": {Data: []byte(c.meta)}, "app/slipway.toml": {Data: []byte(c.file)}}
 		_, err := load(fsys)

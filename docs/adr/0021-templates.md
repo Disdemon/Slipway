@@ -52,6 +52,15 @@ waiting for a database that was not yet started. Now a workload whose
 private name (`umami-db.shop.internal`) is in another's environment is
 rolled out before it.
 
+**A volume per database.** Volumes are shared by name within an
+environment, and every database's was called `data`, so a second database
+in an environment (Nextcloud's Redis beside its Postgres) wrote into the
+first one's. A new database's volume is now named after it
+(`nextcloud-db-data`); one made before keeps `data`, where its data is.
+Template volumes are named after their service too, which
+`go test ./templates` checks, so two apps in one environment never share
+one.
+
 **Tested by deploying them.** `go test ./templates` renders every template
 and requires a slipway.toml with no warnings, pinned images (a version, or
 a digest for an image that publishes only `latest`), and a generated value

@@ -1,10 +1,11 @@
-# Gitea, with Postgres.
+# Gitea, with Postgres. The rootless image: it runs as an ordinary user,
+# and its volumes are already that user's.
 
 [services.gitea]
-image = "gitea/gitea:28.4.0"
+image = "gitea/gitea:28.4.0-rootless"
 domains = ["{{domain}}:3000"]
 secrets = ["GITEA__security__SECRET_KEY", "GITEA__security__INTERNAL_TOKEN"]
-volumes = ["data:/data"]
+volumes = ["gitea-data:/var/lib/gitea", "gitea-config:/etc/gitea"]
 health = { path = "/api/healthz", timeout = "180s" }
 
 [services.gitea.env]
@@ -12,6 +13,7 @@ GITEA__server__DOMAIN = "{{domain}}"
 GITEA__server__ROOT_URL = "${{gitea.SLIPWAY_PUBLIC_URL}}/"
 GITEA__server__HTTP_PORT = "3000"
 GITEA__server__DISABLE_SSH = "true"
+GITEA__server__START_SSH_SERVER = "false"
 GITEA__security__INSTALL_LOCK = "true"
 GITEA__database__DB_TYPE = "postgres"
 GITEA__database__HOST = "${{gitea-db.SLIPWAY_PRIVATE_HOST}}:5432"

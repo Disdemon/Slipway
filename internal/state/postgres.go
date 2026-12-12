@@ -630,7 +630,16 @@ func putServiceTx(ctx context.Context, tx pgx.Tx, project, env string, spec work
 				return svc, change, kindError(ErrInvalid, err)
 			}
 		}
-		if spec, err = databaseSpec(*settings.database, spec); err != nil {
+		// Its data volume: the one it has, or its own when it is new.
+		volume := DatabaseVolumeName(spec.Name)
+		if found && existing.Database != nil {
+			if i := slices.IndexFunc(existing.Spec.Volumes, func(v workload.Volume) bool {
+				return v.Name == DatabaseVolume || v.Name == volume
+			}); i >= 0 {
+				volume = existing.Spec.Volumes[i].Name
+			}
+		}
+		if spec, err = databaseSpec(*settings.database, spec, volume); err != nil {
 			return svc, change, kindError(ErrInvalid, err)
 		}
 		// Its passwords are always there: kept when the service has them,

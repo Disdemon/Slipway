@@ -132,8 +132,15 @@ exec docker-entrypoint.sh redis-server --appendonly yes --requirepass "$REDIS_PA
 // Engines lists the database engines, for messages.
 func Engines() []string { return slices.Sorted(maps.Keys(engines)) }
 
-// DatabaseVolume is the name of a database's data volume.
+// DatabaseVolume names the data volume of a database made before volumes
+// were named after their database. Volumes belong to an environment, so two
+// such databases in one environment shared it; they keep it, to keep their
+// data, and new ones get DatabaseVolumeName.
 const DatabaseVolume = "data"
+
+// DatabaseVolumeName is the data volume of a new database named name: its
+// own, since volumes are shared by name within an environment.
+func DatabaseVolumeName(name string) string { return name + "-data" }
 
 var versionRe = regexp.MustCompile(`^[0-9]+(\.[0-9]+){0,2}(-alpine)?$`)
 
@@ -205,7 +212,7 @@ func (d Database) Secrets() []string { return slices.Clone(engines[d.Engine].sec
 // DefaultEnv is the variables a database named name is given when it is
 // made without them, its URL among them.
 func (d Database) DefaultEnv(name string) map[string]string {
-	spec, err := databaseSpec(d, workload.Spec{Name: name})
+	spec, err := databaseSpec(d, workload.Spec{Name: name}, DatabaseVolumeName(name))
 	if err != nil {
 		return map[string]string{}
 	}
@@ -215,7 +222,8 @@ func (d Database) DefaultEnv(name string) map[string]string {
 // databaseSpec makes the spec a database service runs from what was given:
 // the engine's image, its data volume, a health check and its variables.
 // Variables already given are kept, so they can be changed.
-func databaseSpec(d Database, spec workload.Spec) (workload.Spec, error) {
+// Its data volume is named volume.
+func databaseSpec(d Database, spec workload.Spec, volume string) (workload.Spec, error) {
 	e := engines[d.Engine]
 	if spec.Image != "" && spec.Image != d.Image() {
 		return spec, fmt.Errorf("a %s database runs %s; change its version instead of its image", d.Engine, d.Image())
@@ -225,12 +233,10 @@ func databaseSpec(d Database, spec workload.Spec) (workload.Spec, error) {
 		spec.Command = slices.Clone(e.command)
 	}
 	path := e.path(d.Version)
-	i := slices.IndexFunc(spec.Volumes, func(v workload.Volume) bool { return v.Name == DatabaseVolume })
-	if i < 0 {
-		spec.Volumes = append(spec.Volumes, workload.Volume{Name: DatabaseVolume, Path: path})
-	} else {
-		spec.Volumes[i] = workload.Volume{Name: DatabaseVolume, Path: path}
-	}
+	spec.Volumes = slices.DeleteFunc(slices.Clone(spec.Volumes), func(v workload.Volume) bool {
+		return v.Name == DatabaseVolume || v.Name == volume || v.Name == DatabaseVolumeName(spec.Name)
+	})
+	spec.Volumes = append(spec.Volumes, workload.Volume{Name: volume, Path: path})
 	if spec.Health == nil {
 		spec.Health = &workload.HealthCheck{Port: e.port}
 	}

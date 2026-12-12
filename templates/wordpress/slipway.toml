@@ -3,7 +3,7 @@
 [services.wordpress]
 image = "wordpress:7.2.0-apache"
 domains = ["{{domain}}:80"]
-volumes = ["html:/var/www/html"]
+volumes = ["wordpress-html:/var/www/html"]
 health = { timeout = "180s" }
 
 [services.wordpress.env]

@@ -15,6 +15,9 @@ describes, with:
 - no `project`: it is deployed into any project;
 - services named after the template (`gitea`, `gitea-db`), the main one
   exactly so;
+- volumes named after the service that mounts them (`gitea-data`):
+  volumes are shared by name within an environment, so another app's
+  `data` would be this one's too;
 - every image pinned to a version (`ghost:6.83.0-alpine`), or to a digest
   for an image that only publishes `latest`;
 - the app's own URL from `${{name.SLIPWAY_PUBLIC_URL}}`, and a database's
@@ -50,8 +53,8 @@ ADMIN_PASSWORD = "alnum:24"
 # What the deploy test fetches at the domain: an answer below 400 (or
 # status), whose body has contains.
 [check]
-path = "/server/health"
-contains = "ok"
+path = "/server/ping"
+contains = "pong"
 ```
 
 ## Testing

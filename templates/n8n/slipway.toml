@@ -4,7 +4,9 @@
 image = "n8nio/n8n:3.6.2"
 domains = ["{{domain}}:5678"]
 secrets = ["N8N_ENCRYPTION_KEY"]
-volumes = ["data:/home/node/.n8n"]
+# The home folder, not ~/.n8n: the image does not make that folder, and a
+# volume mounted where nothing is belongs to root, which n8n is not.
+volumes = ["n8n-data:/home/node"]
 health = { path = "/healthz", timeout = "180s" }
 
 [services.n8n.env]

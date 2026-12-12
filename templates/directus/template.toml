@@ -19,5 +19,5 @@ SECRET = "alnum:48"
 ADMIN_PASSWORD = "alnum:24"
 
 [check]
-path = "/server/health"
-contains = "ok"
+path = "/server/ping"
+contains = "pong"

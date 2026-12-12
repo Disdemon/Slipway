@@ -4,8 +4,8 @@
 image = "directus/directus:12.7.0"
 domains = ["{{domain}}:8055"]
 secrets = ["SECRET", "ADMIN_PASSWORD"]
-volumes = ["uploads:/directus/uploads", "extensions:/directus/extensions"]
-health = { path = "/server/health", timeout = "180s" }
+volumes = ["directus-uploads:/directus/uploads", "directus-extensions:/directus/extensions"]
+health = { path = "/server/ping", timeout = "180s" }
 
 [services.directus.env]
 PUBLIC_URL = "${{directus.SLIPWAY_PUBLIC_URL}}"

@@ -5,7 +5,7 @@ image = "ghcr.io/plausible/community-edition:v3.2.2"
 command = ["sh", "-c", "/entrypoint.sh db createdb && /entrypoint.sh db migrate && /entrypoint.sh run"]
 domains = ["{{domain}}:8000"]
 secrets = ["SECRET_KEY_BASE", "TOTP_VAULT_KEY"]
-volumes = ["data:/var/lib/plausible"]
+volumes = ["plausible-data:/var/lib/plausible"]
 health = { path = "/api/health", timeout = "300s" }
 
 [services.plausible.env]
@@ -16,7 +16,7 @@ CLICKHOUSE_DATABASE_URL = "http://${{plausible-events.SLIPWAY_PRIVATE_HOST}}:812
 
 [services.plausible-events]
 image = "clickhouse/clickhouse-server:24.12-alpine"
-volumes = ["data:/var/lib/clickhouse", "logs:/var/log/clickhouse-server"]
+volumes = ["plausible-events-data:/var/lib/clickhouse", "plausible-events-logs:/var/log/clickhouse-server"]
 env = { CLICKHOUSE_SKIP_USER_SETUP = "1" }
 
 [databases.plausible-db]

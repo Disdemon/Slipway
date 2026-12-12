@@ -4,5 +4,5 @@
 [services.pocketbase]
 image = "ghcr.io/muchobien/pocketbase:0.43.1"
 domains = ["{{domain}}:8090"]
-volumes = ["data:/pb_data"]
+volumes = ["pocketbase-data:/pb_data"]
 health = { path = "/api/health" }

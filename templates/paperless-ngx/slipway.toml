@@ -4,8 +4,8 @@
 image = "ghcr.io/paperless-ngx/paperless-ngx:3.6.0"
 domains = ["{{domain}}:8000"]
 secrets = ["PAPERLESS_SECRET_KEY", "PAPERLESS_ADMIN_PASSWORD"]
-volumes = ["data:/usr/src/paperless/data", "media:/usr/src/paperless/media",
-  "consume:/usr/src/paperless/consume", "export:/usr/src/paperless/export"]
+volumes = ["paperless-ngx-data:/usr/src/paperless/data", "paperless-ngx-media:/usr/src/paperless/media",
+  "paperless-ngx-consume:/usr/src/paperless/consume", "paperless-ngx-export:/usr/src/paperless/export"]
 health = { timeout = "300s" }
 
 [services.paperless-ngx.env]

@@ -70,7 +70,7 @@ func TestDatabases(t *testing.T) {
 		t.Fatalf("database %+v", db.Database)
 	case db.Spec.Image != "postgres:17" || db.Spec.Health == nil || db.Spec.Health.Port != 5432:
 		t.Fatalf("spec %+v", db.Spec)
-	case !slices.Equal(db.Spec.Volumes, []workload.Volume{{Name: "data", Path: "/var/lib/postgresql/data"}}):
+	case !slices.Equal(db.Spec.Volumes, []workload.Volume{{Name: db.Name + "-data", Path: "/var/lib/postgresql/data"}}):
 		t.Fatalf("volumes %+v", db.Spec.Volumes)
 	case len(pw) != 32 || db.Spec.Env["POSTGRES_PASSWORD"] != "":
 		t.Fatalf("password %q, env %v", pw, db.Spec.Env)
@@ -283,5 +283,42 @@ func TestBackups(t *testing.T) {
 	}
 	if got, _ := s.GetBackup(ctx, "shop", "", "db", 6); got.Status != BackupFailed || got.Message == "" {
 		t.Fatalf("stale backup %+v", got)
+	}
+}
+
+// Volumes are shared by name within an environment, so each database has
+// its own; one made when they were all called data keeps that one.
+func TestDatabaseVolumes(t *testing.T) {
+	s := openStore(t)
+	enroll(t, s, "n1", t0)
+	if _, err := s.CreateProject(ctx, "shop", t0); err != nil {
+		t.Fatal(err)
+	}
+	volume := func(name string) string {
+		t.Helper()
+		svc, err := s.GetService(ctx, "shop", "", name)
+		if err != nil || len(svc.Spec.Volumes) != 1 {
+			t.Fatalf("%s: %v %+v", name, err, svc.Spec.Volumes)
+		}
+		return svc.Spec.Volumes[0].Name
+	}
+	for _, db := range []struct{ name, engine string }{{"db", "postgres"}, {"cache", "redis"}} {
+		if _, _, err := s.PutService(ctx, "shop", "", workload.Spec{Name: db.name}, ServiceOptions{Database: &Database{Engine: db.engine}}, t0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if v, w := volume("db"), volume("cache"); v != "db-data" || w != "cache-data" {
+		t.Fatalf("volumes %s and %s", v, w)
+	}
+
+	// An older database keeps the volume its data is in, through a change.
+	if _, err := s.pool.Exec(ctx, `UPDATE services SET spec = jsonb_set(spec, '{volumes,0,name}', '"data"') WHERE name = 'db'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.PutService(ctx, "shop", "", workload.Spec{Name: "db", Env: map[string]string{"TZ": "UTC"}}, ServiceOptions{}, t0); err != nil {
+		t.Fatal(err)
+	}
+	if v := volume("db"); v != DatabaseVolume {
+		t.Fatalf("older database moved to %s", v)
 	}
 }

@@ -4,7 +4,7 @@
 image = "nextcloud:35.0.4-apache"
 domains = ["{{domain}}:80"]
 secrets = ["NEXTCLOUD_ADMIN_PASSWORD"]
-volumes = ["html:/var/www/html"]
+volumes = ["nextcloud-html:/var/www/html"]
 health = { path = "/status.php", timeout = "600s" }
 
 [services.nextcloud.env]
