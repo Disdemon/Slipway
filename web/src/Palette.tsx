@@ -1,13 +1,60 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, type Node, type Service } from './api'
 import { diagnose } from './diagnose'
-import { label, navigate, servicePath } from './router'
-import { StatusDot, type Tone } from './ui'
+import { label, navigate, servicePath, useRoute, type PanelTab } from './router'
+import { Button, ErrorNote, StatusDot, type Tone } from './ui'
 
 // The ⌘K palette: from anywhere, a few keystrokes reach any service, server
-// or action (the spec's Control Center test).
+// or page, or run a service action (redeploy, build, roll back, back up,
+// diagnose). An action that changes something asks first, inside the
+// palette, and shows how it went there.
 
-type Item = { id: string; label: string; hint: string; group: string; tone?: Tone; run: () => void }
+// A Step is an action ready to confirm.
+type Step = { title: string; body: string; confirm: string; danger?: boolean; run: () => Promise<Done> }
+// Done says how an action went, and where ↵ goes next.
+type Done = { message: string; open?: string }
+
+type Item = {
+  id: string
+  label: string
+  hint: string
+  group: string
+  tone?: Tone
+  // keywords are other words the item answers to, such as "restart".
+  keywords?: string
+  // service is the service the item belongs to: Tab shows only its items.
+  service?: string
+  go?: () => void
+  act?: () => Step | Promise<Step>
+}
+
+type Pending =
+  | { phase: 'loading' | 'running'; step?: Step }
+  | { phase: 'confirm'; step: Step }
+  | { phase: 'done'; done: Done }
+  | { phase: 'error'; message: string; step?: Step }
+
+const RECENT_KEY = 'slipway.palette.recent'
+const RECENT_MAX = 6
+
+function readRecent(): string[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]')
+    return Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, RECENT_MAX) : []
+  } catch {
+    return []
+  }
+}
+
+function remember(id: string) {
+  try {
+    localStorage.setItem(RECENT_KEY, JSON.stringify([id, ...readRecent().filter((x) => x !== id)].slice(0, RECENT_MAX)))
+  } catch {
+    // Private windows may refuse storage; the palette works without it.
+  }
+}
+
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 // score ranks how well query matches text as a subsequence; 0 is no match.
 export function score(query: string, text: string): number {
@@ -28,12 +75,110 @@ export function score(query: string, text: string): number {
   return s / t.length + s
 }
 
+const itemScore = (q: string, i: Item) => Math.max(score(q, i.label), i.keywords ? score(q, i.keywords) * 0.9 : 0)
+
+type Data = { services: Service[]; nodes: Node[]; ai: boolean; storage: boolean; loaded: boolean }
+
+// serviceItems lists a service's row and its actions.
+function serviceItems(s: Service, node: Node | undefined, data: Data): Item[] {
+  const { project, environment: env, name } = s
+  const path = servicePath(project, env, name)
+  const tab = (t: PanelTab) => servicePath(project, env, name, t)
+  const who = label(s)
+  const h = diagnose(s, node)
+  const out: Item[] = [{ id: `s:${s.id}`, group: 'Services', label: who, hint: h.label, tone: h.tone, service: s.id, go: () => navigate(path) }]
+  const action = (key: string, verb: string, keywords: string, act: () => Step | Promise<Step>, hint = '') =>
+    out.push({ id: `${key}:${s.id}`, group: 'Actions', label: `${verb} ${who}`, hint, keywords: `${keywords} ${who}`, service: s.id, act })
+
+  if (s.spec.image) {
+    action('r', 'Redeploy', 'restart', () => ({
+      title: `Redeploy ${who}?`,
+      body: `Fresh containers of the current spec start as deploy #${s.deploy.number + 1}, and take traffic once they pass the health check.`,
+      confirm: 'Redeploy',
+      run: async () => {
+        const n = await api.redeploy(project, env, name)
+        return { message: `Deploy #${n.deploy.number} of ${who} started.`, open: path }
+      },
+    }))
+  }
+  if (s.git) {
+    action('b', 'Build', 'deploy push', () => ({
+      title: `Build ${who}?`,
+      body: `Slipway builds the head of ${s.git?.branch || 'main'} and deploys it if the build succeeds. A build in progress is canceled.`,
+      confirm: 'Build and deploy',
+      run: async () => {
+        const b = await api.startBuild(project, env, name)
+        return { message: `Build #${b.number} of ${who} started.`, open: path }
+      },
+    }))
+  }
+  if (s.deploy.number > 1) {
+    action('u', 'Roll back', 'undo revert previous', async () => {
+      const to = previousDeploy(await api.deploys(project, env, name), s)
+      if (!to) throw new Error(`${who} has no earlier deploy that succeeded.`)
+      return {
+        title: `Roll back ${who} to deploy #${to.number}?`,
+        body: `Slipway deploys the spec of #${to.number}${to.spec.image ? ` (${to.spec.image})` : ''} as a new deploy, health-checked like any other.`,
+        confirm: `Roll back to #${to.number}`,
+        danger: true,
+        run: async () => {
+          const n = await api.rollback(project, env, name, to.number)
+          return { message: `Rolling back ${who} to #${to.number}, as deploy #${n.deploy.number}.`, open: path }
+        },
+      }
+    }, 'to the previous deploy')
+  }
+  if (s.database) {
+    action('k', 'Back up', 'backup snapshot dump', () => {
+      if (!data.storage) throw new Error('Backups need an S3-compatible bucket. Set one in Settings first.')
+      if (!s.node_id) throw new Error(`${who} is not running on a server yet.`)
+      return {
+        title: `Back up ${who} now?`,
+        body: 'Slipway dumps the database and uploads it to your backup bucket. The database stays online.',
+        confirm: 'Back up now',
+        run: async () => {
+          const b = await api.backupNow(project, env, name)
+          return { message: `Backup #${b.number} of ${who} started.`, open: tab('database') }
+        },
+      }
+    }, 'to your bucket')
+  }
+  if (h.tone === 'bad') {
+    action('d', 'Diagnose', 'ai why failing claude', () => {
+      if (!data.ai) throw new Error('Diagnosis needs your Anthropic API key. Add it in Settings first.')
+      return {
+        title: `Ask Claude why ${who} is failing?`,
+        body: 'Claude reads the deploys, config changes, build log and recent output, and explains what went wrong. It cannot change anything. Uses your API key.',
+        confirm: 'Diagnose',
+        run: async () => {
+          await api.startDiagnosis(project, env, name)
+          return { message: `Claude is looking into ${who}.`, open: tab('diagnosis') }
+        },
+      }
+    }, 'with AI')
+  }
+  return out
+}
+
+// previousDeploy picks the newest deploy that succeeded before the current
+// one, skipping the one the current deploy already rolled back to.
+export function previousDeploy<D extends { number: number; status: string }>(deploys: D[], s: { deploy: { number: number; rollback_of?: number } }): D | undefined {
+  return [...deploys]
+    .sort((a, b) => b.number - a.number)
+    .find((d) => d.status === 'succeeded' && d.number < s.deploy.number && d.number !== s.deploy.rollback_of)
+}
+
 export function Palette({ onSignOut }: { onSignOut: () => void }) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
-  const [data, setData] = useState<{ services: Service[]; nodes: Node[]; loaded: boolean }>({ services: [], nodes: [], loaded: false })
+  const [scope, setScope] = useState<string | null>(null)
+  const [pending, setPending] = useState<Pending | null>(null)
+  const [recent, setRecent] = useState<string[]>([])
+  const [data, setData] = useState<Data>({ services: [], nodes: [], ai: false, storage: false, loaded: false })
+  const route = useRoute()
   const input = useRef<HTMLInputElement>(null)
+  const panel = useRef<HTMLDivElement>(null)
   const dialog = useRef<HTMLDialogElement>(null)
 
   useEffect(() => {
@@ -57,51 +202,118 @@ export function Palette({ onSignOut }: { onSignOut: () => void }) {
     if (!open) return
     setQuery('')
     setActive(0)
+    setScope(null)
+    setPending(null)
+    setRecent(readRecent())
     dialog.current?.showModal()
     input.current?.focus()
-    Promise.all([api.services(), api.nodes()]).then(([services, nodes]) => setData({ services, nodes, loaded: true })).catch(() => setData((d) => ({ ...d, loaded: true })))
+    const ok = <T,>(p: Promise<T>) => p.catch(() => undefined)
+    Promise.all([ok(api.services()), ok(api.nodes()), ok(api.aiSettings()), ok(api.backupStorage())]).then(([services, nodes, ai, storage]) =>
+      setData({ services: services ?? [], nodes: nodes ?? [], ai: !!ai?.configured, storage: !!storage?.configured, loaded: true }),
+    )
   }, [open])
 
+  // Focus follows the mode: the search box, or the confirm panel.
+  useEffect(() => {
+    if (!open) return
+    if (pending) panel.current?.focus()
+    else input.current?.focus()
+  }, [open, pending])
+
   const items = useMemo<Item[]>(() => {
-    const close = (f: () => void) => () => {
-      setOpen(false)
-      f()
-    }
     const byNode = new Map(data.nodes.map((n) => [n.id, n]))
     const out: Item[] = []
+    for (const s of data.services) out.push(...serviceItems(s, s.node_id ? byNode.get(s.node_id) : undefined, data))
     for (const s of data.services) {
-      const h = diagnose(s, s.node_id ? byNode.get(s.node_id) : undefined)
-      const path = servicePath(s.project, s.environment, s.name)
-      const name = label(s)
-      out.push({ id: `s:${s.id}`, group: 'Services', label: name, hint: h.label, tone: h.tone, run: close(() => navigate(path)) })
-      out.push({ id: `r:${s.id}`, group: 'Actions', label: `Redeploy ${name}`, hint: 'asks first', run: close(() => navigate(path + '?do=redeploy')) })
-      if (s.git) out.push({ id: `b:${s.id}`, group: 'Actions', label: `Build ${name}`, hint: 'asks first', run: close(() => navigate(path + '?do=build')) })
-      for (const d of s.domains) out.push({ id: `d:${d.host}`, group: 'Domains', label: d.host, hint: name, run: close(() => navigate(path)) })
+      for (const d of s.domains) out.push({ id: `d:${d.host}`, group: 'Domains', label: d.host, hint: label(s), go: () => navigate(servicePath(s.project, s.environment, s.name)) })
     }
     for (const n of data.nodes) {
-      out.push({ id: `n:${n.id}`, group: 'Servers', label: n.hostname, hint: n.connected ? 'connected' : 'disconnected', tone: n.connected ? 'ok' : 'warn', run: close(() => navigate('/servers')) })
+      out.push({ id: `n:${n.id}`, group: 'Servers', label: n.hostname, hint: n.connected ? 'connected' : 'disconnected', tone: n.connected ? 'ok' : 'warn', go: () => navigate('/servers') })
     }
     out.push(
-      { id: 'p:overview', group: 'Go to', label: 'Projects', hint: '', run: close(() => navigate('/')) },
-      { id: 'p:servers', group: 'Go to', label: 'Servers', hint: '', run: close(() => navigate('/servers')) },
-      { id: 'p:settings', group: 'Go to', label: 'Settings and API tokens', hint: '', run: close(() => navigate('/settings')) },
-      { id: 'a:signout', group: 'Actions', label: 'Sign out', hint: '', run: close(onSignOut) },
+      { id: 'p:overview', group: 'Go to', label: 'Projects', hint: '', go: () => navigate('/') },
+      { id: 'p:servers', group: 'Go to', label: 'Servers', hint: '', go: () => navigate('/servers') },
+      { id: 'p:alerts', group: 'Go to', label: 'Alerts', hint: '', go: () => navigate('/alerts') },
+      { id: 'p:settings', group: 'Go to', label: 'Settings and API tokens', hint: '', go: () => navigate('/settings') },
+      { id: 'a:signout', group: 'Go to', label: 'Sign out', hint: '', go: onSignOut },
     )
     return out
   }, [data, onSignOut])
 
-  const results = useMemo(() => {
-    if (!query) return items.filter((i) => i.group !== 'Actions' || i.id === 'a:signout').slice(0, 50)
-    return items
-      .map((i) => ({ i, s: score(query, i.label) }))
-      .filter((x) => x.s > 0)
-      .sort((a, b) => b.s - a.s)
-      .slice(0, 50)
-      .map((x) => x.i)
-  }, [items, query])
+  // sections is what the palette lists: with no query, recent items, then
+  // what belongs to the page on screen, then the rest; with a query, the
+  // best matches.
+  const sections = useMemo<{ title: string; items: Item[] }[]>(() => {
+    const pool = scope ? items.filter((i) => i.service === scope) : items
+    if (query) {
+      const found = pool
+        .map((i) => ({ i, s: itemScore(query, i) }))
+        .filter((x) => x.s > 0)
+        .sort((a, b) => b.s - a.s)
+        .slice(0, 50)
+        .map((x) => x.i)
+      return [{ title: '', items: found }]
+    }
+    if (scope) return [{ title: '', items: pool }]
+    const byId = new Map(items.map((i) => [i.id, i]))
+    const seen = new Set<string>()
+    const take = (list: Item[]) => list.filter((i) => !seen.has(i.id) && (seen.add(i.id), true))
+    const out: { title: string; items: Item[] }[] = []
+    const add = (title: string, list: Item[]) => {
+      const l = take(list)
+      if (l.length) out.push({ title, items: l })
+    }
+    add('Recent', recent.map((id) => byId.get(id)).filter((i): i is Item => !!i))
+    if (route.page === 'project') {
+      const here = data.services.filter((s) => s.project === route.project && s.environment === route.env)
+      const current = route.service ? here.find((s) => s.name === route.service) : undefined
+      if (current) add(label(current), items.filter((i) => i.service === current.id))
+      else add(`${route.project} · ${route.env}`, items.filter((i) => i.group === 'Services' && here.some((s) => `s:${s.id}` === i.id)))
+    }
+    add(out.length ? 'Everything' : '', items.filter((i) => i.group !== 'Actions').slice(0, 50))
+    return out
+  }, [items, query, scope, recent, route, data.services])
+
+  const results = useMemo(() => sections.flatMap((s) => s.items), [sections])
+  const scoped = scope ? data.services.find((s) => s.id === scope) : undefined
 
   if (!open) return null
+
+  const close = () => setOpen(false)
+
+  const choose = async (item: Item | undefined) => {
+    if (!item) return
+    remember(item.id)
+    if (item.go) {
+      close()
+      item.go()
+      return
+    }
+    if (!item.act) return
+    setPending({ phase: 'loading' })
+    try {
+      setPending({ phase: 'confirm', step: await item.act() })
+    } catch (e) {
+      setPending({ phase: 'error', message: message(e) })
+    }
+  }
+
+  const confirm = async (step: Step) => {
+    setPending({ phase: 'running', step })
+    try {
+      setPending({ phase: 'done', done: await step.run() })
+    } catch (e) {
+      setPending({ phase: 'error', message: message(e), step })
+    }
+  }
+
+  const finish = (done: Done) => {
+    close()
+    if (done.open) navigate(done.open)
+  }
+
   const onKeyDown = (e: React.KeyboardEvent) => {
+    const item = results[active]
     if (e.key === 'ArrowDown') {
       e.preventDefault()
       setActive((a) => Math.min(a + 1, results.length - 1))
@@ -110,33 +322,119 @@ export function Palette({ onSignOut }: { onSignOut: () => void }) {
       setActive((a) => Math.max(a - 1, 0))
     } else if (e.key === 'Enter') {
       e.preventDefault()
-      results[active]?.run()
+      void choose(item)
+    } else if (e.key === 'Tab' && !e.shiftKey && !scope && item?.service) {
+      e.preventDefault()
+      setScope(item.service)
+      setQuery('')
+      setActive(0)
+    } else if (scope && ((e.key === 'Tab' && e.shiftKey) || (e.key === 'Backspace' && !query))) {
+      e.preventDefault()
+      setScope(null)
+      setActive(0)
     }
   }
+
+  const onPanelKey = (e: React.KeyboardEvent) => {
+    if (!pending) return
+    if (e.key === 'Enter') {
+      e.preventDefault()
+      if (pending.phase === 'confirm') void confirm(pending.step)
+      else if (pending.phase === 'done') finish(pending.done)
+      else if (pending.phase === 'error') setPending(null)
+    }
+  }
+
+  // Esc steps back out of a confirm or an error before it closes the palette.
+  const onCancel = (e: React.SyntheticEvent) => {
+    if (pending && pending.phase !== 'done' && pending.phase !== 'running') {
+      e.preventDefault()
+      setPending(null)
+    }
+  }
+
+  let index = 0
   return (
-    <dialog ref={dialog} onClose={() => setOpen(false)} aria-label="Command palette"
-      onClick={(e) => e.target === dialog.current && setOpen(false)}
+    <dialog ref={dialog} onClose={close} onCancel={onCancel} aria-label="Command palette"
+      onClick={(e) => e.target === dialog.current && close()}
       className="mx-auto mt-[12vh] w-full max-w-xl overflow-hidden rounded-xl border border-zinc-700 bg-panel p-0 text-zinc-100 shadow-2xl backdrop:bg-black/60">
-      <input ref={input} value={query} onKeyDown={onKeyDown} onChange={(e) => { setQuery(e.target.value); setActive(0) }}
-        placeholder="Find a service, server or domain, or type an action…" aria-label="Search" role="combobox"
-        aria-expanded aria-controls="palette-results" aria-activedescendant={results[active]?.id}
-        className="w-full border-b border-line bg-transparent px-4 py-3.5 text-base placeholder:text-zinc-500 focus:outline-none" />
-      <ul id="palette-results" role="listbox" className="max-h-[50vh] overflow-y-auto py-2">
-        {results.length === 0 && <li className="px-4 py-6 text-center text-sm text-zinc-500">{data.loaded ? 'Nothing matches.' : 'Loading…'}</li>}
-        {results.map((r, i) => (
-          <li key={r.id} id={r.id} role="option" aria-selected={i === active} onMouseMove={() => setActive(i)} onClick={r.run}
-            className={`flex cursor-pointer items-center justify-between gap-4 px-4 py-2 text-sm ${i === active ? 'bg-hover' : ''}`}>
-            <span className="flex min-w-0 items-center gap-2.5">
-              {r.tone ? <StatusDot tone={r.tone} /> : <span className="size-2" />}
-              <span className="truncate">{r.label}</span>
-            </span>
-            <span className="shrink-0 text-xs text-zinc-500">{r.hint || r.group}</span>
-          </li>
-        ))}
-      </ul>
-      <div className="flex gap-4 border-t border-line px-4 py-2 text-xs text-zinc-500">
-        <span><kbd className="font-sans">↑↓</kbd> move</span><span><kbd className="font-sans">↵</kbd> open</span><span><kbd className="font-sans">esc</kbd> close</span>
-      </div>
+      {pending ? (
+        <div ref={panel} tabIndex={-1} onKeyDown={onPanelKey} className="space-y-3 px-5 py-4 focus:outline-none" aria-live="polite">
+          {pending.phase === 'loading' && <p className="py-4 text-center text-sm text-zinc-500">Loading…</p>}
+          {(pending.phase === 'confirm' || pending.phase === 'running') && pending.step && (
+            <>
+              <h2 className="text-base font-semibold">{pending.step.title}</h2>
+              <p className="text-sm text-zinc-400">{pending.step.body}</p>
+              <div className="flex justify-end gap-2 pt-1">
+                <Button variant="ghost" onClick={() => setPending(null)} disabled={pending.phase === 'running'}>Back</Button>
+                <Button variant={pending.step.danger ? 'danger' : 'accent'} busy={pending.phase === 'running'}
+                  onClick={() => pending.phase === 'confirm' && void confirm(pending.step)}>{pending.step.confirm} ↵</Button>
+              </div>
+            </>
+          )}
+          {pending.phase === 'done' && (
+            <>
+              <p className="flex items-center gap-2.5 text-sm"><StatusDot tone="ok" /> {pending.done.message}</p>
+              <div className="flex justify-end gap-2 pt-1">
+                <Button variant="ghost" onClick={close}>Close</Button>
+                <Button variant="accent" onClick={() => finish(pending.done)}>{pending.done.open ? 'Open ↵' : 'Done ↵'}</Button>
+              </div>
+            </>
+          )}
+          {pending.phase === 'error' && (
+            <>
+              {pending.step && <h2 className="text-base font-semibold">{pending.step.title}</h2>}
+              <ErrorNote>{pending.message}</ErrorNote>
+              <div className="flex justify-end pt-1">
+                <Button onClick={() => setPending(null)}>Back ↵</Button>
+              </div>
+            </>
+          )}
+        </div>
+      ) : (
+        <>
+          <div className="flex items-center gap-2 border-b border-line px-4">
+            {scoped && (
+              <button type="button" onClick={() => { setScope(null); input.current?.focus() }} title="Show everything (Backspace)"
+                className="shrink-0 rounded-md bg-raised px-2 py-0.5 text-xs text-zinc-300 ring-1 ring-line hover:bg-hover">{label(scoped)} ×</button>
+            )}
+            <input ref={input} value={query} onKeyDown={onKeyDown} onChange={(e) => { setQuery(e.target.value); setActive(0) }}
+              placeholder={scoped ? 'Pick an action…' : 'Find a service, server or domain, or type an action…'} aria-label="Search" role="combobox"
+              aria-expanded aria-controls="palette-results" aria-activedescendant={results[active]?.id}
+              className="w-full bg-transparent py-3.5 text-base placeholder:text-zinc-500 focus:outline-none" />
+          </div>
+          <ul id="palette-results" role="listbox" className="max-h-[50vh] overflow-y-auto py-2">
+            {results.length === 0 && <li className="px-4 py-6 text-center text-sm text-zinc-500">{data.loaded ? 'Nothing matches.' : 'Loading…'}</li>}
+            {sections.map((sec, si) => (
+              <li key={si} role="presentation">
+                {sec.title && <div className="px-4 pb-1 pt-2 text-[11px] font-medium uppercase tracking-wide text-zinc-500">{sec.title}</div>}
+                <ul role="presentation">
+                  {sec.items.map((r) => {
+                    const i = index++
+                    return (
+                      <li key={r.id} id={r.id} role="option" aria-selected={i === active} onMouseMove={() => setActive(i)} onClick={() => void choose(r)}
+                        className={`flex cursor-pointer items-center justify-between gap-4 px-4 py-2 text-sm ${i === active ? 'bg-hover' : ''}`}>
+                        <span className="flex min-w-0 items-center gap-2.5">
+                          {r.tone ? <StatusDot tone={r.tone} /> : <span className="size-2" />}
+                          <span className="truncate">{r.label}</span>
+                        </span>
+                        <span className="shrink-0 text-xs text-zinc-500">{r.hint || r.group}</span>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </li>
+            ))}
+          </ul>
+          <div className="flex gap-4 border-t border-line px-4 py-2 text-xs text-zinc-500">
+            <span><kbd className="font-sans">↑↓</kbd> move</span>
+            <span><kbd className="font-sans">↵</kbd> {results[active]?.act ? 'run' : 'open'}</span>
+            {!scope && results[active]?.service && <span><kbd className="font-sans">tab</kbd> actions</span>}
+            {scope && <span><kbd className="font-sans">⌫</kbd> everything</span>}
+            <span><kbd className="font-sans">esc</kbd> close</span>
+          </div>
+        </>
+      )}
     </dialog>
   )
 }

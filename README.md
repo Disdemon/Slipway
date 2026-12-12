@@ -99,7 +99,8 @@ service and domain with live status, a tab per environment, and a button to
 make one. A service's page says why it is unhealthy, and has its deploy and
 build history, build logs, its variables and secrets, and buttons to
 redeploy, build and roll back. Press Ctrl+K (⌘K) to
-jump to anything. Instead of the setup code, `slipd admin create --email
+jump to anything, or to redeploy, build, roll back, back up or diagnose a
+service without leaving the keyboard ([ADR-024](docs/adr/0024-palette-actions.md)). Instead of the setup code, `slipd admin create --email
 you@example.com` makes the account from the server's shell, and `slipd admin
 password` resets a password. Turn on two-factor sign-in in Settings: after
 that, the dashboard and `slip login` ask for a code from an authenticator

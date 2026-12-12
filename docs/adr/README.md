@@ -29,6 +29,7 @@ later record supersedes an earlier one instead.
 | [021](0021-templates.md) | Maintained templates | Accepted |
 | [022](0022-totp.md) | Two-factor sign-in | Accepted |
 | [023](0023-slack-and-email-alerts.md) | Slack and email alerts | Accepted |
+| [024](0024-palette-actions.md) | Actions in the ⌘K palette | Accepted |
 
 ## Template
 
