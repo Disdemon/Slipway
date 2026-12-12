@@ -32,11 +32,6 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
   const [action, setAction] = useState<Action | null>(null)
   const [logOf, setLogOf] = useState<number | null>(null)
   const [diagnoseStart, setDiagnoseStart] = useState<DiagnoseStart | null>(null)
-  // The palette opens an action here with ?do=redeploy or ?do=build.
-  const [requested, setRequested] = useState(() => new URLSearchParams(window.location.search).get('do'))
-  useEffect(() => {
-    if (requested) window.history.replaceState(null, '', window.location.pathname)
-  }, [requested])
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement
@@ -82,11 +77,6 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
       setLogOf(b.number)
       go('deployments')
     },
-  }
-  if (requested && !action) {
-    if (requested === 'redeploy' && s.spec.image) setAction(redeploy)
-    if (requested === 'build' && s.git) setAction(build)
-    setRequested(null)
   }
 
   return shell(
