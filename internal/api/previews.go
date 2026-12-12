@@ -51,6 +51,7 @@ func (s *server) listPreviews(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	previews = reachable(r, previews, func(p state.Preview) string { return p.Project })
 	writeJSON(w, http.StatusOK, map[string]any{"previews": previews})
 }
 

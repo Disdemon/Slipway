@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { api, setUnauthorizedHandler, type User } from './api'
+import { api, can, setUnauthorizedHandler, type User } from './api'
 import { useCluster, worst } from './cluster'
 import { LiveProvider, useLive, useResource } from './live'
 import { Palette } from './Palette'
@@ -12,16 +12,22 @@ import { Settings } from './pages/Settings'
 import { AuditPage } from './pages/Audit'
 import { TwoFactorBanner } from './pages/TwoFactor'
 import { Login, Mark, Setup } from './pages/SignIn'
+import { PasswordGate, TwoFactorGate } from './pages/Members'
+import { MeContext } from './me'
 import { ErrorNote, Icon, StatusDot, type IconName } from './ui'
 
-type Session = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'signedOut'; setup: boolean } | { kind: 'signedIn'; user: User }
+type Session =
+  | { kind: 'loading' }
+  | { kind: 'error'; message: string }
+  | { kind: 'signedOut'; setup: boolean }
+  | { kind: 'signedIn'; user: User; totpSetup?: boolean }
 
 export function App() {
   const [session, setSession] = useState<Session>({ kind: 'loading' })
   const check = useCallback(() => {
     api
       .session()
-      .then((s) => setSession(s.user ? { kind: 'signedIn', user: s.user } : { kind: 'signedOut', setup: s.setup_needed }))
+      .then((s) => setSession(s.user ? { kind: 'signedIn', user: s.user, totpSetup: s.totp_setup_required } : { kind: 'signedOut', setup: s.setup_needed }))
       .catch((e: unknown) => setSession({ kind: 'error', message: e instanceof Error ? e.message : String(e) }))
   }, [])
   useEffect(() => {
@@ -39,23 +45,26 @@ export function App() {
         </main>
       )
     case 'signedOut': {
-      const signedIn = (user: User) => setSession({ kind: 'signedIn', user })
+      // Signing in may lead to a password change or two-factor setup first.
+      const signedIn = () => check()
       return session.setup ? <Setup onSignedIn={signedIn} /> : <Login onSignedIn={signedIn} />
     }
-    case 'signedIn':
+    case 'signedIn': {
+      const signOut = async () => {
+        await api.logout().catch(() => {})
+        navigate('/')
+        setSession({ kind: 'signedOut', setup: false })
+      }
+      if (session.user.must_change_password) return <PasswordGate user={session.user} onDone={check} onSignOut={signOut} />
+      if (session.totpSetup) return <TwoFactorGate onDone={check} onSignOut={signOut} />
       return (
-        <LiveProvider>
-          <Shell
-            user={session.user}
-            onUser={(user) => setSession({ kind: 'signedIn', user })}
-            onSignOut={async () => {
-              await api.logout().catch(() => {})
-              navigate('/')
-              setSession({ kind: 'signedOut', setup: false })
-            }}
-          />
-        </LiveProvider>
+        <MeContext.Provider value={session.user}>
+          <LiveProvider>
+            <Shell user={session.user} onUser={(user) => setSession({ kind: 'signedIn', user })} onSignOut={signOut} />
+          </LiveProvider>
+        </MeContext.Provider>
       )
+    }
   }
 }
 
@@ -77,7 +86,7 @@ function Shell({ user, onUser, onSignOut }: { user: User; onUser: (u: User) => v
       page = <Settings user={user} onUser={onUser} />
       break
     case 'audit':
-      page = <AuditPage />
+      page = can(user, 'admin') ? <AuditPage /> : <div className="p-10 text-zinc-400">Only Admins can read the audit log.</div>
       break
     case 'alerts':
       page = <Alerts />
@@ -159,14 +168,14 @@ function Sidebar({ user, onSignOut, open }: { user: User; onSignOut: () => void;
         {item('/alerts', 'bell', 'Alerts', route.page === 'alerts',
           firing.length > 0 && <span className="rounded-full bg-rose-500/15 px-1.5 text-xs tabular-nums text-rose-300" aria-label={`${firing.length} firing`}>{firing.length}</span>)}
         {item('/settings', 'settings', 'Settings', route.page === 'settings' || route.page === 'audit',
-          update?.available && <span className="rounded-full bg-accent/15 px-1.5 text-xs text-accent-strong" title={`${update.latest?.version} is available`}>Update</span>)}
+          can(user, 'admin') && update?.available && <span className="rounded-full bg-accent/15 px-1.5 text-xs text-accent-strong" title={`${update.latest?.version} is available`}>Update</span>)}
       </nav>
 
       <div className="border-t border-line p-3">
         <div className="flex items-center gap-2.5 rounded-lg px-2 py-1.5">
           <span className="grid size-7 shrink-0 place-items-center rounded-full bg-raised text-xs font-semibold uppercase text-zinc-300">{user.email[0]}</span>
           <div className="min-w-0 flex-1">
-            <div className="truncate text-xs text-zinc-300" title={user.email}>{user.email}</div>
+            <div className="truncate text-xs text-zinc-300" title={`${user.email}, ${user.role}`}>{user.email}</div>
             <div className="flex items-center gap-1.5 text-[11px] text-zinc-500" title={connected ? 'Live updates on' : 'Reconnecting to slipd…'}>
               <span className={`size-1.5 rounded-full ${connected ? 'bg-emerald-400' : 'animate-pulse bg-amber-400'}`} />
               {connected ? 'Live' : 'Reconnecting'}

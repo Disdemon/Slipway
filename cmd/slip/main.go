@@ -60,6 +60,7 @@ Commands:
   metrics [--range 1h] <name>          A service's CPU, memory and network (--node ID for a server)
   alerts                               Firing and recent alerts; rules and channels (slip alerts help)
   audit                                Who changed what, from where; check and export it (slip audit help)
+  members [add|set|password|rm] ...    Your team: roles, projects and two-factor (slip members help)
   upgrade [latest|VERSION|servers]     Upgrade Slipway, with a rollback if it goes wrong (slip upgrade help)
   diagnose [--project P] <name>        Ask the AI why a deploy or build failed
   ai [set|rm]                          Show or set the AI provider and its key
@@ -167,6 +168,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = alertsCommand(c, args[1:], stdout, stderr)
 	case args[0] == "audit":
 		err = auditCommand(c, args[1:], stdout, stderr)
+	case args[0] == "members":
+		err = membersCommand(c, args[1:], stdout, stderr)
 	case args[0] == "upgrade":
 		err = upgradeCommand(c, args[1:], stdout, stderr)
 	case args[0] == "ai":

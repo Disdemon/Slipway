@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/Disdemon/Slipway/internal/controlplane"
+	"github.com/Disdemon/Slipway/internal/state"
 )
 
 // slipway.toml, uploaded source and eject. See
@@ -46,6 +47,10 @@ type EjectRequest struct {
 func (s *server) eject(w http.ResponseWriter, r *http.Request) {
 	var req EjectRequest
 	if !decodeStrict(w, r, &req, 64<<10) {
+		return
+	}
+	if u := principalFrom(r.Context()).User; req.WithSecrets && state.RoleRank(u.Role) < state.RoleRank(state.RoleAdmin) {
+		writeError(w, http.StatusForbidden, "only Admins can read secret values; eject without them")
 		return
 	}
 	out, err := s.cp.Eject(r.Context(), r.PathValue("project"), req.Environment, req.WithSecrets)

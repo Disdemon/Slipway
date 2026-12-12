@@ -6,6 +6,7 @@ import { DatabaseTab } from './Database'
 import { DiagnosisTab, LogsTab, type DiagnoseStart } from './Diagnosis'
 import { ServiceMetricsTab } from './Metrics'
 import { useResource } from '../live'
+import { useCan } from '../me'
 import { navigate, projectPath, servicePath, type PanelTab } from '../router'
 import { Button, Code, Confirm, CopyButton, ErrorNote, Icon, Pill, Status, Tabs, Time, duration, shortCommit, type Tone } from '../ui'
 
@@ -32,6 +33,8 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
   const [action, setAction] = useState<Action | null>(null)
   const [logOf, setLogOf] = useState<number | null>(null)
   const [diagnoseStart, setDiagnoseStart] = useState<DiagnoseStart | null>(null)
+  // Viewers look; Developers and up change things.
+  const deploy = useCan('developer')
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement
@@ -99,13 +102,13 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
-            {s.git && <Button size="sm" variant="accent" onClick={() => setAction(build)}><Icon name="rocket" className="size-3.5" /> Deploy latest</Button>}
-            <Button size="sm" onClick={() => setAction(redeploy)} disabled={!s.spec.image}><Icon name="refresh" className="size-3.5" /> Redeploy</Button>
+            {deploy && s.git && <Button size="sm" variant="accent" onClick={() => setAction(build)}><Icon name="rocket" className="size-3.5" /> Deploy latest</Button>}
+            {deploy && <Button size="sm" onClick={() => setAction(redeploy)} disabled={!s.spec.image}><Icon name="refresh" className="size-3.5" /> Redeploy</Button>}
             <CloseButton onClose={onClose} />
           </div>
         </div>
         <HealthStrip tone={health.tone} label={health.label} detail={health.detail}
-          onDiagnose={health.tone === 'bad' ? () => { setDiagnoseStart({}); go('diagnosis') } : undefined} />
+          onDiagnose={deploy && health.tone === 'bad' ? () => { setDiagnoseStart({}); go('diagnosis') } : undefined} />
         <Tabs className="-mb-px h-10" value={tab} onChange={go} tabs={[
           { id: 'deployments', label: 'Deployments' },
           { id: 'logs', label: 'Logs' },
@@ -128,8 +131,8 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
             )}
             <Section title="Deploys" hint="each change is a health-checked deploy">
               <DeployList deploys={deploys} current={s.deploy.number}
-                onDiagnose={(d) => { setDiagnoseStart({ subject: 'deploy', number: d.number }); go('diagnosis') }}
-                onRollback={(d) => setAction({
+                onDiagnose={deploy ? (d) => { setDiagnoseStart({ subject: 'deploy', number: d.number }); go('diagnosis') } : undefined}
+                onRollback={!deploy ? undefined : (d) => setAction({
                 title: `Roll back to deploy #${d.number}?`,
                 body: <>Slipway deploys the spec of #{d.number} (<Code>{d.spec.image}</Code>) as a new deploy, health-checked like any other.</>,
                 confirm: `Roll back to #${d.number}`,
@@ -139,7 +142,8 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
             </Section>
           </div>
         )}
-        {tab === 'variables' && (
+        {tab === 'variables' && !deploy && <ReadOnlyVariables s={s} />}
+        {tab === 'variables' && deploy && (
           <Variables key={`${s.deploy.number}:${(s.secret_keys ?? []).join(',')}`} service={s} siblings={siblings}
             onSave={async (change) => {
               await api.setEnv(project, env, name, change)
@@ -150,7 +154,7 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
         {tab === 'metrics' && <ServiceMetricsTab s={s} />}
         {tab === 'diagnosis' && <DiagnosisTab s={s} start={diagnoseStart} onStarted={() => setDiagnoseStart(null)} />}
         {tab === 'database' && s.database && <DatabaseTab s={s} onChanged={res.reload} />}
-        {tab === 'settings' && <ServiceSettings s={s} nodeName={node?.hostname} onDelete={() => setAction({
+        {tab === 'settings' && <ServiceSettings s={s} nodeName={node?.hostname} onDelete={!deploy ? undefined : () => setAction({
           title: `Delete ${s.name}?`,
           body: <>Its containers stop and it is removed from {env}. Its volumes stay on the server. Services that refer to it must stop first.</>,
           confirm: `Delete ${s.name}`,
@@ -229,8 +233,8 @@ const deployPill = (d: Deploy, current: number): [Tone | 'accent', string] => {
 function DeployList({ deploys, current, onRollback, onDiagnose }: {
   deploys: Deploy[]
   current: number
-  onRollback: (d: Deploy) => void
-  onDiagnose: (d: Deploy) => void
+  onRollback?: (d: Deploy) => void
+  onDiagnose?: (d: Deploy) => void
 }) {
   if (deploys.length === 0) return <div className="rounded-xl border border-dashed border-line px-4 py-8 text-center text-sm text-zinc-500">No deploys yet.</div>
   return (
@@ -255,10 +259,10 @@ function DeployList({ deploys, current, onRollback, onDiagnose }: {
               {d.finished_at && <div>{duration(d.created_at, d.finished_at)}</div>}
             </div>
             <div className="w-24 shrink-0 text-right">
-              {d.status === 'succeeded' && !active && (
+              {onRollback && d.status === 'succeeded' && !active && (
                 <Button variant="ghost" size="sm" onClick={() => onRollback(d)}><Icon name="undo" className="size-3.5" /> Roll back</Button>
               )}
-              {d.status === 'failed' && (
+              {onDiagnose && d.status === 'failed' && (
                 <Button variant="ghost" size="sm" onClick={() => onDiagnose(d)} title={`Ask the AI why deploy #${d.number} failed`}><Icon name="sparkle" className="size-3.5" /> Diagnose</Button>
               )}
             </div>
@@ -354,6 +358,30 @@ function initialRows(s: Service): VarRow[] {
     .map(([key, value]) => ({ id: id++, key, value, secret: false, stored: false, replace: false, removed: false, orig: true }))
   const secrets = (s.secret_keys ?? []).map((key) => ({ id: id++, key, value: '', secret: true, stored: true, replace: false, removed: false, orig: true }))
   return [...plain, ...secrets]
+}
+
+// ReadOnlyVariables shows a Viewer the variables, and only the names of
+// secrets.
+function ReadOnlyVariables({ s }: { s: Service }) {
+  const env = Object.entries(s.spec.env ?? {}).sort(([a], [b]) => a.localeCompare(b))
+  const secrets = [...(s.secret_keys ?? [])].sort()
+  return (
+    <div className="space-y-3 p-6">
+      <p className="text-sm text-zinc-500">Viewers can read variables but not change them. Secret values stay hidden.</p>
+      {env.length + secrets.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-line px-4 py-8 text-center text-sm text-zinc-500">No variables.</div>
+      ) : (
+        <dl className="divide-y divide-line rounded-xl border border-line font-mono text-xs">
+          {env.map(([k, v]) => (
+            <div key={k} className="grid grid-cols-[minmax(8rem,14rem)_1fr] gap-3 px-4 py-2"><dt className="text-zinc-300">{k}</dt><dd className="break-all text-zinc-400">{v}</dd></div>
+          ))}
+          {secrets.map((k) => (
+            <div key={k} className="grid grid-cols-[minmax(8rem,14rem)_1fr] gap-3 px-4 py-2"><dt className="text-zinc-300">{k}</dt><dd className="text-zinc-600">secret</dd></div>
+          ))}
+        </dl>
+      )}
+    </div>
+  )
 }
 
 function Variables({ service: s, siblings, onSave }: { service: Service; siblings: Service[]; onSave: (c: EnvChange) => Promise<void> }) {
@@ -581,6 +609,12 @@ function BuildWith({ git }: { git: GitSource }) {
 }
 
 function OnPush({ s }: { s: Service }) {
+  // The webhook's secret is for Developers and up.
+  if (!useCan('developer')) return <span className="text-zinc-400">Builds and deploys.</span>
+  return <Webhook s={s} />
+}
+
+function Webhook({ s }: { s: Service }) {
   const wh = useResource(() => api.webhook(s.project, s.environment ?? '', s.name), [s.project, s.environment, s.name])
   const [show, setShow] = useState(false)
   if (!wh.data) return <span className="text-zinc-500">Builds and deploys.</span>
@@ -601,7 +635,7 @@ function OnPush({ s }: { s: Service }) {
   )
 }
 
-function ServiceSettings({ s, nodeName, onDelete }: { s: Service; nodeName?: string; onDelete: () => void }) {
+function ServiceSettings({ s, nodeName, onDelete }: { s: Service; nodeName?: string; onDelete?: () => void }) {
   const row = (k: string, v: ReactNode) => (
     <div key={k} className="grid grid-cols-[9rem_1fr] gap-4 border-b border-line px-4 py-2.5 text-sm last:border-b-0">
       <dt className="text-zinc-500">{k}</dt>
@@ -655,15 +689,17 @@ function ServiceSettings({ s, nodeName, onDelete }: { s: Service; nodeName?: str
           </dl>
         </Section>
       ) : null}
-      <Section title="Danger zone">
-        <div className="flex items-center justify-between gap-4 rounded-xl border border-rose-950 px-4 py-3 text-sm">
-          <div>
-            <div className="font-medium">Delete {s.name}</div>
-            <div className="text-xs text-zinc-500">Stops it and removes it from {s.environment}. Volumes are kept.</div>
+      {onDelete && (
+        <Section title="Danger zone">
+          <div className="flex items-center justify-between gap-4 rounded-xl border border-rose-950 px-4 py-3 text-sm">
+            <div>
+              <div className="font-medium">Delete {s.name}</div>
+              <div className="text-xs text-zinc-500">Stops it and removes it from {s.environment}. Volumes are kept.</div>
+            </div>
+            <Button variant="danger" size="sm" onClick={onDelete}><Icon name="trash" className="size-3.5" /> Delete service</Button>
           </div>
-          <Button variant="danger" size="sm" onClick={onDelete}><Icon name="trash" className="size-3.5" /> Delete service</Button>
-        </div>
-      </Section>
+        </Section>
+      )}
     </div>
   )
 }

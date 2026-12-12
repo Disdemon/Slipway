@@ -48,6 +48,9 @@ func (s *server) events(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// A member limited to some projects hears only of those, and servers.
+	u := principalFrom(r.Context()).User
+	reach := func(e controlplane.Event) bool { return e.Project == "" || u.CanReach(e.Project) }
 	heartbeat := time.NewTicker(eventHeartbeat)
 	defer heartbeat.Stop()
 	for {
@@ -60,6 +63,9 @@ func (s *server) events(w http.ResponseWriter, r *http.Request) {
 			}
 			flusher.Flush()
 		case e := <-sub.C:
+			if !reach(e) {
+				continue
+			}
 			batch := []controlplane.Event{e}
 			seen := map[controlplane.Event]bool{e: true}
 			timer := time.NewTimer(eventCoalesce)
@@ -67,7 +73,7 @@ func (s *server) events(w http.ResponseWriter, r *http.Request) {
 			for {
 				select {
 				case e := <-sub.C:
-					if !seen[e] && len(batch) < 100 {
+					if reach(e) && !seen[e] && len(batch) < 100 {
 						seen[e] = true
 						batch = append(batch, e)
 					}

@@ -9,7 +9,7 @@ import { Button, Card, CopyButton, ErrorNote, Field, Icon, Input, Modal } from '
 
 const nudgeKey = 'slipway.twoFactorNudgeHiddenUntil'
 
-// TwoFactorBanner asks the owner to turn two-factor sign-in on, until they
+// TwoFactorBanner asks the member to turn two-factor sign-in on, until they
 // do or hide it for a fortnight.
 export function TwoFactorBanner({ user }: { user: User }) {
   const [hidden, setHidden] = useState(() => Number(localStorage.getItem(nudgeKey) ?? 0) > Date.now())
@@ -18,7 +18,7 @@ export function TwoFactorBanner({ user }: { user: User }) {
     <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-amber-900/50 bg-amber-950/20 px-4 py-2 text-sm">
       <Icon name="lock" className="size-4 shrink-0 text-amber-300" />
       <span className="min-w-0 flex-1 text-amber-100">
-        Protect this server: turn on two-factor sign-in, so a password alone is not enough to get in.
+        Protect your account: turn on two-factor sign-in, so a password alone is not enough to get in.
       </span>
       <Button size="sm" variant="primary" onClick={() => navigate('/settings#two-factor')}>Set up</Button>
       <Button size="sm" variant="ghost" onClick={() => {
@@ -91,7 +91,9 @@ export function TwoFactorCard({ user, onChange }: { user: User; onChange: (totp:
   )
 }
 
-function SetupDialog({ onClose, onEnabled }: { onClose: () => void; onEnabled: () => void }) {
+// SetupDialog turns two-factor sign-in on. onEnabled runs as soon as it is
+// on; the recovery codes show until onClose.
+export function SetupDialog({ onClose, onEnabled }: { onClose: () => void; onEnabled: () => void }) {
   const secret = useResource<TOTPSetup>(() => api.totpSetup(), [])
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)

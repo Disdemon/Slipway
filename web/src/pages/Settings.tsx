@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { api, type Token, type User } from '../api'
+import { api, can, roleTitle, type Token, type User } from '../api'
 import { useResource } from '../live'
 import { Button, Card, Code, Confirm, Empty, ErrorNote, Time } from '../ui'
 import { BackupStorageCard } from './Database'
@@ -10,6 +10,7 @@ import { UpgradeCard } from './Upgrade'
 import { EmailCard } from './Alerts'
 import { GitHubCard } from './GitHub'
 import { TwoFactorCard } from './TwoFactor'
+import { ChangePasswordForm, MembersCard } from './Members'
 
 export function Settings({ user, onUser }: { user: User; onUser: (u: User) => void }) {
   const tokens = useResource(api.tokens, [])
@@ -17,6 +18,9 @@ export function Settings({ user, onUser }: { user: User; onUser: (u: User) => vo
   const [created, setCreated] = useState<{ name: string; token: string } | null>(null)
   const [error, setError] = useState('')
   const [revoke, setRevoke] = useState<Token | null>(null)
+  const [changing, setChanging] = useState(false)
+  const [changed, setChanged] = useState(false)
+  const admin = can(user, 'admin')
 
   const create = async (e: FormEvent) => {
     e.preventDefault()
@@ -37,19 +41,39 @@ export function Settings({ user, onUser }: { user: User; onUser: (u: User) => vo
       <Card title="Account">
         <dl className="divide-y divide-line text-sm">
           <div className="grid grid-cols-[8rem_1fr] px-5 py-2.5"><dt className="text-zinc-500">Email</dt><dd>{user.email}</dd></div>
-          <div className="grid grid-cols-[8rem_1fr] px-5 py-2.5"><dt className="text-zinc-500">Role</dt><dd>{user.role}</dd></div>
-          <div className="grid grid-cols-[8rem_1fr] px-5 py-2.5"><dt className="text-zinc-500">Password</dt><dd className="text-zinc-400">Change it on the server: <Code>slipd admin password --email {user.email}</Code></dd></div>
+          <div className="grid grid-cols-[8rem_1fr] px-5 py-2.5"><dt className="text-zinc-500">Role</dt><dd>{roleTitle(user.role)}</dd></div>
+          {user.all_projects === false && !admin && (
+            <div className="grid grid-cols-[8rem_1fr] px-5 py-2.5"><dt className="text-zinc-500">Projects</dt><dd>{user.projects?.join(', ')}</dd></div>
+          )}
+          <div className="grid grid-cols-[8rem_1fr] px-5 py-2.5">
+            <dt className="text-zinc-500">Password</dt>
+            <dd className="space-y-3">
+              {changing ? (
+                <ChangePasswordForm onChanged={(u) => { onUser(u); setChanging(false); setChanged(true) }} />
+              ) : (
+                <div className="flex flex-wrap items-center gap-3">
+                  <Button size="sm" onClick={() => { setChanging(true); setChanged(false) }}>Change password</Button>
+                  {changed && <span className="text-xs text-zinc-400">Changed. Your other sessions ended and your API tokens were revoked.</span>}
+                </div>
+              )}
+            </dd>
+          </div>
         </dl>
       </Card>
 
-      <UpgradeCard />
+      {admin && <UpgradeCard />}
       <TwoFactorCard user={user} onChange={(totp) => onUser({ ...user, totp })} />
-      <GitHubCard />
-      <BackupStorageCard />
-      <ControlPlaneBackupCard />
-      <EmailCard />
-      <AICard />
-      <AuditCard />
+      {admin && (
+        <>
+          <MembersCard user={user} />
+          <GitHubCard />
+          <BackupStorageCard />
+          <ControlPlaneBackupCard />
+          <EmailCard />
+          <AICard />
+          <AuditCard />
+        </>
+      )}
 
       <Card title="API tokens">
         <div className="space-y-3 border-b border-line px-5 py-4">

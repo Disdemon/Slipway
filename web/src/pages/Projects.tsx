@@ -1,12 +1,16 @@
 import { useState, type FormEvent } from 'react'
-import { api, PRODUCTION, type Node, type Project, type Service } from '../api'
+import { api, can, PRODUCTION, type Node, type Project, type Service } from '../api'
 import { healthOf, kindOf, plural, useCluster, worst } from '../cluster'
 import { Link, navigate, projectPath } from '../router'
 import { Button, ErrorNote, Field, Icon, Input, Modal, Pill, Status, StatusDot, Time } from '../ui'
+import { useMe } from '../me'
 
 export function Projects() {
   const { data, error } = useCluster()
   const [creating, setCreating] = useState(false)
+  // Developers who reach every project, and Admins, make new ones.
+  const me = useMe()
+  const create = !!me && can(me, 'developer') && (can(me, 'admin') || me.all_projects !== false)
   if (error && !data) return <div className="p-10"><ErrorNote>{error}</ErrorNote></div>
   if (!data) return <div className="p-10 text-sm text-zinc-500">Loading…</div>
   const { services, nodes, projects } = data
@@ -28,17 +32,19 @@ export function Projects() {
             <Link to="/servers" className="hover:text-zinc-100">{nodes.filter((n) => n.connected).length} of {plural(nodes.length, 'server')} connected</Link>
           </div>
         </div>
-        <Button variant="accent" onClick={() => setCreating(true)}><Icon name="plus" /> New project</Button>
+        {create && <Button variant="accent" onClick={() => setCreating(true)}><Icon name="plus" /> New project</Button>}
       </div>
 
       <div className="mt-8 grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
         {projects.map((p) => (
           <ProjectCard key={p.id} project={p} services={services.filter((s) => s.project === p.name)} nodes={nodes} />
         ))}
-        <button type="button" onClick={() => setCreating(true)}
-          className="flex min-h-56 flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-line-strong text-sm text-zinc-500 transition-colors hover:border-accent/60 hover:text-zinc-200">
-          <Icon name="plus" className="size-5" /> New project
-        </button>
+        {create && (
+          <button type="button" onClick={() => setCreating(true)}
+            className="flex min-h-56 flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-line-strong text-sm text-zinc-500 transition-colors hover:border-accent/60 hover:text-zinc-200">
+            <Icon name="plus" className="size-5" /> New project
+          </button>
+        )}
       </div>
       {creating && <NewProject onClose={() => setCreating(false)} />}
     </div>

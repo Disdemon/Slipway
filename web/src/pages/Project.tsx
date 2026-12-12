@@ -9,6 +9,7 @@ import { ServicePanel } from './ServicePanel'
 import { AuditLog } from './Audit'
 import { CreateStack, ExportEnvironment, StackList } from './Stacks'
 import { TemplateGallery } from './Templates'
+import { useCan } from '../me'
 
 type ProjectRoute = Extract<Route, { page: 'project' }>
 
@@ -17,6 +18,8 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
   const [creating, setCreating] = useState<'image' | 'git' | 'database' | 'compose' | 'template' | null>(null)
   const [newEnv, setNewEnv] = useState(false)
   const [exporting, setExporting] = useState(false)
+  const deploy = useCan('developer')
+  const admin = useCan('admin')
   const { project: name, env } = route
 
   if (error && !data) return <div className="p-10"><ErrorNote>{error}</ErrorNote></div>
@@ -43,9 +46,9 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
         <EnvSwitcher project={project} current={env} services={data.services} nodes={data.nodes} onNew={() => setNewEnv(true)} />
         <Tabs className="ml-4 hidden h-full sm:flex" value={route.tab}
           onChange={(t) => navigate(projectPath(name, env, t === 'canvas' ? '' : '/' + t))}
-          tabs={[{ id: 'canvas', label: 'Architecture' }, { id: 'activity', label: 'Activity' }, { id: 'settings', label: 'Settings' }]} />
+          tabs={[{ id: 'canvas', label: 'Architecture' }, ...(admin ? [{ id: 'activity' as const, label: 'Activity' }] : []), { id: 'settings', label: 'Settings' }]} />
         <div className="ml-auto flex items-center gap-2">
-          {environment && (
+          {deploy && environment && (
             <Menu align="right" button={() => <Button variant="accent"><Icon name="plus" /> Create</Button>}>
               {(close) => (
                 <>
@@ -90,7 +93,7 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
         <div className="p-10 text-zinc-400">
           {project.name} has no environment {env}. <Link to={projectPath(name)} className="text-zinc-100 underline">Go to production</Link>.
         </div>
-      ) : route.tab === 'activity' ? (
+      ) : route.tab === 'activity' && admin ? (
         <div className="min-h-0 flex-1 overflow-y-auto">
           <div className="mx-auto max-w-6xl px-8 py-8"><AuditLog project={name} /></div>
         </div>
@@ -236,6 +239,7 @@ function Canvas({ project: p, env, services, nodes, selected, onCreate }: {
   selected?: string
   onCreate: (kind: 'image' | 'git' | 'database' | 'compose' | 'template') => void
 }) {
+  const deploy = useCan('developer')
   const { positions, move } = useLayout(`${p.name}/${env.name}`, services)
   const drag = useRef<{ name: string; start: Pos; from: Pos; moved: boolean } | null>(null)
   const byName = new Map(services.map((s) => [s.name, s]))
@@ -273,7 +277,8 @@ function Canvas({ project: p, env, services, nodes, selected, onCreate }: {
         <div className="flex h-full items-center justify-center p-6">
           <div className="pop-in w-full max-w-md rounded-2xl border border-line bg-panel/90 p-8 text-center shadow-2xl shadow-black/50 backdrop-blur">
             <div className="mx-auto grid size-12 place-items-center rounded-xl bg-accent/10 text-accent-strong ring-1 ring-accent/30"><Icon name="rocket" className="size-6" /></div>
-            <h2 className="mt-4 text-lg font-semibold">Deploy something to {env.name}</h2>
+            <h2 className="mt-4 text-lg font-semibold">{deploy ? `Deploy something to ${env.name}` : `Nothing runs in ${env.name} yet`}</h2>
+            {deploy && <>
             <p className="mt-1 text-sm text-zinc-400">Start from a repository, with or without a Dockerfile, any image, a database, or a ready-made app.</p>
             <div className="mt-6 flex justify-center gap-2">
               <Button variant="accent" onClick={() => onCreate('git')}><Icon name="git" /> Git repository</Button>
@@ -288,6 +293,7 @@ function Canvas({ project: p, env, services, nodes, selected, onCreate }: {
                 Or a Compose file
               </button>
             </div>
+            </>}
           </div>
         </div>
       ) : (
@@ -371,6 +377,7 @@ function ServiceCard({ service: s, node, pos, selected, ...handlers }: {
 function PreviewBanner({ project, env }: { project: string; env: Environment }) {
   const p = env.preview!
   const [remove, setRemove] = useState(false)
+  const deploy = useCan('developer')
   return (
     <div className="sticky left-0 top-0 z-10 p-4">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-accent/40 bg-panel/90 px-4 py-3 text-sm shadow-xl shadow-black/40 backdrop-blur">
@@ -384,7 +391,7 @@ function PreviewBanner({ project, env }: { project: string; env: Environment }) 
             <span className="font-mono">{p.branch}@{shortCommit(p.commit)}</span>{p.author && <> by {p.author}</>} · without production's secrets · removed <Time iso={p.expires_at} /> unless pushed to
           </div>
         </div>
-        <Button size="sm" variant="ghost" className="ml-auto" onClick={() => setRemove(true)}>Remove preview</Button>
+        {deploy && <Button size="sm" variant="ghost" className="ml-auto" onClick={() => setRemove(true)}>Remove preview</Button>}
       </div>
       {remove && (
         <Confirm title={`Remove preview ${env.name}?`} danger confirm="Remove preview"
@@ -576,6 +583,8 @@ function ProjectSettings({ project: p, env, services, nodes, onNewEnv }: {
 }) {
   const [removeEnv, setRemoveEnv] = useState<Environment | null>(null)
   const [removeProject, setRemoveProject] = useState(false)
+  const deploy = useCan('developer')
+  const admin = useCan('admin')
   const mine = services.filter((s) => s.project === p.name)
   // Lasting environments first, then previews.
   const envs = [...(p.environments ?? []).filter((e) => !e.preview), ...(p.environments ?? []).filter((e) => e.preview)]
@@ -589,7 +598,7 @@ function ProjectSettings({ project: p, env, services, nodes, onNewEnv }: {
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto max-w-3xl space-y-6 px-8 py-10">
-        <Card title="Environments" actions={<Button size="sm" onClick={onNewEnv}><Icon name="plus" className="size-3.5" /> New environment</Button>}>
+        <Card title="Environments" actions={deploy && <Button size="sm" onClick={onNewEnv}><Icon name="plus" className="size-3.5" /> New environment</Button>}>
           <ul className="divide-y divide-line">
             {envs.map((e) => {
               const list = mine.filter((s) => s.environment === e.name)
@@ -601,7 +610,7 @@ function ProjectSettings({ project: p, env, services, nodes, onNewEnv }: {
                   {e.preview && <Pill tone="accent"><Icon name="pr" className="size-3" />#{e.preview.pr}</Pill>}
                   {e.name === env && <span className="text-xs text-zinc-500">you are here</span>}
                   <span className="ml-auto text-xs text-zinc-500">{plural(list.length, 'service')} · <Time iso={e.created_at} /></span>
-                  {e.name !== PRODUCTION && <Button size="sm" variant="ghost" onClick={() => setRemoveEnv(e)}>Remove</Button>}
+                  {deploy && e.name !== PRODUCTION && <Button size="sm" variant="ghost" onClick={() => setRemoveEnv(e)}>Remove</Button>}
                 </li>
               )
             })}
@@ -641,15 +650,17 @@ function ProjectSettings({ project: p, env, services, nodes, onNewEnv }: {
           </div>
         </Card>
 
-        <Card title="Danger zone" className="border-rose-950">
-          <div className="flex flex-wrap items-center justify-between gap-4 px-5 py-4 text-sm">
-            <div>
-              <div className="font-medium">Delete {p.name}</div>
-              <div className="text-zinc-500">Only a project without services can be deleted.</div>
+        {admin && (
+          <Card title="Danger zone" className="border-rose-950">
+            <div className="flex flex-wrap items-center justify-between gap-4 px-5 py-4 text-sm">
+              <div>
+                <div className="font-medium">Delete {p.name}</div>
+                <div className="text-zinc-500">Only a project without services can be deleted.</div>
+              </div>
+              <Button variant="danger" disabled={mine.length > 0} onClick={() => setRemoveProject(true)}><Icon name="trash" /> Delete project</Button>
             </div>
-            <Button variant="danger" disabled={mine.length > 0} onClick={() => setRemoveProject(true)}><Icon name="trash" /> Delete project</Button>
-          </div>
-        </Card>
+          </Card>
+        )}
       </div>
 
       {removeEnv && (

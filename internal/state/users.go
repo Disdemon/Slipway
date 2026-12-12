@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -11,8 +12,33 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-// RoleOwner can do everything. It is the only role for now (ADR-008).
-const RoleOwner = "owner"
+// Roles, from most to least (ADR-031). There is one Owner.
+const (
+	// RoleOwner can do everything, and only the Owner can change an Admin.
+	RoleOwner = "owner"
+	// RoleAdmin runs the place: servers, members, settings, the audit log.
+	RoleAdmin = "admin"
+	// RoleDeveloper ships apps in the projects they can reach.
+	RoleDeveloper = "developer"
+	// RoleViewer can look but not change anything.
+	RoleViewer = "viewer"
+)
+
+// RoleRank orders the roles: a role can do everything one of lower rank
+// can. An unknown role is 0.
+func RoleRank(role string) int {
+	switch role {
+	case RoleOwner:
+		return 4
+	case RoleAdmin:
+		return 3
+	case RoleDeveloper:
+		return 2
+	case RoleViewer:
+		return 1
+	}
+	return 0
+}
 
 // User is a person who signs in to the Control Center.
 type User struct {
@@ -25,6 +51,26 @@ type User struct {
 	// TOTP reports two-factor sign-in on: TOTPSecret is set.
 	TOTP       bool   `json:"totp"`
 	TOTPSecret []byte `json:"-"`
+	// MustChangePassword is set by a temporary password from an Admin:
+	// until it is changed, the member can do nothing else.
+	MustChangePassword bool `json:"must_change_password"`
+	// AllProjects is false when a Developer or Viewer can reach only
+	// Projects. Owners and Admins reach every project.
+	AllProjects bool     `json:"all_projects"`
+	Projects    []string `json:"projects"`
+	// LastSeenAt is the member's last use of a session or token, filled in
+	// only by ListUsers.
+	LastSeenAt *time.Time `json:"last_seen_at,omitempty"`
+}
+
+// CanReach reports whether the user can see a project.
+func (u User) CanReach(project string) bool {
+	return u.AllProjects || RoleRank(u.Role) >= RoleRank(RoleAdmin) || slices.Contains(u.Projects, project)
+}
+
+// Limited reports whether the user reaches only some projects.
+func (u User) Limited() bool {
+	return !u.AllProjects && RoleRank(u.Role) < RoleRank(RoleAdmin)
 }
 
 // Session is a signed-in browser.
@@ -65,11 +111,15 @@ func NormalizeEmail(email string) (string, error) {
 	return email, nil
 }
 
-const userCols = "id, email, role, created_at, password_hash, totp_secret"
+const userCols = "users.id, users.email, users.role, users.created_at, users.password_hash, users.totp_secret, " +
+	"users.must_change_password, users.all_projects, " +
+	"ARRAY(SELECT p.name FROM member_projects mp JOIN projects p ON p.id = mp.project_id WHERE mp.user_id = users.id ORDER BY p.name)"
 
-func (s *PostgresStore) scanUser(row pgx.Row) (User, error) {
+// scanUser scans userCols, then any extra columns into extra.
+func (s *PostgresStore) scanUser(row pgx.Row, extra ...any) (User, error) {
 	var u User
-	err := row.Scan(&u.ID, &u.Email, &u.Role, &u.CreatedAt, &u.PasswordHash, &u.TOTPSecret)
+	err := row.Scan(append([]any{&u.ID, &u.Email, &u.Role, &u.CreatedAt, &u.PasswordHash, &u.TOTPSecret,
+		&u.MustChangePassword, &u.AllProjects, &u.Projects}, extra...)...)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return User{}, ErrNotFound
 	}
@@ -97,6 +147,12 @@ func (s *PostgresStore) CreateUser(ctx context.Context, u User, onlyFirst bool) 
 	if u.Role == "" {
 		u.Role = RoleOwner
 	}
+	if RoleRank(u.Role) == 0 {
+		return User{}, fmt.Errorf("%w: %q is not a role; use admin, developer or viewer", ErrInvalid, u.Role)
+	}
+	if RoleRank(u.Role) >= RoleRank(RoleAdmin) {
+		u.AllProjects = true
+	}
 	if u.ID == "" {
 		u.ID = "usr_" + randomHex(8)
 	}
@@ -115,12 +171,20 @@ func (s *PostgresStore) CreateUser(ctx context.Context, u User, onlyFirst bool) 
 				return fmt.Errorf("%w: the server already has an account", ErrConflict)
 			}
 		}
-		_, err := tx.Exec(ctx, "INSERT INTO users (id, email, password_hash, role, created_at) VALUES ($1, $2, $3, $4, $5)",
-			u.ID, u.Email, u.PasswordHash, u.Role, u.CreatedAt)
+		_, err := tx.Exec(ctx, "INSERT INTO users (id, email, password_hash, role, created_at, must_change_password, all_projects) "+
+			"VALUES ($1, $2, $3, $4, $5, $6, $7)",
+			u.ID, u.Email, u.PasswordHash, u.Role, u.CreatedAt, u.MustChangePassword, u.AllProjects)
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			if pgErr.ConstraintName == "users_one_owner" {
+				return fmt.Errorf("%w: there is already an owner", ErrConflict)
+			}
 			return fmt.Errorf("%w: %s already has an account", ErrConflict, u.Email)
 		}
+		if err != nil {
+			return err
+		}
+		u.Projects, err = setMemberProjects(ctx, tx, u.ID, u.AllProjects, u.Projects)
 		return err
 	})
 	return u, err
@@ -137,7 +201,8 @@ func (s *PostgresStore) SetPassword(ctx context.Context, email, hash string) (Us
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var err error
 		u, err = s.scanUser(tx.QueryRow(ctx,
-			"UPDATE users SET password_hash = $2 WHERE lower(email) = lower($1) RETURNING "+userCols, strings.TrimSpace(email), hash))
+			"UPDATE users SET password_hash = $2, must_change_password = false WHERE lower(email) = lower($1) RETURNING "+userCols,
+			strings.TrimSpace(email), hash))
 		if err != nil {
 			return err
 		}
@@ -165,20 +230,11 @@ func (s *PostgresStore) CreateSession(ctx context.Context, sess Session) error {
 // SessionUser implements Store.
 func (s *PostgresStore) SessionUser(ctx context.Context, id []byte, now time.Time, idle time.Duration) (User, Session, error) {
 	sess := Session{ID: id}
-	var u User
-	err := s.pool.QueryRow(ctx, "SELECT u.id, u.email, u.role, u.created_at, u.password_hash, u.totp_secret, "+
+	u, err := s.scanUser(s.pool.QueryRow(ctx, "SELECT "+userCols+", "+
 		"s.user_id, s.created_at, s.last_seen_at, s.expires_at, s.user_agent, s.address "+
-		"FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = $1", id).
-		Scan(&u.ID, &u.Email, &u.Role, &u.CreatedAt, &u.PasswordHash, &u.TOTPSecret,
-			&sess.UserID, &sess.CreatedAt, &sess.LastSeenAt, &sess.ExpiresAt, &sess.UserAgent, &sess.Address)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return User{}, Session{}, ErrNotFound
-	}
+		"FROM sessions s JOIN users ON users.id = s.user_id WHERE s.id = $1", id),
+		&sess.UserID, &sess.CreatedAt, &sess.LastSeenAt, &sess.ExpiresAt, &sess.UserAgent, &sess.Address)
 	if err != nil {
-		return User{}, Session{}, err
-	}
-	u.TOTP = u.TOTPSecret != nil
-	if u.TOTPSecret, err = s.keys.openBytes(settingsScope, labelTOTPSecret, u.TOTPSecret); err != nil {
 		return User{}, Session{}, err
 	}
 	if !now.Before(sess.ExpiresAt) || !now.Before(sess.LastSeenAt.Add(idle)) {

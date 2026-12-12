@@ -1,7 +1,32 @@
 // Types and calls for the slipd API (docs/adr). Every call is same-origin;
 // changes carry X-Slipway-Request, which slipd requires with a session.
 
-export type User = { id: string; email: string; role: string; created_at: string; totp?: boolean }
+// Role is what a member may do, most first (ADR-031).
+export type Role = 'owner' | 'admin' | 'developer' | 'viewer'
+export type User = {
+  id: string
+  email: string
+  role: Role
+  created_at: string
+  totp?: boolean
+  // must_change_password: an Admin's temporary password, to change first.
+  must_change_password?: boolean
+  // all_projects is false when a Developer or Viewer reaches only projects.
+  all_projects?: boolean
+  projects?: string[]
+  last_seen_at?: string | null
+}
+
+const rank: Record<Role, number> = { viewer: 1, developer: 2, admin: 3, owner: 4 }
+
+// can reports whether a member's role is at least role.
+export const can = (u: Pick<User, 'role'>, role: Role) => (rank[u.role] ?? 0) >= rank[role]
+
+export const roleTitle = (r: Role) => r[0].toUpperCase() + r.slice(1)
+
+// TeamSettings are the rules for every member.
+export type TeamSettings = { require_totp: boolean; updated_at?: string }
+export type NewMember = { email: string; password: string; role: Role; all_projects: boolean; projects: string[] }
 
 // TOTPSetup is a secret to add to an authenticator app (ADR-022); qr is an
 // SVG of its otpauth:// link.
@@ -176,7 +201,9 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   if (res.status === 204) return undefined as T
   const data = await res.json().catch(() => ({}))
   if (!res.ok) {
-    if (res.status === 401 && !path.startsWith('/api/v1/auth/')) onUnauthorized()
+    // A 403 with a gate means a password change or two-factor setup must
+    // come first; looking at the session again shows that screen.
+    if ((res.status === 401 && !path.startsWith('/api/v1/auth/')) || (res.status === 403 && data.gate)) onUnauthorized()
     throw new APIError(data.error ?? `slipd answered ${res.status}`, res.status, data.totp_required === true)
   }
   return data as T
@@ -520,7 +547,7 @@ export const auditExportURL = (f: AuditFilter, format: 'csv' | 'json') =>
   withQuery('/api/v1/audit/export', auditQuery({ ...f, before: undefined, limit: undefined }, { format }))
 
 export const api = {
-  session: async (): Promise<{ user?: User; setup_needed: boolean }> => {
+  session: async (): Promise<{ user?: User; setup_needed: boolean; totp_setup_required?: boolean }> => {
     const res = await fetch('/api/v1/auth/session', { credentials: 'same-origin' })
     return res.json()
   },
@@ -536,6 +563,18 @@ export const api = {
   setup: (code: string, email: string, password: string) =>
     call<{ user: User }>('POST', '/api/v1/auth/setup', { code, email, password }),
   logout: () => call<void>('POST', '/api/v1/auth/logout'),
+  changePassword: (current: string, password: string) =>
+    call<{ user: User; totp_setup_required?: boolean }>('POST', '/api/v1/auth/password', { current, password }),
+  members: () => call<{ members: User[] }>('GET', '/api/v1/members').then((r) => r.members),
+  addMember: (m: NewMember) => call<User>('POST', '/api/v1/members', m),
+  updateMember: (id: string, m: { role: Role; all_projects: boolean; projects: string[] }) =>
+    call<User>('PUT', `/api/v1/members/${encodeURIComponent(id)}`, m),
+  resetMemberPassword: (id: string, password: string) =>
+    call<User>('POST', `/api/v1/members/${encodeURIComponent(id)}/password`, { password }),
+  resetMemberTOTP: (id: string) => call<void>('DELETE', `/api/v1/members/${encodeURIComponent(id)}/totp`),
+  removeMember: (id: string) => call<void>('DELETE', `/api/v1/members/${encodeURIComponent(id)}`),
+  team: () => call<TeamSettings>('GET', '/api/v1/team'),
+  setTeam: (t: { require_totp: boolean }) => call<TeamSettings>('PUT', '/api/v1/team', t),
 
   nodes: () => call<{ nodes: Node[] }>('GET', '/api/v1/nodes').then((r) => r.nodes),
   pruneNode: (id: string) => call<Cleanup>('POST', `/api/v1/nodes/${encodeURIComponent(id)}/prune`),

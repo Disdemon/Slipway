@@ -66,6 +66,14 @@ one shows. See it in Settings → Audit log, on each project's Activity tab, or
 with `slip audit` (and `slip audit verify`, `slip audit export`). See
 [ADR-028](docs/adr/0028-audit-log.md).
 
+Add your team in Settings → Members or with `slip members add`. Each member is
+an Admin (runs servers, members and settings), a Developer (ships apps) or a
+Viewer (looks), and an Admin can limit a Developer or Viewer to some projects.
+Members start with a temporary password they change at first sign-in.
+Developers can set secrets but not read them back, and one switch makes
+two-factor sign-in required for everyone. See
+[ADR-031](docs/adr/0031-teams-and-roles.md).
+
 Slipway upgrades itself from Settings → Slipway version, `slip upgrade latest`,
 or `sudo slipd upgrade` on the server. slipd saves its database first; if the
 new version is not healthy, the old one comes back on its database as it was.

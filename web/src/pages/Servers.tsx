@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { api, type Node } from '../api'
 import { useCluster, healthOf, kindOf } from '../cluster'
 import { NodeMetrics } from './Metrics'
+import { useCan } from '../me'
 import { Link, label, servicePath } from '../router'
 import { Button, Code, CopyButton, ErrorNote, Icon, Pill, Status, StatusDot, Time } from '../ui'
 
@@ -15,6 +16,7 @@ const triggers = { daily: 'daily', disk: 'disk over 80%', request: 'on request' 
 
 // Cleanup shows a server's last image cleanup, and starts one (ADR-025).
 function Cleanup({ n }: { n: Node }) {
+  const admin = useCan('admin')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const c = n.last_cleanup
@@ -43,9 +45,11 @@ function Cleanup({ n }: { n: Node }) {
             </>
           ) : <span className="text-zinc-400">Cleaned up daily, and when the disk passes 80%</span>}
         </span>
-        <Button size="sm" busy={busy} disabled={!n.connected} onClick={run} title={n.connected ? 'Delete the images no service needs now' : 'The server is not connected'}>
-          <Icon name="disk" className="size-3.5" /> Clean up now
-        </Button>
+        {admin && (
+          <Button size="sm" busy={busy} disabled={!n.connected} onClick={run} title={n.connected ? 'Delete the images no service needs now' : 'The server is not connected'}>
+            <Icon name="disk" className="size-3.5" /> Clean up now
+          </Button>
+        )}
       </dd>
       {(error || c?.error) && <div className="mt-2"><ErrorNote>{error || (failed ? c?.error : `Some images could not be deleted: ${c?.error}`)}</ErrorNote></div>}
     </div>
@@ -55,6 +59,7 @@ function Cleanup({ n }: { n: Node }) {
 export function Servers() {
   const { data, error } = useCluster()
   const [charts, setCharts] = useState<Record<string, boolean>>({})
+  const admin = useCan('admin')
   if (error && !data) return <div className="p-10"><ErrorNote>{error}</ErrorNote></div>
   if (!data) return <div className="p-10 text-sm text-zinc-500">Loading…</div>
   const { nodes, services } = data
@@ -122,13 +127,13 @@ export function Servers() {
             </section>
           )
         })}
-        <section className="flex flex-col justify-center gap-3 rounded-2xl border border-dashed border-line-strong p-6 text-sm text-zinc-400">
+        {admin && <section className="flex flex-col justify-center gap-3 rounded-2xl border border-dashed border-line-strong p-6 text-sm text-zinc-400">
           <div className="flex items-center gap-2 font-medium text-zinc-200"><Icon name="plus" /> Add a server</div>
           <p>Make a join token, then run the command it prints on the new server. It dials out to slipd, so it needs no open ports.</p>
           <div className="flex items-center gap-1 self-start rounded-lg border border-line bg-canvas py-1 pl-3 pr-1 font-mono text-xs text-zinc-300">
             slip token create <CopyButton text="slip token create" />
           </div>
-        </section>
+        </section>}
       </div>
     </div>
   )
