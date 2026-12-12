@@ -44,6 +44,12 @@ var (
 	agentUpgradePoll    = time.Second
 )
 
+// AgentReconnectGrace is how long after slipd starts a rollout waits for
+// servers that are not connected: their agents lost slipd when it restarted
+// on the new version and come back on their own within seconds. A server
+// still away after it is skipped as offline. Tests shorten it.
+var AgentReconnectGrace = 90 * time.Second
+
 // upgrades is what slipd keeps in memory about upgrades.
 type upgrades struct {
 	cfg      UpgradeConfig
@@ -377,6 +383,20 @@ func (cp *ControlPlane) rollout(ctx context.Context, st *upgrade.Status) {
 		stop(upgrade.StateServersStopped, err.Error())
 		return
 	}
+	if away := behindOffline(nodes); len(away) > 0 && cp.now().Before(cp.started.Add(AgentReconnectGrace)) {
+		mu.Lock()
+		st.Step = fmt.Sprintf("Waiting for %d %s to connect again", len(away), plural(len(away), "server", "servers"))
+		mu.Unlock()
+		save()
+		if !cp.awaitReconnect(ctx, away, cp.started.Add(AgentReconnectGrace)) {
+			stop(upgrade.StateServersStopped, "slipd stopped while it waited for the servers to connect again")
+			return
+		}
+		if nodes, err = cp.ListNodes(ctx); err != nil {
+			stop(upgrade.StateServersStopped, err.Error())
+			return
+		}
+	}
 	// This server last: its edge proxy serves the dashboard.
 	slices.SortStableFunc(nodes, func(a, b NodeStatus) int {
 		al, bl := a.Hostname == u.hostname, b.Hostname == u.hostname
@@ -471,6 +491,44 @@ func (cp *ControlPlane) rollout(ctx context.Context, st *upgrade.Status) {
 		}
 	}
 	stop(upgrade.StateDone, "")
+}
+
+// behindOffline returns the nodes that run another agent than slipd's and
+// are not connected.
+func behindOffline(nodes []NodeStatus) []string {
+	var ids []string
+	for _, n := range nodes {
+		if !n.Connected && n.AgentVersion != version.Version {
+			ids = append(ids, n.ID)
+		}
+	}
+	return ids
+}
+
+// awaitReconnect waits until every node is connected or the deadline
+// passes. It returns false if ctx ends first.
+func (cp *ControlPlane) awaitReconnect(ctx context.Context, ids []string, deadline time.Time) bool {
+	for {
+		ids = slices.DeleteFunc(ids, func(id string) bool {
+			connected, _ := cp.hub.status(id)
+			return connected
+		})
+		if len(ids) == 0 || !cp.now().Before(deadline) {
+			return true
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(agentUpgradePoll):
+		}
+	}
+}
+
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return many
 }
 
 func cmpStr(a, b string) string {

@@ -66,7 +66,11 @@ as many workloads as before. Then it tells the agent to keep the new one,
 which stops the timer. If the agent does not come back, slipd tells it to
 roll back now; if slipd cannot reach it, the timer does it anyway. The
 rollout stops at the first server that rolls back, and the servers after
-it stay on their version. A server that is offline, runs an agent too old
+it stay on their version. The agents lose slipd while it restarts on the
+new version: within two minutes of losing a connection that worked, an
+agent tries again at least every 5 seconds, and a rollout in the 90 seconds
+after slipd starts first waits for servers that are not connected yet. A
+server still away after that, or one that runs an agent too old
 to upgrade itself, or does not run the agent under systemd is skipped and
 says so; such a server takes `install.sh` again. `slip upgrade servers` and
 the dashboard start a rollout on its own, for servers left behind.

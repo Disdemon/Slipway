@@ -30,6 +30,12 @@ const (
 
 	minBackoff = time.Second
 	maxBackoff = time.Minute
+	// For fastRetryFor after losing a connection that worked, the agent
+	// waits at most fastBackoff between tries: slipd restarting, as it does
+	// when it upgrades itself, is back within seconds, and the upgrade then
+	// waits for the servers to connect again.
+	fastRetryFor = 2 * time.Minute
+	fastBackoff  = 5 * time.Second
 )
 
 // ErrRejected is returned by Run when the control plane no longer accepts
@@ -134,6 +140,7 @@ func signal(ch chan struct{}) {
 // when ctx is done, and ErrRejected if the control plane refuses the node.
 func (a *Agent) Run(ctx context.Context) error {
 	backoff := minBackoff
+	var lost time.Time // when a connection that worked last ended
 	for {
 		received, err := a.session(ctx)
 		if ctx.Err() != nil {
@@ -144,7 +151,7 @@ func (a *Agent) Run(ctx context.Context) error {
 			return ErrRejected
 		}
 		if received {
-			backoff = minBackoff
+			backoff, lost = minBackoff, time.Now()
 		}
 		// Full jitter, so many nodes don't reconnect in step after an outage.
 		wait := rand.N(backoff) + time.Millisecond
@@ -154,8 +161,19 @@ func (a *Agent) Run(ctx context.Context) error {
 			return nil
 		case <-time.After(wait):
 		}
-		backoff = min(backoff*2, maxBackoff)
+		backoff = nextBackoff(backoff, time.Since(lost))
 	}
+}
+
+// nextBackoff doubles the wait between tries up to maxBackoff, or up to
+// fastBackoff while a connection that worked was lost less than
+// fastRetryFor ago.
+func nextBackoff(backoff, sinceLost time.Duration) time.Duration {
+	limit := maxBackoff
+	if sinceLost < fastRetryFor {
+		limit = fastBackoff
+	}
+	return min(backoff*2, limit)
 }
 
 // session holds one connection open until it fails. It reports whether any
