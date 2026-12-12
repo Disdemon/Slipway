@@ -94,7 +94,7 @@ func (cp *ControlPlane) SweepPreviews(ctx context.Context) error {
 
 // Run does the control plane's periodic work until ctx ends: it removes
 // expired previews, queues scheduled backups, checks the alert rules and
-// deletes old metrics.
+// deletes old metrics and uploaded sources.
 func (cp *ControlPlane) Run(ctx context.Context) {
 	cp.refreshVariables(ctx)
 	previews := time.NewTicker(PreviewSweepInterval)
@@ -123,6 +123,9 @@ func (cp *ControlPlane) Run(ctx context.Context) {
 	pruneObservations := func() {
 		if err := cp.pruneObservations(ctx); err != nil && ctx.Err() == nil {
 			cp.log.Error("delete old metrics and alerts", "err", err)
+		}
+		if err := cp.pruneSources(ctx); err != nil && ctx.Err() == nil {
+			cp.log.Error("delete uploaded sources", "err", err)
 		}
 	}
 	sweepPreviews()

@@ -106,13 +106,15 @@ type ControlPlane struct {
 	publicURL     string
 	resolveBranch func(ctx context.Context, repo, branch, token string) (string, error)
 	readRepoFile  func(ctx context.Context, repo, commit, name, token string) ([]byte, error)
-	github        *gitsource.StatusClient
-	githubWeb     string
-	gh            githubApp
-	s3HTTP        *http.Client
-	aiHTTP        *http.Client
-	alertHTTP     *http.Client
-	alerts        alertState
+	// sources keeps the source slip up uploads.
+	sources   sourceStore
+	github    *gitsource.StatusClient
+	githubWeb string
+	gh        githubApp
+	s3HTTP    *http.Client
+	aiHTTP    *http.Client
+	alertHTTP *http.Client
+	alerts    alertState
 	// newProvider replaces the AI provider, for tests.
 	newProvider func(state.AISettings) ai.Provider
 	// statusWG tracks commit statuses and comments being sent, for tests.
@@ -164,6 +166,7 @@ func New(cfg Config, store state.Store) (*ControlPlane, error) {
 	}
 	return &ControlPlane{
 		readRepoFile:  readFile,
+		sources:       sourceStore{dir: filepath.Join(cfg.DataDir, "sources")},
 		publicURL:     strings.TrimSuffix(cfg.PublicURL, "/"),
 		mesh:          plan,
 		resolveBranch: resolve,

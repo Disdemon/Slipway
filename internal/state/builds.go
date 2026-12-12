@@ -58,6 +58,12 @@ var (
 // Normalized checks a source and fills in its defaults.
 func (g GitSource) Normalized() (GitSource, error) {
 	repo := strings.TrimSpace(g.Repository)
+	if repo == UploadRepository {
+		// The upload is the build context: it has no branch, and no
+		// directory to build in.
+		g.Repository, g.Branch, g.Context = UploadRepository, "", ""
+		return g.normalizedBuild()
+	}
 	u, err := url.Parse(repo)
 	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" ||
 		strings.Trim(u.Path, "/") == "" || strings.ContainsAny(repo, " \t\r\n#?") {
@@ -79,6 +85,12 @@ func (g GitSource) Normalized() (GitSource, error) {
 		return g, fmt.Errorf("branch %q is not a valid branch name", g.Branch)
 	}
 
+	return g.normalizedBuild()
+}
+
+// normalizedBuild checks the Dockerfile, context and builder.
+func (g GitSource) normalizedBuild() (GitSource, error) {
+	var err error
 	if g.Dockerfile == "" {
 		g.Dockerfile = "Dockerfile"
 	}
@@ -233,6 +245,20 @@ type BuilderSettings struct {
 
 var commitRe = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
+// UploadRepository is the repository of a service built from source
+// uploaded with slip up rather than fetched from git. It has no branch, and
+// its builds' commits are the uploaded archives' digests. See
+// docs/adr/0020-slipway-toml.md.
+const UploadRepository = "upload"
+
+// Uploaded reports whether the source is uploaded rather than a repository.
+func (g GitSource) Uploaded() bool { return g.Repository == UploadRepository }
+
+var digestRe = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+// ValidDigest reports whether d is the hex SHA-256 of an uploaded source.
+func ValidDigest(d string) bool { return digestRe.MatchString(d) }
+
 // ValidCommit reports whether c is a full, lowercase commit SHA.
 func ValidCommit(c string) bool { return commitRe.MatchString(c) }
 
@@ -312,7 +338,7 @@ func (s *PostgresStore) ServiceByWebhook(ctx context.Context, webhookID string) 
 
 // QueueBuild implements Store.
 func (s *PostgresStore) QueueBuild(ctx context.Context, serviceID string, req BuildRequest, now time.Time) (Build, Change, error) {
-	if !ValidCommit(req.Commit) {
+	if !ValidCommit(req.Commit) && !ValidDigest(req.Commit) {
 		return Build{}, Change{}, kindError(ErrInvalid, fmt.Errorf("commit %q must be a full SHA", req.Commit))
 	}
 	switch req.Trigger {
@@ -482,6 +508,20 @@ func (s *PostgresStore) BuildToken(ctx context.Context, nodeID, workloadName str
 		return "", "", ErrNotFound
 	}
 	return token, repository, err
+}
+
+// BuildUpload implements Store.
+func (s *PostgresStore) BuildUpload(ctx context.Context, nodeID, workloadName string, number int) (string, error) {
+	var digest string
+	err := s.pool.QueryRow(ctx,
+		`SELECT b.commit FROM builds b JOIN services s ON s.id = b.service_id
+		 WHERE b.node_id = $1 AND s.workload = $2 AND b.number = $3 AND b.status IN ('queued', 'running')
+		   AND b.source->>'repository' = $4`,
+		nodeID, workloadName, number, UploadRepository).Scan(&digest)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	return digest, err
 }
 
 // SetBuildGitHubDeployment implements Store.

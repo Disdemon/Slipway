@@ -66,6 +66,11 @@ Commands:
   backups [--project P] <name>         List a database's backups
   backups now|restore|download|storage ...
                                        Back up, restore, and set where backups go
+  up [-f slipway.toml] [--prune]       Apply a slipway.toml, uploading the folders it builds
+  validate [-f slipway.toml]           Check a slipway.toml without applying it
+  export [--project P] [-o FILE]       Write an environment as a slipway.toml
+  eject [--project P] [--with-secrets] Write docker-compose.yml, a Caddyfile and backup
+                                       scripts that run it without Slipway
   compose up -f FILE | --git URL       Deploy a Compose file as a stack of services
   compose [ls|show|apply|rm] ...       List, show, apply again or forget stacks (slip compose help)
   previews [--project P]               List preview environments of pull requests
@@ -175,6 +180,14 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = previewsCommand(c, args[1:], stdout, stderr)
 	case args[0] == "compose":
 		err = composeCommand(c, args[1:], stdout, stderr)
+	case args[0] == "up":
+		err = upCommand(c, args[1:], stdout, stderr)
+	case args[0] == "validate":
+		err = validateCommand(args[1:], stdout, stderr)
+	case args[0] == "export":
+		err = exportCommand(c, args[1:], stdout, stderr)
+	case args[0] == "eject":
+		err = ejectCommand(c, args[1:], stdout, stderr)
 	case args[0] == "environments" || args[0] == "envs":
 		err = environmentsCommand(c, args[1:], stdout, stderr)
 	default:

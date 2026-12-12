@@ -1,0 +1,211 @@
+package manifest
+
+import (
+	"cmp"
+	"fmt"
+	"maps"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/Disdemon/Slipway/internal/state"
+)
+
+// Export writes the services of an environment as a slipway.toml that
+// makes them again. Secret values are never written, only their names;
+// what a service gets by default, such as a database's variables, is left
+// out.
+func Export(project, env string, services []state.Service) []byte {
+	var b strings.Builder
+	fmt.Fprintf(&b, "# The %s environment of %s, written by slip export.\n", cmp.Or(env, state.DefaultEnvironment), project)
+	b.WriteString("# Apply it with slip up; see docs/adr/0020-slipway-toml.md.\n")
+	fmt.Fprintf(&b, "project = %s\n", quote(project))
+	services = slices.Clone(services)
+	slices.SortFunc(services, func(a, c state.Service) int { return strings.Compare(a.Name, c.Name) })
+	for _, s := range services {
+		if s.Database == nil {
+			writeService(&b, s)
+		}
+	}
+	for _, s := range services {
+		if s.Database != nil {
+			writeDatabase(&b, s)
+		}
+	}
+	return []byte(b.String())
+}
+
+func writeService(b *strings.Builder, s state.Service) {
+	fmt.Fprintf(b, "\n[services.%s]\n", key(s.Name))
+	switch {
+	case s.Git != nil && s.Git.Uploaded():
+		// Slipway keeps the archive, not the folder's name: name the
+		// folder after the service, as slip eject does.
+		fmt.Fprintf(b, "# Uploaded with slip up: put its source in ./%s, next to this file.\n", s.Name)
+		fmt.Fprintf(b, "build = %s\n", quote(s.Name))
+	case s.Git != nil:
+		g := s.Git
+		fmt.Fprintf(b, "git = { repository = %s, branch = %s", quote(g.Repository), quote(g.Branch))
+		if g.Context != "" {
+			fmt.Fprintf(b, ", context = %s", quote(g.Context))
+		}
+		b.WriteString(" }\n")
+	default:
+		fmt.Fprintf(b, "image = %s\n", quote(s.Spec.Image))
+	}
+	if s.Git != nil {
+		if g := s.Git; g.Dockerfile != "" && g.Dockerfile != "Dockerfile" {
+			fmt.Fprintf(b, "dockerfile = %s\n", quote(g.Dockerfile))
+		}
+		if s.Git.Builder != "" {
+			fmt.Fprintf(b, "builder = %s\n", quote(s.Git.Builder))
+		}
+	}
+	if len(s.Spec.Command) > 0 {
+		fmt.Fprintf(b, "command = %s\n", list(s.Spec.Command))
+	}
+	if len(s.Domains) > 0 {
+		var ds []string
+		for _, d := range s.Domains {
+			if d.Port != 0 && d.Port != state.DefaultDomainPort {
+				ds = append(ds, d.Host+":"+strconv.Itoa(d.Port))
+			} else {
+				ds = append(ds, d.Host)
+			}
+		}
+		fmt.Fprintf(b, "domains = %s\n", list(ds))
+	}
+	if len(s.Spec.Ports) > 0 {
+		var ps []string
+		for _, p := range s.Spec.Ports {
+			v := fmt.Sprintf("%d:%d", p.HostPort, p.ContainerPort)
+			if p.HostIP != "" {
+				ip := p.HostIP
+				if strings.Contains(ip, ":") {
+					ip = "[" + ip + "]"
+				}
+				v = ip + ":" + v
+			}
+			if p.Protocol != "" && p.Protocol != "tcp" {
+				v += "/" + p.Protocol
+			}
+			ps = append(ps, v)
+		}
+		fmt.Fprintf(b, "ports = %s\n", list(ps))
+	}
+	if len(s.Spec.Volumes) > 0 {
+		var vs []string
+		for _, v := range s.Spec.Volumes {
+			x := v.Name + ":" + v.Path
+			if v.ReadOnly {
+				x += ":ro"
+			}
+			vs = append(vs, x)
+		}
+		fmt.Fprintf(b, "volumes = %s\n", list(vs))
+	}
+	writeLimits(b, s)
+	if len(s.SecretKeys) > 0 {
+		fmt.Fprintf(b, "secrets = %s\n", list(slices.Sorted(slices.Values(s.SecretKeys))))
+	}
+	writeEnv(b, "services", s.Name, s.Spec.Env)
+	if h := s.Spec.Health; h != nil {
+		fmt.Fprintf(b, "\n[services.%s.health]\n", key(s.Name))
+		if h.Path != "" {
+			fmt.Fprintf(b, "path = %s\n", quote(h.Path))
+		}
+		if h.Port != 0 {
+			fmt.Fprintf(b, "port = %d\n", h.Port)
+		}
+		if h.TimeoutSeconds != 0 {
+			fmt.Fprintf(b, "timeout = \"%ds\"\n", h.TimeoutSeconds)
+		}
+	}
+}
+
+func writeDatabase(b *strings.Builder, s state.Service) {
+	d := s.Database
+	fmt.Fprintf(b, "\n[databases.%s]\n", key(s.Name))
+	fmt.Fprintf(b, "engine = %s\n", quote(d.Engine))
+	fmt.Fprintf(b, "version = %s\n", quote(d.Version))
+	if d.Backup != "" {
+		fmt.Fprintf(b, "backup = %s\n", quote(d.Backup))
+		if d.Keep != 0 && d.Keep != state.DefaultKeep {
+			fmt.Fprintf(b, "keep = %d\n", d.Keep)
+		}
+	}
+	writeLimits(b, s)
+	defaults := d.DefaultEnv(s.Name)
+	env := map[string]string{}
+	for k, v := range s.Spec.Env {
+		if dv, ok := defaults[k]; !ok || dv != v {
+			env[k] = v
+		}
+	}
+	writeEnv(b, "databases", s.Name, env)
+}
+
+func writeLimits(b *strings.Builder, s state.Service) {
+	if s.Spec.MemoryBytes > 0 {
+		fmt.Fprintf(b, "memory = %s\n", quote(FormatMemory(s.Spec.MemoryBytes)))
+	}
+	if s.Spec.CPUMillis > 0 {
+		fmt.Fprintf(b, "cpus = %s\n", strconv.FormatFloat(float64(s.Spec.CPUMillis)/1000, 'f', -1, 64))
+	}
+	if s.PinnedNode != "" {
+		fmt.Fprintf(b, "node = %s\n", quote(s.PinnedNode))
+	}
+}
+
+func writeEnv(b *strings.Builder, table, name string, env map[string]string) {
+	if len(env) == 0 {
+		return
+	}
+	fmt.Fprintf(b, "\n[%s.%s.env]\n", table, key(name))
+	for _, k := range slices.Sorted(maps.Keys(env)) {
+		fmt.Fprintf(b, "%s = %s\n", key(k), quote(env[k]))
+	}
+}
+
+var bareKeyRe = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+
+func key(k string) string {
+	if bareKeyRe.MatchString(k) {
+		return k
+	}
+	return quote(k)
+}
+
+// quote writes a TOML basic string.
+func quote(s string) string {
+	var b strings.Builder
+	b.WriteByte('"')
+	for _, r := range s {
+		switch {
+		case r == '"' || r == '\\':
+			b.WriteByte('\\')
+			b.WriteRune(r)
+		case r == '\n':
+			b.WriteString(`\n`)
+		case r == '\t':
+			b.WriteString(`\t`)
+		case r == '\r':
+			b.WriteString(`\r`)
+		case r < 0x20 || r == 0x7f:
+			fmt.Fprintf(&b, `\u%04X`, r)
+		default:
+			b.WriteRune(r)
+		}
+	}
+	b.WriteByte('"')
+	return b.String()
+}
+
+func list(items []string) string {
+	q := make([]string, len(items))
+	for i, s := range items {
+		q[i] = quote(s)
+	}
+	return "[" + strings.Join(q, ", ") + "]"
+}

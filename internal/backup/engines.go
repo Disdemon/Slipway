@@ -43,3 +43,21 @@ var engines = map[string]engine{
 		// see the redis engine in internal/state/databases.go.
 	},
 }
+
+// Commands are how an engine's database is dumped and loaded in its
+// container, for scripts that run without Slipway, such as slip eject's.
+type Commands struct {
+	// Dump writes the dump to stdout.
+	Dump []string
+	// The dump is copied to RestoreDir/RestoreFile, then Restore runs;
+	// with no Restore, the container is started again and loads the file
+	// itself.
+	RestoreDir, RestoreFile string
+	Restore                 []string
+}
+
+// EngineCommands returns the commands for an engine, if it has them.
+func EngineCommands(engineName string) (Commands, bool) {
+	e, ok := engines[engineName]
+	return Commands{Dump: e.dump, RestoreDir: e.restoreDir, RestoreFile: e.restoreFile, Restore: e.restore}, ok
+}

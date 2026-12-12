@@ -6,6 +6,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"math/rand/v2"
 	"os"
@@ -263,6 +264,35 @@ func (a *Agent) BuildSecrets(ctx context.Context, workload string, number uint64
 		return "", err
 	}
 	return resp.GetGitToken(), nil
+}
+
+// BuildSource writes the source uploaded for a build to w, as the control
+// plane streams it.
+func (a *Agent) BuildSource(ctx context.Context, workload string, number uint64, w io.Writer) error {
+	a.clientMu.Lock()
+	client := a.client
+	a.clientMu.Unlock()
+	if client == nil {
+		return ErrNotConnected
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Minute)
+	defer cancel()
+	stream, err := client.GetBuildSource(ctx, &agentv1.GetBuildSourceRequest{Workload: workload, Number: number})
+	if err != nil {
+		return err
+	}
+	for {
+		resp, err := stream.Recv()
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if _, err := w.Write(resp.GetChunk()); err != nil {
+			return err
+		}
+	}
 }
 
 // SendMetrics sends metrics samples to the control plane.

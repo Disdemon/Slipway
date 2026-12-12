@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/Disdemon/Slipway/internal/controlplane"
+	"github.com/Disdemon/Slipway/internal/eject"
 	"github.com/Disdemon/Slipway/internal/state"
 	"github.com/Disdemon/Slipway/internal/version"
 	"github.com/Disdemon/Slipway/internal/workload"
@@ -86,6 +87,9 @@ type ControlPlane interface {
 	GetStack(ctx context.Context, project, env, name string) (controlplane.StackView, error)
 	ListStacks(ctx context.Context, project, env string) ([]controlplane.StackView, error)
 	DeleteStack(ctx context.Context, project, env, name string) error
+	UploadSource(ctx context.Context, r io.Reader) (controlplane.SourceInfo, error)
+	ExportManifest(ctx context.Context, project, env string) (string, error)
+	Eject(ctx context.Context, project, env string, withSecrets bool) (eject.Output, error)
 }
 
 // environment is the environment a request names with ?environment=; empty
@@ -143,6 +147,9 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("PUT /api/v1/projects/{project}/stacks/{name}", a(s.putStack))
 	mux.HandleFunc("POST /api/v1/projects/{project}/stacks/{name}/apply", a(s.applyStack))
 	mux.HandleFunc("DELETE /api/v1/projects/{project}/stacks/{name}", a(s.deleteStack))
+	mux.HandleFunc("POST /api/v1/sources", a(s.uploadSource))
+	mux.HandleFunc("GET /api/v1/projects/{project}/manifest", a(s.exportManifest))
+	mux.HandleFunc("POST /api/v1/projects/{project}/eject", a(s.eject))
 	mux.HandleFunc("GET /api/v1/services", a(s.listServices))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services", a(s.listServices))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}", a(s.getService))

@@ -12,14 +12,20 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Stack is a Compose file deployed into an environment: each of its
-// services is a Slipway service the stack made. See docs/adr/0019-compose.md.
+// Stack is a Compose file or a slipway.toml deployed into an environment:
+// each of its services is a Slipway service the stack made. See
+// docs/adr/0019-compose.md and docs/adr/0020-slipway-toml.md.
 type Stack struct {
-	ID          string    `json:"id"`
-	Project     string    `json:"project"`
-	Environment string    `json:"environment"`
-	Name        string    `json:"name"`
-	Git         *StackGit `json:"git,omitempty"`
+	ID          string `json:"id"`
+	Project     string `json:"project"`
+	Environment string `json:"environment"`
+	Name        string `json:"name"`
+	// Kind is the file's format: StackCompose or StackSlipway.
+	Kind string    `json:"kind"`
+	Git  *StackGit `json:"git,omitempty"`
+	// Uploads name, for a slipway.toml applied with slip up, the source
+	// uploaded for each service it builds from a folder.
+	Uploads map[string]string `json:"uploads,omitempty"`
 	// Content is the file as last applied; Commit is where it came from.
 	Content string `json:"content"`
 	Commit  string `json:"commit,omitempty"`
@@ -37,9 +43,24 @@ type Stack struct {
 type StackGit struct {
 	Repository string `json:"repository"`
 	Branch     string `json:"branch,omitempty"`
-	// Path is the file in the repository; empty means the first of
-	// ComposeFileNames at the root.
+	// Path is the file in the repository; empty means, at the root, the
+	// first of ComposeFileNames, or slipway.toml for a slipway.toml.
 	Path string `json:"path,omitempty"`
+}
+
+// Stack kinds.
+const (
+	StackCompose = "compose"
+	StackSlipway = "slipway"
+)
+
+// StackKindOf is the kind of a stack's file, by its name: a .toml file is
+// a slipway.toml.
+func StackKindOf(file string) string {
+	if strings.HasSuffix(strings.ToLower(file), ".toml") {
+		return StackSlipway
+	}
+	return StackCompose
 }
 
 // ComposeFileNames are the names Compose looks for, in its order.
@@ -76,16 +97,22 @@ func (g StackGit) Dir() string {
 // ValidStackName reports whether name can name a stack: as a service.
 func ValidStackName(name string) bool { return ValidServiceName(name) }
 
-const stackSelect = `SELECT st.id, p.name, e.name, st.name, st.git, st.content, st.commit, st.services,
+const stackSelect = `SELECT st.id, p.name, e.name, st.name, st.kind, st.git, st.uploads, st.content, st.commit, st.services,
 	st.warnings, st.error, st.created_at, st.applied_at
 	FROM stacks st JOIN environments e ON e.id = st.environment_id JOIN projects p ON p.id = e.project_id`
 
 func scanStack(row pgx.Row) (Stack, error) {
 	var st Stack
-	var git, services, warnings []byte
-	if err := row.Scan(&st.ID, &st.Project, &st.Environment, &st.Name, &git, &st.Content, &st.Commit, &services,
+	var git, uploads, services, warnings []byte
+	if err := row.Scan(&st.ID, &st.Project, &st.Environment, &st.Name, &st.Kind, &git, &uploads, &st.Content, &st.Commit, &services,
 		&warnings, &st.Error, &st.CreatedAt, &st.AppliedAt); err != nil {
 		return st, err
+	}
+	if err := json.Unmarshal(uploads, &st.Uploads); err != nil {
+		return st, fmt.Errorf("stack %s uploads: %w", st.ID, err)
+	}
+	if len(st.Uploads) == 0 {
+		st.Uploads = nil
 	}
 	if git != nil {
 		st.Git = &StackGit{}
@@ -171,6 +198,19 @@ func (s *PostgresStore) PutStack(ctx context.Context, st Stack, now time.Time) (
 			return st, err
 		}
 	}
+	if st.Kind == "" {
+		st.Kind = StackCompose
+	}
+	if st.Kind != StackCompose && st.Kind != StackSlipway {
+		return st, kindError(ErrInvalid, fmt.Errorf("stack kind %q is not %s or %s", st.Kind, StackCompose, StackSlipway))
+	}
+	if st.Uploads == nil {
+		st.Uploads = map[string]string{}
+	}
+	uploads, _ := json.Marshal(st.Uploads)
+	if len(st.Uploads) == 0 {
+		st.Uploads = nil
+	}
 	if st.Services == nil {
 		st.Services = []string{}
 	}
@@ -180,15 +220,40 @@ func (s *PostgresStore) PutStack(ctx context.Context, st Stack, now time.Time) (
 	services, _ := json.Marshal(st.Services)
 	warnings, _ := json.Marshal(st.Warnings)
 	err = s.pool.QueryRow(ctx,
-		`INSERT INTO stacks (id, environment_id, name, git, content, commit, services, warnings, error, created_at, applied_at)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10)
+		`INSERT INTO stacks (id, environment_id, name, git, content, commit, services, warnings, error, created_at, applied_at,
+		   kind, uploads)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10, $11, $12)
 		 ON CONFLICT (environment_id, name) DO UPDATE SET git = $4, content = $5, commit = $6, services = $7,
-		   warnings = $8, error = $9, applied_at = $10
+		   warnings = $8, error = $9, applied_at = $10, kind = $11, uploads = $12
 		 RETURNING id, created_at, applied_at`,
-		newID("stk"), e.id, st.Name, git, st.Content, st.Commit, services, warnings, st.Error, now).
+		newID("stk"), e.id, st.Name, git, st.Content, st.Commit, services, warnings, st.Error, now, st.Kind, uploads).
 		Scan(&st.ID, &st.CreatedAt, &st.AppliedAt)
 	st.Environment = environmentName(st.Environment)
 	return st, err
+}
+
+// UploadsInUse implements Store.
+func (s *PostgresStore) UploadsInUse(ctx context.Context) ([]string, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT u.value FROM stacks st, jsonb_each_text(st.uploads) u
+		UNION
+		SELECT b.commit FROM builds b JOIN services s ON s.id = b.service_id
+		WHERE s.git->>'repository' = $1
+		  AND (b.status IN ('queued', 'running')
+		       OR b.number = (SELECT max(number) FROM builds WHERE service_id = s.id))`, UploadRepository)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var d string
+		if err := rows.Scan(&d); err != nil {
+			return nil, err
+		}
+		out = append(out, d)
+	}
+	return out, rows.Err()
 }
 
 // DeleteStack implements Store.

@@ -24,6 +24,7 @@ const (
 	AgentService_WatchDesiredState_FullMethodName        = "/slipway.agent.v1.AgentService/WatchDesiredState"
 	AgentService_ReportStatus_FullMethodName             = "/slipway.agent.v1.AgentService/ReportStatus"
 	AgentService_GetBuildSecrets_FullMethodName          = "/slipway.agent.v1.AgentService/GetBuildSecrets"
+	AgentService_GetBuildSource_FullMethodName           = "/slipway.agent.v1.AgentService/GetBuildSource"
 	AgentService_GetBackupURL_FullMethodName             = "/slipway.agent.v1.AgentService/GetBackupURL"
 	AgentService_WatchRequests_FullMethodName            = "/slipway.agent.v1.AgentService/WatchRequests"
 	AgentService_Reply_FullMethodName                    = "/slipway.agent.v1.AgentService/Reply"
@@ -52,6 +53,9 @@ type AgentServiceClient interface {
 	// but the desired state must not carry, such as a git token. See
 	// docs/adr/0007-builds-from-git.md.
 	GetBuildSecrets(ctx context.Context, in *GetBuildSecretsRequest, opts ...grpc.CallOption) (*GetBuildSecretsResponse, error)
+	// GetBuildSource streams the source uploaded for a build assigned to the
+	// calling node, a gzipped tar archive. See docs/adr/0020-slipway-toml.md.
+	GetBuildSource(ctx context.Context, in *GetBuildSourceRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[GetBuildSourceResponse], error)
 	// GetBackupURL returns the presigned URL a backup assigned to the calling
 	// node uploads to, or a restore downloads from. See
 	// docs/adr/0012-databases.md.
@@ -138,6 +142,25 @@ func (c *agentServiceClient) GetBuildSecrets(ctx context.Context, in *GetBuildSe
 	return out, nil
 }
 
+func (c *agentServiceClient) GetBuildSource(ctx context.Context, in *GetBuildSourceRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[GetBuildSourceResponse], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &AgentService_ServiceDesc.Streams[1], AgentService_GetBuildSource_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[GetBuildSourceRequest, GetBuildSourceResponse]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type AgentService_GetBuildSourceClient = grpc.ServerStreamingClient[GetBuildSourceResponse]
+
 func (c *agentServiceClient) GetBackupURL(ctx context.Context, in *GetBackupURLRequest, opts ...grpc.CallOption) (*GetBackupURLResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(GetBackupURLResponse)
@@ -150,7 +173,7 @@ func (c *agentServiceClient) GetBackupURL(ctx context.Context, in *GetBackupURLR
 
 func (c *agentServiceClient) WatchRequests(ctx context.Context, in *WatchRequestsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[WatchRequestsResponse], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	stream, err := c.cc.NewStream(ctx, &AgentService_ServiceDesc.Streams[1], AgentService_WatchRequests_FullMethodName, cOpts...)
+	stream, err := c.cc.NewStream(ctx, &AgentService_ServiceDesc.Streams[2], AgentService_WatchRequests_FullMethodName, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -218,6 +241,9 @@ type AgentServiceServer interface {
 	// but the desired state must not carry, such as a git token. See
 	// docs/adr/0007-builds-from-git.md.
 	GetBuildSecrets(context.Context, *GetBuildSecretsRequest) (*GetBuildSecretsResponse, error)
+	// GetBuildSource streams the source uploaded for a build assigned to the
+	// calling node, a gzipped tar archive. See docs/adr/0020-slipway-toml.md.
+	GetBuildSource(*GetBuildSourceRequest, grpc.ServerStreamingServer[GetBuildSourceResponse]) error
 	// GetBackupURL returns the presigned URL a backup assigned to the calling
 	// node uploads to, or a restore downloads from. See
 	// docs/adr/0012-databases.md.
@@ -259,6 +285,9 @@ func (UnimplementedAgentServiceServer) ReportStatus(context.Context, *ReportStat
 }
 func (UnimplementedAgentServiceServer) GetBuildSecrets(context.Context, *GetBuildSecretsRequest) (*GetBuildSecretsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetBuildSecrets not implemented")
+}
+func (UnimplementedAgentServiceServer) GetBuildSource(*GetBuildSourceRequest, grpc.ServerStreamingServer[GetBuildSourceResponse]) error {
+	return status.Error(codes.Unimplemented, "method GetBuildSource not implemented")
 }
 func (UnimplementedAgentServiceServer) GetBackupURL(context.Context, *GetBackupURLRequest) (*GetBackupURLResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetBackupURL not implemented")
@@ -378,6 +407,17 @@ func _AgentService_GetBuildSecrets_Handler(srv interface{}, ctx context.Context,
 	}
 	return interceptor(ctx, in, info, handler)
 }
+
+func _AgentService_GetBuildSource_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(GetBuildSourceRequest)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(AgentServiceServer).GetBuildSource(m, &grpc.GenericServerStream[GetBuildSourceRequest, GetBuildSourceResponse]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type AgentService_GetBuildSourceServer = grpc.ServerStreamingServer[GetBuildSourceResponse]
 
 func _AgentService_GetBackupURL_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(GetBackupURLRequest)
@@ -506,6 +546,11 @@ var AgentService_ServiceDesc = grpc.ServiceDesc{
 		{
 			StreamName:    "WatchDesiredState",
 			Handler:       _AgentService_WatchDesiredState_Handler,
+			ServerStreams: true,
+		},
+		{
+			StreamName:    "GetBuildSource",
+			Handler:       _AgentService_GetBuildSource_Handler,
 			ServerStreams: true,
 		},
 		{

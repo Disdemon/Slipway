@@ -1,0 +1,514 @@
+// Package eject writes what runs an environment's services on a plain
+// Docker host, without Slipway: a Compose file, a Caddyfile for their
+// domains, a .env for their secrets, and scripts that back up and restore
+// their databases. See docs/adr/0020-slipway-toml.md.
+package eject
+
+import (
+	"bytes"
+	"cmp"
+	"fmt"
+	"maps"
+	"regexp"
+	"slices"
+	"strings"
+
+	"go.yaml.in/yaml/v3"
+
+	"github.com/Disdemon/Slipway/internal/backup"
+	"github.com/Disdemon/Slipway/internal/state"
+)
+
+// Input is what is ejected.
+type Input struct {
+	Project, Environment string
+	// Services are the environment's, with their secrets' values when
+	// WithSecrets is set.
+	Services []state.Service
+	// WithSecrets writes the secrets' values into .env; without it, their
+	// names are there with empty values, for the owner to fill in.
+	WithSecrets bool
+}
+
+// Output is the files, by path, and notes on what needs doing by hand.
+type Output struct {
+	Files map[string]string `json:"files"`
+	Notes []string          `json:"notes"`
+}
+
+type composeFile struct {
+	Name     string                       `yaml:"name"`
+	Services map[string]*composeService   `yaml:"services"`
+	Volumes  map[string]map[string]string `yaml:"volumes,omitempty"`
+}
+
+type composeService struct {
+	Image       string                     `yaml:"image,omitempty"`
+	Build       *composeBuild              `yaml:"build,omitempty"`
+	Command     []string                   `yaml:"command,omitempty"`
+	Restart     string                     `yaml:"restart"`
+	Environment map[string]string          `yaml:"environment,omitempty"`
+	Ports       []string                   `yaml:"ports,omitempty"`
+	Volumes     []string                   `yaml:"volumes,omitempty"`
+	MemLimit    int64                      `yaml:"mem_limit,omitempty"`
+	CPUs        float64                    `yaml:"cpus,omitempty"`
+	Networks    map[string]*composeNetwork `yaml:"networks,omitempty"`
+}
+
+type composeBuild struct {
+	Context    string `yaml:"context"`
+	Dockerfile string `yaml:"dockerfile,omitempty"`
+}
+
+type composeNetwork struct {
+	Aliases []string `yaml:"aliases,omitempty"`
+}
+
+// Eject writes the files.
+func Eject(in Input) (Output, error) {
+	e := &ejector{in: in, byName: map[string]state.Service{}, secrets: map[string]string{}}
+	for _, s := range in.Services {
+		e.byName[s.Name] = s
+	}
+	cf := composeFile{Name: composeName(in.Project, in.Environment), Services: map[string]*composeService{}}
+	comments := map[string]string{}
+	names := slices.Sorted(maps.Keys(e.byName))
+	for _, name := range names {
+		svc, comment := e.service(e.byName[name])
+		cf.Services[name] = svc
+		if comment != "" {
+			comments[name] = comment
+		}
+		for _, v := range e.byName[name].Spec.Volumes {
+			if cf.Volumes == nil {
+				cf.Volumes = map[string]map[string]string{}
+			}
+			cf.Volumes[volumeName(name, v.Name)] = map[string]string{}
+		}
+	}
+	files := map[string]string{}
+	if caddyfile := e.caddyfile(names); caddyfile != "" {
+		edge := "caddy"
+		if _, taken := e.byName[edge]; taken {
+			edge = "slipway-caddy"
+		}
+		cf.Services[edge] = &composeService{
+			Image:   "caddy:2",
+			Restart: "unless-stopped",
+			// Other ports when something else has 80 and 443.
+			Ports:   []string{"${HTTP_PORT:-80}:80", "${HTTPS_PORT:-443}:443", "${HTTPS_PORT:-443}:443/udp"},
+			Volumes: []string{"./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy-data:/data", "caddy-config:/config"},
+		}
+		comments[edge] = "Serves the domains over HTTPS, as Slipway's edge did: see Caddyfile."
+		if cf.Volumes == nil {
+			cf.Volumes = map[string]map[string]string{}
+		}
+		cf.Volumes["caddy-data"], cf.Volumes["caddy-config"] = map[string]string{}, map[string]string{}
+		files["Caddyfile"] = caddyfile
+	}
+
+	var node yaml.Node
+	if err := node.Encode(cf); err != nil {
+		return Output{}, err
+	}
+	commentServices(&node, comments)
+	var buf bytes.Buffer
+	fmt.Fprintf(&buf, "# The %s environment of %s, ejected from Slipway. Start it with: docker compose up -d\n", envName(in.Environment), in.Project)
+	buf.WriteString("# Secrets come from .env; see README.md.\n")
+	enc := yaml.NewEncoder(&buf)
+	enc.SetIndent(2)
+	if err := enc.Encode(&node); err != nil {
+		return Output{}, err
+	}
+	files["docker-compose.yml"] = buf.String()
+	files[".env"] = e.envFile()
+	if script := e.backupScript(names); script != "" {
+		files["backup/backup.sh"] = script
+		files["backup/restore.sh"] = e.restoreScript(names)
+	}
+	files["README.md"] = e.readme(names)
+	slices.Sort(e.notes)
+	return Output{Files: files, Notes: slices.Compact(e.notes)}, nil
+}
+
+type ejector struct {
+	in      Input
+	byName  map[string]state.Service
+	secrets map[string]string // .env name -> value
+	notes   []string
+}
+
+func (e *ejector) note(format string, args ...any) {
+	e.notes = append(e.notes, fmt.Sprintf(format, args...))
+}
+
+// service is one Compose service, and a comment on what to do by hand.
+func (e *ejector) service(s state.Service) (*composeService, string) {
+	out := &composeService{Restart: "unless-stopped", MemLimit: s.Spec.MemoryBytes,
+		CPUs: float64(s.Spec.CPUMillis) / 1000}
+	var comment string
+	switch {
+	case s.Git != nil && s.Git.Uploaded():
+		out.Build = &composeBuild{Context: "./" + s.Name, Dockerfile: dockerfile(s.Git.Dockerfile)}
+		comment = fmt.Sprintf("Built from source uploaded with slip up: put it in ./%s.", s.Name)
+		e.note("%s: put the source slip up uploaded in ./%s", s.Name, s.Name)
+	case s.Git != nil:
+		ref := s.Git.Branch
+		if state.ValidCommit(s.Build.Commit) {
+			ref = s.Build.Commit
+		}
+		context := s.Git.Repository + "#" + ref
+		if s.Git.Context != "" {
+			context += ":" + s.Git.Context
+		}
+		out.Build = &composeBuild{Context: context, Dockerfile: dockerfile(s.Git.Dockerfile)}
+		comment = "Built from " + s.Git.Repository + " at the commit Slipway last built."
+		if s.GitTokenSet {
+			e.note("%s: %s is private, so docker compose needs git credentials to build it", s.Name, s.Git.Repository)
+		}
+	default:
+		out.Image = s.Spec.Image
+	}
+	if s.Git != nil && s.Git.Builder != state.BuilderDockerfile {
+		why := "was built with Railpack"
+		if s.Git.Builder == "" {
+			why = "was built with Railpack if it has no Dockerfile"
+		}
+		comment += " It " + why + ", which Compose cannot do: add a Dockerfile, or build the image with railpack and use image."
+		e.note("%s %s: Compose needs a Dockerfile to build it", s.Name, why)
+	}
+	for _, c := range s.Spec.Command {
+		out.Command = append(out.Command, escapeDollars(c))
+	}
+	out.Environment = e.environment(s)
+	for _, p := range s.Spec.Ports {
+		v := fmt.Sprintf("%d:%d", p.HostPort, p.ContainerPort)
+		if p.HostIP != "" {
+			ip := p.HostIP
+			if strings.Contains(ip, ":") {
+				ip = "[" + ip + "]"
+			}
+			v = ip + ":" + v
+		}
+		if p.Protocol != "" && p.Protocol != "tcp" {
+			v += "/" + p.Protocol
+		}
+		out.Ports = append(out.Ports, v)
+	}
+	for _, v := range s.Spec.Volumes {
+		m := volumeName(s.Name, v.Name) + ":" + v.Path
+		if v.ReadOnly {
+			m += ":ro"
+		}
+		out.Volumes = append(out.Volumes, m)
+	}
+	// The names Slipway gave it still reach it.
+	out.Networks = map[string]*composeNetwork{"default": {Aliases: []string{s.PrivateHost(), s.WorkloadName()}}}
+	if s.Spec.Health != nil && s.Spec.Health.Path != "" {
+		e.note("%s: its health check (GET %s) is not ejected; deploys are no longer health-gated", s.Name, s.Spec.Health.Path)
+	}
+	return out, strings.TrimSpace(comment)
+}
+
+func dockerfile(name string) string {
+	if name == "Dockerfile" {
+		return ""
+	}
+	return name
+}
+
+// environment is a service's variables, references resolved: to a value,
+// or to a secret in .env.
+func (e *ejector) environment(s state.Service) map[string]string {
+	env := map[string]string{}
+	for k, v := range e.builtins(s) {
+		env[k] = escapeDollars(v)
+	}
+	for k, v := range s.Spec.Env {
+		env[k] = e.resolve(s.Name, v, map[string]bool{})
+	}
+	for _, k := range s.SecretKeys {
+		env[k] = e.secretRef(s, k)
+	}
+	if s.Database != nil {
+		for _, k := range s.Database.Secrets() {
+			env[k] = e.secretRef(s, k)
+		}
+	}
+	if len(env) == 0 {
+		return nil
+	}
+	return env
+}
+
+func (e *ejector) builtins(s state.Service) map[string]string {
+	vars := map[string]string{
+		state.VarProject:     e.in.Project,
+		state.VarEnvironment: envName(e.in.Environment),
+		state.VarService:     s.Name,
+		state.VarPrivateHost: s.Name,
+	}
+	if len(s.Domains) > 0 {
+		vars[state.VarPublicURL] = "https://" + s.Domains[0].Host
+	}
+	return vars
+}
+
+var referenceRe = regexp.MustCompile(`\$\{\{\s*([a-z0-9](?:[a-z0-9-]*[a-z0-9])?)\.([A-Za-z_][A-Za-z0-9_]*)\s*\}\}`)
+
+// resolve writes a value for Compose: its references resolved, a secret
+// as ${NAME} from .env, and other dollars escaped.
+func (e *ejector) resolve(from, value string, active map[string]bool) string {
+	var b strings.Builder
+	last := 0
+	for _, m := range referenceRe.FindAllStringSubmatchIndex(value, -1) {
+		b.WriteString(escapeDollars(value[last:m[0]]))
+		last = m[1]
+		target, key := value[m[2]:m[3]], value[m[4]:m[5]]
+		t, ok := e.byName[target]
+		switch {
+		case !ok:
+			e.note("%s refers to ${{%s.%s}}, but there is no service %s; it is empty", from, target, key, target)
+		case isSecret(t, key):
+			b.WriteString(e.secretRef(t, key))
+		case hasVar(e.builtins(t), key):
+			b.WriteString(escapeDollars(e.builtins(t)[key]))
+		case hasVar(t.Spec.Env, key):
+			id := target + "." + key
+			if active[id] {
+				e.note("${{%s}} refers back to itself; it is empty", id)
+				continue
+			}
+			active[id] = true
+			b.WriteString(e.resolve(target, t.Spec.Env[key], active))
+			delete(active, id)
+		default:
+			e.note("%s refers to ${{%s.%s}}, but %s has no variable %s; it is empty", from, target, key, target, key)
+		}
+	}
+	b.WriteString(escapeDollars(value[last:]))
+	return b.String()
+}
+
+func isSecret(s state.Service, key string) bool {
+	return slices.Contains(s.SecretKeys, key) || s.Database.IsDatabaseSecret(key)
+}
+
+func hasVar(m map[string]string, k string) bool {
+	_, ok := m[k]
+	return ok
+}
+
+// secretRef is a secret's place in .env, as Compose interpolates it.
+func (e *ejector) secretRef(s state.Service, key string) string {
+	name := strings.ToUpper(strings.ReplaceAll(s.Name, "-", "_")) + "_" + key
+	if _, ok := e.secrets[name]; !ok {
+		v := ""
+		if e.in.WithSecrets {
+			v = s.Secrets[key]
+		}
+		e.secrets[name] = v
+	}
+	return "${" + name + "}"
+}
+
+func escapeDollars(s string) string { return strings.ReplaceAll(s, "$", "$$") }
+
+func (e *ejector) envFile() string {
+	var b strings.Builder
+	b.WriteString("# Secrets for docker-compose.yml. Keep this file private.\n")
+	if !e.in.WithSecrets && len(e.secrets) > 0 {
+		b.WriteString("# Their values were left out: fill them in, or eject again with --with-secrets.\n")
+	}
+	b.WriteString("# HTTP_PORT and HTTPS_PORT, if set, are the ports Caddy listens on.\n")
+	for _, k := range slices.Sorted(maps.Keys(e.secrets)) {
+		fmt.Fprintf(&b, "%s=%s\n", k, envValue(e.secrets[k]))
+	}
+	return b.String()
+}
+
+// envValue quotes a value for a .env file, so Compose takes it as it is.
+func envValue(v string) string {
+	if v == "" {
+		return ""
+	}
+	if !strings.Contains(v, "'") && !strings.ContainsAny(v, "\n\r") {
+		return "'" + v + "'"
+	}
+	r := strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\n`, "\r", `\r`, "$", `\$`)
+	return `"` + r.Replace(v) + `"`
+}
+
+func (e *ejector) caddyfile(names []string) string {
+	var b strings.Builder
+	for _, name := range names {
+		for _, d := range e.byName[name].Domains {
+			port := cmp.Or(d.Port, state.DefaultDomainPort)
+			fmt.Fprintf(&b, "%s {\n\treverse_proxy %s:%d\n}\n\n", d.Host, name, port)
+		}
+	}
+	if b.Len() == 0 {
+		return ""
+	}
+	return "# Domains, ejected from Slipway. Point their DNS at this server.\n\n" + strings.TrimSuffix(b.String(), "\n")
+}
+
+func (e *ejector) databases(names []string) []state.Service {
+	var out []state.Service
+	for _, n := range names {
+		if s := e.byName[n]; s.Database != nil {
+			if _, ok := backup.EngineCommands(s.Database.Engine); ok {
+				out = append(out, s)
+			}
+		}
+	}
+	return out
+}
+
+var dumpExt = map[string]string{state.EnginePostgres: "dump", state.EngineMySQL: "sql", state.EngineRedis: "rdb"}
+
+func (e *ejector) backupScript(names []string) string {
+	dbs := e.databases(names)
+	if len(dbs) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString(`#!/bin/sh
+# Backs up the databases into backups/, keeping the newest of each as
+# Slipway did. Run it from cron at the schedule in README.md:
+#   ./backup/backup.sh            every database
+#   ./backup/backup.sh NAME       one
+set -eu
+cd "$(dirname "$0")/.."
+mkdir -p backups
+stamp=$(date -u +%Y%m%dT%H%M%SZ)
+only=${1:-}
+
+dump() { # name keep ext command
+  name=$1 keep=$2 ext=$3 cmd=$4
+  [ -z "$only" ] || [ "$only" = "$name" ] || return 0
+  out="backups/$name-$stamp.$ext"
+  docker compose exec -T "$name" sh -c "$cmd" > "$out.part"
+  mv "$out.part" "$out"
+  echo "backed up $name to $out"
+  ls -1t backups/"$name"-*."$ext" | tail -n +$((keep + 1)) | while read -r old; do rm -f -- "$old"; done
+}
+
+`)
+	for _, s := range dbs {
+		cmds, _ := backup.EngineCommands(s.Database.Engine)
+		keep := cmp.Or(s.Database.Keep, state.DefaultKeep)
+		fmt.Fprintf(&b, "dump %s %d %s %s\n", s.Name, keep, dumpExt[s.Database.Engine], shQuote(cmds.Dump[2]))
+	}
+	return b.String()
+}
+
+func (e *ejector) restoreScript(names []string) string {
+	var b strings.Builder
+	b.WriteString(`#!/bin/sh
+# Restores a database from a backup: ./backup/restore.sh NAME FILE
+set -eu
+cd "$(dirname "$0")/.."
+[ $# -eq 2 ] || { echo "usage: $0 NAME FILE" >&2; exit 2; }
+name=$1 file=$2
+case "$name" in
+`)
+	for _, s := range e.databases(names) {
+		cmds, _ := backup.EngineCommands(s.Database.Engine)
+		fmt.Fprintf(&b, "%s)\n  docker compose cp \"$file\" %s:%s/%s\n", s.Name, s.Name, cmds.RestoreDir, cmds.RestoreFile)
+		if len(cmds.Restore) == 3 {
+			fmt.Fprintf(&b, "  docker compose exec -T %s sh -c %s\n", s.Name, shQuote(cmds.Restore[2]))
+		} else {
+			fmt.Fprintf(&b, "  docker compose restart %s\n", s.Name)
+		}
+		b.WriteString("  ;;\n")
+	}
+	b.WriteString("*)\n  echo \"$name is not a database here\" >&2; exit 2\n  ;;\nesac\necho \"restored $name from $file\"\n")
+	return b.String()
+}
+
+func shQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'"'"'`) + "'" }
+
+var cronOf = map[string]string{state.BackupHourly: "0 * * * *", state.BackupDaily: "0 3 * * *", state.BackupWeekly: "0 3 * * 0"}
+
+func (e *ejector) readme(names []string) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "# %s (%s), without Slipway\n\n", e.in.Project, envName(e.in.Environment))
+	b.WriteString("These files run the services Slipway ran, on any server with Docker and\nthe Compose plugin:\n\n")
+	b.WriteString("```sh\ndocker compose up -d\n```\n\n")
+	b.WriteString("- `docker-compose.yml` has the services, their variables and volumes.\n")
+	b.WriteString("- `.env` has their secrets. ")
+	if e.in.WithSecrets {
+		b.WriteString("It holds their values: keep it private.\n")
+	} else {
+		b.WriteString("Their values were left out: fill them in first.\n")
+	}
+	if slices.ContainsFunc(names, func(n string) bool { return len(e.byName[n].Domains) > 0 }) {
+		b.WriteString("- `Caddyfile` serves the domains over HTTPS. Point their DNS at this server.\n")
+	}
+	b.WriteString("\nThe data is not copied: volumes start empty. Restore each database from a\nSlipway backup with `backup/restore.sh`.\n")
+	if dbs := e.databases(names); len(dbs) > 0 {
+		b.WriteString("\n## Backups\n\n`backup/backup.sh` dumps the databases into `backups/`. Slipway's schedule, as\ncron lines (`crontab -e`):\n\n```\n")
+		for _, s := range dbs {
+			if c, ok := cronOf[s.Database.Backup]; ok {
+				fmt.Fprintf(&b, "%s cd %s && ./backup/backup.sh %s\n", c, "/path/to/this/folder", s.Name)
+			} else {
+				fmt.Fprintf(&b, "# %s was backed up only when asked: ./backup/backup.sh %s\n", s.Name, s.Name)
+			}
+		}
+		b.WriteString("```\n\nCopy `backups/` off the server: Slipway kept backups in S3.\n")
+	}
+	if len(e.notes) > 0 {
+		b.WriteString("\n## To do by hand\n\n")
+		notes := slices.Clone(e.notes)
+		slices.Sort(notes)
+		for _, n := range slices.Compact(notes) {
+			fmt.Fprintf(&b, "- %s\n", n)
+		}
+	}
+	return b.String()
+}
+
+// commentServices puts each comment above its service in the Compose file.
+func commentServices(doc *yaml.Node, comments map[string]string) {
+	root := doc
+	if root.Kind == yaml.DocumentNode && len(root.Content) > 0 {
+		root = root.Content[0]
+	}
+	for i := 0; i+1 < len(root.Content); i += 2 {
+		if root.Content[i].Value != "services" {
+			continue
+		}
+		services := root.Content[i+1]
+		for j := 0; j+1 < len(services.Content); j += 2 {
+			if c, ok := comments[services.Content[j].Value]; ok {
+				services.Content[j].HeadComment = wrap(c)
+			}
+		}
+	}
+}
+
+// wrap breaks a comment into lines of about 76 characters.
+func wrap(s string) string {
+	var lines []string
+	line := ""
+	for _, w := range strings.Fields(s) {
+		if line != "" && len(line)+1+len(w) > 76 {
+			lines = append(lines, line)
+			line = ""
+		}
+		line = strings.TrimSpace(line + " " + w)
+	}
+	return strings.Join(append(lines, line), "\n")
+}
+
+func composeName(project, env string) string {
+	if env == "" || env == state.DefaultEnvironment {
+		return project
+	}
+	return project + "-" + env
+}
+
+func envName(env string) string { return cmp.Or(env, state.DefaultEnvironment) }
+
+func volumeName(service, volume string) string { return service + "-" + volume }

@@ -134,6 +134,16 @@ Slipway cannot run is left out with a warning, and services the file drops
 keep running until you remove them. See
 [ADR-019](docs/adr/0019-compose.md).
 
+A `slipway.toml` describes a project in Slipway's own terms: services built
+from a folder, a repository or an image, databases with their backups,
+domains, health checks and secrets by name. `slip up` applies it, uploading
+the folders it builds, so a project deploys straight from a laptop; in a
+repository (`slip compose up --git URL --path slipway.toml`) every push
+applies it again. `slip up --prune` removes the services the file dropped.
+`slip export` writes an environment as a slipway.toml, and `slip eject`
+writes a `docker-compose.yml`, a `Caddyfile`, a `.env` and backup scripts
+that run it without Slipway. See [ADR-020](docs/adr/0020-slipway-toml.md).
+
 Connecting GitHub replaces the webhook and the token. In the Control Center's
 Settings, **Create GitHub App** makes a GitHub App that belongs to you (on your
 account or an organization), then installs it. From then on the repositories it

@@ -156,8 +156,8 @@ export function StackList({ project, env }: { project: string; env: string }) {
         {stacks.map((st) => (
           <button key={st.id} type="button" onClick={() => setOpen(st.name)}
             className="pointer-events-auto flex items-center gap-2 rounded-lg border border-line-strong bg-panel/90 px-2.5 py-1.5 text-xs shadow-lg shadow-black/30 backdrop-blur hover:border-zinc-500">
-            <Icon name="layers" className="size-3.5 text-zinc-400" />
-            <span className="font-medium">{st.name}</span>
+            <Icon name={st.kind === 'slipway' ? 'code' : 'layers'} className="size-3.5 text-zinc-400" />
+            <span className="font-medium">{st.kind === 'slipway' ? 'slipway.toml' : st.name}</span>
             <span className="text-zinc-500">{st.services.length} services</span>
             {st.error ? <Pill tone="bad">failed</Pill> : st.warnings.length + st.removed.length > 0 && <Pill tone="warn">{st.warnings.length + st.removed.length}</Pill>}
           </button>
@@ -192,7 +192,8 @@ function StackDetail({ stack: initial, onClose }: { stack: Stack; onClose: () =>
     )
   }
   return (
-    <Modal wide title={<span className="flex items-center gap-2.5"><Icon name="layers" className="size-5 text-zinc-400" />{st.name}</span>} onClose={onClose}>
+    <Modal wide title={<span className="flex items-center gap-2.5"><Icon name={st.kind === 'slipway' ? 'code' : 'layers'} className="size-5 text-zinc-400" />
+      {st.kind === 'slipway' ? `slipway.toml (${st.name})` : st.name}</span>} onClose={onClose}>
       <StackSummary stack={st} />
       {showFile && <pre className="mt-4 max-h-80 overflow-auto rounded-xl border border-line bg-canvas p-3 font-mono text-xs text-zinc-300">{st.content}</pre>}
       {error && <div className="mt-4"><ErrorNote>{error}</ErrorNote></div>}
@@ -202,6 +203,99 @@ function StackDetail({ stack: initial, onClose }: { stack: Stack; onClose: () =>
           <Button variant="ghost" onClick={() => setShowFile(!showFile)}><Icon name="code" /> {showFile ? 'Hide' : 'Show'} file</Button>
           <Button variant="accent" busy={busy} onClick={apply}><Icon name="refresh" /> {st.git ? 'Apply the branch again' : 'Apply again'}</Button>
         </div>
+      </div>
+    </Modal>
+  )
+}
+
+// download saves text as a file in the browser.
+function download(name: string, text: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = name.split('/').at(-1) ?? name
+  a.click()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+// ExportEnvironment writes an environment as a slipway.toml, or ejects it
+// to what runs it without Slipway (ADR-020).
+export function ExportEnvironment({ project, env, onClose }: { project: string; env: string; onClose: () => void }) {
+  const [mode, setMode] = useState<'toml' | 'eject'>('toml')
+  const [withSecrets, setWithSecrets] = useState(false)
+  const [files, setFiles] = useState<Record<string, string> | null>(null)
+  const [notes, setNotes] = useState<string[]>([])
+  const [shown, setShown] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const run = async (m: 'toml' | 'eject', secrets: boolean) => {
+    setBusy(true)
+    setError('')
+    try {
+      if (m === 'toml') {
+        setFiles({ 'slipway.toml': await api.exportManifest(project, env) })
+        setNotes([])
+        setShown('slipway.toml')
+      } else {
+        const out = await api.eject(project, env, secrets)
+        setFiles(out.files)
+        setNotes(out.notes ?? [])
+        setShown(Object.keys(out.files).includes('docker-compose.yml') ? 'docker-compose.yml' : Object.keys(out.files)[0] ?? '')
+      }
+    } catch (err) {
+      setFiles(null)
+      setError(err instanceof Error ? err.message : String(err))
+    }
+    setBusy(false)
+  }
+  const pick = (m: 'toml' | 'eject') => {
+    setMode(m)
+    setFiles(null)
+  }
+  const names = Object.keys(files ?? {}).sort()
+  return (
+    <Modal wide title={<span className="flex items-center gap-2.5"><Icon name="code" className="size-5 text-zinc-400" />Export {project} / {env}</span>} onClose={onClose}>
+      <div className="space-y-4 text-sm">
+        <Tabs value={mode} onChange={pick} tabs={[{ id: 'toml', label: 'slipway.toml' }, { id: 'eject', label: 'Eject' }]} />
+        <p className="text-zinc-400">
+          {mode === 'toml'
+            ? <>The environment's services and databases as a <Code>slipway.toml</Code>. Commit it next to your code and apply it with <Code>slip up</Code>; secrets are listed by name only.</>
+            : <>What runs the environment without Slipway: <Code>docker-compose.yml</Code>, a <Code>Caddyfile</Code> for its domains, a <Code>.env</Code> and backup scripts. Nothing here changes.</>}
+        </p>
+        {mode === 'eject' && (
+          <label className="flex items-center gap-2 text-zinc-300">
+            <input type="checkbox" checked={withSecrets} onChange={(e) => { setWithSecrets(e.target.checked); setFiles(null) }} />
+            Put the secrets' values in <Code>.env</Code>
+          </label>
+        )}
+        {error && <ErrorNote>{error}</ErrorNote>}
+        {files && (
+          <div className="space-y-2">
+            <div className="flex flex-wrap gap-1.5">
+              {names.map((n) => (
+                <button key={n} type="button" onClick={() => setShown(n)}
+                  className={`rounded-lg border px-2 py-1 font-mono text-xs ${n === shown ? 'border-zinc-500 bg-hover text-zinc-100' : 'border-line bg-raised text-zinc-400 hover:border-zinc-500'}`}>{n}</button>
+              ))}
+            </div>
+            <pre className="max-h-80 overflow-auto rounded-xl border border-line bg-canvas p-3 font-mono text-xs text-zinc-300">{files[shown]}</pre>
+            {notes.length > 0 && (
+              <ul className="space-y-1 rounded-xl border border-amber-900/60 bg-amber-950/20 p-3 text-xs text-amber-200">
+                {notes.map((n, i) => <li key={i}>• {n}</li>)}
+              </ul>
+            )}
+          </div>
+        )}
+        <div className="flex justify-end gap-2 pt-1">
+          {files ? (
+            <>
+              {mode === 'eject' && <Button variant="ghost" onClick={() => names.forEach((n) => download(n, files[n]))}>Download all</Button>}
+              <Button variant="accent" onClick={() => download(shown, files[shown])}>Download {shown.split('/').at(-1)}</Button>
+            </>
+          ) : (
+            <Button variant="accent" busy={busy} onClick={() => run(mode, withSecrets)}>{mode === 'toml' ? 'Export' : 'Eject'}</Button>
+          )}
+        </div>
+        {mode === 'eject' && files && <p className="text-xs text-zinc-500">Download all saves each file on its own; the CLI writes them in their folders: <Code>slip eject --project {project}{env !== 'production' ? ` --environment ${env}` : ''}</Code></p>}
       </div>
     </Modal>
   )

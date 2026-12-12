@@ -42,6 +42,9 @@ type ServiceOptions struct {
 	// is made. A database stays one when changed without it. See
 	// docs/adr/0012-databases.md.
 	Database *Database
+	// Upload, for a service built from uploaded source, is the digest of
+	// the source to build; empty keeps building the last one.
+	Upload string
 	// InitialSecrets, for a new database, are its passwords instead of
 	// generated ones, as a Compose file gives them.
 	InitialSecrets map[string]string

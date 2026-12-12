@@ -6,6 +6,7 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"errors"
+	"io"
 	"net"
 	"net/netip"
 	"strconv"
@@ -351,6 +352,40 @@ func (s *agentService) GetBuildSecrets(ctx context.Context, req *agentv1.GetBuil
 	}
 	s.cp.log.Info("build token sent", "node_id", nodeID, "workload", req.GetWorkload(), "build", req.GetNumber())
 	return &agentv1.GetBuildSecretsResponse{GitToken: token}, nil
+}
+
+func (s *agentService) GetBuildSource(req *agentv1.GetBuildSourceRequest, stream agentv1.AgentService_GetBuildSourceServer) error {
+	ctx := stream.Context()
+	nodeID := nodeIDFrom(ctx)
+	digest, err := s.cp.store.BuildUpload(ctx, nodeID, req.GetWorkload(), int(req.GetNumber()))
+	if errors.Is(err, state.ErrNotFound) {
+		return status.Error(codes.NotFound, "this node has no such build of uploaded source to run")
+	}
+	if err != nil {
+		return status.Error(codes.Internal, "look up build")
+	}
+	f, err := s.cp.sources.Open(digest)
+	if err != nil {
+		return status.Error(codes.NotFound, "the uploaded source is gone; upload it again with slip up")
+	}
+	defer f.Close()
+	buf := make([]byte, 1<<20)
+	for {
+		n, err := f.Read(buf)
+		if n > 0 {
+			if err := stream.Send(&agentv1.GetBuildSourceResponse{Chunk: buf[:n]}); err != nil {
+				return err
+			}
+		}
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return status.Error(codes.Internal, "read the uploaded source")
+		}
+	}
+	s.cp.log.Info("build source sent", "node_id", nodeID, "workload", req.GetWorkload(), "build", req.GetNumber())
+	return nil
 }
 
 // cleanLog keeps a build log's lines and tabs, drops other control

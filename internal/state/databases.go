@@ -196,6 +196,22 @@ func (d Database) Port() int { return engines[d.Engine].port }
 // URLVar is the variable other services refer to, to connect.
 func (d Database) URLVar() string { return engines[d.Engine].urlVar }
 
+// DataPath is where the database keeps its data in its container.
+func (d Database) DataPath() string { return engines[d.Engine].path(d.Version) }
+
+// Secrets names the passwords Slipway generates for the database.
+func (d Database) Secrets() []string { return slices.Clone(engines[d.Engine].secrets) }
+
+// DefaultEnv is the variables a database named name is given when it is
+// made without them, its URL among them.
+func (d Database) DefaultEnv(name string) map[string]string {
+	spec, err := databaseSpec(d, workload.Spec{Name: name})
+	if err != nil {
+		return map[string]string{}
+	}
+	return spec.Env
+}
+
 // databaseSpec makes the spec a database service runs from what was given:
 // the engine's image, its data volume, a health check and its variables.
 // Variables already given are kept, so they can be changed.

@@ -250,6 +250,8 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		Current:     a.Current,
 		Changed:     a.Changed,
 		Secrets:     a.BuildSecrets,
+		Source:      a.BuildSource,
+		SourceDir:   filepath.Join(*dataDir, "build-sources"),
 		Registry:    registries.Address,
 		OnStatus:    status.setBuilds,
 		Log:         logger,

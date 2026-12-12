@@ -194,14 +194,17 @@ const stk = (project: string, env: string, name: string, suffix = '') =>
 // StackGit is where a stack's Compose file is: a path in a branch.
 export type StackGit = { repository: string; branch?: string; path?: string }
 
-// Stack is a Compose file deployed into an environment (ADR-019). removed
-// names the services it made that the file no longer has.
+// Stack is a Compose file or a slipway.toml deployed into an environment
+// (ADR-019, ADR-020). removed names the services it made that the file no
+// longer has.
 export type Stack = {
   id: string
   project: string
   environment: string
   name: string
+  kind: 'compose' | 'slipway'
   git?: StackGit
+  uploads?: Record<string, string>
   content: string
   commit?: string
   services: string[]
@@ -211,6 +214,10 @@ export type Stack = {
   created_at: string
   applied_at: string
 }
+
+// Ejected is what runs an environment without Slipway (ADR-020): files by
+// path, and notes on what to do by hand.
+export type Ejected = { files: Record<string, string>; notes: string[] }
 
 // withQuery adds params to a path that may already have a query.
 const withQuery = (path: string, params: URLSearchParams) => `${path}${path.includes('?') ? '&' : '?'}${params}`
@@ -458,6 +465,10 @@ export const api = {
     call<Stack>('PUT', stk(project, env, name), body),
   applyStack: (project: string, env: string, name: string) => call<Stack>('POST', stk(project, env, name, '/apply')),
   deleteStack: (project: string, env: string, name: string) => call<void>('DELETE', stk(project, env, name)),
+  exportManifest: (project: string, env: string) =>
+    call<{ content: string }>('GET', withQuery(`${proj(project)}/manifest`, new URLSearchParams({ environment: env }))).then((r) => r.content),
+  eject: (project: string, env: string, withSecrets: boolean) =>
+    call<Ejected>('POST', `${proj(project)}/eject`, { environment: env, with_secrets: withSecrets }),
 
   removePreview: (project: string, env: string) =>
     call<void>('DELETE', `${proj(project)}/previews/${encodeURIComponent(env)}`),
