@@ -18,6 +18,16 @@ type engine struct {
 // a command line.
 const mysqlClient = `umask 077; printf '[client]\nuser=root\npassword=%s\n' "$MYSQL_ROOT_PASSWORD" > /tmp/slipway.cnf; `
 
+// mariadbClient is mysqlClient for MariaDB's variables.
+const mariadbClient = `umask 077; printf '[client]\nuser=root\npassword=%s\n' "$MARIADB_ROOT_PASSWORD" > /tmp/slipway.cnf; `
+
+// mongoClient writes the root password to a config file the MongoDB tools
+// read, so it is not on a command line.
+const mongoClient = `umask 077; printf 'password: "%s"\n' "$MONGO_INITDB_ROOT_PASSWORD" > /tmp/slipway-mongo.yaml; `
+
+// mongoAuth are the MongoDB tools' options to sign in as the root user.
+const mongoAuth = `--config=/tmp/slipway-mongo.yaml --username="$MONGO_INITDB_ROOT_USERNAME" --authenticationDatabase=admin`
+
 var engines = map[string]engine{
 	"postgres": {
 		dump:       []string{"sh", "-c", `export PGPASSWORD="$POSTGRES_PASSWORD"; exec pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --format=custom`},
@@ -34,6 +44,27 @@ var engines = map[string]engine{
 		restore: []string{"sh", "-c", mysqlClient +
 			`mysql --defaults-extra-file=/tmp/slipway.cnf < /tmp/slipway-restore.sql; s=$?; rm -f /tmp/slipway.cnf /tmp/slipway-restore.sql; exit $s`},
 		restoreName: "mysql",
+	},
+	"mariadb": {
+		dump: []string{"sh", "-c", mariadbClient +
+			`mariadb-dump --defaults-extra-file=/tmp/slipway.cnf --single-transaction --routines --triggers --events --databases "$MARIADB_DATABASE"; s=$?; rm -f /tmp/slipway.cnf; exit $s`},
+		dumpName:   "mariadb-dump",
+		restoreDir: "/tmp", restoreFile: "slipway-restore.sql",
+		restore: []string{"sh", "-c", mariadbClient +
+			`mariadb --defaults-extra-file=/tmp/slipway.cnf < /tmp/slipway-restore.sql; s=$?; rm -f /tmp/slipway.cnf /tmp/slipway-restore.sql; exit $s`},
+		restoreName: "mariadb",
+	},
+	// The archive holds every database but local. A restore drops and loads
+	// the collections in it, and leaves users, roles and the replica set's
+	// settings as they are, so the database keeps its own credentials.
+	"mongodb": {
+		dump: []string{"sh", "-c", mongoClient +
+			`mongodump ` + mongoAuth + ` --quiet --archive; s=$?; rm -f /tmp/slipway-mongo.yaml; exit $s`},
+		dumpName:   "mongodump",
+		restoreDir: "/tmp", restoreFile: "slipway-restore.archive",
+		restore: []string{"sh", "-c", mongoClient +
+			`mongorestore ` + mongoAuth + ` --quiet --drop --nsExclude='admin.*' --nsExclude='config.*' --archive=/tmp/slipway-restore.archive; s=$?; rm -f /tmp/slipway-mongo.yaml /tmp/slipway-restore.archive; exit $s`},
+		restoreName: "mongorestore",
 	},
 	"redis": {
 		dump:       []string{"sh", "-c", `f=/tmp/slipway-backup.rdb; REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli --rdb "$f" >&2 || exit 1; cat "$f"; s=$?; rm -f "$f"; exit $s`},

@@ -43,9 +43,10 @@ const composeUsage = `Usage: slip compose up [--project P] [--environment E] [--
        slip compose show|apply|rm [--project P] [--environment E] <name>
 
 A Compose file deploys as a stack: each of its services becomes a Slipway
-service, and a postgres, mysql or redis service with a password becomes a
-database Slipway runs and backs up. Services built from source need the file
-to be in a repository (--git); a push to its branch applies the file again.
+service, and a postgres, mysql, mariadb, mongo or redis service with a
+password becomes a database Slipway runs and backs up. Services built from
+source need the file to be in a repository (--git); a push to its branch
+applies the file again.
 What Slipway cannot run is left out with a warning. Services the file no
 longer has keep running until you remove them with slip rm. Removing a stack
 keeps its services.

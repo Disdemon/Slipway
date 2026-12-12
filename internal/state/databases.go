@@ -18,7 +18,7 @@ import (
 // volume, the health check and the credentials. See
 // docs/adr/0012-databases.md.
 type Database struct {
-	// Engine is postgres, mysql or redis.
+	// Engine is postgres, mysql, mariadb, mongodb or redis.
 	Engine string `json:"engine"`
 	// Version is the image tag, such as 17 or 8.4; empty means the engine's
 	// default.
@@ -53,6 +53,8 @@ const maxKeep = 1000
 const (
 	EnginePostgres = "postgres"
 	EngineMySQL    = "mysql"
+	EngineMariaDB  = "mariadb"
+	EngineMongoDB  = "mongodb"
 	EngineRedis    = "redis"
 )
 
@@ -103,6 +105,30 @@ var engines = map[string]engine{
 			return fmt.Sprintf("mysql://%s:%s@%s:%d/%s", ref("MYSQL_USER"), ref("MYSQL_PASSWORD"), ref(VarPrivateHost), port, ref("MYSQL_DATABASE"))
 		},
 	},
+	EngineMariaDB: {
+		image: "mariadb", defaultVersion: "11.8", port: 3306,
+		path:    func(string) string { return "/var/lib/mysql" },
+		plain:   map[string]string{"MARIADB_USER": "app", "MARIADB_DATABASE": "app"},
+		secrets: []string{"MARIADB_PASSWORD", "MARIADB_ROOT_PASSWORD"},
+		urlVar:  "DATABASE_URL",
+		// MariaDB speaks MySQL's protocol, and drivers and ORMs know mysql://.
+		url: func(ref func(string) string, port int) string {
+			return fmt.Sprintf("mysql://%s:%s@%s:%d/%s", ref("MARIADB_USER"), ref("MARIADB_PASSWORD"), ref(VarPrivateHost), port, ref("MARIADB_DATABASE"))
+		},
+	},
+	EngineMongoDB: {
+		image: "mongo", defaultVersion: "8.0", port: 27017,
+		path: func(string) string { return "/data/db" },
+		// The root user, in the admin database, is the app's. app is the
+		// database the URL names; MongoDB makes it on the first write.
+		plain:   map[string]string{"MONGO_INITDB_ROOT_USERNAME": "app", "MONGO_INITDB_DATABASE": "app"},
+		secrets: []string{"MONGO_INITDB_ROOT_PASSWORD", "MONGO_REPLICA_KEY"},
+		urlVar:  "MONGO_URL",
+		url: func(ref func(string) string, port int) string {
+			return fmt.Sprintf("mongodb://%s:%s@%s:%d/%s?authSource=admin&replicaSet=%s", ref("MONGO_INITDB_ROOT_USERNAME"), ref("MONGO_INITDB_ROOT_PASSWORD"), ref(VarPrivateHost), port, ref("MONGO_INITDB_DATABASE"), mongoReplicaSet)
+		},
+		command: []string{"sh", "-c", mongoStart},
+	},
 	EngineRedis: {
 		image: "redis", defaultVersion: "7.4", port: 6379,
 		path:    func(string) string { return "/data" },
@@ -128,6 +154,31 @@ if [ -f slipway-restore.rdb ]; then
   exec docker-entrypoint.sh redis-server --appendonly no --requirepass "$REDIS_PASSWORD"
 fi
 exec docker-entrypoint.sh redis-server --appendonly yes --requirepass "$REDIS_PASSWORD"`
+
+// mongoReplicaSet is the replica set each MongoDB database is the one
+// member of, so transactions and change streams work.
+const mongoReplicaSet = "rs0"
+
+// mongoStart runs MongoDB as a one-member replica set. Members of a replica
+// set with users authenticate to each other with a key file, made here from
+// MONGO_REPLICA_KEY. In the background, it starts the replica set once the
+// root user can sign in (the image makes that user on the first start),
+// with the service's private host name as the member's address: drivers
+// connect to the addresses the set lists.
+const mongoStart = `umask 077
+printf '%s' "$MONGO_REPLICA_KEY" > /tmp/slipway-keyfile
+chown mongodb:mongodb /tmp/slipway-keyfile
+chmod 400 /tmp/slipway-keyfile
+export SLIPWAY_MONGO_HOST="${SLIPWAY_PRIVATE_HOST:-$(hostname)}:27017"
+(until mongosh --quiet --host 127.0.0.1 --eval '
+  db.getSiblingDB("admin").auth(process.env.MONGO_INITDB_ROOT_USERNAME, process.env.MONGO_INITDB_ROOT_PASSWORD);
+  try { rs.status() } catch (e) {
+    if (e.codeName !== "NotYetInitialized") throw e;
+    rs.initiate({ _id: "rs0", members: [{ _id: 0, host: process.env.SLIPWAY_MONGO_HOST }] });
+  }
+  if (!db.hello().isWritablePrimary) throw new Error("not primary yet");
+' >/dev/null 2>&1; do sleep 1; done) &
+exec docker-entrypoint.sh mongod --replSet rs0 --keyFile /tmp/slipway-keyfile --bind_ip_all`
 
 // Engines lists the database engines, for messages.
 func Engines() []string { return slices.Sorted(maps.Keys(engines)) }
@@ -196,6 +247,9 @@ func (d *Database) IsDatabaseSecret(key string) bool {
 
 // Image is the image the database runs.
 func (d Database) Image() string { return engines[d.Engine].image + ":" + d.Version }
+
+// Command is the database container's command, if it has its own.
+func (d Database) Command() []string { return slices.Clone(engines[d.Engine].command) }
 
 // Port is the port the database listens on.
 func (d Database) Port() int { return engines[d.Engine].port }
@@ -312,6 +366,10 @@ func checkDatabaseChange(old, d *Database) error {
 		return fmt.Errorf("a %s database cannot become %s; make a new service", old.Engine, d.Engine)
 	case old.Engine == EnginePostgres && major(old.Version) != major(d.Version):
 		return errors.New("a Postgres major version upgrade needs a dump and restore; make a new database and move the data")
+	case old.Engine == EngineMongoDB && major(d.Version) < major(old.Version):
+		return errors.New("MongoDB cannot go back to an older major version; make a new database and restore a backup into it")
+	case old.Engine == EngineMongoDB && major(d.Version) > major(old.Version)+1:
+		return fmt.Errorf("MongoDB upgrades one major version at a time: go to %d first", major(old.Version)+1)
 	}
 	return nil
 }

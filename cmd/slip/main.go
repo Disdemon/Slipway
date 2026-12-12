@@ -63,7 +63,7 @@ Commands:
   ai [set|rm]                          Show or set the AI provider and its key
   webhook [--project P] <name>         Show how to build on every git push
   github [repos]                       Show the GitHub App, or the repositories it reaches
-  db create [--engine E] <name>        Make a Postgres, MySQL or Redis database
+  db create [--engine E] <name>        Make a Postgres, MySQL, MariaDB, MongoDB or Redis database
   backups [--project P] <name>         List a database's backups
   backups now|restore|download|storage ...
                                        Back up, restore, and set where backups go

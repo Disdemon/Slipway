@@ -31,6 +31,7 @@ later record supersedes an earlier one instead.
 | [023](0023-slack-and-email-alerts.md) | Slack and email alerts | Accepted |
 | [024](0024-palette-actions.md) | Actions in the ⌘K palette | Accepted |
 | [025](0025-image-cleanup.md) | Cleaning up old images on servers | Accepted |
+| [026](0026-mongodb-and-mariadb.md) | MongoDB and MariaDB | Accepted |
 
 ## Template
 

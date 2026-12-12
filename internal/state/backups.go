@@ -144,8 +144,10 @@ func backupExt(engine string) string {
 	switch engine {
 	case EnginePostgres:
 		return ".dump.gz"
-	case EngineMySQL:
+	case EngineMySQL, EngineMariaDB:
 		return ".sql.gz"
+	case EngineMongoDB:
+		return ".archive.gz"
 	}
 	return ".rdb.gz"
 }

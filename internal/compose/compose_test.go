@@ -2,6 +2,7 @@ package compose
 
 import (
 	"errors"
+	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -204,7 +205,11 @@ func TestManagedDatabases(t *testing.T) {
 		{"mysql:8", "MYSQL_ROOT_PASSWORD=pw", nil, state.EngineMySQL, "8"},
 		{"redis:7-alpine", "", []string{"redis-server", "--requirepass", "pw"}, state.EngineRedis, "7-alpine"},
 		{"postgres:17", "", nil, "", ""},
-		{"mariadb:11", "MARIADB_ROOT_PASSWORD=pw", nil, "", ""},
+		{"mariadb:11", "MARIADB_ROOT_PASSWORD=pw", nil, state.EngineMariaDB, "11"},
+		{"mariadb:11.4", "MYSQL_ROOT_PASSWORD=pw", nil, state.EngineMariaDB, "11.4"},
+		{"mariadb", "", nil, "", ""},
+		{"mongo:7", "MONGO_INITDB_ROOT_PASSWORD=pw", nil, state.EngineMongoDB, "7"},
+		{"mongo", "", nil, "", ""},
 		{"bitnami/postgresql:16", "POSTGRESQL_PASSWORD=pw", nil, "", ""},
 	} {
 		env := map[string]string{}
@@ -218,6 +223,14 @@ func TestManagedDatabases(t *testing.T) {
 		case c.engine != "" && (db == nil || db.Engine != c.engine || db.Version != c.version || len(secrets) == 0):
 			t.Errorf("%s: %+v %v", c.image, db, secrets)
 		}
+	}
+}
+
+func TestMariaDBNames(t *testing.T) {
+	got := mariadbNames(map[string]string{"MYSQL_USER": "wp", "MYSQL_DATABASE": "wp", "MARIADB_DATABASE": "site", "TZ": "UTC"})
+	want := map[string]string{"MARIADB_USER": "wp", "MARIADB_DATABASE": "site", "TZ": "UTC"}
+	if !maps.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
 	}
 }
 

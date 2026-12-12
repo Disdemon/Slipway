@@ -256,7 +256,7 @@ const withQuery = (path: string, params: URLSearchParams) => `${path}${path.incl
 // PutService creates or replaces a service: its spec, domains and source.
 export type PutService = Partial<Spec> & { domains?: Domain[]; git?: GitSource; pinned_node?: string; database?: Database }
 
-export type Engine = 'postgres' | 'mysql' | 'redis'
+export type Engine = 'postgres' | 'mysql' | 'mariadb' | 'mongodb' | 'redis'
 export type BackupSchedule = '' | 'hourly' | 'daily' | 'weekly'
 export type Database = { engine: Engine; version?: string; backup?: BackupSchedule; keep?: number }
 export type Backup = {

@@ -97,7 +97,7 @@ export function CreateStack({ project, env, onClose, onCreated }: {
         </Field>
         {error && <ErrorNote>{error}</ErrorNote>}
         <div className="flex items-center justify-between gap-2 pt-2">
-          <span className="text-xs text-zinc-500">Postgres, MySQL and Redis with a password become databases with backups.</span>
+          <span className="text-xs text-zinc-500">Postgres, MySQL, MariaDB, MongoDB and Redis with a password become databases with backups.</span>
           <div className="flex gap-2">
             <Button variant="ghost" onClick={onClose}>Cancel</Button>
             <Button variant="accent" type="submit" busy={busy} disabled={!ready}><Icon name="rocket" /> Deploy</Button>

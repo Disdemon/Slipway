@@ -63,7 +63,7 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
                   </MenuItem>
                   <MenuItem onClick={() => { close(); setCreating('database') }}>
                     <span className="grid size-7 place-items-center rounded-lg bg-sky-400/10 text-sky-300 ring-1 ring-sky-400/20"><Icon name="database" /></span>
-                    <span><span className="block">Database</span><span className="block text-xs text-zinc-500">Postgres, MySQL or Redis, with backups</span></span>
+                    <span><span className="block">Database</span><span className="block text-xs text-zinc-500">Postgres, MySQL, MariaDB, MongoDB or Redis, with backups</span></span>
                   </MenuItem>
                   <MenuItem onClick={() => { close(); setCreating('compose') }}>
                     <span className="grid size-7 place-items-center rounded-lg bg-emerald-400/10 text-emerald-300 ring-1 ring-emerald-400/20"><Icon name="layers" /></span>

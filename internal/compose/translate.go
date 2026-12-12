@@ -123,6 +123,9 @@ func Translate(f *File, src Source) ([]Plan, []string) {
 			if db, secrets, why := managedDatabase(s, env); db != nil {
 				p.Database, p.Secrets = db, secrets
 				p.Spec.Image, p.Spec.Command = "", nil
+				if db.Engine == state.EngineMariaDB {
+					p.Spec.Env = mariadbNames(p.Spec.Env)
+				}
 				for _, k := range slices.Collect(maps.Keys(secrets)) {
 					delete(p.Spec.Env, k)
 				}
@@ -220,8 +223,8 @@ func mountNames(ms []Mount) string {
 }
 
 // managedDatabase decides whether a service becomes a database Slipway
-// runs: a Postgres, MySQL or Redis image whose credentials carry over, so
-// the services that use it connect as before. Otherwise it says why the
+// runs: a Postgres, MySQL, MariaDB, MongoDB or Redis image whose
+// credentials carry over, so the services that use it connect as before. Otherwise it says why the
 // service runs as written, if it is a database.
 func managedDatabase(s Service, env map[string]string) (*state.Database, map[string]string, string) {
 	repo, tag := splitImage(s.Image)
@@ -231,10 +234,12 @@ func managedDatabase(s Service, env map[string]string) (*state.Database, map[str
 		engine = state.EnginePostgres
 	case "mysql":
 		engine = state.EngineMySQL
+	case "mariadb":
+		engine = state.EngineMariaDB
+	case "mongo":
+		engine = state.EngineMongoDB
 	case "redis":
 		engine = state.EngineRedis
-	case "mariadb":
-		return nil, nil, "runs as written, without backups: Slipway's databases run MySQL, not MariaDB"
 	default:
 		return nil, nil, ""
 	}
@@ -253,6 +258,22 @@ func managedDatabase(s Service, env map[string]string) (*state.Database, map[str
 		if env["MYSQL_PASSWORD"] != "" {
 			secrets["MYSQL_PASSWORD"] = env["MYSQL_PASSWORD"]
 		}
+	case state.EngineMariaDB:
+		// The image reads MARIADB_* and, as before it had its own names,
+		// MYSQL_*.
+		root := cmp.Or(env["MARIADB_ROOT_PASSWORD"], env["MYSQL_ROOT_PASSWORD"])
+		if root == "" {
+			return nil, nil, "runs as written, without backups: it has no MARIADB_ROOT_PASSWORD for Slipway to keep"
+		}
+		secrets["MARIADB_ROOT_PASSWORD"] = root
+		if pw := cmp.Or(env["MARIADB_PASSWORD"], env["MYSQL_PASSWORD"]); pw != "" {
+			secrets["MARIADB_PASSWORD"] = pw
+		}
+	case state.EngineMongoDB:
+		if env["MONGO_INITDB_ROOT_PASSWORD"] == "" {
+			return nil, nil, "runs as written, without backups: Slipway's MongoDB needs a root user (MONGO_INITDB_ROOT_USERNAME and MONGO_INITDB_ROOT_PASSWORD), and the services using this one connect without"
+		}
+		secrets["MONGO_INITDB_ROOT_PASSWORD"] = env["MONGO_INITDB_ROOT_PASSWORD"]
 	case state.EngineRedis:
 		pw := requirePass(s.Command)
 		if pw == "" {
@@ -271,6 +292,23 @@ func managedDatabase(s Service, env map[string]string) (*state.Database, map[str
 		return nil, nil, fmt.Sprintf("runs as written, without backups: %v", err)
 	}
 	return &db, secrets, ""
+}
+
+// mariadbNames renames the MYSQL_* variables the MariaDB image also reads
+// to their MARIADB_* names, which Slipway's MariaDB uses; a MARIADB_* one
+// already set wins, as in the image.
+func mariadbNames(env map[string]string) map[string]string {
+	out := map[string]string{}
+	for k, v := range env {
+		if rest, ok := strings.CutPrefix(k, "MYSQL_"); ok {
+			if _, set := env["MARIADB_"+rest]; !set {
+				out["MARIADB_"+rest] = v
+			}
+			continue
+		}
+		out[k] = v
+	}
+	return out
 }
 
 var (

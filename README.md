@@ -139,7 +139,8 @@ A Docker Compose file deploys as a stack: `slip compose up -f compose.yaml`,
 or `slip compose up --git https://github.com/you/app` for one in a
 repository, whose `build:` services build from it and whose pushes apply the
 file again. Each Compose service becomes a Slipway service, and a Postgres,
-MySQL or Redis with a password becomes a database with backups. Whatever
+MySQL, MariaDB, MongoDB or Redis with a password becomes a database with
+backups. Whatever
 Slipway cannot run is left out with a warning, and services the file drops
 keep running until you remove them. See
 [ADR-019](docs/adr/0019-compose.md).
@@ -192,13 +193,14 @@ Every service also gets `SLIPWAY_PROJECT`, `SLIPWAY_ENVIRONMENT`,
 `SLIPWAY_SERVICE`, `SLIPWAY_PRIVATE_HOST` and `SLIPWAY_PUBLIC_URL`. See
 [ADR-010](docs/adr/0010-environments-and-variables.md).
 
-Slipway also runs databases: PostgreSQL, MySQL and Redis. It picks the image,
+Slipway also runs databases: PostgreSQL, MySQL, MariaDB, MongoDB and Redis
+([ADR-026](docs/adr/0026-mongodb-and-mariadb.md)). It picks the image,
 the data volume and the health check, generates the passwords as secrets, and
 gives the database a connection URL other services refer to:
 
 ```sh
-slip db create --project shop --backup daily db                       # or --engine mysql|redis, --version 16
-slip env set --project shop web 'DATABASE_URL=${{db.DATABASE_URL}}'   # REDIS_URL for Redis
+slip db create --project shop --backup daily db                       # or --engine mysql|mariadb|mongodb|redis
+slip env set --project shop web 'DATABASE_URL=${{db.DATABASE_URL}}'   # REDIS_URL for Redis, MONGO_URL for MongoDB
 echo $S3_SECRET | slip backups storage set --endpoint https://s3.us-east-1.amazonaws.com   --bucket my-backups --access-key AKIA...                            # where backups go, once
 slip backups --project shop db                                        # list; slip backups now|restore|download ...
 ```
