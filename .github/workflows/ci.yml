@@ -104,3 +104,34 @@ jobs:
         env:
           BRANCH: ${{ github.head_ref || github.ref_name }}
         run: sudo deploy/test-install.sh dist "$BRANCH"
+
+  # Breaks things around running apps on a fresh runner: kills slipd during a
+  # deploy, cuts slipd off from the agent, fills the disk. Two apps are probed
+  # through the edge proxy the whole time and not one request may fail. See
+  # deploy/test-chaos.sh.
+  chaos:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build the dashboard
+        working-directory: web
+        run: pnpm install --frozen-lockfile && pnpm build
+      - name: Build the binaries
+        run: |
+          mkdir -p dist
+          for c in slipd slip-agent slip; do
+            CGO_ENABLED=0 go build -o "dist/$c-linux-amd64" "./cmd/$c"
+          done
+      - name: Break things around running apps
+        run: sudo deploy/test-chaos.sh dist
