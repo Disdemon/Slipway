@@ -165,10 +165,13 @@ func (cp *ControlPlane) SweepBackups(ctx context.Context) error {
 	}
 	var errs []error
 	for _, svc := range due {
-		_, err := cp.queueBackup(ctx, svc.Project, svc.Environment, svc.Name,
+		b, err := cp.queueBackup(ctx, svc.Project, svc.Environment, svc.Name,
 			state.BackupRequest{Kind: state.KindBackup, Trigger: state.BackupSchedule})
 		if err != nil && !errors.Is(err, state.ErrConflict) {
 			errs = append(errs, fmt.Errorf("back up %s: %w", svc.Label(), err))
+		}
+		if err == nil {
+			cp.auditSystem(ctx, "backup.scheduled", svc.Project, svc.Environment, svc.Name, map[string]any{"backup": b.Number})
 		}
 	}
 	return errors.Join(errs...)

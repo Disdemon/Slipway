@@ -9,6 +9,7 @@ import { Projects } from './pages/Projects'
 import { Servers } from './pages/Servers'
 import { Alerts } from './pages/Alerts'
 import { Settings } from './pages/Settings'
+import { AuditPage } from './pages/Audit'
 import { TwoFactorBanner } from './pages/TwoFactor'
 import { Login, Mark, Setup } from './pages/SignIn'
 import { ErrorNote, Icon, StatusDot, type IconName } from './ui'
@@ -74,6 +75,9 @@ function Shell({ user, onUser, onSignOut }: { user: User; onUser: (u: User) => v
       break
     case 'settings':
       page = <Settings user={user} onUser={onUser} />
+      break
+    case 'audit':
+      page = <AuditPage />
       break
     case 'alerts':
       page = <Alerts />
@@ -153,7 +157,7 @@ function Sidebar({ user, onSignOut, open }: { user: User; onSignOut: () => void;
           data && <span className="text-xs tabular-nums text-zinc-500">{data.nodes.filter((n) => n.connected).length}/{data.nodes.length}</span>)}
         {item('/alerts', 'bell', 'Alerts', route.page === 'alerts',
           firing.length > 0 && <span className="rounded-full bg-rose-500/15 px-1.5 text-xs tabular-nums text-rose-300" aria-label={`${firing.length} firing`}>{firing.length}</span>)}
-        {item('/settings', 'settings', 'Settings', route.page === 'settings')}
+        {item('/settings', 'settings', 'Settings', route.page === 'settings' || route.page === 'audit')}
       </nav>
 
       <div className="border-t border-line p-3">

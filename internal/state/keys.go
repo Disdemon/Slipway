@@ -41,6 +41,9 @@ const (
 // settingsScope is the data key of what belongs to no project.
 const settingsScope = "settings"
 
+// auditScope is the data key whose MAC chains the audit log.
+const auditScope = "audit"
+
 func projectScope(projectID string) string { return "project:" + projectID }
 
 // ErrNoMasterKey is returned for a secret when the store was not given the
@@ -289,7 +292,7 @@ func (s *PostgresStore) UnlockSecrets(ctx context.Context, master seal.Key, now 
 			return err
 		}
 		var missing []string
-		rows, err := tx.Query(ctx, `SELECT 'settings' WHERE NOT EXISTS (SELECT 1 FROM data_keys WHERE scope = 'settings')
+		rows, err := tx.Query(ctx, `SELECT s FROM unnest(ARRAY['settings', 'audit']) s WHERE NOT EXISTS (SELECT 1 FROM data_keys WHERE scope = s)
 			UNION ALL SELECT id FROM projects p WHERE NOT EXISTS (SELECT 1 FROM data_keys d WHERE d.project_id = p.id)`)
 		if err != nil {
 			return err
@@ -299,8 +302,8 @@ func (s *PostgresStore) UnlockSecrets(ctx context.Context, master seal.Key, now 
 		}
 		for _, id := range missing {
 			scope, projectID := projectScope(id), id
-			if id == settingsScope {
-				scope, projectID = settingsScope, ""
+			if id == settingsScope || id == auditScope {
+				scope, projectID = id, ""
 			}
 			if err := k.newKey(ctx, tx, scope, projectID, now); err != nil {
 				return err

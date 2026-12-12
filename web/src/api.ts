@@ -410,6 +410,52 @@ export type Webhook = {
   via_app: boolean
 }
 
+export interface AuditEntry {
+  seq: number
+  at: string
+  actor_kind: 'user' | 'token' | 'anonymous' | 'system'
+  actor_id?: string
+  actor: string
+  token?: string
+  address?: string
+  user_agent?: string
+  action: string
+  project?: string
+  environment?: string
+  target?: string
+  status?: number
+  details?: Record<string, unknown>
+  hash: string
+}
+
+export interface AuditFilter {
+  actor?: string
+  action?: string
+  project?: string
+  since?: string
+  before?: number
+  limit?: number
+}
+
+export interface AuditCheck {
+  ok: boolean
+  checked: number
+  from: number
+  head: number
+  broken_at?: number
+  problem?: string
+}
+
+const auditQuery = (f: AuditFilter, extra: Record<string, string> = {}) => {
+  const q = new URLSearchParams(extra)
+  for (const [k, v] of Object.entries(f)) if (v) q.set(k, String(v))
+  return q
+}
+
+// auditExportURL is where the browser downloads the entries that match f.
+export const auditExportURL = (f: AuditFilter, format: 'csv' | 'json') =>
+  withQuery('/api/v1/audit/export', auditQuery({ ...f, before: undefined, limit: undefined }, { format }))
+
 export const api = {
   session: async (): Promise<{ user?: User; setup_needed: boolean }> => {
     const res = await fetch('/api/v1/auth/session', { credentials: 'same-origin' })
@@ -534,4 +580,9 @@ export const api = {
 
   removePreview: (project: string, env: string) =>
     call<void>('DELETE', `${proj(project)}/previews/${encodeURIComponent(env)}`),
+
+  audit: (f: AuditFilter) => call<{ entries: AuditEntry[]; next?: number }>('GET', withQuery('/api/v1/audit', auditQuery(f))),
+  verifyAudit: () => call<AuditCheck>('GET', '/api/v1/audit/verify'),
+  auditRetention: () => call<{ retention_days: number }>('GET', '/api/v1/audit/settings').then((r) => r.retention_days),
+  setAuditRetention: (days: number) => call<void>('PUT', '/api/v1/audit/settings', { retention_days: days }),
 }

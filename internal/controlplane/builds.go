@@ -321,6 +321,8 @@ func (cp *ControlPlane) pushHook(ctx context.Context, project, repository string
 		if first == 0 {
 			first = b.Number
 		}
+		cp.auditSystem(ctx, "build.push", t.Project, t.Environment, t.Name,
+			map[string]any{"build": b.Number, "commit": push.After, "branch": branch, "repository": repository})
 		queued = append(queued, fmt.Sprintf("build #%d of %s", b.Number, t.Label()))
 	}
 	if len(queued) == 0 {

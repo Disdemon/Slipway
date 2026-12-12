@@ -461,6 +461,10 @@ func TestFailedDeployRollsBack(t *testing.T) {
 	if ds[0].Number != 3 || !ds[0].Automatic || ds[0].RollbackOf != 1 || ds[0].Spec.Image != "app:1" {
 		t.Fatalf("rollback deploy = %+v", ds[0])
 	}
+	if es, err := c.cp.Audit(bg, state.AuditFilter{Action: "deploy.auto_rollback"}); err != nil || len(es) != 1 ||
+		es[0].ActorKind != state.ActorSystem || !strings.Contains(string(es[0].Details), `"to_deploy":1`) {
+		t.Fatalf("rollback audit entries %+v, %v", es, err)
+	}
 	// The node is told to run app:1 again, which it still does.
 	waitForGeneration(t, a, c.generation(t, id.NodeID))
 	if w := a.Current().GetWorkloads()[0]; w.GetImage() != "app:1" || w.GetDeploy() != 3 {

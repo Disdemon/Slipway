@@ -7,6 +7,7 @@
 # through the builder's registry, build an app without a Dockerfile, deploy
 # a Compose file from the repository, apply a slipway.toml with slip up from
 # a folder and eject it, check secrets are sealed and rotate the master key,
+# check the audit log,
 # then run the installer again as an upgrade. Needs root, Docker, jq, WireGuard in the kernel, free ports 80,
 # 443 and 7443, and BRANCH pushed to GitHub.
 # Usage: sudo deploy/test-install.sh DIST BRANCH
@@ -226,6 +227,13 @@ work="$(mktemp -d)"
 (cd "$work" && slip eject --project local --with-secrets -o eject) || fail "slip eject after the rotation"
 grep -q "=.hello-sealed.$" "$work/eject/.env" || fail "the secret did not read back after the rotation"
 rm -rf "$work"
+
+echo "--- the audit log"
+slip audit verify || fail "the audit log does not check out after the rotation"
+slip audit --action service.env.set --project local | grep -q "local/site" || fail "setting a secret is not in the audit log"
+slip audit --action project.eject | grep -q "local" || fail "the eject is not in the audit log"
+slip audit export --format json | grep -q hello-sealed && fail "a secret value is in the audit log"
+sql "UPDATE audit_log SET actor = 'someone'" 2>/dev/null && fail "the audit log took an update"
 
 echo "--- upgrade"
 sh deploy/install.sh --binaries "$dist"
