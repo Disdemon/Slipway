@@ -57,6 +57,8 @@ Commands:
   builds [--project P] [--log N] <name>
                                        Show a service's builds, or one build's log
   logs [--project P] [-f] [--grep T] <name>  Show a service's output; follow it or search it
+  shell [--console] <name> [-- cmd...] A shell in a service's container, a database's console,
+                                       or one command
   metrics [--range 1h] <name>          A service's CPU, memory and network (--node ID for a server)
   alerts                               Firing and recent alerts; rules and channels (slip alerts help)
   audit                                Who changed what, from where; check and export it (slip audit help)
@@ -168,6 +170,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = alertsCommand(c, args[1:], stdout, stderr)
 	case args[0] == "audit":
 		err = auditCommand(c, args[1:], stdout, stderr)
+	case args[0] == "shell":
+		err = shellCommand(c, args[1:], stdout, stderr)
 	case args[0] == "members":
 		err = membersCommand(c, args[1:], stdout, stderr)
 	case args[0] == "upgrade":
@@ -212,6 +216,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	if errors.Is(err, flag.ErrHelp) {
 		return 0
+	}
+	var exit exitStatus
+	if errors.As(err, &exit) {
+		return int(exit)
 	}
 	if err != nil {
 		fmt.Fprintln(stderr, "slip:", err)

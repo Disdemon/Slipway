@@ -263,6 +263,20 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		if req.GetPrune() != nil {
 			return &agentv1.ReplyRequest{Reply: &agentv1.ReplyRequest_Prune{Prune: pruner.Prune(ctx, prune.TriggerRequest)}}
 		}
+		if sh := req.GetShell(); sh != nil {
+			return a.StartShell(ctx, sh, func(ctx context.Context, sh *agentv1.StartShellRequest) (agent.ShellProcess, error) {
+				id, err := workloads.RunningContainer(ctx, sh.GetWorkload())
+				if err != nil {
+					return nil, err
+				}
+				env := []string{}
+				if sh.GetTty() {
+					env = append(env, "TERM=xterm-256color")
+				}
+				return dockerClient.StartInteractive(ctx, id, docker.InteractiveOptions{
+					Cmd: sh.GetCommand(), Env: env, TTY: sh.GetTty(), Rows: uint(sh.GetRows()), Cols: uint(sh.GetCols())})
+			})
+		}
 		logs := req.GetLogs()
 		if logs == nil {
 			return &agentv1.ReplyRequest{Error: "the node does not take this request"}

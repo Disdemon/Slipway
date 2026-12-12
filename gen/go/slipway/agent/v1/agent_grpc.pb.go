@@ -31,6 +31,7 @@ const (
 	AgentService_ReportMetrics_FullMethodName            = "/slipway.agent.v1.AgentService/ReportMetrics"
 	AgentService_IssueRegistryCertificate_FullMethodName = "/slipway.agent.v1.AgentService/IssueRegistryCertificate"
 	AgentService_GetAgentBinary_FullMethodName           = "/slipway.agent.v1.AgentService/GetAgentBinary"
+	AgentService_Shell_FullMethodName                    = "/slipway.agent.v1.AgentService/Shell"
 )
 
 // AgentServiceClient is the client API for AgentService service.
@@ -78,6 +79,11 @@ type AgentServiceClient interface {
 	// the calling node's architecture, for an upgrade slipd asked for. See
 	// docs/adr/0029-self-upgrade.md.
 	GetAgentBinary(ctx context.Context, in *GetAgentBinaryRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[GetAgentBinaryResponse], error)
+	// Shell carries a terminal session slipd asked for with a StartShellRequest:
+	// the node opens it, names the session in its first message, and then
+	// sends the command's output while slipd sends its input. See
+	// docs/adr/0032-container-shell.md.
+	Shell(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[ShellRequest, ShellResponse], error)
 }
 
 type agentServiceClient struct {
@@ -244,6 +250,19 @@ func (c *agentServiceClient) GetAgentBinary(ctx context.Context, in *GetAgentBin
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type AgentService_GetAgentBinaryClient = grpc.ServerStreamingClient[GetAgentBinaryResponse]
 
+func (c *agentServiceClient) Shell(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[ShellRequest, ShellResponse], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &AgentService_ServiceDesc.Streams[4], AgentService_Shell_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[ShellRequest, ShellResponse]{ClientStream: stream}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type AgentService_ShellClient = grpc.BidiStreamingClient[ShellRequest, ShellResponse]
+
 // AgentServiceServer is the server API for AgentService service.
 // All implementations must embed UnimplementedAgentServiceServer
 // for forward compatibility.
@@ -289,6 +308,11 @@ type AgentServiceServer interface {
 	// the calling node's architecture, for an upgrade slipd asked for. See
 	// docs/adr/0029-self-upgrade.md.
 	GetAgentBinary(*GetAgentBinaryRequest, grpc.ServerStreamingServer[GetAgentBinaryResponse]) error
+	// Shell carries a terminal session slipd asked for with a StartShellRequest:
+	// the node opens it, names the session in its first message, and then
+	// sends the command's output while slipd sends its input. See
+	// docs/adr/0032-container-shell.md.
+	Shell(grpc.BidiStreamingServer[ShellRequest, ShellResponse]) error
 	mustEmbedUnimplementedAgentServiceServer()
 }
 
@@ -334,6 +358,9 @@ func (UnimplementedAgentServiceServer) IssueRegistryCertificate(context.Context,
 }
 func (UnimplementedAgentServiceServer) GetAgentBinary(*GetAgentBinaryRequest, grpc.ServerStreamingServer[GetAgentBinaryResponse]) error {
 	return status.Error(codes.Unimplemented, "method GetAgentBinary not implemented")
+}
+func (UnimplementedAgentServiceServer) Shell(grpc.BidiStreamingServer[ShellRequest, ShellResponse]) error {
+	return status.Error(codes.Unimplemented, "method Shell not implemented")
 }
 func (UnimplementedAgentServiceServer) mustEmbedUnimplementedAgentServiceServer() {}
 func (UnimplementedAgentServiceServer) testEmbeddedByValue()                      {}
@@ -544,6 +571,13 @@ func _AgentService_GetAgentBinary_Handler(srv interface{}, stream grpc.ServerStr
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type AgentService_GetAgentBinaryServer = grpc.ServerStreamingServer[GetAgentBinaryResponse]
 
+func _AgentService_Shell_Handler(srv interface{}, stream grpc.ServerStream) error {
+	return srv.(AgentServiceServer).Shell(&grpc.GenericServerStream[ShellRequest, ShellResponse]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type AgentService_ShellServer = grpc.BidiStreamingServer[ShellRequest, ShellResponse]
+
 // AgentService_ServiceDesc is the grpc.ServiceDesc for AgentService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -604,6 +638,12 @@ var AgentService_ServiceDesc = grpc.ServiceDesc{
 			StreamName:    "GetAgentBinary",
 			Handler:       _AgentService_GetAgentBinary_Handler,
 			ServerStreams: true,
+		},
+		{
+			StreamName:    "Shell",
+			Handler:       _AgentService_Shell_Handler,
+			ServerStreams: true,
+			ClientStreams: true,
 		},
 	},
 	Metadata: "slipway/agent/v1/agent.proto",

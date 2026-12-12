@@ -11,6 +11,6 @@ export default defineConfig({
   },
   server: {
     // Forward API calls to a local slipd during development.
-    proxy: { '/api': 'http://localhost:7070' },
+    proxy: { '/api': { target: 'http://localhost:7070', ws: true } },
   },
 })

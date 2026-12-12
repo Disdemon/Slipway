@@ -69,6 +69,7 @@ type ControlPlane interface {
 	SetAISettings(ctx context.Context, a state.AISettings) (controlplane.AISettingsView, error)
 	DeleteAISettings(ctx context.Context) error
 	ServiceLogs(ctx context.Context, project, env, name string, q controlplane.LogQuery) (controlplane.WorkloadLogs, error)
+	OpenShell(ctx context.Context, project, env, name string, o controlplane.ShellOptions) (controlplane.ShellSession, error)
 	Diagnose(ctx context.Context, project, env, name string, req controlplane.DiagnoseRequest) (state.Diagnosis, error)
 	ListDiagnoses(ctx context.Context, project, env, name string) ([]state.Diagnosis, error)
 	GetDiagnosis(ctx context.Context, project, env, name string, number int) (state.Diagnosis, error)
@@ -231,6 +232,7 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("PUT /api/v1/ai", admin(s.setAISettings))
 	mux.HandleFunc("DELETE /api/v1/ai", admin(s.deleteAISettings))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/logs", view(s.serviceLogs))
+	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/shell", deploy(s.shell))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/diagnoses", view(s.listDiagnoses))
 	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/diagnoses", deploy(s.diagnose))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/diagnoses/{number}", view(s.getDiagnosis))

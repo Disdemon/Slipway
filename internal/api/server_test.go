@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -21,7 +22,10 @@ import (
 )
 
 type fakeControlPlane struct {
-	audits     []state.AuditEntry
+	audits  []state.AuditEntry
+	auditMu sync.Mutex
+	// shell opens terminal sessions; nil refuses them.
+	shell      func(o controlplane.ShellOptions) (controlplane.ShellSession, error)
 	auditDays  int
 	upgradedBy string
 	cpBackupOn bool
@@ -392,8 +396,17 @@ func TestPutServiceTakesAHealthCheck(t *testing.T) {
 }
 
 func (f *fakeControlPlane) RecordAudit(_ context.Context, e state.AuditEntry) {
+	f.auditMu.Lock()
+	defer f.auditMu.Unlock()
 	e.Seq = int64(len(f.audits) + 1)
 	f.audits = append(f.audits, e)
+}
+
+func (f *fakeControlPlane) OpenShell(_ context.Context, project, env, name string, o controlplane.ShellOptions) (controlplane.ShellSession, error) {
+	if f.shell == nil {
+		return nil, fmt.Errorf("%w: the service has no running container on this server", controlplane.ErrConflict)
+	}
+	return f.shell(o)
 }
 
 func (f *fakeControlPlane) Audit(_ context.Context, af state.AuditFilter) ([]state.AuditEntry, error) {

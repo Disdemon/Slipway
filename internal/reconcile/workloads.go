@@ -923,6 +923,37 @@ func (w *Workloads) Logs(ctx context.Context, req *agentv1.LogsRequest) (*agentv
 	return out, nil
 }
 
+// ErrNotRunning is returned for a shell into a workload with no running
+// container on this node.
+var ErrNotRunning = errors.New("the service has no running container on this server")
+
+// RunningContainer returns the ID of a workload's running container: the
+// one serving it, if it runs, else the newest that runs.
+func (w *Workloads) RunningContainer(ctx context.Context, name string) (string, error) {
+	cs, err := w.Runtime.ListContainers(ctx, map[string]string{LabelNode: w.NodeID, LabelWorkload: name})
+	if err != nil {
+		return "", err
+	}
+	serving := w.Serving(name)
+	var pick *docker.Container
+	for i := range cs {
+		c := &cs[i]
+		if !c.Running() {
+			continue
+		}
+		if serving != "" && slices.Contains(c.Names, "/"+serving) {
+			return c.ID, nil
+		}
+		if pick == nil || c.Created > pick.Created {
+			pick = c
+		}
+	}
+	if pick == nil {
+		return "", ErrNotRunning
+	}
+	return pick.ID, nil
+}
+
 // filterLogs keeps the lines after since (Docker's since is inclusive) that
 // contain query, and of those the last max. Each line starts with its time.
 func filterLogs(logs string, since time.Time, query string, max int) string {
