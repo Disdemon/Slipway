@@ -123,6 +123,8 @@ api PUT /api/v1/projects/shop/services/docs "{\"database\":{\"engine\":\"mongodb
 # Its URL names the replica set, so the driver connects to the member the
 # set lists, docs.shop.internal; a transaction works only in a replica set.
 mongo_tx() {
+	# $MONGO_URL is the container's, so it expands in there.
+	# shellcheck disable=SC2016
 	inside shop-docs slipway-shop sh -c 'mongosh --quiet "$MONGO_URL" --eval "
 		const s = db.getMongo().startSession(); s.startTransaction();
 		s.getDatabase(\"app\").pets.insertOne({ name: \"rex\" }); s.commitTransaction();
