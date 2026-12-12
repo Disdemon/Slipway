@@ -46,6 +46,12 @@ container to fall back to, waits out restarts until its health timeout,
 and passes once it runs, and answers, after its last restart. Updates still
 fail at the first exit, keeping the old container serving.
 
+**Databases first.** A node rolls out one workload at a time, in name
+order, so `umami` went before `umami-db` and spent its whole health timeout
+waiting for a database that was not yet started. Now a workload whose
+private name (`umami-db.shop.internal`) is in another's environment is
+rolled out before it.
+
 **Tested by deploying them.** `go test ./templates` renders every template
 and requires a slipway.toml with no warnings, pinned images (a version, or
 a digest for an image that publishes only `latest`), and a generated value

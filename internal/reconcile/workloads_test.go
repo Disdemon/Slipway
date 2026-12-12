@@ -653,3 +653,27 @@ func TestWorkloadsJoinTheProxyNetwork(t *testing.T) {
 		}
 	}
 }
+
+func TestRolloutOrder(t *testing.T) {
+	specs := []workload.Spec{
+		{Name: "w-umami", Env: map[string]string{"DATABASE_URL": "postgresql://app:pw@umami-db.shop.internal:5432/app"}},
+		{Name: "w-umami-db", Env: map[string]string{"POSTGRES_DB": "app"}},
+		{Name: "w-api", Env: map[string]string{"CACHE": "redis://cache.shop.internal:6379", "DB": "notumami-db.shop.internal"}},
+		{Name: "w-cache"},
+		// A cycle is broken at w-x: w-y, which it reaches, goes first.
+		{Name: "w-x", Env: map[string]string{"Y": "y.shop.internal"}},
+		{Name: "w-y", Env: map[string]string{"X": "http://x.shop.internal/"}},
+	}
+	names := map[string]WorkloadNames{}
+	for _, s := range specs {
+		names[s.Name] = WorkloadNames{Service: strings.TrimPrefix(s.Name, "w-"), Domain: "shop.internal"}
+	}
+	var got []string
+	for _, s := range rolloutOrder(specs, names) {
+		got = append(got, s.Name)
+	}
+	want := []string{"w-cache", "w-api", "w-umami-db", "w-umami", "w-y", "w-x"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("order %v, want %v", got, want)
+	}
+}
