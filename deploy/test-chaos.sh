@@ -13,12 +13,16 @@ jar="$(mktemp)"
 # Probe results live in memory, so they are written while the disk is full.
 shm="$(mktemp -d /dev/shm/chaos.XXXXXX)"
 fill_dir=/var/lib/slipway-chaos-fill
-cut_rule="INPUT -i lo -p tcp --dport 7443 -j DROP"
+# Both directions: to slipd's agent port, and slipd's pushes back.
+cut_to="INPUT -i lo -p tcp --dport 7443 -j DROP"
+cut_from="INPUT -i lo -p tcp --sport 7443 -j DROP"
 
 cleanup() {
 	touch "$shm/stop"
 	# shellcheck disable=SC2086
-	iptables -D $cut_rule 2>/dev/null || true
+	iptables -D $cut_to 2>/dev/null || true
+	# shellcheck disable=SC2086
+	iptables -D $cut_from 2>/dev/null || true
 	rm -rf "$fill_dir" "$jar"
 	sleep 1
 	rm -rf "$shm"
@@ -121,13 +125,17 @@ probes_ok "while slipd was killed"
 
 log "--- slipd and the agent are cut off from each other for a minute"
 # shellcheck disable=SC2086
-iptables -I $cut_rule
+iptables -I $cut_to
+# shellcheck disable=SC2086
+iptables -I $cut_from
 moving nginx:1.27-alpine || fail "change moving while the agent is cut off"
 sleep 60
 serves moving.localhost "It works" || fail "moving changed while its agent was cut off from slipd"
 probes_ok "while the agent was cut off"
 # shellcheck disable=SC2086
-iptables -D $cut_rule
+iptables -D $cut_to
+# shellcheck disable=SC2086
+iptables -D $cut_from
 log "the link is back"
 retry 90 "the node did not reconnect after the link came back" node_connected
 retry 90 "moving never got the change made while it was cut off" serves moving.localhost nginx
