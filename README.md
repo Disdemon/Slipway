@@ -46,6 +46,12 @@ ufw; open it in your cloud firewall too). See [ADR-016](docs/adr/0016-mesh.md).
 Builders keep the images they build in a private registry on the mesh, so a
 service built from git runs on any server. See [ADR-017](docs/adr/0017-registry.md).
 
+Servers delete old images daily, and whenever the disk passes 80% full,
+keeping the last 3 deploys of each service so rollbacks stay instant. The
+build cache is capped at 20% of the disk. Each server's card shows the last
+cleanup and a "Clean up now" button (or run `slip nodes prune <node-id>`).
+See [ADR-025](docs/adr/0025-image-cleanup.md).
+
 ## Components
 
 | Path | What it is |

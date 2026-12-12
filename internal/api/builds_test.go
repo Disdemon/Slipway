@@ -51,6 +51,16 @@ func (f *fakeControlPlane) SetBuilder(_ context.Context, id string, settings *st
 	return controlplane.NodeStatus{Node: state.Node{ID: id, Builder: settings}}, nil
 }
 
+func (f *fakeControlPlane) PruneNode(_ context.Context, id string) (controlplane.Cleanup, error) {
+	switch id {
+	case "node-1":
+		return controlplane.Cleanup{Trigger: "request", ImagesRemoved: 3, BytesFreed: 1 << 30}, nil
+	case "node-2":
+		return controlplane.Cleanup{}, fmt.Errorf("%w: the server is not connected", controlplane.ErrUnavailable)
+	}
+	return controlplane.Cleanup{}, controlplane.ErrNotFound
+}
+
 func (f *fakeControlPlane) GitHubHook(_ context.Context, id, event, signature string, body []byte) controlplane.HookResult {
 	f.hookEvent, f.hookSignature, f.hookBody = event, signature, string(body)
 	if id != "abc" {
@@ -133,6 +143,20 @@ func TestBuilder(t *testing.T) {
 		t.Fatalf("unset: %d %+v", rec.Code, f.builder)
 	}
 	if rec := serve(t, f, http.MethodDelete, "/api/v1/nodes/node-9/builder", ""); rec.Code != http.StatusNotFound {
+		t.Fatalf("unknown node: %d", rec.Code)
+	}
+}
+
+func TestPruneNode(t *testing.T) {
+	f := &fakeControlPlane{}
+	rec := serve(t, f, http.MethodPost, "/api/v1/nodes/node-1/prune", "")
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"images_removed":3`) || !strings.Contains(rec.Body.String(), `"bytes_freed":1073741824`) {
+		t.Fatalf("prune: %d %s", rec.Code, rec.Body)
+	}
+	if rec := serve(t, f, http.MethodPost, "/api/v1/nodes/node-2/prune", ""); rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("offline: %d %s", rec.Code, rec.Body)
+	}
+	if rec := serve(t, f, http.MethodPost, "/api/v1/nodes/node-9/prune", ""); rec.Code != http.StatusNotFound {
 		t.Fatalf("unknown node: %d", rec.Code)
 	}
 }

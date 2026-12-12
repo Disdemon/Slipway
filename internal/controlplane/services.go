@@ -63,6 +63,13 @@ func (r *reports) workloads(nodeID string) map[string]*agentv1.WorkloadStatus {
 	return out
 }
 
+// lastPrune returns the image cleanup a node last reported.
+func (r *reports) lastPrune(nodeID string) *agentv1.PruneReport {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.byID[nodeID].req.GetLastPrune()
+}
+
 // proxy returns what a node last reported about its edge proxy.
 func (r *reports) proxy(nodeID string) *ProxyStatus {
 	r.mu.Lock()

@@ -71,7 +71,24 @@ message WatchRequestsResponse {
   string id = 1;
   oneof request {
     LogsRequest logs = 2;
+    PruneRequest prune = 3;
   }
+}
+
+// PruneRequest asks the node to delete the images it may delete now.
+message PruneRequest {}
+
+// PruneReport is how an image cleanup went.
+message PruneReport {
+  google.protobuf.Timestamp time = 1;
+  // What started it: "daily", "disk" (the disk passed 80% full) or
+  // "request".
+  string trigger = 2;
+  uint32 images_removed = 3;
+  // Disk space the deleted images held alone.
+  uint64 bytes_freed = 4;
+  // Why some images could not be deleted, if any could not.
+  string error = 5;
 }
 
 // LogsRequest asks for the end of a workload's output.
@@ -94,6 +111,7 @@ message ReplyRequest {
   string error = 2;
   oneof reply {
     LogsReply logs = 3;
+    PruneReport prune = 4;
   }
 }
 
@@ -236,6 +254,20 @@ message DesiredState {
   // The WireGuard mesh and the private networks of the node's environments.
   // Unset until the node has sent its mesh key. See docs/adr/0016-mesh.md.
   Mesh mesh = 10;
+  // Which images the node may delete to free disk. Unset, the node deletes
+  // none. See docs/adr/0025-image-cleanup.md.
+  ImageSettings images = 11;
+}
+
+// ImageSettings tells a node which images are Slipway's to delete.
+message ImageSettings {
+  // Images of the last deploys of the node's services. They stay even when
+  // no container uses them, so a rollback starts at once.
+  repeated string keep = 1;
+  // Images any service has deployed, besides built ones (whose names say
+  // they are Slipway's). The node may delete one of these, or a built image,
+  // when no container uses it and keep does not list it.
+  repeated string known = 2;
 }
 
 // Mesh is a node's part of the WireGuard mesh between nodes.
@@ -441,6 +473,8 @@ message ReportStatusRequest {
   repeated BuildStatus builds = 4;
   // Backups in the desired state, as far as the node has got with them.
   repeated BackupStatus backups = 5;
+  // The node's last image cleanup, if it has made one.
+  PruneReport last_prune = 6;
 }
 
 message BackupStatus {

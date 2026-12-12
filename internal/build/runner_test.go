@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -696,5 +698,33 @@ func TestBuilderFor(t *testing.T) {
 		if got := builderFor(&agentv1.Build{Builder: c.builder, Dockerfile: c.dockerfile}); got != c.want {
 			t.Errorf("builder %q, Dockerfile %q: %q, want %q", c.builder, c.dockerfile, got, c.want)
 		}
+	}
+}
+
+func TestDaemonConfigCapsTheBuildCache(t *testing.T) {
+	dir := t.TempDir()
+	settings := &agentv1.BuilderSettings{CpuMillis: 2000, MemoryBytes: 4 << 30}
+	plain, err := (&Runner{Image: DefaultImage, Volume: DefaultVolume}).daemonConfig(context.Background(), settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &Runner{Image: DefaultImage, Volume: DefaultVolume, ConfigDir: dir}
+	cfg, err := r.daemonConfig(context.Background(), settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, "buildkitd.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), `maxUsedSpace = "20%"`) || !strings.Contains(string(raw), "gc = true") {
+		t.Errorf("buildkitd.toml = %s", raw)
+	}
+	if !slices.Contains(cfg.HostConfig.Mounts, docker.Mount{Type: "bind", Source: dir, Target: "/etc/buildkit", ReadOnly: true}) {
+		t.Errorf("mounts = %+v", cfg.HostConfig.Mounts)
+	}
+	// Daemons started before the cap are replaced; the cache volume stays.
+	if cfg.Labels[labelSpecHash] == plain.Labels[labelSpecHash] {
+		t.Error("the spec hash does not change with the configuration")
 	}
 }

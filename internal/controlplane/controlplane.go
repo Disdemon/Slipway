@@ -333,6 +333,14 @@ type NodeStatus struct {
 	LastSeen  *time.Time `json:"last_seen,omitempty"`
 	// Proxy is what the node last reported about its edge proxy.
 	Proxy *ProxyStatus `json:"proxy,omitempty"`
+	// LastCleanup is the node's last image cleanup, if it has reported one.
+	LastCleanup *Cleanup `json:"last_cleanup,omitempty"`
+}
+
+// nodeStatus adds what slipd knows of a node's connection and reports.
+func (cp *ControlPlane) nodeStatus(n state.Node) NodeStatus {
+	connected, lastSeen := cp.hub.status(n.ID)
+	return NodeStatus{Node: n, Connected: connected, LastSeen: lastSeen, Proxy: cp.reports.proxy(n.ID), LastCleanup: cleanupFrom(cp.reports.lastPrune(n.ID))}
 }
 
 // ProxyStatus is the state of a node's edge proxy.
@@ -349,8 +357,7 @@ func (cp *ControlPlane) ListNodes(ctx context.Context) ([]NodeStatus, error) {
 	}
 	out := make([]NodeStatus, len(nodes))
 	for i, n := range nodes {
-		connected, lastSeen := cp.hub.status(n.ID)
-		out[i] = NodeStatus{Node: n, Connected: connected, LastSeen: lastSeen, Proxy: cp.reports.proxy(n.ID)}
+		out[i] = cp.nodeStatus(n)
 	}
 	return out, nil
 }

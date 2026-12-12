@@ -95,7 +95,11 @@ export type Node = {
   connected: boolean
   last_seen?: string
   proxy?: { state: string; message?: string }
+  last_cleanup?: Cleanup
 }
+
+// An image cleanup on a server (ADR-025).
+export type Cleanup = { at: string; trigger?: 'daily' | 'disk' | 'request'; images_removed: number; bytes_freed: number; error?: string }
 
 // Preview environments (ADR-009).
 export type PreviewSettings = { base?: string; domain: string; ttl_seconds: number; max: number; env?: Record<string, string> }
@@ -425,6 +429,7 @@ export const api = {
   logout: () => call<void>('POST', '/api/v1/auth/logout'),
 
   nodes: () => call<{ nodes: Node[] }>('GET', '/api/v1/nodes').then((r) => r.nodes),
+  pruneNode: (id: string) => call<Cleanup>('POST', `/api/v1/nodes/${encodeURIComponent(id)}/prune`),
   projects: () => call<{ projects: Project[] }>('GET', '/api/v1/projects').then((r) => r.projects),
   services: () => call<{ services: Service[] }>('GET', '/api/v1/services').then((r) => r.services),
   service: (project: string, env: string, name: string) => call<Service>('GET', svc(project, env, name)),

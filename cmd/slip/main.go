@@ -33,6 +33,7 @@ Commands:
   nodes remove <node-id>               Remove a server from the cluster
   nodes builder [--cpus N] [--memory SIZE] [--off] <node-id>
                                        Let a server build images from git
+  nodes prune <node-id>                Delete a server's old images now
   projects                             List projects and their environments
   projects create <name>               Create a project
   projects rm <name>                   Remove an empty project
@@ -142,6 +143,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = nodesList(c, stdout)
 	case args[0] == "nodes" && len(args) == 3 && args[1] == "remove":
 		err = nodesRemove(c, args[2], stdout)
+	case args[0] == "nodes" && len(args) == 3 && args[1] == "prune":
+		err = nodesPrune(c, args[2], stdout)
 	case args[0] == "nodes" && len(args) > 1 && args[1] == "builder":
 		err = nodesBuilder(c, args[2:], stdout, stderr)
 	case args[0] == "deploy":
@@ -305,6 +308,35 @@ func nodesRemove(c *client, id string, stdout io.Writer) error {
 		return err
 	}
 	fmt.Fprintf(stdout, "Removed %s.\n", id)
+	return nil
+}
+
+// nodesPrune asks a server to delete its old images now. Servers also do
+// it daily, and when their disk passes 80%. See
+// docs/adr/0025-image-cleanup.md.
+func nodesPrune(c *client, id string, stdout io.Writer) error {
+	var resp struct {
+		ImagesRemoved int    `json:"images_removed"`
+		BytesFreed    int64  `json:"bytes_freed"`
+		Error         string `json:"error"`
+	}
+	// A cleanup of many images takes a while; slipd waits up to 10 minutes.
+	long := *c
+	long.http = &http.Client{Timeout: 11 * time.Minute, Transport: c.http.Transport}
+	if err := long.do(http.MethodPost, "/api/v1/nodes/"+url.PathEscape(id)+"/prune", nil, &resp); err != nil {
+		return err
+	}
+	switch resp.ImagesRemoved {
+	case 0:
+		fmt.Fprintf(stdout, "%s had no old images to delete.\n", id)
+	case 1:
+		fmt.Fprintf(stdout, "Deleted 1 old image on %s, freeing %s.\n", id, humanBytes(resp.BytesFreed))
+	default:
+		fmt.Fprintf(stdout, "Deleted %d old images on %s, freeing %s.\n", resp.ImagesRemoved, id, humanBytes(resp.BytesFreed))
+	}
+	if resp.Error != "" {
+		fmt.Fprintf(stdout, "Some could not be deleted: %s\n", resp.Error)
+	}
 	return nil
 }
 

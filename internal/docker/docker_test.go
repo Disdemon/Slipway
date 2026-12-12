@@ -238,3 +238,49 @@ func TestSplitTag(t *testing.T) {
 		}
 	}
 }
+
+func TestImagesForCleanup(t *testing.T) {
+	c := fakeDaemon(t, func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/v1.44/images/json":
+			if r.URL.Query().Get("shared-size") != "1" {
+				t.Errorf("images request = %s", r.URL)
+			}
+			_, _ = io.WriteString(w, `[{"Id":"sha256:a","RepoTags":["nginx:1.27"],"RepoDigests":["nginx@sha256:d"],"Created":1700000000,"Size":200,"SharedSize":50}]`)
+		case r.Method == http.MethodGet && r.URL.Path == "/v1.44/containers/json":
+			if r.URL.Query().Get("all") != "1" || r.URL.Query().Get("filters") != "" {
+				t.Errorf("containers request = %s", r.URL)
+			}
+			_, _ = io.WriteString(w, `[{"Id":"c1","Image":"nginx:1.27","ImageID":"sha256:a","State":"exited"}]`)
+		case r.Method == http.MethodDelete && r.URL.Path == "/v1.44/images/nginx:1.27":
+			if r.URL.Query().Get("force") != "" {
+				t.Errorf("delete forced: %s", r.URL)
+			}
+			_, _ = io.WriteString(w, `[{"Untagged":"nginx:1.27"},{"Deleted":"sha256:a"},{"Deleted":"sha256:layer"}]`)
+		case r.Method == http.MethodDelete && r.URL.Path == "/v1.44/images/redis:7":
+			w.WriteHeader(http.StatusConflict)
+			_, _ = io.WriteString(w, `{"message":"image is being used by stopped container c2"}`)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = io.WriteString(w, `{"message":"No such image"}`)
+		}
+	})
+	ctx := context.Background()
+	images, err := c.ListImages(ctx)
+	if err != nil || len(images) != 1 || images[0].ID != "sha256:a" || images[0].SharedSize != 50 || images[0].RepoDigests[0] != "nginx@sha256:d" {
+		t.Fatalf("images = %+v, %v", images, err)
+	}
+	containers, err := c.ListAllContainers(ctx)
+	if err != nil || len(containers) != 1 || containers[0].ImageID != "sha256:a" {
+		t.Fatalf("containers = %+v, %v", containers, err)
+	}
+	if deleted, err := c.DeleteImage(ctx, "nginx:1.27"); err != nil || len(deleted) != 2 || deleted[0] != "sha256:a" {
+		t.Fatalf("delete = %v, %v", deleted, err)
+	}
+	if _, err := c.DeleteImage(ctx, "redis:7"); !errors.Is(err, ErrConflict) {
+		t.Fatalf("in use: %v", err)
+	}
+	if deleted, err := c.DeleteImage(ctx, "gone:1"); err != nil || deleted != nil {
+		t.Fatalf("missing: %v, %v", deleted, err)
+	}
+}

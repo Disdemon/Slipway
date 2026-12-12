@@ -220,3 +220,31 @@ func TestServiceStateForGitServices(t *testing.T) {
 		}
 	}
 }
+
+func TestNodesPrune(t *testing.T) {
+	var path string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path = r.Method + " " + r.URL.Path
+		switch r.URL.Path {
+		case "/api/v1/nodes/node-1/prune":
+			_, _ = io.WriteString(w, `{"images_removed":4,"bytes_freed":3221225472,"error":"delete x:1: busy"}`)
+		case "/api/v1/nodes/node-2/prune":
+			_, _ = io.WriteString(w, `{"images_removed":0,"bytes_freed":0}`)
+		default:
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = io.WriteString(w, `{"error":"the server is not connected"}`)
+		}
+	}))
+	defer srv.Close()
+	out, code := runCLI(t, srv, "nodes", "prune", "node-1")
+	if code != 0 || path != "POST /api/v1/nodes/node-1/prune" || !strings.Contains(out, "Deleted 4 old images on node-1, freeing 3.0 GiB.") ||
+		!strings.Contains(out, "Some could not be deleted: delete x:1: busy") {
+		t.Fatalf("prune: %d %s %s", code, path, out)
+	}
+	if out, code = runCLI(t, srv, "nodes", "prune", "node-2"); code != 0 || !strings.Contains(out, "node-2 had no old images to delete.") {
+		t.Fatalf("nothing to delete: %d %s", code, out)
+	}
+	if out, code = runCLI(t, srv, "nodes", "prune", "node-3"); code == 0 || !strings.Contains(out, "not connected") {
+		t.Fatalf("offline: %d %s", code, out)
+	}
+}

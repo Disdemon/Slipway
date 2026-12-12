@@ -11,12 +11,14 @@ import (
 	"log/slog"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 
 	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
 	"github.com/Disdemon/Slipway/internal/docker"
+	"github.com/Disdemon/Slipway/internal/fileutil"
 	"github.com/Disdemon/Slipway/internal/workload"
 )
 
@@ -35,6 +37,21 @@ const (
 	// LabelBuildKit marks the BuildKit container with its node ID.
 	LabelBuildKit = "slipway.buildkit"
 )
+
+// CacheShare is the most of the disk BuildKit's build cache may hold; past
+// it, BuildKit drops the least recently used cache first. See
+// docs/adr/0025-image-cleanup.md.
+const CacheShare = "20%"
+
+// daemonTOML is BuildKit's configuration.
+const daemonTOML = `# Written by slip-agent: changes are overwritten. See docs/adr/0025-image-cleanup.md.
+[worker.oci]
+  gc = true
+  maxUsedSpace = "` + CacheShare + `"
+`
+
+// configMount is where buildkitd reads its configuration.
+const configMount = "/etc/buildkit"
 
 // MaxLogTail is how much of the end of a build log is reported.
 const MaxLogTail = 64 << 10
@@ -77,6 +94,9 @@ type Runner struct {
 	// docs/adr/0020-slipway-toml.md.
 	Source    func(ctx context.Context, workload string, number uint64, w io.Writer) error
 	SourceDir string
+	// ConfigDir is where the runner writes BuildKit's buildkitd.toml, which
+	// caps its build cache (CacheShare). Empty leaves BuildKit's defaults.
+	ConfigDir string
 	// Registry returns the host:port of the node's registry while it
 	// serves, or "". Each image built is pushed there, for other nodes to
 	// pull. See docs/adr/0017-registry.md.
@@ -640,6 +660,15 @@ func (r *Runner) daemonConfig(ctx context.Context, settings *agentv1.BuilderSett
 		}
 		mounts = append(mounts, docker.Mount{Type: "bind", Source: r.SourceDir, Target: sourceMount, ReadOnly: true})
 	}
+	if r.ConfigDir != "" {
+		if err := os.MkdirAll(r.ConfigDir, 0o755); err != nil {
+			return docker.ContainerConfig{}, fmt.Errorf("make BuildKit's configuration directory: %w", err)
+		}
+		if err := fileutil.WriteAtomic(filepath.Join(r.ConfigDir, "buildkitd.toml"), []byte(daemonTOML), 0o644); err != nil {
+			return docker.ContainerConfig{}, fmt.Errorf("write BuildKit's configuration: %w", err)
+		}
+		mounts = append(mounts, docker.Mount{Type: "bind", Source: r.ConfigDir, Target: configMount, ReadOnly: true})
+	}
 	cfg := docker.ContainerConfig{
 		Image:  workload.NormalizeImage(r.Image),
 		Labels: map[string]string{labelManaged: "true", LabelBuildKit: r.NodeID},
@@ -652,6 +681,10 @@ func (r *Runner) daemonConfig(ctx context.Context, settings *agentv1.BuilderSett
 		},
 	}
 	raw, _ := json.Marshal(cfg)
+	if r.ConfigDir != "" {
+		// A new configuration needs a new daemon: buildkitd reads it once.
+		raw = append(raw, daemonTOML...)
+	}
 	sum := sha256.Sum256(append([]byte("slipway.buildkit.v1\n"), raw...))
 	cfg.Labels[labelSpecHash] = hex.EncodeToString(sum[:])
 	return cfg, nil
