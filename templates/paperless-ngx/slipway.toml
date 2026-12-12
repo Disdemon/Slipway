@@ -1,0 +1,26 @@
+# Paperless-ngx, with Postgres and Redis.
+
+[services.paperless-ngx]
+image = "ghcr.io/paperless-ngx/paperless-ngx:3.6.0"
+domains = ["{{domain}}:8000"]
+secrets = ["PAPERLESS_SECRET_KEY", "PAPERLESS_ADMIN_PASSWORD"]
+volumes = ["data:/usr/src/paperless/data", "media:/usr/src/paperless/media",
+  "consume:/usr/src/paperless/consume", "export:/usr/src/paperless/export"]
+health = { timeout = "300s" }
+
+[services.paperless-ngx.env]
+PAPERLESS_URL = "${{paperless-ngx.SLIPWAY_PUBLIC_URL}}"
+PAPERLESS_ADMIN_USER = "admin"
+PAPERLESS_REDIS = "${{paperless-ngx-cache.REDIS_URL}}"
+PAPERLESS_DBHOST = "${{paperless-ngx-db.SLIPWAY_PRIVATE_HOST}}"
+PAPERLESS_DBNAME = "${{paperless-ngx-db.POSTGRES_DB}}"
+PAPERLESS_DBUSER = "${{paperless-ngx-db.POSTGRES_USER}}"
+PAPERLESS_DBPASS = "${{paperless-ngx-db.POSTGRES_PASSWORD}}"
+
+[databases.paperless-ngx-db]
+engine = "postgres"
+version = "17"
+backup = "daily"
+
+[databases.paperless-ngx-cache]
+engine = "redis"

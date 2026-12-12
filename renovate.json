@@ -1,0 +1,22 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Keeps the templates' images up to date: each update is a pull request whose Templates workflow deploys the template it changes. See docs/adr/0021-templates.md.",
+  "extends": ["config:recommended"],
+  "enabledManagers": ["custom.regex"],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "image = \"name:tag\" or \"name:tag@sha256:...\" in a template's slipway.toml",
+      "managerFilePatterns": ["/^templates/[^/]+/slipway\\.toml$/"],
+      "matchStrings": ["image = \"(?<depName>[^\"@]+?):(?<currentValue>[^\":@/]+)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?\""],
+      "datasourceTemplate": "docker"
+    }
+  ],
+  "packageRules": [
+    {
+      "matchManagers": ["custom.regex"],
+      "labels": ["templates"],
+      "commitMessageTopic": "{{depName}} in templates"
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+title = "Excalidraw"
+description = "Virtual whiteboard for sketching hand-drawn-style diagrams."
+category = "Productivity"
+website = "https://excalidraw.com"
+notes = """
+Open https://{{domain}}. Drawings stay in each browser; share them as files or links.
+"""
+
+[check]
+path = "/"
+contains = "Excalidraw"

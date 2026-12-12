@@ -215,6 +215,24 @@ export type Stack = {
   applied_at: string
 }
 
+// Template is a maintained app Slipway deploys in a step (ADR-021).
+export type TemplateInput = { key: string; label: string; hint?: string; kind: 'domain' | 'email' | 'text'; default?: string; optional?: boolean }
+export type Template = {
+  name: string
+  title: string
+  description: string
+  category: string
+  website: string
+  inputs: TemplateInput[]
+  services: string[]
+  databases: string[] | null
+  images: string[]
+  file: string
+}
+// TemplateDeploy is a deployed template, with the credentials it generated,
+// shown this once.
+export type TemplateDeploy = { stack: Stack; notes: string; credentials: { service: string; key: string; value: string }[] }
+
 // Ejected is what runs an environment without Slipway (ADR-020): files by
 // path, and notes on what to do by hand.
 export type Ejected = { files: Record<string, string>; notes: string[] }
@@ -465,6 +483,9 @@ export const api = {
     call<Stack>('PUT', stk(project, env, name), body),
   applyStack: (project: string, env: string, name: string) => call<Stack>('POST', stk(project, env, name, '/apply')),
   deleteStack: (project: string, env: string, name: string) => call<void>('DELETE', stk(project, env, name)),
+  templates: () => call<{ templates: Template[] }>('GET', '/api/v1/templates').then((r) => r.templates),
+  deployTemplate: (project: string, env: string, name: string, body: { stack?: string; inputs: Record<string, string> }) =>
+    call<TemplateDeploy>('POST', `${proj(project)}/templates/${encodeURIComponent(name)}`, { environment: env, ...body }),
   exportManifest: (project: string, env: string) =>
     call<{ content: string }>('GET', withQuery(`${proj(project)}/manifest`, new URLSearchParams({ environment: env }))).then((r) => r.content),
   eject: (project: string, env: string, withSecrets: boolean) =>

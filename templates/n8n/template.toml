@@ -1,0 +1,15 @@
+title = "n8n"
+description = "Workflow automation with a visual editor and hundreds of integrations."
+category = "Automation"
+website = "https://n8n.io"
+notes = """
+Open https://{{domain}} to make the owner account.
+Webhooks are called at https://{{domain}}/webhook/...
+"""
+
+[generate.n8n]
+N8N_ENCRYPTION_KEY = "hex:24"
+
+[check]
+path = "/healthz"
+contains = "ok"

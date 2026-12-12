@@ -45,8 +45,10 @@ type ServiceOptions struct {
 	// Upload, for a service built from uploaded source, is the digest of
 	// the source to build; empty keeps building the last one.
 	Upload string
-	// InitialSecrets, for a new database, are its passwords instead of
-	// generated ones, as a Compose file gives them.
+	// InitialSecrets are a new service's secrets: for a database, its
+	// passwords instead of generated ones (as a Compose file gives them),
+	// and for another service, a template's generated ones. Later they are
+	// kept as they are.
 	InitialSecrets map[string]string
 	// StackID, if set, marks the service as made by that stack. See
 	// docs/adr/0019-compose.md.
@@ -55,8 +57,10 @@ type ServiceOptions struct {
 
 var hostLabelRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
-// validateDomain checks that host is a plain lowercase host name with at
+// ValidateDomain checks that host is a plain lowercase host name with at
 // least two labels: no wildcard, port, IP address or trailing dot.
+func ValidateDomain(host string) error { return validateDomain(host) }
+
 func validateDomain(host string) error {
 	bad := func(why string) error { return fmt.Errorf("domain %q %s", host, why) }
 	switch {

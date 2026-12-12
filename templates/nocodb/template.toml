@@ -1,0 +1,13 @@
+title = "NocoDB"
+description = "Spreadsheet-style interface and APIs over a database: an open Airtable alternative."
+category = "Productivity"
+website = "https://nocodb.com"
+notes = """
+Open https://{{domain}} to make the admin account.
+"""
+
+[generate.nocodb]
+NC_AUTH_JWT_SECRET = "alnum:48"
+
+[check]
+path = "/api/v1/health"

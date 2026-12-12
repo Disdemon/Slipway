@@ -1,0 +1,12 @@
+# Vaultwarden keeps its data, SQLite included, in its own volume.
+
+[services.vaultwarden]
+image = "vaultwarden/server:1.37.5"
+domains = ["{{domain}}:80"]
+secrets = ["ADMIN_TOKEN"]
+volumes = ["data:/data"]
+health = { path = "/alive" }
+
+[services.vaultwarden.env]
+DOMAIN = "${{vaultwarden.SLIPWAY_PUBLIC_URL}}"
+SIGNUPS_ALLOWED = "true"

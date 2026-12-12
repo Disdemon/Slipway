@@ -152,7 +152,10 @@ func TestFirstDeployFailureLeavesNothingServing(t *testing.T) {
 	h := newHarness()
 	h.rt.images["broken:1"] = true
 	h.rt.crash["broken:1"] = true
-	h.routed(1, 1, web("broken:1"))
+	// A first deploy waits out crashes until its health check's timeout.
+	spec := web("broken:1")
+	spec.Health = &workload.HealthCheck{TimeoutSeconds: 1}
+	h.routed(1, 1, spec)
 	if err := h.pass(t); err == nil {
 		t.Fatal("no error")
 	}
@@ -162,6 +165,30 @@ func TestFirstDeployFailureLeavesNothingServing(t *testing.T) {
 	}
 	if h.w.Serving("web") != "" {
 		t.Fatalf("serving %q", h.w.Serving("web"))
+	}
+}
+
+func TestFirstDeployWaitsOutARestart(t *testing.T) {
+	h := newHarness()
+	h.rt.images["app:1"] = true
+	h.rt.crashOnce = map[string]bool{"app:1": true}
+	h.routed(1, 1, web("app:1"))
+	if err := h.pass(t); err != nil {
+		t.Fatalf("a first deploy that Docker restarted once failed: %v", err)
+	}
+	if st := h.status.GetWorkloads()[0]; st.GetState() != agentv1.WorkloadState_WORKLOAD_STATE_RUNNING {
+		t.Fatalf("status = %v", st)
+	}
+
+	// An update that crashes fails at once: the old container still serves.
+	h.rt.images["app:2"] = true
+	h.rt.crashOnce["app:2"] = true
+	h.routed(2, 2, web("app:2"))
+	if err := h.pass(t); err == nil {
+		t.Fatal("an update that crashed passed")
+	}
+	if h.w.Serving("web") == "" {
+		t.Fatal("the old container stopped serving")
 	}
 }
 

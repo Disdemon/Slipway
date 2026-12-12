@@ -1,0 +1,11 @@
+title = "WordPress"
+description = "The most popular CMS on the web, for sites and blogs."
+category = "CMS"
+website = "https://wordpress.org"
+notes = """
+Open https://{{domain}} to choose the site's language and make the admin account.
+"""
+
+[check]
+path = "/wp-admin/install.php"
+contains = "WordPress"

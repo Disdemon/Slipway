@@ -1,0 +1,8 @@
+# PocketBase keeps its data in its own volume. PocketBase publishes no
+# image; this one is the community's most used.
+
+[services.pocketbase]
+image = "ghcr.io/muchobien/pocketbase:0.43.1"
+domains = ["{{domain}}:8090"]
+volumes = ["data:/pb_data"]
+health = { path = "/api/health" }

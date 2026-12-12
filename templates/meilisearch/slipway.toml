@@ -1,0 +1,12 @@
+# Meilisearch keeps its indexes in its own volume.
+
+[services.meilisearch]
+image = "getmeili/meilisearch:v1.60.1"
+domains = ["{{domain}}:7700"]
+secrets = ["MEILI_MASTER_KEY"]
+volumes = ["data:/meili_data"]
+health = { path = "/health" }
+
+[services.meilisearch.env]
+MEILI_ENV = "production"
+MEILI_NO_ANALYTICS = "true"

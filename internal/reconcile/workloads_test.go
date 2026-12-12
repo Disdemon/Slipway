@@ -30,6 +30,9 @@ type fakeRuntime struct {
 	networks  map[string]bool
 	// crash makes containers of these images exit with code 1 once started.
 	crash map[string]bool
+	// crashOnce makes them exit once started, then Docker restarts them and
+	// they run: as an app that starts before its database is ready.
+	crashOnce map[string]bool
 	// volumes are made, as Docker makes them, by the first mount.
 	volumes map[string]docker.Volume
 }
@@ -38,6 +41,7 @@ type fakeContainer struct {
 	docker.Container
 	cfg      docker.ContainerConfig
 	exitCode int
+	restarts int
 }
 
 func newFakeRuntime() *fakeRuntime {
@@ -169,7 +173,7 @@ func (f *fakeRuntime) StartContainer(_ context.Context, id string) error {
 		return errors.New("port is already allocated")
 	}
 	c.State = "running"
-	if f.crash[c.Image] {
+	if f.crash[c.Image] || f.crashOnce[c.Image] {
 		c.State, c.exitCode = "exited", 1
 	}
 	return nil
@@ -240,7 +244,12 @@ func (f *fakeRuntime) InspectContainer(_ context.Context, id string) (docker.Con
 	if !ok {
 		return d, docker.ErrNotFound
 	}
+	if f.crashOnce[c.Image] && c.State == "exited" && c.restarts == 0 {
+		// Seen exited once; Docker brings it back.
+		defer func() { c.State, c.exitCode, c.restarts = "running", 0, 1 }()
+	}
 	d.ID, d.Name = c.ID, "/"+c.Name()
+	d.RestartCount = c.restarts
 	d.State.Status = c.State
 	d.State.Running = c.State == "running"
 	d.State.ExitCode = c.exitCode

@@ -1,0 +1,13 @@
+# Umami, with Postgres.
+
+[services.umami]
+image = "ghcr.io/umami-software/umami:3.5.1"
+domains = ["{{domain}}:3000"]
+secrets = ["APP_SECRET"]
+health = { path = "/api/heartbeat", timeout = "180s" }
+env = { DATABASE_URL = "${{umami-db.DATABASE_URL}}" }
+
+[databases.umami-db]
+engine = "postgres"
+version = "17"
+backup = "daily"

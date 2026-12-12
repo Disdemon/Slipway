@@ -1,0 +1,10 @@
+title = "Uptime Kuma"
+description = "Self-hosted monitoring for websites, APIs and services, with status pages."
+category = "Monitoring"
+website = "https://uptime.kuma.pet"
+notes = """
+Open https://{{domain}} to make the admin account; choose the embedded SQLite database.
+"""
+
+[check]
+path = "/"

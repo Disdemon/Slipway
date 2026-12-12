@@ -1,0 +1,12 @@
+title = "Metabase"
+description = "Business intelligence: dashboards and questions over your databases, no SQL needed."
+category = "Analytics"
+website = "https://www.metabase.com"
+notes = """
+Open https://{{domain}} to make the admin account and connect your databases.
+Metabase takes a few minutes to start the first time.
+"""
+
+[check]
+path = "/api/health"
+contains = "ok"

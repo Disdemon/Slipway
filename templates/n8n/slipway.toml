@@ -1,0 +1,26 @@
+# n8n, with Postgres.
+
+[services.n8n]
+image = "n8nio/n8n:3.6.2"
+domains = ["{{domain}}:5678"]
+secrets = ["N8N_ENCRYPTION_KEY"]
+volumes = ["data:/home/node/.n8n"]
+health = { path = "/healthz", timeout = "180s" }
+
+[services.n8n.env]
+N8N_HOST = "{{domain}}"
+N8N_PORT = "5678"
+N8N_PROTOCOL = "https"
+N8N_PROXY_HOPS = "1"
+WEBHOOK_URL = "${{n8n.SLIPWAY_PUBLIC_URL}}/"
+DB_TYPE = "postgresdb"
+DB_POSTGRESDB_HOST = "${{n8n-db.SLIPWAY_PRIVATE_HOST}}"
+DB_POSTGRESDB_PORT = "5432"
+DB_POSTGRESDB_DATABASE = "${{n8n-db.POSTGRES_DB}}"
+DB_POSTGRESDB_USER = "${{n8n-db.POSTGRES_USER}}"
+DB_POSTGRESDB_PASSWORD = "${{n8n-db.POSTGRES_PASSWORD}}"
+
+[databases.n8n-db]
+engine = "postgres"
+version = "17"
+backup = "daily"

@@ -142,7 +142,12 @@ func HTTPProbe(ctx context.Context, t ProbeTarget) error {
 
 // waitHealthy probes a new container until it passes its health check, it
 // stops running, or the timeout runs out.
-func (w *Workloads) waitHealthy(ctx context.Context, spec workload.Spec, id string, r route) error {
+//
+// With patient, for a first deploy that has no old container to fall back
+// to, the container may exit and be restarted by Docker until the timeout:
+// an app often starts before a database it needs takes connections. It
+// passes once it runs, and answers, after its last restart.
+func (w *Workloads) waitHealthy(ctx context.Context, spec workload.Spec, id string, r route, patient bool) error {
 	check, err := probeFor(spec, r)
 	if err != nil {
 		return err
@@ -150,20 +155,30 @@ func (w *Workloads) waitHealthy(ctx context.Context, spec workload.Spec, id stri
 	timeout := time.Duration(spec.HealthTimeout()) * time.Second
 	started := time.Now()
 	deadline := started.Add(timeout)
+	upSince, restarts := started, 0
 	var last error
 	for {
 		d, err := w.Runtime.InspectContainer(ctx, id)
 		if err != nil {
 			return fmt.Errorf("inspect new container: %w", err)
 		}
-		if err := crashed(d); err != nil {
-			return err
+		crash := crashed(d)
+		if crash != nil && patient && d.State.Running && !d.State.Restarting {
+			crash = nil // restarted, and running again
+			if d.RestartCount != restarts {
+				upSince, restarts = time.Now(), d.RestartCount
+			}
 		}
-		if check.none {
-			if time.Since(started) >= w.minUptime() {
+		switch {
+		case crash != nil && (!patient || !time.Now().Before(deadline)):
+			return crash
+		case crash != nil:
+			last = crash // Docker restarts it
+		case check.none:
+			if time.Since(upSince) >= w.minUptime() {
 				return nil
 			}
-		} else {
+		default:
 			network, _ := w.network(spec.Name)
 			ip := d.IP(network)
 			if ip == "" {
@@ -245,6 +260,8 @@ func (w *Workloads) rollout(ctx context.Context, spec workload.Spec, hash string
 		return "", fmt.Errorf("pull %s: %w", image, err)
 	}
 
+	// A first deploy, with nothing serving, may wait out restarts.
+	patient := !slices.ContainsFunc(old, docker.Container.Running)
 	var stopped []docker.Container
 	stopFirst := len(spec.Ports) > 0 || len(spec.Volumes) > 0
 	if stopFirst {
@@ -281,7 +298,7 @@ func (w *Workloads) rollout(ctx context.Context, spec workload.Spec, hash string
 		return fail(id, fmt.Errorf("start: %w", err))
 	}
 	w.Log.Info("workload starting", "workload", spec.Name, "container", short(id), "image", image, "stop_first", stopFirst)
-	if err := w.waitHealthy(ctx, spec, id, r); err != nil {
+	if err := w.waitHealthy(ctx, spec, id, r, patient); err != nil {
 		return fail(id, err)
 	}
 

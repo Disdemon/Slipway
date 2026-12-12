@@ -144,6 +144,15 @@ applies it again. `slip up --prune` removes the services the file dropped.
 writes a `docker-compose.yml`, a `Caddyfile`, a `.env` and backup scripts
 that run it without Slipway. See [ADR-020](docs/adr/0020-slipway-toml.md).
 
+Twenty maintained templates deploy an app and its databases in a step:
+Plausible, Umami, Ghost, WordPress, n8n, Uptime Kuma, Gitea, Vaultwarden,
+RustFS, Metabase, Grafana, Nextcloud, Directus, listmonk, NocoDB,
+Meilisearch, PocketBase, Excalidraw, Mattermost and Paperless-ngx.
+`slip templates deploy --project blog --domain blog.example.com ghost`, or
+**Create → Template** in the dashboard. CI deploys each one every week, and
+Renovate keeps their images current. See [templates/](templates/) and
+[ADR-021](docs/adr/0021-templates.md).
+
 Connecting GitHub replaces the webhook and the token. In the Control Center's
 Settings, **Create GitHub App** makes a GitHub App that belongs to you (on your
 account or an organization), then installs it. From then on the repositories it

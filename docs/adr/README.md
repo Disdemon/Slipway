@@ -26,6 +26,7 @@ later record supersedes an earlier one instead.
 | [018](0018-zero-config-builds.md) | Zero-config builds with Railpack | Accepted |
 | [019](0019-compose.md) | Docker Compose files as stacks | Accepted |
 | [020](0020-slipway-toml.md) | slipway.toml, slip up and slip eject | Accepted |
+| [021](0021-templates.md) | Maintained templates | Accepted |
 
 ## Template
 

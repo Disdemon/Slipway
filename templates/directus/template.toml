@@ -1,0 +1,23 @@
+title = "Directus"
+description = "Headless CMS and data platform: an admin app and APIs over a SQL database."
+category = "CMS"
+website = "https://directus.io"
+show = ["directus.ADMIN_PASSWORD"]
+notes = """
+Open https://{{domain}} and sign in as {{admin_email}}, with the ADMIN_PASSWORD
+shown when you deployed it.
+"""
+
+[[inputs]]
+key = "admin_email"
+label = "Admin email"
+kind = "email"
+hint = "The first admin account signs in with it."
+
+[generate.directus]
+SECRET = "alnum:48"
+ADMIN_PASSWORD = "alnum:24"
+
+[check]
+path = "/server/health"
+contains = "ok"

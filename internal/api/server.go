@@ -19,6 +19,7 @@ import (
 	"github.com/Disdemon/Slipway/internal/state"
 	"github.com/Disdemon/Slipway/internal/version"
 	"github.com/Disdemon/Slipway/internal/workload"
+	"github.com/Disdemon/Slipway/templates"
 )
 
 // ControlPlane is what the API needs from the control plane.
@@ -90,6 +91,9 @@ type ControlPlane interface {
 	UploadSource(ctx context.Context, r io.Reader) (controlplane.SourceInfo, error)
 	ExportManifest(ctx context.Context, project, env string) (string, error)
 	Eject(ctx context.Context, project, env string, withSecrets bool) (eject.Output, error)
+	Templates() ([]templates.Template, error)
+	Template(name string) (templates.Template, error)
+	DeployTemplate(ctx context.Context, project, env, name string, req controlplane.TemplateRequest) (controlplane.TemplateDeploy, error)
 }
 
 // environment is the environment a request names with ?environment=; empty
@@ -150,6 +154,9 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("POST /api/v1/sources", a(s.uploadSource))
 	mux.HandleFunc("GET /api/v1/projects/{project}/manifest", a(s.exportManifest))
 	mux.HandleFunc("POST /api/v1/projects/{project}/eject", a(s.eject))
+	mux.HandleFunc("GET /api/v1/templates", a(s.listTemplates))
+	mux.HandleFunc("GET /api/v1/templates/{name}", a(s.getTemplate))
+	mux.HandleFunc("POST /api/v1/projects/{project}/templates/{name}", a(s.deployTemplate))
 	mux.HandleFunc("GET /api/v1/services", a(s.listServices))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services", a(s.listServices))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}", a(s.getService))

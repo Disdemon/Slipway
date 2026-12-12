@@ -1,0 +1,17 @@
+title = "Vaultwarden"
+description = "Password manager server compatible with the Bitwarden apps."
+category = "Security"
+website = "https://github.com/dani-garcia/vaultwarden"
+show = ["vaultwarden.ADMIN_TOKEN"]
+notes = """
+Open https://{{domain}} to make your account, then use it from any Bitwarden app
+with the server URL https://{{domain}}. The admin page is https://{{domain}}/admin,
+with the ADMIN_TOKEN shown when you deployed it. Once your accounts exist, turn
+sign-ups off: slip env set vaultwarden SIGNUPS_ALLOWED=false
+"""
+
+[generate.vaultwarden]
+ADMIN_TOKEN = "alnum:48"
+
+[check]
+path = "/alive"
