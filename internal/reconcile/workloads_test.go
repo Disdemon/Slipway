@@ -762,3 +762,29 @@ func TestHeldReplicaWithNothingRunningStarts(t *testing.T) {
 		t.Fatalf("a new replica waited: %v", st)
 	}
 }
+
+// A workload a volume backup holds stopped is left alone until resumed.
+func TestPausedWorkloadLeftStopped(t *testing.T) {
+	h := newHarness()
+	h.w.Pauses = &Pauses{}
+	h.rt.images["nginx:latest"] = true
+	h.set(1, web("nginx"))
+	_ = h.pass(t)
+	h.rt.containers["c01"].State = "exited"
+	h.rt.takeCalls()
+
+	h.w.Pauses.Pause("web", "stopped for backup #4")
+	if err := h.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	assertCalls(t, h.rt.takeCalls())
+	if st := h.status.GetWorkloads()[0]; st.GetState() != agentv1.WorkloadState_WORKLOAD_STATE_STOPPED || st.GetMessage() != "stopped for backup #4" {
+		t.Fatalf("status %v", st)
+	}
+
+	h.w.Pauses.Resume("web")
+	if err := h.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	assertCalls(t, h.rt.takeCalls(), "start c01")
+}

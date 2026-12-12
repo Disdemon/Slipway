@@ -105,6 +105,8 @@ export type Service = {
   database?: Database
   // public is a database's public port (ADR-036).
   public?: PublicAccess
+  // volume_backup is how a service's volumes are backed up (ADR-037).
+  volume_backup?: VolumeBackup
   // stack names the Compose stack that made the service (ADR-019).
   stack?: string
   build: BuildSummary
@@ -308,14 +310,18 @@ export type PublicAccess = {
 }
 export type BackupSchedule = '' | 'hourly' | 'daily' | 'weekly'
 export type Database = { engine: Engine; version?: string; backup?: BackupSchedule; keep?: number }
+export type VolumeBackup = { schedule?: BackupSchedule; keep?: number; stop?: boolean }
 export type Backup = {
   number: number
   kind: 'backup' | 'restore'
-  trigger: 'manual' | 'schedule'
+  // before-restore is the backup a volume restore makes of what is there.
+  trigger: 'manual' | 'schedule' | 'before-restore'
   status: 'queued' | 'running' | 'succeeded' | 'failed'
-  engine: Engine
+  engine: Engine | 'volumes'
   key: string
   restore_of?: number
+  // after is the backup a volume restore waits for.
+  after?: number
   size?: number
   message?: string
   created_at: string
@@ -671,6 +677,8 @@ export const api = {
     call<Service>('POST', svc(project, env, name, '/rollback'), { to }),
   scaleService: (project: string, env: string, name: string, replicas: number) =>
     call<Service>('PUT', svc(project, env, name, '/replicas'), { replicas }),
+  setVolumeBackup: (project: string, env: string, name: string, v: VolumeBackup) =>
+    call<Service>('PUT', svc(project, env, name, '/volume-backup'), { schedule: v.schedule ?? '', keep: v.keep, stop: v.stop }),
   setPublicAccess: (project: string, env: string, name: string, enabled: boolean, allow: string[] = []) =>
     call<Service>('PUT', svc(project, env, name, '/public'), { enabled, allow }),
   startBuild: (project: string, env: string, name: string) => call<Build>('POST', svc(project, env, name, '/builds')),

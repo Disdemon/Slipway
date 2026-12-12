@@ -364,7 +364,8 @@ const serviceSelect = `SELECT s.id, p.name, e.name, s.name, s.spec, coalesce(s.p
 	coalesce((SELECT jsonb_agg(jsonb_build_object('ordinal', r.ordinal, 'node_id', coalesce(r.node_id, '')) ORDER BY r.ordinal)
 	          FROM service_replicas r WHERE r.service_id = s.id), '[]'::jsonb),
 	s.public_port, s.public_allow, s.public_cert, s.public_key,
-	CASE WHEN s.public_port IS NULL THEN '' ELSE coalesce((SELECT n.mesh_endpoint FROM nodes n WHERE n.id = s.node_id), '') END
+	CASE WHEN s.public_port IS NULL THEN '' ELSE coalesce((SELECT n.mesh_endpoint FROM nodes n WHERE n.id = s.node_id), '') END,
+	s.volume_backup
 	FROM services s JOIN environments e ON e.id = s.environment_id JOIN projects p ON p.id = s.project_id
 	LEFT JOIN LATERAL (SELECT number, status, message, rollback_of, automatic FROM deploys
 	                   WHERE service_id = s.id ORDER BY number DESC LIMIT 1) dl ON true
@@ -376,7 +377,7 @@ const whereService = " WHERE p.name = $1 AND e.name = $2 AND s.name = $3"
 
 func (s *PostgresStore) scanService(row pgx.Row) (Service, error) {
 	var svc Service
-	var spec, domains, git, secrets, resolved, database, replicas []byte
+	var spec, domains, git, secrets, resolved, database, replicas, volumeBackup []byte
 	var status, buildStatus string
 	var publicPort *int
 	var publicAllow []string
@@ -387,7 +388,7 @@ func (s *PostgresStore) scanService(row pgx.Row) (Service, error) {
 		&git, &svc.GitTokenSet,
 		&svc.Build.Number, &buildStatus, &svc.Build.Commit, &svc.Build.Message, &svc.Preview,
 		&secrets, &resolved, &database, &svc.Stack, &svc.projectID, &svc.Replicas, &replicas,
-		&publicPort, &publicAllow, &publicCert, &publicKey, &endpoint)
+		&publicPort, &publicAllow, &publicCert, &publicKey, &endpoint, &volumeBackup)
 	svc.Deploy.Status = DeployStatus(status)
 	svc.Build.Status = BuildStatus(buildStatus)
 	if err != nil {
@@ -397,6 +398,12 @@ func (s *PostgresStore) scanService(row pgx.Row) (Service, error) {
 		svc.Database = &Database{}
 		if err := json.Unmarshal(database, svc.Database); err != nil {
 			return Service{}, fmt.Errorf("service %s database: %w", svc.ID, err)
+		}
+	}
+	if volumeBackup != nil {
+		svc.VolumeBackup = &VolumeBackup{}
+		if err := json.Unmarshal(volumeBackup, svc.VolumeBackup); err != nil {
+			return Service{}, fmt.Errorf("service %s volume backup: %w", svc.ID, err)
 		}
 	}
 	if git != nil {

@@ -208,7 +208,11 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		return d
 	}
 	status := &statusMerger{send: a.SetStatus}
+	// Workloads a volume backup holds stopped, which the reconciler leaves
+	// alone meanwhile.
+	pauses := &reconcile.Pauses{}
 	workloads := &reconcile.Workloads{
+		Pauses:      pauses,
 		Runtime:     dockerClient,
 		NodeID:      a.NodeID(),
 		Desired:     desired,
@@ -333,7 +337,7 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 	}
 	go builds.Run(ctx)
 
-	// Database backups too: a dump can take a while.
+	// Database and volume backups too: a dump or copy can take a while.
 	backups := &backup.Runner{
 		Docker:   dockerClient,
 		Current:  a.Current,
@@ -342,6 +346,7 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		OnStatus: status.setBackups,
 		TempDir:  filepath.Join(*dataDir, "backups"),
 		Log:      logger,
+		Pauses:   pauses,
 	}
 	if err := os.MkdirAll(backups.TempDir, 0o700); err != nil {
 		return err

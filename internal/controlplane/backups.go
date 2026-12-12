@@ -14,6 +14,7 @@ import (
 	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
 	"github.com/Disdemon/Slipway/internal/s3"
 	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/Slipway/internal/workload"
 )
 
 // EventBackup is published when a backup or restore changes.
@@ -177,13 +178,14 @@ func (cp *ControlPlane) SweepBackups(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
-// expireBackups removes a database's scheduled backups beyond the number
-// it keeps, from the bucket and then the records.
+// expireBackups removes a service's scheduled backups beyond the number it
+// keeps, from the bucket and then the records.
 func (cp *ControlPlane) expireBackups(ctx context.Context, svc state.Service) error {
-	if svc.Database == nil || svc.Database.Keep <= 0 {
+	keep := svc.BackupKeep()
+	if keep <= 0 {
 		return nil
 	}
-	old, err := cp.store.ExpiredBackups(ctx, svc.ID, svc.Database.Keep)
+	old, err := cp.store.ExpiredBackups(ctx, svc.ID, keep)
 	if err != nil || len(old) == 0 {
 		return err
 	}
@@ -297,14 +299,40 @@ func (s *agentService) GetBackupURL(ctx context.Context, req *agentv1.GetBackupU
 	return &agentv1.GetBackupURLResponse{Url: url}, nil
 }
 
-func backupJobs(jobs []state.BackupJob) []*agentv1.Backup {
+// backupJobs are a node's backups and restores for its desired state. A
+// volume backup lists the service's volumes, from the services on the node.
+func backupJobs(jobs []state.BackupJob, services []state.Service) []*agentv1.Backup {
+	byWorkload := map[string]state.Service{}
+	for _, svc := range services {
+		byWorkload[svc.WorkloadName()] = svc
+	}
 	out := make([]*agentv1.Backup, 0, len(jobs))
 	for _, j := range jobs {
 		kind := agentv1.BackupKind_BACKUP_KIND_BACKUP
 		if j.Kind == state.KindRestore {
 			kind = agentv1.BackupKind_BACKUP_KIND_RESTORE
 		}
-		out = append(out, &agentv1.Backup{Workload: j.Workload, Number: uint64(j.Number), Engine: j.Engine, Kind: kind})
+		b := &agentv1.Backup{Workload: j.Workload, Number: uint64(j.Number), Engine: j.Engine, Kind: kind}
+		if j.Engine == state.EngineVolumes {
+			b.Stop = j.Stop
+			svc := byWorkload[j.Workload]
+			w := svc.Workload()
+			for i, v := range svc.Spec.Volumes {
+				b.Volumes = append(b.Volumes, &agentv1.BackupVolume{Name: v.Name, Volume: workload.DockerVolumeName(w.Volumes[i].Name)})
+			}
+		}
+		out = append(out, b)
 	}
 	return out
+}
+
+// SetVolumeBackup sets how a service's volumes are backed up.
+func (cp *ControlPlane) SetVolumeBackup(ctx context.Context, project, env, name string, v state.VolumeBackup) (ServiceView, error) {
+	svc, err := cp.store.SetVolumeBackup(ctx, project, env, name, v, cp.now())
+	if err != nil {
+		return ServiceView{}, storeErr(err)
+	}
+	cp.emit(EventService, project, env, name)
+	cp.log.Info("volume backups set", "service", svc.Label(), "schedule", v.Schedule, "stop", v.Stop)
+	return cp.view(svc, cp.reports.workloads(svc.NodeID)), nil
 }

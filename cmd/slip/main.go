@@ -74,9 +74,9 @@ Commands:
   git [connect|repos|disconnect]       Connect GitLab, Gitea, Forgejo or Bitbucket
   db create [--engine E] <name>        Make a Postgres, MySQL, MariaDB, MongoDB or Redis database
   db public [on|off] <name>            Show, open or close a database's public port
-  backups [--project P] <name>         List a database's backups
-  backups now|restore|download|storage ...
-                                       Back up, restore, and set where backups go
+  backups [--project P] <name>         List a database's or a service's volume backups
+  backups now|restore|download|schedule|storage ...
+                                       Back up, restore, schedule volume backups, and set where backups go
   templates [ls|show]                  List the app templates, or show one
   templates deploy --domain D <name>   Deploy an app such as Plausible or Gitea, with its databases
   up [-f slipway.toml] [--prune]       Apply a slipway.toml, uploading the folders it builds

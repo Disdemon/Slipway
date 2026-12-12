@@ -3,7 +3,7 @@ import { api, PRODUCTION, type Build, type Deploy, type EnvChange, type GitSourc
 import { kindOf, plural, privateHost } from '../cluster'
 import { diagnose, sourceOf } from '../diagnose'
 import { CronTab } from './Cron'
-import { DatabaseTab } from './Database'
+import { DatabaseTab, VolumeBackupsTab } from './Database'
 import { DiagnosisTab, LogsTab, type DiagnoseStart } from './Diagnosis'
 import { ServiceMetricsTab } from './Metrics'
 import { useResource } from '../live'
@@ -121,6 +121,7 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
           { id: 'diagnosis', label: 'Diagnosis' },
           { id: 'variables', label: <>Variables <span className="ml-1 text-xs text-zinc-500">{Object.keys(s.spec.env ?? {}).length + (s.secret_keys?.length ?? 0)}</span></> },
           ...(s.database ? [{ id: 'database' as const, label: 'Database' }] : []),
+          ...(!s.database && s.spec.volumes?.length ? [{ id: 'backups' as const, label: 'Backups' }] : []),
           { id: 'settings', label: 'Settings' },
         ]} />
       </header>
@@ -163,6 +164,7 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
         {tab === 'metrics' && <ServiceMetricsTab s={s} />}
         {tab === 'diagnosis' && <DiagnosisTab s={s} start={diagnoseStart} onStarted={() => setDiagnoseStart(null)} />}
         {tab === 'database' && s.database && <DatabaseTab s={s} onChanged={res.reload} />}
+        {tab === 'backups' && !s.database && !!s.spec.volumes?.length && <VolumeBackupsTab key={s.id} s={s} onChanged={res.reload} />}
         {tab === 'settings' && <ServiceSettings s={s} nodeName={node?.hostname} nodes={nodes} canScale={deploy} onScaled={res.reload} onDelete={!deploy ? undefined : () => setAction({
           title: `Delete ${s.name}?`,
           body: <>Its containers stop and it is removed from {env}. Its volumes stay on the server. Services that refer to it must stop first.</>,

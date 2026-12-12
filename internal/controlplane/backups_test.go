@@ -85,7 +85,7 @@ func TestBackups(t *testing.T) {
 		t.Fatal(err)
 	}
 	jobs, _ := store.ActiveBackups(ctx, "n1")
-	if len(jobs) != 1 || backupJobs(jobs)[0].GetKind() != agentv1.BackupKind_BACKUP_KIND_BACKUP {
+	if len(jobs) != 1 || backupJobs(jobs, nil)[0].GetKind() != agentv1.BackupKind_BACKUP_KIND_BACKUP {
 		t.Fatalf("jobs %+v", jobs)
 	}
 	svc := &agentService{cp: cp}

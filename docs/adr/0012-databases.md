@@ -142,6 +142,8 @@ so the bucket can be browsed and restored by hand without Slipway.
   bucket.
 - Backups are not encrypted by Slipway; use the bucket's server-side
   encryption.
+- Other services' volumes are backed up through the same table, bucket and
+  routes, as archives of their files: see ADR-037.
 - The dump and restore commands run in the official images. They were tested
   against a fake Docker and a fake bucket, not against the real images.
 

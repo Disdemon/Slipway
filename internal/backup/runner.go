@@ -1,7 +1,8 @@
-// Package backup runs the database backups and restores in a node's desired
-// state: it dumps a database inside its container and uploads the dump to a
-// presigned URL, or downloads one and loads it. The node never holds the
-// storage's keys. See docs/adr/0012-databases.md.
+// Package backup runs the backups and restores in a node's desired state:
+// it dumps a database inside its container, or copies the files in a
+// service's volumes, and uploads that to a presigned URL, or downloads one
+// and loads it. The node never holds the storage's keys. See
+// docs/adr/0012-databases.md and docs/adr/0037-volume-backups.md.
 package backup
 
 import (
@@ -53,6 +54,9 @@ type Runner struct {
 	// Interval is how often the runner looks again without a change; 10s
 	// by default.
 	Interval time.Duration
+	// Pauses, shared with the reconciler, keep a workload stopped while
+	// its volumes are copied or restored.
+	Pauses *reconcile.Pauses
 
 	mu       sync.Mutex
 	statuses map[key]*agentv1.BackupStatus
@@ -231,9 +235,14 @@ func (r *Runner) run(ctx context.Context, job *agentv1.Backup) {
 
 	var size int64
 	var err error
-	if kind == "restore" {
+	switch {
+	case kind == "restore" && job.GetEngine() == EngineVolumes:
+		err = r.volumeRestore(jobCtx, job)
+	case kind == "restore":
 		err = r.restore(jobCtx, job)
-	} else {
+	case job.GetEngine() == EngineVolumes:
+		size, err = r.volumeBackup(jobCtx, job)
+	default:
 		size, err = r.backup(jobCtx, job)
 	}
 	switch {
@@ -301,25 +310,54 @@ func (r *Runner) backup(ctx context.Context, job *agentv1.Backup) (int64, error)
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
 		return 0, err
 	}
+	return size, r.upload(ctx, job, f, size)
+}
+
+// upload puts size bytes of a gzipped backup where the job's URL says.
+func (r *Runner) upload(ctx context.Context, job *agentv1.Backup, body io.Reader, size int64) error {
 	url, err := r.URL(ctx, job.GetWorkload(), job.GetNumber())
 	if err != nil {
-		return 0, fmt.Errorf("get the upload URL: %w", err)
+		return fmt.Errorf("get the upload URL: %w", err)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPut, url, io.NopCloser(f))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, url, io.NopCloser(body))
 	if err != nil {
-		return 0, err
+		return err
 	}
 	req.ContentLength = size
 	req.Header.Set("Content-Type", "application/gzip")
 	resp, err := r.HTTP.Do(req)
 	if err != nil {
-		return 0, fmt.Errorf("upload: %w", redact(err))
+		return fmt.Errorf("upload: %w", redact(err))
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 300 {
-		return 0, fmt.Errorf("upload: storage answered %s%s", resp.Status, storageMessage(resp.Body))
+		return fmt.Errorf("upload: storage answered %s%s", resp.Status, storageMessage(resp.Body))
 	}
-	return size, nil
+	return nil
+}
+
+// download writes the backup a restore restores to w, as it is stored.
+func (r *Runner) download(ctx context.Context, job *agentv1.Backup, w io.Writer) error {
+	url, err := r.URL(ctx, job.GetWorkload(), job.GetNumber())
+	if err != nil {
+		return fmt.Errorf("get the download URL: %w", err)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return err
+	}
+	resp, err := r.HTTP.Do(req)
+	if err != nil {
+		return fmt.Errorf("download: %w", redact(err))
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		return fmt.Errorf("download: storage answered %s%s", resp.Status, storageMessage(resp.Body))
+	}
+	if _, err := io.Copy(w, resp.Body); err != nil {
+		return fmt.Errorf("download: %w", redact(err))
+	}
+	return nil
 }
 
 // restore downloads a dump, unzips it into the container and loads it.

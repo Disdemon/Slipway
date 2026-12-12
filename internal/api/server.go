@@ -112,6 +112,7 @@ type ControlPlane interface {
 	BackupNow(ctx context.Context, project, env, name string) (state.Backup, error)
 	Restore(ctx context.Context, project, env, name string, number int) (state.Backup, error)
 	BackupDownloadURL(ctx context.Context, project, env, name string, number int) (string, error)
+	SetVolumeBackup(ctx context.Context, project, env, name string, v state.VolumeBackup) (controlplane.ServiceView, error)
 	GitHubAppHook(ctx context.Context, event, signature string, body []byte) controlplane.HookResult
 	GetService(ctx context.Context, project, env, name string) (controlplane.ServiceView, error)
 	Redeploy(ctx context.Context, project, env, name string) (controlplane.ServiceView, error)
@@ -286,6 +287,7 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/backups", deploy(s.backupNow))
 	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/backups/{number}/restore", deploy(s.restore))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/backups/{number}/download", admin(s.downloadBackup))
+	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/volume-backup", deploy(s.setVolumeBackup))
 	mux.HandleFunc("GET /api/v1/git/connections", view(s.listGitConnections))
 	mux.HandleFunc("POST /api/v1/git/connections", admin(s.addGitConnection))
 	mux.HandleFunc("DELETE /api/v1/git/connections/{id}", admin(s.deleteGitConnection))
