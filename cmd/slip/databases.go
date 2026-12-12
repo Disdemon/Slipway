@@ -11,8 +11,12 @@ import (
 	"time"
 )
 
-// dbCommand makes a database service: slip db create.
+// dbCommand makes a database service, slip db create, or opens one to the
+// internet, slip db public.
 func dbCommand(c *client, args []string, stdout, stderr io.Writer) error {
+	if len(args) > 0 && args[0] == "public" {
+		return dbPublic(c, args[1:], stdout, stderr)
+	}
 	if len(args) == 0 || args[0] != "create" {
 		return errors.New("usage: slip db create [--project P] [--environment E] [--engine postgres|mysql|mariadb|mongodb|redis] [--version V] [--backup hourly|daily|weekly] [--keep N] <name>")
 	}

@@ -183,3 +183,17 @@ func TestRules(t *testing.T) {
 		t.Fatalf("%d tables:\n%s", n, rules)
 	}
 }
+
+func TestRulesPublicPorts(t *testing.T) {
+	m := &agentv1.Mesh{Cidr: "10.240.0.0/12", NodeCidr: "10.240.0.0/20", NodeAddress: "10.240.0.1", ListenPort: 51820,
+		PublicPorts: []*agentv1.PublicPort{{Port: 20001, Allow: []string{"203.0.113.7/32", "198.51.100.0/24"}}}}
+	rules := Rules(m)
+	match := "-d 10.240.0.0/20 -p tcp -m conntrack --ctstate DNAT --ctorigdstport 20001"
+	allow := strings.Index(rules, "-A SLIPWAY-FWD -s 203.0.113.7/32 "+match+" -j RETURN\n")
+	allow2 := strings.Index(rules, "-A SLIPWAY-FWD -s 198.51.100.0/24 "+match+" -j RETURN\n")
+	drop := strings.Index(rules, "-A SLIPWAY-FWD "+match+" -j DROP\n")
+	docker := strings.Index(rules, "-A SLIPWAY-FWD -d 10.240.0.0/20 -m conntrack --ctstate DNAT -j RETURN\n")
+	if allow < 0 || allow2 < 0 || drop < 0 || docker < 0 || !(allow < drop && allow2 < drop && drop < docker) {
+		t.Fatalf("the allowlist does not come before Docker's published ports:\n%s", rules)
+	}
+}

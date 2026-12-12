@@ -41,6 +41,7 @@ later record supersedes an earlier one instead.
 | [033](0033-cron-jobs.md) | Cron jobs | Accepted |
 | [034](0034-replicas.md) | Replicas | Accepted |
 | [035](0035-git-hosts.md) | GitLab, Gitea, Forgejo and Bitbucket | Accepted |
+| [036](0036-public-databases.md) | Public database access | Accepted |
 
 ## Template
 

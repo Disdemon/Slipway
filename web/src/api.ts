@@ -103,6 +103,8 @@ export type Service = {
   preview?: boolean
   // database is set when Slipway runs the service as a database (ADR-012).
   database?: Database
+  // public is a database's public port (ADR-036).
+  public?: PublicAccess
   // stack names the Compose stack that made the service (ADR-019).
   stack?: string
   build: BuildSummary
@@ -291,6 +293,19 @@ const withQuery = (path: string, params: URLSearchParams) => `${path}${path.incl
 export type PutService = Partial<Spec> & { domains?: Domain[]; git?: GitSource; pinned_node?: string; database?: Database }
 
 export type Engine = 'postgres' | 'mysql' | 'mariadb' | 'mongodb' | 'redis'
+
+// PublicAccess is a database's TCP port on its server, with TLS on (ADR-036).
+// allow lists the IPv4 networks that may connect; none means any. url leaves
+// the password as PASSWORD, the secret password_secret names; it and host are
+// missing until the server's address is known.
+export type PublicAccess = {
+  port: number
+  allow?: string[]
+  host?: string
+  cert: string
+  url?: string
+  password_secret?: string
+}
 export type BackupSchedule = '' | 'hourly' | 'daily' | 'weekly'
 export type Database = { engine: Engine; version?: string; backup?: BackupSchedule; keep?: number }
 export type Backup = {
@@ -656,6 +671,8 @@ export const api = {
     call<Service>('POST', svc(project, env, name, '/rollback'), { to }),
   scaleService: (project: string, env: string, name: string, replicas: number) =>
     call<Service>('PUT', svc(project, env, name, '/replicas'), { replicas }),
+  setPublicAccess: (project: string, env: string, name: string, enabled: boolean, allow: string[] = []) =>
+    call<Service>('PUT', svc(project, env, name, '/public'), { enabled, allow }),
   startBuild: (project: string, env: string, name: string) => call<Build>('POST', svc(project, env, name, '/builds')),
   setEnv: (project: string, env: string, name: string, change: EnvChange) =>
     call<Service>('PUT', svc(project, env, name, '/env'), change),

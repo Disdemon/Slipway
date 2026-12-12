@@ -56,6 +56,17 @@ func Rules(m *agentv1.Mesh) string {
 	w("-F %s", chainInput)
 	w("-A %s -d %s -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT", chainForward, node)
 	w("-A %s -s %s -o %s -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT", chainForward, node, wg)
+	// A database's public port that only some networks may reach: the
+	// others' new connections are dropped. conntrack still knows the port
+	// they were sent to before Docker rewrote it. See
+	// docs/adr/0036-public-databases.md.
+	for _, p := range m.GetPublicPorts() {
+		match := fmt.Sprintf("-d %s -p tcp -m conntrack --ctstate DNAT --ctorigdstport %d", node, p.GetPort())
+		for _, cidr := range p.GetAllow() {
+			w("-A %s -s %s %s -j RETURN", chainForward, cidr, match)
+		}
+		w("-A %s %s -j DROP", chainForward, match)
+	}
 	// Published ports: Docker's own rules decide.
 	w("-A %s -d %s -m conntrack --ctstate DNAT -j RETURN", chainForward, node)
 	for _, n := range m.GetNetworks() {

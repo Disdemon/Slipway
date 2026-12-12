@@ -121,6 +121,7 @@ func (cp *ControlPlane) meshState(ctx context.Context, doc *agentv1.DesiredState
 		w.Network = networks[w.GetDomain()]
 	}
 	acmePeers(doc, services, view, p)
+	m.PublicPorts = publicPorts(services)
 	doc.Mesh = m
 	return cp.registryState(ctx, doc, view)
 }

@@ -109,6 +109,8 @@ type Service struct {
 	Preview bool `json:"preview,omitempty"`
 	// Database is set when the service is a database Slipway runs.
 	Database *Database `json:"database,omitempty"`
+	// Public is set when the database has a public port.
+	Public *PublicAccess `json:"public,omitempty"`
 	// Stack names the Compose stack that made the service, if one did.
 	Stack string `json:"stack,omitempty"`
 	// SecretKeys names the service's secrets. Their values are never shown.
@@ -148,7 +150,7 @@ func (s Service) Workload() workload.Spec {
 		v.Name = prefix + "-" + v.Name
 		w.Volumes = append(w.Volumes, v)
 	}
-	return w
+	return s.withPublic(w)
 }
 
 // Label names the service for people: project/service in production,
@@ -513,6 +515,9 @@ type Store interface {
 	// A database or a service with volumes keeps one. See
 	// docs/adr/0034-replicas.md.
 	ScaleService(ctx context.Context, project, env, name string, replicas int, now time.Time) (Service, Change, error)
+	// SetPublicAccess turns a database's public port on, with the IPv4
+	// networks allowed to connect (none: any), or off.
+	SetPublicAccess(ctx context.Context, project, env, name string, on bool, allow []string, now time.Time) (Service, Change, error)
 	// SpreadReplicas moves replicas off the avoided nodes, and spreads
 	// replicas that share a node onto nodes that run none of them.
 	SpreadReplicas(ctx context.Context, avoid []string) (Change, []ReplicaMove, error)

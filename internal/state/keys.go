@@ -26,6 +26,7 @@ const (
 	labelResolved      = "services.resolved_env"
 	labelGitToken      = "services.git_token"
 	labelWebhookSecret = "services.webhook_secret"
+	labelPublicKey     = "services.public_key"
 
 	labelAppClientSecret  = "github_app.client_secret"
 	labelAppPrivateKey    = "github_app.private_key"

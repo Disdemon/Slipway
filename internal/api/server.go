@@ -104,6 +104,7 @@ type ControlPlane interface {
 	DeleteCronJob(ctx context.Context, project, env, service, name string) error
 	RunCronJob(ctx context.Context, project, env, service, name string) (state.CronRun, error)
 	ScaleService(ctx context.Context, project, env, name string, replicas int) (controlplane.ServiceView, error)
+	SetPublicAccess(ctx context.Context, project, env, name string, on bool, allow []string) (controlplane.ServiceView, error)
 	ListCronRuns(ctx context.Context, project, env, service, name string) ([]state.CronRun, error)
 	GetCronRun(ctx context.Context, project, env, service, name string, number int) (state.CronRun, error)
 	CronPreview(schedule, timezone string) ([]time.Time, error)
@@ -234,6 +235,8 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/env", deploy(s.setEnv))
 	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/redeploy", deploy(s.redeploy))
 	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/replicas", deploy(s.scaleService))
+	// Opening a database to the internet is an admin's call.
+	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/public", admin(s.setPublicAccess))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/deploys", view(s.listDeploys))
 	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/rollback", deploy(s.rollback))
 	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/builds", deploy(s.build))

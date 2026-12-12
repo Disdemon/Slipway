@@ -51,7 +51,8 @@ works as for any service. Its image follows its version and cannot be set by
 hand. Its engine cannot change, and neither can Postgres's major version:
 the data on disk would not load.
 
-A database has no public port. Only services in its environment reach it.
+A database has no public port unless an Admin opens one (ADR-036). Only
+services in its environment reach it otherwise.
 
 ### Copies and previews
 

@@ -362,7 +362,9 @@ const serviceSelect = `SELECT s.id, p.name, e.name, s.name, s.spec, coalesce(s.p
 	s.secrets, s.resolved_env, s.database, coalesce((SELECT name FROM stacks WHERE id = s.stack_id), ''),
 	s.project_id, s.replicas,
 	coalesce((SELECT jsonb_agg(jsonb_build_object('ordinal', r.ordinal, 'node_id', coalesce(r.node_id, '')) ORDER BY r.ordinal)
-	          FROM service_replicas r WHERE r.service_id = s.id), '[]'::jsonb)
+	          FROM service_replicas r WHERE r.service_id = s.id), '[]'::jsonb),
+	s.public_port, s.public_allow, s.public_cert, s.public_key,
+	CASE WHEN s.public_port IS NULL THEN '' ELSE coalesce((SELECT n.mesh_endpoint FROM nodes n WHERE n.id = s.node_id), '') END
 	FROM services s JOIN environments e ON e.id = s.environment_id JOIN projects p ON p.id = s.project_id
 	LEFT JOIN LATERAL (SELECT number, status, message, rollback_of, automatic FROM deploys
 	                   WHERE service_id = s.id ORDER BY number DESC LIMIT 1) dl ON true
@@ -376,12 +378,16 @@ func (s *PostgresStore) scanService(row pgx.Row) (Service, error) {
 	var svc Service
 	var spec, domains, git, secrets, resolved, database, replicas []byte
 	var status, buildStatus string
+	var publicPort *int
+	var publicAllow []string
+	var publicCert, publicKey, endpoint string
 	err := row.Scan(&svc.ID, &svc.Project, &svc.Environment, &svc.Name, &spec, &svc.PinnedNode,
 		&svc.NodeID, &svc.WasPlaced, &svc.CreatedAt, &svc.UpdatedAt, &domains,
 		&svc.Deploy.Number, &status, &svc.Deploy.Message, &svc.Deploy.RollbackOf, &svc.Deploy.Automatic,
 		&git, &svc.GitTokenSet,
 		&svc.Build.Number, &buildStatus, &svc.Build.Commit, &svc.Build.Message, &svc.Preview,
-		&secrets, &resolved, &database, &svc.Stack, &svc.projectID, &svc.Replicas, &replicas)
+		&secrets, &resolved, &database, &svc.Stack, &svc.projectID, &svc.Replicas, &replicas,
+		&publicPort, &publicAllow, &publicCert, &publicKey, &endpoint)
 	svc.Deploy.Status = DeployStatus(status)
 	svc.Build.Status = BuildStatus(buildStatus)
 	if err != nil {
@@ -425,6 +431,9 @@ func (s *PostgresStore) scanService(row pgx.Row) (Service, error) {
 		}
 	}
 	svc.Spec.Name = svc.Name
+	if err := s.openPublic(&svc, publicPort, publicAllow, publicCert, publicKey, endpoint); err != nil {
+		return Service{}, fmt.Errorf("service %s public access: %w", svc.ID, err)
+	}
 	return svc, nil
 }
 

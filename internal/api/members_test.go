@@ -62,6 +62,7 @@ func TestRolesOnRoutes(t *testing.T) {
 		{"c-dev", "POST", "/api/v1/upgrade", `{}`, 403},
 		{"c-dev", "GET", "/api/v1/control-plane-backup", "", 403},
 		{"c-dev", "GET", "/api/v1/projects/default/services/db/backups/1/download", "", 403},
+		{"c-dev", "PUT", "/api/v1/projects/default/services/db/public", `{"enabled":true}`, 403},
 		// Settings everyday pages read stay open.
 		{"c-dev", "GET", "/api/v1/backup-storage", "", 200},
 		{"c-dev", "GET", "/api/v1/ai", "", 200},
@@ -75,6 +76,7 @@ func TestRolesOnRoutes(t *testing.T) {
 		{"c-admin", "GET", "/api/v1/members", "", 200},
 		{"c-admin", "POST", "/api/v1/projects/shop/eject", `{"with_secrets":true}`, 200},
 		{"c-admin", "DELETE", "/api/v1/projects/shop", "", 204},
+		{"c-admin", "PUT", "/api/v1/projects/default/services/db/public", `{"enabled":true}`, 200},
 	} {
 		rec := browser(t, h, c.method, c.path, c.body, c.cookie, true)
 		if c.want == 0 {
