@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"encoding/csv"
 	"encoding/json"
 	"fmt"
@@ -180,6 +181,24 @@ func (w *statusWriter) Flush() {
 	}
 }
 
+// memberEmail is the email of the member with this id, or "" when there is
+// none.
+func (s *server) memberEmail(ctx context.Context, id string) string {
+	if id == "" || s.auth == nil {
+		return ""
+	}
+	ms, err := s.auth.ListMembers(ctx)
+	if err != nil {
+		return ""
+	}
+	for _, m := range ms {
+		if m.ID == id {
+			return m.Email
+		}
+	}
+	return ""
+}
+
 var pathWildcard = regexp.MustCompile(`\{([a-z]+)\}`)
 
 // audited records requests to the routes in auditActions; others pass
@@ -199,6 +218,14 @@ func (s *server) audited(h http.HandlerFunc) http.HandlerFunc {
 			}
 		}
 		body := auditBody(r)
+		// A member is named by email, looked up before a removal.
+		member := ""
+		if strings.HasPrefix(action, "member.") {
+			member = s.memberEmail(r.Context(), r.PathValue("id"))
+			if m, ok := body.(map[string]any); ok && member == "" {
+				member, _ = m["email"].(string)
+			}
+		}
 		sw := &statusWriter{ResponseWriter: w}
 		h(sw, r)
 
@@ -232,6 +259,12 @@ func (s *server) audited(h http.HandlerFunc) http.HandlerFunc {
 			default:
 				details[name] = r.PathValue(name)
 			}
+		}
+		if member != "" {
+			if e.Target != "" {
+				details["id"] = e.Target
+			}
+			e.Target = member
 		}
 		if body != nil {
 			details["request"] = body

@@ -564,7 +564,7 @@ export const api = {
     call<{ user: User }>('POST', '/api/v1/auth/setup', { code, email, password }),
   logout: () => call<void>('POST', '/api/v1/auth/logout'),
   changePassword: (current: string, password: string) =>
-    call<{ user: User; totp_setup_required?: boolean }>('POST', '/api/v1/auth/password', { current, password }),
+    call<{ user: User; totp_setup_required?: boolean }>('POST', '/api/v1/auth/password', { current_password: current, password }),
   members: () => call<{ members: User[] }>('GET', '/api/v1/members').then((r) => r.members),
   addMember: (m: NewMember) => call<User>('POST', '/api/v1/members', m),
   updateMember: (id: string, m: { role: Role; all_projects: boolean; projects: string[] }) =>

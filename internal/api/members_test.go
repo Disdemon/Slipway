@@ -101,7 +101,8 @@ func TestLimitedListsAndEvents(t *testing.T) {
 
 func TestPasswordAndTOTPGates(t *testing.T) {
 	f := teamAuth()
-	h := NewHandler(&fakeControlPlane{}, Options{Auth: f})
+	cp := &fakeControlPlane{}
+	h := NewHandler(cp, Options{Auth: f})
 
 	// A temporary password must be changed before anything else.
 	rec := browser(t, h, "GET", "/api/v1/projects", "", "c-new", true)
@@ -112,15 +113,20 @@ func TestPasswordAndTOTPGates(t *testing.T) {
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"must_change_password":true`) {
 		t.Fatalf("session = %d %s", rec.Code, rec.Body)
 	}
-	if rec := browser(t, h, "POST", "/api/v1/auth/password", `{"current":"wrong","password":"a new password here"}`, "c-new", true); rec.Code != 400 {
+	if rec := browser(t, h, "POST", "/api/v1/auth/password", `{"current_password":"wrong","password":"a new password here"}`, "c-new", true); rec.Code != 400 {
 		t.Fatalf("wrong current password = %d %s", rec.Code, rec.Body)
 	}
-	rec = browser(t, h, "POST", "/api/v1/auth/password", `{"current":"`+testPass+`","password":"a new password here"}`, "c-new", true)
+	rec = browser(t, h, "POST", "/api/v1/auth/password", `{"current_password":"`+testPass+`","password":"a new password here"}`, "c-new", true)
 	if rec.Code != 200 || strings.Contains(rec.Body.String(), `"must_change_password":true`) {
 		t.Fatalf("change password = %d %s", rec.Code, rec.Body)
 	}
 	if !slices.Contains(f.calls, "change new@example.com keep c-new") {
 		t.Fatalf("calls %v", f.calls)
+	}
+	for _, e := range cp.audits {
+		if strings.Contains(string(e.Details), testPass) || strings.Contains(string(e.Details), "a new password here") {
+			t.Errorf("a password is in the audit details of %s: %s", e.Action, e.Details)
+		}
 	}
 
 	// The team requires two-factor sign-in.
@@ -143,7 +149,8 @@ func TestPasswordAndTOTPGates(t *testing.T) {
 
 func TestMemberRoutes(t *testing.T) {
 	f := teamAuth()
-	h := NewHandler(&fakeControlPlane{}, Options{Auth: f})
+	cp := &fakeControlPlane{}
+	h := NewHandler(cp, Options{Auth: f})
 	for _, c := range []struct {
 		method, path, body string
 		want               int
@@ -164,5 +171,19 @@ func TestMemberRoutes(t *testing.T) {
 	want := []string{"add x@example.com viewer", "update usr_v developer", "password usr_v", "totp usr_v", "remove usr_v"}
 	if !slices.Equal(f.calls, want) {
 		t.Fatalf("calls %v, want %v", f.calls, want)
+	}
+
+	// The audit log names the member by email, and keeps passwords out.
+	var got []string
+	for _, e := range cp.audits {
+		got = append(got, e.Action+" "+e.Target)
+		if d := string(e.Details); strings.Contains(d, "temporary-pass") {
+			t.Errorf("a password is in the audit details of %s: %s", e.Action, d)
+		}
+	}
+	wantAudit := []string{"member.add x@example.com", "member.update viewer@example.com", "member.update usr_owner", "member.password_reset viewer@example.com",
+		"member.totp_reset viewer@example.com", "member.remove viewer@example.com", "member.remove usr_gone", "team.settings.set "}
+	if !slices.Equal(got, wantAudit) {
+		t.Errorf("audit %q, want %q", got, wantAudit)
 	}
 }

@@ -257,7 +257,7 @@ temp="$(slip members add --role developer --projects shop dev@example.com | awk 
 [ "$(as_dev POST /api/v1/auth/login "{\"email\":\"dev@example.com\",\"password\":\"$temp\"}")" = 200 ] ||
 	fail "the new member cannot sign in"
 [ "$(as_dev GET /api/v1/projects)" = 403 ] || fail "a member with a temporary password got past the gate"
-[ "$(as_dev POST /api/v1/auth/password "{\"current\":\"$temp\",\"password\":\"developer-own-password\"}")" = 200 ] ||
+[ "$(as_dev POST /api/v1/auth/password "{\"current_password\":\"$temp\",\"password\":\"developer-own-password\"}")" = 200 ] ||
 	fail "the member cannot choose their own password"
 [ "$(as_dev GET /api/v1/projects/shop/services)" = 200 ] || fail "the Developer cannot see their project"
 [ "$(as_dev GET /api/v1/projects/local/services)" = 404 ] || fail "the Developer reaches a project they are not in"

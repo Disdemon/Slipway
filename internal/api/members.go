@@ -207,7 +207,9 @@ func (s *server) setTeamSettings(w http.ResponseWriter, r *http.Request) {
 
 // ChangePasswordRequest is the body of POST /api/v1/auth/password.
 type ChangePasswordRequest struct {
-	Current  string `json:"current"`
+	// CurrentPassword's name keeps it out of the audit log, as every field
+	// named like a password is.
+	CurrentPassword string `json:"current_password"`
 	Password string `json:"password"`
 }
 
@@ -219,7 +221,7 @@ func (s *server) changePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := principalFrom(r.Context())
-	u, err := s.auth.ChangePassword(r.Context(), p.User, req.Current, req.Password, p.Cookie, clientOf(r))
+	u, err := s.auth.ChangePassword(r.Context(), p.User, req.CurrentPassword, req.Password, p.Cookie, clientOf(r))
 	if err != nil {
 		s.authFail(w, err)
 		return

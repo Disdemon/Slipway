@@ -149,7 +149,11 @@ func (f *fakeAuth) call(c string) {
 }
 
 func (f *fakeAuth) ListMembers(context.Context) ([]state.User, error) {
-	return []state.User{owner}, nil
+	out := []state.User{owner}
+	for _, u := range f.users {
+		out = append(out, u)
+	}
+	return out, nil
 }
 
 func (f *fakeAuth) AddMember(_ context.Context, actor state.User, m auth.NewMember) (state.User, error) {
