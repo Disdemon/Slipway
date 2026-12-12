@@ -141,8 +141,8 @@ echo "--- a Compose file in the repository deploys as a stack"
 api POST /api/v1/projects '{"name":"tools"}' >/dev/null || fail "create project tools"
 stack="$(api PUT /api/v1/projects/tools/stacks/demo "{\"git\":{\"repository\":\"https://github.com/Disdemon/Slipway\",\"branch\":\"$branch\",\"path\":\"internal/compose/testdata/compose.yaml\"}}")" ||
 	fail "deploy the stack tools/demo"
-echo "$stack" | jq -e '.services == ["kv", "page", "pg"]' >/dev/null || fail "stack services: $stack"
-echo "$stack" | jq -e '[.warnings[] | select(startswith("kv: runs as written"))] | length == 1' >/dev/null ||
+printf '%s\n' "$stack" | jq -e '.services == ["kv", "page", "pg"]' >/dev/null || fail "stack services: $stack"
+printf '%s\n' "$stack" | jq -e '[.warnings[] | select(startswith("kv: runs as written"))] | length == 1' >/dev/null ||
 	fail "no warning that kv runs without backups: $stack"
 api GET /api/v1/projects/tools/services/pg | jq -e '.database.engine == "postgres" and .stack == "demo" and .spec.env.POSTGRES_USER == "postgres"' >/dev/null ||
 	fail "tools/pg is not a database the stack made"
