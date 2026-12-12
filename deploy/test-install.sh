@@ -246,6 +246,7 @@ slip audit export --format json | grep -q hello-sealed && fail "a secret value i
 sql "UPDATE audit_log SET actor = 'someone'" 2>/dev/null && fail "the audit log took an update"
 
 echo "--- a shell in a container, and a database's console"
+# shellcheck disable=SC2016 # the container's shell does the arithmetic, not this one
 [ "$(slip shell web -- sh -c 'echo $((6 * 7))')" = 42 ] || fail "slip shell did not run a command in web"
 code=0
 slip shell web -- sh -c 'exit 3' || code=$?
