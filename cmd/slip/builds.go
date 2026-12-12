@@ -20,6 +20,7 @@ type gitSource struct {
 	Branch     string `json:"branch,omitempty"`
 	Dockerfile string `json:"dockerfile,omitempty"`
 	Context    string `json:"context,omitempty"`
+	Builder    string `json:"builder,omitempty"`
 }
 
 // buildSummary is a service's latest build.

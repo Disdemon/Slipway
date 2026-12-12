@@ -301,8 +301,13 @@ func (cp *ControlPlane) describeService(ctx context.Context, svc state.Service) 
 	fmt.Fprintf(&b, "Image: %s\n", svc.Spec.Image)
 	if svc.Git != nil {
 		fmt.Fprintf(&b, "Built from git: %s, branch %s", svc.Git.Repository, svc.Git.Branch)
-		if svc.Git.Dockerfile != "" {
+		switch svc.Git.BuildWith() {
+		case state.BuilderRailpack:
+			b.WriteString(", built by Railpack (zero-config)")
+		case state.BuilderDockerfile:
 			fmt.Fprintf(&b, ", Dockerfile %s", svc.Git.Dockerfile)
+		default:
+			fmt.Fprintf(&b, ", Dockerfile %s if the repository has one, else built by Railpack (zero-config)", svc.Git.Dockerfile)
 		}
 		b.WriteString("\n")
 	}

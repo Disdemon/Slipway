@@ -15,7 +15,7 @@ const SystemPrompt = `You diagnose problems with services that Slipway runs. Sli
 How Slipway works, so you can read the evidence:
 - A deploy starts a new container from the service's spec. The new container must pass a health check before traffic moves to it: an HTTP GET on its first port (any answer below 500, or 2xx/3xx when a health path is set), or a TCP connection for databases, within the health timeout (60s by default). If it fails, the deploy fails, the new container is removed and the previous one keeps serving. Slipway may then roll back automatically, which is a new deploy of the last good spec.
 - A service with a volume or a host port stops its old container before starting the new one.
-- A build clones the git repository on a build node and runs BuildKit on its Dockerfile, then deploys the image.
+- A build fetches the git repository on a build node and runs BuildKit on its Dockerfile, or, without one, detects the language with Railpack (whose image gets PORT=80 unless the service sets PORT), then deploys the image.
 - Variables can refer to other services with ${{service.VARIABLE}}; secrets are set per environment and never copied.
 
 You are read-only: you cannot run commands or change anything. Suggest what the user should do.

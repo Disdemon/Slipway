@@ -48,7 +48,7 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
                   <div className="px-2.5 pb-1 pt-1.5 text-[11px] font-medium uppercase tracking-wider text-zinc-500">New service in {env}</div>
                   <MenuItem onClick={() => { close(); setCreating('git') }}>
                     <span className="grid size-7 place-items-center rounded-lg bg-orange-400/10 text-orange-300 ring-1 ring-orange-400/20"><Icon name="git" /></span>
-                    <span><span className="block">Git repository</span><span className="block text-xs text-zinc-500">Build its Dockerfile on every push</span></span>
+                    <span><span className="block">Git repository</span><span className="block text-xs text-zinc-500">Its Dockerfile, or zero-config: on every push</span></span>
                   </MenuItem>
                   <MenuItem onClick={() => { close(); setCreating('image') }}>
                     <span className="grid size-7 place-items-center rounded-lg bg-violet-400/10 text-violet-300 ring-1 ring-violet-400/20"><Icon name="box" /></span>
@@ -246,7 +246,7 @@ function Canvas({ project: p, env, services, nodes, selected, onCreate }: {
           <div className="pop-in w-full max-w-md rounded-2xl border border-line bg-panel/90 p-8 text-center shadow-2xl shadow-black/50 backdrop-blur">
             <div className="mx-auto grid size-12 place-items-center rounded-xl bg-accent/10 text-accent-strong ring-1 ring-accent/30"><Icon name="rocket" className="size-6" /></div>
             <h2 className="mt-4 text-lg font-semibold">Deploy something to {env.name}</h2>
-            <p className="mt-1 text-sm text-zinc-400">Start from a repository with a Dockerfile, any image, or a database.</p>
+            <p className="mt-1 text-sm text-zinc-400">Start from a repository, with or without a Dockerfile, any image, or a database.</p>
             <div className="mt-6 flex justify-center gap-2">
               <Button variant="accent" onClick={() => onCreate('git')}><Icon name="git" /> Git repository</Button>
               <Button onClick={() => onCreate('image')}><Icon name="box" /> Docker image</Button>
@@ -419,7 +419,7 @@ function CreateService({ kind, project, env, onClose, onCreated }: {
           <>
             <RepoPicker selected={source} onPick={(r) => { onSource(r.url); setBranch(r.default_branch || 'main') }} />
             <div className="grid gap-3 sm:grid-cols-[1fr_8rem]">
-              <Field label="Repository" hint="Slipway builds its Dockerfile on a builder server, then on every push to the branch.">
+              <Field label="Repository" hint="Slipway builds it on a builder server, from its Dockerfile or, without one, by detecting the language; then again on every push to the branch. Apps without a Dockerfile get PORT=80.">
                 <Input mono value={source} onChange={(e) => onSource(e.target.value)} placeholder="https://github.com/you/app" />
               </Field>
               <Field label="Branch"><Input mono value={branch} onChange={(e) => setBranch(e.target.value)} /></Field>

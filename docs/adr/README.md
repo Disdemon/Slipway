@@ -23,6 +23,7 @@ later record supersedes an earlier one instead.
 | [015](0015-install.md) | Install and first run | Accepted |
 | [016](0016-mesh.md) | Server mesh and internal names | Accepted |
 | [017](0017-registry.md) | Built-in image registry | Accepted |
+| [018](0018-zero-config-builds.md) | Zero-config builds with Railpack | Accepted |
 
 ## Template
 

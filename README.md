@@ -116,7 +116,10 @@ keeps serving and the service rolls back to it. See
 A service can come from a git repository instead of an image: Slipway builds
 its Dockerfile with BuildKit on a node marked as a builder (capped at
 `--cpus` and `--memory`, half the node by default), and deploys each build
-like any other change. `slip webhook site` prints a webhook for the repository
+like any other change. A repository without a Dockerfile builds anyway:
+Railpack detects the language (Node, Python, Go, PHP, Ruby, Java, static
+sites and more) and the image listens on `PORT=80`. `--builder` picks one
+way; see [ADR-018](docs/adr/0018-zero-config-builds.md). `slip webhook site` prints a webhook for the repository
 so every push to the branch builds and deploys; serve it with
 `slipd --hooks-addr :8080 --public-url https://slip.example.com` behind HTTPS.
 A token (`--git-token-stdin`) reaches private repositories and marks GitHub

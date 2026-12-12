@@ -47,10 +47,29 @@ func TestGitSourceNormalized(t *testing.T) {
 		{Repository: "https://github.com/a/b", Dockerfile: "/etc/passwd"},
 		{Repository: "https://github.com/a/b", Dockerfile: "."},
 		{Repository: "https://github.com/a/b", Context: "../.."},
+		{Repository: "https://github.com/a/b", Builder: "nixpacks"},
 	}
 	for _, b := range bad {
 		if g, err := b.Normalized(); err == nil {
 			t.Errorf("%+v accepted as %+v", b, g)
+		}
+	}
+	// The builder: auto by default, and a custom Dockerfile path means that
+	// Dockerfile.
+	for _, c := range []struct {
+		in   GitSource
+		want string
+	}{
+		{GitSource{Repository: "https://github.com/a/b"}, ""},
+		{GitSource{Repository: "https://github.com/a/b", Builder: "Auto"}, ""},
+		{GitSource{Repository: "https://github.com/a/b", Builder: "railpack"}, BuilderRailpack},
+		{GitSource{Repository: "https://github.com/a/b", Builder: "dockerfile"}, BuilderDockerfile},
+		{GitSource{Repository: "https://github.com/a/b", Dockerfile: "deploy/Dockerfile"}, BuilderDockerfile},
+		{GitSource{Repository: "https://github.com/a/b", Dockerfile: "./Dockerfile"}, ""},
+	} {
+		g, err := c.in.Normalized()
+		if err != nil || g.BuildWith() != c.want {
+			t.Errorf("%+v builds with %q (%v), want %q", c.in, g.BuildWith(), err, c.want)
 		}
 	}
 	owner, name, ok := GitSource{Repository: "https://github.com/acme/web.git"}.GitHubRepo()

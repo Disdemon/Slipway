@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { api, PRODUCTION, type Build, type Deploy, type EnvChange, type Service } from '../api'
+import { api, PRODUCTION, type Build, type Deploy, type EnvChange, type GitSource, type Service } from '../api'
 import { kindOf, plural, privateHost } from '../cluster'
 import { diagnose, sourceOf } from '../diagnose'
 import { DatabaseTab } from './Database'
@@ -581,6 +581,15 @@ function IconButton({ label, icon, onClick, active }: { label: string; icon: Par
 
 // OnPush says how pushes reach a service built from git: through the
 // GitHub App, or a repository webhook to add by hand.
+// BuildWith says how the service is built: mirrors GitSource.BuildWith.
+function BuildWith({ git }: { git: GitSource }) {
+  const file = git.dockerfile || 'Dockerfile'
+  const path = <span className="break-all font-mono text-xs">{[git.context, file].filter(Boolean).join('/')}</span>
+  if (git.builder === 'railpack') return <span>Railpack <span className="text-zinc-500">(zero-config)</span></span>
+  if (git.builder === 'dockerfile' || file !== 'Dockerfile') return path
+  return <span>{path} <span className="text-zinc-500">if there is one, else Railpack</span></span>
+}
+
 function OnPush({ s }: { s: Service }) {
   const wh = useResource(() => api.webhook(s.project, s.environment ?? '', s.name), [s.project, s.environment, s.name])
   const [show, setShow] = useState(false)
@@ -619,7 +628,7 @@ function ServiceSettings({ s, nodeName, onDelete }: { s: Service; nodeName?: str
             <>
               {row('Repository', mono(s.git.repository))}
               {row('Branch', mono(s.git.branch || 'main'))}
-              {row('Dockerfile', mono([s.git.context, s.git.dockerfile || 'Dockerfile'].filter(Boolean).join('/')))}
+              {row('Build', <BuildWith git={s.git} />)}
               {row('Image', mono(s.spec.image || '—'))}
               {row('On push', <OnPush s={s} />)}
             </>

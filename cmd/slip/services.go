@@ -40,8 +40,9 @@ serving and the service rolls back to it. slip run waits for the outcome
 unless given --detach. Running the same spec again retries a failed deploy.
 
 With --git instead of --image, Slipway builds the service from the repository
-with its Dockerfile, on a server marked as a builder (slip nodes builder), and
-deploys each build. It builds the head of the branch when the service is new or
+on a server marked as a builder (slip nodes builder), and deploys each build.
+It builds the repository's Dockerfile, or, when it has none, detects the
+language and builds it with Railpack (--builder picks one). It builds the head of the branch when the service is new or
 its source changes; slip deploy builds again, and slip webhook sets up builds
 on every push. A private repository needs a token: --git-token-stdin.
 
@@ -57,6 +58,7 @@ Flags:
 	branch := fs.String("branch", "", "branch to build, with --git (default main)")
 	dockerfile := fs.String("dockerfile", "", "path of the Dockerfile in the build context, with --git (default Dockerfile)")
 	buildContext := fs.String("context", "", "directory of the repository to build in, with --git (default the root)")
+	builder := fs.String("builder", "", "how to build, with --git: auto (the Dockerfile if there is one, else Railpack), dockerfile or railpack (default auto)")
 	tokenStdin := fs.Bool("git-token-stdin", false, "read a token for the repository from standard input: for private repositories and commit statuses")
 	var ports, env, volumes, domains stringList
 	fs.Var(&domains, "domain", "serve the service at a domain over HTTPS, HOST or HOST:CONTAINER_PORT; the port defaults to 80 (repeatable)")
@@ -74,8 +76,8 @@ Flags:
 		fs.Usage()
 		return errors.New("run needs --name, and either --image or --git")
 	}
-	if *gitRepo == "" && (*branch != "" || *dockerfile != "" || *buildContext != "" || *tokenStdin) {
-		return errors.New("--branch, --dockerfile, --context and --git-token-stdin go with --git")
+	if *gitRepo == "" && (*branch != "" || *dockerfile != "" || *buildContext != "" || *builder != "" || *tokenStdin) {
+		return errors.New("--branch, --dockerfile, --context, --builder and --git-token-stdin go with --git")
 	}
 
 	spec := workload.Spec{Name: *name, Image: *image, Command: fs.Args(), CPUMillis: int64(*cpus * 1000)}
@@ -131,7 +133,7 @@ Flags:
 		GitToken   *string    `json:"git_token,omitempty"`
 	}{Spec: spec, PinnedNode: *node}
 	if *gitRepo != "" {
-		body.Git = &gitSource{Repository: *gitRepo, Branch: *branch, Dockerfile: *dockerfile, Context: *buildContext}
+		body.Git = &gitSource{Repository: *gitRepo, Branch: *branch, Dockerfile: *dockerfile, Context: *buildContext, Builder: *builder}
 		if *tokenStdin {
 			token, err := readToken()
 			if err != nil {

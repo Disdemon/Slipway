@@ -18,6 +18,10 @@ trap 'rm -f "$jar"; docker rm -f node2 >/dev/null 2>&1 || true' EXIT
 fail() {
 	echo "FAIL: $*" >&2
 	journalctl -u slipd -u slip-agent --no-pager -n 120 >&2 || true
+	if [ -n "${show_build:-}" ]; then
+		echo "--- $show_build" >&2
+		api GET "$show_build" >&2 || true
+	fi
 	if docker inspect node2 >/dev/null 2>&1; then
 		echo "--- node2's agent" >&2
 		docker exec node2 tail -n 60 /var/log/slip-agent.log >&2 || true
@@ -122,6 +126,15 @@ docker exec node2 docker image ls --format '{{.Repository}}:{{.Tag}}' | grep -q 
 	fail "node2 does not have the built image under its Slipway name"
 ls /etc/docker/certs.d/10.240.0.1:5443/client.cert >/dev/null || fail "no registry trust on the builder"
 curl -sk --max-time 5 https://10.240.0.1:5443/v2/ >/dev/null 2>&1 && fail "the registry answered without a client certificate"
+
+echo "--- a repository without a Dockerfile builds with Railpack"
+api PUT /api/v1/projects/shop/services/hello "{\"git\":{\"repository\":\"https://github.com/Disdemon/Slipway\",\"branch\":\"$branch\",\"context\":\"internal/build/testdata/zero\"}}" >/dev/null ||
+	fail "create shop/hello from git"
+# It listens on $PORT, which the image sets to 80.
+show_build=/api/v1/projects/shop/services/hello/builds/1
+hello_serves() { inside shop-app slipway-shop wget -q -T 3 -O - http://hello.shop.internal/ | grep -q "built by railpack"; }
+retry 200 "shop/hello never served its Railpack build on port 80" hello_serves
+show_build=
 
 echo "--- upgrade"
 sh deploy/install.sh --binaries "$dist"

@@ -114,4 +114,23 @@ func TestBuildKitAgainstRealDocker(t *testing.T) {
 	if s := status(2); s.GetState() != agentv1.BuildState_BUILD_STATE_FAILED || s.GetMessage() == "" {
 		t.Fatalf("build #2 is %s: %q\n%s", s.GetState(), s.GetMessage(), s.GetLogTail())
 	}
+
+	// A directory without a Dockerfile builds with Railpack.
+	zero := workload.BuiltImage(app, 3, commit)
+	t.Cleanup(func() { _ = client.RemoveImage(context.Background(), zero) })
+	mu.Lock()
+	desired = &agentv1.DesiredState{Builder: desired.Builder, Builds: []*agentv1.Build{{
+		Workload: app, Number: 3, Repository: repo, Commit: commit,
+		Dockerfile: "Dockerfile", Context: "internal/build/testdata/zero", Image: zero,
+	}}}
+	mu.Unlock()
+	if !r.Pass(ctx) {
+		t.Fatal("the runner did not take build #3")
+	}
+	if s := status(3); s.GetState() != agentv1.BuildState_BUILD_STATE_SUCCEEDED || !strings.Contains(s.GetLogTail(), "building with Railpack") {
+		t.Fatalf("build #3 is %s: %q\n%s", s.GetState(), s.GetMessage(), s.GetLogTail())
+	}
+	if ok, err := client.ImageExists(ctx, zero); err != nil || !ok {
+		t.Fatalf("image %s after the Railpack build: %v %v", zero, ok, err)
+	}
 }

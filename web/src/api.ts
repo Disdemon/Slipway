@@ -35,7 +35,7 @@ export type BuildStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'cance
 
 export type BuildSummary = { number: number; status?: BuildStatus; commit?: string; message?: string }
 
-export type GitSource = { repository: string; branch?: string; dockerfile?: string; context?: string }
+export type GitSource = { repository: string; branch?: string; dockerfile?: string; context?: string; builder?: 'dockerfile' | 'railpack' }
 
 export type Build = BuildSummary & {
   source: GitSource

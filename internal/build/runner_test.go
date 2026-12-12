@@ -2,10 +2,12 @@ package build
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -26,6 +28,16 @@ type fakeDocker struct {
 	envs       [][]string
 	loaded     []string
 	pushed     []string
+	// files are the BuildKit container's files that builds write and read.
+	files map[string]string
+	// prepared is the builder a prepare step picks; plan is its Railpack
+	// plan.
+	prepared, plan string
+	// prepareFails, if set, is the error the prepare step fails with.
+	prepareFails string
+	// rewrites are the files written over with "> $F".
+	rewrites []string
+	scripts  []string
 	// buildctl handles a build command: what it writes and its exit code.
 	buildctl func(cmd []string, stdout, stderr io.Writer) int
 }
@@ -35,6 +47,8 @@ func newFakeDocker() *fakeDocker {
 		containers: map[string]docker.Container{},
 		configs:    map[string]docker.ContainerConfig{},
 		images:     map[string]bool{},
+		files:      map[string]string{},
+		prepared:   "dockerfile",
 		buildctl: func(cmd []string, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stderr, "#1 [internal] load build definition")
 			fmt.Fprint(stdout, "TAR:"+outputName(cmd))
@@ -127,7 +141,65 @@ func (f *fakeDocker) Exec(ctx context.Context, id string, cmd, env []string, std
 	if len(cmd) > 1 && cmd[1] == "debug" {
 		return 0, nil
 	}
+	switch cmd[0] {
+	case "sh":
+		f.shell(cmd[2], env)
+		return 0, nil
+	case "cat":
+		f.mu.Lock()
+		content, ok := f.files[cmd[1]]
+		f.mu.Unlock()
+		if !ok {
+			fmt.Fprintf(stderr, "cat: can't open '%s': No such file or directory", cmd[1])
+			return 1, nil
+		}
+		fmt.Fprint(stdout, content)
+		return 0, nil
+	}
+	for i, a := range cmd {
+		if dest, ok := strings.CutPrefix(a, "type=local,dest="); ok && i > 0 && cmd[i-1] == "--output" {
+			fmt.Fprintln(stderr, "#4 [plan 2/2] RUN mkdir /out")
+			f.mu.Lock()
+			if f.prepareFails != "" {
+				fmt.Fprintln(stderr, f.prepareFails)
+				f.mu.Unlock()
+				return 1, nil
+			}
+			f.files[dest+"/plan/method"] = f.prepared + "\n"
+			if f.prepared == "railpack" {
+				f.files[dest+"/plan/railpack-plan.json"] = f.plan
+			}
+			f.mu.Unlock()
+			return 0, ctx.Err()
+		}
+	}
 	return handler(cmd, stdout, stderr), ctx.Err()
+}
+
+// shell runs the scripts the runner uses on the fake's files.
+func (f *fakeDocker) shell(script string, env []string) {
+	vars := map[string]string{}
+	for _, kv := range env {
+		k, v, _ := strings.Cut(kv, "=")
+		vars[k] = v
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.scripts = append(f.scripts, script)
+	if strings.HasPrefix(script, `rm -rf "$W"`) {
+		for p := range f.files {
+			if strings.HasPrefix(p, vars["W"]+"/") {
+				delete(f.files, p)
+			}
+		}
+	}
+	switch {
+	case strings.Contains(script, `"$W/prepare/Dockerfile"`):
+		f.files[vars["W"]+"/prepare/Dockerfile"] = vars["CONTENT"]
+	case strings.Contains(script, `> "$F"`):
+		f.files[vars["F"]] = vars["CONTENT"]
+		f.rewrites = append(f.rewrites, vars["F"]+": "+vars["CONTENT"])
+	}
 }
 
 func (f *fakeDocker) LoadImage(_ context.Context, r io.Reader) error {
@@ -227,6 +299,7 @@ func job(number uint64) *agentv1.Build {
 		Commit:     "0123456789abcdef0123456789abcdef01234567",
 		Dockerfile: "deploy/Dockerfile",
 		Context:    "site",
+		Builder:    "dockerfile",
 		Image:      fmt.Sprintf("slipway.local/default-web:b%d-0123456789ab", number),
 	}
 }
@@ -467,6 +540,161 @@ func TestLogTailKeepsTheEnd(t *testing.T) {
 	if tail, _ := l.snapshot(); tail != "cd" && tail != "écd"[1:] {
 		if strings.ContainsRune(tail, '�') {
 			t.Fatalf("invalid UTF-8 kept: %q", tail)
+		}
+	}
+}
+
+func autoJob(number uint64) *agentv1.Build {
+	j := job(number)
+	j.Builder, j.Dockerfile, j.Private = "", "Dockerfile", true
+	return j
+}
+
+func TestBuildWithoutADockerfileUsesRailpack(t *testing.T) {
+	h := newHarness(t)
+	h.runner.Arch = "amd64"
+	h.runner.Secrets = func(context.Context, string, uint64) (string, error) { return "tok", nil }
+	h.docker.prepared = "railpack"
+	h.docker.plan = `{"steps":[{"name":"install"}],"deploy":{"startCommand":"node server.js","variables":{"NODE_ENV":"production"}}}`
+	h.set(&agentv1.DesiredState{Builder: &agentv1.BuilderSettings{}, Builds: []*agentv1.Build{autoJob(1)}})
+	h.runner.Pass(context.Background())
+
+	st := h.status(t, 1)
+	if st.GetState() != agentv1.BuildState_BUILD_STATE_SUCCEEDED || !strings.Contains(st.GetLogTail(), "No Dockerfile here: building with Railpack") {
+		t.Fatalf("build = %v %q\n%s", st.GetState(), st.GetMessage(), st.GetLogTail())
+	}
+	var builds []string
+	var envs [][]string
+	for i, c := range h.docker.execs {
+		if len(c) > 1 && c[1] == "build" {
+			builds = append(builds, strings.Join(c, " "))
+			envs = append(envs, h.docker.envs[i])
+		}
+	}
+	work := "/tmp/slipway-builds/default-web-1"
+	want := []string{
+		"buildctl build --progress=plain --frontend=dockerfile.v0 --local context=" + work + "/prepare --local dockerfile=" + work + "/prepare " +
+			"--opt context:src=https://github.com/acme/web.git#0123456789abcdef0123456789abcdef01234567:site " +
+			"--opt build-arg:BUILDER= --opt build-arg:DOCKERFILE=Dockerfile --output type=local,dest=" + work + "/out " +
+			"--secret id=GIT_AUTH_TOKEN.github.com,env=" + tokenEnv,
+		"buildctl build --progress=plain --frontend=gateway.v0 --opt source=" + RailpackFrontend +
+			" --local context=" + work + "/out/src --local dockerfile=" + work + "/out/plan" +
+			" --opt build-arg:cache-key=default-web --output type=docker,name=" + job(1).Image,
+	}
+	if !slices.Equal(builds, want) {
+		t.Fatalf("buildctl:\n got %q\nwant %q", builds, want)
+	}
+	// Only the fetch sees the token.
+	if len(envs[0]) != 1 || len(envs[1]) != 0 {
+		t.Fatalf("envs %q", envs)
+	}
+	if len(h.docker.loaded) != 1 || h.docker.loaded[0] != job(1).Image {
+		t.Fatalf("loaded %v", h.docker.loaded)
+	}
+	// The image listens on PORT 80 unless the app says otherwise.
+	if len(h.docker.rewrites) != 1 || !strings.HasPrefix(h.docker.rewrites[0], work+"/out/plan/railpack-plan.json: ") ||
+		!strings.Contains(h.docker.rewrites[0], `"variables":{"NODE_ENV":"production","PORT":"80"}`) {
+		t.Fatalf("plan rewrites %q", h.docker.rewrites)
+	}
+	// The work directory is gone afterwards.
+	if !slices.Contains(h.docker.scripts, `rm -rf "$W"`) || len(h.docker.files) != 0 {
+		t.Fatalf("scripts %q, files left %v", h.docker.scripts, h.docker.files)
+	}
+}
+
+func TestBuildWithADockerfileStillUsesIt(t *testing.T) {
+	h := newHarness(t)
+	h.runner.Arch = "arm64"
+	h.runner.Secrets = func(context.Context, string, uint64) (string, error) { return "tok", nil }
+	h.set(&agentv1.DesiredState{Builder: &agentv1.BuilderSettings{}, Builds: []*agentv1.Build{autoJob(1)}})
+	h.runner.Pass(context.Background())
+	if st := h.status(t, 1); st.GetState() != agentv1.BuildState_BUILD_STATE_SUCCEEDED || strings.Contains(st.GetLogTail(), "Railpack") {
+		t.Fatalf("build = %v %q\n%s", st.GetState(), st.GetMessage(), st.GetLogTail())
+	}
+	last := h.docker.execs[len(h.docker.execs)-1]
+	for _, c := range h.docker.execs {
+		if len(c) > 1 && c[1] == "build" {
+			last = c
+		}
+	}
+	if got := strings.Join(last, " "); !strings.Contains(got, "--frontend=dockerfile.v0 --opt context=https://") ||
+		!strings.Contains(got, "--secret id=GIT_AUTH_TOKEN.github.com") {
+		t.Fatalf("last build %s", got)
+	}
+}
+
+func TestRailpackPlanThatFailsExplainsItself(t *testing.T) {
+	h := newHarness(t)
+	h.runner.Arch = "amd64"
+	h.docker.prepareFails = `error: failed to solve: process "/bin/sh -c mkdir /out && if ...; else railpack prepare /app ...; fi" did not complete successfully: exit code: 1`
+	j := autoJob(1)
+	j.Builder, j.Private = "railpack", false
+	h.set(&agentv1.DesiredState{Builder: &agentv1.BuilderSettings{}, Builds: []*agentv1.Build{j}})
+	h.runner.Pass(context.Background())
+	if st := h.status(t, 1); st.GetState() != agentv1.BuildState_BUILD_STATE_FAILED || !strings.Contains(st.GetMessage(), "Railpack found no way to build") {
+		t.Fatalf("build = %v %q", st.GetState(), st.GetMessage())
+	}
+	if len(h.docker.loaded) != 0 || len(h.docker.files) != 0 {
+		t.Fatalf("loaded %v, files left %v", h.docker.loaded, h.docker.files)
+	}
+}
+
+func TestWithPort(t *testing.T) {
+	out, added, err := withPort([]byte(`{"steps":[{"name":"a"}],"deploy":{"startCommand":"x","inputs":[{"step":"a"}]}}`), 80)
+	if err != nil || !added {
+		t.Fatal(added, err)
+	}
+	var plan struct {
+		Steps  []map[string]any `json:"steps"`
+		Deploy struct {
+			StartCmd  string            `json:"startCommand"`
+			Inputs    []map[string]any  `json:"inputs"`
+			Variables map[string]string `json:"variables"`
+		} `json:"deploy"`
+	}
+	if err := json.Unmarshal(out, &plan); err != nil {
+		t.Fatal(err)
+	}
+	if plan.Deploy.Variables["PORT"] != "80" || plan.Deploy.StartCmd != "x" || len(plan.Steps) != 1 || len(plan.Deploy.Inputs) != 1 {
+		t.Fatalf("plan %s", out)
+	}
+	// The app's own PORT stays.
+	in := []byte(`{"deploy":{"variables":{"PORT":"3000"}}}`)
+	if out, added, err := withPort(in, 80); err != nil || added || string(out) != string(in) {
+		t.Fatalf("%s %v %v", out, added, err)
+	}
+}
+
+func TestPrepareDockerfilePinsRailpack(t *testing.T) {
+	df, err := prepareDockerfile("amd64")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"ADD --checksum=sha256:3430e5a918f53b8a55aa3a9ee7f8265c1438947ecc587bc7491397cf1d372a60 " +
+			"https://github.com/railwayapp/railpack/releases/download/v" + RailpackVersion + "/railpack-v" + RailpackVersion + "-x86_64-unknown-linux-musl.tar.gz",
+		"COPY --from=src . /app",
+		"railpack prepare /app --plan-out /out/railpack-plan.json --error-missing-start",
+	} {
+		if !strings.Contains(df, want) {
+			t.Errorf("Dockerfile lacks %q:\n%s", want, df)
+		}
+	}
+	if _, err := prepareDockerfile("riscv64"); err == nil {
+		t.Fatal("riscv64 has no Railpack build")
+	}
+}
+
+func TestBuilderFor(t *testing.T) {
+	for _, c := range []struct{ builder, dockerfile, want string }{
+		{"", "", ""},
+		{"", "Dockerfile", ""},
+		{"", "deploy/Dockerfile", BuilderDockerfile},
+		{BuilderRailpack, "deploy/Dockerfile", BuilderRailpack},
+		{BuilderDockerfile, "Dockerfile", BuilderDockerfile},
+	} {
+		if got := builderFor(&agentv1.Build{Builder: c.builder, Dockerfile: c.dockerfile}); got != c.want {
+			t.Errorf("builder %q, Dockerfile %q: %q, want %q", c.builder, c.dockerfile, got, c.want)
 		}
 	}
 }
