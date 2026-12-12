@@ -9,6 +9,7 @@ import { Projects } from './pages/Projects'
 import { Servers } from './pages/Servers'
 import { Alerts } from './pages/Alerts'
 import { Settings } from './pages/Settings'
+import { TwoFactorBanner } from './pages/TwoFactor'
 import { Login, Mark, Setup } from './pages/SignIn'
 import { ErrorNote, Icon, StatusDot, type IconName } from './ui'
 
@@ -45,6 +46,7 @@ export function App() {
         <LiveProvider>
           <Shell
             user={session.user}
+            onUser={(user) => setSession({ kind: 'signedIn', user })}
             onSignOut={async () => {
               await api.logout().catch(() => {})
               navigate('/')
@@ -56,7 +58,7 @@ export function App() {
   }
 }
 
-function Shell({ user, onSignOut }: { user: User; onSignOut: () => void }) {
+function Shell({ user, onUser, onSignOut }: { user: User; onUser: (u: User) => void; onSignOut: () => void }) {
   const route = useRoute()
   const [menu, setMenu] = useState(false)
   const where = route.page === 'project' ? `${route.project}/${route.env}/${route.service ?? ''}` : route.page
@@ -71,7 +73,7 @@ function Shell({ user, onSignOut }: { user: User; onSignOut: () => void }) {
       page = <Servers />
       break
     case 'settings':
-      page = <Settings user={user} />
+      page = <Settings user={user} onUser={onUser} />
       break
     case 'alerts':
       page = <Alerts />
@@ -95,6 +97,7 @@ function Shell({ user, onSignOut }: { user: User; onSignOut: () => void }) {
           <button type="button" aria-label="Menu" onClick={() => setMenu(true)} className="rounded-md p-1 text-zinc-400 hover:text-zinc-100"><Icon name="menu" /></button>
           <Mark /> <span className="font-semibold">Slipway</span>
         </div>
+        {route.page !== 'settings' && <TwoFactorBanner user={user} />}
         <main className="min-h-0 flex-1 overflow-y-auto">{page}</main>
       </div>
       <Palette onSignOut={onSignOut} />

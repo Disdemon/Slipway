@@ -1,7 +1,11 @@
 // Types and calls for the slipd API (docs/adr). Every call is same-origin;
 // changes carry X-Slipway-Request, which slipd requires with a session.
 
-export type User = { id: string; email: string; role: string; created_at: string }
+export type User = { id: string; email: string; role: string; created_at: string; totp?: boolean }
+
+// TOTPSetup is a secret to add to an authenticator app (ADR-022); qr is an
+// SVG of its otpauth:// link.
+export type TOTPSetup = { secret: string; uri: string; qr: string }
 
 export type Domain = { host: string; port?: number }
 
@@ -147,6 +151,9 @@ export class APIError extends Error {
   constructor(
     message: string,
     readonly status: number,
+    // totpRequired marks a sign-in with the right password that needs the
+    // code from an authenticator app too.
+    readonly totpRequired = false,
   ) {
     super(message)
   }
@@ -166,7 +173,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   const data = await res.json().catch(() => ({}))
   if (!res.ok) {
     if (res.status === 401 && !path.startsWith('/api/v1/auth/')) onUnauthorized()
-    throw new APIError(data.error ?? `slipd answered ${res.status}`, res.status)
+    throw new APIError(data.error ?? `slipd answered ${res.status}`, res.status, data.totp_required === true)
   }
   return data as T
 }
@@ -389,8 +396,15 @@ export const api = {
     const res = await fetch('/api/v1/auth/session', { credentials: 'same-origin' })
     return res.json()
   },
-  login: (email: string, password: string) =>
-    call<{ user: User }>('POST', '/api/v1/auth/login', { email, password }),
+  login: (email: string, password: string, code?: string) =>
+    call<{ user: User }>('POST', '/api/v1/auth/login', { email, password, ...(code ? { code } : {}) }),
+  totpStatus: () => call<{ enabled: boolean; recovery_codes: number }>('GET', '/api/v1/auth/totp'),
+  totpSetup: () => call<TOTPSetup>('POST', '/api/v1/auth/totp/setup'),
+  totpEnable: (secret: string, code: string) =>
+    call<{ recovery_codes: string[] }>('POST', '/api/v1/auth/totp/enable', { secret, code }).then((r) => r.recovery_codes),
+  totpDisable: (password: string, code: string) => call<void>('POST', '/api/v1/auth/totp/disable', { password, code }),
+  totpRecoveryCodes: (password: string, code: string) =>
+    call<{ recovery_codes: string[] }>('POST', '/api/v1/auth/totp/recovery-codes', { password, code }).then((r) => r.recovery_codes),
   setup: (code: string, email: string, password: string) =>
     call<{ user: User }>('POST', '/api/v1/auth/setup', { code, email, password }),
   logout: () => call<void>('POST', '/api/v1/auth/logout'),

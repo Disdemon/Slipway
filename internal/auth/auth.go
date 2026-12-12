@@ -42,6 +42,12 @@ type Store interface {
 	CreateUser(ctx context.Context, u state.User, onlyFirst bool) (state.User, error)
 	UserByEmail(ctx context.Context, email string) (state.User, error)
 	SetPassword(ctx context.Context, email, hash string) (state.User, error)
+	EnableTOTP(ctx context.Context, userID string, secret []byte, step int64, recovery [][]byte) error
+	DisableTOTP(ctx context.Context, userID string) error
+	UseTOTPStep(ctx context.Context, userID string, step int64) (bool, error)
+	UseRecoveryCode(ctx context.Context, userID string, hash []byte) (bool, error)
+	SetRecoveryCodes(ctx context.Context, userID string, hashes [][]byte) error
+	CountRecoveryCodes(ctx context.Context, userID string) (int, error)
 	CreateSession(ctx context.Context, sess state.Session) error
 	SessionUser(ctx context.Context, id []byte, now time.Time, idle time.Duration) (state.User, state.Session, error)
 	DeleteSession(ctx context.Context, id []byte) error
@@ -233,10 +239,15 @@ func (s *Service) startSession(ctx context.Context, u state.User, c Client) (New
 	return NewSession{User: u, Cookie: cookie, ExpiresAt: sess.ExpiresAt}, nil
 }
 
-// Login checks an email and password and starts a session.
-func (s *Service) Login(ctx context.Context, email, password string, c Client) (NewSession, error) {
+// Login checks an email and password, and the code from an authenticator
+// app when the account has two-factor sign-in on, and starts a session.
+// Without the code it fails with ErrCodeRequired.
+func (s *Service) Login(ctx context.Context, email, password, code string, c Client) (NewSession, error) {
 	u, err := s.check(ctx, email, password, c)
 	if err != nil {
+		return NewSession{}, err
+	}
+	if err := s.secondFactor(ctx, u, code, limitKeys(email, c)); err != nil {
 		return NewSession{}, err
 	}
 	s.log.Info("signed in", "email", u.Email, "address", c.Address)
@@ -350,11 +361,14 @@ func (s *Service) CreateToken(ctx context.Context, u state.User, name string) (N
 	return NewToken{APIToken: t, Secret: secret}, nil
 }
 
-// TokenForPassword checks an email and password and makes an API token, as
-// slip login does.
-func (s *Service) TokenForPassword(ctx context.Context, email, password, name string, c Client) (NewToken, error) {
+// TokenForPassword checks an email and password, and a code as Login
+// does, and makes an API token, as slip login does.
+func (s *Service) TokenForPassword(ctx context.Context, email, password, code, name string, c Client) (NewToken, error) {
 	u, err := s.check(ctx, email, password, c)
 	if err != nil {
+		return NewToken{}, err
+	}
+	if err := s.secondFactor(ctx, u, code, limitKeys(email, c)); err != nil {
 		return NewToken{}, err
 	}
 	return s.CreateToken(ctx, u, name)

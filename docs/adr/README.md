@@ -27,6 +27,7 @@ later record supersedes an earlier one instead.
 | [019](0019-compose.md) | Docker Compose files as stacks | Accepted |
 | [020](0020-slipway-toml.md) | slipway.toml, slip up and slip eject | Accepted |
 | [021](0021-templates.md) | Maintained templates | Accepted |
+| [022](0022-totp.md) | Two-factor sign-in | Accepted |
 
 ## Template
 

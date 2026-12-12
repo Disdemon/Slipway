@@ -101,7 +101,10 @@ build history, build logs, its variables and secrets, and buttons to
 redeploy, build and roll back. Press Ctrl+K (⌘K) to
 jump to anything. Instead of the setup code, `slipd admin create --email
 you@example.com` makes the account from the server's shell, and `slipd admin
-password` resets a password. For CI, make an API token in Settings or with
+password` resets a password. Turn on two-factor sign-in in Settings: after
+that, the dashboard and `slip login` ask for a code from an authenticator
+app, and ten one-time recovery codes stand in for a lost phone (see
+[ADR-022](docs/adr/0022-totp.md)). For CI, make an API token in Settings or with
 `slip tokens create ci`, and pass it as `SLIP_TOKEN`. slipd serves plain HTTP
 on 127.0.0.1 by default: to reach it from elsewhere, put it behind an HTTPS
 proxy, or pass `--tls-cert` and `--tls-key`. See

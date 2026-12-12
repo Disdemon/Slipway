@@ -31,6 +31,7 @@ func TestMain(m *testing.M) {
 type authSlipd struct {
 	mu        sync.Mutex
 	setup     bool
+	totp      bool // two-factor sign-in on; the code is 123456
 	login     map[string]string
 	auths     []string
 	revoked   bool
@@ -49,10 +50,21 @@ func (f *authSlipd) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(w, `{"setup_needed":%v,"error":"sign in first"}`, f.setup)
 		return
 	case r.Method == http.MethodPost && r.URL.Path == "/api/v1/auth/tokens":
+		f.login = nil
 		_ = json.NewDecoder(r.Body).Decode(&f.login)
 		if f.login["password"] != "correct horse battery" {
 			w.WriteHeader(http.StatusUnauthorized)
 			_, _ = io.WriteString(w, `{"error":"wrong email or password"}`)
+			return
+		}
+		if f.totp && f.login["code"] == "" {
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = io.WriteString(w, `{"error":"enter the code from your authenticator app","totp_required":true}`)
+			return
+		}
+		if f.totp && f.login["code"] != "123456" {
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = io.WriteString(w, `{"error":"wrong code; codes change every 30 seconds and work once"}`)
 			return
 		}
 		w.WriteHeader(http.StatusCreated)
@@ -189,5 +201,35 @@ func TestStreamCallsOncePerBurst(t *testing.T) {
 	c.token = "slp_wrong"
 	if err := c.stream("/", func(string) error { return nil }); err == nil || !strings.Contains(err.Error(), "not valid any more") {
 		t.Fatalf("bad token: %v", err)
+	}
+}
+
+func TestLoginWithTwoFactor(t *testing.T) {
+	f := &authSlipd{totp: true}
+	srv := httptest.NewServer(f)
+	defer srv.Close()
+	defer os.Remove(configPath())
+
+	// Asked for after the password, on the next line.
+	stdin = strings.NewReader("correct horse battery\n123456\n")
+	if out, code := runCLI(t, srv, "login", "--email", "me@example.com", "--password-stdin"); code != 0 ||
+		!strings.Contains(out, "Code from your authenticator app") || f.login["code"] != "123456" {
+		t.Fatalf("login with asked-for code: %d %s %v", code, out, f.login)
+	}
+	// Given up front.
+	stdin = strings.NewReader("correct horse battery\n")
+	if out, code := runCLI(t, srv, "login", "--email", "me@example.com", "--password-stdin", "--code", "123456"); code != 0 ||
+		strings.Contains(out, "Code from") {
+		t.Fatalf("login with --code: %d %s", code, out)
+	}
+	// None to give.
+	stdin = strings.NewReader("correct horse battery\n")
+	if out, code := runCLI(t, srv, "login", "--email", "me@example.com", "--password-stdin"); code != 1 || !strings.Contains(out, "with --code") {
+		t.Fatalf("login without a code: %d %s", code, out)
+	}
+	// A wrong one.
+	stdin = strings.NewReader("correct horse battery\n000000\n")
+	if out, code := runCLI(t, srv, "login", "--email", "me@example.com", "--password-stdin"); code != 1 || !strings.Contains(out, "wrong code") {
+		t.Fatalf("login with a wrong code: %d %s", code, out)
 	}
 }

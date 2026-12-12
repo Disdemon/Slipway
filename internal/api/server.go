@@ -129,6 +129,11 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("GET /api/v1/tokens", a(s.listTokens))
 	mux.HandleFunc("POST /api/v1/tokens", a(s.createToken))
 	mux.HandleFunc("DELETE /api/v1/tokens/{id}", a(s.revokeToken))
+	mux.HandleFunc("GET /api/v1/auth/totp", a(s.totpStatus))
+	mux.HandleFunc("POST /api/v1/auth/totp/setup", a(s.totpSetup))
+	mux.HandleFunc("POST /api/v1/auth/totp/enable", a(s.totpEnable))
+	mux.HandleFunc("POST /api/v1/auth/totp/disable", a(s.totpDisable))
+	mux.HandleFunc("POST /api/v1/auth/totp/recovery-codes", a(s.totpRecoveryCodes))
 	mux.HandleFunc("GET /api/v1/events", a(s.events))
 
 	mux.HandleFunc("POST /api/v1/join-tokens", a(s.createJoinToken))

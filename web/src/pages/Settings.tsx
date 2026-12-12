@@ -5,8 +5,9 @@ import { Button, Card, Code, Confirm, Empty, ErrorNote, Time } from '../ui'
 import { BackupStorageCard } from './Database'
 import { AICard } from './Diagnosis'
 import { GitHubCard } from './GitHub'
+import { TwoFactorCard } from './TwoFactor'
 
-export function Settings({ user }: { user: User }) {
+export function Settings({ user, onUser }: { user: User; onUser: (u: User) => void }) {
   const tokens = useResource(api.tokens, [])
   const [name, setName] = useState('')
   const [created, setCreated] = useState<{ name: string; token: string } | null>(null)
@@ -37,6 +38,7 @@ export function Settings({ user }: { user: User }) {
         </dl>
       </Card>
 
+      <TwoFactorCard user={user} onChange={(totp) => onUser({ ...user, totp })} />
       <GitHubCard />
       <BackupStorageCard />
       <AICard />
