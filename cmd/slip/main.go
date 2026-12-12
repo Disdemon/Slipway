@@ -66,6 +66,8 @@ Commands:
   backups [--project P] <name>         List a database's backups
   backups now|restore|download|storage ...
                                        Back up, restore, and set where backups go
+  compose up -f FILE | --git URL       Deploy a Compose file as a stack of services
+  compose [ls|show|apply|rm] ...       List, show, apply again or forget stacks (slip compose help)
   previews [--project P]               List preview environments of pull requests
   previews enable|env|rm|disable ...   Turn them on and set them up (see slip previews help)
   version                              Print the CLI version
@@ -171,6 +173,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = projectsCommand(c, args[1:], stdout)
 	case args[0] == "previews":
 		err = previewsCommand(c, args[1:], stdout, stderr)
+	case args[0] == "compose":
+		err = composeCommand(c, args[1:], stdout, stderr)
 	case args[0] == "environments" || args[0] == "envs":
 		err = environmentsCommand(c, args[1:], stdout, stderr)
 	default:

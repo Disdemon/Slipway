@@ -125,6 +125,15 @@ so every push to the branch builds and deploys; serve it with
 A token (`--git-token-stdin`) reaches private repositories and marks GitHub
 commits with each build's status. See [ADR-007](docs/adr/0007-builds-from-git.md).
 
+A Docker Compose file deploys as a stack: `slip compose up -f compose.yaml`,
+or `slip compose up --git https://github.com/you/app` for one in a
+repository, whose `build:` services build from it and whose pushes apply the
+file again. Each Compose service becomes a Slipway service, and a Postgres,
+MySQL or Redis with a password becomes a database with backups. Whatever
+Slipway cannot run is left out with a warning, and services the file drops
+keep running until you remove them. See
+[ADR-019](docs/adr/0019-compose.md).
+
 Connecting GitHub replaces the webhook and the token. In the Control Center's
 Settings, **Create GitHub App** makes a GitHub App that belongs to you (on your
 account or an organization), then installs it. From then on the repositories it

@@ -6,12 +6,13 @@ import { Button, Card, Code, Confirm, CopyButton, ErrorNote, Field, Icon, Input,
 import { CreateDatabase } from './Database'
 import { RepoPicker } from './GitHub'
 import { ServicePanel } from './ServicePanel'
+import { CreateStack, StackList } from './Stacks'
 
 type ProjectRoute = Extract<Route, { page: 'project' }>
 
 export function ProjectPage({ route }: { route: ProjectRoute }) {
   const { data, error, reload } = useCluster()
-  const [creating, setCreating] = useState<'image' | 'git' | 'database' | null>(null)
+  const [creating, setCreating] = useState<'image' | 'git' | 'database' | 'compose' | null>(null)
   const [newEnv, setNewEnv] = useState(false)
   const { project: name, env } = route
 
@@ -58,6 +59,10 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
                     <span className="grid size-7 place-items-center rounded-lg bg-sky-400/10 text-sky-300 ring-1 ring-sky-400/20"><Icon name="database" /></span>
                     <span><span className="block">Database</span><span className="block text-xs text-zinc-500">Postgres, MySQL or Redis, with backups</span></span>
                   </MenuItem>
+                  <MenuItem onClick={() => { close(); setCreating('compose') }}>
+                    <span className="grid size-7 place-items-center rounded-lg bg-emerald-400/10 text-emerald-300 ring-1 ring-emerald-400/20"><Icon name="layers" /></span>
+                    <span><span className="block">Compose file</span><span className="block text-xs text-zinc-500">Each of its services, from a repository or pasted</span></span>
+                  </MenuItem>
                   <div className="my-1 border-t border-line" />
                   <MenuItem onClick={() => { close(); setNewEnv(true) }}>
                     <span className="grid size-7 place-items-center rounded-lg bg-raised text-zinc-300 ring-1 ring-line"><Icon name="layers" /></span>
@@ -87,7 +92,7 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
         </div>
       )}
 
-      {creating && creating !== 'database' && environment && (
+      {(creating === 'image' || creating === 'git') && environment && (
         <CreateService kind={creating} project={name} env={env} onClose={() => setCreating(null)} onCreated={(svc) => {
           reload()
           navigate(servicePath(name, env, svc))
@@ -98,6 +103,9 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
           reload()
           navigate(servicePath(name, env, svc, 'database'))
         }} />
+      )}
+      {creating === 'compose' && environment && (
+        <CreateStack project={name} env={env} onClose={() => setCreating(null)} onCreated={reload} />
       )}
       {newEnv && (
         <NewEnvironment project={project} from={environment && !environment.preview ? env : PRODUCTION} onClose={() => setNewEnv(false)}
@@ -207,7 +215,7 @@ function Canvas({ project: p, env, services, nodes, selected, onCreate }: {
   services: Service[]
   nodes: Node[]
   selected?: string
-  onCreate: (kind: 'image' | 'git' | 'database') => void
+  onCreate: (kind: 'image' | 'git' | 'database' | 'compose') => void
 }) {
   const { positions, move } = useLayout(`${p.name}/${env.name}`, services)
   const drag = useRef<{ name: string; start: Pos; from: Pos; moved: boolean } | null>(null)
@@ -241,6 +249,7 @@ function Canvas({ project: p, env, services, nodes, selected, onCreate }: {
   return (
     <div className="dot-grid absolute inset-0 overflow-auto">
       {env.preview && <PreviewBanner project={p.name} env={env} />}
+      {!env.preview && <StackList project={p.name} env={env.name} />}
       {services.length === 0 ? (
         <div className="flex h-full items-center justify-center p-6">
           <div className="pop-in w-full max-w-md rounded-2xl border border-line bg-panel/90 p-8 text-center shadow-2xl shadow-black/50 backdrop-blur">
@@ -252,6 +261,9 @@ function Canvas({ project: p, env, services, nodes, selected, onCreate }: {
               <Button onClick={() => onCreate('image')}><Icon name="box" /> Docker image</Button>
               <Button onClick={() => onCreate('database')}><Icon name="database" /> Database</Button>
             </div>
+            <button type="button" onClick={() => onCreate('compose')} className="mt-4 text-xs text-zinc-500 underline-offset-2 hover:text-zinc-300 hover:underline">
+              Or deploy a Compose file
+            </button>
           </div>
         </div>
       ) : (
@@ -314,7 +326,10 @@ function ServiceCard({ service: s, node, pos, selected, ...handlers }: {
         </div>
         <div className="flex items-center justify-between gap-3 text-xs">
           <Status tone={h.tone}>{h.short ?? h.label}</Status>
-          <span className="shrink-0 text-zinc-500"><Time iso={s.updated_at} /></span>
+          <span className="flex shrink-0 items-center gap-2 text-zinc-500">
+            {s.stack && <span title={`Made by the Compose stack ${s.stack}`} className="flex items-center gap-1 font-mono text-[11px]"><Icon name="layers" className="size-3" />{s.stack}</span>}
+            <Time iso={s.updated_at} />
+          </span>
         </div>
       </div>
       {volumes.map((v) => (

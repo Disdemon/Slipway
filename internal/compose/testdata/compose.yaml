@@ -1,0 +1,19 @@
+# A stack deploy/test-install.sh deploys from this repository: a site built
+# from internal/build/testdata/site, a Postgres with a password, which becomes
+# a database Slipway runs, and a Redis without one, which runs as written.
+services:
+  page:
+    build: ../../build/testdata/site
+    environment:
+      DATABASE_URL: postgres://postgres:${PG_PASSWORD:-stack-secret}@pg:5432/postgres
+  pg:
+    image: postgres:17
+    environment:
+      POSTGRES_PASSWORD: ${PG_PASSWORD:-stack-secret}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+  kv:
+    image: redis:7-alpine
+    restart: unless-stopped
+volumes:
+  pgdata:

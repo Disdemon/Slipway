@@ -42,6 +42,12 @@ type ServiceOptions struct {
 	// is made. A database stays one when changed without it. See
 	// docs/adr/0012-databases.md.
 	Database *Database
+	// InitialSecrets, for a new database, are its passwords instead of
+	// generated ones, as a Compose file gives them.
+	InitialSecrets map[string]string
+	// StackID, if set, marks the service as made by that stack. See
+	// docs/adr/0019-compose.md.
+	StackID string
 }
 
 var hostLabelRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)

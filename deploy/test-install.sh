@@ -4,7 +4,8 @@
 # deploy a container at a domain and reach it through the edge proxy, join a
 # second server (Docker in a container) and check the mesh between them, then
 # build this repository's test site on one server and run it on the other
-# through the builder's registry, then run the installer again as an
+# through the builder's registry, build an app without a Dockerfile, deploy
+# a Compose file from the repository, then run the installer again as an
 # upgrade. Needs root, Docker, jq, WireGuard in the kernel, free ports 80,
 # 443 and 7443, and BRANCH pushed to GitHub.
 # Usage: sudo deploy/test-install.sh DIST BRANCH
@@ -134,6 +135,22 @@ api PUT /api/v1/projects/shop/services/hello "{\"git\":{\"repository\":\"https:/
 show_build=/api/v1/projects/shop/services/hello/builds/1
 hello_serves() { inside shop-app slipway-shop wget -q -T 3 -O - http://hello.shop.internal/ | grep -q "built by railpack"; }
 retry 200 "shop/hello never served its Railpack build on port 80" hello_serves
+show_build=
+
+echo "--- a Compose file in the repository deploys as a stack"
+api POST /api/v1/projects '{"name":"tools"}' >/dev/null || fail "create project tools"
+stack="$(api PUT /api/v1/projects/tools/stacks/demo "{\"git\":{\"repository\":\"https://github.com/Disdemon/Slipway\",\"branch\":\"$branch\",\"path\":\"internal/compose/testdata/compose.yaml\"}}")" ||
+	fail "deploy the stack tools/demo"
+echo "$stack" | jq -e '.services == ["kv", "page", "pg"]' >/dev/null || fail "stack services: $stack"
+echo "$stack" | jq -e '[.warnings[] | select(startswith("kv: runs as written"))] | length == 1' >/dev/null ||
+	fail "no warning that kv runs without backups: $stack"
+api GET /api/v1/projects/tools/services/pg | jq -e '.database.engine == "postgres" and .stack == "demo" and .spec.env.POSTGRES_USER == "postgres"' >/dev/null ||
+	fail "tools/pg is not a database the stack made"
+show_build=/api/v1/projects/tools/services/page/builds/1
+runs() { api GET "/api/v1/projects/tools/services/$1" | jq -e '.status.state == "running" and .status.current'; }
+retry 200 "tools/page never ran its build" runs page
+retry 90 "tools/pg never ran" runs pg
+retry 60 "tools/kv never ran" runs kv
 show_build=
 
 echo "--- upgrade"

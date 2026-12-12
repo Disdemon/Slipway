@@ -1,0 +1,328 @@
+package controlplane
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"path"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/Disdemon/Slipway/internal/compose"
+	"github.com/Disdemon/Slipway/internal/gitsource"
+	"github.com/Disdemon/Slipway/internal/state"
+)
+
+// EventStack is the event kind for a change to a Compose stack.
+const EventStack = "stack"
+
+// StackRequest is the Compose file a stack applies: in a repository, or
+// pasted.
+type StackRequest struct {
+	Git     *state.StackGit
+	Content string
+}
+
+// StackView is a stack with the services it made that its file no longer
+// has: they keep running, for their owner to remove.
+type StackView struct {
+	state.Stack
+	Removed []string `json:"removed"`
+}
+
+// PutStack deploys a Compose file into an environment as a stack: each of
+// its services becomes a Slipway service, made or changed to match the
+// file. Services the file no longer has are left as they are. See
+// docs/adr/0019-compose.md.
+func (cp *ControlPlane) PutStack(ctx context.Context, project, env, name string, req StackRequest) (StackView, error) {
+	if !state.ValidStackName(name) {
+		return StackView{}, invalidArg("stack name %q must be lowercase letters, digits and dashes, at most 32 characters", name)
+	}
+	if (req.Git == nil) == (strings.TrimSpace(req.Content) == "") {
+		return StackView{}, invalidArg("give the Compose file, or the repository it is in, but not both")
+	}
+	if req.Git == nil {
+		if len(req.Content) > compose.MaxFileSize {
+			return StackView{}, invalidArg("the file is larger than %d bytes", compose.MaxFileSize)
+		}
+		return cp.applyStack(ctx, state.Stack{Project: project, Environment: env, Name: name}, req.Content, "", "")
+	}
+	g, err := req.Git.Normalized()
+	if err != nil {
+		return StackView{}, &invalidArgError{err}
+	}
+	token, err := cp.gitToken(ctx, "", state.GitSource{Repository: g.Repository})
+	if err != nil {
+		return StackView{}, err
+	}
+	commit, err := cp.resolve(ctx, state.GitSource{Repository: g.Repository, Branch: g.Branch}, token)
+	if err != nil {
+		return StackView{}, err
+	}
+	content, file, err := cp.composeFile(ctx, g, commit, token)
+	if err != nil {
+		return StackView{}, err
+	}
+	g.Path = file
+	return cp.applyStack(ctx, state.Stack{Project: project, Environment: env, Name: name, Git: &g}, content, commit, token)
+}
+
+// ApplyStack applies a stack's file again: from its branch's head, for one
+// in a repository, or as it is.
+func (cp *ControlPlane) ApplyStack(ctx context.Context, project, env, name string) (StackView, error) {
+	st, err := cp.store.GetStack(ctx, project, env, name)
+	if err != nil {
+		return StackView{}, err
+	}
+	if st.Git == nil {
+		return cp.applyStack(ctx, st, st.Content, "", "")
+	}
+	return cp.PutStack(ctx, project, env, name, StackRequest{Git: st.Git})
+}
+
+// composeFile reads a stack's file at a commit: the path it names, or the
+// first of the names Compose looks for.
+func (cp *ControlPlane) composeFile(ctx context.Context, g state.StackGit, commit, token string) (content, file string, err error) {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	names := state.ComposeFileNames
+	if g.Path != "" {
+		names = []string{g.Path}
+	}
+	for _, n := range names {
+		b, err := cp.readRepoFile(ctx, g.Repository, commit, n, token)
+		if err == nil {
+			return string(b), n, nil
+		}
+		if !errors.Is(err, gitsource.ErrNoFile) {
+			return "", "", invalidArg("read %s from %s: %v", n, g.Repository, err)
+		}
+	}
+	return "", "", invalidArg("%s has no %s at %s on %s", g.Repository, strings.Join(names, " or "), commit[:min(12, len(commit))], g.Branch)
+}
+
+// applyStack applies a Compose file and saves the stack. A file that cannot
+// be read fails without changing anything, but is noted on a stack that
+// exists.
+func (cp *ControlPlane) applyStack(ctx context.Context, st state.Stack, content, commit, token string) (StackView, error) {
+	src := compose.Source{}
+	var vars map[string]string
+	if st.Git != nil {
+		repo, dir := st.Git.Repository, st.Git.Dir()
+		src = compose.Source{Repository: repo, Branch: st.Git.Branch, Dir: dir,
+			ReadFile: func(name string) ([]byte, error) {
+				ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+				defer cancel()
+				return cp.readRepoFile(ctx, repo, commit, name, token)
+			}}
+		// Compose reads ${VARIABLES} from the .env file beside the file.
+		if b, err := src.ReadFile(path.Join(dir, ".env")); err == nil {
+			if vars, err = compose.ParseEnvFile(b); err != nil {
+				return StackView{}, cp.stackFailed(ctx, st, invalidArg("the .env file beside the Compose file: %v", err))
+			}
+		}
+	}
+	f, err := compose.Load([]byte(content), vars)
+	if err != nil {
+		return StackView{}, cp.stackFailed(ctx, st, invalidArg("the Compose file: %v", err))
+	}
+	plans, warnings := compose.Translate(f, src)
+	if len(plans) == 0 {
+		return StackView{}, cp.stackFailed(ctx, st, invalidArg("the Compose file has no service Slipway can run:\n%s", strings.Join(warnings, "\n")))
+	}
+	existing, err := cp.store.ListServices(ctx, st.Project, st.Environment)
+	if err != nil {
+		return StackView{}, err
+	}
+	byName := map[string]state.Service{}
+	for _, s := range existing {
+		if environmentMatches(s.Environment, st.Environment) {
+			byName[s.Name] = s
+		}
+	}
+	var mine []compose.Plan
+	for _, p := range plans {
+		if s, ok := byName[p.Name]; ok && s.Stack != st.Name {
+			warnings = append(warnings, fmt.Sprintf("%s: left out: a service named %s exists that this stack did not make; rename one of them", p.From, p.Name))
+			continue
+		}
+		mine = append(mine, p)
+	}
+	st.Content, st.Commit, st.Error, st.Warnings = content, commit, "", warnings
+	st.Services = nil
+	for _, p := range mine {
+		st.Services = append(st.Services, p.Name)
+	}
+	saved, err := cp.store.PutStack(ctx, st, cp.now())
+	if err != nil {
+		return StackView{}, storeErr(err)
+	}
+
+	// Databases first, then what runs images, then what is built; a
+	// service that refers to one later in the order is tried again.
+	slices.SortStableFunc(mine, func(a, b compose.Plan) int { return cmp.Compare(planRank(a), planRank(b)) })
+	var failed []string
+	retry := mine
+	for pass := 0; pass < 2 && len(retry) > 0; pass++ {
+		var again []compose.Plan
+		failed = failed[:0]
+		for _, p := range retry {
+			if err := cp.applyPlan(ctx, saved, p, byName); err != nil {
+				again = append(again, p)
+				failed = append(failed, fmt.Sprintf("%s: not deployed: %v", p.From, err))
+			}
+		}
+		retry = again
+	}
+	if len(failed) > 0 {
+		saved.Warnings = append(saved.Warnings, failed...)
+		if saved, err = cp.store.PutStack(ctx, saved, saved.AppliedAt); err != nil {
+			return StackView{}, err
+		}
+	}
+	cp.emit(EventStack, saved.Project, saved.Environment, saved.Name)
+	cp.log.Info("stack applied", "stack", serviceLabelOf(saved), "commit", commit, "services", len(saved.Services),
+		"warnings", len(saved.Warnings))
+	return cp.stackView(ctx, saved)
+}
+
+func planRank(p compose.Plan) int {
+	switch {
+	case p.Database != nil:
+		return 0
+	case p.Git == nil:
+		return 1
+	}
+	return 2
+}
+
+// applyPlan makes or changes one of a stack's services. What the file does
+// not say stays as it was: the node it is pinned to, its domains and its
+// health check when the file has none, and its secrets.
+func (cp *ControlPlane) applyPlan(ctx context.Context, st state.Stack, p compose.Plan, existing map[string]state.Service) error {
+	opts := state.ServiceOptions{Git: p.Git, Database: p.Database, InitialSecrets: p.Secrets, StackID: st.ID, Domains: p.Domains}
+	spec := p.Spec
+	if ex, ok := existing[p.Name]; ok {
+		opts.PinnedNode = ex.PinnedNode
+		if opts.Domains == nil {
+			opts.Domains = ex.Domains
+		}
+		if spec.Health == nil {
+			spec.Health = ex.Spec.Health
+		}
+	}
+	_, err := cp.PutService(ctx, st.Project, st.Environment, spec, opts)
+	return err
+}
+
+// stackFailed notes why a file could not be applied on a stack that exists,
+// and returns err.
+func (cp *ControlPlane) stackFailed(ctx context.Context, st state.Stack, err error) error {
+	cur, gerr := cp.store.GetStack(ctx, st.Project, st.Environment, st.Name)
+	if gerr != nil {
+		return err
+	}
+	cur.Error = err.Error()
+	if _, perr := cp.store.PutStack(ctx, cur, cp.now()); perr != nil {
+		cp.log.Warn("note a stack's error", "stack", serviceLabelOf(cur), "err", perr)
+	}
+	cp.emit(EventStack, cur.Project, cur.Environment, cur.Name)
+	return err
+}
+
+func (cp *ControlPlane) stackView(ctx context.Context, st state.Stack) (StackView, error) {
+	services, err := cp.store.ListServices(ctx, st.Project, st.Environment)
+	if err != nil {
+		return StackView{}, err
+	}
+	v := StackView{Stack: st, Removed: []string{}}
+	for _, s := range services {
+		if s.Stack == st.Name && environmentMatches(s.Environment, st.Environment) && !slices.Contains(st.Services, s.Name) {
+			v.Removed = append(v.Removed, s.Name)
+		}
+	}
+	return v, nil
+}
+
+// GetStack returns one stack.
+func (cp *ControlPlane) GetStack(ctx context.Context, project, env, name string) (StackView, error) {
+	st, err := cp.store.GetStack(ctx, project, env, name)
+	if err != nil {
+		return StackView{}, err
+	}
+	return cp.stackView(ctx, st)
+}
+
+// ListStacks returns the stacks of an environment, or of every environment
+// of a project if env is empty.
+func (cp *ControlPlane) ListStacks(ctx context.Context, project, env string) ([]StackView, error) {
+	stacks, err := cp.store.ListStacks(ctx, project, env)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]StackView, 0, len(stacks))
+	for _, st := range stacks {
+		v, err := cp.stackView(ctx, st)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, nil
+}
+
+// DeleteStack forgets a stack. Its services keep running, made by no stack.
+func (cp *ControlPlane) DeleteStack(ctx context.Context, project, env, name string) error {
+	if err := cp.store.DeleteStack(ctx, project, env, name); err != nil {
+		return err
+	}
+	cp.emit(EventStack, project, env, name)
+	cp.log.Info("stack removed", "project", project, "environment", env, "stack", name)
+	return nil
+}
+
+// pushStacks applies, at the pushed commit, every stack whose file is in
+// the pushed branch. It returns what it did, for the hook's answer.
+func (cp *ControlPlane) pushStacks(ctx context.Context, project, repository, branch, commit string) []string {
+	stacks, err := cp.store.StacksForPush(ctx, project, repository, branch)
+	if err != nil {
+		cp.log.Error("look up stacks for a push", "err", err)
+		return nil
+	}
+	var done []string
+	for _, st := range stacks {
+		label := "stack " + serviceLabelOf(st)
+		token, err := cp.gitToken(ctx, "", state.GitSource{Repository: st.Git.Repository})
+		if err == nil {
+			var content string
+			if content, _, err = cp.composeFile(ctx, *st.Git, commit, token); err == nil {
+				_, err = cp.applyStack(ctx, st, content, commit, token)
+			} else {
+				err = cp.stackFailed(ctx, st, err)
+			}
+		}
+		if err != nil {
+			cp.log.Warn("apply a stack from a push", "stack", serviceLabelOf(st), "err", err)
+			done = append(done, label+" failed: "+err.Error())
+			continue
+		}
+		done = append(done, "applied "+label)
+	}
+	return done
+}
+
+func serviceLabelOf(st state.Stack) string {
+	return (state.Service{Project: st.Project, Environment: st.Environment, Name: st.Name}).Label()
+}
+
+func environmentMatches(a, b string) bool {
+	if a == "" {
+		a = state.DefaultEnvironment
+	}
+	if b == "" {
+		b = state.DefaultEnvironment
+	}
+	return a == b
+}

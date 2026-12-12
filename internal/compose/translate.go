@@ -1,0 +1,350 @@
+package compose
+
+import (
+	"cmp"
+	"fmt"
+	"maps"
+	"path"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/Slipway/internal/workload"
+)
+
+// Source is where a Compose file came from.
+type Source struct {
+	// Repository and Branch are set for a file in a git repository: its
+	// build sections are built from there.
+	Repository, Branch string
+	// Dir is the directory of the file in the repository; "" is the root.
+	Dir string
+	// ReadFile reads a file next to the Compose file, for env_file; nil
+	// when there are no files to read, as for a pasted file.
+	ReadFile func(name string) ([]byte, error)
+}
+
+// Plan is one Slipway service a Compose file makes.
+type Plan struct {
+	// Name is the Slipway service name; From is the Compose service name.
+	Name, From string
+	Spec       workload.Spec
+	Git        *state.GitSource
+	Database   *state.Database
+	// Secrets are a new database's passwords, as the file gives them.
+	Secrets map[string]string
+	Domains []state.Domain
+}
+
+// Translate turns a Compose file's services into Slipway services, with a
+// warning for everything left out.
+func Translate(f *File, src Source) ([]Plan, []string) {
+	warnings := slices.Clone(f.Warnings)
+	warn := func(service, format string, args ...any) {
+		warnings = append(warnings, service+": "+fmt.Sprintf(format, args...))
+	}
+	names := map[string]string{}
+	for _, s := range f.Services {
+		names[s.Name] = ServiceName(s.Name)
+	}
+	users := map[string][]string{} // volume -> services mounting it
+	var plans []Plan
+	for _, s := range f.Services {
+		name := names[s.Name]
+		if len(s.Profiles) > 0 {
+			warn(s.Name, "left out: it has profiles (%s), so Compose does not start it by default", strings.Join(s.Profiles, ", "))
+			continue
+		}
+		if !state.ValidServiceName(name) {
+			warn(s.Name, "left out: Slipway service names are lowercase letters, digits and dashes, at most 32 characters")
+			continue
+		}
+		if name != s.Name {
+			warn(s.Name, "runs as %s, the name Slipway allows; other services reach it as %s", name, name)
+		}
+		for _, u := range s.Unsupported {
+			warn(s.Name, "%s", u)
+		}
+		p := Plan{Name: name, From: s.Name, Spec: workload.Spec{Name: name, Command: s.Command,
+			MemoryBytes: s.MemoryBytes, CPUMillis: s.CPUMillis}}
+		if len(s.Entrypoint) > 0 {
+			warn(s.Name, "entrypoint is not supported: the image's own entrypoint runs, with command as its arguments")
+		}
+
+		env := map[string]string{}
+		for _, ef := range s.EnvFiles {
+			vars, err := readEnvFile(src, ef)
+			if err != nil {
+				warn(s.Name, "env_file %s %v", ef.Path, err)
+				continue
+			}
+			maps.Copy(env, vars)
+		}
+		maps.Copy(env, s.Environment)
+		if len(env) > 0 {
+			p.Spec.Env = env
+		}
+
+		for _, port := range s.Ports {
+			p.Spec.Ports = append(p.Spec.Ports, workload.Port{HostPort: port.Host, ContainerPort: port.Container,
+				Protocol: port.Protocol, HostIP: port.HostIP})
+		}
+		p.Domains = domainsOf(s, func(format string, args ...any) { warn(s.Name, format, args...) })
+
+		switch {
+		case s.Build != nil && src.Repository == "":
+			warn(s.Name, "left out: it is built from source, which needs the file to come from a git repository")
+			continue
+		case s.Build != nil:
+			ctx := path.Clean(path.Join(src.Dir, s.Build.Context))
+			if ctx == "." {
+				ctx = ""
+			}
+			if ctx == ".." || strings.HasPrefix(ctx, "../") || path.IsAbs(s.Build.Context) {
+				warn(s.Name, "left out: its build context %s is outside the repository", s.Build.Context)
+				continue
+			}
+			p.Git = &state.GitSource{Repository: src.Repository, Branch: src.Branch, Context: ctx, Dockerfile: s.Build.Dockerfile}
+		case s.Image == "":
+			warn(s.Name, "left out: it has neither an image nor a build")
+			continue
+		default:
+			p.Spec.Image = s.Image
+			if db, secrets, why := managedDatabase(s, env); db != nil {
+				p.Database, p.Secrets = db, secrets
+				p.Spec.Image, p.Spec.Command = "", nil
+				for _, k := range slices.Collect(maps.Keys(secrets)) {
+					delete(p.Spec.Env, k)
+				}
+				// The image's own defaults, which the file's other
+				// services count on, rather than Slipway's.
+				if db.Engine == state.EnginePostgres {
+					if p.Spec.Env == nil {
+						p.Spec.Env = map[string]string{}
+					}
+					user := cmp.Or(p.Spec.Env["POSTGRES_USER"], "postgres")
+					p.Spec.Env["POSTGRES_USER"] = user
+					p.Spec.Env["POSTGRES_DB"] = cmp.Or(p.Spec.Env["POSTGRES_DB"], user)
+				}
+				if len(s.Volumes) > 0 {
+					warn(s.Name, "is a %s database Slipway runs and backs up: its data is in Slipway's own volume, not %s",
+						db.Engine, mountNames(s.Volumes))
+				}
+				plans = append(plans, p)
+				continue
+			} else if why != "" {
+				warn(s.Name, "%s", why)
+			}
+		}
+
+		for _, m := range s.Volumes {
+			switch {
+			case m.Kind == "bind":
+				warn(s.Name, "volume %s:%s is a bind mount, which is not supported: use a named volume", m.Source, m.Target)
+			case m.Kind == "tmpfs":
+				warn(s.Name, "tmpfs %s is not supported", m.Target)
+			case m.Kind != "volume":
+				warn(s.Name, "%s mount %s is not supported", m.Kind, m.Target)
+			case m.Source == "":
+				warn(s.Name, "anonymous volume %s is not supported: name it, as name:%s", m.Target, m.Target)
+			default:
+				if f.Volumes[m.Source] {
+					warn(s.Name, "volume %s is external: Slipway makes its own, empty", m.Source)
+				}
+				vol := ServiceName(m.Source)
+				p.Spec.Volumes = append(p.Spec.Volumes, workload.Volume{Name: vol, Path: m.Target, ReadOnly: m.ReadOnly})
+				users[vol] = append(users[vol], name)
+			}
+		}
+		plans = append(plans, p)
+	}
+	for _, vol := range slices.Sorted(maps.Keys(users)) {
+		if us := users[vol]; len(us) > 1 {
+			warnings = append(warnings, fmt.Sprintf("volume %s is shared by %s: they see the same data only on the same server, so pin them to one",
+				vol, strings.Join(us, " and ")))
+		}
+	}
+	return plans, warnings
+}
+
+var nameCharRe = regexp.MustCompile(`[^a-z0-9-]+`)
+
+// ServiceName is the Slipway name for a Compose name: lowercase, with
+// anything else turned into dashes.
+func ServiceName(s string) string {
+	return strings.Trim(nameCharRe.ReplaceAllString(strings.ToLower(s), "-"), "-")
+}
+
+func readEnvFile(src Source, ef EnvFile) (map[string]string, error) {
+	if src.ReadFile == nil {
+		return nil, fmt.Errorf("is not read: a pasted file has no files beside it, so set its variables in Slipway")
+	}
+	p := path.Clean(path.Join(src.Dir, ef.Path))
+	if p == ".." || strings.HasPrefix(p, "../") || path.IsAbs(ef.Path) {
+		return nil, fmt.Errorf("is outside the repository")
+	}
+	content, err := src.ReadFile(p)
+	if err != nil {
+		if !ef.Required {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("could not be read: %v", err)
+	}
+	vars, err := ParseEnvFile(content)
+	if err != nil {
+		return nil, fmt.Errorf("is not a variables file: %v", err)
+	}
+	return vars, nil
+}
+
+func mountNames(ms []Mount) string {
+	var out []string
+	for _, m := range ms {
+		if m.Source != "" {
+			out = append(out, m.Source)
+		} else {
+			out = append(out, m.Target)
+		}
+	}
+	return strings.Join(out, ", ")
+}
+
+// managedDatabase decides whether a service becomes a database Slipway
+// runs: a Postgres, MySQL or Redis image whose credentials carry over, so
+// the services that use it connect as before. Otherwise it says why the
+// service runs as written, if it is a database.
+func managedDatabase(s Service, env map[string]string) (*state.Database, map[string]string, string) {
+	repo, tag := splitImage(s.Image)
+	engine := ""
+	switch repo {
+	case "postgres":
+		engine = state.EnginePostgres
+	case "mysql":
+		engine = state.EngineMySQL
+	case "redis":
+		engine = state.EngineRedis
+	case "mariadb":
+		return nil, nil, "runs as written, without backups: Slipway's databases run MySQL, not MariaDB"
+	default:
+		return nil, nil, ""
+	}
+	secrets := map[string]string{}
+	switch engine {
+	case state.EnginePostgres:
+		if env["POSTGRES_PASSWORD"] == "" {
+			return nil, nil, "runs as written, without backups: it has no POSTGRES_PASSWORD for Slipway to keep"
+		}
+		secrets["POSTGRES_PASSWORD"] = env["POSTGRES_PASSWORD"]
+	case state.EngineMySQL:
+		if env["MYSQL_ROOT_PASSWORD"] == "" {
+			return nil, nil, "runs as written, without backups: it has no MYSQL_ROOT_PASSWORD for Slipway to keep"
+		}
+		secrets["MYSQL_ROOT_PASSWORD"] = env["MYSQL_ROOT_PASSWORD"]
+		if env["MYSQL_PASSWORD"] != "" {
+			secrets["MYSQL_PASSWORD"] = env["MYSQL_PASSWORD"]
+		}
+	case state.EngineRedis:
+		pw := requirePass(s.Command)
+		if pw == "" {
+			return nil, nil, "runs as written, without backups: Slipway's Redis needs a password (--requirepass), and the services using this one connect without"
+		}
+		secrets["REDIS_PASSWORD"] = pw
+	}
+	version := tag
+	if version == "latest" || version == "" {
+		version = ""
+	} else if !versionTagRe.MatchString(version) {
+		version = leadingVersionRe.FindString(version)
+	}
+	db, err := state.Database{Engine: engine, Version: version}.Normalized()
+	if err != nil {
+		return nil, nil, fmt.Sprintf("runs as written, without backups: %v", err)
+	}
+	return &db, secrets, ""
+}
+
+var (
+	versionTagRe     = regexp.MustCompile(`^[0-9]+(\.[0-9]+){0,2}(-alpine)?$`)
+	leadingVersionRe = regexp.MustCompile(`^[0-9]+(\.[0-9]+){0,2}`)
+)
+
+// splitImage returns an image's repository, without a registry or library/
+// for Docker Hub, and its tag.
+func splitImage(image string) (repo, tag string) {
+	image, _, _ = strings.Cut(image, "@")
+	if i := strings.LastIndex(image, ":"); i > strings.LastIndex(image, "/") {
+		image, tag = image[:i], image[i+1:]
+	}
+	for _, p := range []string{"docker.io/", "index.docker.io/", "library/"} {
+		image = strings.TrimPrefix(image, p)
+	}
+	return image, tag
+}
+
+// requirePass finds the password in a redis-server command line.
+func requirePass(cmd []string) string {
+	for i, a := range cmd {
+		if a == "--requirepass" && i+1 < len(cmd) {
+			return cmd[i+1]
+		}
+		if v, ok := strings.CutPrefix(a, "--requirepass="); ok {
+			return v
+		}
+	}
+	return ""
+}
+
+var (
+	traefikRuleRe = regexp.MustCompile(`^traefik\.http\.routers\.[^.]+\.rule$`)
+	traefikPortRe = regexp.MustCompile(`^traefik\.http\.services\.[^.]+\.loadbalancer\.server\.port$`)
+	hostRe        = regexp.MustCompile("Host\\(([^)]*)\\)")
+	hostArgRe     = regexp.MustCompile("[`\"']([^`\"']+)[`\"']")
+)
+
+// domainsOf reads the domains a service is served at from its labels:
+// slipway.domains (comma-separated, with slipway.port), or Traefik's
+// Host(...) rules and load balancer port, as Dokploy and Coolify files
+// have them.
+func domainsOf(s Service, warn func(format string, args ...any)) []state.Domain {
+	var hosts []string
+	port := 0
+	if v := s.Labels["slipway.domains"]; v != "" {
+		for _, h := range strings.Split(v, ",") {
+			if h = strings.ToLower(strings.TrimSpace(h)); h != "" {
+				hosts = append(hosts, h)
+			}
+		}
+	}
+	for _, k := range slices.Sorted(maps.Keys(s.Labels)) {
+		v := s.Labels[k]
+		switch {
+		case traefikRuleRe.MatchString(k):
+			for _, m := range hostRe.FindAllStringSubmatch(v, -1) {
+				for _, h := range hostArgRe.FindAllStringSubmatch(m[1], -1) {
+					hosts = append(hosts, strings.ToLower(h[1]))
+				}
+			}
+		case traefikPortRe.MatchString(k):
+			port, _ = strconv.Atoi(v)
+		}
+	}
+	if v := s.Labels["slipway.port"]; v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			port = n
+		} else {
+			warn("label slipway.port %q is not a port", v)
+		}
+	}
+	if port == 0 && len(hosts) > 0 && len(s.Ports) == 1 {
+		port = s.Ports[0].Container
+	}
+	slices.Sort(hosts)
+	hosts = slices.Compact(hosts)
+	var out []state.Domain
+	for _, h := range hosts {
+		out = append(out, state.Domain{Host: h, Port: port})
+	}
+	return out
+}

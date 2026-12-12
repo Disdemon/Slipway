@@ -354,7 +354,7 @@ const serviceSelect = `SELECT s.id, p.name, e.name, s.name, s.spec, coalesce(s.p
 	s.git, s.git_token IS NOT NULL,
 	coalesce(bl.number, 0), coalesce(bl.status, ''), coalesce(bl.commit, ''), coalesce(bl.message, ''),
 	EXISTS (SELECT 1 FROM previews pv WHERE pv.environment_id = s.environment_id),
-	s.secrets, s.resolved_env, s.database
+	s.secrets, s.resolved_env, s.database, coalesce((SELECT name FROM stacks WHERE id = s.stack_id), '')
 	FROM services s JOIN environments e ON e.id = s.environment_id JOIN projects p ON p.id = s.project_id
 	LEFT JOIN LATERAL (SELECT number, status, message, rollback_of, automatic FROM deploys
 	                   WHERE service_id = s.id ORDER BY number DESC LIMIT 1) dl ON true
@@ -373,7 +373,7 @@ func scanService(row pgx.Row) (Service, error) {
 		&svc.Deploy.Number, &status, &svc.Deploy.Message, &svc.Deploy.RollbackOf, &svc.Deploy.Automatic,
 		&git, &svc.GitTokenSet,
 		&svc.Build.Number, &buildStatus, &svc.Build.Commit, &svc.Build.Message, &svc.Preview,
-		&secrets, &resolved, &database)
+		&secrets, &resolved, &database, &svc.Stack)
 	svc.Deploy.Status = DeployStatus(status)
 	svc.Build.Status = BuildStatus(buildStatus)
 	if err != nil {
@@ -487,7 +487,7 @@ func (s *PostgresStore) PutService(ctx context.Context, project, env string, spe
 	if err != nil {
 		return Service{}, Change{}, kindError(ErrInvalid, err)
 	}
-	settings := serviceSettings{pinnedNode: opts.PinnedNode, domains: domains}
+	settings := serviceSettings{pinnedNode: opts.PinnedNode, domains: domains, initialSecrets: opts.InitialSecrets}
 	if opts.Git != nil {
 		if spec.Image != "" {
 			return Service{}, Change{}, kindError(ErrInvalid, errors.New("give either an image or a git repository, not both"))
@@ -516,6 +516,13 @@ func (s *PostgresStore) PutService(ctx context.Context, project, env string, spe
 		if err != nil {
 			return err
 		}
+		if opts.StackID != "" {
+			if err := tx.QueryRow(ctx,
+				"UPDATE services SET stack_id = $2 WHERE id = $1 RETURNING (SELECT name FROM stacks WHERE id = $2)",
+				svc.ID, opts.StackID).Scan(&svc.Stack); err != nil {
+				return err
+			}
+		}
 		return setGitSecrets(ctx, tx, &svc, opts.GitToken)
 	})
 	return svc, change, err
@@ -530,6 +537,9 @@ type serviceSettings struct {
 	database   *Database
 	// secrets replace the service's secrets; nil keeps them.
 	secrets map[string]string
+	// initialSecrets are a new database's passwords, instead of generated
+	// ones; they are left alone for a service that exists.
+	initialSecrets map[string]string
 }
 
 // settingsOf returns a service's current settings, to change its spec only.
@@ -626,7 +636,7 @@ func putServiceTx(ctx context.Context, tx pgx.Tx, project, env string, spec work
 		// made when it is new (a copy too: its data is new).
 		switch {
 		case settings.secrets == nil && !found:
-			settings.secrets = databaseSecrets(*settings.database)
+			settings.secrets = keepDatabaseSecrets(*settings.database, settings.initialSecrets)
 		case settings.secrets != nil:
 			have := maps.Clone(existing.Secrets)
 			if have == nil {
