@@ -15,7 +15,7 @@ DATABASE_URL = "${{plausible-db.DATABASE_URL}}"
 CLICKHOUSE_DATABASE_URL = "http://${{plausible-events.SLIPWAY_PRIVATE_HOST}}:8123/plausible_events_db"
 
 [services.plausible-events]
-image = "clickhouse/clickhouse-server:24.12-alpine"
+image = "clickhouse/clickhouse-server:26.11-alpine"
 volumes = ["plausible-events-data:/var/lib/clickhouse", "plausible-events-logs:/var/log/clickhouse-server"]
 env = { CLICKHOUSE_SKIP_USER_SETUP = "1" }
 
