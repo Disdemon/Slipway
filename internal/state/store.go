@@ -463,6 +463,38 @@ type Store interface {
 	DeleteControlPlaneBackup(ctx context.Context) error
 	RecordControlPlaneBackup(ctx context.Context, r ControlPlaneBackupRun) error
 
+	// CreateCronJob adds a cron job to a service that is not a database.
+	CreateCronJob(ctx context.Context, project, env, service string, j CronJob, now time.Time) (CronJob, error)
+	// UpdateCronJob changes a cron job with change; its name stays.
+	UpdateCronJob(ctx context.Context, project, env, service, name string, change func(CronJob) CronJob, now time.Time) (CronJob, error)
+	// DeleteCronJob removes a cron job and its runs.
+	DeleteCronJob(ctx context.Context, project, env, service, name string) (Change, error)
+	// ListCronJobs returns a service's cron jobs, each with its newest run.
+	ListCronJobs(ctx context.Context, project, env, service string) ([]CronJob, error)
+	GetCronJob(ctx context.Context, project, env, service, name string) (CronJob, error)
+	// ListCronRuns returns a job's newest runs, without output.
+	ListCronRuns(ctx context.Context, project, env, service, name string) ([]CronRun, error)
+	// GetCronRun returns a run with its output.
+	GetCronRun(ctx context.Context, project, env, service, name string, number int) (CronRun, error)
+	// RunCronJob makes a run of a job now, by its overlap policy.
+	RunCronJob(ctx context.Context, project, env, service, name string, now time.Time) (CronRun, Change, error)
+	// DueCronJobs returns the jobs whose schedule fired by now.
+	DueCronJobs(ctx context.Context, now time.Time) ([]CronJob, error)
+	// ScheduleCronJob carries out the scheduler's plan for a job.
+	ScheduleCronJob(ctx context.Context, jobID string, plan CronPlan, now time.Time) (CronScheduled, error)
+	// ActiveCronRuns returns the runs a node is to run.
+	ActiveCronRuns(ctx context.Context, nodeID string) ([]CronRunJob, error)
+	// UpdateCronRun records a node's report of a run, and queues a retry
+	// of one that failed if the job has retries left.
+	UpdateCronRun(ctx context.Context, nodeID, jobID string, number int, upd CronRunUpdate, now time.Time) (CronRunOutcome, error)
+	// FailStaleCronRuns ends the runs servers did not start or stopped
+	// reporting on.
+	FailStaleCronRuns(ctx context.Context, now time.Time) ([]CronAlert, Change, error)
+	// PruneCronRuns deletes finished runs made before a time.
+	PruneCronRuns(ctx context.Context, before time.Time) (int64, error)
+	// CronAlerts returns the jobs whose newest finished run went wrong.
+	CronAlerts(ctx context.Context) ([]CronAlert, error)
+
 	// BackupStorage returns where backups go, or ErrNotFound.
 	BackupStorage(ctx context.Context) (BackupStorage, error)
 	// SaveBackupStorage sets where backups go; an empty secret key keeps

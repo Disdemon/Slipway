@@ -95,8 +95,8 @@ func (cp *ControlPlane) SweepPreviews(ctx context.Context) error {
 }
 
 // Run does the control plane's periodic work until ctx ends: it removes
-// expired previews, queues scheduled backups, checks the alert rules and
-// deletes old metrics and uploaded sources.
+// expired previews, queues scheduled backups, starts cron runs, checks the
+// alert rules and deletes old metrics, cron runs and uploaded sources.
 func (cp *ControlPlane) Run(ctx context.Context) {
 	cp.refreshVariables(ctx)
 	go cp.resumeUpgrade(ctx)
@@ -114,6 +114,13 @@ func (cp *ControlPlane) Run(ctx context.Context) {
 	sweepBackups := func() {
 		if err := cp.SweepBackups(ctx); err != nil && ctx.Err() == nil {
 			cp.log.Error("queue scheduled backups", "err", err)
+		}
+	}
+	crons := time.NewTicker(CronInterval)
+	defer crons.Stop()
+	sweepCron := func() {
+		if err := cp.sweepCron(ctx); err != nil && ctx.Err() == nil {
+			cp.log.Error("start cron runs", "err", err)
 		}
 	}
 	alerts := time.NewTicker(AlertInterval)
@@ -135,6 +142,7 @@ func (cp *ControlPlane) Run(ctx context.Context) {
 	}
 	sweepPreviews()
 	sweepBackups()
+	sweepCron()
 	pruneObservations()
 	for {
 		select {
@@ -144,7 +152,11 @@ func (cp *ControlPlane) Run(ctx context.Context) {
 			sweepPreviews()
 		case <-backups.C:
 			sweepBackups()
+		case <-crons.C:
+			sweepCron()
 		case <-alerts.C:
+			checkAlerts()
+		case <-cp.alertNow:
 			checkAlerts()
 		case <-prune.C:
 			pruneObservations()

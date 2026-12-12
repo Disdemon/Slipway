@@ -59,6 +59,8 @@ Commands:
   logs [--project P] [-f] [--grep T] <name>  Show a service's output; follow it or search it
   shell [--console] <name> [-- cmd...] A shell in a service's container, a database's console,
                                        or one command
+  cron [--project P] <name>            List a service's cron jobs
+  cron add|set|rm|run|runs|logs ...    Run commands on a schedule (slip cron help)
   metrics [--range 1h] <name>          A service's CPU, memory and network (--node ID for a server)
   alerts                               Firing and recent alerts; rules and channels (slip alerts help)
   audit                                Who changed what, from where; check and export it (slip audit help)
@@ -172,6 +174,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = auditCommand(c, args[1:], stdout, stderr)
 	case args[0] == "shell":
 		err = shellCommand(c, args[1:], stdout, stderr)
+	case args[0] == "cron":
+		err = cronCommand(c, args[1:], stdout, stderr)
 	case args[0] == "members":
 		err = membersCommand(c, args[1:], stdout, stderr)
 	case args[0] == "upgrade":

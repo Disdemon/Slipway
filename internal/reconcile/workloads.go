@@ -31,6 +31,11 @@ const (
 	// LabelMesh marks an environment's mesh network. See
 	// docs/adr/0016-mesh.md.
 	LabelMesh = "slipway.mesh"
+	// LabelCron marks a container a cron run runs in, and LabelCronRun
+	// names its run; reconcile passes leave such containers alone. See
+	// docs/adr/0033-cron-jobs.md.
+	LabelCron    = "slipway.cron"
+	LabelCronRun = "slipway.cron-run"
 	// LabelNet records a container's mesh network and DNS settings, which
 	// Docker fixes when it makes the container: a container made with other
 	// settings is replaced like one of an older spec.
@@ -980,4 +985,35 @@ func filterLogs(logs string, since time.Time, query string, max int) string {
 		kept = kept[len(kept)-max:]
 	}
 	return strings.Join(kept, "")
+}
+
+// JobConfig returns how to make a container for a one-off run of a desired
+// workload, such as a cron run: its image, variables, volumes, network and
+// limits, with no published ports, no network names, no health check and no
+// restarts. It pulls the image if the node lacks it.
+func (w *Workloads) JobConfig(ctx context.Context, name string) (docker.ContainerConfig, error) {
+	var spec *workload.Spec
+	for _, s := range w.Desired().Workloads {
+		if s.Name == name {
+			spec = &s
+			break
+		}
+	}
+	if spec == nil {
+		return docker.ContainerConfig{}, fmt.Errorf("%s is not deployed on this server", name)
+	}
+	image := workload.NormalizeImage(spec.Image)
+	if err := w.ensureImage(ctx, name, image); err != nil {
+		return docker.ContainerConfig{}, fmt.Errorf("image %s: %w", image, err)
+	}
+	cfg := w.containerConfig(*spec, image, "")
+	cfg.Labels = map[string]string{LabelNode: w.NodeID}
+	cfg.ExposedPorts, cfg.HostConfig.PortBindings = nil, nil
+	cfg.HostConfig.RestartPolicy = docker.RestartPolicy{Name: "no"}
+	if cfg.NetworkingConfig != nil {
+		for n := range cfg.NetworkingConfig.EndpointsConfig {
+			cfg.NetworkingConfig.EndpointsConfig[n] = docker.EndpointSettings{}
+		}
+	}
+	return cfg, nil
 }

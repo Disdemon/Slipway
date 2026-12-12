@@ -25,6 +25,7 @@ import (
 	"github.com/Disdemon/Slipway/internal/agent"
 	"github.com/Disdemon/Slipway/internal/backup"
 	"github.com/Disdemon/Slipway/internal/build"
+	"github.com/Disdemon/Slipway/internal/cronjob"
 	"github.com/Disdemon/Slipway/internal/docker"
 	"github.com/Disdemon/Slipway/internal/mesh"
 	"github.com/Disdemon/Slipway/internal/observe"
@@ -347,6 +348,18 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 	}
 	go backups.Run(ctx)
 
+	// Cron runs, each in a fresh container like its service's.
+	crons := &cronjob.Runner{
+		Docker:   dockerClient,
+		NodeID:   workloads.NodeID,
+		Config:   workloads.JobConfig,
+		Current:  a.Current,
+		Changed:  a.Changed,
+		OnStatus: status.setCronRuns,
+		Log:      logger,
+	}
+	go crons.Run(ctx)
+
 	// Resource use, averaged over each minute.
 	sampler := &observe.Sampler{
 		Docker: dockerClient,
@@ -374,6 +387,7 @@ type statusMerger struct {
 	proxy     *agentv1.ProxyStatus
 	builds    []*agentv1.BuildStatus
 	backups   []*agentv1.BackupStatus
+	crons     []*agentv1.CronRunStatus
 	prune     *agentv1.PruneReport
 	send      func(*agentv1.ReportStatusRequest)
 }
@@ -389,6 +403,13 @@ func (m *statusMerger) setBackups(b []*agentv1.BackupStatus) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.backups = b
+	m.push()
+}
+
+func (m *statusMerger) setCronRuns(c []*agentv1.CronRunStatus) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.crons = c
 	m.push()
 }
 
@@ -421,6 +442,7 @@ func (m *statusMerger) push() {
 	merged.Proxy = m.proxy
 	merged.Builds = m.builds
 	merged.Backups = m.backups
+	merged.CronRuns = m.crons
 	merged.LastPrune = m.prune
 	m.send(merged)
 }

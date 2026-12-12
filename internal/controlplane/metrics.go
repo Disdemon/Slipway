@@ -145,12 +145,15 @@ func (cp *ControlPlane) NodeMetrics(ctx context.Context, nodeID, rng string) (Me
 
 // pruneObservations deletes metrics past their retention, alerts resolved
 // more than 30 days ago and audit entries past the audit retention.
+func pruneErr(_ int64, err error) error { return err }
+
 func (cp *ControlPlane) pruneObservations(ctx context.Context) error {
 	now := cp.now()
 	_, auditErr := cp.store.PruneAudit(ctx, now)
 	return errors.Join(
 		cp.store.PruneMetrics(ctx, now.Add(-state.MetricsRetention)),
 		cp.store.PruneAlerts(ctx, now.Add(-30*24*time.Hour)),
+		pruneErr(cp.store.PruneCronRuns(ctx, now.Add(-CronRetention))),
 		auditErr,
 	)
 }

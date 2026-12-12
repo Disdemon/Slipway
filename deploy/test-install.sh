@@ -256,6 +256,25 @@ printf 'select 41 + 1 as answer;\n' | slip shell --project tools --console pg | 
 slip shell --console web 2>&1 | grep -q "no console" || fail "an app offered a database console"
 slip audit --action service.shell.close | grep -q "default/web" || fail "the shell is not in the audit log"
 
+echo "--- cron jobs: each run in a fresh container, with its output and exit code"
+# shellcheck disable=SC2016 # the run's shell does the arithmetic, not this one
+slip cron add --schedule '*/5 * * * *' --timezone Europe/Berlin web hello -- sh -c 'echo "cron says $((6 * 7))"' >/dev/null ||
+	fail "add a cron job"
+slip cron web | grep -q "Europe/Berlin" || fail "the cron job is not listed"
+[ "$(slip cron run --wait web hello 2>/dev/null)" = "cron says 42" ] || fail "the cron run did not print its output"
+slip cron add --schedule @daily web broken -- sh -c 'echo nope; exit 4' >/dev/null || fail "add a failing cron job"
+code=0
+slip cron run --wait web broken >/dev/null 2>&1 || code=$?
+[ "$code" = 4 ] || fail "slip cron run --wait exited with $code, not the job's 4"
+slip cron runs web broken | grep -q failed || fail "the failed run is not in the history"
+slip cron logs web broken 2>/dev/null | grep -q nope || fail "the failed run's output was not kept"
+if docker ps -aq --filter label=slipway.cron=true | grep -q .; then
+	fail "a cron run's container was left behind"
+fi
+slip audit --action cron.run | grep -q "default/web" || fail "running a cron job is not in the audit log"
+slip cron rm web hello >/dev/null || fail "remove the cron job"
+slip cron rm web broken >/dev/null || fail "remove the failing cron job"
+
 echo "--- members"
 # as_dev METHOD PATH [BODY]: a request as the Developer; prints its status.
 as_dev() {

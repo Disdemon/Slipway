@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } 
 import { api, PRODUCTION, type Build, type Deploy, type EnvChange, type GitSource, type Service } from '../api'
 import { kindOf, plural, privateHost } from '../cluster'
 import { diagnose, sourceOf } from '../diagnose'
+import { CronTab } from './Cron'
 import { DatabaseTab } from './Database'
 import { DiagnosisTab, LogsTab, type DiagnoseStart } from './Diagnosis'
 import { ServiceMetricsTab } from './Metrics'
@@ -115,6 +116,7 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
           { id: 'deployments', label: 'Deployments' },
           { id: 'logs', label: 'Logs' },
           ...(deploy ? [{ id: 'shell' as const, label: 'Shell' }] : []),
+          ...(!s.database ? [{ id: 'cron' as const, label: 'Cron' }] : []),
           { id: 'metrics', label: 'Metrics' },
           { id: 'diagnosis', label: 'Diagnosis' },
           { id: 'variables', label: <>Variables <span className="ml-1 text-xs text-zinc-500">{Object.keys(s.spec.env ?? {}).length + (s.secret_keys?.length ?? 0)}</span></> },
@@ -157,6 +159,7 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
         {tab === 'shell' && deploy && (
           <Suspense fallback={<div className="p-6 text-sm text-zinc-500">Loading…</div>}><ShellTab key={s.id} s={s} /></Suspense>
         )}
+        {tab === 'cron' && !s.database && <CronTab key={s.id} s={s} deploy={deploy} />}
         {tab === 'metrics' && <ServiceMetricsTab s={s} />}
         {tab === 'diagnosis' && <DiagnosisTab s={s} start={diagnoseStart} onStarted={() => setDiagnoseStart(null)} />}
         {tab === 'database' && s.database && <DatabaseTab s={s} onChanged={res.reload} />}

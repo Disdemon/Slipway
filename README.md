@@ -73,6 +73,17 @@ mariadb, mongosh or redis-cli (`slip shell --console db`). Developers and
 Admins can open them; the audit log keeps who did, and each line typed. See
 [ADR-032](docs/adr/0032-container-shell.md).
 
+Run commands on a schedule from a service's Cron tab, or with
+`slip cron add --schedule '0 3 * * *' --timezone Europe/Berlin web report -- ./report`.
+Each run gets a fresh container from the service's image, with its
+variables, volumes and private network, so it works while the service
+redeploys and in images without a shell. Each job chooses whether a run that
+comes due while the last one is still going is skipped, queued, or replaces
+it. Jobs have a timeout and retries. Runs keep their output and exit code
+for 30 days (`slip cron runs`, `slip cron logs`). Failed, skipped and missed
+runs alert. `slip cron run --wait` runs a job now and exits with its code.
+See [ADR-033](docs/adr/0033-cron-jobs.md).
+
 Add your team in Settings → Members or with `slip members add`. Each member is
 an Admin (runs servers, members and settings), a Developer (ships apps) or a
 Viewer (looks), and an Admin can limit a Developer or Viewer to some projects.

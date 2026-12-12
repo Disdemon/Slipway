@@ -19,6 +19,13 @@ jobs:
       - name: Check formatting
         run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
       - run: go vet ./...
+      # The tests start Postgres from binaries downloaded from Maven Central.
+      # Keep them between runs, so a Maven hiccup does not fail the tests.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/slipway/embedded-postgres
+          key: embedded-postgres-${{ runner.os }}-${{ hashFiles('go.sum') }}
+          restore-keys: embedded-postgres-${{ runner.os }}-
       - run: go test -race ./...
         env:
           # Also run the reconciler against the runner's real Docker daemon.

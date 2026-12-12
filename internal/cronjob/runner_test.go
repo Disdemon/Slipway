@@ -1,0 +1,336 @@
+package cronjob
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"slices"
+	"sync"
+	"testing"
+	"time"
+
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
+	"github.com/Disdemon/Slipway/internal/docker"
+	"github.com/Disdemon/Slipway/internal/reconcile"
+)
+
+// fakeDocker runs no containers: a container "exits" when the test says.
+type fakeDocker struct {
+	mu      sync.Mutex
+	n       int
+	byID    map[string]*fakeContainer
+	created []string
+	stopped []string
+	removed []string
+}
+
+type fakeContainer struct {
+	docker.Container
+	cfg  docker.ContainerConfig
+	exit chan int
+}
+
+func newFakeDocker() *fakeDocker { return &fakeDocker{byID: map[string]*fakeContainer{}} }
+
+func (d *fakeDocker) ListContainers(_ context.Context, labels map[string]string) ([]docker.Container, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	var out []docker.Container
+	for _, c := range d.byID {
+		ok := true
+		for k, v := range labels {
+			ok = ok && c.Labels[k] == v
+		}
+		if ok {
+			out = append(out, c.Container)
+		}
+	}
+	return out, nil
+}
+
+func (d *fakeDocker) add(name string, labels map[string]string) *fakeContainer {
+	d.n++
+	id := fmt.Sprintf("c%d", d.n)
+	c := &fakeContainer{Container: docker.Container{ID: id, Names: []string{"/" + name}, Labels: labels, Created: time.Now().Unix()},
+		exit: make(chan int, 1)}
+	d.byID[id] = c
+	return c
+}
+
+func (d *fakeDocker) CreateContainer(_ context.Context, name string, cfg docker.ContainerConfig) (string, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	c := d.add(name, cfg.Labels)
+	c.cfg = cfg
+	d.created = append(d.created, name)
+	return c.ID, nil
+}
+
+func (d *fakeDocker) StartContainer(_ context.Context, id string) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if slices.Contains(d.byID[id].cfg.Cmd, "missing") {
+		return errors.New(`exec: "missing": executable file not found in $PATH`)
+	}
+	return nil
+}
+
+func (d *fakeDocker) container(id string) *fakeContainer {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.byID[id]
+}
+
+func (d *fakeDocker) WaitContainer(ctx context.Context, id string) (int, error) {
+	c := d.container(id)
+	if c == nil {
+		return 0, errors.New("no such container")
+	}
+	select {
+	case code := <-c.exit:
+		c.exit <- code
+		return code, nil
+	case <-ctx.Done():
+		return 0, ctx.Err()
+	}
+}
+
+func (d *fakeDocker) StopContainer(_ context.Context, id string, _ time.Duration) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.stopped = append(d.stopped, id)
+	return nil
+}
+
+func (d *fakeDocker) RemoveContainer(_ context.Context, id string) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	delete(d.byID, id)
+	d.removed = append(d.removed, id)
+	return nil
+}
+
+func (d *fakeDocker) Logs(context.Context, string, docker.LogOptions) (string, error) {
+	return "2026-12-12T10:00:00.123456789Z hello\n2026-12-12T10:00:01.5Z world\n", nil
+}
+
+// exit makes the container named name exit with code.
+func (d *fakeDocker) exit(t *testing.T, name string, code int) {
+	t.Helper()
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for _, c := range d.byID {
+		if slices.Contains(c.Names, "/"+name) {
+			c.exit <- code
+			return
+		}
+	}
+	t.Fatalf("no container %s", name)
+}
+
+type harness struct {
+	d      *fakeDocker
+	r      *Runner
+	mu     sync.Mutex
+	ds     *agentv1.DesiredState
+	status map[string]*agentv1.CronRunStatus
+}
+
+func newHarness(t *testing.T) *harness {
+	h := &harness{d: newFakeDocker(), ds: &agentv1.DesiredState{}, status: map[string]*agentv1.CronRunStatus{}}
+	h.r = &Runner{
+		Docker: h.d,
+		NodeID: "n1",
+		Config: func(_ context.Context, w string) (docker.ContainerConfig, error) {
+			if w != "shop-web" {
+				return docker.ContainerConfig{}, errors.New(w + " is not deployed on this server")
+			}
+			return docker.ContainerConfig{Image: "web:1", Env: []string{"A=1"}, Labels: map[string]string{reconcile.LabelNode: "n1"}}, nil
+		},
+		Current: func() *agentv1.DesiredState {
+			h.mu.Lock()
+			defer h.mu.Unlock()
+			return h.ds
+		},
+		Changed:    func() <-chan struct{} { return make(chan struct{}) },
+		OnStatus:   h.onStatus,
+		Log:        slog.New(slog.DiscardHandler),
+		MaxRunning: 1,
+	}
+	return h
+}
+
+func (h *harness) onStatus(s []*agentv1.CronRunStatus) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, st := range s {
+		h.status[key(st.GetJobId(), st.GetNumber())] = st
+	}
+}
+
+func (h *harness) set(runs ...*agentv1.CronRun) {
+	h.mu.Lock()
+	h.ds = &agentv1.DesiredState{CronRuns: runs}
+	h.mu.Unlock()
+}
+
+// wait waits until the run's status is in state.
+func (h *harness) wait(t *testing.T, k string, state agentv1.CronRunState) *agentv1.CronRunStatus {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		h.mu.Lock()
+		st := h.status[k]
+		h.mu.Unlock()
+		if st.GetState() == state {
+			return st
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatalf("run %s never got to %s; status %v", k, state, h.status[k])
+	return nil
+}
+
+func cronRun(job string, number uint64, cmd ...string) *agentv1.CronRun {
+	return &agentv1.CronRun{JobId: "cron_" + job, Job: job, Number: number, Workload: "shop-web", Command: cmd, TimeoutSeconds: 60}
+}
+
+func TestRunSucceedsAndFails(t *testing.T) {
+	h := newHarness(t)
+	ctx := t.Context()
+	h.set(cronRun("a", 1, "./report", "--since=1d"), cronRun("b", 1, "false"))
+	h.r.Sync(ctx)
+	h.wait(t, "cron_a#1", agentv1.CronRunState_CRON_RUN_STATE_RUNNING)
+
+	// One at a time: b waits for a.
+	h.d.mu.Lock()
+	created := slices.Clone(h.d.created)
+	var cfg docker.ContainerConfig
+	for _, c := range h.d.byID {
+		cfg = c.cfg
+	}
+	h.d.mu.Unlock()
+	if !slices.Equal(created, []string{"shop-web-cron-a-1"}) {
+		t.Fatalf("created %v", created)
+	}
+	if !slices.Equal(cfg.Cmd, []string{"./report", "--since=1d"}) || cfg.Image != "web:1" || cfg.Labels[reconcile.LabelCron] != "true" ||
+		cfg.Labels[reconcile.LabelCronRun] != "cron_a#1" || cfg.Labels[reconcile.LabelNode] != "n1" {
+		t.Fatalf("config %+v", cfg)
+	}
+	h.d.exit(t, "shop-web-cron-a-1", 0)
+	st := h.wait(t, "cron_a#1", agentv1.CronRunState_CRON_RUN_STATE_SUCCEEDED)
+	if st.GetOutput() != "hello\nworld\n" || st.GetStartedAt() == nil {
+		t.Fatalf("succeeded: %v", st)
+	}
+
+	h.r.Sync(ctx)
+	h.wait(t, "cron_b#1", agentv1.CronRunState_CRON_RUN_STATE_RUNNING)
+	h.d.exit(t, "shop-web-cron-b-1", 3)
+	st = h.wait(t, "cron_b#1", agentv1.CronRunState_CRON_RUN_STATE_FAILED)
+	if st.GetExitCode() != 3 || st.GetMessage() != "" {
+		t.Fatalf("failed: %v", st)
+	}
+	h.d.mu.Lock()
+	left := len(h.d.byID)
+	h.d.mu.Unlock()
+	if left != 0 {
+		t.Fatalf("%d containers left", left)
+	}
+}
+
+func TestRunCannotStart(t *testing.T) {
+	h := newHarness(t)
+	h.r.MaxRunning = 2
+	h.set(cronRun("a", 1, "missing"), &agentv1.CronRun{JobId: "cron_b", Job: "b", Number: 1, Workload: "shop-gone", Command: []string{"x"}, TimeoutSeconds: 60})
+	h.r.Sync(t.Context())
+	st := h.wait(t, "cron_a#1", agentv1.CronRunState_CRON_RUN_STATE_FAILED)
+	if st.GetExitCode() != 0 || st.GetMessage() != `could not start the command: exec: "missing": executable file not found in $PATH` {
+		t.Fatalf("missing command: %v", st)
+	}
+	st = h.wait(t, "cron_b#1", agentv1.CronRunState_CRON_RUN_STATE_FAILED)
+	if st.GetMessage() != "shop-gone is not deployed on this server" {
+		t.Fatalf("missing workload: %v", st)
+	}
+}
+
+func TestRunTimesOut(t *testing.T) {
+	h := newHarness(t)
+	r := cronRun("slow", 1, "sleep", "99")
+	r.TimeoutSeconds = 1
+	h.set(r)
+	h.r.Sync(t.Context())
+	st := h.wait(t, "cron_slow#1", agentv1.CronRunState_CRON_RUN_STATE_TIMED_OUT)
+	h.d.mu.Lock()
+	stopped := len(h.d.stopped)
+	h.d.mu.Unlock()
+	if st.GetMessage() != "stopped after 1s" || stopped != 1 {
+		t.Fatalf("timed out: %v, %d stopped", st, stopped)
+	}
+}
+
+func TestRunWaitsAndIsCancelled(t *testing.T) {
+	h := newHarness(t)
+	ctx := t.Context()
+	later := cronRun("later", 1, "x")
+	later.NotBefore = timestamppb.New(time.Now().Add(time.Hour))
+	h.set(later, cronRun("a", 1, "x"))
+	h.r.Sync(ctx)
+	h.wait(t, "cron_a#1", agentv1.CronRunState_CRON_RUN_STATE_RUNNING)
+	h.mu.Lock()
+	_, started := h.status["cron_later#1"]
+	h.mu.Unlock()
+	if started {
+		t.Fatal("a retry started before its time")
+	}
+
+	// Gone from the desired state: stopped and removed, with no word.
+	h.set(later)
+	h.r.Sync(ctx)
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		h.d.mu.Lock()
+		n := len(h.d.byID)
+		h.d.mu.Unlock()
+		if n == 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the cancelled run's container stayed")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	h.r.mu.Lock()
+	_, kept := h.r.runs["cron_a#1"]
+	h.r.mu.Unlock()
+	if kept {
+		t.Fatal("the cancelled run is still known")
+	}
+}
+
+func TestRunPickedUpAgainAndStrays(t *testing.T) {
+	h := newHarness(t)
+	h.d.mu.Lock()
+	running := h.d.add("shop-web-cron-a-1", map[string]string{reconcile.LabelCron: "true", reconcile.LabelCronRun: "cron_a#1", reconcile.LabelNode: "n1"})
+	stray := h.d.add("shop-web-cron-old-9", map[string]string{reconcile.LabelCron: "true", reconcile.LabelCronRun: "cron_old#9", reconcile.LabelNode: "n1"})
+	h.d.mu.Unlock()
+	h.set(cronRun("a", 1, "x"))
+	h.r.Sync(t.Context())
+	h.wait(t, "cron_a#1", agentv1.CronRunState_CRON_RUN_STATE_RUNNING)
+	running.exit <- 0
+	h.wait(t, "cron_a#1", agentv1.CronRunState_CRON_RUN_STATE_SUCCEEDED)
+	h.d.mu.Lock()
+	defer h.d.mu.Unlock()
+	if len(h.d.created) != 0 || !slices.Contains(h.d.removed, stray.ID) || !slices.Contains(h.d.removed, running.ID) {
+		t.Fatalf("created %v, removed %v", h.d.created, h.d.removed)
+	}
+}
+
+func TestStripTimes(t *testing.T) {
+	in := "2026-12-12T10:00:00.5Z one\nnot a time two\n2026-12-12T10:00:01Z \n"
+	if got := stripTimes(in); got != "one\nnot a time two\n\n" {
+		t.Fatalf("%q", got)
+	}
+}

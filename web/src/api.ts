@@ -546,6 +546,49 @@ const auditQuery = (f: AuditFilter, extra: Record<string, string> = {}) => {
 export const auditExportURL = (f: AuditFilter, format: 'csv' | 'json') =>
   withQuery('/api/v1/audit/export', auditQuery({ ...f, before: undefined, limit: undefined }, { format }))
 
+// Cron jobs: a command run on a schedule in a fresh container of the service's image.
+export type CronOverlap = 'skip' | 'queue' | 'replace'
+export type CronRunStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'timed_out' | 'skipped' | 'missed' | 'cancelled'
+export type CronRun = {
+  number: number
+  trigger: 'schedule' | 'manual' | 'retry'
+  attempt: number
+  status: CronRunStatus
+  node_id?: string
+  scheduled_for?: string
+  started_at?: string
+  finished_at?: string
+  exit_code?: number
+  message?: string
+  // output is only on a single run, the end of stdout and stderr.
+  output?: string
+  created_at: string
+}
+export type CronJob = {
+  name: string
+  schedule: string
+  timezone: string
+  command: string
+  overlap: CronOverlap
+  timeout_seconds: number
+  retries: number
+  enabled: boolean
+  next_runs: string[]
+  last_run?: CronRun
+  created_at: string
+  updated_at: string
+}
+export type CronInput = {
+  name?: string
+  schedule?: string
+  timezone?: string
+  command?: string
+  overlap?: CronOverlap
+  timeout_seconds?: number
+  retries?: number
+  enabled?: boolean
+}
+
 export const api = {
   session: async (): Promise<{ user?: User; setup_needed: boolean; totp_setup_required?: boolean }> => {
     const res = await fetch('/api/v1/auth/session', { credentials: 'same-origin' })
@@ -621,6 +664,22 @@ export const api = {
   backups: (project: string, env: string, name: string) =>
     call<{ backups: Backup[] }>('GET', svc(project, env, name, '/backups')).then((r) => r.backups),
   backupNow: (project: string, env: string, name: string) => call<Backup>('POST', svc(project, env, name, '/backups')),
+
+  crons: (project: string, env: string, name: string) =>
+    call<{ crons: CronJob[] }>('GET', svc(project, env, name, '/crons')).then((r) => r.crons ?? []),
+  createCron: (project: string, env: string, name: string, c: CronInput) => call<CronJob>('POST', svc(project, env, name, '/crons'), c),
+  updateCron: (project: string, env: string, name: string, job: string, c: CronInput) =>
+    call<CronJob>('PATCH', svc(project, env, name, `/crons/${encodeURIComponent(job)}`), c),
+  deleteCron: (project: string, env: string, name: string, job: string) =>
+    call<void>('DELETE', svc(project, env, name, `/crons/${encodeURIComponent(job)}`)),
+  runCron: (project: string, env: string, name: string, job: string) =>
+    call<CronRun>('POST', svc(project, env, name, `/crons/${encodeURIComponent(job)}/run`)),
+  cronRuns: (project: string, env: string, name: string, job: string) =>
+    call<{ runs: CronRun[] }>('GET', svc(project, env, name, `/crons/${encodeURIComponent(job)}/runs`)).then((r) => r.runs ?? []),
+  cronRun: (project: string, env: string, name: string, job: string, n: number) =>
+    call<CronRun>('GET', svc(project, env, name, `/crons/${encodeURIComponent(job)}/runs/${n}`)),
+  cronPreview: (schedule: string, timezone: string) =>
+    call<{ next_runs: string[] }>('GET', `/api/v1/cron/preview?${new URLSearchParams({ schedule, timezone })}`).then((r) => r.next_runs ?? []),
   restoreBackup: (project: string, env: string, name: string, n: number) =>
     call<Backup>('POST', svc(project, env, name, `/backups/${n}/restore`)),
   backupDownload: (project: string, env: string, name: string, n: number) =>

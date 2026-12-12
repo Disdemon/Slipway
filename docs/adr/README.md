@@ -38,6 +38,7 @@ later record supersedes an earlier one instead.
 | [030](0030-control-plane-backup.md) | Control-plane backup | Accepted |
 | [031](0031-teams-and-roles.md) | Teams and roles | Accepted |
 | [032](0032-container-shell.md) | Container shell | Accepted |
+| [033](0033-cron-jobs.md) | Cron jobs | Accepted |
 
 ## Template
 

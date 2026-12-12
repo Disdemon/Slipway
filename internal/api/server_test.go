@@ -25,14 +25,19 @@ type fakeControlPlane struct {
 	audits  []state.AuditEntry
 	auditMu sync.Mutex
 	// shell opens terminal sessions; nil refuses them.
-	shell      func(o controlplane.ShellOptions) (controlplane.ShellSession, error)
-	auditDays  int
-	upgradedBy string
-	cpBackupOn bool
-	gotTTL     time.Duration
-	gotUses    int
-	removed    string
-	setSpec    workload.Spec
+	shell func(o controlplane.ShellOptions) (controlplane.ShellSession, error)
+	// cron* record what the cron routes were given.
+	cronEnv     string
+	cronCreated controlplane.CronJobRequest
+	cronPatched controlplane.CronJobPatch
+	cronDeleted string
+	auditDays   int
+	upgradedBy  string
+	cpBackupOn  bool
+	gotTTL      time.Duration
+	gotUses     int
+	removed     string
+	setSpec     workload.Spec
 
 	setPinned     string
 	setDomains    []state.Domain

@@ -299,6 +299,24 @@ func (c *Client) StopContainer(ctx context.Context, id string, timeout time.Dura
 	return c.do(ctx, http.MethodPost, "/containers/"+url.PathEscape(id)+"/stop", q, nil, nil)
 }
 
+// WaitContainer waits until a container stops and returns its exit code.
+func (c *Client) WaitContainer(ctx context.Context, id string) (int, error) {
+	var out struct {
+		StatusCode int `json:"StatusCode"`
+		Error      *struct {
+			Message string `json:"Message"`
+		} `json:"Error"`
+	}
+	err := c.do(ctx, http.MethodPost, "/containers/"+url.PathEscape(id)+"/wait", url.Values{"condition": {"not-running"}}, nil, &out)
+	if err != nil {
+		return 0, fmt.Errorf("wait for container %s: %w", short(id), err)
+	}
+	if out.Error != nil && out.Error.Message != "" {
+		return out.StatusCode, fmt.Errorf("wait for container %s: %s", short(id), out.Error.Message)
+	}
+	return out.StatusCode, nil
+}
+
 // RemoveContainer removes a container, killing it if it still runs. Its
 // volumes are kept. Removing a missing container is not an error.
 func (c *Client) RemoveContainer(ctx context.Context, id string) error {
