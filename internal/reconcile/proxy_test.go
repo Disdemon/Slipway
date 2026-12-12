@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -265,5 +266,48 @@ func TestProxyServesDashboard(t *testing.T) {
 	}
 	if strings.Contains(conf, "SLIP.example.com") {
 		t.Fatalf("a service took the dashboard's domain:\n%s", conf)
+	}
+}
+
+func TestProxyBalancesReplicas(t *testing.T) {
+	h := newProxyHarness(t)
+	serving := map[string]string{"shop-web": "c-web", "shop-web-r3": "c-web-r3"}
+	h.p.Serving = func(w string) string { return serving[w] }
+	var routed []NetRoute
+	h.p.SetRoutes = func(_ context.Context, pid int, routes []NetRoute) error {
+		routed = routes
+		return nil
+	}
+	h.desired = Desired{Known: true, Generation: 1,
+		Routes: []*agentv1.Route{{Domain: "web.example.com", Workload: "shop-web", Port: 80,
+			LocalWorkloads: []string{"shop-web-r3"}, RemoteUpstreams: []string{"10.240.16.70:80"}, AcmePeers: []string{"10.240.16.126"}}},
+		Mesh: &agentv1.Mesh{Networks: []*agentv1.MeshNetwork{{Name: "slipway-shop", Subnet: "10.240.0.64/26",
+			PeerSubnets: []string{"10.240.16.64/26"}}}},
+	}
+	if err := h.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	cfg := h.loader.last()
+	for _, want := range []string{`"dial": "c-web:80"`, `"dial": "c-web-r3:80"`, `"dial": "10.240.16.70:80"`, `"dial": "10.240.16.126:80"`} {
+		if !strings.Contains(cfg, want) {
+			t.Errorf("config lacks %s:\n%s", want, cfg)
+		}
+	}
+	if !slices.Contains(h.rt.takeCalls(), "connect c01 slipway-shop at 10.240.0.126") {
+		t.Error("the proxy did not take its fixed address")
+	}
+	if !slices.Equal(routed, []NetRoute{{Dest: "10.240.16.64/26", Via: "10.240.0.65"}}) {
+		t.Errorf("routes = %v", routed)
+	}
+
+	// No replica serves yet: no route.
+	serving = map[string]string{}
+	h.desired.Routes[0].RemoteUpstreams = nil
+	h.desired.Generation = 2
+	if err := h.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(h.loader.last(), "web.example.com") {
+		t.Fatal("routed with no replica serving")
 	}
 }

@@ -182,6 +182,36 @@ func TestPastedFilesCannotBuild(t *testing.T) {
 	}
 }
 
+func TestReplicas(t *testing.T) {
+	f, err := Load([]byte(`services:
+  web: {image: nginx, deploy: {replicas: 3}}
+  files: {image: nginx, volumes: ["data:/data"], deploy: {replicas: 2}}
+  db: {image: "postgres:17", environment: {POSTGRES_PASSWORD: pw}, deploy: {replicas: 2}}
+  many: {image: nginx, deploy: {replicas: 50}}
+volumes: {data: {}}
+`), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plans, warnings := Translate(f, Source{})
+	got := map[string]int{}
+	for _, p := range plans {
+		got[p.Name] = p.Replicas
+	}
+	if got["web"] != 3 || got["files"] != 0 || got["db"] != 0 || got["many"] != 20 {
+		t.Fatalf("replicas %v", got)
+	}
+	all := strings.Join(warnings, "\n")
+	for _, want := range []string{"files: runs one replica, not 2", "db: runs one replica, not 2", "more than 20"} {
+		if !strings.Contains(all, want) {
+			t.Errorf("warnings lack %q:\n%s", want, all)
+		}
+	}
+	if _, err := Load([]byte("services:\n  web: {image: nginx, deploy: {replicas: lots}}\n"), nil); err == nil {
+		t.Error("replicas: lots loaded")
+	}
+}
+
 func TestBuildContextStaysInTheRepository(t *testing.T) {
 	f, err := Load([]byte("services:\n  web:\n    build: ../../elsewhere\n"), nil)
 	if err != nil {

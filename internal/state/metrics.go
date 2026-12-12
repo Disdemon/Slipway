@@ -77,10 +77,13 @@ func (s *PostgresStore) NodeMetrics(ctx context.Context, nodeID string, from tim
 }
 
 // WorkloadMetrics implements Store.
-func (s *PostgresStore) WorkloadMetrics(ctx context.Context, workload string, from time.Time, step time.Duration) ([]MetricPoint, error) {
-	return s.points(ctx, `SELECT date_bin($3, at, timestamptz '2000-01-01') AS t, avg(cpu), avg(memory_used)::bigint,
-			max(memory_limit), 0, 0, avg(net_rx)::bigint, avg(net_tx)::bigint, max(restarts)
-		FROM workload_metrics WHERE workload = $1 AND at >= $2 GROUP BY t ORDER BY t`, workload, from, step)
+// Replicas add up: each workload is averaged over a step, then summed.
+func (s *PostgresStore) WorkloadMetrics(ctx context.Context, workloads []string, from time.Time, step time.Duration) ([]MetricPoint, error) {
+	return s.points(ctx, `SELECT t, sum(cpu), sum(mem)::bigint, sum(lim)::bigint, 0, 0, sum(rx)::bigint, sum(tx)::bigint, sum(restarts)::bigint
+		FROM (SELECT date_bin($3, at, timestamptz '2000-01-01') AS t, workload, avg(cpu) AS cpu, avg(memory_used) AS mem,
+				max(memory_limit) AS lim, avg(net_rx) AS rx, avg(net_tx) AS tx, max(restarts) AS restarts
+			FROM workload_metrics WHERE workload = ANY($1) AND at >= $2 GROUP BY t, workload) w
+		GROUP BY t ORDER BY t`, workloads, from, step)
 }
 
 func (s *PostgresStore) points(ctx context.Context, sql string, args ...any) ([]MetricPoint, error) {

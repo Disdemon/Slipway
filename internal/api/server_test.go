@@ -31,6 +31,7 @@ type fakeControlPlane struct {
 	cronCreated controlplane.CronJobRequest
 	cronPatched controlplane.CronJobPatch
 	cronDeleted string
+	scaledTo    int
 	auditDays   int
 	upgradedBy  string
 	cpBackupOn  bool

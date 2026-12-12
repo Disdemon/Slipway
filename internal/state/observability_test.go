@@ -31,7 +31,7 @@ func TestMetrics(t *testing.T) {
 	if len(pts) != 2 || !pts[0].At.Equal(t0) || pts[0].CPU != 20 || pts[1].CPU != 70 || pts[0].DiskTotal != 500 || pts[1].NetTx != 7 {
 		t.Fatalf("node points = %+v", pts)
 	}
-	pts, err = s.WorkloadMetrics(ctx, "shop-web", t0.Add(5*time.Minute), time.Minute)
+	pts, err = s.WorkloadMetrics(ctx, []string{"shop-web"}, t0.Add(5*time.Minute), time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,7 +54,7 @@ func TestMetrics(t *testing.T) {
 	if pts, _ := s.NodeMetrics(ctx, "n1", t0, time.Minute); len(pts) != 1 {
 		t.Fatalf("after prune: %d points", len(pts))
 	}
-	if pts, _ := s.WorkloadMetrics(ctx, "shop-web", t0, time.Minute); len(pts) != 1 {
+	if pts, _ := s.WorkloadMetrics(ctx, []string{"shop-web"}, t0, time.Minute); len(pts) != 1 {
 		t.Fatalf("after prune: %d workload points", len(pts))
 	}
 }

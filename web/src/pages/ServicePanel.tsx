@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { api, PRODUCTION, type Build, type Deploy, type EnvChange, type GitSource, type Service } from '../api'
+import { api, PRODUCTION, type Build, type Deploy, type EnvChange, type GitSource, type Node, type ReplicaStatus, type Service } from '../api'
 import { kindOf, plural, privateHost } from '../cluster'
 import { diagnose, sourceOf } from '../diagnose'
 import { CronTab } from './Cron'
@@ -9,7 +9,7 @@ import { ServiceMetricsTab } from './Metrics'
 import { useResource } from '../live'
 import { useCan } from '../me'
 import { navigate, projectPath, servicePath, type PanelTab } from '../router'
-import { Button, Code, Confirm, CopyButton, ErrorNote, Icon, Pill, Status, Tabs, Time, duration, shortCommit, type Tone } from '../ui'
+import { Button, Code, Confirm, CopyButton, ErrorNote, Icon, Input, Pill, Status, Tabs, Time, duration, shortCommit, type Tone } from '../ui'
 // The terminal loads only when opened: xterm.js is most of its weight.
 const ShellTab = lazy(() => import('./Shell').then((m) => ({ default: m.ShellTab })))
 
@@ -31,7 +31,7 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
       service.git ? api.builds(project, env, name) : Promise.resolve([] as Build[]),
       api.nodes(),
     ])
-    return { service, deploys, builds, node: nodes.find((n) => n.id === service.node_id) }
+    return { service, deploys, builds, nodes, node: nodes.find((n) => n.id === service.node_id) }
   }, [project, env, name])
   const [action, setAction] = useState<Action | null>(null)
   const [logOf, setLogOf] = useState<number | null>(null)
@@ -63,7 +63,7 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
   }
   if (!res.data) return shell(<div className="p-6 text-sm text-zinc-500">Loading…</div>)
 
-  const { service: s, deploys, builds, node } = res.data
+  const { service: s, deploys, builds, nodes, node } = res.data
   const health = diagnose(s, node, deploys, builds)
   const k = kindOf(s)
   const go = (t: PanelTab) => navigate(servicePath(project, env, name, t), { replace: true, keepScroll: true })
@@ -163,7 +163,7 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
         {tab === 'metrics' && <ServiceMetricsTab s={s} />}
         {tab === 'diagnosis' && <DiagnosisTab s={s} start={diagnoseStart} onStarted={() => setDiagnoseStart(null)} />}
         {tab === 'database' && s.database && <DatabaseTab s={s} onChanged={res.reload} />}
-        {tab === 'settings' && <ServiceSettings s={s} nodeName={node?.hostname} onDelete={!deploy ? undefined : () => setAction({
+        {tab === 'settings' && <ServiceSettings s={s} nodeName={node?.hostname} nodes={nodes} canScale={deploy} onScaled={res.reload} onDelete={!deploy ? undefined : () => setAction({
           title: `Delete ${s.name}?`,
           body: <>Its containers stop and it is removed from {env}. Its volumes stay on the server. Services that refer to it must stop first.</>,
           confirm: `Delete ${s.name}`,
@@ -644,7 +644,66 @@ function Webhook({ s }: { s: Service }) {
   )
 }
 
-function ServiceSettings({ s, nodeName, onDelete }: { s: Service; nodeName?: string; onDelete?: () => void }) {
+const replicaState = (r: ReplicaStatus): [Tone, string] => {
+  const st = r.status
+  if (!r.node_id) return ['idle', 'Waiting']
+  if (!st) return ['idle', 'Unknown']
+  if (st.state === 'running') return ['ok', 'Running']
+  if (st.state === 'failed') return ['bad', 'Failed']
+  if (st.state === 'stopped') return ['warn', 'Stopped']
+  return ['busy', st.state === 'starting' ? 'Starting' : 'Updating']
+}
+
+// ReplicasEditor sets how many copies of a service run.
+function ReplicasEditor({ s, canScale, onScaled }: { s: Service; canScale: boolean; onScaled: () => void }) {
+  const [value, setValue] = useState(String(s.replicas))
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const n = Number(value)
+  const valid = Number.isInteger(n) && n >= 1 && n <= 20
+  // Only raising above one is blocked: a service that already has several may come down.
+  const blocked = s.database ? 'A database runs as one container.'
+    : s.spec.volumes?.length && s.replicas <= 1 ? 'Replicas cannot share volumes: keep the data in a database or S3.' : ''
+  const save = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      await api.scaleService(s.project, s.environment, s.name, n)
+      onScaled()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="rounded-xl border border-line px-4 py-3 text-sm">
+      <div className="flex items-center justify-between gap-4">
+        <span className="text-zinc-500">Replicas</span>
+        {canScale ? (
+          <span className="flex items-center gap-2">
+            <Input type="number" min={1} max={20} value={value} disabled={!!blocked || busy} aria-label="Replicas"
+              onChange={(e) => setValue(e.target.value)} className="w-20" />
+            <Button size="sm" onClick={save} disabled={!!blocked || busy || !valid || n === s.replicas}>{busy ? 'Saving…' : 'Save'}</Button>
+          </span>
+        ) : <span className="text-zinc-200">{s.replicas}</span>}
+      </div>
+      <div className="mt-2 text-xs text-zinc-500">
+        {blocked ? <span className="text-amber-300">{blocked}</span> : 'Each replica runs on its own server while there are enough. A deploy reaches them one at a time.'}
+      </div>
+      {error && <div className="mt-2"><ErrorNote>{error}</ErrorNote></div>}
+    </div>
+  )
+}
+
+function ServiceSettings({ s, nodeName, nodes, canScale, onScaled, onDelete }: {
+  s: Service
+  nodeName?: string
+  nodes: Node[]
+  canScale: boolean
+  onScaled: () => void
+  onDelete?: () => void
+}) {
   const row = (k: string, v: ReactNode) => (
     <div key={k} className="grid grid-cols-[9rem_1fr] gap-4 border-b border-line px-4 py-2.5 text-sm last:border-b-0">
       <dt className="text-zinc-500">{k}</dt>
@@ -653,6 +712,9 @@ function ServiceSettings({ s, nodeName, onDelete }: { s: Service; nodeName?: str
   )
   const mono = (v: ReactNode) => <span className="break-all font-mono text-xs">{v}</span>
   const host = privateHost(s)
+  const hostname = (id?: string) => (id ? nodes.find((n) => n.id === id)?.hostname ?? id : undefined)
+  const replicas = s.replica_status ?? []
+  const servers = [...new Set(replicas.map((r) => hostname(r.node_id)).filter((h): h is string => !!h))]
   return (
     <div className="space-y-6 p-6">
       <Section title="Source">
@@ -685,11 +747,37 @@ function ServiceSettings({ s, nodeName, onDelete }: { s: Service; nodeName?: str
       <Section title="Deploy">
         <dl className="overflow-hidden rounded-xl border border-line">
           {row('Health check', s.spec.health?.path ? mono(`GET ${s.spec.health.path}${s.spec.health.port ? ` on :${s.spec.health.port}` : ''}`) : 'TCP connect')}
-          {row('Server', s.node_id ? <span>{nodeName ?? s.node_id}{s.pinned_node && <span className="text-zinc-500"> (pinned)</span>}</span> : '—')}
+          {row('Server', s.replicas > 1 && servers.length ? <span>{servers.join(', ')}</span> : s.node_id ? <span>{nodeName ?? s.node_id}{s.pinned_node && <span className="text-zinc-500"> (pinned)</span>}</span> : '—')}
           {s.status?.container_id ? row('Container', mono(s.status.container_id.slice(0, 12))) : null}
           {s.spec.memory_bytes ? row('Memory', `${Math.round(s.spec.memory_bytes / (1 << 20))} MiB`) : null}
           {s.spec.cpu_millis ? row('CPU', `${s.spec.cpu_millis / 1000} cores`) : null}
         </dl>
+      </Section>
+      <Section title="Replicas" hint="copies on different servers">
+        <ReplicasEditor s={s} canScale={canScale} onScaled={onScaled} />
+        {replicas.length > 1 && (
+          <ul className="mt-3 overflow-hidden rounded-xl border border-line text-sm">
+            {replicas.map((r) => {
+              const host = hostname(r.node_id)
+              const [tone, label] = replicaState(r)
+              return (
+                <li key={r.ordinal} className="flex items-center justify-between gap-4 border-b border-line px-4 py-2.5 last:border-b-0">
+                  <span className="min-w-0 truncate"><span className="text-zinc-200">Replica {r.ordinal}</span>{' '}
+                    {host ? <span className="font-mono text-xs text-zinc-400">{host}</span> : <span className="text-zinc-500">waiting for a server</span>}</span>
+                  <span className="flex min-w-0 items-center gap-2 text-xs">
+                    {r.status?.message && <span className="truncate text-zinc-500">{r.status.message}</span>}
+                    <Pill tone={tone}>{label}</Pill>
+                  </span>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+        {s.replicas > 1 && s.domains.length > 0 && servers.length > 0 && (
+          <div className="mt-3 rounded-xl border border-line bg-raised px-4 py-3 text-xs text-zinc-400">
+            Point the DNS of {s.domains.map((d) => d.host).join(', ')} at each of these servers: {servers.join(', ')}
+          </div>
+        )}
       </Section>
       {s.spec.volumes?.length ? (
         <Section title="Volumes">

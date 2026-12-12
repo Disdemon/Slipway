@@ -475,6 +475,17 @@ message Route {
   string workload = 2;
   // Container port the workload listens on.
   uint32 port = 3;
+  // For a service with replicas, the other places it is served: its other
+  // workloads on this node, which listen on port too, and host:port of its
+  // replicas on other nodes, reached over the mesh. The proxy balances
+  // requests across all of them. See docs/adr/0034-replicas.md.
+  repeated string local_workloads = 4;
+  repeated string remote_upstreams = 5;
+  // The edge proxies of the other nodes that serve the domain, by their
+  // address on the environment's mesh network. DNS may send the
+  // certificate authority to any of them, so an ACME HTTP challenge this
+  // node's proxy cannot answer is passed on to them.
+  repeated string acme_peers = 6;
 }
 
 // ProxySettings are cluster-wide settings for the edge proxy.
@@ -519,6 +530,11 @@ message Workload {
   // For an image Slipway built on another server: the registry to pull it
   // from, host:port, as <image_source>/<repository>:<tag>.
   string image_source = 15;
+  // Keep a running container of an older spec rather than roll this one out
+  // yet: slipd rolls a deploy out to a service's replicas one at a time. A
+  // workload with nothing running starts anyway. Not part of the spec. See
+  // docs/adr/0034-replicas.md.
+  bool hold = 16;
 }
 
 message HealthCheck {

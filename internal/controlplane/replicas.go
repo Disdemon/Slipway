@@ -1,0 +1,231 @@
+package controlplane
+
+import (
+	"context"
+	"net"
+	"slices"
+	"strconv"
+	"time"
+
+	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
+	"github.com/Disdemon/Slipway/internal/state"
+)
+
+// Replicas: copies of a stateless service on several servers. Every server
+// that runs one serves the service's domains and balances requests across
+// all of them over the mesh; a deploy reaches them one at a time; and the
+// replicas of a server offline for ReplicaFailover start elsewhere. See
+// docs/adr/0034-replicas.md.
+
+const (
+	// ReplicaInterval is how often slipd checks where replicas run.
+	ReplicaInterval = 15 * time.Second
+	// ReplicaFailover is how long a server is offline before its replicas
+	// start on other servers.
+	ReplicaFailover = 2 * time.Minute
+)
+
+// ReplicaStatus is one replica of a service and what its node last
+// reported about it.
+type ReplicaStatus struct {
+	Ordinal  int    `json:"ordinal"`
+	NodeID   string `json:"node_id,omitempty"`
+	Workload string `json:"workload"`
+	// Status is nil while the replica is unplaced or not reported yet.
+	Status *WorkloadStatus `json:"status,omitempty"`
+}
+
+// ScaleService sets how many replicas a service runs.
+func (cp *ControlPlane) ScaleService(ctx context.Context, project, env, name string, replicas int) (ServiceView, error) {
+	svc, change, err := cp.store.ScaleService(ctx, project, env, name, replicas, cp.now())
+	if err != nil {
+		return ServiceView{}, storeErr(err)
+	}
+	cp.changed(svc, change)
+	cp.log.Info("service scaled", "service", svc.Label(), "replicas", svc.Replicas, "nodes", nodesOfReplicas(svc))
+	return cp.view(svc, cp.reports.workloads(svc.NodeID)), nil
+}
+
+func nodesOfReplicas(svc state.Service) []string {
+	var out []string
+	for _, r := range svc.Placements() {
+		out = append(out, r.NodeID)
+	}
+	return out
+}
+
+// replicaStatuses lists a replicated service's replicas with their status.
+func (cp *ControlPlane) replicaStatuses(svc state.Service) []ReplicaStatus {
+	var out []ReplicaStatus
+	for _, r := range svc.Placements() {
+		rs := ReplicaStatus{Ordinal: r.Ordinal, NodeID: r.NodeID}
+		rep := svc.AsReplica(r.Ordinal, r.NodeID)
+		w := rep.Workload()
+		rs.Workload = w.Name
+		if r.NodeID != "" {
+			if st, ok := cp.reports.workloads(r.NodeID)[w.Name]; ok {
+				rs.Status = &WorkloadStatus{
+					State:       stateName(st.GetState()),
+					ContainerID: st.GetContainerId(),
+					Message:     st.GetMessage(),
+					Current:     st.GetSpecHash() == w.Hash(),
+				}
+			}
+		}
+		out = append(out, rs)
+	}
+	return out
+}
+
+// replicaState fills in a node's desired state for the replicated services
+// on it: the replicas on other nodes its proxy also sends their domains'
+// requests to, and which of its replicas wait their turn in a deploy.
+func (cp *ControlPlane) replicaState(doc *agentv1.DesiredState, services []state.Service) {
+	byWorkload := map[string]state.Service{}
+	for _, svc := range services {
+		if svc.Replicas > 1 {
+			byWorkload[svc.WorkloadName()] = svc
+		}
+	}
+	if len(byWorkload) == 0 {
+		return
+	}
+	for _, w := range doc.Workloads {
+		if svc, ok := byWorkload[w.GetName()]; ok {
+			w.Hold = cp.holdReplica(svc)
+		}
+	}
+	for _, r := range doc.Routes {
+		svc, ok := byWorkload[r.GetWorkload()]
+		if !ok {
+			continue
+		}
+		port := strconv.FormatUint(uint64(r.GetPort()), 10)
+		for _, p := range svc.Placements() {
+			if p.NodeID == "" || p.NodeID == doc.GetNodeId() {
+				continue
+			}
+			name := svc.AsReplica(p.Ordinal, p.NodeID).WorkloadName()
+			if a := cp.reports.workloads(p.NodeID)[name].GetAddress(); a != "" {
+				r.RemoteUpstreams = append(r.RemoteUpstreams, net.JoinHostPort(a, port))
+			}
+		}
+	}
+}
+
+// holdReplica reports whether a replica waits for the replicas before it to
+// run the service's pending deploy. Replicas on servers that are not
+// connected do not hold up the others.
+func (cp *ControlPlane) holdReplica(svc state.Service) bool {
+	if svc.Deploy.Status != state.DeployPending {
+		return false
+	}
+	me := max(svc.Replica, 1)
+	for _, p := range svc.Placements() {
+		if p.Ordinal >= me {
+			break
+		}
+		if p.NodeID == "" || !cp.connected(p.NodeID) {
+			continue
+		}
+		if !cp.replicaCurrent(svc, p) {
+			return true
+		}
+	}
+	return false
+}
+
+func (cp *ControlPlane) connected(nodeID string) bool {
+	ok, _ := cp.hub.status(nodeID)
+	return ok
+}
+
+// replicaCurrent reports whether a replica runs the service's spec.
+func (cp *ControlPlane) replicaCurrent(svc state.Service, p state.ReplicaNode) bool {
+	w := svc.AsReplica(p.Ordinal, p.NodeID).Workload()
+	st := cp.reports.workloads(p.NodeID)[w.Name]
+	return st.GetSpecHash() == w.Hash() && st.GetState() == agentv1.WorkloadState_WORKLOAD_STATE_RUNNING
+}
+
+// deployOutcome works out a pending deploy from what every replica's node
+// reported: it fails as soon as one replica fails it, and succeeds once
+// every replica on a connected node runs it. done is false while it goes on.
+func (cp *ControlPlane) deployOutcome(svc state.Service) (status state.DeployStatus, message string, done bool) {
+	running := 0
+	for _, p := range svc.Placements() {
+		if p.NodeID == "" {
+			continue
+		}
+		w := svc.AsReplica(p.Ordinal, p.NodeID).Workload()
+		st, reported := cp.reports.workloads(p.NodeID)[w.Name]
+		hash := w.Hash()
+		switch {
+		case reported && st.GetFailedSpecHash() == hash && st.GetFailedDeploy() == uint64(svc.Deploy.Number):
+			return state.DeployFailed, st.GetFailedMessage(), true
+		case reported && st.GetSpecHash() == hash && st.GetState() == agentv1.WorkloadState_WORKLOAD_STATE_RUNNING:
+			running++
+		case svc.Replicas > 1 && !cp.connected(p.NodeID):
+			// An offline server's replica catches up when it is back.
+		default:
+			return "", "", false
+		}
+	}
+	if running == 0 {
+		return "", "", false
+	}
+	return state.DeploySucceeded, "", true
+}
+
+// releaseReplicas tells the nodes of a replicated service's other replicas
+// that one of its replicas on nodeID changed, so the next replica's turn in
+// a deploy can start.
+func (cp *ControlPlane) releaseReplicas(ctx context.Context, nodeID string, svc state.Service) {
+	for _, p := range svc.Placements() {
+		if p.NodeID == "" || p.NodeID == nodeID {
+			continue
+		}
+		if _, err := cp.UpdateDesiredState(ctx, p.NodeID); err != nil {
+			cp.log.Warn("tell a replica's node", "service", svc.Label(), "node_id", p.NodeID, "err", err)
+		}
+	}
+}
+
+// sweepReplicas starts the replicas of servers offline for ReplicaFailover
+// on other servers, and spreads replicas that share a server onto servers
+// that run none of them.
+func (cp *ControlPlane) sweepReplicas(ctx context.Context) {
+	nodes, err := cp.store.ListNodes(ctx)
+	if err != nil {
+		cp.log.Warn("replicas: list servers", "err", err)
+		return
+	}
+	now := cp.now()
+	var avoid []string
+	for _, n := range nodes {
+		connected, seen := cp.hub.status(n.ID)
+		if connected {
+			continue
+		}
+		since := cp.started
+		if seen != nil && seen.After(since) {
+			since = *seen
+		}
+		if now.Sub(since) >= ReplicaFailover {
+			avoid = append(avoid, n.ID)
+		}
+	}
+	slices.Sort(avoid)
+	change, moves, err := cp.store.SpreadReplicas(ctx, avoid)
+	if err != nil {
+		cp.log.Warn("replicas: spread", "err", err)
+		return
+	}
+	for _, m := range moves {
+		cp.log.Info("replica moved", "service", m.Service, "replica", m.Replica, "from", m.From, "to", m.To,
+			"offline", slices.Contains(avoid, m.From))
+	}
+	if len(moves) > 0 {
+		cp.notify(change)
+		cp.events.Publish(Event{Kind: EventService})
+	}
+}

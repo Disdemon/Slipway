@@ -62,6 +62,9 @@ type Service struct {
 	CPUs    float64  `toml:"cpus"`
 	Node    string   `toml:"node"`
 	Health  *Health  `toml:"health"`
+	// Replicas is how many copies of the service run, each on its own
+	// server while there are enough; 1 when not set.
+	Replicas int `toml:"replicas"`
 }
 
 // Git is a repository to build from.
@@ -176,6 +179,12 @@ func Load(content []byte) (*File, error) {
 		}
 		if s.CPUs < 0 {
 			bad(label, "cpus must be more than 0")
+		}
+		if s.Replicas < 0 || s.Replicas > state.MaxReplicas {
+			bad(label, "replicas is from 1 to %d", state.MaxReplicas)
+		}
+		if s.Replicas > 1 && len(s.Volumes) > 0 {
+			bad(label, "a service with volumes runs one replica: replicas cannot share them")
 		}
 		if s.Health != nil {
 			if _, err := health(s.Health); err != nil {

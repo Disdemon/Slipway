@@ -3171,7 +3171,18 @@ type Route struct {
 	// Name of the workload that serves it.
 	Workload string `protobuf:"bytes,2,opt,name=workload,proto3" json:"workload,omitempty"`
 	// Container port the workload listens on.
-	Port          uint32 `protobuf:"varint,3,opt,name=port,proto3" json:"port,omitempty"`
+	Port uint32 `protobuf:"varint,3,opt,name=port,proto3" json:"port,omitempty"`
+	// For a service with replicas, the other places it is served: its other
+	// workloads on this node, which listen on port too, and host:port of its
+	// replicas on other nodes, reached over the mesh. The proxy balances
+	// requests across all of them. See docs/adr/0034-replicas.md.
+	LocalWorkloads  []string `protobuf:"bytes,4,rep,name=local_workloads,json=localWorkloads,proto3" json:"local_workloads,omitempty"`
+	RemoteUpstreams []string `protobuf:"bytes,5,rep,name=remote_upstreams,json=remoteUpstreams,proto3" json:"remote_upstreams,omitempty"`
+	// The edge proxies of the other nodes that serve the domain, by their
+	// address on the environment's mesh network. DNS may send the
+	// certificate authority to any of them, so an ACME HTTP challenge this
+	// node's proxy cannot answer is passed on to them.
+	AcmePeers     []string `protobuf:"bytes,6,rep,name=acme_peers,json=acmePeers,proto3" json:"acme_peers,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3225,6 +3236,27 @@ func (x *Route) GetPort() uint32 {
 		return x.Port
 	}
 	return 0
+}
+
+func (x *Route) GetLocalWorkloads() []string {
+	if x != nil {
+		return x.LocalWorkloads
+	}
+	return nil
+}
+
+func (x *Route) GetRemoteUpstreams() []string {
+	if x != nil {
+		return x.RemoteUpstreams
+	}
+	return nil
+}
+
+func (x *Route) GetAcmePeers() []string {
+	if x != nil {
+		return x.AcmePeers
+	}
+	return nil
 }
 
 // ProxySettings are cluster-wide settings for the edge proxy.
@@ -3309,7 +3341,12 @@ type Workload struct {
 	Network string `protobuf:"bytes,14,opt,name=network,proto3" json:"network,omitempty"`
 	// For an image Slipway built on another server: the registry to pull it
 	// from, host:port, as <image_source>/<repository>:<tag>.
-	ImageSource   string `protobuf:"bytes,15,opt,name=image_source,json=imageSource,proto3" json:"image_source,omitempty"`
+	ImageSource string `protobuf:"bytes,15,opt,name=image_source,json=imageSource,proto3" json:"image_source,omitempty"`
+	// Keep a running container of an older spec rather than roll this one out
+	// yet: slipd rolls a deploy out to a service's replicas one at a time. A
+	// workload with nothing running starts anyway. Not part of the spec. See
+	// docs/adr/0034-replicas.md.
+	Hold          bool `protobuf:"varint,16,opt,name=hold,proto3" json:"hold,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3447,6 +3484,13 @@ func (x *Workload) GetImageSource() string {
 		return x.ImageSource
 	}
 	return ""
+}
+
+func (x *Workload) GetHold() bool {
+	if x != nil {
+		return x.Hold
+	}
+	return false
 }
 
 type HealthCheck struct {
@@ -4802,14 +4846,18 @@ const file_slipway_agent_v1_agent_proto_rawDesc = "" +
 	"\acontext\x18\x06 \x01(\tR\acontext\x12\x14\n" +
 	"\x05image\x18\a \x01(\tR\x05image\x12\x18\n" +
 	"\aprivate\x18\b \x01(\bR\aprivate\x12\x18\n" +
-	"\abuilder\x18\t \x01(\tR\abuilder\"O\n" +
+	"\abuilder\x18\t \x01(\tR\abuilder\"\xc2\x01\n" +
 	"\x05Route\x12\x16\n" +
 	"\x06domain\x18\x01 \x01(\tR\x06domain\x12\x1a\n" +
 	"\bworkload\x18\x02 \x01(\tR\bworkload\x12\x12\n" +
-	"\x04port\x18\x03 \x01(\rR\x04port\".\n" +
+	"\x04port\x18\x03 \x01(\rR\x04port\x12'\n" +
+	"\x0flocal_workloads\x18\x04 \x03(\tR\x0elocalWorkloads\x12)\n" +
+	"\x10remote_upstreams\x18\x05 \x03(\tR\x0fremoteUpstreams\x12\x1d\n" +
+	"\n" +
+	"acme_peers\x18\x06 \x03(\tR\tacmePeers\".\n" +
 	"\rProxySettings\x12\x1d\n" +
 	"\n" +
-	"acme_email\x18\x01 \x01(\tR\tacmeEmail\"\xd4\x04\n" +
+	"acme_email\x18\x01 \x01(\tR\tacmeEmail\"\xe8\x04\n" +
 	"\bWorkload\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
 	"\x05image\x18\x02 \x01(\tR\x05image\x12\x18\n" +
@@ -4827,7 +4875,8 @@ const file_slipway_agent_v1_agent_proto_rawDesc = "" +
 	"\aservice\x18\f \x01(\tR\aservice\x12\x16\n" +
 	"\x06domain\x18\r \x01(\tR\x06domain\x12\x18\n" +
 	"\anetwork\x18\x0e \x01(\tR\anetwork\x12!\n" +
-	"\fimage_source\x18\x0f \x01(\tR\vimageSource\x1a6\n" +
+	"\fimage_source\x18\x0f \x01(\tR\vimageSource\x12\x12\n" +
+	"\x04hold\x18\x10 \x01(\bR\x04hold\x1a6\n" +
 	"\bEnvEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"^\n" +

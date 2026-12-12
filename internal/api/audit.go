@@ -60,6 +60,7 @@ var auditActions = map[string]string{
 	"DELETE /api/v1/projects/{project}/services/{name}":                        "service.delete",
 	"PUT /api/v1/projects/{project}/services/{name}/env":                       "service.env.set",
 	"POST /api/v1/projects/{project}/services/{name}/redeploy":                 "service.redeploy",
+	"PUT /api/v1/projects/{project}/services/{name}/replicas":                  "service.scale",
 	"POST /api/v1/projects/{project}/services/{name}/rollback":                 "service.rollback",
 	"POST /api/v1/projects/{project}/services/{name}/builds":                   "service.build",
 	"GET /api/v1/projects/{project}/services/{name}/webhook":                   "service.webhook.view",

@@ -99,6 +99,22 @@ func TestDNSAnswers(t *testing.T) {
 	}
 }
 
+func TestDNSAnswersEveryReplica(t *testing.T) {
+	d := &DNS{Log: slog.New(slog.DiscardHandler)}
+	d.Update(&agentv1.Mesh{Networks: []*agentv1.MeshNetwork{{Subnet: "10.240.0.64/26", Domain: "shop.internal", Records: []*agentv1.MeshRecord{
+		{Name: "web", Address: "10.240.16.66"}, {Name: "web", Address: "10.240.32.66"}, {Name: "web", Address: "10.240.16.66"},
+	}}}})
+	resp, _ := d.answer(query(t, "web.shop.internal.", dnsmessage.TypeA), netip.MustParseAddr("10.240.0.70"))
+	_, answers := parse(t, resp)
+	var got []string
+	for _, a := range answers {
+		got = append(got, netip.AddrFrom4(a.Body.(*dnsmessage.AResource).A).String())
+	}
+	if !slices.Equal(got, []string{"10.240.16.66", "10.240.32.66"}) {
+		t.Fatalf("answers %v", got)
+	}
+}
+
 func TestDNSForwards(t *testing.T) {
 	// A stand-in upstream that answers everything with 192.0.2.1.
 	up, err := net.ListenPacket("udp4", "127.0.0.1:0")
@@ -114,7 +130,7 @@ func TestDNSForwards(t *testing.T) {
 				return
 			}
 			a := netip.MustParseAddr("192.0.2.1")
-			_, _ = up.WriteTo(reply(buf[:n], dnsmessage.RCodeSuccess, &a), from)
+			_, _ = up.WriteTo(reply(buf[:n], dnsmessage.RCodeSuccess, []netip.Addr{a}), from)
 		}
 	}()
 	d := testDNS()

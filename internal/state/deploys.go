@@ -163,7 +163,8 @@ func (s *PostgresStore) Rollback(ctx context.Context, project, env, name string,
 
 // PendingDeploys implements Store.
 func (s *PostgresStore) PendingDeploys(ctx context.Context, nodeID string) ([]Service, error) {
-	return s.listServices(ctx, s.pool, "s.node_id = $1 AND dl.status = 'pending'", nodeID)
+	return s.listServices(ctx, s.pool,
+		"s.id IN (SELECT service_id FROM placements WHERE node_id = $1) AND dl.status = 'pending'", nodeID)
 }
 
 // FinishDeploy implements Store.

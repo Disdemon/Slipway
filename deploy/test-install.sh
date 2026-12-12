@@ -90,7 +90,7 @@ echo "SLIP_AGENT_MESH_ENDPOINT=172.17.0.1:51820" >>/etc/slipway/slip-agent.env
 systemctl restart slip-agent
 docker run -d --privileged --name node2 --hostname node2 -v "$dist:/dist:ro" docker:dind >/dev/null
 retry 60 "node2's Docker never started" docker exec node2 docker info
-docker exec node2 apk add --no-cache iproute2 >/dev/null || fail "install iproute2 on node2"
+docker exec node2 apk add --no-cache iproute2 util-linux-misc >/dev/null || fail "install iproute2 and nsenter on node2"
 token="$(api POST /api/v1/join-tokens '{}' | jq -r .token)"
 docker exec node2 /dist/slip-agent-linux-amd64 join --server 172.17.0.1:7443 --token "$token" \
 	--data-dir /var/lib/slip-agent >/dev/null || fail "node2 did not join"
@@ -128,6 +128,43 @@ fetch default-web slipway-default "$db_ip" && fail "default/web reached shop's d
 fetch default-web slipway-default "$app_ip" && fail "default/web reached shop's app on this server at $app_ip"
 fetch default-web slipway-default db.shop.internal && fail "default/web resolved db.shop.internal"
 inside default-web slipway-default wget -q -T 5 -O /dev/null https://example.com/ || fail "default/web cannot reach the internet"
+
+echo "--- a service with a replica on each server"
+api PUT /api/v1/projects/shop/services/echo '{"image":"traefik/whoami:v1.10","domains":[{"host":"echo.localhost","port":80}]}' >/dev/null ||
+	fail "deploy shop/echo"
+api PUT /api/v1/projects/shop/services/echo/replicas '{"replicas":2}' >/dev/null || fail "scale shop/echo to 2"
+echo_running() {
+	api GET /api/v1/projects/shop/services/echo |
+		jq -e '[.replica_status[] | select(.status.state == "running" and .status.current)] | length == 2' >/dev/null
+}
+retry 120 "shop/echo never ran two replicas" echo_running
+api GET /api/v1/projects/shop/services/echo | jq -e '[.replica_status[].node_id] | unique | length == 2' >/dev/null ||
+	fail "both replicas of shop/echo are on one server"
+node2_ip="$(docker inspect -f '{{.NetworkSettings.IPAddress}}' node2)"
+# backends IP: the containers that answer echo.localhost through the proxy at IP.
+backends() {
+	for _ in 1 2 3 4 5 6 7 8; do
+		curl -fsS -k --max-time 5 --resolve "echo.localhost:443:$1" https://echo.localhost/ | sed -n 's/^Hostname: //p'
+	done | sort -u | wc -l
+}
+both() { [ "$(backends "$1")" = 2 ]; }
+retry 60 "this server's proxy does not share echo.localhost between both replicas" both 127.0.0.1
+retry 60 "node2's proxy does not share echo.localhost between both replicas" both "$node2_ip"
+
+# A deploy reaches both, one at a time.
+api PUT /api/v1/projects/shop/services/echo '{"image":"traefik/whoami:v1.10","env":{"WHOAMI_NAME":"v2"},"domains":[{"host":"echo.localhost","port":80}]}' >/dev/null ||
+	fail "deploy shop/echo again"
+echo_deployed() { api GET /api/v1/projects/shop/services/echo | jq -e '.deploy.number == 2 and .deploy.status == "succeeded"' >/dev/null; }
+retry 120 "the second deploy of shop/echo never succeeded" echo_deployed
+retry 60 "shop/echo's replicas are not both on the new deploy" echo_running
+
+api PUT /api/v1/projects/shop/services/echo/replicas '{"replicas":1}' >/dev/null || fail "scale shop/echo to 1"
+no_second() {
+	[ -z "$(docker ps -aq --filter label=slipway.workload=shop-echo-r2)" ] &&
+		[ -z "$(docker exec node2 docker ps -aq --filter label=slipway.workload=shop-echo-r2)" ]
+}
+retry 60 "the second replica of shop/echo was not removed" no_second
+api DELETE /api/v1/projects/shop/services/echo >/dev/null || fail "remove shop/echo"
 
 echo "--- a MongoDB replica set on the mesh"
 api PUT /api/v1/projects/shop/services/docs "{\"database\":{\"engine\":\"mongodb\"},\"pinned_node\":\"$node1\"}" >/dev/null ||

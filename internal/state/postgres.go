@@ -230,7 +230,7 @@ func (s *PostgresStore) NodeServices(ctx context.Context, id string) (Node, []Se
 		if err != nil {
 			return err
 		}
-		services, err = s.listServices(ctx, tx, "s.node_id = $1", id)
+		services, err = s.placedOn(ctx, tx, id)
 		return err
 	})
 	return node, services, err
@@ -360,7 +360,9 @@ const serviceSelect = `SELECT s.id, p.name, e.name, s.name, s.spec, coalesce(s.p
 	coalesce(bl.number, 0), coalesce(bl.status, ''), coalesce(bl.commit, ''), coalesce(bl.message, ''),
 	EXISTS (SELECT 1 FROM previews pv WHERE pv.environment_id = s.environment_id),
 	s.secrets, s.resolved_env, s.database, coalesce((SELECT name FROM stacks WHERE id = s.stack_id), ''),
-	s.project_id
+	s.project_id, s.replicas,
+	coalesce((SELECT jsonb_agg(jsonb_build_object('ordinal', r.ordinal, 'node_id', coalesce(r.node_id, '')) ORDER BY r.ordinal)
+	          FROM service_replicas r WHERE r.service_id = s.id), '[]'::jsonb)
 	FROM services s JOIN environments e ON e.id = s.environment_id JOIN projects p ON p.id = s.project_id
 	LEFT JOIN LATERAL (SELECT number, status, message, rollback_of, automatic FROM deploys
 	                   WHERE service_id = s.id ORDER BY number DESC LIMIT 1) dl ON true
@@ -372,14 +374,14 @@ const whereService = " WHERE p.name = $1 AND e.name = $2 AND s.name = $3"
 
 func (s *PostgresStore) scanService(row pgx.Row) (Service, error) {
 	var svc Service
-	var spec, domains, git, secrets, resolved, database []byte
+	var spec, domains, git, secrets, resolved, database, replicas []byte
 	var status, buildStatus string
 	err := row.Scan(&svc.ID, &svc.Project, &svc.Environment, &svc.Name, &spec, &svc.PinnedNode,
 		&svc.NodeID, &svc.WasPlaced, &svc.CreatedAt, &svc.UpdatedAt, &domains,
 		&svc.Deploy.Number, &status, &svc.Deploy.Message, &svc.Deploy.RollbackOf, &svc.Deploy.Automatic,
 		&git, &svc.GitTokenSet,
 		&svc.Build.Number, &buildStatus, &svc.Build.Commit, &svc.Build.Message, &svc.Preview,
-		&secrets, &resolved, &database, &svc.Stack, &svc.projectID)
+		&secrets, &resolved, &database, &svc.Stack, &svc.projectID, &svc.Replicas, &replicas)
 	svc.Deploy.Status = DeployStatus(status)
 	svc.Build.Status = BuildStatus(buildStatus)
 	if err != nil {
@@ -402,6 +404,12 @@ func (s *PostgresStore) scanService(row pgx.Row) (Service, error) {
 	}
 	if err := json.Unmarshal(domains, &svc.Domains); err != nil {
 		return Service{}, fmt.Errorf("service %s domains: %w", svc.ID, err)
+	}
+	if err := json.Unmarshal(replicas, &svc.ReplicaNodes); err != nil {
+		return Service{}, fmt.Errorf("service %s replicas: %w", svc.ID, err)
+	}
+	if len(svc.ReplicaNodes) == 0 {
+		svc.ReplicaNodes = nil
 	}
 	scope := projectScope(svc.projectID)
 	if err := s.keys.openJSON(scope, labelSecrets, secrets, &svc.Secrets); err != nil {
@@ -630,7 +638,7 @@ func (s *PostgresStore) putServiceTx(ctx context.Context, tx pgx.Tx, project, en
 
 	svc = existing
 	if !found {
-		svc = Service{ID: newID("svc"), Project: project, Environment: env, Name: spec.Name, CreatedAt: now}
+		svc = Service{ID: newID("svc"), Project: project, Environment: env, Name: spec.Name, CreatedAt: now, Replicas: 1}
 	}
 	// A database stays one; Slipway keeps its image, volume and variables
 	// right, and makes its passwords when it is new.
@@ -722,12 +730,28 @@ func (s *PostgresStore) putServiceTx(ctx context.Context, tx pgx.Tx, project, en
 	if err := checkWorkload(svc).Validate(); err != nil {
 		return svc, change, kindError(ErrInvalid, err)
 	}
+	if svc.Replicas > 1 {
+		probe := svc
+		probe.Spec, probe.Database = spec, settings.database
+		if err := replicable(probe); err != nil {
+			return svc, change, kindError(ErrInvalid, fmt.Errorf("%w; or scale it to 1 replica first", err))
+		}
+	}
 	if unchanged && svc.NodeID != "" {
 		return svc, change, nil // nothing to do
 	}
 	svc.UpdatedAt = now
 	if err := s.checkNamesFree(ctx, tx, e.id, svc); err != nil {
 		return svc, change, err
+	}
+	if !found {
+		var taken bool
+		if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM placements WHERE workload = $1)", svc.WorkloadName()).Scan(&taken); err != nil {
+			return svc, change, err
+		}
+		if taken {
+			return svc, change, kindError(ErrConflict, fmt.Errorf("a replica of another service already runs as %s; rename the service or the environment", svc.WorkloadName()))
+		}
 	}
 
 	oldNode := svc.NodeID
@@ -790,6 +814,14 @@ func (s *PostgresStore) putServiceTx(ctx context.Context, tx pgx.Tx, project, en
 		if n != "" && !slices.Contains(change.Nodes, n) {
 			change.Nodes = append(change.Nodes, n)
 		}
+	}
+	// Its other replicas: a changed spec may no longer fit where they are.
+	nodes, err := s.placeReplicas(ctx, tx, svc, nil)
+	if err != nil {
+		return svc, change, err
+	}
+	for _, n := range append(nodes, nodesOf(svc.Placements()[1:])...) {
+		change.Nodes = appendNode(change.Nodes, n)
 	}
 	// Services that refer to it get its new values, as deploys of their own.
 	for _, o := range others {
@@ -908,8 +940,8 @@ func (s *PostgresStore) DeleteService(ctx context.Context, project, env, name st
 		if _, err := tx.Exec(ctx, "DELETE FROM services WHERE id = $1", svc.ID); err != nil {
 			return err
 		}
-		if svc.NodeID != "" {
-			change.Nodes = []string{svc.NodeID}
+		for _, r := range svc.Placements() {
+			change.Nodes = appendNode(change.Nodes, r.NodeID)
 		}
 		return bumpNodes(ctx, tx, change.Nodes)
 	})
@@ -922,21 +954,14 @@ func (s *PostgresStore) DeleteService(ctx context.Context, project, env, name st
 // false, with no error, when the service should wait unplaced: there are no
 // nodes yet, or its data is on a node that is gone.
 func (s *PostgresStore) chooseNode(ctx context.Context, tx pgx.Tx, svc Service) (nodeID string, placed bool, err error) {
-	rows, err := tx.Query(ctx,
-		`SELECT n.id, n.builder FROM nodes n LEFT JOIN services s ON s.node_id = n.id AND s.id <> $1
-		 GROUP BY n.id, n.enrolled_at ORDER BY count(s.id), n.enrolled_at, n.id`, svc.ID)
-	if err != nil {
-		return "", false, err
-	}
-	type nodeRow struct {
-		id      string
-		builder bool
-	}
-	all, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (nodeRow, error) {
-		var n nodeRow
-		err := row.Scan(&n.id, &n.builder)
-		return n, err
-	})
+	return s.chooseNodeAvoiding(ctx, tx, svc, nil)
+}
+
+// chooseNodeAvoiding is chooseNode, keeping the service off the avoided
+// nodes unless it is pinned to one, and off nodes that run its other
+// replicas when it can.
+func (s *PostgresStore) chooseNodeAvoiding(ctx context.Context, tx pgx.Tx, svc Service, avoid []string) (nodeID string, placed bool, err error) {
+	all, err := nodesByLoad(ctx, tx, svc.ID)
 	if err != nil {
 		return "", false, err
 	}
@@ -970,14 +995,23 @@ func (s *PostgresStore) chooseNode(ctx context.Context, tx pgx.Tx, svc Service) 
 		}
 		candidates = []string{svc.NodeID}
 	default:
-		if svc.NodeID != "" && slices.Contains(byLoad, svc.NodeID) {
+		if svc.NodeID != "" && slices.Contains(byLoad, svc.NodeID) && !slices.Contains(avoid, svc.NodeID) {
 			candidates = append(candidates, svc.NodeID)
 		}
-		for _, id := range byLoad {
-			if id != svc.NodeID {
-				candidates = append(candidates, id)
+		others := map[string]int{} // the service's other replicas on each node
+		for _, r := range svc.ReplicaNodes {
+			if r.NodeID != "" && r.Ordinal <= svc.Replicas {
+				others[r.NodeID]++
 			}
 		}
+		rest := []string{}
+		for _, id := range byLoad {
+			if id != svc.NodeID && !slices.Contains(avoid, id) {
+				rest = append(rest, id)
+			}
+		}
+		slices.SortStableFunc(rest, func(a, b string) int { return others[a] - others[b] })
+		candidates = append(candidates, rest...)
 	}
 	if len(candidates) == 0 {
 		return "", false, nil
@@ -985,15 +1019,7 @@ func (s *PostgresStore) chooseNode(ctx context.Context, tx pgx.Tx, svc Service) 
 
 	var lastErr error
 	for _, id := range candidates {
-		others, err := s.listServices(ctx, tx, "s.node_id = $1 AND s.id <> $2", id, svc.ID)
-		if err != nil {
-			return "", false, err
-		}
-		set := []workload.Spec{checkWorkload(svc)}
-		for _, o := range others {
-			set = append(set, checkWorkload(o))
-		}
-		if lastErr = workload.ValidateSet(set); lastErr == nil {
+		if lastErr = s.fits(ctx, tx, svc.AsReplica(1, id)); lastErr == nil {
 			return id, true, nil
 		}
 	}
@@ -1023,14 +1049,32 @@ func (s *PostgresStore) placeWaiting(ctx context.Context, tx pgx.Tx) (Change, er
 			change.Nodes = append(change.Nodes, nodeID)
 		}
 	}
+	// And the replicas that wait.
+	waiting, err = s.listServices(ctx, tx,
+		"s.replicas > 1 AND EXISTS (SELECT 1 FROM service_replicas r WHERE r.service_id = s.id AND r.node_id IS NULL)")
+	if err != nil {
+		return Change{}, err
+	}
+	for _, svc := range waiting {
+		nodes, err := s.placeReplicas(ctx, tx, svc, nil)
+		if err != nil {
+			return Change{}, err
+		}
+		for _, n := range nodes {
+			change.Nodes = appendNode(change.Nodes, n)
+		}
+	}
 	return change, bumpNodes(ctx, tx, change.Nodes)
 }
 
+// bumpNodes raises the desired-state generation of the nodes, and of the
+// nodes that run replicas of the replicated services on them: those hear
+// of the same changes. See docs/adr/0034-replicas.md.
 func bumpNodes(ctx context.Context, tx pgx.Tx, ids []string) error {
 	if len(ids) == 0 {
 		return nil
 	}
-	_, err := tx.Exec(ctx, "UPDATE nodes SET generation = generation + 1 WHERE id = ANY($1)", ids)
+	_, err := tx.Exec(ctx, "UPDATE nodes SET generation = generation + 1 WHERE id = ANY($1) OR id IN ("+replicaPeersSQL+")", ids)
 	return err
 }
 

@@ -44,6 +44,9 @@ type Plan struct {
 	// NeedsSecrets names secrets the service expects to be set, so a
 	// missing one is warned about. Their values are never in a file.
 	NeedsSecrets []string
+	// Replicas, if set, is how many replicas the service runs; 0 keeps
+	// its count.
+	Replicas int
 }
 
 // Translate turns a Compose file's services into Slipway services, with a
@@ -143,6 +146,9 @@ func Translate(f *File, src Source) ([]Plan, []string) {
 					warn(s.Name, "is a %s database Slipway runs and backs up: its data is in Slipway's own volume, not %s",
 						db.Engine, mountNames(s.Volumes))
 				}
+				if s.Replicas > 1 {
+					warn(s.Name, "runs one replica, not %d: a database runs as one container", s.Replicas)
+				}
 				plans = append(plans, p)
 				continue
 			} else if why != "" {
@@ -168,6 +174,12 @@ func Translate(f *File, src Source) ([]Plan, []string) {
 				p.Spec.Volumes = append(p.Spec.Volumes, workload.Volume{Name: vol, Path: m.Target, ReadOnly: m.ReadOnly})
 				users[vol] = append(users[vol], name)
 			}
+		}
+		switch {
+		case s.Replicas > 1 && len(p.Spec.Volumes) > 0:
+			warn(s.Name, "runs one replica, not %d: replicas cannot share its volumes", s.Replicas)
+		case s.Replicas > 0:
+			p.Replicas = s.Replicas
 		}
 		plans = append(plans, p)
 	}

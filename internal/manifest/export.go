@@ -105,6 +105,9 @@ func writeService(b *strings.Builder, s state.Service) {
 		}
 		fmt.Fprintf(b, "volumes = %s\n", list(vs))
 	}
+	if s.Replicas > 1 {
+		fmt.Fprintf(b, "replicas = %d\n", s.Replicas)
+	}
 	writeLimits(b, s)
 	if len(s.SecretKeys) > 0 {
 		fmt.Fprintf(b, "secrets = %s\n", list(slices.Sorted(slices.Values(s.SecretKeys))))

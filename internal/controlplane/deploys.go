@@ -3,40 +3,30 @@ package controlplane
 import (
 	"context"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
 	"github.com/Disdemon/Slipway/internal/state"
 )
 
 // maxDeploysListed bounds one deploy history listing.
 const maxDeploysListed = 100
 
-// settleDeploys works out the outcome of pending deploys on a node from its
-// status report. See docs/adr/0006-health-gated-deploys-and-rollback.md.
-func (cp *ControlPlane) settleDeploys(ctx context.Context, nodeID string, req *agentv1.ReportStatusRequest) {
+// settleDeploys works out the outcome of the pending deploys of the
+// services with a replica on a node, after the node reported. changed says
+// the report differs from the node's last: the next replica of a service
+// may then take its turn. See docs/adr/0006-health-gated-deploys-and-rollback.md
+// and docs/adr/0034-replicas.md.
+func (cp *ControlPlane) settleDeploys(ctx context.Context, nodeID string, changed bool) {
 	pending, err := cp.store.PendingDeploys(ctx, nodeID)
 	if err != nil {
 		cp.log.Warn("look up pending deploys", "node_id", nodeID, "err", err)
 		return
 	}
-	if len(pending) == 0 {
-		return
-	}
-	reported := map[string]*agentv1.WorkloadStatus{}
-	for _, w := range req.GetWorkloads() {
-		reported[w.GetName()] = w
-	}
 	for _, svc := range pending {
-		w := svc.Workload()
-		st, ok := reported[w.Name]
-		if !ok {
+		if status, message, done := cp.deployOutcome(svc); done {
+			cp.finishDeploy(ctx, svc, status, message)
 			continue
 		}
-		hash, number := w.Hash(), svc.Deploy.Number
-		switch {
-		case st.GetSpecHash() == hash && st.GetState() == agentv1.WorkloadState_WORKLOAD_STATE_RUNNING:
-			cp.finishDeploy(ctx, svc, state.DeploySucceeded, "")
-		case st.GetFailedSpecHash() == hash && st.GetFailedDeploy() == uint64(number):
-			cp.finishDeploy(ctx, svc, state.DeployFailed, st.GetFailedMessage())
+		if svc.Replicas > 1 && changed {
+			cp.releaseReplicas(ctx, nodeID, svc)
 		}
 	}
 }

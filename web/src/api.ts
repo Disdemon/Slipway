@@ -81,6 +81,9 @@ export type Build = BuildSummary & {
 
 export type WorkloadStatus = { state: string; container_id?: string; message?: string; current: boolean }
 
+// One copy of a service that runs as several (replicas).
+export type ReplicaStatus = { ordinal: number; node_id?: string; workload: string; status?: WorkloadStatus }
+
 export type Service = {
   id: string
   project: string
@@ -106,6 +109,10 @@ export type Service = {
   created_at: string
   updated_at: string
   status?: WorkloadStatus
+  // replicas is how many copies run, on different servers while there are enough.
+  replicas: number
+  // replica_status has each copy's state; it is present only when replicas > 1.
+  replica_status?: ReplicaStatus[]
 }
 
 export type Node = {
@@ -633,6 +640,8 @@ export const api = {
   redeploy: (project: string, env: string, name: string) => call<Service>('POST', svc(project, env, name, '/redeploy')),
   rollback: (project: string, env: string, name: string, to: number) =>
     call<Service>('POST', svc(project, env, name, '/rollback'), { to }),
+  scaleService: (project: string, env: string, name: string, replicas: number) =>
+    call<Service>('PUT', svc(project, env, name, '/replicas'), { replicas }),
   startBuild: (project: string, env: string, name: string) => call<Build>('POST', svc(project, env, name, '/builds')),
   setEnv: (project: string, env: string, name: string, change: EnvChange) =>
     call<Service>('PUT', svc(project, env, name, '/env'), change),

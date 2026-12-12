@@ -305,7 +305,8 @@ func (cp *ControlPlane) applyPlan(ctx context.Context, st state.Stack, p compose
 	opts := state.ServiceOptions{Git: p.Git, Database: p.Database, InitialSecrets: p.Secrets, StackID: st.ID, Domains: p.Domains,
 		PinnedNode: p.Node, Upload: p.Upload}
 	spec := p.Spec
-	if ex, ok := existing[p.Name]; ok {
+	ex, ok := existing[p.Name]
+	if ok {
 		opts.PinnedNode = cmp.Or(p.Node, ex.PinnedNode)
 		if opts.Domains == nil {
 			opts.Domains = ex.Domains
@@ -313,9 +314,22 @@ func (cp *ControlPlane) applyPlan(ctx context.Context, st state.Stack, p compose
 		if spec.Health == nil {
 			spec.Health = ex.Spec.Health
 		}
+		// Fewer replicas first: the new spec may only allow one.
+		if p.Replicas > 0 && p.Replicas < ex.Replicas {
+			if _, err := cp.ScaleService(ctx, st.Project, st.Environment, p.Name, p.Replicas); err != nil {
+				return err
+			}
+		}
 	}
-	_, err := cp.PutService(ctx, st.Project, st.Environment, spec, opts)
-	return err
+	if _, err := cp.PutService(ctx, st.Project, st.Environment, spec, opts); err != nil {
+		return err
+	}
+	if p.Replicas > 0 && (!ok || p.Replicas > ex.Replicas) {
+		if _, err := cp.ScaleService(ctx, st.Project, st.Environment, p.Name, p.Replicas); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // stackFailed notes why a file could not be applied on a stack that exists,

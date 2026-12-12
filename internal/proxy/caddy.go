@@ -12,7 +12,20 @@ import (
 type Route struct {
 	Domain   string
 	Upstream string
+	// More are further upstreams, for a service with replicas: requests are
+	// balanced across all of them, and an upstream that cannot be reached
+	// is skipped for a while. See docs/adr/0034-replicas.md.
+	More []string
+	// ACMEPeers are the addresses of the other proxies serving Domain. DNS
+	// may send the certificate authority to any of them, so an HTTP
+	// challenge this proxy cannot answer is passed to each in turn, and
+	// TLS-ALPN challenges, which cannot be passed on, are not used.
+	ACMEPeers []string
 }
+
+// acmeRelayHeader marks an ACME challenge passed on from another proxy, so
+// it is not passed on again.
+const acmeRelayHeader = "X-Slipway-Acme-Relay"
 
 // Options are the parts of the Caddy configuration that are not routes.
 type Options struct {
@@ -35,19 +48,31 @@ func Config(routes []Route, opts Options) ([]byte, error) {
 	slices.SortFunc(routes, func(a, b Route) int { return strings.Compare(a.Domain, b.Domain) })
 
 	httpRoutes := make([]any, 0, len(routes)+1)
-	var public []string
+	var public, relayed []string
+	var relayRoutes []any
 	for _, r := range routes {
 		httpRoutes = append(httpRoutes, map[string]any{
-			"match": []any{map[string]any{"host": []string{r.Domain}}},
-			"handle": []any{map[string]any{
-				"handler":   "reverse_proxy",
-				"upstreams": []any{map[string]any{"dial": r.Upstream}},
-			}},
+			"match":    []any{map[string]any{"host": []string{r.Domain}}},
+			"handle":   []any{reverseProxy(r)},
 			"terminal": true,
 		})
-		if !isInternalName(r.Domain) {
-			public = append(public, r.Domain)
+		if isInternalName(r.Domain) {
+			continue
 		}
+		if len(r.ACMEPeers) == 0 {
+			public = append(public, r.Domain)
+			continue
+		}
+		relayed = append(relayed, r.Domain)
+		relayRoutes = append(relayRoutes, map[string]any{
+			"match": []any{map[string]any{
+				"host":   []string{r.Domain},
+				"path":   []string{"/.well-known/acme-challenge/*"},
+				"header": map[string]any{acmeRelayHeader: nil},
+			}},
+			"handle":   []any{acmeRelay(r.ACMEPeers)},
+			"terminal": true,
+		})
 	}
 	// Requests for any other host get a plain 404 rather than Caddy's
 	// empty 200.
@@ -59,16 +84,33 @@ func Config(routes []Route, opts Options) ([]byte, error) {
 		}},
 	})
 
-	apps := map[string]any{
-		"http": map[string]any{
-			"servers": map[string]any{
-				"slipway": map[string]any{
-					// Automatic HTTPS adds the HTTP-to-HTTPS redirect on :80.
-					"listen": []string{":443"},
-					"routes": httpRoutes,
-				},
-			},
+	servers := map[string]any{
+		"slipway": map[string]any{
+			// Automatic HTTPS adds the HTTP-to-HTTPS redirect on :80.
+			"listen": []string{":443"},
+			"routes": httpRoutes,
 		},
+	}
+	if len(relayRoutes) > 0 {
+		// Caddy answers the challenges it started itself before any route
+		// runs; these pass on the rest. A challenge passed on to us that we
+		// cannot answer stops here. Automatic HTTPS adds its redirects to
+		// this server after these routes.
+		servers["slipway-http"] = map[string]any{
+			"listen": []string{":80"},
+			"routes": append([]any{map[string]any{
+				"match": []any{map[string]any{
+					"host":   relayed,
+					"path":   []string{"/.well-known/acme-challenge/*"},
+					"header": map[string]any{acmeRelayHeader: []string{}},
+				}},
+				"handle":   []any{notFound("No such challenge here.\n")},
+				"terminal": true,
+			}}, relayRoutes...),
+		}
+	}
+	apps := map[string]any{
+		"http": map[string]any{"servers": servers},
 		// Certificates for .localhost names come from Caddy's own CA. It
 		// must not try to install its root into the container's trust store.
 		"pki": map[string]any{
@@ -77,18 +119,15 @@ func Config(routes []Route, opts Options) ([]byte, error) {
 			},
 		},
 	}
+	var policies []any
 	if opts.ACMEEmail != "" && len(public) > 0 {
-		apps["tls"] = map[string]any{
-			"automation": map[string]any{
-				"policies": []any{map[string]any{
-					"subjects": public,
-					"issuers": []any{
-						map[string]any{"module": "acme", "email": opts.ACMEEmail},
-						map[string]any{"module": "acme", "ca": zeroSSLCA, "email": opts.ACMEEmail},
-					},
-				}},
-			},
-		}
+		policies = append(policies, map[string]any{"subjects": public, "issuers": issuers(opts.ACMEEmail, false)})
+	}
+	if len(relayed) > 0 {
+		policies = append(policies, map[string]any{"subjects": relayed, "issuers": issuers(opts.ACMEEmail, true)})
+	}
+	if len(policies) > 0 {
+		apps["tls"] = map[string]any{"automation": map[string]any{"policies": policies}}
 	}
 
 	cfg := map[string]any{
@@ -101,6 +140,72 @@ func Config(routes []Route, opts Options) ([]byte, error) {
 		"apps": apps,
 	}
 	return json.MarshalIndent(cfg, "", "  ")
+}
+
+// issuers are the certificate authorities for public names: Let's Encrypt,
+// and ZeroSSL when there is a contact address. noALPN leaves out the
+// TLS-ALPN challenge, for names several proxies serve.
+func issuers(email string, noALPN bool) []any {
+	issuer := func(ca string) map[string]any {
+		m := map[string]any{"module": "acme"}
+		if ca != "" {
+			m["ca"] = ca
+		}
+		if email != "" {
+			m["email"] = email
+		}
+		if noALPN {
+			m["challenges"] = map[string]any{"tls-alpn": map[string]any{"disabled": true}}
+		}
+		return m
+	}
+	if email == "" {
+		return []any{issuer("")}
+	}
+	return []any{issuer(""), issuer(zeroSSLCA)}
+}
+
+// reverseProxy sends a route's requests to its upstreams. With several, it
+// takes them in turn, retries another when one cannot be reached, and
+// leaves that one out for a while.
+func reverseProxy(r Route) map[string]any {
+	ups := []any{map[string]any{"dial": r.Upstream}}
+	for _, u := range r.More {
+		ups = append(ups, map[string]any{"dial": u})
+	}
+	h := map[string]any{"handler": "reverse_proxy", "upstreams": ups}
+	if len(ups) > 1 {
+		h["load_balancing"] = map[string]any{
+			"selection_policy": map[string]any{"policy": "round_robin"},
+			"try_duration":     "5s",
+		}
+		h["health_checks"] = map[string]any{
+			"passive": map[string]any{"fail_duration": "30s", "max_fails": 1},
+		}
+	}
+	return h
+}
+
+// acmeRelay passes an ACME HTTP challenge to each peer proxy in turn until
+// one answers it.
+func acmeRelay(peers []string) map[string]any {
+	next := notFound("No proxy has this challenge.\n")
+	for i := len(peers) - 1; i >= 0; i-- {
+		next = map[string]any{
+			"handler":   "reverse_proxy",
+			"upstreams": []any{map[string]any{"dial": peers[i] + ":80"}},
+			"headers":   map[string]any{"request": map[string]any{"set": map[string]any{acmeRelayHeader: []string{"1"}}}},
+			"handle_response": []any{map[string]any{
+				"match":  map[string]any{"status_code": []int{3, 4, 5}},
+				"routes": []any{map[string]any{"handle": []any{next}}},
+			}},
+		}
+	}
+	return next
+}
+
+func notFound(body string) map[string]any {
+	return map[string]any{"handler": "static_response", "status_code": 404, "body": body}
 }
 
 // isInternalName reports whether a public CA cannot issue a certificate for

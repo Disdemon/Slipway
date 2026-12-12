@@ -94,8 +94,9 @@ status; `slip projects` manages projects.
 
 - Running `slipd` now needs Postgres (or `--dev-postgres`). The installer will
   set it up.
-- Placement is deliberately simple: no CPU or memory accounting, node labels or
-  replicas yet. Those build on the same transaction.
+- Placement is deliberately simple: no CPU or memory accounting or node
+  labels yet. Those build on the same transaction. Replicas came later, in
+  the same transaction: see ADR-034.
 - Nodes that go silent are not failed over automatically; that needs health
   tracking first (v1).
 - The job queue (River) is not needed yet and arrives with builds in slice 5.
