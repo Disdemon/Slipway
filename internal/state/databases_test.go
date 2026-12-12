@@ -22,6 +22,8 @@ func TestDatabaseNormalized(t *testing.T) {
 		{in: Database{Engine: "redis", Backup: "Daily"}, want: Database{Engine: "redis", Version: "7.4", Backup: "daily", Keep: DefaultKeep}},
 		{in: Database{Engine: "postgres", Keep: 3}, want: Database{Engine: "postgres", Version: "17"}},
 		{in: Database{Engine: "mongo"}, err: "not one of"},
+		{in: Database{Engine: "MongoDB"}, want: Database{Engine: "mongodb", Version: "8.0"}},
+		{in: Database{Engine: "mariadb", Version: "11.4"}, want: Database{Engine: "mariadb", Version: "11.4"}},
 		{in: Database{Engine: "postgres", Version: "latest"}, err: "must be a version"},
 		{in: Database{Engine: "postgres", Version: "17;rm"}, err: "must be a version"},
 		{in: Database{Engine: "postgres", Backup: "monthly"}, err: "not hourly"},
@@ -36,6 +38,43 @@ func TestDatabaseNormalized(t *testing.T) {
 		}
 		if err != nil || got != tc.want {
 			t.Errorf("%+v = %+v, %v; want %+v", tc.in, got, err, tc.want)
+		}
+	}
+}
+
+func TestNewEngines(t *testing.T) {
+	mongo := Database{Engine: EngineMongoDB, Version: "8.0"}
+	env := mongo.DefaultEnv("docs")
+	if want := "mongodb://${{docs.MONGO_INITDB_ROOT_USERNAME}}:${{docs.MONGO_INITDB_ROOT_PASSWORD}}@${{docs.SLIPWAY_PRIVATE_HOST}}:27017/${{docs.MONGO_INITDB_DATABASE}}?authSource=admin&replicaSet=rs0"; env["MONGO_URL"] != want {
+		t.Errorf("MONGO_URL = %s", env["MONGO_URL"])
+	}
+	if env["MONGO_INITDB_ROOT_PASSWORD"] != "" || env["MONGO_REPLICA_KEY"] != "" || !mongo.IsDatabaseSecret("MONGO_REPLICA_KEY") {
+		t.Errorf("passwords are not secrets: %v", env)
+	}
+	if mongo.Image() != "mongo:8.0" || mongo.DataPath() != "/data/db" || len(mongo.Command()) != 3 {
+		t.Errorf("image %s, path %s, command %q", mongo.Image(), mongo.DataPath(), mongo.Command())
+	}
+	maria := Database{Engine: EngineMariaDB, Version: "11.8"}
+	if want := "mysql://${{shop-db.MARIADB_USER}}:${{shop-db.MARIADB_PASSWORD}}@${{shop-db.SLIPWAY_PRIVATE_HOST}}:3306/${{shop-db.MARIADB_DATABASE}}"; maria.DefaultEnv("shop-db")["DATABASE_URL"] != want {
+		t.Errorf("DATABASE_URL = %s", maria.DefaultEnv("shop-db")["DATABASE_URL"])
+	}
+	if backupExt(EngineMongoDB) != ".archive.gz" || backupExt(EngineMariaDB) != ".sql.gz" {
+		t.Error("backup file names")
+	}
+
+	for _, c := range []struct {
+		from, to Database
+		err      string
+	}{
+		{Database{Engine: EngineMongoDB, Version: "7.0"}, Database{Engine: EngineMongoDB, Version: "8.0"}, ""},
+		{Database{Engine: EngineMongoDB, Version: "8.0"}, Database{Engine: EngineMongoDB, Version: "8.2"}, ""},
+		{Database{Engine: EngineMongoDB, Version: "6.0"}, Database{Engine: EngineMongoDB, Version: "8.0"}, "go to 7 first"},
+		{Database{Engine: EngineMongoDB, Version: "8.0"}, Database{Engine: EngineMongoDB, Version: "7.0"}, "older major"},
+		{Database{Engine: EngineMySQL, Version: "8.4"}, Database{Engine: EngineMariaDB, Version: "11.8"}, "cannot become"},
+	} {
+		err := checkDatabaseChange(&c.from, &c.to)
+		if (c.err == "") != (err == nil) || (err != nil && !strings.Contains(err.Error(), c.err)) {
+			t.Errorf("%v -> %v: %v, want %q", c.from, c.to, err, c.err)
 		}
 	}
 }

@@ -14,12 +14,12 @@ import (
 // dbCommand makes a database service: slip db create.
 func dbCommand(c *client, args []string, stdout, stderr io.Writer) error {
 	if len(args) == 0 || args[0] != "create" {
-		return errors.New("usage: slip db create [--project P] [--environment E] [--engine postgres|mysql|redis] [--version V] [--backup hourly|daily|weekly] [--keep N] <name>")
+		return errors.New("usage: slip db create [--project P] [--environment E] [--engine postgres|mysql|mariadb|mongodb|redis] [--version V] [--backup hourly|daily|weekly] [--keep N] <name>")
 	}
 	fs := flag.NewFlagSet("db create", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	scope := addScopeFlags(fs)
-	engine := fs.String("engine", "postgres", "postgres, mysql or redis")
+	engine := fs.String("engine", "postgres", "postgres, mysql, mariadb, mongodb or redis")
 	version := fs.String("version", "", "image tag, such as 17 or 8.4 (default the engine's)")
 	backup := fs.String("backup", "", "back it up hourly, daily or weekly (needs backup storage)")
 	keep := fs.Int("keep", 0, "scheduled backups to keep (default 7)")
@@ -47,8 +47,11 @@ func dbCommand(c *client, args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	urlVar := "DATABASE_URL"
-	if *engine == "redis" {
+	switch svc.Database.Engine {
+	case "redis":
 		urlVar = "REDIS_URL"
+	case "mongodb":
+		urlVar = "MONGO_URL"
 	}
 	fmt.Fprintf(stdout, "Created %s %s database %s.\n", svc.Database.Engine, svc.Database.Version, ref)
 	fmt.Fprintf(stdout, "Its passwords are generated secrets. Other services in %s connect with:\n", ref.envLabel())

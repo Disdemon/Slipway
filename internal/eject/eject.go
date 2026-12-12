@@ -365,7 +365,7 @@ func (e *ejector) databases(names []string) []state.Service {
 	return out
 }
 
-var dumpExt = map[string]string{state.EnginePostgres: "dump", state.EngineMySQL: "sql", state.EngineRedis: "rdb"}
+var dumpExt = map[string]string{state.EnginePostgres: "dump", state.EngineMySQL: "sql", state.EngineMariaDB: "sql", state.EngineMongoDB: "archive", state.EngineRedis: "rdb"}
 
 func (e *ejector) backupScript(names []string) string {
 	dbs := e.databases(names)

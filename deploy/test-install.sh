@@ -117,6 +117,19 @@ fetch default-web slipway-default "$app_ip" && fail "default/web reached shop's 
 fetch default-web slipway-default db.shop.internal && fail "default/web resolved db.shop.internal"
 inside default-web slipway-default wget -q -T 5 -O /dev/null https://example.com/ || fail "default/web cannot reach the internet"
 
+echo "--- a MongoDB replica set on the mesh"
+api PUT /api/v1/projects/shop/services/docs "{\"database\":{\"engine\":\"mongodb\"},\"pinned_node\":\"$node1\"}" >/dev/null ||
+	fail "create the MongoDB shop/docs"
+# Its URL names the replica set, so the driver connects to the member the
+# set lists, docs.shop.internal; a transaction works only in a replica set.
+mongo_tx() {
+	inside shop-docs slipway-shop sh -c 'mongosh --quiet "$MONGO_URL" --eval "
+		const s = db.getMongo().startSession(); s.startTransaction();
+		s.getDatabase(\"app\").pets.insertOne({ name: \"rex\" }); s.commitTransaction();
+		print(rs.conf().members[0].host)"' | grep -qx 'docs.shop.internal:27017'
+}
+retry 90 "shop/docs never took a transaction through its MONGO_URL" mongo_tx
+
 echo "--- a build on one server runs on the other"
 api PUT "/api/v1/nodes/$node1/builder" >/dev/null || fail "make this server a builder"
 api PUT /api/v1/projects/shop/services/site "{\"git\":{\"repository\":\"https://github.com/Disdemon/Slipway\",\"branch\":\"$branch\",\"context\":\"internal/build/testdata/site\"},\"pinned_node\":\"$node2\"}" >/dev/null ||

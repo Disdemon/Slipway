@@ -9,6 +9,8 @@ import { Button, Card, Code, Confirm, CopyButton, ErrorNote, Field, Icon, Input,
 const engines: { id: Engine; label: string; blurb: string; version: string; name: string }[] = [
   { id: 'postgres', label: 'PostgreSQL', blurb: 'The default for most apps', version: '17', name: 'postgres' },
   { id: 'mysql', label: 'MySQL', blurb: 'For apps that expect MySQL', version: '8.4', name: 'mysql' },
+  { id: 'mariadb', label: 'MariaDB', blurb: 'The open MySQL, for WordPress and PHP apps', version: '11.8', name: 'mariadb' },
+  { id: 'mongodb', label: 'MongoDB', blurb: 'Documents; transactions work', version: '8.0', name: 'mongo' },
   { id: 'redis', label: 'Redis', blurb: 'Cache, queues and sessions', version: '7.4', name: 'redis' },
 ]
 
@@ -22,7 +24,7 @@ const schedules: { id: BackupSchedule; label: string }[] = [
 const nameRe = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/
 
 // urlVar is the variable other services connect with.
-export const urlVar = (e?: Engine) => (e === 'redis' ? 'REDIS_URL' : 'DATABASE_URL')
+export const urlVar = (e?: Engine) => (e === 'redis' ? 'REDIS_URL' : e === 'mongodb' ? 'MONGO_URL' : 'DATABASE_URL')
 
 function Select<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: { id: T; label: string }[] }) {
   return (
@@ -238,7 +240,9 @@ export function DatabaseTab({ s, onChanged }: { s: Service; onChanged: () => voi
       {restore && (
         <Confirm title={`Restore backup #${restore.number}?`} danger confirm={`Replace ${name}'s data`}
           body={<>The data in <Code>{name}</Code> is replaced with backup #{restore.number}, made <Time iso={restore.created_at} />.
-            {d.engine === 'redis' ? ' Redis restarts to load it.' : ' Tables in the backup are dropped and loaded again; others are left alone.'} Back it up first if you may want today's data.</>}
+            {d.engine === 'redis' ? ' Redis restarts to load it.'
+              : d.engine === 'mongodb' ? ' Collections in the backup are dropped and loaded again; others, and the users, are left alone.'
+              : ' Tables in the backup are dropped and loaded again; others are left alone.'} Back it up first if you may want today's data.</>}
           onConfirm={async () => {
             await api.restoreBackup(project, env, name, restore.number)
             backups.reload()
