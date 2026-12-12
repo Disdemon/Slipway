@@ -353,6 +353,12 @@ type Store interface {
 	// RegistryKeep returns the images built on a builder that services use
 	// now, which its registry keeps past retention.
 	RegistryKeep(ctx context.Context, nodeID string) ([]string, error)
+	// RecentDeployImages returns the images of the services' newest deploys
+	// and of their last KeepDeploys that succeeded.
+	RecentDeployImages(ctx context.Context, serviceIDs []string) ([]string, error)
+	// DeployedImages returns every image a deploy has named, besides those
+	// Slipway built.
+	DeployedImages(ctx context.Context) ([]string, error)
 	// BuildToken returns the service's git token, or "", and the repository
 	// of an active build of a service on the node; ErrNotFound if there is
 	// no such build.

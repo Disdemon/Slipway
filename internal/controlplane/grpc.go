@@ -20,6 +20,7 @@ import (
 	"google.golang.org/grpc/keepalive"
 	"google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
@@ -259,6 +260,10 @@ func (s *agentService) WatchDesiredState(req *agentv1.WatchDesiredStateRequest, 
 				cp.log.Error("mesh state", "node_id", nodeID, "err", err)
 				return status.Error(codes.Internal, "look up the mesh")
 			}
+			if err := cp.imageState(ctx, doc, services); err != nil {
+				cp.log.Error("image state", "node_id", nodeID, "err", err)
+				return status.Error(codes.Internal, "look up deployed images")
+			}
 			doc.IssuedAt = timestamppb.New(cp.now())
 			signed, err := desiredstate.Sign(cp.signingKey, doc)
 			if err != nil {
@@ -315,6 +320,7 @@ func (s *agentService) ReportStatus(ctx context.Context, req *agentv1.ReportStat
 		b.Workload = clean(b.GetWorkload())
 		b.Message = cleanMessage(b.GetMessage())
 	}
+	cleanPrune(req.GetLastPrune())
 	nodeID := nodeIDFrom(ctx)
 	// Builds first: if one cannot be recorded, the agent sends the report
 	// again.
@@ -327,10 +333,14 @@ func (s *agentService) ReportStatus(ctx context.Context, req *agentv1.ReportStat
 		return nil, status.Error(codes.Unavailable, "could not record backup status; send it again")
 	}
 	before := s.cp.reports.workloads(nodeID)
+	prunedBefore := s.cp.reports.lastPrune(nodeID)
 	changed := s.cp.reports.set(nodeID, req, s.cp.now())
 	s.cp.meshAddressesChanged(ctx, nodeID, before, req)
 	if changed {
 		s.cp.events.Publish(Event{Kind: EventService, Node: nodeID})
+	}
+	if !proto.Equal(prunedBefore, req.GetLastPrune()) {
+		s.cp.emitNode(EventNode, nodeID)
 	}
 	s.cp.settleDeploys(ctx, nodeID, req)
 	return &agentv1.ReportStatusResponse{}, nil

@@ -60,8 +60,14 @@ func (r *requests) detach(node string, s *requestStream) {
 	}
 }
 
-// ask sends a request to a node and waits for its reply.
+// ask sends a request to a node and waits RequestTimeout for its reply.
 func (r *requests) ask(ctx context.Context, node string, req *agentv1.WatchRequestsResponse) (*agentv1.ReplyRequest, error) {
+	return r.askWithin(ctx, node, req, RequestTimeout)
+}
+
+// askWithin sends a request to a node and waits up to timeout for its
+// reply.
+func (r *requests) askWithin(ctx context.Context, node string, req *agentv1.WatchRequestsResponse, timeout time.Duration) (*agentv1.ReplyRequest, error) {
 	var b [12]byte
 	if _, err := rand.Read(b[:]); err != nil {
 		return nil, err
@@ -86,7 +92,7 @@ func (r *requests) ask(ctx context.Context, node string, req *agentv1.WatchReque
 		r.mu.Unlock()
 	}()
 
-	ctx, cancel := context.WithTimeout(ctx, RequestTimeout)
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	select {
 	case s.out <- req:

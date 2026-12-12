@@ -2,6 +2,10 @@ package observe
 
 import "syscall"
 
+// DiskUsage returns the bytes used and in all on the file system holding
+// path, or zeros if it cannot be read.
+func DiskUsage(path string) (used, total uint64) { return diskUsage(path) }
+
 // diskUsage returns the bytes used and in all on the file system holding
 // path, or zeros if it cannot be read.
 func diskUsage(path string) (used, total uint64) {

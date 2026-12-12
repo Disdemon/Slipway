@@ -344,8 +344,7 @@ func (cp *ControlPlane) SetBuilder(ctx context.Context, nodeID string, settings 
 	} else {
 		cp.log.Info("node is no longer a builder", "node_id", nodeID)
 	}
-	connected, lastSeen := cp.hub.status(node.ID)
-	return NodeStatus{Node: node, Connected: connected, LastSeen: lastSeen, Proxy: cp.reports.proxy(node.ID)}, nil
+	return cp.nodeStatus(node), nil
 }
 
 // buildState maps a reported build state to the store's.

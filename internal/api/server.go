@@ -44,6 +44,7 @@ type ControlPlane interface {
 	GetBuild(ctx context.Context, project, env, name string, number int) (state.Build, error)
 	Webhook(ctx context.Context, project, env, name string) (controlplane.WebhookInfo, error)
 	SetBuilder(ctx context.Context, nodeID string, settings *state.BuilderSettings) (controlplane.NodeStatus, error)
+	PruneNode(ctx context.Context, nodeID string) (controlplane.Cleanup, error)
 	GitHubHook(ctx context.Context, webhookID, event, signature string, body []byte) controlplane.HookResult
 	GitHub(ctx context.Context) (controlplane.GitHubInfo, error)
 	GitHubManifest(ctx context.Context, origin, org string) (controlplane.GitHubManifestForm, error)
@@ -146,6 +147,7 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("DELETE /api/v1/nodes/{id}", a(s.removeNode))
 	mux.HandleFunc("PUT /api/v1/nodes/{id}/builder", a(s.setBuilder))
 	mux.HandleFunc("DELETE /api/v1/nodes/{id}/builder", a(s.unsetBuilder))
+	mux.HandleFunc("POST /api/v1/nodes/{id}/prune", a(s.pruneNode))
 	mux.HandleFunc("GET /api/v1/projects", a(s.listProjects))
 	mux.HandleFunc("POST /api/v1/projects", a(s.createProject))
 	mux.HandleFunc("DELETE /api/v1/projects/{project}", a(s.deleteProject))
@@ -573,6 +575,17 @@ func (s *server) unsetBuilder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, n)
+}
+
+// pruneNode deletes the old images the node may delete now. See
+// docs/adr/0025-image-cleanup.md.
+func (s *server) pruneNode(w http.ResponseWriter, r *http.Request) {
+	c, err := s.cp.PruneNode(r.Context(), r.PathValue("id"))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, c)
 }
 
 // maxHookBody is the largest delivery GitHub sends.

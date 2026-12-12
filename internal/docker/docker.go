@@ -73,12 +73,14 @@ func New(host string) (*Client, error) {
 
 // Container is a container as listed by Docker.
 type Container struct {
-	ID     string            `json:"Id"`
-	Names  []string          `json:"Names"`
-	Image  string            `json:"Image"`
-	State  string            `json:"State"` // created, running, restarting, exited, paused, dead
-	Status string            `json:"Status"`
-	Labels map[string]string `json:"Labels"`
+	ID    string   `json:"Id"`
+	Names []string `json:"Names"`
+	Image string   `json:"Image"`
+	// ImageID is the ID of the image the container was made from.
+	ImageID string            `json:"ImageID"`
+	State   string            `json:"State"` // created, running, restarting, exited, paused, dead
+	Status  string            `json:"Status"`
+	Labels  map[string]string `json:"Labels"`
 	// NetworkSettings lists the networks the container is attached to.
 	NetworkSettings struct {
 		Networks map[string]json.RawMessage `json:"Networks"`

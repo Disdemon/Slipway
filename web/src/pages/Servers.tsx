@@ -1,10 +1,56 @@
 import { useState } from 'react'
+import { api, type Node } from '../api'
 import { useCluster, healthOf, kindOf } from '../cluster'
 import { NodeMetrics } from './Metrics'
 import { Link, label, servicePath } from '../router'
-import { Code, CopyButton, ErrorNote, Icon, Pill, Status, StatusDot, Time } from '../ui'
+import { Button, Code, CopyButton, ErrorNote, Icon, Pill, Status, StatusDot, Time } from '../ui'
 
 const gib = (b: number) => `${Math.round((b / (1 << 30)) * 10) / 10} GiB`
+
+// size says a number of bytes for people.
+const size = (b: number) =>
+  b >= 1 << 30 ? gib(b) : b >= 1 << 20 ? `${Math.round(b / (1 << 20))} MiB` : b >= 1 << 10 ? `${Math.round(b / (1 << 10))} KiB` : `${b} bytes`
+
+const triggers = { daily: 'daily', disk: 'disk over 80%', request: 'on request' }
+
+// Cleanup shows a server's last image cleanup, and starts one (ADR-025).
+function Cleanup({ n }: { n: Node }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const c = n.last_cleanup
+  // A cleanup that deleted nothing and has an error could not run at all.
+  const failed = !!c?.error && c.images_removed === 0
+  const run = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      await api.pruneNode(n.id)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="col-span-2 sm:col-span-4">
+      <dt className="text-xs text-zinc-500">Old images</dt>
+      <dd className="flex items-center gap-3">
+        <span className="min-w-0 flex-1 text-zinc-300">
+          {c ? (
+            <>
+              {failed ? 'Last cleanup failed' : c.images_removed === 0 ? 'Nothing to delete' : `Freed ${size(c.bytes_freed)} (${c.images_removed} image${c.images_removed === 1 ? '' : 's'})`}
+              <span className="text-zinc-500"> · <Time iso={c.at} />{c.trigger && ` · ${triggers[c.trigger]}`}</span>
+            </>
+          ) : <span className="text-zinc-400">Cleaned up daily, and when the disk passes 80%</span>}
+        </span>
+        <Button size="sm" busy={busy} disabled={!n.connected} onClick={run} title={n.connected ? 'Delete the images no service needs now' : 'The server is not connected'}>
+          <Icon name="disk" className="size-3.5" /> Clean up now
+        </Button>
+      </dd>
+      {(error || c?.error) && <div className="mt-2"><ErrorNote>{error || (failed ? c?.error : `Some images could not be deleted: ${c?.error}`)}</ErrorNote></div>}
+    </div>
+  )
+}
 
 export function Servers() {
   const { data, error } = useCluster()
@@ -47,6 +93,7 @@ export function Servers() {
                     ? `${n.builder.cpu_millis ? n.builder.cpu_millis / 1000 + ' CPU' : 'half the cores'}, ${n.builder.memory_bytes ? gib(n.builder.memory_bytes) : 'half the memory'}`
                     : <span className="text-zinc-400">Not a builder: <Code>slip nodes builder {n.id}</Code></span>}</dd>
                 </div>
+                <Cleanup n={n} />
               </dl>
               {n.proxy?.message && <div className="mx-5 mb-4"><ErrorNote>{n.proxy.message}</ErrorNote></div>}
               <div className="border-t border-line px-5 py-3">

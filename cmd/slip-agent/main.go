@@ -28,6 +28,7 @@ import (
 	"github.com/Disdemon/Slipway/internal/docker"
 	"github.com/Disdemon/Slipway/internal/mesh"
 	"github.com/Disdemon/Slipway/internal/observe"
+	"github.com/Disdemon/Slipway/internal/prune"
 	"github.com/Disdemon/Slipway/internal/reconcile"
 	"github.com/Disdemon/Slipway/internal/registry"
 	"github.com/Disdemon/Slipway/internal/version"
@@ -203,9 +204,35 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		Log:         logger,
 		PullTimeout: 15 * time.Minute,
 	}
+	// Old images go daily, when the disk passes 80%, and when a user asks.
+	dataRoot := ""
+	if info, err := dockerClient.Info(ctx); err == nil {
+		dataRoot = info.DockerRootDir
+	}
+	diskPath := dataRoot
+	if diskPath == "" {
+		diskPath = "/"
+	}
+	pruner := &prune.Pruner{
+		Docker:   dockerClient,
+		Settings: func() *agentv1.ImageSettings { return a.Current().GetImages() },
+		Disk:     func() (uint64, uint64) { return observe.DiskUsage(diskPath) },
+		OnReport: status.setPrune,
+		File:     filepath.Join(*dataDir, "last-prune.json"),
+		Log:      logger,
+	}
+	pruner.Load()
+	if last := pruner.Last(); last != nil {
+		status.setPrune(last)
+	}
+	go pruner.Run(ctx)
+
 	// slipd asks for a workload's recent logs when a user or the AI
-	// diagnosis needs them.
+	// diagnosis needs them, and for an image cleanup when a user asks.
 	a.OnRequest = func(ctx context.Context, req *agentv1.WatchRequestsResponse) *agentv1.ReplyRequest {
+		if req.GetPrune() != nil {
+			return &agentv1.ReplyRequest{Reply: &agentv1.ReplyRequest_Prune{Prune: pruner.Prune(ctx, prune.TriggerRequest)}}
+		}
 		logs := req.GetLogs()
 		if logs == nil {
 			return &agentv1.ReplyRequest{Error: "the node does not take this request"}
@@ -252,6 +279,7 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		Secrets:     a.BuildSecrets,
 		Source:      a.BuildSource,
 		SourceDir:   filepath.Join(*dataDir, "build-sources"),
+		ConfigDir:   filepath.Join(*dataDir, "buildkit"),
 		Registry:    registries.Address,
 		OnStatus:    status.setBuilds,
 		Log:         logger,
@@ -276,10 +304,6 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 	go backups.Run(ctx)
 
 	// Resource use, averaged over each minute.
-	dataRoot := ""
-	if info, err := dockerClient.Info(ctx); err == nil {
-		dataRoot = info.DockerRootDir
-	}
 	sampler := &observe.Sampler{
 		Docker: dockerClient,
 		Host:   observe.Host{Disk: dataRoot},
@@ -306,7 +330,15 @@ type statusMerger struct {
 	proxy     *agentv1.ProxyStatus
 	builds    []*agentv1.BuildStatus
 	backups   []*agentv1.BackupStatus
+	prune     *agentv1.PruneReport
 	send      func(*agentv1.ReportStatusRequest)
+}
+
+func (m *statusMerger) setPrune(r *agentv1.PruneReport) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.prune = r
+	m.push()
 }
 
 func (m *statusMerger) setBackups(b []*agentv1.BackupStatus) {
@@ -345,6 +377,7 @@ func (m *statusMerger) push() {
 	merged.Proxy = m.proxy
 	merged.Builds = m.builds
 	merged.Backups = m.backups
+	merged.LastPrune = m.prune
 	m.send(merged)
 }
 

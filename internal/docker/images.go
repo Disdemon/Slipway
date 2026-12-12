@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -65,4 +66,60 @@ func SplitTag(ref string) (repo, tag string) {
 		return ref[:i], ref[i+1:]
 	}
 	return ref, "latest"
+}
+
+// Image is an image as ListImages returns it.
+type Image struct {
+	ID          string   `json:"Id"`
+	RepoTags    []string `json:"RepoTags"`
+	RepoDigests []string `json:"RepoDigests"`
+	// Created is when the image was built, in Unix seconds.
+	Created int64 `json:"Created"`
+	Size    int64 `json:"Size"`
+	// SharedSize is the part of Size other images share; -1 if unknown.
+	SharedSize int64 `json:"SharedSize"`
+}
+
+// ListImages lists the node's images, with the space each shares with
+// others.
+func (c *Client) ListImages(ctx context.Context) ([]Image, error) {
+	var out []Image
+	if err := c.do(ctx, http.MethodGet, "/images/json", url.Values{"shared-size": {"1"}}, nil, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// ListAllContainers lists every container on the node, running or not,
+// Slipway's or not.
+func (c *Client) ListAllContainers(ctx context.Context) ([]Container, error) {
+	var out []Container
+	if err := c.do(ctx, http.MethodGet, "/containers/json", url.Values{"all": {"1"}}, nil, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// DeleteImage removes the name ref from its image, and deletes the image if
+// no other name is left. Unlike RemoveImage it never forces: Docker refuses,
+// with ErrConflict, while any container uses the image. It returns the IDs
+// of the images deleted; a missing ref is not an error.
+func (c *Client) DeleteImage(ctx context.Context, ref string) ([]string, error) {
+	var out []struct {
+		Deleted string `json:"Deleted"`
+	}
+	err := c.do(ctx, http.MethodDelete, "/images/"+escapeRef(ref), nil, nil, &out)
+	if errors.Is(err, ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var ids []string
+	for _, d := range out {
+		if d.Deleted != "" {
+			ids = append(ids, d.Deleted)
+		}
+	}
+	return ids, nil
 }
