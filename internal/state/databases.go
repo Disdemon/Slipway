@@ -75,6 +75,13 @@ type engine struct {
 	url    func(ref func(key string) string, port int) string
 	// command, if set, is the container's command.
 	command []string
+	// With public access on, the container's command is tlsFiles, which
+	// writes the certificate for tlsOwner, then tlsStart, which starts the
+	// database with TLS on beside plain connections. tlsPort, if set, is
+	// where it takes TLS; otherwise port does both.
+	tlsOwner string
+	tlsStart string
+	tlsPort  int
 }
 
 var engines = map[string]engine{
@@ -94,6 +101,8 @@ var engines = map[string]engine{
 		url: func(ref func(string) string, port int) string {
 			return fmt.Sprintf("postgresql://%s:%s@%s:%d/%s", ref("POSTGRES_USER"), ref("POSTGRES_PASSWORD"), ref(VarPrivateHost), port, ref("POSTGRES_DB"))
 		},
+		tlsOwner: "postgres",
+		tlsStart: `exec docker-entrypoint.sh postgres -c ssl=on -c ssl_cert_file=/tmp/slipway-tls.crt -c ssl_key_file=/tmp/slipway-tls.key`,
 	},
 	EngineMySQL: {
 		image: "mysql", defaultVersion: "8.4", port: 3306,
@@ -104,6 +113,8 @@ var engines = map[string]engine{
 		url: func(ref func(string) string, port int) string {
 			return fmt.Sprintf("mysql://%s:%s@%s:%d/%s", ref("MYSQL_USER"), ref("MYSQL_PASSWORD"), ref(VarPrivateHost), port, ref("MYSQL_DATABASE"))
 		},
+		tlsOwner: "mysql",
+		tlsStart: `exec docker-entrypoint.sh mysqld --ssl-cert=/tmp/slipway-tls.crt --ssl-key=/tmp/slipway-tls.key`,
 	},
 	EngineMariaDB: {
 		image: "mariadb", defaultVersion: "11.8", port: 3306,
@@ -115,6 +126,8 @@ var engines = map[string]engine{
 		url: func(ref func(string) string, port int) string {
 			return fmt.Sprintf("mysql://%s:%s@%s:%d/%s", ref("MARIADB_USER"), ref("MARIADB_PASSWORD"), ref(VarPrivateHost), port, ref("MARIADB_DATABASE"))
 		},
+		tlsOwner: "mysql",
+		tlsStart: `exec docker-entrypoint.sh mariadbd --ssl-cert=/tmp/slipway-tls.crt --ssl-key=/tmp/slipway-tls.key`,
 	},
 	EngineMongoDB: {
 		image: "mongo", defaultVersion: "8.0", port: 27017,
@@ -127,7 +140,12 @@ var engines = map[string]engine{
 		url: func(ref func(string) string, port int) string {
 			return fmt.Sprintf("mongodb://%s:%s@%s:%d/%s?authSource=admin&replicaSet=%s", ref("MONGO_INITDB_ROOT_USERNAME"), ref("MONGO_INITDB_ROOT_PASSWORD"), ref(VarPrivateHost), port, ref("MONGO_INITDB_DATABASE"), mongoReplicaSet)
 		},
-		command: []string{"sh", "-c", mongoStart},
+		command:  []string{"sh", "-c", mongoStart},
+		tlsOwner: "mongodb",
+		// The self-signed certificate is its own CA; clients need not
+		// present one.
+		tlsStart: strings.Replace(mongoStart, "--bind_ip_all",
+			"--bind_ip_all --tlsMode allowTLS --tlsCertificateKeyFile /tmp/slipway-tls.pem --tlsCAFile /tmp/slipway-tls.crt --tlsAllowConnectionsWithoutCertificates", 1),
 	},
 	EngineRedis: {
 		image: "redis", defaultVersion: "7.4", port: 6379,
@@ -142,7 +160,11 @@ var engines = map[string]engine{
 		// the volume and starts the container again: Redis then loads it
 		// with the append-only file off, and turns that on again, which
 		// rewrites it from what was loaded.
-		command: []string{"sh", "-c", redisStart},
+		command:  []string{"sh", "-c", redisStart},
+		tlsOwner: "redis",
+		tlsPort:  6380,
+		tlsStart: strings.ReplaceAll(redisStart, `--requirepass "$REDIS_PASSWORD"`,
+			`--requirepass "$REDIS_PASSWORD" --tls-port 6380 --tls-cert-file /tmp/slipway-tls.crt --tls-key-file /tmp/slipway-tls.key --tls-auth-clients no`),
 	},
 }
 

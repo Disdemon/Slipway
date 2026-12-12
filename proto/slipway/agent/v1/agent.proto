@@ -373,6 +373,17 @@ message Mesh {
   repeated MeshPeer peers = 5;
   // A private network for each environment with workloads on the node.
   repeated MeshNetwork networks = 6;
+  // The public ports of the databases on the node that only some addresses
+  // may reach.
+  repeated PublicPort public_ports = 7;
+}
+
+// PublicPort is a database's public TCP port, published on the node, and
+// the IPv4 networks allowed to connect to it; others are dropped.
+message PublicPort {
+  uint32 port = 1;
+  // CIDRs, such as 203.0.113.7/32.
+  repeated string allow = 2;
 }
 
 // MeshPeer is another node in the mesh.

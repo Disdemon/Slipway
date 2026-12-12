@@ -1,6 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { api, PRODUCTION, type Backup, type BackupSchedule, type Engine, type Service } from '../api'
 import { useResource } from '../live'
+import { useCan } from '../me'
 import { Link } from '../router'
 import { Button, Card, Code, Confirm, CopyButton, ErrorNote, Field, Icon, Input, Modal, Pill, Status, Time, duration, type Tone } from '../ui'
 
@@ -189,11 +190,13 @@ export function DatabaseTab({ s, onChanged }: { s: Service; onChanged: () => voi
             <CopyButton text={ref} />
           </div>
           <p className="text-xs text-zinc-500">
-            Only services in {env} can reach it; it has no public port. Its passwords are secrets on the Variables tab; changing one
-            there does not change the password inside the database.
+            {s.public ? 'Services in ' + env + ' connect privately, without TLS.' : `Only services in ${env} can reach it.`} Its passwords
+            are secrets on the Variables tab; changing one there does not change the password inside the database.
           </p>
         </div>
       </Section>
+
+      <PublicAccessSection s={s} onChanged={onChanged} />
 
       <Section title="Backups" hint={configured ? `to ${storage.data?.bucket}` : undefined} actions={
         <Button size="sm" busy={busy && !restore} disabled={!configured || !!active || !s.node_id} onClick={() => run(() => api.backupNow(project, env, name))}>
@@ -250,6 +253,122 @@ export function DatabaseTab({ s, onChanged }: { s: Service; onChanged: () => voi
           onClose={() => setRestore(null)} />
       )}
     </div>
+  )
+}
+
+// splitAllow reads an allowlist typed one per line or comma-separated.
+const splitAllow = (text: string) => text.split(/[\s,]+/).map((a) => a.trim()).filter(Boolean)
+
+// PublicAccessSection opens a database on a TCP port of its server, with TLS
+// and an optional allowlist (ADR-036). Only Admins open or close it.
+function PublicAccessSection({ s, onChanged }: { s: Service; onChanged: () => void }) {
+  const admin = useCan('admin')
+  const p = s.public
+  const [editing, setEditing] = useState(false)
+  const [allow, setAllow] = useState('')
+  const [closing, setClosing] = useState(false)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const edit = () => {
+    setAllow((p?.allow ?? []).join('\n'))
+    setError('')
+    setEditing(true)
+  }
+  const save = async (e: FormEvent) => {
+    e.preventDefault()
+    setError('')
+    setBusy(true)
+    try {
+      await api.setPublicAccess(s.project, s.environment, s.name, true, splitAllow(allow))
+      setEditing(false)
+      onChanged()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const downloadCert = () => {
+    const url = URL.createObjectURL(new Blob([p!.cert], { type: 'application/x-pem-file' }))
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `${s.name}-ca.crt`
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+  const address = p ? `${p.host ?? '…'}:${p.port}` : ''
+
+  return (
+    <Section title="Public access" hint={p ? 'TCP with TLS' : 'off'} actions={admin && !editing && (p ? (
+      <>
+        <Button size="sm" variant="ghost" onClick={edit}>Edit allowlist</Button>
+        <Button size="sm" variant="ghost" onClick={() => setClosing(true)}>Close port</Button>
+      </>
+    ) : (
+      <Button size="sm" onClick={edit}><Icon name="globe" className="size-3.5" /> Open to the internet</Button>
+    ))}>
+      {editing ? (
+        <form onSubmit={save} className="space-y-3 rounded-xl border border-line p-4">
+          {!p && (
+            <p className="text-sm text-zinc-400">
+              Slipway picks a port from 20000–29999 on {s.name}'s server, keeps it while the port is open, and restarts the database with
+              TLS on. Anyone who can reach the port can try its password.
+            </p>
+          )}
+          <Field label="Allowed addresses" hint="IPv4 addresses or networks, one per line; empty lets any address connect">
+            <textarea value={allow} onChange={(e) => setAllow(e.target.value)} rows={3} spellCheck={false}
+              placeholder={'203.0.113.7\n198.51.100.0/24'}
+              className="w-full rounded-lg border border-line bg-canvas px-2.5 py-1.5 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-accent focus:outline-none" />
+          </Field>
+          {error && <ErrorNote>{error}</ErrorNote>}
+          <div className="flex justify-end gap-2">
+            <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(false)}>Cancel</Button>
+            <Button type="submit" size="sm" variant="accent" busy={busy}>{p ? 'Save allowlist' : 'Open port'}</Button>
+          </div>
+        </form>
+      ) : !p ? (
+        <div className="rounded-xl border border-dashed border-line px-4 py-4 text-sm text-zinc-500">
+          No public port: only services in {s.environment} reach it.
+          {!admin && ' An Admin can open it to the internet, for a database GUI or a service hosted elsewhere.'}
+        </div>
+      ) : (
+        <div className="space-y-3 rounded-xl border border-line p-4">
+          <div className="flex items-center justify-between gap-2 rounded-lg bg-raised px-3 py-2 font-mono text-sm">
+            <span className="truncate">{address}</span>
+            {p.host && <CopyButton text={address} />}
+          </div>
+          {p.url ? (
+            <div className="space-y-1">
+              <div className="flex items-center justify-between gap-2 rounded-lg bg-raised px-3 py-2 font-mono text-xs">
+                <span className="truncate" title={p.url}>{p.url}</span>
+                <CopyButton text={p.url} />
+              </div>
+              <p className="text-xs text-zinc-500">PASSWORD is the secret <Code>{p.password_secret}</Code> on the Variables tab.</p>
+            </div>
+          ) : (
+            <p className="text-xs text-zinc-500">The address shows once {s.name}'s server has joined the mesh.</p>
+          )}
+          <div className="flex flex-wrap items-center gap-1.5 text-xs text-zinc-400">
+            {p.allow?.length ? <>Only {p.allow.map((a) => <Pill key={a}>{a}</Pill>)} may connect.</>
+              : <span className="text-amber-200">Any address may connect; its password protects it.</span>}
+          </div>
+          <div className="flex items-center justify-between gap-2 text-xs text-zinc-500">
+            <span>TLS uses a certificate Slipway made for {s.name}; clients that check the server trust it as the CA.</span>
+            <Button size="sm" variant="ghost" onClick={downloadCert}>Download certificate</Button>
+          </div>
+        </div>
+      )}
+      {closing && (
+        <Confirm title={`Close ${s.name}'s public port?`} danger confirm="Close port"
+          body={<>Connections from outside stop, and {s.name} restarts without TLS. Services in {s.environment} keep connecting as before.
+            Opening it again may pick another port.</>}
+          onConfirm={async () => {
+            await api.setPublicAccess(s.project, s.environment, s.name, false)
+            onChanged()
+          }}
+          onClose={() => setClosing(false)} />
+      )}
+    </Section>
   )
 }
 

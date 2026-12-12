@@ -73,6 +73,7 @@ Commands:
   github [repos]                       Show the GitHub App, or the repositories it reaches
   git [connect|repos|disconnect]       Connect GitLab, Gitea, Forgejo or Bitbucket
   db create [--engine E] <name>        Make a Postgres, MySQL, MariaDB, MongoDB or Redis database
+  db public [on|off] <name>            Show, open or close a database's public port
   backups [--project P] <name>         List a database's backups
   backups now|restore|download|storage ...
                                        Back up, restore, and set where backups go

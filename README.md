@@ -95,6 +95,17 @@ replicas started on the others, and they spread out again when it is back.
 A service with volumes, and a database, runs as one. See
 [ADR-034](docs/adr/0034-replicas.md).
 
+Open a database to the internet, for a GUI client or an app hosted
+elsewhere, from its Database tab or with `slip db public on db`. Slipway
+picks a port from 20000–29999 on the database's server, keeps it while the
+port is open, and turns on the database's own TLS with a certificate it
+makes, so `sslmode=require` works and clients that check the server can
+trust that certificate (`slip db public --cert-out db.crt db`). An optional
+allowlist of IPv4 addresses and networks (`--allow 203.0.113.7`) drops
+everyone else at the server's firewall. Services in the environment keep
+connecting privately. Only Admins open or close a port, and the audit log
+records it. See [ADR-036](docs/adr/0036-public-databases.md).
+
 Add your team in Settings → Members or with `slip members add`. Each member is
 an Admin (runs servers, members and settings), a Developer (ships apps) or a
 Viewer (looks), and an Admin can limit a Developer or Viewer to some projects.
