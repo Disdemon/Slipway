@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
-import { api, type User } from '../api'
+import { APIError, api, type User } from '../api'
 import { Button, ErrorNote } from '../ui'
 
 function Field({ label, hint, ...rest }: { label: string; hint?: ReactNode } & React.InputHTMLAttributes<HTMLInputElement>) {
@@ -42,6 +42,9 @@ export function Mark() {
   )
 }
 
+// CodeAsked ends a sign-in that moved on to the code step: not an error.
+class CodeAsked extends Error {}
+
 function useSubmit(run: () => Promise<void>) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -52,7 +55,7 @@ function useSubmit(run: () => Promise<void>) {
     try {
       await run()
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      if (!(err instanceof CodeAsked)) setError(err instanceof Error ? err.message : String(err))
       setBusy(false)
     }
   }
@@ -62,7 +65,37 @@ function useSubmit(run: () => Promise<void>) {
 export function Login({ onSignedIn }: { onSignedIn: (u: User) => void }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const { busy, error, submit } = useSubmit(async () => onSignedIn((await api.login(email, password)).user))
+  // needCode: the password was right, and the account has two-factor
+  // sign-in on (ADR-022).
+  const [needCode, setNeedCode] = useState(false)
+  const [code, setCode] = useState('')
+  const { busy, error, submit } = useSubmit(async () => {
+    try {
+      onSignedIn((await api.login(email, password, needCode ? code : undefined)).user)
+    } catch (err) {
+      if (err instanceof APIError && err.totpRequired && !needCode) {
+        setNeedCode(true)
+        throw new CodeAsked()
+      }
+      throw err
+    }
+  })
+  if (needCode) {
+    return (
+      <Frame title="Two-factor sign-in" subtitle="Enter the 6-digit code from your authenticator app.">
+        <form onSubmit={submit} className="space-y-4">
+          <Field label="Code" required autoFocus inputMode="numeric" autoComplete="one-time-code" spellCheck={false} maxLength={64}
+            placeholder="123456" value={code} onChange={(e) => setCode(e.target.value)}
+            hint="Lost your phone? Enter one of your recovery codes instead." />
+          {error && <ErrorNote>{error}</ErrorNote>}
+          <Button type="submit" variant="primary" busy={busy} className="w-full py-2">Verify</Button>
+        </form>
+        <button type="button" className="text-xs text-zinc-500 hover:text-zinc-300" onClick={() => { setNeedCode(false); setCode('') }}>
+          Back to email and password
+        </button>
+      </Frame>
+    )
+  }
   return (
     <Frame title="Sign in" subtitle="to the Control Center for this server.">
       <form onSubmit={submit} className="space-y-4">

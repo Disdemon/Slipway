@@ -78,13 +78,13 @@ func TestSetupLoginAndSessions(t *testing.T) {
 		t.Fatalf("session: %+v %v", u, err)
 	}
 
-	if _, err := s.Login(ctx, "ME@example.com", "wrong password!", c); !errors.Is(err, ErrInvalidCredentials) {
+	if _, err := s.Login(ctx, "ME@example.com", "wrong password!", "", c); !errors.Is(err, ErrInvalidCredentials) {
 		t.Fatalf("wrong password: %v", err)
 	}
-	if _, err := s.Login(ctx, "nobody@example.com", pw, c); !errors.Is(err, ErrInvalidCredentials) {
+	if _, err := s.Login(ctx, "nobody@example.com", pw, "", c); !errors.Is(err, ErrInvalidCredentials) {
 		t.Fatalf("unknown email: %v", err)
 	}
-	ls, err := s.Login(ctx, "ME@example.com", pw, c)
+	ls, err := s.Login(ctx, "ME@example.com", pw, "", c)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,19 +108,19 @@ func TestFailedSignInsAreLimited(t *testing.T) {
 	}
 	c := Client{Address: "10.0.0.2"}
 	for i := 0; i < maxFailures; i++ {
-		if _, err := s.Login(ctx, "me@example.com", "wrong password!", c); !errors.Is(err, ErrInvalidCredentials) {
+		if _, err := s.Login(ctx, "me@example.com", "wrong password!", "", c); !errors.Is(err, ErrInvalidCredentials) {
 			t.Fatalf("attempt %d: %v", i, err)
 		}
 	}
-	if _, err := s.Login(ctx, "me@example.com", pw, c); !errors.Is(err, ErrRateLimited) {
+	if _, err := s.Login(ctx, "me@example.com", pw, "", c); !errors.Is(err, ErrRateLimited) {
 		t.Fatalf("after %d failures: %v", maxFailures, err)
 	}
 	// The email is limited from other addresses too.
-	if _, err := s.Login(ctx, "me@example.com", pw, Client{Address: "10.0.0.3"}); !errors.Is(err, ErrRateLimited) {
+	if _, err := s.Login(ctx, "me@example.com", pw, "", Client{Address: "10.0.0.3"}); !errors.Is(err, ErrRateLimited) {
 		t.Fatalf("other address: %v", err)
 	}
 	*now = now.Add(failureWindow + time.Second)
-	if _, err := s.Login(ctx, "me@example.com", pw, c); err != nil {
+	if _, err := s.Login(ctx, "me@example.com", pw, "", c); err != nil {
 		t.Fatalf("after the window: %v", err)
 	}
 }
@@ -131,10 +131,10 @@ func TestTokens(t *testing.T) {
 	if _, err := s.CreateUser(ctx, "me@example.com", pw, true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.TokenForPassword(ctx, "me@example.com", "wrong password!", "cli", Client{}); !errors.Is(err, ErrInvalidCredentials) {
+	if _, err := s.TokenForPassword(ctx, "me@example.com", "wrong password!", "", "cli", Client{}); !errors.Is(err, ErrInvalidCredentials) {
 		t.Fatalf("wrong password: %v", err)
 	}
-	tok, err := s.TokenForPassword(ctx, "me@example.com", pw, "slip on laptop", Client{})
+	tok, err := s.TokenForPassword(ctx, "me@example.com", pw, "", "slip on laptop", Client{})
 	if err != nil || !strings.HasPrefix(tok.Secret, TokenPrefix) || !strings.HasPrefix(tok.Secret, tok.Prefix) {
 		t.Fatalf("token: %+v %v", tok, err)
 	}

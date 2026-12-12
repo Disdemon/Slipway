@@ -83,11 +83,12 @@ func login(c *client, args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("login", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.Usage = func() {
-		fmt.Fprint(stderr, `Usage: slip [--server URL] login [--email EMAIL] [--password-stdin]
+		fmt.Fprint(stderr, `Usage: slip [--server URL] login [--email EMAIL] [--password-stdin] [--code CODE]
 
 Signs in to slipd and saves an API token for this computer, so the other
-commands work. A CI job can set SLIP_TOKEN to a token from slip tokens create
-instead.
+commands work. With two-factor sign-in on, it asks for the code from your
+authenticator app (or a recovery code) after the password. A CI job can set
+SLIP_TOKEN to a token from slip tokens create instead.
 
 Flags:
 `)
@@ -95,6 +96,7 @@ Flags:
 	}
 	email := fs.String("email", "", "your account's email address; asked for if not given")
 	passwordStdin := fs.Bool("password-stdin", false, "read the password from standard input")
+	code := fs.String("code", "", "the code from your authenticator app, or a recovery code; asked for when needed")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -147,7 +149,24 @@ Flags:
 		ID    string `json:"id"`
 	}
 	body := map[string]string{"email": *email, "password": password, "name": "slip on " + host}
-	if err := c.doAnon(http.MethodPost, "/api/v1/auth/tokens", body, &tok, false); err != nil {
+	if *code != "" {
+		body["code"] = *code
+	}
+	err := c.doAnon(http.MethodPost, "/api/v1/auth/tokens", body, &tok, false)
+	if errors.Is(err, errCodeRequired) && *code == "" {
+		// The password was right: ask for the code, on the next line of
+		// standard input when it is not a terminal.
+		fmt.Fprint(stderr, "Code from your authenticator app (or a recovery code): ")
+		line, rerr := in.ReadString('\n')
+		if body["code"] = strings.TrimSpace(line); body["code"] == "" {
+			if rerr != nil {
+				fmt.Fprintln(stderr) // end the prompt's line
+			}
+			return errCodeRequired
+		}
+		err = c.doAnon(http.MethodPost, "/api/v1/auth/tokens", body, &tok, false)
+	}
+	if err != nil {
 		return err
 	}
 	if err := saveConfig(config{Server: c.base, Token: tok.Token, Email: *email}); err != nil {

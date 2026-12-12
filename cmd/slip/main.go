@@ -374,6 +374,10 @@ func (c *client) doAnon(method, path string, in, out any, any401 bool) error {
 	return json.NewDecoder(resp.Body).Decode(out)
 }
 
+// errCodeRequired is a sign-in with the right password for an account with
+// two-factor sign-in on, but no code.
+var errCodeRequired = errors.New("this account has two-factor sign-in on: give the code from your authenticator app with --code")
+
 // apiError turns an error response into an error.
 func (c *client) apiError(resp *http.Response) error {
 	if resp.StatusCode == http.StatusUnauthorized && !c.anon {
@@ -383,9 +387,13 @@ func (c *client) apiError(resp *http.Response) error {
 		return fmt.Errorf("the token for %s is not valid any more; run: slip login", c.base)
 	}
 	var apiErr struct {
-		Error string `json:"error"`
+		Error        string `json:"error"`
+		TOTPRequired bool   `json:"totp_required"`
 	}
 	if json.NewDecoder(resp.Body).Decode(&apiErr) == nil && apiErr.Error != "" {
+		if apiErr.TOTPRequired {
+			return errCodeRequired
+		}
 		return errors.New(apiErr.Error)
 	}
 	return fmt.Errorf("slipd returned %s", resp.Status)

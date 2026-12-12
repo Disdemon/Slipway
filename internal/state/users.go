@@ -22,6 +22,9 @@ type User struct {
 	CreatedAt time.Time `json:"created_at"`
 	// PasswordHash is the argon2id hash, in PHC format.
 	PasswordHash string `json:"-"`
+	// TOTP reports two-factor sign-in on: TOTPSecret is set.
+	TOTP       bool   `json:"totp"`
+	TOTPSecret []byte `json:"-"`
 }
 
 // Session is a signed-in browser.
@@ -62,14 +65,15 @@ func NormalizeEmail(email string) (string, error) {
 	return email, nil
 }
 
-const userCols = "id, email, role, created_at, password_hash"
+const userCols = "id, email, role, created_at, password_hash, totp_secret"
 
 func scanUser(row pgx.Row) (User, error) {
 	var u User
-	err := row.Scan(&u.ID, &u.Email, &u.Role, &u.CreatedAt, &u.PasswordHash)
+	err := row.Scan(&u.ID, &u.Email, &u.Role, &u.CreatedAt, &u.PasswordHash, &u.TOTPSecret)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return User{}, ErrNotFound
 	}
+	u.TOTP = u.TOTPSecret != nil
 	return u, err
 }
 
@@ -158,10 +162,10 @@ func (s *PostgresStore) CreateSession(ctx context.Context, sess Session) error {
 func (s *PostgresStore) SessionUser(ctx context.Context, id []byte, now time.Time, idle time.Duration) (User, Session, error) {
 	sess := Session{ID: id}
 	var u User
-	err := s.pool.QueryRow(ctx, "SELECT u.id, u.email, u.role, u.created_at, u.password_hash, "+
+	err := s.pool.QueryRow(ctx, "SELECT u.id, u.email, u.role, u.created_at, u.password_hash, u.totp_secret, "+
 		"s.user_id, s.created_at, s.last_seen_at, s.expires_at, s.user_agent, s.address "+
 		"FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = $1", id).
-		Scan(&u.ID, &u.Email, &u.Role, &u.CreatedAt, &u.PasswordHash,
+		Scan(&u.ID, &u.Email, &u.Role, &u.CreatedAt, &u.PasswordHash, &u.TOTPSecret,
 			&sess.UserID, &sess.CreatedAt, &sess.LastSeenAt, &sess.ExpiresAt, &sess.UserAgent, &sess.Address)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return User{}, Session{}, ErrNotFound
@@ -169,6 +173,7 @@ func (s *PostgresStore) SessionUser(ctx context.Context, id []byte, now time.Tim
 	if err != nil {
 		return User{}, Session{}, err
 	}
+	u.TOTP = u.TOTPSecret != nil
 	if !now.Before(sess.ExpiresAt) || !now.Before(sess.LastSeenAt.Add(idle)) {
 		_, _ = s.pool.Exec(ctx, "DELETE FROM sessions WHERE id = $1", id)
 		return User{}, Session{}, ErrNotFound
@@ -270,4 +275,67 @@ func (s *PostgresStore) DeleteAPIToken(ctx context.Context, userID, id string) e
 		return ErrNotFound
 	}
 	return err
+}
+
+// EnableTOTP implements Store.
+func (s *PostgresStore) EnableTOTP(ctx context.Context, userID string, secret []byte, step int64, recovery [][]byte) error {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, "UPDATE users SET totp_secret = $2, totp_last_step = $3 WHERE id = $1 AND totp_secret IS NULL",
+			userID, secret, step)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return fmt.Errorf("%w: two-factor sign-in is already on; turn it off first to set it up again", ErrConflict)
+		}
+		return setRecoveryCodes(ctx, tx, userID, recovery)
+	})
+}
+
+// DisableTOTP implements Store.
+func (s *PostgresStore) DisableTOTP(ctx context.Context, userID string) error {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "UPDATE users SET totp_secret = NULL, totp_last_step = 0 WHERE id = $1", userID); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, "DELETE FROM recovery_codes WHERE user_id = $1", userID)
+		return err
+	})
+}
+
+// UseTOTPStep implements Store.
+func (s *PostgresStore) UseTOTPStep(ctx context.Context, userID string, step int64) (bool, error) {
+	tag, err := s.pool.Exec(ctx, "UPDATE users SET totp_last_step = $2 WHERE id = $1 AND totp_secret IS NOT NULL AND totp_last_step < $2",
+		userID, step)
+	return tag.RowsAffected() == 1, err
+}
+
+// UseRecoveryCode implements Store.
+func (s *PostgresStore) UseRecoveryCode(ctx context.Context, userID string, hash []byte) (bool, error) {
+	tag, err := s.pool.Exec(ctx, "DELETE FROM recovery_codes WHERE user_id = $1 AND hash = $2", userID, hash)
+	return tag.RowsAffected() == 1, err
+}
+
+// SetRecoveryCodes implements Store.
+func (s *PostgresStore) SetRecoveryCodes(ctx context.Context, userID string, hashes [][]byte) error {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error { return setRecoveryCodes(ctx, tx, userID, hashes) })
+}
+
+func setRecoveryCodes(ctx context.Context, tx pgx.Tx, userID string, hashes [][]byte) error {
+	if _, err := tx.Exec(ctx, "DELETE FROM recovery_codes WHERE user_id = $1", userID); err != nil {
+		return err
+	}
+	for _, h := range hashes {
+		if _, err := tx.Exec(ctx, "INSERT INTO recovery_codes (user_id, hash) VALUES ($1, $2) ON CONFLICT DO NOTHING", userID, h); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// CountRecoveryCodes implements Store.
+func (s *PostgresStore) CountRecoveryCodes(ctx context.Context, userID string) (int, error) {
+	var n int
+	err := s.pool.QueryRow(ctx, "SELECT count(*) FROM recovery_codes WHERE user_id = $1", userID).Scan(&n)
+	return n, err
 }

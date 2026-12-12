@@ -179,6 +179,21 @@ type Store interface {
 	// SetPassword replaces an account's password hash and ends its sessions
 	// and API tokens.
 	SetPassword(ctx context.Context, email, hash string) (User, error)
+	// EnableTOTP turns two-factor sign-in on with a secret, the step of the
+	// code that confirmed it, and the hashes of new recovery codes. It
+	// fails with ErrConflict when it is on already.
+	EnableTOTP(ctx context.Context, userID string, secret []byte, step int64, recovery [][]byte) error
+	// DisableTOTP turns two-factor sign-in off and drops recovery codes.
+	DisableTOTP(ctx context.Context, userID string) error
+	// UseTOTPStep records a code used for a 30-second step, and reports
+	// false when a code for that step or a later one was used already.
+	UseTOTPStep(ctx context.Context, userID string, step int64) (bool, error)
+	// UseRecoveryCode removes a recovery code by its hash, and reports
+	// whether it was there.
+	UseRecoveryCode(ctx context.Context, userID string, hash []byte) (bool, error)
+	// SetRecoveryCodes replaces an account's recovery codes.
+	SetRecoveryCodes(ctx context.Context, userID string, hashes [][]byte) error
+	CountRecoveryCodes(ctx context.Context, userID string) (int, error)
 	CreateSession(ctx context.Context, sess Session) error
 	// SessionUser returns the session with the given ID and its user, or
 	// ErrNotFound if there is none or it has ended: past its expiry, or

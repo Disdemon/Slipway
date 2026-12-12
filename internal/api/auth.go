@@ -18,12 +18,17 @@ import (
 type Authenticator interface {
 	SetupNeeded() bool
 	Setup(ctx context.Context, code, email, password string, c auth.Client) (auth.NewSession, error)
-	Login(ctx context.Context, email, password string, c auth.Client) (auth.NewSession, error)
+	Login(ctx context.Context, email, password, code string, c auth.Client) (auth.NewSession, error)
 	Logout(ctx context.Context, cookie string) error
 	FromSession(ctx context.Context, cookie string) (state.User, error)
 	FromToken(ctx context.Context, secret string) (state.User, state.APIToken, error)
 	CreateToken(ctx context.Context, u state.User, name string) (auth.NewToken, error)
-	TokenForPassword(ctx context.Context, email, password, name string, c auth.Client) (auth.NewToken, error)
+	TokenForPassword(ctx context.Context, email, password, code, name string, c auth.Client) (auth.NewToken, error)
+	NewTOTP(u state.User, host string) (auth.TOTPSetup, error)
+	EnableTOTP(ctx context.Context, u state.User, secret, code string) ([]string, error)
+	DisableTOTP(ctx context.Context, u state.User, password, code string) error
+	NewRecoveryCodes(ctx context.Context, u state.User, password, code string) ([]string, error)
+	TOTPStatus(ctx context.Context, u state.User) (auth.TOTPStatus, error)
 	ListTokens(ctx context.Context, u state.User) ([]state.APIToken, error)
 	RevokeToken(ctx context.Context, u state.User, id string) error
 }
@@ -144,7 +149,10 @@ func setSessionCookie(w http.ResponseWriter, r *http.Request, value string, expi
 // authFail maps a sign-in error to an HTTP status.
 func (s *server) authFail(w http.ResponseWriter, err error) {
 	switch {
-	case errors.Is(err, auth.ErrInvalidCredentials), errors.Is(err, auth.ErrBadSetupCode):
+	case errors.Is(err, auth.ErrCodeRequired):
+		// The password was right; ask for the code and send both again.
+		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": err.Error(), "totp_required": true})
+	case errors.Is(err, auth.ErrInvalidCredentials), errors.Is(err, auth.ErrBadSetupCode), errors.Is(err, auth.ErrBadCode):
 		writeError(w, http.StatusUnauthorized, err.Error())
 	case errors.Is(err, auth.ErrRateLimited):
 		w.Header().Set("Retry-After", "900")
@@ -183,10 +191,13 @@ func (s *server) session(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, SessionResponse{User: &p.User})
 }
 
-// LoginRequest is the body of POST /api/v1/auth/login.
+// LoginRequest is the body of POST /api/v1/auth/login. Code is the
+// authenticator app's code, or a recovery code, for an account with
+// two-factor sign-in on; without it the answer is 401 with totp_required.
 type LoginRequest struct {
 	Email    string `json:"email"`
 	Password string `json:"password"`
+	Code     string `json:"code,omitempty"`
 }
 
 // SetupRequest is the body of POST /api/v1/auth/setup.
@@ -205,7 +216,7 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 	if !decodeStrict(w, r, &req, 8<<10) {
 		return
 	}
-	ns, err := s.auth.Login(r.Context(), req.Email, req.Password, clientOf(r))
+	ns, err := s.auth.Login(r.Context(), req.Email, req.Password, req.Code, clientOf(r))
 	if err != nil {
 		s.authFail(w, err)
 		return
@@ -252,7 +263,9 @@ func (s *server) logout(w http.ResponseWriter, r *http.Request) {
 type PasswordTokenRequest struct {
 	Email    string `json:"email"`
 	Password string `json:"password"`
-	Name     string `json:"name"`
+	// Code is as in LoginRequest.
+	Code string `json:"code,omitempty"`
+	Name string `json:"name"`
 }
 
 func (s *server) tokenForPassword(w http.ResponseWriter, r *http.Request) {
@@ -260,7 +273,7 @@ func (s *server) tokenForPassword(w http.ResponseWriter, r *http.Request) {
 	if !decodeStrict(w, r, &req, 8<<10) {
 		return
 	}
-	tok, err := s.auth.TokenForPassword(r.Context(), req.Email, req.Password, req.Name, clientOf(r))
+	tok, err := s.auth.TokenForPassword(r.Context(), req.Email, req.Password, req.Code, req.Name, clientOf(r))
 	if err != nil {
 		s.authFail(w, err)
 		return

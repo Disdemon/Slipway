@@ -33,6 +33,8 @@ type fakeAuth struct {
 	revoked []string
 	created []string
 	cookies map[string]bool
+	// totp turns two-factor sign-in on; its code is always 123456.
+	totp bool
 }
 
 func newFakeAuth() *fakeAuth { return &fakeAuth{cookies: map[string]bool{testCookie: true}} }
@@ -50,9 +52,12 @@ func (f *fakeAuth) Setup(_ context.Context, code, email, password string, _ auth
 	return auth.NewSession{User: state.User{Email: email}, Cookie: "cookie-setup", ExpiresAt: time.Now().Add(time.Hour)}, nil
 }
 
-func (f *fakeAuth) Login(_ context.Context, email, password string, _ auth.Client) (auth.NewSession, error) {
+func (f *fakeAuth) Login(_ context.Context, email, password, code string, _ auth.Client) (auth.NewSession, error) {
 	if email != owner.Email || password != testPass {
 		return auth.NewSession{}, auth.ErrInvalidCredentials
+	}
+	if err := f.secondFactor(code); err != nil {
+		return auth.NewSession{}, err
 	}
 	f.mu.Lock()
 	f.cookies["cookie-2"] = true
@@ -88,8 +93,8 @@ func (f *fakeAuth) CreateToken(_ context.Context, u state.User, name string) (au
 	return auth.NewToken{APIToken: state.APIToken{ID: "tok_2", Name: name}, Secret: "slp_new"}, nil
 }
 
-func (f *fakeAuth) TokenForPassword(ctx context.Context, email, password, name string, c auth.Client) (auth.NewToken, error) {
-	if _, err := f.Login(ctx, email, password, c); err != nil {
+func (f *fakeAuth) TokenForPassword(ctx context.Context, email, password, code, name string, c auth.Client) (auth.NewToken, error) {
+	if _, err := f.Login(ctx, email, password, code, c); err != nil {
 		return auth.NewToken{}, err
 	}
 	return f.CreateToken(ctx, owner, name)
@@ -133,6 +138,8 @@ func TestEveryRouteNeedsSignIn(t *testing.T) {
 		"DELETE /api/v1/nodes/node-1", "GET /api/v1/projects/default/services/web/webhook",
 		"PUT /api/v1/projects/shop/previews", "DELETE /api/v1/projects/shop/previews", "GET /api/v1/previews",
 		"DELETE /api/v1/projects/shop/previews/pr-12",
+		"GET /api/v1/auth/totp", "POST /api/v1/auth/totp/setup", "POST /api/v1/auth/totp/enable",
+		"POST /api/v1/auth/totp/disable", "POST /api/v1/auth/totp/recovery-codes",
 		"POST /api/v1/projects/shop/environments", "DELETE /api/v1/projects/shop/environments/staging",
 	} {
 		method, path, _ := strings.Cut(route, " ")
