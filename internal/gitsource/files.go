@@ -1,0 +1,120 @@
+package gitsource
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+)
+
+// ErrNoFile is returned when a repository has no such file at a commit, or
+// it cannot be read without a token.
+var ErrNoFile = errors.New("no such file in the repository at that commit, or the repository is private")
+
+// MaxFileSize bounds a file ReadFile reads.
+const MaxFileSize = 1 << 20
+
+// rawGitHub serves public GitHub files without the API's rate limit of 60
+// requests an hour; tests replace it.
+var rawGitHub = "https://raw.githubusercontent.com"
+
+// ReadFile reads one file of a repository at a commit: for github.com,
+// through the GitHub API (or the API api names) with a token and from
+// raw.githubusercontent.com without one; elsewhere, through the raw file
+// URLs of GitLab and of Gitea and Forgejo. token, if not empty, reaches
+// private repositories. See docs/adr/0019-compose.md.
+func ReadFile(ctx context.Context, hc *http.Client, api, repo, commit, name, token string) ([]byte, error) {
+	if hc == nil {
+		hc = DefaultClient
+	}
+	u, err := url.Parse(repo)
+	if err != nil || u.Host == "" {
+		return nil, fmt.Errorf("repository %q is not a URL", repo)
+	}
+	repoPath := strings.TrimSuffix(strings.Trim(u.Path, "/"), ".git")
+	name = strings.TrimPrefix(name, "/")
+	escaped := escapePath(name)
+	if strings.EqualFold(u.Host, "github.com") {
+		if api == "" {
+			api = "https://api.github.com"
+		}
+		owner, r, ok := strings.Cut(repoPath, "/")
+		if !ok {
+			return nil, fmt.Errorf("repository %q is not owner/name", repo)
+		}
+		if token == "" {
+			return get(ctx, hc, fmt.Sprintf("%s/%s/%s/%s/%s", rawGitHub, url.PathEscape(owner), url.PathEscape(r),
+				url.PathEscape(commit), escaped), func(*http.Request) {})
+		}
+		target := fmt.Sprintf("%s/repos/%s/%s/contents/%s?ref=%s", strings.TrimSuffix(api, "/"),
+			url.PathEscape(owner), url.PathEscape(r), escaped, url.QueryEscape(commit))
+		return get(ctx, hc, target, func(req *http.Request) {
+			req.Header.Set("Accept", "application/vnd.github.raw+json")
+			req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
+			if token != "" {
+				req.Header.Set("Authorization", "Bearer "+token)
+			}
+		})
+	}
+	base := u.Scheme + "://" + u.Host + "/" + repoPath
+	var last error = ErrNoFile
+	for _, target := range []string{
+		base + "/-/raw/" + url.PathEscape(commit) + "/" + escaped,      // GitLab
+		base + "/raw/commit/" + url.PathEscape(commit) + "/" + escaped, // Gitea, Forgejo
+	} {
+		content, err := get(ctx, hc, target, func(req *http.Request) {
+			if token != "" {
+				req.SetBasicAuth("oauth2", token)
+			}
+		})
+		if err == nil {
+			return content, nil
+		}
+		if !errors.Is(err, ErrNoFile) {
+			last = err
+		}
+	}
+	return nil, last
+}
+
+func escapePath(p string) string {
+	parts := strings.Split(p, "/")
+	for i, s := range parts {
+		parts[i] = url.PathEscape(s)
+	}
+	return strings.Join(parts, "/")
+}
+
+func get(ctx context.Context, hc *http.Client, target string, prepare func(*http.Request)) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", "slipway")
+	prepare(req)
+	resp, err := hc.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	switch {
+	case resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
+		return nil, ErrNoFile
+	case resp.StatusCode != http.StatusOK:
+		return nil, fmt.Errorf("%s answered %s", req.URL.Host, resp.Status)
+	case strings.HasPrefix(resp.Header.Get("Content-Type"), "text/html"):
+		// A sign-in page or the host's own 404 page, not the file.
+		return nil, ErrNoFile
+	}
+	content, err := io.ReadAll(io.LimitReader(resp.Body, MaxFileSize+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(content) > MaxFileSize {
+		return nil, fmt.Errorf("the file is larger than %d bytes", MaxFileSize)
+	}
+	return content, nil
+}

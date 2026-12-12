@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -246,10 +247,19 @@ func (cp *ControlPlane) pushHook(ctx context.Context, project, repository string
 	if !state.ValidCommit(push.After) {
 		return HookResult{Status: http.StatusBadRequest, Message: "the push has no valid commit"}
 	}
+	// Stacks first: a changed file can change the services to build.
+	stacks := cp.pushStacks(ctx, project, repository, branch, push.After)
 	targets, err := cp.store.ServicesForPush(ctx, project, repository, branch)
 	if err != nil {
 		cp.log.Error("look up services for a push", "err", err)
 		return HookResult{Status: http.StatusInternalServerError, Message: "internal error"}
+	}
+	// A stack's service whose build applying the stack just queued.
+	targets = slices.DeleteFunc(targets, func(t state.Service) bool {
+		return t.Stack != "" && t.Build.Commit == push.After && t.Build.Status.Active()
+	})
+	if len(targets) == 0 && len(stacks) > 0 {
+		return HookResult{Status: http.StatusAccepted, Message: strings.Join(stacks, "; ")}
 	}
 	if len(targets) == 0 {
 		where := "no service"
@@ -278,7 +288,7 @@ func (cp *ControlPlane) pushHook(ctx context.Context, project, repository string
 		return HookResult{Status: http.StatusInternalServerError, Message: "no build was queued"}
 	}
 	return HookResult{Status: http.StatusAccepted, Build: first,
-		Message: fmt.Sprintf("queued %s at %s", strings.Join(queued, ", "), push.After[:12])}
+		Message: strings.Join(append(stacks, fmt.Sprintf("queued %s at %s", strings.Join(queued, ", "), push.After[:12])), "; ")}
 }
 
 // SetBuilder makes a node a builder, or stops it being one if settings is

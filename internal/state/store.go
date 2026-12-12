@@ -97,6 +97,8 @@ type Service struct {
 	Preview bool `json:"preview,omitempty"`
 	// Database is set when the service is a database Slipway runs.
 	Database *Database `json:"database,omitempty"`
+	// Stack names the Compose stack that made the service, if one did.
+	Stack string `json:"stack,omitempty"`
 	// SecretKeys names the service's secrets. Their values are never shown.
 	SecretKeys []string `json:"secret_keys,omitempty"`
 	// Secrets are the secret variables, kept out of the API.
@@ -262,6 +264,20 @@ type Store interface {
 	// if project is empty, outside previews, that build a repository's
 	// branch. Repositories match without regard to case.
 	ServicesForPush(ctx context.Context, project, repository, branch string) ([]Service, error)
+
+	// PutStack creates or replaces a stack by environment and name.
+	PutStack(ctx context.Context, st Stack, now time.Time) (Stack, error)
+	// GetStack returns one stack, or ErrNotFound.
+	GetStack(ctx context.Context, project, env, name string) (Stack, error)
+	// ListStacks lists the stacks of an environment, or of every
+	// environment of the project if env is empty.
+	ListStacks(ctx context.Context, project, env string) ([]Stack, error)
+	// StacksForPush returns the stacks, outside previews, whose file is in
+	// a repository's branch, of a project or of every project if project is
+	// empty.
+	StacksForPush(ctx context.Context, project, repository, branch string) ([]Stack, error)
+	// DeleteStack removes a stack; its services stay, made by no stack.
+	DeleteStack(ctx context.Context, project, env, name string) error
 
 	// ListDeploys returns a service's deploys, newest first, at most limit.
 	ListDeploys(ctx context.Context, project, env, name string, limit int) ([]Deploy, error)

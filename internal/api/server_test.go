@@ -55,6 +55,7 @@ type fakeControlPlane struct {
 
 	previewSettings *state.PreviewSettings
 	removeReason    string
+	stackCalls      []stackCall
 
 	ghConnected bool
 	ghOrigin    string

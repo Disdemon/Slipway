@@ -79,7 +79,10 @@ type Config struct {
 	// ResolveBranch finds the commit at a branch's head; tests replace it.
 	// Nil means gitsource.ResolveBranch over GitHTTP.
 	ResolveBranch func(ctx context.Context, repo, branch, token string) (string, error)
-	Logger        *slog.Logger
+	// ReadRepoFile reads a file of a repository at a commit; tests replace
+	// it. Nil means gitsource.ReadFile over GitHTTP.
+	ReadRepoFile func(ctx context.Context, repo, commit, name, token string) ([]byte, error)
+	Logger       *slog.Logger
 	// Now returns the current time. Tests set it; nil means time.Now.
 	Now func() time.Time
 }
@@ -102,6 +105,7 @@ type ControlPlane struct {
 	mesh          mesh.Plan
 	publicURL     string
 	resolveBranch func(ctx context.Context, repo, branch, token string) (string, error)
+	readRepoFile  func(ctx context.Context, repo, commit, name, token string) ([]byte, error)
 	github        *gitsource.StatusClient
 	githubWeb     string
 	gh            githubApp
@@ -151,7 +155,15 @@ func New(cfg Config, store state.Store) (*ControlPlane, error) {
 			return gitsource.ResolveBranch(ctx, hc, repo, branch, token)
 		}
 	}
+	readFile := cfg.ReadRepoFile
+	if readFile == nil {
+		hc, api := cfg.GitHTTP, cfg.GitHubAPI
+		readFile = func(ctx context.Context, repo, commit, name, token string) ([]byte, error) {
+			return gitsource.ReadFile(ctx, hc, api, repo, commit, name, token)
+		}
+	}
 	return &ControlPlane{
+		readRepoFile:  readFile,
 		publicURL:     strings.TrimSuffix(cfg.PublicURL, "/"),
 		mesh:          plan,
 		resolveBranch: resolve,

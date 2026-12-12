@@ -81,6 +81,11 @@ type ControlPlane interface {
 	DisablePreviews(ctx context.Context, project string) (state.Project, error)
 	ListPreviews(ctx context.Context, project string) ([]state.Preview, error)
 	RemovePreview(ctx context.Context, project, env, reason string) error
+	PutStack(ctx context.Context, project, env, name string, req controlplane.StackRequest) (controlplane.StackView, error)
+	ApplyStack(ctx context.Context, project, env, name string) (controlplane.StackView, error)
+	GetStack(ctx context.Context, project, env, name string) (controlplane.StackView, error)
+	ListStacks(ctx context.Context, project, env string) ([]controlplane.StackView, error)
+	DeleteStack(ctx context.Context, project, env, name string) error
 }
 
 // environment is the environment a request names with ?environment=; empty
@@ -133,6 +138,11 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("GET /api/v1/previews", a(s.listPreviews))
 	mux.HandleFunc("POST /api/v1/projects/{project}/environments", a(s.createEnvironment))
 	mux.HandleFunc("DELETE /api/v1/projects/{project}/environments/{environment}", a(s.deleteEnvironment))
+	mux.HandleFunc("GET /api/v1/projects/{project}/stacks", a(s.listStacks))
+	mux.HandleFunc("GET /api/v1/projects/{project}/stacks/{name}", a(s.getStack))
+	mux.HandleFunc("PUT /api/v1/projects/{project}/stacks/{name}", a(s.putStack))
+	mux.HandleFunc("POST /api/v1/projects/{project}/stacks/{name}/apply", a(s.applyStack))
+	mux.HandleFunc("DELETE /api/v1/projects/{project}/stacks/{name}", a(s.deleteStack))
 	mux.HandleFunc("GET /api/v1/services", a(s.listServices))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services", a(s.listServices))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}", a(s.getService))

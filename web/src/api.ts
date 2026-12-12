@@ -71,6 +71,8 @@ export type Service = {
   preview?: boolean
   // database is set when Slipway runs the service as a database (ADR-012).
   database?: Database
+  // stack names the Compose stack that made the service (ADR-019).
+  stack?: string
   build: BuildSummary
   created_at: string
   updated_at: string
@@ -183,6 +185,32 @@ const proj = (project: string) => `/api/v1/projects/${encodeURIComponent(project
 const svc = (project: string, env: string, name: string, suffix = '') =>
   `${proj(project)}/services/${encodeURIComponent(name)}${suffix}` +
   (env && env !== PRODUCTION ? `?environment=${encodeURIComponent(env)}` : '')
+
+// stk is a Compose stack's API path, followed by suffix.
+const stk = (project: string, env: string, name: string, suffix = '') =>
+  `${proj(project)}/stacks/${encodeURIComponent(name)}${suffix}` +
+  (env && env !== PRODUCTION ? `?environment=${encodeURIComponent(env)}` : '')
+
+// StackGit is where a stack's Compose file is: a path in a branch.
+export type StackGit = { repository: string; branch?: string; path?: string }
+
+// Stack is a Compose file deployed into an environment (ADR-019). removed
+// names the services it made that the file no longer has.
+export type Stack = {
+  id: string
+  project: string
+  environment: string
+  name: string
+  git?: StackGit
+  content: string
+  commit?: string
+  services: string[]
+  warnings: string[]
+  error?: string
+  removed: string[]
+  created_at: string
+  applied_at: string
+}
 
 // withQuery adds params to a path that may already have a query.
 const withQuery = (path: string, params: URLSearchParams) => `${path}${path.includes('?') ? '&' : '?'}${params}`
@@ -423,6 +451,13 @@ export const api = {
     call<Diagnosis>('GET', svc(project, env, name, `/diagnoses/${n}`)),
   startDiagnosis: (project: string, env: string, name: string, subject?: { subject: DiagnosisSubject; number?: number }) =>
     call<Diagnosis>('POST', svc(project, env, name, '/diagnoses'), subject ?? {}),
+
+  stacks: (project: string, env: string) =>
+    call<{ stacks: Stack[] }>('GET', withQuery(`${proj(project)}/stacks`, new URLSearchParams({ environment: env }))).then((r) => r.stacks),
+  putStack: (project: string, env: string, name: string, body: { git?: StackGit; content?: string }) =>
+    call<Stack>('PUT', stk(project, env, name), body),
+  applyStack: (project: string, env: string, name: string) => call<Stack>('POST', stk(project, env, name, '/apply')),
+  deleteStack: (project: string, env: string, name: string) => call<void>('DELETE', stk(project, env, name)),
 
   removePreview: (project: string, env: string) =>
     call<void>('DELETE', `${proj(project)}/previews/${encodeURIComponent(env)}`),
