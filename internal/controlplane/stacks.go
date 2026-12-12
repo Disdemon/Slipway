@@ -94,6 +94,7 @@ func (cp *ControlPlane) PutStack(ctx context.Context, project, env, name string,
 	}
 	g.Path = file
 	st.Git = &g
+	cp.hookRepository(g.Repository)
 	return cp.applyStack(ctx, st, content, commit, token)
 }
 

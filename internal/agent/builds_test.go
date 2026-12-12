@@ -170,32 +170,32 @@ func TestBuildFromGitDeploys(t *testing.T) {
 
 	// A push to the branch builds the pushed commit.
 	wh, err := c.cp.Webhook(bg, "default", "", "web")
-	if err != nil || !strings.HasPrefix(wh.URL, "https://slip.example.com/hooks/github/") || wh.Path != wh.URL[len("https://slip.example.com"):] {
+	if err != nil || !strings.HasPrefix(wh.URL, "https://slip.example.com/hooks/git/") || wh.Path != wh.URL[len("https://slip.example.com"):] {
 		t.Fatalf("webhook %+v %v", wh, err)
 	}
-	hookID := strings.TrimPrefix(wh.Path, controlplane.HooksPath)
+	hookID := strings.TrimPrefix(wh.Path, controlplane.GitHooksPath)
 	body := `{"ref":"refs/heads/main","after":"` + pushSHA + `","head_commit":{"message":"Add a page\n\nMore"}}`
 	sign := func(secret string) string {
 		mac := hmac.New(sha256.New, []byte(secret))
 		mac.Write([]byte(body))
 		return "sha256=" + hex.EncodeToString(mac.Sum(nil))
 	}
-	if res := c.cp.GitHubHook(bg, hookID, "push", sign("wrong"), []byte(body)); res.Status != http.StatusUnauthorized {
+	if res := c.cp.GitHook(bg, hookID, githubDelivery("push", sign("wrong")), []byte(body)); res.Status != http.StatusUnauthorized {
 		t.Fatalf("wrong signature: %+v", res)
 	}
-	if res := c.cp.GitHubHook(bg, "nope", "push", sign(wh.Secret), []byte(body)); res.Status != http.StatusNotFound {
+	if res := c.cp.GitHook(bg, "nope", githubDelivery("push", sign(wh.Secret)), []byte(body)); res.Status != http.StatusNotFound {
 		t.Fatalf("unknown webhook: %+v", res)
 	}
-	if res := c.cp.GitHubHook(bg, hookID, "ping", sign(wh.Secret), []byte(body)); res.Status != http.StatusOK || res.Message != "pong" {
+	if res := c.cp.GitHook(bg, hookID, githubDelivery("ping", sign(wh.Secret)), []byte(body)); res.Status != http.StatusOK || res.Message != "pong" {
 		t.Fatalf("ping: %+v", res)
 	}
 	other := strings.Replace(body, "refs/heads/main", "refs/heads/dev", 1)
 	mac := hmac.New(sha256.New, []byte(wh.Secret))
 	mac.Write([]byte(other))
-	if res := c.cp.GitHubHook(bg, hookID, "push", "sha256="+hex.EncodeToString(mac.Sum(nil)), []byte(other)); res.Status != http.StatusOK || res.Build != 0 {
+	if res := c.cp.GitHook(bg, hookID, githubDelivery("push", "sha256="+hex.EncodeToString(mac.Sum(nil))), []byte(other)); res.Status != http.StatusOK || res.Build != 0 {
 		t.Fatalf("push to another branch: %+v", res)
 	}
-	res := c.cp.GitHubHook(bg, hookID, "push", sign(wh.Secret), []byte(body))
+	res := c.cp.GitHook(bg, hookID, githubDelivery("push", sign(wh.Secret)), []byte(body))
 	if res.Status != http.StatusAccepted || res.Build != 2 {
 		t.Fatalf("push: %+v", res)
 	}
@@ -220,4 +220,9 @@ func TestBuildFromGitDeploys(t *testing.T) {
 	if b, err := c.cp.Build(bg, "default", "", "web", strings.ToUpper(pushSHA)); err != nil || b.Number != 3 || b.Trigger != state.TriggerManual {
 		t.Fatalf("manual build %+v %v", b, err)
 	}
+}
+
+// githubDelivery is the headers of a GitHub webhook delivery.
+func githubDelivery(event, signature string) http.Header {
+	return http.Header{"X-Github-Event": {event}, "X-Hub-Signature-256": {signature}}
 }

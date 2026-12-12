@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { api, type GitHubInfo, type GitHubInstallation, type GitHubRepository } from '../api'
+import { api, type GitConnection, type GitHubInfo, type GitHubInstallation, type GitHubRepository } from '../api'
 import { useResource } from '../live'
 import { Link, navigate } from '../router'
 import { Button, Card, Confirm, CopyButton, ErrorNote, Icon, Input, Pill, Time } from '../ui'
@@ -209,15 +209,19 @@ function Connected({ info, onDisconnect }: { info: GitHubInfo; onDisconnect: () 
   )
 }
 
-// RepoPicker lists the repositories the GitHub App reaches, to pick one
-// for a new service. It loads once: each load asks GitHub.
+// RepoPicker lists the repositories of one source, to pick one for a new
+// service: the GitHub App, or one of the git connections. It loads a
+// source's list once: each load asks the host.
 export function RepoPicker({ selected, onPick }: { selected: string; onPick: (r: GitHubRepository) => void }) {
   const [info, setInfo] = useState<GitHubInfo | null>(null)
+  const [conns, setConns] = useState<GitConnection[] | null>(null)
+  const [source, setSource] = useState('')
   const [repos, setRepos] = useState<GitHubRepository[] | null>(null)
   const [error, setError] = useState('')
   const [query, setQuery] = useState('')
   const search = useRef<HTMLInputElement>(null)
-  const ready = !!info?.connected && info.installations.length > 0
+  const appReady = !!info?.connected && info.installations.length > 0
+  const ready = appReady || (conns?.length ?? 0) > 0
 
   // The dialog focused its first field before the picker loaded: start in
   // the search instead, unless something was typed there already.
@@ -228,13 +232,12 @@ export function RepoPicker({ selected, onPick }: { selected: string; onPick: (r:
 
   useEffect(() => {
     let stale = false
-    api.github()
-      .then((i) => {
+    Promise.all([api.github(), api.gitConnections().catch(() => [] as GitConnection[])])
+      .then(([i, c]) => {
         if (stale) return
         setInfo(i)
-        if (i.connected && i.installations.length > 0) {
-          return api.githubRepositories().then((r) => !stale && setRepos(r))
-        }
+        setConns(c)
+        setSource(i.connected && i.installations.length > 0 ? 'github' : (c[0]?.id ?? ''))
       })
       .catch((e: unknown) => !stale && setError(e instanceof Error ? e.message : String(e)))
     return () => {
@@ -242,26 +245,40 @@ export function RepoPicker({ selected, onPick }: { selected: string; onPick: (r:
     }
   }, [])
 
+  useEffect(() => {
+    if (!source) return
+    let stale = false
+    setRepos(null)
+    setError('')
+    const load = source === 'github' ? api.githubRepositories() : api.gitConnectionRepositories(source)
+    load
+      .then((r) => !stale && setRepos(r))
+      .catch((e: unknown) => !stale && setError(e instanceof Error ? e.message : String(e)))
+    return () => {
+      stale = true
+    }
+  }, [source])
+
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase()
     return (repos ?? []).filter((r) => !q || r.full_name.toLowerCase().includes(q)).slice(0, 6)
   }, [repos, query])
 
-  if (error) return <ErrorNote>{error}</ErrorNote>
-  if (!info) return <div className="h-9 animate-pulse rounded-lg bg-raised/60" />
-  if (!info.connected) {
+  if (error && !ready) return <ErrorNote>{error}</ErrorNote>
+  if (!info || !conns) return <div className="h-9 animate-pulse rounded-lg bg-raised/60" />
+  if (!ready) {
+    if (info.connected) {
+      return (
+        <div className="flex items-center justify-between gap-3 rounded-lg border border-dashed border-line-strong px-3 py-2.5 text-xs text-zinc-500">
+          <span>The GitHub App is not installed on any account yet.</span>
+          <a href={info.install_url} className="shrink-0 text-accent-strong hover:underline">Install it</a>
+        </div>
+      )
+    }
     return (
       <div className="flex items-center justify-between gap-3 rounded-lg border border-dashed border-line-strong px-3 py-2.5 text-xs text-zinc-500">
-        <span>Connect GitHub to pick a repository here and build private ones.</span>
-        <Link to="/settings" className="shrink-0 text-accent-strong hover:underline">Connect GitHub</Link>
-      </div>
-    )
-  }
-  if (info.installations.length === 0) {
-    return (
-      <div className="flex items-center justify-between gap-3 rounded-lg border border-dashed border-line-strong px-3 py-2.5 text-xs text-zinc-500">
-        <span>The GitHub App is not installed on any account yet.</span>
-        <a href={info.install_url} className="shrink-0 text-accent-strong hover:underline">Install it</a>
+        <span>Connect GitHub, GitLab, Gitea or Bitbucket to pick a repository here and build private ones.</span>
+        <Link to="/settings" className="shrink-0 text-accent-strong hover:underline">Connect</Link>
       </div>
     )
   }
@@ -271,11 +288,20 @@ export function RepoPicker({ selected, onPick }: { selected: string; onPick: (r:
         <Icon name="search" className="size-3.5 text-zinc-500" />
         <input ref={search} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search your repositories" aria-label="Search repositories"
           spellCheck={false} className="h-9 min-w-0 flex-1 bg-transparent text-sm text-zinc-100 placeholder:text-zinc-600 focus:outline-none" />
+        {(appReady ? 1 : 0) + conns.length > 1 && (
+          <select value={source} onChange={(e) => { setSource(e.target.value); setQuery('') }} aria-label="Repository source"
+            className="h-7 max-w-[45%] truncate rounded-md border border-line bg-canvas px-1.5 text-xs text-zinc-300 outline-none focus:border-accent">
+            {appReady && <option value="github">GitHub</option>}
+            {conns.map((c) => <option key={c.id} value={c.id}>{providerName[c.provider]}: {connAddress(c)}</option>)}
+          </select>
+        )}
       </div>
-      {repos === null ? (
+      {error ? (
+        <div className="p-2"><ErrorNote>{error}</ErrorNote></div>
+      ) : repos === null ? (
         <div className="space-y-1 p-2">{[0, 1, 2].map((i) => <div key={i} className="h-8 animate-pulse rounded-md bg-raised/60" />)}</div>
       ) : shown.length === 0 ? (
-        <div className="px-3 py-3 text-xs text-zinc-500">{repos.length === 0 ? 'The app reaches no repositories yet.' : `No repository matches “${query}”.`}</div>
+        <div className="px-3 py-3 text-xs text-zinc-500">{repos.length === 0 ? (source === 'github' ? 'The app reaches no repositories yet.' : 'This connection reaches no repositories yet.') : `No repository matches “${query}”.`}</div>
       ) : (
         <ul className="max-h-56 overflow-y-auto p-1">
           {shown.map((r) => {
@@ -301,3 +327,14 @@ export function RepoPicker({ selected, onPick }: { selected: string; onPick: (r:
     </div>
   )
 }
+
+export const providerName: Record<GitConnection['provider'], string> = {
+  gitlab: 'GitLab',
+  gitea: 'Gitea / Forgejo',
+  bitbucket: 'Bitbucket',
+}
+
+// connAddress is where a connection points: its URL, plus the workspace
+// for Bitbucket.
+export const connAddress = (c: GitConnection) =>
+  c.base_url.replace(/^https?:\/\//, '').replace(/\/+$/, '') + (c.provider === 'bitbucket' && c.workspace ? `/${c.workspace}` : '')

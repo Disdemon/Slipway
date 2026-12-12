@@ -442,6 +442,20 @@ export type Webhook = {
   branch: string
   token_set: boolean
   via_app: boolean
+  provider?: 'github' | 'gitlab' | 'gitea' | 'bitbucket'
+  connection?: string
+  via_connection: boolean
+}
+
+export type GitProvider = 'gitlab' | 'gitea' | 'bitbucket'
+export type GitConnection = {
+  id: string
+  provider: GitProvider
+  base_url: string
+  workspace?: string
+  account: string
+  created_at: string
+  hook_url?: string
 }
 
 export interface UpgradeServer {
@@ -668,6 +682,12 @@ export const api = {
   githubInstalled: (id: number) => call<GitHubInfo>('POST', '/api/v1/github/installations', { installation_id: id }),
   githubDisconnect: () => call<void>('DELETE', '/api/v1/github'),
   githubRepositories: () => call<GitHubRepository[]>('GET', '/api/v1/github/repositories'),
+  gitConnections: () => call<GitConnection[]>('GET', '/api/v1/git/connections'),
+  addGitConnection: (c: { provider: GitProvider; url?: string; workspace?: string; token: string }) =>
+    call<GitConnection>('POST', '/api/v1/git/connections', c),
+  removeGitConnection: (id: string) => call<void>('DELETE', `/api/v1/git/connections/${encodeURIComponent(id)}`),
+  gitConnectionRepositories: (id: string) =>
+    call<GitHubRepository[]>('GET', `/api/v1/git/connections/${encodeURIComponent(id)}/repositories`),
   webhook: (project: string, env: string, name: string) => call<Webhook>('GET', svc(project, env, name, '/webhook')),
 
   backups: (project: string, env: string, name: string) =>

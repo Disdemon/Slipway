@@ -569,6 +569,28 @@ type Store interface {
 	// suspended.
 	InstallationFor(ctx context.Context, account string) (Installation, error)
 
+	// AddGitConnection saves a connection to a git host, with its secrets
+	// sealed; ErrConflict if the host (or Bitbucket workspace) has one.
+	AddGitConnection(ctx context.Context, c GitConnection) (GitConnection, error)
+	// GitConnections lists the git connections, with their secrets.
+	GitConnections(ctx context.Context) ([]GitConnection, error)
+	// GitConnection returns one; ErrNotFound if there is none.
+	GitConnection(ctx context.Context, id string) (GitConnection, error)
+	// GitConnectionFor returns the connection that covers a repository URL;
+	// ErrNotFound if none does.
+	GitConnectionFor(ctx context.Context, repository string) (GitConnection, error)
+	// DeleteGitConnection forgets a connection and returns the webhooks
+	// Slipway added through it.
+	DeleteGitConnection(ctx context.Context, id string) ([]ConnectionHook, error)
+	// ConnectionHook returns the webhook Slipway added to a repository
+	// through a connection; ErrNotFound if there is none.
+	ConnectionHook(ctx context.Context, connectionID, repository string) (ConnectionHook, error)
+	// GitRepositories lists the repositories services and stacks are built
+	// from, each once whatever its case.
+	GitRepositories(ctx context.Context) ([]string, error)
+	// SaveConnectionHook records a webhook Slipway added.
+	SaveConnectionHook(ctx context.Context, h ConnectionHook) error
+
 	// UpdateBuild records what a node reported about a build of one of its
 	// services. A build that succeeds while it is the service's latest
 	// deploys its image.

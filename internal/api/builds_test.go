@@ -61,12 +61,88 @@ func (f *fakeControlPlane) PruneNode(_ context.Context, id string) (controlplane
 	return controlplane.Cleanup{}, controlplane.ErrNotFound
 }
 
-func (f *fakeControlPlane) GitHubHook(_ context.Context, id, event, signature string, body []byte) controlplane.HookResult {
-	f.hookEvent, f.hookSignature, f.hookBody = event, signature, string(body)
+func (f *fakeControlPlane) GitHook(_ context.Context, id string, h http.Header, body []byte) controlplane.HookResult {
+	f.hookEvent, f.hookSignature, f.hookBody = h.Get("X-GitHub-Event")+h.Get("X-Gitlab-Event"), h.Get("X-Hub-Signature-256")+h.Get("X-Gitlab-Token"), string(body)
 	if id != "abc" {
 		return controlplane.HookResult{Status: http.StatusNotFound, Message: "unknown webhook"}
 	}
 	return controlplane.HookResult{Status: http.StatusAccepted, Message: "queued build #2", Build: 2}
+}
+
+func (f *fakeControlPlane) GitConnectionHook(_ context.Context, id string, h http.Header, body []byte) controlplane.HookResult {
+	f.hookEvent, f.hookSignature, f.hookBody = h.Get("X-Gitlab-Event"), h.Get("X-Gitlab-Token"), string(body)
+	if id != "git_1" {
+		return controlplane.HookResult{Status: http.StatusNotFound, Message: "unknown connection"}
+	}
+	return controlplane.HookResult{Status: http.StatusAccepted, Message: "queued"}
+}
+
+func (f *fakeControlPlane) GitConnections(context.Context) ([]controlplane.GitConnectionView, error) {
+	return f.connections, nil
+}
+
+func (f *fakeControlPlane) AddGitConnection(_ context.Context, req controlplane.GitConnectionRequest) (controlplane.GitConnectionView, error) {
+	if req.Token == "" {
+		return controlplane.GitConnectionView{}, fmt.Errorf("%w: an access token is needed", controlplane.ErrInvalidArgument)
+	}
+	c := controlplane.GitConnectionView{}
+	c.ID, c.Provider, c.BaseURL, c.Workspace, c.Token = "git_1", req.Provider, req.URL, req.Workspace, req.Token
+	f.connections = append(f.connections, c)
+	return c, nil
+}
+
+func (f *fakeControlPlane) DeleteGitConnection(_ context.Context, id string) error {
+	if id != "git_1" || len(f.connections) == 0 {
+		return controlplane.ErrNotFound
+	}
+	f.connections = nil
+	return nil
+}
+
+func (f *fakeControlPlane) GitConnectionRepositories(_ context.Context, id string) ([]controlplane.GitHubRepository, error) {
+	if id != "git_1" {
+		return nil, controlplane.ErrNotFound
+	}
+	return []controlplane.GitHubRepository{{FullName: "acme/web", URL: "https://gitlab.com/acme/web.git"}}, nil
+}
+
+func TestGitConnectionRoutes(t *testing.T) {
+	f := &fakeControlPlane{}
+	rec := serve(t, f, http.MethodPost, "/api/v1/git/connections", `{"provider":"gitlab","token":"glpat-x"}`)
+	if rec.Code != http.StatusCreated || strings.Contains(rec.Body.String(), "glpat") {
+		t.Fatalf("add: %d %s", rec.Code, rec.Body)
+	}
+	if rec := serve(t, f, http.MethodPost, "/api/v1/git/connections", `{"provider":"gitlab"}`); rec.Code != http.StatusBadRequest {
+		t.Fatalf("no token: %d %s", rec.Code, rec.Body)
+	}
+	rec = serve(t, f, http.MethodGet, "/api/v1/git/connections", "")
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"id":"git_1"`) || strings.Contains(rec.Body.String(), "glpat") {
+		t.Fatalf("list: %d %s", rec.Code, rec.Body)
+	}
+	rec = serve(t, f, http.MethodGet, "/api/v1/git/connections/git_1/repositories", "")
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "acme/web") {
+		t.Fatalf("repositories: %d %s", rec.Code, rec.Body)
+	}
+	if rec := serve(t, f, http.MethodDelete, "/api/v1/git/connections/git_1", ""); rec.Code != http.StatusNoContent {
+		t.Fatalf("delete: %d %s", rec.Code, rec.Body)
+	}
+	if rec := serve(t, f, http.MethodDelete, "/api/v1/git/connections/git_1", ""); rec.Code != http.StatusNotFound {
+		t.Fatalf("delete again: %d", rec.Code)
+	}
+
+	// Deliveries from any host reach the hooks listener.
+	h := NewHooksHandler(f, slog.New(slog.DiscardHandler))
+	for path, want := range map[string]int{"/hooks/git/abc": http.StatusAccepted, "/hooks/git/connections/git_1": http.StatusAccepted,
+		"/hooks/git/connections/nope": http.StatusNotFound} {
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(`{"object_kind":"push"}`))
+		req.Header.Set("X-Gitlab-Event", "Push Hook")
+		req.Header.Set("X-Gitlab-Token", "s")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != want || f.hookEvent != "Push Hook" || f.hookSignature != "s" {
+			t.Errorf("%s: %d %s", path, rec.Code, rec.Body)
+		}
+	}
 }
 
 func TestPutServiceFromGit(t *testing.T) {

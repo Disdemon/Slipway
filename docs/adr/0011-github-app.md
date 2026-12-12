@@ -109,8 +109,8 @@ may not have the permission, and failures would be noise.
 ## Consequences
 
 - Connecting GitHub takes two confirmations on GitHub and no copying. A
-  repository webhook and token are still needed for other git hosts, and still
-  work for GitHub.
+  repository webhook and token still work for GitHub. Other git hosts connect
+  with a token per host since ADR-035.
 - Previews from forks work for collaborators, which open-source projects need.
 - The app's private key and secrets are stored in Postgres as they are, like
   the tokens of ADR-007, until secrets encryption arrives.

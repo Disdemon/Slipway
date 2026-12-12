@@ -31,8 +31,9 @@ var ErrAccess = errors.New("the repository does not exist, or it is private and 
 var DefaultClient = &http.Client{Timeout: 30 * time.Second}
 
 // ResolveBranch returns the commit a branch points to, as `git ls-remote`
-// would. token, if not empty, is sent as the password, which GitHub, GitLab
-// and Gitea accept for access tokens.
+// would. token, if not empty, is sent as the password: of the user
+// x-access-token, which GitHub, GitLab, Gitea and Forgejo accept for access
+// tokens, or of x-token-auth on Bitbucket.
 func ResolveBranch(ctx context.Context, hc *http.Client, repo, branch, token string) (string, error) {
 	if hc == nil {
 		hc = DefaultClient
@@ -43,7 +44,7 @@ func ResolveBranch(ctx context.Context, hc *http.Client, repo, branch, token str
 	}
 	req.Header.Set("User-Agent", "git/slipway")
 	if token != "" {
-		req.SetBasicAuth("x-access-token", token)
+		req.SetBasicAuth(GitUser(repo), token)
 	}
 	resp, err := hc.Do(req)
 	if err != nil {
@@ -67,6 +68,15 @@ func ResolveBranch(ctx context.Context, hc *http.Client, repo, branch, token str
 		return "", fmt.Errorf("branch %s does not exist in %s", branch, repo)
 	}
 	return sha, nil
+}
+
+// GitUser is the user name to send an access token as over git's HTTPS
+// protocol.
+func GitUser(repo string) string {
+	if u, err := url.Parse(repo); err == nil && strings.EqualFold(u.Host, "bitbucket.org") {
+		return "x-token-auth"
+	}
+	return "x-access-token"
 }
 
 // parseAdvertisement reads the pkt-lines of an upload-pack ref

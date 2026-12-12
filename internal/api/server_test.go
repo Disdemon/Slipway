@@ -64,6 +64,7 @@ type fakeControlPlane struct {
 	builtCommit   string
 	builder       *state.BuilderSettings
 	builderCalled bool
+	connections   []controlplane.GitConnectionView
 	hookEvent     string
 	hookSignature string
 	hookBody      string

@@ -382,7 +382,7 @@ func (r *Runner) build(ctx context.Context, settings *agentv1.BuilderSettings, j
 	}
 	var env []string
 	if token != "" {
-		env = []string{tokenEnv + "=" + token}
+		env = []string{tokenEnv + "=" + tokenSecret(job, token)}
 	}
 	if builderFor(job) != BuilderDockerfile {
 		work := workDir(job)

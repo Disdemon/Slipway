@@ -58,7 +58,15 @@ type ControlPlane interface {
 	EnableControlPlaneBackup(ctx context.Context, by string) (string, error)
 	DisableControlPlaneBackup(ctx context.Context) error
 	StartControlPlaneBackup(ctx context.Context) error
-	GitHubHook(ctx context.Context, webhookID, event, signature string, body []byte) controlplane.HookResult
+	// GitHook handles a delivery to a service's webhook, from any git host.
+	GitHook(ctx context.Context, webhookID string, h http.Header, body []byte) controlplane.HookResult
+	// GitConnectionHook handles a delivery to a webhook Slipway added
+	// through a git connection.
+	GitConnectionHook(ctx context.Context, id string, h http.Header, body []byte) controlplane.HookResult
+	GitConnections(ctx context.Context) ([]controlplane.GitConnectionView, error)
+	AddGitConnection(ctx context.Context, req controlplane.GitConnectionRequest) (controlplane.GitConnectionView, error)
+	DeleteGitConnection(ctx context.Context, id string) error
+	GitConnectionRepositories(ctx context.Context, id string) ([]controlplane.GitHubRepository, error)
 	GitHub(ctx context.Context) (controlplane.GitHubInfo, error)
 	GitHubManifest(ctx context.Context, origin, org string) (controlplane.GitHubManifestForm, error)
 	GitHubConnect(ctx context.Context, code, state string) (controlplane.GitHubInfo, error)
@@ -275,9 +283,12 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/backups", deploy(s.backupNow))
 	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/backups/{number}/restore", deploy(s.restore))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/backups/{number}/download", admin(s.downloadBackup))
+	mux.HandleFunc("GET /api/v1/git/connections", view(s.listGitConnections))
+	mux.HandleFunc("POST /api/v1/git/connections", admin(s.addGitConnection))
+	mux.HandleFunc("DELETE /api/v1/git/connections/{id}", admin(s.deleteGitConnection))
+	mux.HandleFunc("GET /api/v1/git/connections/{id}/repositories", deploy(s.gitConnectionRepositories))
 	// Webhook deliveries are checked by their signature instead.
-	mux.HandleFunc("POST "+controlplane.HooksPath+"{id}", s.githubHook)
-	mux.HandleFunc("POST "+controlplane.AppHookPath, s.githubAppHook)
+	s.hookRoutes(mux)
 
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "no such API route")
@@ -305,8 +316,7 @@ func NewHooksHandler(cp ControlPlane, log *slog.Logger) http.Handler {
 	s := &server{cp: cp, log: log}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", handleHealth)
-	mux.HandleFunc("POST "+controlplane.HooksPath+"{id}", s.githubHook)
-	mux.HandleFunc("POST "+controlplane.AppHookPath, s.githubAppHook)
+	s.hookRoutes(mux)
 	return mux
 }
 
@@ -655,16 +665,6 @@ func (s *server) pruneNode(w http.ResponseWriter, r *http.Request) {
 
 // maxHookBody is the largest delivery GitHub sends.
 const maxHookBody = 25 << 20
-
-func (s *server) githubHook(w http.ResponseWriter, r *http.Request) {
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxHookBody))
-	if err != nil {
-		writeError(w, http.StatusRequestEntityTooLarge, "the payload is too large")
-		return
-	}
-	res := s.cp.GitHubHook(r.Context(), r.PathValue("id"), r.Header.Get("X-GitHub-Event"), r.Header.Get("X-Hub-Signature-256"), body)
-	writeJSON(w, res.Status, res)
-}
 
 // decodeStrict decodes a JSON body that may not have unknown fields. It
 // writes the error response and returns false if the body is not valid.

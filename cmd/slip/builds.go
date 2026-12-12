@@ -285,6 +285,9 @@ func showWebhook(c *client, args []string, stdout, stderr io.Writer) error {
 		Branch      string `json:"branch"`
 		TokenSet    bool   `json:"token_set"`
 		ViaApp      bool   `json:"via_app"`
+		Provider    string `json:"provider"`
+		Connection  string `json:"connection"`
+		ViaConn     bool   `json:"via_connection"`
 	}
 	if err := c.do(http.MethodGet, ref.path("/webhook"), nil, &wh); err != nil {
 		return err
@@ -295,19 +298,38 @@ func showWebhook(c *client, args []string, stdout, stderr io.Writer) error {
 			"Slipway without a webhook, and the app marks each commit with its build and deploy.\n", repo)
 		return nil
 	}
-	where := repo + "'s webhook settings"
-	if strings.HasPrefix(repo, "https://github.com/") {
-		where = repo + "/settings/hooks/new"
+	if wh.ViaConn {
+		fmt.Fprintf(stdout, "Slipway added its webhook to %s through its connection to %s: pushes and\n"+
+			"merge or pull requests reach it, and it marks each commit with its build and deploy.\n", repo, wh.Connection)
+		return nil
 	}
 	payload := wh.URL
 	if payload == "" {
 		payload = "<slipd's public URL>" + wh.Path
 	}
+	if wh.Provider == "" && strings.HasPrefix(repo, "https://github.com/") {
+		wh.Provider = "github" // from a slipd that does not say
+	}
+	// Each host names the webhook's fields its own way.
+	where, urlField, secretField, events := repo+"'s webhook settings", "Payload URL", "Secret", "Pushes and Pull requests"
+	switch wh.Provider {
+	case "github":
+		where, events = repo+"/settings/hooks/new", "Pushes and Pull requests (\"Let me select individual events\")"
+	case "gitlab":
+		where, urlField, secretField, events = repo+"/-/hooks", "URL", "Secret token", "Push events and Merge request events"
+	case "gitea":
+		where, urlField, secretField, events = repo+"/settings/hooks (Add webhook → Gitea or Forgejo)", "Target URL", "Secret",
+			"Push and Pull Request (\"Custom events\")"
+	case "bitbucket":
+		where, urlField, events = repo+"/admin/webhooks", "URL", "Repository push; Pull request created, updated, merged and declined"
+	}
 	fmt.Fprintf(stdout, "Add a webhook at %s:\n\n", where)
-	fmt.Fprintf(stdout, "  Payload URL:   %s\n", payload)
-	fmt.Fprintf(stdout, "  Content type:  %s\n", wh.ContentType)
-	fmt.Fprintf(stdout, "  Secret:        %s\n", wh.Secret)
-	fmt.Fprintf(stdout, "  Events:        Pushes and Pull requests (\"Let me select individual events\")\n\n")
+	fmt.Fprintf(stdout, "  %-14s %s\n", urlField+":", payload)
+	if wh.Provider != "gitlab" && wh.Provider != "bitbucket" {
+		fmt.Fprintf(stdout, "  Content type:  %s\n", wh.ContentType)
+	}
+	fmt.Fprintf(stdout, "  %-14s %s\n", secretField+":", wh.Secret)
+	fmt.Fprintf(stdout, "  Events:        %s\n\n", events)
 	fmt.Fprintf(stdout, "Each push then builds and deploys every service of %s built from the pushed\n"+
 		"branch, in every environment; one webhook per repository is enough. With previews\n"+
 		"on, each pull request into %s gets a preview: slip previews enable --project %s --domain <domain>\n",
@@ -316,9 +338,12 @@ func showWebhook(c *client, args []string, stdout, stderr io.Writer) error {
 		fmt.Fprintln(stdout, "\nslipd has no public URL yet. Start it with --hooks-addr :8080 and --public-url\n"+
 			"https://<host that reaches it>, and put HTTPS in front of the hooks listener.")
 	}
-	if !wh.TokenSet {
+	if !wh.TokenSet && wh.Connection == "" {
 		fmt.Fprintln(stdout, "\nWith a token, Slipway also marks each commit with its build and deploy status:\n"+
 			"  echo $GITHUB_TOKEN | slip run ... --git-token-stdin")
+		if wh.Provider != "github" {
+			fmt.Fprintln(stdout, "Or connect the host once, and Slipway adds the webhook itself: slip git connect --help")
+		}
 	}
 	return nil
 }

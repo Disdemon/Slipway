@@ -3,7 +3,6 @@ package controlplane
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -168,68 +167,79 @@ func (cp *ControlPlane) Run(ctx context.Context) {
 	}
 }
 
-// pullRequestHook handles a pull_request delivery to a service's webhook.
-func (cp *ControlPlane) pullRequestHook(ctx context.Context, svc state.Service, body []byte) HookResult {
-	var ev gitsource.PullRequestEvent
-	if err := json.Unmarshal(body, &ev); err != nil || ev.Number < 1 {
-		return HookResult{Status: http.StatusBadRequest, Message: "the payload is not a pull request event"}
-	}
-	return cp.pullRequest(ctx, svc, ev)
-}
-
 // pullRequest makes, updates or removes the preview of svc's project for a
-// pull request into the branch svc builds.
-func (cp *ControlPlane) pullRequest(ctx context.Context, svc state.Service, ev gitsource.PullRequestEvent) HookResult {
+// merge or pull request into the branch svc builds.
+func (cp *ControlPlane) pullRequest(ctx context.Context, svc state.Service, c *gitsource.Change) HookResult {
 	ignored := func(format string, args ...any) HookResult {
 		return HookResult{Status: http.StatusOK, Message: "ignored: " + fmt.Sprintf(format, args...)}
 	}
-	pr := ev.PullRequest
-	repository := pr.Base.Repo.FullName
-	if base := strings.TrimPrefix(pr.Base.Ref, "refs/heads/"); base != svc.Git.Branch {
-		return ignored("pull request #%d is into %s, and %s builds %s", ev.Number, base, svc.Label(), svc.Git.Branch)
+	repository := c.BaseRepo
+	if repository == "" {
+		return HookResult{Status: http.StatusBadRequest, Message: "the payload names no target repository"}
 	}
-	switch ev.Action {
-	case "closed":
-		p, err := cp.store.PreviewByPR(ctx, svc.Project, repository, ev.Number)
+	if c.BaseBranch != svc.Git.Branch {
+		return ignored("pull request #%d is into %s, and %s builds %s", c.Number, c.BaseBranch, svc.Label(), svc.Git.Branch)
+	}
+	switch c.Action {
+	case gitsource.ChangeClose:
+		p, err := cp.store.PreviewByPR(ctx, svc.Project, repository, c.Number)
 		if errors.Is(err, state.ErrNotFound) {
-			return ignored("pull request #%d has no preview", ev.Number)
+			return ignored("pull request #%d has no preview", c.Number)
 		}
 		if err != nil {
 			cp.log.Error("look up preview", "err", err)
 			return HookResult{Status: http.StatusInternalServerError, Message: "internal error"}
 		}
 		reason := "the pull request was closed"
-		if pr.Merged {
+		if c.Merged {
 			reason = "the pull request was merged"
 		}
 		if err := cp.RemovePreview(ctx, p.Project, p.Environment, reason); err != nil && !errors.Is(err, state.ErrNotFound) {
 			cp.log.Error("remove preview", "preview", p.Label(), "err", err)
 			return HookResult{Status: http.StatusInternalServerError, Message: "internal error"}
 		}
-		cp.auditSystem(ctx, "preview.remove", p.Project, p.Environment, "", map[string]any{"pr": ev.Number, "reason": reason})
+		cp.auditSystem(ctx, "preview.remove", p.Project, p.Environment, "", map[string]any{"pr": c.Number, "reason": reason})
 		return HookResult{Status: http.StatusOK, Message: "removed preview " + p.Label()}
-	case "opened", "reopened", "synchronize":
+	case gitsource.ChangeOpen, gitsource.ChangeUpdate:
 	default:
-		return ignored("Slipway acts on pull requests opened, reopened, pushed to and closed, not %q", ev.Action)
+		return ignored("Slipway acts on pull requests opened, reopened, pushed to and closed, not %q", c.Action)
 	}
-	if ev.FromFork() {
-		if ok, why := cp.forkAllowed(ctx, ev); !ok {
+	if c.FromFork {
+		if ok, why := cp.forkAllowed(ctx, svc, c); !ok {
 			return ignored("%s", why)
 		}
 	}
-	if !state.ValidCommit(pr.Head.SHA) {
+	head := c.HeadSHA
+	if !state.ValidCommit(head) && head != "" {
+		// Bitbucket names the head by a short hash.
+		if f, path := cp.forge(ctx, svc.ID, *svc.Git); f != nil {
+			if full, err := f.Commit(ctx, path, head); err == nil {
+				head = full
+			} else {
+				cp.log.Warn("look up a pull request's head commit", "commit", head, "err", err)
+			}
+		}
+	}
+	if !state.ValidCommit(head) {
 		return HookResult{Status: http.StatusBadRequest, Message: "the pull request has no valid head commit"}
+	}
+	if c.Action == gitsource.ChangeUpdate {
+		// Bitbucket sends an update for an edit too: the same commit again
+		// changes nothing.
+		if p, err := cp.store.PreviewByPR(ctx, svc.Project, repository, c.Number); err == nil && p.Commit == head {
+			return ignored("pull request #%d is already previewed at %s", c.Number, shortSHA(head))
+		}
 	}
 	sync, err := cp.SyncPreview(ctx, state.PreviewRequest{
 		Project:    svc.Project,
 		RepoURL:    svc.Git.Repository,
 		Repository: repository,
-		PR:         ev.Number,
-		Branch:     strings.TrimPrefix(pr.Head.Ref, "refs/heads/"),
-		Commit:     pr.Head.SHA,
-		Title:      pr.Title,
-		URL:        pr.HTMLURL,
-		Author:     pr.User.Login,
+		PR:         c.Number,
+		Branch:     c.HeadBranch,
+		Commit:     head,
+		Title:      c.Title,
+		URL:        c.URL,
+		Author:     c.Author,
 	})
 	switch {
 	case errors.Is(err, state.ErrPreviewLimit):
@@ -240,7 +250,7 @@ func (cp *ControlPlane) pullRequest(ctx context.Context, svc state.Service, ev g
 		}
 		return HookResult{Status: http.StatusConflict, Message: err.Error()}
 	case err != nil:
-		cp.log.Error("sync preview", "project", svc.Project, "pr", ev.Number, "err", err)
+		cp.log.Error("sync preview", "project", svc.Project, "pr", c.Number, "err", err)
 		return HookResult{Status: http.StatusInternalServerError, Message: "internal error"}
 	}
 	verb := "updated"
@@ -248,7 +258,7 @@ func (cp *ControlPlane) pullRequest(ctx context.Context, svc state.Service, ev g
 		verb = "created"
 	}
 	cp.auditSystem(ctx, "preview."+strings.TrimSuffix(verb, "d"), svc.Project, sync.Preview.Environment, "",
-		map[string]any{"pr": ev.Number, "commit": pr.Head.SHA, "author": pr.User.Login, "repository": repository})
+		map[string]any{"pr": c.Number, "commit": head, "author": c.Author, "repository": repository})
 	msg := fmt.Sprintf("%s preview %s", verb, sync.Preview.Label())
 	if len(sync.Build) > 0 {
 		var names []string
@@ -289,12 +299,17 @@ func (cp *ControlPlane) previewToken(ctx context.Context, p state.Preview) (toke
 	if err != nil {
 		return "", "", ""
 	}
+	onGitHub := false
 	for _, svc := range services {
-		if svc.Git == nil || !svc.GitTokenSet {
+		if svc.Git == nil {
 			continue
 		}
 		o, r, ok := svc.Git.GitHubRepo()
 		if !ok || !strings.EqualFold(o+"/"+r, p.Repository) {
+			continue
+		}
+		onGitHub = true
+		if !svc.GitTokenSet {
 			continue
 		}
 		if token, err = cp.store.GitToken(ctx, svc.ID); err == nil && token != "" {
@@ -302,8 +317,9 @@ func (cp *ControlPlane) previewToken(ctx context.Context, p state.Preview) (toke
 		}
 	}
 	// Otherwise the GitHub App's, if it is installed on the repository's
-	// owner.
-	if o, r, ok := strings.Cut(p.Repository, "/"); ok {
+	// owner: only for a repository on GitHub, as another host's can have
+	// the same path.
+	if o, r, ok := strings.Cut(p.Repository, "/"); ok && onGitHub {
 		if token, err = cp.appTokenFor(ctx, o); err == nil {
 			return token, o, r
 		}
@@ -321,8 +337,12 @@ func (cp *ControlPlane) previewComment(p state.Preview, sync *state.PreviewSync,
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		token, owner, repo := cp.previewToken(ctx, p)
+		var f *gitsource.Forge
+		var path string
 		if token == "" {
-			return
+			if f, path = cp.previewForge(ctx, p); f == nil {
+				return
+			}
 		}
 		// One comment per preview: write them one at a time, and read its ID
 		// afresh under the lock.
@@ -345,7 +365,13 @@ func (cp *ControlPlane) previewComment(p state.Preview, sync *state.PreviewSync,
 		} else {
 			body = previewCommentBody(*sync, note)
 		}
-		newID, err := cp.github.Comment(ctx, token, owner, repo, p.PR, id, body)
+		var newID int64
+		var err error
+		if f != nil {
+			newID, err = f.Comment(ctx, path, p.PR, id, body)
+		} else {
+			newID, err = cp.github.Comment(ctx, token, owner, repo, p.PR, id, body)
+		}
 		if err != nil {
 			cp.log.Warn("write preview comment", "preview", p.Label(), "pr", p.PR, "err", err)
 			return

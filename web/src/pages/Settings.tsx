@@ -9,6 +9,7 @@ import { AuditCard } from './Audit'
 import { UpgradeCard } from './Upgrade'
 import { EmailCard } from './Alerts'
 import { GitHubCard } from './GitHub'
+import { GitHostsCard } from './GitHosts'
 import { TwoFactorCard } from './TwoFactor'
 import { ChangePasswordForm, MembersCard } from './Members'
 
@@ -67,6 +68,7 @@ export function Settings({ user, onUser }: { user: User; onUser: (u: User) => vo
         <>
           <MembersCard user={user} />
           <GitHubCard />
+          <GitHostsCard admin={admin} />
           <BackupStorageCard />
           <ControlPlaneBackupCard />
           <EmailCard />

@@ -71,6 +71,7 @@ Commands:
   ai [set|rm]                          Show or set the AI provider and its key
   webhook [--project P] <name>         Show how to build on every git push
   github [repos]                       Show the GitHub App, or the repositories it reaches
+  git [connect|repos|disconnect]       Connect GitLab, Gitea, Forgejo or Bitbucket
   db create [--engine E] <name>        Make a Postgres, MySQL, MariaDB, MongoDB or Redis database
   backups [--project P] <name>         List a database's backups
   backups now|restore|download|storage ...
@@ -165,6 +166,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = showWebhook(c, args[1:], stdout, stderr)
 	case args[0] == "github":
 		err = githubCommand(c, args[1:], stdout)
+	case args[0] == "git":
+		err = gitCommand(c, args[1:], stdout, stderr)
 	case args[0] == "logs":
 		err = logsCommand(c, args[1:], stdout, stderr)
 	case args[0] == "diagnose":
