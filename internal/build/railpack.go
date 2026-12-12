@@ -3,6 +3,7 @@ package build
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -291,6 +292,21 @@ func withSecret(cmd []string, job *agentv1.Build, withToken bool) []string {
 	if !withToken {
 		return cmd
 	}
+	host := repoHost(job)
+	kind := "GIT_AUTH_TOKEN"
+	if host == bitbucketHost {
+		kind = "GIT_AUTH_HEADER" // see tokenSecret
+	}
+	// Scoped to the repository's host, so no other git source in the build
+	// sees it.
+	return append(cmd, "--secret", "id="+kind+"."+host+",env="+tokenEnv)
+}
+
+// bitbucketHost is Bitbucket Cloud, whose access tokens work over HTTPS only
+// as the user x-token-auth.
+const bitbucketHost = "bitbucket.org"
+
+func repoHost(job *agentv1.Build) string {
 	host := job.GetRepository()
 	if i := strings.Index(host, "://"); i >= 0 {
 		host = host[i+3:]
@@ -298,7 +314,16 @@ func withSecret(cmd []string, job *agentv1.Build, withToken bool) []string {
 	if i := strings.IndexByte(host, '/'); i >= 0 {
 		host = host[:i]
 	}
-	// Scoped to the repository's host, so no other git source in the build
-	// sees it.
-	return append(cmd, "--secret", "id=GIT_AUTH_TOKEN."+host+",env="+tokenEnv)
+	return strings.ToLower(host)
+}
+
+// tokenSecret is the build secret for a repository token. BuildKit sends a
+// GIT_AUTH_TOKEN as the password of the user x-access-token, which GitHub,
+// GitLab, Gitea and Forgejo accept; Bitbucket needs x-token-auth, so it gets
+// a whole Authorization header instead.
+func tokenSecret(job *agentv1.Build, token string) string {
+	if repoHost(job) == bitbucketHost {
+		return "basic " + base64.StdEncoding.EncodeToString([]byte("x-token-auth:"+token))
+	}
+	return token
 }

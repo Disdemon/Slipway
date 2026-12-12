@@ -125,7 +125,7 @@ services:
 	body := fmt.Sprintf(`{"ref":"refs/heads/main","after":%q,"head_commit":{"message":"Drop db"}}`, head)
 	mac := hmac.New(sha256.New, []byte(wh.Secret))
 	mac.Write([]byte(body))
-	res := cp.GitHubHook(ctx, strings.TrimPrefix(wh.Path, HooksPath), "push", "sha256="+hex.EncodeToString(mac.Sum(nil)), []byte(body))
+	res := cp.GitHook(ctx, strings.TrimPrefix(wh.Path, GitHooksPath), githubDelivery("push", "sha256="+hex.EncodeToString(mac.Sum(nil))), []byte(body))
 	if res.Status != http.StatusAccepted || !strings.Contains(res.Message, "applied stack shop/app") || !strings.Contains(res.Message, "queued") {
 		t.Fatalf("push %+v", res)
 	}

@@ -114,7 +114,7 @@ func TestPreviewsFromPullRequests(t *testing.T) {
 	if err != nil || len(wh.Events) != 2 || wh.Events[1] != "pull_request" {
 		t.Fatalf("webhook = %+v, %v", wh, err)
 	}
-	hookID := strings.TrimPrefix(wh.Path, HooksPath)
+	hookID := strings.TrimPrefix(wh.Path, GitHooksPath)
 	deliver := func(action, base, headRepo, sha string, merged bool) HookResult {
 		t.Helper()
 		body := fmt.Sprintf(`{"action":%q,"number":12,"pull_request":{"title":"Add a cart","html_url":"https://github.com/acme/shop/pull/12",
@@ -122,7 +122,7 @@ func TestPreviewsFromPullRequests(t *testing.T) {
 			"base":{"ref":%q,"repo":{"full_name":"acme/shop"}}}}`, action, merged, sha, headRepo, base)
 		mac := hmac.New(sha256.New, []byte(wh.Secret))
 		mac.Write([]byte(body))
-		res := cp.GitHubHook(ctx, hookID, "pull_request", "sha256="+hex.EncodeToString(mac.Sum(nil)), []byte(body))
+		res := cp.GitHook(ctx, hookID, githubDelivery("pull_request", "sha256="+hex.EncodeToString(mac.Sum(nil))), []byte(body))
 		cp.statusWG.Wait()
 		return res
 	}
@@ -309,7 +309,7 @@ func TestEnvironmentsAndPushes(t *testing.T) {
 		body := fmt.Sprintf(`{"ref":%q,"after":"3333333333333333333333333333333333333333","head_commit":{"message":"Fix"}}`, ref)
 		mac := hmac.New(sha256.New, []byte(wh.Secret))
 		mac.Write([]byte(body))
-		return cp.GitHubHook(ctx, strings.TrimPrefix(wh.Path, HooksPath), "push", "sha256="+hex.EncodeToString(mac.Sum(nil)), []byte(body))
+		return cp.GitHook(ctx, strings.TrimPrefix(wh.Path, GitHooksPath), githubDelivery("push", "sha256="+hex.EncodeToString(mac.Sum(nil))), []byte(body))
 	}
 	res := push("refs/heads/main")
 	if res.Status != http.StatusAccepted || !strings.Contains(res.Message, "of shop/web") || !strings.Contains(res.Message, "of shop/staging/web") {
@@ -338,3 +338,8 @@ func TestEnvironmentsAndPushes(t *testing.T) {
 }
 
 func strPtr(s string) *string { return &s }
+
+// githubDelivery is the headers of a GitHub webhook delivery.
+func githubDelivery(event, signature string) http.Header {
+	return http.Header{"X-Github-Event": {event}, "X-Hub-Signature-256": {signature}}
+}

@@ -372,7 +372,8 @@ func (cp *ControlPlane) appTokenFor(ctx context.Context, account string) (string
 
 // gitToken returns the token to reach a repository with: the service's own
 // token if it has one (serviceID may be empty for a service not yet made),
-// otherwise the GitHub App's for the repository's owner, otherwise "".
+// otherwise the GitHub App's for the repository's owner, or that of the git
+// connection that covers the repository, otherwise "".
 func (cp *ControlPlane) gitToken(ctx context.Context, serviceID string, git state.GitSource) (string, error) {
 	if serviceID != "" {
 		token, err := cp.store.GitToken(ctx, serviceID)
@@ -382,7 +383,11 @@ func (cp *ControlPlane) gitToken(ctx context.Context, serviceID string, git stat
 	}
 	owner, _, ok := git.GitHubRepo()
 	if !ok {
-		return "", nil
+		c, err := cp.store.GitConnectionFor(ctx, git.Repository)
+		if errors.Is(err, state.ErrNotFound) {
+			return "", nil
+		}
+		return c.Token, err
 	}
 	token, err := cp.appTokenFor(ctx, owner)
 	if errors.Is(err, errNoApp) {
@@ -463,7 +468,7 @@ func (cp *ControlPlane) appPushHook(ctx context.Context, body []byte) HookResult
 	if err := json.Unmarshal(body, &push); err != nil || push.Repository.FullName == "" {
 		return HookResult{Status: http.StatusBadRequest, Message: "the payload is not a push event"}
 	}
-	return cp.pushHook(ctx, "", repoURL(push.Repository.FullName), push)
+	return cp.pushHook(ctx, "", repoURL(push.Repository.FullName), push.Neutral())
 }
 
 func (cp *ControlPlane) appPullRequestHook(ctx context.Context, body []byte) HookResult {
@@ -471,27 +476,11 @@ func (cp *ControlPlane) appPullRequestHook(ctx context.Context, body []byte) Hoo
 	if err := json.Unmarshal(body, &ev); err != nil || ev.Number < 1 || ev.PullRequest.Base.Repo.FullName == "" {
 		return HookResult{Status: http.StatusBadRequest, Message: "the payload is not a pull request event"}
 	}
-	base := strings.TrimPrefix(ev.PullRequest.Base.Ref, "refs/heads/")
-	services, err := cp.store.ServicesForPush(ctx, "", repoURL(ev.PullRequest.Base.Repo.FullName), base)
-	if err != nil {
-		cp.log.Error("look up services for a pull request", "err", err)
-		return HookResult{Status: http.StatusInternalServerError, Message: "internal error"}
+	c, why := ev.Neutral()
+	if c == nil {
+		return HookResult{Status: http.StatusOK, Message: "ignored: " + why}
 	}
-	// One service per project stands for its project: a preview copies the
-	// whole project.
-	seen := map[string]bool{}
-	var results []HookResult
-	for _, svc := range services {
-		if seen[svc.Project] {
-			continue
-		}
-		seen[svc.Project] = true
-		results = append(results, cp.pullRequest(ctx, svc, ev))
-	}
-	if len(results) == 0 {
-		return HookResult{Status: http.StatusOK, Message: fmt.Sprintf("ignored: no service builds %s of %s", base, ev.PullRequest.Base.Repo.FullName)}
-	}
-	return mergeResults(results)
+	return cp.changeForAll(ctx, repoURL(ev.PullRequest.Base.Repo.FullName), c)
 }
 
 // mergeResults joins the answers for several projects into one: the worst
@@ -510,26 +499,39 @@ func mergeResults(results []HookResult) HookResult {
 	return out
 }
 
-// forkAllowed reports whether a pull request from a fork may have a
-// preview: its author must be able to write to the base repository, which
-// only the GitHub App can check. why says what was decided.
-func (cp *ControlPlane) forkAllowed(ctx context.Context, ev gitsource.PullRequestEvent) (ok bool, why string) {
-	owner, repo, _ := strings.Cut(ev.PullRequest.Base.Repo.FullName, "/")
-	user := ev.PullRequest.User.Login
-	token, err := cp.appTokenFor(ctx, owner)
-	if errors.Is(err, errNoApp) {
-		return false, fmt.Sprintf("pull request #%d comes from a fork, and previews run with your environment variables; "+
-			"connect the GitHub App so Slipway can check that its author can write to the repository", ev.Number)
-	}
-	if err == nil {
-		ok, err = cp.github.CanWrite(ctx, token, owner, repo, user)
-	}
-	if err != nil {
-		cp.log.Warn("check a fork author's permission", "user", user, "err", err)
-		return false, fmt.Sprintf("pull request #%d comes from a fork, and Slipway could not check that %s can write to %s/%s", ev.Number, user, owner, repo)
+// forkAllowed reports whether a merge or pull request from a fork may have
+// a preview: its author must be able to write to the target repository,
+// which Slipway checks through the GitHub App or the git connection that
+// covers the repository. why says what was decided.
+func (cp *ControlPlane) forkAllowed(ctx context.Context, svc state.Service, c *gitsource.Change) (ok bool, why string) {
+	user, repo := cmpOr(c.Author, c.AuthorID), c.BaseRepo
+	if owner, name, isGitHub := svc.Git.GitHubRepo(); isGitHub {
+		token, err := cp.appTokenFor(ctx, owner)
+		if errors.Is(err, errNoApp) {
+			return false, fmt.Sprintf("pull request #%d comes from a fork, and previews run with your environment variables; "+
+				"connect the GitHub App so Slipway can check that its author can write to the repository", c.Number)
+		}
+		if err == nil {
+			ok, err = cp.github.CanWrite(ctx, token, owner, name, c.AuthorID)
+		}
+		if err != nil {
+			cp.log.Warn("check a fork author's permission", "user", user, "err", err)
+			return false, fmt.Sprintf("pull request #%d comes from a fork, and Slipway could not check that %s can write to %s", c.Number, user, repo)
+		}
+	} else {
+		f, path := cp.forge(ctx, svc.ID, *svc.Git)
+		if f == nil {
+			return false, fmt.Sprintf("#%d comes from a fork, and previews run with your environment variables; "+
+				"connect the git host in Settings so Slipway can check that its author can write to the repository", c.Number)
+		}
+		var err error
+		if ok, err = f.CanWrite(ctx, path, c.AuthorID); err != nil {
+			cp.log.Warn("check a fork author's permission", "user", user, "err", err)
+			return false, fmt.Sprintf("#%d comes from a fork, and Slipway could not check that %s can write to %s", c.Number, user, path)
+		}
 	}
 	if !ok {
-		return false, fmt.Sprintf("pull request #%d comes from a fork, and %s cannot write to %s/%s", ev.Number, user, owner, repo)
+		return false, fmt.Sprintf("#%d comes from a fork, and %s cannot write to %s", c.Number, user, repo)
 	}
 	return true, ""
 }

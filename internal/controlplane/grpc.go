@@ -375,7 +375,7 @@ func (s *agentService) GetBuildSecrets(ctx context.Context, req *agentv1.GetBuil
 	}
 	if token == "" {
 		if token, err = s.cp.gitToken(ctx, "", state.GitSource{Repository: repo}); err != nil {
-			return nil, status.Error(codes.Internal, "look up the GitHub App's token")
+			return nil, status.Error(codes.Internal, "look up the git token")
 		}
 	}
 	s.cp.log.Info("build token sent", "node_id", nodeID, "workload", req.GetWorkload(), "build", req.GetNumber())

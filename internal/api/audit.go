@@ -68,6 +68,8 @@ var auditActions = map[string]string{
 	"POST /api/v1/github/manifest":                                             "github.manifest",
 	"POST /api/v1/github/connect":                                              "github.connect",
 	"POST /api/v1/github/installations":                                        "github.installations",
+	"POST /api/v1/git/connections":                                             "git.connect",
+	"DELETE /api/v1/git/connections/{id}":                                      "git.disconnect",
 	"PUT /api/v1/ai":                                                           "ai.set",
 	"DELETE /api/v1/ai":                                                        "ai.delete",
 	"POST /api/v1/projects/{project}/services/{name}/diagnoses":                "service.diagnose",

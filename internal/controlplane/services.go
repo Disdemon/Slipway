@@ -324,6 +324,9 @@ func (cp *ControlPlane) PutService(ctx context.Context, project, env string, spe
 		return ServiceView{}, storeErr(err)
 	}
 	cp.changed(svc, change)
+	if svc.Git != nil {
+		cp.hookRepository(svc.Git.Repository)
+	}
 	if len(change.Nodes) > 0 || svc.NodeID == "" {
 		source := spec.Image
 		if svc.Git != nil {

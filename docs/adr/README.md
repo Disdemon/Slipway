@@ -40,6 +40,7 @@ later record supersedes an earlier one instead.
 | [032](0032-container-shell.md) | Container shell | Accepted |
 | [033](0033-cron-jobs.md) | Cron jobs | Accepted |
 | [034](0034-replicas.md) | Replicas | Accepted |
+| [035](0035-git-hosts.md) | GitLab, Gitea, Forgejo and Bitbucket | Accepted |
 
 ## Template
 

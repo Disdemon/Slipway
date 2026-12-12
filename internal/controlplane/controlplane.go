@@ -76,6 +76,8 @@ type Config struct {
 	AlertHTTP *http.Client
 	// GitHubAPI is the GitHub API's base URL; empty means api.github.com.
 	GitHubAPI string
+	// ForgeAPI, for tests, is the API address of every git host but GitHub.
+	ForgeAPI string
 	// GitHubWeb is GitHub's address, for app links; empty means github.com.
 	GitHubWeb string
 	// ResolveBranch finds the commit at a branch's head; tests replace it.
@@ -120,6 +122,10 @@ type ControlPlane struct {
 	sources   sourceStore
 	github    *gitsource.StatusClient
 	githubWeb string
+	// gitHTTP reaches git hosts' APIs; forgeAPI, if set, replaces the API
+	// address of every git host but GitHub, for tests.
+	gitHTTP   *http.Client
+	forgeAPI  string
 	gh        githubApp
 	s3HTTP    *http.Client
 	aiHTTP    *http.Client
@@ -190,6 +196,8 @@ func New(cfg Config, store state.Store) (*ControlPlane, error) {
 		mesh:          plan,
 		resolveBranch: resolve,
 		github:        &gitsource.StatusClient{API: cfg.GitHubAPI, HTTP: cfg.GitHTTP},
+		gitHTTP:       cfg.GitHTTP,
+		forgeAPI:      cfg.ForgeAPI,
 		s3HTTP:        cfg.S3HTTP,
 		aiHTTP:        cfg.AIHTTP,
 		alertHTTP:     cfg.AlertHTTP,

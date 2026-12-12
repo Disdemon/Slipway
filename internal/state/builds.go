@@ -492,7 +492,7 @@ func chooseBuilder(ctx context.Context, tx pgx.Tx, serviceNode string) (string, 
 // ActiveBuilds implements Store.
 func (s *PostgresStore) ActiveBuilds(ctx context.Context, nodeID string) ([]BuildJob, error) {
 	rows, err := s.pool.Query(ctx,
-		`SELECT s.workload, b.number, b.source, b.commit, b.image, s.git_token IS NOT NULL OR `+appCovers+`
+		`SELECT s.workload, b.number, b.source, b.commit, b.image, s.git_token IS NOT NULL OR `+appCovers+` OR `+connectionCovers+`
 		 FROM builds b JOIN services s ON s.id = b.service_id
 		 WHERE b.node_id = $1 AND b.status IN ('queued', 'running')
 		 ORDER BY b.created_at, b.service_id, b.number`, nodeID)

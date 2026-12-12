@@ -119,6 +119,8 @@ fails, then success or failure for the deploy. The same token reads private
 repositories: slipd uses it to resolve branches, and the agent fetches it for a
 build through a separate call, `GetBuildSecrets`, so it is never written to the
 node's cached desired state. The token is never returned by the API.
+(ADR-035 extends the webhook, statuses and tokens to GitLab, Gitea, Forgejo
+and Bitbucket.)
 
 ## Consequences
 

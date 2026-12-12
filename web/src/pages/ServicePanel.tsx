@@ -630,7 +630,16 @@ function Webhook({ s }: { s: Service }) {
   if (wh.data.via_app) {
     return <span className="text-zinc-400">Builds and deploys. Pushes and pull requests arrive through the GitHub App.</span>
   }
+  if (wh.data.via_connection) {
+    return (
+      <span className="text-zinc-400">
+        Builds and deploys. Slipway added its webhook through its connection{wh.data.connection ? ` to ${wh.data.connection}` : ''}: pushes
+        and merge/pull requests arrive, and commits get build and deploy statuses.
+      </span>
+    )
+  }
   const url = wh.data.url ?? wh.data.path
+  const guide = hookGuide(wh.data.provider, wh.data.repository)
   return (
     <div className="space-y-1.5 text-zinc-400">
       <div>Builds and deploys once the repository sends its pushes here, through the GitHub App or this webhook:</div>
@@ -640,8 +649,31 @@ function Webhook({ s }: { s: Service }) {
         <Button variant="ghost" size="sm" onClick={() => setShow((v) => !v)}>{show ? 'Hide' : 'Show'} secret</Button>
         <CopyButton text={wh.data.secret} />
       </div>
+      <div className="text-xs text-zinc-500">
+        {guide.fields} Events: {guide.events}.
+        {guide.page && <> Add it at <a href={guide.page} target="_blank" rel="noreferrer" className="text-accent-strong hover:underline">{guide.page}</a>.</>}
+      </div>
     </div>
   )
+}
+
+// hookGuide names the fields a provider's webhook form asks for, and where
+// the form is.
+function hookGuide(provider: string | undefined, repo: string): { fields: string; events: string; page: string } {
+  const base = repo.replace(/\/+$/, '').replace(/\.git$/, '')
+  const page = (suffix: string) => (/^https?:\/\//.test(base) ? base + suffix : '')
+  switch (provider) {
+    case 'gitlab':
+      return { fields: 'Set URL and Secret token.', events: 'Push events and Merge request events', page: page('/-/hooks') }
+    case 'gitea':
+      return { fields: 'Set Target URL, Content type (application/json) and Secret.', events: 'Push and Pull Request', page: page('/settings/hooks') }
+    case 'bitbucket':
+      return { fields: 'Set URL and Secret.', events: 'Repository push; Pull request created, updated, merged, declined', page: page('/admin/webhooks') }
+    case 'github':
+      return { fields: 'Set Payload URL, Content type (application/json) and Secret.', events: 'Pushes and Pull requests', page: page('/settings/hooks') }
+    default:
+      return { fields: 'Set the URL and the secret.', events: 'pushes and pull or merge requests', page: '' }
+  }
 }
 
 const replicaState = (r: ReplicaStatus): [Tone, string] => {

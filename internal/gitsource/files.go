@@ -21,10 +21,14 @@ const MaxFileSize = 1 << 20
 // requests an hour; tests replace it.
 var rawGitHub = "https://raw.githubusercontent.com"
 
+// bitbucketAPI is Bitbucket Cloud's API; tests replace it.
+var bitbucketAPI = "https://api.bitbucket.org/2.0"
+
 // ReadFile reads one file of a repository at a commit: for github.com,
 // through the GitHub API (or the API api names) with a token and from
-// raw.githubusercontent.com without one; elsewhere, through the raw file
-// URLs of GitLab and of Gitea and Forgejo. token, if not empty, reaches
+// raw.githubusercontent.com without one; for bitbucket.org, through its
+// API; elsewhere, through the raw file URLs of GitLab and of Gitea and
+// Forgejo. token, if not empty, reaches
 // private repositories. See docs/adr/0019-compose.md.
 func ReadFile(ctx context.Context, hc *http.Client, api, repo, commit, name, token string) ([]byte, error) {
 	if hc == nil {
@@ -54,6 +58,14 @@ func ReadFile(ctx context.Context, hc *http.Client, api, repo, commit, name, tok
 		return get(ctx, hc, target, func(req *http.Request) {
 			req.Header.Set("Accept", "application/vnd.github.raw+json")
 			req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
+			if token != "" {
+				req.Header.Set("Authorization", "Bearer "+token)
+			}
+		})
+	}
+	if strings.EqualFold(u.Host, "bitbucket.org") {
+		target := fmt.Sprintf("%s/repositories/%s/src/%s/%s", bitbucketAPI, escapePath(repoPath), url.PathEscape(commit), escaped)
+		return get(ctx, hc, target, func(req *http.Request) {
 			if token != "" {
 				req.Header.Set("Authorization", "Bearer "+token)
 			}

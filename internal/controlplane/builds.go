@@ -2,10 +2,10 @@ package controlplane
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -202,6 +202,33 @@ type WebhookInfo struct {
 	// owner: pushes and pull requests arrive without this webhook, and the
 	// app reports commit statuses.
 	ViaApp bool `json:"via_app"`
+	// Provider is the repository's host, when Slipway knows it: github,
+	// gitlab, gitea or bitbucket.
+	Provider string `json:"provider,omitempty"`
+	// Connection is the address of the git connection that covers the
+	// repository, and ViaConnection is true once Slipway added its webhook
+	// to the repository: then this one is not needed.
+	Connection    string `json:"connection,omitempty"`
+	ViaConnection bool   `json:"via_connection"`
+}
+
+// providerOfHost names the git host of a repository from its address alone.
+func providerOfHost(repository string) string {
+	u, err := url.Parse(repository)
+	if err != nil {
+		return ""
+	}
+	switch strings.ToLower(u.Host) {
+	case "github.com":
+		return gitsource.GitHub
+	case "gitlab.com":
+		return gitsource.GitLab
+	case "bitbucket.org":
+		return gitsource.Bitbucket
+	case "codeberg.org", "gitea.com":
+		return gitsource.Gitea
+	}
+	return ""
 }
 
 // Webhook returns the webhook settings of a service built from git. One
@@ -219,14 +246,28 @@ func (cp *ControlPlane) Webhook(ctx context.Context, project, env, name string) 
 	if err != nil {
 		return WebhookInfo{}, err
 	}
-	info := WebhookInfo{Path: HooksPath + id, Secret: secret, ContentType: "application/json", Events: []string{"push", "pull_request"},
+	info := WebhookInfo{Path: GitHooksPath + id, Secret: secret, ContentType: "application/json", Events: []string{"push", "pull_request"},
 		Repository: svc.Git.Repository, Branch: svc.Git.Branch, TokenSet: svc.GitTokenSet}
 	if cp.publicURL != "" {
 		info.URL = cp.publicURL + info.Path
 	}
 	if owner, _, ok := svc.Git.GitHubRepo(); ok {
+		info.Provider = gitsource.GitHub
 		_, err := cp.store.InstallationFor(ctx, owner)
 		info.ViaApp = err == nil
+		return info, nil
+	}
+	c, err := cp.store.GitConnectionFor(ctx, svc.Git.Repository)
+	switch {
+	case err == nil:
+		info.Provider, info.Connection = c.Provider, c.BaseURL
+		_, err := cp.store.ConnectionHook(ctx, c.ID, svc.Git.Repository)
+		info.ViaConnection = err == nil
+	case !errors.Is(err, state.ErrNotFound):
+		return WebhookInfo{}, err
+	}
+	if info.Provider == "" {
+		info.Provider = providerOfHost(svc.Git.Repository)
 	}
 	return info, nil
 }
@@ -238,44 +279,10 @@ type HookResult struct {
 	Build   int    `json:"build,omitempty"`
 }
 
-// GitHubHook handles one GitHub webhook delivery. A push queues a build of
-// the pushed commit for every service of the project, outside previews, that
-// builds the pushed branch of the repository; a pull request into the
-// service's branch makes, updates or removes its preview when the project has
-// previews on.
-func (cp *ControlPlane) GitHubHook(ctx context.Context, webhookID, event, signature string, body []byte) HookResult {
-	svc, secret, err := cp.store.ServiceByWebhook(ctx, webhookID)
-	if errors.Is(err, state.ErrNotFound) {
-		return HookResult{Status: http.StatusNotFound, Message: "unknown webhook, or wrong signature"}
-	}
-	if err != nil {
-		cp.log.Error("look up webhook", "err", err)
-		return HookResult{Status: http.StatusInternalServerError, Message: "internal error"}
-	}
-	if !gitsource.VerifySignature(secret, body, signature) {
-		cp.log.Warn("webhook with a wrong signature", "service", svc.Label())
-		return HookResult{Status: http.StatusUnauthorized, Message: "unknown webhook, or wrong signature"}
-	}
-	switch event {
-	case "ping":
-		return HookResult{Status: http.StatusOK, Message: "pong"}
-	case "push":
-	case "pull_request":
-		return cp.pullRequestHook(ctx, svc, body)
-	default:
-		return HookResult{Status: http.StatusOK, Message: fmt.Sprintf("ignored: Slipway acts on push and pull_request events, not %q", event)}
-	}
-	var push gitsource.PushEvent
-	if err := json.Unmarshal(body, &push); err != nil {
-		return HookResult{Status: http.StatusBadRequest, Message: "the payload is not a push event"}
-	}
-	return cp.pushHook(ctx, svc.Project, svc.Git.Repository, push)
-}
-
 // pushHook queues builds for a push to repository: for every service of
 // project, or of every project if project is empty, outside previews, that
 // builds the pushed branch.
-func (cp *ControlPlane) pushHook(ctx context.Context, project, repository string, push gitsource.PushEvent) HookResult {
+func (cp *ControlPlane) pushHook(ctx context.Context, project, repository string, push gitsource.Push) HookResult {
 	branch, ok := strings.CutPrefix(push.Ref, "refs/heads/")
 	if !ok {
 		return HookResult{Status: http.StatusOK, Message: fmt.Sprintf("ignored: %s is not a branch", push.Ref)}
@@ -310,7 +317,7 @@ func (cp *ControlPlane) pushHook(ctx context.Context, project, repository string
 	var queued []string
 	var first int
 	for _, t := range targets {
-		b, err := cp.queueBuild(ctx, t, state.BuildRequest{Commit: push.After, Trigger: state.TriggerPush, Title: push.Title()})
+		b, err := cp.queueBuild(ctx, t, state.BuildRequest{Commit: push.After, Trigger: state.TriggerPush, Title: push.Title})
 		if err != nil {
 			if errors.Is(err, ErrInvalidArgument) && len(targets) == 1 {
 				return HookResult{Status: http.StatusConflict, Message: err.Error()}
@@ -451,14 +458,11 @@ func (cp *ControlPlane) reportBuild(svc state.Service, b state.Build, st, descri
 	cp.githubDeployment(svc, b.Number, b.GitHubDeployment, b.Commit, ds)
 }
 
-// commitStatus sets a GitHub commit status in the background, for a service
-// with a github.com repository and a token, its own or the GitHub App's.
+// commitStatus sets a commit status in the background, for a service built
+// from a repository Slipway has a token for: on GitHub, its own or the GitHub
+// App's; elsewhere, its own or its git connection's.
 func (cp *ControlPlane) commitStatus(svc state.Service, commit, st, description string) {
-	if svc.Git == nil {
-		return
-	}
-	owner, repo, ok := svc.Git.GitHubRepo()
-	if !ok {
+	if svc.Git == nil || svc.Git.Repository == state.UploadRepository {
 		return
 	}
 	cp.statusWG.Add(1)
@@ -466,15 +470,19 @@ func (cp *ControlPlane) commitStatus(svc state.Service, commit, st, description 
 		defer cp.statusWG.Done()
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
-		token, err := cp.gitToken(ctx, svc.ID, *svc.Git)
-		if err != nil || token == "" {
-			return
+		status := gitsource.Status{State: st, Description: description, Context: "slipway/" + svc.Label()}
+		owner, repo, isGitHub := svc.Git.GitHubRepo()
+		var err error
+		if !isGitHub {
+			err = cp.forgeStatus(ctx, svc, commit, status)
+		} else {
+			var token string
+			token, err = cp.gitToken(ctx, svc.ID, *svc.Git)
+			if err != nil || token == "" {
+				return
+			}
+			err = cp.github.Set(ctx, token, owner, repo, commit, status)
 		}
-		err = cp.github.Set(ctx, token, owner, repo, commit, gitsource.Status{
-			State:       st,
-			Description: description,
-			Context:     "slipway/" + svc.Label(),
-		})
 		if err != nil {
 			cp.log.Warn("set commit status", "service", svc.Label(), "commit", commit, "err", err)
 		}

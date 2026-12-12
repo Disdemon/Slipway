@@ -36,6 +36,8 @@ const (
 	labelChannelURL       = "alert_channels.url"
 	labelChannelSecret    = "alert_channels.secret"
 	labelTOTPSecret       = "users.totp_secret"
+	labelConnectionToken  = "git_connections.token"
+	labelConnectionSecret = "git_connections.webhook_secret"
 )
 
 // settingsScope is the data key of what belongs to no project.
@@ -239,6 +241,8 @@ var settingsColumns = []settingsColumn{
 	{"smtp_settings", "singleton", "password", labelSMTPPassword},
 	{"alert_channels", "id", "url", labelChannelURL},
 	{"alert_channels", "id", "secret", labelChannelSecret},
+	{"git_connections", "id", "token", labelConnectionToken},
+	{"git_connections", "id", "webhook_secret", labelConnectionSecret},
 }
 
 // MasterKeyID returns the ID of the master key the database's data keys

@@ -236,8 +236,17 @@ reaches appear when you create a service, private ones build, pushes and pull
 requests arrive without a webhook per repository, and each commit and pull
 request shows its build and a GitHub deployment linking to the service. The app
 needs `--public-url`, so GitHub can deliver its events; `slip github` shows it
-and `slip github repos` lists its repositories. Webhooks still work for other
-git hosts. See [ADR-011](docs/adr/0011-github-app.md).
+and `slip github repos` lists its repositories. See
+[ADR-011](docs/adr/0011-github-app.md).
+
+GitLab (gitlab.com or your own), Gitea, Forgejo and Bitbucket Cloud connect
+with an access token, once per host: Settings → **Git hosts**, or
+`echo $TOKEN | slip git connect gitlab --url https://git.example.com --token-stdin`.
+Their repositories then appear when you create a service, private ones build,
+Slipway adds its webhook to each repository it builds, and commits and merge
+requests show their builds and preview links. A webhook pasted by hand works
+too, in any host's format: `slip webhook site` names the fields. See
+[ADR-035](docs/adr/0035-git-hosts.md).
 
 A project's services run in environments. Every project has `production`;
 `slip environments create staging --from production` copies its services and
