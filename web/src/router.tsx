@@ -5,19 +5,21 @@ import { useEffect, useState, type MouseEvent, type ReactNode } from 'react'
 //   /                                         projects
 //   /projects/<project>[/<environment>]       the environment's canvas
 //   /projects/<project>/<environment>/settings
+//   /projects/<project>/<environment>/activity
 //   /projects/<project>/<environment>/services/<name>[/<tab>]
-//   /servers, /alerts, /settings
+//   /servers, /alerts, /settings, /settings/audit
 //
 // The older /services/<project>[/<environment>]/<name> paths still work.
 
 export type PanelTab = 'deployments' | 'logs' | 'metrics' | 'diagnosis' | 'variables' | 'database' | 'settings'
-export type ProjectTab = 'canvas' | 'settings'
+export type ProjectTab = 'canvas' | 'settings' | 'activity'
 
 export type Route =
   | { page: 'projects' }
   | { page: 'servers' }
   | { page: 'alerts' }
   | { page: 'settings' }
+  | { page: 'audit' }
   | { page: 'project'; project: string; env: string; tab: ProjectTab; service?: string; panel: PanelTab }
   | { page: 'notfound' }
 
@@ -28,7 +30,9 @@ export function parse(path: string): Route {
   const parts = path.split('/').filter(Boolean).map(decodeURIComponent)
   const project = (p: string, env = PRODUCTION, rest: string[] = []): Route => {
     if (rest.length === 0) return { page: 'project', project: p, env, tab: 'canvas', panel: 'deployments' }
-    if (rest.length === 1 && rest[0] === 'settings') return { page: 'project', project: p, env, tab: 'settings', panel: 'deployments' }
+    if (rest.length === 1 && (rest[0] === 'settings' || rest[0] === 'activity')) {
+      return { page: 'project', project: p, env, tab: rest[0], panel: 'deployments' }
+    }
     if (rest[0] === 'services' && (rest.length === 2 || (rest.length === 3 && panelTabs.includes(rest[2] as PanelTab)))) {
       return { page: 'project', project: p, env, tab: 'canvas', service: rest[1], panel: (rest[2] as PanelTab) ?? 'deployments' }
     }
@@ -37,6 +41,7 @@ export function parse(path: string): Route {
   if (parts.length === 0) return { page: 'projects' }
   if (parts.length === 1 && parts[0] === 'servers') return { page: 'servers' }
   if (parts.length === 1 && parts[0] === 'alerts') return { page: 'alerts' }
+  if (parts.length === 2 && parts[0] === 'settings' && parts[1] === 'audit') return { page: 'audit' }
   // /settings/github is where GitHub sends the browser back to.
   if (parts[0] === 'settings' && (parts.length === 1 || (parts.length === 2 && parts[1] === 'github'))) return { page: 'settings' }
   if (parts[0] === 'projects' && parts.length >= 2) return project(parts[1], parts[2], parts.slice(3))

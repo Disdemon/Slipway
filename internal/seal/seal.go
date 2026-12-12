@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"crypto/aes"
 	"crypto/cipher"
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
@@ -130,10 +131,24 @@ const prefix = "sw1."
 func IsSealed(v string) bool { return strings.HasPrefix(v, prefix) }
 
 // Box seals and opens values with one data key.
-type Box struct{ a cipher.AEAD }
+type Box struct {
+	a   cipher.AEAD
+	mac []byte
+}
 
 // NewBox returns a box for a data key.
-func NewBox(k Key) *Box { return &Box{a: aead(k)} }
+func NewBox(k Key) *Box {
+	m := sha256.Sum256(append([]byte("slipway mac key v1\x00"), k[:]...))
+	return &Box{a: aead(k), mac: m[:]}
+}
+
+// MAC returns an HMAC-SHA256 of data, with a key derived from the data key
+// (not the key itself, which seals values).
+func (b *Box) MAC(data []byte) []byte {
+	h := hmac.New(sha256.New, b.mac)
+	h.Write(data)
+	return h.Sum(nil)
+}
 
 // Seal encrypts plain. label says what the value is, such as
 // services.secrets; Open must be given the same, so a value cannot be

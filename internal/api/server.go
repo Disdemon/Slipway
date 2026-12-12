@@ -24,6 +24,11 @@ import (
 
 // ControlPlane is what the API needs from the control plane.
 type ControlPlane interface {
+	RecordAudit(ctx context.Context, e state.AuditEntry)
+	Audit(ctx context.Context, f state.AuditFilter) ([]state.AuditEntry, error)
+	VerifyAudit(ctx context.Context) (state.AuditCheck, error)
+	AuditRetention(ctx context.Context) (int, error)
+	SetAuditRetention(ctx context.Context, days int) error
 	CreateJoinToken(ctx context.Context, ttl time.Duration, uses int) (controlplane.IssuedToken, error)
 	ListNodes(ctx context.Context) ([]controlplane.NodeStatus, error)
 	RemoveNode(ctx context.Context, id string) error
@@ -123,15 +128,21 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	}
 	s := &server{cp: cp, auth: opts.Auth, log: opts.Log}
 	mux := http.NewServeMux()
-	a := s.authed
+	// Every signed-in route; audited records the ones in auditActions.
+	a := func(h http.HandlerFunc) http.HandlerFunc { return s.authed(s.audited(h)) }
 	mux.HandleFunc("GET /healthz", handleHealth)
 	mux.HandleFunc("GET /api/v1/version", handleVersion)
 
 	mux.HandleFunc("GET /api/v1/auth/session", s.session)
-	mux.HandleFunc("POST /api/v1/auth/login", s.login)
-	mux.HandleFunc("POST /api/v1/auth/logout", s.logout)
-	mux.HandleFunc("POST /api/v1/auth/setup", s.setup)
-	mux.HandleFunc("POST /api/v1/auth/tokens", s.tokenForPassword)
+	mux.HandleFunc("POST /api/v1/auth/login", s.audited(s.login))
+	mux.HandleFunc("POST /api/v1/auth/logout", s.audited(s.logout))
+	mux.HandleFunc("POST /api/v1/auth/setup", s.audited(s.setup))
+	mux.HandleFunc("POST /api/v1/auth/tokens", s.audited(s.tokenForPassword))
+	mux.HandleFunc("GET /api/v1/audit", a(s.listAudit))
+	mux.HandleFunc("GET /api/v1/audit/export", a(s.exportAudit))
+	mux.HandleFunc("GET /api/v1/audit/verify", a(s.verifyAudit))
+	mux.HandleFunc("GET /api/v1/audit/settings", a(s.auditSettings))
+	mux.HandleFunc("PUT /api/v1/audit/settings", a(s.setAuditSettings))
 	mux.HandleFunc("GET /api/v1/tokens", a(s.listTokens))
 	mux.HandleFunc("POST /api/v1/tokens", a(s.createToken))
 	mux.HandleFunc("DELETE /api/v1/tokens/{id}", a(s.revokeToken))

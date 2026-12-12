@@ -6,6 +6,7 @@ import { Button, Card, Code, Confirm, CopyButton, ErrorNote, Field, Icon, Input,
 import { CreateDatabase } from './Database'
 import { RepoPicker } from './GitHub'
 import { ServicePanel } from './ServicePanel'
+import { AuditLog } from './Audit'
 import { CreateStack, ExportEnvironment, StackList } from './Stacks'
 import { TemplateGallery } from './Templates'
 
@@ -41,8 +42,8 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
         <span className="text-zinc-600">/</span>
         <EnvSwitcher project={project} current={env} services={data.services} nodes={data.nodes} onNew={() => setNewEnv(true)} />
         <Tabs className="ml-4 hidden h-full sm:flex" value={route.tab}
-          onChange={(t) => navigate(projectPath(name, env, t === 'settings' ? '/settings' : ''))}
-          tabs={[{ id: 'canvas', label: 'Architecture' }, { id: 'settings', label: 'Settings' }]} />
+          onChange={(t) => navigate(projectPath(name, env, t === 'canvas' ? '' : '/' + t))}
+          tabs={[{ id: 'canvas', label: 'Architecture' }, { id: 'activity', label: 'Activity' }, { id: 'settings', label: 'Settings' }]} />
         <div className="ml-auto flex items-center gap-2">
           {environment && (
             <Menu align="right" button={() => <Button variant="accent"><Icon name="plus" /> Create</Button>}>
@@ -88,6 +89,10 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
       {!environment ? (
         <div className="p-10 text-zinc-400">
           {project.name} has no environment {env}. <Link to={projectPath(name)} className="text-zinc-100 underline">Go to production</Link>.
+        </div>
+      ) : route.tab === 'activity' ? (
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="mx-auto max-w-6xl px-8 py-8"><AuditLog project={name} /></div>
         </div>
       ) : route.tab === 'settings' ? (
         <ProjectSettings project={project} env={env} services={data.services} nodes={data.nodes} onNewEnv={() => setNewEnv(true)} />

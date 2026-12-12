@@ -398,6 +398,19 @@ type Store interface {
 	// RecentWorkloadSamples returns every workload sample since a time, by
 	// workload, oldest first.
 	RecentWorkloadSamples(ctx context.Context, since time.Time) ([]WorkloadSample, error)
+	// AppendAudit adds an entry to the audit log, giving it its number,
+	// time (as given) and hash.
+	AppendAudit(ctx context.Context, e AuditEntry) (AuditEntry, error)
+	// ListAudit returns audit entries, newest first.
+	ListAudit(ctx context.Context, f AuditFilter) ([]AuditEntry, error)
+	// VerifyAudit checks the audit log's hash chain.
+	VerifyAudit(ctx context.Context) (AuditCheck, error)
+	// AuditRetention is how many days audit entries are kept; 0 is for good.
+	AuditRetention(ctx context.Context) (int, error)
+	SetAuditRetention(ctx context.Context, days int) error
+	// PruneAudit deletes audit entries past the retention, as of now, and
+	// returns how many.
+	PruneAudit(ctx context.Context, now time.Time) (int64, error)
 	// PruneMetrics deletes samples from before a time.
 	PruneMetrics(ctx context.Context, before time.Time) error
 	// CreateAlertChannel adds a channel; ErrConflict past MaxAlertChannels.

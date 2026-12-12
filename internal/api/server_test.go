@@ -19,10 +19,12 @@ import (
 )
 
 type fakeControlPlane struct {
-	gotTTL  time.Duration
-	gotUses int
-	removed string
-	setSpec workload.Spec
+	audits    []state.AuditEntry
+	auditDays int
+	gotTTL    time.Duration
+	gotUses   int
+	removed   string
+	setSpec   workload.Spec
 
 	setPinned     string
 	setDomains    []state.Domain
@@ -383,4 +385,37 @@ func TestPutServiceTakesAHealthCheck(t *testing.T) {
 	if h := cp.setSpec.Health; h == nil || h.Path != "/healthz" || h.Port != 8080 || h.TimeoutSeconds != 30 {
 		t.Fatalf("health = %+v", h)
 	}
+}
+
+func (f *fakeControlPlane) RecordAudit(_ context.Context, e state.AuditEntry) {
+	e.Seq = int64(len(f.audits) + 1)
+	f.audits = append(f.audits, e)
+}
+
+func (f *fakeControlPlane) Audit(_ context.Context, af state.AuditFilter) ([]state.AuditEntry, error) {
+	var out []state.AuditEntry
+	for i := len(f.audits) - 1; i >= 0; i-- {
+		e := f.audits[i]
+		if (af.Before == 0 || e.Seq < af.Before) && (af.Project == "" || e.Project == af.Project) {
+			out = append(out, e)
+		}
+		if af.Limit > 0 && len(out) == af.Limit {
+			break
+		}
+	}
+	return out, nil
+}
+
+func (f *fakeControlPlane) VerifyAudit(context.Context) (state.AuditCheck, error) {
+	return state.AuditCheck{OK: true, Checked: int64(len(f.audits)), From: 1, Head: int64(len(f.audits))}, nil
+}
+
+func (f *fakeControlPlane) AuditRetention(context.Context) (int, error) { return f.auditDays, nil }
+
+func (f *fakeControlPlane) SetAuditRetention(_ context.Context, days int) error {
+	if !state.ValidAuditRetention(days) {
+		return fmt.Errorf("%w: bad retention", controlplane.ErrInvalidArgument)
+	}
+	f.auditDays = days
+	return nil
 }

@@ -59,6 +59,7 @@ Commands:
   logs [--project P] [-f] [--grep T] <name>  Show a service's output; follow it or search it
   metrics [--range 1h] <name>          A service's CPU, memory and network (--node ID for a server)
   alerts                               Firing and recent alerts; rules and channels (slip alerts help)
+  audit                                Who changed what, from where; check and export it (slip audit help)
   diagnose [--project P] <name>        Ask the AI why a deploy or build failed
   ai [set|rm]                          Show or set the AI provider and its key
   webhook [--project P] <name>         Show how to build on every git push
@@ -163,6 +164,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = metricsCommand(c, args[1:], stdout, stderr)
 	case args[0] == "alerts":
 		err = alertsCommand(c, args[1:], stdout, stderr)
+	case args[0] == "audit":
+		err = auditCommand(c, args[1:], stdout, stderr)
 	case args[0] == "ai":
 		err = aiCommand(c, args[1:], stdout, stderr)
 	case args[0] == "db":
@@ -348,7 +351,8 @@ type client struct {
 	anon bool
 }
 
-// do sends a JSON request and decodes a JSON response into out (if non-nil).
+// do sends a JSON request and decodes a JSON response into out (if
+// non-nil), or copies it there if out is an io.Writer.
 func (c *client) do(method, path string, in, out any) error {
 	var body io.Reader
 	if in != nil {
@@ -379,6 +383,10 @@ func (c *client) do(method, path string, in, out any) error {
 	}
 	if out == nil {
 		return nil
+	}
+	if w, ok := out.(io.Writer); ok {
+		_, err := io.Copy(w, resp.Body)
+		return err
 	}
 	return json.NewDecoder(resp.Body).Decode(out)
 }

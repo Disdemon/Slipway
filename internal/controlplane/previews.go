@@ -87,7 +87,9 @@ func (cp *ControlPlane) SweepPreviews(ctx context.Context) error {
 		reason := fmt.Sprintf("nothing was pushed to the pull request for %s", cp.now().Sub(p.UpdatedAt).Round(time.Hour))
 		if err := cp.RemovePreview(ctx, p.Project, p.Environment, reason); err != nil && !errors.Is(err, state.ErrNotFound) {
 			errs = append(errs, fmt.Errorf("remove preview %s: %w", p.Label(), err))
+			continue
 		}
+		cp.auditSystem(ctx, "preview.expire", p.Project, p.Environment, "", map[string]any{"pr": p.PR, "reason": reason})
 	}
 	return errors.Join(errs...)
 }
@@ -185,6 +187,7 @@ func (cp *ControlPlane) pullRequest(ctx context.Context, svc state.Service, ev g
 			cp.log.Error("remove preview", "preview", p.Label(), "err", err)
 			return HookResult{Status: http.StatusInternalServerError, Message: "internal error"}
 		}
+		cp.auditSystem(ctx, "preview.remove", p.Project, p.Environment, "", map[string]any{"pr": ev.Number, "reason": reason})
 		return HookResult{Status: http.StatusOK, Message: "removed preview " + p.Label()}
 	case "opened", "reopened", "synchronize":
 	default:
@@ -225,6 +228,8 @@ func (cp *ControlPlane) pullRequest(ctx context.Context, svc state.Service, ev g
 	if sync.Created {
 		verb = "created"
 	}
+	cp.auditSystem(ctx, "preview."+strings.TrimSuffix(verb, "d"), svc.Project, sync.Preview.Environment, "",
+		map[string]any{"pr": ev.Number, "commit": pr.Head.SHA, "author": pr.User.Login, "repository": repository})
 	msg := fmt.Sprintf("%s preview %s", verb, sync.Preview.Label())
 	if len(sync.Build) > 0 {
 		var names []string

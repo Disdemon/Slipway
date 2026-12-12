@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -226,6 +227,24 @@ func TestPreviewsFromPullRequests(t *testing.T) {
 		t.Fatalf("previews left = %+v", previews)
 	}
 	cp.statusWG.Wait()
+
+	// What slipd did on its own is in the audit log.
+	entries, err := cp.Audit(ctx, state.AuditFilter{Action: "preview.", Project: "shop"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var actions []string
+	for _, e := range entries {
+		if e.ActorKind != state.ActorSystem || e.Actor != "slipd" {
+			t.Errorf("%s by %s %s", e.Action, e.ActorKind, e.Actor)
+		}
+		actions = append(actions, e.Action)
+	}
+	for _, want := range []string{"preview.create", "preview.update", "preview.remove", "preview.expire"} {
+		if !slices.Contains(actions, want) {
+			t.Errorf("no %s in %v", want, actions)
+		}
+	}
 }
 
 func TestEnvironmentsAndPushes(t *testing.T) {
@@ -308,6 +327,10 @@ func TestEnvironmentsAndPushes(t *testing.T) {
 	}
 	if res := push("refs/heads/main"); res.Status != http.StatusAccepted || strings.Contains(res.Message, "staging") {
 		t.Fatalf("push after staging went: %+v", res)
+	}
+	entries, err := cp.Audit(ctx, state.AuditFilter{Action: "build.push"})
+	if err != nil || len(entries) != 3 || entries[0].Target != "web" || !strings.Contains(string(entries[0].Details), `"branch":"main"`) {
+		t.Fatalf("push entries %+v, %v", entries, err)
 	}
 	if err := cp.RemovePreview(ctx, "shop", "production", "x"); err == nil {
 		t.Fatal("removed production as a preview")

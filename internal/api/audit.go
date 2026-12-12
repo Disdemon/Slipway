@@ -1,0 +1,410 @@
+package api
+
+import (
+	"bytes"
+	"encoding/csv"
+	"encoding/json"
+	"fmt"
+	"io"
+	"mime"
+	"net/http"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/Disdemon/Slipway/internal/state"
+)
+
+// auditActions names what each audited route does (ADR-028). Every route
+// that changes something is here, and so are the reads that reveal
+// secrets; TestEveryWriteIsAudited keeps it so.
+var auditActions = map[string]string{
+	"POST /api/v1/auth/login":                                                  "auth.login",
+	"POST /api/v1/auth/logout":                                                 "auth.logout",
+	"POST /api/v1/auth/setup":                                                  "auth.setup",
+	"POST /api/v1/auth/tokens":                                                 "auth.cli_login",
+	"POST /api/v1/tokens":                                                      "token.create",
+	"DELETE /api/v1/tokens/{id}":                                               "token.revoke",
+	"POST /api/v1/auth/totp/setup":                                             "auth.totp.setup",
+	"POST /api/v1/auth/totp/enable":                                            "auth.totp.enable",
+	"POST /api/v1/auth/totp/disable":                                           "auth.totp.disable",
+	"POST /api/v1/auth/totp/recovery-codes":                                    "auth.totp.recovery_codes",
+	"POST /api/v1/join-tokens":                                                 "node.join_token",
+	"DELETE /api/v1/nodes/{id}":                                                "node.remove",
+	"PUT /api/v1/nodes/{id}/builder":                                           "node.builder.set",
+	"DELETE /api/v1/nodes/{id}/builder":                                        "node.builder.unset",
+	"POST /api/v1/nodes/{id}/prune":                                            "node.prune",
+	"POST /api/v1/projects":                                                    "project.create",
+	"DELETE /api/v1/projects/{project}":                                        "project.delete",
+	"PUT /api/v1/projects/{project}/previews":                                  "preview.settings.set",
+	"DELETE /api/v1/projects/{project}/previews":                               "preview.disable",
+	"DELETE /api/v1/projects/{project}/previews/{environment}":                 "preview.remove",
+	"POST /api/v1/projects/{project}/environments":                             "environment.create",
+	"DELETE /api/v1/projects/{project}/environments/{environment}":             "environment.delete",
+	"PUT /api/v1/projects/{project}/stacks/{name}":                             "stack.put",
+	"POST /api/v1/projects/{project}/stacks/{name}/apply":                      "stack.apply",
+	"DELETE /api/v1/projects/{project}/stacks/{name}":                          "stack.delete",
+	"POST /api/v1/sources":                                                     "source.upload",
+	"POST /api/v1/projects/{project}/eject":                                    "project.eject",
+	"POST /api/v1/projects/{project}/templates/{name}":                         "template.deploy",
+	"PUT /api/v1/projects/{project}/services/{name}":                           "service.put",
+	"DELETE /api/v1/projects/{project}/services/{name}":                        "service.delete",
+	"PUT /api/v1/projects/{project}/services/{name}/env":                       "service.env.set",
+	"POST /api/v1/projects/{project}/services/{name}/redeploy":                 "service.redeploy",
+	"POST /api/v1/projects/{project}/services/{name}/rollback":                 "service.rollback",
+	"POST /api/v1/projects/{project}/services/{name}/builds":                   "service.build",
+	"GET /api/v1/projects/{project}/services/{name}/webhook":                   "service.webhook.view",
+	"DELETE /api/v1/github":                                                    "github.disconnect",
+	"POST /api/v1/github/manifest":                                             "github.manifest",
+	"POST /api/v1/github/connect":                                              "github.connect",
+	"POST /api/v1/github/installations":                                        "github.installations",
+	"PUT /api/v1/ai":                                                           "ai.set",
+	"DELETE /api/v1/ai":                                                        "ai.delete",
+	"POST /api/v1/projects/{project}/services/{name}/diagnoses":                "service.diagnose",
+	"PUT /api/v1/alert-rules/{rule}":                                           "alert.rule.set",
+	"POST /api/v1/alert-channels":                                              "alert.channel.add",
+	"DELETE /api/v1/alert-channels/{id}":                                       "alert.channel.delete",
+	"POST /api/v1/alert-channels/{id}/test":                                    "alert.channel.test",
+	"PUT /api/v1/alert-channels/{id}/rules":                                    "alert.channel.rules",
+	"PUT /api/v1/smtp":                                                         "smtp.set",
+	"DELETE /api/v1/smtp":                                                      "smtp.delete",
+	"POST /api/v1/smtp/test":                                                   "smtp.test",
+	"PUT /api/v1/backup-storage":                                               "backup_storage.set",
+	"DELETE /api/v1/backup-storage":                                            "backup_storage.delete",
+	"POST /api/v1/projects/{project}/services/{name}/backups":                  "backup.now",
+	"POST /api/v1/projects/{project}/services/{name}/backups/{number}/restore": "backup.restore",
+	"GET /api/v1/projects/{project}/services/{name}/backups/{number}/download": "backup.download",
+	"PUT /api/v1/audit/settings":                                               "audit.retention.set",
+	"GET /api/v1/audit/export":                                                 "audit.export",
+}
+
+// secretKey matches the names of JSON fields whose values are left out of
+// audit details. A field of an object, such as a service's secrets, keeps
+// its name.
+var secretKey = regexp.MustCompile(`(?i)pass|secret|token|key|code|private|credential|pem|cert|url|compose|content|manifest|toml`)
+
+// redact returns v with secret values replaced and long strings cut.
+func redact(v any, secret bool) any {
+	switch t := v.(type) {
+	case map[string]any:
+		out := make(map[string]any, len(t))
+		for k, x := range t {
+			out[k] = redact(x, secret || secretKey.MatchString(k))
+		}
+		return out
+	case []any:
+		out := make([]any, len(t))
+		for i, x := range t {
+			out[i] = redact(x, secret)
+		}
+		return out
+	case string:
+		switch {
+		case secret && t != "":
+			return "[redacted]"
+		case len(t) > 500:
+			return fmt.Sprintf("[%d characters]", len(t))
+		}
+	}
+	return v
+}
+
+// auditBody reads a request's body for the audit details and puts it back
+// for the handler.
+func auditBody(r *http.Request) any {
+	if r.Body == nil || r.Body == http.NoBody {
+		return nil
+	}
+	ct, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	// Clients send JSON; a body without a type is read as JSON too.
+	if ct != "application/json" && ct != "" {
+		if r.ContentLength > 0 {
+			return map[string]any{"content_type": ct, "bytes": r.ContentLength}
+		}
+		return nil
+	}
+	const max = 256 << 10
+	buf, err := io.ReadAll(io.LimitReader(r.Body, max+1))
+	r.Body = struct {
+		io.Reader
+		io.Closer
+	}{io.MultiReader(bytes.NewReader(buf), r.Body), r.Body}
+	if err != nil || len(buf) > max {
+		return map[string]any{"bytes": r.ContentLength}
+	}
+	var v any
+	if json.Unmarshal(buf, &v) != nil {
+		return nil
+	}
+	return redact(v, false)
+}
+
+// statusWriter keeps the status a handler answers with.
+type statusWriter struct {
+	http.ResponseWriter
+	status int
+}
+
+func (w *statusWriter) WriteHeader(code int) {
+	if w.status == 0 {
+		w.status = code
+	}
+	w.ResponseWriter.WriteHeader(code)
+}
+
+func (w *statusWriter) Write(b []byte) (int, error) {
+	if w.status == 0 {
+		w.status = http.StatusOK
+	}
+	return w.ResponseWriter.Write(b)
+}
+
+func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+func (w *statusWriter) Flush() {
+	if f, ok := w.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
+var pathWildcard = regexp.MustCompile(`\{([a-z]+)\}`)
+
+// audited records requests to the routes in auditActions; others pass
+// through untouched.
+func (s *server) audited(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		action, ok := auditActions[r.Pattern]
+		if !ok {
+			h(w, r)
+			return
+		}
+		p, signedIn := r.Context().Value(principalKey{}).(principal)
+		if !signedIn && r.Pattern == "POST /api/v1/auth/logout" {
+			// Whose session is ending, while it still exists.
+			if q, err := s.authenticate(r); err == nil {
+				p, signedIn = q, true
+			}
+		}
+		body := auditBody(r)
+		sw := &statusWriter{ResponseWriter: w}
+		h(sw, r)
+
+		client := clientOf(r)
+		e := state.AuditEntry{Action: action, Address: client.Address, UserAgent: client.UserAgent, Status: sw.status,
+			Project: r.PathValue("project"), Environment: r.PathValue("environment")}
+		if sw.status == 0 {
+			e.Status = http.StatusOK
+		}
+		if e.Environment == "" {
+			e.Environment = r.URL.Query().Get("environment")
+		}
+		// Some routes name these in the body instead.
+		if m, ok := body.(map[string]any); ok {
+			if s, _ := m["environment"].(string); e.Environment == "" {
+				e.Environment = s
+			}
+			switch s, _ := m["name"].(string); action {
+			case "project.create":
+				e.Project = s
+			case "environment.create":
+				e.Environment = s
+			}
+		}
+		details := map[string]any{}
+		for _, m := range pathWildcard.FindAllStringSubmatch(r.Pattern, -1) {
+			switch name := m[1]; name {
+			case "project", "environment":
+			case "name", "id", "rule":
+				e.Target = r.PathValue(name)
+			default:
+				details[name] = r.PathValue(name)
+			}
+		}
+		if body != nil {
+			details["request"] = body
+		}
+		if q := r.URL.Query(); len(q) > 0 && r.Method == http.MethodGet {
+			details["query"] = redact(anyMap(q), false)
+		}
+		e.Details, _ = json.Marshal(details)
+
+		switch {
+		case signedIn:
+			e.ActorKind, e.ActorID, e.Actor = state.ActorUser, p.User.ID, p.User.Email
+			if p.Token != nil {
+				e.ActorKind, e.Token = state.ActorToken, p.Token.Name
+			}
+		default:
+			// A sign-in names the account it was for.
+			e.ActorKind = state.ActorAnonymous
+			if m, ok := body.(map[string]any); ok {
+				e.Actor, _ = m["email"].(string)
+			}
+			if e.Status < 300 && e.Actor != "" {
+				e.ActorKind = state.ActorUser
+			}
+		}
+		s.cp.RecordAudit(r.Context(), e)
+	}
+}
+
+func anyMap(q map[string][]string) map[string]any {
+	out := make(map[string]any, len(q))
+	for k, v := range q {
+		out[k] = strings.Join(v, ",")
+	}
+	return out
+}
+
+// AuditPage is the body of GET /api/v1/audit: entries newest first, and
+// the before= that lists the next older page, or 0 at the end.
+type AuditPage struct {
+	Entries []state.AuditEntry `json:"entries"`
+	Next    int64              `json:"next,omitempty"`
+}
+
+// auditFilter reads the filters of GET /api/v1/audit and its export:
+// actor, action, project, since and until (RFC 3339), before and limit.
+func auditFilter(r *http.Request) (state.AuditFilter, error) {
+	q := r.URL.Query()
+	f := state.AuditFilter{Actor: q.Get("actor"), Action: q.Get("action"), Project: q.Get("project")}
+	for name, t := range map[string]*time.Time{"since": &f.Since, "until": &f.Until} {
+		if v := q.Get(name); v != "" {
+			var err error
+			if *t, err = time.Parse(time.RFC3339, v); err != nil {
+				return f, fmt.Errorf("%s must be a time such as 2026-12-01T00:00:00Z", name)
+			}
+		}
+	}
+	for name, n := range map[string]*int64{"before": &f.Before} {
+		if v := q.Get(name); v != "" {
+			var err error
+			if *n, err = strconv.ParseInt(v, 10, 64); err != nil || *n < 1 {
+				return f, fmt.Errorf("%s must be an entry number", name)
+			}
+		}
+	}
+	if v := q.Get("limit"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > state.MaxAuditPage {
+			return f, fmt.Errorf("limit must be 1 to %d", state.MaxAuditPage)
+		}
+		f.Limit = n
+	}
+	return f, nil
+}
+
+func (s *server) listAudit(w http.ResponseWriter, r *http.Request) {
+	f, err := auditFilter(r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if f.Limit == 0 {
+		f.Limit = 100
+	}
+	entries, err := s.cp.Audit(r.Context(), f)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	page := AuditPage{Entries: entries}
+	if len(entries) == f.Limit && entries[len(entries)-1].Seq > 1 {
+		page.Next = entries[len(entries)-1].Seq
+	}
+	writeJSON(w, http.StatusOK, page)
+}
+
+// maxAuditExport is the most entries one export holds.
+const maxAuditExport = 200_000
+
+// exportAudit writes the entries that match the filters as a JSON array or,
+// with format=csv, as CSV, newest first.
+func (s *server) exportAudit(w http.ResponseWriter, r *http.Request) {
+	f, err := auditFilter(r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	format := r.URL.Query().Get("format")
+	if format == "" {
+		format = "json"
+	}
+	if format != "json" && format != "csv" {
+		writeError(w, http.StatusBadRequest, "format must be json or csv")
+		return
+	}
+	limit := f.Limit
+	f.Limit = state.MaxAuditPage
+	var out []state.AuditEntry
+	for {
+		page, err := s.cp.Audit(r.Context(), f)
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		out = append(out, page...)
+		if len(page) < f.Limit || len(out) >= maxAuditExport || (limit > 0 && len(out) >= limit) {
+			break
+		}
+		f.Before = page[len(page)-1].Seq
+	}
+	if limit > 0 && len(out) > limit {
+		out = out[:limit]
+	}
+	name := "slipway-audit-" + time.Now().UTC().Format("2006-01-02") + "." + format
+	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
+	if format == "json" {
+		if out == nil {
+			out = []state.AuditEntry{}
+		}
+		writeJSON(w, http.StatusOK, out)
+		return
+	}
+	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+	cw := csv.NewWriter(w)
+	_ = cw.Write([]string{"seq", "at", "actor_kind", "actor", "token", "address", "user_agent", "action",
+		"project", "environment", "target", "status", "details", "hash"})
+	for _, e := range out {
+		_ = cw.Write([]string{strconv.FormatInt(e.Seq, 10), e.At.Format(time.RFC3339Nano), e.ActorKind, e.Actor, e.Token,
+			e.Address, e.UserAgent, e.Action, e.Project, e.Environment, e.Target, strconv.Itoa(e.Status), string(e.Details), e.Hash})
+	}
+	cw.Flush()
+}
+
+func (s *server) verifyAudit(w http.ResponseWriter, r *http.Request) {
+	c, err := s.cp.VerifyAudit(r.Context())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, c)
+}
+
+// AuditSettings is the body of GET and PUT /api/v1/audit/settings.
+type AuditSettings struct {
+	// RetentionDays is how long entries are kept: 7 to 3650, or 0 for good.
+	RetentionDays int `json:"retention_days"`
+}
+
+func (s *server) auditSettings(w http.ResponseWriter, r *http.Request) {
+	days, err := s.cp.AuditRetention(r.Context())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, AuditSettings{RetentionDays: days})
+}
+
+func (s *server) setAuditSettings(w http.ResponseWriter, r *http.Request) {
+	var req AuditSettings
+	if !decodeStrict(w, r, &req, 1<<10) {
+		return
+	}
+	if err := s.cp.SetAuditRetention(r.Context(), req.RetentionDays); err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, req)
+}

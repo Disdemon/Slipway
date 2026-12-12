@@ -59,6 +59,13 @@ with your database backups**: without it the secrets cannot be read. To
 replace it, stop slipd and run `slipd keys rotate`. See
 [ADR-027](docs/adr/0027-secrets-at-rest.md).
 
+An audit log records every change made through the dashboard, the CLI or the
+API, sign-ins, reads that reveal secrets, and what Slipway did on its own,
+with secret values left out. Entries are hash-chained so a changed or missing
+one shows. See it in Settings → Audit log, on each project's Activity tab, or
+with `slip audit` (and `slip audit verify`, `slip audit export`). See
+[ADR-028](docs/adr/0028-audit-log.md).
+
 ## Components
 
 | Path | What it is |

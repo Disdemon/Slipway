@@ -61,6 +61,8 @@ func (cp *ControlPlane) finishDeploy(ctx context.Context, svc state.Service, sta
 	switch {
 	case out.RolledBackTo != 0:
 		cp.notify(out.Change)
+		cp.auditSystem(ctx, "deploy.auto_rollback", svc.Project, svc.Environment, svc.Name,
+			map[string]any{"failed_deploy": number, "to_deploy": out.RolledBackTo, "as_deploy": out.Service.Deploy.Number, "reason": message})
 		cp.log.Info("service rolled back", "service", svc.Label(),
 			"to_deploy", out.RolledBackTo, "as_deploy", out.Service.Deploy.Number)
 	case out.RollbackError != "":

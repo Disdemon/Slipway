@@ -4,6 +4,7 @@ import { useResource } from '../live'
 import { Button, Card, Code, Confirm, Empty, ErrorNote, Time } from '../ui'
 import { BackupStorageCard } from './Database'
 import { AICard } from './Diagnosis'
+import { AuditCard } from './Audit'
 import { EmailCard } from './Alerts'
 import { GitHubCard } from './GitHub'
 import { TwoFactorCard } from './TwoFactor'
@@ -44,6 +45,7 @@ export function Settings({ user, onUser }: { user: User; onUser: (u: User) => vo
       <BackupStorageCard />
       <EmailCard />
       <AICard />
+      <AuditCard />
 
       <Card title="API tokens">
         <div className="space-y-3 border-b border-line px-5 py-4">

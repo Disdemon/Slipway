@@ -409,6 +409,8 @@ func (cp *ControlPlane) pushStacks(ctx context.Context, project, repository, bra
 			done = append(done, label+" failed: "+err.Error())
 			continue
 		}
+		cp.auditSystem(ctx, "stack.push_apply", st.Project, st.Environment, st.Name,
+			map[string]any{"commit": commit, "branch": branch, "repository": repository})
 		done = append(done, "applied "+label)
 	}
 	return done
