@@ -125,3 +125,99 @@ func TestSparkline(t *testing.T) {
 		t.Fatalf("width = %d", len(got))
 	}
 }
+
+func TestAlertsSlackEmailAndSMTP(t *testing.T) {
+	var mu sync.Mutex
+	bodies := map[string]map[string]any{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		key := r.Method + " " + r.URL.Path
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		mu.Lock()
+		bodies[key] = body
+		mu.Unlock()
+		switch key {
+		case "POST /api/v1/alert-channels":
+			w.WriteHeader(http.StatusCreated)
+			_, _ = io.WriteString(w, `{"id":"ch_2","kind":"email"}`)
+		case "GET /api/v1/alert-channels":
+			_, _ = io.WriteString(w, `{"channels":[{"id":"ch_1","kind":"slack","name":"ops","url":"https://hooks.slack.com/…","rules":null},`+
+				`{"id":"ch_2","kind":"email","name":"on-call","url":"","recipients":["a@example.com","b@example.com"],"rules":["service_down","backup_failed"]}]}`)
+		case "PUT /api/v1/alert-channels/ch_2/rules":
+			_, _ = io.WriteString(w, `{}`)
+		case "GET /api/v1/smtp":
+			_, _ = io.WriteString(w, `{"configured":true,"host":"smtp.example.com","port":587,"security":"starttls","username":"apikey","from":"a@example.com","password_set":true}`)
+		case "PUT /api/v1/smtp", "POST /api/v1/smtp/test":
+			_, _ = io.WriteString(w, `{}`)
+		case "DELETE /api/v1/smtp":
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			http.Error(w, `{"error":"unexpected `+key+`"}`, http.StatusBadRequest)
+		}
+	}))
+	defer srv.Close()
+	got := func(key string) map[string]any {
+		mu.Lock()
+		defer mu.Unlock()
+		return bodies[key]
+	}
+
+	if out, code := runCLI(t, srv, "alerts", "channel", "add", "--email", "a@example.com, b@example.com", "--rules", "service_down,backup_failed", "--name", "on-call"); code != 0 {
+		t.Fatalf("add email: %d %s", code, out)
+	}
+	b := got("POST /api/v1/alert-channels")
+	if b["kind"] != "email" || len(b["recipients"].([]any)) != 2 || len(b["rules"].([]any)) != 2 || b["url"] != nil {
+		t.Fatalf("email channel body %v", b)
+	}
+	if out, code := runCLI(t, srv, "alerts", "channel", "add", "--slack", "https://hooks.slack.com/services/T/B/x"); code != 0 {
+		t.Fatalf("add slack: %d %s", code, out)
+	}
+	if b = got("POST /api/v1/alert-channels"); b["kind"] != "slack" || b["rules"] != nil {
+		t.Fatalf("slack channel body %v", b)
+	}
+	if out, code := runCLI(t, srv, "alerts", "channel", "add", "--slack", "x", "--email", "y"); code == 0 || !strings.Contains(out, "usage") {
+		t.Fatalf("two kinds: %d %s", code, out)
+	}
+	out, code := runCLI(t, srv, "alerts", "channels")
+	if code != 0 || !strings.Contains(out, "a@example.com, b@example.com") || !strings.Contains(out, "service_down,backup_failed") ||
+		!strings.Contains(out, "https://hooks.slack.com/…") || !strings.Contains(out, "RULES") {
+		t.Fatalf("channels: %d\n%s", code, out)
+	}
+	if out, code := runCLI(t, srv, "alerts", "channel", "rules", "ch_2", "all"); code != 0 || !strings.Contains(out, "every rule") {
+		t.Fatalf("rules all: %d %s", code, out)
+	}
+	if b := got("PUT /api/v1/alert-channels/ch_2/rules"); b["rules"] != nil {
+		t.Fatalf("rules all body %v", b)
+	}
+	if _, code := runCLI(t, srv, "alerts", "channel", "rules", "ch_2", "deploy_failed"); code != 0 || len(got("PUT /api/v1/alert-channels/ch_2/rules")["rules"].([]any)) != 1 {
+		t.Fatal("rules deploy_failed")
+	}
+
+	// SMTP: the password comes from standard input.
+	stdin = strings.NewReader("s3cret\n")
+	if out, code := runCLI(t, srv, "alerts", "smtp", "set", "--host", "smtp.example.com", "--user", "apikey", "--from", "a@example.com"); code != 0 {
+		t.Fatalf("smtp set: %d %s", code, out)
+	}
+	if b := got("PUT /api/v1/smtp"); b["password"] != "s3cret" || b["security"] != "starttls" || b["username"] != "apikey" {
+		t.Fatalf("smtp body %v", b)
+	}
+	stdin = strings.NewReader("")
+	if out, code := runCLI(t, srv, "alerts", "smtp", "set", "--host", "smtp.example.com", "--user", "apikey", "--from", "a@example.com"); code == 0 ||
+		!strings.Contains(out, "standard input") {
+		t.Fatalf("smtp set without password: %d %s", code, out)
+	}
+	if _, code := runCLI(t, srv, "alerts", "smtp", "set", "--host", "smtp.example.com", "--user", "apikey", "--keep-password", "--from", "a@example.com"); code != 0 ||
+		got("PUT /api/v1/smtp")["password"] != nil {
+		t.Fatal("keep password")
+	}
+	if out, code := runCLI(t, srv, "alerts", "smtp"); code != 0 || !strings.Contains(out, "smtp.example.com:587 (starttls)") || !strings.Contains(out, "apikey (password set)") {
+		t.Fatalf("smtp: %d %s", code, out)
+	}
+	if out, code := runCLI(t, srv, "alerts", "smtp", "test", "me@example.com"); code != 0 || got("POST /api/v1/smtp/test")["to"] != "me@example.com" {
+		t.Fatalf("smtp test: %d %s", code, out)
+	}
+	if _, code := runCLI(t, srv, "alerts", "smtp", "rm"); code != 0 {
+		t.Fatal("smtp rm")
+	}
+}

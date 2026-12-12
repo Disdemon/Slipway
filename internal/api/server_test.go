@@ -41,6 +41,9 @@ type fakeControlPlane struct {
 	firingOnly    bool
 	ruleSet       string
 	channelAdded  controlplane.ChannelRequest
+	channelRules  []string
+	smtpSet       state.SMTPSettings
+	smtpTestTo    string
 	bkRestored    int
 	builtCommit   string
 	builder       *state.BuilderSettings

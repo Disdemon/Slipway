@@ -350,11 +350,26 @@ export type Alert = {
   resolved_at?: string
 }
 export type AlertRule = { id: string; name: string; description: string; enabled: boolean }
+
+// SMTPSettings is the mail server alert emails go through (ADR-023).
+export type SMTPSettings = {
+  configured: boolean
+  host?: string
+  port?: number
+  security?: 'starttls' | 'tls' | 'none'
+  username?: string
+  from?: string
+  password_set?: boolean
+}
 export type AlertChannel = {
   id: string
-  kind: 'discord' | 'webhook'
+  kind: 'discord' | 'slack' | 'email' | 'webhook'
   name: string
   url: string
+  // recipients are an email channel's addresses.
+  recipients?: string[]
+  // rules are the rules the channel gets; null is every rule.
+  rules: string[] | null
   created_at: string
   last_sent_at?: string
   last_error?: string
@@ -480,8 +495,15 @@ export const api = {
   setAlertRule: (id: string, enabled: boolean) =>
     call<AlertRule>('PUT', `/api/v1/alert-rules/${encodeURIComponent(id)}`, { enabled }),
   alertChannels: () => call<{ channels: AlertChannel[] }>('GET', '/api/v1/alert-channels').then((r) => r.channels),
-  addAlertChannel: (kind: AlertChannel['kind'], name: string, url: string) =>
-    call<AlertChannel>('POST', '/api/v1/alert-channels', { kind, name, url }),
+  addAlertChannel: (req: { kind: AlertChannel['kind']; name: string; url?: string; recipients?: string[]; rules?: string[] }) =>
+    call<AlertChannel>('POST', '/api/v1/alert-channels', req),
+  setAlertChannelRules: (id: string, rules: string[] | null) =>
+    call<AlertChannel>('PUT', `/api/v1/alert-channels/${encodeURIComponent(id)}/rules`, { rules }),
+  smtp: () => call<SMTPSettings>('GET', '/api/v1/smtp'),
+  setSMTP: (s: { host: string; port?: number; security: string; username?: string; password?: string; from: string }) =>
+    call<SMTPSettings>('PUT', '/api/v1/smtp', s),
+  deleteSMTP: () => call<void>('DELETE', '/api/v1/smtp'),
+  testSMTP: (to: string) => call<{ sent: boolean }>('POST', '/api/v1/smtp/test', { to }),
   deleteAlertChannel: (id: string) => call<void>('DELETE', `/api/v1/alert-channels/${encodeURIComponent(id)}`),
   testAlertChannel: (id: string) => call<{ sent: boolean }>('POST', `/api/v1/alert-channels/${encodeURIComponent(id)}/test`),
   diagnoses: (project: string, env: string, name: string) =>

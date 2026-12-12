@@ -14,7 +14,9 @@ common cases itself, with nothing extra to run. The user chose:
   sample every 10 seconds.
 - Logs: a live tail and a search over a container's recent output, run on the
   node. No central log store.
-- Alert channels: Discord and a generic signed webhook.
+- Alert channels: Discord and a generic signed webhook. (Slack and email
+  came next, with rules picked per channel: see
+  [ADR-023](0023-slack-and-email-alerts.md).)
 - Alert rules: a fixed set of built-in rules, each switched on or off. Custom
   thresholds come later.
 

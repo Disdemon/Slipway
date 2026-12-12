@@ -67,6 +67,11 @@ type ControlPlane interface {
 	AddAlertChannel(ctx context.Context, req controlplane.ChannelRequest) (controlplane.ChannelView, error)
 	DeleteAlertChannel(ctx context.Context, id string) error
 	TestAlertChannel(ctx context.Context, id string) error
+	SetAlertChannelRules(ctx context.Context, id string, rules []string) (controlplane.ChannelView, error)
+	SMTP(ctx context.Context) (controlplane.SMTPView, error)
+	SetSMTP(ctx context.Context, m state.SMTPSettings) (controlplane.SMTPView, error)
+	DeleteSMTP(ctx context.Context) error
+	TestSMTP(ctx context.Context, to string) error
 	BackupStorage(ctx context.Context) (controlplane.BackupStorageView, error)
 	SetBackupStorage(ctx context.Context, b state.BackupStorage) (controlplane.BackupStorageView, error)
 	DeleteBackupStorage(ctx context.Context) error
@@ -197,6 +202,11 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("POST /api/v1/alert-channels", a(s.addAlertChannel))
 	mux.HandleFunc("DELETE /api/v1/alert-channels/{id}", a(s.deleteAlertChannel))
 	mux.HandleFunc("POST /api/v1/alert-channels/{id}/test", a(s.testAlertChannel))
+	mux.HandleFunc("PUT /api/v1/alert-channels/{id}/rules", a(s.setAlertChannelRules))
+	mux.HandleFunc("GET /api/v1/smtp", a(s.getSMTP))
+	mux.HandleFunc("PUT /api/v1/smtp", a(s.setSMTP))
+	mux.HandleFunc("DELETE /api/v1/smtp", a(s.deleteSMTP))
+	mux.HandleFunc("POST /api/v1/smtp/test", a(s.testSMTP))
 	mux.HandleFunc("GET /api/v1/backup-storage", a(s.getBackupStorage))
 	mux.HandleFunc("PUT /api/v1/backup-storage", a(s.setBackupStorage))
 	mux.HandleFunc("DELETE /api/v1/backup-storage", a(s.deleteBackupStorage))

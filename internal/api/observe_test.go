@@ -116,3 +116,71 @@ func TestObserveRoutes(t *testing.T) {
 		t.Fatalf("bad since: %d", rec.Code)
 	}
 }
+
+func (f *fakeControlPlane) SetAlertChannelRules(_ context.Context, id string, rules []string) (controlplane.ChannelView, error) {
+	f.channelRules = rules
+	return controlplane.ChannelView{AlertChannel: state.AlertChannel{ID: id, Rules: rules}}, nil
+}
+
+func (f *fakeControlPlane) SMTP(context.Context) (controlplane.SMTPView, error) {
+	if f.smtpSet.Host == "" {
+		return controlplane.SMTPView{}, nil
+	}
+	m := f.smtpSet
+	return controlplane.SMTPView{Configured: true, SMTPSettings: &m, PasswordSet: m.Password != ""}, nil
+}
+
+func (f *fakeControlPlane) SetSMTP(ctx context.Context, m state.SMTPSettings) (controlplane.SMTPView, error) {
+	if m.Host == "bad" {
+		return controlplane.SMTPView{}, fmt.Errorf("%w: could not reach bad:587", controlplane.ErrInvalidArgument)
+	}
+	f.smtpSet = m
+	return f.SMTP(ctx)
+}
+
+func (f *fakeControlPlane) DeleteSMTP(context.Context) error {
+	f.smtpSet = state.SMTPSettings{}
+	return nil
+}
+
+func (f *fakeControlPlane) TestSMTP(_ context.Context, to string) error {
+	f.smtpTestTo = to
+	return nil
+}
+
+func TestSMTPAndChannelRuleRoutes(t *testing.T) {
+	f := &fakeControlPlane{}
+	if rec := serve(t, f, http.MethodGet, "/api/v1/smtp", ""); rec.Code != http.StatusOK || rec.Body.String() != `{"configured":false,"password_set":false}`+"\n" {
+		t.Fatalf("no SMTP: %d %s", rec.Code, rec.Body)
+	}
+	rec := serve(t, f, http.MethodPut, "/api/v1/smtp", `{"host":"smtp.example.com","username":"apikey","password":"s3cret","from":"a@example.com"}`)
+	if rec.Code != http.StatusOK || f.smtpSet.Password != "s3cret" || strings.Contains(rec.Body.String(), "s3cret") ||
+		!strings.Contains(rec.Body.String(), `"password_set":true`) {
+		t.Fatalf("set SMTP: %d %s", rec.Code, rec.Body)
+	}
+	if rec := serve(t, f, http.MethodPut, "/api/v1/smtp", `{"host":"bad","from":"a@example.com"}`); rec.Code != http.StatusBadRequest {
+		t.Fatalf("bad SMTP: %d", rec.Code)
+	}
+	if rec := serve(t, f, http.MethodPut, "/api/v1/smtp", `{"host":"x","from":"a@example.com","tls":true}`); rec.Code != http.StatusBadRequest {
+		t.Fatalf("unknown field: %d", rec.Code)
+	}
+	if rec := serve(t, f, http.MethodPost, "/api/v1/smtp/test", `{"to":"me@example.com"}`); rec.Code != http.StatusOK || f.smtpTestTo != "me@example.com" {
+		t.Fatalf("test SMTP: %d", rec.Code)
+	}
+	if rec := serve(t, f, http.MethodDelete, "/api/v1/smtp", ""); rec.Code != http.StatusNoContent || f.smtpSet.Host != "" {
+		t.Fatalf("delete SMTP: %d", rec.Code)
+	}
+
+	rec = serve(t, f, http.MethodPut, "/api/v1/alert-channels/ch_1/rules", `{"rules":["service_down"]}`)
+	if rec.Code != http.StatusOK || len(f.channelRules) != 1 || !strings.Contains(rec.Body.String(), `"rules":["service_down"]`) {
+		t.Fatalf("set rules: %d %s", rec.Code, rec.Body)
+	}
+	rec = serve(t, f, http.MethodPut, "/api/v1/alert-channels/ch_1/rules", `{"rules":null}`)
+	if rec.Code != http.StatusOK || f.channelRules != nil || !strings.Contains(rec.Body.String(), `"rules":null`) {
+		t.Fatalf("every rule: %d %s", rec.Code, rec.Body)
+	}
+	rec = serve(t, f, http.MethodPost, "/api/v1/alert-channels", `{"kind":"email","name":"ops","recipients":["a@example.com"],"rules":["backup_failed"]}`)
+	if rec.Code != http.StatusCreated || f.channelAdded.Recipients[0] != "a@example.com" || f.channelAdded.Rules[0] != "backup_failed" {
+		t.Fatalf("add email channel: %d %+v", rec.Code, f.channelAdded)
+	}
+}

@@ -121,11 +121,19 @@ const alertsUsage = `usage:
   slip alerts                                   Firing alerts, then recent resolved ones
   slip alerts rules                             The built-in rules and whether each is on
   slip alerts rule <id> on|off                  Switch a rule on or off
-  slip alerts channels                          Where alerts are sent
-  slip alerts channel add --discord URL [--name N]
-  slip alerts channel add --webhook URL [--name N]
+  slip alerts channels                          Where alerts are sent, and which rules each gets
+  slip alerts channel add --discord URL [--name N] [--rules R,R]
+  slip alerts channel add --slack URL [--name N] [--rules R,R]
+  slip alerts channel add --email ADDR,ADDR [--name N] [--rules R,R]
+  slip alerts channel add --webhook URL [--name N] [--rules R,R]
+  slip alerts channel rules <id> all|R,R        Choose which rules a channel gets
   slip alerts channel test <id>                 Send a test message
-  slip alerts channel rm <id>`
+  slip alerts channel rm <id>
+  slip alerts smtp                              The SMTP server alert emails go through
+  slip alerts smtp set --host H --from ADDR [--port P] [--security starttls|tls|none] [--user U [--keep-password]]
+                                                Set it; with --user, the password is read from standard input
+  slip alerts smtp test <address>               Send a test email
+  slip alerts smtp rm                           Forget it`
 
 // alertsCommand shows alerts and sets where they go: slip alerts.
 func alertsCommand(c *client, args []string, stdout, stderr io.Writer) error {
@@ -167,6 +175,8 @@ func alertsCommand(c *client, args []string, stdout, stderr io.Writer) error {
 				Kind       string     `json:"kind"`
 				Name       string     `json:"name"`
 				URL        string     `json:"url"`
+				Recipients []string   `json:"recipients"`
+				Rules      []string   `json:"rules"`
 				LastSentAt *time.Time `json:"last_sent_at"`
 				LastError  string     `json:"last_error"`
 			} `json:"channels"`
@@ -179,7 +189,7 @@ func alertsCommand(c *client, args []string, stdout, stderr io.Writer) error {
 			return nil
 		}
 		tw := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
-		fmt.Fprintln(tw, "ID\tKIND\tNAME\tURL\tLAST SENT")
+		fmt.Fprintln(tw, "ID\tKIND\tNAME\tSENDS TO\tRULES\tLAST SENT")
 		for _, ch := range out.Channels {
 			last := "never"
 			if ch.LastSentAt != nil {
@@ -188,24 +198,47 @@ func alertsCommand(c *client, args []string, stdout, stderr io.Writer) error {
 					last += " (failed: " + ch.LastError + ")"
 				}
 			}
-			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", ch.ID, ch.Kind, ch.Name, ch.URL, last)
+			to, rules := ch.URL, "all"
+			if len(ch.Recipients) > 0 {
+				to = strings.Join(ch.Recipients, ", ")
+			}
+			if ch.Rules != nil {
+				rules = strings.Join(ch.Rules, ",")
+			}
+			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", ch.ID, ch.Kind, ch.Name, to, rules, last)
 		}
 		return tw.Flush()
 	case args[0] == "channel" && len(args) >= 2 && args[1] == "add":
 		fs := flag.NewFlagSet("alerts channel add", flag.ContinueOnError)
 		fs.SetOutput(stderr)
 		discord := fs.String("discord", "", "a Discord channel's webhook URL")
+		slack := fs.String("slack", "", "a Slack incoming webhook URL")
+		email := fs.String("email", "", "comma-separated email addresses")
 		webhook := fs.String("webhook", "", "a URL to POST signed JSON to")
 		name := fs.String("name", "", "a name for the channel")
+		rules := fs.String("rules", "", "comma-separated rules the channel gets; every rule when not given")
 		if err := fs.Parse(args[2:]); err != nil {
 			return err
 		}
-		if (*discord == "") == (*webhook == "") || fs.NArg() != 0 {
+		req := map[string]any{"name": *name}
+		given := 0
+		for kind, v := range map[string]string{"discord": *discord, "slack": *slack, "webhook": *webhook, "email": *email} {
+			if v == "" {
+				continue
+			}
+			given++
+			req["kind"] = kind
+			if kind == "email" {
+				req["recipients"] = splitList(v)
+			} else {
+				req["url"] = v
+			}
+		}
+		if given != 1 || fs.NArg() != 0 {
 			return errors.New(alertsUsage)
 		}
-		req := map[string]any{"kind": "discord", "url": *discord, "name": *name}
-		if *webhook != "" {
-			req = map[string]any{"kind": "webhook", "url": *webhook, "name": *name}
+		if *rules != "" {
+			req["rules"] = splitList(*rules)
 		}
 		var out struct {
 			ID     string `json:"id"`
@@ -219,6 +252,22 @@ func alertsCommand(c *client, args []string, stdout, stderr io.Writer) error {
 			fmt.Fprintf(stdout, "\nIts signing secret, shown only now:\n  %s\nEach request carries X-Slipway-Timestamp and X-Slipway-Signature: v1=<hex HMAC-SHA256 of \"<timestamp>.<body>\">.\n", out.Secret)
 		}
 		return nil
+	case args[0] == "channel" && len(args) == 4 && args[1] == "rules":
+		var rules []string // null: every rule
+		if args[3] != "all" {
+			rules = splitList(args[3])
+		}
+		if err := c.do(http.MethodPut, "/api/v1/alert-channels/"+url.PathEscape(args[2])+"/rules", map[string]any{"rules": rules}, nil); err != nil {
+			return err
+		}
+		if rules == nil {
+			fmt.Fprintf(stdout, "Alert channel %s gets every rule.\n", args[2])
+		} else {
+			fmt.Fprintf(stdout, "Alert channel %s gets %s.\n", args[2], strings.Join(rules, ", "))
+		}
+		return nil
+	case args[0] == "smtp":
+		return smtpCommand(c, args[1:], stdout, stderr)
 	case args[0] == "channel" && len(args) == 3 && args[1] == "test":
 		if err := c.do(http.MethodPost, "/api/v1/alert-channels/"+url.PathEscape(args[2])+"/test", nil, nil); err != nil {
 			return err
@@ -269,4 +318,93 @@ func listAlerts(c *client, stdout io.Writer) error {
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", st, a.Rule, a.Subject, since, a.Message)
 	}
 	return tw.Flush()
+}
+
+// splitList splits a comma-separated flag value, dropping empty items.
+func splitList(s string) []string {
+	var out []string
+	for _, v := range strings.Split(s, ",") {
+		if v = strings.TrimSpace(v); v != "" {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// smtpCommand shows and sets the SMTP server: slip alerts smtp.
+func smtpCommand(c *client, args []string, stdout, stderr io.Writer) error {
+	switch {
+	case len(args) == 0:
+		var v struct {
+			Configured  bool   `json:"configured"`
+			Host        string `json:"host"`
+			Port        int    `json:"port"`
+			Security    string `json:"security"`
+			Username    string `json:"username"`
+			From        string `json:"from"`
+			PasswordSet bool   `json:"password_set"`
+		}
+		if err := c.do(http.MethodGet, "/api/v1/smtp", nil, &v); err != nil {
+			return err
+		}
+		if !v.Configured {
+			fmt.Fprintln(stdout, "No SMTP server is set. Set one with: slip alerts smtp set --host smtp.example.com --from alerts@example.com --user USER < password.txt")
+			return nil
+		}
+		user := "(none)"
+		if v.Username != "" {
+			user = v.Username
+			if v.PasswordSet {
+				user += " (password set)"
+			}
+		}
+		fmt.Fprintf(stdout, "Server:   %s:%d (%s)\nSign in:  %s\nFrom:     %s\n", v.Host, v.Port, v.Security, user, v.From)
+		return nil
+	case args[0] == "set":
+		fs := flag.NewFlagSet("alerts smtp set", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		host := fs.String("host", "", "the SMTP server's host name")
+		port := fs.Int("port", 0, "its port; 587 for starttls, 465 for tls, 25 for none when not given")
+		security := fs.String("security", "starttls", "starttls, tls (implicit, port 465) or none (a relay on this network)")
+		user := fs.String("user", "", "the user name to sign in with; the password is read from standard input")
+		keep := fs.Bool("keep-password", false, "keep the password already set for this user instead of reading one")
+		from := fs.String("from", "", "the address alerts come from, such as \"Slipway <alerts@example.com>\"")
+		if err := fs.Parse(args[1:]); err != nil {
+			return err
+		}
+		if *host == "" || *from == "" || fs.NArg() != 0 {
+			return errors.New("give --host and --from; see slip alerts")
+		}
+		req := map[string]any{"host": *host, "port": *port, "security": *security, "username": *user, "from": *from}
+		if *user != "" && !*keep {
+			raw, err := io.ReadAll(io.LimitReader(stdin, 4<<10))
+			if err != nil {
+				return err
+			}
+			pw := strings.TrimRight(string(raw), "\r\n")
+			if pw == "" {
+				return errors.New("give the password on standard input, such as: echo $SMTP_PASSWORD | slip alerts smtp set ... (or --keep-password)")
+			}
+			req["password"] = pw
+		}
+		fmt.Fprintf(stderr, "Checking that slipd can sign in to %s...\n", *host)
+		if err := c.do(http.MethodPut, "/api/v1/smtp", req, nil); err != nil {
+			return err
+		}
+		fmt.Fprintln(stdout, "SMTP server set. Send a test with: slip alerts smtp test you@example.com")
+		return nil
+	case args[0] == "test" && len(args) == 2:
+		if err := c.do(http.MethodPost, "/api/v1/smtp/test", map[string]string{"to": args[1]}, nil); err != nil {
+			return err
+		}
+		fmt.Fprintf(stdout, "A test email went to %s.\n", args[1])
+		return nil
+	case args[0] == "rm" && len(args) == 1:
+		if err := c.do(http.MethodDelete, "/api/v1/smtp", nil, nil); err != nil {
+			return err
+		}
+		fmt.Fprintln(stdout, "SMTP server forgotten. Email channels fail until one is set again.")
+		return nil
+	}
+	return errors.New(alertsUsage)
 }
