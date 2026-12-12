@@ -212,6 +212,8 @@ sql() { docker exec slipway-postgres psql -U slipway -d slipway -tAc "$1"; }
 api PUT /api/v1/projects/local/services/site/env '{"secrets":{"GREETING":"hello-sealed"}}' >/dev/null || fail "set a secret"
 [ "$(sql "SELECT count(*) FROM services WHERE jsonb_typeof(secrets) <> 'string'")" = 0 ] || fail "a service's secrets are stored as plain JSON"
 sql "SELECT secrets::text, resolved_env::text FROM services" | grep -q hello-sealed && fail "a secret is readable in the database"
+# The installer wrote slipd.env; there is nothing to follow here.
+# shellcheck disable=SC1091
 slipd_keys() { (set -a && . /etc/slipway/slipd.env && set +a && /usr/local/bin/slipd keys "$@"); }
 slipd_keys rotate 2>/dev/null && fail "slipd keys rotate ran while slipd was running"
 old_key="$(sha256sum /etc/slipway/master.key)"
