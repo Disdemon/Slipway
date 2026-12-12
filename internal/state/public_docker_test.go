@@ -40,7 +40,9 @@ func TestPublicTLSInDocker(t *testing.T) {
 		want:   "t",
 	}, {
 		engine: EngineMySQL,
-		plain:  `mysql -h127.0.0.1 -uapp -p"$MYSQL_PASSWORD" --ssl-mode=DISABLED -N -e 'SELECT 1'`,
+		// caching_sha2_password takes a password over plain text only
+		// encrypted with the server's RSA key, as drivers ask for it.
+		plain: `mysql -h127.0.0.1 -uapp -p"$MYSQL_PASSWORD" --ssl-mode=DISABLED --get-server-public-key -N -e 'SELECT 1'`,
 		tls:    `mysql -h127.0.0.1 -uapp -p"$MYSQL_PASSWORD" --ssl-mode=VERIFY_CA --ssl-ca=` + ca + ` -N -e 'SELECT @@ssl_cert'`,
 		want:   ca,
 	}, {
