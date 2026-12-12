@@ -118,6 +118,8 @@ func upgradeCluster(t *testing.T, nodes ...string) *ControlPlane {
 	t.Cleanup(func() { version.Version = old })
 	AgentUpgradeTimeout, agentUpgradePoll = 300*time.Millisecond, 5*time.Millisecond
 	t.Cleanup(func() { AgentUpgradeTimeout, agentUpgradePoll = 3*time.Minute, time.Second })
+	AgentReconnectGrace = 20 * time.Millisecond
+	t.Cleanup(func() { AgentReconnectGrace = 90 * time.Second })
 
 	cp := newControlPlane(t, nil)
 	dir := upgrade.ReleaseDir(cp.upgrades.dataDir, "v1.1.0")
@@ -283,6 +285,65 @@ func TestUpgradeServersStops(t *testing.T) {
 	if entries, _ := cp.Audit(ctx, state.AuditFilter{Action: "server.upgrade_rolled_back"}); len(entries) != 1 || !strings.Contains(string(entries[0].Details), `"hostname":"b"`) {
 		t.Errorf("rolled back entries = %+v", entries)
 	}
+}
+
+// A rollout right after slipd restarts waits for the servers whose agents
+// lost it to connect again, and skips only those that stay away.
+func TestUpgradeServersWaitsForReconnect(t *testing.T) {
+	cp := upgradeCluster(t, "a", "late", "gone")
+	AgentReconnectGrace = time.Second
+	cp.started = time.Now()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	a := &fakeAgent{id: "a", kind: "good"}
+	a.connect(t, cp, ctx)
+	if _, err := cp.UpgradeServers(ctx, "owner@example.test"); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; ; i++ {
+		st, _ := upgrade.ReadStatus(cp.upgrades.dataDir)
+		if st != nil && st.Step == "Waiting for 2 servers to connect again" {
+			break
+		}
+		if i > 1000 {
+			t.Fatalf("the rollout did not wait: %+v", st)
+		}
+		time.Sleep(time.Millisecond)
+	}
+	late := &fakeAgent{id: "late", kind: "good"}
+	late.connect(t, cp, ctx)
+	st := waitUpgrade(t, cp)
+	if st.State != upgrade.StateDone {
+		t.Fatalf("status = %+v", st)
+	}
+	got := map[string]string{}
+	for _, s := range st.Servers {
+		got[s.Hostname] = s.State + suffixMsg(s.Message)
+	}
+	want := map[string]string{"a": "done", "late": "done", "gone": "skipped: offline; upgrade it from Settings once it is back"}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("servers = %v, want %v", got, want)
+	}
+	if time.Since(cp.started) < AgentReconnectGrace {
+		t.Errorf("gone was skipped before the grace ended")
+	}
+
+	// Long after slipd started, a rollout does not wait.
+	cp.started = time.Now().Add(-time.Hour)
+	began := time.Now()
+	if _, err := cp.UpgradeServers(ctx, "owner@example.test"); err != nil {
+		t.Fatal(err)
+	}
+	if st := waitUpgrade(t, cp); st.State != upgrade.StateDone || time.Since(began) > AgentReconnectGrace/2 {
+		t.Errorf("second rollout = %+v after %s", st, time.Since(began))
+	}
+}
+
+func suffixMsg(msg string) string {
+	if msg == "" {
+		return ""
+	}
+	return ": " + msg
 }
 
 func TestStartUpgradeRefuses(t *testing.T) {
