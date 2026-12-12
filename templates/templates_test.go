@@ -1,0 +1,177 @@
+package templates
+
+import (
+	"encoding/json"
+	"errors"
+	"os"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+	"testing/fstest"
+
+	"github.com/Disdemon/Slipway/internal/manifest"
+)
+
+// Every template loads: its files parse, it renders into a slipway.toml
+// Slipway runs without warnings, its images are pinned, and it makes every
+// secret it names.
+func TestEveryTemplateLoads(t *testing.T) {
+	all, err := All()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(all) != 20 {
+		t.Errorf("%d templates, want 20", len(all))
+	}
+	for _, tp := range all {
+		if len(tp.Services) == 0 || tp.Inputs[0].Key != "domain" || tp.Check.Path == "" {
+			t.Errorf("%s: %+v", tp.Name, tp)
+		}
+		// The main service is the template's own name, so the stack and
+		// the canvas read the same.
+		if !slices.Contains(tp.Services, tp.Name) {
+			t.Errorf("%s has no service named %s: %v", tp.Name, tp.Name, tp.Services)
+		}
+		for _, s := range append(slices.Clone(tp.Services), tp.Databases...) {
+			if s != tp.Name && !strings.HasPrefix(s, tp.Name+"-") {
+				t.Errorf("%s: service %s is not named %s-...", tp.Name, s, tp.Name)
+			}
+		}
+	}
+}
+
+func TestRender(t *testing.T) {
+	tp, err := Get("directus")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := tp.Render(map[string]string{"domain": "cms.example.com", "admin_email": "me@example.com"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := manifest.Load([]byte(r.Content))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := f.Services["directus"]; d.Domains[0] != "cms.example.com:8055" || d.Env["ADMIN_EMAIL"] != "me@example.com" ||
+		d.Env["DB_HOST"] != "${{directus-db.SLIPWAY_PRIVATE_HOST}}" {
+		t.Errorf("rendered %+v", d)
+	}
+	sec := r.Secrets["directus"]
+	if !regexp.MustCompile(`^[A-Za-z0-9]{48}$`).MatchString(sec["SECRET"]) || len(sec["ADMIN_PASSWORD"]) != 24 {
+		t.Errorf("secrets %v", sec)
+	}
+	if strings.Contains(r.Content, sec["SECRET"]) {
+		t.Error("a generated secret is in the file")
+	}
+	if len(r.Shown) != 1 || r.Shown[0] != (Credential{"directus", "ADMIN_PASSWORD", sec["ADMIN_PASSWORD"]}) {
+		t.Errorf("shown %+v", r.Shown)
+	}
+	if !strings.Contains(r.Notes, "sign in as me@example.com") {
+		t.Errorf("notes %q", r.Notes)
+	}
+	again, _ := tp.Render(map[string]string{"domain": "cms.example.com", "admin_email": "me@example.com"})
+	if again.Secrets["directus"]["SECRET"] == sec["SECRET"] {
+		t.Error("two deploys got the same secret")
+	}
+
+	for _, c := range []struct {
+		inputs map[string]string
+		want   string
+	}{
+		{map[string]string{"admin_email": "me@example.com"}, "give domain"},
+		{map[string]string{"domain": "CMS.example.com", "admin_email": "me@example.com"}, "lowercase"},
+		{map[string]string{"domain": "cms.example.com", "admin_email": "nobody"}, "not an email"},
+		{map[string]string{"domain": "cms.example.com", "admin_email": "a\"b@example.com"}, "not an email"},
+		{map[string]string{"domain": "cms.example.com", "admin_email": "me@example.com", "port": "1"}, "no input port"},
+	} {
+		if _, err := tp.Render(c.inputs); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%v: %v, want %q", c.inputs, err, c.want)
+		}
+	}
+	if _, err := Get("nope"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("Get(nope) = %v", err)
+	}
+}
+
+func TestGenerate(t *testing.T) {
+	for spec, re := range map[string]string{
+		"hex:16":    `^[0-9a-f]{32}$`,
+		"base64:48": `^[A-Za-z0-9+/]{64}$`,
+		"alnum:30":  `^[A-Za-z0-9]{30}$`,
+	} {
+		v, err := generate(spec)
+		if err != nil || !regexp.MustCompile(re).MatchString(v) {
+			t.Errorf("generate(%s) = %q, %v", spec, v, err)
+		}
+	}
+	if _, err := generate("words:4"); err == nil {
+		t.Error("generate(words:4) worked")
+	}
+}
+
+// A broken template is refused with what is wrong.
+func TestBadTemplates(t *testing.T) {
+	meta := "title = \"A\"\ndescription = \"B\"\ncategory = \"C\"\nwebsite = \"https://a.example\"\n[check]\npath = \"/\"\n"
+	file := "[services.app]\nimage = \"nginx:1.27\"\ndomains = [\"{{domain}}\"]\n"
+	for _, c := range []struct{ name, meta, file, want string }{
+		{"ok", meta, file, ""},
+		{"latest", meta, strings.Replace(file, "nginx:1.27", "nginx:latest", 1), "must name a version"},
+		{"untagged", meta, strings.Replace(file, "nginx:1.27", "nginx", 1), "must name a version"},
+		{"unknown input", meta, file + "env = { X = \"{{nope}}\" }\n", "{{nope}} is not one of its inputs"},
+		{"unknown key", "colour = \"red\"\n" + meta, file, "unknown key colour"},
+		{"secret not made", meta, file + "secrets = [\"KEY\"]\n", "needs secret KEY"},
+		{"made, not named", meta + "[generate.app]\nKEY = \"hex:8\"\n", file, "not in the service's secrets"},
+		{"bad generator", meta + "[generate.app]\nKEY = \"words:4\"\n", file + "secrets = [\"KEY\"]\n", "is not hex:N"},
+		{"no check", strings.Replace(meta, "[check]\npath = \"/\"\n", "", 1), file, "needs [check]"},
+		{"warning", meta, file + "ports = [\"bad\"]\n", "slipway.toml"},
+		{"project", meta, "project = \"x\"\n" + file, "names project"},
+		{"show", "show = [\"app.KEY\"]\n" + meta, file, "show \"app.KEY\" is not"},
+		{"volume", meta, file + "volumes = [\"data:/data\"]\n", "volume data must be named app-..."},
+		{"own volume", meta, file + "volumes = [\"app-data:/data\"]\n", ""},
+	} {
+		fsys := fstest.MapFS{"app/template.toml": {Data: []byte(c.meta)}, "app/slipway.toml": {Data: []byte(c.file)}}
+		_, err := load(fsys)
+		switch {
+		case c.want == "" && err != nil:
+			t.Errorf("%s: %v", c.name, err)
+		case c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)):
+			t.Errorf("%s: %v, want %q", c.name, err, c.want)
+		}
+	}
+}
+
+// Renovate keeps every template's images up to date: its pattern must find
+// each of them, or one would silently go stale.
+func TestRenovateFindsEveryImage(t *testing.T) {
+	b, err := os.ReadFile("../renovate.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cfg struct {
+		CustomManagers []struct {
+			MatchStrings []string `json:"matchStrings"`
+		} `json:"customManagers"`
+	}
+	if err := json.Unmarshal(b, &cfg); err != nil || len(cfg.CustomManagers) != 1 {
+		t.Fatalf("renovate.json: %v", err)
+	}
+	re := regexp.MustCompile(cfg.CustomManagers[0].MatchStrings[0])
+	all, _ := All()
+	for _, tp := range all {
+		var found []string
+		for _, m := range re.FindAllStringSubmatch(tp.File, -1) {
+			img := m[re.SubexpIndex("depName")] + ":" + m[re.SubexpIndex("currentValue")]
+			if d := m[re.SubexpIndex("currentDigest")]; d != "" {
+				img += "@" + d
+			}
+			found = append(found, img)
+		}
+		slices.Sort(found)
+		want := slices.Sorted(slices.Values(tp.Images))
+		if !slices.Equal(found, want) {
+			t.Errorf("%s: Renovate finds %v, the template runs %v", tp.Name, found, want)
+		}
+	}
+}

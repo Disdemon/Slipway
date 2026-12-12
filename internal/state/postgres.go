@@ -537,8 +537,9 @@ type serviceSettings struct {
 	database   *Database
 	// secrets replace the service's secrets; nil keeps them.
 	secrets map[string]string
-	// initialSecrets are a new database's passwords, instead of generated
-	// ones; they are left alone for a service that exists.
+	// initialSecrets are a new service's secrets: for a database, its
+	// passwords instead of generated ones. They are left alone for a
+	// service that exists.
 	initialSecrets map[string]string
 }
 
@@ -629,7 +630,16 @@ func putServiceTx(ctx context.Context, tx pgx.Tx, project, env string, spec work
 				return svc, change, kindError(ErrInvalid, err)
 			}
 		}
-		if spec, err = databaseSpec(*settings.database, spec); err != nil {
+		// Its data volume: the one it has, or its own when it is new.
+		volume := DatabaseVolumeName(spec.Name)
+		if found && existing.Database != nil {
+			if i := slices.IndexFunc(existing.Spec.Volumes, func(v workload.Volume) bool {
+				return v.Name == DatabaseVolume || v.Name == volume
+			}); i >= 0 {
+				volume = existing.Spec.Volumes[i].Name
+			}
+		}
+		if spec, err = databaseSpec(*settings.database, spec, volume); err != nil {
 			return svc, change, kindError(ErrInvalid, err)
 		}
 		// Its passwords are always there: kept when the service has them,
@@ -646,6 +656,9 @@ func putServiceTx(ctx context.Context, tx pgx.Tx, project, env string, spec work
 			settings.secrets = maps.Clone(settings.secrets)
 			maps.Copy(settings.secrets, keepDatabaseSecrets(*settings.database, have))
 		}
+	}
+	if settings.database == nil && settings.secrets == nil && !found && len(settings.initialSecrets) > 0 {
+		settings.secrets = maps.Clone(settings.initialSecrets)
 	}
 	if settings.git != nil && spec.Image == "" && found {
 		// The image is Slipway's: the last build's, or until the first build

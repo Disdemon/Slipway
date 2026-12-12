@@ -1,0 +1,20 @@
+# Metabase, keeping its own settings in Postgres.
+
+[services.metabase]
+image = "metabase/metabase:v0.65.9.4"
+domains = ["{{domain}}:3000"]
+health = { path = "/api/health", timeout = "600s" }
+
+[services.metabase.env]
+MB_SITE_URL = "${{metabase.SLIPWAY_PUBLIC_URL}}"
+MB_DB_TYPE = "postgres"
+MB_DB_HOST = "${{metabase-db.SLIPWAY_PRIVATE_HOST}}"
+MB_DB_PORT = "5432"
+MB_DB_DBNAME = "${{metabase-db.POSTGRES_DB}}"
+MB_DB_USER = "${{metabase-db.POSTGRES_USER}}"
+MB_DB_PASS = "${{metabase-db.POSTGRES_PASSWORD}}"
+
+[databases.metabase-db]
+engine = "postgres"
+version = "17"
+backup = "daily"

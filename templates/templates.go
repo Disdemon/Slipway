@@ -1,0 +1,431 @@
+// Package templates holds Slipway's app templates: each is a folder with a
+// slipway.toml and a template.toml describing it, built into slipd. See
+// docs/adr/0021-templates.md.
+package templates
+
+import (
+	"bytes"
+	"crypto/rand"
+	"embed"
+	"encoding/base64"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io/fs"
+	"maps"
+	"path"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+
+	"github.com/BurntSushi/toml"
+
+	"github.com/Disdemon/Slipway/internal/compose"
+	"github.com/Disdemon/Slipway/internal/manifest"
+	"github.com/Disdemon/Slipway/internal/state"
+)
+
+//go:embed */template.toml */slipway.toml
+var files embed.FS
+
+// ErrNotFound means there is no template of that name.
+var ErrNotFound = errors.New("no such template")
+
+// Template is one app Slipway can deploy in a step.
+type Template struct {
+	// Name is the template's folder, and the default name of its stack.
+	Name        string `json:"name" toml:"-"`
+	Title       string `json:"title" toml:"title"`
+	Description string `json:"description" toml:"description"`
+	// Category groups templates in the gallery.
+	Category string `json:"category" toml:"category"`
+	Website  string `json:"website" toml:"website"`
+	// Inputs are what the person deploying it gives; domain always.
+	Inputs []Input `json:"inputs" toml:"inputs"`
+	// Generate names, by service, the secrets made for it when it is
+	// deployed, each as KIND:LENGTH (see generate).
+	Generate map[string]map[string]string `json:"-" toml:"generate"`
+	// Show names the generated secrets the person deploying it needs,
+	// such as an admin password, as service.KEY: the deploy shows them
+	// once, since Slipway never shows a secret again.
+	Show []string `json:"show,omitempty" toml:"show"`
+	// Notes say what to do once it is deployed, with {{input}} filled in.
+	Notes string `json:"notes" toml:"notes"`
+	// Check is what the deploy tests fetch at the domain to know it works.
+	Check Check `json:"check" toml:"check"`
+
+	// Services, Databases and Images are read from its slipway.toml.
+	Services  []string `json:"services" toml:"-"`
+	Databases []string `json:"databases" toml:"-"`
+	Images    []string `json:"images" toml:"-"`
+	// File is its slipway.toml as written, with {{input}} placeholders.
+	File string `json:"file" toml:"-"`
+}
+
+// Input is a value the person deploying a template gives.
+type Input struct {
+	Key   string `json:"key" toml:"key"`
+	Label string `json:"label" toml:"label"`
+	Hint  string `json:"hint,omitempty" toml:"hint"`
+	// Kind is domain, email or text.
+	Kind     string `json:"kind" toml:"kind"`
+	Default  string `json:"default,omitempty" toml:"default"`
+	Optional bool   `json:"optional,omitempty" toml:"optional"`
+}
+
+// Check is an HTTP request to a deployed template's domain: it answers
+// below 400 (or with Status), and its body has Contains.
+type Check struct {
+	Path     string `json:"path" toml:"path"`
+	Status   int    `json:"status,omitempty" toml:"status"`
+	Contains string `json:"contains,omitempty" toml:"contains"`
+}
+
+// DomainInput is the input every template has: the domain its main
+// service answers at.
+var DomainInput = Input{Key: "domain", Label: "Domain", Kind: "domain",
+	Hint: "Point its DNS record at your servers; Slipway gets the certificate."}
+
+var (
+	loadOnce sync.Once
+	catalog  []Template
+	loadErr  error
+)
+
+// All returns every template, sorted by name. A template that does not
+// load is a bug caught by the tests, and fails every call.
+func All() ([]Template, error) {
+	loadOnce.Do(func() { catalog, loadErr = load(files) })
+	return slices.Clone(catalog), loadErr
+}
+
+// Get returns one template.
+func Get(name string) (Template, error) {
+	all, err := All()
+	if err != nil {
+		return Template{}, err
+	}
+	for _, t := range all {
+		if t.Name == name {
+			return t, nil
+		}
+	}
+	return Template{}, fmt.Errorf("%w %q", ErrNotFound, name)
+}
+
+func load(fsys fs.FS) ([]Template, error) {
+	dirs, err := fs.Glob(fsys, "*/template.toml")
+	if err != nil {
+		return nil, err
+	}
+	var out []Template
+	var errs []error
+	for _, p := range dirs {
+		t, err := loadOne(fsys, path.Dir(p))
+		if err != nil {
+			errs = append(errs, fmt.Errorf("template %s: %w", path.Dir(p), err))
+			continue
+		}
+		out = append(out, t)
+	}
+	slices.SortFunc(out, func(a, b Template) int { return strings.Compare(a.Name, b.Name) })
+	return out, errors.Join(errs...)
+}
+
+var (
+	inputKeyRe    = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
+	placeholderRe = regexp.MustCompile(`\{\{\s*([a-z][a-z0-9_]*)\s*\}\}`)
+	generateRe    = regexp.MustCompile(`^(hex|base64|alnum):([0-9]{1,3})$`)
+	emailRe       = regexp.MustCompile(`^[^@\s"\\]+@[^@\s"\\]+\.[^@\s"\\]+$`)
+)
+
+func loadOne(fsys fs.FS, name string) (Template, error) {
+	meta, err := fs.ReadFile(fsys, path.Join(name, "template.toml"))
+	if err != nil {
+		return Template{}, err
+	}
+	var t Template
+	md, err := toml.Decode(string(meta), &t)
+	if err != nil {
+		return Template{}, fmt.Errorf("template.toml: %w", err)
+	}
+	if extra := md.Undecoded(); len(extra) > 0 {
+		return Template{}, fmt.Errorf("template.toml: unknown key %s", extra[0])
+	}
+	file, err := fs.ReadFile(fsys, path.Join(name, manifest.FileName))
+	if err != nil {
+		return Template{}, err
+	}
+	t.Name, t.File = name, string(file)
+	t.Inputs = append([]Input{DomainInput}, t.Inputs...)
+	if err := t.validate(); err != nil {
+		return Template{}, err
+	}
+	// It must render, with example inputs, into a slipway.toml Slipway
+	// runs as it is: no warnings, and every secret it names made.
+	example := map[string]string{}
+	for _, in := range t.Inputs {
+		example[in.Key] = cmpOr(in.Default, exampleOf(in.Kind))
+	}
+	r, err := t.Render(example)
+	if err != nil {
+		return Template{}, err
+	}
+	f, err := manifest.Load([]byte(r.Content))
+	if err != nil {
+		return Template{}, fmt.Errorf("%s: %w", manifest.FileName, err)
+	}
+	if f.Project != "" {
+		return Template{}, fmt.Errorf("%s names project %s; a template is deployed into any project", manifest.FileName, f.Project)
+	}
+	plans, warnings := manifest.Translate(f, compose.Source{}, nil)
+	if len(warnings) > 0 {
+		return Template{}, fmt.Errorf("%s: %s", manifest.FileName, strings.Join(warnings, "; "))
+	}
+	for _, p := range plans {
+		if p.Database != nil {
+			t.Databases = append(t.Databases, p.Name)
+			continue
+		}
+		t.Services = append(t.Services, p.Name)
+		t.Images = append(t.Images, p.Spec.Image)
+		if err := pinned(p.Spec.Image); err != nil {
+			return Template{}, fmt.Errorf("%s: %w", p.Name, err)
+		}
+		// Volumes are shared by name within an environment: named after
+		// their service, another app's cannot be this one's.
+		for _, v := range p.Spec.Volumes {
+			if !strings.HasPrefix(v.Name, p.Name+"-") {
+				return Template{}, fmt.Errorf("%s: volume %s must be named %s-..., since volumes are shared by name in an environment", p.Name, v.Name, p.Name)
+			}
+		}
+		for _, k := range p.NeedsSecrets {
+			if _, ok := t.Generate[p.Name][k]; !ok {
+				return Template{}, fmt.Errorf("%s needs secret %s, which [generate.%s] does not make", p.Name, k, p.Name)
+			}
+		}
+	}
+	for svc, keys := range t.Generate {
+		i := slices.IndexFunc(plans, func(p compose.Plan) bool { return p.Name == svc })
+		if i < 0 {
+			return Template{}, fmt.Errorf("[generate.%s] is for a service the file does not have", svc)
+		}
+		for k := range keys {
+			if !slices.Contains(plans[i].NeedsSecrets, k) {
+				return Template{}, fmt.Errorf("[generate.%s] makes %s, which is not in the service's secrets", svc, k)
+			}
+		}
+	}
+	return t, nil
+}
+
+func (t Template) validate() error {
+	switch {
+	case !state.ValidStackName(t.Name):
+		return fmt.Errorf("folder name %q is not a stack name", t.Name)
+	case t.Title == "" || t.Description == "" || t.Category == "":
+		return errors.New("template.toml needs a title, description and category")
+	case !strings.HasPrefix(t.Website, "https://"):
+		return errors.New("template.toml needs a website, https://")
+	case t.Check.Path == "" || !strings.HasPrefix(t.Check.Path, "/"):
+		return errors.New("template.toml needs [check] with a path to test it at")
+	}
+	seen := map[string]bool{}
+	for _, in := range t.Inputs {
+		switch {
+		case !inputKeyRe.MatchString(in.Key):
+			return fmt.Errorf("input key %q must be lowercase letters, digits and _", in.Key)
+		case seen[in.Key]:
+			return fmt.Errorf("input %s is given twice (domain is always there)", in.Key)
+		case in.Kind != "domain" && in.Kind != "email" && in.Kind != "text":
+			return fmt.Errorf("input %s: kind %q is not domain, email or text", in.Key, in.Kind)
+		case in.Label == "":
+			return fmt.Errorf("input %s needs a label", in.Key)
+		}
+		seen[in.Key] = true
+	}
+	for _, text := range []string{t.File, t.Notes} {
+		for _, m := range placeholderRe.FindAllStringSubmatch(text, -1) {
+			if !seen[m[1]] {
+				return fmt.Errorf("{{%s}} is not one of its inputs", m[1])
+			}
+		}
+	}
+	for svc, keys := range t.Generate {
+		for k, spec := range keys {
+			if !generateRe.MatchString(spec) {
+				return fmt.Errorf("[generate.%s] %s = %q is not hex:N, base64:N or alnum:N", svc, k, spec)
+			}
+		}
+	}
+	for _, s := range t.Show {
+		svc, k, _ := strings.Cut(s, ".")
+		if _, ok := t.Generate[svc][k]; !ok {
+			return fmt.Errorf("show %q is not service.KEY of a secret it generates", s)
+		}
+	}
+	return nil
+}
+
+// pinned checks an image names a version: a tag other than latest, or a
+// digest, so a template deploys what its tests deployed.
+func pinned(image string) error {
+	if strings.Contains(image, "@sha256:") {
+		return nil
+	}
+	tag := ""
+	if i := strings.LastIndex(image, ":"); i > strings.LastIndex(image, "/") {
+		tag = image[i+1:]
+	}
+	if tag == "" || tag == "latest" || strings.HasSuffix(tag, "-latest") {
+		return fmt.Errorf("image %s must name a version, or be pinned to a digest", image)
+	}
+	return nil
+}
+
+func exampleOf(kind string) string {
+	switch kind {
+	case "domain":
+		return "app.example.com"
+	case "email":
+		return "admin@example.com"
+	}
+	return "example"
+}
+
+func cmpOr(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
+}
+
+// Rendered is a template made ready to deploy.
+type Rendered struct {
+	// Content is its slipway.toml with the inputs filled in.
+	Content string
+	// Secrets are the secrets made for it, by service; they are set when
+	// the services are made, and are not in Content.
+	Secrets map[string]map[string]string
+	// Notes are its notes with the inputs filled in.
+	Notes string
+	// Shown are the secrets its Show names, to show once.
+	Shown []Credential
+}
+
+// Credential is a generated secret shown once, when it is deployed.
+type Credential struct {
+	Service string `json:"service"`
+	Key     string `json:"key"`
+	Value   string `json:"value"`
+}
+
+// Render fills a template's inputs into its file and notes, and makes its
+// secrets. Inputs are checked by their kind.
+func (t Template) Render(inputs map[string]string) (Rendered, error) {
+	values := map[string]string{}
+	var errs []error
+	for _, in := range t.Inputs {
+		v := strings.TrimSpace(inputs[in.Key])
+		if v == "" {
+			v = in.Default
+		}
+		if err := checkInput(in, v); err != nil {
+			errs = append(errs, err)
+		}
+		values[in.Key] = v
+	}
+	for k := range inputs {
+		if !slices.ContainsFunc(t.Inputs, func(in Input) bool { return in.Key == k }) {
+			errs = append(errs, fmt.Errorf("%s has no input %s", t.Name, k))
+		}
+	}
+	if err := errors.Join(errs...); err != nil {
+		return Rendered{}, err
+	}
+	fill := func(s string) string {
+		return placeholderRe.ReplaceAllStringFunc(s, func(m string) string {
+			return values[placeholderRe.FindStringSubmatch(m)[1]]
+		})
+	}
+	r := Rendered{Content: fill(t.File), Notes: strings.TrimSpace(fill(t.Notes)), Secrets: map[string]map[string]string{}}
+	for _, svc := range slices.Sorted(maps.Keys(t.Generate)) {
+		r.Secrets[svc] = map[string]string{}
+		for k, spec := range t.Generate[svc] {
+			v, err := generate(spec)
+			if err != nil {
+				return Rendered{}, err
+			}
+			r.Secrets[svc][k] = v
+		}
+	}
+	for _, s := range t.Show {
+		svc, k, _ := strings.Cut(s, ".")
+		r.Shown = append(r.Shown, Credential{Service: svc, Key: k, Value: r.Secrets[svc][k]})
+	}
+	return r, nil
+}
+
+// checkInput checks a value by its input's kind. Values go into TOML
+// strings, so none may hold a quote, backslash or line break.
+func checkInput(in Input, v string) error {
+	if v == "" {
+		if in.Optional {
+			return nil
+		}
+		return fmt.Errorf("give %s (%s)", strings.ToLower(in.Label), in.Key)
+	}
+	switch in.Kind {
+	case "domain":
+		if err := state.ValidateDomain(v); err != nil {
+			return fmt.Errorf("%s: %w", in.Key, err)
+		}
+	case "email":
+		if !emailRe.MatchString(v) {
+			return fmt.Errorf("%s: %q is not an email address", in.Key, v)
+		}
+	default:
+		if len(v) > 200 || strings.ContainsAny(v, "\"\\\r\n\t{}") {
+			return fmt.Errorf("%s: at most 200 characters, without quotes, backslashes, braces or line breaks", in.Key)
+		}
+	}
+	return nil
+}
+
+const alnum = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+
+// generate makes a secret: hex:N is N random bytes as hex, base64:N is N
+// random bytes in base64, and alnum:N is N letters and digits.
+func generate(spec string) (string, error) {
+	m := generateRe.FindStringSubmatch(spec)
+	if m == nil {
+		return "", fmt.Errorf("secret %q is not hex:N, base64:N or alnum:N", spec)
+	}
+	n, _ := strconv.Atoi(m[2])
+	b := make([]byte, n)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	switch m[1] {
+	case "hex":
+		return hex.EncodeToString(b), nil
+	case "base64":
+		return base64.StdEncoding.EncodeToString(b), nil
+	}
+	var out bytes.Buffer
+	for _, c := range b {
+		// 256 is not a multiple of 62; take another byte rather than
+		// favour the first letters.
+		for int(c) >= 256-256%len(alnum) {
+			var one [1]byte
+			if _, err := rand.Read(one[:]); err != nil {
+				return "", err
+			}
+			c = one[0]
+		}
+		out.WriteByte(alnum[int(c)%len(alnum)])
+	}
+	return out.String(), nil
+}

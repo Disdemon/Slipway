@@ -1,0 +1,18 @@
+# WordPress on Apache, with MySQL.
+
+[services.wordpress]
+image = "wordpress:7.2.0-apache"
+domains = ["{{domain}}:80"]
+volumes = ["wordpress-html:/var/www/html"]
+health = { timeout = "180s" }
+
+[services.wordpress.env]
+WORDPRESS_DB_HOST = "${{wordpress-db.SLIPWAY_PRIVATE_HOST}}"
+WORDPRESS_DB_USER = "${{wordpress-db.MYSQL_USER}}"
+WORDPRESS_DB_PASSWORD = "${{wordpress-db.MYSQL_PASSWORD}}"
+WORDPRESS_DB_NAME = "${{wordpress-db.MYSQL_DATABASE}}"
+
+[databases.wordpress-db]
+engine = "mysql"
+version = "8.4"
+backup = "daily"

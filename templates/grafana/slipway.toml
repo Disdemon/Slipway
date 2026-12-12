@@ -1,0 +1,12 @@
+# Grafana keeps its data, SQLite included, in its own volume.
+
+[services.grafana]
+image = "grafana/grafana:13.3.3"
+domains = ["{{domain}}:3000"]
+secrets = ["GF_SECURITY_ADMIN_PASSWORD"]
+volumes = ["grafana-data:/var/lib/grafana"]
+health = { path = "/api/health", timeout = "120s" }
+
+[services.grafana.env]
+GF_SERVER_ROOT_URL = "${{grafana.SLIPWAY_PUBLIC_URL}}"
+GF_SECURITY_ADMIN_USER = "admin"

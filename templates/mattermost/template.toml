@@ -1,0 +1,12 @@
+title = "Mattermost"
+description = "Team chat with channels, threads, calls and integrations."
+category = "Communication"
+website = "https://mattermost.com"
+notes = """
+Open https://{{domain}} to make the first account, which is the system admin.
+Set up email under System Console > Environment > SMTP to send invitations.
+"""
+
+[check]
+path = "/api/v4/system/ping"
+contains = "OK"

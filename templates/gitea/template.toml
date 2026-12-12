@@ -1,0 +1,16 @@
+title = "Gitea"
+description = "Lightweight self-hosted Git service: repositories, issues, pull requests and packages."
+category = "Development"
+website = "https://about.gitea.com"
+notes = """
+Open https://{{domain}} and register: the first account is the administrator.
+Clone over HTTPS; SSH is off, since Slipway routes HTTP only.
+"""
+
+[generate.gitea]
+GITEA__security__SECRET_KEY = "alnum:64"
+GITEA__security__INTERNAL_TOKEN = "alnum:64"
+
+[check]
+path = "/api/healthz"
+contains = "pass"

@@ -1,0 +1,29 @@
+# Nextcloud on Apache, with Postgres and Redis.
+
+[services.nextcloud]
+image = "nextcloud:35.0.4-apache"
+domains = ["{{domain}}:80"]
+secrets = ["NEXTCLOUD_ADMIN_PASSWORD"]
+volumes = ["nextcloud-html:/var/www/html"]
+health = { path = "/status.php", timeout = "600s" }
+
+[services.nextcloud.env]
+NEXTCLOUD_ADMIN_USER = "admin"
+NEXTCLOUD_TRUSTED_DOMAINS = "{{domain}}"
+OVERWRITEPROTOCOL = "https"
+OVERWRITEHOST = "{{domain}}"
+TRUSTED_PROXIES = "10.0.0.0/8 172.16.0.0/12 192.168.0.0/16"
+POSTGRES_HOST = "${{nextcloud-db.SLIPWAY_PRIVATE_HOST}}"
+POSTGRES_DB = "${{nextcloud-db.POSTGRES_DB}}"
+POSTGRES_USER = "${{nextcloud-db.POSTGRES_USER}}"
+POSTGRES_PASSWORD = "${{nextcloud-db.POSTGRES_PASSWORD}}"
+REDIS_HOST = "${{nextcloud-cache.SLIPWAY_PRIVATE_HOST}}"
+REDIS_HOST_PASSWORD = "${{nextcloud-cache.REDIS_PASSWORD}}"
+
+[databases.nextcloud-db]
+engine = "postgres"
+version = "17"
+backup = "daily"
+
+[databases.nextcloud-cache]
+engine = "redis"

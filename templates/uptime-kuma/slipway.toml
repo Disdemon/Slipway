@@ -1,0 +1,7 @@
+# Uptime Kuma keeps its data in its own volume.
+
+[services.uptime-kuma]
+image = "louislam/uptime-kuma:2.5.13"
+domains = ["{{domain}}:3001"]
+volumes = ["uptime-kuma-data:/app/data"]
+health = { timeout = "120s" }

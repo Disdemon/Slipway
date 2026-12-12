@@ -1,0 +1,97 @@
+# Deploys templates on a fresh server and checks each works: on a pull
+# request, the templates it changes; every week, and by hand, all of them.
+# A weekly run that fails opens an issue. See docs/adr/0021-templates.md.
+name: Templates
+
+on:
+  pull_request:
+    paths:
+      - "templates/**"
+      - "deploy/test-templates.sh"
+      - ".github/workflows/templates.yml"
+  schedule:
+    - cron: "23 5 * * 1" # Mondays
+  workflow_dispatch:
+    inputs:
+      templates:
+        description: Templates to deploy, separated by spaces; empty is all
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  pick:
+    runs-on: ubuntu-24.04
+    outputs:
+      templates: ${{ steps.pick.outputs.templates }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: pick
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.base_ref }}
+          CHOSEN: ${{ inputs.templates }}
+        run: |
+          all="$(find templates -mindepth 2 -maxdepth 2 -name template.toml | cut -d/ -f2 | sort)"
+          case "$EVENT" in
+          pull_request)
+            changed="$(git diff --name-only "origin/$BASE...HEAD")"
+            list="$(printf '%s\n' "$changed" | sed -n 's|^templates/\([^/]*\)/.*|\1|p' | sort -u | grep -xF "$all" || true)"
+            # A change to how templates are tested, but to none of them,
+            # deploys one, to test the test.
+            [ -n "$list" ] || list=umami ;;
+          workflow_dispatch)
+            list="${CHOSEN:-$all}" ;;
+          *)
+            list="$all" ;;
+          esac
+          echo "templates=$(printf '%s\n' $list | jq -R . | jq -cs .)" >> "$GITHUB_OUTPUT"
+          printf 'Deploying: %s\n' $list
+
+  deploy:
+    needs: pick
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 10
+      matrix:
+        template: ${{ fromJSON(needs.pick.outputs.templates) }}
+    name: deploy ${{ matrix.template }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build the binaries
+        run: |
+          mkdir -p dist
+          for c in slipd slip-agent slip; do
+            CGO_ENABLED=0 go build -o "dist/$c-linux-amd64" "./cmd/$c"
+          done
+      - name: Deploy ${{ matrix.template }}
+        run: sudo deploy/test-templates.sh dist "${{ matrix.template }}"
+
+  report:
+    needs: [pick, deploy]
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    permissions:
+      issues: write
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const title = 'Weekly template deploys failed'
+            const run = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`
+            const { data: open } = await github.rest.issues.listForRepo({ ...context.repo, state: 'open', labels: 'templates' })
+            const existing = open.find((i) => i.title === title)
+            const body = `The weekly deploy of every template failed for at least one: ${run}`
+            if (existing) {
+              await github.rest.issues.createComment({ ...context.repo, issue_number: existing.number, body })
+            } else {
+              await github.rest.issues.create({ ...context.repo, title, body, labels: ['templates'] })
+            }

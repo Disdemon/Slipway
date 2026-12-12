@@ -1,0 +1,16 @@
+title = "Plausible Analytics"
+description = "Simple, privacy-friendly web analytics, without cookies."
+category = "Analytics"
+website = "https://plausible.io"
+notes = """
+Open https://{{domain}} and register: the first account owns the instance.
+Then add a site and put its script tag on your pages.
+"""
+
+[generate.plausible]
+SECRET_KEY_BASE = "base64:48"
+TOTP_VAULT_KEY = "base64:32"
+
+[check]
+path = "/api/health"
+contains = "clickhouse"

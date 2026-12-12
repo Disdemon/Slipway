@@ -1,0 +1,16 @@
+title = "Paperless-ngx"
+description = "Document manager: scans, OCRs and indexes your paper so you can search it."
+category = "Productivity"
+website = "https://docs.paperless-ngx.com"
+show = ["paperless-ngx.PAPERLESS_ADMIN_PASSWORD"]
+notes = """
+Open https://{{domain}} and sign in as admin, with the PAPERLESS_ADMIN_PASSWORD
+shown when you deployed it.
+"""
+
+[generate.paperless-ngx]
+PAPERLESS_SECRET_KEY = "alnum:64"
+PAPERLESS_ADMIN_PASSWORD = "alnum:24"
+
+[check]
+path = "/accounts/login/"

@@ -1,0 +1,15 @@
+title = "Umami"
+description = "Fast, simple, privacy-focused website analytics."
+category = "Analytics"
+website = "https://umami.is"
+notes = """
+Open https://{{domain}} and sign in as admin with the password umami,
+then change that password at once under Settings > Profile.
+"""
+
+[generate.umami]
+APP_SECRET = "hex:32"
+
+[check]
+path = "/api/heartbeat"
+contains = "ok"

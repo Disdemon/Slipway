@@ -7,12 +7,13 @@ import { CreateDatabase } from './Database'
 import { RepoPicker } from './GitHub'
 import { ServicePanel } from './ServicePanel'
 import { CreateStack, ExportEnvironment, StackList } from './Stacks'
+import { TemplateGallery } from './Templates'
 
 type ProjectRoute = Extract<Route, { page: 'project' }>
 
 export function ProjectPage({ route }: { route: ProjectRoute }) {
   const { data, error, reload } = useCluster()
-  const [creating, setCreating] = useState<'image' | 'git' | 'database' | 'compose' | null>(null)
+  const [creating, setCreating] = useState<'image' | 'git' | 'database' | 'compose' | 'template' | null>(null)
   const [newEnv, setNewEnv] = useState(false)
   const [exporting, setExporting] = useState(false)
   const { project: name, env } = route
@@ -48,6 +49,10 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
               {(close) => (
                 <>
                   <div className="px-2.5 pb-1 pt-1.5 text-[11px] font-medium uppercase tracking-wider text-zinc-500">New service in {env}</div>
+                  <MenuItem onClick={() => { close(); setCreating('template') }}>
+                    <span className="grid size-7 place-items-center rounded-lg bg-pink-400/10 text-pink-300 ring-1 ring-pink-400/20"><Icon name="sparkle" /></span>
+                    <span><span className="block">Template</span><span className="block text-xs text-zinc-500">Plausible, Gitea, n8n and more, with their databases</span></span>
+                  </MenuItem>
                   <MenuItem onClick={() => { close(); setCreating('git') }}>
                     <span className="grid size-7 place-items-center rounded-lg bg-orange-400/10 text-orange-300 ring-1 ring-orange-400/20"><Icon name="git" /></span>
                     <span><span className="block">Git repository</span><span className="block text-xs text-zinc-500">Its Dockerfile, or zero-config: on every push</span></span>
@@ -108,6 +113,9 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
           reload()
           navigate(servicePath(name, env, svc, 'database'))
         }} />
+      )}
+      {creating === 'template' && environment && (
+        <TemplateGallery project={name} env={env} onClose={() => setCreating(null)} onDeployed={reload} />
       )}
       {creating === 'compose' && environment && (
         <CreateStack project={name} env={env} onClose={() => setCreating(null)} onCreated={reload} />
@@ -221,7 +229,7 @@ function Canvas({ project: p, env, services, nodes, selected, onCreate }: {
   services: Service[]
   nodes: Node[]
   selected?: string
-  onCreate: (kind: 'image' | 'git' | 'database' | 'compose') => void
+  onCreate: (kind: 'image' | 'git' | 'database' | 'compose' | 'template') => void
 }) {
   const { positions, move } = useLayout(`${p.name}/${env.name}`, services)
   const drag = useRef<{ name: string; start: Pos; from: Pos; moved: boolean } | null>(null)
@@ -261,15 +269,20 @@ function Canvas({ project: p, env, services, nodes, selected, onCreate }: {
           <div className="pop-in w-full max-w-md rounded-2xl border border-line bg-panel/90 p-8 text-center shadow-2xl shadow-black/50 backdrop-blur">
             <div className="mx-auto grid size-12 place-items-center rounded-xl bg-accent/10 text-accent-strong ring-1 ring-accent/30"><Icon name="rocket" className="size-6" /></div>
             <h2 className="mt-4 text-lg font-semibold">Deploy something to {env.name}</h2>
-            <p className="mt-1 text-sm text-zinc-400">Start from a repository, with or without a Dockerfile, any image, or a database.</p>
+            <p className="mt-1 text-sm text-zinc-400">Start from a repository, with or without a Dockerfile, any image, a database, or a ready-made app.</p>
             <div className="mt-6 flex justify-center gap-2">
               <Button variant="accent" onClick={() => onCreate('git')}><Icon name="git" /> Git repository</Button>
               <Button onClick={() => onCreate('image')}><Icon name="box" /> Docker image</Button>
               <Button onClick={() => onCreate('database')}><Icon name="database" /> Database</Button>
             </div>
-            <button type="button" onClick={() => onCreate('compose')} className="mt-4 text-xs text-zinc-500 underline-offset-2 hover:text-zinc-300 hover:underline">
-              Or deploy a Compose file
-            </button>
+            <div className="mt-4 flex justify-center gap-4 text-xs text-zinc-500">
+              <button type="button" onClick={() => onCreate('template')} className="underline-offset-2 hover:text-zinc-300 hover:underline">
+                Deploy an app from a template
+              </button>
+              <button type="button" onClick={() => onCreate('compose')} className="underline-offset-2 hover:text-zinc-300 hover:underline">
+                Or a Compose file
+              </button>
+            </div>
           </div>
         </div>
       ) : (

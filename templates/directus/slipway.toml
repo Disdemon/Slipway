@@ -1,0 +1,23 @@
+# Directus, with Postgres.
+
+[services.directus]
+image = "directus/directus:12.7.0"
+domains = ["{{domain}}:8055"]
+secrets = ["SECRET", "ADMIN_PASSWORD"]
+volumes = ["directus-uploads:/directus/uploads", "directus-extensions:/directus/extensions"]
+health = { path = "/server/ping", timeout = "180s" }
+
+[services.directus.env]
+PUBLIC_URL = "${{directus.SLIPWAY_PUBLIC_URL}}"
+ADMIN_EMAIL = "{{admin_email}}"
+DB_CLIENT = "pg"
+DB_HOST = "${{directus-db.SLIPWAY_PRIVATE_HOST}}"
+DB_PORT = "5432"
+DB_DATABASE = "${{directus-db.POSTGRES_DB}}"
+DB_USER = "${{directus-db.POSTGRES_USER}}"
+DB_PASSWORD = "${{directus-db.POSTGRES_PASSWORD}}"
+
+[databases.directus-db]
+engine = "postgres"
+version = "17"
+backup = "daily"

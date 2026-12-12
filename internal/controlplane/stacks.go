@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"path"
 	"slices"
 	"strings"
@@ -144,9 +145,24 @@ func (cp *ControlPlane) stackFile(ctx context.Context, kind string, g state.Stac
 // be read fails without changing anything, but is noted on a stack that
 // exists.
 func (cp *ControlPlane) applyStack(ctx context.Context, st state.Stack, content, commit, token string) (StackView, error) {
+	return cp.applyStackWith(ctx, st, content, commit, token, nil)
+}
+
+// applyStackWith applies a stack's file, giving the services it makes the
+// secrets named for them, by service, as a template's generated ones.
+func (cp *ControlPlane) applyStackWith(ctx context.Context, st state.Stack, content, commit, token string, secrets map[string]map[string]string) (StackView, error) {
 	plans, warnings, err := cp.stackPlans(ctx, st, content, commit, token)
 	if err != nil {
 		return StackView{}, cp.stackFailed(ctx, st, err)
+	}
+	for i, p := range plans {
+		if len(secrets[p.Name]) > 0 {
+			plans[i].Secrets = maps.Clone(p.Secrets)
+			if plans[i].Secrets == nil {
+				plans[i].Secrets = map[string]string{}
+			}
+			maps.Copy(plans[i].Secrets, secrets[p.Name])
+		}
 	}
 	existing, err := cp.store.ListServices(ctx, st.Project, st.Environment)
 	if err != nil {

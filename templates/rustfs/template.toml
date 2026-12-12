@@ -1,0 +1,24 @@
+title = "RustFS"
+description = "S3-compatible object storage with a web console, written in Rust."
+category = "Storage"
+website = "https://rustfs.com"
+show = ["rustfs.RUSTFS_ACCESS_KEY", "rustfs.RUSTFS_SECRET_KEY"]
+notes = """
+The S3 API is at https://{{domain}} and the console at https://{{console_domain}}.
+Sign in, and connect apps with path-style addressing, using the RUSTFS_ACCESS_KEY
+and RUSTFS_SECRET_KEY shown when you deployed it.
+"""
+
+[[inputs]]
+key = "console_domain"
+label = "Console domain"
+kind = "domain"
+hint = "Where the web console answers; the S3 API uses the main domain."
+
+[generate.rustfs]
+RUSTFS_ACCESS_KEY = "alnum:20"
+RUSTFS_SECRET_KEY = "alnum:40"
+
+[check]
+path = "/"
+status = 403

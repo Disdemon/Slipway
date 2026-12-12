@@ -1,0 +1,16 @@
+title = "Grafana"
+description = "Dashboards and alerts over metrics, logs and traces from many sources."
+category = "Monitoring"
+website = "https://grafana.com/oss/grafana"
+show = ["grafana.GF_SECURITY_ADMIN_PASSWORD"]
+notes = """
+Open https://{{domain}} and sign in as admin, with the GF_SECURITY_ADMIN_PASSWORD
+shown when you deployed it.
+"""
+
+[generate.grafana]
+GF_SECURITY_ADMIN_PASSWORD = "alnum:24"
+
+[check]
+path = "/api/health"
+contains = "database"

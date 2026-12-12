@@ -1,0 +1,24 @@
+# listmonk, with Postgres. It installs its schema, or upgrades it, on start.
+
+[services.listmonk]
+image = "listmonk/listmonk:v6.2.0"
+command = ["sh", "-c", "./listmonk --install --idempotent --yes --config '' && ./listmonk --upgrade --yes --config '' && exec ./listmonk --config ''"]
+domains = ["{{domain}}:9000"]
+secrets = ["LISTMONK_ADMIN_PASSWORD"]
+volumes = ["listmonk-uploads:/listmonk/uploads"]
+health = { timeout = "180s" }
+
+[services.listmonk.env]
+LISTMONK_app__address = "0.0.0.0:9000"
+LISTMONK_ADMIN_USER = "admin"
+LISTMONK_db__host = "${{listmonk-db.SLIPWAY_PRIVATE_HOST}}"
+LISTMONK_db__port = "5432"
+LISTMONK_db__database = "${{listmonk-db.POSTGRES_DB}}"
+LISTMONK_db__user = "${{listmonk-db.POSTGRES_USER}}"
+LISTMONK_db__password = "${{listmonk-db.POSTGRES_PASSWORD}}"
+LISTMONK_db__ssl_mode = "disable"
+
+[databases.listmonk-db]
+engine = "postgres"
+version = "17"
+backup = "daily"

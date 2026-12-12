@@ -1,0 +1,13 @@
+title = "Ghost"
+description = "Publishing platform for blogs, newsletters and paid memberships."
+category = "CMS"
+website = "https://ghost.org"
+notes = """
+Open https://{{domain}}/ghost to make the owner account.
+To send newsletters and sign-in emails, set Ghost's mail__ variables:
+https://ghost.org/docs/config/#mail
+"""
+
+[check]
+path = "/"
+contains = "Ghost"

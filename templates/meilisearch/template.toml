@@ -1,0 +1,16 @@
+title = "Meilisearch"
+description = "Fast, typo-tolerant search engine with a simple REST API."
+category = "Search"
+website = "https://www.meilisearch.com"
+show = ["meilisearch.MEILI_MASTER_KEY"]
+notes = """
+The API is at https://{{domain}}. Use the MEILI_MASTER_KEY shown when you
+deployed it to make API keys for your apps.
+"""
+
+[generate.meilisearch]
+MEILI_MASTER_KEY = "alnum:32"
+
+[check]
+path = "/health"
+contains = "available"

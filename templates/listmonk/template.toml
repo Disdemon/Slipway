@@ -1,0 +1,16 @@
+title = "listmonk"
+description = "Newsletter and mailing list manager, fast and in one binary."
+category = "Marketing"
+website = "https://listmonk.app"
+show = ["listmonk.LISTMONK_ADMIN_PASSWORD"]
+notes = """
+Open https://{{domain}}/admin and sign in as admin, with the LISTMONK_ADMIN_PASSWORD
+shown when you deployed it. Then set the root URL to https://{{domain}} and your SMTP
+server under Settings.
+"""
+
+[generate.listmonk]
+LISTMONK_ADMIN_PASSWORD = "alnum:24"
+
+[check]
+path = "/admin/login"

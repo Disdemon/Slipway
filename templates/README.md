@@ -1,3 +1,74 @@
 # Templates
 
-One-click app templates (each a `slipway.toml` plus metadata) will live here.
+Maintained apps Slipway deploys in a step, with their databases: in the
+dashboard under **Create → Template**, or with
+`slip templates deploy --project P --domain app.example.com <template>`.
+Each folder is one template, built into `slipd`. See
+[ADR-021](../docs/adr/0021-templates.md).
+
+## A template
+
+`slipway.toml` is what it deploys, as [ADR-020](../docs/adr/0020-slipway-toml.md)
+describes, with:
+
+- `{{domain}}` and the template's other inputs filled in, in strings;
+- no `project`: it is deployed into any project;
+- services named after the template (`gitea`, `gitea-db`), the main one
+  exactly so;
+- volumes named after the service that mounts them (`gitea-data`):
+  volumes are shared by name within an environment, so another app's
+  `data` would be this one's too;
+- every image pinned to a version (`ghost:6.83.0-alpine`), or to a digest
+  for an image that only publishes `latest`;
+- the app's own URL from `${{name.SLIPWAY_PUBLIC_URL}}`, and a database's
+  host from `${{name-db.SLIPWAY_PRIVATE_HOST}}`.
+
+`template.toml` describes it:
+
+```toml
+title = "Directus"
+description = "One sentence."
+category = "CMS"
+website = "https://directus.io"
+# Generated secrets the person needs, shown once when it is deployed.
+show = ["directus.ADMIN_PASSWORD"]
+notes = """
+What to do once it is deployed; {{domain}} and other inputs are filled in.
+"""
+
+# Inputs besides domain, which every template has. kind is domain, email
+# or text.
+[[inputs]]
+key = "admin_email"
+label = "Admin email"
+kind = "email"
+
+# Secrets made for each service when it is deployed, as hex:N or base64:N
+# (N random bytes) or alnum:N (N letters and digits). Each must be in the
+# service's secrets = [...] in slipway.toml.
+[generate.directus]
+SECRET = "alnum:48"
+ADMIN_PASSWORD = "alnum:24"
+
+# What the deploy test fetches at the domain: an answer below 400 (or
+# status), whose body has contains.
+[check]
+path = "/server/ping"
+contains = "pong"
+```
+
+## Testing
+
+`go test ./templates` checks every template renders into a slipway.toml
+Slipway runs without warnings. The **Templates** workflow deploys the
+templates a pull request changes on a fresh server and runs their checks;
+every Monday it deploys all of them, and opens an issue when one fails.
+Run it yourself, as root on a disposable Linux machine with Docker:
+
+```sh
+for c in slipd slip-agent slip; do CGO_ENABLED=0 go build -o "dist/$c-linux-amd64" "./cmd/$c"; done
+sudo deploy/test-templates.sh dist umami gitea
+```
+
+Renovate opens a pull request when a template's image has a new version;
+the workflow deploys it before it is merged.

@@ -66,6 +66,8 @@ Commands:
   backups [--project P] <name>         List a database's backups
   backups now|restore|download|storage ...
                                        Back up, restore, and set where backups go
+  templates [ls|show]                  List the app templates, or show one
+  templates deploy --domain D <name>   Deploy an app such as Plausible or Gitea, with its databases
   up [-f slipway.toml] [--prune]       Apply a slipway.toml, uploading the folders it builds
   validate [-f slipway.toml]           Check a slipway.toml without applying it
   export [--project P] [-o FILE]       Write an environment as a slipway.toml
@@ -180,6 +182,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = previewsCommand(c, args[1:], stdout, stderr)
 	case args[0] == "compose":
 		err = composeCommand(c, args[1:], stdout, stderr)
+	case args[0] == "templates":
+		err = templatesCommand(c, args[1:], stdout, stderr)
 	case args[0] == "up":
 		err = upCommand(c, args[1:], stdout, stderr)
 	case args[0] == "validate":

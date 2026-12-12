@@ -103,6 +103,75 @@ type WorkloadNames struct {
 	Service, Domain, Network string
 }
 
+// rolloutOrder sorts workloads by name, but rolls out a workload another
+// one reaches before it: one whose private name, such as
+// gitea-db.shop.internal, is in the other's environment. Rollouts run one at
+// a time, and an app's first deploy waits for the database it needs, so the
+// database has to come first. A cycle, which no order satisfies, is broken
+// at the workload first by name.
+func rolloutOrder(workloads []workload.Spec, names map[string]WorkloadNames) []workload.Spec {
+	specs := slices.Clone(workloads)
+	sort.Slice(specs, func(i, j int) bool { return specs[i].Name < specs[j].Name })
+	needs := make([][]int, len(specs)) // needs[i]: the workloads i reaches
+	for i, s := range specs {
+		for j, t := range specs {
+			if i == j {
+				continue
+			}
+			// The private name, which is long and unique; the workload's own
+			// name only without one, as a short name can be any value.
+			host := t.Name
+			if n := names[t.Name]; n.Service != "" && n.Domain != "" {
+				host = n.Service + "." + n.Domain
+			}
+			if envMentions(s.Env, host) {
+				needs[i] = append(needs[i], j)
+			}
+		}
+	}
+	out := make([]workload.Spec, 0, len(specs))
+	state := make([]int, len(specs)) // 0 unseen, 1 visiting, 2 placed
+	var visit func(int)
+	visit = func(i int) {
+		if state[i] != 0 {
+			return // placed, or a cycle: broken here
+		}
+		state[i] = 1
+		for _, j := range needs[i] {
+			visit(j)
+		}
+		state[i] = 2
+		out = append(out, specs[i])
+	}
+	for i := range specs {
+		visit(i)
+	}
+	return out
+}
+
+// envMentions reports a host name in an environment value as a whole name:
+// db.shop.internal is in postgres://u@db.shop.internal:5432, but not in
+// mydb.shop.internal or db.shop.internal.example.com.
+func envMentions(env map[string]string, host string) bool {
+	hostChar := func(c byte) bool {
+		return c == '.' || c == '-' || c == '_' || '0' <= c && c <= '9' || 'a' <= c && c <= 'z' || 'A' <= c && c <= 'Z'
+	}
+	for _, v := range env {
+		for off := 0; ; {
+			k := strings.Index(v[off:], host)
+			if k < 0 {
+				break
+			}
+			start, end := off+k, off+k+len(host)
+			if (start == 0 || !hostChar(v[start-1])) && (end == len(v) || !hostChar(v[end])) {
+				return true
+			}
+			off = start + 1
+		}
+	}
+	return false
+}
+
 // Aliases are the DNS names of a workload on its network: its workload
 // name, its service name and its name in the environment's domain.
 func (n WorkloadNames) Aliases(workload string) []string {
@@ -311,8 +380,7 @@ func (w *Workloads) Reconcile(ctx context.Context) error {
 		byWorkload[name] = append(byWorkload[name], c)
 	}
 
-	specs := slices.Clone(desired.Workloads)
-	sort.Slice(specs, func(i, j int) bool { return specs[i].Name < specs[j].Name })
+	specs := rolloutOrder(desired.Workloads, desired.Names)
 	routes := firstRoutes(desired.Routes)
 	// Before any rollout moves traffic, know what serves every workload, so
 	// the proxy configuration a rollout loads leaves the others' routes be.

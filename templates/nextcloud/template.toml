@@ -1,0 +1,16 @@
+title = "Nextcloud"
+description = "Files, calendars, contacts and collaboration on your own server."
+category = "Productivity"
+website = "https://nextcloud.com"
+show = ["nextcloud.NEXTCLOUD_ADMIN_PASSWORD"]
+notes = """
+Open https://{{domain}} and sign in as admin, with the NEXTCLOUD_ADMIN_PASSWORD
+shown when you deployed it. The first start installs Nextcloud and takes a few minutes.
+"""
+
+[generate.nextcloud]
+NEXTCLOUD_ADMIN_PASSWORD = "alnum:24"
+
+[check]
+path = "/status.php"
+contains = "\"installed\":true"

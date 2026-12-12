@@ -1,0 +1,20 @@
+# Ghost, with MySQL as it requires in production.
+
+[services.ghost]
+image = "ghost:6.83.0-alpine"
+domains = ["{{domain}}:2368"]
+volumes = ["ghost-content:/var/lib/ghost/content"]
+health = { timeout = "300s" }
+
+[services.ghost.env]
+url = "${{ghost.SLIPWAY_PUBLIC_URL}}"
+database__client = "mysql"
+database__connection__host = "${{ghost-db.SLIPWAY_PRIVATE_HOST}}"
+database__connection__user = "${{ghost-db.MYSQL_USER}}"
+database__connection__password = "${{ghost-db.MYSQL_PASSWORD}}"
+database__connection__database = "${{ghost-db.MYSQL_DATABASE}}"
+
+[databases.ghost-db]
+engine = "mysql"
+version = "8.4"
+backup = "daily"
