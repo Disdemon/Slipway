@@ -5,8 +5,8 @@
 # second server (Docker in a container) and check the mesh between them, then
 # build this repository's test site on one server and run it on the other
 # through the builder's registry, build an app without a Dockerfile, deploy
-# a Compose file from the repository, then run the installer again as an
-# upgrade. Needs root, Docker, jq, WireGuard in the kernel, free ports 80,
+# a Compose file from the repository, apply a slipway.toml with slip up from
+# a folder and eject it, then run the installer again as an upgrade. Needs root, Docker, jq, WireGuard in the kernel, free ports 80,
 # 443 and 7443, and BRANCH pushed to GitHub.
 # Usage: sudo deploy/test-install.sh DIST BRANCH
 set -eu
@@ -152,6 +152,43 @@ retry 200 "tools/page never ran its build" runs page
 retry 90 "tools/pg never ran" runs pg
 retry 60 "tools/kv never ran" runs kv
 show_build=
+
+echo "--- slip up applies a slipway.toml and builds the folder it uploads"
+token="$(api POST /api/v1/tokens '{"name":"ci"}' | jq -r .token)" || fail "make an API token"
+slip() { SLIP_TOKEN="$token" "$dist/slip-linux-amd64" --server http://127.0.0.1:7070 "$@"; }
+work="$(mktemp -d)"
+cp -r internal/build/testdata/site "$work/site"
+mkdir "$work/site/node_modules" && echo junk >"$work/site/node_modules/x.js"
+printf 'node_modules/\n' >"$work/site/.gitignore"
+cat >"$work/slipway.toml" <<EOT
+project = "local"
+
+[services.site]
+build = "site"
+node = "$node1"
+secrets = ["GREETING"]
+
+[databases.cache]
+engine = "redis"
+EOT
+up="$(cd "$work" && slip up 2>&1)" || fail "slip up: $up"
+echo "$up"
+echo "$up" | grep -q "Uploaded site for site: 3 files" || fail "slip up did not upload site/ without node_modules: $up"
+echo "$up" | grep -q "secret GREETING is not set" || fail "no warning about the unset secret: $up"
+show_build=/api/v1/projects/local/services/site/builds/1
+local_serves() { inside local-site slipway-local wget -q -T 3 -O - http://127.0.0.1:8080/ | grep -q "built by slipway"; }
+retry 150 "local/site never served the build of its uploaded folder" local_serves
+show_build=
+again="$(cd "$work" && slip up 2>&1)" || fail "slip up again: $again"
+api GET /api/v1/projects/local/services/site/builds | jq -e '.builds | length == 1' >/dev/null ||
+	fail "slip up of the same folder built it again"
+slip validate -f "$work/slipway.toml" >/dev/null || fail "slip validate"
+slip export --project local | grep -q '^\[databases.cache\]' || fail "slip export lacks the database"
+(cd "$work" && slip eject --project local --with-secrets -o eject) || fail "slip eject"
+[ -x "$work/eject/backup/backup.sh" ] || fail "backup.sh is not executable"
+cp -r "$work/site" "$work/eject/site" # as its note says to
+(cd "$work/eject" && docker compose config -q) || fail "the ejected docker-compose.yml is not valid"
+rm -rf "$work"
 
 echo "--- upgrade"
 sh deploy/install.sh --binaries "$dist"

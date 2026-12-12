@@ -26,7 +26,7 @@ type Source struct {
 	ReadFile func(name string) ([]byte, error)
 }
 
-// Plan is one Slipway service a Compose file makes.
+// Plan is one Slipway service a Compose file or a slipway.toml makes.
 type Plan struct {
 	// Name is the Slipway service name; From is the Compose service name.
 	Name, From string
@@ -36,6 +36,14 @@ type Plan struct {
 	// Secrets are a new database's passwords, as the file gives them.
 	Secrets map[string]string
 	Domains []state.Domain
+	// Node, if set, pins the service to that node; empty keeps its pin.
+	Node string
+	// Upload, for a service built from uploaded source, is the source's
+	// digest.
+	Upload string
+	// NeedsSecrets names secrets the service expects to be set, so a
+	// missing one is warned about. Their values are never in a file.
+	NeedsSecrets []string
 }
 
 // Translate turns a Compose file's services into Slipway services, with a

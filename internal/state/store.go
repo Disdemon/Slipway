@@ -276,6 +276,9 @@ type Store interface {
 	// a repository's branch, of a project or of every project if project is
 	// empty.
 	StacksForPush(ctx context.Context, project, repository, branch string) ([]Stack, error)
+	// UploadsInUse returns the digests of the uploaded sources still
+	// needed: named by a stack, being built, or last built by a service.
+	UploadsInUse(ctx context.Context) ([]string, error)
 	// DeleteStack removes a stack; its services stay, made by no stack.
 	DeleteStack(ctx context.Context, project, env, name string) error
 
@@ -339,6 +342,10 @@ type Store interface {
 	// of an active build of a service on the node; ErrNotFound if there is
 	// no such build.
 	BuildToken(ctx context.Context, nodeID, workloadName string, number int) (token, repository string, err error)
+	// BuildUpload returns the digest of the uploaded source a build on the
+	// node, queued or running, builds; ErrNotFound if there is no such
+	// build or it is built from git.
+	BuildUpload(ctx context.Context, nodeID, workloadName string, number int) (string, error)
 	// AISettings returns the AI provider diagnosis uses, or ErrNotFound.
 	AISettings(ctx context.Context) (AISettings, error)
 	// SaveAISettings sets the AI provider; an empty API key keeps the

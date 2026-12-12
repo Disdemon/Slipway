@@ -6,7 +6,7 @@ import { Button, Card, Code, Confirm, CopyButton, ErrorNote, Field, Icon, Input,
 import { CreateDatabase } from './Database'
 import { RepoPicker } from './GitHub'
 import { ServicePanel } from './ServicePanel'
-import { CreateStack, StackList } from './Stacks'
+import { CreateStack, ExportEnvironment, StackList } from './Stacks'
 
 type ProjectRoute = Extract<Route, { page: 'project' }>
 
@@ -14,6 +14,7 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
   const { data, error, reload } = useCluster()
   const [creating, setCreating] = useState<'image' | 'git' | 'database' | 'compose' | null>(null)
   const [newEnv, setNewEnv] = useState(false)
+  const [exporting, setExporting] = useState(false)
   const { project: name, env } = route
 
   if (error && !data) return <div className="p-10"><ErrorNote>{error}</ErrorNote></div>
@@ -64,6 +65,10 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
                     <span><span className="block">Compose file</span><span className="block text-xs text-zinc-500">Each of its services, from a repository or pasted</span></span>
                   </MenuItem>
                   <div className="my-1 border-t border-line" />
+                  <MenuItem onClick={() => { close(); setExporting(true) }}>
+                    <span className="grid size-7 place-items-center rounded-lg bg-raised text-zinc-300 ring-1 ring-line"><Icon name="code" /></span>
+                    <span><span className="block">Export or eject</span><span className="block text-xs text-zinc-500">This environment as a slipway.toml, or Compose</span></span>
+                  </MenuItem>
                   <MenuItem onClick={() => { close(); setNewEnv(true) }}>
                     <span className="grid size-7 place-items-center rounded-lg bg-raised text-zinc-300 ring-1 ring-line"><Icon name="layers" /></span>
                     <span><span className="block">Environment</span><span className="block text-xs text-zinc-500">A copy of this one, or empty</span></span>
@@ -107,6 +112,7 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
       {creating === 'compose' && environment && (
         <CreateStack project={name} env={env} onClose={() => setCreating(null)} onCreated={reload} />
       )}
+      {exporting && <ExportEnvironment project={name} env={env} onClose={() => setExporting(false)} />}
       {newEnv && (
         <NewEnvironment project={project} from={environment && !environment.preview ? env : PRODUCTION} onClose={() => setNewEnv(false)}
           onCreated={(e) => {

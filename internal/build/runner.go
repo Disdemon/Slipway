@@ -10,6 +10,7 @@ import (
 	"io"
 	"log/slog"
 	"net/url"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -70,6 +71,12 @@ type Runner struct {
 	Changed func() <-chan struct{}
 	// Secrets returns a private repository's token for a build.
 	Secrets func(ctx context.Context, workload string, number uint64) (string, error)
+	// Source writes the source uploaded for a build, a gzipped tar
+	// archive, to w. It is unpacked into SourceDir, a directory on this
+	// server that the BuildKit container sees. See
+	// docs/adr/0020-slipway-toml.md.
+	Source    func(ctx context.Context, workload string, number uint64, w io.Writer) error
+	SourceDir string
 	// Registry returns the host:port of the node's registry while it
 	// serves, or "". Each image built is pushed there, for other nodes to
 	// pull. See docs/adr/0017-registry.md.
@@ -328,10 +335,17 @@ func (r *Runner) run(ctx context.Context, settings *agentv1.BuilderSettings, job
 }
 
 func (r *Runner) build(ctx context.Context, settings *agentv1.BuilderSettings, job *agentv1.Build, log *logTail) error {
-	fmt.Fprintf(log, "Building %s at %s\n", job.GetRepository(), job.GetCommit())
+	if isUpload(job) {
+		fmt.Fprintf(log, "Building uploaded source %s\n", job.GetCommit())
+	} else {
+		fmt.Fprintf(log, "Building %s at %s\n", job.GetRepository(), job.GetCommit())
+	}
 	daemon, err := r.ensureDaemon(ctx, settings, log)
 	if err != nil {
 		return fmt.Errorf("start BuildKit: %w", err)
+	}
+	if isUpload(job) {
+		return r.buildUpload(ctx, daemon, job, log)
 	}
 	var token string
 	if job.GetPrivate() {
@@ -363,6 +377,36 @@ func (r *Runner) build(ctx context.Context, settings *agentv1.BuilderSettings, j
 		}
 	}
 
+	return r.buildImage(ctx, daemon, job, cmd, env, log)
+}
+
+// buildUpload builds uploaded source: unpacked here, then built as a local
+// directory, with its Dockerfile or with Railpack.
+func (r *Runner) buildUpload(ctx context.Context, daemon string, job *agentv1.Build, log *logTail) error {
+	fmt.Fprintf(log, "Fetching the uploaded source\n")
+	dir, cleanup, err := r.fetchSource(ctx, job)
+	if err != nil {
+		return fmt.Errorf("fetch the uploaded source: %w", err)
+	}
+	defer cleanup()
+	cmd := localCommand(job, dir)
+	if builderFor(job) != BuilderDockerfile {
+		work := workDir(job)
+		defer r.cleanWork(ctx, daemon, work)
+		method, err := r.prepareLocal(ctx, daemon, job, work, dir, log)
+		if err != nil {
+			return err
+		}
+		if method == BuilderRailpack {
+			cmd = railpackCommand(job, work)
+		}
+	}
+	return r.buildImage(ctx, daemon, job, cmd, nil, log)
+}
+
+// buildImage runs a buildctl command that writes an image, loads it into
+// Docker and pushes it to the node's registry.
+func (r *Runner) buildImage(ctx context.Context, daemon string, job *agentv1.Build, cmd, env []string, log *logTail) error {
 	// buildctl writes the image tarball to stdout, which goes straight into
 	// docker load; its progress goes to stderr, which is the build log.
 	pr, pw := io.Pipe()
@@ -588,12 +632,20 @@ func (r *Runner) daemonConfig(ctx context.Context, settings *agentv1.BuilderSett
 			memory = r.info.MemTotal / 2
 		}
 	}
+	mounts := []docker.Mount{{Type: "volume", Source: r.Volume, Target: "/var/lib/buildkit"}}
+	if r.SourceDir != "" {
+		// Docker refuses to bind a directory that does not exist.
+		if err := os.MkdirAll(r.SourceDir, 0o755); err != nil {
+			return docker.ContainerConfig{}, fmt.Errorf("make the uploaded sources' directory: %w", err)
+		}
+		mounts = append(mounts, docker.Mount{Type: "bind", Source: r.SourceDir, Target: sourceMount, ReadOnly: true})
+	}
 	cfg := docker.ContainerConfig{
 		Image:  workload.NormalizeImage(r.Image),
 		Labels: map[string]string{labelManaged: "true", LabelBuildKit: r.NodeID},
 		HostConfig: docker.HostConfig{
 			Privileged:    true,
-			Mounts:        []docker.Mount{{Type: "volume", Source: r.Volume, Target: "/var/lib/buildkit"}},
+			Mounts:        mounts,
 			RestartPolicy: docker.RestartPolicy{Name: "unless-stopped"},
 			NanoCPUs:      cpuMillis * 1_000_000,
 			Memory:        memory,

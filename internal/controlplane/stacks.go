@@ -12,17 +12,24 @@ import (
 
 	"github.com/Disdemon/Slipway/internal/compose"
 	"github.com/Disdemon/Slipway/internal/gitsource"
+	"github.com/Disdemon/Slipway/internal/manifest"
 	"github.com/Disdemon/Slipway/internal/state"
 )
 
 // EventStack is the event kind for a change to a Compose stack.
 const EventStack = "stack"
 
-// StackRequest is the Compose file a stack applies: in a repository, or
-// pasted.
+// StackRequest is the file a stack applies: in a repository, or pasted.
 type StackRequest struct {
+	// Kind is the file's format, state.StackCompose or state.StackSlipway;
+	// empty means a Compose file, unless the file in the repository is a
+	// .toml file.
+	Kind    string
 	Git     *state.StackGit
 	Content string
+	// Uploads, for a pasted slipway.toml, name the source uploaded for
+	// each service built from a folder.
+	Uploads map[string]string
 }
 
 // StackView is a stack with the services it made that its file no longer
@@ -32,26 +39,45 @@ type StackView struct {
 	Removed []string `json:"removed"`
 }
 
-// PutStack deploys a Compose file into an environment as a stack: each of
-// its services becomes a Slipway service, made or changed to match the
-// file. Services the file no longer has are left as they are. See
-// docs/adr/0019-compose.md.
+// PutStack deploys a Compose file or a slipway.toml into an environment as
+// a stack: each of its services becomes a Slipway service, made or changed
+// to match the file. Services the file no longer has are left as they are.
+// See docs/adr/0019-compose.md and docs/adr/0020-slipway-toml.md.
 func (cp *ControlPlane) PutStack(ctx context.Context, project, env, name string, req StackRequest) (StackView, error) {
 	if !state.ValidStackName(name) {
 		return StackView{}, invalidArg("stack name %q must be lowercase letters, digits and dashes, at most 32 characters", name)
 	}
 	if (req.Git == nil) == (strings.TrimSpace(req.Content) == "") {
-		return StackView{}, invalidArg("give the Compose file, or the repository it is in, but not both")
+		return StackView{}, invalidArg("give the file, or the repository it is in, but not both")
 	}
+	kind := req.Kind
+	if kind == "" && req.Git != nil {
+		kind = state.StackKindOf(req.Git.Path)
+	}
+	switch kind = cmp.Or(kind, state.StackCompose); {
+	case kind != state.StackCompose && kind != state.StackSlipway:
+		return StackView{}, invalidArg("kind %q is not %s or %s", kind, state.StackCompose, state.StackSlipway)
+	case len(req.Uploads) > 0 && (kind != state.StackSlipway || req.Git != nil):
+		return StackView{}, invalidArg("uploaded source is only for a slipway.toml applied with slip up, not one in a repository")
+	}
+	for svc, digest := range req.Uploads {
+		if !cp.sources.Has(digest) {
+			return StackView{}, invalidArg("the source for %s was not uploaded, or is gone: run slip up again", svc)
+		}
+	}
+	st := state.Stack{Project: project, Environment: env, Name: name, Kind: kind, Uploads: req.Uploads}
 	if req.Git == nil {
 		if len(req.Content) > compose.MaxFileSize {
 			return StackView{}, invalidArg("the file is larger than %d bytes", compose.MaxFileSize)
 		}
-		return cp.applyStack(ctx, state.Stack{Project: project, Environment: env, Name: name}, req.Content, "", "")
+		return cp.applyStack(ctx, st, req.Content, "", "")
 	}
 	g, err := req.Git.Normalized()
 	if err != nil {
 		return StackView{}, &invalidArgError{err}
+	}
+	if g.Path != "" && state.StackKindOf(g.Path) != kind {
+		return StackView{}, invalidArg("%s is not a %s file", g.Path, kindLabel(kind))
 	}
 	token, err := cp.gitToken(ctx, "", state.GitSource{Repository: g.Repository})
 	if err != nil {
@@ -61,12 +87,20 @@ func (cp *ControlPlane) PutStack(ctx context.Context, project, env, name string,
 	if err != nil {
 		return StackView{}, err
 	}
-	content, file, err := cp.composeFile(ctx, g, commit, token)
+	content, file, err := cp.stackFile(ctx, kind, g, commit, token)
 	if err != nil {
 		return StackView{}, err
 	}
 	g.Path = file
-	return cp.applyStack(ctx, state.Stack{Project: project, Environment: env, Name: name, Git: &g}, content, commit, token)
+	st.Git = &g
+	return cp.applyStack(ctx, st, content, commit, token)
+}
+
+func kindLabel(kind string) string {
+	if kind == state.StackSlipway {
+		return manifest.FileName
+	}
+	return "Compose"
 }
 
 // ApplyStack applies a stack's file again: from its branch's head, for one
@@ -79,15 +113,18 @@ func (cp *ControlPlane) ApplyStack(ctx context.Context, project, env, name strin
 	if st.Git == nil {
 		return cp.applyStack(ctx, st, st.Content, "", "")
 	}
-	return cp.PutStack(ctx, project, env, name, StackRequest{Git: st.Git})
+	return cp.PutStack(ctx, project, env, name, StackRequest{Kind: st.Kind, Git: st.Git})
 }
 
-// composeFile reads a stack's file at a commit: the path it names, or the
-// first of the names Compose looks for.
-func (cp *ControlPlane) composeFile(ctx context.Context, g state.StackGit, commit, token string) (content, file string, err error) {
+// stackFile reads a stack's file at a commit: the path it names, or the
+// first of the names Compose looks for, or slipway.toml.
+func (cp *ControlPlane) stackFile(ctx context.Context, kind string, g state.StackGit, commit, token string) (content, file string, err error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	names := state.ComposeFileNames
+	if kind == state.StackSlipway {
+		names = []string{manifest.FileName}
+	}
 	if g.Path != "" {
 		names = []string{g.Path}
 	}
@@ -103,34 +140,13 @@ func (cp *ControlPlane) composeFile(ctx context.Context, g state.StackGit, commi
 	return "", "", invalidArg("%s has no %s at %s on %s", g.Repository, strings.Join(names, " or "), commit[:min(12, len(commit))], g.Branch)
 }
 
-// applyStack applies a Compose file and saves the stack. A file that cannot
+// applyStack applies a stack's file and saves the stack. A file that cannot
 // be read fails without changing anything, but is noted on a stack that
 // exists.
 func (cp *ControlPlane) applyStack(ctx context.Context, st state.Stack, content, commit, token string) (StackView, error) {
-	src := compose.Source{}
-	var vars map[string]string
-	if st.Git != nil {
-		repo, dir := st.Git.Repository, st.Git.Dir()
-		src = compose.Source{Repository: repo, Branch: st.Git.Branch, Dir: dir,
-			ReadFile: func(name string) ([]byte, error) {
-				ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-				defer cancel()
-				return cp.readRepoFile(ctx, repo, commit, name, token)
-			}}
-		// Compose reads ${VARIABLES} from the .env file beside the file.
-		if b, err := src.ReadFile(path.Join(dir, ".env")); err == nil {
-			if vars, err = compose.ParseEnvFile(b); err != nil {
-				return StackView{}, cp.stackFailed(ctx, st, invalidArg("the .env file beside the Compose file: %v", err))
-			}
-		}
-	}
-	f, err := compose.Load([]byte(content), vars)
+	plans, warnings, err := cp.stackPlans(ctx, st, content, commit, token)
 	if err != nil {
-		return StackView{}, cp.stackFailed(ctx, st, invalidArg("the Compose file: %v", err))
-	}
-	plans, warnings := compose.Translate(f, src)
-	if len(plans) == 0 {
-		return StackView{}, cp.stackFailed(ctx, st, invalidArg("the Compose file has no service Slipway can run:\n%s", strings.Join(warnings, "\n")))
+		return StackView{}, cp.stackFailed(ctx, st, err)
 	}
 	existing, err := cp.store.ListServices(ctx, st.Project, st.Environment)
 	if err != nil {
@@ -176,6 +192,7 @@ func (cp *ControlPlane) applyStack(ctx context.Context, st state.Stack, content,
 		}
 		retry = again
 	}
+	failed = append(failed, cp.missingSecrets(ctx, saved, mine)...)
 	if len(failed) > 0 {
 		saved.Warnings = append(saved.Warnings, failed...)
 		if saved, err = cp.store.PutStack(ctx, saved, saved.AppliedAt); err != nil {
@@ -186,6 +203,73 @@ func (cp *ControlPlane) applyStack(ctx context.Context, st state.Stack, content,
 	cp.log.Info("stack applied", "stack", serviceLabelOf(saved), "commit", commit, "services", len(saved.Services),
 		"warnings", len(saved.Warnings))
 	return cp.stackView(ctx, saved)
+}
+
+// stackPlans reads a stack's file into the services it makes.
+func (cp *ControlPlane) stackPlans(ctx context.Context, st state.Stack, content, commit, token string) ([]compose.Plan, []string, error) {
+	src := compose.Source{}
+	if st.Git != nil {
+		repo, dir := st.Git.Repository, st.Git.Dir()
+		src = compose.Source{Repository: repo, Branch: st.Git.Branch, Dir: dir,
+			ReadFile: func(name string) ([]byte, error) {
+				ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+				defer cancel()
+				return cp.readRepoFile(ctx, repo, commit, name, token)
+			}}
+	}
+	if st.Kind == state.StackSlipway {
+		f, err := manifest.Load([]byte(content))
+		if err != nil {
+			return nil, nil, invalidArg("%s: %v", manifest.FileName, err)
+		}
+		if f.Project != "" && f.Project != st.Project {
+			return nil, nil, invalidArg("%s is for project %s, not %s", manifest.FileName, f.Project, st.Project)
+		}
+		plans, warnings := manifest.Translate(f, src, st.Uploads)
+		if len(plans) == 0 {
+			return nil, nil, invalidArg("%s has no service Slipway can run:\n%s", manifest.FileName, strings.Join(warnings, "\n"))
+		}
+		return plans, warnings, nil
+	}
+	var vars map[string]string
+	if src.ReadFile != nil {
+		// Compose reads ${VARIABLES} from the .env file beside the file.
+		if b, err := src.ReadFile(path.Join(src.Dir, ".env")); err == nil {
+			if vars, err = compose.ParseEnvFile(b); err != nil {
+				return nil, nil, invalidArg("the .env file beside the Compose file: %v", err)
+			}
+		}
+	}
+	f, err := compose.Load([]byte(content), vars)
+	if err != nil {
+		return nil, nil, invalidArg("the Compose file: %v", err)
+	}
+	plans, warnings := compose.Translate(f, src)
+	if len(plans) == 0 {
+		return nil, nil, invalidArg("the Compose file has no service Slipway can run:\n%s", strings.Join(warnings, "\n"))
+	}
+	return plans, warnings, nil
+}
+
+// missingSecrets warns about the secrets a file says its services need
+// that are not set.
+func (cp *ControlPlane) missingSecrets(ctx context.Context, st state.Stack, plans []compose.Plan) []string {
+	var out []string
+	for _, p := range plans {
+		if len(p.NeedsSecrets) == 0 {
+			continue
+		}
+		svc, err := cp.store.GetService(ctx, st.Project, st.Environment, p.Name)
+		if err != nil {
+			continue // not made; already warned about
+		}
+		for _, k := range p.NeedsSecrets {
+			if !slices.Contains(svc.SecretKeys, k) {
+				out = append(out, fmt.Sprintf("%s: secret %s is not set: slip env set --secret %s %s=...", p.Name, k, p.Name, k))
+			}
+		}
+	}
+	return out
 }
 
 func planRank(p compose.Plan) int {
@@ -202,10 +286,11 @@ func planRank(p compose.Plan) int {
 // not say stays as it was: the node it is pinned to, its domains and its
 // health check when the file has none, and its secrets.
 func (cp *ControlPlane) applyPlan(ctx context.Context, st state.Stack, p compose.Plan, existing map[string]state.Service) error {
-	opts := state.ServiceOptions{Git: p.Git, Database: p.Database, InitialSecrets: p.Secrets, StackID: st.ID, Domains: p.Domains}
+	opts := state.ServiceOptions{Git: p.Git, Database: p.Database, InitialSecrets: p.Secrets, StackID: st.ID, Domains: p.Domains,
+		PinnedNode: p.Node, Upload: p.Upload}
 	spec := p.Spec
 	if ex, ok := existing[p.Name]; ok {
-		opts.PinnedNode = ex.PinnedNode
+		opts.PinnedNode = cmp.Or(p.Node, ex.PinnedNode)
 		if opts.Domains == nil {
 			opts.Domains = ex.Domains
 		}
@@ -297,7 +382,7 @@ func (cp *ControlPlane) pushStacks(ctx context.Context, project, repository, bra
 		token, err := cp.gitToken(ctx, "", state.GitSource{Repository: st.Git.Repository})
 		if err == nil {
 			var content string
-			if content, _, err = cp.composeFile(ctx, *st.Git, commit, token); err == nil {
+			if content, _, err = cp.stackFile(ctx, st.Kind, *st.Git, commit, token); err == nil {
 				_, err = cp.applyStack(ctx, st, content, commit, token)
 			} else {
 				err = cp.stackFailed(ctx, st, err)

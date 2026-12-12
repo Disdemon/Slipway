@@ -193,12 +193,17 @@ func (s *PostgresStore) CreateEnvironment(ctx context.Context, project, name, fr
 				spec.Env[k] = rewriteNames(v, names)
 			}
 			settings := serviceSettings{database: b.Database.Copied()}
+			// Uploaded source is not fetched again: the copy runs the
+			// image it was built into.
+			build := b.Git != nil && !b.Git.Uploaded()
 			if b.Git != nil {
 				g := *b.Git
 				settings.git = &g
+			}
+			if build {
 				spec.Image = ""
 			}
-			items = append(items, copyItem{from: b, spec: spec, settings: settings, build: b.Git != nil})
+			items = append(items, copyItem{from: b, spec: spec, settings: settings, build: build})
 		}
 		res, err := copyServices(ctx, tx, project, name, items, now, "", fmt.Sprintf("copied from %s", from))
 		if err != nil {

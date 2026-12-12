@@ -28,6 +28,10 @@ service AgentService {
   // docs/adr/0007-builds-from-git.md.
   rpc GetBuildSecrets(GetBuildSecretsRequest) returns (GetBuildSecretsResponse);
 
+  // GetBuildSource streams the source uploaded for a build assigned to the
+  // calling node, a gzipped tar archive. See docs/adr/0020-slipway-toml.md.
+  rpc GetBuildSource(GetBuildSourceRequest) returns (stream GetBuildSourceResponse);
+
   // GetBackupURL returns the presigned URL a backup assigned to the calling
   // node uploads to, or a restore downloads from. See
   // docs/adr/0012-databases.md.
@@ -321,9 +325,10 @@ message Build {
   string workload = 1;
   // Numbered per workload.
   uint64 number = 2;
-  // https URL of the repository, ending in .git.
+  // https URL of the repository, ending in .git; or "upload" for source
+  // uploaded with slip up, which the agent fetches with GetBuildSource.
   string repository = 3;
-  // Full commit SHA.
+  // Full commit SHA; for uploaded source, the archive's hex SHA-256.
   string commit = 4;
   // Path of the Dockerfile inside the context directory.
   string dockerfile = 5;
@@ -486,6 +491,16 @@ message GetBuildSecretsRequest {
 message GetBuildSecretsResponse {
   // Token for the repository; empty for a public one.
   string git_token = 1;
+}
+
+message GetBuildSourceRequest {
+  string workload = 1;
+  uint64 number = 2;
+}
+
+message GetBuildSourceResponse {
+  // The next part of the archive.
+  bytes chunk = 1;
 }
 
 message GetBackupURLRequest {

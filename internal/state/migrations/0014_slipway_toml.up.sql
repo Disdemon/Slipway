@@ -1,0 +1,7 @@
+-- slipway.toml files deployed as stacks, beside Compose files, and the
+-- source slip up uploads for their services. See
+-- docs/adr/0020-slipway-toml.md.
+ALTER TABLE stacks
+    ADD COLUMN kind text NOT NULL DEFAULT 'compose' CHECK (kind IN ('compose', 'slipway')),
+    -- Service name to the digest of the source uploaded for it.
+    ADD COLUMN uploads jsonb NOT NULL DEFAULT '{}';

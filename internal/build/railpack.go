@@ -89,19 +89,26 @@ func gitSource(job *agentv1.Build) string {
 	return source
 }
 
-// prepareCommand fetches the repository into work and plans it.
-func prepareCommand(job *agentv1.Build, work string, withToken bool) []string {
+// prepareCommand fetches the repository into work and plans it. With a
+// local directory, it plans the source there instead.
+func prepareCommand(job *agentv1.Build, work, local string, withToken bool) []string {
+	src := []string{"--opt", "context:src=" + gitSource(job)}
+	if local != "" {
+		src = []string{"--opt", "context:src=local:src", "--local", "src=" + local}
+	}
 	cmd := []string{
 		"buildctl", "build",
 		"--progress=plain",
 		"--frontend=dockerfile.v0",
 		"--local", "context=" + work + "/prepare",
 		"--local", "dockerfile=" + work + "/prepare",
-		"--opt", "context:src=" + gitSource(job),
-		"--opt", "build-arg:BUILDER=" + job.GetBuilder(),
-		"--opt", "build-arg:DOCKERFILE=" + dockerfileName(job),
-		"--output", "type=local,dest=" + work + "/out",
 	}
+	cmd = append(cmd, src...)
+	cmd = append(cmd,
+		"--opt", "build-arg:BUILDER="+job.GetBuilder(),
+		"--opt", "build-arg:DOCKERFILE="+dockerfileName(job),
+		"--output", "type=local,dest="+work+"/out",
+	)
 	return withSecret(cmd, job, withToken)
 }
 
@@ -123,6 +130,15 @@ func railpackCommand(job *agentv1.Build, work string) []string {
 // prepare fetches and plans a build that may not use its Dockerfile, and
 // says which builder it uses.
 func (r *Runner) prepare(ctx context.Context, daemon string, job *agentv1.Build, work string, env []string, log *logTail) (string, error) {
+	return r.plan(ctx, daemon, job, work, "", env, log)
+}
+
+// prepareLocal is prepare for source already in the BuildKit container.
+func (r *Runner) prepareLocal(ctx context.Context, daemon string, job *agentv1.Build, work, local string, log *logTail) (string, error) {
+	return r.plan(ctx, daemon, job, work, local, nil, log)
+}
+
+func (r *Runner) plan(ctx context.Context, daemon string, job *agentv1.Build, work, local string, env []string, log *logTail) (string, error) {
 	df, err := prepareDockerfile(r.arch())
 	if err != nil {
 		return "", err
@@ -132,7 +148,7 @@ func (r *Runner) prepare(ctx context.Context, daemon string, job *agentv1.Build,
 		return "", fmt.Errorf("write the plan's Dockerfile: %w", err)
 	}
 	fmt.Fprintf(log, "Fetching the source and looking for %s\n", dockerfileName(job))
-	code, err := r.Docker.Exec(ctx, daemon, prepareCommand(job, work, len(env) > 0), env, io.Discard, log)
+	code, err := r.Docker.Exec(ctx, daemon, prepareCommand(job, work, local, len(env) > 0), env, io.Discard, log)
 	switch {
 	case ctx.Err() != nil:
 		return "", ctx.Err()

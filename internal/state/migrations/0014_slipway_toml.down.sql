@@ -1,0 +1,1 @@
+ALTER TABLE stacks DROP COLUMN uploads, DROP COLUMN kind;

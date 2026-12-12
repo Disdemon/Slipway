@@ -27,6 +27,7 @@ type stackView struct {
 	Project     string    `json:"project"`
 	Environment string    `json:"environment"`
 	Name        string    `json:"name"`
+	Kind        string    `json:"kind"`
 	Git         *stackGit `json:"git"`
 	Commit      string    `json:"commit"`
 	Services    []string  `json:"services"`
@@ -195,6 +196,9 @@ func printStack(w io.Writer, st stackView, applied bool) {
 		verb = "applied:"
 	}
 	from := "a pasted file"
+	if st.Kind == "slipway" {
+		from = "a slipway.toml applied with slip up"
+	}
 	if st.Git != nil {
 		from = st.Git.Repository + " " + st.Git.Path + " on " + st.Git.Branch
 		if len(st.Commit) >= 12 {

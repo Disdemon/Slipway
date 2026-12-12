@@ -1,0 +1,76 @@
+package manifest
+
+import (
+	"maps"
+	"math"
+	"path"
+	"slices"
+	"strings"
+
+	"github.com/Disdemon/Slipway/internal/compose"
+	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/Slipway/internal/workload"
+)
+
+// Translate turns a file into the Slipway services it describes, sorted by
+// name, with a warning for each one it cannot make. A service built from a
+// folder is built from src's repository when the file is in one, or from
+// the source uploaded for it, named by its digest in uploads.
+func Translate(f *File, src compose.Source, uploads map[string]string) ([]compose.Plan, []string) {
+	var plans []compose.Plan
+	var warnings []string
+	for _, name := range slices.Sorted(maps.Keys(f.Services)) {
+		s := f.Services[name]
+		p := compose.Plan{Name: name, From: name, Node: s.Node, NeedsSecrets: slices.Clone(s.Secrets),
+			Spec: workload.Spec{Name: name, Image: s.Image, Command: slices.Clone(s.Command), Env: maps.Clone(s.Env),
+				CPUMillis: cpuMillis(s.CPUs)}}
+		p.Spec.MemoryBytes, _ = ParseMemory(s.Memory)
+		p.Domains, _ = domains(s.Domains)
+		ps, _ := ports(s.Ports)
+		for _, port := range ps {
+			p.Spec.Ports = append(p.Spec.Ports, workload.Port{HostIP: port.ip, HostPort: port.host,
+				ContainerPort: port.container, Protocol: port.protocol})
+		}
+		vs, _ := volumes(s.Volumes)
+		for _, v := range vs {
+			p.Spec.Volumes = append(p.Spec.Volumes, workload.Volume{Name: v.name, Path: v.path, ReadOnly: v.readOnly})
+		}
+		if s.Health != nil {
+			h, _ := health(s.Health)
+			p.Spec.Health = &workload.HealthCheck{Path: h.path, Port: h.port, TimeoutSeconds: h.timeout}
+		}
+		switch {
+		case s.Git != nil:
+			p.Git = &state.GitSource{Repository: s.Git.Repository, Branch: s.Git.Branch, Context: s.Git.Context,
+				Dockerfile: s.Dockerfile, Builder: s.Builder}
+		case s.Build != "" && src.Repository != "":
+			folder, _ := Folder(s.Build)
+			ctx := path.Join(src.Dir, folder)
+			if ctx == "." {
+				ctx = ""
+			}
+			p.Git = &state.GitSource{Repository: src.Repository, Branch: src.Branch, Context: ctx,
+				Dockerfile: s.Dockerfile, Builder: s.Builder}
+		case s.Build != "" && uploads[name] != "":
+			p.Git = &state.GitSource{Repository: state.UploadRepository, Dockerfile: s.Dockerfile, Builder: s.Builder}
+			p.Upload = uploads[name]
+		case s.Build != "":
+			warnings = append(warnings, name+": left out: it is built from the folder "+s.Build+
+				", which slip up uploads; run it where slipway.toml is, or keep the file in a git repository")
+			continue
+		}
+		plans = append(plans, p)
+	}
+	for _, name := range slices.Sorted(maps.Keys(f.Databases)) {
+		d := f.Databases[name]
+		db, _ := state.Database{Engine: d.Engine, Version: d.Version, Backup: d.Backup, Keep: d.Keep}.Normalized()
+		p := compose.Plan{Name: name, From: name, Database: &db, Node: d.Node,
+			Spec: workload.Spec{Name: name, Env: maps.Clone(d.Env), CPUMillis: cpuMillis(d.CPUs)}}
+		p.Spec.MemoryBytes, _ = ParseMemory(d.Memory)
+		plans = append(plans, p)
+	}
+	slices.SortFunc(plans, func(a, b compose.Plan) int { return strings.Compare(a.Name, b.Name) })
+	return plans, warnings
+}
+
+func cpuMillis(cpus float64) int64 { return int64(math.Round(cpus * 1000)) }

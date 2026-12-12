@@ -1,0 +1,357 @@
+// Package manifest reads and writes slipway.toml, the file that describes
+// the services of one environment of a project. See
+// docs/adr/0020-slipway-toml.md.
+package manifest
+
+import (
+	"errors"
+	"fmt"
+	"maps"
+	"math"
+	"path"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/BurntSushi/toml"
+
+	"github.com/Disdemon/Slipway/internal/state"
+)
+
+// FileName is the name of the file.
+const FileName = "slipway.toml"
+
+// MaxFileSize bounds the file.
+const MaxFileSize = 1 << 20
+
+// File is a slipway.toml.
+type File struct {
+	// Project, if set, is the project the file is for.
+	Project   string              `toml:"project"`
+	Services  map[string]Service  `toml:"services"`
+	Databases map[string]Database `toml:"databases"`
+}
+
+// Service is a service the file runs: from an image, built from a folder,
+// or built from a git repository.
+type Service struct {
+	Image string `toml:"image"`
+	// Build is a folder to build: next to the file in its repository, or
+	// uploaded by slip up.
+	Build string `toml:"build"`
+	Git   *Git   `toml:"git"`
+	// Dockerfile and Builder say how Build or Git is built.
+	Dockerfile string `toml:"dockerfile"`
+	Builder    string `toml:"builder"`
+
+	Command []string          `toml:"command"`
+	Env     map[string]string `toml:"env"`
+	// Secrets names the secrets the service needs. Their values are set
+	// with slip env set --secret, never in the file.
+	Secrets []string `toml:"secrets"`
+	// Domains are host or host:port.
+	Domains []string `toml:"domains"`
+	// Ports are host:container, with an optional address in front and
+	// /udp after.
+	Ports []string `toml:"ports"`
+	// Volumes are name:/path, with :ro after for read-only.
+	Volumes []string `toml:"volumes"`
+	Memory  string   `toml:"memory"`
+	CPUs    float64  `toml:"cpus"`
+	Node    string   `toml:"node"`
+	Health  *Health  `toml:"health"`
+}
+
+// Git is a repository to build from.
+type Git struct {
+	Repository string `toml:"repository"`
+	Branch     string `toml:"branch"`
+	// Context is the folder in the repository to build.
+	Context string `toml:"context"`
+}
+
+// Health is how a new container is checked before it takes traffic.
+type Health struct {
+	Path    string `toml:"path"`
+	Port    int    `toml:"port"`
+	Timeout string `toml:"timeout"`
+}
+
+// Database is a database Slipway runs and backs up.
+type Database struct {
+	Engine  string            `toml:"engine"`
+	Version string            `toml:"version"`
+	Backup  string            `toml:"backup"`
+	Keep    int               `toml:"keep"`
+	Env     map[string]string `toml:"env"`
+	Memory  string            `toml:"memory"`
+	CPUs    float64           `toml:"cpus"`
+	Node    string            `toml:"node"`
+}
+
+// Load reads a slipway.toml and checks it. Every problem is an error,
+// keys it does not know among them, so a typo is caught rather than
+// ignored.
+func Load(content []byte) (*File, error) {
+	if len(content) > MaxFileSize {
+		return nil, fmt.Errorf("the file is larger than %d bytes", MaxFileSize)
+	}
+	var f File
+	md, err := toml.Decode(string(content), &f)
+	if err != nil {
+		var perr toml.ParseError
+		if errors.As(err, &perr) {
+			return nil, fmt.Errorf("line %d: %s", perr.Position.Line, perr.Message)
+		}
+		return nil, err
+	}
+	if und := md.Undecoded(); len(und) > 0 {
+		keys := make([]string, 0, len(und))
+		for _, k := range und {
+			keys = append(keys, k.String())
+		}
+		return nil, fmt.Errorf("unknown key %s", strings.Join(keys, ", "))
+	}
+	var errs []error
+	bad := func(name, format string, args ...any) {
+		errs = append(errs, fmt.Errorf("%s: %s", name, fmt.Sprintf(format, args...)))
+	}
+	if f.Project != "" && !state.ValidProjectName(f.Project) {
+		bad("project", "%q must be lowercase letters, digits and dashes", f.Project)
+	}
+	if len(f.Services)+len(f.Databases) == 0 {
+		errs = append(errs, errors.New("the file has no services or databases"))
+	}
+	for _, name := range slices.Sorted(maps.Keys(f.Services)) {
+		s := f.Services[name]
+		label := "services." + name
+		if !state.ValidServiceName(name) {
+			bad(label, "service names are lowercase letters, digits and dashes, at most 32 characters")
+		}
+		if _, ok := f.Databases[name]; ok {
+			bad(label, "a database has the same name")
+		}
+		switch n := btoi(s.Image != "") + btoi(s.Build != "") + btoi(s.Git != nil); {
+		case n == 0:
+			bad(label, "give it an image, a folder to build, or a git repository")
+		case n > 1:
+			bad(label, "give it only one of image, build and git")
+		}
+		if s.Image != "" && (s.Dockerfile != "" || s.Builder != "") {
+			bad(label, "dockerfile and builder are for services that are built, not ones that run an image")
+		}
+		if s.Build != "" {
+			if _, err := Folder(s.Build); err != nil {
+				bad(label, "%v", err)
+			}
+		}
+		if s.Git != nil {
+			if _, err := (state.GitSource{Repository: s.Git.Repository, Branch: s.Git.Branch, Context: s.Git.Context}).Normalized(); err != nil {
+				bad(label, "git: %v", err)
+			}
+		}
+		if s.Builder != "" || s.Dockerfile != "" {
+			if _, err := (state.GitSource{Repository: state.UploadRepository, Dockerfile: s.Dockerfile, Builder: s.Builder}).Normalized(); err != nil {
+				bad(label, "%v", err)
+			}
+		}
+		for _, k := range s.Secrets {
+			if _, ok := s.Env[k]; ok {
+				bad(label, "%s is both a variable and a secret", k)
+			}
+		}
+		if _, err := domains(s.Domains); err != nil {
+			bad(label, "%v", err)
+		}
+		if _, err := ports(s.Ports); err != nil {
+			bad(label, "%v", err)
+		}
+		if _, err := volumes(s.Volumes); err != nil {
+			bad(label, "%v", err)
+		}
+		if _, err := ParseMemory(s.Memory); err != nil {
+			bad(label, "%v", err)
+		}
+		if s.CPUs < 0 {
+			bad(label, "cpus must be more than 0")
+		}
+		if s.Health != nil {
+			if _, err := health(s.Health); err != nil {
+				bad(label, "%v", err)
+			}
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(f.Databases)) {
+		d := f.Databases[name]
+		label := "databases." + name
+		if !state.ValidServiceName(name) {
+			bad(label, "database names are lowercase letters, digits and dashes, at most 32 characters")
+		}
+		if _, err := (state.Database{Engine: d.Engine, Version: d.Version, Backup: d.Backup, Keep: d.Keep}).Normalized(); err != nil {
+			bad(label, "%v", err)
+		}
+		if _, err := ParseMemory(d.Memory); err != nil {
+			bad(label, "%v", err)
+		}
+		if d.CPUs < 0 {
+			bad(label, "cpus must be more than 0")
+		}
+	}
+	if err := errors.Join(errs...); err != nil {
+		return nil, err
+	}
+	return &f, nil
+}
+
+// Builds returns the folder each service with build is built from,
+// relative to the file, for slip up to upload.
+func (f *File) Builds() map[string]string {
+	out := map[string]string{}
+	for name, s := range f.Services {
+		if s.Build != "" {
+			out[name], _ = Folder(s.Build)
+		}
+	}
+	return out
+}
+
+// Folder cleans a build folder: relative to the file, and inside its
+// folder. "." is the file's own folder.
+func Folder(p string) (string, error) {
+	clean := path.Clean(strings.ReplaceAll(p, `\`, "/"))
+	if path.IsAbs(clean) || clean == ".." || strings.HasPrefix(clean, "../") || strings.Contains(p, ":") {
+		return "", fmt.Errorf("build %q must be a folder inside the one slipway.toml is in", p)
+	}
+	return clean, nil
+}
+
+func btoi(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+func domains(in []string) ([]state.Domain, error) {
+	var out []state.Domain
+	for _, d := range in {
+		host, port, found := strings.Cut(d, ":")
+		dom := state.Domain{Host: strings.ToLower(strings.TrimSpace(host))}
+		if found {
+			n, err := strconv.Atoi(port)
+			if err != nil || n < 1 || n > 65535 {
+				return nil, fmt.Errorf("domain %q: the port after : must be a number from 1 to 65535", d)
+			}
+			dom.Port = n
+		}
+		if dom.Host == "" {
+			return nil, fmt.Errorf("domain %q has no host name", d)
+		}
+		out = append(out, dom)
+	}
+	return out, nil
+}
+
+var portRe = regexp.MustCompile(`^(?:([0-9.]+|\[[0-9a-fA-F:]+\]):)?([0-9]{1,5}):([0-9]{1,5})(?:/(tcp|udp))?$`)
+
+func ports(in []string) ([]portSpec, error) {
+	var out []portSpec
+	for _, p := range in {
+		m := portRe.FindStringSubmatch(strings.TrimSpace(p))
+		if m == nil {
+			return nil, fmt.Errorf("port %q must be host:container, such as 8080:80 or 53:53/udp", p)
+		}
+		host, _ := strconv.Atoi(m[2])
+		ctr, _ := strconv.Atoi(m[3])
+		if host < 1 || host > 65535 || ctr < 1 || ctr > 65535 {
+			return nil, fmt.Errorf("port %q: ports are from 1 to 65535", p)
+		}
+		out = append(out, portSpec{ip: strings.Trim(m[1], "[]"), host: host, container: ctr, protocol: m[4]})
+	}
+	return out, nil
+}
+
+type portSpec struct {
+	ip              string
+	host, container int
+	protocol        string
+}
+
+type volumeSpec struct {
+	name, path string
+	readOnly   bool
+}
+
+func volumes(in []string) ([]volumeSpec, error) {
+	var out []volumeSpec
+	for _, v := range in {
+		parts := strings.Split(v, ":")
+		if len(parts) == 3 && parts[2] == "ro" {
+			parts = parts[:2]
+			out = append(out, volumeSpec{readOnly: true})
+		} else {
+			out = append(out, volumeSpec{})
+		}
+		if len(parts) != 2 || !state.ValidServiceName(parts[0]) || !strings.HasPrefix(parts[1], "/") {
+			return nil, fmt.Errorf("volume %q must be name:/path, or name:/path:ro; names are lowercase letters, digits and dashes", v)
+		}
+		out[len(out)-1].name, out[len(out)-1].path = parts[0], parts[1]
+	}
+	return out, nil
+}
+
+var memoryRe = regexp.MustCompile(`(?i)^([0-9]+(?:\.[0-9]+)?)\s*([kmgt]?)(ib|i|b)?$`)
+
+// ParseMemory reads a size such as 512M or 1.5G, in 1024s as Docker
+// counts; "" is 0, no limit.
+func ParseMemory(s string) (int64, error) {
+	if strings.TrimSpace(s) == "" {
+		return 0, nil
+	}
+	m := memoryRe.FindStringSubmatch(strings.TrimSpace(s))
+	if m == nil {
+		return 0, fmt.Errorf("memory %q must be a size such as 512M or 2G", s)
+	}
+	n, _ := strconv.ParseFloat(m[1], 64)
+	shift := strings.Index("kmgt", strings.ToLower(m[2])) + 1
+	if m[2] == "" {
+		shift = 0
+	}
+	return int64(math.Round(n * float64(int64(1)<<(10*shift)))), nil
+}
+
+// FormatMemory writes a size as ParseMemory reads it.
+func FormatMemory(n int64) string {
+	for i, unit := range []string{"T", "G", "M", "K"} {
+		size := int64(1) << (10 * (4 - i))
+		if n >= size && n%size == 0 {
+			return strconv.FormatInt(n/size, 10) + unit
+		}
+	}
+	return strconv.FormatInt(n, 10)
+}
+
+func health(h *Health) (*healthSpec, error) {
+	out := &healthSpec{path: h.Path, port: h.Port}
+	if h.Path != "" && !strings.HasPrefix(h.Path, "/") {
+		return nil, fmt.Errorf("health path %q must start with /", h.Path)
+	}
+	if h.Port < 0 || h.Port > 65535 {
+		return nil, fmt.Errorf("health port %d is not from 1 to 65535", h.Port)
+	}
+	if h.Timeout != "" {
+		d, err := time.ParseDuration(h.Timeout)
+		if err != nil || d < time.Second || d%time.Second != 0 {
+			return nil, fmt.Errorf("health timeout %q must be whole seconds, such as 90s or 2m", h.Timeout)
+		}
+		out.timeout = int(d / time.Second)
+	}
+	return out, nil
+}
+
+type healthSpec struct {
+	path          string
+	port, timeout int
+}

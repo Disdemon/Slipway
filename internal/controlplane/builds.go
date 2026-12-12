@@ -71,6 +71,9 @@ func (cp *ControlPlane) prepareGit(ctx context.Context, project, env, name strin
 	case !errors.Is(err, state.ErrNotFound):
 		return "", err
 	}
+	if git.Uploaded() {
+		return cp.prepareUpload(existing, git, name, opts.Upload)
+	}
 	if !needsBuild(existing, git) {
 		return "", nil
 	}
@@ -88,6 +91,32 @@ func (cp *ControlPlane) prepareGit(ctx context.Context, project, env, name strin
 		}
 	}
 	return cp.resolve(ctx, git, token)
+}
+
+// prepareUpload is prepareGit for a service built from uploaded source: the
+// digest to build, if it is to build. Without a digest it builds the source
+// it last built, if it must build at all.
+func (cp *ControlPlane) prepareUpload(existing *state.Service, git state.GitSource, name, digest string) (string, error) {
+	wasUploaded := existing != nil && existing.Git != nil && existing.Git.Uploaded()
+	switch {
+	case digest == "" && !wasUploaded:
+		return "", invalidArg("%s is built from uploaded source: run slip up where its slipway.toml is", name)
+	case digest == "" && !needsBuild(existing, git):
+		return "", nil
+	case digest == "":
+		if digest = existing.Build.Commit; !state.ValidDigest(digest) {
+			return "", invalidArg("%s has no uploaded source to build: run slip up where its slipway.toml is", name)
+		}
+	case !state.ValidDigest(digest):
+		return "", invalidArg("upload %q is not the SHA-256 of an uploaded source", digest)
+	}
+	if !cp.sources.Has(digest) {
+		return "", invalidArg("the source %s was not uploaded, or is gone: run slip up again", digest[:12])
+	}
+	if wasUploaded && existing.Build.Commit == digest && !needsBuild(existing, git) {
+		return "", nil
+	}
+	return digest, nil
 }
 
 // queueBuild queues a build and tells the node and the commit.
@@ -120,6 +149,16 @@ func (cp *ControlPlane) Build(ctx context.Context, project, env, name, commit st
 	}
 	if svc.Git == nil {
 		return state.Build{}, invalidArg("%s is not built from git; give it a repository with slip run --git", svc.Label())
+	}
+	if svc.Git.Uploaded() {
+		// Built again from the source uploaded last.
+		if commit == "" {
+			commit = svc.Build.Commit
+		}
+		if !state.ValidDigest(commit) || !cp.sources.Has(commit) {
+			return state.Build{}, invalidArg("%s is built from uploaded source, and that source is gone: run slip up again", svc.Label())
+		}
+		return cp.queueBuild(ctx, svc, state.BuildRequest{Commit: commit, Trigger: state.TriggerManual})
 	}
 	if commit == "" {
 		token, err := cp.gitToken(ctx, svc.ID, *svc.Git)
