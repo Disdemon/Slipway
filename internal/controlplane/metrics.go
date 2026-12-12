@@ -120,7 +120,11 @@ func (cp *ControlPlane) ServiceMetrics(ctx context.Context, project, env, name, 
 	if err != nil {
 		return Metrics{}, err
 	}
-	pts, err := cp.store.WorkloadMetrics(ctx, svc.WorkloadName(), cp.now().Add(-r.Span), r.Step)
+	var names []string
+	for _, p := range svc.Placements() {
+		names = append(names, svc.AsReplica(p.Ordinal, p.NodeID).WorkloadName())
+	}
+	pts, err := cp.store.WorkloadMetrics(ctx, names, cp.now().Add(-r.Span), r.Step)
 	if err != nil {
 		return Metrics{}, err
 	}

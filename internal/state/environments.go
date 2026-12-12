@@ -379,12 +379,16 @@ func (s *PostgresStore) DeleteEnvironment(ctx context.Context, project, name str
 		if err := tx.QueryRow(ctx, "SELECT created_at FROM environments WHERE id = $1", e.id).Scan(&out.CreatedAt); err != nil {
 			return err
 		}
-		rows, err := tx.Query(ctx, "DELETE FROM services WHERE environment_id = $1 RETURNING coalesce(node_id, '')", e.id)
+		// Every replica's node, before the services go.
+		rows, err := tx.Query(ctx, "SELECT coalesce(node_id, '') FROM placements WHERE environment_id = $1", e.id)
 		if err != nil {
 			return err
 		}
 		nodes, err := pgx.CollectRows(rows, pgx.RowTo[string])
 		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, "DELETE FROM services WHERE environment_id = $1", e.id); err != nil {
 			return err
 		}
 		nodes = slices.DeleteFunc(nodes, func(n string) bool { return n == "" })

@@ -84,6 +84,17 @@ for 30 days (`slip cron runs`, `slip cron logs`). Failed, skipped and missed
 runs alert. `slip cron run --wait` runs a job now and exits with its code.
 See [ADR-033](docs/adr/0033-cron-jobs.md).
 
+Run a service on several servers with `slip scale web 3`, the Replicas
+setting, `replicas = 3` in slipway.toml or Compose's `deploy.replicas`.
+Each replica gets its own server while there are enough. Every server
+running one serves the service's domains and shares requests among all the
+replicas, so point the domains' DNS at each of them. Deploys reach the
+replicas one at a time, each passing its health check first; if one fails,
+they all roll back. A server that is offline for two minutes has its
+replicas started on the others, and they spread out again when it is back.
+A service with volumes, and a database, runs as one. See
+[ADR-034](docs/adr/0034-replicas.md).
+
 Add your team in Settings → Members or with `slip members add`. Each member is
 an Admin (runs servers, members and settings), a Developer (ships apps) or a
 Viewer (looks), and an Admin can limit a Developer or Viewer to some projects.

@@ -31,3 +31,20 @@ func TestPlan(t *testing.T) {
 		t.Fatalf("%s %d", q.CIDR(), q.MaxNodes())
 	}
 }
+
+func TestProxyAddress(t *testing.T) {
+	for subnet, want := range map[string]string{
+		"10.240.16.64/26":  "10.240.16.126",
+		"10.240.31.192/26": "10.240.31.254",
+		"10.0.0.0/24":      "10.0.0.254",
+	} {
+		if got, err := ProxyAddress(subnet); err != nil || got != want {
+			t.Errorf("ProxyAddress(%s) = %s, %v; want %s", subnet, got, err, want)
+		}
+	}
+	for _, bad := range []string{"nope", "fd00::/64", "10.0.0.1/32"} {
+		if _, err := ProxyAddress(bad); err == nil {
+			t.Errorf("ProxyAddress(%q) accepted", bad)
+		}
+	}
+}

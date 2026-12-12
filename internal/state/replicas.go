@@ -1,0 +1,391 @@
+package state
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strconv"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/Disdemon/Slipway/internal/workload"
+)
+
+// Replicas are copies of a stateless service on several servers. A
+// service's first replica is the service itself, placed at
+// services.node_id; the others are rows of service_replicas, and each runs
+// as its own workload, <workload>-r<n>. See docs/adr/0034-replicas.md.
+
+// MaxReplicas is the most replicas a service may have.
+const MaxReplicas = 20
+
+// ReplicaNode is where one replica of a service runs.
+type ReplicaNode struct {
+	Ordinal int `json:"ordinal"`
+	// NodeID is empty while the replica waits for a server.
+	NodeID string `json:"node_id,omitempty"`
+}
+
+// ReplicaWorkloadName is the workload the nth replica of a service whose
+// workload is base runs as.
+func ReplicaWorkloadName(base string, n int) string {
+	if n <= 1 {
+		return base
+	}
+	return base + "-r" + strconv.Itoa(n)
+}
+
+// Placements lists every replica of the service, its first included.
+func (s Service) Placements() []ReplicaNode {
+	first := s.NodeID
+	if s.copied {
+		first = s.firstNode
+	}
+	out := []ReplicaNode{{Ordinal: 1, NodeID: first}}
+	for _, r := range s.ReplicaNodes {
+		if r.Ordinal <= s.Replicas {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// AsReplica is the service as its nth replica, on a node. Its Placements
+// still say where every replica is.
+func (s Service) AsReplica(n int, nodeID string) Service {
+	if !s.copied {
+		s.firstNode, s.copied = s.NodeID, true
+	}
+	s.Replica = n
+	s.NodeID = nodeID
+	return s
+}
+
+// replicaPeersSQL selects, for the nodes in $1, the nodes that run
+// replicas of the replicated services on them.
+const replicaPeersSQL = `SELECT b.node_id FROM placements a
+	JOIN placements b ON b.service_id = a.service_id JOIN services s ON s.id = a.service_id
+	WHERE a.node_id = ANY($1) AND b.node_id IS NOT NULL AND s.replicas > 1`
+
+// ReplicaPeers returns the nodes that run replicas of the replicated
+// services on the given nodes, which hear of the same changes.
+func (s *PostgresStore) ReplicaPeers(ctx context.Context, ids []string) ([]string, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	rows, err := s.pool.Query(ctx, "SELECT DISTINCT node_id FROM ("+replicaPeersSQL+") p ORDER BY node_id", ids)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+// ScaleService implements Store.
+func (s *PostgresStore) ScaleService(ctx context.Context, project, env, name string, n int, now time.Time) (Service, Change, error) {
+	if n < 1 || n > MaxReplicas {
+		return Service{}, Change{}, kindError(ErrInvalid, fmt.Errorf("replicas must be 1 to %d", MaxReplicas))
+	}
+	env = environmentName(env)
+	var svc Service
+	var change Change
+	err := s.placementTx(ctx, func(tx pgx.Tx) error {
+		cur, err := s.getService(ctx, tx, project, env, name, true)
+		if err != nil {
+			return err
+		}
+		if n > 1 {
+			if err := replicable(cur); err != nil {
+				return kindError(ErrInvalid, err)
+			}
+		}
+		if n == cur.Replicas {
+			svc = cur
+			return nil
+		}
+		rows, err := tx.Query(ctx,
+			"DELETE FROM service_replicas WHERE service_id = $1 AND ordinal > $2 RETURNING coalesce(node_id, '')", cur.ID, n)
+		if err != nil {
+			return err
+		}
+		gone, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			return err
+		}
+		for _, id := range gone {
+			change.Nodes = appendNode(change.Nodes, id)
+		}
+		for k := cur.Replicas + 1; k <= n; k++ {
+			if k < 2 {
+				continue
+			}
+			workloadName := ReplicaWorkloadName(cur.AsReplica(1, "").WorkloadName(), k)
+			var taken bool
+			if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM placements WHERE workload = $1)", workloadName).Scan(&taken); err != nil {
+				return err
+			}
+			if taken {
+				return kindError(ErrConflict, fmt.Errorf("another service already runs as %s, the name of replica %d; rename one of them", workloadName, k))
+			}
+			if _, err := tx.Exec(ctx, "INSERT INTO service_replicas (service_id, ordinal) VALUES ($1, $2) ON CONFLICT DO NOTHING", cur.ID, k); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.Exec(ctx, "UPDATE services SET replicas = $2, updated_at = $3 WHERE id = $1", cur.ID, n, now); err != nil {
+			return err
+		}
+		cur.Replicas = n
+		nodes, err := s.placeReplicas(ctx, tx, cur, nil)
+		if err != nil {
+			return err
+		}
+		// The first replica's node routes to all of them.
+		change.Nodes = appendNode(change.Nodes, cur.NodeID)
+		for _, id := range nodes {
+			change.Nodes = appendNode(change.Nodes, id)
+		}
+		if svc, err = s.getService(ctx, tx, project, env, name, false); err != nil {
+			return err
+		}
+		return bumpNodes(ctx, tx, change.Nodes)
+	})
+	return svc, change, err
+}
+
+// replicable says why a service cannot have more than one replica.
+func replicable(svc Service) error {
+	switch {
+	case svc.Database != nil:
+		return fmt.Errorf("%s is a database, which runs as one container", svc.Label())
+	case len(svc.Spec.Volumes) > 0:
+		return fmt.Errorf("%s has volumes, which replicas cannot share; keep its data in a database or S3, and remove the volumes first", svc.Label())
+	}
+	return nil
+}
+
+// SpreadReplicas implements Store.
+func (s *PostgresStore) SpreadReplicas(ctx context.Context, avoid []string) (Change, []ReplicaMove, error) {
+	var change Change
+	var moves []ReplicaMove
+	err := s.placementTx(ctx, func(tx pgx.Tx) error {
+		services, err := s.listServices(ctx, tx, "s.replicas > 1")
+		if err != nil {
+			return err
+		}
+		for _, svc := range services {
+			if svc.NodeID != "" && slices.Contains(avoid, svc.NodeID) && svc.PinnedNode == "" {
+				id, placed, err := s.chooseNodeAvoiding(ctx, tx, svc, avoid)
+				if err == nil && placed && id != svc.NodeID {
+					if _, err := tx.Exec(ctx, "UPDATE services SET node_id = $2 WHERE id = $1", svc.ID, id); err != nil {
+						return err
+					}
+					moves = append(moves, ReplicaMove{Service: svc.Label(), Replica: 1, From: svc.NodeID, To: id})
+					change.Nodes = appendNode(appendNode(change.Nodes, svc.NodeID), id)
+					svc.NodeID = id
+				}
+			}
+			before := svc.Placements()
+			nodes, err := s.placeReplicas(ctx, tx, svc, avoid)
+			if err != nil {
+				return err
+			}
+			if len(nodes) == 0 {
+				continue
+			}
+			for _, id := range nodes {
+				change.Nodes = appendNode(change.Nodes, id)
+			}
+			after, err := s.getServiceByID(ctx, tx, svc.ID)
+			if err != nil {
+				return err
+			}
+			now := after.Placements()
+			for i, r := range before {
+				if i < len(now) && now[i].NodeID != r.NodeID {
+					moves = append(moves, ReplicaMove{Service: svc.Label(), Replica: r.Ordinal, From: r.NodeID, To: now[i].NodeID})
+				}
+			}
+		}
+		return bumpNodes(ctx, tx, change.Nodes)
+	})
+	return change, moves, err
+}
+
+// ReplicaMove is a replica SpreadReplicas moved. From or To is empty for
+// a replica that waited for a server, or now waits for one.
+type ReplicaMove struct {
+	Service string
+	Replica int
+	From    string
+	To      string
+}
+
+func (s *PostgresStore) getServiceByID(ctx context.Context, q querier, id string) (Service, error) {
+	return s.scanService(q.QueryRow(ctx, serviceSelect+" WHERE s.id = $1", id))
+}
+
+// placeReplicas places a service's replicas after its first, one to a node
+// where it can. A replica stays where it is unless its node is to be
+// avoided or can no longer run it, or the node also runs another replica of
+// the service while a node that runs none could take it. It returns the
+// nodes whose workloads changed.
+func (s *PostgresStore) placeReplicas(ctx context.Context, tx pgx.Tx, svc Service, avoid []string) ([]string, error) {
+	if svc.Replicas <= 1 {
+		return nil, nil
+	}
+	rows, err := tx.Query(ctx,
+		"SELECT ordinal, coalesce(node_id, '') FROM service_replicas WHERE service_id = $1 AND ordinal <= $2 ORDER BY ordinal",
+		svc.ID, svc.Replicas)
+	if err != nil {
+		return nil, err
+	}
+	reps, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (ReplicaNode, error) {
+		var r ReplicaNode
+		err := row.Scan(&r.Ordinal, &r.NodeID)
+		return r, err
+	})
+	if err != nil {
+		return nil, err
+	}
+	nodes, err := nodesByLoad(ctx, tx, svc.ID)
+	if err != nil {
+		return nil, err
+	}
+	builders := 0
+	for _, n := range nodes {
+		if n.builder {
+			builders++
+		}
+	}
+	usable := func(id string) bool {
+		return slices.ContainsFunc(nodes, func(n nodeRow) bool { return n.id == id }) &&
+			!slices.Contains(avoid, id) && (svc.PinnedNode == "" || id == svc.PinnedNode) &&
+			(svc.Git == nil || builders > 0)
+	}
+	count := map[string]int{} // the service's replicas on each node
+	if svc.NodeID != "" {
+		count[svc.NodeID]++
+	}
+	for _, r := range reps {
+		if r.NodeID != "" {
+			count[r.NodeID]++
+		}
+	}
+	var changed []string
+	for i := range reps {
+		r := &reps[i]
+		cur := r.NodeID
+		fits := func(id string) bool { return s.fits(ctx, tx, svc.AsReplica(r.Ordinal, id)) == nil }
+		if cur != "" {
+			keep := usable(cur) && fits(cur)
+			if keep && count[cur] > 1 {
+				for _, n := range nodes {
+					if count[n.id] == 0 && usable(n.id) && fits(n.id) {
+						keep = false
+						break
+					}
+				}
+			}
+			if keep {
+				continue
+			}
+			count[cur]--
+		}
+		// The nodes that run fewest of its replicas first, then by load.
+		candidates := slices.Clone(nodes)
+		slices.SortStableFunc(candidates, func(a, b nodeRow) int { return count[a.id] - count[b.id] })
+		next := ""
+		for _, n := range candidates {
+			if usable(n.id) && fits(n.id) {
+				next = n.id
+				break
+			}
+		}
+		if next != "" {
+			count[next]++
+		}
+		if next == cur {
+			continue
+		}
+		r.NodeID = next
+		if _, err := tx.Exec(ctx, "UPDATE service_replicas SET node_id = nullif($3, '') WHERE service_id = $1 AND ordinal = $2",
+			svc.ID, r.Ordinal, next); err != nil {
+			return nil, err
+		}
+		changed = appendNode(appendNode(changed, cur), next)
+	}
+	return changed, nil
+}
+
+// nodesOf returns the nodes of placed replicas.
+func nodesOf(reps []ReplicaNode) []string {
+	var out []string
+	for _, r := range reps {
+		if r.NodeID != "" {
+			out = append(out, r.NodeID)
+		}
+	}
+	return out
+}
+
+// nodeRow is a node in placement order.
+type nodeRow struct {
+	id      string
+	builder bool
+}
+
+// nodesByLoad returns the nodes, those running the fewest workloads apart
+// from the given service's first, oldest first among equals.
+func nodesByLoad(ctx context.Context, tx pgx.Tx, serviceID string) ([]nodeRow, error) {
+	rows, err := tx.Query(ctx,
+		`SELECT n.id, n.builder FROM nodes n LEFT JOIN placements pl ON pl.node_id = n.id AND pl.service_id <> $1
+		 GROUP BY n.id, n.enrolled_at ORDER BY count(pl.service_id), n.enrolled_at, n.id`, serviceID)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (nodeRow, error) {
+		var n nodeRow
+		err := row.Scan(&n.id, &n.builder)
+		return n, err
+	})
+}
+
+// fits checks that a node can run a replica of a service, svc as that
+// replica on that node, beside everything else placed there.
+func (s *PostgresStore) fits(ctx context.Context, q querier, svc Service) error {
+	placed, err := s.placedOn(ctx, q, svc.NodeID)
+	if err != nil {
+		return err
+	}
+	ordinal := max(svc.Replica, 1)
+	set := []workload.Spec{checkWorkload(svc)}
+	for _, p := range placed {
+		if p.ID == svc.ID && max(p.Replica, 1) == ordinal {
+			continue
+		}
+		set = append(set, checkWorkload(p))
+	}
+	return workload.ValidateSet(set)
+}
+
+// placedOn returns the services placed on a node, with a copy of each for
+// every other replica of it there.
+func (s *PostgresStore) placedOn(ctx context.Context, q querier, nodeID string) ([]Service, error) {
+	out, err := s.listServices(ctx, q, "s.node_id = $1", nodeID)
+	if err != nil {
+		return nil, err
+	}
+	replicated, err := s.listServices(ctx, q,
+		"s.id IN (SELECT service_id FROM service_replicas WHERE node_id = $1)", nodeID)
+	if err != nil {
+		return nil, err
+	}
+	for _, svc := range replicated {
+		for _, r := range svc.Placements()[1:] {
+			if r.NodeID == nodeID {
+				out = append(out, svc.AsReplica(r.Ordinal, nodeID))
+			}
+		}
+	}
+	return out, nil
+}

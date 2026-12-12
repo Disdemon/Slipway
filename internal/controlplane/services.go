@@ -153,6 +153,7 @@ func desiredState(node state.Node, services []state.Service, builds []state.Buil
 			})
 		}
 	}
+	routed := map[string][]*agentv1.Route{} // by service ID
 	for _, svc := range services {
 		if svc.Spec.Image == "" {
 			continue // built from git, before its first build
@@ -162,8 +163,19 @@ func desiredState(node state.Node, services []state.Service, builds []state.Buil
 		pw.Deploy = uint64(svc.Deploy.Number)
 		pw.DiscardVolumes = svc.Preview
 		doc.Workloads = append(doc.Workloads, pw)
+		// Another replica of a service already routed here serves its
+		// domains too.
+		if routes, ok := routed[svc.ID]; ok {
+			for _, r := range routes {
+				r.LocalWorkloads = append(r.LocalWorkloads, w.Name)
+			}
+			continue
+		}
+		routed[svc.ID] = []*agentv1.Route{}
 		for _, d := range svc.Domains {
-			doc.Routes = append(doc.Routes, &agentv1.Route{Domain: d.Host, Workload: w.Name, Port: uint32(d.Port)})
+			r := &agentv1.Route{Domain: d.Host, Workload: w.Name, Port: uint32(d.Port)}
+			doc.Routes = append(doc.Routes, r)
+			routed[svc.ID] = append(routed[svc.ID], r)
 		}
 	}
 	return doc
@@ -276,8 +288,10 @@ func (cp *ControlPlane) DeleteEnvironment(ctx context.Context, project, name, re
 type ServiceView struct {
 	state.Service
 	// Status is nil while the service is unplaced or its node has not
-	// reported it yet.
+	// reported it yet. With replicas, it is the first replica's.
 	Status *WorkloadStatus `json:"status,omitempty"`
+	// ReplicaStatus lists every replica of a service with more than one.
+	ReplicaStatus []ReplicaStatus `json:"replica_status,omitempty"`
 }
 
 // WorkloadStatus is what a node reported about one workload.
@@ -370,6 +384,9 @@ func (cp *ControlPlane) ListServices(ctx context.Context, project, env string) (
 
 func (cp *ControlPlane) view(svc state.Service, reported map[string]*agentv1.WorkloadStatus) ServiceView {
 	v := ServiceView{Service: svc}
+	if svc.Replicas > 1 {
+		v.ReplicaStatus = cp.replicaStatuses(svc)
+	}
 	if svc.NodeID == "" {
 		return v
 	}

@@ -185,6 +185,13 @@ type NetworkingConfig struct {
 type EndpointSettings struct {
 	// Aliases are extra DNS names for the container on the network.
 	Aliases []string `json:"Aliases,omitempty"`
+	// IPAMConfig, if set, fixes the container's address on the network.
+	IPAMConfig *EndpointIPAM `json:"IPAMConfig,omitempty"`
+}
+
+// EndpointIPAM is a fixed address on a network.
+type EndpointIPAM struct {
+	IPv4Address string `json:"IPv4Address,omitempty"`
 }
 
 // HostConfig is the host side of a container's configuration.
@@ -252,6 +259,7 @@ type ContainerDetails struct {
 		Restarting bool   `json:"Restarting"`
 		ExitCode   int    `json:"ExitCode"`
 		Error      string `json:"Error"`
+		Pid        int    `json:"Pid"`
 	} `json:"State"`
 	RestartCount    int `json:"RestartCount"`
 	NetworkSettings struct {
@@ -430,6 +438,16 @@ func (c *Client) ConnectNetwork(ctx context.Context, network, containerID string
 	body := map[string]any{"Container": containerID, "EndpointConfig": EndpointSettings{Aliases: aliases}}
 	if err := c.do(ctx, http.MethodPost, "/networks/"+url.PathEscape(network)+"/connect", nil, body, nil); err != nil {
 		return fmt.Errorf("connect %s to network %s: %w", short(containerID), network, err)
+	}
+	return nil
+}
+
+// ConnectNetworkAt attaches a container to a network at a fixed IPv4
+// address.
+func (c *Client) ConnectNetworkAt(ctx context.Context, network, containerID, ipv4 string) error {
+	body := map[string]any{"Container": containerID, "EndpointConfig": EndpointSettings{IPAMConfig: &EndpointIPAM{IPv4Address: ipv4}}}
+	if err := c.do(ctx, http.MethodPost, "/networks/"+url.PathEscape(network)+"/connect", nil, body, nil); err != nil {
+		return fmt.Errorf("connect %s to network %s at %s: %w", short(containerID), network, ipv4, err)
 	}
 	return nil
 }

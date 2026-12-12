@@ -39,6 +39,7 @@ later record supersedes an earlier one instead.
 | [031](0031-teams-and-roles.md) | Teams and roles | Accepted |
 | [032](0032-container-shell.md) | Container shell | Accepted |
 | [033](0033-cron-jobs.md) | Cron jobs | Accepted |
+| [034](0034-replicas.md) | Replicas | Accepted |
 
 ## Template
 

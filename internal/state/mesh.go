@@ -141,7 +141,7 @@ func (s *PostgresStore) NodeMesh(ctx context.Context, id string) (MeshView, []st
 		}
 
 		// Allocate and free slots.
-		rows, err := tx.Query(ctx, "SELECT DISTINCT environment_id FROM services WHERE node_id = $1", id)
+		rows, err := tx.Query(ctx, "SELECT DISTINCT environment_id FROM placements WHERE node_id = $1", id)
 		if err != nil {
 			return err
 		}
@@ -194,7 +194,7 @@ func (s *PostgresStore) NodeMesh(ctx context.Context, id string) (MeshView, []st
 		}
 		if len(changed) > 0 {
 			rows, err := tx.Query(ctx,
-				"SELECT DISTINCT node_id FROM services WHERE environment_id = ANY($1) AND node_id IS NOT NULL AND node_id <> $2",
+				"SELECT DISTINCT node_id FROM placements WHERE environment_id = ANY($1) AND node_id IS NOT NULL AND node_id <> $2",
 				changed, id)
 			if err != nil {
 				return err
@@ -243,8 +243,8 @@ func (s *PostgresStore) NodeMesh(ctx context.Context, id string) (MeshView, []st
 			return err
 		}
 		rows, err = tx.Query(ctx,
-			`SELECT environment_id, name, workload, node_id FROM services
-			 WHERE environment_id = ANY($1) AND node_id IS NOT NULL AND node_id <> $2 ORDER BY name`, ids, id)
+			`SELECT environment_id, name, workload, node_id FROM placements
+			 WHERE environment_id = ANY($1) AND node_id IS NOT NULL AND node_id <> $2 ORDER BY name, ordinal`, ids, id)
 		if err != nil {
 			return err
 		}
@@ -275,7 +275,7 @@ func (s *PostgresStore) NodeMesh(ctx context.Context, id string) (MeshView, []st
 // environment that also has services on the node.
 func (s *PostgresStore) MeshNeighbours(ctx context.Context, id string) ([]string, error) {
 	rows, err := s.pool.Query(ctx,
-		`SELECT DISTINCT b.node_id FROM services a JOIN services b ON b.environment_id = a.environment_id
+		`SELECT DISTINCT b.node_id FROM placements a JOIN placements b ON b.environment_id = a.environment_id
 		 WHERE a.node_id = $1 AND b.node_id IS NOT NULL AND b.node_id <> $1 ORDER BY b.node_id`, id)
 	if err != nil {
 		return nil, err

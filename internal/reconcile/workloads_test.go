@@ -152,6 +152,18 @@ func (f *fakeRuntime) EnsureMeshNetwork(_ context.Context, spec docker.NetworkSp
 	return nil
 }
 
+func (f *fakeRuntime) ConnectNetworkAt(_ context.Context, network, id, ipv4 string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.record("connect %s %s at %s", id, network, ipv4)
+	c := f.containers[id]
+	if c.NetworkSettings.Networks == nil {
+		c.NetworkSettings.Networks = map[string]json.RawMessage{}
+	}
+	c.NetworkSettings.Networks[network] = json.RawMessage(`{"IPAddress":"` + ipv4 + `"}`)
+	return nil
+}
+
 func (f *fakeRuntime) ConnectNetwork(_ context.Context, network, id string, aliases []string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -262,11 +274,17 @@ func (f *fakeRuntime) InspectContainer(_ context.Context, id string) (docker.Con
 			IPAddress string `json:"IPAddress"`
 		}{ip}
 	}
-	for n := range c.NetworkSettings.Networks {
+	for n, raw := range c.NetworkSettings.Networks {
+		at := ip
+		var fixed struct{ IPAddress string }
+		if len(raw) > 0 && json.Unmarshal(raw, &fixed) == nil && fixed.IPAddress != "" {
+			at = fixed.IPAddress
+		}
 		d.NetworkSettings.Networks[n] = struct {
 			IPAddress string `json:"IPAddress"`
-		}{ip}
+		}{at}
 	}
+	d.State.Pid = 4000
 	return d, nil
 }
 
@@ -703,5 +721,44 @@ func TestJobConfig(t *testing.T) {
 	}
 	if _, err := h.w.JobConfig(context.Background(), "shop-gone"); err == nil {
 		t.Error("a workload that is not desired")
+	}
+}
+
+func TestHeldReplicaKeepsItsOldContainer(t *testing.T) {
+	h := newHarness()
+	h.rt.images["nginx:1.26"], h.rt.images["nginx:1.27"] = true, true
+	h.set(1, web("nginx:1.26"))
+	_ = h.pass(t)
+	h.rt.takeCalls()
+
+	// Its turn in the deploy has not come.
+	h.set(2, web("nginx:1.27"))
+	h.desired.Hold = map[string]bool{"web": true}
+	if err := h.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	assertCalls(t, h.rt.takeCalls())
+	if st := h.status.GetWorkloads()[0]; st.GetContainerId() != "c01" || !strings.Contains(st.GetMessage(), "waiting") {
+		t.Fatalf("held status = %v", st)
+	}
+
+	// Its turn.
+	h.desired.Hold = nil
+	if err := h.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	hash := web("nginx:1.27").Hash()
+	assertCalls(t, h.rt.takeCalls(), "create c02 slipway-web-"+hash[:8], "start c02", "stop c01", "remove c01")
+}
+
+func TestHeldReplicaWithNothingRunningStarts(t *testing.T) {
+	h := newHarness()
+	h.set(1, web("nginx"))
+	h.desired.Hold = map[string]bool{"web": true}
+	if err := h.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	if st := h.status.GetWorkloads()[0]; st.GetState() != agentv1.WorkloadState_WORKLOAD_STATE_RUNNING {
+		t.Fatalf("a new replica waited: %v", st)
 	}
 }

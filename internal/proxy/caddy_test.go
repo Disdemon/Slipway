@@ -146,3 +146,52 @@ func TestAdminLoad(t *testing.T) {
 		t.Fatal("a refused configuration was not reported")
 	}
 }
+
+func TestConfigReplicatedRoute(t *testing.T) {
+	raw, err := Config([]Route{
+		{Domain: "web.example.com", Upstream: "10.240.0.5:80", More: []string{"10.240.16.7:80"}, ACMEPeers: []string{"10.240.16.126"}},
+		{Domain: "one.example.com", Upstream: "default-one:80"},
+	}, Options{AdminSocket: "/s", ACMEEmail: "ops@example.com"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := decode(t, raw)
+	routes := path(t, cfg, "apps", "http", "servers", "slipway", "routes").([]any)
+	web := path(t, routes[1], "handle", 0)
+	if got := path(t, web, "upstreams", 1, "dial"); got != "10.240.16.7:80" {
+		t.Fatalf("second upstream = %v", got)
+	}
+	if got := path(t, web, "load_balancing", "selection_policy", "policy"); got != "round_robin" {
+		t.Fatalf("policy = %v", got)
+	}
+	if _, ok := path(t, routes[0], "handle", 0).(map[string]any)["load_balancing"]; ok {
+		t.Fatal("a single upstream is balanced")
+	}
+
+	http := path(t, cfg, "apps", "http", "servers", "slipway-http", "routes").([]any)
+	if len(http) != 2 {
+		t.Fatalf(":80 routes = %v", http)
+	}
+	// A relayed challenge we cannot answer stops; others go to the peer.
+	if got := path(t, http[0], "handle", 0, "status_code"); got != float64(404) {
+		t.Fatalf("relayed challenge = %v", got)
+	}
+	relay := path(t, http[1], "handle", 0)
+	if got := path(t, relay, "upstreams", 0, "dial"); got != "10.240.16.126:80" {
+		t.Fatalf("peer = %v", got)
+	}
+	if got := path(t, relay, "handle_response", 0, "routes", 0, "handle", 0, "status_code"); got != float64(404) {
+		t.Fatalf("after the last peer = %v", got)
+	}
+
+	policies := path(t, cfg, "apps", "tls", "automation", "policies").([]any)
+	if len(policies) != 2 || path(t, policies[1], "subjects", 0) != "web.example.com" {
+		t.Fatalf("policies = %v", policies)
+	}
+	if got := path(t, policies[1], "issuers", 0, "challenges", "tls-alpn", "disabled"); got != true {
+		t.Fatalf("tls-alpn = %v", got)
+	}
+	if _, ok := path(t, policies[0], "issuers", 0).(map[string]any)["challenges"]; ok {
+		t.Fatal("a single-server name lost TLS-ALPN")
+	}
+}

@@ -260,6 +260,7 @@ func (s *agentService) WatchDesiredState(req *agentv1.WatchDesiredStateRequest, 
 		}
 		if node.Generation > known {
 			doc := desiredState(node, services, builds, backups, cp.acmeEmail)
+			cp.replicaState(doc, services)
 			doc.CronRuns = cronRunJobs(crons)
 			if err := cp.meshState(ctx, doc, services); err != nil {
 				cp.log.Error("mesh state", "node_id", nodeID, "err", err)
@@ -359,7 +360,7 @@ func (s *agentService) ReportStatus(ctx context.Context, req *agentv1.ReportStat
 	if !proto.Equal(prunedBefore, req.GetLastPrune()) {
 		s.cp.emitNode(EventNode, nodeID)
 	}
-	s.cp.settleDeploys(ctx, nodeID, req)
+	s.cp.settleDeploys(ctx, nodeID, changed)
 	return &agentv1.ReportStatusResponse{}, nil
 }
 

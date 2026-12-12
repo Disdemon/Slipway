@@ -123,6 +123,8 @@ func (cp *ControlPlane) Run(ctx context.Context) {
 			cp.log.Error("start cron runs", "err", err)
 		}
 	}
+	replicas := time.NewTicker(ReplicaInterval)
+	defer replicas.Stop()
 	alerts := time.NewTicker(AlertInterval)
 	defer alerts.Stop()
 	checkAlerts := func() {
@@ -154,6 +156,8 @@ func (cp *ControlPlane) Run(ctx context.Context) {
 			sweepBackups()
 		case <-crons.C:
 			sweepCron()
+		case <-replicas.C:
+			cp.sweepReplicas(ctx)
 		case <-alerts.C:
 			checkAlerts()
 		case <-cp.alertNow:

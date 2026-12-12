@@ -79,8 +79,20 @@ type Service struct {
 	Spec workload.Spec `json:"spec"`
 	// PinnedNode is the node the operator chose, or empty.
 	PinnedNode string `json:"pinned_node,omitempty"`
-	// NodeID is where the service is placed, or empty while unplaced.
+	// NodeID is where the service, its first replica, is placed, or empty
+	// while unplaced.
 	NodeID string `json:"node_id,omitempty"`
+	// Replicas is how many copies of the service run, 1 to MaxReplicas.
+	// See docs/adr/0034-replicas.md.
+	Replicas int `json:"replicas"`
+	// ReplicaNodes places the replicas after the first, by ordinal.
+	ReplicaNodes []ReplicaNode `json:"replica_nodes,omitempty"`
+	// Replica, above 1, makes this the service's copy for that replica: it
+	// runs as its own workload. NodeServices returns such copies.
+	Replica int `json:"-"`
+	// firstNode is the first replica's node, for a copy made by AsReplica.
+	firstNode string
+	copied    bool
 	// Domains route HTTPS traffic to the service, sorted by host.
 	Domains []Domain `json:"domains"`
 	// Deploy is the service's latest deploy.
@@ -118,7 +130,7 @@ type Service struct {
 // <project>-<service> in production, <project>-<environment>-<service>
 // elsewhere.
 func (s Service) WorkloadName() string {
-	return environmentPrefix(s.Project, s.Environment) + "-" + s.Name
+	return ReplicaWorkloadName(environmentPrefix(s.Project, s.Environment)+"-"+s.Name, s.Replica)
 }
 
 // Workload is the spec the node runs: named after the project, environment
@@ -406,7 +418,9 @@ type Store interface {
 	// NodeMetrics and WorkloadMetrics return points from a time on, one a
 	// step.
 	NodeMetrics(ctx context.Context, nodeID string, from time.Time, step time.Duration) ([]MetricPoint, error)
-	WorkloadMetrics(ctx context.Context, workload string, from time.Time, step time.Duration) ([]MetricPoint, error)
+	// WorkloadMetrics sums the workloads' resource use: a service's
+	// replicas.
+	WorkloadMetrics(ctx context.Context, workloads []string, from time.Time, step time.Duration) ([]MetricPoint, error)
 	// RecentNodeSamples returns each node's newest sample since a time.
 	RecentNodeSamples(ctx context.Context, since time.Time) (map[string]NodeSample, error)
 	// RecentWorkloadSamples returns every workload sample since a time, by
@@ -494,6 +508,17 @@ type Store interface {
 	PruneCronRuns(ctx context.Context, before time.Time) (int64, error)
 	// CronAlerts returns the jobs whose newest finished run went wrong.
 	CronAlerts(ctx context.Context) ([]CronAlert, error)
+
+	// ScaleService sets how many replicas a service runs and places them.
+	// A database or a service with volumes keeps one. See
+	// docs/adr/0034-replicas.md.
+	ScaleService(ctx context.Context, project, env, name string, replicas int, now time.Time) (Service, Change, error)
+	// SpreadReplicas moves replicas off the avoided nodes, and spreads
+	// replicas that share a node onto nodes that run none of them.
+	SpreadReplicas(ctx context.Context, avoid []string) (Change, []ReplicaMove, error)
+	// ReplicaPeers returns the nodes that run replicas of the replicated
+	// services on the given nodes.
+	ReplicaPeers(ctx context.Context, nodes []string) ([]string, error)
 
 	// BackupStorage returns where backups go, or ErrNotFound.
 	BackupStorage(ctx context.Context) (BackupStorage, error)

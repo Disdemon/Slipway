@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -18,6 +19,7 @@ import (
 	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
 	"github.com/Disdemon/Slipway/internal/docker"
 	"github.com/Disdemon/Slipway/internal/fileutil"
+	"github.com/Disdemon/Slipway/internal/mesh"
 	"github.com/Disdemon/Slipway/internal/proxy"
 	"github.com/Disdemon/Slipway/internal/workload"
 )
@@ -85,6 +87,10 @@ type Proxy struct {
 	PullTimeout time.Duration
 	// LoadTimeout bounds waiting for a new proxy's admin socket.
 	LoadTimeout time.Duration
+	// SetRoutes, if set, makes the routes in the proxy's network namespace
+	// (the process pid's) match: so it reaches the replicas on other
+	// nodes. NetnsRoutes by default, which needs Linux.
+	SetRoutes func(ctx context.Context, pid int, routes []NetRoute) error
 
 	loaded     []byte // the configuration Caddy last accepted
 	loadedInto string // the container it was loaded into
@@ -153,15 +159,24 @@ func (p *Proxy) reconcile(ctx context.Context, desired Desired) (*agentv1.ProxyS
 		if p.Dashboard != nil && strings.EqualFold(r.GetDomain(), p.Dashboard.Domain) {
 			continue
 		}
-		host := r.GetWorkload()
-		if p.Serving != nil {
-			// Only a container that passed its health check gets traffic.
-			// Until one has, the domain answers 404.
-			if host = p.Serving(r.GetWorkload()); host == "" {
-				continue
+		var ups []string
+		for _, name := range append([]string{r.GetWorkload()}, r.GetLocalWorkloads()...) {
+			host := name
+			if p.Serving != nil {
+				// Only a container that passed its health check gets
+				// traffic.
+				host = p.Serving(name)
+			}
+			if host != "" {
+				ups = append(ups, proxy.Upstream(host, r.GetPort()))
 			}
 		}
-		routes = append(routes, proxy.Route{Domain: r.GetDomain(), Upstream: proxy.Upstream(host, r.GetPort())})
+		// Replicas on other nodes, over the mesh.
+		ups = append(ups, r.GetRemoteUpstreams()...)
+		if len(ups) == 0 {
+			continue // the domain answers 404 until a replica serves
+		}
+		routes = append(routes, proxy.Route{Domain: r.GetDomain(), Upstream: ups[0], More: ups[1:], ACMEPeers: r.GetAcmePeers()})
 	}
 	config, err := proxy.Config(routes, proxy.Options{
 		AdminSocket: proxyMount + "/admin.sock",
@@ -194,6 +209,9 @@ func (p *Proxy) reconcile(ctx context.Context, desired Desired) (*agentv1.ProxyS
 		return nil, err
 	}
 	if err := p.joinMeshNetworks(ctx, id, desired.Mesh); err != nil {
+		return nil, err
+	}
+	if err := p.routeMesh(ctx, id, desired.Mesh); err != nil {
 		return nil, err
 	}
 
@@ -359,8 +377,28 @@ func (p *Proxy) joinMeshNetworks(ctx context.Context, id string, m *agentv1.Mesh
 	wanted := map[string]bool{}
 	for _, n := range m.GetNetworks() {
 		wanted[n.GetName()] = true
-		if _, ok := d.NetworkSettings.Networks[n.GetName()]; ok {
+		// A fixed address, so the proxies on other nodes can pass on ACME
+		// challenges for the domains they share with this one.
+		at, err := mesh.ProxyAddress(n.GetSubnet())
+		if err != nil {
+			at = ""
+		}
+		cur, ok := d.NetworkSettings.Networks[n.GetName()]
+		if ok && (at == "" || cur.IPAddress == at) {
 			continue
+		}
+		if ok {
+			if err := p.Runtime.DisconnectNetwork(ctx, n.GetName(), id); err != nil {
+				return err
+			}
+		}
+		if at != "" {
+			err = p.Runtime.ConnectNetworkAt(ctx, n.GetName(), id, at)
+			if err == nil {
+				p.Log.Info("edge proxy joined network", "network", n.GetName(), "address", at)
+				continue
+			}
+			p.Log.Warn("edge proxy could not take its address on a network", "network", n.GetName(), "address", at, "err", err)
 		}
 		if err := p.Runtime.ConnectNetwork(ctx, n.GetName(), id, nil); err != nil {
 			return err
@@ -374,6 +412,51 @@ func (p *Proxy) joinMeshNetworks(ctx context.Context, id string, m *agentv1.Mesh
 			}
 			p.Log.Info("edge proxy left network", "network", name)
 		}
+	}
+	return nil
+}
+
+// NetRoute sends traffic for Dest, a subnet, through Via.
+type NetRoute struct {
+	Dest string
+	Via  string
+}
+
+// routeMesh routes, inside the proxy's network namespace, each
+// environment's subnets on other nodes through that environment's network
+// on this node, so the proxy reaches replicas there over the mesh with its
+// own address on the environment's network: the mesh firewall lets that
+// through. See docs/adr/0034-replicas.md.
+func (p *Proxy) routeMesh(ctx context.Context, id string, m *agentv1.Mesh) error {
+	var routes []NetRoute
+	for _, n := range m.GetNetworks() {
+		prefix, err := netip.ParsePrefix(n.GetSubnet())
+		if err != nil {
+			continue
+		}
+		gw := prefix.Masked().Addr().Next().String() // Docker's gateway: see docker.EnsureMeshNetwork
+		for _, peer := range n.GetPeerSubnets() {
+			routes = append(routes, NetRoute{Dest: peer, Via: gw})
+		}
+	}
+	if len(routes) == 0 {
+		return nil
+	}
+	set := p.SetRoutes
+	if set == nil {
+		set = NetnsRoutes
+	}
+	d, err := p.Runtime.InspectContainer(ctx, id)
+	if err != nil {
+		return fmt.Errorf("inspect proxy: %w", err)
+	}
+	if d.State.Pid == 0 {
+		return nil // not running; the next pass routes it
+	}
+	if err := set(ctx, d.State.Pid, routes); err != nil {
+		// Without these routes only replicas on other nodes go
+		// unreached: the proxy still serves the rest.
+		p.Log.Warn("edge proxy: route to other nodes' replicas", "err", err)
 	}
 	return nil
 }

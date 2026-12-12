@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/netip"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -40,9 +41,11 @@ type DNS struct {
 }
 
 type dnsNetwork struct {
-	subnet  netip.Prefix
-	domain  string
-	records map[string]netip.Addr
+	subnet netip.Prefix
+	domain string
+	// records has every address of a name: a service with replicas has
+	// one for each.
+	records map[string][]netip.Addr
 }
 
 // Update takes the names to answer from a node's mesh.
@@ -53,10 +56,13 @@ func (d *DNS) Update(m *agentv1.Mesh) {
 		if err != nil {
 			continue
 		}
-		dn := dnsNetwork{subnet: p, domain: strings.ToLower(n.GetDomain()), records: map[string]netip.Addr{}}
+		dn := dnsNetwork{subnet: p, domain: strings.ToLower(n.GetDomain()), records: map[string][]netip.Addr{}}
 		for _, r := range n.GetRecords() {
 			if a, err := netip.ParseAddr(r.GetAddress()); err == nil {
-				dn.records[strings.ToLower(r.GetName())] = a
+				name := strings.ToLower(r.GetName())
+				if !slices.Contains(dn.records[name], a) {
+					dn.records[name] = append(dn.records[name], a)
+				}
 			}
 		}
 		nets = append(nets, dn)
@@ -204,7 +210,7 @@ func (d *DNS) answer(query []byte, from netip.Addr) (resp []byte, forward bool) 
 		return reply(query, dnsmessage.RCodeRefused, nil), false
 	}
 	name := strings.TrimSuffix(strings.ToLower(q.Name.String()), ".")
-	var addr netip.Addr
+	var addrs []netip.Addr
 	switch {
 	case !strings.Contains(name, "."):
 		// A bare service name. Docker gives containers ndots:0, and musl
@@ -213,25 +219,25 @@ func (d *DNS) answer(query []byte, from netip.Addr) (resp []byte, forward bool) 
 		if !found {
 			return nil, true
 		}
-		addr = a
+		addrs = a
 	case name == "internal" || strings.HasSuffix(name, ".internal"):
 		label, ok := strings.CutSuffix(name, "."+nw.domain)
 		a, found := nw.records[label]
 		if !ok || strings.Contains(label, ".") || !found {
 			return reply(query, dnsmessage.RCodeNameError, nil), false
 		}
-		addr = a
+		addrs = a
 	default:
 		return nil, true
 	}
 	if q.Type != dnsmessage.TypeA && q.Type != dnsmessage.TypeALL {
 		return reply(query, dnsmessage.RCodeSuccess, nil), false // the name exists, without that type
 	}
-	return reply(query, dnsmessage.RCodeSuccess, &addr), false
+	return reply(query, dnsmessage.RCodeSuccess, addrs), false
 }
 
-// reply builds the response to query, with an A record if addr is set.
-func reply(query []byte, rcode dnsmessage.RCode, addr *netip.Addr) []byte {
+// reply builds the response to query, with an A record for each address.
+func reply(query []byte, rcode dnsmessage.RCode, addrs []netip.Addr) []byte {
 	var p dnsmessage.Parser
 	h, err := p.Start(query)
 	if err != nil {
@@ -247,13 +253,15 @@ func reply(query []byte, rcode dnsmessage.RCode, addr *netip.Addr) []byte {
 		if b.StartQuestions() != nil || b.Question(q) != nil {
 			return nil
 		}
-		if addr != nil {
+		if len(addrs) > 0 {
 			if b.StartAnswers() != nil {
 				return nil
 			}
-			if b.AResource(dnsmessage.ResourceHeader{Name: q.Name, Class: dnsmessage.ClassINET, TTL: recordTTL},
-				dnsmessage.AResource{A: addr.As4()}) != nil {
-				return nil
+			for _, addr := range addrs {
+				if b.AResource(dnsmessage.ResourceHeader{Name: q.Name, Class: dnsmessage.ClassINET, TTL: recordTTL},
+					dnsmessage.AResource{A: addr.As4()}) != nil {
+					return nil
+				}
 			}
 		}
 	}

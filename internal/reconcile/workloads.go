@@ -56,6 +56,7 @@ type Runtime interface {
 	RemoveVolume(ctx context.Context, name string) error
 	EnsureNetwork(ctx context.Context, name string, labels map[string]string) error
 	ConnectNetwork(ctx context.Context, network, containerID string, aliases []string) error
+	ConnectNetworkAt(ctx context.Context, network, containerID, ipv4 string) error
 	EnsureMeshNetwork(ctx context.Context, spec docker.NetworkSpec) error
 	DisconnectNetwork(ctx context.Context, network, containerID string) error
 	InspectContainer(ctx context.Context, id string) (docker.ContainerDetails, error)
@@ -86,6 +87,10 @@ type Desired struct {
 	// Sources gives, for workloads whose image Slipway built on another
 	// server, the registry to pull it from, by workload name.
 	Sources map[string]string
+	// Hold names the workloads that keep a running container of an older
+	// spec for now: replicas waiting their turn in a deploy. See
+	// docs/adr/0034-replicas.md.
+	Hold map[string]bool
 }
 
 // WithoutMesh is the desired state with workloads on the shared network,
@@ -228,6 +233,12 @@ func DesiredFrom(ds *agentv1.DesiredState) Desired {
 				d.Discard = map[string]bool{}
 			}
 			d.Discard[w.GetName()] = true
+		}
+		if w.GetHold() {
+			if d.Hold == nil {
+				d.Hold = map[string]bool{}
+			}
+			d.Hold[w.GetName()] = true
 		}
 	}
 	return d
@@ -403,7 +414,7 @@ func (w *Workloads) Reconcile(ctx context.Context) error {
 		if nerr := badNetwork[desired.Names[spec.Name].Network]; nerr != nil {
 			st, err = &agentv1.WorkloadStatus{Name: spec.Name, SpecHash: spec.Hash()}, nerr
 		} else {
-			st, err = w.reconcileOne(ctx, spec, desired.Deploys[spec.Name], routes[spec.Name], byWorkload[spec.Name])
+			st, err = w.reconcileOne(ctx, spec, desired.Deploys[spec.Name], desired.Hold[spec.Name], routes[spec.Name], byWorkload[spec.Name])
 		}
 		st.Address = w.address(ctx, spec.Name, desired.Names[spec.Name].Network)
 		if err != nil {
@@ -453,7 +464,7 @@ func (w *Workloads) Reconcile(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
-func (w *Workloads) reconcileOne(ctx context.Context, spec workload.Spec, deploy uint64, r route, existing []docker.Container) (*agentv1.WorkloadStatus, error) {
+func (w *Workloads) reconcileOne(ctx context.Context, spec workload.Spec, deploy uint64, hold bool, r route, existing []docker.Container) (*agentv1.WorkloadStatus, error) {
 	hash := spec.Hash()
 	st := &agentv1.WorkloadStatus{Name: spec.Name}
 	if err := spec.Validate(); err != nil {
@@ -516,6 +527,11 @@ func (w *Workloads) reconcileOne(ctx context.Context, spec workload.Spec, deploy
 	// still serves the workload.
 	previous := w.describeOld(st, old)
 	w.setServing(spec.Name, previous)
+	if hold && previous != "" {
+		// A replica waiting for the ones before it to take the deploy.
+		st.Message = "waiting for the replicas before it to deploy"
+		return st, nil
+	}
 
 	if f, ok := w.failure(spec.Name); ok && f.hash == hash && f.deploy == deploy {
 		// Tried and failed: wait for a new desired state.
@@ -607,9 +623,12 @@ func servingContainer(hash string, containers []docker.Container) string {
 func firstRoutes(routes []*agentv1.Route) map[string]route {
 	out := map[string]route{}
 	for _, r := range routes {
-		cur, ok := out[r.GetWorkload()]
-		if !ok || r.GetDomain() < cur.domain {
-			out[r.GetWorkload()] = route{domain: r.GetDomain(), port: int(r.GetPort())}
+		// A service's other replicas on the node serve the same route.
+		for _, name := range append([]string{r.GetWorkload()}, r.GetLocalWorkloads()...) {
+			cur, ok := out[name]
+			if !ok || r.GetDomain() < cur.domain {
+				out[name] = route{domain: r.GetDomain(), port: int(r.GetPort())}
+			}
 		}
 	}
 	return out

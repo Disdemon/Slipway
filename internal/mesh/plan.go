@@ -90,6 +90,20 @@ func (p Plan) Subnet(index, slot int) string {
 	return netip.PrefixFrom(p.offset(index, slot), envBits).String()
 }
 
+// ProxyAddress is the edge proxy's address on an environment's network:
+// the subnet's last host address, so other nodes know it without asking.
+// See docs/adr/0034-replicas.md.
+func ProxyAddress(subnet string) (string, error) {
+	p, err := netip.ParsePrefix(subnet)
+	if err != nil || !p.Addr().Is4() || p.Bits() > 30 {
+		return "", fmt.Errorf("mesh subnet %q: want an IPv4 prefix of /30 or larger", subnet)
+	}
+	b := p.Masked().Addr().As4()
+	v := uint32(b[0])<<24 | uint32(b[1])<<16 | uint32(b[2])<<8 | uint32(b[3])
+	v += 1<<(32-p.Bits()) - 2
+	return netip.AddrFrom4([4]byte{byte(v >> 24), byte(v >> 16), byte(v >> 8), byte(v)}).String(), nil
+}
+
 // Bridge names the Linux bridge of a slot's network; interface names have
 // at most 15 characters.
 func Bridge(slot int) string { return "slw" + strconv.Itoa(slot) }

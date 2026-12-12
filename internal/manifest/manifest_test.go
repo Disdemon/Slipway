@@ -21,6 +21,7 @@ domains = ["shop.example.com", "api.example.com:8080"]
 memory = "512M"
 cpus = 0.5
 secrets = ["STRIPE_KEY"]
+replicas = 3
 
 [services.web.env]
 NODE_ENV = "production"
@@ -150,6 +151,8 @@ func TestBadFiles(t *testing.T) {
 		{"builder", "[services.web]\nbuild = \".\"\nbuilder = \"nix\"", "builder"},
 		{"image builder", "[services.web]\nimage = \"nginx\"\nbuilder = \"railpack\"", "not ones that run an image"},
 		{"git", "[services.web]\ngit = { repository = \"git@github.com:a/b\" }", "https URL"},
+		{"replicas", "[services.web]\nimage = \"nginx\"\nreplicas = 21", "from 1 to 20"},
+		{"replicas volumes", "[services.web]\nimage = \"nginx\"\nreplicas = 2\nvolumes = [\"d:/data\"]", "one replica"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := Load([]byte(tc.file))
@@ -171,7 +174,7 @@ func TestExportRoundTrip(t *testing.T) {
 	var services []state.Service
 	for _, p := range plans {
 		s := state.Service{Name: p.Name, Spec: p.Spec, Git: p.Git, Database: p.Database, Domains: p.Domains, PinnedNode: p.Node,
-			SecretKeys: p.NeedsSecrets}
+			SecretKeys: p.NeedsSecrets, Replicas: max(p.Replicas, 1)}
 		if p.Git != nil {
 			s.Spec.Image = "registry.slipway.internal/shop/" + p.Name + ":1"
 		}
@@ -184,7 +187,7 @@ func TestExportRoundTrip(t *testing.T) {
 	}
 	out := Export("shop", "", services)
 	for _, want := range []string{"project = \"shop\"", "[services.web]\n# Uploaded", "[databases.db.env]\nPOSTGRES_DB = \"shop\"\n",
-		"secrets = [\"STRIPE_KEY\"]", "timeout = \"90s\"", "\"127.0.0.1:5353:53/udp\""} {
+		"secrets = [\"STRIPE_KEY\"]", "timeout = \"90s\"", "replicas = 3\n", "\"127.0.0.1:5353:53/udp\""} {
 		if !strings.Contains(string(out), want) {
 			t.Errorf("export lacks %q:\n%s", want, out)
 		}

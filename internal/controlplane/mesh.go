@@ -5,6 +5,7 @@ import (
 	"maps"
 	"net"
 	"net/netip"
+	"slices"
 	"strconv"
 
 	"google.golang.org/grpc/peer"
@@ -119,6 +120,7 @@ func (cp *ControlPlane) meshState(ctx context.Context, doc *agentv1.DesiredState
 	for _, w := range doc.Workloads {
 		w.Network = networks[w.GetDomain()]
 	}
+	acmePeers(doc, services, view, p)
 	doc.Mesh = m
 	return cp.registryState(ctx, doc, view)
 }
@@ -208,4 +210,43 @@ func (cp *ControlPlane) refreshVariables(ctx context.Context) {
 		cp.log.Info("services redeployed with updated variables", "nodes", len(change.Nodes))
 	}
 	cp.notify(change)
+}
+
+// acmePeers gives each route of a replicated service the edge proxies of
+// the other nodes that serve it, by their address on the environment's
+// network. See docs/adr/0034-replicas.md.
+func acmePeers(doc *agentv1.DesiredState, services []state.Service, view state.MeshView, p mesh.Plan) {
+	subnets := map[string]map[string]string{} // mesh domain -> node -> subnet
+	for _, e := range view.Environments {
+		d := state.MeshDomain(e.Project, e.Environment)
+		subnets[d] = map[string]string{}
+		for _, peer := range e.Peers {
+			subnets[d][peer.NodeID] = p.Subnet(peer.Index, peer.Slot)
+		}
+	}
+	byWorkload := map[string]state.Service{}
+	for _, svc := range services {
+		if svc.Replicas > 1 {
+			byWorkload[svc.WorkloadName()] = svc
+		}
+	}
+	for _, r := range doc.Routes {
+		svc, ok := byWorkload[r.GetWorkload()]
+		if !ok {
+			continue
+		}
+		domain := state.MeshDomain(svc.Project, svc.Environment)
+		for _, pl := range svc.Placements() {
+			if pl.NodeID == "" || pl.NodeID == doc.GetNodeId() {
+				continue
+			}
+			sub, ok := subnets[domain][pl.NodeID]
+			if !ok {
+				continue
+			}
+			if a, err := mesh.ProxyAddress(sub); err == nil && !slices.Contains(r.AcmePeers, a) {
+				r.AcmePeers = append(r.AcmePeers, a)
+			}
+		}
+	}
 }

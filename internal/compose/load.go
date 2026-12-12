@@ -45,6 +45,8 @@ type Service struct {
 	Labels      map[string]string
 	MemoryBytes int64
 	CPUMillis   int64
+	// Replicas is deploy.replicas; 0 when not set.
+	Replicas int
 	// Profiles, when set, keep the service from starting by default.
 	Profiles []string
 	// Unsupported are the keys Slipway leaves out, with why.
@@ -272,8 +274,18 @@ func loadDeploy(n *yaml.Node, s *Service, unsupported func(key, why string)) err
 				}
 			}
 		case "replicas":
-			if v.Value != "1" {
-				unsupported("deploy.replicas", "is not supported: a service runs one container")
+			n, err := strconv.Atoi(v.Value)
+			if err != nil || n < 0 {
+				return fmt.Errorf("deploy.replicas: %q is not a number of replicas", v.Value)
+			}
+			switch {
+			case n == 0:
+				unsupported("deploy.replicas", "of 0 is not supported: a service runs at least one replica")
+			case n > 20:
+				unsupported("deploy.replicas", "is more than 20: it runs 20")
+				s.Replicas = 20
+			default:
+				s.Replicas = n
 			}
 		case "restart_policy":
 			// Slipway restarts services itself.

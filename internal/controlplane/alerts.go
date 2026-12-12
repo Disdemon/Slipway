@@ -264,24 +264,35 @@ func (cp *ControlPlane) conditions(ctx context.Context, now time.Time) (map[stri
 	}
 	byWorkload := map[string]state.Service{}
 	for _, svc := range services {
-		byWorkload[svc.WorkloadName()] = svc
 		about := func(rule, msg string) state.Alert {
 			return state.Alert{Rule: rule, Key: svc.ID, Subject: svc.Label(), Project: svc.Project,
 				Environment: svc.Environment, Service: svc.Name, NodeID: svc.NodeID, Message: msg}
 		}
 
-		// Down: its node is connected and reports the container stopped or
-		// failed.
-		if svc.NodeID != "" && svc.Spec.Image != "" && connected[svc.NodeID] {
-			ws := cp.reports.workloads(svc.NodeID)[svc.WorkloadName()]
+		// Down: a replica's node is connected and reports its container
+		// stopped or failed.
+		down := false
+		for _, p := range svc.Placements() {
+			rep := svc.AsReplica(p.Ordinal, p.NodeID)
+			byWorkload[rep.WorkloadName()] = svc
+			if down || p.NodeID == "" || svc.Spec.Image == "" || !connected[p.NodeID] {
+				continue
+			}
+			ws := cp.reports.workloads(p.NodeID)[rep.WorkloadName()]
 			st := ws.GetState()
 			if (st == agentv1.WorkloadState_WORKLOAD_STATE_FAILED || st == agentv1.WorkloadState_WORKLOAD_STATE_STOPPED) &&
 				cp.alerts.held(now, current, "down|"+svc.ID) {
+				down = true
 				msg := svc.Label() + " is not running"
+				if svc.Replicas > 1 {
+					msg = fmt.Sprintf("Replica %d of %s, on %s, is not running", p.Ordinal, svc.Label(), p.NodeID)
+				}
 				if m := ws.GetMessage(); m != "" {
 					msg += ": " + m
 				}
-				add(about(RuleServiceDown, msg+"."))
+				a := about(RuleServiceDown, msg+".")
+				a.NodeID = p.NodeID
+				add(a)
 			}
 		}
 

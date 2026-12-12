@@ -357,6 +357,11 @@ function ServiceCard({ service: s, node, pos, selected, ...handlers }: {
         <div className="flex items-center justify-between gap-3 text-xs">
           <Status tone={h.tone}>{h.short ?? h.label}</Status>
           <span className="flex shrink-0 items-center gap-2 text-zinc-500">
+            {s.replicas > 1 && (
+              <span title={`${s.replicas} replicas`} className="text-[11px]">
+                {s.replicas} replicas · {(s.replica_status ?? []).filter((r) => r.status?.state === 'running').length}/{s.replicas} running
+              </span>
+            )}
             {s.stack && <span title={`Made by the Compose stack ${s.stack}`} className="flex items-center gap-1 font-mono text-[11px]"><Icon name="layers" className="size-3" />{s.stack}</span>}
             <Time iso={s.updated_at} />
           </span>

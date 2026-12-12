@@ -47,13 +47,13 @@ named. It supports interpolation (`$$`, `${A:-b}`, `${A-b}`, `${A:?err}`,
 `${A:+x}`, and Slipway's `${{service.VAR}}` kept as is), YAML anchors and
 `<<` merge keys, `x-` extensions, short and long `ports` and `volumes`,
 `command`/`entrypoint`, `environment` and `env_file`, `labels`,
-`mem_limit`/`cpus` and `deploy.resources.limits`, and `profiles` (services
+`mem_limit`/`cpus` and `deploy.resources.limits`, `deploy.replicas` (ADR-034), and `profiles` (services
 with a profile are left out, as `docker compose up` leaves them). Domains
 come from `slipway.domains` and `slipway.port` labels, or from Traefik
 `Host(...)` rules and its load balancer port.
 
 **Warn and continue.** Anything Slipway does not run (bind mounts, tmpfs,
-`user`, `build.args`, `healthcheck`, `depends_on` conditions, replicas,
+`user`, `build.args`, `healthcheck`, `depends_on` conditions,
 `networks`, top-level `secrets` and `configs`, a volume shared by several
 services, and so on) is a warning on the stack and the rest deploys. Keys
 that make no difference here (`restart: unless-stopped`, `container_name`,

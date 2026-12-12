@@ -221,6 +221,8 @@ type serviceView struct {
 		Message     string `json:"message"`
 		Current     bool   `json:"current"`
 	} `json:"status"`
+	Replicas      int             `json:"replicas"`
+	ReplicaStatus []replicaStatus `json:"replica_status"`
 }
 
 func (s serviceView) ref() svcRef {
@@ -328,6 +330,9 @@ func printServices(c *client, path string, stdout io.Writer) error {
 		}
 		if s.PinnedNode != "" {
 			server += " (pinned)"
+		}
+		if len(s.ReplicaStatus) > 1 {
+			server, state = replicaSummary(s)
 		}
 		image := s.Spec.Image
 		if s.Git != nil {

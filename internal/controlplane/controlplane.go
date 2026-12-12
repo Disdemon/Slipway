@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -103,6 +104,9 @@ type ControlPlane struct {
 	acmeEmail     string
 	log           *slog.Logger
 	now           func() time.Time
+	// started is when this slipd started: a node not seen since is
+	// counted as offline from then.
+	started       time.Time
 	hub           *hub
 	requests      requests
 	shells        shells
@@ -199,6 +203,7 @@ func New(cfg Config, store state.Store) (*ControlPlane, error) {
 		acmeEmail:     cfg.ACMEEmail,
 		log:           cfg.Logger,
 		now:           cfg.Now,
+		started:       cfg.Now(),
 		hub:           newHub(),
 		reports:       newReports(),
 		events:        NewBroker(),
@@ -394,7 +399,23 @@ func (cp *ControlPlane) RemoveNode(ctx context.Context, id string) error {
 // notify tells the nodes a store change affected to fetch their new desired
 // state.
 func (cp *ControlPlane) notify(change state.Change) {
-	for _, id := range change.Nodes {
+	ids := slices.Clone(change.Nodes)
+	if len(ids) > 0 {
+		// The store raised the generation of the nodes that run replicas of
+		// the services on these nodes too: wake them.
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		peers, err := cp.store.ReplicaPeers(ctx, change.Nodes)
+		cancel()
+		if err != nil {
+			cp.log.Warn("look up replica nodes to tell", "err", err)
+		}
+		for _, id := range peers {
+			if !slices.Contains(ids, id) {
+				ids = append(ids, id)
+			}
+		}
+	}
+	for _, id := range ids {
 		cp.hub.notify(id)
 	}
 }
