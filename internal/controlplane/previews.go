@@ -99,6 +99,8 @@ func (cp *ControlPlane) SweepPreviews(ctx context.Context) error {
 // deletes old metrics and uploaded sources.
 func (cp *ControlPlane) Run(ctx context.Context) {
 	cp.refreshVariables(ctx)
+	go cp.resumeUpgrade(ctx)
+	go cp.checkReleases(ctx)
 	previews := time.NewTicker(PreviewSweepInterval)
 	defer previews.Stop()
 	backups := time.NewTicker(BackupSweepInterval)

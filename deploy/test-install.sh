@@ -8,7 +8,9 @@
 # a Compose file from the repository, apply a slipway.toml with slip up from
 # a folder and eject it, check secrets are sealed and rotate the master key,
 # check the audit log,
-# then run the installer again as an upgrade. Needs root, Docker, jq, WireGuard in the kernel, free ports 80,
+# then run the installer again as an upgrade, then let slipd upgrade itself:
+# first to a broken release, which must roll back with its database, then to
+# DIST-next, which must reach this server's agent too. Needs root, Docker, jq, WireGuard in the kernel, free ports 80,
 # 443 and 7443, and BRANCH pushed to GitHub.
 # Usage: sudo deploy/test-install.sh DIST BRANCH
 set -eu
@@ -240,5 +242,49 @@ sh deploy/install.sh --binaries "$dist"
 api GET /api/v1/auth/session | grep -q ci@example.com || fail "signed out by the upgrade"
 retry 60 "web.localhost not served after the upgrade" web_serves
 retry 60 "shop/app lost db.shop.internal after the upgrade" fetch shop-app slipway-shop db.shop.internal
+
+echo "--- a broken release is rolled back with its database"
+next="$dist-next"
+[ -x "$next/slipd-linux-amd64" ] || fail "no $next: build slipd and slip-agent there with another version"
+running_version() { curl -fsS http://127.0.0.1:7070/api/v1/version | jq -r .version; }
+before="$(running_version)"
+broken="$(mktemp -d)"
+# It says it is a release, changes the database, and never serves.
+cat >"$broken/slipd-linux-amd64" <<'SCRIPT'
+#!/bin/sh
+if [ "${1:-}" = "-version" ]; then echo "slipd v99.0.1-broken (commit test, built now)"; exit 0; fi
+docker exec slipway-postgres psql -q -U slipway -d slipway -c "CREATE TABLE IF NOT EXISTS upgrade_canary (x int)" >/dev/null 2>&1
+echo "this release is broken" >&2
+exit 1
+SCRIPT
+chmod +x "$broken/slipd-linux-amd64"
+(cd "$broken" && sha256sum -- * >SHA256SUMS)
+/usr/local/bin/slipd upgrade --binaries "$broken" && fail "the broken release went through"
+journalctl -u slipd-upgrade --no-pager -n 40 || true
+[ "$(running_version)" = "$before" ] || fail "slipd is not back on $before"
+cmp -s /usr/local/bin/slipd "$dist/slipd-linux-amd64" || fail "the old slipd binary is not back"
+sql "SELECT 1 FROM upgrade_canary" >/dev/null 2>&1 && fail "the broken release's change to the database was kept"
+/usr/local/bin/slipd upgrade status | grep -q "rolled back" || fail "slipd upgrade status does not say it was rolled back"
+api GET /api/v1/auth/session | grep -q ci@example.com || fail "signed out by the rollback"
+# The old slipd records the rollback once the upgrade step has finished.
+rollback_recorded() { slip audit --action slipd.upgrade_rolled_back | grep -q "slipd"; }
+retry 30 "the rollback is not in the audit log" rollback_recorded
+slip audit verify || fail "the audit log does not check out after the rollback"
+retry 60 "web.localhost not served after the rollback" web_serves
+rm -rf "$broken"
+
+echo "--- slipd upgrades itself, then the servers"
+/usr/local/bin/slipd upgrade --binaries "$next" || fail "slipd upgrade"
+[ "$(running_version)" = v99.0.0-test ] || fail "slipd runs $(running_version), not v99.0.0-test"
+/usr/local/bin/slip-agent version | grep -q v99.0.0-test || fail "this server's agent was not upgraded"
+systemctl is-active --quiet slip-agent || fail "slip-agent is not running after its upgrade"
+[ -f /var/lib/slip-agent/upgrade.json ] && fail "the agent upgrade was not confirmed"
+systemctl is-active --quiet slip-agent-upgrade-guard.timer && fail "the agent's rollback timer is still set"
+slip upgrade | grep -q "slipd v99.0.0-test" || fail "slip upgrade does not show the new version"
+slip audit --action slipd.upgrade | grep -q "slipd" || fail "the upgrade is not in the audit log"
+slip audit --action server.upgrade | grep -q "slipd" || fail "the agent upgrade is not in the audit log"
+slip audit verify || fail "the audit log does not check out after the upgrade"
+api GET /api/v1/auth/session | grep -q ci@example.com || fail "signed out by the self-upgrade"
+retry 60 "web.localhost not served after the self-upgrade" web_serves
 
 echo "PASS"

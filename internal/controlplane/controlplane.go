@@ -83,7 +83,9 @@ type Config struct {
 	// ReadRepoFile reads a file of a repository at a commit; tests replace
 	// it. Nil means gitsource.ReadFile over GitHTTP.
 	ReadRepoFile func(ctx context.Context, repo, commit, name, token string) ([]byte, error)
-	Logger       *slog.Logger
+	// Upgrades is how slipd upgrades itself and the servers' agents.
+	Upgrades UpgradeConfig
+	Logger   *slog.Logger
 	// Now returns the current time. Tests set it; nil means time.Now.
 	Now func() time.Time
 }
@@ -128,6 +130,8 @@ type ControlPlane struct {
 
 	certMu     sync.Mutex
 	serverCert *tls.Certificate
+
+	upgrades *upgrades
 }
 
 // New loads (or on first start creates) the CA and state signing key in
@@ -191,6 +195,7 @@ func New(cfg Config, store state.Store) (*ControlPlane, error) {
 		hub:           newHub(),
 		reports:       newReports(),
 		events:        NewBroker(),
+		upgrades:      newUpgrades(cfg.Upgrades, cfg.DataDir),
 	}, nil
 }
 

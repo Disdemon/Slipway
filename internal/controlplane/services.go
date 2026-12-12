@@ -50,6 +50,13 @@ func (r *reports) set(nodeID string, req *agentv1.ReportStatusRequest, at time.T
 	return false
 }
 
+// at returns when a node last reported, or the zero time.
+func (r *reports) at(nodeID string) time.Time {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.byID[nodeID].at
+}
+
 // workloads returns the statuses a node last reported, by workload name.
 func (r *reports) workloads(nodeID string) map[string]*agentv1.WorkloadStatus {
 	r.mu.Lock()

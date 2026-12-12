@@ -76,6 +76,8 @@ var auditActions = map[string]string{
 	"POST /api/v1/projects/{project}/services/{name}/backups/{number}/restore": "backup.restore",
 	"GET /api/v1/projects/{project}/services/{name}/backups/{number}/download": "backup.download",
 	"PUT /api/v1/audit/settings":                                               "audit.retention.set",
+	"POST /api/v1/upgrade":                                                     "upgrade.start",
+	"POST /api/v1/upgrade/servers":                                             "upgrade.servers",
 	"GET /api/v1/audit/export":                                                 "audit.export",
 }
 

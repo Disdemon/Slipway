@@ -30,6 +30,7 @@ const (
 	AgentService_Reply_FullMethodName                    = "/slipway.agent.v1.AgentService/Reply"
 	AgentService_ReportMetrics_FullMethodName            = "/slipway.agent.v1.AgentService/ReportMetrics"
 	AgentService_IssueRegistryCertificate_FullMethodName = "/slipway.agent.v1.AgentService/IssueRegistryCertificate"
+	AgentService_GetAgentBinary_FullMethodName           = "/slipway.agent.v1.AgentService/GetAgentBinary"
 )
 
 // AgentServiceClient is the client API for AgentService service.
@@ -73,6 +74,10 @@ type AgentServiceClient interface {
 	// registry on the calling node, a builder, for its mesh address. See
 	// docs/adr/0017-registry.md.
 	IssueRegistryCertificate(ctx context.Context, in *IssueRegistryCertificateRequest, opts ...grpc.CallOption) (*IssueRegistryCertificateResponse, error)
+	// GetAgentBinary streams the slip-agent binary of slipd's own release for
+	// the calling node's architecture, for an upgrade slipd asked for. See
+	// docs/adr/0029-self-upgrade.md.
+	GetAgentBinary(ctx context.Context, in *GetAgentBinaryRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[GetAgentBinaryResponse], error)
 }
 
 type agentServiceClient struct {
@@ -220,6 +225,25 @@ func (c *agentServiceClient) IssueRegistryCertificate(ctx context.Context, in *I
 	return out, nil
 }
 
+func (c *agentServiceClient) GetAgentBinary(ctx context.Context, in *GetAgentBinaryRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[GetAgentBinaryResponse], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &AgentService_ServiceDesc.Streams[3], AgentService_GetAgentBinary_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[GetAgentBinaryRequest, GetAgentBinaryResponse]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type AgentService_GetAgentBinaryClient = grpc.ServerStreamingClient[GetAgentBinaryResponse]
+
 // AgentServiceServer is the server API for AgentService service.
 // All implementations must embed UnimplementedAgentServiceServer
 // for forward compatibility.
@@ -261,6 +285,10 @@ type AgentServiceServer interface {
 	// registry on the calling node, a builder, for its mesh address. See
 	// docs/adr/0017-registry.md.
 	IssueRegistryCertificate(context.Context, *IssueRegistryCertificateRequest) (*IssueRegistryCertificateResponse, error)
+	// GetAgentBinary streams the slip-agent binary of slipd's own release for
+	// the calling node's architecture, for an upgrade slipd asked for. See
+	// docs/adr/0029-self-upgrade.md.
+	GetAgentBinary(*GetAgentBinaryRequest, grpc.ServerStreamingServer[GetAgentBinaryResponse]) error
 	mustEmbedUnimplementedAgentServiceServer()
 }
 
@@ -303,6 +331,9 @@ func (UnimplementedAgentServiceServer) ReportMetrics(context.Context, *ReportMet
 }
 func (UnimplementedAgentServiceServer) IssueRegistryCertificate(context.Context, *IssueRegistryCertificateRequest) (*IssueRegistryCertificateResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method IssueRegistryCertificate not implemented")
+}
+func (UnimplementedAgentServiceServer) GetAgentBinary(*GetAgentBinaryRequest, grpc.ServerStreamingServer[GetAgentBinaryResponse]) error {
+	return status.Error(codes.Unimplemented, "method GetAgentBinary not implemented")
 }
 func (UnimplementedAgentServiceServer) mustEmbedUnimplementedAgentServiceServer() {}
 func (UnimplementedAgentServiceServer) testEmbeddedByValue()                      {}
@@ -502,6 +533,17 @@ func _AgentService_IssueRegistryCertificate_Handler(srv interface{}, ctx context
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AgentService_GetAgentBinary_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(GetAgentBinaryRequest)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(AgentServiceServer).GetAgentBinary(m, &grpc.GenericServerStream[GetAgentBinaryRequest, GetAgentBinaryResponse]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type AgentService_GetAgentBinaryServer = grpc.ServerStreamingServer[GetAgentBinaryResponse]
+
 // AgentService_ServiceDesc is the grpc.ServiceDesc for AgentService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -556,6 +598,11 @@ var AgentService_ServiceDesc = grpc.ServiceDesc{
 		{
 			StreamName:    "WatchRequests",
 			Handler:       _AgentService_WatchRequests_Handler,
+			ServerStreams: true,
+		},
+		{
+			StreamName:    "GetAgentBinary",
+			Handler:       _AgentService_GetAgentBinary_Handler,
 			ServerStreams: true,
 		},
 	},
