@@ -38,8 +38,10 @@ not a terminal.
 func runAdmin(args []string, logger *slog.Logger) error {
 	fs := flag.NewFlagSet("slipd admin", flag.ExitOnError)
 	var db dbConfig
+	var keyFile string
 	db.register(fs)
 	fs.StringVar(&db.dataDir, "data-dir", envOr("SLIPD_DATA_DIR", defaultDataDir()), "data directory, for --dev-postgres (env SLIPD_DATA_DIR)")
+	masterKeyFlag(fs, &keyFile)
 	fs.Usage = func() {
 		fmt.Fprint(fs.Output(), adminUsage+"\nFlags:\n")
 		fs.PrintDefaults()
@@ -81,6 +83,9 @@ func runAdmin(args []string, logger *slog.Logger) error {
 	}
 	if _, err := m.Up(ctx); err != nil {
 		return fmt.Errorf("migrate database: %w", err)
+	}
+	if err := unlockSecrets(ctx, store, masterKeyPath(keyFile, db.dataDir), logger); err != nil {
+		return err
 	}
 	svc, err := auth.New(ctx, store, slog.New(slog.DiscardHandler))
 	if err != nil {

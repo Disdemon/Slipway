@@ -41,6 +41,7 @@ type config struct {
 	tlsKey    string
 	socket    string
 	meshCIDR  string
+	masterKey string
 	db        dbConfig
 }
 
@@ -49,6 +50,13 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "admin" {
 		if err := runAdmin(os.Args[2:], logger); err != nil {
 			fmt.Fprintln(os.Stderr, "slipd admin:", err)
+			os.Exit(1)
+		}
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "keys" {
+		if err := runKeys(os.Args[2:], logger); err != nil {
+			fmt.Fprintln(os.Stderr, "slipd keys:", err)
 			os.Exit(1)
 		}
 		return
@@ -75,8 +83,9 @@ func main() {
 	flag.StringVar(&cfg.hooksAddr, "hooks-addr", os.Getenv("SLIPD_HOOKS_ADDR"), "address of a listener that serves only GitHub webhooks, which may face the internet; off when empty (env SLIPD_HOOKS_ADDR)")
 	flag.StringVar(&cfg.publicURL, "public-url", os.Getenv("SLIPD_PUBLIC_URL"), "base URL GitHub reaches the webhook listener at, such as https://slip.example.com; shown in webhook settings (env SLIPD_PUBLIC_URL)")
 	cfg.db.register(flag.CommandLine)
+	masterKeyFlag(flag.CommandLine, &cfg.masterKey)
 	flag.Usage = func() {
-		fmt.Fprintln(flag.CommandLine.Output(), "usage: slipd [flags]\n       slipd migrate [flags] status | up | down [n]\n       slipd admin [flags] create | password --email EMAIL")
+		fmt.Fprintln(flag.CommandLine.Output(), "usage: slipd [flags]\n       slipd migrate [flags] status | up | down [n]\n       slipd admin [flags] create | password --email EMAIL\n       slipd keys [flags] rotate")
 		flag.PrintDefaults()
 	}
 	showVersion := flag.Bool("version", false, "print the version and exit")
@@ -131,6 +140,18 @@ func run(cfg config, logger *slog.Logger) error {
 	}
 	for _, m := range ran {
 		logger.Info("database migrated", "migration", fmt.Sprintf("%04d_%s", m.Version, m.Name))
+	}
+	// Held while slipd runs, so slipd keys rotate knows to wait.
+	release, ok, err := store.HoldServingLock(ctx)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return errors.New("another slipd is running on this database")
+	}
+	defer release()
+	if err := unlockSecrets(ctx, store, masterKeyPath(cfg.masterKey, cfg.dataDir), logger); err != nil {
+		return err
 	}
 	_, agentPort, err := net.SplitHostPort(cfg.agentAddr)
 	if err != nil {

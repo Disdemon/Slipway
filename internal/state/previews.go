@@ -448,11 +448,11 @@ func (s *PostgresStore) SyncPreview(ctx context.Context, req PreviewRequest, now
 			return err
 		}
 
-		bases, err := listServices(ctx, tx, "s.environment_id = $1", base.id)
+		bases, err := s.listServices(ctx, tx, "s.environment_id = $1", base.id)
 		if err != nil {
 			return err
 		}
-		current, err := listServices(ctx, tx, "s.environment_id = $1", envID)
+		current, err := s.listServices(ctx, tx, "s.environment_id = $1", envID)
 		if err != nil {
 			return err
 		}
@@ -511,7 +511,7 @@ func (s *PostgresStore) SyncPreview(ctx context.Context, req PreviewRequest, now
 				nodes = append(nodes, svc.NodeID)
 			}
 		}
-		res, err := copyServices(ctx, tx, req.Project, name, items, now, req.Commit,
+		res, err := s.copyServices(ctx, tx, req.Project, name, items, now, req.Commit,
 			fmt.Sprintf("preview of pull request #%d", req.PR))
 		if err != nil {
 			return err

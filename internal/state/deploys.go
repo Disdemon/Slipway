@@ -134,12 +134,12 @@ func deployToRestore(ctx context.Context, tx pgx.Tx, svc Service, to int) (Deplo
 
 // restore puts a service back to the spec of an earlier deploy, keeping its
 // domains and pin, as a new deploy.
-func restore(ctx context.Context, tx pgx.Tx, svc Service, target Deploy, meta deployMeta, now time.Time) (Service, Change, error) {
+func (s *PostgresStore) restore(ctx context.Context, tx pgx.Tx, svc Service, target Deploy, meta deployMeta, now time.Time) (Service, Change, error) {
 	spec := target.Spec
 	spec.Name = svc.Name
 	meta.force = true
 	meta.rollbackOf = target.Number
-	return putServiceTx(ctx, tx, svc.Project, svc.Environment, spec, settingsOf(svc), now, meta)
+	return s.putServiceTx(ctx, tx, svc.Project, svc.Environment, spec, settingsOf(svc), now, meta)
 }
 
 // Rollback implements Store.
@@ -147,7 +147,7 @@ func (s *PostgresStore) Rollback(ctx context.Context, project, env, name string,
 	var svc Service
 	var change Change
 	err := s.placementTx(ctx, func(tx pgx.Tx) error {
-		cur, err := getService(ctx, tx, project, env, name, true)
+		cur, err := s.getService(ctx, tx, project, env, name, true)
 		if err != nil {
 			return err
 		}
@@ -155,7 +155,7 @@ func (s *PostgresStore) Rollback(ctx context.Context, project, env, name string,
 		if err != nil {
 			return err
 		}
-		svc, change, err = restore(ctx, tx, cur, target, deployMeta{}, now)
+		svc, change, err = s.restore(ctx, tx, cur, target, deployMeta{}, now)
 		return err
 	})
 	return svc, change, err
@@ -163,7 +163,7 @@ func (s *PostgresStore) Rollback(ctx context.Context, project, env, name string,
 
 // PendingDeploys implements Store.
 func (s *PostgresStore) PendingDeploys(ctx context.Context, nodeID string) ([]Service, error) {
-	return listServices(ctx, s.pool, "s.node_id = $1 AND dl.status = 'pending'", nodeID)
+	return s.listServices(ctx, s.pool, "s.node_id = $1 AND dl.status = 'pending'", nodeID)
 }
 
 // FinishDeploy implements Store.
@@ -185,7 +185,7 @@ func (s *PostgresStore) FinishDeploy(ctx context.Context, serviceID string, numb
 			return nil
 		}
 
-		svc, err := scanService(tx.QueryRow(ctx, serviceSelect+" WHERE s.id = $1 FOR UPDATE OF s", serviceID))
+		svc, err := s.scanService(tx.QueryRow(ctx, serviceSelect+" WHERE s.id = $1 FOR UPDATE OF s", serviceID))
 		if err != nil {
 			return err
 		}
@@ -205,7 +205,7 @@ func (s *PostgresStore) FinishDeploy(ctx context.Context, serviceID string, numb
 		if err != nil {
 			return err
 		}
-		rolled, change, err := restore(ctx, sp, svc, target,
+		rolled, change, err := s.restore(ctx, sp, svc, target,
 			deployMeta{automatic: true, message: fmt.Sprintf("deploy #%d failed", number)}, now)
 		if err != nil {
 			_ = sp.Rollback(ctx)
@@ -231,7 +231,7 @@ func (s *PostgresStore) changeService(ctx context.Context, project, env, name st
 	var svc Service
 	var change Change
 	err := s.placementTx(ctx, func(tx pgx.Tx) error {
-		cur, err := getService(ctx, tx, project, env, name, true)
+		cur, err := s.getService(ctx, tx, project, env, name, true)
 		if err != nil {
 			return err
 		}
@@ -240,7 +240,7 @@ func (s *PostgresStore) changeService(ctx context.Context, project, env, name st
 		if err := edit(cur, &spec, &settings); err != nil {
 			return err
 		}
-		svc, change, err = putServiceTx(ctx, tx, project, cur.Environment, spec, settings, now, meta)
+		svc, change, err = s.putServiceTx(ctx, tx, project, cur.Environment, spec, settings, now, meta)
 		return err
 	})
 	return svc, change, err

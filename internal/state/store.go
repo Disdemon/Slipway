@@ -106,10 +106,12 @@ type Service struct {
 	// Resolved are the variables the container gets: references resolved,
 	// secrets and Slipway's own added. Nil for a service not deployed since
 	// environments came in; it then runs with Spec.Env.
-	Resolved  map[string]string `json:"-"`
-	WasPlaced bool              `json:"-"`
-	CreatedAt time.Time         `json:"created_at"`
-	UpdatedAt time.Time         `json:"updated_at"`
+	Resolved map[string]string `json:"-"`
+	// projectID picks the data key its secrets are sealed with.
+	projectID string
+	WasPlaced bool      `json:"-"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 // WorkloadName is the name the service runs under on its node:

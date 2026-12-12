@@ -1,6 +1,8 @@
 package state
 
 import (
+	"encoding/json"
+	"maps"
 	"slices"
 	"testing"
 
@@ -96,7 +98,12 @@ func TestPrivateHostIsTheMeshName(t *testing.T) {
 	}
 
 	// A service resolved under the old name is deployed again with the new.
-	if _, err := s.pool.Exec(ctx, `UPDATE services SET resolved_env = resolved_env || '{"SLIPWAY_PRIVATE_HOST":"shop-db"}'`); err != nil {
+	// (Stored as plain JSON, as before secrets were sealed: that is read
+	// too.)
+	old := maps.Clone(svc.Resolved)
+	old[VarPrivateHost] = "shop-db"
+	raw, _ := json.Marshal(old)
+	if _, err := s.pool.Exec(ctx, `UPDATE services SET resolved_env = $1`, raw); err != nil {
 		t.Fatal(err)
 	}
 	change, err := s.RefreshResolved(ctx, "mesh names", t0)

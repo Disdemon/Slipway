@@ -231,6 +231,7 @@ SLIPD_AGENT_ADDR=:7443
 SLIPD_ADVERTISE=$DOMAIN,localhost,127.0.0.1
 SLIPD_PUBLIC_URL=https://$DOMAIN
 SLIPD_ACME_EMAIL=$EMAIL
+SLIPD_MASTER_KEY_FILE=$ETC/master.key
 EOF
 	cat >"$ETC/slip-agent.env" <<EOF
 # slip-agent's settings on the control plane's server. After a change: systemctl restart slip-agent
@@ -370,6 +371,9 @@ install_control_plane() {
 	else
 		DOMAIN="$(setting "$ETC/slip-agent.env" SLIP_AGENT_DASHBOARD_DOMAIN)"
 		say "Upgrading; keeping the settings in $ETC."
+		# Installs from before secrets were sealed: slipd makes the key here.
+		[ -n "$(setting "$ETC/slipd.env" SLIPD_MASTER_KEY_FILE)" ] ||
+			printf 'SLIPD_MASTER_KEY_FILE=%s\n' "$ETC/master.key" >>"$ETC/slipd.env"
 	fi
 	start_postgres
 	write_units
@@ -389,6 +393,7 @@ install_control_plane() {
 		say ""
 		say "Open the dashboard and enter the setup code to make the owner account."
 	fi
+	say "Back up $ETC/master.key with your database backups: the secrets in the database cannot be read without it."
 	say "From your computer:  slip --server https://$DOMAIN login"
 	say "Add a server:        slip token create, then run what it prints there."
 }

@@ -295,41 +295,52 @@ func serviceID(ctx context.Context, q querier, project, env, name string) (strin
 
 // GetService implements Store.
 func (s *PostgresStore) GetService(ctx context.Context, project, env, name string) (Service, error) {
-	return getService(ctx, s.pool, project, env, name, false)
+	return s.getService(ctx, s.pool, project, env, name, false)
 }
 
 // GitToken implements Store.
 func (s *PostgresStore) GitToken(ctx context.Context, serviceID string) (string, error) {
-	var token string
-	err := s.pool.QueryRow(ctx, "SELECT coalesce(git_token, '') FROM services WHERE id = $1", serviceID).Scan(&token)
+	var token, projectID string
+	err := s.pool.QueryRow(ctx, "SELECT coalesce(git_token, ''), project_id FROM services WHERE id = $1", serviceID).Scan(&token, &projectID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", ErrNotFound
 	}
-	return token, err
+	if err != nil {
+		return "", err
+	}
+	return s.keys.openString(projectScope(projectID), labelGitToken, token)
 }
 
 // Webhook implements Store.
 func (s *PostgresStore) Webhook(ctx context.Context, serviceID string) (id, secret string, err error) {
-	err = s.pool.QueryRow(ctx, "SELECT coalesce(webhook_id, ''), coalesce(webhook_secret, '') FROM services WHERE id = $1",
-		serviceID).Scan(&id, &secret)
+	var projectID string
+	err = s.pool.QueryRow(ctx, "SELECT coalesce(webhook_id, ''), coalesce(webhook_secret, ''), project_id FROM services WHERE id = $1",
+		serviceID).Scan(&id, &secret, &projectID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", "", ErrNotFound
 	}
+	if err != nil {
+		return "", "", err
+	}
+	secret, err = s.keys.openString(projectScope(projectID), labelWebhookSecret, secret)
 	return id, secret, err
 }
 
 // ServiceByWebhook implements Store.
 func (s *PostgresStore) ServiceByWebhook(ctx context.Context, webhookID string) (Service, string, error) {
-	var secret string
-	err := s.pool.QueryRow(ctx, "SELECT coalesce(webhook_secret, '') FROM services WHERE webhook_id = $1 AND git IS NOT NULL",
-		webhookID).Scan(&secret)
+	var secret, projectID string
+	err := s.pool.QueryRow(ctx, "SELECT coalesce(webhook_secret, ''), project_id FROM services WHERE webhook_id = $1 AND git IS NOT NULL",
+		webhookID).Scan(&secret, &projectID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Service{}, "", ErrNotFound
 	}
 	if err != nil {
 		return Service{}, "", err
 	}
-	svc, err := scanService(s.pool.QueryRow(ctx, serviceSelect+" WHERE s.webhook_id = $1", webhookID))
+	if secret, err = s.keys.openString(projectScope(projectID), labelWebhookSecret, secret); err != nil {
+		return Service{}, "", err
+	}
+	svc, err := s.scanService(s.pool.QueryRow(ctx, serviceSelect+" WHERE s.webhook_id = $1", webhookID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Service{}, "", ErrNotFound
 	}
@@ -349,7 +360,7 @@ func (s *PostgresStore) QueueBuild(ctx context.Context, serviceID string, req Bu
 	var b Build
 	var change Change
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		svc, err := scanService(tx.QueryRow(ctx, serviceSelect+" WHERE s.id = $1 FOR UPDATE OF s", serviceID))
+		svc, err := s.scanService(tx.QueryRow(ctx, serviceSelect+" WHERE s.id = $1 FOR UPDATE OF s", serviceID))
 		if errors.Is(err, pgx.ErrNoRows) {
 			return kindError(ErrNotFound, errors.New("the service no longer exists"))
 		}
@@ -500,13 +511,18 @@ func (s *PostgresStore) ActiveBuilds(ctx context.Context, nodeID string) ([]Buil
 
 // BuildToken implements Store.
 func (s *PostgresStore) BuildToken(ctx context.Context, nodeID, workloadName string, number int) (token, repository string, err error) {
+	var projectID string
 	err = s.pool.QueryRow(ctx,
-		`SELECT coalesce(s.git_token, ''), b.source->>'repository' FROM builds b JOIN services s ON s.id = b.service_id JOIN projects p ON p.id = s.project_id
+		`SELECT coalesce(s.git_token, ''), b.source->>'repository', s.project_id FROM builds b JOIN services s ON s.id = b.service_id JOIN projects p ON p.id = s.project_id
 		 WHERE b.node_id = $1 AND s.workload = $2 AND b.number = $3 AND b.status IN ('queued', 'running')`,
-		nodeID, workloadName, number).Scan(&token, &repository)
+		nodeID, workloadName, number).Scan(&token, &repository, &projectID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", "", ErrNotFound
 	}
+	if err != nil {
+		return "", "", err
+	}
+	token, err = s.keys.openString(projectScope(projectID), labelGitToken, token)
 	return token, repository, err
 }
 
@@ -540,7 +556,7 @@ func (s *PostgresStore) UpdateBuild(ctx context.Context, nodeID, workloadName st
 		return out, fmt.Errorf("state: a node cannot report a build as %q", upd.Status)
 	}
 	err := s.placementTx(ctx, func(tx pgx.Tx) error {
-		svc, err := scanService(tx.QueryRow(ctx, serviceSelect+" WHERE "+buildMatch+" FOR UPDATE OF s", nodeID, workloadName, number))
+		svc, err := s.scanService(tx.QueryRow(ctx, serviceSelect+" WHERE "+buildMatch+" FOR UPDATE OF s", nodeID, workloadName, number))
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil // not this node's, or gone
 		}
@@ -589,7 +605,7 @@ func (s *PostgresStore) UpdateBuild(ctx context.Context, nodeID, workloadName st
 		}
 		if svc.Build.Number != number {
 			out.NotDeployed = fmt.Sprintf("build #%d is newer", svc.Build.Number)
-		} else if err := deployBuild(ctx, tx, svc, build, now, &out); err != nil {
+		} else if err := s.deployBuild(ctx, tx, svc, build, now, &out); err != nil {
 			return err
 		}
 		if out.NotDeployed != "" {
@@ -608,14 +624,14 @@ func (s *PostgresStore) UpdateBuild(ctx context.Context, nodeID, workloadName st
 // deployBuild makes a deploy of the service's current spec with the build's
 // image. A deploy that cannot be placed leaves the build succeeded but not
 // deployed.
-func deployBuild(ctx context.Context, tx pgx.Tx, svc Service, b Build, now time.Time, out *BuildOutcome) error {
+func (s *PostgresStore) deployBuild(ctx context.Context, tx pgx.Tx, svc Service, b Build, now time.Time, out *BuildOutcome) error {
 	sp, err := tx.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	spec := svc.Spec
 	spec.Image = b.Image
-	deployed, change, err := putServiceTx(ctx, sp, svc.Project, svc.Environment, spec, settingsOf(svc), now,
+	deployed, change, err := s.putServiceTx(ctx, sp, svc.Project, svc.Environment, spec, settingsOf(svc), now,
 		deployMeta{force: true, message: fmt.Sprintf("build #%d", b.Number)})
 	if err != nil {
 		_ = sp.Rollback(ctx)
@@ -686,7 +702,7 @@ func (s *PostgresStore) SetBuilder(ctx context.Context, nodeID string, settings 
 		if tag.RowsAffected() == 0 {
 			return kindError(ErrNotFound, fmt.Errorf("server %s does not exist", nodeID))
 		}
-		change, err = placeWaiting(ctx, tx)
+		change, err = s.placeWaiting(ctx, tx)
 		if err != nil {
 			return err
 		}

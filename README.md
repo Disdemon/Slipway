@@ -52,6 +52,13 @@ build cache is capped at 20% of the disk. Each server's card shows the last
 cleanup and a "Clean up now" button (or run `slip nodes prune <node-id>`).
 See [ADR-025](docs/adr/0025-image-cleanup.md).
 
+Every secret slipd stores (service secrets, git tokens, API keys, the SMTP
+password, TOTP secrets…) is encrypted in the database with a key per project,
+wrapped by the master key in `/etc/slipway/master.key`. **Back that file up
+with your database backups**: without it the secrets cannot be read. To
+replace it, stop slipd and run `slipd keys rotate`. See
+[ADR-027](docs/adr/0027-secrets-at-rest.md).
+
 ## Components
 
 | Path | What it is |

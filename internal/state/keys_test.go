@@ -1,0 +1,224 @@
+package state
+
+import (
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/Disdemon/Slipway/internal/seal"
+	"github.com/Disdemon/Slipway/internal/workload"
+)
+
+// dump is every row of the tables that hold secrets, as text.
+func dump(t *testing.T, s *PostgresStore) string {
+	t.Helper()
+	var out strings.Builder
+	for _, table := range []string{"services", "github_app", "backup_storage", "ai_settings", "smtp_settings", "alert_channels", "users"} {
+		rows, err := s.pool.Query(ctx, "SELECT row_to_json(t)::text FROM "+table+" t")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for rows.Next() {
+			var row string
+			if err := rows.Scan(&row); err != nil {
+				t.Fatal(err)
+			}
+			out.WriteString(row + "\n")
+		}
+		rows.Close()
+	}
+	return out.String()
+}
+
+func TestSecretsAtRest(t *testing.T) {
+	s := openStore(t)
+	enroll(t, s, "node-a", t0)
+	if _, _, err := s.SetBuilder(ctx, "node-a", &BuilderSettings{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateProject(ctx, "shop", t0); err != nil {
+		t.Fatal(err)
+	}
+	token := "ghp_TOKENtoken"
+	if _, _, err := s.PutService(ctx, "shop", "", workload.Spec{Name: "web"}, ServiceOptions{
+		Git: &GitSource{Repository: "https://github.com/a/b.git", Branch: "main"}, GitToken: &token,
+		InitialSecrets: map[string]string{"API_KEY": "SERVICEsecret"},
+	}, t0); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SaveGitHubApp(ctx, GitHubApp{AppID: 77, Slug: "slipway", Name: "Slipway", HTMLURL: "https://github.com/apps/slipway",
+		Owner: "acme", ClientID: "Iv1", ClientSecret: "CLIENTsecret", PrivateKey: "PRIVATEpem", WebhookSecret: "APPhook", CreatedAt: t0}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SaveBackupStorage(ctx, BackupStorage{Endpoint: "https://s3.example.com", Bucket: "b", AccessKey: "a", SecretKey: "S3secret"}, t0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SaveAISettings(ctx, AISettings{APIKey: "sk-ant-AIkey"}, t0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SaveSMTPSettings(ctx, SMTPSettings{Host: "smtp.example.com", Username: "apikey", Password: "SMTPpassword",
+		From: "alerts@example.com"}, t0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateAlertChannel(ctx, AlertChannel{Kind: ChannelDiscord, Name: "dev", URL: "https://discord.com/api/webhooks/1/DISCORDtoken"}, t0); err != nil {
+		t.Fatal(err)
+	}
+	u, err := s.CreateUser(ctx, User{Email: "owner@example.com", PasswordHash: "h", CreatedAt: t0}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.EnableTOTP(ctx, u.ID, []byte("TOTPsecret"), 1, nil); err != nil {
+		t.Fatal(err)
+	}
+	secrets := []string{token, "SERVICEsecret", "CLIENTsecret", "PRIVATEpem", "APPhook", "S3secret", "sk-ant-AIkey", "SMTPpassword", "DISCORDtoken",
+		"TOTPsecret", "54f5545073656372657" /* hex of TOTPsecret */}
+
+	// None of them is in the database as it is; each reads back.
+	raw := dump(t, s)
+	for _, v := range secrets {
+		if strings.Contains(raw, v) {
+			t.Errorf("%s is stored readable", v)
+		}
+	}
+	check := func(s *PostgresStore) {
+		t.Helper()
+		svc, err := s.GetService(ctx, "shop", "", "web")
+		if err != nil || svc.Secrets["API_KEY"] != "SERVICEsecret" || svc.Resolved["API_KEY"] != "SERVICEsecret" {
+			t.Fatalf("service: %v %v", svc.Secrets, err)
+		}
+		if got, err := s.GitToken(ctx, svc.ID); err != nil || got != token {
+			t.Errorf("git token %q, %v", got, err)
+		}
+		if id, secret, err := s.Webhook(ctx, svc.ID); err != nil || len(secret) != 64 {
+			t.Errorf("webhook %q %q, %v", id, secret, err)
+		} else if _, got, err := s.ServiceByWebhook(ctx, id); err != nil || got != secret {
+			t.Errorf("service by webhook %q, %v", got, err)
+		}
+		if app, err := s.GitHubApp(ctx); err != nil || app.ClientSecret != "CLIENTsecret" || app.PrivateKey != "PRIVATEpem" || app.WebhookSecret != "APPhook" {
+			t.Errorf("app %+v, %v", app, err)
+		}
+		if b, err := s.BackupStorage(ctx); err != nil || b.SecretKey != "S3secret" {
+			t.Errorf("storage %+v, %v", b, err)
+		}
+		if a, err := s.AISettings(ctx); err != nil || a.APIKey != "sk-ant-AIkey" {
+			t.Errorf("ai %+v, %v", a, err)
+		}
+		if m, err := s.SMTPSettings(ctx); err != nil || m.Password != "SMTPpassword" {
+			t.Errorf("smtp %+v, %v", m, err)
+		}
+		if c, err := s.ListAlertChannels(ctx); err != nil || len(c) != 1 || !strings.HasSuffix(c[0].URL, "DISCORDtoken") {
+			t.Errorf("channels %+v, %v", c, err)
+		}
+		if u, err := s.UserByEmail(ctx, "owner@example.com"); err != nil || string(u.TOTPSecret) != "TOTPsecret" || !u.TOTP {
+			t.Errorf("user %+v, %v", u, err)
+		}
+	}
+	check(s)
+
+	// Saving settings again with the secret left out keeps the stored one.
+	if _, err := s.SaveAISettings(ctx, AISettings{Model: "claude-opus-5-5"}, t0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SaveSMTPSettings(ctx, SMTPSettings{Host: "smtp.example.com", Username: "apikey", From: "alerts@example.com"}, t0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SaveBackupStorage(ctx, BackupStorage{Endpoint: "https://s3.example.com", Bucket: "c", AccessKey: "a"}, t0); err != nil {
+		t.Fatal(err)
+	}
+	check(s)
+
+	// An install from before: its secrets are plain text, and one project
+	// has no data key. Unlocking seals them, and they read the same.
+	if _, err := s.pool.Exec(ctx, `UPDATE services SET secrets = '{"API_KEY":"SERVICEsecret"}', resolved_env = '{"API_KEY":"SERVICEsecret"}', git_token = $1`, token); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		"UPDATE github_app SET client_secret = 'CLIENTsecret', private_key = 'PRIVATEpem', webhook_secret = 'APPhook'",
+		"UPDATE ai_settings SET api_key = 'sk-ant-AIkey'", "UPDATE smtp_settings SET password = 'SMTPpassword'",
+		"UPDATE backup_storage SET secret_key = 'S3secret'", "UPDATE alert_channels SET url = 'https://discord.com/api/webhooks/1/DISCORDtoken'",
+		"UPDATE users SET totp_secret = 'TOTPsecret'::bytea",
+		"INSERT INTO projects (id, name, created_at) VALUES ('prj_old', 'old', now())",
+	} {
+		if _, err := s.pool.Exec(ctx, q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	upgraded := &PostgresStore{pool: s.pool}
+	n, err := upgraded.UnlockSecrets(ctx, testMaster, t0)
+	if err != nil || n != 9 { // 7 settings, the TOTP secret and the service
+		t.Fatalf("sealed %d, %v", n, err)
+	}
+	raw = dump(t, upgraded)
+	for _, v := range secrets {
+		if strings.Contains(raw, v) {
+			t.Errorf("%s is still readable after unlocking", v)
+		}
+	}
+	var keys int
+	if err := s.pool.QueryRow(ctx, "SELECT count(*) FROM data_keys WHERE project_id = 'prj_old'").Scan(&keys); err != nil || keys != 1 {
+		t.Errorf("the old project has %d data keys, %v", keys, err)
+	}
+	if n, err := (&PostgresStore{pool: s.pool}).UnlockSecrets(ctx, testMaster, t0); err != nil || n != 0 {
+		t.Errorf("unlocking again sealed %d, %v", n, err)
+	}
+	check(upgraded)
+
+	// Another master key opens nothing.
+	other, _ := seal.NewKey()
+	if _, err := (&PostgresStore{pool: s.pool}).UnlockSecrets(ctx, other, t0); !errors.Is(err, errWrongMaster) {
+		t.Errorf("another master key: %v", err)
+	}
+	if id, err := s.MasterKeyID(ctx); err != nil || id != testMaster.ID() {
+		t.Errorf("master key id %q, %v", id, err)
+	}
+
+	// Rotation wraps the data keys with the new master key only.
+	if n, err := s.RotateMasterKey(ctx, other, testMaster); !errors.Is(err, errWrongMaster) || n != 0 {
+		t.Errorf("rotate from the wrong key: %d, %v", n, err)
+	}
+	if n, err := s.RotateMasterKey(ctx, testMaster, other); err != nil || n < 3 {
+		t.Fatalf("rotate: %d, %v", n, err)
+	}
+	if _, err := (&PostgresStore{pool: s.pool}).UnlockSecrets(ctx, testMaster, t0); !errors.Is(err, errWrongMaster) {
+		t.Errorf("the old master key after rotating: %v", err)
+	}
+	rotated := &PostgresStore{pool: s.pool}
+	if _, err := rotated.UnlockSecrets(ctx, other, t0); err != nil {
+		t.Fatal(err)
+	}
+	check(rotated)
+
+	// A deleted project's key goes with it.
+	if err := rotated.DeleteProject(ctx, "old"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.pool.QueryRow(ctx, "SELECT count(*) FROM data_keys WHERE project_id = 'prj_old'").Scan(&keys); err != nil || keys != 0 {
+		t.Errorf("the deleted project has %d data keys, %v", keys, err)
+	}
+
+	// A store not unlocked cannot read or write secrets.
+	locked := &PostgresStore{pool: s.pool}
+	if _, err := locked.AISettings(ctx); !errors.Is(err, ErrNoMasterKey) {
+		t.Errorf("locked store: %v", err)
+	}
+
+	// Only one process serves at a time.
+	release, ok, err := s.HoldServingLock(ctx)
+	if err != nil || !ok {
+		t.Fatalf("serving lock: %v %v", ok, err)
+	}
+	other2, err := Open(ctx, s.pool.Config().ConnString())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other2.Close()
+	if _, ok, err := other2.HoldServingLock(ctx); ok || err != nil {
+		t.Errorf("a second process took the serving lock: %v", err)
+	}
+	release()
+	if r, ok, err := other2.HoldServingLock(ctx); !ok || err != nil {
+		t.Errorf("after release: %v", err)
+	} else {
+		r()
+	}
+}

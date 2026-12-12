@@ -11,6 +11,7 @@ import (
 
 	"github.com/Disdemon/Slipway/internal/jointoken"
 	"github.com/Disdemon/Slipway/internal/pgtest"
+	"github.com/Disdemon/Slipway/internal/seal"
 	"github.com/Disdemon/Slipway/internal/workload"
 )
 
@@ -36,8 +37,20 @@ func openStore(t *testing.T) *PostgresStore {
 	if _, err := m.Up(ctx); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := s.UnlockSecrets(ctx, testMaster, time.Now()); err != nil {
+		t.Fatal(err)
+	}
 	return s
 }
+
+// testMaster is the master key of the stores tests open.
+var testMaster = func() seal.Key {
+	k, err := seal.NewKey()
+	if err != nil {
+		panic(err)
+	}
+	return k
+}()
 
 func addToken(t *testing.T, s *PostgresStore, id, secret string, uses int) {
 	t.Helper()

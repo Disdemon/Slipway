@@ -161,6 +161,10 @@ func (s *PostgresStore) BackupStorage(ctx context.Context) (BackupStorage, error
 	if errors.Is(err, pgx.ErrNoRows) {
 		return b, kindError(ErrNotFound, errors.New("no backup storage is set; set it in Settings or with slip backups storage"))
 	}
+	if err != nil {
+		return b, err
+	}
+	b.SecretKey, err = s.keys.openString(settingsScope, labelS3SecretKey, b.SecretKey)
 	return b, err
 }
 
@@ -173,19 +177,26 @@ func (s *PostgresStore) SaveBackupStorage(ctx context.Context, b BackupStorage, 
 			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 				return err
 			}
+			if b.SecretKey, err = s.keys.openString(settingsScope, labelS3SecretKey, b.SecretKey); err != nil {
+				return err
+			}
 		}
 		var err error
 		if b, err = b.Normalized(); err != nil {
 			return kindError(ErrInvalid, err)
 		}
 		b.UpdatedAt = now
+		sealed, err := s.keys.sealString(settingsScope, labelS3SecretKey, b.SecretKey)
+		if err != nil {
+			return err
+		}
 		_, err = tx.Exec(ctx,
 			`INSERT INTO backup_storage (endpoint, region, bucket, prefix, path_style, access_key, secret_key, updated_at)
 			 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 			 ON CONFLICT (singleton) DO UPDATE SET endpoint = EXCLUDED.endpoint, region = EXCLUDED.region,
 			   bucket = EXCLUDED.bucket, prefix = EXCLUDED.prefix, path_style = EXCLUDED.path_style,
 			   access_key = EXCLUDED.access_key, secret_key = EXCLUDED.secret_key, updated_at = EXCLUDED.updated_at`,
-			b.Endpoint, b.Region, b.Bucket, b.Prefix, b.PathStyle, b.AccessKey, b.SecretKey, now)
+			b.Endpoint, b.Region, b.Bucket, b.Prefix, b.PathStyle, b.AccessKey, sealed, now)
 		return err
 	})
 	return b, err
@@ -203,16 +214,16 @@ func (s *PostgresStore) QueueBackup(ctx context.Context, project, env, name stri
 	var change Change
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var err error
-		b, change, err = queueBackupTx(ctx, tx, project, env, name, req, now)
+		b, change, err = s.queueBackupTx(ctx, tx, project, env, name, req, now)
 		return err
 	})
 	return b, change, err
 }
 
-func queueBackupTx(ctx context.Context, tx pgx.Tx, project, env, name string, req BackupRequest, now time.Time) (Backup, Change, error) {
+func (s *PostgresStore) queueBackupTx(ctx context.Context, tx pgx.Tx, project, env, name string, req BackupRequest, now time.Time) (Backup, Change, error) {
 	var b Backup
 	var change Change
-	svc, err := getService(ctx, tx, project, environmentName(env), name, true)
+	svc, err := s.getService(ctx, tx, project, environmentName(env), name, true)
 	if err != nil {
 		return b, change, err
 	}
@@ -283,7 +294,7 @@ func queueBackupTx(ctx context.Context, tx pgx.Tx, project, env, name string, re
 
 // ListBackups implements Store. Newest first.
 func (s *PostgresStore) ListBackups(ctx context.Context, project, env, name string) ([]Backup, error) {
-	svc, err := getService(ctx, s.pool, project, environmentName(env), name, false)
+	svc, err := s.getService(ctx, s.pool, project, environmentName(env), name, false)
 	if err != nil {
 		return nil, err
 	}
@@ -296,7 +307,7 @@ func (s *PostgresStore) ListBackups(ctx context.Context, project, env, name stri
 
 // GetBackup implements Store.
 func (s *PostgresStore) GetBackup(ctx context.Context, project, env, name string, number int) (Backup, error) {
-	svc, err := getService(ctx, s.pool, project, environmentName(env), name, false)
+	svc, err := s.getService(ctx, s.pool, project, environmentName(env), name, false)
 	if err != nil {
 		return Backup{}, err
 	}
@@ -379,7 +390,7 @@ func (s *PostgresStore) UpdateBackup(ctx context.Context, nodeID, workloadName s
 			return err
 		}
 		out.Backup = b
-		if out.Service, err = scanService(tx.QueryRow(ctx, serviceSelect+" WHERE s.id = $1", serviceID)); err != nil {
+		if out.Service, err = s.scanService(tx.QueryRow(ctx, serviceSelect+" WHERE s.id = $1", serviceID)); err != nil {
 			return err
 		}
 		return bumpNodes(ctx, tx, out.Change.Nodes)
@@ -397,7 +408,7 @@ func (s *PostgresStore) DueBackups(ctx context.Context, now time.Time) ([]Servic
 	if err != nil {
 		return nil, err
 	}
-	services, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Service, error) { return scanService(row) })
+	services, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Service, error) { return s.scanService(row) })
 	if err != nil {
 		return nil, err
 	}

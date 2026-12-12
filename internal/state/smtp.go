@@ -72,6 +72,10 @@ func (s *PostgresStore) SMTPSettings(ctx context.Context) (SMTPSettings, error) 
 	if errors.Is(err, pgx.ErrNoRows) {
 		return m, kindError(ErrNotFound, errors.New("no SMTP server is set; set one in Settings or with slip alerts smtp set"))
 	}
+	if err != nil {
+		return m, err
+	}
+	m.Password, err = s.keys.openString(settingsScope, labelSMTPPassword, m.Password)
 	return m, err
 }
 
@@ -86,7 +90,9 @@ func (s *PostgresStore) SaveSMTPSettings(ctx context.Context, m SMTPSettings, no
 				return err
 			}
 			if user == strings.TrimSpace(m.Username) {
-				m.Password = pw
+				if m.Password, err = s.keys.openString(settingsScope, labelSMTPPassword, pw); err != nil {
+					return err
+				}
 			}
 		}
 		var err error
@@ -94,13 +100,17 @@ func (s *PostgresStore) SaveSMTPSettings(ctx context.Context, m SMTPSettings, no
 			return kindError(ErrInvalid, err)
 		}
 		m.UpdatedAt = now
+		sealed, err := s.keys.sealString(settingsScope, labelSMTPPassword, m.Password)
+		if err != nil {
+			return err
+		}
 		_, err = tx.Exec(ctx,
 			`INSERT INTO smtp_settings (host, port, security, username, password, from_address, updated_at)
 			 VALUES ($1, $2, $3, $4, $5, $6, $7)
 			 ON CONFLICT (singleton) DO UPDATE SET host = EXCLUDED.host, port = EXCLUDED.port, security = EXCLUDED.security,
 			   username = EXCLUDED.username, password = EXCLUDED.password, from_address = EXCLUDED.from_address,
 			   updated_at = EXCLUDED.updated_at`,
-			m.Host, m.Port, m.Security, m.Username, m.Password, m.From, now)
+			m.Host, m.Port, m.Security, m.Username, sealed, m.From, now)
 		return err
 	})
 	return m, err

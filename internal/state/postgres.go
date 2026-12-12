@@ -27,6 +27,8 @@ const placementLockID = 0x5117_0002
 // PostgresStore is the Store backed by Postgres.
 type PostgresStore struct {
 	pool *pgxpool.Pool
+	// keys seals secrets; nil until UnlockSecrets.
+	keys *keyring
 }
 
 var _ Store = (*PostgresStore)(nil)
@@ -128,7 +130,7 @@ func (s *PostgresStore) EnrollNode(ctx context.Context, tokenID, secret string, 
 			}
 			return err
 		}
-		change, err = placeWaiting(ctx, tx)
+		change, err = s.placeWaiting(ctx, tx)
 		return err
 	})
 	return change, err
@@ -212,7 +214,7 @@ func (s *PostgresStore) DeleteNode(ctx context.Context, id string) (Change, erro
 			return kindError(ErrNotFound, fmt.Errorf("server %s does not exist", id))
 		}
 		// The foreign key left the node's services unplaced.
-		change, err = placeWaiting(ctx, tx)
+		change, err = s.placeWaiting(ctx, tx)
 		return err
 	})
 	return change, err
@@ -228,7 +230,7 @@ func (s *PostgresStore) NodeServices(ctx context.Context, id string) (Node, []Se
 		if err != nil {
 			return err
 		}
-		services, err = listServices(ctx, tx, "s.node_id = $1", id)
+		services, err = s.listServices(ctx, tx, "s.node_id = $1", id)
 		return err
 	})
 	return node, services, err
@@ -245,6 +247,9 @@ func (s *PostgresStore) CreateProject(ctx context.Context, name string, now time
 		Environments: []Environment{{Name: DefaultEnvironment, CreatedAt: now}}}
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, "INSERT INTO projects (id, name, created_at) VALUES ($1, $2, $3)", p.ID, p.Name, p.CreatedAt); err != nil {
+			return err
+		}
+		if err := s.keys.newKey(ctx, tx, projectScope(p.ID), p.ID, now); err != nil {
 			return err
 		}
 		_, err := insertEnvironment(ctx, tx, p.ID, DefaultEnvironment, now)
@@ -354,7 +359,8 @@ const serviceSelect = `SELECT s.id, p.name, e.name, s.name, s.spec, coalesce(s.p
 	s.git, s.git_token IS NOT NULL,
 	coalesce(bl.number, 0), coalesce(bl.status, ''), coalesce(bl.commit, ''), coalesce(bl.message, ''),
 	EXISTS (SELECT 1 FROM previews pv WHERE pv.environment_id = s.environment_id),
-	s.secrets, s.resolved_env, s.database, coalesce((SELECT name FROM stacks WHERE id = s.stack_id), '')
+	s.secrets, s.resolved_env, s.database, coalesce((SELECT name FROM stacks WHERE id = s.stack_id), ''),
+	s.project_id
 	FROM services s JOIN environments e ON e.id = s.environment_id JOIN projects p ON p.id = s.project_id
 	LEFT JOIN LATERAL (SELECT number, status, message, rollback_of, automatic FROM deploys
 	                   WHERE service_id = s.id ORDER BY number DESC LIMIT 1) dl ON true
@@ -364,7 +370,7 @@ const serviceSelect = `SELECT s.id, p.name, e.name, s.name, s.spec, coalesce(s.p
 // whereService selects a service by project, environment and name.
 const whereService = " WHERE p.name = $1 AND e.name = $2 AND s.name = $3"
 
-func scanService(row pgx.Row) (Service, error) {
+func (s *PostgresStore) scanService(row pgx.Row) (Service, error) {
 	var svc Service
 	var spec, domains, git, secrets, resolved, database []byte
 	var status, buildStatus string
@@ -373,7 +379,7 @@ func scanService(row pgx.Row) (Service, error) {
 		&svc.Deploy.Number, &status, &svc.Deploy.Message, &svc.Deploy.RollbackOf, &svc.Deploy.Automatic,
 		&git, &svc.GitTokenSet,
 		&svc.Build.Number, &buildStatus, &svc.Build.Commit, &svc.Build.Message, &svc.Preview,
-		&secrets, &resolved, &database, &svc.Stack)
+		&secrets, &resolved, &database, &svc.Stack, &svc.projectID)
 	svc.Deploy.Status = DeployStatus(status)
 	svc.Build.Status = BuildStatus(buildStatus)
 	if err != nil {
@@ -397,7 +403,8 @@ func scanService(row pgx.Row) (Service, error) {
 	if err := json.Unmarshal(domains, &svc.Domains); err != nil {
 		return Service{}, fmt.Errorf("service %s domains: %w", svc.ID, err)
 	}
-	if err := json.Unmarshal(secrets, &svc.Secrets); err != nil {
+	scope := projectScope(svc.projectID)
+	if err := s.keys.openJSON(scope, labelSecrets, secrets, &svc.Secrets); err != nil {
 		return Service{}, fmt.Errorf("service %s secrets: %w", svc.ID, err)
 	}
 	if len(svc.Secrets) == 0 {
@@ -405,7 +412,7 @@ func scanService(row pgx.Row) (Service, error) {
 	}
 	svc.SecretKeys = sortedKeys(svc.Secrets)
 	if resolved != nil {
-		if err := json.Unmarshal(resolved, &svc.Resolved); err != nil {
+		if err := s.keys.openJSON(scope, labelResolved, resolved, &svc.Resolved); err != nil {
 			return Service{}, fmt.Errorf("service %s variables: %w", svc.ID, err)
 		}
 	}
@@ -415,7 +422,7 @@ func scanService(row pgx.Row) (Service, error) {
 
 // listServices returns services matching where, ordered by project,
 // environment (production first) and name.
-func listServices(ctx context.Context, q querier, where string, args ...any) ([]Service, error) {
+func (s *PostgresStore) listServices(ctx context.Context, q querier, where string, args ...any) ([]Service, error) {
 	sql := serviceSelect
 	if where != "" {
 		sql += " WHERE " + where
@@ -427,7 +434,7 @@ func listServices(ctx context.Context, q querier, where string, args ...any) ([]
 	defer rows.Close()
 	out := []Service{}
 	for rows.Next() {
-		svc, err := scanService(rows)
+		svc, err := s.scanService(rows)
 		if err != nil {
 			return nil, err
 		}
@@ -437,12 +444,12 @@ func listServices(ctx context.Context, q querier, where string, args ...any) ([]
 }
 
 // getService locks and returns one service.
-func getService(ctx context.Context, q querier, project, env, name string, lock bool) (Service, error) {
+func (s *PostgresStore) getService(ctx context.Context, q querier, project, env, name string, lock bool) (Service, error) {
 	sql := serviceSelect + whereService
 	if lock {
 		sql += " FOR UPDATE OF s"
 	}
-	svc, err := scanService(q.QueryRow(ctx, sql, project, environmentName(env), name))
+	svc, err := s.scanService(q.QueryRow(ctx, sql, project, environmentName(env), name))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return svc, kindError(ErrNotFound, fmt.Errorf("service %s does not exist", serviceLabel(project, env, name)))
 	}
@@ -452,24 +459,24 @@ func getService(ctx context.Context, q querier, project, env, name string, lock 
 // ListServices implements Store.
 func (s *PostgresStore) ListServices(ctx context.Context, project, env string) ([]Service, error) {
 	if project == "" {
-		return listServices(ctx, s.pool, "")
+		return s.listServices(ctx, s.pool, "")
 	}
 	if env == "" {
 		if _, err := projectIDOf(ctx, s.pool, project); err != nil {
 			return nil, err
 		}
-		return listServices(ctx, s.pool, "p.name = $1", project)
+		return s.listServices(ctx, s.pool, "p.name = $1", project)
 	}
 	e, err := lookupEnvironment(ctx, s.pool, project, env)
 	if err != nil {
 		return nil, err
 	}
-	return listServices(ctx, s.pool, "s.environment_id = $1", e.id)
+	return s.listServices(ctx, s.pool, "s.environment_id = $1", e.id)
 }
 
 // ServicesForPush implements Store.
 func (s *PostgresStore) ServicesForPush(ctx context.Context, project, repository, branch string) ([]Service, error) {
-	return listServices(ctx, s.pool,
+	return s.listServices(ctx, s.pool,
 		`($1 = '' OR p.name = $1) AND lower(s.git->>'repository') = lower($2) AND s.git->>'branch' = $3
 		 AND NOT EXISTS (SELECT 1 FROM previews pv WHERE pv.environment_id = s.environment_id)`,
 		project, repository, branch)
@@ -512,7 +519,7 @@ func (s *PostgresStore) PutService(ctx context.Context, project, env string, spe
 	var change Change
 	err = s.placementTx(ctx, func(tx pgx.Tx) error {
 		var err error
-		svc, change, err = putServiceTx(ctx, tx, project, env, spec, settings, now, deployMeta{})
+		svc, change, err = s.putServiceTx(ctx, tx, project, env, spec, settings, now, deployMeta{})
 		if err != nil {
 			return err
 		}
@@ -523,7 +530,7 @@ func (s *PostgresStore) PutService(ctx context.Context, project, env string, spe
 				return err
 			}
 		}
-		return setGitSecrets(ctx, tx, &svc, opts.GitToken)
+		return s.setGitSecrets(ctx, tx, &svc, opts.GitToken)
 	})
 	return svc, change, err
 }
@@ -551,7 +558,7 @@ func settingsOf(svc Service) serviceSettings {
 // setGitSecrets gives a service built from git its webhook, the first time,
 // and replaces its token when one is given. A service not built from git
 // has no token.
-func setGitSecrets(ctx context.Context, tx pgx.Tx, svc *Service, token *string) error {
+func (s *PostgresStore) setGitSecrets(ctx context.Context, tx pgx.Tx, svc *Service, token *string) error {
 	if svc.Git == nil {
 		_, err := tx.Exec(ctx, "UPDATE services SET git_token = NULL WHERE id = $1", svc.ID)
 		svc.GitTokenSet = false
@@ -561,13 +568,22 @@ func setGitSecrets(ctx context.Context, tx pgx.Tx, svc *Service, token *string) 
 	if set {
 		value = strings.TrimSpace(*token)
 	}
-	err := tx.QueryRow(ctx,
+	scope := projectScope(svc.projectID)
+	value, err := s.keys.sealString(scope, labelGitToken, value)
+	if err != nil {
+		return err
+	}
+	webhookSecret, err := s.keys.sealString(scope, labelWebhookSecret, randomHex(32))
+	if err != nil {
+		return err
+	}
+	err = tx.QueryRow(ctx,
 		`UPDATE services SET
 		   git_token = CASE WHEN $2 THEN nullif($3, '') ELSE git_token END,
 		   webhook_id = coalesce(webhook_id, $4),
 		   webhook_secret = coalesce(webhook_secret, $5)
 		 WHERE id = $1 RETURNING git_token IS NOT NULL`,
-		svc.ID, set, value, randomHex(12), randomHex(32)).Scan(&svc.GitTokenSet)
+		svc.ID, set, value, randomHex(12), webhookSecret).Scan(&svc.GitTokenSet)
 	return err
 }
 
@@ -596,7 +612,7 @@ type deployMeta struct {
 // service built from git keeps the image of its last build, and makes no
 // deploy until it has one. The environment's other services whose variables
 // change with it are deployed again too.
-func putServiceTx(ctx context.Context, tx pgx.Tx, project, env string, spec workload.Spec, settings serviceSettings, now time.Time, meta deployMeta) (Service, Change, error) {
+func (s *PostgresStore) putServiceTx(ctx context.Context, tx pgx.Tx, project, env string, spec workload.Spec, settings serviceSettings, now time.Time, meta deployMeta) (Service, Change, error) {
 	env = environmentName(env)
 	pinnedNode, domains := settings.pinnedNode, settings.domains
 	var svc Service
@@ -606,7 +622,7 @@ func putServiceTx(ctx context.Context, tx pgx.Tx, project, env string, spec work
 		return svc, change, err
 	}
 
-	existing, err := getService(ctx, tx, project, env, spec.Name, true)
+	existing, err := s.getService(ctx, tx, project, env, spec.Name, true)
 	found := err == nil
 	if err != nil && !errors.Is(err, ErrNotFound) {
 		return svc, change, err
@@ -686,7 +702,7 @@ func putServiceTx(ctx context.Context, tx pgx.Tx, project, env string, spec work
 	var all map[string]map[string]string
 	resolved := meta.resolved
 	if resolved == nil {
-		if others, err = listServices(ctx, tx, "s.environment_id = $1 AND s.id <> $2", e.id, svc.ID); err != nil {
+		if others, err = s.listServices(ctx, tx, "s.environment_id = $1 AND s.id <> $2", e.id, svc.ID); err != nil {
 			return svc, change, err
 		}
 		if all, _, err = resolveStrictFor(scopeLabel(project, env), append(slices.Clone(others), svc), svc.Name); err != nil {
@@ -710,12 +726,12 @@ func putServiceTx(ctx context.Context, tx pgx.Tx, project, env string, spec work
 		return svc, change, nil // nothing to do
 	}
 	svc.UpdatedAt = now
-	if err := checkNamesFree(ctx, tx, e.id, svc); err != nil {
+	if err := s.checkNamesFree(ctx, tx, e.id, svc); err != nil {
 		return svc, change, err
 	}
 
 	oldNode := svc.NodeID
-	nodeID, placed, err := chooseNode(ctx, tx, svc)
+	nodeID, placed, err := s.chooseNode(ctx, tx, svc)
 	if err != nil {
 		return svc, change, kindError(ErrInvalid, err)
 	}
@@ -732,11 +748,12 @@ func putServiceTx(ctx context.Context, tx pgx.Tx, project, env string, spec work
 			return svc, change, err
 		}
 	}
-	secretsJSON, err := json.Marshal(nonNil(svc.Secrets))
+	svc.projectID = e.projectID
+	secretsJSON, err := s.keys.sealJSON(projectScope(e.projectID), labelSecrets, nonNil(svc.Secrets))
 	if err != nil {
 		return svc, change, err
 	}
-	resolvedJSON, err := json.Marshal(resolved)
+	resolvedJSON, err := s.keys.sealJSON(projectScope(e.projectID), labelResolved, resolved)
 	if err != nil {
 		return svc, change, err
 	}
@@ -779,7 +796,7 @@ func putServiceTx(ctx context.Context, tx pgx.Tx, project, env string, spec work
 		if o.Resolved == nil || maps.Equal(o.Resolved, all[o.Name]) {
 			continue // unchanged, or not deployed since environments came in
 		}
-		nodes, err := redeployResolved(ctx, tx, o, all[o.Name], fmt.Sprintf("%s changed", svc.Name), now)
+		nodes, err := s.redeployResolved(ctx, tx, o, all[o.Name], fmt.Sprintf("%s changed", svc.Name), now)
 		if err != nil {
 			return svc, change, err
 		}
@@ -794,8 +811,8 @@ func putServiceTx(ctx context.Context, tx pgx.Tx, project, env string, spec work
 
 // redeployResolved gives a service new resolved variables and deploys them,
 // if it has an image. It returns the nodes to tell.
-func redeployResolved(ctx context.Context, tx pgx.Tx, svc Service, resolved map[string]string, message string, now time.Time) ([]string, error) {
-	raw, err := json.Marshal(resolved)
+func (s *PostgresStore) redeployResolved(ctx context.Context, tx pgx.Tx, svc Service, resolved map[string]string, message string, now time.Time) ([]string, error) {
+	raw, err := s.keys.sealJSON(projectScope(svc.projectID), labelResolved, resolved)
 	if err != nil {
 		return nil, err
 	}
@@ -838,7 +855,7 @@ func nonNil(m map[string]string) map[string]string {
 // checkNamesFree refuses a service whose workload or volumes would have the
 // name of another's: shop/staging/db and project shop-staging's db would
 // both run as shop-staging-db.
-func checkNamesFree(ctx context.Context, tx pgx.Tx, envID string, svc Service) error {
+func (s *PostgresStore) checkNamesFree(ctx context.Context, tx pgx.Tx, envID string, svc Service) error {
 	var taken []string
 	err := tx.QueryRow(ctx,
 		`SELECT p.name, e.name, s.name FROM services s JOIN environments e ON e.id = s.environment_id
@@ -858,7 +875,7 @@ func checkNamesFree(ctx context.Context, tx pgx.Tx, envID string, svc Service) e
 	for _, v := range svc.Workload().Volumes {
 		mine[v.Name] = true
 	}
-	others, err := listServices(ctx, tx,
+	others, err := s.listServices(ctx, tx,
 		"s.environment_id <> $1 AND jsonb_array_length(coalesce(s.spec->'volumes', '[]'::jsonb)) > 0", envID)
 	if err != nil {
 		return err
@@ -877,11 +894,11 @@ func checkNamesFree(ctx context.Context, tx pgx.Tx, envID string, svc Service) e
 func (s *PostgresStore) DeleteService(ctx context.Context, project, env, name string) (Change, error) {
 	var change Change
 	err := s.placementTx(ctx, func(tx pgx.Tx) error {
-		svc, err := getService(ctx, tx, project, env, name, true)
+		svc, err := s.getService(ctx, tx, project, env, name, true)
 		if err != nil {
 			return err
 		}
-		others, err := listServices(ctx, tx, "e.name = $1 AND p.name = $2 AND s.id <> $3", svc.Environment, project, svc.ID)
+		others, err := s.listServices(ctx, tx, "e.name = $1 AND p.name = $2 AND s.id <> $3", svc.Environment, project, svc.ID)
 		if err != nil {
 			return err
 		}
@@ -904,7 +921,7 @@ func (s *PostgresStore) DeleteService(ctx context.Context, project, env, name st
 // chooseNode picks the node for a service, following ADR-004. placed is
 // false, with no error, when the service should wait unplaced: there are no
 // nodes yet, or its data is on a node that is gone.
-func chooseNode(ctx context.Context, tx pgx.Tx, svc Service) (nodeID string, placed bool, err error) {
+func (s *PostgresStore) chooseNode(ctx context.Context, tx pgx.Tx, svc Service) (nodeID string, placed bool, err error) {
 	rows, err := tx.Query(ctx,
 		`SELECT n.id, n.builder FROM nodes n LEFT JOIN services s ON s.node_id = n.id AND s.id <> $1
 		 GROUP BY n.id, n.enrolled_at ORDER BY count(s.id), n.enrolled_at, n.id`, svc.ID)
@@ -968,7 +985,7 @@ func chooseNode(ctx context.Context, tx pgx.Tx, svc Service) (nodeID string, pla
 
 	var lastErr error
 	for _, id := range candidates {
-		others, err := listServices(ctx, tx, "s.node_id = $1 AND s.id <> $2", id, svc.ID)
+		others, err := s.listServices(ctx, tx, "s.node_id = $1 AND s.id <> $2", id, svc.ID)
 		if err != nil {
 			return "", false, err
 		}
@@ -988,14 +1005,14 @@ func chooseNode(ctx context.Context, tx pgx.Tx, svc Service) (nodeID string, pla
 
 // placeWaiting places every unplaced service that can be placed, and bumps
 // the nodes it placed them on.
-func placeWaiting(ctx context.Context, tx pgx.Tx) (Change, error) {
-	waiting, err := listServices(ctx, tx, "s.node_id IS NULL")
+func (s *PostgresStore) placeWaiting(ctx context.Context, tx pgx.Tx) (Change, error) {
+	waiting, err := s.listServices(ctx, tx, "s.node_id IS NULL")
 	if err != nil {
 		return Change{}, err
 	}
 	var change Change
 	for _, svc := range waiting {
-		nodeID, placed, err := chooseNode(ctx, tx, svc)
+		nodeID, placed, err := s.chooseNode(ctx, tx, svc)
 		if err != nil || !placed {
 			continue // stays unplaced; ListServices shows why
 		}
