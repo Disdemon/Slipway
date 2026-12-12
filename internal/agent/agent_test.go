@@ -461,9 +461,20 @@ func TestFailedDeployRollsBack(t *testing.T) {
 	if ds[0].Number != 3 || !ds[0].Automatic || ds[0].RollbackOf != 1 || ds[0].Spec.Image != "app:1" {
 		t.Fatalf("rollback deploy = %+v", ds[0])
 	}
-	if es, err := c.cp.Audit(bg, state.AuditFilter{Action: "deploy.auto_rollback"}); err != nil || len(es) != 1 ||
-		es[0].ActorKind != state.ActorSystem || !strings.Contains(string(es[0].Details), `"to_deploy":1`) {
-		t.Fatalf("rollback audit entries %+v, %v", es, err)
+	// The audit entry is written just after the rollback deploy.
+	var es []state.AuditEntry
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		var err error
+		es, err = c.cp.Audit(bg, state.AuditFilter{Action: "deploy.auto_rollback"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(es) > 0 || time.Now().After(deadline) {
+			break
+		}
+	}
+	if len(es) != 1 || es[0].ActorKind != state.ActorSystem || !strings.Contains(string(es[0].Details), `"to_deploy":1`) {
+		t.Fatalf("rollback audit entries %+v", es)
 	}
 	// The node is told to run app:1 again, which it still does.
 	waitForGeneration(t, a, c.generation(t, id.NodeID))
@@ -476,5 +487,30 @@ func TestFailedDeployRollsBack(t *testing.T) {
 	// Rolling back by hand needs an earlier deploy that succeeded.
 	if _, err := c.cp.Rollback(bg, "default", "", "web", 2); !errors.Is(err, controlplane.ErrInvalidArgument) {
 		t.Fatalf("rollback to a failed deploy: %v", err)
+	}
+}
+
+func TestRepoint(t *testing.T) {
+	c := startCluster(t)
+	dataDir := t.TempDir()
+	if _, err := agent.Repoint(dataDir, "new.example.com:7443"); !errors.Is(err, agent.ErrNotEnrolled) {
+		t.Fatalf("before joining: %v", err)
+	}
+	id, err := agent.Join(ctx(t), c.addr, c.token(t, 1), dataDir, info)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{"", "new.example.com", ":7443"} {
+		if _, err := agent.Repoint(dataDir, bad); err == nil {
+			t.Errorf("repointed to %q", bad)
+		}
+	}
+	old, err := agent.Repoint(dataDir, "new.example.com:7443")
+	if err != nil || old != c.addr {
+		t.Fatalf("repoint: %q %v", old, err)
+	}
+	got, err := agent.LoadIdentity(dataDir)
+	if err != nil || got.Server != "new.example.com:7443" || got.NodeID != id.NodeID {
+		t.Fatalf("after repoint: %+v %v", got, err)
 	}
 }

@@ -78,6 +78,9 @@ var auditActions = map[string]string{
 	"PUT /api/v1/audit/settings":                                               "audit.retention.set",
 	"POST /api/v1/upgrade":                                                     "upgrade.start",
 	"POST /api/v1/upgrade/servers":                                             "upgrade.servers",
+	"POST /api/v1/control-plane-backup/key":                                    "control_plane_backup.key",
+	"DELETE /api/v1/control-plane-backup/key":                                  "control_plane_backup.off",
+	"POST /api/v1/control-plane-backup/run":                                    "control_plane_backup.run",
 	"GET /api/v1/audit/export":                                                 "audit.export",
 }
 

@@ -3,6 +3,7 @@ import { api, type Token, type User } from '../api'
 import { useResource } from '../live'
 import { Button, Card, Code, Confirm, Empty, ErrorNote, Time } from '../ui'
 import { BackupStorageCard } from './Database'
+import { ControlPlaneBackupCard } from './ControlPlaneBackup'
 import { AICard } from './Diagnosis'
 import { AuditCard } from './Audit'
 import { UpgradeCard } from './Upgrade'
@@ -45,6 +46,7 @@ export function Settings({ user, onUser }: { user: User; onUser: (u: User) => vo
       <TwoFactorCard user={user} onChange={(totp) => onUser({ ...user, totp })} />
       <GitHubCard />
       <BackupStorageCard />
+      <ControlPlaneBackupCard />
       <EmailCard />
       <AICard />
       <AuditCard />

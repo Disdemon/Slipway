@@ -25,11 +25,12 @@ import (
 const envFile = "/etc/slipway/slipd.env"
 
 const upgradeUsage = `usage:
-  slipd upgrade [--version vX.Y.Z] [--binaries DIR]
+  slipd upgrade [--version vX.Y.Z] [--binaries DIR] [--skip-backup]
       Upgrade slipd to a release (the latest without --version), then the
       servers' agents in waves. If the new slipd is not healthy, the old one
       and its database are put back. --binaries takes the release from a
-      folder made by deploy/build-release.sh instead of GitHub.
+      folder made by deploy/build-release.sh instead of GitHub. With
+      control-plane backups on, it backs up first, unless --skip-backup.
   slipd upgrade status
       Show the last upgrade.
 `
@@ -48,8 +49,11 @@ func runUpgrade(args []string) error {
 	binaries := fs.String("binaries", "", "a folder with the release's binaries and SHA256SUMS, instead of downloading")
 	dataDir := fs.String("data-dir", envOr("SLIPD_DATA_DIR", defaultDataDir()), "slipd's data directory (env SLIPD_DATA_DIR)")
 	addr := fs.String("addr", envOr("SLIPD_ADDR", "127.0.0.1:7070"), "slipd's API address (env SLIPD_ADDR)")
+	skipBackup := fs.Bool("skip-backup", false, "upgrade without backing up the control plane first")
 	var db dbConfig
 	db.register(fs)
+	var masterKey string
+	masterKeyFlag(fs, &masterKey)
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -69,7 +73,7 @@ func runUpgrade(args []string) error {
 		fs.Usage()
 		return fmt.Errorf("unknown argument %q", fs.Arg(0))
 	}
-	cfg := config{apiAddr: *addr, dataDir: *dataDir, db: db}
+	cfg := config{apiAddr: *addr, dataDir: *dataDir, db: db, masterKey: masterKey}
 	ucfg := upgradeConfig(cfg, false)
 	if ucfg.Blocked != "" {
 		return errors.New(ucfg.Blocked)
@@ -91,8 +95,12 @@ func runUpgrade(args []string) error {
 	plan := ucfg.Plan
 	plan.DataDir = *dataDir
 	last := ""
+	var backup func(context.Context) error
+	if !*skipBackup && backupConfig(cfg).Blocked == "" {
+		backup = backupBeforeUpgrade(cfg)
+	}
 	err = upgrade.Start(ctx, upgrade.Prepare{
-		Source: src, Version: *to, Plan: plan, From: from,
+		Source: src, Version: *to, Plan: plan, From: from, Backup: backup,
 		Progress: func(st *upgrade.Status) {
 			if st.Step != last && st.Step != "" {
 				fmt.Println(st.Step)

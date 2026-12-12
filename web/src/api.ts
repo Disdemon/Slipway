@@ -446,6 +446,33 @@ export interface UpgradeInfo {
 export const upgradeActive = (s?: UpgradeStatus) =>
   !!s && ['downloading', 'upgrading', 'rolling_back', 'upgrading_servers'].includes(s.state)
 
+export interface ControlPlaneBackupRun {
+  trigger: 'nightly' | 'manual' | 'upgrade'
+  started_at: string
+  finished_at: string
+  ok: boolean
+  name?: string
+  size?: number
+  error?: string
+}
+
+export interface ControlPlaneBackup {
+  available: boolean
+  blocked?: string
+  storage_configured: boolean
+  enabled: boolean
+  key_id?: string
+  key_set_at?: string
+  key_set_by?: string
+  last_run?: ControlPlaneBackupRun
+  last_success_at?: string
+  running?: string
+  next_at?: string
+  folder?: string
+  backups: { name: string; size: number; time: string }[]
+  list_error?: string
+}
+
 export interface AuditEntry {
   seq: number
   at: string
@@ -620,6 +647,11 @@ export const api = {
   upgrade: () => call<UpgradeInfo>('GET', '/api/v1/upgrade'),
   startUpgrade: (version?: string) => call<UpgradeStatus>('POST', '/api/v1/upgrade', version ? { version } : {}),
   upgradeServers: () => call<UpgradeStatus>('POST', '/api/v1/upgrade/servers'),
+
+  controlPlaneBackup: () => call<ControlPlaneBackup>('GET', '/api/v1/control-plane-backup'),
+  newRecoveryKey: () => call<{ recovery_key: string }>('POST', '/api/v1/control-plane-backup/key'),
+  disableControlPlaneBackup: () => call<void>('DELETE', '/api/v1/control-plane-backup/key'),
+  runControlPlaneBackup: () => call<void>('POST', '/api/v1/control-plane-backup/run'),
 
   audit: (f: AuditFilter) => call<{ entries: AuditEntry[]; next?: number }>('GET', withQuery('/api/v1/audit', auditQuery(f))),
   verifyAudit: () => call<AuditCheck>('GET', '/api/v1/audit/verify'),
