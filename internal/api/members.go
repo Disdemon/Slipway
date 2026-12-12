@@ -210,7 +210,7 @@ type ChangePasswordRequest struct {
 	// CurrentPassword's name keeps it out of the audit log, as every field
 	// named like a password is.
 	CurrentPassword string `json:"current_password"`
-	Password string `json:"password"`
+	Password        string `json:"password"`
 }
 
 // changePassword sets the signed-in member's own password. The session it
