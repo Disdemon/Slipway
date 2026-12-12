@@ -295,6 +295,35 @@ func (a *Agent) BuildSource(ctx context.Context, workload string, number uint64,
 	}
 }
 
+// AgentBinary downloads the slip-agent binary of a release from the
+// control plane into w.
+func (a *Agent) AgentBinary(ctx context.Context, version, arch string, w io.Writer) error {
+	a.clientMu.Lock()
+	client := a.client
+	a.clientMu.Unlock()
+	if client == nil {
+		return ErrNotConnected
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+	defer cancel()
+	stream, err := client.GetAgentBinary(ctx, &agentv1.GetAgentBinaryRequest{Version: version, Arch: arch})
+	if err != nil {
+		return err
+	}
+	for {
+		resp, err := stream.Recv()
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if _, err := w.Write(resp.GetChunk()); err != nil {
+			return err
+		}
+	}
+}
+
 // SendMetrics sends metrics samples to the control plane.
 func (a *Agent) SendMetrics(ctx context.Context, req *agentv1.ReportMetricsRequest) error {
 	a.clientMu.Lock()

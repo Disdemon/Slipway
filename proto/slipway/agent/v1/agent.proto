@@ -53,6 +53,21 @@ service AgentService {
   // registry on the calling node, a builder, for its mesh address. See
   // docs/adr/0017-registry.md.
   rpc IssueRegistryCertificate(IssueRegistryCertificateRequest) returns (IssueRegistryCertificateResponse);
+
+  // GetAgentBinary streams the slip-agent binary of slipd's own release for
+  // the calling node's architecture, for an upgrade slipd asked for. See
+  // docs/adr/0029-self-upgrade.md.
+  rpc GetAgentBinary(GetAgentBinaryRequest) returns (stream GetAgentBinaryResponse);
+}
+
+message GetAgentBinaryRequest {
+  string version = 1;
+  // As Go names it: amd64 or arm64.
+  string arch = 2;
+}
+
+message GetAgentBinaryResponse {
+  bytes chunk = 1;
 }
 
 message IssueRegistryCertificateRequest {
@@ -72,8 +87,30 @@ message WatchRequestsResponse {
   oneof request {
     LogsRequest logs = 2;
     PruneRequest prune = 3;
+    UpgradeAgentRequest upgrade = 4;
+    FinishUpgradeRequest finish_upgrade = 5;
   }
 }
+
+// UpgradeAgentRequest asks the node to replace its agent with version's,
+// fetched with GetAgentBinary. The node arranges for the old agent to come
+// back unless FinishUpgradeRequest keeps the new one within
+// confirm_within_seconds, replies, and restarts.
+message UpgradeAgentRequest {
+  string version = 1;
+  // The binary's SHA-256 (hex) and size, which the node checks.
+  string sha256 = 2;
+  uint64 size = 3;
+  uint32 confirm_within_seconds = 4;
+}
+
+// FinishUpgradeRequest keeps the new agent, or puts the old one back now.
+message FinishUpgradeRequest {
+  bool keep = 1;
+}
+
+// UpgradeAgentReply answers both upgrade requests.
+message UpgradeAgentReply {}
 
 // PruneRequest asks the node to delete the images it may delete now.
 message PruneRequest {}
@@ -112,6 +149,7 @@ message ReplyRequest {
   oneof reply {
     LogsReply logs = 3;
     PruneReport prune = 4;
+    UpgradeAgentReply upgrade = 5;
   }
 }
 

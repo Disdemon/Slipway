@@ -410,6 +410,42 @@ export type Webhook = {
   via_app: boolean
 }
 
+export interface UpgradeServer {
+  node_id: string
+  hostname: string
+  from?: string
+  state: 'waiting' | 'upgrading' | 'done' | 'rolled_back' | 'skipped'
+  message?: string
+  wave: number
+}
+
+export interface UpgradeStatus {
+  id: string
+  from?: string
+  to: string
+  started_by?: string
+  started_at: string
+  finished_at?: string
+  state: 'downloading' | 'upgrading' | 'rolling_back' | 'rolled_back' | 'failed' | 'upgrading_servers' | 'servers_stopped' | 'done'
+  step?: string
+  message?: string
+  servers?: UpgradeServer[]
+}
+
+export interface UpgradeInfo {
+  version: string
+  latest?: { version: string; url?: string; published?: string }
+  available: boolean
+  checked_at?: string
+  check_error?: string
+  blocked?: string
+  status?: UpgradeStatus
+  servers: { node_id: string; hostname: string; version: string; connected: boolean }[]
+}
+
+export const upgradeActive = (s?: UpgradeStatus) =>
+  !!s && ['downloading', 'upgrading', 'rolling_back', 'upgrading_servers'].includes(s.state)
+
 export interface AuditEntry {
   seq: number
   at: string
@@ -580,6 +616,10 @@ export const api = {
 
   removePreview: (project: string, env: string) =>
     call<void>('DELETE', `${proj(project)}/previews/${encodeURIComponent(env)}`),
+
+  upgrade: () => call<UpgradeInfo>('GET', '/api/v1/upgrade'),
+  startUpgrade: (version?: string) => call<UpgradeStatus>('POST', '/api/v1/upgrade', version ? { version } : {}),
+  upgradeServers: () => call<UpgradeStatus>('POST', '/api/v1/upgrade/servers'),
 
   audit: (f: AuditFilter) => call<{ entries: AuditEntry[]; next?: number }>('GET', withQuery('/api/v1/audit', auditQuery(f))),
   verifyAudit: () => call<AuditCheck>('GET', '/api/v1/audit/verify'),

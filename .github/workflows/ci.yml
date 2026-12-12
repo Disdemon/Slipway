@@ -93,6 +93,13 @@ jobs:
           for c in slipd slip-agent slip; do
             CGO_ENABLED=0 go build -o "dist/$c-linux-amd64" "./cmd/$c"
           done
+          # A later release, for slipd to upgrade itself to.
+          mkdir -p dist-next
+          for c in slipd slip-agent; do
+            CGO_ENABLED=0 go build -ldflags "-X github.com/Disdemon/Slipway/internal/version.Version=v99.0.0-test" \
+              -o "dist-next/$c-linux-amd64" "./cmd/$c"
+          done
+          (cd dist-next && sha256sum -- * >SHA256SUMS)
       - name: Install and use Slipway
         env:
           BRANCH: ${{ github.head_ref || github.ref_name }}

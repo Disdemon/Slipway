@@ -8,7 +8,9 @@
 # Another server, with the command `slip token create` prints:
 #   curl -fsSL .../install.sh | sudo sh -s -- join --server slip.example.com:7443 --token sj1....
 #
-# Upgrade: run the same command again. Settings and data are kept.
+# Upgrade: from the dashboard, slip upgrade latest, or sudo slipd upgrade
+# (docs/adr/0029-self-upgrade.md); or run the same command again. Settings
+# and data are kept.
 set -eu
 
 REPO="Disdemon/Slipway"
@@ -50,7 +52,9 @@ Install Slipway on this server.
   install.sh join --server HOST:7443 --token TOKEN [--version vX.Y.Z]
       Install slip-agent and join this server to a control plane.
 
-Run it again to upgrade. --email is given to Let's Encrypt.
+Once installed, upgrade from the dashboard or with: sudo slipd upgrade
+Running this again upgrades too, without the automatic rollback.
+--email is given to Let's Encrypt.
 EOF
 }
 

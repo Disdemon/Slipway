@@ -66,6 +66,13 @@ one shows. See it in Settings → Audit log, on each project's Activity tab, or
 with `slip audit` (and `slip audit verify`, `slip audit export`). See
 [ADR-028](docs/adr/0028-audit-log.md).
 
+Slipway upgrades itself from Settings → Slipway version, `slip upgrade latest`,
+or `sudo slipd upgrade` on the server. slipd saves its database first; if the
+new version is not healthy, the old one comes back on its database as it was.
+Then the servers' agents upgrade, one server first and the rest in waves, each
+rolling back on its own if it does not come back healthy. See
+[ADR-029](docs/adr/0029-self-upgrade.md).
+
 ## Components
 
 | Path | What it is |

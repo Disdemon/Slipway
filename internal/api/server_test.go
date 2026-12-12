@@ -14,17 +14,19 @@ import (
 
 	"github.com/Disdemon/Slipway/internal/controlplane"
 	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/Slipway/internal/upgrade"
 	"github.com/Disdemon/Slipway/internal/version"
 	"github.com/Disdemon/Slipway/internal/workload"
 )
 
 type fakeControlPlane struct {
-	audits    []state.AuditEntry
-	auditDays int
-	gotTTL    time.Duration
-	gotUses   int
-	removed   string
-	setSpec   workload.Spec
+	audits     []state.AuditEntry
+	auditDays  int
+	upgradedBy string
+	gotTTL     time.Duration
+	gotUses    int
+	removed    string
+	setSpec    workload.Spec
 
 	setPinned     string
 	setDomains    []state.Domain
@@ -411,6 +413,23 @@ func (f *fakeControlPlane) VerifyAudit(context.Context) (state.AuditCheck, error
 }
 
 func (f *fakeControlPlane) AuditRetention(context.Context) (int, error) { return f.auditDays, nil }
+
+func (f *fakeControlPlane) Upgrade(context.Context) (controlplane.UpgradeInfo, error) {
+	return controlplane.UpgradeInfo{Version: "v1.0.0", Servers: []controlplane.ServerVersion{}}, nil
+}
+
+func (f *fakeControlPlane) StartUpgrade(_ context.Context, version, by string) (*upgrade.Status, error) {
+	if version == "v0.9.0" {
+		return nil, fmt.Errorf("%w: older", controlplane.ErrInvalidArgument)
+	}
+	f.upgradedBy = by
+	return &upgrade.Status{ID: "u1", From: "v1.0.0", To: version, StartedBy: by, State: upgrade.StateDownloading}, nil
+}
+
+func (f *fakeControlPlane) UpgradeServers(_ context.Context, by string) (*upgrade.Status, error) {
+	f.upgradedBy = by
+	return &upgrade.Status{ID: "u2", To: "v1.0.0", StartedBy: by, State: upgrade.StateServers}, nil
+}
 
 func (f *fakeControlPlane) SetAuditRetention(_ context.Context, days int) error {
 	if !state.ValidAuditRetention(days) {

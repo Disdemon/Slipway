@@ -17,6 +17,7 @@ import (
 	"github.com/Disdemon/Slipway/internal/controlplane"
 	"github.com/Disdemon/Slipway/internal/eject"
 	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/Slipway/internal/upgrade"
 	"github.com/Disdemon/Slipway/internal/version"
 	"github.com/Disdemon/Slipway/internal/workload"
 	"github.com/Disdemon/Slipway/templates"
@@ -50,6 +51,9 @@ type ControlPlane interface {
 	Webhook(ctx context.Context, project, env, name string) (controlplane.WebhookInfo, error)
 	SetBuilder(ctx context.Context, nodeID string, settings *state.BuilderSettings) (controlplane.NodeStatus, error)
 	PruneNode(ctx context.Context, nodeID string) (controlplane.Cleanup, error)
+	Upgrade(ctx context.Context) (controlplane.UpgradeInfo, error)
+	StartUpgrade(ctx context.Context, version, by string) (*upgrade.Status, error)
+	UpgradeServers(ctx context.Context, by string) (*upgrade.Status, error)
 	GitHubHook(ctx context.Context, webhookID, event, signature string, body []byte) controlplane.HookResult
 	GitHub(ctx context.Context) (controlplane.GitHubInfo, error)
 	GitHubManifest(ctx context.Context, origin, org string) (controlplane.GitHubManifestForm, error)
@@ -143,6 +147,9 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("GET /api/v1/audit/verify", a(s.verifyAudit))
 	mux.HandleFunc("GET /api/v1/audit/settings", a(s.auditSettings))
 	mux.HandleFunc("PUT /api/v1/audit/settings", a(s.setAuditSettings))
+	mux.HandleFunc("GET /api/v1/upgrade", a(s.upgradeInfo))
+	mux.HandleFunc("POST /api/v1/upgrade", a(s.startUpgrade))
+	mux.HandleFunc("POST /api/v1/upgrade/servers", a(s.upgradeServers))
 	mux.HandleFunc("GET /api/v1/tokens", a(s.listTokens))
 	mux.HandleFunc("POST /api/v1/tokens", a(s.createToken))
 	mux.HandleFunc("DELETE /api/v1/tokens/{id}", a(s.revokeToken))

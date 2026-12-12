@@ -42,6 +42,7 @@ Usage:
   slip-agent join --server <host:port> --token <token> [--data-dir <dir>]
   slip-agent run [--data-dir <dir>] [--interval 10s] [--dashboard-domain <domain>]
   slip-agent version
+  slip-agent upgrade-guard [--data-dir <dir>]   (run by systemd during an upgrade)
 `
 
 func main() {
@@ -63,6 +64,8 @@ func runMain(args []string, stdout, stderr io.Writer) int {
 		err = join(ctx, args[1:], stdout)
 	case "run":
 		err = run(ctx, args[1:], logger)
+	case "upgrade-guard":
+		err = upgradeGuard(ctx, args[1:], logger)
 	case "version", "--version", "-v":
 		fmt.Fprintln(stdout, "slip-agent "+version.Get().String())
 	case "help", "--help", "-h":
@@ -229,7 +232,11 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 
 	// slipd asks for a workload's recent logs when a user or the AI
 	// diagnosis needs them, and for an image cleanup when a user asks.
+	up := &upgrader{agent: a, dataDir: *dataDir, log: logger, exit: exitSelf}
 	a.OnRequest = func(ctx context.Context, req *agentv1.WatchRequestsResponse) *agentv1.ReplyRequest {
+		if req.GetUpgrade() != nil || req.GetFinishUpgrade() != nil {
+			return up.handle(ctx, req)
+		}
 		if req.GetPrune() != nil {
 			return &agentv1.ReplyRequest{Reply: &agentv1.ReplyRequest_Prune{Prune: pruner.Prune(ctx, prune.TriggerRequest)}}
 		}

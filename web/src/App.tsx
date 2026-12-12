@@ -116,6 +116,7 @@ function Sidebar({ user, onSignOut, open }: { user: User; onSignOut: () => void;
   const projects = data?.projects ?? []
   const current = route.page === 'project' ? route.project : ''
   const firing = useResource(() => api.alerts(true), []).data ?? []
+  const update = useResource(api.upgrade, []).data
 
   const item = (to: string, icon: IconName, text: string, active: boolean, extra?: ReactNode) => (
     <Link to={to} className={`group flex h-8 items-center gap-2.5 rounded-lg px-2.5 text-sm transition-colors ${active ? 'bg-raised text-zinc-100' : 'text-zinc-400 hover:bg-raised/60 hover:text-zinc-100'}`}>
@@ -157,7 +158,8 @@ function Sidebar({ user, onSignOut, open }: { user: User; onSignOut: () => void;
           data && <span className="text-xs tabular-nums text-zinc-500">{data.nodes.filter((n) => n.connected).length}/{data.nodes.length}</span>)}
         {item('/alerts', 'bell', 'Alerts', route.page === 'alerts',
           firing.length > 0 && <span className="rounded-full bg-rose-500/15 px-1.5 text-xs tabular-nums text-rose-300" aria-label={`${firing.length} firing`}>{firing.length}</span>)}
-        {item('/settings', 'settings', 'Settings', route.page === 'settings' || route.page === 'audit')}
+        {item('/settings', 'settings', 'Settings', route.page === 'settings' || route.page === 'audit',
+          update?.available && <span className="rounded-full bg-accent/15 px-1.5 text-xs text-accent-strong" title={`${update.latest?.version} is available`}>Update</span>)}
       </nav>
 
       <div className="border-t border-line p-3">

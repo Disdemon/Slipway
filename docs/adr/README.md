@@ -34,6 +34,7 @@ later record supersedes an earlier one instead.
 | [026](0026-mongodb-and-mariadb.md) | MongoDB and MariaDB | Accepted |
 | [027](0027-secrets-at-rest.md) | Secrets at rest | Accepted |
 | [028](0028-audit-log.md) | Audit log | Accepted |
+| [029](0029-self-upgrade.md) | Safe self-upgrade | Accepted |
 
 ## Template
 
