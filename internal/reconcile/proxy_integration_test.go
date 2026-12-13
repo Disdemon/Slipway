@@ -1,6 +1,7 @@
 package reconcile
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/tls"
@@ -14,6 +15,8 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -202,4 +205,149 @@ func ids(cs []docker.Container) []string {
 		out = append(out, short(c.ID))
 	}
 	return out
+}
+
+// TestProxyReloadKeepsHandshakes opens fresh HTTPS connections to a real
+// Caddy as fast as it can while the agent reloads its routes, as a
+// blue/green switch does, and not one of them may fail. Caddy binds a new
+// SO_REUSEPORT socket on every load and closes the old one, and the kernel
+// resets the connections still queued on a closed socket unless they can
+// move to the new one. It runs when SLIPWAY_DOCKER_TESTS=1, as CI sets.
+func TestProxyReloadKeepsHandshakes(t *testing.T) {
+	if os.Getenv("SLIPWAY_DOCKER_TESTS") != "1" {
+		t.Skip("set SLIPWAY_DOCKER_TESTS=1 to run against the local Docker daemon")
+	}
+	client, err := docker.NewFromEnv()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	if err := client.Ping(ctx); err != nil {
+		t.Fatalf("docker: %v", err)
+	}
+
+	b := make([]byte, 4)
+	_, _ = rand.Read(b)
+	suffix := hex.EncodeToString(b)
+	nodeID := "test-" + suffix
+	network := "slipway-test-" + suffix
+	dir := t.TempDir()
+	t.Cleanup(func() {
+		bg := context.Background()
+		cs, err := client.ListContainers(bg, map[string]string{LabelProxy: nodeID})
+		if err != nil {
+			t.Errorf("cleanup: %v", err)
+		}
+		for _, c := range cs {
+			_ = client.RemoveContainer(bg, c.ID)
+		}
+		if err := client.RemoveNetwork(bg, network); err != nil {
+			t.Errorf("cleanup network: %v", err)
+		}
+	})
+
+	// The routes' upstreams need not exist: any HTTP answer, a 502
+	// included, means the connection and its handshake went through.
+	steady := "steady-" + suffix + ".localhost"
+	moving := "moving-" + suffix + ".localhost"
+	desired := Desired{Known: true, Generation: 1}
+	route := func(upstream string) {
+		desired.Routes = []*agentv1.Route{
+			{Domain: steady, Workload: "steady-" + suffix, Port: 80},
+			{Domain: moving, Workload: upstream, Port: 80},
+		}
+	}
+	route("blue-" + suffix)
+	httpsPort := freePort(t)
+	p := &Proxy{
+		Runtime: client, NodeID: nodeID, Desired: func() Desired { return desired },
+		Dir: dir, Name: "slipway-proxy-" + suffix, Volume: "slipway-proxy-test-" + suffix, Network: network,
+		HTTPPort: freePort(t), HTTPSPort: httpsPort,
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), PullTimeout: 2 * time.Minute,
+	}
+	if err := p.Reconcile(ctx); err != nil {
+		t.Fatalf("reconcile: %v", err)
+	}
+	// Wait for the certificate from Caddy's own CA.
+	c := edgeClient(httpsPort, steady)
+	c.Transport.(*http.Transport).DisableKeepAlives = true
+	deadline := time.Now().Add(90 * time.Second)
+	for {
+		resp, err := c.Get("https://" + steady + "/")
+		if err == nil {
+			resp.Body.Close()
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("https://%s never answered: %v", steady, err)
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+
+	// Every request is a new connection and a new handshake.
+	var ok, failed atomic.Int64
+	var mu sync.Mutex
+	var firstErrs []string
+	stop := make(chan struct{})
+	var wg sync.WaitGroup
+	for range 16 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			c := edgeClient(httpsPort, steady)
+			c.Transport.(*http.Transport).DisableKeepAlives = true
+			for {
+				select {
+				case <-stop:
+					return
+				default:
+				}
+				resp, err := c.Get("https://" + steady + "/")
+				if err != nil {
+					failed.Add(1)
+					mu.Lock()
+					if len(firstErrs) < 5 {
+						firstErrs = append(firstErrs, time.Now().Format("15:04:05.000")+" "+err.Error())
+					}
+					mu.Unlock()
+					continue
+				}
+				_, _ = io.Copy(io.Discard, resp.Body)
+				resp.Body.Close()
+				ok.Add(1)
+			}
+		}()
+	}
+
+	const reloads = 40
+	for i := range reloads {
+		color := "blue-"
+		if i%2 == 0 {
+			color = "green-"
+		}
+		route(color + suffix)
+		before := p.loaded
+		if err := p.Reconcile(ctx); err != nil {
+			close(stop)
+			wg.Wait()
+			t.Fatalf("reconcile %d: %v", i, err)
+		}
+		if bytes.Equal(before, p.loaded) {
+			t.Fatalf("reload %d did not change the configuration", i)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	time.Sleep(500 * time.Millisecond)
+	close(stop)
+	wg.Wait()
+
+	t.Logf("%d requests answered, %d failed, during %d reloads", ok.Load(), failed.Load(), reloads)
+	if failed.Load() > 0 {
+		t.Fatalf("%d of %d connections failed while Caddy reloaded; first: %s",
+			failed.Load(), failed.Load()+ok.Load(), strings.Join(firstErrs, "; "))
+	}
+	if ok.Load() < reloads {
+		t.Fatalf("only %d requests answered; the hammer did not run", ok.Load())
+	}
 }
