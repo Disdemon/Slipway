@@ -40,6 +40,24 @@ const (
 // proxyMount is where the agent's proxy directory appears in the container.
 const proxyMount = "/run/slipway"
 
+// migrateSysctl makes the kernel hand the connections waiting on a
+// listening socket that closes to another socket on the same port, instead
+// of resetting them (Linux 5.14 and later). Caddy needs it: every
+// configuration it loads binds a new SO_REUSEPORT socket on 80 and 443 and
+// closes the old one, so without it a reload resets the connections that
+// had reached the old socket but were not accepted yet, such as a client in
+// the middle of its TLS handshake. The setting belongs to the proxy's own
+// network namespace.
+const migrateSysctl = "net.ipv4.tcp_migrate_req"
+
+// kernelMigrates reports whether the kernel has migrateSysctl. A container
+// asking for a setting the kernel lacks does not start, so an older kernel
+// runs the proxy without it.
+var kernelMigrates = func() bool {
+	_, err := os.Stat("/proc/sys/" + strings.ReplaceAll(migrateSysctl, ".", "/"))
+	return err == nil
+}
+
 // dashboardMount is where the directory of slipd's socket appears in the
 // container, on the control plane's own node.
 const dashboardMount = "/run/slipd"
@@ -370,6 +388,9 @@ func (p *Proxy) containerConfig() docker.ContainerConfig {
 	if p.Dashboard != nil {
 		cfg.HostConfig.Mounts = append(cfg.HostConfig.Mounts,
 			docker.Mount{Type: "bind", Source: filepath.Dir(p.Dashboard.Socket), Target: dashboardMount})
+	}
+	if kernelMigrates() {
+		cfg.HostConfig.Sysctls = map[string]string{migrateSysctl: "1"}
 	}
 	raw, _ := json.Marshal(cfg)
 	sum := sha256.Sum256(append([]byte("slipway.proxy.v1\n"), raw...))
