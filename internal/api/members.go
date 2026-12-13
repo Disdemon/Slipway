@@ -192,12 +192,31 @@ func (s *server) teamSettings(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, t)
 }
 
+// TeamSettingsRequest is the body of PUT /api/v1/team; a rule left out
+// stays as it is.
+type TeamSettingsRequest struct {
+	RequireTOTP *bool `json:"require_totp"`
+	RequireSSO  *bool `json:"require_sso"`
+}
+
 func (s *server) setTeamSettings(w http.ResponseWriter, r *http.Request) {
-	var req state.TeamSettings
+	var req TeamSettingsRequest
 	if !decodeStrict(w, r, &req, 8<<10) {
 		return
 	}
-	t, err := s.auth.SetTeamSettings(r.Context(), principalFrom(r.Context()).User, state.TeamSettings{RequireTOTP: req.RequireTOTP})
+	cur, err := s.auth.TeamSettings(r.Context())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	next := state.TeamSettings{RequireTOTP: cur.RequireTOTP, RequireSSO: cur.RequireSSO}
+	if req.RequireTOTP != nil {
+		next.RequireTOTP = *req.RequireTOTP
+	}
+	if req.RequireSSO != nil {
+		next.RequireSSO = *req.RequireSSO
+	}
+	t, err := s.auth.SetTeamSettings(r.Context(), principalFrom(r.Context()).User, next)
 	if err != nil {
 		s.memberFail(w, err)
 		return

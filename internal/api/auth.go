@@ -42,6 +42,7 @@ type Authenticator interface {
 	ChangePassword(ctx context.Context, u state.User, current, password, cookie string, c auth.Client) (state.User, error)
 	ListTokens(ctx context.Context, u state.User) ([]state.APIToken, error)
 	RevokeToken(ctx context.Context, u state.User, id string) error
+	SSOAuthenticator
 }
 
 const (
@@ -140,7 +141,9 @@ func (s *server) authenticate(r *http.Request) (principal, error) {
 		}
 		// A narrower token makes a narrower member: every check after this
 		// sees only what the token may do.
-		return principal{User: t.Narrow(u), Token: &t}, nil
+		nu := t.Narrow(u)
+		nu.SignInMethod, nu.SignedInAt = state.SignInToken, nil
+		return principal{User: nu, Token: &t}, nil
 	}
 	c, err := r.Cookie(SessionCookie)
 	if err != nil {
@@ -175,8 +178,16 @@ func setSessionCookie(w http.ResponseWriter, r *http.Request, value string, expi
 func (s *server) authFail(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, auth.ErrCodeRequired):
-		// The password was right; ask for the code and send both again.
-		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": err.Error(), "totp_required": true})
+		// The password was right; ask for the code, or a passkey, and send
+		// both again.
+		body := map[string]any{"error": err.Error(), "totp_required": true}
+		var sf *auth.SecondFactorError
+		if errors.As(err, &sf) {
+			body["totp_required"], body["passkey_required"] = sf.TOTP, sf.Passkey
+		}
+		writeJSON(w, http.StatusUnauthorized, body)
+	case errors.Is(err, auth.ErrSSORequired):
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": err.Error(), "sso_required": true})
 	case errors.Is(err, auth.ErrInvalidCredentials), errors.Is(err, auth.ErrBadSetupCode), errors.Is(err, auth.ErrBadCode):
 		writeError(w, http.StatusUnauthorized, err.Error())
 	case errors.Is(err, auth.ErrRateLimited):
@@ -206,10 +217,16 @@ type SessionResponse struct {
 	// has not set it up, so that comes first.
 	TOTPSetupRequired bool   `json:"totp_setup_required,omitempty"`
 	Error             string `json:"error,omitempty"`
+	// SignIn, when nobody is signed in, lists the ways in besides a
+	// password.
+	SignIn *SignInOptions `json:"sign_in,omitempty"`
 }
 
 func (s *server) sessionView(u state.User) SessionResponse {
-	return SessionResponse{User: &u, TOTPSetupRequired: !u.TOTP && s.auth.RequireTOTP()}
+	gate := s.auth.Gate(u)
+	// A temporary password matters only to a session that used it.
+	u.MustChangePassword = errors.Is(gate, auth.ErrMustChangePassword)
+	return SessionResponse{User: &u, TOTPSetupRequired: errors.Is(gate, auth.ErrTOTPSetupRequired)}
 }
 
 func (s *server) session(w http.ResponseWriter, r *http.Request) {
@@ -219,7 +236,8 @@ func (s *server) session(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, err)
 			return
 		}
-		writeJSON(w, http.StatusUnauthorized, SessionResponse{SetupNeeded: s.auth.SetupNeeded(), Error: "sign in first"})
+		writeJSON(w, http.StatusUnauthorized, SessionResponse{SetupNeeded: s.auth.SetupNeeded(), Error: "sign in first",
+			SignIn: s.signInOptions(r)})
 		return
 	}
 	writeJSON(w, http.StatusOK, s.sessionView(p.User))
@@ -232,6 +250,9 @@ type LoginRequest struct {
 	Email    string `json:"email"`
 	Password string `json:"password"`
 	Code     string `json:"code,omitempty"`
+	// Passkey confirms the sign-in in place of Code, answering the
+	// challenge the 401 gave.
+	Passkey *auth.PasskeyAnswer `json:"passkey,omitempty"`
 }
 
 // SetupRequest is the body of POST /api/v1/auth/setup.
@@ -250,7 +271,23 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 	if !decodeStrict(w, r, &req, 8<<10) {
 		return
 	}
-	ns, err := s.auth.Login(r.Context(), req.Email, req.Password, req.Code, clientOf(r))
+	var ns auth.NewSession
+	var err error
+	if req.Passkey != nil {
+		ns, err = s.auth.LoginWithPasskey(r.Context(), req.Email, req.Password, *req.Passkey, s.base(r), clientOf(r))
+	} else {
+		ns, err = s.auth.Login(r.Context(), req.Email, req.Password, req.Code, clientOf(r))
+	}
+	var sf *auth.SecondFactorError
+	if errors.As(err, &sf) && sf.Passkey && s.atBase(r) {
+		// Offer the account's passkeys along with asking for the code.
+		ch, cerr := s.auth.BeginSecondFactorPasskey(r.Context(), sf, s.base(r))
+		if cerr == nil {
+			writeJSON(w, http.StatusUnauthorized, map[string]any{"error": err.Error(), "totp_required": sf.TOTP,
+				"passkey_required": true, "passkey": ch})
+			return
+		}
+	}
 	if err != nil {
 		s.authFail(w, err)
 		return

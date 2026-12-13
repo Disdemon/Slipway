@@ -16,8 +16,9 @@ import { CataloguesCard } from './Catalogues'
 import { TwoFactorCard } from './TwoFactor'
 import { ChangePasswordForm, MembersCard } from './Members'
 import { CertificatesCard, CloudCard, DNSCard } from './Provisioning'
+import { PasskeysCard, SSOCard } from './SignInMethods'
 
-export function Settings({ user, onUser }: { user: User; onUser: (u: User) => void }) {
+export function Settings({ user, onUser, onSignOut }: { user: User; onUser: (u: User) => void; onSignOut: () => void }) {
   const tokens = useResource(api.tokens, [])
   const [name, setName] = useState('')
   const [readOnly, setReadOnly] = useState(false)
@@ -72,9 +73,11 @@ export function Settings({ user, onUser }: { user: User; onUser: (u: User) => vo
 
       {admin && <UpgradeCard />}
       <TwoFactorCard user={user} onChange={(totp) => onUser({ ...user, totp })} />
+      <PasskeysCard user={user} onUser={onUser} onSignOut={onSignOut} />
       {admin && (
         <>
           <MembersCard user={user} />
+          <SSOCard user={user} />
           <GitHubCard />
           <GitHostsCard admin={admin} />
           <CloudCard />

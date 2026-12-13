@@ -40,7 +40,8 @@ export function parse(path: string): Route {
     }
     return { page: 'notfound' }
   }
-  if (parts.length === 0) return { page: 'projects' }
+  // /login is where a failed single sign-on comes back to (ADR-045).
+  if (parts.length === 0 || (parts.length === 1 && parts[0] === 'login')) return { page: 'projects' }
   if (parts.length === 1 && parts[0] === 'servers') return { page: 'servers' }
   if (parts.length === 1 && parts[0] === 'alerts') return { page: 'alerts' }
   if (parts.length === 1 && parts[0] === 'uptime') return { page: 'uptime' }

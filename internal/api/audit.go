@@ -38,6 +38,12 @@ var auditActions = map[string]string{
 	"DELETE /api/v1/members/{id}/totp":                                         "member.totp_reset",
 	"DELETE /api/v1/members/{id}":                                              "member.remove",
 	"PUT /api/v1/team":                                                         "team.settings.set",
+	"GET /api/v1/auth/sso/{provider}/callback":                                 "auth.sso",
+	"POST /api/v1/auth/passkey/finish":                                         "auth.passkey",
+	"POST /api/v1/passkeys":                                                    "auth.passkey.add",
+	"DELETE /api/v1/passkeys/{id}":                                             "auth.passkey.remove",
+	"PUT /api/v1/sso/{provider}":                                               "sso.provider.set",
+	"DELETE /api/v1/sso/{provider}":                                            "sso.provider.remove",
 	"POST /api/v1/join-tokens":                                                 "node.join_token",
 	"DELETE /api/v1/nodes/{id}":                                                "node.remove",
 	"PUT /api/v1/nodes/{id}/builder":                                           "node.builder.set",
@@ -271,7 +277,8 @@ func (s *server) audited(h http.HandlerFunc) http.HandlerFunc {
 			}
 		}
 		sw := &statusWriter{ResponseWriter: w}
-		h(sw, r)
+		note := &auditNote{}
+		h(sw, r.WithContext(context.WithValue(r.Context(), auditNoteKey{}, note)))
 
 		client := clientOf(r)
 		e := state.AuditEntry{Action: action, Address: client.Address, UserAgent: client.UserAgent, Status: sw.status,
@@ -313,12 +320,21 @@ func (s *server) audited(h http.HandlerFunc) http.HandlerFunc {
 		if body != nil {
 			details["request"] = body
 		}
+		for k, v := range note.details {
+			details[k] = v
+		}
 		if q := r.URL.Query(); len(q) > 0 && r.Method == http.MethodGet {
 			details["query"] = redact(anyMap(q), false)
 		}
 		e.Details, _ = json.Marshal(details)
 
 		switch {
+		case !signedIn && note.who != nil:
+			// A sign-in with no email in its body names who it was for.
+			e.ActorKind, e.Actor = state.ActorAnonymous, note.who.Email
+			if e.Status < 300 && note.who.ID != "" {
+				e.ActorKind, e.ActorID = state.ActorUser, note.who.ID
+			}
 		case signedIn:
 			e.ActorKind, e.ActorID, e.Actor = state.ActorUser, p.User.ID, p.User.Email
 			if p.Token != nil {
@@ -336,6 +352,33 @@ func (s *server) audited(h http.HandlerFunc) http.HandlerFunc {
 		}
 		s.cp.RecordAudit(r.Context(), e)
 	}
+}
+
+// auditNote lets a handler add to its audit entry: who signed in, when
+// the request did not say, and details.
+type auditNote struct {
+	who     *state.User
+	details map[string]any
+}
+
+type auditNoteKey struct{}
+
+// auditNoteFrom returns the request's note; outside audited, one nobody
+// reads.
+func auditNoteFrom(ctx context.Context) *auditNote {
+	if n, ok := ctx.Value(auditNoteKey{}).(*auditNote); ok {
+		return n
+	}
+	return &auditNote{}
+}
+
+func (n *auditNote) actor(u state.User) { n.who = &u }
+
+func (n *auditNote) set(k string, v any) {
+	if n.details == nil {
+		n.details = map[string]any{}
+	}
+	n.details[k] = v
 }
 
 func anyMap(q map[string][]string) map[string]any {

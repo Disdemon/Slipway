@@ -15,12 +15,13 @@ import (
 
 const membersUsage = `usage:
   slip members                                  List members, their roles and projects
-  slip members add [--role R] [--projects P,Q] EMAIL
-                                                Add a member with a temporary password, printed once
+  slip members add [--role R] [--projects P,Q] [--sso] EMAIL
+                                                Add a member with a temporary password, printed once,
+                                                or with --sso none: they sign in with single sign-on
   slip members set --role R [--projects P,Q | --all-projects] EMAIL
                                                 Change a member's role or the projects they reach
   slip members password EMAIL                   Give a member a new temporary password
-  slip members reset-2fa EMAIL                  Turn off a member's two-factor sign-in
+  slip members reset-2fa EMAIL                  Turn off a member's two-factor sign-in and remove their passkeys
   slip members rm EMAIL                         Remove a member
   slip members require-2fa [on|off]             Show or set whether everyone needs two-factor sign-in
 
@@ -36,6 +37,8 @@ type member struct {
 	Email              string     `json:"email"`
 	Role               string     `json:"role"`
 	TOTP               bool       `json:"totp"`
+	Passkeys           int        `json:"passkeys"`
+	SSO                []string   `json:"sso"`
 	MustChangePassword bool       `json:"must_change_password"`
 	AllProjects        bool       `json:"all_projects"`
 	Projects           []string   `json:"projects"`
@@ -105,6 +108,7 @@ func membersCommand(c *client, args []string, stdout, stderr io.Writer) error {
 	role := fs.String("role", "", "")
 	projects := fs.String("projects", "", "")
 	all := fs.Bool("all-projects", false, "")
+	ssoOnly := fs.Bool("sso", false, "")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -126,20 +130,34 @@ func membersCommand(c *client, args []string, stdout, stderr io.Writer) error {
 			return err
 		}
 		tw := tabwriter.NewWriter(stdout, 0, 4, 2, ' ', 0)
-		fmt.Fprintln(tw, "EMAIL\tROLE\tPROJECTS\tTWO-FACTOR\tLAST SEEN")
+		fmt.Fprintln(tw, "EMAIL\tROLE\tPROJECTS\tTWO-FACTOR\tSSO\tLAST SEEN")
 		for _, m := range ms {
 			reach := "all"
 			if !m.AllProjects {
 				reach = strings.Join(m.Projects, ",")
 			}
-			tfa := map[bool]string{true: "on", false: "off"}[m.TOTP]
+			var factors []string
+			if m.TOTP {
+				factors = append(factors, "app")
+			}
+			if m.Passkeys > 0 {
+				factors = append(factors, fmt.Sprintf("%d passkey%s", m.Passkeys, map[bool]string{true: "s"}[m.Passkeys > 1]))
+			}
+			tfa := strings.Join(factors, ", ")
+			if tfa == "" {
+				tfa = "off"
+			}
+			sso := strings.Join(m.SSO, ",")
+			if sso == "" {
+				sso = "-"
+			}
 			seen := "never"
 			if m.MustChangePassword {
 				seen = "temporary password"
 			} else if m.LastSeenAt != nil {
 				seen = ago(time.Since(*m.LastSeenAt))
 			}
-			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", m.Email, m.Role, reach, tfa, seen)
+			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", m.Email, m.Role, reach, tfa, sso, seen)
 		}
 		return tw.Flush()
 	case "help":
@@ -155,12 +173,19 @@ func membersCommand(c *client, args []string, stdout, stderr io.Writer) error {
 		}
 		ps := splitProjects(*projects)
 		password := temporaryPassword()
+		if *ssoOnly {
+			password = ""
+		}
 		var m member
 		if err := c.do(http.MethodPost, "/api/v1/members", map[string]any{"email": email, "password": password, "role": *role,
 			"all_projects": len(ps) == 0, "projects": ps}, &m); err != nil {
 			return err
 		}
 		fmt.Fprintf(stdout, "Added %s as %s.\n", m.Email, m.Role)
+		if password == "" {
+			fmt.Fprintln(stdout, "They sign in with single sign-on, with an account that has this email.")
+			return nil
+		}
 		handOver(m.Email, password)
 		return nil
 	case "set":

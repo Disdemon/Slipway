@@ -15,8 +15,11 @@ import (
 type TeamSettings struct {
 	// RequireTOTP makes members without two-factor sign-in set it up before
 	// they can do anything else.
-	RequireTOTP bool       `json:"require_totp"`
-	UpdatedAt   *time.Time `json:"updated_at,omitempty"`
+	RequireTOTP bool `json:"require_totp"`
+	// RequireSSO makes every member but the owner sign in with single
+	// sign-on or a passkey: their passwords stop working.
+	RequireSSO bool       `json:"require_sso"`
+	UpdatedAt  *time.Time `json:"updated_at,omitempty"`
 }
 
 // MemberUpdate is a change to a member's role and project limits.
@@ -173,7 +176,7 @@ func (s *PostgresStore) DeleteUser(ctx context.Context, id string) error {
 func (s *PostgresStore) TeamSettings(ctx context.Context) (TeamSettings, error) {
 	var t TeamSettings
 	var at time.Time
-	err := s.pool.QueryRow(ctx, "SELECT require_totp, updated_at FROM team_settings").Scan(&t.RequireTOTP, &at)
+	err := s.pool.QueryRow(ctx, "SELECT require_totp, require_sso, updated_at FROM team_settings").Scan(&t.RequireTOTP, &t.RequireSSO, &at)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return TeamSettings{}, nil
 	}
@@ -186,9 +189,21 @@ func (s *PostgresStore) TeamSettings(ctx context.Context) (TeamSettings, error) 
 
 // SetTeamSettings implements Store.
 func (s *PostgresStore) SetTeamSettings(ctx context.Context, t TeamSettings, now time.Time) (TeamSettings, error) {
-	_, err := s.pool.Exec(ctx, "INSERT INTO team_settings (singleton, require_totp, updated_at) VALUES (true, $1, $2) "+
-		"ON CONFLICT (singleton) DO UPDATE SET require_totp = EXCLUDED.require_totp, updated_at = EXCLUDED.updated_at",
-		t.RequireTOTP, now)
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "INSERT INTO team_settings (singleton, require_totp, require_sso, updated_at) VALUES (true, $1, $2, $3) "+
+			"ON CONFLICT (singleton) DO UPDATE SET require_totp = EXCLUDED.require_totp, require_sso = EXCLUDED.require_sso, "+
+			"updated_at = EXCLUDED.updated_at", t.RequireTOTP, t.RequireSSO, now); err != nil {
+			return err
+		}
+		if !t.RequireSSO {
+			return nil
+		}
+		// Passwords stop working for everyone but the owner, so their
+		// sessions begun with one end too.
+		_, err := tx.Exec(ctx, "DELETE FROM sessions s USING users u WHERE u.id = s.user_id AND u.role <> 'owner' AND s.method = $1",
+			SignInPassword)
+		return err
+	})
 	t.UpdatedAt = &now
 	return t, err
 }

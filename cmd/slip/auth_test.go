@@ -45,6 +45,9 @@ func (f *authSlipd) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	f.auths = append(f.auths, r.Header.Get("Authorization"))
 	switch {
+	case r.URL.Path == "/api/v1/auth/session" && r.Header.Get("Authorization") == "Bearer slp_dashboard":
+		_, _ = io.WriteString(w, `{"user":{"email":"sso@example.com"}}`)
+		return
 	case r.URL.Path == "/api/v1/auth/session":
 		w.WriteHeader(http.StatusUnauthorized)
 		fmt.Fprintf(w, `{"setup_needed":%v,"error":"sign in first"}`, f.setup)
@@ -52,6 +55,16 @@ func (f *authSlipd) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodPost && r.URL.Path == "/api/v1/auth/tokens":
 		f.login = nil
 		_ = json.NewDecoder(r.Body).Decode(&f.login)
+		switch f.login["password"] {
+		case "passkey person":
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = io.WriteString(w, `{"error":"confirm with your passkey","totp_required":false,"passkey_required":true}`)
+			return
+		case "sso person":
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = io.WriteString(w, `{"error":"this team signs in with single sign-on","sso_required":true}`)
+			return
+		}
 		if f.login["password"] != "correct horse battery" {
 			w.WriteHeader(http.StatusUnauthorized)
 			_, _ = io.WriteString(w, `{"error":"wrong email or password"}`)
@@ -138,6 +151,31 @@ func TestLoginSavesATokenAndLogoutRevokesIt(t *testing.T) {
 
 	if out, code := runCLI(t, srv, "logout"); code != 0 || !f.revoked || loadConfig().Token != "" {
 		t.Fatalf("logout: %d %s", code, out)
+	}
+}
+
+func TestLoginWithoutAPassword(t *testing.T) {
+	f := &authSlipd{}
+	srv := httptest.NewServer(f)
+	defer srv.Close()
+	defer os.Remove(configPath())
+	for _, pw := range []string{"passkey person", "sso person"} {
+		stdin = strings.NewReader(pw + "\n")
+		if out, code := runCLI(t, srv, "login", "--email", "me@example.com", "--password-stdin"); code != 1 ||
+			!strings.Contains(out, "slip login --token-stdin") {
+			t.Fatalf("%s: %d %s", pw, code, out)
+		}
+	}
+	stdin = strings.NewReader("slp_nope\n")
+	if out, code := runCLI(t, srv, "login", "--token-stdin"); code != 1 || !strings.Contains(out, "does not take that token") {
+		t.Fatalf("a wrong token: %d %s", code, out)
+	}
+	stdin = strings.NewReader("  slp_dashboard\n")
+	if out, code := runCLI(t, srv, "login", "--token-stdin"); code != 0 || !strings.Contains(out, "as sso@example.com") {
+		t.Fatalf("token: %d %s", code, out)
+	}
+	if cfg := loadConfig(); cfg.Token != "slp_dashboard" || cfg.Email != "sso@example.com" || cfg.Server != srv.URL {
+		t.Fatalf("config %+v", cfg)
 	}
 }
 

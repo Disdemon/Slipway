@@ -114,6 +114,28 @@ Developers can set secrets but not read them back, and one switch makes
 two-factor sign-in required for everyone. See
 [ADR-031](docs/adr/0031-teams-and-roles.md).
 
+Members can sign in with **Google, GitHub or any OpenID Connect provider**
+(Authentik, Keycloak, Okta, Entra ID…), and with **passkeys**:
+- Make an OAuth app at the provider, then paste its client ID and secret in
+  Settings → Single sign-on. Slipway shows the callback URL to register.
+- A member's provider account links by a verified email they have here.
+  People at your email domain, or in your GitHub organisation, can join on
+  their own as Viewers or Developers, if you allow it.
+- Settings → Passkeys adds one: it signs in with no password or code, and it
+  can stand in for the authenticator code after a password.
+- **Require single sign-on** turns off passwords for everyone but the owner.
+
+```sh
+echo "$GITHUB_SECRET" | slip sso set github --client-id Iv1.abc --client-secret-stdin --join-orgs acme
+slip sso                                            # providers and their callback URLs
+slip members add --sso --role developer sam@example.com
+slip sso require on
+echo "$SLIP_TOKEN" | slip login --token-stdin       # the CLI, for members with no password
+```
+
+SSO and passkeys work at the dashboard's own address (`--public-url`, which
+the installer sets). See [ADR-045](docs/adr/0045-sso-and-passkeys.md).
+
 Slipway upgrades itself from Settings → Slipway version, `slip upgrade latest`,
 or `sudo slipd upgrade` on the server. slipd saves its database first; if the
 new version is not healthy, the old one comes back on its database as it was.
