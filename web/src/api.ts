@@ -920,6 +920,54 @@ export type CronInput = {
   enabled?: boolean
 }
 
+// Stored logs and log drains (ADR-051).
+export type LogSearchQuery = {
+  source: 'app' | 'http' | 'all'
+  since?: string
+  until?: string
+  q?: string
+  fields?: string[]
+  limit?: number
+}
+
+export type LogLine = { time: string; stream: 'stdout' | 'stderr' | 'http'; server: string; workload: string; container?: string; line: string }
+
+export type LogSearch = {
+  entries: LogLine[]
+  more_before?: string
+  unavailable?: { server: string; error: string }[]
+  damaged?: { server: string; error: string }[]
+}
+
+export type LogSettings = {
+  retention_days: number
+  max_mb: number
+  http_logs: boolean
+  servers: { server: string; connected: boolean; bytes: number; oldest?: string; dropped: number; error?: string }[]
+}
+
+export type LogDrain = {
+  id: string
+  name: string
+  url: string
+  headers: string[]
+  format: 'ndjson' | 'json'
+  app: boolean
+  http: boolean
+  projects: string[]
+  servers: { server: string; last_sent?: string; error?: string; sent: number; dropped: number }[]
+}
+
+export type LogDrainInput = {
+  name?: string
+  url: string
+  headers?: Record<string, string>
+  format?: 'ndjson' | 'json'
+  app?: boolean
+  http?: boolean
+  projects?: string[]
+}
+
 export const api = {
   session: async (): Promise<{ user?: User; setup_needed: boolean; totp_setup_required?: boolean; sign_in?: SignInOptions }> => {
     const res = await fetch('/api/v1/auth/session', { credentials: 'same-origin' })
@@ -1102,6 +1150,21 @@ export const api = {
     if (q.q && q.searchLines) params.set('search_lines', String(q.searchLines))
     return call<WorkloadLogs>('GET', withQuery(svc(project, env, name, '/logs'), params))
   },
+  searchLogs: (project: string, env: string, name: string, q: LogSearchQuery) => {
+    const params = new URLSearchParams({ source: q.source, limit: String(q.limit ?? 200) })
+    if (q.since) params.set('since', q.since)
+    if (q.until) params.set('until', q.until)
+    if (q.q) params.set('q', q.q)
+    for (const f of q.fields ?? []) params.append('field', f)
+    return call<LogSearch>('GET', withQuery(svc(project, env, name, '/logs/search'), params))
+  },
+  logSettings: () => call<LogSettings>('GET', '/api/v1/log-settings'),
+  setLogSettings: (s: { retention_days: number; max_mb: number; http_logs: boolean }) => call<LogSettings>('PUT', '/api/v1/log-settings', s),
+  logDrains: () => call<{ drains: LogDrain[] }>('GET', '/api/v1/log-drains').then((r) => r.drains),
+  addLogDrain: (d: LogDrainInput) => call<LogDrain>('POST', '/api/v1/log-drains', d),
+  deleteLogDrain: (id: string) => call<void>('DELETE', `/api/v1/log-drains/${encodeURIComponent(id)}`),
+  testLogDrain: (id: string) =>
+    call<{ servers: { server: string; error?: string }[] }>('POST', `/api/v1/log-drains/${encodeURIComponent(id)}/test`).then((r) => r.servers),
   serviceMetrics: (project: string, env: string, name: string, range: MetricsRange) =>
     call<Metrics>('GET', withQuery(svc(project, env, name, '/metrics'), new URLSearchParams({ range }))),
   timeline: (project: string, q: TimelineQuery = {}) => {

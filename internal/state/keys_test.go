@@ -13,7 +13,7 @@ import (
 func dump(t *testing.T, s *PostgresStore) string {
 	t.Helper()
 	var out strings.Builder
-	for _, table := range []string{"services", "github_app", "backup_storage", "ai_settings", "smtp_settings", "alert_channels", "users"} {
+	for _, table := range []string{"services", "github_app", "backup_storage", "ai_settings", "smtp_settings", "alert_channels", "log_drains", "users"} {
 		rows, err := s.pool.Query(ctx, "SELECT row_to_json(t)::text FROM "+table+" t")
 		if err != nil {
 			t.Fatal(err)
@@ -63,6 +63,10 @@ func TestSecretsAtRest(t *testing.T) {
 	if _, err := s.CreateAlertChannel(ctx, AlertChannel{Kind: ChannelDiscord, Name: "dev", URL: "https://discord.com/api/webhooks/1/DISCORDtoken"}, t0); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := s.CreateLogDrain(ctx, LogDrain{Name: "d", URL: "https://logs.example.com/in/DRAINtoken",
+		Headers: map[string]string{"Authorization": "Bearer DRAINheader"}, Format: "ndjson", App: true}, t0); err != nil {
+		t.Fatal(err)
+	}
 	u, err := s.CreateUser(ctx, User{Email: "owner@example.com", PasswordHash: "h", CreatedAt: t0}, true)
 	if err != nil {
 		t.Fatal(err)
@@ -71,6 +75,7 @@ func TestSecretsAtRest(t *testing.T) {
 		t.Fatal(err)
 	}
 	secrets := []string{token, "SERVICEsecret", "CLIENTsecret", "PRIVATEpem", "APPhook", "S3secret", "sk-ant-AIkey", "SMTPpassword", "DISCORDtoken",
+		"DRAINtoken", "DRAINheader",
 		"TOTPsecret", "54f5545073656372657" /* hex of TOTPsecret */}
 
 	// None of them is in the database as it is; each reads back.
@@ -109,6 +114,10 @@ func TestSecretsAtRest(t *testing.T) {
 		if c, err := s.ListAlertChannels(ctx); err != nil || len(c) != 1 || !strings.HasSuffix(c[0].URL, "DISCORDtoken") {
 			t.Errorf("channels %+v, %v", c, err)
 		}
+		if d, err := s.ListLogDrains(ctx); err != nil || len(d) != 1 || !strings.HasSuffix(d[0].URL, "DRAINtoken") ||
+			d[0].Headers["Authorization"] != "Bearer DRAINheader" {
+			t.Errorf("drains %+v, %v", d, err)
+		}
 		if u, err := s.UserByEmail(ctx, "owner@example.com"); err != nil || string(u.TOTPSecret) != "TOTPsecret" || !u.TOTP {
 			t.Errorf("user %+v, %v", u, err)
 		}
@@ -136,6 +145,7 @@ func TestSecretsAtRest(t *testing.T) {
 		"UPDATE github_app SET client_secret = 'CLIENTsecret', private_key = 'PRIVATEpem', webhook_secret = 'APPhook'",
 		"UPDATE ai_settings SET api_key = 'sk-ant-AIkey'", "UPDATE smtp_settings SET password = 'SMTPpassword'",
 		"UPDATE backup_storage SET secret_key = 'S3secret'", "UPDATE alert_channels SET url = 'https://discord.com/api/webhooks/1/DISCORDtoken'",
+		`UPDATE log_drains SET url = 'https://logs.example.com/in/DRAINtoken', headers = '{"Authorization":"Bearer DRAINheader"}'`,
 		"UPDATE users SET totp_secret = 'TOTPsecret'::bytea",
 		"INSERT INTO projects (id, name, created_at) VALUES ('prj_old', 'old', now())",
 	} {
@@ -145,7 +155,7 @@ func TestSecretsAtRest(t *testing.T) {
 	}
 	upgraded := &PostgresStore{pool: s.pool}
 	n, err := upgraded.UnlockSecrets(ctx, testMaster, t0)
-	if err != nil || n != 9 { // 7 settings, the TOTP secret and the service
+	if err != nil || n != 11 { // 9 settings, the TOTP secret and the service
 		t.Fatalf("sealed %d, %v", n, err)
 	}
 	raw = dump(t, upgraded)

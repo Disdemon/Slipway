@@ -42,6 +42,9 @@ type fakeControlPlane struct {
 	cronDeleted string
 	scaledTo    int
 	watched     []string
+	logSearch   controlplane.LogSearchQuery
+	logSettings state.LogSettings
+	drainAdded  controlplane.DrainRequest
 	auditDays   int
 	upgradedBy  string
 	cpBackupOn  bool

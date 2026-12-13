@@ -45,6 +45,8 @@ const (
 	labelCertKey          = "wildcard_certs.key_pem"
 	labelACMEKey          = "acme_account.key_pem"
 	labelSSOSecret        = "sso_providers.client_secret"
+	labelDrainURL         = "log_drains.url"
+	labelDrainHeaders     = "log_drains.headers"
 )
 
 // settingsScope is the data key of what belongs to no project.
@@ -256,6 +258,8 @@ var settingsColumns = []settingsColumn{
 	{"wildcard_certs", "name", "key_pem", labelCertKey},
 	{"acme_account", "singleton", "key_pem", labelACMEKey},
 	{"sso_providers", "id", "client_secret", labelSSOSecret},
+	{"log_drains", "id", "url", labelDrainURL},
+	{"log_drains", "id", "headers", labelDrainHeaders},
 }
 
 // MasterKeyID returns the ID of the master key the database's data keys

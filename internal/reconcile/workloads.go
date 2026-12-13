@@ -99,6 +99,9 @@ type Desired struct {
 	// PreDeployStep says what the node does about the pre-deploy command of
 	// each workload's deploy, by workload name; absent means nothing.
 	PreDeployStep map[string]agentv1.PreDeployStep
+	// HTTPLogs has the edge proxy record the requests to services' domains.
+	// See docs/adr/0051-stored-logs.md.
+	HTTPLogs bool
 }
 
 // WithoutMesh is the desired state with workloads on the shared network,
@@ -217,6 +220,7 @@ func DesiredFrom(ds *agentv1.DesiredState) Desired {
 		ACMEEmail:     ds.GetProxy().GetAcmeEmail(),
 		Certificates:  ds.GetProxy().GetCertificates(),
 		Mesh:          ds.GetMesh(),
+		HTTPLogs:      !ds.GetLogs().GetHttpOff(),
 	}
 	for _, w := range ds.GetWorkloads() {
 		d.Workloads = append(d.Workloads, workload.FromProto(w))
@@ -289,6 +293,9 @@ type Workloads struct {
 	// check and is about to replace the old one, so the edge proxy can move
 	// traffic to it first.
 	OnSwitch func(context.Context) error
+	// BeforeRemove, if set, is called with each container about to be
+	// removed, once it is stopped, so what it wrote can be kept.
+	BeforeRemove func(context.Context, docker.Container)
 	// Pauses, if set, are workloads held stopped by something else, which
 	// the reconciler leaves alone.
 	Pauses *Pauses
@@ -866,6 +873,9 @@ func (w *Workloads) removeAll(ctx context.Context, containers []docker.Container
 			if err := w.Runtime.StopContainer(ctx, c.ID, w.StopTimeout); err != nil {
 				w.Log.Warn("stop container", "container", short(c.ID), "err", err)
 			}
+		}
+		if w.BeforeRemove != nil {
+			w.BeforeRemove(ctx, c)
 		}
 		if err := w.Runtime.RemoveContainer(ctx, c.ID); err != nil {
 			errs = append(errs, fmt.Errorf("remove container %s: %w", short(c.ID), err))

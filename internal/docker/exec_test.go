@@ -6,8 +6,10 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -195,5 +197,40 @@ func TestLogsSince(t *testing.T) {
 	since := time.Date(2026, 6, 9, 12, 0, 0, 250_000_000, time.UTC)
 	if _, err := c.Logs(context.Background(), "web1", LogOptions{Tail: 10, Since: since}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestFollowReadsTimedLinesAndJoinsLongOnes(t *testing.T) {
+	c := fakeDaemon(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1.44/containers/app/logs" {
+			t.Errorf("unexpected %s %s", r.Method, r.URL)
+		}
+		q := r.URL.Query()
+		if q.Get("since") != "1765627200.000000005" || q.Get("tail") != "7" || q.Get("follow") != "" || q.Get("timestamps") != "1" {
+			t.Errorf("query = %v", q)
+		}
+		// Docker cuts a long line into pieces, each with a time, and only
+		// the last ends it. Another stream's lines may come between them.
+		_, _ = w.Write(frame(1, "2026-12-13T12:00:00.000000001Z a long "))
+		_, _ = w.Write(frame(2, "2026-12-13T12:00:00.000000002Z oh no\r\n"))
+		_, _ = w.Write(frame(1, "2026-12-13T12:00:00.000000003Z line\n"))
+		_, _ = w.Write(frame(1, "2026-12-13T12:00:00.000000004Z \n"))
+		_, _ = w.Write(frame(1, "2026-12-13T12:00:00.000000005Z no newline at the end"))
+	})
+	var got []string
+	err := c.Follow(context.Background(), "app", FollowOptions{Since: time.Unix(1765627200, 5), Tail: 7},
+		func(stderr bool, at time.Time, line string) {
+			stream := "out"
+			if stderr {
+				stream = "err"
+			}
+			got = append(got, fmt.Sprintf("%s %d %q", stream, at.Nanosecond(), line))
+		})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{`err 2 "oh no"`, `out 1 "a long line"`, `out 4 ""`, `out 5 "no newline at the end"`}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
 	}
 }

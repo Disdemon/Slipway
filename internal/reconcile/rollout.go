@@ -281,6 +281,10 @@ func (w *Workloads) rollout(ctx context.Context, spec workload.Spec, hash string
 	fail := func(id string, err error) (string, error) {
 		if id != "" {
 			w.capture(ctx, spec.Name, id)
+			if w.BeforeRemove != nil {
+				w.BeforeRemove(ctx, docker.Container{ID: id, Created: time.Now().Unix(),
+					Labels: map[string]string{LabelWorkload: spec.Name}})
+			}
 			if rmErr := w.Runtime.RemoveContainer(ctx, id); rmErr != nil {
 				w.Log.Warn("remove failed container", "workload", spec.Name, "container", short(id), "err", rmErr)
 			}

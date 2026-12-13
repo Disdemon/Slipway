@@ -259,12 +259,26 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 	}
 	go pruner.Run(ctx)
 
+	// What the workloads and the proxy write is kept on this node, so it
+	// outlives their containers, and sent to the drains. Without it the
+	// node still serves. See docs/adr/0051-stored-logs.md.
+	logs, err := newShipper(*dataDir, dockerClient, a, workloads.NodeID, desired, logger)
+	if err != nil {
+		logger.Warn("logs are not stored", "err", err)
+	} else {
+		logs.OnStatus = status.setLogs
+		workloads.BeforeRemove = logs.Finish
+	}
+
 	// slipd asks for a workload's recent logs when a user or the AI
 	// diagnosis needs them, and for an image cleanup when a user asks.
 	up := &upgrader{agent: a, dataDir: *dataDir, log: logger, exit: exitSelf}
 	a.OnRequest = func(ctx context.Context, req *agentv1.WatchRequestsResponse) *agentv1.ReplyRequest {
 		if req.GetUpgrade() != nil || req.GetFinishUpgrade() != nil {
 			return up.handle(ctx, req)
+		}
+		if req.GetSearch() != nil || req.GetTestDrain() != nil {
+			return logRequest(ctx, logs, req)
 		}
 		if req.GetPrune() != nil {
 			return &agentv1.ReplyRequest{Reply: &agentv1.ReplyRequest_Prune{Prune: pruner.Prune(ctx, prune.TriggerRequest)}}
@@ -358,6 +372,21 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		PullTimeout: 15 * time.Minute,
 	}
 	go builds.Run(ctx)
+	// The shipper writes out what it holds before the agent exits.
+	if logs != nil {
+		// Also when the control plane rejects the node, which ends run
+		// with ctx still live.
+		shipCtx, stopShipping := context.WithCancel(ctx)
+		shipped := make(chan struct{})
+		go func() {
+			defer close(shipped)
+			logs.Run(shipCtx)
+		}()
+		defer func() {
+			stopShipping()
+			<-shipped
+		}()
+	}
 
 	// Database and volume backups too: a dump or copy can take a while.
 	backups := &backup.Runner{
@@ -434,7 +463,18 @@ type statusMerger struct {
 	backups   []*agentv1.BackupStatus
 	crons     []*agentv1.CronRunStatus
 	prune     *agentv1.PruneReport
+	logs      *agentv1.LogsStatus
 	send      func(*agentv1.ReportStatusRequest)
+}
+
+func (m *statusMerger) setLogs(l *agentv1.LogsStatus) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.logs = l
+	// A report without the workloads' statuses would say none run.
+	if m.workloads != nil {
+		m.push()
+	}
 }
 
 func (m *statusMerger) setPrune(r *agentv1.PruneReport) {
@@ -489,6 +529,7 @@ func (m *statusMerger) push() {
 	merged.Backups = m.backups
 	merged.CronRuns = m.crons
 	merged.LastPrune = m.prune
+	merged.Logs = m.logs
 	m.send(merged)
 }
 

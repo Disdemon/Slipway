@@ -1,0 +1,66 @@
+package main
+
+import (
+	"context"
+	"log/slog"
+	"path/filepath"
+	"strings"
+
+	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
+	"github.com/Disdemon/Slipway/internal/agent"
+	"github.com/Disdemon/Slipway/internal/docker"
+	"github.com/Disdemon/Slipway/internal/logship"
+	"github.com/Disdemon/Slipway/internal/logstore"
+	"github.com/Disdemon/Slipway/internal/observe"
+	"github.com/Disdemon/Slipway/internal/reconcile"
+	"github.com/Disdemon/Slipway/internal/version"
+)
+
+// newShipper makes what collects the node's logs into dataDir/logs.
+func newShipper(dataDir string, dockerClient *docker.Client, a *agent.Agent, nodeID string,
+	desired func() reconcile.Desired, logger *slog.Logger) (*logship.Shipper, error) {
+	dir := filepath.Join(dataDir, "logs")
+	store, err := logstore.Open(dir)
+	if err != nil {
+		return nil, err
+	}
+	// The disk the lines are on, which need not be Docker's.
+	store.Disk = func() (uint64, uint64) { return observe.DiskUsage(dir) }
+	return &logship.Shipper{
+		Docker:        dockerClient,
+		Store:         store,
+		Labels:        map[string]string{reconcile.LabelManaged: "true", reconcile.LabelNode: nodeID},
+		WorkloadLabel: reconcile.LabelWorkload,
+		Settings:      func() *agentv1.LogSettings { return a.Current().GetLogs() },
+		Hosts: func() map[string]string {
+			out := map[string]string{}
+			for _, r := range desired().Routes {
+				out[strings.ToLower(r.GetDomain())] = r.GetWorkload()
+			}
+			return out
+		},
+		AccessLog: filepath.Join(dataDir, "proxy", reconcile.AccessLogFile),
+		Dir:       dir,
+		Log:       logger,
+		UserAgent: "Slipway-Logs/" + version.Version,
+	}, nil
+}
+
+// logRequest answers slipd's searches of the stored logs and its drain
+// tests.
+func logRequest(ctx context.Context, logs *logship.Shipper, req *agentv1.WatchRequestsResponse) *agentv1.ReplyRequest {
+	if logs == nil {
+		return &agentv1.ReplyRequest{Error: "this server cannot store logs; see its agent's journal"}
+	}
+	if t := req.GetTestDrain(); t != nil {
+		if err := logs.TestDrain(ctx, t.GetDrain()); err != nil {
+			return &agentv1.ReplyRequest{Error: err.Error()}
+		}
+		return &agentv1.ReplyRequest{}
+	}
+	found, err := logs.Search(ctx, req.GetSearch())
+	if err != nil {
+		return &agentv1.ReplyRequest{Error: err.Error()}
+	}
+	return &agentv1.ReplyRequest{Reply: &agentv1.ReplyRequest_Search{Search: found}}
+}
