@@ -229,6 +229,9 @@ func (e *ejector) service(s state.Service) (*composeService, string) {
 	}
 	// The names Slipway gave it still reach it.
 	out.Networks = map[string]*composeNetwork{"default": {Aliases: []string{s.PrivateHost(), s.WorkloadName()}}}
+	if p := s.Spec.PreDeploy; p != nil {
+		e.note("%s: its pre-deploy command (%s) is not ejected; run it yourself before starting a new version", s.Name, p.Command)
+	}
 	if s.Spec.Health != nil && s.Spec.Health.Path != "" {
 		e.note("%s: its health check (GET %s) is not ejected; deploys are no longer health-gated", s.Name, s.Spec.Health.Path)
 	}

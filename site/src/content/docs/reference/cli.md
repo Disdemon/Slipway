@@ -51,7 +51,10 @@ Commands:
   redeploy [--project P] <name>        Deploy a service again with fresh containers
   scale [--project P] <name> <n>       Run n replicas of a service across servers (1-20)
   rm [--project P] <name>              Stop and remove a service
-  deploys [--project P] <name>         Show a service's deploy history
+  deploys [--project P] [--output N] <name>
+                                       Show a service's deploy history
+  pre-deploy [--project P] <name> [cmd]
+                                       Run a command, such as a migration, before each deploy
   rollback [--project P] [--to N] <name>
                                        Return a service to an earlier deploy
   deploy [--project P] [--commit SHA] <name>
@@ -213,10 +216,44 @@ Flags:
     	pin the service to this server; leave out to let Slipway choose
   -p value
     	publish a port, HOST:CONTAINER[/udp] or IP:HOST:CONTAINER (repeatable)
+  -pre-deploy string
+    	a command to run before each deploy, such as a database migration (see slip pre-deploy -h)
+  -pre-deploy-timeout duration
+    	how long it may run, up to 1h (default 10m)
   -project string
     	project the service belongs to (default "default")
   -v value
     	mount a named volume, NAME:/path[:ro] (repeatable)
+```
+
+## slip pre-deploy
+
+```text
+Usage: slip pre-deploy [--project P] [--environment E] NAME
+       slip pre-deploy [--timeout 20m] [--detach] NAME COMMAND
+       slip pre-deploy --remove [--detach] NAME
+
+Shows, sets or removes a service's pre-deploy command: one that runs once per
+deploy, after the image is built and before the new version gets traffic,
+such as a database migration. It runs in a container of its own, with the
+service's variables, secrets, volumes and private network. If it fails or
+runs past its timeout, the deploy fails and the old version keeps serving.
+slip deploys --output N NAME shows what it printed.
+
+Flags go before NAME. Quote a command that uses shell syntax, such as
+slip pre-deploy web 'npm run migrate && npm run seed'.
+
+Flags:
+  -detach
+    	return at once instead of waiting for the deploy
+  -environment string
+    	environment of the project the service is in (default production)
+  -project string
+    	project the service belongs to (default "default")
+  -remove
+    	stop running a command before deploys
+  -timeout duration
+    	how long the command may run, up to 1h (default 10m)
 ```
 
 ## slip scale

@@ -67,13 +67,25 @@ func (r *Runner) volumeDocker() (VolumeDocker, error) {
 
 // hold stops a workload's container, if it runs, for a volume backup or
 // restore, and keeps the reconciler from starting it again. release starts
-// it again; it is safe to call more than once.
+// it again; it is safe to call more than once. A pre-deploy command of the
+// workload mounts the same volumes: hold waits for it to end, rather than
+// stop a migration halfway.
 func (r *Runner) hold(ctx context.Context, workload, reason string) (release func(), err error) {
-	list, err := r.Docker.ListContainers(ctx, map[string]string{reconcile.LabelWorkload: workload})
-	if err != nil {
+	// Waited for before the pause, which would hide how it ended, and after
+	// it, for one that started meanwhile.
+	if err := r.awaitPreDeploy(ctx, workload); err != nil {
 		return nil, err
 	}
 	r.Pauses.Pause(workload, reason)
+	if err := r.awaitPreDeploy(ctx, workload); err != nil {
+		r.Pauses.Resume(workload)
+		return nil, err
+	}
+	list, err := r.Docker.ListContainers(ctx, map[string]string{reconcile.LabelWorkload: workload})
+	if err != nil {
+		r.Pauses.Resume(workload)
+		return nil, err
+	}
 	var stopped []string
 	released := false
 	release = func() {
@@ -103,6 +115,27 @@ func (r *Runner) hold(ctx context.Context, workload, reason string) (release fun
 		stopped = append(stopped, c.ID)
 	}
 	return release, nil
+}
+
+// awaitPreDeploy waits for a pre-deploy command of the workload that runs.
+func (r *Runner) awaitPreDeploy(ctx context.Context, workload string) error {
+	list, err := r.Docker.ListContainers(ctx, map[string]string{reconcile.LabelPreDeployWorkload: workload})
+	if err != nil {
+		return err
+	}
+	for _, c := range list {
+		if !c.Running() {
+			continue
+		}
+		d, err := r.volumeDocker()
+		if err != nil {
+			return err
+		}
+		if _, err := d.WaitContainer(ctx, c.ID); err != nil {
+			return fmt.Errorf("wait for the pre-deploy command of %s: %w", workload, err)
+		}
+	}
+	return nil
 }
 
 // helper creates the helper container with the job's volumes mounted under

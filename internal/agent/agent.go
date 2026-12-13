@@ -201,6 +201,7 @@ func (a *Agent) session(ctx context.Context) (received bool, err error) {
 	stream, err := client.WatchDesiredState(ctx, &agentv1.WatchDesiredStateRequest{
 		KnownGeneration: known,
 		Info:            a.info,
+		PreDeploy:       true,
 	})
 	if err != nil {
 		return false, err

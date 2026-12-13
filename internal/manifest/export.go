@@ -118,6 +118,12 @@ func writeService(b *strings.Builder, s state.Service) {
 		fmt.Fprintf(b, "replicas = %d\n", s.Replicas)
 	}
 	writeLimits(b, s)
+	if p := s.Spec.PreDeploy; p != nil {
+		fmt.Fprintf(b, "pre_deploy = %s\n", quote(p.Command))
+		if p.TimeoutSeconds != 0 {
+			fmt.Fprintf(b, "pre_deploy_timeout = \"%ds\"\n", p.TimeoutSeconds)
+		}
+	}
 	if len(s.SecretKeys) > 0 {
 		fmt.Fprintf(b, "secrets = %s\n", list(slices.Sorted(slices.Values(s.SecretKeys))))
 	}

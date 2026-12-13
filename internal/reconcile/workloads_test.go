@@ -42,6 +42,8 @@ type fakeContainer struct {
 	cfg      docker.ContainerConfig
 	exitCode int
 	restarts int
+	// started and finished are the times Docker inspects, if set.
+	started, finished time.Time
 }
 
 func newFakeRuntime() *fakeRuntime {
@@ -265,6 +267,12 @@ func (f *fakeRuntime) InspectContainer(_ context.Context, id string) (docker.Con
 	d.State.Status = c.State
 	d.State.Running = c.State == "running"
 	d.State.ExitCode = c.exitCode
+	if !c.started.IsZero() {
+		d.State.StartedAt = c.started.Format(time.RFC3339Nano)
+	}
+	if !c.finished.IsZero() {
+		d.State.FinishedAt = c.finished.Format(time.RFC3339Nano)
+	}
 	ip := "10.0.0." + strings.TrimPrefix(c.ID, "c")
 	d.NetworkSettings.Networks = map[string]struct {
 		IPAddress string `json:"IPAddress"`

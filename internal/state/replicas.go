@@ -176,7 +176,7 @@ func (s *PostgresStore) SpreadReplicas(ctx context.Context, avoid []string) (Cha
 			return err
 		}
 		for _, svc := range services {
-			if svc.NodeID != "" && slices.Contains(avoid, svc.NodeID) && svc.PinnedNode == "" {
+			if svc.NodeID != "" && slices.Contains(avoid, svc.NodeID) && svc.PinnedNode == "" && svc.PreDeployRunner() != 1 {
 				id, placed, err := s.chooseNodeAvoiding(ctx, tx, svc, avoid)
 				if err == nil && placed && id != svc.NodeID {
 					if _, err := tx.Exec(ctx, "UPDATE services SET node_id = $2 WHERE id = $1", svc.ID, id); err != nil {
@@ -230,8 +230,9 @@ func (s *PostgresStore) getServiceByID(ctx context.Context, q querier, id string
 // placeReplicas places a service's replicas after its first, one to a node
 // where it can. A replica stays where it is unless its node is to be
 // avoided or can no longer run it, or the node also runs another replica of
-// the service while a node that runs none could take it. It returns the
-// nodes whose workloads changed.
+// the service while a node that runs none could take it. The replica that may
+// be running a pre-deploy command stays too, unless the service is pinned
+// elsewhere. It returns the nodes whose workloads changed.
 func (s *PostgresStore) placeReplicas(ctx context.Context, tx pgx.Tx, svc Service, avoid []string) ([]string, error) {
 	if svc.Replicas <= 1 {
 		return nil, nil
@@ -279,6 +280,9 @@ func (s *PostgresStore) placeReplicas(ctx context.Context, tx pgx.Tx, svc Servic
 		r := &reps[i]
 		cur := r.NodeID
 		fits := func(id string) bool { return s.fits(ctx, tx, svc.AsReplica(r.Ordinal, id)) == nil }
+		if cur != "" && r.Ordinal == svc.PreDeployRunner() && (svc.PinnedNode == "" || cur == svc.PinnedNode) {
+			continue
+		}
 		if cur != "" {
 			keep := usable(cur) && fits(cur)
 			if keep && count[cur] > 1 {

@@ -277,6 +277,18 @@ func (cp *ControlPlane) evidence(ctx context.Context, svc state.Service, d state
 			return "", nil, err
 		}
 		sections = append(sections, deployChanges(dep, prev)...)
+		if dep.Spec.PreDeploy != nil {
+			log, err := cp.store.GetPreDeployLog(ctx, svc.Project, svc.Environment, svc.Name, dep.Number)
+			if err != nil {
+				return "", nil, err
+			}
+			if log.Status != "" {
+				sections = append(sections, ai.Section{
+					Title: fmt.Sprintf("The pre-deploy command %q %s; the end of its output", log.Command, log.Status),
+					Body:  log.Output,
+				})
+			}
+		}
 	case state.SubjectBuild:
 		question = fmt.Sprintf("Why did build #%d of %s end as it did, and how is it fixed?", d.SubjectNumber, svc.Label())
 		b, err := cp.store.GetBuild(ctx, svc.Project, svc.Environment, svc.Name, d.SubjectNumber)

@@ -23,6 +23,8 @@ memory = "512M"
 cpus = 0.5
 secrets = ["STRIPE_KEY"]
 replicas = 3
+pre_deploy = "npm run migrate"
+pre_deploy_timeout = "20m"
 
 [services.web.env]
 NODE_ENV = "production"
@@ -92,6 +94,9 @@ func TestLoadAndTranslate(t *testing.T) {
 	if want := []state.Domain{{Host: "shop.example.com", Proxied: true}, {Host: "api.example.com", Port: 8080}}; !reflect.DeepEqual(web.Domains, want) {
 		t.Errorf("web domains = %v", web.Domains)
 	}
+	if want := (&workload.PreDeploy{Command: "npm run migrate", TimeoutSeconds: 1200}); !reflect.DeepEqual(web.Spec.PreDeploy, want) {
+		t.Errorf("web pre-deploy = %+v", web.Spec.PreDeploy)
+	}
 	if want := (&workload.HealthCheck{Path: "/healthz", TimeoutSeconds: 90}); !reflect.DeepEqual(web.Spec.Health, want) {
 		t.Errorf("web health = %+v", web.Spec.Health)
 	}
@@ -147,6 +152,8 @@ func TestBadFiles(t *testing.T) {
 		{"port", "[services.web]\nimage = \"nginx\"\nports = [\"80\"]", "host:container"},
 		{"volume", "[services.web]\nimage = \"nginx\"\nvolumes = [\"/data\"]", "name:/path"},
 		{"memory", "[services.web]\nimage = \"nginx\"\nmemory = \"lots\"", "memory"},
+		{"pre-deploy timeout alone", "[services.web]\nimage = \"nginx\"\npre_deploy_timeout = \"5m\"", "goes with pre_deploy"},
+		{"pre-deploy too long", "[services.web]\nimage = \"nginx\"\npre_deploy = \"x\"\npre_deploy_timeout = \"2h\"", "up to 1h"},
 		{"timeout", "[services.web]\nimage = \"nginx\"\n[services.web.health]\ntimeout = \"1.5s\"", "whole seconds"},
 		{"secret var", "[services.web]\nimage = \"nginx\"\nsecrets = [\"K\"]\n[services.web.env]\nK = \"v\"", "both a variable and a secret"},
 		{"builder", "[services.web]\nbuild = \".\"\nbuilder = \"nix\"", "builder"},
@@ -189,7 +196,7 @@ func TestExportRoundTrip(t *testing.T) {
 	}
 	out := Export("shop", "", services)
 	for _, want := range []string{"project = \"shop\"", "[services.web]\n# Uploaded", "[databases.db.env]\nPOSTGRES_DB = \"shop\"\n",
-		"secrets = [\"STRIPE_KEY\"]", "proxied = [\"shop.example.com\"]", "timeout = \"90s\"", "replicas = 3\n", "\"127.0.0.1:5353:53/udp\""} {
+		"secrets = [\"STRIPE_KEY\"]", "proxied = [\"shop.example.com\"]", "timeout = \"90s\"", "replicas = 3\n", "pre_deploy = \"npm run migrate\"\npre_deploy_timeout = \"1200s\"\n", "\"127.0.0.1:5353:53/udp\""} {
 		if !strings.Contains(string(out), want) {
 			t.Errorf("export lacks %q:\n%s", want, out)
 		}

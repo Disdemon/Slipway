@@ -304,6 +304,10 @@ func copySpec(src workload.Spec) workload.Spec {
 		h := *src.Health
 		spec.Health = &h
 	}
+	if src.PreDeploy != nil {
+		p := *src.PreDeploy
+		spec.PreDeploy = &p
+	}
 	return spec
 }
 
