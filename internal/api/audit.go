@@ -109,6 +109,16 @@ var auditActions = map[string]string{
 	"DELETE /api/v1/control-plane-backup/key":                                  "control_plane_backup.off",
 	"POST /api/v1/control-plane-backup/run":                                    "control_plane_backup.run",
 	"GET /api/v1/audit/export":                                                 "audit.export",
+	"POST /api/v1/projects/{project}/uptime/checks":                            "uptime.check.create",
+	"PATCH /api/v1/projects/{project}/uptime/checks/{id}":                      "uptime.check.update",
+	"DELETE /api/v1/projects/{project}/uptime/checks/{id}":                     "uptime.check.delete",
+	"POST /api/v1/uptime/probes":                                               "uptime.probe.create",
+	"DELETE /api/v1/uptime/probes/{id}":                                        "uptime.probe.delete",
+	"POST /api/v1/status-pages":                                                "status_page.create",
+	"PUT /api/v1/status-pages/{id}":                                            "status_page.update",
+	"DELETE /api/v1/status-pages/{id}":                                         "status_page.delete",
+	"POST /api/v1/status-pages/{id}/incidents":                                 "incident.open",
+	"POST /api/v1/incidents/{id}/updates":                                      "incident.update",
 }
 
 // secretKey matches the names of JSON fields whose values are left out of

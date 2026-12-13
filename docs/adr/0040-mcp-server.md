@@ -42,7 +42,7 @@ There is no second permission model to drift.
 
 **The tools.**
 - Read: `list_projects`, `list_services`, `get_service`, `list_deploys`,
-  `get_logs`, `get_metrics`, `list_alerts`, `list_templates`,
+  `get_logs`, `get_metrics`, `list_alerts`, `list_uptime` (ADR-041), `list_templates`,
   `list_backups`, `list_plans`, `get_plan`.
 - Change: `restart_service`, `rollback_service`, `scale_service`,
   `set_env_var`, `unset_env_var`, `deploy_image`, `diagnose`,

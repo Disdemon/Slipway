@@ -344,6 +344,27 @@ func (t *tools) addReadTools(s *mcp.Server) {
 			return rawResult(res)
 		})
 
+	mcp.AddTool(s, &mcp.Tool{Name: "list_uptime", Description: "Uptime checks of domains and other addresses, checked from outside: status (up, down, unknown), latency, the last error, uptime over 1, 7, 30 and 90 days, and recent incidents.", Annotations: readOnly("List uptime checks")},
+		func(ctx context.Context, _ *mcp.CallToolRequest, _ noInput) (*mcp.CallToolResult, any, error) {
+			var checks struct {
+				Checks json.RawMessage `json:"checks"`
+			}
+			var incidents struct {
+				Incidents json.RawMessage `json:"incidents"`
+			}
+			if err := t.api.do(ctx, http.MethodGet, "/api/v1/uptime/checks", nil, &checks); err != nil {
+				return nil, nil, err
+			}
+			if err := t.api.do(ctx, http.MethodGet, "/api/v1/incidents", nil, &incidents); err != nil {
+				return nil, nil, err
+			}
+			res, err := json.Marshal(map[string]json.RawMessage{"checks": checks.Checks, "incidents": incidents.Incidents})
+			if err != nil {
+				return nil, nil, err
+			}
+			return rawResult(res)
+		})
+
 	mcp.AddTool(s, &mcp.Tool{Name: "list_templates", Description: "Apps Slipway can deploy from a template. Verified ones are tested by Slipway; community ones are not.", Annotations: readOnly("List templates")},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in templatesIn) (*mcp.CallToolResult, any, error) {
 			var res struct {

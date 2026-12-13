@@ -262,6 +262,9 @@ func (s *agentService) WatchDesiredState(req *agentv1.WatchDesiredStateRequest, 
 			doc := desiredState(node, services, builds, backups, cp.acmeEmail)
 			cp.replicaState(doc, services)
 			doc.CronRuns = cronRunJobs(crons)
+			if doc.StatusDomains, err = cp.store.StatusDomains(ctx); err != nil {
+				return status.Error(codes.Internal, "look up status pages")
+			}
 			if err := cp.meshState(ctx, doc, services); err != nil {
 				cp.log.Error("mesh state", "node_id", nodeID, "err", err)
 				return status.Error(codes.Internal, "look up the mesh")

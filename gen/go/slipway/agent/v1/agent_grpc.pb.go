@@ -32,6 +32,7 @@ const (
 	AgentService_IssueRegistryCertificate_FullMethodName = "/slipway.agent.v1.AgentService/IssueRegistryCertificate"
 	AgentService_GetAgentBinary_FullMethodName           = "/slipway.agent.v1.AgentService/GetAgentBinary"
 	AgentService_Shell_FullMethodName                    = "/slipway.agent.v1.AgentService/Shell"
+	AgentService_Uptime_FullMethodName                   = "/slipway.agent.v1.AgentService/Uptime"
 )
 
 // AgentServiceClient is the client API for AgentService service.
@@ -84,6 +85,10 @@ type AgentServiceClient interface {
 	// sends the command's output while slipd sends its input. See
 	// docs/adr/0032-container-shell.md.
 	Shell(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[ShellRequest, ShellResponse], error)
+	// Uptime sends the results of the node's uptime checks since its last
+	// call, and returns the checks it should run from now on. Nodes call it
+	// every 15 seconds. See docs/adr/0041-uptime.md.
+	Uptime(ctx context.Context, in *UptimeRequest, opts ...grpc.CallOption) (*UptimeResponse, error)
 }
 
 type agentServiceClient struct {
@@ -263,6 +268,16 @@ func (c *agentServiceClient) Shell(ctx context.Context, opts ...grpc.CallOption)
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type AgentService_ShellClient = grpc.BidiStreamingClient[ShellRequest, ShellResponse]
 
+func (c *agentServiceClient) Uptime(ctx context.Context, in *UptimeRequest, opts ...grpc.CallOption) (*UptimeResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UptimeResponse)
+	err := c.cc.Invoke(ctx, AgentService_Uptime_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // AgentServiceServer is the server API for AgentService service.
 // All implementations must embed UnimplementedAgentServiceServer
 // for forward compatibility.
@@ -313,6 +328,10 @@ type AgentServiceServer interface {
 	// sends the command's output while slipd sends its input. See
 	// docs/adr/0032-container-shell.md.
 	Shell(grpc.BidiStreamingServer[ShellRequest, ShellResponse]) error
+	// Uptime sends the results of the node's uptime checks since its last
+	// call, and returns the checks it should run from now on. Nodes call it
+	// every 15 seconds. See docs/adr/0041-uptime.md.
+	Uptime(context.Context, *UptimeRequest) (*UptimeResponse, error)
 	mustEmbedUnimplementedAgentServiceServer()
 }
 
@@ -361,6 +380,9 @@ func (UnimplementedAgentServiceServer) GetAgentBinary(*GetAgentBinaryRequest, gr
 }
 func (UnimplementedAgentServiceServer) Shell(grpc.BidiStreamingServer[ShellRequest, ShellResponse]) error {
 	return status.Error(codes.Unimplemented, "method Shell not implemented")
+}
+func (UnimplementedAgentServiceServer) Uptime(context.Context, *UptimeRequest) (*UptimeResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method Uptime not implemented")
 }
 func (UnimplementedAgentServiceServer) mustEmbedUnimplementedAgentServiceServer() {}
 func (UnimplementedAgentServiceServer) testEmbeddedByValue()                      {}
@@ -578,6 +600,24 @@ func _AgentService_Shell_Handler(srv interface{}, stream grpc.ServerStream) erro
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type AgentService_ShellServer = grpc.BidiStreamingServer[ShellRequest, ShellResponse]
 
+func _AgentService_Uptime_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UptimeRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentServiceServer).Uptime(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AgentService_Uptime_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentServiceServer).Uptime(ctx, req.(*UptimeRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // AgentService_ServiceDesc is the grpc.ServiceDesc for AgentService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -616,6 +656,10 @@ var AgentService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "IssueRegistryCertificate",
 			Handler:    _AgentService_IssueRegistryCertificate_Handler,
+		},
+		{
+			MethodName: "Uptime",
+			Handler:    _AgentService_Uptime_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

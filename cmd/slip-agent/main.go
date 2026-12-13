@@ -32,6 +32,7 @@ import (
 	"github.com/Disdemon/Slipway/internal/prune"
 	"github.com/Disdemon/Slipway/internal/reconcile"
 	"github.com/Disdemon/Slipway/internal/registry"
+	"github.com/Disdemon/Slipway/internal/uptime"
 	"github.com/Disdemon/Slipway/internal/version"
 
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
@@ -380,6 +381,14 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		Log:  logger,
 	}
 	go sampler.Run(ctx)
+
+	// Uptime checks of other servers' domains, from this one.
+	checks := &uptime.Runner{
+		Checker:  &uptime.Checker{UserAgent: "Slipway-Uptime/" + version.Version},
+		Exchange: a.ExchangeUptime,
+		Log:      logger,
+	}
+	go checks.Run(ctx)
 
 	return a.Run(ctx)
 }

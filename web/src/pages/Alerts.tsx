@@ -82,6 +82,8 @@ const ruleNames: Record<string, string> = {
   disk_full: 'Disk almost full',
   memory_high: 'Memory near limit',
   backup_failed: 'Backup failed',
+  uptime_down: 'Site down',
+  cert_expiring: 'Certificate expiring',
 }
 
 function RulesCard() {

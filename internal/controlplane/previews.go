@@ -127,6 +127,13 @@ func (cp *ControlPlane) Run(ctx context.Context) {
 	defer replicas.Stop()
 	alerts := time.NewTicker(AlertInterval)
 	defer alerts.Stop()
+	uptimeTick := time.NewTicker(UptimeInterval)
+	defer uptimeTick.Stop()
+	evaluateUptime := func() {
+		if err := cp.EvaluateUptime(ctx); err != nil && ctx.Err() == nil {
+			cp.log.Error("evaluate uptime checks", "err", err)
+		}
+	}
 	checkAlerts := func() {
 		if err := cp.CheckAlerts(ctx); err != nil && ctx.Err() == nil {
 			cp.log.Error("check alerts", "err", err)
@@ -160,6 +167,8 @@ func (cp *ControlPlane) Run(ctx context.Context) {
 			cp.sweepReplicas(ctx)
 		case <-alerts.C:
 			checkAlerts()
+		case <-uptimeTick.C:
+			evaluateUptime()
 		case <-cp.alertNow:
 			checkAlerts()
 		case <-prune.C:

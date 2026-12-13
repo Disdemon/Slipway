@@ -12,6 +12,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -153,10 +154,17 @@ func (p *Proxy) reconcile(ctx context.Context, desired Desired) (*agentv1.ProxyS
 		if err := os.MkdirAll(filepath.Dir(d.Socket), 0o700); err != nil {
 			return nil, err
 		}
+		// Status pages are slipd's too (ADR-041).
+		for _, domain := range desired.StatusDomains {
+			if domain != "" && !strings.EqualFold(domain, d.Domain) {
+				routes = append(routes, proxy.Route{Domain: strings.ToLower(domain), Upstream: "unix/" + dashboardMount + "/" + filepath.Base(d.Socket)})
+			}
+		}
 	}
 	for _, r := range desired.Routes {
-		// The dashboard's domain is never a service's.
-		if p.Dashboard != nil && strings.EqualFold(r.GetDomain(), p.Dashboard.Domain) {
+		// The dashboard's and status pages' domains are never a service's.
+		if p.Dashboard != nil && (strings.EqualFold(r.GetDomain(), p.Dashboard.Domain) ||
+			slices.ContainsFunc(desired.StatusDomains, func(d string) bool { return strings.EqualFold(d, r.GetDomain()) })) {
 			continue
 		}
 		var ups []string

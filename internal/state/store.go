@@ -543,6 +543,35 @@ type Store interface {
 	SaveCatalogueFetch(ctx context.Context, id, fetchedURL string, f CatalogueFetch, now time.Time) error
 	// SetVolumeBackup sets how a service's volumes are backed up.
 	SetVolumeBackup(ctx context.Context, project, env, name string, v VolumeBackup, now time.Time) (Service, error)
+	// Uptime checks, probes, status pages and incidents
+	// (docs/adr/0041-uptime.md).
+	ListUptimeChecks(ctx context.Context) ([]UptimeCheck, error)
+	GetUptimeCheck(ctx context.Context, id int64) (UptimeCheck, error)
+	CreateUptimeCheck(ctx context.Context, c UptimeCheck, now time.Time) (UptimeCheck, error)
+	UpdateUptimeCheck(ctx context.Context, id int64, u UptimeCheckUpdate) (UptimeCheck, error)
+	DeleteUptimeCheck(ctx context.Context, id int64) error
+	SyncDomainChecks(ctx context.Context, now time.Time) (added, removed int64, err error)
+	RecordUptimeResults(ctx context.Context, results []UptimeResult) error
+	UptimeResultsSince(ctx context.Context, checkID int64, since time.Time) ([]UptimeResult, error)
+	SetUptimeVerdicts(ctx context.Context, verdicts map[int64]UptimeVerdict, elapsed time.Duration, now time.Time) error
+	UptimeDays(ctx context.Context, ids []int64, since time.Time) ([]UptimeDay, error)
+	PruneUptime(ctx context.Context, now time.Time) error
+	CreateProbe(ctx context.Context, p Probe) (Probe, error)
+	ListProbes(ctx context.Context) ([]Probe, error)
+	ProbeByHash(ctx context.Context, hash []byte) (Probe, error)
+	TouchProbe(ctx context.Context, id, address string, now time.Time) error
+	DeleteProbe(ctx context.Context, id string) error
+	ListStatusPages(ctx context.Context) ([]StatusPage, error)
+	GetStatusPage(ctx context.Context, id int64, slug, domain string) (StatusPage, error)
+	SaveStatusPage(ctx context.Context, p StatusPage, now time.Time) (StatusPage, error)
+	DeleteStatusPage(ctx context.Context, id int64) error
+	StatusDomains(ctx context.Context) ([]string, error)
+	BumpAllGenerations(ctx context.Context) ([]string, error)
+	OpenIncident(ctx context.Context, in Incident, first IncidentUpdate) (Incident, bool, error)
+	UpdateIncident(ctx context.Context, id int64, u IncidentUpdate) (Incident, error)
+	OpenAutoIncident(ctx context.Context, checkID int64) (Incident, error)
+	GetIncident(ctx context.Context, id int64) (Incident, error)
+	ListIncidents(ctx context.Context, f IncidentFilter) ([]Incident, error)
 	// SpreadReplicas moves replicas off the avoided nodes, and spreads
 	// replicas that share a node onto nodes that run none of them.
 	SpreadReplicas(ctx context.Context, avoid []string) (Change, []ReplicaMove, error)

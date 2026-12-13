@@ -242,6 +242,7 @@ export function Palette({ onSignOut }: { onSignOut: () => void }) {
     out.push(
       { id: 'p:overview', group: 'Go to', label: 'Projects', hint: '', go: () => navigate('/') },
       { id: 'p:servers', group: 'Go to', label: 'Servers', hint: '', go: () => navigate('/servers') },
+      { id: 'p:uptime', group: 'Go to', label: 'Uptime', hint: 'checks, status pages', go: () => navigate('/uptime') },
       { id: 'p:alerts', group: 'Go to', label: 'Alerts', hint: '', go: () => navigate('/alerts') },
       { id: 'p:settings', group: 'Go to', label: 'Settings and API tokens', hint: '', go: () => navigate('/settings') },
       { id: 'a:signout', group: 'Go to', label: 'Sign out', hint: '', go: onSignOut },

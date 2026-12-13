@@ -17,6 +17,7 @@ import (
 	"github.com/Disdemon/Slipway/internal/cpbackup"
 	"github.com/Disdemon/Slipway/internal/state"
 	"github.com/Disdemon/Slipway/internal/upgrade"
+	"github.com/Disdemon/Slipway/internal/uptime"
 	"github.com/Disdemon/Slipway/internal/version"
 	"github.com/Disdemon/Slipway/internal/workload"
 )
@@ -46,6 +47,13 @@ type fakeControlPlane struct {
 	gotUses     int
 	removed     string
 	setSpec     workload.Spec
+
+	uptimeCreated state.UptimeCheck
+	uptimePatched state.UptimeCheckUpdate
+	probeResults  []uptime.Result
+	probeAddress  string
+	savedPage     state.StatusPage
+	incident      controlplane.IncidentRequest
 
 	setPinned     string
 	setDomains    []state.Domain

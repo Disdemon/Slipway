@@ -141,6 +141,7 @@ type ControlPlane struct {
 	// chain to, for tests; nil is the system's.
 	smtpRoots *x509.CertPool
 	alerts    alertState
+	uptime    uptimeState
 	// alertNow asks Run to check the alert rules before the next tick.
 	alertNow chan struct{}
 	// newProvider replaces the AI provider, for tests.
