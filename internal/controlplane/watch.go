@@ -20,9 +20,51 @@ import (
 // paths does not build it.
 const skippedUnchanged = "no watched files changed"
 
-// changesTimeout bounds asking a git host what changed, while its webhook
-// delivery waits for the answer.
-const changesTimeout = 8 * time.Second
+// changesTimeout bounds everything asked of a git host about one webhook
+// delivery, which gives up after about ten seconds. What is not answered by
+// then is built. A variable so tests can shorten it.
+var changesTimeout = 7 * time.Second
+
+// deliveryTimeout bounds acting on a delivery, which goes on after the host
+// that sent it has hung up.
+const deliveryTimeout = 2 * time.Minute
+
+type askUntil struct{}
+
+// hookContext is the context a webhook delivery is handled in: not cut short by
+// the host hanging up, with one deadline for the questions put to git hosts.
+func hookContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), deliveryTimeout)
+	return context.WithValue(ctx, askUntil{}, time.Now().Add(changesTimeout)), cancel
+}
+
+// asking is the context to ask a git host a question in: it ends at the
+// delivery's deadline, however many questions came before.
+func asking(ctx context.Context) (context.Context, context.CancelFunc) {
+	until, ok := ctx.Value(askUntil{}).(time.Time)
+	if !ok {
+		until = time.Now().Add(changesTimeout)
+	}
+	return context.WithDeadline(ctx, until)
+}
+
+// changeLists remembers, by the commit compared from, what a delivery's
+// services were told changed.
+type changeLists map[string]changeList
+
+type changeList struct {
+	files []string
+	known bool
+}
+
+func (c changeLists) since(commit string, ask func() ([]string, bool)) ([]string, bool) {
+	l, ok := c[commit]
+	if !ok {
+		l.files, l.known = ask()
+		c[commit] = l
+	}
+	return l.files, l.known
+}
 
 func skippedByMarker(marker string) string { return "the commit message says " + marker }
 
@@ -38,8 +80,9 @@ func (cp *ControlPlane) SetWatch(ctx context.Context, project, env, name string,
 	return cp.view(svc, cp.reports.workloads(svc.NodeID)), nil
 }
 
-// skipPush records that a commit was not built for svc, and says so on the
-// commit.
+// skipPush records that a commit was not built for svc. It says so on the
+// commit only where the commit's content decided it: a skip marker must not
+// turn a required check green for code that was never built.
 func (cp *ControlPlane) skipPush(ctx context.Context, svc state.Service, commit, branch, title, why string) {
 	// A commit that was built, or is being built, keeps what its build said.
 	if svc.Build.Commit == commit {
@@ -51,7 +94,9 @@ func (cp *ControlPlane) skipPush(ctx context.Context, svc state.Service, commit,
 	}
 	cp.emit(EventService, svc.Project, svc.Environment, svc.Name)
 	cp.log.Info("push skipped", "service", svc.Label(), "commit", commit, "reason", why)
-	cp.commitStatus(svc, commit, gitsource.StatusSuccess, "Skipped: "+why)
+	if why == skippedUnchanged {
+		cp.commitStatus(svc, commit, gitsource.StatusSuccess, "Skipped: "+why)
+	}
 }
 
 // pushFiles lists the files a push changed in svc's repository; ok is false
@@ -62,7 +107,7 @@ func (cp *ControlPlane) pushFiles(ctx context.Context, svc state.Service, push g
 	if _, _, onGitHub := svc.Git.GitHubRepo(); !onGitHub {
 		f, path = cp.forge(ctx, svc.ID, *svc.Git)
 	}
-	ctx, cancel := context.WithTimeout(ctx, changesTimeout)
+	ctx, cancel := asking(ctx)
 	defer cancel()
 	files, ok, err := f.PushFiles(ctx, path, push)
 	if err != nil {
@@ -78,7 +123,7 @@ func (cp *ControlPlane) filesSince(ctx context.Context, svc state.Service, from,
 	if !onGitHub {
 		return cp.pushFiles(ctx, svc, gitsource.Push{Before: from, After: to})
 	}
-	ctx, cancel := context.WithTimeout(ctx, changesTimeout)
+	ctx, cancel := asking(ctx)
 	defer cancel()
 	token, err := cp.gitToken(ctx, svc.ID, *svc.Git)
 	if err == nil {
@@ -96,7 +141,7 @@ func (cp *ControlPlane) filesSince(ctx context.Context, svc state.Service, from,
 // requestFiles lists the files a merge or pull request changes against its
 // target branch; ok is false when that cannot be told.
 func (cp *ControlPlane) requestFiles(ctx context.Context, svc state.Service, number int) ([]string, bool) {
-	ctx, cancel := context.WithTimeout(ctx, changesTimeout)
+	ctx, cancel := asking(ctx)
 	defer cancel()
 	var files []string
 	var err error
@@ -143,7 +188,7 @@ func (cp *ControlPlane) requestMarker(ctx context.Context, svc state.Service, c 
 	}
 	message := c.HeadMessage
 	if message == "" {
-		ctx, cancel := context.WithTimeout(ctx, changesTimeout)
+		ctx, cancel := asking(ctx)
 		defer cancel()
 		var err error
 		if owner, repo, onGitHub := svc.Git.GitHubRepo(); onGitHub {
@@ -221,6 +266,7 @@ func (cp *ControlPlane) filterPreview(ctx context.Context, svc state.Service, re
 		}
 	}
 	files, known := cp.requestFiles(ctx, svc, c.Number)
+	changes := changeLists{}
 	for _, b := range base {
 		if len(b.Git.Watch) == 0 {
 			continue
@@ -232,7 +278,10 @@ func (cp *ControlPlane) filterPreview(ctx context.Context, svc state.Service, re
 		// The request touches it: build again only if the commits since its
 		// last build do.
 		if cur, ok := current[b.Name]; ok && runsOwnBuild(cur) {
-			if since, ok := cp.filesSince(ctx, cur, cur.Build.Commit, head); ok && !pathfilter.Matches(b.Git.Watch, since) {
+			since, ok := changes.since(cur.Build.Commit, func() ([]string, bool) {
+				return cp.filesSince(ctx, cur, cur.Build.Commit, head)
+			})
+			if ok && !pathfilter.Matches(b.Git.Watch, since) {
 				out.keep = append(out.keep, b.Name)
 			}
 		}

@@ -239,96 +239,215 @@ func (f *watchFixture) builtBy(project, commit string) []string {
 func TestWatchPathsOnPush(t *testing.T) {
 	f := newWatchFixture(t)
 	ctx := context.Background()
-	f.monorepo("gh", "https://github.com/acme/shop", "")
-	f.monorepo("gl", "https://gitlab.com/acme/shop", "")
-	f.monorepo("gt", "https://codeberg.org/acme/shop", "")
-	f.monorepo("bb", "https://bitbucket.org/acme/shop", "bbtoken")
-
+	// Each push follows the commit the services were first built from.
+	start := strings.Repeat("1", 40)
 	sha := func(n int) string { return fmt.Sprintf("%040x", 1000+n) }
 	cases := []struct {
-		name, project, provider, event, message string
-		files                                   []string
-		built                                   []string
-		status                                  int
+		name, host, event, provider, message string
+		files                                []string
+		built                                []string
+		status                               int
 	}{
-		{"only the api", "gh", "github", "push", "Fix a route", []string{"api/routes.go"}, []string{"api", "worker"}, 202},
-		{"only docs of the api", "gh", "github", "push", "Docs", []string{"api/README.md"}, []string{"worker"}, 202},
-		{"both", "gh", "github", "push", "Rename", []string{"web/a.ts", "api/a.go"}, []string{"api", "web", "worker"}, 202},
-		{"a skip marker builds nothing", "gh", "github", "push", "Bump\n\n[skip ci]", []string{"api/a.go"}, nil, 200},
-		{"gitlab", "gl", "gitlab", "Push Hook", "Restyle", []string{"web/app.css"}, []string{"web", "worker"}, 202},
-		{"gitlab marker", "gl", "gitlab", "Push Hook", "wip [skip deploy]", []string{"web/app.css"}, nil, 200},
-		{"gitea", "gt", "gitea", "push", "Fix a route", []string{"api/routes.go"}, []string{"api", "worker"}, 202},
-		{"bitbucket asks what changed", "bb", "bitbucket", "repo:push", "Fix", nil, []string{"api", "worker"}, 202},
-		{"bitbucket marker", "bb", "bitbucket", "repo:push", "x [no ci]", nil, nil, 200},
+		{"only the api", "github.com", "push", "github", "Fix a route", []string{"api/routes.go"}, []string{"api", "worker"}, 202},
+		{"only docs of the api", "github.com", "push", "github", "Docs", []string{"api/README.md"}, []string{"worker"}, 202},
+		{"both", "github.com", "push", "github", "Rename", []string{"web/a.ts", "api/a.go"}, []string{"api", "web", "worker"}, 202},
+		{"a skip marker builds nothing", "github.com", "push", "github", "Bump\n\n[skip ci]", []string{"api/a.go"}, nil, 200},
+		{"gitlab", "gitlab.com", "Push Hook", "gitlab", "Restyle", []string{"web/app.css"}, []string{"web", "worker"}, 202},
+		{"gitlab marker", "gitlab.com", "Push Hook", "gitlab", "wip [skip deploy]", []string{"web/app.css"}, nil, 200},
+		{"gitea", "codeberg.org", "push", "gitea", "Fix a route", []string{"api/routes.go"}, []string{"api", "worker"}, 202},
+		{"bitbucket asks what changed", "bitbucket.org", "repo:push", "bitbucket", "Fix", nil, []string{"api", "worker"}, 202},
+		{"bitbucket marker", "bitbucket.org", "repo:push", "bitbucket", "x [no ci]", nil, nil, 200},
 	}
 	for i, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			f.t = t
-			before, after := sha(2*i), sha(2*i+1)
-			f.host.set("/repositories/acme/shop/diffstat/"+after+".."+before, `{"values":[{"new":{"path":"api/a.go"},"old":{"path":"api/a.go"}}]}`)
-			res := f.deliver(c.project, c.provider, c.event, pushBody(c.provider, before, after, c.message, c.files...))
+			project, after, token := fmt.Sprintf("p%d", i), sha(i), ""
+			if c.provider == "bitbucket" {
+				token = "bbtoken"
+			}
+			f.monorepo(project, "https://"+c.host+"/acme/shop", token)
+			f.host.set("/repositories/acme/shop/diffstat/"+after+".."+start, `{"values":[{"new":{"path":"api/a.go"},"old":{"path":"api/a.go"}}]}`)
+			res := f.deliver(project, c.provider, c.event, pushBody(c.provider, start, after, c.message, c.files...))
 			if res.Status != c.status {
 				t.Fatalf("%d %s", res.Status, res.Message)
 			}
-			if got := f.builtBy(c.project, after); !slices.Equal(got, c.built) {
+			if got := f.builtBy(project, after); !slices.Equal(got, c.built) {
 				t.Errorf("built %q, want %q: %s", got, c.built, res.Message)
 			}
+			marked := strings.Contains(c.message, "[")
 			for _, name := range built {
-				skipped := fmt.Sprintf("skipped %s/%s: ", c.project, name)
-				if want := !slices.Contains(c.built, name); strings.Contains(res.Message, skipped) != want {
-					t.Errorf("message %q: skipping %s should be %v", res.Message, name, want)
+				skipped := !slices.Contains(c.built, name)
+				if strings.Contains(res.Message, fmt.Sprintf("skipped %s/%s: ", project, name)) != skipped {
+					t.Errorf("message %q: skipping %s should be %v", res.Message, name, skipped)
+				}
+				// Only a skip the commit's content decided is marked
+				// successful, where Slipway can set a status at all.
+				want := 0
+				if skipped && !marked && token != "" {
+					want = 1
+				}
+				if n := f.host.skipStatuses("slipway/" + project + "/" + name); n != want {
+					t.Errorf("%d skipped statuses for %s, want %d", n, name, want)
 				}
 			}
 		})
 	}
 	f.t = t
 
-	// The commit says it was skipped, where Slipway can set a status.
-	if n := f.host.skipStatuses("slipway/bb/web"); n != 2 {
-		t.Errorf("%d skipped statuses for bb/web, want 2", n)
-	}
 	// The timeline says why.
-	events, err := f.cp.Timeline(ctx, "gh", state.TimelineFilter{Service: "web", Since: f.now.Add(-time.Hour)})
-	if err != nil {
-		t.Fatal(err)
+	skips := func(project, why string) int {
+		events, err := f.cp.Timeline(ctx, project, state.TimelineFilter{Service: "web", Since: f.now.Add(-time.Hour)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := 0
+		for _, e := range events {
+			if e.Kind == state.EventSkip && e.Status == "skipped" && strings.Contains(e.Message, why) {
+				n++
+			}
+		}
+		return n
 	}
-	skips := 0
-	for _, e := range events {
-		if e.Kind == state.EventSkip && e.Status == "skipped" && strings.Contains(e.Message, "no watched files changed") {
-			skips++
+	if n := skips("p0", "no watched files changed"); n != 1 {
+		t.Errorf("%d watch skips on p0/web's timeline", n)
+	}
+	if n := skips("p3", "[skip ci]"); n != 1 {
+		t.Errorf("%d marker skips on p3/web's timeline", n)
+	}
+}
+
+// commits is a repository's history, told to the fake GitHub API as the
+// comparisons Slipway may ask for.
+type commits struct {
+	f     *watchFixture
+	shas  []string
+	files [][]string
+}
+
+// commit adds one on top, changing files.
+func (c *commits) commit(files ...string) (before, after string) {
+	before = c.shas[len(c.shas)-1]
+	after = fmt.Sprintf("%040x", 5000+len(c.shas))
+	c.shas, c.files = append(c.shas, after), append(c.files, files)
+	for i, from := range c.shas[:len(c.shas)-1] {
+		var changed []string
+		for _, names := range c.files[i+1:] {
+			for _, name := range names {
+				changed = append(changed, fmt.Sprintf(`{"filename":%q}`, name))
+			}
+		}
+		c.f.host.set("/repos/acme/shop/compare/"+from+"..."+after, `{"status":"ahead","files":[`+strings.Join(changed, ",")+`]}`)
+	}
+	return before, after
+}
+
+// A push is compared with what each service was last built from, so a change
+// that was skipped, lost or not yet watched is still built.
+func TestWatchPathsCompareWithTheLastBuild(t *testing.T) {
+	f := newWatchFixture(t)
+	f.monorepo("gh", "https://github.com/acme/shop", "")
+	history := &commits{f: f, shas: []string{strings.Repeat("1", 40)}, files: [][]string{nil}}
+	push := func(message string, before, after string, files []string, want ...string) {
+		t.Helper()
+		res := f.deliver("gh", "github", "push", pushBody("github", before, after, message, files...))
+		if got := f.builtBy("gh", after); !slices.Equal(got, want) {
+			t.Errorf("%s: built %q, want %q: %s", message, got, want, res.Message)
 		}
 	}
-	if skips != 2 {
-		t.Errorf("%d watch skips on gh/web's timeline, want 2: %+v", skips, events)
+
+	// A change that was skipped by its marker is built with the next push.
+	before, after := history.commit("api/x.go")
+	push("Fix the api [skip ci]", before, after, []string{"api/x.go"})
+	before, after = history.commit("README.md")
+	push("Readme", before, after, []string{"README.md"}, "api", "worker")
+
+	// So is one whose delivery never arrived.
+	history.commit("web/app.ts")
+	before, after = history.commit("NOTES.txt")
+	push("Notes", before, after, []string{"NOTES.txt"}, "web", "worker")
+
+	// And one made before the folder was watched.
+	before, after = history.commit("libs/money.go")
+	push("Money", before, after, []string{"libs/money.go"}, "worker")
+	if _, err := f.cp.SetWatch(context.Background(), "gh", "", "api", []string{"api/**", "libs/**"}); err != nil {
+		t.Fatal(err)
 	}
+	before, after = history.commit("CHANGES")
+	push("Changes", before, after, []string{"CHANGES"}, "api", "worker")
+
+	// A push straight after what a service built is read from its delivery,
+	// which spares the api a comparison. web was built from an earlier
+	// commit, and no comparison answers here, so it is built.
+	before = after
+	after = strings.Repeat("e", 40)
+	push("Notes again", before, after, []string{"NOTES.txt"}, "web", "worker")
 
 	// A force push can drop changes without naming them: everything builds.
-	forced := strings.Replace(pushBody("github", sha(90), sha(91), "Rewrite", "api/a.go"), `"ref"`, `"forced":true,"ref"`, 1)
-	if res := f.deliver("gh", "github", "push", forced); !slices.Equal(f.builtBy("gh", sha(91)), built) {
+	forced := strings.Replace(pushBody("github", after, strings.Repeat("f", 40), "Rewrite", "api/a.go"), `"ref"`, `"forced":true,"ref"`, 1)
+	if res := f.deliver("gh", "github", "push", forced); !slices.Equal(f.builtBy("gh", strings.Repeat("f", 40)), built) {
 		t.Errorf("force push: %s", res.Message)
 	}
 	// A service whose last build failed builds on the next push, whatever
 	// it changed.
 	f.finish("gh", "", "web", state.BuildFailed)
-	if res := f.deliver("gh", "github", "push", pushBody("github", sha(91), sha(92), "api only", "api/a.go")); !slices.Equal(f.builtBy("gh", sha(92)), built) {
+	res := f.deliver("gh", "github", "push", pushBody("github", strings.Repeat("f", 40), strings.Repeat("d", 40), "api only", "api/a.go"))
+	if !slices.Equal(f.builtBy("gh", strings.Repeat("d", 40)), built) {
 		t.Errorf("after a failed build: %s", res.Message)
 	}
 
 	// New watch paths apply from the next push, and build nothing.
-	before, _ := f.store.GetService(ctx, "gh", "", "web")
+	ctx := context.Background()
+	old, _ := f.store.GetService(ctx, "gh", "", "web")
 	view, err := f.cp.SetWatch(ctx, "gh", "", "web", []string{"./site/"})
-	if err != nil || !slices.Equal(view.Git.Watch, []string{"site/**"}) || view.Build.Number != before.Build.Number {
+	if err != nil || !slices.Equal(view.Git.Watch, []string{"site/**"}) || view.Build.Number != old.Build.Number {
 		t.Fatalf("set watch: %+v, %v", view.Git, err)
 	}
-	if res := f.deliver("gh", "github", "push", pushBody("github", sha(92), sha(93), "Site", "site/index.html")); !slices.Equal(f.builtBy("gh", sha(93)), []string{"web", "worker"}) {
-		t.Errorf("after new paths: %s", res.Message)
-	}
-	events, err = f.cp.Timeline(ctx, "gh", state.TimelineFilter{Service: "web", Since: f.now.Add(-time.Hour), Before: f.now.Add(time.Hour)})
+	events, err := f.cp.Timeline(ctx, "gh", state.TimelineFilter{Service: "web", Since: f.now.Add(-time.Hour), Before: f.now.Add(time.Hour)})
 	if err != nil || !slices.ContainsFunc(events, func(e state.TimelineEvent) bool { return slices.Contains(e.Changes, "watch paths changed") }) {
 		t.Errorf("the change of watch paths is not on the timeline: %+v, %v", events, err)
 	}
 	if _, err := f.cp.SetWatch(ctx, "gh", "", "web", []string{"../x"}); err == nil {
 		t.Error("a path outside the repository was accepted")
+	}
+}
+
+// A host that hangs up, or one whose API is slow, never leaves a delivery
+// half done: what is not answered in time is built.
+func TestWatchPathsDeadline(t *testing.T) {
+	f := newWatchFixture(t)
+	f.monorepo("gh", "https://github.com/acme/shop", "")
+	old := changesTimeout
+	changesTimeout = 200 * time.Millisecond
+	t.Cleanup(func() { changesTimeout = old })
+	release := make(chan struct{})
+	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+	}))
+	t.Cleanup(slow.Close)
+	t.Cleanup(func() { close(release) })
+	f.cp.github.API = slow.URL
+
+	after := strings.Repeat("a", 40)
+	began := time.Now()
+	wh, err := f.cp.Webhook(context.Background(), "gh", "", "api")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := pushBody("github", strings.Repeat("9", 40), after, "Fix", "api/a.go")
+	mac := hmac.New(sha256.New, []byte(wh.Secret))
+	mac.Write([]byte(body))
+	gone, cancel := context.WithCancel(context.Background())
+	cancel()
+	res := f.cp.GitHook(gone, strings.TrimPrefix(wh.Path, GitHooksPath),
+		githubDelivery("push", "sha256="+hex.EncodeToString(mac.Sum(nil))), []byte(body))
+	if res.Status != http.StatusAccepted || !slices.Equal(f.builtBy("gh", after), built) {
+		t.Errorf("%d %s", res.Status, res.Message)
+	}
+	if took := time.Since(began); took > 5*time.Second {
+		t.Errorf("the delivery took %s", took)
 	}
 }
 
@@ -455,5 +574,18 @@ func TestWatchPathsOnPreviews(t *testing.T) {
 	}
 	if web := preview("web"); web.Build.Commit != sha("e") {
 		t.Fatalf("web built: %+v", web.Build)
+	}
+
+	// Removing production's api leaves the preview its image: the registry
+	// keeps it, and servers know where to pull it from.
+	if err := f.cp.DeleteService(ctx, "shop", "", "api"); err != nil {
+		t.Fatal(err)
+	}
+	keep, err = f.store.RegistryKeep(ctx, "n1")
+	if err != nil || !slices.Contains(keep, base["api"]) {
+		t.Errorf("registry keeps %q, %v: the preview runs %s", keep, err, base["api"])
+	}
+	if from, err := f.store.BuildNodes(ctx, []string{base["api"]}); err != nil || from[base["api"]] != "n1" {
+		t.Errorf("BuildNodes(%s) = %v, %v", base["api"], from, err)
 	}
 }

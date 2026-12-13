@@ -108,9 +108,13 @@ In the dashboard, they are **Watch paths** under a service's source. In `slipway
 - `!PATH` leaves files out, and wins over the other paths. With only `!` paths, everything else is watched.
 - Quote them, so your shell does not expand them.
 
+A push is compared with the commit each service was last built from, not only with the push before it. A change that was skipped, whose delivery never arrived, or that was made before you watched its folder is built with the next push.
+
 A skipped service shows why in the delivery's answer (`skipped shop/web: no watched files changed`) and on the project's **Activity** tab, and the commit gets a successful `slipway/web` status.
 
-Slipway builds anyway when it cannot tell what a push changed, such as after a force push or when the git host's list of files is cut short, and when the service has no image yet or its last build did not succeed. `slip deploy` always builds.
+Slipway builds anyway when it cannot tell what changed, such as after a force push, when the git host's list of files is cut short or when the host is slow to answer, and when the service has no image yet or its last build did not succeed. `slip deploy` always builds.
+
+Comparing two commits asks the git host's API. A public repository on github.com needs no token for it. On other hosts, without a token or a [connection](/guides/git-providers/), Slipway has only a push's own list, so the push after a skipped one builds.
 
 :::caution
 GitLab and Gitea do not say in a push delivery whether it was forced. Without a token, Slipway reads the delivery's own file list, so a force push that drops commits can miss what they changed. Run `slip deploy` after one.
@@ -122,7 +126,7 @@ A push whose newest commit says one of these, anywhere in its message, builds no
 
 `[skip deploy]`, `[deploy skip]`, `[skip slipway]`, `[skip ci]`, `[ci skip]`, `[no ci]`
 
-It also leaves the `slipway.toml` and Compose stacks of the repository as they are. Note that a squash merge can carry a marker from one of the commits it squashed.
+It also leaves the `slipway.toml` and Compose stacks of the repository as they are, and puts no status on the commit, since nothing was checked. The change is not lost: the next push that builds includes it, and it counts for watch paths. Note that a squash merge can carry a marker from one of the commits it squashed.
 
 ## Private repositories and commit statuses
 

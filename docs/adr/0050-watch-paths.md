@@ -26,6 +26,11 @@ any case: `[skip deploy]`, `[deploy skip]`, `[skip slipway]`, `[skip ci]`,
 `[ci skip]` and `[no ci]`. They skip every service the push would build, and
 the stacks (`slipway.toml`, Compose) it would apply.
 
+**A push is compared with what each service was last built from,** not with
+the push before it. That one may have been skipped by its marker, lost on the
+way, or made before its folder was watched, and its changes are still to be
+built.
+
 **Whatever cannot be told is built.** Skipping a change that mattered is worse
 than a build that was not needed. A push builds a watched service when:
 - the host does not give a whole list of the changed files (a force push, a
@@ -36,15 +41,22 @@ than a build that was not needed. A push builds a watched service when:
 Manual builds ignore both filters.
 
 **Where the changed files come from.** The delivery's own commit list is used
-only when the host says enough to know it is whole. Otherwise, and always for
+only when the push starts at the commit the service was built from, and the
+host says enough to know the list is whole. Otherwise, and always for
 Bitbucket, which sends no file names, Slipway compares the two commits through
 the host's API with the token it already has for the repository. It asks once
-per delivery, only when a service has watch paths.
+for each commit compared from, only when a service has watch paths.
+
+**A delivery is finished once it is taken.** The host hanging up does not cut
+it short. All its questions to the host share one deadline of seven seconds,
+under the ten that hosts commonly wait; what is unanswered by then is built.
 
 **A skip is visible.** The delivery's answer names each skipped service and
-why, the service's timeline records it, and the commit gets a successful
-`slipway/<service>` status reading `Skipped: ...`, so a required check does
-not wait for a build that will never come.
+why, and the service's timeline records it. A skip by watch paths also gets a
+successful `slipway/<service>` commit status reading `Skipped: ...`, so a
+required check does not wait for a build that will never come. A skip marker
+gets no status: anyone who can write a commit message could otherwise turn a
+required check green for code that was never built.
 
 **Previews use the base environment's image** for a service the pull request
 does not touch, so the preview is whole without building it.
@@ -56,7 +68,8 @@ does not touch, so the preview is whole without building it.
   extend its life.
 - Because a preview can run another service's image, a builder's registry now
   keeps every image any service runs (ADR-017), not only the ones run by the
-  service that built them.
+  service that built them, and remembers where an image was built after that
+  service is removed.
 
 **Declared like the rest of the source.** `watch` in `slipway.toml`,
 `slip run --watch`, `slip watch-paths`, the dashboard's service panel and
@@ -72,7 +85,12 @@ the service has, and `watch = []` clears it.
   timeline says so, but its current build does not.
 - GitLab and Gitea push deliveries do not say whether a push was forced.
   Without a token, Slipway reads the delivery's file list, so a force push that
-  drops commits can miss what they changed. Build by hand after one.
+  drops the commit a service was built from can miss what it changed. Build by
+  hand after one.
+- Without a token, hosts other than github.com cannot be asked to compare, so
+  the push after a skipped one builds.
+- While a build is under way, a later push is compared with its commit. If that
+  build then fails, the next push builds.
 - A squash merge whose message quotes a commit that had a marker is skipped.
 - Deciding what to build stays apart from queuing it, so a later "deploy only
   when CI passes" can hold a queued build without changing the filters.

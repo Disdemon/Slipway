@@ -984,6 +984,9 @@ func (s *PostgresStore) DeleteService(ctx context.Context, project, env, name st
 		if users := referrers(others, name); len(users) > 0 {
 			return kindError(ErrConflict, fmt.Errorf("%s refer to %s; change them first", strings.Join(users, ", "), name))
 		}
+		if err := keepSharedImages(ctx, tx, "b.service_id = $1", svc.ID); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, "DELETE FROM services WHERE id = $1", svc.ID); err != nil {
 			return err
 		}

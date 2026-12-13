@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestMatches(t *testing.T) {
@@ -93,6 +94,44 @@ func TestSkipMarker(t *testing.T) {
 	for _, c := range cases {
 		if got := SkipMarker(c.message); got != c.want {
 			t.Errorf("SkipMarker(%q) = %q, want %q", c.message, got, c.want)
+		}
+	}
+}
+
+// Trying every way a "**" can match takes exponentially long in their number.
+func TestManyDoubleStarsAreQuick(t *testing.T) {
+	pattern := []string{strings.Repeat("**/a/", 12) + "b"}
+	files := make([]string, 1000)
+	for i := range files {
+		files[i] = strings.Repeat("a/", 60) + "c"
+	}
+	start := time.Now()
+	if Matches(pattern, files) {
+		t.Error("a path ending in c matched a pattern ending in b")
+	}
+	if took := time.Since(start); took > 5*time.Second {
+		t.Errorf("1000 files took %s", took)
+	}
+	if !Matches(pattern, []string{strings.Repeat("a/", 60) + "b"}) {
+		t.Error("a path ending in b did not match")
+	}
+}
+
+func TestDoubleStarRuns(t *testing.T) {
+	cases := []struct {
+		pattern, file string
+		want          bool
+	}{
+		{"**/**/x", "x", true},
+		{"a/**/**/x", "a/b/c/x", true},
+		{"a/**/**", "a", false},
+		{"a/**/**", "a/b", true},
+		{"**/b/**/d", "a/b/c/d", true},
+		{"**/b/**/d", "a/c/d", false},
+	}
+	for _, c := range cases {
+		if got := Matches([]string{c.pattern}, []string{c.file}); got != c.want {
+			t.Errorf("%q matches %q = %v, want %v", c.pattern, c.file, got, c.want)
 		}
 	}
 }

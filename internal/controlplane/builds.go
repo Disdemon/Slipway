@@ -330,9 +330,9 @@ func (cp *ControlPlane) pushHook(ctx context.Context, project, repository string
 	}
 	var queued, skipped []string
 	var first int
-	// What the push changed is asked once, and only if a service watches.
-	var files []string
-	var asked, known bool
+	// What changed is asked once for each commit services were last built
+	// from, and only for those that watch.
+	changes := changeLists{}
 	for _, t := range targets {
 		why := ""
 		switch {
@@ -341,10 +341,14 @@ func (cp *ControlPlane) pushHook(ctx context.Context, project, repository string
 		// A service without an image, or whose last build failed, is built
 		// whatever changed.
 		case len(t.Git.Watch) > 0 && !needsBuild(&t, *t.Git):
-			if !asked {
-				files, known = cp.pushFiles(ctx, t, push)
-				asked = true
-			}
+			// Compared with what the service was last built from, not with
+			// the previous push: that one may have been skipped or lost.
+			files, known := changes.since(t.Build.Commit, func() ([]string, bool) {
+				if t.Build.Commit == push.Before {
+					return cp.pushFiles(ctx, t, push)
+				}
+				return cp.filesSince(ctx, t, t.Build.Commit, push.After)
+			})
 			if known && !pathfilter.Matches(t.Git.Watch, files) {
 				why = skippedUnchanged
 			}

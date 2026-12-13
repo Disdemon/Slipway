@@ -758,9 +758,9 @@ func (s *PostgresStore) BuildNodes(ctx context.Context, images []string) (map[st
 		return out, nil
 	}
 	rows, err := s.pool.Query(ctx,
-		`SELECT DISTINCT ON (image) image, node_id FROM builds
-		 WHERE image = ANY($1) AND node_id IS NOT NULL AND status = 'succeeded'
-		 ORDER BY image, finished_at DESC`, images)
+		`SELECT DISTINCT ON (image) image, node_id FROM `+builtImages+`
+		 WHERE image = ANY($1)
+		 ORDER BY image, finished_at DESC NULLS LAST`, images)
 	if err != nil {
 		return nil, err
 	}
@@ -775,11 +775,30 @@ func (s *PostgresStore) BuildNodes(ctx context.Context, images []string) (map[st
 	return out, rows.Err()
 }
 
+// builtImages is every image Slipway built and where: by the builds there
+// are, and by what was kept of the removed ones.
+const builtImages = `(SELECT image, node_id, finished_at FROM builds WHERE status = 'succeeded' AND node_id IS NOT NULL
+	UNION ALL SELECT image, node_id, NULL FROM orphaned_images) b`
+
+// keepSharedImages remembers where the images of services about to be
+// removed were built, for those another service runs. where picks the
+// services' builds by arg.
+func keepSharedImages(ctx context.Context, tx pgx.Tx, where string, arg any) error {
+	_, err := tx.Exec(ctx,
+		`INSERT INTO orphaned_images (image, node_id)
+		 SELECT DISTINCT ON (b.image) b.image, b.node_id FROM builds b
+		 WHERE `+where+` AND b.status = 'succeeded' AND b.node_id IS NOT NULL
+		   AND EXISTS (SELECT 1 FROM services s WHERE s.id <> b.service_id AND s.spec->>'image' = b.image)
+		 ORDER BY b.image, b.finished_at DESC
+		 ON CONFLICT (image) DO NOTHING`, arg)
+	return err
+}
+
 // RegistryKeep implements Store. An image is kept while any service runs it,
 // not only the one that built it: a preview can run its base environment's.
 func (s *PostgresStore) RegistryKeep(ctx context.Context, nodeID string) ([]string, error) {
 	rows, err := s.pool.Query(ctx,
-		`SELECT DISTINCT b.image FROM builds b
+		`SELECT DISTINCT b.image FROM `+builtImages+`
 		 WHERE b.node_id = $1 AND EXISTS (SELECT 1 FROM services s WHERE s.spec->>'image' = b.image) ORDER BY 1`, nodeID)
 	if err != nil {
 		return nil, err

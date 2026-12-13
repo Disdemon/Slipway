@@ -403,6 +403,8 @@ func (cp *ControlPlane) gitToken(ctx context.Context, serviceID string, git stat
 
 // GitHubAppHook handles one delivery to the GitHub App's webhook.
 func (cp *ControlPlane) GitHubAppHook(ctx context.Context, event, signature string, body []byte) HookResult {
+	ctx, cancel := hookContext(ctx)
+	defer cancel()
 	app, err := cp.store.GitHubApp(ctx)
 	if errors.Is(err, state.ErrNotFound) {
 		return HookResult{Status: http.StatusNotFound, Message: "Slipway has no GitHub App, or the signature is wrong"}

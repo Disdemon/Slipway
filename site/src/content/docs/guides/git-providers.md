@@ -59,7 +59,7 @@ With a connection, Slipway clones private repositories, adds its webhook to each
 
 With a connection, the GitHub App, or a service's own token, Slipway marks each commit with its build and deploy: pending while building, then success or failure. Each links to the service in the dashboard. Without a connection, statuses work for gitlab.com and bitbucket.org with a service's own token. A self-hosted GitLab or Gitea needs a connection.
 
-A push that a service is not built for, because of its [watch paths](/guides/deploying/#watch-paths) or a [skip marker](/guides/deploying/#skip-a-deploy-from-the-commit-message), is marked successful with `Skipped:` and the reason, so a branch rule that requires the status does not wait for it.
+A push that a service is not built for because of its [watch paths](/guides/deploying/#watch-paths) is marked successful with `Skipped:` and the reason, so a branch rule that requires the status does not wait for it. A [skip marker](/guides/deploying/#skip-a-deploy-from-the-commit-message) puts no status on the commit: it must not turn a required check green for code that was never built.
 
 ## Hand-made webhooks
 

@@ -391,6 +391,9 @@ func (s *PostgresStore) DeleteEnvironment(ctx context.Context, project, name str
 		if err != nil {
 			return err
 		}
+		if err := keepSharedImages(ctx, tx, "b.service_id IN (SELECT id FROM services WHERE environment_id = $1)", e.id); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, "DELETE FROM services WHERE environment_id = $1", e.id); err != nil {
 			return err
 		}

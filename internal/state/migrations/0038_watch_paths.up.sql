@@ -11,3 +11,10 @@ CREATE TABLE skipped_pushes (
     PRIMARY KEY (service_id, commit)
 );
 CREATE INDEX skipped_pushes_at ON skipped_pushes (service_id, skipped_at);
+
+-- Where an image was built, kept past its service's builds when another
+-- service still runs it: a preview can run its base environment's image.
+CREATE TABLE orphaned_images (
+    image   text PRIMARY KEY,
+    node_id text NOT NULL REFERENCES nodes (id) ON DELETE CASCADE
+);

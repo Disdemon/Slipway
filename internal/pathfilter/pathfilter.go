@@ -105,31 +105,36 @@ func match(pattern, file string) bool {
 	return matchSegments(strings.Split(pattern, "/"), strings.Split(file, "/"))
 }
 
+// matchSegments matches a path's segments against a pattern's, "**" standing
+// for any number of them and, at the end, for at least one. It takes time in
+// proportion to the two lengths multiplied: trying each way in turn would
+// take exponentially longer with every "**".
 func matchSegments(pattern, file []string) bool {
-	for len(pattern) > 0 {
-		if pattern[0] == "**" {
-			for len(pattern) > 0 && pattern[0] == "**" {
-				pattern = pattern[1:]
-			}
-			if len(pattern) == 0 {
-				return len(file) > 0
-			}
-			for i := range file {
-				if matchSegments(pattern, file[i:]) {
-					return true
+	// reached[j] says the pattern so far matches the first j segments.
+	reached, next := make([]bool, len(file)+1), make([]bool, len(file)+1)
+	reached[0] = true
+	for i, segment := range pattern {
+		clear(next)
+		switch {
+		case segment != "**":
+			for j, name := range file {
+				if reached[j] {
+					next[j+1], _ = path.Match(segment, name)
 				}
 			}
-			return false
+		case i+1 < len(pattern) && pattern[i+1] == "**":
+			continue // the last of a run stands for them all
+		default:
+			last := i == len(pattern)-1
+			before := false // the pattern so far matches fewer segments
+			for j := range next {
+				next[j] = before || reached[j] && !last
+				before = before || reached[j]
+			}
 		}
-		if len(file) == 0 {
-			return false
-		}
-		if ok, _ := path.Match(pattern[0], file[0]); !ok {
-			return false
-		}
-		pattern, file = pattern[1:], file[1:]
+		reached, next = next, reached
 	}
-	return len(file) == 0
+	return reached[len(file)]
 }
 
 // skipMarkers skip a deploy when the pushed commit's message has one: the
