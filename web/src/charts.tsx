@@ -23,7 +23,7 @@ export type ChartMark = {
 
 // MARK_* are the marks' colours: a neutral ink for changes, status red for
 // failures and alerts, which the legend and tooltip also name in words.
-const MARK_LINE = '#a1a1aa'
+const MARK_LINE = '#8d9ea1'
 const MARK_BAD = '#f87171'
 
 const H = 132

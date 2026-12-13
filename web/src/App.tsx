@@ -16,6 +16,7 @@ import { TwoFactorBanner } from './pages/TwoFactor'
 import { Login, Mark, Setup } from './pages/SignIn'
 import { PasswordGate, TwoFactorGate } from './pages/Members'
 import { MeContext } from './me'
+import { setTheme, themeChoice, type ThemeChoice } from './theme'
 import { ErrorNote, Icon, StatusDot, type IconName } from './ui'
 
 type Session =
@@ -188,6 +189,7 @@ function Sidebar({ user, onSignOut, open }: { user: User; onSignOut: () => void;
       </nav>
 
       <div className="border-t border-line p-3">
+        <ThemeSwitch />
         <div className="flex items-center gap-2.5 rounded-lg px-2 py-1.5">
           <span className="grid size-7 shrink-0 place-items-center rounded-full bg-raised text-xs font-semibold uppercase text-zinc-300">{user.email[0]}</span>
           <div className="min-w-0 flex-1">
@@ -203,5 +205,23 @@ function Sidebar({ user, onSignOut, open }: { user: User; onSignOut: () => void;
         </div>
       </div>
     </aside>
+  )
+}
+
+// ThemeSwitch picks the dashboard's theme: the system's, light or dark,
+// remembered in this browser (src/theme.ts).
+function ThemeSwitch() {
+  const [choice, setChoice] = useState<ThemeChoice>(themeChoice)
+  const options: [ThemeChoice, IconName, string][] = [['system', 'monitor', 'System'], ['light', 'sun', 'Light'], ['dark', 'moon', 'Dark']]
+  return (
+    <div role="radiogroup" aria-label="Theme" className="mb-2 flex rounded-lg border border-line bg-canvas p-0.5">
+      {options.map(([value, icon, label]) => (
+        <button key={value} type="button" role="radio" aria-checked={choice === value} title={`${label} theme`}
+          onClick={() => { setTheme(value); setChoice(value) }}
+          className={`flex flex-1 items-center justify-center gap-1.5 rounded-md py-1 text-[11px] transition-colors ${choice === value ? 'bg-raised text-zinc-100 shadow-sm' : 'text-zinc-500 hover:text-zinc-200'}`}>
+          <Icon name={icon} className="size-3.5" />{label}
+        </button>
+      ))}
+    </div>
   )
 }

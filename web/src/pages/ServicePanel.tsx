@@ -50,7 +50,7 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
 
   const shell = (children: ReactNode) => (
     <aside aria-label={`Service ${name}`}
-      className="slide-in absolute inset-y-0 right-0 z-20 flex w-full max-w-[760px] flex-col border-l border-line-strong bg-panel shadow-[-24px_0_60px_rgba(0,0,0,0.55)]">
+      className="slide-in absolute inset-y-0 right-0 z-20 flex w-full max-w-[760px] flex-col border-l border-line-strong bg-panel shadow-[-24px_0_60px_var(--panel-shadow)]">
       {children}
     </aside>
   )
@@ -99,7 +99,7 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
             <div className="mt-0.5 flex min-w-0 items-center gap-3 text-xs text-zinc-500">
               <span className="truncate font-mono">{sourceOf(s) || 'no image yet'}</span>
               {s.domains[0] && (
-                <a href={`https://${s.domains[0].host}`} target="_blank" rel="noreferrer" className="flex shrink-0 items-center gap-1 text-zinc-300 hover:text-white">
+                <a href={`https://${s.domains[0].host}`} target="_blank" rel="noreferrer" className="flex shrink-0 items-center gap-1 text-zinc-300 hover:text-zinc-50">
                   <Icon name="globe" className="size-3.5" />{s.domains[0].host}<Icon name="external" className="size-3" />
                 </a>
               )}
@@ -340,7 +340,7 @@ function BuildLog({ project, env, name, number }: { project: string; env: string
     <pre ref={ref} onScroll={(e) => {
       const el = e.currentTarget
       follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24
-    }} className="max-h-80 overflow-auto border-t border-line bg-black/50 px-4 py-3 font-mono text-[11.5px] leading-relaxed text-zinc-300" aria-label={`Log of build #${number}`}>
+    }} className="max-h-80 overflow-auto border-t border-line bg-sunken px-4 py-3 font-mono text-[11.5px] leading-relaxed text-zinc-300" aria-label={`Log of build #${number}`}>
       {!data ? 'Loading…' : (
         <>
           {missing > 0 && <span className="text-zinc-500">[… {missing.toLocaleString()} earlier bytes not kept …]{'\n'}</span>}

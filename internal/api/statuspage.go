@@ -110,7 +110,7 @@ func (s *server) renderStatusPage(w http.ResponseWriter, r *http.Request, slug, 
 	if slug != "" {
 		jsonPath = "/status/" + page.Slug + "/status.json"
 	}
-	if err := statusTemplate.Execute(w, statusData{StatusView: view, Accent: cmpOr(page.Accent, "#4f46e5"), JSONPath: jsonPath}); err != nil {
+	if err := statusTemplate.Execute(w, statusData{StatusView: view, Accent: cmpOr(page.Accent, "#0d9488"), JSONPath: jsonPath}); err != nil {
 		s.log.Warn("status page", "err", err)
 	}
 }
@@ -195,8 +195,8 @@ var statusTemplate = template.Must(template.New("status").Funcs(template.FuncMap
 <title>{{.Page.Title}} status</title>
 {{if .Page.Description}}<meta name="description" content="{{.Page.Description}}">{{end}}
 <style>
-:root{--accent:{{.Accent}};--bg:#fafafa;--card:#fff;--line:#e4e4e7;--text:#18181b;--muted:#71717a;--up:#16a34a;--partial:#f59e0b;--down:#dc2626;--none:#d4d4d8}
-@media (prefers-color-scheme:dark){:root{--bg:#09090b;--card:#111113;--line:#27272a;--text:#f4f4f5;--muted:#a1a1aa;--none:#3f3f46}}
+:root{--accent:{{.Accent}};--bg:#f4f7f7;--card:#fff;--line:#dce5e5;--text:#182022;--muted:#68797c;--up:#16a34a;--partial:#f59e0b;--down:#dc2626;--none:#c4d1d2}
+@media (prefers-color-scheme:dark){:root{--bg:#0b0f10;--card:#121819;--line:#253033;--text:#e9efef;--muted:#8d9ea1;--none:#354448}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
 main{max-width:820px;margin:0 auto;padding:40px 20px 64px}
 header{display:flex;align-items:center;gap:12px;margin-bottom:28px}header img{height:36px;max-width:160px;object-fit:contain}

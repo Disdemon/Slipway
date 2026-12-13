@@ -41,7 +41,8 @@ export function ShellTab({ s }: { s: Service }) {
       cursorBlink: true,
       fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
       fontSize: 13,
-      theme: { background: '#09090b', foreground: '#e4e4e7', cursor: '#a78bfa', selectionBackground: '#3f3f46' },
+      // The terminal stays dark in both themes.
+      theme: { background: '#0b0f10', foreground: '#e9efef', cursor: '#2dd4bf', selectionBackground: '#354448' },
     })
     const fit = new FitAddon()
     term.loadAddon(fit)
@@ -126,7 +127,7 @@ export function ShellTab({ s }: { s: Service }) {
         </span>
       </div>
       {state.phase === 'ended' && state.error && <div className="px-4 pt-3"><ErrorNote>{state.error}</ErrorNote></div>}
-      <div ref={box} className="min-h-0 flex-1 bg-[#09090b] p-2" aria-label="Terminal" />
+      <div ref={box} className="min-h-0 flex-1 bg-[#0b0f10] p-2" aria-label="Terminal" />
     </div>
   )
 }
