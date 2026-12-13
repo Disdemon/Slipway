@@ -86,6 +86,10 @@ Commands:
   backups [--project P] <name>         List a database's or a service's volume backups
   backups now|restore|download|schedule|storage ...
                                        Back up, restore, schedule volume backups, and set where backups go
+  drills [now|schedule] [--project P] <name>
+                                       Check a database's backups restore, now or on a schedule
+  pitr [on|off|restore|switch] [--project P] <name>
+                                       Restore a Postgres database to any minute of the last days
   templates [ls|show]                  List the app templates, or show one (community ones as catalogue/name)
   templates catalogues [ls|add|on|off|rm|refresh]
                                        Manage where community templates come from
@@ -217,6 +221,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = dbCommand(c, args[1:], stdout, stderr)
 	case args[0] == "backups":
 		err = backupsCommand(c, args[1:], stdout, stderr)
+	case args[0] == "drills":
+		err = drillsCommand(c, args[1:], stdout, stderr)
+	case args[0] == "pitr":
+		err = pitrCommand(c, args[1:], stdout, stderr)
 	case args[0] == "run":
 		err = runService(c, args[1:], stdout, stderr)
 	case args[0] == "ps":

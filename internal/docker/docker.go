@@ -335,6 +335,17 @@ func (c *Client) RemoveContainer(ctx context.Context, id string) error {
 	return err
 }
 
+// RemoveContainerVolumes force-removes a container and the anonymous
+// volumes Docker made for it, such as those its image declares. A container
+// that is already gone is not an error.
+func (c *Client) RemoveContainerVolumes(ctx context.Context, id string) error {
+	err := c.do(ctx, http.MethodDelete, "/containers/"+url.PathEscape(id), url.Values{"force": {"1"}, "v": {"1"}}, nil, nil)
+	if errors.Is(err, ErrNotFound) {
+		return nil
+	}
+	return err
+}
+
 func (c *Client) newRequest(ctx context.Context, method, path string, q url.Values, body any) (*http.Request, error) {
 	u := c.base + path
 	if len(q) > 0 {

@@ -159,6 +159,7 @@ func (cp *ControlPlane) pruneObservations(ctx context.Context) error {
 		cp.store.PruneAlerts(ctx, now.Add(-30*24*time.Hour)),
 		pruneErr(cp.store.PruneCronRuns(ctx, now.Add(-CronRetention))),
 		cp.store.PruneUptime(ctx, now),
+		cp.prunePITR(ctx),
 		auditErr,
 	)
 }

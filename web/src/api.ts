@@ -107,6 +107,15 @@ export type Service = {
   public?: PublicAccess
   // volume_backup is how a service's volumes are backed up (ADR-037).
   volume_backup?: VolumeBackup
+  // drill is how a database's restore drills run; unset runs them daily
+  // (ADR-042).
+  drill?: DrillSettings
+  // last_drill is a database's newest finished restore drill.
+  last_drill?: DrillSummary
+  // pitr is set while a Postgres database ships its write-ahead log.
+  pitr?: { keep: number }
+  // restored_from is set on a database a point-in-time restore made.
+  restored_from?: RestoredFrom
   // stack names the Compose stack that made the service (ADR-019).
   stack?: string
   build: BuildSummary
@@ -339,9 +348,43 @@ export type PublicAccess = {
 export type BackupSchedule = '' | 'hourly' | 'daily' | 'weekly'
 export type Database = { engine: Engine; version?: string; backup?: BackupSchedule; keep?: number }
 export type VolumeBackup = { schedule?: BackupSchedule; keep?: number; stop?: boolean }
+export type DrillSchedule = 'daily' | 'weekly' | 'off'
+export type DrillSettings = { schedule?: DrillSchedule; at?: string; check?: string }
+export type DrillSummary = {
+  number: number
+  status: Backup['status']
+  finished_at?: string
+  backup: number
+  message?: string
+  // verified is when a drill of the database last passed.
+  verified?: string
+}
+export type RestoredFrom = { service_id: string; service: string; target?: string; base: number; ready: boolean; switched_at?: string }
+export type PITRView = {
+  on: boolean
+  keep: number
+  // from and until bound the times it can be restored to.
+  from?: string
+  until?: string
+  pending: number
+  oldest_pending?: string
+  error?: string
+  reported_at?: string
+  segments: number
+  bytes: number
+  last_shipped?: string
+  last_base?: Backup
+}
 export type Backup = {
   number: number
-  kind: 'backup' | 'restore'
+  // A drill restores a backup into a throwaway copy and checks it; base is
+  // the base backup point-in-time recovery starts from; pitr fills a new
+  // database restored to a time.
+  kind: 'backup' | 'restore' | 'drill' | 'base' | 'pitr'
+  // counts is what a backup held when it was made, or what a drill's copy
+  // held.
+  counts?: { objects: number; rows: number }
+  target_time?: string
   // before-restore is the backup a volume restore makes of what is there.
   trigger: 'manual' | 'schedule' | 'before-restore'
   status: 'queued' | 'running' | 'succeeded' | 'failed'
@@ -836,6 +879,17 @@ export const api = {
   backups: (project: string, env: string, name: string) =>
     call<{ backups: Backup[] }>('GET', svc(project, env, name, '/backups')).then((r) => r.backups),
   backupNow: (project: string, env: string, name: string) => call<Backup>('POST', svc(project, env, name, '/backups')),
+  drillNow: (project: string, env: string, name: string, backup?: number) =>
+    call<Backup>('POST', svc(project, env, name, '/drills'), backup ? { backup } : {}),
+  setDrill: (project: string, env: string, name: string, d: DrillSettings) =>
+    call<Service>('PUT', svc(project, env, name, '/drill'), d),
+  pitr: (project: string, env: string, name: string) => call<PITRView>('GET', svc(project, env, name, '/pitr')),
+  setPITR: (project: string, env: string, name: string, on: boolean, keep?: number) =>
+    call<Service>('PUT', svc(project, env, name, '/pitr'), on ? { on, keep } : { on }),
+  restoreToTime: (project: string, env: string, name: string, r: { name?: string; time?: string }) =>
+    call<Service>('POST', svc(project, env, name, '/pitr/restore'), r),
+  switchDatabase: (project: string, env: string, name: string) =>
+    call<{ switched: string[] }>('POST', svc(project, env, name, '/switch')).then((r) => r.switched ?? []),
 
   crons: (project: string, env: string, name: string) =>
     call<{ crons: CronJob[] }>('GET', svc(project, env, name, '/crons')).then((r) => r.crons ?? []),

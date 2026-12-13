@@ -355,6 +355,37 @@ func (a *Agent) SendMetrics(ctx context.Context, req *agentv1.ReportMetricsReque
 	return err
 }
 
+// BackupFiles returns where a point-in-time restore downloads its base
+// backup from, and the log segments it replays.
+func (a *Agent) BackupFiles(ctx context.Context, workload string, number uint64) (string, []*agentv1.WALFile, error) {
+	a.clientMu.Lock()
+	client := a.client
+	a.clientMu.Unlock()
+	if client == nil {
+		return "", nil, ErrNotConnected
+	}
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	resp, err := client.GetBackupURL(ctx, &agentv1.GetBackupURLRequest{Workload: workload, Number: number})
+	if err != nil {
+		return "", nil, err
+	}
+	return resp.GetUrl(), resp.GetWal(), nil
+}
+
+// ShipWAL calls slipd's ShipWAL, for the log shipper.
+func (a *Agent) ShipWAL(ctx context.Context, req *agentv1.ShipWALRequest) (*agentv1.ShipWALResponse, error) {
+	a.clientMu.Lock()
+	client := a.client
+	a.clientMu.Unlock()
+	if client == nil {
+		return nil, ErrNotConnected
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	return client.ShipWAL(ctx, req)
+}
+
 // BackupURL asks the control plane where a backup uploads to, or a restore
 // downloads from. The URL is never cached.
 func (a *Agent) BackupURL(ctx context.Context, workload string, number uint64) (string, error) {

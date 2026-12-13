@@ -84,6 +84,8 @@ const ruleNames: Record<string, string> = {
   backup_failed: 'Backup failed',
   uptime_down: 'Site down',
   cert_expiring: 'Certificate expiring',
+  drill_failed: 'Restore drill failed',
+  pitr_behind: 'Point-in-time recovery behind',
 }
 
 function RulesCard() {

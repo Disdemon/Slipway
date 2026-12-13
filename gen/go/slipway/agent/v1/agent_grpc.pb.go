@@ -33,6 +33,7 @@ const (
 	AgentService_GetAgentBinary_FullMethodName           = "/slipway.agent.v1.AgentService/GetAgentBinary"
 	AgentService_Shell_FullMethodName                    = "/slipway.agent.v1.AgentService/Shell"
 	AgentService_Uptime_FullMethodName                   = "/slipway.agent.v1.AgentService/Uptime"
+	AgentService_ShipWAL_FullMethodName                  = "/slipway.agent.v1.AgentService/ShipWAL"
 )
 
 // AgentServiceClient is the client API for AgentService service.
@@ -89,6 +90,11 @@ type AgentServiceClient interface {
 	// call, and returns the checks it should run from now on. Nodes call it
 	// every 15 seconds. See docs/adr/0041-uptime.md.
 	Uptime(ctx context.Context, in *UptimeRequest, opts ...grpc.CallOption) (*UptimeResponse, error)
+	// ShipWAL ships a Postgres database's write-ahead log for point-in-time
+	// recovery: the node names the segments in the database's spool it wants
+	// to upload and gets a URL for each, and reports the ones it uploaded.
+	// See docs/adr/0042-restore-drills-and-pitr.md.
+	ShipWAL(ctx context.Context, in *ShipWALRequest, opts ...grpc.CallOption) (*ShipWALResponse, error)
 }
 
 type agentServiceClient struct {
@@ -278,6 +284,16 @@ func (c *agentServiceClient) Uptime(ctx context.Context, in *UptimeRequest, opts
 	return out, nil
 }
 
+func (c *agentServiceClient) ShipWAL(ctx context.Context, in *ShipWALRequest, opts ...grpc.CallOption) (*ShipWALResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ShipWALResponse)
+	err := c.cc.Invoke(ctx, AgentService_ShipWAL_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // AgentServiceServer is the server API for AgentService service.
 // All implementations must embed UnimplementedAgentServiceServer
 // for forward compatibility.
@@ -332,6 +348,11 @@ type AgentServiceServer interface {
 	// call, and returns the checks it should run from now on. Nodes call it
 	// every 15 seconds. See docs/adr/0041-uptime.md.
 	Uptime(context.Context, *UptimeRequest) (*UptimeResponse, error)
+	// ShipWAL ships a Postgres database's write-ahead log for point-in-time
+	// recovery: the node names the segments in the database's spool it wants
+	// to upload and gets a URL for each, and reports the ones it uploaded.
+	// See docs/adr/0042-restore-drills-and-pitr.md.
+	ShipWAL(context.Context, *ShipWALRequest) (*ShipWALResponse, error)
 	mustEmbedUnimplementedAgentServiceServer()
 }
 
@@ -383,6 +404,9 @@ func (UnimplementedAgentServiceServer) Shell(grpc.BidiStreamingServer[ShellReque
 }
 func (UnimplementedAgentServiceServer) Uptime(context.Context, *UptimeRequest) (*UptimeResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method Uptime not implemented")
+}
+func (UnimplementedAgentServiceServer) ShipWAL(context.Context, *ShipWALRequest) (*ShipWALResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ShipWAL not implemented")
 }
 func (UnimplementedAgentServiceServer) mustEmbedUnimplementedAgentServiceServer() {}
 func (UnimplementedAgentServiceServer) testEmbeddedByValue()                      {}
@@ -618,6 +642,24 @@ func _AgentService_Uptime_Handler(srv interface{}, ctx context.Context, dec func
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AgentService_ShipWAL_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ShipWALRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentServiceServer).ShipWAL(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AgentService_ShipWAL_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentServiceServer).ShipWAL(ctx, req.(*ShipWALRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // AgentService_ServiceDesc is the grpc.ServiceDesc for AgentService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -660,6 +702,10 @@ var AgentService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Uptime",
 			Handler:    _AgentService_Uptime_Handler,
+		},
+		{
+			MethodName: "ShipWAL",
+			Handler:    _AgentService_ShipWAL_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

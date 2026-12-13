@@ -77,6 +77,12 @@ type fakeControlPlane struct {
 	smtpTestTo    string
 	bkRestored    int
 	volumeBackup  *state.VolumeBackup
+	drilled       int
+	drill         *state.DrillSettings
+	pitrSet       bool
+	pitr          *state.PITRSettings
+	pitrRestore   *controlplane.PITRRestoreRequest
+	switched      string
 	builtCommit   string
 	builder       *state.BuilderSettings
 	builderCalled bool

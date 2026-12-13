@@ -57,10 +57,19 @@ func (b BackupStorage) Normalized() (BackupStorage, error) {
 // BackupKind is a backup or a restore.
 type BackupKind string
 
-// Backup kinds.
+// Backup kinds. See docs/adr/0042-restore-drills-and-pitr.md for drills,
+// base backups and point-in-time restores.
 const (
 	KindBackup  BackupKind = "backup"
 	KindRestore BackupKind = "restore"
+	// KindDrill restores a backup into a throwaway database and checks it.
+	KindDrill BackupKind = "drill"
+	// KindBase is a Postgres database's files, where point-in-time
+	// recovery starts.
+	KindBase BackupKind = "base"
+	// KindPITR fills a new database from another's base backup and
+	// write-ahead log before it first starts.
+	KindPITR BackupKind = "pitr"
 )
 
 // Backup triggers.
@@ -98,7 +107,17 @@ type Backup struct {
 	RestoreOf int `json:"restore_of,omitempty"`
 	// After is the backup a restore of volumes waits for: the one it makes
 	// of what is there first.
-	After      int        `json:"after,omitempty"`
+	After int `json:"after,omitempty"`
+	// Counts is what a database backup counted right after it was made, or
+	// what a drill's copy held; nil when not counted.
+	Counts *Counts `json:"counts,omitempty"`
+	// WALStart is the first write-ahead log segment a base backup needs.
+	WALStart string `json:"-"`
+	// TargetTime is the time a point-in-time restore recovers to; nil for
+	// all of the log that was shipped.
+	TargetTime *time.Time `json:"target_time,omitempty"`
+	// SourceID is the database a point-in-time restore restores from.
+	SourceID   string     `json:"-"`
 	Size       int64      `json:"size,omitempty"`
 	Message    string     `json:"message,omitempty"`
 	CreatedAt  time.Time  `json:"created_at"`
@@ -113,14 +132,34 @@ type BackupJob struct {
 	Engine   string
 	// Stop is set for a volume backup that stops the service meanwhile.
 	Stop bool
+	// RestoreOf is the backup a restore or drill restores; for a
+	// point-in-time restore, the source's base backup.
+	RestoreOf int
+	// Expect is what the backup a drill restores counted, if it did.
+	Expect *Counts
+	// TargetTime is where a point-in-time restore stops.
+	TargetTime *time.Time
+}
+
+// Counts is how much a database holds: its tables or collections, and their
+// rows, documents or keys, each table counted to at most 1000001.
+type Counts struct {
+	Objects int64 `json:"objects"`
+	Rows    int64 `json:"rows"`
 }
 
 // BackupRequest asks for a backup, or for a restore of one.
 type BackupRequest struct {
 	Kind    BackupKind
 	Trigger string
-	// RestoreOf is the backup to restore, for a restore.
+	// RestoreOf is the backup to restore, for a restore; for a drill, 0
+	// means the newest that succeeded; for a point-in-time restore, the
+	// source's base backup.
 	RestoreOf int
+	// SourceID and TargetTime are a point-in-time restore's source and
+	// where it stops.
+	SourceID   string
+	TargetTime *time.Time
 }
 
 // BackupOutcome is what recording a node's report of a backup did.
@@ -134,14 +173,20 @@ type BackupOutcome struct {
 }
 
 const backupCols = `b.service_id, b.number, b.kind, b.trigger, b.status, b.engine, b.object_key,
-	coalesce(b.restore_of, 0), coalesce(b.after_number, 0), b.size, b.message, b.created_at, b.finished_at`
+	coalesce(b.restore_of, 0), coalesce(b.after_number, 0), b.size, b.message, b.created_at, b.finished_at,
+	b.objects, b.rows, b.wal_start, b.target_time, coalesce(b.source_service_id, '')`
 
 func scanBackup(row pgx.Row) (Backup, error) {
 	var b Backup
 	var kind, status string
+	var objects, rows *int64
 	err := row.Scan(&b.ServiceID, &b.Number, &kind, &b.Trigger, &status, &b.Engine, &b.Key,
-		&b.RestoreOf, &b.After, &b.Size, &b.Message, &b.CreatedAt, &b.FinishedAt)
+		&b.RestoreOf, &b.After, &b.Size, &b.Message, &b.CreatedAt, &b.FinishedAt,
+		&objects, &rows, &b.WALStart, &b.TargetTime, &b.SourceID)
 	b.Kind, b.Status = BackupKind(kind), BackupStatus(status)
+	if objects != nil && rows != nil {
+		b.Counts = &Counts{Objects: *objects, Rows: *rows}
+	}
 	return b, err
 }
 
@@ -275,6 +320,46 @@ func (s *PostgresStore) queueBackupTx(ctx context.Context, tx pgx.Tx, project, e
 	switch req.Kind {
 	case KindBackup:
 		b.Key = key(b.Number)
+	case KindDrill:
+		if b.Engine == EngineVolumes {
+			return b, change, kindError(ErrInvalid, errors.New("drills restore databases; volume backups are not drilled"))
+		}
+		q := "SELECT " + backupCols + " FROM backups b WHERE b.service_id = $1 AND b.kind = 'backup' AND b.status = 'succeeded'"
+		args := []any{svc.ID}
+		if req.RestoreOf > 0 {
+			q += " AND b.number = $2"
+			args = append(args, req.RestoreOf)
+		}
+		from, err := scanBackup(tx.QueryRow(ctx, q+" ORDER BY b.number DESC LIMIT 1", args...))
+		if errors.Is(err, pgx.ErrNoRows) {
+			if req.RestoreOf > 0 {
+				return b, change, kindError(ErrInvalid, fmt.Errorf("%s has no finished backup #%d", svc.Label(), req.RestoreOf))
+			}
+			return b, change, kindError(ErrInvalid, fmt.Errorf("%s has no finished backup to drill yet", svc.Label()))
+		}
+		if err != nil {
+			return b, change, err
+		}
+		b.Key, b.RestoreOf = from.Key, from.Number
+	case KindBase:
+		if svc.Database == nil || svc.Database.Engine != EnginePostgres || svc.PITR == nil {
+			return b, change, kindError(ErrInvalid, fmt.Errorf("%s does not have point-in-time recovery on", svc.Label()))
+		}
+		b.Key = fmt.Sprintf("%s/%s/%s/base/%s-%d.tar.gz", svc.Project, environmentName(svc.Environment), svc.Name,
+			now.UTC().Format("20060102T150405Z"), b.Number)
+	case KindPITR:
+		base, err := scanBackup(tx.QueryRow(ctx, "SELECT "+backupCols+" FROM backups b WHERE b.service_id = $1 AND b.number = $2",
+			req.SourceID, req.RestoreOf))
+		if errors.Is(err, pgx.ErrNoRows) {
+			return b, change, kindError(ErrNotFound, fmt.Errorf("base backup #%d is gone", req.RestoreOf))
+		}
+		if err != nil {
+			return b, change, err
+		}
+		if base.Kind != KindBase || base.Status != BackupSucceeded {
+			return b, change, kindError(ErrInvalid, fmt.Errorf("#%d is not a finished base backup", base.Number))
+		}
+		b.Key, b.RestoreOf, b.SourceID, b.TargetTime = base.Key, base.Number, req.SourceID, req.TargetTime
 	case KindRestore:
 		from, err := scanBackup(tx.QueryRow(ctx, "SELECT "+backupCols+" FROM backups b WHERE b.service_id = $1 AND b.number = $2",
 			svc.ID, req.RestoreOf))
@@ -314,9 +399,11 @@ func (s *PostgresStore) queueBackupTx(ctx context.Context, tx pgx.Tx, project, e
 
 func insertBackup(ctx context.Context, tx pgx.Tx, b Backup) error {
 	_, err := tx.Exec(ctx,
-		`INSERT INTO backups (service_id, number, kind, trigger, status, engine, object_key, restore_of, after_number, created_at)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, nullif($8, 0), nullif($9, 0), $10)`,
-		b.ServiceID, b.Number, b.Kind, b.Trigger, b.Status, b.Engine, b.Key, b.RestoreOf, b.After, b.CreatedAt)
+		`INSERT INTO backups (service_id, number, kind, trigger, status, engine, object_key, restore_of, after_number, created_at,
+		                      target_time, source_service_id)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, nullif($8, 0), nullif($9, 0), $10, $11, nullif($12, ''))`,
+		b.ServiceID, b.Number, b.Kind, b.Trigger, b.Status, b.Engine, b.Key, b.RestoreOf, b.After, b.CreatedAt,
+		b.TargetTime, b.SourceID)
 	return err
 }
 
@@ -350,8 +437,10 @@ func (s *PostgresStore) GetBackup(ctx context.Context, project, env, name string
 // left out until that backup has succeeded.
 func (s *PostgresStore) ActiveBackups(ctx context.Context, nodeID string) ([]BackupJob, error) {
 	rows, err := s.pool.Query(ctx,
-		`SELECT s.workload, b.number, b.kind, b.engine, coalesce((s.volume_backup->>'stop')::boolean, false)
+		`SELECT s.workload, b.number, b.kind, b.engine, coalesce((s.volume_backup->>'stop')::boolean, false),
+		   coalesce(b.restore_of, 0), r.objects, r.rows, b.target_time
 		 FROM backups b JOIN services s ON s.id = b.service_id
+		 LEFT JOIN backups r ON b.kind = 'drill' AND r.service_id = b.service_id AND r.number = b.restore_of
 		 WHERE s.node_id = $1 AND b.status IN ('queued', 'running')
 		   AND (b.after_number IS NULL OR EXISTS (SELECT 1 FROM backups a
 		        WHERE a.service_id = b.service_id AND a.number = b.after_number AND a.status = 'succeeded'))
@@ -362,8 +451,12 @@ func (s *PostgresStore) ActiveBackups(ctx context.Context, nodeID string) ([]Bac
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (BackupJob, error) {
 		var j BackupJob
 		var kind string
-		err := row.Scan(&j.Workload, &j.Number, &kind, &j.Engine, &j.Stop)
+		var objects, rows *int64
+		err := row.Scan(&j.Workload, &j.Number, &kind, &j.Engine, &j.Stop, &j.RestoreOf, &objects, &rows, &j.TargetTime)
 		j.Kind = BackupKind(kind)
+		if objects != nil && rows != nil {
+			j.Expect = &Counts{Objects: *objects, Rows: *rows}
+		}
 		return j, err
 	})
 }
@@ -384,6 +477,10 @@ type BackupUpdate struct {
 	Status  BackupStatus
 	Message string
 	Size    int64
+	// Counts is what a backup counted, or a drill's copy held.
+	Counts *Counts
+	// WALStart is the first log segment a base backup needs.
+	WALStart string
 }
 
 // UpdateBackup implements Store. A finished backup is not changed again.
@@ -411,15 +508,34 @@ func (s *PostgresStore) UpdateBackup(ctx context.Context, nodeID, workloadName s
 		if upd.Size > 0 {
 			b.Size = upd.Size
 		}
+		if upd.Counts != nil {
+			b.Counts = upd.Counts
+		}
+		if upd.WALStart != "" {
+			b.WALStart = upd.WALStart
+		}
 		if b.Status.Done() {
 			b.FinishedAt = &now
 			out.Settled = true
 			out.Change.Nodes = []string{nodeID}
 		}
+		var objects, rows *int64
+		if b.Counts != nil {
+			objects, rows = &b.Counts.Objects, &b.Counts.Rows
+		}
 		if _, err := tx.Exec(ctx,
-			"UPDATE backups SET status = $3, message = $4, size = $5, finished_at = $6 WHERE service_id = $1 AND number = $2",
-			serviceID, number, b.Status, b.Message, b.Size, b.FinishedAt); err != nil {
+			`UPDATE backups SET status = $3, message = $4, size = $5, finished_at = $6, objects = $7, rows = $8, wal_start = $9
+			 WHERE service_id = $1 AND number = $2`,
+			serviceID, number, b.Status, b.Message, b.Size, b.FinishedAt, objects, rows, b.WALStart); err != nil {
 			return err
+		}
+		if b.Kind == KindPITR && b.Status == BackupSucceeded {
+			// The new database's data is in place: it starts now.
+			if _, err := tx.Exec(ctx,
+				`UPDATE services SET restored_from = jsonb_set(restored_from, '{ready}', 'true'), updated_at = $2 WHERE id = $1`,
+				serviceID, now); err != nil {
+				return err
+			}
 		}
 		if b.Status == BackupFailed {
 			// A restore waiting for this backup does not run.

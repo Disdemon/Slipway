@@ -65,6 +65,8 @@ var AlertRules = []AlertRule{
 	{ID: RuleCronSkipped, Name: "Cron run skipped or missed", Description: "A cron job's newest run was skipped because the last one still ran, or missed, until a run finishes."},
 	{ID: RuleUptimeDown, Name: "Site down", Description: "An uptime check failed twice in a row from most of the places that run it."},
 	{ID: RuleCertExpiring, Name: "Certificate expiring", Description: "A site's TLS certificate expires within 14 days, or has expired."},
+	{ID: RuleDrillFailed, Name: "Restore drill failed", Description: "A database's newest restore drill failed, until one passes."},
+	{ID: RulePITRBehind, Name: "Point-in-time recovery behind", Description: "A database's write-ahead log has waited 15 minutes to reach the bucket, or its newest base backup failed."},
 }
 
 func knownRule(id string) bool {
@@ -341,6 +343,9 @@ func (cp *ControlPlane) conditions(ctx context.Context, now time.Time) (map[stri
 					add(about(RuleBackupFailed, msg+"."))
 				}
 				break
+			}
+			if err := cp.drillConditions(ctx, svc, backups, func(rule, msg string) { add(about(rule, msg)) }); err != nil {
+				return nil, err
 			}
 		}
 	}

@@ -142,9 +142,14 @@ func TestBackupAndRestore(t *testing.T) {
 		st[0].GetSize() != uint64(len((*stored)["/b/backup"])) || !strings.HasPrefix(d.execs[0], "c1: sh -c export PGPASSWORD") {
 		t.Fatalf("backup %v %q %v", st[0], got, d.execs)
 	}
+	// Then it counted the database; what it printed is no count, so the
+	// backup has none.
+	if !strings.Contains(d.execs[1], "SLIPWAY_SQL") || st[0].GetCounts() != nil {
+		t.Fatalf("count %v %v", d.execs, st[0])
+	}
 	// The restore: unzipped into the container, then loaded.
 	if st[1].GetState() != agentv1.BackupState_BACKUP_STATE_SUCCEEDED || string(d.copied["c1:/tmp/slipway-restore.dump"]) != "PGDMP data" ||
-		!strings.Contains(d.execs[1], "pg_restore") {
+		!strings.Contains(d.execs[2], "pg_restore") {
 		t.Fatalf("restore %v %v %v", st[1], d.copied, d.execs)
 	}
 	// A missing object fails with the storage's message, without the URL.

@@ -168,7 +168,7 @@ func (cp *ControlPlane) SweepBackups(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	var errs []error
+	errs := []error{cp.sweepDrills(ctx, now)}
 	for _, svc := range due {
 		b, err := cp.queueBackup(ctx, svc.Project, svc.Environment, svc.Name,
 			state.BackupRequest{Kind: state.KindBackup, Trigger: state.BackupSchedule})
@@ -242,8 +242,14 @@ func (cp *ControlPlane) settleBackups(ctx context.Context, nodeID string, prev m
 		if !ok {
 			continue
 		}
-		out, err := cp.store.UpdateBackup(ctx, nodeID, b.GetWorkload(), int(b.GetNumber()),
-			state.BackupUpdate{Status: st, Message: b.GetMessage(), Size: int64(b.GetSize())}, cp.now())
+		upd := state.BackupUpdate{Status: st, Message: b.GetMessage(), Size: int64(b.GetSize()), WALStart: b.GetWalStart()}
+		if c := b.GetCounts(); c != nil && st == state.BackupSucceeded {
+			upd.Counts = &state.Counts{Objects: int64(c.GetObjects()), Rows: int64(c.GetRows())}
+		}
+		if upd.WALStart != "" && !state.ValidSegment(upd.WALStart) {
+			upd.WALStart = ""
+		}
+		out, err := cp.store.UpdateBackup(ctx, nodeID, b.GetWorkload(), int(b.GetNumber()), upd, cp.now())
 		if errors.Is(err, state.ErrNotFound) {
 			continue // the database is gone
 		}
@@ -264,6 +270,9 @@ func (cp *ControlPlane) settleBackups(ctx context.Context, nodeID string, prev m
 			continue
 		}
 		cp.log.Info(string(backup.Kind)+" succeeded", "service", svc.Label(), "number", backup.Number, "size", backup.Size)
+		if backup.Kind == state.KindPITR {
+			cp.emit(EventService, svc.Project, svc.Environment, svc.Name)
+		}
 		if backup.Kind == state.KindBackup && backup.Trigger == state.BackupSchedule {
 			cp.statusWG.Add(1)
 			go func() {
@@ -289,7 +298,7 @@ func (s *agentService) GetBackupURL(ctx context.Context, req *agentv1.GetBackupU
 		return nil, status.Error(codes.Internal, "look up backup")
 	}
 	method := http.MethodPut
-	if b.Kind == state.KindRestore {
+	if b.Kind == state.KindRestore || b.Kind == state.KindDrill || b.Kind == state.KindPITR {
 		method = http.MethodGet
 	}
 	url, err := s.cp.presign(ctx, method, b.Key, BackupURLExpiry)
@@ -299,8 +308,16 @@ func (s *agentService) GetBackupURL(ctx context.Context, req *agentv1.GetBackupU
 	if err != nil {
 		return nil, status.Error(codes.Internal, "sign the backup's URL")
 	}
-	s.cp.log.Info("backup URL sent", "node_id", nodeID, "workload", req.GetWorkload(), "number", req.GetNumber(), "kind", b.Kind)
-	return &agentv1.GetBackupURLResponse{Url: url}, nil
+	resp := &agentv1.GetBackupURLResponse{Url: url}
+	if b.Kind == state.KindPITR {
+		if resp.Wal, err = s.cp.restoreWAL(ctx, b); err != nil {
+			s.cp.log.Warn("list the log to restore", "workload", req.GetWorkload(), "err", err)
+			return nil, status.Error(codes.FailedPrecondition, err.Error())
+		}
+	}
+	s.cp.log.Info("backup URL sent", "node_id", nodeID, "workload", req.GetWorkload(), "number", req.GetNumber(), "kind", b.Kind,
+		"segments", len(resp.Wal))
+	return resp, nil
 }
 
 // backupJobs are a node's backups and restores for its desired state. A
@@ -312,11 +329,8 @@ func backupJobs(jobs []state.BackupJob, services []state.Service) []*agentv1.Bac
 	}
 	out := make([]*agentv1.Backup, 0, len(jobs))
 	for _, j := range jobs {
-		kind := agentv1.BackupKind_BACKUP_KIND_BACKUP
-		if j.Kind == state.KindRestore {
-			kind = agentv1.BackupKind_BACKUP_KIND_RESTORE
-		}
-		b := &agentv1.Backup{Workload: j.Workload, Number: uint64(j.Number), Engine: j.Engine, Kind: kind}
+		b := &agentv1.Backup{Workload: j.Workload, Number: uint64(j.Number), Engine: j.Engine, Kind: backupKind(j.Kind)}
+		drillJob(b, j, byWorkload[j.Workload])
 		if j.Engine == state.EngineVolumes {
 			b.Stop = j.Stop
 			svc := byWorkload[j.Workload]

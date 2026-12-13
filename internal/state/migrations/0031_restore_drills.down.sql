@@ -1,0 +1,13 @@
+DROP TABLE pitr_status;
+DROP TABLE wal_segments;
+ALTER TABLE services DROP COLUMN restored_from;
+ALTER TABLE services DROP COLUMN pitr;
+ALTER TABLE services DROP COLUMN drill;
+DELETE FROM backups WHERE kind IN ('drill', 'base', 'pitr');
+ALTER TABLE backups DROP COLUMN source_service_id;
+ALTER TABLE backups DROP COLUMN target_time;
+ALTER TABLE backups DROP COLUMN wal_start;
+ALTER TABLE backups DROP COLUMN rows;
+ALTER TABLE backups DROP COLUMN objects;
+ALTER TABLE backups DROP CONSTRAINT backups_kind_check;
+ALTER TABLE backups ADD CONSTRAINT backups_kind_check CHECK (kind IN ('backup', 'restore'));

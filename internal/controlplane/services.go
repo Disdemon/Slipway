@@ -158,7 +158,13 @@ func desiredState(node state.Node, services []state.Service, builds []state.Buil
 		if svc.Spec.Image == "" {
 			continue // built from git, before its first build
 		}
+		if svc.Restoring() {
+			continue // its volume is filled first
+		}
 		w := svc.Workload()
+		if svc.PITR != nil && svc.Database != nil && svc.Database.Engine == state.EnginePostgres && svc.Replica <= 1 {
+			doc.PitrWorkloads = append(doc.PitrWorkloads, w.Name)
+		}
 		pw := w.Proto()
 		pw.Deploy = uint64(svc.Deploy.Number)
 		pw.DiscardVolumes = svc.Preview

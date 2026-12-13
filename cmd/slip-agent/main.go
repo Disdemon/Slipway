@@ -344,6 +344,7 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		Current:  a.Current,
 		Changed:  a.Changed,
 		URL:      a.BackupURL,
+		Files:    a.BackupFiles,
 		OnStatus: status.setBackups,
 		TempDir:  filepath.Join(*dataDir, "backups"),
 		Log:      logger,
@@ -353,6 +354,15 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		return err
 	}
 	go backups.Run(ctx)
+
+	// The write-ahead log of databases with point-in-time recovery on.
+	shipper := &backup.Shipper{
+		Docker:  dockerClient,
+		Current: a.Current,
+		Ship:    a.ShipWAL,
+		Log:     logger,
+	}
+	go shipper.Run(ctx)
 
 	// Cron runs, each in a fresh container like its service's.
 	crons := &cronjob.Runner{

@@ -365,8 +365,14 @@ const serviceSelect = `SELECT s.id, p.name, e.name, s.name, s.spec, coalesce(s.p
 	          FROM service_replicas r WHERE r.service_id = s.id), '[]'::jsonb),
 	s.public_port, s.public_allow, s.public_cert, s.public_key,
 	CASE WHEN s.public_port IS NULL THEN '' ELSE coalesce((SELECT n.mesh_endpoint FROM nodes n WHERE n.id = s.node_id), '') END,
-	s.volume_backup
+	s.volume_backup, s.drill, s.pitr, s.restored_from,
+	coalesce(dr.number, 0), coalesce(dr.status, ''), dr.finished_at, coalesce(dr.restore_of, 0), coalesce(dr.message, ''),
+	CASE WHEN s.database IS NULL THEN NULL ELSE (SELECT max(v.finished_at) FROM backups v
+	     WHERE v.service_id = s.id AND v.kind = 'drill' AND v.status = 'succeeded') END
 	FROM services s JOIN environments e ON e.id = s.environment_id JOIN projects p ON p.id = s.project_id
+	LEFT JOIN LATERAL (SELECT number, status, finished_at, restore_of, message FROM backups
+	                   WHERE service_id = s.id AND kind = 'drill' AND status IN ('succeeded', 'failed')
+	                   ORDER BY number DESC LIMIT 1) dr ON s.database IS NOT NULL
 	LEFT JOIN LATERAL (SELECT number, status, message, rollback_of, automatic FROM deploys
 	                   WHERE service_id = s.id ORDER BY number DESC LIMIT 1) dl ON true
 	LEFT JOIN LATERAL (SELECT number, status, commit, message FROM builds
@@ -377,7 +383,9 @@ const whereService = " WHERE p.name = $1 AND e.name = $2 AND s.name = $3"
 
 func (s *PostgresStore) scanService(row pgx.Row) (Service, error) {
 	var svc Service
-	var spec, domains, git, secrets, resolved, database, replicas, volumeBackup []byte
+	var spec, domains, git, secrets, resolved, database, replicas, volumeBackup, drill, pitr, restoredFrom []byte
+	var drillSum DrillSummary
+	var drillStatus string
 	var status, buildStatus string
 	var publicPort *int
 	var publicAllow []string
@@ -388,7 +396,8 @@ func (s *PostgresStore) scanService(row pgx.Row) (Service, error) {
 		&git, &svc.GitTokenSet,
 		&svc.Build.Number, &buildStatus, &svc.Build.Commit, &svc.Build.Message, &svc.Preview,
 		&secrets, &resolved, &database, &svc.Stack, &svc.projectID, &svc.Replicas, &replicas,
-		&publicPort, &publicAllow, &publicCert, &publicKey, &endpoint, &volumeBackup)
+		&publicPort, &publicAllow, &publicCert, &publicKey, &endpoint, &volumeBackup, &drill, &pitr, &restoredFrom,
+		&drillSum.Number, &drillStatus, &drillSum.FinishedAt, &drillSum.Backup, &drillSum.Message, &drillSum.Verified)
 	svc.Deploy.Status = DeployStatus(status)
 	svc.Build.Status = BuildStatus(buildStatus)
 	if err != nil {
@@ -405,6 +414,9 @@ func (s *PostgresStore) scanService(row pgx.Row) (Service, error) {
 		if err := json.Unmarshal(volumeBackup, svc.VolumeBackup); err != nil {
 			return Service{}, fmt.Errorf("service %s volume backup: %w", svc.ID, err)
 		}
+	}
+	if err := scanDrills(&svc, drill, pitr, restoredFrom, drillSum, drillStatus); err != nil {
+		return Service{}, fmt.Errorf("service %s: %w", svc.ID, err)
 	}
 	if git != nil {
 		svc.Git = &GitSource{}
