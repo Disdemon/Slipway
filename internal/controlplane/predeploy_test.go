@@ -30,7 +30,7 @@ func TestPreDeployFlow(t *testing.T) {
 		if _, err := store.EnrollNode(ctx, "tok", "s", now, state.Node{ID: id, EnrolledAt: now.Add(time.Duration(i) * time.Second)}); err != nil {
 			t.Fatal(err)
 		}
-		cp.hub.subscribe(id, now)
+		cp.hub.subscribe(id, now, true)
 	}
 	if _, err := cp.CreateProject(ctx, "shop"); err != nil {
 		t.Fatal(err)
@@ -65,7 +65,8 @@ func TestPreDeployFlow(t *testing.T) {
 				t.Fatal(err)
 			}
 			w := get().AsReplica(p.Ordinal, p.NodeID).WorkloadName()
-			for _, d := range desiredState(n, services, nil, nil, "").GetWorkloads() {
+			doc, _ := cp.placedState(ctx, n, services, nil, nil)
+			for _, d := range doc.GetWorkloads() {
 				if d.GetName() == w {
 					out[p.Ordinal-1] = d.GetPreDeployStep()
 				}
@@ -204,5 +205,171 @@ func TestPreDeployFlow(t *testing.T) {
 		state.ServiceOptions{Database: &state.Database{Engine: state.EnginePostgres}})
 	if err == nil {
 		t.Fatal("a database took a pre-deploy command")
+	}
+}
+
+// predeployCluster is a control plane with connected servers; old names those
+// whose agent runs no pre-deploy commands.
+func predeployCluster(t *testing.T, now *time.Time, nodes []string, old ...string) (*ControlPlane, map[string]*subscription) {
+	t.Helper()
+	cp := newControlPlane(t, func() time.Time { return *now })
+	ctx := context.Background()
+	if err := cp.store.AddJoinToken(ctx, state.JoinToken{ID: "tok", SecretHash: jointoken.HashSecret("s"), CreatedAt: *now,
+		ExpiresAt: now.Add(time.Hour), UsesLeft: len(nodes)}); err != nil {
+		t.Fatal(err)
+	}
+	subs := map[string]*subscription{}
+	for i, id := range nodes {
+		if _, err := cp.store.EnrollNode(ctx, "tok", "s", *now, state.Node{ID: id, Hostname: "host-" + id,
+			EnrolledAt: now.Add(time.Duration(i) * time.Second)}); err != nil {
+			t.Fatal(err)
+		}
+		subs[id] = cp.hub.subscribe(id, *now, !slices.Contains(old, id))
+	}
+	if _, err := cp.CreateProject(ctx, "shop"); err != nil {
+		t.Fatal(err)
+	}
+	return cp, subs
+}
+
+// given is what a node is sent, as its stream works it out.
+func given(t *testing.T, cp *ControlPlane, nodeID string) map[string]*agentv1.Workload {
+	t.Helper()
+	ctx := context.Background()
+	for {
+		node, services, err := cp.store.NodeServices(ctx, nodeID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cp.refuseOldAgents(ctx, services) {
+			continue
+		}
+		doc, _ := cp.placedState(ctx, node, services, nil, nil)
+		out := map[string]*agentv1.Workload{}
+		for _, w := range doc.GetWorkloads() {
+			out[w.GetName()] = w
+		}
+		return out
+	}
+}
+
+func putWeb(t *testing.T, cp *ControlPlane, name, image string, pre *workload.PreDeploy) state.Service {
+	t.Helper()
+	ctx := context.Background()
+	if _, err := cp.PutService(ctx, "shop", "", workload.Spec{Name: name, Image: image, PreDeploy: pre},
+		state.ServiceOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	return service(t, cp, name)
+}
+
+func service(t *testing.T, cp *ControlPlane, name string) state.Service {
+	t.Helper()
+	svc, err := cp.store.GetService(context.Background(), "shop", "", name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return svc
+}
+
+// TestPreDeployOldAgent checks a server whose agent runs no pre-deploy
+// command is never given a version that waits for one.
+func TestPreDeployOldAgent(t *testing.T) {
+	now := time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)
+	cp, _ := predeployCluster(t, &now, []string{"n1"}, "n1")
+	ctx := context.Background()
+	migrate := &workload.PreDeploy{Command: "npm run migrate"}
+
+	// A deploy without a command is as ever.
+	web := putWeb(t, cp, "web", "app:1", nil)
+	name := web.WorkloadName()
+	if w := given(t, cp, "n1")[name]; w.GetImage() != workload.NormalizeImage("app:1") {
+		t.Fatalf("given %v", w)
+	}
+	cp.finishDeploy(ctx, service(t, cp, "web"), state.DeploySucceeded, "")
+
+	// Were it still waiting, what runs would be held as it is.
+	web = putWeb(t, cp, "web", "app:2", migrate)
+	node, services, err := cp.store.NodeServices(ctx, "n1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if doc, _ := cp.placedState(ctx, node, services, nil, nil); !doc.GetWorkloads()[0].GetHold() {
+		t.Fatalf("not held: %v", doc.GetWorkloads()[0])
+	}
+
+	// The deploy fails before the server hears of it, and rolls back.
+	if w := given(t, cp, "n1")[name]; w.GetImage() != workload.NormalizeImage("app:1") || w.GetPreDeploy() != nil {
+		t.Fatalf("given %v", w)
+	}
+	bad, err := cp.store.GetDeploy(ctx, "shop", "", "web", web.Deploy.Number)
+	if err != nil || bad.Status != state.DeployFailed ||
+		bad.Message != "server host-n1 runs an agent too old for pre-deploy commands; upgrade it, then deploy again" {
+		t.Fatalf("%+v, %v", bad, err)
+	}
+
+	// With no version to keep, the service is left out.
+	worker := putWeb(t, cp, "worker", "app:1", migrate)
+	if w, ok := given(t, cp, "n1")[worker.WorkloadName()]; ok {
+		t.Fatalf("given %v", w)
+	}
+	if got := service(t, cp, "worker").Deploy.Status; got != state.DeployFailed {
+		t.Fatalf("worker's deploy is %s", got)
+	}
+}
+
+// TestPreDeployRunnerStays checks the replica handed a command keeps it until
+// its server has been gone for longer than the command may run.
+func TestPreDeployRunnerStays(t *testing.T) {
+	now := time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)
+	cp, subs := predeployCluster(t, &now, []string{"n1", "n2", "n3"})
+	ctx := context.Background()
+	migrate := &workload.PreDeploy{Command: "npm run migrate"}
+	putWeb(t, cp, "web", "app:1", migrate)
+	if _, err := cp.ScaleService(ctx, "shop", "", "web", 2); err != nil {
+		t.Fatal(err)
+	}
+	svc := service(t, cp, "web")
+	runner := svc.Placements()[0].NodeID
+	name := svc.WorkloadName()
+	const run = agentv1.PreDeployStep_PRE_DEPLOY_STEP_RUN
+	if got := given(t, cp, runner)[name].GetPreDeployStep(); got != run {
+		t.Fatalf("step %v", got)
+	}
+	if got := service(t, cp, "web").PreDeployRunner(); got != 1 {
+		t.Fatalf("runner %d", got)
+	}
+
+	// A newer deploy runs its command on the same server.
+	putWeb(t, cp, "web", "app:2", migrate)
+	if svc := service(t, cp, "web"); svc.Deploy.PreDeployNode != runner || svc.PreDeployRunner() != 1 {
+		t.Fatalf("after a newer deploy: %+v", svc.Deploy)
+	}
+
+	// The server goes offline: past ReplicaFailover its replica stays put.
+	cp.hub.unsubscribe(subs[runner], now)
+	now = now.Add(ReplicaFailover + time.Second)
+	cp.sweepReplicas(ctx)
+	if got := service(t, cp, "web").Placements()[0].NodeID; got != runner {
+		t.Fatalf("moved to %q while its command may run", got)
+	}
+	for _, p := range service(t, cp, "web").Placements()[1:] {
+		for _, w := range given(t, cp, p.NodeID) {
+			if w.GetPreDeployStep() == run {
+				t.Fatalf("%s runs it too", p.NodeID)
+			}
+		}
+	}
+
+	// Past the command's timeout it moves, and the new server runs it.
+	now = now.Add(workload.DefaultPreDeployTimeout * time.Second)
+	cp.sweepReplicas(ctx)
+	moved := service(t, cp, "web")
+	to := moved.Placements()[0].NodeID
+	if to == runner || to == "" {
+		t.Fatalf("still on %q", to)
+	}
+	if got := given(t, cp, to)[name].GetPreDeployStep(); got != run {
+		t.Fatalf("step on the new server %v", got)
 	}
 }

@@ -417,6 +417,13 @@ type Store interface {
 	// the deploy is no longer pending. See
 	// docs/adr/0048-pre-deploy-command.md.
 	FinishPreDeploy(ctx context.Context, serviceID string, number int, status PreDeployStatus, output string) (bool, error)
+	// PreDeployRunners lists the servers handed a command that has not
+	// finished.
+	PreDeployRunners(ctx context.Context) ([]PreDeployRunner, error)
+	// SetPreDeployRunner records the server and replica handed a pending
+	// deploy's command, or with "" that none has it. It does nothing, and
+	// returns false, unless the server recorded so far is from.
+	SetPreDeployRunner(ctx context.Context, serviceID string, number int, from, to string, replica int) (bool, error)
 	// GetPreDeployLog returns what a deploy's pre-deploy command did.
 	GetPreDeployLog(ctx context.Context, project, env, name string, number int) (PreDeployLog, error)
 	// SetPreDeploy sets or, with nil, removes a service's pre-deploy command

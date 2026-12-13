@@ -75,11 +75,33 @@ func (w *Workloads) preDeploy(ctx context.Context, spec workload.Spec, deploy ui
 			return st
 		}
 	}
+	// Once a start has been reported as failed, slipd ends the deploy: a
+	// later pass must not run the command after all.
+	couldNotStart := func(err error) *agentv1.PreDeployStatus {
+		if ctx.Err() != nil {
+			st.Message = "could not start yet: " + err.Error()
+			return st
+		}
+		msg := "could not start: " + err.Error()
+		w.mu.Lock()
+		if w.unstarted == nil {
+			w.unstarted = map[string]startFailure{}
+		}
+		w.unstarted[spec.Name] = startFailure{deploy: deploy, message: msg}
+		w.mu.Unlock()
+		return fail("%s", msg)
+	}
+	w.mu.Lock()
+	gaveUp, ok := w.unstarted[spec.Name]
+	w.mu.Unlock()
+	if ok && gaveUp.deploy == deploy {
+		return fail("%s", gaveUp.message)
+	}
 	timeout := time.Duration(spec.PreDeployTimeout()) * time.Second
 	if mine == nil {
 		id, err := w.startPreDeploy(ctx, spec, deploy)
 		if err != nil {
-			return fail("could not start: %v", err)
+			return couldNotStart(err)
 		}
 		w.watch(ctx, id, time.Now().Add(timeout))
 		return st
@@ -92,7 +114,7 @@ func (w *Workloads) preDeploy(ctx context.Context, spec workload.Spec, deploy ui
 	if d.State.Status == "created" {
 		// The agent stopped between making the container and starting it.
 		if err := w.Runtime.StartContainer(ctx, mine.ID); err != nil {
-			return fail("could not start: %v", err)
+			return couldNotStart(err)
 		}
 		w.watch(ctx, mine.ID, time.Now().Add(timeout))
 		return st
@@ -138,6 +160,12 @@ func (w *Workloads) preDeploy(ctx context.Context, spec workload.Spec, deploy ui
 		}
 	}
 	return st
+}
+
+// startFailure is a deploy's command that could not be started.
+type startFailure struct {
+	deploy  uint64
+	message string
 }
 
 // maxPreDeployOutput bounds what a status report carries of one command.
@@ -229,9 +257,9 @@ func (w *Workloads) watch(ctx context.Context, id string, deadline time.Time) {
 }
 
 // cleanPreDeploys removes pre-deploy containers that are over: all but the
-// one of the deploy slipd still asks this node about. One still running for
-// a deploy that is no longer wanted is left to finish, within its timeout,
-// unless its workload is gone.
+// one of the deploy slipd still asks this node about. One still running is
+// left to finish within its timeout, whether its deploy was superseded or its
+// workload moved away: a migration stopped halfway is worse than a late one.
 func (w *Workloads) cleanPreDeploys(ctx context.Context, d Desired, runs map[string][]docker.Container) error {
 	var errs []error
 	for name, cs := range runs {
@@ -244,7 +272,7 @@ func (w *Workloads) cleanPreDeploys(ctx context.Context, d Desired, runs map[str
 			if c.Running() {
 				secs, _ := strconv.Atoi(c.Labels[LabelPreDeployTimeout])
 				overdue := secs > 0 && c.Created > 0 && time.Since(time.Unix(c.Created, 0)) > time.Duration(secs)*time.Second
-				if wanted && !overdue {
+				if !overdue {
 					continue
 				}
 				if err := w.Runtime.StopContainer(ctx, c.ID, w.StopTimeout); err != nil {

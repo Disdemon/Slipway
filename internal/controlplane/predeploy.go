@@ -2,6 +2,8 @@ package controlplane
 
 import (
 	"context"
+	"slices"
+	"time"
 
 	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
 	"github.com/Disdemon/Slipway/internal/state"
@@ -23,18 +25,147 @@ func preDeployStep(svc state.Service) agentv1.PreDeployStep {
 	case svc.Deploy.Status != state.DeployPending:
 		return agentv1.PreDeployStep_PRE_DEPLOY_STEP_UNSPECIFIED
 	}
-	// The first replica with a server runs it; the others wait, even if that
-	// server is offline, so the command never runs twice at once.
-	for _, p := range svc.Placements() {
-		if p.NodeID == "" {
-			continue
-		}
-		if p.Ordinal == max(svc.Replica, 1) {
-			return agentv1.PreDeployStep_PRE_DEPLOY_STEP_RUN
-		}
-		break
+	// Only the replica recorded as handed the command runs it, so it never
+	// runs twice at once. See pinPreDeploys.
+	d := svc.Deploy
+	if svc.NodeID != "" && d.PreDeployNode == svc.NodeID && d.PreDeployReplica == max(svc.Replica, 1) {
+		return agentv1.PreDeployStep_PRE_DEPLOY_STEP_RUN
 	}
 	return agentv1.PreDeployStep_PRE_DEPLOY_STEP_WAIT
+}
+
+// pinPreDeploys records that a node is being handed the command of each
+// pending deploy whose first placed replica it runs, unless another replica
+// that may be running it already was.
+func (cp *ControlPlane) pinPreDeploys(ctx context.Context, nodeID string, services []state.Service) {
+	for i := range services {
+		svc := &services[i]
+		if !svc.NeedsPreDeploy() || svc.Deploy.Status != state.DeployPending || svc.Deploy.PreDeploy != "" || svc.PreDeployRunner() != 0 {
+			continue
+		}
+		placements := svc.Placements()
+		first := slices.IndexFunc(placements, func(p state.ReplicaNode) bool { return p.NodeID != "" })
+		if first < 0 || placements[first].NodeID != nodeID || placements[first].Ordinal != max(svc.Replica, 1) {
+			continue
+		}
+		ok, err := cp.store.SetPreDeployRunner(ctx, svc.ID, svc.Deploy.Number, svc.Deploy.PreDeployNode, nodeID, placements[first].Ordinal)
+		if err != nil {
+			cp.log.Warn("record the pre-deploy command's server", "service", svc.Label(), "err", err)
+			continue
+		}
+		if ok {
+			svc.Deploy.PreDeployNode, svc.Deploy.PreDeployReplica = nodeID, placements[first].Ordinal
+		}
+	}
+}
+
+// releasePreDeploys frees the commands handed to servers that have been gone
+// for longer than the command may run: the server has stopped it by then, so
+// another may run it.
+func (cp *ControlPlane) releasePreDeploys(ctx context.Context, now time.Time) {
+	runners, err := cp.store.PreDeployRunners(ctx)
+	if err != nil {
+		cp.log.Warn("pre-deploy: list the servers running commands", "err", err)
+		return
+	}
+	for _, r := range runners {
+		connected, seen := cp.hub.status(r.NodeID)
+		if connected {
+			continue
+		}
+		since := cp.started
+		if seen != nil && seen.After(since) {
+			since = *seen
+		}
+		if now.Sub(since) < r.Timeout {
+			continue
+		}
+		if _, err := cp.store.SetPreDeployRunner(ctx, r.ServiceID, r.Number, r.NodeID, "", 0); err != nil {
+			cp.log.Warn("pre-deploy: free a command", "node_id", r.NodeID, "err", err)
+		}
+	}
+}
+
+// refuseOldAgents fails the pending deploys that wait for a pre-deploy command
+// of a service with a replica on a server whose agent runs none: that agent
+// would roll the new version out without it. It reports whether it failed any.
+func (cp *ControlPlane) refuseOldAgents(ctx context.Context, services []state.Service) (refused bool) {
+	for _, svc := range services {
+		if !svc.NeedsPreDeploy() || svc.Deploy.Status != state.DeployPending || svc.Deploy.PreDeploy != "" {
+			continue
+		}
+		placements := svc.Placements()
+		old := slices.IndexFunc(placements, func(p state.ReplicaNode) bool {
+			return p.NodeID != "" && cp.hub.lacksPreDeploy(p.NodeID)
+		})
+		if old < 0 {
+			continue
+		}
+		msg := "server " + cp.serverName(ctx, placements[old].NodeID) +
+			" runs an agent too old for pre-deploy commands; upgrade it, then deploy again"
+		if cp.finishDeploy(ctx, svc, state.DeployFailed, msg) {
+			refused = true
+			cp.notifyReplicaNodes(ctx, svc)
+		}
+	}
+	return refused
+}
+
+func (cp *ControlPlane) serverName(ctx context.Context, nodeID string) string {
+	nodes, err := cp.store.ListNodes(ctx)
+	if err != nil {
+		return nodeID
+	}
+	for _, n := range nodes {
+		if n.ID == nodeID && n.Hostname != "" {
+			return n.Hostname
+		}
+	}
+	return nodeID
+}
+
+// placedState is the desired state of a node's services as its agent may have
+// them, and the services that are in it.
+func (cp *ControlPlane) placedState(ctx context.Context, node state.Node, services []state.Service,
+	builds []state.BuildJob, backups []state.BackupJob) (*agentv1.DesiredState, []state.Service) {
+	var held []string
+	if cp.hub.lacksPreDeploy(node.ID) {
+		services, held = cp.holdBack(ctx, services)
+	} else {
+		cp.pinPreDeploys(ctx, node.ID, services)
+	}
+	doc := desiredState(node, services, builds, backups, cp.acmeEmail)
+	cp.replicaState(doc, services)
+	for _, w := range doc.Workloads {
+		if slices.Contains(held, w.GetName()) {
+			w.Hold = true
+		}
+	}
+	return doc, services
+}
+
+// holdBack is what an agent that runs no pre-deploy command is given of the
+// services still waiting for one, which refuseOldAgents left: their deploy
+// failed with nothing to roll back to. Where a deploy once succeeded, what
+// runs is held as it is; otherwise there is no version to keep, and the
+// service is left out.
+func (cp *ControlPlane) holdBack(ctx context.Context, services []state.Service) (kept []state.Service, held []string) {
+	for _, svc := range services {
+		if !svc.NeedsPreDeploy() {
+			kept = append(kept, svc)
+			continue
+		}
+		deploys, err := cp.store.ListDeploys(ctx, svc.Project, svc.Environment, svc.Name, maxDeploysListed)
+		if err != nil {
+			cp.log.Warn("pre-deploy: list deploys", "service", svc.Label(), "err", err)
+		}
+		if err == nil && !slices.ContainsFunc(deploys, func(d state.Deploy) bool { return d.Status == state.DeploySucceeded }) {
+			continue
+		}
+		kept = append(kept, svc)
+		held = append(held, svc.WorkloadName())
+	}
+	return kept, held
 }
 
 // settlePreDeploy records how a pending deploy's pre-deploy command ended,

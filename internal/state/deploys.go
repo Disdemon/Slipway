@@ -35,6 +35,11 @@ type DeploySummary struct {
 	Automatic bool `json:"automatic,omitempty"`
 	// PreDeploy says how the pre-deploy command went, once it finished.
 	PreDeploy PreDeployStatus `json:"pre_deploy_status,omitempty"`
+	// PreDeployNode and PreDeployReplica are the server and replica handed
+	// the pre-deploy command, once one has been. Only a Service's latest
+	// deploy says.
+	PreDeployNode    string `json:"-"`
+	PreDeployReplica int    `json:"-"`
 }
 
 // Deploy is one change to a service's workload spec.
@@ -63,12 +68,27 @@ type DeployOutcome struct {
 // insertDeploy records a new deploy of a service, superseding any that are
 // still pending.
 func insertDeploy(ctx context.Context, tx pgx.Tx, serviceID string, spec []byte, meta deployMeta, now time.Time) (DeploySummary, error) {
+	// A newer deploy's command is run where an unfinished older one may
+	// still be running, which makes it wait there rather than run beside it.
+	var runner string
+	var replica int
+	if !meta.automatic {
+		err := tx.QueryRow(ctx,
+			`SELECT pre_deploy_node, pre_deploy_replica FROM deploys
+			 WHERE service_id = $1 AND status = 'pending' AND pre_deploy = '' AND pre_deploy_node <> ''
+			   AND $2::jsonb ? 'pre_deploy'
+			 ORDER BY number DESC LIMIT 1`, serviceID, spec).Scan(&runner, &replica)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return DeploySummary{}, err
+		}
+	}
 	if _, err := tx.Exec(ctx,
 		`UPDATE deploys SET status = 'superseded', finished_at = $2 WHERE service_id = $1 AND status = 'pending'`,
 		serviceID, now); err != nil {
 		return DeploySummary{}, err
 	}
-	d := DeploySummary{Status: DeployPending, Message: meta.message, RollbackOf: meta.rollbackOf, Automatic: meta.automatic}
+	d := DeploySummary{Status: DeployPending, Message: meta.message, RollbackOf: meta.rollbackOf, Automatic: meta.automatic,
+		PreDeployNode: runner, PreDeployReplica: replica}
 	changes, err := json.Marshal(nonNilStrings(meta.changes))
 	if err != nil {
 		return d, err
@@ -78,11 +98,12 @@ func insertDeploy(ctx context.Context, tx pgx.Tx, serviceID string, spec []byte,
 		a = Actor{} // Slipway rolled it back, whoever's request found the failure
 	}
 	err = tx.QueryRow(ctx,
-		`INSERT INTO deploys (service_id, number, spec, status, message, rollback_of, automatic, created_at, changes, actor, actor_address)
-		 SELECT $1, coalesce(max(number), 0) + 1, $2, 'pending', $3, nullif($4, 0), $5, $6, $7, $8, $9
+		`INSERT INTO deploys (service_id, number, spec, status, message, rollback_of, automatic, created_at, changes, actor, actor_address,
+		                      pre_deploy_node, pre_deploy_replica)
+		 SELECT $1, coalesce(max(number), 0) + 1, $2, 'pending', $3, nullif($4, 0), $5, $6, $7, $8, $9, $10, $11
 		 FROM deploys WHERE service_id = $1
 		 RETURNING number`,
-		serviceID, spec, meta.message, meta.rollbackOf, meta.automatic, now, changes, a.Name, a.Address).Scan(&d.Number)
+		serviceID, spec, meta.message, meta.rollbackOf, meta.automatic, now, changes, a.Name, a.Address, runner, replica).Scan(&d.Number)
 	return d, err
 }
 

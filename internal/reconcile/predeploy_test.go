@@ -206,6 +206,80 @@ func TestPreDeployWaitKeepsWhatRuns(t *testing.T) {
 	}
 }
 
+// TestPreDeployOutlivesItsWorkload checks a running command is not stopped
+// because its workload left the server, only once it is overdue.
+func TestPreDeployOutlivesItsWorkload(t *testing.T) {
+	h := newHarness()
+	h.preDeploy()
+	h.rt.images["app:2"] = true
+	spec := migrating("app:2")
+	spec.PreDeploy.TimeoutSeconds = 60
+	h.asked(1, 1, spec, runStep)
+	h.pre(t)
+	h.rt.takeCalls()
+
+	h.desired = Desired{Known: true, Generation: 2}
+	if err := h.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	assertCalls(t, h.rt.takeCalls())
+	h.rt.containers["c01"].Created = time.Now().Add(-2 * time.Minute).Unix()
+	if err := h.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	assertCalls(t, h.rt.takeCalls(), "stop c01", "remove c01")
+}
+
+// TestPreDeployStartFailureIsFinal checks a command reported as not started
+// is not started by a later pass, before slipd's answer arrives.
+func TestPreDeployStartFailureIsFinal(t *testing.T) {
+	h := newHarness()
+	h.preDeploy()
+	h.rt.images["app:2"] = true
+	h.rt.failStart = map[string]bool{"app:2": true}
+	h.asked(1, 1, migrating("app:2"), runStep)
+	_ = h.pass(t)
+	pre := h.status.GetWorkloads()[0].GetPreDeploy()
+	if pre.GetState() != agentv1.PreDeployState_PRE_DEPLOY_STATE_FAILED || !strings.HasPrefix(pre.GetMessage(), "could not start: ") {
+		t.Fatalf("pre = %v", pre)
+	}
+	message := pre.GetMessage()
+	h.rt.takeCalls()
+
+	h.rt.failStart = nil
+	_, pre = h.pre(t)
+	assertCalls(t, h.rt.takeCalls())
+	if pre.GetState() != agentv1.PreDeployState_PRE_DEPLOY_STATE_FAILED || pre.GetMessage() != message {
+		t.Fatalf("pre = %v", pre)
+	}
+	// The next deploy tries again.
+	h.asked(2, 2, migrating("app:2"), runStep)
+	_, pre = h.pre(t)
+	if pre.GetState() != agentv1.PreDeployState_PRE_DEPLOY_STATE_RUNNING {
+		t.Fatalf("pre = %v", pre)
+	}
+}
+
+// TestPreDeployChangeKeepsContainers checks changing only the command runs
+// it without replacing the containers that serve.
+func TestPreDeployChangeKeepsContainers(t *testing.T) {
+	h := newHarness()
+	h.preDeploy()
+	h.rt.images["app:1"] = true
+	h.set(1, web("app:1"))
+	_ = h.pass(t)
+	h.rt.takeCalls()
+
+	h.asked(2, 2, migrating("app:1"), runStep)
+	h.pre(t)
+	h.end(t, "c02", 0)
+	st, _ := h.pre(t)
+	assertCalls(t, h.rt.takeCalls(), "create c02 slipway-web-pre-deploy-2", "start c02")
+	if st.GetContainerId() != "c01" || st.GetSpecHash() != migrating("app:1").Hash() {
+		t.Fatalf("status = %v", st)
+	}
+}
+
 func TestPreDeployCmd(t *testing.T) {
 	for _, tc := range []struct {
 		command    string

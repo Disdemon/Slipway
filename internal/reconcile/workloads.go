@@ -316,6 +316,9 @@ type Workloads struct {
 	captured map[string]string
 	// watching holds the pre-deploy containers a goroutine waits on.
 	watching map[string]bool
+	// unstarted remembers, by workload, the deploy whose pre-deploy command
+	// could not be started, so it never is.
+	unstarted map[string]startFailure
 }
 
 type failure struct {
@@ -476,6 +479,11 @@ func (w *Workloads) Reconcile(ctx context.Context) error {
 	for name := range w.failed {
 		if !wanted[name] {
 			delete(w.failed, name)
+		}
+	}
+	for name := range w.unstarted {
+		if !wanted[name] {
+			delete(w.unstarted, name)
 		}
 	}
 	w.mu.Unlock()

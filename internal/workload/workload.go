@@ -274,9 +274,13 @@ func (s Spec) Normalized() Spec {
 }
 
 // Hash identifies a spec. It is the SHA-256 of the normalized spec as JSON,
-// which sorts map keys, so it does not depend on the agent's version.
+// which sorts map keys, so it does not depend on the agent's version. The
+// pre-deploy command is left out: it changes nothing about the containers
+// that serve, so changing it replaces none.
 func (s Spec) Hash() string {
-	raw, err := json.Marshal(s.Normalized())
+	hashed := s.Normalized()
+	hashed.PreDeploy = nil
+	raw, err := json.Marshal(hashed)
 	if err != nil {
 		panic("workload: marshal spec: " + err.Error()) // only plain types
 	}

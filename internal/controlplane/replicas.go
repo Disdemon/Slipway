@@ -220,6 +220,7 @@ func (cp *ControlPlane) sweepReplicas(ctx context.Context) {
 		}
 	}
 	slices.Sort(avoid)
+	cp.releasePreDeploys(ctx, now)
 	change, moves, err := cp.store.SpreadReplicas(ctx, avoid)
 	if err != nil {
 		cp.log.Warn("replicas: spread", "err", err)

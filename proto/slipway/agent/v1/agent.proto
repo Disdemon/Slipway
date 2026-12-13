@@ -389,6 +389,9 @@ message WatchDesiredStateRequest {
   // Generation of the newest document the agent already holds, or 0.
   uint64 known_generation = 1;
   NodeInfo info = 2;
+  // The agent runs pre-deploy commands (Workload.pre_deploy_step). slipd
+  // gives no new version that has one to an agent that does not say so.
+  bool pre_deploy = 3;
 }
 
 message WatchDesiredStateResponse {

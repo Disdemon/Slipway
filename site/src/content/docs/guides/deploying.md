@@ -75,7 +75,10 @@ In the Control Center it is under a service's **Settings**. In `slipway.toml` it
 - It runs in a container of its own, made from the new image, with the service's variables, secrets, volumes and private network. It publishes no ports. A command with shell syntax, such as `&&`, runs in a shell.
 - The old version keeps serving while it runs. If it exits with anything but 0, or runs longer than its timeout (10 minutes by default, at most 1 hour), the deploy fails, nothing of the new version starts, and the service rolls back.
 - Every new deploy runs it, including a redeploy, a manual rollback and a [preview environment](/guides/previews/). Slipway's own automatic rollback does not.
-- With replicas, one server runs it and the others wait.
+- With replicas, one server runs it and the others wait. If that server goes offline, the deploy waits for it for as long as the command may run before another server takes over.
+- Changing only the command or its timeout runs it, and replaces no containers.
+- A [volume backup](/guides/backups-and-restores/) that stops the service waits for a running command to end first.
+- **Upgrade your servers first.** A server whose agent is too old to run pre-deploy commands fails the deploy, and says which server it is.
 
 Two things to watch:
 

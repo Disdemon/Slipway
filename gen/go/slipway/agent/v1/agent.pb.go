@@ -2898,8 +2898,11 @@ type WatchDesiredStateRequest struct {
 	// Generation of the newest document the agent already holds, or 0.
 	KnownGeneration uint64    `protobuf:"varint,1,opt,name=known_generation,json=knownGeneration,proto3" json:"known_generation,omitempty"`
 	Info            *NodeInfo `protobuf:"bytes,2,opt,name=info,proto3" json:"info,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// The agent runs pre-deploy commands (Workload.pre_deploy_step). slipd
+	// gives no new version that has one to an agent that does not say so.
+	PreDeploy     bool `protobuf:"varint,3,opt,name=pre_deploy,json=preDeploy,proto3" json:"pre_deploy,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *WatchDesiredStateRequest) Reset() {
@@ -2944,6 +2947,13 @@ func (x *WatchDesiredStateRequest) GetInfo() *NodeInfo {
 		return x.Info
 	}
 	return nil
+}
+
+func (x *WatchDesiredStateRequest) GetPreDeploy() bool {
+	if x != nil {
+		return x.PreDeploy
+	}
+	return false
 }
 
 type WatchDesiredStateResponse struct {
@@ -6011,10 +6021,12 @@ const file_slipway_agent_v1_agent_proto_rawDesc = "" +
 	"\x17RenewCertificateRequest\x12\x17\n" +
 	"\acsr_der\x18\x01 \x01(\fR\x06csrDer\"C\n" +
 	"\x18RenewCertificateResponse\x12'\n" +
-	"\x0fcertificate_der\x18\x01 \x01(\fR\x0ecertificateDer\"u\n" +
+	"\x0fcertificate_der\x18\x01 \x01(\fR\x0ecertificateDer\"\x94\x01\n" +
 	"\x18WatchDesiredStateRequest\x12)\n" +
 	"\x10known_generation\x18\x01 \x01(\x04R\x0fknownGeneration\x12.\n" +
-	"\x04info\x18\x02 \x01(\v2\x1a.slipway.agent.v1.NodeInfoR\x04info\"W\n" +
+	"\x04info\x18\x02 \x01(\v2\x1a.slipway.agent.v1.NodeInfoR\x04info\x12\x1d\n" +
+	"\n" +
+	"pre_deploy\x18\x03 \x01(\bR\tpreDeploy\"W\n" +
 	"\x19WatchDesiredStateResponse\x12:\n" +
 	"\x05state\x18\x01 \x01(\v2$.slipway.agent.v1.SignedDesiredStateR\x05state\"L\n" +
 	"\x12SignedDesiredState\x12\x18\n" +

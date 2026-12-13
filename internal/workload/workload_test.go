@@ -157,15 +157,16 @@ func TestPreDeploy(t *testing.T) {
 	if got := FromProto(s.Proto()); got.Hash() != s.Hash() || *got.PreDeploy != *s.PreDeploy {
 		t.Fatalf("round trip lost the command: %+v", got.PreDeploy)
 	}
-	// A command changes the spec; none, or an empty one, leaves specs made
-	// before there were any with the hash they had.
-	if s.Hash() == valid().Hash() {
-		t.Fatal("a command does not change the hash")
+	// The command changes nothing about the containers that serve, so it is
+	// not part of the hash: changing it replaces none, and an agent that does
+	// not know it computes the same one.
+	if s.Hash() != valid().Hash() || s.Normalized().PreDeploy == nil {
+		t.Fatal("the command changes the hash, or hashing dropped it")
 	}
 	empty := valid()
 	empty.PreDeploy = &PreDeploy{}
-	if empty.Hash() != valid().Hash() {
-		t.Fatal("an empty command changes the hash")
+	if empty.Normalized().PreDeploy != nil {
+		t.Fatal("an empty command stayed")
 	}
 	for _, p := range []PreDeploy{
 		{Command: "  "}, {TimeoutSeconds: 30}, {Command: "a\x00b"}, {Command: strings.Repeat("a", 5000)},
