@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -30,6 +31,9 @@ const (
 	scanEvery     = time.Second
 	maintainEvery = 5 * time.Second
 	statusEvery   = 30 * time.Second
+	// The most searches run at once: each decompresses what it reads, on a
+	// server that has apps to run.
+	maxSearches = 4
 	// A stopped container is read again this often, for one that restarted
 	// and stopped between two scans.
 	stoppedEvery = 10 * time.Second
@@ -69,9 +73,16 @@ type Shipper struct {
 	cursors   map[string]int64     // the time of the last line taken of each
 	readAt    map[string]time.Time // when each stopped container was last read
 	closing   map[string]bool      // containers Finish is reading
-	dirty     bool
-	started   time.Time
-	access    accessTail
+	// owners is the service of each workload the settings have named, the
+	// removed ones too; containerOwner keeps it for each container from
+	// when it was first seen.
+	owners         map[string]string
+	containerOwner map[string]string
+	learned        *agentv1.LogSettings
+	searches       chan struct{} // holds one for each search under way
+	dirty          bool
+	started        time.Time
+	access         accessTail
 }
 
 type follower struct {
@@ -80,8 +91,9 @@ type follower struct {
 }
 
 type savedCursors struct {
-	Containers map[string]int64 `json:"containers"`
-	Access     int64            `json:"access,omitempty"`
+	Containers map[string]int64  `json:"containers"`
+	Owners     map[string]string `json:"owners,omitempty"`
+	Access     int64             `json:"access,omitempty"`
 }
 
 func (s *Shipper) init() {
@@ -91,6 +103,8 @@ func (s *Shipper) init() {
 		}
 		s.followers, s.cursors = map[string]*follower{}, map[string]int64{}
 		s.readAt, s.closing = map[string]time.Time{}, map[string]bool{}
+		s.owners, s.containerOwner = map[string]string{}, map[string]string{}
+		s.searches = make(chan struct{}, maxSearches)
 		s.started = time.Now()
 		s.drains.log = s.Log
 		s.drains.userAgent = s.UserAgent
@@ -100,6 +114,9 @@ func (s *Shipper) init() {
 		if err == nil && json.Unmarshal(raw, &saved) == nil {
 			for id, t := range saved.Containers {
 				s.cursors[id] = t
+			}
+			for id, owner := range saved.Owners {
+				s.containerOwner[id] = owner
 			}
 			s.access.after = saved.Access
 			s.access.last = saved.Access
@@ -157,7 +174,35 @@ func (s *Shipper) Run(ctx context.Context) {
 	}
 }
 
+// learn notes which service each workload is of.
+func (s *Shipper) learn(l *agentv1.LogSettings) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if l == nil || l == s.learned {
+		return
+	}
+	s.learned = l
+	for _, src := range l.GetSources() {
+		s.owners[src.GetWorkload()] = src.GetServiceId()
+	}
+}
+
+// ownerOf returns the service a container's lines are of, or "" if that is
+// not known yet; s.mu is held.
+func (s *Shipper) ownerOf(c docker.Container) string {
+	if owner := s.containerOwner[c.ID]; owner != "" {
+		return owner
+	}
+	owner := s.owners[c.Labels[s.WorkloadLabel]]
+	if owner != "" {
+		s.containerOwner[c.ID] = owner
+		s.dirty = true
+	}
+	return owner
+}
+
 func (s *Shipper) apply(l *agentv1.LogSettings) {
+	s.learn(l)
 	s.Store.SetLimits(time.Duration(l.GetRetentionDays())*24*time.Hour, int64(l.GetMaxBytes()))
 	s.drains.configure(l)
 }
@@ -178,6 +223,11 @@ func (s *Shipper) scan(ctx context.Context) error {
 		}
 		present[c.ID] = true
 		if s.followers[c.ID] != nil || s.closing[c.ID] {
+			continue
+		}
+		// Until the settings say whose it is, its lines stay with Docker.
+		owner := s.ownerOf(c)
+		if owner == "" {
 			continue
 		}
 		running := c.Running()
@@ -206,16 +256,23 @@ func (s *Shipper) scan(ctx context.Context) error {
 				s.mu.Unlock()
 				close(f.done)
 			}()
-			if err := s.read(fctx, c.ID, workload, opts); err != nil && fctx.Err() == nil && !errors.Is(err, docker.ErrNotFound) {
+			if err := s.read(fctx, c.ID, owner, workload, opts); err != nil && fctx.Err() == nil && !errors.Is(err, docker.ErrNotFound) {
 				s.Log.Debug("logs: read container", "container", short(c.ID), "err", err)
 			}
 		}()
 	}
 	// Forget containers that are gone.
+	gone := func(id string) bool { return !present[id] && !s.closing[id] && s.followers[id] == nil }
 	for id := range s.cursors {
-		if !present[id] && !s.closing[id] && s.followers[id] == nil {
+		if gone(id) {
 			delete(s.cursors, id)
 			delete(s.readAt, id)
+			s.dirty = true
+		}
+	}
+	for id := range s.containerOwner {
+		if gone(id) {
+			delete(s.containerOwner, id)
 			s.dirty = true
 		}
 	}
@@ -236,13 +293,13 @@ func (s *Shipper) options(id string, created int64, follow bool) docker.FollowOp
 	return opts
 }
 
-func (s *Shipper) read(ctx context.Context, id, workload string, opts docker.FollowOptions) error {
+func (s *Shipper) read(ctx context.Context, id, owner, workload string, opts docker.FollowOptions) error {
 	return s.Docker.Follow(ctx, id, opts, func(stderr bool, at time.Time, line string) {
 		stream := logstore.Stdout
 		if stderr {
 			stream = logstore.Stderr
 		}
-		s.take(logstore.Entry{Time: at, Stream: stream, Workload: workload, Container: short(id), Line: line})
+		s.take(logstore.Entry{Time: at, Stream: stream, Owner: owner, Workload: workload, Container: short(id), Line: line})
 		s.mu.Lock()
 		if t := at.UnixNano(); t > s.cursors[id] {
 			s.cursors[id] = t
@@ -255,6 +312,9 @@ func (s *Shipper) read(ctx context.Context, id, workload string, opts docker.Fol
 // take keeps a line and offers it to the drains. A drain gets it even when
 // the disk is too full to store it.
 func (s *Shipper) take(e logstore.Entry) {
+	// Apps write what they like, but lines travel as protobuf strings and
+	// JSON, which must be UTF-8.
+	e.Line = validUTF8(e.Line)
 	if len(e.Line) > logstore.MaxLine {
 		e.Line = strings.ToValidUTF8(e.Line[:logstore.MaxLine], "")
 	}
@@ -273,7 +333,15 @@ func (s *Shipper) Finish(ctx context.Context, c docker.Container) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, finishTimeout)
 	defer cancel()
+	if s.Settings != nil {
+		s.learn(s.Settings()) // a new service's first deploy may be this one
+	}
 	s.mu.Lock()
+	owner := s.ownerOf(c)
+	if owner == "" {
+		s.mu.Unlock()
+		return
+	}
 	f := s.followers[c.ID]
 	s.closing[c.ID] = true
 	s.mu.Unlock()
@@ -293,7 +361,7 @@ func (s *Shipper) Finish(ctx context.Context, c docker.Container) {
 	s.mu.Lock()
 	opts := s.options(c.ID, c.Created, false)
 	s.mu.Unlock()
-	if err := s.read(ctx, c.ID, workload, opts); err != nil && !errors.Is(err, docker.ErrNotFound) {
+	if err := s.read(ctx, c.ID, owner, workload, opts); err != nil && !errors.Is(err, docker.ErrNotFound) {
 		s.Log.Warn("logs: keep the last lines of a container", "container", short(c.ID), "err", err)
 	}
 	s.Store.Flush()
@@ -304,7 +372,7 @@ func (s *Shipper) Finish(ctx context.Context, c docker.Container) {
 func (s *Shipper) save() {
 	s.Store.Flush()
 	s.mu.Lock()
-	saved := savedCursors{Containers: map[string]int64{}, Access: s.access.lastSeen()}
+	saved := savedCursors{Containers: map[string]int64{}, Owners: maps.Clone(s.containerOwner), Access: s.access.lastSeen()}
 	for id, t := range s.cursors {
 		saved.Containers[id] = t
 	}
@@ -344,6 +412,10 @@ func (s *Shipper) report() bool {
 	s.OnStatus(out)
 	return true
 }
+
+// validUTF8 replaces what is not UTF-8, such as Latin-1 text or half of a
+// character a long line was cut through.
+func validUTF8(s string) string { return strings.ToValidUTF8(s, "\uFFFD") }
 
 func short(id string) string {
 	if len(id) > 12 {

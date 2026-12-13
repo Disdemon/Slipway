@@ -28,13 +28,13 @@ func open(t *testing.T, dir string, now *time.Time) *Store {
 }
 
 func line(at time.Time, workload, text string) Entry {
-	return Entry{Time: at, Stream: Stdout, Container: "c1", Workload: workload, Line: text}
+	return Entry{Time: at, Stream: Stdout, Container: "c1", Owner: "svc_" + workload, Workload: workload, Line: text}
 }
 
 func search(t *testing.T, s *Store, q Query) Result {
 	t.Helper()
-	if q.Workloads == nil {
-		q.Workloads = []string{"web"}
+	if q.Owner == "" {
+		q.Owner = "svc_web"
 	}
 	r, err := s.Search(ctx, q)
 	if err != nil {
@@ -55,10 +55,10 @@ func TestSearchByTextTimeSourceAndFields(t *testing.T) {
 	now := t0.Add(time.Minute)
 	s := open(t, t.TempDir(), &now)
 	s.Append(line(t0, "web", "Listening on :8080"))
-	s.Append(Entry{Time: t0.Add(time.Second), Stream: Stderr, Workload: "web",
+	s.Append(Entry{Time: t0.Add(time.Second), Stream: Stderr, Owner: "svc_web", Workload: "web",
 		Line: `{"level":"ERROR","status":502,"user":{"id":42},"msg":"upstream gone"}`})
 	s.Append(line(t0.Add(2*time.Second), "web", `{"level":"info","status":200}`))
-	s.Append(Entry{Time: t0.Add(3 * time.Second), Stream: HTTP, Workload: "web", Line: `{"method":"GET","status":500}`})
+	s.Append(Entry{Time: t0.Add(3 * time.Second), Stream: HTTP, Owner: "svc_web", Workload: "web", Line: `{"method":"GET","status":500}`})
 	s.Append(line(t0.Add(4*time.Second), "other", "Listening on :9090"))
 	s.Append(line(t0.Add(5*time.Second), "web", "Über alles\ttab"))
 
@@ -79,8 +79,8 @@ func TestSearchByTextTimeSourceAndFields(t *testing.T) {
 		{"contains", Query{Fields: []Filter{{"msg", "~", "GONE"}}}, 1},
 		{"not equal needs the field", Query{Fields: []Filter{{"level", "!=", "info"}}}, 1},
 		{"all filters", Query{Fields: []Filter{{"level", "=", "info"}, {"status", ">", "300"}}}, 0},
-		{"two workloads", Query{Workloads: []string{"web", "other"}, Text: "listening"}, 2},
-		{"a name that is no workload's", Query{Workloads: []string{"../etc", "none"}}, 0},
+		{"another service's", Query{Owner: "svc_other", Text: "listening"}, 1},
+		{"a name that is no service's", Query{Owner: "../etc"}, 0},
 	}
 	for _, c := range cases {
 		if got := search(t, s, c.q); len(got.Entries) != c.want {
@@ -100,14 +100,14 @@ func TestLinesSurviveSealingAndReopening(t *testing.T) {
 	s.Append(line(t0, "web", "before"))
 	now = t0.Add(2 * time.Hour)
 	s.Maintain() // seals what is an hour old
-	sealed, _ := filepath.Glob(filepath.Join(dir, "web", "app", "*"+sealedSuffix))
+	sealed, _ := filepath.Glob(filepath.Join(dir, "svc_web", "web", "app", "*"+sealedSuffix))
 	if len(sealed) != 1 {
 		t.Fatalf("sealed = %v", sealed)
 	}
 	s.Append(line(now, "web", "after"))
 	s.Close()
 	// A line an agent was killed in the middle of writing is cut off.
-	f, err := os.OpenFile(filepath.Join(dir, "web", "app", activeName), os.O_APPEND|os.O_WRONLY, 0)
+	f, err := os.OpenFile(filepath.Join(dir, "svc_web", "web", "app", activeName), os.O_APPEND|os.O_WRONLY, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +165,7 @@ func TestTheSizeLimitTrimsTheBiggestFirst(t *testing.T) {
 	if st := s.Stats(); st.Bytes > 3<<20 {
 		t.Errorf("the store holds %d bytes", st.Bytes)
 	}
-	if got := search(t, s, Query{Workloads: []string{"quiet"}}); len(got.Entries) != 1 {
+	if got := search(t, s, Query{Owner: "svc_quiet"}); len(got.Entries) != 1 {
 		t.Error("the quiet workload lost its line")
 	}
 	got := search(t, s, Query{Limit: 1})
@@ -224,9 +224,9 @@ func TestLinesThatCannotBeWrittenAreCounted(t *testing.T) {
 	now := t0
 	dir := t.TempDir()
 	s := open(t, dir, &now)
-	// A file where the workload's folder goes stands for a disk that takes
+	// A file where the service's folder goes stands for a disk that takes
 	// no more.
-	if err := os.WriteFile(filepath.Join(dir, "web"), nil, 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "svc_web"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	s.Append(line(t0, "web", "lost"))
@@ -234,7 +234,7 @@ func TestLinesThatCannotBeWrittenAreCounted(t *testing.T) {
 	if st := s.Stats(); st.Dropped != 1 || st.Err == nil {
 		t.Errorf("stats = %+v", st)
 	}
-	if err := os.Remove(filepath.Join(dir, "web")); err != nil {
+	if err := os.Remove(filepath.Join(dir, "svc_web")); err != nil {
 		t.Fatal(err)
 	}
 	s.Append(line(t0, "web", "kept"))
@@ -269,5 +269,64 @@ func TestSearchRefusesABadFilter(t *testing.T) {
 	_, err := s.Search(ctx, Query{Fields: []Filter{{"a", "=~", "x"}}})
 	if err == nil || errors.Is(err, context.Canceled) {
 		t.Error(err)
+	}
+}
+
+func TestServicesWithOneWorkloadNameStayApart(t *testing.T) {
+	now := t0.Add(time.Minute)
+	s := open(t, t.TempDir(), &now)
+	// Project a's service b-web-r2 and project a-b's web, on its second
+	// server, both run as a-b-web-r2.
+	s.Append(Entry{Time: t0, Stream: Stdout, Owner: "svc_theirs", Workload: "a-b-web-r2", Line: "theirs"})
+	s.Append(Entry{Time: t0, Stream: Stdout, Owner: "svc_ours", Workload: "a-b-web-r2", Line: "ours"})
+	s.Append(Entry{Time: t0.Add(time.Second), Stream: Stdout, Owner: "svc_ours", Workload: "a-b-web", Line: "ours too"})
+	got := search(t, s, Query{Owner: "svc_ours"})
+	if want := []string{"ours", "ours too"}; !slices.Equal(lines(got), want) {
+		t.Errorf("lines = %q", lines(got))
+	}
+	if got.Entries[0].Workload != "a-b-web-r2" || got.Entries[1].Workload != "a-b-web" {
+		t.Errorf("entries = %+v", got.Entries)
+	}
+}
+
+func TestADamagedSegmentIsSkipped(t *testing.T) {
+	dir := t.TempDir()
+	now := t0
+	s := open(t, dir, &now)
+	s.Append(line(t0, "web", "first"))
+	now = t0.Add(2 * time.Hour)
+	s.Maintain()
+	s.Append(line(now, "web", "second"))
+	now = t0.Add(4 * time.Hour)
+	s.Maintain()
+	s.Append(line(now, "web", "third"))
+	sealed, _ := filepath.Glob(filepath.Join(dir, "svc_web", "web", "app", "*"+sealedSuffix))
+	if len(sealed) != 2 {
+		t.Fatalf("sealed = %v", sealed)
+	}
+	slices.Sort(sealed)
+	// Cut short, as by a power cut.
+	data, err := os.ReadFile(sealed[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(sealed[0], data[:len(data)/2], 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got := search(t, s, Query{})
+	if got.Damaged != 1 || !slices.Equal(lines(got), []string{"second", "third"}) {
+		t.Errorf("damaged %d, lines %q", got.Damaged, lines(got))
+	}
+	// One with nothing left in it is dropped when the agent starts.
+	s.Close()
+	if err := os.WriteFile(sealed[0], nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s = open(t, dir, &now)
+	if got := search(t, s, Query{}); got.Damaged != 0 || !slices.Equal(lines(got), []string{"second", "third"}) {
+		t.Errorf("after reopening: damaged %d, lines %q", got.Damaged, lines(got))
+	}
+	if _, err := os.Stat(sealed[0]); !os.IsNotExist(err) {
+		t.Errorf("the empty segment is still there: %v", err)
 	}
 }

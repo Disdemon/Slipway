@@ -463,7 +463,8 @@ type server struct {
 	log     *slog.Logger
 	domains statusDomains
 	// publicURL is Options.PublicURL.
-	publicURL string
+	publicURL   string
+	logSearches searchLimiter
 }
 
 func handleHealth(w http.ResponseWriter, _ *http.Request) {

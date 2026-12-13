@@ -20,8 +20,14 @@ import (
 // posts them to the drains; slipd holds the settings and asks the nodes when
 // someone searches. See docs/adr/0048-stored-logs.md.
 
-// logSearchTimeout is how long a node may take to search its stored logs.
-const logSearchTimeout = 25 * time.Second
+const (
+	// logSearchTimeout is how long a node has to answer a search of its
+	// stored logs.
+	logSearchTimeout = 25 * time.Second
+	// logSearchBudget is how long it is told to spend searching, so that
+	// what it found arrives in time and nothing searches for no one.
+	logSearchBudget = 10 * time.Second
+)
 
 // serverName is what a node is called in search results and drained lines.
 func serverName(n state.Node) string {
@@ -115,7 +121,7 @@ func (cp *ControlPlane) logState(ctx context.Context, doc *agentv1.DesiredState,
 		if env == "" {
 			env = state.DefaultEnvironment
 		}
-		out.Sources = append(out.Sources, &agentv1.LogSource{
+		out.Sources = append(out.Sources, &agentv1.LogSource{ServiceId: svc.ID,
 			Workload: svc.WorkloadName(), Project: svc.Project, Environment: env, Service: svc.Name})
 	}
 	drains, err := cp.store.ListLogDrains(ctx)
@@ -232,6 +238,16 @@ func (cp *ControlPlane) LogDrains(ctx context.Context) ([]DrainView, error) {
 	return out, nil
 }
 
+// metadataHost is a name a cloud answers with the server's own credentials.
+// It ends in .internal, which is otherwise a private network's.
+func metadataHost(host string) bool {
+	switch strings.ToLower(strings.TrimSuffix(host, ".")) {
+	case "metadata.google.internal", "metadata.goog":
+		return true
+	}
+	return false
+}
+
 // privateHost reports whether a host is this machine or a private network's,
 // where plain HTTP does not put log lines on the internet.
 func privateHost(host string) bool {
@@ -262,6 +278,8 @@ func checkDrain(req DrainRequest) (state.LogDrain, error) {
 	switch {
 	case d.URL == "" || len(d.URL) > 2000 || err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http"):
 		return d, errors.New("give the drain's URL, such as https://logs.example.com/ingest")
+	case metadataHost(u.Hostname()):
+		return d, errors.New("that is a cloud's metadata service, not a place for logs")
 	case u.Scheme == "http" && !privateHost(u.Hostname()):
 		return d, errors.New("use https: plain http is only for this server or a private network's address")
 	}
@@ -413,6 +431,8 @@ type LogSearch struct {
 	MoreBefore *time.Time `json:"more_before,omitempty"`
 	// Unavailable names the servers that could not be searched, and why.
 	Unavailable []DrainTest `json:"unavailable,omitempty"`
+	// Damaged names the servers that skipped files they could not read.
+	Damaged []DrainTest `json:"damaged,omitempty"`
 }
 
 // SearchLogs searches a service's stored lines on every server: it may have
@@ -438,13 +458,13 @@ func (cp *ControlPlane) SearchLogs(ctx context.Context, project, env, name strin
 		limit = logstore.DefaultLimit
 	}
 	limit = min(limit, logstore.MaxLimit)
-	// Lines from before the service existed are another's of its name. A
-	// server's clock may be a little behind slipd's.
-	since := q.Since
-	if born := svc.CreatedAt.Add(-time.Minute); since.Before(born) {
-		since = born
+	// By ID, not by workload name: another project's service can have had a
+	// workload of this one's name (ADR-010).
+	req := &agentv1.LogSearchRequest{ServiceId: svc.ID, Query: q.Search, Source: q.Source, Limit: uint32(limit),
+		BudgetMillis: uint32(logSearchBudget.Milliseconds())}
+	if !q.Since.IsZero() {
+		req.SinceNanos = q.Since.UnixNano()
 	}
-	req := &agentv1.LogSearchRequest{Query: q.Search, Source: q.Source, Limit: uint32(limit), SinceNanos: since.UnixNano()}
 	if !q.Until.IsZero() {
 		req.UntilNanos = q.Until.UnixNano()
 	}
@@ -453,12 +473,6 @@ func (cp *ControlPlane) SearchLogs(ctx context.Context, project, env, name strin
 			return LogSearch{}, &invalidArgError{err}
 		}
 		req.Fields = append(req.Fields, &agentv1.LogFieldFilter{Field: f.Field, Op: f.Op, Value: f.Value})
-	}
-	// Every replica it could have had, not only those it has now.
-	svc.Replica = 0
-	base := svc.WorkloadName()
-	for n := 1; n <= state.MaxReplicas; n++ {
-		req.Workloads = append(req.Workloads, state.ReplicaWorkloadName(base, n))
 	}
 	nodes, err := cp.store.ListNodes(ctx)
 	if err != nil {
@@ -500,6 +514,13 @@ func mergeLogs(nodes []state.Node, replies []*agentv1.LogSearchReply, problems [
 	for i, r := range replies {
 		if problems[i] != "" {
 			out.Unavailable = append(out.Unavailable, DrainTest{Server: serverName(nodes[i]), Error: problems[i]})
+		}
+		if n := r.GetDamaged(); n > 0 {
+			msg := fmt.Sprintf("%d files of stored lines are damaged and were skipped", n)
+			if n == 1 {
+				msg = "a file of stored lines is damaged and was skipped"
+			}
+			out.Damaged = append(out.Damaged, DrainTest{Server: serverName(nodes[i]), Error: msg})
 		}
 		for _, e := range r.GetEntries() {
 			if e.GetTimeNanos() < boundary {

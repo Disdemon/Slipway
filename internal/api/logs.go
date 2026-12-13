@@ -1,6 +1,7 @@
 package api
 
 import (
+	"math"
 	"net/http"
 	"strconv"
 	"time"
@@ -46,6 +47,13 @@ func (s *server) searchLogs(w http.ResponseWriter, r *http.Request) {
 		}
 		q.Fields = append(q.Fields, f)
 	}
+	done, wait, ok := s.logSearches.start(principalFrom(r.Context()).User.ID, time.Now())
+	if !ok {
+		w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(wait.Seconds()))))
+		writeError(w, http.StatusTooManyRequests, "too many log searches at once; try again in a few seconds")
+		return
+	}
+	defer done()
 	found, err := s.cp.SearchLogs(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"), q)
 	if err != nil {
 		s.fail(w, err)

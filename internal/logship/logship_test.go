@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"google.golang.org/protobuf/proto"
+
 	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
 	"github.com/Disdemon/Slipway/internal/docker"
 	"github.com/Disdemon/Slipway/internal/logstore"
@@ -85,6 +87,8 @@ func (f *fakeRuntime) Follow(ctx context.Context, id string, opts docker.FollowO
 	}
 }
 
+var sourcesOfWeb = &agentv1.LogSettings{Sources: []*agentv1.LogSource{{Workload: "web", ServiceId: "svc_web"}}}
+
 func newShipper(t *testing.T, rt Runtime, dir string) *Shipper {
 	t.Helper()
 	store, err := logstore.Open(filepath.Join(dir, "store"))
@@ -93,15 +97,16 @@ func newShipper(t *testing.T, rt Runtime, dir string) *Shipper {
 	}
 	t.Cleanup(store.Close)
 	s := &Shipper{Docker: rt, Store: store, WorkloadLabel: "w", Dir: dir,
-		Settings: func() *agentv1.LogSettings { return nil }}
+		Settings: func() *agentv1.LogSettings { return sourcesOfWeb }}
 	s.init()
+	s.learn(sourcesOfWeb)
 	t.Cleanup(s.access.close)
 	return s
 }
 
 func stored(t *testing.T, s *Shipper) []string {
 	t.Helper()
-	r, err := s.Store.Search(context.Background(), logstore.Query{Workloads: []string{"web"}, Limit: 1000})
+	r, err := s.Store.Search(context.Background(), logstore.Query{Owner: "svc_web", Limit: 1000})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -328,17 +333,17 @@ func TestDrainsGetTheLinesTheyAskFor(t *testing.T) {
 	startDrains(t, s, &agentv1.LogSettings{
 		ServerName: "node-1",
 		Sources: []*agentv1.LogSource{
-			{Workload: "web", Project: "shop", Environment: "production", Service: "web"},
-			{Workload: "blog", Project: "blog", Environment: "production", Service: "web"},
+			{ServiceId: "svc_web", Workload: "web", Project: "shop", Environment: "production", Service: "web"},
+			{ServiceId: "svc_blog", Workload: "blog", Project: "blog", Environment: "production", Service: "web"},
 		},
 		Drains: []*agentv1.LogDrain{
 			{Id: "a", Url: appSrv.URL, App: true, Projects: []string{"shop"}, Headers: map[string]string{"Authorization": "Bearer t"}},
 			{Id: "b", Url: reqSrv.URL, Http: true},
 		},
 	})
-	s.take(logstore.Entry{Time: time.Now(), Stream: logstore.Stderr, Workload: "web", Container: "abc", Line: `{"level":"error"}`})
-	s.take(logstore.Entry{Time: time.Now(), Stream: logstore.Stdout, Workload: "blog", Line: "another project's"})
-	s.take(logstore.Entry{Time: time.Now(), Stream: logstore.HTTP, Workload: "blog", Line: `{"status":200}`})
+	s.take(logstore.Entry{Time: time.Now(), Stream: logstore.Stderr, Owner: "svc_web", Workload: "web", Container: "abc", Line: `{"level":"error"}`})
+	s.take(logstore.Entry{Time: time.Now(), Stream: logstore.Stdout, Owner: "svc_blog", Workload: "blog", Line: "another project's"})
+	s.take(logstore.Entry{Time: time.Now(), Stream: logstore.HTTP, Owner: "svc_blog", Workload: "blog", Line: `{"status":200}`})
 	eventually(t, func() bool { return len(app.records(t)) == 1 && len(requests.records(t)) == 1 })
 	r := app.records(t)[0]
 	if r.Project != "shop" || r.Service != "web" || r.Server != "node-1" || r.Stream != "stderr" || r.Container != "abc" || r.Fields["level"] != "error" {
@@ -360,7 +365,8 @@ func TestADrainThatFailsIsRetried(t *testing.T) {
 	startDrains(t, s, &agentv1.LogSettings{Drains: []*agentv1.LogDrain{{Id: "a", Url: srv.URL + "/in/secret", App: true}}})
 	s.take(logstore.Entry{Time: time.Now(), Stream: logstore.Stdout, Workload: "web", Line: "keep me"})
 	eventually(t, func() bool { st := s.drains.status(); return st[0].Error != "" })
-	if msg := s.drains.status()[0].Error; !strings.Contains(msg, "502") || !strings.Contains(msg, "no thanks") || strings.Contains(msg, "secret") {
+	// The endpoint's own words are left out, and so is the URL's path.
+	if msg := s.drains.status()[0].Error; !strings.HasSuffix(msg, "answered 502 Bad Gateway") || strings.Contains(msg, "secret") {
 		t.Errorf("error = %q", msg)
 	}
 	e.mu.Lock()
@@ -424,5 +430,89 @@ func TestPostAsAJSONArrayFollowsNoRedirect(t *testing.T) {
 	d.Url = srv.URL + "/move"
 	if err := Post(context.Background(), nil, "t", d, got); err == nil {
 		t.Error("a redirect passed for success")
+	}
+}
+
+func TestLinesThatAreNotUTF8CanStillBeSearched(t *testing.T) {
+	rt := newRuntime()
+	dir := t.TempDir()
+	s := newShipper(t, rt, dir)
+	c := rt.add("cccccccccccccccc", "web", "exited", time.Now())
+	// Latin-1, half a character at each end as a cut long line has, and a
+	// long line cut through a character.
+	rt.write(c.ID, "caf\xe9 au lait", "\xa9 and \xc3", strings.Repeat("x", logstore.MaxLine-1)+"é")
+	s.Finish(context.Background(), c)
+	// A line stored before lines were cleaned.
+	s.Store.Append(logstore.Entry{Time: time.Now(), Stream: logstore.Stdout, Owner: "svc_web", Workload: "web", Line: "old \xff line"})
+
+	reply, err := s.Search(context.Background(), &agentv1.LogSearchRequest{ServiceId: "svc_web"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := proto.Marshal(reply); err != nil {
+		t.Fatalf("the reply cannot be sent: %v", err)
+	}
+	var got []string
+	for _, e := range reply.GetEntries() {
+		got = append(got, e.GetLine())
+	}
+	if len(got) != 4 || got[0] != "caf\uFFFD au lait" || got[1] != "\uFFFD and \uFFFD" ||
+		got[2] != strings.Repeat("x", logstore.MaxLine-1) || got[3] != "old \uFFFD line" {
+		t.Errorf("lines = %.60q", got)
+	}
+}
+
+func TestSearchesAreBounded(t *testing.T) {
+	s := newShipper(t, newRuntime(), t.TempDir())
+	for range maxSearches {
+		s.searches <- struct{}{}
+	}
+	if _, err := s.Search(context.Background(), &agentv1.LogSearchRequest{ServiceId: "svc_web"}); err == nil || !strings.Contains(err.Error(), "busy") {
+		t.Errorf("with %d under way: %v", maxSearches, err)
+	}
+	<-s.searches
+	if _, err := s.Search(context.Background(), &agentv1.LogSearchRequest{ServiceId: "svc_web", BudgetMillis: 1000}); err != nil {
+		t.Error(err)
+	}
+	if len(s.searches) != maxSearches-1 {
+		t.Errorf("%d places taken after a search", len(s.searches))
+	}
+}
+
+func TestAContainerKeepsItsServiceWhenTheNameIsReused(t *testing.T) {
+	rt := newRuntime()
+	dir := t.TempDir()
+	s := newShipper(t, rt, dir)
+	ctx := context.Background()
+	c := rt.add("dddddddddddddddd", "web", "exited", time.Now())
+	rt.write(c.ID, "mine")
+	s.Finish(ctx, c)
+	s.save()
+	s.Store.Close()
+
+	// Restarted, and the name is now another service's.
+	s = newShipper(t, rt, dir)
+	s.learn(&agentv1.LogSettings{Sources: []*agentv1.LogSource{{Workload: "web", ServiceId: "svc_new"}}})
+	s.Settings = func() *agentv1.LogSettings { return nil }
+	rt.write(c.ID, "still mine")
+	s.Finish(ctx, c)
+	if got := stored(t, s); !slices.Equal(got, []string{"mine", "still mine"}) {
+		t.Errorf("stored %q", got)
+	}
+}
+
+func TestAContainerIsNotReadUntilItsServiceIsKnown(t *testing.T) {
+	rt := newRuntime()
+	s := newShipper(t, rt, t.TempDir())
+	c := rt.add("eeeeeeeeeeeeeeee", "unknown", "running", time.Now())
+	rt.write(c.ID, "hello")
+	if err := s.scan(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	s.mu.Lock()
+	following, cursors := len(s.followers), len(s.cursors)
+	s.mu.Unlock()
+	if following != 0 || cursors != 0 {
+		t.Errorf("following %d, %d cursors", following, cursors)
 	}
 }

@@ -11,6 +11,7 @@ import (
 	"github.com/Disdemon/Slipway/internal/docker"
 	"github.com/Disdemon/Slipway/internal/logship"
 	"github.com/Disdemon/Slipway/internal/logstore"
+	"github.com/Disdemon/Slipway/internal/observe"
 	"github.com/Disdemon/Slipway/internal/reconcile"
 	"github.com/Disdemon/Slipway/internal/version"
 )
@@ -23,6 +24,8 @@ func newShipper(dataDir string, dockerClient *docker.Client, a *agent.Agent, nod
 	if err != nil {
 		return nil, err
 	}
+	// The disk the lines are on, which need not be Docker's.
+	store.Disk = func() (uint64, uint64) { return observe.DiskUsage(dir) }
 	return &logship.Shipper{
 		Docker:        dockerClient,
 		Store:         store,

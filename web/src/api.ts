@@ -921,6 +921,7 @@ export type LogSearch = {
   entries: LogLine[]
   more_before?: string
   unavailable?: { server: string; error: string }[]
+  damaged?: { server: string; error: string }[]
 }
 
 export type LogSettings = {

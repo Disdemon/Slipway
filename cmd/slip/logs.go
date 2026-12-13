@@ -47,6 +47,10 @@ type logSearchView struct {
 		Server string `json:"server"`
 		Error  string `json:"error"`
 	} `json:"unavailable"`
+	Damaged []struct {
+		Server string `json:"server"`
+		Error  string `json:"error"`
+	} `json:"damaged"`
 }
 
 // logstoreSource is which lines a search reads: the containers' output
@@ -108,6 +112,9 @@ func searchStored(c *client, ref svcRef, s storedSearch, stdout, stderr io.Write
 	}
 	for _, u := range found.Unavailable {
 		fmt.Fprintf(stderr, "Server %s was not searched: %s\n", u.Server, u.Error)
+	}
+	for _, d := range found.Damaged {
+		fmt.Fprintf(stderr, "Server %s: %s\n", d.Server, d.Error)
 	}
 	if found.MoreBefore != nil {
 		fmt.Fprintf(stderr, "There may be older lines: add --until %s\n", found.MoreBefore.UTC().Format(time.RFC3339Nano))

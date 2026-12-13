@@ -267,7 +267,6 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		logger.Warn("logs are not stored", "err", err)
 	} else {
 		logs.OnStatus = status.setLogs
-		logs.Store.Disk = func() (uint64, uint64) { return observe.DiskUsage(diskPath) }
 		workloads.BeforeRemove = logs.Finish
 	}
 

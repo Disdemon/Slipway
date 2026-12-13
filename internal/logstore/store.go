@@ -64,14 +64,18 @@ type Entry struct {
 	// Container is the start of the writing container's ID; empty for HTTP
 	// request logs.
 	Container string
-	Workload  string
-	Line      string
+	// Owner is the ID of the service that wrote the line. Searches go by it:
+	// two services can have had workloads of one name.
+	Owner    string
+	Workload string
+	Line     string
 }
 
-var workloadName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$`)
+// pathName is what an owner or a workload may be named, as a folder.
+var pathName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$`)
 
-// Store holds lines in a directory: one folder a workload and source, each
-// with an open segment and gzipped sealed ones.
+// Store holds lines in a directory: one folder an owner, workload and
+// source, each with an open segment and gzipped sealed ones.
 type Store struct {
 	// Disk, if set, returns the used and total bytes of the disk the store
 	// is on.
@@ -87,7 +91,7 @@ type Store struct {
 	lastErr   error
 }
 
-type bucketKey struct{ workload, source string }
+type bucketKey struct{ owner, workload, source string }
 
 type bucket struct {
 	dir string
@@ -113,44 +117,78 @@ func Open(dir string) (*Store, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	workloads, err := os.ReadDir(dir)
+	owners, err := subfolders(dir)
 	if err != nil {
 		return nil, err
 	}
-	for _, w := range workloads {
-		if !w.IsDir() || !workloadName.MatchString(w.Name()) {
-			continue
+	for _, owner := range owners {
+		workloads, err := subfolders(filepath.Join(dir, owner))
+		if err != nil {
+			return nil, err
 		}
-		for _, source := range []string{SourceApp, SourceHTTP} {
-			path := filepath.Join(dir, w.Name(), source)
-			files, err := os.ReadDir(path)
-			if errors.Is(err, fs.ErrNotExist) {
-				continue
-			}
-			if err != nil {
-				return nil, err
-			}
-			b := &bucket{dir: path}
-			for _, f := range files {
-				full := filepath.Join(path, f.Name())
-				switch {
-				case f.Name() == activeName:
-					b.load(full)
-				case strings.HasSuffix(f.Name(), sealedSuffix):
-					first, last, ok := parseSealed(f.Name())
-					info, err := f.Info()
-					if ok && err == nil {
-						b.sealed = append(b.sealed, segment{first: first, last: last, size: info.Size(), path: full})
-					}
-				default:
-					_ = os.Remove(full) // a half-written segment
+		for _, workload := range workloads {
+			for _, source := range []string{SourceApp, SourceHTTP} {
+				if err := s.openBucket(bucketKey{owner, workload, source}); err != nil {
+					return nil, err
 				}
 			}
-			b.sortSealed()
-			s.buckets[bucketKey{w.Name(), source}] = b
 		}
 	}
 	return s, nil
+}
+
+// subfolders lists the owners or workloads in a folder.
+func subfolders(dir string) ([]string, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, e := range entries {
+		if e.IsDir() && pathName.MatchString(e.Name()) {
+			out = append(out, e.Name())
+		}
+	}
+	return out, nil
+}
+
+func (s *Store) folder(k bucketKey) string {
+	return filepath.Join(s.dir, k.owner, k.workload, k.source)
+}
+
+// openBucket reads one folder of segments, if it is there.
+func (s *Store) openBucket(k bucketKey) error {
+	path := s.folder(k)
+	files, err := os.ReadDir(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	b := &bucket{dir: path}
+	for _, f := range files {
+		full := filepath.Join(path, f.Name())
+		switch {
+		case f.Name() == activeName:
+			b.load(full)
+		case strings.HasSuffix(f.Name(), sealedSuffix):
+			first, last, ok := parseSealed(f.Name())
+			info, err := f.Info()
+			switch {
+			case !ok || err != nil:
+			case info.Size() == 0:
+				_ = os.Remove(full) // lost to a power cut
+			default:
+				b.sealed = append(b.sealed, segment{first: first, last: last, size: info.Size(), path: full})
+			}
+		default:
+			_ = os.Remove(full) // a half-written segment
+		}
+	}
+	b.sortSealed()
+	s.buckets[k] = b
+	return nil
 }
 
 func parseSealed(name string) (first, last int64, ok bool) {
@@ -229,15 +267,15 @@ func (s *Store) Append(e Entry) {
 	case HTTP:
 		source, tag = SourceHTTP, 'h'
 	}
-	if !workloadName.MatchString(e.Workload) {
+	if !pathName.MatchString(e.Owner) || !pathName.MatchString(e.Workload) {
 		return
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	key := bucketKey{e.Workload, source}
+	key := bucketKey{e.Owner, e.Workload, source}
 	b := s.buckets[key]
 	if b == nil {
-		b = &bucket{dir: filepath.Join(s.dir, e.Workload, source)}
+		b = &bucket{dir: s.folder(key)}
 		s.buckets[key] = b
 	}
 	t := e.Time.UnixNano()
@@ -373,6 +411,11 @@ func compress(from, to string) (int64, error) {
 	if cerr := z.Close(); err == nil {
 		err = cerr
 	}
+	// On disk before it takes the open segment's place, or a power cut
+	// leaves a sealed segment with nothing in it.
+	if err == nil {
+		err = out.Sync()
+	}
 	var size int64
 	if info, serr := out.Stat(); err == nil && serr == nil {
 		size = info.Size()
@@ -385,11 +428,22 @@ func compress(from, to string) (int64, error) {
 	if err == nil {
 		err = os.Rename(tmp, to)
 	}
+	if err == nil {
+		syncDir(filepath.Dir(to))
+	}
 	if err != nil {
 		_ = os.Remove(tmp)
 		return 0, err
 	}
 	return size, nil
+}
+
+// syncDir makes a rename in dir durable, where the system can.
+func syncDir(dir string) {
+	if d, err := os.Open(dir); err == nil {
+		_ = d.Sync()
+		_ = d.Close()
+	}
 }
 
 // Flush writes out every buffered line.
@@ -427,7 +481,9 @@ func (s *Store) Maintain() {
 			b.close()
 			_ = os.Remove(filepath.Join(b.dir, activeName))
 			_ = os.Remove(b.dir)
-			_ = os.Remove(filepath.Dir(b.dir)) // fails while the other source has lines
+			// These fail while something else of theirs has lines.
+			_ = os.Remove(filepath.Dir(b.dir))
+			_ = os.Remove(filepath.Dir(filepath.Dir(b.dir)))
 			delete(s.buckets, key)
 		}
 	}

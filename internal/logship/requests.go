@@ -15,7 +15,20 @@ func (s *Shipper) Search(ctx context.Context, req *agentv1.LogSearchRequest) (*a
 	if len(req.GetQuery()) > 200 {
 		return nil, errors.New("search for at most 200 characters")
 	}
-	q := logstore.Query{Workloads: req.GetWorkloads(), Text: req.GetQuery(), Source: req.GetSource(), Limit: int(req.GetLimit())}
+	select {
+	case s.searches <- struct{}{}:
+		defer func() { <-s.searches }()
+	default:
+		return nil, errors.New("the server is busy with other searches; try again in a moment")
+	}
+	// The caller stops waiting after its budget: so does the search, which
+	// otherwise runs until the agent stops.
+	if ms := req.GetBudgetMillis(); ms > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, time.Duration(ms)*time.Millisecond)
+		defer cancel()
+	}
+	q := logstore.Query{Owner: req.GetServiceId(), Text: req.GetQuery(), Source: req.GetSource(), Limit: int(req.GetLimit())}
 	if n := req.GetSinceNanos(); n > 0 {
 		q.Since = time.Unix(0, n)
 	}
@@ -29,10 +42,13 @@ func (s *Shipper) Search(ctx context.Context, req *agentv1.LogSearchRequest) (*a
 	if err != nil {
 		return nil, err
 	}
-	out := &agentv1.LogSearchReply{}
+	if res.Damaged > 0 {
+		s.Log.Warn("logs: files of stored lines could not be read", "files", res.Damaged, "service_id", req.GetServiceId())
+	}
+	out := &agentv1.LogSearchReply{Damaged: uint32(res.Damaged)}
 	for _, e := range res.Entries {
 		out.Entries = append(out.Entries, &agentv1.LogEntry{TimeNanos: e.Time.UnixNano(), Stream: e.Stream,
-			Workload: e.Workload, Container: e.Container, Line: e.Line})
+			Workload: e.Workload, Container: e.Container, Line: validUTF8(e.Line)})
 	}
 	if !res.MoreBefore.IsZero() {
 		out.MoreBeforeNanos = res.MoreBefore.UnixNano()

@@ -71,6 +71,7 @@ func TestLogsAgainstRealDocker(t *testing.T) {
 			// stderr, and a last one on the way out.
 			`trap 'echo goodbye-$V; exit 0' TERM
 echo hello-$V
+printf 'caf\\351\\n'
 head -c 40000 /dev/zero | tr '\0' x; echo
 echo "{\"level\":\"error\",\"version\":\"$V\"}" >&2
 mkdir -p /www && echo ok > /www/index.html
@@ -84,11 +85,12 @@ httpd -f -p 8080 -h /www & wait`}}
 		t.Fatal(err)
 	}
 	proxyDir := filepath.Join(dir, "proxy")
+	settings := &agentv1.LogSettings{Sources: []*agentv1.LogSource{{Workload: app, ServiceId: "svc_" + suffix}}}
 	shipper := &Shipper{
 		Docker: client, Store: store, Dir: filepath.Join(dir, "logs"),
 		Labels:        map[string]string{reconcile.LabelManaged: "true", reconcile.LabelNode: nodeID},
 		WorkloadLabel: reconcile.LabelWorkload,
-		Settings:      func() *agentv1.LogSettings { return nil },
+		Settings:      func() *agentv1.LogSettings { return settings },
 		Hosts:         func() map[string]string { return map[string]string{domain: app} },
 		AccessLog:     filepath.Join(proxyDir, reconcile.AccessLogFile),
 		Log:           log,
@@ -125,7 +127,7 @@ httpd -f -p 8080 -h /www & wait`}}
 
 	find := func(q logstore.Query) []logstore.Entry {
 		t.Helper()
-		q.Workloads = []string{app}
+		q.Owner = "svc_" + suffix
 		res, err := store.Search(ctx, q)
 		if err != nil {
 			t.Fatal(err)
@@ -146,7 +148,7 @@ httpd -f -p 8080 -h /www & wait`}}
 			time.Sleep(200 * time.Millisecond)
 		}
 	}
-	waitLines("the first container's output", logstore.Query{Source: logstore.SourceApp}, 3)
+	waitLines("the first container's output", logstore.Query{Source: logstore.SourceApp}, 4)
 
 	// A request with things that must not be written down.
 	hc := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{
@@ -216,6 +218,10 @@ httpd -f -p 8080 -h /www & wait`}}
 		if got := find(logstore.Query{Text: want}); len(got) != 1 {
 			t.Errorf("%q is stored %d times", want, len(got))
 		}
+	}
+	// Latin-1 is stored as valid UTF-8.
+	if got := find(logstore.Query{Text: "caf\uFFFD"}); len(got) != 2 {
+		t.Errorf("the Latin-1 line: %+v", got)
 	}
 	long := find(logstore.Query{Text: "xxxxxxxx"})
 	if len(long) == 0 || len(long[0].Line) != 40000 {

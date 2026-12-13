@@ -25,6 +25,9 @@ func TestCheckDrain(t *testing.T) {
 	}
 	for name, req := range map[string]DrainRequest{
 		"no URL":             {},
+		"metadata, plain":    {URL: "http://metadata.google.internal/computeMetadata/v1/"},
+		"metadata, dotted":   {URL: "https://Metadata.Google.Internal./x"},
+		"metadata's address": {URL: "http://169.254.169.254/latest/meta-data/"},
 		"not http":           {URL: "syslog://logs.example.com"},
 		"plain to the world": {URL: "http://logs.example.com"},
 		"format":             {URL: "https://a.example", Format: "xml"},
@@ -60,6 +63,13 @@ func TestMergeLogsLeavesNoHoles(t *testing.T) {
 		{Entries: []*agentv1.LogEntry{entry(20, "b20"), entry(40, "b40")}, MoreBeforeNanos: 20},
 		nil,
 	}, []string{"", "", "not connected"}, 10)
+	if len(got.Damaged) != 0 {
+		t.Errorf("damaged = %+v", got.Damaged)
+	}
+	if d := mergeLogs(nodes[:1], []*agentv1.LogSearchReply{{Damaged: 2}}, []string{""}, 10).Damaged; len(d) != 1 ||
+		d[0].Server != "alpha" || !strings.HasPrefix(d[0].Error, "2 files") {
+		t.Errorf("damaged = %+v", d)
+	}
 	var lines []string
 	for _, e := range got.Entries {
 		lines = append(lines, e.Server+":"+e.Line)
@@ -111,7 +121,11 @@ func TestSearchAsksTheNodesAndTheyLearnTheSettings(t *testing.T) {
 		t.Errorf("unavailable = %+v", got.Unavailable)
 	}
 	req := <-asked
-	if req.GetQuery() != "hel" || len(req.GetWorkloads()) != state.MaxReplicas || req.GetSinceNanos() == 0 || req.GetFields()[0].GetValue() != "error" {
+	web, err := cp.store.GetService(ctx, "default", "", "web")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if req.GetQuery() != "hel" || req.GetServiceId() != web.ID || req.GetBudgetMillis() == 0 || req.GetFields()[0].GetValue() != "error" {
 		t.Errorf("request = %v", req)
 	}
 	if _, err := cp.SearchLogs(ctx, "default", "", "web", LogSearchQuery{Source: "nope"}); !errors.Is(err, ErrInvalidArgument) {
@@ -145,7 +159,8 @@ func TestSearchAsksTheNodesAndTheyLearnTheSettings(t *testing.T) {
 		l.GetDrains()[0].GetUrl() != "https://logs.example.com/in/token" {
 		t.Errorf("logs = %v", l)
 	}
-	if len(l.GetSources()) != 1 || l.GetSources()[0].GetProject() != "default" || l.GetSources()[0].GetService() != "web" {
+	if len(l.GetSources()) != 1 || l.GetSources()[0].GetProject() != "default" || l.GetSources()[0].GetService() != "web" ||
+		l.GetSources()[0].GetServiceId() != web.ID {
 		t.Errorf("sources = %v", l.GetSources())
 	}
 	if err := cp.DeleteLogDrain(ctx, added.ID); err != nil {

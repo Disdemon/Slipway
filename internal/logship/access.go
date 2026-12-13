@@ -115,10 +115,13 @@ func (s *Shipper) takeAccess(line []byte) {
 	if s.Hosts != nil {
 		workload = s.Hosts()[host]
 	}
-	if workload == "" {
+	s.mu.Lock()
+	owner := s.owners[workload]
+	s.mu.Unlock()
+	if owner == "" {
 		return
 	}
-	s.take(logstore.Entry{Time: at, Stream: logstore.HTTP, Workload: workload, Line: stored})
+	s.take(logstore.Entry{Time: at, Stream: logstore.HTTP, Owner: owner, Workload: workload, Line: stored})
 	s.access.mu.Lock()
 	s.access.last = max(s.access.last, at.UnixNano())
 	s.access.mu.Unlock()

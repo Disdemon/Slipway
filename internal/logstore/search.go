@@ -18,7 +18,8 @@ import (
 
 // Query chooses the lines Search returns.
 type Query struct {
-	Workloads []string
+	// Owner is the service whose lines are searched.
+	Owner string
 	// Since and Until leave out lines before Since and at or after Until;
 	// zero leaves that end open.
 	Since, Until time.Time
@@ -39,6 +40,9 @@ type Result struct {
 	// MoreBefore is set when lines older than it were not all looked at:
 	// searching again with Until set to it goes on from there.
 	MoreBefore time.Time
+	// Damaged counts files that could not be read through; what could be
+	// read of them is in Entries.
+	Damaged int
 }
 
 // Limits on one search, so it answers well within the time slipd waits.
@@ -231,7 +235,7 @@ func (s *Store) Search(ctx context.Context, q Query) (Result, error) {
 	m := matcher{since: since, until: until, text: []byte(strings.ToLower(q.Text)), fields: q.Fields}
 	var found []Entry
 	var more int64
-	trimmed := false
+	trimmed, damaged := false, 0
 	deadline := time.Now().Add(searchBudget)
 	for i, c := range candidates {
 		if len(found) == limit && c.last < found[0].Time.UnixNano() {
@@ -246,11 +250,11 @@ func (s *Store) Search(ctx context.Context, q Query) (Result, error) {
 		}
 		matches, cut, err := m.scan(c, limit)
 		trimmed = trimmed || cut
+		if errors.Is(err, os.ErrNotExist) {
+			continue // deleted by the size limit since the search began
+		}
 		if err != nil {
-			if errors.Is(err, os.ErrNotExist) {
-				continue // deleted by the size limit since the search began
-			}
-			return Result{}, err
+			damaged++ // one bad file does not hide the others
 		}
 		found = append(found, matches...)
 		slices.SortStableFunc(found, func(a, b Entry) int { return a.Time.Compare(b.Time) })
@@ -271,37 +275,31 @@ func (s *Store) Search(ctx context.Context, q Query) (Result, error) {
 	if trimmed && len(found) > 0 {
 		more = max(more, found[0].Time.UnixNano())
 	}
-	res := Result{Entries: found}
+	res := Result{Entries: found, Damaged: damaged}
 	if more != 0 {
 		res.MoreBefore = time.Unix(0, more).UTC()
 	}
 	return res, nil
 }
 
-// candidates lists the segments of the workloads asked for, and the time
-// before which lines are past the retention.
+// candidates lists the segments of the owner asked for, and the time before
+// which lines are past the retention.
 func (s *Store) candidates(q Query) ([]candidate, int64) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var out []candidate
-	for _, w := range q.Workloads {
-		for _, source := range []string{SourceApp, SourceHTTP} {
-			if q.Source != "" && q.Source != source {
-				continue
-			}
-			b := s.buckets[bucketKey{w, source}]
-			if b == nil {
-				continue
-			}
-			s.flush(b)
-			for _, g := range b.sealed {
-				out = append(out, candidate{workload: w, first: g.first, last: g.last, path: g.path})
-			}
-			if b.size > 0 {
-				f, err := os.Open(filepath.Join(b.dir, activeName))
-				if err == nil {
-					out = append(out, candidate{workload: w, first: b.first, last: b.last, open: f, size: b.size})
-				}
+	for k, b := range s.buckets {
+		if k.owner != q.Owner || (q.Source != "" && q.Source != k.source) {
+			continue
+		}
+		s.flush(b)
+		for _, g := range b.sealed {
+			out = append(out, candidate{workload: k.workload, first: g.first, last: g.last, path: g.path})
+		}
+		if b.size > 0 {
+			f, err := os.Open(filepath.Join(b.dir, activeName))
+			if err == nil {
+				out = append(out, candidate{workload: k.workload, first: b.first, last: b.last, open: f, size: b.size})
 			}
 		}
 	}

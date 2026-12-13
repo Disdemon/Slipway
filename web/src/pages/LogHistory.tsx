@@ -108,6 +108,9 @@ export function LogHistory({ s }: { s: Service }) {
       {result?.unavailable?.map((u) => (
         <ErrorNote key={u.server}>Server {u.server} was not searched: {u.error}</ErrorNote>
       ))}
+      {result?.damaged?.map((d) => (
+        <ErrorNote key={d.server}>Server {d.server}: {d.error}</ErrorNote>
+      ))}
       {result && (
         <>
           {result.more_before && asked && (

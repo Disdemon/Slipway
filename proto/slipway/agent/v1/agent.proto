@@ -296,9 +296,9 @@ message ReplyRequest {
 // LogSearchRequest asks a node for stored lines of some of its workloads,
 // newest first up to limit.
 message LogSearchRequest {
-  // Workloads that may have run on the node; those with no stored logs are
-  // left out of the answer.
-  repeated string workloads = 1;
+  // The service whose lines to search: the ID, not the name, since two
+  // services of different projects can have workloads of one name (ADR-010).
+  string service_id = 1;
   // Only lines at or after since and before until, in Unix nanoseconds; 0
   // leaves that end open.
   int64 since_nanos = 2;
@@ -310,6 +310,8 @@ message LogSearchRequest {
   // "app", "http", or "" for both.
   string source = 6;
   uint32 limit = 7;
+  // The longest the node may spend searching.
+  uint32 budget_millis = 8;
 }
 
 // LogFieldFilter matches one field of a JSON line.
@@ -327,6 +329,8 @@ message LogSearchReply {
   // Set when the node did not look at everything older than the entries:
   // there may be more before this time, in Unix nanoseconds.
   int64 more_before_nanos = 2;
+  // Files of stored lines that could not be read through and were skipped.
+  uint32 damaged = 3;
 }
 
 message LogEntry {
@@ -522,6 +526,7 @@ message LogSource {
   string project = 2;
   string environment = 3;
   string service = 4;
+  string service_id = 5;
 }
 
 // LogDrain is an HTTP endpoint new log lines are posted to.

@@ -35,6 +35,8 @@ slip logs --all --since 15m web                   # output and requests together
 - `--grep` ignores case.
 - `--field` works on lines that are JSON objects. It takes `=`, `!=`, `>`, `>=`, `<`, `<=` and `~` (contains), and dots for nested fields (`user.id=42`). Give it several times to require all of them.
 - A search returns the newest 200 matches (`--lines`, up to 1000) and says how to get older ones.
+- You can run 2 searches at once, and 30 a minute after a burst of 10. A server runs 4 at a time and names itself as not searched when it is busy. After 10 seconds it answers with what it has, and you can get older matches from there.
+- What is not UTF-8 text is stored with `\uFFFD` in its place.
 - A search asks every server the service may have run on. It names the ones it could not reach: their lines are searchable again when they reconnect, and are lost if the server is deleted.
 - To search only the running container's recent output instead, give `--search-lines N` with `--grep`.
 
@@ -44,7 +46,7 @@ The edge proxy records each request to a service's domains: time, method, host, 
 
 ## How long logs are kept
 
-By default, 7 days and at most 1 GB on each server, whichever is reached first. When space runs out, the service that writes the most loses its oldest lines first. On a disk 95% full, stored logs are cut to 100 MB.
+By default, 7 days and at most 1 GB on each server, whichever is reached first. When space runs out, the service that writes the most loses its oldest lines first. When the disk they are on is 95% full, stored logs are cut to 100 MB.
 
 ```sh
 slip log-settings                                   # the limits, and what each server holds
@@ -78,7 +80,8 @@ Each request is a `POST` of up to 500 lines, as NDJSON (one object a line) or, w
 - Any 2xx answer counts as received. A failed request is retried. One refused with a 4xx (other than 408 and 429) is dropped after three tries.
 - Up to 8 MB of lines wait in memory for an endpoint that is down; after that the oldest are dropped. They are still in the stored logs.
 - A drain gets lines written after it was added.
-- Use `https`. Plain `http` is only accepted for loopback and private addresses.
+- Use `https`. Plain `http` is only accepted for loopback and private addresses, and cloud metadata names are refused.
+- `slip drains test` shows each server's status code or connection error, not what the endpoint answered.
 - You can have up to 10 drains. Admins manage them, under **Settings** in the dashboard.
 
 ## Metrics

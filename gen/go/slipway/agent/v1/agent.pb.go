@@ -2076,9 +2076,9 @@ func (*ReplyRequest_Search) isReplyRequest_Reply() {}
 // newest first up to limit.
 type LogSearchRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Workloads that may have run on the node; those with no stored logs are
-	// left out of the answer.
-	Workloads []string `protobuf:"bytes,1,rep,name=workloads,proto3" json:"workloads,omitempty"`
+	// The service whose lines to search: the ID, not the name, since two
+	// services of different projects can have workloads of one name (ADR-010).
+	ServiceId string `protobuf:"bytes,1,opt,name=service_id,json=serviceId,proto3" json:"service_id,omitempty"`
 	// Only lines at or after since and before until, in Unix nanoseconds; 0
 	// leaves that end open.
 	SinceNanos int64 `protobuf:"varint,2,opt,name=since_nanos,json=sinceNanos,proto3" json:"since_nanos,omitempty"`
@@ -2088,8 +2088,10 @@ type LogSearchRequest struct {
 	// Only lines that are JSON objects whose fields all match.
 	Fields []*LogFieldFilter `protobuf:"bytes,5,rep,name=fields,proto3" json:"fields,omitempty"`
 	// "app", "http", or "" for both.
-	Source        string `protobuf:"bytes,6,opt,name=source,proto3" json:"source,omitempty"`
-	Limit         uint32 `protobuf:"varint,7,opt,name=limit,proto3" json:"limit,omitempty"`
+	Source string `protobuf:"bytes,6,opt,name=source,proto3" json:"source,omitempty"`
+	Limit  uint32 `protobuf:"varint,7,opt,name=limit,proto3" json:"limit,omitempty"`
+	// The longest the node may spend searching.
+	BudgetMillis  uint32 `protobuf:"varint,8,opt,name=budget_millis,json=budgetMillis,proto3" json:"budget_millis,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2124,11 +2126,11 @@ func (*LogSearchRequest) Descriptor() ([]byte, []int) {
 	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{25}
 }
 
-func (x *LogSearchRequest) GetWorkloads() []string {
+func (x *LogSearchRequest) GetServiceId() string {
 	if x != nil {
-		return x.Workloads
+		return x.ServiceId
 	}
-	return nil
+	return ""
 }
 
 func (x *LogSearchRequest) GetSinceNanos() int64 {
@@ -2169,6 +2171,13 @@ func (x *LogSearchRequest) GetSource() string {
 func (x *LogSearchRequest) GetLimit() uint32 {
 	if x != nil {
 		return x.Limit
+	}
+	return 0
+}
+
+func (x *LogSearchRequest) GetBudgetMillis() uint32 {
+	if x != nil {
+		return x.BudgetMillis
 	}
 	return 0
 }
@@ -2243,8 +2252,10 @@ type LogSearchReply struct {
 	// Set when the node did not look at everything older than the entries:
 	// there may be more before this time, in Unix nanoseconds.
 	MoreBeforeNanos int64 `protobuf:"varint,2,opt,name=more_before_nanos,json=moreBeforeNanos,proto3" json:"more_before_nanos,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Files of stored lines that could not be read through and were skipped.
+	Damaged       uint32 `protobuf:"varint,3,opt,name=damaged,proto3" json:"damaged,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *LogSearchReply) Reset() {
@@ -2287,6 +2298,13 @@ func (x *LogSearchReply) GetEntries() []*LogEntry {
 func (x *LogSearchReply) GetMoreBeforeNanos() int64 {
 	if x != nil {
 		return x.MoreBeforeNanos
+	}
+	return 0
+}
+
+func (x *LogSearchReply) GetDamaged() uint32 {
+	if x != nil {
+		return x.Damaged
 	}
 	return 0
 }
@@ -3604,6 +3622,7 @@ type LogSource struct {
 	Project       string                 `protobuf:"bytes,2,opt,name=project,proto3" json:"project,omitempty"`
 	Environment   string                 `protobuf:"bytes,3,opt,name=environment,proto3" json:"environment,omitempty"`
 	Service       string                 `protobuf:"bytes,4,opt,name=service,proto3" json:"service,omitempty"`
+	ServiceId     string                 `protobuf:"bytes,5,opt,name=service_id,json=serviceId,proto3" json:"service_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3662,6 +3681,13 @@ func (x *LogSource) GetEnvironment() string {
 func (x *LogSource) GetService() string {
 	if x != nil {
 		return x.Service
+	}
+	return ""
+}
+
+func (x *LogSource) GetServiceId() string {
+	if x != nil {
+		return x.ServiceId
 	}
 	return ""
 }
@@ -6525,9 +6551,10 @@ const file_slipway_agent_v1_agent_proto_rawDesc = "" +
 	"\aupgrade\x18\x05 \x01(\v2#.slipway.agent.v1.UpgradeAgentReplyH\x00R\aupgrade\x129\n" +
 	"\x05shell\x18\x06 \x01(\v2!.slipway.agent.v1.StartShellReplyH\x00R\x05shell\x12:\n" +
 	"\x06search\x18\a \x01(\v2 .slipway.agent.v1.LogSearchReplyH\x00R\x06searchB\a\n" +
-	"\x05reply\"\xf0\x01\n" +
-	"\x10LogSearchRequest\x12\x1c\n" +
-	"\tworkloads\x18\x01 \x03(\tR\tworkloads\x12\x1f\n" +
+	"\x05reply\"\x96\x02\n" +
+	"\x10LogSearchRequest\x12\x1d\n" +
+	"\n" +
+	"service_id\x18\x01 \x01(\tR\tserviceId\x12\x1f\n" +
 	"\vsince_nanos\x18\x02 \x01(\x03R\n" +
 	"sinceNanos\x12\x1f\n" +
 	"\vuntil_nanos\x18\x03 \x01(\x03R\n" +
@@ -6535,14 +6562,16 @@ const file_slipway_agent_v1_agent_proto_rawDesc = "" +
 	"\x05query\x18\x04 \x01(\tR\x05query\x128\n" +
 	"\x06fields\x18\x05 \x03(\v2 .slipway.agent.v1.LogFieldFilterR\x06fields\x12\x16\n" +
 	"\x06source\x18\x06 \x01(\tR\x06source\x12\x14\n" +
-	"\x05limit\x18\a \x01(\rR\x05limit\"L\n" +
+	"\x05limit\x18\a \x01(\rR\x05limit\x12#\n" +
+	"\rbudget_millis\x18\b \x01(\rR\fbudgetMillis\"L\n" +
 	"\x0eLogFieldFilter\x12\x14\n" +
 	"\x05field\x18\x01 \x01(\tR\x05field\x12\x0e\n" +
 	"\x02op\x18\x02 \x01(\tR\x02op\x12\x14\n" +
-	"\x05value\x18\x03 \x01(\tR\x05value\"r\n" +
+	"\x05value\x18\x03 \x01(\tR\x05value\"\x8c\x01\n" +
 	"\x0eLogSearchReply\x124\n" +
 	"\aentries\x18\x01 \x03(\v2\x1a.slipway.agent.v1.LogEntryR\aentries\x12*\n" +
-	"\x11more_before_nanos\x18\x02 \x01(\x03R\x0fmoreBeforeNanos\"\x8f\x01\n" +
+	"\x11more_before_nanos\x18\x02 \x01(\x03R\x0fmoreBeforeNanos\x12\x18\n" +
+	"\adamaged\x18\x03 \x01(\rR\adamaged\"\x8f\x01\n" +
 	"\bLogEntry\x12\x1d\n" +
 	"\n" +
 	"time_nanos\x18\x01 \x01(\x03R\ttimeNanos\x12\x16\n" +
@@ -6642,12 +6671,14 @@ const file_slipway_agent_v1_agent_proto_rawDesc = "" +
 	"\vserver_name\x18\x04 \x01(\tR\n" +
 	"serverName\x125\n" +
 	"\asources\x18\x05 \x03(\v2\x1b.slipway.agent.v1.LogSourceR\asources\x122\n" +
-	"\x06drains\x18\x06 \x03(\v2\x1a.slipway.agent.v1.LogDrainR\x06drains\"}\n" +
+	"\x06drains\x18\x06 \x03(\v2\x1a.slipway.agent.v1.LogDrainR\x06drains\"\x9c\x01\n" +
 	"\tLogSource\x12\x1a\n" +
 	"\bworkload\x18\x01 \x01(\tR\bworkload\x12\x18\n" +
 	"\aproject\x18\x02 \x01(\tR\aproject\x12 \n" +
 	"\venvironment\x18\x03 \x01(\tR\venvironment\x12\x18\n" +
-	"\aservice\x18\x04 \x01(\tR\aservice\"\x85\x02\n" +
+	"\aservice\x18\x04 \x01(\tR\aservice\x12\x1d\n" +
+	"\n" +
+	"service_id\x18\x05 \x01(\tR\tserviceId\"\x85\x02\n" +
 	"\bLogDrain\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x10\n" +
 	"\x03url\x18\x02 \x01(\tR\x03url\x12A\n" +

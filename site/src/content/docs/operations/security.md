@@ -46,7 +46,7 @@ Every change, sign-in, secret reveal and automatic action is recorded, with secr
 
 ## Logs
 
-Each server stores its containers' output and the requests to its services' domains. Request logs leave out query strings, headers and cookies, and can be switched off. A log drain's URL and headers are secrets like any other, and only Admins can add one. What an app prints is stored and drained as it is, secrets included. See [Logs](/guides/logs-metrics-alerts/).
+Each server stores its containers' output and the requests to its services' domains. Request logs leave out query strings, headers and cookies, and can be switched off. A log drain's URL and headers are secrets like any other, and only Admins can add one. A drain can point inside a server's private network, and testing it shows whether an address there answers. What an app prints is stored and drained as it is, secrets included. See [Logs](/guides/logs-metrics-alerts/).
 
 ## Isolation between projects
 

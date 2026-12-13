@@ -3,7 +3,9 @@ package api
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -59,6 +61,25 @@ func TestSearchLogsReadsTheQuery(t *testing.T) {
 		if w := serve(t, f, "GET", path+bad, ""); w.Code != http.StatusBadRequest {
 			t.Errorf("%s: %d %s", bad, w.Code, w.Body)
 		}
+	}
+}
+
+func TestLogSearchesAreRateLimited(t *testing.T) {
+	h := NewHandler(&fakeControlPlane{}, Options{Auth: newFakeAuth(), Log: slog.New(slog.DiscardHandler)})
+	get := func() *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		req := httptest.NewRequest("GET", "/api/v1/projects/shop/services/web/logs/search", nil)
+		req.Header.Set("Authorization", "Bearer "+testToken)
+		h.ServeHTTP(w, req)
+		return w
+	}
+	for range searchBurst {
+		if w := get(); w.Code != http.StatusOK {
+			t.Fatal(w.Code, w.Body)
+		}
+	}
+	if w := get(); w.Code != http.StatusTooManyRequests || w.Header().Get("Retry-After") == "" {
+		t.Errorf("after %d searches: %d %s", searchBurst, w.Code, w.Body)
 	}
 }
 

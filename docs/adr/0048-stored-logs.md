@@ -20,12 +20,20 @@ logs and no way to send logs to another tool. The user chose:
 ### Storage on each server
 
 The agent follows each of its workload containers and appends every line to
-a store in its data directory (`internal/logstore`), one folder a workload.
+a store in its data directory (`internal/logstore`), one folder a service and
+workload.
 Lines go into an open file that is gzipped when it reaches 2 MB or is an hour
 old. The oldest files are deleted when they pass the retention, or when the
 store passes its size limit, starting with whatever writes the most, so one
-noisy service shortens its own history first. On a disk 95% full the store
-holds itself to 100 MB.
+noisy service shortens its own history first. When the disk holding the store
+is 95% full it holds itself to 100 MB. A sealed file is synced before it
+replaces the open one; a file that still turns out unreadable is skipped by a
+search, which says so, and keeps what it could read.
+
+Lines are kept under the service's ID, not its workload name: two services of
+different projects can have had one workload name (ADR-010), and a search of
+one must not show the other's. What is not UTF-8, such as Latin-1 text, is
+replaced as it is read, since lines travel as protobuf strings.
 
 A line outlives its container: before the agent removes a container, in a
 deploy, a scale-down, a delete or a failed rollout, it reads what is left of
@@ -35,7 +43,11 @@ from there after a restart. Of a container that was running before the agent
 first looked, it reads the last 10,000 lines.
 
 A search goes to every connected server, since a service may have run on any
-of them, and slipd merges the answers. It filters by time, by text ignoring
+of them, and slipd merges the answers. Viewers may search and each search
+decompresses files on servers that have apps to run, so it is bounded: a
+server runs 4 at once and refuses more, a member 2 at once and 30 a minute
+after a burst of 10, and a server is told to stop after 10 seconds and answer
+with what it has. It filters by time, by text ignoring
 case, and, for lines that are JSON objects, by field (`level=error`,
 `status>=500`). Where one server could not look as far back as the others,
 the result stops at that time and says so, so that paging back leaves no
@@ -67,7 +79,9 @@ tries. Redirects are not followed.
 
 The URL and header values are sealed in the database like other secrets, and
 the API and dashboard show only the host and the headers' names. Plain HTTP
-is accepted only for loopback and private addresses.
+is accepted only for loopback and private addresses, and clouds' metadata
+names are refused. A failed delivery or test reports the status and the
+connection error, never what the endpoint answered.
 
 ## Consequences
 

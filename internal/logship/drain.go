@@ -109,15 +109,15 @@ func Post(ctx context.Context, client *http.Client, userAgent string, d *agentv1
 		if errors.As(err, &ue) {
 			err = ue.Err
 		}
-		return fmt.Errorf("%s: %w", req.URL.Host, err)
+		return errors.New(validUTF8(req.URL.Host + ": " + err.Error()))
 	}
 	defer resp.Body.Close()
-	text, _ := io.ReadAll(io.LimitReader(resp.Body, 200))
+	// Read so the connection can be used again. Neither the body nor the
+	// endpoint's own words go into the error: a test-send must not be a way
+	// to read what answers inside the server's network.
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4<<10))
 	if resp.StatusCode/100 != 2 {
-		msg := req.URL.Host + " answered " + resp.Status
-		if t := strings.Join(strings.Fields(string(text)), " "); t != "" {
-			msg += ": " + strings.ToValidUTF8(t, "")
-		}
+		msg := fmt.Sprintf("%s answered %d %s", req.URL.Host, resp.StatusCode, http.StatusText(resp.StatusCode))
 		return &statusError{code: resp.StatusCode, text: msg}
 	}
 	return nil
@@ -136,7 +136,7 @@ type drains struct {
 	wg       sync.WaitGroup
 	list     map[string]*drain
 	server   string
-	sources  map[string]*agentv1.LogSource // by workload, gone ones included
+	sources  map[string]*agentv1.LogSource // by service ID, gone ones included
 	settings *agentv1.LogSettings
 }
 
@@ -175,7 +175,7 @@ func (ds *drains) configure(l *agentv1.LogSettings) {
 	}
 	// A removed service's last lines still arrive: remember what it was.
 	for _, s := range l.GetSources() {
-		ds.sources[s.GetWorkload()] = s
+		ds.sources[s.GetServiceId()] = s
 	}
 	if ds.list == nil {
 		ds.list = map[string]*drain{}
@@ -214,7 +214,7 @@ func (ds *drains) offer(e logstore.Entry) {
 	if len(ds.list) == 0 {
 		return
 	}
-	src := ds.sources[e.Workload]
+	src := ds.sources[e.Owner]
 	var record Record
 	made := false
 	for _, d := range ds.list {
