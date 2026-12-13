@@ -35,11 +35,18 @@ function Frame({ title, subtitle, children }: { title: string; subtitle: ReactNo
 
 export function Mark() {
   return (
-    <span className="grid size-7 place-items-center rounded-lg bg-gradient-to-br from-[#14b8a6] to-[#0f766e] shadow-[0_0_16px] shadow-accent/30" aria-hidden>
-      <svg viewBox="0 0 24 24" className="size-4 text-white">
-        <path d="M3 17h18M5 13l7-8 7 8M8 21h8" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
-    </span>
+    // The Bow wave mark (site/public/favicon.svg).
+    <svg viewBox="0 0 64 64" className="size-7 shrink-0 drop-shadow-[0_0_10px_rgb(45_212_191/0.3)]" aria-hidden>
+      <defs>
+        <linearGradient id="slipway-mark" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#2dd4bf" />
+          <stop offset="1" stopColor="#0f766e" />
+        </linearGradient>
+      </defs>
+      <rect width="64" height="64" rx="15" fill="url(#slipway-mark)" />
+      <path d="M10 44C27 45 42 36 53 12c3 25-10 38-33 39z" fill="#fff" />
+      <path d="M10 53.5h20M16 58.5h12" stroke="#fff" strokeWidth="3" strokeLinecap="round" opacity=".75" />
+    </svg>
   )
 }
 
