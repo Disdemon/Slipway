@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Docs
+    url: https://disdemon.github.io/Slipway/
+    about: Install, guides, the CLI reference and the architecture decisions.
+  - name: Report a security vulnerability
+    url: https://github.com/Disdemon/Slipway/security/advisories/new
+    about: Report privately, so it can be fixed before it's public.
