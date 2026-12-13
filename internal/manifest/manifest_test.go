@@ -243,3 +243,43 @@ func TestQuote(t *testing.T) {
 		t.Errorf("round trip = %q, want %q", got, s)
 	}
 }
+
+func TestBuildVariablesInTheFile(t *testing.T) {
+	f, err := Load([]byte(`
+[services.web]
+git = { repository = "https://github.com/acme/web" }
+secrets = ["NPM_TOKEN"]
+build_env = ["PUBLIC_URL"]
+build_only = ["NPM_TOKEN"]
+
+[services.web.env]
+PUBLIC_URL = "https://example.com"
+
+[services.api]
+build = "."
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	plans, _ := Translate(f, compose.Source{Repository: "https://github.com/acme/web.git", Branch: "main"}, nil)
+	want := map[string]state.BuildScope{"PUBLIC_URL": state.ScopeBuild, "NPM_TOKEN": state.ScopeBuildOnly}
+	if !maps.Equal(plans[1].BuildVars, want) || plans[0].BuildVars != nil {
+		t.Fatalf("build vars %v and %v", plans[1].BuildVars, plans[0].BuildVars)
+	}
+	web := state.Service{Name: "web", Spec: plans[1].Spec, Git: plans[1].Git, BuildVars: plans[1].BuildVars, SecretKeys: []string{"NPM_TOKEN"}}
+	out := string(Export("shop", "", []state.Service{web}))
+	for _, line := range []string{`build_env = ["PUBLIC_URL"]`, `build_only = ["NPM_TOKEN"]`} {
+		if !strings.Contains(out, line) {
+			t.Errorf("export lacks %s:\n%s", line, out)
+		}
+	}
+	for _, bad := range []string{
+		"[services.a]\nimage = \"nginx\"\nbuild_env = [\"A\"]",
+		"[services.a]\nbuild = \".\"\nbuild_env = [\"A\"]\nbuild_only = [\"A\"]",
+		"[services.a]\nbuild = \".\"\nbuild_only = [\"A-B\"]",
+	} {
+		if _, err := Load([]byte(bad)); err == nil {
+			t.Errorf("accepted:\n%s", bad)
+		}
+	}
+}

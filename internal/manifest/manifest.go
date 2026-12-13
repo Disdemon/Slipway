@@ -52,6 +52,11 @@ type Service struct {
 	// Secrets names the secrets the service needs. Their values are set
 	// with slip env set --secret, never in the file.
 	Secrets []string `toml:"secrets"`
+	// BuildEnv names the variables and secrets the build gets as well as
+	// the container, and BuildOnly those only the build gets. With either,
+	// they are all the build gets.
+	BuildEnv  []string `toml:"build_env"`
+	BuildOnly []string `toml:"build_only"`
 	// Domains are host or host:port.
 	Domains []string `toml:"domains"`
 	// Proxied names the domains whose DNS records, when Slipway manages
@@ -172,6 +177,19 @@ func Load(content []byte) (*File, error) {
 		for _, k := range s.Secrets {
 			if _, ok := s.Env[k]; ok {
 				bad(label, "%s is both a variable and a secret", k)
+			}
+		}
+		if s.Image != "" && len(s.BuildEnv)+len(s.BuildOnly) > 0 {
+			bad(label, "build_env and build_only are for services that are built, not ones that run an image")
+		}
+		for _, k := range slices.Concat(s.BuildEnv, s.BuildOnly) {
+			if err := state.ValidBuildName(k); err != nil {
+				bad(label, "%v", err)
+			}
+		}
+		for _, k := range s.BuildOnly {
+			if slices.Contains(s.BuildEnv, k) {
+				bad(label, "%s is in both build_env and build_only", k)
 			}
 		}
 		if _, err := domains(s.Domains, s.Proxied); err != nil {

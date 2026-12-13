@@ -104,6 +104,9 @@ type Service struct {
 	GitTokenSet bool `json:"git_token_set,omitempty"`
 	// Build is the service's latest build.
 	Build BuildSummary `json:"build"`
+	// BuildVars names the variables and secrets the service's builds get.
+	// See docs/adr/0049-build-variables.md.
+	BuildVars map[string]BuildScope `json:"build_vars,omitempty"`
 	// Preview is true for a service of a preview environment, whose
 	// volumes are thrown away with it.
 	Preview bool `json:"preview,omitempty"`
@@ -155,6 +158,7 @@ func (s Service) Workload() workload.Spec {
 	if s.Resolved != nil {
 		w.Env = maps.Clone(s.Resolved)
 	}
+	w.Env = RuntimeEnv(w.Env, s.BuildVars)
 	w.Volumes = nil
 	prefix := environmentPrefix(s.Project, s.Environment)
 	for _, v := range s.Spec.Volumes {
@@ -188,10 +192,25 @@ func ValidProjectName(name string) bool { return projectNameRe.MatchString(name)
 // at most 32 characters, so project-service fits in 63.
 func ValidServiceName(name string) bool { return serviceNameRe.MatchString(name) }
 
+// NotRebuilt is a service a change left running an image built with its old
+// variables.
+type NotRebuilt struct {
+	Service Service
+	// Commit is what its image was built from, when known.
+	Commit string
+	Reason string
+}
+
 // Change lists the nodes whose desired state a store operation changed, so
 // the caller can tell them.
 type Change struct {
 	Nodes []string
+	// Rebuilt are the services the change queued a build for, because it
+	// changed what their builds get.
+	Rebuilt []Service
+	// NotRebuilt are services whose builds would now get different
+	// variables, which the change did not build again.
+	NotRebuilt []NotRebuilt
 }
 
 // Store holds the control plane's state.
@@ -472,6 +491,9 @@ type Store interface {
 	// of an active build of a service on the node; ErrNotFound if there is
 	// no such build.
 	BuildToken(ctx context.Context, nodeID, workloadName string, number int) (token, repository string, err error)
+	// BuildValues returns the variables of a build on the node that is queued
+	// or running; ErrNotFound if it has no such build.
+	BuildValues(ctx context.Context, nodeID, workloadName string, number int) (BuildValues, error)
 	// BuildUpload returns the digest of the uploaded source a build on the
 	// node, queued or running, builds; ErrNotFound if there is no such
 	// build or it is built from git.

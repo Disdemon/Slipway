@@ -592,6 +592,10 @@ type PutServiceRequest struct {
 	// Database makes the service a database Slipway runs; see
 	// docs/adr/0012-databases.md.
 	Database *state.Database `json:"database,omitempty"`
+	// BuildVars names the variables and secrets the builds get, each
+	// "build" or "build-only"; leaving it out keeps them. See
+	// docs/adr/0049-build-variables.md.
+	BuildVars map[string]state.BuildScope `json:"build_vars,omitempty"`
 }
 
 func (s *server) putService(w http.ResponseWriter, r *http.Request) {
@@ -608,7 +612,8 @@ func (s *server) putService(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	svc, err := s.cp.PutService(r.Context(), r.PathValue("project"), environment(r), req.Spec,
-		state.ServiceOptions{PinnedNode: req.PinnedNode, Domains: req.Domains, Git: req.Git, GitToken: req.GitToken, Database: req.Database})
+		state.ServiceOptions{PinnedNode: req.PinnedNode, Domains: req.Domains, Git: req.Git, GitToken: req.GitToken, Database: req.Database,
+			BuildVars: req.BuildVars})
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -628,10 +633,12 @@ func (s *server) getService(w http.ResponseWriter, r *http.Request) {
 // SetEnvRequest is the body of PUT .../services/{name}/env. Env replaces
 // the service's variables; leaving it out keeps them. Secrets sets the
 // secrets named, removing those set to null, and keeps the rest; their
-// values are never returned.
+// values are never returned. Build sets which of the variables named the
+// builds get: "runtime", "build" or "build-only"; the others keep theirs.
 type SetEnvRequest struct {
 	Env     map[string]string  `json:"env,omitempty"`
 	Secrets map[string]*string `json:"secrets,omitempty"`
+	Build   map[string]string  `json:"build,omitempty"`
 }
 
 func (s *server) setEnv(w http.ResponseWriter, r *http.Request) {
@@ -639,12 +646,24 @@ func (s *server) setEnv(w http.ResponseWriter, r *http.Request) {
 	if !decodeStrict(w, r, &req, 1<<20) {
 		return
 	}
-	if req.Env == nil && len(req.Secrets) == 0 {
-		writeError(w, http.StatusBadRequest, "give env, secrets or both")
+	if req.Env == nil && len(req.Secrets) == 0 && len(req.Build) == 0 {
+		writeError(w, http.StatusBadRequest, "give env, secrets or build")
 		return
 	}
+	var scopes map[string]state.BuildScope
+	for name, v := range req.Build {
+		scope, err := state.ParseBuildScope(v)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, name+": "+err.Error())
+			return
+		}
+		if scopes == nil {
+			scopes = map[string]state.BuildScope{}
+		}
+		scopes[name] = scope
+	}
 	svc, err := s.cp.SetEnv(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"),
-		state.EnvChange{Env: req.Env, Secrets: req.Secrets})
+		state.EnvChange{Env: req.Env, Secrets: req.Secrets, Scopes: scopes})
 	if err != nil {
 		s.fail(w, err)
 		return

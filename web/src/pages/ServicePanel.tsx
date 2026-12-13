@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { api, PRODUCTION, type Build, type Deploy, type EnvChange, type GitSource, type Node, type ReplicaStatus, type Service } from '../api'
+import { api, PRODUCTION, type Build, type BuildScope, type Deploy, type EnvChange, type GitSource, type Node, type ReplicaStatus, type Service } from '../api'
 import { kindOf, plural, privateHost } from '../cluster'
 import { diagnose, sourceOf } from '../diagnose'
 import { CronTab } from './Cron'
@@ -151,7 +151,8 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
         )}
         {tab === 'variables' && !deploy && <ReadOnlyVariables s={s} />}
         {tab === 'variables' && deploy && (
-          <Variables key={`${s.deploy.number}:${(s.secret_keys ?? []).join(',')}`} service={s} siblings={siblings}
+          // A change only builds get makes no deploy, so build_vars is part of the key.
+          <Variables key={`${s.deploy.number}:${(s.secret_keys ?? []).join(',')}:${JSON.stringify(s.build_vars ?? {})}`} service={s} siblings={siblings}
             onSave={async (change) => {
               await api.setEnv(project, env, name, change)
               res.reload()
@@ -396,13 +397,19 @@ type VarRow = {
   removed: boolean
   // orig is set for a row the service had when the panel opened.
   orig: boolean
+  // scope is unset on a new row, which keeps what its name already has.
+  scope?: BuildScope
 }
+
+const scopeLabels: Record<BuildScope, string> = { runtime: 'Runtime', build: 'Build + runtime', 'build-only': 'Build only' }
+
+const scopeOf = (s: Service, key: string): BuildScope => s.build_vars?.[key] ?? 'runtime'
 
 function initialRows(s: Service): VarRow[] {
   let id = 0
   const plain = Object.entries(s.spec.env ?? {}).sort(([a], [b]) => a.localeCompare(b))
-    .map(([key, value]) => ({ id: id++, key, value, secret: false, stored: false, replace: false, removed: false, orig: true }))
-  const secrets = (s.secret_keys ?? []).map((key) => ({ id: id++, key, value: '', secret: true, stored: true, replace: false, removed: false, orig: true }))
+    .map(([key, value]) => ({ id: id++, key, value, secret: false, stored: false, replace: false, removed: false, orig: true, scope: scopeOf(s, key) }))
+  const secrets = (s.secret_keys ?? []).map((key) => ({ id: id++, key, value: '', secret: true, stored: true, replace: false, removed: false, orig: true, scope: scopeOf(s, key) }))
   return [...plain, ...secrets]
 }
 
@@ -419,15 +426,20 @@ function ReadOnlyVariables({ s }: { s: Service }) {
       ) : (
         <dl className="divide-y divide-line rounded-xl border border-line font-mono text-xs">
           {env.map(([k, v]) => (
-            <div key={k} className="grid grid-cols-[minmax(8rem,14rem)_1fr] gap-3 px-4 py-2"><dt className="text-zinc-300">{k}</dt><dd className="break-all text-zinc-400">{v}</dd></div>
+            <div key={k} className="grid grid-cols-[minmax(8rem,14rem)_1fr] gap-3 px-4 py-2"><dt className="text-zinc-300">{k}<ScopeNote scope={scopeOf(s, k)} /></dt><dd className="break-all text-zinc-400">{v}</dd></div>
           ))}
           {secrets.map((k) => (
-            <div key={k} className="grid grid-cols-[minmax(8rem,14rem)_1fr] gap-3 px-4 py-2"><dt className="text-zinc-300">{k}</dt><dd className="text-zinc-600">secret</dd></div>
+            <div key={k} className="grid grid-cols-[minmax(8rem,14rem)_1fr] gap-3 px-4 py-2"><dt className="text-zinc-300">{k}<ScopeNote scope={scopeOf(s, k)} /></dt><dd className="text-zinc-600">secret</dd></div>
           ))}
         </dl>
       )}
     </div>
   )
+}
+
+function ScopeNote({ scope }: { scope: BuildScope }) {
+  if (scope === 'runtime') return null
+  return <span className="ml-2 font-sans text-[11px] text-zinc-500">{scopeLabels[scope]}</span>
 }
 
 function Variables({ service: s, siblings, onSave }: { service: Service; siblings: Service[]; onSave: (c: EnvChange) => Promise<void> }) {
@@ -446,7 +458,7 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
     setRows((rs) => [...rs, { id: nextId.current++, key: '', value: '', secret, stored: false, replace: false, removed: false, orig: false }])
   }
 
-  const { change, count, problem } = useMemo(() => {
+  const { change, count, problem, rebuilds } = useMemo(() => {
     const env: Record<string, string> = {}
     const secrets: Record<string, string | null> = {}
     let problem = ''
@@ -469,13 +481,31 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
     }
     const before = s.spec.env ?? {}
     const envChanged = Object.keys(env).length !== Object.keys(before).length || Object.entries(env).some(([k, v]) => before[k] !== v)
-    const count = Object.keys(secrets).length +
-      Object.keys(env).filter((k) => before[k] !== env[k]).length + Object.keys(before).filter((k) => !(k in env)).length
+    const build: Record<string, BuildScope> = {}
+    for (const r of live) {
+      const k = r.key.trim()
+      if (r.scope === undefined || r.scope === scopeOf(s, k)) continue
+      build[k] = r.scope
+      if (!problem && r.scope !== 'runtime' && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(k)) problem = `${k}: a build variable's name is letters, digits and underscores.`
+    }
+    const changed = new Set([
+      ...Object.keys(secrets),
+      ...Object.keys(env).filter((k) => before[k] !== env[k]),
+      ...Object.keys(before).filter((k) => !(k in env)),
+      ...Object.keys(build),
+    ])
     const change: EnvChange = {}
     if (envChanged) change.env = env
     if (Object.keys(secrets).length) change.secrets = secrets
-    return { change, count, problem }
-  }, [rows, s.spec.env])
+    if (Object.keys(build).length) change.build = build
+    const rebuilds = !!s.git && [...changed].some((k) => scopeOf(s, k) !== 'runtime' || (build[k] ?? 'runtime') !== 'runtime')
+    return { change, count: changed.size, problem, rebuilds }
+  }, [rows, s])
+  // Slipway's own rollback of a failed deploy does not hold builds back.
+  const rolledBack = !!s.git && !!s.deploy.rollback_of && !s.deploy.automatic
+  // Names marked for the build that this environment gives no value, as in
+  // a copy, which gets no secrets.
+  const unset = Object.keys(s.build_vars ?? {}).filter((k) => !rows.some((r) => !r.removed && r.key.trim() === k)).sort()
 
   const applyRaw = (text: string) => {
     const plain: VarRow[] = []
@@ -486,7 +516,8 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
       const key = (i < 0 ? t : t.slice(0, i)).trim()
       let value = i < 0 ? '' : t.slice(i + 1).trim()
       if (/^(["']).*\1$/.test(value)) value = value.slice(1, -1)
-      plain.push({ id: nextId.current++, key, value, secret: false, stored: false, replace: false, removed: false, orig: false })
+      const scope = rows.find((r) => r.key.trim() === key)?.scope
+      plain.push({ id: nextId.current++, key, value, secret: false, stored: false, replace: false, removed: false, orig: false, scope })
     }
     setRows((rs) => [...plain, ...rs.filter((r) => r.secret)])
     setRaw(null)
@@ -559,7 +590,14 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
                     ) : (
                       <span className="flex-1 px-2 font-mono text-xs tracking-widest text-zinc-500">••••••••</span>
                     )}
-                    <span className="flex shrink-0 items-center gap-0.5 opacity-60 group-hover:opacity-100">
+                    {(s.git || scopeOf(s, r.key.trim()) !== 'runtime') && (
+                      <select aria-label={`When ${r.key || 'the variable'} is available`} title="When the variable is available" disabled={r.removed}
+                        value={r.scope ?? scopeOf(s, r.key.trim())} onChange={(e) => update(r.id, { scope: e.target.value as BuildScope })}
+                        className="h-7 w-32 shrink-0 rounded-md border border-transparent bg-transparent px-1 text-[11px] text-zinc-400 hover:border-line focus:border-accent focus:bg-canvas focus:outline-none">
+                        {(Object.keys(scopeLabels) as BuildScope[]).map((id) => <option key={id} value={id}>{scopeLabels[id]}</option>)}
+                      </select>
+                    )}
+                    <span className="flex w-[5.25rem] shrink-0 items-center justify-end gap-0.5 opacity-60 group-hover:opacity-100">
                       {editable && (
                         <IconButton label={shown ? 'Hide value' : 'Show value'} icon="eye" onClick={() => setReveal((s0) => {
                           const n = new Set(s0)
@@ -581,6 +619,22 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
                 )
               })}
             </ul>
+          )}
+          {raw === null && unset.length > 0 && (
+            <p className="mt-2 text-xs text-amber-300/90">
+              Marked for the build but not set here: {unset.map((k) => <span key={k} className="mr-1.5 font-mono">{k}</span>)}
+              Builds run without {unset.length === 1 ? 'it' : 'them'} until you add a value.
+            </p>
+          )}
+          {raw === null && rolledBack && Object.keys(s.build_vars ?? {}).length > 0 && (
+            <p className="mt-2 text-xs text-amber-300/90">
+              The latest deploy is a rollback, so a change here does not build the image again. Deploy a new build when you want the new values in it.
+            </p>
+          )}
+          {raw === null && s.git && (
+            <p className="mt-2 text-xs text-zinc-500">
+              Builds get the variables marked Build. Use a secret for anything private: a plain build variable can be read from the image's history.
+            </p>
           )}
         </Section>
 
@@ -621,7 +675,7 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
           <div className="flex items-center gap-3">
             <span className="text-sm">
               <span className="font-medium">{count} change{count === 1 ? '' : 's'}</span>
-              {problem ? <span className="ml-2 text-rose-300">{problem}</span> : <span className="ml-2 text-zinc-500">deploy as one health-checked deploy</span>}
+              {problem ? <span className="ml-2 text-rose-300">{problem}</span> : <span className="ml-2 text-zinc-500">{!rebuilds ? 'deploy as one health-checked deploy' : rolledBack ? 'saved, but not built: the latest deploy is a rollback' : 'rebuild the image with them, then deploy it'}</span>}
             </span>
             <div className="ml-auto flex gap-2">
               <Button size="sm" variant="ghost" onClick={() => { setRows(initialRows(s)); setError('') }}>Discard</Button>

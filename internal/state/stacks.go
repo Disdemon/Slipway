@@ -240,7 +240,12 @@ func (s *PostgresStore) UploadsInUse(ctx context.Context) ([]string, error) {
 		SELECT b.commit FROM builds b JOIN services s ON s.id = b.service_id
 		WHERE s.git->>'repository' = $1
 		  AND (b.status IN ('queued', 'running')
-		       OR b.number = (SELECT max(number) FROM builds WHERE service_id = s.id))`, UploadRepository)
+		       OR b.number = (SELECT max(number) FROM builds WHERE service_id = s.id))
+		UNION
+		-- What running images were built from, which a change to build
+		-- variables builds again. A copy may run another service's.
+		SELECT b.commit FROM builds b JOIN services s ON s.spec->>'image' = b.image
+		WHERE b.source->>'repository' = $1`, UploadRepository)
 	if err != nil {
 		return nil, err
 	}

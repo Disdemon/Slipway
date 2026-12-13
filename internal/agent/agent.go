@@ -268,22 +268,18 @@ func (a *Agent) setClient(c agentv1.AgentServiceClient) {
 // the agent is not connected to it.
 var ErrNotConnected = errors.New("not connected to the control plane")
 
-// BuildSecrets asks the control plane for a build's git token. The token is
-// never cached.
-func (a *Agent) BuildSecrets(ctx context.Context, workload string, number uint64) (string, error) {
+// BuildSecrets asks the control plane for a build's git token and
+// variables. They are never cached.
+func (a *Agent) BuildSecrets(ctx context.Context, workload string, number uint64) (*agentv1.GetBuildSecretsResponse, error) {
 	a.clientMu.Lock()
 	client := a.client
 	a.clientMu.Unlock()
 	if client == nil {
-		return "", ErrNotConnected
+		return nil, ErrNotConnected
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	resp, err := client.GetBuildSecrets(ctx, &agentv1.GetBuildSecretsRequest{Workload: workload, Number: number})
-	if err != nil {
-		return "", err
-	}
-	return resp.GetGitToken(), nil
+	return client.GetBuildSecrets(ctx, &agentv1.GetBuildSecretsRequest{Workload: workload, Number: number})
 }
 
 // BuildSource writes the source uploaded for a build to w, as the control

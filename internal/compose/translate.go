@@ -44,6 +44,8 @@ type Plan struct {
 	// NeedsSecrets names secrets the service expects to be set, so a
 	// missing one is warned about. Their values are never in a file.
 	NeedsSecrets []string
+	// BuildVars, if not nil, replaces which variables the builds get.
+	BuildVars map[string]state.BuildScope
 	// Replicas, if set, is how many replicas the service runs; 0 keeps
 	// its count.
 	Replicas int
@@ -94,6 +96,9 @@ func Translate(f *File, src Source) ([]Plan, []string) {
 			maps.Copy(env, vars)
 		}
 		maps.Copy(env, s.Environment)
+		if s.Build != nil && src.Repository != "" {
+			buildVars(f, s, &p, env, func(format string, args ...any) { warn(s.Name, format, args...) })
+		}
 		if len(env) > 0 {
 			p.Spec.Env = env
 		}

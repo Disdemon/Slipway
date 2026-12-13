@@ -1,6 +1,7 @@
 package build
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -86,8 +87,8 @@ type Runner struct {
 	Current func() *agentv1.DesiredState
 	// Changed returns a channel that is closed when the desired state changes.
 	Changed func() <-chan struct{}
-	// Secrets returns a private repository's token for a build.
-	Secrets func(ctx context.Context, workload string, number uint64) (string, error)
+	// Secrets returns a build's repository token and variables.
+	Secrets func(ctx context.Context, workload string, number uint64) (*agentv1.GetBuildSecretsResponse, error)
 	// Source writes the source uploaded for a build, a gzipped tar
 	// archive, to w. It is unpacked into SourceDir, a directory on this
 	// server that the BuildKit container sees. See
@@ -245,14 +246,14 @@ func (r *Runner) listed(k key) bool {
 	return false
 }
 
-func (r *Runner) setStatus(k key, state agentv1.BuildState, message string, log *logTail) {
+func (r *Runner) setStatus(k key, state agentv1.BuildState, message string, log *logTail, variables bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	st, ok := r.statuses[k]
 	if !ok {
 		return // no longer wanted
 	}
-	st = &agentv1.BuildStatus{Workload: k.workload, Number: k.number, State: state, Message: message}
+	st = &agentv1.BuildStatus{Workload: k.workload, Number: k.number, State: state, Message: message, Variables: variables}
 	if log != nil {
 		st.LogTail, st.LogSize = log.snapshot()
 	}
@@ -308,7 +309,7 @@ func (r *Runner) run(ctx context.Context, settings *agentv1.BuilderSettings, job
 	}()
 
 	log := newLogTail(MaxLogTail)
-	r.setStatus(k, agentv1.BuildState_BUILD_STATE_RUNNING, "", log)
+	r.setStatus(k, agentv1.BuildState_BUILD_STATE_RUNNING, "", log, false)
 	r.Log.Info("build started", "workload", k.workload, "build", k.number, "commit", job.GetCommit())
 	start := time.Now()
 
@@ -324,7 +325,7 @@ func (r *Runner) run(ctx context.Context, settings *agentv1.BuilderSettings, job
 			case <-reportDone:
 				return
 			case <-t.C:
-				r.setStatus(k, agentv1.BuildState_BUILD_STATE_RUNNING, "", log)
+				r.setStatus(k, agentv1.BuildState_BUILD_STATE_RUNNING, "", log, false)
 			}
 		}
 	}()
@@ -343,12 +344,17 @@ func (r *Runner) run(ctx context.Context, settings *agentv1.BuilderSettings, job
 		r.Log.Info("build canceled", "workload", k.workload, "build", k.number)
 		return
 	case err != nil:
-		fmt.Fprintf(log, "\nBuild failed: %v\n", err)
-		r.setStatus(k, agentv1.BuildState_BUILD_STATE_FAILED, err.Error(), log)
-		r.Log.Warn("build failed", "workload", k.workload, "build", k.number, "err", err)
+		message := log.redact(err.Error())
+		fmt.Fprintf(log, "\nBuild failed: %s\n", message)
+		log.flush()
+		r.setStatus(k, agentv1.BuildState_BUILD_STATE_FAILED, message, log, false)
+		r.Log.Warn("build failed", "workload", k.workload, "build", k.number, "err", message)
 	default:
 		fmt.Fprintf(log, "\nBuilt %s in %s.\n", job.GetImage(), time.Since(start).Round(time.Second))
-		r.setStatus(k, agentv1.BuildState_BUILD_STATE_SUCCEEDED, "", log)
+		log.flush()
+		// A build with variables that succeeded was given them: without
+		// this, slipd would not deploy it.
+		r.setStatus(k, agentv1.BuildState_BUILD_STATE_SUCCEEDED, "", log, job.GetVariables())
 		r.Log.Info("build succeeded", "workload", k.workload, "build", k.number, "image", job.GetImage(),
 			"took", time.Since(start).Round(time.Second))
 	}
@@ -364,36 +370,47 @@ func (r *Runner) build(ctx context.Context, settings *agentv1.BuilderSettings, j
 	if err != nil {
 		return fmt.Errorf("start BuildKit: %w", err)
 	}
+	var secrets *agentv1.GetBuildSecretsResponse
+	if job.GetPrivate() || job.GetVariables() {
+		if r.Secrets == nil {
+			return errors.New("this agent cannot fetch repository tokens or build variables")
+		}
+		if secrets, err = r.Secrets(ctx, job.GetWorkload(), job.GetNumber()); err != nil {
+			return fmt.Errorf("get the build's secrets: %w", err)
+		}
+	}
+	vars, err := varsOf(secrets)
+	if err != nil {
+		return err
+	}
+	log.hide(vars.masked())
+	vars.describe(log)
 	if isUpload(job) {
-		return r.buildUpload(ctx, daemon, job, log)
+		return r.buildUpload(ctx, daemon, job, vars, log)
 	}
 	var token string
 	if job.GetPrivate() {
-		if r.Secrets == nil {
-			return errors.New("this agent cannot fetch repository tokens")
-		}
-		if token, err = r.Secrets(ctx, job.GetWorkload(), job.GetNumber()); err != nil {
-			return fmt.Errorf("get the repository token: %w", err)
-		}
+		token = secrets.GetGitToken()
 	}
 	cmd, err := buildctlCommand(job, token != "")
 	if err != nil {
 		return err
 	}
-	var env []string
+	cmd = append(cmd, vars.dockerfileFlags()...)
+	env := vars.env()
 	if token != "" {
-		env = []string{tokenEnv + "=" + tokenSecret(job, token)}
+		env = append(env, tokenEnv+"="+tokenSecret(job, token))
 	}
 	if builderFor(job) != BuilderDockerfile {
 		work := workDir(job)
 		defer r.cleanWork(ctx, daemon, work)
-		method, err := r.prepare(ctx, daemon, job, work, env, log)
+		method, err := r.prepare(ctx, daemon, job, work, vars, env, token != "", log)
 		if err != nil {
 			return err
 		}
 		if method == BuilderRailpack {
 			// The source is already here: no token needed.
-			cmd, env = railpackCommand(job, work), nil
+			cmd, env = railpackCommand(job, work, vars), vars.env()
 		}
 	}
 
@@ -402,26 +419,26 @@ func (r *Runner) build(ctx context.Context, settings *agentv1.BuilderSettings, j
 
 // buildUpload builds uploaded source: unpacked here, then built as a local
 // directory, with its Dockerfile or with Railpack.
-func (r *Runner) buildUpload(ctx context.Context, daemon string, job *agentv1.Build, log *logTail) error {
+func (r *Runner) buildUpload(ctx context.Context, daemon string, job *agentv1.Build, vars buildVars, log *logTail) error {
 	fmt.Fprintf(log, "Fetching the uploaded source\n")
 	dir, cleanup, err := r.fetchSource(ctx, job)
 	if err != nil {
 		return fmt.Errorf("fetch the uploaded source: %w", err)
 	}
 	defer cleanup()
-	cmd := localCommand(job, dir)
+	cmd := append(localCommand(job, dir), vars.dockerfileFlags()...)
 	if builderFor(job) != BuilderDockerfile {
 		work := workDir(job)
 		defer r.cleanWork(ctx, daemon, work)
-		method, err := r.prepareLocal(ctx, daemon, job, work, dir, log)
+		method, err := r.prepareLocal(ctx, daemon, job, work, dir, vars, log)
 		if err != nil {
 			return err
 		}
 		if method == BuilderRailpack {
-			cmd = railpackCommand(job, work)
+			cmd = railpackCommand(job, work, vars)
 		}
 	}
-	return r.buildImage(ctx, daemon, job, cmd, nil, log)
+	return r.buildImage(ctx, daemon, job, cmd, vars.env(), log)
 }
 
 // buildImage runs a buildctl command that writes an image, loads it into
@@ -441,6 +458,7 @@ func (r *Runner) buildImage(ctx context.Context, daemon string, job *agentv1.Bui
 		loaded <- err
 	}()
 	code, execErr := r.Docker.Exec(ctx, daemon, cmd, env, pw, log)
+	log.flush()
 	pw.CloseWithError(execErr)
 	loadErr := <-loaded
 
@@ -719,25 +737,90 @@ func shortID(id string) string {
 	return id
 }
 
-// logTail keeps the end of a build log and counts the whole.
+// logTail keeps the end of a build log and counts the whole. Secrets given
+// to hide are blanked out before anything is kept: the log is then held a
+// line at a time, so a value split between two writes is still found.
 type logTail struct {
-	mu   sync.Mutex
-	buf  []byte
-	size uint64
-	max  int
+	mu      sync.Mutex
+	buf     []byte
+	size    uint64
+	max     int
+	masker  *strings.Replacer
+	longest int
+	pending []byte
 }
 
+// masked stands for a secret in a build log.
+const masked = "********"
+
+// maxPending is the longest line held back for masking.
+const maxPending = 64 << 10
+
 func newLogTail(max int) *logTail { return &logTail{max: max} }
+
+// hide blanks out values, longest first, in all that is written after.
+func (t *logTail) hide(values []string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if len(values) == 0 {
+		return
+	}
+	pairs := make([]string, 0, 2*len(values))
+	for _, v := range values {
+		pairs = append(pairs, v, masked)
+		t.longest = max(t.longest, len(v))
+	}
+	t.masker = strings.NewReplacer(pairs...)
+}
+
+// redact blanks out the hidden values in s.
+func (t *logTail) redact(s string) string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.masker == nil {
+		return s
+	}
+	return t.masker.Replace(s)
+}
 
 func (t *logTail) Write(p []byte) (int, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	if t.masker == nil {
+		t.keep(p)
+		return len(p), nil
+	}
+	t.pending = append(t.pending, p...)
+	if i := bytes.LastIndexByte(t.pending, '\n'); i >= 0 {
+		t.keep([]byte(t.masker.Replace(string(t.pending[:i+1]))))
+		t.pending = append(t.pending[:0], t.pending[i+1:]...)
+	}
+	// A line too long to hold: keep all but what may start a secret.
+	if len(t.pending) > maxPending+t.longest {
+		out := t.masker.Replace(string(t.pending))
+		cut := len(out) - t.longest
+		t.keep([]byte(out[:cut]))
+		t.pending = append(t.pending[:0], out[cut:]...)
+	}
+	return len(p), nil
+}
+
+// flush keeps a last line that has no line break.
+func (t *logTail) flush() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if len(t.pending) > 0 {
+		t.keep([]byte(t.masker.Replace(string(t.pending))))
+		t.pending = t.pending[:0]
+	}
+}
+
+func (t *logTail) keep(p []byte) {
 	t.size += uint64(len(p))
 	t.buf = append(t.buf, p...)
 	if len(t.buf) > 2*t.max {
 		t.buf = append([]byte(nil), t.buf[len(t.buf)-t.max:]...)
 	}
-	return len(p), nil
 }
 
 // snapshot returns the tail, as valid UTF-8, and the size of the whole log.

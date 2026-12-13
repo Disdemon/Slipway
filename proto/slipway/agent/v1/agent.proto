@@ -620,6 +620,9 @@ message Build {
   // language with Railpack, and empty uses the Dockerfile if the repository
   // has one, Railpack if not.
   string builder = 9;
+  // True when the build has variables; the agent fetches them with
+  // GetBuildSecrets.
+  bool variables = 10;
 }
 
 // Route sends HTTPS traffic for one domain to a workload on the node.
@@ -848,6 +851,10 @@ message BuildStatus {
   // The end of the build log, at most 64 KiB, and the size of the whole log.
   string log_tail = 5;
   uint64 log_size = 6;
+  // True when the build succeeded with its variables. An agent too old to
+  // know about them leaves it false, and slipd does not deploy its image of
+  // a build that has them.
+  bool variables = 7;
 }
 
 enum BuildState {
@@ -868,6 +875,28 @@ message GetBuildSecretsRequest {
 message GetBuildSecretsResponse {
   // Token for the repository; empty for a public one.
   string git_token = 1;
+  // The variables the build gets, sorted by name. See
+  // docs/adr/0049-build-variables.md.
+  repeated BuildVariable variables = 2;
+  // Change when any variable, or a secret one, does; empty without them.
+  // They reveal nothing about the values and go into the build's cache key.
+  string variables_key = 3;
+  string secrets_key = 4;
+  // Names marked for the build that have no value.
+  repeated string missing = 5;
+  // Secret values the variables are made of, such as the password in a
+  // database URL: the agent masks them in the build log, and the build is
+  // not given them by themselves.
+  repeated string mask = 6;
+}
+
+// One variable a build gets.
+message BuildVariable {
+  string name = 1;
+  string value = 2;
+  // True for a secret, or a variable that refers to one: the build gets it
+  // as a secret mount, and the agent masks it in the build log.
+  bool secret = 3;
 }
 
 message GetBuildSourceRequest {

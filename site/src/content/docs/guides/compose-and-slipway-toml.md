@@ -30,7 +30,9 @@ Domains come from the `slipway.domains` and `slipway.port` labels, or from Traef
 
 A `postgres`, `mysql`, `mariadb`, `mongo` or `redis` service with a password becomes a database that Slipway runs and backs up. Its passwords become its secrets.
 
-Whatever Slipway cannot run is left out with a warning on the stack. Examples are bind mounts, `build.args`, `healthcheck`, `networks` and top-level `secrets` and `configs`. Names Slipway does not allow, such as `worker_jobs`, are changed (`worker-jobs`) with a warning. Only a file that does not parse, or has no service Slipway can run, is refused.
+Whatever Slipway cannot run is left out with a warning on the stack. Examples are bind mounts, `healthcheck`, `networks`, `configs` and build secrets read from files. Names Slipway does not allow, such as `worker_jobs`, are changed (`worker-jobs`) with a warning. Only a file that does not parse, or has no service Slipway can run, is refused.
+
+`build.args` become [build variables](/guides/environments-and-variables/#build-variables-and-build-secrets): build only, unless the service's `environment` has the name too. A `build.secrets` entry whose top-level secret is read from `environment` becomes a build-only secret of the same name, which you set with `slip env set --secret` after the first apply. The build mounts it as before.
 
 ### The file wins, but never deletes
 
@@ -66,6 +68,19 @@ version = "17"
 backup = "daily"                    # hourly, daily or weekly
 keep = 14
 ```
+
+A service built from source can give variables to its builds. Name them in `build_env` (build and containers) or `build_only`:
+
+```toml
+[services.web]
+build = "."
+env = { NEXT_PUBLIC_API = "https://api.example.com" }
+secrets = ["NPM_TOKEN"]
+build_env = ["NEXT_PUBLIC_API"]
+build_only = ["NPM_TOKEN"]
+```
+
+With neither key, a service keeps the scopes it has. With either, the two replace them.
 
 An unknown key is an error with its line number, so a typo cannot silently change production. Secrets are named, never valued. A named secret that is not set is a warning that prints the command to set it.
 

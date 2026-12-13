@@ -130,6 +130,8 @@ export type Build = BuildSummary & {
 export type WorkloadStatus = { state: string; container_id?: string; message?: string; current: boolean }
 
 // One copy of a service that runs as several (replicas).
+export type BuildScope = 'runtime' | 'build' | 'build-only'
+
 export type ReplicaStatus = { ordinal: number; node_id?: string; workload: string; status?: WorkloadStatus }
 
 export type Service = {
@@ -141,6 +143,9 @@ export type Service = {
   // secret_keys names the service's secrets; their values are never sent.
   secret_keys?: string[]
   spec: Spec
+  // build_vars names the variables the service's builds get; the rest reach
+  // only its containers.
+  build_vars?: Record<string, Exclude<BuildScope, 'runtime'>>
   pinned_node?: string
   node_id?: string
   domains: Domain[]
@@ -719,7 +724,7 @@ export type AlertChannel = {
   secret?: string
 }
 
-export type EnvChange = { env?: Record<string, string>; secrets?: Record<string, string | null> }
+export type EnvChange = { env?: Record<string, string>; secrets?: Record<string, string | null>; build?: Record<string, BuildScope> }
 
 export type GitHubApp = { app_id: number; slug: string; name: string; html_url: string; owner: string; created_at: string }
 export type GitHubInstallation = {

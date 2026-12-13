@@ -124,8 +124,8 @@ func TestBuildFromGitDeploys(t *testing.T) {
 	}
 
 	// The token comes on request, for that build only.
-	if got, err := a.BuildSecrets(bg, "default-web", 1); err != nil || got != "ghp_x" {
-		t.Fatalf("secrets %q %v", got, err)
+	if got, err := a.BuildSecrets(bg, "default-web", 1); err != nil || got.GetGitToken() != "ghp_x" {
+		t.Fatalf("secrets %v %v", got, err)
 	}
 	if _, err := a.BuildSecrets(bg, "default-web", 7); err == nil {
 		t.Fatal("got a token for a build that does not exist")

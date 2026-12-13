@@ -51,6 +51,8 @@ slip previews env unset --project shop STRIPE_KEY
 
 Previews also get `SLIPWAY_PREVIEW=true` and `SLIPWAY_PREVIEW_PR`, the pull request number.
 
+A preview's builds get the variables the base marks [for the build](/guides/environments-and-variables/#build-variables-and-build-secrets), with the preview's own values. A build secret is a secret, so a preview does not have it unless you set it there.
+
 ## Which pull requests
 
 A pull request is previewed when its base branch is the branch the service builds, and its head is in the same repository.
