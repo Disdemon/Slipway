@@ -1,0 +1,8 @@
+# Dbx: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.dbx]
+    image = "t8y2/dbx:0.6.75"
+    domains = ["{{domain}}:4224"]
+    volumes = ["dbx-data:/app/data"]
+    secrets = ["DBX_PASSWORD"]

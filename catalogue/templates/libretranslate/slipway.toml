@@ -1,0 +1,11 @@
+# Libretranslate: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.libretranslate]
+    image = "libretranslate/libretranslate:v1.9.6"
+    domains = ["{{domain}}:5000"]
+    volumes = ["libretranslate-api-keys:/app/db", "libretranslate-models:/home/libretranslate/.local"]
+    [services.libretranslate.env]
+      LT_LOAD_ONLY = "en,es,fr,de,ja"
+      LT_SSL = "true"
+      LT_UPDATE_MODELS = "true"

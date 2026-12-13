@@ -1,0 +1,10 @@
+# Pgadmin: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.pgadmin]
+    image = "dpage/pgadmin4:9.19.0"
+    domains = ["{{domain}}"]
+    volumes = ["pgadmin-data:/var/lib/pgadmin"]
+    [services.pgadmin.env]
+      PGADMIN_DEFAULT_EMAIL = "{{pgadmin_default_email}}"
+      PGADMIN_DEFAULT_PASSWORD = "{{pgadmin_default_password}}"

@@ -132,7 +132,7 @@ func TestBadTemplates(t *testing.T) {
 		{"own volume", meta, file + "volumes = [\"app-data:/data\"]\n", ""},
 	} {
 		fsys := fstest.MapFS{"app/template.toml": {Data: []byte(c.meta)}, "app/slipway.toml": {Data: []byte(c.file)}}
-		_, err := load(fsys)
+		_, err := Load(fsys)
 		switch {
 		case c.want == "" && err != nil:
 			t.Errorf("%s: %v", c.name, err)

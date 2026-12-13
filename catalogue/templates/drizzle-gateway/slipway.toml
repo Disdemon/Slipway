@@ -1,0 +1,10 @@
+# Drizzle Gateway: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.drizzle-gateway]
+    image = "ghcr.io/drizzle-team/gateway:1.7.0"
+    domains = ["{{domain}}:4983"]
+    volumes = ["drizzle-gateway-data:/app"]
+    secrets = ["MASTERPASS"]
+    [services.drizzle-gateway.env]
+      STORE_PATH = "/app"

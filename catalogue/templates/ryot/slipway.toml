@@ -1,0 +1,19 @@
+# Ryot: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.ryot]
+    image = "ignisda/ryot:v10.5.8"
+    domains = ["{{domain}}:8000"]
+    secrets = ["SERVER_ADMIN_ACCESS_TOKEN"]
+    [services.ryot.env]
+      DATABASE_URL = "postgres://postgres:${{ryot-postgresql.POSTGRES_PASSWORD}}@${{ryot-postgresql.SLIPWAY_PRIVATE_HOST}}:5432/ryot-db"
+      TZ = "Europe/Amsterdam"
+
+[databases]
+  [databases.ryot-postgresql]
+    engine = "postgres"
+    version = "18-alpine"
+    [databases.ryot-postgresql.env]
+      POSTGRES_DB = "ryot-db"
+      POSTGRES_USER = "postgres"
+      TZ = "Europe/Amsterdam"

@@ -1,0 +1,21 @@
+# Reactive Resume: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.reactive-resume]
+    image = "amruthpillai/reactive-resume:v6"
+    domains = ["{{domain}}:3000"]
+    volumes = ["reactive-resume-data:/app/data"]
+    secrets = ["AUTH_SECRET", "ENCRYPTION_SECRET"]
+    [services.reactive-resume.env]
+      APP_URL = "https://{{domain}}"
+      DATABASE_URL = "postgresql://postgres:${{reactive-resume-postgres.POSTGRES_PASSWORD}}@${{reactive-resume-postgres.SLIPWAY_PRIVATE_HOST}}:5432/reactive_resume"
+      FLAG_DISABLE_EMAIL_AUTH = "false"
+      FLAG_DISABLE_SIGNUPS = "false"
+
+[databases]
+  [databases.reactive-resume-postgres]
+    engine = "postgres"
+    version = "18-alpine"
+    [databases.reactive-resume-postgres.env]
+      POSTGRES_DB = "reactive_resume"
+      POSTGRES_USER = "postgres"

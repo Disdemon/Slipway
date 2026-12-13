@@ -1,0 +1,20 @@
+# Classicpress With Mariadb: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.classicpress-with-mariadb]
+    image = "classicpress/classicpress:2.7.4-php8.5-apache"
+    domains = ["{{domain}}"]
+    volumes = ["classicpress-with-mariadb-files:/var/www/html"]
+    [services.classicpress-with-mariadb.env]
+      CLASSICPRESS_DB_HOST = "${{classicpress-with-mariadb-db.SLIPWAY_PRIVATE_HOST}}"
+      CLASSICPRESS_DB_NAME = "classicpress"
+      CLASSICPRESS_DB_PASSWORD = "${{classicpress-with-mariadb-db.MARIADB_PASSWORD}}"
+      CLASSICPRESS_DB_USER = "classicpress"
+
+[databases]
+  [databases.classicpress-with-mariadb-db]
+    engine = "mariadb"
+    version = "11"
+    [databases.classicpress-with-mariadb-db.env]
+      MARIADB_DATABASE = "classicpress"
+      MARIADB_USER = "classicpress"

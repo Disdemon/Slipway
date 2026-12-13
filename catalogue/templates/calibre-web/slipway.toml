@@ -1,0 +1,12 @@
+# Calibre Web: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.calibre-web]
+    image = "lscr.io/linuxserver/calibre-web:0.6.27"
+    domains = ["{{domain}}:8083"]
+    volumes = ["calibre-web-data:/config", "calibre-web-calibre-library:/books"]
+    [services.calibre-web.env]
+      DOCKER_MODS = "linuxserver/mods:universal-calibre"
+      PGID = "1000"
+      PUID = "1000"
+      TZ = "Etc/UTC"

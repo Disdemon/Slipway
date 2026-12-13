@@ -1,0 +1,12 @@
+title = "It Tools"
+description = "IT Tools is a self-hosted solution for managing various IT tasks."
+category = "Development"
+website = "https://github.com/corentinth/it-tools"
+tags = ["it-tools", "management", "self-hosted"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

@@ -1,0 +1,11 @@
+# Embystat: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.embystat]
+    image = "lscr.io/linuxserver/embystat:0.2.0"
+    domains = ["{{domain}}:6555"]
+    volumes = ["embystat-config:/config"]
+    [services.embystat.env]
+      PGID = "1000"
+      PUID = "1000"
+      TZ = "Europe/Madrid"

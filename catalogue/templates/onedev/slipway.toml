@@ -1,0 +1,26 @@
+# Onedev: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.onedev]
+    image = "1dev/server:17.2.0"
+    domains = ["{{domain}}:6610"]
+    volumes = ["onedev-docker-sock:/var/run/docker.sock", "onedev-data:/opt/onedev"]
+    secrets = ["initial_password"]
+    [services.onedev.env]
+      hibernate_connection_driver_class = "org.postgresql.Driver"
+      hibernate_connection_password = "${{onedev-postgres.POSTGRES_PASSWORD}}"
+      hibernate_connection_url = "jdbc:postgresql://${{onedev-postgres.SLIPWAY_PRIVATE_HOST}}:5432/onedev"
+      hibernate_connection_username = "database"
+      hibernate_dialect = "io.onedev.server.persistence.PostgreSQLDialect"
+      initial_email = "mail@example.com"
+      initial_server_url = "https://{{domain}}"
+      initial_ssh_root_url = "ssh://changeme:22"
+      initial_user = "onedev"
+
+[databases]
+  [databases.onedev-postgres]
+    engine = "postgres"
+    version = "16-alpine"
+    [databases.onedev-postgres.env]
+      POSTGRES_DB = "onedev"
+      POSTGRES_USER = "database"

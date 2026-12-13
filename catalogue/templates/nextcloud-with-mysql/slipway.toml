@@ -1,0 +1,28 @@
+# Nextcloud With Mysql: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.nextcloud-with-mysql]
+    image = "lscr.io/linuxserver/nextcloud:35.0.3"
+    domains = ["{{domain}}"]
+    volumes = ["nextcloud-with-mysql-config:/config", "nextcloud-with-mysql-data:/data"]
+    [services.nextcloud-with-mysql.env]
+      MYSQL_DATABASE = "nextcloud"
+      MYSQL_HOST = "${{nextcloud-with-mysql-db.SLIPWAY_PRIVATE_HOST}}"
+      MYSQL_PASSWORD = "${{nextcloud-with-mysql-db.MYSQL_PASSWORD}}"
+      MYSQL_USER = "mysql"
+      PGID = "1000"
+      PUID = "1000"
+      REDIS_HOST = "${{nextcloud-with-mysql-redis.SLIPWAY_PRIVATE_HOST}}"
+      REDIS_PORT = "6379"
+      TZ = "Europe/Paris"
+  [services.nextcloud-with-mysql-redis]
+    image = "redis:7.4-alpine"
+    volumes = ["nextcloud-with-mysql-redis-data:/data"]
+
+[databases]
+  [databases.nextcloud-with-mysql-db]
+    engine = "mysql"
+    version = "8.4.2"
+    [databases.nextcloud-with-mysql-db.env]
+      MYSQL_DATABASE = "nextcloud"
+      MYSQL_USER = "mysql"

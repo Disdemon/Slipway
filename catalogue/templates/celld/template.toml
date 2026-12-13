@@ -1,0 +1,36 @@
+title = "Celld"
+description = "Self-hosted, distributed Durable Objects powered by Deno."
+category = "Development"
+website = "https://celld.dev/docs"
+tags = ["deno", "durable-objects", "workers", "sqlite", "distributed", "backend", "serverless"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[[inputs]]
+  key = "celld_bucket"
+  label = "CELLD_BUCKET"
+  hint = "Required by the app."
+  kind = "text"
+  default = ""
+  optional = false
+
+[[inputs]]
+  key = "aws_access_key_id"
+  label = "AWS_ACCESS_KEY_ID"
+  hint = "Required by the app."
+  kind = "text"
+  default = ""
+  optional = false
+
+[[inputs]]
+  key = "aws_secret_access_key"
+  label = "AWS_SECRET_ACCESS_KEY"
+  hint = "Required by the app."
+  kind = "text"
+  default = ""
+  optional = false
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

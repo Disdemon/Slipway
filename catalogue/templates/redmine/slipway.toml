@@ -1,0 +1,22 @@
+# Redmine: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.redmine]
+    image = "redmine:7-alpine"
+    domains = ["{{domain}}:3000"]
+    volumes = ["redmine-config:/usr/src/redmine/config", "redmine-files:/usr/src/redmine/files", "redmine-themes:/usr/src/redmine/themes", "redmine-plugins:/usr/src/redmine/plugins"]
+    secrets = ["SECRET_KEY_BASE"]
+    [services.redmine.env]
+      REDMINE_DB_DATABASE = "redmine-db"
+      REDMINE_DB_PASSWORD = "${{redmine-postgresql.POSTGRES_PASSWORD}}"
+      REDMINE_DB_PORT = "5432"
+      REDMINE_DB_POSTGRES = "postgresql"
+      REDMINE_DB_USERNAME = "postgres"
+
+[databases]
+  [databases.redmine-postgresql]
+    engine = "postgres"
+    version = "17-alpine"
+    [databases.redmine-postgresql.env]
+      POSTGRES_DB = "redmine-db"
+      POSTGRES_USER = "postgres"

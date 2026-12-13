@@ -1,0 +1,51 @@
+# Grist: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.grist]
+    image = "gristlabs/grist:1.7.22"
+    domains = ["{{domain}}:8484"]
+    volumes = ["grist-data:/persist"]
+    secrets = ["GRIST_SESSION_SECRET"]
+    [services.grist.env]
+      APP_DOC_URL = "https://{{domain}}"
+      APP_HOME_URL = "https://{{domain}}"
+      COMMENTS = "true"
+      COOKIE_MAX_AGE = "86400000"
+      GRIST_DEFAULT_EMAIL = "?"
+      GRIST_DOMAIN = "{{domain}}"
+      GRIST_FORCE_LOGIN = "true"
+      GRIST_HELP_CENTER = "https://{{domain}}/help"
+      GRIST_HIDE_UI_ELEMENTS = "billing,sendToDrive,supportGrist,multiAccounts,tutorials"
+      GRIST_HOME_INCLUDE_STATIC = "true"
+      GRIST_OIDC_IDP_CLIENT_ID = "{{oidc_idp_client_id}}"
+      GRIST_OIDC_IDP_CLIENT_SECRET = "{{oidc_idp_client_secret}}"
+      GRIST_OIDC_IDP_ISSUER = "{{oidc_idp_issuer}}"
+      GRIST_OIDC_IDP_SCOPES = "openid profile email"
+      GRIST_OIDC_IDP_SKIP_END_SESSION_ENDPOINT = "false"
+      GRIST_OIDC_SP_HOST = "https://{{domain}}"
+      GRIST_ORG_IN_PATH = "true"
+      GRIST_PAGE_TITLE_SUFFIX = " - Suffix"
+      GRIST_SANDBOX_FLAVOR = "gvisor"
+      GRIST_SUPPORT_ANON = "false"
+      GRIST_TERMS_OF_SERVICE_URL = "https://{{domain}}/terms"
+      GRIST_UI_FEATURES = "helpCenter,billing,templates,createSite,multiSite,sendToDrive,tutorials,supportGrist"
+      REDIS_URL = "redis://${{grist-redis.SLIPWAY_PRIVATE_HOST}}:6379"
+      TYPEORM_DATABASE = "grist-db"
+      TYPEORM_HOST = "${{grist-postgres.SLIPWAY_PRIVATE_HOST}}"
+      TYPEORM_LOGGING = "false"
+      TYPEORM_PASSWORD = "${{grist-postgres.POSTGRES_PASSWORD}}"
+      TYPEORM_PORT = "5432"
+      TYPEORM_TYPE = "postgres"
+      TYPEORM_USERNAME = "postgres"
+      TZ = "UTC"
+  [services.grist-redis]
+    image = "redis:7"
+    volumes = ["grist-redis-redis-data:/data"]
+
+[databases]
+  [databases.grist-postgres]
+    engine = "postgres"
+    version = "16"
+    [databases.grist-postgres.env]
+      POSTGRES_DB = "grist-db"
+      POSTGRES_USER = "postgres"

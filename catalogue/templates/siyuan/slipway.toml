@@ -1,0 +1,12 @@
+# Siyuan: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.siyuan]
+    image = "b3log/siyuan:v3.8.10"
+    domains = ["{{domain}}:6806"]
+    volumes = ["siyuan-workspace:/siyuan/workspace"]
+    secrets = ["SIYUAN_ACCESS_AUTH_CODE"]
+    [services.siyuan.env]
+      PGID = "1000"
+      PUID = "1000"
+      TZ = "UTC"

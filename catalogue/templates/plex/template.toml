@@ -1,0 +1,12 @@
+title = "Plex"
+description = "Plex organizes video, music and photos from personal media libraries and streams them to smart TVs, streaming boxes and mobile devices."
+category = "Media"
+website = "https://docs.linuxserver.io/images/docker-plex/"
+tags = ["media", "server", "movies", "tv", "music"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running.\nOptional settings it reads, which you can add on the Variables tab: PLEX_CLAIM."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

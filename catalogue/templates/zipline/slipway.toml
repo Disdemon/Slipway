@@ -1,0 +1,20 @@
+# Zipline: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.zipline]
+    image = "ghcr.io/diced/zipline:4.8.3"
+    domains = ["{{domain}}:3000"]
+    volumes = ["zipline-uploads:/zipline/uploads", "zipline-public:/zipline/public"]
+    secrets = ["CORE_SECRET"]
+    [services.zipline.env]
+      CORE_LOGGER = "true"
+      CORE_RETURN_HTTPS = "false"
+      DATABASE_URL = "postgres://postgres:${{zipline-postgres.POSTGRES_PASSWORD}}@${{zipline-postgres.SLIPWAY_PRIVATE_HOST}}/zipline-db"
+
+[databases]
+  [databases.zipline-postgres]
+    engine = "postgres"
+    version = "16-alpine"
+    [databases.zipline-postgres.env]
+      POSTGRES_DB = "zipline-db"
+      POSTGRES_USER = "postgres"

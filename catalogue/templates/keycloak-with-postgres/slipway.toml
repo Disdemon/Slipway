@@ -1,0 +1,29 @@
+# Keycloak With Postgres: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.keycloak-with-postgres]
+    image = "quay.io/keycloak/keycloak:26.8"
+    command = ["start"]
+    domains = ["{{domain}}:8080"]
+    volumes = ["keycloak-with-postgres-data:/opt/keycloak/data"]
+    secrets = ["KC_BOOTSTRAP_ADMIN_PASSWORD"]
+    [services.keycloak-with-postgres.env]
+      KC_BOOTSTRAP_ADMIN_USERNAME = "admin"
+      KC_DB = "postgres"
+      KC_DB_PASSWORD = "${{keycloak-with-postgres-postgres.POSTGRES_PASSWORD}}"
+      KC_DB_URL = "jdbc:postgresql://${{keycloak-with-postgres-postgres.SLIPWAY_PRIVATE_HOST}}/keycloak"
+      KC_DB_URL_PORT = "5432"
+      KC_DB_USERNAME = "database"
+      KC_HEALTH_ENABLED = "true"
+      KC_HOSTNAME = "https://{{domain}}"
+      KC_HTTP_ENABLED = "true"
+      KC_PROXY_HEADERS = "xforwarded"
+      TZ = "UTC"
+
+[databases]
+  [databases.keycloak-with-postgres-postgres]
+    engine = "postgres"
+    version = "16-alpine"
+    [databases.keycloak-with-postgres-postgres.env]
+      POSTGRES_DB = "keycloak"
+      POSTGRES_USER = "database"

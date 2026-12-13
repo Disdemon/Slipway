@@ -1,0 +1,16 @@
+title = "Orbit"
+description = "Self-hosted workspace for teams with tasks, docs, chat, and an MCP server for AI clients."
+category = "Productivity"
+website = "https://github.com/coollabsio/orbit/blob/main/docs/operations.md"
+tags = ["orbit", "tasks", "docs", "wiki", "chat", "project-management", "kanban", "mcp", "ai", "coollabs"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.orbit]
+    ORBIT_APP_KEY = "base64:24"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

@@ -1,0 +1,24 @@
+# Linkwarden: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.linkwarden]
+    image = "ghcr.io/linkwarden/linkwarden:v2.17.0"
+    domains = ["{{domain}}:3000"]
+    volumes = ["linkwarden-data:/data/data"]
+    secrets = ["MEILI_MASTER_KEY", "NEXTAUTH_SECRET"]
+    [services.linkwarden.env]
+      DATABASE_URL = "postgresql://postgres:${{linkwarden-postgresql.POSTGRES_PASSWORD}}@${{linkwarden-postgresql.SLIPWAY_PRIVATE_HOST}}:5432/linkwarden"
+      NEXTAUTH_URL = "https://{{domain}}/api/v1/auth"
+  [services.linkwarden-meilisearch]
+    image = "getmeili/meilisearch:v1.13.3"
+    volumes = ["linkwarden-meilisearch-data:/meili_data"]
+    [services.linkwarden-meilisearch.env]
+      MEILI_MASTER_KEY = "${{linkwarden.MEILI_MASTER_KEY}}"
+
+[databases]
+  [databases.linkwarden-postgresql]
+    engine = "postgres"
+    version = "16-alpine"
+    [databases.linkwarden-postgresql.env]
+      POSTGRES_DB = "linkwarden"
+      POSTGRES_USER = "postgres"

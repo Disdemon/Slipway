@@ -1,0 +1,12 @@
+title = "Drupal With Postgresql"
+description = "Drupal is a free and open-source web content management system written in PHP and distributed under the GNU General Public License."
+category = "CMS"
+website = "https://www.drupal.org/about"
+tags = ["cms", "blog", "content", "management", "postgresql"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

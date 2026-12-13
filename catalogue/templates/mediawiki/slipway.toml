@@ -1,0 +1,7 @@
+# Mediawiki: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.mediawiki]
+    image = "mediawiki:1.46.2"
+    domains = ["{{domain}}"]
+    volumes = ["mediawiki-images:/var/www/html/images", "mediawiki-sqlite:/var/www/html/data"]

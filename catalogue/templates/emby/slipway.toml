@@ -1,0 +1,11 @@
+# Emby: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.emby]
+    image = "lscr.io/linuxserver/emby:4.10.2"
+    domains = ["{{domain}}:8096"]
+    volumes = ["emby-config:/config", "emby-tvshows:/tvshows", "emby-movies:/movies"]
+    [services.emby.env]
+      PGID = "1000"
+      PUID = "1000"
+      TZ = "Europe/Madrid"

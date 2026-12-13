@@ -1,0 +1,16 @@
+title = "Zipline"
+description = "A ShareX/file upload server that is easy to use, packed with features, and with an easy setup!"
+category = "Media"
+website = "https://zipline.diced.sh/docs/config"
+tags = ["zipline", "file-sharing", "upload", "sharing"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.zipline]
+    CORE_SECRET = "alnum:64"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

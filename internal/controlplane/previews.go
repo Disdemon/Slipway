@@ -101,6 +101,7 @@ func (cp *ControlPlane) Run(ctx context.Context) {
 	go cp.resumeUpgrade(ctx)
 	go cp.checkReleases(ctx)
 	go cp.scheduleControlPlaneBackups(ctx)
+	go cp.fetchCataloguesLoop(ctx)
 	previews := time.NewTicker(PreviewSweepInterval)
 	defer previews.Stop()
 	backups := time.NewTicker(BackupSweepInterval)

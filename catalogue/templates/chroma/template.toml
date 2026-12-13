@@ -1,0 +1,12 @@
+title = "Chroma"
+description = "Chroma is the open-source search and retrieval database for AI applications."
+category = "AI"
+website = "https://cookbook.chromadb.dev/"
+tags = ["ai", "vector-database", "semantic-search", "machine-learning", "bm25", "embeddings", "llm"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

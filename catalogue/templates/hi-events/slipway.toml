@@ -1,0 +1,46 @@
+# Hi Events: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.hi-events]
+    image = "daveearley/hi.events-all-in-one:v2.2.0"
+    domains = ["{{domain}}"]
+    volumes = ["hi-events-storage:/app/backend/storage/app"]
+    secrets = ["JWT_SECRET", "REALBASE64_APPKEY"]
+    [services.hi-events.env]
+      APP_CDN_URL = "https://{{domain}}/storage"
+      APP_DISABLE_REGISTRATION = "false"
+      APP_FRONTEND_URL = "https://{{domain}}"
+      APP_KEY = "base64:${{hi-events.REALBASE64_APPKEY}}"
+      APP_SAAS_MODE_ENABLED = "false"
+      APP_SAAS_STRIPE_APPLICATION_FEE_FIXED = "0"
+      APP_SAAS_STRIPE_APPLICATION_FEE_PERCENT = "0"
+      DATABASE_URL = "postgresql://postgres:${{hi-events-postgres.POSTGRES_PASSWORD}}@${{hi-events-postgres.SLIPWAY_PRIVATE_HOST}}:5432/hi-events"
+      DB_CONNECTION = "pgsql"
+      FILESYSTEM_PRIVATE_DISK = "local"
+      FILESYSTEM_PUBLIC_DISK = "public"
+      LOG_CHANNEL = "stderr"
+      MAIL_ENCRYPTION = "tls"
+      MAIL_FROM_ADDRESS = "noreply@example.com"
+      MAIL_FROM_NAME = "Hi.Events"
+      MAIL_MAILER = "log"
+      MAIL_PORT = "587"
+      QUEUE_CONNECTION = "redis"
+      REDIS_HOST = "${{hi-events-redis.SLIPWAY_PRIVATE_HOST}}"
+      REDIS_PASSWORD = "${{hi-events-redis.REDIS_PASSWORD}}"
+      REDIS_PORT = "6379"
+      VITE_API_URL_CLIENT = "https://{{domain}}/api"
+      VITE_API_URL_SERVER = "http://localhost:80/api"
+      VITE_APP_NAME = "Hi.Events"
+      VITE_FRONTEND_URL = "https://{{domain}}"
+      WEBHOOK_QUEUE_NAME = "webhook-queue"
+
+[databases]
+  [databases.hi-events-postgres]
+    engine = "postgres"
+    version = "17-alpine"
+    [databases.hi-events-postgres.env]
+      POSTGRES_DB = "hi-events"
+      POSTGRES_USER = "postgres"
+  [databases.hi-events-redis]
+    engine = "redis"
+    version = "7-alpine"

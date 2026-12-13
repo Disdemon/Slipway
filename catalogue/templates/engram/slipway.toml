@@ -1,0 +1,21 @@
+# Engram: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.engram]
+    image = "ghcr.io/gentleman-programming/engram:3.7.2"
+    command = ["cloud", "serve"]
+    domains = ["{{domain}}:8080"]
+    secrets = ["ENGRAM_CLOUD_ADMIN", "ENGRAM_CLOUD_TOKEN", "ENGRAM_CLOUD_TOKEN_PEPPER", "ENGRAM_JWT_SECRET"]
+    [services.engram.env]
+      ENGRAM_CLOUD_ALLOWED_PROJECTS = "*"
+      ENGRAM_CLOUD_HOST = "0.0.0.0"
+      ENGRAM_DATABASE_URL = "postgres://postgres:${{engram-postgresql.POSTGRES_PASSWORD}}@${{engram-postgresql.SLIPWAY_PRIVATE_HOST}}:5432/engram-db?sslmode=disable"
+      ENGRAM_PORT = "8080"
+
+[databases]
+  [databases.engram-postgresql]
+    engine = "postgres"
+    version = "18-alpine"
+    [databases.engram-postgresql.env]
+      POSTGRES_DB = "engram-db"
+      POSTGRES_USER = "postgres"

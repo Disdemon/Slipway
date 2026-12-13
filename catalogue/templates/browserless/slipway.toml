@@ -1,0 +1,7 @@
+# Browserless: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.browserless]
+    image = "ghcr.io/browserless/chromium:v2.63.1"
+    domains = ["{{domain}}:3000"]
+    secrets = ["TOKEN"]

@@ -1,0 +1,20 @@
+title = "Healthchecks"
+description = "Healthchecks is a cron job monitoring service. It listens for HTTP requests and email messages from your cron jobs and scheduled tasks."
+category = "Monitoring"
+website = "https://healthchecks.io/docs"
+tags = ["monitoring", "status", "performance", "web", "services", "applications", "real-time"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[[inputs]]
+  key = "secret_key"
+  label = "SECRET_KEY"
+  hint = "Required by the app."
+  kind = "text"
+  default = ""
+  optional = false
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

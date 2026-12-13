@@ -1,0 +1,20 @@
+title = "Bookstack"
+description = "BookStack is a simple, self-hosted, easy-to-use platform for organising and storing information"
+category = "CMS"
+website = "https://www.bookstackapp.com/docs/"
+tags = ["free-and-open-source", "mfa", "dark-light-themes", "searchable", "connected", "simple-interface", "diagramms", "notes"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+show = ["bookstack-mariadb.MYSQL_ROOT_PASSWORD"]
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running.\nOptional settings it reads, which you can add on the Variables tab: GITHUB_APP_ID, GITHUB_APP_SECRET, MAIL_FROM, MAIL_HOST, MAIL_PASSWORD, MAIL_USERNAME, QUEUE_CONNECTION."
+
+[generate]
+  [generate.bookstack]
+    APP_KEY = "alnum:32"
+    DB_PASSWORD = "alnum:32"
+  [generate.bookstack-mariadb]
+    MYSQL_ROOT_PASSWORD = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

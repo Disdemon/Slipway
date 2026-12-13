@@ -1,0 +1,16 @@
+title = "Once Campfire"
+description = "Super simple group chat, without a subscription."
+category = "Communication"
+website = "https://github.com/basecamp/once-campfire"
+tags = ["campfire", "chat", "communication", "rails", "once", "basecamp", "37signals"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running.\nOptional settings it reads, which you can add on the Variables tab: SENTRY_DSN, VAPID_PRIVATE_KEY, VAPID_PUBLIC_KEY."
+
+[generate]
+  [generate.once-campfire]
+    SECRET_KEY_BASE = "base64:48"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

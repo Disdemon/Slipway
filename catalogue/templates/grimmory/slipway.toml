@@ -1,0 +1,23 @@
+# Grimmory: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.grimmory]
+    image = "grimmory/grimmory:v3.5.0"
+    domains = ["{{domain}}"]
+    volumes = ["grimmory-data:/app/data", "grimmory-books:/books", "grimmory-bookdrop:/bookdrop"]
+    [services.grimmory.env]
+      BOOKLORE_PORT = "80"
+      DATABASE_PASSWORD = "${{grimmory-mariadb.MARIADB_PASSWORD}}"
+      DATABASE_URL = "jdbc:mariadb://${{grimmory-mariadb.SLIPWAY_PRIVATE_HOST}}:3306/grimmory-db"
+      DATABASE_USERNAME = "mariadb"
+      GROUP_ID = "0"
+      TZ = "UTC"
+      USER_ID = "0"
+
+[databases]
+  [databases.grimmory-mariadb]
+    engine = "mariadb"
+    version = "12"
+    [databases.grimmory-mariadb.env]
+      MARIADB_DATABASE = "grimmory-db"
+      MARIADB_USER = "mariadb"

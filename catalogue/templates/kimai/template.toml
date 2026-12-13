@@ -1,0 +1,25 @@
+title = "Kimai"
+description = "Open source time-tracking app."
+category = "Productivity"
+website = "https://www.kimai.org/"
+tags = ["time-tracking", "open-source"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[[inputs]]
+  key = "trusted_hosts"
+  label = "TRUSTED_HOSTS"
+  hint = "Optional: leave it empty if you do not use it."
+  kind = "text"
+  default = ""
+  optional = true
+
+[generate]
+  [generate.kimai]
+    ADMINPASS = "alnum:32"
+    APP_SECRET = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

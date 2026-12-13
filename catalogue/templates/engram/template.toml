@@ -1,0 +1,19 @@
+title = "Engram"
+description = "Persistent memory sync server for AI coding agents (MCP)."
+category = "AI"
+website = "https://github.com/Gentleman-Programming/engram"
+tags = ["ai", "memory", "mcp", "agents", "self-hosted", "postgres"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.engram]
+    ENGRAM_CLOUD_ADMIN = "alnum:64"
+    ENGRAM_CLOUD_TOKEN = "alnum:64"
+    ENGRAM_CLOUD_TOKEN_PEPPER = "alnum:64"
+    ENGRAM_JWT_SECRET = "base64:48"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

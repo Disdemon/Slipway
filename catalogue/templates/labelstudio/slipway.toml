@@ -1,0 +1,30 @@
+# Labelstudio: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.labelstudio]
+    image = "heartexlabs/label-studio:1.23.2"
+    domains = ["{{domain}}:8080"]
+    volumes = ["labelstudio-data:/label-studio/data"]
+    secrets = ["LABEL_STUDIO_PASSWORD"]
+    [services.labelstudio.env]
+      CSRF_TRUSTED_ORIGINS = "https://{{domain}}"
+      DATA_UPLOAD_MAX_NUMBER_FILES = "10000"
+      DJANGO_DB = "default"
+      EXPERIMENTAL_FEATURES = "false"
+      LABEL_STUDIO_DISABLE_SIGNUP_WITHOUT_LINK = "true"
+      LABEL_STUDIO_HOST = "https://{{domain}}"
+      LABEL_STUDIO_USERNAME = "admin@example.com"
+      POSTGRE_HOST = "${{labelstudio-postgres.SLIPWAY_PRIVATE_HOST}}"
+      POSTGRE_NAME = "labelstudio"
+      POSTGRE_PASSWORD = "${{labelstudio-postgres.POSTGRES_PASSWORD}}"
+      POSTGRE_PORT = "5432"
+      POSTGRE_USER = "postgres"
+      SSRF_PROTECTION_ENABLED = "true"
+
+[databases]
+  [databases.labelstudio-postgres]
+    engine = "postgres"
+    version = "17-alpine"
+    [databases.labelstudio-postgres.env]
+      POSTGRES_DB = "labelstudio"
+      POSTGRES_USER = "postgres"

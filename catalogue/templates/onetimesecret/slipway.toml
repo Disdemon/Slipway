@@ -1,0 +1,20 @@
+# Onetimesecret: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.onetimesecret]
+    image = "onetimesecret/onetimesecret:v0.26.19"
+    domains = ["{{domain}}:3000"]
+    secrets = ["SECRET"]
+    [services.onetimesecret.env]
+      AUTH_AUTOVERIFY = "true"
+      AUTH_SIGNUP = "true"
+      COLONEL = "admin@example.com"
+      HOST = "localhost"
+      RACK_ENV = "production"
+      REDIS_URL = "redis://:${{onetimesecret-redis.REDIS_PASSWORD}}@${{onetimesecret-redis.SLIPWAY_PRIVATE_HOST}}:6379/0"
+      SSL = "false"
+
+[databases]
+  [databases.onetimesecret-redis]
+    engine = "redis"
+    version = "8-alpine"

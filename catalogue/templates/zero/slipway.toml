@@ -1,0 +1,31 @@
+# Zero: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.zero]
+    image = "rocicorp/zero:1.12.0"
+    domains = ["{{domain}}:4848"]
+    volumes = ["zero-data:/data"]
+    secrets = ["ZERO_ADMIN_PASSWORD"]
+    [services.zero.env]
+      ZERO_APP_ID = "zero"
+      ZERO_CHANGE_DB = "postgres://postgres:${{zero-postgres.POSTGRES_PASSWORD}}@${{zero-postgres.SLIPWAY_PRIVATE_HOST}}:5432/zero-db"
+      ZERO_CVR_DB = "postgres://postgres:${{zero-postgres.POSTGRES_PASSWORD}}@${{zero-postgres.SLIPWAY_PRIVATE_HOST}}:5432/zero-db"
+      ZERO_ENABLE_CRUD_MUTATIONS = "false"
+      ZERO_ENABLE_TELEMETRY = "true"
+      ZERO_LAZY_STARTUP = "false"
+      ZERO_LOG_LEVEL = "info"
+      ZERO_MUTATE_API_KEY = ""
+      ZERO_MUTATE_URL = "{{zero_mutate_url}}"
+      ZERO_NUM_SYNC_WORKERS = "1"
+      ZERO_QUERY_API_KEY = ""
+      ZERO_QUERY_URL = "{{zero_query_url}}"
+      ZERO_REPLICA_FILE = "/data/replica.db"
+      ZERO_UPSTREAM_DB = "postgres://postgres:${{zero-postgres.POSTGRES_PASSWORD}}@${{zero-postgres.SLIPWAY_PRIVATE_HOST}}:5432/zero-db"
+
+[databases]
+  [databases.zero-postgres]
+    engine = "postgres"
+    version = "18-alpine"
+    [databases.zero-postgres.env]
+      POSTGRES_DB = "zero-db"
+      POSTGRES_USER = "postgres"

@@ -1,0 +1,17 @@
+title = "Linkwarden"
+description = "A self-hostable collaborative bookmark manager to collect, organize, and preserve web pages."
+category = "Productivity"
+website = "https://docs.linkwarden.app/self-hosting/setup"
+tags = ["bookmarks", "collaboration", "archive", "links", "self-hosted"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.linkwarden]
+    MEILI_MASTER_KEY = "alnum:32"
+    NEXTAUTH_SECRET = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

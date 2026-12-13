@@ -1,0 +1,14 @@
+# Cap Captcha: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.cap-captcha]
+    image = "tiago2/cap:4.0.15"
+    domains = ["{{domain}}:3000"]
+    volumes = ["cap-captcha-data:/usr/src/app/data"]
+    secrets = ["ADMIN_KEY"]
+    [services.cap-captcha.env]
+      VALKEY_URL = "redis://${{cap-captcha-valkey.SLIPWAY_PRIVATE_HOST}}:6379"
+  [services.cap-captcha-valkey]
+    image = "valkey/valkey:9-alpine"
+    command = ["valkey-server", "--save", "60", "1", "--loglevel", "warning", "--maxmemory-policy", "noeviction"]
+    volumes = ["cap-captcha-valkey-data:/data"]

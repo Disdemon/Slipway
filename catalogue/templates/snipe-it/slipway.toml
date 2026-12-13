@@ -1,0 +1,36 @@
+# Snipe It: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.snipe-it]
+    image = "snipe/snipe-it:v8.8.3"
+    domains = ["{{domain}}"]
+    volumes = ["snipe-it-storage:/var/lib/snipeit"]
+    secrets = ["REALBASE64_32_APPKEY"]
+    [services.snipe-it.env]
+      APP_DEBUG = "false"
+      APP_ENV = "production"
+      APP_KEY = "base64:${{snipe-it.REALBASE64_32_APPKEY}}"
+      APP_LOCALE = "en-US"
+      APP_TIMEZONE = "UTC"
+      APP_URL = "https://{{domain}}"
+      DB_CONNECTION = "mysql"
+      DB_DATABASE = "snipeit"
+      DB_HOST = "${{snipe-it-mariadb.SLIPWAY_PRIVATE_HOST}}"
+      DB_PASSWORD = "${{snipe-it-mariadb.MARIADB_PASSWORD}}"
+      DB_PORT = "3306"
+      DB_USERNAME = "mariadb"
+      MAIL_FROM_ADDR = "you@example.com"
+      MAIL_FROM_NAME = "Snipe-IT"
+      MAIL_HOST = "null"
+      MAIL_MAILER = "smtp"
+      MAIL_PASSWORD = "null"
+      MAIL_PORT = "1025"
+      MAIL_USERNAME = "null"
+
+[databases]
+  [databases.snipe-it-mariadb]
+    engine = "mariadb"
+    version = "11.8"
+    [databases.snipe-it-mariadb.env]
+      MARIADB_DATABASE = "snipeit"
+      MARIADB_USER = "mariadb"

@@ -1,0 +1,10 @@
+# Termix: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.termix]
+    image = "ghcr.io/termix-ssh/termix:26.11.1"
+    domains = ["{{domain}}:8080"]
+    volumes = ["termix-data:/app/data"]
+    [services.termix.env]
+      LOG_LEVEL = "info"
+      PORT = "8080"

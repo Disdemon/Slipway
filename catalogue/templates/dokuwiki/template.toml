@@ -1,0 +1,12 @@
+title = "Dokuwiki"
+description = "A lightweight and easy-to-use wiki platform for creating and managing documentation and knowledge bases."
+category = "CMS"
+website = "https://www.dokuwiki.org/"
+tags = ["wiki", "documentation", "knowledge", "base"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

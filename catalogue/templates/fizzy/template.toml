@@ -1,0 +1,17 @@
+title = "Fizzy"
+description = "Kanban tracking tool for issues and ideas by 37signals"
+category = "Productivity"
+website = "https://github.com/basecamp/fizzy"
+tags = ["kanban", "project-management", "issues", "rails", "ruby", "basecamp", "37signals"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running.\nOptional settings it reads, which you can add on the Variables tab: VAPID_PRIVATE_KEY, VAPID_PUBLIC_KEY."
+
+[generate]
+  [generate.fizzy]
+    RAILS_MASTER_KEY = "alnum:64"
+    SECRET_KEY_BASE = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

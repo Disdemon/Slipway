@@ -1,0 +1,10 @@
+# Gotenberg: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.gotenberg]
+    image = "gotenberg/gotenberg:9.5.1"
+    command = ["gotenberg", "--api-enable-basic-auth", "--api-disable-health-check-route-telemetry"]
+    domains = ["{{domain}}:3000"]
+    secrets = ["GOTENBERG_API_BASIC_AUTH_PASSWORD"]
+    [services.gotenberg.env]
+      GOTENBERG_API_BASIC_AUTH_USERNAME = "gotenberg"

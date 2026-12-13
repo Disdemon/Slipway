@@ -1,0 +1,17 @@
+title = "Silverbullet"
+description = "SilverBullet is a tool to develop, organize, and structure your personal knowledge and to make it universally accessible across all your devices."
+category = "Productivity"
+website = "https://v2.silverbullet.md/Install/Configuration"
+tags = ["note-taking", "markdown", "pkm"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+show = ["silverbullet.PASSWORD_SILVERBULLET"]
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.silverbullet]
+    PASSWORD_SILVERBULLET = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

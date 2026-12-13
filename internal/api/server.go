@@ -130,8 +130,13 @@ type ControlPlane interface {
 	UploadSource(ctx context.Context, r io.Reader) (controlplane.SourceInfo, error)
 	ExportManifest(ctx context.Context, project, env string) (string, error)
 	Eject(ctx context.Context, project, env string, withSecrets bool) (eject.Output, error)
-	Templates() ([]templates.Template, error)
-	Template(name string) (templates.Template, error)
+	Templates(ctx context.Context) ([]templates.Template, error)
+	Template(ctx context.Context, name, catalogue string) (templates.Template, error)
+	TemplateCatalogues(ctx context.Context) ([]controlplane.CatalogueView, error)
+	AddTemplateCatalogue(ctx context.Context, c state.TemplateCatalogue) (controlplane.CatalogueView, error)
+	UpdateTemplateCatalogue(ctx context.Context, id string, u state.CatalogueUpdate) (controlplane.CatalogueView, error)
+	DeleteTemplateCatalogue(ctx context.Context, id string) error
+	RefreshCatalogues(ctx context.Context, only string) error
 	DeployTemplate(ctx context.Context, project, env, name string, req controlplane.TemplateRequest) (controlplane.TemplateDeploy, error)
 }
 
@@ -228,6 +233,12 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("GET /api/v1/templates", view(s.listTemplates))
 	mux.HandleFunc("GET /api/v1/templates/{name}", view(s.getTemplate))
 	mux.HandleFunc("POST /api/v1/projects/{project}/templates/{name}", deploy(s.deployTemplate))
+	// Where community templates come from is an admin's call.
+	mux.HandleFunc("GET /api/v1/template-catalogues", admin(s.listCatalogues))
+	mux.HandleFunc("POST /api/v1/template-catalogues", admin(s.addCatalogue))
+	mux.HandleFunc("POST /api/v1/template-catalogues/refresh", admin(s.refreshCatalogues))
+	mux.HandleFunc("PUT /api/v1/template-catalogues/{id}", admin(s.updateCatalogue))
+	mux.HandleFunc("DELETE /api/v1/template-catalogues/{id}", admin(s.deleteCatalogue))
 	mux.HandleFunc("GET /api/v1/services", view(s.listServices))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services", view(s.listServices))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}", view(s.getService))

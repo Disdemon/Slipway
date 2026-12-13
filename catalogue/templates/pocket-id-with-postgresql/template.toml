@@ -1,0 +1,16 @@
+title = "Pocket Id With Postgresql"
+description = "A simple and secure OIDC provider with passkey authentication"
+category = "Security"
+website = "https://pocket-id.org/docs/setup/installation"
+tags = ["identity", "oidc", "oauth", "passkey", "webauthn", "authentication", "sso", "openid", "postgresql"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running.\nOptional settings it reads, which you can add on the Variables tab: MAXMIND_LICENSE_KEY, SMTP_FROM, SMTP_HOST, SMTP_PASSWORD, SMTP_USER."
+
+[generate]
+  [generate.pocket-id-with-postgresql]
+    ENCRYPTION_KEY = "alnum:64"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

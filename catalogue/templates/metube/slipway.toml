@@ -1,0 +1,10 @@
+# Metube: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.metube]
+    image = "ghcr.io/alexta69/metube:2026.11.14"
+    domains = ["{{domain}}:8081"]
+    volumes = ["metube-downloads:/downloads"]
+    [services.metube.env]
+      GID = "1000"
+      UID = "1000"

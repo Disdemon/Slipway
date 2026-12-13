@@ -7,18 +7,64 @@ import (
 	"testing"
 
 	"github.com/Disdemon/Slipway/internal/controlplane"
+	"github.com/Disdemon/Slipway/internal/state"
 	"github.com/Disdemon/Slipway/templates"
 )
 
-func (f *fakeControlPlane) Templates() ([]templates.Template, error) {
-	return []templates.Template{{Name: "umami", Title: "Umami"}}, nil
+func (f *fakeControlPlane) Templates(context.Context) ([]templates.Template, error) {
+	return []templates.Template{{Name: "umami", Title: "Umami", Tier: templates.TierVerified, File: "[services.umami]"},
+		{Name: "ghost", Title: "Ghost", Tier: templates.TierCommunity, Catalogue: "slipway", File: "[services.ghost]"}}, nil
 }
 
-func (f *fakeControlPlane) Template(name string) (templates.Template, error) {
-	if name != "umami" {
-		return templates.Template{}, controlplane.ErrNotFound
+func (f *fakeControlPlane) Template(_ context.Context, name, catalogue string) (templates.Template, error) {
+	switch {
+	case name == "umami" && catalogue == "":
+		return templates.Template{Name: "umami", Title: "Umami", File: "[services.umami]"}, nil
+	case name == "ghost" && catalogue == "slipway":
+		return templates.Template{Name: "ghost", Title: "Ghost", Tier: templates.TierCommunity, Catalogue: "slipway", File: "[services.ghost]"}, nil
 	}
-	return templates.Template{Name: "umami", Title: "Umami", File: "[services.umami]"}, nil
+	return templates.Template{}, controlplane.ErrNotFound
+}
+
+func (f *fakeControlPlane) TemplateCatalogues(context.Context) ([]controlplane.CatalogueView, error) {
+	return f.catalogues, nil
+}
+
+func (f *fakeControlPlane) AddTemplateCatalogue(_ context.Context, c state.TemplateCatalogue) (controlplane.CatalogueView, error) {
+	if c.URL == "" {
+		return controlplane.CatalogueView{}, controlplane.ErrInvalidArgument
+	}
+	c.TokenSet = c.Token != ""
+	v := controlplane.CatalogueView{TemplateCatalogue: c, Templates: 3}
+	f.catalogues = append(f.catalogues, v)
+	return v, nil
+}
+
+func (f *fakeControlPlane) UpdateTemplateCatalogue(_ context.Context, id string, u state.CatalogueUpdate) (controlplane.CatalogueView, error) {
+	for i := range f.catalogues {
+		if f.catalogues[i].ID == id {
+			if u.Enabled != nil {
+				f.catalogues[i].Enabled = *u.Enabled
+			}
+			return f.catalogues[i], nil
+		}
+	}
+	return controlplane.CatalogueView{}, controlplane.ErrNotFound
+}
+
+func (f *fakeControlPlane) DeleteTemplateCatalogue(_ context.Context, id string) error {
+	for i := range f.catalogues {
+		if f.catalogues[i].ID == id {
+			f.catalogues = append(f.catalogues[:i], f.catalogues[i+1:]...)
+			return nil
+		}
+	}
+	return controlplane.ErrNotFound
+}
+
+func (f *fakeControlPlane) RefreshCatalogues(_ context.Context, only string) error {
+	f.refreshed = append(f.refreshed, only)
+	return nil
 }
 
 func (f *fakeControlPlane) DeployTemplate(_ context.Context, project, env, name string, req controlplane.TemplateRequest) (controlplane.TemplateDeploy, error) {
@@ -35,8 +81,17 @@ func (f *fakeControlPlane) DeployTemplate(_ context.Context, project, env, name 
 
 func TestTemplateRoutes(t *testing.T) {
 	cp := &fakeControlPlane{}
-	if rec := serve(t, cp, http.MethodGet, "/api/v1/templates", ""); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"name":"umami"`) {
+	if rec := serve(t, cp, http.MethodGet, "/api/v1/templates", ""); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"name":"umami"`) ||
+		strings.Contains(rec.Body.String(), "services.ghost") || !strings.Contains(rec.Body.String(), "services.umami") {
+		// A community template's file comes only with the template itself.
 		t.Fatalf("list: %d %s", rec.Code, rec.Body)
+	}
+	if rec := serve(t, cp, http.MethodGet, "/api/v1/templates/ghost?catalogue=slipway", ""); rec.Code != http.StatusOK ||
+		!strings.Contains(rec.Body.String(), `"tier":"community"`) || !strings.Contains(rec.Body.String(), "services.ghost") {
+		t.Fatalf("get community: %d %s", rec.Code, rec.Body)
+	}
+	if rec := serve(t, cp, http.MethodGet, "/api/v1/templates/ghost", ""); rec.Code != http.StatusNotFound {
+		t.Fatalf("community template without its catalogue: %d", rec.Code)
 	}
 	if rec := serve(t, cp, http.MethodGet, "/api/v1/templates/umami", ""); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"file":"[services.umami]"`) {
 		t.Fatalf("get: %d %s", rec.Code, rec.Body)
@@ -57,5 +112,31 @@ func TestTemplateRoutes(t *testing.T) {
 	}
 	if rec := serve(t, cp, http.MethodPost, "/api/v1/projects/web/templates/umami", `{"input":{}}`); rec.Code != http.StatusBadRequest {
 		t.Fatalf("unknown field: %d", rec.Code)
+	}
+}
+
+func TestCatalogueRoutes(t *testing.T) {
+	cp := &fakeControlPlane{}
+	rec := serve(t, cp, http.MethodPost, "/api/v1/template-catalogues", `{"id":"acme","title":"Acme","url":"https://example.com/index.json","token":"t0ken"}`)
+	if rec.Code != http.StatusCreated || !strings.Contains(rec.Body.String(), `"token_set":true`) || strings.Contains(rec.Body.String(), "t0ken") {
+		t.Fatalf("add: %d %s", rec.Code, rec.Body)
+	}
+	if rec := serve(t, cp, http.MethodGet, "/api/v1/template-catalogues", ""); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"id":"acme"`) {
+		t.Fatalf("list: %d %s", rec.Code, rec.Body)
+	}
+	if rec := serve(t, cp, http.MethodPut, "/api/v1/template-catalogues/acme", `{"enabled":true}`); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"enabled":true`) {
+		t.Fatalf("update: %d %s", rec.Code, rec.Body)
+	}
+	if rec := serve(t, cp, http.MethodPut, "/api/v1/template-catalogues/acme", `{"id":"other"}`); rec.Code != http.StatusBadRequest {
+		t.Fatalf("rename: %d", rec.Code)
+	}
+	if rec := serve(t, cp, http.MethodPost, "/api/v1/template-catalogues/refresh?id=acme", ""); rec.Code != http.StatusOK || len(cp.refreshed) != 1 || cp.refreshed[0] != "acme" {
+		t.Fatalf("refresh: %d %v", rec.Code, cp.refreshed)
+	}
+	if rec := serve(t, cp, http.MethodDelete, "/api/v1/template-catalogues/acme", ""); rec.Code != http.StatusNoContent {
+		t.Fatalf("delete: %d", rec.Code)
+	}
+	if rec := serve(t, cp, http.MethodDelete, "/api/v1/template-catalogues/acme", ""); rec.Code != http.StatusNotFound {
+		t.Fatalf("delete again: %d", rec.Code)
 	}
 }

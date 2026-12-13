@@ -1,0 +1,12 @@
+# Prowlarr: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.prowlarr]
+    image = "lscr.io/linuxserver/prowlarr:2.7.0.5723-ls168"
+    domains = ["{{domain}}:9696"]
+    volumes = ["prowlarr-config:/config"]
+    [services.prowlarr.env]
+      PGID = "1000"
+      PUID = "1000"
+      TZ = "America/Toronto"
+      _APP_URL = "https://{{domain}}"

@@ -1,0 +1,12 @@
+# Duplicati: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.duplicati]
+    image = "lscr.io/linuxserver/duplicati:v2.4.1.0_stable_2026-10-29-ls318"
+    domains = ["{{domain}}:8200"]
+    volumes = ["duplicati-config:/config", "duplicati-backups:/backups"]
+    secrets = ["DUPLICATI__WEBSERVICE_PASSWORD", "SETTINGS_ENCRYPTION_KEY"]
+    [services.duplicati.env]
+      PGID = "1000"
+      PUID = "1000"
+      TZ = "Europe/London"

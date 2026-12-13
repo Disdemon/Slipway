@@ -1,0 +1,7 @@
+# Goatcounter: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.goatcounter]
+    image = "arp242/goatcounter:2.7"
+    domains = ["{{domain}}:8080"]
+    volumes = ["goatcounter-data:/home/goatcounter/goatcounter-data"]

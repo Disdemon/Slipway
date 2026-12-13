@@ -1,0 +1,12 @@
+# Orbit: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.orbit]
+    image = "ghcr.io/coollabsio/orbit:0.3.0"
+    domains = ["{{domain}}:8080"]
+    volumes = ["orbit-data:/var/lib/orbit", "orbit-backups:/var/backups/orbit"]
+    secrets = ["ORBIT_APP_KEY"]
+    [services.orbit.env]
+      ORBIT_ENV = "production"
+      ORBIT_PUBLIC_ORIGIN = "https://{{domain}}"
+      ORBIT_TRUSTED_PROXIES = "127.0.0.1/32,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"

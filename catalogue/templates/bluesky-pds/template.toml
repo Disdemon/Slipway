@@ -1,0 +1,19 @@
+title = "Bluesky Pds"
+description = "Bluesky PDS (Personal Data Server)"
+category = "Development"
+website = "https://github.com/bluesky-social/pds"
+tags = ["bluesky", "pds", "platform"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+show = ["bluesky-pds.PDS_ADMIN_PASSWORD"]
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running.\nOptional settings it reads, which you can add on the Variables tab: PDS_ADMIN_EMAIL, PDS_EMAIL_FROM_ADDRESS, PDS_EMAIL_SMTP_URL."
+
+[generate]
+  [generate.bluesky-pds]
+    PDS_ADMIN_PASSWORD = "alnum:32"
+    PDS_JWT_SECRET = "hex:32"
+    PDS_PLC_ROTATION_KEY_K256_PRIVATE_KEY_HEX = "hex:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

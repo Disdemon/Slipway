@@ -1,0 +1,12 @@
+title = "Calibre Web"
+description = "Calibre-web is a web app providing a clean interface for browsing, reading and downloading eBooks."
+category = "Media"
+website = "https://github.com/linuxserver/docker-calibre-web"
+tags = ["calibre", "calibre-web", "ebook", "library", "epub", "ereader", "kindle", "book", "reader"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

@@ -1,0 +1,16 @@
+title = "Onedev"
+description = "Git server with CI/CD, kanban, and packages. Seamless integration. Unparalleled experience."
+category = "Development"
+website = "https://docs.onedev.io/"
+tags = ["git", "scm", "ci", "cd", "kanban", "packages", "devops", "collaboration", "code", "repository", "management"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.onedev]
+    initial_password = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

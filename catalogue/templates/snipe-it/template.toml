@@ -1,0 +1,16 @@
+title = "Snipe It"
+description = "Snipe-IT is an open-source asset management platform built for IT departments."
+category = "Productivity"
+website = "https://snipe-it.readme.io/docs/introduction"
+tags = ["inventory", "open-source"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.snipe-it]
+    REALBASE64_32_APPKEY = "base64:24"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

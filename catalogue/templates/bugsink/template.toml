@@ -1,0 +1,26 @@
+title = "Bugsink"
+description = "Self-hosted Error Tracking."
+category = "Monitoring"
+website = "https://www.bugsink.com/docs/"
+tags = ["python", "error-tracking", "django", "postgresql"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+show = ["bugsink.PASSWORD_BUGSINK"]
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running.\nOptional settings it reads, which you can add on the Variables tab: DEFAULT_FROM_EMAIL, EMAIL_HOST, EMAIL_HOST_PASSWORD, EMAIL_HOST_USER."
+
+[[inputs]]
+  key = "bugsink_admin_email"
+  label = "BUGSINK_ADMIN_EMAIL"
+  hint = "Required by the app."
+  kind = "email"
+  default = ""
+  optional = false
+
+[generate]
+  [generate.bugsink]
+    PASSWORD_BUGSINK = "alnum:32"
+    SECRET_KEY = "alnum:64"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

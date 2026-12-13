@@ -1,0 +1,10 @@
+# Silverbullet: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.silverbullet]
+    image = "ghcr.io/silverbulletmd/silverbullet:v2"
+    domains = ["{{domain}}:3000"]
+    volumes = ["silverbullet-space:/space"]
+    secrets = ["PASSWORD_SILVERBULLET"]
+    [services.silverbullet.env]
+      SB_USER = "silverbullet:${{silverbullet.PASSWORD_SILVERBULLET}}"

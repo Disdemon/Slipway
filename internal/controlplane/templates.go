@@ -10,14 +10,18 @@ import (
 	"github.com/Disdemon/Slipway/templates"
 )
 
-// Templates: apps deployed in a step from a built-in slipway.toml. See
-// docs/adr/0021-templates.md.
+// Templates: apps deployed in a step from a slipway.toml, built in or from
+// a community catalogue. See docs/adr/0021-templates.md and
+// docs/adr/0038-community-templates.md.
 
 // TemplateRequest is what deploying a template takes.
 type TemplateRequest struct {
 	// Stack names the stack; empty is the template's name.
 	Stack  string
 	Inputs map[string]string
+	// Catalogue, if set, names the community catalogue the template is
+	// from.
+	Catalogue string
 }
 
 // TemplateDeploy is a deployed template: its stack, what to do next, and
@@ -28,18 +32,40 @@ type TemplateDeploy struct {
 	Credentials []templates.Credential `json:"credentials"`
 }
 
-// Templates lists the built-in templates.
-func (cp *ControlPlane) Templates() ([]templates.Template, error) {
-	return templates.All()
+// Templates lists the verified templates, then the community ones from
+// the enabled catalogues.
+func (cp *ControlPlane) Templates(ctx context.Context) ([]templates.Template, error) {
+	all, err := templates.All()
+	if err != nil {
+		return nil, err
+	}
+	community, err := cp.communityTemplates(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return append(all, community...), nil
 }
 
-// Template returns one template.
-func (cp *ControlPlane) Template(name string) (templates.Template, error) {
-	t, err := templates.Get(name)
-	if errors.Is(err, templates.ErrNotFound) {
-		return t, ErrNotFound
+// Template returns one template: a verified one, or with catalogue set, one
+// from that community catalogue.
+func (cp *ControlPlane) Template(ctx context.Context, name, catalogue string) (templates.Template, error) {
+	if catalogue == "" {
+		t, err := templates.Get(name)
+		if errors.Is(err, templates.ErrNotFound) {
+			return t, ErrNotFound
+		}
+		return t, err
 	}
-	return t, err
+	community, err := cp.communityTemplates(ctx)
+	if err != nil {
+		return templates.Template{}, err
+	}
+	for _, t := range community {
+		if t.Catalogue == catalogue && t.Name == name {
+			return t, nil
+		}
+	}
+	return templates.Template{}, ErrNotFound
 }
 
 // DeployTemplate deploys a template into an environment, as a stack of
@@ -47,7 +73,7 @@ func (cp *ControlPlane) Template(name string) (templates.Template, error) {
 // A template is deployed once per environment: its services have fixed
 // names.
 func (cp *ControlPlane) DeployTemplate(ctx context.Context, project, env, name string, req TemplateRequest) (TemplateDeploy, error) {
-	t, err := cp.Template(name)
+	t, err := cp.Template(ctx, name, req.Catalogue)
 	if err != nil {
 		return TemplateDeploy{}, err
 	}
@@ -79,7 +105,7 @@ func (cp *ControlPlane) DeployTemplate(ctx context.Context, project, env, name s
 	if err != nil {
 		return TemplateDeploy{}, err
 	}
-	cp.log.Info("template deployed", "template", t.Name, "stack", serviceLabelOf(view.Stack))
+	cp.log.Info("template deployed", "template", t.Name, "tier", t.Tier, "catalogue", t.Catalogue, "stack", serviceLabelOf(view.Stack))
 	out := TemplateDeploy{Stack: view, Notes: r.Notes, Credentials: r.Shown}
 	if out.Credentials == nil {
 		out.Credentials = []templates.Credential{}

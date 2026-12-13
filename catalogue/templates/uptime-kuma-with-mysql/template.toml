@@ -1,0 +1,12 @@
+title = "Uptime Kuma With Mysql"
+description = "Uptime Kuma is a monitoring tool for tracking the status and performance of your applications in real-time."
+category = "Monitoring"
+website = "https://github.com/louislam/uptime-kuma?tab=readme-ov-file"
+tags = ["monitoring", "status", "performance", "web", "services", "applications", "real-time"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

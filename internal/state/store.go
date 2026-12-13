@@ -520,6 +520,15 @@ type Store interface {
 	// SetPublicAccess turns a database's public port on, with the IPv4
 	// networks allowed to connect (none: any), or off.
 	SetPublicAccess(ctx context.Context, project, env, name string, on bool, allow []string, now time.Time) (Service, Change, error)
+	// TemplateCatalogues lists the community catalogues, Slipway's first;
+	// TemplateCatalogue returns one.
+	TemplateCatalogues(ctx context.Context) ([]TemplateCatalogue, error)
+	TemplateCatalogue(ctx context.Context, id string) (TemplateCatalogue, error)
+	AddTemplateCatalogue(ctx context.Context, c TemplateCatalogue, now time.Time) (TemplateCatalogue, error)
+	UpdateTemplateCatalogue(ctx context.Context, id string, u CatalogueUpdate) (TemplateCatalogue, error)
+	DeleteTemplateCatalogue(ctx context.Context, id string) error
+	// SaveCatalogueFetch records a fetch of the catalogue at fetchedURL.
+	SaveCatalogueFetch(ctx context.Context, id, fetchedURL string, f CatalogueFetch, now time.Time) error
 	// SetVolumeBackup sets how a service's volumes are backed up.
 	SetVolumeBackup(ctx context.Context, project, env, name string, v VolumeBackup, now time.Time) (Service, error)
 	// SpreadReplicas moves replicas off the avoided nodes, and spreads

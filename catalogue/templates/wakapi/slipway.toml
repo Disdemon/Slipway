@@ -1,0 +1,35 @@
+# Wakapi: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.wakapi]
+    image = "ghcr.io/muety/wakapi:2.18.2"
+    domains = ["{{domain}}:3000"]
+    volumes = ["wakapi-data:/data"]
+    secrets = ["WAKAPI_SECURITY_PASSWORD_SALT"]
+    [services.wakapi.env]
+      TZ = "Europe/Berlin"
+      WAKAPI_ALLOW_SIGNUP = "true"
+      WAKAPI_DB_HOST = "${{wakapi-postgres.SLIPWAY_PRIVATE_HOST}}"
+      WAKAPI_DB_NAME = "wakapi"
+      WAKAPI_DB_PASSWORD = "${{wakapi-postgres.POSTGRES_PASSWORD}}"
+      WAKAPI_DB_PORT = "5432"
+      WAKAPI_DB_TYPE = "postgres"
+      WAKAPI_DB_USER = "database"
+      WAKAPI_DISABLE_FRONTPAGE = "true"
+      WAKAPI_ENV = "production"
+      WAKAPI_LEADERBOARD_ENABLED = "true"
+      WAKAPI_MAIL_ENABLED = "false"
+      WAKAPI_MAIL_PROVIDER = "smtp"
+      WAKAPI_MAIL_SMTP_PORT = "587"
+      WAKAPI_MAIL_SMTP_TLS = "true"
+      WAKAPI_SECURITY_EXPOSE_METRICS = "false"
+      WAKAPI_SERVER_LISTEN_IPV6 = "\"-\""
+
+[databases]
+  [databases.wakapi-postgres]
+    engine = "postgres"
+    version = "17-alpine"
+    [databases.wakapi-postgres.env]
+      POSTGRES_DB = "wakapi"
+      POSTGRES_PORT = "5432"
+      POSTGRES_USER = "database"

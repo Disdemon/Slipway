@@ -1,0 +1,9 @@
+# Proxyscotch: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.proxyscotch]
+    image = "hoppscotch/proxyscotch:v0.1.4"
+    domains = ["{{domain}}:9159"]
+    secrets = ["PROXYSCOTCH_TOKEN"]
+    [services.proxyscotch.env]
+      PROXYSCOTCH_ALLOWED_ORIGINS = "*"

@@ -1,0 +1,13 @@
+# Homebox: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.homebox]
+    image = "ghcr.io/sysadminsmedia/homebox:0.27.1"
+    domains = ["{{domain}}:7745"]
+    volumes = ["homebox-data:/data"]
+    [services.homebox.env]
+      HBOX_LOG_FORMAT = "text"
+      HBOX_LOG_LEVEL = "info"
+      HBOX_MAILER_PORT = "587"
+      HBOX_OPTIONS_ALLOW_REGISTRATION = "false"
+      HBOX_WEB_MAX_UPLOAD_SIZE = "10"

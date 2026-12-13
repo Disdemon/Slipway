@@ -1,0 +1,24 @@
+# Docmost: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.docmost]
+    image = "docmost/docmost:0.97.0"
+    domains = ["{{domain}}:3000"]
+    volumes = ["docmost-docmost:/app/data/storage"]
+    secrets = ["APP_SECRET"]
+    [services.docmost.env]
+      APP_URL = "https://{{domain}}"
+      DATABASE_URL = "postgresql://postgres:${{docmost-postgresql.POSTGRES_PASSWORD}}@${{docmost-postgresql.SLIPWAY_PRIVATE_HOST}}/docmost?schema=public"
+      MAIL_DRIVER = "{{mail_driver}}"
+      REDIS_URL = "redis://${{docmost-redis.SLIPWAY_PRIVATE_HOST}}:6379"
+  [services.docmost-redis]
+    image = "redis:8.10-alpine"
+    volumes = ["docmost-redis-data:/data"]
+
+[databases]
+  [databases.docmost-postgresql]
+    engine = "postgres"
+    version = "18-alpine"
+    [databases.docmost-postgresql.env]
+      POSTGRES_DB = "docmost"
+      POSTGRES_USER = "postgres"

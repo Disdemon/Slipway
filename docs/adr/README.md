@@ -43,6 +43,7 @@ later record supersedes an earlier one instead.
 | [035](0035-git-hosts.md) | GitLab, Gitea, Forgejo and Bitbucket | Accepted |
 | [036](0036-public-databases.md) | Public database access | Accepted |
 | [037](0037-volume-backups.md) | Volume backups | Accepted |
+| [038](0038-community-templates.md) | Community templates | Accepted |
 
 ## Template
 

@@ -1,0 +1,17 @@
+title = "Unleash Without Database"
+description = "Open source feature flag management for enterprises."
+category = "Development"
+website = "https://docs.getunleash.io"
+tags = ["unleash", "feature-flags", "feature-toggles", "ab-testing", "open-source"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+show = ["unleash-without-database.UNLEASH_DEFAULT_ADMIN_PASSWORD"]
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running.\nOptional settings it reads, which you can add on the Variables tab: DATABASE_URL."
+
+[generate]
+  [generate.unleash-without-database]
+    UNLEASH_DEFAULT_ADMIN_PASSWORD = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

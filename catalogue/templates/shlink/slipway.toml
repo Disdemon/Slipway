@@ -1,0 +1,17 @@
+# Shlink: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.shlink]
+    image = "shlinkio/shlink:5.1.8"
+    domains = ["{{domain}}:8080"]
+    volumes = ["shlink-data:/etc/shlink/data"]
+    secrets = ["INITIAL_API_KEY"]
+    [services.shlink.env]
+      DEFAULT_DOMAIN = "{{domain}}"
+      IS_HTTPS_ENABLED = "false"
+  [services.shlink-web]
+    image = "shlinkio/shlink-web-client:4.9.0"
+    domains = ["{{shlink_web_domain}}:8080"]
+    [services.shlink-web.env]
+      SHLINK_SERVER_API_KEY = "${{shlink.INITIAL_API_KEY}}"
+      SHLINK_SERVER_URL = "https://{{domain}}"

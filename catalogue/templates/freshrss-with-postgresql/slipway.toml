@@ -1,0 +1,21 @@
+# Freshrss With Postgresql: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.freshrss-with-postgresql]
+    image = "freshrss/freshrss:1.30.4"
+    domains = ["{{domain}}"]
+    volumes = ["freshrss-with-postgresql-data:/var/www/FreshRSS/data", "freshrss-with-postgresql-data2:/var/www/FreshRSS/extensions"]
+    [services.freshrss-with-postgresql.env]
+      CRON_MIN = "1,31"
+      POSTGRES_DB = "freshrss"
+      POSTGRES_HOST = "${{freshrss-with-postgresql-db.SLIPWAY_PRIVATE_HOST}}"
+      POSTGRES_PASSWORD = "${{freshrss-with-postgresql-db.POSTGRES_PASSWORD}}"
+      POSTGRES_USER = "postgresql"
+
+[databases]
+  [databases.freshrss-with-postgresql-db]
+    engine = "postgres"
+    version = "18"
+    [databases.freshrss-with-postgresql-db.env]
+      POSTGRES_DB = "freshrss"
+      POSTGRES_USER = "postgresql"

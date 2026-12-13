@@ -1,0 +1,21 @@
+title = "Budibase"
+description = "Low code platform for building business apps and workflows in minutes. Supports PostgreSQL, MySQL, MSSQL, MongoDB, Rest API, Docker, K8s, and more."
+category = "Automation"
+website = "https://docs.budibase.com/docs/docker-compose"
+tags = ["budibase", "low-code", "business-apps", "workflow", "automation", "postgresql", "mysql", "mssql", "mongodb", "docker", "kubernetes"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.budibase-app-service]
+    API_ENCRYPTION_KEY = "base64:48"
+    ENCRYPTION_KEY = "base64:48"
+    INTERNAL_API_KEY = "base64:96"
+    JWT_SECRET = "base64:48"
+    MINIO_SECRET_KEY = "alnum:32"
+    PASSWORD_COUCHDB = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

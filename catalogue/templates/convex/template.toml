@@ -1,0 +1,48 @@
+title = "Convex"
+description = "Convex is the open-source reactive database for app developers."
+category = "Development"
+website = "https://github.com/convex/convex-backend/blob/main/self-hosted/README.md"
+tags = ["database", "reactive", "ai", "agents", "chatbot", "api", "team", "bot", "flows"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[[inputs]]
+  key = "convex_backend_domain"
+  label = "Domain for convex-backend"
+  hint = "Another domain pointed at your servers."
+  kind = "domain"
+  default = ""
+  optional = false
+
+[[inputs]]
+  key = "disable_beacon"
+  label = "DISABLE_BEACON"
+  hint = "Required by the app."
+  kind = "text"
+  default = ""
+  optional = false
+
+[[inputs]]
+  key = "redact_logs_to_client"
+  label = "REDACT_LOGS_TO_CLIENT"
+  hint = "Required by the app."
+  kind = "text"
+  default = ""
+  optional = false
+
+[[inputs]]
+  key = "do_not_require_ssl"
+  label = "DO_NOT_REQUIRE_SSL"
+  hint = "Required by the app."
+  kind = "text"
+  default = ""
+  optional = false
+
+[generate]
+  [generate.convex-backend]
+    INSTANCE_SECRET = "hex:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

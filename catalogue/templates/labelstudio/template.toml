@@ -1,0 +1,17 @@
+title = "Labelstudio"
+description = "Label Studio is a multi-type data labeling and annotation tool with standardized output format"
+category = "AI"
+website = "https://labelstud.io/guide/"
+tags = ["workflow", "orchestration", "data-pipeline", "python", "labelstudio", "ai", "elasticsearch", "datasets", "data", "machine-learning", "data-science", "nlp"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+show = ["labelstudio.LABEL_STUDIO_PASSWORD"]
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.labelstudio]
+    LABEL_STUDIO_PASSWORD = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

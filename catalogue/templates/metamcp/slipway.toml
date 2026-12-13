@@ -1,0 +1,25 @@
+# Metamcp: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.metamcp]
+    image = "ghcr.io/metatool-ai/metamcp:2.4"
+    domains = ["{{domain}}:12008"]
+    secrets = ["BETTER_AUTH_SECRET"]
+    [services.metamcp.env]
+      APP_URL = "https://{{domain}}"
+      DATABASE_URL = "postgresql://postgres:${{metamcp-postgres.POSTGRES_PASSWORD}}@${{metamcp-postgres.SLIPWAY_PRIVATE_HOST}}:5432/metamcp_db"
+      NEXT_PUBLIC_APP_URL = "https://{{domain}}"
+      POSTGRES_DB = "metamcp_db"
+      POSTGRES_HOST = "${{metamcp-postgres.SLIPWAY_PRIVATE_HOST}}"
+      POSTGRES_PASSWORD = "${{metamcp-postgres.POSTGRES_PASSWORD}}"
+      POSTGRES_PORT = "5432"
+      POSTGRES_USER = "postgres"
+      TRANSFORM_LOCALHOST_TO_DOCKER_INTERNAL = "true"
+
+[databases]
+  [databases.metamcp-postgres]
+    engine = "postgres"
+    version = "16-alpine"
+    [databases.metamcp-postgres.env]
+      POSTGRES_DB = "metamcp_db"
+      POSTGRES_USER = "postgres"

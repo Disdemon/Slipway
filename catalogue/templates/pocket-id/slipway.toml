@@ -1,0 +1,19 @@
+# Pocket Id: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.pocket-id]
+    image = "ghcr.io/pocket-id/pocket-id:v2.19"
+    domains = ["{{domain}}:1411"]
+    volumes = ["pocket-id-data:/app/data"]
+    secrets = ["ENCRYPTION_KEY"]
+    [services.pocket-id.env]
+      APP_URL = "https://{{domain}}"
+      EMAIL_API_KEY_EXPIRATION_ENABLED = "false"
+      EMAIL_LOGIN_NOTIFICATION_ENABLED = "false"
+      EMAIL_ONE_TIME_ACCESS_AS_ADMIN_ENABLED = "false"
+      PGID = "1000"
+      PUID = "1000"
+      SMTP_PORT = "587"
+      SMTP_SKIP_CERT_VERIFY = "false"
+      SMTP_TLS = "starttls"
+      TRUST_PROXY = "true"

@@ -1,0 +1,12 @@
+title = "Cloudreve"
+description = "A self-hosted file management and sharing system."
+category = "Storage"
+website = "https://docs.cloudreve.org/"
+tags = ["file-sharing", "cloud-storage", "self-hosted", "open-source"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

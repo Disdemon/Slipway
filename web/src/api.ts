@@ -264,7 +264,9 @@ export type Stack = {
   applied_at: string
 }
 
-// Template is a maintained app Slipway deploys in a step (ADR-021).
+// Template is an app Slipway deploys in a step (ADR-021): a verified one,
+// built in and deploy-tested, or a community one from a catalogue, which is
+// not (ADR-038). A community template in the list comes without its file.
 export type TemplateInput = { key: string; label: string; hint?: string; kind: 'domain' | 'email' | 'text'; default?: string; optional?: boolean }
 export type Template = {
   name: string
@@ -276,7 +278,29 @@ export type Template = {
   services: string[]
   databases: string[] | null
   images: string[]
+  volumes: string[] | null
+  ports: string[] | null
   file: string
+  notes: string
+  tier: 'verified' | 'community'
+  catalogue?: string
+  tags?: string[]
+  source?: string
+}
+// TemplateCatalogue is a community catalogue Slipway fetches every hour.
+export type TemplateCatalogue = {
+  id: string
+  title: string
+  url: string
+  token_set: boolean
+  enabled: boolean
+  builtin: boolean
+  fetched_at?: string
+  checked_at?: string
+  error?: string
+  created_at: string
+  templates: number
+  skipped?: string[]
 }
 // TemplateDeploy is a deployed template, with the credentials it generated,
 // shown this once.
@@ -786,8 +810,18 @@ export const api = {
   applyStack: (project: string, env: string, name: string) => call<Stack>('POST', stk(project, env, name, '/apply')),
   deleteStack: (project: string, env: string, name: string) => call<void>('DELETE', stk(project, env, name)),
   templates: () => call<{ templates: Template[] }>('GET', '/api/v1/templates').then((r) => r.templates),
-  deployTemplate: (project: string, env: string, name: string, body: { stack?: string; inputs: Record<string, string> }) =>
-    call<TemplateDeploy>('POST', `${proj(project)}/templates/${encodeURIComponent(name)}`, { environment: env, ...body }),
+  template: (name: string, catalogue?: string) =>
+    call<Template>('GET', `/api/v1/templates/${encodeURIComponent(name)}${catalogue ? `?catalogue=${encodeURIComponent(catalogue)}` : ''}`),
+  deployTemplate: (project: string, env: string, name: string, body: { stack?: string; inputs: Record<string, string> }, catalogue?: string) =>
+    call<TemplateDeploy>('POST', `${proj(project)}/templates/${encodeURIComponent(name)}${catalogue ? `?catalogue=${encodeURIComponent(catalogue)}` : ''}`,
+      { environment: env, ...body }),
+  catalogues: () => call<{ catalogues: TemplateCatalogue[] }>('GET', '/api/v1/template-catalogues').then((r) => r.catalogues),
+  addCatalogue: (body: { id: string; title: string; url: string; token?: string }) => call<TemplateCatalogue>('POST', '/api/v1/template-catalogues', body),
+  updateCatalogue: (id: string, body: { title?: string; url?: string; token?: string; clear_token?: boolean; enabled?: boolean }) =>
+    call<TemplateCatalogue>('PUT', `/api/v1/template-catalogues/${encodeURIComponent(id)}`, body),
+  removeCatalogue: (id: string) => call<void>('DELETE', `/api/v1/template-catalogues/${encodeURIComponent(id)}`),
+  refreshCatalogues: (id?: string) =>
+    call<{ catalogues: TemplateCatalogue[] }>('POST', `/api/v1/template-catalogues/refresh${id ? `?id=${encodeURIComponent(id)}` : ''}`).then((r) => r.catalogues),
   exportManifest: (project: string, env: string) =>
     call<{ content: string }>('GET', withQuery(`${proj(project)}/manifest`, new URLSearchParams({ environment: env }))).then((r) => r.content),
   eject: (project: string, env: string, withSecrets: boolean) =>

@@ -1,0 +1,17 @@
+title = "Inngest"
+description = "Durable workflow engine for background jobs, queues and scheduled tasks."
+category = "Automation"
+website = "https://www.inngest.com/docs/self-hosting"
+tags = ["queue", "workflow", "jobs", "events", "background", "automation"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.inngest]
+    INNGEST_EVENT_KEY = "hex:16"
+    INNGEST_SIGNING_KEY = "hex:16"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

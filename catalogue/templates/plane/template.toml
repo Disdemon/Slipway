@@ -1,0 +1,19 @@
+title = "Plane"
+description = "The open source project management tool"
+category = "Productivity"
+website = "https://docs.plane.so/self-hosting/methods/docker-compose"
+tags = ["plane", "project-management", "tool", "open", "source", "api", "nextjs", "redis", "postgresql", "django", "pm"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+show = ["plane-minio.MINIO_ROOT_PASSWORD"]
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running.\nOptional settings it reads, which you can add on the Variables tab: <<."
+
+[generate]
+  [generate.plane-minio]
+    MINIO_ROOT_PASSWORD = "alnum:32"
+  [generate.plane-mq]
+    RABBITMQ_DEFAULT_PASS = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

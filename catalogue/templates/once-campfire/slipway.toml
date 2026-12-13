@@ -1,0 +1,12 @@
+# Once Campfire: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.once-campfire]
+    image = "ghcr.io/basecamp/once-campfire:v1.5.10"
+    domains = ["{{domain}}"]
+    volumes = ["once-campfire-storage:/rails/storage"]
+    secrets = ["SECRET_KEY_BASE"]
+    [services.once-campfire.env]
+      DISABLE_SSL = "true"
+      SKIP_TELEMETRY = "true"
+      SSL_DOMAIN = "false"

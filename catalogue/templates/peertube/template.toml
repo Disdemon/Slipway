@@ -1,0 +1,24 @@
+title = "Peertube"
+description = "Free, open-source and decentralized video platform."
+category = "Media"
+website = "https://docs.joinpeertube.org/install/docker"
+tags = ["video", "fediverse", "activitypub", "youtube", "streaming", "self-hosted"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[[inputs]]
+  key = "peertube_admin_email"
+  label = "PEERTUBE_ADMIN_EMAIL"
+  hint = "Required by the app."
+  kind = "email"
+  default = ""
+  optional = false
+
+[generate]
+  [generate.peertube]
+    PEERTUBE_SECRET = "hex:16"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

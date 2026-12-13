@@ -1,0 +1,12 @@
+# Electricsql: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.electricsql]
+    image = "electricsql/electric:1.8.1"
+    domains = ["{{domain}}:3000"]
+    volumes = ["electricsql-data:/app/persistent"]
+    secrets = ["ELECTRIC_SECRET"]
+    [services.electricsql.env]
+      DATABASE_URL = "{{database_url}}"
+      ELECTRIC_STORAGE_DIR = "/app/persistent"
+      ELECTRIC_USAGE_REPORTING = "false"

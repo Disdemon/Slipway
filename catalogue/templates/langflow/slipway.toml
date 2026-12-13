@@ -1,0 +1,23 @@
+# Langflow: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.langflow]
+    image = "langflowai/langflow:1.13.2"
+    domains = ["{{domain}}:7860"]
+    volumes = ["langflow-data:/app/langflow"]
+    secrets = ["LANGFLOW_SUPERUSER_PASSWORD"]
+    [services.langflow.env]
+      LANGFLOW_AUTO_LOGIN = "false"
+      LANGFLOW_CONFIG_DIR = "app/langflow"
+      LANGFLOW_DATABASE_URL = "postgresql://postgres:${{langflow-postgres.POSTGRES_PASSWORD}}@${{langflow-postgres.SLIPWAY_PRIVATE_HOST}}:5432/langflow-db"
+      LANGFLOW_HOST = "0.0.0.0"
+      LANGFLOW_SUPERUSER = "langflow"
+      PORT = "7860"
+
+[databases]
+  [databases.langflow-postgres]
+    engine = "postgres"
+    version = "18-alpine"
+    [databases.langflow-postgres.env]
+      POSTGRES_DB = "langflow-db"
+      POSTGRES_USER = "postgres"

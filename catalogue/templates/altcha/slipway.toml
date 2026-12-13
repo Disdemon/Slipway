@@ -1,0 +1,8 @@
+# Altcha: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.altcha]
+    image = "ghcr.io/altcha-org/sentinel:1.43.0"
+    domains = ["{{domain}}:8080"]
+    volumes = ["altcha-data:/data"]
+    secrets = ["DEFAULT_ROOT_PASSWORD"]

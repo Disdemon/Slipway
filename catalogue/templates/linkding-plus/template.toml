@@ -1,0 +1,17 @@
+title = "Linkding Plus"
+description = "A self-hosted bookmark manager designed to be minimal, fast, and easy to set up. (Includes feature for archiving websites as HTML snapshots)"
+category = "Media"
+website = "https://linkding.link/"
+tags = ["rss", "feed"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+show = ["linkding-plus.LD_SUPERUSER_PASSWORD"]
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.linkding-plus]
+    LD_SUPERUSER_PASSWORD = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

@@ -1,0 +1,19 @@
+# Pgbackweb: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.pgbackweb]
+    image = "eduardolat/pgbackweb:0.5.2"
+    domains = ["{{domain}}:8085"]
+    volumes = ["pgbackweb-backups:/backups"]
+    secrets = ["PBW_ENCRYPTION_KEY"]
+    [services.pgbackweb.env]
+      PBW_POSTGRES_CONN_STRING = "postgresql://postgres:${{pgbackweb-postgres.POSTGRES_PASSWORD}}@${{pgbackweb-postgres.SLIPWAY_PRIVATE_HOST}}:5432/pgbackweb-db?sslmode=disable"
+      TZ = "UTC"
+
+[databases]
+  [databases.pgbackweb-postgres]
+    engine = "postgres"
+    version = "18"
+    [databases.pgbackweb-postgres.env]
+      POSTGRES_DB = "pgbackweb-db"
+      POSTGRES_USER = "postgres"

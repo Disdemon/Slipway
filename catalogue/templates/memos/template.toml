@@ -1,0 +1,12 @@
+title = "Memos"
+description = "An open-source, lightweight note-taking solution. The pain-less way to create your meaningful notes. Your Notes, Your Way."
+category = "Productivity"
+website = "https://github.com/usememos/memos"
+tags = ["note-taking", "microblog", "social-network", "markdown"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

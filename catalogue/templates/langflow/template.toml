@@ -1,0 +1,17 @@
+title = "Langflow"
+description = "Langflow is an open-source, Python-based, customizable framework for building AI applications."
+category = "AI"
+website = "https://docs.langflow.org"
+tags = ["langflow", "ai", "openai", "gpt", "llm", "workflow", "automation", "open-source", "low-code"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+show = ["langflow.LANGFLOW_SUPERUSER_PASSWORD"]
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.langflow]
+    LANGFLOW_SUPERUSER_PASSWORD = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

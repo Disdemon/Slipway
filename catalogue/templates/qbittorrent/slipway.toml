@@ -1,0 +1,19 @@
+# Qbittorrent: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.qbittorrent]
+    image = "ghcr.io/vuetorrent/vuetorrent-backend:2.7.4"
+    domains = ["{{domain}}:8080"]
+    volumes = ["qbittorrent-vuetorrent-config:/config"]
+    [services.qbittorrent.env]
+      PORT = "8080"
+      QBIT_BASE = "http://${{qbittorrent-qbit.SLIPWAY_PRIVATE_HOST}}:8080"
+      RELEASE_TYPE = "stable"
+      UPDATE_VT_CRON = "\"0 * * * *\""
+  [services.qbittorrent-qbit]
+    image = "lscr.io/linuxserver/qbittorrent:5.3.0"
+    volumes = ["qbittorrent-qbit-config:/config", "qbittorrent-qbit-downloads:/downloads", "qbittorrent-qbit-torrents:/torrents"]
+    [services.qbittorrent-qbit.env]
+      PGID = "1000"
+      PUID = "1000"
+      WEBUI_PORT = "8080"

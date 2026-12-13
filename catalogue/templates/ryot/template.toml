@@ -1,0 +1,16 @@
+title = "Ryot"
+description = "Roll your own tracker! Ryot is a self-hosted platform for tracking various aspects of life such as media consumption, fitness activities, and more."
+category = "Productivity"
+website = "https://github.com/ignisda/ryot"
+tags = ["rss", "reader", "self-hosted", "automation", "tracker", "media", "fitness"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.ryot]
+    SERVER_ADMIN_ACCESS_TOKEN = "alnum:64"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

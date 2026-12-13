@@ -1,0 +1,17 @@
+title = "Altcha"
+description = "ALTCHA Sentinel protects websites and APIs from spam, bots, and abuse."
+category = "Security"
+website = "https://altcha.org/docs/sentinel/install/docker/"
+tags = ["captcha", "anti-spam", "bot-protection", "privacy", "security"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+show = ["altcha.DEFAULT_ROOT_PASSWORD"]
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.altcha]
+    DEFAULT_ROOT_PASSWORD = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

@@ -1,0 +1,6 @@
+# Whoogle: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.whoogle]
+    image = "benbusby/whoogle-search:1.2.4"
+    domains = ["{{domain}}:5000"]

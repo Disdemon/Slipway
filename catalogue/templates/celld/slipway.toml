@@ -1,0 +1,19 @@
+# Celld: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.celld]
+    image = "ghcr.io/denoland/celld:v0.6.3"
+    domains = ["{{domain}}:8080"]
+    volumes = ["celld-data:/var/lib/celld"]
+    [services.celld.env]
+      AWS_ACCESS_KEY_ID = "{{aws_access_key_id}}"
+      AWS_REGION = "us-east-1"
+      AWS_SECRET_ACCESS_KEY = "{{aws_secret_access_key}}"
+      AWS_SESSION_TOKEN = ""
+      CELLD_ADDR = "0.0.0.0:8080"
+      CELLD_ADVERTISE = "celld:8081"
+      CELLD_BUCKET = "{{celld_bucket}}"
+      CELLD_INTERNAL_ADDR = "0.0.0.0:8081"
+      CELLD_WATCH = "/var/lib/celld/state"
+      RUST_LOG = "info"
+      S3_ENDPOINT = ""

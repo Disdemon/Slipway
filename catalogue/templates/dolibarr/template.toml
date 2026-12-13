@@ -1,0 +1,17 @@
+title = "Dolibarr"
+description = "Dolibarr is a modern software package to manage your organization's activity (contacts, quotes, invoices, orders, stocks, agenda, hr, expense reports, accountancy, ecm, manufacturing, ...)."
+category = "Productivity"
+website = "https://www.dolibarr.org/documentation-home.php"
+tags = ["crm", "erp"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+show = ["dolibarr.DOLI_ADMIN_PASSWORD"]
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.dolibarr]
+    DOLI_ADMIN_PASSWORD = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

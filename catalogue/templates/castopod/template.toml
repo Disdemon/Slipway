@@ -1,0 +1,16 @@
+title = "Castopod"
+description = "Castopod is a free & open-source hosting platform made for podcasters who want engage and interact with their audience."
+category = "Media"
+website = "https://docs.castopod.org/main/en/"
+tags = ["podcast", "media", "audio", "video", "streaming", "hosting", "platform", "castopod"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.castopod]
+    CP_ANALYTICS_SALT = "base64:48"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

@@ -1,0 +1,26 @@
+# Bugsink: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.bugsink]
+    image = "bugsink/bugsink:2"
+    domains = ["{{domain}}:8000"]
+    secrets = ["PASSWORD_BUGSINK", "SECRET_KEY"]
+    [services.bugsink.env]
+      BASE_URL = "https://{{domain}}"
+      BEHIND_HTTPS_PROXY = "True"
+      CREATE_SUPERUSER = "{{bugsink_admin_email}}:${{bugsink.PASSWORD_BUGSINK}}"
+      DATABASE_URL = "postgresql://postgres:${{bugsink-postgres.POSTGRES_PASSWORD}}@${{bugsink-postgres.SLIPWAY_PRIVATE_HOST}}:5432/bugsink"
+      EMAIL_PORT = "587"
+      EMAIL_USE_SSL = "False"
+      EMAIL_USE_TLS = "True"
+      PHONEHOME = "False"
+      SITE_TITLE = "Bugsink"
+      TIME_ZONE = "UTC"
+
+[databases]
+  [databases.bugsink-postgres]
+    engine = "postgres"
+    version = "17-alpine"
+    [databases.bugsink-postgres.env]
+      POSTGRES_DB = "bugsink"
+      POSTGRES_USER = "postgres"

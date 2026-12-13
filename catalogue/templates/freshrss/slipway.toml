@@ -1,0 +1,9 @@
+# Freshrss: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.freshrss]
+    image = "freshrss/freshrss:1.30.4"
+    domains = ["{{domain}}"]
+    volumes = ["freshrss-data:/var/www/FreshRSS/data", "freshrss-extensions:/var/www/FreshRSS/extensions"]
+    [services.freshrss.env]
+      CRON_MIN = "1,31"

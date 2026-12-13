@@ -1,0 +1,7 @@
+# It Tools: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.it-tools]
+    image = "corentinth/it-tools:2024.10.22-7ca5933"
+    domains = ["{{domain}}"]
+    volumes = ["it-tools-data:/app/data"]

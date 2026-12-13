@@ -1,0 +1,17 @@
+title = "Sequin"
+description = "The fastest Postgres change data capture"
+category = "Analytics"
+website = "https://sequinstream.com/docs/"
+tags = ["postgres", "sync", "data"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.sequin]
+    SECRET_KEY_BASE = "base64:48"
+    VAULT_KEY = "base64:24"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

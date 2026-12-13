@@ -1,0 +1,11 @@
+# Librespeed: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.librespeed]
+    image = "ghcr.io/librespeed/speedtest:6.3.1"
+    domains = ["{{domain}}:82"]
+    [services.librespeed.env]
+      DISTANCE = "km"
+      MODE = "standalone"
+      TELEMETRY = "false"
+      WEBPORT = "82"

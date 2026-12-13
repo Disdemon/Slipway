@@ -1,0 +1,7 @@
+# Firefox: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.firefox]
+    image = "jlesage/firefox:v26.09.1"
+    domains = ["{{domain}}:5800"]
+    volumes = ["firefox-config:/config"]

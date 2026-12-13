@@ -1,0 +1,16 @@
+title = "Drizzle Gateway"
+description = "Free self-hosted Drizzle Studio on steroids"
+category = "Development"
+website = "https://gateway.drizzle.team/"
+tags = ["drizzle", "gateway", "self-hosted", "open-source", "low-code"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.drizzle-gateway]
+    MASTERPASS = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

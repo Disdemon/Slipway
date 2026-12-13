@@ -1,0 +1,12 @@
+title = "Libretranslate"
+description = "Free and open-source machine translation API, entirely self-hosted."
+category = "AI"
+website = "https://libretranslate.com/docs/"
+tags = ["translate", "api"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

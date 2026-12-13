@@ -1,0 +1,40 @@
+# Peertube: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.peertube]
+    image = "chocobozzz/peertube:v8.3.2"
+    domains = ["{{domain}}:9000"]
+    volumes = ["peertube-data:/data", "peertube-config:/config"]
+    secrets = ["PEERTUBE_SECRET"]
+    [services.peertube.env]
+      PEERTUBE_ADMIN_EMAIL = "{{peertube_admin_email}}"
+      PEERTUBE_DB_HOSTNAME = "${{peertube-postgres.SLIPWAY_PRIVATE_HOST}}"
+      PEERTUBE_DB_NAME = "peertube"
+      PEERTUBE_DB_PASSWORD = "${{peertube-postgres.POSTGRES_PASSWORD}}"
+      PEERTUBE_DB_SSL = "false"
+      PEERTUBE_DB_USERNAME = "postgresql"
+      PEERTUBE_REDIS_HOSTNAME = "${{peertube-redis.SLIPWAY_PRIVATE_HOST}}"
+      PEERTUBE_SMTP_DISABLE_STARTTLS = "false"
+      PEERTUBE_SMTP_FROM = "noreply@{{domain}}"
+      PEERTUBE_SMTP_HOSTNAME = "${{peertube-postfix.SLIPWAY_PRIVATE_HOST}}"
+      PEERTUBE_SMTP_PORT = "25"
+      PEERTUBE_SMTP_TLS = "false"
+      PEERTUBE_TRUST_PROXY = "[\"127.0.0.1\", \"loopback\", \"172.16.0.0/12\"]"
+      PEERTUBE_WEBSERVER_HOSTNAME = "{{domain}}"
+      PEERTUBE_WEBSERVER_HTTPS = "true"
+      PEERTUBE_WEBSERVER_PORT = "443"
+  [services.peertube-postfix]
+    image = "mwader/postfix-relay:1.2.17"
+    [services.peertube-postfix.env]
+      POSTFIX_myhostname = "{{domain}}"
+  [services.peertube-redis]
+    image = "redis:8-alpine"
+    volumes = ["peertube-redis-data:/data"]
+
+[databases]
+  [databases.peertube-postgres]
+    engine = "postgres"
+    version = "17-alpine"
+    [databases.peertube-postgres.env]
+      POSTGRES_DB = "peertube"
+      POSTGRES_USER = "postgresql"

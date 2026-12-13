@@ -1,0 +1,20 @@
+title = "Typesense"
+description = "Cutting-edge, in-memory search engine for mere mortals. Knowledge of rocket science optional."
+category = "Search"
+website = "https://typesense.org/docs"
+tags = ["search", "search-engine", "search-api"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[[inputs]]
+  key = "typesense_api_key"
+  label = "TYPESENSE_API_KEY"
+  hint = "Required by the app."
+  kind = "text"
+  default = ""
+  optional = false
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

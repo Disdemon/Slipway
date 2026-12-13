@@ -1,0 +1,29 @@
+# Limesurvey: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.limesurvey]
+    image = "adamzammit/limesurvey:7.10.0"
+    domains = ["{{domain}}"]
+    volumes = ["limesurvey-plugins-data:/var/www/html/plugins", "limesurvey-upload-data:/var/www/html/upload", "limesurvey-config-data:/var/www/html/application/config", "limesurvey-sessions-data:/var/lime/sessions"]
+    secrets = ["LIMESURVEY_ADMIN_PASSWORD"]
+    [services.limesurvey.env]
+      LIMESURVEY_ADMIN_EMAIL = "admin@example.com"
+      LIMESURVEY_ADMIN_NAME = "Admin"
+      LIMESURVEY_ADMIN_USER = "admin"
+      LIMESURVEY_DB_HOST = "${{limesurvey-mariadb.SLIPWAY_PRIVATE_HOST}}"
+      LIMESURVEY_DB_NAME = "limesurvey-db"
+      LIMESURVEY_DB_PASSWORD = "${{limesurvey-mariadb.MARIADB_PASSWORD}}"
+      LIMESURVEY_DB_USER = "mysql"
+      LIMESURVEY_PHP_SESSION_SAVE_HANDLER = "redis"
+      LIMESURVEY_PHP_SESSION_SAVE_PATH = "tcp://${{limesurvey-redis.SLIPWAY_PRIVATE_HOST}}:6379"
+      TZ = "America/Jamaica"
+  [services.limesurvey-redis]
+    image = "redis:7-alpine"
+
+[databases]
+  [databases.limesurvey-mariadb]
+    engine = "mariadb"
+    version = "11"
+    [databases.limesurvey-mariadb.env]
+      MARIADB_DATABASE = "limesurvey-db"
+      MARIADB_USER = "mysql"

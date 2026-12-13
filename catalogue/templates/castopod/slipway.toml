@@ -1,0 +1,28 @@
+# Castopod: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.castopod]
+    image = "castopod/castopod:1.15.6"
+    domains = ["{{domain}}:8080"]
+    volumes = ["castopod-media:/var/www/castopod/public/media"]
+    secrets = ["CP_ANALYTICS_SALT"]
+    [services.castopod.env]
+      CP_BASEURL = "https://{{domain}}"
+      CP_CACHE_HANDLER = "redis"
+      CP_DISABLE_HTTPS = "1"
+      CP_REDIS_HOST = "${{castopod-redis.SLIPWAY_PRIVATE_HOST}}"
+      CP_REDIS_PASSWORD = "${{castopod-redis.REDIS_PASSWORD}}"
+      MYSQL_DATABASE = "castopod"
+      MYSQL_PASSWORD = "${{castopod-mariadb.MARIADB_PASSWORD}}"
+      MYSQL_USER = "mysql"
+
+[databases]
+  [databases.castopod-mariadb]
+    engine = "mariadb"
+    version = "12.1"
+    [databases.castopod-mariadb.env]
+      MARIADB_DATABASE = "castopod"
+      MARIADB_USER = "mysql"
+  [databases.castopod-redis]
+    engine = "redis"
+    version = "8.4-alpine"

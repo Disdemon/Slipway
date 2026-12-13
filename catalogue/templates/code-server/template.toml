@@ -1,0 +1,18 @@
+title = "Code Server"
+description = "Code-Server is a web-based code editor that enables remote coding and collaboration from any device, anywhere."
+category = "Development"
+website = "https://coder.com/docs/code-server/latest"
+tags = ["code", "editor", "remote", "collaboration"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+show = ["code-server.PASSWORD", "code-server.SUDO_PASSWORD"]
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.code-server]
+    PASSWORD = "alnum:64"
+    SUDO_PASSWORD = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

@@ -1,0 +1,10 @@
+# Docling: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.docling]
+    image = "ghcr.io/docling-project/docling-serve-cpu:v1.38.2"
+    domains = ["{{domain}}:5001"]
+    [services.docling.env]
+      DOCLING_NUM_THREADS = "4"
+      DOCLING_SERVE_ENABLE_UI = "true"
+      DOCLING_SERVE_LOG_LEVEL = "WARNING"

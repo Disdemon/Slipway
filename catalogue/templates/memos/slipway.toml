@@ -1,0 +1,7 @@
+# Memos: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.memos]
+    image = "neosmemo/memos:26.11.0"
+    domains = ["{{domain}}:5230"]
+    volumes = ["memos-memos:/var/opt/memos"]

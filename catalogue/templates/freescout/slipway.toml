@@ -1,0 +1,27 @@
+# Freescout: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.freescout]
+    image = "nfrastack/freescout:2.2.25"
+    domains = ["{{domain}}"]
+    volumes = ["freescout-data:/data", "freescout-logs:/logs"]
+    secrets = ["ADMIN_PASS"]
+    [services.freescout.env]
+      ADMIN_EMAIL = "admin@example.com"
+      APP_URL = "https://{{domain}}"
+      DB_HOST = "${{freescout-mariadb.SLIPWAY_PRIVATE_HOST}}"
+      DB_NAME = "freescout"
+      DB_PASS = "${{freescout-mariadb.MARIADB_PASSWORD}}"
+      DB_PORT = "3306"
+      DB_TYPE = "mariadb"
+      DB_USER = "mariadb"
+      FREESCOUT_APP_DEBUG = "false"
+      TIMEZONE = "UTC"
+
+[databases]
+  [databases.freescout-mariadb]
+    engine = "mariadb"
+    version = "13.0.2"
+    [databases.freescout-mariadb.env]
+      MARIADB_DATABASE = "freescout"
+      MARIADB_USER = "mariadb"

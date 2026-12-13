@@ -1,0 +1,14 @@
+# Redis Insight: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.redis-insight]
+    image = "redis/redisinsight:2.70"
+    domains = ["{{domain}}:5540"]
+    volumes = ["redis-insight-data:/data"]
+    secrets = ["RI_ENCRYPTION_KEY"]
+    [services.redis-insight.env]
+      RI_APP_HOST = "0.0.0.0"
+      RI_APP_PORT = "5540"
+      RI_FILES_LOGGER = "true"
+      RI_LOG_LEVEL = "info"
+      RI_STDOUT_LOGGER = "true"
