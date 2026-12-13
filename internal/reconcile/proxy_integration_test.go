@@ -1,6 +1,7 @@
 package reconcile
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"crypto/rand"
@@ -13,6 +14,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"strconv"
 	"strings"
 	"sync"
@@ -285,42 +287,68 @@ func TestProxyReloadKeepsHandshakes(t *testing.T) {
 		time.Sleep(500 * time.Millisecond)
 	}
 
-	// Every request is a new connection and a new handshake.
-	var ok, failed atomic.Int64
+	// Both through the port Docker publishes, as clients come, and
+	// straight to the container, without Docker's proxy in between.
+	cs, err := client.ListContainers(ctx, map[string]string{LabelProxy: nodeID})
+	if err != nil || len(cs) != 1 {
+		t.Fatalf("proxy containers: %v, %v", cs, err)
+	}
+	details, err := client.InspectContainer(ctx, cs[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.CommandContext(ctx, "docker", "exec", cs[0].ID, "cat", "/proc/sys/net/ipv4/tcp_migrate_req").CombinedOutput(); err == nil {
+		t.Logf("net.ipv4.tcp_migrate_req in the proxy = %s", strings.TrimSpace(string(out)))
+	} else {
+		t.Logf("net.ipv4.tcp_migrate_req in the proxy: %v: %s", err, out)
+	}
+	targets := map[string]string{
+		"published": "127.0.0.1:" + strconv.Itoa(httpsPort),
+		"direct":    net.JoinHostPort(details.IP(network), "443"),
+	}
+
+	// Every attempt is a new connection and a new handshake.
+	type failure struct {
+		at            time.Time
+		target, phase string
+		err           error
+	}
+	var ok atomic.Int64
 	var mu sync.Mutex
-	var firstErrs []string
+	var failures []failure
+	var slowest time.Duration
 	stop := make(chan struct{})
 	var wg sync.WaitGroup
-	for range 16 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			c := edgeClient(httpsPort, steady)
-			c.Transport.(*http.Transport).DisableKeepAlives = true
-			for {
-				select {
-				case <-stop:
-					return
-				default:
-				}
-				resp, err := c.Get("https://" + steady + "/")
-				if err != nil {
-					failed.Add(1)
+	for name, addr := range targets {
+		for range 8 {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				for {
+					select {
+					case <-stop:
+						return
+					default:
+					}
+					began := time.Now()
+					phase, err := edgeAttempt(addr, steady)
+					took := time.Since(began)
 					mu.Lock()
-					if len(firstErrs) < 5 {
-						firstErrs = append(firstErrs, time.Now().Format("15:04:05.000")+" "+err.Error())
+					if err != nil {
+						failures = append(failures, failure{began, name, phase, err})
+					} else {
+						ok.Add(1)
+						slowest = max(slowest, took)
 					}
 					mu.Unlock()
-					continue
 				}
-				_, _ = io.Copy(io.Discard, resp.Body)
-				resp.Body.Close()
-				ok.Add(1)
-			}
-		}()
+			}()
+		}
 	}
 
 	const reloads = 40
+	type window struct{ from, to time.Time }
+	var windows []window
 	for i := range reloads {
 		color := "blue-"
 		if i%2 == 0 {
@@ -328,11 +356,13 @@ func TestProxyReloadKeepsHandshakes(t *testing.T) {
 		}
 		route(color + suffix)
 		before := p.loaded
+		from := time.Now()
 		if err := p.Reconcile(ctx); err != nil {
 			close(stop)
 			wg.Wait()
 			t.Fatalf("reconcile %d: %v", i, err)
 		}
+		windows = append(windows, window{from, time.Now()})
 		if bytes.Equal(before, p.loaded) {
 			t.Fatalf("reload %d did not change the configuration", i)
 		}
@@ -342,12 +372,58 @@ func TestProxyReloadKeepsHandshakes(t *testing.T) {
 	close(stop)
 	wg.Wait()
 
-	t.Logf("%d requests answered, %d failed, during %d reloads", ok.Load(), failed.Load(), reloads)
-	if failed.Load() > 0 {
-		t.Fatalf("%d of %d connections failed while Caddy reloaded; first: %s",
-			failed.Load(), failed.Load()+ok.Load(), strings.Join(firstErrs, "; "))
+	t.Logf("%d attempts answered, %d failed, during %d reloads; slowest answer %s", ok.Load(), len(failures), reloads, slowest)
+	if len(failures) == 0 {
+		if ok.Load() < reloads {
+			t.Fatalf("only %d attempts answered; the hammer did not run", ok.Load())
+		}
+		return
 	}
-	if ok.Load() < reloads {
-		t.Fatalf("only %d requests answered; the hammer did not run", ok.Load())
+	// Where and when they failed, relative to the reload they came nearest.
+	kinds := map[string]int{}
+	for _, f := range failures {
+		kinds[f.target+" "+f.phase+": "+f.err.Error()]++
 	}
+	for k, n := range kinds {
+		t.Logf("%5d of: %s", n, k)
+	}
+	for i, f := range failures {
+		if i == 20 {
+			break
+		}
+		near := windows[0]
+		for _, w := range windows {
+			if w.from.Sub(f.at).Abs() < near.from.Sub(f.at).Abs() {
+				near = w
+			}
+		}
+		t.Logf("%s %s %s: began %s after its nearest reload started (that load took %s): %v",
+			f.at.Format("15:04:05.000"), f.target, f.phase, f.at.Sub(near.from), near.to.Sub(near.from), f.err)
+	}
+	t.Fatalf("%d of %d connections failed while Caddy reloaded", len(failures), int64(len(failures))+ok.Load())
+}
+
+// edgeAttempt opens a connection to addr, makes a TLS handshake for sni and
+// one HTTP request, and says which step failed.
+func edgeAttempt(addr, sni string) (string, error) {
+	conn, err := net.DialTimeout("tcp", addr, 5*time.Second)
+	if err != nil {
+		return "dial", err
+	}
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
+	tc := tls.Client(conn, &tls.Config{ServerName: sni, InsecureSkipVerify: true, NextProtos: []string{"http/1.1"}})
+	if err := tc.Handshake(); err != nil {
+		return "handshake", err
+	}
+	if _, err := io.WriteString(tc, "GET / HTTP/1.1\r\nHost: "+sni+"\r\nConnection: close\r\n\r\n"); err != nil {
+		return "request", err
+	}
+	resp, err := http.ReadResponse(bufio.NewReader(tc), nil)
+	if err != nil {
+		return "response", err
+	}
+	_, _ = io.Copy(io.Discard, resp.Body)
+	resp.Body.Close()
+	return "", nil
 }
