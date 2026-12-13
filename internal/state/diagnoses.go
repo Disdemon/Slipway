@@ -125,6 +125,8 @@ type Diagnosis struct {
 	SubjectNumber int              `json:"subject_number,omitempty"`
 	Status        DiagnosisStatus  `json:"status"`
 	RequestedBy   string           `json:"requested_by,omitempty"`
+	// AlertID is the alert that started it, if one did.
+	AlertID int64 `json:"alert_id,omitempty"`
 	// Prompt is what was sent to the model, after redaction; only
 	// GetDiagnosis fills it in.
 	Prompt string `json:"prompt,omitempty"`
@@ -222,12 +224,12 @@ func (s *PostgresStore) FailStaleDiagnoses(ctx context.Context, before, now time
 	return int(tag.RowsAffected()), err
 }
 
-const diagnosisColumns = `number, subject, subject_number, status, requested_by, result, message, model,
+const diagnosisColumns = `number, subject, subject_number, status, requested_by, coalesce(alert_id, 0), result, message, model,
 	input_tokens, output_tokens, created_at, finished_at`
 
 func scanDiagnosis(row pgx.Row, extra ...any) (Diagnosis, error) {
 	var d Diagnosis
-	dest := append([]any{&d.Number, &d.Subject, &d.SubjectNumber, &d.Status, &d.RequestedBy, &d.Result, &d.Message,
+	dest := append([]any{&d.Number, &d.Subject, &d.SubjectNumber, &d.Status, &d.RequestedBy, &d.AlertID, &d.Result, &d.Message,
 		&d.Model, &d.InputTokens, &d.OutputTokens, &d.CreatedAt, &d.FinishedAt}, extra...)
 	err := row.Scan(dest...)
 	return d, err

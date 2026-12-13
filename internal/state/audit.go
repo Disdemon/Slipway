@@ -22,6 +22,7 @@ const (
 	ActorToken     = "token"     // an API token
 	ActorAnonymous = "anonymous" // someone not signed in, such as a failed sign-in
 	ActorSystem    = "system"    // slipd itself
+	ActorAI        = "ai"        // the AI, acting for the person named ai:<email>, or for a policy
 )
 
 // AuditEntry is one entry of the audit log (ADR-028).

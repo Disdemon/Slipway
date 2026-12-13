@@ -85,6 +85,8 @@ type DiagnoseRequest struct {
 	Number  int                    `json:"number,omitempty"`
 	// By names who asked.
 	By string `json:"-"`
+	// AlertID is the alert that started it, if one did.
+	AlertID int64 `json:"-"`
 }
 
 // Diagnose starts a diagnosis and returns it running. It finishes in the
@@ -121,6 +123,12 @@ func (cp *ControlPlane) Diagnose(ctx context.Context, project, env, name string,
 	if err != nil {
 		return state.Diagnosis{}, storeErr(err)
 	}
+	if req.AlertID > 0 {
+		if err := cp.store.LinkDiagnosisAlert(ctx, project, env, name, d.Number, req.AlertID); err != nil {
+			return state.Diagnosis{}, err
+		}
+		d.AlertID = req.AlertID
+	}
 	cp.emit(EventDiagnosis, svc.Project, svc.Environment, svc.Name)
 
 	cp.statusWG.Add(1)
@@ -128,11 +136,18 @@ func (cp *ControlPlane) Diagnose(ctx context.Context, project, env, name string,
 		defer cp.statusWG.Done()
 		rctx, cancel := context.WithTimeout(context.Background(), DiagnosisTimeout)
 		defer cancel()
-		out := cp.runDiagnosis(rctx, settings, svc, d)
+		out, redact := cp.runDiagnosis(rctx, settings, svc, d)
 		if err := cp.store.FinishDiagnosis(context.Background(), project, env, name, d.Number, out, cp.now()); err != nil {
 			cp.log.Warn("record diagnosis", "service", svc.Label(), "number", d.Number, "err", err)
 		}
 		cp.emit(EventDiagnosis, svc.Project, svc.Environment, svc.Name)
+		// Then a plan to fix what it found, which policies or a person
+		// approve.
+		if out.Status == state.DiagnosisSucceeded {
+			pctx, cancel := context.WithTimeout(context.Background(), DiagnosisTimeout)
+			defer cancel()
+			cp.proposePlan(pctx, settings, svc, d, out.Result, out.Prompt, redact)
+		}
 	}()
 	return d, nil
 }
@@ -181,10 +196,12 @@ func (cp *ControlPlane) deploy(ctx context.Context, project, env, name string, n
 	return d, err
 }
 
-// runDiagnosis gathers the evidence, redacts it, and asks the model.
-func (cp *ControlPlane) runDiagnosis(ctx context.Context, settings state.AISettings, svc state.Service, d state.Diagnosis) state.DiagnosisOutcome {
-	fail := func(msg string) state.DiagnosisOutcome {
-		return state.DiagnosisOutcome{Status: state.DiagnosisFailed, Message: msg, Model: settings.Model}
+// runDiagnosis gathers the evidence, redacts it, and asks the model. It
+// returns the redaction it used, for the plan that follows.
+func (cp *ControlPlane) runDiagnosis(ctx context.Context, settings state.AISettings, svc state.Service, d state.Diagnosis) (state.DiagnosisOutcome, func(string) string) {
+	none := func(s string) string { return s }
+	fail := func(msg string) (state.DiagnosisOutcome, func(string) string) {
+		return state.DiagnosisOutcome{Status: state.DiagnosisFailed, Message: msg, Model: settings.Model}, none
 	}
 	question, sections, err := cp.evidence(ctx, svc, d)
 	if err != nil {
@@ -195,7 +212,8 @@ func (cp *ControlPlane) runDiagnosis(ctx context.Context, settings state.AISetti
 		return fail("could not read the environment's secrets to redact them: " + err.Error())
 	}
 	secrets = append(secrets, settings.APIKey)
-	prompt := ai.NewRedactor(secrets).Redact(ai.Prompt(question, sections))
+	redactor := ai.NewRedactor(secrets)
+	prompt := redactor.Redact(ai.Prompt(question, sections))
 
 	rep, err := cp.provider(settings).Complete(ctx, ai.Request{System: ai.SystemPrompt, Prompt: prompt})
 	out := state.DiagnosisOutcome{
@@ -204,10 +222,10 @@ func (cp *ControlPlane) runDiagnosis(ctx context.Context, settings state.AISetti
 	}
 	if err != nil {
 		out.Status, out.Message = state.DiagnosisFailed, err.Error()
-		return out
+		return out, redactor.Redact
 	}
 	out.Status, out.Result = state.DiagnosisSucceeded, rep.Text
-	return out
+	return out, redactor.Redact
 }
 
 func cmpOr(a, b string) string {

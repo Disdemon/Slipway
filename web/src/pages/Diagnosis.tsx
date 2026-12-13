@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type Ref } from 'react'
-import { api, type Diagnosis, type Service } from '../api'
+import { api, type Diagnosis, type Plan, type Service } from '../api'
 import { useResource } from '../live'
 import { Link } from '../router'
 import { Button, Card, Confirm, ErrorNote, Field, Icon, Input, Pill, Status, Time, duration, type Tone } from '../ui'
+import { PlanCard } from './Plans'
 
-// Logs and read-only AI diagnosis: see docs/adr/0013-ai-diagnosis.md.
+// Logs and AI diagnosis: see docs/adr/0013-ai-diagnosis.md. The fixes the
+// AI proposes after a diagnosis are plans: docs/adr/0039-ai-actions.md.
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
@@ -141,7 +143,8 @@ const subjectLabel = (d: Diagnosis) => (d.subject === 'service' ? 'the service n
 const statusTone: Record<Diagnosis['status'], Tone> = { running: 'busy', succeeded: 'ok', failed: 'bad' }
 
 // DiagnosisTab asks the AI why a deploy or build failed, and keeps its
-// answers. The AI only reads: it changes nothing.
+// answers. The diagnosis only reads; the fix it proposes after is a plan,
+// which runs only as policies or a person allow.
 export function DiagnosisTab({ s, start, onStarted }: {
   s: Service
   // start asks for a diagnosis on opening: of a deploy or build, or with no
@@ -151,6 +154,7 @@ export function DiagnosisTab({ s, start, onStarted }: {
 }) {
   const { project, environment: env, name } = s
   const list = useResource(() => api.diagnoses(project, env, name), [project, env, name])
+  const plans = useResource(() => api.plans(project, { environment: env, service: name, limit: 50 }), [project, env, name])
   const ai = useResource(api.aiSettings, [])
   const [open, setOpen] = useState<number | null>(null)
   const [error, setError] = useState('')
@@ -187,7 +191,7 @@ export function DiagnosisTab({ s, start, onStarted }: {
         <div className="rounded-xl border border-line bg-raised/40 p-5 text-sm">
           <div className="flex items-center gap-2 font-medium text-zinc-200"><Icon name="sparkle" className="size-4 text-accent-strong" /> Diagnose with AI</div>
           <p className="mt-2 text-zinc-400">
-            Claude reads this service's deploys, config changes, build log and recent output, and explains what went wrong and how to fix it. It cannot change anything.
+            Claude reads this service's deploys, config changes, build log and recent output, explains what went wrong, and proposes a fix you can approve.
             Add your Anthropic API key in <Link to="/settings" className="text-accent-strong hover:underline">Settings</Link> first.
           </p>
         </div>
@@ -199,7 +203,8 @@ export function DiagnosisTab({ s, start, onStarted }: {
     <div className="space-y-5 p-6">
       <div className="flex items-start gap-3">
         <p className="min-w-0 flex-1 text-sm text-zinc-400">
-          Claude reads this service's deploys, config changes, build log and recent output, with secrets taken out, and suggests a fix. It only reads: it changes nothing.
+          Claude reads this service's deploys, config changes, build log and recent output, with secrets taken out, and explains what went wrong.
+          It then proposes a fix of safe, undoable steps, which runs only if a policy allows it or someone approves.
         </p>
         <Button size="sm" variant="accent" busy={busy} disabled={running} onClick={() => void run()}>
           <Icon name="sparkle" className="size-3.5" /> Diagnose
@@ -225,7 +230,7 @@ export function DiagnosisTab({ s, start, onStarted }: {
                   <Icon name="chevron" className={`size-3.5 transition-transform ${shown === d.number ? 'rotate-180' : ''}`} />
                 </span>
               </button>
-              {shown === d.number && <DiagnosisBody s={s} d={d} />}
+              {shown === d.number && <DiagnosisBody s={s} d={d} plan={plans.data?.find((p) => p.diagnosis_number === d.number)} />}
             </li>
           ))}
         </ul>
@@ -234,7 +239,7 @@ export function DiagnosisTab({ s, start, onStarted }: {
   )
 }
 
-function DiagnosisBody({ s, d }: { s: Service; d: Diagnosis }) {
+function DiagnosisBody({ s, d, plan }: { s: Service; d: Diagnosis; plan?: Plan }) {
   const [prompt, setPrompt] = useState<string | null>(null)
   const [error, setError] = useState('')
   const showPrompt = async () => {
@@ -250,11 +255,15 @@ function DiagnosisBody({ s, d }: { s: Service; d: Diagnosis }) {
       {d.status === 'running' && <div className="flex items-center gap-2 text-sm text-zinc-400"><span className="size-3 animate-spin rounded-full border-2 border-current border-t-transparent" /> Gathering the evidence and asking {d.model || 'Claude'}…</div>}
       {d.status === 'failed' && <ErrorNote>{d.message}</ErrorNote>}
       {d.status === 'succeeded' && <Markdown text={d.result ?? ''} />}
+      {d.status === 'succeeded' && plan && plan.status !== 'no_action' && <PlanCard plan={plan} />}
+      {d.status === 'succeeded' && plan?.status === 'no_action' && plan.summary && (
+        <p className="rounded-lg border border-line bg-canvas/60 px-3 py-2 text-xs text-zinc-400"><Icon name="sparkle" className="mr-1.5 inline size-3 text-accent-strong" />{plan.summary}</p>
+      )}
       {d.status !== 'running' && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-500">
           {d.model && <span>{d.model}</span>}
           {d.input_tokens ? <span>{d.input_tokens.toLocaleString()} tokens in, {(d.output_tokens ?? 0).toLocaleString()} out</span> : null}
-          {d.requested_by && <span>asked by {d.requested_by}</span>}
+          {d.alert_id ? <Link to="/alerts" className="hover:text-zinc-200">started by alert #{d.alert_id}</Link> : d.requested_by && <span>asked by {d.requested_by}</span>}
           <button type="button" onClick={showPrompt} className="ml-auto text-zinc-400 hover:text-zinc-100">{prompt === null ? 'What was sent' : 'Hide what was sent'}</button>
         </div>
       )}
@@ -394,8 +403,8 @@ function AIForm({ current, onDone, onCancel }: { current?: string; onDone: () =>
   return (
     <form onSubmit={submit} className="space-y-3">
       <p className="text-sm text-zinc-400">
-        When a deploy or build fails, Claude can read what happened and suggest a fix. It uses your own Anthropic API key, and only reads: it cannot change anything.
-        Secrets are taken out before anything is sent.
+        When a deploy or build fails, or an alert fires, Claude reads what happened and proposes a fix: safe, undoable steps that run only as the policies below allow.
+        It uses your own Anthropic API key. Secrets are taken out before anything is sent.
       </p>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Model">

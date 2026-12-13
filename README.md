@@ -327,18 +327,32 @@ A service with volumes has a **Backups** tab for the same. See
 
 When something fails, Slipway can ask Claude why, with your own Anthropic API
 key. It reads the service's recent deploys, what changed, the build log and
-the container's output, with secrets taken out, and suggests a fix. It only
-reads: it cannot change anything.
+the container's output, with secrets taken out, and explains what went wrong.
+
+Then it proposes a fix: at most five safe, undoable steps (restart, roll
+back, scale, set or remove a plain variable).
+- Outside production the fix runs on its own.
+- In production someone approves it, unless an Admin's policy says
+  otherwise (for example, restarts are fine during working hours).
+- When an alert fires, Slipway starts this investigation at once, and the
+  alert links to it.
+- Every step is audited as the AI's, checked against the deploy it made,
+  and can be undone.
 
 ```sh
 echo $ANTHROPIC_API_KEY | slip ai set      # once; or Settings → AI diagnosis
 slip logs --project shop web               # the end of a service's output
 slip diagnose --project shop web           # why did the last deploy or build fail?
+slip ai plans                              # fixes waiting for approval
+slip ai approve --project shop 12          # run one; slip ai undo puts it back
+slip ai policies add --environment production --tools restart_service \
+  --mode auto --days mon-fri --from 09:00 --to 18:00 --time-zone Europe/Berlin
 ```
 
 In the Control Center, a service has a **Logs** tab, and a failed deploy has
-a **Diagnose** button. Each diagnosis keeps the exact text that was sent. See
-[ADR-013](docs/adr/0013-ai-diagnosis.md).
+a **Diagnose** button, and the sidebar has an **Approvals** inbox. Each
+diagnosis keeps the exact text that was sent. See
+[ADR-013](docs/adr/0013-ai-diagnosis.md) and [ADR-039](docs/adr/0039-ai-actions.md).
 
 Every server sends its CPU, memory, disk and network, and each service's, once
 a minute; Slipway keeps 7 days. Built-in alert rules (a service down, a failed

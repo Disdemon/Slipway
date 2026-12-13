@@ -388,6 +388,7 @@ export type Diagnosis = {
   subject_number?: number
   status: 'running' | 'succeeded' | 'failed'
   requested_by?: string
+  alert_id?: number
   prompt?: string
   result?: string
   message?: string
@@ -397,6 +398,59 @@ export type Diagnosis = {
   created_at: string
   finished_at?: string
 }
+// AI actions: see docs/adr/0039-ai-actions.md.
+export type AIToolName = 'restart_service' | 'rollback_service' | 'scale_service' | 'set_env_var' | 'unset_env_var'
+export type PolicyMode = 'auto' | 'approve' | 'off'
+export type PlanStatus = 'no_action' | 'proposed' | 'blocked' | 'running' | 'succeeded' | 'failed' | 'denied' | 'expired' | 'undoing' | 'undone'
+export type PlanAction = { tool: AIToolName; service: string; deploy?: number; replicas?: number; key?: string; value?: string }
+export type PlanStep = PlanAction & {
+  why?: string
+  description: string
+  decision: PolicyMode
+  policy?: number
+  reason: string
+  status?: 'done' | 'failed' | 'skipped' | 'undone'
+  message?: string
+  deploy_number?: number
+  undo?: PlanAction
+}
+export type Plan = {
+  id: number
+  project: string
+  environment: string
+  service: string
+  diagnosis_number: number
+  alert_id?: number
+  summary: string
+  steps: PlanStep[]
+  status: PlanStatus
+  requested_by?: string
+  decided_by?: string
+  decided_at?: string
+  auto?: boolean
+  undone_by?: string
+  verification?: string
+  message?: string
+  created_at: string
+  finished_at?: string
+}
+export type AIPolicy = {
+  id: number
+  project?: string
+  environment?: string
+  tools?: AIToolName[]
+  mode: PolicyMode
+  days?: number[]
+  start?: string
+  end?: string
+  time_zone?: string
+  created_by?: string
+  created_at: string
+}
+export type AIPolicyInput = Omit<AIPolicy, 'id' | 'created_by' | 'created_at'>
+export type AITool = { name: AIToolName; title: string; description: string; decision?: { mode: PolicyMode; policy?: number; reason: string } }
+export type PlanQuery = { environment?: string; service?: string; diagnosis?: number; status?: PlanStatus[]; limit?: number }
+
 export type WorkloadLogs = {
   logs: string
   container_state?: string
@@ -767,6 +821,23 @@ export const api = {
   deleteBackupStorage: () => call<void>('DELETE', '/api/v1/backup-storage'),
 
   aiSettings: () => call<AISettings>('GET', '/api/v1/ai'),
+  plans: (project?: string, q: PlanQuery = {}) => {
+    const p = new URLSearchParams()
+    if (q.environment) p.set('environment', q.environment)
+    if (q.service) p.set('service', q.service)
+    if (q.diagnosis) p.set('diagnosis', String(q.diagnosis))
+    if (q.status?.length) p.set('status', q.status.join(','))
+    if (q.limit) p.set('limit', String(q.limit))
+    const qs = p.toString()
+    return call<{ plans: Plan[] }>('GET', `${project ? proj(project) : '/api/v1'}/ai/plans${qs ? '?' + qs : ''}`).then((r) => r.plans)
+  },
+  plan: (project: string, id: number) => call<Plan>('GET', `${proj(project)}/ai/plans/${id}`),
+  decidePlan: (project: string, id: number, verb: 'approve' | 'deny' | 'undo') => call<Plan>('POST', `${proj(project)}/ai/plans/${id}/${verb}`),
+  aiTools: (project?: string, env?: string) =>
+    call<{ tools: AITool[] }>('GET', `/api/v1/ai/tools${project ? `?project=${encodeURIComponent(project)}&environment=${encodeURIComponent(env ?? '')}` : ''}`).then((r) => r.tools),
+  aiPolicies: () => call<{ policies: AIPolicy[] }>('GET', '/api/v1/ai/policies').then((r) => r.policies),
+  addAIPolicy: (p: AIPolicyInput) => call<AIPolicy>('POST', '/api/v1/ai/policies', p),
+  deleteAIPolicy: (id: number) => call<void>('DELETE', `/api/v1/ai/policies/${id}`),
   setAISettings: (a: AISettingsInput) => call<AISettings>('PUT', '/api/v1/ai', a),
   deleteAISettings: () => call<void>('DELETE', '/api/v1/ai'),
   logs: (project: string, env: string, name: string, q: LogQuery = {}) => {

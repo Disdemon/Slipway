@@ -2,6 +2,7 @@ package ai
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -25,6 +26,9 @@ type Provider interface {
 type Request struct {
 	System string
 	Prompt string
+	// Schema, if set, is the JSON schema the reply must follow; the reply's
+	// Text is then that JSON.
+	Schema json.RawMessage
 }
 
 // Reply is the model's answer.
@@ -75,9 +79,12 @@ func (a *Anthropic) Check(ctx context.Context) error {
 // Complete implements Provider. It uses adaptive thinking at high effort,
 // and the API's own fallback when the model refuses, so a refusal by a
 // safety check does not end the diagnosis.
+//
+// A request with a schema asks for structured output at medium effort,
+// without the fallback: a plan is short, and must follow its schema.
 func (a *Anthropic) Complete(ctx context.Context, req Request) (Reply, error) {
 	c := a.client()
-	msg, err := c.Beta.Messages.New(ctx, anthropic.BetaMessageNewParams{
+	params := anthropic.BetaMessageNewParams{
 		Model:        anthropic.Model(a.Model),
 		MaxTokens:    maxOutputTokens,
 		System:       []anthropic.BetaTextBlockParam{{Text: req.System}},
@@ -85,7 +92,13 @@ func (a *Anthropic) Complete(ctx context.Context, req Request) (Reply, error) {
 		OutputConfig: anthropic.BetaOutputConfigParam{Effort: anthropic.BetaOutputConfigEffortHigh},
 		Betas:        []anthropic.AnthropicBeta{anthropic.AnthropicBetaServerSideFallback2026_07_01},
 		Fallbacks:    anthropic.BetaFallbacksParamOfDefault(),
-	})
+	}
+	if len(req.Schema) > 0 {
+		params.OutputConfig = anthropic.BetaOutputConfigParam{Effort: anthropic.BetaOutputConfigEffortMedium,
+			Format: anthropic.BetaJSONOutputFormatParam{Schema: req.Schema}}
+		params.Betas, params.Fallbacks = nil, anthropic.BetaFallbacksParamUnion{}
+	}
+	msg, err := c.Beta.Messages.New(ctx, params)
 	if err != nil {
 		return Reply{}, describe(err)
 	}
@@ -108,6 +121,9 @@ func (a *Anthropic) Complete(ctx context.Context, req Request) (Reply, error) {
 		return out, fmt.Errorf("the model returned no text (stop reason %q)", msg.StopReason)
 	}
 	if msg.StopReason == anthropic.BetaStopReasonMaxTokens {
+		if len(req.Schema) > 0 {
+			return out, errors.New("the model's plan was cut off at its length limit")
+		}
 		out.Text += "\n\n_(The diagnosis was cut off at its length limit.)_"
 	}
 	return out, nil

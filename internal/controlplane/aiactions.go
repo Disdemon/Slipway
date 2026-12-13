@@ -1,0 +1,677 @@
+package controlplane
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/Disdemon/Slipway/internal/ai"
+	"github.com/Disdemon/Slipway/internal/state"
+)
+
+// AI actions: the AI proposes a plan after a diagnosis, policies decide
+// which steps run without approval, people approve the rest, and Slipway
+// checks the result and keeps an undo. See docs/adr/0039-ai-actions.md.
+
+// EventPlan is published when a plan is made or changes.
+const EventPlan = "plan"
+
+const (
+	// PlanExpiry is how long a plan waits for approval.
+	PlanExpiry = 24 * time.Hour
+	// PlanStale is how long a plan may run before slipd counts it lost.
+	PlanStale = 30 * time.Minute
+	// AutoPlansPerHour is how many plans policies may approve in one
+	// environment in an hour; past it, plans wait for a person.
+	AutoPlansPerHour = 6
+	// InvestigationsPerHour is how many investigations alerts may start in
+	// an hour, to bound what the model costs.
+	InvestigationsPerHour = 10
+	// PlanVerifyTimeout is how long Slipway waits for a plan's deploys.
+	PlanVerifyTimeout = 10 * time.Minute
+	// planPoll is how often verification looks at the deploys.
+	planPoll = 2 * time.Second
+)
+
+// Decision is what the policies say about one tool call.
+type Decision struct {
+	Mode string `json:"mode"`
+	// Policy is the policy that decided, or 0 for Slipway's default.
+	Policy int64  `json:"policy,omitempty"`
+	Reason string `json:"reason"`
+}
+
+// DecidePolicy applies the policies to a tool call in an environment at a
+// time. The most specific policy in force wins (project and environment,
+// then project, then environment, then any; naming the tool beats naming
+// none), and of equally specific ones the strictest. With none, the AI
+// acts on its own outside production and asks in production.
+func DecidePolicy(policies []state.AIPolicy, project, env, tool string, now time.Time) Decision {
+	env = cmp.Or(env, state.DefaultEnvironment)
+	best, bestScore := (*state.AIPolicy)(nil), -1
+	strict := map[string]int{state.PolicyAuto: 0, state.PolicyApprove: 1, state.PolicyOff: 2}
+	for i := range policies {
+		p := &policies[i]
+		if (p.Project != "" && p.Project != project) || (p.Environment != "" && cmp.Or(p.Environment, state.DefaultEnvironment) != env) ||
+			(len(p.Tools) > 0 && !slices.Contains(p.Tools, tool)) || !inWindow(*p, now) {
+			continue
+		}
+		score := 0
+		if p.Project != "" {
+			score += 4
+		}
+		if p.Environment != "" {
+			score += 2
+		}
+		if len(p.Tools) > 0 {
+			score++
+		}
+		if score > bestScore || (score == bestScore && strict[p.Mode] > strict[best.Mode]) {
+			best, bestScore = p, score
+		}
+	}
+	if best != nil {
+		verb := map[string]string{state.PolicyAuto: "lets the AI do this without approval",
+			state.PolicyApprove: "needs a person's approval", state.PolicyOff: "does not let the AI do this"}[best.Mode]
+		return Decision{Mode: best.Mode, Policy: best.ID, Reason: fmt.Sprintf("Policy #%d %s.", best.ID, verb)}
+	}
+	if env == state.DefaultEnvironment {
+		return Decision{Mode: state.PolicyApprove, Reason: "Production needs a person's approval unless a policy says otherwise."}
+	}
+	return Decision{Mode: state.PolicyAuto, Reason: "Outside production the AI acts without approval unless a policy says otherwise."}
+}
+
+// inWindow reports whether a policy is in force at now.
+func inWindow(p state.AIPolicy, now time.Time) bool {
+	loc, err := time.LoadLocation(cmp.Or(p.TimeZone, "UTC"))
+	if err != nil {
+		return false
+	}
+	t := now.In(loc)
+	if len(p.Days) > 0 && !slices.Contains(p.Days, int(t.Weekday())) {
+		return false
+	}
+	if p.Start == "" {
+		return true
+	}
+	clock := t.Format("15:04")
+	if p.Start < p.End {
+		return clock >= p.Start && clock < p.End
+	}
+	return clock >= p.Start || clock < p.End // past midnight
+}
+
+func toolNames() []string {
+	out := make([]string, len(ai.Tools))
+	for i, t := range ai.Tools {
+		out[i] = t.Name
+	}
+	return out
+}
+
+// AIPolicies lists the policies.
+func (cp *ControlPlane) AIPolicies(ctx context.Context) ([]state.AIPolicy, error) {
+	return cp.store.AIPolicies(ctx)
+}
+
+// AddAIPolicy checks and adds a policy.
+func (cp *ControlPlane) AddAIPolicy(ctx context.Context, p state.AIPolicy) (state.AIPolicy, error) {
+	p, err := p.Normalized(toolNames())
+	if err != nil {
+		return p, &invalidArgError{err}
+	}
+	p, err = cp.store.AddAIPolicy(ctx, p, cp.now())
+	if err != nil {
+		return p, storeErr(err)
+	}
+	cp.events.Publish(Event{Kind: EventPlan})
+	return p, nil
+}
+
+// DeleteAIPolicy removes a policy.
+func (cp *ControlPlane) DeleteAIPolicy(ctx context.Context, id int64) error {
+	if err := cp.store.DeleteAIPolicy(ctx, id); err != nil {
+		return storeErr(err)
+	}
+	cp.events.Publish(Event{Kind: EventPlan})
+	return nil
+}
+
+// actionsOff reports whether every tool is off in an environment now, so a
+// plan is not worth asking for.
+func (cp *ControlPlane) actionsOff(ctx context.Context, project, env string) bool {
+	policies, err := cp.store.AIPolicies(ctx)
+	if err != nil {
+		return false
+	}
+	for _, t := range ai.Tools {
+		if DecidePolicy(policies, project, env, t.Name, cp.now()).Mode != state.PolicyOff {
+			return false
+		}
+	}
+	return true
+}
+
+// proposePlan asks the model for a plan after a diagnosis, checks it, and
+// records it: running at once if every step is allowed without approval,
+// else waiting. Errors are recorded on the plan, never returned: the
+// diagnosis stands without it.
+func (cp *ControlPlane) proposePlan(ctx context.Context, settings state.AISettings, svc state.Service, d state.Diagnosis, diagnosis, evidence string, redact func(string) string) {
+	if cp.actionsOff(ctx, svc.Project, svc.Environment) {
+		return
+	}
+	services, err := cp.store.ListServices(ctx, svc.Project, svc.Environment)
+	if err != nil {
+		cp.log.Warn("propose plan", "service", svc.Label(), "err", err)
+		return
+	}
+	byName := map[string]state.Service{}
+	var names []string
+	for _, s := range services {
+		byName[s.Name] = s
+		names = append(names, s.Name)
+	}
+	plan := state.Plan{Project: svc.Project, Environment: svc.Environment, Service: svc.Name, DiagnosisNumber: d.Number,
+		AlertID: d.AlertID, RequestedBy: d.RequestedBy, Status: state.PlanNoAction}
+
+	prompt := redact(ai.PlanPrompt(diagnosis, names, evidence))
+	rep, err := cp.provider(settings).Complete(ctx, ai.Request{System: ai.PlanSystemPrompt(), Prompt: prompt, Schema: ai.PlanSchema()})
+	var proposed ai.Plan
+	if err == nil {
+		proposed, err = ai.ParsePlan(rep.Text)
+	}
+	if err != nil {
+		plan.Summary = "The AI could not propose a plan: " + err.Error()
+		if _, err := cp.store.CreatePlan(ctx, plan, cp.now()); err != nil {
+			cp.log.Warn("record plan", "service", svc.Label(), "err", err)
+		}
+		cp.events.Publish(Event{Kind: EventPlan, Project: svc.Project, Environment: svc.Environment, Service: svc.Name})
+		return
+	}
+	plan.Summary = proposed.Summary
+	policies, err := cp.store.AIPolicies(ctx)
+	if err != nil {
+		cp.log.Warn("propose plan", "service", svc.Label(), "err", err)
+		return
+	}
+	var left []string
+	for _, s := range proposed.Steps {
+		if err := cp.checkStep(ctx, s, byName); err != nil {
+			left = append(left, s.Describe()+": "+err.Error())
+			continue
+		}
+		dec := DecidePolicy(policies, svc.Project, svc.Environment, s.Tool, cp.now())
+		plan.Steps = append(plan.Steps, state.PlanStep{
+			PlanAction:  state.PlanAction{Tool: s.Tool, Service: s.Service, Deploy: s.Deploy, Replicas: s.Replicas, Key: s.Key, Value: s.Value},
+			Why:         s.Why,
+			Description: s.Describe(),
+			Decision:    dec.Mode, Policy: dec.Policy, Reason: dec.Reason,
+		})
+	}
+	if len(left) > 0 {
+		plan.Message = "Left out, because Slipway could not check them: " + strings.Join(left, "; ") + "."
+	}
+	auto := false
+	switch {
+	case len(plan.Steps) == 0:
+		plan.Status = state.PlanNoAction
+	case slices.ContainsFunc(plan.Steps, func(s state.PlanStep) bool { return s.Decision == state.PolicyOff }):
+		plan.Status = state.PlanBlocked
+	default:
+		plan.Status = state.PlanProposed
+		auto = !slices.ContainsFunc(plan.Steps, func(s state.PlanStep) bool { return s.Decision != state.PolicyAuto })
+	}
+	saved, err := cp.store.CreatePlan(ctx, plan, cp.now())
+	if err != nil {
+		cp.log.Warn("record plan", "service", svc.Label(), "err", err)
+		return
+	}
+	cp.log.Info("AI plan proposed", "service", svc.Label(), "plan", saved.ID, "steps", len(saved.Steps), "status", saved.Status)
+	cp.events.Publish(Event{Kind: EventPlan, Project: svc.Project, Environment: svc.Environment, Service: svc.Name})
+	if auto {
+		n, err := cp.store.CountAutoPlans(ctx, svc.Project, svc.Environment, cp.now().Add(-time.Hour))
+		if err != nil || n >= AutoPlansPerHour {
+			cp.log.Warn("AI plan left for approval: too many ran on their own this hour", "plan", saved.ID, "env", svc.Environment)
+			return
+		}
+		by := "Slipway's default policy"
+		if pol := saved.Steps[0].Policy; pol > 0 && !slices.ContainsFunc(saved.Steps, func(s state.PlanStep) bool { return s.Policy != pol }) {
+			by = "policy #" + strconv.FormatInt(pol, 10)
+		} else if slices.ContainsFunc(saved.Steps, func(s state.PlanStep) bool { return s.Policy > 0 }) {
+			by = "policies"
+		}
+		if _, err := cp.startPlan(ctx, saved, by, true); err != nil {
+			cp.log.Warn("start AI plan", "plan", saved.ID, "err", err)
+		}
+	}
+}
+
+// checkStep checks a proposed step against the environment as it is.
+func (cp *ControlPlane) checkStep(ctx context.Context, s ai.Step, services map[string]state.Service) error {
+	if err := s.Check(); err != nil {
+		return err
+	}
+	svc, ok := services[s.Service]
+	if !ok {
+		return fmt.Errorf("there is no service %s in this environment", s.Service)
+	}
+	switch s.Tool {
+	case ai.ToolRollback:
+		if s.Deploy > 0 {
+			d, err := cp.store.GetDeploy(ctx, svc.Project, svc.Environment, svc.Name, s.Deploy)
+			if err != nil {
+				return fmt.Errorf("there is no deploy #%d", s.Deploy)
+			}
+			if d.Status != state.DeploySucceeded {
+				return fmt.Errorf("deploy #%d did not succeed", s.Deploy)
+			}
+		} else if _, err := cp.store.LastGoodDeploy(ctx, svc.Project, svc.Environment, svc.Name, svc.Deploy.Number); err != nil {
+			return errors.New("no earlier deploy succeeded")
+		}
+	case ai.ToolScale:
+		if svc.Database != nil {
+			return errors.New("databases run one replica")
+		}
+		if len(svc.Spec.Volumes) > 0 && s.Replicas > 1 {
+			return errors.New("a service with volumes runs one replica")
+		}
+	case ai.ToolSetEnv, ai.ToolUnsetEnv:
+		if slices.Contains(svc.SecretKeys, s.Key) {
+			return fmt.Errorf("%s is a secret, which the AI may not change", s.Key)
+		}
+		if _, ok := svc.Spec.Env[s.Key]; !ok && s.Tool == ai.ToolUnsetEnv {
+			return fmt.Errorf("%s has no variable %s", s.Service, s.Key)
+		}
+	}
+	return nil
+}
+
+// ListPlans lists plans, newest first.
+func (cp *ControlPlane) ListPlans(ctx context.Context, f state.PlanFilter) ([]state.Plan, error) {
+	return cp.store.ListPlans(ctx, f)
+}
+
+// GetPlan returns a plan of a project.
+func (cp *ControlPlane) GetPlan(ctx context.Context, project string, id int64) (state.Plan, error) {
+	p, err := cp.store.GetPlan(ctx, id)
+	if err != nil {
+		return p, storeErr(err)
+	}
+	if p.Project != project {
+		return state.Plan{}, fmt.Errorf("%w: no plan #%d in project %s", ErrNotFound, id, project)
+	}
+	return p, nil
+}
+
+// ApprovePlan runs a plan waiting for approval, as the AI acting for by.
+// The policies are checked again: one that now forbids a step stops it.
+func (cp *ControlPlane) ApprovePlan(ctx context.Context, project string, id int64, by string) (state.Plan, error) {
+	p, err := cp.GetPlan(ctx, project, id)
+	if err != nil {
+		return p, err
+	}
+	switch p.Status {
+	case state.PlanProposed:
+	case state.PlanBlocked:
+		return p, &invalidArgError{errors.New("a policy does not let the AI take a step of this plan, so it cannot be approved; do the steps by hand, or change the policy and diagnose again")}
+	default:
+		return p, fmt.Errorf("%w: plan #%d is %s", ErrConflict, id, strings.ReplaceAll(string(p.Status), "_", " "))
+	}
+	return cp.startPlan(ctx, p, by, false)
+}
+
+// DenyPlan turns a plan down.
+func (cp *ControlPlane) DenyPlan(ctx context.Context, project string, id int64, by string) (state.Plan, error) {
+	if _, err := cp.GetPlan(ctx, project, id); err != nil {
+		return state.Plan{}, err
+	}
+	p, err := cp.store.MovePlan(ctx, id, []state.PlanStatus{state.PlanProposed, state.PlanBlocked}, state.PlanDenied, by, false, cp.now())
+	if err != nil {
+		return p, storeErr(err)
+	}
+	cp.events.Publish(Event{Kind: EventPlan, Project: p.Project, Environment: p.Environment, Service: p.Service})
+	return p, nil
+}
+
+// startPlan checks the policies again, moves the plan to running and runs
+// it in the background.
+func (cp *ControlPlane) startPlan(ctx context.Context, p state.Plan, by string, auto bool) (state.Plan, error) {
+	policies, err := cp.store.AIPolicies(ctx)
+	if err != nil {
+		return p, err
+	}
+	for _, s := range p.Steps {
+		dec := DecidePolicy(policies, p.Project, p.Environment, s.Tool, cp.now())
+		if dec.Mode == state.PolicyOff || (auto && dec.Mode != state.PolicyAuto) {
+			return p, &invalidArgError{fmt.Errorf("%s: %s", s.Description, dec.Reason)}
+		}
+	}
+	p, err = cp.store.MovePlan(ctx, p.ID, []state.PlanStatus{state.PlanProposed}, state.PlanRunning, by, auto, cp.now())
+	if err != nil {
+		return p, storeErr(err)
+	}
+	cp.log.Info("AI plan approved", "plan", p.ID, "by", by, "auto", auto)
+	cp.events.Publish(Event{Kind: EventPlan, Project: p.Project, Environment: p.Environment, Service: p.Service})
+	cp.statusWG.Add(1)
+	go func() {
+		defer cp.statusWG.Done()
+		rctx, cancel := context.WithTimeout(context.Background(), PlanVerifyTimeout+time.Minute)
+		defer cancel()
+		cp.runPlan(rctx, p, by)
+	}()
+	return p, nil
+}
+
+// runPlan runs a plan's steps in order, stopping at the first that fails,
+// then waits for the deploys they made and records how they ended.
+func (cp *ControlPlane) runPlan(ctx context.Context, p state.Plan, by string) {
+	steps := slices.Clone(p.Steps)
+	failed := ""
+	for i := range steps {
+		s := &steps[i]
+		if failed != "" {
+			s.Status = state.StepSkipped
+			continue
+		}
+		undo, deploy, err := cp.runAction(ctx, p.Project, p.Environment, s.PlanAction)
+		cp.RecordAudit(ctx, state.AuditEntry{ActorKind: state.ActorAI, Actor: "ai:" + by, Action: "ai." + s.Tool,
+			Project: p.Project, Environment: p.Environment, Target: s.Service,
+			Details: auditDetails(map[string]any{"plan": p.ID, "step": i + 1, "action": s.Description, "error": errText(err)})})
+		if err != nil {
+			s.Status, s.Message = state.StepFailed, err.Error()
+			failed = s.Description
+			continue
+		}
+		s.Status, s.Undo, s.DeployNumber = state.StepDone, undo, deploy
+	}
+	status, verification := cp.verifyPlan(ctx, p, steps)
+	msg := ""
+	switch {
+	case failed != "":
+		status, msg = state.PlanFailed, "Step “"+failed+"” failed; the steps after it did not run."
+	case status == state.PlanFailed:
+		msg = "A deploy the plan made failed. Undo puts back what the plan changed."
+	}
+	msg = strings.TrimSpace(p.Message + " " + msg)
+	if err := cp.store.FinishPlan(context.Background(), p.ID, status, steps, verification, msg, cp.now()); err != nil {
+		cp.log.Warn("record AI plan", "plan", p.ID, "err", err)
+	}
+	cp.log.Info("AI plan finished", "plan", p.ID, "status", status)
+	cp.events.Publish(Event{Kind: EventPlan, Project: p.Project, Environment: p.Environment, Service: p.Service})
+}
+
+func errText(err error) string {
+	if err == nil {
+		return ""
+	}
+	return err.Error()
+}
+
+// runAction makes one tool call, returning the call that undoes it and the
+// deploy it made.
+func (cp *ControlPlane) runAction(ctx context.Context, project, env string, a state.PlanAction) (*state.PlanAction, int, error) {
+	svc, err := cp.store.GetService(ctx, project, env, a.Service)
+	if err != nil {
+		return nil, 0, err
+	}
+	var view ServiceView
+	var undo *state.PlanAction
+	switch a.Tool {
+	case ai.ToolRestart:
+		view, err = cp.Redeploy(ctx, project, env, a.Service)
+	case ai.ToolRollback:
+		undo = &state.PlanAction{Tool: ai.ToolRollback, Service: a.Service, Deploy: svc.Deploy.Number}
+		view, err = cp.Rollback(ctx, project, env, a.Service, a.Deploy)
+	case ai.ToolScale:
+		undo = &state.PlanAction{Tool: ai.ToolScale, Service: a.Service, Replicas: max(1, svc.Replicas)}
+		view, err = cp.ScaleService(ctx, project, env, a.Service, a.Replicas)
+	case ai.ToolSetEnv, ai.ToolUnsetEnv:
+		if slices.Contains(svc.SecretKeys, a.Key) {
+			return nil, 0, fmt.Errorf("%s is a secret, which the AI may not change", a.Key)
+		}
+		next := maps.Clone(svc.Spec.Env)
+		if next == nil {
+			next = map[string]string{}
+		}
+		if old, ok := svc.Spec.Env[a.Key]; ok {
+			undo = &state.PlanAction{Tool: ai.ToolSetEnv, Service: a.Service, Key: a.Key, Value: old}
+		} else {
+			undo = &state.PlanAction{Tool: ai.ToolUnsetEnv, Service: a.Service, Key: a.Key}
+		}
+		if a.Tool == ai.ToolSetEnv {
+			next[a.Key] = a.Value
+		} else {
+			delete(next, a.Key)
+		}
+		view, err = cp.SetEnv(ctx, project, env, a.Service, state.EnvChange{Env: next})
+	default:
+		return nil, 0, fmt.Errorf("there is no tool %q", a.Tool)
+	}
+	if err != nil {
+		return nil, 0, err
+	}
+	deploy := 0
+	if view.Deploy.Number > svc.Deploy.Number {
+		deploy = view.Deploy.Number
+	}
+	return undo, deploy, nil
+}
+
+// verifyPlan waits for the deploys a plan's steps made and says how they
+// ended. Any that failed fail the plan.
+func (cp *ControlPlane) verifyPlan(ctx context.Context, p state.Plan, steps []state.PlanStep) (state.PlanStatus, string) {
+	type pending struct {
+		service string
+		deploy  int
+	}
+	// A service's later step supersedes its earlier deploy: check the last.
+	var waits []pending
+	for _, s := range steps {
+		if s.Status != state.StepDone || s.DeployNumber == 0 {
+			continue
+		}
+		if i := slices.IndexFunc(waits, func(w pending) bool { return w.service == s.Service }); i >= 0 {
+			waits[i].deploy = max(waits[i].deploy, s.DeployNumber)
+			continue
+		}
+		waits = append(waits, pending{s.Service, s.DeployNumber})
+	}
+	status := state.PlanSucceeded
+	var lines []string
+	for _, w := range waits {
+		d, err := cp.waitDeploy(ctx, p.Project, p.Environment, w.service, w.deploy)
+		switch {
+		case err != nil:
+			status = state.PlanFailed
+			lines = append(lines, fmt.Sprintf("%s deploy #%d: could not tell how it ended (%v).", w.service, w.deploy, err))
+		case d.Status == state.DeploySucceeded:
+			lines = append(lines, fmt.Sprintf("%s deploy #%d succeeded: its health check passed.", w.service, w.deploy))
+		case d.Status == state.DeploySuperseded:
+			lines = append(lines, fmt.Sprintf("%s deploy #%d was replaced by a later deploy before it finished.", w.service, w.deploy))
+		default:
+			status = state.PlanFailed
+			line := fmt.Sprintf("%s deploy #%d %s", w.service, w.deploy, d.Status)
+			if d.Message != "" {
+				line += ": " + d.Message
+			}
+			lines = append(lines, line+".")
+		}
+	}
+	if len(waits) == 0 {
+		lines = append(lines, "No deploy to check.")
+	}
+	return status, strings.Join(lines, "\n")
+}
+
+// waitDeploy waits until a deploy has finished.
+func (cp *ControlPlane) waitDeploy(ctx context.Context, project, env, name string, number int) (state.Deploy, error) {
+	ctx, cancel := context.WithTimeout(ctx, PlanVerifyTimeout)
+	defer cancel()
+	for {
+		d, err := cp.store.GetDeploy(ctx, project, env, name, number)
+		if err != nil {
+			return d, err
+		}
+		if d.Status != state.DeployPending {
+			return d, nil
+		}
+		select {
+		case <-ctx.Done():
+			return d, errors.New("it had not finished in " + PlanVerifyTimeout.String())
+		case <-time.After(cp.planPoll()):
+		}
+	}
+}
+
+func (cp *ControlPlane) planPoll() time.Duration {
+	if cp.planPollEvery > 0 {
+		return cp.planPollEvery
+	}
+	return planPoll
+}
+
+// UndoPlan undoes the steps of a plan that ran, newest first, as by.
+func (cp *ControlPlane) UndoPlan(ctx context.Context, project string, id int64, by string) (state.Plan, error) {
+	p, err := cp.GetPlan(ctx, project, id)
+	if err != nil {
+		return p, err
+	}
+	if !slices.ContainsFunc(p.Steps, func(s state.PlanStep) bool { return s.Status == state.StepDone && s.Undo != nil }) {
+		return p, &invalidArgError{errors.New("nothing this plan did can be undone")}
+	}
+	p, err = cp.store.MovePlan(ctx, id, []state.PlanStatus{state.PlanSucceeded, state.PlanFailed}, state.PlanUndoing, by, false, cp.now())
+	if err != nil {
+		return p, storeErr(err)
+	}
+	cp.events.Publish(Event{Kind: EventPlan, Project: p.Project, Environment: p.Environment, Service: p.Service})
+	cp.statusWG.Add(1)
+	go func() {
+		defer cp.statusWG.Done()
+		rctx, cancel := context.WithTimeout(context.Background(), PlanVerifyTimeout+time.Minute)
+		defer cancel()
+		cp.runUndo(rctx, p, by)
+	}()
+	return p, nil
+}
+
+func (cp *ControlPlane) runUndo(ctx context.Context, p state.Plan, by string) {
+	steps := slices.Clone(p.Steps)
+	var errs []string
+	var made []state.PlanStep
+	for i := len(steps) - 1; i >= 0; i-- {
+		s := &steps[i]
+		if s.Status != state.StepDone || s.Undo == nil {
+			continue
+		}
+		_, deploy, err := cp.runAction(ctx, p.Project, p.Environment, *s.Undo)
+		cp.RecordAudit(ctx, state.AuditEntry{ActorKind: state.ActorUser, Actor: by, Action: "ai.undo." + s.Undo.Tool,
+			Project: p.Project, Environment: p.Environment, Target: s.Service,
+			Details: auditDetails(map[string]any{"plan": p.ID, "step": i + 1, "undoes": s.Description, "error": errText(err)})})
+		if err != nil {
+			errs = append(errs, s.Description+": "+err.Error())
+			continue
+		}
+		s.Status = state.StepUndone
+		made = append(made, state.PlanStep{PlanAction: *s.Undo, Status: state.StepDone, DeployNumber: deploy})
+	}
+	status, verification := cp.verifyPlan(ctx, p, made)
+	msg := ""
+	if len(errs) > 0 || status == state.PlanFailed {
+		status, msg = state.PlanFailed, "Undo did not finish cleanly: "+cmp.Or(strings.Join(errs, "; "), "a deploy it made failed")+"."
+	} else {
+		status = state.PlanUndone
+	}
+	verification = strings.TrimSpace(p.Verification + "\n\nUndo:\n" + verification)
+	msg = strings.TrimSpace(p.Message + " " + msg)
+	if err := cp.store.FinishPlan(context.Background(), p.ID, status, steps, verification, msg, cp.now()); err != nil {
+		cp.log.Warn("record AI plan undo", "plan", p.ID, "err", err)
+	}
+	cp.events.Publish(Event{Kind: EventPlan, Project: p.Project, Environment: p.Environment, Service: p.Service})
+}
+
+// investigations counts the investigations alerts started in the last
+// hour.
+type investigations struct {
+	mu    sync.Mutex
+	times []time.Time
+}
+
+func (iv *investigations) take(now time.Time) bool {
+	iv.mu.Lock()
+	defer iv.mu.Unlock()
+	iv.times = slices.DeleteFunc(iv.times, func(t time.Time) bool { return now.Sub(t) >= time.Hour })
+	if len(iv.times) >= InvestigationsPerHour {
+		return false
+	}
+	iv.times = append(iv.times, now)
+	return true
+}
+
+// investigate starts a diagnosis of the service an alert that just fired
+// is about, and reports whether it did. Its plan, if any, waits on the
+// alert like any other.
+func (cp *ControlPlane) investigate(ctx context.Context, a state.Alert) bool {
+	if a.Service == "" || a.Rule == "test" {
+		return false
+	}
+	if _, err := cp.store.AISettings(ctx); err != nil {
+		return false
+	}
+	if !cp.investigated.take(cp.now()) {
+		cp.log.Warn("alert not investigated: too many investigations this hour", "alert", a.ID)
+		return false
+	}
+	_, err := cp.Diagnose(ctx, a.Project, a.Environment, a.Service, DiagnoseRequest{By: "alert #" + strconv.FormatInt(a.ID, 10), AlertID: a.ID})
+	if err != nil {
+		cp.log.Warn("investigate alert", "alert", a.ID, "err", err)
+		return false
+	}
+	return true
+}
+
+// auditDetails encodes an audit entry's details, leaving out empty ones.
+func auditDetails(m map[string]any) json.RawMessage {
+	for k, v := range m {
+		if v == "" {
+			delete(m, k)
+		}
+	}
+	raw, _ := json.Marshal(m)
+	return raw
+}
+
+// ToolView is a tool a plan may take, with what the policies decide for it
+// in an environment now, when one was named.
+type ToolView struct {
+	ai.Tool
+	Decision *Decision `json:"decision,omitempty"`
+}
+
+// AITools lists the tools, with the policies' decisions in project and env
+// if project is set.
+func (cp *ControlPlane) AITools(ctx context.Context, project, env string) ([]ToolView, error) {
+	var policies []state.AIPolicy
+	if project != "" {
+		var err error
+		if policies, err = cp.store.AIPolicies(ctx); err != nil {
+			return nil, err
+		}
+	}
+	out := make([]ToolView, len(ai.Tools))
+	for i, t := range ai.Tools {
+		out[i].Tool = t
+		if project != "" {
+			d := DecidePolicy(policies, project, env, t.Name, cp.now())
+			out[i].Decision = &d
+		}
+	}
+	return out, nil
+}

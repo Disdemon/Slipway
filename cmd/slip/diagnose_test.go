@@ -51,7 +51,7 @@ func TestDiagnoseCommands(t *testing.T) {
 
 	out, code := runCLI(t, srv, "diagnose", "--project", "shop", "web")
 	if code != 0 || len(posted) != 0 || !strings.Contains(out, "Diagnosing deploy #7 of shop/web") ||
-		!strings.Contains(out, "**Summary**: the port is wrong.") || !strings.Contains(out, "it changed nothing") || polls.Load() != 3 {
+		!strings.Contains(out, "**Summary**: the port is wrong.") || !strings.Contains(out, "slip ai plans") || polls.Load() != 3 {
 		t.Fatalf("diagnose: %d %v %d\n%s", code, posted, polls.Load(), out)
 	}
 	if _, code = runCLI(t, srv, "diagnose", "--project", "shop", "--build", "3", "web"); code != 0 || posted["subject"] != "build" || posted["number"] != float64(3) {

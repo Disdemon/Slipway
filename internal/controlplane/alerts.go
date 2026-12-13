@@ -205,6 +205,12 @@ func (cp *ControlPlane) CheckAlerts(ctx context.Context) error {
 		}
 		if created {
 			changed = true
+			// The AI looks into it at once, so a diagnosis, and maybe a
+			// plan, is waiting when someone opens the page.
+			if cp.investigate(ctx, fired) {
+				fired.Investigating = true
+				fired.Message += " Slipway's AI is investigating: its diagnosis, and any fix it proposes, will be on the service's Diagnosis tab."
+			}
 			cp.sendAlert(ctx, fired)
 		}
 	}

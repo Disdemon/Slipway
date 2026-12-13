@@ -60,6 +60,9 @@ type Alert struct {
 	Firing      bool       `json:"firing"`
 	StartedAt   time.Time  `json:"started_at"`
 	ResolvedAt  *time.Time `json:"resolved_at,omitempty"`
+	// Investigating says the AI started a diagnosis when it fired; it is
+	// set on the notification only, not stored.
+	Investigating bool `json:"investigating,omitempty"`
 }
 
 // CreateAlertChannel implements Store. A webhook gets a new signing
