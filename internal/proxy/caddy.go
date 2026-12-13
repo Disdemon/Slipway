@@ -16,6 +16,17 @@ type Route struct {
 	// balanced across all of them, and an upstream that cannot be reached
 	// is skipped for a while. See docs/adr/0034-replicas.md.
 	More []string
+	// Lookup, if set, is the name the route's upstreams are looked up
+	// under, through Options.Resolver, again every LookupRefresh; Port is
+	// the port they listen on. The containers behind the domain can then
+	// change without a reload. Upstream and More serve only when the
+	// lookup fails, as while the agent restarts.
+	Lookup string
+	Port   uint32
+	// Balance balances a looked-up route across its upstreams, as for
+	// several static ones: Caddy only learns how many there are when it
+	// looks them up.
+	Balance bool
 	// ACMEPeers are the addresses of the other proxies serving Domain. DNS
 	// may send the certificate authority to any of them, so an HTTP
 	// challenge this proxy cannot answer is passed to each in turn, and
@@ -39,6 +50,9 @@ type Options struct {
 	// cover uses one instead of getting its own. See
 	// docs/adr/0044-cloud-servers-dns-and-wildcards.md.
 	Certificates []Certificate
+	// Resolver is the network address of the DNS server that answers the
+	// routes' lookups, such as unix//run/slipway/dns.sock.
+	Resolver string
 }
 
 // Certificate is a certificate the proxy is given rather than gets itself.
@@ -85,7 +99,7 @@ func Config(routes []Route, opts Options) ([]byte, error) {
 	for _, r := range routes {
 		httpRoutes = append(httpRoutes, map[string]any{
 			"match":    []any{map[string]any{"host": []string{r.Domain}}},
-			"handle":   []any{reverseProxy(r)},
+			"handle":   []any{reverseProxy(r, opts.Resolver)},
 			"terminal": true,
 		})
 		if isInternalName(r.Domain) {
@@ -219,13 +233,34 @@ func issuers(email string, noALPN bool) []any {
 // reverseProxy sends a route's requests to its upstreams. With several, it
 // takes them in turn, retries another when one cannot be reached, and
 // leaves that one out for a while.
-func reverseProxy(r Route) map[string]any {
-	ups := []any{map[string]any{"dial": r.Upstream}}
+func reverseProxy(r Route, resolver string) map[string]any {
+	var ups []any
+	if r.Upstream != "" {
+		ups = append(ups, map[string]any{"dial": r.Upstream})
+	}
 	for _, u := range r.More {
 		ups = append(ups, map[string]any{"dial": u})
 	}
-	h := map[string]any{"handler": "reverse_proxy", "upstreams": ups}
-	if len(ups) > 1 {
+	h := map[string]any{"handler": "reverse_proxy"}
+	if len(ups) > 0 {
+		h["upstreams"] = ups
+	}
+	balance := len(ups) > 1
+	if r.Lookup != "" {
+		a := map[string]any{
+			"source":   "a",
+			"name":     r.Lookup,
+			"port":     strconv.FormatUint(uint64(r.Port), 10),
+			"refresh":  LookupRefresh.String(),
+			"versions": map[string]any{"ipv4": true, "ipv6": false},
+		}
+		if resolver != "" {
+			a["resolver"] = map[string]any{"addresses": []string{resolver}}
+		}
+		h["dynamic_upstreams"] = a
+		balance = r.Balance
+	}
+	if balance {
 		h["load_balancing"] = map[string]any{
 			"selection_policy": map[string]any{"policy": "round_robin"},
 			"try_duration":     "5s",

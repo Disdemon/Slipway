@@ -9,6 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
+	"net"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -58,6 +60,14 @@ var kernelMigrates = func() bool {
 	return err == nil
 }
 
+// lookupSocket is the name, in the proxy's directory, of the socket the
+// agent answers Caddy's lookups of each route's containers on.
+const lookupSocket = "dns.sock"
+
+// switchMargin is added to proxy.LookupRefresh when a switch waits for
+// Caddy to look a route's containers up again.
+const switchMargin = 500 * time.Millisecond
+
 // dashboardMount is where the directory of slipd's socket appears in the
 // container, on the control plane's own node.
 const dashboardMount = "/run/slipd"
@@ -69,6 +79,12 @@ type DashboardRoute struct {
 	Domain string
 	// Socket is the socket's path on the host.
 	Socket string
+}
+
+// LookupTable takes the addresses Caddy looks each route's upstreams up
+// to. *proxy.Resolver implements it.
+type LookupTable interface {
+	Set(records map[string][]netip.Addr)
 }
 
 // ConfigLoader loads a Caddy configuration. *proxy.Admin implements it.
@@ -92,10 +108,15 @@ type Proxy struct {
 	// HTTPPort and HTTPSPort are the host ports published; 80 and 443 when 0.
 	HTTPPort  int
 	HTTPSPort int
-	// Serving, if set, names the container serving a workload, which routes
-	// dial; "" leaves the workload's domains out. Without it, routes dial the
-	// workload's network alias.
+	// Serving, if set, names the container serving a workload; "" leaves
+	// the workload's domains out. Caddy looks the serving containers'
+	// addresses up from the agent (see Lookups), so a switch to another
+	// container needs no reload. Without it, routes dial the workload's
+	// network alias.
 	Serving func(workload string) string
+	// Lookups takes the addresses Caddy looks routes' upstreams up to; by
+	// default a proxy.Resolver on a socket in Dir.
+	Lookups LookupTable
 	// Admin loads configurations; by default the admin socket in Dir.
 	Admin ConfigLoader
 	// Dashboard, if set, routes a domain to slipd on this node.
@@ -113,9 +134,13 @@ type Proxy struct {
 
 	loaded     []byte // the configuration Caddy last accepted
 	loadedInto string // the container it was loaded into
+	resolver   *proxy.Resolver
 }
 
 func (p *Proxy) defaults() {
+	if p.Log == nil {
+		p.Log = slog.Default()
+	}
 	if p.Image == "" {
 		p.Image = DefaultProxyImage
 	}
@@ -137,11 +162,12 @@ func (p *Proxy) defaults() {
 	if p.Admin == nil {
 		p.Admin = proxy.NewAdmin(filepath.Join(p.Dir, "admin.sock"))
 	}
+	if p.Lookups == nil {
+		p.resolver = &proxy.Resolver{Log: p.Log}
+		p.Lookups = p.resolver
+	}
 	if p.LoadTimeout == 0 {
 		p.LoadTimeout = 30 * time.Second
-	}
-	if p.Log == nil {
-		p.Log = slog.Default()
 	}
 }
 
@@ -164,7 +190,35 @@ func (p *Proxy) Reconcile(ctx context.Context) error {
 	return err
 }
 
+// Switch moves traffic to the containers that serve now, as after a
+// rollout's new container passed its health check, and returns once Caddy
+// no longer sends new requests to the ones before: they may then go.
+func (p *Proxy) Switch(ctx context.Context) error {
+	if err := p.Reconcile(ctx); err != nil {
+		return err
+	}
+	if p.Serving == nil {
+		return nil // routes dial network aliases, which a reload moved
+	}
+	// Caddy keeps the addresses it looked up for proxy.LookupRefresh.
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(proxy.LookupRefresh + switchMargin):
+		return nil
+	}
+}
+
 func (p *Proxy) reconcile(ctx context.Context, desired Desired) (*agentv1.ProxyStatus, error) {
+	// Containers' addresses, for Caddy's lookups.
+	var addrs map[string]netip.Addr
+	if p.Serving != nil {
+		var err error
+		if addrs, err = p.containerAddrs(ctx, desired.Mesh); err != nil {
+			return nil, err
+		}
+	}
+	lookups := map[string][]netip.Addr{}
 	routes := make([]proxy.Route, 0, len(desired.Routes)+1)
 	if d := p.Dashboard; d != nil {
 		routes = append(routes, proxy.Route{Domain: d.Domain, Upstream: "unix/" + dashboardMount + "/" + filepath.Base(d.Socket)})
@@ -185,17 +239,16 @@ func (p *Proxy) reconcile(ctx context.Context, desired Desired) (*agentv1.ProxyS
 			slices.ContainsFunc(desired.StatusDomains, func(d string) bool { return strings.EqualFold(d, r.GetDomain()) })) {
 			continue
 		}
+		names := append([]string{r.GetWorkload()}, r.GetLocalWorkloads()...)
+		if p.Serving != nil {
+			if route, ok := p.lookupRoute(r, names, addrs, lookups); ok {
+				routes = append(routes, route)
+			}
+			continue
+		}
 		var ups []string
-		for _, name := range append([]string{r.GetWorkload()}, r.GetLocalWorkloads()...) {
-			host := name
-			if p.Serving != nil {
-				// Only a container that passed its health check gets
-				// traffic.
-				host = p.Serving(name)
-			}
-			if host != "" {
-				ups = append(ups, proxy.Upstream(host, r.GetPort()))
-			}
+		for _, name := range names {
+			ups = append(ups, proxy.Upstream(name, r.GetPort()))
 		}
 		// Replicas on other nodes, over the mesh.
 		ups = append(ups, r.GetRemoteUpstreams()...)
@@ -210,6 +263,7 @@ func (p *Proxy) reconcile(ctx context.Context, desired Desired) (*agentv1.ProxyS
 	}
 	config, err := proxy.Config(routes, proxy.Options{
 		AdminSocket:  proxyMount + "/admin.sock",
+		Resolver:     "unix/" + proxyMount + "/" + lookupSocket,
 		ACMEEmail:    desired.ACMEEmail,
 		Certificates: certs,
 	})
@@ -225,6 +279,16 @@ func (p *Proxy) reconcile(ctx context.Context, desired Desired) (*agentv1.ProxyS
 	if err := os.Chmod(p.Dir, 0o700); err != nil {
 		return nil, err
 	}
+	if p.resolver != nil {
+		// Caddy dials it at every lookup; a socket an earlier agent left
+		// is replaced.
+		if err := p.resolver.Listen(filepath.Join(p.Dir, lookupSocket)); err != nil {
+			return nil, fmt.Errorf("listen for the proxy's lookups: %w", err)
+		}
+	}
+	// Before a configuration that looks the names up is loaded.
+	p.Lookups.Set(lookups)
+
 	file := filepath.Join(p.Dir, "caddy.json")
 	if old, err := os.ReadFile(file); err != nil || !bytes.Equal(old, config) {
 		// It may hold certificate keys: only root, as Caddy runs, reads it.
@@ -257,6 +321,87 @@ func (p *Proxy) reconcile(ctx context.Context, desired Desired) (*agentv1.ProxyS
 		p.Log.Info("edge proxy configured", "routes", len(routes))
 	}
 	return &agentv1.ProxyStatus{State: agentv1.WorkloadState_WORKLOAD_STATE_RUNNING}, nil
+}
+
+// lookupRoute makes the route for r, which Caddy looks the upstreams of up
+// under a name of the workload's, and adds that name's addresses to
+// lookups: the containers serving names that passed their health checks,
+// and the replicas on other nodes. Only a domain with none is left out, so
+// the configuration changes when a workload starts or stops being served,
+// not when it moves to another container.
+func (p *Proxy) lookupRoute(r *agentv1.Route, names []string, addrs map[string]netip.Addr, lookups map[string][]netip.Addr) (proxy.Route, bool) {
+	name := proxy.LookupName(r.GetWorkload())
+	found := lookups[name]
+	add := func(a netip.Addr) {
+		if !slices.Contains(found, a) {
+			found = append(found, a)
+		}
+	}
+	for _, n := range names {
+		if c := p.Serving(n); c != "" {
+			if a, ok := addrs[c]; ok {
+				add(a)
+			}
+		}
+	}
+	for _, u := range r.GetRemoteUpstreams() {
+		host, port, err := net.SplitHostPort(u)
+		a, aerr := netip.ParseAddr(host)
+		if err != nil || aerr != nil || port != strconv.FormatUint(uint64(r.GetPort()), 10) {
+			p.Log.Warn("edge proxy: replica address left out", "domain", r.GetDomain(), "upstream", u)
+			continue
+		}
+		add(a)
+	}
+	if found == nil {
+		found = []netip.Addr{}
+	}
+	lookups[name] = found
+	if len(found) == 0 {
+		return proxy.Route{}, false // the domain answers 404 until a replica serves
+	}
+	// Should the agent not answer, as while it restarts, Caddy dials the
+	// workloads' network aliases, which Docker resolves.
+	var static []string
+	for _, n := range names {
+		static = append(static, proxy.Upstream(n, r.GetPort()))
+	}
+	return proxy.Route{
+		Domain: r.GetDomain(), Upstream: static[0], More: static[1:],
+		Lookup: name, Port: r.GetPort(),
+		Balance:   len(names) > 1 || len(r.GetRemoteUpstreams()) > 0,
+		ACMEPeers: r.GetAcmePeers(),
+	}, true
+}
+
+// containerAddrs returns the address of each of the node's running
+// workload containers, by name, on a network the proxy is on.
+func (p *Proxy) containerAddrs(ctx context.Context, m *agentv1.Mesh) (map[string]netip.Addr, error) {
+	cs, err := p.Runtime.ListContainers(ctx, map[string]string{LabelManaged: "true", LabelNode: p.NodeID})
+	if err != nil {
+		return nil, fmt.Errorf("list containers: %w", err)
+	}
+	reach := map[string]bool{p.Network: true}
+	for _, n := range m.GetNetworks() {
+		reach[n.GetName()] = true
+	}
+	out := map[string]netip.Addr{}
+	for _, c := range cs {
+		if !c.Running() {
+			continue
+		}
+		for _, n := range slices.Sorted(maps.Keys(c.NetworkSettings.Networks)) {
+			var ep struct{ IPAddress string }
+			if !reach[n] || json.Unmarshal(c.NetworkSettings.Networks[n], &ep) != nil {
+				continue
+			}
+			if a, err := netip.ParseAddr(ep.IPAddress); err == nil && a.Is4() {
+				out[c.Name()] = a
+				break
+			}
+		}
+	}
+	return out, nil
 }
 
 // load sends the configuration to Caddy, waiting for a proxy that was just
