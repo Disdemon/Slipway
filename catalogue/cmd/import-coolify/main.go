@@ -815,17 +815,33 @@ func title(name string) string {
 	return strings.Join(words, " ")
 }
 
+// categoryOf maps Coolify's category to the gallery's: the verified
+// templates' categories, and a few more. The first of a list is used.
 func categoryOf(c string) string {
-	c = strings.TrimSpace(c)
-	if c == "" {
-		return "Other"
+	c, _, _ = strings.Cut(strings.ToLower(strings.TrimSpace(c)), ",")
+	switch c {
+	case "ai", "mcp":
+		return "AI"
+	case "cms":
+		return "CMS"
+	case "devtools", "developer-tools", "development", "git", "api", "backend":
+		return "Development"
+	case "auth", "security":
+		return "Security"
+	case "messaging", "communication", "helpdesk":
+		return "Communication"
+	case "email", "mail":
+		return "Email"
+	case "rss", "media":
+		return "Media"
+	case "database":
+		return "Database"
+	case "proxy", "monitoring":
+		return "Monitoring"
+	case "analytics", "automation", "finance", "health", "productivity", "search", "storage":
+		return strings.ToUpper(c[:1]) + c[1:]
+	case "documentation":
+		return "Productivity"
 	}
-	if up := strings.ToUpper(c); len(c) <= 4 {
-		return up // cms, ai, crm
-	}
-	c = strings.ToUpper(c[:1]) + c[1:]
-	if len(c) > 30 {
-		c = c[:30]
-	}
-	return c
+	return "Other"
 }

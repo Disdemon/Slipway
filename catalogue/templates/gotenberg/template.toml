@@ -1,6 +1,6 @@
 title = "Gotenberg"
 description = "Gotenberg is a Docker-powered stateless API for PDF files."
-category = "Devtools"
+category = "Development"
 website = "https://gotenberg.dev/docs/getting-started/introduction"
 tags = ["api", "backend", "pdf", "tool"]
 source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"

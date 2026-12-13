@@ -1,6 +1,6 @@
 title = "Keycloak With Postgres"
 description = "Keycloak is an open-source Identity and Access Management tool."
-category = "AUTH"
+category = "Security"
 website = "https://www.keycloak.org"
 tags = ["keycloak", "identity", "access", "management", "iam", "authentication", "authorization", "security", "oauth2", "openid-connect", "sso", "single-sign-on"]
 source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"

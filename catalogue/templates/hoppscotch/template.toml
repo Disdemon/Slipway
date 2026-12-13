@@ -1,6 +1,6 @@
 title = "Hoppscotch"
 description = "The Open Source API Development Platform"
-category = "Devtools"
+category = "Development"
 website = "https://docs.hoppscotch.io"
 tags = ["api", "development", "platform"]
 source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"

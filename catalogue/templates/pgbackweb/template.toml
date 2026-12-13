@@ -1,6 +1,6 @@
 title = "Pgbackweb"
 description = "Effortless PostgreSQL backups with a user-friendly web interface!"
-category = "Devtools"
+category = "Development"
 website = "https://github.com/eduardolat/pgbackweb"
 tags = ["backup", "postgresql", "web-interface"]
 source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"

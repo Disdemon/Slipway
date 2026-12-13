@@ -1,6 +1,6 @@
 title = "Cloudbeaver"
 description = "CloudBeaver is a lightweight web application designed for comprehensive data management."
-category = "Devtools"
+category = "Development"
 website = "https://dbeaver.com/docs/cloudbeaver/"
 tags = ["dbeaver", "data-management", "data", "database", "mysql", "postgres", "sqlite", "sql", "mongodb"]
 source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"

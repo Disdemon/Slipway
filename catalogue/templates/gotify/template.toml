@@ -1,6 +1,6 @@
 title = "Gotify"
 description = "Gotify is an open-source self-hosted notification server."
-category = "Messaging"
+category = "Communication"
 website = "https://gotify.net/docs/install"
 tags = ["productivity", "notification", "collaboration"]
 source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"

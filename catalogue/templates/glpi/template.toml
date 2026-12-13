@@ -1,6 +1,6 @@
 title = "Glpi"
 description = "GLPI (Gestionnaire Libre de Parc Informatique) is a free, open-source IT Service Management (ITSM) platform used for IT asset management, helpdesk, and service desk operations."
-category = "Helpdesk"
+category = "Communication"
 website = "https://help.glpi-project.org/documentation"
 tags = ["helpdesk", "ticketing", "support", "open-source"]
 source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"

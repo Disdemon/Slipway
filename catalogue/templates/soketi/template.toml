@@ -1,6 +1,6 @@
 title = "Soketi"
 description = "Soketi is your simple, fast, and resilient open-source WebSockets server."
-category = "Messaging"
+category = "Communication"
 website = "https://docs.soketi.app"
 tags = ["websockets", "open", "source", "messaging"]
 source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"

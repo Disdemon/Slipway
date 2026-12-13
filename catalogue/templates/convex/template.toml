@@ -1,6 +1,6 @@
 title = "Convex"
 description = "Convex is the open-source reactive database for app developers."
-category = "Backend"
+category = "Development"
 website = "https://github.com/convex/convex-backend/blob/main/self-hosted/README.md"
 tags = ["database", "reactive", "ai", "agents", "chatbot", "api", "team", "bot", "flows"]
 source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"

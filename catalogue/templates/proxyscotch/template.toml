@@ -1,6 +1,6 @@
 title = "Proxyscotch"
 description = "A simple proxy server created for https://hoppscotch.io - CORS proxy"
-category = "Proxy"
+category = "Monitoring"
 website = "https://github.com/hoppscotch/proxyscotch"
 tags = ["proxy", "hoppscotch", "cors"]
 source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"

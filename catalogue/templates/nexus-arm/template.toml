@@ -1,6 +1,6 @@
 title = "Nexus Arm"
 description = "Open source Universal Repository Manager (ARM version, community edition), default credentials: admin/admin123"
-category = "Devtools"
+category = "Development"
 website = "https://help.sonatype.com/en/sonatype-nexus-repository.html"
 tags = ["repository", "manager", "open-source", "docker", "registry", "container"]
 source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"

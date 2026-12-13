@@ -1,6 +1,6 @@
 title = "Linkding Plus"
 description = "A self-hosted bookmark manager designed to be minimal, fast, and easy to set up. (Includes feature for archiving websites as HTML snapshots)"
-category = "RSS"
+category = "Media"
 website = "https://linkding.link/"
 tags = ["rss", "feed"]
 source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"

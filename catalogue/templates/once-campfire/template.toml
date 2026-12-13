@@ -1,6 +1,6 @@
 title = "Once Campfire"
 description = "Super simple group chat, without a subscription."
-category = "Messaging"
+category = "Communication"
 website = "https://github.com/basecamp/once-campfire"
 tags = ["campfire", "chat", "communication", "rails", "once", "basecamp", "37signals"]
 source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"

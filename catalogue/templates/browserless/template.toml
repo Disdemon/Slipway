@@ -1,6 +1,6 @@
 title = "Browserless"
 description = "A headless Chrome browser as a service."
-category = "Devtools"
+category = "Development"
 website = "https://docs.browserless.io/"
 tags = ["chrome", "headless", "browser", "service"]
 source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"

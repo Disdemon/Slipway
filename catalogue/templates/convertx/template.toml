@@ -1,6 +1,6 @@
 title = "Convertx"
 description = "A self-hosted online file converter. Supports over a thousand different formats."
-category = "Backend"
+category = "Development"
 website = "https://github.com/C4illin/ConvertX"
 tags = ["converter", "file", "documents", "files", "directories"]
 source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"

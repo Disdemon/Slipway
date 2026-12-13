@@ -1,6 +1,6 @@
 title = "Unleash Without Database"
 description = "Open source feature flag management for enterprises."
-category = "Devtools"
+category = "Development"
 website = "https://docs.getunleash.io"
 tags = ["unleash", "feature-flags", "feature-toggles", "ab-testing", "open-source"]
 source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"

@@ -1,6 +1,6 @@
 title = "Trailbase"
 description = "A blazingly fast Rust/SQLite/Wasmtime app server with type-safe APIs"
-category = "Backend"
+category = "Development"
 website = "https://trailbase.io/"
 tags = ["trailbase", "backend", "saas", "mobile", "api"]
 source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"

@@ -1,6 +1,6 @@
 title = "Zero"
 description = "Query-driven sync engine for TypeScript apps backed by Postgres."
-category = "Backend"
+category = "Development"
 website = "https://zero.rocicorp.dev/docs/deployment"
 tags = ["sync", "realtime", "postgres", "typescript", "local-first"]
 source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"

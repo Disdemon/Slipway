@@ -1,6 +1,6 @@
 title = "Bulwark"
 description = "Modern webmail platform"
-category = "MAIL"
+category = "Email"
 website = "https://bulwarkmail.org/docs"
 tags = ["mail", "webmail", "jmap", "email", "messaging"]
 source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"

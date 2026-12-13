@@ -1,6 +1,6 @@
 title = "Librespeed"
 description = "Self-hosted lightweight Speed Test."
-category = "Devtools"
+category = "Development"
 website = "https://github.com/librespeed/speedtest"
 tags = ["speedtest", "internet-speed"]
 source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"

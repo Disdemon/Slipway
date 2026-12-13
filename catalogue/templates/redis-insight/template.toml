@@ -1,6 +1,6 @@
 title = "Redis Insight"
 description = "Redis Insight lets you do both GUI- and CLI-based interactions in a fully-featured desktop GUI client."
-category = "Database,observability,develop"
+category = "Database"
 website = "https://redis.io/docs/latest/operate/redisinsight/"
 tags = ["redis", "gui", "database", "monitoring", "analytics"]
 source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"

@@ -1,6 +1,6 @@
 title = "Newapi"
 description = "The next-generation LLM gateway and AI asset management system supports multiple languages."
-category = "API"
+category = "Development"
 website = "https://docs.newapi.pro/en/getting-started/"
 tags = ["api", "openai", "llm", "api-gateway", "api-management"]
 source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"

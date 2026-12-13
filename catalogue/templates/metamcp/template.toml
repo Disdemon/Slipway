@@ -1,6 +1,6 @@
 title = "Metamcp"
 description = "MCP Aggregator, Orchestrator, Middleware, Gateway in one app"
-category = "MCP"
+category = "AI"
 website = "https://github.com/metatool-ai/metamcp"
 tags = ["mcp", "ai", "sse", "aggregator", "orchestrator", "middleware"]
 source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"

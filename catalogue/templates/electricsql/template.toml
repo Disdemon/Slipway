@@ -1,6 +1,6 @@
 title = "Electricsql"
 description = "Sync shape-based subsets of your Postgres data over HTTP."
-category = "Backend"
+category = "Development"
 website = "https://electric-sql.com/docs/guides/deployment"
 tags = ["electric", "electricsql", "realtime", "sync", "postgresql"]
 source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"

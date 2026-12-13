@@ -1,6 +1,6 @@
 title = "Celld"
 description = "Self-hosted, distributed Durable Objects powered by Deno."
-category = "Backend"
+category = "Development"
 website = "https://celld.dev/docs"
 tags = ["deno", "durable-objects", "workers", "sqlite", "distributed", "backend", "serverless"]
 source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"

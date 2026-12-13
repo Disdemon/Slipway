@@ -1,6 +1,6 @@
 title = "Evolution Api"
 description = "Multi-platform messaging (whatsapp and more) integration API"
-category = "Backend"
+category = "Development"
 website = "https://doc.evolution-api.com/v2/en/get-started/introduction"
 tags = ["evolution-api", "evo-api", "evolution", "whatsapp", "api", "postgres", "redis"]
 source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"

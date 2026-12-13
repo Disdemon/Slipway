@@ -1,6 +1,6 @@
 title = "Onedev"
 description = "Git server with CI/CD, kanban, and packages. Seamless integration. Unparalleled experience."
-category = "GIT"
+category = "Development"
 website = "https://docs.onedev.io/"
 tags = ["git", "scm", "ci", "cd", "kanban", "packages", "devops", "collaboration", "code", "repository", "management"]
 source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"

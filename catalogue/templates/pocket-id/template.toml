@@ -1,6 +1,6 @@
 title = "Pocket Id"
 description = "A simple and secure OIDC provider with passkey authentication"
-category = "AUTH"
+category = "Security"
 website = "https://pocket-id.org/docs/setup/installation"
 tags = ["identity", "oidc", "oauth", "passkey", "webauthn", "authentication", "sso", "openid"]
 source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"

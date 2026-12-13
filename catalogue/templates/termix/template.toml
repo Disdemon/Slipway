@@ -1,6 +1,6 @@
 title = "Termix"
 description = "All-in-One SSH & Remote Desktop management app."
-category = "Developer-tools"
+category = "Development"
 website = "https://docs.termix.site/install/server/docker"
 tags = ["ssh", "terminal", "remote-desktop", "rdp", "vnc", "server-management", "remote-access"]
 source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
