@@ -317,11 +317,12 @@ chmod +x /www/cgi-bin/slow && exec httpd -f -p 8080 -h /www`},
 		out, _ := exec.CommandContext(ctx, "docker", "exec", cs[0].ID, "cat", "/proc/sys/net/ipv4/tcp_migrate_req").CombinedOutput()
 		t.Logf("%s: the proxy's net.ipv4.tcp_migrate_req = %s", name, strings.TrimSpace(string(out)))
 
-		failures, answered := hammerReloads(t, map[string]string{
+		since := time.Now()
+		failures, failed, answered := hammerReloads(t, map[string]string{
 			"published": "127.0.0.1:" + strconv.Itoa(httpsPort),
 			"direct":    net.JoinHostPort(details.IP(network), "443"),
 		}, steady, func(i int) {
-			route(8080 + uint32(i%2))
+			route(8081 - uint32(i%2))
 			before := p.loaded
 			if err := p.Reconcile(ctx); err != nil {
 				t.Errorf("%s: reconcile: %v", name, err)
@@ -330,20 +331,38 @@ chmod +x /www/cgi-bin/slow && exec httpd -f -p 8080 -h /www`},
 				t.Errorf("%s: reload %d did not change the configuration", name, i)
 			}
 		})
-		t.Logf("%s: %d requests answered, %d failed", name, answered, len(failures))
+		t.Logf("%s: %d requests answered, %d failed", name, answered, failed)
 		for _, f := range failures {
 			t.Logf("%s: %s", name, f)
 		}
-		if migrate && len(failures) > 0 {
-			t.Errorf("%s: %d of %d requests failed while Caddy reloaded", name, len(failures), int64(len(failures))+answered)
+		// What Caddy said about it.
+		logs, _ := exec.CommandContext(ctx, "docker", "logs", "--since", since.Format(time.RFC3339Nano), cs[0].ID).CombinedOutput()
+		seen := map[string]bool{}
+		for _, line := range strings.Split(string(logs), "\n") {
+			if !strings.Contains(line, `"level":"error"`) && !strings.Contains(line, `"level":"warn"`) && !strings.Contains(line, "panic") {
+				continue
+			}
+			key := line
+			if i := strings.Index(line, `"msg"`); i >= 0 {
+				key = line[i:min(len(line), i+120)]
+			}
+			if seen[key] || len(seen) == 15 {
+				continue
+			}
+			seen[key] = true
+			t.Logf("%s: caddy: %s", name, line[:min(len(line), 700)])
+		}
+		if migrate && failed > 0 {
+			t.Errorf("%s: %d of %d requests failed while Caddy reloaded", name, failed, failed+answered)
 		}
 	}
 }
 
 // hammerReloads makes new HTTPS connections to each address as fast as it
 // can, for / and for the slow page, while reload(i) runs 40 times, and
-// returns what failed, summed up, and how many requests were answered.
-func hammerReloads(t *testing.T, targets map[string]string, sni string, reload func(i int)) ([]string, int64) {
+// returns what failed, summed up, how many failed and how many were
+// answered.
+func hammerReloads(t *testing.T, targets map[string]string, sni string, reload func(i int)) ([]string, int64, int64) {
 	t.Helper()
 	type failure struct {
 		at                  time.Time
@@ -410,7 +429,7 @@ func hammerReloads(t *testing.T, targets map[string]string, sni string, reload f
 		}
 		out = append(out, fmt.Sprintf("e.g. %s %s %s began %s from a reload's start: %v", f.target, f.path, f.phase, f.at.Sub(near), f.err))
 	}
-	return out[:len(out):len(out)], answered.Load()
+	return out, int64(len(failures)), answered.Load()
 }
 
 // edgeAttempt opens a connection to addr, makes a TLS handshake for sni and
