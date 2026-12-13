@@ -392,6 +392,29 @@ its charts, and **Alerts** lists what is firing, the rules and the channels.
 See [ADR-014](docs/adr/0014-observability.md) and
 [ADR-023](docs/adr/0023-slack-and-email-alerts.md).
 
+Every domain a service serves is **checked from outside**, by your other
+servers and by any probes you run elsewhere.
+- Each check records the status, response time and certificate expiry.
+- A check is down after two failures in a row from most places. Then
+  **Site down** alerts your channels and an incident opens; it closes
+  when the site recovers.
+- Add your own HTTP, keyword and TCP checks too, for addresses Slipway
+  doesn't host.
+- **Status pages** show the checks you pick, on their own domains, with
+  90 days of uptime and incidents.
+
+```sh
+slip uptime                                            # every check: status, latency, 24h and 30d uptime
+slip uptime add --keyword "Welcome" https://docs.example.com/
+slip uptime set --path /healthz 4                      # a domain's check, on its health endpoint
+slip probes create fra-1                               # then run the printed command on a VPS elsewhere
+slip incidents open --page 1 --title "Database upgrade" --impact maintenance --message "Back by 10:00 UTC"
+```
+
+In the Control Center, **Uptime** lists the checks with their daily bars,
+and has the status pages, incidents and probes. See
+[ADR-041](docs/adr/0041-uptime.md).
+
 With previews on, each pull request into a git service's branch gets a
 temporary environment, `pr-<N>`: a copy of production (or `--base`), built
 from the pull request and served at `<service>-<project>-pr-<N>.<domain>`:

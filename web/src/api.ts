@@ -492,6 +492,42 @@ export type Alert = {
 }
 export type AlertRule = { id: string; name: string; description: string; enabled: boolean }
 
+// Uptime checks, probes, status pages and incidents (ADR-041).
+export type UptimeStatus = 'up' | 'down' | 'unknown'
+export type UptimeDay = { check_id: number; day: string; up_seconds: number; down_seconds: number; latency_ms: number }
+export type UptimeLocation = {
+  location: string; name: string; at: string; ok: boolean; failing: boolean
+  status_code?: number; latency_ms: number; error?: string; same_server?: boolean
+}
+export type UptimeCheck = {
+  id: number; project: string; environment?: string; service?: string; domain?: string; auto: boolean
+  name: string; kind: 'http' | 'keyword' | 'tcp'; target: string; expected_status: number; keyword?: string
+  interval_seconds: number; timeout_seconds: number; enabled: boolean
+  status: UptimeStatus; status_since?: string; last_checked_at?: string; last_latency_ms: number; last_error?: string
+  cert_expires_at?: string; created_at: string
+  uptime: Record<'1d' | '7d' | '30d' | '90d', number>
+  locations: UptimeLocation[]
+  days?: UptimeDay[]
+}
+export type UptimeCheckInput = {
+  name?: string; kind?: 'http' | 'keyword' | 'tcp'; target?: string; expected_status?: number; keyword?: string
+  interval_seconds?: number; timeout_seconds?: number; enabled?: boolean
+}
+export type Probe = { id: string; name: string; prefix: string; created_at: string; last_seen_at?: string; last_address?: string }
+export type StatusComponent = { check_id: number; name: string }
+export type StatusGroup = { name: string; components: StatusComponent[] }
+export type StatusPage = {
+  id: number; slug: string; title: string; domain?: string; description?: string; logo_url?: string; accent?: string
+  groups: StatusGroup[]; created_at: string; updated_at: string
+}
+export type StatusPageInput = Omit<StatusPage, 'id' | 'created_at' | 'updated_at'>
+export type IncidentStatus = 'investigating' | 'identified' | 'monitoring' | 'resolved'
+export type IncidentUpdate = { id: number; status: IncidentStatus; message: string; by?: string; created_at: string }
+export type Incident = {
+  id: number; check_id?: number; page_id?: number; title: string; status: IncidentStatus
+  impact: 'minor' | 'major' | 'maintenance'; auto: boolean; started_at: string; resolved_at?: string; updates: IncidentUpdate[]
+}
+
 // SMTPSettings is the mail server alert emails go through (ADR-023).
 export type SMTPSettings = {
   configured: boolean
@@ -918,4 +954,21 @@ export const api = {
   verifyAudit: () => call<AuditCheck>('GET', '/api/v1/audit/verify'),
   auditRetention: () => call<{ retention_days: number }>('GET', '/api/v1/audit/settings').then((r) => r.retention_days),
   setAuditRetention: (days: number) => call<void>('PUT', '/api/v1/audit/settings', { retention_days: days }),
+
+  uptimeChecks: () => call<{ checks: UptimeCheck[] }>('GET', '/api/v1/uptime/checks').then((r) => r.checks),
+  uptimeCheck: (project: string, id: number) => call<UptimeCheck>('GET', `${proj(project)}/uptime/checks/${id}`),
+  addUptimeCheck: (project: string, c: UptimeCheckInput) => call<UptimeCheck>('POST', `${proj(project)}/uptime/checks`, c),
+  updateUptimeCheck: (project: string, id: number, c: UptimeCheckInput) => call<UptimeCheck>('PATCH', `${proj(project)}/uptime/checks/${id}`, c),
+  removeUptimeCheck: (project: string, id: number) => call<void>('DELETE', `${proj(project)}/uptime/checks/${id}`),
+  probes: () => call<{ probes: Probe[] }>('GET', '/api/v1/uptime/probes').then((r) => r.probes),
+  createProbe: (name: string) => call<Probe & { token: string }>('POST', '/api/v1/uptime/probes', { name }),
+  removeProbe: (id: string) => call<void>('DELETE', `/api/v1/uptime/probes/${encodeURIComponent(id)}`),
+  statusPages: () => call<{ pages: StatusPage[] }>('GET', '/api/v1/status-pages').then((r) => r.pages),
+  saveStatusPage: (p: StatusPageInput, id?: number) =>
+    call<StatusPage>(id ? 'PUT' : 'POST', id ? `/api/v1/status-pages/${id}` : '/api/v1/status-pages', p),
+  removeStatusPage: (id: number) => call<void>('DELETE', `/api/v1/status-pages/${id}`),
+  incidents: () => call<{ incidents: Incident[] }>('GET', '/api/v1/incidents').then((r) => r.incidents),
+  openIncident: (pageID: number, i: { title: string; impact: Incident['impact']; status: IncidentStatus; message: string }) =>
+    call<Incident>('POST', `/api/v1/status-pages/${pageID}/incidents`, i),
+  updateIncident: (id: number, u: { status: IncidentStatus; message: string }) => call<Incident>('POST', `/api/v1/incidents/${id}/updates`, u),
 }

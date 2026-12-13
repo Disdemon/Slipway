@@ -22,6 +22,7 @@ import (
 	"github.com/Disdemon/Slipway/internal/desiredstate"
 	"github.com/Disdemon/Slipway/internal/fileutil"
 	"github.com/Disdemon/Slipway/internal/pki"
+	"github.com/Disdemon/Slipway/internal/uptime"
 )
 
 const (
@@ -537,4 +538,34 @@ func (a *Agent) TLSFiles() (caPEM, certPEM, keyPEM []byte, err error) {
 		return nil, nil, nil, err
 	}
 	return pki.EncodeCertPEM(a.id.CA), pki.EncodeCertPEM(cert.Leaf), keyPEM, nil
+}
+
+// ExchangeUptime sends uptime check results to the control plane and
+// returns the checks this node should run (docs/adr/0041-uptime.md).
+func (a *Agent) ExchangeUptime(ctx context.Context, results []uptime.Result) ([]uptime.Check, error) {
+	a.clientMu.Lock()
+	client := a.client
+	a.clientMu.Unlock()
+	if client == nil {
+		return nil, ErrNotConnected
+	}
+	req := &agentv1.UptimeRequest{}
+	for _, r := range results {
+		pr := &agentv1.UptimeResult{CheckId: r.CheckID, Time: r.At.Unix(), Ok: r.OK, StatusCode: uint32(max(r.StatusCode, 0)),
+			LatencyMs: uint32(max(r.LatencyMS, 0)), Error: r.Error}
+		if !r.CertExpires.IsZero() {
+			pr.CertExpires = r.CertExpires.Unix()
+		}
+		req.Results = append(req.Results, pr)
+	}
+	resp, err := client.Uptime(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	var checks []uptime.Check
+	for _, c := range resp.GetChecks() {
+		checks = append(checks, uptime.Check{ID: c.GetId(), Kind: c.GetKind(), Target: c.GetTarget(), ExpectedStatus: int(c.GetExpectedStatus()),
+			Keyword: c.GetKeyword(), Interval: int(c.GetIntervalSeconds()), Timeout: int(c.GetTimeoutSeconds())})
+	}
+	return checks, nil
 }

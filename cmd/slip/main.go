@@ -66,6 +66,11 @@ Commands:
   metrics [--range 1h] <name>          A service's CPU, memory and network (--node ID for a server)
   alerts                               Firing and recent alerts; rules and channels (slip alerts help)
   audit                                Who changed what, from where; check and export it (slip audit help)
+  uptime [show|add|set|rm]             Uptime checks of your domains and other addresses (slip uptime help)
+  probes [create|rm]                   Machines that run uptime checks from outside (slip probes help)
+  probe                                Run as a probe, with $SLIP_PROBE_TOKEN
+  status-pages                         List the public status pages
+  incidents [open|update]              Incidents on status pages (slip incidents help)
   members [add|set|password|rm] ...    Your team: roles, projects and two-factor (slip members help)
   upgrade [latest|VERSION|servers]     Upgrade Slipway, with a rollback if it goes wrong (slip upgrade help)
   diagnose [--project P] <name>        Ask the AI why a deploy or build failed
@@ -197,6 +202,17 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = aiCommand(c, args[1:], stdout, stderr)
 	case args[0] == "mcp":
 		err = mcpCommand(c, args[1:], os.Stdin, stdout, stderr)
+	case args[0] == "uptime":
+		err = uptimeCommand(c, args[1:], stdout, stderr)
+	case args[0] == "probes":
+		err = probesCommand(c, args[1:], stdout)
+	case args[0] == "probe":
+		c.http.Timeout = 0
+		err = probeRun(c, args[1:], stdout, stderr)
+	case args[0] == "status-pages":
+		err = statusPagesCommand(c, args[1:], stdout)
+	case args[0] == "incidents":
+		err = incidentsCommand(c, args[1:], stdout, stderr)
 	case args[0] == "db":
 		err = dbCommand(c, args[1:], stdout, stderr)
 	case args[0] == "backups":

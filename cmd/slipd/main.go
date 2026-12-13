@@ -215,7 +215,8 @@ func run(cfg config, logger *slog.Logger) error {
 	mux := http.NewServeMux()
 	mux.Handle(mcpserver.Path, mcpserver.HTTPHandler(apiHandler, logger, mcpserver.Options{Version: version.Version}))
 	mux.Handle("/", apiHandler)
-	handler := http.Handler(mux)
+	// A status page's domain reaches only its page (ADR-041).
+	handler := api.StatusHosts(cp, logger, mux)
 	httpSrv := &http.Server{
 		Addr:              cfg.apiAddr,
 		Handler:           handler,

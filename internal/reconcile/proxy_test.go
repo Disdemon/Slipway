@@ -267,6 +267,27 @@ func TestProxyServesDashboard(t *testing.T) {
 	if strings.Contains(conf, "SLIP.example.com") {
 		t.Fatalf("a service took the dashboard's domain:\n%s", conf)
 	}
+
+	// Status pages go to slipd too, and a service cannot take their domain.
+	h.route("status.example.com")
+	h.desired.StatusDomains = []string{"Status.Example.com"}
+	h.desired.Generation = 2
+	if err := h.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	conf = h.loader.last()
+	if strings.Count(conf, `"dial": "unix//run/slipd/slipd.sock"`) != 2 || !strings.Contains(conf, `"status.example.com"`) {
+		t.Fatalf("config:\n%s", conf)
+	}
+	// Without the dashboard, the node does not serve them.
+	h.p.Dashboard = nil
+	h.desired.Generation++
+	if err := h.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	if conf = h.loader.last(); strings.Contains(conf, "unix//run/slipd") {
+		t.Fatalf("served status page without the dashboard:\n%s", conf)
+	}
 }
 
 func TestProxyBalancesReplicas(t *testing.T) {

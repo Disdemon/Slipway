@@ -308,11 +308,13 @@ type WorkloadStatus struct {
 // A service built from git builds its branch when it is new to git, its
 // source changed, or it has no image yet.
 func (cp *ControlPlane) PutService(ctx context.Context, project, env string, spec workload.Spec, opts state.ServiceOptions) (ServiceView, error) {
-	if host := cp.dashboardHost(); host != "" {
-		for _, d := range opts.Domains {
-			if strings.EqualFold(d.Host, host) {
-				return ServiceView{}, fmt.Errorf("%w: %s is the dashboard's own domain", ErrInvalidArgument, d.Host)
-			}
+	host := cp.dashboardHost()
+	for _, d := range opts.Domains {
+		if host != "" && strings.EqualFold(d.Host, host) {
+			return ServiceView{}, fmt.Errorf("%w: %s is the dashboard's own domain", ErrInvalidArgument, d.Host)
+		}
+		if cp.statusDomainTaken(ctx, d.Host) {
+			return ServiceView{}, fmt.Errorf("%w: %s is a status page's domain", ErrInvalidArgument, d.Host)
 		}
 	}
 	commit, err := cp.prepareGit(ctx, project, env, spec.Name, &opts)

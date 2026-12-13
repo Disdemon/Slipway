@@ -77,6 +77,9 @@ type Desired struct {
 	Discard map[string]bool
 	// Routes are the domains the edge proxy serves.
 	Routes []*agentv1.Route
+	// StatusDomains are status pages' domains, which slipd serves: the
+	// proxy routes them to the dashboard's socket, when it has one.
+	StatusDomains []string
 	// ACMEEmail is the contact address for certificate authorities.
 	ACMEEmail string
 	// Mesh is the node's part of the WireGuard mesh; nil without one.
@@ -202,11 +205,12 @@ func DesiredFrom(ds *agentv1.DesiredState) Desired {
 		return Desired{}
 	}
 	d := Desired{
-		Known:      true,
-		Generation: ds.GetGeneration(),
-		Routes:     ds.GetRoutes(),
-		ACMEEmail:  ds.GetProxy().GetAcmeEmail(),
-		Mesh:       ds.GetMesh(),
+		Known:         true,
+		Generation:    ds.GetGeneration(),
+		Routes:        ds.GetRoutes(),
+		StatusDomains: ds.GetStatusDomains(),
+		ACMEEmail:     ds.GetProxy().GetAcmeEmail(),
+		Mesh:          ds.GetMesh(),
 	}
 	for _, w := range ds.GetWorkloads() {
 		d.Workloads = append(d.Workloads, workload.FromProto(w))

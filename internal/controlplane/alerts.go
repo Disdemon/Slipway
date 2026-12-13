@@ -63,6 +63,8 @@ var AlertRules = []AlertRule{
 	{ID: RuleBackupFailed, Name: "Backup failed", Description: "A database's newest backup failed, until one succeeds."},
 	{ID: RuleCronFailed, Name: "Cron job failed", Description: "A cron job's newest run failed or timed out, and has no retries left, until a run succeeds."},
 	{ID: RuleCronSkipped, Name: "Cron run skipped or missed", Description: "A cron job's newest run was skipped because the last one still ran, or missed, until a run finishes."},
+	{ID: RuleUptimeDown, Name: "Site down", Description: "An uptime check failed twice in a row from most of the places that run it."},
+	{ID: RuleCertExpiring, Name: "Certificate expiring", Description: "A site's TLS certificate expires within 14 days, or has expired."},
 }
 
 func knownRule(id string) bool {
@@ -262,6 +264,10 @@ func (cp *ControlPlane) conditions(ctx context.Context, now time.Time) (map[stri
 				Message: fmt.Sprintf("Server %s's disk is %.0f%% full: %s of %s used.", nodeName[id],
 					100*float64(s.DiskUsed)/float64(s.DiskTotal), bytesText(s.DiskUsed), bytesText(s.DiskTotal))})
 		}
+	}
+
+	if err := cp.uptimeConditions(ctx, now, add); err != nil {
+		return nil, err
 	}
 
 	services, err := cp.store.ListServices(ctx, "", "")

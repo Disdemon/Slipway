@@ -8,6 +8,7 @@ import { ProjectPage } from './pages/Project'
 import { Projects } from './pages/Projects'
 import { Servers } from './pages/Servers'
 import { Alerts } from './pages/Alerts'
+import { UptimePage } from './pages/Uptime'
 import { ApprovalsPage, useWaitingPlans } from './pages/Plans'
 import { Settings } from './pages/Settings'
 import { AuditPage } from './pages/Audit'
@@ -92,6 +93,9 @@ function Shell({ user, onUser, onSignOut }: { user: User; onUser: (u: User) => v
     case 'alerts':
       page = <Alerts />
       break
+    case 'uptime':
+      page = <UptimePage />
+      break
     case 'approvals':
       page = <ApprovalsPage />
       break
@@ -129,6 +133,7 @@ function Sidebar({ user, onSignOut, open }: { user: User; onSignOut: () => void;
   const projects = data?.projects ?? []
   const current = route.page === 'project' ? route.project : ''
   const firing = useResource(() => api.alerts(true), []).data ?? []
+  const uptimeDown = (useResource(api.uptimeChecks, []).data ?? []).filter((c) => c.enabled && c.status === 'down').length
   const waiting = useWaitingPlans()
   const update = useResource(api.upgrade, []).data
 
@@ -170,6 +175,8 @@ function Sidebar({ user, onSignOut, open }: { user: User; onSignOut: () => void;
         </div>
         {item('/servers', 'server', 'Servers', route.page === 'servers',
           data && <span className="text-xs tabular-nums text-zinc-500">{data.nodes.filter((n) => n.connected).length}/{data.nodes.length}</span>)}
+        {item('/uptime', 'pulse', 'Uptime', route.page === 'uptime',
+          uptimeDown > 0 && <span className="rounded-full bg-rose-500/15 px-1.5 text-xs tabular-nums text-rose-300" aria-label={`${uptimeDown} down`}>{uptimeDown}</span>)}
         {item('/alerts', 'bell', 'Alerts', route.page === 'alerts',
           firing.length > 0 && <span className="rounded-full bg-rose-500/15 px-1.5 text-xs tabular-nums text-rose-300" aria-label={`${firing.length} firing`}>{firing.length}</span>)}
         {item('/approvals', 'sparkle', 'Approvals', route.page === 'approvals',

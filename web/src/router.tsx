@@ -7,7 +7,7 @@ import { useEffect, useState, type MouseEvent, type ReactNode } from 'react'
 //   /projects/<project>/<environment>/settings
 //   /projects/<project>/<environment>/activity
 //   /projects/<project>/<environment>/services/<name>[/<tab>]
-//   /servers, /alerts, /approvals, /settings, /settings/audit
+//   /servers, /uptime, /alerts, /approvals, /settings, /settings/audit
 //
 // The older /services/<project>[/<environment>]/<name> paths still work.
 
@@ -18,6 +18,7 @@ export type Route =
   | { page: 'projects' }
   | { page: 'servers' }
   | { page: 'alerts' }
+  | { page: 'uptime' }
   | { page: 'approvals' }
   | { page: 'settings' }
   | { page: 'audit' }
@@ -42,6 +43,7 @@ export function parse(path: string): Route {
   if (parts.length === 0) return { page: 'projects' }
   if (parts.length === 1 && parts[0] === 'servers') return { page: 'servers' }
   if (parts.length === 1 && parts[0] === 'alerts') return { page: 'alerts' }
+  if (parts.length === 1 && parts[0] === 'uptime') return { page: 'uptime' }
   if (parts.length === 1 && parts[0] === 'approvals') return { page: 'approvals' }
   if (parts.length === 2 && parts[0] === 'settings' && parts[1] === 'audit') return { page: 'audit' }
   // /settings/github is where GitHub sends the browser back to.

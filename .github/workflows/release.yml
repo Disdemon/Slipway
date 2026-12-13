@@ -3,12 +3,14 @@ name: Release
 # Pushing a version tag (v0.1.0) builds slipd, slip-agent and slip and
 # publishes them, with SHA256SUMS and the installer, as a GitHub release.
 # deploy/install.sh downloads from there. See docs/adr/0015-install.md.
+# It also publishes the uptime probe's image (docs/adr/0041-uptime.md).
 on:
   push:
     tags: ["v*"]
 
 permissions:
   contents: write
+  packages: write
 
 jobs:
   release:
@@ -41,3 +43,18 @@ jobs:
           pre=""
           case "$TAG" in *-*) pre="--prerelease" ;; esac
           gh release create "$TAG" dist/* --title "Slipway $TAG" --generate-notes $pre
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Publish the probe image
+        env:
+          TAG: ${{ github.ref_name }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          image="ghcr.io/$(echo "$OWNER" | tr '[:upper:]' '[:lower:]')/slip-probe"
+          tags="-t $image:$TAG"
+          case "$TAG" in *-*) ;; *) tags="$tags -t $image:latest" ;; esac
+          docker buildx build --platform linux/amd64,linux/arm64 -f deploy/probe.Dockerfile $tags --push .

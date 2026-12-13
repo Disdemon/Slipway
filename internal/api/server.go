@@ -18,6 +18,7 @@ import (
 	"github.com/Disdemon/Slipway/internal/eject"
 	"github.com/Disdemon/Slipway/internal/state"
 	"github.com/Disdemon/Slipway/internal/upgrade"
+	"github.com/Disdemon/Slipway/internal/uptime"
 	"github.com/Disdemon/Slipway/internal/version"
 	"github.com/Disdemon/Slipway/internal/workload"
 	"github.com/Disdemon/Slipway/templates"
@@ -148,6 +149,24 @@ type ControlPlane interface {
 	DeleteTemplateCatalogue(ctx context.Context, id string) error
 	RefreshCatalogues(ctx context.Context, only string) error
 	DeployTemplate(ctx context.Context, project, env, name string, req controlplane.TemplateRequest) (controlplane.TemplateDeploy, error)
+	ListUptimeChecks(ctx context.Context) ([]controlplane.UptimeCheckView, error)
+	GetUptimeCheck(ctx context.Context, project string, id int64) (controlplane.UptimeCheckView, error)
+	CreateUptimeCheck(ctx context.Context, project string, c state.UptimeCheck) (state.UptimeCheck, error)
+	UpdateUptimeCheck(ctx context.Context, project string, id int64, u state.UptimeCheckUpdate) (state.UptimeCheck, error)
+	DeleteUptimeCheck(ctx context.Context, project string, id int64) error
+	ListProbes(ctx context.Context) ([]state.Probe, error)
+	CreateProbe(ctx context.Context, name string) (controlplane.NewProbe, error)
+	DeleteProbe(ctx context.Context, id string) error
+	ProbeExchange(ctx context.Context, token, address string, results []uptime.Result) ([]uptime.Check, error)
+	ListStatusPages(ctx context.Context) ([]state.StatusPage, error)
+	SaveStatusPage(ctx context.Context, p state.StatusPage) (state.StatusPage, error)
+	DeleteStatusPage(ctx context.Context, id int64) error
+	StatusDomains(ctx context.Context) ([]string, error)
+	PublicStatusPage(ctx context.Context, slug, domain string) (state.StatusPage, error)
+	StatusPageView(ctx context.Context, p state.StatusPage) (controlplane.StatusView, error)
+	OpenIncident(ctx context.Context, pageID int64, r controlplane.IncidentRequest) (state.Incident, error)
+	UpdateIncident(ctx context.Context, id int64, r controlplane.IncidentRequest) (state.Incident, error)
+	ListIncidents(ctx context.Context) ([]state.Incident, error)
 }
 
 // environment is the environment a request names with ?environment=; empty
@@ -326,6 +345,7 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("POST /api/v1/git/connections", admin(s.addGitConnection))
 	mux.HandleFunc("DELETE /api/v1/git/connections/{id}", admin(s.deleteGitConnection))
 	mux.HandleFunc("GET /api/v1/git/connections/{id}/repositories", deploy(s.gitConnectionRepositories))
+	s.uptimeRoutes(mux, view, deploy, admin)
 	// Webhook deliveries are checked by their signature instead.
 	s.hookRoutes(mux)
 
@@ -335,7 +355,7 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	if opts.UI != nil {
 		mux.Handle("/", opts.UI)
 	}
-	return securityHeaders(mux)
+	return securityHeaders(s.statusHosts(mux))
 }
 
 // securityHeaders sets the headers every response carries.
@@ -360,9 +380,10 @@ func NewHooksHandler(cp ControlPlane, log *slog.Logger) http.Handler {
 }
 
 type server struct {
-	cp   ControlPlane
-	auth Authenticator
-	log  *slog.Logger
+	cp      ControlPlane
+	auth    Authenticator
+	log     *slog.Logger
+	domains statusDomains
 }
 
 func handleHealth(w http.ResponseWriter, _ *http.Request) {
