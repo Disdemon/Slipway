@@ -69,8 +69,9 @@ func TestDockerfileBuildGetsItsVariables(t *testing.T) {
 	h.runner.Pass(context.Background())
 
 	st := h.status(t, 1)
-	if st.GetState() != agentv1.BuildState_BUILD_STATE_SUCCEEDED {
-		t.Fatalf("status %v %q", st.GetState(), st.GetMessage())
+	// slipd deploys a build with variables only when told it had them.
+	if st.GetState() != agentv1.BuildState_BUILD_STATE_SUCCEEDED || !st.GetVariables() {
+		t.Fatalf("status %v %q, variables %v", st.GetState(), st.GetMessage(), st.GetVariables())
 	}
 	cmds, envs := builds(h)
 	if len(cmds) != 1 {
@@ -210,6 +211,26 @@ func TestSearch(t *testing.T) {
 		}
 		if !found["needle"] || found["absent"] {
 			t.Errorf("%s: found %v", name, found)
+		}
+	}
+}
+
+// A secret inside a variable is masked by itself, as the password of a
+// database URL is.
+func TestMaskedCoversReferencedSecrets(t *testing.T) {
+	v, err := varsOf(&agentv1.GetBuildSecretsResponse{
+		Variables: []*agentv1.BuildVariable{{Name: "DATABASE_URL", Value: "postgres://app:hunter22@db/app", Secret: true}},
+		Mask:      []string{"hunter22", "abc"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := v.masked(); !slices.Equal(got, []string{"postgres://app:hunter22@db/app", "hunter22"}) {
+		t.Fatalf("masked %q", got)
+	}
+	for _, e := range v.env() {
+		if strings.HasSuffix(e, "=hunter22") {
+			t.Fatalf("the build is given what is only to be masked: %q", v.env())
 		}
 	}
 }

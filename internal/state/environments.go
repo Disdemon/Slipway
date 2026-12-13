@@ -34,6 +34,9 @@ type EnvironmentCopy struct {
 	// Services are its services; Build those to build from git.
 	Services []Service
 	Build    []Service
+	// Uploads is the uploaded source each of Build that is not built from a
+	// repository builds, by name.
+	Uploads map[string]string
 	// Notes say what was left out or could not resolve.
 	Notes  []string
 	Change Change
@@ -190,6 +193,8 @@ func (s *PostgresStore) CreateEnvironment(ctx context.Context, project, name, fr
 			names[b.WorkloadName()] = environmentPrefix(project, name) + "-" + b.Name
 		}
 		var items []copyItem
+		uploads := map[string]string{}
+		var unbuilt []string
 		for _, b := range base {
 			spec := copySpec(b.Spec)
 			for k, v := range spec.Env {
@@ -197,8 +202,24 @@ func (s *PostgresStore) CreateEnvironment(ctx context.Context, project, name, fr
 			}
 			settings := serviceSettings{database: b.Database.Copied(), buildVars: maps.Clone(b.BuildVars)}
 			// Uploaded source is not fetched again: the copy runs the
-			// image it was built into.
+			// image it was built into. One with build variables builds that
+			// source itself, as the image holds this environment's values.
 			build := b.Git != nil && !b.Git.Uploaded()
+			if b.Git != nil && b.Git.Uploaded() && len(b.BuildVars) > 0 {
+				digest, err := imageCommit(ctx, tx, b)
+				if err != nil {
+					return err
+				}
+				if digest == "" {
+					digest = b.Build.Commit
+				}
+				if digest == "" {
+					unbuilt = append(unbuilt, fmt.Sprintf("%s was not built: run slip up to build it with this environment's values", b.Name))
+				} else {
+					build = true
+					uploads[b.Name] = digest
+				}
+			}
 			if b.Git != nil {
 				g := *b.Git
 				settings.git = &g
@@ -212,7 +233,8 @@ func (s *PostgresStore) CreateEnvironment(ctx context.Context, project, name, fr
 		if err != nil {
 			return err
 		}
-		out.Services, out.Build, out.Notes, out.Change = res.services, res.build, res.notes, res.change
+		out.Services, out.Build, out.Notes, out.Change = res.services, res.build, append(res.notes, unbuilt...), res.change
+		out.Uploads = uploads
 		for _, b := range base {
 			if own := ownSecrets(b); len(own) > 0 {
 				out.Notes = append(out.Notes, fmt.Sprintf("%s's secrets (%s) are not copied; set them with slip env set --secret",

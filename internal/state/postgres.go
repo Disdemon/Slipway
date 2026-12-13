@@ -569,7 +569,7 @@ func (s *PostgresStore) PutService(ctx context.Context, project, env string, spe
 	var change Change
 	err = s.placementTx(ctx, func(tx pgx.Tx) error {
 		var err error
-		svc, change, err = s.putServiceTx(ctx, tx, project, env, spec, settings, now, deployMeta{})
+		svc, change, err = s.putServiceTx(ctx, tx, project, env, spec, settings, now, deployMeta{buildFollows: opts.BuildFollows})
 		if err != nil {
 			return err
 		}
@@ -663,6 +663,9 @@ type deployMeta struct {
 	// fromBuild is true for the deploy a build makes, which never queues
 	// another build.
 	fromBuild bool
+	// buildFollows is true when the caller queues a build of the service
+	// itself after the change.
+	buildFollows bool
 }
 
 // putServiceTx creates or replaces a service and places it. It makes a new
@@ -790,8 +793,8 @@ func (s *PostgresStore) putServiceTx(ctx context.Context, tx pgx.Tx, project, en
 			existing.Deploy.Status == DeployFailed || meta.force)
 	// A rollback keeps the image it restores, a build's own deploy has just
 	// built, a copy builds by itself, and a changed source builds anyway.
-	rebuild := found && meta.resolved == nil && !meta.fromBuild && meta.rollbackOf == 0 &&
-		svc.Git != nil && gitEqual(existing.Git, svc.Git) && existing.Build.Number > 0 &&
+	rebuild := found && meta.resolved == nil && !meta.fromBuild && !meta.buildFollows && meta.rollbackOf == 0 &&
+		svc.Git != nil && gitEqual(existing.Git, svc.Git) &&
 		buildInputsChanged(existing, append(slices.Clone(others), existing), svc, append(slices.Clone(others), svc))
 	unchanged := !deploy && found && existing.PinnedNode == pinnedNode && slices.Equal(existing.Domains, domains) &&
 		existing.Spec.Hash() == spec.Hash() && maps.Equal(existing.BuildVars, svc.BuildVars) &&
@@ -920,7 +923,7 @@ func (s *PostgresStore) putServiceTx(ctx context.Context, tx pgx.Tx, project, en
 		}
 	}
 	if rebuild {
-		if err := s.rebuild(ctx, tx, svc.ID, existing.Build.Commit, now, &change); err != nil {
+		if err := s.rebuild(ctx, tx, existing, now, &change); err != nil {
 			return svc, change, err
 		}
 		if i := slices.IndexFunc(change.Rebuilt, func(r Service) bool { return r.ID == svc.ID }); i >= 0 {
@@ -930,11 +933,22 @@ func (s *PostgresStore) putServiceTx(ctx context.Context, tx pgx.Tx, project, en
 	return svc, change, bumpNodes(ctx, tx, change.Nodes)
 }
 
-// rebuild queues a build of the commit a service last built, as part of the
-// change that made its image out of date. A service that cannot build just
-// now, for want of a builder, is left as it is.
-func (s *PostgresStore) rebuild(ctx context.Context, tx pgx.Tx, serviceID, commit string, now time.Time, change *Change) error {
-	svc, err := s.scanService(tx.QueryRow(ctx, serviceSelect+" WHERE s.id = $1", serviceID))
+// rebuild builds a service again, as part of the change that made its image
+// out of date; before is the service as it was. A service that cannot build
+// just now, for want of a builder, is left as it is.
+func (s *PostgresStore) rebuild(ctx context.Context, tx pgx.Tx, before Service, now time.Time, change *Change) error {
+	commit, reason, err := rebuildTarget(ctx, tx, before)
+	if err != nil {
+		return err
+	}
+	if reason != "" {
+		change.NotRebuilt = append(change.NotRebuilt, NotRebuilt{Service: before, Commit: commit, Reason: reason})
+		return recordConfigChange(ctx, tx, before.ID, []string{"not built with the new values: " + reason}, now)
+	}
+	if commit == "" {
+		return nil // never built: its first build is still to come
+	}
+	svc, err := s.scanService(tx.QueryRow(ctx, serviceSelect+" WHERE s.id = $1", before.ID))
 	if err != nil {
 		return err
 	}
@@ -966,8 +980,8 @@ func (s *PostgresStore) redeployResolved(ctx context.Context, tx pgx.Tx, svc Ser
 	}
 	after := svc
 	after.Resolved = resolved
-	if svc.Git != nil && svc.Build.Number > 0 && buildInputsChanged(svc, nil, after, nil) {
-		if err := s.rebuild(ctx, tx, svc.ID, svc.Build.Commit, now, change); err != nil {
+	if svc.Git != nil && buildInputsChanged(svc, nil, after, nil) {
+		if err := s.rebuild(ctx, tx, svc, now, change); err != nil {
 			return err
 		}
 	}

@@ -84,9 +84,11 @@ Without `env=`, the secret is a file at `/run/secrets/NPM_TOKEN`. Railpack gives
 
 **Secrets and plain values.** A secret, or a variable that refers to one, reaches a build as a BuildKit secret: Slipway keeps it out of the image's layers and history, and masks it in the build log. A plain build variable shows in the image's history, so use a secret for anything private. Whatever your build writes into the image stays there, secrets included, and a front end that inlines a value publishes it. The log masks a secret as written, not encoded or split.
 
-**Changes rebuild.** Changing a value, name or scope that builds get builds the last commit again and deploys it. If the containers' variables change too, they deploy at once with the current image, then the new image follows. A rollback runs an earlier image, with the values it was built with.
+**Changes rebuild.** Changing a value, name or scope that builds get builds the running commit again and deploys it, or the commit already being built. If the containers' variables change too, they deploy at once with the current image, then the new image follows. A commit that failed, was canceled or was rolled back from is not deployed this way. A rollback runs an earlier image, with the values it was built with, and while the latest deploy is a rollback a change starts no build (unless one is already under way): Slipway says so, and you deploy the commit you want.
 
 Copies and previews keep the scopes. They get no secrets, so set those in each; until then the build log names what is missing.
+
+Builds with variables need the builder's agent to be as new as `slipd`. An older one fails the build rather than deploy an image built without them.
 
 ## References
 

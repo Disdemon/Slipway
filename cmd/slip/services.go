@@ -188,10 +188,18 @@ Flags:
 	if svc.Deploy.Status == "pending" && svc.Deploy.Number > 1 && (len(spec.Ports) > 0 || len(spec.Volumes) > 0) {
 		fmt.Fprintln(stdout, "Note: it publishes host ports or mounts volumes, so the old container stops before the new one starts.")
 	}
+	printNotes(stdout, svc.Notes)
 	if svc.Git != nil {
 		return reportBuild(c, svc, !*detach, waitTimeout(spec)+defaultBuildWait, stdout)
 	}
 	return reportDeploy(c, svc, !*detach, waitTimeout(spec), stdout)
+}
+
+// printNotes prints what the server says a change did not do.
+func printNotes(w io.Writer, notes []string) {
+	for _, n := range notes {
+		fmt.Fprintf(w, "Note: %s\n", n)
+	}
 }
 
 // domain is a service domain as the API takes and returns it.
@@ -244,7 +252,9 @@ type serviceView struct {
 	Build       buildSummary  `json:"build"`
 	// BuildVars names what the builds get: "build" or "build-only".
 	BuildVars map[string]string `json:"build_vars"`
-	Status    *struct {
+	// Notes say what a change did not do.
+	Notes  []string `json:"notes"`
+	Status *struct {
 		State       string `json:"state"`
 		ContainerID string `json:"container_id"`
 		Message     string `json:"message"`

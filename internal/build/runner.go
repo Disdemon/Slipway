@@ -246,14 +246,14 @@ func (r *Runner) listed(k key) bool {
 	return false
 }
 
-func (r *Runner) setStatus(k key, state agentv1.BuildState, message string, log *logTail) {
+func (r *Runner) setStatus(k key, state agentv1.BuildState, message string, log *logTail, variables bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	st, ok := r.statuses[k]
 	if !ok {
 		return // no longer wanted
 	}
-	st = &agentv1.BuildStatus{Workload: k.workload, Number: k.number, State: state, Message: message}
+	st = &agentv1.BuildStatus{Workload: k.workload, Number: k.number, State: state, Message: message, Variables: variables}
 	if log != nil {
 		st.LogTail, st.LogSize = log.snapshot()
 	}
@@ -309,7 +309,7 @@ func (r *Runner) run(ctx context.Context, settings *agentv1.BuilderSettings, job
 	}()
 
 	log := newLogTail(MaxLogTail)
-	r.setStatus(k, agentv1.BuildState_BUILD_STATE_RUNNING, "", log)
+	r.setStatus(k, agentv1.BuildState_BUILD_STATE_RUNNING, "", log, false)
 	r.Log.Info("build started", "workload", k.workload, "build", k.number, "commit", job.GetCommit())
 	start := time.Now()
 
@@ -325,7 +325,7 @@ func (r *Runner) run(ctx context.Context, settings *agentv1.BuilderSettings, job
 			case <-reportDone:
 				return
 			case <-t.C:
-				r.setStatus(k, agentv1.BuildState_BUILD_STATE_RUNNING, "", log)
+				r.setStatus(k, agentv1.BuildState_BUILD_STATE_RUNNING, "", log, false)
 			}
 		}
 	}()
@@ -347,12 +347,14 @@ func (r *Runner) run(ctx context.Context, settings *agentv1.BuilderSettings, job
 		message := log.redact(err.Error())
 		fmt.Fprintf(log, "\nBuild failed: %s\n", message)
 		log.flush()
-		r.setStatus(k, agentv1.BuildState_BUILD_STATE_FAILED, message, log)
+		r.setStatus(k, agentv1.BuildState_BUILD_STATE_FAILED, message, log, false)
 		r.Log.Warn("build failed", "workload", k.workload, "build", k.number, "err", message)
 	default:
 		fmt.Fprintf(log, "\nBuilt %s in %s.\n", job.GetImage(), time.Since(start).Round(time.Second))
 		log.flush()
-		r.setStatus(k, agentv1.BuildState_BUILD_STATE_SUCCEEDED, "", log)
+		// A build with variables that succeeded was given them: without
+		// this, slipd would not deploy it.
+		r.setStatus(k, agentv1.BuildState_BUILD_STATE_SUCCEEDED, "", log, job.GetVariables())
 		r.Log.Info("build succeeded", "workload", k.workload, "build", k.number, "image", job.GetImage(),
 			"took", time.Since(start).Round(time.Second))
 	}

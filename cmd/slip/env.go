@@ -214,6 +214,7 @@ func envCommand(c *client, args []string, stdout, stderr io.Writer) error {
 	if err := c.do(http.MethodPut, ref.path("/env"), body, &out); err != nil {
 		return err
 	}
+	printNotes(stdout, out.Notes)
 	if out.Git != nil && out.Build.Number > svc.Build.Number {
 		fmt.Fprintf(stdout, "Its build variables changed: building %s again.\n", ref)
 		return reportBuild(c, out, !*detach, waitTimeout(out.Spec)+defaultBuildWait, stdout)

@@ -5007,8 +5007,12 @@ type BuildStatus struct {
 	// Why the build failed, when state is BUILD_STATE_FAILED.
 	Message string `protobuf:"bytes,4,opt,name=message,proto3" json:"message,omitempty"`
 	// The end of the build log, at most 64 KiB, and the size of the whole log.
-	LogTail       string `protobuf:"bytes,5,opt,name=log_tail,json=logTail,proto3" json:"log_tail,omitempty"`
-	LogSize       uint64 `protobuf:"varint,6,opt,name=log_size,json=logSize,proto3" json:"log_size,omitempty"`
+	LogTail string `protobuf:"bytes,5,opt,name=log_tail,json=logTail,proto3" json:"log_tail,omitempty"`
+	LogSize uint64 `protobuf:"varint,6,opt,name=log_size,json=logSize,proto3" json:"log_size,omitempty"`
+	// True when the build succeeded with its variables. An agent too old to
+	// know about them leaves it false, and slipd does not deploy its image of
+	// a build that has them.
+	Variables     bool `protobuf:"varint,7,opt,name=variables,proto3" json:"variables,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5085,6 +5089,13 @@ func (x *BuildStatus) GetLogSize() uint64 {
 	return 0
 }
 
+func (x *BuildStatus) GetVariables() bool {
+	if x != nil {
+		return x.Variables
+	}
+	return false
+}
+
 type GetBuildSecretsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Workload      string                 `protobuf:"bytes,1,opt,name=workload,proto3" json:"workload,omitempty"`
@@ -5149,7 +5160,11 @@ type GetBuildSecretsResponse struct {
 	VariablesKey string `protobuf:"bytes,3,opt,name=variables_key,json=variablesKey,proto3" json:"variables_key,omitempty"`
 	SecretsKey   string `protobuf:"bytes,4,opt,name=secrets_key,json=secretsKey,proto3" json:"secrets_key,omitempty"`
 	// Names marked for the build that have no value.
-	Missing       []string `protobuf:"bytes,5,rep,name=missing,proto3" json:"missing,omitempty"`
+	Missing []string `protobuf:"bytes,5,rep,name=missing,proto3" json:"missing,omitempty"`
+	// Secret values the variables are made of, such as the password in a
+	// database URL: the agent masks them in the build log, and the build is
+	// not given them by themselves.
+	Mask          []string `protobuf:"bytes,6,rep,name=mask,proto3" json:"mask,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5215,6 +5230,13 @@ func (x *GetBuildSecretsResponse) GetSecretsKey() string {
 func (x *GetBuildSecretsResponse) GetMissing() []string {
 	if x != nil {
 		return x.Missing
+	}
+	return nil
+}
+
+func (x *GetBuildSecretsResponse) GetMask() []string {
+	if x != nil {
+		return x.Mask
 	}
 	return nil
 }
@@ -6057,24 +6079,26 @@ const file_slipway_agent_v1_agent_proto_rawDesc = "" +
 	"\amessage\x18\x05 \x01(\tR\amessage\x12\x16\n" +
 	"\x06output\x18\x06 \x01(\tR\x06output\x129\n" +
 	"\n" +
-	"started_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\tstartedAt\"\xc5\x01\n" +
+	"started_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\tstartedAt\"\xe3\x01\n" +
 	"\vBuildStatus\x12\x1a\n" +
 	"\bworkload\x18\x01 \x01(\tR\bworkload\x12\x16\n" +
 	"\x06number\x18\x02 \x01(\x04R\x06number\x122\n" +
 	"\x05state\x18\x03 \x01(\x0e2\x1c.slipway.agent.v1.BuildStateR\x05state\x12\x18\n" +
 	"\amessage\x18\x04 \x01(\tR\amessage\x12\x19\n" +
 	"\blog_tail\x18\x05 \x01(\tR\alogTail\x12\x19\n" +
-	"\blog_size\x18\x06 \x01(\x04R\alogSize\"L\n" +
+	"\blog_size\x18\x06 \x01(\x04R\alogSize\x12\x1c\n" +
+	"\tvariables\x18\a \x01(\bR\tvariables\"L\n" +
 	"\x16GetBuildSecretsRequest\x12\x1a\n" +
 	"\bworkload\x18\x01 \x01(\tR\bworkload\x12\x16\n" +
-	"\x06number\x18\x02 \x01(\x04R\x06number\"\xd5\x01\n" +
+	"\x06number\x18\x02 \x01(\x04R\x06number\"\xe9\x01\n" +
 	"\x17GetBuildSecretsResponse\x12\x1b\n" +
 	"\tgit_token\x18\x01 \x01(\tR\bgitToken\x12=\n" +
 	"\tvariables\x18\x02 \x03(\v2\x1f.slipway.agent.v1.BuildVariableR\tvariables\x12#\n" +
 	"\rvariables_key\x18\x03 \x01(\tR\fvariablesKey\x12\x1f\n" +
 	"\vsecrets_key\x18\x04 \x01(\tR\n" +
 	"secretsKey\x12\x18\n" +
-	"\amissing\x18\x05 \x03(\tR\amissing\"Q\n" +
+	"\amissing\x18\x05 \x03(\tR\amissing\x12\x12\n" +
+	"\x04mask\x18\x06 \x03(\tR\x04mask\"Q\n" +
 	"\rBuildVariable\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value\x12\x16\n" +

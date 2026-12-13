@@ -22,8 +22,9 @@ uploaded source can have them. A service changed to run an image keeps
 them, so that a build-only value does not start reaching its containers.
 
 A build variable's name is letters, digits and underscores, not starting
-with a digit. `SLIPWAY_*` names are Slipway's, and `GIT_AUTH_TOKEN` and
-`GIT_AUTH_HEADER` are BuildKit's own secrets for fetching repositories.
+with a digit. `SLIPWAY_*` names are Slipway's. `BUILDKIT_*` names change how
+BuildKit builds, and `GIT_AUTH_TOKEN` and `GIT_AUTH_HEADER` are its own
+secrets for fetching repositories.
 
 **A secret is a secret mount, never an argument.** A variable that is a
 secret, or refers to one however far (`${{db.PASSWORD}}`), is handled as a
@@ -35,6 +36,15 @@ secret. Everything else is plain.
 - Railpack gets every variable as a secret, which is how it takes a build's
   environment: `railpack prepare --env NAME` to plan, and the frontend's
   secrets to build.
+
+**Referenced secrets are masked too.** A variable made from a secret, such
+as a database URL, is masked whole, and so is every secret it refers to,
+however far: a build may print the password on its own. The builder is sent
+those values to mask; the build is not given them by themselves.
+
+**Old agents.** A builder's agent from before build variables ignores them
+and builds without. Its report of success does not say the build had its
+variables, so slipd fails that build and deploys nothing.
 
 **Cache.** BuildKit does not key its cache on a secret's value, so a step
 that read an old value would be reused. A Dockerfile build with secrets adds
@@ -55,15 +65,22 @@ the failure message.
 
 **A change to a build input rebuilds.** When a change alters what a
 service's builds get (a value, a name or a scope, directly or through a
-reference), Slipway builds the last built commit again and deploys the
-result. A change that also alters the containers' variables deploys at once
-with the current image, as before, and then builds. Rollbacks and copies do
-not queue a rebuild; a new environment or preview builds anyway, and a
-preview refresh builds when its inputs changed.
+reference), Slipway builds again and deploys the result. It builds the
+commit of the build under way, which was about to be deployed, or else of
+the image the service runs: a variable must not deploy a newer commit that
+failed, was canceled or was rolled back from. With no build under way, while
+the latest deploy is a rollback it builds nothing and says so, in the answer to the change and the
+service's history. A change that also alters the containers' variables
+deploys at once with the current image, as before, and then builds. A
+rollback itself queues no build.
 
 **Copies.** Environments and previews copy the scopes. Secrets are not
 copied (ADR-010), so a copy's build log says which names are marked for the
-build and not set.
+build and not set. A new environment builds its git services from the head
+of their branch, and builds uploaded source again when the service has
+build variables, so the image holds the copy's values. A preview builds the
+services of the pull request's repository, and builds them again when their
+inputs change.
 
 **In files.** `slipway.toml` (ADR-020) lists names in `build_env` (build and
 runtime) and `build_only`. With neither key, a service keeps its scopes;
@@ -86,8 +103,10 @@ both back.
   with.
 - Values are masked as written. A build that prints one encoded, split or
   transformed shows it.
-- An agent that has not been upgraded ignores build variables. Upgrades
-  reach agents from slipd (ADR-029).
+- A build with variables on an agent that has not been upgraded fails.
+  Upgrades reach agents from slipd (ADR-029).
+- A preview runs the base's image for a service it does not build, with the
+  values that image was built with.
 
 ## Alternatives considered
 

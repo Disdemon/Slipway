@@ -388,10 +388,11 @@ func (cp *ControlPlane) settleBuilds(ctx context.Context, nodeID string, prev ma
 			continue
 		}
 		out, err := cp.store.UpdateBuild(ctx, nodeID, b.GetWorkload(), int(b.GetNumber()), state.BuildUpdate{
-			Status:  st,
-			Message: b.GetMessage(),
-			Log:     b.GetLogTail(),
-			LogSize: int64(b.GetLogSize()),
+			Status:    st,
+			Message:   b.GetMessage(),
+			Log:       b.GetLogTail(),
+			LogSize:   int64(b.GetLogSize()),
+			Variables: b.GetVariables(),
 		}, cp.now())
 		if err != nil {
 			errs = append(errs, fmt.Errorf("record build %s: %w", k, err))
@@ -405,7 +406,9 @@ func (cp *ControlPlane) settleBuilds(ctx context.Context, nodeID string, prev ma
 		svc, build := out.Service, out.Build
 		cp.emit(EventBuild, svc.Project, svc.Environment, svc.Name)
 		switch {
-		case st == state.BuildFailed:
+		// Not st: a build from an agent too old for its variables is failed
+		// though the agent says it succeeded.
+		case build.Status == state.BuildFailed:
 			cp.log.Warn("build failed", "service", svc.Label(), "build", build.Number, "reason", build.Message)
 			cp.commitStatus(svc, build.Commit, gitsource.StatusFailure, fmt.Sprintf("Build #%d failed: %s", build.Number, build.Message))
 			cp.reportBuild(svc, build, gitsource.DeployFailure, fmt.Sprintf("Build #%d failed: %s", build.Number, build.Message))

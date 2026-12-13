@@ -394,7 +394,7 @@ func (s *agentService) GetBuildSecrets(ctx context.Context, req *agentv1.GetBuil
 		return nil, status.Error(codes.Internal, "read the build's variables")
 	}
 	resp := &agentv1.GetBuildSecretsResponse{GitToken: token, VariablesKey: values.VariablesKey,
-		SecretsKey: values.SecretsKey, Missing: values.Missing}
+		SecretsKey: values.SecretsKey, Missing: values.Missing, Mask: values.Mask}
 	for _, v := range values.Variables {
 		resp.Variables = append(resp.Variables, &agentv1.BuildVariable{Name: v.Name, Value: v.Value, Secret: v.Secret})
 	}

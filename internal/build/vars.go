@@ -37,10 +37,13 @@ type buildVars struct {
 	// ones.
 	key, secretsKey string
 	missing         []string
+	// mask are secret values the variables are made of, which the log hides.
+	mask []string
 }
 
 func varsOf(r *agentv1.GetBuildSecretsResponse) (buildVars, error) {
-	v := buildVars{all: r.GetVariables(), key: r.GetVariablesKey(), secretsKey: r.GetSecretsKey(), missing: r.GetMissing()}
+	v := buildVars{all: r.GetVariables(), key: r.GetVariablesKey(), secretsKey: r.GetSecretsKey(), missing: r.GetMissing(),
+		mask: r.GetMask()}
 	for _, x := range v.all {
 		// Names go into command lines and a Dockerfile.
 		if !varNameRe.MatchString(x.GetName()) {
@@ -113,15 +116,17 @@ func (v buildVars) secretFlags() []string {
 	return out
 }
 
-// masked lists what a build log must not show: each secret value and each
-// line of one, longest first.
+// masked lists what a build log must not show: each secret value, those the
+// variables are made of, and each line of one, longest first.
 func (v buildVars) masked() []string {
-	var out []string
+	secrets := slices.Clone(v.mask)
 	for _, x := range v.all {
-		if !x.GetSecret() {
-			continue
+		if x.GetSecret() {
+			secrets = append(secrets, x.GetValue())
 		}
-		value := x.GetValue()
+	}
+	var out []string
+	for _, value := range secrets {
 		parts := []string{strings.TrimSpace(value)}
 		if strings.ContainsAny(value, "\r\n") {
 			parts = strings.FieldsFunc(value, func(r rune) bool { return r == '\r' || r == '\n' })

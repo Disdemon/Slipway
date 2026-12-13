@@ -221,6 +221,8 @@ type BuildUpdate struct {
 	Message string
 	Log     string
 	LogSize int64
+	// Variables is true when the builder gave the build its variables.
+	Variables bool
 }
 
 // BuildOutcome is what recording a build update did.
@@ -558,6 +560,9 @@ func (s *PostgresStore) SetBuildGitHubDeployment(ctx context.Context, serviceID 
 	return err
 }
 
+// oldBuilderMessage fails a build that ran without its variables.
+const oldBuilderMessage = "the server's agent is too old to give a build its variables, so it built without them: upgrade it, then deploy again"
+
 // UpdateBuild implements Store.
 func (s *PostgresStore) UpdateBuild(ctx context.Context, nodeID, workloadName string, number int, upd BuildUpdate, now time.Time) (BuildOutcome, error) {
 	var out BuildOutcome
@@ -577,7 +582,9 @@ func (s *PostgresStore) UpdateBuild(ctx context.Context, nodeID, workloadName st
 		}
 		out.Service = svc
 		var status string
-		err = tx.QueryRow(ctx, "SELECT status FROM builds WHERE service_id = $1 AND number = $2 FOR UPDATE", svc.ID, number).Scan(&status)
+		var variables bool
+		err = tx.QueryRow(ctx, "SELECT status, variables FROM builds WHERE service_id = $1 AND number = $2 FOR UPDATE",
+			svc.ID, number).Scan(&status, &variables)
 		if errors.Is(err, pgx.ErrNoRows) || (err == nil && !BuildStatus(status).Active()) {
 			return nil // canceled, or settled already
 		}
@@ -597,6 +604,11 @@ func (s *PostgresStore) UpdateBuild(ctx context.Context, nodeID, workloadName st
 			return err
 		}
 
+		// An agent from before build variables builds without them, and
+		// says nothing: its image must not be deployed.
+		if upd.Status == BuildSucceeded && variables && !upd.Variables {
+			upd.Status, upd.Message = BuildFailed, oldBuilderMessage
+		}
 		out.Settled = true
 		if _, err := tx.Exec(ctx,
 			`UPDATE builds SET status = $3, message = $4, log = $5, log_size = $6,

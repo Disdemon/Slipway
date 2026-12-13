@@ -470,6 +470,7 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
     const rebuilds = !!s.git && [...changed].some((k) => scopeOf(s, k) !== 'runtime' || (build[k] ?? 'runtime') !== 'runtime')
     return { change, count: changed.size, problem, rebuilds }
   }, [rows, s])
+  const rolledBack = !!s.git && !!s.deploy.rollback_of
   // Names marked for the build that this environment gives no value, as in
   // a copy, which gets no secrets.
   const unset = Object.keys(s.build_vars ?? {}).filter((k) => !rows.some((r) => !r.removed && r.key.trim() === k)).sort()
@@ -593,6 +594,11 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
               Builds run without {unset.length === 1 ? 'it' : 'them'} until you add a value.
             </p>
           )}
+          {raw === null && rolledBack && Object.keys(s.build_vars ?? {}).length > 0 && (
+            <p className="mt-2 text-xs text-amber-300/90">
+              The latest deploy is a rollback, so a change here does not build the image again. Deploy a new build when you want the new values in it.
+            </p>
+          )}
           {raw === null && s.git && (
             <p className="mt-2 text-xs text-zinc-500">
               Builds get the variables marked Build. Use a secret for anything private: a plain build variable can be read from the image's history.
@@ -637,7 +643,7 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
           <div className="flex items-center gap-3">
             <span className="text-sm">
               <span className="font-medium">{count} change{count === 1 ? '' : 's'}</span>
-              {problem ? <span className="ml-2 text-rose-300">{problem}</span> : <span className="ml-2 text-zinc-500">{rebuilds ? 'rebuild the image with them, then deploy it' : 'deploy as one health-checked deploy'}</span>}
+              {problem ? <span className="ml-2 text-rose-300">{problem}</span> : <span className="ml-2 text-zinc-500">{!rebuilds ? 'deploy as one health-checked deploy' : rolledBack ? 'saved, but not built: the latest deploy is a rollback' : 'rebuild the image with them, then deploy it'}</span>}
             </span>
             <div className="ml-auto flex gap-2">
               <Button size="sm" variant="ghost" onClick={() => { setRows(initialRows(s)); setError('') }}>Discard</Button>

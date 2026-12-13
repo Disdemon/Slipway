@@ -2,6 +2,7 @@ package state
 
 import (
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -37,8 +38,8 @@ func deployedWithDB(t *testing.T, s *PostgresStore) Service {
 
 func finishBuild(t *testing.T, s *PostgresStore, number int) {
 	t.Helper()
-	out, err := s.UpdateBuild(ctx, "n1", "default-web", number, BuildUpdate{Status: BuildSucceeded}, t0)
-	if err != nil || !out.Settled || len(out.Change.Rebuilt) != 0 {
+	out, err := s.UpdateBuild(ctx, "n1", "default-web", number, BuildUpdate{Status: BuildSucceeded, Variables: true}, t0)
+	if err != nil || !out.Settled || !out.Deployed || len(out.Change.Rebuilt) != 0 {
 		t.Fatalf("finish build %d: %+v %v", number, out, err)
 	}
 	if _, err := s.FinishDeploy(ctx, out.Service.ID, out.Build.Deploy, DeploySucceeded, "", t0); err != nil {
@@ -89,7 +90,9 @@ func TestBuildVariables(t *testing.T) {
 		{Name: "DB_URL", Value: "redis://:p4ssword@db-1", Secret: true},
 		{Name: "NPM_TOKEN", Value: "npm_123456", Secret: true},
 	}
-	if !slices.Equal(got.Variables, want) || len(got.Missing) != 0 || len(got.VariablesKey) != 32 || len(got.SecretsKey) != 32 {
+	// The password inside DB_URL is masked by itself too.
+	if !slices.Equal(got.Variables, want) || !slices.Equal(got.Mask, []string{"p4ssword"}) ||
+		len(got.Missing) != 0 || len(got.VariablesKey) != 32 || len(got.SecretsKey) != 32 {
 		t.Fatalf("values %+v", got)
 	}
 	if strings.Contains(got.VariablesKey+got.SecretsKey, "npm") {
@@ -167,9 +170,171 @@ func TestBuildVariablesAreChecked(t *testing.T) {
 	if !errors.Is(err, ErrInvalid) {
 		t.Errorf("image service: %v", err)
 	}
-	for _, name := range []string{"A-B", "1A", "A.B", "GIT_AUTH_TOKEN", "SLIPWAY_X", ""} {
+	for _, name := range []string{"A-B", "1A", "A.B", "GIT_AUTH_TOKEN", "SLIPWAY_X", "BUILDKIT_SYNTAX", ""} {
 		if ValidBuildName(name) == nil {
 			t.Errorf("%q accepted", name)
 		}
+	}
+}
+
+// setAPI changes web's API_URL, which its builds get, and returns what the
+// change did.
+func setAPI(t *testing.T, s *PostgresStore, value string) Change {
+	t.Helper()
+	web, err := s.GetService(ctx, "default", "", "web")
+	if err != nil {
+		t.Fatal(err)
+	}
+	env := maps.Clone(web.Spec.Env)
+	env["API_URL"] = value
+	_, change, err := s.SetEnv(ctx, "default", "", "web", EnvChange{Env: env}, t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return change
+}
+
+func push(t *testing.T, s *PostgresStore, serviceID, commit string) int {
+	t.Helper()
+	b, _, err := s.QueueBuild(ctx, serviceID, BuildRequest{Commit: commit, Trigger: TriggerPush}, t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b.Number
+}
+
+func TestVariableChangesBuildTheRunningCommit(t *testing.T) {
+	s := openStore(t)
+	svc := deployedWithDB(t, s)
+	if _, _, err := s.SetEnv(ctx, "default", "", "web", EnvChange{
+		Scopes: map[string]BuildScope{"API_URL": ScopeBuild, "DB_URL": ScopeBuild}}, t0); err != nil {
+		t.Fatal(err)
+	}
+	finishBuild(t, s, 2)
+	builds := func(c Change) string {
+		t.Helper()
+		if len(c.Rebuilt) != 1 {
+			t.Fatalf("builds %+v, not built %+v", c.Rebuilt, c.NotRebuilt)
+		}
+		return c.Rebuilt[0].Build.Commit
+	}
+
+	// A newer commit that failed is not tried again by a variable.
+	n := push(t, s, svc.ID, sha2)
+	if _, err := s.UpdateBuild(ctx, "n1", "default-web", n, BuildUpdate{Status: BuildFailed}, t0); err != nil {
+		t.Fatal(err)
+	}
+	if got := builds(setAPI(t, s, "https://two")); got != sha1 {
+		t.Fatalf("built %s after a failed push, want the running %s", got, sha1)
+	}
+	finishBuild(t, s, 4)
+
+	// One still building was about to be deployed, and still is.
+	push(t, s, svc.ID, sha2)
+	if got := builds(setAPI(t, s, "https://three")); got != sha2 {
+		t.Fatalf("built %s while %s was building", got, sha2)
+	}
+	finishBuild(t, s, 6)
+
+	// After a rollback nothing is built: not the commit rolled back from,
+	// by the service's own variable or one it refers to.
+	finishBuild(t, s, push(t, s, svc.ID, sha3))
+	if _, _, err := s.Rollback(ctx, "default", "", "web", 0, t0); err != nil {
+		t.Fatal(err)
+	}
+	change := setAPI(t, s, "https://four")
+	if len(change.Rebuilt) != 0 || len(change.NotRebuilt) != 1 || change.NotRebuilt[0].Commit != sha2 ||
+		!strings.Contains(change.NotRebuilt[0].Reason, "rollback") {
+		t.Fatalf("after a rollback: built %+v, not built %+v", change.Rebuilt, change.NotRebuilt)
+	}
+	// That change deployed the restored image, so the next one builds it.
+	if got := builds(setAPI(t, s, "https://five")); got != sha2 {
+		t.Fatalf("built %s, want the restored %s", got, sha2)
+	}
+}
+
+func TestReferencedChangesDoNotBuildAfterARollback(t *testing.T) {
+	s := openStore(t)
+	deployedWithDB(t, s)
+	if _, _, err := s.SetEnv(ctx, "default", "", "web", EnvChange{Scopes: map[string]BuildScope{"DB_URL": ScopeBuild}}, t0); err != nil {
+		t.Fatal(err)
+	}
+	finishBuild(t, s, 2)
+	if _, _, err := s.Rollback(ctx, "default", "", "web", 1, t0); err != nil {
+		t.Fatal(err)
+	}
+	_, change, err := s.SetEnv(ctx, "default", "", "db", EnvChange{Secrets: map[string]*string{"PASSWORD": strPtr("n3wpassword")}}, t0)
+	if err != nil || len(change.Rebuilt) != 0 || len(change.NotRebuilt) != 1 || change.NotRebuilt[0].Service.Name != "web" {
+		t.Fatalf("%v: built %+v, not built %+v", err, change.Rebuilt, change.NotRebuilt)
+	}
+}
+
+func TestOldBuildersDoNotDeployWithoutVariables(t *testing.T) {
+	s := openStore(t)
+	deployedWithDB(t, s)
+	before, _, err := s.SetEnv(ctx, "default", "", "web", EnvChange{Scopes: map[string]BuildScope{"API_URL": ScopeBuild}}, t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// An agent from before build variables does not say it passed them.
+	out, err := s.UpdateBuild(ctx, "n1", "default-web", 2, BuildUpdate{Status: BuildSucceeded}, t0)
+	if err != nil || out.Deployed || out.Build.Status != BuildFailed || !strings.Contains(out.Build.Message, "too old") {
+		t.Fatalf("%v: deployed %v, build %+v", err, out.Deployed, out.Build)
+	}
+	after, err := s.GetService(ctx, "default", "", "web")
+	if err != nil || after.Spec.Image != before.Spec.Image {
+		t.Fatalf("image %q → %q: %v", before.Spec.Image, after.Spec.Image, err)
+	}
+}
+
+func TestCopiesOfUploadedSourceBuildIt(t *testing.T) {
+	s := openStore(t)
+	enroll(t, s, "n1", t0)
+	if _, _, err := s.SetBuilder(ctx, "n1", &BuilderSettings{}); err != nil {
+		t.Fatal(err)
+	}
+	first, second := strings.Repeat("a", 64), strings.Repeat("b", 64)
+	web, err := putGit(t, s, workload.Spec{Name: "web", Env: map[string]string{"API_URL": "https://api"}},
+		GitSource{Repository: UploadRepository}, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.QueueBuild(ctx, web.ID, BuildRequest{Commit: first, Trigger: TriggerChange}, t0); err != nil {
+		t.Fatal(err)
+	}
+	finishUpload := func(number int) {
+		t.Helper()
+		out, err := s.UpdateBuild(ctx, "n1", "default-web", number, BuildUpdate{Status: BuildSucceeded, Variables: true}, t0)
+		if err != nil || !out.Deployed {
+			t.Fatalf("finish build %d: %+v %v", number, out, err)
+		}
+		if _, err := s.FinishDeploy(ctx, web.ID, out.Build.Deploy, DeploySucceeded, "", t0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	finishUpload(1)
+	if _, _, err := s.SetEnv(ctx, "default", "", "web", EnvChange{Scopes: map[string]BuildScope{"API_URL": ScopeBuild}}, t0); err != nil {
+		t.Fatal(err)
+	}
+	finishUpload(2)
+	// A newer upload that fails: the running one is kept, and is what the
+	// copy builds.
+	n, _, err := s.QueueBuild(ctx, web.ID, BuildRequest{Commit: second, Trigger: TriggerManual}, t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.UpdateBuild(ctx, "n1", "default-web", n.Number, BuildUpdate{Status: BuildFailed}, t0); err != nil {
+		t.Fatal(err)
+	}
+	inUse, err := s.UploadsInUse(ctx)
+	if err != nil || !slices.Contains(inUse, first) || !slices.Contains(inUse, second) {
+		t.Fatalf("uploads kept %v: %v", inUse, err)
+	}
+	cp, err := s.CreateEnvironment(ctx, "default", "staging", "production", t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cp.Build) != 1 || cp.Uploads["web"] != first || cp.Services[0].Spec.Image != "" {
+		t.Fatalf("copy: build %+v, uploads %v, services %+v", cp.Build, cp.Uploads, cp.Services)
 	}
 }

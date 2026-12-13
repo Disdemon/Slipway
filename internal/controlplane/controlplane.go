@@ -506,6 +506,9 @@ func (cp *ControlPlane) notify(change state.Change) {
 	for _, svc := range change.Rebuilt {
 		cp.buildQueued(svc, svc.Build.Number, svc.Build.Commit, state.TriggerChange)
 	}
+	for _, n := range change.NotRebuilt {
+		cp.log.Info("not built with changed build variables", "service", n.Service.Label(), "reason", n.Reason)
+	}
 	ids := slices.Clone(change.Nodes)
 	if len(ids) > 0 {
 		// The store raised the generation of the nodes that run replicas of

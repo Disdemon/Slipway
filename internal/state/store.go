@@ -192,6 +192,15 @@ func ValidProjectName(name string) bool { return projectNameRe.MatchString(name)
 // at most 32 characters, so project-service fits in 63.
 func ValidServiceName(name string) bool { return serviceNameRe.MatchString(name) }
 
+// NotRebuilt is a service a change left running an image built with its old
+// variables.
+type NotRebuilt struct {
+	Service Service
+	// Commit is what its image was built from, when known.
+	Commit string
+	Reason string
+}
+
 // Change lists the nodes whose desired state a store operation changed, so
 // the caller can tell them.
 type Change struct {
@@ -199,6 +208,9 @@ type Change struct {
 	// Rebuilt are the services the change queued a build for, because it
 	// changed what their builds get.
 	Rebuilt []Service
+	// NotRebuilt are services whose builds would now get different
+	// variables, which the change did not build again.
+	NotRebuilt []NotRebuilt
 }
 
 // Store holds the control plane's state.

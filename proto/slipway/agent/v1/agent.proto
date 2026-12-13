@@ -825,6 +825,10 @@ message BuildStatus {
   // The end of the build log, at most 64 KiB, and the size of the whole log.
   string log_tail = 5;
   uint64 log_size = 6;
+  // True when the build succeeded with its variables. An agent too old to
+  // know about them leaves it false, and slipd does not deploy its image of
+  // a build that has them.
+  bool variables = 7;
 }
 
 enum BuildState {
@@ -854,6 +858,10 @@ message GetBuildSecretsResponse {
   string secrets_key = 4;
   // Names marked for the build that have no value.
   repeated string missing = 5;
+  // Secret values the variables are made of, such as the password in a
+  // database URL: the agent masks them in the build log, and the build is
+  // not given them by themselves.
+  repeated string mask = 6;
 }
 
 // One variable a build gets.

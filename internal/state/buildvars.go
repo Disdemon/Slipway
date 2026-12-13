@@ -52,6 +52,8 @@ func ValidBuildName(name string) error {
 		return fmt.Errorf("%q cannot reach a build: a build variable's name is letters, digits and underscores, not starting with a digit", name)
 	case strings.HasPrefix(name, "SLIPWAY_"):
 		return fmt.Errorf("%s: names starting with SLIPWAY_ are Slipway's", name)
+	case strings.HasPrefix(name, "BUILDKIT_"):
+		return fmt.Errorf("%s: names starting with BUILDKIT_ are BuildKit's, and change how it builds", name)
 	case name == "GIT_AUTH_TOKEN" || name == "GIT_AUTH_HEADER":
 		// BuildKit would send it to the git server.
 		return fmt.Errorf("%s is BuildKit's own secret for fetching repositories", name)
@@ -157,6 +159,51 @@ func fromSecret(byName map[string]Service, service, name string, seen map[string
 	return false
 }
 
+// rebuildTarget picks what a change to the build variables of a service
+// built from git builds, given the service as it was before. It is the
+// commit of the build under way, which was about to be deployed, or else of
+// the image the service runs: a newer commit that failed, was canceled or
+// was rolled back from must not be deployed by a change to a variable. A
+// reason says why nothing is built, and commit is then the image's, if known.
+func rebuildTarget(ctx context.Context, tx pgx.Tx, svc Service) (commit, reason string, err error) {
+	if svc.Build.Number == 0 && !workload.IsBuiltImage(svc.Spec.Image) {
+		return "", "", nil
+	}
+	if svc.Build.Status.Active() {
+		return svc.Build.Commit, "", nil
+	}
+	running, err := imageCommit(ctx, tx, svc)
+	switch {
+	case err != nil:
+		return "", "", err
+	case svc.Deploy.RollbackOf != 0:
+		return running, "its latest deploy is a rollback", nil
+	case running != "":
+		return running, "", nil
+	case svc.Build.Commit != "":
+		// No build of its source has run yet: try the newest again.
+		return svc.Build.Commit, "", nil
+	}
+	return "", "the source of the image it runs is gone", nil
+}
+
+// imageCommit is the commit, or uploaded source, that the image a service
+// runs was built from, when a build of its repository made it. In a copy of
+// an environment that build may be another service's. It is empty otherwise.
+func imageCommit(ctx context.Context, tx pgx.Tx, svc Service) (string, error) {
+	if svc.Git == nil || !workload.IsBuiltImage(svc.Spec.Image) {
+		return "", nil
+	}
+	var commit string
+	err := tx.QueryRow(ctx,
+		`SELECT commit FROM builds WHERE image = $1 AND source->>'repository' = $2
+		 ORDER BY service_id = $3 DESC, number DESC LIMIT 1`, svc.Spec.Image, svc.Git.Repository, svc.ID).Scan(&commit)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	return commit, err
+}
+
 // buildInputsChanged reports whether a change to a service built from git
 // changes what its builds get, so the image it runs is out of date.
 func buildInputsChanged(before Service, beforeEnv []Service, after Service, afterEnv []Service) bool {
@@ -165,11 +212,49 @@ func buildInputsChanged(before Service, beforeEnv []Service, after Service, afte
 	return !slices.Equal(a, b)
 }
 
+// referencedSecrets are the values of the secrets svc's build variables are
+// made of, however far: a build may print one on its own, such as the
+// password in a database's URL, so the log hides them too.
+func referencedSecrets(svc Service, env []Service) []string {
+	byName := make(map[string]Service, len(env)+1)
+	for _, s := range env {
+		byName[s.Name] = s
+	}
+	byName[svc.Name] = svc
+	var out []string
+	seen := map[string]bool{}
+	var walk func(service, name string)
+	walk = func(service, name string) {
+		for _, m := range referenceRe.FindAllStringSubmatch(rawVars(byName[service])[name], -1) {
+			ref, key := m[1], m[2]
+			to, ok := byName[ref]
+			if !ok || seen[ref+"."+key] {
+				continue
+			}
+			seen[ref+"."+key] = true
+			if v, secret := to.Secrets[key]; secret {
+				out = append(out, v)
+				if r, ok := to.Resolved[key]; ok && r != v {
+					out = append(out, r)
+				}
+			}
+			walk(ref, key)
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(svc.BuildVars)) {
+		walk(svc.Name, name)
+	}
+	return out
+}
+
 // BuildValues are what a builder fetches to run one build.
 type BuildValues struct {
 	Variables []BuildVariable
 	// Missing names the variables marked for the build that have no value.
 	Missing []string
+	// Mask are secret values the variables are made of: the log hides them,
+	// and the build is not given them by themselves.
+	Mask []string
 	// VariablesKey changes when any variable does, SecretsKey when a
 	// secret one does; each is empty without them. They are MACs under the
 	// project's key, so they reveal nothing about the values, and go into
@@ -201,6 +286,7 @@ func (s *PostgresStore) BuildValues(ctx context.Context, nodeID, workloadName st
 		return out, ErrNotFound
 	}
 	out.Variables, out.Missing = BuildInputs(env[i], env)
+	out.Mask = referencedSecrets(env[i], env)
 	if out.VariablesKey, err = s.buildKey(projectID, "variables", out.Variables); err != nil {
 		return out, err
 	}
