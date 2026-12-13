@@ -117,6 +117,9 @@ func describeChange(old Service, found bool, now Service) []string {
 		if og.Dockerfile != ng.Dockerfile || og.Context != ng.Context {
 			add("build settings changed")
 		}
+		if !slices.Equal(og.Watch, ng.Watch) {
+			add("watch paths changed")
+		}
 	}
 	if od, nd := old.Database, now.Database; od != nil && nd != nil {
 		if od.Version != nd.Version {

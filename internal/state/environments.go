@@ -289,6 +289,9 @@ type copyItem struct {
 	settings serviceSettings
 	// build is true when it builds from git and needs a build.
 	build bool
+	// noBuild keeps the source's token and webhook secret, as for a build,
+	// but builds nothing: a preview service the pull request does not touch.
+	noBuild bool
 }
 
 type copyResult struct {
@@ -345,7 +348,7 @@ func (s *PostgresStore) copyServices(ctx context.Context, tx pgx.Tx, project, en
 			if err := s.setGitSecrets(ctx, tx, &svc, nil); err != nil {
 				return out, err
 			}
-			if commit == "" || svc.Build.Commit != commit {
+			if !it.noBuild && (commit == "" || svc.Build.Commit != commit) {
 				out.build = append(out.build, svc)
 			}
 		}

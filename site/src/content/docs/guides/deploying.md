@@ -88,6 +88,42 @@ slipd --hooks-addr :8080 --public-url https://slip.example.com
 
 Only the webhook routes are served on `--hooks-addr`, so it can face the internet while the API stays private. The installer sets `--public-url` for you.
 
+## Watch paths
+
+In a repository that holds several services, a push to the branch builds all of them. Watch paths say which files each service cares about, so a push builds only the ones it changes:
+
+```sh
+slip run --name api --git https://github.com/you/shop --context services/api \
+  --watch 'services/api/**' --watch 'libs/**' --watch '!**/*.md'
+
+slip watch-paths web                               # show them
+slip watch-paths web 'web/**' 'libs/**'            # replace them; builds nothing
+slip watch-paths --clear web                       # build on every push again
+```
+
+In the dashboard, they are **Watch paths** under a service's source. In `slipway.toml`, they are `watch`.
+
+- Paths are relative to the repository's root, not to `--context`.
+- `*` matches within a folder and `**` crosses folders. A plain path, such as `libs/auth`, also names everything under it.
+- `!PATH` leaves files out, and wins over the other paths. With only `!` paths, everything else is watched.
+- Quote them, so your shell does not expand them.
+
+A skipped service shows why in the delivery's answer (`skipped shop/web: no watched files changed`) and on the project's **Activity** tab, and the commit gets a successful `slipway/web` status.
+
+Slipway builds anyway when it cannot tell what a push changed, such as after a force push or when the git host's list of files is cut short, and when the service has no image yet or its last build did not succeed. `slip deploy` always builds.
+
+:::caution
+GitLab and Gitea do not say in a push delivery whether it was forced. Without a token, Slipway reads the delivery's own file list, so a force push that drops commits can miss what they changed. Run `slip deploy` after one.
+:::
+
+## Skip a deploy from the commit message
+
+A push whose newest commit says one of these, anywhere in its message, builds nothing:
+
+`[skip deploy]`, `[deploy skip]`, `[skip slipway]`, `[skip ci]`, `[ci skip]`, `[no ci]`
+
+It also leaves the `slipway.toml` and Compose stacks of the repository as they are. Note that a squash merge can carry a marker from one of the commits it squashed.
+
 ## Private repositories and commit statuses
 
 Pass a token on standard input:

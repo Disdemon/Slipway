@@ -17,6 +17,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 
+	"github.com/Disdemon/Slipway/internal/pathfilter"
 	"github.com/Disdemon/Slipway/internal/state"
 )
 
@@ -45,6 +46,10 @@ type Service struct {
 	// Dockerfile and Builder say how Build or Git is built.
 	Dockerfile string `toml:"dockerfile"`
 	Builder    string `toml:"builder"`
+	// Watch are the paths, from the repository's root, a push must change to
+	// build the service; "!" paths do not count. Left out, the service keeps
+	// what it has; empty watches everything.
+	Watch []string `toml:"watch"`
 
 	Command []string          `toml:"command"`
 	Env     map[string]string `toml:"env"`
@@ -147,6 +152,14 @@ func Load(content []byte) (*File, error) {
 		}
 		if s.Image != "" && (s.Dockerfile != "" || s.Builder != "") {
 			bad(label, "dockerfile and builder are for services that are built, not ones that run an image")
+		}
+		if s.Watch != nil {
+			if s.Image != "" {
+				bad(label, "watch is for services that are built, not ones that run an image")
+			}
+			if _, err := pathfilter.Normalize(s.Watch); err != nil {
+				bad(label, "%v", err)
+			}
 		}
 		if s.Build != "" {
 			if _, err := Folder(s.Build); err != nil {

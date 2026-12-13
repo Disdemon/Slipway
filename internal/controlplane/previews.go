@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -243,7 +244,18 @@ func (cp *ControlPlane) pullRequest(ctx context.Context, svc state.Service, c *g
 			return ignored("pull request #%d is already previewed at %s", c.Number, shortSHA(head))
 		}
 	}
+	if marker := cp.requestMarker(ctx, svc, c, head); marker != "" {
+		why := skippedByMarker(marker)
+		cp.skipRequest(ctx, svc, repository, c, head, why)
+		return HookResult{Status: http.StatusOK, Message: fmt.Sprintf("skipped pull request #%d for %s: %s", c.Number, svc.Project, why)}
+	}
+	filter := cp.filterPreview(ctx, svc, repository, c, head)
+	if filter.nothing {
+		return ignored("pull request #%d changes no watched files of %s, so it gets no preview", c.Number, svc.Project)
+	}
 	sync, err := cp.SyncPreview(ctx, state.PreviewRequest{
+		FromBase:   filter.fromBase,
+		Keep:       filter.keep,
 		Project:    svc.Project,
 		RepoURL:    svc.Git.Repository,
 		Repository: repository,
@@ -273,12 +285,22 @@ func (cp *ControlPlane) pullRequest(ctx context.Context, svc state.Service, c *g
 	cp.auditSystem(ctx, "preview."+strings.TrimSuffix(verb, "d"), svc.Project, sync.Preview.Environment, "",
 		map[string]any{"pr": c.Number, "commit": head, "author": c.Author, "repository": repository})
 	msg := fmt.Sprintf("%s preview %s", verb, sync.Preview.Label())
+	var unbuilt []string
+	for _, s := range sync.Services {
+		if slices.Contains(filter.fromBase, s.Name) || slices.Contains(filter.keep, s.Name) {
+			cp.skipPush(ctx, s, head, c.HeadBranch, c.Title, skippedUnchanged)
+			unbuilt = append(unbuilt, s.Name)
+		}
+	}
 	if len(sync.Build) > 0 {
 		var names []string
 		for _, b := range sync.Build {
 			names = append(names, b.Name)
 		}
 		msg += "; building " + strings.Join(names, ", ")
+	}
+	if len(unbuilt) > 0 {
+		msg += "; skipped " + strings.Join(unbuilt, ", ") + ": " + skippedUnchanged
 	}
 	return HookResult{Status: http.StatusAccepted, Message: msg}
 }

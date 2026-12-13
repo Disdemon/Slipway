@@ -14,6 +14,7 @@ import (
 
 	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
 	"github.com/Disdemon/Slipway/internal/gitsource"
+	"github.com/Disdemon/Slipway/internal/pathfilter"
 	"github.com/Disdemon/Slipway/internal/state"
 )
 
@@ -42,7 +43,7 @@ func (cp *ControlPlane) resolve(ctx context.Context, git state.GitSource, token 
 // build its branch: it is new to git, its source changed, or it has no image
 // yet and no build under way, or its last build did not succeed.
 func needsBuild(existing *state.Service, git state.GitSource) bool {
-	if existing == nil || existing.Git == nil || *existing.Git != git {
+	if existing == nil || existing.Git == nil || !existing.Git.SameBuild(git) {
 		return true
 	}
 	if existing.Build.Status.Active() {
@@ -281,7 +282,8 @@ type HookResult struct {
 
 // pushHook queues builds for a push to repository: for every service of
 // project, or of every project if project is empty, outside previews, that
-// builds the pushed branch.
+// builds the pushed branch. A skip marker in the commit message builds none
+// of them, and watch paths leave out those the push does not touch.
 func (cp *ControlPlane) pushHook(ctx context.Context, project, repository string, push gitsource.Push) HookResult {
 	branch, ok := strings.CutPrefix(push.Ref, "refs/heads/")
 	if !ok {
@@ -293,8 +295,15 @@ func (cp *ControlPlane) pushHook(ctx context.Context, project, repository string
 	if !state.ValidCommit(push.After) {
 		return HookResult{Status: http.StatusBadRequest, Message: "the push has no valid commit"}
 	}
-	// Stacks first: a changed file can change the services to build.
-	stacks := cp.pushStacks(ctx, project, repository, branch, push.After)
+	// Stacks first: a changed file can change the services to build. A push
+	// that says to be skipped applies none.
+	marker := pathfilter.SkipMarker(push.Message)
+	var stacks []string
+	if marker == "" {
+		stacks = cp.pushStacks(ctx, project, repository, branch, push.After)
+	} else {
+		stacks = cp.skippedStacks(ctx, project, repository, branch, skippedByMarker(marker))
+	}
 	targets, err := cp.store.ServicesForPush(ctx, project, repository, branch)
 	if err != nil {
 		cp.log.Error("look up services for a push", "err", err)
@@ -304,8 +313,13 @@ func (cp *ControlPlane) pushHook(ctx context.Context, project, repository string
 	targets = slices.DeleteFunc(targets, func(t state.Service) bool {
 		return t.Stack != "" && t.Build.Commit == push.After && t.Build.Status.Active()
 	})
+	applied := marker == "" && len(stacks) > 0
 	if len(targets) == 0 && len(stacks) > 0 {
-		return HookResult{Status: http.StatusAccepted, Message: strings.Join(stacks, "; ")}
+		status := http.StatusOK
+		if applied {
+			status = http.StatusAccepted
+		}
+		return HookResult{Status: status, Message: strings.Join(stacks, "; ")}
 	}
 	if len(targets) == 0 {
 		where := "no service"
@@ -314,9 +328,32 @@ func (cp *ControlPlane) pushHook(ctx context.Context, project, repository string
 		}
 		return HookResult{Status: http.StatusOK, Message: fmt.Sprintf("ignored: %s builds %s", where, branch)}
 	}
-	var queued []string
+	var queued, skipped []string
 	var first int
+	// What the push changed is asked once, and only if a service watches.
+	var files []string
+	var asked, known bool
 	for _, t := range targets {
+		why := ""
+		switch {
+		case marker != "":
+			why = skippedByMarker(marker)
+		// A service without an image, or whose last build failed, is built
+		// whatever changed.
+		case len(t.Git.Watch) > 0 && !needsBuild(&t, *t.Git):
+			if !asked {
+				files, known = cp.pushFiles(ctx, t, push)
+				asked = true
+			}
+			if known && !pathfilter.Matches(t.Git.Watch, files) {
+				why = skippedUnchanged
+			}
+		}
+		if why != "" {
+			cp.skipPush(ctx, t, push.After, branch, push.Title, why)
+			skipped = append(skipped, fmt.Sprintf("skipped %s: %s", t.Label(), why))
+			continue
+		}
 		b, err := cp.queueBuild(ctx, t, state.BuildRequest{Commit: push.After, Trigger: state.TriggerPush, Title: push.Title})
 		if err != nil {
 			if errors.Is(err, ErrInvalidArgument) && len(targets) == 1 {
@@ -332,11 +369,17 @@ func (cp *ControlPlane) pushHook(ctx context.Context, project, repository string
 			map[string]any{"build": b.Number, "commit": push.After, "branch": branch, "repository": repository})
 		queued = append(queued, fmt.Sprintf("build #%d of %s", b.Number, t.Label()))
 	}
-	if len(queued) == 0 {
+	if len(queued) == 0 && len(skipped) < len(targets) {
 		return HookResult{Status: http.StatusInternalServerError, Message: "no build was queued"}
 	}
-	return HookResult{Status: http.StatusAccepted, Build: first,
-		Message: strings.Join(append(stacks, fmt.Sprintf("queued %s at %s", strings.Join(queued, ", "), push.After[:12])), "; ")}
+	status, messages := http.StatusOK, stacks
+	if len(queued) > 0 {
+		messages = append(messages, fmt.Sprintf("queued %s at %s", strings.Join(queued, ", "), push.After[:12]))
+	}
+	if len(queued) > 0 || applied {
+		status = http.StatusAccepted
+	}
+	return HookResult{Status: status, Build: first, Message: strings.Join(append(messages, skipped...), "; ")}
 }
 
 // SetBuilder makes a node a builder, or stops it being one if settings is

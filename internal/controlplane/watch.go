@@ -1,0 +1,252 @@
+package controlplane
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"time"
+
+	"github.com/Disdemon/Slipway/internal/gitsource"
+	"github.com/Disdemon/Slipway/internal/pathfilter"
+	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/Slipway/internal/workload"
+)
+
+// Which services a push or a pull request builds: watch paths and skip
+// markers. Whatever cannot be told is built. See
+// docs/adr/0050-watch-paths.md.
+
+// skippedUnchanged is why a push that changes none of a service's watch
+// paths does not build it.
+const skippedUnchanged = "no watched files changed"
+
+// changesTimeout bounds asking a git host what changed, while its webhook
+// delivery waits for the answer.
+const changesTimeout = 8 * time.Second
+
+func skippedByMarker(marker string) string { return "the commit message says " + marker }
+
+// SetWatch changes the paths a service watches. Nothing is built by it: they
+// apply from the next push.
+func (cp *ControlPlane) SetWatch(ctx context.Context, project, env, name string, watch []string) (ServiceView, error) {
+	svc, err := cp.store.SetWatch(ctx, project, env, name, watch, cp.now())
+	if err != nil {
+		return ServiceView{}, storeErr(err)
+	}
+	cp.emit(EventService, svc.Project, svc.Environment, svc.Name)
+	cp.log.Info("watch paths set", "service", svc.Label(), "paths", len(svc.Git.Watch))
+	return cp.view(svc, cp.reports.workloads(svc.NodeID)), nil
+}
+
+// skipPush records that a commit was not built for svc, and says so on the
+// commit.
+func (cp *ControlPlane) skipPush(ctx context.Context, svc state.Service, commit, branch, title, why string) {
+	// A commit that was built, or is being built, keeps what its build said.
+	if svc.Build.Commit == commit {
+		return
+	}
+	err := cp.store.RecordSkip(ctx, svc.ID, state.SkippedPush{Commit: commit, Branch: branch, Title: title, Reason: why}, cp.now())
+	if err != nil {
+		cp.log.Warn("record a skipped push", "service", svc.Label(), "commit", commit, "err", err)
+	}
+	cp.emit(EventService, svc.Project, svc.Environment, svc.Name)
+	cp.log.Info("push skipped", "service", svc.Label(), "commit", commit, "reason", why)
+	cp.commitStatus(svc, commit, gitsource.StatusSuccess, "Skipped: "+why)
+}
+
+// pushFiles lists the files a push changed in svc's repository; ok is false
+// when that cannot be told.
+func (cp *ControlPlane) pushFiles(ctx context.Context, svc state.Service, push gitsource.Push) (files []string, ok bool) {
+	var f *gitsource.Forge
+	var path string
+	if _, _, onGitHub := svc.Git.GitHubRepo(); !onGitHub {
+		f, path = cp.forge(ctx, svc.ID, *svc.Git)
+	}
+	ctx, cancel := context.WithTimeout(ctx, changesTimeout)
+	defer cancel()
+	files, ok, err := f.PushFiles(ctx, path, push)
+	if err != nil {
+		cp.log.Warn("list the files a push changed; building it", "repository", svc.Git.Repository, "err", err)
+	}
+	return files, ok
+}
+
+// filesSince lists the files that differ between a commit svc built and a
+// later one.
+func (cp *ControlPlane) filesSince(ctx context.Context, svc state.Service, from, to string) ([]string, bool) {
+	owner, repo, onGitHub := svc.Git.GitHubRepo()
+	if !onGitHub {
+		return cp.pushFiles(ctx, svc, gitsource.Push{Before: from, After: to})
+	}
+	ctx, cancel := context.WithTimeout(ctx, changesTimeout)
+	defer cancel()
+	token, err := cp.gitToken(ctx, svc.ID, *svc.Git)
+	if err == nil {
+		var files []string
+		if files, err = cp.github.Compare(ctx, token, owner, repo, from, to); err == nil {
+			return files, true
+		}
+	}
+	if !errors.Is(err, gitsource.ErrPartialChanges) {
+		cp.log.Warn("compare commits; building", "repository", svc.Git.Repository, "err", err)
+	}
+	return nil, false
+}
+
+// requestFiles lists the files a merge or pull request changes against its
+// target branch; ok is false when that cannot be told.
+func (cp *ControlPlane) requestFiles(ctx context.Context, svc state.Service, number int) ([]string, bool) {
+	ctx, cancel := context.WithTimeout(ctx, changesTimeout)
+	defer cancel()
+	var files []string
+	var err error
+	if owner, repo, onGitHub := svc.Git.GitHubRepo(); onGitHub {
+		var token string
+		if token, err = cp.gitToken(ctx, svc.ID, *svc.Git); err == nil {
+			files, err = cp.github.PullRequestFiles(ctx, token, owner, repo, number)
+		}
+	} else {
+		f, path := cp.forge(ctx, svc.ID, *svc.Git)
+		if f == nil {
+			return nil, false
+		}
+		files, err = f.RequestFiles(ctx, path, number)
+	}
+	if err != nil {
+		cp.log.Warn("list the files of a pull request; building them all", "repository", svc.Git.Repository, "number", number, "err", err)
+		return nil, false
+	}
+	return files, true
+}
+
+// previewSettings are a project's preview settings, or nil with previews off.
+func (cp *ControlPlane) previewSettings(ctx context.Context, project string) *state.PreviewSettings {
+	projects, err := cp.store.ListProjects(ctx)
+	if err != nil {
+		cp.log.Warn("list projects", "err", err)
+		return nil
+	}
+	for _, p := range projects {
+		if p.Name == project {
+			return p.Previews
+		}
+	}
+	return nil
+}
+
+// requestMarker is the skip marker in the head commit of a merge or pull
+// request into a project with previews on, or "". Only GitLab delivers the
+// message; other hosts are asked for it.
+func (cp *ControlPlane) requestMarker(ctx context.Context, svc state.Service, c *gitsource.Change, head string) string {
+	if cp.previewSettings(ctx, svc.Project) == nil {
+		return ""
+	}
+	message := c.HeadMessage
+	if message == "" {
+		ctx, cancel := context.WithTimeout(ctx, changesTimeout)
+		defer cancel()
+		var err error
+		if owner, repo, onGitHub := svc.Git.GitHubRepo(); onGitHub {
+			var token string
+			if token, err = cp.gitToken(ctx, svc.ID, *svc.Git); err == nil {
+				message, err = cp.github.CommitMessage(ctx, token, owner, repo, head)
+			}
+		} else if f, path := cp.forge(ctx, svc.ID, *svc.Git); f != nil {
+			message, err = f.CommitMessage(ctx, path, head)
+		}
+		if err != nil {
+			cp.log.Warn("read a pull request's head commit; previewing it", "commit", head, "err", err)
+		}
+	}
+	return pathfilter.SkipMarker(message)
+}
+
+// skipRequest leaves a merge or pull request's preview as it is, or unmade,
+// for a head commit that says to.
+func (cp *ControlPlane) skipRequest(ctx context.Context, svc state.Service, repository string, c *gitsource.Change, head, why string) {
+	p, err := cp.store.PreviewByPR(ctx, svc.Project, repository, c.Number)
+	if err != nil {
+		if !errors.Is(err, state.ErrNotFound) {
+			cp.log.Warn("look up preview", "err", err)
+		}
+		return
+	}
+	services, err := cp.store.ListServices(ctx, p.Project, p.Environment)
+	if err != nil {
+		cp.log.Warn("list a preview's services", "preview", p.Label(), "err", err)
+		return
+	}
+	for _, s := range services {
+		if s.Git != nil && s.Git.Repository == svc.Git.Repository {
+			cp.skipPush(ctx, s, head, c.HeadBranch, c.Title, why)
+		}
+	}
+}
+
+// previewFilter is which of a preview's services from the request's
+// repository are not built: see state.PreviewRequest.
+type previewFilter struct {
+	fromBase, keep []string
+	// nothing means a new preview would only copy the base environment.
+	nothing bool
+}
+
+// filterPreview decides what a merge or pull request's preview builds, from
+// the watch paths of the base environment's services.
+func (cp *ControlPlane) filterPreview(ctx context.Context, svc state.Service, repository string, c *gitsource.Change, head string) previewFilter {
+	var out previewFilter
+	settings := cp.previewSettings(ctx, svc.Project)
+	if settings == nil {
+		return out
+	}
+	base, err := cp.store.ListServices(ctx, svc.Project, cmpOr(settings.Base, state.DefaultEnvironment))
+	if err != nil {
+		return out // SyncPreview says what is wrong
+	}
+	base = slices.DeleteFunc(base, func(s state.Service) bool { return s.Git == nil || s.Git.Repository != svc.Git.Repository })
+	if !slices.ContainsFunc(base, func(s state.Service) bool { return len(s.Git.Watch) > 0 }) {
+		return out
+	}
+
+	current := map[string]state.Service{}
+	exists := false
+	if p, err := cp.store.PreviewByPR(ctx, svc.Project, repository, c.Number); err == nil {
+		exists = true
+		services, err := cp.store.ListServices(ctx, p.Project, p.Environment)
+		if err != nil {
+			cp.log.Warn("list a preview's services", "preview", p.Label(), "err", err)
+		}
+		for _, s := range services {
+			current[s.Name] = s
+		}
+	}
+	files, known := cp.requestFiles(ctx, svc, c.Number)
+	for _, b := range base {
+		if len(b.Git.Watch) == 0 {
+			continue
+		}
+		if known && b.Spec.Image != "" && !pathfilter.Matches(b.Git.Watch, files) {
+			out.fromBase = append(out.fromBase, b.Name)
+			continue
+		}
+		// The request touches it: build again only if the commits since its
+		// last build do.
+		if cur, ok := current[b.Name]; ok && runsOwnBuild(cur) {
+			if since, ok := cp.filesSince(ctx, cur, cur.Build.Commit, head); ok && !pathfilter.Matches(b.Git.Watch, since) {
+				out.keep = append(out.keep, b.Name)
+			}
+		}
+	}
+	out.nothing = !exists && len(base) > 0 && len(out.fromBase) == len(base)
+	return out
+}
+
+// runsOwnBuild reports whether a preview service runs an image of its own
+// build, the last one or the one before a build under way, not the base's.
+func runsOwnBuild(s state.Service) bool {
+	if s.Git == nil || s.Build.Commit == "" || s.Spec.Image == "" {
+		return false
+	}
+	return s.Build.Status.Active() ||
+		s.Build.Status == state.BuildSucceeded && s.Spec.Image == workload.BuiltImage(s.WorkloadName(), s.Build.Number, s.Build.Commit)
+}

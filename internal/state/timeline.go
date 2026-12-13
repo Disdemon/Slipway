@@ -25,6 +25,7 @@ const (
 	EventCron     = "cron"     // a cron run that failed, timed out or was missed
 	EventAI       = "ai"       // an AI plan that ran
 	EventAction   = "action"   // another change someone made, from the audit log
+	EventSkip     = "skip"     // a push that did not build a service
 )
 
 // TimelineEvent is one thing that happened in a project.
@@ -156,7 +157,7 @@ func (s *PostgresStore) Timeline(ctx context.Context, f TimelineFilter) ([]Timel
 		f.Before = time.Now().Add(time.Minute)
 	}
 	sources := []func(context.Context, TimelineFilter) ([]TimelineEvent, error){
-		s.timelineDeploys, s.timelineChanges, s.timelineAlerts, s.timelineBackups, s.timelineCron,
+		s.timelineDeploys, s.timelineChanges, s.timelineAlerts, s.timelineBackups, s.timelineCron, s.timelineSkips,
 	}
 	if f.NodeID == "" {
 		sources = append(sources, s.timelineAI, s.timelineAudit)

@@ -53,6 +53,7 @@ later record supersedes an earlier one instead.
 | [045](0045-sso-and-passkeys.md) | Single sign-on and passkeys | Accepted |
 | [046](0046-website.md) | The website, the demo recording and the five-minute measurement | Accepted |
 | [047](0047-look.md) | Slipway's look: harbour teal, in dark and light | Accepted |
+| [050](0050-watch-paths.md) | Watch paths and skip markers | Accepted |
 
 ## Template
 

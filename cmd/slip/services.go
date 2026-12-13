@@ -59,6 +59,8 @@ Flags:
 	dockerfile := fs.String("dockerfile", "", "path of the Dockerfile in the build context, with --git (default Dockerfile)")
 	buildContext := fs.String("context", "", "directory of the repository to build in, with --git (default the root)")
 	builder := fs.String("builder", "", "how to build, with --git: auto (the Dockerfile if there is one, else Railpack), dockerfile or railpack (default auto)")
+	var watch stringList
+	fs.Var(&watch, "watch", "with --git, build on a push only when it changes this path of the repository, a glob such as api/**; !GLOB ignores one (repeatable)")
 	tokenStdin := fs.Bool("git-token-stdin", false, "read a token for the repository from standard input: for private repositories and commit statuses")
 	var ports, env, volumes, domains stringList
 	fs.Var(&domains, "domain", "serve the service at a domain over HTTPS, HOST or HOST:CONTAINER_PORT; the port defaults to 80 (repeatable)")
@@ -76,8 +78,8 @@ Flags:
 		fs.Usage()
 		return errors.New("run needs --name, and either --image or --git")
 	}
-	if *gitRepo == "" && (*branch != "" || *dockerfile != "" || *buildContext != "" || *builder != "" || *tokenStdin) {
-		return errors.New("--branch, --dockerfile, --context, --builder and --git-token-stdin go with --git")
+	if *gitRepo == "" && (*branch != "" || *dockerfile != "" || *buildContext != "" || *builder != "" || *tokenStdin || len(watch) > 0) {
+		return errors.New("--branch, --dockerfile, --context, --builder, --watch and --git-token-stdin go with --git")
 	}
 
 	spec := workload.Spec{Name: *name, Image: *image, Command: fs.Args(), CPUMillis: int64(*cpus * 1000)}
@@ -133,7 +135,7 @@ Flags:
 		GitToken   *string    `json:"git_token,omitempty"`
 	}{Spec: spec, PinnedNode: *node}
 	if *gitRepo != "" {
-		body.Git = &gitSource{Repository: *gitRepo, Branch: *branch, Dockerfile: *dockerfile, Context: *buildContext, Builder: *builder}
+		body.Git = &gitSource{Repository: *gitRepo, Branch: *branch, Dockerfile: *dockerfile, Context: *buildContext, Builder: *builder, Watch: watch}
 		if *tokenStdin {
 			token, err := readToken()
 			if err != nil {

@@ -78,6 +78,7 @@ Commands:
   ai policies [add|rm]                 Say what the AI may do without approval
   mcp                                  Serve MCP on stdio for an AI agent (claude mcp add slipway -- slip mcp)
   webhook [--project P] <name>         Show how to build on every git push
+  watch-paths <name> [GLOB...]         Show or set the paths a push must change to build a service
   github [repos]                       Show the GitHub App, or the repositories it reaches
   git [connect|repos|disconnect]       Connect GitLab, Gitea, Forgejo or Bitbucket
   db create [--engine E] <name>        Make a Postgres, MySQL, MariaDB, MongoDB or Redis database
@@ -211,6 +212,33 @@ Flags:
     	project the service belongs to (default "default")
   -v value
     	mount a named volume, NAME:/path[:ro] (repeatable)
+  -watch value
+    	with --git, build on a push only when it changes this path of the repository, a glob such as api/**; !GLOB ignores one (repeatable)
+```
+
+## slip watch-paths
+
+```text
+Usage: slip watch-paths [--project P] [--environment E] NAME [GLOB...]
+       slip watch-paths [--project P] [--environment E] --clear NAME
+
+With no GLOB, shows the paths a service built from git watches. With some,
+replaces them: a push then builds the service only when it changes a
+matching file. Paths are relative to the repository's root; * stays within a
+directory, ** crosses them, and !GLOB ignores what it matches. Quote them so
+the shell leaves them alone:
+
+  slip watch-paths api 'services/api/**' 'go.mod' '!**/*.md'
+
+Nothing is built until the next push.
+
+Flags:
+  -clear
+    	watch everything: build on every push
+  -environment string
+    	environment of the project the service is in (default production)
+  -project string
+    	project the service belongs to (default "default")
 ```
 
 ## slip scale

@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"net/http"
+	"reflect"
 	"testing"
 )
 
@@ -85,8 +86,9 @@ func TestParseGitLab(t *testing.T) {
 		"project":{"git_http_url":"https://gitlab.example.com/acme/sub/web.git","path_with_namespace":"acme/sub/web"},
 		"commits":[{"id":"da1560886d4f094c3e6c9ef40349f7d38b5d27d7","message":"Fix the header\n\nlonger"}]}`)
 	want := Push{Repository: "https://gitlab.example.com/acme/sub/web.git", Ref: "refs/heads/main",
-		After: "da1560886d4f094c3e6c9ef40349f7d38b5d27d7", Title: "Fix the header"}
-	if len(push.Pushes) != 1 || push.Pushes[0] != want {
+		Before: "95790bf891e76fee5e1747ab589903a6a1f80f22", After: "da1560886d4f094c3e6c9ef40349f7d38b5d27d7",
+		Title: "Fix the header", Message: "Fix the header\n\nlonger"}
+	if len(push.Pushes) != 1 || !reflect.DeepEqual(push.Pushes[0], want) {
 		t.Fatalf("push %+v", push)
 	}
 	del := parse(t, GitLab, header("X-Gitlab-Event", "Push Hook"), `{"ref":"refs/heads/old","after":"0000000000000000000000000000000000000000",

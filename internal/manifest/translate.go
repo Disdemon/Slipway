@@ -42,7 +42,7 @@ func Translate(f *File, src compose.Source, uploads map[string]string) ([]compos
 		switch {
 		case s.Git != nil:
 			p.Git = &state.GitSource{Repository: s.Git.Repository, Branch: s.Git.Branch, Context: s.Git.Context,
-				Dockerfile: s.Dockerfile, Builder: s.Builder}
+				Dockerfile: s.Dockerfile, Builder: s.Builder, Watch: slices.Clone(s.Watch)}
 		case s.Build != "" && src.Repository != "":
 			folder, _ := Folder(s.Build)
 			ctx := path.Join(src.Dir, folder)
@@ -50,7 +50,7 @@ func Translate(f *File, src compose.Source, uploads map[string]string) ([]compos
 				ctx = ""
 			}
 			p.Git = &state.GitSource{Repository: src.Repository, Branch: src.Branch, Context: ctx,
-				Dockerfile: s.Dockerfile, Builder: s.Builder}
+				Dockerfile: s.Dockerfile, Builder: s.Builder, Watch: slices.Clone(s.Watch)}
 		case s.Build != "" && uploads[name] != "":
 			p.Git = &state.GitSource{Repository: state.UploadRepository, Dockerfile: s.Dockerfile, Builder: s.Builder}
 			p.Upload = uploads[name]

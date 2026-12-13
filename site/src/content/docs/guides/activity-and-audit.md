@@ -11,6 +11,7 @@ Slipway keeps two records. The **Activity** timeline answers "what changed befor
 Each project's **Activity** tab is its timeline, newest first, for every member who can see the project.
 
 - **Changes:** deploys and rollbacks, settings changes, scaling, restores, AI plans and cron job edits.
+- **Skips:** pushes that did not build a service, with why: its [watch paths](/guides/deploying/#watch-paths) or a skip marker.
 - **Breakages:** alerts, with how long they fired, failed backups and drills, and failed, timed-out or missed cron runs.
 - Each change says what changed by name, never a value: "image 1.27 → 1.28", "set variable DATABASE_URL", "replicas 2 → 3".
 - Admins also see who made each change and from where.

@@ -38,6 +38,11 @@ func (c *commentRecorder) serve(t *testing.T) *httptest.Server {
 			w.WriteHeader(http.StatusCreated)
 			return
 		}
+		// The head commit's message, read for a skip marker.
+		if r.Method == http.MethodGet && strings.Contains(r.URL.Path, "/commits/") {
+			fmt.Fprint(w, `{"commit":{"message":"Add a cart"}}`)
+			return
+		}
 		var in map[string]string
 		_ = json.NewDecoder(r.Body).Decode(&in)
 		c.mu.Lock()
