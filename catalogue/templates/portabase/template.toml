@@ -1,0 +1,24 @@
+title = "Portabase"
+description = "Self-hosted database backup & monitoring platform"
+category = "Other"
+website = "https://portabase.io/docs"
+tags = ["backup", "database", "monitoring", "open-source"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running.\nOptional settings it reads, which you can add on the Variables tab: SMTP_FROM, SMTP_HOST, SMTP_PASSWORD, SMTP_PORT, SMTP_USER."
+
+[[inputs]]
+  key = "postgres_user"
+  label = "POSTGRES_USER"
+  hint = "Optional: leave it empty if you do not use it."
+  kind = "text"
+  default = ""
+  optional = true
+
+[generate]
+  [generate.portabase]
+    PROJECT_SECRET = "alnum:64"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

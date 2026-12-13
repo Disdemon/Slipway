@@ -1,0 +1,20 @@
+# Joomla With Mariadb: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.joomla-with-mariadb]
+    image = "joomla:6.2.0"
+    domains = ["{{domain}}"]
+    volumes = ["joomla-with-mariadb-data:/var/www/html"]
+    [services.joomla-with-mariadb.env]
+      JOOMLA_DB_HOST = "${{joomla-with-mariadb-mariadb.SLIPWAY_PRIVATE_HOST}}"
+      JOOMLA_DB_NAME = "joomla-db"
+      JOOMLA_DB_PASSWORD = "${{joomla-with-mariadb-mariadb.MARIADB_PASSWORD}}"
+      JOOMLA_DB_USER = "joomla"
+
+[databases]
+  [databases.joomla-with-mariadb-mariadb]
+    engine = "mariadb"
+    version = "11"
+    [databases.joomla-with-mariadb-mariadb.env]
+      MARIADB_DATABASE = "joomla-db"
+      MARIADB_USER = "joomla"

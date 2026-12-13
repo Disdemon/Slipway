@@ -69,6 +69,9 @@ type Config struct {
 	GitHTTP *http.Client
 	// S3HTTP reaches backup storage; nil means a client with a timeout.
 	S3HTTP *http.Client
+	// CatalogueHTTP fetches community template catalogues; nil means a
+	// client with a timeout.
+	CatalogueHTTP *http.Client
 	// AIHTTP reaches the AI provider; nil means the SDK's default client.
 	AIHTTP *http.Client
 	// AlertHTTP sends alerts; nil means a client with a timeout that does
@@ -124,12 +127,16 @@ type ControlPlane struct {
 	githubWeb string
 	// gitHTTP reaches git hosts' APIs; forgeAPI, if set, replaces the API
 	// address of every git host but GitHub, for tests.
-	gitHTTP   *http.Client
-	forgeAPI  string
-	gh        githubApp
-	s3HTTP    *http.Client
-	aiHTTP    *http.Client
-	alertHTTP *http.Client
+	gitHTTP  *http.Client
+	forgeAPI string
+	gh       githubApp
+	s3HTTP   *http.Client
+	aiHTTP   *http.Client
+	// catalogueHTTP fetches community catalogues; catalogues are the
+	// templates they gave, by catalogue.
+	catalogueHTTP *http.Client
+	catalogues    catalogueCache
+	alertHTTP     *http.Client
 	// smtpRoots, when set, are the CAs SMTP servers' certificates must
 	// chain to, for tests; nil is the system's.
 	smtpRoots *x509.CertPool
@@ -199,6 +206,7 @@ func New(cfg Config, store state.Store) (*ControlPlane, error) {
 		gitHTTP:       cfg.GitHTTP,
 		forgeAPI:      cfg.ForgeAPI,
 		s3HTTP:        cfg.S3HTTP,
+		catalogueHTTP: cmp.Or(cfg.CatalogueHTTP, &http.Client{Timeout: CatalogueTimeout, CheckRedirect: httpsRedirectsOnly}),
 		aiHTTP:        cfg.AIHTTP,
 		alertHTTP:     cfg.AlertHTTP,
 		githubWeb:     cfg.GitHubWeb,

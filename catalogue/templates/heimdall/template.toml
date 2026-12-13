@@ -1,0 +1,12 @@
+title = "Heimdall"
+description = "Heimdall is a dashboard for managing and organizing your server applications."
+category = "Productivity"
+website = "https://github.com/linuxserver/Heimdall"
+tags = ["dashboard", "server", "applications", "interface"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

@@ -1,0 +1,16 @@
+title = "Metamcp"
+description = "MCP Aggregator, Orchestrator, Middleware, Gateway in one app"
+category = "MCP"
+website = "https://github.com/metatool-ai/metamcp"
+tags = ["mcp", "ai", "sse", "aggregator", "orchestrator", "middleware"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.metamcp]
+    BETTER_AUTH_SECRET = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

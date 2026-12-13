@@ -1,0 +1,18 @@
+# Docuseal With Postgres: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.docuseal-with-postgres]
+    image = "docuseal/docuseal:3.3.6"
+    domains = ["{{domain}}:3000"]
+    volumes = ["docuseal-with-postgres-data:/data"]
+    [services.docuseal-with-postgres.env]
+      DATABASE_URL = "postgresql://postgres:${{docuseal-with-postgres-db.POSTGRES_PASSWORD}}@${{docuseal-with-postgres-db.SLIPWAY_PRIVATE_HOST}}:5432/docuseal"
+      HOST = "https://{{domain}}"
+
+[databases]
+  [databases.docuseal-with-postgres-db]
+    engine = "postgres"
+    version = "18-alpine"
+    [databases.docuseal-with-postgres-db.env]
+      POSTGRES_DB = "docuseal"
+      POSTGRES_USER = "postgres"

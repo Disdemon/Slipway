@@ -1,0 +1,11 @@
+# Pairdrop: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.pairdrop]
+    image = "lscr.io/linuxserver/pairdrop:1.11.2"
+    domains = ["{{domain}}:3000"]
+    [services.pairdrop.env]
+      DEBUG_MODE = "false"
+      PGID = "1000"
+      PUID = "1000"
+      TZ = "Europe/Madrid"

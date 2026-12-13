@@ -1,0 +1,20 @@
+title = "9router"
+description = "Free AI coding gateway. Routes Claude Code, Codex, Cursor, Cline, Copilot requests to 40+ LLM providers with auto-fallback and token savings."
+category = "AI"
+website = "https://github.com/decolua/9router"
+tags = ["ai", "gateway", "routing", "coding", "llm", "providers"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+show = ["9router.INITIAL_PASSWORD"]
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.9router]
+    API_KEY_SECRET = "alnum:32"
+    INITIAL_PASSWORD = "alnum:32"
+    JWT_SECRET = "alnum:64"
+    MACHINE_ID_SALT = "hex:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

@@ -1,0 +1,16 @@
+# Checkmate: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.checkmate]
+    image = "ghcr.io/bluewave-labs/checkmate-backend-mono-multiarch:v3.9.2"
+    domains = ["{{domain}}:52345"]
+    secrets = ["JWT_SECRET"]
+    [services.checkmate.env]
+      CLIENT_HOST = "https://{{domain}}"
+      DB_CONNECTION_STRING = "mongodb://${{checkmate-mongodb.SLIPWAY_PRIVATE_HOST}}:27017/uptime_db"
+      UPTIME_APP_API_BASE_URL = "https://{{domain}}/api/v1"
+      UPTIME_APP_CLIENT_HOST = "https://{{domain}}"
+  [services.checkmate-mongodb]
+    image = "ghcr.io/bluewave-labs/checkmate-mongo:v3.9.2"
+    command = ["mongod", "--quiet", "--bind_ip_all"]
+    volumes = ["checkmate-mongodb-mongo:/data/db"]

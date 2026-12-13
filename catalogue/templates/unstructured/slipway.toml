@@ -1,0 +1,7 @@
+# Unstructured: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.unstructured]
+    image = "downloads.unstructured.io/unstructured-io/unstructured-api:0.1.16"
+    domains = ["{{domain}}:8000"]
+    secrets = ["UNSTRUCTURED_API_KEY"]

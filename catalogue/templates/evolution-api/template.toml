@@ -1,0 +1,16 @@
+title = "Evolution Api"
+description = "Multi-platform messaging (whatsapp and more) integration API"
+category = "Backend"
+website = "https://doc.evolution-api.com/v2/en/get-started/introduction"
+tags = ["evolution-api", "evo-api", "evolution", "whatsapp", "api", "postgres", "redis"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.evolution-api]
+    AUTHENTICATION_API_KEY = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

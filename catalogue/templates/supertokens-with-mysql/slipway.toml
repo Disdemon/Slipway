@@ -1,0 +1,19 @@
+# Supertokens With Mysql: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.supertokens-with-mysql]
+    image = "registry.supertokens.io/supertokens/supertokens-mysql:10.1.4"
+    domains = ["{{domain}}:3567"]
+    [services.supertokens-with-mysql.env]
+      API_KEYS = ""
+      MYSQL_CONNECTION_URI = "mysql://mysql:${{supertokens-with-mysql-mysql.MYSQL_PASSWORD}}@${{supertokens-with-mysql-mysql.SLIPWAY_PRIVATE_HOST}}:3306/supertokens"
+      MYSQL_PASSWORD = "${{supertokens-with-mysql-mysql.MYSQL_PASSWORD}}"
+      MYSQL_USER = "mysql"
+
+[databases]
+  [databases.supertokens-with-mysql-mysql]
+    engine = "mysql"
+    version = "26.10.0"
+    [databases.supertokens-with-mysql-mysql.env]
+      MYSQL_DATABASE = "supertokens"
+      MYSQL_USER = "mysql"

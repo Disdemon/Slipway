@@ -1,0 +1,20 @@
+# Wordpress With Mysql: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.wordpress-with-mysql]
+    image = "wordpress:7.1.4"
+    domains = ["{{domain}}"]
+    volumes = ["wordpress-with-mysql-files:/var/www/html"]
+    [services.wordpress-with-mysql.env]
+      WORDPRESS_DB_HOST = "${{wordpress-with-mysql-mysql.SLIPWAY_PRIVATE_HOST}}"
+      WORDPRESS_DB_NAME = "wordpress"
+      WORDPRESS_DB_PASSWORD = "${{wordpress-with-mysql-mysql.MYSQL_PASSWORD}}"
+      WORDPRESS_DB_USER = "wordpress"
+
+[databases]
+  [databases.wordpress-with-mysql-mysql]
+    engine = "mysql"
+    version = "8"
+    [databases.wordpress-with-mysql-mysql.env]
+      MYSQL_DATABASE = "wordpress"
+      MYSQL_USER = "wordpress"

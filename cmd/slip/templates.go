@@ -11,7 +11,8 @@ import (
 	"text/tabwriter"
 )
 
-// Templates. See docs/adr/0021-templates.md.
+// Templates. See docs/adr/0021-templates.md, and for community templates,
+// named catalogue/template, docs/adr/0038-community-templates.md.
 
 type templateInput struct {
 	Key      string `json:"key"`
@@ -32,18 +33,69 @@ type templateView struct {
 	Services    []string        `json:"services"`
 	Databases   []string        `json:"databases"`
 	Images      []string        `json:"images"`
+	Volumes     []string        `json:"volumes"`
+	Ports       []string        `json:"ports"`
 	File        string          `json:"file"`
+	Tier        string          `json:"tier"`
+	Catalogue   string          `json:"catalogue"`
+	Source      string          `json:"source"`
 }
 
-const templatesUsage = `Usage: slip templates [ls]
-       slip templates show <template>
-       slip templates deploy [--project P] [--environment E] [--name N] --domain D [--set KEY=VALUE]... <template>
+// ref is how slip names the template: catalogue/name for a community one.
+func (t templateView) ref() string {
+	if t.Catalogue != "" {
+		return t.Catalogue + "/" + t.Name
+	}
+	return t.Name
+}
 
-Templates deploy a maintained app, with its databases, in one step: each is
-a slipway.toml tested by CI every week. --domain is where the app answers;
---set gives a template's other inputs, which slip templates show lists.
-Passwords and keys it generates for you are printed once, when it is
-deployed: keep them.
+// templatePath is the API path of a template slip names name or
+// catalogue/name, with its query.
+func templatePath(prefix, ref string) string {
+	catalogue, name, ok := strings.Cut(ref, "/")
+	if !ok {
+		return prefix + "/templates/" + url.PathEscape(ref)
+	}
+	return prefix + "/templates/" + url.PathEscape(name) + "?catalogue=" + url.QueryEscape(catalogue)
+}
+
+// printUntested says what a community template runs.
+func printUntested(w io.Writer, t templateView) {
+	fmt.Fprintf(w, "Untested community template, from the %s catalogue: Slipway has not deployed or checked it.\n", t.Catalogue)
+	if t.Source != "" {
+		fmt.Fprintln(w, t.Source)
+	}
+	fmt.Fprintf(w, "  Images:  %s\n", strings.Join(t.Images, ", "))
+	fmt.Fprintf(w, "  Volumes: %s\n", cmpOr(strings.Join(t.Volumes, ", "), "none"))
+	fmt.Fprintf(w, "  Domains route to: %s\n", cmpOr(strings.Join(t.Ports, ", "), "none"))
+}
+
+func cmpOr(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
+}
+
+const templatesUsage = `Usage: slip templates [ls] [--verified|--community]
+       slip templates show <template>
+       slip templates deploy [--project P] [--environment E] [--name N] --domain D [--set KEY=VALUE]... [--untested] <template>
+       slip templates catalogues [ls]
+       slip templates catalogues add [--title T] [--token TOKEN] <name> <https://.../index.json>
+       slip templates catalogues on|off|rm|refresh <name>
+
+Templates deploy an app, with its databases, in one step. Verified ones are
+built in, and each is a slipway.toml tested by CI every week. Community
+ones, named catalogue/template, come from template catalogues Slipway
+fetches every hour, and are not tested: slip templates show lists what one
+runs, and deploying one takes --untested.
+
+--domain is where the app answers; --set gives a template's other inputs,
+which slip templates show lists. Passwords and keys it generates for you
+are printed once, when it is deployed: keep them.
+
+Catalogues are managed by admins: Slipway's own can be turned off; others
+are added by URL, with a bearer token for a private one.
 `
 
 func templatesCommand(c *client, args []string, stdout, stderr io.Writer) error {
@@ -53,14 +105,20 @@ func templatesCommand(c *client, args []string, stdout, stderr io.Writer) error 
 	}
 	switch sub {
 	case "ls":
-		return listTemplates(c, stdout)
+		return listTemplates(c, args, stdout, stderr)
+	case "catalogues", "catalogue":
+		return cataloguesCommand(c, args, stdout, stderr)
 	case "show":
 		if len(args) != 1 {
 			return errors.New("usage: slip templates show <template>")
 		}
 		var t templateView
-		if err := c.do(http.MethodGet, "/api/v1/templates/"+url.PathEscape(args[0]), nil, &t); err != nil {
+		if err := c.do(http.MethodGet, templatePath("/api/v1", args[0]), nil, &t); err != nil {
 			return err
+		}
+		if t.Tier == "community" {
+			printUntested(stdout, t)
+			fmt.Fprintln(stdout)
 		}
 		fmt.Fprintf(stdout, "%s: %s\n%s\n\nServices: %s\n", t.Title, t.Description, t.Website, strings.Join(t.Services, ", "))
 		if len(t.Databases) > 0 {
@@ -94,7 +152,14 @@ func templatesCommand(c *client, args []string, stdout, stderr io.Writer) error 
 	}
 }
 
-func listTemplates(c *client, stdout io.Writer) error {
+func listTemplates(c *client, args []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("templates ls", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	verified := fs.Bool("verified", false, "list only the verified templates")
+	community := fs.Bool("community", false, "list only the community templates")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
 	var resp struct {
 		Templates []templateView `json:"templates"`
 	}
@@ -102,9 +167,21 @@ func listTemplates(c *client, stdout io.Writer) error {
 		return err
 	}
 	tw := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "TEMPLATE\tCATEGORY\tDESCRIPTION")
+	fmt.Fprintln(tw, "TEMPLATE\tTIER\tCATEGORY\tDESCRIPTION")
 	for _, t := range resp.Templates {
-		fmt.Fprintf(tw, "%s\t%s\t%s\n", t.Name, t.Category, t.Description)
+		isCommunity := t.Tier == "community"
+		if (*verified && isCommunity) || (*community && !isCommunity) {
+			continue
+		}
+		tier := "verified"
+		if isCommunity {
+			tier = "untested"
+		}
+		desc := t.Description
+		if len(desc) > 80 {
+			desc = desc[:77] + "..."
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", t.ref(), tier, t.Category, desc)
 	}
 	if err := tw.Flush(); err != nil {
 		return err
@@ -139,6 +216,7 @@ func deployTemplate(c *client, args []string, stdout, stderr io.Writer) error {
 	domain := fs.String("domain", "", "the domain the app answers at")
 	inputs := setFlags{}
 	fs.Var(inputs, "set", "another input, KEY=VALUE; repeat for each")
+	untested := fs.Bool("untested", false, "deploy a community template, which Slipway has not tested")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -147,6 +225,16 @@ func deployTemplate(c *client, args []string, stdout, stderr io.Writer) error {
 	}
 	if *domain != "" {
 		inputs["domain"] = *domain
+	}
+	if strings.Contains(fs.Arg(0), "/") {
+		var t templateView
+		if err := c.do(http.MethodGet, templatePath("/api/v1", fs.Arg(0)), nil, &t); err != nil {
+			return err
+		}
+		printUntested(stderr, t)
+		if !*untested {
+			return errors.New("look at what it runs (slip templates show " + fs.Arg(0) + "), then deploy it with --untested")
+		}
 	}
 	ref := scope.ref(fs.Arg(0))
 	body := map[string]any{"inputs": map[string]string(inputs)}
@@ -165,7 +253,7 @@ func deployTemplate(c *client, args []string, stdout, stderr io.Writer) error {
 			Value   string `json:"value"`
 		} `json:"credentials"`
 	}
-	if err := c.do(http.MethodPost, projectPath(ref.project)+"/templates/"+url.PathEscape(fs.Arg(0)), body, &out); err != nil {
+	if err := c.do(http.MethodPost, templatePath(projectPath(ref.project), fs.Arg(0)), body, &out); err != nil {
 		return err
 	}
 	printStack(stdout, out.Stack, true)
@@ -177,6 +265,113 @@ func deployTemplate(c *client, args []string, stdout, stderr io.Writer) error {
 	}
 	if out.Notes != "" {
 		fmt.Fprintf(stdout, "\n%s\n", out.Notes)
+	}
+	return nil
+}
+
+type catalogueView struct {
+	ID        string   `json:"id"`
+	Title     string   `json:"title"`
+	URL       string   `json:"url"`
+	TokenSet  bool     `json:"token_set"`
+	Enabled   bool     `json:"enabled"`
+	Builtin   bool     `json:"builtin"`
+	FetchedAt string   `json:"fetched_at"`
+	Error     string   `json:"error"`
+	Templates int      `json:"templates"`
+	Skipped   []string `json:"skipped"`
+}
+
+func cataloguesCommand(c *client, args []string, stdout, stderr io.Writer) error {
+	sub := "ls"
+	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+		sub, args = args[0], args[1:]
+	}
+	path := func(id string) string { return "/api/v1/template-catalogues/" + url.PathEscape(id) }
+	one := func() (string, error) {
+		if len(args) != 1 {
+			return "", fmt.Errorf("usage: slip templates catalogues %s <name>", sub)
+		}
+		return args[0], nil
+	}
+	var resp struct {
+		Catalogues []catalogueView `json:"catalogues"`
+	}
+	switch sub {
+	case "ls":
+		if err := c.do(http.MethodGet, "/api/v1/template-catalogues", nil, &resp); err != nil {
+			return err
+		}
+	case "add":
+		fs := flag.NewFlagSet("templates catalogues add", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		title := fs.String("title", "", "its title (default: its name)")
+		token := fs.String("token", "", "a bearer token, for a private catalogue")
+		if err := fs.Parse(args); err != nil {
+			return err
+		}
+		if fs.NArg() != 2 {
+			return errors.New("usage: slip templates catalogues add [--title T] [--token TOKEN] <name> <https://.../index.json>")
+		}
+		var v catalogueView
+		body := map[string]any{"id": fs.Arg(0), "title": cmpOr(*title, fs.Arg(0)), "url": fs.Arg(1), "token": *token}
+		if err := c.do(http.MethodPost, "/api/v1/template-catalogues", body, &v); err != nil {
+			return err
+		}
+		resp.Catalogues = []catalogueView{v}
+	case "on", "off":
+		id, err := one()
+		if err != nil {
+			return err
+		}
+		var v catalogueView
+		if err := c.do(http.MethodPut, path(id), map[string]any{"enabled": sub == "on"}, &v); err != nil {
+			return err
+		}
+		resp.Catalogues = []catalogueView{v}
+	case "rm":
+		id, err := one()
+		if err != nil {
+			return err
+		}
+		if err := c.do(http.MethodDelete, path(id), nil, nil); err != nil {
+			return err
+		}
+		fmt.Fprintf(stdout, "Removed catalogue %s; apps deployed from its templates stay.\n", id)
+		return nil
+	case "refresh":
+		q := ""
+		if len(args) == 1 {
+			q = "?id=" + url.QueryEscape(args[0])
+		} else if len(args) > 1 {
+			return errors.New("usage: slip templates catalogues refresh [<name>]")
+		}
+		if err := c.do(http.MethodPost, "/api/v1/template-catalogues/refresh"+q, nil, &resp); err != nil {
+			return err
+		}
+	default:
+		fmt.Fprint(stderr, templatesUsage)
+		return fmt.Errorf("unknown catalogues command %q", sub)
+	}
+	tw := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(tw, "NAME\tSTATE\tTEMPLATES\tFETCHED\tURL")
+	for _, v := range resp.Catalogues {
+		state := "on"
+		if !v.Enabled {
+			state = "off"
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%d\t%s\t%s\n", v.ID, state, v.Templates, cmpOr(v.FetchedAt, "never"), v.URL)
+	}
+	if err := tw.Flush(); err != nil {
+		return err
+	}
+	for _, v := range resp.Catalogues {
+		if v.Enabled && v.Error != "" {
+			fmt.Fprintf(stderr, "%s: last fetch failed: %s\n", v.ID, v.Error)
+		}
+		if len(v.Skipped) > 0 {
+			fmt.Fprintf(stderr, "%s: %d templates left out, which the dashboard lists\n", v.ID, len(v.Skipped))
+		}
 	}
 	return nil
 }

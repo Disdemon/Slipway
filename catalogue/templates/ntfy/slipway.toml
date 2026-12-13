@@ -1,0 +1,31 @@
+# Ntfy: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.ntfy]
+    image = "binwiederhier/ntfy:v2.38.0"
+    command = ["serve"]
+    domains = ["{{domain}}"]
+    volumes = ["ntfy-cache:/var/cache/ntfy", "ntfy-db:/var/lib/ntfy/"]
+    [services.ntfy.env]
+      NTFY_ATTACHMENT_EXPIRY_DURATION = "24h"
+      NTFY_ATTACHMENT_FILE_SIZE_LIMIT = "10M"
+      NTFY_ATTACHMENT_TOTAL_SIZE_LIMIT = "1G"
+      NTFY_AUTH_DEFAULT_ACCESS = "read-write"
+      NTFY_AUTH_FILE = "/var/lib/ntfy/auth.db"
+      NTFY_BASE_URL = "https://{{domain}}"
+      NTFY_BEHIND_PROXY = "true"
+      NTFY_CACHE_DURATION = "24h"
+      NTFY_CACHE_FILE = "/var/cache/ntfy/cache.db"
+      NTFY_ENABLE_LOGIN = "true"
+      NTFY_ENABLE_SIGNUP = "true"
+      NTFY_KEEPALIVE_INTERVAL = "5m"
+      NTFY_MANAGER_INTERVAL = "5m"
+      NTFY_SMTP_SENDER_ADDR = "smtp.your-domain.de"
+      NTFY_SMTP_SENDER_FROM = "no-reply@de"
+      NTFY_SMTP_SENDER_PASS = "password"
+      NTFY_SMTP_SENDER_USER = "no-reply@de"
+      NTFY_UPSTREAM_BASE_URL = "https://ntfy.sh"
+      NTFY_VISITOR_ATTACHMENT_DAILY_BANDWIDTH_LIMIT = "1G"
+      NTFY_VISITOR_MESSAGE_DAILY_LIMIT = "100"
+      NTFY_WEB_PUSH_FILE = "/var/cache/ntfy/webpush.db"
+      TZ = "UTC"

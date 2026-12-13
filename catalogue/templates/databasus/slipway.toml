@@ -1,0 +1,7 @@
+# Databasus: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.databasus]
+    image = "databasus/databasus:v3.70.1"
+    domains = ["{{domain}}:4005"]
+    volumes = ["databasus-data:/databasus-data"]

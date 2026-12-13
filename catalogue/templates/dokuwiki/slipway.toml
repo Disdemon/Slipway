@@ -1,0 +1,11 @@
+# Dokuwiki: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.dokuwiki]
+    image = "lscr.io/linuxserver/dokuwiki:version-2026-07-14c"
+    domains = ["{{domain}}"]
+    volumes = ["dokuwiki-config:/config"]
+    [services.dokuwiki.env]
+      PGID = "1000"
+      PUID = "1000"
+      TZ = "Europe/Madrid"

@@ -1,0 +1,16 @@
+title = "Fider"
+description = "Fider is a feedback platform for collecting and managing user feedback."
+category = "Productivity"
+website = "https://fider.io"
+tags = ["feedback", "user-feedback"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running.\nOptional settings it reads, which you can add on the Variables tab: EMAIL_AWSSES_ACCESS_KEY_ID, EMAIL_AWSSES_REGION, EMAIL_AWSSES_SECRET_ACCESS_KEY, EMAIL_MAILGUN_API, EMAIL_MAILGUN_DOMAIN, EMAIL_MAILGUN_REGION, EMAIL_SMTP_ENABLE_STARTTLS, EMAIL_SMTP_PASSWORD."
+
+[generate]
+  [generate.fider]
+    JWT_SECRET = "alnum:64"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

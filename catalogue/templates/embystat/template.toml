@@ -1,0 +1,12 @@
+title = "Embystat"
+description = "EmbyStat is a web analytics tool, designed to provide insight into website traffic and user behavior."
+category = "Analytics"
+website = "https://github.com/mregni/EmbyStat"
+tags = ["analytics", "insights", "statistics", "web", "traffic"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

@@ -1,0 +1,7 @@
+# Flipt: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.flipt]
+    image = "docker.flipt.io/flipt/flipt:v1.62.0"
+    domains = ["{{domain}}:8080"]
+    volumes = ["flipt-data:/var/opt/flipt"]

@@ -1,0 +1,9 @@
+# Triliumnext: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.triliumnext]
+    image = "ghcr.io/triliumnext/trilium:v0.107.0"
+    domains = ["{{domain}}:8080"]
+    volumes = ["triliumnext-data:/home/node/trilium-data"]
+    [services.triliumnext.env]
+      TZ = "Europe/Berlin"

@@ -1,0 +1,13 @@
+# Rivet Engine: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.rivet-engine]
+    image = "rivetdev/engine:3.1.1"
+    domains = ["{{domain}}:6420"]
+    volumes = ["rivet-engine-rivet-log:/var/lib/rivet/log", "rivet-engine-rivet-objects:/var/lib/rivet/objects"]
+    secrets = ["RIVET__AUTH__ADMIN_TOKEN"]
+    [services.rivet-engine.env]
+      RIVET__OBJECT_STORAGE__PRIMARY__FILE_SYSTEM__PATH = "/var/lib/rivet/objects"
+      RIVET__STORAGE__AUTO_PROVISION_PARTITIONS = "1"
+      RIVET__STORAGE__BALANCING__ENABLED = "false"
+      RIVET__STORAGE__LOG_DIRECTORY = "/var/lib/rivet/log"

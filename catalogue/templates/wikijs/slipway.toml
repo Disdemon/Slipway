@@ -1,0 +1,22 @@
+# Wikijs: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.wikijs]
+    image = "ghcr.io/requarks/wiki:3"
+    domains = ["{{domain}}:3000"]
+    secrets = ["ADMIN_PASS"]
+    [services.wikijs.env]
+      ADMIN_EMAIL = "admin@example.com"
+      DB_HOST = "${{wikijs-postgres.SLIPWAY_PRIVATE_HOST}}"
+      DB_NAME = "wiki-db"
+      DB_PASS = "${{wikijs-postgres.POSTGRES_PASSWORD}}"
+      DB_PORT = "5432"
+      DB_USER = "postgres"
+
+[databases]
+  [databases.wikijs-postgres]
+    engine = "postgres"
+    version = "18-alpine"
+    [databases.wikijs-postgres.env]
+      POSTGRES_DB = "wiki-db"
+      POSTGRES_USER = "postgres"

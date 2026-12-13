@@ -1,0 +1,16 @@
+# Keycloak: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.keycloak]
+    image = "quay.io/keycloak/keycloak:26.8"
+    command = ["start"]
+    domains = ["{{domain}}:8080"]
+    volumes = ["keycloak-data:/opt/keycloak/data"]
+    secrets = ["KC_BOOTSTRAP_ADMIN_PASSWORD"]
+    [services.keycloak.env]
+      KC_BOOTSTRAP_ADMIN_USERNAME = "admin"
+      KC_HEALTH_ENABLED = "true"
+      KC_HOSTNAME = "https://{{domain}}"
+      KC_HTTP_ENABLED = "true"
+      KC_PROXY_HEADERS = "xforwarded"
+      TZ = "UTC"

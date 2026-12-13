@@ -1,0 +1,14 @@
+# Unleash Without Database: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.unleash-without-database]
+    image = "unleashorg/unleash-server:8.3.1"
+    command = ["node", "index.js"]
+    domains = ["{{domain}}:4242"]
+    secrets = ["UNLEASH_DEFAULT_ADMIN_PASSWORD"]
+    [services.unleash-without-database.env]
+      DATABASE_SSL = "false"
+      INIT_CLIENT_API_TOKENS = "default:development.unleash-insecure-api-token"
+      INIT_FRONTEND_API_TOKENS = "default:default:development.unleash-insecure-frontend-api-token"
+      LOG_LEVEL = "warn"
+      UNLEASH_URL = "https://{{domain}}"

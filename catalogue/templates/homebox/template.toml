@@ -1,0 +1,12 @@
+title = "Homebox"
+description = "Homebox is the inventory and organization system built for the Home User."
+category = "Productivity"
+website = "https://github.com/sysadminsmedia/homebox"
+tags = ["inventory", "home", "organize"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running.\nOptional settings it reads, which you can add on the Variables tab: HBOX_MAILER_FROM, HBOX_MAILER_HOST, HBOX_MAILER_PASSWORD, HBOX_MAILER_USERNAME."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

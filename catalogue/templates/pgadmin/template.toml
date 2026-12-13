@@ -1,0 +1,28 @@
+title = "Pgadmin"
+description = "pgAdmin is a web-based database management tool for administering your PostgreSQL databases through a user-friendly interface."
+category = "Database"
+website = "https://www.pgadmin.org/docs/pgadmin4/latest/container_deployment.html"
+tags = ["database-management"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[[inputs]]
+  key = "pgadmin_default_email"
+  label = "PGADMIN_DEFAULT_EMAIL"
+  hint = "Required by the app."
+  kind = "email"
+  default = ""
+  optional = false
+
+[[inputs]]
+  key = "pgadmin_default_password"
+  label = "PGADMIN_DEFAULT_PASSWORD"
+  hint = "Required by the app."
+  kind = "text"
+  default = ""
+  optional = false
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

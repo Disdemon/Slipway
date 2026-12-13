@@ -1,0 +1,23 @@
+# Tolgee: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.tolgee]
+    image = "tolgee/tolgee:v3.243.1"
+    domains = ["{{domain}}:8080"]
+    volumes = ["tolgee-data:/data"]
+    secrets = ["TOLGEE_AUTHENTICATION_INITIAL_PASSWORD", "TOLGEE_AUTHENTICATION_JWT_SECRET"]
+    [services.tolgee.env]
+      SPRING_DATASOURCE_PASSWORD = "${{tolgee-postgresql.POSTGRES_PASSWORD}}"
+      SPRING_DATASOURCE_URL = "jdbc:postgresql://${{tolgee-postgresql.SLIPWAY_PRIVATE_HOST}}:5432/tolgee"
+      SPRING_DATASOURCE_USERNAME = "postgresql"
+      TOLGEE_AUTHENTICATION_ENABLED = "true"
+      TOLGEE_AUTHENTICATION_INITIAL_USERNAME = "admin"
+      TOLGEE_POSTGRES_AUTOSTART_ENABLED = "false"
+
+[databases]
+  [databases.tolgee-postgresql]
+    engine = "postgres"
+    version = "16-alpine"
+    [databases.tolgee-postgresql.env]
+      POSTGRES_DB = "tolgee"
+      POSTGRES_USER = "postgresql"

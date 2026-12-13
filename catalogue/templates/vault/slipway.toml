@@ -1,0 +1,12 @@
+# Vault: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.vault]
+    image = "hashicorp/vault:2.2.2"
+    command = ["server"]
+    domains = ["{{domain}}:8200"]
+    volumes = ["vault-data:/vault/file"]
+    [services.vault.env]
+      VAULT_ADDR = "http://127.0.0.1:8200"
+      VAULT_API_ADDR = "https://{{domain}}"
+      VAULT_LOCAL_CONFIG = "{\"ui\":true,\"disable_mlock\":true,\"storage\":{\"file\":{\"path\":\"/vault/file\"}},\"listener\":{\"tcp\":{\"address\":\"0.0.0.0:8200\",\"tls_disable\":true}}}"

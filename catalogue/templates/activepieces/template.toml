@@ -1,0 +1,18 @@
+title = "Activepieces"
+description = "Open source no-code business automation."
+category = "Automation"
+website = "https://www.activepieces.com/docs/getting-started/introduction"
+tags = ["workflow", "automation", "no-code", "open-source"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.activepieces]
+    AP_API_KEY = "alnum:64"
+    AP_ENCRYPTION_KEY = "alnum:32"
+    AP_JWT_SECRET = "alnum:64"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

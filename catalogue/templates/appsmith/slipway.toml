@@ -1,0 +1,11 @@
+# Appsmith: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.appsmith]
+    image = "index.docker.io/appsmith/appsmith-ce:v2.7.0"
+    domains = ["{{domain}}"]
+    volumes = ["appsmith-stacks-data:/appsmith-stacks"]
+    [services.appsmith.env]
+      APPSMITH_DISABLE_INTERCOM = "true"
+      APPSMITH_DISABLE_TELEMETRY = "false"
+      APPSMITH_MAIL_ENABLED = "false"

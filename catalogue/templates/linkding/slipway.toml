@@ -1,0 +1,10 @@
+# Linkding: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.linkding]
+    image = "sissbruecker/linkding:1.47.0"
+    domains = ["{{domain}}:9090"]
+    volumes = ["linkding-data:/etc/linkding/data"]
+    secrets = ["LD_SUPERUSER_PASSWORD"]
+    [services.linkding.env]
+      LD_SUPERUSER_NAME = "linkding"

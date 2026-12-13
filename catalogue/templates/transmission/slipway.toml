@@ -1,0 +1,12 @@
+# Transmission: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.transmission]
+    image = "lscr.io/linuxserver/transmission:4.1.4"
+    domains = ["{{domain}}:9091"]
+    volumes = ["transmission-config:/config", "transmission-downloads:/downloads", "transmission-watch:/watch"]
+    secrets = ["PASS"]
+    [services.transmission.env]
+      PGID = "1000"
+      PUID = "1000"
+      USER = "admin"

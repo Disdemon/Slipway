@@ -1,0 +1,9 @@
+# Readeck: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.readeck]
+    image = "codeberg.org/readeck/readeck:0.23.5"
+    domains = ["{{domain}}:8000"]
+    volumes = ["readeck-data:/readeck"]
+    [services.readeck.env]
+      READECK_USE_X_FORWARDED = "true"

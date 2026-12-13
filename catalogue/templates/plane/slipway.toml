@@ -1,0 +1,68 @@
+# Plane: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.plane]
+    image = "makeplane/plane-proxy:v1.3.0"
+    domains = ["{{domain}}"]
+    volumes = ["plane-config:/config", "plane-data:/data"]
+    [services.plane.env]
+      APP_DOMAIN = "https://{{domain}}"
+      BUCKET_NAME = "uploads"
+      FILE_SIZE_LIMIT = "5242880"
+      SITE_ADDRESS = ":80"
+  [services.plane-admin]
+    image = "makeplane/plane-admin:v1.3.0"
+  [services.plane-api]
+    image = "makeplane/plane-backend:v1.3.0"
+    command = ["./bin/docker-entrypoint-api.sh"]
+    volumes = ["plane-api-logs-api:/code/plane/logs"]
+  [services.plane-beat-worker]
+    image = "makeplane/plane-backend:v1.3.0"
+    command = ["./bin/docker-entrypoint-beat.sh"]
+    volumes = ["plane-beat-worker-data:/code/plane/logs"]
+  [services.plane-live]
+    image = "makeplane/plane-live:v1.3.0"
+  [services.plane-migrator]
+    image = "makeplane/plane-backend:v1.3.0"
+    command = ["./bin/docker-entrypoint-migrator.sh"]
+    volumes = ["plane-migrator-logs-migrator:/code/plane/logs"]
+  [services.plane-minio]
+    image = "pgsty/silo:RELEASE.2026-10-15T00-00-00Z"
+    command = ["server", "/export", "--console-address", ":9090"]
+    volumes = ["plane-minio-uploads:/export"]
+    secrets = ["MINIO_ROOT_PASSWORD"]
+    [services.plane-minio.env]
+      MINIO_ROOT_USER = "minio"
+  [services.plane-mq]
+    image = "rabbitmq:3.13.6-management-alpine"
+    volumes = ["plane-mq-rabbitmq-data:/var/lib/rabbitmq"]
+    secrets = ["RABBITMQ_DEFAULT_PASS"]
+    [services.plane-mq.env]
+      RABBITMQ_DEFAULT_USER = "rabbitmq"
+      RABBITMQ_DEFAULT_VHOST = "plane"
+      RABBITMQ_HOST = "plane-mq"
+      RABBITMQ_PORT = "5672"
+      RABBITMQ_VHOST = "plane"
+  [services.plane-redis]
+    image = "valkey/valkey:7.2.11-alpine"
+    volumes = ["plane-redis-redisdata:/data"]
+  [services.plane-space]
+    image = "makeplane/plane-space:v1.3.0"
+  [services.plane-web]
+    image = "makeplane/plane-frontend:v1.3.0"
+  [services.plane-worker]
+    image = "makeplane/plane-backend:v1.3.0"
+    command = ["./bin/docker-entrypoint-worker.sh"]
+    volumes = ["plane-worker-logs-worker:/code/plane/logs"]
+
+[databases]
+  [databases.plane-db]
+    engine = "postgres"
+    version = "15.7-alpine"
+    [databases.plane-db.env]
+      PGDATA = "/var/lib/postgresql/data"
+      PGDATABASE = "plane"
+      PGHOST = "plane-db"
+      POSTGRES_DB = "plane"
+      POSTGRES_PORT = "5432"
+      POSTGRES_USER = "postgres"

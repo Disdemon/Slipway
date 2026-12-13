@@ -1,0 +1,12 @@
+title = "Appsmith"
+description = "A low-code application platform for building internal tools."
+category = "Productivity"
+website = "https://appsmith.com"
+tags = ["lowcode", "nocode", "no", "low", "platform"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running.\nOptional settings it reads, which you can add on the Variables tab: APPSMITH_SENTRY_DSN, APPSMITH_SMART_LOOK_ID."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

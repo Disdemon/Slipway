@@ -1,0 +1,25 @@
+# Notifuse: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.notifuse]
+    image = "notifuse/notifuse:v44.0"
+    domains = ["{{domain}}:8080"]
+    volumes = ["notifuse-data:/app/data"]
+    secrets = ["SECRET_KEY"]
+    [services.notifuse.env]
+      API_ENDPOINT = "https://{{domain}}"
+      DB_HOST = "${{notifuse-postgres.SLIPWAY_PRIVATE_HOST}}"
+      DB_NAME = "notifuse_system"
+      DB_PASSWORD = "${{notifuse-postgres.POSTGRES_PASSWORD}}"
+      DB_PORT = "5432"
+      DB_SSLMODE = "disable"
+      DB_USER = "postgres"
+      ROOT_EMAIL = "{{notifuse_root_email}}"
+
+[databases]
+  [databases.notifuse-postgres]
+    engine = "postgres"
+    version = "18-alpine"
+    [databases.notifuse-postgres.env]
+      POSTGRES_DB = "notifuse_system"
+      POSTGRES_USER = "postgres"

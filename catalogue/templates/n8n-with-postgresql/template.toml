@@ -1,0 +1,16 @@
+title = "N8n With Postgresql"
+description = "n8n is an extendable workflow automation tool."
+category = "Automation"
+website = "https://n8n.io"
+tags = ["n8n", "workflow", "automation", "open", "source", "low", "code"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.n8n-with-postgresql]
+    N8N_RUNNERS_AUTH_TOKEN = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

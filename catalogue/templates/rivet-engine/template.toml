@@ -1,0 +1,16 @@
+title = "Rivet Engine"
+description = "Build and scale stateful workloads with long-lived processes"
+category = "Development"
+website = "https://www.rivet.dev/docs"
+tags = ["stateful", "actors", "realtime", "backend", "serverless", "postgresql"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.rivet-engine]
+    RIVET__AUTH__ADMIN_TOKEN = "base64:24"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

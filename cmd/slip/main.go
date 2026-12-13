@@ -77,7 +77,9 @@ Commands:
   backups [--project P] <name>         List a database's or a service's volume backups
   backups now|restore|download|schedule|storage ...
                                        Back up, restore, schedule volume backups, and set where backups go
-  templates [ls|show]                  List the app templates, or show one
+  templates [ls|show]                  List the app templates, or show one (community ones as catalogue/name)
+  templates catalogues [ls|add|on|off|rm|refresh]
+                                       Manage where community templates come from
   templates deploy --domain D <name>   Deploy an app such as Plausible or Gitea, with its databases
   up [-f slipway.toml] [--prune]       Apply a slipway.toml, uploading the folders it builds
   validate [-f slipway.toml]           Check a slipway.toml without applying it

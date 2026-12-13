@@ -1,0 +1,22 @@
+# Kimai: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.kimai]
+    image = "kimai/kimai2:2.72.0"
+    domains = ["{{domain}}:8001"]
+    volumes = ["kimai-data:/opt/kimai/var/data"]
+    secrets = ["ADMINPASS", "APP_SECRET"]
+    [services.kimai.env]
+      ADMINMAIL = "admin@kimai.local"
+      DATABASE_URL = "mysql://mysql:${{kimai-mysql.MYSQL_PASSWORD}}@${{kimai-mysql.SLIPWAY_PRIVATE_HOST}}/kimai?charset=utf8mb4&serverVersion=8.3.0"
+      MAILER_FROM = "kimai@example.com"
+      MAILER_URL = "null://null"
+      TRUSTED_HOSTS = "{{trusted_hosts}}|localhost|127.0.0.1"
+
+[databases]
+  [databases.kimai-mysql]
+    engine = "mysql"
+    version = "8"
+    [databases.kimai-mysql.env]
+      MYSQL_DATABASE = "kimai"
+      MYSQL_USER = "mysql"

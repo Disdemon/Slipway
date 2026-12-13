@@ -1,0 +1,17 @@
+title = "Hi Events"
+description = "Open-source event management and ticketing platform."
+category = "Productivity"
+website = "https://hi.events/docs"
+tags = ["events", "ticketing", "tickets", "booking", "conferences", "concerts", "event-management", "eventbrite"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running.\nOptional settings it reads, which you can add on the Variables tab: APP_EMAIL_LOGO_LINK_URL, APP_EMAIL_LOGO_URL, MAIL_HOST, MAIL_PASSWORD, MAIL_USERNAME, STRIPE_PUBLIC_KEY, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, VITE_STRIPE_PUBLISHABLE_KEY."
+
+[generate]
+  [generate.hi-events]
+    JWT_SECRET = "base64:24"
+    REALBASE64_APPKEY = "base64:24"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

@@ -1,0 +1,12 @@
+title = "Slash"
+description = "An open source, self-hosted links shortener and sharing platform."
+category = "Productivity"
+website = "https://github.com/yourselfhosted/slash"
+tags = ["links", "shortener", "sharing", "url", "short", "link"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

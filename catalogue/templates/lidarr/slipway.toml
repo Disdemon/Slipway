@@ -1,0 +1,11 @@
+# Lidarr: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.lidarr]
+    image = "lscr.io/linuxserver/lidarr:3.1.0.4875-ls40"
+    domains = ["{{domain}}:8686"]
+    volumes = ["lidarr-config:/config", "lidarr-music:/music", "lidarr-downloads:/downloads"]
+    [services.lidarr.env]
+      PGID = "1000"
+      PUID = "1000"
+      TZ = "America/Toronto"

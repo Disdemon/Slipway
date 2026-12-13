@@ -1,0 +1,16 @@
+# Yamtrack: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.yamtrack]
+    image = "ghcr.io/fuzzygrim/yamtrack:0.26.3"
+    domains = ["{{domain}}:8000"]
+    volumes = ["yamtrack-data:/yamtrack/db"]
+    secrets = ["SECRET"]
+    [services.yamtrack.env]
+      REDIS_URL = "redis://${{yamtrack-redis.SLIPWAY_PRIVATE_HOST}}:6379"
+      REGISTRATION = "true"
+      TZ = "Europe/Berlin"
+      URLS = "https://{{domain}}"
+  [services.yamtrack-redis]
+    image = "redis:8-alpine"
+    volumes = ["yamtrack-redis-redis-data:/data"]

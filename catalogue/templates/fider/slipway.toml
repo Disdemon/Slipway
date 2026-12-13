@@ -1,0 +1,22 @@
+# Fider: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.fider]
+    image = "getfider/fider:v0.40.0"
+    domains = ["{{domain}}:3000"]
+    secrets = ["JWT_SECRET"]
+    [services.fider.env]
+      BASE_URL = "https://{{domain}}"
+      DATABASE_URL = "postgres://postgres:${{fider-database.POSTGRES_PASSWORD}}@${{fider-database.SLIPWAY_PRIVATE_HOST}}:5432/fider?sslmode=disable"
+      EMAIL_NOREPLY = "noreply@example.com"
+      EMAIL_SMTP_HOST = "smtp.mailgun.com"
+      EMAIL_SMTP_PORT = "587"
+      EMAIL_SMTP_USERNAME = "postmaster@mailgun.com"
+
+[databases]
+  [databases.fider-database]
+    engine = "postgres"
+    version = "17"
+    [databases.fider-database.env]
+      POSTGRES_DB = "fider"
+      POSTGRES_USER = "postgres"

@@ -1,0 +1,17 @@
+title = "Infisical"
+description = "Infisical is the open source secret management platform that developers use to centralize their application configuration and secrets like API keys and database credentials."
+category = "Security"
+website = "https://infisical.com/docs/documentation/getting-started/introduction"
+tags = ["security", "environment", "secrets", "infisical", "database", "configuration", "secret", "api", "keys", "auth", "encryption"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running.\nOptional settings it reads, which you can add on the Variables tab: INF_APP_CONNECTION_GITHUB_APP_CLIENT_ID, INF_APP_CONNECTION_GITHUB_APP_CLIENT_SECRET, INF_APP_CONNECTION_GITHUB_APP_ID, INF_APP_CONNECTION_GITHUB_APP_PRIVATE_KEY, INF_APP_CONNECTION_GITHUB_APP_SLUG, SMTP_FROM_ADDRESS, SMTP_FROM_NAME, SMTP_HOST, SMTP_PASSWORD, SMTP_PORT, SMTP_USERNAME."
+
+[generate]
+  [generate.infisical]
+    AUTH_SECRET = "base64:48"
+    ENCRYPTION_KEY = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

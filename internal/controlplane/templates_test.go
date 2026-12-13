@@ -34,11 +34,11 @@ func TestDeployTemplate(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	list, err := cp.Templates()
+	list, err := cp.Templates(ctx)
 	if err != nil || len(list) != 20 {
 		t.Fatalf("%d templates, %v", len(list), err)
 	}
-	if _, err := cp.Template("nope"); !errors.Is(err, ErrNotFound) {
+	if _, err := cp.Template(ctx, "nope", ""); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("template nope: %v", err)
 	}
 	if _, err := cp.DeployTemplate(ctx, "cms", "", "directus", TemplateRequest{Inputs: map[string]string{"domain": "cms.example.com"}}); !errors.Is(err, ErrInvalidArgument) ||

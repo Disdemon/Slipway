@@ -1,0 +1,24 @@
+title = "Notifuse"
+description = "Self-hosted email marketing and automation platform with built-in cookieless web analytics."
+category = "Email"
+website = "https://docs.notifuse.com/self-hosting/installation"
+tags = ["email", "newsletter", "marketing", "automation", "smtp", "analytics", "self-hosted"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running.\nOptional settings it reads, which you can add on the Variables tab: SMTP_EHLO_HOSTNAME, SMTP_FROM_EMAIL, SMTP_FROM_NAME, SMTP_HOST, SMTP_PASSWORD, SMTP_PORT, SMTP_USERNAME."
+
+[[inputs]]
+  key = "notifuse_root_email"
+  label = "NOTIFUSE_ROOT_EMAIL"
+  hint = "Required by the app."
+  kind = "email"
+  default = ""
+  optional = false
+
+[generate]
+  [generate.notifuse]
+    SECRET_KEY = "base64:48"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

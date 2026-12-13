@@ -1,0 +1,22 @@
+# Miniflux: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.miniflux]
+    image = "ghcr.io/miniflux/miniflux:2.3.5"
+    domains = ["{{domain}}:8080"]
+    secrets = ["ADMIN_PASSWORD"]
+    [services.miniflux.env]
+      ADMIN_USERNAME = "admin"
+      BASE_URL = "https://{{domain}}"
+      CREATE_ADMIN = "1"
+      DATABASE_URL = "postgres://postgres:${{miniflux-postgres.POSTGRES_PASSWORD}}@${{miniflux-postgres.SLIPWAY_PRIVATE_HOST}}:5432/miniflux-db?sslmode=disable"
+      PORT = "8080"
+      RUN_MIGRATIONS = "1"
+
+[databases]
+  [databases.miniflux-postgres]
+    engine = "postgres"
+    version = "18-alpine"
+    [databases.miniflux-postgres.env]
+      POSTGRES_DB = "miniflux-db"
+      POSTGRES_USER = "postgres"

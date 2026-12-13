@@ -1,10 +1,19 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { api, type Template, type TemplateDeploy } from '../api'
 import { useResource } from '../live'
 import { navigate, servicePath } from '../router'
-import { Button, Code, CopyButton, ErrorNote, Field, Icon, Input, Modal } from '../ui'
+import { Button, Code, CopyButton, ErrorNote, Field, Icon, Input, Modal, Pill } from '../ui'
 
-// Templates: maintained apps deployed in a step. See ADR-021.
+// Templates: apps deployed in a step. Verified ones are built in and
+// deploy-tested (ADR-021); community ones come from catalogues and are not,
+// which the gallery and the deploy step say (ADR-038).
+
+type Tier = '' | 'verified' | 'community'
+const templateKey = (t: Template) => `${t.catalogue ?? ''}/${t.name}`
+
+function CommunityBadge() {
+  return <Pill tone="warn">Community · untested</Pill>
+}
 
 // monogram is a template's tile: its initials on a colour picked from its
 // name, so the gallery needs no third-party logos.
@@ -26,11 +35,14 @@ export function TemplateGallery({ project, env, onClose, onDeployed }: {
   const { data: templates, error } = useResource(() => api.templates(), [])
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState('')
+  const [tier, setTier] = useState<Tier>('')
   const [picked, setPicked] = useState<Template | null>(null)
-  const categories = useMemo(() => [...new Set((templates ?? []).map((t) => t.category))].sort(), [templates])
+  const inTier = (templates ?? []).filter((t) => !tier || t.tier === tier)
+  const categories = useMemo(() => [...new Set(inTier.map((t) => t.category))].sort(), [inTier])
+  const community = (templates ?? []).filter((t) => t.tier === 'community').length
   const q = query.trim().toLowerCase()
-  const shown = (templates ?? []).filter((t) => (!category || t.category === category) &&
-    (!q || `${t.title} ${t.description} ${t.category}`.toLowerCase().includes(q)))
+  const shown = inTier.filter((t) => (!category || t.category === category) &&
+    (!q || `${t.title} ${t.description} ${t.category} ${(t.tags ?? []).join(' ')}`.toLowerCase().includes(q)))
 
   if (picked) {
     return <DeployTemplate project={project} env={env} template={picked} onBack={() => setPicked(null)} onClose={onClose} onDeployed={onDeployed} />
@@ -38,8 +50,18 @@ export function TemplateGallery({ project, env, onClose, onDeployed }: {
   return (
     <Modal wide title={<span className="flex items-center gap-2.5"><Icon name="box" className="size-5 text-zinc-400" />Deploy a template</span>} onClose={onClose}>
       <div className="space-y-3">
-        <Input autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search apps" />
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex gap-2">
+          <Input autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search apps and tags" className="min-w-0 flex-1" />
+          {community > 0 && (
+            <div className="flex shrink-0 rounded-lg border border-line bg-raised p-0.5 text-xs" role="group" aria-label="Which templates">
+              {([['', 'All'], ['verified', 'Verified'], ['community', 'Community']] as const).map(([v, label]) => (
+                <button key={label} type="button" onClick={() => { setTier(v); setCategory('') }} aria-pressed={tier === v}
+                  className={`rounded-md px-2.5 py-1 ${tier === v ? 'bg-hover text-zinc-100' : 'text-zinc-400 hover:text-zinc-200'}`}>{label}</button>
+              ))}
+            </div>
+          )}
+        </div>
+        <div className="flex max-h-20 flex-wrap gap-1.5 overflow-auto">
           {['', ...categories].map((c) => (
             <button key={c || 'all'} type="button" onClick={() => setCategory(c)}
               className={`rounded-lg border px-2 py-1 text-xs ${c === category ? 'border-zinc-500 bg-hover text-zinc-100' : 'border-line bg-raised text-zinc-400 hover:border-zinc-500'}`}>
@@ -51,24 +73,31 @@ export function TemplateGallery({ project, env, onClose, onDeployed }: {
         {!templates && !error && <div className="py-8 text-center text-sm text-zinc-500">Loading…</div>}
         <div className="grid max-h-[26rem] gap-2 overflow-auto sm:grid-cols-2">
           {shown.map((t) => (
-            <button key={t.name} type="button" onClick={() => setPicked(t)}
+            <button key={templateKey(t)} type="button" onClick={() => setPicked(t)}
               className="flex items-start gap-3 rounded-xl border border-line bg-raised p-3 text-left hover:border-zinc-500">
               <Monogram t={t} />
               <span className="min-w-0">
-                <span className="flex items-baseline gap-2"><span className="text-sm font-medium text-zinc-100">{t.title}</span><span className="text-[11px] text-zinc-500">{t.category}</span></span>
-                <span className="mt-0.5 block text-xs leading-relaxed text-zinc-400">{t.description}</span>
+                <span className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                  <span className="text-sm font-medium text-zinc-100">{t.title}</span>
+                  <span className="text-[11px] text-zinc-500">{t.category}</span>
+                  {t.tier === 'community' && <CommunityBadge />}
+                </span>
+                <span className="mt-0.5 line-clamp-3 block text-xs leading-relaxed text-zinc-400">{t.description}</span>
               </span>
             </button>
           ))}
           {templates && shown.length === 0 && <div className="py-6 text-sm text-zinc-500">No template matches.</div>}
         </div>
-        <p className="text-xs text-zinc-500">Each template is tested by deploying it every week, and kept up to date.</p>
+        <p className="text-xs text-zinc-500">
+          Verified templates are tested by deploying them every week, and kept up to date.
+          {community > 0 && ' Community templates come from template catalogues and have not been tested by Slipway: check what one runs before you deploy it.'}
+        </p>
       </div>
     </Modal>
   )
 }
 
-function DeployTemplate({ project, env, template: t, onBack, onClose, onDeployed }: {
+function DeployTemplate({ project, env, template, onBack, onClose, onDeployed }: {
   project: string
   env: string
   template: Template
@@ -76,6 +105,15 @@ function DeployTemplate({ project, env, template: t, onBack, onClose, onDeployed
   onClose: () => void
   onDeployed: () => void
 }) {
+  // The list leaves a community template's file out: fetch it to show.
+  const [full, setFull] = useState<Template | null>(template.file ? template : null)
+  const [loadError, setLoadError] = useState('')
+  useEffect(() => {
+    if (template.file) return
+    api.template(template.name, template.catalogue).then(setFull, (err) => setLoadError(err instanceof Error ? err.message : String(err)))
+  }, [template])
+  const t = full ?? template
+  const community = t.tier === 'community'
   const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(t.inputs.map((i) => [i.key, i.default ?? ''])))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -87,7 +125,7 @@ function DeployTemplate({ project, env, template: t, onBack, onClose, onDeployed
     setError('')
     try {
       const inputs = Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v !== ''))
-      setDone(await api.deployTemplate(project, env, t.name, { inputs }))
+      setDone(await api.deployTemplate(project, env, t.name, { inputs }, t.catalogue))
       onDeployed()
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
@@ -125,11 +163,32 @@ function DeployTemplate({ project, env, template: t, onBack, onClose, onDeployed
     )
   }
   return (
-    <Modal wide title={<span className="flex items-center gap-3"><Monogram t={t} large />{t.title}</span>} onClose={onClose}>
+    <Modal wide title={<span className="flex items-center gap-3"><Monogram t={t} large />{t.title}{community && <CommunityBadge />}</span>} onClose={onClose}>
       <form onSubmit={submit} className="space-y-4">
         <p className="text-sm text-zinc-400">
           {t.description} <a href={t.website} target="_blank" rel="noreferrer" className="text-zinc-200 underline">Website</a>
         </p>
+        {community && (
+          <div className="space-y-2.5 rounded-xl border border-amber-900/60 bg-amber-950/20 p-3 text-sm">
+            <div className="flex items-start gap-2 text-amber-200">
+              <Icon name="alert" className="mt-0.5 size-4 shrink-0" />
+              <span>
+                <span className="font-medium">Untested community template.</span>{' '}
+                It comes from the <Code>{t.catalogue}</Code> catalogue, and Slipway has not deployed or checked it. Look at what it runs before you deploy it.
+              </span>
+            </div>
+            {t.source && <p className="text-xs text-zinc-400">{t.source}</p>}
+            <dl className="grid grid-cols-[6rem_1fr] gap-x-3 gap-y-1.5 text-xs">
+              <dt className="text-zinc-500">Images</dt>
+              <dd className="flex flex-wrap gap-1.5">{t.images.map((i) => <code key={i} className="rounded bg-canvas px-1.5 py-0.5 font-mono text-zinc-200">{i}</code>)}</dd>
+              <dt className="text-zinc-500">Volumes</dt>
+              <dd className="flex flex-wrap gap-1.5">{(t.volumes ?? []).length ? t.volumes!.map((v) => <code key={v} className="rounded bg-canvas px-1.5 py-0.5 font-mono text-zinc-200">{v}</code>) : <span className="text-zinc-500">None</span>}</dd>
+              <dt className="text-zinc-500">Domains route to</dt>
+              <dd className="flex flex-wrap gap-1.5">{(t.ports ?? []).length ? t.ports!.map((p) => <code key={p} className="rounded bg-canvas px-1.5 py-0.5 font-mono text-zinc-200">{p}</code>) : <span className="text-zinc-500">No domain</span>}</dd>
+            </dl>
+          </div>
+        )}
+        {loadError && <ErrorNote>{loadError}</ErrorNote>}
         <div className="flex flex-wrap gap-1.5 text-xs">
           {t.services.map((s) => <span key={s} className="rounded-lg border border-line bg-raised px-2 py-1 font-mono text-zinc-300"><Icon name="box" className="mr-1 inline size-3" />{s}</span>)}
           {(t.databases ?? []).map((s) => <span key={s} className="rounded-lg border border-line bg-raised px-2 py-1 font-mono text-zinc-300"><Icon name="database" className="mr-1 inline size-3" />{s}</span>)}
@@ -141,14 +200,16 @@ function DeployTemplate({ project, env, template: t, onBack, onClose, onDeployed
               onChange={(e) => setValues({ ...values, [i.key]: i.kind === 'domain' ? e.target.value.toLowerCase() : e.target.value })} />
           </Field>
         ))}
-        <details className="text-xs text-zinc-500">
+        <details className="text-xs text-zinc-500" open={community || undefined}>
           <summary className="cursor-pointer">Its slipway.toml</summary>
-          <pre className="mt-2 max-h-64 overflow-auto rounded-xl border border-line bg-canvas p-3 font-mono text-zinc-300">{t.file}</pre>
+          <pre className="mt-2 max-h-64 overflow-auto rounded-xl border border-line bg-canvas p-3 font-mono text-zinc-300">{t.file || 'Loading…'}</pre>
         </details>
         {error && <ErrorNote>{error}</ErrorNote>}
         <div className="flex items-center justify-between gap-2 pt-1">
           <Button variant="ghost" onClick={onBack}><Icon name="chevron" className="rotate-90" /> All templates</Button>
-          <Button variant="accent" type="submit" busy={busy}><Icon name="rocket" /> Deploy into {env}</Button>
+          <Button variant="accent" type="submit" busy={busy} disabled={community && !full}>
+            <Icon name="rocket" /> {community ? `Deploy untested template into ${env}` : `Deploy into ${env}`}
+          </Button>
         </div>
       </form>
     </Modal>

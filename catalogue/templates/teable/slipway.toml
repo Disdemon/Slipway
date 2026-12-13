@@ -1,0 +1,32 @@
+# Teable: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.teable]
+    image = "ghcr.io/teableio/teable:release.2026-11-13T02-21-01Z.3890"
+    domains = ["{{domain}}:3000"]
+    volumes = ["teable-data:/app/.assets"]
+    secrets = ["SECRET_KEY"]
+    [services.teable.env]
+      BACKEND_CACHE_PROVIDER = "redis"
+      BACKEND_CACHE_REDIS_URI = "redis://default:${{teable-cache.REDIS_PASSWORD}}@teable-cache:6379/0"
+      NEXT_ENV_IMAGES_ALL_REMOTE = "true"
+      PORT = "3000"
+      POSTGRES_PASSWORD = "${{teable-db.POSTGRES_PASSWORD}}"
+      PRISMA_DATABASE_URL = "postgresql://postgres:${{teable-db.POSTGRES_PASSWORD}}@teable-db:5432/teable"
+      PUBLIC_ORIGIN = "https://{{domain}}"
+      REDIS_PASSWORD = "${{teable-cache.REDIS_PASSWORD}}"
+
+[databases]
+  [databases.teable-cache]
+    engine = "redis"
+    version = "7.2.4"
+    [databases.teable-cache.env]
+      REDIS_DB = "0"
+      REDIS_PORT = "6379"
+  [databases.teable-db]
+    engine = "postgres"
+    version = "15.4"
+    [databases.teable-db.env]
+      POSTGRES_DB = "teable"
+      POSTGRES_PORT = "5432"
+      POSTGRES_USER = "postgres"

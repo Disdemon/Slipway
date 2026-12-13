@@ -1,0 +1,17 @@
+title = "Flowise"
+description = "Flowise is an open source low-code tool for developers to build customized LLM orchestration flows & AI agents."
+category = "AI"
+website = "https://docs.flowiseai.com/"
+tags = ["lowcode", "nocode", "ai", "llm", "openai", "anthropic", "machine-learning", "rag", "agents", "chatbot", "api", "team"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+show = ["flowise.FLOWISE_PASSWORD"]
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.flowise]
+    FLOWISE_PASSWORD = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

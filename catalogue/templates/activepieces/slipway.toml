@@ -1,0 +1,37 @@
+# Activepieces: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.activepieces]
+    image = "ghcr.io/activepieces/activepieces:0.93.0"
+    domains = ["{{domain}}"]
+    secrets = ["AP_API_KEY", "AP_ENCRYPTION_KEY", "AP_JWT_SECRET"]
+    [services.activepieces.env]
+      AP_ENGINE_EXECUTABLE_PATH = "dist/packages/engine/main.js"
+      AP_ENVIRONMENT = "prod"
+      AP_EXECUTION_MODE = "UNSANDBOXED"
+      AP_FLOW_TIMEOUT_SECONDS = "600"
+      AP_FRONTEND_URL = "https://{{domain}}"
+      AP_POSTGRES_DATABASE = "activepieces"
+      AP_POSTGRES_HOST = "${{activepieces-postgres.SLIPWAY_PRIVATE_HOST}}"
+      AP_POSTGRES_PASSWORD = "${{activepieces-postgres.POSTGRES_PASSWORD}}"
+      AP_POSTGRES_PORT = "5432"
+      AP_POSTGRES_USERNAME = "postgres"
+      AP_REDIS_HOST = "${{activepieces-redis.SLIPWAY_PRIVATE_HOST}}"
+      AP_REDIS_PORT = "6379"
+      AP_SIGN_UP_ENABLED = "true"
+      AP_TELEMETRY_ENABLED = "false"
+      AP_TEMPLATES_SOURCE_URL = "https://cloud.activepieces.com/api/v1/flow-templates"
+      AP_TRIGGER_DEFAULT_POLL_INTERVAL = "5"
+      AP_WEBHOOK_TIMEOUT_SECONDS = "30"
+  [services.activepieces-redis]
+    image = "redis:7-alpine"
+    volumes = ["activepieces-redis-data:/data"]
+
+[databases]
+  [databases.activepieces-postgres]
+    engine = "postgres"
+    version = "18-alpine"
+    [databases.activepieces-postgres.env]
+      POSTGRES_DB = "activepieces"
+      POSTGRES_PORT = "5432"
+      POSTGRES_USER = "postgres"

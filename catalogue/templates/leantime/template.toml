@@ -1,0 +1,17 @@
+title = "Leantime"
+description = "Leantime is a goals focused project management system for non-project managers."
+category = "Productivity"
+website = "https://leantime.io"
+tags = ["project-management", "productivity", "php", "mysql", "laravel", "open-source"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+show = ["leantime.LEAN_SESSION_PASSWORD"]
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.leantime]
+    LEAN_SESSION_PASSWORD = "alnum:64"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

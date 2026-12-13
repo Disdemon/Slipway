@@ -1,0 +1,7 @@
+# Cloudbeaver: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.cloudbeaver]
+    image = "dbeaver/cloudbeaver:26"
+    domains = ["{{domain}}:8978"]
+    volumes = ["cloudbeaver-data:/opt/cloudbeaver/workspace"]

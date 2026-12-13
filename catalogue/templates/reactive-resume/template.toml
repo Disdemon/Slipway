@@ -1,0 +1,17 @@
+title = "Reactive Resume"
+description = "A one-of-a-kind resume builder that keeps your privacy in mind."
+category = "Productivity"
+website = "https://docs.rxresu.me/self-hosting/docker"
+tags = ["reactive-resume", "resume-builder", "open-source", "2fa"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.reactive-resume]
+    AUTH_SECRET = "alnum:64"
+    ENCRYPTION_SECRET = "alnum:64"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

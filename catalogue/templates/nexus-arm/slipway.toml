@@ -1,0 +1,10 @@
+# Nexus Arm: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.nexus-arm]
+    image = "sonatypecommunity/nexus3:3.77.2"
+    domains = ["{{domain}}:8081"]
+    volumes = ["nexus-arm-data:/nexus-data"]
+    [services.nexus-arm.env]
+      INSTALL4J_ADD_VM_PARAMS = "-Xms2703m -Xmx2703m -XX:MaxDirectMemorySize=2703m -Djava.util.prefs.userRoot=/nexus-data/javaprefs"
+      NEXUS_SECURITY_RANDOMPASSWORD = "false"

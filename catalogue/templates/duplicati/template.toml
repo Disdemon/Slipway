@@ -1,0 +1,18 @@
+title = "Duplicati"
+description = "Duplicati is a backup solution, allowing you to make scheduled backups with encryption."
+category = "Storage"
+website = "https://duplicati.readthedocs.io"
+tags = ["backup", "encryption"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+show = ["duplicati.DUPLICATI__WEBSERVICE_PASSWORD"]
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.duplicati]
+    DUPLICATI__WEBSERVICE_PASSWORD = "alnum:32"
+    SETTINGS_ENCRYPTION_KEY = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

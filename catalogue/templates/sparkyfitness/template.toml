@@ -1,0 +1,18 @@
+title = "Sparkyfitness"
+description = "SparkyFitness is a comprehensive fitness tracking and management application designed to help users monitor their nutrition, exercise, and body measurements. It provides tools for daily progress tracking, goal setting, and insightful reports to support a healthy lifestyle."
+category = "Health"
+website = "https://codewithcj.github.io/SparkyFitness/"
+tags = ["sparkyfitness", "fitness", "health", "nutrition", "exercise", "body-measurements"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running.\nOptional settings it reads, which you can add on the Variables tab: SPARKY_FITNESS_EMAIL_PASS, SPARKY_FITNESS_EMAIL_USER."
+
+[generate]
+  [generate.sparkyfitness-server]
+    BETTER_AUTH_SECRET = "alnum:64"
+    SPARKY_FITNESS_API_ENCRYPTION_KEY = "alnum:64"
+    SPARKY_FITNESS_APP_DB_PASSWORD = "alnum:64"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

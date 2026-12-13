@@ -1,0 +1,13 @@
+# Phpmyadmin: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.phpmyadmin]
+    image = "lscr.io/linuxserver/phpmyadmin:5.2.3"
+    domains = ["{{domain}}"]
+    volumes = ["phpmyadmin-config:/config"]
+    [services.phpmyadmin.env]
+      PGID = "1000"
+      PMA_ABSOLUTE_URI = "https://{{domain}}"
+      PMA_ARBITRARY = "1"
+      PUID = "1000"
+      TZ = "Europe/Madrid"

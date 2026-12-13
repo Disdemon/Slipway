@@ -1,0 +1,14 @@
+# Mealie: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.mealie]
+    image = "ghcr.io/mealie-recipes/mealie:v3.31.0"
+    domains = ["{{domain}}:9000"]
+    volumes = ["mealie-data:/app/data"]
+    [services.mealie.env]
+      ALLOW_SIGNUP = "true"
+      MAX_WORKERS = "1"
+      PGID = "1000"
+      PUID = "1000"
+      TZ = "Europe/Berlin"
+      WEB_CONCURRENCY = "1"

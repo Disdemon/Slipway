@@ -1,0 +1,20 @@
+# Classicpress With Mysql: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.classicpress-with-mysql]
+    image = "classicpress/classicpress:2.7.4-php8.5-apache"
+    domains = ["{{domain}}"]
+    volumes = ["classicpress-with-mysql-files:/var/www/html"]
+    [services.classicpress-with-mysql.env]
+      CLASSICPRESS_DB_HOST = "${{classicpress-with-mysql-mysql.SLIPWAY_PRIVATE_HOST}}"
+      CLASSICPRESS_DB_NAME = "classicpress"
+      CLASSICPRESS_DB_PASSWORD = "${{classicpress-with-mysql-mysql.MYSQL_PASSWORD}}"
+      CLASSICPRESS_DB_USER = "classicpress"
+
+[databases]
+  [databases.classicpress-with-mysql-mysql]
+    engine = "mysql"
+    version = "8"
+    [databases.classicpress-with-mysql-mysql.env]
+      MYSQL_DATABASE = "classicpress"
+      MYSQL_USER = "classicpress"

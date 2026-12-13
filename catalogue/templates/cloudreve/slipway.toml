@@ -1,0 +1,27 @@
+# Cloudreve: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.cloudreve]
+    image = "cloudreve/cloudreve:4.19.1"
+    domains = ["{{domain}}:5212"]
+    volumes = ["cloudreve-data:/cloudreve/data"]
+    [services.cloudreve.env]
+      "CR_CONF_Database.Host" = "${{cloudreve-postgres.SLIPWAY_PRIVATE_HOST}}"
+      "CR_CONF_Database.Name" = "cloudreve-db"
+      "CR_CONF_Database.Password" = "${{cloudreve-postgres.POSTGRES_PASSWORD}}"
+      "CR_CONF_Database.Port" = "5432"
+      "CR_CONF_Database.Type" = "postgres"
+      "CR_CONF_Database.User" = "postgres"
+      "CR_CONF_Redis.Password" = "${{cloudreve-redis.REDIS_PASSWORD}}"
+      "CR_CONF_Redis.Server" = "${{cloudreve-redis.SLIPWAY_PRIVATE_HOST}}:6379"
+
+[databases]
+  [databases.cloudreve-postgres]
+    engine = "postgres"
+    version = "18-alpine"
+    [databases.cloudreve-postgres.env]
+      POSTGRES_DB = "cloudreve-db"
+      POSTGRES_USER = "postgres"
+  [databases.cloudreve-redis]
+    engine = "redis"
+    version = "7-alpine"

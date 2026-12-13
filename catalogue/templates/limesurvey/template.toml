@@ -1,0 +1,17 @@
+title = "Limesurvey"
+description = "Simple, quick and anonymous online survey tool that's bursting with juicy insights."
+category = "Productivity"
+website = "https://www.limesurvey.org/manual/"
+tags = ["online-survey", "forms", "no-code", "open-source"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+show = ["limesurvey.LIMESURVEY_ADMIN_PASSWORD"]
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running.\nOptional settings it reads, which you can add on the Variables tab: LIMESURVEY_FROM_EMAIL, LIMESURVEY_SMTP_HOST, LIMESURVEY_SMTP_PASSWORD, LIMESURVEY_SMTP_SSL, LIMESURVEY_SMTP_USER."
+
+[generate]
+  [generate.limesurvey]
+    LIMESURVEY_ADMIN_PASSWORD = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

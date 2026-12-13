@@ -1,0 +1,24 @@
+title = "Shlink"
+description = "The definitive self-hosted URL shortener"
+category = "Productivity"
+website = "https://shlink.io/"
+tags = ["links", "shortener", "sharing", "url", "short", "link"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[[inputs]]
+  key = "shlink_web_domain"
+  label = "Domain for shlink-web"
+  hint = "Another domain pointed at your servers."
+  kind = "domain"
+  default = ""
+  optional = false
+
+[generate]
+  [generate.shlink]
+    INITIAL_API_KEY = "base64:24"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

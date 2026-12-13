@@ -1,0 +1,12 @@
+title = "Audiobookshelf"
+description = "Self-hosted audiobook, ebook, and podcast server"
+category = "Media"
+website = "https://www.audiobookshelf.org/"
+tags = ["audiobooks", "ebooks", "podcasts", "server", "self-hosted"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

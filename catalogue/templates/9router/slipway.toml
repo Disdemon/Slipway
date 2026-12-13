@@ -1,0 +1,10 @@
+# 9router: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.9router]
+    image = "decolua/9router:0.5.116"
+    domains = ["{{domain}}:20128"]
+    volumes = ["9router-9router:/app/data"]
+    secrets = ["API_KEY_SECRET", "INITIAL_PASSWORD", "JWT_SECRET", "MACHINE_ID_SALT"]
+    [services.9router.env]
+      DATA_DIR = "/app/data"

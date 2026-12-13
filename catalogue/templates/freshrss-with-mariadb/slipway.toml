@@ -1,0 +1,20 @@
+# Freshrss With Mariadb: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.freshrss-with-mariadb]
+    image = "freshrss/freshrss:1.30.4"
+    domains = ["{{domain}}"]
+    volumes = ["freshrss-with-mariadb-data:/var/www/FreshRSS/data", "freshrss-with-mariadb-extensions:/var/www/FreshRSS/extensions"]
+    [services.freshrss-with-mariadb.env]
+      CRON_MIN = "1,31"
+      MARIADB_DB = "freshrss"
+      MARIADB_PASSWORD = "${{freshrss-with-mariadb-db.MARIADB_PASSWORD}}"
+      MARIADB_USER = "mariadb"
+
+[databases]
+  [databases.freshrss-with-mariadb-db]
+    engine = "mariadb"
+    version = "11"
+    [databases.freshrss-with-mariadb-db.env]
+      MARIADB_DATABASE = "freshrss"
+      MARIADB_USER = "mariadb"

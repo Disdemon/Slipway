@@ -1,0 +1,13 @@
+# Code Server: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.code-server]
+    image = "lscr.io/linuxserver/code-server:4.145.2"
+    domains = ["{{domain}}:8443"]
+    volumes = ["code-server-config:/config"]
+    secrets = ["PASSWORD", "SUDO_PASSWORD"]
+    [services.code-server.env]
+      DEFAULT_WORKSPACE = "/config/workspace"
+      PGID = "1000"
+      PUID = "1000"
+      TZ = "Europe/Madrid"

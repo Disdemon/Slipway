@@ -1,0 +1,17 @@
+# Uptime Kuma With Mariadb: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.uptime-kuma-with-mariadb]
+    image = "louislam/uptime-kuma:2"
+    domains = ["{{domain}}:3001"]
+    volumes = ["uptime-kuma-with-mariadb-data:/app/data"]
+    [services.uptime-kuma-with-mariadb.env]
+      TZ = "Etc/UTC"
+
+[databases]
+  [databases.uptime-kuma-with-mariadb-mariadb]
+    engine = "mariadb"
+    version = "11"
+    [databases.uptime-kuma-with-mariadb-mariadb.env]
+      MARIADB_DATABASE = "uptime-kuma-db"
+      MARIADB_USER = "mariadb"

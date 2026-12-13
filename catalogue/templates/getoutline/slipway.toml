@@ -1,0 +1,33 @@
+# Getoutline: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.getoutline]
+    image = "docker.getoutline.com/outlinewiki/outline:1.13.0"
+    domains = ["{{domain}}:3000"]
+    volumes = ["getoutline-storage-data:/var/lib/outline/data"]
+    secrets = ["SECRET_KEY", "UTILS_SECRET"]
+    [services.getoutline.env]
+      AWS_S3_ACL = "private"
+      AWS_S3_FORCE_PATH_STYLE = "true"
+      DATABASE_URL = "postgres://postgres:${{getoutline-postgres.POSTGRES_PASSWORD}}@${{getoutline-postgres.SLIPWAY_PRIVATE_HOST}}:5432/outline"
+      FILE_STORAGE = "local"
+      FILE_STORAGE_IMPORT_MAX_SIZE = "100"
+      FILE_STORAGE_LOCAL_ROOT_DIR = "/var/lib/outline/data"
+      FILE_STORAGE_UPLOAD_MAX_SIZE = "2000"
+      FORCE_HTTPS = "true"
+      NODE_ENV = "production"
+      PGSSLMODE = "disable"
+      PORT = "3000"
+      REDIS_URL = "redis://:${{getoutline-redis.REDIS_PASSWORD}}@${{getoutline-redis.SLIPWAY_PRIVATE_HOST}}:6379"
+      URL = "https://{{domain}}"
+
+[databases]
+  [databases.getoutline-postgres]
+    engine = "postgres"
+    version = "16-alpine"
+    [databases.getoutline-postgres.env]
+      POSTGRES_DB = "outline"
+      POSTGRES_USER = "postgres"
+  [databases.getoutline-redis]
+    engine = "redis"
+    version = "8.10.3-alpine"

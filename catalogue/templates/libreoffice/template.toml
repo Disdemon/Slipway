@@ -1,0 +1,12 @@
+title = "Libreoffice"
+description = "LibreOffice is a free and powerful office suite."
+category = "Productivity"
+website = "https://docs.linuxserver.io/images/docker-libreoffice/"
+tags = ["office", "document", "spreadsheet", "presentation", "open-source"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

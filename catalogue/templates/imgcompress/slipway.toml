@@ -1,0 +1,9 @@
+# Imgcompress: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.imgcompress]
+    image = "karimz1/imgcompress:1.0.0"
+    domains = ["{{domain}}:5000"]
+    [services.imgcompress.env]
+      DISABLE_LOGO = "false"
+      DISABLE_STORAGE_MANAGEMENT = "false"

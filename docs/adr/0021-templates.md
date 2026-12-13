@@ -95,7 +95,8 @@ inputs.
 
 - **A separate catalogue repository fetched at runtime.** Updates without a
   release, but what a server deploys would no longer be what was tested
-  with its version, and it needs the network.
+  with its version, and it needs the network. ADR-038 adds this for
+  untested *community* templates, beside these verified ones.
 - **Deploy all 20 on every pull request.** The strongest guarantee, but a
   long, image-heavy job on every change; changed templates plus a weekly
   run catch the same breakage a little later.

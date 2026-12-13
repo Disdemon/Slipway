@@ -1,0 +1,17 @@
+title = "Gotenberg"
+description = "Gotenberg is a Docker-powered stateless API for PDF files."
+category = "Devtools"
+website = "https://gotenberg.dev/docs/getting-started/introduction"
+tags = ["api", "backend", "pdf", "tool"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+show = ["gotenberg.GOTENBERG_API_BASIC_AUTH_PASSWORD"]
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.gotenberg]
+    GOTENBERG_API_BASIC_AUTH_PASSWORD = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

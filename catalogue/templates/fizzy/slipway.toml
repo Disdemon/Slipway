@@ -1,0 +1,14 @@
+# Fizzy: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.fizzy]
+    image = "ghcr.io/basecamp/fizzy:main"
+    domains = ["{{domain}}"]
+    volumes = ["fizzy-data:/rails/db", "fizzy-storage:/rails/storage"]
+    secrets = ["RAILS_MASTER_KEY", "SECRET_KEY_BASE"]
+    [services.fizzy.env]
+      DATABASE_ADAPTER = "sqlite"
+      RAILS_ENV = "production"
+      RAILS_LOG_TO_STDOUT = "true"
+      RAILS_SERVE_STATIC_FILES = "true"
+      SOLID_QUEUE_CONNECTS_TO = "false"

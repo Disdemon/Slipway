@@ -1,0 +1,20 @@
+# Drupal With Postgresql: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.drupal-with-postgresql]
+    image = "drupal:11-apache"
+    domains = ["{{domain}}"]
+    volumes = ["drupal-with-postgresql-modules:/var/www/html/modules", "drupal-with-postgresql-profiles:/var/www/html/profiles", "drupal-with-postgresql-themes:/var/www/html/themes", "drupal-with-postgresql-sites:/var/www/html/sites"]
+    [services.drupal-with-postgresql.env]
+      DB_HOST = "${{drupal-with-postgresql-postgres.SLIPWAY_PRIVATE_HOST}}"
+      DB_NAME = "postgres"
+      DB_PASSWORD = "${{drupal-with-postgresql-postgres.POSTGRES_PASSWORD}}"
+      DB_USER = "postgres"
+
+[databases]
+  [databases.drupal-with-postgresql-postgres]
+    engine = "postgres"
+    version = "16"
+    [databases.drupal-with-postgresql-postgres.env]
+      POSTGRES_DB = "postgres"
+      POSTGRES_USER = "postgres"

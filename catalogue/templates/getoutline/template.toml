@@ -1,0 +1,17 @@
+title = "Getoutline"
+description = "Your team’s knowledge base"
+category = "Productivity"
+website = "https://docs.getoutline.com/s/hosting/doc/hosting-outline-nipGaCRBDu"
+tags = ["knowledge-base", "documentation"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running.\nOptional settings it reads, which you can add on the Variables tab: AWS_ACCESS_KEY_ID, AWS_REGION, AWS_S3_ACCELERATE_URL, AWS_S3_UPLOAD_BUCKET_NAME, AWS_S3_UPLOAD_BUCKET_URL, AWS_SECRET_ACCESS_KEY, AZURE_CLIENT_ID, AZURE_CLIENT_SECRET, AZURE_RESOURCE_APP_ID, DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET, DISCORD_SERVER_ID, DISCORD_SERVER_ROLES, FILE_STORAGE_WORKSPACE_IMPORT_MAX_SIZE, GITHUB_APP_ID, GITHUB_APP_NAME, GITHUB_APP_PRIVATE_KEY, GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, OIDC_AUTH_URI, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET, OIDC_DISPLAY_NAME, OIDC_LOGOUT_URI, OIDC_SCOPES, OIDC_TOKEN_URI, OIDC_USERINFO_URI, OIDC_USERNAME_CLAIM, SLACK_CLIENT_ID, SLACK_CLIENT_SECRET, SMTP_FROM_EMAIL, SMTP_HOST, SMTP_NAME, SMTP_PASSWORD, SMTP_PORT, SMTP_REPLY_EMAIL, SMTP_SECURE, SMTP_TLS_CIPHERS, SMTP_USERNAME."
+
+[generate]
+  [generate.getoutline]
+    SECRET_KEY = "hex:32"
+    UTILS_SECRET = "alnum:64"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

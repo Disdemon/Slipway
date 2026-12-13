@@ -1,0 +1,12 @@
+title = "Grimmory"
+description = "Grimmory is a self-hosted application for managing your entire book collection in one place. Organize, read, annotate, sync across devices, and share without relying on third-party services."
+category = "Other"
+website = "https://github.com/grimmory-tools/grimmory"
+tags = ["books", "ebooks", "library", "reader"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

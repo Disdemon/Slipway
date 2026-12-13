@@ -1,0 +1,23 @@
+# Glitchtip: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.glitchtip]
+    image = "glitchtip/glitchtip:7.0"
+    domains = ["{{domain}}:8000"]
+    volumes = ["glitchtip-uploads:/code/uploads"]
+    secrets = ["SECRET_KEY"]
+    [services.glitchtip.env]
+      DATABASE_URL = "postgres://postgresql:${{glitchtip-postgres.POSTGRES_PASSWORD}}@${{glitchtip-postgres.SLIPWAY_PRIVATE_HOST}}:5432/glitchtip"
+      DEFAULT_FROM_EMAIL = "test@example.com"
+      EMAIL_URL = "consolemail://"
+      GLITCHTIP_DOMAIN = "https://{{domain}}"
+  [services.glitchtip-redis]
+    image = "redis:8.10.3"
+
+[databases]
+  [databases.glitchtip-postgres]
+    engine = "postgres"
+    version = "16-alpine"
+    [databases.glitchtip-postgres.env]
+      POSTGRES_DB = "glitchtip"
+      POSTGRES_USER = "postgresql"

@@ -1,0 +1,7 @@
+# Open Webui: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.open-webui]
+    image = "ghcr.io/open-webui/open-webui:v0.13.3"
+    domains = ["{{domain}}:8080"]
+    volumes = ["open-webui-open-webui:/app/backend/data"]

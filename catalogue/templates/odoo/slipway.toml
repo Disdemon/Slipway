@@ -1,0 +1,20 @@
+# Odoo: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.odoo]
+    image = "odoo:20"
+    command = ["--proxy-mode"]
+    domains = ["{{domain}}:8069"]
+    volumes = ["odoo-web-data:/var/lib/odoo", "odoo-extra-addons:/mnt/extra-addons"]
+    [services.odoo.env]
+      HOST = "${{odoo-postgresql.SLIPWAY_PRIVATE_HOST}}"
+      PASSWORD = "${{odoo-postgresql.POSTGRES_PASSWORD}}"
+      USER = "postgres"
+
+[databases]
+  [databases.odoo-postgresql]
+    engine = "postgres"
+    version = "16-alpine"
+    [databases.odoo-postgresql.env]
+      POSTGRES_DB = "postgres"
+      POSTGRES_USER = "postgres"

@@ -1,0 +1,10 @@
+# Lowcoder: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.lowcoder]
+    image = "lowcoderorg/lowcoder-ce:3.0.0"
+    domains = ["{{domain}}:3000"]
+    volumes = ["lowcoder-data:/lowcoder-stacks"]
+    secrets = ["LOWCODER_DB_ENCRYPTION_PASSWORD", "LOWCODER_DB_ENCRYPTION_SALT"]
+    [services.lowcoder.env]
+      LOWCODER_EMAIL_SIGNUP_ENABLED = "true"

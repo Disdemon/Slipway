@@ -1,0 +1,16 @@
+title = "Codimd"
+description = "Realtime collaborative markdown notes on all platforms"
+category = "Productivity"
+website = "https://hackmd.io/c/codimd-documentation"
+tags = ["markdown", "md", "editor", "opensource", "collaborative", "realtime-collaboration", "notes"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.codimd]
+    CMD_SESSION_SECRET = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

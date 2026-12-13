@@ -1,0 +1,19 @@
+# Easyappointments: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.easyappointments]
+    image = "alextselegidis/easyappointments:1.6.1"
+    domains = ["{{domain}}"]
+    [services.easyappointments.env]
+      BASE_URL = "https://{{domain}}"
+      DB_HOST = "${{easyappointments-mysql.SLIPWAY_PRIVATE_HOST}}"
+      DB_NAME = "easyappointments"
+      DB_PASSWORD = "${{easyappointments-mysql.MYSQL_ROOT_PASSWORD}}"
+      DB_USERNAME = "root"
+
+[databases]
+  [databases.easyappointments-mysql]
+    engine = "mysql"
+    version = "8"
+    [databases.easyappointments-mysql.env]
+      MYSQL_DATABASE = "easyappointments"

@@ -1,0 +1,22 @@
+# Unleash With Postgresql: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.unleash-with-postgresql]
+    image = "unleashorg/unleash-server:8.3.1"
+    domains = ["{{domain}}:4242"]
+    secrets = ["UNLEASH_DEFAULT_ADMIN_PASSWORD"]
+    [services.unleash-with-postgresql.env]
+      DATABASE_SSL = "false"
+      DATABASE_URL = "postgres://postgres:${{unleash-with-postgresql-postgres.POSTGRES_PASSWORD}}@${{unleash-with-postgresql-postgres.SLIPWAY_PRIVATE_HOST}}/db"
+      INIT_CLIENT_API_TOKENS = "default:development.unleash-insecure-api-token"
+      INIT_FRONTEND_API_TOKENS = "default:default:development.unleash-insecure-frontend-api-token"
+      LOG_LEVEL = "warn"
+      UNLEASH_URL = "https://{{domain}}"
+
+[databases]
+  [databases.unleash-with-postgresql-postgres]
+    engine = "postgres"
+    version = "15"
+    [databases.unleash-with-postgresql-postgres.env]
+      POSTGRES_DB = "db"
+      POSTGRES_USER = "postgres"

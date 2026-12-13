@@ -1,0 +1,20 @@
+# Freshrss With Mysql: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.freshrss-with-mysql]
+    image = "freshrss/freshrss:1.30.4"
+    domains = ["{{domain}}"]
+    volumes = ["freshrss-with-mysql-data:/var/www/FreshRSS/data", "freshrss-with-mysql-extensions:/var/www/FreshRSS/extensions"]
+    [services.freshrss-with-mysql.env]
+      CRON_MIN = "1,31"
+      MYSQL_DB = "freshrss"
+      MYSQL_PASSWORD = "${{freshrss-with-mysql-freshrss-db.MYSQL_PASSWORD}}"
+      MYSQL_USER = "mysql"
+
+[databases]
+  [databases.freshrss-with-mysql-freshrss-db]
+    engine = "mysql"
+    version = "8"
+    [databases.freshrss-with-mysql-freshrss-db.env]
+      MYSQL_DATABASE = "freshrss"
+      MYSQL_USER = "mysql"

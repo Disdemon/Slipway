@@ -1,0 +1,12 @@
+title = "Lidarr"
+description = "Lidarr - a music collection manager for Usenet and BitTorrent users"
+category = "Media"
+website = "https://hub.docker.com/r/linuxserver/lidarr"
+tags = ["media", "server", "music", "audio"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

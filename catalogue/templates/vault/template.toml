@@ -1,0 +1,12 @@
+title = "Vault"
+description = "HashiCorp Vault securely stores and controls access to secrets."
+category = "Security"
+website = "https://developer.hashicorp.com/vault/docs/deploy/run-container"
+tags = ["vault", "hashicorp", "secrets", "security", "encryption"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

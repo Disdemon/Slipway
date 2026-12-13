@@ -1,0 +1,33 @@
+title = "Zero"
+description = "Query-driven sync engine for TypeScript apps backed by Postgres."
+category = "Backend"
+website = "https://zero.rocicorp.dev/docs/deployment"
+tags = ["sync", "realtime", "postgres", "typescript", "local-first"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+show = ["zero.ZERO_ADMIN_PASSWORD"]
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[[inputs]]
+  key = "zero_query_url"
+  label = "ZERO_QUERY_URL"
+  hint = "Required by the app."
+  kind = "text"
+  default = ""
+  optional = false
+
+[[inputs]]
+  key = "zero_mutate_url"
+  label = "ZERO_MUTATE_URL"
+  hint = "Required by the app."
+  kind = "text"
+  default = ""
+  optional = false
+
+[generate]
+  [generate.zero]
+    ZERO_ADMIN_PASSWORD = "alnum:64"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

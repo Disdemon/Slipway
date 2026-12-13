@@ -140,6 +140,7 @@ and the other servers reconnect to it. See
 | `tools/` | Pinned code-generation tools, run with `go tool -modfile=tools/go.mod` |
 | `web/` | Control Center dashboard (React, TypeScript, Vite, Tailwind) |
 | `templates/` | One-click app templates |
+| `catalogue/` | Community template catalogue, and the Coolify importer |
 | `deploy/` | Install scripts and dev environment |
 | `docs/` | Documentation and [architecture decisions](docs/adr/) |
 | `test/e2e/` | End-to-end tests |
@@ -239,6 +240,15 @@ Meilisearch, PocketBase, Excalidraw, Mattermost and Paperless-ngx.
 **Create → Template** in the dashboard. CI deploys each one every week, and
 Renovate keeps their images current. See [templates/](templates/) and
 [ADR-021](docs/adr/0021-templates.md).
+
+About 180 more community templates come from template catalogues. They are
+listed in the same gallery, marked untested, and show the images and volumes
+they run before you deploy one. Slipway's own catalogue is converted from
+Coolify's templates and kept in [catalogue/](catalogue/). Admins can turn it
+off, or add other catalogues by URL under **Settings → Template catalogues**
+or with `slip templates catalogues add`. Slipway fetches each one every hour.
+`slip templates deploy --untested slipway/plane` deploys one. See
+[ADR-038](docs/adr/0038-community-templates.md).
 
 Connecting GitHub replaces the webhook and the token. In the Control Center's
 Settings, **Create GitHub App** makes a GitHub App that belongs to you (on your

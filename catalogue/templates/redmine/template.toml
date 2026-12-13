@@ -1,0 +1,16 @@
+title = "Redmine"
+description = "Redmine is a flexible project management web application."
+category = "Productivity"
+website = "https://www.redmine.org/"
+tags = ["redmine", "project-management"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.redmine]
+    SECRET_KEY_BASE = "alnum:64"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

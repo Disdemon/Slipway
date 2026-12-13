@@ -39,6 +39,7 @@ const (
 	labelTOTPSecret       = "users.totp_secret"
 	labelConnectionToken  = "git_connections.token"
 	labelConnectionSecret = "git_connections.webhook_secret"
+	labelCatalogueToken   = "template_catalogues.token"
 )
 
 // settingsScope is the data key of what belongs to no project.
@@ -244,6 +245,7 @@ var settingsColumns = []settingsColumn{
 	{"alert_channels", "id", "secret", labelChannelSecret},
 	{"git_connections", "id", "token", labelConnectionToken},
 	{"git_connections", "id", "webhook_secret", labelConnectionSecret},
+	{"template_catalogues", "id", "token", labelCatalogueToken},
 }
 
 // MasterKeyID returns the ID of the master key the database's data keys

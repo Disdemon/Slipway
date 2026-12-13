@@ -1,0 +1,23 @@
+# Inngest: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.inngest]
+    image = "inngest/inngest:v1.53.0"
+    command = ["inngest", "start", "--host", "0.0.0.0"]
+    domains = ["{{domain}}:8288"]
+    secrets = ["INNGEST_EVENT_KEY", "INNGEST_SIGNING_KEY"]
+    [services.inngest.env]
+      INNGEST_POSTGRES_URI = "postgres://inngest:${{inngest-postgres.POSTGRES_PASSWORD}}@${{inngest-postgres.SLIPWAY_PRIVATE_HOST}}:5432/inngest"
+      INNGEST_REDIS_URI = "redis://${{inngest-redis.SLIPWAY_PRIVATE_HOST}}:6379"
+  [services.inngest-redis]
+    image = "redis:7-alpine"
+    command = ["redis-server", "--appendonly", "yes"]
+    volumes = ["inngest-redis-data:/data"]
+
+[databases]
+  [databases.inngest-postgres]
+    engine = "postgres"
+    version = "17"
+    [databases.inngest-postgres.env]
+      POSTGRES_DB = "inngest"
+      POSTGRES_USER = "inngest"

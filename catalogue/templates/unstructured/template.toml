@@ -1,0 +1,16 @@
+title = "Unstructured"
+description = "Unstructured provides a platform and tools to ingest and process unstructured documents for Retrieval Augmented Generation (RAG) and model fine-tuning."
+category = "AI"
+website = "https://github.com/Unstructured-IO/unstructured-api?tab=readme-ov-file#--general-pre-processing-pipeline-for-documents"
+tags = ["workflow", "orchestration", "data-pipeline", "python", "data", "machine-learning", "data-science", "nlp", "unstructured", "ocr", "data-extraction"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.unstructured]
+    UNSTRUCTURED_API_KEY = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

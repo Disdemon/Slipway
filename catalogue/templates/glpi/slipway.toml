@@ -1,0 +1,21 @@
+# Glpi: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.glpi]
+    image = "glpi/glpi:12"
+    domains = ["{{domain}}"]
+    volumes = ["glpi-data:/var/glpi"]
+    [services.glpi.env]
+      GLPI_DB_HOST = "glpi-db"
+      GLPI_DB_NAME = "glpi-db"
+      GLPI_DB_PASSWORD = "${{glpi-db.MYSQL_PASSWORD}}"
+      GLPI_DB_PORT = "3306"
+      GLPI_DB_USER = "mysql"
+
+[databases]
+  [databases.glpi-db]
+    engine = "mysql"
+    version = "8"
+    [databases.glpi-db.env]
+      MYSQL_DATABASE = "glpi-db"
+      MYSQL_USER = "mysql"

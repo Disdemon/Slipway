@@ -1,0 +1,24 @@
+# Grafana With Postgresql: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.grafana-with-postgresql]
+    image = "grafana/grafana:13.3.1"
+    domains = ["{{domain}}:3000"]
+    volumes = ["grafana-with-postgresql-data:/var/lib/grafana"]
+    secrets = ["GF_SECURITY_ADMIN_PASSWORD"]
+    [services.grafana-with-postgresql.env]
+      GF_DATABASE_HOST = "${{grafana-with-postgresql-db.SLIPWAY_PRIVATE_HOST}}"
+      GF_DATABASE_NAME = "grafana"
+      GF_DATABASE_PASSWORD = "${{grafana-with-postgresql-db.POSTGRES_PASSWORD}}"
+      GF_DATABASE_TYPE = "postgres"
+      GF_DATABASE_USER = "postgres"
+      GF_SERVER_DOMAIN = "{{domain}}"
+      GF_SERVER_ROOT_URL = "https://{{domain}}"
+
+[databases]
+  [databases.grafana-with-postgresql-db]
+    engine = "postgres"
+    version = "16-alpine"
+    [databases.grafana-with-postgresql-db.env]
+      POSTGRES_DB = "grafana"
+      POSTGRES_USER = "postgres"

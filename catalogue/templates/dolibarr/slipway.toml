@@ -1,0 +1,28 @@
+# Dolibarr: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.dolibarr]
+    image = "dolibarr/dolibarr:24.0.2"
+    domains = ["{{domain}}"]
+    volumes = ["dolibarr-docs:/var/www/documents", "dolibarr-custom:/var/www/html/custom"]
+    secrets = ["DOLI_ADMIN_PASSWORD"]
+    [services.dolibarr.env]
+      DOLI_ADMIN_LOGIN = "dolibarr"
+      DOLI_COMPANY_NAME = "MyBigCompany"
+      DOLI_CRON = "0"
+      DOLI_DB_HOST = "${{dolibarr-mariadb.SLIPWAY_PRIVATE_HOST}}"
+      DOLI_DB_NAME = "dolibarr-db"
+      DOLI_DB_PASSWORD = "${{dolibarr-mariadb.MARIADB_PASSWORD}}"
+      DOLI_DB_USER = "mysql"
+      DOLI_INIT_DEMO = "0"
+      DOLI_URL_ROOT = "https://{{domain}}"
+      WWW_GROUP_ID = "1000"
+      WWW_USER_ID = "1000"
+
+[databases]
+  [databases.dolibarr-mariadb]
+    engine = "mariadb"
+    version = "13.0.2"
+    [databases.dolibarr-mariadb.env]
+      MARIADB_DATABASE = "dolibarr-db"
+      MARIADB_USER = "mysql"

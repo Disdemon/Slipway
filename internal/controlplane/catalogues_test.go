@@ -1,0 +1,199 @@
+package controlplane
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"testing/fstest"
+	"time"
+
+	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/Slipway/internal/state/statetest"
+	"github.com/Disdemon/Slipway/templates"
+)
+
+const kumaTemplate = `title = "Kuma"
+description = "Monitoring."
+category = "Monitoring"
+website = "https://uptime.kuma.pet"
+
+[check]
+path = "/"
+`
+
+const kumaStack = `[services.kuma]
+image = "louislam/uptime-kuma:2.5.13"
+domains = ["{{domain}}:3001"]
+volumes = ["kuma-data:/app/data"]
+`
+
+// A catalogue server: it serves index.json with an ETag, answers 304 when
+// it has not changed, and can be told to fail.
+type catalogueServer struct {
+	mu     sync.Mutex
+	body   []byte
+	status int
+	auth   []string
+	hits   int
+}
+
+func (c *catalogueServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.hits++
+	c.auth = append(c.auth, r.Header.Get("Authorization"))
+	if c.status != 0 {
+		w.WriteHeader(c.status)
+		return
+	}
+	etag := `"` + strings.Repeat("x", len(c.body)%7+1) + `"`
+	if r.Header.Get("If-None-Match") == etag {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	w.Header().Set("ETag", etag)
+	_, _ = w.Write(c.body)
+}
+
+func TestTemplateCatalogues(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 12, 12, 12, 0, 0, 0, time.UTC)
+	store := statetest.Open(t)
+	cp, err := New(Config{DataDir: t.TempDir(), Hosts: []string{"127.0.0.1"}, AgentEndpoint: "panel.example.com:7443",
+		Logger: slog.New(slog.DiscardHandler), Now: func() time.Time { return now }}, store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	index, err := templates.BuildIndex(fstest.MapFS{
+		"kuma/template.toml": {Data: []byte(kumaTemplate)},
+		"kuma/slipway.toml":  {Data: []byte(kumaStack)},
+	}, "Acme")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &catalogueServer{body: index}
+	ts := httptest.NewTLSServer(srv)
+	defer ts.Close()
+	cp.catalogueHTTP = ts.Client()
+
+	// Slipway's own catalogue is there from the start, not yet fetched.
+	list, err := cp.TemplateCatalogues(ctx)
+	if err != nil || len(list) != 1 || list[0].ID != state.DefaultCatalogue || !list[0].Builtin || !list[0].Enabled || list[0].Templates != 0 {
+		t.Fatalf("catalogues %+v, %v", list, err)
+	}
+	if err := cp.DeleteTemplateCatalogue(ctx, state.DefaultCatalogue); !errors.Is(err, ErrInvalidArgument) {
+		t.Fatalf("remove Slipway's: %v", err)
+	}
+	other := "https://example.com/index.json"
+	if _, err := cp.UpdateTemplateCatalogue(ctx, state.DefaultCatalogue, state.CatalogueUpdate{URL: &other}); !errors.Is(err, ErrInvalidArgument) {
+		t.Fatalf("retarget Slipway's: %v", err)
+	}
+	off := false
+	if _, err := cp.UpdateTemplateCatalogue(ctx, state.DefaultCatalogue, state.CatalogueUpdate{Enabled: &off}); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, bad := range []state.TemplateCatalogue{
+		{ID: "acme", Title: "Acme", URL: "http://example.com/index.json"},
+		{ID: "acme", Title: "Acme", URL: "https://user:pw@example.com/index.json"},
+		{ID: "Acme!", Title: "Acme", URL: ts.URL},
+		{ID: "acme", URL: ts.URL},
+	} {
+		if _, err := cp.AddTemplateCatalogue(ctx, bad); !errors.Is(err, ErrInvalidArgument) {
+			t.Errorf("add %+v: %v", bad, err)
+		}
+	}
+	// Adding one fetches it, with its token.
+	v, err := cp.AddTemplateCatalogue(ctx, state.TemplateCatalogue{ID: "acme", Title: "Acme", URL: ts.URL + "/index.json", Token: "s3cret"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v.Templates != 1 || v.Error != "" || v.FetchedAt == nil || !v.TokenSet || srv.auth[0] != "Bearer s3cret" {
+		t.Fatalf("added %+v, auth %v", v, srv.auth)
+	}
+	if _, err := cp.AddTemplateCatalogue(ctx, state.TemplateCatalogue{ID: "acme", Title: "Acme", URL: ts.URL}); !errors.Is(err, ErrConflict) {
+		t.Fatalf("add twice: %v", err)
+	}
+	all, err := cp.Templates(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := all[len(all)-1]
+	if len(all) != 21 || last.Name != "kuma" || last.Tier != templates.TierCommunity || last.Catalogue != "acme" || all[0].Tier != templates.TierVerified {
+		t.Fatalf("%d templates, last %+v", len(all), last)
+	}
+	if _, err := cp.Template(ctx, "kuma", "acme"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cp.Template(ctx, "kuma", ""); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("kuma as a verified template: %v", err)
+	}
+
+	// Unchanged: 304, and it keeps what it had.
+	if err := cp.RefreshCatalogues(ctx, ""); err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := cp.catalogueView(ctx, "acme"); v.Templates != 1 || srv.hits != 2 {
+		t.Fatalf("after 304: %+v, %d hits", v, srv.hits)
+	}
+	// Down, or serving something else: the error shows, the last copy stays.
+	for _, broken := range []func(){
+		func() { srv.status = http.StatusBadGateway },
+		func() { srv.status, srv.body = 0, []byte(`{"version":9}`) },
+		func() { srv.body = []byte(strings.Repeat(" ", templates.MaxIndexSize+10)) },
+	} {
+		srv.mu.Lock()
+		broken()
+		srv.mu.Unlock()
+		if err := cp.RefreshCatalogues(ctx, "acme"); err == nil {
+			t.Fatal("refresh of a broken catalogue did not fail")
+		}
+		if v, _ := cp.catalogueView(ctx, "acme"); v.Templates != 1 || v.Error == "" {
+			t.Fatalf("broken: %+v", v)
+		}
+	}
+	srv.mu.Lock()
+	srv.body = index
+	srv.mu.Unlock()
+	if err := cp.RefreshCatalogues(ctx, "acme"); err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := cp.catalogueView(ctx, "acme"); v.Error != "" {
+		t.Fatalf("mended: %+v", v)
+	}
+
+	// A new address starts again; turned off, its templates leave.
+	moved := ts.URL + "/moved.json"
+	if v, err := cp.UpdateTemplateCatalogue(ctx, "acme", state.CatalogueUpdate{URL: &moved}); err != nil || v.URL != moved || v.Templates != 1 {
+		t.Fatalf("moved: %+v, %v", v, err)
+	}
+	if _, err := cp.UpdateTemplateCatalogue(ctx, "acme", state.CatalogueUpdate{Enabled: &off}); err != nil {
+		t.Fatal(err)
+	}
+	if all, _ := cp.Templates(ctx); len(all) != 20 {
+		t.Fatalf("off: %d templates", len(all))
+	}
+	if _, err := cp.Template(ctx, "kuma", "acme"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("kuma when off: %v", err)
+	}
+	if err := cp.DeleteTemplateCatalogue(ctx, "acme"); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ := cp.TemplateCatalogues(ctx); len(list) != 1 {
+		t.Fatalf("after delete: %+v", list)
+	}
+}
+
+func TestCatalogueRedirects(t *testing.T) {
+	https, _ := http.NewRequest(http.MethodGet, "https://example.com/b", nil)
+	plain, _ := http.NewRequest(http.MethodGet, "http://example.com/b", nil)
+	if httpsRedirectsOnly(https, make([]*http.Request, 1)) != nil || httpsRedirectsOnly(plain, nil) == nil ||
+		httpsRedirectsOnly(https, make([]*http.Request, 5)) == nil {
+		t.Fatal("redirect rule")
+	}
+}

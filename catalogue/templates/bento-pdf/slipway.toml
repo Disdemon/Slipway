@@ -1,0 +1,6 @@
+# Bento Pdf: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.bento-pdf]
+    image = "ghcr.io/alam00000/bentopdf:v2.8.11"
+    domains = ["{{domain}}:8080"]

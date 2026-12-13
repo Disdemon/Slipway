@@ -1,0 +1,23 @@
+# Newapi: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.newapi]
+    image = "calciumion/new-api:v0.9.3.0"
+    domains = ["{{domain}}:3000"]
+    secrets = ["SESSION_SECRET"]
+    [services.newapi.env]
+      ERROR_LOG_ENABLED = "true"
+      REDIS_CONN_STRING = "redis://${{newapi-redis.SLIPWAY_PRIVATE_HOST}}:6379"
+      SQL_DSN = "postgres://postgres:${{newapi-postgresql.POSTGRES_PASSWORD}}@${{newapi-postgresql.SLIPWAY_PRIVATE_HOST}}:5432/newapi?sslmode=disable&TimeZone=Asia/Shanghai"
+      TZ = "Asia/Shanghai"
+  [services.newapi-redis]
+    image = "redis:8-alpine"
+    volumes = ["newapi-redis-data:/data"]
+
+[databases]
+  [databases.newapi-postgresql]
+    engine = "postgres"
+    version = "16-alpine"
+    [databases.newapi-postgresql.env]
+      POSTGRES_DB = "newapi"
+      POSTGRES_USER = "postgres"

@@ -1,0 +1,12 @@
+# Radarr: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.radarr]
+    image = "lscr.io/linuxserver/radarr:7.0.3"
+    domains = ["{{domain}}:7878"]
+    volumes = ["radarr-config:/config"]
+    [services.radarr.env]
+      PGID = "1000"
+      PUID = "1000"
+      TZ = "America/Toronto"
+      _APP_URL = "https://{{domain}}"

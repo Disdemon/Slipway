@@ -1,0 +1,23 @@
+# Nocobase: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.nocobase]
+    image = "nocobase/nocobase:2.2.46"
+    domains = ["{{domain}}:13000"]
+    volumes = ["nocobase-storage:/app/nocobase/storage"]
+    secrets = ["APP_KEY"]
+    [services.nocobase.env]
+      DB_DATABASE = "nocobase-db"
+      DB_DIALECT = "postgres"
+      DB_HOST = "${{nocobase-postgres.SLIPWAY_PRIVATE_HOST}}"
+      DB_PASSWORD = "${{nocobase-postgres.POSTGRES_PASSWORD}}"
+      DB_PORT = "5432"
+      DB_USER = "postgres"
+
+[databases]
+  [databases.nocobase-postgres]
+    engine = "postgres"
+    version = "17-alpine"
+    [databases.nocobase-postgres.env]
+      POSTGRES_DB = "nocobase-db"
+      POSTGRES_USER = "postgres"

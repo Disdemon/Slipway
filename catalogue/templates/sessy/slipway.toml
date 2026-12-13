@@ -1,0 +1,10 @@
+# Sessy: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.sessy]
+    image = "ghcr.io/marckohlbrugge/sessy:main"
+    domains = ["{{domain}}"]
+    volumes = ["sessy-data:/rails/storage"]
+    secrets = ["HTTP_AUTH_PASSWORD", "SECRET_KEY_BASE"]
+    [services.sessy.env]
+      HTTP_AUTH_USERNAME = "sessy"

@@ -1,0 +1,33 @@
+title = "Alexandrie"
+description = "A powerful Markdown workspace designed for speed, clarity, and creativity."
+category = "Productivity"
+website = "https://github.com/Smaug6739/Alexandrie/tree/main/docs"
+tags = ["note-taking", "markdown", "knowledge-management", "personal-wiki", "productivity"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[[inputs]]
+  key = "alexandrie_backend_domain"
+  label = "Domain for alexandrie-backend"
+  hint = "Another domain pointed at your servers."
+  kind = "domain"
+  default = ""
+  optional = false
+
+[[inputs]]
+  key = "alexandrie_rustfs_domain"
+  label = "Domain for alexandrie-rustfs"
+  hint = "Another domain pointed at your servers."
+  kind = "domain"
+  default = ""
+  optional = false
+
+[generate]
+  [generate.alexandrie-backend]
+    JWT_SECRET = "alnum:32"
+    MINIO_SECRETKEY = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

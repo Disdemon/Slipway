@@ -1,10 +1,13 @@
 // Package templates holds Slipway's app templates: each is a folder with a
-// slipway.toml and a template.toml describing it, built into slipd. See
-// docs/adr/0021-templates.md.
+// slipway.toml and a template.toml describing it. The verified ones are
+// built into slipd and deploy-tested in CI; community ones come from
+// catalogues slipd fetches. See docs/adr/0021-templates.md and
+// docs/adr/0038-community-templates.md.
 package templates
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/rand"
 	"embed"
 	"encoding/base64"
@@ -55,11 +58,27 @@ type Template struct {
 	Notes string `json:"notes" toml:"notes"`
 	// Check is what the deploy tests fetch at the domain to know it works.
 	Check Check `json:"check" toml:"check"`
+	// Tags are words the gallery's search also matches.
+	Tags []string `json:"tags,omitempty" toml:"tags"`
+	// Source credits where a template came from, such as another
+	// project's catalogue, and its licence.
+	Source string `json:"source,omitempty" toml:"source"`
+
+	// Tier is verified for the built-in templates, deploy-tested in CI,
+	// and community for a catalogue's.
+	Tier string `json:"tier" toml:"-"`
+	// Catalogue names the catalogue a community template came from.
+	Catalogue string `json:"catalogue,omitempty" toml:"-"`
 
 	// Services, Databases and Images are read from its slipway.toml.
 	Services  []string `json:"services" toml:"-"`
 	Databases []string `json:"databases" toml:"-"`
 	Images    []string `json:"images" toml:"-"`
+	// Volumes are the volumes it makes, as name:/path, and Ports the
+	// container ports its domains route to, as service:port: shown before
+	// a community template deploys.
+	Volumes []string `json:"volumes" toml:"-"`
+	Ports   []string `json:"ports" toml:"-"`
 	// File is its slipway.toml as written, with {{input}} placeholders.
 	File string `json:"file" toml:"-"`
 }
@@ -83,6 +102,12 @@ type Check struct {
 	Contains string `json:"contains,omitempty" toml:"contains"`
 }
 
+// The tiers of templates.
+const (
+	TierVerified  = "verified"
+	TierCommunity = "community"
+)
+
 // DomainInput is the input every template has: the domain its main
 // service answers at.
 var DomainInput = Input{Key: "domain", Label: "Domain", Kind: "domain",
@@ -94,10 +119,15 @@ var (
 	loadErr  error
 )
 
-// All returns every template, sorted by name. A template that does not
-// load is a bug caught by the tests, and fails every call.
+// All returns every built-in template, sorted by name. A template that
+// does not load is a bug caught by the tests, and fails every call.
 func All() ([]Template, error) {
-	loadOnce.Do(func() { catalog, loadErr = load(files) })
+	loadOnce.Do(func() {
+		catalog, loadErr = Load(files)
+		for i := range catalog {
+			catalog[i].Tier = TierVerified
+		}
+	})
 	return slices.Clone(catalog), loadErr
 }
 
@@ -115,7 +145,11 @@ func Get(name string) (Template, error) {
 	return Template{}, fmt.Errorf("%w %q", ErrNotFound, name)
 }
 
-func load(fsys fs.FS) ([]Template, error) {
+// Load reads the templates in a folder of template folders, each with a
+// template.toml and a slipway.toml, and checks each the same way. It
+// returns those that load, sorted by name, and an error for each that
+// does not.
+func Load(fsys fs.FS) ([]Template, error) {
 	dirs, err := fs.Glob(fsys, "*/template.toml")
 	if err != nil {
 		return nil, err
@@ -139,6 +173,7 @@ var (
 	placeholderRe = regexp.MustCompile(`\{\{\s*([a-z][a-z0-9_]*)\s*\}\}`)
 	generateRe    = regexp.MustCompile(`^(hex|base64|alnum):([0-9]{1,3})$`)
 	emailRe       = regexp.MustCompile(`^[^@\s"\\]+@[^@\s"\\]+\.[^@\s"\\]+$`)
+	tagRe         = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,23}$`)
 )
 
 func loadOne(fsys fs.FS, name string) (Template, error) {
@@ -191,6 +226,12 @@ func loadOne(fsys fs.FS, name string) (Template, error) {
 		}
 		t.Services = append(t.Services, p.Name)
 		t.Images = append(t.Images, p.Spec.Image)
+		for _, v := range p.Spec.Volumes {
+			t.Volumes = append(t.Volumes, v.Name+":"+v.Path)
+		}
+		for _, d := range p.Domains {
+			t.Ports = append(t.Ports, fmt.Sprintf("%s:%d", p.Name, cmp.Or(d.Port, state.DefaultDomainPort)))
+		}
 		if err := pinned(p.Spec.Image); err != nil {
 			return Template{}, fmt.Errorf("%s: %w", p.Name, err)
 		}
@@ -231,6 +272,13 @@ func (t Template) validate() error {
 		return errors.New("template.toml needs a website, https://")
 	case t.Check.Path == "" || !strings.HasPrefix(t.Check.Path, "/"):
 		return errors.New("template.toml needs [check] with a path to test it at")
+	case len(t.Title) > 60 || len(t.Description) > 400 || len(t.Category) > 30 || len(t.Source) > 200 || len(t.Tags) > 12:
+		return errors.New("template.toml: title, description, category, source or tags are too long")
+	}
+	for _, tag := range t.Tags {
+		if !tagRe.MatchString(tag) {
+			return fmt.Errorf("tag %q must be lowercase letters, digits and dashes", tag)
+		}
 	}
 	seen := map[string]bool{}
 	for _, in := range t.Inputs {

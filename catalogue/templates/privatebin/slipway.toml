@@ -1,0 +1,7 @@
+# Privatebin: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.privatebin]
+    image = "privatebin/nginx-fpm-alpine:2.1.1"
+    domains = ["{{domain}}:8080"]
+    volumes = ["privatebin-data:/srv/data"]

@@ -1,0 +1,41 @@
+# Plunk: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.plunk]
+    image = "ghcr.io/useplunk/plunk:0.18.0"
+    domains = ["{{domain}}:3000"]
+    volumes = ["plunk-data:/app/data"]
+    secrets = ["JWT_SECRET"]
+    [services.plunk.env]
+      API_DOMAIN = "{{plunk_api_domain}}"
+      API_URI = "https://{{plunk_api_domain}}"
+      AUTO_PROJECT_DISABLE = "false"
+      AWS_SES_ACCESS_KEY_ID = "{{aws_ses_access_key_id}}"
+      AWS_SES_REGION = "{{aws_ses_region}}"
+      AWS_SES_SECRET_ACCESS_KEY = "{{aws_ses_secret_access_key}}"
+      DASHBOARD_DOMAIN = "{{domain}}"
+      DASHBOARD_URI = "https://{{domain}}"
+      DATABASE_URL = "postgresql://postgres:${{plunk-postgresql.POSTGRES_PASSWORD}}@${{plunk-postgresql.SLIPWAY_PRIVATE_HOST}}:5432/plunk"
+      DIRECT_DATABASE_URL = "postgresql://postgres:${{plunk-postgresql.POSTGRES_PASSWORD}}@${{plunk-postgresql.SLIPWAY_PRIVATE_HOST}}:5432/plunk"
+      DISABLE_SIGNUPS = "false"
+      NODE_ENV = "production"
+      REDIS_URL = "redis://${{plunk-redis.SLIPWAY_PRIVATE_HOST}}:6379"
+      S3_BUCKET = "uploads"
+      SERVICE = "all"
+      SES_CONFIGURATION_SET = "plunk-configuration-set"
+  [services.plunk-api]
+    image = "alpine/socat:1.8.1.3"
+    command = ["tcp-listen:8080,fork,reuseaddr", "tcp-connect:plunk:8080"]
+    domains = ["{{plunk_api_domain}}:8080"]
+  [services.plunk-redis]
+    image = "redis:7.4-alpine"
+    command = ["redis-server", "--appendonly", "yes"]
+    volumes = ["plunk-redis-redis-data:/data"]
+
+[databases]
+  [databases.plunk-postgresql]
+    engine = "postgres"
+    version = "16-alpine"
+    [databases.plunk-postgresql.env]
+      POSTGRES_DB = "plunk"
+      POSTGRES_USER = "postgres"

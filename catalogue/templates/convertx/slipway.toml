@@ -1,0 +1,13 @@
+# Convertx: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.convertx]
+    image = "ghcr.io/c4illin/convertx:v0.20.0"
+    domains = ["{{domain}}:3000"]
+    volumes = ["convertx-data:/app/data"]
+    secrets = ["JWT_SECRET"]
+    [services.convertx.env]
+      ACCOUNT_REGISTRATION = "false"
+      ALLOW_UNAUTHENTICATED = "false"
+      AUTO_DELETE_EVERY_N_HOURS = "24"
+      HTTP_ALLOWED = "true"

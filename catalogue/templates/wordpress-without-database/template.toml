@@ -1,0 +1,12 @@
+title = "Wordpress Without Database"
+description = "WordPress is open source software you can use to create a beautiful website, blog, or app."
+category = "CMS"
+website = "https://wordpress.org"
+tags = ["cms", "blog", "content", "management"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

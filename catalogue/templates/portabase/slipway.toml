@@ -1,0 +1,31 @@
+# Portabase: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.portabase]
+    image = "portabase/portabase:1.36.2"
+    domains = ["{{domain}}"]
+    volumes = ["portabase-data:/data"]
+    secrets = ["PROJECT_SECRET"]
+    [services.portabase.env]
+      API_ENABLED = "false"
+      BACKUP_FOLDER_NAME = "backups"
+      DATABASE_URL = "postgresql://postgres:${{portabase-postgres.POSTGRES_PASSWORD}}@${{portabase-postgres.SLIPWAY_PRIVATE_HOST}}:5432/portabase?schema=public"
+      LOG_LEVEL = "info"
+      MCP_ENABLED = "false"
+      OPENAPI_ENABLED = "false"
+      PROJECT_NAME = "Portabase"
+      PROJECT_URL = "https://{{domain}}"
+      RETENTION_CRON = "0 7 * * *"
+      SKIP_ONBOARDING = "false"
+      SMTP_SECURE = "false"
+      STALE_BACKUP_THRESHOLD_HOURS = "6"
+      TELEMETRY = "true"
+      TZ = "Europe/Paris"
+
+[databases]
+  [databases.portabase-postgres]
+    engine = "postgres"
+    version = "18-alpine"
+    [databases.portabase-postgres.env]
+      POSTGRES_DB = "portabase"
+      POSTGRES_USER = "postgres"

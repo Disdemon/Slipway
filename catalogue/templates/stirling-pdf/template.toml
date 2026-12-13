@@ -1,0 +1,12 @@
+title = "Stirling Pdf"
+description = "Stirling is a powerful web based PDF manipulation tool"
+category = "Productivity"
+website = "https://github.com/Stirling-Tools/Stirling-PDF"
+tags = ["pdf", "manipulation", "web", "tool"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

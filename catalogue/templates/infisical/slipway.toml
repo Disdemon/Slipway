@@ -1,0 +1,25 @@
+# Infisical: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.infisical]
+    image = "infisical/infisical:v0.167.10"
+    domains = ["{{domain}}:8080"]
+    secrets = ["AUTH_SECRET", "ENCRYPTION_KEY"]
+    [services.infisical.env]
+      DB_CONNECTION_URI = "postgres://postgres:${{infisical-db.POSTGRES_PASSWORD}}@${{infisical-db.SLIPWAY_PRIVATE_HOST}}:5432/infisical"
+      NODE_ENV = "production"
+      REDIS_URL = "redis://${{infisical-redis.SLIPWAY_PRIVATE_HOST}}:6379"
+      SITE_URL = "https://{{domain}}"
+  [services.infisical-redis]
+    image = "redis:7"
+    volumes = ["infisical-redis-data:/data"]
+    [services.infisical-redis.env]
+      ALLOW_EMPTY_PASSWORD = "yes"
+
+[databases]
+  [databases.infisical-db]
+    engine = "postgres"
+    version = "14-alpine"
+    [databases.infisical-db.env]
+      POSTGRES_DB = "infisical"
+      POSTGRES_USER = "postgres"

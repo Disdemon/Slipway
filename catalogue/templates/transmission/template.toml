@@ -1,0 +1,16 @@
+title = "Transmission"
+description = "Fast, easy, and free BitTorrent client."
+category = "Media"
+website = "https://docs.linuxserver.io/images/docker-transmission/"
+tags = ["bittorrent", "torrent", "peer-to-peer"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.transmission]
+    PASS = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

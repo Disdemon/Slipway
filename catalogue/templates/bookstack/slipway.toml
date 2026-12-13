@@ -1,0 +1,32 @@
+# Bookstack: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.bookstack]
+    image = "lscr.io/linuxserver/bookstack:26.09.3"
+    domains = ["{{domain}}"]
+    volumes = ["bookstack-data:/config"]
+    secrets = ["APP_KEY", "DB_PASSWORD"]
+    [services.bookstack.env]
+      APP_URL = "https://{{domain}}"
+      DB_DATABASE = "bookstack"
+      DB_HOST = "${{bookstack-mariadb.SLIPWAY_PRIVATE_HOST}}"
+      DB_PORT = "3306"
+      DB_USERNAME = "mysql"
+      MAIL_DRIVER = "smtp"
+      MAIL_ENCRYPTION = "tls"
+      MAIL_FROM_NAME = "BookStack"
+      MAIL_PORT = "587"
+      PGID = "1000"
+      PUID = "1000"
+      TZ = "Europe/Berlin"
+  [services.bookstack-mariadb]
+    image = "lscr.io/linuxserver/mariadb:11.8.9"
+    volumes = ["bookstack-mariadb-mariadb-data:/config"]
+    secrets = ["MYSQL_ROOT_PASSWORD"]
+    [services.bookstack-mariadb.env]
+      MYSQL_DATABASE = "bookstack"
+      MYSQL_PASSWORD = "${{bookstack.DB_PASSWORD}}"
+      MYSQL_USER = "mysql"
+      PGID = "1000"
+      PUID = "1000"
+      TZ = "Europe/Berlin"

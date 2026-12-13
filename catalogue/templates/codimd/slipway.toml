@@ -1,0 +1,23 @@
+# Codimd: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.codimd]
+    image = "nabo.codimd.dev/hackmdio/hackmd:2.6.1"
+    domains = ["{{domain}}:3000"]
+    volumes = ["codimd-uploads-data:/home/hackmd/app/public/uploads"]
+    secrets = ["CMD_SESSION_SECRET"]
+    [services.codimd.env]
+      CMD_ALLOW_EMAIL_REGISTER = "true"
+      CMD_DB_URL = "postgres://postgres:${{codimd-postgres.POSTGRES_PASSWORD}}@${{codimd-postgres.SLIPWAY_PRIVATE_HOST}}:5432/codimd-db"
+      CMD_DOMAIN = "{{domain}}"
+      CMD_EMAIL = "true"
+      CMD_PROTOCOL_USESSL = "true"
+      CMD_USECDN = "false"
+
+[databases]
+  [databases.codimd-postgres]
+    engine = "postgres"
+    version = "16-alpine"
+    [databases.codimd-postgres.env]
+      POSTGRES_DB = "codimd-db"
+      POSTGRES_USER = "postgres"

@@ -1,0 +1,11 @@
+# Heimdall: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.heimdall]
+    image = "lscr.io/linuxserver/heimdall:2.8.4"
+    domains = ["{{domain}}"]
+    volumes = ["heimdall-config:/config"]
+    [services.heimdall.env]
+      PGID = "1000"
+      PUID = "1000"
+      TZ = "Europe/Madrid"

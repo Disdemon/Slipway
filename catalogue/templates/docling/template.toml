@@ -1,0 +1,12 @@
+title = "Docling"
+description = "Convert documents (PDF, DOCX, PPTX, images, HTML) to Markdown, JSON, and more using AI-powered document processing."
+category = "AI"
+website = "https://github.com/DS4SD/docling-serve"
+tags = ["ai", "document", "pdf", "ocr", "markdown", "extraction", "ibm", "rag", "nlp"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""
