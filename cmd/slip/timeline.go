@@ -82,7 +82,7 @@ func timelineCommand(c *client, args []string, stdout, stderr io.Writer) error {
 		if len(e.Changes) > 0 && e.Kind != "alert" {
 			fmt.Fprintf(stdout, "%22s%s\n", "", strings.Join(e.Changes, "; "))
 		}
-		if e.Message != "" && (e.Status == "failed" || e.Kind == "alert") {
+		if e.Message != "" && (e.Status == "failed" || e.Status == "skipped" || e.Kind == "alert") {
 			fmt.Fprintf(stdout, "%22s%s\n", "", e.Message)
 		}
 	}

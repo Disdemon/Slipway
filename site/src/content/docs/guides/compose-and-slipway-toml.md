@@ -82,6 +82,8 @@ build_only = ["NPM_TOKEN"]
 
 With neither key, a service keeps the scopes it has. With either, the two replace them.
 
+A service built from a repository can list `watch = ["services/api/**", "!**/*.md"]`, the [paths a push must change](/guides/deploying/#watch-paths) to build it. Leaving `watch` out keeps what the service has, and `watch = []` clears it.
+
 An unknown key is an error with its line number, so a typo cannot silently change production. Secrets are named, never valued. A named secret that is not set is a warning that prints the command to set it.
 
 ```sh

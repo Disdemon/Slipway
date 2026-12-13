@@ -150,11 +150,17 @@ type PushEvent struct {
 		CloneURL string `json:"clone_url"`
 	} `json:"repository"`
 	Ref        string `json:"ref"`
+	Before     string `json:"before"`
 	After      string `json:"after"`
+	Created    bool   `json:"created"`
 	Deleted    bool   `json:"deleted"`
+	Forced     bool   `json:"forced"`
 	HeadCommit *struct {
 		Message string `json:"message"`
 	} `json:"head_commit"`
+	Commits []payloadCommit `json:"commits"`
+	// TotalCommits is Gitea's and Forgejo's count of the commits pushed.
+	TotalCommits int `json:"total_commits"`
 }
 
 // Title is the first line of the pushed commit's message.
@@ -305,7 +311,8 @@ func (c *StatusClient) call(ctx context.Context, method, path, token string, in,
 		return fmt.Errorf("GitHub answered %s: %s", resp.Status, strings.TrimSpace(string(msg)))
 	}
 	if out != nil {
-		if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(out); err != nil {
+		// Lists of changed files carry their patches, so answers get large.
+		if err := json.NewDecoder(io.LimitReader(resp.Body, 32<<20)).Decode(out); err != nil {
 			return fmt.Errorf("read GitHub's answer: %w", err)
 		}
 	}

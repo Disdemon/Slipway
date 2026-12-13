@@ -23,7 +23,7 @@ const shows: { id: Show; label: string }[] = [
   { id: 'problems', label: 'Problems' },
 ]
 
-const CHANGE_KINDS: TimelineKind[] = ['deploy', 'rollback', 'change', 'restore', 'ai', 'action']
+const CHANGE_KINDS: TimelineKind[] = ['deploy', 'rollback', 'change', 'restore', 'ai', 'action', 'skip']
 
 const inputClass =
   'min-w-0 rounded-lg border border-line bg-canvas px-3 py-1.5 text-sm text-zinc-100 focus:border-accent focus:outline-none'
@@ -39,6 +39,7 @@ const look: Record<TimelineKind, { icon: IconName; ring: string; tab?: PanelTab 
   cron: { icon: 'refresh', ring: 'bg-rose-400/10 text-rose-300 ring-rose-400/20', tab: 'cron' },
   ai: { icon: 'sparkle', ring: 'bg-pink-400/10 text-pink-300 ring-pink-400/20', tab: 'diagnosis' },
   action: { icon: 'key', ring: 'bg-raised text-zinc-300 ring-line' },
+  skip: { icon: 'undo', ring: 'bg-raised text-zinc-400 ring-line', tab: 'settings' },
 }
 
 const problem = (e: TimelineEvent) => e.status === 'failed' || e.kind === 'alert' || e.kind === 'backup' || e.kind === 'cron'
@@ -61,6 +62,7 @@ function StatusPill({ e }: { e: TimelineEvent }) {
     case 'firing': return <Pill tone="bad">firing</Pill>
     case 'pending': return <Pill tone="busy">deploying</Pill>
     case 'superseded': return <Pill>superseded</Pill>
+    case 'skipped': return <Pill>skipped</Pill>
     case 'resolved': return <Pill tone="ok">resolved{e.until ? ` after ${lasted(e.at, e.until)}` : ''}</Pill>
   }
   return null

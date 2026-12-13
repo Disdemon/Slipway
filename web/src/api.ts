@@ -112,7 +112,7 @@ export type BuildStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'cance
 
 export type BuildSummary = { number: number; status?: BuildStatus; commit?: string; message?: string }
 
-export type GitSource = { repository: string; branch?: string; dockerfile?: string; context?: string; builder?: 'dockerfile' | 'railpack' }
+export type GitSource = { repository: string; branch?: string; dockerfile?: string; context?: string; builder?: 'dockerfile' | 'railpack'; watch?: string[] }
 
 export type Build = BuildSummary & {
   source: GitSource
@@ -611,7 +611,7 @@ export type WorkloadLogs = {
 }
 
 // The project timeline (ADR-043): what changed and what broke, newest first.
-export type TimelineKind = 'deploy' | 'rollback' | 'change' | 'alert' | 'backup' | 'restore' | 'cron' | 'ai' | 'action'
+export type TimelineKind = 'deploy' | 'rollback' | 'change' | 'alert' | 'backup' | 'restore' | 'cron' | 'ai' | 'action' | 'skip'
 export type TimelineEvent = {
   at: string
   kind: TimelineKind
@@ -622,7 +622,7 @@ export type TimelineEvent = {
   title: string
   // changes says what changed, by name; never a value.
   changes?: string[]
-  status?: 'ok' | 'failed' | 'pending' | 'superseded' | 'firing' | 'resolved'
+  status?: 'ok' | 'failed' | 'pending' | 'superseded' | 'firing' | 'resolved' | 'skipped'
   message?: string
   number?: number
   until?: string
@@ -1082,6 +1082,8 @@ export const api = {
   gitConnectionRepositories: (id: string) =>
     call<GitHubRepository[]>('GET', `/api/v1/git/connections/${encodeURIComponent(id)}/repositories`),
   webhook: (project: string, env: string, name: string) => call<Webhook>('GET', svc(project, env, name, '/webhook')),
+  setWatch: (project: string, env: string, name: string, watch: string[]) =>
+    call<Service>('PUT', svc(project, env, name, '/watch'), { watch }),
 
   backups: (project: string, env: string, name: string) =>
     call<{ backups: Backup[] }>('GET', svc(project, env, name, '/backups')).then((r) => r.backups),

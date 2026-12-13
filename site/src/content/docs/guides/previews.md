@@ -29,13 +29,22 @@ slip previews disable --project shop  # remove them all and turn previews off
 
 ## What a preview contains
 
-- A service built from the pull request's repository builds the pull request's head commit.
+- A service built from the pull request's repository builds the pull request's head commit, unless the request changes none of its [watch paths](/guides/deploying/#watch-paths). It then runs the base's current image, if it can: see below.
 - Every other service runs the base's current image.
 - A service with a domain gets one preview address.
 - Host ports are dropped.
 - Volumes start empty and are removed with the preview, so a database service gets an empty database in each preview.
 - The preview updates on each push, and is removed when the pull request closes or the TTL runs out.
 - With a token or a connected host, Slipway keeps one comment on the pull request with the preview's links, and commit statuses show each build.
+
+## Watch paths and skip markers
+
+With [watch paths](/guides/deploying/#watch-paths), a preview builds only what the pull request touches:
+
+- A later push builds a service again only if the commits since its last build touch its paths, or what its builds get has changed.
+- A service whose [build variables](/guides/environments-and-variables/#build-variables-and-build-secrets) have other values in the preview, such as the address of the preview's API, is built even if the request does not touch it: the base's image holds the base's values. A build secret the preview does not have makes no difference.
+- A pull request that touches none of them, where the preview would only copy the base, gets no preview.
+- A head commit with a [skip marker](/guides/deploying/#skip-a-deploy-from-the-commit-message) leaves the preview as it was, and does not extend its TTL.
 
 ## Variables and overrides
 

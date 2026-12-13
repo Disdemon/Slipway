@@ -308,6 +308,13 @@ func (cp *ControlPlane) applyPlan(ctx context.Context, st state.Stack, p compose
 		PinnedNode: p.Node, Upload: p.Upload, BuildVars: p.BuildVars}
 	spec := p.Spec
 	ex, ok := existing[p.Name]
+	// A file that says nothing about watch paths keeps the service's; an
+	// empty list removes them.
+	if ok && opts.Git != nil && opts.Git.Watch == nil && ex.Git != nil {
+		git := *opts.Git
+		git.Watch = ex.Git.Watch
+		opts.Git = &git
+	}
 	if ok {
 		opts.PinnedNode = cmp.Or(p.Node, ex.PinnedNode)
 		if opts.Domains == nil {
@@ -401,6 +408,20 @@ func (cp *ControlPlane) DeleteStack(ctx context.Context, project, env, name stri
 	cp.emit(EventStack, project, env, name)
 	cp.log.Info("stack removed", "project", project, "environment", env, "stack", name)
 	return nil
+}
+
+// skippedStacks says which stacks a skipped push did not apply.
+func (cp *ControlPlane) skippedStacks(ctx context.Context, project, repository, branch, why string) []string {
+	stacks, err := cp.store.StacksForPush(ctx, project, repository, branch)
+	if err != nil {
+		cp.log.Error("look up stacks for a push", "err", err)
+		return nil
+	}
+	var out []string
+	for _, st := range stacks {
+		out = append(out, fmt.Sprintf("did not apply stack %s: %s", serviceLabelOf(st), why))
+	}
+	return out
 }
 
 // pushStacks applies, at the pushed commit, every stack whose file is in

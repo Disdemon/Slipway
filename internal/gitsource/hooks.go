@@ -82,10 +82,50 @@ type Push struct {
 	// Repository is the repository's https clone URL.
 	Repository string
 	Ref        string
-	After      string
-	Deleted    bool
-	Title      string
+	// Before is the commit the ref had; empty or zeros for a new branch.
+	Before  string
+	After   string
+	Deleted bool
+	Title   string
+	// Message is the pushed commit's whole message.
+	Message string
+	// Files are the files the push changed, as the delivery lists them.
+	// Listed says the list is known to be all of them; see PushFiles.
+	Files  []string
+	Listed bool
 }
+
+// maxPayloadCommits is the most commits GitHub lists in a push event.
+const maxPayloadCommits = 2048
+
+// payloadCommit is a commit as GitHub, GitLab, Gitea and Forgejo list it in
+// a push.
+type payloadCommit struct {
+	Added    []string `json:"added"`
+	Removed  []string `json:"removed"`
+	Modified []string `json:"modified"`
+}
+
+// changedFiles are the files a delivery's commits name, each once.
+func changedFiles(commits []payloadCommit) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, c := range commits {
+		for _, list := range [][]string{c.Added, c.Removed, c.Modified} {
+			for _, f := range list {
+				if !seen[f] {
+					seen[f] = true
+					out = append(out, f)
+				}
+			}
+		}
+	}
+	return out
+}
+
+// noCommit reports whether a hash stands for no commit: empty, or zeros as
+// for a new or deleted branch.
+func noCommit(sha string) bool { return strings.Trim(sha, "0") == "" }
 
 // Change is a merge request (GitLab) or pull request (the rest).
 type Change struct {
@@ -106,6 +146,9 @@ type Change struct {
 	HeadSHA    string
 	// HeadRepoURL is the source repository's https clone URL.
 	HeadRepoURL string
+	// HeadMessage is the head commit's message, when the delivery has it:
+	// only GitLab's does.
+	HeadMessage string
 	BaseBranch  string
 	// BaseRepo is the target repository's path, such as group/project;
 	// BaseRepoURL its https clone URL.
@@ -168,13 +211,22 @@ func parseGitHub(event string, body []byte) (Hook, error) {
 	return ignored("Slipway acts on push and pull_request events, not %q", event), nil
 }
 
-// Neutral is the push as any host's.
+// Neutral is the push as any host's. Its file list counts as whole only for
+// GitHub's delivery of an ordinary push: not a new branch, not a force push,
+// which can drop changes without listing them, and not one with more commits
+// than GitHub lists.
 func (e PushEvent) Neutral() Push {
 	repo := e.Repository.CloneURL
 	if repo == "" && e.Repository.FullName != "" {
 		repo = "https://github.com/" + e.Repository.FullName + ".git"
 	}
-	return Push{Repository: repo, Ref: e.Ref, After: e.After, Deleted: e.Deleted, Title: e.Title()}
+	p := Push{Repository: repo, Ref: e.Ref, Before: e.Before, After: e.After, Deleted: e.Deleted, Title: e.Title(),
+		Files: changedFiles(e.Commits)}
+	if e.HeadCommit != nil {
+		p.Message = e.HeadCommit.Message
+	}
+	p.Listed = !e.Forced && !e.Created && !noCommit(e.Before) && len(e.Commits) > 0 && len(e.Commits) < maxPayloadCommits
+	return p
 }
 
 // Neutral is the pull request as any host's; nil, with why, for an action
@@ -211,26 +263,34 @@ func parseGitLab(event string, body []byte) (Hook, error) {
 	case "Push Hook":
 		var e struct {
 			Ref         string  `json:"ref"`
+			Before      string  `json:"before"`
 			After       string  `json:"after"`
 			CheckoutSHA *string `json:"checkout_sha"`
 			Project     struct {
 				HTTPURL string `json:"git_http_url"`
 			} `json:"project"`
+			Total   int `json:"total_commits_count"`
 			Commits []struct {
 				ID      string `json:"id"`
 				Message string `json:"message"`
+				payloadCommit
 			} `json:"commits"`
 		}
 		if err := json.Unmarshal(body, &e); err != nil || e.Project.HTTPURL == "" {
 			return Hook{}, fmt.Errorf("the payload is not a push event")
 		}
-		p := Push{Repository: e.Project.HTTPURL, Ref: e.Ref, After: e.After,
-			Deleted: strings.Trim(e.After, "0") == "" || (e.CheckoutSHA == nil && len(e.Commits) == 0)}
+		p := Push{Repository: e.Project.HTTPURL, Ref: e.Ref, Before: e.Before, After: e.After,
+			Deleted: noCommit(e.After) || (e.CheckoutSHA == nil && len(e.Commits) == 0)}
+		var commits []payloadCommit
 		for _, c := range e.Commits {
+			commits = append(commits, c.payloadCommit)
 			if c.ID == e.After {
-				p.Title = firstLine(c.Message)
+				p.Title, p.Message = firstLine(c.Message), c.Message
 			}
 		}
+		// GitLab lists the newest 20 commits and counts them all.
+		p.Files = changedFiles(commits)
+		p.Listed = !noCommit(e.Before) && len(e.Commits) > 0 && e.Total == len(e.Commits)
 		return Hook{Pushes: []Push{p}}, nil
 	case "Merge Request Hook":
 		var e struct {
@@ -249,7 +309,8 @@ func parseGitLab(event string, body []byte) (Hook, error) {
 				TargetID     int64   `json:"target_project_id"`
 				OldRev       *string `json:"oldrev"`
 				LastCommit   struct {
-					ID string `json:"id"`
+					ID      string `json:"id"`
+					Message string `json:"message"`
 				} `json:"last_commit"`
 				Source struct {
 					HTTPURL string `json:"git_http_url"`
@@ -266,7 +327,8 @@ func parseGitLab(event string, body []byte) (Hook, error) {
 		a := e.Attrs
 		c := &Change{Number: a.IID, Title: a.Title, URL: a.URL, Author: e.User.Username, AuthorID: strconv.FormatInt(a.AuthorID, 10),
 			HeadBranch: a.SourceBranch, HeadSHA: a.LastCommit.ID, HeadRepoURL: a.Source.HTTPURL, BaseBranch: a.TargetBranch,
-			BaseRepo: a.Target.Path, BaseRepoURL: a.Target.HTTPURL, FromFork: a.SourceID != a.TargetID}
+			HeadMessage: a.LastCommit.Message,
+			BaseRepo:    a.Target.Path, BaseRepoURL: a.Target.HTTPURL, FromFork: a.SourceID != a.TargetID}
 		switch a.Action {
 		case "open", "reopen":
 			c.Action = ChangeOpen
@@ -295,7 +357,10 @@ func parseGitea(event string, body []byte) (Hook, error) {
 			return Hook{}, fmt.Errorf("the payload is not a push event")
 		}
 		p := e.Neutral()
-		p.Deleted = p.Deleted || strings.Trim(p.After, "0") == "" // Gitea marks a deleted branch so
+		p.Deleted = p.Deleted || noCommit(p.After) // Gitea marks a deleted branch so
+		// Gitea lists only the first few commits, five unless its
+		// FEED_MAX_COMMIT_NUM says otherwise, and counts them all.
+		p.Listed = !noCommit(p.Before) && len(e.Commits) > 0 && e.TotalCommits == len(e.Commits)
 		return Hook{Pushes: []Push{p}}, nil
 	case "pull_request":
 		var e struct {
@@ -385,8 +450,13 @@ func parseBitbucket(event string, body []byte) (Hook, error) {
 		for _, ch := range e.Push.Changes {
 			switch {
 			case ch.New != nil && ch.New.Type == "branch":
-				h.Pushes = append(h.Pushes, Push{Repository: e.Repository.url(), Ref: "refs/heads/" + ch.New.Name,
-					After: ch.New.Target.Hash, Title: firstLine(ch.New.Target.Message)})
+				p := Push{Repository: e.Repository.url(), Ref: "refs/heads/" + ch.New.Name,
+					After: ch.New.Target.Hash, Title: firstLine(ch.New.Target.Message), Message: ch.New.Target.Message}
+				if ch.Old != nil {
+					p.Before = ch.Old.Target.Hash
+				}
+				// Bitbucket names no files: PushFiles asks its API.
+				h.Pushes = append(h.Pushes, p)
 			case ch.New == nil && ch.Old != nil && ch.Old.Type == "branch":
 				h.Pushes = append(h.Pushes, Push{Repository: e.Repository.url(), Ref: "refs/heads/" + ch.Old.Name, Deleted: true})
 			}

@@ -329,6 +329,11 @@ type Store interface {
 	// SetPreviewSettings turns previews on for a project, or off if settings
 	// is nil; turning them off fails with ErrConflict while it has some.
 	SetPreviewSettings(ctx context.Context, project string, settings *PreviewSettings) (Project, error)
+	// RecordSkip records a push that did not build a service, for the
+	// timeline.
+	RecordSkip(ctx context.Context, serviceID string, p SkippedPush, now time.Time) error
+	// SetWatch changes the paths a service watches, building nothing.
+	SetWatch(ctx context.Context, project, env, name string, watch []string, now time.Time) (Service, error)
 	// SyncPreview makes or updates a pull request's preview.
 	SyncPreview(ctx context.Context, req PreviewRequest, now time.Time) (PreviewSync, error)
 	// ListPreviews returns a project's previews, or all if project is empty.

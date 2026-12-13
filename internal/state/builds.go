@@ -14,6 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Disdemon/Slipway/internal/pathfilter"
 	"github.com/Disdemon/Slipway/internal/workload"
 )
 
@@ -32,6 +33,17 @@ type GitSource struct {
 	// there is one and Railpack if not. See
 	// docs/adr/0018-zero-config-builds.md.
 	Builder string `json:"builder,omitempty"`
+	// Watch are the paths a push must change to build the service, as globs
+	// from the repository's root, "!" for ones that do not count; empty
+	// builds on every push. See docs/adr/0050-watch-paths.md.
+	Watch []string `json:"watch,omitempty"`
+}
+
+// SameBuild reports whether two sources build the same thing: they may watch
+// different paths.
+func (g GitSource) SameBuild(o GitSource) bool {
+	return g.Repository == o.Repository && g.Branch == o.Branch && g.Dockerfile == o.Dockerfile &&
+		g.Context == o.Context && g.Builder == o.Builder
 }
 
 // Builders a git source can name.
@@ -61,7 +73,7 @@ func (g GitSource) Normalized() (GitSource, error) {
 	if repo == UploadRepository {
 		// The upload is the build context: it has no branch, and no
 		// directory to build in.
-		g.Repository, g.Branch, g.Context = UploadRepository, "", ""
+		g.Repository, g.Branch, g.Context, g.Watch = UploadRepository, "", "", nil
 		return g.normalizedBuild()
 	}
 	u, err := url.Parse(repo)
@@ -88,9 +100,12 @@ func (g GitSource) Normalized() (GitSource, error) {
 	return g.normalizedBuild()
 }
 
-// normalizedBuild checks the Dockerfile, context and builder.
+// normalizedBuild checks the watch paths, Dockerfile, context and builder.
 func (g GitSource) normalizedBuild() (GitSource, error) {
 	var err error
+	if g.Watch, err = pathfilter.Normalize(g.Watch); err != nil {
+		return g, err
+	}
 	if g.Dockerfile == "" {
 		g.Dockerfile = "Dockerfile"
 	}
@@ -349,6 +364,20 @@ func (s *PostgresStore) ServiceByWebhook(ctx context.Context, webhookID string) 
 		return Service{}, "", ErrNotFound
 	}
 	return svc, secret, err
+}
+
+// cancelBuilds cancels a service's builds under way, saying why, and returns
+// the builders that had them, with their desired state bumped by the caller.
+func cancelBuilds(ctx context.Context, tx pgx.Tx, serviceID, why string, now time.Time) ([]string, error) {
+	rows, err := tx.Query(ctx,
+		`UPDATE builds SET status = 'canceled', message = $2, finished_at = $3
+		 WHERE service_id = $1 AND status IN ('queued', 'running') RETURNING coalesce(node_id, '')`,
+		serviceID, why, now)
+	if err != nil {
+		return nil, err
+	}
+	nodes, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	return slices.DeleteFunc(nodes, func(n string) bool { return n == "" }), err
 }
 
 // QueueBuild implements Store.
@@ -743,7 +772,7 @@ func gitEqual(a, b *GitSource) bool {
 	if a == nil || b == nil {
 		return a == b
 	}
-	return *a == *b
+	return a.SameBuild(*b) && slices.Equal(a.Watch, b.Watch)
 }
 
 // BuildNodes implements Store.
@@ -753,9 +782,9 @@ func (s *PostgresStore) BuildNodes(ctx context.Context, images []string) (map[st
 		return out, nil
 	}
 	rows, err := s.pool.Query(ctx,
-		`SELECT DISTINCT ON (image) image, node_id FROM builds
-		 WHERE image = ANY($1) AND node_id IS NOT NULL AND status = 'succeeded'
-		 ORDER BY image, finished_at DESC`, images)
+		`SELECT DISTINCT ON (image) image, node_id FROM `+builtImages+`
+		 WHERE image = ANY($1)
+		 ORDER BY image, finished_at DESC NULLS LAST`, images)
 	if err != nil {
 		return nil, err
 	}
@@ -770,11 +799,31 @@ func (s *PostgresStore) BuildNodes(ctx context.Context, images []string) (map[st
 	return out, rows.Err()
 }
 
-// RegistryKeep implements Store.
+// builtImages is every image Slipway built and where: by the builds there
+// are, and by what was kept of the removed ones.
+const builtImages = `(SELECT image, node_id, finished_at FROM builds WHERE status = 'succeeded' AND node_id IS NOT NULL
+	UNION ALL SELECT image, node_id, NULL FROM orphaned_images) b`
+
+// keepSharedImages remembers where the images of services about to be
+// removed were built, for those another service runs. where picks the
+// services' builds by arg.
+func keepSharedImages(ctx context.Context, tx pgx.Tx, where string, arg any) error {
+	_, err := tx.Exec(ctx,
+		`INSERT INTO orphaned_images (image, node_id)
+		 SELECT DISTINCT ON (b.image) b.image, b.node_id FROM builds b
+		 WHERE `+where+` AND b.status = 'succeeded' AND b.node_id IS NOT NULL
+		   AND EXISTS (SELECT 1 FROM services s WHERE s.id <> b.service_id AND s.spec->>'image' = b.image)
+		 ORDER BY b.image, b.finished_at DESC
+		 ON CONFLICT (image) DO NOTHING`, arg)
+	return err
+}
+
+// RegistryKeep implements Store. An image is kept while any service runs it,
+// not only the one that built it: a preview can run its base environment's.
 func (s *PostgresStore) RegistryKeep(ctx context.Context, nodeID string) ([]string, error) {
 	rows, err := s.pool.Query(ctx,
-		`SELECT DISTINCT b.image FROM builds b JOIN services s ON s.id = b.service_id
-		 WHERE b.node_id = $1 AND b.image = s.spec->>'image' ORDER BY 1`, nodeID)
+		`SELECT DISTINCT b.image FROM `+builtImages+`
+		 WHERE b.node_id = $1 AND EXISTS (SELECT 1 FROM services s WHERE s.spec->>'image' = b.image) ORDER BY 1`, nodeID)
 	if err != nil {
 		return nil, err
 	}

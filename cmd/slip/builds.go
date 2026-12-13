@@ -21,6 +21,8 @@ type gitSource struct {
 	Dockerfile string `json:"dockerfile,omitempty"`
 	Context    string `json:"context,omitempty"`
 	Builder    string `json:"builder,omitempty"`
+	// Watch are the paths a push must change to build the service.
+	Watch []string `json:"watch,omitempty"`
 }
 
 // buildSummary is a service's latest build.

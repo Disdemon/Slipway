@@ -228,6 +228,8 @@ func (cp *ControlPlane) ensureHook(ctx context.Context, c state.GitConnection, r
 // or pull request makes, updates or removes the preview of every project
 // built from its target branch.
 func (cp *ControlPlane) GitConnectionHook(ctx context.Context, id string, h http.Header, body []byte) HookResult {
+	ctx, cancel := hookContext(ctx)
+	defer cancel()
 	denied := HookResult{Status: http.StatusUnauthorized, Message: "unknown connection, or wrong signature"}
 	c, err := cp.store.GitConnection(ctx, id)
 	if errors.Is(err, state.ErrNotFound) {
@@ -277,6 +279,8 @@ func (cp *ControlPlane) GitConnectionHook(ctx context.Context, id string, h http
 // or pull request into the service's branch makes, updates or removes its
 // preview when the project has previews on.
 func (cp *ControlPlane) GitHook(ctx context.Context, webhookID string, h http.Header, body []byte) HookResult {
+	ctx, cancel := hookContext(ctx)
+	defer cancel()
 	denied := HookResult{Status: http.StatusUnauthorized, Message: "unknown webhook, or wrong signature"}
 	svc, secret, err := cp.store.ServiceByWebhook(ctx, webhookID)
 	if errors.Is(err, state.ErrNotFound) {

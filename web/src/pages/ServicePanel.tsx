@@ -708,6 +708,46 @@ function BuildWith({ git }: { git: GitSource }) {
   return <span>{path} <span className="text-zinc-500">if there is one, else Railpack</span></span>
 }
 
+// WatchPaths sets which files a push must change to build the service.
+function WatchPaths({ s }: { s: Service }) {
+  const canEdit = useCan('developer')
+  const [saved, setSaved] = useState((s.git?.watch ?? []).join('\n'))
+  const [value, setValue] = useState(saved)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const save = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      const view = await api.setWatch(s.project, s.environment ?? '', s.name, value.split('\n').map((p) => p.trim()).filter(Boolean))
+      const next = (view.git?.watch ?? []).join('\n')
+      setSaved(next)
+      setValue(next)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  if (!canEdit) {
+    return saved ? <span className="whitespace-pre-wrap break-all font-mono text-xs">{saved}</span>
+      : <span className="text-zinc-400">Every push builds.</span>
+  }
+  return (
+    <div className="space-y-1.5">
+      <textarea value={value} onChange={(e) => setValue(e.target.value)} spellCheck={false} aria-label="Watch paths"
+        rows={Math.max(2, value.split('\n').length + 1)} placeholder={'services/api/**\n!**/*.md'}
+        className="w-full rounded-lg border border-line bg-canvas px-3 py-1.5 font-mono text-xs text-zinc-100 focus:border-accent focus:outline-none" />
+      <div className="text-xs text-zinc-500">
+        One glob per line, from the repository's root; <code>!</code> ignores. A push builds this service only when it changes a
+        matching file. Empty builds on every push.
+      </div>
+      {value !== saved && <Button size="sm" variant="accent" disabled={busy} onClick={save}>Save watch paths</Button>}
+      {error && <div className="text-xs text-rose-300">{error}</div>}
+    </div>
+  )
+}
+
 function OnPush({ s }: { s: Service }) {
   // The webhook's secret is for Developers and up.
   if (!useCan('developer')) return <span className="text-zinc-400">Builds and deploys.</span>
@@ -941,6 +981,7 @@ function ServiceSettings({ s, nodeName, nodes, canScale, onScaled, onDelete }: {
               {row('Build', <BuildWith git={s.git} />)}
               {row('Image', mono(s.spec.image || '—'))}
               {row('On push', <OnPush s={s} />)}
+              {s.git.repository !== 'upload' && row('Watch paths', <WatchPaths key={(s.git.watch ?? []).join('\n')} s={s} />)}
             </>
           ) : row('Image', mono(s.spec.image))}
           {s.spec.command?.length ? row('Command', mono(s.spec.command.join(' '))) : null}

@@ -318,6 +318,30 @@ type copyItem struct {
 	settings serviceSettings
 	// build is true when it builds from git and needs a build.
 	build bool
+	// noBuild keeps the source's token and webhook secret, as for a build,
+	// but builds nothing: a preview service the pull request does not touch.
+	noBuild bool
+	// fromBase is a noBuild that runs the base's image, which holds the
+	// values of the base's builds. It is cleared, and the service built,
+	// when the copy's builds would get different ones.
+	fromBase bool
+	// keep is a preview service whose own build still stands, should it not
+	// be able to run the base's image.
+	keep bool
+}
+
+// reusesBuild reports whether the image built for from serves copied too:
+// copied's builds get no value that from's did not. A secret that was not
+// copied makes no difference, as its value is not the image's to hold.
+func reusesBuild(from, copied Service) bool {
+	built, _ := BuildInputs(from, nil)
+	wanted, _ := BuildInputs(copied, nil)
+	for _, v := range wanted {
+		if !slices.ContainsFunc(built, func(b BuildVariable) bool { return b.Name == v.Name && b.Value == v.Value }) {
+			return false
+		}
+	}
+	return true
 }
 
 type copyResult struct {
@@ -356,6 +380,16 @@ func (s *PostgresStore) copyServices(ctx context.Context, tx pgx.Tx, project, en
 		return out, err
 	}
 	out.notes = notes
+	for i, it := range items {
+		if !it.fromBase {
+			continue
+		}
+		copied := planned[i]
+		copied.Resolved = resolved[it.spec.Name]
+		if !reusesBuild(it.from, copied) {
+			items[i].spec.Image, items[i].noBuild, items[i].fromBase = "", it.keep, false
+		}
+	}
 	var nodes []string
 	for _, it := range items {
 		// What the copy's builds got before, to tell whether a refresh at
@@ -384,7 +418,10 @@ func (s *PostgresStore) copyServices(ctx context.Context, tx pgx.Tx, project, en
 			if err := s.setGitSecrets(ctx, tx, &svc, nil); err != nil {
 				return out, err
 			}
-			if commit == "" || svc.Build.Commit != commit || buildInputsChanged(before, nil, svc, nil) {
+			// A preview service that keeps its image is built all the same
+			// when what its builds get has changed.
+			newCommit := !it.noBuild && (commit == "" || svc.Build.Commit != commit)
+			if newCommit || !it.fromBase && buildInputsChanged(before, nil, svc, nil) {
 				out.build = append(out.build, svc)
 			}
 		}
@@ -425,6 +462,9 @@ func (s *PostgresStore) DeleteEnvironment(ctx context.Context, project, name str
 		}
 		nodes, err := pgx.CollectRows(rows, pgx.RowTo[string])
 		if err != nil {
+			return err
+		}
+		if err := keepSharedImages(ctx, tx, "b.service_id IN (SELECT id FROM services WHERE environment_id = $1)", e.id); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, "DELETE FROM services WHERE environment_id = $1", e.id); err != nil {

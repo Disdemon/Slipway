@@ -113,7 +113,8 @@ both back.
 - A build with variables on an agent that has not been upgraded fails.
   Upgrades reach agents from slipd (ADR-029).
 - A preview runs the base's image for a service it does not build, with the
-  values that image was built with.
+  values that image was built with. A service left out by watch paths is built
+  all the same if the preview's values differ (ADR-050).
 
 ## Alternatives considered
 

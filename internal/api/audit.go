@@ -68,6 +68,7 @@ var auditActions = map[string]string{
 	"POST /api/v1/projects/{project}/services/{name}/redeploy":                 "service.redeploy",
 	"PUT /api/v1/projects/{project}/services/{name}/pre-deploy":                "service.pre_deploy",
 	"PUT /api/v1/projects/{project}/services/{name}/replicas":                  "service.scale",
+	"PUT /api/v1/projects/{project}/services/{name}/watch":                     "service.watch",
 	"PUT /api/v1/projects/{project}/services/{name}/public":                    "database.public",
 	"POST /api/v1/projects/{project}/services/{name}/rollback":                 "service.rollback",
 	"POST /api/v1/projects/{project}/services/{name}/builds":                   "service.build",

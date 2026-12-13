@@ -61,6 +61,9 @@ func writeService(b *strings.Builder, s state.Service) {
 		if s.Git.Builder != "" {
 			fmt.Fprintf(b, "builder = %s\n", quote(s.Git.Builder))
 		}
+		if len(s.Git.Watch) > 0 {
+			fmt.Fprintf(b, "watch = %s\n", list(s.Git.Watch))
+		}
 	}
 	if len(s.Spec.Command) > 0 {
 		fmt.Fprintf(b, "command = %s\n", list(s.Spec.Command))

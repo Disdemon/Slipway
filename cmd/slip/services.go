@@ -59,6 +59,8 @@ Flags:
 	dockerfile := fs.String("dockerfile", "", "path of the Dockerfile in the build context, with --git (default Dockerfile)")
 	buildContext := fs.String("context", "", "directory of the repository to build in, with --git (default the root)")
 	builder := fs.String("builder", "", "how to build, with --git: auto (the Dockerfile if there is one, else Railpack), dockerfile or railpack (default auto)")
+	var watch stringList
+	fs.Var(&watch, "watch", "with --git, build on a push only when it changes this path of the repository, a glob such as api/**; !GLOB ignores one (repeatable)")
 	tokenStdin := fs.Bool("git-token-stdin", false, "read a token for the repository from standard input: for private repositories and commit statuses")
 	var ports, env, volumes, domains, buildVars, buildOnlyVars stringList
 	fs.Var(&buildVars, "build-var", "give the builds a variable as well as the container: NAME of one set with -e, or NAME=VALUE, with --git (repeatable)")
@@ -81,8 +83,8 @@ Flags:
 		return errors.New("run needs --name, and either --image or --git")
 	}
 	if *gitRepo == "" && (*branch != "" || *dockerfile != "" || *buildContext != "" || *builder != "" || *tokenStdin ||
-		len(buildVars)+len(buildOnlyVars) > 0) {
-		return errors.New("--branch, --dockerfile, --context, --builder, --build-var, --build-only-var and --git-token-stdin go with --git")
+		len(watch)+len(buildVars)+len(buildOnlyVars) > 0) {
+		return errors.New("--branch, --dockerfile, --context, --builder, --watch, --build-var, --build-only-var and --git-token-stdin go with --git")
 	}
 
 	spec := workload.Spec{Name: *name, Image: *image, Command: fs.Args(), CPUMillis: int64(*cpus * 1000)}
@@ -172,7 +174,7 @@ Flags:
 		BuildVars map[string]string `json:"build_vars,omitempty"`
 	}{Spec: spec, PinnedNode: *node, BuildVars: scopes}
 	if *gitRepo != "" {
-		body.Git = &gitSource{Repository: *gitRepo, Branch: *branch, Dockerfile: *dockerfile, Context: *buildContext, Builder: *builder}
+		body.Git = &gitSource{Repository: *gitRepo, Branch: *branch, Dockerfile: *dockerfile, Context: *buildContext, Builder: *builder, Watch: watch}
 		if *tokenStdin {
 			token, err := readToken()
 			if err != nil {
