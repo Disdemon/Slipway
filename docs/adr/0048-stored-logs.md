@@ -46,8 +46,8 @@ A search goes to every connected server, since a service may have run on any
 of them, and slipd merges the answers. Viewers may search and each search
 decompresses files on servers that have apps to run, so it is bounded: a
 server runs 4 at once and refuses more, a member 2 at once and 30 a minute
-after a burst of 10, and a server is told to stop after 10 seconds and answer
-with what it has. It filters by time, by text ignoring
+after a burst of 10. A server stops after 8 seconds and answers with what it
+has; slipd also sends it a 10 second deadline, so nothing searches for no one. It filters by time, by text ignoring
 case, and, for lines that are JSON objects, by field (`level=error`,
 `status>=500`). Where one server could not look as far back as the others,
 the result stops at that time and says so, so that paging back leaves no

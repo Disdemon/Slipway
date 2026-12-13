@@ -35,7 +35,7 @@ slip logs --all --since 15m web                   # output and requests together
 - `--grep` ignores case.
 - `--field` works on lines that are JSON objects. It takes `=`, `!=`, `>`, `>=`, `<`, `<=` and `~` (contains), and dots for nested fields (`user.id=42`). Give it several times to require all of them.
 - A search returns the newest 200 matches (`--lines`, up to 1000) and says how to get older ones.
-- You can run 2 searches at once, and 30 a minute after a burst of 10. A server runs 4 at a time and names itself as not searched when it is busy. After 10 seconds it answers with what it has, and you can get older matches from there.
+- You can run 2 searches at once, and 30 a minute after a burst of 10. A server runs 4 at a time and names itself as not searched when it is busy. After 8 seconds of searching it answers with what it has, and you can get older matches from there.
 - What is not UTF-8 text is stored with `\uFFFD` in its place.
 - A search asks every server the service may have run on. It names the ones it could not reach: their lines are searchable again when they reconnect, and are lost if the server is deleted.
 - To search only the running container's recent output instead, give `--search-lines N` with `--grep`.
