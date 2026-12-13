@@ -1,0 +1,309 @@
+package state
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/Disdemon/Slipway/internal/workload"
+)
+
+// What changed in a service, and who changed it, for the project timeline.
+// See docs/adr/0043-project-timeline.md.
+
+// Actor is who made a change: a person (by email, with the API token's name
+// if one was used), an AI plan, or Slipway itself, and the address the
+// request came from.
+type Actor struct {
+	Name    string
+	Address string
+}
+
+type actorKey struct{}
+
+// WithActor returns a context whose changes are recorded as made by a.
+func WithActor(ctx context.Context, a Actor) context.Context {
+	return context.WithValue(ctx, actorKey{}, a)
+}
+
+// ActorFrom returns who a context's changes are made by; empty is Slipway.
+func ActorFrom(ctx context.Context) Actor {
+	a, _ := ctx.Value(actorKey{}).(Actor)
+	return a
+}
+
+// maxChanges caps the lines one change records.
+const maxChanges = 20
+
+// describeChange says what changed between a service as it was and as it is
+// now, by name: a variable's or a secret's value never appears. A service
+// that is new is "created".
+func describeChange(old Service, found bool, now Service) []string {
+	if !found {
+		return []string{"created"}
+	}
+	var out []string
+	add := func(format string, args ...any) { out = append(out, fmt.Sprintf(format, args...)) }
+	o, n := old.Spec, now.Spec
+	if o.Image != n.Image && n.Image != "" {
+		switch {
+		case o.Image == "":
+			add("image %s", n.Image)
+		case imageRepo(o.Image) == imageRepo(n.Image):
+			add("image %s → %s", imageTag(o.Image), imageTag(n.Image))
+		default:
+			add("image %s → %s", o.Image, n.Image)
+		}
+	}
+	if !slices.Equal(o.Command, n.Command) {
+		add("command changed")
+	}
+	if set, removed := keyChanges(o.Env, n.Env); len(set)+len(removed) > 0 {
+		out = append(out, setRemoved("variable", set, removed)...)
+	}
+	if set, removed := keyChanges(old.Secrets, now.Secrets); len(set)+len(removed) > 0 {
+		out = append(out, setRemoved("secret", set, removed)...)
+	}
+	if !slices.Equal(o.Ports, n.Ports) {
+		add("ports %s → %s", portList(o.Ports), portList(n.Ports))
+	}
+	if added, gone := diffNames(volumeNames(o.Volumes), volumeNames(n.Volumes)); len(added)+len(gone) > 0 {
+		if len(added) > 0 {
+			add("added volume %s", strings.Join(added, ", "))
+		}
+		if len(gone) > 0 {
+			add("removed volume %s", strings.Join(gone, ", "))
+		}
+	} else if !slices.Equal(o.Volumes, n.Volumes) {
+		add("volumes changed")
+	}
+	if o.MemoryBytes != n.MemoryBytes {
+		add("memory %s → %s", memoryLabel(o.MemoryBytes), memoryLabel(n.MemoryBytes))
+	}
+	if o.CPUMillis != n.CPUMillis {
+		add("CPU %s → %s", cpuLabel(o.CPUMillis), cpuLabel(n.CPUMillis))
+	}
+	if !healthEqual(o.Health, n.Health) {
+		add("health check changed")
+	}
+	if added, gone := diffNames(domainNames(old.Domains), domainNames(now.Domains)); len(added)+len(gone) > 0 {
+		if len(added) > 0 {
+			add("added domain %s", strings.Join(added, ", "))
+		}
+		if len(gone) > 0 {
+			add("removed domain %s", strings.Join(gone, ", "))
+		}
+	} else if !slices.Equal(old.Domains, now.Domains) {
+		add("domain ports changed")
+	}
+	switch og, ng := old.Git, now.Git; {
+	case og == nil && ng != nil:
+		add("builds from %s", ng.Repository)
+	case og != nil && ng == nil:
+		add("no longer builds from %s", og.Repository)
+	case og != nil && ng != nil:
+		if og.Repository != ng.Repository {
+			add("repository %s → %s", og.Repository, ng.Repository)
+		}
+		if og.Branch != ng.Branch {
+			add("branch %s → %s", orDefault(og.Branch), orDefault(ng.Branch))
+		}
+		if og.Dockerfile != ng.Dockerfile || og.Context != ng.Context {
+			add("build settings changed")
+		}
+	}
+	if od, nd := old.Database, now.Database; od != nil && nd != nil {
+		if od.Version != nd.Version {
+			add("version %s → %s", orDefault(od.Version), orDefault(nd.Version))
+		}
+		if od.Backup != nd.Backup {
+			add("backups %s → %s", backupLabel(od.Backup), backupLabel(nd.Backup))
+		}
+	}
+	if old.PinnedNode != now.PinnedNode {
+		switch {
+		case now.PinnedNode == "":
+			add("no longer pinned to %s", old.PinnedNode)
+		default:
+			add("pinned to %s", now.PinnedNode)
+		}
+	}
+	if len(out) == 0 && !maps.Equal(old.Resolved, now.Resolved) {
+		add("resolved variables changed")
+	}
+	if len(out) > maxChanges {
+		out = append(out[:maxChanges-1], fmt.Sprintf("and %d more changes", len(out)-maxChanges+1))
+	}
+	return out
+}
+
+// keyChanges lists the keys set (added or changed) and removed between two
+// maps.
+func keyChanges(old, now map[string]string) (set, removed []string) {
+	for k, v := range now {
+		if ov, ok := old[k]; !ok || ov != v {
+			set = append(set, k)
+		}
+	}
+	for k := range old {
+		if _, ok := now[k]; !ok {
+			removed = append(removed, k)
+		}
+	}
+	slices.Sort(set)
+	slices.Sort(removed)
+	return set, removed
+}
+
+func setRemoved(noun string, set, removed []string) []string {
+	var out []string
+	if len(set) > 0 {
+		out = append(out, "set "+noun+" "+strings.Join(trimList(set), ", "))
+	}
+	if len(removed) > 0 {
+		out = append(out, "removed "+noun+" "+strings.Join(trimList(removed), ", "))
+	}
+	return out
+}
+
+// trimList keeps the first 8 names of a list and counts the rest.
+func trimList(names []string) []string {
+	if len(names) <= 8 {
+		return names
+	}
+	return append(slices.Clone(names[:8]), fmt.Sprintf("and %d more", len(names)-8))
+}
+
+func diffNames(old, now []string) (added, gone []string) {
+	for _, n := range now {
+		if !slices.Contains(old, n) {
+			added = append(added, n)
+		}
+	}
+	for _, o := range old {
+		if !slices.Contains(now, o) {
+			gone = append(gone, o)
+		}
+	}
+	return added, gone
+}
+
+func volumeNames(vs []workload.Volume) []string {
+	out := make([]string, len(vs))
+	for i, v := range vs {
+		out[i] = v.Name
+	}
+	return out
+}
+
+func domainNames(ds []Domain) []string {
+	out := make([]string, len(ds))
+	for i, d := range ds {
+		out[i] = d.Host
+	}
+	return out
+}
+
+func portList(ps []workload.Port) string {
+	if len(ps) == 0 {
+		return "none"
+	}
+	out := make([]string, len(ps))
+	for i, p := range ps {
+		out[i] = fmt.Sprintf("%d:%d", p.HostPort, p.ContainerPort)
+		if p.Protocol == "udp" {
+			out[i] += "/udp"
+		}
+	}
+	return strings.Join(out, ", ")
+}
+
+func healthEqual(a, b *workload.HealthCheck) bool {
+	ja, _ := json.Marshal(a)
+	jb, _ := json.Marshal(b)
+	return string(ja) == string(jb)
+}
+
+// imageRepo is an image reference without its tag or digest.
+func imageRepo(ref string) string {
+	if i := strings.Index(ref, "@"); i >= 0 {
+		ref = ref[:i]
+	}
+	if i := strings.LastIndex(ref, ":"); i > strings.LastIndex(ref, "/") {
+		ref = ref[:i]
+	}
+	return ref
+}
+
+// imageTag is what follows an image's repository: its tag or digest.
+func imageTag(ref string) string {
+	t := strings.TrimPrefix(ref[len(imageRepo(ref)):], ":")
+	if t == "" {
+		return "latest"
+	}
+	if len(t) > 19 && strings.HasPrefix(t, "@sha256:") {
+		return t[:19]
+	}
+	return t
+}
+
+func memoryLabel(b int64) string {
+	switch {
+	case b == 0:
+		return "no limit"
+	case b%(1<<30) == 0:
+		return fmt.Sprintf("%d GiB", b>>30)
+	default:
+		return fmt.Sprintf("%d MiB", b>>20)
+	}
+}
+
+func cpuLabel(m int64) string {
+	if m == 0 {
+		return "no limit"
+	}
+	return fmt.Sprintf("%g cores", float64(m)/1000)
+}
+
+func backupLabel(s string) string {
+	if s == "" {
+		return "off"
+	}
+	return s
+}
+
+func orDefault(s string) string {
+	if s == "" {
+		return "default"
+	}
+	return s
+}
+
+// recordConfigChange records a change to a service that made no deploy.
+func recordConfigChange(ctx context.Context, tx pgx.Tx, serviceID string, changes []string, now time.Time) error {
+	if len(changes) == 0 {
+		return nil
+	}
+	raw, err := json.Marshal(changes)
+	if err != nil {
+		return err
+	}
+	a := ActorFrom(ctx)
+	_, err = tx.Exec(ctx,
+		"INSERT INTO config_changes (service_id, changes, actor, actor_address, created_at) VALUES ($1, $2, $3, $4, $5)",
+		serviceID, raw, a.Name, a.Address, now)
+	return err
+}
+
+func nonNilStrings(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
+}

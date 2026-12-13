@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { api, type Metrics, type MetricsRange, type Service } from '../api'
-import { Meter, TimeChart, bytes, percent } from '../charts'
+import { api, type Metrics, type MetricsRange, type Service, type TimelineEvent } from '../api'
+import { Meter, TimeChart, bytes, percent, type ChartMark } from '../charts'
 import { useResource } from '../live'
 import { Button, ErrorNote } from '../ui'
 
@@ -26,6 +26,25 @@ function useMetrics(load: (r: MetricsRange) => Promise<Metrics>, key: string) {
   }, [])
   const res = useResource(() => load(range), [key, range, tick])
   return { range, setRange, res }
+}
+
+// toMarks turns timeline events (ADR-043) into chart marks: deploys,
+// rollbacks and changes are lines, alerts are bands. withService names the
+// service, on a server's charts.
+export function toMarks(events: TimelineEvent[] | undefined, withService = false): ChartMark[] {
+  const out: ChartMark[] = []
+  for (const e of events ?? []) {
+    const name = withService && e.service ? `${e.service}: ` : ''
+    if (e.kind === 'alert') {
+      out.push({ at: Date.parse(e.at), until: e.until ? Date.parse(e.until) : undefined, band: true,
+        label: `${e.title}${e.status === 'firing' ? ' (firing)' : ''}`, detail: e.message })
+    } else if (e.kind === 'deploy' || e.kind === 'rollback' || e.kind === 'change') {
+      const changes = e.changes?.length ? e.changes.slice(0, 4).join('; ') + (e.changes.length > 4 ? `; ${e.changes.length - 4} more` : '') : ''
+      out.push({ at: Date.parse(e.at), failed: e.status === 'failed',
+        label: `${name}${e.title}${e.status === 'failed' ? ' failed' : ''}`, detail: changes || e.message })
+    }
+  }
+  return out
 }
 
 function RangePicker({ value, onChange }: { value: MetricsRange; onChange: (r: MetricsRange) => void }) {
@@ -92,6 +111,10 @@ export function ServiceMetricsTab({ s }: { s: Service }) {
   const [table, setTable] = useState(false)
   const m = res.data
   const c = useMemo(() => columns(m), [m])
+  // What changed and what broke over the range, drawn on the charts; the
+  // charts stand without it.
+  const events = useResource(() => api.timeline(project, { environment: env, service: name, range }).catch(() => ({ events: [] })), [project, env, name, range, m])
+  const marks = useMemo(() => toMarks(events.data?.events), [events.data])
   const limit = c.last?.memory_total || s.spec.memory_bytes || 0
   const restarts = c.last?.restarts ?? 0
   // Restarts in the last 10 minutes of data, as the restart-loop alert counts
@@ -123,11 +146,11 @@ export function ServiceMetricsTab({ s }: { s: Service }) {
       {m && (table ? <MetricsTable m={m} /> : (
         <div className="grid gap-3 xl:grid-cols-2">
           <TimeChart title="CPU, share of one core" value={c.last && percent(c.last.cpu)} times={c.times} step={step}
-            series={[{ label: 'CPU', values: c.cpu }]} format={percent} minTop={10} loading={res.loading} />
+            series={[{ label: 'CPU', values: c.cpu }]} format={percent} minTop={10} loading={res.loading} marks={marks} />
           <TimeChart title="Memory" value={c.last && bytes(c.last.memory_used)} times={c.times} step={step} binary
-            series={[{ label: 'Memory', values: c.mem }]} format={bytes} loading={res.loading}
+            series={[{ label: 'Memory', values: c.mem }]} format={bytes} loading={res.loading} marks={marks}
             reference={limit ? { value: limit, label: `limit ${bytes(limit)}` } : undefined} />
-          <TimeChart title="Network" times={c.times} step={step} binary
+          <TimeChart title="Network" times={c.times} step={step} binary marks={marks}
             series={[{ label: 'In', values: c.rx }, { label: 'Out', values: c.tx }]} format={rate} loading={res.loading} />
           <section className="rounded-xl border border-line bg-panel p-4">
             <h4 className="text-xs font-medium text-zinc-400">Restarts of the current container</h4>
@@ -140,7 +163,8 @@ export function ServiceMetricsTab({ s }: { s: Service }) {
           </section>
         </div>
       ))}
-      <p className="text-xs text-zinc-500">The server's agent samples every 10 seconds and sends one-minute averages. Slipway keeps 7 days.</p>
+      <p className="text-xs text-zinc-500">The server's agent samples every 10 seconds and sends one-minute averages. Slipway keeps 7 days.
+        Dashed lines are deploys and changes, red bands alerts; hover one to see what changed.</p>
     </div>
   )
 }
@@ -150,6 +174,8 @@ export function NodeMetrics({ id }: { id: string }) {
   const { range, setRange, res } = useMetrics((r) => api.nodeMetrics(id, r), id)
   const m = res.data
   const c = useMemo(() => columns(m), [m])
+  const events = useResource(() => api.nodeTimeline(id, range).catch(() => []), [id, range, m])
+  const marks = useMemo(() => toMarks(events.data, true), [events.data])
   const step = m?.step_seconds ?? 60
   const last = c.last
   return (
@@ -159,11 +185,11 @@ export function NodeMetrics({ id }: { id: string }) {
       {m && (
         <div className="grid gap-3">
           <TimeChart title="CPU, all cores" value={last && percent(last.cpu)} times={c.times} step={step}
-            series={[{ label: 'CPU', values: c.cpu }]} format={percent} minTop={100} loading={res.loading} />
+            series={[{ label: 'CPU', values: c.cpu }]} format={percent} minTop={100} loading={res.loading} marks={marks} />
           <TimeChart title="Memory" value={last && bytes(last.memory_used)} times={c.times} step={step} binary
-            series={[{ label: 'Memory', values: c.mem }]} format={bytes} loading={res.loading}
+            series={[{ label: 'Memory', values: c.mem }]} format={bytes} loading={res.loading} marks={marks}
             reference={last?.memory_total ? { value: last.memory_total, label: `total ${bytes(last.memory_total)}` } : undefined} />
-          <TimeChart title="Network" times={c.times} step={step} binary
+          <TimeChart title="Network" times={c.times} step={step} binary marks={marks}
             series={[{ label: 'In', values: c.rx }, { label: 'Out', values: c.tx }]} format={rate} loading={res.loading} />
           {last?.disk_total ? <Meter title="Disk (Docker's data)" used={last.disk_used ?? 0} total={last.disk_total} format={bytes} /> : null}
         </div>

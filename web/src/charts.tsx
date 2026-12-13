@@ -9,10 +9,27 @@ export const SERIES = ['#338ced', '#e76624'] as const
 
 export type ChartSeries = { label: string; values: number[] }
 
+// ChartMark is something that happened, drawn over a chart (ADR-043): a
+// deploy or change is a dashed line at its minute, an alert a band from when
+// it fired until it resolved. Hovering a minute lists what happened then.
+export type ChartMark = {
+  at: number // ms
+  until?: number // ms, for a band; open while it is still firing
+  band?: boolean
+  failed?: boolean
+  label: string
+  detail?: string
+}
+
+// MARK_* are the marks' colours: a neutral ink for changes, status red for
+// failures and alerts, which the legend and tooltip also name in words.
+const MARK_LINE = '#a1a1aa'
+const MARK_BAD = '#f87171'
+
 const H = 132
 const PAD = { top: 8, right: 8, bottom: 20, left: 52 }
 
-export function TimeChart({ title, value, times, step, series, format, minTop = 0, reference, loading, binary }: {
+export function TimeChart({ title, value, times, step, series, format, minTop = 0, reference, loading, binary, marks }: {
   title: string
   // value is the headline beside the title: usually the newest reading.
   value?: ReactNode
@@ -27,6 +44,7 @@ export function TimeChart({ title, value, times, step, series, format, minTop = 
   loading?: boolean
   // binary steps the axis in powers of 1024, for bytes.
   binary?: boolean
+  marks?: ChartMark[]
 }) {
   const box = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
@@ -79,6 +97,24 @@ export function TimeChart({ title, value, times, step, series, format, minTop = 
     })
     return { x, y, ticks, t0, t1, paths, iw }
   }, [times, width, step, series, minTop, reference?.value, binary])
+
+  // The marks inside the range; a band is clipped to it.
+  const shown = useMemo(() => {
+    if (!geo || !marks?.length) return { lines: [] as ChartMark[], bands: [] as ChartMark[] }
+    const lines = marks.filter((m) => !m.band && m.at >= geo.t0 && m.at <= geo.t1)
+    const bands = marks.filter((m) => m.band && m.at <= geo.t1 && (m.until ?? Infinity) >= geo.t0)
+    return { lines, bands }
+  }, [geo, marks])
+  // What happened in the hovered minute: lines within half a step, and the
+  // bands over it.
+  const at = (i: number) => {
+    const t = times[i]
+    const half = (step * 1000) / 2
+    return [
+      ...shown.lines.filter((m) => Math.abs(m.at - t) <= half),
+      ...shown.bands.filter((m) => m.at - half <= t && (m.until ?? Infinity) + half >= t),
+    ]
+  }
 
   const pick = (e: PointerEvent<SVGRectElement>) => {
     if (!geo) return
@@ -137,6 +173,23 @@ export function TimeChart({ title, value, times, step, series, format, minTop = 
                 <text x={width - PAD.right} y={geo.y(reference.value) - 4} textAnchor="end" className="fill-zinc-400 text-[10px]">{reference.label}</text>
               </g>
             )}
+            {shown.bands.map((m, i) => {
+              const x0 = geo.x(Math.max(m.at, geo.t0))
+              const x1 = geo.x(Math.min(m.until ?? geo.t1, geo.t1))
+              return (
+                <g key={`b${i}`} pointerEvents="none">
+                  <rect x={x0} y={PAD.top} width={Math.max(2, x1 - x0)} height={H - PAD.top - PAD.bottom} fill={MARK_BAD} fillOpacity={0.1} />
+                  <rect x={x0} y={PAD.top} width={Math.max(2, x1 - x0)} height={2} fill={MARK_BAD} fillOpacity={0.7} />
+                </g>
+              )
+            })}
+            {shown.lines.map((m, i) => (
+              <g key={`l${i}`} pointerEvents="none">
+                <line x1={geo.x(m.at)} x2={geo.x(m.at)} y1={PAD.top} y2={H - PAD.bottom}
+                  stroke={m.failed ? MARK_BAD : MARK_LINE} strokeOpacity={0.7} strokeWidth={1} strokeDasharray="3 3" />
+                <circle cx={geo.x(m.at)} cy={PAD.top} r={3} fill={m.failed ? MARK_BAD : MARK_LINE} stroke="var(--color-panel)" strokeWidth={2} />
+              </g>
+            ))}
             {series.length === 1 && <path d={geo.paths[0].area} fill={SERIES[0]} fillOpacity={0.1} />}
             {geo.paths.map((p, i) => (
               <path key={i} d={p.line} fill="none" stroke={SERIES[i]} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
@@ -164,9 +217,27 @@ export function TimeChart({ title, value, times, step, series, format, minTop = 
                 <span className="text-zinc-500">{s.label}</span>
               </div>
             ))}
+            {at(h).map((m, i) => (
+              <div key={i} className="mt-1.5 max-w-72 border-t border-line pt-1.5">
+                <div className="flex items-center gap-1.5 font-medium text-zinc-100">
+                  <span className={`size-1.5 shrink-0 rounded-full ${m.band || m.failed ? 'bg-red-400' : 'bg-zinc-400'}`} />{m.label}
+                </div>
+                {m.detail && <div className="mt-0.5 text-zinc-400">{m.detail}</div>}
+              </div>
+            ))}
           </div>
         )}
       </div>
+      {shown.lines.length + shown.bands.length > 0 && (
+        <div className="mt-1 flex items-center gap-3 text-[11px] text-zinc-500">
+          {shown.lines.length > 0 && (
+            <span className="flex items-center gap-1.5"><span className="h-3 border-l border-dashed border-zinc-400" />Deploy or change</span>
+          )}
+          {shown.bands.length > 0 && (
+            <span className="flex items-center gap-1.5"><span className="h-2.5 w-2 rounded-sm bg-red-400/30" />Alert firing</span>
+          )}
+        </div>
+      )}
     </section>
   )
 }

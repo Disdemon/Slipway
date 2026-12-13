@@ -439,6 +439,27 @@ In the Control Center, **Uptime** lists the checks with their daily bars,
 and has the status pages, incidents and probes. See
 [ADR-041](docs/adr/0041-uptime.md).
 
+Each project's **Activity** tab is its timeline: what changed and what
+broke, newest first, for every member.
+- **Changes:** deploys and rollbacks, settings changes, scaling, restores,
+  AI plans and cron job edits.
+- **Breakages:** alerts with how long they fired, failed backups and drills,
+  and failed, timed-out or missed cron runs.
+- Each change says what changed by name, never a value: "image 1.27 → 1.28",
+  "set variable DATABASE_URL", "replicas 2 → 3".
+- Admins also see who made each change and from where.
+
+A service's charts mark each deploy and change with a dashed line, and each
+alert with a red band. Hover one to see what changed. A server's charts do the
+same for its services.
+
+```sh
+slip timeline --project shop                           # the newest 30 events
+slip timeline --project shop --service web --since 24h
+```
+
+See [ADR-043](docs/adr/0043-project-timeline.md).
+
 With previews on, each pull request into a git service's branch gets a
 temporary environment, `pr-<N>`: a copy of production (or `--base`), built
 from the pull request and served at `<service>-<project>-pr-<N>.<domain>`:

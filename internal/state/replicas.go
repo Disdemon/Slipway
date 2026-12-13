@@ -134,6 +134,9 @@ func (s *PostgresStore) ScaleService(ctx context.Context, project, env, name str
 		if _, err := tx.Exec(ctx, "UPDATE services SET replicas = $2, updated_at = $3 WHERE id = $1", cur.ID, n, now); err != nil {
 			return err
 		}
+		if err := recordConfigChange(ctx, tx, cur.ID, []string{fmt.Sprintf("replicas %d → %d", cur.Replicas, n)}, now); err != nil {
+			return err
+		}
 		cur.Replicas = n
 		nodes, err := s.placeReplicas(ctx, tx, cur, nil)
 		if err != nil {

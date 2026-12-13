@@ -395,6 +395,8 @@ func (cp *ControlPlane) startPlan(ctx context.Context, p state.Plan, decidedBy, 
 // runPlan runs a plan's steps in order, stopping at the first that fails,
 // then waits for the deploys they made and records how they ended.
 func (cp *ControlPlane) runPlan(ctx context.Context, p state.Plan, by string) {
+	// What the steps change is the plan's, on the timeline.
+	ctx = state.WithActor(ctx, state.Actor{Name: fmt.Sprintf("AI plan #%d, approved by %s", p.ID, by)})
 	steps := slices.Clone(p.Steps)
 	failed := ""
 	for i := range steps {
