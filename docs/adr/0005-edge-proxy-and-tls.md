@@ -54,8 +54,14 @@ one route through the admin API restarts everything the same way. So the
 agent sets `net.ipv4.tcp_migrate_req=1` in the proxy container's network
 namespace, which makes the kernel move those connections to the new socket
 (Linux 5.14 and later; on an older kernel the proxy runs without it).
-`TestProxyReloadKeepsHandshakes` hammers a real Caddy with new connections
+`TestProxyReloadKeepsConnections` hammers a real Caddy with new connections
 while it reloads, and the chaos test checks the setting.
+
+One race remains for HTTP/1.1 only: Go's `net/http` closes a connection without
+an answer when it reads the request after `Shutdown` began, and the old servers
+accept connections until then. A client that connected in the last
+milliseconds before a reload can get an empty reply. HTTP/2, which browsers and
+curl use, shuts down gracefully, and its clients retry what was refused.
 
 ### Reaching containers
 
