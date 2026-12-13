@@ -4,7 +4,8 @@ import { useCluster, healthOf, kindOf } from '../cluster'
 import { NodeMetrics } from './Metrics'
 import { useCan } from '../me'
 import { Link, label, servicePath } from '../router'
-import { Button, Code, CopyButton, ErrorNote, Icon, Pill, Status, StatusDot, Time } from '../ui'
+import { Button, Code, Confirm, CopyButton, ErrorNote, Icon, Pill, Status, StatusDot, Time } from '../ui'
+import { CreateServer, PendingServers, money } from './Provisioning'
 
 const gib = (b: number) => `${Math.round((b / (1 << 30)) * 10) / 10} GiB`
 
@@ -59,14 +60,22 @@ function Cleanup({ n }: { n: Node }) {
 export function Servers() {
   const { data, error } = useCluster()
   const [charts, setCharts] = useState<Record<string, boolean>>({})
+  const [creating, setCreating] = useState(false)
+  const [removing, setRemoving] = useState<Node | null>(null)
+  const [keep, setKeep] = useState(false)
   const admin = useCan('admin')
   if (error && !data) return <div className="p-10"><ErrorNote>{error}</ErrorNote></div>
   if (!data) return <div className="p-10 text-sm text-zinc-500">Loading…</div>
   const { nodes, services } = data
   return (
     <div className="mx-auto max-w-6xl px-8 py-10">
-      <h1 className="text-2xl font-semibold tracking-tight">Servers</h1>
-      <p className="mt-1 text-sm text-zinc-400">Each server runs slip-agent, which keeps its services running even when the control plane is away.</p>
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Servers</h1>
+          <p className="mt-1 text-sm text-zinc-400">Each server runs slip-agent, which keeps its services running even when the control plane is away.</p>
+        </div>
+        {admin && <Button variant="accent" onClick={() => setCreating(true)}><Icon name="plus" className="size-3.5" /> Create server</Button>}
+      </div>
 
       <div className="mt-8 grid items-start gap-5 lg:grid-cols-2">
         {nodes.map((n) => {
@@ -79,6 +88,7 @@ export function Servers() {
                   <div className="flex items-center gap-2">
                     <span className="truncate font-semibold">{n.hostname}</span>
                     {n.builder && <Pill tone="accent">builder</Pill>}
+                    {n.cloud && <Pill>{n.cloud.provider}</Pill>}
                   </div>
                   <div className="truncate font-mono text-[11px] text-zinc-500">{n.id}</div>
                 </div>
@@ -92,6 +102,13 @@ export function Servers() {
                   <dd>{n.proxy ? <Status tone={n.proxy.state === 'running' ? 'ok' : n.proxy.state === 'failed' ? 'bad' : 'busy'}>{n.proxy.state}</Status> : '—'}</dd>
                 </div>
                 <div><dt className="text-xs text-zinc-500">Joined</dt><dd><Time iso={n.enrolled_at} /></dd></div>
+                {n.cloud && (
+                  <div className="col-span-2 sm:col-span-4">
+                    <dt className="text-xs text-zinc-500">Cloud server</dt>
+                    <dd className="text-zinc-300">{n.cloud.size} in {n.cloud.region} · {money(n.cloud.monthly, n.cloud.currency)} a month
+                      {n.cloud.ipv4 && <span className="font-mono text-xs text-zinc-500"> · {n.cloud.ipv4}</span>}</dd>
+                  </div>
+                )}
                 <div className="col-span-2 sm:col-span-4">
                   <dt className="text-xs text-zinc-500">Builds</dt>
                   <dd>{n.builder
@@ -108,6 +125,11 @@ export function Servers() {
                     className="ml-auto flex items-center gap-1 text-zinc-400 hover:text-zinc-100">
                     <Icon name="chart" className="size-3.5" /> {charts[n.id] ? 'Hide metrics' : 'Metrics'}
                   </button>
+                  {admin && (
+                    <button type="button" onClick={() => { setKeep(false); setRemoving(n) }} className="ml-3 flex items-center gap-1 text-zinc-400 hover:text-rose-300">
+                      <Icon name="trash" className="size-3.5" /> Remove
+                    </button>
+                  )}
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {here.map((s) => {
@@ -127,14 +149,36 @@ export function Servers() {
             </section>
           )
         })}
+        <PendingServers admin={admin} />
         {admin && <section className="flex flex-col justify-center gap-3 rounded-2xl border border-dashed border-line-strong p-6 text-sm text-zinc-400">
-          <div className="flex items-center gap-2 font-medium text-zinc-200"><Icon name="plus" /> Add a server</div>
-          <p>Make a join token, then run the command it prints on the new server. It dials out to slipd, so it needs no open ports.</p>
+          <div className="flex items-center gap-2 font-medium text-zinc-200"><Icon name="plus" /> Add a server you have</div>
+          <p>Make a join token, then run the command it prints on the new server. It dials out to slipd, so it needs no open ports.
+            Or <button type="button" onClick={() => setCreating(true)} className="text-zinc-200 underline">create one</button> at Hetzner or DigitalOcean.</p>
           <div className="flex items-center gap-1 self-start rounded-lg border border-line bg-canvas py-1 pl-3 pr-1 font-mono text-xs text-zinc-300">
             slip token create <CopyButton text="slip token create" />
           </div>
         </section>}
       </div>
+      {creating && <CreateServer onClose={() => setCreating(false)} />}
+      {removing && (
+        <Confirm title={`Remove ${removing.hostname}?`} danger confirm={removing.cloud && !keep ? 'Remove and destroy' : 'Remove'}
+          body={
+            <div className="space-y-3">
+              <p>Its services move to other servers, and it can no longer connect.</p>
+              {removing.cloud && (
+                <>
+                  {!keep && <p className="text-rose-200">Slipway made this server, so it then destroys it at {removing.cloud.provider}, with its disk, once its services run elsewhere.</p>}
+                  <label className="flex items-center gap-2 text-zinc-300">
+                    <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} />
+                    Keep it running at {removing.cloud.provider}
+                  </label>
+                </>
+              )}
+            </div>
+          }
+          onConfirm={() => api.removeNode(removing.id, keep)}
+          onClose={() => setRemoving(null)} />
+      )}
     </div>
   )
 }

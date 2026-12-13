@@ -644,6 +644,18 @@ message Route {
 message ProxySettings {
   // Contact address given to the ACME certificate authority. Optional.
   string acme_email = 1;
+  // Wildcard certificates slipd issued that cover some of this node's
+  // routes. Those routes use them instead of getting their own. See
+  // docs/adr/0044-cloud-servers-dns-and-wildcards.md.
+  repeated ProxyCertificate certificates = 2;
+}
+
+// ProxyCertificate is a certificate and its key, PEM-encoded.
+message ProxyCertificate {
+  // What it covers, such as *.apps.example.com.
+  repeated string names = 1;
+  string cert_pem = 2;
+  string key_pem = 3;
 }
 
 // Workload is one container the node should run.

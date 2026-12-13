@@ -82,6 +82,8 @@ type Desired struct {
 	StatusDomains []string
 	// ACMEEmail is the contact address for certificate authorities.
 	ACMEEmail string
+	// Certificates are wildcard certificates slipd issued for some routes.
+	Certificates []*agentv1.ProxyCertificate
 	// Mesh is the node's part of the WireGuard mesh; nil without one.
 	Mesh *agentv1.Mesh
 	// Names gives each workload's service name, domain and mesh network, by
@@ -210,6 +212,7 @@ func DesiredFrom(ds *agentv1.DesiredState) Desired {
 		Routes:        ds.GetRoutes(),
 		StatusDomains: ds.GetStatusDomains(),
 		ACMEEmail:     ds.GetProxy().GetAcmeEmail(),
+		Certificates:  ds.GetProxy().GetCertificates(),
 		Mesh:          ds.GetMesh(),
 	}
 	for _, w := range ds.GetWorkloads() {

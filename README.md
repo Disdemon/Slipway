@@ -460,12 +460,42 @@ slip timeline --project shop --service web --since 24h
 
 See [ADR-043](docs/adr/0043-project-timeline.md).
 
+Slipway can make servers for you at **Hetzner** or **DigitalOcean**:
+- Save an API token in Settings, then **Create server** on the Servers page.
+  Pick a region, a size (with its monthly price) and an image.
+- The server installs slip-agent and joins on its own in a few minutes.
+- Removing it moves its services, then destroys it at the provider, unless
+  you keep it. Servers you added yourself are never touched there.
+
+With a **Cloudflare** token, every domain in your zones gets A and AAAA
+records to the servers that serve it, kept up to date as services move and
+scale.
+- Slipway never changes a record it did not create; it reports a conflict
+  instead.
+- Records are DNS-only, with a per-domain switch for Cloudflare's proxy.
+
+slipd also issues **wildcard certificates** through Cloudflare's DNS, renews
+them, and sends them to the servers that need them. A preview domain gets its
+`*.domain` on its own.
+
+```sh
+echo "$HCLOUD_TOKEN" | slip cloud token set hetzner
+slip cloud options --region fsn1 hetzner                            # sizes and monthly prices
+slip cloud create --provider hetzner --region fsn1 --size cx22 web-2
+slip nodes remove web-2-node-id                                     # moves services, then destroys it
+echo "$CF_TOKEN" | slip dns token set                               # Zone:Read + DNS:Edit
+slip dns                                                            # what Slipway did for each domain
+slip certs add '*.apps.example.com'
+```
+
+See [ADR-044](docs/adr/0044-cloud-servers-dns-and-wildcards.md).
+
 With previews on, each pull request into a git service's branch gets a
 temporary environment, `pr-<N>`: a copy of production (or `--base`), built
 from the pull request and served at `<service>-<project>-pr-<N>.<domain>`:
 
 ```sh
-slip previews enable --project shop --domain preview.example.com   # then point *.preview.example.com at your servers
+slip previews enable --project shop --domain preview.example.com   # point *.preview.example.com at your servers, unless Slipway manages its DNS
 slip previews env set --project shop STRIPE_KEY=sk_test_...         # variables every preview gets
 slip previews                                                      # list them; slip previews rm shop/pr-12 removes one
 ```

@@ -343,6 +343,34 @@ type Store interface {
 	// Timeline returns what changed and what broke in a project, or on a
 	// server, newest first.
 	Timeline(ctx context.Context, f TimelineFilter) ([]TimelineEvent, error)
+
+	// Cloud servers, DNS records and wildcard certificates (ADR-044).
+	CloudTokens(ctx context.Context) ([]CloudToken, error)
+	CloudToken(ctx context.Context, provider string) (string, error)
+	SaveCloudToken(ctx context.Context, provider, token string, now time.Time) error
+	DeleteCloudToken(ctx context.Context, provider string) error
+	AddCloudServer(ctx context.Context, c CloudServer) error
+	UpdateCloudServer(ctx context.Context, c CloudServer, now time.Time) error
+	CloudServers(ctx context.Context) ([]CloudServer, error)
+	CloudServer(ctx context.Context, id string) (CloudServer, error)
+	DeleteCloudServer(ctx context.Context, id string) error
+	DNSToken(ctx context.Context) (string, time.Time, error)
+	SaveDNSToken(ctx context.Context, token string, now time.Time) error
+	DeleteDNSToken(ctx context.Context) error
+	DNSRecords(ctx context.Context) ([]DNSRecord, error)
+	SaveDNSRecord(ctx context.Context, r DNSRecord) error
+	DeleteDNSRecord(ctx context.Context, r DNSRecord) error
+	PublicHosts(ctx context.Context) ([]PublicHost, error)
+	SetDomainProxied(ctx context.Context, project, host string, proxied bool) error
+	NodeAddresses(ctx context.Context) (map[string]NodeAddress, error)
+	WildcardCerts(ctx context.Context) ([]WildcardCert, error)
+	AddWildcardCert(ctx context.Context, name string, auto bool, now time.Time) error
+	DeleteWildcardCert(ctx context.Context, name string) error
+	SaveWildcardCert(ctx context.Context, name, certPEM, keyPEM string, notAfter, now time.Time) error
+	FailWildcardCert(ctx context.Context, name, message string, next time.Time) error
+	RetryWildcardCert(ctx context.Context, name string) error
+	PreviewDomains(ctx context.Context) ([]string, error)
+	ACMEAccountKey(ctx context.Context, newKey func() ([]byte, error), now time.Time) (string, error)
 	// GetDeploy returns one deploy, or ErrNotFound.
 	GetDeploy(ctx context.Context, project, env, name string, number int) (Deploy, error)
 	// LastGoodDeploy returns the newest deploy before a number that

@@ -186,9 +186,14 @@ func (p *Proxy) reconcile(ctx context.Context, desired Desired) (*agentv1.ProxyS
 		}
 		routes = append(routes, proxy.Route{Domain: r.GetDomain(), Upstream: ups[0], More: ups[1:], ACMEPeers: r.GetAcmePeers()})
 	}
+	var certs []proxy.Certificate
+	for _, c := range desired.Certificates {
+		certs = append(certs, proxy.Certificate{Names: c.GetNames(), CertPEM: c.GetCertPem(), KeyPEM: c.GetKeyPem()})
+	}
 	config, err := proxy.Config(routes, proxy.Options{
-		AdminSocket: proxyMount + "/admin.sock",
-		ACMEEmail:   desired.ACMEEmail,
+		AdminSocket:  proxyMount + "/admin.sock",
+		ACMEEmail:    desired.ACMEEmail,
+		Certificates: certs,
 	})
 	if err != nil {
 		return nil, err
@@ -204,7 +209,8 @@ func (p *Proxy) reconcile(ctx context.Context, desired Desired) (*agentv1.ProxyS
 	}
 	file := filepath.Join(p.Dir, "caddy.json")
 	if old, err := os.ReadFile(file); err != nil || !bytes.Equal(old, config) {
-		if err := fileutil.WriteAtomic(file, config, 0o644); err != nil {
+		// It may hold certificate keys: only root, as Caddy runs, reads it.
+		if err := fileutil.WriteAtomic(file, config, 0o600); err != nil {
 			return nil, err
 		}
 	}

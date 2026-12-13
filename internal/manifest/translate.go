@@ -25,7 +25,7 @@ func Translate(f *File, src compose.Source, uploads map[string]string) ([]compos
 			Spec: workload.Spec{Name: name, Image: s.Image, Command: slices.Clone(s.Command), Env: maps.Clone(s.Env),
 				CPUMillis: cpuMillis(s.CPUs)}}
 		p.Spec.MemoryBytes, _ = ParseMemory(s.Memory)
-		p.Domains, _ = domains(s.Domains)
+		p.Domains, _ = domains(s.Domains, s.Proxied)
 		ps, _ := ports(s.Ports)
 		for _, port := range ps {
 			p.Spec.Ports = append(p.Spec.Ports, workload.Port{HostIP: port.ip, HostPort: port.host,

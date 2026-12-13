@@ -130,6 +130,9 @@ func (s *PostgresStore) EnrollNode(ctx context.Context, tokenID, secret string, 
 			}
 			return err
 		}
+		if err := linkCloudServer(ctx, tx, tokenID, n.ID, now); err != nil {
+			return err
+		}
 		change, err = s.placeWaiting(ctx, tx)
 		return err
 	})
@@ -352,7 +355,7 @@ func (s *PostgresStore) DeleteProject(ctx context.Context, name string) error {
 
 const serviceSelect = `SELECT s.id, p.name, e.name, s.name, s.spec, coalesce(s.pinned_node_id, ''),
 	coalesce(s.node_id, ''), s.was_placed, s.created_at, s.updated_at,
-	coalesce((SELECT jsonb_agg(jsonb_build_object('host', d.host, 'port', d.port) ORDER BY d.host)
+	coalesce((SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('host', d.host, 'port', d.port, 'proxied', nullif(d.proxied, false))) ORDER BY d.host)
 	          FROM service_domains d WHERE d.service_id = s.id), '[]'::jsonb),
 	coalesce(dl.number, 0), coalesce(dl.status, ''), coalesce(dl.message, ''),
 	coalesce(dl.rollback_of, 0), coalesce(dl.automatic, false),

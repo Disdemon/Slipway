@@ -31,7 +31,11 @@ Commands:
                                        --expires 30d), or revoke one
   token create [--ttl 1h] [--uses 1]   Create a token for adding a server
   nodes                                List servers and whether they are connected
-  nodes remove <node-id>               Remove a server from the cluster
+  nodes remove [--keep] <node-id>      Remove a server; one Slipway made is destroyed at its provider
+                                       unless --keep
+  cloud [token|options|create|rm]      Make servers at Hetzner or DigitalOcean (slip cloud help)
+  dns [token set|rm]                   DNS records for every domain through Cloudflare (slip dns help)
+  certs [add|renew|rm]                 Wildcard certificates slipd issues (slip certs help)
   nodes builder [--cpus N] [--memory SIZE] [--off] <node-id>
                                        Let a server build images from git
   nodes prune <node-id>                Delete a server's old images now
@@ -171,7 +175,15 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case args[0] == "nodes" && len(args) == 1:
 		err = nodesList(c, stdout)
 	case args[0] == "nodes" && len(args) == 3 && args[1] == "remove":
-		err = nodesRemove(c, args[2], stdout)
+		err = nodesRemove(c, args[2], false, stdout)
+	case args[0] == "nodes" && len(args) == 4 && args[1] == "remove" && args[2] == "--keep":
+		err = nodesRemove(c, args[3], true, stdout)
+	case args[0] == "cloud":
+		err = cloudCommand(c, args[1:], stdout, stderr)
+	case args[0] == "dns":
+		err = dnsCommand(c, args[1:], stdout, stderr)
+	case args[0] == "certs":
+		err = certsCommand(c, args[1:], stdout)
 	case args[0] == "nodes" && len(args) == 3 && args[1] == "prune":
 		err = nodesPrune(c, args[2], stdout)
 	case args[0] == "nodes" && len(args) > 1 && args[1] == "builder":
@@ -367,11 +379,19 @@ func nodesList(c *client, stdout io.Writer) error {
 	return nil
 }
 
-func nodesRemove(c *client, id string, stdout io.Writer) error {
-	if err := c.do(http.MethodDelete, "/api/v1/nodes/"+url.PathEscape(id), nil, nil); err != nil {
+func nodesRemove(c *client, id string, keep bool, stdout io.Writer) error {
+	path := "/api/v1/nodes/" + url.PathEscape(id)
+	if keep {
+		path += "?keep=true"
+	}
+	if err := c.do(http.MethodDelete, path, nil, nil); err != nil {
 		return err
 	}
-	fmt.Fprintf(stdout, "Removed %s.\n", id)
+	fmt.Fprintf(stdout, "Removed %s. A server Slipway made at a cloud provider is destroyed there once its services run elsewhere", id)
+	if keep {
+		fmt.Fprintf(stdout, "; --keep leaves it running")
+	}
+	fmt.Fprintln(stdout, ".")
 	return nil
 }
 

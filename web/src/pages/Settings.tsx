@@ -15,6 +15,7 @@ import { GitHostsCard } from './GitHosts'
 import { CataloguesCard } from './Catalogues'
 import { TwoFactorCard } from './TwoFactor'
 import { ChangePasswordForm, MembersCard } from './Members'
+import { CertificatesCard, CloudCard, DNSCard } from './Provisioning'
 
 export function Settings({ user, onUser }: { user: User; onUser: (u: User) => void }) {
   const tokens = useResource(api.tokens, [])
@@ -76,6 +77,9 @@ export function Settings({ user, onUser }: { user: User; onUser: (u: User) => vo
           <MembersCard user={user} />
           <GitHubCard />
           <GitHostsCard admin={admin} />
+          <CloudCard />
+          <DNSCard />
+          <CertificatesCard />
           <CataloguesCard />
           <BackupStorageCard />
           <ControlPlaneBackupCard />

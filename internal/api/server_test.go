@@ -23,6 +23,7 @@ import (
 )
 
 type fakeControlPlane struct {
+	prov         provisioningFake
 	planFilter   state.PlanFilter
 	proposed     controlplane.ProposeRequest
 	proposedWith string
