@@ -1,8 +1,8 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
-import { api, PRODUCTION, type Backup, type BackupSchedule, type Engine, type Service, type VolumeBackup } from '../api'
+import { api, PRODUCTION, type Backup, type BackupSchedule, type DrillSchedule, type Engine, type Service, type VolumeBackup } from '../api'
 import { useResource } from '../live'
 import { useCan } from '../me'
-import { Link } from '../router'
+import { Link, navigate, servicePath } from '../router'
 import { Button, Card, Code, Confirm, CopyButton, ErrorNote, Field, Icon, Input, Modal, Pill, Status, Time, duration, type Tone } from '../ui'
 
 // Databases Slipway runs: see docs/adr/0012-databases.md.
@@ -150,7 +150,8 @@ export function DatabaseTab({ s, onChanged }: { s: Service; onChanged: () => voi
   const [schedule, setSchedule] = useState<BackupSchedule>(d.backup ?? '')
   const [keep, setKeep] = useState(String(d.keep || 7))
   const ref = `\${{${name}.${urlVar(d.engine)}}}`
-  const list = backups.data ?? []
+  const all = backups.data ?? []
+  const list = all.filter((b) => b.kind === 'backup' || b.kind === 'restore')
   const active = list.find((b) => b.status === 'queued' || b.status === 'running')
   const configured = storage.data?.configured
 
@@ -196,6 +197,8 @@ export function DatabaseTab({ s, onChanged }: { s: Service; onChanged: () => voi
         </div>
       </Section>
 
+      {s.restored_from && <RestoredSection s={s} onChanged={onChanged} />}
+
       <PublicAccessSection s={s} onChanged={onChanged} />
 
       <Section title="Backups" hint={configured ? `to ${storage.data?.bucket}` : undefined} actions={
@@ -218,6 +221,10 @@ export function DatabaseTab({ s, onChanged }: { s: Service; onChanged: () => voi
         <BackupRows list={list} active={!!active} onDownload={download} onRestore={setRestore} />
       </Section>
 
+      <DrillSection s={s} list={all} configured={!!configured} onChanged={onChanged} reload={backups.reload} />
+
+      {d.engine === 'postgres' && !s.preview && <PITRSection s={s} configured={!!configured} onChanged={onChanged} />}
+
       {restore && (
         <Confirm title={`Restore backup #${restore.number}?`} danger confirm={`Replace ${name}'s data`}
           body={<>The data in <Code>{name}</Code> is replaced with backup #{restore.number}, made <Time iso={restore.created_at} />.
@@ -231,6 +238,253 @@ export function DatabaseTab({ s, onChanged }: { s: Service; onChanged: () => voi
           onClose={() => setRestore(null)} />
       )}
     </div>
+  )
+}
+
+// drillNouns names what a drill counts in each engine.
+const drillNouns: Record<Engine, [string, string]> = {
+  postgres: ['tables', 'rows'], mysql: ['tables', 'rows'], mariadb: ['tables', 'rows'],
+  mongodb: ['collections', 'documents'], redis: ['databases', 'keys'],
+}
+const drillSchedules: { id: DrillSchedule; label: string }[] = [
+  { id: 'daily', label: 'Daily' }, { id: 'weekly', label: 'Weekly' }, { id: 'off', label: 'Only when asked' },
+]
+
+// DrillSection restores a database's newest backup into a throwaway copy, on
+// a schedule or when asked, and checks what it holds (ADR-042).
+function DrillSection({ s, list, configured, onChanged, reload }: {
+  s: Service; list: Backup[]; configured: boolean; onChanged: () => void; reload: () => void
+}) {
+  const { project, environment: env, name } = s
+  const d = s.database!
+  const deploy = useCan('developer')
+  const cur = { schedule: s.drill?.schedule || 'daily', at: s.drill?.at || '04:00', check: s.drill?.check ?? '' }
+  const [schedule, setSchedule] = useState<DrillSchedule>(cur.schedule)
+  const [at, setAt] = useState(cur.at)
+  const [check, setCheck] = useState(cur.check)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState('')
+  const drills = list.filter((b) => b.kind === 'drill').slice(0, 10)
+  const running = drills.find((b) => b.status === 'queued' || b.status === 'running')
+  const hasBackup = list.some((b) => b.kind === 'backup' && b.status === 'succeeded')
+  const [objects, rows] = drillNouns[d.engine]
+  const last = s.last_drill
+  const changed = schedule !== cur.schedule || at !== cur.at || check.trim() !== cur.check
+
+  const run = async (what: string, f: () => Promise<unknown>) => {
+    setError('')
+    setBusy(what)
+    try {
+      await f()
+      reload()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy('')
+    }
+  }
+  const counted = (b: Backup) => b.counts ? `${b.counts.objects} ${objects} · ${b.counts.rows.toLocaleString()} ${rows} · ` : ''
+
+  return (
+    <Section title="Restore drills" hint="a backup is only as good as its last restore" actions={deploy &&
+      <Button size="sm" busy={busy === 'now'} disabled={!configured || !hasBackup || !!running || !s.node_id}
+        onClick={() => run('now', () => api.drillNow(project, env, name))}>
+        <Icon name="check" className="size-3.5" /> Drill now
+      </Button>
+    }>
+      <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-line px-4 py-3 text-sm">
+        {last?.status === 'failed'
+          ? <Status tone="bad">Last drill failed <Time iso={last.finished_at} /></Status>
+          : last?.verified
+            ? <Status tone="ok">Restore verified <Time iso={last.verified} /></Status>
+            : <Status tone="idle">No restore verified yet</Status>}
+        {last?.status === 'failed' && <span className="min-w-0 flex-1 text-xs text-rose-300">{last.message}</span>}
+        {last?.status === 'failed' && last.verified && <span className="text-xs text-zinc-500">Last passed <Time iso={last.verified} /></span>}
+      </div>
+      {error && <div className="mb-3"><ErrorNote>{error}</ErrorNote></div>}
+      {deploy && (
+        <div className="mb-3 flex flex-wrap items-end gap-3 rounded-xl border border-line px-4 py-3">
+          <div className="w-44"><Field label="Schedule"><Select value={schedule} onChange={setSchedule} options={drillSchedules} /></Field></div>
+          {schedule !== 'off' && <div className="w-24"><Field label="From (UTC)"><Input mono value={at} onChange={(e) => setAt(e.target.value)} placeholder="04:00" /></Field></div>}
+          <div className="min-w-60 flex-1">
+            <Field label="Check (optional)">
+              <Input mono value={check} onChange={(e) => setCheck(e.target.value)}
+                placeholder={d.engine === 'redis' ? 'EXISTS session:health' : d.engine === 'mongodb' ? 'db.users.countDocuments()' : 'SELECT count(*) FROM users'} />
+            </Field>
+          </div>
+          <Button size="sm" variant="accent" disabled={!changed} busy={busy === 'save'}
+            onClick={() => run('save', async () => { await api.setDrill(project, env, name, { schedule, at, check: check.trim() }); onChanged() })}>Save</Button>
+        </div>
+      )}
+      <p className="mb-3 text-xs text-zinc-500">
+        Each drill restores the newest backup into a throwaway {d.engine} container on the database's own server, with no network and
+        capped CPU and memory, and checks that it has the {objects} the backup had and about as many {rows}. A check must return true or a
+        number above 0. A failed drill sends the <span className="text-zinc-300">Restore drill failed</span> alert.
+      </p>
+      {drills.length === 0
+        ? <div className="rounded-xl border border-dashed border-line px-4 py-6 text-center text-sm text-zinc-500">
+            {hasBackup ? 'No drills yet.' : 'Drills start once the database has a backup.'}
+          </div>
+        : (
+          <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line">
+            {drills.map((b) => (
+              <li key={b.number} className="flex items-center gap-3 px-4 py-2.5 text-sm">
+                <span className="w-9 font-mono text-xs text-zinc-500">#{b.number}</span>
+                <Status tone={statusTone[b.status]}>Drill of #{b.restore_of}</Status>
+                <span className="min-w-0 flex-1 truncate text-xs text-zinc-500" title={b.message}>
+                  {b.status === 'failed' ? <span className="text-rose-300">{b.message}</span>
+                    : b.status === 'succeeded' ? `${counted(b)}${duration(b.created_at, b.finished_at)}`
+                    : b.status}
+                </span>
+                {b.trigger === 'schedule' && <Pill>scheduled</Pill>}
+                <span className="shrink-0 text-xs text-zinc-500"><Time iso={b.created_at} /></span>
+              </li>
+            ))}
+          </ul>
+        )}
+    </Section>
+  )
+}
+
+// localInput formats an ISO time for a datetime-local input, in local time.
+function localInput(iso?: string) {
+  if (!iso) return ''
+  const t = new Date(iso)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}T${pad(t.getHours())}:${pad(t.getMinutes())}`
+}
+
+// PITRSection ships a Postgres database's write-ahead log, and restores it
+// to any time in the window into a new database beside it (ADR-042).
+function PITRSection({ s, configured, onChanged }: { s: Service; configured: boolean; onChanged: () => void }) {
+  const { project, environment: env, name } = s
+  const deploy = useCan('developer')
+  const view = useResource(() => api.pitr(project, env, name), [project, env, name, !!s.pitr])
+  const v = view.data
+  const [keep, setKeep] = useState(String(s.pitr?.keep || 7))
+  const [confirm, setConfirm] = useState<'on' | 'off' | ''>('')
+  const [when, setWhen] = useState('')
+  const [as, setAs] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const restore = async (e: FormEvent) => {
+    e.preventDefault()
+    setError('')
+    setBusy(true)
+    try {
+      const time = when ? new Date(when).toISOString() : undefined
+      const made = await api.restoreToTime(project, env, name, { time, name: as.trim() || undefined })
+      navigate(servicePath(project, env, made.name, 'database'))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Section title="Point-in-time recovery" hint={s.pitr ? `keeping ${s.pitr.keep} days` : undefined} actions={deploy && s.pitr &&
+      <Button size="sm" variant="ghost" onClick={() => setConfirm('off')}>Turn off</Button>}>
+      {error && <div className="mb-3"><ErrorNote>{error}</ErrorNote></div>}
+      {!s.pitr && (
+        <div className="mb-3 space-y-3 rounded-xl border border-line px-4 py-3">
+          <p className="text-sm text-zinc-400">
+            Restore {name} to any minute of the last days, not just to its last backup. Slipway ships its write-ahead log to your bucket
+            about every minute, with a base backup each night, and restores into a new database beside this one.
+          </p>
+          {deploy && (
+            <div className="flex flex-wrap items-end gap-3">
+              <div className="w-28"><Field label="Keep (days)"><Input mono value={keep} onChange={(e) => setKeep(e.target.value.replace(/\D/g, ''))} inputMode="numeric" /></Field></div>
+              <Button size="sm" variant="accent" disabled={!configured} onClick={() => setConfirm('on')}>Turn on</Button>
+              {!configured && <span className="pb-2 text-xs text-zinc-500">It needs backup storage first.</span>}
+            </div>
+          )}
+        </div>
+      )}
+      {v && (s.pitr || v.segments > 0) && (
+        <div className="space-y-3">
+          <div className="space-y-1.5 rounded-xl border border-line px-4 py-3 text-sm">
+            {v.from && v.until
+              ? <Status tone={v.error ? 'warn' : 'ok'}>
+                  Can restore to any time from {new Date(v.from).toLocaleString()} to {new Date(v.until).toLocaleString()}
+                </Status>
+              : <Status tone="busy">Waiting for the first base backup and log</Status>}
+            <p className="text-xs text-zinc-500">
+              {v.segments} segments shipped, {formatSize(v.bytes)}{v.last_shipped && <>; the newest <Time iso={v.last_shipped} /></>}.
+              {v.pending > 0 && <> {v.pending} waiting{v.oldest_pending && <>, the oldest from <Time iso={v.oldest_pending} /></>}.</>}
+              {v.last_base && <> Last base backup <Time iso={v.last_base.finished_at ?? v.last_base.created_at} />.</>}
+              {!s.pitr && ' Off: what was shipped expires.'}
+            </p>
+            {v.error && <p className="text-xs text-rose-300">Shipping failed: {v.error}</p>}
+          </div>
+          {deploy && v.from && v.until && (
+            <form onSubmit={restore} className="flex flex-wrap items-end gap-3 rounded-xl border border-line px-4 py-3">
+              <div className="w-56">
+                <Field label="Restore to">
+                  <Input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)}
+                    min={localInput(v.from)} max={localInput(v.until)} />
+                </Field>
+              </div>
+              <div className="w-48"><Field label="New database (optional)"><Input mono value={as} onChange={(e) => setAs(e.target.value)} placeholder={`${name}-restored`} /></Field></div>
+              <Button type="submit" size="sm" variant="accent" busy={busy}>Restore into a new database</Button>
+              <span className="basis-full text-xs text-zinc-500">
+                Empty restores to the newest time. {name} keeps running untouched; switch its services over once the new one is ready.
+              </span>
+            </form>
+          )}
+        </div>
+      )}
+      {confirm === 'on' && (
+        <Confirm title="Turn on point-in-time recovery?" confirm="Turn on and restart"
+          body={<>{name} restarts once to start archiving its write-ahead log, then takes a base backup. The log is kept for {keep || 7} days in your bucket.</>}
+          onConfirm={async () => { await api.setPITR(project, env, name, true, Number(keep) || undefined); onChanged() }}
+          onClose={() => setConfirm('')} />
+      )}
+      {confirm === 'off' && (
+        <Confirm title="Turn off point-in-time recovery?" danger confirm="Turn off and restart"
+          body={<>{name} restarts without archiving. What was shipped stays until it expires, so you can still restore to those times for a while.</>}
+          onConfirm={async () => { await api.setPITR(project, env, name, false); onChanged() }}
+          onClose={() => setConfirm('')} />
+      )}
+    </Section>
+  )
+}
+
+// RestoredSection is shown on a database a point-in-time restore made: how
+// its restore went, and the switch that points services at it.
+function RestoredSection({ s, onChanged }: { s: Service; onChanged: () => void }) {
+  const r = s.restored_from!
+  const { project, environment: env, name } = s
+  const deploy = useCan('developer')
+  const [confirm, setConfirm] = useState(false)
+  const [switched, setSwitched] = useState<string[] | null>(null)
+  const to = r.target ? `as of ${new Date(r.target).toLocaleString()}` : 'to the end of its shipped log'
+  return (
+    <Section title="Point-in-time restore" hint={`of ${r.service}`}>
+      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-line px-4 py-3 text-sm">
+        {!r.ready
+          ? <Status tone="busy">Restoring {r.service} {to}…</Status>
+          : r.switched_at
+            ? <Status tone="ok">In use since <Time iso={r.switched_at} /></Status>
+            : <Status tone="ok">Restored {r.service} {to}</Status>}
+        <span className="min-w-0 flex-1 text-xs text-zinc-500">
+          {!r.ready ? `Its data is filled from base backup #${r.base} and the log after it; it starts once that is done.`
+            : r.switched_at
+              ? <>Services that used <Link to={servicePath(project, env, r.service, 'database')} className="underline">{r.service}</Link> now use {name}. Remove {r.service} when you no longer need it.</>
+              : `Check it, then point the services that use ${r.service} at it. ${r.service} stays until you remove it.`}
+        </span>
+        {deploy && r.ready && !r.switched_at && <Button size="sm" variant="accent" onClick={() => setConfirm(true)}>Switch services to {name}</Button>}
+      </div>
+      {switched && <p className="mt-2 text-xs text-zinc-500">{switched.length ? `Redeploying ${switched.join(', ')}.` : `No service used ${r.service}.`}</p>}
+      {confirm && (
+        <Confirm title={`Switch to ${name}?`} confirm="Switch and redeploy"
+          body={<>Every service in {env} whose variables refer to <Code>{r.service}</Code> is changed to refer to <Code>{name}</Code>, and
+            redeployed. {r.service} keeps running until you remove it.</>}
+          onConfirm={async () => { setSwitched(await api.switchDatabase(project, env, name)); onChanged() }}
+          onClose={() => setConfirm(false)} />
+      )}
+    </Section>
   )
 }
 

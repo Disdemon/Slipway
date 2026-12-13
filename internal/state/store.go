@@ -113,6 +113,15 @@ type Service struct {
 	Public *PublicAccess `json:"public,omitempty"`
 	// VolumeBackup is how a service's volumes are backed up, if set.
 	VolumeBackup *VolumeBackup `json:"volume_backup,omitempty"`
+	// Drill is how a database's restore drills run; nil runs them daily.
+	// See docs/adr/0042-restore-drills-and-pitr.md.
+	Drill *DrillSettings `json:"drill,omitempty"`
+	// LastDrill is a database's newest finished drill, if it had one.
+	LastDrill *DrillSummary `json:"last_drill,omitempty"`
+	// PITR is set when a Postgres database has point-in-time recovery on.
+	PITR *PITRSettings `json:"pitr,omitempty"`
+	// RestoredFrom is set on a database a point-in-time restore made.
+	RestoredFrom *RestoredFrom `json:"restored_from,omitempty"`
 	// Stack names the Compose stack that made the service, if one did.
 	Stack string `json:"stack,omitempty"`
 	// SecretKeys names the service's secrets. Their values are never shown.
@@ -152,7 +161,7 @@ func (s Service) Workload() workload.Spec {
 		v.Name = prefix + "-" + v.Name
 		w.Volumes = append(w.Volumes, v)
 	}
-	return s.withPublic(w)
+	return s.withPITR(s.withPublic(w))
 }
 
 // Label names the service for people: project/service in production,
@@ -607,6 +616,44 @@ type Store interface {
 	DeleteBackupRecord(ctx context.Context, serviceID string, number int) error
 	// FailStaleBackups fails backups queued before a time and not finished.
 	FailStaleBackups(ctx context.Context, before, now time.Time) (Change, error)
+
+	// Restore drills and point-in-time recovery; see
+	// docs/adr/0042-restore-drills-and-pitr.md.
+	// SetDrill sets how a database's drills run.
+	SetDrill(ctx context.Context, project, env, name string, d DrillSettings, now time.Time) (Service, error)
+	// DueDrills returns the databases whose scheduled drill is due.
+	DueDrills(ctx context.Context, now time.Time) ([]Service, error)
+	// PruneDrills forgets old drills.
+	PruneDrills(ctx context.Context) error
+	// SetPITR turns a Postgres database's point-in-time recovery on, or
+	// off with nil.
+	SetPITR(ctx context.Context, project, env, name string, p *PITRSettings, now time.Time) (Service, Change, error)
+	// DueBaseBackups returns the databases due a base backup.
+	DueBaseBackups(ctx context.Context, now time.Time) ([]Service, error)
+	// PITRService finds a database with point-in-time recovery on by the
+	// node that runs it and its workload.
+	PITRService(ctx context.Context, nodeID, workloadName string) (Service, error)
+	// RecordWAL records the segments a node shipped and its spool's state.
+	RecordWAL(ctx context.Context, serviceID string, r WALReport, now time.Time) error
+	// GetPITRStatus returns how a database's point-in-time recovery stands.
+	GetPITRStatus(ctx context.Context, serviceID string) (PITRStatus, error)
+	// BaseFor returns the base backup a restore to target starts from.
+	BaseFor(ctx context.Context, serviceID string, target *time.Time) (Backup, error)
+	// WALForRestore returns the segments a restore from base replays.
+	WALForRestore(ctx context.Context, serviceID string, base int, target *time.Time) ([]WALSegment, error)
+	// ExpiredPITR returns the base backups and segments a database no
+	// longer needs.
+	ExpiredPITR(ctx context.Context, svc Service, now time.Time) ([]Backup, []WALSegment, error)
+	// DeleteWALSegments forgets segments; their objects are the caller's.
+	DeleteWALSegments(ctx context.Context, serviceID string, names []string) error
+	// PITRLeftovers returns the databases with point-in-time recovery on or
+	// with its backups left.
+	PITRLeftovers(ctx context.Context) ([]Service, error)
+	// CreateRestoredDatabase makes a database beside source that a
+	// point-in-time restore fills before it runs.
+	CreateRestoredDatabase(ctx context.Context, project, env, source string, req RestoreRequest, now time.Time) (Service, Backup, Change, error)
+	// SwitchReferences points the services that refer to from at to.
+	SwitchReferences(ctx context.Context, project, env, from, to string, now time.Time) ([]string, Change, error)
 	// SetBuildGitHubDeployment records the GitHub deployment a build
 	// reports to.
 	SetBuildGitHubDeployment(ctx context.Context, serviceID string, number int, id int64) error

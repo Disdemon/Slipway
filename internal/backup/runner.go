@@ -43,6 +43,9 @@ type Runner struct {
 	Changed func() <-chan struct{}
 	// URL returns where a backup uploads to, or a restore downloads from.
 	URL func(ctx context.Context, workload string, number uint64) (string, error)
+	// Files returns where a point-in-time restore downloads its base backup
+	// from, and the log segments it replays.
+	Files func(ctx context.Context, workload string, number uint64) (string, []*agentv1.WALFile, error)
 	// OnStatus receives the status of every backup in the desired state
 	// whenever one changes.
 	OnStatus func([]*agentv1.BackupStatus)
@@ -227,15 +230,30 @@ func (r *Runner) run(ctx context.Context, job *agentv1.Backup) {
 	}()
 	r.setStatus(k, &agentv1.BackupStatus{State: agentv1.BackupState_BACKUP_STATE_RUNNING})
 	kind := "backup"
-	if job.GetKind() == agentv1.BackupKind_BACKUP_KIND_RESTORE {
+	switch job.GetKind() {
+	case agentv1.BackupKind_BACKUP_KIND_RESTORE:
 		kind = "restore"
+	case agentv1.BackupKind_BACKUP_KIND_DRILL:
+		kind = "drill"
+	case agentv1.BackupKind_BACKUP_KIND_BASE:
+		kind = "base backup"
+	case agentv1.BackupKind_BACKUP_KIND_PITR:
+		kind = "point-in-time restore"
 	}
 	r.Log.Info(kind+" started", "workload", k.workload, "number", k.number, "engine", job.GetEngine())
 	start := time.Now()
 
 	var size int64
+	var counts *agentv1.BackupCounts
+	var walStart string
 	var err error
 	switch {
+	case kind == "drill":
+		counts, err = r.drill(jobCtx, job)
+	case kind == "base backup":
+		size, walStart, err = r.base(jobCtx, job)
+	case kind == "point-in-time restore":
+		err = r.pitr(jobCtx, job)
 	case kind == "restore" && job.GetEngine() == EngineVolumes:
 		err = r.volumeRestore(jobCtx, job)
 	case kind == "restore":
@@ -243,7 +261,7 @@ func (r *Runner) run(ctx context.Context, job *agentv1.Backup) {
 	case job.GetEngine() == EngineVolumes:
 		size, err = r.volumeBackup(jobCtx, job)
 	default:
-		size, err = r.backup(jobCtx, job)
+		size, counts, err = r.backup(jobCtx, job)
 	}
 	switch {
 	case ctx.Err() != nil:
@@ -252,10 +270,11 @@ func (r *Runner) run(ctx context.Context, job *agentv1.Backup) {
 		r.Log.Info(kind+" canceled", "workload", k.workload, "number", k.number)
 		return
 	case err != nil:
-		r.setStatus(k, &agentv1.BackupStatus{State: agentv1.BackupState_BACKUP_STATE_FAILED, Message: err.Error()})
+		r.setStatus(k, &agentv1.BackupStatus{State: agentv1.BackupState_BACKUP_STATE_FAILED, Message: err.Error(), Counts: counts})
 		r.Log.Warn(kind+" failed", "workload", k.workload, "number", k.number, "err", err)
 	default:
-		r.setStatus(k, &agentv1.BackupStatus{State: agentv1.BackupState_BACKUP_STATE_SUCCEEDED, Size: uint64(size)})
+		r.setStatus(k, &agentv1.BackupStatus{State: agentv1.BackupState_BACKUP_STATE_SUCCEEDED, Size: uint64(size),
+			Counts: counts, WalStart: walStart})
 		r.Log.Info(kind+" succeeded", "workload", k.workload, "number", k.number, "size", size,
 			"took", time.Since(start).Round(time.Second))
 	}
@@ -275,19 +294,21 @@ func (r *Runner) container(ctx context.Context, workload string) (string, error)
 	return "", fmt.Errorf("%s has no running container", workload)
 }
 
-// backup dumps the database, gzipped, to a file and uploads it.
-func (r *Runner) backup(ctx context.Context, job *agentv1.Backup) (int64, error) {
+// backup dumps the database, gzipped, to a file and uploads it. It counts
+// what the database holds right after the dump, for drills to compare
+// with; a count that fails leaves the backup uncounted.
+func (r *Runner) backup(ctx context.Context, job *agentv1.Backup) (int64, *agentv1.BackupCounts, error) {
 	e, ok := engines[job.GetEngine()]
 	if !ok {
-		return 0, fmt.Errorf("unknown engine %q", job.GetEngine())
+		return 0, nil, fmt.Errorf("unknown engine %q", job.GetEngine())
 	}
 	id, err := r.container(ctx, job.GetWorkload())
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	f, err := os.CreateTemp(r.TempDir, "slipway-backup-*")
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	defer os.Remove(f.Name())
 	defer f.Close()
@@ -295,22 +316,27 @@ func (r *Runner) backup(ctx context.Context, job *agentv1.Backup) (int64, error)
 	stderr := &tail{max: 2 << 10}
 	code, err := r.Docker.Exec(ctx, id, e.dump, nil, zw, stderr)
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	if code != 0 {
-		return 0, fmt.Errorf("%s exited with %d: %s", e.dumpName, code, stderr.text())
+		return 0, nil, fmt.Errorf("%s exited with %d: %s", e.dumpName, code, stderr.text())
 	}
 	if err := zw.Close(); err != nil {
-		return 0, err
+		return 0, nil, err
+	}
+	counts, err := r.count(ctx, id, job.GetEngine())
+	if err != nil {
+		r.Log.Warn("count the database after its backup", "workload", job.GetWorkload(), "number", job.GetNumber(), "err", err)
+		counts = nil
 	}
 	size, err := f.Seek(0, io.SeekCurrent)
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
-		return 0, err
+		return 0, nil, err
 	}
-	return size, r.upload(ctx, job, f, size)
+	return size, counts, r.upload(ctx, job, f, size)
 }
 
 // upload puts size bytes of a gzipped backup where the job's URL says.
@@ -342,6 +368,11 @@ func (r *Runner) download(ctx context.Context, job *agentv1.Backup, w io.Writer)
 	if err != nil {
 		return fmt.Errorf("get the download URL: %w", err)
 	}
+	return r.get(ctx, url, w)
+}
+
+// get writes an object to w, as it is stored.
+func (r *Runner) get(ctx context.Context, url string, w io.Writer) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return err

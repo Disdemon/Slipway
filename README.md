@@ -325,6 +325,30 @@ slip backups restore --yes --project shop uploads 4
 A service with volumes has a **Backups** tab for the same. See
 [ADR-037](docs/adr/0037-volume-backups.md).
 
+Every database's newest backup is **restored and checked** each day.
+- The backup is restored into a throwaway container on the database's own
+  server, with no network.
+- The drill checks that the copy has the tables the backup had and about as
+  many rows. You can add your own query that must return true.
+- A failed drill turns the badge red and sends **Restore drill failed**.
+  The **Database** tab shows when a restore was last verified.
+
+Postgres databases can also be restored to **any minute of the last 7 days**.
+- Slipway ships the write-ahead log to your bucket about every minute, with
+  a base backup each night.
+- It restores into a new database beside the old one. One switch points the
+  services at it.
+
+```sh
+slip drills --project shop db                          # when a restore was last verified, and the drills
+slip drills schedule --project shop --check "SELECT count(*) FROM orders" db
+slip pitr on --project shop --keep 14 db
+slip pitr restore --project shop --to 2026-12-13T09:41:00Z --as db-before db
+slip pitr switch --yes --project shop db-before        # point the services at it and redeploy them
+```
+
+See [ADR-042](docs/adr/0042-restore-drills-and-pitr.md).
+
 When something fails, Slipway can ask Claude why, with your own Anthropic API
 key. It reads the service's recent deploys, what changed, the build log and
 the container's output, with secrets taken out, and explains what went wrong.

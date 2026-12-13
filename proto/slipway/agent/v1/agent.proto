@@ -69,6 +69,47 @@ service AgentService {
   // call, and returns the checks it should run from now on. Nodes call it
   // every 15 seconds. See docs/adr/0041-uptime.md.
   rpc Uptime(UptimeRequest) returns (UptimeResponse);
+
+  // ShipWAL ships a Postgres database's write-ahead log for point-in-time
+  // recovery: the node names the segments in the database's spool it wants
+  // to upload and gets a URL for each, and reports the ones it uploaded.
+  // See docs/adr/0042-restore-drills-and-pitr.md.
+  rpc ShipWAL(ShipWALRequest) returns (ShipWALResponse);
+}
+
+message ShipWALRequest {
+  // The database's workload; it must be one of the node's pitr_workloads.
+  string workload = 1;
+  // Segments to upload, at most 50: names in the spool, such as
+  // 000000010000000000000003 or 00000002.history.
+  repeated string want = 2;
+  // Segments uploaded since the last call, at most 50.
+  repeated ShippedWAL shipped = 3;
+  // How many segments are still in the spool, and the oldest's time.
+  uint32 pending = 4;
+  google.protobuf.Timestamp oldest_pending = 5;
+  // Why the last round failed, if it did.
+  string error = 6;
+}
+
+// ShippedWAL is a segment the node uploaded.
+message ShippedWAL {
+  string name = 1;
+  // Bytes uploaded, gzipped.
+  uint64 size = 2;
+  // When Postgres put it in the spool: the end of what it holds.
+  google.protobuf.Timestamp archived_at = 3;
+}
+
+message ShipWALResponse {
+  // A URL to PUT each wanted segment to, gzipped.
+  repeated WALFile urls = 1;
+}
+
+// WALFile is one segment and a URL for it, which works for a short time.
+message WALFile {
+  string name = 1;
+  string url = 2;
 }
 
 message UptimeRequest {
@@ -394,6 +435,9 @@ message DesiredState {
   // node whose edge proxy serves the dashboard routes them, to slipd's
   // socket. See docs/adr/0041-uptime.md.
   repeated string status_domains = 13;
+  // Postgres databases whose write-ahead log the node ships from their
+  // spool, for point-in-time recovery.
+  repeated string pitr_workloads = 14;
 }
 
 // ImageSettings tells a node which images are Slipway's to delete.
@@ -484,6 +528,34 @@ message Backup {
   // For volumes: stop the workload while its volumes are copied, and start
   // it again after. A restore always stops it.
   bool stop = 6;
+  // For a drill or a point-in-time restore: the database's image.
+  string image = 7;
+  // For a drill: the plain variables the throwaway database runs with, and
+  // the variables the node fills with passwords of its own.
+  map<string, string> env = 8;
+  repeated string secret_env = 9;
+  // For a drill: a check to run on the restored copy, which passes when it
+  // returns true or a number above 0.
+  string check = 10;
+  // For a drill: what the backup counted when it was made; unset when it
+  // did not count.
+  BackupCounts expect = 11;
+  // For a point-in-time restore: the time to recover to; unset recovers
+  // all of the log that was shipped.
+  google.protobuf.Timestamp target_time = 12;
+  // For a point-in-time restore: where the data directory is in the
+  // volume, such as 18/docker, and where the volume is in the database's
+  // container.
+  string data_dir = 13;
+  string mount_path = 14;
+}
+
+// BackupCounts is how much a database holds: its tables or collections,
+// and their rows, documents or keys. Each table counts at most 1000001
+// rows.
+message BackupCounts {
+  uint64 objects = 1;
+  uint64 rows = 2;
 }
 
 // BackupVolume is one of a workload's volumes in a volume backup.
@@ -500,6 +572,14 @@ enum BackupKind {
   BACKUP_KIND_BACKUP = 1;
   // Download a dump and load it into the database.
   BACKUP_KIND_RESTORE = 2;
+  // Restore a backup into a throwaway database and check it.
+  BACKUP_KIND_DRILL = 3;
+  // Upload a base backup of a Postgres database, for point-in-time
+  // recovery.
+  BACKUP_KIND_BASE = 4;
+  // Fill a new Postgres database's volume from a base backup and the
+  // write-ahead log, before it first starts.
+  BACKUP_KIND_PITR = 5;
 }
 
 // BuilderSettings caps the BuildKit daemon on a builder node.
@@ -665,6 +745,11 @@ message BackupStatus {
   string message = 4;
   // Bytes uploaded, for a backup that succeeded.
   uint64 size = 5;
+  // For a database backup: what the database held right after; for a
+  // drill: what the restored copy holds.
+  BackupCounts counts = 6;
+  // For a base backup: the first write-ahead log segment it needs.
+  string wal_start = 7;
 }
 
 // CronRun is one run of a cron job: a fresh container from a workload's
@@ -766,6 +851,9 @@ message GetBackupURLResponse {
   // A URL to PUT the backup to, or GET the dump to restore from. It works
   // for a short time and only for that object.
   string url = 1;
+  // For a point-in-time restore: the write-ahead log segments to replay,
+  // oldest first, each with a URL to GET it from.
+  repeated WALFile wal = 2;
 }
 
 // ProxyStatus is the state of the node's edge proxy.
