@@ -12,7 +12,7 @@ import (
 	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
 )
 
-// Build variables and build secrets. See docs/adr/0048-build-variables.md.
+// Build variables and build secrets. See docs/adr/0049-build-variables.md.
 //
 // A plain variable is a Dockerfile build argument. A secret, or a variable
 // that refers to one, is a BuildKit secret mount: it is in no layer, no

@@ -1,4 +1,4 @@
-# ADR-048: Build variables and build secrets
+# ADR-049: Build variables and build secrets
 
 - **Status:** Accepted
 - **Date:** 2026-12-13

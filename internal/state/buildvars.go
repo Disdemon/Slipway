@@ -17,7 +17,7 @@ import (
 )
 
 // Build variables: which of a service's variables and secrets its builds
-// get. See docs/adr/0048-build-variables.md.
+// get. See docs/adr/0049-build-variables.md.
 
 // BuildScope says where a variable reaches.
 type BuildScope string

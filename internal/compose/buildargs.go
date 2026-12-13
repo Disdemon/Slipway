@@ -12,7 +12,7 @@ import (
 )
 
 // build.args and build.secrets, as Slipway's build variables. See
-// docs/adr/0048-build-variables.md.
+// docs/adr/0049-build-variables.md.
 
 // loadBuildArgs reads build.args, a mapping or a list of NAME=value; a name
 // without a value takes it from the shell that runs Compose.

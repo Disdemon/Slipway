@@ -792,7 +792,8 @@ func (s *PostgresStore) putServiceTx(ctx context.Context, tx pgx.Tx, project, en
 	// What only builds get does not restart the container: it builds again
 	// instead.
 	deploy := spec.Image != "" &&
-		(!found || existing.Spec.Hash() != spec.Hash() || !maps.Equal(existing.Resolved, resolved) ||
+		(!found || runtimeSpec(existing.Spec, existing.BuildVars).Hash() != runtimeSpec(spec, svc.BuildVars).Hash() ||
+			!maps.Equal(RuntimeEnv(existing.Resolved, existing.BuildVars), RuntimeEnv(resolved, svc.BuildVars)) ||
 			!preDeployEqual(existing.Spec, spec) ||
 			existing.Deploy.Status == DeployFailed || meta.force)
 	// A rollback keeps the image it restores, a build's own deploy has just

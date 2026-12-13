@@ -120,4 +120,4 @@ Every service gets these, and other services can refer to them:
 
 - [ADR-010: Environments and variables](/adr/0010-environments-and-variables/)
 - [ADR-016: Mesh](/adr/0016-mesh/)
-- [ADR-048: Build variables and build secrets](/adr/0048-build-variables/)
+- [ADR-049: Build variables and build secrets](/adr/0049-build-variables/)

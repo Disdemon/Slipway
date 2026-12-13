@@ -105,7 +105,7 @@ type Service struct {
 	// Build is the service's latest build.
 	Build BuildSummary `json:"build"`
 	// BuildVars names the variables and secrets the service's builds get.
-	// See docs/adr/0048-build-variables.md.
+	// See docs/adr/0049-build-variables.md.
 	BuildVars map[string]BuildScope `json:"build_vars,omitempty"`
 	// Preview is true for a service of a preview environment, whose
 	// volumes are thrown away with it.

@@ -594,7 +594,7 @@ type PutServiceRequest struct {
 	Database *state.Database `json:"database,omitempty"`
 	// BuildVars names the variables and secrets the builds get, each
 	// "build" or "build-only"; leaving it out keeps them. See
-	// docs/adr/0048-build-variables.md.
+	// docs/adr/0049-build-variables.md.
 	BuildVars map[string]state.BuildScope `json:"build_vars,omitempty"`
 }
 

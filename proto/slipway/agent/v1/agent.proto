@@ -876,7 +876,7 @@ message GetBuildSecretsResponse {
   // Token for the repository; empty for a public one.
   string git_token = 1;
   // The variables the build gets, sorted by name. See
-  // docs/adr/0048-build-variables.md.
+  // docs/adr/0049-build-variables.md.
   repeated BuildVariable variables = 2;
   // Change when any variable, or a secret one, does; empty without them.
   // They reveal nothing about the values and go into the build's cache key.
