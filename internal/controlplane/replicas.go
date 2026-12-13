@@ -151,6 +151,11 @@ func (cp *ControlPlane) replicaCurrent(svc state.Service, p state.ReplicaNode) b
 // reported: it fails as soon as one replica fails it, and succeeds once
 // every replica on a connected node runs it. done is false while it goes on.
 func (cp *ControlPlane) deployOutcome(svc state.Service) (status state.DeployStatus, message string, done bool) {
+	// A redeploy of the same spec is already running: it succeeds only once
+	// its pre-deploy command has.
+	if svc.NeedsPreDeploy() {
+		return "", "", false
+	}
 	running := 0
 	for _, p := range svc.Placements() {
 		if p.NodeID == "" {
@@ -215,6 +220,7 @@ func (cp *ControlPlane) sweepReplicas(ctx context.Context) {
 		}
 	}
 	slices.Sort(avoid)
+	cp.releasePreDeploys(ctx, now)
 	change, moves, err := cp.store.SpreadReplicas(ctx, avoid)
 	if err != nil {
 		cp.log.Warn("replicas: spread", "err", err)

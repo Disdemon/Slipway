@@ -263,6 +263,8 @@ type ContainerDetails struct {
 		ExitCode   int    `json:"ExitCode"`
 		Error      string `json:"Error"`
 		Pid        int    `json:"Pid"`
+		StartedAt  string `json:"StartedAt"`
+		FinishedAt string `json:"FinishedAt"`
 	} `json:"State"`
 	RestartCount    int `json:"RestartCount"`
 	NetworkSettings struct {

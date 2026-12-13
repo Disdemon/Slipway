@@ -389,6 +389,9 @@ message WatchDesiredStateRequest {
   // Generation of the newest document the agent already holds, or 0.
   uint64 known_generation = 1;
   NodeInfo info = 2;
+  // The agent runs pre-deploy commands (Workload.pre_deploy_step). slipd
+  // gives no new version that has one to an agent that does not say so.
+  bool pre_deploy = 3;
 }
 
 message WatchDesiredStateResponse {
@@ -617,6 +620,9 @@ message Build {
   // language with Railpack, and empty uses the Dockerfile if the repository
   // has one, Railpack if not.
   string builder = 9;
+  // True when the build has variables; the agent fetches them with
+  // GetBuildSecrets.
+  bool variables = 10;
 }
 
 // Route sends HTTPS traffic for one domain to a workload on the node.
@@ -699,6 +705,29 @@ message Workload {
   // workload with nothing running starts anyway. Not part of the spec. See
   // docs/adr/0034-replicas.md.
   bool hold = 16;
+  // A command to run before this deploy rolls out, and what this node does
+  // about it. See docs/adr/0048-pre-deploy-command.md.
+  PreDeploy pre_deploy = 17;
+  // Not part of the spec.
+  PreDeployStep pre_deploy_step = 18;
+}
+
+message PreDeploy {
+  // Run directly, or by a shell when it uses shell syntax.
+  string command = 1;
+  // 0 means the default of 10 minutes.
+  uint32 timeout_seconds = 2;
+}
+
+enum PreDeployStep {
+  // Nothing to run: roll out as usual.
+  PRE_DEPLOY_STEP_UNSPECIFIED = 0;
+  // Run the command, and roll the new version out once it succeeded.
+  PRE_DEPLOY_STEP_RUN = 1;
+  // Keep what runs until another server has run the command.
+  PRE_DEPLOY_STEP_WAIT = 2;
+  // The command failed: keep what runs.
+  PRE_DEPLOY_STEP_FAILED = 3;
 }
 
 message HealthCheck {
@@ -822,6 +851,10 @@ message BuildStatus {
   // The end of the build log, at most 64 KiB, and the size of the whole log.
   string log_tail = 5;
   uint64 log_size = 6;
+  // True when the build succeeded with its variables. An agent too old to
+  // know about them leaves it false, and slipd does not deploy its image of
+  // a build that has them.
+  bool variables = 7;
 }
 
 enum BuildState {
@@ -842,6 +875,28 @@ message GetBuildSecretsRequest {
 message GetBuildSecretsResponse {
   // Token for the repository; empty for a public one.
   string git_token = 1;
+  // The variables the build gets, sorted by name. See
+  // docs/adr/0049-build-variables.md.
+  repeated BuildVariable variables = 2;
+  // Change when any variable, or a secret one, does; empty without them.
+  // They reveal nothing about the values and go into the build's cache key.
+  string variables_key = 3;
+  string secrets_key = 4;
+  // Names marked for the build that have no value.
+  repeated string missing = 5;
+  // Secret values the variables are made of, such as the password in a
+  // database URL: the agent masks them in the build log, and the build is
+  // not given them by themselves.
+  repeated string mask = 6;
+}
+
+// One variable a build gets.
+message BuildVariable {
+  string name = 1;
+  string value = 2;
+  // True for a secret, or a variable that refers to one: the build gets it
+  // as a secret mount, and the agent masks it in the build log.
+  bool secret = 3;
 }
 
 message GetBuildSourceRequest {
@@ -894,6 +949,25 @@ message WorkloadStatus {
   string failed_message = 8;
   // The serving container's address on its mesh network.
   string address = 9;
+  // How the pre-deploy command of the desired deploy goes, when this node
+  // runs it.
+  PreDeployStatus pre_deploy = 10;
+}
+
+message PreDeployStatus {
+  uint64 deploy = 1;
+  PreDeployState state = 2;
+  // Why it failed.
+  string message = 3;
+  // The end of the command's output, once it finished.
+  string output = 4;
+}
+
+enum PreDeployState {
+  PRE_DEPLOY_STATE_UNSPECIFIED = 0;
+  PRE_DEPLOY_STATE_RUNNING = 1;
+  PRE_DEPLOY_STATE_SUCCEEDED = 2;
+  PRE_DEPLOY_STATE_FAILED = 3;
 }
 
 enum WorkloadState {

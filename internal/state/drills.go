@@ -788,12 +788,8 @@ func (s *PostgresStore) SwitchReferences(ctx context.Context, project, env, from
 		}
 		for _, o := range changed {
 			switched = append(switched, o.Name)
-			nodes, err := s.redeployResolved(ctx, tx, o, resolved[o.Name], fmt.Sprintf("now uses %s instead of %s", to, from), now)
-			if err != nil {
+			if err := s.redeployResolved(ctx, tx, o, resolved[o.Name], fmt.Sprintf("now uses %s instead of %s", to, from), now, &change); err != nil {
 				return err
-			}
-			for _, n := range nodes {
-				change.Nodes = appendNode(change.Nodes, n)
 			}
 		}
 		if target.RestoredFrom != nil && target.RestoredFrom.Service == from {

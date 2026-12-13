@@ -90,6 +90,20 @@ func (c *Client) ListImages(ctx context.Context) ([]Image, error) {
 	return out, nil
 }
 
+// ImageEntrypoint returns the entrypoint of a local image, or nil if it has
+// none.
+func (c *Client) ImageEntrypoint(ctx context.Context, ref string) ([]string, error) {
+	var out struct {
+		Config struct {
+			Entrypoint []string `json:"Entrypoint"`
+		} `json:"Config"`
+	}
+	if err := c.do(ctx, http.MethodGet, "/images/"+escapeRef(ref)+"/json", nil, nil, &out); err != nil {
+		return nil, err
+	}
+	return out.Config.Entrypoint, nil
+}
+
 // ListAllContainers lists every container on the node, running or not,
 // Slipway's or not.
 func (c *Client) ListAllContainers(ctx context.Context) ([]Container, error) {

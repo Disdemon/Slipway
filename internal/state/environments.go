@@ -34,6 +34,9 @@ type EnvironmentCopy struct {
 	// Services are its services; Build those to build from git.
 	Services []Service
 	Build    []Service
+	// Uploads is the uploaded source each of Build that is not built from a
+	// repository builds, by name.
+	Uploads map[string]string
 	// Notes say what was left out or could not resolve.
 	Notes  []string
 	Change Change
@@ -46,6 +49,9 @@ type EnvChange struct {
 	// Secrets sets the secrets named, or removes those whose value is nil.
 	// Secrets not named are kept.
 	Secrets map[string]*string
+	// Scopes sets which variables named the builds get; ScopeRuntime
+	// takes one out. Scopes not named are kept.
+	Scopes map[string]BuildScope
 }
 
 var (
@@ -187,15 +193,33 @@ func (s *PostgresStore) CreateEnvironment(ctx context.Context, project, name, fr
 			names[b.WorkloadName()] = environmentPrefix(project, name) + "-" + b.Name
 		}
 		var items []copyItem
+		uploads := map[string]string{}
+		var unbuilt []string
 		for _, b := range base {
 			spec := copySpec(b.Spec)
 			for k, v := range spec.Env {
 				spec.Env[k] = rewriteNames(v, names)
 			}
-			settings := serviceSettings{database: b.Database.Copied()}
+			settings := serviceSettings{database: b.Database.Copied(), buildVars: maps.Clone(b.BuildVars)}
 			// Uploaded source is not fetched again: the copy runs the
-			// image it was built into.
+			// image it was built into. One with build variables builds that
+			// source itself, as the image holds this environment's values.
 			build := b.Git != nil && !b.Git.Uploaded()
+			if b.Git != nil && b.Git.Uploaded() && len(b.BuildVars) > 0 {
+				digest, err := imageCommit(ctx, tx, b)
+				if err != nil {
+					return err
+				}
+				if digest == "" {
+					digest = b.Build.Commit
+				}
+				if digest == "" {
+					unbuilt = append(unbuilt, fmt.Sprintf("%s was not built: run slip up to build it with this environment's values", b.Name))
+				} else {
+					build = true
+					uploads[b.Name] = digest
+				}
+			}
 			if b.Git != nil {
 				g := *b.Git
 				settings.git = &g
@@ -209,7 +233,8 @@ func (s *PostgresStore) CreateEnvironment(ctx context.Context, project, name, fr
 		if err != nil {
 			return err
 		}
-		out.Services, out.Build, out.Notes, out.Change = res.services, res.build, res.notes, res.change
+		out.Services, out.Build, out.Notes, out.Change = res.services, res.build, append(res.notes, unbuilt...), res.change
+		out.Uploads = uploads
 		for _, b := range base {
 			if own := ownSecrets(b); len(own) > 0 {
 				out.Notes = append(out.Notes, fmt.Sprintf("%s's secrets (%s) are not copied; set them with slip env set --secret",
@@ -279,6 +304,10 @@ func copySpec(src workload.Spec) workload.Spec {
 		h := *src.Health
 		spec.Health = &h
 	}
+	if src.PreDeploy != nil {
+		p := *src.PreDeploy
+		spec.PreDeploy = &p
+	}
 	return spec
 }
 
@@ -292,6 +321,27 @@ type copyItem struct {
 	// noBuild keeps the source's token and webhook secret, as for a build,
 	// but builds nothing: a preview service the pull request does not touch.
 	noBuild bool
+	// fromBase is a noBuild that runs the base's image, which holds the
+	// values of the base's builds. It is cleared, and the service built,
+	// when the copy's builds would get different ones.
+	fromBase bool
+	// keep is a preview service whose own build still stands, should it not
+	// be able to run the base's image.
+	keep bool
+}
+
+// reusesBuild reports whether the image built for from serves copied too:
+// copied's builds get no value that from's did not. A secret that was not
+// copied makes no difference, as its value is not the image's to hold.
+func reusesBuild(from, copied Service) bool {
+	built, _ := BuildInputs(from, nil)
+	wanted, _ := BuildInputs(copied, nil)
+	for _, v := range wanted {
+		if !slices.ContainsFunc(built, func(b BuildVariable) bool { return b.Name == v.Name && b.Value == v.Value }) {
+			return false
+		}
+	}
+	return true
 }
 
 type copyResult struct {
@@ -323,15 +373,35 @@ func (s *PostgresStore) copyServices(ctx context.Context, tx pgx.Tx, project, en
 		}
 		items[i].settings.secrets = secrets
 		planned[i] = Service{Project: project, Environment: env, Name: it.spec.Name, Spec: it.spec,
-			Domains: it.settings.domains, Git: it.settings.git, Secrets: secrets}
+			Domains: it.settings.domains, Git: it.settings.git, Secrets: secrets, BuildVars: it.settings.buildVars}
 	}
 	resolved, notes, err := resolveVariables(scopeLabel(project, env), planned, false)
 	if err != nil {
 		return out, err
 	}
 	out.notes = notes
+	for i, it := range items {
+		if !it.fromBase {
+			continue
+		}
+		copied := planned[i]
+		copied.Resolved = resolved[it.spec.Name]
+		if !reusesBuild(it.from, copied) {
+			items[i].spec.Image, items[i].noBuild, items[i].fromBase = "", it.keep, false
+		}
+	}
 	var nodes []string
 	for _, it := range items {
+		// What the copy's builds got before, to tell whether a refresh at
+		// the same commit must still build.
+		var before Service
+		if it.build && commit != "" {
+			var err error
+			before, err = s.getService(ctx, tx, project, env, it.spec.Name, false)
+			if err != nil && !errors.Is(err, ErrNotFound) {
+				return out, err
+			}
+		}
 		svc, change, err := s.putServiceTx(ctx, tx, project, env, it.spec, it.settings, now,
 			deployMeta{message: message, resolved: resolved[it.spec.Name]})
 		if err != nil {
@@ -348,7 +418,10 @@ func (s *PostgresStore) copyServices(ctx context.Context, tx pgx.Tx, project, en
 			if err := s.setGitSecrets(ctx, tx, &svc, nil); err != nil {
 				return out, err
 			}
-			if !it.noBuild && (commit == "" || svc.Build.Commit != commit) {
+			// A preview service that keeps its image is built all the same
+			// when what its builds get has changed.
+			newCommit := !it.noBuild && (commit == "" || svc.Build.Commit != commit)
+			if newCommit || !it.fromBase && buildInputsChanged(before, nil, svc, nil) {
 				out.build = append(out.build, svc)
 			}
 		}

@@ -62,7 +62,9 @@ Flags:
 	var watch stringList
 	fs.Var(&watch, "watch", "with --git, build on a push only when it changes this path of the repository, a glob such as api/**; !GLOB ignores one (repeatable)")
 	tokenStdin := fs.Bool("git-token-stdin", false, "read a token for the repository from standard input: for private repositories and commit statuses")
-	var ports, env, volumes, domains stringList
+	var ports, env, volumes, domains, buildVars, buildOnlyVars stringList
+	fs.Var(&buildVars, "build-var", "give the builds a variable as well as the container: NAME of one set with -e, or NAME=VALUE, with --git (repeatable)")
+	fs.Var(&buildOnlyVars, "build-only-var", "as --build-var, but the container does not get it (repeatable)")
 	fs.Var(&domains, "domain", "serve the service at a domain over HTTPS, HOST or HOST:CONTAINER_PORT; the port defaults to 80 (repeatable)")
 	fs.Var(&ports, "p", "publish a port, HOST:CONTAINER[/udp] or IP:HOST:CONTAINER (repeatable)")
 	fs.Var(&env, "e", "set an environment variable, KEY=VALUE; a value can refer to another service's variable as ${{service.KEY}} (repeatable)")
@@ -70,6 +72,8 @@ Flags:
 	memory := fs.String("memory", "", "memory limit, such as 256m or 1g")
 	cpus := fs.Float64("cpus", 0, "CPU limit in cores, such as 0.5")
 	health := addHealthFlags(fs)
+	preDeploy := fs.String("pre-deploy", "", "a command to run before each deploy, such as a database migration (see slip pre-deploy -h)")
+	preDeployTime := fs.Duration("pre-deploy-timeout", 0, "how long it may run, up to 1h (default 10m)")
 	detach := fs.Bool("detach", false, "return at once instead of waiting for the deploy")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -78,8 +82,9 @@ Flags:
 		fs.Usage()
 		return errors.New("run needs --name, and either --image or --git")
 	}
-	if *gitRepo == "" && (*branch != "" || *dockerfile != "" || *buildContext != "" || *builder != "" || *tokenStdin || len(watch) > 0) {
-		return errors.New("--branch, --dockerfile, --context, --builder, --watch and --git-token-stdin go with --git")
+	if *gitRepo == "" && (*branch != "" || *dockerfile != "" || *buildContext != "" || *builder != "" || *tokenStdin ||
+		len(watch)+len(buildVars)+len(buildOnlyVars) > 0) {
+		return errors.New("--branch, --dockerfile, --context, --builder, --watch, --build-var, --build-only-var and --git-token-stdin go with --git")
 	}
 
 	spec := workload.Spec{Name: *name, Image: *image, Command: fs.Args(), CPUMillis: int64(*cpus * 1000)}
@@ -100,6 +105,28 @@ Flags:
 		}
 		spec.Env[k] = v
 	}
+	var scopes map[string]string
+	for _, l := range []struct {
+		flag  stringList
+		scope string
+	}{{buildVars, "build"}, {buildOnlyVars, "build-only"}} {
+		for _, v := range l.flag {
+			k, value, set := strings.Cut(v, "=")
+			if k == "" {
+				return fmt.Errorf("--%s-var %q: want NAME or NAME=VALUE", l.scope, v)
+			}
+			if set {
+				if spec.Env == nil {
+					spec.Env = map[string]string{}
+				}
+				spec.Env[k] = value
+			}
+			if scopes == nil {
+				scopes = map[string]string{}
+			}
+			scopes[k] = l.scope
+		}
+	}
 	for _, v := range volumes {
 		vol, err := parseVolume(v)
 		if err != nil {
@@ -119,6 +146,16 @@ Flags:
 		return err
 	}
 	spec.Health = hc
+	seconds, err := preDeployTimeout(*preDeployTime)
+	if err != nil {
+		return err
+	}
+	switch command := strings.TrimSpace(*preDeploy); {
+	case command != "":
+		spec.PreDeploy = &workload.PreDeploy{Command: command, TimeoutSeconds: seconds}
+	case seconds != 0:
+		return errors.New("--pre-deploy-timeout goes with --pre-deploy")
+	}
 	check := spec
 	if *gitRepo != "" {
 		check.Image = "slipway.local/check:b1" // the image will be the build's
@@ -133,7 +170,9 @@ Flags:
 		Domains    []domain   `json:"domains,omitempty"`
 		Git        *gitSource `json:"git,omitempty"`
 		GitToken   *string    `json:"git_token,omitempty"`
-	}{Spec: spec, PinnedNode: *node}
+		// BuildVars, left out, keeps the service's.
+		BuildVars map[string]string `json:"build_vars,omitempty"`
+	}{Spec: spec, PinnedNode: *node, BuildVars: scopes}
 	if *gitRepo != "" {
 		body.Git = &gitSource{Repository: *gitRepo, Branch: *branch, Dockerfile: *dockerfile, Context: *buildContext, Builder: *builder, Watch: watch}
 		if *tokenStdin {
@@ -163,10 +202,18 @@ Flags:
 	if svc.Deploy.Status == "pending" && svc.Deploy.Number > 1 && (len(spec.Ports) > 0 || len(spec.Volumes) > 0) {
 		fmt.Fprintln(stdout, "Note: it publishes host ports or mounts volumes, so the old container stops before the new one starts.")
 	}
+	printNotes(stdout, svc.Notes)
 	if svc.Git != nil {
 		return reportBuild(c, svc, !*detach, waitTimeout(spec)+defaultBuildWait, stdout)
 	}
 	return reportDeploy(c, svc, !*detach, waitTimeout(spec), stdout)
+}
+
+// printNotes prints what the server says a change did not do.
+func printNotes(w io.Writer, notes []string) {
+	for _, n := range notes {
+		fmt.Fprintf(w, "Note: %s\n", n)
+	}
 }
 
 // domain is a service domain as the API takes and returns it.
@@ -217,7 +264,11 @@ type serviceView struct {
 	Git         *gitSource    `json:"git"`
 	GitTokenSet bool          `json:"git_token_set"`
 	Build       buildSummary  `json:"build"`
-	Status      *struct {
+	// BuildVars names what the builds get: "build" or "build-only".
+	BuildVars map[string]string `json:"build_vars"`
+	// Notes say what a change did not do.
+	Notes  []string `json:"notes"`
+	Status *struct {
 		State       string `json:"state"`
 		ContainerID string `json:"container_id"`
 		Message     string `json:"message"`

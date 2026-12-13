@@ -29,7 +29,7 @@ slip previews disable --project shop  # remove them all and turn previews off
 
 ## What a preview contains
 
-- A service built from the pull request's repository builds the pull request's head commit, unless the request changes none of its [watch paths](/guides/deploying/#watch-paths). It then runs the base's current image.
+- A service built from the pull request's repository builds the pull request's head commit, unless the request changes none of its [watch paths](/guides/deploying/#watch-paths). It then runs the base's current image, if it can: see below.
 - Every other service runs the base's current image.
 - A service with a domain gets one preview address.
 - Host ports are dropped.
@@ -41,7 +41,8 @@ slip previews disable --project shop  # remove them all and turn previews off
 
 With [watch paths](/guides/deploying/#watch-paths), a preview builds only what the pull request touches:
 
-- A later push builds a service again only if the commits since its last build touch its paths.
+- A later push builds a service again only if the commits since its last build touch its paths, or what its builds get has changed.
+- A service whose [build variables](/guides/environments-and-variables/#build-variables-and-build-secrets) have other values in the preview, such as the address of the preview's API, is built even if the request does not touch it: the base's image holds the base's values. A build secret the preview does not have makes no difference.
 - A pull request that touches none of them, where the preview would only copy the base, gets no preview.
 - A head commit with a [skip marker](/guides/deploying/#skip-a-deploy-from-the-commit-message) leaves the preview as it was, and does not extend its TTL.
 
@@ -58,6 +59,8 @@ slip previews env unset --project shop STRIPE_KEY
 ```
 
 Previews also get `SLIPWAY_PREVIEW=true` and `SLIPWAY_PREVIEW_PR`, the pull request number.
+
+A preview's builds get the variables the base marks [for the build](/guides/environments-and-variables/#build-variables-and-build-secrets), with the preview's own values. A build secret is a secret, so a preview does not have it unless you set it there.
 
 ## Which pull requests
 

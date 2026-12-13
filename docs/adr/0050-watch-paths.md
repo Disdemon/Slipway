@@ -61,7 +61,12 @@ required check green for code that was never built.
 **Previews use the base environment's image** for a service the pull request
 does not touch, so the preview is whole without building it.
 - A service the request touches is built. A later push builds it again only if
-  the commits since its last build touch it.
+  the commits since its last build touch it, or what its builds get has changed
+  (ADR-049).
+- The base's image holds the values of the base's builds. A service whose
+  builds would get another value in the preview, such as the address of the
+  preview's own API, is built although the request does not touch it. A secret
+  the preview was not given is no such difference.
 - A request that touches no watched service, where nothing else of the
   repository would be built, gets no preview.
 - A skip marker in the head commit leaves the preview as it was, and does not
@@ -87,6 +92,8 @@ the service has, and `watch = []` clears it.
   Without a token, Slipway reads the delivery's file list, so a force push that
   drops the commit a service was built from can miss what it changed. Build by
   hand after one.
+- A change to a build variable is not a push: it builds the running commit
+  again (ADR-049), whatever the watch paths say.
 - Without a token, hosts other than github.com cannot be asked to compare, so
   the push after a skipped one builds.
 - While a build is under way, a later push is compared with its commit. If that

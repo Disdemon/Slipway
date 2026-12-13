@@ -27,6 +27,9 @@ type File struct {
 	// Volumes are the top-level volumes; External marks those the file
 	// expects to exist already.
 	Volumes map[string]bool
+	// Secrets are the top-level secrets: true for one from an environment
+	// variable.
+	Secrets map[string]bool
 	// Warnings name what the file has that Slipway leaves out.
 	Warnings []string
 }
@@ -57,7 +60,15 @@ type Service struct {
 type Build struct {
 	Context    string
 	Dockerfile string
+	// Args are build.args; a nil value is taken from the shell.
+	Args map[string]*string
+	// Secrets are build.secrets.
+	Secrets []SecretRef
 }
+
+// SecretRef is a top-level secret a build mounts, and the ID it mounts it
+// by.
+type SecretRef struct{ Source, ID string }
 
 // EnvFile is a file of variables a service reads.
 type EnvFile struct {
@@ -114,6 +125,10 @@ func Load(content []byte, env map[string]string) (*File, error) {
 		case "version", "networks":
 			// The version is obsolete, and each environment has its own
 			// network.
+		case "secrets":
+			// Used by build.secrets; a service that mounts one itself is
+			// warned about there.
+			loadTopSecrets(v, f)
 		case "volumes":
 			for name, spec := range pairs(v) {
 				external := false
@@ -233,7 +248,13 @@ func loadBuild(n *yaml.Node, unsupported func(key, why string)) (*Build, error) 
 			case "dockerfile":
 				b.Dockerfile = v.Value
 			case "args":
-				unsupported("build.args", "is not supported: builds take no arguments yet, so the Dockerfile's defaults apply")
+				if err := loadBuildArgs(v, b); err != nil {
+					return nil, err
+				}
+			case "secrets":
+				if err := loadBuildSecrets(v, b); err != nil {
+					return nil, err
+				}
 			default:
 				if !strings.HasPrefix(k, "x-") {
 					unsupported("build."+k, "is not supported")

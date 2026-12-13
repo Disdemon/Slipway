@@ -273,10 +273,10 @@ func (cp *ControlPlane) filterPreview(ctx context.Context, svc state.Service, re
 		}
 		if known && b.Spec.Image != "" && !pathfilter.Matches(b.Git.Watch, files) {
 			out.fromBase = append(out.fromBase, b.Name)
-			continue
 		}
-		// The request touches it: build again only if the commits since its
-		// last build do.
+		// Where the preview has a build of its own, build again only if the
+		// commits since it touch the paths. That goes for one running the
+		// base's image too, as its build values may not allow it to.
 		if cur, ok := current[b.Name]; ok && runsOwnBuild(cur) {
 			since, ok := changes.since(cur.Build.Commit, func() ([]string, bool) {
 				return cp.filesSince(ctx, cur, cur.Build.Commit, head)

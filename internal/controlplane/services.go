@@ -2,6 +2,7 @@ package controlplane
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/url"
 	"strings"
@@ -149,6 +150,7 @@ func desiredState(node state.Node, services []state.Service, builds []state.Buil
 				Context:    b.Source.Context,
 				Image:      b.Image,
 				Private:    b.Private,
+				Variables:  b.Variables,
 				Builder:    b.Source.BuildWith(),
 			})
 		}
@@ -168,6 +170,7 @@ func desiredState(node state.Node, services []state.Service, builds []state.Buil
 		pw := w.Proto()
 		pw.Deploy = uint64(svc.Deploy.Number)
 		pw.DiscardVolumes = svc.Preview
+		pw.PreDeployStep = preDeployStep(svc)
 		doc.Workloads = append(doc.Workloads, pw)
 		// Another replica of a service already routed here serves its
 		// domains too.
@@ -235,7 +238,8 @@ type EnvironmentCopy struct {
 
 // CreateEnvironment makes an environment of a project: empty, or a copy of
 // the services of environment from, without their secrets or domains.
-// Copies built from git build the head of their branch.
+// Copies built from git build the head of their branch, and copies of
+// uploaded source with build variables build that source again.
 func (cp *ControlPlane) CreateEnvironment(ctx context.Context, project, name, from string) (EnvironmentCopy, error) {
 	res, err := cp.store.CreateEnvironment(ctx, project, name, from, cp.now())
 	if err != nil {
@@ -247,12 +251,9 @@ func (cp *ControlPlane) CreateEnvironment(ctx context.Context, project, name, fr
 		"services", len(res.Services), "builds", len(res.Build))
 	out := EnvironmentCopy{Environment: res.Environment, Notes: res.Notes, Services: []ServiceView{}}
 	for _, svc := range res.Build {
-		token, err := cp.gitToken(ctx, svc.ID, *svc.Git)
+		commit, err := cp.copyCommit(ctx, svc, res.Uploads[svc.Name])
 		if err == nil {
-			var commit string
-			if commit, err = cp.resolve(ctx, *svc.Git, token); err == nil {
-				_, err = cp.queueBuild(ctx, svc, state.BuildRequest{Commit: commit, Trigger: state.TriggerChange})
-			}
+			_, err = cp.queueBuild(ctx, svc, state.BuildRequest{Commit: commit, Trigger: state.TriggerChange})
 		}
 		if err != nil {
 			out.Notes = append(out.Notes, fmt.Sprintf("%s was not built: %v", svc.Name, err))
@@ -268,6 +269,22 @@ func (cp *ControlPlane) CreateEnvironment(ctx context.Context, project, name, fr
 		out.Services = append(out.Services, cp.view(svc, cp.reports.workloads(svc.NodeID)))
 	}
 	return out, nil
+}
+
+// copyCommit is what a new copy of a service builds: the uploaded source
+// named, or else the head of its branch.
+func (cp *ControlPlane) copyCommit(ctx context.Context, svc state.Service, upload string) (string, error) {
+	if upload != "" {
+		if !cp.sources.Has(upload) {
+			return "", errors.New("its uploaded source is gone: run slip up")
+		}
+		return upload, nil
+	}
+	token, err := cp.gitToken(ctx, svc.ID, *svc.Git)
+	if err != nil {
+		return "", err
+	}
+	return cp.resolve(ctx, *svc.Git, token)
 }
 
 // DeleteEnvironment removes an environment and its services. Removing a
@@ -298,6 +315,8 @@ type ServiceView struct {
 	Status *WorkloadStatus `json:"status,omitempty"`
 	// ReplicaStatus lists every replica of a service with more than one.
 	ReplicaStatus []ReplicaStatus `json:"replica_status,omitempty"`
+	// Notes, in the answer to a change, say what it did not do.
+	Notes []string `json:"notes,omitempty"`
 }
 
 // WorkloadStatus is what a node reported about one workload.
@@ -327,6 +346,9 @@ func (cp *ControlPlane) PutService(ctx context.Context, project, env string, spe
 	if err != nil {
 		return ServiceView{}, err
 	}
+	// The build queued below is of the newer source, so the store is not to
+	// queue one for the variables alone.
+	opts.BuildFollows = commit != ""
 	svc, change, err := cp.store.PutService(ctx, project, env, spec, opts, cp.now())
 	if err != nil {
 		return ServiceView{}, storeErr(err)
@@ -350,7 +372,35 @@ func (cp *ControlPlane) PutService(ctx context.Context, project, env string, spe
 		}
 		svc.Build = b.BuildSummary
 	}
-	return cp.view(svc, cp.reports.workloads(svc.NodeID)), nil
+	view := cp.view(svc, cp.reports.workloads(svc.NodeID))
+	view.Notes = notRebuiltNotes(change)
+	return view, nil
+}
+
+// notRebuiltNotes tells whoever made a change which services still run an
+// image built with the old variables, and what to do about it.
+func notRebuiltNotes(change state.Change) []string {
+	var notes []string
+	for _, n := range change.NotRebuilt {
+		svc := n.Service
+		where := ""
+		if svc.Project != "default" {
+			where += " --project " + svc.Project
+		}
+		if svc.Environment != state.DefaultEnvironment {
+			where += " --environment " + svc.Environment
+		}
+		how := "slip up, with the code you want"
+		if svc.Git != nil && !svc.Git.Uploaded() {
+			how = "slip deploy" + where + " " + svc.Name
+			if n.Commit != "" {
+				how = "slip deploy" + where + " --commit " + n.Commit + " " + svc.Name + ", for the commit it runs"
+			}
+		}
+		notes = append(notes, fmt.Sprintf("%s was not built with the new values, because %s. To build it with them: %s",
+			svc.Label(), n.Reason, how))
+	}
+	return notes
 }
 
 // changed tells the nodes about a change to a service and its environment,
@@ -449,7 +499,9 @@ func (cp *ControlPlane) SetEnv(ctx context.Context, project, env, name string, c
 	cp.changed(svc, ch)
 	cp.log.Info("variables set", "service", svc.Label(), "variables", len(svc.Spec.Env), "secrets", len(svc.SecretKeys),
 		"deploy", svc.Deploy.Number)
-	return cp.view(svc, cp.reports.workloads(svc.NodeID)), nil
+	view := cp.view(svc, cp.reports.workloads(svc.NodeID))
+	view.Notes = notRebuiltNotes(ch)
+	return view, nil
 }
 
 // dashboardHost is the host of slipd's public URL, which the installer also

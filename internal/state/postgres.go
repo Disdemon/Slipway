@@ -358,7 +358,8 @@ const serviceSelect = `SELECT s.id, p.name, e.name, s.name, s.spec, coalesce(s.p
 	coalesce((SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('host', d.host, 'port', d.port, 'proxied', nullif(d.proxied, false))) ORDER BY d.host)
 	          FROM service_domains d WHERE d.service_id = s.id), '[]'::jsonb),
 	coalesce(dl.number, 0), coalesce(dl.status, ''), coalesce(dl.message, ''),
-	coalesce(dl.rollback_of, 0), coalesce(dl.automatic, false),
+	coalesce(dl.rollback_of, 0), coalesce(dl.automatic, false), coalesce(dl.pre_deploy, ''),
+	coalesce(dl.pre_deploy_node, ''), coalesce(dl.pre_deploy_replica, 0),
 	s.git, s.git_token IS NOT NULL,
 	coalesce(bl.number, 0), coalesce(bl.status, ''), coalesce(bl.commit, ''), coalesce(bl.message, ''),
 	EXISTS (SELECT 1 FROM previews pv WHERE pv.environment_id = s.environment_id),
@@ -371,12 +372,14 @@ const serviceSelect = `SELECT s.id, p.name, e.name, s.name, s.spec, coalesce(s.p
 	s.volume_backup, s.drill, s.pitr, s.restored_from,
 	coalesce(dr.number, 0), coalesce(dr.status, ''), dr.finished_at, coalesce(dr.restore_of, 0), coalesce(dr.message, ''),
 	CASE WHEN s.database IS NULL THEN NULL ELSE (SELECT max(v.finished_at) FROM backups v
-	     WHERE v.service_id = s.id AND v.kind = 'drill' AND v.status = 'succeeded') END
+	     WHERE v.service_id = s.id AND v.kind = 'drill' AND v.status = 'succeeded') END,
+	s.build_vars
 	FROM services s JOIN environments e ON e.id = s.environment_id JOIN projects p ON p.id = s.project_id
 	LEFT JOIN LATERAL (SELECT number, status, finished_at, restore_of, message FROM backups
 	                   WHERE service_id = s.id AND kind = 'drill' AND status IN ('succeeded', 'failed')
 	                   ORDER BY number DESC LIMIT 1) dr ON s.database IS NOT NULL
-	LEFT JOIN LATERAL (SELECT number, status, message, rollback_of, automatic FROM deploys
+	LEFT JOIN LATERAL (SELECT number, status, message, rollback_of, automatic, pre_deploy,
+	                   pre_deploy_node, pre_deploy_replica FROM deploys
 	                   WHERE service_id = s.id ORDER BY number DESC LIMIT 1) dl ON true
 	LEFT JOIN LATERAL (SELECT number, status, commit, message FROM builds
 	                   WHERE service_id = s.id ORDER BY number DESC LIMIT 1) bl ON true`
@@ -386,22 +389,24 @@ const whereService = " WHERE p.name = $1 AND e.name = $2 AND s.name = $3"
 
 func (s *PostgresStore) scanService(row pgx.Row) (Service, error) {
 	var svc Service
-	var spec, domains, git, secrets, resolved, database, replicas, volumeBackup, drill, pitr, restoredFrom []byte
+	var spec, domains, git, secrets, resolved, database, replicas, volumeBackup, drill, pitr, restoredFrom, buildVars []byte
 	var drillSum DrillSummary
 	var drillStatus string
-	var status, buildStatus string
+	var status, buildStatus, preDeploy string
 	var publicPort *int
 	var publicAllow []string
 	var publicCert, publicKey, endpoint string
 	err := row.Scan(&svc.ID, &svc.Project, &svc.Environment, &svc.Name, &spec, &svc.PinnedNode,
 		&svc.NodeID, &svc.WasPlaced, &svc.CreatedAt, &svc.UpdatedAt, &domains,
-		&svc.Deploy.Number, &status, &svc.Deploy.Message, &svc.Deploy.RollbackOf, &svc.Deploy.Automatic,
+		&svc.Deploy.Number, &status, &svc.Deploy.Message, &svc.Deploy.RollbackOf, &svc.Deploy.Automatic, &preDeploy,
+		&svc.Deploy.PreDeployNode, &svc.Deploy.PreDeployReplica,
 		&git, &svc.GitTokenSet,
 		&svc.Build.Number, &buildStatus, &svc.Build.Commit, &svc.Build.Message, &svc.Preview,
 		&secrets, &resolved, &database, &svc.Stack, &svc.projectID, &svc.Replicas, &replicas,
 		&publicPort, &publicAllow, &publicCert, &publicKey, &endpoint, &volumeBackup, &drill, &pitr, &restoredFrom,
-		&drillSum.Number, &drillStatus, &drillSum.FinishedAt, &drillSum.Backup, &drillSum.Message, &drillSum.Verified)
+		&drillSum.Number, &drillStatus, &drillSum.FinishedAt, &drillSum.Backup, &drillSum.Message, &drillSum.Verified, &buildVars)
 	svc.Deploy.Status = DeployStatus(status)
+	svc.Deploy.PreDeploy = PreDeployStatus(preDeploy)
 	svc.Build.Status = BuildStatus(buildStatus)
 	if err != nil {
 		return Service{}, err
@@ -453,6 +458,12 @@ func (s *PostgresStore) scanService(row pgx.Row) (Service, error) {
 		}
 	}
 	svc.Spec.Name = svc.Name
+	if err := json.Unmarshal(buildVars, &svc.BuildVars); err != nil {
+		return Service{}, fmt.Errorf("service %s build variables: %w", svc.ID, err)
+	}
+	if len(svc.BuildVars) == 0 {
+		svc.BuildVars = nil
+	}
 	if err := s.openPublic(&svc, publicPort, publicAllow, publicCert, publicKey, endpoint); err != nil {
 		return Service{}, fmt.Errorf("service %s public access: %w", svc.ID, err)
 	}
@@ -533,7 +544,11 @@ func (s *PostgresStore) PutService(ctx context.Context, project, env string, spe
 	if err != nil {
 		return Service{}, Change{}, kindError(ErrInvalid, err)
 	}
-	settings := serviceSettings{pinnedNode: opts.PinnedNode, domains: domains, initialSecrets: opts.InitialSecrets}
+	settings := serviceSettings{pinnedNode: opts.PinnedNode, domains: domains, initialSecrets: opts.InitialSecrets,
+		buildVars: opts.BuildVars}
+	if len(opts.BuildVars) > 0 && opts.Git == nil {
+		return Service{}, Change{}, kindError(ErrInvalid, errors.New("only a service built from git or uploaded source has build variables"))
+	}
 	if opts.Git != nil {
 		if spec.Image != "" {
 			return Service{}, Change{}, kindError(ErrInvalid, errors.New("give either an image or a git repository, not both"))
@@ -558,7 +573,7 @@ func (s *PostgresStore) PutService(ctx context.Context, project, env string, spe
 	var change Change
 	err = s.placementTx(ctx, func(tx pgx.Tx) error {
 		var err error
-		svc, change, err = s.putServiceTx(ctx, tx, project, env, spec, settings, now, deployMeta{})
+		svc, change, err = s.putServiceTx(ctx, tx, project, env, spec, settings, now, deployMeta{buildFollows: opts.BuildFollows})
 		if err != nil {
 			return err
 		}
@@ -583,6 +598,8 @@ type serviceSettings struct {
 	database   *Database
 	// secrets replace the service's secrets; nil keeps them.
 	secrets map[string]string
+	// buildVars replace the service's build variables; nil keeps them.
+	buildVars map[string]BuildScope
 	// initialSecrets are a new service's secrets: for a database, its
 	// passwords instead of generated ones. They are left alone for a
 	// service that exists.
@@ -591,7 +608,8 @@ type serviceSettings struct {
 
 // settingsOf returns a service's current settings, to change its spec only.
 func settingsOf(svc Service) serviceSettings {
-	return serviceSettings{pinnedNode: svc.PinnedNode, domains: svc.Domains, git: svc.Git, database: svc.Database, secrets: svc.Secrets}
+	return serviceSettings{pinnedNode: svc.PinnedNode, domains: svc.Domains, git: svc.Git, database: svc.Database, secrets: svc.Secrets,
+		buildVars: svc.BuildVars}
 }
 
 // setGitSecrets gives a service built from git its webhook, the first time,
@@ -646,6 +664,12 @@ type deployMeta struct {
 	// the rest of a copy; the environment's other services are then left
 	// alone.
 	resolved map[string]string
+	// fromBuild is true for the deploy a build makes, which never queues
+	// another build.
+	fromBuild bool
+	// buildFollows is true when the caller queues a build of the service
+	// itself after the change.
+	buildFollows bool
 }
 
 // putServiceTx creates or replaces a service and places it. It makes a new
@@ -735,6 +759,17 @@ func (s *PostgresStore) putServiceTx(ctx context.Context, tx pgx.Tx, project, en
 		svc.Secrets = nil
 	}
 	svc.SecretKeys = sortedKeys(svc.Secrets)
+	// Kept even by a service that no longer builds, so that a variable only
+	// builds got does not start reaching its container.
+	if settings.buildVars != nil || !found {
+		svc.BuildVars = settings.buildVars
+	}
+	if len(svc.BuildVars) == 0 {
+		svc.BuildVars = nil
+	}
+	if err := validateBuildVars(svc.BuildVars); err != nil {
+		return svc, change, kindError(ErrInvalid, err)
+	}
 	if err := validateSecrets(svc.Secrets, spec.Env); err != nil {
 		return svc, change, kindError(ErrInvalid, err)
 	}
@@ -754,15 +789,29 @@ func (s *PostgresStore) putServiceTx(ctx context.Context, tx pgx.Tx, project, en
 	}
 	svc.Resolved = resolved
 
+	// What only builds get does not restart the container: it builds again
+	// instead.
 	deploy := spec.Image != "" &&
-		(!found || existing.Spec.Hash() != spec.Hash() || !maps.Equal(existing.Resolved, resolved) ||
+		(!found || runtimeSpec(existing.Spec, existing.BuildVars).Hash() != runtimeSpec(spec, svc.BuildVars).Hash() ||
+			!maps.Equal(RuntimeEnv(existing.Resolved, existing.BuildVars), RuntimeEnv(resolved, svc.BuildVars)) ||
+			!preDeployEqual(existing.Spec, spec) ||
 			existing.Deploy.Status == DeployFailed || meta.force)
+	// A rollback keeps the image it restores, a build's own deploy has just
+	// built, a copy builds by itself, and a changed source builds anyway.
+	rebuild := found && meta.resolved == nil && !meta.fromBuild && !meta.buildFollows && meta.rollbackOf == 0 &&
+		svc.Git != nil && gitEqual(existing.Git, svc.Git) &&
+		buildInputsChanged(existing, append(slices.Clone(others), existing), svc, append(slices.Clone(others), svc))
 	unchanged := !deploy && found && existing.PinnedNode == pinnedNode && slices.Equal(existing.Domains, domains) &&
+		existing.Spec.Hash() == spec.Hash() && preDeployEqual(existing.Spec, spec) &&
+		maps.Equal(existing.BuildVars, svc.BuildVars) &&
 		gitEqual(existing.Git, settings.git) && (spec.Image != "" || existing.Spec.Image == "") &&
 		maps.Equal(existing.Secrets, svc.Secrets) && maps.Equal(existing.Resolved, resolved) &&
 		databaseEqual(existing.Database, svc.Database)
 	if err := checkWorkload(svc).Validate(); err != nil {
 		return svc, change, kindError(ErrInvalid, err)
+	}
+	if spec.PreDeploy != nil && settings.database != nil {
+		return svc, change, kindError(ErrInvalid, errors.New("a database Slipway runs takes no pre-deploy command; set it on the service that uses it"))
 	}
 	if svc.Replicas > 1 {
 		probe := svc
@@ -821,16 +870,24 @@ func (s *PostgresStore) putServiceTx(ctx context.Context, tx pgx.Tx, project, en
 			return svc, change, err
 		}
 	}
+	buildVarsJSON, err := json.Marshal(svc.BuildVars)
+	if err != nil {
+		return svc, change, err
+	}
+	if svc.BuildVars == nil {
+		buildVarsJSON = []byte("{}")
+	}
 	if _, err := tx.Exec(ctx,
 		`INSERT INTO services (id, project_id, environment_id, name, workload, spec, pinned_node_id, node_id, was_placed,
-		                       created_at, updated_at, git, secrets, resolved_env, database)
-		 VALUES ($1, $2, $3, $4, $5, $6, nullif($7, ''), nullif($8, ''), $9, $10, $11, $12, $13, $14, $15)
+		                       created_at, updated_at, git, secrets, resolved_env, database, build_vars)
+		 VALUES ($1, $2, $3, $4, $5, $6, nullif($7, ''), nullif($8, ''), $9, $10, $11, $12, $13, $14, $15, $16)
 		 ON CONFLICT (environment_id, name) DO UPDATE SET
 		   spec = EXCLUDED.spec, pinned_node_id = EXCLUDED.pinned_node_id, node_id = EXCLUDED.node_id,
 		   was_placed = EXCLUDED.was_placed, updated_at = EXCLUDED.updated_at, git = EXCLUDED.git,
-		   secrets = EXCLUDED.secrets, resolved_env = EXCLUDED.resolved_env, database = EXCLUDED.database`,
+		   secrets = EXCLUDED.secrets, resolved_env = EXCLUDED.resolved_env, database = EXCLUDED.database,
+		   build_vars = EXCLUDED.build_vars`,
 		svc.ID, e.projectID, e.id, svc.Name, svc.WorkloadName(), specJSON, svc.PinnedNode, svc.NodeID, svc.WasPlaced,
-		svc.CreatedAt, svc.UpdatedAt, gitJSON, secretsJSON, resolvedJSON, databaseJSON); err != nil {
+		svc.CreatedAt, svc.UpdatedAt, gitJSON, secretsJSON, resolvedJSON, databaseJSON, buildVarsJSON); err != nil {
 		if isUniqueViolation(err) {
 			return svc, change, kindError(ErrConflict, fmt.Errorf("another service already runs as %s; rename the service or the environment", svc.WorkloadName()))
 		}
@@ -870,35 +927,80 @@ func (s *PostgresStore) putServiceTx(ctx context.Context, tx pgx.Tx, project, en
 		if o.Resolved == nil || maps.Equal(o.Resolved, all[o.Name]) {
 			continue // unchanged, or not deployed since environments came in
 		}
-		nodes, err := s.redeployResolved(ctx, tx, o, all[o.Name], fmt.Sprintf("%s changed", svc.Name), now)
-		if err != nil {
+		if err := s.redeployResolved(ctx, tx, o, all[o.Name], fmt.Sprintf("%s changed", svc.Name), now, &change); err != nil {
 			return svc, change, err
 		}
-		for _, n := range nodes {
-			if !slices.Contains(change.Nodes, n) {
-				change.Nodes = append(change.Nodes, n)
-			}
+	}
+	if rebuild {
+		if err := s.rebuild(ctx, tx, existing, now, &change); err != nil {
+			return svc, change, err
+		}
+		if i := slices.IndexFunc(change.Rebuilt, func(r Service) bool { return r.ID == svc.ID }); i >= 0 {
+			svc.Build = change.Rebuilt[i].Build
 		}
 	}
 	return svc, change, bumpNodes(ctx, tx, change.Nodes)
 }
 
+// rebuild builds a service again, as part of the change that made its image
+// out of date; before is the service as it was. A service that cannot build
+// just now, for want of a builder, is left as it is.
+func (s *PostgresStore) rebuild(ctx context.Context, tx pgx.Tx, before Service, now time.Time, change *Change) error {
+	commit, reason, err := rebuildTarget(ctx, tx, before)
+	if err != nil {
+		return err
+	}
+	if reason != "" {
+		change.NotRebuilt = append(change.NotRebuilt, NotRebuilt{Service: before, Commit: commit, Reason: reason})
+		return recordConfigChange(ctx, tx, before.ID, []string{"not built with the new values: " + reason}, now)
+	}
+	if commit == "" {
+		return nil // never built: its first build is still to come
+	}
+	svc, err := s.scanService(tx.QueryRow(ctx, serviceSelect+" WHERE s.id = $1", before.ID))
+	if err != nil {
+		return err
+	}
+	b, nodes, err := s.queueBuildTx(ctx, tx, svc, BuildRequest{Commit: commit, Trigger: TriggerChange}, now)
+	if errors.Is(err, ErrInvalid) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	for _, n := range nodes {
+		change.Nodes = appendNode(change.Nodes, n)
+	}
+	svc.Build = b.BuildSummary
+	change.Rebuilt = append(change.Rebuilt, svc)
+	return nil
+}
+
 // redeployResolved gives a service new resolved variables and deploys them,
-// if it has an image. It returns the nodes to tell.
-func (s *PostgresStore) redeployResolved(ctx context.Context, tx pgx.Tx, svc Service, resolved map[string]string, message string, now time.Time) ([]string, error) {
+// if it has an image, and builds it again if its builds get any of them. It
+// adds what that changed to change.
+func (s *PostgresStore) redeployResolved(ctx context.Context, tx pgx.Tx, svc Service, resolved map[string]string, message string, now time.Time, change *Change) error {
 	raw, err := s.keys.sealJSON(projectScope(svc.projectID), labelResolved, resolved)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if _, err := tx.Exec(ctx, "UPDATE services SET resolved_env = $2, updated_at = $3 WHERE id = $1", svc.ID, raw, now); err != nil {
-		return nil, err
+		return err
 	}
-	if svc.Spec.Image == "" {
-		return nil, nil
+	after := svc
+	after.Resolved = resolved
+	if svc.Git != nil && buildInputsChanged(svc, nil, after, nil) {
+		if err := s.rebuild(ctx, tx, svc, now, change); err != nil {
+			return err
+		}
+	}
+	// A change to what only its builds get does not restart it.
+	if svc.Spec.Image == "" || len(svc.BuildVars) > 0 && maps.Equal(RuntimeEnv(svc.Resolved, svc.BuildVars), RuntimeEnv(resolved, svc.BuildVars)) {
+		return nil
 	}
 	spec, err := json.Marshal(svc.Spec)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	set, removed := keyChanges(svc.Resolved, resolved)
 	changes := []string{"values from " + strings.TrimSuffix(message, " changed") + " changed"}
@@ -906,12 +1008,12 @@ func (s *PostgresStore) redeployResolved(ctx context.Context, tx pgx.Tx, svc Ser
 		changes = append(changes, "new values for "+strings.Join(trimList(append(set, removed...)), ", "))
 	}
 	if _, err := insertDeploy(ctx, tx, svc.ID, spec, deployMeta{message: message, changes: changes}, now); err != nil {
-		return nil, err
+		return err
 	}
-	if svc.NodeID == "" {
-		return nil, nil
+	if svc.NodeID != "" {
+		change.Nodes = appendNode(change.Nodes, svc.NodeID)
 	}
-	return []string{svc.NodeID}, nil
+	return nil
 }
 
 // scanStrings returns n scan targets that fill *out.

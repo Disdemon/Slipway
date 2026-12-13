@@ -287,7 +287,9 @@ func (cp *ControlPlane) pullRequest(ctx context.Context, svc state.Service, c *g
 	msg := fmt.Sprintf("%s preview %s", verb, sync.Preview.Label())
 	var unbuilt []string
 	for _, s := range sync.Services {
-		if slices.Contains(filter.fromBase, s.Name) || slices.Contains(filter.keep, s.Name) {
+		// One whose build values changed is built all the same.
+		built := slices.ContainsFunc(sync.Build, func(b state.Service) bool { return b.Name == s.Name })
+		if !built && (slices.Contains(filter.fromBase, s.Name) || slices.Contains(filter.keep, s.Name)) {
 			cp.skipPush(ctx, s, head, c.HeadBranch, c.Title, skippedUnchanged)
 			unbuilt = append(unbuilt, s.Name)
 		}

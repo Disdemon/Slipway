@@ -153,7 +153,8 @@ func (f *watchFixture) finish(project, env, name string, status state.BuildStatu
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	if _, err := f.store.UpdateBuild(ctx, "n1", svc.WorkloadName(), svc.Build.Number, state.BuildUpdate{Status: status}, f.now); err != nil {
+	upd := state.BuildUpdate{Status: status, Variables: true}
+	if _, err := f.store.UpdateBuild(ctx, "n1", svc.WorkloadName(), svc.Build.Number, upd, f.now); err != nil {
 		f.t.Fatal(err)
 	}
 	svc, err = f.store.GetService(ctx, project, env, name)
@@ -587,5 +588,105 @@ func TestWatchPathsOnPreviews(t *testing.T) {
 	}
 	if from, err := f.store.BuildNodes(ctx, []string{base["api"]}); err != nil || from[base["api"]] != "n1" {
 		t.Errorf("BuildNodes(%s) = %v, %v", base["api"], from, err)
+	}
+}
+
+// A change to a build variable builds whatever the service watches, and a
+// preview runs the base's image only where its builds would get the same
+// values.
+func TestWatchPathsWithBuildVariables(t *testing.T) {
+	f := newWatchFixture(t)
+	ctx := context.Background()
+	const repo = "https://github.com/acme/shop"
+	f.monorepo("shop", repo, "ghp_x")
+	if _, err := f.cp.PutService(ctx, "shop", "", workload.Spec{Name: "api"}, state.ServiceOptions{
+		Git:     &state.GitSource{Repository: repo, Watch: []string{"api/**", "!**/*.md"}},
+		Domains: []state.Domain{{Host: "api.example.com", Port: 8080}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	set := func(name string, ch state.EnvChange) {
+		t.Helper()
+		if _, err := f.cp.SetEnv(ctx, "shop", "", name, ch); err != nil {
+			t.Fatal(err)
+		}
+	}
+	token := "npm_123456"
+	// web's build holds the api's address; api's holds nothing that differs
+	// in a preview, and a secret a preview is not given.
+	web := map[string]string{"API_URL": "https://api.example.com"}
+	set("web", state.EnvChange{Env: web, Scopes: map[string]state.BuildScope{"API_URL": state.ScopeBuild}})
+	set("api", state.EnvChange{Env: map[string]string{"MODE": "prod"}, Secrets: map[string]*string{"NPM_TOKEN": &token},
+		Scopes: map[string]state.BuildScope{"MODE": state.ScopeBuild, "NPM_TOKEN": state.ScopeBuildOnly}})
+	base := map[string]state.Service{}
+	for _, name := range built {
+		base[name] = f.finish("shop", "", name, state.BuildSucceeded)
+	}
+
+	// Not a push, so not filtered: the running commit is built again.
+	web = map[string]string{"API_URL": "https://api.example.com", "FLAG": "1"}
+	set("web", state.EnvChange{Env: web, Scopes: map[string]state.BuildScope{"FLAG": state.ScopeBuild}})
+	again := f.finish("shop", "", "web", state.BuildSucceeded)
+	if again.Build.Number != base["web"].Build.Number+1 || again.Build.Commit != base["web"].Build.Commit {
+		t.Fatalf("web after a variable change: %+v, was %+v", again.Build, base["web"].Build)
+	}
+
+	if _, err := f.cp.SetPreviewSettings(ctx, "shop", state.PreviewSettings{Domain: "preview.example.com", TTLSeconds: 3600}); err != nil {
+		t.Fatal(err)
+	}
+	// A pull request that touches neither folder.
+	f.host.set("/repos/acme/shop/pulls/1/files", `[{"filename":"worker.go"}]`)
+	sha := func(c string) string { return strings.Repeat(c, 40) }
+	push := func(action, head string) HookResult {
+		f.host.set("/repos/acme/shop/commits/"+head, `{"commit":{"message":"Work"}}`)
+		return f.deliver("shop", "github", "pull_request", fmt.Sprintf(`{"action":%q,"number":1,"pull_request":{"title":"Work",
+			"html_url":"https://github.com/acme/shop/pull/1","user":{"login":"ada"},
+			"head":{"ref":"work","sha":%q,"repo":{"full_name":"acme/shop"}},
+			"base":{"ref":"main","repo":{"full_name":"acme/shop"}}}}`, action, head))
+	}
+	preview := func(name string) state.Service {
+		t.Helper()
+		svc, err := f.store.GetService(ctx, "shop", "pr-1", name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return svc
+	}
+
+	res := push("opened", sha("a"))
+	if res.Status != http.StatusAccepted || !strings.HasSuffix(res.Message, "skipped api: "+skippedUnchanged) {
+		t.Fatalf("open: %d %s", res.Status, res.Message)
+	}
+	if api := preview("api"); api.Build.Number != 0 || api.Spec.Image != base["api"].Spec.Image {
+		t.Fatalf("api runs production's image: %q %+v", api.Spec.Image, api.Build)
+	}
+	if w := preview("web"); w.Build.Number != 1 || w.Build.Commit != sha("a") {
+		t.Fatalf("web built for the preview's api: %+v", w.Build)
+	}
+	if n := f.host.skipStatuses("slipway/shop/pr-1/web"); n != 0 {
+		t.Errorf("%d skipped statuses for a web that was built", n)
+	}
+	image := f.finish("shop", "pr-1", "web", state.BuildSucceeded).Spec.Image
+	f.finish("shop", "pr-1", "worker", state.BuildSucceeded)
+
+	// Another push leaves web the image it built.
+	f.host.set("/repos/acme/shop/compare/"+sha("a")+"..."+sha("b"), `{"status":"ahead","files":[{"filename":"worker.go"}]}`)
+	if res := push("synchronize", sha("b")); !strings.HasSuffix(res.Message, "skipped api, web: "+skippedUnchanged) {
+		t.Fatalf("second push: %d %s", res.Status, res.Message)
+	}
+	if w := preview("web"); w.Build.Number != 1 || w.Spec.Image != image {
+		t.Fatalf("web kept: %q %+v", w.Spec.Image, w.Build)
+	}
+
+	// Production's variables changing builds it again at the next push.
+	web = map[string]string{"API_URL": "https://api.example.com", "FLAG": "2"}
+	set("web", state.EnvChange{Env: web})
+	f.finish("shop", "", "web", state.BuildSucceeded)
+	f.host.set("/repos/acme/shop/compare/"+sha("a")+"..."+sha("c"), `{"status":"ahead","files":[{"filename":"worker.go"}]}`)
+	if res := push("synchronize", sha("c")); !strings.HasSuffix(res.Message, "skipped api: "+skippedUnchanged) {
+		t.Fatalf("after a variable change: %d %s", res.Status, res.Message)
+	}
+	if w := preview("web"); w.Build.Number != 2 || w.Build.Commit != sha("c") {
+		t.Fatalf("web built with the new value: %+v", w.Build)
 	}
 }

@@ -50,12 +50,17 @@ Commands:
                                        Create or update a service (see slip run -h)
   ps [--project P] [--watch]           List services, where they run and their status
   env [--project P] <name>             Show a service's variables and secrets
-  env set [--secret] | unset <name> KEY=VALUE|KEY...
-                                       Change them, as a new deploy
+  env set [--secret] [--build|--build-only] <name> KEY=VALUE...
+  env unset <name> KEY...              Change them, as a new deploy
+  env scope <name> runtime|build|build-only KEY...
+                                       Choose which of them builds get
   redeploy [--project P] <name>        Deploy a service again with fresh containers
   scale [--project P] <name> <n>       Run n replicas of a service across servers (1-20)
   rm [--project P] <name>              Stop and remove a service
-  deploys [--project P] <name>         Show a service's deploy history
+  deploys [--project P] [--output N] <name>
+                                       Show a service's deploy history
+  pre-deploy [--project P] <name> [cmd]
+                                       Run a command, such as a migration, before each deploy
   rollback [--project P] [--to N] <name>
                                        Return a service to an earlier deploy
   deploy [--project P] [--commit SHA] <name>
@@ -172,6 +177,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = redeployService(c, args[1:], stdout, stderr)
 	case args[0] == "watch-paths":
 		err = watchPaths(c, args[1:], stdout, stderr)
+	case args[0] == "pre-deploy":
+		err = preDeployCommand(c, args[1:], stdout, stderr)
 	case args[0] == "scale":
 		err = scaleService(c, args[1:], stdout, stderr)
 	case args[0] == "token" && len(args) > 1 && args[1] == "create":

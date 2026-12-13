@@ -23,9 +23,10 @@ func getService(c *client, ref svcRef) (serviceView, error) {
 }
 
 const envUsage = `Usage: slip env [--project P] [--environment E] NAME
-       slip env set [--secret] [flags] NAME KEY=VALUE...
+       slip env set [--secret] [--build | --build-only] [flags] NAME KEY=VALUE...
        slip env set --secret [flags] NAME KEY < value
        slip env unset [flags] NAME KEY...
+       slip env scope [flags] NAME runtime|build|build-only KEY...
 
 Shows or changes a service's variables. A value can refer to a variable of
 another service in the same environment, as ${{db.PASSWORD}} or
@@ -37,6 +38,15 @@ another environment or a preview. With --secret and one KEY without a value,
 slip reads the value from standard input, so it stays out of your shell
 history.
 
+A service built from git or uploaded source can give its builds variables
+too. With --build the variable reaches the build and the running container,
+with --build-only the build alone; slip env scope changes it for variables
+already set. A Dockerfile takes a plain variable as ARG NAME and a secret as
+RUN --mount=type=secret,id=NAME; Railpack gets both as environment variables
+of its build steps. A secret reaches no image layer or history, and is
+masked in the build log. When a build variable changes, Slipway builds the
+last commit again.
+
 Every change keeps the rest of the service and deploys it, health-checked.
 
 Flags:
@@ -44,7 +54,7 @@ Flags:
 
 func envCommand(c *client, args []string, stdout, stderr io.Writer) error {
 	sub := ""
-	if len(args) > 0 && (args[0] == "set" || args[0] == "unset") {
+	if len(args) > 0 && (args[0] == "set" || args[0] == "unset" || args[0] == "scope") {
 		sub, args = args[0], args[1:]
 	}
 	fs := flag.NewFlagSet("env", flag.ContinueOnError)
@@ -56,15 +66,23 @@ func envCommand(c *client, args []string, stdout, stderr io.Writer) error {
 	scope := addScopeFlags(fs)
 	secret := fs.Bool("secret", false, "with set, set secrets instead of plain variables")
 	detach := fs.Bool("detach", false, "return at once instead of waiting for the deploy")
+	build := fs.Bool("build", false, "with set, give the variables to the builds too")
+	buildOnly := fs.Bool("build-only", false, "with set, give the variables to the builds and not the container")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	if fs.NArg() < 1 || (sub == "" && fs.NArg() != 1) || (sub != "" && fs.NArg() < 2) {
+	if fs.NArg() < 1 || (sub == "" && fs.NArg() != 1) || (sub != "" && fs.NArg() < 2) || (sub == "scope" && fs.NArg() < 3) {
 		fs.Usage()
-		return errors.New("env needs a service name, and with set or unset what to change")
+		return errors.New("env needs a service name, and with set, unset or scope what to change")
 	}
 	if *secret && sub != "set" {
 		return errors.New("--secret goes with slip env set")
+	}
+	if (*build || *buildOnly) && sub != "set" {
+		return errors.New("--build and --build-only go with slip env set; slip env scope changes a variable already set")
+	}
+	if *build && *buildOnly {
+		return errors.New("give --build or --build-only, not both")
 	}
 	ref := scope.ref(fs.Arg(0))
 	svc, err := getService(c, ref)
@@ -92,17 +110,38 @@ func envCommand(c *client, args []string, stdout, stderr io.Writer) error {
 			fmt.Fprintf(stdout, "%s has no variables. Set one with: slip env set%s %s KEY=VALUE\n", ref, ref.flags(), ref.name)
 		}
 		for _, k := range keys {
+			note := map[string]string{"build": " (build and runtime)", "build-only": " (build only)"}[svc.BuildVars[k]]
 			if secrets[k] {
-				fmt.Fprintf(stdout, "%s=******** (secret)\n", k)
+				fmt.Fprintf(stdout, "%s=******** (secret)%s\n", k, note)
 			} else {
-				fmt.Fprintf(stdout, "%s=%s\n", k, env[k])
+				fmt.Fprintf(stdout, "%s=%s%s\n", k, env[k], note)
 			}
 		}
 		return nil
 	}
 
 	body := map[string]any{}
+	scopes := map[string]string{}
+	mark := func(name string) {
+		switch {
+		case *build:
+			scopes[name] = "build"
+		case *buildOnly:
+			scopes[name] = "build-only"
+		}
+	}
 	switch {
+	case sub == "scope":
+		to := fs.Arg(1)
+		if to != "runtime" && to != "build" && to != "build-only" {
+			return fmt.Errorf("%q: want runtime, build or build-only", to)
+		}
+		for _, k := range fs.Args()[2:] {
+			if !secrets[k] && !hasEnv(env, k) {
+				return fmt.Errorf("%s has no variable %s", ref, k)
+			}
+			scopes[k] = to
+		}
 	case sub == "set" && *secret:
 		change := map[string]*string{}
 		pairs := fs.Args()[1:]
@@ -122,6 +161,9 @@ func envCommand(c *client, args []string, stdout, stderr io.Writer) error {
 			}
 		}
 		body["secrets"] = change
+		for k := range change {
+			mark(k)
+		}
 		// A plain variable of the same name becomes the secret, in the same
 		// deploy, so references to it never break.
 		moved := false
@@ -145,6 +187,7 @@ func envCommand(c *client, args []string, stdout, stderr io.Writer) error {
 				return fmt.Errorf("%s is a secret of %s; change it with slip env set --secret", k, ref)
 			}
 			env[k] = v
+			mark(k)
 		}
 		body["env"] = env
 	default: // unset
@@ -164,9 +207,17 @@ func envCommand(c *client, args []string, stdout, stderr io.Writer) error {
 			body["secrets"] = removed
 		}
 	}
+	if len(scopes) > 0 {
+		body["build"] = scopes
+	}
 	var out serviceView
 	if err := c.do(http.MethodPut, ref.path("/env"), body, &out); err != nil {
 		return err
+	}
+	printNotes(stdout, out.Notes)
+	if out.Git != nil && out.Build.Number > svc.Build.Number {
+		fmt.Fprintf(stdout, "Its build variables changed: building %s again.\n", ref)
+		return reportBuild(c, out, !*detach, waitTimeout(out.Spec)+defaultBuildWait, stdout)
 	}
 	return reportDeploy(c, out, !*detach, waitTimeout(out.Spec), stdout)
 }

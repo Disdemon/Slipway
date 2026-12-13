@@ -47,14 +47,21 @@ var railpackReleases = map[string]struct{ target, sha256 string }{
 // and may use it, has Railpack write a build plan for it. Its output is
 // /src, the source, and /plan, with "method" saying which builder to use
 // and, for Railpack, railpack-plan.json. BuildKit caches every step, so the
-// CLI is downloaded once and a commit is planned once.
-func prepareDockerfile(arch string) (string, error) {
+// CLI is downloaded once and a commit is planned once. The build variables
+// named reach the plan step as secrets, which Railpack reads from its
+// environment: the plan names them without their values.
+func prepareDockerfile(arch string, names []string) (string, error) {
 	rel, ok := railpackReleases[arch]
 	if !ok {
 		return "", fmt.Errorf("builds without a Dockerfile need an amd64 or arm64 server, not %s", arch)
 	}
 	url := fmt.Sprintf("https://github.com/railwayapp/railpack/releases/download/v%[1]s/railpack-v%[1]s-%[2]s.tar.gz",
 		RailpackVersion, rel.target)
+	var mounts, flags strings.Builder
+	for _, n := range names {
+		fmt.Fprintf(&mounts, "--mount=type=secret,id=%[1]s,env=%[1]s,required=true ", n)
+		fmt.Fprintf(&flags, "--env %s ", n)
+	}
 	return `FROM ` + prepareBase + ` AS railpack
 ADD --checksum=sha256:` + rel.sha256 + ` ` + url + ` /tmp/railpack.tar.gz
 RUN mkdir /tmp/railpack && tar -xzf /tmp/railpack.tar.gz -C /tmp/railpack \
@@ -62,12 +69,13 @@ RUN mkdir /tmp/railpack && tar -xzf /tmp/railpack.tar.gz -C /tmp/railpack \
  && rm -rf /tmp/railpack /tmp/railpack.tar.gz
 
 FROM railpack AS plan
-ARG BUILDER
-ARG DOCKERFILE
+ARG SLIPWAY_BUILDER
+ARG SLIPWAY_DOCKERFILE
+ARG SLIPWAY_VARIABLES
 COPY --from=src . /app
-RUN mkdir /out \
- && if [ "$BUILDER" != ` + BuilderRailpack + ` ] && [ -f "/app/$DOCKERFILE" ]; then echo ` + BuilderDockerfile + ` > /out/method; \
-    else railpack prepare /app --plan-out /out/railpack-plan.json --error-missing-start && echo ` + BuilderRailpack + ` > /out/method; fi
+RUN ` + mounts.String() + `mkdir /out \
+ && if [ "$SLIPWAY_BUILDER" != ` + BuilderRailpack + ` ] && [ -f "/app/$SLIPWAY_DOCKERFILE" ]; then echo ` + BuilderDockerfile + ` > /out/method; \
+    else railpack prepare /app ` + flags.String() + `--plan-out /out/railpack-plan.json --error-missing-start && echo ` + BuilderRailpack + ` > /out/method; fi
 
 FROM scratch
 COPY --from=plan /out /plan
@@ -92,7 +100,7 @@ func gitSource(job *agentv1.Build) string {
 
 // prepareCommand fetches the repository into work and plans it. With a
 // local directory, it plans the source there instead.
-func prepareCommand(job *agentv1.Build, work, local string, withToken bool) []string {
+func prepareCommand(job *agentv1.Build, work, local string, vars buildVars, withToken bool) []string {
 	src := []string{"--opt", "context:src=" + gitSource(job)}
 	if local != "" {
 		src = []string{"--opt", "context:src=local:src", "--local", "src=" + local}
@@ -106,16 +114,19 @@ func prepareCommand(job *agentv1.Build, work, local string, withToken bool) []st
 	}
 	cmd = append(cmd, src...)
 	cmd = append(cmd,
-		"--opt", "build-arg:BUILDER="+job.GetBuilder(),
-		"--opt", "build-arg:DOCKERFILE="+dockerfileName(job),
+		"--opt", "build-arg:SLIPWAY_BUILDER="+job.GetBuilder(),
+		"--opt", "build-arg:SLIPWAY_DOCKERFILE="+dockerfileName(job),
 		"--output", "type=local,dest="+work+"/out",
 	)
-	return withSecret(cmd, job, withToken)
+	if vars.key != "" {
+		cmd = append(cmd, "--opt", "build-arg:SLIPWAY_VARIABLES="+vars.key)
+	}
+	return withSecret(append(cmd, vars.secretFlags()...), job, withToken)
 }
 
 // railpackCommand builds the planned source with Railpack's frontend.
-func railpackCommand(job *agentv1.Build, work string) []string {
-	return []string{
+func railpackCommand(job *agentv1.Build, work string, vars buildVars) []string {
+	cmd := []string{
 		"buildctl", "build",
 		"--progress=plain",
 		"--frontend=gateway.v0",
@@ -126,21 +137,30 @@ func railpackCommand(job *agentv1.Build, work string) []string {
 		"--opt", "build-arg:cache-key=" + job.GetWorkload(),
 		"--output", "type=docker,name=" + job.GetImage(),
 	}
+	if vars.key != "" {
+		// Railpack's steps are cached by this, not by the values.
+		cmd = append(cmd, "--opt", "build-arg:secrets-hash="+vars.key)
+	}
+	return append(cmd, vars.secretFlags()...)
 }
 
 // prepare fetches and plans a build that may not use its Dockerfile, and
 // says which builder it uses.
-func (r *Runner) prepare(ctx context.Context, daemon string, job *agentv1.Build, work string, env []string, log *logTail) (string, error) {
-	return r.plan(ctx, daemon, job, work, "", env, log)
+func (r *Runner) prepare(ctx context.Context, daemon string, job *agentv1.Build, work string, vars buildVars, env []string, withToken bool, log *logTail) (string, error) {
+	return r.plan(ctx, daemon, job, work, "", vars, env, withToken, log)
 }
 
 // prepareLocal is prepare for source already in the BuildKit container.
-func (r *Runner) prepareLocal(ctx context.Context, daemon string, job *agentv1.Build, work, local string, log *logTail) (string, error) {
-	return r.plan(ctx, daemon, job, work, local, nil, log)
+func (r *Runner) prepareLocal(ctx context.Context, daemon string, job *agentv1.Build, work, local string, vars buildVars, log *logTail) (string, error) {
+	return r.plan(ctx, daemon, job, work, local, vars, vars.env(), false, log)
 }
 
-func (r *Runner) plan(ctx context.Context, daemon string, job *agentv1.Build, work, local string, env []string, log *logTail) (string, error) {
-	df, err := prepareDockerfile(r.arch())
+func (r *Runner) plan(ctx context.Context, daemon string, job *agentv1.Build, work, local string, vars buildVars, env []string, withToken bool, log *logTail) (string, error) {
+	var names []string
+	for _, v := range vars.all {
+		names = append(names, v.GetName())
+	}
+	df, err := prepareDockerfile(r.arch(), names)
 	if err != nil {
 		return "", err
 	}
@@ -149,7 +169,8 @@ func (r *Runner) plan(ctx context.Context, daemon string, job *agentv1.Build, wo
 		return "", fmt.Errorf("write the plan's Dockerfile: %w", err)
 	}
 	fmt.Fprintf(log, "Fetching the source and looking for %s\n", dockerfileName(job))
-	code, err := r.Docker.Exec(ctx, daemon, prepareCommand(job, work, local, len(env) > 0), env, io.Discard, log)
+	code, err := r.Docker.Exec(ctx, daemon, prepareCommand(job, work, local, vars, withToken), env, io.Discard, log)
+	log.flush()
 	switch {
 	case ctx.Err() != nil:
 		return "", ctx.Err()

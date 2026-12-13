@@ -42,6 +42,8 @@ Slipway builds the head of the branch when the service is new or its source chan
 
 With `--builder auto` (the default), Slipway builds the repository's Dockerfile. When there is none, [Railpack](/adr/0018-zero-config-builds/) detects the language (Node, Python, Go, PHP, Ruby, Java, static sites and more) and builds it. Railpack images listen on `PORT=80`. Set a `PORT` variable if a domain routes to another port. Use `--builder dockerfile` or `--builder railpack` to choose one way.
 
+Builds get no variables unless you mark them for the build. See [build variables and build secrets](/guides/environments-and-variables/#build-variables-and-build-secrets).
+
 ## Health-gated deploys
 
 The new version takes traffic only after it passes its health check. If it fails, the old version keeps serving and the service rolls back to it.
@@ -58,6 +60,32 @@ slip run --name app --image you/app:2 --domain app.example.com \
 Without a path, Slipway checks the domain's port (any answer below 500), or connects to the first published port. With nothing to check, it requires the container to still run after 5 seconds.
 
 `slip run` waits for the outcome. `--detach` returns at once. Running the same spec again retries a failed deploy. A service with host ports or volumes stops the old container first, so it has a short outage. Others start the new container beside the old one.
+
+## Pre-deploy command
+
+A pre-deploy command runs once per deploy, after the image is built and before the new version gets traffic. Use it to apply database migrations.
+
+```sh
+slip run --name app --image you/app:2 --domain app.example.com --pre-deploy 'npm run migrate'
+slip pre-deploy app 'python manage.py migrate'   # set or change it on a service; --remove takes it away
+slip pre-deploy --timeout 30m app 'bin/rails db:migrate'
+slip deploys --output 4 app                      # what deploy 4's command printed
+```
+
+In the Control Center it is under a service's **Settings**. In `slipway.toml` it is `pre_deploy`, with an optional `pre_deploy_timeout`.
+
+- It runs in a container of its own, made from the new image, with the service's variables, secrets, volumes and private network. It publishes no ports. A command with shell syntax, such as `&&`, runs in a shell.
+- The old version keeps serving while it runs. If it exits with anything but 0, or runs longer than its timeout (10 minutes by default, at most 1 hour), the deploy fails, nothing of the new version starts, and the service rolls back.
+- Every new deploy runs it, including a redeploy, a manual rollback and a [preview environment](/guides/previews/). Slipway's own automatic rollback does not.
+- With replicas, one server runs it and the others wait. If that server goes offline, the deploy waits for it for as long as the command may run before another server takes over.
+- Changing only the command or its timeout runs it, and replaces no containers.
+- A [volume backup](/guides/backups-and-restores/) that stops the service waits for a running command to end first.
+- **Upgrade your servers first.** A server whose agent is too old to run pre-deploy commands fails the deploy, and says which server it is.
+
+Two things to watch:
+
+- **Migrations must work with the running version.** The old code keeps serving against the new schema until the new version has taken over, and Slipway does not undo a migration when a deploy fails or is rolled back. Add columns in one release and remove the old ones in a later one.
+- **Previews run it too.** A preview gets an empty copy of a database Slipway runs, and never the base's secrets. But a plain variable that points at a database elsewhere still does, so a pull request's migration would run against it. Keep such URLs as secrets, or [override them for previews](/guides/previews/#variables-and-overrides).
 
 ## Redeploy, history and rollback
 
@@ -109,6 +137,8 @@ In the dashboard, they are **Watch paths** under a service's source. In `slipway
 - Quote them, so your shell does not expand them.
 
 A push is compared with the commit each service was last built from, not only with the push before it. A change that was skipped, whose delivery never arrived, or that was made before you watched its folder is built with the next push.
+
+Only pushes and pull requests are filtered. Changing a [build variable](/guides/environments-and-variables/#build-variables-and-build-secrets) builds the running commit again, whatever it touched.
 
 A skipped service shows why in the delivery's answer (`skipped shop/web: no watched files changed`) and on the project's **Activity** tab, and the commit gets a successful `slipway/web` status.
 

@@ -50,6 +50,9 @@ type fakeControlPlane struct {
 	removed     string
 	setSpec     workload.Spec
 
+	preDeploySet bool
+	preDeploy    *workload.PreDeploy
+
 	uptimeCreated state.UptimeCheck
 	uptimePatched state.UptimeCheckUpdate
 	probeResults  []uptime.Result

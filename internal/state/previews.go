@@ -130,10 +130,13 @@ type PreviewRequest struct {
 	Author string
 	// FromBase names services of the repository that the pull request does
 	// not touch: the preview runs the image the base environment runs,
-	// instead of building them. See docs/adr/0050-watch-paths.md.
+	// instead of building them. One whose builds would get values the
+	// base's did not is built all the same. See
+	// docs/adr/0050-watch-paths.md.
 	FromBase []string
 	// Keep names preview services the newest commits do not touch: they
-	// keep the image their last build made.
+	// keep the image their last build made, unless what their builds get
+	// has changed.
 	Keep []string
 }
 
@@ -478,10 +481,9 @@ func (s *PostgresStore) SyncPreview(ctx context.Context, req PreviewRequest, now
 		}
 
 		var items []copyItem
-		var fromBase []string
 		for _, b := range bases {
 			spec := copySpec(b.Spec)
-			settingsOut := serviceSettings{database: b.Database.Copied()}
+			settingsOut := serviceSettings{database: b.Database.Copied(), buildVars: maps.Clone(b.BuildVars)}
 			own := map[string]string{"SLIPWAY_PREVIEW": "true", "SLIPWAY_PREVIEW_PR": strconv.Itoa(req.PR)}
 			if len(b.Domains) > 0 {
 				domains, err := normalizeDomains([]Domain{{Host: previewHost(b.Name, req.Project, name, settings.Domain), Port: b.Domains[0].Port}})
@@ -490,7 +492,8 @@ func (s *PostgresStore) SyncPreview(ctx context.Context, req PreviewRequest, now
 				}
 				settingsOut.domains = domains
 			}
-			build, noBuild := false, false
+			build, noBuild, fromBase := false, false, false
+			keep := slices.Contains(req.Keep, b.Name) && stale[b.Name].Spec.Image != ""
 			switch {
 			case b.Git != nil && b.Git.Repository == req.RepoURL:
 				g := *b.Git
@@ -500,11 +503,8 @@ func (s *PostgresStore) SyncPreview(ctx context.Context, req PreviewRequest, now
 				build = true
 				switch {
 				case slices.Contains(req.FromBase, b.Name) && b.Spec.Image != "":
-					spec.Image, noBuild = b.Spec.Image, true
-					fromBase = append(fromBase, b.Name)
-					out.Skipped = append(out.Skipped, fmt.Sprintf(
-						"%s: the pull request changes none of its watch paths, so it runs the image of %s", b.Name, settings.Base))
-				case slices.Contains(req.Keep, b.Name) && stale[b.Name].Spec.Image != "":
+					spec.Image, noBuild, fromBase = b.Spec.Image, true, true
+				case keep:
 					noBuild = true // an empty image keeps the one it has
 				}
 			case b.Git != nil && b.Spec.Image == "":
@@ -515,7 +515,8 @@ func (s *PostgresStore) SyncPreview(ctx context.Context, req PreviewRequest, now
 			if own := ownSecrets(b); len(own) > 0 {
 				out.Skipped = append(out.Skipped, fmt.Sprintf("%s's secrets (%s) are not copied", b.Name, joinKeys(own)))
 			}
-			items = append(items, copyItem{from: b, spec: spec, settings: settingsOut, build: build, noBuild: noBuild})
+			items = append(items, copyItem{from: b, spec: spec, settings: settingsOut, build: build,
+				noBuild: noBuild, fromBase: fromBase, keep: keep})
 			delete(stale, b.Name)
 		}
 		// Services the base no longer has go first, so names stay free.
@@ -543,9 +544,11 @@ func (s *PostgresStore) SyncPreview(ctx context.Context, req PreviewRequest, now
 		// A build under way of a service that now runs the base's image
 		// would replace it when it finished.
 		for _, svc := range res.services {
-			if !slices.Contains(fromBase, svc.Name) {
+			if !slices.ContainsFunc(items, func(it copyItem) bool { return it.fromBase && it.spec.Name == svc.Name }) {
 				continue
 			}
+			out.Skipped = append(out.Skipped, fmt.Sprintf(
+				"%s: the pull request changes none of its watch paths, so it runs the image of %s", svc.Name, settings.Base))
 			builders, err := cancelBuilds(ctx, tx, svc.ID, "the pull request no longer changes its watch paths", now)
 			if err != nil {
 				return err

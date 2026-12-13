@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -33,6 +34,13 @@ type DeploySummary struct {
 	RollbackOf int `json:"rollback_of,omitempty"`
 	// Automatic marks a rollback slipd made because a deploy failed.
 	Automatic bool `json:"automatic,omitempty"`
+	// PreDeploy says how the pre-deploy command went, once it finished.
+	PreDeploy PreDeployStatus `json:"pre_deploy_status,omitempty"`
+	// PreDeployNode and PreDeployReplica are the server and replica handed
+	// the pre-deploy command, once one has been. Only a Service's latest
+	// deploy says.
+	PreDeployNode    string `json:"-"`
+	PreDeployReplica int    `json:"-"`
 }
 
 // Deploy is one change to a service's workload spec.
@@ -61,12 +69,27 @@ type DeployOutcome struct {
 // insertDeploy records a new deploy of a service, superseding any that are
 // still pending.
 func insertDeploy(ctx context.Context, tx pgx.Tx, serviceID string, spec []byte, meta deployMeta, now time.Time) (DeploySummary, error) {
+	// A newer deploy's command is run where an unfinished older one may
+	// still be running, which makes it wait there rather than run beside it.
+	var runner string
+	var replica int
+	if !meta.automatic {
+		err := tx.QueryRow(ctx,
+			`SELECT pre_deploy_node, pre_deploy_replica FROM deploys
+			 WHERE service_id = $1 AND status = 'pending' AND pre_deploy = '' AND pre_deploy_node <> ''
+			   AND $2::jsonb ? 'pre_deploy'
+			 ORDER BY number DESC LIMIT 1`, serviceID, spec).Scan(&runner, &replica)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return DeploySummary{}, err
+		}
+	}
 	if _, err := tx.Exec(ctx,
 		`UPDATE deploys SET status = 'superseded', finished_at = $2 WHERE service_id = $1 AND status = 'pending'`,
 		serviceID, now); err != nil {
 		return DeploySummary{}, err
 	}
-	d := DeploySummary{Status: DeployPending, Message: meta.message, RollbackOf: meta.rollbackOf, Automatic: meta.automatic}
+	d := DeploySummary{Status: DeployPending, Message: meta.message, RollbackOf: meta.rollbackOf, Automatic: meta.automatic,
+		PreDeployNode: runner, PreDeployReplica: replica}
 	changes, err := json.Marshal(nonNilStrings(meta.changes))
 	if err != nil {
 		return d, err
@@ -76,11 +99,12 @@ func insertDeploy(ctx context.Context, tx pgx.Tx, serviceID string, spec []byte,
 		a = Actor{} // Slipway rolled it back, whoever's request found the failure
 	}
 	err = tx.QueryRow(ctx,
-		`INSERT INTO deploys (service_id, number, spec, status, message, rollback_of, automatic, created_at, changes, actor, actor_address)
-		 SELECT $1, coalesce(max(number), 0) + 1, $2, 'pending', $3, nullif($4, 0), $5, $6, $7, $8, $9
+		`INSERT INTO deploys (service_id, number, spec, status, message, rollback_of, automatic, created_at, changes, actor, actor_address,
+		                      pre_deploy_node, pre_deploy_replica)
+		 SELECT $1, coalesce(max(number), 0) + 1, $2, 'pending', $3, nullif($4, 0), $5, $6, $7, $8, $9, $10, $11
 		 FROM deploys WHERE service_id = $1
 		 RETURNING number`,
-		serviceID, spec, meta.message, meta.rollbackOf, meta.automatic, now, changes, a.Name, a.Address).Scan(&d.Number)
+		serviceID, spec, meta.message, meta.rollbackOf, meta.automatic, now, changes, a.Name, a.Address, runner, replica).Scan(&d.Number)
 	return d, err
 }
 
@@ -91,7 +115,7 @@ func (s *PostgresStore) ListDeploys(ctx context.Context, project, env, name stri
 		return nil, err
 	}
 	rows, err := s.pool.Query(ctx,
-		`SELECT number, spec, status, message, coalesce(rollback_of, 0), automatic, created_at, finished_at, changes
+		`SELECT number, spec, status, message, coalesce(rollback_of, 0), automatic, created_at, finished_at, changes, pre_deploy
 		 FROM deploys WHERE service_id = $1 ORDER BY number DESC LIMIT $2`, serviceID, limit)
 	if err != nil {
 		return nil, err
@@ -101,13 +125,14 @@ func (s *PostgresStore) ListDeploys(ctx context.Context, project, env, name stri
 
 func scanDeploy(row pgx.CollectableRow) (Deploy, error) {
 	var d Deploy
-	var status string
+	var status, pre string
 	var spec, changes []byte
-	if err := row.Scan(&d.Number, &spec, &status, &d.Message, &d.RollbackOf, &d.Automatic, &d.CreatedAt, &d.FinishedAt, &changes); err != nil {
+	if err := row.Scan(&d.Number, &spec, &status, &d.Message, &d.RollbackOf, &d.Automatic, &d.CreatedAt, &d.FinishedAt, &changes, &pre); err != nil {
 		return d, err
 	}
 	_ = json.Unmarshal(changes, &d.Changes)
 	d.Status = DeployStatus(status)
+	d.PreDeploy = PreDeployStatus(pre)
 	if err := json.Unmarshal(spec, &d.Spec); err != nil {
 		return d, fmt.Errorf("deploy #%d spec: %w", d.Number, err)
 	}
@@ -117,7 +142,7 @@ func scanDeploy(row pgx.CollectableRow) (Deploy, error) {
 // deployToRestore finds the deploy a rollback goes to: number to, which must
 // have succeeded, or the newest succeeded deploy before the latest one.
 func deployToRestore(ctx context.Context, tx pgx.Tx, svc Service, to int) (Deploy, error) {
-	sql := `SELECT number, spec, status, message, coalesce(rollback_of, 0), automatic, created_at, finished_at, changes
+	sql := `SELECT number, spec, status, message, coalesce(rollback_of, 0), automatic, created_at, finished_at, changes, pre_deploy
 		FROM deploys WHERE service_id = $1 `
 	var rows pgx.Rows
 	var err error
@@ -271,27 +296,65 @@ func (s *PostgresStore) Redeploy(ctx context.Context, project, env, name string,
 
 // SetEnv implements Store.
 func (s *PostgresStore) SetEnv(ctx context.Context, project, env, name string, ch EnvChange, now time.Time) (Service, Change, error) {
-	return s.changeService(ctx, project, env, name, now, deployMeta{}, func(_ Service, spec *workload.Spec, settings *serviceSettings) error {
+	return s.changeService(ctx, project, env, name, now, deployMeta{}, func(cur Service, spec *workload.Spec, settings *serviceSettings) error {
 		if ch.Env != nil {
 			spec.Env = ch.Env
 		}
-		if len(ch.Secrets) == 0 {
-			return nil
-		}
-		secrets := maps.Clone(settings.secrets)
-		if secrets == nil {
-			secrets = map[string]string{}
-		}
-		for k, v := range ch.Secrets {
-			if v == nil {
-				delete(secrets, k)
-			} else {
-				secrets[k] = *v
+		if len(ch.Secrets) > 0 {
+			secrets := maps.Clone(settings.secrets)
+			if secrets == nil {
+				secrets = map[string]string{}
 			}
+			for k, v := range ch.Secrets {
+				if v == nil {
+					delete(secrets, k)
+				} else {
+					secrets[k] = *v
+				}
+			}
+			settings.secrets = secrets
 		}
-		settings.secrets = secrets
-		return nil
+		buildVars, err := changeBuildVars(cur, spec.Env, settings.secrets, ch)
+		settings.buildVars = buildVars
+		return err
 	})
+}
+
+// changeBuildVars applies a change to a service's variables to which of
+// them its builds get: removing a variable removes its scope, so that a new
+// one of the same name starts as runtime only.
+func changeBuildVars(cur Service, env, secrets map[string]string, ch EnvChange) (map[string]BuildScope, error) {
+	vars := maps.Clone(cur.BuildVars)
+	if vars == nil {
+		vars = map[string]BuildScope{}
+	}
+	gone := func(k string) bool {
+		_, plain := env[k]
+		_, secret := secrets[k]
+		return !plain && !secret
+	}
+	for k := range vars {
+		_, wasPlain := cur.Spec.Env[k]
+		_, wasSecret := cur.Secrets[k]
+		if (wasPlain || wasSecret) && gone(k) {
+			delete(vars, k)
+		}
+	}
+	for _, k := range slices.Sorted(maps.Keys(ch.Scopes)) {
+		scope := ch.Scopes[k]
+		if scope == ScopeRuntime {
+			delete(vars, k)
+			continue
+		}
+		switch {
+		case cur.Git == nil:
+			return nil, kindError(ErrInvalid, fmt.Errorf("%s is not built from git or uploaded source, so it has no build variables", cur.Label()))
+		case gone(k):
+			return nil, kindError(ErrInvalid, fmt.Errorf("%s has no variable %s", cur.Label(), k))
+		}
+		vars[k] = scope
+	}
+	return vars, nil
 }
 
 // GetDeploy implements Store.
@@ -310,7 +373,7 @@ func (s *PostgresStore) oneDeploy(ctx context.Context, project, env, name, where
 		return Deploy{}, err
 	}
 	rows, err := s.pool.Query(ctx,
-		`SELECT number, spec, status, message, coalesce(rollback_of, 0), automatic, created_at, finished_at, changes
+		`SELECT number, spec, status, message, coalesce(rollback_of, 0), automatic, created_at, finished_at, changes, pre_deploy
 		 FROM deploys WHERE service_id = $1 AND `+where, serviceID, n)
 	if err != nil {
 		return Deploy{}, err
