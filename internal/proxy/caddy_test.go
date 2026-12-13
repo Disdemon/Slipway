@@ -226,3 +226,39 @@ func TestConfigWildcardCertificates(t *testing.T) {
 		t.Fatalf("unused certificate loaded:\n%s", raw)
 	}
 }
+
+// A looked-up route asks the agent's resolver for its upstreams, and dials
+// the static ones only when the lookup fails.
+func TestConfigLookedUpRoute(t *testing.T) {
+	raw, err := Config([]Route{
+		{Domain: "a.example.com", Upstream: "web:8080", Lookup: LookupName("web"), Port: 8080},
+		{Domain: "b.example.com", Upstream: "shop:80", More: []string{"shop-r2:80"}, Lookup: LookupName("shop"), Port: 80, Balance: true},
+	}, Options{AdminSocket: "/s", Resolver: "unix//run/slipway/dns.sock"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	routes := path(t, decode(t, raw), "apps", "http", "servers", "slipway", "routes").([]any)
+	a := path(t, routes[0], "handle", 0)
+	for _, c := range []struct {
+		keys []any
+		want any
+	}{
+		{[]any{"dynamic_upstreams", "source"}, "a"},
+		{[]any{"dynamic_upstreams", "name"}, "web.upstreams.slipway."},
+		{[]any{"dynamic_upstreams", "port"}, "8080"},
+		{[]any{"dynamic_upstreams", "refresh"}, "1s"},
+		{[]any{"dynamic_upstreams", "versions", "ipv6"}, false},
+		{[]any{"dynamic_upstreams", "resolver", "addresses", 0}, "unix//run/slipway/dns.sock"},
+		{[]any{"upstreams", 0, "dial"}, "web:8080"},
+	} {
+		if got := path(t, a, c.keys...); got != c.want {
+			t.Errorf("%v = %v, want %v", c.keys, got, c.want)
+		}
+	}
+	if _, ok := a.(map[string]any)["load_balancing"]; ok {
+		t.Error("an unbalanced looked-up route is balanced")
+	}
+	if got := path(t, routes[1], "handle", 0, "load_balancing", "try_duration"); got != "5s" {
+		t.Errorf("balanced route try_duration = %v", got)
+	}
+}

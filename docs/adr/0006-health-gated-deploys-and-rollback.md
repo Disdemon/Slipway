@@ -101,7 +101,9 @@ volumes.
 
 1. Pull the image and start the new container next to the old one.
 2. Probe the new container until it passes the health check.
-3. Point Caddy at the new container and reload Caddy.
+3. Point Caddy at the new container: the agent answers Caddy's lookups of
+   the route's containers with the new one, and waits 1.5 seconds, past the
+   1 second Caddy keeps an answer. Caddy is not reloaded (ADR-005).
 4. Stop the old container (SIGTERM, then the stop timeout) and remove it.
 
 If the new container fails, it is removed. The old one never stopped serving,

@@ -3,8 +3,10 @@ package reconcile
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
@@ -14,6 +16,8 @@ import (
 	"time"
 
 	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
+	"github.com/Disdemon/Slipway/internal/docker"
+	"github.com/Disdemon/Slipway/internal/proxy"
 )
 
 // fakeLoader stands in for Caddy's admin API.
@@ -54,22 +58,45 @@ func (f *fakeLoader) last() string {
 	return string(f.configs[len(f.configs)-1])
 }
 
+// fakeLookups stands in for the agent's resolver.
+type fakeLookups struct {
+	mu      sync.Mutex
+	records map[string][]netip.Addr
+	sets    int
+}
+
+func (f *fakeLookups) Set(records map[string][]netip.Addr) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.records = records
+	f.sets++
+}
+
+func (f *fakeLookups) get(name string) ([]netip.Addr, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	a, ok := f.records[name]
+	return a, ok
+}
+
 type proxyHarness struct {
 	rt      *fakeRuntime
 	loader  *fakeLoader
+	lookups *fakeLookups
 	p       *Proxy
 	desired Desired
 	status  *agentv1.ProxyStatus
 }
 
 func newProxyHarness(t *testing.T) *proxyHarness {
-	h := &proxyHarness{rt: newFakeRuntime(), loader: &fakeLoader{}}
+	h := &proxyHarness{rt: newFakeRuntime(), loader: &fakeLoader{}, lookups: &fakeLookups{}}
 	h.p = &Proxy{
 		Runtime:     h.rt,
 		NodeID:      "node-1",
 		Desired:     func() Desired { return h.desired },
 		Dir:         t.TempDir(),
 		Admin:       h.loader,
+		Lookups:     h.lookups,
 		OnStatus:    func(st *agentv1.ProxyStatus) { h.status = st },
 		Log:         slog.New(slog.DiscardHandler),
 		LoadTimeout: 2 * time.Second,
@@ -225,10 +252,30 @@ func TestDesiredFrom(t *testing.T) {
 	}
 }
 
+// workload adds a running container of the node's, named name, at ip on
+// network.
+func (h *proxyHarness) workload(name, network, ip string) {
+	h.rt.mu.Lock()
+	defer h.rt.mu.Unlock()
+	c := &fakeContainer{Container: docker.Container{ID: "w-" + name, Names: []string{"/" + name}, State: "running",
+		Labels: map[string]string{LabelManaged: "true", LabelNode: "node-1"}}}
+	c.NetworkSettings.Networks = map[string]json.RawMessage{network: json.RawMessage(`{"IPAddress":"` + ip + `"}`)}
+	h.rt.containers[c.ID] = c
+}
+
+func addrs(s ...string) []netip.Addr {
+	out := []netip.Addr{}
+	for _, a := range s {
+		out = append(out, netip.MustParseAddr(a))
+	}
+	return out
+}
+
 func TestProxyRoutesOnlyToServingContainers(t *testing.T) {
 	h := newProxyHarness(t)
 	serving := map[string]string{}
 	h.p.Serving = func(w string) string { return serving[w] }
+	h.workload("slipway-default-web-0123abcd", "slipway", "172.18.0.5")
 	h.route("www.example.com")
 	if err := h.pass(t); err != nil {
 		t.Fatal(err)
@@ -236,12 +283,57 @@ func TestProxyRoutesOnlyToServingContainers(t *testing.T) {
 	if strings.Contains(h.loader.last(), "www.example.com") {
 		t.Fatalf("a workload with no healthy container got a route:\n%s", h.loader.last())
 	}
+	name := "default-web.upstreams.slipway."
+	if a, ok := h.lookups.get(name); !ok || len(a) != 0 {
+		t.Fatalf("lookup %s = %v, %v; want it known without addresses", name, a, ok)
+	}
+
 	serving["default-web"] = "slipway-default-web-0123abcd"
 	if err := h.pass(t); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(h.loader.last(), `"dial": "slipway-default-web-0123abcd:8080"`) {
-		t.Fatalf("route does not dial the serving container:\n%s", h.loader.last())
+	conf := h.loader.last()
+	for _, want := range []string{`"name": "default-web.upstreams.slipway."`, `"port": "8080"`, `"refresh": "1s"`,
+		`"unix//run/slipway/dns.sock"`, `"dial": "default-web:8080"`} {
+		if !strings.Contains(conf, want) {
+			t.Errorf("config lacks %s:\n%s", want, conf)
+		}
+	}
+	if strings.Contains(conf, "load_balancing") {
+		t.Errorf("one container is balanced:\n%s", conf)
+	}
+	if a, _ := h.lookups.get(name); !slices.Equal(a, addrs("172.18.0.5")) {
+		t.Fatalf("lookup %s = %v", name, a)
+	}
+}
+
+// A blue/green switch changes what Caddy looks up, not its configuration:
+// every reload would drop HTTP/1.1 requests read as the old servers shut
+// down.
+func TestProxySwitchNeedsNoReload(t *testing.T) {
+	h := newProxyHarness(t)
+	serving := map[string]string{"default-web": "blue"}
+	h.p.Serving = func(w string) string { return serving[w] }
+	h.workload("blue", "slipway", "172.18.0.5")
+	h.workload("green", "slipway", "172.18.0.6")
+	h.route("www.example.com")
+	if err := h.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	loads := h.loader.loads()
+	serving["default-web"] = "green"
+	start := time.Now()
+	if err := h.p.Switch(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if took := time.Since(start); took < proxy.LookupRefresh {
+		t.Errorf("switch returned after %s, before Caddy looks the containers up again", took)
+	}
+	if h.loader.loads() != loads {
+		t.Fatalf("the switch reloaded Caddy")
+	}
+	if a, _ := h.lookups.get("default-web.upstreams.slipway."); !slices.Equal(a, addrs("172.18.0.6")) {
+		t.Fatalf("lookup = %v, want green", a)
 	}
 }
 
@@ -294,6 +386,9 @@ func TestProxyBalancesReplicas(t *testing.T) {
 	h := newProxyHarness(t)
 	serving := map[string]string{"shop-web": "c-web", "shop-web-r3": "c-web-r3"}
 	h.p.Serving = func(w string) string { return serving[w] }
+	h.workload("c-web", "slipway-shop", "10.240.0.66")
+	h.workload("c-web-r3", "slipway-shop", "10.240.0.67")
+	h.workload("c-other", "elsewhere", "10.9.9.9") // on no network of the proxy's
 	var routed []NetRoute
 	h.p.SetRoutes = func(_ context.Context, pid int, routes []NetRoute) error {
 		routed = routes
@@ -309,10 +404,26 @@ func TestProxyBalancesReplicas(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := h.loader.last()
-	for _, want := range []string{`"dial": "c-web:80"`, `"dial": "c-web-r3:80"`, `"dial": "10.240.16.70:80"`, `"dial": "10.240.16.126:80"`} {
+	for _, want := range []string{`"name": "shop-web.upstreams.slipway."`, `"dial": "shop-web:80"`, `"dial": "shop-web-r3:80"`,
+		`"dial": "10.240.16.126:80"`, `"load_balancing"`, `"passive"`} {
 		if !strings.Contains(cfg, want) {
 			t.Errorf("config lacks %s:\n%s", want, cfg)
 		}
+	}
+	if a, _ := h.lookups.get("shop-web.upstreams.slipway."); !slices.Equal(a, addrs("10.240.0.66", "10.240.0.67", "10.240.16.70")) {
+		t.Errorf("lookup = %v", a)
+	}
+	// A replica on another node that moves needs no reload.
+	loads := h.loader.loads()
+	h.desired.Routes[0].RemoteUpstreams = []string{"10.240.16.71:80"}
+	if err := h.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	if h.loader.loads() != loads {
+		t.Error("a replica's new address reloaded Caddy")
+	}
+	if a, _ := h.lookups.get("shop-web.upstreams.slipway."); !slices.Contains(a, netip.MustParseAddr("10.240.16.71")) {
+		t.Errorf("lookup = %v", a)
 	}
 	if !slices.Contains(h.rt.takeCalls(), "connect c01 slipway-shop at 10.240.0.126") {
 		t.Error("the proxy did not take its fixed address")

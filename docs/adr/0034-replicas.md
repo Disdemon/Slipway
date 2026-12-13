@@ -49,8 +49,9 @@ Its metrics are kept by that name; the service's graph sums them.
 
 **Every server running a replica serves the domains.** The desired state
 of each server lists, on the domain's route, its own replicas and the
-mesh addresses of the replicas elsewhere. Caddy balances across them
-round-robin, skips one that cannot be reached for 30 seconds and retries
+mesh addresses of the replicas elsewhere. The agent gives Caddy their
+addresses when it looks the route up, so a replica that moves or deploys
+does not reload Caddy (ADR-005). Caddy balances across them round-robin, skips one that cannot be reached for 30 seconds and retries
 another within 5 seconds. A replica that has not passed its health check
 gets no traffic. The domain's DNS should list every server with a
 replica: `slip scale` and the dashboard say which.

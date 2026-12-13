@@ -293,8 +293,9 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		}
 		return &agentv1.ReplyRequest{Reply: &agentv1.ReplyRequest_Logs{Logs: out}}
 	}
-	// A rollout moves traffic to its new container before the old one stops.
-	workloads.OnSwitch = edge.Reconcile
+	// A rollout moves traffic to its new container before the old one
+	// stops, and waits for Caddy to stop sending new requests to the old.
+	workloads.OnSwitch = edge.Switch
 	// The mesh first, so workloads find it ready; then workloads, so a new
 	// service's container exists before the proxy routes to it; last, the
 	// networks both left go. Each runs even if an earlier one failed.

@@ -86,7 +86,7 @@ func TestRolloutAgainstRealDocker(t *testing.T) {
 		HTTPPort: freePort(t), HTTPSPort: httpsPort, Serving: w.Serving,
 		Log: log, PullTimeout: 2 * time.Minute,
 	}
-	w.OnSwitch = p.Reconcile
+	w.OnSwitch = p.Switch
 	pass := func() error { return errors.Join(w.Reconcile(ctx), p.Reconcile(ctx)) }
 	workloadContainers := func() int {
 		cs, err := client.ListContainers(ctx, map[string]string{LabelNode: nodeID})

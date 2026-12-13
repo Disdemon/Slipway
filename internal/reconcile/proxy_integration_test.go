@@ -25,6 +25,7 @@ import (
 
 	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
 	"github.com/Disdemon/Slipway/internal/docker"
+	"github.com/Disdemon/Slipway/internal/proxy"
 	"github.com/Disdemon/Slipway/internal/workload"
 )
 
@@ -211,14 +212,23 @@ func ids(cs []docker.Container) []string {
 }
 
 // TestProxyReloadKeepsConnections opens fresh HTTPS connections to a real
-// Caddy as fast as it can, and keeps slow requests in flight, while the
-// agent reloads its routes as a blue/green switch does. Caddy binds new
-// SO_REUSEPORT sockets on every load and closes the old ones, and without
-// net.ipv4.tcp_migrate_req (see migrateSysctl) the kernel resets the
-// connections still queued on them: a client fails in the middle of its
-// TLS handshake. The test runs the proxy without the setting, which only
-// reports what failed, then as the agent runs it, which must not fail a
-// single request (see hammerReloads for the one kind it does not count).
+// Caddy as fast as it can, over HTTP/2 and HTTP/1.1, and keeps slow requests
+// in flight, while the agent changes the proxy's routes.
+//
+// A blue/green switch must not fail a single request: it changes only the
+// addresses Caddy looks the route's containers up to, and no reload happens.
+//
+// A domain change does reload Caddy. Caddy binds new SO_REUSEPORT sockets on
+// every load and closes the old ones. Without net.ipv4.tcp_migrate_req (see
+// migrateSysctl) the kernel resets the connections still queued on the old
+// sockets, so a client fails in the middle of its TLS handshake. The test
+// runs the proxy without the setting, which only reports what failed, and
+// then as the agent runs it. One failure is left: Go's net/http closes an
+// HTTP/1.1 connection without an answer when it reads the request after the
+// old server began to shut down. This is why switches must not reload (see
+// docs/adr/0005-edge-proxy-and-tls.md). The domain-change phases report it
+// without counting it.
+//
 // It runs when SLIPWAY_DOCKER_TESTS=1, as CI sets.
 func TestProxyReloadKeepsConnections(t *testing.T) {
 	if os.Getenv("SLIPWAY_DOCKER_TESTS") != "1" {
@@ -257,36 +267,45 @@ func TestProxyReloadKeepsConnections(t *testing.T) {
 		}
 	})
 
-	// One app answers / at once and /cgi-bin/slow after 300ms.
-	app := "app-" + suffix
-	steady := "steady-" + suffix + ".localhost"
-	moving := "moving-" + suffix + ".localhost"
-	desired := Desired{Known: true, Generation: 1, Workloads: []workload.Spec{{
-		Name:  app,
-		Image: "busybox:1.37",
-		Command: []string{"sh", "-c", `mkdir -p /www/cgi-bin && echo hello-slipway > /www/index.html &&
+	// Two copies of an app, blue and green, answer / at once with their
+	// colour and /cgi-bin/slow after 300ms.
+	app := func(name, colour string) workload.Spec {
+		return workload.Spec{Name: name, Image: "busybox:1.37", Command: []string{"sh", "-c", `mkdir -p /www/cgi-bin && echo ` + colour + ` > /www/index.html &&
 printf '#!/bin/sh\nsleep 0.3\nprintf "Content-Type: text/plain\\r\\n\\r\\nslow\\n"\n' > /www/cgi-bin/slow &&
-chmod +x /www/cgi-bin/slow && exec httpd -f -p 8080 -h /www`},
-	}}}
-	// Each reload changes the moving route's upstream, as a blue/green
-	// switch does; nothing asks for it.
-	route := func(port uint32) {
-		desired.Routes = []*agentv1.Route{
-			{Domain: steady, Workload: app, Port: 8080},
-			{Domain: moving, Workload: app, Port: port},
+chmod +x /www/cgi-bin/slow && exec httpd -f -p 8080 -h /www`}}
+	}
+	blue, green := "blue-"+suffix, "green-"+suffix
+	steady := "steady-" + suffix + ".localhost"
+	other := "other-" + suffix + ".localhost"
+	desired := Desired{Known: true, Generation: 1, Workloads: []workload.Spec{app(blue, "blue"), app(green, "green")}}
+	// route serves steady from blue's route, and other too if asked: a
+	// domain change.
+	route := func(withOther bool) {
+		desired.Routes = []*agentv1.Route{{Domain: steady, Workload: blue, Port: 8080}}
+		if withOther {
+			desired.Routes = append(desired.Routes, &agentv1.Route{Domain: other, Workload: blue, Port: 8080})
 		}
 	}
-	route(8080)
+	route(false)
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	w := &Workloads{
 		Runtime: client, NodeID: nodeID, Desired: func() Desired { return desired },
 		Network: network, Log: log, StopTimeout: time.Second, PullTimeout: 2 * time.Minute,
 	}
+	// blue's route is served by green's container when greenServes is
+	// set, as after a rollout.
+	var greenServes atomic.Bool
 	httpsPort := freePort(t)
 	p := &Proxy{
 		Runtime: client, NodeID: nodeID, Desired: func() Desired { return desired },
 		Dir: dir, Name: "slipway-proxy-" + suffix, Volume: "slipway-proxy-test-" + suffix, Network: network,
 		HTTPPort: freePort(t), HTTPSPort: httpsPort,
+		Serving: func(name string) string {
+			if name == blue && greenServes.Load() {
+				name = green
+			}
+			return w.Serving(name)
+		},
 		Log: log, PullTimeout: 2 * time.Minute,
 	}
 	if err := w.Reconcile(ctx); err != nil {
@@ -295,21 +314,28 @@ chmod +x /www/cgi-bin/slow && exec httpd -f -p 8080 -h /www`},
 
 	kernel := kernelMigrates
 	t.Cleanup(func() { kernelMigrates = kernel })
-	for _, migrate := range []bool{false, true} {
-		name := "without tcp_migrate_req"
-		if migrate {
-			name = "with tcp_migrate_req"
-			if !kernel() {
-				t.Logf("%s: this kernel lacks it", name)
-				continue
-			}
+	for _, phase := range []struct {
+		name      string
+		migrate   bool
+		blueGreen bool
+	}{
+		{"domain changes without tcp_migrate_req", false, false},
+		{"domain changes with tcp_migrate_req", true, false},
+		{"blue/green switches", true, true},
+	} {
+		name := phase.name
+		if phase.migrate && !kernel() {
+			t.Logf("%s: this kernel lacks tcp_migrate_req", name)
+			continue
 		}
 		// A changed setting replaces the proxy container.
-		kernelMigrates = func() bool { return migrate }
+		kernelMigrates = func() bool { return phase.migrate }
+		greenServes.Store(false)
+		route(false)
 		if err := p.Reconcile(ctx); err != nil {
 			t.Fatalf("%s: reconcile: %v", name, err)
 		}
-		expectPage(ctx, t, httpsPort, steady)
+		expectBody(ctx, t, httpsPort, steady, "blue")
 		cs, err := client.ListContainers(ctx, map[string]string{LabelProxy: nodeID})
 		if err != nil || len(cs) != 1 {
 			t.Fatalf("%s: proxy containers: %v, %v", name, cs, err)
@@ -321,40 +347,67 @@ chmod +x /www/cgi-bin/slow && exec httpd -f -p 8080 -h /www`},
 		out, _ := exec.CommandContext(ctx, "docker", "exec", cs[0].ID, "cat", "/proc/sys/net/ipv4/tcp_migrate_req").CombinedOutput()
 		t.Logf("%s: the proxy's net.ipv4.tcp_migrate_req = %s", name, strings.TrimSpace(string(out)))
 
-		failures, failed, answered := hammerReloads(t, map[string]string{
-			"published": "127.0.0.1:" + strconv.Itoa(httpsPort),
-			"direct":    net.JoinHostPort(details.IP(network), "443"),
-		}, steady, func(i int) {
-			route(8081 - uint32(i%2))
+		reloads, pause := 40, 50*time.Millisecond
+		change := func(i int) {
+			route(i%2 == 0)
 			before := p.loaded
 			if err := p.Reconcile(ctx); err != nil {
 				t.Errorf("%s: reconcile: %v", name, err)
 			}
 			if bytes.Equal(before, p.loaded) {
-				t.Errorf("%s: reload %d did not change the configuration", name, i)
+				t.Errorf("%s: change %d did not reload Caddy", name, i)
 			}
-		})
+		}
+		if phase.blueGreen {
+			// The switch reaches requests within proxy.LookupRefresh.
+			greenServes.Store(true)
+			if err := p.Switch(ctx); err != nil {
+				t.Fatalf("%s: switch: %v", name, err)
+			}
+			expectBody(ctx, t, httpsPort, steady, "green")
+			greenServes.Store(false)
+			if err := p.Switch(ctx); err != nil {
+				t.Fatalf("%s: switch: %v", name, err)
+			}
+			expectBody(ctx, t, httpsPort, steady, "blue")
+			// Switch faster than Caddy looks up again, and slower.
+			reloads, pause = 16, proxy.LookupRefresh*3/4
+			change = func(i int) {
+				greenServes.Store(i%2 == 0)
+				before := p.loaded
+				if err := p.Reconcile(ctx); err != nil {
+					t.Errorf("%s: reconcile: %v", name, err)
+				}
+				if !bytes.Equal(before, p.loaded) {
+					t.Errorf("%s: switch %d reloaded Caddy", name, i)
+				}
+			}
+		}
+		failures, failed, answered := hammerReloads(t, map[string]string{
+			"published": "127.0.0.1:" + strconv.Itoa(httpsPort),
+			"direct":    net.JoinHostPort(details.IP(network), "443"),
+		}, steady, reloads, pause, phase.blueGreen, change)
 		t.Logf("%s: %d requests answered, %d failures counted", name, answered, failed)
 		for _, f := range failures {
 			t.Logf("%s: %s", name, f)
 		}
-		if migrate && failed > 0 {
-			t.Errorf("%s: %d of %d requests failed while Caddy reloaded", name, failed, failed+answered)
+		if phase.migrate && failed > 0 {
+			t.Errorf("%s: %d of %d requests failed", name, failed, failed+answered)
 		}
 	}
 }
 
 // hammerReloads makes new HTTPS connections to each address as fast as it
 // can, for / and for the slow page, over HTTP/2 as browsers and curl do and
-// over HTTP/1.1, while reload(i) runs 40 times. It returns what failed,
-// summed up; how many failures the edge must prevent; and how many requests
-// were answered.
+// over HTTP/1.1. Meanwhile change(i) runs the given number of times, with
+// pause between runs. It returns what failed, summed up; how many failures
+// count; and how many requests were answered.
 //
-// One kind of failure is left out of the count: Go's net/http closes an
-// HTTP/1.1 connection without an answer when it reads the request after the
-// server began to shut down, as Caddy's old servers do at the end of every
-// reload. HTTP/2 shuts down gracefully, and clients retry what it refused.
-func hammerReloads(t *testing.T, targets map[string]string, sni string, reload func(i int)) ([]string, int64, int64) {
+// Unless every failure counts, one kind is left out: Go's net/http closes
+// an HTTP/1.1 connection without an answer when it reads the request after
+// the server began to shut down, as Caddy's old servers do at the end of
+// every reload.
+func hammerReloads(t *testing.T, targets map[string]string, sni string, changes int, pause time.Duration, all bool, change func(i int)) ([]string, int64, int64) {
 	t.Helper()
 	type failure struct {
 		at                         time.Time
@@ -395,22 +448,22 @@ func hammerReloads(t *testing.T, targets map[string]string, sni string, reload f
 			}()
 		}
 	}
-	const reloads = 40
 	var starts []time.Time
-	for i := range reloads {
+	for i := range changes {
 		starts = append(starts, time.Now())
-		reload(i)
-		time.Sleep(50 * time.Millisecond)
+		change(i)
+		time.Sleep(pause)
 	}
 	time.Sleep(time.Second)
 	close(stop)
 	wg.Wait()
 
+	excused := func(f failure) bool { return !all && f.proto == "http/1.1" && f.phase == "response" }
 	var counted int64
 	kinds := map[string]int{}
 	for _, f := range failures {
 		kind := fmt.Sprintf("%s %s %s %s: %v", f.target, f.proto, f.path, f.phase, f.err)
-		if f.proto == "http/1.1" && f.phase == "response" {
+		if excused(f) {
 			kind = "(not counted: read after shutdown began) " + kind
 		} else {
 			counted++
@@ -424,7 +477,7 @@ func hammerReloads(t *testing.T, targets map[string]string, sni string, reload f
 	slices.Sort(out)
 	shown := 0
 	for _, f := range failures {
-		if shown == 10 || f.proto == "http/1.1" && f.phase == "response" {
+		if shown == 10 || excused(f) {
 			continue
 		}
 		shown++
@@ -434,7 +487,7 @@ func hammerReloads(t *testing.T, targets map[string]string, sni string, reload f
 				near = s
 			}
 		}
-		out = append(out, fmt.Sprintf("e.g. %s %s %s %s began %s from a reload's start: %v", f.target, f.proto, f.path, f.phase, f.at.Sub(near), f.err))
+		out = append(out, fmt.Sprintf("e.g. %s %s %s %s began %s from a change: %v", f.target, f.proto, f.path, f.phase, f.at.Sub(near), f.err))
 	}
 	return out, counted, answered.Load()
 }

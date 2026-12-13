@@ -34,6 +34,9 @@ func NewAdmin(socketPath string) *Admin {
 // runs. Open connections finish on the old servers; connections still
 // waiting to be accepted survive only where the kernel moves them to the new
 // socket, which the agent turns on for the proxy (see reconcile.Proxy).
+// Requests HTTP/1.1 clients send just as the old servers shut down are
+// dropped, so the agent does not reload to move a domain to other
+// containers: Caddy looks those up (see Resolver).
 func (a *Admin) Load(ctx context.Context, config []byte) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://caddy/load", bytes.NewReader(config))
 	if err != nil {
