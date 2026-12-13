@@ -8,12 +8,20 @@
 Slipway runs apps across one or more servers. Existing self-hosted platforms
 pick one of two paths:
 
-- **Docker Swarm** for multi-node scheduling. Swarm is in maintenance mode and
-  its overlay networking, service updates and failure modes are hard to debug.
-  When Swarm misbehaves, users have to understand Swarm, not the platform.
-- **Plain Docker driven over SSH** from the control plane. Simple, but every
-  action needs the panel to be up and able to reach the node, and there is no
-  record of what *should* be running, only of what was last pushed.
+- **Docker Swarm** for multi-node scheduling. Swarm mode ships with Docker
+  Engine and is documented for production use, but it adds an orchestration
+  layer of its own: distributed overlay networking and Swarm's service
+  semantics (tasks, update configs, placement), which the platform then has
+  to expose to its users or hide from them. When a service misbehaves, users
+  end up reasoning about Swarm as well as the platform. Swarm also has a
+  smaller ecosystem than Kubernetes.
+- **Plain Docker driven over SSH** from the control plane. Simple to build,
+  but push-based: the control plane has to be available to start a deploy or
+  change configuration. Running containers are fine without it (Docker's
+  restart policies, such as `unless-stopped`, restart them), but with no
+  agent on the node there is no continuous reconciliation loop to notice
+  drift and correct it, and no record on the node of what *should* be
+  running, only of what was last pushed.
 
 Kubernetes solves scheduling properly but brings a control plane, etcd, a
 networking layer and a learning curve that most of our users (one to a few
@@ -21,7 +29,8 @@ dozen servers) do not need and do not want to operate.
 
 We want three properties together:
 
-1. Apps keep running and keep restarting if the control plane is down.
+1. Apps keep running, and keep converging to their desired state, if the
+   control plane is down.
 2. Drift is detected and fixed automatically, not only at deploy time.
 3. When something breaks, the explanation is in Slipway's own terms (a deploy,
    a desired-state change, a failed health check), not an orchestrator's.
@@ -54,7 +63,9 @@ required.
 - Control-plane outages do not take apps down.
 - Desired state is data: it can be diffed, audited, rolled back, and explained
   by the AI assistant.
-- No Swarm-specific failure modes or networking surprises.
+- Scheduling, deployment, networking and reconciliation are Slipway's own
+  code, so their behaviour is Slipway's to choose, test and explain, rather
+  than part of another orchestrator's operational model.
 
 **Costs**
 
@@ -69,10 +80,16 @@ required.
 
 ## Alternatives considered
 
-- **Docker Swarm:** rejected for its maintenance status and opaque failures.
+- **Docker Swarm:** it provides multi-node scheduling, but adds another
+  orchestration layer, distributed networking and service-management
+  semantics that Slipway would need to expose or abstract. We want direct
+  control over scheduling, deployment, networking and reconciliation rather
+  than making Swarm's behaviour part of Slipway's operational model.
 - **Kubernetes (k3s) bundled in the core:** rejected for operational weight on
   small installs; kept as an optional target instead.
 - **Nomad:** capable, but adds a second system to operate and a license we do
   not control.
-- **Push over SSH from the control plane:** rejected because apps would depend
-  on the panel being reachable, and there would be no continuous drift repair.
+- **Push over SSH from the control plane:** simple, but deploys and changes
+  need the control plane available to start them, and without a persistent
+  agent on the node there is no continuous reconciliation loop to detect and
+  correct drift.
