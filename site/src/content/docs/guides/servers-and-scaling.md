@@ -1,0 +1,98 @@
+---
+title: Servers and scaling
+description: Add servers, connect them in a private mesh, build and store images, clean up disks, run replicas and create cloud servers.
+sidebar: { order: 8 }
+---
+
+## Add a server
+
+On the control plane, make a one-use join token. It prints the command to run on the new server:
+
+```sh
+slip token create                  # valid 1 hour, one server
+slip token create --ttl 24h --uses 3
+slip nodes                         # servers and whether they are connected
+```
+
+Paste the printed command on the new server. It needs Docker 25 or later. The server then shows as connected. Each server runs `slip-agent`, which dials out to the control plane.
+
+## The private mesh
+
+Servers join a WireGuard mesh, so services reach each other by name from any server: `db.shop.internal` in production, `db.staging.shop.internal` in staging.
+
+- Every server must reach the others on **UDP 51820**. The installer opens it in `ufw`. Open it in your cloud firewall too.
+- A project's environment sees only its own services. Other traffic between environments is dropped.
+- A server at home behind NAT can join if its `--mesh-endpoint` is a forwarded port.
+- `slip-agent --mesh=false` keeps a server off the mesh. It then has same-server names only.
+
+## Builders and the private registry
+
+Mark a server as a builder to build services from git:
+
+```sh
+slip nodes builder --cpus 2 --memory 4g <node-id>
+slip nodes builder --off <node-id>
+```
+
+Each builder runs a private registry on the mesh and keeps the images it builds. Only the cluster's servers can push or pull. A service built from git then runs on any server, and rollbacks need no rebuild. Each registry keeps the 10 newest builds of each service, and any older image a service still uses. Registry images use the builder's disk.
+
+## Image cleanup
+
+Servers delete old images daily, and whenever the disk passes 80% full. They keep the last 3 deploys of each service so rollbacks stay quick. The build cache is capped at 20% of the disk.
+
+Each server's card shows its last cleanup and a **Clean up now** button. From the shell:
+
+```sh
+slip nodes prune <node-id>
+```
+
+Images Slipway never deployed, such as ones you pulled by hand, are left alone.
+
+## Replicas
+
+Run a service on several servers:
+
+```sh
+slip scale web 3                   # 1 to 20 replicas
+slip scale --project shop --environment staging web 2
+```
+
+You can also set Replicas in the dashboard, `replicas = 3` in `slipway.toml`, or `deploy.replicas` in Compose.
+
+- Each replica goes on its own server while there are enough.
+- Every server running a replica serves the service's domains and shares requests among all replicas. Point each domain's DNS at each of those servers, or let Slipway do it. See [Domains and HTTPS](/guides/domains-and-https/).
+- A replica that has not passed its health check gets no traffic.
+- **Volumes and databases run as one.** A service with volumes, or a database, cannot have replicas. Keep its data in a managed database or object storage instead.
+- Deploys reach the replicas one at a time, each passing its health check first. If one fails, all roll back.
+- A server that has been offline for 2 minutes has its replicas started on the others. They spread out again when it returns. A service without replicas waits for its server.
+- Copies of an environment and previews start with one replica.
+
+## Cloud servers
+
+Slipway can make servers at Hetzner or DigitalOcean. It needs an admin and an API token for the provider.
+
+```sh
+echo "$HCLOUD_TOKEN" | slip cloud token set hetzner   # or digitalocean
+slip cloud options --region fsn1 hetzner              # regions, sizes and monthly prices
+slip cloud create --provider hetzner --region fsn1 --size cx22 web-2
+slip cloud                                            # providers and the servers Slipway made
+```
+
+In the dashboard, use **Create server** on the Servers page. `--image` picks the system. The server installs Docker and `slip-agent` and joins by itself in a few minutes. It needs no SSH key. One that has not joined after 20 minutes is marked failed, and it may still cost money.
+
+```sh
+slip cloud rm web-2                   # destroy one that has not joined
+slip nodes remove <node-id>           # move services, then destroy it at the provider
+slip nodes remove --keep <node-id>    # forget it; the server keeps running
+slip cloud token rm hetzner
+```
+
+When you remove a server Slipway made, its services move first. Slipway destroys the server once they run elsewhere. Servers you added yourself are never touched at a provider.
+
+## Learn more
+
+- [ADR-016: Mesh](/adr/0016-mesh/)
+- [ADR-017: Registry](/adr/0017-registry/)
+- [ADR-025: Image cleanup](/adr/0025-image-cleanup/)
+- [ADR-034: Replicas](/adr/0034-replicas/)
+- [ADR-044: Cloud servers, DNS records and wildcard certificates](/adr/0044-cloud-servers-dns-and-wildcards/)

@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.astro/
+# Made from docs/adr at build time (scripts/sync-adrs.mjs)
+src/content/docs/adr/
+# The demo recording output (demo/record.mjs)
+demo/out/

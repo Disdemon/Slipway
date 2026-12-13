@@ -1,0 +1,28 @@
+/* Slipway's palette on Starlight: harbour teal (docs/adr/0046-website.md). */
+:root {
+  --sl-color-accent-low: #0b3b37;
+  --sl-color-accent: #14b8a6;
+  --sl-color-accent-high: #99f6e4;
+  --sl-color-white: #eef4f4;
+  --sl-color-gray-1: #d6e2e3;
+  --sl-color-gray-2: #b2c3c5;
+  --sl-color-gray-3: #81979a;
+  --sl-color-gray-4: #4d6164;
+  --sl-color-gray-5: #2b3a3c;
+  --sl-color-gray-6: #172022;
+  --sl-color-black: #0b0f10;
+}
+:root[data-theme='light'] {
+  --sl-color-accent-low: #ccfbf1;
+  --sl-color-accent: #0f766e;
+  --sl-color-accent-high: #134e4a;
+  --sl-color-white: #0b1516;
+  --sl-color-gray-1: #172022;
+  --sl-color-gray-2: #2b3a3c;
+  --sl-color-gray-3: #4d6164;
+  --sl-color-gray-4: #81979a;
+  --sl-color-gray-5: #c3d2d3;
+  --sl-color-gray-6: #edf3f3;
+  --sl-color-gray-7: #f6f9f9;
+  --sl-color-black: #ffffff;
+}

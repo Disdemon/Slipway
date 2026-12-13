@@ -1,0 +1,66 @@
+---
+title: Pull request previews
+description: Give each pull request its own temporary environment, built from the pull request and served at its own address.
+sidebar: { order: 6 }
+---
+
+With previews on, each pull request into a git service's branch gets a temporary environment, `pr-<N>`. It is a copy of your base environment (`production` unless you choose another), built from the pull request and served at `<service>-<project>-pr-<N>.<domain>`.
+
+Previews are off until you turn them on for a project. They need a git service, and a webhook or a [connected git host](/guides/git-providers/) that sends pull request events.
+
+## Turn them on
+
+```sh
+slip previews enable --project shop --domain preview.example.com
+slip previews enable --project shop --domain preview.example.com --base staging --ttl 48h --max 3
+```
+
+- `--domain` is the base of preview addresses. Point a wildcard DNS record, `*.preview.example.com`, at your servers. With a Cloudflare token Slipway does it for you. See [Domains and HTTPS](/guides/domains-and-https/).
+- `--base` is the environment previews copy (default `production`).
+- `--ttl` is how long a preview lives after the last push (default 72h).
+- `--max` caps how many previews a project has at once (default 5).
+
+```sh
+slip previews                         # list previews of all projects
+slip previews --project shop
+slip previews rm --project shop pr-12
+slip previews disable --project shop  # remove them all and turn previews off
+```
+
+## What a preview contains
+
+- A service built from the pull request's repository builds the pull request's head commit.
+- Every other service runs the base's current image.
+- A service with a domain gets one preview address.
+- Host ports are dropped.
+- Volumes start empty and are removed with the preview, so a database service gets an empty database in each preview.
+- The preview updates on each push, and is removed when the pull request closes or the TTL runs out.
+- With a token or a connected host, Slipway keeps one comment on the pull request with the preview's links, and commit statuses show each build.
+
+## Variables and overrides
+
+A preview gets the base's variables, with references resolved to the preview's own services. It never gets the base's secrets. Keep production passwords and keys as secrets (`slip env set --secret`) and previews cannot reach them. A reference to a secret that was not copied becomes empty, and the pull request comment says which.
+
+A plain variable that is not a reference, such as an external `DATABASE_URL`, still points where the base's does. Override variables for every preview:
+
+```sh
+slip previews env --project shop
+slip previews env set --project shop STRIPE_KEY=sk_test_...
+slip previews env unset --project shop STRIPE_KEY
+```
+
+Previews also get `SLIPWAY_PREVIEW=true` and `SLIPWAY_PREVIEW_PR`, the pull request number.
+
+## Which pull requests
+
+A pull request is previewed when its base branch is the branch the service builds, and its head is in the same repository.
+
+:::caution
+A pull request from a fork runs code from someone outside the repository. It gets a preview only with the GitHub App, and only when its author has write, maintain or admin permission. Other connected hosts check write access too. Without that, forks are never previewed.
+:::
+
+## Learn more
+
+- [ADR-009: Preview environments](/adr/0009-preview-environments/)
+- [ADR-010: Environments and variables](/adr/0010-environments-and-variables/)
+- [ADR-011: GitHub App](/adr/0011-github-app/)

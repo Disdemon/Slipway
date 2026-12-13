@@ -1,0 +1,101 @@
+---
+title: Databases
+description: Run PostgreSQL, MySQL, MariaDB, MongoDB and Redis, connect services to them, open a console, and open a public port.
+sidebar: { order: 10 }
+---
+
+Slipway runs PostgreSQL, MySQL, MariaDB, MongoDB and Redis as a kind of service. It picks the image, the data volume and the health check, generates the passwords as secrets, and gives the database a connection URL that other services refer to.
+
+## Create a database
+
+```sh
+slip db create --project shop --backup daily db                  # PostgreSQL, the default
+slip db create --project shop --engine mysql --version 8.4 db2   # or mariadb, mongodb, redis
+```
+
+`--engine` is one of `postgres`, `mysql`, `mariadb`, `mongodb` or `redis`. `--backup hourly|daily|weekly` sets a backup schedule and `--keep N` how many backups to keep. See [Backups and restores](/guides/backups-and-restores/).
+
+In the Control Center, **Create → Database** does the same.
+
+What Slipway sets up for you:
+
+- A data volume, and a TCP health check, so a deploy waits until the database takes connections.
+- The user and database name as plain variables (`app`), which you can change.
+- Passwords as secrets: 32 random letters and digits. They are never shown by the API and cannot be removed.
+- A connection URL variable built from references to those secrets.
+
+A database's engine cannot change, and neither can PostgreSQL's major version.
+
+### Engines
+
+- **MariaDB** works like MySQL. Its `DATABASE_URL` starts with `mysql://`, which drivers and ORMs know. A MySQL database cannot become MariaDB: make a new one and restore a dump into it.
+- **MongoDB** is the official `mongo` image, run as a one-member replica set named `rs0`, so transactions and change streams work. A database moves up one major version at a time, never down.
+- **Redis** keeps its data with the append-only file on. Its password comes from the environment, not a command line.
+
+## Connect a service
+
+Another service in the same environment refers to the database's URL variable:
+
+```sh
+slip env set --project shop web 'DATABASE_URL=${{db.DATABASE_URL}}'   # REDIS_URL for Redis, MONGO_URL for MongoDB
+```
+
+The URL variable is `DATABASE_URL` for PostgreSQL, MySQL and MariaDB, `REDIS_URL` for Redis and `MONGO_URL` for MongoDB. When the database's value changes, the services that refer to it deploy again.
+
+You can also build a URL yourself from the database's variables and its private host:
+
+```sh
+slip run --name web --image you/web \
+  -e 'DATABASE_URL=postgres://app:${{db.POSTGRES_PASSWORD}}@${{db.SLIPWAY_PRIVATE_HOST}}/app'
+```
+
+Services reach a database by its private name, such as `db.shop.internal`, over the mesh. See [Servers and the mesh](/operations/security/).
+
+### Copies and previews
+
+A copied environment or a preview gets its own, empty database with the same engine and version, new passwords and no backup schedule. Nothing is copied from production.
+
+## The Database tab
+
+A database's **Database** tab in the Control Center shows:
+
+- its connection reference;
+- its backup schedule and its backups, with restore and download;
+- when a restore was last verified;
+- the Public access section.
+
+## Open a console
+
+Open the database's own client, already signed in:
+
+```sh
+slip shell --console db      # psql, mysql, mariadb, mongosh or redis-cli
+```
+
+The Database tab has a button for the same. Developers and Admins can open a console, and the audit log keeps each line typed. See [Cron jobs and shell](/guides/cron-and-shell/).
+
+## Open a public port
+
+A database is private to its environment unless an Admin opens it. Use it for a GUI client, a migration from a laptop, or an app hosted elsewhere.
+
+```sh
+slip db public on --allow 203.0.113.7 db     # open it; --allow takes IPv4 addresses and networks
+slip db public --cert-out db.crt db          # show the port, and save its TLS certificate
+slip db public off db                        # close it
+```
+
+- Slipway picks the port, from 20000 to 29999. The port stays the same while the database is open, even if it moves to another server.
+- With no `--allow`, any address can connect and the password is the only lock. The dashboard warns about this. With a list, the server's firewall drops everyone else. Only IPv4 is supported.
+- Slipway turns on the database's own TLS with a certificate it makes, so `sslmode=require` works. To have a client check the server, trust the certificate you saved with `--cert-out`. The certificate names the private host, not the server's address.
+- Opening or closing the port restarts the database. Changing only the allowlist does not.
+- Services in the environment keep connecting privately, without TLS.
+- Only Admins open or close a port, and the audit log records it. Copies and previews never get a public port.
+
+The same controls are in the **Public access** section of the **Database** tab.
+
+## Learn more
+
+- [ADR-012: Databases and backups](/adr/0012-databases/)
+- [ADR-026: MongoDB and MariaDB](/adr/0026-mongodb-and-mariadb/)
+- [ADR-036: Public database access](/adr/0036-public-databases/)
+- [ADR-032: Container shell](/adr/0032-container-shell/)

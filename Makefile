@@ -4,7 +4,7 @@ DATE    ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 PKG     := github.com/Disdemon/Slipway/internal/version
 LDFLAGS := -s -w -X $(PKG).Version=$(VERSION) -X $(PKG).Commit=$(COMMIT) -X $(PKG).Date=$(DATE)
 
-.PHONY: build test vet fmt proto web dev-db clean
+.PHONY: build test vet fmt proto web site site-cli dev-db clean
 
 build: ## Build slipd, slip-agent and slip into ./bin (run make web first to embed the dashboard)
 	go build -ldflags "$(LDFLAGS)" -o bin/ ./cmd/...
@@ -24,6 +24,12 @@ proto: ## Lint the .proto files and regenerate gen/go
 
 web: ## Build the dashboard into internal/webui/dist, which slipd embeds
 	cd web && pnpm install && pnpm build
+
+site: ## Build the website (landing page and docs) into site/dist
+	cd site && pnpm install && pnpm build
+
+site-cli: ## Regenerate the docs' CLI reference from slip's help text
+	sh site/scripts/cli-reference.sh
 
 dev-db: ## Start a local Postgres for slipd
 	docker compose -f deploy/dev/compose.yaml up -d

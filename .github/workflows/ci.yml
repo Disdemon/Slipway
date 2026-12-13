@@ -34,6 +34,10 @@ jobs:
           SLIPWAY_BUILD_TEST_REPO: ${{ github.server_url }}/${{ github.repository }}.git
           SLIPWAY_BUILD_TEST_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
       - run: go build ./cmd/...
+      - name: Check the docs' CLI reference is current
+        run: |
+          sh site/scripts/cli-reference.sh
+          git diff --exit-code -- site/src/content/docs/reference/cli.md || (echo "Run 'make site-cli' and commit the result." && exit 1)
 
   proto:
     runs-on: ubuntu-latest
@@ -71,7 +75,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: shellcheck deploy/*.sh
+      - run: shellcheck deploy/*.sh test/five-minutes/*.sh site/scripts/*.sh
 
   # Runs the installer for real on a fresh runner: Postgres container, systemd
   # units, the dashboard through the edge proxy, setup, a deploy and an
