@@ -84,7 +84,16 @@ export type Spec = {
   memory_bytes?: number
   cpu_millis?: number
   health?: { path?: string; port?: number; timeout_seconds?: number }
+  // pre_deploy runs once per deploy before the new version gets traffic.
+  pre_deploy?: PreDeploy
 }
+
+export type PreDeploy = { command: string; timeout_seconds?: number }
+
+// PreDeployLog is what a deploy's pre-deploy command did; output is the end
+// of what it printed, once it finished.
+export type PreDeployLog = { deploy: number; command?: string; status?: PreDeployStatus; output?: string }
+export type PreDeployStatus = 'succeeded' | 'failed'
 
 export type DeployStatus = 'pending' | 'succeeded' | 'failed' | 'superseded'
 
@@ -94,6 +103,7 @@ export type DeploySummary = {
   message?: string
   rollback_of?: number
   automatic?: boolean
+  pre_deploy_status?: PreDeployStatus
 }
 
 export type Deploy = DeploySummary & { spec: Spec; created_at: string; finished_at?: string; changes?: string[] }
@@ -975,6 +985,11 @@ export const api = {
   redeploy: (project: string, env: string, name: string) => call<Service>('POST', svc(project, env, name, '/redeploy')),
   rollback: (project: string, env: string, name: string, to: number) =>
     call<Service>('POST', svc(project, env, name, '/rollback'), { to }),
+  // An empty command removes it.
+  setPreDeploy: (project: string, env: string, name: string, p: PreDeploy) =>
+    call<Service>('PUT', svc(project, env, name, '/pre-deploy'), p),
+  preDeployLog: (project: string, env: string, name: string, deploy: number) =>
+    call<PreDeployLog>('GET', svc(project, env, name, `/deploys/${deploy}/pre-deploy`)),
   scaleService: (project: string, env: string, name: string, replicas: number) =>
     call<Service>('PUT', svc(project, env, name, '/replicas'), { replicas }),
   setVolumeBackup: (project: string, env: string, name: string, v: VolumeBackup) =>

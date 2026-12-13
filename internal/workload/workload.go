@@ -31,7 +31,29 @@ type Spec struct {
 	// Health decides when a new container may take traffic. Nil means the
 	// defaults in docs/adr/0006-health-gated-deploys-and-rollback.md.
 	Health *HealthCheck `json:"health,omitempty"`
+	// PreDeploy is a command run before a new version rolls out, such as a
+	// database migration. Nil means none. See
+	// docs/adr/0048-pre-deploy-command.md.
+	PreDeploy *PreDeploy `json:"pre_deploy,omitempty"`
 }
+
+// PreDeploy is a command run in a container of its own, once per deploy,
+// before the new version takes traffic.
+type PreDeploy struct {
+	// Command is read like a cron job's: run directly when it is a program
+	// and its arguments, and by a shell when it uses shell syntax.
+	Command string `json:"command"`
+	// TimeoutSeconds is how long the command may run; 0 means
+	// DefaultPreDeployTimeout.
+	TimeoutSeconds int `json:"timeout_seconds,omitempty"`
+}
+
+// How long a pre-deploy command may run.
+const (
+	DefaultPreDeployTimeout = 600
+	MaxPreDeployTimeout     = 3600
+	maxPreDeployCommand     = 4096
+)
 
 // HealthCheck is how the agent probes a new container.
 type HealthCheck struct {
@@ -160,6 +182,14 @@ func (s Spec) Validate() error {
 			add("health check timeout must be between 1 and %d seconds", maxHealthTimeout)
 		}
 	}
+	if p := s.PreDeploy; p != nil {
+		if strings.TrimSpace(p.Command) == "" || len(p.Command) > maxPreDeployCommand || strings.ContainsRune(p.Command, 0) {
+			add("pre-deploy command must be 1 to %d characters", maxPreDeployCommand)
+		}
+		if p.TimeoutSeconds < 0 || p.TimeoutSeconds > MaxPreDeployTimeout {
+			add("pre-deploy timeout must be between 1 and %d seconds", MaxPreDeployTimeout)
+		}
+	}
 	return errors.Join(errs...)
 }
 
@@ -231,6 +261,15 @@ func (s Spec) Normalized() Spec {
 			out.Health = &h
 		}
 	}
+	if s.PreDeploy != nil {
+		p := *s.PreDeploy
+		p.Command = strings.TrimSpace(p.Command)
+		if p == (PreDeploy{}) {
+			out.PreDeploy = nil
+		} else {
+			out.PreDeploy = &p
+		}
+	}
 	return out
 }
 
@@ -251,6 +290,14 @@ func (s Spec) HealthTimeout() int {
 		return s.Health.TimeoutSeconds
 	}
 	return DefaultHealthTimeout
+}
+
+// PreDeployTimeout is how long the pre-deploy command may run.
+func (s Spec) PreDeployTimeout() int {
+	if s.PreDeploy != nil && s.PreDeploy.TimeoutSeconds > 0 {
+		return s.PreDeploy.TimeoutSeconds
+	}
+	return DefaultPreDeployTimeout
 }
 
 // NormalizeImage adds ":latest" to a reference with neither tag nor digest.
@@ -303,6 +350,9 @@ func (s Spec) Proto() *agentv1.Workload {
 	if h := s.Health; h != nil {
 		w.Health = &agentv1.HealthCheck{Path: h.Path, Port: uint32(h.Port), TimeoutSeconds: uint32(h.TimeoutSeconds)}
 	}
+	if p := s.PreDeploy; p != nil {
+		w.PreDeploy = &agentv1.PreDeploy{Command: p.Command, TimeoutSeconds: uint32(p.TimeoutSeconds)}
+	}
 	return w
 }
 
@@ -338,6 +388,9 @@ func FromProto(w *agentv1.Workload) Spec {
 	}
 	if h := w.GetHealth(); h != nil {
 		s.Health = &HealthCheck{Path: h.GetPath(), Port: int(h.GetPort()), TimeoutSeconds: int(h.GetTimeoutSeconds())}
+	}
+	if p := w.GetPreDeploy(); p != nil {
+		s.PreDeploy = &PreDeploy{Command: p.GetCommand(), TimeoutSeconds: int(p.GetTimeoutSeconds())}
 	}
 	return s
 }

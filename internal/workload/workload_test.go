@@ -144,3 +144,36 @@ func TestHealthCheck(t *testing.T) {
 		}
 	}
 }
+
+func TestPreDeploy(t *testing.T) {
+	s := valid()
+	s.PreDeploy = &PreDeploy{Command: "npm run migrate", TimeoutSeconds: 120}
+	if err := s.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if s.PreDeployTimeout() != 120 || valid().PreDeployTimeout() != DefaultPreDeployTimeout {
+		t.Fatalf("timeouts %d, %d", s.PreDeployTimeout(), valid().PreDeployTimeout())
+	}
+	if got := FromProto(s.Proto()); got.Hash() != s.Hash() || *got.PreDeploy != *s.PreDeploy {
+		t.Fatalf("round trip lost the command: %+v", got.PreDeploy)
+	}
+	// A command changes the spec; none, or an empty one, leaves specs made
+	// before there were any with the hash they had.
+	if s.Hash() == valid().Hash() {
+		t.Fatal("a command does not change the hash")
+	}
+	empty := valid()
+	empty.PreDeploy = &PreDeploy{}
+	if empty.Hash() != valid().Hash() {
+		t.Fatal("an empty command changes the hash")
+	}
+	for _, p := range []PreDeploy{
+		{Command: "  "}, {TimeoutSeconds: 30}, {Command: "a\x00b"}, {Command: strings.Repeat("a", 5000)},
+		{Command: "x", TimeoutSeconds: -1}, {Command: "x", TimeoutSeconds: MaxPreDeployTimeout + 1},
+	} {
+		s.PreDeploy = &p
+		if err := s.Validate(); err == nil || !strings.Contains(err.Error(), "pre-deploy") {
+			t.Errorf("%.30q %d: err = %v", p.Command, p.TimeoutSeconds, err)
+		}
+	}
+}

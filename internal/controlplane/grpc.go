@@ -316,6 +316,10 @@ func (s *agentService) ReportStatus(ctx context.Context, req *agentv1.ReportStat
 		}
 		w.FailedSpecHash = clean(w.GetFailedSpecHash())
 		w.FailedMessage = cleanMessage(w.GetFailedMessage())
+		if p := w.GetPreDeploy(); p != nil {
+			p.Message = cleanMessage(p.GetMessage())
+			p.Output = state.TrimOutput(cleanLog(p.GetOutput()))
+		}
 	}
 	const maxBuilds = 100
 	if len(req.GetBuilds()) > maxBuilds {
@@ -367,7 +371,9 @@ func (s *agentService) ReportStatus(ctx context.Context, req *agentv1.ReportStat
 	if !proto.Equal(prunedBefore, req.GetLastPrune()) {
 		s.cp.emitNode(EventNode, nodeID)
 	}
-	s.cp.settleDeploys(ctx, nodeID, changed)
+	if err := s.cp.settleDeploys(ctx, nodeID, changed); err != nil {
+		return nil, status.Error(codes.Unavailable, "could not record the pre-deploy command; send it again")
+	}
 	return &agentv1.ReportStatusResponse{}, nil
 }
 

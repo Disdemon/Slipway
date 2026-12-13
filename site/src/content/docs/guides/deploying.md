@@ -59,6 +59,29 @@ Without a path, Slipway checks the domain's port (any answer below 500), or conn
 
 `slip run` waits for the outcome. `--detach` returns at once. Running the same spec again retries a failed deploy. A service with host ports or volumes stops the old container first, so it has a short outage. Others start the new container beside the old one.
 
+## Pre-deploy command
+
+A pre-deploy command runs once per deploy, after the image is built and before the new version gets traffic. Use it to apply database migrations.
+
+```sh
+slip run --name app --image you/app:2 --domain app.example.com --pre-deploy 'npm run migrate'
+slip pre-deploy app 'python manage.py migrate'   # set or change it on a service; --remove takes it away
+slip pre-deploy --timeout 30m app 'bin/rails db:migrate'
+slip deploys --output 4 app                      # what deploy 4's command printed
+```
+
+In the Control Center it is under a service's **Settings**. In `slipway.toml` it is `pre_deploy`, with an optional `pre_deploy_timeout`.
+
+- It runs in a container of its own, made from the new image, with the service's variables, secrets, volumes and private network. It publishes no ports. A command with shell syntax, such as `&&`, runs in a shell.
+- The old version keeps serving while it runs. If it exits with anything but 0, or runs longer than its timeout (10 minutes by default, at most 1 hour), the deploy fails, nothing of the new version starts, and the service rolls back.
+- Every new deploy runs it, including a redeploy, a manual rollback and a [preview environment](/guides/previews/). Slipway's own automatic rollback does not.
+- With replicas, one server runs it and the others wait.
+
+Two things to watch:
+
+- **Migrations must work with the running version.** The old code keeps serving against the new schema until the new version has taken over, and Slipway does not undo a migration when a deploy fails or is rolled back. Add columns in one release and remove the old ones in a later one.
+- **Previews run it too.** A preview gets an empty copy of a database Slipway runs, and never the base's secrets. But a plain variable that points at a database elsewhere still does, so a pull request's migration would run against it. Keep such URLs as secrets, or [override them for previews](/guides/previews/#variables-and-overrides).
+
 ## Redeploy, history and rollback
 
 ```sh

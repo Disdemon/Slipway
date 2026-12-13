@@ -33,6 +33,8 @@ type DeploySummary struct {
 	RollbackOf int `json:"rollback_of,omitempty"`
 	// Automatic marks a rollback slipd made because a deploy failed.
 	Automatic bool `json:"automatic,omitempty"`
+	// PreDeploy says how the pre-deploy command went, once it finished.
+	PreDeploy PreDeployStatus `json:"pre_deploy_status,omitempty"`
 }
 
 // Deploy is one change to a service's workload spec.
@@ -91,7 +93,7 @@ func (s *PostgresStore) ListDeploys(ctx context.Context, project, env, name stri
 		return nil, err
 	}
 	rows, err := s.pool.Query(ctx,
-		`SELECT number, spec, status, message, coalesce(rollback_of, 0), automatic, created_at, finished_at, changes
+		`SELECT number, spec, status, message, coalesce(rollback_of, 0), automatic, created_at, finished_at, changes, pre_deploy
 		 FROM deploys WHERE service_id = $1 ORDER BY number DESC LIMIT $2`, serviceID, limit)
 	if err != nil {
 		return nil, err
@@ -101,13 +103,14 @@ func (s *PostgresStore) ListDeploys(ctx context.Context, project, env, name stri
 
 func scanDeploy(row pgx.CollectableRow) (Deploy, error) {
 	var d Deploy
-	var status string
+	var status, pre string
 	var spec, changes []byte
-	if err := row.Scan(&d.Number, &spec, &status, &d.Message, &d.RollbackOf, &d.Automatic, &d.CreatedAt, &d.FinishedAt, &changes); err != nil {
+	if err := row.Scan(&d.Number, &spec, &status, &d.Message, &d.RollbackOf, &d.Automatic, &d.CreatedAt, &d.FinishedAt, &changes, &pre); err != nil {
 		return d, err
 	}
 	_ = json.Unmarshal(changes, &d.Changes)
 	d.Status = DeployStatus(status)
+	d.PreDeploy = PreDeployStatus(pre)
 	if err := json.Unmarshal(spec, &d.Spec); err != nil {
 		return d, fmt.Errorf("deploy #%d spec: %w", d.Number, err)
 	}
@@ -117,7 +120,7 @@ func scanDeploy(row pgx.CollectableRow) (Deploy, error) {
 // deployToRestore finds the deploy a rollback goes to: number to, which must
 // have succeeded, or the newest succeeded deploy before the latest one.
 func deployToRestore(ctx context.Context, tx pgx.Tx, svc Service, to int) (Deploy, error) {
-	sql := `SELECT number, spec, status, message, coalesce(rollback_of, 0), automatic, created_at, finished_at, changes
+	sql := `SELECT number, spec, status, message, coalesce(rollback_of, 0), automatic, created_at, finished_at, changes, pre_deploy
 		FROM deploys WHERE service_id = $1 `
 	var rows pgx.Rows
 	var err error
@@ -310,7 +313,7 @@ func (s *PostgresStore) oneDeploy(ctx context.Context, project, env, name, where
 		return Deploy{}, err
 	}
 	rows, err := s.pool.Query(ctx,
-		`SELECT number, spec, status, message, coalesce(rollback_of, 0), automatic, created_at, finished_at, changes
+		`SELECT number, spec, status, message, coalesce(rollback_of, 0), automatic, created_at, finished_at, changes, pre_deploy
 		 FROM deploys WHERE service_id = $1 AND `+where, serviceID, n)
 	if err != nil {
 		return Deploy{}, err

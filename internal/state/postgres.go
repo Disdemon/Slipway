@@ -358,7 +358,7 @@ const serviceSelect = `SELECT s.id, p.name, e.name, s.name, s.spec, coalesce(s.p
 	coalesce((SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('host', d.host, 'port', d.port, 'proxied', nullif(d.proxied, false))) ORDER BY d.host)
 	          FROM service_domains d WHERE d.service_id = s.id), '[]'::jsonb),
 	coalesce(dl.number, 0), coalesce(dl.status, ''), coalesce(dl.message, ''),
-	coalesce(dl.rollback_of, 0), coalesce(dl.automatic, false),
+	coalesce(dl.rollback_of, 0), coalesce(dl.automatic, false), coalesce(dl.pre_deploy, ''),
 	s.git, s.git_token IS NOT NULL,
 	coalesce(bl.number, 0), coalesce(bl.status, ''), coalesce(bl.commit, ''), coalesce(bl.message, ''),
 	EXISTS (SELECT 1 FROM previews pv WHERE pv.environment_id = s.environment_id),
@@ -376,7 +376,7 @@ const serviceSelect = `SELECT s.id, p.name, e.name, s.name, s.spec, coalesce(s.p
 	LEFT JOIN LATERAL (SELECT number, status, finished_at, restore_of, message FROM backups
 	                   WHERE service_id = s.id AND kind = 'drill' AND status IN ('succeeded', 'failed')
 	                   ORDER BY number DESC LIMIT 1) dr ON s.database IS NOT NULL
-	LEFT JOIN LATERAL (SELECT number, status, message, rollback_of, automatic FROM deploys
+	LEFT JOIN LATERAL (SELECT number, status, message, rollback_of, automatic, pre_deploy FROM deploys
 	                   WHERE service_id = s.id ORDER BY number DESC LIMIT 1) dl ON true
 	LEFT JOIN LATERAL (SELECT number, status, commit, message FROM builds
 	                   WHERE service_id = s.id ORDER BY number DESC LIMIT 1) bl ON true`
@@ -389,19 +389,20 @@ func (s *PostgresStore) scanService(row pgx.Row) (Service, error) {
 	var spec, domains, git, secrets, resolved, database, replicas, volumeBackup, drill, pitr, restoredFrom []byte
 	var drillSum DrillSummary
 	var drillStatus string
-	var status, buildStatus string
+	var status, buildStatus, preDeploy string
 	var publicPort *int
 	var publicAllow []string
 	var publicCert, publicKey, endpoint string
 	err := row.Scan(&svc.ID, &svc.Project, &svc.Environment, &svc.Name, &spec, &svc.PinnedNode,
 		&svc.NodeID, &svc.WasPlaced, &svc.CreatedAt, &svc.UpdatedAt, &domains,
-		&svc.Deploy.Number, &status, &svc.Deploy.Message, &svc.Deploy.RollbackOf, &svc.Deploy.Automatic,
+		&svc.Deploy.Number, &status, &svc.Deploy.Message, &svc.Deploy.RollbackOf, &svc.Deploy.Automatic, &preDeploy,
 		&git, &svc.GitTokenSet,
 		&svc.Build.Number, &buildStatus, &svc.Build.Commit, &svc.Build.Message, &svc.Preview,
 		&secrets, &resolved, &database, &svc.Stack, &svc.projectID, &svc.Replicas, &replicas,
 		&publicPort, &publicAllow, &publicCert, &publicKey, &endpoint, &volumeBackup, &drill, &pitr, &restoredFrom,
 		&drillSum.Number, &drillStatus, &drillSum.FinishedAt, &drillSum.Backup, &drillSum.Message, &drillSum.Verified)
 	svc.Deploy.Status = DeployStatus(status)
+	svc.Deploy.PreDeploy = PreDeployStatus(preDeploy)
 	svc.Build.Status = BuildStatus(buildStatus)
 	if err != nil {
 		return Service{}, err
@@ -763,6 +764,9 @@ func (s *PostgresStore) putServiceTx(ctx context.Context, tx pgx.Tx, project, en
 		databaseEqual(existing.Database, svc.Database)
 	if err := checkWorkload(svc).Validate(); err != nil {
 		return svc, change, kindError(ErrInvalid, err)
+	}
+	if spec.PreDeploy != nil && settings.database != nil {
+		return svc, change, kindError(ErrInvalid, errors.New("a database Slipway runs takes no pre-deploy command; set it on the service that uses it"))
 	}
 	if svc.Replicas > 1 {
 		probe := svc

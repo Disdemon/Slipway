@@ -168,6 +168,7 @@ func desiredState(node state.Node, services []state.Service, builds []state.Buil
 		pw := w.Proto()
 		pw.Deploy = uint64(svc.Deploy.Number)
 		pw.DiscardVolumes = svc.Preview
+		pw.PreDeployStep = preDeployStep(svc)
 		doc.Workloads = append(doc.Workloads, pw)
 		// Another replica of a service already routed here serves its
 		// domains too.

@@ -68,6 +68,8 @@ Flags:
 	memory := fs.String("memory", "", "memory limit, such as 256m or 1g")
 	cpus := fs.Float64("cpus", 0, "CPU limit in cores, such as 0.5")
 	health := addHealthFlags(fs)
+	preDeploy := fs.String("pre-deploy", "", "a command to run before each deploy, such as a database migration (see slip pre-deploy -h)")
+	preDeployTime := fs.Duration("pre-deploy-timeout", 0, "how long it may run, up to 1h (default 10m)")
 	detach := fs.Bool("detach", false, "return at once instead of waiting for the deploy")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -117,6 +119,16 @@ Flags:
 		return err
 	}
 	spec.Health = hc
+	seconds, err := preDeployTimeout(*preDeployTime)
+	if err != nil {
+		return err
+	}
+	switch command := strings.TrimSpace(*preDeploy); {
+	case command != "":
+		spec.PreDeploy = &workload.PreDeploy{Command: command, TimeoutSeconds: seconds}
+	case seconds != 0:
+		return errors.New("--pre-deploy-timeout goes with --pre-deploy")
+	}
 	check := spec
 	if *gitRepo != "" {
 		check.Image = "slipway.local/check:b1" // the image will be the build's

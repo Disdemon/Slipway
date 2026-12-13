@@ -13,14 +13,26 @@ const maxDeploysListed = 100
 // services with a replica on a node, after the node reported. changed says
 // the report differs from the node's last: the next replica of a service
 // may then take its turn. See docs/adr/0006-health-gated-deploys-and-rollback.md
-// and docs/adr/0034-replicas.md.
-func (cp *ControlPlane) settleDeploys(ctx context.Context, nodeID string, changed bool) {
+// and docs/adr/0034-replicas.md. It returns an error if a pre-deploy
+// command's end could not be recorded, so the node reports it again.
+func (cp *ControlPlane) settleDeploys(ctx context.Context, nodeID string, changed bool) error {
 	pending, err := cp.store.PendingDeploys(ctx, nodeID)
 	if err != nil {
 		cp.log.Warn("look up pending deploys", "node_id", nodeID, "err", err)
-		return
+		return nil
 	}
+	var unrecorded error
 	for _, svc := range pending {
+		if svc.NeedsPreDeploy() {
+			ran, err := cp.settlePreDeploy(ctx, &svc)
+			if err != nil {
+				cp.log.Warn("record pre-deploy command", "service", svc.Label(), "deploy", svc.Deploy.Number, "err", err)
+				unrecorded = err
+			}
+			if !ran {
+				continue
+			}
+		}
 		if status, message, done := cp.deployOutcome(svc); done {
 			cp.finishDeploy(ctx, svc, status, message)
 			continue
@@ -29,6 +41,7 @@ func (cp *ControlPlane) settleDeploys(ctx context.Context, nodeID string, change
 			cp.releaseReplicas(ctx, nodeID, svc)
 		}
 	}
+	return unrecorded
 }
 
 func (cp *ControlPlane) finishDeploy(ctx context.Context, svc state.Service, status state.DeployStatus, message string) {
