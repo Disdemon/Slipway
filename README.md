@@ -6,6 +6,9 @@ controls you set.
 
 > **Status: pre-alpha.** Nothing here is usable yet. Follow along or help shape it.
 
+**Docs:** [disdemon.github.io/Slipway](https://disdemon.github.io/Slipway/): install, guides, the CLI
+reference and the architecture decisions.
+
 ## What makes it different
 
 - **Agents, not an orchestrator.** Each server runs `slip-agent`, which dials out
@@ -165,6 +168,7 @@ and the other servers reconnect to it. See
 | `catalogue/` | Community template catalogue, and the Coolify importer |
 | `deploy/` | Install scripts and dev environment |
 | `docs/` | Documentation and [architecture decisions](docs/adr/) |
+| `site/` | The website: landing page and docs ([ADR-046](docs/adr/0046-website.md)); `make site` builds it |
 | `test/e2e/` | End-to-end tests |
 
 ## Development

@@ -1,0 +1,110 @@
+# Measures "fresh server to a live app over HTTPS" on a new Hetzner Cloud
+# server, then deletes it. Run it by hand: Actions → Five minutes → Run
+# workflow. Each run rents a server for a few minutes (a few cents).
+# See test/five-minutes/measure.sh and docs/adr/0046-website.md.
+#
+# Once: add a Hetzner Cloud API token (Read & Write) as the repository
+# secret HCLOUD_TOKEN, in a project used only for this.
+name: Five minutes
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Slipway release to install
+        default: latest
+      location:
+        description: Hetzner location
+        default: fsn1
+      server_type:
+        description: Hetzner server type
+        default: cx22
+      image:
+        description: Server image
+        default: ubuntu-24.04
+      budget:
+        description: Fail above this many seconds
+        default: "300"
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
+      NAME: slipway-five-minutes-${{ github.run_id }}
+      API: https://api.hetzner.cloud/v1
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the token
+        run: test -n "$HCLOUD_TOKEN" || { echo "::error::Add the repository secret HCLOUD_TOKEN first."; exit 1; }
+
+      - name: Make a server
+        id: server
+        env:
+          LOCATION: ${{ inputs.location }}
+          SERVER_TYPE: ${{ inputs.server_type }}
+          IMAGE: ${{ inputs.image }}
+        run: |
+          ssh-keygen -q -t ed25519 -N '' -f key
+          hc() { curl -fsS -H "Authorization: Bearer $HCLOUD_TOKEN" -H 'Content-Type: application/json' "$@"; }
+          key_id=$(jq -n --arg n "$NAME" --arg k "$(cat key.pub)" '{name: $n, public_key: $k}' |
+            hc -X POST "$API/ssh_keys" -d @- | jq -r .ssh_key.id)
+          echo "key_id=$key_id" >> "$GITHUB_OUTPUT"
+          body=$(jq -n --arg n "$NAME" --arg t "$SERVER_TYPE" --arg i "$IMAGE" --arg l "$LOCATION" --argjson k "$key_id" \
+            '{name: $n, server_type: $t, image: $i, location: $l, ssh_keys: [$k], labels: {purpose: "slipway-five-minutes"}}')
+          out=$(printf '%s' "$body" | hc -X POST "$API/servers" -d @-)
+          echo "id=$(echo "$out" | jq -r .server.id)" >> "$GITHUB_OUTPUT"
+          echo "ip=$(echo "$out" | jq -r .server.public_net.ipv4.ip)" >> "$GITHUB_OUTPUT"
+
+      - name: Wait for it to boot
+        env:
+          IP: ${{ steps.server.outputs.ip }}
+        run: |
+          for i in $(seq 60); do
+            ssh -i key -o StrictHostKeyChecking=no -o ConnectTimeout=5 "root@$IP" 'cloud-init status --wait >/dev/null; echo ready' && exit 0
+            sleep 5
+          done
+          exit 1
+
+      - name: Measure
+        env:
+          IP: ${{ steps.server.outputs.ip }}
+          VERSION: ${{ inputs.version }}
+          BUDGET: ${{ inputs.budget }}
+          SERVER_TYPE: ${{ inputs.server_type }}
+          LOCATION: ${{ inputs.location }}
+          IMAGE: ${{ inputs.image }}
+        run: |
+          scp -i key -o StrictHostKeyChecking=no test/five-minutes/measure.sh "root@$IP:/root/measure.sh"
+          set +e
+          ssh -i key -o StrictHostKeyChecking=no "root@$IP" \
+            "sh /root/measure.sh --version '$VERSION' --ref '$GITHUB_SHA' --budget '$BUDGET'" | tee out.txt
+          code=${PIPESTATUS[0]}
+          {
+            echo "### Fresh server to a live app over HTTPS"
+            echo
+            echo "Slipway \`$VERSION\` on Hetzner \`$SERVER_TYPE\` in \`$LOCATION\`, image \`$IMAGE\`."
+            echo
+            echo '```'
+            sed -n '/^Stage/,/^Total/p' out.txt
+            echo '```'
+            echo
+            echo '```json'
+            grep '^{' out.txt | tail -1
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$code"
+
+      - name: Delete the server
+        if: always()
+        env:
+          ID: ${{ steps.server.outputs.id }}
+          KEY_ID: ${{ steps.server.outputs.key_id }}
+        run: |
+          hc() { curl -fsS -H "Authorization: Bearer $HCLOUD_TOKEN" "$@"; }
+          if [ -n "$ID" ] && [ "$ID" != null ]; then hc -X DELETE "$API/servers/$ID" >/dev/null; fi
+          if [ -n "$KEY_ID" ] && [ "$KEY_ID" != null ]; then hc -X DELETE "$API/ssh_keys/$KEY_ID" >/dev/null; fi

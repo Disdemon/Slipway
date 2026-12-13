@@ -1,0 +1,63 @@
+---
+title: Install
+description: Install Slipway on a server, make the owner account, sign the CLI in, and add more servers.
+sidebar: { order: 2 }
+---
+## What you need
+
+- A server running **Ubuntu 22.04 or 24.04, or Debian 12**, amd64 or arm64, with a public address. Nothing else needs to be installed.
+- Ports **80 and 443** open to the internet, and **UDP 51820** open between your servers if you add more.
+- Optionally, a DNS name pointing at the server, such as `slip.example.com`.
+
+## Install
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Disdemon/Slipway/main/deploy/install.sh | sudo sh -s -- --domain slip.example.com --email you@example.com
+```
+
+The installer:
+
+1. installs Docker if it is missing;
+2. runs Postgres for slipd in a container;
+3. installs `slipd`, `slip-agent` and `slip`, and runs them under systemd;
+4. joins this server to its own control plane, so it runs apps too;
+5. serves the dashboard at `https://slip.example.com` through the server's edge proxy, with a certificate from Let's Encrypt (`--email` is given to it);
+6. prints a **setup code**.
+
+Without `--domain`, the dashboard is at `https://<server-ip>.sslip.io`, a name that points at the server's address. `--version vX.Y.Z` installs a given release instead of the latest.
+
+## Make the owner account
+
+Open the dashboard and enter the setup code to make the owner account. Or, from the server's shell:
+
+```sh
+sudo slipd admin create --email you@example.com      # asks for a password
+```
+
+## Sign the CLI in
+
+On your computer, with `slip` installed:
+
+```sh
+slip --server https://slip.example.com login
+slip nodes                                          # the server shows as connected
+```
+
+For CI, make an API token in Settings or with `slip tokens create ci`, and pass it as `SLIP_TOKEN`.
+
+## Add servers
+
+```sh
+slip token create                                   # prints a join command
+```
+
+Run the printed command on the new server, as root. It installs Docker and `slip-agent` and joins the server; it shows on the Servers page and in `slip nodes`. Slipway can also make servers for you at Hetzner or DigitalOcean: see [Servers and scaling](/guides/servers-and-scaling/).
+
+## Upgrade
+
+From **Settings → Slipway version**, with `slip upgrade latest`, or with `sudo slipd upgrade` on the server. Running the installer again upgrades too, without the automatic rollback. See [Upgrades](/operations/upgrades/).
+
+## Learn more
+
+- [ADR-015: Install](/adr/0015-install/)
+- [ADR-016: The mesh](/adr/0016-mesh/)

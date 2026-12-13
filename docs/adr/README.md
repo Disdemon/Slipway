@@ -51,6 +51,7 @@ later record supersedes an earlier one instead.
 | [043](0043-project-timeline.md) | The project timeline and chart markers | Accepted |
 | [044](0044-cloud-servers-dns-and-wildcards.md) | Cloud servers, DNS records and wildcard certificates | Accepted |
 | [045](0045-sso-and-passkeys.md) | Single sign-on and passkeys | Accepted |
+| [046](0046-website.md) | The website, the demo recording and the five-minute measurement | Accepted |
 
 ## Template
 

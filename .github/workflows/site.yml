@@ -1,0 +1,60 @@
+# Builds the website (site/: the landing page and the docs, with the ADRs
+# from docs/adr) on every pull request that touches it, and publishes it to
+# GitHub Pages from main. See docs/adr/0046-website.md.
+#
+# Once: Settings → Pages → Build and deployment → Source: GitHub Actions.
+name: Site
+
+on:
+  push:
+    branches: [main]
+    paths: [site/**, docs/adr/**, .github/workflows/site.yml]
+  pull_request:
+    paths: [site/**, docs/adr/**, .github/workflows/site.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: site
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: site/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: site/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: Check internal links
+        run: node scripts/check-links.mjs
+      - if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site/dist
+
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

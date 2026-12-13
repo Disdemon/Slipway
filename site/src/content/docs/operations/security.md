@@ -1,0 +1,71 @@
+---
+title: Security
+description: How Slipway protects secrets, who can do what, how projects are isolated, and which ports a server needs.
+sidebar: { order: 3 }
+---
+
+This page lists what Slipway does for security and where to find each part.
+
+## Secrets at rest
+
+Every secret slipd stores is encrypted in its database: service secrets, git tokens, API keys, the SMTP password, TOTP secrets and more.
+
+- Each project has its own data key, and one more covers cluster-wide settings. Each data key is wrapped by the master key in `/etc/slipway/master.key`.
+- Values are sealed with AES-256-GCM. Passwords, tokens and recovery codes are stored as hashes.
+- A database copy without the master key cannot be read. Anyone with root on the control plane's server still can.
+- The API never returns a secret's value.
+
+Back up the master key, and see how to replace it, in [Control-plane backup](/operations/control-plane-backup/).
+
+Secrets are never copied into another environment or a preview. Set them in each.
+
+## Roles and secrets
+
+| Role | Secrets |
+|---|---|
+| Viewer | Cannot see values. |
+| Developer | Can set secrets, but cannot read them back. |
+| Admin | Can export secrets with `slip eject --with-secrets` and download a database backup, which the other roles cannot. |
+| Owner | As Admin. |
+
+A shell can print a container's environment, secrets included, so opening one needs Developer or above. A Developer can already deploy code that prints its environment, so this keeps secrets out of screenshots and laptops, not out of a hostile Developer's reach.
+
+AI diagnosis redacts secret values before anything leaves the server, and keeps the exact text it sent. MCP agents never read secret values. See [AI diagnosis and agents](/guides/ai/).
+
+## Sign-in
+
+- Two-factor sign-in with an authenticator app, with recovery codes. An Admin can require it for everyone.
+- Single sign-on with Google, GitHub or OpenID Connect, and passkeys. An Admin can require single sign-on. The owner keeps a password.
+- API tokens can be read-only, limited to some projects, and set to expire.
+
+See [Teams and access](/guides/teams-and-access/).
+
+## Audit log
+
+Every change, sign-in, secret reveal and automatic action is recorded, with secret values left out. Entries are hash-chained, so a changed or missing entry shows. See [Activity and audit](/guides/activity-and-audit/).
+
+## Isolation between projects
+
+Servers join a WireGuard mesh, so services reach each other by name, such as `db.shop.internal`, from any server. Each project's environment sees only its own services:
+
+- Slipway's firewall rules allow traffic between an environment's networks on different servers.
+- They drop all other traffic into or out of the tunnel, and between one environment's network and another's on the same server.
+- Containers reach only the agent's DNS port on the server's mesh address.
+
+A database has no public port unless an Admin opens one, optionally with an IP allowlist. See [Databases](/guides/databases/).
+
+## Ports
+
+- **80 and 443** (TCP; 443 also UDP) on every server. The edge proxy owns them, so services cannot publish those ports.
+- **UDP 51820** between servers, for the mesh. The installer opens it in ufw. Open it in your cloud firewall too.
+- **7443** to the control plane, where servers' agents connect.
+- **20000 to 29999** only for a database you open to the internet. Slipway picks the port.
+
+## Learn more
+
+- [ADR-027: Secrets at rest](/adr/0027-secrets-at-rest/)
+- [ADR-031: Teams and roles](/adr/0031-teams-and-roles/)
+- [ADR-028: Audit log](/adr/0028-audit-log/)
+- [ADR-016: Mesh](/adr/0016-mesh/)
+- [ADR-036: Public database access](/adr/0036-public-databases/)
+- [ADR-045: Single sign-on and passkeys](/adr/0045-sso-and-passkeys/)

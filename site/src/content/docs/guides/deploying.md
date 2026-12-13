@@ -1,0 +1,107 @@
+---
+title: Deploying services
+description: Run a service from an image or build it from git, deploy it safely, roll it back, and build on every push.
+sidebar: { order: 1 }
+---
+
+A service is one container (or several replicas of it) that Slipway runs on your servers. You make one with `slip run`, from an image or from a git repository. Every change to it is a **deploy**.
+
+## From an image
+
+```sh
+slip run --name web --image nginx:1.27 -p 8080:80          # publish a port on the server
+slip run --name app --image nginx:1.27 --domain app.localhost   # serve it over HTTPS
+slip ps                                                    # services, where they run, their status
+```
+
+`slip run` creates the service, or replaces it if the name exists in the project. The flags describe the whole service: leaving out `--node` or `--domain` removes an earlier pin or domains. Slipway picks a server for each service. `--node <node-id>` pins it to one.
+
+Useful flags: `--cpus`, `--memory`, `-e KEY=VALUE`, `-v NAME:/path`, `--project`, `--environment`. A command after `--` replaces the image's command. See `slip run -h` or the [CLI reference](/reference/cli/) for all of them.
+
+## From git
+
+```sh
+slip nodes builder <node-id>        # let this server build images from git
+slip run --name site --git https://github.com/you/site --domain site.localhost
+slip deploy site                    # build the head of the branch again and deploy it
+slip deploy --commit <full-sha> site
+slip builds site                    # build history; --log N shows one build's log
+```
+
+A service built from git needs at least one builder. A builder runs BuildKit, capped at `--cpus` and `--memory` for all builds together (half the server by default). `slip nodes builder --off <node-id>` stops it, once no service built from git runs on it. Builders keep the images they build in a private registry, so the service can run on any server. See [Servers and scaling](/guides/servers-and-scaling/).
+
+Flags for git services:
+- `--branch` (default `main`)
+- `--context`: a folder of the repository to build in
+- `--dockerfile`: the Dockerfile's path (default `Dockerfile`)
+- `--builder auto|dockerfile|railpack`
+
+Slipway builds the head of the branch when the service is new or its source changes.
+
+### Zero-config builds
+
+With `--builder auto` (the default), Slipway builds the repository's Dockerfile. When there is none, [Railpack](/adr/0018-zero-config-builds/) detects the language (Node, Python, Go, PHP, Ruby, Java, static sites and more) and builds it. Railpack images listen on `PORT=80`. Set a `PORT` variable if a domain routes to another port. Use `--builder dockerfile` or `--builder railpack` to choose one way.
+
+## Health-gated deploys
+
+The new version takes traffic only after it passes its health check. If it fails, the old version keeps serving and the service rolls back to it.
+
+```sh
+slip run --name app --image you/app:2 --domain app.example.com \
+  --health-path /healthz --health-port 8080 --health-timeout 90s
+```
+
+- `--health-path`: an HTTP path that must answer 2xx or 3xx.
+- `--health-port`: the container port to check. By default it is the domain's port, or the first published port.
+- `--health-timeout`: how long the new version has to pass (default 60s).
+
+Without a path, Slipway checks the domain's port (any answer below 500), or connects to the first published port. With nothing to check, it requires the container to still run after 5 seconds.
+
+`slip run` waits for the outcome. `--detach` returns at once. Running the same spec again retries a failed deploy. A service with host ports or volumes stops the old container first, so it has a short outage. Others start the new container beside the old one.
+
+## Redeploy, history and rollback
+
+```sh
+slip redeploy app          # a deploy again, with fresh containers
+slip deploys app           # deploy history
+slip rollback app          # back to the previous deploy that succeeded
+slip rollback --to 4 app   # or to a specific one
+```
+
+A rollback is a new deploy, health-checked like any other. It restores the spec, not the image bits: an image named by a moving tag such as `:latest` comes back as that tag. Slipway keeps the last 3 deploys' images on each server so rollbacks stay quick.
+
+In the Control Center, a service's page has the same history, build logs, and buttons to redeploy, build and roll back.
+
+## Build on every push
+
+```sh
+slip webhook site
+```
+
+This prints a webhook URL and a secret for the repository. Add them in the repository's webhook settings. A push to the service's branch then builds and deploys.
+
+slipd must be reachable from the git host. Serve the webhook route on its own listener, behind HTTPS:
+
+```sh
+slipd --hooks-addr :8080 --public-url https://slip.example.com
+```
+
+Only the webhook routes are served on `--hooks-addr`, so it can face the internet while the API stays private. The installer sets `--public-url` for you.
+
+## Private repositories and commit statuses
+
+Pass a token on standard input:
+
+```sh
+echo "$GIT_TOKEN" | slip run --name site --git https://github.com/you/private \
+  --domain site.example.com --git-token-stdin
+```
+
+The token reaches private repositories and marks commits with each build's status. To connect a host once instead, see [Git providers](/guides/git-providers/).
+
+## Learn more
+
+- [ADR-006: Health-gated deploys and rollback](/adr/0006-health-gated-deploys-and-rollback/)
+- [ADR-007: Builds from git](/adr/0007-builds-from-git/)
+- [ADR-018: Zero-config builds](/adr/0018-zero-config-builds/)
+- [ADR-017: Registry](/adr/0017-registry/)

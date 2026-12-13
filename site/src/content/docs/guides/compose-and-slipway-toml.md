@@ -1,0 +1,104 @@
+---
+title: Compose and slipway.toml
+description: Deploy a Docker Compose file or a slipway.toml as a stack, and export or eject an environment.
+sidebar: { order: 3 }
+---
+
+You can describe a set of services in a file and let Slipway apply it. Two formats work: Docker Compose, and Slipway's own `slipway.toml`.
+
+## Docker Compose
+
+```sh
+slip compose up -f compose.yaml                                  # a file on your computer
+slip compose up --git https://github.com/you/app                 # a file in a repository
+slip compose up --git https://github.com/you/app --branch main --path deploy/compose.yaml
+```
+
+Add `--project`, `--environment` and `--name` to say where the stack goes and what it is called. In the dashboard, use **Create → Compose file**.
+
+Each Compose service becomes a Slipway service, so deploys, rollbacks, logs, domains and previews work on it as on any other. The stack is the file plus the services it made.
+
+From a repository, with `--git`:
+- the default file is `compose.yaml`, `compose.yml`, `docker-compose.yaml` or `docker-compose.yml` at the root;
+- `build:` services build from the same repository. A pasted file (`-f`) cannot build, so those services are left out;
+- `${VARIABLES}` come from the `.env` file beside it, and `env_file:` files are read from the repository;
+- a push to the branch applies the file again.
+
+Domains come from the `slipway.domains` and `slipway.port` labels, or from Traefik `Host(...)` rules.
+
+### What converts
+
+A `postgres`, `mysql`, `mariadb`, `mongo` or `redis` service with a password becomes a database that Slipway runs and backs up. Its passwords become its secrets.
+
+Whatever Slipway cannot run is left out with a warning on the stack. Examples are bind mounts, `build.args`, `healthcheck`, `networks` and top-level `secrets` and `configs`. Names Slipway does not allow, such as `worker_jobs`, are changed (`worker-jobs`) with a warning. Only a file that does not parse, or has no service Slipway can run, is refused.
+
+### The file wins, but never deletes
+
+Applying a file makes or changes each service to match it. What the file does not say stays as it was. A service the file no longer has keeps running, marked as removed from the file, until you remove it with `slip rm`. Removing a stack keeps its services. A stack never takes over a service it did not make.
+
+```sh
+slip compose                 # list stacks
+slip compose show web        # a stack's file, warnings and removed services
+slip compose apply web       # apply it again
+slip compose rm web          # forget the stack; its services keep running
+```
+
+## slipway.toml
+
+A `slipway.toml` describes a project in Slipway's own terms: services from a folder, a repository or an image, databases with backups, domains, health checks, and secrets by name.
+
+```toml
+project = "shop"
+
+[services.web]
+build = "."                         # this folder, uploaded by slip up
+domains = ["shop.example.com"]
+env = { DATABASE_URL = "${{db.DATABASE_URL}}" }
+secrets = ["STRIPE_KEY"]            # set with slip env set --secret
+memory = "512M"
+health = { path = "/healthz", timeout = "90s" }
+
+[databases.db]
+engine = "postgres"
+version = "17"
+backup = "daily"                    # hourly, daily or weekly
+keep = 14
+```
+
+An unknown key is an error with its line number, so a typo cannot silently change production. Secrets are named, never valued. A named secret that is not set is a warning that prints the command to set it.
+
+```sh
+slip validate                # check ./slipway.toml without applying it
+slip up                      # apply it; folders it builds are uploaded
+slip up -f other.toml --project shop --environment staging
+slip up --prune              # also remove services the file no longer has
+```
+
+`slip up` makes the project if it does not exist. A service with `build = "folder"` is built from that folder. `.git` and what `.slipwayignore` (or else `.gitignore`) names are left out. An unchanged folder is not built again.
+
+`--prune` removes the services the file dropped, and their data. It asks first. `--yes` skips the question.
+
+### Apply on push
+
+Keep the file in a repository and apply it on every push to its branch:
+
+```sh
+slip compose up --git https://github.com/you/shop --path slipway.toml
+```
+
+The repository is then the source of truth. Changes made in the dashboard are not written back to git.
+
+## Export and eject
+
+```sh
+slip export --project shop -o slipway.toml   # an environment as a slipway.toml, to commit
+slip eject --project shop                    # a folder that runs it without Slipway
+slip eject --project shop --with-secrets -o ./shop-out --force
+```
+
+`slip eject` writes a `docker-compose.yml`, a `Caddyfile`, a `.env` and backup scripts. Secrets' values are left blank unless you pass `--with-secrets`. Uploaded sources, Railpack builds, private repositories and health checks cannot be carried over. They are listed as notes. The dashboard's **Export or eject** shows and downloads both.
+
+## Learn more
+
+- [ADR-019: Compose](/adr/0019-compose/)
+- [ADR-020: slipway.toml](/adr/0020-slipway-toml/)
