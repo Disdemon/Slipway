@@ -501,7 +501,8 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
     const rebuilds = !!s.git && [...changed].some((k) => scopeOf(s, k) !== 'runtime' || (build[k] ?? 'runtime') !== 'runtime')
     return { change, count: changed.size, problem, rebuilds }
   }, [rows, s])
-  const rolledBack = !!s.git && !!s.deploy.rollback_of
+  // Slipway's own rollback of a failed deploy does not hold builds back.
+  const rolledBack = !!s.git && !!s.deploy.rollback_of && !s.deploy.automatic
   // Names marked for the build that this environment gives no value, as in
   // a copy, which gets no secrets.
   const unset = Object.keys(s.build_vars ?? {}).filter((k) => !rows.some((r) => !r.removed && r.key.trim() === k)).sort()

@@ -69,10 +69,17 @@ reference), Slipway builds again and deploys the result. It builds the
 commit of the build under way, which was about to be deployed, or else of
 the image the service runs: a variable must not deploy a newer commit that
 failed, was canceled or was rolled back from. With no build under way, while
-the latest deploy is a rollback it builds nothing and says so, in the answer to the change and the
-service's history. A change that also alters the containers' variables
+the latest deploy is a rollback someone made it builds nothing and says so,
+in the answer to the change and the service's history. Slipway's own
+rollback of a failed deploy does not count: the fix for what failed is often
+a variable, and the image it restored is the one that gets built. A change that also alters the containers' variables
 deploys at once with the current image, as before, and then builds. A
 rollback itself queues no build.
+
+**Pre-deploy commands (ADR-048).** A rebuilt image is a new rollout, so the
+command runs before it takes traffic. It gets what the containers get, never
+a build-only value. A variable that builds and containers both get deploys
+twice, at once and after the build, and so runs the command twice.
 
 **Copies.** Environments and previews copy the scopes. Secrets are not
 copied (ADR-010), so a copy's build log says which names are marked for the

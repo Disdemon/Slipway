@@ -338,3 +338,77 @@ func TestCopiesOfUploadedSourceBuildIt(t *testing.T) {
 		t.Fatalf("copy: build %+v, uploads %v, services %+v", cp.Build, cp.Uploads, cp.Services)
 	}
 }
+
+// A build a variable change starts is a new rollout like any other, so the
+// pre-deploy command runs before it takes traffic.
+func TestVariableRebuildsRunThePreDeployCommand(t *testing.T) {
+	s := openStore(t)
+	enroll(t, s, "n1", t0)
+	if _, _, err := s.SetBuilder(ctx, "n1", &BuilderSettings{}); err != nil {
+		t.Fatal(err)
+	}
+	web, err := putGit(t, s, workload.Spec{Name: "web", Env: map[string]string{"API_URL": "https://one"}},
+		GitSource{Repository: "https://github.com/acme/web"}, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Set before the first build, when there is no image to deploy, the
+	// command is still saved.
+	migrate := &workload.PreDeploy{Command: "migrate"}
+	if _, _, err := s.SetPreDeploy(ctx, "default", "", "web", migrate, t0); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.GetService(ctx, "default", "", "web"); err != nil || got.Spec.PreDeploy == nil {
+		t.Fatalf("command not saved before the first build: %+v %v", got.Spec, err)
+	}
+	if _, _, err := s.QueueBuild(ctx, web.ID, BuildRequest{Commit: sha1, Trigger: TriggerChange}, t0); err != nil {
+		t.Fatal(err)
+	}
+	finishBuild(t, s, 1)
+	if _, _, err := s.SetEnv(ctx, "default", "", "web", EnvChange{Scopes: map[string]BuildScope{
+		"API_URL": ScopeBuildOnly}}, t0); err != nil {
+		t.Fatal(err)
+	}
+	finishBuild(t, s, 2)
+
+	change := setAPI(t, s, "https://two")
+	if len(change.Rebuilt) != 1 {
+		t.Fatalf("built %+v", change.Rebuilt)
+	}
+	out, err := s.UpdateBuild(ctx, "n1", "default-web", 3, BuildUpdate{Status: BuildSucceeded, Variables: true}, t0)
+	if err != nil || !out.Deployed {
+		t.Fatalf("%+v %v", out, err)
+	}
+	after, err := s.GetService(ctx, "default", "", "web")
+	if err != nil || !after.NeedsPreDeploy() || after.Deploy.Status != DeployPending {
+		t.Fatalf("the rebuilt image's deploy runs no command: %+v %v", after.Deploy, err)
+	}
+	if _, ok := after.Workload().Env["API_URL"]; ok {
+		t.Fatal("the command's container would get a build-only variable")
+	}
+}
+
+// Slipway's own rollback of a failed deploy, such as one whose pre-deploy
+// command failed, must not stop the fix from building: the image it runs is
+// the good one, and its commit is what gets built.
+func TestVariablesStillBuildAfterAFailedDeploy(t *testing.T) {
+	s := openStore(t)
+	svc := deployedWithDB(t, s)
+	if _, _, err := s.SetEnv(ctx, "default", "", "web", EnvChange{Scopes: map[string]BuildScope{"API_URL": ScopeBuild}}, t0); err != nil {
+		t.Fatal(err)
+	}
+	finishBuild(t, s, 2)
+	n := push(t, s, svc.ID, sha2)
+	out, err := s.UpdateBuild(ctx, "n1", "default-web", n, BuildUpdate{Status: BuildSucceeded, Variables: true}, t0)
+	if err != nil || !out.Deployed {
+		t.Fatalf("%+v %v", out, err)
+	}
+	failed, err := s.FinishDeploy(ctx, svc.ID, out.Build.Deploy, DeployFailed, "pre-deploy failed", t0)
+	if err != nil || failed.RolledBackTo == 0 {
+		t.Fatalf("no automatic rollback: %+v %v", failed, err)
+	}
+	change := setAPI(t, s, "https://fixed")
+	if len(change.Rebuilt) != 1 || change.Rebuilt[0].Build.Commit != sha1 || len(change.NotRebuilt) != 0 {
+		t.Fatalf("after a failed deploy: built %+v, not built %+v", change.Rebuilt, change.NotRebuilt)
+	}
+}

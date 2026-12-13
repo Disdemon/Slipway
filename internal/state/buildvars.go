@@ -176,7 +176,7 @@ func rebuildTarget(ctx context.Context, tx pgx.Tx, svc Service) (commit, reason 
 	switch {
 	case err != nil:
 		return "", "", err
-	case svc.Deploy.RollbackOf != 0:
+	case svc.Deploy.RollbackOf != 0 && !svc.Deploy.Automatic:
 		return running, "its latest deploy is a rollback", nil
 	case running != "":
 		return running, "", nil
