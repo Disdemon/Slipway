@@ -211,6 +211,8 @@ type BuildJob struct {
 	Image    string
 	// Private is true when the service has a git token.
 	Private bool
+	// Variables is true when the build has variables to fetch.
+	Variables bool
 }
 
 // BuildUpdate is what a node reported about a build.
@@ -367,67 +369,77 @@ func (s *PostgresStore) QueueBuild(ctx context.Context, serviceID string, req Bu
 		if err != nil {
 			return err
 		}
-		if svc.Git == nil {
-			return kindError(ErrInvalid, fmt.Errorf("%s/%s is not built from git", svc.Project, svc.Name))
-		}
-		if svc.NodeID == "" {
-			return kindError(ErrInvalid, fmt.Errorf("%s/%s is not placed on a server yet", svc.Project, svc.Name))
-		}
-		builder, err := chooseBuilder(ctx, tx, svc.NodeID)
-		if err != nil {
+		if b, change.Nodes, err = s.queueBuildTx(ctx, tx, svc, req, now); err != nil {
 			return err
-		}
-		var number int
-		if err := tx.QueryRow(ctx, "SELECT coalesce(max(number), 0) + 1 FROM builds WHERE service_id = $1", svc.ID).Scan(&number); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx,
-			`UPDATE builds SET status = 'canceled', message = $2, finished_at = $3
-			 WHERE service_id = $1 AND status IN ('queued', 'running')`,
-			svc.ID, fmt.Sprintf("superseded by build #%d", number), now); err != nil {
-			return err
-		}
-		source, err := json.Marshal(svc.Git)
-		if err != nil {
-			return err
-		}
-		title := req.Title
-		if i := strings.IndexByte(title, '\n'); i >= 0 {
-			title = title[:i]
-		}
-		if r := []rune(title); len(r) > 200 {
-			title = string(r[:200]) + "…"
-		}
-		b = Build{
-			BuildSummary: BuildSummary{Number: number, Status: BuildQueued, Commit: req.Commit},
-			Source:       *svc.Git,
-			Trigger:      req.Trigger,
-			Title:        strings.TrimSpace(title),
-			Image:        workload.BuiltImage(svc.WorkloadName(), number, req.Commit),
-			CreatedAt:    now,
-		}
-		if _, err := tx.Exec(ctx,
-			`INSERT INTO builds (service_id, number, source, commit, branch, trigger, title, image, status, created_at, node_id)
-			 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'queued', $9, $10)`,
-			svc.ID, number, source, b.Commit, svc.Git.Branch, b.Trigger, b.Title, b.Image, now, builder); err != nil {
-			return err
-		}
-		// The builder gets the build; a build it replaced may be on another.
-		rows, err := tx.Query(ctx,
-			`SELECT DISTINCT node_id FROM builds WHERE service_id = $1 AND node_id IS NOT NULL AND finished_at = $2`, svc.ID, now)
-		if err != nil {
-			return err
-		}
-		change.Nodes, err = pgx.CollectRows(rows, pgx.RowTo[string])
-		if err != nil {
-			return err
-		}
-		if !slices.Contains(change.Nodes, builder) {
-			change.Nodes = append(change.Nodes, builder)
 		}
 		return bumpNodes(ctx, tx, change.Nodes)
 	})
 	return b, change, err
+}
+
+// queueBuildTx queues a build of svc, canceling any under way, and returns
+// it with the builders to tell, whose generations the caller raises.
+func (s *PostgresStore) queueBuildTx(ctx context.Context, tx pgx.Tx, svc Service, req BuildRequest, now time.Time) (Build, []string, error) {
+	var b Build
+	if svc.Git == nil {
+		return b, nil, kindError(ErrInvalid, fmt.Errorf("%s/%s is not built from git", svc.Project, svc.Name))
+	}
+	if svc.NodeID == "" {
+		return b, nil, kindError(ErrInvalid, fmt.Errorf("%s/%s is not placed on a server yet", svc.Project, svc.Name))
+	}
+	builder, err := chooseBuilder(ctx, tx, svc.NodeID)
+	if err != nil {
+		return b, nil, err
+	}
+	var number int
+	if err := tx.QueryRow(ctx, "SELECT coalesce(max(number), 0) + 1 FROM builds WHERE service_id = $1", svc.ID).Scan(&number); err != nil {
+		return b, nil, err
+	}
+	if _, err := tx.Exec(ctx,
+		`UPDATE builds SET status = 'canceled', message = $2, finished_at = $3
+		 WHERE service_id = $1 AND status IN ('queued', 'running')`,
+		svc.ID, fmt.Sprintf("superseded by build #%d", number), now); err != nil {
+		return b, nil, err
+	}
+	source, err := json.Marshal(svc.Git)
+	if err != nil {
+		return b, nil, err
+	}
+	title := req.Title
+	if i := strings.IndexByte(title, '\n'); i >= 0 {
+		title = title[:i]
+	}
+	if r := []rune(title); len(r) > 200 {
+		title = string(r[:200]) + "…"
+	}
+	b = Build{
+		BuildSummary: BuildSummary{Number: number, Status: BuildQueued, Commit: req.Commit},
+		Source:       *svc.Git,
+		Trigger:      req.Trigger,
+		Title:        strings.TrimSpace(title),
+		Image:        workload.BuiltImage(svc.WorkloadName(), number, req.Commit),
+		CreatedAt:    now,
+	}
+	if _, err := tx.Exec(ctx,
+		`INSERT INTO builds (service_id, number, source, commit, branch, trigger, title, image, status, created_at, node_id, variables)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'queued', $9, $10, $11)`,
+		svc.ID, number, source, b.Commit, svc.Git.Branch, b.Trigger, b.Title, b.Image, now, builder, len(svc.BuildVars) > 0); err != nil {
+		return b, nil, err
+	}
+	// The builder gets the build; a build it replaced may be on another.
+	rows, err := tx.Query(ctx,
+		`SELECT DISTINCT node_id FROM builds WHERE service_id = $1 AND node_id IS NOT NULL AND finished_at = $2`, svc.ID, now)
+	if err != nil {
+		return b, nil, err
+	}
+	nodes, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return b, nil, err
+	}
+	if !slices.Contains(nodes, builder) {
+		nodes = append(nodes, builder)
+	}
+	return b, nodes, nil
 }
 
 // ListBuilds implements Store.
@@ -492,7 +504,7 @@ func chooseBuilder(ctx context.Context, tx pgx.Tx, serviceNode string) (string, 
 // ActiveBuilds implements Store.
 func (s *PostgresStore) ActiveBuilds(ctx context.Context, nodeID string) ([]BuildJob, error) {
 	rows, err := s.pool.Query(ctx,
-		`SELECT s.workload, b.number, b.source, b.commit, b.image, s.git_token IS NOT NULL OR `+appCovers+` OR `+connectionCovers+`
+		`SELECT s.workload, b.number, b.source, b.commit, b.image, s.git_token IS NOT NULL OR `+appCovers+` OR `+connectionCovers+`, b.variables
 		 FROM builds b JOIN services s ON s.id = b.service_id
 		 WHERE b.node_id = $1 AND b.status IN ('queued', 'running')
 		 ORDER BY b.created_at, b.service_id, b.number`, nodeID)
@@ -502,7 +514,7 @@ func (s *PostgresStore) ActiveBuilds(ctx context.Context, nodeID string) ([]Buil
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (BuildJob, error) {
 		var j BuildJob
 		var source []byte
-		if err := row.Scan(&j.Workload, &j.Number, &source, &j.Commit, &j.Image, &j.Private); err != nil {
+		if err := row.Scan(&j.Workload, &j.Number, &source, &j.Commit, &j.Image, &j.Private, &j.Variables); err != nil {
 			return j, err
 		}
 		return j, json.Unmarshal(source, &j.Source)
@@ -632,7 +644,7 @@ func (s *PostgresStore) deployBuild(ctx context.Context, tx pgx.Tx, svc Service,
 	spec := svc.Spec
 	spec.Image = b.Image
 	deployed, change, err := s.putServiceTx(ctx, sp, svc.Project, svc.Environment, spec, settingsOf(svc), now,
-		deployMeta{force: true, message: fmt.Sprintf("build #%d", b.Number)})
+		deployMeta{force: true, message: fmt.Sprintf("build #%d", b.Number), fromBuild: true})
 	if err != nil {
 		_ = sp.Rollback(ctx)
 		if errors.Is(err, ErrInvalid) {

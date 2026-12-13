@@ -40,6 +40,12 @@ type composeFile struct {
 	Name     string                       `yaml:"name"`
 	Services map[string]*composeService   `yaml:"services"`
 	Volumes  map[string]map[string]string `yaml:"volumes,omitempty"`
+	Secrets  map[string]composeSecret     `yaml:"secrets,omitempty"`
+}
+
+// composeSecret is a secret Compose takes from a variable.
+type composeSecret struct {
+	Environment string `yaml:"environment"`
 }
 
 type composeService struct {
@@ -56,8 +62,15 @@ type composeService struct {
 }
 
 type composeBuild struct {
-	Context    string `yaml:"context"`
-	Dockerfile string `yaml:"dockerfile,omitempty"`
+	Context    string             `yaml:"context"`
+	Dockerfile string             `yaml:"dockerfile,omitempty"`
+	Args       map[string]string  `yaml:"args,omitempty"`
+	Secrets    []composeSecretRef `yaml:"secrets,omitempty"`
+}
+
+type composeSecretRef struct {
+	Source string `yaml:"source"`
+	Target string `yaml:"target"`
 }
 
 type composeNetwork struct {
@@ -107,6 +120,13 @@ func Eject(in Input) (Output, error) {
 		files["Caddyfile"] = caddyfile
 	}
 
+	for name, variable := range e.secretEnv {
+		if cf.Secrets == nil {
+			cf.Secrets = map[string]composeSecret{}
+		}
+		cf.Secrets[name] = composeSecret{Environment: variable}
+	}
+
 	var node yaml.Node
 	if err := node.Encode(cf); err != nil {
 		return Output{}, err
@@ -135,7 +155,9 @@ type ejector struct {
 	in      Input
 	byName  map[string]state.Service
 	secrets map[string]string // .env name -> value
-	notes   []string
+	// secretEnv are the build secrets, by the variable each comes from.
+	secretEnv map[string]string
+	notes     []string
 }
 
 func (e *ejector) note(format string, args ...any) {
@@ -181,6 +203,9 @@ func (e *ejector) service(s state.Service) (*composeService, string) {
 		out.Command = append(out.Command, escapeDollars(c))
 	}
 	out.Environment = e.environment(s)
+	if out.Build != nil {
+		e.buildVars(s, out.Build)
+	}
 	for _, p := range s.Spec.Ports {
 		v := fmt.Sprintf("%d:%d", p.HostPort, p.ContainerPort)
 		if p.HostIP != "" {
@@ -225,10 +250,14 @@ func (e *ejector) environment(s state.Service) map[string]string {
 		env[k] = escapeDollars(v)
 	}
 	for k, v := range s.Spec.Env {
-		env[k] = e.resolve(s.Name, v, map[string]bool{})
+		if s.BuildVars[k] != state.ScopeBuildOnly {
+			env[k] = e.resolve(s.Name, v, map[string]bool{})
+		}
 	}
 	for _, k := range s.SecretKeys {
-		env[k] = e.secretRef(s, k)
+		if s.BuildVars[k] != state.ScopeBuildOnly {
+			env[k] = e.secretRef(s, k)
+		}
 	}
 	if s.Database != nil {
 		for _, k := range s.Database.Secrets() {
@@ -239,6 +268,30 @@ func (e *ejector) environment(s state.Service) map[string]string {
 		return nil
 	}
 	return env
+}
+
+// buildVars gives a build its variables: plain ones as arguments, secrets
+// as build secrets from .env.
+func (e *ejector) buildVars(s state.Service, build *composeBuild) {
+	for _, k := range slices.Sorted(maps.Keys(s.BuildVars)) {
+		switch {
+		case isSecret(s, k):
+			name := strings.TrimSuffix(strings.TrimPrefix(e.secretRef(s, k), "${"), "}")
+			if e.secretEnv == nil {
+				e.secretEnv = map[string]string{}
+			}
+			e.secretEnv[name] = name
+			build.Secrets = append(build.Secrets, composeSecretRef{Source: name, Target: k})
+		case hasVar(s.Spec.Env, k):
+			if build.Args == nil {
+				build.Args = map[string]string{}
+			}
+			build.Args[k] = e.resolve(s.Name, s.Spec.Env[k], map[string]bool{})
+			if interpolationRe.MatchString(build.Args[k]) {
+				e.note("%s: the build argument %s holds a secret, which the image's history keeps; Slipway mounted it as a secret instead", s.Name, k)
+			}
+		}
+	}
 }
 
 func (e *ejector) builtins(s state.Service) map[string]string {
@@ -253,6 +306,9 @@ func (e *ejector) builtins(s state.Service) map[string]string {
 	}
 	return vars
 }
+
+// interpolationRe finds a variable Compose fills in from .env.
+var interpolationRe = regexp.MustCompile(`(^|[^$])\$\{`)
 
 var referenceRe = regexp.MustCompile(`\$\{\{\s*([a-z0-9](?:[a-z0-9-]*[a-z0-9])?)\.([A-Za-z_][A-Za-z0-9_]*)\s*\}\}`)
 

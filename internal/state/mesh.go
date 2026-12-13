@@ -342,14 +342,8 @@ func (s *PostgresStore) RefreshResolved(ctx context.Context, reason string, now 
 				if svc.Resolved == nil || maps.Equal(svc.Resolved, all[svc.Name]) {
 					continue
 				}
-				nodes, err := s.redeployResolved(ctx, tx, svc, all[svc.Name], reason, now)
-				if err != nil {
+				if err := s.redeployResolved(ctx, tx, svc, all[svc.Name], reason, now, &change); err != nil {
 					return err
-				}
-				for _, n := range nodes {
-					if !slices.Contains(change.Nodes, n) {
-						change.Nodes = append(change.Nodes, n)
-					}
 				}
 			}
 		}

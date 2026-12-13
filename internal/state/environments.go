@@ -46,6 +46,9 @@ type EnvChange struct {
 	// Secrets sets the secrets named, or removes those whose value is nil.
 	// Secrets not named are kept.
 	Secrets map[string]*string
+	// Scopes sets which variables named the builds get; ScopeRuntime
+	// takes one out. Scopes not named are kept.
+	Scopes map[string]BuildScope
 }
 
 var (
@@ -192,7 +195,7 @@ func (s *PostgresStore) CreateEnvironment(ctx context.Context, project, name, fr
 			for k, v := range spec.Env {
 				spec.Env[k] = rewriteNames(v, names)
 			}
-			settings := serviceSettings{database: b.Database.Copied()}
+			settings := serviceSettings{database: b.Database.Copied(), buildVars: maps.Clone(b.BuildVars)}
 			// Uploaded source is not fetched again: the copy runs the
 			// image it was built into.
 			build := b.Git != nil && !b.Git.Uploaded()
@@ -320,7 +323,7 @@ func (s *PostgresStore) copyServices(ctx context.Context, tx pgx.Tx, project, en
 		}
 		items[i].settings.secrets = secrets
 		planned[i] = Service{Project: project, Environment: env, Name: it.spec.Name, Spec: it.spec,
-			Domains: it.settings.domains, Git: it.settings.git, Secrets: secrets}
+			Domains: it.settings.domains, Git: it.settings.git, Secrets: secrets, BuildVars: it.settings.buildVars}
 	}
 	resolved, notes, err := resolveVariables(scopeLabel(project, env), planned, false)
 	if err != nil {
@@ -329,6 +332,16 @@ func (s *PostgresStore) copyServices(ctx context.Context, tx pgx.Tx, project, en
 	out.notes = notes
 	var nodes []string
 	for _, it := range items {
+		// What the copy's builds got before, to tell whether a refresh at
+		// the same commit must still build.
+		var before Service
+		if it.build && commit != "" {
+			var err error
+			before, err = s.getService(ctx, tx, project, env, it.spec.Name, false)
+			if err != nil && !errors.Is(err, ErrNotFound) {
+				return out, err
+			}
+		}
 		svc, change, err := s.putServiceTx(ctx, tx, project, env, it.spec, it.settings, now,
 			deployMeta{message: message, resolved: resolved[it.spec.Name]})
 		if err != nil {
@@ -345,7 +358,7 @@ func (s *PostgresStore) copyServices(ctx context.Context, tx pgx.Tx, project, en
 			if err := s.setGitSecrets(ctx, tx, &svc, nil); err != nil {
 				return out, err
 			}
-			if commit == "" || svc.Build.Commit != commit {
+			if commit == "" || svc.Build.Commit != commit || buildInputsChanged(before, nil, svc, nil) {
 				out.build = append(out.build, svc)
 			}
 		}

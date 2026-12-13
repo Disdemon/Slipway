@@ -502,6 +502,10 @@ func (cp *ControlPlane) removeNode(ctx context.Context, id string, keep bool) er
 // notify tells the nodes a store change affected to fetch their new desired
 // state.
 func (cp *ControlPlane) notify(change state.Change) {
+	// Services built again because their build variables changed.
+	for _, svc := range change.Rebuilt {
+		cp.buildQueued(svc, svc.Build.Number, svc.Build.Commit, state.TriggerChange)
+	}
 	ids := slices.Clone(change.Nodes)
 	if len(ids) > 0 {
 		// The store raised the generation of the nodes that run replicas of

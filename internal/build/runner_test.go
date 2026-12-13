@@ -412,9 +412,9 @@ func TestBuildFailureUsesBuildKitsError(t *testing.T) {
 func TestPrivateRepositoryGetsItsToken(t *testing.T) {
 	h := newHarness(t)
 	var asked []string
-	h.runner.Secrets = func(_ context.Context, workload string, number uint64) (string, error) {
+	h.runner.Secrets = func(_ context.Context, workload string, number uint64) (*agentv1.GetBuildSecretsResponse, error) {
 		asked = append(asked, fmt.Sprintf("%s#%d", workload, number))
-		return "ghp_secret", nil
+		return &agentv1.GetBuildSecretsResponse{GitToken: "ghp_secret"}, nil
 	}
 	j := job(1)
 	j.Private = true
@@ -555,7 +555,7 @@ func autoJob(number uint64) *agentv1.Build {
 func TestBuildWithoutADockerfileUsesRailpack(t *testing.T) {
 	h := newHarness(t)
 	h.runner.Arch = "amd64"
-	h.runner.Secrets = func(context.Context, string, uint64) (string, error) { return "tok", nil }
+	h.runner.Secrets = tokenOnly
 	h.docker.prepared = "railpack"
 	h.docker.plan = `{"steps":[{"name":"install"}],"deploy":{"startCommand":"node server.js","variables":{"NODE_ENV":"production"}}}`
 	h.set(&agentv1.DesiredState{Builder: &agentv1.BuilderSettings{}, Builds: []*agentv1.Build{autoJob(1)}})
@@ -577,7 +577,7 @@ func TestBuildWithoutADockerfileUsesRailpack(t *testing.T) {
 	want := []string{
 		"buildctl build --progress=plain --frontend=dockerfile.v0 --local context=" + work + "/prepare --local dockerfile=" + work + "/prepare " +
 			"--opt context:src=https://github.com/acme/web.git#0123456789abcdef0123456789abcdef01234567:site " +
-			"--opt build-arg:BUILDER= --opt build-arg:DOCKERFILE=Dockerfile --output type=local,dest=" + work + "/out " +
+			"--opt build-arg:SLIPWAY_BUILDER= --opt build-arg:SLIPWAY_DOCKERFILE=Dockerfile --output type=local,dest=" + work + "/out " +
 			"--secret id=GIT_AUTH_TOKEN.github.com,env=" + tokenEnv,
 		"buildctl build --progress=plain --frontend=gateway.v0 --opt source=" + RailpackFrontend +
 			" --local context=" + work + "/out/src --local dockerfile=" + work + "/out/plan" +
@@ -607,7 +607,7 @@ func TestBuildWithoutADockerfileUsesRailpack(t *testing.T) {
 func TestBuildWithADockerfileStillUsesIt(t *testing.T) {
 	h := newHarness(t)
 	h.runner.Arch = "arm64"
-	h.runner.Secrets = func(context.Context, string, uint64) (string, error) { return "tok", nil }
+	h.runner.Secrets = tokenOnly
 	h.set(&agentv1.DesiredState{Builder: &agentv1.BuilderSettings{}, Builds: []*agentv1.Build{autoJob(1)}})
 	h.runner.Pass(context.Background())
 	if st := h.status(t, 1); st.GetState() != agentv1.BuildState_BUILD_STATE_SUCCEEDED || strings.Contains(st.GetLogTail(), "Railpack") {
@@ -668,7 +668,7 @@ func TestWithPort(t *testing.T) {
 }
 
 func TestPrepareDockerfilePinsRailpack(t *testing.T) {
-	df, err := prepareDockerfile("amd64")
+	df, err := prepareDockerfile("amd64", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -682,7 +682,7 @@ func TestPrepareDockerfilePinsRailpack(t *testing.T) {
 			t.Errorf("Dockerfile lacks %q:\n%s", want, df)
 		}
 	}
-	if _, err := prepareDockerfile("riscv64"); err == nil {
+	if _, err := prepareDockerfile("riscv64", nil); err == nil {
 		t.Fatal("riscv64 has no Railpack build")
 	}
 }

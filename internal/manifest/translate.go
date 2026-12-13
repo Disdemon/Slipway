@@ -25,6 +25,7 @@ func Translate(f *File, src compose.Source, uploads map[string]string) ([]compos
 			Spec: workload.Spec{Name: name, Image: s.Image, Command: slices.Clone(s.Command), Env: maps.Clone(s.Env),
 				CPUMillis: cpuMillis(s.CPUs)}}
 		p.Spec.MemoryBytes, _ = ParseMemory(s.Memory)
+		p.BuildVars = buildVars(s)
 		p.Domains, _ = domains(s.Domains, s.Proxied)
 		ps, _ := ports(s.Ports)
 		for _, port := range ps {
@@ -71,6 +72,22 @@ func Translate(f *File, src compose.Source, uploads map[string]string) ([]compos
 	}
 	slices.SortFunc(plans, func(a, b compose.Plan) int { return strings.Compare(a.Name, b.Name) })
 	return plans, warnings
+}
+
+// buildVars are the service's build variables, or nil when the file says
+// nothing of them, which keeps what the service has.
+func buildVars(s Service) map[string]state.BuildScope {
+	if s.BuildEnv == nil && s.BuildOnly == nil {
+		return nil
+	}
+	vars := map[string]state.BuildScope{}
+	for _, name := range s.BuildEnv {
+		vars[name] = state.ScopeBuild
+	}
+	for _, name := range s.BuildOnly {
+		vars[name] = state.ScopeBuildOnly
+	}
+	return vars
 }
 
 func cpuMillis(cpus float64) int64 { return int64(math.Round(cpus * 1000)) }

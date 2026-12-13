@@ -617,6 +617,9 @@ message Build {
   // language with Railpack, and empty uses the Dockerfile if the repository
   // has one, Railpack if not.
   string builder = 9;
+  // True when the build has variables; the agent fetches them with
+  // GetBuildSecrets.
+  bool variables = 10;
 }
 
 // Route sends HTTPS traffic for one domain to a workload on the node.
@@ -842,6 +845,24 @@ message GetBuildSecretsRequest {
 message GetBuildSecretsResponse {
   // Token for the repository; empty for a public one.
   string git_token = 1;
+  // The variables the build gets, sorted by name. See
+  // docs/adr/0048-build-variables.md.
+  repeated BuildVariable variables = 2;
+  // Change when any variable, or a secret one, does; empty without them.
+  // They reveal nothing about the values and go into the build's cache key.
+  string variables_key = 3;
+  string secrets_key = 4;
+  // Names marked for the build that have no value.
+  repeated string missing = 5;
+}
+
+// One variable a build gets.
+message BuildVariable {
+  string name = 1;
+  string value = 2;
+  // True for a secret, or a variable that refers to one: the build gets it
+  // as a secret mount, and the agent masks it in the build log.
+  bool secret = 3;
 }
 
 message GetBuildSourceRequest {

@@ -38,6 +38,9 @@ type ServiceOptions struct {
 	// Git, if set, builds the service from a repository; its spec then has
 	// no image. See docs/adr/0007-builds-from-git.md.
 	Git *GitSource
+	// BuildVars, if not nil, replaces which variables the builds get; nil
+	// keeps what the service has.
+	BuildVars map[string]BuildScope
 	// GitToken, if not nil, replaces the service's git token; "" removes it.
 	// Nil keeps it.
 	GitToken *string

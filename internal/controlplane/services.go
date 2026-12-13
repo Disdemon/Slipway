@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -149,6 +150,7 @@ func desiredState(node state.Node, services []state.Service, builds []state.Buil
 				Context:    b.Source.Context,
 				Image:      b.Image,
 				Private:    b.Private,
+				Variables:  b.Variables,
 				Builder:    b.Source.BuildWith(),
 			})
 		}
@@ -330,6 +332,11 @@ func (cp *ControlPlane) PutService(ctx context.Context, project, env string, spe
 	svc, change, err := cp.store.PutService(ctx, project, env, spec, opts, cp.now())
 	if err != nil {
 		return ServiceView{}, storeErr(err)
+	}
+	if commit != "" {
+		// The build queued below is of the newer source, and replaces one
+		// the store queued for the variables alone.
+		change.Rebuilt = slices.DeleteFunc(change.Rebuilt, func(r state.Service) bool { return r.ID == svc.ID })
 	}
 	cp.changed(svc, change)
 	if svc.Git != nil {

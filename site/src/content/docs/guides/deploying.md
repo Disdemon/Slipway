@@ -42,6 +42,8 @@ Slipway builds the head of the branch when the service is new or its source chan
 
 With `--builder auto` (the default), Slipway builds the repository's Dockerfile. When there is none, [Railpack](/adr/0018-zero-config-builds/) detects the language (Node, Python, Go, PHP, Ruby, Java, static sites and more) and builds it. Railpack images listen on `PORT=80`. Set a `PORT` variable if a domain routes to another port. Use `--builder dockerfile` or `--builder railpack` to choose one way.
 
+Builds get no variables unless you mark them for the build. See [build variables and build secrets](/guides/environments-and-variables/#build-variables-and-build-secrets).
+
 ## Health-gated deploys
 
 The new version takes traffic only after it passes its health check. If it fails, the old version keeps serving and the service rolls back to it.

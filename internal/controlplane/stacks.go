@@ -304,7 +304,7 @@ func planRank(p compose.Plan) int {
 // health check when the file has none, and its secrets.
 func (cp *ControlPlane) applyPlan(ctx context.Context, st state.Stack, p compose.Plan, existing map[string]state.Service) error {
 	opts := state.ServiceOptions{Git: p.Git, Database: p.Database, InitialSecrets: p.Secrets, StackID: st.ID, Domains: p.Domains,
-		PinnedNode: p.Node, Upload: p.Upload}
+		PinnedNode: p.Node, Upload: p.Upload, BuildVars: p.BuildVars}
 	spec := p.Spec
 	ex, ok := existing[p.Name]
 	if ok {

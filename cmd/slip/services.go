@@ -60,7 +60,9 @@ Flags:
 	buildContext := fs.String("context", "", "directory of the repository to build in, with --git (default the root)")
 	builder := fs.String("builder", "", "how to build, with --git: auto (the Dockerfile if there is one, else Railpack), dockerfile or railpack (default auto)")
 	tokenStdin := fs.Bool("git-token-stdin", false, "read a token for the repository from standard input: for private repositories and commit statuses")
-	var ports, env, volumes, domains stringList
+	var ports, env, volumes, domains, buildVars, buildOnlyVars stringList
+	fs.Var(&buildVars, "build-var", "give the builds a variable as well as the container: NAME of one set with -e, or NAME=VALUE, with --git (repeatable)")
+	fs.Var(&buildOnlyVars, "build-only-var", "as --build-var, but the container does not get it (repeatable)")
 	fs.Var(&domains, "domain", "serve the service at a domain over HTTPS, HOST or HOST:CONTAINER_PORT; the port defaults to 80 (repeatable)")
 	fs.Var(&ports, "p", "publish a port, HOST:CONTAINER[/udp] or IP:HOST:CONTAINER (repeatable)")
 	fs.Var(&env, "e", "set an environment variable, KEY=VALUE; a value can refer to another service's variable as ${{service.KEY}} (repeatable)")
@@ -76,8 +78,9 @@ Flags:
 		fs.Usage()
 		return errors.New("run needs --name, and either --image or --git")
 	}
-	if *gitRepo == "" && (*branch != "" || *dockerfile != "" || *buildContext != "" || *builder != "" || *tokenStdin) {
-		return errors.New("--branch, --dockerfile, --context, --builder and --git-token-stdin go with --git")
+	if *gitRepo == "" && (*branch != "" || *dockerfile != "" || *buildContext != "" || *builder != "" || *tokenStdin ||
+		len(buildVars)+len(buildOnlyVars) > 0) {
+		return errors.New("--branch, --dockerfile, --context, --builder, --build-var, --build-only-var and --git-token-stdin go with --git")
 	}
 
 	spec := workload.Spec{Name: *name, Image: *image, Command: fs.Args(), CPUMillis: int64(*cpus * 1000)}
@@ -97,6 +100,28 @@ Flags:
 			spec.Env = map[string]string{}
 		}
 		spec.Env[k] = v
+	}
+	var scopes map[string]string
+	for _, l := range []struct {
+		flag  stringList
+		scope string
+	}{{buildVars, "build"}, {buildOnlyVars, "build-only"}} {
+		for _, v := range l.flag {
+			k, value, set := strings.Cut(v, "=")
+			if k == "" {
+				return fmt.Errorf("--%s-var %q: want NAME or NAME=VALUE", l.scope, v)
+			}
+			if set {
+				if spec.Env == nil {
+					spec.Env = map[string]string{}
+				}
+				spec.Env[k] = value
+			}
+			if scopes == nil {
+				scopes = map[string]string{}
+			}
+			scopes[k] = l.scope
+		}
 	}
 	for _, v := range volumes {
 		vol, err := parseVolume(v)
@@ -131,7 +156,9 @@ Flags:
 		Domains    []domain   `json:"domains,omitempty"`
 		Git        *gitSource `json:"git,omitempty"`
 		GitToken   *string    `json:"git_token,omitempty"`
-	}{Spec: spec, PinnedNode: *node}
+		// BuildVars, left out, keeps the service's.
+		BuildVars map[string]string `json:"build_vars,omitempty"`
+	}{Spec: spec, PinnedNode: *node, BuildVars: scopes}
 	if *gitRepo != "" {
 		body.Git = &gitSource{Repository: *gitRepo, Branch: *branch, Dockerfile: *dockerfile, Context: *buildContext, Builder: *builder}
 		if *tokenStdin {
@@ -215,7 +242,9 @@ type serviceView struct {
 	Git         *gitSource    `json:"git"`
 	GitTokenSet bool          `json:"git_token_set"`
 	Build       buildSummary  `json:"build"`
-	Status      *struct {
+	// BuildVars names what the builds get: "build" or "build-only".
+	BuildVars map[string]string `json:"build_vars"`
+	Status    *struct {
 		State       string `json:"state"`
 		ContainerID string `json:"container_id"`
 		Message     string `json:"message"`

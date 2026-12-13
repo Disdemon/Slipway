@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -271,27 +272,65 @@ func (s *PostgresStore) Redeploy(ctx context.Context, project, env, name string,
 
 // SetEnv implements Store.
 func (s *PostgresStore) SetEnv(ctx context.Context, project, env, name string, ch EnvChange, now time.Time) (Service, Change, error) {
-	return s.changeService(ctx, project, env, name, now, deployMeta{}, func(_ Service, spec *workload.Spec, settings *serviceSettings) error {
+	return s.changeService(ctx, project, env, name, now, deployMeta{}, func(cur Service, spec *workload.Spec, settings *serviceSettings) error {
 		if ch.Env != nil {
 			spec.Env = ch.Env
 		}
-		if len(ch.Secrets) == 0 {
-			return nil
-		}
-		secrets := maps.Clone(settings.secrets)
-		if secrets == nil {
-			secrets = map[string]string{}
-		}
-		for k, v := range ch.Secrets {
-			if v == nil {
-				delete(secrets, k)
-			} else {
-				secrets[k] = *v
+		if len(ch.Secrets) > 0 {
+			secrets := maps.Clone(settings.secrets)
+			if secrets == nil {
+				secrets = map[string]string{}
 			}
+			for k, v := range ch.Secrets {
+				if v == nil {
+					delete(secrets, k)
+				} else {
+					secrets[k] = *v
+				}
+			}
+			settings.secrets = secrets
 		}
-		settings.secrets = secrets
-		return nil
+		buildVars, err := changeBuildVars(cur, spec.Env, settings.secrets, ch)
+		settings.buildVars = buildVars
+		return err
 	})
+}
+
+// changeBuildVars applies a change to a service's variables to which of
+// them its builds get: removing a variable removes its scope, so that a new
+// one of the same name starts as runtime only.
+func changeBuildVars(cur Service, env, secrets map[string]string, ch EnvChange) (map[string]BuildScope, error) {
+	vars := maps.Clone(cur.BuildVars)
+	if vars == nil {
+		vars = map[string]BuildScope{}
+	}
+	gone := func(k string) bool {
+		_, plain := env[k]
+		_, secret := secrets[k]
+		return !plain && !secret
+	}
+	for k := range vars {
+		_, wasPlain := cur.Spec.Env[k]
+		_, wasSecret := cur.Secrets[k]
+		if (wasPlain || wasSecret) && gone(k) {
+			delete(vars, k)
+		}
+	}
+	for _, k := range slices.Sorted(maps.Keys(ch.Scopes)) {
+		scope := ch.Scopes[k]
+		if scope == ScopeRuntime {
+			delete(vars, k)
+			continue
+		}
+		switch {
+		case cur.Git == nil:
+			return nil, kindError(ErrInvalid, fmt.Errorf("%s is not built from git or uploaded source, so it has no build variables", cur.Label()))
+		case gone(k):
+			return nil, kindError(ErrInvalid, fmt.Errorf("%s has no variable %s", cur.Label(), k))
+		}
+		vars[k] = scope
+	}
+	return vars, nil
 }
 
 // GetDeploy implements Store.

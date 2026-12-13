@@ -53,8 +53,8 @@ overrides it, for a domain routed to another port.
 ## Consequences
 
 - A repository without a Dockerfile deploys with no setup. Railpack's own
-  config (`railpack.json`, `RAILPACK_*` in the repository) shapes the build;
-  service variables do not reach builds yet, as with Dockerfiles.
+  config (`railpack.json`, `RAILPACK_*` in the repository) shapes the build,
+  as do the service variables marked for the build (ADR-048).
 - An auto build fetches the source twice when it has a Dockerfile, once to
   look and once to build; the second fetch comes from BuildKit's git cache.
 - Railpack needs network at prepare time (it may download mise) and pulls

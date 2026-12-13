@@ -44,8 +44,10 @@ Commands:
                                        Create or update a service (see slip run -h)
   ps [--project P] [--watch]           List services, where they run and their status
   env [--project P] <name>             Show a service's variables and secrets
-  env set [--secret] | unset <name> KEY=VALUE|KEY...
-                                       Change them, as a new deploy
+  env set [--secret] [--build|--build-only] <name> KEY=VALUE...
+  env unset <name> KEY...              Change them, as a new deploy
+  env scope <name> runtime|build|build-only KEY...
+                                       Choose which of them builds get
   redeploy [--project P] <name>        Deploy a service again with fresh containers
   scale [--project P] <name> <n>       Run n replicas of a service across servers (1-20)
   rm [--project P] <name>              Stop and remove a service
@@ -171,6 +173,10 @@ on every push. A private repository needs a token: --git-token-stdin.
 Flags:
   -branch string
     	branch to build, with --git (default main)
+  -build-only-var value
+    	as --build-var, but the container does not get it (repeatable)
+  -build-var value
+    	give the builds a variable as well as the container: NAME of one set with -e, or NAME=VALUE, with --git (repeatable)
   -builder string
     	how to build, with --git: auto (the Dockerfile if there is one, else Railpack), dockerfile or railpack (default auto)
   -context string

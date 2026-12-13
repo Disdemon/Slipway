@@ -131,13 +131,18 @@ func (cp *ControlPlane) queueBuild(ctx context.Context, svc state.Service, req s
 		return state.Build{}, storeErr(err)
 	}
 	cp.notify(change)
-	cp.emit(EventBuild, svc.Project, svc.Environment, svc.Name)
-	cp.log.Info("build queued", "service", svc.Label(), "build", b.Number,
-		"commit", b.Commit, "trigger", b.Trigger, "node_id", svc.NodeID)
-	cp.commitStatus(svc, b.Commit, gitsource.StatusPending, fmt.Sprintf("Building as build #%d", b.Number))
-	cp.githubDeployment(svc, b.Number, 0, b.Commit, gitsource.DeploymentStatus{
-		State: gitsource.DeployInProgress, Description: fmt.Sprintf("Building as build #%d", b.Number)})
+	cp.buildQueued(svc, b.Number, b.Commit, b.Trigger)
 	return b, nil
+}
+
+// buildQueued announces a build that was queued.
+func (cp *ControlPlane) buildQueued(svc state.Service, number int, commit, trigger string) {
+	cp.emit(EventBuild, svc.Project, svc.Environment, svc.Name)
+	cp.log.Info("build queued", "service", svc.Label(), "build", number,
+		"commit", commit, "trigger", trigger, "node_id", svc.NodeID)
+	cp.commitStatus(svc, commit, gitsource.StatusPending, fmt.Sprintf("Building as build #%d", number))
+	cp.githubDeployment(svc, number, 0, commit, gitsource.DeploymentStatus{
+		State: gitsource.DeployInProgress, Description: fmt.Sprintf("Building as build #%d", number)})
 }
 
 // Build queues a build of a service built from git: of commit, or of the

@@ -385,8 +385,22 @@ func (s *agentService) GetBuildSecrets(ctx context.Context, req *agentv1.GetBuil
 			return nil, status.Error(codes.Internal, "look up the git token")
 		}
 	}
-	s.cp.log.Info("build token sent", "node_id", nodeID, "workload", req.GetWorkload(), "build", req.GetNumber())
-	return &agentv1.GetBuildSecretsResponse{GitToken: token}, nil
+	values, err := s.cp.store.BuildValues(ctx, nodeID, req.GetWorkload(), int(req.GetNumber()))
+	if errors.Is(err, state.ErrNotFound) {
+		return nil, status.Error(codes.NotFound, "this node has no such build to run")
+	}
+	if err != nil {
+		s.cp.log.Error("read build variables", "workload", req.GetWorkload(), "build", req.GetNumber(), "err", err)
+		return nil, status.Error(codes.Internal, "read the build's variables")
+	}
+	resp := &agentv1.GetBuildSecretsResponse{GitToken: token, VariablesKey: values.VariablesKey,
+		SecretsKey: values.SecretsKey, Missing: values.Missing}
+	for _, v := range values.Variables {
+		resp.Variables = append(resp.Variables, &agentv1.BuildVariable{Name: v.Name, Value: v.Value, Secret: v.Secret})
+	}
+	s.cp.log.Info("build secrets sent", "node_id", nodeID, "workload", req.GetWorkload(), "build", req.GetNumber(),
+		"variables", len(resp.Variables))
+	return resp, nil
 }
 
 func (s *agentService) GetBuildSource(req *agentv1.GetBuildSourceRequest, stream agentv1.AgentService_GetBuildSourceServer) error {
