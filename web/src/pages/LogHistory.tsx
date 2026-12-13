@@ -4,7 +4,7 @@ import { Button, ErrorNote, Icon } from '../ui'
 
 // The stored logs of a service: the lines its containers wrote, replaced
 // ones included, and the requests the edge proxy took for it. See
-// docs/adr/0048-stored-logs.md.
+// docs/adr/0051-stored-logs.md.
 
 const ranges = [
   { id: '15m', label: 'Last 15 minutes', ms: 15 * 60_000 },

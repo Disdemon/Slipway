@@ -4,7 +4,7 @@ import { useCluster } from '../cluster'
 import { useResource } from '../live'
 import { Button, Card, Confirm, Empty, ErrorNote, Field, Icon, Input, Time } from '../ui'
 
-// How servers store logs, and the drains they send them to (ADR-048).
+// How servers store logs, and the drains they send them to (ADR-051).
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const select = 'h-8 rounded-lg border border-line bg-canvas px-2 text-sm text-zinc-200 outline-none focus:border-accent'

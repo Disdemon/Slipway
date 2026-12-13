@@ -19,6 +19,10 @@ type fakeSlipd struct {
 	steps    [][]map[string]any
 	put      map[string]any
 	rollback string
+	// preDeploy is the last body of PUT .../pre-deploy, preDeployLog what
+	// GET .../deploys/2/pre-deploy answers.
+	preDeploy    map[string]any
+	preDeployLog string
 }
 
 func (f *fakeSlipd) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -30,6 +34,13 @@ func (f *fakeSlipd) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewDecoder(r.Body).Decode(&f.put)
 		_, _ = io.WriteString(w, `{"project":"default","name":"web","node_id":"node-1","domains":[],
 			"deploy":{"number":2,"status":"pending"}}`)
+	case r.Method == http.MethodPut && r.URL.Path == "/api/v1/projects/default/services/web/pre-deploy":
+		f.preDeploy = nil
+		_ = json.NewDecoder(r.Body).Decode(&f.preDeploy)
+		_, _ = io.WriteString(w, `{"project":"default","name":"web","node_id":"node-1",
+			"deploy":{"number":2,"status":"pending"}}`)
+	case r.Method == http.MethodGet && r.URL.Path == "/api/v1/projects/default/services/web/deploys/2/pre-deploy":
+		_, _ = io.WriteString(w, f.preDeployLog)
 	case r.Method == http.MethodPost && r.URL.Path == "/api/v1/projects/default/services/web/rollback":
 		body, _ := io.ReadAll(r.Body)
 		f.rollback = string(body)
@@ -133,6 +144,53 @@ func TestHealthFlags(t *testing.T) {
 		out, code := runCLI(t, srv, append([]string{"run", "--name", "web", "--image", "app:2"}, args...)...)
 		srv.Close()
 		if code != 1 {
+			t.Errorf("%v accepted (exit %d): %s", args, code, out)
+		}
+	}
+}
+
+func TestRunSendsThePreDeployCommandAndShowsItsFailure(t *testing.T) {
+	f := &fakeSlipd{steps: [][]map[string]any{{
+		d(3, "pending", map[string]any{"rollback_of": 1, "automatic": true}),
+		d(2, "failed", map[string]any{"message": "pre-deploy command exited with code 1", "pre_deploy_status": "failed"}),
+		d(1, "succeeded", nil),
+	}}, preDeployLog: `{"deploy":2,"command":"npm run migrate","status":"failed","output":"relation users already exists\n"}`}
+	srv := httptest.NewServer(f)
+	defer srv.Close()
+	out, code := runCLI(t, srv, "run", "--name", "web", "--image", "app:2", "--pre-deploy", "npm run migrate", "--pre-deploy-timeout", "20m")
+	if code != 1 || !strings.Contains(out, "relation users already exists") || !strings.Contains(out, "Rolled back to deploy #1") {
+		t.Fatalf("exit %d:\n%s", code, out)
+	}
+	p, _ := f.put["pre_deploy"].(map[string]any)
+	if p["command"] != "npm run migrate" || p["timeout_seconds"] != float64(1200) {
+		t.Fatalf("sent %v", f.put["pre_deploy"])
+	}
+	out, code = runCLI(t, srv, "deploys", "--output", "2", "web")
+	if code != 0 || !strings.Contains(out, "npm run migrate (failed)") || !strings.Contains(out, "relation users already exists") {
+		t.Fatalf("exit %d:\n%s", code, out)
+	}
+}
+
+func TestPreDeployCommandSetsAndRemoves(t *testing.T) {
+	f := &fakeSlipd{}
+	srv := httptest.NewServer(f)
+	defer srv.Close()
+	out, code := runCLI(t, srv, "pre-deploy", "--detach", "--timeout", "90s", "web", "npm", "run", "migrate")
+	if code != 0 || f.preDeploy["command"] != "npm run migrate" || f.preDeploy["timeout_seconds"] != float64(90) {
+		t.Fatalf("exit %d, sent %v:\n%s", code, f.preDeploy, out)
+	}
+	if out, code = runCLI(t, srv, "pre-deploy", "--detach", "--remove", "web"); code != 0 || f.preDeploy["command"] != "" {
+		t.Fatalf("exit %d, sent %v:\n%s", code, f.preDeploy, out)
+	}
+	for _, args := range [][]string{
+		{"web", "--timeout", "1s"},
+		{"--timeout", "2h", "web", "x"},
+		{"--remove", "web", "x"},
+		{},
+	} {
+		f.preDeploy = nil
+		out, code := runCLI(t, srv, append([]string{"pre-deploy"}, args...)...)
+		if code == 0 || f.preDeploy != nil {
 			t.Errorf("%v accepted (exit %d): %s", args, code, out)
 		}
 	}

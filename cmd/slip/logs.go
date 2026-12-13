@@ -15,7 +15,7 @@ import (
 )
 
 // Stored logs and log drains: slip logs with a search, slip log-settings and
-// slip drains. See docs/adr/0048-stored-logs.md.
+// slip drains. See docs/adr/0051-stored-logs.md.
 
 // logTime reads --since and --until: a time, or how long ago, such as 30m,
 // 2h or 3d.

@@ -53,9 +53,11 @@ come from `slipway.domains` and `slipway.port` labels, or from Traefik
 `Host(...)` rules and its load balancer port.
 
 **Warn and continue.** Anything Slipway does not run (bind mounts, tmpfs,
-`user`, `build.args`, `healthcheck`, `depends_on` conditions,
-`networks`, top-level `secrets` and `configs`, a volume shared by several
-services, and so on) is a warning on the stack and the rest deploys. Keys
+`user`, `healthcheck`, `depends_on` conditions,
+`networks`, build secrets from files, `configs`, a volume shared by several
+services, and so on) is a warning on the stack and the rest deploys.
+`build.args` and build secrets from the environment become build variables
+(ADR-049). Keys
 that make no difference here (`restart: unless-stopped`, `container_name`,
 `networks`, `expose`, `logging`) are quiet. Names Slipway does not allow,
 such as `worker_jobs`, are changed (`worker-jobs`) with a warning. Only a

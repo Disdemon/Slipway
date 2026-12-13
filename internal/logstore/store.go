@@ -1,6 +1,6 @@
 // Package logstore keeps the logs of a node's workloads on its disk, so they
 // outlive the containers that wrote them, and searches them. See
-// docs/adr/0048-stored-logs.md.
+// docs/adr/0051-stored-logs.md.
 package logstore
 
 import (

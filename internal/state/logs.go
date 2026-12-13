@@ -10,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Stored logs and log drains. See docs/adr/0048-stored-logs.md.
+// Stored logs and log drains. See docs/adr/0051-stored-logs.md.
 
 // Limits on the log settings.
 const (

@@ -58,7 +58,7 @@ type Options struct {
 	Resolver string
 	// AccessLog, if set, is the file, inside the proxy container, that
 	// requests to the routes' domains are logged to, without their query
-	// strings, headers or cookies. See docs/adr/0048-stored-logs.md.
+	// strings, headers or cookies. See docs/adr/0051-stored-logs.md.
 	AccessLog string
 }
 

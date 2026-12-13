@@ -11,7 +11,7 @@ import (
 	"github.com/Disdemon/Slipway/internal/state"
 )
 
-// Stored logs and log drains. See docs/adr/0048-stored-logs.md.
+// Stored logs and log drains. See docs/adr/0051-stored-logs.md.
 
 // searchLogs answers GET .../logs/search?since=T&until=T&q=TEXT&field=F&source=S&limit=N.
 // field may be given several times, as level=error or status>=500.

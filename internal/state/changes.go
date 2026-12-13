@@ -70,6 +70,16 @@ func describeChange(old Service, found bool, now Service) []string {
 	if set, removed := keyChanges(old.Secrets, now.Secrets); len(set)+len(removed) > 0 {
 		out = append(out, setRemoved("secret", set, removed)...)
 	}
+	for _, name := range scopeChanges(old.BuildVars, now.BuildVars) {
+		switch now.BuildVars[name] {
+		case ScopeBuild:
+			add("%s reaches builds too", name)
+		case ScopeBuildOnly:
+			add("%s reaches builds only", name)
+		default:
+			add("%s no longer reaches builds", name)
+		}
+	}
 	if !slices.Equal(o.Ports, n.Ports) {
 		add("ports %s → %s", portList(o.Ports), portList(n.Ports))
 	}
@@ -91,6 +101,14 @@ func describeChange(old Service, found bool, now Service) []string {
 	}
 	if !healthEqual(o.Health, n.Health) {
 		add("health check changed")
+	}
+	switch {
+	case o.PreDeploy == nil && n.PreDeploy != nil:
+		add("added pre-deploy command")
+	case o.PreDeploy != nil && n.PreDeploy == nil:
+		add("removed pre-deploy command")
+	case o.PreDeploy != nil && *o.PreDeploy != *n.PreDeploy:
+		add("pre-deploy command changed")
 	}
 	if added, gone := diffNames(domainNames(old.Domains), domainNames(now.Domains)); len(added)+len(gone) > 0 {
 		if len(added) > 0 {
@@ -140,6 +158,23 @@ func describeChange(old Service, found bool, now Service) []string {
 	if len(out) > maxChanges {
 		out = append(out[:maxChanges-1], fmt.Sprintf("and %d more changes", len(out)-maxChanges+1))
 	}
+	return out
+}
+
+// scopeChanges lists the variables whose scope differs.
+func scopeChanges(old, now map[string]BuildScope) []string {
+	var out []string
+	for name := range now {
+		if old[name] != now[name] {
+			out = append(out, name)
+		}
+	}
+	for name := range old {
+		if _, ok := now[name]; !ok {
+			out = append(out, name)
+		}
+	}
+	slices.Sort(out)
 	return out
 }
 

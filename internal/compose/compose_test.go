@@ -144,8 +144,6 @@ func TestLoadAndTranslate(t *testing.T) {
 	}
 
 	for _, want := range []string{
-		"top-level secrets is not supported",
-		"web: build.args is not supported",
 		"web: depends_on db condition service_healthy is not supported",
 		"db: healthcheck is not supported",
 		"db: is a postgres database Slipway runs and backs up",

@@ -18,6 +18,7 @@ import (
 	"github.com/BurntSushi/toml"
 
 	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/Slipway/internal/workload"
 )
 
 // FileName is the name of the file.
@@ -51,6 +52,11 @@ type Service struct {
 	// Secrets names the secrets the service needs. Their values are set
 	// with slip env set --secret, never in the file.
 	Secrets []string `toml:"secrets"`
+	// BuildEnv names the variables and secrets the build gets as well as
+	// the container, and BuildOnly those only the build gets. With either,
+	// they are all the build gets.
+	BuildEnv  []string `toml:"build_env"`
+	BuildOnly []string `toml:"build_only"`
 	// Domains are host or host:port.
 	Domains []string `toml:"domains"`
 	// Proxied names the domains whose DNS records, when Slipway manages
@@ -65,6 +71,11 @@ type Service struct {
 	CPUs    float64  `toml:"cpus"`
 	Node    string   `toml:"node"`
 	Health  *Health  `toml:"health"`
+	// PreDeploy is a command run once per deploy, before the new version
+	// gets traffic, such as a database migration; PreDeployTimeout is how
+	// long it may run, such as "20m".
+	PreDeploy        string `toml:"pre_deploy"`
+	PreDeployTimeout string `toml:"pre_deploy_timeout"`
 	// Replicas is how many copies of the service run, each on its own
 	// server while there are enough; 1 when not set.
 	Replicas int `toml:"replicas"`
@@ -168,6 +179,19 @@ func Load(content []byte) (*File, error) {
 				bad(label, "%s is both a variable and a secret", k)
 			}
 		}
+		if s.Image != "" && len(s.BuildEnv)+len(s.BuildOnly) > 0 {
+			bad(label, "build_env and build_only are for services that are built, not ones that run an image")
+		}
+		for _, k := range slices.Concat(s.BuildEnv, s.BuildOnly) {
+			if err := state.ValidBuildName(k); err != nil {
+				bad(label, "%v", err)
+			}
+		}
+		for _, k := range s.BuildOnly {
+			if slices.Contains(s.BuildEnv, k) {
+				bad(label, "%s is in both build_env and build_only", k)
+			}
+		}
 		if _, err := domains(s.Domains, s.Proxied); err != nil {
 			bad(label, "%v", err)
 		}
@@ -193,6 +217,9 @@ func Load(content []byte) (*File, error) {
 			if _, err := health(s.Health); err != nil {
 				bad(label, "%v", err)
 			}
+		}
+		if _, err := preDeploy(s); err != nil {
+			bad(label, "%v", err)
 		}
 	}
 	for _, name := range slices.Sorted(maps.Keys(f.Databases)) {
@@ -372,6 +399,26 @@ func health(h *Health) (*healthSpec, error) {
 			return nil, fmt.Errorf("health timeout %q must be whole seconds, such as 90s or 2m", h.Timeout)
 		}
 		out.timeout = int(d / time.Second)
+	}
+	return out, nil
+}
+
+// preDeploy reads a service's pre-deploy command, or nil without one.
+func preDeploy(s Service) (*workload.PreDeploy, error) {
+	command := strings.TrimSpace(s.PreDeploy)
+	if command == "" {
+		if s.PreDeployTimeout != "" {
+			return nil, errors.New("pre_deploy_timeout goes with pre_deploy")
+		}
+		return nil, nil
+	}
+	out := &workload.PreDeploy{Command: command}
+	if s.PreDeployTimeout != "" {
+		d, err := time.ParseDuration(s.PreDeployTimeout)
+		if err != nil || d < time.Second || d%time.Second != 0 || d > workload.MaxPreDeployTimeout*time.Second {
+			return nil, fmt.Errorf("pre_deploy_timeout %q must be whole seconds up to 1h, such as 90s or 20m", s.PreDeployTimeout)
+		}
+		out.TimeoutSeconds = int(d / time.Second)
 	}
 	return out, nil
 }

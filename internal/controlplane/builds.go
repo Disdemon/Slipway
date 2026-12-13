@@ -131,13 +131,18 @@ func (cp *ControlPlane) queueBuild(ctx context.Context, svc state.Service, req s
 		return state.Build{}, storeErr(err)
 	}
 	cp.notify(change)
-	cp.emit(EventBuild, svc.Project, svc.Environment, svc.Name)
-	cp.log.Info("build queued", "service", svc.Label(), "build", b.Number,
-		"commit", b.Commit, "trigger", b.Trigger, "node_id", svc.NodeID)
-	cp.commitStatus(svc, b.Commit, gitsource.StatusPending, fmt.Sprintf("Building as build #%d", b.Number))
-	cp.githubDeployment(svc, b.Number, 0, b.Commit, gitsource.DeploymentStatus{
-		State: gitsource.DeployInProgress, Description: fmt.Sprintf("Building as build #%d", b.Number)})
+	cp.buildQueued(svc, b.Number, b.Commit, b.Trigger)
 	return b, nil
+}
+
+// buildQueued announces a build that was queued.
+func (cp *ControlPlane) buildQueued(svc state.Service, number int, commit, trigger string) {
+	cp.emit(EventBuild, svc.Project, svc.Environment, svc.Name)
+	cp.log.Info("build queued", "service", svc.Label(), "build", number,
+		"commit", commit, "trigger", trigger, "node_id", svc.NodeID)
+	cp.commitStatus(svc, commit, gitsource.StatusPending, fmt.Sprintf("Building as build #%d", number))
+	cp.githubDeployment(svc, number, 0, commit, gitsource.DeploymentStatus{
+		State: gitsource.DeployInProgress, Description: fmt.Sprintf("Building as build #%d", number)})
 }
 
 // Build queues a build of a service built from git: of commit, or of the
@@ -383,10 +388,11 @@ func (cp *ControlPlane) settleBuilds(ctx context.Context, nodeID string, prev ma
 			continue
 		}
 		out, err := cp.store.UpdateBuild(ctx, nodeID, b.GetWorkload(), int(b.GetNumber()), state.BuildUpdate{
-			Status:  st,
-			Message: b.GetMessage(),
-			Log:     b.GetLogTail(),
-			LogSize: int64(b.GetLogSize()),
+			Status:    st,
+			Message:   b.GetMessage(),
+			Log:       b.GetLogTail(),
+			LogSize:   int64(b.GetLogSize()),
+			Variables: b.GetVariables(),
 		}, cp.now())
 		if err != nil {
 			errs = append(errs, fmt.Errorf("record build %s: %w", k, err))
@@ -400,7 +406,9 @@ func (cp *ControlPlane) settleBuilds(ctx context.Context, nodeID string, prev ma
 		svc, build := out.Service, out.Build
 		cp.emit(EventBuild, svc.Project, svc.Environment, svc.Name)
 		switch {
-		case st == state.BuildFailed:
+		// Not st: a build from an agent too old for its variables is failed
+		// though the agent says it succeeded.
+		case build.Status == state.BuildFailed:
 			cp.log.Warn("build failed", "service", svc.Label(), "build", build.Number, "reason", build.Message)
 			cp.commitStatus(svc, build.Commit, gitsource.StatusFailure, fmt.Sprintf("Build #%d failed: %s", build.Number, build.Message))
 			cp.reportBuild(svc, build, gitsource.DeployFailure, fmt.Sprintf("Build #%d failed: %s", build.Number, build.Message))

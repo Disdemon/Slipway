@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { api, PRODUCTION, type Build, type Deploy, type EnvChange, type GitSource, type Node, type ReplicaStatus, type Service } from '../api'
+import { api, PRODUCTION, type Build, type BuildScope, type Deploy, type EnvChange, type GitSource, type Node, type ReplicaStatus, type Service } from '../api'
 import { kindOf, plural, privateHost } from '../cluster'
 import { diagnose, sourceOf } from '../diagnose'
 import { CronTab } from './Cron'
@@ -137,7 +137,7 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
               </Section>
             )}
             <Section title="Deploys" hint="each change is a health-checked deploy">
-              <DeployList deploys={deploys} current={s.deploy.number}
+              <DeployList deploys={deploys} current={s.deploy.number} service={s}
                 onDiagnose={deploy ? (d) => { setDiagnoseStart({ subject: 'deploy', number: d.number }); go('diagnosis') } : undefined}
                 onRollback={!deploy ? undefined : (d) => setAction({
                 title: `Roll back to deploy #${d.number}?`,
@@ -151,7 +151,8 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
         )}
         {tab === 'variables' && !deploy && <ReadOnlyVariables s={s} />}
         {tab === 'variables' && deploy && (
-          <Variables key={`${s.deploy.number}:${(s.secret_keys ?? []).join(',')}`} service={s} siblings={siblings}
+          // A change only builds get makes no deploy, so build_vars is part of the key.
+          <Variables key={`${s.deploy.number}:${(s.secret_keys ?? []).join(',')}:${JSON.stringify(s.build_vars ?? {})}`} service={s} siblings={siblings}
             onSave={async (change) => {
               await api.setEnv(project, env, name, change)
               res.reload()
@@ -242,9 +243,39 @@ const deployPill = (d: Deploy, current: number): [Tone | 'accent', string] => {
   return ({ pending: ['busy', 'Deploying'], succeeded: ['idle', 'Succeeded'], failed: ['bad', 'Failed'], superseded: ['idle', 'Replaced'] } as const)[d.status] as [Tone, string]
 }
 
-function DeployList({ deploys, current, onRollback, onDiagnose }: {
+// PreDeployResult shows how a deploy's pre-deploy command went, and what it
+// printed on request.
+function PreDeployResult({ d, service: s }: { d: Deploy; service: Service }) {
+  const [open, setOpen] = useState(false)
+  const log = useResource(
+    () => (open ? api.preDeployLog(s.project, s.environment, s.name, d.number) : Promise.resolve(undefined)),
+    [open, s.project, s.environment, s.name, d.number, d.pre_deploy_status])
+  const status = d.pre_deploy_status
+    ?? (d.status === 'pending' && !d.automatic ? 'running' : undefined)
+  if (!status) return null
+  return (
+    <div className="mt-1 text-[11px]">
+      <span className={status === 'failed' ? 'text-rose-300' : 'text-zinc-500'}>
+        Pre-deploy command {status === 'running' ? 'not finished yet' : status}
+      </span>
+      {status !== 'running' && (
+        <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="ml-2 text-zinc-400 underline hover:text-zinc-100">
+          {open ? 'Hide output' : 'Show output'}
+        </button>
+      )}
+      {open && (log.error
+        ? <div className="mt-1"><ErrorNote>{log.error}</ErrorNote></div>
+        : <pre className="mt-1 max-h-72 overflow-auto rounded-lg border border-line bg-canvas p-2.5 font-mono text-zinc-300 whitespace-pre-wrap break-all">
+            {log.data ? log.data.output || 'It printed nothing.' : 'Loading…'}
+          </pre>)}
+    </div>
+  )
+}
+
+function DeployList({ deploys, current, service, onRollback, onDiagnose }: {
   deploys: Deploy[]
   current: number
+  service: Service
   onRollback?: (d: Deploy) => void
   onDiagnose?: (d: Deploy) => void
 }) {
@@ -268,6 +299,7 @@ function DeployList({ deploys, current, onRollback, onDiagnose }: {
               {d.changes && d.changes.length > 0 && !(d.changes.length === 1 && d.changes[0] === 'created') && (
                 <div className="mt-0.5 truncate text-[11px] text-zinc-400" title={d.changes.join('\n')}>{d.changes.join('; ')}</div>
               )}
+              {d.spec.pre_deploy && <PreDeployResult d={d} service={service} />}
             </div>
             <div className="shrink-0 text-right text-xs text-zinc-500">
               <Time iso={d.created_at} />
@@ -365,13 +397,19 @@ type VarRow = {
   removed: boolean
   // orig is set for a row the service had when the panel opened.
   orig: boolean
+  // scope is unset on a new row, which keeps what its name already has.
+  scope?: BuildScope
 }
+
+const scopeLabels: Record<BuildScope, string> = { runtime: 'Runtime', build: 'Build + runtime', 'build-only': 'Build only' }
+
+const scopeOf = (s: Service, key: string): BuildScope => s.build_vars?.[key] ?? 'runtime'
 
 function initialRows(s: Service): VarRow[] {
   let id = 0
   const plain = Object.entries(s.spec.env ?? {}).sort(([a], [b]) => a.localeCompare(b))
-    .map(([key, value]) => ({ id: id++, key, value, secret: false, stored: false, replace: false, removed: false, orig: true }))
-  const secrets = (s.secret_keys ?? []).map((key) => ({ id: id++, key, value: '', secret: true, stored: true, replace: false, removed: false, orig: true }))
+    .map(([key, value]) => ({ id: id++, key, value, secret: false, stored: false, replace: false, removed: false, orig: true, scope: scopeOf(s, key) }))
+  const secrets = (s.secret_keys ?? []).map((key) => ({ id: id++, key, value: '', secret: true, stored: true, replace: false, removed: false, orig: true, scope: scopeOf(s, key) }))
   return [...plain, ...secrets]
 }
 
@@ -388,15 +426,20 @@ function ReadOnlyVariables({ s }: { s: Service }) {
       ) : (
         <dl className="divide-y divide-line rounded-xl border border-line font-mono text-xs">
           {env.map(([k, v]) => (
-            <div key={k} className="grid grid-cols-[minmax(8rem,14rem)_1fr] gap-3 px-4 py-2"><dt className="text-zinc-300">{k}</dt><dd className="break-all text-zinc-400">{v}</dd></div>
+            <div key={k} className="grid grid-cols-[minmax(8rem,14rem)_1fr] gap-3 px-4 py-2"><dt className="text-zinc-300">{k}<ScopeNote scope={scopeOf(s, k)} /></dt><dd className="break-all text-zinc-400">{v}</dd></div>
           ))}
           {secrets.map((k) => (
-            <div key={k} className="grid grid-cols-[minmax(8rem,14rem)_1fr] gap-3 px-4 py-2"><dt className="text-zinc-300">{k}</dt><dd className="text-zinc-600">secret</dd></div>
+            <div key={k} className="grid grid-cols-[minmax(8rem,14rem)_1fr] gap-3 px-4 py-2"><dt className="text-zinc-300">{k}<ScopeNote scope={scopeOf(s, k)} /></dt><dd className="text-zinc-600">secret</dd></div>
           ))}
         </dl>
       )}
     </div>
   )
+}
+
+function ScopeNote({ scope }: { scope: BuildScope }) {
+  if (scope === 'runtime') return null
+  return <span className="ml-2 font-sans text-[11px] text-zinc-500">{scopeLabels[scope]}</span>
 }
 
 function Variables({ service: s, siblings, onSave }: { service: Service; siblings: Service[]; onSave: (c: EnvChange) => Promise<void> }) {
@@ -415,7 +458,7 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
     setRows((rs) => [...rs, { id: nextId.current++, key: '', value: '', secret, stored: false, replace: false, removed: false, orig: false }])
   }
 
-  const { change, count, problem } = useMemo(() => {
+  const { change, count, problem, rebuilds } = useMemo(() => {
     const env: Record<string, string> = {}
     const secrets: Record<string, string | null> = {}
     let problem = ''
@@ -438,13 +481,31 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
     }
     const before = s.spec.env ?? {}
     const envChanged = Object.keys(env).length !== Object.keys(before).length || Object.entries(env).some(([k, v]) => before[k] !== v)
-    const count = Object.keys(secrets).length +
-      Object.keys(env).filter((k) => before[k] !== env[k]).length + Object.keys(before).filter((k) => !(k in env)).length
+    const build: Record<string, BuildScope> = {}
+    for (const r of live) {
+      const k = r.key.trim()
+      if (r.scope === undefined || r.scope === scopeOf(s, k)) continue
+      build[k] = r.scope
+      if (!problem && r.scope !== 'runtime' && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(k)) problem = `${k}: a build variable's name is letters, digits and underscores.`
+    }
+    const changed = new Set([
+      ...Object.keys(secrets),
+      ...Object.keys(env).filter((k) => before[k] !== env[k]),
+      ...Object.keys(before).filter((k) => !(k in env)),
+      ...Object.keys(build),
+    ])
     const change: EnvChange = {}
     if (envChanged) change.env = env
     if (Object.keys(secrets).length) change.secrets = secrets
-    return { change, count, problem }
-  }, [rows, s.spec.env])
+    if (Object.keys(build).length) change.build = build
+    const rebuilds = !!s.git && [...changed].some((k) => scopeOf(s, k) !== 'runtime' || (build[k] ?? 'runtime') !== 'runtime')
+    return { change, count: changed.size, problem, rebuilds }
+  }, [rows, s])
+  // Slipway's own rollback of a failed deploy does not hold builds back.
+  const rolledBack = !!s.git && !!s.deploy.rollback_of && !s.deploy.automatic
+  // Names marked for the build that this environment gives no value, as in
+  // a copy, which gets no secrets.
+  const unset = Object.keys(s.build_vars ?? {}).filter((k) => !rows.some((r) => !r.removed && r.key.trim() === k)).sort()
 
   const applyRaw = (text: string) => {
     const plain: VarRow[] = []
@@ -455,7 +516,8 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
       const key = (i < 0 ? t : t.slice(0, i)).trim()
       let value = i < 0 ? '' : t.slice(i + 1).trim()
       if (/^(["']).*\1$/.test(value)) value = value.slice(1, -1)
-      plain.push({ id: nextId.current++, key, value, secret: false, stored: false, replace: false, removed: false, orig: false })
+      const scope = rows.find((r) => r.key.trim() === key)?.scope
+      plain.push({ id: nextId.current++, key, value, secret: false, stored: false, replace: false, removed: false, orig: false, scope })
     }
     setRows((rs) => [...plain, ...rs.filter((r) => r.secret)])
     setRaw(null)
@@ -528,7 +590,14 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
                     ) : (
                       <span className="flex-1 px-2 font-mono text-xs tracking-widest text-zinc-500">••••••••</span>
                     )}
-                    <span className="flex shrink-0 items-center gap-0.5 opacity-60 group-hover:opacity-100">
+                    {(s.git || scopeOf(s, r.key.trim()) !== 'runtime') && (
+                      <select aria-label={`When ${r.key || 'the variable'} is available`} title="When the variable is available" disabled={r.removed}
+                        value={r.scope ?? scopeOf(s, r.key.trim())} onChange={(e) => update(r.id, { scope: e.target.value as BuildScope })}
+                        className="h-7 w-32 shrink-0 rounded-md border border-transparent bg-transparent px-1 text-[11px] text-zinc-400 hover:border-line focus:border-accent focus:bg-canvas focus:outline-none">
+                        {(Object.keys(scopeLabels) as BuildScope[]).map((id) => <option key={id} value={id}>{scopeLabels[id]}</option>)}
+                      </select>
+                    )}
+                    <span className="flex w-[5.25rem] shrink-0 items-center justify-end gap-0.5 opacity-60 group-hover:opacity-100">
                       {editable && (
                         <IconButton label={shown ? 'Hide value' : 'Show value'} icon="eye" onClick={() => setReveal((s0) => {
                           const n = new Set(s0)
@@ -550,6 +619,22 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
                 )
               })}
             </ul>
+          )}
+          {raw === null && unset.length > 0 && (
+            <p className="mt-2 text-xs text-amber-300/90">
+              Marked for the build but not set here: {unset.map((k) => <span key={k} className="mr-1.5 font-mono">{k}</span>)}
+              Builds run without {unset.length === 1 ? 'it' : 'them'} until you add a value.
+            </p>
+          )}
+          {raw === null && rolledBack && Object.keys(s.build_vars ?? {}).length > 0 && (
+            <p className="mt-2 text-xs text-amber-300/90">
+              The latest deploy is a rollback, so a change here does not build the image again. Deploy a new build when you want the new values in it.
+            </p>
+          )}
+          {raw === null && s.git && (
+            <p className="mt-2 text-xs text-zinc-500">
+              Builds get the variables marked Build. Use a secret for anything private: a plain build variable can be read from the image's history.
+            </p>
           )}
         </Section>
 
@@ -590,7 +675,7 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
           <div className="flex items-center gap-3">
             <span className="text-sm">
               <span className="font-medium">{count} change{count === 1 ? '' : 's'}</span>
-              {problem ? <span className="ml-2 text-rose-300">{problem}</span> : <span className="ml-2 text-zinc-500">deploy as one health-checked deploy</span>}
+              {problem ? <span className="ml-2 text-rose-300">{problem}</span> : <span className="ml-2 text-zinc-500">{!rebuilds ? 'deploy as one health-checked deploy' : rolledBack ? 'saved, but not built: the latest deploy is a rollback' : 'rebuild the image with them, then deploy it'}</span>}
             </span>
             <div className="ml-auto flex gap-2">
               <Button size="sm" variant="ghost" onClick={() => { setRows(initialRows(s)); setError('') }}>Discard</Button>
@@ -734,6 +819,55 @@ function ReplicasEditor({ s, canScale, onScaled }: { s: Service; canScale: boole
   )
 }
 
+// PreDeployEditor sets the command that runs before each new version gets
+// traffic (ADR-048).
+function PreDeployEditor({ s, canEdit, onSaved }: { s: Service; canEdit: boolean; onSaved: () => void }) {
+  const current = s.spec.pre_deploy
+  const [command, setCommand] = useState(current?.command ?? '')
+  const [minutes, setMinutes] = useState(current?.timeout_seconds ? String(current.timeout_seconds / 60) : '')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const seconds = minutes.trim() === '' ? 0 : Math.round(Number(minutes) * 60)
+  const valid = minutes.trim() === '' || (seconds >= 1 && seconds <= 3600)
+  const changed = command.trim() !== (current?.command ?? '') || (command.trim() !== '' && seconds !== (current?.timeout_seconds ?? 0))
+  const save = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      await api.setPreDeploy(s.project, s.environment, s.name, { command: command.trim(), timeout_seconds: command.trim() ? seconds : 0 })
+      onSaved()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  if (!canEdit) {
+    return (
+      <div className="rounded-xl border border-line px-4 py-3 text-sm">
+        {current ? <span className="break-all font-mono text-xs text-zinc-200">{current.command}</span> : <span className="text-zinc-500">None</span>}
+      </div>
+    )
+  }
+  return (
+    <form className="rounded-xl border border-line px-4 py-3 text-sm" onSubmit={(e) => { e.preventDefault(); if (changed && valid && !busy) void save() }}>
+      <div className="flex items-center gap-2">
+        <Input mono value={command} disabled={busy} aria-label="Pre-deploy command" placeholder="npm run migrate"
+          onChange={(e) => setCommand(e.target.value)} />
+        <Input type="number" min={0.1} max={60} step="any" value={minutes} disabled={busy || !command.trim()} aria-label="Timeout in minutes"
+          placeholder="10" onChange={(e) => setMinutes(e.target.value)} className="w-20 shrink-0" />
+        <span className="shrink-0 text-xs text-zinc-500">min</span>
+        <Button size="sm" type="submit" disabled={!changed || !valid || busy}>{busy ? 'Saving…' : 'Save'}</Button>
+      </div>
+      <div className="mt-2 text-xs text-zinc-500">
+        Runs once per deploy in a container of its own, with the variables and volumes of the service, before the new version gets traffic.
+        If it fails, the old version keeps serving. Saving deploys the service.
+      </div>
+      {error && <div className="mt-2"><ErrorNote>{error}</ErrorNote></div>}
+    </form>
+  )
+}
+
 // Domains lists a service's domains, what Slipway did about their DNS
 // records, and whether they go through Cloudflare's proxy (ADR-044).
 function Domains({ s, canEdit }: { s: Service; canEdit: boolean }) {
@@ -828,6 +962,11 @@ function ServiceSettings({ s, nodeName, nodes, canScale, onScaled, onDelete }: {
           {s.spec.cpu_millis ? row('CPU', `${s.spec.cpu_millis / 1000} cores`) : null}
         </dl>
       </Section>
+      {!s.database && (
+        <Section title="Pre-deploy command" hint="such as a database migration">
+          <PreDeployEditor key={`${s.spec.pre_deploy?.command}:${s.spec.pre_deploy?.timeout_seconds}`} s={s} canEdit={canScale} onSaved={onScaled} />
+        </Section>
+      )}
       <Section title="Replicas" hint="copies on different servers">
         <ReplicasEditor s={s} canScale={canScale} onScaled={onScaled} />
         {replicas.length > 1 && (

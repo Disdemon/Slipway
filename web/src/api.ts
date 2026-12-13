@@ -84,7 +84,16 @@ export type Spec = {
   memory_bytes?: number
   cpu_millis?: number
   health?: { path?: string; port?: number; timeout_seconds?: number }
+  // pre_deploy runs once per deploy before the new version gets traffic.
+  pre_deploy?: PreDeploy
 }
+
+export type PreDeploy = { command: string; timeout_seconds?: number }
+
+// PreDeployLog is what a deploy's pre-deploy command did; output is the end
+// of what it printed, once it finished.
+export type PreDeployLog = { deploy: number; command?: string; status?: PreDeployStatus; output?: string }
+export type PreDeployStatus = 'succeeded' | 'failed'
 
 export type DeployStatus = 'pending' | 'succeeded' | 'failed' | 'superseded'
 
@@ -94,6 +103,7 @@ export type DeploySummary = {
   message?: string
   rollback_of?: number
   automatic?: boolean
+  pre_deploy_status?: PreDeployStatus
 }
 
 export type Deploy = DeploySummary & { spec: Spec; created_at: string; finished_at?: string; changes?: string[] }
@@ -120,6 +130,8 @@ export type Build = BuildSummary & {
 export type WorkloadStatus = { state: string; container_id?: string; message?: string; current: boolean }
 
 // One copy of a service that runs as several (replicas).
+export type BuildScope = 'runtime' | 'build' | 'build-only'
+
 export type ReplicaStatus = { ordinal: number; node_id?: string; workload: string; status?: WorkloadStatus }
 
 export type Service = {
@@ -131,6 +143,9 @@ export type Service = {
   // secret_keys names the service's secrets; their values are never sent.
   secret_keys?: string[]
   spec: Spec
+  // build_vars names the variables the service's builds get; the rest reach
+  // only its containers.
+  build_vars?: Record<string, Exclude<BuildScope, 'runtime'>>
   pinned_node?: string
   node_id?: string
   domains: Domain[]
@@ -709,7 +724,7 @@ export type AlertChannel = {
   secret?: string
 }
 
-export type EnvChange = { env?: Record<string, string>; secrets?: Record<string, string | null> }
+export type EnvChange = { env?: Record<string, string>; secrets?: Record<string, string | null>; build?: Record<string, BuildScope> }
 
 export type GitHubApp = { app_id: number; slug: string; name: string; html_url: string; owner: string; created_at: string }
 export type GitHubInstallation = {
@@ -905,7 +920,7 @@ export type CronInput = {
   enabled?: boolean
 }
 
-// Stored logs and log drains (ADR-048).
+// Stored logs and log drains (ADR-051).
 export type LogSearchQuery = {
   source: 'app' | 'http' | 'all'
   since?: string
@@ -1023,6 +1038,11 @@ export const api = {
   redeploy: (project: string, env: string, name: string) => call<Service>('POST', svc(project, env, name, '/redeploy')),
   rollback: (project: string, env: string, name: string, to: number) =>
     call<Service>('POST', svc(project, env, name, '/rollback'), { to }),
+  // An empty command removes it.
+  setPreDeploy: (project: string, env: string, name: string, p: PreDeploy) =>
+    call<Service>('PUT', svc(project, env, name, '/pre-deploy'), p),
+  preDeployLog: (project: string, env: string, name: string, deploy: number) =>
+    call<PreDeployLog>('GET', svc(project, env, name, `/deploys/${deploy}/pre-deploy`)),
   scaleService: (project: string, env: string, name: string, replicas: number) =>
     call<Service>('PUT', svc(project, env, name, '/replicas'), { replicas }),
   setVolumeBackup: (project: string, env: string, name: string, v: VolumeBackup) =>

@@ -118,8 +118,30 @@ func writeService(b *strings.Builder, s state.Service) {
 		fmt.Fprintf(b, "replicas = %d\n", s.Replicas)
 	}
 	writeLimits(b, s)
+	if p := s.Spec.PreDeploy; p != nil {
+		fmt.Fprintf(b, "pre_deploy = %s\n", quote(p.Command))
+		if p.TimeoutSeconds != 0 {
+			fmt.Fprintf(b, "pre_deploy_timeout = \"%ds\"\n", p.TimeoutSeconds)
+		}
+	}
 	if len(s.SecretKeys) > 0 {
 		fmt.Fprintf(b, "secrets = %s\n", list(slices.Sorted(slices.Values(s.SecretKeys))))
+	}
+	if s.Git != nil {
+		for _, l := range []struct {
+			key   string
+			scope state.BuildScope
+		}{{"build_env", state.ScopeBuild}, {"build_only", state.ScopeBuildOnly}} {
+			var names []string
+			for _, name := range slices.Sorted(maps.Keys(s.BuildVars)) {
+				if s.BuildVars[name] == l.scope {
+					names = append(names, name)
+				}
+			}
+			if len(names) > 0 {
+				fmt.Fprintf(b, "%s = %s\n", l.key, list(names))
+			}
+		}
 	}
 	writeEnv(b, "services", s.Name, s.Spec.Env)
 	if h := s.Spec.Health; h != nil {

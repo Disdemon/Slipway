@@ -104,6 +104,9 @@ type Service struct {
 	GitTokenSet bool `json:"git_token_set,omitempty"`
 	// Build is the service's latest build.
 	Build BuildSummary `json:"build"`
+	// BuildVars names the variables and secrets the service's builds get.
+	// See docs/adr/0049-build-variables.md.
+	BuildVars map[string]BuildScope `json:"build_vars,omitempty"`
 	// Preview is true for a service of a preview environment, whose
 	// volumes are thrown away with it.
 	Preview bool `json:"preview,omitempty"`
@@ -155,6 +158,7 @@ func (s Service) Workload() workload.Spec {
 	if s.Resolved != nil {
 		w.Env = maps.Clone(s.Resolved)
 	}
+	w.Env = RuntimeEnv(w.Env, s.BuildVars)
 	w.Volumes = nil
 	prefix := environmentPrefix(s.Project, s.Environment)
 	for _, v := range s.Spec.Volumes {
@@ -188,10 +192,25 @@ func ValidProjectName(name string) bool { return projectNameRe.MatchString(name)
 // at most 32 characters, so project-service fits in 63.
 func ValidServiceName(name string) bool { return serviceNameRe.MatchString(name) }
 
+// NotRebuilt is a service a change left running an image built with its old
+// variables.
+type NotRebuilt struct {
+	Service Service
+	// Commit is what its image was built from, when known.
+	Commit string
+	Reason string
+}
+
 // Change lists the nodes whose desired state a store operation changed, so
 // the caller can tell them.
 type Change struct {
 	Nodes []string
+	// Rebuilt are the services the change queued a build for, because it
+	// changed what their builds get.
+	Rebuilt []Service
+	// NotRebuilt are services whose builds would now get different
+	// variables, which the change did not build again.
+	NotRebuilt []NotRebuilt
 }
 
 // Store holds the control plane's state.
@@ -412,6 +431,23 @@ type Store interface {
 	// deploy that is still the service's latest rolls the service back to
 	// its newest succeeded deploy, if it has one.
 	FinishDeploy(ctx context.Context, serviceID string, number int, status DeployStatus, message string, now time.Time) (DeployOutcome, error)
+	// FinishPreDeploy records how a pending deploy's pre-deploy command
+	// ended, with the end of its output; false if it was already recorded or
+	// the deploy is no longer pending. See
+	// docs/adr/0048-pre-deploy-command.md.
+	FinishPreDeploy(ctx context.Context, serviceID string, number int, status PreDeployStatus, output string) (bool, error)
+	// PreDeployRunners lists the servers handed a command that has not
+	// finished.
+	PreDeployRunners(ctx context.Context) ([]PreDeployRunner, error)
+	// SetPreDeployRunner records the server and replica handed a pending
+	// deploy's command, or with "" that none has it. It does nothing, and
+	// returns false, unless the server recorded so far is from.
+	SetPreDeployRunner(ctx context.Context, serviceID string, number int, from, to string, replica int) (bool, error)
+	// GetPreDeployLog returns what a deploy's pre-deploy command did.
+	GetPreDeployLog(ctx context.Context, project, env, name string, number int) (PreDeployLog, error)
+	// SetPreDeploy sets or, with nil, removes a service's pre-deploy command
+	// and deploys the change.
+	SetPreDeploy(ctx context.Context, project, env, name string, p *workload.PreDeploy, now time.Time) (Service, Change, error)
 
 	// GetService returns one service.
 	GetService(ctx context.Context, project, env, name string) (Service, error)
@@ -455,6 +491,9 @@ type Store interface {
 	// of an active build of a service on the node; ErrNotFound if there is
 	// no such build.
 	BuildToken(ctx context.Context, nodeID, workloadName string, number int) (token, repository string, err error)
+	// BuildValues returns the variables of a build on the node that is queued
+	// or running; ErrNotFound if it has no such build.
+	BuildValues(ctx context.Context, nodeID, workloadName string, number int) (BuildValues, error)
 	// BuildUpload returns the digest of the uploaded source a build on the
 	// node, queued or running, builds; ErrNotFound if there is no such
 	// build or it is built from git.

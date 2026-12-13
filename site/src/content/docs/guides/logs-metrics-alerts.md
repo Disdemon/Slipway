@@ -22,7 +22,7 @@ In the dashboard, **Logs → Live** shows the running container and **Logs → H
 
 ## Search stored logs
 
-Each server keeps the output of its containers, so it is still there after a deploy replaces them. Any of `--since`, `--until`, `--grep`, `--field`, `--http` or `--all` searches it:
+Each server keeps the output of its services' containers, so it is still there after a deploy replaces them. The output of a pre-deploy command, a cron run or a build is not among it: it is kept with its deploy, run or build. Any of `--since`, `--until`, `--grep`, `--field`, `--http` or `--all` searches it:
 
 ```sh
 slip logs --grep "connection refused" web         # every stored line with this text
@@ -157,6 +157,6 @@ In the dashboard, **Alerts** lists what is firing, the rules and the channels.
 
 ## Learn more
 
-- [ADR-048: Stored logs, request logs and log drains](/adr/0048-stored-logs/)
+- [ADR-051: Stored logs, request logs and log drains](/adr/0051-stored-logs/)
 - [ADR-014: Observability](/adr/0014-observability/)
 - [ADR-023: Slack and email alerts](/adr/0023-slack-and-email-alerts/)

@@ -226,7 +226,7 @@ func (s *agentService) WatchDesiredState(req *agentv1.WatchDesiredStateRequest, 
 
 	// Subscribe before the first read so a change between the read and the
 	// wait is not missed.
-	sub := cp.hub.subscribe(nodeID, cp.now())
+	sub := cp.hub.subscribe(nodeID, cp.now(), req.GetPreDeploy())
 	cp.emitNode(EventNode, nodeID)
 	defer func() {
 		cp.hub.unsubscribe(sub, cp.now())
@@ -244,6 +244,9 @@ func (s *agentService) WatchDesiredState(req *agentv1.WatchDesiredStateRequest, 
 		if err != nil {
 			return status.Error(codes.Internal, "look up node")
 		}
+		if cp.refuseOldAgents(ctx, services) {
+			continue // read what the failed deploys rolled back to
+		}
 		var builds []state.BuildJob
 		if node.Builder != nil {
 			if builds, err = cp.store.ActiveBuilds(ctx, nodeID); err != nil {
@@ -259,8 +262,7 @@ func (s *agentService) WatchDesiredState(req *agentv1.WatchDesiredStateRequest, 
 			return status.Error(codes.Internal, "look up cron runs")
 		}
 		if node.Generation > known {
-			doc := desiredState(node, services, builds, backups, cp.acmeEmail)
-			cp.replicaState(doc, services)
+			doc, services := cp.placedState(ctx, node, services, builds, backups)
 			doc.CronRuns = cronRunJobs(crons)
 			if doc.StatusDomains, err = cp.store.StatusDomains(ctx); err != nil {
 				return status.Error(codes.Internal, "look up status pages")
@@ -320,6 +322,10 @@ func (s *agentService) ReportStatus(ctx context.Context, req *agentv1.ReportStat
 		}
 		w.FailedSpecHash = clean(w.GetFailedSpecHash())
 		w.FailedMessage = cleanMessage(w.GetFailedMessage())
+		if p := w.GetPreDeploy(); p != nil {
+			p.Message = cleanMessage(p.GetMessage())
+			p.Output = state.TrimOutput(cleanLog(p.GetOutput()))
+		}
 	}
 	const maxBuilds = 100
 	if len(req.GetBuilds()) > maxBuilds {
@@ -372,7 +378,9 @@ func (s *agentService) ReportStatus(ctx context.Context, req *agentv1.ReportStat
 	if !proto.Equal(prunedBefore, req.GetLastPrune()) {
 		s.cp.emitNode(EventNode, nodeID)
 	}
-	s.cp.settleDeploys(ctx, nodeID, changed)
+	if err := s.cp.settleDeploys(ctx, nodeID, changed); err != nil {
+		return nil, status.Error(codes.Unavailable, "could not record the pre-deploy command; send it again")
+	}
 	return &agentv1.ReportStatusResponse{}, nil
 }
 
@@ -390,8 +398,22 @@ func (s *agentService) GetBuildSecrets(ctx context.Context, req *agentv1.GetBuil
 			return nil, status.Error(codes.Internal, "look up the git token")
 		}
 	}
-	s.cp.log.Info("build token sent", "node_id", nodeID, "workload", req.GetWorkload(), "build", req.GetNumber())
-	return &agentv1.GetBuildSecretsResponse{GitToken: token}, nil
+	values, err := s.cp.store.BuildValues(ctx, nodeID, req.GetWorkload(), int(req.GetNumber()))
+	if errors.Is(err, state.ErrNotFound) {
+		return nil, status.Error(codes.NotFound, "this node has no such build to run")
+	}
+	if err != nil {
+		s.cp.log.Error("read build variables", "workload", req.GetWorkload(), "build", req.GetNumber(), "err", err)
+		return nil, status.Error(codes.Internal, "read the build's variables")
+	}
+	resp := &agentv1.GetBuildSecretsResponse{GitToken: token, VariablesKey: values.VariablesKey,
+		SecretsKey: values.SecretsKey, Missing: values.Missing, Mask: values.Mask}
+	for _, v := range values.Variables {
+		resp.Variables = append(resp.Variables, &agentv1.BuildVariable{Name: v.Name, Value: v.Value, Secret: v.Secret})
+	}
+	s.cp.log.Info("build secrets sent", "node_id", nodeID, "workload", req.GetWorkload(), "build", req.GetNumber(),
+		"variables", len(resp.Variables))
+	return resp, nil
 }
 
 func (s *agentService) GetBuildSource(req *agentv1.GetBuildSourceRequest, stream agentv1.AgentService_GetBuildSourceServer) error {

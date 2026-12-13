@@ -1,4 +1,4 @@
-# ADR-048: Stored logs, request logs and log drains
+# ADR-051: Stored logs, request logs and log drains
 
 - **Status:** Accepted
 - **Date:** 2026-12-13
@@ -41,6 +41,10 @@ its output. The wait is capped at 10 seconds, so logs never hold up a deploy
 for long. The agent remembers how far it read each container, and reads on
 from there after a restart. Of a container that was running before the agent
 first looked, it reads the last 10,000 lines.
+
+Only a service's own containers are stored and drained. The output of a
+pre-deploy command (ADR-048), a cron run or a build stays with its deploy,
+run or build record, which already keeps it.
 
 A search goes to every connected server, since a service may have run on any
 of them, and slipd merges the answers. Viewers may search and each search

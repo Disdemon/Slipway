@@ -261,7 +261,7 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 
 	// What the workloads and the proxy write is kept on this node, so it
 	// outlives their containers, and sent to the drains. Without it the
-	// node still serves. See docs/adr/0048-stored-logs.md.
+	// node still serves. See docs/adr/0051-stored-logs.md.
 	logs, err := newShipper(*dataDir, dockerClient, a, workloads.NodeID, desired, logger)
 	if err != nil {
 		logger.Warn("logs are not stored", "err", err)
@@ -307,6 +307,26 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		}
 		return &agentv1.ReplyRequest{Reply: &agentv1.ReplyRequest_Logs{Logs: out}}
 	}
+	// A pass runs straight away when a new state arrives, and when a
+	// pre-deploy command ends.
+	wake := make(chan struct{}, 1)
+	poke := func() {
+		select {
+		case wake <- struct{}{}:
+		default:
+		}
+	}
+	go func() {
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-a.Updates():
+				poke()
+			}
+		}
+	}()
+	workloads.Wake = poke
 	// A rollout moves traffic to its new container before the old one
 	// stops, and waits for Caddy to stop sending new requests to the old.
 	workloads.OnSwitch = edge.Switch
@@ -331,7 +351,7 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		registryErr := registries.Reconcile(ctx)
 		return errors.Join(meshErr, registryErr, workloads.Reconcile(ctx), edge.Reconcile(ctx), meshes.Cleanup(ctx))
 	})
-	go reconcile.RunTriggered(ctx, *interval, a.Updates(), pass, func(err error) {
+	go reconcile.RunTriggered(ctx, *interval, wake, pass, func(err error) {
 		logger.Warn("reconcile pass failed", "err", err)
 	})
 

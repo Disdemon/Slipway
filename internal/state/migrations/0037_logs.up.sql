@@ -1,4 +1,4 @@
--- Stored logs and log drains (ADR-048).
+-- Stored logs and log drains (ADR-051).
 
 -- How every server stores its workloads' logs. Without a row, the defaults:
 -- 7 days, 1024 MB, HTTP request logs on.

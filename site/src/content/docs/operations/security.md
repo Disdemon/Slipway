@@ -70,7 +70,7 @@ A database has no public port unless an Admin opens one, optionally with an IP a
 - [ADR-027: Secrets at rest](/adr/0027-secrets-at-rest/)
 - [ADR-031: Teams and roles](/adr/0031-teams-and-roles/)
 - [ADR-028: Audit log](/adr/0028-audit-log/)
-- [ADR-048: Stored logs](/adr/0048-stored-logs/)
+- [ADR-051: Stored logs](/adr/0051-stored-logs/)
 - [ADR-016: Mesh](/adr/0016-mesh/)
 - [ADR-036: Public database access](/adr/0036-public-databases/)
 - [ADR-045: Single sign-on and passkeys](/adr/0045-sso-and-passkeys/)

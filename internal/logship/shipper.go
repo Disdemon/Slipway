@@ -1,6 +1,6 @@
 // Package logship collects the lines a node's workloads and edge proxy
 // write, keeps them in a logstore and posts new ones to the drains. See
-// docs/adr/0048-stored-logs.md.
+// docs/adr/0051-stored-logs.md.
 package logship
 
 import (

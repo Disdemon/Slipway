@@ -18,7 +18,7 @@ import (
 
 // Stored logs and log drains. Each node keeps its own workloads' lines and
 // posts them to the drains; slipd holds the settings and asks the nodes when
-// someone searches. See docs/adr/0048-stored-logs.md.
+// someone searches. See docs/adr/0051-stored-logs.md.
 
 const (
 	// logSearchTimeout is how long a node has to answer a search of its

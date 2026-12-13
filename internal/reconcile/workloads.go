@@ -96,8 +96,11 @@ type Desired struct {
 	// spec for now: replicas waiting their turn in a deploy. See
 	// docs/adr/0034-replicas.md.
 	Hold map[string]bool
+	// PreDeployStep says what the node does about the pre-deploy command of
+	// each workload's deploy, by workload name; absent means nothing.
+	PreDeployStep map[string]agentv1.PreDeployStep
 	// HTTPLogs has the edge proxy record the requests to services' domains.
-	// See docs/adr/0048-stored-logs.md.
+	// See docs/adr/0051-stored-logs.md.
 	HTTPLogs bool
 }
 
@@ -251,6 +254,12 @@ func DesiredFrom(ds *agentv1.DesiredState) Desired {
 			}
 			d.Hold[w.GetName()] = true
 		}
+		if w.GetPreDeployStep() != agentv1.PreDeployStep_PRE_DEPLOY_STEP_UNSPECIFIED {
+			if d.PreDeployStep == nil {
+				d.PreDeployStep = map[string]agentv1.PreDeployStep{}
+			}
+			d.PreDeployStep[w.GetName()] = w.GetPreDeployStep()
+		}
 	}
 	return d
 }
@@ -290,6 +299,9 @@ type Workloads struct {
 	// Pauses, if set, are workloads held stopped by something else, which
 	// the reconciler leaves alone.
 	Pauses *Pauses
+	// Wake, if set, runs another pass soon, such as when a pre-deploy
+	// command ends.
+	Wake func()
 
 	mu sync.Mutex
 	// serving is the container name that serves each workload.
@@ -309,6 +321,11 @@ type Workloads struct {
 	// captured holds the output of a container that failed its rollout,
 	// read before it was removed, until the failure is recorded.
 	captured map[string]string
+	// watching holds the pre-deploy containers a goroutine waits on.
+	watching map[string]bool
+	// unstarted remembers, by workload, the deploy whose pre-deploy command
+	// could not be started, so it never is.
+	unstarted map[string]startFailure
 }
 
 type failure struct {
@@ -413,6 +430,10 @@ func (w *Workloads) Reconcile(ctx context.Context) error {
 		byWorkload[name] = append(byWorkload[name], c)
 	}
 
+	runs, err := w.preDeployRuns(ctx)
+	if err != nil {
+		return err
+	}
 	specs := rolloutOrder(desired.Workloads, desired.Names)
 	routes := firstRoutes(desired.Routes)
 	// Before any rollout moves traffic, know what serves every workload, so
@@ -434,7 +455,8 @@ func (w *Workloads) Reconcile(ctx context.Context) error {
 		} else if nerr := badNetwork[desired.Names[spec.Name].Network]; nerr != nil {
 			st, err = &agentv1.WorkloadStatus{Name: spec.Name, SpecHash: spec.Hash()}, nerr
 		} else {
-			st, err = w.reconcileOne(ctx, spec, desired.Deploys[spec.Name], desired.Hold[spec.Name], routes[spec.Name], byWorkload[spec.Name])
+			st, err = w.reconcileOne(ctx, spec, rolloutTurn{deploy: desired.Deploys[spec.Name], hold: desired.Hold[spec.Name],
+				step: desired.PreDeployStep[spec.Name], runs: runs[spec.Name]}, routes[spec.Name], byWorkload[spec.Name])
 		}
 		st.Address = w.address(ctx, spec.Name, desired.Names[spec.Name].Network)
 		if err != nil {
@@ -466,6 +488,11 @@ func (w *Workloads) Reconcile(ctx context.Context) error {
 			delete(w.failed, name)
 		}
 	}
+	for name := range w.unstarted {
+		if !wanted[name] {
+			delete(w.unstarted, name)
+		}
+	}
 	w.mu.Unlock()
 	for _, name := range unwanted {
 		if err := w.removeAll(ctx, byWorkload[name]); err != nil {
@@ -473,6 +500,9 @@ func (w *Workloads) Reconcile(ctx context.Context) error {
 			continue
 		}
 		w.Log.Info("workload removed", "workload", name)
+	}
+	if err := w.cleanPreDeploys(ctx, desired, runs); err != nil {
+		errs = append(errs, err)
 	}
 	if err := w.removeDiscarded(ctx, wanted); err != nil {
 		errs = append(errs, err)
@@ -484,7 +514,18 @@ func (w *Workloads) Reconcile(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
-func (w *Workloads) reconcileOne(ctx context.Context, spec workload.Spec, deploy uint64, hold bool, r route, existing []docker.Container) (*agentv1.WorkloadStatus, error) {
+// rolloutTurn is what the desired state says about a workload's deploy,
+// beside its spec.
+type rolloutTurn struct {
+	deploy uint64
+	hold   bool
+	step   agentv1.PreDeployStep
+	// runs are the workload's pre-deploy containers.
+	runs []docker.Container
+}
+
+func (w *Workloads) reconcileOne(ctx context.Context, spec workload.Spec, turn rolloutTurn, r route, existing []docker.Container) (*agentv1.WorkloadStatus, error) {
+	deploy, hold := turn.deploy, turn.hold
 	hash := spec.Hash()
 	st := &agentv1.WorkloadStatus{Name: spec.Name}
 	if err := spec.Validate(); err != nil {
@@ -502,6 +543,25 @@ func (w *Workloads) reconcileOne(ctx context.Context, spec workload.Spec, deploy
 		} else {
 			old = append(old, c)
 		}
+	}
+
+	// A deploy's pre-deploy command comes first: until it has succeeded,
+	// nothing new rolls out, and what runs goes on serving.
+	if turn.step == agentv1.PreDeployStep_PRE_DEPLOY_STEP_RUN && spec.PreDeploy != nil {
+		st.PreDeploy = w.preDeploy(ctx, spec, deploy, turn.runs)
+	}
+	blocked, failed := holdForPreDeploy(turn.step, st.PreDeploy, turn.runs)
+	if blocked != "" && len(current) == 0 {
+		previous := w.describeOld(st, old)
+		w.setServing(spec.Name, previous)
+		st.Message = blocked
+		if previous == "" {
+			st.State = agentv1.WorkloadState_WORKLOAD_STATE_STARTING
+			if failed {
+				st.State = agentv1.WorkloadState_WORKLOAD_STATE_FAILED
+			}
+		}
+		return st, nil
 	}
 
 	// The current spec already has a container: keep one, preferring a
@@ -536,6 +596,9 @@ func (w *Workloads) reconcileOne(ctx context.Context, spec workload.Spec, deploy
 			}
 			w.Log.Info("workload restarted", "workload", spec.Name, "container", short(keep.ID))
 			st.State = agentv1.WorkloadState_WORKLOAD_STATE_RUNNING
+		}
+		if blocked != "" {
+			st.Message = blocked
 		}
 		if err := w.joinNetwork(ctx, spec, keep); err != nil {
 			return st, err
@@ -1048,7 +1111,12 @@ func (w *Workloads) JobConfig(ctx context.Context, name string) (docker.Containe
 	if err := w.ensureImage(ctx, name, image); err != nil {
 		return docker.ContainerConfig{}, fmt.Errorf("image %s: %w", image, err)
 	}
-	cfg := w.containerConfig(*spec, image, "")
+	return w.jobConfig(*spec, image), nil
+}
+
+// jobConfig is JobConfig of a given spec, with its image already here.
+func (w *Workloads) jobConfig(spec workload.Spec, image string) docker.ContainerConfig {
+	cfg := w.containerConfig(spec, image, "")
 	cfg.Labels = map[string]string{LabelNode: w.NodeID}
 	cfg.ExposedPorts, cfg.HostConfig.PortBindings = nil, nil
 	cfg.HostConfig.RestartPolicy = docker.RestartPolicy{Name: "no"}
@@ -1057,5 +1125,5 @@ func (w *Workloads) JobConfig(ctx context.Context, name string) (docker.Containe
 			cfg.NetworkingConfig.EndpointsConfig[n] = docker.EndpointSettings{}
 		}
 	}
-	return cfg, nil
+	return cfg
 }

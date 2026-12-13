@@ -11,6 +11,9 @@ type hub struct {
 	mu       sync.Mutex
 	subs     map[string]map[*subscription]struct{}
 	lastSeen map[string]time.Time
+	// noPreDeploy marks the nodes whose agent, as it last connected, runs no
+	// pre-deploy commands.
+	noPreDeploy map[string]bool
 }
 
 type subscription struct {
@@ -22,12 +25,13 @@ type subscription struct {
 
 func newHub() *hub {
 	return &hub{
-		subs:     map[string]map[*subscription]struct{}{},
-		lastSeen: map[string]time.Time{},
+		subs:        map[string]map[*subscription]struct{}{},
+		lastSeen:    map[string]time.Time{},
+		noPreDeploy: map[string]bool{},
 	}
 }
 
-func (h *hub) subscribe(nodeID string, now time.Time) *subscription {
+func (h *hub) subscribe(nodeID string, now time.Time, preDeploy bool) *subscription {
 	sub := &subscription{nodeID: nodeID, wake: make(chan struct{}, 1)}
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -36,7 +40,16 @@ func (h *hub) subscribe(nodeID string, now time.Time) *subscription {
 	}
 	h.subs[nodeID][sub] = struct{}{}
 	h.lastSeen[nodeID] = now
+	h.noPreDeploy[nodeID] = !preDeploy
 	return sub
+}
+
+// lacksPreDeploy reports whether a node is connected with an agent that runs
+// no pre-deploy commands.
+func (h *hub) lacksPreDeploy(nodeID string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return len(h.subs[nodeID]) > 0 && h.noPreDeploy[nodeID]
 }
 
 func (h *hub) unsubscribe(sub *subscription, now time.Time) {

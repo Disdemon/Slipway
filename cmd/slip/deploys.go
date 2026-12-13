@@ -20,6 +20,8 @@ type deploySummary struct {
 	Message    string `json:"message"`
 	RollbackOf int    `json:"rollback_of"`
 	Automatic  bool   `json:"automatic"`
+	// PreDeployStatus is how the pre-deploy command ended, if there was one.
+	PreDeployStatus string `json:"pre_deploy_status"`
 }
 
 // deployView is one deploy from the history.
@@ -70,6 +72,11 @@ func waitForDeploy(c *client, svc svcRef, number int, timeout time.Duration, std
 			return nil
 		case "failed":
 			fmt.Fprintf(stdout, "%s failed: %s\n", ref, orDash(d.Message))
+			if d.PreDeployStatus == "failed" {
+				if err := preDeployLog(c, svc, number, stdout); err != nil {
+					fmt.Fprintf(stdout, "Its output could not be read: %v\n", err)
+				}
+			}
 			if latest := deploys[0]; latest.Number > number && latest.Automatic {
 				fmt.Fprintf(stdout, "Rolled back to deploy #%d, which kept serving throughout.\n", latest.RollbackOf)
 			} else {
@@ -109,11 +116,15 @@ func listDeploys(c *client, args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("deploys", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	scope := addScopeFlags(fs)
+	output := fs.Int("output", 0, "print what deploy N's pre-deploy command printed")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if fs.NArg() != 1 {
 		return errors.New("deploys needs exactly one service name")
+	}
+	if *output != 0 {
+		return preDeployLog(c, scope.ref(fs.Arg(0)), *output, stdout)
 	}
 	deploys, err := getDeploys(c, scope.ref(fs.Arg(0)))
 	if err != nil {
@@ -226,5 +237,9 @@ func (h healthFlags) check() (*workload.HealthCheck, error) {
 // waitTimeout is how long slip run waits: the health check's time plus
 // room for pulling the image.
 func waitTimeout(spec workload.Spec) time.Duration {
-	return time.Duration(spec.HealthTimeout())*time.Second + 10*time.Minute
+	d := time.Duration(spec.HealthTimeout())*time.Second + 10*time.Minute
+	if spec.PreDeploy != nil {
+		d += time.Duration(spec.PreDeployTimeout()) * time.Second
+	}
+	return d
 }
