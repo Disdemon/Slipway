@@ -389,7 +389,7 @@ func (p *Proxy) containerConfig() docker.ContainerConfig {
 		cfg.HostConfig.Mounts = append(cfg.HostConfig.Mounts,
 			docker.Mount{Type: "bind", Source: filepath.Dir(p.Dashboard.Socket), Target: dashboardMount})
 	}
-	if kernelMigrates() {
+	if kernelMigrates() && false { // TEMP: show the reproduction failing without the fix; reverted next
 		cfg.HostConfig.Sysctls = map[string]string{migrateSysctl: "1"}
 	}
 	raw, _ := json.Marshal(cfg)
