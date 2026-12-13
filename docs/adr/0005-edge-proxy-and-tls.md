@@ -57,20 +57,78 @@ namespace, which makes the kernel move those connections to the new socket
 `TestProxyReloadKeepsConnections` hammers a real Caddy with new connections
 while it reloads, and the chaos test checks the setting.
 
-One race remains for HTTP/1.1 only: Go's `net/http` closes a connection without
-an answer when it reads the request after `Shutdown` began, and the old servers
-accept connections until then. A client that connected in the last
-milliseconds before a reload can get an empty reply. HTTP/2, which browsers and
-curl use, shuts down gracefully, and its clients retry what was refused.
+A second race hits HTTP/1.1 only. Go's `net/http` closes a connection without
+an answer when it reads the request after `Shutdown` began, and Caddy's old
+servers accept connections until then. Caddy 2.10 calls `Shutdown` as soon as
+the new servers run. Nothing in its configuration makes the old servers stop
+accepting first: `shutdown_delay` applies only when a listener closes for
+good, and even then the old servers keep accepting during the delay. So a
+client that connected in the last milliseconds before a reload can get an
+empty reply: two or three requests per reload under the test's load. HTTP/2,
+which browsers and curl use, shuts down gracefully, and its clients retry
+what was refused. The only cure is not to reload, so the agent reloads Caddy
+only when the domains or certificates change, and not when the containers
+behind a domain change.
+
+### Switches without a reload
+
+A route does not name its containers. It names a lookup:
+`dynamic_upstreams` of type `a` for `<workload>.upstreams.slipway.`, at the
+route's port, refreshed every second, with a resolver at
+`unix//run/slipway/dns.sock`. The agent answers on that socket, in the
+directory it already shares with Caddy for the admin socket. The answer is
+the address of each container that `Proxy.Serving` names, on a network the
+proxy shares with it, plus the mesh addresses of replicas on other nodes
+(ADR-034). Only containers that passed their health check are named, as
+before, so health-gating is unchanged. The configuration, and so a reload,
+changes only when a domain, a certificate or the ACME address changes. It
+also changes when a domain gets its first healthy container or loses its
+last one (it answers 404 meanwhile), and when a service goes from one
+container to several.
+
+Go's resolver, which Caddy uses, treats a Unix socket as a datagram
+connection and sends queries without a length prefix. The agent's resolver
+answers both that and the TCP framing.
+
+A rollout's switch (ADR-006) changes the answer and then waits 1.5 seconds,
+because Caddy keeps an answer for 1 second. After that no new request goes
+to the old container, which then stops. A request already sent there
+finishes during its stop timeout, as before.
+
+The trade-offs:
+
+- **Switch latency.** Each start-first rollout takes 1.5 seconds longer,
+  and traffic moves within a second of the switch instead of at once.
+- **The agent in the path.** Caddy asks the agent about each route once a
+  second while it has traffic. When the agent cannot answer, as while it
+  restarts or upgrades, the lookup fails and Caddy falls back to the static
+  upstreams the route also lists: the workloads' network aliases, which
+  Docker resolves. Without a rollout in progress, the alias names the one
+  container serving. Each fallback logs an error in Caddy's log.
+- **Replicas.** A route with more than one place to go is balanced as
+  before (round-robin, 5 seconds of retries). Caddy forgets a dynamic
+  upstream's failures once no request is using it, so a dead replica gets
+  skipped by retries rather than left out for 30 seconds when traffic is
+  light. A replica's mesh address must use the route's port, as slipd
+  makes them.
+- **Domain and certificate changes still reload.** Adding, removing or
+  re-certifying a domain on a busy node can still drop a few HTTP/1.1
+  requests across the node. These changes are rare, and someone made them
+  on purpose.
+
+`TestProxyReloadKeepsConnections` runs the switches under its load and
+counts every failure, HTTP/1.1 included. It also checks that no switch
+reloads Caddy. Its domain-change phases count every failure except that
+HTTP/1.1 one, which they report.
 
 ### Reaching containers
 
 The agent creates a Docker bridge network, `slipway`, and attaches every
 workload to it under its workload name (`<project>-<service>`). Containers
 created before this change are attached on the next pass, without a restart.
-Caddy, on the same network, proxies to `<workload>:<port>` through Docker's
-DNS. A container being replaced shares the name with its successor for a
-moment, so requests keep landing on one or the other.
+Caddy, on the same network, reaches the containers that serve each workload
+at the addresses the agent gives it (see above). If the agent does not
+answer, Caddy falls back to `<workload>:<port>` through Docker's DNS.
 
 ### Domains
 
@@ -120,6 +178,9 @@ workload status. `slip nodes` shows it.
 - Ports 80 and 443 on every node now belong to Slipway. A host that already
   runs a web server must stop it before it joins.
 - Certificate status per domain is not reported yet.
+- Caddy depends on the agent's resolver to follow switches. Without it,
+  Caddy falls back to Docker's names. A domain or certificate change still
+  reloads Caddy and can drop a few HTTP/1.1 requests (see above).
 
 ## Alternatives considered
 
@@ -129,5 +190,18 @@ workload status. `slip nodes` shows it.
 - **Caddy with host networking:** the admin API would sit on the host's
   loopback, but Caddy could no longer resolve containers by name, and the agent
   would have to track container IP addresses.
+- **Moving a stable Docker network alias to the serving container:** Docker
+  sets aliases only when a container joins a network. Moving one means
+  disconnecting the container, which cuts its connections.
+- **Patching one route through the admin API:** Caddy turns every change
+  into a full reload.
+- **Alternating listen addresses, with a NAT rule in the proxy's network
+  namespace that moves new connections to the new servers before the old ones
+  shut down:** this would fix domain changes too. It needs iptables or nft
+  on the host, and it works against automatic HTTPS, which assumes fixed
+  ports.
+- **A Caddy build with an upstream source module that asks the agent over
+  HTTP:** it is no longer the stock image, and it does what the `a` source
+  already does.
 - **Rendering a Caddyfile:** the JSON configuration is what the admin API
   takes. A Caddyfile only adds a conversion step that can fail.
