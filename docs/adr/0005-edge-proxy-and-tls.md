@@ -45,6 +45,18 @@ while the control plane is down. It then loads the configuration through
 `POST /load` whenever it changes. Caddy swaps configurations without dropping
 connections.
 
+A load is a full restart of Caddy's apps, whatever changed: on Linux the new
+servers bind new `SO_REUSEPORT` sockets on 80 and 443, and the old servers close
+theirs once the new ones run. Open connections finish on the old servers, but
+the kernel resets the connections still waiting in a closed socket's accept
+queue, and a client then fails in the middle of its TLS handshake. Patching
+one route through the admin API restarts everything the same way. So the
+agent sets `net.ipv4.tcp_migrate_req=1` in the proxy container's network
+namespace, which makes the kernel move those connections to the new socket
+(Linux 5.14 and later; on an older kernel the proxy runs without it).
+`TestProxyReloadKeepsHandshakes` hammers a real Caddy with new connections
+while it reloads, and the chaos test checks the setting.
+
 ### Reaching containers
 
 The agent creates a Docker bridge network, `slipway`, and attaches every

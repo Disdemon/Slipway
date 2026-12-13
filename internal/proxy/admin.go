@@ -28,8 +28,12 @@ func NewAdmin(socketPath string) *Admin {
 	return &Admin{http: &http.Client{Transport: transport, Timeout: 30 * time.Second}}
 }
 
-// Load replaces Caddy's whole configuration. Caddy applies it without
-// dropping connections, and keeps the old one if the new one fails.
+// Load replaces Caddy's whole configuration, and Caddy keeps the old one if
+// the new one fails. Even a change to one route restarts every app: Caddy
+// binds new sockets and closes the old ones once the new configuration
+// runs. Open connections finish on the old servers; connections still
+// waiting to be accepted survive only where the kernel moves them to the new
+// socket, which the agent turns on for the proxy (see reconcile.Proxy).
 func (a *Admin) Load(ctx context.Context, config []byte) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://caddy/load", bytes.NewReader(config))
 	if err != nil {

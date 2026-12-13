@@ -105,6 +105,12 @@ moving nginx:1.27-alpine || fail "deploy moving"
 retry 90 "steady never served" serves steady.localhost nginx
 retry 90 "moving never served" serves moving.localhost nginx
 retry 30 "moving's first deploy did not succeed" deployed
+# Every route change reloads Caddy, which closes its old listening socket:
+# the kernel must hand that socket's queued connections to the new one, or
+# a reload resets them (internal/reconcile/proxy.go, migrateSysctl).
+proxy_pid="$(docker inspect -f '{{.State.Pid}}' slipway-proxy)" || fail "no edge proxy container"
+[ "$(nsenter -t "$proxy_pid" -n cat /proc/sys/net/ipv4/tcp_migrate_req)" = 1 ] ||
+	fail "the edge proxy's network namespace does not migrate queued connections (net.ipv4.tcp_migrate_req)"
 probe steady steady.localhost &
 probe moving moving.localhost &
 sleep 10

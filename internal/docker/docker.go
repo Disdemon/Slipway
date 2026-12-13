@@ -210,6 +210,9 @@ type HostConfig struct {
 	// Privileged gives the container every capability and device. Only the
 	// BuildKit daemon on a builder gets it.
 	Privileged bool `json:"Privileged,omitempty"`
+	// Sysctls are kernel settings of the container's own namespaces, such
+	// as net.* ones for its network namespace.
+	Sysctls map[string]string `json:"Sysctls,omitempty"`
 }
 
 // PortBinding binds a container port to a host address.

@@ -332,3 +332,28 @@ func TestProxyBalancesReplicas(t *testing.T) {
 		t.Fatal("routed with no replica serving")
 	}
 }
+
+// A reload must not reset connections queued on Caddy's old socket: the
+// kernel moves them to the new one when the proxy's network namespace
+// allows it, and on a kernel without the setting the proxy still starts.
+func TestProxyMigratesQueuedConnections(t *testing.T) {
+	for _, has := range []bool{true, false} {
+		old := kernelMigrates
+		kernelMigrates = func() bool { return has }
+		t.Cleanup(func() { kernelMigrates = old })
+
+		h := newProxyHarness(t)
+		h.route("www.example.com")
+		if err := h.pass(t); err != nil {
+			t.Fatal(err)
+		}
+		got := h.rt.containers["c01"].cfg.HostConfig.Sysctls
+		if has && (len(got) != 1 || got["net.ipv4.tcp_migrate_req"] != "1") {
+			t.Fatalf("sysctls = %v; want net.ipv4.tcp_migrate_req=1", got)
+		}
+		if !has && got != nil {
+			t.Fatalf("sysctls = %v on a kernel without the setting; the proxy would not start", got)
+		}
+		kernelMigrates = old
+	}
+}
