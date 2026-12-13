@@ -71,7 +71,7 @@ func TestLogsAgainstRealDocker(t *testing.T) {
 			// stderr, and a last one on the way out.
 			`trap 'echo goodbye-$V; exit 0' TERM
 echo hello-$V
-printf 'caf\\351\\n'
+printf 'caf\351\n'
 head -c 40000 /dev/zero | tr '\0' x; echo
 echo "{\"level\":\"error\",\"version\":\"$V\"}" >&2
 mkdir -p /www && echo ok > /www/index.html
@@ -213,7 +213,8 @@ httpd -f -p 8080 -h /www & wait`}}
 		}
 		time.Sleep(time.Second)
 	}
-	waitLines("the new container's output", logstore.Query{Text: "hello-two"}, 1)
+	// The last line it writes on starting: the ones before it are stored too.
+	waitLines("the new container's output", logstore.Query{Text: `"version":"two"`}, 1)
 	for _, want := range []string{"hello-one", "goodbye-one", `"version":"one"`} {
 		if got := find(logstore.Query{Text: want}); len(got) != 1 {
 			t.Errorf("%q is stored %d times", want, len(got))
