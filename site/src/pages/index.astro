@@ -5,6 +5,8 @@ import { existsSync } from 'node:fs'
 import Mockup from '../components/Mockup.astro'
 
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/')
+// The social card needs an absolute URL.
+const card = new URL(base + 'social.png', Astro.site).href
 const docs = (path: string) => base + path
 const repo = 'https://github.com/Disdemon/Slipway'
 const install = 'curl -fsSL https://raw.githubusercontent.com/Disdemon/Slipway/main/deploy/install.sh | sudo sh'
@@ -44,6 +46,10 @@ const depth = [
       document.documentElement.dataset.theme = t === 'light' || t === 'dark' ? t : matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'
     </script>
     <meta property="og:description" content="Push to deploy, on servers you own: apps, databases and previews." />
+    <meta property="og:image" content={card} />
+    <meta property="og:image:width" content="1280" />
+    <meta property="og:image:height" content="640" />
+    <meta name="twitter:card" content="summary_large_image" />
   </head>
   <body>
     <header class="nav">
@@ -60,7 +66,7 @@ const depth = [
 
     <main>
       <section class="hero dots">
-        <a class="pill" href={repo}><span class="dot"></span> Pre-alpha: follow along on GitHub</a>
+        <a class="pill" href={repo}><span class="dot"></span> Pre-alpha · open source, Apache-2.0</a>
         <h1>Push to deploy,<br /><span class="grad">on servers you own.</span></h1>
         <p class="lede">
           Push to git and Slipway builds, deploys and serves your app over HTTPS, with databases, preview environments and rollbacks,
@@ -172,6 +178,7 @@ const depth = [
       <a href={docs('start/introduction/')}>Docs</a>
       <a href={docs('adr/')}>Architecture decisions</a>
       <a href={repo}>GitHub</a>
+      <a href={repo + '/blob/main/LICENSE'}>Apache-2.0</a>
     </footer>
 
     <script>

@@ -1,0 +1,21 @@
+name: Feature request
+description: Something Slipway should do.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What are you trying to do, and what gets in the way today?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What you'd like
+      description: How you picture it working, in the dashboard, the CLI or slipway.toml.
+  - type: textarea
+    id: else
+    attributes:
+      label: What you do now instead
+      description: Workarounds, or how another tool handles it.
