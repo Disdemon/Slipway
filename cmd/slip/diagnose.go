@@ -33,24 +33,51 @@ type logsView struct {
 // never. Tests set it.
 var followPolls = 0
 
-// logsCommand prints the end of a service's output: slip logs.
+const logsUsage = `usage: slip logs [--project P] [--environment E] [--lines N] [-f] [--failed] <name>
+       slip logs [--since 2h] [--until T] [--grep TEXT] [--field k=v]... [--http | --all] <name>
+  The first shows the running container's output. --since, --until, --grep,
+  --field, --http and --all search the stored logs instead, which keep the
+  lines of replaced containers too.`
+
+// logsCommand prints the end of a service's output, or searches its stored
+// logs: slip logs.
 func logsCommand(c *client, args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("logs", flag.ContinueOnError)
 	fs.SetOutput(stderr)
+	fs.Usage = func() {
+		fmt.Fprintln(stderr, logsUsage)
+		fs.PrintDefaults()
+	}
 	scope := addScopeFlags(fs)
-	lines := fs.Int("lines", 200, "lines from the end, up to 1000; with --grep, the most matches")
+	lines := fs.Int("lines", 200, "lines from the end, up to 1000; in a search, the most matches")
 	failed := fs.Bool("failed", false, "show the output of the last failed deploy's container instead")
 	follow := fs.Bool("follow", false, "keep printing new lines as they come")
 	fs.BoolVar(follow, "f", false, "short for --follow")
 	grep := fs.String("grep", "", "only lines containing this text, ignoring case")
-	searchLines := fs.Int("search-lines", 0, "with --grep, how many lines back to search (default 5000, up to 20000)")
+	searchLines := fs.Int("search-lines", 0, "with --grep, search only the running container's last N lines (up to 20000)")
+	since := fs.String("since", "", "stored lines from this time on: a time, or how long ago such as 2h or 3d")
+	until := fs.String("until", "", "stored lines before this time")
+	var fields listFlag
+	fs.Var(&fields, "field", "only JSON lines with this field, such as level=error or status>=500 (repeatable)")
+	httpLogs := fs.Bool("http", false, "the HTTP requests the edge proxy took for the service")
+	all := fs.Bool("all", false, "the service's output and its HTTP requests")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if fs.NArg() != 1 {
-		return errors.New("usage: slip logs [--project P] [--environment E] [--lines N] [--grep TEXT] [-f] [--failed] <name>")
+		return errors.New(logsUsage)
 	}
 	ref := scope.ref(fs.Arg(0))
+	stored := *since != "" || *until != "" || len(fields) > 0 || *httpLogs || *all ||
+		(*grep != "" && !*follow && !*failed && *searchLines == 0)
+	if stored {
+		if *follow || *failed || *searchLines != 0 {
+			return errors.New("-f, --failed and --search-lines read the running container, not the stored logs")
+		}
+		source := logstoreSource(*httpLogs, *all)
+		return searchStored(c, ref, storedSearch{since: *since, until: *until, grep: *grep, source: source,
+			fields: fields, lines: *lines}, stdout, stderr)
+	}
 	q := url.Values{"lines": {fmt.Sprint(*lines)}}
 	if *grep != "" {
 		q.Set("q", *grep)

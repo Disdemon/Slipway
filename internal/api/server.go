@@ -80,6 +80,13 @@ type ControlPlane interface {
 	SetAISettings(ctx context.Context, a state.AISettings) (controlplane.AISettingsView, error)
 	DeleteAISettings(ctx context.Context) error
 	ServiceLogs(ctx context.Context, project, env, name string, q controlplane.LogQuery) (controlplane.WorkloadLogs, error)
+	SearchLogs(ctx context.Context, project, env, name string, q controlplane.LogSearchQuery) (controlplane.LogSearch, error)
+	LogSettings(ctx context.Context) (controlplane.LogSettingsView, error)
+	SetLogSettings(ctx context.Context, l state.LogSettings) (controlplane.LogSettingsView, error)
+	LogDrains(ctx context.Context) ([]controlplane.DrainView, error)
+	AddLogDrain(ctx context.Context, req controlplane.DrainRequest) (controlplane.DrainView, error)
+	DeleteLogDrain(ctx context.Context, id string) error
+	TestLogDrain(ctx context.Context, id string) ([]controlplane.DrainTest, error)
 	OpenShell(ctx context.Context, project, env, name string, o controlplane.ShellOptions) (controlplane.ShellSession, error)
 	Diagnose(ctx context.Context, project, env, name string, req controlplane.DiagnoseRequest) (state.Diagnosis, error)
 	ListDiagnoses(ctx context.Context, project, env, name string) ([]state.Diagnosis, error)
@@ -341,6 +348,13 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("PUT /api/v1/ai", admin(s.setAISettings))
 	mux.HandleFunc("DELETE /api/v1/ai", admin(s.deleteAISettings))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/logs", view(s.serviceLogs))
+	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/logs/search", view(s.searchLogs))
+	mux.HandleFunc("GET /api/v1/log-settings", admin(s.getLogSettings))
+	mux.HandleFunc("PUT /api/v1/log-settings", admin(s.setLogSettings))
+	mux.HandleFunc("GET /api/v1/log-drains", admin(s.listLogDrains))
+	mux.HandleFunc("POST /api/v1/log-drains", admin(s.addLogDrain))
+	mux.HandleFunc("DELETE /api/v1/log-drains/{id}", admin(s.deleteLogDrain))
+	mux.HandleFunc("POST /api/v1/log-drains/{id}/test", admin(s.testLogDrain))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/shell", deploy(s.shell))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/crons", view(s.listCronJobs))
 	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/crons", deploy(s.createCronJob))
@@ -453,7 +467,8 @@ type server struct {
 	log     *slog.Logger
 	domains statusDomains
 	// publicURL is Options.PublicURL.
-	publicURL string
+	publicURL   string
+	logSearches searchLimiter
 }
 
 func handleHealth(w http.ResponseWriter, _ *http.Request) {

@@ -279,6 +279,10 @@ func (s *agentService) WatchDesiredState(req *agentv1.WatchDesiredStateRequest, 
 				cp.log.Error("certificate state", "node_id", nodeID, "err", err)
 				return status.Error(codes.Internal, "look up certificates")
 			}
+			// Logs never hold up what a node runs.
+			if err := cp.logState(ctx, doc, node, services); err != nil {
+				cp.log.Warn("log settings are not sent to the server", "node_id", nodeID, "err", err)
+			}
 			doc.IssuedAt = timestamppb.New(cp.now())
 			signed, err := desiredstate.Sign(cp.signingKey, doc)
 			if err != nil {
@@ -348,6 +352,7 @@ func (s *agentService) ReportStatus(ctx context.Context, req *agentv1.ReportStat
 		c.Output = state.TrimOutput(cleanLog(c.GetOutput()))
 	}
 	cleanPrune(req.GetLastPrune())
+	cleanLogsStatus(req.GetLogs())
 	nodeID := nodeIDFrom(ctx)
 	// Builds first: if one cannot be recorded, the agent sends the report
 	// again.
@@ -443,6 +448,19 @@ func (s *agentService) GetBuildSource(req *agentv1.GetBuildSourceRequest, stream
 	}
 	s.cp.log.Info("build source sent", "node_id", nodeID, "workload", req.GetWorkload(), "build", req.GetNumber())
 	return nil
+}
+
+// cleanLogsStatus bounds what a node says of its stored logs.
+func cleanLogsStatus(l *agentv1.LogsStatus) {
+	if l == nil {
+		return
+	}
+	l.Error = cleanMessage(l.GetError())
+	l.Drains = l.Drains[:min(len(l.Drains), state.MaxLogDrains)]
+	for _, d := range l.Drains {
+		d.Id = clean(d.GetId())
+		d.Error = cleanMessage(d.GetError())
+	}
 }
 
 // cleanLog keeps a build log's lines and tabs, drops other control

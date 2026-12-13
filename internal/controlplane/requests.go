@@ -60,6 +60,13 @@ func (r *requests) detach(node string, s *requestStream) {
 	}
 }
 
+// connected reports whether a node takes requests now.
+func (r *requests) connected(node string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.nodes[node] != nil
+}
+
 // ask sends a request to a node and waits RequestTimeout for its reply.
 func (r *requests) ask(ctx context.Context, node string, req *agentv1.WatchRequestsResponse) (*agentv1.ReplyRequest, error) {
 	return r.askWithin(ctx, node, req, RequestTimeout)

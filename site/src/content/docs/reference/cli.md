@@ -61,7 +61,12 @@ Commands:
                                        Build a service from git and deploy it
   builds [--project P] [--log N] <name>
                                        Show a service's builds, or one build's log
-  logs [--project P] [-f] [--grep T] <name>  Show a service's output; follow it or search it
+  logs [--project P] [-f] <name>       Show a service's output and follow it
+  logs [--since 2h] [--grep T] [--field k=v] [--http|--all] <name>
+                                       Search its stored logs and HTTP requests
+  log-settings [--retention-days N] [--max-mb N] [--http-logs on|off]
+                                       How long servers keep logs, and what they hold
+  drains [add|test|rm]                 Send logs to other tools (slip drains add --help)
   shell [--console] <name> [-- cmd...] A shell in a service's container, a database's console,
                                        or one command
   cron [--project P] <name>            List a service's cron jobs
@@ -359,6 +364,64 @@ slip previews env set apply to every preview.
 Flags:
   -project string
     	only this project's previews
+```
+
+## slip logs
+
+```text
+usage: slip logs [--project P] [--environment E] [--lines N] [-f] [--failed] <name>
+       slip logs [--since 2h] [--until T] [--grep TEXT] [--field k=v]... [--http | --all] <name>
+  The first shows the running container's output. --since, --until, --grep,
+  --field, --http and --all search the stored logs instead, which keep the
+  lines of replaced containers too.
+  -all
+    	the service's output and its HTTP requests
+  -environment string
+    	environment of the project the service is in (default production)
+  -f	short for --follow
+  -failed
+    	show the output of the last failed deploy's container instead
+  -field value
+    	only JSON lines with this field, such as level=error or status>=500 (repeatable)
+  -follow
+    	keep printing new lines as they come
+  -grep string
+    	only lines containing this text, ignoring case
+  -http
+    	the HTTP requests the edge proxy took for the service
+  -lines int
+    	lines from the end, up to 1000; in a search, the most matches (default 200)
+  -project string
+    	project the service belongs to (default "default")
+  -search-lines int
+    	with --grep, search only the running container's last N lines (up to 20000)
+  -since string
+    	stored lines from this time on: a time, or how long ago such as 2h or 3d
+  -until string
+    	stored lines before this time
+```
+
+## slip log-settings
+
+```text
+usage: slip log-settings [--retention-days N] [--max-mb N] [--http-logs on|off]
+  Without flags, shows how servers store logs and what each holds.
+  --retention-days N  keep lines this many days, 1 to 90 (default 7)
+  --max-mb N          the most disk stored logs take on a server (default 1024)
+  --http-logs on|off  record the requests to services' domains
+```
+
+## slip drains
+
+```text
+usage: slip drains [ls]
+       slip drains add [--name N] [--header "Name: value"]... [--format ndjson|json]
+                       [--app] [--http] [--project P]... <url>
+       slip drains test <id>
+       slip drains rm <id>
+  A drain posts new log lines to a URL. Without --app and --http it gets both
+  the containers' output and HTTP request logs; without --project, of every
+  project. Plain http is only allowed to this server or a private address.
 ```
 
 ## slip db

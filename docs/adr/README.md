@@ -55,6 +55,7 @@ later record supersedes an earlier one instead.
 | [047](0047-look.md) | Slipway's look: harbour teal, in dark and light | Accepted |
 | [048](0048-pre-deploy-command.md) | Pre-deploy commands | Accepted |
 | [049](0049-build-variables.md) | Build variables and build secrets | Accepted |
+| [051](0051-stored-logs.md) | Stored logs, request logs and log drains | Accepted |
 
 ## Template
 

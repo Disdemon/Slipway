@@ -1,0 +1,125 @@
+package api
+
+import (
+	"math"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/Disdemon/Slipway/internal/controlplane"
+	"github.com/Disdemon/Slipway/internal/logstore"
+	"github.com/Disdemon/Slipway/internal/state"
+)
+
+// Stored logs and log drains. See docs/adr/0051-stored-logs.md.
+
+// searchLogs answers GET .../logs/search?since=T&until=T&q=TEXT&field=F&source=S&limit=N.
+// field may be given several times, as level=error or status>=500.
+func (s *server) searchLogs(w http.ResponseWriter, r *http.Request) {
+	v := r.URL.Query()
+	q := controlplane.LogSearchQuery{Search: v.Get("q"), Source: v.Get("source")}
+	if q.Source == "all" {
+		q.Source = ""
+	}
+	for key, dst := range map[string]*time.Time{"since": &q.Since, "until": &q.Until} {
+		if raw := v.Get(key); raw != "" {
+			t, err := time.Parse(time.RFC3339Nano, raw)
+			if err != nil {
+				writeError(w, http.StatusBadRequest, key+" is an RFC 3339 time, such as 2026-12-11T10:00:00Z")
+				return
+			}
+			*dst = t
+		}
+	}
+	if raw := v.Get("limit"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 1 {
+			writeError(w, http.StatusBadRequest, "limit is a positive number")
+			return
+		}
+		q.Limit = n
+	}
+	for _, raw := range v["field"] {
+		f, err := logstore.ParseFilter(raw)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		q.Fields = append(q.Fields, f)
+	}
+	done, wait, ok := s.logSearches.start(principalFrom(r.Context()).User.ID, time.Now())
+	if !ok {
+		w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(wait.Seconds()))))
+		writeError(w, http.StatusTooManyRequests, "too many log searches at once; try again in a few seconds")
+		return
+	}
+	defer done()
+	found, err := s.cp.SearchLogs(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"), q)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, found)
+}
+
+func (s *server) getLogSettings(w http.ResponseWriter, r *http.Request) {
+	view, err := s.cp.LogSettings(r.Context())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
+// setLogSettings answers PUT /api/v1/log-settings; every field is required.
+func (s *server) setLogSettings(w http.ResponseWriter, r *http.Request) {
+	var req state.LogSettings
+	if !decodeStrict(w, r, &req, 1<<10) {
+		return
+	}
+	view, err := s.cp.SetLogSettings(r.Context(), req)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
+func (s *server) listLogDrains(w http.ResponseWriter, r *http.Request) {
+	drains, err := s.cp.LogDrains(r.Context())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"drains": drains})
+}
+
+func (s *server) addLogDrain(w http.ResponseWriter, r *http.Request) {
+	var req controlplane.DrainRequest
+	if !decodeStrict(w, r, &req, 64<<10) {
+		return
+	}
+	d, err := s.cp.AddLogDrain(r.Context(), req)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, d)
+}
+
+func (s *server) deleteLogDrain(w http.ResponseWriter, r *http.Request) {
+	if err := s.cp.DeleteLogDrain(r.Context(), r.PathValue("id")); err != nil {
+		s.fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *server) testLogDrain(w http.ResponseWriter, r *http.Request) {
+	results, err := s.cp.TestLogDrain(r.Context(), r.PathValue("id"))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"servers": results})
+}

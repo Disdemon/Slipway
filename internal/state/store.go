@@ -556,6 +556,13 @@ type Store interface {
 	// SaveSMTPSettings sets it; an empty password keeps the stored one.
 	SaveSMTPSettings(ctx context.Context, s SMTPSettings, now time.Time) (SMTPSettings, error)
 	DeleteSMTPSettings(ctx context.Context) error
+	// LogSettings returns how servers store logs, the defaults if unset.
+	LogSettings(ctx context.Context) (LogSettings, error)
+	SaveLogSettings(ctx context.Context, l LogSettings, now time.Time) error
+	// CreateLogDrain adds a drain; ErrConflict past MaxLogDrains.
+	CreateLogDrain(ctx context.Context, d LogDrain, now time.Time) (LogDrain, error)
+	ListLogDrains(ctx context.Context) ([]LogDrain, error)
+	DeleteLogDrain(ctx context.Context, id string) error
 	// RecordAlertDelivery notes when a channel was last sent to, and the
 	// error if that failed.
 	RecordAlertDelivery(ctx context.Context, id string, at time.Time, sendErr string) error

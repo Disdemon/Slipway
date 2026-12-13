@@ -1,6 +1,6 @@
 # ADR-014: Metrics, log search and alerts
 
-- **Status:** Accepted
+- **Status:** Accepted; log storage added by [ADR-051](0051-stored-logs.md)
 - **Date:** 2026-12-11
 
 ## Context
