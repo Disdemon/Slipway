@@ -64,7 +64,7 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
                     <span><span className="block">Git repository</span><span className="block text-xs text-zinc-500">Its Dockerfile, or zero-config: on every push</span></span>
                   </MenuItem>
                   <MenuItem onClick={() => { close(); setCreating('image') }}>
-                    <span className="grid size-7 place-items-center rounded-lg bg-violet-400/10 text-violet-300 ring-1 ring-violet-400/20"><Icon name="box" /></span>
+                    <span className="grid size-7 place-items-center rounded-lg bg-teal-400/10 text-teal-300 ring-1 ring-teal-400/20"><Icon name="box" /></span>
                     <span><span className="block">Docker image</span><span className="block text-xs text-zinc-500">Run an image from any registry</span></span>
                   </MenuItem>
                   <MenuItem onClick={() => { close(); setCreating('database') }}>

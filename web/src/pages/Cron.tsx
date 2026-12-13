@@ -314,7 +314,7 @@ function RunOutput({ s, job, run }: { s: Service; job: string; run: CronRun }) {
       <pre ref={ref} tabIndex={0} aria-label={`Output of run #${run.number}`} onScroll={(e) => {
         const el = e.currentTarget
         follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24
-      }} className="max-h-80 overflow-auto whitespace-pre-wrap break-words bg-black/50 px-4 py-3 font-mono text-[11.5px] leading-relaxed text-zinc-300">
+      }} className="max-h-80 overflow-auto whitespace-pre-wrap break-words bg-sunken px-4 py-3 font-mono text-[11.5px] leading-relaxed text-zinc-300">
         {!res.data ? 'Loading…' : res.data.output || (active(r) ? 'Waiting for output…' : 'No output.')}
       </pre>
     </div>

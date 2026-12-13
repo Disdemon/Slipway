@@ -71,8 +71,8 @@ type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
 
 export function Button({ variant = 'secondary', size = 'md', busy, className = '', children, disabled, ...rest }: ButtonProps) {
   const styles = {
-    primary: 'bg-zinc-100 text-zinc-950 hover:bg-white',
-    accent: 'bg-accent text-white hover:bg-accent-strong shadow-[0_0_0_1px_rgb(255_255_255/0.08)_inset]',
+    primary: 'bg-zinc-100 text-zinc-950 hover:bg-zinc-50',
+    accent: 'bg-accent text-accent-ink hover:bg-accent-strong shadow-[0_0_0_1px_rgb(255_255_255/0.08)_inset]',
     secondary: 'border border-line-strong bg-raised text-zinc-200 hover:border-zinc-500 hover:bg-hover',
     danger: 'border border-rose-900 bg-rose-950/40 text-rose-200 hover:border-rose-700',
     ghost: 'text-zinc-400 hover:bg-hover hover:text-zinc-100',
@@ -311,6 +311,9 @@ const paths: Record<string, ReactNode> = {
   undo: <><path d="M9 14 4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></>,
   pr: <><circle cx="6" cy="6" r="2.2" /><circle cx="6" cy="18" r="2.2" /><circle cx="18" cy="18" r="2.2" /><path d="M6 8.2v7.6M18 15.8V9a3 3 0 0 0-3-3h-4M13 3.5 10.5 6 13 8.5" /></>,
   code: <path d="m8 7-5 5 5 5M16 7l5 5-5 5" />,
+  sun: <><circle cx="12" cy="12" r="4" /><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4" /></>,
+  moon: <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" />,
+  monitor: <><rect x="3" y="4.5" width="18" height="12" rx="1.5" /><path d="M9 20h6M12 16.5V20" /></>,
   logout: <path d="M9.5 20.5h-4a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1h4M15.5 16.5 20 12l-4.5-4.5M20 12H9" />,
   menu: <path d="M4 7h16M4 12h16M4 17h16" />,
   key: <><circle cx="8" cy="15" r="4" /><path d="m11 12 8.5-8.5M16 7l2.5 2.5M14 9l2 2" /></>,

@@ -17,7 +17,7 @@ function CommunityBadge() {
 
 // monogram is a template's tile: its initials on a colour picked from its
 // name, so the gallery needs no third-party logos.
-const tones = ['bg-sky-400/10 text-sky-300 ring-sky-400/20', 'bg-violet-400/10 text-violet-300 ring-violet-400/20',
+const tones = ['bg-sky-400/10 text-sky-300 ring-sky-400/20', 'bg-teal-400/10 text-teal-300 ring-teal-400/20',
   'bg-emerald-400/10 text-emerald-300 ring-emerald-400/20', 'bg-orange-400/10 text-orange-300 ring-orange-400/20',
   'bg-rose-400/10 text-rose-300 ring-rose-400/20', 'bg-amber-400/10 text-amber-300 ring-amber-400/20']
 function Monogram({ t, large }: { t: Template; large?: boolean }) {

@@ -359,7 +359,7 @@ function PagesTab({ checks }: { checks: UptimeCheck[] }) {
 function PageEditor({ page, checks, onClose, onSaved }: { page?: StatusPage; checks: UptimeCheck[]; onClose: () => void; onSaved: () => void }) {
   const [p, setP] = useState<StatusPageInput>(() => page
     ? { slug: page.slug, title: page.title, domain: page.domain ?? '', description: page.description ?? '', logo_url: page.logo_url ?? '', accent: page.accent ?? '', groups: page.groups }
-    : { slug: '', title: '', domain: '', description: '', logo_url: '', accent: '#4f46e5', groups: [{ name: 'Services', components: [] }] })
+    : { slug: '', title: '', domain: '', description: '', logo_url: '', accent: '#0d9488', groups: [{ name: 'Services', components: [] }] })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [removing, setRemoving] = useState(false)
@@ -397,7 +397,7 @@ function PageEditor({ page, checks, onClose, onSaved }: { page?: StatusPage; che
           <Field label="Logo URL"><Input value={p.logo_url} onChange={(e) => set({ logo_url: e.target.value.trim() })} placeholder="https://…/logo.svg" mono /></Field>
           <Field label="Accent">
             <div className="flex gap-2">
-              <input type="color" value={p.accent || '#4f46e5'} onChange={(e) => set({ accent: e.target.value })} aria-label="Accent colour"
+              <input type="color" value={p.accent || '#0d9488'} onChange={(e) => set({ accent: e.target.value })} aria-label="Accent colour"
                 className="h-8 w-9 shrink-0 cursor-pointer rounded border border-line bg-canvas" />
               <Input value={p.accent} onChange={(e) => set({ accent: e.target.value.trim() })} mono />
             </div>

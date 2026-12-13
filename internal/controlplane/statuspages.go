@@ -35,7 +35,7 @@ func (cp *ControlPlane) checkPage(ctx context.Context, p *state.StatusPage) erro
 	case len(p.Description) > 1000:
 		return errors.New("the description is at most 1000 characters")
 	case p.Accent != "" && !accentRe.MatchString(p.Accent):
-		return errors.New("the accent is a colour such as #4f46e5")
+		return errors.New("the accent is a colour such as #0d9488")
 	}
 	if p.LogoURL != "" {
 		u, err := url.Parse(p.LogoURL)
