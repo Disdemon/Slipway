@@ -520,6 +520,18 @@ type Store interface {
 	// SetPublicAccess turns a database's public port on, with the IPv4
 	// networks allowed to connect (none: any), or off.
 	SetPublicAccess(ctx context.Context, project, env, name string, on bool, allow []string, now time.Time) (Service, Change, error)
+	// AI plans and policies (docs/adr/0039-ai-actions.md).
+	CreatePlan(ctx context.Context, p Plan, now time.Time) (Plan, error)
+	GetPlan(ctx context.Context, id int64) (Plan, error)
+	ListPlans(ctx context.Context, f PlanFilter) ([]Plan, error)
+	MovePlan(ctx context.Context, id int64, from []PlanStatus, status PlanStatus, decidedBy string, auto bool, now time.Time) (Plan, error)
+	FinishPlan(ctx context.Context, id int64, status PlanStatus, steps []PlanStep, verification, message string, now time.Time) error
+	ExpirePlans(ctx context.Context, before, stale, now time.Time) error
+	CountAutoPlans(ctx context.Context, project, env string, since time.Time) (int, error)
+	LinkDiagnosisAlert(ctx context.Context, project, env, name string, number int, alertID int64) error
+	AIPolicies(ctx context.Context) ([]AIPolicy, error)
+	AddAIPolicy(ctx context.Context, p AIPolicy, now time.Time) (AIPolicy, error)
+	DeleteAIPolicy(ctx context.Context, id int64) error
 	// TemplateCatalogues lists the community catalogues, Slipway's first;
 	// TemplateCatalogue returns one.
 	TemplateCatalogues(ctx context.Context) ([]TemplateCatalogue, error)

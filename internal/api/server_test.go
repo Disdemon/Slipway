@@ -22,6 +22,9 @@ import (
 )
 
 type fakeControlPlane struct {
+	planFilter state.PlanFilter
+	planBy     string
+	policies   []state.AIPolicy
 	catalogues []controlplane.CatalogueView
 	refreshed  []string
 	audits     []state.AuditEntry

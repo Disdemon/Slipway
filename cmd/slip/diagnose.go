@@ -206,7 +206,7 @@ func printDiagnosis(d diagnosisView, withPrompt bool, stdout io.Writer) error {
 		return fmt.Errorf("diagnosis #%d failed: %s", d.Number, d.Message)
 	default:
 		fmt.Fprintln(stdout, strings.TrimSpace(d.Result))
-		fmt.Fprintf(stdout, "\n(%s, %d tokens in, %d out. The AI only reads; it changed nothing.)\n", d.Model, d.InputTokens, d.OutputTokens)
+		fmt.Fprintf(stdout, "\n(%s, %d tokens in, %d out. The diagnosis only read; any fix it proposes waits in: slip ai plans)\n", d.Model, d.InputTokens, d.OutputTokens)
 	}
 	return nil
 }
@@ -214,10 +214,13 @@ func printDiagnosis(d diagnosisView, withPrompt bool, stdout io.Writer) error {
 const aiUsage = `usage:
   slip ai                          Show the AI provider diagnosis uses
   slip ai set [--model M]          Set it; the Anthropic API key is read from standard input
-  slip ai rm                       Forget it and its key`
+  slip ai rm                       Forget it and its key` + aiActionsUsage
 
 // aiCommand shows or sets the AI provider: slip ai.
 func aiCommand(c *client, args []string, stdout, stderr io.Writer) error {
+	if ok, err := aiActionsCommand(c, args, stdout, stderr); ok {
+		return err
+	}
 	switch {
 	case len(args) == 1 && args[0] == "rm":
 		if err := c.do(http.MethodDelete, "/api/v1/ai", nil, nil); err != nil {

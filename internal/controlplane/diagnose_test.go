@@ -36,6 +36,9 @@ func (m *fakeModel) Check(context.Context) error { return m.checkErr }
 func (m *fakeModel) Complete(_ context.Context, req ai.Request) (ai.Reply, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if len(req.Schema) > 0 { // the plan after a diagnosis: TestAIPlans covers it
+		return ai.Reply{Text: `{"summary": "Nothing to do.", "steps": []}`}, nil
+	}
 	m.prompts = append(m.prompts, req.Prompt)
 	if m.err != nil {
 		return ai.Reply{Model: "claude-opus-5-5", InputTokens: 10}, m.err

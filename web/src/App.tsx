@@ -8,6 +8,7 @@ import { ProjectPage } from './pages/Project'
 import { Projects } from './pages/Projects'
 import { Servers } from './pages/Servers'
 import { Alerts } from './pages/Alerts'
+import { ApprovalsPage, useWaitingPlans } from './pages/Plans'
 import { Settings } from './pages/Settings'
 import { AuditPage } from './pages/Audit'
 import { TwoFactorBanner } from './pages/TwoFactor'
@@ -91,6 +92,9 @@ function Shell({ user, onUser, onSignOut }: { user: User; onUser: (u: User) => v
     case 'alerts':
       page = <Alerts />
       break
+    case 'approvals':
+      page = <ApprovalsPage />
+      break
     case 'project':
       page = <ProjectPage key={`${route.project}/${route.env}`} route={route} />
       break
@@ -125,6 +129,7 @@ function Sidebar({ user, onSignOut, open }: { user: User; onSignOut: () => void;
   const projects = data?.projects ?? []
   const current = route.page === 'project' ? route.project : ''
   const firing = useResource(() => api.alerts(true), []).data ?? []
+  const waiting = useWaitingPlans()
   const update = useResource(api.upgrade, []).data
 
   const item = (to: string, icon: IconName, text: string, active: boolean, extra?: ReactNode) => (
@@ -167,6 +172,8 @@ function Sidebar({ user, onSignOut, open }: { user: User; onSignOut: () => void;
           data && <span className="text-xs tabular-nums text-zinc-500">{data.nodes.filter((n) => n.connected).length}/{data.nodes.length}</span>)}
         {item('/alerts', 'bell', 'Alerts', route.page === 'alerts',
           firing.length > 0 && <span className="rounded-full bg-rose-500/15 px-1.5 text-xs tabular-nums text-rose-300" aria-label={`${firing.length} firing`}>{firing.length}</span>)}
+        {item('/approvals', 'sparkle', 'Approvals', route.page === 'approvals',
+          waiting > 0 && <span className="rounded-full bg-amber-500/15 px-1.5 text-xs tabular-nums text-amber-300" aria-label={`${waiting} waiting for approval`}>{waiting}</span>)}
         {item('/settings', 'settings', 'Settings', route.page === 'settings' || route.page === 'audit',
           can(user, 'admin') && update?.available && <span className="rounded-full bg-accent/15 px-1.5 text-xs text-accent-strong" title={`${update.latest?.version} is available`}>Update</span>)}
       </nav>

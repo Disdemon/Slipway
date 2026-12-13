@@ -69,6 +69,8 @@ Commands:
   upgrade [latest|VERSION|servers]     Upgrade Slipway, with a rollback if it goes wrong (slip upgrade help)
   diagnose [--project P] <name>        Ask the AI why a deploy or build failed
   ai [set|rm]                          Show or set the AI provider and its key
+  ai plans|show|approve|deny|undo      Review and approve the fixes the AI proposes
+  ai policies [add|rm]                 Say what the AI may do without approval
   webhook [--project P] <name>         Show how to build on every git push
   github [repos]                       Show the GitHub App, or the repositories it reaches
   git [connect|repos|disconnect]       Connect GitLab, Gitea, Forgejo or Bitbucket

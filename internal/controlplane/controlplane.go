@@ -145,6 +145,11 @@ type ControlPlane struct {
 	alertNow chan struct{}
 	// newProvider replaces the AI provider, for tests.
 	newProvider func(state.AISettings) ai.Provider
+	// investigated counts the investigations alerts started this hour;
+	// planPollEvery, if set, is how often a plan's deploys are checked, for
+	// tests.
+	investigated  investigations
+	planPollEvery time.Duration
 	// statusWG tracks commit statuses and comments being sent, for tests.
 	statusWG sync.WaitGroup
 	// commentMu keeps preview comments from being written at once.

@@ -152,6 +152,10 @@ func (cp *ControlPlane) SweepBackups(ctx context.Context) error {
 	} else if n > 0 {
 		cp.events.Publish(Event{Kind: EventDiagnosis})
 	}
+	// Plans no one approved expire; plans a restart cut off fail.
+	if err := cp.store.ExpirePlans(ctx, now.Add(-PlanExpiry), now.Add(-PlanStale), now); err != nil {
+		return err
+	}
 	change, err := cp.store.FailStaleBackups(ctx, now.Add(-BackupTimeout), now)
 	if err != nil {
 		return err

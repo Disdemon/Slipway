@@ -44,6 +44,7 @@ later record supersedes an earlier one instead.
 | [036](0036-public-databases.md) | Public database access | Accepted |
 | [037](0037-volume-backups.md) | Volume backups | Accepted |
 | [038](0038-community-templates.md) | Community templates | Accepted |
+| [039](0039-ai-actions.md) | AI actions: plans, policies and undo | Accepted |
 
 ## Template
 

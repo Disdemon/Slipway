@@ -60,6 +60,11 @@ function AlertRow({ a }: { a: Alert }) {
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-baseline gap-x-2">{subject}<span className="text-xs text-zinc-500">{ruleNames[a.rule] ?? a.rule}</span></div>
         <p className="mt-0.5 text-zinc-400">{a.message}</p>
+        {a.service && a.project && a.firing && (
+          <Link to={servicePath(a.project, a.environment ?? '', a.service, 'diagnosis')} className="mt-1 inline-flex items-center gap-1 text-xs text-accent-strong hover:underline">
+            <Icon name="sparkle" className="size-3" /> Diagnosis and proposed fix
+          </Link>
+        )}
       </div>
       <div className="shrink-0 text-right text-xs text-zinc-500">
         <Time iso={a.started_at} />

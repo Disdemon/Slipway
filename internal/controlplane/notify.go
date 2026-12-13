@@ -370,7 +370,11 @@ func (cp *ControlPlane) alertLink(a state.Alert) string {
 		if env == "" {
 			env = state.DefaultEnvironment
 		}
-		return fmt.Sprintf("%s/projects/%s/%s/services/%s", cp.publicURL, url.PathEscape(a.Project), url.PathEscape(env), url.PathEscape(a.Service))
+		link := fmt.Sprintf("%s/projects/%s/%s/services/%s", cp.publicURL, url.PathEscape(a.Project), url.PathEscape(env), url.PathEscape(a.Service))
+		if a.Investigating {
+			link += "/diagnosis"
+		}
+		return link
 	}
 	if a.NodeID != "" {
 		return cp.publicURL + "/servers"
