@@ -74,6 +74,30 @@ func TestUsersSessionsAndTokens(t *testing.T) {
 		t.Fatalf("someone else's token: %v", err)
 	}
 
+	// A narrow token: read-only, one project, an expiry.
+	if _, err := s.CreateProject(ctx, "shop", t0); err != nil {
+		t.Fatal(err)
+	}
+	ends := t0.Add(24 * time.Hour)
+	if _, err := s.CreateAPIToken(ctx, APIToken{UserID: u.ID, Name: "agent", Hash: []byte("hash-3"), Prefix: "slp_cd", CreatedAt: t0,
+		ReadOnly: true, Projects: []string{"nope"}, ExpiresAt: &ends}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("token for a missing project: %v", err)
+	}
+	narrow, err := s.CreateAPIToken(ctx, APIToken{UserID: u.ID, Name: "agent", Hash: []byte("hash-3"), Prefix: "slp_cd", CreatedAt: t0,
+		ReadOnly: true, Projects: []string{"shop", "shop"}, ExpiresAt: &ends})
+	if err != nil || len(narrow.Projects) != 1 {
+		t.Fatalf("narrow token: %+v %v", narrow, err)
+	}
+	if _, got, err := s.TokenUser(ctx, []byte("hash-3"), t0.Add(time.Hour)); err != nil || !got.ReadOnly || len(got.Projects) != 1 || got.ExpiresAt == nil {
+		t.Fatalf("narrow token user: %+v %v", got, err)
+	}
+	if _, _, err := s.TokenUser(ctx, []byte("hash-3"), ends); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("expired token: %v", err)
+	}
+	if _, got, _ := s.TokenUser(ctx, []byte("hash-1"), t0.Add(time.Hour)); got.ReadOnly || got.Projects != nil || got.ExpiresAt != nil {
+		t.Fatalf("plain token: %+v", got)
+	}
+
 	// A new password ends every session and token.
 	sid3 := []byte("session-3")
 	_ = s.CreateSession(ctx, Session{ID: sid3, UserID: u.ID, CreatedAt: t0, LastSeenAt: t0, ExpiresAt: t0.Add(time.Hour)})
@@ -88,5 +112,34 @@ func TestUsersSessionsAndTokens(t *testing.T) {
 	}
 	if _, err := s.SetPassword(ctx, "nobody@example.com", "h"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("unknown user: %v", err)
+	}
+}
+
+func TestTokenNarrow(t *testing.T) {
+	admin := User{Role: RoleAdmin}
+	dev := User{Role: RoleDeveloper, Projects: []string{"shop"}}
+	for _, c := range []struct {
+		name  string
+		tok   APIToken
+		u     User
+		role  string
+		reach map[string]bool
+	}{
+		{"plain", APIToken{}, admin, RoleAdmin, map[string]bool{"shop": true, "blog": true}},
+		{"read-only admin", APIToken{ReadOnly: true}, admin, RoleViewer, map[string]bool{"shop": true, "blog": true}},
+		{"project admin", APIToken{Projects: []string{"shop"}}, admin, RoleDeveloper, map[string]bool{"shop": true, "blog": false}},
+		{"limited dev, wider token", APIToken{Projects: []string{"shop", "blog"}}, dev, RoleDeveloper, map[string]bool{"shop": true, "blog": false}},
+		{"read-only project viewer", APIToken{ReadOnly: true, Projects: []string{"shop"}}, User{Role: RoleViewer, AllProjects: true}, RoleViewer,
+			map[string]bool{"shop": true, "blog": false}},
+	} {
+		got := c.tok.Narrow(c.u)
+		if got.Role != c.role {
+			t.Errorf("%s: role %s", c.name, got.Role)
+		}
+		for p, want := range c.reach {
+			if got.CanReach(p) != want {
+				t.Errorf("%s: reach %s = %v", c.name, p, !want)
+			}
+		}
 	}
 }

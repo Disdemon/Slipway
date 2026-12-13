@@ -93,8 +93,11 @@ type Plan struct {
 	Steps           []PlanStep `json:"steps"`
 	Status          PlanStatus `json:"status"`
 	RequestedBy     string     `json:"requested_by,omitempty"`
-	DecidedBy       string     `json:"decided_by,omitempty"`
-	DecidedAt       *time.Time `json:"decided_at,omitempty"`
+	// RequestedToken is the API token an agent proposed the plan with; that
+	// token cannot approve it.
+	RequestedToken string     `json:"-"`
+	DecidedBy      string     `json:"decided_by,omitempty"`
+	DecidedAt      *time.Time `json:"decided_at,omitempty"`
 	// Auto says a policy approved it, not a person.
 	Auto         bool       `json:"auto"`
 	UndoneBy     string     `json:"undone_by,omitempty"`
@@ -114,7 +117,7 @@ type PlanFilter struct {
 }
 
 const planColumns = `p.id, pr.name, e.name, p.service, p.diagnosis_number, coalesce(p.alert_id, 0), p.summary, p.steps, p.status,
-	p.requested_by, p.decided_by, p.decided_at, p.auto, p.undone_by, p.verification, p.message, p.created_at, p.finished_at`
+	p.requested_by, p.requested_token, p.decided_by, p.decided_at, p.auto, p.undone_by, p.verification, p.message, p.created_at, p.finished_at`
 
 const planFrom = ` FROM ai_plans p JOIN environments e ON e.id = p.environment_id JOIN projects pr ON pr.id = e.project_id`
 
@@ -122,7 +125,7 @@ func scanPlan(row pgx.Row) (Plan, error) {
 	var p Plan
 	var steps []byte
 	err := row.Scan(&p.ID, &p.Project, &p.Environment, &p.Service, &p.DiagnosisNumber, &p.AlertID, &p.Summary, &steps, &p.Status,
-		&p.RequestedBy, &p.DecidedBy, &p.DecidedAt, &p.Auto, &p.UndoneBy, &p.Verification, &p.Message, &p.CreatedAt, &p.FinishedAt)
+		&p.RequestedBy, &p.RequestedToken, &p.DecidedBy, &p.DecidedAt, &p.Auto, &p.UndoneBy, &p.Verification, &p.Message, &p.CreatedAt, &p.FinishedAt)
 	if err != nil {
 		return p, err
 	}
@@ -130,8 +133,9 @@ func scanPlan(row pgx.Row) (Plan, error) {
 	return p, json.Unmarshal(steps, &p.Steps)
 }
 
-// CreatePlan implements Store. A plan that waits for approval replaces the
-// service's earlier ones still waiting, which expire.
+// CreatePlan implements Store. A plan after a diagnosis replaces the
+// service's earlier diagnosis plans still waiting, which expire; an
+// agent's plans stand side by side.
 func (s *PostgresStore) CreatePlan(ctx context.Context, p Plan, now time.Time) (Plan, error) {
 	steps, err := json.Marshal(p.Steps)
 	if err != nil {
@@ -143,19 +147,21 @@ func (s *PostgresStore) CreatePlan(ctx context.Context, p Plan, now time.Time) (
 		if err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx,
-			`UPDATE ai_plans SET status = 'expired', message = 'A newer plan replaced it.', finished_at = $3
-			 WHERE environment_id = $1 AND service = $2 AND status IN ('proposed', 'blocked')`, envID, p.Service, now); err != nil {
-			return err
+		if p.DiagnosisNumber > 0 {
+			if _, err := tx.Exec(ctx,
+				`UPDATE ai_plans SET status = 'expired', message = 'A newer plan replaced it.', finished_at = $3
+				 WHERE environment_id = $1 AND service = $2 AND diagnosis_number > 0 AND status IN ('proposed', 'blocked')`, envID, p.Service, now); err != nil {
+				return err
+			}
 		}
 		var alert any
 		if p.AlertID > 0 {
 			alert = p.AlertID
 		}
 		return tx.QueryRow(ctx,
-			`INSERT INTO ai_plans (environment_id, service, diagnosis_number, alert_id, summary, steps, status, requested_by, message, created_at)
-			 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
-			envID, p.Service, p.DiagnosisNumber, alert, clip(p.Summary, 1000), steps, p.Status, p.RequestedBy, clip(p.Message, 2000), now).Scan(&id)
+			`INSERT INTO ai_plans (environment_id, service, diagnosis_number, alert_id, summary, steps, status, requested_by, requested_token, message, created_at)
+			 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
+			envID, p.Service, p.DiagnosisNumber, alert, clip(p.Summary, 1000), steps, p.Status, p.RequestedBy, p.RequestedToken, clip(p.Message, 2000), now).Scan(&id)
 	})
 	if err != nil {
 		return p, err

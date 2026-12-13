@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Disdemon/Slipway/internal/controlplane"
 	"github.com/Disdemon/Slipway/internal/state"
 )
 
@@ -96,7 +97,31 @@ func (s *server) decidePlan(act func(*server, *http.Request, string, int64, stri
 }
 
 func approvePlan(s *server, r *http.Request, project string, id int64, by string) (state.Plan, error) {
-	return s.cp.ApprovePlan(r.Context(), project, id, by)
+	return s.cp.ApprovePlan(r.Context(), project, id, by, tokenID(r))
+}
+
+// tokenID is the ID of the API token a request used, or "".
+func tokenID(r *http.Request) string {
+	if t := principalFrom(r.Context()).Token; t != nil {
+		return t.ID
+	}
+	return ""
+}
+
+// proposePlan answers POST /api/v1/projects/{project}/ai/plans: an agent's
+// change, which runs as the policies allow (ADR-040).
+func (s *server) proposePlan(w http.ResponseWriter, r *http.Request) {
+	var req controlplane.ProposeRequest
+	if !decodeStrict(w, r, &req, 64<<10) {
+		return
+	}
+	req.By, req.Token = requester(r), tokenID(r)
+	p, err := s.cp.ProposePlan(r.Context(), r.PathValue("project"), req)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, p)
 }
 
 func denyPlan(s *server, r *http.Request, project string, id int64, by string) (state.Plan, error) {

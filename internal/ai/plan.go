@@ -28,6 +28,9 @@ const (
 	ToolScale    = "scale_service"
 	ToolSetEnv   = "set_env_var"
 	ToolUnsetEnv = "unset_env_var"
+	// ToolDeployImage is offered to agents over MCP, not to the diagnosis
+	// model: see docs/adr/0040-mcp-server.md.
+	ToolDeployImage = "deploy_image"
 )
 
 // Tool is an action a plan may take.
@@ -36,17 +39,32 @@ type Tool struct {
 	Title       string `json:"title"`
 	Description string `json:"description"`
 	Tier        Tier   `json:"tier"`
+	// AgentOnly tools are for agents a person drives (MCP), not for plans
+	// the AI proposes after a diagnosis.
+	AgentOnly bool `json:"agent_only,omitempty"`
 }
 
 // Tools are the actions a plan may take, all reversible. Deleting data,
 // dropping databases and shells are never run by the AI: it may only
 // suggest them in its diagnosis.
 var Tools = []Tool{
-	{ToolRestart, "Restart", "Start fresh containers from the service's current spec (a redeploy), health-checked like any deploy.", TierReversible},
-	{ToolRollback, "Roll back", "Deploy the spec of an earlier deploy that succeeded (deploy: its number), or of the newest one before the current deploy (deploy: 0).", TierReversible},
-	{ToolScale, "Scale", "Set how many replicas the service runs (replicas: 1 to 10). Services with volumes run one replica.", TierReversible},
-	{ToolSetEnv, "Set variable", "Set a plain (not secret) variable to a value, and deploy the change (key, value).", TierReversible},
-	{ToolUnsetEnv, "Remove variable", "Remove a plain (not secret) variable, and deploy the change (key).", TierReversible},
+	{ToolRestart, "Restart", "Start fresh containers from the service's current spec (a redeploy), health-checked like any deploy.", TierReversible, false},
+	{ToolRollback, "Roll back", "Deploy the spec of an earlier deploy that succeeded (deploy: its number), or of the newest one before the current deploy (deploy: 0).", TierReversible, false},
+	{ToolScale, "Scale", "Set how many replicas the service runs (replicas: 1 to 10). Services with volumes run one replica.", TierReversible, false},
+	{ToolSetEnv, "Set variable", "Set a plain (not secret) variable to a value, and deploy the change (key, value).", TierReversible, false},
+	{ToolUnsetEnv, "Remove variable", "Remove a plain (not secret) variable, and deploy the change (key).", TierReversible, false},
+	{ToolDeployImage, "Deploy image", "Deploy another image, such as a new tag, to a service that runs an image (value: the image reference). Rolling back undoes it.", TierReversible, true},
+}
+
+// ModelTools are the tools a plan after a diagnosis may use.
+func ModelTools() []Tool {
+	var out []Tool
+	for _, t := range Tools {
+		if !t.AgentOnly {
+			out = append(out, t)
+		}
+	}
+	return out
 }
 
 // ToolByName returns a tool.
@@ -94,6 +112,8 @@ func (s Step) Describe() string {
 		return fmt.Sprintf("Set %s=%s on %s", s.Key, s.Value, s.Service)
 	case ToolUnsetEnv:
 		return fmt.Sprintf("Remove %s from %s", s.Key, s.Service)
+	case ToolDeployImage:
+		return fmt.Sprintf("Deploy %s to %s", s.Value, s.Service)
 	}
 	return s.Tool + " " + s.Service
 }
@@ -128,6 +148,10 @@ func (s Step) Check() error {
 		if len(s.Value) > 4096 || strings.ContainsRune(s.Value, 0) {
 			return errors.New("the value is too long")
 		}
+	case ToolDeployImage:
+		if s.Value == "" || len(s.Value) > 512 || strings.ContainsAny(s.Value, " \t\r\n") {
+			return errors.New("value is the image to deploy, such as ghcr.io/acme/web:1.4.2")
+		}
 	}
 	return nil
 }
@@ -142,9 +166,9 @@ type Plan struct {
 
 // PlanSchema is the JSON schema the model's plan follows.
 func PlanSchema() json.RawMessage {
-	names := make([]string, len(Tools))
-	for i, t := range Tools {
-		names[i] = t.Name
+	var names []string
+	for _, t := range ModelTools() {
+		names = append(names, t.Name)
 	}
 	enum, _ := json.Marshal(names)
 	return json.RawMessage(`{
@@ -181,7 +205,7 @@ func PlanSystemPrompt() string {
 
 The only actions are these tools; each can be undone:
 `)
-	for _, t := range Tools {
+	for _, t := range ModelTools() {
 		fmt.Fprintf(&b, "- %s: %s\n", t.Name, t.Description)
 	}
 	fmt.Fprintf(&b, `
@@ -212,23 +236,32 @@ func ParsePlan(text string) (Plan, error) {
 		p.Steps = p.Steps[:MaxPlanSteps]
 	}
 	for i, s := range p.Steps {
-		s.Why = clipText(strings.TrimSpace(s.Why), 500)
-		s.Service = strings.TrimSpace(s.Service)
-		switch s.Tool {
-		case ToolRollback:
-			s.Replicas, s.Key, s.Value = 0, "", ""
-		case ToolScale:
-			s.Deploy, s.Key, s.Value = 0, "", ""
-		case ToolSetEnv:
-			s.Deploy, s.Replicas = 0, 0
-		case ToolUnsetEnv:
-			s.Deploy, s.Replicas, s.Value = 0, 0, ""
-		default:
-			s.Deploy, s.Replicas, s.Key, s.Value = 0, 0, "", ""
-		}
-		p.Steps[i] = s
+		p.Steps[i] = s.Clean()
 	}
 	return p, nil
+}
+
+// Clean trims a step and zeroes the arguments its tool does not read.
+func (s Step) Clean() Step {
+	s.Why = clipText(strings.TrimSpace(s.Why), 500)
+	s.Service = strings.TrimSpace(s.Service)
+	s.Key = strings.TrimSpace(s.Key)
+	switch s.Tool {
+	case ToolRollback:
+		s.Replicas, s.Key, s.Value = 0, "", ""
+	case ToolScale:
+		s.Deploy, s.Key, s.Value = 0, "", ""
+	case ToolSetEnv:
+		s.Deploy, s.Replicas = 0, 0
+	case ToolUnsetEnv:
+		s.Deploy, s.Replicas, s.Value = 0, 0, ""
+	case ToolDeployImage:
+		s.Deploy, s.Replicas, s.Key = 0, 0, ""
+		s.Value = strings.TrimSpace(s.Value)
+	default:
+		s.Deploy, s.Replicas, s.Key, s.Value = 0, 0, "", ""
+	}
+	return s
 }
 
 func clipText(s string, n int) string {

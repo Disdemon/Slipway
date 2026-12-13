@@ -23,6 +23,7 @@ import (
 	"github.com/Disdemon/Slipway/internal/api"
 	"github.com/Disdemon/Slipway/internal/auth"
 	"github.com/Disdemon/Slipway/internal/controlplane"
+	"github.com/Disdemon/Slipway/internal/mcpserver"
 	"github.com/Disdemon/Slipway/internal/mesh"
 	"github.com/Disdemon/Slipway/internal/state"
 	"github.com/Disdemon/Slipway/internal/version"
@@ -209,7 +210,12 @@ func run(cfg config, logger *slog.Logger) error {
 		return err
 	}
 	grpcSrv := cp.NewGRPCServer()
-	handler := api.NewHandler(cp, api.Options{Auth: authn, UI: webui.Handler(githubWeb), Log: logger})
+	apiHandler := api.NewHandler(cp, api.Options{Auth: authn, UI: webui.Handler(githubWeb), Log: logger})
+	// AI agents reach the same API over MCP at /mcp (ADR-040).
+	mux := http.NewServeMux()
+	mux.Handle(mcpserver.Path, mcpserver.HTTPHandler(apiHandler, logger, mcpserver.Options{Version: version.Version}))
+	mux.Handle("/", apiHandler)
+	handler := http.Handler(mux)
 	httpSrv := &http.Server{
 		Addr:              cfg.apiAddr,
 		Handler:           handler,

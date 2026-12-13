@@ -22,7 +22,7 @@ type Authenticator interface {
 	Logout(ctx context.Context, cookie string) error
 	FromSession(ctx context.Context, cookie string) (state.User, error)
 	FromToken(ctx context.Context, secret string) (state.User, state.APIToken, error)
-	CreateToken(ctx context.Context, u state.User, name string) (auth.NewToken, error)
+	CreateToken(ctx context.Context, u state.User, spec auth.TokenSpec) (auth.NewToken, error)
 	TokenForPassword(ctx context.Context, email, password, code, name string, c auth.Client) (auth.NewToken, error)
 	NewTOTP(u state.User, host string) (auth.TOTPSetup, error)
 	EnableTOTP(ctx context.Context, u state.User, secret, code string) ([]string, error)
@@ -126,7 +126,9 @@ func (s *server) authenticate(r *http.Request) (principal, error) {
 		if err != nil {
 			return principal{}, err
 		}
-		return principal{User: u, Token: &t}, nil
+		// A narrower token makes a narrower member: every check after this
+		// sees only what the token may do.
+		return principal{User: t.Narrow(u), Token: &t}, nil
 	}
 	c, err := r.Cookie(SessionCookie)
 	if err != nil {
@@ -301,9 +303,13 @@ func (s *server) tokenForPassword(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, tok)
 }
 
-// CreateTokenRequest is the body of POST /api/v1/tokens.
+// CreateTokenRequest is the body of POST /api/v1/tokens. ReadOnly,
+// Projects and ExpiresInDays make the token narrower than its member.
 type CreateTokenRequest struct {
-	Name string `json:"name"`
+	Name          string   `json:"name"`
+	ReadOnly      bool     `json:"read_only,omitempty"`
+	Projects      []string `json:"projects,omitempty"`
+	ExpiresInDays int      `json:"expires_in_days,omitempty"`
 }
 
 func (s *server) createToken(w http.ResponseWriter, r *http.Request) {
@@ -311,7 +317,27 @@ func (s *server) createToken(w http.ResponseWriter, r *http.Request) {
 	if !decodeStrict(w, r, &req, 8<<10) {
 		return
 	}
-	tok, err := s.auth.CreateToken(r.Context(), principalFrom(r.Context()).User, req.Name)
+	if req.ExpiresInDays < 0 || req.ExpiresInDays > 3650 {
+		writeError(w, http.StatusBadRequest, "expires_in_days is from 1 to 3650")
+		return
+	}
+	p := principalFrom(r.Context())
+	spec := auth.TokenSpec{Name: req.Name, ReadOnly: req.ReadOnly, Projects: req.Projects, ExpiresIn: time.Duration(req.ExpiresInDays) * 24 * time.Hour}
+	if p.Token != nil && p.Token.Scoped() {
+		// A scoped token makes tokens no wider than itself, so an agent
+		// cannot mint its way out of its scope.
+		spec.ReadOnly = spec.ReadOnly || p.Token.ReadOnly
+		if len(p.Token.Projects) > 0 && len(spec.Projects) == 0 {
+			spec.Projects = p.Token.Projects
+		}
+		if e := p.Token.ExpiresAt; e != nil {
+			left := time.Until(*e).Truncate(time.Second)
+			if spec.ExpiresIn == 0 || spec.ExpiresIn > left {
+				spec.ExpiresIn = max(left, time.Second)
+			}
+		}
+	}
+	tok, err := s.auth.CreateToken(r.Context(), p.User, spec)
 	if err != nil {
 		s.authFail(w, err)
 		return
@@ -349,6 +375,10 @@ func (s *server) revokeToken(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		id = p.Token.ID
+	}
+	if p.Token != nil && p.Token.Scoped() && id != p.Token.ID {
+		writeError(w, http.StatusForbidden, "a scoped token can revoke only itself")
+		return
 	}
 	if err := s.auth.RevokeToken(r.Context(), p.User, id); err != nil {
 		s.authFail(w, err)

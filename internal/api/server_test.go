@@ -22,13 +22,15 @@ import (
 )
 
 type fakeControlPlane struct {
-	planFilter state.PlanFilter
-	planBy     string
-	policies   []state.AIPolicy
-	catalogues []controlplane.CatalogueView
-	refreshed  []string
-	audits     []state.AuditEntry
-	auditMu    sync.Mutex
+	planFilter   state.PlanFilter
+	proposed     controlplane.ProposeRequest
+	proposedWith string
+	planBy       string
+	policies     []state.AIPolicy
+	catalogues   []controlplane.CatalogueView
+	refreshed    []string
+	audits       []state.AuditEntry
+	auditMu      sync.Mutex
 	// shell opens terminal sessions; nil refuses them.
 	shell func(o controlplane.ShellOptions) (controlplane.ShellSession, error)
 	// cron* record what the cron routes were given.

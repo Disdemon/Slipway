@@ -132,6 +132,10 @@ func settled(p state.Plan) bool {
 	return true
 }
 
+// ran is settled for a plan expected to start on its own: it is saved as
+// proposed a moment before it starts.
+func ran(p state.Plan) bool { return p.Status != state.PlanProposed && settled(p) }
+
 func TestAIPlans(t *testing.T) {
 	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
 	cp := newControlPlane(t, func() time.Time { return now })
@@ -189,7 +193,7 @@ func TestAIPlans(t *testing.T) {
 		t.Fatal(err)
 	}
 	staging := state.PlanFilter{Project: "shop", Environment: "staging"}
-	p := waitPlan(t, cp, staging, settled)
+	p := waitPlan(t, cp, staging, ran)
 	if p.Status != state.PlanSucceeded || !p.Auto || p.DecidedBy != "Slipway's default policy" || len(p.Steps) != 2 ||
 		!strings.Contains(p.Message, "API_KEY is a secret") || !strings.Contains(p.Message, "no service nope") {
 		t.Fatalf("staging plan %+v", p)
@@ -256,16 +260,16 @@ func TestAIPlans(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := cp.ApprovePlan(ctx, "shop", p.ID, "dev@example.test"); !errors.Is(err, ErrInvalidArgument) {
+	if _, err := cp.ApprovePlan(ctx, "shop", p.ID, "dev@example.test", ""); !errors.Is(err, ErrInvalidArgument) {
 		t.Fatalf("approve against a policy: %v", err)
 	}
 	if err := cp.DeleteAIPolicy(ctx, pol.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := cp.ApprovePlan(ctx, "shop", p.ID, "dev@example.test"); err != nil {
+	if _, err := cp.ApprovePlan(ctx, "shop", p.ID, "dev@example.test", ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := cp.ApprovePlan(ctx, "shop", p.ID, "dev@example.test"); !errors.Is(err, ErrConflict) {
+	if _, err := cp.ApprovePlan(ctx, "shop", p.ID, "dev@example.test", ""); !errors.Is(err, ErrConflict) {
 		t.Fatalf("approve twice: %v", err)
 	}
 	p = waitPlan(t, cp, production, settled)
@@ -291,7 +295,7 @@ func TestAIPlans(t *testing.T) {
 	if _, err := cp.DenyPlan(ctx, "shop", p.ID, "dev@example.test"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := cp.ApprovePlan(ctx, "shop", p.ID, "dev@example.test"); !errors.Is(err, ErrConflict) {
+	if _, err := cp.ApprovePlan(ctx, "shop", p.ID, "dev@example.test", ""); !errors.Is(err, ErrConflict) {
 		t.Fatalf("approve a denied plan: %v", err)
 	}
 	if _, err := cp.AddAIPolicy(ctx, state.AIPolicy{Environment: "production", Tools: []string{ai.ToolRestart}, Mode: state.PolicyAuto}); err != nil {
@@ -311,7 +315,7 @@ func TestAIPlans(t *testing.T) {
 		t.Fatal(err)
 	}
 	p = waitPlan(t, cp, staging, func(p state.Plan) bool { return p.Status == state.PlanNoAction })
-	if _, err := cp.ApprovePlan(ctx, "shop", p.ID, "dev@example.test"); !errors.Is(err, ErrConflict) {
+	if _, err := cp.ApprovePlan(ctx, "shop", p.ID, "dev@example.test", ""); !errors.Is(err, ErrConflict) {
 		t.Fatalf("approve no action: %v", err)
 	}
 	model.planErr = errors.New("Anthropic's rate limit was reached")

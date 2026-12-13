@@ -354,6 +354,24 @@ a **Diagnose** button, and the sidebar has an **Approvals** inbox. Each
 diagnosis keeps the exact text that was sent. See
 [ADR-013](docs/adr/0013-ai-diagnosis.md) and [ADR-039](docs/adr/0039-ai-actions.md).
 
+AI agents such as Claude Code, Cursor or Claude Desktop can deploy and
+inspect through Slipway's **MCP server**.
+- Agents can list services, read logs and metrics, diagnose, deploy
+  templates and back up.
+- Their changes (restart, roll back, scale, variables, a new image) become
+  plans under the same policies. So in production a person approves them,
+  and an agent can never approve its own.
+- Give an agent a token no wider than it needs: read-only, a few projects,
+  an expiry.
+
+```sh
+claude mcp add slipway -- slip mcp                     # an agent on this computer, as your slip login
+slip tokens create claude --project shop --expires 30d # or a narrower token: SLIP_TOKEN=… slip mcp
+```
+
+Agents elsewhere connect to `https://<your dashboard>/mcp` with
+`Authorization: Bearer <token>`. See [ADR-040](docs/adr/0040-mcp-server.md).
+
 Every server sends its CPU, memory, disk and network, and each service's, once
 a minute; Slipway keeps 7 days. Built-in alert rules (a service down, a failed
 deploy or backup, a restart loop, a server offline, a full disk, memory near
