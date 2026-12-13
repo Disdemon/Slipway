@@ -39,6 +39,9 @@ const (
 	DefaultProxyNetwork = "slipway"
 )
 
+// AccessLogFile is the edge proxy's request log, in the proxy's directory.
+const AccessLogFile = "access.log"
+
 // proxyMount is where the agent's proxy directory appears in the container.
 const proxyMount = "/run/slipway"
 
@@ -221,7 +224,7 @@ func (p *Proxy) reconcile(ctx context.Context, desired Desired) (*agentv1.ProxyS
 	lookups := map[string][]netip.Addr{}
 	routes := make([]proxy.Route, 0, len(desired.Routes)+1)
 	if d := p.Dashboard; d != nil {
-		routes = append(routes, proxy.Route{Domain: d.Domain, Upstream: "unix/" + dashboardMount + "/" + filepath.Base(d.Socket)})
+		routes = append(routes, proxy.Route{Domain: d.Domain, Upstream: "unix/" + dashboardMount + "/" + filepath.Base(d.Socket), NoAccessLog: true})
 		// The socket's directory must exist before Docker can mount it.
 		if err := os.MkdirAll(filepath.Dir(d.Socket), 0o700); err != nil {
 			return nil, err
@@ -229,7 +232,7 @@ func (p *Proxy) reconcile(ctx context.Context, desired Desired) (*agentv1.ProxyS
 		// Status pages are slipd's too (ADR-041).
 		for _, domain := range desired.StatusDomains {
 			if domain != "" && !strings.EqualFold(domain, d.Domain) {
-				routes = append(routes, proxy.Route{Domain: strings.ToLower(domain), Upstream: "unix/" + dashboardMount + "/" + filepath.Base(d.Socket)})
+				routes = append(routes, proxy.Route{Domain: strings.ToLower(domain), Upstream: "unix/" + dashboardMount + "/" + filepath.Base(d.Socket), NoAccessLog: true})
 			}
 		}
 	}
@@ -261,12 +264,16 @@ func (p *Proxy) reconcile(ctx context.Context, desired Desired) (*agentv1.ProxyS
 	for _, c := range desired.Certificates {
 		certs = append(certs, proxy.Certificate{Names: c.GetNames(), CertPEM: c.GetCertPem(), KeyPEM: c.GetKeyPem()})
 	}
-	config, err := proxy.Config(routes, proxy.Options{
+	opts := proxy.Options{
 		AdminSocket:  proxyMount + "/admin.sock",
 		Resolver:     "unix/" + proxyMount + "/" + lookupSocket,
 		ACMEEmail:    desired.ACMEEmail,
 		Certificates: certs,
-	})
+	}
+	if desired.HTTPLogs {
+		opts.AccessLog = proxyMount + "/" + AccessLogFile
+	}
+	config, err := proxy.Config(routes, opts)
 	if err != nil {
 		return nil, err
 	}

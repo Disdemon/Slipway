@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode, type Ref }
 import { api, type Diagnosis, type Plan, type Service } from '../api'
 import { useResource } from '../live'
 import { Link } from '../router'
-import { Button, Card, Confirm, ErrorNote, Field, Icon, Input, Pill, Status, Time, duration, type Tone } from '../ui'
+import { Button, Card, Confirm, ErrorNote, Field, Icon, Input, Pill, Status, Tabs, Time, duration, type Tone } from '../ui'
+import { LogHistory } from './LogHistory'
 import { PlanCard } from './Plans'
 
 // Logs and AI diagnosis: see docs/adr/0013-ai-diagnosis.md. The fixes the
@@ -22,6 +23,16 @@ const MAX_SHOWN = 5000
 // LogsTab shows the end of a service's output, read from its node: follows
 // it by asking for the lines after the last one shown, and searches it.
 export function LogsTab({ s }: { s: Service }) {
+  const [view, setView] = useState<'live' | 'history'>('live')
+  return (
+    <div className="space-y-4 p-6">
+      <Tabs tabs={[{ id: 'live', label: 'Live' }, { id: 'history', label: 'History' }]} value={view} onChange={setView} />
+      {view === 'live' ? <LiveLogs s={s} /> : <LogHistory s={s} />}
+    </div>
+  )
+}
+
+function LiveLogs({ s }: { s: Service }) {
   const { project, environment: env, name } = s
   const [lines, setLines] = useState(200)
   const [follow, setFollow] = useState(false)
@@ -75,7 +86,7 @@ export function LogsTab({ s }: { s: Service }) {
   }
   const l = logs.data
   return (
-    <div className="space-y-4 p-6">
+    <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="text-sm font-medium text-zinc-200">Output</h3>
         {l?.container_state && <Pill tone={l.container_state === 'running' ? 'ok' : 'warn'}>{l.container_state}</Pill>}
@@ -108,7 +119,7 @@ export function LogsTab({ s }: { s: Service }) {
           <LogBox text={l.failed_logs ?? ''} tone="bad" />
         </section>
       ) : null}
-      <p className="text-xs text-zinc-500">Read from the server when you open this tab. Slipway does not store logs: the container's own log is the record.</p>
+      <p className="text-xs text-zinc-500">The running container's output, read from its server. History keeps replaced containers' lines and HTTP requests.</p>
     </div>
   )
 }

@@ -221,6 +221,10 @@ message WatchRequestsResponse {
     UpgradeAgentRequest upgrade = 4;
     FinishUpgradeRequest finish_upgrade = 5;
     StartShellRequest shell = 6;
+    // Search the node's stored logs.
+    LogSearchRequest search = 7;
+    // Send one test line to a drain.
+    TestDrainRequest test_drain = 8;
   }
 }
 
@@ -283,7 +287,60 @@ message ReplyRequest {
     PruneReport prune = 4;
     UpgradeAgentReply upgrade = 5;
     StartShellReply shell = 6;
+    LogSearchReply search = 7;
+    // A test_drain request is answered with no reply, and error if the
+    // line did not arrive.
   }
+}
+
+// LogSearchRequest asks a node for stored lines of some of its workloads,
+// newest first up to limit.
+message LogSearchRequest {
+  // Workloads that may have run on the node; those with no stored logs are
+  // left out of the answer.
+  repeated string workloads = 1;
+  // Only lines at or after since and before until, in Unix nanoseconds; 0
+  // leaves that end open.
+  int64 since_nanos = 2;
+  int64 until_nanos = 3;
+  // Only lines containing this text, ignoring case.
+  string query = 4;
+  // Only lines that are JSON objects whose fields all match.
+  repeated LogFieldFilter fields = 5;
+  // "app", "http", or "" for both.
+  string source = 6;
+  uint32 limit = 7;
+}
+
+// LogFieldFilter matches one field of a JSON line.
+message LogFieldFilter {
+  // The field, with dots for nested ones, such as request.method.
+  string field = 1;
+  // One of = != > >= < <= and ~ (contains).
+  string op = 2;
+  string value = 3;
+}
+
+message LogSearchReply {
+  // Oldest first.
+  repeated LogEntry entries = 1;
+  // Set when the node did not look at everything older than the entries:
+  // there may be more before this time, in Unix nanoseconds.
+  int64 more_before_nanos = 2;
+}
+
+message LogEntry {
+  int64 time_nanos = 1;
+  // "stdout", "stderr" or "http".
+  string stream = 2;
+  string workload = 3;
+  // The start of the container's ID; empty for HTTP request logs.
+  string container = 4;
+  string line = 5;
+}
+
+message TestDrainRequest {
+  LogDrain drain = 1;
 }
 
 message LogsReply {
@@ -438,6 +495,48 @@ message DesiredState {
   // Postgres databases whose write-ahead log the node ships from their
   // spool, for point-in-time recovery.
   repeated string pitr_workloads = 14;
+  // How the node stores logs, and where it sends them. Unset, the node
+  // stores them with the defaults and sends them nowhere. See
+  // docs/adr/0048-stored-logs.md.
+  LogSettings logs = 15;
+}
+
+// LogSettings tells a node how to keep and ship the logs of its workloads.
+message LogSettings {
+  // How long stored lines are kept; 0 means 7 days.
+  uint32 retention_days = 1;
+  // How much disk stored logs may take on the node; 0 means 1 GiB.
+  uint64 max_bytes = 2;
+  // The edge proxy records no HTTP request logs.
+  bool http_off = 3;
+  // The node's name, which drained lines carry.
+  string server_name = 4;
+  // What each workload on the node belongs to, which drained lines carry.
+  repeated LogSource sources = 5;
+  // The drains the node sends new lines to.
+  repeated LogDrain drains = 6;
+}
+
+message LogSource {
+  string workload = 1;
+  string project = 2;
+  string environment = 3;
+  string service = 4;
+}
+
+// LogDrain is an HTTP endpoint new log lines are posted to.
+message LogDrain {
+  string id = 1;
+  string url = 2;
+  // Sent with every request, for authorization.
+  map<string, string> headers = 3;
+  // "ndjson", one JSON object a line, or "json", a JSON array.
+  string format = 4;
+  // Which lines it gets: the containers' output, HTTP request logs.
+  bool app = 5;
+  bool http = 6;
+  // Only lines of these projects; empty means every project.
+  repeated string projects = 7;
 }
 
 // ImageSettings tells a node which images are Slipway's to delete.
@@ -747,6 +846,32 @@ message ReportStatusRequest {
   PruneReport last_prune = 6;
   // The cron runs in the desired state the agent has started or finished.
   repeated CronRunStatus cron_runs = 7;
+  // The node's stored logs and drains.
+  LogsStatus logs = 8;
+}
+
+// LogsStatus is what a node reports about its stored logs and drains.
+message LogsStatus {
+  // Disk the stored logs take.
+  uint64 bytes = 1;
+  // When the oldest stored line was written, in Unix seconds; 0 if none.
+  int64 oldest = 2;
+  // Lines not stored since the agent started, as when the disk was full.
+  uint64 dropped = 3;
+  // Why lines cannot be stored now, if they cannot.
+  string error = 4;
+  repeated DrainStatus drains = 5;
+}
+
+message DrainStatus {
+  string id = 1;
+  // When lines last arrived, in Unix seconds; 0 if none did.
+  int64 last_sent = 2;
+  // Why the last request failed; empty if it did not.
+  string error = 3;
+  // Lines delivered, and lines given up on, since the agent started.
+  uint64 sent = 4;
+  uint64 dropped = 5;
 }
 
 message BackupStatus {

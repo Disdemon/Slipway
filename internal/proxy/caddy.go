@@ -32,6 +32,9 @@ type Route struct {
 	// challenge this proxy cannot answer is passed to each in turn, and
 	// TLS-ALPN challenges, which cannot be passed on, are not used.
 	ACMEPeers []string
+	// NoAccessLog leaves the domain's requests out of the request log, as
+	// for the dashboard's.
+	NoAccessLog bool
 }
 
 // acmeRelayHeader marks an ACME challenge passed on from another proxy, so
@@ -53,7 +56,18 @@ type Options struct {
 	// Resolver is the network address of the DNS server that answers the
 	// routes' lookups, such as unix//run/slipway/dns.sock.
 	Resolver string
+	// AccessLog, if set, is the file, inside the proxy container, that
+	// requests to the routes' domains are logged to, without their query
+	// strings, headers or cookies. See docs/adr/0048-stored-logs.md.
+	AccessLog string
 }
+
+// accessLogger is the name of the request log's logger.
+const accessLogger = "slipway"
+
+// The request log is rotated at this size, keeping one old file: the agent
+// reads it within seconds.
+const accessLogMB = 10
 
 // Certificate is a certificate the proxy is given rather than gets itself.
 type Certificate struct {
@@ -144,6 +158,19 @@ func Config(routes []Route, opts Options) ([]byte, error) {
 		// redirect.
 		main["automatic_https"] = map[string]any{"skip_certificates": given}
 	}
+	// Only services' domains are logged: not a scanner asking for a host
+	// no service has.
+	logged := map[string]any{}
+	if opts.AccessLog != "" {
+		for _, r := range routes {
+			if !r.NoAccessLog {
+				logged[r.Domain] = []string{accessLogger}
+			}
+		}
+	}
+	if len(logged) > 0 {
+		main["logs"] = map[string]any{"logger_names": logged, "skip_unmapped_hosts": true}
+	}
 	servers := map[string]any{"slipway": main}
 	if len(relayRoutes) > 0 {
 		// Caddy answers the challenges it started itself before any route
@@ -204,7 +231,42 @@ func Config(routes []Route, opts Options) ([]byte, error) {
 		},
 		"apps": apps,
 	}
+	if len(logged) > 0 {
+		cfg["logging"] = accessLogging(opts.AccessLog)
+	}
 	return json.MarshalIndent(cfg, "", "  ")
+}
+
+// accessLogging writes the request log to file and keeps it out of Caddy's
+// own output. What it must not record is removed here, so it never reaches
+// the disk.
+func accessLogging(file string) map[string]any {
+	name := "http.log.access." + accessLogger
+	remove := map[string]any{"filter": "delete"}
+	return map[string]any{"logs": map[string]any{
+		"default": map[string]any{"exclude": []string{name}},
+		accessLogger: map[string]any{
+			"include": []string{name},
+			"writer": map[string]any{
+				"output": "file", "filename": file,
+				// The file is in a directory only the agent can open.
+				"mode":         "0644",
+				"roll_size_mb": accessLogMB, "roll_keep": 1, "roll_gzip": false,
+			},
+			"encoder": map[string]any{
+				"format": "filter",
+				"wrap":   map[string]any{"format": "json", "time_format": "rfc3339_nano"},
+				"fields": map[string]any{
+					"request>headers": remove,
+					"request>tls":     remove,
+					"resp_headers":    remove,
+					"user_id":         remove,
+					// The query string may hold tokens.
+					"request>uri": map[string]any{"filter": "regexp", "regexp": `\?.*`, "value": ""},
+				},
+			},
+		},
+	}}
 }
 
 // issuers are the certificate authorities for public names: Let's Encrypt,

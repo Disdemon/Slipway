@@ -62,7 +62,12 @@ Commands:
                                        Build a service from git and deploy it
   builds [--project P] [--log N] <name>
                                        Show a service's builds, or one build's log
-  logs [--project P] [-f] [--grep T] <name>  Show a service's output; follow it or search it
+  logs [--project P] [-f] <name>       Show a service's output and follow it
+  logs [--since 2h] [--grep T] [--field k=v] [--http|--all] <name>
+                                       Search its stored logs and HTTP requests
+  log-settings [--retention-days N] [--max-mb N] [--http-logs on|off]
+                                       How long servers keep logs, and what they hold
+  drains [add|test|rm]                 Send logs to other tools (slip drains add --help)
   shell [--console] <name> [-- cmd...] A shell in a service's container, a database's console,
                                        or one command
   cron [--project P] <name>            List a service's cron jobs
@@ -203,6 +208,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = gitCommand(c, args[1:], stdout, stderr)
 	case args[0] == "logs":
 		err = logsCommand(c, args[1:], stdout, stderr)
+	case args[0] == "log-settings":
+		err = logSettingsCommand(c, args[1:], stdout, stderr)
+	case args[0] == "drains":
+		err = drainsCommand(c, args[1:], stdout, stderr)
 	case args[0] == "diagnose":
 		err = diagnoseCommand(c, args[1:], stdout, stderr)
 	case args[0] == "metrics":

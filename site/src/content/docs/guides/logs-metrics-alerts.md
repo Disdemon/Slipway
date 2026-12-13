@@ -1,6 +1,6 @@
 ---
 title: Logs, metrics and alerts
-description: Read a service's output, see its CPU and memory, and send alerts to Discord, Slack, email or a webhook.
+description: Read and search a service's logs and requests, send them elsewhere, see CPU and memory, and get alerts.
 sidebar: { order: 13 }
 ---
 
@@ -15,9 +15,71 @@ slip logs --lines 500 web                     # up to 1000 lines
 slip logs --failed web                        # the output of the last failed deploy's container
 ```
 
-- `--grep TEXT` keeps lines containing the text, ignoring case. It searches the last 5000 lines by default; `--search-lines N` goes back further, up to 20000.
-- `-f` keeps printing new lines as they come.
-- Logs are read from the server on request. Slipway does not store them, so a container replaced by a deploy takes its output with it. The output of a failed deploy is kept, which is what `--failed` shows.
+- `-f` keeps printing new lines as they come. With `-f`, `--grep` filters what it follows.
+- `--failed` shows the output of the last deploy that failed.
+
+In the dashboard, **Logs → Live** shows the running container and **Logs → History** searches the stored logs.
+
+## Search stored logs
+
+Each server keeps the output of its containers, so it is still there after a deploy replaces them. Any of `--since`, `--until`, `--grep`, `--field`, `--http` or `--all` searches it:
+
+```sh
+slip logs --grep "connection refused" web         # every stored line with this text
+slip logs --since 2h --until 1h web               # a stretch of time: ago, or 2026-12-13T10:00:00Z
+slip logs --field level=error --since 3d web      # JSON lines whose field matches
+slip logs --field 'status>=500' --http web        # failed requests
+slip logs --all --since 15m web                   # output and requests together
+```
+
+- `--grep` ignores case.
+- `--field` works on lines that are JSON objects. It takes `=`, `!=`, `>`, `>=`, `<`, `<=` and `~` (contains), and dots for nested fields (`user.id=42`). Give it several times to require all of them.
+- A search returns the newest 200 matches (`--lines`, up to 1000) and says how to get older ones.
+- A search asks every server the service may have run on. It names the ones it could not reach: their lines are searchable again when they reconnect, and are lost if the server is deleted.
+- To search only the running container's recent output instead, give `--search-lines N` with `--grep`.
+
+## HTTP request logs
+
+The edge proxy records each request to a service's domains: time, method, host, path, status, duration, size, protocol and client address. It never records query strings, headers or cookies. Paths are recorded as they are, so switch request logs off if yours carry tokens. Behind another proxy, such as Cloudflare's, the client address is that proxy's.
+
+## How long logs are kept
+
+By default, 7 days and at most 1 GB on each server, whichever is reached first. When space runs out, the service that writes the most loses its oldest lines first. On a disk 95% full, stored logs are cut to 100 MB.
+
+```sh
+slip log-settings                                   # the limits, and what each server holds
+slip log-settings --retention-days 30 --max-mb 5120
+slip log-settings --http-logs off
+```
+
+In the dashboard, this is **Settings → Stored logs**.
+
+## Log drains
+
+A drain posts new log lines to a URL, for another tool to keep.
+
+```sh
+slip drains add https://logs.example.com/ingest --header "Authorization: Bearer $TOKEN"
+slip drains add --http --project shop https://logs.example.com/requests
+slip drains                  # each drain, and what is wrong with it
+slip drains test <id>        # every server posts one test line
+slip drains rm <id>
+```
+
+Each request is a `POST` of up to 500 lines, as NDJSON (one object a line) or, with `--format json`, a JSON array:
+
+```json
+{"time":"2026-12-13T10:00:00.123Z","message":"{\"level\":\"error\"}","stream":"stderr","project":"shop","environment":"production","service":"web","workload":"shop-web","server":"node-1","container":"3f2a9c1b7d4e","fields":{"level":"error"}}
+```
+
+`stream` is `stdout`, `stderr` or `http`. `fields` holds the line's fields when it is a JSON object; a request's `message` is one.
+
+- Each server posts its own lines, so drains keep working while the dashboard is down.
+- Any 2xx answer counts as received. A failed request is retried. One refused with a 4xx (other than 408 and 429) is dropped after three tries.
+- Up to 8 MB of lines wait in memory for an endpoint that is down; after that the oldest are dropped. They are still in the stored logs.
+- A drain gets lines written after it was added.
+- Use `https`. Plain `http` is only accepted for loopback and private addresses.
+- You can have up to 10 drains. Admins manage them, under **Settings** in the dashboard.
 
 ## Metrics
 
@@ -92,5 +154,6 @@ In the dashboard, **Alerts** lists what is firing, the rules and the channels.
 
 ## Learn more
 
+- [ADR-048: Stored logs, request logs and log drains](/adr/0048-stored-logs/)
 - [ADR-014: Observability](/adr/0014-observability/)
 - [ADR-023: Slack and email alerts](/adr/0023-slack-and-email-alerts/)

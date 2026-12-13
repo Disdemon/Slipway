@@ -77,6 +77,13 @@ func (r *reports) lastPrune(nodeID string) *agentv1.PruneReport {
 	return r.byID[nodeID].req.GetLastPrune()
 }
 
+// logs returns what a node last reported of its stored logs, nil if nothing.
+func (r *reports) logs(nodeID string) *agentv1.LogsStatus {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.byID[nodeID].req.GetLogs()
+}
+
 // proxy returns what a node last reported about its edge proxy.
 func (r *reports) proxy(nodeID string) *ProxyStatus {
 	r.mu.Lock()

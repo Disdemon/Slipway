@@ -87,6 +87,10 @@ var auditActions = map[string]string{
 	"POST /api/v1/ai/policies":                                                 "ai.policy.add",
 	"DELETE /api/v1/ai/policies/{id}":                                          "ai.policy.remove",
 	"PUT /api/v1/alert-rules/{rule}":                                           "alert.rule.set",
+	"PUT /api/v1/log-settings":                                                 "log.settings.set",
+	"POST /api/v1/log-drains":                                                  "log.drain.add",
+	"DELETE /api/v1/log-drains/{id}":                                           "log.drain.delete",
+	"POST /api/v1/log-drains/{id}/test":                                        "log.drain.test",
 	"POST /api/v1/alert-channels":                                              "alert.channel.add",
 	"DELETE /api/v1/alert-channels/{id}":                                       "alert.channel.delete",
 	"POST /api/v1/alert-channels/{id}/test":                                    "alert.channel.test",
@@ -145,7 +149,7 @@ var auditActions = map[string]string{
 // secretKey matches the names of JSON fields whose values are left out of
 // audit details. A field of an object, such as a service's secrets, keeps
 // its name.
-var secretKey = regexp.MustCompile(`(?i)pass|secret|token|key|code|private|credential|pem|cert|url|compose|content|manifest|toml`)
+var secretKey = regexp.MustCompile(`(?i)pass|secret|token|key|code|private|credential|pem|cert|url|header|compose|content|manifest|toml`)
 
 // redact returns v with secret values replaced and long strings cut.
 func redact(v any, secret bool) any {

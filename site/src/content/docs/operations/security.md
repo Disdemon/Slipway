@@ -44,6 +44,10 @@ See [Teams and access](/guides/teams-and-access/).
 
 Every change, sign-in, secret reveal and automatic action is recorded, with secret values left out. Entries are hash-chained, so a changed or missing entry shows. See [Activity and audit](/guides/activity-and-audit/).
 
+## Logs
+
+Each server stores its containers' output and the requests to its services' domains. Request logs leave out query strings, headers and cookies, and can be switched off. A log drain's URL and headers are secrets like any other, and only Admins can add one. What an app prints is stored and drained as it is, secrets included. See [Logs](/guides/logs-metrics-alerts/).
+
 ## Isolation between projects
 
 Servers join a WireGuard mesh, so services reach each other by name, such as `db.shop.internal`, from any server. Each project's environment sees only its own services:
@@ -66,6 +70,7 @@ A database has no public port unless an Admin opens one, optionally with an IP a
 - [ADR-027: Secrets at rest](/adr/0027-secrets-at-rest/)
 - [ADR-031: Teams and roles](/adr/0031-teams-and-roles/)
 - [ADR-028: Audit log](/adr/0028-audit-log/)
+- [ADR-048: Stored logs](/adr/0048-stored-logs/)
 - [ADR-016: Mesh](/adr/0016-mesh/)
 - [ADR-036: Public database access](/adr/0036-public-databases/)
 - [ADR-045: Single sign-on and passkeys](/adr/0045-sso-and-passkeys/)

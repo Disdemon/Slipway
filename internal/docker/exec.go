@@ -3,6 +3,7 @@ package docker
 import (
 	"archive/tar"
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/binary"
 	"encoding/json"
@@ -11,6 +12,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 )
 
@@ -327,4 +329,118 @@ func (b *tailBuffer) Write(p []byte) (int, error) {
 
 func (b *tailBuffer) String() string {
 	return string(b.buf[max(len(b.buf)-b.max, 0):])
+}
+
+// maxFrame is the largest piece of output Follow reads at once; Docker's own
+// are at most 16 KiB and their time.
+const maxFrame = 1 << 20
+
+// maxFollowLine is the longest line Follow puts together from the pieces
+// Docker splits a long one into.
+const maxFollowLine = 64 << 10
+
+// FollowOptions choose the output Follow reads.
+type FollowOptions struct {
+	// Since, if set, leaves out lines from before it.
+	Since time.Time
+	// Tail, if above zero, reads only that many of the last lines.
+	Tail int
+	// Follow keeps reading until the container stops.
+	Follow bool
+}
+
+// Follow calls fn with each line a container wrote, with the time Docker
+// took it and whether it went to stderr. With opts.Follow it returns when
+// the container stops or ctx ends.
+func (c *Client) Follow(ctx context.Context, containerID string, opts FollowOptions, fn func(stderr bool, at time.Time, line string)) error {
+	q := url.Values{"stdout": {"1"}, "stderr": {"1"}, "timestamps": {"1"}}
+	if opts.Follow {
+		q.Set("follow", "1")
+	}
+	if opts.Tail > 0 {
+		q.Set("tail", fmt.Sprint(opts.Tail))
+	}
+	if !opts.Since.IsZero() {
+		q.Set("since", fmt.Sprintf("%d.%09d", opts.Since.Unix(), opts.Since.Nanosecond()))
+	}
+	req, err := c.newRequest(ctx, http.MethodGet, "/containers/"+url.PathEscape(containerID)+"/logs", q, nil)
+	if err != nil {
+		return err
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return fmt.Errorf("docker: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		return responseError(resp)
+	}
+	if err := readFrames(resp.Body, fn); err != nil {
+		return fmt.Errorf("logs of %s: %w", short(containerID), err)
+	}
+	return nil
+}
+
+// readFrames reads Docker's multiplexed log stream with timestamps: each
+// frame is a header, then a time and a piece of output. A piece that does
+// not end a line goes on in the next of its stream.
+func readFrames(r io.Reader, fn func(stderr bool, at time.Time, line string)) error {
+	br := bufio.NewReaderSize(r, 32<<10)
+	var header [8]byte
+	var partial [2]struct {
+		at   time.Time
+		line []byte
+		open bool
+	}
+	emit := func(i int) {
+		if partial[i].open {
+			fn(i == 1, partial[i].at, strings.TrimSuffix(string(partial[i].line), "\r"))
+			partial[i].open, partial[i].line = false, partial[i].line[:0]
+		}
+	}
+	defer func() {
+		emit(0)
+		emit(1)
+	}()
+	var payload []byte
+	for {
+		if _, err := io.ReadFull(br, header[:]); err != nil {
+			if errors.Is(err, io.EOF) {
+				return nil
+			}
+			return err
+		}
+		size := int(binary.BigEndian.Uint32(header[4:]))
+		if size > maxFrame {
+			return fmt.Errorf("a frame of %d bytes", size)
+		}
+		if cap(payload) < size {
+			payload = make([]byte, size)
+		}
+		payload = payload[:size]
+		if _, err := io.ReadFull(br, payload); err != nil {
+			return err
+		}
+		if header[0] != 1 && header[0] != 2 {
+			continue
+		}
+		i := int(header[0]) - 1
+		stamp, text, ok := bytes.Cut(payload, []byte(" "))
+		if !ok {
+			stamp, text = payload, nil
+		}
+		at, err := time.Parse(time.RFC3339Nano, string(bytes.TrimSuffix(stamp, []byte("\n"))))
+		if err != nil {
+			continue
+		}
+		p := &partial[i]
+		if !p.open {
+			p.at, p.open = at, true
+		}
+		line, ended := bytes.CutSuffix(text, []byte("\n"))
+		p.line = append(p.line, line...)
+		if ended || len(p.line) >= maxFollowLine {
+			emit(i)
+		}
+	}
 }
