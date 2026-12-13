@@ -45,6 +45,7 @@ later record supersedes an earlier one instead.
 | [037](0037-volume-backups.md) | Volume backups | Accepted |
 | [038](0038-community-templates.md) | Community templates | Accepted |
 | [039](0039-ai-actions.md) | AI actions: plans, policies and undo | Accepted |
+| [040](0040-mcp-server.md) | MCP server: agent tools, plans and scoped tokens | Accepted |
 
 ## Template
 

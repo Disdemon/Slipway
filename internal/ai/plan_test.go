@@ -12,8 +12,9 @@ func TestPlanSchema(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tool := range Tools {
-		if !strings.Contains(string(PlanSchema()), `"`+tool.Name+`"`) || !strings.Contains(PlanSystemPrompt(), tool.Name) {
-			t.Errorf("%s missing", tool.Name)
+		offered := strings.Contains(string(PlanSchema()), `"`+tool.Name+`"`) && strings.Contains(PlanSystemPrompt(), tool.Name)
+		if offered == tool.AgentOnly {
+			t.Errorf("%s offered to the model: %v", tool.Name, offered)
 		}
 		if tool.Tier != TierReversible {
 			t.Errorf("%s is %s", tool.Name, tool.Tier)
@@ -70,6 +71,18 @@ func TestStepCheck(t *testing.T) {
 	for _, s := range bad {
 		if err := s.Check(); err == nil {
 			t.Errorf("%+v passed", s)
+		}
+	}
+}
+
+func TestDeployImageStep(t *testing.T) {
+	s := Step{Tool: ToolDeployImage, Service: " web ", Value: " ghcr.io/acme/web:2 ", Key: "X", Replicas: 3}.Clean()
+	if s != (Step{Tool: ToolDeployImage, Service: "web", Value: "ghcr.io/acme/web:2"}) || s.Check() != nil || s.Describe() != "Deploy ghcr.io/acme/web:2 to web" {
+		t.Fatalf("%+v %v", s, s.Check())
+	}
+	for _, bad := range []string{"", "web 2", strings.Repeat("x", 600)} {
+		if (Step{Tool: ToolDeployImage, Service: "web", Value: bad}).Check() == nil {
+			t.Errorf("%q passed", bad)
 		}
 	}
 }

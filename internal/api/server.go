@@ -134,7 +134,8 @@ type ControlPlane interface {
 	AITools(ctx context.Context, project, env string) ([]controlplane.ToolView, error)
 	ListPlans(ctx context.Context, f state.PlanFilter) ([]state.Plan, error)
 	GetPlan(ctx context.Context, project string, id int64) (state.Plan, error)
-	ApprovePlan(ctx context.Context, project string, id int64, by string) (state.Plan, error)
+	ApprovePlan(ctx context.Context, project string, id int64, by, token string) (state.Plan, error)
+	ProposePlan(ctx context.Context, project string, req controlplane.ProposeRequest) (state.Plan, error)
 	DenyPlan(ctx context.Context, project string, id int64, by string) (state.Plan, error)
 	UndoPlan(ctx context.Context, project string, id int64, by string) (state.Plan, error)
 	AIPolicies(ctx context.Context) ([]state.AIPolicy, error)
@@ -290,6 +291,7 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("GET /api/v1/ai/tools", view(s.aiTools))
 	mux.HandleFunc("GET /api/v1/ai/plans", view(s.listPlans))
 	mux.HandleFunc("GET /api/v1/projects/{project}/ai/plans", view(s.listPlans))
+	mux.HandleFunc("POST /api/v1/projects/{project}/ai/plans", deploy(s.proposePlan))
 	mux.HandleFunc("GET /api/v1/projects/{project}/ai/plans/{id}", view(s.getPlan))
 	mux.HandleFunc("POST /api/v1/projects/{project}/ai/plans/{id}/approve", deploy(s.decidePlan(approvePlan)))
 	mux.HandleFunc("POST /api/v1/projects/{project}/ai/plans/{id}/deny", deploy(s.decidePlan(denyPlan)))
@@ -724,6 +726,8 @@ func (s *server) fail(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusNotFound, err.Error())
 	case errors.Is(err, controlplane.ErrConflict):
 		writeError(w, http.StatusConflict, err.Error())
+	case errors.Is(err, controlplane.ErrForbidden):
+		writeError(w, http.StatusForbidden, err.Error())
 	case errors.Is(err, controlplane.ErrUnavailable):
 		writeError(w, http.StatusServiceUnavailable, err.Error())
 	default:

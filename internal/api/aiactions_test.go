@@ -43,8 +43,19 @@ func (f *fakeControlPlane) decide(project string, id int64, by string, status st
 	return p, nil
 }
 
-func (f *fakeControlPlane) ApprovePlan(_ context.Context, project string, id int64, by string) (state.Plan, error) {
+func (f *fakeControlPlane) ApprovePlan(_ context.Context, project string, id int64, by, token string) (state.Plan, error) {
+	if token != "" && token == f.proposedWith {
+		return state.Plan{}, fmt.Errorf("%w: proposed with this token", controlplane.ErrForbidden)
+	}
 	return f.decide(project, id, by, state.PlanRunning)
+}
+
+func (f *fakeControlPlane) ProposePlan(_ context.Context, project string, req controlplane.ProposeRequest) (state.Plan, error) {
+	if len(req.Steps) == 0 {
+		return state.Plan{}, fmt.Errorf("%w: a plan has 1 to 5 steps", controlplane.ErrInvalidArgument)
+	}
+	f.proposed, f.proposedWith = req, req.Token
+	return state.Plan{ID: 1, Project: project, Environment: req.Environment, Status: state.PlanProposed}, nil
 }
 
 func (f *fakeControlPlane) DenyPlan(_ context.Context, project string, id int64, by string) (state.Plan, error) {
@@ -155,5 +166,24 @@ func TestAIActionRoles(t *testing.T) {
 	_ = json.Unmarshal(browser(t, h, "GET", "/api/v1/ai/policies", "", "c-shopdev", true).Body.Bytes(), &got)
 	if len(got.Plans) != 1 || got.Plans[0].Project != "shop" || len(got.Policies) != 2 {
 		t.Fatalf("limited member sees %+v", got)
+	}
+}
+
+func TestProposePlanRoute(t *testing.T) {
+	cp := &fakeControlPlane{}
+	rec := serve(t, cp, http.MethodPost, "/api/v1/projects/shop/ai/plans",
+		`{"environment":"staging","summary":"Ship it.","steps":[{"tool":"deploy_image","service":"web","value":"web:2","why":"New tag."}]}`)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("propose: %d %s", rec.Code, rec.Body)
+	}
+	if p := cp.proposed; p.Environment != "staging" || p.Token != "tok_1" || p.By == "" || len(p.Steps) != 1 || p.Steps[0].Value != "web:2" {
+		t.Fatalf("proposed %+v", p)
+	}
+	if rec := serve(t, cp, http.MethodPost, "/api/v1/projects/shop/ai/plans", `{"steps":[],"by":"someone"}`); rec.Code != http.StatusBadRequest {
+		t.Fatalf("unknown field or no steps: %d", rec.Code)
+	}
+	// The token that proposed it cannot approve it.
+	if rec := serve(t, cp, http.MethodPost, "/api/v1/projects/shop/ai/plans/1/approve", ""); rec.Code != http.StatusForbidden {
+		t.Fatalf("self-approval: %d %s", rec.Code, rec.Body)
 	}
 }

@@ -40,7 +40,10 @@ type fakeAuth struct {
 	// are the owner's.
 	users       map[string]state.User
 	requireTOTP bool
-	calls       []string
+	// tokens are more API tokens, each the owner's, by secret.
+	tokens map[string]state.APIToken
+	spec   auth.TokenSpec
+	calls  []string
 }
 
 func newFakeAuth() *fakeAuth { return &fakeAuth{cookies: map[string]bool{testCookie: true}} }
@@ -91,22 +94,26 @@ func (f *fakeAuth) FromSession(_ context.Context, cookie string) (state.User, er
 }
 
 func (f *fakeAuth) FromToken(_ context.Context, secret string) (state.User, state.APIToken, error) {
+	if t, ok := f.tokens[secret]; ok {
+		return owner, t, nil
+	}
 	if secret != testToken {
 		return state.User{}, state.APIToken{}, auth.ErrUnauthenticated
 	}
 	return owner, state.APIToken{ID: "tok_1", Name: "cli"}, nil
 }
 
-func (f *fakeAuth) CreateToken(_ context.Context, u state.User, name string) (auth.NewToken, error) {
-	f.created = append(f.created, name)
-	return auth.NewToken{APIToken: state.APIToken{ID: "tok_2", Name: name}, Secret: "slp_new"}, nil
+func (f *fakeAuth) CreateToken(_ context.Context, u state.User, spec auth.TokenSpec) (auth.NewToken, error) {
+	f.created = append(f.created, spec.Name)
+	f.spec = spec
+	return auth.NewToken{APIToken: state.APIToken{ID: "tok_2", Name: spec.Name, ReadOnly: spec.ReadOnly, Projects: spec.Projects}, Secret: "slp_new"}, nil
 }
 
 func (f *fakeAuth) TokenForPassword(ctx context.Context, email, password, code, name string, c auth.Client) (auth.NewToken, error) {
 	if _, err := f.Login(ctx, email, password, code, c); err != nil {
 		return auth.NewToken{}, err
 	}
-	return f.CreateToken(ctx, owner, name)
+	return f.CreateToken(ctx, owner, auth.TokenSpec{Name: name})
 }
 
 func (f *fakeAuth) ListTokens(context.Context, state.User) ([]state.APIToken, error) {

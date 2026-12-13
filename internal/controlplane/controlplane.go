@@ -355,6 +355,15 @@ func (e *invalidArgError) Error() string        { return e.err.Error() }
 func (e *invalidArgError) Is(target error) bool { return target == ErrInvalidArgument }
 func (e *invalidArgError) Unwrap() error        { return e.err }
 
+// ErrForbidden means the caller may not do this, whatever their role.
+var ErrForbidden = errors.New("forbidden")
+
+// forbiddenError is an ErrForbidden with a message for the user.
+type forbiddenError struct{ err error }
+
+func (e *forbiddenError) Error() string        { return e.err.Error() }
+func (e *forbiddenError) Is(target error) bool { return target == ErrForbidden }
+
 // ErrUnavailable means something slipd depends on, such as a node or the
 // AI provider, could not be reached or did not answer.
 var ErrUnavailable = errors.New("unavailable")

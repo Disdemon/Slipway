@@ -204,6 +204,10 @@ func (cp *ControlPlane) proposePlan(ctx context.Context, settings state.AISettin
 	}
 	var left []string
 	for _, s := range proposed.Steps {
+		if t, ok := ai.ToolByName(s.Tool); ok && t.AgentOnly {
+			left = append(left, s.Describe()+": not a tool for plans after a diagnosis")
+			continue
+		}
 		if err := cp.checkStep(ctx, s, byName); err != nil {
 			left = append(left, s.Describe()+": "+err.Error())
 			continue
@@ -248,7 +252,7 @@ func (cp *ControlPlane) proposePlan(ctx context.Context, settings state.AISettin
 		} else if slices.ContainsFunc(saved.Steps, func(s state.PlanStep) bool { return s.Policy > 0 }) {
 			by = "policies"
 		}
-		if _, err := cp.startPlan(ctx, saved, by, true); err != nil {
+		if _, err := cp.startPlan(ctx, saved, by, by, true); err != nil {
 			cp.log.Warn("start AI plan", "plan", saved.ID, "err", err)
 		}
 	}
@@ -290,6 +294,17 @@ func (cp *ControlPlane) checkStep(ctx context.Context, s ai.Step, services map[s
 		if _, ok := svc.Spec.Env[s.Key]; !ok && s.Tool == ai.ToolUnsetEnv {
 			return fmt.Errorf("%s has no variable %s", s.Service, s.Key)
 		}
+	case ai.ToolDeployImage:
+		switch {
+		case svc.Git != nil:
+			return fmt.Errorf("%s is built from git: push to its branch to deploy a change", s.Service)
+		case svc.Database != nil:
+			return fmt.Errorf("%s is a database; Slipway picks its image", s.Service)
+		case svc.Stack != "":
+			return fmt.Errorf("%s belongs to the Compose stack %s: change the image in the stack", s.Service, svc.Stack)
+		case svc.Spec.Image == s.Value:
+			return fmt.Errorf("%s already runs %s", s.Service, s.Value)
+		}
 	}
 	return nil
 }
@@ -313,10 +328,16 @@ func (cp *ControlPlane) GetPlan(ctx context.Context, project string, id int64) (
 
 // ApprovePlan runs a plan waiting for approval, as the AI acting for by.
 // The policies are checked again: one that now forbids a step stops it.
-func (cp *ControlPlane) ApprovePlan(ctx context.Context, project string, id int64, by string) (state.Plan, error) {
+//
+// token is the API token the approval came with, if any: an agent cannot
+// approve a plan it proposed with the same token.
+func (cp *ControlPlane) ApprovePlan(ctx context.Context, project string, id int64, by, token string) (state.Plan, error) {
 	p, err := cp.GetPlan(ctx, project, id)
 	if err != nil {
 		return p, err
+	}
+	if token != "" && token == p.RequestedToken {
+		return p, &forbiddenError{errors.New("this plan was proposed with the token you are using, so another sign-in must approve it: the dashboard, or slip with a different token")}
 	}
 	switch p.Status {
 	case state.PlanProposed:
@@ -325,7 +346,7 @@ func (cp *ControlPlane) ApprovePlan(ctx context.Context, project string, id int6
 	default:
 		return p, fmt.Errorf("%w: plan #%d is %s", ErrConflict, id, strings.ReplaceAll(string(p.Status), "_", " "))
 	}
-	return cp.startPlan(ctx, p, by, false)
+	return cp.startPlan(ctx, p, by, by, false)
 }
 
 // DenyPlan turns a plan down.
@@ -342,8 +363,9 @@ func (cp *ControlPlane) DenyPlan(ctx context.Context, project string, id int64, 
 }
 
 // startPlan checks the policies again, moves the plan to running and runs
-// it in the background.
-func (cp *ControlPlane) startPlan(ctx context.Context, p state.Plan, by string, auto bool) (state.Plan, error) {
+// it in the background. decidedBy is who or what approved it; actor is who
+// the AI acts for, as the audit log names it.
+func (cp *ControlPlane) startPlan(ctx context.Context, p state.Plan, decidedBy, actor string, auto bool) (state.Plan, error) {
 	policies, err := cp.store.AIPolicies(ctx)
 	if err != nil {
 		return p, err
@@ -354,18 +376,18 @@ func (cp *ControlPlane) startPlan(ctx context.Context, p state.Plan, by string, 
 			return p, &invalidArgError{fmt.Errorf("%s: %s", s.Description, dec.Reason)}
 		}
 	}
-	p, err = cp.store.MovePlan(ctx, p.ID, []state.PlanStatus{state.PlanProposed}, state.PlanRunning, by, auto, cp.now())
+	p, err = cp.store.MovePlan(ctx, p.ID, []state.PlanStatus{state.PlanProposed}, state.PlanRunning, decidedBy, auto, cp.now())
 	if err != nil {
 		return p, storeErr(err)
 	}
-	cp.log.Info("AI plan approved", "plan", p.ID, "by", by, "auto", auto)
+	cp.log.Info("AI plan approved", "plan", p.ID, "by", decidedBy, "auto", auto)
 	cp.events.Publish(Event{Kind: EventPlan, Project: p.Project, Environment: p.Environment, Service: p.Service})
 	cp.statusWG.Add(1)
 	go func() {
 		defer cp.statusWG.Done()
 		rctx, cancel := context.WithTimeout(context.Background(), PlanVerifyTimeout+time.Minute)
 		defer cancel()
-		cp.runPlan(rctx, p, by)
+		cp.runPlan(rctx, p, actor)
 	}()
 	return p, nil
 }
@@ -452,6 +474,14 @@ func (cp *ControlPlane) runAction(ctx context.Context, project, env string, a st
 			delete(next, a.Key)
 		}
 		view, err = cp.SetEnv(ctx, project, env, a.Service, state.EnvChange{Env: next})
+	case ai.ToolDeployImage:
+		if svc.Git != nil || svc.Database != nil || svc.Stack != "" {
+			return nil, 0, fmt.Errorf("%s does not run an image Slipway can swap", a.Service)
+		}
+		undo = &state.PlanAction{Tool: ai.ToolRollback, Service: a.Service, Deploy: svc.Deploy.Number}
+		spec := svc.Spec
+		spec.Image = a.Value
+		view, err = cp.PutService(ctx, project, env, spec, state.ServiceOptions{PinnedNode: svc.PinnedNode, Domains: svc.Domains})
 	default:
 		return nil, 0, fmt.Errorf("there is no tool %q", a.Tool)
 	}
@@ -674,4 +704,90 @@ func (cp *ControlPlane) AITools(ctx context.Context, project, env string) ([]Too
 		}
 	}
 	return out, nil
+}
+
+// ProposeRequest is a change an agent asks for, over MCP or the API: one or
+// more tool calls on services of one environment.
+type ProposeRequest struct {
+	Environment string    `json:"environment,omitempty"`
+	Summary     string    `json:"summary,omitempty"`
+	Steps       []ai.Step `json:"steps"`
+	// By names who the agent acts for; Token is the API token it used.
+	By    string `json:"-"`
+	Token string `json:"-"`
+}
+
+// ProposePlan records an agent's change as a plan, after checking every
+// step. The policies decide as for any plan: when all its steps may run
+// without approval it starts at once; otherwise it waits for a person, and
+// a step a policy turns off blocks it. See docs/adr/0040-mcp-server.md.
+func (cp *ControlPlane) ProposePlan(ctx context.Context, project string, req ProposeRequest) (state.Plan, error) {
+	env := cmp.Or(req.Environment, state.DefaultEnvironment)
+	if len(req.Steps) == 0 || len(req.Steps) > ai.MaxPlanSteps {
+		return state.Plan{}, &invalidArgError{fmt.Errorf("a plan has 1 to %d steps", ai.MaxPlanSteps)}
+	}
+	services, err := cp.store.ListServices(ctx, project, env)
+	if err != nil {
+		return state.Plan{}, storeErr(err)
+	}
+	byName := map[string]state.Service{}
+	for _, s := range services {
+		byName[s.Name] = s
+	}
+	policies, err := cp.store.AIPolicies(ctx)
+	if err != nil {
+		return state.Plan{}, err
+	}
+	plan := state.Plan{Project: project, Environment: env, RequestedBy: req.By, RequestedToken: req.Token, Status: state.PlanProposed}
+	var described []string
+	for i, s := range req.Steps {
+		s = s.Clean()
+		if err := cp.checkStep(ctx, s, byName); err != nil {
+			return state.Plan{}, &invalidArgError{fmt.Errorf("step %d (%s): %w", i+1, s.Describe(), err)}
+		}
+		dec := DecidePolicy(policies, project, env, s.Tool, cp.now())
+		plan.Steps = append(plan.Steps, state.PlanStep{
+			PlanAction:  state.PlanAction{Tool: s.Tool, Service: s.Service, Deploy: s.Deploy, Replicas: s.Replicas, Key: s.Key, Value: s.Value},
+			Why:         s.Why,
+			Description: s.Describe(),
+			Decision:    dec.Mode, Policy: dec.Policy, Reason: dec.Reason,
+		})
+		described = append(described, s.Describe())
+		if plan.Service == "" {
+			plan.Service = s.Service
+		}
+	}
+	plan.Summary = cmp.Or(clipSummary(req.Summary), strings.Join(described, "; ")+".")
+	if slices.ContainsFunc(plan.Steps, func(s state.PlanStep) bool { return s.Decision == state.PolicyOff }) {
+		plan.Status = state.PlanBlocked
+	}
+	auto := plan.Status == state.PlanProposed && !slices.ContainsFunc(plan.Steps, func(s state.PlanStep) bool { return s.Decision != state.PolicyAuto })
+	saved, err := cp.store.CreatePlan(ctx, plan, cp.now())
+	if err != nil {
+		return saved, storeErr(err)
+	}
+	cp.log.Info("agent plan proposed", "plan", saved.ID, "project", project, "env", env, "by", req.By, "status", saved.Status)
+	cp.events.Publish(Event{Kind: EventPlan, Project: project, Environment: env, Service: saved.Service})
+	if !auto {
+		return saved, nil
+	}
+	if n, err := cp.store.CountAutoPlans(ctx, project, env, cp.now().Add(-time.Hour)); err != nil || n >= AutoPlansPerHour {
+		saved.Message = fmt.Sprintf("More than %d plans ran without approval in this environment in the last hour, so this one waits for a person.", AutoPlansPerHour)
+		return saved, nil
+	}
+	decided := "Slipway's default policy"
+	if pol := saved.Steps[0].Policy; pol > 0 && !slices.ContainsFunc(saved.Steps, func(s state.PlanStep) bool { return s.Policy != pol }) {
+		decided = "policy #" + strconv.FormatInt(pol, 10)
+	} else if slices.ContainsFunc(saved.Steps, func(s state.PlanStep) bool { return s.Policy > 0 }) {
+		decided = "policies"
+	}
+	return cp.startPlan(ctx, saved, decided, req.By, true)
+}
+
+func clipSummary(s string) string {
+	s = strings.TrimSpace(s)
+	if r := []rune(s); len(r) > 500 {
+		s = string(r[:500])
+	}
+	return s
 }

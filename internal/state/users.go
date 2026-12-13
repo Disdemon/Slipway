@@ -94,8 +94,46 @@ type APIToken struct {
 	Prefix     string     `json:"prefix"`
 	CreatedAt  time.Time  `json:"created_at"`
 	LastUsedAt *time.Time `json:"last_used_at"`
+	// ReadOnly limits the token to what a Viewer can do.
+	ReadOnly bool `json:"read_only,omitempty"`
+	// Projects, when set, limits the token to these projects, as a
+	// Developer at most: org-wide Admin powers need an unlimited token.
+	Projects []string `json:"projects,omitempty"`
+	// ExpiresAt, when set, is when the token stops working.
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
 	// Hash is the SHA-256 of the token.
 	Hash []byte `json:"-"`
+}
+
+// Scoped reports whether the token is narrower than its owner: read-only,
+// limited to projects, or expiring.
+func (t APIToken) Scoped() bool { return t.ReadOnly || len(t.Projects) > 0 || t.ExpiresAt != nil }
+
+// Narrow returns u as a request with token t may act: at most a Viewer
+// with a read-only token, and at most a Developer on the token's projects
+// with a project-limited one.
+func (t APIToken) Narrow(u User) User {
+	// Owners and Admins reach every project by their role; keep that when
+	// the role comes down.
+	if RoleRank(u.Role) >= RoleRank(RoleAdmin) {
+		u.AllProjects = true
+	}
+	if t.ReadOnly && RoleRank(u.Role) > RoleRank(RoleViewer) {
+		u.Role = RoleViewer
+	}
+	if len(t.Projects) > 0 {
+		var reach []string
+		for _, p := range t.Projects {
+			if u.CanReach(p) {
+				reach = append(reach, p)
+			}
+		}
+		if RoleRank(u.Role) > RoleRank(RoleDeveloper) {
+			u.Role = RoleDeveloper
+		}
+		u.AllProjects, u.Projects = false, reach
+	}
+	return u
 }
 
 // touchEvery is how often a session's or token's last use is written.
@@ -256,11 +294,14 @@ func (s *PostgresStore) DeleteSession(ctx context.Context, id []byte) error {
 	return err
 }
 
-const tokenCols = "id, user_id, name, prefix, created_at, last_used_at, hash"
+const tokenCols = "id, user_id, name, prefix, created_at, last_used_at, read_only, coalesce(projects, '{}'), expires_at, hash"
 
 func scanToken(row pgx.Row) (APIToken, error) {
 	var t APIToken
-	err := row.Scan(&t.ID, &t.UserID, &t.Name, &t.Prefix, &t.CreatedAt, &t.LastUsedAt, &t.Hash)
+	err := row.Scan(&t.ID, &t.UserID, &t.Name, &t.Prefix, &t.CreatedAt, &t.LastUsedAt, &t.ReadOnly, &t.Projects, &t.ExpiresAt, &t.Hash)
+	if len(t.Projects) == 0 {
+		t.Projects = nil
+	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return APIToken{}, ErrNotFound
 	}
@@ -287,8 +328,28 @@ func (s *PostgresStore) CreateAPIToken(ctx context.Context, t APIToken) (APIToke
 		if n >= maxTokensPerUser {
 			return fmt.Errorf("%w: you have %d tokens; revoke some first", ErrConflict, n)
 		}
-		_, err := tx.Exec(ctx, "INSERT INTO api_tokens (id, user_id, name, hash, prefix, created_at) VALUES ($1, $2, $3, $4, $5, $6)",
-			t.ID, t.UserID, t.Name, t.Hash, t.Prefix, t.CreatedAt)
+		var projects []string
+		if len(t.Projects) > 0 {
+			slices.Sort(t.Projects)
+			t.Projects = slices.Compact(t.Projects)
+			var found []string
+			rows, err := tx.Query(ctx, "SELECT name FROM projects WHERE name = ANY($1)", t.Projects)
+			if err != nil {
+				return err
+			}
+			if found, err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil {
+				return err
+			}
+			for _, p := range t.Projects {
+				if !slices.Contains(found, p) {
+					return fmt.Errorf("%w: project %s does not exist", ErrInvalid, p)
+				}
+			}
+			projects = t.Projects
+		}
+		_, err := tx.Exec(ctx, `INSERT INTO api_tokens (id, user_id, name, hash, prefix, created_at, read_only, projects, expires_at)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+			t.ID, t.UserID, t.Name, t.Hash, t.Prefix, t.CreatedAt, t.ReadOnly, projects, t.ExpiresAt)
 		return err
 	})
 	return t, err
@@ -299,6 +360,9 @@ func (s *PostgresStore) TokenUser(ctx context.Context, hash []byte, now time.Tim
 	t, err := scanToken(s.pool.QueryRow(ctx, "SELECT "+tokenCols+" FROM api_tokens WHERE hash = $1", hash))
 	if err != nil {
 		return User{}, APIToken{}, err
+	}
+	if t.ExpiresAt != nil && !now.Before(*t.ExpiresAt) {
+		return User{}, APIToken{}, ErrNotFound
 	}
 	u, err := s.scanUser(s.pool.QueryRow(ctx, "SELECT "+userCols+" FROM users WHERE id = $1", t.UserID))
 	if err != nil {

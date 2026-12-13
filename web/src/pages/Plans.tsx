@@ -36,6 +36,7 @@ export const toolTitles: Record<AIToolName, string> = {
   scale_service: 'Scale',
   set_env_var: 'Set a variable',
   unset_env_var: 'Remove a variable',
+  deploy_image: 'Deploy an image (agents)',
 }
 
 const canUndo = (p: Plan) => (p.status === 'succeeded' || p.status === 'failed') && p.steps.some((s) => s.status === 'done' && s.undo)
@@ -64,7 +65,7 @@ export function PlanCard({ plan: p, showService }: { plan: Plan; showService?: b
     <section className="rounded-xl border border-line bg-canvas/60" aria-label={`Plan #${p.id}`}>
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2.5">
         <Icon name="sparkle" className="size-3.5 text-accent-strong" />
-        <span className="text-sm font-medium text-zinc-200">Proposed fix</span>
+        <span className="text-sm font-medium text-zinc-200">{p.diagnosis_number ? 'Proposed fix' : 'Agent change'}</span>
         <span className="text-xs text-zinc-500">plan #{p.id}</span>
         {showService && (
           <Link to={servicePath(p.project, p.environment, p.service, 'diagnosis')} className="text-xs text-zinc-300 hover:underline">
@@ -145,7 +146,7 @@ export function ApprovalsPage() {
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Approvals</h1>
         <p className="mt-1 text-sm text-zinc-400">
-          Fixes the AI proposed after a diagnosis. Outside production it acts without asking; in production a person approves, unless
+          Fixes the AI proposed after a diagnosis, and changes AI agents asked for over MCP. Outside production they run without asking; in production a person approves, unless
           an Admin's policy in <Link to="/settings" className="text-accent-strong hover:underline">Settings</Link> says otherwise.
           Everything it does is in the audit log and can be undone.
         </p>
@@ -194,7 +195,7 @@ export function AIPoliciesCard() {
   return (
     <Card title="AI actions" actions={!adding && <Button size="sm" variant="ghost" onClick={() => setAdding(true)}><Icon name="plus" className="size-3.5" /> Add policy</Button>}>
       <p className="border-b border-line px-5 py-3 text-sm text-zinc-400">
-        After a diagnosis, the AI can propose restarting, rolling back, scaling or changing a plain variable. It never deletes anything or touches secrets.
+        After a diagnosis, the AI can propose restarting, rolling back, scaling or changing a plain variable; agents over MCP can also deploy a new image. Neither ever deletes anything or touches secrets.
         Without a policy it acts on its own outside production and asks for approval in production. The most specific policy wins; of equal ones, the strictest.
       </p>
       {res.error && <div className="px-5 py-3"><ErrorNote>{res.error}</ErrorNote></div>}

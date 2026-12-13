@@ -158,7 +158,7 @@ func TestTokens(t *testing.T) {
 	}
 
 	// A new password ends sessions and tokens.
-	tok2, _ := s.CreateToken(ctx, u, "ci")
+	tok2, _ := s.CreateToken(ctx, u, TokenSpec{Name: "ci"})
 	if _, err := s.SetPassword(ctx, "me@example.com", pw+" again"); err != nil {
 		t.Fatal(err)
 	}

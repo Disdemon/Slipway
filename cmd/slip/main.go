@@ -27,7 +27,8 @@ Commands:
   login [--email E]                    Sign in and save a token for this computer
   logout                               Revoke this computer's token
   tokens                               List your API tokens
-  tokens create <name> | rm <id>       Make a token for CI, or revoke one
+  tokens create <name> | rm <id>       Make a token for CI or an agent (--read-only, --project,
+                                       --expires 30d), or revoke one
   token create [--ttl 1h] [--uses 1]   Create a token for adding a server
   nodes                                List servers and whether they are connected
   nodes remove <node-id>               Remove a server from the cluster
@@ -71,6 +72,7 @@ Commands:
   ai [set|rm]                          Show or set the AI provider and its key
   ai plans|show|approve|deny|undo      Review and approve the fixes the AI proposes
   ai policies [add|rm]                 Say what the AI may do without approval
+  mcp                                  Serve MCP on stdio for an AI agent (claude mcp add slipway -- slip mcp)
   webhook [--project P] <name>         Show how to build on every git push
   github [repos]                       Show the GitHub App, or the repositories it reaches
   git [connect|repos|disconnect]       Connect GitLab, Gitea, Forgejo or Bitbucket
@@ -193,6 +195,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = upgradeCommand(c, args[1:], stdout, stderr)
 	case args[0] == "ai":
 		err = aiCommand(c, args[1:], stdout, stderr)
+	case args[0] == "mcp":
+		err = mcpCommand(c, args[1:], os.Stdin, stdout, stderr)
 	case args[0] == "db":
 		err = dbCommand(c, args[1:], stdout, stderr)
 	case args[0] == "backups":

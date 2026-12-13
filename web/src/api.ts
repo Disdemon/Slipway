@@ -185,7 +185,11 @@ export type Token = {
   created_at: string
   last_used_at?: string | null
   current?: boolean
+  read_only?: boolean
+  projects?: string[]
+  expires_at?: string
 }
+export type TokenScope = { read_only?: boolean; projects?: string[]; expires_in_days?: number }
 
 export class APIError extends Error {
   constructor(
@@ -399,7 +403,7 @@ export type Diagnosis = {
   finished_at?: string
 }
 // AI actions: see docs/adr/0039-ai-actions.md.
-export type AIToolName = 'restart_service' | 'rollback_service' | 'scale_service' | 'set_env_var' | 'unset_env_var'
+export type AIToolName = 'restart_service' | 'rollback_service' | 'scale_service' | 'set_env_var' | 'unset_env_var' | 'deploy_image'
 export type PolicyMode = 'auto' | 'approve' | 'off'
 export type PlanStatus = 'no_action' | 'proposed' | 'blocked' | 'running' | 'succeeded' | 'failed' | 'denied' | 'expired' | 'undoing' | 'undone'
 export type PlanAction = { tool: AIToolName; service: string; deploy?: number; replicas?: number; key?: string; value?: string }
@@ -775,7 +779,7 @@ export const api = {
     call<void>('DELETE', `${proj(project)}/environments/${encodeURIComponent(name)}`),
 
   tokens: () => call<{ tokens: Token[] }>('GET', '/api/v1/tokens').then((r) => r.tokens),
-  createToken: (name: string) => call<Token & { token: string }>('POST', '/api/v1/tokens', { name }),
+  createToken: (name: string, scope: TokenScope = {}) => call<Token & { token: string }>('POST', '/api/v1/tokens', { name, ...scope }),
   revokeToken: (id: string) => call<void>('DELETE', `/api/v1/tokens/${encodeURIComponent(id)}`),
 
   github: () => call<GitHubInfo>('GET', '/api/v1/github'),

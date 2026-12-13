@@ -352,15 +352,42 @@ func (s *Service) FromToken(ctx context.Context, secret string) (state.User, sta
 	return u, t, err
 }
 
-// CreateToken makes an API token for a user.
-func (s *Service) CreateToken(ctx context.Context, u state.User, name string) (NewToken, error) {
+// TokenSpec says what a new API token is called and how far it reaches.
+type TokenSpec struct {
+	Name string
+	// ReadOnly limits it to what a Viewer can do.
+	ReadOnly bool
+	// Projects, when set, limits it to these projects.
+	Projects []string
+	// ExpiresIn, when set, is how long it works.
+	ExpiresIn time.Duration
+}
+
+// MaxTokenLife bounds ExpiresIn.
+const MaxTokenLife = 10 * 365 * 24 * time.Hour
+
+// CreateToken makes an API token for a user, no wider than the user.
+func (s *Service) CreateToken(ctx context.Context, u state.User, spec TokenSpec) (NewToken, error) {
+	if spec.ExpiresIn < 0 || spec.ExpiresIn > MaxTokenLife {
+		return NewToken{}, fmt.Errorf("%w: a token expires within 10 years", state.ErrInvalid)
+	}
+	for _, p := range spec.Projects {
+		if !u.CanReach(p) {
+			return NewToken{}, fmt.Errorf("%w: project %s does not exist", state.ErrInvalid, p)
+		}
+	}
 	raw, err := newSecret()
 	if err != nil {
 		return NewToken{}, err
 	}
 	secret := TokenPrefix + raw
-	t, err := s.store.CreateAPIToken(ctx, state.APIToken{UserID: u.ID, Name: name, Hash: digest(secret),
-		Prefix: secret[:len(TokenPrefix)+6], CreatedAt: s.now()})
+	t := state.APIToken{UserID: u.ID, Name: spec.Name, Hash: digest(secret), Prefix: secret[:len(TokenPrefix)+6],
+		CreatedAt: s.now(), ReadOnly: spec.ReadOnly, Projects: spec.Projects}
+	if spec.ExpiresIn > 0 {
+		at := s.now().Add(spec.ExpiresIn)
+		t.ExpiresAt = &at
+	}
+	t, err = s.store.CreateAPIToken(ctx, t)
 	if err != nil {
 		return NewToken{}, err
 	}
@@ -381,7 +408,7 @@ func (s *Service) TokenForPassword(ctx context.Context, email, password, code, n
 	if err := s.Gate(u); err != nil {
 		return NewToken{}, fmt.Errorf("%w: sign in to the dashboard to do that, then run slip login again", err)
 	}
-	return s.CreateToken(ctx, u, name)
+	return s.CreateToken(ctx, u, TokenSpec{Name: name})
 }
 
 // ListTokens lists a user's API tokens.

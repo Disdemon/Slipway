@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -204,13 +205,16 @@ func tokensCommand(c *client, args []string, stdout io.Writer) error {
 				CreatedAt  time.Time  `json:"created_at"`
 				LastUsedAt *time.Time `json:"last_used_at"`
 				Current    bool       `json:"current"`
+				ReadOnly   bool       `json:"read_only"`
+				Projects   []string   `json:"projects"`
+				ExpiresAt  *time.Time `json:"expires_at"`
 			} `json:"tokens"`
 		}
 		if err := c.do(http.MethodGet, "/api/v1/tokens", nil, &resp); err != nil {
 			return err
 		}
 		tw := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
-		fmt.Fprintln(tw, "ID\tNAME\tTOKEN\tCREATED\tLAST USED")
+		fmt.Fprintln(tw, "ID\tNAME\tTOKEN\tCAN\tPROJECTS\tEXPIRES\tCREATED\tLAST USED")
 		for _, t := range resp.Tokens {
 			used := "never"
 			if t.LastUsedAt != nil {
@@ -220,15 +224,53 @@ func tokensCommand(c *client, args []string, stdout io.Writer) error {
 			if t.Current {
 				name += " (this one)"
 			}
-			fmt.Fprintf(tw, "%s\t%s\t%s...\t%s\t%s\n", t.ID, name, t.Prefix, t.CreatedAt.Local().Format(time.DateTime), used)
+			can, projects, expires := "read+write", "all", "never"
+			if t.ReadOnly {
+				can = "read"
+			}
+			if len(t.Projects) > 0 {
+				projects = strings.Join(t.Projects, ",")
+			}
+			if t.ExpiresAt != nil {
+				expires = t.ExpiresAt.Local().Format(time.DateOnly)
+			}
+			fmt.Fprintf(tw, "%s\t%s\t%s...\t%s\t%s\t%s\t%s\t%s\n", t.ID, name, t.Prefix, can, projects, expires, t.CreatedAt.Local().Format(time.DateTime), used)
 		}
 		return tw.Flush()
-	case len(args) == 2 && args[0] == "create":
+	case len(args) >= 2 && args[0] == "create":
+		fs := flag.NewFlagSet("tokens create", flag.ContinueOnError)
+		fs.SetOutput(io.Discard)
+		readOnly := fs.Bool("read-only", false, "")
+		var projects listFlag
+		fs.Var(&projects, "project", "")
+		expires := fs.String("expires", "", "")
+		// The name may come before the flags or after them.
+		name, rest := "", args[1:]
+		if !strings.HasPrefix(rest[0], "-") {
+			name, rest = rest[0], rest[1:]
+		}
+		if err := fs.Parse(rest); err != nil {
+			return fmt.Errorf("%v\n%s", err, tokenCreateUsage)
+		}
+		if name == "" && fs.NArg() == 1 {
+			name = fs.Arg(0)
+		} else if fs.NArg() != 0 || name == "" {
+			return errors.New(tokenCreateUsage)
+		}
+		days := 0
+		if *expires != "" {
+			n, err := strconv.Atoi(strings.TrimSuffix(*expires, "d"))
+			if err != nil || n < 1 {
+				return fmt.Errorf("--expires is a number of days, such as 30d")
+			}
+			days = n
+		}
 		var tok struct {
 			Token string `json:"token"`
 			ID    string `json:"id"`
 		}
-		if err := c.do(http.MethodPost, "/api/v1/tokens", map[string]string{"name": args[1]}, &tok); err != nil {
+		body := map[string]any{"name": name, "read_only": *readOnly, "projects": []string(projects), "expires_in_days": days}
+		if err := c.do(http.MethodPost, "/api/v1/tokens", body, &tok); err != nil {
 			return err
 		}
 		fmt.Fprintf(stdout, "Created %s. It is shown only now:\n\n  %s\n\nUse it with: SLIP_TOKEN=<token> slip ...\n", tok.ID, tok.Token)
@@ -240,6 +282,17 @@ func tokensCommand(c *client, args []string, stdout io.Writer) error {
 		fmt.Fprintf(stdout, "Revoked %s.\n", args[1])
 		return nil
 	default:
-		return errors.New("usage: slip tokens | slip tokens create <name> | slip tokens rm <id>")
+		return errors.New("usage: slip tokens | slip tokens create <name> [--read-only] [--project P]... [--expires 30d] | slip tokens rm <id>")
 	}
 }
+
+const tokenCreateUsage = `usage: slip tokens create <name> [--read-only] [--project P]... [--expires DAYSd]
+  --read-only   the token can look but not change anything, like a Viewer
+  --project P   the token reaches only these projects, as a Developer at most (repeatable)
+  --expires 30d the token stops working after this many days`
+
+// listFlag collects a repeated flag.
+type listFlag []string
+
+func (l *listFlag) String() string     { return strings.Join(*l, ",") }
+func (l *listFlag) Set(v string) error { *l = append(*l, v); return nil }

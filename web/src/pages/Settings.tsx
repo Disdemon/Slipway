@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { api, can, roleTitle, type Token, type User } from '../api'
+import { useCluster } from '../cluster'
 import { useResource } from '../live'
 import { Button, Card, Code, Confirm, Empty, ErrorNote, Time } from '../ui'
 import { BackupStorageCard } from './Database'
@@ -18,6 +19,10 @@ import { ChangePasswordForm, MembersCard } from './Members'
 export function Settings({ user, onUser }: { user: User; onUser: (u: User) => void }) {
   const tokens = useResource(api.tokens, [])
   const [name, setName] = useState('')
+  const [readOnly, setReadOnly] = useState(false)
+  const [project, setProject] = useState('')
+  const [days, setDays] = useState(0)
+  const projects = useCluster().data?.projects ?? []
   const [created, setCreated] = useState<{ name: string; token: string } | null>(null)
   const [error, setError] = useState('')
   const [revoke, setRevoke] = useState<Token | null>(null)
@@ -29,7 +34,7 @@ export function Settings({ user, onUser }: { user: User; onUser: (u: User) => vo
     e.preventDefault()
     setError('')
     try {
-      const t = await api.createToken(name)
+      const t = await api.createToken(name, { read_only: readOnly, projects: project ? [project] : undefined, expires_in_days: days || undefined })
       setCreated({ name: t.name, token: t.token })
       setName('')
       tokens.reload()
@@ -84,13 +89,34 @@ export function Settings({ user, onUser }: { user: User; onUser: (u: User) => vo
       <Card title="API tokens">
         <div className="space-y-3 border-b border-line px-5 py-4">
           <p className="text-sm text-zinc-400">
-            For CI and scripts: <Code>SLIP_TOKEN=… slip deploy web</Code>. On your own computer, <Code>slip login</Code> makes one for you.
+            For CI, scripts and AI agents: <Code>SLIP_TOKEN=… slip deploy web</Code>, or an MCP client (<Code>slip mcp</Code>, or <Code>/mcp</Code> on this server).
+            On your own computer, <Code>slip login</Code> makes one for you. Give an agent a token no wider than it needs.
           </p>
-          <form onSubmit={create} className="flex gap-2">
-            <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={100} placeholder="Name, such as github-actions"
-              aria-label="Token name"
-              className="min-w-0 flex-1 rounded-lg border border-line bg-canvas px-3 py-1.5 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-accent focus:outline-none" />
-            <Button type="submit" variant="primary">Create token</Button>
+          <form onSubmit={create} className="space-y-2">
+            <div className="flex gap-2">
+              <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={100} placeholder="Name, such as github-actions or claude-code"
+                aria-label="Token name"
+                className="min-w-0 flex-1 rounded-lg border border-line bg-canvas px-3 py-1.5 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-accent focus:outline-none" />
+              <Button type="submit" variant="primary">Create token</Button>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-400">
+              <select value={readOnly ? 'read' : 'write'} onChange={(e) => setReadOnly(e.target.value === 'read')} aria-label="What the token can do"
+                className="h-7 rounded-lg border border-line bg-canvas px-2 text-zinc-200 outline-none focus:border-accent">
+                <option value="write">Can do what you can</option>
+                <option value="read">Read only</option>
+              </select>
+              <select value={project} onChange={(e) => setProject(e.target.value)} aria-label="Projects the token reaches"
+                className="h-7 rounded-lg border border-line bg-canvas px-2 text-zinc-200 outline-none focus:border-accent">
+                <option value="">Every project you reach</option>
+                {projects.filter((p) => user.all_projects !== false || admin || user.projects?.includes(p.name)).map((p) => <option key={p.id} value={p.name}>Only {p.name}</option>)}
+              </select>
+              <select value={days} onChange={(e) => setDays(Number(e.target.value))} aria-label="When the token expires"
+                className="h-7 rounded-lg border border-line bg-canvas px-2 text-zinc-200 outline-none focus:border-accent">
+                <option value={0}>Never expires</option>
+                {[7, 30, 90, 365].map((d) => <option key={d} value={d}>Expires in {d} days</option>)}
+              </select>
+              {project && admin && <span>A token for one project acts as a Developer there.</span>}
+            </div>
           </form>
           {error && <ErrorNote>{error}</ErrorNote>}
           {created && (
@@ -115,6 +141,9 @@ export function Settings({ user, onUser }: { user: User; onUser: (u: User) => vo
                   <div className="truncate text-zinc-100">{t.name}</div>
                   <div className="text-xs text-zinc-500">
                     <span className="font-mono">{t.prefix}…</span> · made <Time iso={t.created_at} /> · used <Time iso={t.last_used_at} />
+                    {t.read_only && <> · read only</>}
+                    {t.projects?.length ? <> · only {t.projects.join(', ')}</> : null}
+                    {t.expires_at && <> · expires {new Date(t.expires_at).toLocaleDateString()}</>}
                   </div>
                 </div>
                 <Button variant="ghost" className="text-xs" onClick={() => setRevoke(t)}>Revoke</Button>
