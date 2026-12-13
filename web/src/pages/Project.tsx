@@ -7,6 +7,7 @@ import { CreateDatabase } from './Database'
 import { RepoPicker } from './GitHub'
 import { ServicePanel } from './ServicePanel'
 import { AuditLog } from './Audit'
+import { Timeline } from './Timeline'
 import { CreateStack, ExportEnvironment, StackList } from './Stacks'
 import { TemplateGallery } from './Templates'
 import { useCan } from '../me'
@@ -17,6 +18,7 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
   const { data, error, reload } = useCluster()
   const [creating, setCreating] = useState<'image' | 'git' | 'database' | 'compose' | 'template' | null>(null)
   const [newEnv, setNewEnv] = useState(false)
+  const [rawAudit, setRawAudit] = useState(false)
   const [exporting, setExporting] = useState(false)
   const deploy = useCan('developer')
   const admin = useCan('admin')
@@ -46,7 +48,7 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
         <EnvSwitcher project={project} current={env} services={data.services} nodes={data.nodes} onNew={() => setNewEnv(true)} />
         <Tabs className="ml-4 hidden h-full sm:flex" value={route.tab}
           onChange={(t) => navigate(projectPath(name, env, t === 'canvas' ? '' : '/' + t))}
-          tabs={[{ id: 'canvas', label: 'Architecture' }, ...(admin ? [{ id: 'activity' as const, label: 'Activity' }] : []), { id: 'settings', label: 'Settings' }]} />
+          tabs={[{ id: 'canvas', label: 'Architecture' }, { id: 'activity', label: 'Activity' }, { id: 'settings', label: 'Settings' }]} />
         <div className="ml-auto flex items-center gap-2">
           {deploy && environment && (
             <Menu align="right" button={() => <Button variant="accent"><Icon name="plus" /> Create</Button>}>
@@ -93,9 +95,18 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
         <div className="p-10 text-zinc-400">
           {project.name} has no environment {env}. <Link to={projectPath(name)} className="text-zinc-100 underline">Go to production</Link>.
         </div>
-      ) : route.tab === 'activity' && admin ? (
+      ) : route.tab === 'activity' ? (
         <div className="min-h-0 flex-1 overflow-y-auto">
-          <div className="mx-auto max-w-6xl px-8 py-8"><AuditLog project={name} /></div>
+          <div className="mx-auto max-w-5xl space-y-6 px-4 py-8 sm:px-8">
+            {rawAudit && admin ? (
+              <>
+                <Button variant="ghost" className="text-xs" onClick={() => setRawAudit(false)}>← Back to the timeline</Button>
+                <AuditLog project={name} />
+              </>
+            ) : (
+              <Timeline project={name} env={env} services={data.services} admin={admin} onAudit={() => setRawAudit(true)} />
+            )}
+          </div>
         </div>
       ) : route.tab === 'settings' ? (
         <ProjectSettings project={project} env={env} services={data.services} nodes={data.nodes} onNewEnv={() => setNewEnv(true)} />

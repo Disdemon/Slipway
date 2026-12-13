@@ -636,6 +636,9 @@ type deployMeta struct {
 	rollbackOf int
 	automatic  bool
 	message    string
+	// changes says what the deploy changes, by name; putServiceTx fills it
+	// in when it is empty.
+	changes []string
 	// resolved, when set, are the service's variables already resolved with
 	// the rest of a copy; the environment's other services are then left
 	// alone.
@@ -833,8 +836,16 @@ func (s *PostgresStore) putServiceTx(ctx context.Context, tx pgx.Tx, project, en
 	if err := setDomains(ctx, tx, svc.ID, domains); err != nil {
 		return svc, change, err
 	}
+	changes := describeChange(existing, found, svc)
 	if deploy {
+		if meta.changes == nil {
+			meta.changes = changes
+		}
 		if svc.Deploy, err = insertDeploy(ctx, tx, svc.ID, specJSON, meta, now); err != nil {
+			return svc, change, err
+		}
+	} else if found {
+		if err := recordConfigChange(ctx, tx, svc.ID, changes, now); err != nil {
 			return svc, change, err
 		}
 	}
@@ -886,7 +897,12 @@ func (s *PostgresStore) redeployResolved(ctx context.Context, tx pgx.Tx, svc Ser
 	if err != nil {
 		return nil, err
 	}
-	if _, err := insertDeploy(ctx, tx, svc.ID, spec, deployMeta{message: message}, now); err != nil {
+	set, removed := keyChanges(svc.Resolved, resolved)
+	changes := []string{"values from " + strings.TrimSuffix(message, " changed") + " changed"}
+	if len(set)+len(removed) > 0 {
+		changes = append(changes, "new values for "+strings.Join(trimList(append(set, removed...)), ", "))
+	}
+	if _, err := insertDeploy(ctx, tx, svc.ID, spec, deployMeta{message: message, changes: changes}, now); err != nil {
 		return nil, err
 	}
 	if svc.NodeID == "" {

@@ -114,6 +114,13 @@ type metricsIn struct {
 	Range string `json:"range,omitempty" jsonschema:"1h, 6h, 24h or 7d (default 1h)"`
 }
 
+type timelineIn struct {
+	Project     string `json:"project" jsonschema:"the project"`
+	Environment string `json:"environment,omitempty" jsonschema:"only this environment"`
+	Service     string `json:"service,omitempty" jsonschema:"only this service"`
+	Since       string `json:"since,omitempty" jsonschema:"how far back: 1h, 6h, 24h or 7d (default the newest 50 events)"`
+}
+
 type alertsIn struct {
 	FiringOnly bool `json:"firing_only,omitempty" jsonschema:"only alerts firing now"`
 }
@@ -326,6 +333,26 @@ func (t *tools) addReadTools(s *mcp.Server) {
 			}
 			var res json.RawMessage
 			if err := t.api.do(ctx, http.MethodGet, servicePath(in.Project, in.Environment, in.Service, "/metrics", q), nil, &res); err != nil {
+				return nil, nil, err
+			}
+			return rawResult(res)
+		})
+
+	mcp.AddTool(s, &mcp.Tool{Name: "get_timeline", Description: "What changed and what broke in a project, newest first: deploys and rollbacks with what each changed (variable and secret names, never values), settings changes, scaling, alerts with when they resolved, failed backups and cron runs, restores and AI plans. Use it to find what changed just before something broke.", Annotations: readOnly("Get the timeline")},
+		func(ctx context.Context, _ *mcp.CallToolRequest, in timelineIn) (*mcp.CallToolResult, any, error) {
+			q := url.Values{"limit": {"50"}}
+			if in.Environment != "" {
+				q.Set("environment", in.Environment)
+			}
+			if in.Service != "" {
+				q.Set("service", in.Service)
+			}
+			if in.Since != "" {
+				q.Del("limit")
+				q.Set("range", in.Since)
+			}
+			var res json.RawMessage
+			if err := t.api.do(ctx, http.MethodGet, "/api/v1/projects/"+url.PathEscape(in.Project)+"/timeline?"+q.Encode(), nil, &res); err != nil {
 				return nil, nil, err
 			}
 			return rawResult(res)

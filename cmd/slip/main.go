@@ -90,6 +90,8 @@ Commands:
                                        Check a database's backups restore, now or on a schedule
   pitr [on|off|restore|switch] [--project P] <name>
                                        Restore a Postgres database to any minute of the last days
+  timeline [--project P] [--service S] [--since 24h]
+                                       What changed and what broke in a project, newest first
   templates [ls|show]                  List the app templates, or show one (community ones as catalogue/name)
   templates catalogues [ls|add|on|off|rm|refresh]
                                        Manage where community templates come from
@@ -225,6 +227,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = drillsCommand(c, args[1:], stdout, stderr)
 	case args[0] == "pitr":
 		err = pitrCommand(c, args[1:], stdout, stderr)
+	case args[0] == "timeline":
+		err = timelineCommand(c, args[1:], stdout, stderr)
 	case args[0] == "run":
 		err = runService(c, args[1:], stdout, stderr)
 	case args[0] == "ps":

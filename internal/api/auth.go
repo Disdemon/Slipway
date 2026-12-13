@@ -110,11 +110,23 @@ func (s *server) authed(h http.HandlerFunc) http.HandlerFunc {
 			s.fail(w, err)
 			return
 		}
-		h(w, r.WithContext(context.WithValue(r.Context(), principalKey{}, p)))
+		ctx := context.WithValue(r.Context(), principalKey{}, p)
+		// Who the changes this request makes are by, on the timeline.
+		ctx = state.WithActor(ctx, state.Actor{Name: actorName(p), Address: clientOf(r).Address})
+		h(w, r.WithContext(ctx))
 	}
 }
 
 var errForgery = errors.New("cross-site request refused")
+
+// actorName names who a request is by, as the audit log and the timeline
+// do.
+func actorName(p principal) string {
+	if p.Token != nil {
+		return state.ActorLabel(state.ActorToken, p.User.Email, p.Token.Name)
+	}
+	return p.User.Email
+}
 
 func (s *server) authenticate(r *http.Request) (principal, error) {
 	if h := r.Header.Get("Authorization"); h != "" {

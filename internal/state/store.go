@@ -340,6 +340,9 @@ type Store interface {
 
 	// ListDeploys returns a service's deploys, newest first, at most limit.
 	ListDeploys(ctx context.Context, project, env, name string, limit int) ([]Deploy, error)
+	// Timeline returns what changed and what broke in a project, or on a
+	// server, newest first.
+	Timeline(ctx context.Context, f TimelineFilter) ([]TimelineEvent, error)
 	// GetDeploy returns one deploy, or ErrNotFound.
 	GetDeploy(ctx context.Context, project, env, name string, number int) (Deploy, error)
 	// LastGoodDeploy returns the newest deploy before a number that

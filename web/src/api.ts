@@ -58,7 +58,7 @@ export type DeploySummary = {
   automatic?: boolean
 }
 
-export type Deploy = DeploySummary & { spec: Spec; created_at: string; finished_at?: string }
+export type Deploy = DeploySummary & { spec: Spec; created_at: string; finished_at?: string; changes?: string[] }
 
 export type BuildStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'canceled'
 
@@ -505,6 +505,29 @@ export type WorkloadLogs = {
   failed_logs?: string
 }
 
+// The project timeline (ADR-043): what changed and what broke, newest first.
+export type TimelineKind = 'deploy' | 'rollback' | 'change' | 'alert' | 'backup' | 'restore' | 'cron' | 'ai' | 'action'
+export type TimelineEvent = {
+  at: string
+  kind: TimelineKind
+  project: string
+  environment: string
+  service?: string
+  node_id?: string
+  title: string
+  // changes says what changed, by name; never a value.
+  changes?: string[]
+  status?: 'ok' | 'failed' | 'pending' | 'superseded' | 'firing' | 'resolved'
+  message?: string
+  number?: number
+  until?: string
+  // actor and address are shown to admins only.
+  actor?: string
+  address?: string
+}
+export type TimelinePage = { events: TimelineEvent[]; next?: string }
+export type TimelineQuery = { environment?: string; service?: string; since?: string; before?: string; range?: MetricsRange; limit?: number }
+
 // Observability (ADR-014).
 export type MetricsRange = '1h' | '6h' | '24h' | '7d'
 export type MetricPoint = {
@@ -943,6 +966,13 @@ export const api = {
   },
   serviceMetrics: (project: string, env: string, name: string, range: MetricsRange) =>
     call<Metrics>('GET', withQuery(svc(project, env, name, '/metrics'), new URLSearchParams({ range }))),
+  timeline: (project: string, q: TimelineQuery = {}) => {
+    const p = new URLSearchParams()
+    for (const [k, v] of Object.entries(q)) if (v !== undefined && v !== '') p.set(k, String(v))
+    return call<TimelinePage>('GET', withQuery(`${proj(project)}/timeline`, p))
+  },
+  nodeTimeline: (id: string, range: MetricsRange) =>
+    call<TimelinePage>('GET', `/api/v1/nodes/${encodeURIComponent(id)}/timeline?range=${range}`).then((r) => r.events),
   nodeMetrics: (id: string, range: MetricsRange) =>
     call<Metrics>('GET', `/api/v1/nodes/${encodeURIComponent(id)}/metrics?range=${range}`),
   alerts: (firing = false) => call<{ alerts: Alert[] }>('GET', `/api/v1/alerts${firing ? '?firing=1' : ''}`).then((r) => r.alerts),

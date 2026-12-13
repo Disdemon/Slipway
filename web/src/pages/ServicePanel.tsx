@@ -264,6 +264,9 @@ function DeployList({ deploys, current, onRollback, onDiagnose }: {
                 </span>
               </div>
               <div className="truncate font-mono text-[11px] text-zinc-500" title={d.spec.image}>{d.spec.image}</div>
+              {d.changes && d.changes.length > 0 && !(d.changes.length === 1 && d.changes[0] === 'created') && (
+                <div className="mt-0.5 truncate text-[11px] text-zinc-400" title={d.changes.join('\n')}>{d.changes.join('; ')}</div>
+              )}
             </div>
             <div className="shrink-0 text-right text-xs text-zinc-500">
               <Time iso={d.created_at} />

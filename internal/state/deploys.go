@@ -41,6 +41,8 @@ type Deploy struct {
 	Spec       workload.Spec `json:"spec"`
 	CreatedAt  time.Time     `json:"created_at"`
 	FinishedAt *time.Time    `json:"finished_at,omitempty"`
+	// Changes says what the deploy changed, by name; never a value.
+	Changes []string `json:"changes,omitempty"`
 }
 
 // DeployOutcome is what FinishDeploy did.
@@ -65,12 +67,20 @@ func insertDeploy(ctx context.Context, tx pgx.Tx, serviceID string, spec []byte,
 		return DeploySummary{}, err
 	}
 	d := DeploySummary{Status: DeployPending, Message: meta.message, RollbackOf: meta.rollbackOf, Automatic: meta.automatic}
-	err := tx.QueryRow(ctx,
-		`INSERT INTO deploys (service_id, number, spec, status, message, rollback_of, automatic, created_at)
-		 SELECT $1, coalesce(max(number), 0) + 1, $2, 'pending', $3, nullif($4, 0), $5, $6
+	changes, err := json.Marshal(nonNilStrings(meta.changes))
+	if err != nil {
+		return d, err
+	}
+	a := ActorFrom(ctx)
+	if meta.automatic {
+		a = Actor{} // Slipway rolled it back, whoever's request found the failure
+	}
+	err = tx.QueryRow(ctx,
+		`INSERT INTO deploys (service_id, number, spec, status, message, rollback_of, automatic, created_at, changes, actor, actor_address)
+		 SELECT $1, coalesce(max(number), 0) + 1, $2, 'pending', $3, nullif($4, 0), $5, $6, $7, $8, $9
 		 FROM deploys WHERE service_id = $1
 		 RETURNING number`,
-		serviceID, spec, meta.message, meta.rollbackOf, meta.automatic, now).Scan(&d.Number)
+		serviceID, spec, meta.message, meta.rollbackOf, meta.automatic, now, changes, a.Name, a.Address).Scan(&d.Number)
 	return d, err
 }
 
@@ -81,7 +91,7 @@ func (s *PostgresStore) ListDeploys(ctx context.Context, project, env, name stri
 		return nil, err
 	}
 	rows, err := s.pool.Query(ctx,
-		`SELECT number, spec, status, message, coalesce(rollback_of, 0), automatic, created_at, finished_at
+		`SELECT number, spec, status, message, coalesce(rollback_of, 0), automatic, created_at, finished_at, changes
 		 FROM deploys WHERE service_id = $1 ORDER BY number DESC LIMIT $2`, serviceID, limit)
 	if err != nil {
 		return nil, err
@@ -92,10 +102,11 @@ func (s *PostgresStore) ListDeploys(ctx context.Context, project, env, name stri
 func scanDeploy(row pgx.CollectableRow) (Deploy, error) {
 	var d Deploy
 	var status string
-	var spec []byte
-	if err := row.Scan(&d.Number, &spec, &status, &d.Message, &d.RollbackOf, &d.Automatic, &d.CreatedAt, &d.FinishedAt); err != nil {
+	var spec, changes []byte
+	if err := row.Scan(&d.Number, &spec, &status, &d.Message, &d.RollbackOf, &d.Automatic, &d.CreatedAt, &d.FinishedAt, &changes); err != nil {
 		return d, err
 	}
+	_ = json.Unmarshal(changes, &d.Changes)
 	d.Status = DeployStatus(status)
 	if err := json.Unmarshal(spec, &d.Spec); err != nil {
 		return d, fmt.Errorf("deploy #%d spec: %w", d.Number, err)
@@ -106,7 +117,7 @@ func scanDeploy(row pgx.CollectableRow) (Deploy, error) {
 // deployToRestore finds the deploy a rollback goes to: number to, which must
 // have succeeded, or the newest succeeded deploy before the latest one.
 func deployToRestore(ctx context.Context, tx pgx.Tx, svc Service, to int) (Deploy, error) {
-	sql := `SELECT number, spec, status, message, coalesce(rollback_of, 0), automatic, created_at, finished_at
+	sql := `SELECT number, spec, status, message, coalesce(rollback_of, 0), automatic, created_at, finished_at, changes
 		FROM deploys WHERE service_id = $1 `
 	var rows pgx.Rows
 	var err error
@@ -299,7 +310,7 @@ func (s *PostgresStore) oneDeploy(ctx context.Context, project, env, name, where
 		return Deploy{}, err
 	}
 	rows, err := s.pool.Query(ctx,
-		`SELECT number, spec, status, message, coalesce(rollback_of, 0), automatic, created_at, finished_at
+		`SELECT number, spec, status, message, coalesce(rollback_of, 0), automatic, created_at, finished_at, changes
 		 FROM deploys WHERE service_id = $1 AND `+where, serviceID, n)
 	if err != nil {
 		return Deploy{}, err

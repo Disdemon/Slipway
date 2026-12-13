@@ -120,6 +120,9 @@ type ControlPlane interface {
 	SetPITR(ctx context.Context, project, env, name string, p *state.PITRSettings) (controlplane.ServiceView, error)
 	RestoreToTime(ctx context.Context, project, env, name string, req controlplane.PITRRestoreRequest) (controlplane.ServiceView, error)
 	SwitchDatabase(ctx context.Context, project, env, name string) ([]string, error)
+	Timeline(ctx context.Context, project string, f state.TimelineFilter) ([]state.TimelineEvent, error)
+	NodeTimeline(ctx context.Context, id, rangeName string) ([]state.TimelineEvent, error)
+	SinceRange(rangeName string) (time.Time, error)
 	GitHubAppHook(ctx context.Context, event, signature string, body []byte) controlplane.HookResult
 	GetService(ctx context.Context, project, env, name string) (controlplane.ServiceView, error)
 	Redeploy(ctx context.Context, project, env, name string) (controlplane.ServiceView, error)
@@ -327,6 +330,8 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/diagnoses/{number}", view(s.getDiagnosis))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/metrics", view(s.serviceMetrics))
 	mux.HandleFunc("GET /api/v1/nodes/{id}/metrics", view(s.nodeMetrics))
+	mux.HandleFunc("GET /api/v1/nodes/{id}/timeline", view(s.nodeTimeline))
+	mux.HandleFunc("GET /api/v1/projects/{project}/timeline", view(s.timeline))
 	mux.HandleFunc("GET /api/v1/alerts", view(s.listAlerts))
 	mux.HandleFunc("GET /api/v1/alert-rules", view(s.listAlertRules))
 	mux.HandleFunc("PUT /api/v1/alert-rules/{rule}", admin(s.setAlertRule))

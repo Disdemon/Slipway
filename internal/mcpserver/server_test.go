@@ -49,6 +49,8 @@ func (f *fakeSlipway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			"domains":[{"host":"shop.example.com"}],"deploy":{"number":3,"status":"failed"},"status":{"state":"failed","message":"exited 1"}}]}`)
 	case p == "/api/v1/projects/shop/services/web/logs":
 		reply(200, `{"logs":"boom\n","container_state":"exited","failed_deploy":3,"failed_logs":"panic: no DATABASE_URL"}`)
+	case p == "/api/v1/projects/shop/timeline":
+		reply(200, `{"events":[{"at":"2026-12-13T09:00:00Z","kind":"deploy","service":"web","title":"Deploy #3","changes":["removed variable DATABASE_URL"]}]}`)
 	case p == "/api/v1/projects/shop/services/ghost":
 		reply(404, `{"error":"no service ghost in shop/production"}`)
 	case p == "/api/v1/projects/shop/ai/plans" && r.Method == http.MethodPost:
@@ -154,6 +156,10 @@ func TestTools(t *testing.T) {
 	}
 	if text, _ := call(t, cs, "get_logs", map[string]any{"project": "shop", "service": "web", "failed": true}); !strings.Contains(text, "no DATABASE_URL") {
 		t.Errorf("failed logs %s", text)
+	}
+	if text, _ := call(t, cs, "get_timeline", map[string]any{"project": "shop", "service": "web", "since": "24h"}); !strings.Contains(text, "removed variable DATABASE_URL") ||
+		!slices.Contains(fake.calls, "GET /api/v1/projects/shop/timeline?range=24h&service=web") {
+		t.Errorf("timeline %s %v", text, fake.calls)
 	}
 	if text, isErr := call(t, cs, "get_service", map[string]any{"project": "shop", "service": "ghost"}); !isErr || !strings.Contains(text, "no service ghost") {
 		t.Errorf("missing service: %v %s", isErr, text)

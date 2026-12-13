@@ -60,36 +60,37 @@ type fakeControlPlane struct {
 	listedProject string
 	rolledBackTo  int
 
-	setGit        *state.GitSource
-	setToken      *string
-	setDatabase   *state.Database
-	bkStorage     *state.BackupStorage
-	aiSettings    *state.AISettings
-	diagnosed     controlplane.DiagnoseRequest
-	logLines      int
-	logQuery      controlplane.LogQuery
-	metricsOf     string
-	firingOnly    bool
-	ruleSet       string
-	channelAdded  controlplane.ChannelRequest
-	channelRules  []string
-	smtpSet       state.SMTPSettings
-	smtpTestTo    string
-	bkRestored    int
-	volumeBackup  *state.VolumeBackup
-	drilled       int
-	drill         *state.DrillSettings
-	pitrSet       bool
-	pitr          *state.PITRSettings
-	pitrRestore   *controlplane.PITRRestoreRequest
-	switched      string
-	builtCommit   string
-	builder       *state.BuilderSettings
-	builderCalled bool
-	connections   []controlplane.GitConnectionView
-	hookEvent     string
-	hookSignature string
-	hookBody      string
+	setGit         *state.GitSource
+	setToken       *string
+	setDatabase    *state.Database
+	bkStorage      *state.BackupStorage
+	aiSettings     *state.AISettings
+	diagnosed      controlplane.DiagnoseRequest
+	logLines       int
+	logQuery       controlplane.LogQuery
+	metricsOf      string
+	firingOnly     bool
+	ruleSet        string
+	channelAdded   controlplane.ChannelRequest
+	channelRules   []string
+	smtpSet        state.SMTPSettings
+	smtpTestTo     string
+	bkRestored     int
+	volumeBackup   *state.VolumeBackup
+	drilled        int
+	drill          *state.DrillSettings
+	pitrSet        bool
+	pitr           *state.PITRSettings
+	pitrRestore    *controlplane.PITRRestoreRequest
+	switched       string
+	timelineFilter state.TimelineFilter
+	builtCommit    string
+	builder        *state.BuilderSettings
+	builderCalled  bool
+	connections    []controlplane.GitConnectionView
+	hookEvent      string
+	hookSignature  string
+	hookBody       string
 
 	redeployed string
 	setEnv     map[string]string
