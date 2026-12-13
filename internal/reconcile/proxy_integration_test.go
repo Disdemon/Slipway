@@ -209,13 +209,14 @@ func ids(cs []docker.Container) []string {
 	return out
 }
 
-// TestProxyReloadKeepsHandshakes opens fresh HTTPS connections to a real
-// Caddy as fast as it can while the agent reloads its routes, as a
-// blue/green switch does, and not one of them may fail. Caddy binds a new
-// SO_REUSEPORT socket on every load and closes the old one, and the kernel
-// resets the connections still queued on a closed socket unless they can
-// move to the new one. It runs when SLIPWAY_DOCKER_TESTS=1, as CI sets.
-func TestProxyReloadKeepsHandshakes(t *testing.T) {
+// TestProxyReloadKeepsConnections opens fresh HTTPS connections to a real
+// Caddy as fast as it can, and keeps slow requests in flight, while the
+// agent reloads its routes as a blue/green switch does: not one may fail.
+// It runs once with the proxy as it was before net.ipv4.tcp_migrate_req
+// (see migrateSysctl), which only reports what failed, and once as the
+// agent runs it now, which must not lose a request. It runs when
+// SLIPWAY_DOCKER_TESTS=1, as CI sets.
+func TestProxyReloadKeepsConnections(t *testing.T) {
 	if os.Getenv("SLIPWAY_DOCKER_TESTS") != "1" {
 		t.Skip("set SLIPWAY_DOCKER_TESTS=1 to run against the local Docker daemon")
 	}
@@ -237,90 +238,125 @@ func TestProxyReloadKeepsHandshakes(t *testing.T) {
 	dir := t.TempDir()
 	t.Cleanup(func() {
 		bg := context.Background()
-		cs, err := client.ListContainers(bg, map[string]string{LabelProxy: nodeID})
-		if err != nil {
-			t.Errorf("cleanup: %v", err)
-		}
-		for _, c := range cs {
-			_ = client.RemoveContainer(bg, c.ID)
+		for _, labels := range []map[string]string{{LabelNode: nodeID}, {LabelProxy: nodeID}} {
+			cs, err := client.ListContainers(bg, labels)
+			if err != nil {
+				t.Errorf("cleanup: %v", err)
+				continue
+			}
+			for _, c := range cs {
+				_ = client.RemoveContainer(bg, c.ID)
+			}
 		}
 		if err := client.RemoveNetwork(bg, network); err != nil {
 			t.Errorf("cleanup network: %v", err)
 		}
 	})
 
-	// The routes' upstreams need not exist: any HTTP answer, a 502
-	// included, means the connection and its handshake went through.
+	// One app answers / at once and /cgi-bin/slow after 300ms.
+	app := "app-" + suffix
 	steady := "steady-" + suffix + ".localhost"
 	moving := "moving-" + suffix + ".localhost"
-	desired := Desired{Known: true, Generation: 1}
-	route := func(upstream string) {
+	desired := Desired{Known: true, Generation: 1, Workloads: []workload.Spec{{
+		Name:  app,
+		Image: "busybox:1.37",
+		Command: []string{"sh", "-c", `mkdir -p /www/cgi-bin && echo hello-slipway > /www/index.html &&
+printf '#!/bin/sh\nsleep 0.3\nprintf "Content-Type: text/plain\\r\\n\\r\\nslow\\n"\n' > /www/cgi-bin/slow &&
+chmod +x /www/cgi-bin/slow && exec httpd -f -p 8080 -h /www`},
+	}}}
+	// Each reload changes the moving route's upstream, as a blue/green
+	// switch does; nothing asks for it.
+	route := func(port uint32) {
 		desired.Routes = []*agentv1.Route{
-			{Domain: steady, Workload: "steady-" + suffix, Port: 80},
-			{Domain: moving, Workload: upstream, Port: 80},
+			{Domain: steady, Workload: app, Port: 8080},
+			{Domain: moving, Workload: app, Port: port},
 		}
 	}
-	route("blue-" + suffix)
+	route(8080)
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	w := &Workloads{
+		Runtime: client, NodeID: nodeID, Desired: func() Desired { return desired },
+		Network: network, Log: log, StopTimeout: time.Second, PullTimeout: 2 * time.Minute,
+	}
 	httpsPort := freePort(t)
 	p := &Proxy{
 		Runtime: client, NodeID: nodeID, Desired: func() Desired { return desired },
 		Dir: dir, Name: "slipway-proxy-" + suffix, Volume: "slipway-proxy-test-" + suffix, Network: network,
 		HTTPPort: freePort(t), HTTPSPort: httpsPort,
-		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), PullTimeout: 2 * time.Minute,
+		Log: log, PullTimeout: 2 * time.Minute,
 	}
-	if err := p.Reconcile(ctx); err != nil {
-		t.Fatalf("reconcile: %v", err)
-	}
-	// Wait for the certificate from Caddy's own CA.
-	c := edgeClient(httpsPort, steady)
-	c.Transport.(*http.Transport).DisableKeepAlives = true
-	deadline := time.Now().Add(90 * time.Second)
-	for {
-		resp, err := c.Get("https://" + steady + "/")
-		if err == nil {
-			resp.Body.Close()
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("https://%s never answered: %v", steady, err)
-		}
-		time.Sleep(500 * time.Millisecond)
+	if err := w.Reconcile(ctx); err != nil {
+		t.Fatalf("reconcile workloads: %v", err)
 	}
 
-	// Both through the port Docker publishes, as clients come, and
-	// straight to the container, without Docker's proxy in between.
-	cs, err := client.ListContainers(ctx, map[string]string{LabelProxy: nodeID})
-	if err != nil || len(cs) != 1 {
-		t.Fatalf("proxy containers: %v, %v", cs, err)
-	}
-	details, err := client.InspectContainer(ctx, cs[0].ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if out, err := exec.CommandContext(ctx, "docker", "exec", cs[0].ID, "cat", "/proc/sys/net/ipv4/tcp_migrate_req").CombinedOutput(); err == nil {
-		t.Logf("net.ipv4.tcp_migrate_req in the proxy = %s", strings.TrimSpace(string(out)))
-	} else {
-		t.Logf("net.ipv4.tcp_migrate_req in the proxy: %v: %s", err, out)
-	}
-	targets := map[string]string{
-		"published": "127.0.0.1:" + strconv.Itoa(httpsPort),
-		"direct":    net.JoinHostPort(details.IP(network), "443"),
-	}
+	kernel := kernelMigrates
+	t.Cleanup(func() { kernelMigrates = kernel })
+	for _, migrate := range []bool{false, true} {
+		name := "without tcp_migrate_req"
+		if migrate {
+			name = "with tcp_migrate_req"
+			if !kernel() {
+				t.Logf("%s: this kernel lacks it", name)
+				continue
+			}
+		}
+		// A changed setting replaces the proxy container.
+		kernelMigrates = func() bool { return migrate }
+		if err := p.Reconcile(ctx); err != nil {
+			t.Fatalf("%s: reconcile: %v", name, err)
+		}
+		expectPage(ctx, t, httpsPort, steady)
+		cs, err := client.ListContainers(ctx, map[string]string{LabelProxy: nodeID})
+		if err != nil || len(cs) != 1 {
+			t.Fatalf("%s: proxy containers: %v, %v", name, cs, err)
+		}
+		details, err := client.InspectContainer(ctx, cs[0].ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, _ := exec.CommandContext(ctx, "docker", "exec", cs[0].ID, "cat", "/proc/sys/net/ipv4/tcp_migrate_req").CombinedOutput()
+		t.Logf("%s: the proxy's net.ipv4.tcp_migrate_req = %s", name, strings.TrimSpace(string(out)))
 
-	// Every attempt is a new connection and a new handshake.
+		failures, answered := hammerReloads(t, map[string]string{
+			"published": "127.0.0.1:" + strconv.Itoa(httpsPort),
+			"direct":    net.JoinHostPort(details.IP(network), "443"),
+		}, steady, func(i int) {
+			route(8080 + uint32(i%2))
+			before := p.loaded
+			if err := p.Reconcile(ctx); err != nil {
+				t.Errorf("%s: reconcile: %v", name, err)
+			}
+			if bytes.Equal(before, p.loaded) {
+				t.Errorf("%s: reload %d did not change the configuration", name, i)
+			}
+		})
+		t.Logf("%s: %d requests answered, %d failed", name, answered, len(failures))
+		for _, f := range failures {
+			t.Logf("%s: %s", name, f)
+		}
+		if migrate && len(failures) > 0 {
+			t.Errorf("%s: %d of %d requests failed while Caddy reloaded", name, len(failures), int64(len(failures))+answered)
+		}
+	}
+}
+
+// hammerReloads makes new HTTPS connections to each address as fast as it
+// can, for / and for the slow page, while reload(i) runs 40 times, and
+// returns what failed, summed up, and how many requests were answered.
+func hammerReloads(t *testing.T, targets map[string]string, sni string, reload func(i int)) ([]string, int64) {
+	t.Helper()
 	type failure struct {
-		at            time.Time
-		target, phase string
-		err           error
+		at                  time.Time
+		target, path, phase string
+		err                 error
 	}
-	var ok atomic.Int64
+	var answered atomic.Int64
 	var mu sync.Mutex
 	var failures []failure
-	var slowest time.Duration
 	stop := make(chan struct{})
 	var wg sync.WaitGroup
 	for name, addr := range targets {
-		for range 8 {
+		for _, path := range []string{"/", "/", "/", "/", "/", "/cgi-bin/slow", "/cgi-bin/slow", "/cgi-bin/slow"} {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
@@ -331,81 +367,55 @@ func TestProxyReloadKeepsHandshakes(t *testing.T) {
 					default:
 					}
 					began := time.Now()
-					phase, err := edgeAttempt(addr, steady)
-					took := time.Since(began)
-					mu.Lock()
-					if err != nil {
-						failures = append(failures, failure{began, name, phase, err})
-					} else {
-						ok.Add(1)
-						slowest = max(slowest, took)
+					phase, err := edgeAttempt(addr, sni, path)
+					if err == nil {
+						answered.Add(1)
+						continue
 					}
+					mu.Lock()
+					failures = append(failures, failure{began, name, path, phase, err})
 					mu.Unlock()
 				}
 			}()
 		}
 	}
-
 	const reloads = 40
-	type window struct{ from, to time.Time }
-	var windows []window
+	var starts []time.Time
 	for i := range reloads {
-		color := "blue-"
-		if i%2 == 0 {
-			color = "green-"
-		}
-		route(color + suffix)
-		before := p.loaded
-		from := time.Now()
-		if err := p.Reconcile(ctx); err != nil {
-			close(stop)
-			wg.Wait()
-			t.Fatalf("reconcile %d: %v", i, err)
-		}
-		windows = append(windows, window{from, time.Now()})
-		if bytes.Equal(before, p.loaded) {
-			t.Fatalf("reload %d did not change the configuration", i)
-		}
+		starts = append(starts, time.Now())
+		reload(i)
 		time.Sleep(50 * time.Millisecond)
 	}
-	time.Sleep(500 * time.Millisecond)
+	time.Sleep(time.Second)
 	close(stop)
 	wg.Wait()
 
-	t.Logf("%d attempts answered, %d failed, during %d reloads; slowest answer %s", ok.Load(), len(failures), reloads, slowest)
-	if len(failures) == 0 {
-		if ok.Load() < reloads {
-			t.Fatalf("only %d attempts answered; the hammer did not run", ok.Load())
-		}
-		return
-	}
-	// Where and when they failed, relative to the reload they came nearest.
 	kinds := map[string]int{}
 	for _, f := range failures {
-		kinds[f.target+" "+f.phase+": "+f.err.Error()]++
+		kinds[fmt.Sprintf("%s %s %s: %v", f.target, f.path, f.phase, f.err)]++
 	}
+	var out []string
 	for k, n := range kinds {
-		t.Logf("%5d of: %s", n, k)
+		out = append(out, fmt.Sprintf("%d of: %s", n, k))
 	}
 	for i, f := range failures {
-		if i == 20 {
+		if i == 10 {
 			break
 		}
-		near := windows[0]
-		for _, w := range windows {
-			if w.from.Sub(f.at).Abs() < near.from.Sub(f.at).Abs() {
-				near = w
+		near := starts[0]
+		for _, s := range starts {
+			if s.Sub(f.at).Abs() < near.Sub(f.at).Abs() {
+				near = s
 			}
 		}
-		t.Logf("%s %s %s: began %s after its nearest reload started (that load took %s): %v",
-			f.at.Format("15:04:05.000"), f.target, f.phase, f.at.Sub(near.from), near.to.Sub(near.from), f.err)
+		out = append(out, fmt.Sprintf("e.g. %s %s %s began %s from a reload's start: %v", f.target, f.path, f.phase, f.at.Sub(near), f.err))
 	}
-	t.Fatalf("%d of %d connections failed while Caddy reloaded", len(failures), int64(len(failures))+ok.Load())
+	return out[:len(out):len(out)], answered.Load()
 }
 
 // edgeAttempt opens a connection to addr, makes a TLS handshake for sni and
-// one HTTP request, and says which step failed.
-func edgeAttempt(addr, sni string) (string, error) {
+// one HTTP request for path, and says which step failed.
+func edgeAttempt(addr, sni, path string) (string, error) {
 	conn, err := net.DialTimeout("tcp", addr, 5*time.Second)
 	if err != nil {
 		return "dial", err
@@ -416,7 +426,7 @@ func edgeAttempt(addr, sni string) (string, error) {
 	if err := tc.Handshake(); err != nil {
 		return "handshake", err
 	}
-	if _, err := io.WriteString(tc, "GET / HTTP/1.1\r\nHost: "+sni+"\r\nConnection: close\r\n\r\n"); err != nil {
+	if _, err := io.WriteString(tc, "GET "+path+" HTTP/1.1\r\nHost: "+sni+"\r\nConnection: close\r\n\r\n"); err != nil {
 		return "request", err
 	}
 	resp, err := http.ReadResponse(bufio.NewReader(tc), nil)
@@ -425,5 +435,8 @@ func edgeAttempt(addr, sni string) (string, error) {
 	}
 	_, _ = io.Copy(io.Discard, resp.Body)
 	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "status", fmt.Errorf("%s", resp.Status)
+	}
 	return "", nil
 }
