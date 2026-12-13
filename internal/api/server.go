@@ -144,6 +144,8 @@ type ControlPlane interface {
 	GitHubAppHook(ctx context.Context, event, signature string, body []byte) controlplane.HookResult
 	GetService(ctx context.Context, project, env, name string) (controlplane.ServiceView, error)
 	Redeploy(ctx context.Context, project, env, name string) (controlplane.ServiceView, error)
+	SetPreDeploy(ctx context.Context, project, env, name string, p *workload.PreDeploy) (controlplane.ServiceView, error)
+	GetPreDeployLog(ctx context.Context, project, env, name string, number int) (state.PreDeployLog, error)
 	SetEnv(ctx context.Context, project, env, name string, change state.EnvChange) (controlplane.ServiceView, error)
 	Subscribe() *controlplane.Subscription
 	SetPreviewSettings(ctx context.Context, project string, settings state.PreviewSettings) (state.Project, error)
@@ -323,6 +325,8 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/public", admin(s.setPublicAccess))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/deploys", view(s.listDeploys))
 	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/rollback", deploy(s.rollback))
+	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/pre-deploy", deploy(s.setPreDeploy))
+	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/deploys/{number}/pre-deploy", view(s.getPreDeployLog))
 	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/builds", deploy(s.build))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/builds", view(s.listBuilds))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/builds/{number}", view(s.getBuild))

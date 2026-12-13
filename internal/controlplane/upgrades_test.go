@@ -46,7 +46,7 @@ func (a *fakeAgent) connect(t *testing.T, cp *ControlPlane, ctx context.Context)
 	t.Helper()
 	svc := &agentService{cp: cp}
 	nodeCtx := context.WithValue(ctx, nodeIDKey{}, a.id)
-	sub := cp.hub.subscribe(a.id, time.Now())
+	sub := cp.hub.subscribe(a.id, time.Now(), true)
 	context.AfterFunc(ctx, func() { cp.hub.unsubscribe(sub, time.Now()) })
 	stream := &fakeRequestStream{ctx: nodeCtx, sent: make(chan *agentv1.WatchRequestsResponse, 4)}
 	go func() { _ = svc.WatchRequests(&agentv1.WatchRequestsRequest{}, stream) }()

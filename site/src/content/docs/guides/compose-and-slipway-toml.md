@@ -57,6 +57,8 @@ env = { DATABASE_URL = "${{db.DATABASE_URL}}" }
 secrets = ["STRIPE_KEY"]            # set with slip env set --secret
 memory = "512M"
 health = { path = "/healthz", timeout = "90s" }
+pre_deploy = "npm run migrate"      # before each new version gets traffic
+pre_deploy_timeout = "20m"          # 10m if left out
 
 [databases.db]
 engine = "postgres"
@@ -96,7 +98,7 @@ slip eject --project shop                    # a folder that runs it without Sli
 slip eject --project shop --with-secrets -o ./shop-out --force
 ```
 
-`slip eject` writes a `docker-compose.yml`, a `Caddyfile`, a `.env` and backup scripts. Secrets' values are left blank unless you pass `--with-secrets`. Uploaded sources, Railpack builds, private repositories and health checks cannot be carried over. They are listed as notes. The dashboard's **Export or eject** shows and downloads both.
+`slip eject` writes a `docker-compose.yml`, a `Caddyfile`, a `.env` and backup scripts. Secrets' values are left blank unless you pass `--with-secrets`. Uploaded sources, Railpack builds, private repositories, pre-deploy commands and health checks cannot be carried over. They are listed as notes. The dashboard's **Export or eject** shows and downloads both.
 
 ## Learn more
 

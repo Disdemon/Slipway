@@ -92,6 +92,14 @@ func describeChange(old Service, found bool, now Service) []string {
 	if !healthEqual(o.Health, n.Health) {
 		add("health check changed")
 	}
+	switch {
+	case o.PreDeploy == nil && n.PreDeploy != nil:
+		add("added pre-deploy command")
+	case o.PreDeploy != nil && n.PreDeploy == nil:
+		add("removed pre-deploy command")
+	case o.PreDeploy != nil && *o.PreDeploy != *n.PreDeploy:
+		add("pre-deploy command changed")
+	}
 	if added, gone := diffNames(domainNames(old.Domains), domainNames(now.Domains)); len(added)+len(gone) > 0 {
 		if len(added) > 0 {
 			add("added domain %s", strings.Join(added, ", "))

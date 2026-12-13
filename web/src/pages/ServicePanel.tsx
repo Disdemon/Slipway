@@ -137,7 +137,7 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
               </Section>
             )}
             <Section title="Deploys" hint="each change is a health-checked deploy">
-              <DeployList deploys={deploys} current={s.deploy.number}
+              <DeployList deploys={deploys} current={s.deploy.number} service={s}
                 onDiagnose={deploy ? (d) => { setDiagnoseStart({ subject: 'deploy', number: d.number }); go('diagnosis') } : undefined}
                 onRollback={!deploy ? undefined : (d) => setAction({
                 title: `Roll back to deploy #${d.number}?`,
@@ -242,9 +242,39 @@ const deployPill = (d: Deploy, current: number): [Tone | 'accent', string] => {
   return ({ pending: ['busy', 'Deploying'], succeeded: ['idle', 'Succeeded'], failed: ['bad', 'Failed'], superseded: ['idle', 'Replaced'] } as const)[d.status] as [Tone, string]
 }
 
-function DeployList({ deploys, current, onRollback, onDiagnose }: {
+// PreDeployResult shows how a deploy's pre-deploy command went, and what it
+// printed on request.
+function PreDeployResult({ d, service: s }: { d: Deploy; service: Service }) {
+  const [open, setOpen] = useState(false)
+  const log = useResource(
+    () => (open ? api.preDeployLog(s.project, s.environment, s.name, d.number) : Promise.resolve(undefined)),
+    [open, s.project, s.environment, s.name, d.number, d.pre_deploy_status])
+  const status = d.pre_deploy_status
+    ?? (d.status === 'pending' && !d.automatic ? 'running' : undefined)
+  if (!status) return null
+  return (
+    <div className="mt-1 text-[11px]">
+      <span className={status === 'failed' ? 'text-rose-300' : 'text-zinc-500'}>
+        Pre-deploy command {status === 'running' ? 'not finished yet' : status}
+      </span>
+      {status !== 'running' && (
+        <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="ml-2 text-zinc-400 underline hover:text-zinc-100">
+          {open ? 'Hide output' : 'Show output'}
+        </button>
+      )}
+      {open && (log.error
+        ? <div className="mt-1"><ErrorNote>{log.error}</ErrorNote></div>
+        : <pre className="mt-1 max-h-72 overflow-auto rounded-lg border border-line bg-canvas p-2.5 font-mono text-zinc-300 whitespace-pre-wrap break-all">
+            {log.data ? log.data.output || 'It printed nothing.' : 'Loading…'}
+          </pre>)}
+    </div>
+  )
+}
+
+function DeployList({ deploys, current, service, onRollback, onDiagnose }: {
   deploys: Deploy[]
   current: number
+  service: Service
   onRollback?: (d: Deploy) => void
   onDiagnose?: (d: Deploy) => void
 }) {
@@ -268,6 +298,7 @@ function DeployList({ deploys, current, onRollback, onDiagnose }: {
               {d.changes && d.changes.length > 0 && !(d.changes.length === 1 && d.changes[0] === 'created') && (
                 <div className="mt-0.5 truncate text-[11px] text-zinc-400" title={d.changes.join('\n')}>{d.changes.join('; ')}</div>
               )}
+              {d.spec.pre_deploy && <PreDeployResult d={d} service={service} />}
             </div>
             <div className="shrink-0 text-right text-xs text-zinc-500">
               <Time iso={d.created_at} />
@@ -734,6 +765,55 @@ function ReplicasEditor({ s, canScale, onScaled }: { s: Service; canScale: boole
   )
 }
 
+// PreDeployEditor sets the command that runs before each new version gets
+// traffic (ADR-048).
+function PreDeployEditor({ s, canEdit, onSaved }: { s: Service; canEdit: boolean; onSaved: () => void }) {
+  const current = s.spec.pre_deploy
+  const [command, setCommand] = useState(current?.command ?? '')
+  const [minutes, setMinutes] = useState(current?.timeout_seconds ? String(current.timeout_seconds / 60) : '')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const seconds = minutes.trim() === '' ? 0 : Math.round(Number(minutes) * 60)
+  const valid = minutes.trim() === '' || (seconds >= 1 && seconds <= 3600)
+  const changed = command.trim() !== (current?.command ?? '') || (command.trim() !== '' && seconds !== (current?.timeout_seconds ?? 0))
+  const save = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      await api.setPreDeploy(s.project, s.environment, s.name, { command: command.trim(), timeout_seconds: command.trim() ? seconds : 0 })
+      onSaved()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  if (!canEdit) {
+    return (
+      <div className="rounded-xl border border-line px-4 py-3 text-sm">
+        {current ? <span className="break-all font-mono text-xs text-zinc-200">{current.command}</span> : <span className="text-zinc-500">None</span>}
+      </div>
+    )
+  }
+  return (
+    <form className="rounded-xl border border-line px-4 py-3 text-sm" onSubmit={(e) => { e.preventDefault(); if (changed && valid && !busy) void save() }}>
+      <div className="flex items-center gap-2">
+        <Input mono value={command} disabled={busy} aria-label="Pre-deploy command" placeholder="npm run migrate"
+          onChange={(e) => setCommand(e.target.value)} />
+        <Input type="number" min={0.1} max={60} step="any" value={minutes} disabled={busy || !command.trim()} aria-label="Timeout in minutes"
+          placeholder="10" onChange={(e) => setMinutes(e.target.value)} className="w-20 shrink-0" />
+        <span className="shrink-0 text-xs text-zinc-500">min</span>
+        <Button size="sm" type="submit" disabled={!changed || !valid || busy}>{busy ? 'Saving…' : 'Save'}</Button>
+      </div>
+      <div className="mt-2 text-xs text-zinc-500">
+        Runs once per deploy in a container of its own, with the variables and volumes of the service, before the new version gets traffic.
+        If it fails, the old version keeps serving. Saving deploys the service.
+      </div>
+      {error && <div className="mt-2"><ErrorNote>{error}</ErrorNote></div>}
+    </form>
+  )
+}
+
 // Domains lists a service's domains, what Slipway did about their DNS
 // records, and whether they go through Cloudflare's proxy (ADR-044).
 function Domains({ s, canEdit }: { s: Service; canEdit: boolean }) {
@@ -828,6 +908,11 @@ function ServiceSettings({ s, nodeName, nodes, canScale, onScaled, onDelete }: {
           {s.spec.cpu_millis ? row('CPU', `${s.spec.cpu_millis / 1000} cores`) : null}
         </dl>
       </Section>
+      {!s.database && (
+        <Section title="Pre-deploy command" hint="such as a database migration">
+          <PreDeployEditor key={`${s.spec.pre_deploy?.command}:${s.spec.pre_deploy?.timeout_seconds}`} s={s} canEdit={canScale} onSaved={onScaled} />
+        </Section>
+      )}
       <Section title="Replicas" hint="copies on different servers">
         <ReplicasEditor s={s} canScale={canScale} onScaled={onScaled} />
         {replicas.length > 1 && (

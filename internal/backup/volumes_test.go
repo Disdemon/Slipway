@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
 	"github.com/Disdemon/Slipway/internal/docker"
@@ -27,6 +28,9 @@ type fakeVolumeDocker struct {
 	exit     int
 	archive  []byte
 	pausedAt []bool // whether shop-db was paused when the files were read
+	// migrating is true while a pre-deploy command, p1, runs.
+	migrating bool
+	events    []string
 }
 
 func (d *fakeVolumeDocker) ImageExists(context.Context, string) (bool, error) { return true, nil }
@@ -53,7 +57,34 @@ func (d *fakeVolumeDocker) RemoveContainer(_ context.Context, id string) error {
 	return nil
 }
 
-func (d *fakeVolumeDocker) WaitContainer(context.Context, string) (int, error) { return d.exit, nil }
+func (d *fakeVolumeDocker) WaitContainer(_ context.Context, id string) (int, error) {
+	if id == "p1" {
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		d.events, d.migrating = append(d.events, "waited for p1"), false
+		return 0, nil
+	}
+	return d.exit, nil
+}
+
+func (d *fakeVolumeDocker) ListContainers(ctx context.Context, labels map[string]string) ([]docker.Container, error) {
+	if labels[reconcile.LabelPreDeployWorkload] == "shop-db" {
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		if d.migrating {
+			return []docker.Container{{ID: "p1", State: "running"}}, nil
+		}
+		return nil, nil
+	}
+	return d.fakeDocker.ListContainers(ctx, labels)
+}
+
+func (d *fakeVolumeDocker) StopContainer(_ context.Context, id string, _ time.Duration) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.events = append(d.events, "stopped "+id)
+	return nil
+}
 
 func (d *fakeVolumeDocker) Logs(context.Context, string, docker.LogOptions) (string, error) {
 	return "2026-12-12T10:00:00.000Z tar: write error: No space left on device\n", nil
@@ -112,6 +143,23 @@ func newVolumeRunner(t *testing.T, jobs ...*agentv1.Backup) (*Runner, *fakeVolum
 	r.Docker = d
 	r.Pauses = d.pauses
 	return r, d, stored
+}
+
+// TestVolumeBackupWaitsForPreDeploy checks a backup with stop lets a running
+// pre-deploy command end before it stops anything, rather than copy under it
+// or kill it.
+func TestVolumeBackupWaitsForPreDeploy(t *testing.T) {
+	r, d, _ := newVolumeRunner(t, volumeJob(1, agentv1.BackupKind_BACKUP_KIND_BACKUP, true))
+	d.archive = tarOf(t, false, entry{name: "volumes/", dir: true}, entry{name: "volumes/content/", dir: true})
+	d.migrating = true
+	for r.Pass(context.Background()) {
+	}
+	if st := r.Statuses(); len(st) != 1 || st[0].GetState() != agentv1.BackupState_BACKUP_STATE_SUCCEEDED {
+		t.Fatalf("%v", st)
+	}
+	if !slices.Equal(d.events, []string{"waited for p1", "stopped c1"}) {
+		t.Fatalf("events %v", d.events)
+	}
 }
 
 func TestVolumeBackup(t *testing.T) {

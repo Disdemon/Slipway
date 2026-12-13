@@ -144,3 +144,37 @@ func TestHealthCheck(t *testing.T) {
 		}
 	}
 }
+
+func TestPreDeploy(t *testing.T) {
+	s := valid()
+	s.PreDeploy = &PreDeploy{Command: "npm run migrate", TimeoutSeconds: 120}
+	if err := s.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if s.PreDeployTimeout() != 120 || valid().PreDeployTimeout() != DefaultPreDeployTimeout {
+		t.Fatalf("timeouts %d, %d", s.PreDeployTimeout(), valid().PreDeployTimeout())
+	}
+	if got := FromProto(s.Proto()); got.Hash() != s.Hash() || *got.PreDeploy != *s.PreDeploy {
+		t.Fatalf("round trip lost the command: %+v", got.PreDeploy)
+	}
+	// The command changes nothing about the containers that serve, so it is
+	// not part of the hash: changing it replaces none, and an agent that does
+	// not know it computes the same one.
+	if s.Hash() != valid().Hash() || s.Normalized().PreDeploy == nil {
+		t.Fatal("the command changes the hash, or hashing dropped it")
+	}
+	empty := valid()
+	empty.PreDeploy = &PreDeploy{}
+	if empty.Normalized().PreDeploy != nil {
+		t.Fatal("an empty command stayed")
+	}
+	for _, p := range []PreDeploy{
+		{Command: "  "}, {TimeoutSeconds: 30}, {Command: "a\x00b"}, {Command: strings.Repeat("a", 5000)},
+		{Command: "x", TimeoutSeconds: -1}, {Command: "x", TimeoutSeconds: MaxPreDeployTimeout + 1},
+	} {
+		s.PreDeploy = &p
+		if err := s.Validate(); err == nil || !strings.Contains(err.Error(), "pre-deploy") {
+			t.Errorf("%.30q %d: err = %v", p.Command, p.TimeoutSeconds, err)
+		}
+	}
+}
