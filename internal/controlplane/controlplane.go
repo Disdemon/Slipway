@@ -93,7 +93,16 @@ type Config struct {
 	Upgrades UpgradeConfig
 	// Backups is how slipd backs itself up.
 	Backups ControlPlaneBackupConfig
-	Logger  *slog.Logger
+	// CloudAPIs replaces cloud providers' API addresses, by provider, and
+	// CloudflareAPI Cloudflare's; tests set them.
+	CloudAPIs     map[string]string
+	CloudflareAPI string
+	// CloudHTTP is the client for cloud and DNS APIs; nil is a default.
+	CloudHTTP *http.Client
+	// ACMEDirectory is the certificate authority wildcard certificates come
+	// from; empty is Let's Encrypt.
+	ACMEDirectory string
+	Logger        *slog.Logger
 	// Now returns the current time. Tests set it; nil means time.Now.
 	Now func() time.Time
 }
@@ -161,6 +170,21 @@ type ControlPlane struct {
 
 	upgrades  *upgrades
 	cpBackups *cpBackups
+
+	cloud         cloudState
+	cloudBusy     sync.Mutex
+	cloudBase     map[string]string
+	cloudHTTP     *http.Client
+	cloudflareAPI string
+	dns           dnsState
+	dnsBusy       sync.Mutex
+	certs         certState
+	acmeDirectory string
+	// forceRenew holds the certificates asked to be issued again now.
+	forceRenew sync.Map
+	// propagated waits for a challenge record to be visible; nil polls
+	// public resolvers. Tests replace it.
+	propagated func(ctx context.Context, fqdn, value string) error
 }
 
 // New loads (or on first start creates) the CA and state signing key in
@@ -231,6 +255,13 @@ func New(cfg Config, store state.Store) (*ControlPlane, error) {
 		events:        NewBroker(),
 		upgrades:      newUpgrades(cfg.Upgrades, cfg.DataDir),
 		cpBackups:     newCPBackups(cfg.Backups, cfg.DataDir),
+		cloud:         cloudState{options: map[string]cachedOptions{}, moving: map[string][]serviceKey{}, kick: make(chan struct{}, 1)},
+		cloudBase:     cfg.CloudAPIs,
+		cloudHTTP:     cfg.CloudHTTP,
+		cloudflareAPI: cfg.CloudflareAPI,
+		dns:           dnsState{kick: make(chan struct{}, 1)},
+		certs:         certState{kick: make(chan struct{}, 1)},
+		acmeDirectory: cfg.ACMEDirectory,
 	}, nil
 }
 
@@ -378,6 +409,9 @@ func (e unavailableError) Is(target error) bool { return target == ErrUnavailabl
 // NodeStatus is a node as the API shows it.
 type NodeStatus struct {
 	state.Node
+	// Cloud is set when Slipway made the server at a provider; removing
+	// the node destroys it there.
+	Cloud     *NodeCloud `json:"cloud,omitempty"`
 	Connected bool       `json:"connected"`
 	LastSeen  *time.Time `json:"last_seen,omitempty"`
 	// Proxy is what the node last reported about its edge proxy.
@@ -404,20 +438,58 @@ func (cp *ControlPlane) ListNodes(ctx context.Context) ([]NodeStatus, error) {
 	if err != nil {
 		return nil, err
 	}
+	clouds, err := cp.store.CloudServers(ctx)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]NodeStatus, len(nodes))
 	for i, n := range nodes {
 		out[i] = cp.nodeStatus(n)
+		for _, c := range clouds {
+			if c.NodeID == n.ID {
+				out[i].Cloud = &NodeCloud{ID: c.ID, Provider: c.Provider, Name: c.Name, Region: c.Region, Size: c.Size,
+					Monthly: c.Monthly, Currency: c.Currency, IPv4: c.IPv4, IPv6: c.IPv6}
+			}
+		}
 	}
 	return out, nil
 }
 
+// NodeCloud is the cloud server a node runs on.
+type NodeCloud struct {
+	ID       string  `json:"id"`
+	Provider string  `json:"provider"`
+	Name     string  `json:"name"`
+	Region   string  `json:"region"`
+	Size     string  `json:"size"`
+	Monthly  float64 `json:"monthly"`
+	Currency string  `json:"currency"`
+	IPv4     string  `json:"ipv4,omitempty"`
+	IPv6     string  `json:"ipv6,omitempty"`
+}
+
 // RemoveNode deletes a node. Its open stream ends and its certificate is
 // refused from then on.
+// A server Slipway made at a cloud provider is destroyed there once its
+// services run elsewhere.
 func (cp *ControlPlane) RemoveNode(ctx context.Context, id string) error {
+	return cp.removeNode(ctx, id, false)
+}
+
+// DetachNode removes a node like RemoveNode, but keeps a cloud server
+// running at its provider: Slipway forgets it.
+func (cp *ControlPlane) DetachNode(ctx context.Context, id string) error {
+	return cp.removeNode(ctx, id, true)
+}
+
+func (cp *ControlPlane) removeNode(ctx context.Context, id string, keep bool) error {
+	server, moving := cp.beforeRemoveNode(ctx, id)
 	change, err := cp.store.DeleteNode(ctx, id)
 	if err != nil {
 		return err
 	}
+	cp.afterRemoveNode(ctx, server, moving, keep)
+	cp.kickDNS()
 	cp.hub.notify(id)
 	cp.reports.forget(id)
 	cp.notify(change)
@@ -448,6 +520,10 @@ func (cp *ControlPlane) notify(change state.Change) {
 	}
 	for _, id := range ids {
 		cp.hub.notify(id)
+	}
+	if len(ids) > 0 {
+		// Servers or domains may have changed: check the DNS records.
+		cp.kickDNS()
 	}
 }
 

@@ -18,6 +18,7 @@ project = "shop"
 build = "./web"
 builder = "railpack"
 domains = ["shop.example.com", "api.example.com:8080"]
+proxied = ["shop.example.com"]
 memory = "512M"
 cpus = 0.5
 secrets = ["STRIPE_KEY"]
@@ -88,7 +89,7 @@ func TestLoadAndTranslate(t *testing.T) {
 	if web.Spec.MemoryBytes != 512<<20 || web.Spec.CPUMillis != 500 {
 		t.Errorf("web limits = %d bytes, %d millis", web.Spec.MemoryBytes, web.Spec.CPUMillis)
 	}
-	if want := []state.Domain{{Host: "shop.example.com"}, {Host: "api.example.com", Port: 8080}}; !reflect.DeepEqual(web.Domains, want) {
+	if want := []state.Domain{{Host: "shop.example.com", Proxied: true}, {Host: "api.example.com", Port: 8080}}; !reflect.DeepEqual(web.Domains, want) {
 		t.Errorf("web domains = %v", web.Domains)
 	}
 	if want := (&workload.HealthCheck{Path: "/healthz", TimeoutSeconds: 90}); !reflect.DeepEqual(web.Spec.Health, want) {
@@ -152,6 +153,7 @@ func TestBadFiles(t *testing.T) {
 		{"image builder", "[services.web]\nimage = \"nginx\"\nbuilder = \"railpack\"", "not ones that run an image"},
 		{"git", "[services.web]\ngit = { repository = \"git@github.com:a/b\" }", "https URL"},
 		{"replicas", "[services.web]\nimage = \"nginx\"\nreplicas = 21", "from 1 to 20"},
+		{"proxied", "[services.web]\nimage = \"nginx\"\ndomains = [\"a.example.com\"]\nproxied = [\"b.example.com\"]", "not one of the service's domains"},
 		{"replicas volumes", "[services.web]\nimage = \"nginx\"\nreplicas = 2\nvolumes = [\"d:/data\"]", "one replica"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -187,7 +189,7 @@ func TestExportRoundTrip(t *testing.T) {
 	}
 	out := Export("shop", "", services)
 	for _, want := range []string{"project = \"shop\"", "[services.web]\n# Uploaded", "[databases.db.env]\nPOSTGRES_DB = \"shop\"\n",
-		"secrets = [\"STRIPE_KEY\"]", "timeout = \"90s\"", "replicas = 3\n", "\"127.0.0.1:5353:53/udp\""} {
+		"secrets = [\"STRIPE_KEY\"]", "proxied = [\"shop.example.com\"]", "timeout = \"90s\"", "replicas = 3\n", "\"127.0.0.1:5353:53/udp\""} {
 		if !strings.Contains(string(out), want) {
 			t.Errorf("export lacks %q:\n%s", want, out)
 		}

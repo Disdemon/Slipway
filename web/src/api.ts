@@ -32,7 +32,9 @@ export type NewMember = { email: string; password: string; role: Role; all_proje
 // SVG of its otpauth:// link.
 export type TOTPSetup = { secret: string; uri: string; qr: string }
 
-export type Domain = { host: string; port?: number }
+// proxied sends the domain's records through Cloudflare's proxy, when
+// Slipway manages its DNS (ADR-044).
+export type Domain = { host: string; port?: number; proxied?: boolean }
 
 export type Port = { host_ip?: string; host_port: number; container_port: number; protocol?: string }
 
@@ -141,7 +143,57 @@ export type Node = {
   last_seen?: string
   proxy?: { state: string; message?: string }
   last_cleanup?: Cleanup
+  // cloud is set when Slipway made the server at a provider (ADR-044).
+  cloud?: NodeCloud
 }
+
+export type NodeCloud = {
+  id: string
+  provider: string
+  name: string
+  region: string
+  size: string
+  monthly: number
+  currency: string
+  ipv4?: string
+  ipv6?: string
+}
+
+// Cloud servers, DNS records and wildcard certificates (ADR-044).
+export type CloudProvider = { id: string; title: string; configured: boolean }
+export type CloudServer = NodeCloud & {
+  provider_id: string
+  image: string
+  status: 'creating' | 'booting' | 'ready' | 'failed' | 'destroying'
+  message?: string
+  node_id?: string
+  created_at: string
+}
+export type CloudSize = {
+  id: string
+  cpus: number
+  memory_mb: number
+  disk_gb: number
+  arch: string
+  monthly: number
+  currency: string
+  regions: string[]
+  prices?: Record<string, number>
+}
+export type CloudOptions = { regions: { id: string; name: string }[]; sizes: CloudSize[]; images: { id: string; name: string }[] }
+export type HostDNS = {
+  host: string
+  project: string
+  environment: string
+  service: string
+  proxied: boolean
+  zone?: string
+  state: 'managed' | 'conflict' | 'no_zone' | 'no_address' | 'waiting' | 'error'
+  message?: string
+  records?: string[]
+}
+export type DNSStatus = { configured: boolean; updated_at?: string; zones: { id: string; name: string }[]; hosts: HostDNS[]; checked_at?: string; error?: string }
+export type WildcardCert = { name: string; auto: boolean; not_after?: string; issued_at?: string; status: 'pending' | 'issued' | 'failed'; message?: string; next_try?: string }
 
 // An image cleanup on a server (ADR-025).
 export type Cleanup = { at: string; trigger?: 'daily' | 'disk' | 'request'; images_removed: number; bytes_freed: number; error?: string }
@@ -847,6 +899,23 @@ export const api = {
 
   nodes: () => call<{ nodes: Node[] }>('GET', '/api/v1/nodes').then((r) => r.nodes),
   pruneNode: (id: string) => call<Cleanup>('POST', `/api/v1/nodes/${encodeURIComponent(id)}/prune`),
+  removeNode: (id: string, keep = false) => call<void>('DELETE', `/api/v1/nodes/${encodeURIComponent(id)}${keep ? '?keep=true' : ''}`),
+  cloud: () => call<{ providers: CloudProvider[]; servers: CloudServer[] }>('GET', '/api/v1/cloud'),
+  setCloudToken: (provider: string, token: string) => call<void>('PUT', `/api/v1/cloud/providers/${encodeURIComponent(provider)}/token`, { token }),
+  deleteCloudToken: (provider: string) => call<void>('DELETE', `/api/v1/cloud/providers/${encodeURIComponent(provider)}/token`),
+  cloudOptions: (provider: string) => call<CloudOptions>('GET', `/api/v1/cloud/providers/${encodeURIComponent(provider)}/options`),
+  createCloudServer: (req: { provider: string; name: string; region: string; size: string; image?: string }) =>
+    call<CloudServer>('POST', '/api/v1/cloud/servers', req),
+  removeCloudServer: (id: string) => call<void>('DELETE', `/api/v1/cloud/servers/${encodeURIComponent(id)}`),
+  setDomainProxied: (project: string, host: string, proxied: boolean) =>
+    call<void>('PUT', `/api/v1/projects/${encodeURIComponent(project)}/domains/${encodeURIComponent(host)}`, { proxied }),
+  dns: () => call<DNSStatus>('GET', '/api/v1/dns'),
+  setDNSToken: (token: string) => call<DNSStatus>('PUT', '/api/v1/dns', { token }),
+  deleteDNSToken: () => call<void>('DELETE', '/api/v1/dns'),
+  certificates: () => call<{ certificates: WildcardCert[] }>('GET', '/api/v1/certificates').then((r) => r.certificates),
+  addCertificate: (name: string) => call<WildcardCert>('POST', '/api/v1/certificates', { name }),
+  removeCertificate: (name: string) => call<void>('DELETE', `/api/v1/certificates/${encodeURIComponent(name)}`),
+  renewCertificate: (name: string) => call<void>('POST', `/api/v1/certificates/${encodeURIComponent(name)}/renew`),
   projects: () => call<{ projects: Project[] }>('GET', '/api/v1/projects').then((r) => r.projects),
   services: () => call<{ services: Service[] }>('GET', '/api/v1/services').then((r) => r.services),
   service: (project: string, env: string, name: string) => call<Service>('GET', svc(project, env, name)),

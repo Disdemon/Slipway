@@ -6,6 +6,7 @@ import { CronTab } from './Cron'
 import { DatabaseTab, VolumeBackupsTab } from './Database'
 import { DiagnosisTab, LogsTab, type DiagnoseStart } from './Diagnosis'
 import { ServiceMetricsTab } from './Metrics'
+import { dnsLabel } from './Provisioning'
 import { useResource } from '../live'
 import { useCan } from '../me'
 import { navigate, projectPath, servicePath, type PanelTab } from '../router'
@@ -733,6 +734,49 @@ function ReplicasEditor({ s, canScale, onScaled }: { s: Service; canScale: boole
   )
 }
 
+// Domains lists a service's domains, what Slipway did about their DNS
+// records, and whether they go through Cloudflare's proxy (ADR-044).
+function Domains({ s, canEdit }: { s: Service; canEdit: boolean }) {
+  const admin = useCan('admin')
+  const dns = useResource(() => (admin ? api.dns() : Promise.resolve(undefined)), [admin])
+  const [error, setError] = useState('')
+  const managed = !!dns.data?.configured
+  const toggle = async (host: string, proxied: boolean) => {
+    setError('')
+    try {
+      await api.setDomainProxied(s.project, host, proxied)
+      dns.reload()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    }
+  }
+  return (
+    <span className="block space-y-1.5">
+      {s.domains.map((d) => {
+        const st = dns.data?.hosts.find((h) => h.host === d.host)
+        return (
+          <span key={d.host} className="block">
+            <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <a href={`https://${d.host}`} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 font-mono text-xs hover:underline">
+                <Icon name="globe" className="size-3.5 text-zinc-500" />{d.host} <span className="text-zinc-500">→ :{d.port || 80}</span>
+              </a>
+              {st && <Pill tone={st.state === 'managed' ? 'ok' : st.state === 'error' ? 'bad' : st.state === 'conflict' || st.state === 'no_address' ? 'warn' : 'idle'}>DNS: {dnsLabel[st.state]}</Pill>}
+              {(managed || d.proxied) && (
+                <label className="ml-auto flex items-center gap-1.5 text-xs text-zinc-400" title="Send this domain's records through Cloudflare's proxy">
+                  <input type="checkbox" checked={!!d.proxied} disabled={!canEdit} onChange={(e) => toggle(d.host, e.target.checked)} />
+                  Cloudflare proxy
+                </label>
+              )}
+            </span>
+            {st && st.state !== 'managed' && st.message && <span className="mt-0.5 block text-xs text-zinc-500">{st.message}</span>}
+          </span>
+        )
+      })}
+      {error && <ErrorNote>{error}</ErrorNote>}
+    </span>
+  )
+}
+
 function ServiceSettings({ s, nodeName, nodes, canScale, onScaled, onDelete }: {
   s: Service
   nodeName?: string
@@ -771,13 +815,7 @@ function ServiceSettings({ s, nodeName, nodes, canScale, onScaled, onDelete }: {
       <Section title="Networking">
         <dl className="overflow-hidden rounded-xl border border-line">
           {row('Private', <span className="flex items-center justify-between gap-2">{mono(host)}<CopyButton text={host} /></span>)}
-          {row('Public', s.domains.length ? (
-            <span className="space-y-1">{s.domains.map((d) => (
-              <a key={d.host} href={`https://${d.host}`} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 font-mono text-xs hover:underline">
-                <Icon name="globe" className="size-3.5 text-zinc-500" />{d.host} <span className="text-zinc-500">→ :{d.port || 80}</span>
-              </a>
-            ))}</span>
-          ) : <span className="text-zinc-500">No domain</span>)}
+          {row('Public', s.domains.length ? <Domains s={s} canEdit={canScale} /> : <span className="text-zinc-500">No domain</span>)}
           {s.spec.ports?.length ? row('Host ports', mono(s.spec.ports.map((p) => `${p.host_port}→${p.container_port}`).join(', '))) : null}
         </dl>
       </Section>

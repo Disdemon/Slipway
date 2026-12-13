@@ -40,6 +40,10 @@ const (
 	labelConnectionToken  = "git_connections.token"
 	labelConnectionSecret = "git_connections.webhook_secret"
 	labelCatalogueToken   = "template_catalogues.token"
+	labelCloudToken       = "cloud_tokens.token"
+	labelDNSToken         = "dns_settings.token"
+	labelCertKey          = "wildcard_certs.key_pem"
+	labelACMEKey          = "acme_account.key_pem"
 )
 
 // settingsScope is the data key of what belongs to no project.
@@ -246,6 +250,10 @@ var settingsColumns = []settingsColumn{
 	{"git_connections", "id", "token", labelConnectionToken},
 	{"git_connections", "id", "webhook_secret", labelConnectionSecret},
 	{"template_catalogues", "id", "token", labelCatalogueToken},
+	{"cloud_tokens", "provider", "token", labelCloudToken},
+	{"dns_settings", "singleton", "token", labelDNSToken},
+	{"wildcard_certs", "name", "key_pem", labelCertKey},
+	{"acme_account", "singleton", "key_pem", labelACMEKey},
 }
 
 // MasterKeyID returns the ID of the master key the database's data keys

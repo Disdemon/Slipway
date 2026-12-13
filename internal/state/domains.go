@@ -20,6 +20,10 @@ type Domain struct {
 	Host string `json:"host"`
 	// Port is the container port; 0 means DefaultDomainPort.
 	Port int `json:"port,omitempty"`
+	// Proxied sends the domain's DNS records through Cloudflare's proxy,
+	// when Slipway manages them. See
+	// docs/adr/0044-cloud-servers-dns-and-wildcards.md.
+	Proxied bool `json:"proxied,omitempty"`
 }
 
 // DefaultDomainPort is the container port a domain routes to when none is
@@ -157,8 +161,8 @@ func setDomains(ctx context.Context, tx pgx.Tx, serviceID string, domains []Doma
 		return err
 	}
 	for _, d := range domains {
-		if _, err := tx.Exec(ctx, "INSERT INTO service_domains (host, service_id, port) VALUES ($1, $2, $3)",
-			d.Host, serviceID, d.Port); err != nil {
+		if _, err := tx.Exec(ctx, "INSERT INTO service_domains (host, service_id, port, proxied) VALUES ($1, $2, $3, $4)",
+			d.Host, serviceID, d.Port, d.Proxied); err != nil {
 			return err
 		}
 	}

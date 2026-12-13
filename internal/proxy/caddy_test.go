@@ -195,3 +195,34 @@ func TestConfigReplicatedRoute(t *testing.T) {
 		t.Fatal("a single-server name lost TLS-ALPN")
 	}
 }
+
+func TestConfigWildcardCertificates(t *testing.T) {
+	raw, err := Config([]Route{
+		{Domain: "web.apps.example.com", Upstream: "a:80"},
+		{Domain: "deep.web.apps.example.com", Upstream: "b:80"},
+		{Domain: "shop.example.com", Upstream: "c:80"},
+	}, Options{AdminSocket: "/run/admin.sock", ACMEEmail: "ops@example.com",
+		Certificates: []Certificate{{Names: []string{"*.apps.example.com"}, CertPEM: "CERT", KeyPEM: "KEY"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := decode(t, raw)
+	skip := path(t, cfg, "apps", "http", "servers", "slipway", "automatic_https", "skip_certificates").([]any)
+	if len(skip) != 1 || skip[0] != "web.apps.example.com" {
+		t.Fatalf("skip_certificates %v", skip)
+	}
+	subjects := path(t, cfg, "apps", "tls", "automation", "policies", 0, "subjects").([]any)
+	if len(subjects) != 2 || subjects[0] != "deep.web.apps.example.com" || subjects[1] != "shop.example.com" {
+		t.Fatalf("managed subjects %v", subjects)
+	}
+	if path(t, cfg, "apps", "tls", "certificates", "load_pem", 0, "certificate") != "CERT" ||
+		path(t, cfg, "apps", "tls", "certificates", "load_pem", 0, "key") != "KEY" {
+		t.Fatalf("load_pem %v", path(t, cfg, "apps", "tls"))
+	}
+	// Without a route it covers, a certificate is not loaded.
+	raw, _ = Config([]Route{{Domain: "shop.example.com", Upstream: "c:80"}}, Options{AdminSocket: "/s",
+		Certificates: []Certificate{{Names: []string{"*.apps.example.com"}, CertPEM: "CERT", KeyPEM: "KEY"}}})
+	if bytes.Contains(raw, []byte("load_pem")) || bytes.Contains(raw, []byte("skip_certificates")) {
+		t.Fatalf("unused certificate loaded:\n%s", raw)
+	}
+}

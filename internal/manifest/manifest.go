@@ -53,6 +53,9 @@ type Service struct {
 	Secrets []string `toml:"secrets"`
 	// Domains are host or host:port.
 	Domains []string `toml:"domains"`
+	// Proxied names the domains whose DNS records, when Slipway manages
+	// them in Cloudflare, go through Cloudflare's proxy.
+	Proxied []string `toml:"proxied"`
 	// Ports are host:container, with an optional address in front and
 	// /udp after.
 	Ports []string `toml:"ports"`
@@ -165,7 +168,7 @@ func Load(content []byte) (*File, error) {
 				bad(label, "%s is both a variable and a secret", k)
 			}
 		}
-		if _, err := domains(s.Domains); err != nil {
+		if _, err := domains(s.Domains, s.Proxied); err != nil {
 			bad(label, "%v", err)
 		}
 		if _, err := ports(s.Ports); err != nil {
@@ -243,8 +246,21 @@ func btoi(b bool) int {
 	return 0
 }
 
-func domains(in []string) ([]state.Domain, error) {
+func domains(in, proxied []string) ([]state.Domain, error) {
 	var out []state.Domain
+	defer func() {
+		for i := range out {
+			out[i].Proxied = slices.ContainsFunc(proxied, func(p string) bool { return strings.EqualFold(p, out[i].Host) })
+		}
+	}()
+	for _, p := range proxied {
+		if !slices.ContainsFunc(in, func(d string) bool {
+			host, _, _ := strings.Cut(d, ":")
+			return strings.EqualFold(strings.TrimSpace(host), p)
+		}) {
+			return nil, fmt.Errorf("proxied %q is not one of the service's domains", p)
+		}
+	}
 	for _, d := range in {
 		host, port, found := strings.Cut(d, ":")
 		dom := state.Domain{Host: strings.ToLower(strings.TrimSpace(host))}

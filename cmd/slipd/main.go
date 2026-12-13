@@ -36,6 +36,7 @@ type config struct {
 	dataDir   string
 	advertise []string
 	acmeEmail string
+	acmeDir   string
 	hooksAddr string
 	publicURL string
 	tlsCert   string
@@ -101,6 +102,7 @@ func main() {
 	flag.StringVar(&cfg.dataDir, "data-dir", envOr("SLIPD_DATA_DIR", defaultDataDir()), "directory for state, the cluster CA and signing keys (env SLIPD_DATA_DIR)")
 	flag.StringVar(&advertise, "advertise", os.Getenv("SLIPD_ADVERTISE"), "comma-separated host names or IPs agents use to reach slipd; the first goes into join commands (env SLIPD_ADVERTISE)")
 	flag.StringVar(&cfg.acmeEmail, "acme-email", os.Getenv("SLIPD_ACME_EMAIL"), "contact address for the certificate authorities that issue HTTPS certificates; recommended (env SLIPD_ACME_EMAIL)")
+	flag.StringVar(&cfg.acmeDir, "acme-directory", os.Getenv("SLIPD_ACME_DIRECTORY"), "the ACME directory wildcard certificates come from; empty is Let's Encrypt (env SLIPD_ACME_DIRECTORY)")
 	flag.StringVar(&cfg.hooksAddr, "hooks-addr", os.Getenv("SLIPD_HOOKS_ADDR"), "address of a listener that serves only GitHub webhooks, which may face the internet; off when empty (env SLIPD_HOOKS_ADDR)")
 	flag.StringVar(&cfg.publicURL, "public-url", os.Getenv("SLIPD_PUBLIC_URL"), "base URL GitHub reaches the webhook listener at, such as https://slip.example.com; shown in webhook settings (env SLIPD_PUBLIC_URL)")
 	cfg.db.register(flag.CommandLine)
@@ -184,15 +186,22 @@ func run(cfg config, logger *slog.Logger) error {
 		Hosts:         cfg.advertise,
 		AgentEndpoint: net.JoinHostPort(cfg.advertise[0], agentPort),
 		ACMEEmail:     cfg.acmeEmail,
+		ACMEDirectory: cfg.acmeDir,
 		PublicURL:     cfg.publicURL,
 		MeshCIDR:      cfg.meshCIDR,
 		// For testing against a stand-in GitHub only; not flags, so they
 		// are not mistaken for GitHub Enterprise support.
 		GitHubAPI: os.Getenv("SLIPD_GITHUB_API_URL"),
 		GitHubWeb: githubWeb,
-		Upgrades:  upgradeConfig(cfg, true),
-		Backups:   backupConfig(cfg),
-		Logger:    logger,
+		// Likewise for stand-in cloud and DNS APIs.
+		CloudAPIs: map[string]string{
+			"hetzner":      os.Getenv("SLIPD_HETZNER_API_URL"),
+			"digitalocean": os.Getenv("SLIPD_DIGITALOCEAN_API_URL"),
+		},
+		CloudflareAPI: os.Getenv("SLIPD_CLOUDFLARE_API_URL"),
+		Upgrades:      upgradeConfig(cfg, true),
+		Backups:       backupConfig(cfg),
+		Logger:        logger,
 	}, store)
 	if err != nil {
 		return err

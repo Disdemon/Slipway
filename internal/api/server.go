@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/Disdemon/Slipway/internal/cloud"
 	"github.com/Disdemon/Slipway/internal/controlplane"
 	"github.com/Disdemon/Slipway/internal/eject"
 	"github.com/Disdemon/Slipway/internal/state"
@@ -93,6 +94,22 @@ type ControlPlane interface {
 	TestAlertChannel(ctx context.Context, id string) error
 	SetAlertChannelRules(ctx context.Context, id string, rules []string) (controlplane.ChannelView, error)
 	SMTP(ctx context.Context) (controlplane.SMTPView, error)
+	DetachNode(ctx context.Context, id string) error
+	SetDomainProxied(ctx context.Context, project, host string, proxied bool) error
+	CloudTokens(ctx context.Context) ([]state.CloudToken, error)
+	SaveCloudToken(ctx context.Context, provider, token string) error
+	DeleteCloudToken(ctx context.Context, provider string) error
+	CloudOptions(ctx context.Context, provider string) (cloud.Options, error)
+	CloudServers(ctx context.Context) ([]state.CloudServer, error)
+	CreateCloudServer(ctx context.Context, req controlplane.CreateCloudServerRequest) (state.CloudServer, error)
+	RemoveCloudServer(ctx context.Context, id string) error
+	DNSStatus(ctx context.Context) (controlplane.DNSStatus, error)
+	SaveDNSToken(ctx context.Context, token string) (controlplane.DNSStatus, error)
+	DeleteDNSToken(ctx context.Context) error
+	Wildcards(ctx context.Context) ([]state.WildcardCert, error)
+	AddWildcard(ctx context.Context, name string) (state.WildcardCert, error)
+	RemoveWildcard(ctx context.Context, name string) error
+	RenewWildcard(ctx context.Context, name string) error
 	SetSMTP(ctx context.Context, m state.SMTPSettings) (controlplane.SMTPView, error)
 	DeleteSMTP(ctx context.Context) error
 	TestSMTP(ctx context.Context, to string) error
@@ -254,6 +271,7 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("POST /api/v1/projects", deploy(s.createProject))
 	mux.HandleFunc("DELETE /api/v1/projects/{project}", admin(s.deleteProject))
 	mux.HandleFunc("PUT /api/v1/projects/{project}/previews", deploy(s.setPreviewSettings))
+	mux.HandleFunc("PUT /api/v1/projects/{project}/domains/{host}", deploy(s.setDomain))
 	mux.HandleFunc("DELETE /api/v1/projects/{project}/previews", deploy(s.disablePreviews))
 	mux.HandleFunc("GET /api/v1/projects/{project}/previews", view(s.listPreviews))
 	mux.HandleFunc("DELETE /api/v1/projects/{project}/previews/{environment}", deploy(s.removePreview))
@@ -340,6 +358,19 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("DELETE /api/v1/alert-channels/{id}", admin(s.deleteAlertChannel))
 	mux.HandleFunc("POST /api/v1/alert-channels/{id}/test", admin(s.testAlertChannel))
 	mux.HandleFunc("PUT /api/v1/alert-channels/{id}/rules", admin(s.setAlertChannelRules))
+	mux.HandleFunc("GET /api/v1/cloud", admin(s.getCloud))
+	mux.HandleFunc("PUT /api/v1/cloud/providers/{provider}/token", admin(s.setCloudToken))
+	mux.HandleFunc("DELETE /api/v1/cloud/providers/{provider}/token", admin(s.deleteCloudToken))
+	mux.HandleFunc("GET /api/v1/cloud/providers/{provider}/options", admin(s.cloudOptions))
+	mux.HandleFunc("POST /api/v1/cloud/servers", admin(s.createCloudServer))
+	mux.HandleFunc("DELETE /api/v1/cloud/servers/{id}", admin(s.removeCloudServer))
+	mux.HandleFunc("GET /api/v1/dns", admin(s.getDNS))
+	mux.HandleFunc("PUT /api/v1/dns", admin(s.setDNS))
+	mux.HandleFunc("DELETE /api/v1/dns", admin(s.deleteDNS))
+	mux.HandleFunc("GET /api/v1/certificates", admin(s.listCertificates))
+	mux.HandleFunc("POST /api/v1/certificates", admin(s.addCertificate))
+	mux.HandleFunc("DELETE /api/v1/certificates/{name}", admin(s.removeCertificate))
+	mux.HandleFunc("POST /api/v1/certificates/{name}/renew", admin(s.renewCertificate))
 	mux.HandleFunc("GET /api/v1/smtp", admin(s.getSMTP))
 	mux.HandleFunc("PUT /api/v1/smtp", admin(s.setSMTP))
 	mux.HandleFunc("DELETE /api/v1/smtp", admin(s.deleteSMTP))
@@ -453,7 +484,12 @@ func (s *server) listNodes(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) removeNode(w http.ResponseWriter, r *http.Request) {
-	if err := s.cp.RemoveNode(r.Context(), r.PathValue("id")); err != nil {
+	remove := s.cp.RemoveNode
+	if r.URL.Query().Get("keep") == "true" {
+		// Keep a cloud server running at its provider.
+		remove = s.cp.DetachNode
+	}
+	if err := remove(r.Context(), r.PathValue("id")); err != nil {
 		s.fail(w, err)
 		return
 	}

@@ -273,6 +273,10 @@ func (s *agentService) WatchDesiredState(req *agentv1.WatchDesiredStateRequest, 
 				cp.log.Error("image state", "node_id", nodeID, "err", err)
 				return status.Error(codes.Internal, "look up deployed images")
 			}
+			if err := cp.certificateState(ctx, doc); err != nil {
+				cp.log.Error("certificate state", "node_id", nodeID, "err", err)
+				return status.Error(codes.Internal, "look up certificates")
+			}
 			doc.IssuedAt = timestamppb.New(cp.now())
 			signed, err := desiredstate.Sign(cp.signingKey, doc)
 			if err != nil {

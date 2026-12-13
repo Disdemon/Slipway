@@ -100,7 +100,7 @@ func describeChange(old Service, found bool, now Service) []string {
 			add("removed domain %s", strings.Join(gone, ", "))
 		}
 	} else if !slices.Equal(old.Domains, now.Domains) {
-		add("domain ports changed")
+		add("domain settings changed")
 	}
 	switch og, ng := old.Git, now.Git; {
 	case og == nil && ng != nil:

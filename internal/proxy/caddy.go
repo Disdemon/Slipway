@@ -35,6 +35,38 @@ type Options struct {
 	// ACMEEmail is given to the certificate authorities. With it, ZeroSSL
 	// is used when Let's Encrypt fails.
 	ACMEEmail string
+	// Certificates are wildcard certificates slipd issued. A route they
+	// cover uses one instead of getting its own. See
+	// docs/adr/0044-cloud-servers-dns-and-wildcards.md.
+	Certificates []Certificate
+}
+
+// Certificate is a certificate the proxy is given rather than gets itself.
+type Certificate struct {
+	// Names are what it covers, such as *.apps.example.com.
+	Names   []string
+	CertPEM string
+	KeyPEM  string
+}
+
+// covered reports whether one of the certificates covers host: a name
+// equal to it, or a wildcard one label above it.
+func covered(certs []Certificate, host string) bool {
+	host = strings.ToLower(host)
+	for _, c := range certs {
+		for _, n := range c.Names {
+			n = strings.ToLower(n)
+			if n == host {
+				return true
+			}
+			if parent, ok := strings.CutPrefix(n, "*."); ok {
+				if label, rest, ok := strings.Cut(host, "."); ok && label != "" && rest == parent {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 // zeroSSLCA is ZeroSSL's ACME directory, the fallback Caddy itself uses.
@@ -48,7 +80,7 @@ func Config(routes []Route, opts Options) ([]byte, error) {
 	slices.SortFunc(routes, func(a, b Route) int { return strings.Compare(a.Domain, b.Domain) })
 
 	httpRoutes := make([]any, 0, len(routes)+1)
-	var public, relayed []string
+	var public, relayed, given []string
 	var relayRoutes []any
 	for _, r := range routes {
 		httpRoutes = append(httpRoutes, map[string]any{
@@ -57,6 +89,10 @@ func Config(routes []Route, opts Options) ([]byte, error) {
 			"terminal": true,
 		})
 		if isInternalName(r.Domain) {
+			continue
+		}
+		if covered(opts.Certificates, r.Domain) {
+			given = append(given, r.Domain)
 			continue
 		}
 		if len(r.ACMEPeers) == 0 {
@@ -84,13 +120,17 @@ func Config(routes []Route, opts Options) ([]byte, error) {
 		}},
 	})
 
-	servers := map[string]any{
-		"slipway": map[string]any{
-			// Automatic HTTPS adds the HTTP-to-HTTPS redirect on :80.
-			"listen": []string{":443"},
-			"routes": httpRoutes,
-		},
+	main := map[string]any{
+		// Automatic HTTPS adds the HTTP-to-HTTPS redirect on :80.
+		"listen": []string{":443"},
+		"routes": httpRoutes,
 	}
+	if len(given) > 0 {
+		// These use the certificates loaded below; they still get the
+		// redirect.
+		main["automatic_https"] = map[string]any{"skip_certificates": given}
+	}
+	servers := map[string]any{"slipway": main}
 	if len(relayRoutes) > 0 {
 		// Caddy answers the challenges it started itself before any route
 		// runs; these pass on the rest. A challenge passed on to us that we
@@ -126,8 +166,19 @@ func Config(routes []Route, opts Options) ([]byte, error) {
 	if len(relayed) > 0 {
 		policies = append(policies, map[string]any{"subjects": relayed, "issuers": issuers(opts.ACMEEmail, true)})
 	}
+	tls := map[string]any{}
 	if len(policies) > 0 {
-		apps["tls"] = map[string]any{"automation": map[string]any{"policies": policies}}
+		tls["automation"] = map[string]any{"policies": policies}
+	}
+	if len(given) > 0 {
+		var pems []any
+		for _, c := range opts.Certificates {
+			pems = append(pems, map[string]any{"certificate": c.CertPEM, "key": c.KeyPEM, "tags": []string{"slipway"}})
+		}
+		tls["certificates"] = map[string]any{"load_pem": pems}
+	}
+	if len(tls) > 0 {
+		apps["tls"] = tls
 	}
 
 	cfg := map[string]any{

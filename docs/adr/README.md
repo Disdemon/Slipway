@@ -49,6 +49,7 @@ later record supersedes an earlier one instead.
 | [041](0041-uptime.md) | Uptime checks from outside, probes and status pages | Accepted |
 | [042](0042-restore-drills-and-pitr.md) | Restore drills and Postgres point-in-time recovery | Accepted |
 | [043](0043-project-timeline.md) | The project timeline and chart markers | Accepted |
+| [044](0044-cloud-servers-dns-and-wildcards.md) | Cloud servers, DNS records and wildcard certificates | Accepted |
 
 ## Template
 
