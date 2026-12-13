@@ -35,7 +35,8 @@ type MemberStore interface {
 // NewMember is what an Admin gives to add a member.
 type NewMember struct {
 	Email string `json:"email"`
-	// Password is temporary: the member changes it at first sign-in.
+	// Password is temporary: the member changes it at first sign-in. With
+	// none, the member signs in only with single sign-on.
 	Password    string   `json:"password"`
 	Role        string   `json:"role"`
 	AllProjects bool     `json:"all_projects"`
@@ -43,12 +44,16 @@ type NewMember struct {
 }
 
 // Gate returns why a signed-in member can do nothing yet but change their
-// password or set up two-factor sign-in, or nil.
+// password or set up two-factor sign-in, or nil. A session begun with
+// single sign-on or a passkey needs neither: the temporary password plays
+// no part in it, and it meets the rule requiring two-factor sign-in. So
+// does an API token of a member linked at a provider.
 func (s *Service) Gate(u state.User) error {
 	switch {
-	case u.MustChangePassword:
+	case u.StrongSignIn():
+	case u.MustChangePassword && u.HasPassword:
 		return ErrMustChangePassword
-	case !u.TOTP && s.RequireTOTP():
+	case !u.TOTP && u.Passkeys == 0 && s.RequireTOTP() && !(u.SignInMethod == state.SignInToken && len(u.SSO) > 0):
 		return ErrTOTPSetupRequired
 	}
 	return nil
@@ -67,21 +72,35 @@ func (s *Service) TeamSettings(ctx context.Context) (state.TeamSettings, error) 
 }
 
 // SetTeamSettings changes the rules for every member. An Admin who turns
-// on required two-factor sign-in must have it on already, so they cannot
-// lock themselves out.
+// on a rule must meet it already, so they cannot lock themselves out:
+// two-factor sign-in needs an authenticator app or a passkey, and single
+// sign-on needs a provider set up and, but for the owner, whose password
+// keeps working, an account linked there or a passkey.
 func (s *Service) SetTeamSettings(ctx context.Context, actor state.User, t state.TeamSettings) (state.TeamSettings, error) {
 	if state.RoleRank(actor.Role) < state.RoleRank(state.RoleAdmin) {
 		return state.TeamSettings{}, ErrForbidden
 	}
-	if t.RequireTOTP && !actor.TOTP {
-		return state.TeamSettings{}, fmt.Errorf("%w: turn on two-factor sign-in for yourself first", state.ErrInvalid)
+	if t.RequireTOTP && !actor.TOTP && actor.Passkeys == 0 && !actor.StrongSignIn() {
+		return state.TeamSettings{}, fmt.Errorf("%w: turn on two-factor sign-in or add a passkey for yourself first", state.ErrInvalid)
+	}
+	if t.RequireSSO && !s.RequireSSO() {
+		ps, err := s.store.SSOProviders(ctx)
+		if err != nil {
+			return state.TeamSettings{}, err
+		}
+		switch {
+		case len(ps) == 0:
+			return state.TeamSettings{}, fmt.Errorf("%w: set up a single sign-on provider first", state.ErrInvalid)
+		case actor.Role != state.RoleOwner && len(actor.SSO) == 0 && actor.Passkeys == 0:
+			return state.TeamSettings{}, fmt.Errorf("%w: sign in with single sign-on or add a passkey yourself first, or your password would stop working", state.ErrInvalid)
+		}
 	}
 	t, err := s.store.SetTeamSettings(ctx, t, s.now())
 	if err != nil {
 		return state.TeamSettings{}, err
 	}
 	s.mu.Lock()
-	s.requireTOTP = t.RequireTOTP
+	s.requireTOTP, s.requireSSO = t.RequireTOTP, t.RequireSSO
 	s.mu.Unlock()
 	return t, nil
 }
@@ -134,12 +153,20 @@ func (s *Service) AddMember(ctx context.Context, actor state.User, m NewMember) 
 	if _, err := state.NormalizeEmail(m.Email); err != nil {
 		return state.User{}, err
 	}
-	hash, err := s.hash(m.Password)
-	if err != nil {
-		return state.User{}, fmt.Errorf("%w: %w", state.ErrInvalid, err)
+	hash := ""
+	if m.Password != "" {
+		h, err := s.hash(m.Password)
+		if err != nil {
+			return state.User{}, fmt.Errorf("%w: %w", state.ErrInvalid, err)
+		}
+		hash = h
+	} else if ps, err := s.store.SSOProviders(ctx); err != nil {
+		return state.User{}, err
+	} else if len(ps) == 0 {
+		return state.User{}, fmt.Errorf("%w: give a temporary password, or set up single sign-on to add members without one", state.ErrInvalid)
 	}
 	u, err := s.store.CreateUser(ctx, state.User{Email: m.Email, PasswordHash: hash, Role: m.Role, CreatedAt: s.now(),
-		MustChangePassword: true, AllProjects: m.AllProjects, Projects: m.Projects}, false)
+		MustChangePassword: hash != "", AllProjects: m.AllProjects, Projects: m.Projects}, false)
 	if err != nil {
 		return state.User{}, err
 	}
@@ -171,10 +198,14 @@ func (s *Service) ResetMemberPassword(ctx context.Context, actor state.User, id,
 	return s.store.SetMemberPassword(ctx, id, hash, true, nil)
 }
 
-// ResetMemberTOTP turns off a member's two-factor sign-in, for one who lost
-// their authenticator and recovery codes.
+// ResetMemberTOTP turns off a member's two-factor sign-in and removes
+// their passkeys, for one who lost their authenticator, recovery codes or
+// passkeys.
 func (s *Service) ResetMemberTOTP(ctx context.Context, actor state.User, id string) error {
 	if _, err := s.target(ctx, actor, id); err != nil {
+		return err
+	}
+	if err := s.store.DeletePasskeys(ctx, id); err != nil {
 		return err
 	}
 	return s.store.DisableTOTP(ctx, id)
@@ -192,6 +223,9 @@ func (s *Service) RemoveMember(ctx context.Context, actor state.User, id string)
 // ends their other sessions and revokes their tokens; the session with the
 // cookie given stays.
 func (s *Service) ChangePassword(ctx context.Context, u state.User, current, password, cookie string, c Client) (state.User, error) {
+	if !u.HasPassword {
+		return state.User{}, fmt.Errorf("%w: you sign in with single sign-on or a passkey; an Admin can give you a password", state.ErrInvalid)
+	}
 	keys := limitKeys(u.Email, c)
 	if s.limited(keys...) {
 		return state.User{}, ErrRateLimited

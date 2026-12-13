@@ -23,8 +23,10 @@ func TestEveryWriteIsAudited(t *testing.T) {
 	routes := regexp.MustCompile(`mux\.HandleFunc\("((?:GET|POST|PUT|DELETE|PATCH) /api/[^"]*)"`).FindAllStringSubmatch(string(src), -1)
 	seen := map[string]bool{}
 	// Probes report results every 15 seconds with their own token: that is
-	// not a change anyone makes.
-	notAudited := map[string]bool{"POST /api/v1/uptime/probe": true}
+	// not a change anyone makes. Beginning a passkey step only hands out a
+	// challenge; finishing it is audited.
+	notAudited := map[string]bool{"POST /api/v1/uptime/probe": true, "POST /api/v1/auth/passkey/begin": true,
+		"POST /api/v1/passkeys/begin": true}
 	for _, m := range routes {
 		seen[m[1]] = true
 		if !strings.HasPrefix(m[1], "GET ") && !notAudited[m[1]] {

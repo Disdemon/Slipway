@@ -44,6 +44,7 @@ type fakeAuth struct {
 	tokens map[string]state.APIToken
 	spec   auth.TokenSpec
 	calls  []string
+	ssoFake
 }
 
 func newFakeAuth() *fakeAuth { return &fakeAuth{cookies: map[string]bool{testCookie: true}} }
@@ -141,11 +142,11 @@ func (f *fakeAuth) Gate(u state.User) error {
 func (f *fakeAuth) RequireTOTP() bool { return f.requireTOTP }
 
 func (f *fakeAuth) TeamSettings(context.Context) (state.TeamSettings, error) {
-	return state.TeamSettings{RequireTOTP: f.requireTOTP}, nil
+	return state.TeamSettings{RequireTOTP: f.requireTOTP, RequireSSO: f.requireSSO}, nil
 }
 
 func (f *fakeAuth) SetTeamSettings(_ context.Context, _ state.User, t state.TeamSettings) (state.TeamSettings, error) {
-	f.requireTOTP = t.RequireTOTP
+	f.requireTOTP, f.requireSSO = t.RequireTOTP, t.RequireSSO
 	return t, nil
 }
 

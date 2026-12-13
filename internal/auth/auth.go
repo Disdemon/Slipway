@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"strings"
 	"sync"
 	"time"
@@ -55,6 +56,18 @@ type Store interface {
 	TokenUser(ctx context.Context, hash []byte, now time.Time) (state.User, state.APIToken, error)
 	ListAPITokens(ctx context.Context, userID string) ([]state.APIToken, error)
 	DeleteAPIToken(ctx context.Context, userID, id string) error
+	SSOProviders(ctx context.Context) ([]state.SSOProvider, error)
+	SSOProvider(ctx context.Context, id string) (state.SSOProvider, error)
+	SaveSSOProvider(ctx context.Context, p state.SSOProvider) error
+	DeleteSSOProvider(ctx context.Context, id string) error
+	UserByIdentity(ctx context.Context, provider, subject, email string, now time.Time) (state.User, error)
+	LinkIdentity(ctx context.Context, id state.Identity) error
+	AddPasskey(ctx context.Context, p state.Passkey) (state.Passkey, error)
+	ListPasskeys(ctx context.Context, userID string) ([]state.Passkey, error)
+	Passkey(ctx context.Context, id []byte) (state.Passkey, error)
+	UsePasskey(ctx context.Context, id, credential []byte, now time.Time) error
+	DeletePasskey(ctx context.Context, userID string, id []byte) error
+	DeletePasskeys(ctx context.Context, userID string) error
 	MemberStore
 }
 
@@ -85,10 +98,20 @@ type Service struct {
 
 	mu          sync.Mutex
 	setupCode   string // empty once an account exists
-	requireTOTP bool   // the team's rule, kept here so requests need no query
+	requireTOTP bool   // the team's rules, kept here so requests need no query
+	requireSSO  bool
 	failures    map[string][]time.Time
 	// OnSetupDone, if set, runs once the first account exists.
 	OnSetupDone func()
+
+	// HTTP makes requests to single sign-on providers; nil uses a client
+	// with a timeout. GoogleIssuer, GitHubURL and GitHubAPI point at
+	// stand-ins for Google and GitHub in tests.
+	HTTP                               *http.Client
+	GoogleIssuer, GitHubURL, GitHubAPI string
+
+	sso ssoState
+	pk  passkeyState
 
 	// hashing bounds how many argon2id hashes run at once (64 MiB each).
 	hashing chan struct{}
@@ -119,7 +142,7 @@ func New(ctx context.Context, store Store, log *slog.Logger) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	s.requireTOTP = team.RequireTOTP
+	s.requireTOTP, s.requireSSO = team.RequireTOTP, team.RequireSSO
 	n, err := store.CountUsers(ctx)
 	if err != nil {
 		return nil, err
@@ -217,7 +240,9 @@ func (s *Service) check(ctx context.Context, email, password string, c Client) (
 	}
 	u, err := s.store.UserByEmail(ctx, email)
 	switch {
-	case errors.Is(err, state.ErrNotFound):
+	case errors.Is(err, state.ErrNotFound), err == nil && u.PasswordHash == "":
+		// No such member, or one who signs in only with single sign-on or
+		// a passkey: as slow as a wrong password either way.
 		s.verify(s.dummy, password)
 		s.fail(keys...)
 		return state.User{}, ErrInvalidCredentials
@@ -232,18 +257,36 @@ func (s *Service) check(ctx context.Context, email, password string, c Client) (
 	return u, nil
 }
 
-func (s *Service) startSession(ctx context.Context, u state.User, c Client) (NewSession, error) {
+// startSession starts a session for u that signed in by method.
+func (s *Service) startSession(ctx context.Context, u state.User, c Client, method string) (NewSession, error) {
 	cookie, err := newSecret()
 	if err != nil {
 		return NewSession{}, err
 	}
 	now := s.now()
 	sess := state.Session{ID: digest(cookie), UserID: u.ID, CreatedAt: now, LastSeenAt: now,
-		ExpiresAt: now.Add(SessionLifetime), UserAgent: truncate(c.UserAgent, 300), Address: truncate(c.Address, 100)}
+		ExpiresAt: now.Add(SessionLifetime), UserAgent: truncate(c.UserAgent, 300), Address: truncate(c.Address, 100), Method: method}
 	if err := s.store.CreateSession(ctx, sess); err != nil {
 		return NewSession{}, err
 	}
+	u.SignInMethod, u.SignedInAt = method, &now
 	return NewSession{User: u, Cookie: cookie, ExpiresAt: sess.ExpiresAt}, nil
+}
+
+// RequireSSO reports whether the team requires single sign-on.
+func (s *Service) RequireSSO() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.requireSSO
+}
+
+// passwordAllowed checks u may sign in with a password: everyone may but
+// when the team requires single sign-on, when only the owner may.
+func (s *Service) passwordAllowed(u state.User) error {
+	if s.RequireSSO() && u.Role != state.RoleOwner {
+		return ErrSSORequired
+	}
+	return nil
 }
 
 // Login checks an email and password, and the code from an authenticator
@@ -254,11 +297,14 @@ func (s *Service) Login(ctx context.Context, email, password, code string, c Cli
 	if err != nil {
 		return NewSession{}, err
 	}
+	if err := s.passwordAllowed(u); err != nil {
+		return NewSession{}, err
+	}
 	if err := s.secondFactor(ctx, u, code, limitKeys(email, c)); err != nil {
 		return NewSession{}, err
 	}
 	s.log.Info("signed in", "email", u.Email, "address", c.Address)
-	return s.startSession(ctx, u, c)
+	return s.startSession(ctx, u, c, state.SignInPassword)
 }
 
 // Setup makes the first account, given the setup code from slipd's log, and
@@ -282,7 +328,7 @@ func (s *Service) Setup(ctx context.Context, code, email, password string, c Cli
 	if err != nil {
 		return NewSession{}, err
 	}
-	return s.startSession(ctx, u, c)
+	return s.startSession(ctx, u, c, state.SignInPassword)
 }
 
 // CreateUser makes an account. With onlyFirst it fails unless there is none.
@@ -400,6 +446,9 @@ func (s *Service) CreateToken(ctx context.Context, u state.User, spec TokenSpec)
 func (s *Service) TokenForPassword(ctx context.Context, email, password, code, name string, c Client) (NewToken, error) {
 	u, err := s.check(ctx, email, password, c)
 	if err != nil {
+		return NewToken{}, err
+	}
+	if err := s.passwordAllowed(u); err != nil {
 		return NewToken{}, err
 	}
 	if err := s.secondFactor(ctx, u, code, limitKeys(email, c)); err != nil {

@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/Disdemon/Slipway/internal/cloud"
@@ -207,6 +208,10 @@ type Options struct {
 	// nothing there.
 	UI  http.Handler
 	Log *slog.Logger
+	// PublicURL is the dashboard's URL: single sign-on providers send
+	// people back to it, and passkeys belong to its host. Empty takes each
+	// request's own.
+	PublicURL string
 }
 
 // NewHandler returns the HTTP handler for the slipd API and dashboard.
@@ -214,7 +219,7 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	if opts.Log == nil {
 		opts.Log = slog.New(slog.DiscardHandler)
 	}
-	s := &server{cp: cp, auth: opts.Auth, log: opts.Log}
+	s := &server{cp: cp, auth: opts.Auth, log: opts.Log, publicURL: strings.TrimSuffix(opts.PublicURL, "/")}
 	mux := http.NewServeMux()
 	// Every signed-in route; audited records the ones in auditActions.
 	// Each route names the least role that may use it (ADR-031).
@@ -230,6 +235,17 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("POST /api/v1/auth/logout", s.audited(s.logout))
 	mux.HandleFunc("POST /api/v1/auth/setup", s.audited(s.setup))
 	mux.HandleFunc("POST /api/v1/auth/tokens", s.audited(s.tokenForPassword))
+	mux.HandleFunc("GET /api/v1/auth/sso/{provider}/start", s.ssoStart)
+	mux.HandleFunc("GET /api/v1/auth/sso/{provider}/callback", s.audited(s.ssoCallback))
+	mux.HandleFunc("POST /api/v1/auth/passkey/begin", s.passkeyLoginBegin)
+	mux.HandleFunc("POST /api/v1/auth/passkey/finish", s.audited(s.passkeyLoginFinish))
+	mux.HandleFunc("GET /api/v1/passkeys", signedIn(s.listPasskeys))
+	mux.HandleFunc("POST /api/v1/passkeys/begin", signedIn(s.passkeyRegisterBegin))
+	mux.HandleFunc("POST /api/v1/passkeys", signedIn(s.addPasskey))
+	mux.HandleFunc("DELETE /api/v1/passkeys/{id}", signedIn(s.removePasskey))
+	mux.HandleFunc("GET /api/v1/sso", admin(s.ssoSettings))
+	mux.HandleFunc("PUT /api/v1/sso/{provider}", admin(s.saveSSOProvider))
+	mux.HandleFunc("DELETE /api/v1/sso/{provider}", admin(s.deleteSSOProvider))
 	mux.HandleFunc("GET /api/v1/audit", admin(s.listAudit))
 	mux.HandleFunc("GET /api/v1/audit/export", admin(s.exportAudit))
 	mux.HandleFunc("GET /api/v1/audit/verify", admin(s.verifyAudit))
@@ -432,6 +448,8 @@ type server struct {
 	auth    Authenticator
 	log     *slog.Logger
 	domains statusDomains
+	// publicURL is Options.PublicURL.
+	publicURL string
 }
 
 func handleHealth(w http.ResponseWriter, _ *http.Request) {

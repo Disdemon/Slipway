@@ -85,11 +85,14 @@ func login(c *client, args []string, stdout, stderr io.Writer) error {
 	fs.SetOutput(stderr)
 	fs.Usage = func() {
 		fmt.Fprint(stderr, `Usage: slip [--server URL] login [--email EMAIL] [--password-stdin] [--code CODE]
+       slip [--server URL] login --token-stdin
 
 Signs in to slipd and saves an API token for this computer, so the other
 commands work. With two-factor sign-in on, it asks for the code from your
-authenticator app (or a recovery code) after the password. A CI job can set
-SLIP_TOKEN to a token from slip tokens create instead.
+authenticator app (or a recovery code) after the password. If you sign in
+with single sign-on or a passkey, make an API token in the dashboard, under
+Settings, and save it with --token-stdin. A CI job can set SLIP_TOKEN to a
+token from slip tokens create instead.
 
 Flags:
 `)
@@ -98,12 +101,33 @@ Flags:
 	email := fs.String("email", "", "your account's email address; asked for if not given")
 	passwordStdin := fs.Bool("password-stdin", false, "read the password from standard input")
 	code := fs.String("code", "", "the code from your authenticator app, or a recovery code; asked for when needed")
+	tokenStdin := fs.Bool("token-stdin", false, "save an API token made in the dashboard, read from standard input")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if fs.NArg() != 0 {
 		fs.Usage()
 		return errors.New("login takes no arguments")
+	}
+	if *tokenStdin {
+		tok, err := readAPIToken("slip login --token-stdin")
+		if err != nil {
+			return err
+		}
+		c.token = tok
+		var who struct {
+			User struct {
+				Email string `json:"email"`
+			} `json:"user"`
+		}
+		if err := c.do(http.MethodGet, "/api/v1/auth/session", nil, &who); err != nil {
+			return fmt.Errorf("%s does not take that token: %w", c.base, err)
+		}
+		if err := saveConfig(config{Server: c.base, Token: tok, Email: who.User.Email}); err != nil {
+			return fmt.Errorf("could not save the token: %w", err)
+		}
+		fmt.Fprintf(stdout, "Signed in to %s as %s. The token is saved in %s.\n", c.base, who.User.Email, configPath())
+		return nil
 	}
 
 	var sess struct {

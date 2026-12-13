@@ -219,7 +219,7 @@ func run(cfg config, logger *slog.Logger) error {
 		return err
 	}
 	grpcSrv := cp.NewGRPCServer()
-	apiHandler := api.NewHandler(cp, api.Options{Auth: authn, UI: webui.Handler(githubWeb), Log: logger})
+	apiHandler := api.NewHandler(cp, api.Options{Auth: authn, UI: webui.Handler(githubWeb), Log: logger, PublicURL: cfg.publicURL})
 	// AI agents reach the same API over MCP at /mcp (ADR-040).
 	mux := http.NewServeMux()
 	mux.Handle(mcpserver.Path, mcpserver.HTTPHandler(apiHandler, logger, mcpserver.Options{Version: version.Version}))

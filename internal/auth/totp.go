@@ -168,15 +168,17 @@ func (s *Service) reauth(ctx context.Context, u state.User, password, code strin
 }
 
 // secondFactor checks the code for a user who gave the right password:
-// nothing when two-factor sign-in is off; else a code from the app, once
-// per 30 seconds, or a recovery code, once.
+// nothing when they have neither an authenticator app nor a passkey; else
+// a code from the app, once per 30 seconds, or a recovery code, once.
+// Without a code it fails with a *SecondFactorError, saying whether a
+// passkey can confirm the sign-in instead (LoginWithPasskey).
 func (s *Service) secondFactor(ctx context.Context, u state.User, code string, keys []string) error {
-	if !u.TOTP {
+	if !u.TOTP && u.Passkeys == 0 {
 		return nil
 	}
 	code = strings.TrimSpace(code)
-	if code == "" {
-		return ErrCodeRequired
+	if code == "" || !u.TOTP {
+		return &SecondFactorError{TOTP: u.TOTP, Passkey: u.Passkeys > 0, userID: u.ID}
 	}
 	if len(code) > maxCodeInput {
 		s.fail(keys...)

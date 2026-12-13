@@ -1,6 +1,7 @@
 package state
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -61,6 +62,35 @@ type User struct {
 	// LastSeenAt is the member's last use of a session or token, filled in
 	// only by ListUsers.
 	LastSeenAt *time.Time `json:"last_seen_at,omitempty"`
+	// HasPassword is false for a member who signs in only with single
+	// sign-on or a passkey.
+	HasPassword bool `json:"has_password"`
+	// Passkeys counts the member's passkeys.
+	Passkeys int `json:"passkeys"`
+	// SSO lists the providers the member's accounts are linked at.
+	SSO []string `json:"sso"`
+	// SignInMethod and SignedInAt say how and when the session a request
+	// used began: password, passkey or sso:<provider>. They are set only
+	// for a session, and "token" for an API token.
+	SignInMethod string     `json:"sign_in_method,omitempty"`
+	SignedInAt   *time.Time `json:"signed_in_at,omitempty"`
+}
+
+// Sign-in methods a session records.
+const (
+	SignInPassword = "password"
+	SignInPasskey  = "passkey"
+	SignInToken    = "token"
+	signInSSO      = "sso:"
+)
+
+// SignInSSO is the method of a session begun at a provider.
+func SignInSSO(provider string) string { return signInSSO + provider }
+
+// StrongSignIn reports whether the session signed in with a passkey or
+// single sign-on, which meet a rule requiring two-factor sign-in.
+func (u User) StrongSignIn() bool {
+	return u.SignInMethod == SignInPasskey || strings.HasPrefix(u.SignInMethod, signInSSO)
 }
 
 // CanReach reports whether the user can see a project.
@@ -83,6 +113,9 @@ type Session struct {
 	ExpiresAt  time.Time `json:"expires_at"`
 	UserAgent  string    `json:"user_agent"`
 	Address    string    `json:"address"`
+	// Method is how the session signed in: password, passkey or
+	// sso:<provider>.
+	Method string `json:"method"`
 }
 
 // APIToken is a token for the CLI or automation.
@@ -151,13 +184,15 @@ func NormalizeEmail(email string) (string, error) {
 
 const userCols = "users.id, users.email, users.role, users.created_at, users.password_hash, users.totp_secret, " +
 	"users.must_change_password, users.all_projects, " +
-	"ARRAY(SELECT p.name FROM member_projects mp JOIN projects p ON p.id = mp.project_id WHERE mp.user_id = users.id ORDER BY p.name)"
+	"ARRAY(SELECT p.name FROM member_projects mp JOIN projects p ON p.id = mp.project_id WHERE mp.user_id = users.id ORDER BY p.name), " +
+	"(SELECT count(*) FROM passkeys pk WHERE pk.user_id = users.id), " +
+	"ARRAY(SELECT ui.provider FROM user_identities ui WHERE ui.user_id = users.id GROUP BY ui.provider ORDER BY ui.provider)"
 
 // scanUser scans userCols, then any extra columns into extra.
 func (s *PostgresStore) scanUser(row pgx.Row, extra ...any) (User, error) {
 	var u User
 	err := row.Scan(append([]any{&u.ID, &u.Email, &u.Role, &u.CreatedAt, &u.PasswordHash, &u.TOTPSecret,
-		&u.MustChangePassword, &u.AllProjects, &u.Projects}, extra...)...)
+		&u.MustChangePassword, &u.AllProjects, &u.Projects, &u.Passkeys, &u.SSO}, extra...)...)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return User{}, ErrNotFound
 	}
@@ -165,6 +200,7 @@ func (s *PostgresStore) scanUser(row pgx.Row, extra ...any) (User, error) {
 		return User{}, err
 	}
 	u.TOTP = u.TOTPSecret != nil
+	u.HasPassword = u.PasswordHash != ""
 	u.TOTPSecret, err = s.keys.openBytes(settingsScope, labelTOTPSecret, u.TOTPSecret)
 	return u, err
 }
@@ -260,8 +296,8 @@ func (s *PostgresStore) CreateSession(ctx context.Context, sess Session) error {
 		return err
 	}
 	_, err := s.pool.Exec(ctx,
-		"INSERT INTO sessions (id, user_id, created_at, last_seen_at, expires_at, user_agent, address) VALUES ($1, $2, $3, $4, $5, $6, $7)",
-		sess.ID, sess.UserID, sess.CreatedAt, sess.LastSeenAt, sess.ExpiresAt, sess.UserAgent, sess.Address)
+		"INSERT INTO sessions (id, user_id, created_at, last_seen_at, expires_at, user_agent, address, method) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+		sess.ID, sess.UserID, sess.CreatedAt, sess.LastSeenAt, sess.ExpiresAt, sess.UserAgent, sess.Address, cmp.Or(sess.Method, SignInPassword))
 	return err
 }
 
@@ -269,12 +305,13 @@ func (s *PostgresStore) CreateSession(ctx context.Context, sess Session) error {
 func (s *PostgresStore) SessionUser(ctx context.Context, id []byte, now time.Time, idle time.Duration) (User, Session, error) {
 	sess := Session{ID: id}
 	u, err := s.scanUser(s.pool.QueryRow(ctx, "SELECT "+userCols+", "+
-		"s.user_id, s.created_at, s.last_seen_at, s.expires_at, s.user_agent, s.address "+
+		"s.user_id, s.created_at, s.last_seen_at, s.expires_at, s.user_agent, s.address, s.method "+
 		"FROM sessions s JOIN users ON users.id = s.user_id WHERE s.id = $1", id),
-		&sess.UserID, &sess.CreatedAt, &sess.LastSeenAt, &sess.ExpiresAt, &sess.UserAgent, &sess.Address)
+		&sess.UserID, &sess.CreatedAt, &sess.LastSeenAt, &sess.ExpiresAt, &sess.UserAgent, &sess.Address, &sess.Method)
 	if err != nil {
 		return User{}, Session{}, err
 	}
+	u.SignInMethod, u.SignedInAt = sess.Method, &sess.CreatedAt
 	if !now.Before(sess.ExpiresAt) || !now.Before(sess.LastSeenAt.Add(idle)) {
 		_, _ = s.pool.Exec(ctx, "DELETE FROM sessions WHERE id = $1", id)
 		return User{}, Session{}, ErrNotFound

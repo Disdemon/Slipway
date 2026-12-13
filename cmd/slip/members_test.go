@@ -42,8 +42,8 @@ func TestMembersCommand(t *testing.T) {
 	last := func() string { return sent[len(sent)-1] }
 
 	out, code := runCLI(t, srv, "members")
-	if code != 0 || !regexp.MustCompile(`bob@example.com\s+developer\s+shop,blog\s+off\s+temporary password`).MatchString(out) ||
-		!regexp.MustCompile(`ada@example.com\s+owner\s+all\s+on`).MatchString(out) {
+	if code != 0 || !regexp.MustCompile(`bob@example.com\s+developer\s+shop,blog\s+off\s+-\s+temporary password`).MatchString(out) ||
+		!regexp.MustCompile(`ada@example.com\s+owner\s+all\s+app\s+-`).MatchString(out) {
 		t.Fatalf("list (%d):\n%s", code, out)
 	}
 

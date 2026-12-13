@@ -3,6 +3,7 @@ import { api, can, roleTitle, type Role, type User } from '../api'
 import { useResource } from '../live'
 import { Button, Card, Confirm, CopyButton, Empty, ErrorNote, Field, Icon, Input, Modal, Pill, Time } from '../ui'
 import { Mark } from './SignIn'
+import { AddPasskey, SignInBadges } from './SignInMethods'
 import { SetupDialog } from './TwoFactor'
 
 // Teams and roles: members, their roles and project limits, temporary
@@ -61,6 +62,7 @@ export function MembersCard({ user }: { user: User }) {
                   {m.id === user.id && <span className="text-xs text-zinc-500">you</span>}
                   <Pill tone={m.role === 'owner' || m.role === 'admin' ? 'accent' : 'idle'}>{roleTitle(m.role)}</Pill>
                   {m.must_change_password && <Pill tone="warn">Temporary password</Pill>}
+                  <SignInBadges member={m} />
                 </div>
                 <div className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-zinc-500">
                   <span>{m.all_projects === false ? `Projects: ${m.projects?.join(', ')}` : 'Every project'}</span>
@@ -72,7 +74,9 @@ export function MembersCard({ user }: { user: User }) {
                 <div className="flex flex-wrap gap-1">
                   <Button size="sm" variant="ghost" onClick={() => setEditing(m)}>Edit</Button>
                   <Button size="sm" variant="ghost" onClick={() => setResetting(m)}>Reset password</Button>
-                  {m.totp && <Button size="sm" variant="ghost" onClick={() => setConfirm({ kind: 'totp', member: m })}>Reset two-factor</Button>}
+                  {(m.totp || (m.passkeys ?? 0) > 0) && (
+                    <Button size="sm" variant="ghost" onClick={() => setConfirm({ kind: 'totp', member: m })}>Reset two-factor</Button>
+                  )}
                   <Button size="sm" variant="ghost" onClick={() => setConfirm({ kind: 'remove', member: m })}>Remove</Button>
                 </div>
               )}
@@ -109,7 +113,7 @@ export function MembersCard({ user }: { user: User }) {
       )}
       {confirm?.kind === 'totp' && (
         <Confirm title={`Reset two-factor for ${confirm.member.email}?`} confirm="Reset two-factor"
-          body="For someone who lost their authenticator and recovery codes: their password alone signs them in until they set it up again."
+          body="For someone who lost their authenticator, recovery codes or passkeys: it turns off their authenticator app and removes their passkeys, so their password alone signs them in until they set them up again."
           onClose={() => setConfirm(null)}
           onConfirm={async () => { await api.resetMemberTOTP(confirm.member.id); setConfirm(null); members.reload() }} />
       )}
@@ -123,6 +127,8 @@ function TeamRule({ user }: { user: User }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const on = team.data?.require_totp ?? false
+  // Single sign-on and passkeys meet the rule as well as an app.
+  const covered = user.totp || (user.passkeys ?? 0) > 0 || user.sign_in_method?.startsWith('sso:') || user.sign_in_method === 'passkey'
   const toggle = async () => {
     setBusy(true)
     setError('')
@@ -138,14 +144,14 @@ function TeamRule({ user }: { user: User }) {
   return (
     <div className="space-y-2 border-t border-line px-5 py-4 text-sm">
       <label className="flex items-start gap-3">
-        <input type="checkbox" checked={on} disabled={busy || !team.data || (!on && !user.totp)} onChange={toggle}
+        <input type="checkbox" checked={on} disabled={busy || !team.data || (!on && !covered)} onChange={toggle}
           className="mt-0.5 size-4 accent-[var(--color-accent)]" />
         <span>
           <span className="block text-zinc-200">Require two-factor sign-in for everyone</span>
           <span className="block text-xs text-zinc-500">
-            {!on && !user.totp
-              ? 'Turn it on for yourself first, under Two-factor sign-in.'
-              : 'Members without it must set it up at their next request before they can do anything else.'}
+            {!on && !covered
+              ? 'Turn it on or add a passkey for yourself first.'
+              : 'Members with neither an authenticator app nor a passkey must set one up before they can do anything else. Signing in with single sign-on counts.'}
           </span>
         </span>
       </label>
@@ -168,6 +174,8 @@ function MemberDialog({ user, member, onClose, onSaved }: {
   const [password] = useState(temporaryPassword)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const sso = useResource(() => (member ? Promise.resolve(null) : api.sso()), [member])
+  const [ssoOnly, setSSOOnly] = useState(false)
   const offered = roles.filter((r) => r.role !== 'admin' || user.role === 'owner')
   const limited = !all && role !== 'admin'
 
@@ -181,8 +189,8 @@ function MemberDialog({ user, member, onClose, onSaved }: {
         await api.updateMember(member.id, access)
         onSaved(member.email)
       } else {
-        const m = await api.addMember({ email, password, ...access })
-        onSaved(m.email, password)
+        const m = await api.addMember({ email, password: ssoOnly ? '' : password, ...access })
+        onSaved(m.email, ssoOnly ? undefined : password)
       }
     } catch (err) {
       setError(message(err))
@@ -232,7 +240,16 @@ function MemberDialog({ user, member, onClose, onSaved }: {
             )}
           </fieldset>
         )}
-        {!member && (
+        {!member && (sso.data?.providers.length ?? 0) > 0 && (
+          <label className="flex items-start gap-3 text-sm">
+            <input type="checkbox" checked={ssoOnly} onChange={(e) => setSSOOnly(e.target.checked)} className="mt-0.5 size-4 accent-[var(--color-accent)]" />
+            <span>
+              <span className="block text-zinc-200">No password</span>
+              <span className="block text-xs text-zinc-500">They sign in with single sign-on, with an account that has this email.</span>
+            </span>
+          </label>
+        )}
+        {!member && !ssoOnly && (
           <p className="text-xs text-zinc-500">
             You get a temporary password to give them. They must choose their own when they first sign in.
           </p>
@@ -340,10 +357,13 @@ export function TwoFactorGate({ onDone, onSignOut }: { onDone: () => void; onSig
   return (
     <GateScreen title="Set up two-factor sign-in" onSignOut={onSignOut}>
       <p className="text-sm text-zinc-400">
-        This team requires a code from an authenticator app, such as 1Password, Google Authenticator or Authy, as well as
-        your password. Set it up to go on.
+        This team requires a second step after your password: a code from an authenticator app, such as 1Password, Google
+        Authenticator or Authy, or a passkey. Set one up to go on.
       </p>
-      <Button variant="primary" onClick={() => setSetup(true)}><Icon name="lock" /> Set up</Button>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="primary" onClick={() => setSetup(true)}><Icon name="lock" /> Set up an app</Button>
+        <AddPasskey onAdded={onDone} onSignOut={onSignOut} />
+      </div>
       {/* Go on only once the recovery codes have been seen. */}
       {setup && <SetupDialog onClose={() => (enabled ? onDone() : setSetup(false))} onEnabled={() => setEnabled(true)} />}
     </GateScreen>

@@ -76,6 +76,7 @@ Commands:
   status-pages                         List the public status pages
   incidents [open|update]              Incidents on status pages (slip incidents help)
   members [add|set|password|rm] ...    Your team: roles, projects and two-factor (slip members help)
+  sso [set|rm|require] ...             Single sign-on with Google, GitHub or OpenID Connect (slip sso help)
   upgrade [latest|VERSION|servers]     Upgrade Slipway, with a rollback if it goes wrong (slip upgrade help)
   diagnose [--project P] <name>        Ask the AI why a deploy or build failed
   ai [set|rm]                          Show or set the AI provider and its key
@@ -182,6 +183,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = cloudCommand(c, args[1:], stdout, stderr)
 	case args[0] == "dns":
 		err = dnsCommand(c, args[1:], stdout, stderr)
+	case args[0] == "sso":
+		err = ssoCommand(c, args[1:], stdout, stderr)
 	case args[0] == "certs":
 		err = certsCommand(c, args[1:], stdout)
 	case args[0] == "nodes" && len(args) == 3 && args[1] == "prune":
@@ -499,6 +502,12 @@ func (c *client) doAnon(method, path string, in, out any, any401 bool) error {
 // two-factor sign-in on, but no code.
 var errCodeRequired = errors.New("this account has two-factor sign-in on: give the code from your authenticator app with --code")
 
+// errNoPassword is for an account slip cannot sign in to with a password
+// and a code.
+func errNoPassword(why string) error {
+	return fmt.Errorf("%s. Make an API token in the dashboard, under Settings, then run: slip login --token-stdin", why)
+}
+
 // apiError turns an error response into an error.
 func (c *client) apiError(resp *http.Response) error {
 	if resp.StatusCode == http.StatusUnauthorized && !c.anon {
@@ -508,12 +517,19 @@ func (c *client) apiError(resp *http.Response) error {
 		return fmt.Errorf("the token for %s is not valid any more; run: slip login", c.base)
 	}
 	var apiErr struct {
-		Error        string `json:"error"`
-		TOTPRequired bool   `json:"totp_required"`
+		Error           string `json:"error"`
+		TOTPRequired    bool   `json:"totp_required"`
+		PasskeyRequired bool   `json:"passkey_required"`
+		SSORequired     bool   `json:"sso_required"`
 	}
 	if json.NewDecoder(resp.Body).Decode(&apiErr) == nil && apiErr.Error != "" {
-		if apiErr.TOTPRequired {
+		switch {
+		case apiErr.TOTPRequired:
 			return errCodeRequired
+		case apiErr.PasskeyRequired:
+			return errNoPassword("This account confirms sign-ins with a passkey, which slip cannot use")
+		case apiErr.SSORequired:
+			return errNoPassword("This team signs in with single sign-on or a passkey, not a password")
 		}
 		return errors.New(apiErr.Error)
 	}

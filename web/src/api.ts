@@ -15,6 +15,16 @@ export type User = {
   all_projects?: boolean
   projects?: string[]
   last_seen_at?: string | null
+  // has_password is false for a member who signs in only with single
+  // sign-on or a passkey.
+  has_password?: boolean
+  passkeys?: number
+  // sso lists the providers the member's accounts are linked at.
+  sso?: string[]
+  // sign_in_method says how this session signed in: password, passkey or
+  // sso:<provider>.
+  sign_in_method?: string
+  signed_in_at?: string
 }
 
 const rank: Record<Role, number> = { viewer: 1, developer: 2, admin: 3, owner: 4 }
@@ -25,8 +35,34 @@ export const can = (u: Pick<User, 'role'>, role: Role) => (rank[u.role] ?? 0) >=
 export const roleTitle = (r: Role) => r[0].toUpperCase() + r.slice(1)
 
 // TeamSettings are the rules for every member.
-export type TeamSettings = { require_totp: boolean; updated_at?: string }
+export type TeamSettings = { require_totp: boolean; require_sso?: boolean; updated_at?: string }
+// password is empty for a member who signs in only with single sign-on.
 export type NewMember = { email: string; password: string; role: Role; all_projects: boolean; projects: string[] }
+
+// Single sign-on and passkeys (ADR-045).
+export type SSOButton = { id: string; name: string }
+export type SignInOptions = { sso: SSOButton[]; passkeys: boolean; dashboard_url?: string }
+export type SSOProviderID = 'google' | 'github' | 'oidc'
+export type SSOProvider = {
+  id: SSOProviderID
+  name: string
+  client_id: string
+  issuer?: string
+  trust_email?: boolean
+  join_domains: string[]
+  join_orgs: string[]
+  join_role: 'developer' | 'viewer'
+  join_projects: string[]
+  has_secret: boolean
+  callback_url: string
+  updated_at: string
+}
+export type SSOSettings = { providers: SSOProvider[]; callback_base: string; require_sso: boolean }
+export type SSOProviderInput = Omit<SSOProvider, 'id' | 'has_secret' | 'callback_url' | 'updated_at'> & { client_secret: string }
+// PasskeyChallenge's options go to navigator.credentials (see webauthn.ts).
+export type PasskeyChallenge = { challenge: string; options: { publicKey: Record<string, unknown> } }
+export type PasskeyAnswer = { challenge: string; credential: unknown }
+export type Passkey = { id: string; name: string; created_at: string; last_used_at?: string | null }
 
 // TOTPSetup is a secret to add to an authenticator app (ADR-022); qr is an
 // SVG of its otpauth:// link.
@@ -259,6 +295,8 @@ export class APIError extends Error {
     // totpRequired marks a sign-in with the right password that needs the
     // code from an authenticator app too.
     readonly totpRequired = false,
+    // body is the whole answer, for the fields some errors carry.
+    readonly body: Record<string, unknown> = {},
   ) {
     super(message)
   }
@@ -280,7 +318,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
     // A 403 with a gate means a password change or two-factor setup must
     // come first; looking at the session again shows that screen.
     if ((res.status === 401 && !path.startsWith('/api/v1/auth/')) || (res.status === 403 && data.gate)) onUnauthorized()
-    throw new APIError(data.error ?? `slipd answered ${res.status}`, res.status, data.totp_required === true)
+    throw new APIError(data.error ?? `slipd answered ${res.status}`, res.status, data.totp_required === true, data)
   }
   return data as T
 }
@@ -868,12 +906,21 @@ export type CronInput = {
 }
 
 export const api = {
-  session: async (): Promise<{ user?: User; setup_needed: boolean; totp_setup_required?: boolean }> => {
+  session: async (): Promise<{ user?: User; setup_needed: boolean; totp_setup_required?: boolean; sign_in?: SignInOptions }> => {
     const res = await fetch('/api/v1/auth/session', { credentials: 'same-origin' })
     return res.json()
   },
-  login: (email: string, password: string, code?: string) =>
-    call<{ user: User }>('POST', '/api/v1/auth/login', { email, password, ...(code ? { code } : {}) }),
+  login: (email: string, password: string, code?: string, passkey?: PasskeyAnswer) =>
+    call<{ user: User }>('POST', '/api/v1/auth/login', { email, password, ...(code ? { code } : {}), ...(passkey ? { passkey } : {}) }),
+  passkeyLoginBegin: () => call<PasskeyChallenge>('POST', '/api/v1/auth/passkey/begin'),
+  passkeyLoginFinish: (a: PasskeyAnswer) => call<{ user: User }>('POST', '/api/v1/auth/passkey/finish', a),
+  passkeys: () => call<{ passkeys: Passkey[]; available: boolean; dashboard_url: string }>('GET', '/api/v1/passkeys'),
+  passkeyRegisterBegin: () => call<PasskeyChallenge>('POST', '/api/v1/passkeys/begin'),
+  addPasskey: (a: PasskeyAnswer, name: string) => call<Passkey>('POST', '/api/v1/passkeys', { ...a, name }),
+  removePasskey: (id: string) => call<void>('DELETE', `/api/v1/passkeys/${encodeURIComponent(id)}`),
+  sso: () => call<SSOSettings>('GET', '/api/v1/sso'),
+  saveSSOProvider: (id: SSOProviderID, p: SSOProviderInput) => call<SSOProvider>('PUT', `/api/v1/sso/${id}`, p),
+  deleteSSOProvider: (id: SSOProviderID) => call<void>('DELETE', `/api/v1/sso/${id}`),
   totpStatus: () => call<{ enabled: boolean; recovery_codes: number }>('GET', '/api/v1/auth/totp'),
   totpSetup: () => call<TOTPSetup>('POST', '/api/v1/auth/totp/setup'),
   totpEnable: (secret: string, code: string) =>
@@ -895,7 +942,7 @@ export const api = {
   resetMemberTOTP: (id: string) => call<void>('DELETE', `/api/v1/members/${encodeURIComponent(id)}/totp`),
   removeMember: (id: string) => call<void>('DELETE', `/api/v1/members/${encodeURIComponent(id)}`),
   team: () => call<TeamSettings>('GET', '/api/v1/team'),
-  setTeam: (t: { require_totp: boolean }) => call<TeamSettings>('PUT', '/api/v1/team', t),
+  setTeam: (t: { require_totp?: boolean; require_sso?: boolean }) => call<TeamSettings>('PUT', '/api/v1/team', t),
 
   nodes: () => call<{ nodes: Node[] }>('GET', '/api/v1/nodes').then((r) => r.nodes),
   pruneNode: (id: string) => call<Cleanup>('POST', `/api/v1/nodes/${encodeURIComponent(id)}/prune`),

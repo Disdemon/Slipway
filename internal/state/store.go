@@ -216,7 +216,27 @@ type Store interface {
 	// DeleteUser removes a member; the owner cannot be removed.
 	DeleteUser(ctx context.Context, id string) error
 	TeamSettings(ctx context.Context) (TeamSettings, error)
+	// SetTeamSettings saves the rules for every member. Turning on
+	// RequireSSO ends the password sessions of everyone but the owner.
 	SetTeamSettings(ctx context.Context, t TeamSettings, now time.Time) (TeamSettings, error)
+	SSOProviders(ctx context.Context) ([]SSOProvider, error)
+	SSOProvider(ctx context.Context, id string) (SSOProvider, error)
+	SaveSSOProvider(ctx context.Context, p SSOProvider) error
+	DeleteSSOProvider(ctx context.Context, id string) error
+	// UserByIdentity finds the member an account at a provider is linked
+	// to, recording its email and the time, or ErrNotFound.
+	UserByIdentity(ctx context.Context, provider, subject, email string, now time.Time) (User, error)
+	// LinkIdentity links an account at a provider to a member; ErrConflict
+	// when it is linked already.
+	LinkIdentity(ctx context.Context, id Identity) error
+	ListIdentities(ctx context.Context, userID string) ([]Identity, error)
+	UnlinkIdentities(ctx context.Context, userID, provider string) error
+	AddPasskey(ctx context.Context, p Passkey) (Passkey, error)
+	ListPasskeys(ctx context.Context, userID string) ([]Passkey, error)
+	Passkey(ctx context.Context, id []byte) (Passkey, error)
+	UsePasskey(ctx context.Context, id, credential []byte, now time.Time) error
+	DeletePasskey(ctx context.Context, userID string, id []byte) error
+	DeletePasskeys(ctx context.Context, userID string) error
 	// SetPassword replaces an account's password hash and ends its sessions
 	// and API tokens.
 	SetPassword(ctx context.Context, email, hash string) (User, error)

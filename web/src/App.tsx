@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { api, can, setUnauthorizedHandler, type User } from './api'
+import { api, can, setUnauthorizedHandler, type SignInOptions, type User } from './api'
 import { useCluster, worst } from './cluster'
 import { LiveProvider, useLive, useResource } from './live'
 import { Palette } from './Palette'
@@ -21,7 +21,7 @@ import { ErrorNote, Icon, StatusDot, type IconName } from './ui'
 type Session =
   | { kind: 'loading' }
   | { kind: 'error'; message: string }
-  | { kind: 'signedOut'; setup: boolean }
+  | { kind: 'signedOut'; setup: boolean; options?: SignInOptions }
   | { kind: 'signedIn'; user: User; totpSetup?: boolean }
 
 export function App() {
@@ -29,7 +29,9 @@ export function App() {
   const check = useCallback(() => {
     api
       .session()
-      .then((s) => setSession(s.user ? { kind: 'signedIn', user: s.user, totpSetup: s.totp_setup_required } : { kind: 'signedOut', setup: s.setup_needed }))
+      .then((s) => setSession(s.user
+        ? { kind: 'signedIn', user: s.user, totpSetup: s.totp_setup_required }
+        : { kind: 'signedOut', setup: s.setup_needed, options: s.sign_in }))
       .catch((e: unknown) => setSession({ kind: 'error', message: e instanceof Error ? e.message : String(e) }))
   }, [])
   useEffect(() => {
@@ -49,13 +51,13 @@ export function App() {
     case 'signedOut': {
       // Signing in may lead to a password change or two-factor setup first.
       const signedIn = () => check()
-      return session.setup ? <Setup onSignedIn={signedIn} /> : <Login onSignedIn={signedIn} />
+      return session.setup ? <Setup onSignedIn={signedIn} /> : <Login onSignedIn={signedIn} options={session.options} />
     }
     case 'signedIn': {
       const signOut = async () => {
         await api.logout().catch(() => {})
         navigate('/')
-        setSession({ kind: 'signedOut', setup: false })
+        check()
       }
       if (session.user.must_change_password) return <PasswordGate user={session.user} onDone={check} onSignOut={signOut} />
       if (session.totpSetup) return <TwoFactorGate onDone={check} onSignOut={signOut} />
@@ -85,7 +87,7 @@ function Shell({ user, onUser, onSignOut }: { user: User; onUser: (u: User) => v
       page = <Servers />
       break
     case 'settings':
-      page = <Settings user={user} onUser={onUser} />
+      page = <Settings user={user} onUser={onUser} onSignOut={onSignOut} />
       break
     case 'audit':
       page = can(user, 'admin') ? <AuditPage /> : <div className="p-10 text-zinc-400">Only Admins can read the audit log.</div>
