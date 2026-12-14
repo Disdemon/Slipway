@@ -43,6 +43,9 @@ type GitSource struct {
 	// service has. See docs/adr/0052-wait-for-ci.md.
 	WaitForCI        *bool `json:"wait_for_ci,omitempty"`
 	CITimeoutSeconds int   `json:"ci_timeout_seconds,omitempty"`
+	// CIMinWaitSeconds is how long after a push passing checks are first
+	// believed, two minutes if zero.
+	CIMinWaitSeconds int `json:"ci_min_wait_seconds,omitempty"`
 }
 
 // SameBuild reports whether two sources build the same thing: they may watch
@@ -80,7 +83,7 @@ func (g GitSource) Normalized() (GitSource, error) {
 		// The upload is the build context: it has no branch, and no
 		// directory to build in.
 		g.Repository, g.Branch, g.Context, g.Watch = UploadRepository, "", "", nil
-		g.WaitForCI, g.CITimeoutSeconds = nil, 0
+		g.WaitForCI, g.CITimeoutSeconds, g.CIMinWaitSeconds = nil, 0, 0
 		return g.normalizedBuild()
 	}
 	u, err := url.Parse(repo)

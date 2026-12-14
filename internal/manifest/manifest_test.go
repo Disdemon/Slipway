@@ -291,6 +291,7 @@ func TestWaitForCIInTheFile(t *testing.T) {
 git = { repository = "https://github.com/acme/web" }
 wait_for_ci = true
 ci_timeout = "30m"
+ci_min_wait = "5m"
 
 [services.api]
 build = "."
@@ -300,7 +301,7 @@ build = "."
 	}
 	plans, _ := Translate(f, compose.Source{Repository: "https://github.com/acme/web.git", Branch: "main"}, nil)
 	api, web := plans[0], plans[1]
-	if !web.Git.Waits() || web.Git.CITimeout() != 30*time.Minute {
+	if !web.Git.Waits() || web.Git.CITimeout() != 30*time.Minute || web.Git.CIMinWait() != 5*time.Minute {
 		t.Fatalf("web: %+v", web.Git)
 	}
 	// Saying nothing leaves the gate as it is set elsewhere.
@@ -308,7 +309,7 @@ build = "."
 		t.Fatalf("api: %+v", api.Git)
 	}
 	out := string(Export("shop", "", []state.Service{{Name: "web", Spec: web.Spec, Git: web.Git}}))
-	for _, line := range []string{"wait_for_ci = true", `ci_timeout = "30m"`} {
+	for _, line := range []string{"wait_for_ci = true", `ci_timeout = "30m"`, `ci_min_wait = "5m"`} {
 		if !strings.Contains(out, line) {
 			t.Errorf("export lacks %s:\n%s", line, out)
 		}
@@ -321,6 +322,7 @@ build = "."
 		"[services.a]\nbuild = \".\"\nci_timeout = \"5s\"",
 		"[services.a]\nbuild = \".\"\nci_timeout = \"48h\"",
 		"[services.a]\nbuild = \".\"\nci_timeout = \"soon\"",
+		"[services.a]\nbuild = \".\"\nci_min_wait = \"1s\"",
 	} {
 		if _, err := Load([]byte(bad)); err == nil {
 			t.Errorf("accepted:\n%s", bad)

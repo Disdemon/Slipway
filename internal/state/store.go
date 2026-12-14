@@ -336,7 +336,7 @@ type Store interface {
 	SetWatch(ctx context.Context, project, env, name string, watch []string, now time.Time) (Service, error)
 	// SetCIGate turns waiting for CI on or off for a service built from git,
 	// building nothing. A timeout of zero keeps the one it has.
-	SetCIGate(ctx context.Context, project, env, name string, wait bool, timeout time.Duration, now time.Time) (Service, error)
+	SetCIGate(ctx context.Context, project, env, name string, wait bool, timeout, minWait time.Duration, now time.Time) (Service, error)
 	// WaitingBuilds returns the builds held until CI passes, oldest first.
 	WaitingBuilds(ctx context.Context) ([]WaitingBuild, error)
 	// SetCIState records what was last learned about a waiting build.

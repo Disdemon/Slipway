@@ -25,6 +25,23 @@ const (
 	MaxCITimeout     = 24 * time.Hour
 )
 
+// How long after a push checks are given to report before passing ones are
+// believed, unless the service says otherwise, and the bounds of what it may
+// say. A check from outside the git host can be minutes late to appear.
+const (
+	DefaultCIMinWait = 2 * time.Minute
+	MinCIMinWait     = 30 * time.Second
+	MaxCIMinWait     = time.Hour
+)
+
+// CIMinWait is the least a build of the source waits for CI.
+func (g GitSource) CIMinWait() time.Duration {
+	if g.CIMinWaitSeconds == 0 {
+		return DefaultCIMinWait
+	}
+	return time.Duration(g.CIMinWaitSeconds) * time.Second
+}
+
 // Waits reports whether pushed commits of the source wait for CI.
 func (g GitSource) Waits() bool { return g.WaitForCI != nil && *g.WaitForCI }
 
@@ -48,6 +65,9 @@ func (g GitSource) KeepCIGate(old *GitSource) GitSource {
 	if g.CITimeoutSeconds == 0 && g.Waits() {
 		g.CITimeoutSeconds = old.CITimeoutSeconds
 	}
+	if g.CIMinWaitSeconds == 0 && g.Waits() {
+		g.CIMinWaitSeconds = old.CIMinWaitSeconds
+	}
 	return g
 }
 
@@ -55,7 +75,7 @@ func (g GitSource) KeepCIGate(old *GitSource) GitSource {
 // when it is not the default.
 func (g GitSource) normalizedCI() (GitSource, error) {
 	if !g.Waits() {
-		g.WaitForCI, g.CITimeoutSeconds = nil, 0
+		g.WaitForCI, g.CITimeoutSeconds, g.CIMinWaitSeconds = nil, 0, 0
 		return g, nil
 	}
 	if g.CITimeoutSeconds != 0 {
@@ -66,11 +86,19 @@ func (g GitSource) normalizedCI() (GitSource, error) {
 	if g.CITimeout() == DefaultCITimeout {
 		g.CITimeoutSeconds = 0
 	}
+	if g.CIMinWaitSeconds != 0 {
+		if t := g.CIMinWait(); t < MinCIMinWait || t > MaxCIMinWait {
+			return g, fmt.Errorf("the minimum wait for CI, %s, must be between 30s and 1h", t)
+		}
+	}
+	if g.CIMinWait() == DefaultCIMinWait {
+		g.CIMinWaitSeconds = 0
+	}
 	return g, nil
 }
 
 func sameCIGate(a, b GitSource) bool {
-	return a.Waits() == b.Waits() && (!a.Waits() || a.CITimeout() == b.CITimeout())
+	return a.Waits() == b.Waits() && (!a.Waits() || a.CITimeout() == b.CITimeout() && a.CIMinWait() == b.CIMinWait())
 }
 
 // WaitingBuild is a build held until CI passes.
@@ -158,13 +186,14 @@ func (s *PostgresStore) SetCIState(ctx context.Context, serviceID string, number
 }
 
 // MarkCIDue implements Store: the builds waiting on a commit of a repository
-// are looked at now. It returns how many there are.
-func (s *PostgresStore) MarkCIDue(ctx context.Context, repository, commit string, now time.Time) (int, error) {
+// are looked at by due, if they were not to be sooner. It returns how many
+// there are.
+func (s *PostgresStore) MarkCIDue(ctx context.Context, repository, commit string, due time.Time) (int, error) {
 	tag, err := s.pool.Exec(ctx,
-		`UPDATE builds b SET ci_next_at = $3 FROM services s
+		`UPDATE builds b SET ci_next_at = least(b.ci_next_at, $3::timestamptz) FROM services s
 		 WHERE s.id = b.service_id AND b.status = 'waiting' AND b.commit = $2
 		   AND lower(s.git->>'repository') = $1`,
-		strings.ToLower(repository), commit, now)
+		strings.ToLower(repository), commit, due)
 	return int(tag.RowsAffected()), err
 }
 
@@ -233,7 +262,7 @@ func (s *PostgresStore) FailCIBuild(ctx context.Context, serviceID string, numbe
 
 // SetCIGate implements Store: it turns waiting for CI on or off for a service
 // built from git. A timeout of zero keeps the one it has, or the default.
-func (s *PostgresStore) SetCIGate(ctx context.Context, project, env, name string, wait bool, timeout time.Duration, now time.Time) (Service, error) {
+func (s *PostgresStore) SetCIGate(ctx context.Context, project, env, name string, wait bool, timeout, minWait time.Duration, now time.Time) (Service, error) {
 	var svc Service
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		old, err := s.getService(ctx, tx, project, env, name, true)
@@ -244,7 +273,7 @@ func (s *PostgresStore) SetCIGate(ctx context.Context, project, env, name string
 			return kindError(ErrInvalid, fmt.Errorf("%s is not built from a git repository, so no push builds it", old.Label()))
 		}
 		g := *old.Git
-		g.WaitForCI, g.CITimeoutSeconds = &wait, int(timeout/time.Second)
+		g.WaitForCI, g.CITimeoutSeconds, g.CIMinWaitSeconds = &wait, int(timeout/time.Second), int(minWait/time.Second)
 		if g, err = g.KeepCIGate(old.Git).Normalized(); err != nil {
 			return kindError(ErrInvalid, err)
 		}

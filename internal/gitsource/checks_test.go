@@ -10,6 +10,9 @@ import (
 	"testing"
 )
 
+// mine is Slipway's own status in these tests.
+func mine(context string) bool { return context == "slipway/shop/web" }
+
 func wantChecks(t *testing.T, got []Check, want ...Check) {
 	t.Helper()
 	if !slices.Equal(got, want) {
@@ -22,6 +25,7 @@ func TestGitHubChecks(t *testing.T) {
 	srv := answers(t, map[string]string{
 		base + "/status?per_page=100&page=1": `{"statuses":[
 			{"context":"ci/build","state":"success","target_url":"https://ci.example.com/1"},
+			{"context":"slipway/tests","state":"success"},
 			{"context":"ci/lint","state":"error","target_url":"javascript:alert(1)"},
 			{"context":"slipway/shop/web","state":"pending"}]}`,
 		base + "/check-runs?per_page=100&page=1&filter=latest": `{"check_runs":[
@@ -35,19 +39,20 @@ func TestGitHubChecks(t *testing.T) {
 			{"status":"completed","conclusion":"startup_failure","app":{"slug":"other","name":"Other"}},
 			{"status":"completed","conclusion":"success","app":{"slug":"github-actions","name":"GitHub Actions"}}]}`,
 	})
-	got, err := (&StatusClient{API: srv.URL}).Checks(context.Background(), "t", "o", "r", "abc")
+	got, err := (&StatusClient{API: srv.URL}).Checks(context.Background(), "t", "o", "r", "abc", mine)
 	if err != nil {
 		t.Fatal(err)
 	}
 	suites := "https://github.com/o/r/commit/abc/checks"
 	wantChecks(t, got,
 		Check{Name: "ci/build", State: CheckPassed, URL: "https://ci.example.com/1"},
+		Check{Name: "slipway/tests", State: CheckPassed},
 		Check{Name: "ci/lint", State: CheckFailed},
 		Check{Name: "test", State: CheckPassed, URL: "https://github.com/o/r/runs/1"},
 		Check{Name: "docs", State: CheckPassed},
 		Check{Name: "e2e", State: CheckPending, URL: "https://ci.example.com/e2e"},
 		Check{Name: "scan", State: CheckFailed},
-		Check{Name: "GitHub Actions", State: CheckPending, URL: suites},
+		Check{Name: "GitHub Actions", State: CheckPending, URL: suites, Empty: true},
 		Check{Name: "Other", State: CheckFailed, URL: suites},
 	)
 }
@@ -64,7 +69,7 @@ func TestGitHubChecksWithoutAccess(t *testing.T) {
 		_, _ = w.Write([]byte(`{"message":"Resource not accessible by integration"}`))
 	}))
 	defer srv.Close()
-	_, err := (&StatusClient{API: srv.URL}).Checks(context.Background(), "t", "o", "r", "abc")
+	_, err := (&StatusClient{API: srv.URL}).Checks(context.Background(), "t", "o", "r", "abc", mine)
 	if !errors.Is(err, ErrNoCheckAccess) {
 		t.Fatalf("error = %v, want ErrNoCheckAccess", err)
 	}
@@ -73,7 +78,7 @@ func TestGitHubChecksWithoutAccess(t *testing.T) {
 func TestGitLabChecks(t *testing.T) {
 	const p = "/projects/o%2Fr"
 	statuses := p + "/repository/commits/abc/statuses?per_page=100&page=1"
-	pipelines := p + "/pipelines?per_page=100&sha=abc"
+	pipelines := p + "/pipelines?per_page=100&page=1&sha=abc"
 	for _, c := range []struct {
 		name    string
 		answers map[string]string
@@ -105,7 +110,7 @@ func TestGitLabChecks(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			srv := answers(t, c.answers)
-			got, err := (&Forge{Provider: GitLab, Base: srv.URL, API: srv.URL, Token: "t"}).Checks(context.Background(), "o/r", "abc")
+			got, err := (&Forge{Provider: GitLab, Base: srv.URL, API: srv.URL, Token: "t"}).Checks(context.Background(), "o/r", "abc", mine)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -123,8 +128,10 @@ func TestGiteaChecks(t *testing.T) {
 			{"context":"ci / warn","status":"warning"},
 			{"context":"older","state":"success"},
 			{"context":"slipway/shop/web","status":"pending"}]}`,
+		"/repos/o/r/commits/abc/status?limit=50&page=2": `{"statuses":[{"context":"last","status":"success"}]}`,
+		"/repos/o/r/commits/abc/status?limit=50&page=3": `{"statuses":[]}`,
 	})
-	got, err := (&Forge{Provider: Gitea, Base: "https://git.example.com", API: srv.URL, Token: "t"}).Checks(context.Background(), "o/r", "abc")
+	got, err := (&Forge{Provider: Gitea, Base: "https://git.example.com", API: srv.URL, Token: "t"}).Checks(context.Background(), "o/r", "abc", mine)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,6 +141,7 @@ func TestGiteaChecks(t *testing.T) {
 		Check{Name: "ci / slow", State: CheckPending},
 		Check{Name: "ci / warn", State: CheckFailed},
 		Check{Name: "older", State: CheckPassed},
+		Check{Name: "last", State: CheckPassed},
 	)
 }
 
@@ -144,10 +152,16 @@ func TestBitbucketChecks(t *testing.T) {
 			{"key":"b","state":"INPROGRESS"},
 			{"key":"slipway/shop/web","state":"INPROGRESS"}],
 			"next":"SERVER/repositories/o/r/commit/abc/statuses?page=2"}`,
-		"/repositories/o/r/commit/abc/statuses?page=2": `{"values":[{"key":"c","state":"STOPPED"}],
+		"/repositories/o/r/commit/abc/statuses?page=2": `{"values":[{"key":"c","state":"STOPPED"}]}`,
+		// A list that goes on elsewhere is not followed, nor taken as whole.
+		"/repositories/o/r/commit/def/statuses?pagelen=100": `{"values":[{"key":"c","state":"SUCCESSFUL"}],
 			"next":"https://elsewhere.example.com/steal"}`,
 	})
-	got, err := (&Forge{Provider: Bitbucket, Base: "https://bitbucket.org", API: srv.URL, Token: "t"}).Checks(context.Background(), "o/r", "abc")
+	f := &Forge{Provider: Bitbucket, Base: "https://bitbucket.org", API: srv.URL, Token: "t"}
+	if got, err := f.Checks(context.Background(), "o/r", "def", mine); err == nil {
+		t.Fatalf("read part of a list as all of it: %+v", got)
+	}
+	got, err := f.Checks(context.Background(), "o/r", "abc", mine)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -158,6 +172,18 @@ func TestBitbucketChecks(t *testing.T) {
 	)
 }
 
+// More checks than are read must not look like all of them passed.
+func TestTooManyChecks(t *testing.T) {
+	full := `{"statuses":[` + strings.Repeat(`{"context":"c","state":"success"},`, 99) + `{"context":"c","state":"success"}]}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(full))
+	}))
+	defer srv.Close()
+	if _, err := (&StatusClient{API: srv.URL}).Checks(context.Background(), "t", "o", "r", "abc", mine); !errors.Is(err, errTooManyChecks) {
+		t.Fatalf("error = %v", err)
+	}
+}
+
 func TestCheckHooks(t *testing.T) {
 	const gh = `"repository":{"clone_url":"https://github.com/o/r.git"}`
 	for _, c := range []struct {
@@ -166,6 +192,7 @@ func TestCheckHooks(t *testing.T) {
 	}{
 		{"github status", GitHub, "X-GitHub-Event", "status", `{"sha":"ABC","context":"ci",` + gh + `}`, "https://github.com/o/r.git"},
 		{"github own status", GitHub, "X-GitHub-Event", "status", `{"sha":"abc","context":"slipway/p/web",` + gh + `}`, ""},
+		{"a user's status under slipway/", GitHub, "X-GitHub-Event", "status", `{"sha":"abc","context":"slipway/tests",` + gh + `}`, "https://github.com/o/r.git"},
 		{"github check run", GitHub, "X-GitHub-Event", "check_run", `{"check_run":{"head_sha":"abc"},` + gh + `}`, "https://github.com/o/r.git"},
 		{"github check suite", GitHub, "X-GitHub-Event", "check_suite", `{"check_suite":{"head_sha":"abc"},"repository":{"full_name":"o/r"}}`, "https://github.com/o/r.git"},
 		{"gitlab pipeline", GitLab, "X-Gitlab-Event", "Pipeline Hook", `{"object_attributes":{"sha":"abc"},"project":{"git_http_url":"https://gitlab.com/o/r.git"}}`, "https://gitlab.com/o/r.git"},

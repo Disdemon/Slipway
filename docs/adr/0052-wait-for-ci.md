@@ -57,20 +57,28 @@ What the host reports is read from its API:
   statuses Slipway sets.
 - "Every check" is taken literally: a job with `allow_failure` that failed
   blocks the deploy.
-- Statuses named `slipway/...` are left out, whichever Slipway set them.
+- Slipway's own statuses are left out: those named for a service it has
+  (`slipway/<project>/<service>`), or for a preview of one of its projects, as
+  such a status outlasts its preview. Any other context counts, `slipway/tests`
+  too.
+- A GitHub Actions suite that still has no run after 5 minutes is ignored:
+  GitHub can leave one queued when no workflow matches the push.
+- A list longer than the 10 pages Slipway reads is an error, not a short list.
 
-A commit goes on once every check has succeeded and none has been added for 30
-seconds, since one workflow can finish before another registers. Any failure
-ends the wait at once: a re-run that later passes is deployed by hand or with
-the next push.
+A commit goes on once every check has succeeded, none has been added for 30
+seconds, and the service's **minimum wait** since the push is over (2 minutes by
+default, 30 seconds to 1 hour). Checks from outside the host, from a CI server
+posting a status, can appear well after a quick one has passed. Any failure ends
+the wait at once: a re-run that later passes is deployed by hand or with the
+next push.
 
 ### What cannot be told is not deployed
 
 Watch paths (ADR-050) build when in doubt. A gate does the opposite. If the
 checks cannot be read (no token, a GitHub App without the permission, a host
 that is down), the build waits and says why, and ends `ci_failed` at the limit.
-A commit with no checks at all ends after 10 minutes, or the limit if shorter:
-nothing is going to report. Watch paths and skip markers are applied first, so
+A commit with no checks at all ends after 10 minutes, or the minimum wait if
+longer, and never after the limit: nothing is going to report. Watch paths and skip markers are applied first, so
 a `[skip ci]` commit is skipped outright and never waits.
 
 ### Webhooks and polling
@@ -80,6 +88,8 @@ Gitea's `status` and Bitbucket's commit status events mark the matching builds
 due. The delivery's content decides nothing. Without a delivery a commit is
 asked about every 30 seconds, after 10 minutes every 2 minutes, and every 5
 minutes without a token, as GitHub answers only 60 anonymous requests an hour.
+Deliveries have a commit looked at no more than every 15 seconds, and without a
+token no sooner than polling would.
 
 Turning the gate on adds the events to a connection's webhook. The GitHub App
 manifest now asks to read checks and subscribes to the check events. An app
@@ -89,12 +99,17 @@ made before needs **Checks: read** and those events added on GitHub.
 
 Only commits that arrive by push or pull request. `slip deploy`, the build
 button, redeploys, rollbacks and uploads are someone's decision and do not wait.
-A rebuild a variable change starts (ADR-049) builds the running commit, never
-the held one, and the held one stays waiting as the newest build. A service a
+A manual rollback cancels a waiting commit, which could otherwise pass hours
+later and undo it. An automatic rollback, after a failed deploy, leaves it: the
+waiting commit may be the fix.
+A rebuild a variable change starts (ADR-049) builds the commit on its way if one
+passed and is still queued or running, and else the running one, never the held
+one, which stays waiting as the newest build. A service a
 pushed `slipway.toml` or Compose stack creates or changes is gated like a push.
 
 The setting is part of the service's git source (`wait_for_ci`,
-`ci_timeout_seconds`, 1 minute to 24 hours). A deploy or file that does not
+`ci_timeout_seconds`, 1 minute to 24 hours, and `ci_min_wait_seconds`). A
+deploy or file that does not
 mention it keeps it. Turning it off lets a waiting build go.
 
 ## Consequences
@@ -104,8 +119,15 @@ mention it keeps it. Turning it off lets a waiting build go.
   for CI that runs on every push to the branch.
 - Only the builds wait. A pushed `slipway.toml` or Compose file applies its
   other changes (variables, domains, a new image) at once.
-- A rollback does not cancel builds under way (as before), so a commit that
-  waited can still deploy after one.
+- A rollback does not cancel builds already queued or running (as before), so a
+  commit that passed just before one can still deploy after it.
+- A gated service deploys at least the minimum wait after the push, however fast
+  its CI. A check that first appears later than that is missed.
+- An Actions workflow that has made no job 5 minutes after the push, such as one
+  held by a concurrency group, is not waited for if other checks passed.
+- Another Slipway building the same repository posts statuses this one counts,
+  unless both name the service alike. Two that both wait, under different names,
+  would wait for each other until the limit.
 - Anyone who can set a status on a commit can hold or release it. That is who
   the git host already trusts with its own branch rules. Names and links from
   the host are stripped of control characters and of links that are not http.

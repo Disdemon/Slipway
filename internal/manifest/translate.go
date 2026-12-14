@@ -46,7 +46,7 @@ func Translate(f *File, src compose.Source, uploads map[string]string) ([]compos
 		case s.Git != nil:
 			p.Git = &state.GitSource{Repository: s.Git.Repository, Branch: s.Git.Branch, Context: s.Git.Context,
 				Dockerfile: s.Dockerfile, Builder: s.Builder, Watch: slices.Clone(s.Watch),
-				WaitForCI: s.WaitForCI, CITimeoutSeconds: ciSeconds(s.CITimeout)}
+				WaitForCI: s.WaitForCI, CITimeoutSeconds: ciSeconds(s.CITimeout), CIMinWaitSeconds: ciSeconds(s.CIMinWait)}
 		case s.Build != "" && src.Repository != "":
 			folder, _ := Folder(s.Build)
 			ctx := path.Join(src.Dir, folder)
@@ -55,7 +55,7 @@ func Translate(f *File, src compose.Source, uploads map[string]string) ([]compos
 			}
 			p.Git = &state.GitSource{Repository: src.Repository, Branch: src.Branch, Context: ctx,
 				Dockerfile: s.Dockerfile, Builder: s.Builder, Watch: slices.Clone(s.Watch),
-				WaitForCI: s.WaitForCI, CITimeoutSeconds: ciSeconds(s.CITimeout)}
+				WaitForCI: s.WaitForCI, CITimeoutSeconds: ciSeconds(s.CITimeout), CIMinWaitSeconds: ciSeconds(s.CIMinWait)}
 		case s.Build != "" && uploads[name] != "":
 			if s.WaitForCI != nil && *s.WaitForCI {
 				warnings = append(warnings, name+": wait_for_ci is left out: uploaded source has no commit for CI to check")
@@ -99,7 +99,7 @@ func buildVars(s Service) map[string]state.BuildScope {
 
 func cpuMillis(cpus float64) int64 { return int64(math.Round(cpus * 1000)) }
 
-// ciSeconds is a checked ci_timeout in seconds; 0 when not set.
+// ciSeconds is a checked ci_timeout or ci_min_wait in seconds; 0 when not set.
 func ciSeconds(v string) int {
 	d, _ := time.ParseDuration(v)
 	return int(d / time.Second)

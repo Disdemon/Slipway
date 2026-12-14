@@ -63,6 +63,7 @@ Flags:
 	fs.Var(&watch, "watch", "with --git, build on a push only when it changes this path of the repository, a glob such as api/**; !GLOB ignores one (repeatable)")
 	waitForCI := fs.Bool("wait-for-ci", false, "with --git, deploy a pushed commit only once every check the git host reports on it succeeded (turn it off with slip wait-for-ci NAME off)")
 	ciTimeout := fs.Duration("ci-timeout", 0, "with --wait-for-ci, how long to wait before giving up on a commit, 1m to 24h (default 1h)")
+	ciMinWait := fs.Duration("ci-min-wait", 0, "with --wait-for-ci, the least to wait after a push for checks to report, 30s to 1h (default 2m)")
 	tokenStdin := fs.Bool("git-token-stdin", false, "read a token for the repository from standard input: for private repositories and commit statuses")
 	var ports, env, volumes, domains, buildVars, buildOnlyVars stringList
 	fs.Var(&buildVars, "build-var", "give the builds a variable as well as the container: NAME of one set with -e, or NAME=VALUE, with --git (repeatable)")
@@ -85,11 +86,11 @@ Flags:
 		return errors.New("run needs --name, and either --image or --git")
 	}
 	if *gitRepo == "" && (*branch != "" || *dockerfile != "" || *buildContext != "" || *builder != "" || *tokenStdin ||
-		*waitForCI || *ciTimeout != 0 || len(watch)+len(buildVars)+len(buildOnlyVars) > 0) {
+		*waitForCI || *ciTimeout != 0 || *ciMinWait != 0 || len(watch)+len(buildVars)+len(buildOnlyVars) > 0) {
 		return errors.New("--branch, --dockerfile, --context, --builder, --watch, --wait-for-ci, --build-var, --build-only-var and --git-token-stdin go with --git")
 	}
-	if *ciTimeout != 0 && !*waitForCI {
-		return errors.New("--ci-timeout goes with --wait-for-ci")
+	if (*ciTimeout != 0 || *ciMinWait != 0) && !*waitForCI {
+		return errors.New("--ci-timeout and --ci-min-wait go with --wait-for-ci")
 	}
 
 	spec := workload.Spec{Name: *name, Image: *image, Command: fs.Args(), CPUMillis: int64(*cpus * 1000)}
@@ -182,6 +183,7 @@ Flags:
 		body.Git = &gitSource{Repository: *gitRepo, Branch: *branch, Dockerfile: *dockerfile, Context: *buildContext, Builder: *builder, Watch: watch}
 		if *waitForCI {
 			body.Git.WaitForCI, body.Git.CITimeoutSeconds = waitForCI, int(*ciTimeout/time.Second)
+			body.Git.CIMinWaitSeconds = int(*ciMinWait / time.Second)
 		}
 		if *tokenStdin {
 			token, err := readToken()

@@ -113,7 +113,7 @@ export type BuildStatus = 'waiting' | 'queued' | 'running' | 'succeeded' | 'fail
 
 export type BuildSummary = { number: number; status?: BuildStatus; commit?: string; message?: string; ci_url?: string }
 
-export type GitSource = { repository: string; branch?: string; dockerfile?: string; context?: string; builder?: 'dockerfile' | 'railpack'; watch?: string[]; wait_for_ci?: boolean; ci_timeout_seconds?: number }
+export type GitSource = { repository: string; branch?: string; dockerfile?: string; context?: string; builder?: 'dockerfile' | 'railpack'; watch?: string[]; wait_for_ci?: boolean; ci_timeout_seconds?: number; ci_min_wait_seconds?: number }
 
 export type Build = BuildSummary & {
   source: GitSource
@@ -1086,8 +1086,8 @@ export const api = {
   webhook: (project: string, env: string, name: string) => call<Webhook>('GET', svc(project, env, name, '/webhook')),
   setWatch: (project: string, env: string, name: string, watch: string[]) =>
     call<Service>('PUT', svc(project, env, name, '/watch'), { watch }),
-  setCIGate: (project: string, env: string, name: string, enabled: boolean, timeoutSeconds = 0) =>
-    call<Service>('PUT', svc(project, env, name, '/wait-for-ci'), { enabled, timeout_seconds: timeoutSeconds }),
+  setCIGate: (project: string, env: string, name: string, enabled: boolean, timeoutSeconds = 0, minWaitSeconds = 0) =>
+    call<Service>('PUT', svc(project, env, name, '/wait-for-ci'), { enabled, timeout_seconds: timeoutSeconds, min_wait_seconds: minWaitSeconds }),
 
   backups: (project: string, env: string, name: string) =>
     call<{ backups: Backup[] }>('GET', svc(project, env, name, '/backups')).then((r) => r.backups),

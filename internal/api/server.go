@@ -131,7 +131,7 @@ type ControlPlane interface {
 	RunCronJob(ctx context.Context, project, env, service, name string) (state.CronRun, error)
 	ScaleService(ctx context.Context, project, env, name string, replicas int) (controlplane.ServiceView, error)
 	SetWatch(ctx context.Context, project, env, name string, watch []string) (controlplane.ServiceView, error)
-	SetCIGate(ctx context.Context, project, env, name string, wait bool, timeout time.Duration) (controlplane.ServiceView, error)
+	SetCIGate(ctx context.Context, project, env, name string, wait bool, timeout, minWait time.Duration) (controlplane.ServiceView, error)
 	SetPublicAccess(ctx context.Context, project, env, name string, on bool, allow []string) (controlplane.ServiceView, error)
 	ListCronRuns(ctx context.Context, project, env, service, name string) ([]state.CronRun, error)
 	GetCronRun(ctx context.Context, project, env, service, name string, number int) (state.CronRun, error)

@@ -70,6 +70,9 @@ func writeService(b *strings.Builder, s state.Service) {
 			if s.Git.CITimeoutSeconds != 0 {
 				fmt.Fprintf(b, "ci_timeout = %s\n", quote(shortDuration(s.Git.CITimeout())))
 			}
+			if s.Git.CIMinWaitSeconds != 0 {
+				fmt.Fprintf(b, "ci_min_wait = %s\n", quote(shortDuration(s.Git.CIMinWait())))
+			}
 		}
 	}
 	if len(s.Spec.Command) > 0 {

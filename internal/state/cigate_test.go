@@ -1,6 +1,7 @@
 package state
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -14,7 +15,7 @@ func TestVariableChangesKeepACommitWaiting(t *testing.T) {
 		t.Fatal(err)
 	}
 	finishBuild(t, s, 2)
-	if _, err := s.SetCIGate(ctx, "default", "", "web", true, time.Hour, t0); err != nil {
+	if _, err := s.SetCIGate(ctx, "default", "", "web", true, time.Hour, 0, t0); err != nil {
 		t.Fatal(err)
 	}
 	waiting := push(t, s, svc.ID, sha2)
@@ -51,14 +52,14 @@ func TestCIGateSetting(t *testing.T) {
 		t.Fatal("on by default")
 	}
 	for _, bad := range []time.Duration{time.Second, 25 * time.Hour} {
-		if _, err := s.SetCIGate(ctx, "default", "", "web", true, bad, t0); err == nil {
+		if _, err := s.SetCIGate(ctx, "default", "", "web", true, bad, 0, t0); err == nil {
 			t.Errorf("accepted a limit of %s", bad)
 		}
 	}
-	if _, err := s.SetCIGate(ctx, "default", "", "db", true, 0, t0); err == nil {
+	if _, err := s.SetCIGate(ctx, "default", "", "db", true, 0, 0, t0); err == nil {
 		t.Error("accepted a service that runs an image")
 	}
-	got, err := s.SetCIGate(ctx, "default", "", "web", true, 0, t0)
+	got, err := s.SetCIGate(ctx, "default", "", "web", true, 0, 0, t0)
 	if err != nil || !got.Git.Waits() || got.Git.CITimeout() != DefaultCITimeout {
 		t.Fatalf("on: %+v %v", got.Git, err)
 	}
@@ -67,8 +68,65 @@ func TestCIGateSetting(t *testing.T) {
 	if !kept.Waits() {
 		t.Fatal("not kept")
 	}
-	got, err = s.SetCIGate(ctx, "default", "", "web", false, 0, t0)
+	got, err = s.SetCIGate(ctx, "default", "", "web", false, 0, 0, t0)
 	if err != nil || got.Git.Waits() || got.Git.WaitForCI != nil {
 		t.Fatalf("off: %+v %v", got.Git, err)
+	}
+}
+
+// With a commit waiting, a variable change builds the one that passed and is
+// still on its way, not the older one the service runs.
+func TestVariableChangesKeepAPassedBuild(t *testing.T) {
+	s := openStore(t)
+	svc := deployedWithDB(t, s)
+	if _, _, err := s.SetEnv(ctx, "default", "", "web", EnvChange{Scopes: map[string]BuildScope{"API_URL": ScopeBuild}}, t0); err != nil {
+		t.Fatal(err)
+	}
+	finishBuild(t, s, 2)
+	if _, err := s.SetCIGate(ctx, "default", "", "web", true, 0, 0, t0); err != nil {
+		t.Fatal(err)
+	}
+	passed := push(t, s, svc.ID, sha2)
+	if _, _, ok, err := s.ReleaseBuild(ctx, svc.ID, passed, t0); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	push(t, s, svc.ID, sha3) // waits behind it
+
+	change := setAPI(t, s, "https://two")
+	if len(change.Rebuilt) != 1 || change.Rebuilt[0].Build.Commit != sha2 {
+		t.Fatalf("built %+v, want %s, which passed CI", change.Rebuilt, sha2)
+	}
+}
+
+// A rollback cancels the commit that waits, or it would undo the rollback
+// when it passed.
+func TestRollbackCancelsAWaitingCommit(t *testing.T) {
+	s := openStore(t)
+	svc := deployedWithDB(t, s)
+	if _, _, err := s.SetEnv(ctx, "default", "", "web", EnvChange{Scopes: map[string]BuildScope{"API_URL": ScopeBuild}}, t0); err != nil {
+		t.Fatal(err)
+	}
+	finishBuild(t, s, 2)
+	if _, err := s.SetCIGate(ctx, "default", "", "web", true, 0, 0, t0); err != nil {
+		t.Fatal(err)
+	}
+	waiting := push(t, s, svc.ID, sha2)
+	got, _, err := s.Rollback(ctx, "default", "", "web", 1, t0)
+	if err != nil || got.Build.Status != BuildCanceled {
+		t.Fatalf("%+v %v", got.Build, err)
+	}
+	b, err := s.GetBuild(ctx, "default", "", "web", waiting)
+	if err != nil || b.Status != BuildCanceled || !strings.Contains(b.Message, "rolled back to deploy #1") {
+		t.Fatalf("%+v %v", b, err)
+	}
+	if _, _, ok, err := s.ReleaseBuild(ctx, svc.ID, waiting, t0); err != nil || ok {
+		t.Fatal("released after the rollback", err)
+	}
+	// Nor does a later variable change build it.
+	change := setAPI(t, s, "https://after")
+	for _, r := range change.Rebuilt {
+		if r.Build.Commit == sha2 {
+			t.Fatalf("built the commit that never passed: %+v", r.Build)
+		}
 	}
 }

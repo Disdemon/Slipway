@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -35,19 +37,31 @@ const (
 	// ciNoChecks is how long a commit may have no check at all before the
 	// wait ends: nothing is going to report.
 	ciNoChecks = 10 * time.Minute
+	// ciEmptySuite is how long a GitHub Actions check suite with no run in it
+	// is waited for: GitHub can leave one queued when no workflow matches.
+	ciEmptySuite = 5 * time.Minute
+	// ciDebounce is the least time between two looks at a commit that
+	// deliveries ask for. A push can send dozens of them.
+	ciDebounce = 15 * time.Second
 )
 
-// SetCIGate turns waiting for CI on or off for a service. A timeout of zero
-// keeps the one it has. Turning it off lets a waiting build go.
-func (cp *ControlPlane) SetCIGate(ctx context.Context, project, env, name string, wait bool, timeout time.Duration) (ServiceView, error) {
-	svc, err := cp.store.SetCIGate(ctx, project, env, name, wait, timeout, cp.now())
+// SetCIGate turns waiting for CI on or off for a service. A timeout or
+// minimum wait of zero keeps the one it has. Turning it off lets a waiting
+// build go.
+func (cp *ControlPlane) SetCIGate(ctx context.Context, project, env, name string, wait bool, timeout, minWait time.Duration) (ServiceView, error) {
+	old, err := cp.store.GetService(ctx, project, env, name)
 	if err != nil {
 		return ServiceView{}, storeErr(err)
 	}
-	if wait {
-		cp.refreshHook(svc.Git.Repository)
-	} else {
+	svc, err := cp.store.SetCIGate(ctx, project, env, name, wait, timeout, minWait, cp.now())
+	if err != nil {
+		return ServiceView{}, storeErr(err)
+	}
+	if !wait {
 		cp.lookAtCINow()
+	} else if old.Git == nil || !old.Git.Waits() {
+		// The webhook it has may not send the check events yet.
+		cp.refreshHook(svc.Git.Repository)
 	}
 	cp.emit(EventService, svc.Project, svc.Environment, svc.Name)
 	cp.log.Info("wait for CI set", "service", svc.Label(), "on", wait, "limit", svc.Git.CITimeout())
@@ -82,7 +96,7 @@ func (cp *ControlPlane) runCI(ctx context.Context) {
 // checksChanged takes a webhook delivery about a commit's checks: the builds
 // waiting on it are looked at now.
 func (cp *ControlPlane) checksChanged(ctx context.Context, repository string, c *gitsource.CheckedCommit) HookResult {
-	n, err := cp.store.MarkCIDue(ctx, repository, c.Commit, cp.now())
+	n, err := cp.store.MarkCIDue(ctx, repository, c.Commit, cp.ciNotBefore(ciKey(repository, c.Commit)))
 	if err != nil {
 		cp.log.Error("look up builds waiting for CI", "err", err)
 		return HookResult{Status: http.StatusInternalServerError, Message: "internal error"}
@@ -93,6 +107,65 @@ func (cp *ControlPlane) checksChanged(ctx context.Context, repository string, c 
 	cp.lookAtCINow()
 	return HookResult{Status: http.StatusAccepted, Message: "looking at the checks of " + shortSHA(c.Commit)}
 }
+
+func ciKey(repository, commit string) string { return strings.ToLower(repository) + "@" + commit }
+
+// ciNotBefore is when a delivery may next have a commit looked at.
+func (cp *ControlPlane) ciNotBefore(key string) time.Time {
+	cp.ciHoldMu.Lock()
+	defer cp.ciHoldMu.Unlock()
+	now := cp.now()
+	if t := cp.ciHolds[key]; t.After(now) {
+		return t
+	}
+	return now
+}
+
+// ciLooked notes that a commit's host was just asked, so deliveries do not
+// ask again at once. Without a token they never ask sooner than polling does:
+// a look is several of the 60 requests GitHub answers in an hour.
+func (cp *ControlPlane) ciLooked(key string, anonymous bool) {
+	gap := ciDebounce
+	if anonymous {
+		gap = ciAnonymousPoll
+	}
+	cp.ciHoldMu.Lock()
+	defer cp.ciHoldMu.Unlock()
+	now := cp.now()
+	for k, t := range cp.ciHolds {
+		if !t.After(now) {
+			delete(cp.ciHolds, k)
+		}
+	}
+	cp.ciHolds[key] = now.Add(gap)
+}
+
+// ownStatuses tells Slipway's own commit statuses, which no gate counts, from
+// everyone else's: those of the services it has, and of previews it had.
+func (cp *ControlPlane) ownStatuses(ctx context.Context) (func(string) bool, error) {
+	services, err := cp.store.ListServices(ctx, "", "")
+	if err != nil {
+		return nil, err
+	}
+	contexts, projects := map[string]bool{}, map[string]bool{}
+	for _, s := range services {
+		contexts[statusContext(s)], projects[s.Project] = true, true
+	}
+	return func(name string) bool {
+		if contexts[name] {
+			return true
+		}
+		m := previewStatus.FindStringSubmatch(name)
+		return m != nil && projects[m[1]]
+	}, nil
+}
+
+// statusContext names the commit status Slipway sets for a service.
+func statusContext(svc state.Service) string { return gitsource.OwnStatusPrefix + svc.Label() }
+
+// previewStatus is the context of a preview's status, which may outlast the
+// preview.
+var previewStatus = regexp.MustCompile(`^` + gitsource.OwnStatusPrefix + `([a-z0-9-]+)/pr-[0-9]+/[a-z0-9-]+$`)
 
 // checkLooks is what a sweep was told about each commit, so that services of
 // one repository ask once.
@@ -113,6 +186,7 @@ func (cp *ControlPlane) SweepCI(ctx context.Context) error {
 		return err
 	}
 	looks := checkLooks{}
+	var own func(string) bool
 	var errs []error
 	for _, w := range waiting {
 		if ctx.Err() != nil {
@@ -127,23 +201,31 @@ func (cp *ControlPlane) SweepCI(ctx context.Context) error {
 		if now.Before(w.NextAt) && now.Before(w.Since.Add(git.CITimeout())) {
 			continue
 		}
-		errs = append(errs, cp.lookAtBuild(ctx, w, looks))
+		if own == nil {
+			if own, err = cp.ownStatuses(ctx); err != nil {
+				errs = append(errs, err)
+				break
+			}
+		}
+		errs = append(errs, cp.lookAtBuild(ctx, w, looks, own))
 	}
 	return errors.Join(errs...)
 }
 
 // lookAtBuild asks the host about a waiting build's commit and acts on the
 // answer. Unlike watch paths, what cannot be told is not deployed.
-func (cp *ControlPlane) lookAtBuild(ctx context.Context, w state.WaitingBuild, looks checkLooks) error {
+func (cp *ControlPlane) lookAtBuild(ctx context.Context, w state.WaitingBuild, looks checkLooks, own func(string) bool) error {
 	svc := w.Service
 	limit := svc.Git.CITimeout()
 	deadline := w.Since.Add(limit)
 
-	key := strings.ToLower(svc.Git.Repository) + "@" + w.Commit
+	key := ciKey(svc.Git.Repository, w.Commit)
 	look, seen := looks[key]
 	var lookErr error
 	if !seen {
-		if look, lookErr = cp.commitChecks(ctx, svc, w.Commit); lookErr == nil {
+		look, lookErr = cp.commitChecks(ctx, svc, w.Commit, own)
+		cp.ciLooked(key, look.anonymous)
+		if lookErr == nil {
 			looks[key] = look
 		}
 	}
@@ -181,10 +263,14 @@ func (cp *ControlPlane) lookAtBuild(ctx context.Context, w state.WaitingBuild, l
 		return save()
 	}
 
+	checks := look.checks
+	if now.Sub(w.Since) >= min(ciEmptySuite, limit) {
+		checks = slices.DeleteFunc(slices.Clone(checks), func(c gitsource.Check) bool { return c.Empty })
+	}
 	var failed, pending *gitsource.Check
 	passed := 0
-	for i := range look.checks {
-		switch c := &look.checks[i]; c.State {
+	for i := range checks {
+		switch c := &checks[i]; c.State {
 		case gitsource.CheckFailed:
 			if failed == nil {
 				failed = c
@@ -197,7 +283,7 @@ func (cp *ControlPlane) lookAtBuild(ctx context.Context, w state.WaitingBuild, l
 			passed++
 		}
 	}
-	total := len(look.checks)
+	total := len(checks)
 	switch {
 	case failed != nil:
 		return cp.refuse(ctx, w, "CI failed: "+failed.Name, failed.URL)
@@ -209,7 +295,8 @@ func (cp *ControlPlane) lookAtBuild(ctx context.Context, w state.WaitingBuild, l
 		st.URL = pending.URL
 		return save()
 	case total == 0:
-		window := min(ciNoChecks, limit)
+		// A service that gives checks longer to report gets that long.
+		window := min(max(ciNoChecks, svc.Git.CIMinWait()), limit)
 		if now.Sub(w.Since) >= window {
 			return cp.refuse(ctx, w, fmt.Sprintf("No CI checks were reported for this commit within %s. Deploy it by hand, or stop the service waiting for CI", limitLabel(window)), "")
 		}
@@ -219,16 +306,31 @@ func (cp *ControlPlane) lookAtBuild(ctx context.Context, w state.WaitingBuild, l
 		}
 		return save()
 	}
-	// Every check succeeded. Make sure that stays so for a moment.
-	if !w.GreenAt.IsZero() && w.Checks == total && now.Sub(w.GreenAt) >= ciSettle {
+	// Every check succeeded. Make sure that stays so for a moment, and that
+	// those still to appear have had the time to.
+	minWait := min(svc.Git.CIMinWait(), limit)
+	ready := w.Since.Add(minWait)
+	if !w.GreenAt.IsZero() && w.Checks == total && now.Sub(w.GreenAt) >= ciSettle && !now.Before(ready) {
 		return cp.letThrough(ctx, w, "CI passed")
 	}
 	st.GreenAt, st.Checks = w.GreenAt, total
 	if w.GreenAt.IsZero() || w.Checks != total {
 		st.GreenAt = now
 	}
-	st.NextAt = st.GreenAt.Add(ciSettle)
-	st.Message, st.URL = fmt.Sprintf("All %d checks passed; making sure no more start", total), ""
+	release := st.GreenAt.Add(ciSettle)
+	st.Message = fmt.Sprintf("All %d checks passed; making sure no more start", total)
+	if now.Before(ready) {
+		st.Message = fmt.Sprintf("All %d checks passed; giving others %s from the push to report", total, limitLabel(minWait))
+		if ready.After(release) {
+			release = ready
+		}
+	}
+	// Still look as often as before until then: a late check shows.
+	// Without a token, spend no looks in between.
+	if look.anonymous || release.Before(st.NextAt) {
+		st.NextAt = release
+	}
+	st.URL = ""
 	// Past the limit too: what was to report has, so this only confirms it.
 	if err := cp.store.SetCIState(ctx, svc.ID, w.Number, st); err != nil {
 		return err
@@ -249,7 +351,7 @@ func limitLabel(d time.Duration) string {
 }
 
 // commitChecks reads a commit's checks from the host of svc's repository.
-func (cp *ControlPlane) commitChecks(ctx context.Context, svc state.Service, commit string) (checkLook, error) {
+func (cp *ControlPlane) commitChecks(ctx context.Context, svc state.Service, commit string, own func(string) bool) (checkLook, error) {
 	ctx, cancel := context.WithTimeout(ctx, ciLookTimeout)
 	defer cancel()
 	var out checkLook
@@ -260,7 +362,7 @@ func (cp *ControlPlane) commitChecks(ctx context.Context, svc state.Service, com
 			return out, err
 		}
 		out.anonymous = token == ""
-		out.checks, err = cp.github.Checks(ctx, token, owner, repo, commit)
+		out.checks, err = cp.github.Checks(ctx, token, owner, repo, commit, own)
 		if errors.Is(err, gitsource.ErrNoCheckAccess) {
 			err = errors.New("the GitHub App or token may not read checks; give it read access to Checks on GitHub")
 		}
@@ -270,7 +372,7 @@ func (cp *ControlPlane) commitChecks(ctx context.Context, svc state.Service, com
 	if f == nil {
 		return out, errors.New("Slipway has no token to ask the git host; connect the host in Settings")
 	}
-	out.checks, err = f.Checks(ctx, path, commit)
+	out.checks, err = f.Checks(ctx, path, commit, own)
 	return out, err
 }
 

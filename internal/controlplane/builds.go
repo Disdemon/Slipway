@@ -552,7 +552,7 @@ func (cp *ControlPlane) commitStatus(svc state.Service, commit, st, description 
 		defer cp.statusWG.Done()
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
-		status := gitsource.Status{State: st, Description: description, Context: "slipway/" + svc.Label()}
+		status := gitsource.Status{State: st, Description: description, Context: statusContext(svc)}
 		owner, repo, isGitHub := svc.Git.GitHubRepo()
 		var err error
 		if !isGitHub {

@@ -784,20 +784,26 @@ const ciLimits = [600, 1800, 3600, 7200, 14400, 43200, 86400]
 
 const ciLimitLabel = (s: number) => (s < 3600 ? `${s / 60} minutes` : s === 3600 ? '1 hour' : `${s / 3600} hours`)
 
+const ciMinWaits = [30, 60, 120, 180, 300, 600, 900]
+
+const ciMinWaitLabel = (s: number) => (s < 60 || s % 60 ? `${s} seconds` : s === 60 ? '1 minute' : ciLimitLabel(s))
+
 // WaitForCI sets whether a pushed commit deploys only once its CI passed.
 function WaitForCI({ s }: { s: Service }) {
   const canEdit = useCan('developer')
   const [on, setOn] = useState(s.git?.wait_for_ci ?? false)
   const [limit, setLimit] = useState(s.git?.ci_timeout_seconds || 3600)
+  const [least, setLeast] = useState(s.git?.ci_min_wait_seconds || 120)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const save = async (enabled: boolean, seconds: number) => {
+  const save = async (enabled: boolean, seconds: number, leastSeconds: number) => {
     setBusy(true)
     setError('')
     try {
-      const view = await api.setCIGate(s.project, s.environment ?? '', s.name, enabled, seconds)
+      const view = await api.setCIGate(s.project, s.environment ?? '', s.name, enabled, seconds, leastSeconds)
       setOn(view.git?.wait_for_ci ?? false)
       setLimit(view.git?.ci_timeout_seconds || 3600)
+      setLeast(view.git?.ci_min_wait_seconds || 120)
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     } finally {
@@ -810,20 +816,31 @@ function WaitForCI({ s }: { s: Service }) {
   return (
     <div className="space-y-1.5">
       <label className="flex items-center gap-2">
-        <input type="checkbox" checked={on} disabled={busy} onChange={(e) => save(e.target.checked, limit)} />
+        <input type="checkbox" checked={on} disabled={busy} onChange={(e) => save(e.target.checked, limit, least)} />
         Deploy a pushed commit only once its CI passed
       </label>
       {on && (
         <label className="flex items-center gap-2 text-xs text-zinc-400">
           Wait at most
-          <select value={limit} disabled={busy} onChange={(e) => save(true, Number(e.target.value))}
+          <select value={limit} disabled={busy} onChange={(e) => save(true, Number(e.target.value), least)}
             className="rounded-lg border border-line bg-canvas px-2 py-1 text-xs text-zinc-100">
             {[...new Set([...ciLimits, limit])].sort((a, b) => a - b).map((v) => <option key={v} value={v}>{ciLimitLabel(v)}</option>)}
           </select>
         </label>
       )}
+      {on && (
+        <label className="flex items-center gap-2 text-xs text-zinc-400">
+          Give checks at least
+          <select value={least} disabled={busy} onChange={(e) => save(true, limit, Number(e.target.value))}
+            className="rounded-lg border border-line bg-canvas px-2 py-1 text-xs text-zinc-100">
+            {[...new Set([...ciMinWaits, least])].sort((a, b) => a - b).map((v) => <option key={v} value={v}>{ciMinWaitLabel(v)}</option>)}
+          </select>
+          from the push to report
+        </label>
+      )}
       <div className="text-xs text-zinc-500">
-        Every status and check the git host reports on the commit must succeed. Manual deploys and rollbacks do not wait.
+        Every status and check the git host reports on the commit must succeed. Manual deploys and rollbacks do not wait,
+        and a rollback cancels a commit still waiting.
       </div>
       {error && <div className="text-xs text-rose-300">{error}</div>}
     </div>
@@ -1081,7 +1098,7 @@ function ServiceSettings({ s, nodeName, nodes, canScale, onScaled, onDelete }: {
               {row('Image', mono(s.spec.image || '—'))}
               {row('On push', <OnPush s={s} />)}
               {s.git.repository !== 'upload' && row('Watch paths', <WatchPaths key={(s.git.watch ?? []).join('\n')} s={s} />)}
-              {s.git.repository !== 'upload' && row('Wait for CI', <WaitForCI key={`${s.git.wait_for_ci}:${s.git.ci_timeout_seconds}`} s={s} />)}
+              {s.git.repository !== 'upload' && row('Wait for CI', <WaitForCI key={`${s.git.wait_for_ci}:${s.git.ci_timeout_seconds}:${s.git.ci_min_wait_seconds}`} s={s} />)}
             </>
           ) : row('Image', mono(s.spec.image))}
           {s.spec.command?.length ? row('Command', mono(s.spec.command.join(' '))) : null}

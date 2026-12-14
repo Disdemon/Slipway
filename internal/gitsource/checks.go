@@ -29,20 +29,33 @@ type Check struct {
 	State CheckState
 	// URL is where its run can be seen; empty if the host gave none.
 	URL string
+	// Empty marks a GitHub Actions check suite with no run in it yet, which
+	// may never get one.
+	Empty bool
 }
 
 // ErrNoCheckAccess is returned when the token may not read the checks of a
 // commit: a GitHub App made before Slipway asked for that permission.
 var ErrNoCheckAccess = errors.New("the token may not read this commit's checks")
 
-// OwnStatusPrefix starts the name of every commit status Slipway sets, which
-// no gate counts.
+// OwnStatusPrefix starts the name of every commit status Slipway sets.
 const OwnStatusPrefix = "slipway/"
 
-// maxCheckPages bounds the pages read of one list: a thousand checks.
+// maxCheckPages bounds the pages read of one list: hundreds of checks.
 const maxCheckPages = 10
 
-func own(name string) bool { return strings.HasPrefix(name, OwnStatusPrefix) }
+// errTooManyChecks is returned rather than leave checks unread.
+var errTooManyChecks = fmt.Errorf("the commit has more checks than the %d pages Slipway reads", maxCheckPages)
+
+// pages reads page 1, 2 and so on of a list until read says it ended.
+func pages(read func(n int) (more bool, err error)) error {
+	for n := 1; n <= maxCheckPages; n++ {
+		if more, err := read(n); err != nil || !more {
+			return err
+		}
+	}
+	return errTooManyChecks
+}
 
 // maxCheckName bounds a check's name in runes.
 const maxCheckName = 100
@@ -70,19 +83,20 @@ func clean(checks []Check) []Check {
 }
 
 // Checks returns every commit status, check run and unfinished or failed
-// check suite of a commit of owner/repo, leaving out Slipway's own statuses.
-func (c *StatusClient) Checks(ctx context.Context, token, owner, repo, sha string) ([]Check, error) {
-	out, err := c.checks(ctx, token, owner, repo, sha)
+// check suite of a commit of owner/repo, leaving out the statuses own says
+// are Slipway's.
+func (c *StatusClient) Checks(ctx context.Context, token, owner, repo, sha string, own func(string) bool) ([]Check, error) {
+	out, err := c.checks(ctx, token, owner, repo, sha, own)
 	return clean(out), err
 }
 
-func (c *StatusClient) checks(ctx context.Context, token, owner, repo, sha string) ([]Check, error) {
+func (c *StatusClient) checks(ctx context.Context, token, owner, repo, sha string, own func(string) bool) ([]Check, error) {
 	base := fmt.Sprintf("/repos/%s/%s/commits/%s", url.PathEscape(owner), url.PathEscape(repo), url.PathEscape(sha))
 	page := func(n int) string { return "?per_page=100&page=" + strconv.Itoa(n) }
 	commitPage := fmt.Sprintf("https://github.com/%s/%s/commit/%s/checks", url.PathEscape(owner), url.PathEscape(repo), url.PathEscape(sha))
 	var out []Check
 
-	for n := 1; n <= maxCheckPages; n++ {
+	err := pages(func(n int) (bool, error) {
 		var resp struct {
 			Statuses []struct {
 				Context   string `json:"context"`
@@ -91,7 +105,7 @@ func (c *StatusClient) checks(ctx context.Context, token, owner, repo, sha strin
 			} `json:"statuses"`
 		}
 		if err := c.call(ctx, http.MethodGet, base+"/status"+page(n), token, nil, &resp); err != nil {
-			return nil, err
+			return false, err
 		}
 		for _, s := range resp.Statuses {
 			if own(s.Context) {
@@ -106,12 +120,13 @@ func (c *StatusClient) checks(ctx context.Context, token, owner, repo, sha strin
 			}
 			out = append(out, Check{Name: s.Context, State: st, URL: s.TargetURL})
 		}
-		if len(resp.Statuses) < 100 {
-			break
-		}
+		return len(resp.Statuses) == 100, nil
+	})
+	if err != nil {
+		return nil, err
 	}
 
-	for n := 1; n <= maxCheckPages; n++ {
+	err = pages(func(n int) (bool, error) {
 		var resp struct {
 			CheckRuns []struct {
 				Name       string `json:"name"`
@@ -122,7 +137,7 @@ func (c *StatusClient) checks(ctx context.Context, token, owner, repo, sha strin
 			} `json:"check_runs"`
 		}
 		if err := c.call(ctx, http.MethodGet, base+"/check-runs"+page(n)+"&filter=latest", token, nil, &resp); err != nil {
-			return nil, checkAccess(err)
+			return false, checkAccess(err)
 		}
 		for _, r := range resp.CheckRuns {
 			st := CheckPending
@@ -135,14 +150,15 @@ func (c *StatusClient) checks(ctx context.Context, token, owner, repo, sha strin
 			}
 			out = append(out, Check{Name: r.Name, State: st, URL: link})
 		}
-		if len(resp.CheckRuns) < 100 {
-			break
-		}
+		return len(resp.CheckRuns) == 100, nil
+	})
+	if err != nil {
+		return nil, err
 	}
 
 	// A check suite says what its runs cannot: a workflow that has jobs still
 	// to be made, or one that failed before it made any.
-	for n := 1; n <= maxCheckPages; n++ {
+	err = pages(func(n int) (bool, error) {
 		var resp struct {
 			Suites []struct {
 				Status     string `json:"status"`
@@ -155,7 +171,7 @@ func (c *StatusClient) checks(ctx context.Context, token, owner, repo, sha strin
 			} `json:"check_suites"`
 		}
 		if err := c.call(ctx, http.MethodGet, base+"/check-suites"+page(n), token, nil, &resp); err != nil {
-			return nil, checkAccess(err)
+			return false, checkAccess(err)
 		}
 		for _, s := range resp.Suites {
 			name := s.App.Name
@@ -164,15 +180,16 @@ func (c *StatusClient) checks(ctx context.Context, token, owner, repo, sha strin
 				// Every installed app that may write checks gets a suite,
 				// and most never put a run in it.
 				if s.Runs > 0 || s.App.Slug == "github-actions" {
-					out = append(out, Check{Name: name, State: CheckPending, URL: commitPage})
+					out = append(out, Check{Name: name, State: CheckPending, URL: commitPage, Empty: s.Runs == 0})
 				}
 			case conclusion(s.Conclusion) == CheckFailed:
 				out = append(out, Check{Name: name, State: CheckFailed, URL: commitPage})
 			}
 		}
-		if len(resp.Suites) < 100 {
-			break
-		}
+		return len(resp.Suites) == 100, nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	return out, nil
 }
@@ -195,25 +212,25 @@ func checkAccess(err error) error {
 }
 
 // Checks returns every commit status of a commit of repo, and on GitLab the
-// jobs and pipelines too, leaving out Slipway's own statuses.
-func (f *Forge) Checks(ctx context.Context, repo, sha string) ([]Check, error) {
-	out, err := f.checks(ctx, repo, sha)
+// jobs and pipelines too, leaving out the statuses own says are Slipway's.
+func (f *Forge) Checks(ctx context.Context, repo, sha string, own func(string) bool) ([]Check, error) {
+	out, err := f.checks(ctx, repo, sha, own)
 	return clean(out), err
 }
 
-func (f *Forge) checks(ctx context.Context, repo, sha string) ([]Check, error) {
+func (f *Forge) checks(ctx context.Context, repo, sha string, own func(string) bool) ([]Check, error) {
 	switch f.Provider {
 	case GitLab:
-		return f.gitlabChecks(ctx, repo, sha)
+		return f.gitlabChecks(ctx, repo, sha, own)
 	case Gitea:
-		return f.giteaChecks(ctx, repo, sha)
+		return f.giteaChecks(ctx, repo, sha, own)
 	}
-	return f.bitbucketChecks(ctx, repo, sha)
+	return f.bitbucketChecks(ctx, repo, sha, own)
 }
 
-func (f *Forge) gitlabChecks(ctx context.Context, repo, sha string) ([]Check, error) {
+func (f *Forge) gitlabChecks(ctx context.Context, repo, sha string, own func(string) bool) ([]Check, error) {
 	var out []Check
-	for n := 1; n <= maxCheckPages; n++ {
+	err := pages(func(n int) (bool, error) {
 		var statuses []struct {
 			Name         string `json:"name"`
 			Status       string `json:"status"`
@@ -222,7 +239,7 @@ func (f *Forge) gitlabChecks(ctx context.Context, repo, sha string) ([]Check, er
 		}
 		path := f.project(repo) + "/repository/commits/" + url.PathEscape(sha) + "/statuses?per_page=100&page=" + strconv.Itoa(n)
 		if err := f.call(ctx, http.MethodGet, path, nil, &statuses); err != nil {
-			return nil, err
+			return false, err
 		}
 		for _, s := range statuses {
 			if own(s.Name) {
@@ -235,21 +252,32 @@ func (f *Forge) gitlabChecks(ctx context.Context, repo, sha string) ([]Check, er
 			}
 			out = append(out, Check{Name: s.Name, State: st, URL: s.TargetURL})
 		}
-		if len(statuses) < 100 {
-			break
-		}
+		return len(statuses) == 100, nil
+	})
+	if err != nil {
+		return nil, err
 	}
 
 	// Jobs say how CI went. A pipeline adds what no job can: that its
 	// configuration was wrong, so none were made. Its own status is not used
 	// otherwise, as statuses Slipway sets can be counted into it.
-	var pipelines []struct {
+	type pipeline struct {
 		ID     int64  `json:"id"`
 		Status string `json:"status"`
 		Source string `json:"source"`
 		WebURL string `json:"web_url"`
 	}
-	if err := f.call(ctx, http.MethodGet, f.project(repo)+"/pipelines?per_page=100&sha="+url.QueryEscape(sha), nil, &pipelines); err != nil {
+	var pipelines []pipeline
+	err = pages(func(n int) (bool, error) {
+		var page []pipeline
+		path := f.project(repo) + "/pipelines?per_page=100&page=" + strconv.Itoa(n) + "&sha=" + url.QueryEscape(sha)
+		if err := f.call(ctx, http.MethodGet, path, nil, &page); err != nil {
+			return false, err
+		}
+		pipelines = append(pipelines, page...)
+		return len(page) == 100, nil
+	})
+	if err != nil {
 		return nil, err
 	}
 	jobs := len(out)
@@ -288,9 +316,9 @@ func gitlabState(s string) CheckState {
 	return CheckPending
 }
 
-func (f *Forge) giteaChecks(ctx context.Context, repo, sha string) ([]Check, error) {
+func (f *Forge) giteaChecks(ctx context.Context, repo, sha string, own func(string) bool) ([]Check, error) {
 	var out []Check
-	for n := 1; n <= maxCheckPages; n++ {
+	err := pages(func(n int) (bool, error) {
 		var resp struct {
 			Statuses []struct {
 				Context string `json:"context"`
@@ -302,7 +330,7 @@ func (f *Forge) giteaChecks(ctx context.Context, repo, sha string) ([]Check, err
 		}
 		path := f.project(repo) + "/commits/" + url.PathEscape(sha) + "/status?limit=50&page=" + strconv.Itoa(n)
 		if err := f.call(ctx, http.MethodGet, path, nil, &resp); err != nil {
-			return nil, err
+			return false, err
 		}
 		for _, s := range resp.Statuses {
 			if own(s.Context) {
@@ -321,9 +349,12 @@ func (f *Forge) giteaChecks(ctx context.Context, repo, sha string) ([]Check, err
 			}
 			out = append(out, Check{Name: s.Context, State: st, URL: link})
 		}
-		if len(resp.Statuses) < 50 {
-			break
-		}
+		// A server may give fewer a page than asked, so only an empty one
+		// ends the list.
+		return len(resp.Statuses) > 0, nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	return out, nil
 }
@@ -335,10 +366,10 @@ func cmpState(a, b string) string {
 	return b
 }
 
-func (f *Forge) bitbucketChecks(ctx context.Context, repo, sha string) ([]Check, error) {
+func (f *Forge) bitbucketChecks(ctx context.Context, repo, sha string, own func(string) bool) ([]Check, error) {
 	var out []Check
 	next := f.api() + f.project(repo) + "/commit/" + url.PathEscape(sha) + "/statuses?pagelen=100"
-	for n := 0; n < maxCheckPages && next != ""; n++ {
+	err := pages(func(int) (bool, error) {
 		var resp struct {
 			Values []struct {
 				Key   string `json:"key"`
@@ -349,7 +380,7 @@ func (f *Forge) bitbucketChecks(ctx context.Context, repo, sha string) ([]Check,
 			Next string `json:"next"`
 		}
 		if err := f.callURL(ctx, http.MethodGet, next, nil, &resp); err != nil {
-			return nil, err
+			return false, err
 		}
 		for _, s := range resp.Values {
 			if own(s.Key) || own(s.Name) {
@@ -369,9 +400,14 @@ func (f *Forge) bitbucketChecks(ctx context.Context, repo, sha string) ([]Check,
 			out = append(out, Check{Name: name, State: st, URL: s.URL})
 		}
 		next = resp.Next
-		if !strings.HasPrefix(next, f.api()+"/") {
-			next = "" // only ever follow links to the API itself
+		// Only ever follow links to the API itself.
+		if next != "" && !strings.HasPrefix(next, f.api()+"/") {
+			return false, errors.New("the list of checks continues somewhere other than the API")
 		}
+		return next != "", nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	return out, nil
 }

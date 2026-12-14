@@ -27,6 +27,7 @@ type gitSource struct {
 	// CITimeoutSeconds, an hour if zero.
 	WaitForCI        *bool `json:"wait_for_ci,omitempty"`
 	CITimeoutSeconds int   `json:"ci_timeout_seconds,omitempty"`
+	CIMinWaitSeconds int   `json:"ci_min_wait_seconds,omitempty"`
 }
 
 // buildSummary is a service's latest build.

@@ -44,7 +44,8 @@ func (f *watchFixture) gated(project string) state.Service {
 		f.t.Fatal(err)
 	}
 	token, on := "ghp_x", true
-	git := &state.GitSource{Repository: "https://github.com/acme/shop", WaitForCI: &on}
+	// The least minimum wait, so passing tests need only settle.
+	git := &state.GitSource{Repository: "https://github.com/acme/shop", WaitForCI: &on, CIMinWaitSeconds: 30}
 	if _, err := f.cp.PutService(ctx, project, "", workload.Spec{Name: "api"}, state.ServiceOptions{Git: git, GitToken: &token}); err != nil {
 		f.t.Fatal(err)
 	}
@@ -313,8 +314,8 @@ func TestWaitForCIWebhookAndManual(t *testing.T) {
 	if res.Status != http.StatusAccepted {
 		t.Fatalf("%d %s", res.Status, res.Message)
 	}
-	// No time has passed: the delivery alone made it due.
-	f.sweep(0)
+	// Long before polling would, the delivery has it looked at.
+	f.sweep(ciDebounce)
 	if b := f.buildStatus("gh", 2); !strings.Contains(b.Message, "All 1 checks passed") {
 		t.Fatalf("%+v", b)
 	}
@@ -347,7 +348,7 @@ func TestWaitForCITurnedOff(t *testing.T) {
 	f.push("gh", ciSHA(1))
 	f.sweep(time.Second)
 
-	view, err := f.cp.SetCIGate(ctx, "gh", "", "api", false, 0)
+	view, err := f.cp.SetCIGate(ctx, "gh", "", "api", false, 0, 0)
 	if err != nil || view.Git.Waits() {
 		t.Fatalf("%+v, %v", view.Git, err)
 	}
@@ -361,7 +362,7 @@ func TestWaitForCITurnedOff(t *testing.T) {
 		t.Fatalf("%+v", svc.Build)
 	}
 	// On, with a limit; a change that says nothing of it keeps it.
-	if view, err = f.cp.SetCIGate(ctx, "gh", "", "api", true, 20*time.Minute); err != nil || view.Git.CITimeout() != 20*time.Minute {
+	if view, err = f.cp.SetCIGate(ctx, "gh", "", "api", true, 20*time.Minute, 0); err != nil || view.Git.CITimeout() != 20*time.Minute {
 		t.Fatalf("%+v, %v", view.Git, err)
 	}
 	again := &state.GitSource{Repository: "https://github.com/acme/shop"}
@@ -369,7 +370,7 @@ func TestWaitForCITurnedOff(t *testing.T) {
 	if err != nil || !view.Git.Waits() || view.Git.CITimeout() != 20*time.Minute {
 		t.Fatalf("after a change without it: %+v, %v", view.Git, err)
 	}
-	if _, err := f.cp.SetCIGate(ctx, "gh", "", "api", true, time.Second); err == nil {
+	if _, err := f.cp.SetCIGate(ctx, "gh", "", "api", true, time.Second, 0); err == nil {
 		t.Error("a limit of a second was accepted")
 	}
 	events, err := f.cp.Timeline(ctx, "gh", state.TimelineFilter{Service: "api", Since: f.now.Add(-24 * time.Hour), Before: f.now.Add(time.Hour)})
@@ -420,6 +421,115 @@ func TestWaitForCIOnPreviewsAndPushedFiles(t *testing.T) {
 	view, err = f.cp.PutService(ctx, "shop", "", workload.Spec{Name: "worker"}, state.ServiceOptions{Git: git})
 	if err != nil || view.Build.Status != state.BuildQueued {
 		t.Fatalf("by hand: %+v, %v", view.Build, err)
+	}
+	f.cp.statusWG.Wait()
+}
+
+// A check from outside the host can appear after a quick one has passed, so
+// passing is not believed until the minimum wait from the push is over.
+func TestWaitForCIMinimumWait(t *testing.T) {
+	f := newWatchFixture(t)
+	ctx := context.Background()
+	f.gated("gh")
+	if _, err := f.cp.SetCIGate(ctx, "gh", "", "api", true, 0, 2*time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	f.checksAre(ciSHA(1), "lint=success")
+	f.push("gh", ciSHA(1))
+	f.sweep(time.Second)
+	f.sweep(ciSettle)
+	if b := f.buildStatus("gh", 2); b.Status != state.BuildWaiting || !strings.Contains(b.Message, "giving others 2m") {
+		t.Fatalf("after only settling: %+v", b)
+	}
+	// The slow one shows up and is waited for.
+	f.checksAre(ciSHA(1), "lint=success", "status:jenkins=pending")
+	f.sweep(ciPoll)
+	f.sweep(2 * time.Minute)
+	if b := f.buildStatus("gh", 2); b.Status != state.BuildWaiting || !strings.Contains(b.Message, "waiting for jenkins") {
+		t.Fatalf("%+v", b)
+	}
+	// With the minimum over, only the settle is left.
+	f.checksAre(ciSHA(1), "lint=success", "status:jenkins=success")
+	f.sweep(ciPoll)
+	f.sweep(ciSettle)
+	if b := f.buildStatus("gh", 2); b.Status != state.BuildQueued {
+		t.Fatalf("%+v", b)
+	}
+	f.cp.statusWG.Wait()
+}
+
+// GitHub can leave an Actions suite queued with nothing in it when no workflow
+// matches a push. It must not hold up a repository whose CI is elsewhere.
+func TestWaitForCIEmptyActionsSuite(t *testing.T) {
+	f := newWatchFixture(t)
+	f.gated("gh")
+	empty := `{"check_suites":[{"status":"queued","latest_check_runs_count":0,"app":{"slug":"github-actions","name":"GitHub Actions"}}]}`
+	suites := func(sha string) { f.host.set("/repos/acme/shop/commits/"+sha+"/check-suites", empty) }
+
+	f.checksAre(ciSHA(1), "status:ci=success")
+	suites(ciSHA(1))
+	f.push("gh", ciSHA(1))
+	f.sweep(time.Second)
+	if b := f.buildStatus("gh", 2); b.Status != state.BuildWaiting || !strings.Contains(b.Message, "waiting for GitHub Actions") {
+		t.Fatalf("at first: %+v", b)
+	}
+	f.sweep(ciEmptySuite)
+	f.sweep(ciSettle)
+	if b := f.buildStatus("gh", 2); b.Status != state.BuildQueued {
+		t.Fatalf("still held by an empty suite: %+v", b)
+	}
+
+	// Alone, it counts as no check at all.
+	f.checksAre(ciSHA(2))
+	suites(ciSHA(2))
+	f.push("gh", ciSHA(2))
+	f.sweep(time.Second)
+	f.sweep(ciNoChecks)
+	if b := f.buildStatus("gh", 3); b.Status != state.BuildCIFailed || !strings.Contains(b.Message, "No CI checks were reported") {
+		t.Fatalf("%+v", b)
+	}
+	f.cp.statusWG.Wait()
+}
+
+// Only Slipway's own statuses are left out: its services', and those of
+// previews since removed.
+func TestWaitForCIOwnStatuses(t *testing.T) {
+	f := newWatchFixture(t)
+	f.gated("gh")
+	f.checksAre(ciSHA(1), "status:ci=success", "status:slipway/gh/api=pending",
+		"status:slipway/gh/pr-9/api=pending", "status:slipway/tests=pending")
+	f.push("gh", ciSHA(1))
+	f.sweep(time.Second)
+	if b := f.buildStatus("gh", 2); !strings.Contains(b.Message, "1 of 2 checks passed; waiting for slipway/tests") {
+		t.Fatalf("%+v", b)
+	}
+	f.cp.statusWG.Wait()
+}
+
+// Deliveries do not spend the few requests a host answers without a token.
+func TestWaitForCIDeliveriesAreThrottled(t *testing.T) {
+	f := newWatchFixture(t)
+	f.gated("gh")
+	f.checksAre(ciSHA(1), "test=pending")
+	f.push("gh", ciSHA(1))
+	f.sweep(time.Second)
+	body := fmt.Sprintf(`{"check_run":{"head_sha":%q},"repository":{"full_name":"acme/shop","clone_url":"https://github.com/acme/shop.git"}}`, ciSHA(1))
+	f.checksAre(ciSHA(1), "test=failure")
+	f.deliver("gh", "github", "check_run", body)
+	f.sweep(time.Second)
+	if b := f.buildStatus("gh", 2); b.Status != state.BuildWaiting {
+		t.Fatalf("asked again at once: %+v", b)
+	}
+	f.sweep(ciDebounce)
+	if b := f.buildStatus("gh", 2); b.Status != state.BuildCIFailed {
+		t.Fatalf("%+v", b)
+	}
+
+	// Without a token, a delivery asks no sooner than polling does.
+	key := ciKey("https://github.com/acme/shop", ciSHA(2))
+	f.cp.ciLooked(key, true)
+	if got, want := f.cp.ciNotBefore(key), f.now.Add(ciAnonymousPoll); !got.Equal(want) {
+		t.Errorf("not before %s, want %s", got, want)
 	}
 	f.cp.statusWG.Wait()
 }

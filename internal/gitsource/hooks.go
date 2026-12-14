@@ -95,6 +95,16 @@ func checked(repository, commit string) (Hook, error) {
 	return Hook{Checked: &CheckedCommit{Repository: repository, Commit: strings.ToLower(commit)}}, nil
 }
 
+// slipwayShaped reports whether a status is named as Slipway names its own,
+// slipway/<project>/<service> with perhaps an environment between. Deliveries
+// about those are left to polling; which statuses a gate counts is decided
+// when the checks are read.
+func slipwayShaped(context string) bool {
+	rest, ok := strings.CutPrefix(context, OwnStatusPrefix)
+	n := strings.Count(rest, "/")
+	return ok && (n == 1 || n == 2)
+}
+
 // statusHook reads a status event of GitHub, Gitea or Forgejo. Slipway's own
 // statuses are no news to it.
 func statusHook(body []byte) (Hook, error) {
@@ -109,7 +119,7 @@ func statusHook(body []byte) (Hook, error) {
 	if err := json.Unmarshal(body, &e); err != nil {
 		return Hook{}, fmt.Errorf("the payload is not a status event")
 	}
-	if own(e.Context) {
+	if slipwayShaped(e.Context) {
 		return ignored("%s is Slipway's own status", e.Context), nil
 	}
 	repo := e.Repository.CloneURL
@@ -608,7 +618,7 @@ func parseBitbucket(event string, body []byte) (Hook, error) {
 		if err := json.Unmarshal(body, &e); err != nil || e.Repository.FullName == "" {
 			return Hook{}, fmt.Errorf("the payload is not a commit status event")
 		}
-		if own(e.Status.Key) || own(e.Status.Name) {
+		if slipwayShaped(e.Status.Key) || slipwayShaped(e.Status.Name) {
 			return ignored("%s is Slipway's own status", e.Status.Name), nil
 		}
 		href := e.Status.Links.Commit.Href

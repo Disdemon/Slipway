@@ -356,13 +356,18 @@ func (cp *ControlPlane) PutService(ctx context.Context, project, env string, spe
 	// The build queued below is of the newer source, so the store is not to
 	// queue one for the variables alone.
 	opts.BuildFollows = commit != ""
+	gated := false
+	if old, err := cp.store.GetService(ctx, project, env, spec.Name); err == nil && old.Git != nil && old.Git.Waits() {
+		gated = true
+	}
 	svc, change, err := cp.store.PutService(ctx, project, env, spec, opts, cp.now())
 	if err != nil {
 		return ServiceView{}, storeErr(err)
 	}
 	cp.changed(svc, change)
 	if svc.Git != nil {
-		if svc.Git.Waits() {
+		// Only when the gate is new does a webhook it has need more events.
+		if svc.Git.Waits() && !gated {
 			cp.refreshHook(svc.Git.Repository)
 		} else {
 			cp.hookRepository(svc.Git.Repository)
