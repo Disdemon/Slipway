@@ -486,7 +486,13 @@ func (s *PostgresStore) SyncPreview(ctx context.Context, req PreviewRequest, now
 			settingsOut := serviceSettings{database: b.Database.Copied(), buildVars: maps.Clone(b.BuildVars)}
 			own := map[string]string{"SLIPWAY_PREVIEW": "true", "SLIPWAY_PREVIEW_PR": strconv.Itoa(req.PR)}
 			if len(b.Domains) > 0 {
-				domains, err := normalizeDomains([]Domain{{Host: previewHost(b.Name, req.Project, name, settings.Domain), Port: b.Domains[0].Port}})
+				// A preview is as closed as its base: it takes the first
+				// domain's password and headers, not its redirects.
+				rules := &EdgeRules{}
+				if r := b.Domains[0].Rules; r != nil {
+					rules.BasicAuth, rules.Headers = slices.Clone(r.BasicAuth), slices.Clone(r.Headers)
+				}
+				domains, err := normalizeDomains([]Domain{{Host: previewHost(b.Name, req.Project, name, settings.Domain), Port: b.Domains[0].Port, Rules: rules}})
 				if err != nil {
 					return kindError(ErrInvalid, fmt.Errorf("%s: %w", b.Name, err))
 				}

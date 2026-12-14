@@ -27,6 +27,13 @@ func Translate(f *File, src compose.Source, uploads map[string]string) ([]compos
 		p.Spec.MemoryBytes, _ = ParseMemory(s.Memory)
 		p.BuildVars = buildVars(s)
 		p.Domains, _ = domains(s.Domains, s.Proxied)
+		for host, rules := range s.DomainRules {
+			for i := range p.Domains {
+				if strings.EqualFold(p.Domains[i].Host, host) {
+					p.Domains[i].Rules = rules.Rules()
+				}
+			}
+		}
 		ps, _ := ports(s.Ports)
 		for _, port := range ps {
 			p.Spec.Ports = append(p.Spec.Ports, workload.Port{HostIP: port.ip, HostPort: port.host,

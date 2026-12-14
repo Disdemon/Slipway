@@ -374,7 +374,7 @@ function ServiceCard({ service: s, node, pos, selected, ...handlers }: {
               </span>
             )}
             {s.stack && <span title={`Made by the Compose stack ${s.stack}`} className="flex items-center gap-1 font-mono text-[11px]"><Icon name="layers" className="size-3" />{s.stack}</span>}
-            <Time iso={s.updated_at} />
+            {s.maintenance?.enabled ? <Pill tone="warn">Maintenance</Pill> : <Time iso={s.updated_at} />}
           </span>
         </div>
       </div>

@@ -146,6 +146,7 @@ func writeService(b *strings.Builder, s state.Service) {
 			}
 		}
 	}
+	writeDomainRules(b, s)
 	writeEnv(b, "services", s.Name, s.Spec.Env)
 	if h := s.Spec.Health; h != nil {
 		fmt.Fprintf(b, "\n[services.%s.health]\n", key(s.Name))
@@ -157,6 +158,49 @@ func writeService(b *strings.Builder, s state.Service) {
 		}
 		if h.TimeoutSeconds != 0 {
 			fmt.Fprintf(b, "timeout = \"%ds\"\n", h.TimeoutSeconds)
+		}
+	}
+}
+
+// writeDomainRules writes each domain's rules. Basic auth users are named;
+// their passwords, kept only as hashes, are never written.
+func writeDomainRules(b *strings.Builder, s state.Service) {
+	for _, d := range s.Domains {
+		r := d.Rules
+		if r.Empty() {
+			continue
+		}
+		fmt.Fprintf(b, "\n[services.%s.domain_rules.%s]\n", key(s.Name), key(d.Host))
+		if len(r.Redirects) > 0 {
+			b.WriteString("redirects = [\n")
+			for _, x := range r.Redirects {
+				fmt.Fprintf(b, "  { from = %s, to = %s, status = %d },\n", quote(x.From), quote(x.To), x.Status)
+			}
+			b.WriteString("]\n")
+		}
+		if len(r.BasicAuth) > 0 {
+			users := make([]string, len(r.BasicAuth))
+			for i, u := range r.BasicAuth {
+				users[i] = u.Username
+			}
+			b.WriteString("# Passwords are not exported: set them in the service's Domains tab.\n")
+			fmt.Fprintf(b, "basic_auth = %s\n", list(users))
+		}
+		headers := map[string][]string{}
+		for _, h := range r.Headers {
+			if h.Action == state.HeaderRemove {
+				headers[h.Action] = append(headers[h.Action], h.Name)
+			} else {
+				headers[h.Action] = append(headers[h.Action], key(h.Name)+" = "+quote(h.Value))
+			}
+		}
+		for _, x := range []struct{ key, action string }{{"set_headers", state.HeaderSet}, {"add_headers", state.HeaderAdd}} {
+			if pairs := headers[x.action]; len(pairs) > 0 {
+				fmt.Fprintf(b, "%s = { %s }\n", x.key, strings.Join(pairs, ", "))
+			}
+		}
+		if names := headers[state.HeaderRemove]; len(names) > 0 {
+			fmt.Fprintf(b, "remove_headers = %s\n", list(names))
 		}
 	}
 }

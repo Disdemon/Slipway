@@ -17,8 +17,8 @@ type Tab = 'checks' | 'pages' | 'incidents' | 'probes'
 
 const selectClass = 'h-8 w-full rounded-lg border border-line bg-canvas px-2 text-sm text-zinc-200 outline-none focus:border-accent'
 
-const statusTone: Record<UptimeCheck['status'], Tone> = { up: 'ok', down: 'bad', unknown: 'idle' }
-const statusText: Record<UptimeCheck['status'], string> = { up: 'Up', down: 'Down', unknown: 'No data' }
+const statusTone: Record<UptimeCheck['status'], Tone> = { up: 'ok', down: 'bad', unknown: 'idle', maintenance: 'warn' }
+const statusText: Record<UptimeCheck['status'], string> = { up: 'Up', down: 'Down', unknown: 'No data', maintenance: 'In maintenance' }
 
 const pct = (v: number | undefined) => (v === undefined || v < 0 ? '—' : `${(100 * v).toFixed(v >= 0.9995 ? 1 : 2)}%`)
 

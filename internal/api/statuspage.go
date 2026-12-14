@@ -171,6 +171,8 @@ var statusTemplate = template.Must(template.New("status").Funcs(template.FuncMap
 			return "Operational"
 		case state.UptimeDown:
 			return "Down"
+		case state.UptimeMaintenance:
+			return "Under maintenance"
 		}
 		return "No data"
 	},
@@ -207,7 +209,7 @@ h1{font-size:22px;margin:0;font-weight:650;letter-spacing:-.01em}.desc{color:var
 .card h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:0;padding:14px 20px;border-bottom:1px solid var(--line)}
 .comp{padding:16px 20px;border-bottom:1px solid var(--line)}.comp:last-child{border-bottom:0}
 .row{display:flex;justify-content:space-between;gap:12px;align-items:baseline}.name{font-weight:550}
-.st{font-size:13px;font-weight:600}.st.up{color:var(--up)}.st.down{color:var(--down)}.st.unknown{color:var(--muted)}
+.st{font-size:13px;font-weight:600}.st.up{color:var(--up)}.st.down{color:var(--down)}.st.unknown{color:var(--muted)}.st.maintenance{color:var(--accent)}
 .bars{display:flex;gap:2px;height:30px;margin:10px 0 6px}.bars span{flex:1;border-radius:2px;background:var(--none)}
 .bars .up{background:var(--up)}.bars .partial{background:var(--partial)}.bars .down{background:var(--down)}
 .scale{display:flex;justify-content:space-between;font-size:12px;color:var(--muted)}

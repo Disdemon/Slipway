@@ -70,7 +70,18 @@ export type TOTPSetup = { secret: string; uri: string; qr: string }
 
 // proxied sends the domain's records through Cloudflare's proxy, when
 // Slipway manages its DNS (ADR-044).
-export type Domain = { host: string; port?: number; proxied?: boolean }
+export type Domain = { host: string; port?: number; proxied?: boolean; rules?: EdgeRules }
+// What the proxy does for a domain beyond routing it (ADR-053). A password is
+// only ever sent; password_set says a user has one.
+export type Redirect = { from?: string; to: string; status?: number }
+export type BasicAuthUser = { username: string; password?: string; password_set?: boolean }
+export type HeaderRule = { action: 'set' | 'add' | 'remove'; name: string; value?: string }
+export type EdgeRules = { redirects?: Redirect[]; basic_auth?: BasicAuthUser[]; headers?: HeaderRule[] }
+// A service in maintenance mode answers visitors with a 503 page.
+export type Maintenance = {
+  enabled: boolean; title?: string; message?: string; retry_after_seconds?: number; allow?: string[]
+  since?: string; ended_at?: string
+}
 
 export type Port = { host_ip?: string; host_port: number; container_port: number; protocol?: string }
 
@@ -149,6 +160,7 @@ export type Service = {
   pinned_node?: string
   node_id?: string
   domains: Domain[]
+  maintenance?: Maintenance
   deploy: DeploySummary
   git?: GitSource
   git_token_set?: boolean
@@ -664,7 +676,7 @@ export type Alert = {
 export type AlertRule = { id: string; name: string; description: string; enabled: boolean }
 
 // Uptime checks, probes, status pages and incidents (ADR-041).
-export type UptimeStatus = 'up' | 'down' | 'unknown'
+export type UptimeStatus = 'up' | 'down' | 'unknown' | 'maintenance'
 export type UptimeDay = { check_id: number; day: string; up_seconds: number; down_seconds: number; latency_ms: number }
 export type UptimeLocation = {
   location: string; name: string; at: string; ok: boolean; failing: boolean
@@ -1019,6 +1031,11 @@ export const api = {
   removeCloudServer: (id: string) => call<void>('DELETE', `/api/v1/cloud/servers/${encodeURIComponent(id)}`),
   setDomainProxied: (project: string, host: string, proxied: boolean) =>
     call<void>('PUT', `/api/v1/projects/${encodeURIComponent(project)}/domains/${encodeURIComponent(host)}`, { proxied }),
+  setDomainRules: (project: string, host: string, rules: EdgeRules) =>
+    call<EdgeRules>('PUT', `/api/v1/projects/${encodeURIComponent(project)}/domains/${encodeURIComponent(host)}/rules`, rules),
+  // Fields left out keep what the service has.
+  setMaintenance: (project: string, env: string, name: string, m: Omit<Maintenance, 'since' | 'ended_at'>) =>
+    call<Service>('PUT', svc(project, env, name, '/maintenance'), m),
   dns: () => call<DNSStatus>('GET', '/api/v1/dns'),
   setDNSToken: (token: string) => call<DNSStatus>('PUT', '/api/v1/dns', { token }),
   deleteDNSToken: () => call<void>('DELETE', '/api/v1/dns'),

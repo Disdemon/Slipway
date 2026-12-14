@@ -260,10 +260,12 @@ type serviceView struct {
 	PinnedNode  string        `json:"pinned_node"`
 	NodeID      string        `json:"node_id"`
 	Domains     []domain      `json:"domains"`
-	Deploy      deploySummary `json:"deploy"`
-	Git         *gitSource    `json:"git"`
-	GitTokenSet bool          `json:"git_token_set"`
-	Build       buildSummary  `json:"build"`
+	// Maintenance is set once maintenance mode was used.
+	Maintenance *maintenanceView `json:"maintenance"`
+	Deploy      deploySummary    `json:"deploy"`
+	Git         *gitSource       `json:"git"`
+	GitTokenSet bool             `json:"git_token_set"`
+	Build       buildSummary     `json:"build"`
 	// BuildVars names what the builds get: "build" or "build-only".
 	BuildVars map[string]string `json:"build_vars"`
 	// Notes say what a change did not do.
@@ -374,6 +376,9 @@ func printServices(c *client, path string, stdout io.Writer) error {
 	unplaced := 0
 	for _, s := range resp.Services {
 		state, container, msg := serviceState(s)
+		if s.Maintenance != nil && s.Maintenance.Enabled {
+			state += ", in maintenance"
+		}
 		if s.NodeID == "" {
 			unplaced++
 		}

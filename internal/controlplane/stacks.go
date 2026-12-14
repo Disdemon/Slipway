@@ -269,16 +269,28 @@ func (cp *ControlPlane) stackPlans(ctx context.Context, st state.Stack, content,
 }
 
 // missingSecrets warns about the secrets a file says its services need
-// that are not set.
+// that are not set, and the basic auth users it names without a password.
 func (cp *ControlPlane) missingSecrets(ctx context.Context, st state.Stack, plans []compose.Plan) []string {
 	var out []string
 	for _, p := range plans {
-		if len(p.NeedsSecrets) == 0 {
+		if len(p.NeedsSecrets) == 0 && !slices.ContainsFunc(p.Domains, func(d state.Domain) bool {
+			return d.Rules != nil && len(d.Rules.BasicAuth) > 0
+		}) {
 			continue
 		}
 		svc, err := cp.store.GetService(ctx, st.Project, st.Environment, p.Name)
 		if err != nil {
 			continue // not made; already warned about
+		}
+		for _, d := range svc.Domains {
+			if d.Rules == nil {
+				continue
+			}
+			for _, u := range d.Rules.BasicAuth {
+				if u.Hash == "" {
+					out = append(out, fmt.Sprintf("%s: %s cannot sign in to %s until a password is set, in the service's Domains tab", p.Name, u.Username, d.Host))
+				}
+			}
 		}
 		for _, k := range p.NeedsSecrets {
 			if !slices.Contains(svc.SecretKeys, k) {

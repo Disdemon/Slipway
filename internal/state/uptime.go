@@ -18,6 +18,9 @@ const (
 	UptimeUp      = "up"
 	UptimeDown    = "down"
 	UptimeUnknown = "unknown"
+	// UptimeMaintenance is a check of a service in maintenance mode: it is
+	// not run, and counts neither as up nor as down.
+	UptimeMaintenance = "maintenance"
 )
 
 // Retention of uptime data.
@@ -377,7 +380,7 @@ func (s *PostgresStore) SetUptimeVerdicts(ctx context.Context, verdicts map[int6
 				 WHERE id = $1`, id, v.Status, now, at, v.LatencyMS, clip(v.Error, 500)); err != nil {
 				return err
 			}
-			if secs <= 0 || v.Status == UptimeUnknown {
+			if secs <= 0 || v.Status == UptimeUnknown || v.Status == UptimeMaintenance {
 				continue
 			}
 			up, down := secs, 0

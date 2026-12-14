@@ -117,8 +117,17 @@ func describeChange(old Service, found bool, now Service) []string {
 		if len(gone) > 0 {
 			add("removed domain %s", strings.Join(gone, ", "))
 		}
-	} else if !slices.Equal(old.Domains, now.Domains) {
+	} else if slices.ContainsFunc(old.Domains, func(o Domain) bool {
+		return !slices.ContainsFunc(now.Domains, func(n Domain) bool { return n.Host == o.Host && n.Port == o.Port && n.Proxied == o.Proxied })
+	}) {
 		add("domain settings changed")
+	}
+	for _, d := range now.Domains {
+		var had *EdgeRules
+		if i := slices.IndexFunc(old.Domains, func(o Domain) bool { return o.Host == d.Host }); i >= 0 {
+			had = old.Domains[i].Rules
+		}
+		out = append(out, describeRules(d.Host, had, d.Rules)...)
 	}
 	switch og, ng := old.Git, now.Git; {
 	case og == nil && ng != nil:

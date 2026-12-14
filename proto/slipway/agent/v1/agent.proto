@@ -453,6 +453,10 @@ message WatchDesiredStateRequest {
   // The agent runs pre-deploy commands (Workload.pre_deploy_step). slipd
   // gives no new version that has one to an agent that does not say so.
   bool pre_deploy = 3;
+  // The agent's proxy applies Route's redirects, basic auth, headers and
+  // maintenance mode. slipd leaves out, for an agent without it, the routes
+  // it would serve open that should not be.
+  bool edge_rules = 4;
 }
 
 message WatchDesiredStateResponse {
@@ -748,6 +752,51 @@ message Route {
   // certificate authority to any of them, so an ACME HTTP challenge this
   // node's proxy cannot answer is passed on to them.
   repeated string acme_peers = 6;
+  // What the proxy does for the domain beyond routing it. See
+  // docs/adr/0053-domain-rules-and-maintenance.md.
+  repeated Redirect redirects = 7;
+  repeated BasicAuthAccount basic_auth = 8;
+  // True when the domain asks for a password, even if no user has one yet:
+  // nobody gets in then.
+  bool protected = 9;
+  repeated HeaderRule headers = 10;
+  // Set while the service is in maintenance mode.
+  Maintenance maintenance = 11;
+}
+
+// Redirect sends requests for some of a domain's paths elsewhere.
+message Redirect {
+  // Exact path, a prefix ending in /*, or /* for every path.
+  string from = 1;
+  // A path on the domain or a URL; ending in /*, the rest of the path is
+  // carried over.
+  string to = 2;
+  uint32 status = 3;
+}
+
+// BasicAuthAccount may sign in to a domain.
+message BasicAuthAccount {
+  string username = 1;
+  // bcrypt hash of the password.
+  string password_hash = 2;
+}
+
+// HeaderRule changes a header of a domain's responses.
+message HeaderRule {
+  // set, add or remove.
+  string action = 1;
+  string name = 2;
+  string value = 3;
+}
+
+// Maintenance is the page a domain answers with instead of reaching its
+// service.
+message Maintenance {
+  string title = 1;
+  string message = 2;
+  uint32 retry_after_seconds = 3;
+  // Addresses and CIDR ranges that still reach the service.
+  repeated string allow = 4;
 }
 
 // ProxySettings are cluster-wide settings for the edge proxy.

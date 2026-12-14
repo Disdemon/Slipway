@@ -95,6 +95,9 @@ type Service struct {
 	copied    bool
 	// Domains route HTTPS traffic to the service, sorted by host.
 	Domains []Domain `json:"domains"`
+	// Maintenance is set once a service's maintenance mode was used. See
+	// docs/adr/0053-domain-rules-and-maintenance.md.
+	Maintenance *Maintenance `json:"maintenance,omitempty"`
 	// Deploy is the service's latest deploy.
 	Deploy DeploySummary `json:"deploy"`
 	// Git is set for a service built from git; its image is Slipway's.
@@ -406,6 +409,11 @@ type Store interface {
 	DeleteDNSRecord(ctx context.Context, r DNSRecord) error
 	PublicHosts(ctx context.Context) ([]PublicHost, error)
 	SetDomainProxied(ctx context.Context, project, host string, proxied bool) error
+	// SetDomainRules replaces the redirects, basic auth and response headers
+	// of a domain of a service in project.
+	SetDomainRules(ctx context.Context, project, host string, rules EdgeRules, now time.Time) (Service, Change, error)
+	// SetMaintenance turns a service's maintenance mode on or off.
+	SetMaintenance(ctx context.Context, project, env, name string, c MaintenanceChange, now time.Time) (Service, Change, error)
 	NodeAddresses(ctx context.Context) (map[string]NodeAddress, error)
 	WildcardCerts(ctx context.Context) ([]WildcardCert, error)
 	AddWildcardCert(ctx context.Context, name string, auto bool, now time.Time) error

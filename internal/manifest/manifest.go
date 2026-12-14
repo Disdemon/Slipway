@@ -67,6 +67,10 @@ type Service struct {
 	// Proxied names the domains whose DNS records, when Slipway manages
 	// them in Cloudflare, go through Cloudflare's proxy.
 	Proxied []string `toml:"proxied"`
+	// DomainRules are the redirects, basic auth and response headers of
+	// domains. A domain's table replaces its rules, so an empty one removes
+	// them; a domain without a table keeps what it has.
+	DomainRules map[string]DomainRules `toml:"domain_rules"`
 	// Ports are host:container, with an optional address in front and
 	// /udp after.
 	Ports []string `toml:"ports"`
@@ -84,6 +88,47 @@ type Service struct {
 	// Replicas is how many copies of the service run, each on its own
 	// server while there are enough; 1 when not set.
 	Replicas int `toml:"replicas"`
+}
+
+// DomainRules are what the edge proxy does for a domain beyond routing it.
+type DomainRules struct {
+	Redirects []Redirect `toml:"redirects"`
+	// BasicAuth names the users. Their passwords are set in the dashboard,
+	// never in the file; a user without one cannot sign in.
+	BasicAuth     []string          `toml:"basic_auth"`
+	SetHeaders    map[string]string `toml:"set_headers"`
+	AddHeaders    map[string]string `toml:"add_headers"`
+	RemoveHeaders []string          `toml:"remove_headers"`
+}
+
+// Redirect sends requests for some of a domain's paths elsewhere.
+type Redirect struct {
+	From   string `toml:"from"`
+	To     string `toml:"to"`
+	Status int    `toml:"status"`
+}
+
+// Rules are the table's rules.
+func (d DomainRules) Rules() *state.EdgeRules {
+	out := &state.EdgeRules{}
+	for _, r := range d.Redirects {
+		out.Redirects = append(out.Redirects, state.Redirect{From: r.From, To: r.To, Status: r.Status})
+	}
+	for _, u := range d.BasicAuth {
+		out.BasicAuth = append(out.BasicAuth, state.BasicAuthUser{Username: u})
+	}
+	for _, x := range []struct {
+		action  string
+		headers map[string]string
+	}{{state.HeaderSet, d.SetHeaders}, {state.HeaderAdd, d.AddHeaders}} {
+		for _, name := range slices.Sorted(maps.Keys(x.headers)) {
+			out.Headers = append(out.Headers, state.HeaderRule{Action: x.action, Name: name, Value: x.headers[name]})
+		}
+	}
+	for _, name := range d.RemoveHeaders {
+		out.Headers = append(out.Headers, state.HeaderRule{Action: state.HeaderRemove, Name: name})
+	}
+	return out
 }
 
 // Git is a repository to build from.
@@ -205,8 +250,17 @@ func Load(content []byte) (*File, error) {
 				bad(label, "%s is in both build_env and build_only", k)
 			}
 		}
-		if _, err := domains(s.Domains, s.Proxied); err != nil {
+		ds, err := domains(s.Domains, s.Proxied)
+		if err != nil {
 			bad(label, "%v", err)
+		}
+		for _, host := range slices.Sorted(maps.Keys(s.DomainRules)) {
+			if err == nil && !slices.ContainsFunc(ds, func(d state.Domain) bool { return strings.EqualFold(d.Host, host) }) {
+				bad(label, "domain_rules: %q is not one of the service's domains", host)
+			}
+			if _, rerr := s.DomainRules[host].Rules().Normalized(strings.ToLower(host)); rerr != nil {
+				bad(label, "domain_rules %s: %v", host, rerr)
+			}
 		}
 		if _, err := ports(s.Ports); err != nil {
 			bad(label, "%v", err)

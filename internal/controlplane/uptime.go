@@ -368,8 +368,10 @@ func (cp *ControlPlane) uptimeAssignment(ctx context.Context) *uptimeState {
 	for _, n := range nodes {
 		u.nodes = append(u.nodes, n.ID)
 	}
+	maintained := maintainedHosts(services)
 	for _, c := range checks {
-		if !c.Enabled {
+		// A check of a service in maintenance mode is not run.
+		if !c.Enabled || maintenanceOf(maintained, c).Enabled {
 			continue
 		}
 		u.checks = append(u.checks, c)
@@ -613,6 +615,56 @@ func verdict(c state.UptimeCheck, results []state.UptimeResult, now time.Time) s
 	return v
 }
 
+// maintenanceResolved ends the incident of a check whose service went into
+// maintenance mode.
+const maintenanceResolved = "Maintenance mode was turned on, so Slipway closed the incident."
+
+// afterMaintenance is how long after maintenance mode is turned off a
+// check's results are still ignored: the proxies take a moment to follow.
+const afterMaintenance = 10 * time.Second
+
+// maintainedHosts maps every domain of a service that has been in
+// maintenance mode to that mode.
+func maintainedHosts(services []state.Service) map[string]state.Maintenance {
+	out := map[string]state.Maintenance{}
+	for _, svc := range services {
+		if svc.Maintenance == nil {
+			continue
+		}
+		for _, d := range svc.Domains {
+			out[strings.ToLower(d.Host)] = *svc.Maintenance
+		}
+	}
+	return out
+}
+
+// maintenanceOf is the maintenance mode of the service behind a check: the
+// one whose domain it asks for.
+func maintenanceOf(hosts map[string]state.Maintenance, c state.UptimeCheck) state.Maintenance {
+	host := c.Domain
+	if host == "" {
+		if u, err := url.Parse(c.Target); err == nil && u.Host != "" {
+			host = u.Hostname()
+		} else if h, _, err := net.SplitHostPort(c.Target); err == nil && c.Kind == uptime.KindTCP {
+			// A port of its own, published past the proxy, still works.
+			if _, port, _ := net.SplitHostPort(c.Target); port == "80" || port == "443" {
+				host = h
+			}
+		}
+	}
+	return hosts[strings.ToLower(host)]
+}
+
+// sinceMaintenance drops the results from before maintenance mode was last
+// turned off: they are of the maintenance page.
+func sinceMaintenance(results []state.UptimeResult, m state.Maintenance) []state.UptimeResult {
+	if m.EndedAt == nil {
+		return results
+	}
+	from := m.EndedAt.Add(afterMaintenance)
+	return slices.DeleteFunc(slices.Clone(results), func(r state.UptimeResult) bool { return r.At.Before(from) })
+}
+
 // EvaluateUptime decides every check's status, records how long each was
 // up or down, and opens or resolves incidents.
 func (cp *ControlPlane) EvaluateUptime(ctx context.Context) error {
@@ -646,12 +698,20 @@ func (cp *ControlPlane) EvaluateUptime(ctx context.Context) error {
 	for _, r := range results {
 		byCheck[r.CheckID] = append(byCheck[r.CheckID], r)
 	}
+	services, err := cp.store.ListServices(ctx, "", "")
+	if err != nil {
+		return err
+	}
+	maintained := maintainedHosts(services)
 	verdicts := map[int64]state.UptimeVerdict{}
 	changed := false
 	for _, c := range checks {
 		v := state.UptimeVerdict{Status: state.UptimeUnknown}
-		if c.Enabled {
-			v = verdict(c, byCheck[c.ID], now)
+		switch m := maintenanceOf(maintained, c); {
+		case c.Enabled && m.Enabled:
+			v = state.UptimeVerdict{Status: state.UptimeMaintenance}
+		case c.Enabled:
+			v = verdict(c, sinceMaintenance(byCheck[c.ID], m), now)
 		}
 		verdicts[c.ID] = v
 		if v.Status == c.Status {
@@ -661,6 +721,9 @@ func (cp *ControlPlane) EvaluateUptime(ctx context.Context) error {
 		switch {
 		case v.Status == state.UptimeDown:
 			cp.openAutoIncident(ctx, c, v, now)
+		case v.Status == state.UptimeMaintenance:
+			// Planned: it is not down, and not yet known to work.
+			cp.resolveAutoIncident(ctx, c, maintenanceResolved)
 		// An edit sets a check's status to unknown, so an incident may be
 		// open while it is unknown.
 		case c.Status == state.UptimeDown || v.Status == state.UptimeUp:
@@ -762,9 +825,18 @@ func (cp *ControlPlane) uptimeConditions(ctx context.Context, now time.Time, add
 	if err != nil {
 		return err
 	}
+	services, err := cp.store.ListServices(ctx, "", "")
+	if err != nil {
+		return err
+	}
+	maintained := maintainedHosts(services)
 	for _, c := range checks {
 		if !c.Enabled {
 			continue
+		}
+		// The verdict may not have caught up with the switch yet.
+		if maintenanceOf(maintained, c).Enabled {
+			c.Status = state.UptimeMaintenance
 		}
 		a := state.Alert{Key: "check|" + strconv.FormatInt(c.ID, 10), Subject: c.Name, Project: c.Project,
 			Environment: c.Environment, Service: c.Service}
