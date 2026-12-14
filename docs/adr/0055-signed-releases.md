@@ -76,7 +76,7 @@ are pinned to commits.
 - Renaming the repository changes the identity: an installed slipd would
   refuse releases signed under the new name. A rename needs a release that
   accepts both first.
-- slipd is about 5 MB larger, and Slipway now builds with Go 1.27.
+- slipd is about 5 MB larger.
 
 ## Alternatives considered
 

@@ -16,6 +16,8 @@ trap 'kill "${server:-}" 2>/dev/null || true; rm -rf "$site" "$log"' EXIT
 fail() {
 	echo "FAIL: $*" >&2
 	cat "$log" >&2
+	echo "--- listening" >&2
+	ss -Hltnp >&2 || true
 	exit 1
 }
 

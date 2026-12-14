@@ -80,7 +80,7 @@ adding servers, the mesh's firewall port, and backing up the master key.
 
 ## Development
 
-Requirements: Go 1.27+, Node 24+, pnpm, and Docker on the nodes.
+Requirements: Go 1.26+, Node 24+, pnpm, and Docker on the nodes.
 
 ```sh
 make web                                                     # build the dashboard that slipd embeds
