@@ -63,3 +63,8 @@ Every release file is signed by this repository's release workflow, with no
 long-lived key. The installer and self-upgrade check the signature before
 installing anything. To check a download yourself, see
 [Verifying releases](https://disdemon.github.io/Slipway/operations/verifying-releases/).
+
+The signature shows that the release workflow made a file from a `v*` tag, so
+releases rely on who may create those tags: a GitHub tag ruleset on this
+repository has to limit it to the maintainers. Without one, anyone with write
+access can make a signed release.

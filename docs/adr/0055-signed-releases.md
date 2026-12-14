@@ -50,10 +50,23 @@ sigstore-go.
 **In install.sh**, with cosign: the script downloads one release of it, checks
 it against a SHA-256 written into the script, uses it once and removes it.
 
-**Folders.** `slipd upgrade --binaries DIR` checks a folder's signature when it
-has one. Without one it refuses, unless `--unsigned` says these are binaries
-you built. `install.sh --binaries DIR` installs a folder as it is: it is for
-binaries at hand, and CI.
+**Folders.** `slipd upgrade --binaries DIR` and `install.sh --binaries DIR`
+check a folder's signature when it has one. Without one they refuse, unless
+`--unsigned` says these are binaries you built.
+
+**No going back unasked.** An older release is signed just as well as a newer
+one, so both the dashboard and `slipd upgrade` refuse a version below the
+running one. `slipd upgrade --allow-downgrade` overrides it, for someone with
+root on the server.
+
+**Agents after an install.** slipd hands agents the binaries of its own
+release. `install.sh` leaves both, with `SHA256SUMS` and its signature, in
+slipd's release folder once it has verified them, so the first server does not
+depend on GitHub and Sigstore being reachable.
+
+**Who may tag.** The identity proves the release workflow ran on a `v*` tag,
+so releases rely on a GitHub tag ruleset that limits who can create one. The
+ruleset is a repository setting, not something the code can enforce.
 
 **Checked before publishing.** The workflow builds in a job that can neither
 sign nor publish, signs in a job that runs only cosign, then verifies the
@@ -69,8 +82,8 @@ are pinned to commits.
   a folder, unchecked, after checking it elsewhere.
 - The installer's cosign is pinned by hand, in `install.sh` and the workflow.
 - The signature proves which workflow run made a file, not that the code at
-  that tag was reviewed. Anyone with write access can push a `v*` tag. Tag
-  rules on the repository are what limit that.
+  that tag was reviewed. Without the tag ruleset, anyone with write access
+  can make a signed release.
 - `install.sh` itself is still piped from `main` over HTTPS. The signed copy
   in each release can be checked and run instead.
 - Renaming the repository changes the identity: an installed slipd would

@@ -467,6 +467,56 @@ func TestSignatures(t *testing.T) {
 	}
 }
 
+// A signed release that is older than the running one is only installed when
+// asked for, and without a version the latest release is the target.
+func TestStartVersions(t *testing.T) {
+	ctx := context.Background()
+	slipd := "slipd-linux-" + runtime.GOARCH
+	older := release(t, "v1.0.0", map[string]string{slipd: "slipd v1.0.0"})
+	versionOf = func(_ context.Context, path string) (string, error) {
+		data, err := os.ReadFile(path)
+		return strings.TrimPrefix(string(data), "slipd "), err
+	}
+	t.Cleanup(func() { versionOf = BinaryVersion })
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/repos/o/r/releases/latest" {
+			fmt.Fprint(w, `{"tag_name":"v1.0.0"}`)
+			return
+		}
+		http.ServeFile(w, r, filepath.Join(older, filepath.Base(r.URL.Path)))
+	}))
+	defer srv.Close()
+	web := Source{API: srv.URL, Web: srv.URL, Repo: "o/r", Verify: fakeVerify}
+
+	start := func(source Source, version, from string, downgrade bool) (*Status, bool, error) {
+		launched := false
+		st := &Status{ID: "u", From: from}
+		err := Start(ctx, Prepare{Source: source, Version: version, From: from, AllowDowngrade: downgrade,
+			Plan:   Plan{DataDir: t.TempDir()},
+			Launch: func(context.Context, string) error { launched = true; return nil }}, st)
+		return st, launched, err
+	}
+	for name, source := range map[string]Source{"a folder": {Dir: older, Verify: fakeVerify}, "a download": web} {
+		for _, version := range []string{"", "v1.0.0"} {
+			_, launched, err := start(source, version, "v2.0.0", false)
+			if launched || err == nil || !strings.Contains(err.Error(), "--allow-downgrade") {
+				t.Errorf("%s, version %q: went back without being asked: %v", name, version, err)
+			}
+			if st, launched, err := start(source, version, "v2.0.0", true); err != nil || !launched || st.To != "v1.0.0" {
+				t.Errorf("%s, version %q: a downgrade asked for: %+v %v", name, version, st, err)
+			}
+		}
+	}
+	// Without a version, a download is the latest release.
+	if st, launched, err := start(web, "", "v0.9.0", false); err != nil || !launched || st.To != "v1.0.0" {
+		t.Errorf("latest: %+v %v", st, err)
+	}
+	// A slipd built from source has no version to be older than.
+	if _, launched, err := start(web, "v1.0.0", "dev", false); err != nil || !launched {
+		t.Errorf("from dev: %v", err)
+	}
+}
+
 func TestCheckFolder(t *testing.T) {
 	ctx := context.Background()
 	files := map[string]string{"slipd-linux-amd64": "slipd", "install.sh": "sh"}

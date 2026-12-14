@@ -26,6 +26,8 @@ Any of these:
   sudo slipd upgrade
   ```
 
+Slipway only goes forward: a release older than the running one is refused, however well signed. On the control plane's server, `sudo slipd upgrade --version vX.Y.Z --allow-downgrade` goes back anyway. An older slipd refuses a database that a newer one has migrated, so this rolls back unless no database changes came between.
+
 `slip upgrade` waits until the upgrade is over. Pass `--no-wait` to return once it has started. The dashboard is away while slipd restarts, then shows progress when it is back. Your apps keep running: only the control plane stops.
 
 Upgrades need the control plane installed with `install.sh`. Otherwise the dashboard says why it cannot upgrade.
@@ -50,6 +52,8 @@ Once the new slipd is up, it upgrades every connected server whose agent runs an
 - Each agent downloads the new binary from slipd, checks its SHA-256, and keeps the old one. A timer puts the old one back in about 7 minutes if nothing confirms the new one.
 - slipd waits for the server to reconnect on the new version and run as many workloads as before, then tells the agent to keep it. If the agent does not come back, it rolls back.
 - A server that rolls back stops the rollout. The servers after it stay on their version.
+
+The installer leaves its release's agents, with their signature, in slipd's data directory, so slipd can hand them to servers while GitHub or Sigstore is unreachable. If it has no copy, as after an install from your own build, slipd downloads and checks them when the first server asks, and needs both reachable then. An upgrade to a new release always needs them.
 
 A server that is still away, runs an agent too old to upgrade itself, or does not run the agent under systemd is skipped, and the upgrade says so. Run the installer again on such a server.
 

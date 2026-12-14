@@ -26,6 +26,7 @@ const envFile = "/etc/slipway/slipd.env"
 
 const upgradeUsage = `usage:
   slipd upgrade [--version vX.Y.Z] [--binaries DIR [--unsigned]] [--skip-backup]
+                [--allow-downgrade]
       Upgrade slipd to a release (the latest without --version), then the
       servers' agents in waves. Nothing is installed unless the release's
       signature checks out. If the new slipd is not healthy, the old one
@@ -33,6 +34,8 @@ const upgradeUsage = `usage:
       folder instead of GitHub; --unsigned accepts a folder without a
       signature, such as one made by deploy/build-release.sh. With
       control-plane backups on, it backs up first, unless --skip-backup.
+      A release older than the running one needs --allow-downgrade; an older
+      slipd refuses a database a newer one has migrated, and is rolled back.
   slipd upgrade status
       Show the last upgrade.
 `
@@ -53,6 +56,7 @@ func runUpgrade(args []string) error {
 	addr := fs.String("addr", envOr("SLIPD_ADDR", "127.0.0.1:7070"), "slipd's API address (env SLIPD_ADDR)")
 	skipBackup := fs.Bool("skip-backup", false, "upgrade without backing up the control plane first")
 	unsigned := fs.Bool("unsigned", false, "with --binaries, accept a folder without a signature: binaries you built yourself")
+	downgrade := fs.Bool("allow-downgrade", false, "accept a release older than the running one")
 	var db dbConfig
 	db.register(fs)
 	var masterKey string
@@ -106,7 +110,7 @@ func runUpgrade(args []string) error {
 		backup = backupBeforeUpgrade(cfg)
 	}
 	err = upgrade.Start(ctx, upgrade.Prepare{
-		Source: src, Version: *to, Plan: plan, From: from, Backup: backup,
+		Source: src, Version: *to, AllowDowngrade: *downgrade, Plan: plan, From: from, Backup: backup,
 		Progress: func(st *upgrade.Status) {
 			if st.Step != last && st.Step != "" {
 				fmt.Println(st.Step)

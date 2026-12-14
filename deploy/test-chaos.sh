@@ -92,7 +92,7 @@ probes_ok() {
 }
 
 log "--- install"
-sh deploy/install.sh --binaries "$dist" --domain "$domain"
+sh deploy/install.sh --binaries "$dist" --unsigned --domain "$domain"
 code="$(cat /var/lib/slipd/setup-code)" || fail "no setup code file"
 api POST /api/v1/auth/setup "{\"code\":\"$code\",\"email\":\"ci@example.com\",\"password\":\"correct-horse-battery\"}" >/dev/null ||
 	fail "setup"

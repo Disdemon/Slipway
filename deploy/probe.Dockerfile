@@ -4,6 +4,7 @@
 #     ghcr.io/disdemon/slip-probe --server https://slipway.example.com probe
 FROM gcr.io/distroless/static-debian12:nonroot
 ARG TARGETARCH
-COPY dist/slip-linux-${TARGETARCH} /slip
+# The workflow gets dist/ from an artifact, which keeps no executable bit.
+COPY --chmod=0755 dist/slip-linux-${TARGETARCH} /slip
 USER nonroot
 ENTRYPOINT ["/slip"]

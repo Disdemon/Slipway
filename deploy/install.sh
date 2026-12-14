@@ -25,7 +25,9 @@ DOMAIN=""
 EMAIL=""
 SERVER=""
 TOKEN=""
-BINARIES="" # a folder of already-built binaries, instead of downloading (tests)
+BINARIES="" # a folder of binaries, instead of downloading
+UNSIGNED="" # accept a BINARIES folder that has no signature
+SIGNED=""   # set once the release's signature has been checked
 RESTORE=""
 
 # Where releases come from. A mirror may serve them: the signature is checked
@@ -73,6 +75,9 @@ Install Slipway on this server.
       for the S3 storage the backups are in and the recovery key, and
       restores the newest. Use the old --domain to keep the address.
 
+--binaries DIR installs from a folder instead of downloading. A release's
+files are checked (give --version); a folder you built needs --unsigned.
+
 Once installed, upgrade from the dashboard or with: sudo slipd upgrade
 Running this again upgrades too, without the automatic rollback.
 --email is given to Let's Encrypt.
@@ -94,6 +99,7 @@ while [ $# -gt 0 ]; do
 	--token) need_value "$@"; TOKEN="$2"; shift ;;
 	--version) need_value "$@"; VERSION="$2"; shift ;;
 	--binaries) need_value "$@"; BINARIES="$2"; shift ;;
+	--unsigned) UNSIGNED=1 ;;
 	--restore) RESTORE=1 ;;
 	-h | --help) usage; exit 0 ;;
 	*) usage >&2; die "unknown argument: $1" ;;
@@ -128,6 +134,14 @@ preflight() {
 	case "$DOMAIN" in
 	*[!A-Za-z0-9.-]* | .* | *. ) die "--domain $DOMAIN is not a host name" ;;
 	esac
+	[ -z "$UNSIGNED" ] || [ -n "$BINARIES" ] || die "--unsigned goes with --binaries; a download is always checked"
+	if [ -n "$BINARIES" ]; then
+		if [ -f "$BINARIES/SHA256SUMS.sigstore.json" ]; then
+			[ "$VERSION" != "latest" ] || die "$BINARIES is signed: say which release it is with --version vX.Y.Z"
+		elif [ -z "$UNSIGNED" ]; then
+			die "$BINARIES has no SHA256SUMS.sigstore.json, so nothing says who made these files; pass --unsigned if you built them yourself"
+		fi
+	fi
 	if [ -n "$RESTORE" ]; then
 		[ "$MODE" = "control-plane" ] || die "--restore is for the control plane, not join"
 		[ ! -f "$ETC/slipd.env" ] || die "Slipway is already installed here; restore onto a new server"
@@ -209,11 +223,10 @@ resolve_latest() {
 	esac
 }
 
-# verify_sums checks that $TMP/SHA256SUMS was signed by the release workflow
-# of $REPO on the tag $VERSION, so it is this repository's and this release's.
+# verify_sums checks that $TMP/SHA256SUMS was signed, as $TMP's copy of
+# SHA256SUMS.sigstore.json says, by the release workflow of $REPO on the tag
+# $VERSION: that it is this repository's and this release's.
 verify_sums() {
-	curl -fsSL -o "$TMP/SHA256SUMS.sigstore.json" "$base/SHA256SUMS.sigstore.json" ||
-		die "release $VERSION has no signature ($base/SHA256SUMS.sigstore.json); not installing it"
 	case "$ARCH" in
 	amd64) sum="$COSIGN_SHA256_AMD64" ;;
 	*) sum="$COSIGN_SHA256_ARM64" ;;
@@ -235,39 +248,79 @@ verify_sums() {
 		die "the signature of release $VERSION does not check out: these files were not made by $REPO's release workflow for $VERSION, or Sigstore (tuf-repo-cdn.sigstore.dev) cannot be reached. Nothing was installed"
 	}
 	rm -f "$TMP/cosign"
+	SIGNED=1
 	say "Signed by $REPO's release workflow for $VERSION."
 }
 
-# fetch installs the named binaries into $BIN. From a release, SHA256SUMS'
-# signature is checked first, then each binary against SHA256SUMS. A folder
-# given with --binaries is installed as it is.
+# get NAME puts one file of the release in $TMP, from the folder or the
+# download, and checks it against SHA256SUMS when that was verified.
+get() {
+	if [ -n "$BINARIES" ]; then
+		cp "$BINARIES/$1" "$TMP/$1" || return 1
+	else
+		curl -fsSL -o "$TMP/$1" "$base/$1" || {
+			warn "could not download $base/$1"
+			return 1
+		}
+	fi
+	[ -z "$SIGNED" ] ||
+		(cd "$TMP" && grep "  $1\$" SHA256SUMS | sha256sum -c --quiet - >/dev/null 2>&1) || {
+		warn "$1 does not match the release's checksum"
+		return 1
+	}
+}
+
+# fetch installs the named binaries into $BIN. A release's SHA256SUMS has its
+# signature checked first, then each binary is checked against it. A folder
+# without a signature was accepted with --unsigned, and is installed as it is.
 fetch() {
 	command -v curl >/dev/null 2>&1 || apt_install curl ca-certificates
 	TMP="$(mktemp -d)"
 	if [ -n "$BINARIES" ]; then
 		step "Installing $* from $BINARIES"
-		for name in "$@"; do
-			cp "$BINARIES/$name-linux-$ARCH" "$TMP/$name"
-		done
+		if [ -f "$BINARIES/SHA256SUMS.sigstore.json" ]; then
+			cp "$BINARIES/SHA256SUMS" "$BINARIES/SHA256SUMS.sigstore.json" "$TMP/"
+			resolve_latest
+			verify_sums
+		fi
 	else
 		resolve_latest
 		base="$RELEASES/download/$VERSION"
 		step "Downloading $* ($VERSION, linux/$ARCH)"
 		curl -fsSL -o "$TMP/SHA256SUMS" "$base/SHA256SUMS" ||
 			die "could not download $base/SHA256SUMS. Has Slipway $VERSION been released?"
+		curl -fsSL -o "$TMP/SHA256SUMS.sigstore.json" "$base/SHA256SUMS.sigstore.json" ||
+			die "release $VERSION has no signature ($base/SHA256SUMS.sigstore.json); not installing it"
 		verify_sums
-		for name in "$@"; do
-			file="$name-linux-$ARCH"
-			curl -fsSL -o "$TMP/$file" "$base/$file" || die "could not download $base/$file"
-			(cd "$TMP" && grep "  $file\$" SHA256SUMS | sha256sum -c --quiet - >/dev/null 2>&1) ||
-				die "$file does not match the release's checksum; not installing it"
-			mv "$TMP/$file" "$TMP/$name"
-		done
 	fi
+	for name in "$@"; do
+		get "$name-linux-$ARCH" || die "could not get $name-linux-$ARCH; not installing it"
+		cp "$TMP/$name-linux-$ARCH" "$TMP/$name"
+	done
 	for name in "$@"; do
 		install -m 0755 "$TMP/$name" "$BIN/$name"
 	done
 	say "Installed $("$BIN/$1" -version 2>/dev/null || "$BIN/$1" version 2>/dev/null || echo "$1")."
+}
+
+# keep_release leaves a verified release's agents where slipd looks for them,
+# with SHA256SUMS and its signature, so slipd can give them to the servers
+# without reaching GitHub or Sigstore. Without them it downloads them then.
+keep_release() {
+	[ -n "$SIGNED" ] || return 0
+	for a in amd64 arm64; do
+		get "slip-agent-linux-$a" || {
+			warn "slipd will download the agents when a server needs one"
+			return 0
+		}
+	done
+	dir="$SLIPD_DATA/releases/$VERSION"
+	(
+		umask 077
+		mkdir -p "$dir"
+		cp "$TMP/SHA256SUMS" "$TMP/SHA256SUMS.sigstore.json" "$TMP/slip-agent-linux-amd64" "$TMP/slip-agent-linux-arm64" "$dir/"
+		chmod 0755 "$dir/slip-agent-linux-amd64" "$dir/slip-agent-linux-arm64"
+	)
 }
 
 # ---- settings ----
@@ -464,6 +517,7 @@ install_control_plane() {
 	step "Starting slipd"
 	start slipd
 	wait_slipd
+	keep_release
 	join_local
 	start slip-agent
 	open_firewall 80/tcp 443/tcp 443/udp 7443/tcp 51820/udp

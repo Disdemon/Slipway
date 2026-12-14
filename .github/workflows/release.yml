@@ -24,6 +24,7 @@ on:
       - .github/workflows/release.yml
       - deploy/build-release.sh
       - deploy/release-notes.sh
+      - deploy/probe.Dockerfile
       - CHANGELOG.md
 
 permissions:
@@ -61,7 +62,12 @@ jobs:
             version="$(sed -n 's/^## \(v[0-9][^ ]*\).*/\1/p' CHANGELOG.md | head -n 1)"
           fi
           # Fail now, not at the last step, if the release has no notes.
-          deploy/release-notes.sh "$version"
+          notes="$(deploy/release-notes.sh "$version")"
+          printf '%s\n' "$notes"
+          if [ "$GITHUB_REF_TYPE" = tag ] && printf '%s' "$notes" | grep -q 'TODO(release)'; then
+            echo "CHANGELOG.md still has a TODO(release) for $version" >&2
+            exit 1
+          fi
           echo "VERSION=$version" >>"$GITHUB_ENV"
       - name: Build the dashboard
         working-directory: web
@@ -93,6 +99,13 @@ jobs:
           at_least dist/slipd-linux-amd64.spdx.json 40
           at_least dist/slipway-dashboard.spdx.json 4
           (cd dist && rm SHA256SUMS && sha256sum -- * >SHA256SUMS)
+      - name: Check that the probe image starts
+        run: |
+          # As the image job gets it: an artifact keeps no executable bit.
+          chmod 0644 dist/slip-linux-amd64
+          docker build -q -f deploy/probe.Dockerfile -t slip-probe-check .
+          docker run --rm slip-probe-check version
+          chmod 0755 dist/slip-linux-amd64
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: unsigned
@@ -197,6 +210,8 @@ jobs:
           docker buildx build --platform linux/amd64,linux/arm64 -f deploy/probe.Dockerfile $tags \
             --metadata-file image.json --push .
           digest="$(jq -r '."containerimage.digest"' image.json)"
+          # Nothing is signed that does not start.
+          docker run --rm "$image@$digest" version
           cosign sign --yes --recursive "$image@$digest"
           docker buildx imagetools inspect --raw "$image@$digest" |
             jq -r '.manifests[] | select(.platform.os == "linux") | .digest' |

@@ -36,6 +36,15 @@ latest release gets fixes.
 - Uptime checks and status pages; a project timeline.
 - Self-upgrade that rolls back; control-plane backup and restore.
 
+<!-- TODO(release): before tagging, add a line for each of these that has
+merged, then delete this comment. The release workflow refuses to build a tag
+while it is here.
+- #66 cron hold
+- #67 Telegram alerts and tunable thresholds
+- #68 deploys that wait for CI
+- #69 domain rules and maintenance mode
+-->
+
 ### Servers and teams
 
 - A WireGuard mesh, a registry on each builder, image cleanup.

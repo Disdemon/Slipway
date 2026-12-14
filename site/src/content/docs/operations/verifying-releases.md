@@ -103,11 +103,18 @@ cosign verify-attestation --type spdxjson "ghcr.io/disdemon/slip-probe@sha256:..
 sudo slipd upgrade --binaries dist --unsigned
 ```
 
-`--unsigned` never applies to a download, and a folder whose signature is wrong is refused with or without it. `install.sh --binaries DIR` installs a folder as it is.
+`--unsigned` never applies to a download, and a folder whose signature is wrong is refused with or without it.
+
+`install.sh --binaries DIR` follows the same rule. For a release's folder, say which release it is:
+
+```sh
+sudo sh install.sh --binaries ./downloads --version v0.1.0 --domain slip.example.com
+sudo sh install.sh --binaries dist --unsigned --domain slip.example.com
+```
 
 ## What a signature does not tell you
 
-It says which workflow run made the files, not that the code is free of flaws. Someone who can push a tag to the repository can make a signed release, so it is only as safe as the repository's access. To report a flaw, see the [security policy](https://github.com/Disdemon/Slipway/security/policy).
+It says which workflow run made the files, not that the code is free of flaws. Someone who can create a `v*` tag in the repository can make a signed release, so releases rely on a GitHub tag ruleset that limits who can. To report a flaw, see the [security policy](https://github.com/Disdemon/Slipway/security/policy).
 
 ## Learn more
 

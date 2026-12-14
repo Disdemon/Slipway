@@ -54,4 +54,22 @@ refuses v9.9.1 "has no signature"
 refuses v9.9.2 "does not check out"
 refuses latest "there is no release\|could not look up"
 refuses "../v1" "is not a release"
+
+# A folder is no way around the check: without a signature it has to be asked
+# for, and with one it has to check out.
+# refuses_folder FOLDER MESSAGE [ARGUMENTS...]
+refuses_folder() {
+	folder="$1" message="$2"
+	shift 2
+	echo "--- --binaries $folder $*"
+	if sh deploy/install.sh join --server slip.invalid:7443 --token none --binaries "$folder" "$@" >"$log" 2>&1; then
+		fail "install.sh installed $folder"
+	fi
+	grep -q -e "$message" "$log" || fail "install.sh stopped on $folder, but did not say: $message"
+	[ ! -e /usr/local/bin/slip-agent ] || fail "slip-agent was installed"
+}
+refuses_folder "$dist" "pass --unsigned"
+refuses_folder "$site/releases/download/v9.9.2" "with --version"
+refuses_folder "$site/releases/download/v9.9.2" "does not check out" --version v9.9.2
+refuses_folder "$site/releases/download/v9.9.2" "does not check out" --version v9.9.2 --unsigned
 echo "PASS"
