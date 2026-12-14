@@ -355,13 +355,13 @@ func (s *PostgresStore) DeleteProject(ctx context.Context, name string) error {
 
 const serviceSelect = `SELECT s.id, p.name, e.name, s.name, s.spec, coalesce(s.pinned_node_id, ''),
 	coalesce(s.node_id, ''), s.was_placed, s.created_at, s.updated_at,
-	coalesce((SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('host', d.host, 'port', d.port, 'proxied', nullif(d.proxied, false))) ORDER BY d.host)
+	coalesce((SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('host', d.host, 'port', d.port, 'proxied', nullif(d.proxied, false), 'rules', d.rules, 'auth', d.auth)) ORDER BY d.host)
 	          FROM service_domains d WHERE d.service_id = s.id), '[]'::jsonb),
 	coalesce(dl.number, 0), coalesce(dl.status, ''), coalesce(dl.message, ''),
 	coalesce(dl.rollback_of, 0), coalesce(dl.automatic, false), coalesce(dl.pre_deploy, ''),
 	coalesce(dl.pre_deploy_node, ''), coalesce(dl.pre_deploy_replica, 0),
 	s.git, s.git_token IS NOT NULL,
-	coalesce(bl.number, 0), coalesce(bl.status, ''), coalesce(bl.commit, ''), coalesce(bl.message, ''),
+	coalesce(bl.number, 0), coalesce(bl.status, ''), coalesce(bl.commit, ''), coalesce(bl.message, ''), coalesce(bl.ci_url, ''),
 	EXISTS (SELECT 1 FROM previews pv WHERE pv.environment_id = s.environment_id),
 	s.secrets, s.resolved_env, s.database, coalesce((SELECT name FROM stacks WHERE id = s.stack_id), ''),
 	s.project_id, s.replicas,
@@ -373,7 +373,7 @@ const serviceSelect = `SELECT s.id, p.name, e.name, s.name, s.spec, coalesce(s.p
 	coalesce(dr.number, 0), coalesce(dr.status, ''), dr.finished_at, coalesce(dr.restore_of, 0), coalesce(dr.message, ''),
 	CASE WHEN s.database IS NULL THEN NULL ELSE (SELECT max(v.finished_at) FROM backups v
 	     WHERE v.service_id = s.id AND v.kind = 'drill' AND v.status = 'succeeded') END,
-	s.build_vars
+	s.build_vars, s.maintenance
 	FROM services s JOIN environments e ON e.id = s.environment_id JOIN projects p ON p.id = s.project_id
 	LEFT JOIN LATERAL (SELECT number, status, finished_at, restore_of, message FROM backups
 	                   WHERE service_id = s.id AND kind = 'drill' AND status IN ('succeeded', 'failed')
@@ -381,7 +381,7 @@ const serviceSelect = `SELECT s.id, p.name, e.name, s.name, s.spec, coalesce(s.p
 	LEFT JOIN LATERAL (SELECT number, status, message, rollback_of, automatic, pre_deploy,
 	                   pre_deploy_node, pre_deploy_replica FROM deploys
 	                   WHERE service_id = s.id ORDER BY number DESC LIMIT 1) dl ON true
-	LEFT JOIN LATERAL (SELECT number, status, commit, message FROM builds
+	LEFT JOIN LATERAL (SELECT number, status, commit, message, ci_url FROM builds
 	                   WHERE service_id = s.id ORDER BY number DESC LIMIT 1) bl ON true`
 
 // whereService selects a service by project, environment and name.
@@ -396,15 +396,16 @@ func (s *PostgresStore) scanService(row pgx.Row) (Service, error) {
 	var publicPort *int
 	var publicAllow []string
 	var publicCert, publicKey, endpoint string
+	var maintenance []byte
 	err := row.Scan(&svc.ID, &svc.Project, &svc.Environment, &svc.Name, &spec, &svc.PinnedNode,
 		&svc.NodeID, &svc.WasPlaced, &svc.CreatedAt, &svc.UpdatedAt, &domains,
 		&svc.Deploy.Number, &status, &svc.Deploy.Message, &svc.Deploy.RollbackOf, &svc.Deploy.Automatic, &preDeploy,
 		&svc.Deploy.PreDeployNode, &svc.Deploy.PreDeployReplica,
 		&git, &svc.GitTokenSet,
-		&svc.Build.Number, &buildStatus, &svc.Build.Commit, &svc.Build.Message, &svc.Preview,
+		&svc.Build.Number, &buildStatus, &svc.Build.Commit, &svc.Build.Message, &svc.Build.CIURL, &svc.Preview,
 		&secrets, &resolved, &database, &svc.Stack, &svc.projectID, &svc.Replicas, &replicas,
 		&publicPort, &publicAllow, &publicCert, &publicKey, &endpoint, &volumeBackup, &drill, &pitr, &restoredFrom,
-		&drillSum.Number, &drillStatus, &drillSum.FinishedAt, &drillSum.Backup, &drillSum.Message, &drillSum.Verified, &buildVars)
+		&drillSum.Number, &drillStatus, &drillSum.FinishedAt, &drillSum.Backup, &drillSum.Message, &drillSum.Verified, &buildVars, &maintenance)
 	svc.Deploy.Status = DeployStatus(status)
 	svc.Deploy.PreDeploy = PreDeployStatus(preDeploy)
 	svc.Build.Status = BuildStatus(buildStatus)
@@ -435,8 +436,14 @@ func (s *PostgresStore) scanService(row pgx.Row) (Service, error) {
 	if err := json.Unmarshal(spec, &svc.Spec); err != nil {
 		return Service{}, fmt.Errorf("service %s spec: %w", svc.ID, err)
 	}
-	if err := json.Unmarshal(domains, &svc.Domains); err != nil {
+	if svc.Domains, err = scanDomains(domains); err != nil {
 		return Service{}, fmt.Errorf("service %s domains: %w", svc.ID, err)
+	}
+	if maintenance != nil {
+		svc.Maintenance = &Maintenance{}
+		if err := json.Unmarshal(maintenance, svc.Maintenance); err != nil {
+			return Service{}, fmt.Errorf("service %s maintenance: %w", svc.ID, err)
+		}
 	}
 	if err := json.Unmarshal(replicas, &svc.ReplicaNodes); err != nil {
 		return Service{}, fmt.Errorf("service %s replicas: %w", svc.ID, err)
@@ -749,6 +756,8 @@ func (s *PostgresStore) putServiceTx(ctx context.Context, tx pgx.Tx, project, en
 	}
 	svc.Spec = spec
 	svc.PinnedNode = pinnedNode
+	// A domain keeps its rules unless the change gives others.
+	domains = carryRules(existing.Domains, domains)
 	svc.Domains = domains
 	svc.Git = settings.git
 	svc.Database = settings.database
@@ -801,7 +810,7 @@ func (s *PostgresStore) putServiceTx(ctx context.Context, tx pgx.Tx, project, en
 	rebuild := found && meta.resolved == nil && !meta.fromBuild && !meta.buildFollows && meta.rollbackOf == 0 &&
 		svc.Git != nil && gitEqual(existing.Git, svc.Git) &&
 		buildInputsChanged(existing, append(slices.Clone(others), existing), svc, append(slices.Clone(others), svc))
-	unchanged := !deploy && found && existing.PinnedNode == pinnedNode && slices.Equal(existing.Domains, domains) &&
+	unchanged := !deploy && found && existing.PinnedNode == pinnedNode && domainsEqual(existing.Domains, domains) &&
 		existing.Spec.Hash() == spec.Hash() && preDeployEqual(existing.Spec, spec) &&
 		maps.Equal(existing.BuildVars, svc.BuildVars) &&
 		gitEqual(existing.Git, settings.git) && (spec.Image != "" || existing.Spec.Image == "") &&
@@ -896,6 +905,13 @@ func (s *PostgresStore) putServiceTx(ctx context.Context, tx pgx.Tx, project, en
 	if err := setDomains(ctx, tx, svc.ID, domains); err != nil {
 		return svc, change, err
 	}
+	previewNodes, err := s.syncPreviewRules(ctx, tx, svc.ID, existing.Domains, domains, now)
+	if err != nil {
+		return svc, change, err
+	}
+	for _, n := range previewNodes {
+		change.Nodes = appendNode(change.Nodes, n)
+	}
 	changes := describeChange(existing, found, svc)
 	if deploy {
 		if meta.changes == nil {
@@ -967,6 +983,11 @@ func (s *PostgresStore) rebuild(ctx context.Context, tx pgx.Tx, before Service, 
 	}
 	if err != nil {
 		return err
+	}
+	if before.Build.Status == BuildWaiting {
+		if err := requeueWaiting(ctx, tx, svc.ID, before.Build.Number, now); err != nil {
+			return err
+		}
 	}
 	for _, n := range nodes {
 		change.Nodes = appendNode(change.Nodes, n)

@@ -31,7 +31,8 @@ const uptimeUsage = `usage:
   slip uptime show [--project P] <id>       A check: where it ran from, and its uptime
   slip uptime add [--project P] [--name N] [--keyword K] [--expect STATUS]
                   [--interval 60] [--timeout 10] <url | host:port>
-                                            Check an address; host:port is a TCP check
+                                            Check an address; host:port is a TCP check.
+                                            One behind a password needs --expect 401
   slip uptime set [--project P] [--path /healthz] [--target T] [--expect STATUS]
                   [--keyword K] [--interval S] [--timeout S] [--enable|--disable] <id>
                                             Change a check
@@ -84,6 +85,7 @@ type uptimeCheckView struct {
 	LastError     string             `json:"last_error"`
 	CertExpiresAt *time.Time         `json:"cert_expires_at"`
 	Uptime        map[string]float64 `json:"uptime"`
+	Protected     bool               `json:"password_protected,omitempty"`
 	Locations     []struct {
 		Name       string    `json:"name"`
 		At         time.Time `json:"at"`
@@ -200,6 +202,9 @@ func uptimeCommand(c *client, args []string, stdout, stderr io.Writer) error {
 			st += " since " + ch.StatusSince.Local().Format("2 Jan 15:04")
 		}
 		fmt.Fprintf(stdout, "Status:   %s\n", st)
+		if ch.Protected {
+			fmt.Fprintln(stdout, "Password: the domain asks for one, so 401 counts as up; the app behind it is not checked")
+		}
 		if ch.Service != "" {
 			fmt.Fprintf(stdout, "Service:  %s/%s/%s, domain %s\n", ch.Project, ch.Environment, ch.Service, ch.Domain)
 		}

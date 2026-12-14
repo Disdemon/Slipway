@@ -1,12 +1,12 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { api, PRODUCTION, type Build, type BuildScope, type Deploy, type EnvChange, type GitSource, type Node, type ReplicaStatus, type Service } from '../api'
+import { api, PRODUCTION, type Build, type BuildScope, type Deploy, type EnvChange, type GitSource, type Node, type ReplicaStatus, type Service, type BuildSummary } from '../api'
 import { kindOf, plural, privateHost } from '../cluster'
 import { diagnose, sourceOf } from '../diagnose'
 import { CronTab } from './Cron'
 import { DatabaseTab, VolumeBackupsTab } from './Database'
 import { DiagnosisTab, LogsTab, type DiagnoseStart } from './Diagnosis'
+import { DomainsTab } from './Domains'
 import { ServiceMetricsTab } from './Metrics'
-import { dnsLabel } from './Provisioning'
 import { useResource } from '../live'
 import { useCan } from '../me'
 import { navigate, projectPath, servicePath, type PanelTab } from '../router'
@@ -113,6 +113,12 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
         </div>
         <HealthStrip tone={health.tone} label={health.label} detail={health.detail}
           onDiagnose={deploy && health.tone === 'bad' ? () => { setDiagnoseStart({}); go('diagnosis') } : undefined} />
+        {s.maintenance?.enabled && (
+          <div role="status" className="flex items-center justify-between gap-3 rounded-lg border border-accent/50 bg-accent/10 px-3.5 py-2 text-sm">
+            <Status tone="warn"><span className="font-medium">In maintenance: visitors get a 503 page</span></Status>
+            <Button size="sm" variant="ghost" className="-my-1" onClick={() => go('domains')}>Manage</Button>
+          </div>
+        )}
         <Tabs className="-mb-px h-10" value={tab} onChange={go} tabs={[
           { id: 'deployments', label: 'Deployments' },
           { id: 'logs', label: 'Logs' },
@@ -121,6 +127,7 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
           { id: 'metrics', label: 'Metrics' },
           { id: 'diagnosis', label: 'Diagnosis' },
           { id: 'variables', label: <>Variables <span className="ml-1 text-xs text-zinc-500">{Object.keys(s.spec.env ?? {}).length + (s.secret_keys?.length ?? 0)}</span></> },
+          ...(!s.database ? [{ id: 'domains' as const, label: 'Domains' }] : []),
           ...(s.database ? [{ id: 'database' as const, label: 'Database' }] : []),
           ...(!s.database && s.spec.volumes?.length ? [{ id: 'backups' as const, label: 'Backups' }] : []),
           { id: 'settings', label: 'Settings' },
@@ -137,6 +144,7 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
               </Section>
             )}
             <Section title="Deploys" hint="each change is a health-checked deploy">
+              {s.git && heldByCI(s.build) && <HeldCommit b={s.build} />}
               <DeployList deploys={deploys} current={s.deploy.number} service={s}
                 onDiagnose={deploy ? (d) => { setDiagnoseStart({ subject: 'deploy', number: d.number }); go('diagnosis') } : undefined}
                 onRollback={!deploy ? undefined : (d) => setAction({
@@ -165,6 +173,7 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
         {tab === 'cron' && !s.database && <CronTab key={s.id} s={s} deploy={deploy} />}
         {tab === 'metrics' && <ServiceMetricsTab s={s} />}
         {tab === 'diagnosis' && <DiagnosisTab s={s} start={diagnoseStart} onStarted={() => setDiagnoseStart(null)} />}
+        {tab === 'domains' && !s.database && <DomainsTab key={s.id} s={s} canEdit={deploy} onChanged={res.reload} />}
         {tab === 'database' && s.database && <DatabaseTab s={s} onChanged={res.reload} />}
         {tab === 'backups' && !s.database && !!s.spec.volumes?.length && <VolumeBackupsTab key={s.id} s={s} onChanged={res.reload} />}
         {tab === 'settings' && <ServiceSettings s={s} nodeName={node?.hostname} nodes={nodes} canScale={deploy} onScaled={res.reload} onDelete={!deploy ? undefined : () => setAction({
@@ -193,7 +202,7 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
 
 const defaultLog = (builds: Build[]) => {
   const b = builds[0]
-  return b && (b.status === 'running' || b.status === 'queued' || b.status === 'failed') ? b.number : null
+  return b && (b.status === 'running' || b.status === 'queued' || b.status === 'failed' || b.status === 'waiting' || b.status === 'ci_failed') ? b.number : null
 }
 
 function CloseButton({ onClose }: { onClose: () => void }) {
@@ -321,7 +330,32 @@ function DeployList({ deploys, current, service, onRollback, onDiagnose }: {
 }
 
 const buildPill = (b: Build): [Tone, string] =>
-  ({ queued: ['busy', 'Queued'], running: ['busy', 'Building'], succeeded: ['ok', 'Built'], failed: ['bad', 'Failed'], canceled: ['idle', 'Canceled'] } as const)[b.status ?? 'queued'] as [Tone, string]
+  ({ waiting: ['busy', 'Waiting for CI'], queued: ['busy', 'Queued'], running: ['busy', 'Building'], succeeded: ['ok', 'Built'], failed: ['bad', 'Failed'], canceled: ['idle', 'Canceled'], ci_failed: ['warn', 'CI failed'] } as const)[b.status ?? 'queued'] as [Tone, string]
+
+const heldByCI = (b: BuildSummary) => b.status === 'waiting' || b.status === 'ci_failed'
+
+// RunLink opens the check that holds or failed a commit on the git host.
+function RunLink({ url }: { url?: string }) {
+  if (!url || !/^https?:\/\//.test(url)) return null
+  return <a href={url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-accent-strong hover:underline">View run<Icon name="external" className="size-3" /></a>
+}
+
+// HeldCommit stands above the deploys for a pushed commit that is not one
+// yet, because of CI.
+function HeldCommit({ b }: { b: BuildSummary }) {
+  const waiting = b.status === 'waiting'
+  return (
+    <div className="mb-2 flex items-start gap-3 rounded-xl border border-line px-4 py-2.5 text-sm">
+      <Pill tone={waiting ? 'busy' : 'warn'}>{waiting ? 'Waiting for CI' : 'CI failed'}</Pill>
+      <div className="min-w-0 flex-1">
+        <span className="font-mono text-xs text-zinc-500">{shortCommit(b.commit)}</span>{' '}
+        <span className="text-zinc-400">{waiting ? 'deploys once every check passes' : 'was not deployed'}</span>
+        {b.message && <div className="mt-0.5 text-[11px] text-zinc-500">{b.message}</div>}
+      </div>
+      <span className="shrink-0 text-xs"><RunLink url={b.ci_url} /></span>
+    </div>
+  )
+}
 
 function BuildList({ builds, selected, onSelect, project, env, name }: {
   builds: Build[]
@@ -341,7 +375,7 @@ function BuildList({ builds, selected, onSelect, project, env, name }: {
           <li key={b.number} className="border-b border-line last:border-b-0">
             <button type="button" onClick={() => onSelect(b.number)} aria-expanded={open}
               className={`flex w-full items-center gap-4 px-4 py-2.5 text-left text-sm hover:bg-hover/60 ${open ? 'bg-hover/60' : ''}`}>
-              <Pill tone={tone} className="w-[78px] justify-center">{text}</Pill>
+              <Pill tone={tone} className="min-w-[78px] justify-center">{text}</Pill>
               <span className="tabular-nums text-zinc-300">#{b.number}</span>
               <span className="min-w-0 flex-1 truncate text-zinc-400">
                 <span className="font-mono text-xs text-zinc-500">{shortCommit(b.commit)}</span> {b.title || b.message || b.trigger}
@@ -350,7 +384,13 @@ function BuildList({ builds, selected, onSelect, project, env, name }: {
               <span className="shrink-0 text-xs text-zinc-500">{b.finished_at ? duration(b.started_at, b.finished_at) : <Time iso={b.created_at} />}</span>
               <Icon name="chevron" className={`size-3.5 text-zinc-500 transition-transform ${open ? 'rotate-180' : ''}`} />
             </button>
-            {open && <BuildLog project={project} env={env} name={name} number={b.number} />}
+            {open && !heldByCI(b) && <BuildLog project={project} env={env} name={name} number={b.number} />}
+            {open && heldByCI(b) && (
+              <div className="space-y-1 border-t border-line bg-sunken px-4 py-3 text-xs text-zinc-400">
+                <div>{b.message || 'Waiting for the git host to report the checks of this commit.'}</div>
+                <div>{b.status === 'waiting' ? 'It is built once every check passes.' : 'It was not built. The service keeps running what it ran before.'} <RunLink url={b.ci_url} /></div>
+              </div>
+            )}
           </li>
         )
       })}
@@ -748,6 +788,73 @@ function WatchPaths({ s }: { s: Service }) {
   )
 }
 
+const ciLimits = [600, 1800, 3600, 7200, 14400, 43200, 86400]
+
+const ciLimitLabel = (s: number) => (s < 3600 ? `${s / 60} minutes` : s === 3600 ? '1 hour' : `${s / 3600} hours`)
+
+const ciMinWaits = [30, 60, 120, 180, 300, 600, 900]
+
+const ciMinWaitLabel = (s: number) => (s < 60 || s % 60 ? `${s} seconds` : s === 60 ? '1 minute' : ciLimitLabel(s))
+
+// WaitForCI sets whether a pushed commit deploys only once its CI passed.
+function WaitForCI({ s }: { s: Service }) {
+  const canEdit = useCan('developer')
+  const [on, setOn] = useState(s.git?.wait_for_ci ?? false)
+  const [limit, setLimit] = useState(s.git?.ci_timeout_seconds || 3600)
+  const [least, setLeast] = useState(s.git?.ci_min_wait_seconds || 120)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const save = async (enabled: boolean, seconds: number, leastSeconds: number) => {
+    setBusy(true)
+    setError('')
+    try {
+      const view = await api.setCIGate(s.project, s.environment ?? '', s.name, enabled, seconds, leastSeconds)
+      setOn(view.git?.wait_for_ci ?? false)
+      setLimit(view.git?.ci_timeout_seconds || 3600)
+      setLeast(view.git?.ci_min_wait_seconds || 120)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  if (!canEdit) {
+    return on ? <span>Waits up to {ciLimitLabel(limit)}.</span> : <span className="text-zinc-400">Off.</span>
+  }
+  return (
+    <div className="space-y-1.5">
+      <label className="flex items-center gap-2">
+        <input type="checkbox" checked={on} disabled={busy} onChange={(e) => save(e.target.checked, limit, least)} />
+        Deploy a pushed commit only once its CI passed
+      </label>
+      {on && (
+        <label className="flex items-center gap-2 text-xs text-zinc-400">
+          Wait at most
+          <select value={limit} disabled={busy} onChange={(e) => save(true, Number(e.target.value), least)}
+            className="rounded-lg border border-line bg-canvas px-2 py-1 text-xs text-zinc-100">
+            {[...new Set([...ciLimits, limit])].sort((a, b) => a - b).map((v) => <option key={v} value={v}>{ciLimitLabel(v)}</option>)}
+          </select>
+        </label>
+      )}
+      {on && (
+        <label className="flex items-center gap-2 text-xs text-zinc-400">
+          Give checks at least
+          <select value={least} disabled={busy} onChange={(e) => save(true, limit, Number(e.target.value))}
+            className="rounded-lg border border-line bg-canvas px-2 py-1 text-xs text-zinc-100">
+            {[...new Set([...ciMinWaits, least])].sort((a, b) => a - b).map((v) => <option key={v} value={v}>{ciMinWaitLabel(v)}</option>)}
+          </select>
+          from the push to report
+        </label>
+      )}
+      <div className="text-xs text-zinc-500">
+        Every status and check the git host reports on the commit must succeed. Manual deploys and rollbacks do not wait,
+        and a rollback cancels a commit still waiting.
+      </div>
+      {error && <div className="text-xs text-rose-300">{error}</div>}
+    </div>
+  )
+}
+
 function OnPush({ s }: { s: Service }) {
   // The webhook's secret is for Developers and up.
   if (!useCan('developer')) return <span className="text-zinc-400">Builds and deploys.</span>
@@ -771,6 +878,7 @@ function Webhook({ s }: { s: Service }) {
   }
   const url = wh.data.url ?? wh.data.path
   const guide = hookGuide(wh.data.provider, wh.data.repository)
+  const checks = s.git?.wait_for_ci ? checkEvents(wh.data.provider) : ''
   return (
     <div className="space-y-1.5 text-zinc-400">
       <div>Builds and deploys once the repository sends its pushes here, through the GitHub App or this webhook:</div>
@@ -781,7 +889,7 @@ function Webhook({ s }: { s: Service }) {
         <CopyButton text={wh.data.secret} />
       </div>
       <div className="text-xs text-zinc-500">
-        {guide.fields} Events: {guide.events}.
+        {guide.fields} Events: {guide.events}{checks && `; also ${checks}, so CI results arrive at once`}.
         {guide.page && <> Add it at <a href={guide.page} target="_blank" rel="noreferrer" className="text-accent-strong hover:underline">{guide.page}</a>.</>}
       </div>
     </div>
@@ -804,6 +912,22 @@ function hookGuide(provider: string | undefined, repo: string): { fields: string
       return { fields: 'Set Payload URL, Content type (application/json) and Secret.', events: 'Pushes and Pull requests', page: page('/settings/hooks') }
     default:
       return { fields: 'Set the URL and the secret.', events: 'pushes and pull or merge requests', page: '' }
+  }
+}
+
+// checkEvents names the events that say a commit's checks changed.
+function checkEvents(provider: string | undefined) {
+  switch (provider) {
+    case 'gitlab':
+      return 'Pipeline events'
+    case 'gitea':
+      return 'Status'
+    case 'bitbucket':
+      return 'Build status created and updated'
+    case 'github':
+      return 'Statuses, Check runs and Check suites'
+    default:
+      return 'the status or pipeline events'
   }
 }
 
@@ -908,49 +1032,6 @@ function PreDeployEditor({ s, canEdit, onSaved }: { s: Service; canEdit: boolean
   )
 }
 
-// Domains lists a service's domains, what Slipway did about their DNS
-// records, and whether they go through Cloudflare's proxy (ADR-044).
-function Domains({ s, canEdit }: { s: Service; canEdit: boolean }) {
-  const admin = useCan('admin')
-  const dns = useResource(() => (admin ? api.dns() : Promise.resolve(undefined)), [admin])
-  const [error, setError] = useState('')
-  const managed = !!dns.data?.configured
-  const toggle = async (host: string, proxied: boolean) => {
-    setError('')
-    try {
-      await api.setDomainProxied(s.project, host, proxied)
-      dns.reload()
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
-    }
-  }
-  return (
-    <span className="block space-y-1.5">
-      {s.domains.map((d) => {
-        const st = dns.data?.hosts.find((h) => h.host === d.host)
-        return (
-          <span key={d.host} className="block">
-            <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <a href={`https://${d.host}`} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 font-mono text-xs hover:underline">
-                <Icon name="globe" className="size-3.5 text-zinc-500" />{d.host} <span className="text-zinc-500">→ :{d.port || 80}</span>
-              </a>
-              {st && <Pill tone={st.state === 'managed' ? 'ok' : st.state === 'error' ? 'bad' : st.state === 'conflict' || st.state === 'no_address' ? 'warn' : 'idle'}>DNS: {dnsLabel[st.state]}</Pill>}
-              {(managed || d.proxied) && (
-                <label className="ml-auto flex items-center gap-1.5 text-xs text-zinc-400" title="Send this domain's records through Cloudflare's proxy">
-                  <input type="checkbox" checked={!!d.proxied} disabled={!canEdit} onChange={(e) => toggle(d.host, e.target.checked)} />
-                  Cloudflare proxy
-                </label>
-              )}
-            </span>
-            {st && st.state !== 'managed' && st.message && <span className="mt-0.5 block text-xs text-zinc-500">{st.message}</span>}
-          </span>
-        )
-      })}
-      {error && <ErrorNote>{error}</ErrorNote>}
-    </span>
-  )
-}
-
 function ServiceSettings({ s, nodeName, nodes, canScale, onScaled, onDelete }: {
   s: Service
   nodeName?: string
@@ -982,6 +1063,7 @@ function ServiceSettings({ s, nodeName, nodes, canScale, onScaled, onDelete }: {
               {row('Image', mono(s.spec.image || '—'))}
               {row('On push', <OnPush s={s} />)}
               {s.git.repository !== 'upload' && row('Watch paths', <WatchPaths key={(s.git.watch ?? []).join('\n')} s={s} />)}
+              {s.git.repository !== 'upload' && row('Wait for CI', <WaitForCI key={`${s.git.wait_for_ci}:${s.git.ci_timeout_seconds}:${s.git.ci_min_wait_seconds}`} s={s} />)}
             </>
           ) : row('Image', mono(s.spec.image))}
           {s.spec.command?.length ? row('Command', mono(s.spec.command.join(' '))) : null}
@@ -990,7 +1072,12 @@ function ServiceSettings({ s, nodeName, nodes, canScale, onScaled, onDelete }: {
       <Section title="Networking">
         <dl className="overflow-hidden rounded-xl border border-line">
           {row('Private', <span className="flex items-center justify-between gap-2">{mono(host)}<CopyButton text={host} /></span>)}
-          {row('Public', s.domains.length ? <Domains s={s} canEdit={canScale} /> : <span className="text-zinc-500">No domain</span>)}
+          {row('Public', s.domains.length ? (
+            <span className="flex items-center justify-between gap-2">
+              <span className="min-w-0">{s.domains.map((d) => <span key={d.host} className="block break-all font-mono text-xs">{d.host} <span className="text-zinc-500">→ :{d.port || 80}</span></span>)}</span>
+              {!s.database && <Button size="sm" variant="ghost" onClick={() => navigate(servicePath(s.project, s.environment, s.name, 'domains'), { replace: true, keepScroll: true })}>Manage</Button>}
+            </span>
+          ) : <span className="text-zinc-500">No domain</span>)}
           {s.spec.ports?.length ? row('Host ports', mono(s.spec.ports.map((p) => `${p.host_port}→${p.container_port}`).join(', '))) : null}
         </dl>
       </Section>

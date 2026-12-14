@@ -226,7 +226,7 @@ func (s *agentService) WatchDesiredState(req *agentv1.WatchDesiredStateRequest, 
 
 	// Subscribe before the first read so a change between the read and the
 	// wait is not missed.
-	sub := cp.hub.subscribe(nodeID, cp.now(), req.GetPreDeploy())
+	sub := cp.hub.subscribe(nodeID, cp.now(), req.GetPreDeploy(), req.GetCronHold(), req.GetEdgeRules())
 	cp.emitNode(EventNode, nodeID)
 	defer func() {
 		cp.hub.unsubscribe(sub, cp.now())
@@ -263,7 +263,7 @@ func (s *agentService) WatchDesiredState(req *agentv1.WatchDesiredStateRequest, 
 		}
 		if node.Generation > known {
 			doc, services := cp.placedState(ctx, node, services, builds, backups)
-			doc.CronRuns = cronRunJobs(crons)
+			doc.CronRuns = cp.cronState(ctx, services, crons)
 			if doc.StatusDomains, err = cp.store.StatusDomains(ctx); err != nil {
 				return status.Error(codes.Internal, "look up status pages")
 			}

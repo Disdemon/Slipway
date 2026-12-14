@@ -169,7 +169,28 @@ func rebuildTarget(ctx context.Context, tx pgx.Tx, svc Service) (commit, reason 
 	if svc.Build.Number == 0 && !workload.IsBuiltImage(svc.Spec.Image) {
 		return "", "", nil
 	}
-	if svc.Build.Status.Active() {
+	// A build that was held for CI and never let through is not under way,
+	// however it ended: a change to a variable must not build what CI has not
+	// passed. One that did pass may still be under way behind it.
+	var held bool
+	if svc.Build.Number != 0 {
+		if err := tx.QueryRow(ctx, "SELECT held FROM builds WHERE service_id = $1 AND number = $2",
+			svc.ID, svc.Build.Number).Scan(&held); err != nil {
+			return "", "", err
+		}
+	}
+	if held {
+		var under string
+		err := tx.QueryRow(ctx,
+			`SELECT commit FROM builds WHERE service_id = $1 AND status IN ('queued', 'running') AND NOT held
+			 ORDER BY number DESC LIMIT 1`, svc.ID).Scan(&under)
+		if err == nil {
+			return under, "", nil
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return "", "", err
+		}
+	} else if svc.Build.Status.Active() {
 		return svc.Build.Commit, "", nil
 	}
 	running, err := imageCommit(ctx, tx, svc)
@@ -180,7 +201,7 @@ func rebuildTarget(ctx context.Context, tx pgx.Tx, svc Service) (commit, reason 
 		return running, "its latest deploy is a rollback", nil
 	case running != "":
 		return running, "", nil
-	case svc.Build.Commit != "":
+	case svc.Build.Commit != "" && !held:
 		// No build of its source has run yet: try the newest again.
 		return svc.Build.Commit, "", nil
 	}

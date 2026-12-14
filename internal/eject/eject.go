@@ -7,6 +7,7 @@ package eject
 import (
 	"bytes"
 	"cmp"
+	"crypto/rand"
 	"fmt"
 	"maps"
 	"regexp"
@@ -14,6 +15,7 @@ import (
 	"strings"
 
 	"go.yaml.in/yaml/v3"
+	"golang.org/x/crypto/bcrypt"
 
 	"github.com/Disdemon/Slipway/internal/backup"
 	"github.com/Disdemon/Slipway/internal/state"
@@ -112,6 +114,7 @@ func Eject(in Input) (Output, error) {
 			Ports:   []string{"${HTTP_PORT:-80}:80", "${HTTPS_PORT:-443}:443", "${HTTPS_PORT:-443}:443/udp"},
 			Volumes: []string{"./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy-data:/data", "caddy-config:/config"},
 		}
+		cf.Services[edge].Environment = e.passwordEnv()
 		comments[edge] = "Serves the domains over HTTPS, as Slipway's edge did: see Caddyfile."
 		if cf.Volumes == nil {
 			cf.Volumes = map[string]map[string]string{}
@@ -155,6 +158,8 @@ type ejector struct {
 	in      Input
 	byName  map[string]state.Service
 	secrets map[string]string // .env name -> value
+	// passwords are the variables basic auth hashes come from.
+	passwords []string
 	// secretEnv are the build secrets, by the variable each comes from.
 	secretEnv map[string]string
 	notes     []string
@@ -383,7 +388,35 @@ func (e *ejector) envFile() string {
 	for _, k := range slices.Sorted(maps.Keys(e.secrets)) {
 		fmt.Fprintf(&b, "%s=%s\n", k, envValue(e.secrets[k]))
 	}
+	if len(e.passwords) > 0 {
+		b.WriteString("# Basic auth passwords are not exported. For each, put the output of\n")
+		b.WriteString("# docker run --rm -it caddy:2 caddy hash-password here, in single quotes.\n")
+		for _, v := range e.passwords {
+			fmt.Fprintf(&b, "%s=\n", v)
+		}
+	}
 	return b.String()
+}
+
+// passwordEnv are the variables the Caddyfile takes basic auth hashes from,
+// for Caddy's service. Until one is set it has the hash of a password nobody
+// knows, so its user cannot sign in.
+func (e *ejector) passwordEnv() map[string]string {
+	if len(e.passwords) == 0 {
+		return nil
+	}
+	random := make([]byte, 32)
+	_, _ = rand.Read(random)
+	hash, err := bcrypt.GenerateFromPassword(random, bcrypt.DefaultCost)
+	if err != nil {
+		hash = []byte("$2a$10$invalidinvalidinvalidinvalidinvalidinvalidinvalidinva")
+	}
+	out := map[string]string{}
+	for _, v := range e.passwords {
+		// $$ is a $ to Compose.
+		out[v] = "${" + v + ":-" + strings.ReplaceAll(string(hash), "$", "$$") + "}"
+	}
+	return out
 }
 
 // envValue quotes a value for a .env file, so Compose takes it as it is.
@@ -403,7 +436,7 @@ func (e *ejector) caddyfile(names []string) string {
 	for _, name := range names {
 		for _, d := range e.byName[name].Domains {
 			port := cmp.Or(d.Port, state.DefaultDomainPort)
-			fmt.Fprintf(&b, "%s {\n\treverse_proxy %s:%d\n}\n\n", d.Host, name, port)
+			e.site(&b, name, d, port)
 		}
 	}
 	if b.Len() == 0 {

@@ -276,6 +276,11 @@ func TestServiceDownUntilHeard(t *testing.T) {
 	cp, box := observeSetup(t, &now)
 	ctx := context.Background()
 	cp.store.CreateAlertChannel(ctx, state.AlertChannel{Kind: state.ChannelWebhook, Name: "ops", URL: "https://ops.example.com/x"}, now)
+	// Maintenance mode needs a domain to show its page on.
+	if _, err := cp.PutService(ctx, "shop", "", workload.Spec{Name: "web", Image: "web:1"},
+		state.ServiceOptions{Domains: []state.Domain{{Host: "shop.example.com"}}}); err != nil {
+		t.Fatal(err)
+	}
 	down := func() bool {
 		t.Helper()
 		if err := cp.CheckAlerts(ctx); err != nil {
@@ -287,7 +292,7 @@ func TestServiceDownUntilHeard(t *testing.T) {
 		}
 		return slices.ContainsFunc(list, func(a state.Alert) bool { return a.Rule == RuleServiceDown })
 	}
-	sub := cp.hub.subscribe("n1", now, true)
+	sub := cp.hub.subscribe("n1", now, true, true, true)
 	reportWeb(cp, agentv1.WorkloadState_WORKLOAD_STATE_FAILED, now)
 	down()
 	now = now.Add(AlertGrace)
@@ -303,12 +308,35 @@ func TestServiceDownUntilHeard(t *testing.T) {
 	if !down() {
 		t.Fatal("resolved while the server was away")
 	}
-	cp.hub.subscribe("n1", now, true)
+	cp.hub.subscribe("n1", now, true, true, true)
 	if !down() {
 		t.Fatal("resolved before the server reported")
 	}
 	if sent := box.take(); len(sent) != 0 {
 		t.Fatalf("sent %d messages", len(sent))
+	}
+	// Maintenance mode is expected downtime, heard from or not: the alert
+	// ends without a message.
+	cp.reports.forget("n1")
+	maintain := func(on bool) {
+		t.Helper()
+		if _, err := cp.SetMaintenance(ctx, "shop", "", "web", state.MaintenanceChange{Enabled: on}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	maintain(true)
+	if down() {
+		t.Fatal("still firing in maintenance mode")
+	}
+	if sent := box.take(); len(sent) != 0 {
+		t.Fatalf("sent %d messages for maintenance", len(sent))
+	}
+	maintain(false)
+	reportWeb(cp, agentv1.WorkloadState_WORKLOAD_STATE_FAILED, now)
+	down()
+	now = now.Add(AlertGrace)
+	if !down() {
+		t.Fatal("not firing again after maintenance")
 	}
 	reportWeb(cp, agentv1.WorkloadState_WORKLOAD_STATE_RUNNING, now)
 	if down() {
@@ -328,7 +356,7 @@ func TestAlertThresholds(t *testing.T) {
 	now := time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)
 	cp, box := observeSetup(t, &now)
 	ctx := context.Background()
-	cp.hub.subscribe("n1", now, true)
+	cp.hub.subscribe("n1", now, true, true, true)
 	if _, err := cp.PutService(ctx, "shop", "", workload.Spec{Name: "api", Image: "api:1", CPUMillis: 500}, state.ServiceOptions{}); err != nil {
 		t.Fatal(err)
 	}

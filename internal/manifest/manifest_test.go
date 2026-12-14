@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Disdemon/Slipway/internal/compose"
 	"github.com/Disdemon/Slipway/internal/state"
@@ -277,6 +278,51 @@ build = "."
 		"[services.a]\nimage = \"nginx\"\nbuild_env = [\"A\"]",
 		"[services.a]\nbuild = \".\"\nbuild_env = [\"A\"]\nbuild_only = [\"A\"]",
 		"[services.a]\nbuild = \".\"\nbuild_only = [\"A-B\"]",
+	} {
+		if _, err := Load([]byte(bad)); err == nil {
+			t.Errorf("accepted:\n%s", bad)
+		}
+	}
+}
+
+func TestWaitForCIInTheFile(t *testing.T) {
+	f, err := Load([]byte(`
+[services.web]
+git = { repository = "https://github.com/acme/web" }
+wait_for_ci = true
+ci_timeout = "30m"
+ci_min_wait = "5m"
+
+[services.api]
+build = "."
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	plans, _ := Translate(f, compose.Source{Repository: "https://github.com/acme/web.git", Branch: "main"}, nil)
+	api, web := plans[0], plans[1]
+	if !web.Git.Waits() || web.Git.CITimeout() != 30*time.Minute || web.Git.CIMinWait() != 5*time.Minute {
+		t.Fatalf("web: %+v", web.Git)
+	}
+	// Saying nothing leaves the gate as it is set elsewhere.
+	if api.Git.WaitForCI != nil {
+		t.Fatalf("api: %+v", api.Git)
+	}
+	out := string(Export("shop", "", []state.Service{{Name: "web", Spec: web.Spec, Git: web.Git}}))
+	for _, line := range []string{"wait_for_ci = true", `ci_timeout = "30m"`, `ci_min_wait = "5m"`} {
+		if !strings.Contains(out, line) {
+			t.Errorf("export lacks %s:\n%s", line, out)
+		}
+	}
+	if _, err := Load([]byte(out)); err != nil {
+		t.Errorf("the export does not load: %v", err)
+	}
+	for _, bad := range []string{
+		"[services.a]\nimage = \"nginx\"\nwait_for_ci = true",
+		"[services.a]\nbuild = \".\"\nci_timeout = \"5s\"",
+		"[services.a]\nbuild = \".\"\nci_timeout = \"48h\"",
+		"[services.a]\nbuild = \".\"\nci_timeout = \"soon\"",
+		"[services.a]\nbuild = \".\"\nci_min_wait = \"1s\"",
 	} {
 		if _, err := Load([]byte(bad)); err == nil {
 			t.Errorf("accepted:\n%s", bad)

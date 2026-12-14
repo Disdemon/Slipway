@@ -17,6 +17,89 @@ slip run --name api --image you/api:1 --domain api.example.com:3000   # containe
 
 `--domain` is `HOST` or `HOST:CONTAINER_PORT`, and the port defaults to 80. You can repeat it. Slipway gets a certificate for each domain and redirects HTTP to HTTPS. Changing only the domains does not redeploy the container. A domain belongs to one service in the whole cluster.
 
+## Redirects, passwords and headers
+
+Each domain can have its own rules, edited in the service's **Domains** tab or
+in `slipway.toml`. They change only what the edge proxy does: nothing is
+deployed again.
+
+```toml
+[services.web]
+image = "nginx:1.27"
+domains = ["example.com", "www.example.com"]
+
+# Send www to the apex, keeping the path and query.
+[services.web.domain_rules."www.example.com"]
+redirects = [{ to = "https://example.com/*" }]
+
+[services.web.domain_rules."example.com"]
+redirects = [
+  { from = "/old", to = "/new", status = 302 },
+  { from = "/blog/*", to = "https://blog.example.com/*" },
+]
+basic_auth = ["ada"]
+set_headers = { X-Frame-Options = "DENY" }
+add_headers = { Link = "</style.css>; rel=preload" }
+remove_headers = ["Server"]
+```
+
+A domain's table replaces its rules, so an empty table removes them. A domain
+without a table keeps what it has.
+
+**Redirects.** `from` is a path such as `/old`, everything under one such as
+`/blog/*`, or `/*`, which is the default. `to` is a path on the same domain or
+a URL. End `to` in `/*` to carry over the rest of the path. `status` is 301
+(the default), 302, 307 or 308. Redirects answer before the password.
+
+**Passwords.** Visitors sign in with HTTP basic auth. Set each user's password
+in the Domains tab: `slipway.toml` names users only, and a user without a
+password cannot sign in. Passwords are stored hashed, and are never shown or
+exported again. The `Authorization` header is not passed on to your app.
+
+**Headers.** `set` replaces a header of the response, `add` adds another value,
+and `remove` drops it, also for headers your app sent. A domain takes one rule
+for each header name.
+
+The domain's [uptime check](/guides/uptime-and-status-pages/) counts the 401 as
+up, so it no longer shows whether the app behind the password is. A check you
+add of such an address needs `--expect 401`.
+
+A [preview](/guides/previews/) gets the passwords and headers of all the
+service's domains, so it asks for a password if any of them does. Open previews
+follow as soon as you change them. Where two domains have a user of the same
+name, the password of the first domain by name counts.
+
+## Maintenance mode
+
+Turn on maintenance mode in the service's Domains tab, or with the CLI:
+
+```sh
+slip service maintenance on web
+slip service maintenance on --title "Upgrading" --message "Back at noon." --retry-after 2h --allow 203.0.113.7 web
+slip service maintenance off web
+```
+
+Every domain of the service then answers with a page, status 503 and a
+`Retry-After` header, instead of reaching the app. It works while the
+containers are down, so you can stop, move or restore them behind it.
+
+- The title, message, wait and allowlist are kept while it is off.
+- `--allow` takes IP addresses and CIDR ranges that still reach the app, so you
+  can test it. The server compares them with the address that connects, so the
+  list does not work for domains behind Cloudflare's proxy or another proxy.
+- On a default Docker install, visitors over IPv6 reach the proxy from Docker's
+  own address on the server, as do requests from the server itself. That
+  address never matches the list, so they get the page, even if you listed
+  their address or a range holding Docker's. Test over IPv4 from another
+  machine.
+- Uptime checks and alerts treat maintenance as expected: nobody is paged, and
+  status pages show "Under maintenance".
+- Ports published on the server with `ports` do not go through the proxy, so
+  they stay reachable.
+
+Passwords and maintenance mode need agents from a release that has them. slipd
+refuses to turn them on for a service on an older server: upgrade it first.
+
 ## Point DNS at the server
 
 Point each domain's DNS at the server that runs the service. `slip ps` shows which one. A service on several servers needs a record for each, as `slip scale` tells you. See [Servers and scaling](/guides/servers-and-scaling/).
@@ -51,7 +134,7 @@ slip dns token rm                          # forget the token; records stay at C
 ```
 
 - Slipway changes only records it created, each with the comment "Managed by Slipway". A name that already has a record Slipway did not make is reported as a conflict and left alone.
-- Records are DNS-only by default. Each domain has a switch for Cloudflare's proxy, in the service's settings and in `slipway.toml` (`proxied = [...]`).
+- Records are DNS-only by default. Each domain has a switch for Cloudflare's proxy, in the service's Domains tab and in `slipway.toml` (`proxied = [...]`).
 - A server with no known public address gets no records, and the status says so.
 - Other DNS hosts need records set by hand. The status shows "Not in Cloudflare".
 
@@ -71,5 +154,6 @@ A [preview](/guides/previews/) domain in a Cloudflare zone gets its wildcard on 
 ## Learn more
 
 - [ADR-005: Edge proxy and TLS](/adr/0005-edge-proxy-and-tls/)
+- [ADR-053: Per-domain rules and maintenance mode](/adr/0053-domain-rules-and-maintenance/)
 - [ADR-044: Cloud servers, DNS records and wildcard certificates](/adr/0044-cloud-servers-dns-and-wildcards/)
 - [ADR-034: Replicas](/adr/0034-replicas/)

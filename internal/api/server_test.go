@@ -42,6 +42,9 @@ type fakeControlPlane struct {
 	cronDeleted string
 	scaledTo    int
 	watched     []string
+	ciWait      *bool
+	ciTimeout   time.Duration
+	ciMinWait   time.Duration
 	logSearch   controlplane.LogSearchQuery
 	logSettings state.LogSettings
 	drainAdded  controlplane.DrainRequest
@@ -52,6 +55,11 @@ type fakeControlPlane struct {
 	gotUses     int
 	removed     string
 	setSpec     workload.Spec
+
+	ruledHost   string
+	rules       *state.EdgeRules
+	maintained  string
+	maintenance *state.MaintenanceChange
 
 	preDeploySet bool
 	preDeploy    *workload.PreDeploy

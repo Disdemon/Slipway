@@ -135,6 +135,7 @@ type ControlPlane interface {
 	RunCronJob(ctx context.Context, project, env, service, name string) (state.CronRun, error)
 	ScaleService(ctx context.Context, project, env, name string, replicas int) (controlplane.ServiceView, error)
 	SetWatch(ctx context.Context, project, env, name string, watch []string) (controlplane.ServiceView, error)
+	SetCIGate(ctx context.Context, project, env, name string, wait bool, timeout, minWait time.Duration) (controlplane.ServiceView, error)
 	SetPublicAccess(ctx context.Context, project, env, name string, on bool, allow []string) (controlplane.ServiceView, error)
 	ListCronRuns(ctx context.Context, project, env, service, name string) ([]state.CronRun, error)
 	GetCronRun(ctx context.Context, project, env, service, name string, number int) (state.CronRun, error)
@@ -156,6 +157,8 @@ type ControlPlane interface {
 	GitHubAppHook(ctx context.Context, event, signature string, body []byte) controlplane.HookResult
 	GetService(ctx context.Context, project, env, name string) (controlplane.ServiceView, error)
 	Redeploy(ctx context.Context, project, env, name string) (controlplane.ServiceView, error)
+	SetDomainRules(ctx context.Context, project, host string, rules state.EdgeRules) (state.EdgeRules, error)
+	SetMaintenance(ctx context.Context, project, env, name string, c state.MaintenanceChange) (controlplane.ServiceView, error)
 	SetPreDeploy(ctx context.Context, project, env, name string, p *workload.PreDeploy) (controlplane.ServiceView, error)
 	GetPreDeployLog(ctx context.Context, project, env, name string, number int) (state.PreDeployLog, error)
 	SetEnv(ctx context.Context, project, env, name string, change state.EnvChange) (controlplane.ServiceView, error)
@@ -302,6 +305,8 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("DELETE /api/v1/projects/{project}", admin(s.deleteProject))
 	mux.HandleFunc("PUT /api/v1/projects/{project}/previews", deploy(s.setPreviewSettings))
 	mux.HandleFunc("PUT /api/v1/projects/{project}/domains/{host}", deploy(s.setDomain))
+	mux.HandleFunc("PUT /api/v1/projects/{project}/domains/{host}/rules", deploy(s.setDomainRules))
+	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/maintenance", deploy(s.setMaintenance))
 	mux.HandleFunc("DELETE /api/v1/projects/{project}/previews", deploy(s.disablePreviews))
 	mux.HandleFunc("GET /api/v1/projects/{project}/previews", view(s.listPreviews))
 	mux.HandleFunc("DELETE /api/v1/projects/{project}/previews/{environment}", deploy(s.removePreview))
@@ -334,6 +339,7 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/redeploy", deploy(s.redeploy))
 	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/replicas", deploy(s.scaleService))
 	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/watch", deploy(s.setWatch))
+	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/wait-for-ci", deploy(s.setCIGate))
 	// Opening a database to the internet is an admin's call.
 	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/public", admin(s.setPublicAccess))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/deploys", view(s.listDeploys))

@@ -25,7 +25,7 @@ slip github          # the app and its installations
 slip github repos    # the repositories it reaches
 ```
 
-Each Slipway makes its own app, so its keys stay on your server. The app asks only for read access to contents and metadata, and write access to commit statuses, deployments and pull requests.
+Each Slipway makes its own app, so its keys stay on your server. The app asks only for read access to contents, metadata and checks, and write access to commit statuses, deployments and pull requests.
 
 With the app:
 - pushes and pull requests arrive without a webhook per repository;
@@ -60,6 +60,17 @@ With a connection, Slipway clones private repositories, adds its webhook to each
 With a connection, the GitHub App, or a service's own token, Slipway marks each commit with its build and deploy: pending while building, then success or failure. Each links to the service in the dashboard. Without a connection, statuses work for gitlab.com and bitbucket.org with a service's own token. A self-hosted GitLab or Gitea needs a connection.
 
 A push that a service is not built for because of its [watch paths](/guides/deploying/#watch-paths) is marked successful with `Skipped:` and the reason, so a branch rule that requires the status does not wait for it. A [skip marker](/guides/deploying/#skip-a-deploy-from-the-commit-message) puts no status on the commit: it must not turn a required check green for code that was never built.
+
+## Waiting for CI
+
+A service that [waits for CI](/guides/deploying/#wait-for-ci) reads the checks of each pushed commit.
+
+- **GitHub App:** an app made before this feature lacks the permission. On GitHub, open the app's settings, give it **Checks: read**, subscribe to the **Status**, **Check run** and **Check suite** events, and accept the new permission on the installation.
+- **Connections:** turning the setting on adds the pipeline or status events to the webhook Slipway made.
+- **Hand-made webhooks:** add the events yourself (GitHub: Statuses, Check runs, Check suites; GitLab: Pipeline events; Gitea and Forgejo: Status; Bitbucket: build status created and updated). Without them Slipway still asks the host, only less often.
+- **No token:** a public repository on github.com can be read without one, every 5 minutes. A self-hosted GitLab or Gitea needs a connection.
+
+While a commit waits, its `slipway/<service>` status is pending, and it becomes a failure if the commit is not deployed.
 
 ## Hand-made webhooks
 

@@ -70,7 +70,18 @@ export type TOTPSetup = { secret: string; uri: string; qr: string }
 
 // proxied sends the domain's records through Cloudflare's proxy, when
 // Slipway manages its DNS (ADR-044).
-export type Domain = { host: string; port?: number; proxied?: boolean }
+export type Domain = { host: string; port?: number; proxied?: boolean; rules?: EdgeRules }
+// What the proxy does for a domain beyond routing it (ADR-053). A password is
+// only ever sent; password_set says a user has one.
+export type Redirect = { from?: string; to: string; status?: number }
+export type BasicAuthUser = { username: string; password?: string; password_set?: boolean }
+export type HeaderRule = { action: 'set' | 'add' | 'remove'; name: string; value?: string }
+export type EdgeRules = { redirects?: Redirect[]; basic_auth?: BasicAuthUser[]; headers?: HeaderRule[] }
+// A service in maintenance mode answers visitors with a 503 page.
+export type Maintenance = {
+  enabled: boolean; title?: string; message?: string; retry_after_seconds?: number; allow?: string[]
+  since?: string; ended_at?: string
+}
 
 export type Port = { host_ip?: string; host_port: number; container_port: number; protocol?: string }
 
@@ -108,11 +119,12 @@ export type DeploySummary = {
 
 export type Deploy = DeploySummary & { spec: Spec; created_at: string; finished_at?: string; changes?: string[] }
 
-export type BuildStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'canceled'
+// waiting and ci_failed are builds held by CI (ADR-052): neither was built.
+export type BuildStatus = 'waiting' | 'queued' | 'running' | 'succeeded' | 'failed' | 'canceled' | 'ci_failed'
 
-export type BuildSummary = { number: number; status?: BuildStatus; commit?: string; message?: string }
+export type BuildSummary = { number: number; status?: BuildStatus; commit?: string; message?: string; ci_url?: string }
 
-export type GitSource = { repository: string; branch?: string; dockerfile?: string; context?: string; builder?: 'dockerfile' | 'railpack'; watch?: string[] }
+export type GitSource = { repository: string; branch?: string; dockerfile?: string; context?: string; builder?: 'dockerfile' | 'railpack'; watch?: string[]; wait_for_ci?: boolean; ci_timeout_seconds?: number; ci_min_wait_seconds?: number }
 
 export type Build = BuildSummary & {
   source: GitSource
@@ -149,6 +161,7 @@ export type Service = {
   pinned_node?: string
   node_id?: string
   domains: Domain[]
+  maintenance?: Maintenance
   deploy: DeploySummary
   git?: GitSource
   git_token_set?: boolean
@@ -611,7 +624,7 @@ export type WorkloadLogs = {
 }
 
 // The project timeline (ADR-043): what changed and what broke, newest first.
-export type TimelineKind = 'deploy' | 'rollback' | 'change' | 'alert' | 'backup' | 'restore' | 'cron' | 'ai' | 'action' | 'skip'
+export type TimelineKind = 'deploy' | 'rollback' | 'change' | 'alert' | 'backup' | 'restore' | 'cron' | 'ai' | 'action' | 'skip' | 'ci'
 export type TimelineEvent = {
   at: string
   kind: TimelineKind
@@ -622,9 +635,10 @@ export type TimelineEvent = {
   title: string
   // changes says what changed, by name; never a value.
   changes?: string[]
-  status?: 'ok' | 'failed' | 'pending' | 'superseded' | 'firing' | 'resolved' | 'skipped'
+  status?: 'ok' | 'failed' | 'pending' | 'superseded' | 'firing' | 'resolved' | 'skipped' | 'waiting' | 'ci_failed'
   message?: string
   number?: number
+  url?: string
   until?: string
   // actor and address are shown to admins only.
   actor?: string
@@ -681,7 +695,7 @@ export type AlertRule = {
 export type AlertRulePatch = { enabled?: boolean; threshold?: number | null; for_seconds?: number | null }
 
 // Uptime checks, probes, status pages and incidents (ADR-041).
-export type UptimeStatus = 'up' | 'down' | 'unknown'
+export type UptimeStatus = 'up' | 'down' | 'unknown' | 'maintenance'
 export type UptimeDay = { check_id: number; day: string; up_seconds: number; down_seconds: number; latency_ms: number }
 export type UptimeLocation = {
   location: string; name: string; at: string; ok: boolean; failing: boolean
@@ -693,6 +707,8 @@ export type UptimeCheck = {
   interval_seconds: number; timeout_seconds: number; enabled: boolean
   status: UptimeStatus; status_since?: string; last_checked_at?: string; last_latency_ms: number; last_error?: string
   cert_expires_at?: string; created_at: string
+  /** A domain check that meets a password prompt: its 401 counts as up. */
+  password_protected?: boolean
   uptime: Record<'1d' | '7d' | '30d' | '90d', number>
   locations: UptimeLocation[]
   days?: UptimeDay[]
@@ -910,6 +926,11 @@ export type CronRun = {
   finished_at?: string
   exit_code?: number
   message?: string
+  // hold says what the run waits, or waited, for: its service's pre-deploy
+  // command. held_at without released_at is a run still waiting.
+  hold?: string
+  held_at?: string
+  released_at?: string
   // output is only on a single run, the end of stdout and stderr.
   output?: string
   created_at: string
@@ -1042,6 +1063,11 @@ export const api = {
   removeCloudServer: (id: string) => call<void>('DELETE', `/api/v1/cloud/servers/${encodeURIComponent(id)}`),
   setDomainProxied: (project: string, host: string, proxied: boolean) =>
     call<void>('PUT', `/api/v1/projects/${encodeURIComponent(project)}/domains/${encodeURIComponent(host)}`, { proxied }),
+  setDomainRules: (project: string, host: string, rules: EdgeRules) =>
+    call<EdgeRules>('PUT', `/api/v1/projects/${encodeURIComponent(project)}/domains/${encodeURIComponent(host)}/rules`, rules),
+  // Fields left out keep what the service has.
+  setMaintenance: (project: string, env: string, name: string, m: Omit<Maintenance, 'since' | 'ended_at'>) =>
+    call<Service>('PUT', svc(project, env, name, '/maintenance'), m),
   dns: () => call<DNSStatus>('GET', '/api/v1/dns'),
   setDNSToken: (token: string) => call<DNSStatus>('PUT', '/api/v1/dns', { token }),
   deleteDNSToken: () => call<void>('DELETE', '/api/v1/dns'),
@@ -1107,6 +1133,8 @@ export const api = {
   webhook: (project: string, env: string, name: string) => call<Webhook>('GET', svc(project, env, name, '/webhook')),
   setWatch: (project: string, env: string, name: string, watch: string[]) =>
     call<Service>('PUT', svc(project, env, name, '/watch'), { watch }),
+  setCIGate: (project: string, env: string, name: string, enabled: boolean, timeoutSeconds = 0, minWaitSeconds = 0) =>
+    call<Service>('PUT', svc(project, env, name, '/wait-for-ci'), { enabled, timeout_seconds: timeoutSeconds, min_wait_seconds: minWaitSeconds }),
 
   backups: (project: string, env: string, name: string) =>
     call<{ backups: Backup[] }>('GET', svc(project, env, name, '/backups')).then((r) => r.backups),

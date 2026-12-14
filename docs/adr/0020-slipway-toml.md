@@ -53,7 +53,9 @@ keep = 14
 **The format.** `project`, then `[services.NAME]` with one of `image`,
 `build` (a folder) or `git`, and `dockerfile`, `builder`, `command`, `env`,
 `secrets`, `domains` (`host[:port]`), `ports` (`[ip:]host:container[/udp]`),
-`volumes` (`name:/path[:ro]`), `memory`, `cpus`, `node` and `health`; and
+`volumes` (`name:/path[:ro]`), `memory`, `cpus`, `node`, `health` and
+`domain_rules` (a domain's redirects, basic auth users and response headers,
+[ADR-053](0053-domain-rules-and-maintenance.md)); and
 `[databases.NAME]` with `engine`, `version`, `backup`, `keep`, `env`,
 `memory`, `cpus` and `node`. Unlike Compose, the file is checked strictly:
 an unknown key is an error with its line, since a typo here silently

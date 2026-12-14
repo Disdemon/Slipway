@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"sync"
 	"time"
 
@@ -108,6 +109,10 @@ func (cp *ControlPlane) CheckAlerts(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	planned, err := cp.plannedDowntime(ctx)
+	if err != nil {
+		return err
+	}
 	var errs []error
 	changed := false
 	for _, a := range firing {
@@ -121,8 +126,9 @@ func (cp *ControlPlane) CheckAlerts(ctx context.Context) error {
 		}
 		if ok {
 			changed = true
-			// A rule switched off ends its alerts quietly.
-			if on(a) {
+			// A rule switched off ends its alerts quietly, and so does
+			// maintenance mode: nothing recovered.
+			if on(a) && !planned[a.Rule+"|"+a.Key] {
 				cp.sendAlert(ctx, resolved)
 			}
 		}
@@ -151,6 +157,32 @@ func (cp *ControlPlane) CheckAlerts(ctx context.Context) error {
 		cp.events.Publish(Event{Kind: EventAlert})
 	}
 	return errors.Join(errs...)
+}
+
+// plannedDowntime names the outage alerts, by rule|key, of services in
+// maintenance mode.
+func (cp *ControlPlane) plannedDowntime(ctx context.Context) (map[string]bool, error) {
+	services, err := cp.store.ListServices(ctx, "", "")
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]bool{}
+	for _, svc := range services {
+		if svc.Maintaining() {
+			out[RuleServiceDown+"|"+svc.ID] = true
+		}
+	}
+	checks, err := cp.store.ListUptimeChecks(ctx)
+	if err != nil {
+		return nil, err
+	}
+	maintained := maintainedHosts(services)
+	for _, c := range checks {
+		if maintenanceOf(maintained, c).Enabled {
+			out[RuleUptimeDown+"|check|"+strconv.FormatInt(c.ID, 10)] = true
+		}
+	}
+	return out, nil
 }
 
 // conditions finds every rule's conditions that hold now, by rule|key.
@@ -234,7 +266,8 @@ func (cp *ControlPlane) conditions(ctx context.Context, now time.Time, book rule
 		for _, p := range svc.Placements() {
 			rep := svc.AsReplica(p.Ordinal, p.NodeID)
 			byWorkload[rep.WorkloadName()] = svc
-			if down || p.NodeID == "" || svc.Spec.Image == "" || !heard(p.NodeID) {
+			// Maintenance mode is expected downtime.
+			if down || p.NodeID == "" || svc.Spec.Image == "" || !heard(p.NodeID) || svc.Maintaining() {
 				continue
 			}
 			ws := cp.reports.workloads(p.NodeID)[rep.WorkloadName()]
@@ -257,7 +290,7 @@ func (cp *ControlPlane) conditions(ctx context.Context, now time.Time, book rule
 
 		// An alert about a server not heard from stays: the service is not
 		// known to be back.
-		if a, ok := firing[RuleServiceDown+"|"+svc.ID]; ok && !down && svc.Spec.Image != "" && !heard(a.NodeID) &&
+		if a, ok := firing[RuleServiceDown+"|"+svc.ID]; ok && !down && svc.Spec.Image != "" && !svc.Maintaining() && !heard(a.NodeID) &&
 			slices.ContainsFunc(svc.Placements(), func(p state.ReplicaNode) bool { return p.NodeID == a.NodeID }) {
 			add(a)
 		}

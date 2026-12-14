@@ -40,9 +40,10 @@ const look: Record<TimelineKind, { icon: IconName; ring: string; tab?: PanelTab 
   ai: { icon: 'sparkle', ring: 'bg-pink-400/10 text-pink-300 ring-pink-400/20', tab: 'diagnosis' },
   action: { icon: 'key', ring: 'bg-raised text-zinc-300 ring-line' },
   skip: { icon: 'undo', ring: 'bg-raised text-zinc-400 ring-line', tab: 'settings' },
+  ci: { icon: 'clock', ring: 'bg-raised text-zinc-300 ring-line', tab: 'deployments' },
 }
 
-const problem = (e: TimelineEvent) => e.status === 'failed' || e.kind === 'alert' || e.kind === 'backup' || e.kind === 'cron'
+const problem = (e: TimelineEvent) => e.status === 'failed' || e.status === 'ci_failed' || e.kind === 'alert' || e.kind === 'backup' || e.kind === 'cron'
 
 function since(range: string) {
   return range === 'all' ? undefined : new Date(Date.now() - Number(range) * 864e5).toISOString().replace(/\.\d+Z$/, 'Z')
@@ -63,6 +64,8 @@ function StatusPill({ e }: { e: TimelineEvent }) {
     case 'pending': return <Pill tone="busy">deploying</Pill>
     case 'superseded': return <Pill>superseded</Pill>
     case 'skipped': return <Pill>skipped</Pill>
+    case 'waiting': return <Pill tone="busy">waiting for CI</Pill>
+    case 'ci_failed': return <Pill tone="warn">CI failed</Pill>
     case 'resolved': return <Pill tone="ok">resolved{e.until ? ` after ${lasted(e.at, e.until)}` : ''}</Pill>
   }
   return null
@@ -90,6 +93,11 @@ function Row({ e, project, admin }: { e: TimelineEvent; project: string; admin: 
           </ul>
         )}
         {e.message && <p className={`mt-1 text-xs ${problem(e) ? 'text-rose-300/90' : 'text-zinc-400'}`}>{e.message}</p>}
+        {e.url && /^https?:\/\//.test(e.url) && (
+          <a href={e.url} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-xs text-accent-strong hover:underline">
+            View run<Icon name="external" className="size-3" />
+          </a>
+        )}
         {admin && (e.actor || e.address) && (
           <p className="mt-1 text-xs text-zinc-500">
             {e.actor ? <>by <span className="text-zinc-300">{e.actor}</span></> : null}

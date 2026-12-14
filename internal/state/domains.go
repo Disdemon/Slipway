@@ -24,6 +24,10 @@ type Domain struct {
 	// when Slipway manages them. See
 	// docs/adr/0044-cloud-servers-dns-and-wildcards.md.
 	Proxied bool `json:"proxied,omitempty"`
+	// Rules are its redirects, basic auth and response headers. In a change
+	// to a service, leaving them out keeps the domain's. See
+	// docs/adr/0053-domain-rules-and-maintenance.md.
+	Rules *EdgeRules `json:"rules,omitempty"`
 }
 
 // DefaultDomainPort is the container port a domain routes to when none is
@@ -117,6 +121,16 @@ func normalizeDomains(in []Domain) ([]Domain, error) {
 		if d.Port < 1 || d.Port > 65535 {
 			return nil, fmt.Errorf("domain %s: port %d is out of range", d.Host, d.Port)
 		}
+		if d.Rules != nil {
+			rules, err := d.Rules.Normalized(d.Host)
+			if err != nil {
+				return nil, fmt.Errorf("domain %s: %w", d.Host, err)
+			}
+			if rules == nil {
+				rules = &EdgeRules{} // given, and empty: remove them
+			}
+			d.Rules = rules
+		}
 		out = append(out, d)
 	}
 	slices.SortFunc(out, func(a, b Domain) int { return strings.Compare(a.Host, b.Host) })
@@ -167,8 +181,12 @@ func setDomains(ctx context.Context, tx pgx.Tx, serviceID string, domains []Doma
 		return err
 	}
 	for _, d := range domains {
-		if _, err := tx.Exec(ctx, "INSERT INTO service_domains (host, service_id, port, proxied) VALUES ($1, $2, $3, $4)",
-			d.Host, serviceID, d.Port, d.Proxied); err != nil {
+		rules, auth, err := storedRules(d.Rules)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, "INSERT INTO service_domains (host, service_id, port, proxied, rules, auth) VALUES ($1, $2, $3, $4, $5, $6)",
+			d.Host, serviceID, d.Port, d.Proxied, rules, auth); err != nil {
 			return err
 		}
 	}

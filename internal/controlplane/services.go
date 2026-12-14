@@ -164,11 +164,17 @@ func desiredState(node state.Node, services []state.Service, builds []state.Buil
 	}
 	routed := map[string][]*agentv1.Route{} // by service ID
 	for _, svc := range services {
-		if svc.Spec.Image == "" {
-			continue // built from git, before its first build
-		}
-		if svc.Restoring() {
-			continue // its volume is filled first
+		if svc.Spec.Image == "" || svc.Restoring() {
+			// Nothing runs yet (built from git before its first build, or its
+			// volume is being filled), but a maintenance page or a redirect
+			// still answers.
+			if _, ok := routed[svc.ID]; !ok && answersAlone(svc) {
+				routed[svc.ID] = []*agentv1.Route{}
+				for _, d := range svc.Domains {
+					doc.Routes = append(doc.Routes, route(svc, svc.Workload().Name, d))
+				}
+			}
+			continue
 		}
 		w := svc.Workload()
 		if svc.PITR != nil && svc.Database != nil && svc.Database.Engine == state.EnginePostgres && svc.Replica <= 1 {
@@ -189,7 +195,7 @@ func desiredState(node state.Node, services []state.Service, builds []state.Buil
 		}
 		routed[svc.ID] = []*agentv1.Route{}
 		for _, d := range svc.Domains {
-			r := &agentv1.Route{Domain: d.Host, Workload: w.Name, Port: uint32(d.Port)}
+			r := route(svc, w.Name, d)
 			doc.Routes = append(doc.Routes, r)
 			routed[svc.ID] = append(routed[svc.ID], r)
 		}
@@ -356,13 +362,22 @@ func (cp *ControlPlane) PutService(ctx context.Context, project, env string, spe
 	// The build queued below is of the newer source, so the store is not to
 	// queue one for the variables alone.
 	opts.BuildFollows = commit != ""
+	gated := false
+	if old, err := cp.store.GetService(ctx, project, env, spec.Name); err == nil && old.Git != nil && old.Git.Waits() {
+		gated = true
+	}
 	svc, change, err := cp.store.PutService(ctx, project, env, spec, opts, cp.now())
 	if err != nil {
 		return ServiceView{}, storeErr(err)
 	}
 	cp.changed(svc, change)
 	if svc.Git != nil {
-		cp.hookRepository(svc.Git.Repository)
+		// Only when the gate is new does a webhook it has need more events.
+		if svc.Git.Waits() && !gated {
+			cp.refreshHook(svc.Git.Repository)
+		} else {
+			cp.hookRepository(svc.Git.Repository)
+		}
 	}
 	if len(change.Nodes) > 0 || svc.NodeID == "" {
 		source := spec.Image
@@ -373,7 +388,13 @@ func (cp *ControlPlane) PutService(ctx context.Context, project, env string, spe
 			"node_id", svc.NodeID, "pinned", opts.PinnedNode != "", "domains", len(svc.Domains))
 	}
 	if commit != "" {
-		b, err := cp.queueBuild(ctx, svc, state.BuildRequest{Commit: commit, Trigger: state.TriggerChange})
+		trigger := state.TriggerChange
+		// Built because a push applied its file: it waits for CI as any
+		// pushed commit does.
+		if svc.Git.Waits() && isFromPush(ctx) {
+			trigger = state.TriggerPush
+		}
+		b, err := cp.queueBuild(ctx, svc, state.BuildRequest{Commit: commit, Trigger: trigger})
 		if err != nil {
 			return ServiceView{}, err
 		}

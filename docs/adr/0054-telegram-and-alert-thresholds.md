@@ -83,7 +83,9 @@ had it for the 2-minute grace. An alert that is already firing keeps firing for
 as long as its condition holds, so restarting slipd, or lengthening a duration,
 no longer resolves it and fires it again. After a restart, and whenever a
 server is offline, what runs there is unknown until it reports, so a firing
-`service_down` alert about it stays.
+`service_down` alert about it stays. Maintenance mode
+([ADR-053](0053-domain-rules-and-maintenance.md)) still ends it, without a
+message, whether or not the server has reported.
 
 A restart loop's window is at most an hour: each check reads that much of
 every service's samples, and one project's setting must not cost the rest.
