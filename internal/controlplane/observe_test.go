@@ -124,7 +124,7 @@ func TestAlerts(t *testing.T) {
 	now := time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)
 	cp, box := observeSetup(t, &now)
 	ctx := context.Background()
-	sub := cp.hub.subscribe("n1", now, true)
+	sub := cp.hub.subscribe("n1", now, true, true, true)
 
 	if _, err := cp.AddAlertChannel(ctx, ChannelRequest{Kind: state.ChannelDiscord, URL: "https://evil.example.com/api/webhooks/1"}); !errors.Is(err, ErrInvalidArgument) {
 		t.Fatalf("a Discord channel elsewhere: %v", err)
@@ -237,10 +237,10 @@ func TestAlerts(t *testing.T) {
 	box.take()
 
 	// A rule switched off resolves its alert without a message.
-	if _, err := cp.SetAlertRule(ctx, RuleDiskFull, false); err != nil {
+	if _, err := cp.SetAlertRule(ctx, RuleDiskFull, AlertRulePatch{Enabled: new(bool)}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := cp.SetAlertRule(ctx, "made_up", false); !errors.Is(err, state.ErrNotFound) {
+	if _, err := cp.SetAlertRule(ctx, "made_up", AlertRulePatch{Enabled: new(bool)}); !errors.Is(err, state.ErrNotFound) {
 		t.Fatalf("unknown rule: %v", err)
 	}
 	check()

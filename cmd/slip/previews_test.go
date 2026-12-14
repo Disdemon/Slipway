@@ -110,7 +110,7 @@ func TestPreviewsCommands(t *testing.T) {
 }
 
 func TestShortDuration(t *testing.T) {
-	for d, want := range map[time.Duration]string{72 * time.Hour: "72h", 90 * time.Minute: "1h30m", 45 * time.Second: "45s", 0: "0s"} {
+	for d, want := range map[time.Duration]string{72 * time.Hour: "72h", 90 * time.Minute: "1h30m", 45 * time.Second: "45s", 90 * time.Second: "1m30s", time.Hour + 30*time.Second: "1h0m30s", 0: "0s"} {
 		if got := shortDuration(d); got != want {
 			t.Errorf("%v: %q", d, got)
 		}

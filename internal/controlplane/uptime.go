@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"net/url"
 	"regexp"
 	"slices"
@@ -58,6 +59,8 @@ type uptimeState struct {
 	checks   []state.UptimeCheck
 	servedBy map[int64][]string
 	nodes    []string
+	// prompted are the domain checks a password prompt answers: a 401 is up.
+	prompted map[int64]bool
 	lastEval time.Time
 	lastSync time.Time
 }
@@ -70,6 +73,9 @@ type UptimeCheckView struct {
 	// -1 without data.
 	Uptime map[string]float64 `json:"uptime"`
 	Days   []state.UptimeDay  `json:"days,omitempty"`
+	// PasswordProtected marks a domain check that a password prompt answers:
+	// its 401 counts as up, and says nothing of the app behind it.
+	PasswordProtected bool `json:"password_protected,omitempty"`
 }
 
 // UptimeLocation is the latest result of a check from one place.
@@ -179,9 +185,11 @@ func (cp *ControlPlane) ListUptimeChecks(ctx context.Context) ([]UptimeCheckView
 	for _, d := range days {
 		byCheck[d.CheckID] = append(byCheck[d.CheckID], d)
 	}
+	prompted := cp.promptedChecks(ctx)
 	out := make([]UptimeCheckView, len(checks))
 	for i, c := range checks {
-		out[i] = UptimeCheckView{UptimeCheck: c, Uptime: uptimeShares(byCheck[c.ID], now), Locations: []UptimeLocation{}, Days: byCheck[c.ID]}
+		out[i] = UptimeCheckView{UptimeCheck: c, Uptime: uptimeShares(byCheck[c.ID], now), Locations: []UptimeLocation{}, Days: byCheck[c.ID],
+			PasswordProtected: prompted[c.ID]}
 	}
 	return out, nil
 }
@@ -204,7 +212,8 @@ func (cp *ControlPlane) GetUptimeCheck(ctx context.Context, project string, id i
 	}
 	names := cp.locationNames(ctx)
 	served := cp.uptimeAssignment(ctx).servedBy[id]
-	v := UptimeCheckView{UptimeCheck: c, Days: days, Uptime: uptimeShares(days, now), Locations: []UptimeLocation{}}
+	v := UptimeCheckView{UptimeCheck: c, Days: days, Uptime: uptimeShares(days, now), Locations: []UptimeLocation{},
+		PasswordProtected: cp.promptedChecks(ctx)[id]}
 	for loc, rs := range byLocation(results) {
 		last := rs[len(rs)-1]
 		v.Locations = append(v.Locations, UptimeLocation{Location: loc, Name: cmp.Or(names[loc], loc), At: last.At, OK: last.OK,
@@ -368,8 +377,15 @@ func (cp *ControlPlane) uptimeAssignment(ctx context.Context) *uptimeState {
 	for _, n := range nodes {
 		u.nodes = append(u.nodes, n.ID)
 	}
+	maintained := maintainedHosts(services)
+	rules := domainRules(services)
+	u.prompted = map[int64]bool{}
 	for _, c := range checks {
-		if !c.Enabled {
+		if promptsForPassword(rules, c) {
+			u.prompted[c.ID] = true
+		}
+		// A check of a service in maintenance mode is not run.
+		if !c.Enabled || maintenanceOf(maintained, c).Enabled {
 			continue
 		}
 		u.checks = append(u.checks, c)
@@ -408,6 +424,59 @@ func everyNode(nodes, served []string) bool {
 		}
 	}
 	return true
+}
+
+// promptedChecks returns the checks whose 401 counts as up. The map is not
+// changed once returned.
+func (cp *ControlPlane) promptedChecks(ctx context.Context) map[int64]bool {
+	u := cp.uptimeAssignment(ctx)
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.prompted
+}
+
+// domainRules are the rules of every domain that has some.
+func domainRules(services []state.Service) map[string]*state.EdgeRules {
+	out := map[string]*state.EdgeRules{}
+	for _, svc := range services {
+		for _, d := range svc.Domains {
+			if d.Rules != nil {
+				out[strings.ToLower(d.Host)] = d.Rules
+			}
+		}
+	}
+	return out
+}
+
+// promptsForPassword reports whether a domain's check meets a password
+// prompt: its domain asks for one, or redirects the checked path to a domain
+// that does. A check the user gave a status to expect goes by that.
+func promptsForPassword(rules map[string]*state.EdgeRules, c state.UptimeCheck) bool {
+	if !c.Auto || c.ExpectedStatus != 0 {
+		return false
+	}
+	asks := func(host string) bool {
+		r := rules[strings.ToLower(host)]
+		return r != nil && len(r.BasicAuth) > 0
+	}
+	if asks(c.Domain) {
+		return true
+	}
+	r := rules[strings.ToLower(c.Domain)]
+	u, err := url.Parse(c.Target)
+	if r == nil || err != nil {
+		return false
+	}
+	path := cmp.Or(u.Path, "/")
+	for _, rd := range r.Redirects {
+		prefix, wild := strings.CutSuffix(rd.From, "/*")
+		if rd.From != path && !(wild && (prefix == "" || path == prefix || strings.HasPrefix(path, prefix+"/"))) {
+			continue
+		}
+		to, err := url.Parse(strings.TrimSuffix(rd.To, "/*"))
+		return err == nil && to.Host != "" && asks(to.Hostname())
+	}
+	return false
 }
 
 func toRunnable(c state.UptimeCheck) uptime.Check {
@@ -452,13 +521,19 @@ func (cp *ControlPlane) exchangeUptime(ctx context.Context, location, nodeID str
 		mine[c.ID] = true
 	}
 	now := cp.now()
+	prompted := cp.promptedChecks(ctx)
 	var keep []state.UptimeResult
 	for _, r := range results {
 		if !mine[r.CheckID] || r.At.Before(now.Add(-time.Hour)) || r.At.After(now.Add(time.Minute)) {
 			continue
 		}
-		keep = append(keep, state.UptimeResult{CheckID: r.CheckID, Location: location, At: r.At, OK: r.OK,
-			StatusCode: r.StatusCode, LatencyMS: r.LatencyMS, Error: r.Error, CertExpires: r.CertExpires})
+		res := state.UptimeResult{CheckID: r.CheckID, Location: location, At: r.At, OK: r.OK,
+			StatusCode: r.StatusCode, LatencyMS: r.LatencyMS, Error: r.Error, CertExpires: r.CertExpires}
+		// The password prompt is the domain answering.
+		if !res.OK && res.StatusCode == http.StatusUnauthorized && prompted[r.CheckID] {
+			res.OK, res.Error = true, ""
+		}
+		keep = append(keep, res)
 	}
 	if err := cp.store.RecordUptimeResults(ctx, keep); err != nil {
 		return nil, err
@@ -613,6 +688,56 @@ func verdict(c state.UptimeCheck, results []state.UptimeResult, now time.Time) s
 	return v
 }
 
+// maintenanceResolved ends the incident of a check whose service went into
+// maintenance mode.
+const maintenanceResolved = "Maintenance mode was turned on, so Slipway closed the incident."
+
+// afterMaintenance is how long after maintenance mode is turned off a
+// check's results are still ignored: the proxies take a moment to follow.
+const afterMaintenance = 10 * time.Second
+
+// maintainedHosts maps every domain of a service that has been in
+// maintenance mode to that mode.
+func maintainedHosts(services []state.Service) map[string]state.Maintenance {
+	out := map[string]state.Maintenance{}
+	for _, svc := range services {
+		if svc.Maintenance == nil {
+			continue
+		}
+		for _, d := range svc.Domains {
+			out[strings.ToLower(d.Host)] = *svc.Maintenance
+		}
+	}
+	return out
+}
+
+// maintenanceOf is the maintenance mode of the service behind a check: the
+// one whose domain it asks for.
+func maintenanceOf(hosts map[string]state.Maintenance, c state.UptimeCheck) state.Maintenance {
+	host := c.Domain
+	if host == "" {
+		if u, err := url.Parse(c.Target); err == nil && u.Host != "" {
+			host = u.Hostname()
+		} else if h, _, err := net.SplitHostPort(c.Target); err == nil && c.Kind == uptime.KindTCP {
+			// A port of its own, published past the proxy, still works.
+			if _, port, _ := net.SplitHostPort(c.Target); port == "80" || port == "443" {
+				host = h
+			}
+		}
+	}
+	return hosts[strings.ToLower(host)]
+}
+
+// sinceMaintenance drops the results from before maintenance mode was last
+// turned off: they are of the maintenance page.
+func sinceMaintenance(results []state.UptimeResult, m state.Maintenance) []state.UptimeResult {
+	if m.EndedAt == nil {
+		return results
+	}
+	from := m.EndedAt.Add(afterMaintenance)
+	return slices.DeleteFunc(slices.Clone(results), func(r state.UptimeResult) bool { return r.At.Before(from) })
+}
+
 // EvaluateUptime decides every check's status, records how long each was
 // up or down, and opens or resolves incidents.
 func (cp *ControlPlane) EvaluateUptime(ctx context.Context) error {
@@ -646,12 +771,20 @@ func (cp *ControlPlane) EvaluateUptime(ctx context.Context) error {
 	for _, r := range results {
 		byCheck[r.CheckID] = append(byCheck[r.CheckID], r)
 	}
+	services, err := cp.store.ListServices(ctx, "", "")
+	if err != nil {
+		return err
+	}
+	maintained := maintainedHosts(services)
 	verdicts := map[int64]state.UptimeVerdict{}
 	changed := false
 	for _, c := range checks {
 		v := state.UptimeVerdict{Status: state.UptimeUnknown}
-		if c.Enabled {
-			v = verdict(c, byCheck[c.ID], now)
+		switch m := maintenanceOf(maintained, c); {
+		case c.Enabled && m.Enabled:
+			v = state.UptimeVerdict{Status: state.UptimeMaintenance}
+		case c.Enabled:
+			v = verdict(c, sinceMaintenance(byCheck[c.ID], m), now)
 		}
 		verdicts[c.ID] = v
 		if v.Status == c.Status {
@@ -661,6 +794,9 @@ func (cp *ControlPlane) EvaluateUptime(ctx context.Context) error {
 		switch {
 		case v.Status == state.UptimeDown:
 			cp.openAutoIncident(ctx, c, v, now)
+		case v.Status == state.UptimeMaintenance:
+			// Planned: it is not down, and not yet known to work.
+			cp.resolveAutoIncident(ctx, c, maintenanceResolved)
 		// An edit sets a check's status to unknown, so an incident may be
 		// open while it is unknown.
 		case c.Status == state.UptimeDown || v.Status == state.UptimeUp:
@@ -757,23 +893,34 @@ func uptimeShares(days []state.UptimeDay, now time.Time) map[string]float64 {
 }
 
 // uptimeConditions adds the uptime rules' alerts.
-func (cp *ControlPlane) uptimeConditions(ctx context.Context, now time.Time, add func(state.Alert)) error {
+func (cp *ControlPlane) uptimeConditions(ctx context.Context, now time.Time, book ruleBook,
+	lasted func(rule, key string, d time.Duration) bool, add func(state.Alert)) error {
 	checks, err := cp.store.ListUptimeChecks(ctx)
 	if err != nil {
 		return err
 	}
+	services, err := cp.store.ListServices(ctx, "", "")
+	if err != nil {
+		return err
+	}
+	maintained := maintainedHosts(services)
 	for _, c := range checks {
 		if !c.Enabled {
 			continue
 		}
+		// The verdict may not have caught up with the switch yet.
+		if maintenanceOf(maintained, c).Enabled {
+			c.Status = state.UptimeMaintenance
+		}
 		a := state.Alert{Key: "check|" + strconv.FormatInt(c.ID, 10), Subject: c.Name, Project: c.Project,
 			Environment: c.Environment, Service: c.Service}
-		if c.Status == state.UptimeDown {
+		if c.Status == state.UptimeDown && lasted(RuleUptimeDown, a.Key, book.rule(RuleUptimeDown, c.Project).wait()) {
 			a.Rule = RuleUptimeDown
 			a.Message = fmt.Sprintf("%s is down. %s", c.Target, c.LastError)
 			add(a)
 		}
-		if e := c.CertExpiresAt; e != nil && c.Kind != uptime.KindTCP && e.Sub(now) < CertWarning {
+		warn := time.Duration(book.rule(RuleCertExpiring, c.Project).number()) * 24 * time.Hour
+		if e := c.CertExpiresAt; e != nil && c.Kind != uptime.KindTCP && e.Sub(now) < warn {
 			a.Rule = RuleCertExpiring
 			a.Message = fmt.Sprintf("The TLS certificate of %s expires %s.", c.Target, e.UTC().Format("2 January 2006 15:04 MST"))
 			if e.Before(now) {

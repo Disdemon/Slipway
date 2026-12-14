@@ -14,6 +14,11 @@ type hub struct {
 	// noPreDeploy marks the nodes whose agent, as it last connected, runs no
 	// pre-deploy commands.
 	noPreDeploy map[string]bool
+	// noCronHold marks those whose agent does not hold cron runs back.
+	noCronHold map[string]bool
+	// noEdgeRules marks the nodes whose agent, as it last connected, applies
+	// no domain rules or maintenance mode.
+	noEdgeRules map[string]bool
 }
 
 type subscription struct {
@@ -28,10 +33,12 @@ func newHub() *hub {
 		subs:        map[string]map[*subscription]struct{}{},
 		lastSeen:    map[string]time.Time{},
 		noPreDeploy: map[string]bool{},
+		noCronHold:  map[string]bool{},
+		noEdgeRules: map[string]bool{},
 	}
 }
 
-func (h *hub) subscribe(nodeID string, now time.Time, preDeploy bool) *subscription {
+func (h *hub) subscribe(nodeID string, now time.Time, preDeploy, cronHold, edgeRules bool) *subscription {
 	sub := &subscription{nodeID: nodeID, wake: make(chan struct{}, 1)}
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -41,7 +48,17 @@ func (h *hub) subscribe(nodeID string, now time.Time, preDeploy bool) *subscript
 	h.subs[nodeID][sub] = struct{}{}
 	h.lastSeen[nodeID] = now
 	h.noPreDeploy[nodeID] = !preDeploy
+	h.noCronHold[nodeID] = !cronHold
+	h.noEdgeRules[nodeID] = !edgeRules
 	return sub
+}
+
+// lacksCronHold reports whether a node is connected with an agent that does
+// not hold cron runs back.
+func (h *hub) lacksCronHold(nodeID string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return len(h.subs[nodeID]) > 0 && h.noCronHold[nodeID]
 }
 
 // lacksPreDeploy reports whether a node is connected with an agent that runs
@@ -50,6 +67,14 @@ func (h *hub) lacksPreDeploy(nodeID string) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return len(h.subs[nodeID]) > 0 && h.noPreDeploy[nodeID]
+}
+
+// lacksEdgeRules reports whether a node is connected with an agent that
+// applies no domain rules or maintenance mode.
+func (h *hub) lacksEdgeRules(nodeID string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return len(h.subs[nodeID]) > 0 && h.noEdgeRules[nodeID]
 }
 
 func (h *hub) unsubscribe(sub *subscription, now time.Time) {

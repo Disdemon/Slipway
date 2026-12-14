@@ -177,7 +177,7 @@ func (cp *ControlPlane) hookConnection(c state.GitConnection) {
 		}
 		for _, r := range repos {
 			if c.Covers(r) {
-				cp.ensureHook(ctx, c, r)
+				cp.ensureHook(ctx, c, r, false)
 			}
 		}
 	}()
@@ -185,7 +185,13 @@ func (cp *ControlPlane) hookConnection(c state.GitConnection) {
 
 // hookRepository adds Slipway's webhook, in the background, to a
 // repository a connection covers, if it has none yet.
-func (cp *ControlPlane) hookRepository(repository string) {
+func (cp *ControlPlane) hookRepository(repository string) { cp.hookRepo(repository, false) }
+
+// refreshHook is hookRepository, but also updates a webhook added before, so
+// that one from before Slipway read checks sends them too.
+func (cp *ControlPlane) refreshHook(repository string) { cp.hookRepo(repository, true) }
+
+func (cp *ControlPlane) hookRepo(repository string, refresh bool) {
 	if cp.publicURL == "" || repository == "" || repository == state.UploadRepository {
 		return
 	}
@@ -201,12 +207,12 @@ func (cp *ControlPlane) hookRepository(repository string) {
 		if err != nil {
 			return
 		}
-		cp.ensureHook(ctx, c, repository)
+		cp.ensureHook(ctx, c, repository, refresh)
 	}()
 }
 
-func (cp *ControlPlane) ensureHook(ctx context.Context, c state.GitConnection, repository string) {
-	if _, err := cp.store.ConnectionHook(ctx, c.ID, repository); err == nil {
+func (cp *ControlPlane) ensureHook(ctx context.Context, c state.GitConnection, repository string, refresh bool) {
+	if _, err := cp.store.ConnectionHook(ctx, c.ID, repository); err == nil && !refresh {
 		return // added before
 	}
 	path := c.RepoPath(repository)
@@ -249,6 +255,8 @@ func (cp *ControlPlane) GitConnectionHook(ctx context.Context, id string, h http
 	}
 	repository := ""
 	switch {
+	case hook.Checked != nil:
+		repository = hook.Checked.Repository
 	case hook.Change != nil:
 		repository = hook.Change.BaseRepoURL
 	case len(hook.Pushes) > 0:
@@ -310,6 +318,10 @@ func (cp *ControlPlane) dispatchHook(ctx context.Context, project, repository st
 		return HookResult{Status: http.StatusOK, Message: "pong"}
 	case hook.Ignored != "":
 		return HookResult{Status: http.StatusOK, Message: "ignored: " + hook.Ignored}
+	case hook.Checked != nil:
+		// A service's webhook speaks of its own repository, whatever the
+		// payload names.
+		return cp.checksChanged(ctx, repository, hook.Checked)
 	case hook.Change != nil:
 		if svc != nil {
 			return cp.pullRequest(ctx, *svc, hook.Change)

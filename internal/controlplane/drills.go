@@ -400,7 +400,7 @@ func backupKind(k state.BackupKind) agentv1.BackupKind {
 
 // drillConditions adds the alerts for a database's drills and its
 // point-in-time recovery.
-func (cp *ControlPlane) drillConditions(ctx context.Context, svc state.Service, backups []state.Backup, add func(rule, msg string)) error {
+func (cp *ControlPlane) drillConditions(ctx context.Context, svc state.Service, backups []state.Backup, behind time.Duration, add func(rule, msg string)) error {
 	for _, b := range backups {
 		if b.Kind != state.KindDrill || !b.Status.Done() {
 			continue
@@ -436,7 +436,7 @@ func (cp *ControlPlane) drillConditions(ctx context.Context, svc state.Service, 
 	}
 	now := cp.now()
 	switch {
-	case st.OldestPending != nil && now.Sub(*st.OldestPending) > PITRBehind:
+	case st.OldestPending != nil && now.Sub(*st.OldestPending) > behind:
 		msg := fmt.Sprintf("%s's write-ahead log has waited %s to reach the bucket (%d segments)",
 			svc.Label(), now.Sub(*st.OldestPending).Round(time.Minute), st.Pending)
 		if st.Error != "" {

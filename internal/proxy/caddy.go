@@ -35,6 +35,15 @@ type Route struct {
 	// NoAccessLog leaves the domain's requests out of the request log, as
 	// for the dashboard's.
 	NoAccessLog bool
+	// Redirects apply in order; the first that matches wins.
+	Redirects []Redirect
+	// Protected asks for the password of one of Users.
+	Protected bool
+	Users     []User
+	// Headers change the headers of the responses.
+	Headers []Header
+	// Maintenance, if set, answers with a page instead.
+	Maintenance *Maintenance
 }
 
 // acmeRelayHeader marks an ACME challenge passed on from another proxy, so
@@ -113,7 +122,7 @@ func Config(routes []Route, opts Options) ([]byte, error) {
 	for _, r := range routes {
 		httpRoutes = append(httpRoutes, map[string]any{
 			"match":    []any{map[string]any{"host": []string{r.Domain}}},
-			"handle":   []any{reverseProxy(r, opts.Resolver)},
+			"handle":   handlers(r, opts.Resolver),
 			"terminal": true,
 		})
 		if isInternalName(r.Domain) {

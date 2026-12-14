@@ -19,31 +19,32 @@ latest release gets fixes.
 - Health-gated deploys with rollback, pre-deploy commands, build variables and
   secrets, watch paths.
 - GitHub, GitLab, Gitea, Forgejo and Bitbucket.
-- Replicas across servers, cron jobs, a shell into any container.
+- Wait for CI, opt-in per service: a pushed commit is built and deployed only
+  once every status and check the git host reports on it has succeeded.
+  Manual deploys, rollbacks and redeploys do not wait.
+- Replicas across servers, cron jobs, a shell into any container. A cron run
+  waits while its service's latest deploy runs a pre-deploy command, then
+  starts on the new image, or on the serving one if the command fails or takes
+  too long.
 
 ### Environments and data
 
 - Projects with environments and a preview per pull request.
 - Variables, references and secrets, sealed in the database.
 - Domains with automatic HTTPS, wildcard certificates.
+- Redirects, basic auth and response headers for each domain, and a maintenance
+  page you can switch on for a service.
 - Postgres, MySQL, MariaDB, MongoDB and Redis, with S3 backups, restore
   drills and Postgres point-in-time recovery; volume backups.
 
 ### Operate
 
 - Live and stored logs, request logs and drains; metrics; alerts to Discord,
-  Slack, email and webhooks.
+  Slack, Telegram, email and webhooks.
+- Built-in alert rules, CPU use among them, with thresholds and durations you
+  can change for everyone; a project can override those of its services.
 - Uptime checks and status pages; a project timeline.
 - Self-upgrade that rolls back; control-plane backup and restore.
-
-<!-- TODO(release): before tagging, add a line for each of these that has
-merged, then delete this comment. The release workflow refuses to build a tag
-while it is here.
-- #66 cron hold
-- #67 Telegram alerts and tunable thresholds
-- #68 deploys that wait for CI
-- #69 domain rules and maintenance mode
--->
 
 ### Servers and teams
 

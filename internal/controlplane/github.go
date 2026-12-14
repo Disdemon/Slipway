@@ -426,6 +426,19 @@ func (cp *ControlPlane) GitHubAppHook(ctx context.Context, event, signature stri
 		return cp.appPushHook(ctx, body)
 	case "pull_request":
 		return cp.appPullRequestHook(ctx, body)
+	case "status", "check_run", "check_suite":
+		hook, err := gitsource.ParseHook(gitsource.GitHub, http.Header{"X-Github-Event": {event}}, body)
+		if err != nil {
+			return HookResult{Status: http.StatusBadRequest, Message: err.Error()}
+		}
+		if hook.Checked == nil {
+			return HookResult{Status: http.StatusOK, Message: "ignored: " + hook.Ignored}
+		}
+		repository := hook.Checked.Repository
+		if g, err := (state.GitSource{Repository: repository}).Normalized(); err == nil {
+			repository = g.Repository
+		}
+		return cp.checksChanged(ctx, repository, hook.Checked)
 	}
 	return HookResult{Status: http.StatusOK, Message: fmt.Sprintf("ignored: Slipway acts on push and pull_request events, not %q", event)}
 }

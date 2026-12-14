@@ -13,6 +13,7 @@ Every public domain a service serves is checked from outside. In the Control Cen
 - It runs every minute by default, from 30 seconds to an hour.
 - Servers check the domains they do not serve themselves, because a server cannot see its own network fail. On a one-server install, that server checks its own domains and says so.
 - You can change a domain's check, or turn it off, but not point it at another host. It goes when the domain goes.
+- A domain behind a [password](/guides/domains-and-https/#redirects-passwords-and-headers) answers its check with 401, which counts as up, as does a domain that redirects to one. The check then shows the domain answers, not that the app behind it does. A check you set an expected status on goes by that instead.
 
 ```sh
 slip uptime                                   # every check and its status
@@ -31,6 +32,8 @@ slip uptime add --keyword "Welcome" --expect 200 https://docs.example.com/
 slip uptime add --interval 60 --timeout 10 db.example.com:5432    # host:port is a TCP check
 slip uptime rm 7                                                  # only checks you added
 ```
+
+A check has no password to sign in with. For an address behind basic auth, set `--expect 401`, or it counts as down.
 
 Targets must be public. A check refuses loopback, private, link-local and CGNAT addresses, so it cannot probe your servers' own networks.
 

@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
+	"strconv"
 	"sync"
 	"time"
 
@@ -19,102 +21,31 @@ const EventAlert = "alert"
 const (
 	// AlertInterval is how often the rules are checked.
 	AlertInterval = 30 * time.Second
+	// The values below are the rules' built-in ones; an admin or a project
+	// can change them (see alertrules.go).
+
 	// AlertGrace is how long a service must be down, or a node away,
 	// before it alerts, so a restart or a short network blip does not.
 	AlertGrace = 2 * time.Minute
 	// RestartLoopCount restarts within RestartLoopWindow is a restart loop.
 	RestartLoopCount  = 3
 	RestartLoopWindow = 10 * time.Minute
-	// DiskFull and MemoryHigh are the shares of disk and of a memory limit
-	// that alert.
-	DiskFull   = 0.9
-	MemoryHigh = 0.9
+	// DiskFull, MemoryHigh and CPUHigh are the percentages of a disk, of a
+	// memory limit and of a CPU limit that alert.
+	DiskFull   = 90
+	MemoryHigh = 90
+	CPUHigh    = 90
+	// CPUHighFor is how long a service must be that busy: a burst of
+	// requests is not a problem.
+	CPUHighFor = 10 * time.Minute
+	// cpuClear is how many points under its threshold a service must get
+	// before a CPU alert resolves, so one that hovers there does not flap.
+	cpuClear = 5
 )
 
-// AlertRule is one of the built-in rules.
-type AlertRule struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	Enabled     bool   `json:"enabled"`
-}
-
-// Rule IDs.
-const (
-	RuleServiceDown  = "service_down"
-	RuleDeployFailed = "deploy_failed"
-	RuleRestartLoop  = "restart_loop"
-	RuleNodeOffline  = "node_offline"
-	RuleDiskFull     = "disk_full"
-	RuleMemoryHigh   = "memory_high"
-	RuleBackupFailed = "backup_failed"
-	RuleCronFailed   = "cron_failed"
-	RuleCronSkipped  = "cron_skipped"
-)
-
-// AlertRules are the built-in rules, in the order they are shown.
-var AlertRules = []AlertRule{
-	{ID: RuleServiceDown, Name: "Service down", Description: "A service's container has stopped or failed for 2 minutes."},
-	{ID: RuleDeployFailed, Name: "Deploy failed", Description: "A service's newest deploy failed, until one succeeds."},
-	{ID: RuleRestartLoop, Name: "Restart loop", Description: "A container restarted 3 or more times in 10 minutes."},
-	{ID: RuleNodeOffline, Name: "Server offline", Description: "A server's agent has not been connected for 2 minutes."},
-	{ID: RuleDiskFull, Name: "Disk almost full", Description: "A server's disk is more than 90% full."},
-	{ID: RuleMemoryHigh, Name: "Memory near limit", Description: "A service uses more than 90% of its memory limit."},
-	{ID: RuleBackupFailed, Name: "Backup failed", Description: "A database's newest backup failed, until one succeeds."},
-	{ID: RuleCronFailed, Name: "Cron job failed", Description: "A cron job's newest run failed or timed out, and has no retries left, until a run succeeds."},
-	{ID: RuleCronSkipped, Name: "Cron run skipped or missed", Description: "A cron job's newest run was skipped because the last one still ran, or missed, until a run finishes."},
-	{ID: RuleUptimeDown, Name: "Site down", Description: "An uptime check failed twice in a row from most of the places that run it."},
-	{ID: RuleCertExpiring, Name: "Certificate expiring", Description: "A site's TLS certificate expires within 14 days, or has expired."},
-	{ID: RuleDrillFailed, Name: "Restore drill failed", Description: "A database's newest restore drill failed, until one passes."},
-	{ID: RulePITRBehind, Name: "Point-in-time recovery behind", Description: "A database's write-ahead log has waited 15 minutes to reach the bucket, or its newest base backup failed."},
-}
-
-func knownRule(id string) bool {
-	for _, r := range AlertRules {
-		if r.ID == id {
-			return true
-		}
-	}
-	return false
-}
-
-// ListAlertRules returns the built-in rules and whether each is on.
-func (cp *ControlPlane) ListAlertRules(ctx context.Context) ([]AlertRule, error) {
-	set, err := cp.store.AlertRules(ctx)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]AlertRule, len(AlertRules))
-	for i, r := range AlertRules {
-		r.Enabled = true
-		if on, ok := set[r.ID]; ok {
-			r.Enabled = on
-		}
-		out[i] = r
-	}
-	return out, nil
-}
-
-// SetAlertRule switches a rule on or off. Switching one off resolves its
-// alerts at the next check.
-func (cp *ControlPlane) SetAlertRule(ctx context.Context, id string, enabled bool) (AlertRule, error) {
-	if !knownRule(id) {
-		return AlertRule{}, fmt.Errorf("%w: no alert rule %q", state.ErrNotFound, id)
-	}
-	if err := cp.store.SetAlertRule(ctx, id, enabled); err != nil {
-		return AlertRule{}, err
-	}
-	rules, err := cp.ListAlertRules(ctx)
-	if err != nil {
-		return AlertRule{}, err
-	}
-	for _, r := range rules {
-		if r.ID == id {
-			return r, nil
-		}
-	}
-	return AlertRule{}, nil
-}
+// sampleAge is how old a sample may be and still say what a service uses
+// now.
+const sampleAge = 5 * time.Minute
 
 // ListAlerts returns firing alerts, then resolved ones, newest first.
 func (cp *ControlPlane) ListAlerts(ctx context.Context, firingOnly bool) ([]state.Alert, error) {
@@ -128,9 +59,9 @@ type alertState struct {
 	seen map[string]time.Time
 }
 
-// held reports whether a condition has held for AlertGrace, and keeps
-// only the conditions seen this round.
-func (s *alertState) held(now time.Time, current map[string]bool, key string) bool {
+// held reports whether a condition has held for d, and keeps only the
+// conditions seen this round.
+func (s *alertState) held(now time.Time, current map[string]bool, key string, d time.Duration) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.seen == nil {
@@ -142,7 +73,7 @@ func (s *alertState) held(now time.Time, current map[string]bool, key string) bo
 		s.seen[key] = now
 	}
 	current[key] = true
-	return now.Sub(first) >= AlertGrace
+	return now.Sub(first) >= d
 }
 
 func (s *alertState) forgetOthers(current map[string]bool) {
@@ -160,29 +91,32 @@ func (s *alertState) forgetOthers(current map[string]bool) {
 // alert channels.
 func (cp *ControlPlane) CheckAlerts(ctx context.Context) error {
 	now := cp.now()
-	rules, err := cp.ListAlertRules(ctx)
+	book, err := cp.ruleBook(ctx, "")
 	if err != nil {
 		return err
 	}
-	on := map[string]bool{}
-	for _, r := range rules {
-		on[r.ID] = r.Enabled
-	}
-	found, err := cp.conditions(ctx, now)
-	if err != nil {
-		return err
-	}
+	// A rule may be off for everyone, or for the alert's project.
+	on := func(a state.Alert) bool { return book.rule(a.Rule, a.Project).Enabled }
 	firing, err := cp.store.ListAlerts(ctx, true, 500)
 	if err != nil {
 		return err
 	}
-	isFiring := map[string]bool{}
+	isFiring := map[string]state.Alert{}
+	for _, a := range firing {
+		isFiring[a.Rule+"|"+a.Key] = a
+	}
+	found, err := cp.conditions(ctx, now, book, isFiring)
+	if err != nil {
+		return err
+	}
+	planned, err := cp.plannedDowntime(ctx)
+	if err != nil {
+		return err
+	}
 	var errs []error
 	changed := false
 	for _, a := range firing {
-		id := a.Rule + "|" + a.Key
-		isFiring[id] = true
-		if _, still := found[id]; still && on[a.Rule] {
+		if _, still := found[a.Rule+"|"+a.Key]; still && on(a) {
 			continue
 		}
 		resolved, ok, err := cp.store.ResolveAlert(ctx, a.ID, now)
@@ -192,14 +126,15 @@ func (cp *ControlPlane) CheckAlerts(ctx context.Context) error {
 		}
 		if ok {
 			changed = true
-			// A rule switched off ends its alerts quietly.
-			if on[a.Rule] {
+			// A rule switched off ends its alerts quietly, and so does
+			// maintenance mode: nothing recovered.
+			if on(a) && !planned[a.Rule+"|"+a.Key] {
 				cp.sendAlert(ctx, resolved)
 			}
 		}
 	}
 	for id, a := range found {
-		if isFiring[id] || !on[a.Rule] {
+		if _, already := isFiring[id]; already || !on(a) {
 			continue
 		}
 		fired, created, err := cp.store.FireAlert(ctx, a, now)
@@ -224,12 +159,47 @@ func (cp *ControlPlane) CheckAlerts(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
+// plannedDowntime names the outage alerts, by rule|key, of services in
+// maintenance mode.
+func (cp *ControlPlane) plannedDowntime(ctx context.Context) (map[string]bool, error) {
+	services, err := cp.store.ListServices(ctx, "", "")
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]bool{}
+	for _, svc := range services {
+		if svc.Maintaining() {
+			out[RuleServiceDown+"|"+svc.ID] = true
+		}
+	}
+	checks, err := cp.store.ListUptimeChecks(ctx)
+	if err != nil {
+		return nil, err
+	}
+	maintained := maintainedHosts(services)
+	for _, c := range checks {
+		if maintenanceOf(maintained, c).Enabled {
+			out[RuleUptimeDown+"|check|"+strconv.FormatInt(c.ID, 10)] = true
+		}
+	}
+	return out, nil
+}
+
 // conditions finds every rule's conditions that hold now, by rule|key.
-func (cp *ControlPlane) conditions(ctx context.Context, now time.Time) (map[string]state.Alert, error) {
+// What is already firing keeps firing for as long as its condition holds,
+// however long the rule asks it to hold before firing, so that neither a
+// restart of slipd nor a longer duration resolves it.
+func (cp *ControlPlane) conditions(ctx context.Context, now time.Time, book ruleBook, firing map[string]state.Alert) (map[string]state.Alert, error) {
 	out := map[string]state.Alert{}
 	add := func(a state.Alert) { out[a.Rule+"|"+a.Key] = a }
 	current := map[string]bool{}
 	defer cp.alerts.forgetOthers(current)
+	lasted := func(rule, key string, d time.Duration) bool {
+		id := rule + "|" + key
+		long := cp.alerts.held(now, current, id, d)
+		_, already := firing[id]
+		return long || already
+	}
 
 	nodes, err := cp.ListNodes(ctx)
 	if err != nil {
@@ -250,7 +220,9 @@ func (cp *ControlPlane) conditions(ctx context.Context, now time.Time) (map[stri
 		if n.LastSeen != nil {
 			since = *n.LastSeen
 		}
-		if cp.alerts.held(now, current, "node|"+n.ID) && now.Sub(since) >= AlertGrace {
+		grace := book.rule(RuleNodeOffline, "").wait()
+		_, already := firing[RuleNodeOffline+"|"+n.ID]
+		if lasted(RuleNodeOffline, n.ID, grace) && (already || now.Sub(since) >= grace) {
 			add(state.Alert{Rule: RuleNodeOffline, Key: n.ID, NodeID: n.ID, Subject: "server " + nodeName[n.ID],
 				Message: fmt.Sprintf("Server %s has not been connected since %s.", nodeName[n.ID], since.UTC().Format(time.RFC3339))})
 		}
@@ -260,15 +232,17 @@ func (cp *ControlPlane) conditions(ctx context.Context, now time.Time) (map[stri
 	if err != nil {
 		return nil, err
 	}
+	disk := book.rule(RuleDiskFull, "")
 	for id, s := range samples {
-		if s.DiskTotal > 0 && float64(s.DiskUsed)/float64(s.DiskTotal) > DiskFull {
+		if s.DiskTotal > 0 && 100*float64(s.DiskUsed)/float64(s.DiskTotal) > float64(disk.number()) &&
+			lasted(RuleDiskFull, id, disk.wait()) {
 			add(state.Alert{Rule: RuleDiskFull, Key: id, NodeID: id, Subject: "server " + nodeName[id],
 				Message: fmt.Sprintf("Server %s's disk is %.0f%% full: %s of %s used.", nodeName[id],
 					100*float64(s.DiskUsed)/float64(s.DiskTotal), bytesText(s.DiskUsed), bytesText(s.DiskTotal))})
 		}
 	}
 
-	if err := cp.uptimeConditions(ctx, now, add); err != nil {
+	if err := cp.uptimeConditions(ctx, now, book, lasted, add); err != nil {
 		return nil, err
 	}
 
@@ -277,6 +251,9 @@ func (cp *ControlPlane) conditions(ctx context.Context, now time.Time) (map[stri
 		return nil, err
 	}
 	byWorkload := map[string]state.Service{}
+	// heard is a server that is connected and has reported since slipd
+	// started; what runs on any other is not known.
+	heard := func(node string) bool { return connected[node] && !cp.reports.at(node).IsZero() }
 	for _, svc := range services {
 		about := func(rule, msg string) state.Alert {
 			return state.Alert{Rule: rule, Key: svc.ID, Subject: svc.Label(), Project: svc.Project,
@@ -289,13 +266,14 @@ func (cp *ControlPlane) conditions(ctx context.Context, now time.Time) (map[stri
 		for _, p := range svc.Placements() {
 			rep := svc.AsReplica(p.Ordinal, p.NodeID)
 			byWorkload[rep.WorkloadName()] = svc
-			if down || p.NodeID == "" || svc.Spec.Image == "" || !connected[p.NodeID] {
+			// Maintenance mode is expected downtime.
+			if down || p.NodeID == "" || svc.Spec.Image == "" || !heard(p.NodeID) || svc.Maintaining() {
 				continue
 			}
 			ws := cp.reports.workloads(p.NodeID)[rep.WorkloadName()]
 			st := ws.GetState()
 			if (st == agentv1.WorkloadState_WORKLOAD_STATE_FAILED || st == agentv1.WorkloadState_WORKLOAD_STATE_STOPPED) &&
-				cp.alerts.held(now, current, "down|"+svc.ID) {
+				lasted(RuleServiceDown, svc.ID, book.rule(RuleServiceDown, svc.Project).wait()) {
 				down = true
 				msg := svc.Label() + " is not running"
 				if svc.Replicas > 1 {
@@ -308,6 +286,13 @@ func (cp *ControlPlane) conditions(ctx context.Context, now time.Time) (map[stri
 				a.NodeID = p.NodeID
 				add(a)
 			}
+		}
+
+		// An alert about a server not heard from stays: the service is not
+		// known to be back.
+		if a, ok := firing[RuleServiceDown+"|"+svc.ID]; ok && !down && svc.Spec.Image != "" && !svc.Maintaining() && !heard(a.NodeID) &&
+			slices.ContainsFunc(svc.Placements(), func(p state.ReplicaNode) bool { return p.NodeID == a.NodeID }) {
+			add(a)
 		}
 
 		// Deploy failed: the newest deploy that was not an automatic
@@ -344,50 +329,81 @@ func (cp *ControlPlane) conditions(ctx context.Context, now time.Time) (map[stri
 				}
 				break
 			}
-			if err := cp.drillConditions(ctx, svc, backups, func(rule, msg string) { add(about(rule, msg)) }); err != nil {
+			behind := book.rule(RulePITRBehind, svc.Project).wait()
+			if err := cp.drillConditions(ctx, svc, backups, behind, func(rule, msg string) { add(about(rule, msg)) }); err != nil {
 				return nil, err
 			}
 		}
 	}
 
-	// Restart loops and memory, from the last minutes of samples.
-	recent, err := cp.store.RecentWorkloadSamples(ctx, now.Add(-RestartLoopWindow))
+	// Restart loops, memory and CPU, from the last minutes of samples.
+	recent, err := cp.store.RecentWorkloadSamples(ctx, now.Add(-max(book.longest(RuleRestartLoop), sampleAge)))
 	if err != nil {
 		return nil, err
 	}
 	type span struct {
-		first, last state.WorkloadSample
-		restarts    int
+		// counted is the newest sample counted for restarts; last is the
+		// newest of all.
+		counted, last state.WorkloadSample
+		restarts      int
 	}
 	spans := map[string]*span{}
 	for _, s := range recent {
-		sp := spans[s.Workload]
-		if sp == nil {
-			spans[s.Workload] = &span{first: s, last: s}
-			continue
-		}
-		// A count that went down is a new container: count from there.
-		if s.Restarts > sp.last.Restarts {
-			sp.restarts += s.Restarts - sp.last.Restarts
-		}
-		sp.last = s
-	}
-	for name, sp := range spans {
-		svc, ok := byWorkload[name]
+		svc, ok := byWorkload[s.Workload]
 		if !ok {
 			continue
 		}
+		sp := spans[s.Workload]
+		if sp == nil {
+			sp = &span{}
+			spans[s.Workload] = sp
+		}
+		sp.last = s
+		if s.At.Before(now.Add(-book.rule(RuleRestartLoop, svc.Project).wait())) {
+			continue
+		}
+		// A count that went down is a new container: count from there.
+		if sp.counted.Workload != "" && s.Restarts > sp.counted.Restarts {
+			sp.restarts += s.Restarts - sp.counted.Restarts
+		}
+		sp.counted = s
+	}
+	for name, sp := range spans {
+		svc := byWorkload[name]
 		about := func(rule, msg string) state.Alert {
 			return state.Alert{Rule: rule, Key: svc.ID, Subject: svc.Label(), Project: svc.Project,
 				Environment: svc.Environment, Service: svc.Name, NodeID: svc.NodeID, Message: msg}
 		}
-		if sp.restarts >= RestartLoopCount {
-			add(about(RuleRestartLoop, fmt.Sprintf("%s restarted %d times in the last %d minutes.", svc.Label(), sp.restarts, int(RestartLoopWindow.Minutes()))))
+		loop := book.rule(RuleRestartLoop, svc.Project)
+		if sp.restarts >= loop.number() {
+			add(about(RuleRestartLoop, fmt.Sprintf("%s restarted %s in the last %s.", svc.Label(), count(sp.restarts, "time"), periodText(loop.wait()))))
 		}
 		l := sp.last
-		if l.MemoryLimit > 0 && now.Sub(l.At) <= 5*time.Minute && float64(l.MemoryUsed)/float64(l.MemoryLimit) > MemoryHigh {
-			add(about(RuleMemoryHigh, fmt.Sprintf("%s uses %s of its %s memory limit (%.0f%%).", svc.Label(),
-				bytesText(l.MemoryUsed), bytesText(l.MemoryLimit), 100*float64(l.MemoryUsed)/float64(l.MemoryLimit))))
+		if now.Sub(l.At) > sampleAge {
+			continue
+		}
+		if memory := book.rule(RuleMemoryHigh, svc.Project); l.MemoryLimit > 0 {
+			used := 100 * float64(l.MemoryUsed) / float64(l.MemoryLimit)
+			if used > float64(memory.number()) && lasted(RuleMemoryHigh, svc.ID, memory.wait()) {
+				add(about(RuleMemoryHigh, fmt.Sprintf("%s uses %s of its %s memory limit (%.0f%%).", svc.Label(),
+					bytesText(l.MemoryUsed), bytesText(l.MemoryLimit), used)))
+			}
+		}
+		// A sample's CPU is a share of one core: 150 is a core and a half.
+		cores, of := float64(svc.Spec.CPUMillis)/1000, "CPU limit"
+		if cores == 0 {
+			cores, of = float64(samples[l.NodeID].CPUs), "server's CPUs"
+		}
+		if cpu := book.rule(RuleCPUHigh, svc.Project); cores > 0 {
+			used := l.CPU / cores
+			over := float64(cpu.number())
+			if _, ok := firing[RuleCPUHigh+"|"+svc.ID]; ok {
+				// Halved for a threshold too low to have the margin.
+				over -= min(cpuClear, over/2)
+			}
+			if used > over && lasted(RuleCPUHigh, svc.ID, cpu.wait()) {
+				add(about(RuleCPUHigh, fmt.Sprintf("%s uses %.0f%% of its %s.", svc.Label(), used, of)))
+			}
 		}
 	}
 

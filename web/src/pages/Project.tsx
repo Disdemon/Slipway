@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { api, PRODUCTION, type Environment, type Node, type Project, type Service } from '../api'
+import { RulesCard } from './AlertRules'
 import { healthOf, kindOf, plural, references, useCluster, worst } from '../cluster'
 import { Link, navigate, projectPath, servicePath, type Route } from '../router'
 import { Button, Card, Code, Confirm, CopyButton, ErrorNote, Field, Icon, Input, Menu, MenuItem, Modal, Pill, Status, StatusDot, Tabs, Time, shortCommit } from '../ui'
@@ -374,7 +375,7 @@ function ServiceCard({ service: s, node, pos, selected, ...handlers }: {
               </span>
             )}
             {s.stack && <span title={`Made by the Compose stack ${s.stack}`} className="flex items-center gap-1 font-mono text-[11px]"><Icon name="layers" className="size-3" />{s.stack}</span>}
-            <Time iso={s.updated_at} />
+            {s.maintenance?.enabled ? <Pill tone="warn">Maintenance</Pill> : <Time iso={s.updated_at} />}
           </span>
         </div>
       </div>
@@ -665,6 +666,8 @@ function ProjectSettings({ project: p, env, services, nodes, onNewEnv }: {
             )}
           </div>
         </Card>
+
+        <RulesCard project={p.name} title="Alerts" />
 
         {admin && (
           <Card title="Danger zone" className="border-rose-950">

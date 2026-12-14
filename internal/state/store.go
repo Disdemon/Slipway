@@ -95,6 +95,9 @@ type Service struct {
 	copied    bool
 	// Domains route HTTPS traffic to the service, sorted by host.
 	Domains []Domain `json:"domains"`
+	// Maintenance is set once a service's maintenance mode was used. See
+	// docs/adr/0053-domain-rules-and-maintenance.md.
+	Maintenance *Maintenance `json:"maintenance,omitempty"`
 	// Deploy is the service's latest deploy.
 	Deploy DeploySummary `json:"deploy"`
 	// Git is set for a service built from git; its image is Slipway's.
@@ -334,6 +337,22 @@ type Store interface {
 	RecordSkip(ctx context.Context, serviceID string, p SkippedPush, now time.Time) error
 	// SetWatch changes the paths a service watches, building nothing.
 	SetWatch(ctx context.Context, project, env, name string, watch []string, now time.Time) (Service, error)
+	// SetCIGate turns waiting for CI on or off for a service built from git,
+	// building nothing. A timeout of zero keeps the one it has.
+	SetCIGate(ctx context.Context, project, env, name string, wait bool, timeout, minWait time.Duration, now time.Time) (Service, error)
+	// WaitingBuilds returns the builds held until CI passes, oldest first.
+	WaitingBuilds(ctx context.Context) ([]WaitingBuild, error)
+	// SetCIState records what was last learned about a waiting build.
+	SetCIState(ctx context.Context, serviceID string, number int, st CIState) error
+	// MarkCIDue makes the builds waiting on a commit of a repository due, and
+	// returns how many there are.
+	MarkCIDue(ctx context.Context, repository, commit string, now time.Time) (int, error)
+	// ReleaseBuild gives a waiting build to a builder, as CI passed; ok is
+	// false if it no longer waits.
+	ReleaseBuild(ctx context.Context, serviceID string, number int, now time.Time) (b Build, change Change, ok bool, err error)
+	// FailCIBuild ends a waiting build without building it; ok is false if it
+	// no longer waits.
+	FailCIBuild(ctx context.Context, serviceID string, number int, message, url string, now time.Time) (bool, error)
 	// SyncPreview makes or updates a pull request's preview.
 	SyncPreview(ctx context.Context, req PreviewRequest, now time.Time) (PreviewSync, error)
 	// ListPreviews returns a project's previews, or all if project is empty.
@@ -406,6 +425,11 @@ type Store interface {
 	DeleteDNSRecord(ctx context.Context, r DNSRecord) error
 	PublicHosts(ctx context.Context) ([]PublicHost, error)
 	SetDomainProxied(ctx context.Context, project, host string, proxied bool) error
+	// SetDomainRules replaces the redirects, basic auth and response headers
+	// of a domain of a service in project.
+	SetDomainRules(ctx context.Context, project, host string, rules EdgeRules, now time.Time) (Service, Change, error)
+	// SetMaintenance turns a service's maintenance mode on or off.
+	SetMaintenance(ctx context.Context, project, env, name string, c MaintenanceChange, now time.Time) (Service, Change, error)
 	NodeAddresses(ctx context.Context) (map[string]NodeAddress, error)
 	WildcardCerts(ctx context.Context) ([]WildcardCert, error)
 	AddWildcardCert(ctx context.Context, name string, auto bool, now time.Time) error
@@ -571,9 +595,18 @@ type Store interface {
 	// RecordAlertDelivery notes when a channel was last sent to, and the
 	// error if that failed.
 	RecordAlertDelivery(ctx context.Context, id string, at time.Time, sendErr string) error
-	// AlertRules returns the rules switched on or off; others are on.
-	AlertRules(ctx context.Context) (map[string]bool, error)
-	SetAlertRule(ctx context.Context, rule string, enabled bool) error
+	// AlertRules returns what was changed for everyone, by rule; other
+	// rules have their built-in values.
+	AlertRules(ctx context.Context) (map[string]AlertRuleSetting, error)
+	// SetAlertRule replaces what was changed for a rule; an empty setting
+	// forgets it.
+	SetAlertRule(ctx context.Context, r AlertRuleSetting) error
+	// ProjectAlertRules returns what projects changed, by project and then
+	// rule; an empty project means every one.
+	ProjectAlertRules(ctx context.Context, project string) (map[string]map[string]AlertRuleSetting, error)
+	// SetProjectAlertRule replaces what a project changed for a rule; an
+	// empty setting forgets it.
+	SetProjectAlertRule(ctx context.Context, project string, r AlertRuleSetting) error
 	// FireAlert records that a rule's condition holds for a key, unless it
 	// already fires for it; created tells which.
 	FireAlert(ctx context.Context, a Alert, now time.Time) (alert Alert, created bool, err error)
@@ -611,6 +644,18 @@ type Store interface {
 	DueCronJobs(ctx context.Context, now time.Time) ([]CronJob, error)
 	// ScheduleCronJob carries out the scheduler's plan for a job.
 	ScheduleCronJob(ctx context.Context, jobID string, plan CronPlan, now time.Time) (CronScheduled, error)
+	// PendingCronRuns returns the queued runs that may have to wait for a
+	// pre-deploy command, or stop waiting.
+	PendingCronRuns(ctx context.Context, now time.Time) ([]PendingCronRun, error)
+	// HoldCronRun records that a queued run waits for the pre-deploy command
+	// of a deploy of its service.
+	HoldCronRun(ctx context.Context, jobID string, number, deploy int, now time.Time) (bool, error)
+	// CronWait says since when runs of a job have waited for a deploy's
+	// pre-deploy command, and whether one waited as long as it may.
+	CronWait(ctx context.Context, jobID string, deploy int) (since *time.Time, expired bool, err error)
+	// ReleaseCronRun lets a held run go, raises its server's generation and
+	// reports whether it was held; expired says it waited as long as it may.
+	ReleaseCronRun(ctx context.Context, jobID string, number int, expired bool, now time.Time) (Change, bool, error)
 	// ActiveCronRuns returns the runs a node is to run.
 	ActiveCronRuns(ctx context.Context, nodeID string) ([]CronRunJob, error)
 	// UpdateCronRun records a node's report of a run, and queues a retry

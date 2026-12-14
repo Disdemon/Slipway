@@ -1,6 +1,7 @@
 package state
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
@@ -93,19 +94,70 @@ func TestAlerts(t *testing.T) {
 		t.Fatalf("delete twice: %v", err)
 	}
 
-	// Rules.
-	if err := s.SetAlertRule(ctx, "disk_full", false); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.SetAlertRule(ctx, "disk_full", true); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.SetAlertRule(ctx, "node_offline", false); err != nil {
-		t.Fatal(err)
+	// Rules: what was changed, for everyone and for a project.
+	off, on, eighty, minute := false, true, 80, 60
+	for _, r := range []AlertRuleSetting{
+		{Rule: "disk_full", Enabled: &off},
+		{Rule: "disk_full", Enabled: &on, Threshold: &eighty, ForSeconds: &minute},
+		{Rule: "node_offline", Enabled: &off},
+		{Rule: "memory_high", Threshold: &eighty},
+		{Rule: "memory_high"}, // forgotten again
+	} {
+		if err := s.SetAlertRule(ctx, r); err != nil {
+			t.Fatal(err)
+		}
 	}
 	rules, err := s.AlertRules(ctx)
-	if err != nil || len(rules) != 2 || !rules["disk_full"] || rules["node_offline"] {
-		t.Fatalf("rules = %v %v", rules, err)
+	if err != nil || len(rules) != 2 || !*rules["disk_full"].Enabled || *rules["disk_full"].Threshold != 80 ||
+		*rules["disk_full"].ForSeconds != 60 || *rules["node_offline"].Enabled || rules["node_offline"].Threshold != nil {
+		t.Fatalf("rules = %+v %v", rules, err)
+	}
+	if _, err := s.CreateProject(ctx, "shop", t0); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetProjectAlertRule(ctx, "shop", AlertRuleSetting{Rule: "memory_high", Threshold: &eighty}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetProjectAlertRule(ctx, "shop", AlertRuleSetting{Rule: "restart_loop", Enabled: &off}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetProjectAlertRule(ctx, "nope", AlertRuleSetting{Rule: "restart_loop", Enabled: &off}); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("unknown project: %v", err)
+	}
+	mine, err := s.ProjectAlertRules(ctx, "shop")
+	if err != nil || len(mine["shop"]) != 2 || mine["shop"]["memory_high"].Enabled != nil || *mine["shop"]["restart_loop"].Enabled {
+		t.Fatalf("project rules = %+v %v", mine, err)
+	}
+	if err := s.SetProjectAlertRule(ctx, "shop", AlertRuleSetting{Rule: "memory_high"}); err != nil {
+		t.Fatal(err)
+	}
+	if all, err := s.ProjectAlertRules(ctx, ""); err != nil || len(all["shop"]) != 1 {
+		t.Fatalf("after forgetting = %+v %v", all, err)
+	}
+	// Removing the project removes what it changed.
+	if err := s.DeleteProject(ctx, "shop"); err != nil {
+		t.Fatal(err)
+	}
+	if all, err := s.ProjectAlertRules(ctx, ""); err != nil || len(all) != 0 {
+		t.Fatalf("after deleting the project = %+v %v", all, err)
+	}
+
+	// A Telegram channel keeps its chat and its token.
+	if err := s.DeleteAlertChannel(ctx, mustChannels(t, s)[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	tg, err := s.CreateAlertChannel(ctx, AlertChannel{Kind: ChannelTelegram, Name: "ops", ChatID: "-100123", Secret: "123456:abc"}, t0)
+	if err != nil || tg.Secret != "123456:abc" {
+		t.Fatalf("telegram channel = %+v %v", tg, err)
+	}
+	found := false
+	for _, c := range mustChannels(t, s) {
+		if c.ID == tg.ID {
+			found = c.ChatID == "-100123" && c.Secret == "123456:abc" && c.URL == ""
+		}
+	}
+	if !found {
+		t.Fatal("the Telegram channel did not come back")
 	}
 
 	// Alerts fire once per key until resolved.
@@ -147,4 +199,13 @@ func TestAlerts(t *testing.T) {
 	if all, _ := s.ListAlerts(ctx, false, 0); len(all) != 2 {
 		t.Fatalf("after prune: %d alerts", len(all))
 	}
+}
+
+func mustChannels(t *testing.T, s *PostgresStore) []AlertChannel {
+	t.Helper()
+	list, err := s.ListAlertChannels(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return list
 }

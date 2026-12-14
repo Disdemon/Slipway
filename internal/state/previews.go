@@ -486,7 +486,7 @@ func (s *PostgresStore) SyncPreview(ctx context.Context, req PreviewRequest, now
 			settingsOut := serviceSettings{database: b.Database.Copied(), buildVars: maps.Clone(b.BuildVars)}
 			own := map[string]string{"SLIPWAY_PREVIEW": "true", "SLIPWAY_PREVIEW_PR": strconv.Itoa(req.PR)}
 			if len(b.Domains) > 0 {
-				domains, err := normalizeDomains([]Domain{{Host: previewHost(b.Name, req.Project, name, settings.Domain), Port: b.Domains[0].Port}})
+				domains, err := normalizeDomains([]Domain{{Host: previewHost(b.Name, req.Project, name, settings.Domain), Port: b.Domains[0].Port, Rules: previewRules(b.Domains)}})
 				if err != nil {
 					return kindError(ErrInvalid, fmt.Errorf("%s: %w", b.Name, err))
 				}

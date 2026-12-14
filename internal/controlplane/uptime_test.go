@@ -191,7 +191,7 @@ func TestUptimeFlow(t *testing.T) {
 	if c, _ := cp.GetUptimeCheck(ctx, "shop", custom.ID); c.Status != state.UptimeUp {
 		t.Fatalf("custom: %s", c.Status)
 	}
-	alerts, err := cp.conditions(ctx, now)
+	alerts, err := cp.conditions(ctx, now, ruleBook{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

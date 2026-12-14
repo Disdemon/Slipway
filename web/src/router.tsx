@@ -11,7 +11,7 @@ import { useEffect, useState, type MouseEvent, type ReactNode } from 'react'
 //
 // The older /services/<project>[/<environment>]/<name> paths still work.
 
-export type PanelTab = 'deployments' | 'logs' | 'shell' | 'cron' | 'metrics' | 'diagnosis' | 'variables' | 'database' | 'backups' | 'settings'
+export type PanelTab = 'deployments' | 'logs' | 'shell' | 'cron' | 'metrics' | 'diagnosis' | 'variables' | 'domains' | 'database' | 'backups' | 'settings'
 export type ProjectTab = 'canvas' | 'settings' | 'activity'
 
 export type Route =
@@ -26,7 +26,7 @@ export type Route =
   | { page: 'notfound' }
 
 const PRODUCTION = 'production'
-const panelTabs: PanelTab[] = ['deployments', 'logs', 'shell', 'cron', 'metrics', 'diagnosis', 'variables', 'database', 'backups', 'settings']
+const panelTabs: PanelTab[] = ['deployments', 'logs', 'shell', 'cron', 'metrics', 'diagnosis', 'variables', 'domains', 'database', 'backups', 'settings']
 
 export function parse(path: string): Route {
   const parts = path.split('/').filter(Boolean).map(decodeURIComponent)

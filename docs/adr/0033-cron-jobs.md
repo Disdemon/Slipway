@@ -62,6 +62,16 @@ still going is:
 Run now follows the same policy. With skip it refuses while a run is
 going, rather than recording a skip you asked for.
 
+**A run waits for a pre-deploy command.** While its service's latest deploy
+waits for its pre-deploy command, a queued run is held, then started on the
+new image if the command succeeds and on the serving one if it fails or takes
+too long (ADR-048). A held run is late, not missed. It is still the job's
+active run, so the overlap policy applies to later times: with skip they are
+recorded as skipped, but do not alert, since nothing went wrong, and they end
+what an older run alerted; with replace
+the new run waits in its place, for no longer than it would have. Its timeout
+counts from when it starts.
+
 **Timeouts and retries.** A run that goes past its timeout (1 hour by
 default, from 1 minute to 24 hours) is stopped (SIGTERM, then SIGKILL 10
 seconds later) and recorded as timed out. A failed or timed-out run is

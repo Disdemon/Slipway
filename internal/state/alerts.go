@@ -19,6 +19,9 @@ const (
 	ChannelWebhook ChannelKind = "webhook"
 	ChannelSlack   ChannelKind = "slack"
 	ChannelEmail   ChannelKind = "email"
+	// ChannelTelegram sends through a Telegram bot; see
+	// docs/adr/0054-telegram-and-alert-thresholds.md.
+	ChannelTelegram ChannelKind = "telegram"
 )
 
 // AlertChannel is a place alerts are sent to.
@@ -29,12 +32,15 @@ type AlertChannel struct {
 	// URL holds a Discord or Slack webhook's token, so the API shows it
 	// shortened. Email channels have none.
 	URL string `json:"-"`
+	// ChatID is the chat a Telegram channel's bot writes to.
+	ChatID string `json:"chat_id,omitempty"`
 	// Recipients are an email channel's addresses.
 	Recipients []string `json:"recipients,omitempty"`
 	// Rules are the rules the channel gets; nil is every rule.
 	Rules []string `json:"rules"`
-	// Secret signs a webhook's body. The API shows it once, when the
-	// channel is made.
+	// Secret signs a webhook's body, and the API shows it once, when the
+	// channel is made. A Telegram channel keeps its bot's token here, which
+	// the API never shows.
 	Secret     string     `json:"-"`
 	CreatedAt  time.Time  `json:"created_at"`
 	LastSentAt *time.Time `json:"last_sent_at,omitempty"`
@@ -43,6 +49,23 @@ type AlertChannel struct {
 
 // MaxAlertChannels caps the channels there can be.
 const MaxAlertChannels = 20
+
+// AlertRuleSetting is what was changed for a built-in rule, for everyone or
+// for one project. A nil field keeps the value it would have had.
+type AlertRuleSetting struct {
+	Rule string
+	// Enabled switches the rule. A project can only switch one off.
+	Enabled *bool
+	// Threshold is in the rule's own unit, such as percent.
+	Threshold *int
+	// ForSeconds is how long the condition must hold.
+	ForSeconds *int
+}
+
+// Empty says whether the setting changes nothing.
+func (s AlertRuleSetting) Empty() bool {
+	return s.Enabled == nil && s.Threshold == nil && s.ForSeconds == nil
+}
 
 // Alert is one time a rule's condition held.
 type Alert struct {
@@ -92,9 +115,9 @@ func (s *PostgresStore) CreateAlertChannel(ctx context.Context, c AlertChannel, 
 		if err := s.keys.sealStrings(settingsScope, labelChannelURL, &url, labelChannelSecret, &secret); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `INSERT INTO alert_channels (id, kind, name, url, secret, created_at, recipients, rules)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-			c.ID, c.Kind, c.Name, url, secret, c.CreatedAt, c.Recipients, c.Rules)
+		_, err := tx.Exec(ctx, `INSERT INTO alert_channels (id, kind, name, url, secret, created_at, recipients, rules, chat_id)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+			c.ID, c.Kind, c.Name, url, secret, c.CreatedAt, c.Recipients, c.Rules, c.ChatID)
 		return err
 	})
 	return c, err
@@ -102,7 +125,7 @@ func (s *PostgresStore) CreateAlertChannel(ctx context.Context, c AlertChannel, 
 
 // ListAlertChannels implements Store.
 func (s *PostgresStore) ListAlertChannels(ctx context.Context) ([]AlertChannel, error) {
-	rows, err := s.pool.Query(ctx, `SELECT id, kind, name, url, secret, created_at, last_sent_at, last_error, recipients, rules
+	rows, err := s.pool.Query(ctx, `SELECT id, kind, name, url, secret, created_at, last_sent_at, last_error, recipients, rules, chat_id
 		FROM alert_channels ORDER BY created_at, id`)
 	if err != nil {
 		return nil, err
@@ -111,7 +134,7 @@ func (s *PostgresStore) ListAlertChannels(ctx context.Context) ([]AlertChannel, 
 	out := []AlertChannel{}
 	for rows.Next() {
 		var c AlertChannel
-		if err := rows.Scan(&c.ID, &c.Kind, &c.Name, &c.URL, &c.Secret, &c.CreatedAt, &c.LastSentAt, &c.LastError, &c.Recipients, &c.Rules); err != nil {
+		if err := rows.Scan(&c.ID, &c.Kind, &c.Name, &c.URL, &c.Secret, &c.CreatedAt, &c.LastSentAt, &c.LastError, &c.Recipients, &c.Rules, &c.ChatID); err != nil {
 			return nil, err
 		}
 		if err := s.keys.openStrings(settingsScope, labelChannelURL, &c.URL, labelChannelSecret, &c.Secret); err != nil {
@@ -146,31 +169,85 @@ func (s *PostgresStore) RecordAlertDelivery(ctx context.Context, id string, at t
 	return err
 }
 
-// AlertRules implements Store: the rules switched on or off; any other
-// rule is on.
-func (s *PostgresStore) AlertRules(ctx context.Context) (map[string]bool, error) {
-	rows, err := s.pool.Query(ctx, "SELECT rule, enabled FROM alert_rules")
+// AlertRules implements Store: what was changed for everyone, by rule.
+func (s *PostgresStore) AlertRules(ctx context.Context) (map[string]AlertRuleSetting, error) {
+	rows, err := s.pool.Query(ctx, "SELECT rule, enabled, threshold, for_seconds FROM alert_rules")
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	out := map[string]bool{}
+	out := map[string]AlertRuleSetting{}
 	for rows.Next() {
-		var rule string
-		var on bool
-		if err := rows.Scan(&rule, &on); err != nil {
+		var r AlertRuleSetting
+		if err := rows.Scan(&r.Rule, &r.Enabled, &r.Threshold, &r.ForSeconds); err != nil {
 			return nil, err
 		}
-		out[rule] = on
+		out[r.Rule] = r
 	}
 	return out, rows.Err()
 }
 
-// SetAlertRule implements Store.
-func (s *PostgresStore) SetAlertRule(ctx context.Context, rule string, enabled bool) error {
-	_, err := s.pool.Exec(ctx, `INSERT INTO alert_rules (rule, enabled) VALUES ($1, $2)
-		ON CONFLICT (rule) DO UPDATE SET enabled = EXCLUDED.enabled`, rule, enabled)
+// SetAlertRule implements Store: it replaces what was changed for a rule.
+// An empty setting forgets it.
+func (s *PostgresStore) SetAlertRule(ctx context.Context, r AlertRuleSetting) error {
+	if r.Empty() {
+		_, err := s.pool.Exec(ctx, "DELETE FROM alert_rules WHERE rule = $1", r.Rule)
+		return err
+	}
+	_, err := s.pool.Exec(ctx, `INSERT INTO alert_rules (rule, enabled, threshold, for_seconds)
+		VALUES ($1, COALESCE($2::boolean, true), $3, $4)
+		ON CONFLICT (rule) DO UPDATE SET enabled = EXCLUDED.enabled, threshold = EXCLUDED.threshold,
+			for_seconds = EXCLUDED.for_seconds`, r.Rule, r.Enabled, r.Threshold, r.ForSeconds)
 	return err
+}
+
+// ProjectAlertRules implements Store: what projects changed, by project
+// name and then rule. An empty project means every project.
+func (s *PostgresStore) ProjectAlertRules(ctx context.Context, project string) (map[string]map[string]AlertRuleSetting, error) {
+	rows, err := s.pool.Query(ctx, `SELECT p.name, r.rule, r.enabled, r.threshold, r.for_seconds
+		FROM project_alert_rules r JOIN projects p ON p.id = r.project_id
+		WHERE $1 = '' OR p.name = $1`, project)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]map[string]AlertRuleSetting{}
+	for rows.Next() {
+		var name string
+		var r AlertRuleSetting
+		if err := rows.Scan(&name, &r.Rule, &r.Enabled, &r.Threshold, &r.ForSeconds); err != nil {
+			return nil, err
+		}
+		if out[name] == nil {
+			out[name] = map[string]AlertRuleSetting{}
+		}
+		out[name][r.Rule] = r
+	}
+	return out, rows.Err()
+}
+
+// SetProjectAlertRule implements Store: it replaces what a project changed
+// for a rule. An empty setting forgets it.
+func (s *PostgresStore) SetProjectAlertRule(ctx context.Context, project string, r AlertRuleSetting) error {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		var id string
+		err := tx.QueryRow(ctx, "SELECT id FROM projects WHERE name = $1 FOR SHARE", project).Scan(&id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return kindError(ErrNotFound, fmt.Errorf("project %s does not exist", project))
+		}
+		if err != nil {
+			return err
+		}
+		if r.Empty() {
+			_, err = tx.Exec(ctx, "DELETE FROM project_alert_rules WHERE project_id = $1 AND rule = $2", id, r.Rule)
+			return err
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO project_alert_rules (project_id, rule, enabled, threshold, for_seconds)
+			VALUES ($1, $2, $3, $4, $5)
+			ON CONFLICT (project_id, rule) DO UPDATE SET enabled = EXCLUDED.enabled, threshold = EXCLUDED.threshold,
+				for_seconds = EXCLUDED.for_seconds`, id, r.Rule, r.Enabled, r.Threshold, r.ForSeconds)
+		return err
+	})
 }
 
 const alertColumns = `id, rule, key, subject, project, environment, service, node_id, message, firing, started_at, resolved_at`

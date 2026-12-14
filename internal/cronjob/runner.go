@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -36,8 +37,11 @@ type Docker interface {
 type Runner struct {
 	Docker Docker
 	NodeID string
-	// Config returns how to make a container like a workload's.
-	Config func(ctx context.Context, workload string) (docker.ContainerConfig, error)
+	// Config returns how to make a container like a workload's in the given
+	// desired state: from its image, or, with serving, from that of the
+	// container serving it. The state is the one that let the run start, so a
+	// newer one that holds runs back cannot give it a newer image.
+	Config func(ctx context.Context, ds *agentv1.DesiredState, workload string, serving bool) (docker.ContainerConfig, error)
 	// Current returns the newest desired state, or nil before one arrives.
 	Current func() *agentv1.DesiredState
 	// Changed returns a channel that is closed when the desired state changes.
@@ -136,6 +140,7 @@ func (r *Runner) Sync(ctx context.Context) {
 		}
 	}
 	now := r.Now()
+	started := r.startedContainers(ctx, ds)
 
 	r.mu.Lock()
 	for k, rn := range r.runs {
@@ -153,8 +158,13 @@ func (r *Runner) Sync(ctx context.Context) {
 	for _, k := range order {
 		if rn, ok := r.runs[k]; !ok {
 			r.runs[k] = &run{spec: want[k]}
-		} else if rn.cancel != nil && !rn.done {
-			running++
+		} else if rn.cancel != nil {
+			if !rn.done {
+				running++
+			}
+		} else {
+			// Not started: it may have been let go since.
+			rn.spec = want[k]
 		}
 	}
 	r.order = order
@@ -163,18 +173,40 @@ func (r *Runner) Sync(ctx context.Context) {
 		if rn.cancel != nil || rn.done || running >= r.MaxRunning {
 			continue
 		}
+		// A run waiting for a pre-deploy command does not start. One whose
+		// container is there started before the agent last did.
+		if rn.spec.GetHold() && !started[k] {
+			continue
+		}
 		if nb := rn.spec.GetNotBefore(); nb != nil && nb.AsTime().After(now) {
 			continue
 		}
 		runCtx, cancel := context.WithCancel(ctx)
 		rn.cancel = cancel
 		running++
-		go r.execute(runCtx, k, rn)
+		go r.execute(runCtx, k, rn, ds)
 	}
 	r.mu.Unlock()
 
 	r.removeStrays(ctx)
 	r.report()
+}
+
+// startedContainers says which of the held runs have a container already.
+func (r *Runner) startedContainers(ctx context.Context, ds *agentv1.DesiredState) map[string]bool {
+	if !slices.ContainsFunc(ds.GetCronRuns(), (*agentv1.CronRun).GetHold) {
+		return nil
+	}
+	cs, err := r.Docker.ListContainers(ctx, map[string]string{reconcile.LabelCron: "true", reconcile.LabelNode: r.NodeID})
+	if err != nil {
+		r.Log.Warn("list cron containers", "err", err)
+		return nil
+	}
+	out := map[string]bool{}
+	for _, c := range cs {
+		out[c.Labels[reconcile.LabelCronRun]] = true
+	}
+	return out
 }
 
 // removeStrays removes the containers of runs that are not in the desired
@@ -238,7 +270,7 @@ func ContainerName(c *agentv1.CronRun) string {
 	return fmt.Sprintf("%s-cron-%s-%d", c.GetWorkload(), c.GetJob(), c.GetNumber())
 }
 
-func (r *Runner) execute(ctx context.Context, k string, rn *run) {
+func (r *Runner) execute(ctx context.Context, k string, rn *run, ds *agentv1.DesiredState) {
 	spec := rn.spec
 	log := r.Log.With("job", spec.GetJob(), "number", spec.GetNumber(), "workload", spec.GetWorkload())
 	st := &agentv1.CronRunStatus{JobId: spec.GetJobId(), Number: spec.GetNumber(), State: agentv1.CronRunState_CRON_RUN_STATE_RUNNING}
@@ -271,7 +303,7 @@ func (r *Runner) execute(ctx context.Context, k string, rn *run) {
 	r.setStatus(k, rn, st)
 
 	if id == "" {
-		cfg, err := r.Config(ctx, spec.GetWorkload())
+		cfg, err := r.Config(ctx, ds, spec.GetWorkload(), spec.GetServing())
 		if err != nil {
 			if ctx.Err() == nil {
 				fail(err.Error())
