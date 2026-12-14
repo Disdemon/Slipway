@@ -32,7 +32,7 @@ Upgrades need the control plane installed with `install.sh`. Otherwise the dashb
 
 ## What happens to slipd
 
-1. slipd downloads its own binary and `slip-agent` from the release, and checks each against the release's `SHA256SUMS`.
+1. slipd downloads its own binary and `slip-agent` from the release. It checks that the release's `SHA256SUMS` was [signed](/operations/verifying-releases/) by Slipway's release workflow for that version, then each file against it. If either check fails, the upgrade stops and nothing changes.
 2. It stops, and saves its database with `pg_dump`.
 3. It keeps the running binary as `slipd.previous` and installs the new one.
 4. It starts the new slipd and waits for it to answer with the new version.
@@ -67,3 +67,4 @@ Use `--version vX.Y.Z` to pick a release. See [Install](/start/install/).
 
 - [ADR-029: Self-upgrade](/adr/0029-self-upgrade/)
 - [ADR-015: Install](/adr/0015-install/)
+- [ADR-055: Signed releases](/adr/0055-signed-releases/)

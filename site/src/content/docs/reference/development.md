@@ -3,7 +3,7 @@ title: Development
 description: Run Slipway from source, run its tests, and work on the dashboard and this site.
 sidebar: { order: 3 }
 ---
-Requirements: Go 1.26+, Node 24+, pnpm, and Docker on the servers that run apps.
+Requirements: Go 1.27+, Node 24+, pnpm, and Docker on the servers that run apps.
 
 ## Run it from source
 
