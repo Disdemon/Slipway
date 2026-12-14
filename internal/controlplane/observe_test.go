@@ -237,10 +237,10 @@ func TestAlerts(t *testing.T) {
 	box.take()
 
 	// A rule switched off resolves its alert without a message.
-	if _, err := cp.SetAlertRule(ctx, RuleDiskFull, false); err != nil {
+	if _, err := cp.SetAlertRule(ctx, RuleDiskFull, AlertRulePatch{Enabled: new(bool)}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := cp.SetAlertRule(ctx, "made_up", false); !errors.Is(err, state.ErrNotFound) {
+	if _, err := cp.SetAlertRule(ctx, "made_up", AlertRulePatch{Enabled: new(bool)}); !errors.Is(err, state.ErrNotFound) {
 		t.Fatalf("unknown rule: %v", err)
 	}
 	check()

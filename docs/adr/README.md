@@ -59,6 +59,7 @@ later record supersedes an earlier one instead.
 | [051](0051-stored-logs.md) | Stored logs, request logs and log drains | Accepted |
 | [052](0052-wait-for-ci.md) | Deploy a pushed commit only once its CI passed | Accepted |
 | [053](0053-domain-rules-and-maintenance.md) | Per-domain rules and maintenance mode | Accepted |
+| [054](0054-telegram-and-alert-thresholds.md) | Telegram alerts and tunable thresholds | Accepted |
 
 ## Template
 

@@ -159,7 +159,10 @@ func previewsList(c *client, args []string, stdout, stderr io.Writer) error {
 // shortDuration prints 72h rather than 72h0m0s.
 func shortDuration(d time.Duration) string {
 	s := d.String()
-	s = strings.TrimSuffix(s, "0s")
+	// Only whole minutes end in "0s" that can go: 1m30s keeps its seconds.
+	if strings.HasSuffix(s, "m0s") {
+		s = strings.TrimSuffix(s, "0s")
+	}
 	if strings.HasSuffix(s, "h0m") {
 		s = strings.TrimSuffix(s, "0m")
 	}

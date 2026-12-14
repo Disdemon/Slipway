@@ -599,12 +599,17 @@ read in --timezone (default UTC). A command with shell syntax, such as a pipe,
 ```text
 usage:
   slip alerts                                   Firing alerts, then recent resolved ones
-  slip alerts rules                             The built-in rules and whether each is on
-  slip alerts rule <id> on|off                  Switch a rule on or off
+  slip alerts rules [--project P]               The built-in rules, their thresholds and where each comes from
+  slip alerts rule <id> on|off [--project P]    Switch a rule on or off, for everyone or one project
+  slip alerts rule <id> [--threshold N] [--for D] [--project P]
+                                                Tune a rule; --threshold default or --for default inherits again
+  slip alerts rule <id> reset [--project P]     Forget what was changed
   slip alerts channels                          Where alerts are sent, and which rules each gets
   slip alerts channel add --discord URL [--name N] [--rules R,R]
   slip alerts channel add --slack URL [--name N] [--rules R,R]
   slip alerts channel add --email ADDR,ADDR [--name N] [--rules R,R]
+  slip alerts channel add --telegram CHAT_ID [--name N] [--rules R,R]
+                                                The bot's token is read from standard input
   slip alerts channel add --webhook URL [--name N] [--rules R,R]
   slip alerts channel rules <id> all|R,R        Choose which rules a channel gets
   slip alerts channel test <id>                 Send a test message

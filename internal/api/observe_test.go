@@ -36,9 +36,50 @@ func (f *fakeControlPlane) ListAlertRules(context.Context) ([]controlplane.Alert
 	return controlplane.AlertRules, nil
 }
 
-func (f *fakeControlPlane) SetAlertRule(_ context.Context, id string, enabled bool) (controlplane.AlertRule, error) {
-	f.ruleSet = fmt.Sprintf("%s=%v", id, enabled)
-	return controlplane.AlertRule{ID: id, Enabled: enabled}, nil
+// rulePatch writes a change to a rule as the fake keeps it.
+func rulePatch(p controlplane.AlertRulePatch) string {
+	var parts []string
+	if p.Enabled != nil {
+		parts = append(parts, fmt.Sprintf("enabled=%v", *p.Enabled))
+	}
+	for _, f := range []struct {
+		name string
+		v    controlplane.Optional[int]
+	}{{"threshold", p.Threshold}, {"for", p.ForSeconds}} {
+		if !f.v.Set {
+			continue
+		}
+		if f.v.Value == nil {
+			parts = append(parts, f.name+"=null")
+			continue
+		}
+		parts = append(parts, fmt.Sprintf("%s=%d", f.name, *f.v.Value))
+	}
+	return strings.Join(parts, " ")
+}
+
+func (f *fakeControlPlane) SetAlertRule(_ context.Context, id string, p controlplane.AlertRulePatch) (controlplane.AlertRule, error) {
+	f.ruleSet = id + " " + rulePatch(p)
+	return controlplane.AlertRule{ID: id}, nil
+}
+
+func (f *fakeControlPlane) ResetAlertRule(_ context.Context, id string) (controlplane.AlertRule, error) {
+	f.ruleSet = "reset " + id
+	return controlplane.AlertRule{ID: id}, nil
+}
+
+func (f *fakeControlPlane) ProjectAlertRules(context.Context, string) ([]controlplane.AlertRule, error) {
+	return controlplane.AlertRules, nil
+}
+
+func (f *fakeControlPlane) SetProjectAlertRule(_ context.Context, project, id string, p controlplane.AlertRulePatch) (controlplane.AlertRule, error) {
+	f.ruleSet = project + "/" + id + " " + rulePatch(p)
+	return controlplane.AlertRule{ID: id}, nil
+}
+
+func (f *fakeControlPlane) ResetProjectAlertRule(_ context.Context, project, id string) (controlplane.AlertRule, error) {
+	f.ruleSet = "reset " + project + "/" + id
+	return controlplane.AlertRule{ID: id}, nil
 }
 
 func (f *fakeControlPlane) ListAlertChannels(context.Context) ([]controlplane.ChannelView, error) {
@@ -83,11 +124,25 @@ func TestObserveRoutes(t *testing.T) {
 	if rec := serve(t, f, http.MethodGet, "/api/v1/alert-rules", ""); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"id":"restart_loop"`) {
 		t.Fatalf("rules: %d %s", rec.Code, rec.Body)
 	}
-	if rec := serve(t, f, http.MethodPut, "/api/v1/alert-rules/disk_full", `{"enabled":false}`); rec.Code != http.StatusOK || f.ruleSet != "disk_full=false" {
+	if rec := serve(t, f, http.MethodPut, "/api/v1/alert-rules/disk_full", `{"enabled":false}`); rec.Code != http.StatusOK || f.ruleSet != "disk_full enabled=false" {
 		t.Fatalf("set rule: %d %s", rec.Code, rec.Body)
 	}
-	if rec := serve(t, f, http.MethodPut, "/api/v1/alert-rules/disk_full", `{}`); rec.Code != http.StatusBadRequest {
-		t.Fatalf("set rule without enabled: %d", rec.Code)
+	// A field left out keeps its value; null goes back to the inherited one.
+	for _, c := range []struct{ method, path, body, want string }{
+		{http.MethodPut, "/api/v1/alert-rules/disk_full", `{"threshold":80,"for_seconds":null}`, "disk_full threshold=80 for=null"},
+		{http.MethodDelete, "/api/v1/alert-rules/disk_full", "", "reset disk_full"},
+		{http.MethodPut, "/api/v1/projects/shop/alert-rules/memory_high", `{"for_seconds":300}`, "shop/memory_high for=300"},
+		{http.MethodDelete, "/api/v1/projects/shop/alert-rules/memory_high", "", "reset shop/memory_high"},
+	} {
+		if rec := serve(t, f, c.method, c.path, c.body); rec.Code != http.StatusOK || f.ruleSet != c.want {
+			t.Fatalf("%s %s: %d %s %q", c.method, c.path, rec.Code, rec.Body, f.ruleSet)
+		}
+	}
+	if rec := serve(t, f, http.MethodPut, "/api/v1/alert-rules/disk_full", `{"treshold":80}`); rec.Code != http.StatusBadRequest {
+		t.Fatalf("a misspelt field: %d", rec.Code)
+	}
+	if rec := serve(t, f, http.MethodGet, "/api/v1/projects/shop/alert-rules", ""); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"threshold_from":"default"`) {
+		t.Fatalf("project rules: %d %s", rec.Code, rec.Body)
 	}
 	rec = serve(t, f, http.MethodGet, "/api/v1/alert-channels", "")
 	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "tok3n") || !strings.Contains(rec.Body.String(), `"url":"https://discord.com/…"`) {

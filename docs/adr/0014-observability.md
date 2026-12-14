@@ -1,6 +1,6 @@
 # ADR-014: Metrics, log search and alerts
 
-- **Status:** Accepted; log storage added by [ADR-051](0051-stored-logs.md)
+- **Status:** Accepted; log storage added by [ADR-051](0051-stored-logs.md), thresholds by [ADR-054](0054-telegram-and-alert-thresholds.md)
 - **Date:** 2026-12-11
 
 ## Context

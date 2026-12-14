@@ -71,7 +71,7 @@ func TestMaintenanceIsNotAnOutage(t *testing.T) {
 	}
 	alerting := func() bool {
 		t.Helper()
-		alerts, err := cp.conditions(ctx, now)
+		alerts, err := cp.conditions(ctx, now, ruleBook{}, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

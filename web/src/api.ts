@@ -675,7 +675,24 @@ export type Alert = {
   started_at: string
   resolved_at?: string
 }
-export type AlertRule = { id: string; name: string; description: string; enabled: boolean }
+// AlertValueSource is where a rule's value comes from (ADR-054).
+export type AlertValueSource = 'default' | 'global' | 'project'
+export type AlertRule = {
+  id: string
+  name: string
+  description: string
+  enabled: boolean
+  scope: 'project' | 'server'
+  enabled_from: AlertValueSource
+  // threshold and for_seconds are only there for rules that have them.
+  threshold?: number
+  unit?: 'percent' | 'restarts' | 'days'
+  threshold_from?: AlertValueSource
+  for_seconds?: number
+  for_from?: AlertValueSource
+}
+// A field left out keeps its value; null inherits it again.
+export type AlertRulePatch = { enabled?: boolean; threshold?: number | null; for_seconds?: number | null }
 
 // Uptime checks, probes, status pages and incidents (ADR-041).
 export type UptimeStatus = 'up' | 'down' | 'unknown' | 'maintenance'
@@ -727,9 +744,11 @@ export type SMTPSettings = {
 }
 export type AlertChannel = {
   id: string
-  kind: 'discord' | 'slack' | 'email' | 'webhook'
+  kind: 'discord' | 'slack' | 'email' | 'telegram' | 'webhook'
   name: string
   url: string
+  // chat_id is the chat a Telegram channel's bot writes to.
+  chat_id?: string
   // recipients are an email channel's addresses.
   recipients?: string[]
   // rules are the rules the channel gets; null is every rule.
@@ -989,6 +1008,10 @@ export type LogDrainInput = {
   projects?: string[]
 }
 
+// alertRulesPath is where a project's alert rules are, or everyone's.
+const alertRulesPath = (project?: string) =>
+  project ? `/api/v1/projects/${encodeURIComponent(project)}/alert-rules` : '/api/v1/alert-rules'
+
 export const api = {
   session: async (): Promise<{ user?: User; setup_needed: boolean; totp_setup_required?: boolean; sign_in?: SignInOptions }> => {
     const res = await fetch('/api/v1/auth/session', { credentials: 'same-origin' })
@@ -1205,11 +1228,15 @@ export const api = {
   nodeMetrics: (id: string, range: MetricsRange) =>
     call<Metrics>('GET', `/api/v1/nodes/${encodeURIComponent(id)}/metrics?range=${range}`),
   alerts: (firing = false) => call<{ alerts: Alert[] }>('GET', `/api/v1/alerts${firing ? '?firing=1' : ''}`).then((r) => r.alerts),
-  alertRules: () => call<{ rules: AlertRule[] }>('GET', '/api/v1/alert-rules').then((r) => r.rules),
-  setAlertRule: (id: string, enabled: boolean) =>
-    call<AlertRule>('PUT', `/api/v1/alert-rules/${encodeURIComponent(id)}`, { enabled }),
+  alertRules: (project?: string) => call<{ rules: AlertRule[] }>('GET', alertRulesPath(project)).then((r) => r.rules),
+  setAlertRule: (id: string, patch: AlertRulePatch, project?: string) =>
+    call<AlertRule>('PUT', `${alertRulesPath(project)}/${encodeURIComponent(id)}`, patch),
+  resetAlertRule: (id: string, project?: string) =>
+    call<AlertRule>('DELETE', `${alertRulesPath(project)}/${encodeURIComponent(id)}`),
   alertChannels: () => call<{ channels: AlertChannel[] }>('GET', '/api/v1/alert-channels').then((r) => r.channels),
-  addAlertChannel: (req: { kind: AlertChannel['kind']; name: string; url?: string; recipients?: string[]; rules?: string[] }) =>
+  addAlertChannel: (req: {
+    kind: AlertChannel['kind']; name: string; url?: string; recipients?: string[]; bot_token?: string; chat_id?: string; rules?: string[]
+  }) =>
     call<AlertChannel>('POST', '/api/v1/alert-channels', req),
   setAlertChannelRules: (id: string, rules: string[] | null) =>
     call<AlertChannel>('PUT', `/api/v1/alert-channels/${encodeURIComponent(id)}/rules`, { rules }),

@@ -112,7 +112,7 @@ func TestDrillsAndPITR(t *testing.T) {
 	db, _ := store.GetService(ctx, "shop", "", "db")
 	list, _ := store.ListBackups(ctx, "shop", "", "db")
 	var alerts []string
-	if err := cp.drillConditions(ctx, db, list, func(rule, msg string) { alerts = append(alerts, rule+": "+msg) }); err != nil {
+	if err := cp.drillConditions(ctx, db, list, PITRBehind, func(rule, msg string) { alerts = append(alerts, rule+": "+msg) }); err != nil {
 		t.Fatal(err)
 	}
 	if len(alerts) != 1 || !strings.HasPrefix(alerts[0], RuleDrillFailed+": Restore drill #2 of shop/db, of backup #1, failed: the restored copy has no rows") {

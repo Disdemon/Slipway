@@ -10,6 +10,7 @@ import { AIPoliciesCard } from './Plans'
 import { AuditCard } from './Audit'
 import { UpgradeCard } from './Upgrade'
 import { EmailCard } from './Alerts'
+import { RulesCard } from './AlertRules'
 import { LogDrainsCard, LogsCard } from './LogSettings'
 import { GitHubCard } from './GitHub'
 import { GitHostsCard } from './GitHosts'
@@ -87,6 +88,7 @@ export function Settings({ user, onUser, onSignOut }: { user: User; onUser: (u: 
           <CataloguesCard />
           <BackupStorageCard />
           <ControlPlaneBackupCard />
+          <RulesCard title="Alerts" />
           <EmailCard />
           <LogsCard />
           <LogDrainsCard />

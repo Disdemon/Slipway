@@ -39,37 +39,6 @@ func (s *server) listAlerts(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"alerts": list})
 }
 
-func (s *server) listAlertRules(w http.ResponseWriter, r *http.Request) {
-	rules, err := s.cp.ListAlertRules(r.Context())
-	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"rules": rules})
-}
-
-// SetAlertRuleRequest switches a rule on or off.
-type SetAlertRuleRequest struct {
-	Enabled *bool `json:"enabled"`
-}
-
-func (s *server) setAlertRule(w http.ResponseWriter, r *http.Request) {
-	var req SetAlertRuleRequest
-	if !decodeStrict(w, r, &req, 1<<10) {
-		return
-	}
-	if req.Enabled == nil {
-		writeError(w, http.StatusBadRequest, "enabled is required")
-		return
-	}
-	rule, err := s.cp.SetAlertRule(r.Context(), r.PathValue("rule"), *req.Enabled)
-	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, rule)
-}
-
 func (s *server) listAlertChannels(w http.ResponseWriter, r *http.Request) {
 	list, err := s.cp.ListAlertChannels(r.Context())
 	if err != nil {

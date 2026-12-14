@@ -119,12 +119,17 @@ func sparkline(values []float64, width int) string {
 
 const alertsUsage = `usage:
   slip alerts                                   Firing alerts, then recent resolved ones
-  slip alerts rules                             The built-in rules and whether each is on
-  slip alerts rule <id> on|off                  Switch a rule on or off
+  slip alerts rules [--project P]               The built-in rules, their thresholds and where each comes from
+  slip alerts rule <id> on|off [--project P]    Switch a rule on or off, for everyone or one project
+  slip alerts rule <id> [--threshold N] [--for D] [--project P]
+                                                Tune a rule; --threshold default or --for default inherits again
+  slip alerts rule <id> reset [--project P]     Forget what was changed
   slip alerts channels                          Where alerts are sent, and which rules each gets
   slip alerts channel add --discord URL [--name N] [--rules R,R]
   slip alerts channel add --slack URL [--name N] [--rules R,R]
   slip alerts channel add --email ADDR,ADDR [--name N] [--rules R,R]
+  slip alerts channel add --telegram CHAT_ID [--name N] [--rules R,R]
+                                                The bot's token is read from standard input
   slip alerts channel add --webhook URL [--name N] [--rules R,R]
   slip alerts channel rules <id> all|R,R        Choose which rules a channel gets
   slip alerts channel test <id>                 Send a test message
@@ -140,34 +145,10 @@ func alertsCommand(c *client, args []string, stdout, stderr io.Writer) error {
 	switch {
 	case len(args) == 0:
 		return listAlerts(c, stdout)
-	case args[0] == "rules" && len(args) == 1:
-		var out struct {
-			Rules []struct {
-				ID          string `json:"id"`
-				Name        string `json:"name"`
-				Description string `json:"description"`
-				Enabled     bool   `json:"enabled"`
-			} `json:"rules"`
-		}
-		if err := c.do(http.MethodGet, "/api/v1/alert-rules", nil, &out); err != nil {
-			return err
-		}
-		tw := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
-		fmt.Fprintln(tw, "RULE\tON\tWHEN")
-		for _, r := range out.Rules {
-			on := "off"
-			if r.Enabled {
-				on = "on"
-			}
-			fmt.Fprintf(tw, "%s\t%s\t%s\n", r.ID, on, r.Description)
-		}
-		return tw.Flush()
-	case args[0] == "rule" && len(args) == 3 && (args[2] == "on" || args[2] == "off"):
-		if err := c.do(http.MethodPut, "/api/v1/alert-rules/"+url.PathEscape(args[1]), map[string]any{"enabled": args[2] == "on"}, nil); err != nil {
-			return err
-		}
-		fmt.Fprintf(stdout, "Rule %s is %s.\n", args[1], args[2])
-		return nil
+	case args[0] == "rules":
+		return alertRulesCommand(c, args[1:], stdout, stderr)
+	case args[0] == "rule":
+		return alertRuleCommand(c, args[1:], stdout, stderr)
 	case args[0] == "channels" && len(args) == 1:
 		var out struct {
 			Channels []struct {
@@ -176,6 +157,7 @@ func alertsCommand(c *client, args []string, stdout, stderr io.Writer) error {
 				Name       string     `json:"name"`
 				URL        string     `json:"url"`
 				Recipients []string   `json:"recipients"`
+				ChatID     string     `json:"chat_id"`
 				Rules      []string   `json:"rules"`
 				LastSentAt *time.Time `json:"last_sent_at"`
 				LastError  string     `json:"last_error"`
@@ -202,6 +184,9 @@ func alertsCommand(c *client, args []string, stdout, stderr io.Writer) error {
 			if len(ch.Recipients) > 0 {
 				to = strings.Join(ch.Recipients, ", ")
 			}
+			if ch.ChatID != "" {
+				to = "chat " + ch.ChatID
+			}
 			if ch.Rules != nil {
 				rules = strings.Join(ch.Rules, ",")
 			}
@@ -215,6 +200,7 @@ func alertsCommand(c *client, args []string, stdout, stderr io.Writer) error {
 		slack := fs.String("slack", "", "a Slack incoming webhook URL")
 		email := fs.String("email", "", "comma-separated email addresses")
 		webhook := fs.String("webhook", "", "a URL to POST signed JSON to")
+		telegram := fs.String("telegram", "", "the ID of the chat a Telegram bot writes to; its token is read from standard input")
 		name := fs.String("name", "", "a name for the channel")
 		rules := fs.String("rules", "", "comma-separated rules the channel gets; every rule when not given")
 		if err := fs.Parse(args[2:]); err != nil {
@@ -222,15 +208,18 @@ func alertsCommand(c *client, args []string, stdout, stderr io.Writer) error {
 		}
 		req := map[string]any{"name": *name}
 		given := 0
-		for kind, v := range map[string]string{"discord": *discord, "slack": *slack, "webhook": *webhook, "email": *email} {
+		for kind, v := range map[string]string{"discord": *discord, "slack": *slack, "webhook": *webhook, "email": *email, "telegram": *telegram} {
 			if v == "" {
 				continue
 			}
 			given++
 			req["kind"] = kind
-			if kind == "email" {
+			switch kind {
+			case "email":
 				req["recipients"] = splitList(v)
-			} else {
+			case "telegram":
+				req["chat_id"] = v
+			default:
 				req["url"] = v
 			}
 		}
@@ -239,6 +228,18 @@ func alertsCommand(c *client, args []string, stdout, stderr io.Writer) error {
 		}
 		if *rules != "" {
 			req["rules"] = splitList(*rules)
+		}
+		if *telegram != "" {
+			// Not a flag, so that the token stays out of the shell's history.
+			raw, err := io.ReadAll(io.LimitReader(stdin, 4<<10))
+			if err != nil {
+				return err
+			}
+			token := strings.TrimSpace(string(raw))
+			if token == "" {
+				return errors.New("give the bot's token on standard input, such as: echo $TELEGRAM_BOT_TOKEN | slip alerts channel add --telegram CHAT_ID")
+			}
+			req["bot_token"] = token
 		}
 		var out struct {
 			ID     string `json:"id"`
