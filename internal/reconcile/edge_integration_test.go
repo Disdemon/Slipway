@@ -161,8 +161,9 @@ func TestDomainRulesAndMaintenanceAgainstRealDocker(t *testing.T) {
 		{ruled, "/old?x=1", 302, "/new?x=1"},
 		{ruled, "/blog/a/b?y=2", 301, "https://example.com/news/a/b?y=2"},
 		{ruled, "/blog", 301, "https://example.com/news"},
-		// A doubled slash must not send the visitor to another host.
-		{ruled, "/from//evil.example", 308, "https://" + ruled + "//evil.example"},
+		// A doubled slash must not send the visitor to another host. Caddy
+		// merges it as it strips the prefix.
+		{ruled, "/from//evil.example", 308, "https://" + ruled + "/evil.example"},
 		{moved, "/a?b=1", 301, "https://example.com/a?b=1"},
 	} {
 		resp, _ := ask(c.domain, c.path, "", "", code(c.status))
