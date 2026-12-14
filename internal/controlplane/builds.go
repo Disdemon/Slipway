@@ -59,11 +59,6 @@ func (cp *ControlPlane) prepareGit(ctx context.Context, project, env, name strin
 	if opts.Git == nil {
 		return "", nil
 	}
-	git, err := opts.Git.Normalized()
-	if err != nil {
-		return "", &invalidArgError{err}
-	}
-	opts.Git = &git
 	var existing *state.Service
 	cur, err := cp.store.GetService(ctx, project, env, name)
 	switch {
@@ -72,6 +67,16 @@ func (cp *ControlPlane) prepareGit(ctx context.Context, project, env, name strin
 	case !errors.Is(err, state.ErrNotFound):
 		return "", err
 	}
+	wanted := *opts.Git
+	if existing != nil {
+		// Waiting for CI is not turned off by a change that says nothing of it.
+		wanted = wanted.KeepCIGate(existing.Git)
+	}
+	git, err := wanted.Normalized()
+	if err != nil {
+		return "", &invalidArgError{err}
+	}
+	opts.Git = &git
 	if git.Uploaded() {
 		return cp.prepareUpload(existing, git, name, opts.Upload)
 	}
@@ -132,7 +137,11 @@ func (cp *ControlPlane) queueBuild(ctx context.Context, svc state.Service, req s
 		return state.Build{}, storeErr(err)
 	}
 	cp.notify(change)
-	cp.buildQueued(svc, b.Number, b.Commit, b.Trigger)
+	if b.Status == state.BuildWaiting {
+		cp.buildHeld(svc, b.Number, b.Commit)
+	} else {
+		cp.buildQueued(svc, b.Number, b.Commit, b.Trigger)
+	}
 	return b, nil
 }
 
@@ -252,7 +261,11 @@ func (cp *ControlPlane) Webhook(ctx context.Context, project, env, name string) 
 	if err != nil {
 		return WebhookInfo{}, err
 	}
-	info := WebhookInfo{Path: GitHooksPath + id, Secret: secret, ContentType: "application/json", Events: []string{"push", "pull_request"},
+	events := []string{"push", "pull_request"}
+	if _, _, onGitHub := svc.Git.GitHubRepo(); onGitHub && svc.Git.Waits() {
+		events = append(events, "status", "check_run", "check_suite")
+	}
+	info := WebhookInfo{Path: GitHooksPath + id, Secret: secret, ContentType: "application/json", Events: events,
 		Repository: svc.Git.Repository, Branch: svc.Git.Branch, TokenSet: svc.GitTokenSet}
 	if cp.publicURL != "" {
 		info.URL = cp.publicURL + info.Path
@@ -283,6 +296,13 @@ type HookResult struct {
 	Status  int    `json:"-"`
 	Message string `json:"message"`
 	Build   int    `json:"build,omitempty"`
+}
+
+// heldByCI reports whether a service's last build waits for CI or was refused
+// by it: a commit of its changes is not built yet, so whatever a later push
+// changes, it is built.
+func heldByCI(s state.Service) bool {
+	return s.Build.Status == state.BuildWaiting || s.Build.Status == state.BuildCIFailed
 }
 
 // pushHook queues builds for a push to repository: for every service of
@@ -333,7 +353,7 @@ func (cp *ControlPlane) pushHook(ctx context.Context, project, repository string
 		}
 		return HookResult{Status: http.StatusOK, Message: fmt.Sprintf("ignored: %s builds %s", where, branch)}
 	}
-	var queued, skipped []string
+	var queued, waiting, skipped []string
 	var first int
 	// What changed is asked once for each commit services were last built
 	// from, and only for those that watch.
@@ -345,7 +365,7 @@ func (cp *ControlPlane) pushHook(ctx context.Context, project, repository string
 			why = skippedByMarker(marker)
 		// A service without an image, or whose last build failed, is built
 		// whatever changed.
-		case len(t.Git.Watch) > 0 && !needsBuild(&t, *t.Git):
+		case len(t.Git.Watch) > 0 && !needsBuild(&t, *t.Git) && !heldByCI(t):
 			// Compared with what the service was last built from, not with
 			// the previous push: that one may have been skipped or lost.
 			files, known := changes.since(t.Build.Commit, func() ([]string, bool) {
@@ -376,16 +396,23 @@ func (cp *ControlPlane) pushHook(ctx context.Context, project, repository string
 		}
 		cp.auditSystem(ctx, "build.push", t.Project, t.Environment, t.Name,
 			map[string]any{"build": b.Number, "commit": push.After, "branch": branch, "repository": repository})
-		queued = append(queued, fmt.Sprintf("build #%d of %s", b.Number, t.Label()))
+		if b.Status == state.BuildWaiting {
+			waiting = append(waiting, fmt.Sprintf("build #%d of %s", b.Number, t.Label()))
+		} else {
+			queued = append(queued, fmt.Sprintf("build #%d of %s", b.Number, t.Label()))
+		}
 	}
-	if len(queued) == 0 && len(skipped) < len(targets) {
+	if len(queued)+len(waiting) == 0 && len(skipped) < len(targets) {
 		return HookResult{Status: http.StatusInternalServerError, Message: "no build was queued"}
 	}
 	status, messages := http.StatusOK, stacks
 	if len(queued) > 0 {
 		messages = append(messages, fmt.Sprintf("queued %s at %s", strings.Join(queued, ", "), push.After[:12]))
 	}
-	if len(queued) > 0 || applied {
+	if len(waiting) > 0 {
+		messages = append(messages, fmt.Sprintf("waiting for CI of %s before %s", push.After[:12], strings.Join(waiting, ", ")))
+	}
+	if len(queued)+len(waiting) > 0 || applied {
 		status = http.StatusAccepted
 	}
 	return HookResult{Status: status, Build: first, Message: strings.Join(append(messages, skipped...), "; ")}
@@ -525,7 +552,7 @@ func (cp *ControlPlane) commitStatus(svc state.Service, commit, st, description 
 		defer cp.statusWG.Done()
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
-		status := gitsource.Status{State: st, Description: description, Context: "slipway/" + svc.Label()}
+		status := gitsource.Status{State: st, Description: description, Context: statusContext(svc)}
 		owner, repo, isGitHub := svc.Git.GitHubRepo()
 		var err error
 		if !isGitHub {

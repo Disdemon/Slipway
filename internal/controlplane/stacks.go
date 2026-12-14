@@ -451,7 +451,7 @@ func (cp *ControlPlane) pushStacks(ctx context.Context, project, repository, bra
 		if err == nil {
 			var content string
 			if content, _, err = cp.stackFile(ctx, st.Kind, *st.Git, commit, token); err == nil {
-				_, err = cp.applyStack(ctx, st, content, commit, token)
+				_, err = cp.applyStack(fromPush(ctx), st, content, commit, token)
 			} else {
 				err = cp.stackFailed(ctx, st, err)
 			}

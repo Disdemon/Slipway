@@ -90,6 +90,7 @@ Commands:
   mcp                                  Serve MCP on stdio for an AI agent (claude mcp add slipway -- slip mcp)
   webhook [--project P] <name>         Show how to build on every git push
   watch-paths <name> [GLOB...]         Show or set the paths a push must change to build a service
+  wait-for-ci <name> [on|off]          Deploy a pushed commit only once its CI passed
   github [repos]                       Show the GitHub App, or the repositories it reaches
   git [connect|repos|disconnect]       Connect GitLab, Gitea, Forgejo or Bitbucket
   db create [--engine E] <name>        Make a Postgres, MySQL, MariaDB, MongoDB or Redis database
@@ -189,6 +190,10 @@ Flags:
     	give the builds a variable as well as the container: NAME of one set with -e, or NAME=VALUE, with --git (repeatable)
   -builder string
     	how to build, with --git: auto (the Dockerfile if there is one, else Railpack), dockerfile or railpack (default auto)
+  -ci-min-wait duration
+    	with --wait-for-ci, the least to wait after a push for checks to report, 30s to 1h (default 2m)
+  -ci-timeout duration
+    	with --wait-for-ci, how long to wait before giving up on a commit, 1m to 24h (default 1h)
   -context string
     	directory of the repository to build in, with --git (default the root)
   -cpus float
@@ -231,6 +236,8 @@ Flags:
     	project the service belongs to (default "default")
   -v value
     	mount a named volume, NAME:/path[:ro] (repeatable)
+  -wait-for-ci
+    	with --git, deploy a pushed commit only once every check the git host reports on it succeeded (turn it off with slip wait-for-ci NAME off)
   -watch value
     	with --git, build on a push only when it changes this path of the repository, a glob such as api/**; !GLOB ignores one (repeatable)
 ```
@@ -258,6 +265,35 @@ Flags:
     	environment of the project the service is in (default production)
   -project string
     	project the service belongs to (default "default")
+```
+
+## slip wait-for-ci
+
+```text
+Usage: slip wait-for-ci [--project P] [--environment E] NAME
+       slip wait-for-ci [--project P] [--environment E] [--timeout 30m] [--min-wait 5m] NAME on
+       slip wait-for-ci [--project P] [--environment E] NAME off
+
+Turned on, a commit pushed to a service's branch is built and deployed only
+once every status and check the git host reports on it has succeeded. A commit
+whose CI fails, or does not finish within the limit, is not deployed, and
+neither is one with no checks after 10 minutes. Passing checks are believed
+only once the minimum wait from the push is over, so that one which reports
+late is not missed. A newer push replaces one still waiting, and a rollback
+cancels it. Previews of the service do the same. slip deploy, redeploys and
+rollbacks themselves do not wait.
+
+Turning it off lets a waiting build go ahead.
+
+Flags:
+  -environment string
+    	environment of the project the service is in (default production)
+  -min-wait duration
+    	the least to wait after a push for checks to report, 30s to 1h (default 2m, or what the service has)
+  -project string
+    	project the service belongs to (default "default")
+  -timeout duration
+    	how long to wait for CI, 1m to 24h (default 1h, or what the service has)
 ```
 
 ## slip pre-deploy

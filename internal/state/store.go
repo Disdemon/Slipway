@@ -337,6 +337,22 @@ type Store interface {
 	RecordSkip(ctx context.Context, serviceID string, p SkippedPush, now time.Time) error
 	// SetWatch changes the paths a service watches, building nothing.
 	SetWatch(ctx context.Context, project, env, name string, watch []string, now time.Time) (Service, error)
+	// SetCIGate turns waiting for CI on or off for a service built from git,
+	// building nothing. A timeout of zero keeps the one it has.
+	SetCIGate(ctx context.Context, project, env, name string, wait bool, timeout, minWait time.Duration, now time.Time) (Service, error)
+	// WaitingBuilds returns the builds held until CI passes, oldest first.
+	WaitingBuilds(ctx context.Context) ([]WaitingBuild, error)
+	// SetCIState records what was last learned about a waiting build.
+	SetCIState(ctx context.Context, serviceID string, number int, st CIState) error
+	// MarkCIDue makes the builds waiting on a commit of a repository due, and
+	// returns how many there are.
+	MarkCIDue(ctx context.Context, repository, commit string, now time.Time) (int, error)
+	// ReleaseBuild gives a waiting build to a builder, as CI passed; ok is
+	// false if it no longer waits.
+	ReleaseBuild(ctx context.Context, serviceID string, number int, now time.Time) (b Build, change Change, ok bool, err error)
+	// FailCIBuild ends a waiting build without building it; ok is false if it
+	// no longer waits.
+	FailCIBuild(ctx context.Context, serviceID string, number int, message, url string, now time.Time) (bool, error)
 	// SyncPreview makes or updates a pull request's preview.
 	SyncPreview(ctx context.Context, req PreviewRequest, now time.Time) (PreviewSync, error)
 	// ListPreviews returns a project's previews, or all if project is empty.
@@ -619,6 +635,18 @@ type Store interface {
 	DueCronJobs(ctx context.Context, now time.Time) ([]CronJob, error)
 	// ScheduleCronJob carries out the scheduler's plan for a job.
 	ScheduleCronJob(ctx context.Context, jobID string, plan CronPlan, now time.Time) (CronScheduled, error)
+	// PendingCronRuns returns the queued runs that may have to wait for a
+	// pre-deploy command, or stop waiting.
+	PendingCronRuns(ctx context.Context, now time.Time) ([]PendingCronRun, error)
+	// HoldCronRun records that a queued run waits for the pre-deploy command
+	// of a deploy of its service.
+	HoldCronRun(ctx context.Context, jobID string, number, deploy int, now time.Time) (bool, error)
+	// CronWait says since when runs of a job have waited for a deploy's
+	// pre-deploy command, and whether one waited as long as it may.
+	CronWait(ctx context.Context, jobID string, deploy int) (since *time.Time, expired bool, err error)
+	// ReleaseCronRun lets a held run go, raises its server's generation and
+	// reports whether it was held; expired says it waited as long as it may.
+	ReleaseCronRun(ctx context.Context, jobID string, number int, expired bool, now time.Time) (Change, bool, error)
 	// ActiveCronRuns returns the runs a node is to run.
 	ActiveCronRuns(ctx context.Context, nodeID string) ([]CronRunJob, error)
 	// UpdateCronRun records a node's report of a run, and queues a retry

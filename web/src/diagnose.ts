@@ -27,7 +27,10 @@ export function diagnose(s: Service, node?: Node, deploys?: Deploy[], builds?: B
       detail: `Slipway has not heard from ${node.id} since ${node.last_seen ? new Date(node.last_seen).toLocaleString() : 'it joined'}. The service may still be running there.`,
     }
   }
+  const commit = b.commit?.slice(0, 12)
   if (s.git && !s.spec.image) {
+    if (b.status === 'waiting') return { tone: 'busy', label: 'Waiting for CI', detail: b.message || `${commit} is built once its checks pass.` }
+    if (b.status === 'ci_failed') return { tone: 'warn', label: 'CI failed', detail: b.message }
     if (building) return { tone: 'busy', label: `Building #${b.number}`, detail: `The first build, of ${b.commit?.slice(0, 12)}.` }
     if (b.status === 'failed') return { tone: 'bad', label: `Build #${b.number} failed`, detail: b.message || lastLines(builds, b.number) }
     return { tone: 'idle', label: 'No image yet', detail: 'Build it to deploy it.' }
@@ -63,6 +66,8 @@ export function diagnose(s: Service, node?: Node, deploys?: Deploy[], builds?: B
     }
   }
   if (building) return { tone: 'busy', label: `Running, building #${b.number}` }
+  if (b.status === 'waiting') return { tone: 'busy', label: 'Running, waiting for CI', short: 'Waiting for CI', detail: b.message || `${commit} deploys once its checks pass.` }
+  if (b.status === 'ci_failed') return { tone: 'warn', label: `Running; CI failed for ${commit?.slice(0, 7)}`, short: 'CI failed', detail: b.message }
   if (b.status === 'failed') {
     return { tone: 'warn', label: `Running; build #${b.number} failed`, detail: b.message || lastLines(builds, b.number) }
   }

@@ -162,6 +162,15 @@ type CronRun struct {
 	FinishedAt *time.Time `json:"finished_at,omitempty"`
 	ExitCode   *int       `json:"exit_code,omitempty"`
 	Message    string     `json:"message,omitempty"`
+	// HeldAt and ReleasedAt bound the time the run waited for the pre-deploy
+	// command of deploy HeldDeploy; Hold says so for people. A run skipped
+	// because another was waiting has HeldDeploy and no HeldAt.
+	HeldAt     *time.Time `json:"held_at,omitempty"`
+	ReleasedAt *time.Time `json:"released_at,omitempty"`
+	HeldDeploy int        `json:"held_deploy,omitempty"`
+	Hold       string     `json:"hold,omitempty"`
+	// HoldExpired is set when it waited as long as it may.
+	HoldExpired bool `json:"-"`
 	// Output is the end of what the run printed. Lists leave it out.
 	Output    string    `json:"output,omitempty"`
 	CreatedAt time.Time `json:"created_at"`
@@ -169,7 +178,8 @@ type CronRun struct {
 
 // CronRunJob is a run a node is to run.
 type CronRunJob struct {
-	JobID string
+	JobID     string
+	ServiceID string
 	// Job is the job's name.
 	Job      string
 	Number   int
@@ -178,6 +188,12 @@ type CronRunJob struct {
 	Timeout  time.Duration
 	// NotBefore is when the run may start.
 	NotBefore time.Time
+	// Queued is true until a node has reported the run; the hold fields say
+	// whether it waits for a pre-deploy command.
+	Queued      bool
+	HeldAt      *time.Time
+	ReleasedAt  *time.Time
+	HoldExpired bool
 }
 
 // CronRunUpdate is what a node reports about a run.
@@ -243,16 +259,19 @@ func scanCronJob(row pgx.Row) (CronJob, error) {
 
 // cronRunCols leaves out the output; cronRunColsOutput has it.
 const cronRunCols = `r.job_id, r.number, r.trigger, r.attempt, r.status, r.command, r.timeout_seconds,
-	coalesce(r.node_id, ''), r.scheduled_for, r.not_before, r.started_at, r.finished_at, r.exit_code, r.message, ''`
+	coalesce(r.node_id, '') AS node_id, r.scheduled_for, r.not_before, r.started_at, r.finished_at, r.exit_code, r.message, '',
+	r.held_at, r.released_at, coalesce(r.held_deploy, 0) AS held_deploy, r.hold_note, r.hold_expired`
 
 const cronRunColsOutput = `r.job_id, r.number, r.trigger, r.attempt, r.status, r.command, r.timeout_seconds,
-	coalesce(r.node_id, ''), r.scheduled_for, r.not_before, r.started_at, r.finished_at, r.exit_code, r.message, r.output`
+	coalesce(r.node_id, '') AS node_id, r.scheduled_for, r.not_before, r.started_at, r.finished_at, r.exit_code, r.message, r.output,
+	r.held_at, r.released_at, coalesce(r.held_deploy, 0) AS held_deploy, r.hold_note, r.hold_expired`
 
 func scanCronRun(row pgx.Row) (CronRun, error) {
 	var r CronRun
 	var status string
 	err := row.Scan(&r.JobID, &r.Number, &r.Trigger, &r.Attempt, &status, &r.Command, &r.TimeoutSeconds,
-		&r.NodeID, &r.ScheduledFor, &r.NotBefore, &r.StartedAt, &r.FinishedAt, &r.ExitCode, &r.Message, &r.Output)
+		&r.NodeID, &r.ScheduledFor, &r.NotBefore, &r.StartedAt, &r.FinishedAt, &r.ExitCode, &r.Message, &r.Output,
+		&r.HeldAt, &r.ReleasedAt, &r.HeldDeploy, &r.Hold, &r.HoldExpired)
 	r.Status = CronRunStatus(status)
 	return r, err
 }
@@ -488,6 +507,15 @@ func (s *PostgresStore) startCronRun(ctx context.Context, tx pgx.Tx, svc Service
 	if active, err = pgx.CollectRows(rows, pgx.RowTo[int]); err != nil {
 		return nil, change, err
 	}
+	// The one of them that waits for a pre-deploy command, if one does.
+	var held CronRun
+	err = tx.QueryRow(ctx,
+		`SELECT number, held_at, held_deploy, hold_note FROM cron_runs
+		 WHERE job_id = $1 AND status = 'queued' AND held_at IS NOT NULL AND released_at IS NULL
+		 ORDER BY number LIMIT 1`, j.ID).Scan(&held.Number, &held.HeldAt, &held.HeldDeploy, &held.Hold)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return nil, change, err
+	}
 	run := CronRun{JobID: j.ID, Trigger: trigger, Attempt: 1, Status: CronQueued, Command: j.Command,
 		TimeoutSeconds: j.TimeoutSeconds, ScheduledFor: scheduled, NotBefore: now, CreatedAt: now}
 	if err := tx.QueryRow(ctx, "SELECT coalesce(max(number), 0) + 1 FROM cron_runs WHERE job_id = $1", j.ID).Scan(&run.Number); err != nil {
@@ -498,17 +526,27 @@ func (s *PostgresStore) startCronRun(ctx context.Context, tx pgx.Tx, svc Service
 		run.Status, run.FinishedAt = CronFailed, &now
 		run.Message = svc.Label() + " is not running on a server"
 	case len(active) > 0 && j.Overlap == OverlapSkip:
+		going := "still going"
+		if held.Number == active[0] {
+			going = waitingNote(held.HeldDeploy)
+		}
 		if trigger == CronManual {
-			return nil, change, kindError(ErrConflict, fmt.Errorf("run #%d of %q is still going; wait for it, or set the job's overlap to queue or replace", active[0], j.Name))
+			return nil, change, kindError(ErrConflict, fmt.Errorf("run #%d of %q is %s; wait for it, or set the job's overlap to queue or replace", active[0], j.Name, going))
 		}
 		run.Status, run.FinishedAt = CronSkipped, &now
 		run.Message = fmt.Sprintf("run #%d was still going", active[0])
+		if held.Number == active[0] {
+			// The waiting run is late, not missed, so this does not alert.
+			run.Message, run.HeldDeploy = fmt.Sprintf("run #%d was %s", active[0], going), held.HeldDeploy
+		}
 	case len(active) > 0 && j.Overlap == OverlapReplace:
 		nodes, err := cancelCronRuns(ctx, tx, j.ID, fmt.Sprintf("replaced by run #%d", run.Number), now)
 		if err != nil {
 			return nil, change, err
 		}
 		change.Nodes = append(change.Nodes, nodes...)
+		// It goes on waiting where the replaced one did, for no longer.
+		run.HeldAt, run.HeldDeploy, run.Hold = held.HeldAt, held.HeldDeploy, held.Hold
 	}
 	if err := insertCronRun(ctx, tx, run); err != nil {
 		return nil, change, err
@@ -534,10 +572,10 @@ func appendNode(nodes []string, id string) []string {
 func insertCronRun(ctx context.Context, tx pgx.Tx, r CronRun) error {
 	_, err := tx.Exec(ctx,
 		`INSERT INTO cron_runs (job_id, number, trigger, attempt, status, command, timeout_seconds, scheduled_for,
-		   not_before, finished_at, message, created_at)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+		   not_before, finished_at, message, created_at, held_at, held_deploy, hold_note)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, nullif($14, 0), $15)`,
 		r.JobID, r.Number, r.Trigger, r.Attempt, r.Status, r.Command, r.TimeoutSeconds, r.ScheduledFor,
-		r.NotBefore, r.FinishedAt, r.Message, r.CreatedAt)
+		r.NotBefore, r.FinishedAt, r.Message, r.CreatedAt, r.HeldAt, r.HeldDeploy, r.Hold)
 	return err
 }
 
@@ -545,7 +583,9 @@ func insertCronRun(ctx context.Context, tx pgx.Tx, r CronRun) error {
 // them.
 func cancelCronRuns(ctx context.Context, tx pgx.Tx, jobID, message string, now time.Time) ([]string, error) {
 	rows, err := tx.Query(ctx,
-		`UPDATE cron_runs SET status = 'cancelled', finished_at = $2, message = $3
+		`UPDATE cron_runs SET status = 'cancelled', finished_at = $2, message = $3,
+		   released_at = CASE WHEN held_at IS NULL THEN released_at ELSE coalesce(released_at, $2) END,
+		   hold_note = replace(hold_note, 'waiting for', 'was waiting for')
 		 WHERE job_id = $1 AND status IN ('queued', 'running') RETURNING coalesce(node_id, '')`, jobID, now, message)
 	if err != nil {
 		return nil, err
@@ -630,7 +670,8 @@ const cronActive = `FROM cron_runs r JOIN cron_jobs j ON j.id = r.job_id JOIN se
 // ActiveCronRuns implements Store.
 func (s *PostgresStore) ActiveCronRuns(ctx context.Context, nodeID string) ([]CronRunJob, error) {
 	rows, err := s.pool.Query(ctx,
-		`SELECT r.job_id, j.name, r.number, s.workload, r.command, r.timeout_seconds, r.not_before `+cronActive+`
+		`SELECT r.job_id, j.name, r.number, s.workload, r.command, r.timeout_seconds, r.not_before,
+		   r.status = 'queued', r.held_at, r.released_at, r.hold_expired, j.service_id `+cronActive+`
 		 ORDER BY r.not_before, r.job_id, r.number`, nodeID)
 	if err != nil {
 		return nil, err
@@ -638,7 +679,8 @@ func (s *PostgresStore) ActiveCronRuns(ctx context.Context, nodeID string) ([]Cr
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (CronRunJob, error) {
 		var r CronRunJob
 		var timeout int
-		err := row.Scan(&r.JobID, &r.Job, &r.Number, &r.Workload, &r.Command, &timeout, &r.NotBefore)
+		err := row.Scan(&r.JobID, &r.Job, &r.Number, &r.Workload, &r.Command, &timeout, &r.NotBefore,
+			&r.Queued, &r.HeldAt, &r.ReleasedAt, &r.HoldExpired, &r.ServiceID)
 		r.Timeout = time.Duration(timeout) * time.Second
 		return r, err
 	})
@@ -687,6 +729,17 @@ func (s *PostgresStore) UpdateCronRun(ctx context.Context, nodeID, jobID string,
 			r.Output = TrimOutput(upd.Output)
 			out.Settled = true
 			out.Change.Nodes = []string{nodeID}
+		}
+		// A run the node has started waits no more.
+		released, _, err := releaseCronHold(ctx, tx, jobID, number, false, now)
+		if err != nil {
+			return err
+		}
+		if released {
+			if err := tx.QueryRow(ctx, "SELECT released_at, hold_note FROM cron_runs WHERE job_id = $1 AND number = $2",
+				jobID, number).Scan(&r.ReleasedAt, &r.Hold); err != nil {
+				return err
+			}
 		}
 		if _, err := tx.Exec(ctx,
 			`UPDATE cron_runs SET status = $3, node_id = $4, started_at = $5, finished_at = $6, exit_code = $7,
@@ -752,7 +805,8 @@ func (s *PostgresStore) FailStaleCronRuns(ctx context.Context, now time.Time) ([
 			   status = CASE WHEN r.status = 'queued' THEN 'missed' ELSE 'failed' END,
 			   message = CASE WHEN r.status = 'queued' THEN 'its server did not start it; is the server online?'
 			                  ELSE 'its server stopped reporting on it' END
-			 WHERE (r.status = 'queued' AND r.not_before < $2 AND NOT EXISTS (SELECT 1 FROM cron_runs o
+			 WHERE (r.status = 'queued' AND r.not_before < $2 AND (r.held_at IS NULL OR r.released_at IS NOT NULL)
+			        AND NOT EXISTS (SELECT 1 FROM cron_runs o
 			          WHERE o.job_id = r.job_id AND o.number < r.number AND o.status IN ('queued', 'running')))
 			    OR (r.status = 'running' AND r.started_at + make_interval(secs => r.timeout_seconds) < $3)
 			 RETURNING `+cronRunCols, now, now.Add(-CronStartDeadline), now.Add(-CronReportGrace))
@@ -792,11 +846,20 @@ func (s *PostgresStore) PruneCronRuns(ctx context.Context, before time.Time) (in
 
 // CronAlerts implements Store: each job's newest finished run that failed,
 // timed out, was skipped or was missed, unless a retry of it is waiting.
+//
+// A run skipped behind one that waits for a pre-deploy command is late, not
+// missed: it says nothing itself, and it ends what an older run said. The run
+// it waited behind has a lower number and ends after it, and still alerts.
 func (s *PostgresStore) CronAlerts(ctx context.Context) ([]CronAlert, error) {
 	rows, err := s.pool.Query(ctx,
-		`SELECT DISTINCT ON (r.job_id) `+cronRunCols+` FROM cron_runs r
-		 WHERE r.status IN ('succeeded', 'failed', 'timed_out', 'skipped', 'missed')
-		 ORDER BY r.job_id, r.number DESC`)
+		`SELECT * FROM (
+		   SELECT DISTINCT ON (r.job_id) `+cronRunCols+` FROM cron_runs r
+		   WHERE r.status IN ('succeeded', 'failed', 'timed_out', 'skipped', 'missed')
+		     AND NOT (r.status = 'skipped' AND r.held_deploy IS NOT NULL)
+		   ORDER BY r.job_id, r.number DESC
+		 ) newest
+		 WHERE NOT EXISTS (SELECT 1 FROM cron_runs w WHERE w.job_id = newest.job_id AND w.number > newest.number
+		         AND w.status = 'skipped' AND w.held_deploy IS NOT NULL AND w.created_at > newest.finished_at)`)
 	if err != nil {
 		return nil, err
 	}

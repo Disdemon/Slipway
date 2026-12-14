@@ -361,7 +361,7 @@ const serviceSelect = `SELECT s.id, p.name, e.name, s.name, s.spec, coalesce(s.p
 	coalesce(dl.rollback_of, 0), coalesce(dl.automatic, false), coalesce(dl.pre_deploy, ''),
 	coalesce(dl.pre_deploy_node, ''), coalesce(dl.pre_deploy_replica, 0),
 	s.git, s.git_token IS NOT NULL,
-	coalesce(bl.number, 0), coalesce(bl.status, ''), coalesce(bl.commit, ''), coalesce(bl.message, ''),
+	coalesce(bl.number, 0), coalesce(bl.status, ''), coalesce(bl.commit, ''), coalesce(bl.message, ''), coalesce(bl.ci_url, ''),
 	EXISTS (SELECT 1 FROM previews pv WHERE pv.environment_id = s.environment_id),
 	s.secrets, s.resolved_env, s.database, coalesce((SELECT name FROM stacks WHERE id = s.stack_id), ''),
 	s.project_id, s.replicas,
@@ -381,7 +381,7 @@ const serviceSelect = `SELECT s.id, p.name, e.name, s.name, s.spec, coalesce(s.p
 	LEFT JOIN LATERAL (SELECT number, status, message, rollback_of, automatic, pre_deploy,
 	                   pre_deploy_node, pre_deploy_replica FROM deploys
 	                   WHERE service_id = s.id ORDER BY number DESC LIMIT 1) dl ON true
-	LEFT JOIN LATERAL (SELECT number, status, commit, message FROM builds
+	LEFT JOIN LATERAL (SELECT number, status, commit, message, ci_url FROM builds
 	                   WHERE service_id = s.id ORDER BY number DESC LIMIT 1) bl ON true`
 
 // whereService selects a service by project, environment and name.
@@ -402,7 +402,7 @@ func (s *PostgresStore) scanService(row pgx.Row) (Service, error) {
 		&svc.Deploy.Number, &status, &svc.Deploy.Message, &svc.Deploy.RollbackOf, &svc.Deploy.Automatic, &preDeploy,
 		&svc.Deploy.PreDeployNode, &svc.Deploy.PreDeployReplica,
 		&git, &svc.GitTokenSet,
-		&svc.Build.Number, &buildStatus, &svc.Build.Commit, &svc.Build.Message, &svc.Preview,
+		&svc.Build.Number, &buildStatus, &svc.Build.Commit, &svc.Build.Message, &svc.Build.CIURL, &svc.Preview,
 		&secrets, &resolved, &database, &svc.Stack, &svc.projectID, &svc.Replicas, &replicas,
 		&publicPort, &publicAllow, &publicCert, &publicKey, &endpoint, &volumeBackup, &drill, &pitr, &restoredFrom,
 		&drillSum.Number, &drillStatus, &drillSum.FinishedAt, &drillSum.Backup, &drillSum.Message, &drillSum.Verified, &buildVars, &maintenance)
@@ -983,6 +983,11 @@ func (s *PostgresStore) rebuild(ctx context.Context, tx pgx.Tx, before Service, 
 	}
 	if err != nil {
 		return err
+	}
+	if before.Build.Status == BuildWaiting {
+		if err := requeueWaiting(ctx, tx, svc.ID, before.Build.Number, now); err != nil {
+			return err
+		}
 	}
 	for _, n := range nodes {
 		change.Nodes = appendNode(change.Nodes, n)

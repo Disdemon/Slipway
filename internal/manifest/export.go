@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Disdemon/Slipway/internal/state"
 )
@@ -63,6 +64,15 @@ func writeService(b *strings.Builder, s state.Service) {
 		}
 		if len(s.Git.Watch) > 0 {
 			fmt.Fprintf(b, "watch = %s\n", list(s.Git.Watch))
+		}
+		if s.Git.Waits() {
+			b.WriteString("wait_for_ci = true\n")
+			if s.Git.CITimeoutSeconds != 0 {
+				fmt.Fprintf(b, "ci_timeout = %s\n", quote(shortDuration(s.Git.CITimeout())))
+			}
+			if s.Git.CIMinWaitSeconds != 0 {
+				fmt.Fprintf(b, "ci_min_wait = %s\n", quote(shortDuration(s.Git.CIMinWait())))
+			}
 		}
 	}
 	if len(s.Spec.Command) > 0 {
@@ -289,4 +299,16 @@ func list(items []string) string {
 		q[i] = quote(s)
 	}
 	return "[" + strings.Join(q, ", ") + "]"
+}
+
+// shortDuration writes 2h rather than 2h0m0s.
+func shortDuration(d time.Duration) string {
+	v := d.String()
+	if strings.HasSuffix(v, "m0s") {
+		v = strings.TrimSuffix(v, "0s")
+	}
+	if strings.HasSuffix(v, "h0m") {
+		v = strings.TrimSuffix(v, "0m")
+	}
+	return v
 }

@@ -1,6 +1,7 @@
 package reconcile
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -1095,10 +1096,13 @@ func filterLogs(logs string, since time.Time, query string, max int) string {
 // JobConfig returns how to make a container for a one-off run of a desired
 // workload, such as a cron run: its image, variables, volumes, network and
 // limits, with no published ports, no network names, no health check and no
-// restarts. It pulls the image if the node lacks it.
-func (w *Workloads) JobConfig(ctx context.Context, name string) (docker.ContainerConfig, error) {
+// restarts. It pulls the image if the node lacks it. With serving, the image
+// is that of the container serving the workload, for a run whose new version
+// may not be run: see docs/adr/0048-pre-deploy-command.md. The workload is
+// read from desired, the state the run was started by, not from the newest.
+func (w *Workloads) JobConfig(ctx context.Context, desired Desired, name string, serving bool) (docker.ContainerConfig, error) {
 	var spec *workload.Spec
-	for _, s := range w.Desired().Workloads {
+	for _, s := range desired.Workloads {
 		if s.Name == name {
 			spec = &s
 			break
@@ -1107,11 +1111,42 @@ func (w *Workloads) JobConfig(ctx context.Context, name string) (docker.Containe
 	if spec == nil {
 		return docker.ContainerConfig{}, fmt.Errorf("%s is not deployed on this server", name)
 	}
+	if serving {
+		image, err := w.servingImage(ctx, *spec)
+		if err != nil {
+			return docker.ContainerConfig{}, err
+		}
+		return w.jobConfig(*spec, image), nil
+	}
 	image := workload.NormalizeImage(spec.Image)
 	if err := w.ensureImage(ctx, name, image); err != nil {
 		return docker.ContainerConfig{}, fmt.Errorf("image %s: %w", image, err)
 	}
 	return w.jobConfig(*spec, image), nil
+}
+
+// servingImage is the image of the container serving a workload, by its ID:
+// the name may since have been given to another image, as a tag that was
+// pushed again. A container that has stopped still says what ran.
+func (w *Workloads) servingImage(ctx context.Context, spec workload.Spec) (string, error) {
+	cs, err := w.Runtime.ListContainers(ctx, map[string]string{LabelManaged: "true", LabelNode: w.NodeID, LabelWorkload: spec.Name})
+	if err != nil {
+		return "", fmt.Errorf("list containers: %w", err)
+	}
+	if len(cs) == 0 {
+		return "", fmt.Errorf("the pre-deploy command of %s has not succeeded, and no earlier version is on this server to run", spec.Name)
+	}
+	name := w.Serving(spec.Name)
+	if name == "" {
+		name = servingContainer(spec.Hash(), cs)
+	}
+	pick := slices.MaxFunc(cs, func(a, b docker.Container) int { return cmp.Compare(a.Created, b.Created) })
+	for _, c := range cs {
+		if c.Name() == name {
+			pick = c
+		}
+	}
+	return cmp.Or(pick.ImageID, pick.Image), nil
 }
 
 // jobConfig is JobConfig of a given spec, with its image already here.

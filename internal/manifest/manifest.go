@@ -51,6 +51,13 @@ type Service struct {
 	// build the service; "!" paths do not count. Left out, the service keeps
 	// what it has; empty watches everything.
 	Watch []string `toml:"watch"`
+	// WaitForCI holds a pushed commit's build until the git host reports
+	// every check of it succeeded, and CITimeout is how long that may take,
+	// such as "30m". CIMinWait is the least to wait after a push for checks
+	// to report, such as "5m". Left out, the service keeps what it has.
+	WaitForCI *bool  `toml:"wait_for_ci"`
+	CITimeout string `toml:"ci_timeout"`
+	CIMinWait string `toml:"ci_min_wait"`
 
 	Command []string          `toml:"command"`
 	Env     map[string]string `toml:"env"`
@@ -215,6 +222,25 @@ func Load(content []byte) (*File, error) {
 			}
 			if _, err := pathfilter.Normalize(s.Watch); err != nil {
 				bad(label, "%v", err)
+			}
+		}
+		if s.Image != "" && (s.WaitForCI != nil || s.CITimeout != "" || s.CIMinWait != "") {
+			bad(label, "wait_for_ci, ci_timeout and ci_min_wait are for services that are built from git, not ones that run an image")
+		}
+		if s.CIMinWait != "" {
+			switch d, err := time.ParseDuration(s.CIMinWait); {
+			case err != nil || d < state.MinCIMinWait || d > state.MaxCIMinWait:
+				bad(label, "ci_min_wait %q must be a duration from 30s to 1h, such as \"5m\"", s.CIMinWait)
+			case s.WaitForCI != nil && !*s.WaitForCI:
+				bad(label, "ci_min_wait goes with wait_for_ci = true")
+			}
+		}
+		if s.CITimeout != "" {
+			switch d, err := time.ParseDuration(s.CITimeout); {
+			case err != nil || d < state.MinCITimeout || d > state.MaxCITimeout:
+				bad(label, "ci_timeout %q must be a duration from 1m to 24h, such as \"30m\"", s.CITimeout)
+			case s.WaitForCI != nil && !*s.WaitForCI:
+				bad(label, "ci_timeout goes with wait_for_ci = true")
 			}
 		}
 		if s.Build != "" {

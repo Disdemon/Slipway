@@ -60,11 +60,21 @@ type cronRunView struct {
 	FinishedAt   *time.Time `json:"finished_at"`
 	ExitCode     *int       `json:"exit_code"`
 	Message      string     `json:"message"`
-	Output       string     `json:"output"`
-	CreatedAt    time.Time  `json:"created_at"`
+	// Hold says what the run waited, or waits, for before it could start.
+	Hold      string    `json:"hold"`
+	Output    string    `json:"output"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 func (r cronRunView) done() bool { return r.Status != "queued" && r.Status != "running" }
+
+// note is what there is to say of a run: why it ended, and what it waited for.
+func (r cronRunView) note() string {
+	if r.Message == "" || r.Hold == "" {
+		return r.Message + r.Hold
+	}
+	return r.Message + "; " + r.Hold
+}
 
 // shellJoin makes one command line of words, quoting those a shell would
 // read differently, so they reach the program as they were given.
@@ -221,10 +231,15 @@ func cronCommand(c *client, args []string, stdout, stderr io.Writer) error {
 			return nil
 		}
 		fmt.Fprintf(stderr, "Run #%d of %s is queued; waiting for it…\n", r.Number, label)
+		told := ""
 		for !r.done() {
 			time.Sleep(cronPollInterval)
 			if err := c.do(http.MethodGet, jobPath(fmt.Sprintf("/runs/%d", r.Number)), nil, &r); err != nil {
 				return err
+			}
+			if r.Hold != told {
+				told = r.Hold
+				fmt.Fprintf(stderr, "Run #%d: %s.\n", r.Number, told)
 			}
 		}
 		fmt.Fprint(stdout, r.Output)
@@ -243,7 +258,7 @@ func cronCommand(c *client, args []string, stdout, stderr io.Writer) error {
 		tw := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
 		fmt.Fprintln(tw, "RUN\tSTATUS\tTRIGGER\tSTARTED\tTOOK\tEXIT\tNOTE")
 		for _, r := range resp.Runs {
-			fmt.Fprintf(tw, "#%d\t%s\t%s\t%s\t%s\t%s\t%s\n", r.Number, r.Status, runTrigger(r), runStarted(r), runTook(r), runExit(r), r.Message)
+			fmt.Fprintf(tw, "#%d\t%s\t%s\t%s\t%s\t%s\t%s\n", r.Number, r.Status, runTrigger(r), runStarted(r), runTook(r), runExit(r), r.note())
 		}
 		return tw.Flush()
 	case "logs":
@@ -268,7 +283,7 @@ func cronCommand(c *client, args []string, stdout, stderr io.Writer) error {
 		if err := c.do(http.MethodGet, jobPath(fmt.Sprintf("/runs/%d", number)), nil, &r); err != nil {
 			return err
 		}
-		fmt.Fprintf(stderr, "Run #%d of %s: %s%s\n", r.Number, label, r.Status, map[bool]string{true: ", " + r.Message, false: ""}[r.Message != ""])
+		fmt.Fprintf(stderr, "Run #%d of %s: %s%s\n", r.Number, label, r.Status, map[bool]string{true: ", " + r.note(), false: ""}[r.note() != ""])
 		fmt.Fprint(stdout, r.Output)
 		return nil
 	}

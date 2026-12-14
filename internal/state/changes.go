@@ -147,6 +147,19 @@ func describeChange(old Service, found bool, now Service) []string {
 		if !slices.Equal(og.Watch, ng.Watch) {
 			add("watch paths changed")
 		}
+		switch {
+		case !og.Waits() && ng.Waits():
+			add("waits for CI")
+		case og.Waits() && !ng.Waits():
+			add("no longer waits for CI")
+		case !sameCIGate(*og, *ng):
+			if og.CITimeout() != ng.CITimeout() {
+				add("CI wait limit %s → %s", og.CITimeout(), ng.CITimeout())
+			}
+			if og.CIMinWait() != ng.CIMinWait() {
+				add("CI minimum wait %s → %s", og.CIMinWait(), ng.CIMinWait())
+			}
+		}
 	}
 	if od, nd := old.Database, now.Database; od != nil && nd != nil {
 		if od.Version != nd.Version {

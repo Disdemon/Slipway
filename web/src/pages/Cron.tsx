@@ -19,8 +19,10 @@ const runTone: Record<CronRunStatus, [Tone, string]> = {
 
 const active = (r?: CronRun) => r?.status === 'queued' || r?.status === 'running'
 
-function RunPill({ status }: { status: CronRunStatus }) {
-  const [tone, text] = runTone[status]
+const waiting = (r: CronRun) => r.status === 'queued' && !!r.held_at && !r.released_at
+
+function RunPill({ run }: { run: CronRun }) {
+  const [tone, text] = waiting(run) ? (['busy', 'Waiting'] as const) : runTone[run.status]
   return <Pill tone={tone}>{text}</Pill>
 }
 
@@ -193,7 +195,7 @@ function JobRow({ job: j, open, deploy, busy, onSelect, onRun, onEdit, onToggle,
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-zinc-500">
             <span>Next: {next ? <time dateTime={next} title={`${fmt(next, j.timezone)} (${j.timezone})\n${fmt(next)} (your time)`}><Time iso={next} /></time> : <span>{j.enabled ? '—' : 'not scheduled'}</span>}</span>
             <span className="flex items-center gap-1.5">Last:{' '}
-              {j.last_run ? <><RunPill status={j.last_run.status} /> <Time iso={j.last_run.finished_at ?? j.last_run.started_at ?? j.last_run.created_at} /></> : <span>never run</span>}
+              {j.last_run ? <><RunPill run={j.last_run} /> <Time iso={j.last_run.finished_at ?? j.last_run.started_at ?? j.last_run.created_at} /></> : <span>never run</span>}
             </span>
           </div>
         </div>
@@ -280,7 +282,7 @@ function RunRow({ run: r, selected, host, onPick, detail }: { run: CronRun; sele
             className="font-mono text-xs text-zinc-300 focus-visible:outline-2 focus-visible:outline-accent">#{r.number}<span className="sr-only">, show output</span></button>
         </td>
         <td className={cell}>{triggerText(r)}</td>
-        <td className="px-2 py-2"><RunPill status={r.status} /></td>
+        <td className="px-2 py-2"><RunPill run={r} /></td>
         <td className={cell}><Time iso={when} /></td>
         <td className={`${cell} tabular-nums`}>{r.started_at ? duration(r.started_at, r.finished_at ?? (active(r) ? new Date().toISOString() : undefined)) : '–'}</td>
         <td className={`${cell} font-mono`}>{r.exit_code ?? '–'}</td>
@@ -311,6 +313,7 @@ function RunOutput({ s, job, run }: { s: Service; job: string; run: CronRun }) {
   return (
     <div className="border-t border-line">
       {r.message && <div className="px-4 py-2 text-xs text-zinc-400">{r.message}</div>}
+      {r.hold && <div className="px-4 py-2 text-xs text-zinc-400">{r.hold.charAt(0).toUpperCase() + r.hold.slice(1)}.</div>}
       <pre ref={ref} tabIndex={0} aria-label={`Output of run #${run.number}`} onScroll={(e) => {
         const el = e.currentTarget
         follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24
