@@ -54,9 +54,9 @@ type AppManifest struct {
 
 // NewAppManifest returns the manifest of an app named name, whose webhook
 // goes to hookURL and which sends people back to returnURL once it is made
-// and once it is installed. It asks only for what Slipway uses: reading
-// code, writing commit statuses, deployments and pull request comments, and
-// push and pull request events.
+// and once it is installed. It asks only for what Slipway uses: reading code
+// and checks, writing commit statuses, deployments and pull request comments,
+// and push, pull request and check events.
 func NewAppManifest(name, homeURL, hookURL, returnURL string) AppManifest {
 	return AppManifest{
 		Name:           name,
@@ -69,10 +69,11 @@ func NewAppManifest(name, homeURL, hookURL, returnURL string) AppManifest {
 			"contents":      "read",
 			"metadata":      "read",
 			"statuses":      "write",
+			"checks":        "read",
 			"deployments":   "write",
 			"pull_requests": "write",
 		},
-		Events: []string{"push", "pull_request"},
+		Events: []string{"push", "pull_request", "status", "check_run", "check_suite"},
 	}
 }
 

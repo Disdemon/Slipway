@@ -169,7 +169,10 @@ func rebuildTarget(ctx context.Context, tx pgx.Tx, svc Service) (commit, reason 
 	if svc.Build.Number == 0 && !workload.IsBuiltImage(svc.Spec.Image) {
 		return "", "", nil
 	}
-	if svc.Build.Status.Active() {
+	// A build waiting for CI, or refused by it, is not under way: a change to
+	// a variable must not build what CI has not let through.
+	held := svc.Build.Status == BuildWaiting || svc.Build.Status == BuildCIFailed
+	if svc.Build.Status.Active() && !held {
 		return svc.Build.Commit, "", nil
 	}
 	running, err := imageCommit(ctx, tx, svc)
@@ -180,7 +183,7 @@ func rebuildTarget(ctx context.Context, tx pgx.Tx, svc Service) (commit, reason 
 		return running, "its latest deploy is a rollback", nil
 	case running != "":
 		return running, "", nil
-	case svc.Build.Commit != "":
+	case svc.Build.Commit != "" && !held:
 		// No build of its source has run yet: try the newest again.
 		return svc.Build.Commit, "", nil
 	}

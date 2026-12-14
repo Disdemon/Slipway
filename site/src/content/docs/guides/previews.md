@@ -37,6 +37,10 @@ slip previews disable --project shop  # remove them all and turn previews off
 - The preview updates on each push, and is removed when the pull request closes or the TTL runs out.
 - With a token or a connected host, Slipway keeps one comment on the pull request with the preview's links, and commit statuses show each build.
 
+## Waiting for CI
+
+A preview of a service that [waits for CI](/guides/deploying/#wait-for-ci) builds a pull request's commit only once its checks pass.
+
 ## Watch paths and skip markers
 
 With [watch paths](/guides/deploying/#watch-paths), a preview builds only what the pull request touches:

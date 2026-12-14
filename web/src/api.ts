@@ -108,11 +108,12 @@ export type DeploySummary = {
 
 export type Deploy = DeploySummary & { spec: Spec; created_at: string; finished_at?: string; changes?: string[] }
 
-export type BuildStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'canceled'
+// waiting and ci_failed are builds held by CI (ADR-052): neither was built.
+export type BuildStatus = 'waiting' | 'queued' | 'running' | 'succeeded' | 'failed' | 'canceled' | 'ci_failed'
 
-export type BuildSummary = { number: number; status?: BuildStatus; commit?: string; message?: string }
+export type BuildSummary = { number: number; status?: BuildStatus; commit?: string; message?: string; ci_url?: string }
 
-export type GitSource = { repository: string; branch?: string; dockerfile?: string; context?: string; builder?: 'dockerfile' | 'railpack'; watch?: string[] }
+export type GitSource = { repository: string; branch?: string; dockerfile?: string; context?: string; builder?: 'dockerfile' | 'railpack'; watch?: string[]; wait_for_ci?: boolean; ci_timeout_seconds?: number }
 
 export type Build = BuildSummary & {
   source: GitSource
@@ -611,7 +612,7 @@ export type WorkloadLogs = {
 }
 
 // The project timeline (ADR-043): what changed and what broke, newest first.
-export type TimelineKind = 'deploy' | 'rollback' | 'change' | 'alert' | 'backup' | 'restore' | 'cron' | 'ai' | 'action' | 'skip'
+export type TimelineKind = 'deploy' | 'rollback' | 'change' | 'alert' | 'backup' | 'restore' | 'cron' | 'ai' | 'action' | 'skip' | 'ci'
 export type TimelineEvent = {
   at: string
   kind: TimelineKind
@@ -622,9 +623,10 @@ export type TimelineEvent = {
   title: string
   // changes says what changed, by name; never a value.
   changes?: string[]
-  status?: 'ok' | 'failed' | 'pending' | 'superseded' | 'firing' | 'resolved' | 'skipped'
+  status?: 'ok' | 'failed' | 'pending' | 'superseded' | 'firing' | 'resolved' | 'skipped' | 'waiting' | 'ci_failed'
   message?: string
   number?: number
+  url?: string
   until?: string
   // actor and address are shown to admins only.
   actor?: string
@@ -1084,6 +1086,8 @@ export const api = {
   webhook: (project: string, env: string, name: string) => call<Webhook>('GET', svc(project, env, name, '/webhook')),
   setWatch: (project: string, env: string, name: string, watch: string[]) =>
     call<Service>('PUT', svc(project, env, name, '/watch'), { watch }),
+  setCIGate: (project: string, env: string, name: string, enabled: boolean, timeoutSeconds = 0) =>
+    call<Service>('PUT', svc(project, env, name, '/wait-for-ci'), { enabled, timeout_seconds: timeoutSeconds }),
 
   backups: (project: string, env: string, name: string) =>
     call<{ backups: Backup[] }>('GET', svc(project, env, name, '/backups')).then((r) => r.backups),

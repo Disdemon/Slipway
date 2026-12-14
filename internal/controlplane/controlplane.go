@@ -153,6 +153,10 @@ type ControlPlane struct {
 	uptime    uptimeState
 	// alertNow asks Run to check the alert rules before the next tick.
 	alertNow chan struct{}
+	// ciNow asks for the builds waiting for CI to be looked at before the
+	// next tick, and ciMu lets one sweep of them run at a time.
+	ciNow chan struct{}
+	ciMu  sync.Mutex
 	// newProvider replaces the AI provider, for tests.
 	newProvider func(state.AISettings) ai.Provider
 	// investigated counts the investigations alerts started this hour;
@@ -227,6 +231,7 @@ func New(cfg Config, store state.Store) (*ControlPlane, error) {
 	}
 	return &ControlPlane{
 		alertNow:      make(chan struct{}, 1),
+		ciNow:         make(chan struct{}, 1),
 		readRepoFile:  readFile,
 		sources:       sourceStore{dir: filepath.Join(cfg.DataDir, "sources")},
 		publicURL:     strings.TrimSuffix(cfg.PublicURL, "/"),

@@ -71,10 +71,52 @@ type Hook struct {
 	// Change is a merge or pull request that was opened, pushed to or
 	// closed.
 	Change *Change
+	// Checked is a commit whose checks changed.
+	Checked *CheckedCommit
 	// Ping is a host's test delivery.
 	Ping bool
 	// Ignored says why Slipway does nothing with the delivery.
 	Ignored string
+}
+
+// CheckedCommit is a commit a host says a status, check or pipeline changed
+// on. It only says when to look: what the checks say is read from the host.
+type CheckedCommit struct {
+	// Repository is the repository's https clone URL.
+	Repository string
+	Commit     string
+}
+
+// checked is a delivery about a commit's checks.
+func checked(repository, commit string) (Hook, error) {
+	if repository == "" || commit == "" {
+		return Hook{}, fmt.Errorf("the payload names no repository and commit")
+	}
+	return Hook{Checked: &CheckedCommit{Repository: repository, Commit: strings.ToLower(commit)}}, nil
+}
+
+// statusHook reads a status event of GitHub, Gitea or Forgejo. Slipway's own
+// statuses are no news to it.
+func statusHook(body []byte) (Hook, error) {
+	var e struct {
+		SHA        string `json:"sha"`
+		Context    string `json:"context"`
+		Repository struct {
+			FullName string `json:"full_name"`
+			CloneURL string `json:"clone_url"`
+		} `json:"repository"`
+	}
+	if err := json.Unmarshal(body, &e); err != nil {
+		return Hook{}, fmt.Errorf("the payload is not a status event")
+	}
+	if own(e.Context) {
+		return ignored("%s is Slipway's own status", e.Context), nil
+	}
+	repo := e.Repository.CloneURL
+	if repo == "" && e.Repository.FullName != "" {
+		repo = "https://github.com/" + e.Repository.FullName + ".git"
+	}
+	return checked(repo, e.SHA)
 }
 
 // Push is a push to one ref.
@@ -207,8 +249,30 @@ func parseGitHub(event string, body []byte) (Hook, error) {
 			return ignored("%s", why), nil
 		}
 		return Hook{Change: c}, nil
+	case "status":
+		return statusHook(body)
+	case "check_run", "check_suite":
+		type check struct {
+			HeadSHA string `json:"head_sha"`
+		}
+		var e struct {
+			Run        check `json:"check_run"`
+			Suite      check `json:"check_suite"`
+			Repository struct {
+				FullName string `json:"full_name"`
+				CloneURL string `json:"clone_url"`
+			} `json:"repository"`
+		}
+		if err := json.Unmarshal(body, &e); err != nil {
+			return Hook{}, fmt.Errorf("the payload is not a %s event", event)
+		}
+		repo := e.Repository.CloneURL
+		if repo == "" && e.Repository.FullName != "" {
+			repo = "https://github.com/" + e.Repository.FullName + ".git"
+		}
+		return checked(repo, cmpState(e.Run.HeadSHA, e.Suite.HeadSHA))
 	}
-	return ignored("Slipway acts on push and pull_request events, not %q", event), nil
+	return ignored("Slipway acts on push, pull_request and check events, not %q", event), nil
 }
 
 // Neutral is the push as any host's. Its file list counts as whole only for
@@ -345,8 +409,21 @@ func parseGitLab(event string, body []byte) (Hook, error) {
 			return ignored("Slipway acts on merge requests opened, reopened, pushed to, merged and closed, not %q", a.Action), nil
 		}
 		return Hook{Change: c}, nil
+	case "Pipeline Hook":
+		var e struct {
+			Attrs struct {
+				SHA string `json:"sha"`
+			} `json:"object_attributes"`
+			Project struct {
+				HTTPURL string `json:"git_http_url"`
+			} `json:"project"`
+		}
+		if err := json.Unmarshal(body, &e); err != nil {
+			return Hook{}, fmt.Errorf("the payload is not a pipeline event")
+		}
+		return checked(e.Project.HTTPURL, e.Attrs.SHA)
 	}
-	return ignored("Slipway acts on push and merge request events, not %q", event), nil
+	return ignored("Slipway acts on push, merge request and pipeline events, not %q", event), nil
 }
 
 func parseGitea(event string, body []byte) (Hook, error) {
@@ -413,8 +490,10 @@ func parseGitea(event string, body []byte) (Hook, error) {
 			return ignored("Slipway acts on pull requests opened, reopened, pushed to and closed, not %q", e.Action), nil
 		}
 		return Hook{Change: c}, nil
+	case "status":
+		return statusHook(body)
 	}
-	return ignored("Slipway acts on push and pull_request events, not %q", event), nil
+	return ignored("Slipway acts on push, pull_request and status events, not %q", event), nil
 }
 
 type bitbucketRepo struct {
@@ -513,6 +592,27 @@ func parseBitbucket(event string, body []byte) (Hook, error) {
 			c.Action = ChangeClose
 		}
 		return Hook{Change: c}, nil
+	case "repo:commit_status_created", "repo:commit_status_updated":
+		var e struct {
+			Repository bitbucketRepo `json:"repository"`
+			Status     struct {
+				Key   string `json:"key"`
+				Name  string `json:"name"`
+				Links struct {
+					Commit struct {
+						Href string `json:"href"`
+					} `json:"commit"`
+				} `json:"links"`
+			} `json:"commit_status"`
+		}
+		if err := json.Unmarshal(body, &e); err != nil || e.Repository.FullName == "" {
+			return Hook{}, fmt.Errorf("the payload is not a commit status event")
+		}
+		if own(e.Status.Key) || own(e.Status.Name) {
+			return ignored("%s is Slipway's own status", e.Status.Name), nil
+		}
+		href := e.Status.Links.Commit.Href
+		return checked(e.Repository.url(), href[strings.LastIndexByte(href, '/')+1:])
 	}
-	return ignored("Slipway acts on repo:push and pull request events, not %q", event), nil
+	return ignored("Slipway acts on repo:push, pull request and commit status events, not %q", event), nil
 }

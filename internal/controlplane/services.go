@@ -362,7 +362,11 @@ func (cp *ControlPlane) PutService(ctx context.Context, project, env string, spe
 	}
 	cp.changed(svc, change)
 	if svc.Git != nil {
-		cp.hookRepository(svc.Git.Repository)
+		if svc.Git.Waits() {
+			cp.refreshHook(svc.Git.Repository)
+		} else {
+			cp.hookRepository(svc.Git.Repository)
+		}
 	}
 	if len(change.Nodes) > 0 || svc.NodeID == "" {
 		source := spec.Image
@@ -373,7 +377,13 @@ func (cp *ControlPlane) PutService(ctx context.Context, project, env string, spe
 			"node_id", svc.NodeID, "pinned", opts.PinnedNode != "", "domains", len(svc.Domains))
 	}
 	if commit != "" {
-		b, err := cp.queueBuild(ctx, svc, state.BuildRequest{Commit: commit, Trigger: state.TriggerChange})
+		trigger := state.TriggerChange
+		// Built because a push applied its file: it waits for CI as any
+		// pushed commit does.
+		if svc.Git.Waits() && isFromPush(ctx) {
+			trigger = state.TriggerPush
+		}
+		b, err := cp.queueBuild(ctx, svc, state.BuildRequest{Commit: commit, Trigger: trigger})
 		if err != nil {
 			return ServiceView{}, err
 		}

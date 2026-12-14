@@ -37,6 +37,12 @@ type GitSource struct {
 	// from the repository's root, "!" for ones that do not count; empty
 	// builds on every push. See docs/adr/0050-watch-paths.md.
 	Watch []string `json:"watch,omitempty"`
+	// WaitForCI, when true, holds a pushed commit's build until every check
+	// the git host reports on it has succeeded, and CITimeoutSeconds is how
+	// long it may take, an hour if zero. Nil on the way in keeps what the
+	// service has. See docs/adr/0052-wait-for-ci.md.
+	WaitForCI        *bool `json:"wait_for_ci,omitempty"`
+	CITimeoutSeconds int   `json:"ci_timeout_seconds,omitempty"`
 }
 
 // SameBuild reports whether two sources build the same thing: they may watch
@@ -74,6 +80,7 @@ func (g GitSource) Normalized() (GitSource, error) {
 		// The upload is the build context: it has no branch, and no
 		// directory to build in.
 		g.Repository, g.Branch, g.Context, g.Watch = UploadRepository, "", "", nil
+		g.WaitForCI, g.CITimeoutSeconds = nil, 0
 		return g.normalizedBuild()
 	}
 	u, err := url.Parse(repo)
@@ -104,6 +111,9 @@ func (g GitSource) Normalized() (GitSource, error) {
 func (g GitSource) normalizedBuild() (GitSource, error) {
 	var err error
 	if g.Watch, err = pathfilter.Normalize(g.Watch); err != nil {
+		return g, err
+	}
+	if g, err = g.normalizedCI(); err != nil {
 		return g, err
 	}
 	if g.Dockerfile == "" {
@@ -161,6 +171,10 @@ func (g GitSource) GitHubRepo() (owner, name string, ok bool) {
 type BuildStatus string
 
 const (
+	// BuildWaiting is held until the commit's CI passes; BuildCIFailed ended
+	// so: it did not pass, or did not finish in time. Neither was built.
+	BuildWaiting   BuildStatus = "waiting"
+	BuildCIFailed  BuildStatus = "ci_failed"
 	BuildQueued    BuildStatus = "queued"
 	BuildRunning   BuildStatus = "running"
 	BuildSucceeded BuildStatus = "succeeded"
@@ -169,7 +183,7 @@ const (
 )
 
 // Active reports whether the build is still to finish.
-func (s BuildStatus) Active() bool { return s == BuildQueued || s == BuildRunning }
+func (s BuildStatus) Active() bool { return s == BuildWaiting || s == BuildQueued || s == BuildRunning }
 
 // Build triggers.
 const (
@@ -186,6 +200,8 @@ type BuildSummary struct {
 	Status  BuildStatus `json:"status,omitempty"`
 	Commit  string      `json:"commit,omitempty"`
 	Message string      `json:"message,omitempty"`
+	// CIURL links to the check that holds or failed the build.
+	CIURL string `json:"ci_url,omitempty"`
 }
 
 // Build is one build of a service.
@@ -282,14 +298,14 @@ func ValidDigest(d string) bool { return digestRe.MatchString(d) }
 func ValidCommit(c string) bool { return commitRe.MatchString(c) }
 
 const buildCols = `b.number, b.status, b.commit, b.message, b.source, b.trigger, b.title, b.image,
-	coalesce(b.deploy, 0), b.log_size, b.created_at, b.started_at, b.finished_at, coalesce(b.github_deployment, 0)`
+	coalesce(b.deploy, 0), b.log_size, b.created_at, b.started_at, b.finished_at, coalesce(b.github_deployment, 0), b.ci_url`
 
 func scanBuild(row pgx.Row, withLog bool) (Build, error) {
 	var b Build
 	var status string
 	var source []byte
 	dest := []any{&b.Number, &status, &b.Commit, &b.Message, &source, &b.Trigger, &b.Title, &b.Image,
-		&b.Deploy, &b.LogSize, &b.CreatedAt, &b.StartedAt, &b.FinishedAt, &b.GitHubDeployment}
+		&b.Deploy, &b.LogSize, &b.CreatedAt, &b.StartedAt, &b.FinishedAt, &b.GitHubDeployment, &b.CIURL}
 	if withLog {
 		dest = append(dest, &b.Log)
 	}
@@ -371,7 +387,7 @@ func (s *PostgresStore) ServiceByWebhook(ctx context.Context, webhookID string) 
 func cancelBuilds(ctx context.Context, tx pgx.Tx, serviceID, why string, now time.Time) ([]string, error) {
 	rows, err := tx.Query(ctx,
 		`UPDATE builds SET status = 'canceled', message = $2, finished_at = $3
-		 WHERE service_id = $1 AND status IN ('queued', 'running') RETURNING coalesce(node_id, '')`,
+		 WHERE service_id = $1 AND status IN ('waiting', 'queued', 'running') RETURNING coalesce(node_id, '')`,
 		serviceID, why, now)
 	if err != nil {
 		return nil, err
@@ -426,10 +442,17 @@ func (s *PostgresStore) queueBuildTx(ctx context.Context, tx pgx.Tx, svc Service
 	if err := tx.QueryRow(ctx, "SELECT coalesce(max(number), 0) + 1 FROM builds WHERE service_id = $1", svc.ID).Scan(&number); err != nil {
 		return b, nil, err
 	}
+	// A pushed commit that is to wait for CI replaces only one still waiting:
+	// what builds now already passed, or was asked for by hand.
+	held := svc.Git.Waits() && !svc.Git.Uploaded() && (req.Trigger == TriggerPush || req.Trigger == TriggerPreview)
+	replaced := []string{string(BuildWaiting), string(BuildQueued), string(BuildRunning)}
+	if held {
+		replaced = replaced[:1]
+	}
 	if _, err := tx.Exec(ctx,
 		`UPDATE builds SET status = 'canceled', message = $2, finished_at = $3
-		 WHERE service_id = $1 AND status IN ('queued', 'running')`,
-		svc.ID, fmt.Sprintf("superseded by build #%d", number), now); err != nil {
+		 WHERE service_id = $1 AND status = ANY($4)`,
+		svc.ID, fmt.Sprintf("superseded by build #%d", number), now, replaced); err != nil {
 		return b, nil, err
 	}
 	source, err := json.Marshal(svc.Git)
@@ -451,10 +474,17 @@ func (s *PostgresStore) queueBuildTx(ctx context.Context, tx pgx.Tx, svc Service
 		Image:        workload.BuiltImage(svc.WorkloadName(), number, req.Commit),
 		CreatedAt:    now,
 	}
+	// A held build gets its builder when CI passes.
+	node := &builder
+	var nextAt *time.Time
+	if held {
+		b.Status, node, nextAt = BuildWaiting, nil, &now
+	}
 	if _, err := tx.Exec(ctx,
-		`INSERT INTO builds (service_id, number, source, commit, branch, trigger, title, image, status, created_at, node_id, variables)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'queued', $9, $10, $11)`,
-		svc.ID, number, source, b.Commit, svc.Git.Branch, b.Trigger, b.Title, b.Image, now, builder, len(svc.BuildVars) > 0); err != nil {
+		`INSERT INTO builds (service_id, number, source, commit, branch, trigger, title, image, status, created_at, node_id, variables, held, ci_next_at)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+		svc.ID, number, source, b.Commit, svc.Git.Branch, b.Trigger, b.Title, b.Image, string(b.Status), now, node,
+		len(svc.BuildVars) > 0, held, nextAt); err != nil {
 		return b, nil, err
 	}
 	// The builder gets the build; a build it replaced may be on another.
@@ -467,7 +497,7 @@ func (s *PostgresStore) queueBuildTx(ctx context.Context, tx pgx.Tx, svc Service
 	if err != nil {
 		return b, nil, err
 	}
-	if !slices.Contains(nodes, builder) {
+	if !held && !slices.Contains(nodes, builder) {
 		nodes = append(nodes, builder)
 	}
 	return b, nodes, nil
@@ -656,8 +686,15 @@ func (s *PostgresStore) UpdateBuild(ctx context.Context, nodeID, workloadName st
 		if upd.Status == BuildFailed {
 			return bumpNodes(ctx, tx, out.Change.Nodes)
 		}
-		if svc.Build.Number != number {
-			out.NotDeployed = fmt.Sprintf("build #%d is newer", svc.Build.Number)
+		// A newer commit still waiting for CI, or refused by it, does not
+		// stand in the way of one that was let through.
+		var newer int
+		if err := tx.QueryRow(ctx, "SELECT coalesce(max(number), 0) FROM builds WHERE service_id = $1 AND number > $2 AND NOT held",
+			svc.ID, number).Scan(&newer); err != nil {
+			return err
+		}
+		if newer != 0 {
+			out.NotDeployed = fmt.Sprintf("build #%d is newer", newer)
 		} else if err := s.deployBuild(ctx, tx, svc, build, now, &out); err != nil {
 			return err
 		}
@@ -772,7 +809,7 @@ func gitEqual(a, b *GitSource) bool {
 	if a == nil || b == nil {
 		return a == b
 	}
-	return a.SameBuild(*b) && slices.Equal(a.Watch, b.Watch)
+	return a.SameBuild(*b) && slices.Equal(a.Watch, b.Watch) && sameCIGate(*a, *b)
 }
 
 // BuildNodes implements Store.

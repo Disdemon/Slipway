@@ -277,7 +277,8 @@ func (cp *ControlPlane) filterPreview(ctx context.Context, svc state.Service, re
 		// Where the preview has a build of its own, build again only if the
 		// commits since it touch the paths. That goes for one running the
 		// base's image too, as its build values may not allow it to.
-		if cur, ok := current[b.Name]; ok && runsOwnBuild(cur) {
+		// A commit held by CI is not built yet, so it is not left at that.
+		if cur, ok := current[b.Name]; ok && runsOwnBuild(cur) && !heldByCI(cur) {
 			since, ok := changes.since(cur.Build.Commit, func() ([]string, bool) {
 				return cp.filesSince(ctx, cur, cur.Build.Commit, head)
 			})

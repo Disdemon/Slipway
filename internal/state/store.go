@@ -334,6 +334,22 @@ type Store interface {
 	RecordSkip(ctx context.Context, serviceID string, p SkippedPush, now time.Time) error
 	// SetWatch changes the paths a service watches, building nothing.
 	SetWatch(ctx context.Context, project, env, name string, watch []string, now time.Time) (Service, error)
+	// SetCIGate turns waiting for CI on or off for a service built from git,
+	// building nothing. A timeout of zero keeps the one it has.
+	SetCIGate(ctx context.Context, project, env, name string, wait bool, timeout time.Duration, now time.Time) (Service, error)
+	// WaitingBuilds returns the builds held until CI passes, oldest first.
+	WaitingBuilds(ctx context.Context) ([]WaitingBuild, error)
+	// SetCIState records what was last learned about a waiting build.
+	SetCIState(ctx context.Context, serviceID string, number int, st CIState) error
+	// MarkCIDue makes the builds waiting on a commit of a repository due, and
+	// returns how many there are.
+	MarkCIDue(ctx context.Context, repository, commit string, now time.Time) (int, error)
+	// ReleaseBuild gives a waiting build to a builder, as CI passed; ok is
+	// false if it no longer waits.
+	ReleaseBuild(ctx context.Context, serviceID string, number int, now time.Time) (b Build, change Change, ok bool, err error)
+	// FailCIBuild ends a waiting build without building it; ok is false if it
+	// no longer waits.
+	FailCIBuild(ctx context.Context, serviceID string, number int, message, url string, now time.Time) (bool, error)
 	// SyncPreview makes or updates a pull request's preview.
 	SyncPreview(ctx context.Context, req PreviewRequest, now time.Time) (PreviewSync, error)
 	// ListPreviews returns a project's previews, or all if project is empty.
