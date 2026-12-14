@@ -90,32 +90,51 @@ func (s *PostgresStore) HoldCronRun(ctx context.Context, jobID string, number, d
 	return err == nil && tag.RowsAffected() == 1, err
 }
 
-// ReleaseCronRun implements Store: it lets a held run go, saying what it
-// waited for and how that ended; expired says it waited as long as it may.
-// It reports whether the run was held.
-func (s *PostgresStore) ReleaseCronRun(ctx context.Context, jobID string, number int, expired bool, now time.Time) (bool, error) {
-	var released bool
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		var err error
-		released, err = releaseCronHold(ctx, tx, jobID, number, expired, now)
-		return err
-	})
-	return released, err
+// CronWait implements Store: since when runs of a job have waited for the
+// pre-deploy command of a deploy, or nil if none has, and whether one waited
+// as long as it may. The limit on a wait counts from there, so that a run
+// that replaces or follows a waiting one does not start it again.
+func (s *PostgresStore) CronWait(ctx context.Context, jobID string, deploy int) (since *time.Time, expired bool, err error) {
+	err = s.pool.QueryRow(ctx,
+		`SELECT min(held_at), coalesce(bool_or(hold_expired), false) FROM cron_runs
+		 WHERE job_id = $1 AND held_deploy = $2 AND held_at IS NOT NULL`, jobID, deploy).Scan(&since, &expired)
+	return since, expired, err
 }
 
-func releaseCronHold(ctx context.Context, tx pgx.Tx, jobID string, number int, expired bool, now time.Time) (bool, error) {
+// ReleaseCronRun implements Store: it lets a held run go, saying what it
+// waited for and how that ended; expired says it waited as long as it may.
+// The generation of the run's server goes up with it, so that a release is
+// never recorded without the server being due a new state. It reports whether
+// the run was held.
+func (s *PostgresStore) ReleaseCronRun(ctx context.Context, jobID string, number int, expired bool, now time.Time) (Change, bool, error) {
+	var released bool
+	var change Change
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		ok, node, err := releaseCronHold(ctx, tx, jobID, number, expired, now)
+		if err != nil || !ok {
+			return err
+		}
+		released, change.Nodes = true, appendNode(nil, node)
+		return bumpNodes(ctx, tx, change.Nodes)
+	})
+	return change, released, err
+}
+
+// releaseCronHold lets a held run go and returns its service's server.
+func releaseCronHold(ctx context.Context, tx pgx.Tx, jobID string, number int, expired bool, now time.Time) (bool, string, error) {
 	var held time.Time
 	var deploy int
-	var serviceID string
+	var serviceID, nodeID string
 	err := tx.QueryRow(ctx,
-		`SELECT r.held_at, r.held_deploy, j.service_id FROM cron_runs r JOIN cron_jobs j ON j.id = r.job_id
+		`SELECT r.held_at, r.held_deploy, j.service_id, coalesce(s.node_id, '')
+		 FROM cron_runs r JOIN cron_jobs j ON j.id = r.job_id JOIN services s ON s.id = j.service_id
 		 WHERE r.job_id = $1 AND r.number = $2 AND r.held_at IS NOT NULL AND r.released_at IS NULL
-		 FOR UPDATE OF r`, jobID, number).Scan(&held, &deploy, &serviceID)
+		 FOR UPDATE OF r`, jobID, number).Scan(&held, &deploy, &serviceID, &nodeID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return false, nil
+		return false, "", nil
 	}
 	if err != nil {
-		return false, err
+		return false, "", err
 	}
 	outcome := "which had not ended after as long as it may run, so it runs the version still serving"
 	if !expired {
@@ -123,7 +142,7 @@ func releaseCronHold(ctx context.Context, tx pgx.Tx, jobID string, number int, e
 		err := tx.QueryRow(ctx, "SELECT pre_deploy, status FROM deploys WHERE service_id = $1 AND number = $2",
 			serviceID, deploy).Scan(&pre, &status)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			return false, err
+			return false, "", err
 		}
 		switch {
 		case PreDeployStatus(pre) == PreDeploySucceeded:
@@ -139,9 +158,14 @@ func releaseCronHold(ctx context.Context, tx pgx.Tx, jobID string, number int, e
 	}
 	note := fmt.Sprintf("waited %s for the pre-deploy command of deploy #%d, %s",
 		now.Sub(held).Round(time.Second), deploy, outcome)
+	if expired && now.Sub(held) < time.Second {
+		// The job had waited for this deploy's command before.
+		note = fmt.Sprintf("did not wait again for the pre-deploy command of deploy #%d, which has had as long as it may run, "+
+			"so it runs the version still serving", deploy)
+	}
 	// The time it has to start in counts from now.
 	_, err = tx.Exec(ctx,
 		`UPDATE cron_runs SET released_at = $3, hold_expired = $4, hold_note = $5, not_before = greatest(not_before, $3)
 		 WHERE job_id = $1 AND number = $2`, jobID, number, now, expired, note)
-	return err == nil, err
+	return err == nil, nodeID, err
 }

@@ -202,6 +202,7 @@ func (a *Agent) session(ctx context.Context) (received bool, err error) {
 		KnownGeneration: known,
 		Info:            a.info,
 		PreDeploy:       true,
+		CronHold:        true,
 	})
 	if err != nil {
 		return false, err

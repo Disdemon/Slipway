@@ -416,9 +416,11 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 
 	// Cron runs, each in a fresh container like its service's.
 	crons := &cronjob.Runner{
-		Docker:   dockerClient,
-		NodeID:   workloads.NodeID,
-		Config:   workloads.JobConfig,
+		Docker: dockerClient,
+		NodeID: workloads.NodeID,
+		Config: func(ctx context.Context, ds *agentv1.DesiredState, name string, serving bool) (docker.ContainerConfig, error) {
+			return workloads.JobConfig(ctx, reconcile.DesiredFrom(ds), name, serving)
+		},
 		Current:  a.Current,
 		Changed:  a.Changed,
 		OnStatus: status.setCronRuns,

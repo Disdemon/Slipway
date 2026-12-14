@@ -1098,10 +1098,11 @@ func filterLogs(logs string, since time.Time, query string, max int) string {
 // limits, with no published ports, no network names, no health check and no
 // restarts. It pulls the image if the node lacks it. With serving, the image
 // is that of the container serving the workload, for a run whose new version
-// may not be run: see docs/adr/0048-pre-deploy-command.md.
-func (w *Workloads) JobConfig(ctx context.Context, name string, serving bool) (docker.ContainerConfig, error) {
+// may not be run: see docs/adr/0048-pre-deploy-command.md. The workload is
+// read from desired, the state the run was started by, not from the newest.
+func (w *Workloads) JobConfig(ctx context.Context, desired Desired, name string, serving bool) (docker.ContainerConfig, error) {
 	var spec *workload.Spec
-	for _, s := range w.Desired().Workloads {
+	for _, s := range desired.Workloads {
 		if s.Name == name {
 			spec = &s
 			break

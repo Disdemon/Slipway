@@ -93,13 +93,16 @@ state, and the agent does not start it. A run already started goes on.
   the workload's spec then says. With no earlier version on the server, the
   run fails and says so.
 - The run has waited as long as the command may run (its timeout, at most
-  1 hour), counted from when the run was first held: it starts anyway on the
-  serving image. It takes its variables, volumes and limits from the newest
-  deploy. A later deploy's command does not hold it again.
+  1 hour): it starts anyway on the serving image. It takes its variables,
+  volumes and limits from the newest deploy. The limit is per job and deploy,
+  counted from when a run of the job was first held for it: a run that
+  replaces or follows one that gave up does not wait again. A run that gave up
+  is not held again; a newer deploy holds the job's later runs afresh.
 
 slipd decides this from the same read of the service that the rest of the
 node's desired state is made from, so a run never gets a newer word than its
-image. The run records when it was held and let go, for which deploy, and how
+image, and the agent makes the run's container from the state that let it
+start. The run records when it was held and let go, for which deploy, and how
 the wait ended (migration 0039). A held run is not missed: the ten minutes its
 server has to start it count from when it is let go, and its timeout from when
 it starts.
@@ -120,8 +123,11 @@ it starts.
   command's timeout before another server runs it (ADR-034). If the first one
   was only cut off and the command had finished there unreported, it then runs
   a second time, after the first, never beside it.
-- An agent from before this step ignores `hold` and starts the run at once.
-  Upgrade servers to have cron runs wait.
+- An agent from before this step cannot hold a run or start it on the serving
+  image. Agents say in their desired-state request that they can (`cron_hold`);
+  one that does not is not given a run that must wait, which stays queued until
+  the command ends, however long its own wait. With nothing to roll back to,
+  such a run is missed.
 - Cron runs wait for the latest deploy's command only. If a newer deploy
   without one replaces a deploy whose command is still running, runs do not
   wait for that command.

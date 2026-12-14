@@ -67,7 +67,8 @@ waits for its pre-deploy command, a queued run is held, then started on the
 new image if the command succeeds and on the serving one if it fails or takes
 too long (ADR-048). A held run is late, not missed. It is still the job's
 active run, so the overlap policy applies to later times: with skip they are
-recorded as skipped, but do not alert, since nothing went wrong; with replace
+recorded as skipped, but do not alert, since nothing went wrong, and they end
+what an older run alerted; with replace
 the new run waits in its place, for no longer than it would have. Its timeout
 counts from when it starts.
 

@@ -30,7 +30,7 @@ A run that comes due while its service's [pre-deploy command](/guides/deploying/
 
 - If the command succeeds, the run starts on the new version.
 - If it fails, the run starts on the old version, which keeps serving. On a first deploy there is no old version, so the run fails.
-- If the run has waited as long as the command's timeout (10 minutes by default, at most 1 hour), it starts anyway on the old version's image, with the newest variables.
+- If the job has waited as long as the command's timeout (10 minutes by default, at most 1 hour) for that deploy, its run starts anyway on the old version's image, with the newest variables, and later runs for the same deploy do not wait.
 
 A waiting run is late, not missed. It does not alert, its `--timeout` counts from when it starts, and its history says what it waited for. It does count as still going: with `--overlap skip`, times that pass meanwhile are recorded as skipped, without an alert.
 

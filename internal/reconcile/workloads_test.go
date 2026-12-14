@@ -713,7 +713,7 @@ func TestJobConfig(t *testing.T) {
 	if err := h.pass(t); err != nil {
 		t.Fatal(err)
 	}
-	cfg, err := h.w.JobConfig(context.Background(), "shop-web", false)
+	cfg, err := h.w.JobConfig(context.Background(), h.desired, "shop-web", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -727,7 +727,7 @@ func TestJobConfig(t *testing.T) {
 		cfg.Labels[LabelManaged] != "" || cfg.Labels[LabelWorkload] != "" || cfg.Labels[LabelNode] != "node-1" {
 		t.Errorf("job config: %+v", cfg)
 	}
-	if _, err := h.w.JobConfig(context.Background(), "shop-gone", false); err == nil {
+	if _, err := h.w.JobConfig(context.Background(), h.desired, "shop-gone", false); err == nil {
 		t.Error("a workload that is not desired")
 	}
 }
@@ -753,16 +753,16 @@ func TestJobConfigServing(t *testing.T) {
 	if err := h.pass(t); err != nil {
 		t.Fatal(err)
 	}
-	if cfg, err := h.w.JobConfig(ctx, next.Name, false); err != nil || cfg.Image != "nginx:1.27" {
+	if cfg, err := h.w.JobConfig(ctx, h.desired, next.Name, false); err != nil || cfg.Image != "nginx:1.27" {
 		t.Fatalf("new version: %v %v", cfg.Image, err)
 	}
-	if cfg, err := h.w.JobConfig(ctx, next.Name, true); err != nil || cfg.Image != "sha256:old" {
+	if cfg, err := h.w.JobConfig(ctx, h.desired, next.Name, true); err != nil || cfg.Image != "sha256:old" {
 		t.Fatalf("serving: %v %v", cfg.Image, err)
 	}
 
 	fresh := newHarness()
 	fresh.set(1, next)
-	if _, err := fresh.w.JobConfig(ctx, next.Name, true); err == nil || !strings.Contains(err.Error(), "no earlier version") {
+	if _, err := fresh.w.JobConfig(ctx, fresh.desired, next.Name, true); err == nil || !strings.Contains(err.Error(), "no earlier version") {
 		t.Fatalf("nothing serving: %v", err)
 	}
 }

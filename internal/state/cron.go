@@ -259,12 +259,12 @@ func scanCronJob(row pgx.Row) (CronJob, error) {
 
 // cronRunCols leaves out the output; cronRunColsOutput has it.
 const cronRunCols = `r.job_id, r.number, r.trigger, r.attempt, r.status, r.command, r.timeout_seconds,
-	coalesce(r.node_id, ''), r.scheduled_for, r.not_before, r.started_at, r.finished_at, r.exit_code, r.message, '',
-	r.held_at, r.released_at, coalesce(r.held_deploy, 0), r.hold_note, r.hold_expired`
+	coalesce(r.node_id, '') AS node_id, r.scheduled_for, r.not_before, r.started_at, r.finished_at, r.exit_code, r.message, '',
+	r.held_at, r.released_at, coalesce(r.held_deploy, 0) AS held_deploy, r.hold_note, r.hold_expired`
 
 const cronRunColsOutput = `r.job_id, r.number, r.trigger, r.attempt, r.status, r.command, r.timeout_seconds,
-	coalesce(r.node_id, ''), r.scheduled_for, r.not_before, r.started_at, r.finished_at, r.exit_code, r.message, r.output,
-	r.held_at, r.released_at, coalesce(r.held_deploy, 0), r.hold_note, r.hold_expired`
+	coalesce(r.node_id, '') AS node_id, r.scheduled_for, r.not_before, r.started_at, r.finished_at, r.exit_code, r.message, r.output,
+	r.held_at, r.released_at, coalesce(r.held_deploy, 0) AS held_deploy, r.hold_note, r.hold_expired`
 
 func scanCronRun(row pgx.Row) (CronRun, error) {
 	var r CronRun
@@ -731,7 +731,7 @@ func (s *PostgresStore) UpdateCronRun(ctx context.Context, nodeID, jobID string,
 			out.Change.Nodes = []string{nodeID}
 		}
 		// A run the node has started waits no more.
-		released, err := releaseCronHold(ctx, tx, jobID, number, false, now)
+		released, _, err := releaseCronHold(ctx, tx, jobID, number, false, now)
 		if err != nil {
 			return err
 		}
@@ -846,13 +846,20 @@ func (s *PostgresStore) PruneCronRuns(ctx context.Context, before time.Time) (in
 
 // CronAlerts implements Store: each job's newest finished run that failed,
 // timed out, was skipped or was missed, unless a retry of it is waiting.
+//
+// A run skipped behind one that waits for a pre-deploy command is late, not
+// missed: it says nothing itself, and it ends what an older run said. The run
+// it waited behind has a lower number and ends after it, and still alerts.
 func (s *PostgresStore) CronAlerts(ctx context.Context) ([]CronAlert, error) {
 	rows, err := s.pool.Query(ctx,
-		`SELECT DISTINCT ON (r.job_id) `+cronRunCols+` FROM cron_runs r
-		 WHERE r.status IN ('succeeded', 'failed', 'timed_out', 'skipped', 'missed')
-		   -- Skipped behind a run that waited for a deploy: late, not missed.
-		   AND NOT (r.status = 'skipped' AND r.held_deploy IS NOT NULL)
-		 ORDER BY r.job_id, r.number DESC`)
+		`SELECT * FROM (
+		   SELECT DISTINCT ON (r.job_id) `+cronRunCols+` FROM cron_runs r
+		   WHERE r.status IN ('succeeded', 'failed', 'timed_out', 'skipped', 'missed')
+		     AND NOT (r.status = 'skipped' AND r.held_deploy IS NOT NULL)
+		   ORDER BY r.job_id, r.number DESC
+		 ) newest
+		 WHERE NOT EXISTS (SELECT 1 FROM cron_runs w WHERE w.job_id = newest.job_id AND w.number > newest.number
+		         AND w.status = 'skipped' AND w.held_deploy IS NOT NULL AND w.created_at > newest.finished_at)`)
 	if err != nil {
 		return nil, err
 	}

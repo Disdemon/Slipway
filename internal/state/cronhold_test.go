@@ -1,6 +1,7 @@
 package state
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -46,10 +47,28 @@ func TestCronHoldRecord(t *testing.T) {
 		t.Fatalf("held for a newer deploy: %+v", r)
 	}
 
-	if ok, err := s.ReleaseCronRun(ctx, j.ID, 2, true, later); err != nil || !ok {
-		t.Fatalf("release: %v %v", ok, err)
+	if since, expired, err := s.CronWait(ctx, j.ID, 2); err != nil || expired || since == nil || !since.Equal(held) {
+		t.Fatalf("wait: %v %v %v", since, expired, err)
 	}
-	if ok, err := s.ReleaseCronRun(ctx, j.ID, 2, true, later); err != nil || ok {
+	if since, expired, err := s.CronWait(ctx, j.ID, 3); err != nil || expired || since != nil {
+		t.Fatalf("wait for a newer deploy: %v %v %v", since, expired, err)
+	}
+
+	before, _, err := s.NodeServices(ctx, "n1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	change, ok, err := s.ReleaseCronRun(ctx, j.ID, 2, true, later)
+	if err != nil || !ok || !slices.Equal(change.Nodes, []string{"n1"}) {
+		t.Fatalf("release: %v %v %v", change, ok, err)
+	}
+	if after, _, err := s.NodeServices(ctx, "n1"); err != nil || after.Generation <= before.Generation {
+		t.Fatalf("the release did not raise the generation: %v", err)
+	}
+	if _, expired, err := s.CronWait(ctx, j.ID, 2); err != nil || !expired {
+		t.Fatalf("wait after giving up: %v %v", expired, err)
+	}
+	if _, ok, err := s.ReleaseCronRun(ctx, j.ID, 2, true, later); err != nil || ok {
 		t.Fatalf("release again: %v %v", ok, err)
 	}
 	// It waited as long as it may: no newer command holds it.

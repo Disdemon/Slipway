@@ -453,6 +453,9 @@ message WatchDesiredStateRequest {
   // The agent runs pre-deploy commands (Workload.pre_deploy_step). slipd
   // gives no new version that has one to an agent that does not say so.
   bool pre_deploy = 3;
+  // The agent holds cron runs back (CronRun.hold and serving). slipd leaves
+  // a run that must wait out of the state of an agent that does not say so.
+  bool cron_hold = 4;
 }
 
 message WatchDesiredStateResponse {

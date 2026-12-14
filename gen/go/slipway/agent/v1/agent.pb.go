@@ -3309,7 +3309,10 @@ type WatchDesiredStateRequest struct {
 	Info            *NodeInfo `protobuf:"bytes,2,opt,name=info,proto3" json:"info,omitempty"`
 	// The agent runs pre-deploy commands (Workload.pre_deploy_step). slipd
 	// gives no new version that has one to an agent that does not say so.
-	PreDeploy     bool `protobuf:"varint,3,opt,name=pre_deploy,json=preDeploy,proto3" json:"pre_deploy,omitempty"`
+	PreDeploy bool `protobuf:"varint,3,opt,name=pre_deploy,json=preDeploy,proto3" json:"pre_deploy,omitempty"`
+	// The agent holds cron runs back (CronRun.hold and serving). slipd leaves
+	// a run that must wait out of the state of an agent that does not say so.
+	CronHold      bool `protobuf:"varint,4,opt,name=cron_hold,json=cronHold,proto3" json:"cron_hold,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3361,6 +3364,13 @@ func (x *WatchDesiredStateRequest) GetInfo() *NodeInfo {
 func (x *WatchDesiredStateRequest) GetPreDeploy() bool {
 	if x != nil {
 		return x.PreDeploy
+	}
+	return false
+}
+
+func (x *WatchDesiredStateRequest) GetCronHold() bool {
+	if x != nil {
+		return x.CronHold
 	}
 	return false
 }
@@ -7060,12 +7070,13 @@ const file_slipway_agent_v1_agent_proto_rawDesc = "" +
 	"\x17RenewCertificateRequest\x12\x17\n" +
 	"\acsr_der\x18\x01 \x01(\fR\x06csrDer\"C\n" +
 	"\x18RenewCertificateResponse\x12'\n" +
-	"\x0fcertificate_der\x18\x01 \x01(\fR\x0ecertificateDer\"\x94\x01\n" +
+	"\x0fcertificate_der\x18\x01 \x01(\fR\x0ecertificateDer\"\xb1\x01\n" +
 	"\x18WatchDesiredStateRequest\x12)\n" +
 	"\x10known_generation\x18\x01 \x01(\x04R\x0fknownGeneration\x12.\n" +
 	"\x04info\x18\x02 \x01(\v2\x1a.slipway.agent.v1.NodeInfoR\x04info\x12\x1d\n" +
 	"\n" +
-	"pre_deploy\x18\x03 \x01(\bR\tpreDeploy\"W\n" +
+	"pre_deploy\x18\x03 \x01(\bR\tpreDeploy\x12\x1b\n" +
+	"\tcron_hold\x18\x04 \x01(\bR\bcronHold\"W\n" +
 	"\x19WatchDesiredStateResponse\x12:\n" +
 	"\x05state\x18\x01 \x01(\v2$.slipway.agent.v1.SignedDesiredStateR\x05state\"L\n" +
 	"\x12SignedDesiredState\x12\x18\n" +

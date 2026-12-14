@@ -37,9 +37,11 @@ type Docker interface {
 type Runner struct {
 	Docker Docker
 	NodeID string
-	// Config returns how to make a container like a workload's: from its
-	// image, or, with serving, from that of the container serving it.
-	Config func(ctx context.Context, workload string, serving bool) (docker.ContainerConfig, error)
+	// Config returns how to make a container like a workload's in the given
+	// desired state: from its image, or, with serving, from that of the
+	// container serving it. The state is the one that let the run start, so a
+	// newer one that holds runs back cannot give it a newer image.
+	Config func(ctx context.Context, ds *agentv1.DesiredState, workload string, serving bool) (docker.ContainerConfig, error)
 	// Current returns the newest desired state, or nil before one arrives.
 	Current func() *agentv1.DesiredState
 	// Changed returns a channel that is closed when the desired state changes.
@@ -182,7 +184,7 @@ func (r *Runner) Sync(ctx context.Context) {
 		runCtx, cancel := context.WithCancel(ctx)
 		rn.cancel = cancel
 		running++
-		go r.execute(runCtx, k, rn)
+		go r.execute(runCtx, k, rn, ds)
 	}
 	r.mu.Unlock()
 
@@ -268,7 +270,7 @@ func ContainerName(c *agentv1.CronRun) string {
 	return fmt.Sprintf("%s-cron-%s-%d", c.GetWorkload(), c.GetJob(), c.GetNumber())
 }
 
-func (r *Runner) execute(ctx context.Context, k string, rn *run) {
+func (r *Runner) execute(ctx context.Context, k string, rn *run, ds *agentv1.DesiredState) {
 	spec := rn.spec
 	log := r.Log.With("job", spec.GetJob(), "number", spec.GetNumber(), "workload", spec.GetWorkload())
 	st := &agentv1.CronRunStatus{JobId: spec.GetJobId(), Number: spec.GetNumber(), State: agentv1.CronRunState_CRON_RUN_STATE_RUNNING}
@@ -301,7 +303,7 @@ func (r *Runner) execute(ctx context.Context, k string, rn *run) {
 	r.setStatus(k, rn, st)
 
 	if id == "" {
-		cfg, err := r.Config(ctx, spec.GetWorkload(), spec.GetServing())
+		cfg, err := r.Config(ctx, ds, spec.GetWorkload(), spec.GetServing())
 		if err != nil {
 			if ctx.Err() == nil {
 				fail(err.Error())

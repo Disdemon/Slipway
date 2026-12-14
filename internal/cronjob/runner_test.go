@@ -132,11 +132,13 @@ func (d *fakeDocker) exit(t *testing.T, name string, code int) {
 }
 
 type harness struct {
-	d      *fakeDocker
-	r      *Runner
-	mu     sync.Mutex
-	ds     *agentv1.DesiredState
-	status map[string]*agentv1.CronRunStatus
+	// configured are the desired states containers were configured from.
+	configured []*agentv1.DesiredState
+	d          *fakeDocker
+	r          *Runner
+	mu         sync.Mutex
+	ds         *agentv1.DesiredState
+	status     map[string]*agentv1.CronRunStatus
 }
 
 func newHarness(t *testing.T) *harness {
@@ -144,7 +146,10 @@ func newHarness(t *testing.T) *harness {
 	h.r = &Runner{
 		Docker: h.d,
 		NodeID: "n1",
-		Config: func(_ context.Context, w string, serving bool) (docker.ContainerConfig, error) {
+		Config: func(_ context.Context, ds *agentv1.DesiredState, w string, serving bool) (docker.ContainerConfig, error) {
+			h.mu.Lock()
+			h.configured = append(h.configured, ds)
+			h.mu.Unlock()
 			if w != "shop-web" {
 				return docker.ContainerConfig{}, errors.New(w + " is not deployed on this server")
 			}
@@ -349,6 +354,27 @@ func (h *harness) image(t *testing.T, name string) string {
 	}
 	t.Fatalf("no container %s", name)
 	return ""
+}
+
+// TestRunConfiguredFromItsState: a run's container is configured from the
+// state that let it start, not from whatever is newest when it is made.
+func TestRunConfiguredFromItsState(t *testing.T) {
+	h := newHarness(t)
+	h.set(cronRun("tick", 1, "tick"))
+	h.mu.Lock()
+	let := h.ds
+	h.mu.Unlock()
+	h.r.Sync(t.Context())
+	// A newer state that holds it arrives.
+	held := cronRun("tick", 1, "tick")
+	held.Hold = true
+	h.set(held)
+	h.image(t, "shop-web-cron-tick-1")
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if len(h.configured) != 1 || h.configured[0] != let {
+		t.Fatalf("configured from %v", h.configured)
+	}
 }
 
 // TestRunHeld: a run waiting for a pre-deploy command does not start, nor

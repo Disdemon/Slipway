@@ -82,7 +82,10 @@ func TestCronDuringPreDeployAgainstRealDocker(t *testing.T) {
 
 	var runs []*agentv1.CronRun
 	done := map[uint64]*agentv1.CronRunStatus{}
-	r := &cronjob.Runner{Docker: client, NodeID: nodeID, Config: w.JobConfig, Log: log,
+	r := &cronjob.Runner{Docker: client, NodeID: nodeID, Log: log,
+		Config: func(ctx context.Context, _ *agentv1.DesiredState, name string, serving bool) (docker.ContainerConfig, error) {
+			return w.JobConfig(ctx, current(), name, serving)
+		},
 		Current: func() *agentv1.DesiredState {
 			mu.Lock()
 			defer mu.Unlock()
