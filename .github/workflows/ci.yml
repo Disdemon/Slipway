@@ -111,6 +111,8 @@ jobs:
               -o "dist-next/$c-linux-amd64" "./cmd/$c"
           done
           (cd dist-next && sha256sum -- * >SHA256SUMS)
+      - name: Refuse releases that are not signed
+        run: sudo deploy/test-verify.sh dist
       - name: Install and use Slipway
         env:
           BRANCH: ${{ github.head_ref || github.ref_name }}

@@ -1,6 +1,7 @@
 #!/bin/sh
 # Slipway installer for Ubuntu 22.04/24.04 and Debian 12, amd64 and arm64.
-# See docs/adr/0015-install.md.
+# See docs/adr/0015-install.md. It installs only releases signed by this
+# repository's release workflow (docs/adr/0055-signed-releases.md).
 #
 # Control plane (the first server; it runs apps too):
 #   curl -fsSL https://raw.githubusercontent.com/Disdemon/Slipway/main/deploy/install.sh | sudo sh -s -- --domain slip.example.com
@@ -26,6 +27,16 @@ SERVER=""
 TOKEN=""
 BINARIES="" # a folder of already-built binaries, instead of downloading (tests)
 RESTORE=""
+
+# Where releases come from. A mirror may serve them: the signature is checked
+# all the same.
+RELEASES="${SLIPWAY_RELEASES_URL:-https://github.com/$REPO/releases}"
+# cosign checks the signature. It is downloaded for that and removed again, so
+# it need not be installed; these are the SHA-256 sums of the release used.
+# Keep the version in step with .github/workflows/release.yml.
+COSIGN_VERSION="v3.1.6"
+COSIGN_SHA256_AMD64="318a99ade4156a0c4113aa983b46c0a0830fa7896a096c63121ee47b610a94c6"
+COSIGN_SHA256_ARM64="bbb2ebc765f483cf9fac42da8763dddc2b55b350ee12ea0c44a520a6d6d52334"
 
 PG_IMAGE="postgres:17"
 PG_CONTAINER="slipway-postgres"
@@ -178,8 +189,58 @@ TMP=""
 cleanup() { [ -z "$TMP" ] || rm -rf "$TMP"; }
 trap cleanup EXIT
 
-# fetch installs the named binaries into $BIN, checked against the release's
-# SHA256SUMS.
+# resolve_latest turns "latest" into the release's name, which its signature
+# must be for.
+resolve_latest() {
+	if [ "$VERSION" = "latest" ]; then
+		url="$(curl -fsSL -o /dev/null -w '%{url_effective}' "$RELEASES/latest")" ||
+			die "could not look up the latest release at $RELEASES/latest. Has Slipway been released?"
+		case "$url" in
+		*/tag/v*) VERSION="${url##*/tag/}" ;;
+		*) die "there is no release at $RELEASES/latest. Has Slipway been released?" ;;
+		esac
+	fi
+	case "$VERSION" in
+	v[0-9]*) ;;
+	*) die "$VERSION is not a release, such as v1.2.3" ;;
+	esac
+	case "$VERSION" in
+	*[!A-Za-z0-9.+-]*) die "$VERSION is not a release, such as v1.2.3" ;;
+	esac
+}
+
+# verify_sums checks that $TMP/SHA256SUMS was signed by the release workflow
+# of $REPO on the tag $VERSION, so it is this repository's and this release's.
+verify_sums() {
+	curl -fsSL -o "$TMP/SHA256SUMS.sigstore.json" "$base/SHA256SUMS.sigstore.json" ||
+		die "release $VERSION has no signature ($base/SHA256SUMS.sigstore.json); not installing it"
+	case "$ARCH" in
+	amd64) sum="$COSIGN_SHA256_AMD64" ;;
+	*) sum="$COSIGN_SHA256_ARM64" ;;
+	esac
+	step "Checking the release's signature"
+	curl -fsSL -o "$TMP/cosign" "https://github.com/sigstore/cosign/releases/download/$COSIGN_VERSION/cosign-linux-$ARCH" ||
+		die "could not download cosign $COSIGN_VERSION, which checks the release's signature"
+	printf '%s  %s\n' "$sum" "$TMP/cosign" | sha256sum -c --quiet - >/dev/null 2>&1 ||
+		die "the downloaded cosign does not match its checksum; not installing anything"
+	chmod 0755 "$TMP/cosign"
+	"$TMP/cosign" version >/dev/null 2>&1 ||
+		die "cosign does not run from $TMP. If /tmp is mounted noexec, run the installer with TMPDIR set to a folder that allows it"
+	TUF_ROOT="$TMP/sigstore" "$TMP/cosign" verify-blob \
+		--bundle "$TMP/SHA256SUMS.sigstore.json" \
+		--certificate-identity "https://github.com/$REPO/.github/workflows/release.yml@refs/tags/$VERSION" \
+		--certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+		"$TMP/SHA256SUMS" >"$TMP/cosign.log" 2>&1 || {
+		cat "$TMP/cosign.log" >&2
+		die "the signature of release $VERSION does not check out: these files were not made by $REPO's release workflow for $VERSION, or Sigstore (tuf-repo-cdn.sigstore.dev) cannot be reached. Nothing was installed"
+	}
+	rm -f "$TMP/cosign"
+	say "Signed by $REPO's release workflow for $VERSION."
+}
+
+# fetch installs the named binaries into $BIN. From a release, SHA256SUMS'
+# signature is checked first, then each binary against SHA256SUMS. A folder
+# given with --binaries is installed as it is.
 fetch() {
 	command -v curl >/dev/null 2>&1 || apt_install curl ca-certificates
 	TMP="$(mktemp -d)"
@@ -189,14 +250,12 @@ fetch() {
 			cp "$BINARIES/$name-linux-$ARCH" "$TMP/$name"
 		done
 	else
-		if [ "$VERSION" = "latest" ]; then
-			base="https://github.com/$REPO/releases/latest/download"
-		else
-			base="https://github.com/$REPO/releases/download/$VERSION"
-		fi
+		resolve_latest
+		base="$RELEASES/download/$VERSION"
 		step "Downloading $* ($VERSION, linux/$ARCH)"
 		curl -fsSL -o "$TMP/SHA256SUMS" "$base/SHA256SUMS" ||
 			die "could not download $base/SHA256SUMS. Has Slipway $VERSION been released?"
+		verify_sums
 		for name in "$@"; do
 			file="$name-linux-$ARCH"
 			curl -fsSL -o "$TMP/$file" "$base/$file" || die "could not download $base/$file"

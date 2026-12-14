@@ -373,7 +373,8 @@ exit 1
 SCRIPT
 chmod +x "$broken/slipd-linux-amd64"
 (cd "$broken" && sha256sum -- * >SHA256SUMS)
-/usr/local/bin/slipd upgrade --binaries "$broken" && fail "the broken release went through"
+/usr/local/bin/slipd upgrade --binaries "$broken" 2>/dev/null && fail "a release without a signature went through"
+/usr/local/bin/slipd upgrade --binaries "$broken" --unsigned && fail "the broken release went through"
 journalctl -u slipd-upgrade --no-pager -n 40 || true
 [ "$(running_version)" = "$before" ] || fail "slipd is not back on $before"
 cmp -s /usr/local/bin/slipd "$dist/slipd-linux-amd64" || fail "the old slipd binary is not back"
@@ -388,7 +389,7 @@ retry 60 "web.localhost not served after the rollback" web_serves
 rm -rf "$broken"
 
 echo "--- slipd upgrades itself, then the servers"
-/usr/local/bin/slipd upgrade --binaries "$next" || fail "slipd upgrade"
+/usr/local/bin/slipd upgrade --binaries "$next" --unsigned || fail "slipd upgrade"
 [ "$(running_version)" = v99.0.0-test ] || fail "slipd runs $(running_version), not v99.0.0-test"
 /usr/local/bin/slip-agent version | grep -q v99.0.0-test || fail "this server's agent was not upgraded"
 systemctl is-active --quiet slip-agent || fail "slip-agent is not running after its upgrade"
