@@ -688,6 +688,8 @@ export type UptimeCheck = {
   interval_seconds: number; timeout_seconds: number; enabled: boolean
   status: UptimeStatus; status_since?: string; last_checked_at?: string; last_latency_ms: number; last_error?: string
   cert_expires_at?: string; created_at: string
+  /** A domain check that meets a password prompt: its 401 counts as up. */
+  password_protected?: boolean
   uptime: Record<'1d' | '7d' | '30d' | '90d', number>
   locations: UptimeLocation[]
   days?: UptimeDay[]

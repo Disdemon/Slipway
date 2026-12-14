@@ -8,6 +8,7 @@ import (
 
 	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
 	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/Slipway/internal/uptime"
 	"github.com/Disdemon/Slipway/internal/workload"
 )
 
@@ -120,6 +121,65 @@ func TestMaintenanceIsNotAnOutage(t *testing.T) {
 	}
 	if got := evaluate(); got == state.UptimeDown || alerting() {
 		t.Fatalf("just after: %s", got)
+	}
+}
+
+// The automatic check of a domain behind a password gets a 401, which is the
+// domain answering, not an outage.
+func TestAPasswordIsNotAnOutage(t *testing.T) {
+	now := time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)
+	cp, _ := predeployCluster(t, &now, []string{"n1", "n2"})
+	ctx := context.Background()
+	const host, www = "shop.example.com", "www.shop.example.com"
+	if _, err := cp.PutService(ctx, "shop", "", workload.Spec{Name: "web", Image: "nginx"},
+		state.ServiceOptions{PinnedNode: "n1", Domains: []state.Domain{{Host: host},
+			{Host: www, Rules: &state.EdgeRules{Redirects: []state.Redirect{{From: "/*", To: "https://" + host + "/*"}}}}}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := cp.EvaluateUptime(ctx); err != nil {
+		t.Fatal(err)
+	}
+	// run reports a 401 for every check twice over, as n2 would, and returns
+	// the statuses by domain.
+	run := func() map[string]string {
+		t.Helper()
+		for range 2 {
+			now = now.Add(time.Minute)
+			var results []uptime.Result
+			for _, c := range cp.checksFor(ctx, "n2") {
+				results = append(results, uptime.Result{CheckID: c.ID, At: now, StatusCode: 401, Error: "answered 401 Unauthorized"})
+			}
+			if _, err := cp.exchangeUptime(ctx, "node:n2", "n2", results); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := cp.EvaluateUptime(ctx); err != nil {
+			t.Fatal(err)
+		}
+		checks, err := cp.ListUptimeChecks(ctx)
+		if err != nil || len(checks) != 2 {
+			t.Fatalf("checks: %+v %v", checks, err)
+		}
+		out := map[string]string{}
+		for _, c := range checks {
+			out[c.Domain] = c.Status
+			if c.PasswordProtected != (c.Status == state.UptimeUp) {
+				t.Errorf("%s: protected %v, %s", c.Domain, c.PasswordProtected, c.Status)
+			}
+		}
+		return out
+	}
+	if got := run(); got[host] != state.UptimeDown || got[www] != state.UptimeDown {
+		t.Fatalf("a 401 with no password set: %v", got)
+	}
+	if _, err := cp.SetDomainRules(ctx, "shop", host,
+		state.EdgeRules{BasicAuth: []state.BasicAuthUser{{Username: "ada", Password: "correct-horse"}}}); err != nil {
+		t.Fatal(err)
+	}
+	// The domain, and the one that redirects to it, are up.
+	now = now.Add(10 * time.Minute)
+	if got := run(); got[host] != state.UptimeUp || got[www] != state.UptimeUp {
+		t.Fatalf("behind a password: %v", got)
 	}
 }
 

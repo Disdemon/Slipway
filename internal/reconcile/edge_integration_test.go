@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -19,6 +20,31 @@ import (
 	"github.com/Disdemon/Slipway/internal/docker"
 	"github.com/Disdemon/Slipway/internal/workload"
 )
+
+// fromSibling asks for domain's front page from a container on the proxy's
+// network, using the wget of the proxy's image.
+func fromSibling(ctx context.Context, t *testing.T, client *docker.Client, nodeID, network, domain string) string {
+	t.Helper()
+	cs, err := client.ListContainers(ctx, map[string]string{LabelProxy: nodeID})
+	if err != nil || len(cs) != 1 {
+		t.Fatalf("the proxy container: %v, %v", cs, err)
+	}
+	d, err := client.InspectContainer(ctx, cs[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []byte
+	for deadline := time.Now().Add(60 * time.Second); time.Now().Before(deadline) && ctx.Err() == nil; time.Sleep(500 * time.Millisecond) {
+		out, err = exec.CommandContext(ctx, "docker", "run", "--rm", "--network", network,
+			"--add-host", domain+":"+d.IP(network), "--entrypoint", "wget", DefaultProxyImage,
+			"-q", "-O-", "--no-check-certificate", "https://"+domain+"/").CombinedOutput()
+		if err == nil {
+			return strings.TrimSpace(string(out))
+		}
+	}
+	t.Fatalf("wget from the proxy's network: %v: %s", err, out)
+	return ""
+}
 
 // TestDomainRulesAndMaintenanceAgainstRealDocker sends requests through a
 // real Caddy with redirects, basic auth, response headers and maintenance
@@ -216,12 +242,18 @@ func TestDomainRulesAndMaintenanceAgainstRealDocker(t *testing.T) {
 	}
 	maintained()
 	expectMaintenance()
-	// The request comes from Docker's side of the bridge, a private address;
-	// a range that cannot hold it shows the page.
 	maintained("203.0.113.0/24")
 	expectMaintenance()
+	// This test's requests come through Docker's port proxy, from the
+	// network's gateway, as those of visitors whose address it hides do:
+	// not even a list of everyone lets them in.
 	maintained("0.0.0.0/0", "::/0")
-	ask(plain, "/", "", "", status200)
+	expectMaintenance()
+	// A visitor whose own address the proxy sees, here another container on
+	// its network, gets through.
+	if got := fromSibling(ctx, t, client, nodeID, network, plain); got != "hello-slipway" {
+		t.Errorf("an allowed visitor got %q", got)
+	}
 
 	// And while the app's containers are gone.
 	desired.Workloads = nil

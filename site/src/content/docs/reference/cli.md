@@ -588,7 +588,8 @@ usage:
   slip uptime show [--project P] <id>       A check: where it ran from, and its uptime
   slip uptime add [--project P] [--name N] [--keyword K] [--expect STATUS]
                   [--interval 60] [--timeout 10] <url | host:port>
-                                            Check an address; host:port is a TCP check
+                                            Check an address; host:port is a TCP check.
+                                            One behind a password needs --expect 401
   slip uptime set [--project P] [--path /healthz] [--target T] [--expect STATUS]
                   [--keyword K] [--interval S] [--timeout S] [--enable|--disable] <id>
                                             Change a check

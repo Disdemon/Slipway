@@ -58,6 +58,86 @@ func TestEdgeRulesValidation(t *testing.T) {
 	}
 }
 
+// Previews are as closed as every domain of their base service, and follow
+// its rules without waiting for a push.
+func TestPreviewsFollowTheirBasesRules(t *testing.T) {
+	s := openStore(t)
+	enroll(t, s, "n1", t0)
+	if _, err := s.CreateProject(ctx, "shop", t0); err != nil {
+		t.Fatal(err)
+	}
+	// The open domain sorts before the one that gets a password.
+	spec := workload.Spec{Name: "web", Image: "nginx"}
+	domains := []Domain{{Host: "api.shop.example.com"}, {Host: "internal.shop.example.com"}}
+	if _, _, err := s.PutService(ctx, "shop", "", spec, ServiceOptions{Domains: domains}, t0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SetPreviewSettings(ctx, "shop", &PreviewSettings{Domain: "preview.example.com"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SyncPreview(ctx, PreviewRequest{Project: "shop", RepoURL: "https://github.com/acme/shop.git", Repository: "acme/shop",
+		PR: 7, Branch: "cart", Commit: strings.Repeat("1", 40)}, t0); err != nil {
+		t.Fatal(err)
+	}
+	preview := func() *EdgeRules {
+		t.Helper()
+		svc, err := s.GetService(ctx, "shop", "pr-7", "web")
+		if err != nil || len(svc.Domains) != 1 {
+			t.Fatalf("preview = %+v, %v", svc.Domains, err)
+		}
+		return svc.Domains[0].Rules
+	}
+	if r := preview(); r != nil {
+		t.Fatalf("an open base's preview has rules: %+v", r)
+	}
+	set := func(rules EdgeRules) {
+		t.Helper()
+		before := generation(t, s, "n1")
+		_, change, err := s.SetDomainRules(ctx, "shop", "internal.shop.example.com", rules, t0)
+		if err != nil || !slices.Contains(change.Nodes, "n1") || generation(t, s, "n1") <= before {
+			t.Fatalf("set: %v, nodes %v", err, change.Nodes)
+		}
+	}
+	password := func(want string) {
+		t.Helper()
+		r := preview()
+		if r == nil || len(r.BasicAuth) != 1 || bcrypt.CompareHashAndPassword([]byte(r.BasicAuth[0].Hash), []byte(want)) != nil {
+			t.Fatalf("the preview does not ask for %q: %+v", want, r)
+		}
+	}
+	user := func(pw string) EdgeRules {
+		return EdgeRules{BasicAuth: []BasicAuthUser{{Username: "ada", Password: pw}},
+			Redirects: []Redirect{{From: "/old", To: "/new"}}}
+	}
+	set(user("correct-horse"))
+	password("correct-horse")
+	if r := preview(); len(r.Redirects) != 0 {
+		t.Errorf("the preview took the base's redirects: %+v", r.Redirects)
+	}
+	set(user("battery-staple"))
+	password("battery-staple")
+
+	// A preview made now is closed too, though the first domain is open.
+	if _, err := s.SyncPreview(ctx, PreviewRequest{Project: "shop", RepoURL: "https://github.com/acme/shop.git", Repository: "acme/shop",
+		PR: 7, Branch: "cart", Commit: strings.Repeat("2", 40)}, t0); err != nil {
+		t.Fatal(err)
+	}
+	password("battery-staple")
+
+	set(EdgeRules{})
+	if r := preview(); r != nil {
+		t.Fatalf("after the password went: %+v", r)
+	}
+	// Rules put with the service, as slipway.toml does, reach previews too.
+	domains[1].Rules = &EdgeRules{Headers: []HeaderRule{{Action: "set", Name: "X-Robots-Tag", Value: "noindex"}}}
+	if _, _, err := s.PutService(ctx, "shop", "", spec, ServiceOptions{Domains: domains}, t0); err != nil {
+		t.Fatal(err)
+	}
+	if r := preview(); r == nil || len(r.Headers) != 1 || r.Headers[0].Value != "noindex" {
+		t.Fatalf("after a put: %+v", r)
+	}
+}
+
 func TestDomainRules(t *testing.T) {
 	s := openStore(t)
 	enroll(t, s, "n1", t0)

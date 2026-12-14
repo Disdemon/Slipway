@@ -60,8 +60,14 @@ exported again. The `Authorization` header is not passed on to your app.
 and `remove` drops it, also for headers your app sent. A domain takes one rule
 for each header name.
 
-A [preview](/guides/previews/) gets the passwords and headers of the service's
-first domain.
+The domain's [uptime check](/guides/uptime-and-status-pages/) counts the 401 as
+up, so it no longer shows whether the app behind the password is. A check you
+add of such an address needs `--expect 401`.
+
+A [preview](/guides/previews/) gets the passwords and headers of all the
+service's domains, so it asks for a password if any of them does. Open previews
+follow as soon as you change them. Where two domains have a user of the same
+name, the password of the first domain by name counts.
 
 ## Maintenance mode
 
@@ -81,6 +87,11 @@ containers are down, so you can stop, move or restore them behind it.
 - `--allow` takes IP addresses and CIDR ranges that still reach the app, so you
   can test it. The server compares them with the address that connects, so the
   list does not work for domains behind Cloudflare's proxy or another proxy.
+- On a default Docker install, visitors over IPv6 reach the proxy from Docker's
+  own address on the server, as do requests from the server itself. That
+  address never matches the list, so they get the page, even if you listed
+  their address or a range holding Docker's. Test over IPv4 from another
+  machine.
 - Uptime checks and alerts treat maintenance as expected: nobody is paged, and
   status pages show "Under maintenance".
 - Ports published on the server with `ports` do not go through the proxy, so

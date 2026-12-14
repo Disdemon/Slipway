@@ -115,6 +115,8 @@ func (cp *ControlPlane) SetDomainRules(ctx context.Context, project, host string
 		return state.EdgeRules{}, storeErr(err)
 	}
 	cp.changed(svc, change)
+	// Its uptime checks expect a password prompt, or no longer do.
+	cp.uptimeChanged(svc.Project)
 	cp.log.Info("domain rules set", "service", svc.Label(), "domain", host)
 	return cp.DomainRules(ctx, project, host)
 }

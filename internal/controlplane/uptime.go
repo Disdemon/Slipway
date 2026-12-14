@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"net/url"
 	"regexp"
 	"slices"
@@ -58,6 +59,8 @@ type uptimeState struct {
 	checks   []state.UptimeCheck
 	servedBy map[int64][]string
 	nodes    []string
+	// prompted are the domain checks a password prompt answers: a 401 is up.
+	prompted map[int64]bool
 	lastEval time.Time
 	lastSync time.Time
 }
@@ -70,6 +73,9 @@ type UptimeCheckView struct {
 	// -1 without data.
 	Uptime map[string]float64 `json:"uptime"`
 	Days   []state.UptimeDay  `json:"days,omitempty"`
+	// PasswordProtected marks a domain check that a password prompt answers:
+	// its 401 counts as up, and says nothing of the app behind it.
+	PasswordProtected bool `json:"password_protected,omitempty"`
 }
 
 // UptimeLocation is the latest result of a check from one place.
@@ -179,9 +185,11 @@ func (cp *ControlPlane) ListUptimeChecks(ctx context.Context) ([]UptimeCheckView
 	for _, d := range days {
 		byCheck[d.CheckID] = append(byCheck[d.CheckID], d)
 	}
+	prompted := cp.promptedChecks(ctx)
 	out := make([]UptimeCheckView, len(checks))
 	for i, c := range checks {
-		out[i] = UptimeCheckView{UptimeCheck: c, Uptime: uptimeShares(byCheck[c.ID], now), Locations: []UptimeLocation{}, Days: byCheck[c.ID]}
+		out[i] = UptimeCheckView{UptimeCheck: c, Uptime: uptimeShares(byCheck[c.ID], now), Locations: []UptimeLocation{}, Days: byCheck[c.ID],
+			PasswordProtected: prompted[c.ID]}
 	}
 	return out, nil
 }
@@ -204,7 +212,8 @@ func (cp *ControlPlane) GetUptimeCheck(ctx context.Context, project string, id i
 	}
 	names := cp.locationNames(ctx)
 	served := cp.uptimeAssignment(ctx).servedBy[id]
-	v := UptimeCheckView{UptimeCheck: c, Days: days, Uptime: uptimeShares(days, now), Locations: []UptimeLocation{}}
+	v := UptimeCheckView{UptimeCheck: c, Days: days, Uptime: uptimeShares(days, now), Locations: []UptimeLocation{},
+		PasswordProtected: cp.promptedChecks(ctx)[id]}
 	for loc, rs := range byLocation(results) {
 		last := rs[len(rs)-1]
 		v.Locations = append(v.Locations, UptimeLocation{Location: loc, Name: cmp.Or(names[loc], loc), At: last.At, OK: last.OK,
@@ -369,7 +378,12 @@ func (cp *ControlPlane) uptimeAssignment(ctx context.Context) *uptimeState {
 		u.nodes = append(u.nodes, n.ID)
 	}
 	maintained := maintainedHosts(services)
+	rules := domainRules(services)
+	u.prompted = map[int64]bool{}
 	for _, c := range checks {
+		if promptsForPassword(rules, c) {
+			u.prompted[c.ID] = true
+		}
 		// A check of a service in maintenance mode is not run.
 		if !c.Enabled || maintenanceOf(maintained, c).Enabled {
 			continue
@@ -410,6 +424,59 @@ func everyNode(nodes, served []string) bool {
 		}
 	}
 	return true
+}
+
+// promptedChecks returns the checks whose 401 counts as up. The map is not
+// changed once returned.
+func (cp *ControlPlane) promptedChecks(ctx context.Context) map[int64]bool {
+	u := cp.uptimeAssignment(ctx)
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.prompted
+}
+
+// domainRules are the rules of every domain that has some.
+func domainRules(services []state.Service) map[string]*state.EdgeRules {
+	out := map[string]*state.EdgeRules{}
+	for _, svc := range services {
+		for _, d := range svc.Domains {
+			if d.Rules != nil {
+				out[strings.ToLower(d.Host)] = d.Rules
+			}
+		}
+	}
+	return out
+}
+
+// promptsForPassword reports whether a domain's check meets a password
+// prompt: its domain asks for one, or redirects the checked path to a domain
+// that does. A check the user gave a status to expect goes by that.
+func promptsForPassword(rules map[string]*state.EdgeRules, c state.UptimeCheck) bool {
+	if !c.Auto || c.ExpectedStatus != 0 {
+		return false
+	}
+	asks := func(host string) bool {
+		r := rules[strings.ToLower(host)]
+		return r != nil && len(r.BasicAuth) > 0
+	}
+	if asks(c.Domain) {
+		return true
+	}
+	r := rules[strings.ToLower(c.Domain)]
+	u, err := url.Parse(c.Target)
+	if r == nil || err != nil {
+		return false
+	}
+	path := cmp.Or(u.Path, "/")
+	for _, rd := range r.Redirects {
+		prefix, wild := strings.CutSuffix(rd.From, "/*")
+		if rd.From != path && !(wild && (prefix == "" || path == prefix || strings.HasPrefix(path, prefix+"/"))) {
+			continue
+		}
+		to, err := url.Parse(strings.TrimSuffix(rd.To, "/*"))
+		return err == nil && to.Host != "" && asks(to.Hostname())
+	}
+	return false
 }
 
 func toRunnable(c state.UptimeCheck) uptime.Check {
@@ -454,13 +521,19 @@ func (cp *ControlPlane) exchangeUptime(ctx context.Context, location, nodeID str
 		mine[c.ID] = true
 	}
 	now := cp.now()
+	prompted := cp.promptedChecks(ctx)
 	var keep []state.UptimeResult
 	for _, r := range results {
 		if !mine[r.CheckID] || r.At.Before(now.Add(-time.Hour)) || r.At.After(now.Add(time.Minute)) {
 			continue
 		}
-		keep = append(keep, state.UptimeResult{CheckID: r.CheckID, Location: location, At: r.At, OK: r.OK,
-			StatusCode: r.StatusCode, LatencyMS: r.LatencyMS, Error: r.Error, CertExpires: r.CertExpires})
+		res := state.UptimeResult{CheckID: r.CheckID, Location: location, At: r.At, OK: r.OK,
+			StatusCode: r.StatusCode, LatencyMS: r.LatencyMS, Error: r.Error, CertExpires: r.CertExpires}
+		// The password prompt is the domain answering.
+		if !res.OK && res.StatusCode == http.StatusUnauthorized && prompted[r.CheckID] {
+			res.OK, res.Error = true, ""
+		}
+		keep = append(keep, res)
 	}
 	if err := cp.store.RecordUptimeResults(ctx, keep); err != nil {
 		return nil, err

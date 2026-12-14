@@ -31,9 +31,21 @@ ADR-043) and sends the nodes that serve the domain a new desired state.
 
 A change to a service that says nothing about a domain's rules keeps them,
 so `--domain`, a template or a Compose stack does not drop a password.
-Removing the domain removes its rules. A preview (ADR-009) copies the basic
-auth users and headers of the service's first domain, so a protected site's
-previews are protected too; redirects name hosts, so they are not copied.
+Removing the domain removes its rules. A preview (ADR-009) takes the basic
+auth users and headers of all the service's domains, so it is as closed as the
+most closed of them, and keeps following them: a change to the base's rules
+rewrites the open previews' in the same transaction. Of a user or header two
+domains share, the first domain's counts. Redirects name hosts, so they are
+not copied. A base service left with no domain leaves its previews as they
+were.
+
+### Uptime checks behind a password
+
+The automatic check of a domain (ADR-041) has no password, so a 401 counts as
+up for a protected domain, and for one that redirects to it. slipd decides
+this as results arrive, so servers and probes need nothing new. Such a check
+no longer sees whether the app is up, which the dashboard and CLI say. A check
+with an expected status goes by that.
 
 ### What the proxy does
 
@@ -116,6 +128,12 @@ headers are ignored by it until it is upgraded.
 
 ## Consequences
 
+- Docker's port proxy connects to Caddy from a network's gateway for visitors
+  whose address it hides: over IPv6 to an IPv4-only network, and from the
+  server itself. The agent reads the gateways of the proxy's networks and
+  never lets them past the page, whatever the allowlist holds; if it can read
+  none, the allowlist lets nobody in. Refusing private ranges instead would
+  miss custom Docker address pools and block a VPN's real clients.
 - The allowlist sees the address that connects. Behind Cloudflare's proxy,
   or any other proxy, that is the proxy's, so the list cannot pick out a
   visitor there. Trusting a proxy's forwarded address is left for later.

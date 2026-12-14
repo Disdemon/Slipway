@@ -273,6 +273,16 @@ func (p *Proxy) reconcile(ctx context.Context, desired Desired) (*agentv1.ProxyS
 	for _, c := range desired.Certificates {
 		certs = append(certs, proxy.Certificate{Names: c.GetNames(), CertPEM: c.GetCertPem(), KeyPEM: c.GetKeyPem()})
 	}
+	// An allowlist is only as good as knowing which addresses are Docker's
+	// own, and those are the proxy container's.
+	allows := slices.ContainsFunc(routes, hasAllowlist)
+	var gateways []string
+	if allows {
+		var err error
+		if gateways, err = p.gateways(ctx); err != nil {
+			return nil, err
+		}
+	}
 	opts := proxy.Options{
 		AdminSocket:  proxyMount + "/admin.sock",
 		Resolver:     "unix/" + proxyMount + "/" + lookupSocket,
@@ -282,7 +292,7 @@ func (p *Proxy) reconcile(ctx context.Context, desired Desired) (*agentv1.ProxyS
 	if desired.HTTPLogs {
 		opts.AccessLog = proxyMount + "/" + AccessLogFile
 	}
-	config, err := proxy.Config(routes, opts)
+	config, err := proxy.Config(guardAllowlists(routes, gateways), opts)
 	if err != nil {
 		return nil, err
 	}
@@ -306,11 +316,15 @@ func (p *Proxy) reconcile(ctx context.Context, desired Desired) (*agentv1.ProxyS
 	p.Lookups.Set(lookups)
 
 	file := filepath.Join(p.Dir, "caddy.json")
-	if old, err := os.ReadFile(file); err != nil || !bytes.Equal(old, config) {
-		// It may hold certificate keys: only root, as Caddy runs, reads it.
-		if err := fileutil.WriteAtomic(file, config, 0o600); err != nil {
-			return nil, err
+	save := func(config []byte) error {
+		if old, err := os.ReadFile(file); err == nil && bytes.Equal(old, config) {
+			return nil
 		}
+		// It may hold certificate keys: only root, as Caddy runs, reads it.
+		return fileutil.WriteAtomic(file, config, 0o600)
+	}
+	if err := save(config); err != nil {
+		return nil, err
 	}
 
 	if err := p.Runtime.EnsureNetwork(ctx, p.Network, map[string]string{LabelManaged: "true"}); err != nil {
@@ -326,6 +340,22 @@ func (p *Proxy) reconcile(ctx context.Context, desired Desired) (*agentv1.ProxyS
 	if err := p.routeMesh(ctx, id, desired.Mesh); err != nil {
 		return nil, err
 	}
+	// A proxy started or joined to a network in this pass has gateways the
+	// configuration was made without.
+	if allows {
+		now, err := p.gateways(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if !slices.Equal(now, gateways) {
+			if config, err = proxy.Config(guardAllowlists(routes, now), opts); err != nil {
+				return nil, err
+			}
+			if err := save(config); err != nil {
+				return nil, err
+			}
+		}
+	}
 
 	// A proxy started in this pass reads caddy.json itself, but loading
 	// through the socket also confirms that Caddy came up.
@@ -337,6 +367,56 @@ func (p *Proxy) reconcile(ctx context.Context, desired Desired) (*agentv1.ProxyS
 		p.Log.Info("edge proxy configured", "routes", len(routes))
 	}
 	return &agentv1.ProxyStatus{State: agentv1.WorkloadState_WORKLOAD_STATE_RUNNING}, nil
+}
+
+func hasAllowlist(r proxy.Route) bool {
+	return r.Maintenance != nil && len(r.Maintenance.Allow) > 0
+}
+
+// guardAllowlists returns the routes with each maintenance allowlist shut to
+// the gateways. With no gateway known, the allowlist is left out: everyone
+// gets the page.
+func guardAllowlists(routes []proxy.Route, gateways []string) []proxy.Route {
+	out := slices.Clone(routes)
+	for i, r := range out {
+		if !hasAllowlist(r) {
+			continue
+		}
+		m := *r.Maintenance
+		if m.Gateways = gateways; len(gateways) == 0 {
+			m.Allow = nil
+		}
+		out[i].Maintenance = &m
+	}
+	return out
+}
+
+// gateways returns the host's addresses on the networks of the running proxy
+// container.
+func (p *Proxy) gateways(ctx context.Context) ([]string, error) {
+	cs, err := p.Runtime.ListContainers(ctx, map[string]string{LabelManaged: "true", LabelProxy: p.NodeID})
+	if err != nil {
+		return nil, fmt.Errorf("list containers: %w", err)
+	}
+	var out []string
+	for _, c := range cs {
+		if !c.Running() {
+			continue
+		}
+		for _, raw := range c.NetworkSettings.Networks {
+			var ep struct{ Gateway, IPv6Gateway string }
+			if json.Unmarshal(raw, &ep) != nil {
+				continue
+			}
+			for _, g := range []string{ep.Gateway, ep.IPv6Gateway} {
+				if a, err := netip.ParseAddr(g); err == nil {
+					out = append(out, a.String())
+				}
+			}
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out), nil
 }
 
 // answersAlone reports whether a route answers some requests with nothing

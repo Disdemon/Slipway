@@ -144,8 +144,8 @@ function MaintenanceCard({ s, canEdit, onChanged }: { s: Service; canEdit: boole
           <Labelled label="Retry after" hint="minutes; sent in the Retry-After header">
             <span className="block w-28"><Input type="number" min={0} max={10080} step="any" value={minutes} placeholder="10" onChange={(e) => setMinutes(e.target.value)} /></span>
           </Labelled>
-          <Labelled label="Still reach the app" hint="IP addresses or CIDR ranges, one per line">
-            <textarea value={allow} rows={2} spellCheck={false} placeholder={'203.0.113.7\n10.0.0.0/8'}
+          <Labelled label="Still reach the app" hint="IP addresses or CIDR ranges, one per line. Visitors over IPv6 on a default Docker install, or from the server itself, always get the page.">
+            <textarea value={allow} rows={2} spellCheck={false} placeholder={'203.0.113.7\n198.51.100.0/24'}
               onChange={(e) => setAllow(e.target.value)} className={`${area} font-mono text-xs`} />
           </Labelled>
         </fieldset>
@@ -249,7 +249,7 @@ function RulesEditor({ project, host, rules, canEdit, onSaved }: {
           ))}
         </Group>
         <Group title="Password protection" none={!users.length} empty="Open to everyone" canEdit={canEdit} add="Add user"
-          hint="Visitors sign in with HTTP basic auth. Passwords are stored hashed and never shown again."
+          hint="Visitors sign in with HTTP basic auth. Passwords are stored hashed and never shown again. The domain’s uptime check then counts the 401 as up, so it no longer sees whether the app is."
           onAdd={() => setDraft((d) => ({ ...d, users: [...d.users, { username: '', password: '', password_set: false }] }))}>
           {users.map((u, i) => (
             <div key={i} className="flex items-center gap-2">

@@ -192,7 +192,7 @@ function AddCheck({ onClose, onAdded }: { onClose: () => void; onAdded: () => vo
         <div className="grid grid-cols-3 gap-3">
           <Field label="Name"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Optional" /></Field>
           {kind !== 'tcp' && (
-            <Field label="Expect status"><Input value={expect} onChange={(e) => setExpect(e.target.value.replace(/\D/g, ''))} placeholder="< 400" inputMode="numeric" /></Field>
+            <Field label="Expect status" hint="401 behind a password"><Input value={expect} onChange={(e) => setExpect(e.target.value.replace(/\D/g, ''))} placeholder="< 400" inputMode="numeric" /></Field>
           )}
           <Field label="Every">
             <select value={interval} onChange={(e) => setInterval(e.target.value)} className={selectClass}>
@@ -251,6 +251,12 @@ function CheckDetail({ check, onClose, onChanged }: { check: UptimeCheck; onClos
           {c.cert_expires_at && <span className="text-zinc-500">Certificate expires <Time iso={c.cert_expires_at} /></span>}
         </div>
         {c.enabled && c.status === 'down' && c.last_error && <ErrorNote>{c.last_error}</ErrorNote>}
+        {c.password_protected && (
+          <p className="rounded-lg border border-line bg-canvas px-3 py-2 text-xs text-zinc-400">
+            This domain asks for a password, which the check does not have, so a 401 answer counts as up. It shows the
+            domain answers, not that the app behind the password does.
+          </p>
+        )}
         <div>
           <Bars days={c.days} tall />
           <div className="mt-1.5 flex justify-between text-xs text-zinc-500"><span>90 days ago</span><span>Today</span></div>

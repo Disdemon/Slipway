@@ -28,6 +28,10 @@ type Maintenance struct {
 	RetryAfter int
 	// Allow are the addresses and ranges that still reach the upstreams.
 	Allow []string
+	// Gateways are the host's addresses on the proxy's networks. Docker's
+	// port proxy connects from them for visitors whose address it hides, as
+	// over IPv6, so they get the page whatever Allow holds.
+	Gateways []string
 }
 
 // authRealm is what a browser says the password is for.
@@ -49,10 +53,12 @@ func handlers(r Route, resolver string) []any {
 		if len(m.Allow) == 0 {
 			return []any{page}
 		}
-		out = append(out, subroute(map[string]any{
-			"match":  []any{map[string]any{"not": []any{map[string]any{"remote_ip": map[string]any{"ranges": m.Allow}}}}},
-			"handle": []any{page},
-		}))
+		// The sets of a match are alternatives: not allowed, or a gateway.
+		match := []any{map[string]any{"not": []any{remoteIP(m.Allow)}}}
+		if len(m.Gateways) > 0 {
+			match = append(match, remoteIP(m.Gateways))
+		}
+		out = append(out, subroute(map[string]any{"match": match, "handle": []any{page}}))
 	}
 	if h := responseHeaders(r.Headers); h != nil {
 		out = append(out, h)
@@ -76,6 +82,11 @@ func handlers(r Route, resolver string) []any {
 		proxy["headers"] = map[string]any{"request": map[string]any{"delete": []string{"Authorization"}}}
 	}
 	return append(out, proxy)
+}
+
+// remoteIP matches the address a request's connection comes from.
+func remoteIP(ranges []string) map[string]any {
+	return map[string]any{"remote_ip": map[string]any{"ranges": ranges}}
 }
 
 func subroute(routes ...any) map[string]any {

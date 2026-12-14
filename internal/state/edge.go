@@ -423,6 +423,101 @@ func scanDomains(raw []byte) ([]Domain, error) {
 	return out, nil
 }
 
+// previewRules are the rules a preview of a service takes: the users and the
+// headers of all its domains, so it is as closed as they are, and none of
+// their redirects. Of a user or a header that two domains both have, the
+// first domain's counts.
+func previewRules(domains []Domain) *EdgeRules {
+	out := &EdgeRules{}
+	users, headers := map[string]bool{}, map[string]bool{}
+	for _, d := range domains {
+		if d.Rules == nil {
+			continue
+		}
+		for _, u := range d.Rules.BasicAuth {
+			if !users[u.Username] && len(out.BasicAuth) < MaxBasicAuthUsers {
+				users[u.Username] = true
+				out.BasicAuth = append(out.BasicAuth, u)
+			}
+		}
+		// The rules of one header come from one domain, together.
+		var taken []string
+		for _, h := range d.Rules.Headers {
+			if name := strings.ToLower(h.Name); !headers[name] && len(out.Headers) < MaxHeaderRules {
+				taken = append(taken, name)
+				out.Headers = append(out.Headers, h)
+			}
+		}
+		for _, name := range taken {
+			headers[name] = true
+		}
+	}
+	return out
+}
+
+// syncPreviewRules gives the open previews of a service the rules they take
+// from it, when its domains' rules changed from before to after and it is of
+// the environment previews copy. It returns the nodes whose proxies change.
+// A service left without domains leaves them as they are: that is no reason
+// to open them up.
+func (s *PostgresStore) syncPreviewRules(ctx context.Context, tx pgx.Tx, serviceID string, before, after []Domain, now time.Time) ([]string, error) {
+	rules := previewRules(after)
+	if len(after) == 0 || !rulesDiffer(previewRules(before), rules) {
+		return nil, nil
+	}
+	rows, err := tx.Query(ctx,
+		`SELECT ps.id FROM services b
+		 JOIN environments be ON be.id = b.environment_id
+		 JOIN projects pr ON pr.id = b.project_id
+		 JOIN previews pv ON pv.project_id = b.project_id
+		 JOIN services ps ON ps.environment_id = pv.environment_id AND ps.name = b.name
+		 WHERE b.id = $1 AND pr.preview_settings IS NOT NULL
+		   AND be.name = coalesce(nullif(pr.preview_settings->>'base', ''), $2)
+		 ORDER BY ps.id`, serviceID, DefaultEnvironment)
+	if err != nil {
+		return nil, err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, err
+	}
+	if rules.Empty() {
+		rules = nil
+	}
+	var nodes []string
+	for _, id := range ids {
+		preview, err := s.scanService(tx.QueryRow(ctx, serviceSelect+" WHERE s.id = $1", id))
+		if err != nil {
+			return nil, err
+		}
+		var changes []string
+		for _, d := range preview.Domains {
+			lines := describeRules(d.Host, d.Rules, rules)
+			if len(lines) == 0 {
+				continue
+			}
+			stored, auth, err := storedRules(rules)
+			if err != nil {
+				return nil, err
+			}
+			if _, err := tx.Exec(ctx, "UPDATE service_domains SET rules = $2, auth = $3 WHERE host = $1", d.Host, stored, auth); err != nil {
+				return nil, err
+			}
+			changes = append(changes, lines...)
+		}
+		if len(changes) == 0 {
+			continue
+		}
+		if err := recordConfigChange(ctx, tx, id, changes, now); err != nil {
+			return nil, err
+		}
+		for _, n := range nodesOf(preview.Placements()) {
+			nodes = appendNode(nodes, n)
+		}
+	}
+	return nodes, nil
+}
+
 // SetDomainRules implements Store: it replaces the rules of a domain of a
 // service in project. A user given without a password keeps theirs; a new
 // one needs one. It deploys nothing: only the proxies change.
@@ -457,7 +552,7 @@ func (s *PostgresStore) SetDomainRules(ctx context.Context, project, host string
 		if next == nil {
 			next = &EdgeRules{}
 		}
-		old := svc.Domains[i]
+		old, before := svc.Domains[i], slices.Clone(svc.Domains)
 		d := old
 		d.Rules = next
 		d = carryRules(svc.Domains, []Domain{d})[0]
@@ -484,6 +579,13 @@ func (s *PostgresStore) SetDomainRules(ctx context.Context, project, host string
 			return err
 		}
 		change.Nodes = nodesOf(svc.Placements())
+		previews, err := s.syncPreviewRules(ctx, tx, svc.ID, before, svc.Domains, now)
+		if err != nil {
+			return err
+		}
+		for _, n := range previews {
+			change.Nodes = appendNode(change.Nodes, n)
+		}
 		return bumpNodes(ctx, tx, change.Nodes)
 	})
 	return svc, change, err

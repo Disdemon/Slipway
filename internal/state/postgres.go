@@ -905,6 +905,13 @@ func (s *PostgresStore) putServiceTx(ctx context.Context, tx pgx.Tx, project, en
 	if err := setDomains(ctx, tx, svc.ID, domains); err != nil {
 		return svc, change, err
 	}
+	previewNodes, err := s.syncPreviewRules(ctx, tx, svc.ID, existing.Domains, domains, now)
+	if err != nil {
+		return svc, change, err
+	}
+	for _, n := range previewNodes {
+		change.Nodes = appendNode(change.Nodes, n)
+	}
 	changes := describeChange(existing, found, svc)
 	if deploy {
 		if meta.changes == nil {

@@ -154,12 +154,18 @@ func TestMaintenance(t *testing.T) {
 	}
 
 	// With an allowlist, the listed addresses go on to the password and the app.
-	m.Allow = []string{"203.0.113.7", "10.0.0.0/8"}
+	m.Allow = []string{"203.0.113.7", "198.51.100.0/24"}
 	h = handled(t, r)
 	if got := kinds(h); got != "subroute authentication reverse_proxy" {
 		t.Fatalf("handlers = %s", got)
 	}
-	if got := asJSON(t, path(t, h[0], "routes", 0, "match")); got != `[{"not":[{"remote_ip":{"ranges":["203.0.113.7","10.0.0.0/8"]}}]}]` {
+	if got := asJSON(t, path(t, h[0], "routes", 0, "match")); got != `[{"not":[{"remote_ip":{"ranges":["203.0.113.7","198.51.100.0/24"]}}]}]` {
+		t.Errorf("match = %s", got)
+	}
+	// A gateway gets the page too, whatever the list says.
+	m.Gateways = []string{"172.18.0.1"}
+	want := `[{"not":[{"remote_ip":{"ranges":["203.0.113.7","198.51.100.0/24"]}}]},{"remote_ip":{"ranges":["172.18.0.1"]}}]`
+	if got := asJSON(t, path(t, handled(t, r)[0], "routes", 0, "match")); got != want {
 		t.Errorf("match = %s", got)
 	}
 
