@@ -891,6 +891,11 @@ export type CronRun = {
   finished_at?: string
   exit_code?: number
   message?: string
+  // hold says what the run waits, or waited, for: its service's pre-deploy
+  // command. held_at without released_at is a run still waiting.
+  hold?: string
+  held_at?: string
+  released_at?: string
   // output is only on a single run, the end of stdout and stderr.
   output?: string
   created_at: string

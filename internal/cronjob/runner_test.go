@@ -144,11 +144,15 @@ func newHarness(t *testing.T) *harness {
 	h.r = &Runner{
 		Docker: h.d,
 		NodeID: "n1",
-		Config: func(_ context.Context, w string) (docker.ContainerConfig, error) {
+		Config: func(_ context.Context, w string, serving bool) (docker.ContainerConfig, error) {
 			if w != "shop-web" {
 				return docker.ContainerConfig{}, errors.New(w + " is not deployed on this server")
 			}
-			return docker.ContainerConfig{Image: "web:1", Env: []string{"A=1"}, Labels: map[string]string{reconcile.LabelNode: "n1"}}, nil
+			image := "web:1"
+			if serving {
+				image = "web:0"
+			}
+			return docker.ContainerConfig{Image: image, Env: []string{"A=1"}, Labels: map[string]string{reconcile.LabelNode: "n1"}}, nil
 		},
 		Current: func() *agentv1.DesiredState {
 			h.mu.Lock()
@@ -326,6 +330,73 @@ func TestRunPickedUpAgainAndStrays(t *testing.T) {
 	if len(h.d.created) != 0 || !slices.Contains(h.d.removed, stray.ID) || !slices.Contains(h.d.removed, running.ID) {
 		t.Fatalf("created %v, removed %v", h.d.created, h.d.removed)
 	}
+}
+
+// image is the image of the container named name.
+func (h *harness) image(t *testing.T, name string) string {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		h.d.mu.Lock()
+		for _, c := range h.d.byID {
+			if slices.Contains(c.Names, "/"+name) {
+				h.d.mu.Unlock()
+				return c.cfg.Image
+			}
+		}
+		h.d.mu.Unlock()
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatalf("no container %s", name)
+	return ""
+}
+
+// TestRunHeld: a run waiting for a pre-deploy command does not start, nor
+// take a place among those running; let go, it starts as it is then told to.
+func TestRunHeld(t *testing.T) {
+	h := newHarness(t)
+	ctx := t.Context()
+	held := cronRun("tick", 1, "tick")
+	held.Hold = true
+	other := cronRun("other", 1, "other")
+	h.set(held, other)
+	h.r.Sync(ctx)
+	h.wait(t, "cron_other#1", agentv1.CronRunState_CRON_RUN_STATE_RUNNING)
+	h.d.exit(t, "shop-web-cron-other-1", 0)
+	h.wait(t, "cron_other#1", agentv1.CronRunState_CRON_RUN_STATE_SUCCEEDED)
+	h.r.Sync(ctx)
+	h.mu.Lock()
+	_, started := h.status["cron_tick#1"]
+	h.mu.Unlock()
+	if started {
+		t.Fatal("a held run started")
+	}
+
+	freed := cronRun("tick", 1, "tick")
+	freed.Serving = true
+	h.set(freed)
+	h.r.Sync(ctx)
+	h.wait(t, "cron_tick#1", agentv1.CronRunState_CRON_RUN_STATE_RUNNING)
+	// Told to wait again, a run that has started goes on.
+	h.set(held)
+	h.r.Sync(ctx)
+	if image := h.image(t, "shop-web-cron-tick-1"); image != "web:0" {
+		t.Fatalf("image %s, want the serving one", image)
+	}
+	h.d.exit(t, "shop-web-cron-tick-1", 0)
+	h.wait(t, "cron_tick#1", agentv1.CronRunState_CRON_RUN_STATE_SUCCEEDED)
+}
+
+// TestRunHeldPickedUpAgain: an agent that restarts goes on with a run it had
+// started, even if the state it is given still says it waits.
+func TestRunHeldPickedUpAgain(t *testing.T) {
+	h := newHarness(t)
+	h.d.add("shop-web-cron-tick-1", map[string]string{reconcile.LabelNode: "n1", reconcile.LabelCron: "true", reconcile.LabelCronRun: "cron_tick#1"})
+	held := cronRun("tick", 1, "tick")
+	held.Hold = true
+	h.set(held)
+	h.r.Sync(t.Context())
+	h.wait(t, "cron_tick#1", agentv1.CronRunState_CRON_RUN_STATE_RUNNING)
 }
 
 func TestStripTimes(t *testing.T) {

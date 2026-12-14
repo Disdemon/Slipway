@@ -24,6 +24,16 @@ A run gets a new container from the service's deployed image, with its variables
 
 So a job works while the service redeploys, and in images that have no shell. A plain command runs directly. A command with shell syntax (a pipe, `&&` or `$VARIABLE`) runs with `/bin/sh -c`.
 
+### Runs wait for a pre-deploy command
+
+A run that comes due while its service's [pre-deploy command](/guides/deploying/#pre-deploy-command) is running waits for it to end. This goes for scheduled runs, retries and **Run now**.
+
+- If the command succeeds, the run starts on the new version.
+- If it fails, the run starts on the old version, which keeps serving. On a first deploy there is no old version, so the run fails.
+- If the run has waited as long as the command's timeout (10 minutes by default, at most 1 hour), it starts anyway on the old version's image, with the newest variables.
+
+A waiting run is late, not missed. It does not alert, its `--timeout` counts from when it starts, and its history says what it waited for. It does count as still going: with `--overlap skip`, times that pass meanwhile are recorded as skipped, without an alert.
+
 ### Schedules
 
 A schedule is five cron fields (minute hour day month weekday), such as `*/5 * * * *` or `0 3 * * MON-FRI`, or `@hourly`, `@daily`, `@weekly` or `@monthly`. It is read in `--timezone`, UTC by default. The dashboard shows the next runs as you type.
