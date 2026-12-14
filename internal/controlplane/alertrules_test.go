@@ -269,6 +269,60 @@ func TestAlertRuleSettings(t *testing.T) {
 	}
 }
 
+// A server that has not reported since slipd started says nothing about its
+// services, so what fires about them stays.
+func TestServiceDownUntilHeard(t *testing.T) {
+	now := time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)
+	cp, box := observeSetup(t, &now)
+	ctx := context.Background()
+	cp.store.CreateAlertChannel(ctx, state.AlertChannel{Kind: state.ChannelWebhook, Name: "ops", URL: "https://ops.example.com/x"}, now)
+	down := func() bool {
+		t.Helper()
+		if err := cp.CheckAlerts(ctx); err != nil {
+			t.Fatal(err)
+		}
+		list, err := cp.ListAlerts(ctx, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return slices.ContainsFunc(list, func(a state.Alert) bool { return a.Rule == RuleServiceDown })
+	}
+	sub := cp.hub.subscribe("n1", now, true)
+	reportWeb(cp, agentv1.WorkloadState_WORKLOAD_STATE_FAILED, now)
+	down()
+	now = now.Add(AlertGrace)
+	if !down() {
+		t.Fatal("not firing")
+	}
+	box.take()
+
+	// slipd restarts: the server is not connected, then not yet reporting.
+	cp.hub.unsubscribe(sub, now)
+	cp.reports.forget("n1")
+	cp.alerts.seen = nil
+	if !down() {
+		t.Fatal("resolved while the server was away")
+	}
+	cp.hub.subscribe("n1", now, true)
+	if !down() {
+		t.Fatal("resolved before the server reported")
+	}
+	if sent := box.take(); len(sent) != 0 {
+		t.Fatalf("sent %d messages", len(sent))
+	}
+	reportWeb(cp, agentv1.WorkloadState_WORKLOAD_STATE_RUNNING, now)
+	if down() {
+		t.Fatal("still firing once it runs")
+	}
+}
+
+func TestTelegramCut(t *testing.T) {
+	out := telegramEscape(strings.Repeat("@", 3000), 3000)
+	if n := len([]rune(out)); n != 3000 {
+		t.Fatalf("%d characters", n)
+	}
+}
+
 // The checks use the values in effect for each service's project.
 func TestAlertThresholds(t *testing.T) {
 	now := time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)
@@ -361,6 +415,17 @@ func TestAlertThresholds(t *testing.T) {
 	if got := check(); got != "cpu_high shop/api, cpu_high shop/web" {
 		t.Fatalf("after a restart: %q", got)
 	}
+	// Just under the threshold it keeps firing; clearly under, it resolves.
+	now = now.Add(time.Minute)
+	sample(10, 174, 44, 0, 10) // 87% and 88%
+	if got := check(); got != "cpu_high shop/api, cpu_high shop/web" {
+		t.Fatalf("just under the threshold: %q", got)
+	}
+	now = now.Add(time.Minute)
+	sample(10, 160, 48, 0, 10) // 80% and 96%
+	if got := check(); got != "cpu_high shop/api" {
+		t.Fatalf("clearly under it: %q", got)
+	}
 	// Switched off for the project, it resolves without a message.
 	box.take()
 	cp.store.CreateAlertChannel(ctx, state.AlertChannel{Kind: state.ChannelWebhook, Name: "ops", URL: "https://ops.example.com/x"}, now)
@@ -399,5 +464,9 @@ func TestAlertThresholds(t *testing.T) {
 	setShop(RuleRestartLoop, `{"for_seconds":180}`)
 	if got := check(); got != "" {
 		t.Fatalf("outside a 3 minute window: %q", got)
+	}
+	// The window is bounded, whoever asks.
+	if _, err := cp.SetProjectAlertRule(ctx, "shop", RuleRestartLoop, patchOf(t, `{"for_seconds":3601}`)); !errors.Is(err, ErrInvalidArgument) {
+		t.Fatalf("a window over an hour: %v", err)
 	}
 }

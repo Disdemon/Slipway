@@ -17,7 +17,7 @@ ALTER TABLE alert_rules
 CREATE TABLE project_alert_rules (
     project_id  text NOT NULL REFERENCES projects (id) ON DELETE CASCADE,
     rule        text NOT NULL,
-    enabled     boolean,
+    enabled     boolean CHECK (enabled IS NOT TRUE),
     threshold   integer,
     for_seconds integer,
     PRIMARY KEY (project_id, rule)

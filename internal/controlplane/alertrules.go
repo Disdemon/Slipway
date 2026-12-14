@@ -57,6 +57,10 @@ type holdRange struct {
 // maxHold is the longest a condition can be asked to hold.
 const maxHold = 24 * time.Hour
 
+// maxRestartWindow bounds the restart loop's window: every check loads that
+// much of every service's samples, so one project's setting costs them all.
+const maxRestartWindow = time.Hour
+
 // AlertRule is one of the built-in rules, with the values in effect.
 type AlertRule struct {
 	ID          string `json:"id"`
@@ -128,7 +132,7 @@ var AlertRules = defaultRules([]AlertRule{
 		describe: text("A service's newest deploy failed, until one succeeds.")},
 	{ID: RuleRestartLoop, Name: "Restart loop", Scope: ScopeProject,
 		limit: &thresholdRange{unit: "restarts", def: RestartLoopCount, min: 1, max: 100},
-		hold:  &holdRange{def: RestartLoopWindow, min: 2 * time.Minute, max: maxHold},
+		hold:  &holdRange{def: RestartLoopWindow, min: 2 * time.Minute, max: maxRestartWindow},
 		describe: func(n int, d time.Duration) string {
 			return fmt.Sprintf("A container restarted %d or more times in %s.", n, periodText(d))
 		}},

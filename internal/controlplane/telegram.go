@@ -41,10 +41,12 @@ func checkTelegram(token, chat string) error {
 	return nil
 }
 
-// telegramEscape writes text for Telegram's HTML mode. The invisible word
-// joiner after an @ keeps text from containers from mentioning anyone.
-func telegramEscape(s string) string {
-	return strings.ReplaceAll(html.EscapeString(s), "@", "@⁠")
+// telegramEscape writes at most n characters of text for Telegram's HTML
+// mode. The invisible word joiner after an @ keeps text from containers
+// from mentioning anyone. It counts toward Telegram's limit, so it goes in
+// before the cut.
+func telegramEscape(s string, n int) string {
+	return html.EscapeString(clipRunes(strings.ReplaceAll(s, "@", "@⁠"), n))
 }
 
 // telegramText is an alert as a Telegram message in HTML: a title, what
@@ -60,10 +62,10 @@ func (cp *ControlPlane) telegramText(a state.Alert) string {
 	if a.ResolvedAt != nil {
 		at = *a.ResolvedAt
 	}
-	out := "<b>" + telegramEscape(clipRunes(title, 250)) + "</b>"
+	out := "<b>" + telegramEscape(title, 250) + "</b>"
 	// Telegram takes at most 4096 characters once the markup is read.
 	if a.Message != "" {
-		out += "\n" + telegramEscape(clipRunes(a.Message, 3000))
+		out += "\n" + telegramEscape(a.Message, 3000)
 	}
 	out += "\n<i>" + at.UTC().Format("2006-01-02 15:04 UTC") + "</i>"
 	if link := cp.alertLink(a); link != "" {

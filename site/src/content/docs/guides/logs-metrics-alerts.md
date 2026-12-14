@@ -145,6 +145,9 @@ slip alerts rule memory_high reset --project shop       # inherit again
 - A project can switch a rule off, not on: a rule that is off for everyone stays off.
 - `disk_full` and `node_offline` are about servers, which projects share, so only Admins change them.
 - A duration is how long the condition must hold before the alert is sent. An alert already firing stays until the condition ends.
+- A restart loop's window is from 2 minutes to 1 hour.
+- A CPU alert resolves once the service is 5 points under the threshold, so one that hovers there does not alert again and again.
+- A service-down alert stays firing while its server is offline, or has not reported since `slipd` started.
 - On `uptime_down`, a duration delays the alert, not the incident on a status page. `cert_expiring` takes a number of days.
 - These settings are not part of `slipway.toml`. Changes are in the [audit log](/guides/activity-and-audit/).
 

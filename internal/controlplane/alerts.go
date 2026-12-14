@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
@@ -36,6 +37,9 @@ const (
 	// CPUHighFor is how long a service must be that busy: a burst of
 	// requests is not a problem.
 	CPUHighFor = 10 * time.Minute
+	// cpuClear is how many points under its threshold a service must get
+	// before a CPU alert resolves, so one that hovers there does not flap.
+	cpuClear = 5
 )
 
 // sampleAge is how old a sample may be and still say what a service uses
@@ -96,9 +100,9 @@ func (cp *ControlPlane) CheckAlerts(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	isFiring := map[string]bool{}
+	isFiring := map[string]state.Alert{}
 	for _, a := range firing {
-		isFiring[a.Rule+"|"+a.Key] = true
+		isFiring[a.Rule+"|"+a.Key] = a
 	}
 	found, err := cp.conditions(ctx, now, book, isFiring)
 	if err != nil {
@@ -124,7 +128,7 @@ func (cp *ControlPlane) CheckAlerts(ctx context.Context) error {
 		}
 	}
 	for id, a := range found {
-		if isFiring[id] || !on(a) {
+		if _, already := isFiring[id]; already || !on(a) {
 			continue
 		}
 		fired, created, err := cp.store.FireAlert(ctx, a, now)
@@ -153,7 +157,7 @@ func (cp *ControlPlane) CheckAlerts(ctx context.Context) error {
 // What is already firing keeps firing for as long as its condition holds,
 // however long the rule asks it to hold before firing, so that neither a
 // restart of slipd nor a longer duration resolves it.
-func (cp *ControlPlane) conditions(ctx context.Context, now time.Time, book ruleBook, firing map[string]bool) (map[string]state.Alert, error) {
+func (cp *ControlPlane) conditions(ctx context.Context, now time.Time, book ruleBook, firing map[string]state.Alert) (map[string]state.Alert, error) {
 	out := map[string]state.Alert{}
 	add := func(a state.Alert) { out[a.Rule+"|"+a.Key] = a }
 	current := map[string]bool{}
@@ -161,7 +165,8 @@ func (cp *ControlPlane) conditions(ctx context.Context, now time.Time, book rule
 	lasted := func(rule, key string, d time.Duration) bool {
 		id := rule + "|" + key
 		long := cp.alerts.held(now, current, id, d)
-		return long || firing[id]
+		_, already := firing[id]
+		return long || already
 	}
 
 	nodes, err := cp.ListNodes(ctx)
@@ -184,7 +189,8 @@ func (cp *ControlPlane) conditions(ctx context.Context, now time.Time, book rule
 			since = *n.LastSeen
 		}
 		grace := book.rule(RuleNodeOffline, "").wait()
-		if lasted(RuleNodeOffline, n.ID, grace) && (firing[RuleNodeOffline+"|"+n.ID] || now.Sub(since) >= grace) {
+		_, already := firing[RuleNodeOffline+"|"+n.ID]
+		if lasted(RuleNodeOffline, n.ID, grace) && (already || now.Sub(since) >= grace) {
 			add(state.Alert{Rule: RuleNodeOffline, Key: n.ID, NodeID: n.ID, Subject: "server " + nodeName[n.ID],
 				Message: fmt.Sprintf("Server %s has not been connected since %s.", nodeName[n.ID], since.UTC().Format(time.RFC3339))})
 		}
@@ -213,6 +219,9 @@ func (cp *ControlPlane) conditions(ctx context.Context, now time.Time, book rule
 		return nil, err
 	}
 	byWorkload := map[string]state.Service{}
+	// heard is a server that is connected and has reported since slipd
+	// started; what runs on any other is not known.
+	heard := func(node string) bool { return connected[node] && !cp.reports.at(node).IsZero() }
 	for _, svc := range services {
 		about := func(rule, msg string) state.Alert {
 			return state.Alert{Rule: rule, Key: svc.ID, Subject: svc.Label(), Project: svc.Project,
@@ -225,7 +234,7 @@ func (cp *ControlPlane) conditions(ctx context.Context, now time.Time, book rule
 		for _, p := range svc.Placements() {
 			rep := svc.AsReplica(p.Ordinal, p.NodeID)
 			byWorkload[rep.WorkloadName()] = svc
-			if down || p.NodeID == "" || svc.Spec.Image == "" || !connected[p.NodeID] {
+			if down || p.NodeID == "" || svc.Spec.Image == "" || !heard(p.NodeID) {
 				continue
 			}
 			ws := cp.reports.workloads(p.NodeID)[rep.WorkloadName()]
@@ -244,6 +253,13 @@ func (cp *ControlPlane) conditions(ctx context.Context, now time.Time, book rule
 				a.NodeID = p.NodeID
 				add(a)
 			}
+		}
+
+		// An alert about a server not heard from stays: the service is not
+		// known to be back.
+		if a, ok := firing[RuleServiceDown+"|"+svc.ID]; ok && !down && svc.Spec.Image != "" && !heard(a.NodeID) &&
+			slices.ContainsFunc(svc.Placements(), func(p state.ReplicaNode) bool { return p.NodeID == a.NodeID }) {
+			add(a)
 		}
 
 		// Deploy failed: the newest deploy that was not an automatic
@@ -347,7 +363,12 @@ func (cp *ControlPlane) conditions(ctx context.Context, now time.Time, book rule
 		}
 		if cpu := book.rule(RuleCPUHigh, svc.Project); cores > 0 {
 			used := l.CPU / cores
-			if used > float64(cpu.number()) && lasted(RuleCPUHigh, svc.ID, cpu.wait()) {
+			over := float64(cpu.number())
+			if _, ok := firing[RuleCPUHigh+"|"+svc.ID]; ok {
+				// Halved for a threshold too low to have the margin.
+				over -= min(cpuClear, over/2)
+			}
+			if used > over && lasted(RuleCPUHigh, svc.ID, cpu.wait()) {
 				add(about(RuleCPUHigh, fmt.Sprintf("%s uses %.0f%% of its %s.", svc.Label(), used, of)))
 			}
 		}

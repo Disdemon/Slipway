@@ -49,7 +49,7 @@ neither: they can only be switched on or off.
 |---|---|---|---|
 | `service_down` | | 2 minutes | yes |
 | `deploy_failed` | | | on or off |
-| `restart_loop` | 3 restarts | within 10 minutes | yes |
+| `restart_loop` | 3 restarts | within 10 minutes (at most 1 hour) | yes |
 | `node_offline` | | 2 minutes | no |
 | `disk_full` | 90% | at once | no |
 | `memory_high` | 90% | at once | yes |
@@ -81,7 +81,14 @@ stays off, as ADR-023 has it. Rules about servers (`disk_full`,
 **Durations and restarts.** The wait is counted in slipd's memory, as ADR-014
 had it for the 2-minute grace. An alert that is already firing keeps firing for
 as long as its condition holds, so restarting slipd, or lengthening a duration,
-no longer resolves it and fires it again.
+no longer resolves it and fires it again. After a restart, and whenever a
+server is offline, what runs there is unknown until it reports, so a firing
+`service_down` alert about it stays.
+
+A restart loop's window is at most an hour: each check reads that much of
+every service's samples, and one project's setting must not cost the rest.
+A `cpu_high` alert resolves only once the service is 5 points under the
+threshold, so one hovering there does not fire again and again.
 
 `uptime_down`'s duration delays the alert only. A check's status, its uptime
 figures and the incident on a status page are unchanged
