@@ -41,13 +41,15 @@ func viewChannel(c state.AlertChannel) ChannelView {
 }
 
 // ChannelRequest makes an alert channel: a URL for Discord, Slack and
-// webhooks, recipients for email. Rules are the rules it gets; leave them
-// out for every rule.
+// webhooks, recipients for email, a bot token and a chat for Telegram.
+// Rules are the rules it gets; leave them out for every rule.
 type ChannelRequest struct {
 	Kind       state.ChannelKind `json:"kind"`
 	Name       string            `json:"name"`
 	URL        string            `json:"url,omitempty"`
 	Recipients []string          `json:"recipients,omitempty"`
+	BotToken   string            `json:"bot_token,omitempty"`
+	ChatID     string            `json:"chat_id,omitempty"`
 	Rules      []string          `json:"rules,omitempty"`
 }
 
@@ -74,7 +76,7 @@ func checkChannelURL(kind state.ChannelKind, raw string) error {
 		}
 	case state.ChannelWebhook:
 	default:
-		return errors.New("kind is discord, slack, email or webhook")
+		return errors.New("kind is discord, slack, email, telegram or webhook")
 	}
 	return nil
 }
@@ -113,7 +115,18 @@ func (cp *ControlPlane) AddAlertChannel(ctx context.Context, req ChannelRequest)
 		return ChannelView{}, &invalidArgError{err}
 	}
 	var recipients []string
-	if req.Kind == state.ChannelEmail {
+	req.BotToken, req.ChatID = strings.TrimSpace(req.BotToken), strings.TrimSpace(req.ChatID)
+	if req.Kind != state.ChannelTelegram && (req.BotToken != "" || req.ChatID != "") {
+		return ChannelView{}, &invalidArgError{errors.New("only Telegram channels take a bot token and a chat ID")}
+	}
+	if req.Kind == state.ChannelTelegram {
+		if req.URL != "" || len(req.Recipients) > 0 {
+			return ChannelView{}, &invalidArgError{errors.New("a Telegram channel takes a bot token and a chat ID, nothing else")}
+		}
+		if err := checkTelegram(req.BotToken, req.ChatID); err != nil {
+			return ChannelView{}, &invalidArgError{err}
+		}
+	} else if req.Kind == state.ChannelEmail {
 		if req.URL != "" {
 			return ChannelView{}, &invalidArgError{errors.New("an email channel takes recipients, not a URL")}
 		}
@@ -143,12 +156,15 @@ func (cp *ControlPlane) AddAlertChannel(ctx context.Context, req ChannelRequest)
 		return ChannelView{}, &invalidArgError{errors.New("name a channel in at most 60 characters")}
 	}
 	c, err := cp.store.CreateAlertChannel(ctx, state.AlertChannel{Kind: req.Kind, Name: req.Name, URL: req.URL,
-		Recipients: recipients, Rules: rules}, cp.now())
+		Recipients: recipients, Rules: rules, ChatID: req.ChatID, Secret: req.BotToken}, cp.now())
 	if err != nil {
 		return ChannelView{}, err
 	}
 	v := viewChannel(c)
-	v.Secret = c.Secret
+	// A webhook's signing secret is ours to show once; a bot token is not.
+	if c.Kind == state.ChannelWebhook {
+		v.Secret = c.Secret
+	}
 	return v, nil
 }
 
@@ -283,6 +299,8 @@ func (cp *ControlPlane) deliver(ctx context.Context, c state.AlertChannel, a sta
 			return err
 		}
 		return cp.sendAlertEmail(ctx, m, c.Recipients, a)
+	case state.ChannelTelegram:
+		return cp.sendTelegram(ctx, c, a)
 	case state.ChannelDiscord:
 		body, err = json.Marshal(cp.discordMessage(a))
 	case state.ChannelSlack:
@@ -383,10 +401,8 @@ func (cp *ControlPlane) alertLink(a state.Alert) string {
 }
 
 func ruleName(id string) string {
-	for _, r := range AlertRules {
-		if r.ID == id {
-			return r.Name
-		}
+	if r, ok := findRule(id); ok {
+		return r.Name
 	}
 	if id == "test" {
 		return "Test"

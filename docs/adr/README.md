@@ -57,6 +57,7 @@ later record supersedes an earlier one instead.
 | [049](0049-build-variables.md) | Build variables and build secrets | Accepted |
 | [050](0050-watch-paths.md) | Watch paths and skip markers | Accepted |
 | [051](0051-stored-logs.md) | Stored logs, request logs and log drains | Accepted |
+| [054](0054-telegram-and-alert-thresholds.md) | Telegram alerts and tunable thresholds | Accepted |
 
 ## Template
 

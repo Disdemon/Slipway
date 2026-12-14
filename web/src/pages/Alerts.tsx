@@ -1,19 +1,21 @@
 import { useState, type FormEvent } from 'react'
+import { RulesCard } from './AlertRules'
 import { api, type Alert, type AlertChannel, type AlertRule, type SMTPSettings } from '../api'
 import { useResource } from '../live'
 import { Link, servicePath } from '../router'
 import { Button, Card, Code, Confirm, CopyButton, Empty, ErrorNote, Field, Icon, Input, Modal, Status, Time, duration } from '../ui'
 
-// Alerts (ADR-014, ADR-023): built-in rules, switched on or off, send to
-// Discord, Slack, email or a signed webhook when a condition starts and when
-// it ends. Each channel gets every rule, or the ones picked for it.
+// Alerts (ADR-014, ADR-023, ADR-054): built-in rules send to Discord, Slack,
+// email, Telegram or a signed webhook when a condition starts and when it
+// ends. Each channel gets every rule, or the ones picked for it.
 
-const kindLabel: Record<AlertChannel['kind'], string> = { discord: 'Discord', slack: 'Slack', email: 'Email', webhook: 'Webhook' }
+const kindLabel: Record<AlertChannel['kind'], string> = { discord: 'Discord', slack: 'Slack', email: 'Email', telegram: 'Telegram', webhook: 'Webhook' }
 
 const kindHelp: Record<Exclude<AlertChannel['kind'], 'webhook'>, string> = {
   discord: 'In Discord, open the channel’s settings, then Integrations, then Webhooks, and copy the webhook’s URL.',
   slack: 'In Slack, add the Incoming Webhooks app to a channel (api.slack.com/apps → Incoming Webhooks) and copy its webhook URL.',
   email: 'Up to 20 addresses, separated by commas. Emails go through the SMTP server set in Settings.',
+  telegram: 'Create a bot with @BotFather and add it to the chat, as an admin for a channel. After a message in the chat, https://api.telegram.org/bot<token>/getUpdates shows the chat’s ID. Slipway keeps the token encrypted and never shows it again.',
 }
 
 export function Alerts() {
@@ -81,50 +83,12 @@ const ruleNames: Record<string, string> = {
   node_offline: 'Server offline',
   disk_full: 'Disk almost full',
   memory_high: 'Memory near limit',
+  cpu_high: 'CPU high',
   backup_failed: 'Backup failed',
   uptime_down: 'Site down',
   cert_expiring: 'Certificate expiring',
   drill_failed: 'Restore drill failed',
   pitr_behind: 'Point-in-time recovery behind',
-}
-
-function RulesCard() {
-  const rules = useResource(api.alertRules, [])
-  const [error, setError] = useState('')
-  const toggle = async (id: string, enabled: boolean) => {
-    setError('')
-    try {
-      await api.setAlertRule(id, enabled)
-      rules.reload()
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
-    }
-  }
-  return (
-    <Card title="Rules">
-      {(error || rules.error) && <div className="px-5 pt-4"><ErrorNote>{error || rules.error}</ErrorNote></div>}
-      <ul className="divide-y divide-line">
-        {(rules.data ?? []).map((r) => (
-          <li key={r.id} className="flex items-center gap-4 px-5 py-3">
-            <div className="min-w-0 flex-1">
-              <div className="text-sm font-medium text-zinc-100">{r.name}</div>
-              <div className="text-xs text-zinc-500">{r.description}</div>
-            </div>
-            <Switch checked={r.enabled} label={r.name} onChange={(on) => toggle(r.id, on)} />
-          </li>
-        ))}
-      </ul>
-    </Card>
-  )
-}
-
-function Switch({ checked, label, onChange }: { checked: boolean; label: string; onChange: (on: boolean) => void }) {
-  return (
-    <button type="button" role="switch" aria-checked={checked} aria-label={label} onClick={() => onChange(!checked)}
-      className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${checked ? 'bg-accent' : 'bg-line-strong'}`}>
-      <span className={`absolute left-0 top-0.5 size-4 rounded-full bg-white transition-transform ${checked ? 'translate-x-4.5' : 'translate-x-0.5'}`} />
-    </button>
-  )
 }
 
 function ChannelsCard() {
@@ -134,7 +98,9 @@ function ChannelsCard() {
   const [editRules, setEditRules] = useState<AlertChannel | null>(null)
   const [kind, setKind] = useState<AlertChannel['kind']>('discord')
   const [name, setName] = useState('')
+  // url is what the channel sends to: a URL, addresses or a Telegram chat.
   const [url, setUrl] = useState('')
+  const [token, setToken] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [created, setCreated] = useState<AlertChannel | null>(null)
@@ -149,10 +115,12 @@ function ChannelsCard() {
     try {
       const c = await api.addAlertChannel(kind === 'email'
         ? { kind, name, recipients: url.split(',').map((s) => s.trim()).filter(Boolean) }
-        : { kind, name, url })
+        : kind === 'telegram' ? { kind, name, bot_token: token, chat_id: url }
+          : { kind, name, url })
       setCreated(c.secret ? c : null)
       setName('')
       setUrl('')
+      setToken('')
       channels.reload()
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
@@ -186,7 +154,7 @@ function ChannelsCard() {
                 <span className="w-16 shrink-0 text-xs text-zinc-500">{kindLabel[c.kind] ?? c.kind}</span>
                 <div className="min-w-0 flex-1">
                   <div className="font-medium text-zinc-100">{c.name}</div>
-                  <div className="truncate font-mono text-[11px] text-zinc-500">{c.kind === 'email' ? c.recipients?.join(', ') : c.url}</div>
+                  <div className="truncate font-mono text-[11px] text-zinc-500">{c.kind === 'email' ? c.recipients?.join(', ') : c.kind === 'telegram' ? `chat ${c.chat_id}` : c.url}</div>
                   <button type="button" onClick={() => setEditRules(c)} className="mt-0.5 text-left text-xs text-zinc-400 hover:text-zinc-100"
                     title="Choose which alerts this channel gets">
                     {rulesSummary(c.rules, rules.data)} <span className="text-zinc-600">· change</span>
@@ -209,18 +177,26 @@ function ChannelsCard() {
       )}
       <form onSubmit={add} className="space-y-3 px-5 py-4">
         <div className="flex flex-wrap gap-2">
-          <select value={kind} onChange={(e) => setKind(e.target.value as AlertChannel['kind'])} aria-label="Channel kind"
+          <select value={kind} aria-label="Channel kind"
+            onChange={(e) => { setKind(e.target.value as AlertChannel['kind']); setUrl(''); setToken('') }}
             className="h-9 rounded-lg border border-line bg-canvas px-2 text-sm text-zinc-200 outline-none focus:border-accent">
             <option value="discord">Discord</option>
             <option value="slack">Slack</option>
             <option value="email">Email</option>
+            <option value="telegram">Telegram</option>
             <option value="webhook">Webhook</option>
           </select>
           <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} placeholder="Name, such as #ops" aria-label="Channel name" className="w-40" />
-          <Input value={url} onChange={(e) => setUrl(e.target.value)} required mono aria-label={kind === 'email' ? 'Email addresses' : 'URL'} className="min-w-0 flex-1"
+          {kind === 'telegram' && (
+            <Input type="password" value={token} onChange={(e) => setToken(e.target.value)} required mono autoComplete="new-password"
+              aria-label="Bot token" placeholder="Bot token, 123456789:AA…" className="min-w-0 flex-1" />
+          )}
+          <Input value={url} onChange={(e) => setUrl(e.target.value)} required mono
+            aria-label={kind === 'email' ? 'Email addresses' : kind === 'telegram' ? 'Chat ID' : 'URL'} className="min-w-0 flex-1"
             disabled={kind === 'email' && smtp.data?.configured === false}
             placeholder={{ discord: 'https://discord.com/api/webhooks/…', slack: 'https://hooks.slack.com/services/…',
-              email: 'ops@example.com, you@example.com', webhook: 'https://example.com/slipway-alerts' }[kind]} />
+              email: 'ops@example.com, you@example.com', telegram: 'Chat ID, -1001234567890',
+              webhook: 'https://example.com/slipway-alerts' }[kind]} />
           <Button type="submit" variant="primary" busy={busy} disabled={kind === 'email' && smtp.data?.configured === false}>Add channel</Button>
         </div>
         {kind === 'email' && smtp.data?.configured === false ? (

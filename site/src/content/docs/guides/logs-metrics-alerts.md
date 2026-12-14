@@ -99,15 +99,16 @@ The dashboard has a **Metrics** tab on each service and charts on each server's 
 
 These rules are built in and on by default:
 
-| Rule | Fires when |
-|---|---|
-| `service_down` | a connected server reports the container failed or stopped for 2 minutes |
-| `deploy_failed` | a service's newest deploy failed (not counting an automatic rollback) |
-| `restart_loop` | a container restarted 3 or more times in 10 minutes |
-| `node_offline` | a server has not been connected for 2 minutes |
-| `disk_full` | a server's disk is more than 90% full |
-| `memory_high` | a container uses more than 90% of its memory limit |
-| `backup_failed` | a database's newest backup failed |
+| Rule | Fires when, unless you change it | You can change |
+|---|---|---|
+| `service_down` | a connected server reports the container failed or stopped for 2 minutes | duration |
+| `deploy_failed` | a service's newest deploy failed (not counting an automatic rollback) | |
+| `restart_loop` | a container restarted 3 or more times in 10 minutes | number, window |
+| `node_offline` | a server has not been connected for 2 minutes | duration |
+| `disk_full` | a server's disk is more than 90% full | percentage, duration |
+| `memory_high` | a container uses more than 90% of its memory limit | percentage, duration |
+| `cpu_high` | a service uses more than 90% of its CPU for 10 minutes: of its limit, or of its server's CPUs if it has none | percentage, duration |
+| `backup_failed` | a database's newest backup failed | |
 
 Other parts of Slipway add rules too: `cron_failed` and `cron_skipped` ([Cron jobs and shell](/guides/cron-and-shell/)), **Site down** and **Certificate expiring** ([Uptime and status pages](/guides/uptime-and-status-pages/)), **Restore drill failed** and **Point-in-time recovery behind** ([Backups and restores](/guides/backups-and-restores/)). Run `slip alerts rules` for the full list.
 
@@ -115,9 +116,37 @@ Slipway checks every 30 seconds. An alert is sent when it fires and again when i
 
 ```sh
 slip alerts                      # what is firing, then recent resolved alerts
-slip alerts rules                # the rules and whether each is on
+slip alerts rules                # the rules, their thresholds and durations
 slip alerts rule restart_loop off
 ```
+
+### Thresholds and durations
+
+Admins change a rule for every project in **Settings → Alerts**, or:
+
+```sh
+slip alerts rule disk_full --threshold 80
+slip alerts rule memory_high --threshold 85 --for 5m
+slip alerts rule restart_loop --threshold 5 --for 30m   # 5 restarts within 30 minutes
+slip alerts rule cpu_high --for default                  # one value back to the built-in
+slip alerts rule cpu_high reset                          # everything back, and on
+```
+
+A project can have its own values, or switch a rule off, in its **Settings** tab under **Alerts**. Developers and Admins can change them:
+
+```sh
+slip alerts rules --project shop                        # what applies to shop, and why
+slip alerts rule memory_high --threshold 75 --project shop
+slip alerts rule deploy_failed off --project shop
+slip alerts rule memory_high reset --project shop       # inherit again
+```
+
+- Each value is the project's if it has one, else the one for everyone, else the built-in one. Both pages and `slip alerts rules` say which.
+- A project can switch a rule off, not on: a rule that is off for everyone stays off.
+- `disk_full` and `node_offline` are about servers, which projects share, so only Admins change them.
+- A duration is how long the condition must hold before the alert is sent. An alert already firing stays until the condition ends.
+- On `uptime_down`, a duration delays the alert, not the incident on a status page. `cert_expiring` takes a number of days.
+- These settings are not part of `slipway.toml`. Changes are in the [audit log](/guides/activity-and-audit/).
 
 ## Channels
 
@@ -127,6 +156,7 @@ A channel is where alerts go. Add up to 20.
 slip alerts channel add --discord https://discord.com/api/webhooks/...
 slip alerts channel add --slack https://hooks.slack.com/services/...
 slip alerts channel add --email ops@example.com --rules service_down,backup_failed
+echo "$TELEGRAM_BOT_TOKEN" | slip alerts channel add --telegram -1001234567890
 slip alerts channel add --webhook https://example.com/hook --name pager
 slip alerts channels             # each channel and the rules it gets
 slip alerts channel test 2       # send a test message
@@ -135,11 +165,21 @@ slip alerts channel rm 2
 ```
 
 - **Discord** and **Slack** use an incoming webhook URL. Messages link to the service or server in the Control Center.
+- **Telegram** posts through a bot of yours (below).
 - **Email** goes through one SMTP server that you set once (below). A channel is a list of addresses. A resolved alert replies to the one that fired, so mail apps show them as a thread.
 - **Webhook** gets a JSON body with `type` (`alert.firing`, `alert.resolved` or `alert.test`), `alert`, `rule_name` and `url`. Each request is signed with `X-Slipway-Signature` (an HMAC-SHA256 of the timestamp and body, with a secret Slipway shows once) and carries `X-Slipway-Timestamp`, so a receiver can refuse old requests.
 - Each channel gets every rule unless you pick some with `--rules`. A channel with no list also gets rules added later.
 
 Slipway only sends alerts. There is no digest email.
+
+### Telegram
+
+1. In Telegram, message [@BotFather](https://t.me/BotFather), send `/newbot`, and copy the token it gives.
+2. Add the bot to the group or channel that should get alerts. In a channel, make it an administrator so it can post.
+3. Send a message there, then open `https://api.telegram.org/bot<token>/getUpdates`. The `chat.id` in the answer is the chat ID; for groups and channels it is negative. A public channel's `@name` works too.
+4. Add the channel in **Alerts → Channels**, or with the command above, and use **Send test**.
+
+Slipway keeps the token encrypted and never shows it again. If it leaks, `/revoke` it with BotFather and add the channel again. slipd needs to reach `api.telegram.org`.
 
 ### SMTP
 
@@ -153,10 +193,11 @@ slip alerts smtp rm              # forget it; email channels fail until one is s
 
 `--security` is `starttls` (the default), `tls` or `none`. With `--user`, the password is read from standard input. In the Control Center, SMTP is under Settings.
 
-In the dashboard, **Alerts** lists what is firing, the rules and the channels.
+In the dashboard, **Alerts** lists what is firing, the channels and the rules.
 
 ## Learn more
 
 - [ADR-051: Stored logs, request logs and log drains](/adr/0051-stored-logs/)
 - [ADR-014: Observability](/adr/0014-observability/)
 - [ADR-023: Slack and email alerts](/adr/0023-slack-and-email-alerts/)
+- [ADR-054: Telegram alerts and tunable thresholds](/adr/0054-telegram-and-alert-thresholds/)

@@ -236,7 +236,7 @@ func TestSlackAndEmailAlerts(t *testing.T) {
 		{Kind: state.ChannelEmail, Recipients: []string{"not an address"}},
 		{Kind: state.ChannelEmail, Recipients: []string{"a@example.com"}, URL: "https://x"},
 		{Kind: state.ChannelEmail, Recipients: []string{"a@example.com"}, Rules: []string{}},
-		{Kind: state.ChannelEmail, Recipients: []string{"a@example.com"}, Rules: []string{"cpu_high"}},
+		{Kind: state.ChannelEmail, Recipients: []string{"a@example.com"}, Rules: []string{"made_up"}},
 		{Kind: state.ChannelSlack, URL: "https://hooks.slack.com/services/x", Recipients: []string{"a@example.com"}},
 	} {
 		if _, err := cp.AddAlertChannel(ctx, req); !errors.Is(err, ErrInvalidArgument) {

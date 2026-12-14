@@ -25,7 +25,9 @@ type NodeSample struct {
 
 // WorkloadSample is a workload's resource use over one minute.
 type WorkloadSample struct {
-	Workload    string
+	Workload string
+	// NodeID is where it ran; only RecentWorkloadSamples fills it in.
+	NodeID      string
 	At          time.Time
 	CPU         float64 // of one core
 	MemoryUsed  int64
@@ -126,7 +128,7 @@ func (s *PostgresStore) RecentNodeSamples(ctx context.Context, since time.Time) 
 
 // RecentWorkloadSamples implements Store.
 func (s *PostgresStore) RecentWorkloadSamples(ctx context.Context, since time.Time) ([]WorkloadSample, error) {
-	rows, err := s.pool.Query(ctx, `SELECT workload, at, cpu, memory_used, memory_limit, net_rx, net_tx, restarts
+	rows, err := s.pool.Query(ctx, `SELECT workload, node_id, at, cpu, memory_used, memory_limit, net_rx, net_tx, restarts
 		FROM workload_metrics WHERE at >= $1 ORDER BY workload, at`, since)
 	if err != nil {
 		return nil, err
@@ -135,7 +137,7 @@ func (s *PostgresStore) RecentWorkloadSamples(ctx context.Context, since time.Ti
 	out := []WorkloadSample{}
 	for rows.Next() {
 		var w WorkloadSample
-		if err := rows.Scan(&w.Workload, &w.At, &w.CPU, &w.MemoryUsed, &w.MemoryLimit, &w.NetRx, &w.NetTx, &w.Restarts); err != nil {
+		if err := rows.Scan(&w.Workload, &w.NodeID, &w.At, &w.CPU, &w.MemoryUsed, &w.MemoryLimit, &w.NetRx, &w.NetTx, &w.Restarts); err != nil {
 			return nil, err
 		}
 		out = append(out, w)

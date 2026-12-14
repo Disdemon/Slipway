@@ -571,9 +571,18 @@ type Store interface {
 	// RecordAlertDelivery notes when a channel was last sent to, and the
 	// error if that failed.
 	RecordAlertDelivery(ctx context.Context, id string, at time.Time, sendErr string) error
-	// AlertRules returns the rules switched on or off; others are on.
-	AlertRules(ctx context.Context) (map[string]bool, error)
-	SetAlertRule(ctx context.Context, rule string, enabled bool) error
+	// AlertRules returns what was changed for everyone, by rule; other
+	// rules have their built-in values.
+	AlertRules(ctx context.Context) (map[string]AlertRuleSetting, error)
+	// SetAlertRule replaces what was changed for a rule; an empty setting
+	// forgets it.
+	SetAlertRule(ctx context.Context, r AlertRuleSetting) error
+	// ProjectAlertRules returns what projects changed, by project and then
+	// rule; an empty project means every one.
+	ProjectAlertRules(ctx context.Context, project string) (map[string]map[string]AlertRuleSetting, error)
+	// SetProjectAlertRule replaces what a project changed for a rule; an
+	// empty setting forgets it.
+	SetProjectAlertRule(ctx context.Context, project string, r AlertRuleSetting) error
 	// FireAlert records that a rule's condition holds for a key, unless it
 	// already fires for it; created tells which.
 	FireAlert(ctx context.Context, a Alert, now time.Time) (alert Alert, created bool, err error)

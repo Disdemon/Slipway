@@ -757,7 +757,8 @@ func uptimeShares(days []state.UptimeDay, now time.Time) map[string]float64 {
 }
 
 // uptimeConditions adds the uptime rules' alerts.
-func (cp *ControlPlane) uptimeConditions(ctx context.Context, now time.Time, add func(state.Alert)) error {
+func (cp *ControlPlane) uptimeConditions(ctx context.Context, now time.Time, book ruleBook,
+	lasted func(rule, key string, d time.Duration) bool, add func(state.Alert)) error {
 	checks, err := cp.store.ListUptimeChecks(ctx)
 	if err != nil {
 		return err
@@ -768,12 +769,13 @@ func (cp *ControlPlane) uptimeConditions(ctx context.Context, now time.Time, add
 		}
 		a := state.Alert{Key: "check|" + strconv.FormatInt(c.ID, 10), Subject: c.Name, Project: c.Project,
 			Environment: c.Environment, Service: c.Service}
-		if c.Status == state.UptimeDown {
+		if c.Status == state.UptimeDown && lasted(RuleUptimeDown, a.Key, book.rule(RuleUptimeDown, c.Project).wait()) {
 			a.Rule = RuleUptimeDown
 			a.Message = fmt.Sprintf("%s is down. %s", c.Target, c.LastError)
 			add(a)
 		}
-		if e := c.CertExpiresAt; e != nil && c.Kind != uptime.KindTCP && e.Sub(now) < CertWarning {
+		warn := time.Duration(book.rule(RuleCertExpiring, c.Project).number()) * 24 * time.Hour
+		if e := c.CertExpiresAt; e != nil && c.Kind != uptime.KindTCP && e.Sub(now) < warn {
 			a.Rule = RuleCertExpiring
 			a.Message = fmt.Sprintf("The TLS certificate of %s expires %s.", c.Target, e.UTC().Format("2 January 2006 15:04 MST"))
 			if e.Before(now) {

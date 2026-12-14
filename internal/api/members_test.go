@@ -57,6 +57,16 @@ func TestRolesOnRoutes(t *testing.T) {
 		{"c-dev", "DELETE", "/api/v1/nodes/node-1", "", 403},
 		{"c-dev", "GET", "/api/v1/smtp", "", 403},
 		{"c-dev", "GET", "/api/v1/alert-channels", "", 403},
+		// Alert rules: everyone's are for Admins, a project's for whoever
+		// ships it.
+		{"c-dev", "PUT", "/api/v1/alert-rules/disk_full", `{"threshold":80}`, 403},
+		{"c-dev", "DELETE", "/api/v1/alert-rules/disk_full", "", 403},
+		{"c-viewer", "GET", "/api/v1/projects/default/alert-rules", "", 200},
+		{"c-viewer", "PUT", "/api/v1/projects/default/alert-rules/memory_high", `{"threshold":80}`, 403},
+		{"c-viewer", "DELETE", "/api/v1/projects/default/alert-rules/memory_high", "", 403},
+		{"c-dev", "PUT", "/api/v1/projects/default/alert-rules/memory_high", `{"threshold":80}`, 200},
+		{"c-shopdev", "GET", "/api/v1/projects/default/alert-rules", "", 404},
+		{"c-shopdev", "PUT", "/api/v1/projects/default/alert-rules/memory_high", `{"enabled":false}`, 404},
 		{"c-dev", "PUT", "/api/v1/backup-storage", `{}`, 403},
 		{"c-dev", "GET", "/api/v1/members", "", 403},
 		{"c-dev", "POST", "/api/v1/upgrade", `{}`, 403},

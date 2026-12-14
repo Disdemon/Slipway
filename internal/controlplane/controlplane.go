@@ -146,6 +146,11 @@ type ControlPlane struct {
 	catalogueHTTP *http.Client
 	catalogues    catalogueCache
 	alertHTTP     *http.Client
+	// telegramAPI is the Telegram Bot API's address; tests point it at a
+	// fake one.
+	telegramAPI string
+	// ruleMu keeps two changes to the alert rules from losing each other.
+	ruleMu sync.Mutex
 	// smtpRoots, when set, are the CAs SMTP servers' certificates must
 	// chain to, for tests; nil is the system's.
 	smtpRoots *x509.CertPool
@@ -239,6 +244,7 @@ func New(cfg Config, store state.Store) (*ControlPlane, error) {
 		catalogueHTTP: cmp.Or(cfg.CatalogueHTTP, &http.Client{Timeout: CatalogueTimeout, CheckRedirect: httpsRedirectsOnly}),
 		aiHTTP:        cfg.AIHTTP,
 		alertHTTP:     cfg.AlertHTTP,
+		telegramAPI:   telegramAPI,
 		githubWeb:     cfg.GitHubWeb,
 		gh:            githubApp{tokens: map[int64]appToken{}, states: map[string]time.Time{}},
 		store:         store,
