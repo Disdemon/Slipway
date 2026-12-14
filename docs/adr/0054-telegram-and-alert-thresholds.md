@@ -99,7 +99,7 @@ databases; no project setting lives in it, so these do not either.
 - Lowering a threshold can fire alerts for many services at the next check;
   raising it resolves them, with a message.
 - Thresholds are per project, not per service or per server.
-- Migration 0039 adds the channel kind, two columns to `alert_rules` and the
+- Migration 0042 adds the channel kind, two columns to `alert_rules` and the
   `project_alert_rules` table. Going down removes Telegram channels.
 
 ## Alternatives considered
