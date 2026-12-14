@@ -14,6 +14,8 @@ type hub struct {
 	// noPreDeploy marks the nodes whose agent, as it last connected, runs no
 	// pre-deploy commands.
 	noPreDeploy map[string]bool
+	// noCronHold marks those whose agent does not hold cron runs back.
+	noCronHold map[string]bool
 }
 
 type subscription struct {
@@ -28,10 +30,11 @@ func newHub() *hub {
 		subs:        map[string]map[*subscription]struct{}{},
 		lastSeen:    map[string]time.Time{},
 		noPreDeploy: map[string]bool{},
+		noCronHold:  map[string]bool{},
 	}
 }
 
-func (h *hub) subscribe(nodeID string, now time.Time, preDeploy bool) *subscription {
+func (h *hub) subscribe(nodeID string, now time.Time, preDeploy, cronHold bool) *subscription {
 	sub := &subscription{nodeID: nodeID, wake: make(chan struct{}, 1)}
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -41,7 +44,16 @@ func (h *hub) subscribe(nodeID string, now time.Time, preDeploy bool) *subscript
 	h.subs[nodeID][sub] = struct{}{}
 	h.lastSeen[nodeID] = now
 	h.noPreDeploy[nodeID] = !preDeploy
+	h.noCronHold[nodeID] = !cronHold
 	return sub
+}
+
+// lacksCronHold reports whether a node is connected with an agent that does
+// not hold cron runs back.
+func (h *hub) lacksCronHold(nodeID string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return len(h.subs[nodeID]) > 0 && h.noCronHold[nodeID]
 }
 
 // lacksPreDeploy reports whether a node is connected with an agent that runs

@@ -80,6 +80,7 @@ In the Control Center it is under a service's **Settings**. In `slipway.toml` it
 - With replicas, one server runs it and the others wait. If that server goes offline, the deploy waits for it for as long as the command may run before another server takes over.
 - Changing only the command or its timeout runs it, and replaces no containers.
 - A [volume backup](/guides/backups-and-restores/) that stops the service waits for a running command to end first.
+- [Cron runs](/guides/cron-and-shell/#runs-wait-for-a-pre-deploy-command) of the service wait for it, so a job does not run new code against the old schema.
 - **Upgrade your servers first.** A server whose agent is too old to run pre-deploy commands fails the deploy, and says which server it is.
 
 Two things to watch:

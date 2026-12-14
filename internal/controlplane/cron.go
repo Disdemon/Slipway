@@ -235,19 +235,22 @@ func (cp *ControlPlane) scheduleCron(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
-// sweepCron ends runs their servers never started or stopped reporting on,
-// and starts the runs that are due.
+// sweepCron holds and lets go runs that wait for a pre-deploy command, ends
+// runs their servers never started or stopped reporting on, and starts the
+// runs that are due.
 func (cp *ControlPlane) sweepCron(ctx context.Context) error {
+	// First, so that a waiting run is never taken for one not started.
+	held := cp.sweepCronHolds(ctx)
 	stale, change, err := cp.store.FailStaleCronRuns(ctx, cp.now())
 	if err != nil {
-		return err
+		return errors.Join(held, err)
 	}
 	cp.notify(change)
 	for _, a := range stale {
 		cp.log.Warn("cron run "+string(a.Run.Status), "service", a.Service.Label(), "job", a.Job.Name, "number", a.Run.Number, "reason", a.Run.Message)
 		cp.emit(EventCron, a.Service.Project, a.Service.Environment, a.Service.Name)
 	}
-	return cp.scheduleCron(ctx)
+	return errors.Join(held, cp.scheduleCron(ctx))
 }
 
 func cronRunJobs(runs []state.CronRunJob) []*agentv1.CronRun {

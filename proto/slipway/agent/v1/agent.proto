@@ -453,6 +453,9 @@ message WatchDesiredStateRequest {
   // The agent runs pre-deploy commands (Workload.pre_deploy_step). slipd
   // gives no new version that has one to an agent that does not say so.
   bool pre_deploy = 3;
+  // The agent holds cron runs back (CronRun.hold and serving). slipd leaves
+  // a run that must wait out of the state of an agent that does not say so.
+  bool cron_hold = 4;
 }
 
 message WatchDesiredStateResponse {
@@ -938,6 +941,13 @@ message CronRun {
   uint32 timeout_seconds = 6;
   // The run waits until then, as a retry does.
   google.protobuf.Timestamp not_before = 7;
+  // The run waits for its service's pre-deploy command: do not start it
+  // yet. One that has started goes on. See
+  // docs/adr/0048-pre-deploy-command.md.
+  bool hold = 8;
+  // Run the image of the container serving the workload, not the workload's:
+  // the new version's pre-deploy command failed, or has not ended in time.
+  bool serving = 9;
 }
 
 // CronRunStatus is how a cron run went.

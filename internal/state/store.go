@@ -611,6 +611,18 @@ type Store interface {
 	DueCronJobs(ctx context.Context, now time.Time) ([]CronJob, error)
 	// ScheduleCronJob carries out the scheduler's plan for a job.
 	ScheduleCronJob(ctx context.Context, jobID string, plan CronPlan, now time.Time) (CronScheduled, error)
+	// PendingCronRuns returns the queued runs that may have to wait for a
+	// pre-deploy command, or stop waiting.
+	PendingCronRuns(ctx context.Context, now time.Time) ([]PendingCronRun, error)
+	// HoldCronRun records that a queued run waits for the pre-deploy command
+	// of a deploy of its service.
+	HoldCronRun(ctx context.Context, jobID string, number, deploy int, now time.Time) (bool, error)
+	// CronWait says since when runs of a job have waited for a deploy's
+	// pre-deploy command, and whether one waited as long as it may.
+	CronWait(ctx context.Context, jobID string, deploy int) (since *time.Time, expired bool, err error)
+	// ReleaseCronRun lets a held run go, raises its server's generation and
+	// reports whether it was held; expired says it waited as long as it may.
+	ReleaseCronRun(ctx context.Context, jobID string, number int, expired bool, now time.Time) (Change, bool, error)
 	// ActiveCronRuns returns the runs a node is to run.
 	ActiveCronRuns(ctx context.Context, nodeID string) ([]CronRunJob, error)
 	// UpdateCronRun records a node's report of a run, and queues a retry
