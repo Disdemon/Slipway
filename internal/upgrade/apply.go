@@ -85,7 +85,12 @@ func Start(ctx context.Context, p Prepare, st *Status) error {
 	agents := []string{"slip-agent-linux-amd64", "slip-agent-linux-arm64"}
 	version := p.Version
 	if p.Source.Dir != "" && version == "" {
-		v, err := versionOf(ctx, filepath.Join(p.Source.Dir, slipd))
+		// The signature says which release the folder is. Only an unsigned
+		// one, which was asked for, is run to say so itself.
+		v, err := p.Source.SignedVersion(ctx)
+		if err == nil && v == "" {
+			v, err = versionOf(ctx, filepath.Join(p.Source.Dir, slipd))
+		}
 		if err != nil {
 			return fail(err)
 		}

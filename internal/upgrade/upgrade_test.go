@@ -47,13 +47,32 @@ func sum(b []byte) string {
 	return hex.EncodeToString(h[:])
 }
 
-// release writes a release's files and SHA256SUMS into a folder.
-func release(t *testing.T, files map[string]string) string {
+// signature stands in for a Sigstore bundle: it names the tag and what it
+// signs. internal/signing has the tests of real ones.
+func signature(tag string, data []byte) []byte { return []byte(tag + " " + sum(data)) }
+
+func fakeVerify(_ context.Context, data, bundle []byte, version string) (string, error) {
+	tag, signed, ok := strings.Cut(string(bundle), " ")
+	if !ok || signed != sum(data) {
+		return "", errors.New("not a signature of this")
+	}
+	if version != "" && version != tag {
+		return "", fmt.Errorf("signed for %s, not %s", tag, version)
+	}
+	return tag, nil
+}
+
+// release writes a release's files, SHA256SUMS and the signatures of the tag
+// into a folder.
+func release(t *testing.T, tag string, files map[string]string) string {
 	t.Helper()
 	dir := t.TempDir()
 	var sums strings.Builder
 	for name, body := range files {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, name+signatureSuffix), signature(tag, []byte(body)), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		fmt.Fprintf(&sums, "%s  %s\n", sum([]byte(body)), name)
@@ -62,17 +81,21 @@ func release(t *testing.T, files map[string]string) string {
 	if err := os.WriteFile(filepath.Join(dir, SumsFile), []byte(sums.String()), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.WriteFile(filepath.Join(dir, SumsSignature), signature(tag, []byte(sums.String())), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	return dir
 }
 
 func TestFetch(t *testing.T) {
 	ctx := context.Background()
-	src := release(t, map[string]string{"slipd-linux-amd64": "slipd 2", "slip-agent-linux-amd64": "agent 2"})
+	src := release(t, "v2.0.0", map[string]string{"slipd-linux-amd64": "slipd 2", "slip-agent-linux-amd64": "agent 2"})
 
 	// From a folder: the required file, and the optional ones the release
 	// has.
 	into := filepath.Join(t.TempDir(), "v2.0.0")
-	b, err := Source{Dir: src}.Fetch(ctx, "v2.0.0", into, []string{"slipd-linux-amd64"}, []string{"slip-agent-linux-amd64", "slip-agent-linux-arm64"})
+	folder := Source{Dir: src, Verify: fakeVerify}
+	b, err := folder.Fetch(ctx, "v2.0.0", into, []string{"slipd-linux-amd64"}, []string{"slip-agent-linux-amd64", "slip-agent-linux-arm64"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,14 +122,14 @@ func TestFetch(t *testing.T) {
 
 	// A release without a required file, or with a file that does not
 	// match, is refused, and the bad file is not kept.
-	if _, err := (Source{Dir: src}).Fetch(ctx, "v2.0.0", t.TempDir(), []string{"slipd-linux-arm64"}, nil); err == nil {
+	if _, err := folder.Fetch(ctx, "v2.0.0", t.TempDir(), []string{"slipd-linux-arm64"}, nil); err == nil {
 		t.Error("a missing file was accepted")
 	}
 	if err := os.WriteFile(filepath.Join(src, "slipd-linux-amd64"), []byte("tampered"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	bad := t.TempDir()
-	if _, err := (Source{Dir: src}).Fetch(ctx, "v2.0.0", bad, []string{"slipd-linux-amd64"}, nil); err == nil || !strings.Contains(err.Error(), "checksum") {
+	if _, err := folder.Fetch(ctx, "v2.0.0", bad, []string{"slipd-linux-amd64"}, nil); err == nil || !strings.Contains(err.Error(), "checksum") {
 		t.Errorf("tampered: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(bad, "slipd-linux-amd64")); !errors.Is(err, os.ErrNotExist) {
@@ -114,7 +137,7 @@ func TestFetch(t *testing.T) {
 	}
 
 	// From GitHub: the latest release, then its files.
-	gh := release(t, map[string]string{"slipd-linux-amd64": "slipd 3"})
+	gh := release(t, "v3.0.0", map[string]string{"slipd-linux-amd64": "slipd 3"})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.URL.Path == "/repos/o/r/releases/latest":
@@ -126,7 +149,7 @@ func TestFetch(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	s := Source{API: srv.URL, Web: srv.URL, Repo: "o/r"}
+	s := Source{API: srv.URL, Web: srv.URL, Repo: "o/r", Verify: fakeVerify}
 	rel, err := s.Latest(ctx)
 	if err != nil || rel.Version != "v3.0.0" || rel.Published.IsZero() {
 		t.Fatalf("latest = %+v, %v", rel, err)
@@ -312,7 +335,8 @@ func (f *failingRestore) Run(ctx context.Context, env []string, name string, arg
 func TestStart(t *testing.T) {
 	ctx := context.Background()
 	slipd := "slipd-linux-" + runtime.GOARCH
-	src := release(t, map[string]string{slipd: "slipd v2", "slip-agent-linux-amd64": "agent v2"})
+	src := release(t, "v2", map[string]string{slipd: "slipd v2", "slip-agent-linux-amd64": "agent v2"})
+	folder := Source{Dir: src, Verify: fakeVerify}
 	versionOf = func(_ context.Context, path string) (string, error) {
 		data, err := os.ReadFile(path)
 		return strings.TrimPrefix(string(data), "slipd "), err
@@ -322,7 +346,7 @@ func TestStart(t *testing.T) {
 	var launched string
 	st := &Status{ID: "u1", From: "v1", StartedBy: "me", StartedAt: time.Now()}
 	err := Start(ctx, Prepare{
-		Source: Source{Dir: src},
+		Source: folder,
 		Plan:   Plan{DataDir: data, Binary: "/usr/local/bin/slipd", DatabaseURL: "postgres://db"},
 		From:   "v1",
 		Launch: func(_ context.Context, path string) error { launched = path; return nil },
@@ -345,25 +369,155 @@ func TestStart(t *testing.T) {
 	// The same version, and a binary that says it is another, are refused
 	// before anything stops.
 	st = &Status{ID: "u2", From: "v2"}
-	if err := Start(ctx, Prepare{Source: Source{Dir: src}, Plan: Plan{DataDir: data}, From: "v2",
+	if err := Start(ctx, Prepare{Source: folder, Plan: Plan{DataDir: data}, From: "v2",
 		Launch: func(context.Context, string) error { t.Error("launched"); return nil }}, st); err == nil || st.State != StateFailed {
 		t.Errorf("same version: %v %+v", err, st)
 	}
 	st = &Status{ID: "u3", From: "v1"}
-	if err := Start(ctx, Prepare{Source: Source{Dir: src}, Version: "v3", Plan: Plan{DataDir: t.TempDir()}, From: "v1",
+	if err := Start(ctx, Prepare{Source: folder, Version: "v3", Plan: Plan{DataDir: t.TempDir()}, From: "v1",
 		Launch: func(context.Context, string) error { t.Error("launched"); return nil }}, st); err == nil || !strings.Contains(err.Error(), "not v3") {
 		t.Errorf("wrong version: %v", err)
+	}
+	liar := release(t, "v4", map[string]string{slipd: "slipd v5"})
+	if err := Start(ctx, Prepare{Source: Source{Dir: liar, Verify: fakeVerify}, Plan: Plan{DataDir: t.TempDir()}, From: "v1",
+		Launch: func(context.Context, string) error { t.Error("launched"); return nil }}, &Status{}); err == nil || !strings.Contains(err.Error(), "not v4") {
+		t.Errorf("a binary of another version than its signature: %v", err)
 	}
 
 	// A failed backup of the control plane stops it too.
 	st = &Status{ID: "u4", From: "v1"}
 	backedUp := false
-	if err := Start(ctx, Prepare{Source: Source{Dir: src}, Plan: Plan{DataDir: t.TempDir()}, From: "v1",
+	if err := Start(ctx, Prepare{Source: folder, Plan: Plan{DataDir: t.TempDir()}, From: "v1",
 		Backup: func(context.Context) error { backedUp = true; return errors.New("bucket gone") },
 		Launch: func(context.Context, string) error { t.Error("launched"); return nil }}, st); err == nil ||
 		!backedUp || st.State != StateFailed || st.Message != "bucket gone" {
 		t.Errorf("failed backup: %v %+v", err, st)
 	}
+}
+
+// Nothing is kept, and nothing is run, from a release whose signature is
+// missing, is of other files or is of another version.
+func TestSignatures(t *testing.T) {
+	ctx := context.Background()
+	slipd := "slipd-linux-" + runtime.GOARCH
+	files := map[string]string{slipd: "slipd v2"}
+	ran := 0
+	versionOf = func(context.Context, string) (string, error) { ran++; return "v2.0.0", nil }
+	t.Cleanup(func() { versionOf = BinaryVersion })
+
+	unsigned := release(t, "v2.0.0", files)
+	if err := os.Remove(filepath.Join(unsigned, SumsSignature)); err != nil {
+		t.Fatal(err)
+	}
+	forged := release(t, "v2.0.0", files)
+	if err := os.WriteFile(filepath.Join(forged, SumsSignature), signature("v2.0.0", []byte("other sums")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	older := release(t, "v1.0.0", files)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		dir := map[string]string{"v2.0.0": unsigned, "v2.0.1": forged, "v2.0.2": older}[filepath.Base(filepath.Dir(r.URL.Path))]
+		if dir == "" {
+			http.NotFound(w, r)
+			return
+		}
+		http.ServeFile(w, r, filepath.Join(dir, filepath.Base(r.URL.Path)))
+	}))
+	defer srv.Close()
+	web := Source{Web: srv.URL, Repo: "o/r", Verify: fakeVerify}
+
+	for _, tc := range []struct {
+		name    string
+		source  Source
+		version string
+		want    string
+	}{
+		{"a download without a signature", web, "v2.0.0", "no usable signature"},
+		// --unsigned is for folders: it does not let a download through.
+		{"a download without a signature, unsigned allowed", Source{Web: srv.URL, Repo: "o/r", Verify: fakeVerify, Unsigned: true}, "v2.0.0", "no usable signature"},
+		{"a signature of something else", web, "v2.0.1", "does not check out"},
+		{"an older release served as this one", web, "v2.0.2", "signed for v1.0.0"},
+		{"a folder without a signature", Source{Dir: unsigned, Verify: fakeVerify}, "v2.0.0", "--unsigned"},
+		{"a folder with a bad signature, unsigned allowed", Source{Dir: forged, Verify: fakeVerify, Unsigned: true}, "v2.0.0", "does not check out"},
+		{"nothing to check with", Source{Dir: older}, "v1.0.0", "cannot check"},
+	} {
+		into := t.TempDir()
+		if _, err := tc.source.Fetch(ctx, tc.version, into, []string{slipd}, nil); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: %v, want %q", tc.name, err, tc.want)
+		}
+		if left, _ := os.ReadDir(into); len(left) != 0 {
+			t.Errorf("%s: kept %v", tc.name, left)
+		}
+	}
+
+	// Without a version the folder is not run to ask it until it is checked.
+	for _, dir := range []string{unsigned, forged} {
+		if err := Start(ctx, Prepare{Source: Source{Dir: dir, Verify: fakeVerify}, Plan: Plan{DataDir: t.TempDir()}, From: "v1.0.0",
+			Launch: func(context.Context, string) error { t.Error("launched"); return nil }}, &Status{}); err == nil {
+			t.Errorf("%s was upgraded to", dir)
+		}
+	}
+	if ran != 0 {
+		t.Errorf("an unchecked binary was run %d times", ran)
+	}
+
+	// An unsigned folder that was asked for still works.
+	b, err := (Source{Dir: unsigned, Unsigned: true}).Fetch(ctx, "v2.0.0", t.TempDir(), []string{slipd}, nil)
+	if err != nil || len(b.Files) != 1 {
+		t.Errorf("unsigned: %+v, %v", b, err)
+	}
+}
+
+func TestCheckFolder(t *testing.T) {
+	ctx := context.Background()
+	files := map[string]string{"slipd-linux-amd64": "slipd", "install.sh": "sh"}
+	// release() lists "../escape" too, which parseSums leaves out.
+	dir := release(t, "v1.0.0", files)
+	var out strings.Builder
+	if err := CheckFolder(ctx, dir, fakeVerify, "v1.0.0", true, &out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "signed by the release workflow for v1.0.0") || !strings.Contains(out.String(), "ok  install.sh") {
+		t.Errorf("out = %s", out.String())
+	}
+	if err := CheckFolder(ctx, dir, fakeVerify, "v1.0.1", false, io.Discard); err == nil {
+		t.Error("accepted as another version")
+	}
+
+	change := func(name string, body []byte) {
+		t.Helper()
+		dir = release(t, "v1.0.0", files)
+		path := filepath.Join(dir, name)
+		if body == nil {
+			if err := os.Remove(path); err != nil {
+				t.Fatal(err)
+			}
+		} else if err := os.WriteFile(path, body, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(name string, complete bool, want string) {
+		t.Helper()
+		err := CheckFolder(ctx, dir, fakeVerify, "", complete, io.Discard)
+		switch {
+		case want == "" && err != nil:
+			t.Errorf("%s: %v", name, err)
+		case want != "" && (err == nil || !strings.Contains(err.Error(), want)):
+			t.Errorf("%s: %v, want %q", name, err, want)
+		}
+	}
+	change("install.sh", []byte("evil"))
+	check("a changed file", false, "checksum")
+	// Someone who fetched only some of the files can still check them.
+	change("install.sh", nil)
+	check("one file missing", false, "")
+	check("one file missing, complete", true, "missing")
+	change("install.sh"+signatureSuffix, nil)
+	check("no signature of its own", false, "")
+	check("no signature of its own, complete", true, "no signature")
+	change("install.sh"+signatureSuffix, signature("v0.9.0", []byte("sh")))
+	check("its own signature is another release's", false, "install.sh")
+	change("extra", []byte("x"))
+	check("a file nothing lists, complete", true, "not listed")
 }
 
 func TestPruneReleases(t *testing.T) {
