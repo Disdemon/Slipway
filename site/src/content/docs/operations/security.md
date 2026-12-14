@@ -58,6 +58,12 @@ Servers join a WireGuard mesh, so services reach each other by name, such as `db
 
 A database has no public port unless an Admin opens one, optionally with an IP allowlist. See [Databases](/guides/databases/).
 
+## Releases
+
+Releases are signed without a long-lived key, and come with SBOMs. The installer and self-upgrade check the signature before installing anything. See [Verifying releases](/operations/verifying-releases/).
+
+To report a vulnerability, see the [security policy](https://github.com/Disdemon/Slipway/security/policy).
+
 ## Ports
 
 - **80 and 443** (TCP; 443 also UDP) on every server. The edge proxy owns them, so services cannot publish those ports.
@@ -68,6 +74,7 @@ A database has no public port unless an Admin opens one, optionally with an IP a
 ## Learn more
 
 - [ADR-027: Secrets at rest](/adr/0027-secrets-at-rest/)
+- [ADR-055: Signed releases](/adr/0055-signed-releases/)
 - [ADR-031: Teams and roles](/adr/0031-teams-and-roles/)
 - [ADR-028: Audit log](/adr/0028-audit-log/)
 - [ADR-051: Stored logs](/adr/0051-stored-logs/)

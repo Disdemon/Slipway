@@ -73,6 +73,16 @@ func main() {
 		}
 		return
 	}
+	if len(os.Args) > 1 && os.Args[1] == "verify-release" {
+		if err := runVerifyRelease(os.Args[2:]); err != nil {
+			if errors.Is(err, flag.ErrHelp) {
+				return
+			}
+			fmt.Fprintln(os.Stderr, "slipd verify-release:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "restore" {
 		if err := runRestore(os.Args[2:]); err != nil {
 			if errors.Is(err, flag.ErrHelp) {
@@ -108,7 +118,7 @@ func main() {
 	cfg.db.register(flag.CommandLine)
 	masterKeyFlag(flag.CommandLine, &cfg.masterKey)
 	flag.Usage = func() {
-		fmt.Fprintln(flag.CommandLine.Output(), "usage: slipd [flags]\n       slipd migrate [flags] status | up | down [n]\n       slipd admin [flags] create | password --email EMAIL\n       slipd keys [flags] rotate\n       slipd upgrade [--version vX.Y.Z] | status\n       slipd restore [--backup NAME | --file PATH] [--list]")
+		fmt.Fprintln(flag.CommandLine.Output(), "usage: slipd [flags]\n       slipd migrate [flags] status | up | down [n]\n       slipd admin [flags] create | password --email EMAIL\n       slipd keys [flags] rotate\n       slipd upgrade [--version vX.Y.Z] | status\n       slipd restore [--backup NAME | --file PATH] [--list]\n       slipd verify-release [--version vX.Y.Z] DIR")
 		flag.PrintDefaults()
 	}
 	showVersion := flag.Bool("version", false, "print the version and exit")

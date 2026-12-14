@@ -24,6 +24,8 @@ The installer:
 5. serves the dashboard at `https://slip.example.com` through the server's edge proxy, with a certificate from Let's Encrypt (`--email` is given to it);
 6. prints a **setup code**.
 
+The installer only installs releases signed by Slipway's release workflow: see [Verifying releases](/operations/verifying-releases/), which also shows how to check the script before running it.
+
 Without `--domain`, the dashboard is at `https://<server-ip>.sslip.io`, a name that points at the server's address. `--version vX.Y.Z` installs a given release instead of the latest.
 
 ## Make the owner account

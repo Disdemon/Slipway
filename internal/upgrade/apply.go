@@ -47,9 +47,11 @@ const ApplyUnit = "slipd-upgrade"
 // Prepare is how to start an upgrade of slipd.
 type Prepare struct {
 	Source Source
-	// Version is the release to upgrade to. With Source.Dir it may be
-	// empty: the new binary says which it is.
+	// Version is the release to upgrade to. Empty means the latest one, or
+	// with Source.Dir the one the folder holds.
 	Version string
+	// AllowDowngrade lets the target be older than From.
+	AllowDowngrade bool
 	// Plan has every field but ID, From, To, New and StartedAt.
 	Plan Plan
 	// From is the running version.
@@ -85,14 +87,31 @@ func Start(ctx context.Context, p Prepare, st *Status) error {
 	agents := []string{"slip-agent-linux-amd64", "slip-agent-linux-arm64"}
 	version := p.Version
 	if p.Source.Dir != "" && version == "" {
-		v, err := versionOf(ctx, filepath.Join(p.Source.Dir, slipd))
+		// The signature says which release the folder is. Only an unsigned
+		// one, which was asked for, is run to say so itself.
+		v, err := p.Source.SignedVersion(ctx)
+		if err == nil && v == "" {
+			v, err = versionOf(ctx, filepath.Join(p.Source.Dir, slipd))
+		}
 		if err != nil {
 			return fail(err)
 		}
 		version = v
 	}
+	if p.Source.Dir == "" && version == "" {
+		rel, err := p.Source.Latest(ctx)
+		if err != nil {
+			return fail(err)
+		}
+		version = rel.Version
+	}
 	if version == p.From {
 		return fail(fmt.Errorf("slipd already runs %s", version))
+	}
+	// An older release is as well signed as a newer one, so going back has
+	// to be asked for.
+	if !p.AllowDowngrade && Newer(p.From, version) {
+		return fail(fmt.Errorf("%s is older than the running %s; to go back to it, run slipd upgrade with --allow-downgrade", version, p.From))
 	}
 	st.To = version
 	dir := ReleaseDir(p.Plan.DataDir, version)

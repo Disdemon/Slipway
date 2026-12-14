@@ -54,7 +54,9 @@ curl -fsSL https://raw.githubusercontent.com/Disdemon/Slipway/main/deploy/instal
 ```
 
 It installs Docker if needed and Slipway under systemd, then prints a setup
-code for the dashboard at `https://slip.example.com`. The
+code for the dashboard at `https://slip.example.com`. It installs only releases
+signed by this repository's release workflow: see
+[Verifying releases](https://disdemon.github.io/Slipway/operations/verifying-releases/). The
 [install guide](https://disdemon.github.io/Slipway/start/install/) covers
 adding servers, the mesh's firewall port, and backing up the master key.
 
@@ -95,6 +97,10 @@ walks through joining this machine as a node, deploying, and the test suites.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). Bugs and ideas go in
 [issues](https://github.com/Disdemon/Slipway/issues/new/choose).
+
+## Security
+
+Report a vulnerability privately: see the [security policy](SECURITY.md).
 
 ## License
 

@@ -3,7 +3,7 @@
 package version
 
 var (
-	// Version is the semantic version, such as "0.1.0".
+	// Version is the semantic version, such as "v0.1.0".
 	Version = "dev"
 	// Commit is the git commit the binary was built from.
 	Commit = "none"

@@ -1,6 +1,7 @@
 // Package upgrade upgrades slipd and the agents to a new release: it finds
 // and checks releases, and runs the steps that replace slipd and undo the
-// change if the new one is not healthy. See docs/adr/0029-self-upgrade.md.
+// change if the new one is not healthy. See docs/adr/0029-self-upgrade.md
+// and, for how releases are signed, docs/adr/0055-signed-releases.md.
 package upgrade
 
 import (
@@ -33,6 +34,14 @@ const (
 // writes it.
 const SumsFile = "SHA256SUMS"
 
+// SumsSignature is SumsFile's Sigstore bundle: who signed it, and the proof.
+const SumsSignature = SumsFile + ".sigstore.json"
+
+// VerifyFunc checks that bundle is a signature over sums by the release
+// workflow on the tag version, or on any release tag when version is empty,
+// and returns the tag. signing.Verifier.Verify is one.
+type VerifyFunc func(ctx context.Context, sums, bundle []byte, version string) (string, error)
+
 // Release is a published Slipway release.
 type Release struct {
 	Version   string    `json:"version"`
@@ -55,6 +64,12 @@ type Source struct {
 	Dir string
 	// HTTP is the client for GitHub; nil means one with a timeout.
 	HTTP *http.Client
+	// Verify checks each release's signature. Without it, nothing is
+	// fetched unless Unsigned allows the folder.
+	Verify VerifyFunc
+	// Unsigned accepts a Dir that has no signature, for binaries built by
+	// hand. It never applies to a download.
+	Unsigned bool
 }
 
 func (s Source) client() *http.Client {
@@ -141,6 +156,61 @@ func Newer(a, b string) bool {
 	return ma[4] > mb[4]
 }
 
+// sums reads a release's SHA256SUMS and checks its signature. The tag it
+// returns is the release the signature was made for, or "" for a folder
+// that Unsigned let through.
+func (s Source) sums(ctx context.Context, version string) (sums, signature []byte, tag string, err error) {
+	sums, err = s.read(ctx, version, SumsFile)
+	if err != nil {
+		return nil, nil, "", err
+	}
+	if s.Dir != "" {
+		if _, err := os.Stat(filepath.Join(s.Dir, SumsSignature)); errors.Is(err, os.ErrNotExist) {
+			if s.Unsigned {
+				return sums, nil, "", nil
+			}
+			return nil, nil, "", fmt.Errorf("%s has no %s, so nothing says who made these files; pass --unsigned if you built them yourself", s.Dir, SumsSignature)
+		}
+	}
+	name := "release " + version
+	if s.Dir != "" {
+		name = s.Dir
+	}
+	signature, err = s.read(ctx, version, SumsSignature)
+	if err != nil {
+		return nil, nil, "", fmt.Errorf("%s has no usable signature; not installing it: %w", name, err)
+	}
+	if s.Verify == nil {
+		return nil, nil, "", errors.New("this program cannot check release signatures; not installing anything")
+	}
+	tag, err = s.Verify(ctx, sums, signature, version)
+	if err != nil {
+		return nil, nil, "", fmt.Errorf("the signature of %s does not check out; not installing it: %w", name, err)
+	}
+	return sums, signature, tag, nil
+}
+
+// read reads one small file of a release.
+func (s Source) read(ctx context.Context, version, name string) ([]byte, error) {
+	r, err := s.open(ctx, version, name)
+	if err != nil {
+		return nil, err
+	}
+	defer r.Close()
+	data, err := io.ReadAll(io.LimitReader(r, 1<<20))
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", name, err)
+	}
+	return data, nil
+}
+
+// SignedVersion checks a Dir's signature and returns the release it was
+// signed for, or "" for an unsigned folder that Unsigned allows.
+func (s Source) SignedVersion(ctx context.Context) (string, error) {
+	_, _, tag, err := s.sums(ctx, "")
+	return tag, err
+}
+
 // File is one checked file of a release.
 type File struct {
 	Path   string `json:"path"`
@@ -162,9 +232,10 @@ func (b Bundle) Agent(arch string) (File, bool) {
 	return f, ok
 }
 
-// Fetch copies the named files of a release into dir, checking each
-// against the release's SHA256SUMS: every one of required, and those of
-// optional the release has. A file that does not match is not kept.
+// Fetch copies the named files of a release into dir: every one of required,
+// and those of optional the release has. The release's SHA256SUMS must be
+// signed by the release workflow for this version, and each file must match
+// it; a file that does not is not kept.
 func (s Source) Fetch(ctx context.Context, version, dir string, required, optional []string) (Bundle, error) {
 	if s.Dir == "" && !ValidVersion(version) {
 		return Bundle{}, fmt.Errorf("%q is not a release version, such as v1.2.3", version)
@@ -172,18 +243,18 @@ func (s Source) Fetch(ctx context.Context, version, dir string, required, option
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return Bundle{}, err
 	}
-	sums, err := s.open(ctx, version, SumsFile)
+	data, signature, _, err := s.sums(ctx, version)
 	if err != nil {
 		return Bundle{}, err
-	}
-	data, err := io.ReadAll(io.LimitReader(sums, 1<<20))
-	sums.Close()
-	if err != nil {
-		return Bundle{}, fmt.Errorf("read %s: %w", SumsFile, err)
 	}
 	want := parseSums(data)
 	if err := os.WriteFile(filepath.Join(dir, SumsFile), data, 0o600); err != nil {
 		return Bundle{}, err
+	}
+	if signature != nil {
+		if err := os.WriteFile(filepath.Join(dir, SumsSignature), signature, 0o600); err != nil {
+			return Bundle{}, err
+		}
 	}
 	b := Bundle{Version: version, Dir: dir, Files: map[string]File{}}
 	names := append([]string{}, required...)

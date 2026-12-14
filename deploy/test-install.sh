@@ -61,7 +61,7 @@ retry() { # TRIES DESCRIPTION COMMAND...
 }
 
 echo "--- install"
-sh deploy/install.sh --binaries "$dist" --domain "$domain"
+sh deploy/install.sh --binaries "$dist" --unsigned --domain "$domain"
 
 echo "--- dashboard through the edge proxy"
 api GET /healthz | grep -q ok || fail "no /healthz through Caddy"
@@ -335,7 +335,7 @@ slip members rm dev@example.com >/dev/null || fail "remove the member"
 [ "$(as_dev GET /api/v1/projects/shop/services)" = 401 ] || fail "a removed member is still signed in"
 
 echo "--- upgrade"
-sh deploy/install.sh --binaries "$dist"
+sh deploy/install.sh --binaries "$dist" --unsigned
 api GET /api/v1/auth/session | grep -q ci@example.com || fail "signed out by the upgrade"
 retry 60 "web.localhost not served after the upgrade" web_serves
 retry 60 "shop/app lost db.shop.internal after the upgrade" fetch shop-app slipway-shop db.shop.internal
@@ -373,7 +373,8 @@ exit 1
 SCRIPT
 chmod +x "$broken/slipd-linux-amd64"
 (cd "$broken" && sha256sum -- * >SHA256SUMS)
-/usr/local/bin/slipd upgrade --binaries "$broken" && fail "the broken release went through"
+/usr/local/bin/slipd upgrade --binaries "$broken" 2>/dev/null && fail "a release without a signature went through"
+/usr/local/bin/slipd upgrade --binaries "$broken" --unsigned && fail "the broken release went through"
 journalctl -u slipd-upgrade --no-pager -n 40 || true
 [ "$(running_version)" = "$before" ] || fail "slipd is not back on $before"
 cmp -s /usr/local/bin/slipd "$dist/slipd-linux-amd64" || fail "the old slipd binary is not back"
@@ -388,7 +389,7 @@ retry 60 "web.localhost not served after the rollback" web_serves
 rm -rf "$broken"
 
 echo "--- slipd upgrades itself, then the servers"
-/usr/local/bin/slipd upgrade --binaries "$next" || fail "slipd upgrade"
+/usr/local/bin/slipd upgrade --binaries "$next" --unsigned || fail "slipd upgrade"
 [ "$(running_version)" = v99.0.0-test ] || fail "slipd runs $(running_version), not v99.0.0-test"
 /usr/local/bin/slip-agent version | grep -q v99.0.0-test || fail "this server's agent was not upgraded"
 systemctl is-active --quiet slip-agent || fail "slip-agent is not running after its upgrade"
@@ -432,7 +433,7 @@ bins="$(mktemp -d)"
 cp "$next"/*-linux-amd64 "$dist/slip-linux-amd64" "$bins/"
 out="$(SLIPD_RESTORE_ENDPOINT=http://127.0.0.1:9000 SLIPD_RESTORE_BUCKET=slipway SLIPD_RESTORE_PREFIX=ci \
 	SLIPD_RESTORE_PATH_STYLE=y SLIPD_RESTORE_ACCESS_KEY="$s3_key" SLIPD_RESTORE_SECRET_KEY="$s3_secret" \
-	SLIPD_RECOVERY_KEY="$recovery_key" sh deploy/install.sh --binaries "$bins" --domain "$domain" --restore 2>&1)" ||
+	SLIPD_RECOVERY_KEY="$recovery_key" sh deploy/install.sh --binaries "$bins" --unsigned --domain "$domain" --restore 2>&1)" ||
 	{ echo "$out"; fail "install --restore"; }
 echo "$out"
 rm -rf "$bins"
