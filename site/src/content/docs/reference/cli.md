@@ -50,6 +50,7 @@ Commands:
                                        Choose which of them builds get
   redeploy [--project P] <name>        Deploy a service again with fresh containers
   scale [--project P] <name> <n>       Run n replicas of a service across servers (1-20)
+  service maintenance on|off <name>    Show visitors a maintenance page (slip service help)
   rm [--project P] <name>              Stop and remove a service
   deploys [--project P] [--output N] <name>
                                        Show a service's deploy history
@@ -342,6 +343,37 @@ Flags:
     	project the service belongs to (default "default")
 ```
 
+## slip service
+
+```text
+Usage: slip service maintenance on [flags] NAME
+       slip service maintenance off NAME
+       slip service maintenance show NAME
+
+Maintenance mode answers a service's domains with a page saying so, status
+503 and a Retry-After header, instead of reaching the service. It works while
+the containers are down, and nothing is deployed. Uptime checks and alerts
+treat it as expected. Addresses you allow still reach the service, so you can
+test it; behind Cloudflare's proxy or another proxy, Slipway sees that
+proxy's address, not the visitor's.
+
+The title, message, Retry-After and allowlist are kept while it is off.
+
+Flags go before NAME:
+  -allow value
+    	an IP address or range that still reaches the service; repeat for more, "" for none
+  -environment string
+    	environment of the project the service is in (default production)
+  -message string
+    	what the page says
+  -project string
+    	project the service belongs to (default "default")
+  -retry-after duration
+    	when to come back, in the Retry-After header (default 10m)
+  -title string
+    	the page's title
+```
+
 ## slip compose
 
 ```text
@@ -592,7 +624,8 @@ usage:
   slip uptime show [--project P] <id>       A check: where it ran from, and its uptime
   slip uptime add [--project P] [--name N] [--keyword K] [--expect STATUS]
                   [--interval 60] [--timeout 10] <url | host:port>
-                                            Check an address; host:port is a TCP check
+                                            Check an address; host:port is a TCP check.
+                                            One behind a password needs --expect 401
   slip uptime set [--project P] [--path /healthz] [--target T] [--expect STATUS]
                   [--keyword K] [--interval S] [--timeout S] [--enable|--disable] <id>
                                             Change a check

@@ -136,6 +136,9 @@ func (cp *ControlPlane) placedState(ctx context.Context, node state.Node, servic
 	}
 	doc := desiredState(node, services, builds, backups, cp.acmeEmail)
 	cp.replicaState(doc, services)
+	if cp.hub.lacksEdgeRules(node.ID) {
+		cp.closeForOldAgent(node, doc)
+	}
 	for _, w := range doc.Workloads {
 		if slices.Contains(held, w.GetName()) {
 			w.Hold = true

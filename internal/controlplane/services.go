@@ -164,11 +164,17 @@ func desiredState(node state.Node, services []state.Service, builds []state.Buil
 	}
 	routed := map[string][]*agentv1.Route{} // by service ID
 	for _, svc := range services {
-		if svc.Spec.Image == "" {
-			continue // built from git, before its first build
-		}
-		if svc.Restoring() {
-			continue // its volume is filled first
+		if svc.Spec.Image == "" || svc.Restoring() {
+			// Nothing runs yet (built from git before its first build, or its
+			// volume is being filled), but a maintenance page or a redirect
+			// still answers.
+			if _, ok := routed[svc.ID]; !ok && answersAlone(svc) {
+				routed[svc.ID] = []*agentv1.Route{}
+				for _, d := range svc.Domains {
+					doc.Routes = append(doc.Routes, route(svc, svc.Workload().Name, d))
+				}
+			}
+			continue
 		}
 		w := svc.Workload()
 		if svc.PITR != nil && svc.Database != nil && svc.Database.Engine == state.EnginePostgres && svc.Replica <= 1 {
@@ -189,7 +195,7 @@ func desiredState(node state.Node, services []state.Service, builds []state.Buil
 		}
 		routed[svc.ID] = []*agentv1.Route{}
 		for _, d := range svc.Domains {
-			r := &agentv1.Route{Domain: d.Host, Workload: w.Name, Port: uint32(d.Port)}
+			r := route(svc, w.Name, d)
 			doc.Routes = append(doc.Routes, r)
 			routed[svc.ID] = append(routed[svc.ID], r)
 		}

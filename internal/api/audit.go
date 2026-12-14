@@ -106,6 +106,8 @@ var auditActions = map[string]string{
 	"DELETE /api/v1/dns":                                                       "dns.token.delete",
 	"POST /api/v1/certificates":                                                "certificate.add",
 	"PUT /api/v1/projects/{project}/domains/{host}":                            "domain.set",
+	"PUT /api/v1/projects/{project}/domains/{host}/rules":                      "domain.rules",
+	"PUT /api/v1/projects/{project}/services/{name}/maintenance":               "service.maintenance",
 	"DELETE /api/v1/certificates/{name}":                                       "certificate.remove",
 	"POST /api/v1/certificates/{name}/renew":                                   "certificate.renew",
 	"PUT /api/v1/smtp":                                                         "smtp.set",

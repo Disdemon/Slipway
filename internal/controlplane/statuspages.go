@@ -231,7 +231,7 @@ func (cp *ControlPlane) StatusPageView(ctx context.Context, p state.StatusPage) 
 		dayOf[d.CheckID][d.Day.UTC().Format(time.DateOnly)] = d
 	}
 	names := map[int64]string{}
-	var up, down int
+	var up, down, planned int
 	for _, g := range p.Groups {
 		gv := StatusGroupView{Name: g.Name, Components: []StatusComponentView{}}
 		for _, comp := range g.Components {
@@ -246,6 +246,8 @@ func (cp *ControlPlane) StatusPageView(ctx context.Context, p state.StatusPage) 
 				up++
 			case state.UptimeDown:
 				down++
+			case state.UptimeMaintenance:
+				planned++
 			}
 			cv := StatusComponentView{Name: comp.Name, Status: st, Uptime: -1, Days: make([]StatusDay, 0, StatusPageDays)}
 			var upSecs, total int
@@ -295,7 +297,7 @@ func (cp *ControlPlane) StatusPageView(ctx context.Context, p state.StatusPage) 
 		v.Overall = "outage"
 	case down > 0:
 		v.Overall = "degraded"
-	case maintenance:
+	case maintenance || planned > 0:
 		v.Overall = "maintenance"
 	case len(v.Active) > 0:
 		v.Overall = "degraded"
@@ -307,6 +309,9 @@ func (cp *ControlPlane) StatusPageView(ctx context.Context, p state.StatusPage) 
 // which is for the team, not the public.
 func publicAutoMessage(u state.IncidentUpdate) string {
 	if u.Status == state.IncidentResolved {
+		if u.Message == maintenanceResolved {
+			return "Closed for planned maintenance."
+		}
 		if i := strings.Index(u.Message, "."); strings.HasPrefix(u.Message, "Recovered after") && i > 0 {
 			return u.Message[:i+1] + " It is working again."
 		}

@@ -153,6 +153,8 @@ type ControlPlane interface {
 	GitHubAppHook(ctx context.Context, event, signature string, body []byte) controlplane.HookResult
 	GetService(ctx context.Context, project, env, name string) (controlplane.ServiceView, error)
 	Redeploy(ctx context.Context, project, env, name string) (controlplane.ServiceView, error)
+	SetDomainRules(ctx context.Context, project, host string, rules state.EdgeRules) (state.EdgeRules, error)
+	SetMaintenance(ctx context.Context, project, env, name string, c state.MaintenanceChange) (controlplane.ServiceView, error)
 	SetPreDeploy(ctx context.Context, project, env, name string, p *workload.PreDeploy) (controlplane.ServiceView, error)
 	GetPreDeployLog(ctx context.Context, project, env, name string, number int) (state.PreDeployLog, error)
 	SetEnv(ctx context.Context, project, env, name string, change state.EnvChange) (controlplane.ServiceView, error)
@@ -299,6 +301,8 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("DELETE /api/v1/projects/{project}", admin(s.deleteProject))
 	mux.HandleFunc("PUT /api/v1/projects/{project}/previews", deploy(s.setPreviewSettings))
 	mux.HandleFunc("PUT /api/v1/projects/{project}/domains/{host}", deploy(s.setDomain))
+	mux.HandleFunc("PUT /api/v1/projects/{project}/domains/{host}/rules", deploy(s.setDomainRules))
+	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/maintenance", deploy(s.setMaintenance))
 	mux.HandleFunc("DELETE /api/v1/projects/{project}/previews", deploy(s.disablePreviews))
 	mux.HandleFunc("GET /api/v1/projects/{project}/previews", view(s.listPreviews))
 	mux.HandleFunc("DELETE /api/v1/projects/{project}/previews/{environment}", deploy(s.removePreview))
