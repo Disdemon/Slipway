@@ -95,6 +95,7 @@ Commands:
   mcp                                  Serve MCP on stdio for an AI agent (claude mcp add slipway -- slip mcp)
   webhook [--project P] <name>         Show how to build on every git push
   watch-paths <name> [GLOB...]         Show or set the paths a push must change to build a service
+  wait-for-ci <name> [on|off]          Deploy a pushed commit only once its CI passed
   github [repos]                       Show the GitHub App, or the repositories it reaches
   git [connect|repos|disconnect]       Connect GitLab, Gitea, Forgejo or Bitbucket
   db create [--engine E] <name>        Make a Postgres, MySQL, MariaDB, MongoDB or Redis database
@@ -182,6 +183,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = redeployService(c, args[1:], stdout, stderr)
 	case args[0] == "watch-paths":
 		err = watchPaths(c, args[1:], stdout, stderr)
+	case args[0] == "wait-for-ci":
+		err = waitForCI(c, args[1:], stdout, stderr)
 	case args[0] == "pre-deploy":
 		err = preDeployCommand(c, args[1:], stdout, stderr)
 	case args[0] == "scale":

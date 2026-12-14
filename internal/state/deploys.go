@@ -191,6 +191,14 @@ func (s *PostgresStore) Rollback(ctx context.Context, project, env, name string,
 		if err != nil {
 			return err
 		}
+		// A commit still waiting for CI would undo the rollback when it
+		// passed, maybe hours later.
+		if _, err := tx.Exec(ctx,
+			`UPDATE builds SET status = 'canceled', message = $2, finished_at = $3
+			 WHERE service_id = $1 AND status = 'waiting'`,
+			cur.ID, fmt.Sprintf("not deployed: rolled back to deploy #%d while it waited for CI", target.Number), now); err != nil {
+			return err
+		}
 		svc, change, err = s.restore(ctx, tx, cur, target, deployMeta{}, now)
 		return err
 	})

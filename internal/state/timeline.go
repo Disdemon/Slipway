@@ -26,6 +26,7 @@ const (
 	EventAI       = "ai"       // an AI plan that ran
 	EventAction   = "action"   // another change someone made, from the audit log
 	EventSkip     = "skip"     // a push that did not build a service
+	EventCI       = "ci"       // a commit that waits for CI, or was refused by it
 )
 
 // TimelineEvent is one thing that happened in a project.
@@ -39,11 +40,14 @@ type TimelineEvent struct {
 	Title       string    `json:"title"`
 	// Changes says what changed, by name; never a value.
 	Changes []string `json:"changes,omitempty"`
-	// Status is ok, failed, pending, superseded, firing or resolved.
+	// Status is ok, failed, pending, superseded, firing or resolved, and
+	// waiting or ci_failed for a commit held by CI.
 	Status  string `json:"status,omitempty"`
 	Message string `json:"message,omitempty"`
 	// Number is the deploy's, backup's or cron run's.
 	Number int `json:"number,omitempty"`
+	// URL links to the check that holds or refused a commit.
+	URL string `json:"url,omitempty"`
 	// Until is when an alert resolved, or a deploy finished.
 	Until *time.Time `json:"until,omitempty"`
 	// Actor and Address say who made a change and from where; the API shows
@@ -157,7 +161,7 @@ func (s *PostgresStore) Timeline(ctx context.Context, f TimelineFilter) ([]Timel
 		f.Before = time.Now().Add(time.Minute)
 	}
 	sources := []func(context.Context, TimelineFilter) ([]TimelineEvent, error){
-		s.timelineDeploys, s.timelineChanges, s.timelineAlerts, s.timelineBackups, s.timelineCron, s.timelineSkips,
+		s.timelineDeploys, s.timelineChanges, s.timelineAlerts, s.timelineBackups, s.timelineCron, s.timelineSkips, s.timelineCI,
 	}
 	if f.NodeID == "" {
 		sources = append(sources, s.timelineAI, s.timelineAudit)
@@ -462,4 +466,35 @@ func ActorLabel(kind, actor, token string) string {
 		return fmt.Sprintf("%s (token %s)", actor, token)
 	}
 	return actor
+}
+
+// timelineCI are the commits that wait for CI, and those it refused. Neither
+// is a failed deploy: nothing was deployed.
+func (s *PostgresStore) timelineCI(ctx context.Context, f TimelineFilter) ([]TimelineEvent, error) {
+	q := serviceScope(f)
+	q.where = append(q.where, "x.status IN ('waiting', 'ci_failed')")
+	at := "coalesce(x.finished_at, x.created_at)"
+	sql := q.sql(`SELECT `+at+`, p.name, e.name, s.name, coalesce(s.node_id, ''), x.number, x.status, x.commit, x.title, x.message, x.ci_url
+		FROM builds x`+serviceJoin, at, f)
+	rows, err := s.pool.Query(ctx, sql, q.args...)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (TimelineEvent, error) {
+		ev := TimelineEvent{Kind: EventCI}
+		var status, commit, title, message string
+		if err := row.Scan(&ev.At, &ev.Project, &ev.Environment, &ev.Service, &ev.NodeID, &ev.Number, &status, &commit, &title, &message, &ev.URL); err != nil {
+			return ev, err
+		}
+		ev.Status, ev.Message = status, message
+		if BuildStatus(status) == BuildWaiting {
+			ev.Title = "Waiting for CI of " + clip(commit, 7)
+		} else {
+			ev.Title = "CI failed for " + clip(commit, 7) + ", not deployed"
+		}
+		if title != "" {
+			ev.Message = strings.TrimSuffix(title+": "+message, ": ")
+		}
+		return ev, nil
+	})
 }

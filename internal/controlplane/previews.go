@@ -106,6 +106,7 @@ func (cp *ControlPlane) Run(ctx context.Context) {
 	go cp.cloudLoop(ctx)
 	go cp.dnsLoop(ctx)
 	go cp.certLoop(ctx)
+	go cp.runCI(ctx)
 	previews := time.NewTicker(PreviewSweepInterval)
 	defer previews.Stop()
 	backups := time.NewTicker(BackupSweepInterval)

@@ -23,6 +23,11 @@ type gitSource struct {
 	Builder    string `json:"builder,omitempty"`
 	// Watch are the paths a push must change to build the service.
 	Watch []string `json:"watch,omitempty"`
+	// WaitForCI holds pushed commits until their CI passes, for at most
+	// CITimeoutSeconds, an hour if zero.
+	WaitForCI        *bool `json:"wait_for_ci,omitempty"`
+	CITimeoutSeconds int   `json:"ci_timeout_seconds,omitempty"`
+	CIMinWaitSeconds int   `json:"ci_min_wait_seconds,omitempty"`
 }
 
 // buildSummary is a service's latest build.
@@ -31,9 +36,13 @@ type buildSummary struct {
 	Status  string `json:"status"`
 	Commit  string `json:"commit"`
 	Message string `json:"message"`
+	// CIURL links to the check that holds or failed the build.
+	CIURL string `json:"ci_url"`
 }
 
-func (b buildSummary) active() bool { return b.Status == "queued" || b.Status == "running" }
+func (b buildSummary) active() bool {
+	return b.Status == "waiting" || b.Status == "queued" || b.Status == "running"
+}
 
 // buildView is one build.
 type buildView struct {
@@ -109,7 +118,11 @@ func followBuild(c *client, svc svcRef, number int, timeout time.Duration, stdou
 		if err := c.do(http.MethodGet, path, nil, &b); err != nil {
 			return err
 		}
-		if b.Status == "queued" && said == "" {
+		if b.Status == "waiting" && said != "waiting" {
+			fmt.Fprintln(stdout, "Waiting for CI"+suffix(b.Message))
+			said = "waiting"
+		}
+		if b.Status == "queued" && said != "queued" {
 			fmt.Fprintln(stdout, "Waiting for the builder...")
 			said = "queued"
 		}
@@ -129,6 +142,12 @@ func followBuild(c *client, svc svcRef, number int, timeout time.Duration, stdou
 		case "canceled":
 			fmt.Fprintf(stdout, "%s was canceled: %s\n", ref, orDash(b.Message))
 			return nil
+		case "ci_failed":
+			fmt.Fprintf(stdout, "%s was not built: %s\n", ref, orDash(b.Message))
+			if b.CIURL != "" {
+				fmt.Fprintln(stdout, b.CIURL)
+			}
+			return errors.New("CI did not pass")
 		}
 		if time.Now().After(deadline) {
 			fmt.Fprintf(stdout, "%s is still %s. Follow it with: slip builds%s --log %d %s\n", ref, b.Status, svc.flags(), number, svc.name)
@@ -218,7 +237,10 @@ func listBuilds(c *client, args []string, stdout, stderr io.Writer) error {
 		}
 		printLog(stdout, b, 0)
 		if b.Status != "succeeded" && b.Status != "" {
-			fmt.Fprintf(stdout, "\nBuild #%d is %s%s\n", b.Number, b.Status, suffix(b.Message))
+			fmt.Fprintf(stdout, "\nBuild #%d is %s%s\n", b.Number, buildStatusWords(b.Status), suffix(b.Message))
+			if b.CIURL != "" {
+				fmt.Fprintln(stdout, b.CIURL)
+			}
 		}
 		return nil
 	}
@@ -240,10 +262,21 @@ func listBuilds(c *client, args []string, stdout, stderr io.Writer) error {
 		if b.FinishedAt != nil && b.StartedAt != nil {
 			took = b.FinishedAt.Sub(*b.StartedAt).Round(time.Second).String()
 		}
-		fmt.Fprintf(tw, "#%d\t%s\t%s\t%s\t%s\t%s\t%s\n", b.Number, b.Status, shortCommit(b.Commit), b.Trigger,
+		fmt.Fprintf(tw, "#%d\t%s\t%s\t%s\t%s\t%s\t%s\n", b.Number, buildStatusWords(b.Status), shortCommit(b.Commit), b.Trigger,
 			b.CreatedAt.Local().Format(time.DateTime), took, buildNote(b))
 	}
 	return tw.Flush()
+}
+
+// buildStatusWords names a build's status for people.
+func buildStatusWords(s string) string {
+	switch s {
+	case "waiting":
+		return "waiting for CI"
+	case "ci_failed":
+		return "CI failed"
+	}
+	return s
 }
 
 func suffix(msg string) string {

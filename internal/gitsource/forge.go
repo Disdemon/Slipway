@@ -199,13 +199,14 @@ func (f *Forge) EnsureHook(ctx context.Context, repo, hookURL, secret string) (s
 	switch f.Provider {
 	case GitLab:
 		body = map[string]any{"url": hookURL, "token": secret, "push_events": true, "merge_requests_events": true,
-			"tag_push_events": false, "enable_ssl_verification": true, "name": "Slipway", "description": "Deploys pushes and previews merge requests"}
+			"pipeline_events": true, "tag_push_events": false, "enable_ssl_verification": true, "name": "Slipway", "description": "Deploys pushes and previews merge requests"}
 	case Gitea:
-		body = map[string]any{"type": "gitea", "active": true, "events": []string{"push", "pull_request"},
+		body = map[string]any{"type": "gitea", "active": true, "events": []string{"push", "pull_request", "status"},
 			"config": map[string]string{"url": hookURL, "content_type": "json", "secret": secret}}
 	default:
 		body = map[string]any{"description": "Slipway", "url": hookURL, "active": true, "secret": secret,
-			"events": []string{"repo:push", "pullrequest:created", "pullrequest:updated", "pullrequest:fulfilled", "pullrequest:rejected"}}
+			"events": []string{"repo:push", "pullrequest:created", "pullrequest:updated", "pullrequest:fulfilled", "pullrequest:rejected",
+				"repo:commit_status_created", "repo:commit_status_updated"}}
 	}
 	path := f.project(repo) + "/hooks"
 	var out struct {

@@ -8,7 +8,7 @@ slip="$(mktemp -d)/slip"
 go build -o "$slip" ./cmd/slip
 
 # Commands whose help needs no server, in the order slip help lists them.
-cmds="login tokens run watch-paths pre-deploy scale compose up templates environments projects previews logs log-settings drains db backups drills pitr cron alerts uptime probes incidents audit timeline members sso upgrade ai mcp git github cloud dns certs"
+cmds="login tokens run watch-paths wait-for-ci pre-deploy scale compose up templates environments projects previews logs log-settings drains db backups drills pitr cron alerts uptime probes incidents audit timeline members sso upgrade ai mcp git github cloud dns certs"
 
 usage_of() {
 	# Usage goes to stdout or stderr and the exit code is 2: take both.
@@ -38,7 +38,7 @@ HEAD
 		printf '\n## slip %s\n\n```text\n' "$c"
 		# Some commands take -h, the others a help subcommand.
 		case "$c" in
-		run | login | logs | watch-paths | pre-deploy | scale | compose | templates | previews | environments | git) usage_of "$c" -h ;;
+		run | login | logs | watch-paths | wait-for-ci | pre-deploy | scale | compose | templates | previews | environments | git) usage_of "$c" -h ;;
 		*) usage_of "$c" help ;;
 		esac
 		echo '```'

@@ -159,6 +159,34 @@ A push whose newest commit says one of these, anywhere in its message, builds no
 
 It also leaves the `slipway.toml` and Compose stacks of the repository as they are, and puts no status on the commit, since nothing was checked. The change is not lost: the next push that builds includes it, and it counts for watch paths. Note that a squash merge can carry a marker from one of the commits it squashed.
 
+## Wait for CI
+
+A service can hold a pushed commit until your repository's CI has passed on it:
+
+```sh
+slip run --name api --git https://github.com/you/shop --wait-for-ci
+slip wait-for-ci web on                  # for a service you already have
+slip wait-for-ci --timeout 30m web on    # give up after 30 minutes (default 1h)
+slip wait-for-ci --min-wait 5m web on    # give checks 5 minutes to report (default 2m)
+slip wait-for-ci web off
+```
+
+In the dashboard it is **Wait for CI** under a service's source. In `slipway.toml`, it is `wait_for_ci`, `ci_timeout` and `ci_min_wait`.
+
+- **Every** status and check the git host reports on the commit must succeed: GitHub commit statuses and check runs, GitLab jobs and external statuses, Gitea, Forgejo and Bitbucket commit statuses. Skipped and neutral checks pass, as does an optional manual job on GitLab nobody started. A failed job fails the commit even with `allow_failure`. Slipway's own statuses do not count.
+- The commit is built after CI passes, not alongside it, and no sooner than the **minimum wait** after the push: 2 minutes by default, 30 seconds to 1 hour. A CI server outside your git host can post its first status minutes after a quick lint check has passed, so set it longer than your slowest check takes to appear. Slipway also waits 30 seconds after the last check passes.
+- A failed check, or a limit that runs out, deploys nothing. The service keeps running what it ran, and the service page, its deployments and the **Activity** tab show **CI failed** with a link to the run. It does not count as a failed deploy. A check that is re-run and passes later does not revive it: push again, or deploy by hand.
+- A commit with no checks at all is not deployed after 10 minutes (or the minimum wait if longer, and never after the limit). So if your CI runs only on pull requests, or only for some paths, leave this off.
+- A newer push replaces one that is still waiting.
+- `slip deploy`, redeploys and rollbacks do not wait. A rollback cancels a commit that is waiting, so it cannot undo the rollback later.
+- [Previews](/guides/previews/) wait the same way as their base service.
+- A GitHub Actions workflow that has no job 5 minutes after the push is not waited for when other checks passed, since GitHub can list one that will never run.
+- [Watch paths and skip markers](#watch-paths) apply first: a `[skip ci]` commit is skipped and never waits.
+
+Only builds wait. A [`slipway.toml` applied on push](/guides/compose-and-slipway-toml/#apply-on-push) changes variables, domains and images at once.
+
+Slipway hears of finished checks by webhook, and asks the host now and then in case one is missed. It needs to be able to read them: see [Git providers](/guides/git-providers/#waiting-for-ci).
+
 ## Private repositories and commit statuses
 
 Pass a token on standard input:
