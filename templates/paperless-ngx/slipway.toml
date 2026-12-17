@@ -1,7 +1,7 @@
 # Paperless-ngx, with Postgres and Redis.
 
 [services.paperless-ngx]
-image = "ghcr.io/paperless-ngx/paperless-ngx:3.6.1"
+image = "ghcr.io/paperless-ngx/paperless-ngx:3.6.2"
 domains = ["{{domain}}:8000"]
 secrets = ["PAPERLESS_SECRET_KEY", "PAPERLESS_ADMIN_PASSWORD"]
 volumes = ["paperless-ngx-data:/usr/src/paperless/data", "paperless-ngx-media:/usr/src/paperless/media",
