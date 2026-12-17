@@ -1,7 +1,7 @@
 # n8n, with Postgres.
 
 [services.n8n]
-image = "n8nio/n8n:3.6.4"
+image = "n8nio/n8n:3.7.2"
 domains = ["{{domain}}:5678"]
 secrets = ["N8N_ENCRYPTION_KEY"]
 # The home folder, not ~/.n8n: the image does not make that folder, and a
