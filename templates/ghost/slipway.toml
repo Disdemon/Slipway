@@ -1,7 +1,7 @@
 # Ghost, with MySQL as it requires in production.
 
 [services.ghost]
-image = "ghost:6.84.0-alpine"
+image = "ghost:6.84.1-alpine"
 domains = ["{{domain}}:2368"]
 volumes = ["ghost-content:/var/lib/ghost/content"]
 health = { timeout = "300s" }
