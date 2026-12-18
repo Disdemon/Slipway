@@ -2,7 +2,7 @@
 # and its volumes are already that user's.
 
 [services.gitea]
-image = "gitea/gitea:28.4.0-rootless"
+image = "gitea/gitea:28.5.0-rootless"
 domains = ["{{domain}}:3000"]
 secrets = ["GITEA__security__SECRET_KEY", "GITEA__security__INTERNAL_TOKEN"]
 volumes = ["gitea-data:/var/lib/gitea", "gitea-config:/etc/gitea"]
