@@ -1,7 +1,7 @@
 # NocoDB, keeping its data in Postgres.
 
 [services.nocodb]
-image = "nocodb/nocodb:2026.11.0"
+image = "nocodb/nocodb:2026.12.0"
 domains = ["{{domain}}:8080"]
 secrets = ["NC_AUTH_JWT_SECRET"]
 volumes = ["nocodb-data:/usr/app/data"]
