@@ -150,7 +150,7 @@ func checkReservedPorts(spec workload.Spec) error {
 	for _, p := range spec.Normalized().Ports {
 		for _, r := range reservedHostPorts {
 			if p.HostPort == r.HostPort && p.Protocol == r.Protocol {
-				return fmt.Errorf("host port %d/%s is reserved for the Slipway edge proxy; route traffic to the service with a domain instead", p.HostPort, p.Protocol)
+				return fmt.Errorf("port %d on the server is reserved for Slipway, which serves websites on it; to put this service online, give it a domain", p.HostPort)
 			}
 		}
 	}

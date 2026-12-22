@@ -171,3 +171,9 @@ func outboundIP() string {
 	defer c.Close()
 	return c.LocalAddr().(*net.UDPAddr).IP.String()
 }
+
+// ChangeSettings changes how a service's container runs.
+func (cp *ControlPlane) ChangeSettings(ctx context.Context, project, env, name string, ch state.SettingsChange) (ServiceView, error) {
+	svc, change, err := cp.store.ChangeSettings(ctx, project, env, name, ch, cp.now())
+	return cp.serviceChanged(svc, change, err, "service settings changed")
+}

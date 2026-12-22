@@ -7,6 +7,8 @@ workflow fails for a tag without one.
 
 - Add, change and remove a service's domains in the dashboard, and change the
   image it runs.
+- Keep folders of an app, open server ports, and set its health check, start
+  command, and memory and CPU limits in the dashboard.
 - A free address for services without a domain of their own, through sslip.io.
 - Add a server from the dashboard: it gives you the command to run.
 - The dashboard shows what to do first, and the setup page says where to find

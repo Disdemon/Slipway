@@ -485,6 +485,9 @@ type Store interface {
 	// SetImage makes a service that is neither built nor a database run
 	// another image, and deploys it.
 	SetImage(ctx context.Context, project, env, name, image string, now time.Time) (Service, Change, error)
+	// ChangeSettings changes how a service's container runs; what the
+	// change leaves out stays.
+	ChangeSettings(ctx context.Context, project, env, name string, ch SettingsChange, now time.Time) (Service, Change, error)
 
 	// GetService returns one service.
 	GetService(ctx context.Context, project, env, name string) (Service, error)

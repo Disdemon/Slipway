@@ -7,6 +7,7 @@ import { DatabaseTab, VolumeBackupsTab } from './Database'
 import { DiagnosisTab, LogsTab, type DiagnoseStart } from './Diagnosis'
 import { DomainsTab } from './Domains'
 import { ServiceMetricsTab } from './Metrics'
+import { CommandEditor, commandText, HealthEditor, healthText, LimitsEditor, PortsEditor, StorageEditor } from './ServiceEditors'
 import { useResource } from '../live'
 import { useCan } from '../me'
 import { navigate, projectPath, servicePath, type PanelTab } from '../router'
@@ -124,7 +125,7 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
             <Button size="sm" variant="ghost" className="-my-1" onClick={() => go('domains')}>Manage</Button>
           </div>
         )}
-        <Tabs className="-mx-6 -mb-0.5 h-[41px] overflow-x-auto px-6 pb-px [scrollbar-width:none] max-sm:pr-12 max-sm:[mask-image:linear-gradient(to_right,black_calc(100%-3rem),transparent)] [&>button]:shrink-0 [&>button]:whitespace-nowrap" value={tab} onChange={go} tabs={[
+        <Tabs className="-mx-6 -mb-0.5 h-[41px] overflow-x-auto px-6 pb-px [scrollbar-width:none] max-sm:pr-12 max-sm:[mask-image:linear-gradient(to_right,black_calc(100%-3rem),transparent)] [&>button]:shrink-0 [&>button]:whitespace-nowrap [&>button]:px-2.5" value={tab} onChange={go} tabs={[
           { id: 'deployments', label: 'Deployments' },
           { id: 'logs', label: 'Logs' },
           ...(deploy ? [{ id: 'shell' as const, label: 'Shell' }] : []),
@@ -984,7 +985,7 @@ function ReplicasEditor({ s, canScale, onScaled }: { s: Service; canScale: boole
   const valid = Number.isInteger(n) && n >= 1 && n <= 20
   // Only raising above one is blocked: a service that already has several may come down.
   const blocked = s.database ? 'A database runs as one container.'
-    : s.spec.volumes?.length && s.replicas <= 1 ? 'Replicas cannot share volumes: keep the data in a database or S3.' : ''
+    : s.spec.volumes?.length && s.replicas <= 1 ? 'This app keeps folders on one server, so it runs as one copy.' : ''
   const save = async () => {
     setBusy(true)
     setError('')
@@ -1001,7 +1002,7 @@ function ReplicasEditor({ s, canScale, onScaled }: { s: Service; canScale: boole
     <div className="rounded-xl border border-line px-4 py-3 text-sm">
       <div className="flex items-center justify-between gap-4">
         <span className="text-zinc-500">Replicas</span>
-        {canScale ? (
+        {canScale && !blocked ? (
           <span className="flex items-center gap-2">
             <Input type="number" min={1} max={20} value={value} disabled={!!blocked || busy} aria-label="Replicas"
               onChange={(e) => setValue(e.target.value)} className="w-20" />
@@ -1010,7 +1011,7 @@ function ReplicasEditor({ s, canScale, onScaled }: { s: Service; canScale: boole
         ) : <span className="text-zinc-200">{s.replicas}</span>}
       </div>
       <div className="mt-2 text-xs text-zinc-500">
-        {blocked ? <span className="text-amber-300">{blocked}</span> : 'Each replica runs on its own server while there are enough. A deploy reaches them one at a time.'}
+        {blocked || 'Each replica runs on its own server while there are enough. A deploy reaches them one at a time.'}
       </div>
       {error && <div className="mt-2"><ErrorNote>{error}</ErrorNote></div>}
     </div>
@@ -1049,17 +1050,17 @@ function PreDeployEditor({ s, canEdit, onSaved }: { s: Service; canEdit: boolean
   }
   return (
     <form className="rounded-xl border border-line px-4 py-3 text-sm" onSubmit={(e) => { e.preventDefault(); if (changed && valid && !busy) void save() }}>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
         <Input mono value={command} disabled={busy} aria-label="Pre-deploy command" placeholder="npm run migrate"
           onChange={(e) => setCommand(e.target.value)} />
         <Input type="number" min={0.1} max={60} step="any" value={minutes} disabled={busy || !command.trim()} aria-label="Timeout in minutes"
           placeholder="10" onChange={(e) => setMinutes(e.target.value)} className="w-20 shrink-0" />
         <span className="shrink-0 text-xs text-zinc-500">min</span>
-        <Button size="sm" type="submit" disabled={!changed || !valid || busy}>{busy ? 'Saving…' : 'Save'}</Button>
+        <Button size="sm" type="submit" disabled={!changed || !valid || busy}>{busy ? 'Saving…' : 'Save and deploy'}</Button>
       </div>
       <div className="mt-2 text-xs text-zinc-500">
         Runs once per deploy in a container of its own, with the variables and volumes of the service, before the new version gets traffic.
-        If it fails, the old version keeps serving. Saving deploys the service.
+        If it fails, the old version keeps serving.
       </div>
       {error && <div className="mt-2"><ErrorNote>{error}</ErrorNote></div>}
     </form>
@@ -1082,11 +1083,18 @@ function ServiceSettings({ s, nodeName, nodes, canScale, onScaled, onDelete }: {
   )
   const mono = (v: ReactNode) => <span className="break-all font-mono text-xs">{v}</span>
   const host = privateHost(s)
+  // A database's container is Slipway's to run: only its limits change.
+  const canEdit = canScale && !s.database
   const hostname = (id?: string) => (id ? nodes.find((n) => n.id === id)?.hostname ?? id : undefined)
   const replicas = s.replica_status ?? []
   const servers = [...new Set(replicas.map((r) => hostname(r.node_id)).filter((h): h is string => !!h))]
   return (
     <div className="space-y-6 p-6">
+      {canScale && s.stack && (
+        <p className="rounded-xl border border-line bg-raised px-4 py-3 text-xs text-zinc-400">
+          This app comes from the Compose file <Code>{s.stack}</Code>. Deploying that file again puts its own settings back, so change lasting things there.
+        </p>
+      )}
       <Section title="Source">
         <dl className="overflow-hidden rounded-xl border border-line">
           {s.git ? (
@@ -1100,7 +1108,7 @@ function ServiceSettings({ s, nodeName, nodes, canScale, onScaled, onDelete }: {
               {s.git.repository !== 'upload' && row('Wait for CI', <WaitForCI key={`${s.git.wait_for_ci}:${s.git.ci_timeout_seconds}:${s.git.ci_min_wait_seconds}`} s={s} />)}
             </>
           ) : row('Image', canScale && !s.database ? <ImageEditor key={s.spec.image} s={s} onSaved={onScaled} /> : mono(s.spec.image))}
-          {s.spec.command?.length ? row('Command', mono(s.spec.command.join(' '))) : null}
+          {!canEdit && s.spec.command?.length ? row('Command', mono(commandText(s.spec.command))) : null}
         </dl>
       </Section>
       <Section title="Networking">
@@ -1117,18 +1125,36 @@ function ServiceSettings({ s, nodeName, nodes, canScale, onScaled, onDelete }: {
               {canScale && !s.database && <Button size="sm" variant="ghost" onClick={() => navigate(servicePath(s.project, s.environment, s.name, 'domains'), { replace: true, keepScroll: true })}>Add one</Button>}
             </span>
           ))}
-          {s.spec.ports?.length ? row('Host ports', mono(s.spec.ports.map((p) => `${p.host_port}→${p.container_port}`).join(', '))) : null}
+          {canEdit ? row('Server ports', <PortsEditor key={JSON.stringify(s.spec.ports)} s={s} onSaved={onScaled} />) : s.spec.ports?.length ? row('Server ports', mono(s.spec.ports.map((p) => `${p.host_port}→${p.container_port}`).join(', '))) : null}
         </dl>
+      </Section>
+      <Section title="Storage" hint="folders that survive deploys and restarts">
+        <StorageEditor s={s} canEdit={canEdit} onSaved={onScaled} />
       </Section>
       <Section title="Deploy">
         <dl className="overflow-hidden rounded-xl border border-line">
-          {row('Health check', s.spec.health?.path ? mono(`GET ${s.spec.health.path}${s.spec.health.port ? ` on :${s.spec.health.port}` : ''}`) : 'TCP connect')}
+          {!canEdit && row('Health check', healthText(s))}
           {row('Server', s.replicas > 1 && servers.length ? <span>{servers.join(', ')}</span> : s.node_id ? <span>{nodeName ?? s.node_id}{s.pinned_node && <span className="text-zinc-500"> (pinned)</span>}</span> : '—')}
           {s.status?.container_id ? row('Container', mono(s.status.container_id.slice(0, 12))) : null}
-          {s.spec.memory_bytes ? row('Memory', `${Math.round(s.spec.memory_bytes / (1 << 20))} MiB`) : null}
-          {s.spec.cpu_millis ? row('CPU', `${s.spec.cpu_millis / 1000} cores`) : null}
+          {!canScale && s.spec.memory_bytes ? row('Memory', `${Math.round(s.spec.memory_bytes / (1 << 20))} MiB`) : null}
+          {!canScale && s.spec.cpu_millis ? row('CPU', `${s.spec.cpu_millis / 1000} cores`) : null}
         </dl>
       </Section>
+      {canEdit && (
+        <>
+          <Section title="Health check" hint="before a new version gets visitors">
+            <HealthEditor key={JSON.stringify(s.spec.health)} s={s} onSaved={onScaled} />
+          </Section>
+          <Section title="Start command">
+            <CommandEditor key={JSON.stringify(s.spec.command)} s={s} onSaved={onScaled} />
+          </Section>
+        </>
+      )}
+      {canScale && (
+        <Section title="Memory and CPU">
+          <LimitsEditor key={`${s.spec.memory_bytes}:${s.spec.cpu_millis}`} s={s} onSaved={onScaled} />
+        </Section>
+      )}
       {!s.database && (
         <Section title="Pre-deploy command" hint="such as a database migration">
           <PreDeployEditor key={`${s.spec.pre_deploy?.command}:${s.spec.pre_deploy?.timeout_seconds}`} s={s} canEdit={canScale} onSaved={onScaled} />
@@ -1160,13 +1186,6 @@ function ServiceSettings({ s, nodeName, nodes, canScale, onScaled, onDelete }: {
           </div>
         )}
       </Section>
-      {s.spec.volumes?.length ? (
-        <Section title="Volumes">
-          <dl className="overflow-hidden rounded-xl border border-line">
-            {s.spec.volumes.map((v) => row(v.name, mono(`${v.path}${v.read_only ? ' (read-only)' : ''}`)))}
-          </dl>
-        </Section>
-      ) : null}
       {onDelete && (
         <Section title="Danger zone">
           <div className="flex items-center justify-between gap-4 rounded-xl border border-rose-950 px-4 py-3 text-sm">

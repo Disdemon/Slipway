@@ -6,6 +6,7 @@ import { Link, navigate, projectPath, servicePath, type Route } from '../router'
 import { Button, Card, Code, Confirm, CopyButton, ErrorNote, Field, Icon, Input, Menu, MenuItem, Modal, Pill, Status, StatusDot, Tabs, Time, shortCommit } from '../ui'
 import { CreateDatabase } from './Database'
 import { cleanHost, domainHint, FreeAddress } from './AddDomain'
+import { cleanFolder, folderName } from './ServiceEditors'
 import { RepoPicker } from './GitHub'
 import { ServicePanel } from './ServicePanel'
 import { AuditLog } from './Audit'
@@ -439,6 +440,7 @@ function CreateService({ kind, project, env, onClose, onCreated }: {
   const [named, setNamed] = useState(false)
   const [port, setPort] = useState('')
   const [domain, setDomain] = useState('')
+  const [folder, setFolder] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -459,6 +461,8 @@ function CreateService({ kind, project, env, onClose, onCreated }: {
     if (!nameRe.test(name)) return setError('Give the service a name: lowercase letters, digits and dashes.')
     const p = port ? Number(port) : undefined
     if (port && (!Number.isInteger(p) || p! < 1 || p! > 65535)) return setError(`${port} is not a port.`)
+    const keep = cleanFolder(folder)
+    if (folder.trim() && !keep) return setError(`${folder.trim()} is not a folder to keep. Give its full path, such as /data.`)
     setBusy(true)
     try {
       await api.putService(project, env, name, {
@@ -467,6 +471,7 @@ function CreateService({ kind, project, env, onClose, onCreated }: {
         git: kind === 'git' ? { repository: source.trim(), branch: branch.trim() || 'main' } : undefined,
         domains: cleanHost(domain) ? [{ host: cleanHost(domain), port: p }] : undefined,
         health: p && !cleanHost(domain) ? { port: p } : undefined,
+        volumes: keep ? [{ name: folderName(name, keep, []), path: keep }] : undefined,
       })
       onClose()
       onCreated(name)
@@ -506,6 +511,9 @@ function CreateService({ kind, project, env, onClose, onCreated }: {
           </div>
           <Field label="App port"><Input mono value={port} onChange={(e) => setPort(e.target.value.replace(/\D/g, ''))} placeholder="80" inputMode="numeric" /></Field>
         </div>
+        <Field label="Folder to keep (optional)" hint="If the app saves files, such as uploads or a SQLite database, give their folder. Everything else is replaced at each deploy.">
+          <Input mono value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="/data" />
+        </Field>
         {error && <ErrorNote>{error}</ErrorNote>}
         <div className="flex items-center justify-between gap-2 pt-2">
           <span className="text-xs text-zinc-500">Add variables and secrets once it exists.</span>

@@ -18,6 +18,10 @@ slip ps                                                    # services, where the
 
 Useful flags: `--cpus`, `--memory`, `-e KEY=VALUE`, `-v NAME:/path`, `--project`, `--environment`. A command after `--` replaces the image's command. See `slip run -h` or the [CLI reference](/reference/cli/) for all of them.
 
+In the dashboard, the service's **Settings** tab changes the same things one at a time: the folders it keeps, its server ports, health check, start command, and memory and CPU limits. Saving one deploys the service and leaves the others as they are.
+
+**Keep your data.** A deploy replaces the app's container, and files inside it go with it. Name the folders to keep under **Storage**, or as **Folder to keep** when you create the app. The image's documentation says which they are. Files a running app already wrote to a folder are not copied when you start keeping it, so set this before you put data in. An app with several replicas cannot keep folders.
+
 ## From git
 
 ```sh
