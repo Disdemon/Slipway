@@ -3,6 +3,19 @@
 Each release has a section here, which becomes its release notes: the release
 workflow fails for a tag without one.
 
+## Unreleased
+
+- Add, change and remove a service's domains in the dashboard, and change the
+  image it runs.
+- A free address for services without a domain of their own, through sslip.io.
+- Add a server from the dashboard: it gives you the command to run.
+- The dashboard shows what to do first, and the setup page says where to find
+  the setup code.
+- Fixed: inputs with a set width, such as the pre-deploy command's, were drawn
+  at the wrong size.
+- Fixed: DNS records through Cloudflare are now made for the server slipd
+  itself runs on, when it has a public IPv4 address.
+
 ## v0.1.0
 
 The first release of Slipway: deploy apps, databases and preview environments

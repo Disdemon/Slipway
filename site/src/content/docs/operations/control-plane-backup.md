@@ -4,7 +4,7 @@ description: Back up slipd's database, master key and cluster certificate author
 sidebar: { order: 2 }
 ---
 
-If the server that runs slipd is lost, the control plane can come back from a backup. Turn it on in Settings → Control-plane backup. It uses the same S3-compatible bucket as your database backups, so set that first. See [Backups and restores](/guides/backups-and-restores/).
+If the server that runs slipd is lost, the control plane can come back from a backup. Turn it on in Settings → Backup of Slipway itself. It uses the same S3-compatible bucket as your database backups, so set that first. See [Backups and restores](/guides/backups-and-restores/).
 
 ## What a backup holds
 

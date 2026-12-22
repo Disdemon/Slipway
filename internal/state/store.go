@@ -477,6 +477,14 @@ type Store interface {
 	// SetPreDeploy sets or, with nil, removes a service's pre-deploy command
 	// and deploys the change.
 	SetPreDeploy(ctx context.Context, project, env, name string, p *workload.PreDeploy, now time.Time) (Service, Change, error)
+	// SetServiceDomain adds a domain to a service, or changes the port of
+	// one it has; the rest of the service, and of the domain, stays.
+	SetServiceDomain(ctx context.Context, project, env, name string, d Domain, now time.Time) (Service, Change, error)
+	// RemoveServiceDomain takes a domain, and its rules, off a service.
+	RemoveServiceDomain(ctx context.Context, project, env, name, host string, now time.Time) (Service, Change, error)
+	// SetImage makes a service that is neither built nor a database run
+	// another image, and deploys it.
+	SetImage(ctx context.Context, project, env, name, image string, now time.Time) (Service, Change, error)
 
 	// GetService returns one service.
 	GetService(ctx context.Context, project, env, name string) (Service, error)

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useState, type FormEvent, type ReactNode } from 'react'
 import { api, can, PRODUCTION, type Node, type Project, type Service } from '../api'
 import { healthOf, kindOf, plural, useCluster, worst } from '../cluster'
 import { Link, navigate, projectPath } from '../router'
@@ -25,15 +25,17 @@ export function Projects() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Projects</h1>
           <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-zinc-400">
-            <Status tone="ok">{running} running</Status>
+            {services.length === 0 ? <Status tone="idle">Nothing deployed yet</Status> : <Status tone={running ? 'ok' : 'idle'}>{running} running</Status>}
             {busy > 0 && <Status tone="busy">{busy} deploying</Status>}
-            <Status tone={failing ? 'bad' : 'idle'}>{failing} failing</Status>
+            {services.length > 0 && <Status tone={failing ? 'bad' : 'idle'}>{failing} failing</Status>}
             <span className="text-zinc-500">·</span>
             <Link to="/servers" className="hover:text-zinc-100">{nodes.filter((n) => n.connected).length} of {plural(nodes.length, 'server')} connected</Link>
           </div>
         </div>
         {create && <Button variant="accent" onClick={() => setCreating(true)}><Icon name="plus" /> New project</Button>}
       </div>
+
+      {create && services.length === 0 && <GetStarted projects={projects} nodes={nodes} onNewProject={() => setCreating(true)} />}
 
       <div className="mt-8 grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
         {projects.map((p) => (
@@ -48,6 +50,41 @@ export function Projects() {
       </div>
       {creating && <NewProject onClose={() => setCreating(false)} />}
     </div>
+  )
+}
+
+// GetStarted is what to do next, until something is deployed.
+function GetStarted({ projects, nodes, onNewProject }: { projects: Project[]; nodes: Node[]; onNewProject: () => void }) {
+  const me = useMe()
+  const admin = !!me && can(me, 'admin')
+  const connected = nodes.filter((n) => n.connected)
+  const ready = connected.length > 0
+  const first = projects[0]
+  const step = (n: number, done: boolean, title: string, text: ReactNode, action?: ReactNode) => (
+    <li key={n} className="flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-4">
+      <span className={`grid size-7 shrink-0 place-items-center rounded-full text-xs font-semibold ${done ? 'bg-emerald-500/15 text-emerald-300' : 'bg-raised text-zinc-300 ring-1 ring-line-strong'}`}>
+        {done ? <Icon name="check" className="size-3.5" /> : n}
+      </span>
+      <div className="min-w-0 flex-1 basis-56">
+        <div className="text-sm font-medium">{title}</div>
+        <div className="text-sm text-zinc-400">{text}</div>
+      </div>
+      {action}
+    </li>
+  )
+  return (
+    <section aria-label="Get started" className="mt-8 overflow-hidden rounded-2xl border border-line bg-panel">
+      <h2 className="border-b border-line px-5 py-3.5 text-sm font-semibold">Get started</h2>
+      <ol className="divide-y divide-line">
+        {step(1, ready, ready ? 'Your server is ready' : nodes.length ? 'Your server is not connected' : 'Add a server',
+          ready ? <>{connected.map((n) => n.hostname).join(', ')} can run your apps.</> : nodes.length ? 'Apps you deploy wait until it is back.' : 'Your apps need one to run on.',
+          !ready && admin && <Button variant="accent" onClick={() => navigate('/servers')}>{nodes.length ? 'See servers' : 'Add a server'}</Button>)}
+        {step(2, false, 'Deploy your first app', 'From a git repository, a Docker image, or one of the ready-made apps.',
+          <Button variant={ready ? 'accent' : 'secondary'} onClick={() => (first ? navigate(projectPath(first.name)) : onNewProject())}><Icon name="rocket" /> Deploy an app</Button>)}
+        {admin && step(3, false, 'Back up Slipway itself', 'So you can rebuild everything on a new server if this one is lost.',
+          <Button onClick={() => navigate('/settings#backups')}>Set up backups</Button>)}
+      </ol>
+    </section>
   )
 }
 

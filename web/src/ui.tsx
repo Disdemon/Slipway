@@ -91,11 +91,16 @@ export function Button({ variant = 'secondary', size = 'md', busy, className = '
   )
 }
 
+// sized reports whether className sets its own width or size. Two utilities
+// of one kind on an element do not follow the order they are written in, so a
+// default has to be left out, not overridden.
+const sized = (className: string, kind: 'w' | 'size') => new RegExp(`(^|\\s)${kind}-`).test(className)
+
 export function Input({ className = '', mono, ...rest }: InputHTMLAttributes<HTMLInputElement> & { mono?: boolean }) {
   return (
     <input
       spellCheck={false}
-      className={`h-8 w-full min-w-0 rounded-lg border border-line bg-canvas px-2.5 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-accent focus:outline-none ${mono ? 'font-mono text-xs' : ''} ${className}`}
+      className={`h-8 ${sized(className, 'w') ? '' : 'w-full'} min-w-0 rounded-lg border border-line bg-canvas px-2.5 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-accent focus:outline-none ${mono ? 'font-mono text-xs' : ''} ${className}`}
       {...rest}
     />
   )
@@ -130,8 +135,14 @@ export function Tabs<T extends string>({ tabs, value, onChange, className = '' }
   onChange: (id: T) => void
   className?: string
 }) {
+  // Where the tabs do not fit and scroll, bring the open one into view.
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const open = ref.current?.querySelector<HTMLElement>('[aria-selected=true]')
+    if (ref.current && open) ref.current.scrollLeft = open.offsetLeft - (ref.current.clientWidth - open.offsetWidth) / 2
+  }, [value])
   return (
-    <div role="tablist" className={`flex items-center gap-1 ${className}`}>
+    <div ref={ref} role="tablist" className={`relative flex items-center gap-1 ${className}`}>
       {tabs.map((t) => (
         <button key={t.id} type="button" role="tab" aria-selected={t.id === value} onClick={() => onChange(t.id)}
           className={`relative h-full px-3 text-sm transition-colors ${t.id === value ? 'text-zinc-100' : 'text-zinc-500 hover:text-zinc-200'}`}>
@@ -326,9 +337,9 @@ const paths: Record<string, ReactNode> = {
 
 export type IconName = keyof typeof paths
 
-export function Icon({ name, className = 'size-4' }: { name: IconName; className?: string }) {
+export function Icon({ name, className = '' }: { name: IconName; className?: string }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" aria-hidden className={`shrink-0 ${className}`}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" aria-hidden className={`shrink-0 ${sized(className, 'size') ? '' : 'size-4'} ${className}`}>
       {paths[name]}
     </svg>
   )

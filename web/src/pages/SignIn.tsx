@@ -226,12 +226,12 @@ export function Setup({ onSignedIn }: { onSignedIn: (u: User) => void }) {
   return (
     <Frame
       title="Set up Slipway"
-      subtitle="Make the owner account. The setup code proves you run this server: slipd printed it to its log when it started."
+      subtitle="Make the owner account. The setup code proves this server is yours: the installer printed it when it finished."
     >
       <form onSubmit={submit} className="space-y-4">
         <Field label="Setup code" required autoFocus placeholder="K7QXM-3RTZP" autoComplete="off" spellCheck={false}
           value={code} onChange={(e) => setCode(e.target.value)}
-          hint={<>Look for <code className="text-zinc-300">setup_code=</code> in slipd's output.</>} />
+          hint={<>Lost it? On the server, run <code className="text-zinc-300">sudo cat /var/lib/slipd/setup-code</code></>} />
         <Field label="Email" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />
         <Field label="Password" type="password" autoComplete="new-password" required minLength={12} value={password}
           onChange={(e) => setPassword(e.target.value)} hint="At least 12 characters." />

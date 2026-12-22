@@ -49,6 +49,8 @@ For CI, make an API token in Settings or with `slip tokens create ci`, and pass 
 
 ## Add servers
 
+On the **Servers** page, under **Add a server you have**, choose **Get the command**. Or from the command line:
+
 ```sh
 slip token create                                   # prints a join command
 ```

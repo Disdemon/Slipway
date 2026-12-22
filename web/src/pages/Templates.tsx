@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { api, type Template, type TemplateDeploy } from '../api'
+import { domainHint, FreeAddress } from './AddDomain'
 import { useResource } from '../live'
 import { navigate, servicePath } from '../router'
 import { Button, Code, CopyButton, ErrorNote, Field, Icon, Input, Modal, Pill } from '../ui'
@@ -194,11 +195,16 @@ function DeployTemplate({ project, env, template, onBack, onClose, onDeployed }:
           {(t.databases ?? []).map((s) => <span key={s} className="rounded-lg border border-line bg-raised px-2 py-1 font-mono text-zinc-300"><Icon name="database" className="mr-1 inline size-3" />{s}</span>)}
         </div>
         {t.inputs.map((i) => (
-          <Field key={i.key} label={i.optional ? `${i.label} (optional)` : i.label} hint={i.hint}>
+          <div key={i.key} className="space-y-1.5">
+          <Field label={i.optional ? `${i.label} (optional)` : i.label} hint={i.kind === 'domain' && values[i.key]?.endsWith('.sslip.io') ? domainHint(values[i.key]) : i.hint}>
             <Input mono={i.kind === 'domain'} type={i.kind === 'email' ? 'email' : 'text'} value={values[i.key] ?? ''} required={!i.optional}
               placeholder={i.kind === 'domain' ? `${t.name}.example.com` : i.kind === 'email' ? 'you@example.com' : ''}
               onChange={(e) => setValues({ ...values, [i.key]: i.kind === 'domain' ? e.target.value.toLowerCase() : e.target.value })} />
           </Field>
+          {i.kind === 'domain' && !values[i.key] && (
+            <FreeAddress project={project} env={env} name={t.name} onPick={(host) => setValues((v) => ({ ...v, [i.key]: host }))} />
+          )}
+          </div>
         ))}
         <details className="text-xs text-zinc-500" open={community || undefined}>
           <summary className="cursor-pointer">Its slipway.toml</summary>

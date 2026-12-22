@@ -1,0 +1,61 @@
+package api
+
+import (
+	"context"
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/Disdemon/Slipway/internal/controlplane"
+	"github.com/Disdemon/Slipway/internal/state"
+)
+
+func (f *fakeControlPlane) SetServiceDomain(_ context.Context, project, env, name string, d state.Domain) (controlplane.ServiceView, error) {
+	f.serviceChanges = append(f.serviceChanges, "domain "+project+"/"+env+"/"+name+" "+d.Host)
+	if d.Port != 3000 {
+		return controlplane.ServiceView{}, controlplane.ErrInvalidArgument
+	}
+	return controlplane.ServiceView{}, nil
+}
+
+func (f *fakeControlPlane) RemoveServiceDomain(_ context.Context, project, env, name, host string) (controlplane.ServiceView, error) {
+	f.serviceChanges = append(f.serviceChanges, "remove "+project+"/"+env+"/"+name+" "+host)
+	return controlplane.ServiceView{}, nil
+}
+
+func (f *fakeControlPlane) SetImage(_ context.Context, project, env, name, image string) (controlplane.ServiceView, error) {
+	f.serviceChanges = append(f.serviceChanges, "image "+project+"/"+env+"/"+name+" "+image)
+	return controlplane.ServiceView{}, nil
+}
+
+func (f *fakeControlPlane) FreeDomain(_ context.Context, project, _, name string) (controlplane.FreeDomain, error) {
+	return controlplane.FreeDomain{Host: name + "-" + project + ".203-0-113-7.sslip.io"}, nil
+}
+
+func TestServiceChanges(t *testing.T) {
+	const base = "/api/v1/projects/shop/services/web"
+	f := &fakeControlPlane{}
+	for _, c := range []struct {
+		method, url, body string
+		want              int
+	}{
+		{http.MethodPut, base + "/domains/a.example.com?environment=staging", `{"port":3000}`, http.StatusOK},
+		{http.MethodPut, base + "/domains/a.example.com", `{"port":0}`, http.StatusBadRequest},
+		{http.MethodPut, base + "/domains/a.example.com", `{"host":"b"}`, http.StatusBadRequest},
+		{http.MethodDelete, base + "/domains/a.example.com", "", http.StatusOK},
+		{http.MethodPut, base + "/image", `{"image":"app:2"}`, http.StatusOK},
+		{http.MethodGet, base + "/free-domain", "", http.StatusOK},
+	} {
+		rec := serve(t, f, c.method, c.url, c.body)
+		if rec.Code != c.want {
+			t.Errorf("%s %s %s: %d %s", c.method, c.url, c.body, rec.Code, rec.Body)
+		}
+		if strings.HasSuffix(c.url, "free-domain") && !strings.Contains(rec.Body.String(), `"host":"web-shop.203-0-113-7.sslip.io"`) {
+			t.Errorf("free domain: %s", rec.Body)
+		}
+	}
+	want := "domain shop/staging/web a.example.com|domain shop//web a.example.com|remove shop//web a.example.com|image shop//web app:2"
+	if got := strings.Join(f.serviceChanges, "|"); got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+}

@@ -8,7 +8,9 @@ sidebar: { order: 7 }
 
 Every server runs Caddy as its edge proxy, on ports 80 and 443. For this reason a service cannot publish host port 80 or 443. Use a domain instead.
 
-Give a service a domain with `--domain`:
+In the dashboard, open the service and choose **Domains**, then **Add domain**. Give the domain and the port your app listens on. The same tab changes the port or removes the domain.
+
+From the command line, give a service a domain with `--domain`:
 
 ```sh
 slip run --name app --image nginx:1.27 --domain app.example.com
@@ -16,6 +18,15 @@ slip run --name api --image you/api:1 --domain api.example.com:3000   # containe
 ```
 
 `--domain` is `HOST` or `HOST:CONTAINER_PORT`, and the port defaults to 80. You can repeat it. Slipway gets a certificate for each domain and redirects HTTP to HTTPS. Changing only the domains does not redeploy the container. A domain belongs to one service in the whole cluster.
+
+## No domain of your own?
+
+Choose **Free address** when you add a domain, or **Use a free address** when you create the app. Slipway fills in a name such as `web-default.203-0-113-7.sslip.io`, which holds your server's public IP address. It works without any DNS setup, and gets HTTPS like any other domain.
+
+- [sslip.io](https://sslip.io) is a public DNS service that Slipway does not run. Use a domain of your own for anything people rely on.
+- The address belongs to one server. If the service moves to another server, remove the address and add a new one.
+- With several servers, deploy the service first, so Slipway knows which server's address to use.
+- Slipway offers no address for a server whose public IP address it does not know, such as one behind a home router.
 
 ## Redirects, passwords and headers
 

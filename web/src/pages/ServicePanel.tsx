@@ -89,27 +89,32 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
   return shell(
     <>
       <header className="shrink-0 space-y-4 border-b border-line px-6 pt-5">
-        <div className="flex items-start gap-3.5">
+        <div className="flex flex-wrap items-start gap-x-3.5 gap-y-3 sm:flex-nowrap">
           <span className={`grid size-11 shrink-0 place-items-center rounded-xl ring-1 ${k.tint}`}><Icon name={k.icon} className="size-5" /></span>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
               <h2 className="truncate text-xl font-semibold tracking-tight">{s.name}</h2>
               <Pill tone={env === PRODUCTION ? 'ok' : s.preview ? 'accent' : 'busy'}>{env}</Pill>
             </div>
-            <div className="mt-0.5 flex min-w-0 items-center gap-3 text-xs text-zinc-500">
+            <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-500 sm:flex-nowrap">
               <span className="truncate font-mono">{sourceOf(s) || 'no image yet'}</span>
               {s.domains[0] && (
-                <a href={`https://${s.domains[0].host}`} target="_blank" rel="noreferrer" className="flex shrink-0 items-center gap-1 text-zinc-300 hover:text-zinc-50">
-                  <Icon name="globe" className="size-3.5" />{s.domains[0].host}<Icon name="external" className="size-3" />
+                <a href={`https://${s.domains[0].host}`} target="_blank" rel="noreferrer" className="flex min-w-0 items-center gap-1 text-zinc-300 hover:text-zinc-50 sm:shrink-0">
+                  <Icon name="globe" className="size-3.5" /><span className="truncate">{s.domains[0].host}</span><Icon name="external" className="size-3" />
                 </a>
+              )}
+              {deploy && !s.domains[0] && !s.database && (
+                <button type="button" onClick={() => go('domains')} className="flex shrink-0 items-center gap-1 text-accent-strong hover:underline">
+                  <Icon name="globe" className="size-3.5" />Add a domain
+                </button>
               )}
             </div>
           </div>
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1.5 max-sm:order-last max-sm:w-full">
             {deploy && s.git && <Button size="sm" variant="accent" onClick={() => setAction(build)}><Icon name="rocket" className="size-3.5" /> Deploy latest</Button>}
             {deploy && <Button size="sm" onClick={() => setAction(redeploy)} disabled={!s.spec.image}><Icon name="refresh" className="size-3.5" /> Redeploy</Button>}
-            <CloseButton onClose={onClose} />
           </div>
+          <CloseButton onClose={onClose} />
         </div>
         <HealthStrip tone={health.tone} label={health.label} detail={health.detail}
           onDiagnose={deploy && health.tone === 'bad' ? () => { setDiagnoseStart({}); go('diagnosis') } : undefined} />
@@ -119,7 +124,7 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
             <Button size="sm" variant="ghost" className="-my-1" onClick={() => go('domains')}>Manage</Button>
           </div>
         )}
-        <Tabs className="-mb-px h-10" value={tab} onChange={go} tabs={[
+        <Tabs className="-mx-6 -mb-0.5 h-[41px] overflow-x-auto px-6 pb-px [scrollbar-width:none] max-sm:pr-12 max-sm:[mask-image:linear-gradient(to_right,black_calc(100%-3rem),transparent)] [&>button]:shrink-0 [&>button]:whitespace-nowrap" value={tab} onChange={go} tabs={[
           { id: 'deployments', label: 'Deployments' },
           { id: 'logs', label: 'Logs' },
           ...(deploy ? [{ id: 'shell' as const, label: 'Shell' }] : []),
@@ -942,6 +947,35 @@ const replicaState = (r: ReplicaStatus): [Tone, string] => {
 }
 
 // ReplicasEditor sets how many copies of a service run.
+// ImageEditor changes the image a service runs, such as to a newer tag.
+function ImageEditor({ s, onSaved }: { s: Service; onSaved: () => void }) {
+  const [image, setImage] = useState(s.spec.image)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const changed = image.trim() !== '' && image.trim() !== s.spec.image
+  const save = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      await api.setImage(s.project, s.environment, s.name, image.trim())
+      onSaved()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); if (changed && !busy) void save() }}>
+      <span className="flex items-center gap-2">
+        <Input mono value={image} disabled={busy} aria-label="Image" onChange={(e) => setImage(e.target.value)} />
+        {changed && <Button size="sm" variant="accent" type="submit" busy={busy}>Save and deploy</Button>}
+      </span>
+      {error && <span className="mt-2 block"><ErrorNote>{error}</ErrorNote></span>}
+    </form>
+  )
+}
+
 function ReplicasEditor({ s, canScale, onScaled }: { s: Service; canScale: boolean; onScaled: () => void }) {
   const [value, setValue] = useState(String(s.replicas))
   const [busy, setBusy] = useState(false)
@@ -1041,7 +1075,7 @@ function ServiceSettings({ s, nodeName, nodes, canScale, onScaled, onDelete }: {
   onDelete?: () => void
 }) {
   const row = (k: string, v: ReactNode) => (
-    <div key={k} className="grid grid-cols-[9rem_1fr] gap-4 border-b border-line px-4 py-2.5 text-sm last:border-b-0">
+    <div key={k} className="grid gap-x-4 gap-y-1 border-b border-line px-4 py-2.5 text-sm last:border-b-0 sm:grid-cols-[9rem_1fr]">
       <dt className="text-zinc-500">{k}</dt>
       <dd className="min-w-0 text-zinc-200">{v}</dd>
     </div>
@@ -1065,7 +1099,7 @@ function ServiceSettings({ s, nodeName, nodes, canScale, onScaled, onDelete }: {
               {s.git.repository !== 'upload' && row('Watch paths', <WatchPaths key={(s.git.watch ?? []).join('\n')} s={s} />)}
               {s.git.repository !== 'upload' && row('Wait for CI', <WaitForCI key={`${s.git.wait_for_ci}:${s.git.ci_timeout_seconds}:${s.git.ci_min_wait_seconds}`} s={s} />)}
             </>
-          ) : row('Image', mono(s.spec.image))}
+          ) : row('Image', canScale && !s.database ? <ImageEditor key={s.spec.image} s={s} onSaved={onScaled} /> : mono(s.spec.image))}
           {s.spec.command?.length ? row('Command', mono(s.spec.command.join(' '))) : null}
         </dl>
       </Section>
@@ -1077,7 +1111,12 @@ function ServiceSettings({ s, nodeName, nodes, canScale, onScaled, onDelete }: {
               <span className="min-w-0">{s.domains.map((d) => <span key={d.host} className="block break-all font-mono text-xs">{d.host} <span className="text-zinc-500">→ :{d.port || 80}</span></span>)}</span>
               {!s.database && <Button size="sm" variant="ghost" onClick={() => navigate(servicePath(s.project, s.environment, s.name, 'domains'), { replace: true, keepScroll: true })}>Manage</Button>}
             </span>
-          ) : <span className="text-zinc-500">No domain</span>)}
+          ) : (
+            <span className="flex items-center justify-between gap-2">
+              <span className="text-zinc-500">No domain</span>
+              {canScale && !s.database && <Button size="sm" variant="ghost" onClick={() => navigate(servicePath(s.project, s.environment, s.name, 'domains'), { replace: true, keepScroll: true })}>Add one</Button>}
+            </span>
+          ))}
           {s.spec.ports?.length ? row('Host ports', mono(s.spec.ports.map((p) => `${p.host_port}→${p.container_port}`).join(', '))) : null}
         </dl>
       </Section>
