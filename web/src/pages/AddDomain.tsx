@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { api, type FreeDomain, type Service } from '../api'
-import { Button, ErrorNote, Field, Icon, Input, Tabs } from '../ui'
+import { Button, ErrorNote, Field, Host, Icon, Input, Tabs } from '../ui'
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
@@ -88,7 +88,7 @@ export function AddDomain({ s, onAdded, onCancel }: { s: Service; onAdded: () =>
             <div className="text-xs font-medium text-zinc-400">Address</div>
             {free?.host ? (
               <>
-                <div className="flex min-h-8 items-center break-all font-mono text-sm text-zinc-100">{free.host}</div>
+                <div className="flex min-h-8 items-center font-mono text-sm text-zinc-100"><Host name={free.host} /></div>
                 <p className="text-xs text-zinc-500">{taken ? 'It already has this one.' : domainHint(free.host)}</p>
               </>
             ) : <p className="text-sm text-zinc-400">{free ? free.message ?? 'There is no free address for it.' : 'Finding one…'}</p>}

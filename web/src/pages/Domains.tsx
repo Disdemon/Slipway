@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { api, type EdgeRules, type HeaderRule, type Service } from '../api'
 import { useResource } from '../live'
 import { useCan } from '../me'
-import { Button, Code, Empty, ErrorNote, Icon, Input, Pill, Status, Time } from '../ui'
+import { Button, Code, Empty, ErrorNote, Host, Icon, Input, Pill, Status, Time } from '../ui'
 import { AddDomain } from './AddDomain'
 import { dnsLabel } from './Provisioning'
 
@@ -54,7 +54,7 @@ export function DomainsTab({ s, canEdit, onChanged }: { s: Service; canEdit: boo
           <section key={d.host} aria-label={d.host} className="rounded-xl border border-line">
             <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-4 py-3">
               <a href={`https://${d.host}`} target="_blank" rel="noreferrer" className="flex min-w-0 items-center gap-1.5 font-mono text-xs text-zinc-200 hover:underline">
-                <Icon name="globe" className="size-3.5 text-zinc-500" /><span className="min-w-0 break-all">{d.host}</span>
+                <Icon name="globe" className="size-3.5 text-zinc-500" /><span className="min-w-0"><Host name={d.host} /></span>
                 <span className="shrink-0 whitespace-nowrap text-zinc-500">→ :{d.port || 80}</span>
               </a>
               {st && <Pill tone={st.state === 'managed' ? 'ok' : st.state === 'error' ? 'bad' : st.state === 'conflict' || st.state === 'no_address' ? 'warn' : 'idle'}>DNS: {dnsLabel[st.state]}</Pill>}
@@ -369,7 +369,7 @@ function Group({ title, hint, empty, none, canEdit, add, onAdd, children }: {
         <h4 className="text-xs font-medium text-zinc-400">{title}</h4>
         {canEdit && <Button size="sm" variant="ghost" onClick={onAdd}><Icon name="plus" className="size-3.5" /> {add}</Button>}
       </div>
-      {none ? <div className="text-xs text-zinc-600">{empty}</div> : children}
+      {none ? <div className="text-xs text-zinc-500">{empty}</div> : children}
       {!none && hint && <div className="text-xs text-zinc-500">{hint}</div>}
     </div>
   )

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react'
 
 export type Tone = 'ok' | 'busy' | 'warn' | 'bad' | 'idle'
 
@@ -118,6 +118,11 @@ export function Field({ label, hint, children }: { label: string; hint?: ReactNo
 
 export function Empty({ children }: { children: ReactNode }) {
   return <div className="px-5 py-10 text-center text-sm text-zinc-500">{children}</div>
+}
+
+// Host is a host name that wraps after a dot or a dash, not inside a word.
+export function Host({ name }: { name: string }) {
+  return <span className="[overflow-wrap:anywhere]">{name.split(/(?<=[.-])/).map((part, i) => <Fragment key={i}>{i > 0 && <wbr />}{part}</Fragment>)}</span>
 }
 
 export function Code({ children }: { children: ReactNode }) {

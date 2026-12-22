@@ -28,7 +28,7 @@ export function Projects() {
             {services.length === 0 ? <Status tone="idle">Nothing deployed yet</Status> : <Status tone={running ? 'ok' : 'idle'}>{running} running</Status>}
             {busy > 0 && <Status tone="busy">{busy} deploying</Status>}
             {services.length > 0 && <Status tone={failing ? 'bad' : 'idle'}>{failing} failing</Status>}
-            <span className="text-zinc-500">·</span>
+            <span className="text-zinc-500 max-sm:hidden">·</span>
             <Link to="/servers" className="hover:text-zinc-100">{nodes.filter((n) => n.connected).length} of {plural(nodes.length, 'server')} connected</Link>
           </div>
         </div>
@@ -98,7 +98,7 @@ function ProjectCard({ project: p, services, nodes }: { project: Project; servic
     <Link to={projectPath(p.name)} className="group overflow-hidden rounded-2xl border border-line bg-panel transition-colors hover:border-line-strong">
       <div className="dot-grid relative flex h-36 items-center justify-center gap-3 border-b border-line px-6">
         {prod.length === 0 ? (
-          <span className="text-xs text-zinc-600">No services yet</span>
+          <span className="text-xs text-zinc-500">No services yet</span>
         ) : (
           prod.slice(0, 5).map((s) => {
             const k = kindOf(s)

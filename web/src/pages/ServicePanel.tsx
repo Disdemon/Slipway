@@ -10,7 +10,7 @@ import { ServiceMetricsTab } from './Metrics'
 import { useResource } from '../live'
 import { useCan } from '../me'
 import { navigate, projectPath, servicePath, type PanelTab } from '../router'
-import { Button, Code, Confirm, CopyButton, ErrorNote, Icon, Input, Pill, Status, Tabs, Time, duration, shortCommit, type Tone } from '../ui'
+import { Button, Code, Confirm, CopyButton, ErrorNote, Host, Icon, Input, Pill, Status, Tabs, Time, duration, shortCommit, type Tone } from '../ui'
 // The terminal loads only when opened: xterm.js is most of its weight.
 const ShellTab = lazy(() => import('./Shell').then((m) => ({ default: m.ShellTab })))
 
@@ -319,7 +319,7 @@ function DeployList({ deploys, current, service, onRollback, onDiagnose }: {
               <Time iso={d.created_at} />
               {d.finished_at && <div>{duration(d.created_at, d.finished_at)}</div>}
             </div>
-            <div className="w-24 shrink-0 text-right">
+            <div className="w-24 shrink-0 text-right max-sm:w-auto max-sm:empty:hidden">
               {onRollback && d.status === 'succeeded' && !active && (
                 <Button variant="ghost" size="sm" onClick={() => onRollback(d)}><Icon name="undo" className="size-3.5" /> Roll back</Button>
               )}
@@ -1108,7 +1108,7 @@ function ServiceSettings({ s, nodeName, nodes, canScale, onScaled, onDelete }: {
           {row('Private', <span className="flex items-center justify-between gap-2">{mono(host)}<CopyButton text={host} /></span>)}
           {row('Public', s.domains.length ? (
             <span className="flex items-center justify-between gap-2">
-              <span className="min-w-0">{s.domains.map((d) => <span key={d.host} className="block break-all font-mono text-xs">{d.host} <span className="text-zinc-500">→ :{d.port || 80}</span></span>)}</span>
+              <span className="min-w-0">{s.domains.map((d) => <span key={d.host} className="block font-mono text-xs"><Host name={d.host} /> <span className="whitespace-nowrap text-zinc-500">→ :{d.port || 80}</span></span>)}</span>
               {!s.database && <Button size="sm" variant="ghost" onClick={() => navigate(servicePath(s.project, s.environment, s.name, 'domains'), { replace: true, keepScroll: true })}>Manage</Button>}
             </span>
           ) : (
