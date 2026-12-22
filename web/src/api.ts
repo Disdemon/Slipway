@@ -68,6 +68,9 @@ export type Passkey = { id: string; name: string; created_at: string; last_used_
 // SVG of its otpauth:// link.
 export type TOTPSetup = { secret: string; uri: string; qr: string }
 
+export type FreeDomain = { host: string; server?: string; address?: string; message?: string }
+// A one-time token for a new server, and the command that uses it.
+export type JoinToken = { token: string; expires_at: string; uses: number; join_command: string; install_command: string }
 // proxied sends the domain's records through Cloudflare's proxy, when
 // Slipway manages its DNS (ADR-044).
 export type Domain = { host: string; port?: number; proxied?: boolean; rules?: EdgeRules }
@@ -1087,6 +1090,18 @@ export const api = {
   redeploy: (project: string, env: string, name: string) => call<Service>('POST', svc(project, env, name, '/redeploy')),
   rollback: (project: string, env: string, name: string, to: number) =>
     call<Service>('POST', svc(project, env, name, '/rollback'), { to }),
+  // Adds the domain, or changes its port; everything else stays.
+  setServiceDomain: (project: string, env: string, name: string, host: string, port?: number) =>
+    call<Service>('PUT', svc(project, env, name, `/domains/${encodeURIComponent(host)}`), { port }),
+  removeServiceDomain: (project: string, env: string, name: string, host: string) =>
+    call<Service>('DELETE', svc(project, env, name, `/domains/${encodeURIComponent(host)}`)),
+  // An address that needs no DNS, for a service that may not exist yet; host
+  // is empty, and message says why, when there is none.
+  freeDomain: (project: string, env: string, name: string) =>
+    call<FreeDomain>('GET', svc(project, env, name, '/free-domain')),
+  setImage: (project: string, env: string, name: string, image: string) =>
+    call<Service>('PUT', svc(project, env, name, '/image'), { image }),
+  createJoinToken: () => call<JoinToken>('POST', '/api/v1/join-tokens', {}),
   // An empty command removes it.
   setPreDeploy: (project: string, env: string, name: string, p: PreDeploy) =>
     call<Service>('PUT', svc(project, env, name, '/pre-deploy'), p),

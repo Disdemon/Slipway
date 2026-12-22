@@ -61,8 +61,9 @@ type fakeControlPlane struct {
 	maintained  string
 	maintenance *state.MaintenanceChange
 
-	preDeploySet bool
-	preDeploy    *workload.PreDeploy
+	serviceChanges []string
+	preDeploySet   bool
+	preDeploy      *workload.PreDeploy
 
 	uptimeCreated state.UptimeCheck
 	uptimePatched state.UptimeCheckUpdate

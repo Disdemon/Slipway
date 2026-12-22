@@ -42,7 +42,7 @@ func backupConfig(cfg config) controlplane.ControlPlaneBackupConfig {
 	}}
 	switch {
 	case runtime.GOOS != "linux":
-		bc.Blocked = "slipd backs itself up on Linux servers set up with install.sh"
+		bc.Blocked = "Slipway can back itself up when it was set up with its installer, install.sh, on a Linux server"
 	case cfg.db.devPostgres || cfg.db.url == "":
 		bc.Blocked = "slipd runs on its private development database; control-plane backups need a server set up with install.sh"
 	default:

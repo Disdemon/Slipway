@@ -253,7 +253,7 @@ func (cp *ControlPlane) dnsPass(ctx context.Context, c *cloudflare.Client) (map[
 	if err != nil {
 		return nil, err
 	}
-	addrs, err := cp.store.NodeAddresses(ctx)
+	addrs, err := cp.nodeAddresses(ctx)
 	if err != nil {
 		return nil, err
 	}

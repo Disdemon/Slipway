@@ -6,7 +6,7 @@ sidebar: { order: 8 }
 
 ## Add a server
 
-On the control plane, make a one-use join token. It prints the command to run on the new server:
+On the **Servers** page, under **Add a server you have**, choose **Get the command**. It works once, for an hour. The command line can also make one for several servers, or for longer:
 
 ```sh
 slip token create                  # valid 1 hour, one server

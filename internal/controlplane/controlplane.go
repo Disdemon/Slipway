@@ -115,9 +115,11 @@ type ControlPlane struct {
 	signingKey    ed25519.PrivateKey
 	hosts         []string
 	agentEndpoint string
-	acmeEmail     string
-	log           *slog.Logger
-	now           func() time.Time
+	// outboundIP is this server's address on the internet; see nodeAddresses.
+	outboundIP func() string
+	acmeEmail  string
+	log        *slog.Logger
+	now        func() time.Time
 	// started is when this slipd started: a node not seen since is
 	// counted as offline from then.
 	started       time.Time
@@ -262,6 +264,7 @@ func New(cfg Config, store state.Store) (*ControlPlane, error) {
 		signingKey:    key,
 		hosts:         cfg.Hosts,
 		agentEndpoint: cfg.AgentEndpoint,
+		outboundIP:    outboundIP,
 		acmeEmail:     cfg.ACMEEmail,
 		log:           cfg.Logger,
 		now:           cfg.Now,

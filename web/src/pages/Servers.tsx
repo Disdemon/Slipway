@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { api, type Node } from '../api'
+import { api, type JoinToken, type Node } from '../api'
 import { useCluster, healthOf, kindOf } from '../cluster'
 import { NodeMetrics } from './Metrics'
 import { useCan } from '../me'
@@ -57,6 +57,39 @@ function Cleanup({ n }: { n: Node }) {
   )
 }
 
+// JoinCommand makes a one-time token and shows the command that uses it.
+function JoinCommand() {
+  const [token, setToken] = useState<JoinToken | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const make = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      setToken(await api.createJoinToken())
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="space-y-2">
+      {token && (
+        <>
+          <div className="flex items-start gap-1 rounded-lg border border-line bg-canvas py-2 pl-3 pr-1">
+            <code className="min-w-0 flex-1 break-all font-mono text-xs text-zinc-200">{token.install_command}</code>
+            <CopyButton text={token.install_command} />
+          </div>
+          <p className="text-xs text-zinc-500">It works once, and expires <Time iso={token.expires_at} />. Keep it to yourself: whoever runs it joins a server to yours.</p>
+        </>
+      )}
+      {error && <ErrorNote>{error}</ErrorNote>}
+      <Button size="sm" variant={token ? 'ghost' : 'secondary'} busy={busy} onClick={make}>{token ? 'Get another command' : 'Get the command'}</Button>
+    </div>
+  )
+}
+
 export function Servers() {
   const { data, error } = useCluster()
   const [charts, setCharts] = useState<Record<string, boolean>>({})
@@ -72,7 +105,7 @@ export function Servers() {
       <div className="flex items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Servers</h1>
-          <p className="mt-1 text-sm text-zinc-400">Each server runs slip-agent, which keeps its services running even when the control plane is away.</p>
+          <p className="mt-1 text-sm text-zinc-400">Where your apps run. They keep running even when this dashboard is down.</p>
         </div>
         {admin && <Button variant="accent" onClick={() => setCreating(true)}><Icon name="plus" className="size-3.5" /> Create server</Button>}
       </div>
@@ -82,9 +115,9 @@ export function Servers() {
           const here = services.filter((s) => s.node_id === n.id)
           return (
             <section key={n.id} className="overflow-hidden rounded-2xl border border-line bg-panel">
-              <header className="flex items-center gap-3 border-b border-line px-5 py-4">
+              <header className="flex flex-wrap items-center gap-3 border-b border-line px-5 py-4">
                 <span className="grid size-10 place-items-center rounded-xl bg-raised text-zinc-300 ring-1 ring-line"><Icon name="server" className="size-5" /></span>
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-1 max-sm:basis-48">
                   <div className="flex items-center gap-2">
                     <span className="truncate font-semibold">{n.hostname}</span>
                     {n.builder && <Pill tone="accent">builder</Pill>}
@@ -152,11 +185,9 @@ export function Servers() {
         <PendingServers admin={admin} />
         {admin && <section className="flex flex-col justify-center gap-3 rounded-2xl border border-dashed border-line-strong p-6 text-sm text-zinc-400">
           <div className="flex items-center gap-2 font-medium text-zinc-200"><Icon name="plus" /> Add a server you have</div>
-          <p>Make a join token, then run the command it prints on the new server. It dials out to slipd, so it needs no open ports.
+          <p>Run one command on it, as root. It installs Docker and Slipway’s agent, and the server shows up here.
             Or <button type="button" onClick={() => setCreating(true)} className="text-zinc-200 underline">create one</button> at Hetzner or DigitalOcean.</p>
-          <div className="flex items-center gap-1 self-start rounded-lg border border-line bg-canvas py-1 pl-3 pr-1 font-mono text-xs text-zinc-300">
-            slip token create <CopyButton text="slip token create" />
-          </div>
+          <JoinCommand />
         </section>}
       </div>
       {creating && <CreateServer onClose={() => setCreating(false)} />}

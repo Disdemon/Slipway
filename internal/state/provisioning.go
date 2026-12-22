@@ -277,6 +277,9 @@ func (s *PostgresStore) PublicHosts(ctx context.Context) ([]PublicHost, error) {
 type NodeAddress struct {
 	IPv4 string
 	IPv6 string
+	// Host is the name other servers reach it at, when that is a name and
+	// not an address: slipd's own server is known by its advertised name.
+	Host string
 }
 
 // NodeAddresses implements Store: a cloud server's addresses, else the IP
@@ -301,7 +304,9 @@ func (s *PostgresStore) NodeAddresses(ctx context.Context) (map[string]NodeAddre
 			if err != nil {
 				host = endpoint
 			}
-			if ip, err := netip.ParseAddr(host); err == nil && ip.IsGlobalUnicast() && !ip.IsPrivate() {
+			if ip, err := netip.ParseAddr(host); err != nil {
+				a.Host = host
+			} else if ip.IsGlobalUnicast() && !ip.IsPrivate() {
 				if ip.Is4() || ip.Is4In6() {
 					a.IPv4 = ip.Unmap().String()
 				} else {

@@ -2,7 +2,8 @@ import { useState, type ReactNode } from 'react'
 import { api, type EdgeRules, type HeaderRule, type Service } from '../api'
 import { useResource } from '../live'
 import { useCan } from '../me'
-import { Button, Code, Empty, ErrorNote, Icon, Input, Pill, Status, Time } from '../ui'
+import { Button, Code, Empty, ErrorNote, Host, Icon, Input, Pill, Status, Time } from '../ui'
+import { AddDomain } from './AddDomain'
 import { dnsLabel } from './Provisioning'
 
 // DomainsTab is a service's maintenance switch and, for each domain, its DNS,
@@ -11,6 +12,7 @@ export function DomainsTab({ s, canEdit, onChanged }: { s: Service; canEdit: boo
   const admin = useCan('admin')
   const dns = useResource(() => (admin ? api.dns() : Promise.resolve(undefined)), [admin])
   const [error, setError] = useState('')
+  const [adding, setAdding] = useState(false)
   const managed = !!dns.data?.configured
   const toggle = async (host: string, proxied: boolean) => {
     setError('')
@@ -22,19 +24,29 @@ export function DomainsTab({ s, canEdit, onChanged }: { s: Service; canEdit: boo
       setError(message(e))
     }
   }
+  const added = () => {
+    setAdding(false)
+    dns.reload()
+    onChanged()
+  }
   if (!s.domains.length) {
+    if (!canEdit) return <Empty>This app has no domain, so it cannot be opened from the internet.</Empty>
     return (
-      <Empty>
-        This service has no domain. Add one with <Code>slip service</Code>’s <Code>--domain</Code> flag or <Code>domains</Code> in{' '}
-        <Code>slipway.toml</Code>; maintenance mode and per-domain rules apply to domains.
-      </Empty>
+      <div className="space-y-4 p-6">
+        <div>
+          <h3 className="text-sm font-medium text-zinc-200">Give {s.name} an address</h3>
+          <p className="mt-1 text-sm text-zinc-400">Nobody can open it from the internet yet. Your other services can still reach it.</p>
+        </div>
+        <AddDomain s={s} onAdded={added} />
+      </div>
     )
   }
   const m = s.maintenance
   return (
     <div className="space-y-6 p-6">
-      <MaintenanceCard key={JSON.stringify([m?.title, m?.message, m?.retry_after_seconds, m?.allow])}
-        s={s} canEdit={canEdit} onChanged={onChanged} />
+      {canEdit && (adding
+        ? <AddDomain s={s} onAdded={added} onCancel={() => setAdding(false)} />
+        : <div className="flex justify-end"><Button size="sm" onClick={() => setAdding(true)}><Icon name="plus" className="size-3.5" /> Add domain</Button></div>)}
       {error && <ErrorNote>{error}</ErrorNote>}
       {s.domains.map((d) => {
         const st = dns.data?.hosts.find((h) => h.host === d.host)
@@ -42,8 +54,8 @@ export function DomainsTab({ s, canEdit, onChanged }: { s: Service; canEdit: boo
           <section key={d.host} aria-label={d.host} className="rounded-xl border border-line">
             <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-4 py-3">
               <a href={`https://${d.host}`} target="_blank" rel="noreferrer" className="flex min-w-0 items-center gap-1.5 font-mono text-xs text-zinc-200 hover:underline">
-                <Icon name="globe" className="size-3.5 text-zinc-500" /><span className="truncate">{d.host}</span>
-                <span className="text-zinc-500">→ :{d.port || 80}</span>
+                <Icon name="globe" className="size-3.5 text-zinc-500" /><span className="min-w-0"><Host name={d.host} /></span>
+                <span className="shrink-0 whitespace-nowrap text-zinc-500">→ :{d.port || 80}</span>
               </a>
               {st && <Pill tone={st.state === 'managed' ? 'ok' : st.state === 'error' ? 'bad' : st.state === 'conflict' || st.state === 'no_address' ? 'warn' : 'idle'}>DNS: {dnsLabel[st.state]}</Pill>}
               {(managed || d.proxied) && (
@@ -52,12 +64,66 @@ export function DomainsTab({ s, canEdit, onChanged }: { s: Service; canEdit: boo
                   Cloudflare proxy
                 </label>
               )}
+              {canEdit && <DomainActions key={d.port} s={s} host={d.host} port={d.port || 80} onChanged={added} />}
               {st && st.state !== 'managed' && st.message && <span className="w-full text-xs text-zinc-500">{st.message}</span>}
             </header>
             <RulesEditor key={JSON.stringify(d.rules ?? {})} project={s.project} host={d.host} rules={d.rules} canEdit={canEdit} onSaved={onChanged} />
           </section>
         )
       })}
+      <MaintenanceCard key={JSON.stringify([m?.title, m?.message, m?.retry_after_seconds, m?.allow])}
+        s={s} canEdit={canEdit} onChanged={onChanged} />
+    </div>
+  )
+}
+
+// DomainActions changes the port a domain routes to, or takes the domain off,
+// asking in place first.
+function DomainActions({ s, host, port, onChanged }: { s: Service; host: string; port: number; onChanged: () => void }) {
+  const [open, setOpen] = useState<'' | 'port' | 'remove'>('')
+  const [value, setValue] = useState(String(port))
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const p = Number(value)
+  const run = async (what: () => Promise<unknown>) => {
+    setBusy(true)
+    setError('')
+    try {
+      await what()
+      setOpen('')
+      onChanged()
+    } catch (e) {
+      setError(message(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  if (!open) {
+    return (
+      <span className="ml-auto flex gap-1">
+        <Button size="sm" variant="ghost" aria-label={`Change the port of ${host}`} onClick={() => setOpen('port')}>Change port</Button>
+        <Button size="sm" variant="ghost" aria-label={`Remove ${host}`} onClick={() => setOpen('remove')}>Remove</Button>
+      </span>
+    )
+  }
+  return (
+    <div className="w-full space-y-2">
+      <form className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line-strong bg-raised px-3 py-2 text-xs text-zinc-300"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (open === 'remove') void run(() => api.removeServiceDomain(s.project, s.environment, s.name, host))
+          else if (p >= 1 && p <= 65535) void run(() => api.setServiceDomain(s.project, s.environment, s.name, host, p))
+        }}>
+        {open === 'port' ? (
+          <label className="flex items-center gap-2">App port <Input autoFocus value={value} onChange={(e) => setValue(e.target.value.replace(/\D/g, ''))} className="w-20" inputMode="numeric" /></label>
+        ) : <span className="min-w-0">Remove {host}? It stops working at once, and its rules below are deleted.</span>}
+        <span className="flex items-center gap-1.5">
+          <Button size="sm" type="submit" variant={open === 'remove' ? 'danger' : 'accent'} busy={busy}
+            disabled={open === 'port' && (p < 1 || p > 65535 || p === port)}>{open === 'remove' ? 'Yes, remove' : 'Save'}</Button>
+          <Button size="sm" variant="ghost" disabled={busy} onClick={() => { setOpen(''); setValue(String(port)) }}>Cancel</Button>
+        </span>
+      </form>
+      {error && <ErrorNote>{error}</ErrorNote>}
     </div>
   )
 }
@@ -303,7 +369,7 @@ function Group({ title, hint, empty, none, canEdit, add, onAdd, children }: {
         <h4 className="text-xs font-medium text-zinc-400">{title}</h4>
         {canEdit && <Button size="sm" variant="ghost" onClick={onAdd}><Icon name="plus" className="size-3.5" /> {add}</Button>}
       </div>
-      {none ? <div className="text-xs text-zinc-600">{empty}</div> : children}
+      {none ? <div className="text-xs text-zinc-500">{empty}</div> : children}
       {!none && hint && <div className="text-xs text-zinc-500">{hint}</div>}
     </div>
   )

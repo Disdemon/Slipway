@@ -20,6 +20,12 @@ import { ChangePasswordForm, MembersCard } from './Members'
 import { CertificatesCard, CloudCard, DNSCard } from './Provisioning'
 import { PasskeysCard, SSOCard } from './SignInMethods'
 
+// showIfAsked scrolls to the section the address names, once the cards above
+// it have loaded and stopped pushing it down.
+const showIfAsked = (el: HTMLElement | null) => {
+  if (el && window.location.hash === `#${el.id}`) window.setTimeout(() => el.isConnected && el.scrollIntoView({ block: 'start' }), 400)
+}
+
 export function Settings({ user, onUser, onSignOut }: { user: User; onUser: (u: User) => void; onSignOut: () => void }) {
   const tokens = useResource(api.tokens, [])
   const [name, setName] = useState('')
@@ -86,7 +92,7 @@ export function Settings({ user, onUser, onSignOut }: { user: User; onUser: (u: 
           <DNSCard />
           <CertificatesCard />
           <CataloguesCard />
-          <BackupStorageCard />
+          <div id="backups" ref={showIfAsked} className="scroll-mt-6"><BackupStorageCard /></div>
           <ControlPlaneBackupCard />
           <RulesCard title="Alerts" />
           <EmailCard />

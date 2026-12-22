@@ -71,7 +71,7 @@ export function ControlPlaneBackupCard() {
 
   const last = b?.last_run
   return (
-    <Card title="Control-plane backup" actions={b?.enabled && !key && (
+    <Card title="Backup of Slipway itself" actions={b?.enabled && !key && (
       <>
         <Button size="sm" variant="ghost" busy={!!b.running} disabled={!!b.running} onClick={backUpNow}>
           {b.running ? 'Backing up…' : 'Back up now'}
@@ -88,13 +88,13 @@ export function ControlPlaneBackupCard() {
         ) : !b.enabled ? (
           <>
             <p className="text-zinc-400">
-              Back up slipd itself every night: its database, the master key and the cluster CA, encrypted to a recovery key that only you
+              Back up Slipway every night: its settings, projects and keys, encrypted with a recovery key that only you
               keep. If this server is lost, install Slipway on a new one with <Code>install.sh --restore</Code> and everything comes back.
             </p>
             {b.storage_configured ? (
               <Button variant="primary" busy={busy} onClick={turnOn}>Turn on</Button>
             ) : (
-              <p className="text-zinc-500">Set the backup storage first: control-plane backups go to the same bucket.</p>
+              <p className="text-zinc-500">First fill in the backup storage above. These backups go to the same place.</p>
             )}
           </>
         ) : (
@@ -150,7 +150,7 @@ export function ControlPlaneBackupCard() {
           onConfirm={turnOn} onClose={() => setConfirm(null)} />
       )}
       {confirm === 'off' && (
-        <Confirm title="Turn control-plane backups off?" danger confirm="Turn off"
+        <Confirm title="Turn backups of Slipway off?" danger confirm="Turn off"
           body="Nightly backups stop, and upgrades no longer back up first. The backups already made stay in the bucket, and the recovery key still opens them."
           onConfirm={async () => {
             await api.disableControlPlaneBackup()

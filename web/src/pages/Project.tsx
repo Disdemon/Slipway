@@ -5,6 +5,7 @@ import { healthOf, kindOf, plural, references, useCluster, worst } from '../clus
 import { Link, navigate, projectPath, servicePath, type Route } from '../router'
 import { Button, Card, Code, Confirm, CopyButton, ErrorNote, Field, Icon, Input, Menu, MenuItem, Modal, Pill, Status, StatusDot, Tabs, Time, shortCommit } from '../ui'
 import { CreateDatabase } from './Database'
+import { cleanHost, domainHint, FreeAddress } from './AddDomain'
 import { RepoPicker } from './GitHub'
 import { ServicePanel } from './ServicePanel'
 import { AuditLog } from './Audit'
@@ -464,8 +465,8 @@ function CreateService({ kind, project, env, onClose, onCreated }: {
         name,
         image: kind === 'image' ? source.trim() : '',
         git: kind === 'git' ? { repository: source.trim(), branch: branch.trim() || 'main' } : undefined,
-        domains: domain.trim() ? [{ host: domain.trim().toLowerCase(), port: p }] : undefined,
-        health: p && !domain.trim() ? { port: p } : undefined,
+        domains: cleanHost(domain) ? [{ host: cleanHost(domain), port: p }] : undefined,
+        health: p && !cleanHost(domain) ? { port: p } : undefined,
       })
       onClose()
       onCreated(name)
@@ -493,14 +494,17 @@ function CreateService({ kind, project, env, onClose, onCreated }: {
             <Input mono value={source} onChange={(e) => onSource(e.target.value)} placeholder="ghcr.io/you/app:1.0 or nginx:1.27" autoFocus />
           </Field>
         )}
-        <Field label="Service name" hint={<>Others in {env} reach it at <span className="font-mono text-zinc-400">{project}-{env === PRODUCTION ? '' : env + '-'}{name || 'name'}</span>.</>}>
+        <Field label="Service name" hint={<>Others in {env} reach it at <span className="font-mono text-zinc-400">{name || 'name'}{env === PRODUCTION ? '' : '.' + env}.{project}.internal</span>.</>}>
           <Input mono value={name} onChange={(e) => { setNamed(true); setName(e.target.value.toLowerCase()) }} placeholder="web" />
         </Field>
         <div className="grid gap-3 sm:grid-cols-[1fr_7rem]">
-          <Field label="Public domain (optional)" hint="Point its DNS at your server; HTTPS is automatic.">
-            <Input mono value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="app.example.com" />
-          </Field>
-          <Field label="Port"><Input mono value={port} onChange={(e) => setPort(e.target.value.replace(/\D/g, ''))} placeholder="80" inputMode="numeric" /></Field>
+          <div className="space-y-1.5">
+            <Field label="Public domain (optional)" hint={domainHint(domain)}>
+              <Input mono value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="app.example.com" />
+            </Field>
+            {!domain && <FreeAddress project={project} env={env} name={nameRe.test(name) ? name : ''} onPick={setDomain} />}
+          </div>
+          <Field label="App port"><Input mono value={port} onChange={(e) => setPort(e.target.value.replace(/\D/g, ''))} placeholder="80" inputMode="numeric" /></Field>
         </div>
         {error && <ErrorNote>{error}</ErrorNote>}
         <div className="flex items-center justify-between gap-2 pt-2">

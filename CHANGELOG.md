@@ -5,6 +5,16 @@ workflow fails for a tag without one.
 
 ## Unreleased
 
+- Add, change and remove a service's domains in the dashboard, and change the
+  image it runs.
+- A free address for services without a domain of their own, through sslip.io.
+- Add a server from the dashboard: it gives you the command to run.
+- The dashboard shows what to do first, and the setup page says where to find
+  the setup code.
+- Fixed: inputs with a set width, such as the pre-deploy command's, were drawn
+  at the wrong size.
+- Fixed: DNS records through Cloudflare are now made for the server slipd
+  itself runs on, when it has a public IPv4 address.
 - The installer names the program or container that has port 80 or 443, and
   `--address IP` installs Slipway on one of the server's addresses only.
 
