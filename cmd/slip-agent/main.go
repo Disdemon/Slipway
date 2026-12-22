@@ -141,6 +141,8 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		"on the control plane's own server: serve slipd's dashboard at this domain through the edge proxy (env SLIP_AGENT_DASHBOARD_DOMAIN)")
 	dashSocket := fs.String("dashboard-socket", envOr("SLIP_AGENT_DASHBOARD_SOCKET", "/var/lib/slipd/run/slipd.sock"),
 		"slipd's Unix socket, from slipd --socket (env SLIP_AGENT_DASHBOARD_SOCKET)")
+	edgeAddress := fs.String("edge-address", os.Getenv("SLIP_AGENT_EDGE_ADDRESS"),
+		"this server's addresses, separated by commas, that the edge proxy takes ports 80 and 443 on; empty means all of them (env SLIP_AGENT_EDGE_ADDRESS)")
 	meshOn := fs.Bool("mesh", envOr("SLIP_AGENT_MESH", "on") != "off",
 		"join the WireGuard mesh between servers, on Linux (env SLIP_AGENT_MESH=off turns it off); see docs/adr/0016-mesh.md")
 	dockerCertsDir := fs.String("docker-certs-dir", "/etc/docker/certs.d",
@@ -149,6 +151,10 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		"host:port other servers reach this one's WireGuard port at; empty means the address slipd sees it connect from (env SLIP_AGENT_MESH_ENDPOINT)")
 	if err := fs.Parse(args); err != nil {
 		return err
+	}
+	edgeAddresses, err := reconcile.ParseAddresses(*edgeAddress)
+	if err != nil {
+		return fmt.Errorf("--edge-address: %w", err)
 	}
 
 	info := nodeInfo()
@@ -230,6 +236,7 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		Desired:     desired,
 		Dir:         filepath.Join(*dataDir, "proxy"),
 		Image:       *proxyImage,
+		Addresses:   edgeAddresses,
 		Serving:     workloads.Serving,
 		Dashboard:   dashboardRoute(*dashDomain, *dashSocket),
 		OnStatus:    status.setProxy,

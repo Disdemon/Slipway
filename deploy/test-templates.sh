@@ -40,7 +40,9 @@ fail() {
 }
 
 echo "--- install"
-sh deploy/install.sh --binaries "$dist" --unsigned --domain "$domain"
+edge="$(sh deploy/test-address.sh)"
+# shellcheck disable=SC2086 # none, or two arguments
+sh deploy/install.sh --binaries "$dist" --unsigned --domain "$domain" $edge
 code="$(cat /var/lib/slipd/setup-code)" || fail "no setup code file"
 api POST /api/v1/auth/setup "{\"code\":\"$code\",\"email\":\"ci@example.com\",\"password\":\"correct-horse-battery\"}" >/dev/null ||
 	fail "set up the owner account"
