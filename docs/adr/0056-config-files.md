@@ -40,6 +40,11 @@ in their desired-state request that they can. The deploy fails with a message
 to upgrade the server, as for pre-deploy commands (ADR-048), rather than
 starting the app without its configuration.
 
+**A Compose file brings its files along** (ADR-019): `configs`, and bind mounts
+of single text files beside a Compose file in a git repository. Each apply
+reads them again. Folders, and files elsewhere on the server, are still left
+out with a warning.
+
 ## Limits
 
 - Text only, at most 32 files and 512 KiB together, as agents get them within

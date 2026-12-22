@@ -5,6 +5,7 @@
 package compose
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"maps"
@@ -30,6 +31,8 @@ type File struct {
 	// Secrets are the top-level secrets: true for one from an environment
 	// variable.
 	Secrets map[string]bool
+	// Configs are the top-level configs.
+	Configs map[string]Config
 	// Warnings name what the file has that Slipway leaves out.
 	Warnings []string
 }
@@ -45,6 +48,7 @@ type Service struct {
 	EnvFiles    []EnvFile
 	Ports       []Port
 	Volumes     []Mount
+	Configs     []ConfigRef
 	Labels      map[string]string
 	MemoryBytes int64
 	CPUMillis   int64
@@ -75,6 +79,16 @@ type EnvFile struct {
 	Path     string
 	Required bool
 }
+
+// Config is a top-level config: a file next to the Compose file, or its
+// content in the file. With neither, Slipway cannot read it.
+type Config struct {
+	File    string
+	Content *string
+}
+
+// ConfigRef mounts a config into a service's container.
+type ConfigRef struct{ Source, Target string }
 
 // Port publishes a container port.
 type Port struct {
@@ -129,6 +143,8 @@ func Load(content []byte, env map[string]string) (*File, error) {
 			// Used by build.secrets; a service that mounts one itself is
 			// warned about there.
 			loadTopSecrets(v, f)
+		case "configs":
+			loadTopConfigs(v, f)
 		case "volumes":
 			for name, spec := range pairs(v) {
 				external := false
@@ -203,6 +219,8 @@ func loadService(name string, n *yaml.Node) (Service, error) {
 			s.Ports, err = loadPorts(v, unsupported)
 		case "volumes":
 			s.Volumes, err = loadMounts(v)
+		case "configs":
+			s.Configs, err = loadConfigRefs(v, unsupported)
 		case "mem_limit":
 			s.MemoryBytes, err = parseBytes(v.Value)
 		case "cpus":
@@ -477,6 +495,62 @@ func loadMounts(n *yaml.Node) ([]Mount, error) {
 			return nil, fmt.Errorf("a volume has no target")
 		}
 		out = append(out, m)
+	}
+	return out, nil
+}
+
+func loadTopConfigs(n *yaml.Node, f *File) {
+	f.Configs = map[string]Config{}
+	for name, spec := range pairs(n) {
+		var c Config
+		if spec.Kind == yaml.MappingNode {
+			for k, v := range pairs(spec) {
+				switch k {
+				case "file":
+					c.File = v.Value
+				case "content":
+					content := v.Value
+					c.Content = &content
+				}
+			}
+		}
+		f.Configs[name] = c
+	}
+}
+
+// loadConfigRefs reads a service's configs: names, or mappings with a source
+// and a target.
+func loadConfigRefs(n *yaml.Node, unsupported func(key, why string)) ([]ConfigRef, error) {
+	if n.Kind != yaml.SequenceNode {
+		return nil, errors.New("must be a list")
+	}
+	var out []ConfigRef
+	for _, v := range n.Content {
+		var c ConfigRef
+		switch v.Kind {
+		case yaml.ScalarNode:
+			c.Source = v.Value
+		case yaml.MappingNode:
+			for k, v := range pairs(v) {
+				switch k {
+				case "source":
+					c.Source = v.Value
+				case "target":
+					c.Target = v.Value
+				case "mode", "uid", "gid":
+					unsupported("configs."+k, "is not supported: everyone in the container can read its config files")
+				}
+			}
+		default:
+			return nil, errors.New("must be names or mappings")
+		}
+		if c.Source == "" {
+			return nil, errors.New("a config has no source")
+		}
+		if !strings.HasPrefix(c.Target, "/") {
+			c.Target = "/" + cmp.Or(c.Target, c.Source)
+		}
+		out = append(out, c)
 	}
 	return out, nil
 }
