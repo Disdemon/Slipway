@@ -149,6 +149,9 @@ func TestProxyStartsAndLoadsRoutes(t *testing.T) {
 	if cfg.HostConfig.PortBindings["443/udp"][0].HostPort != "443" || cfg.HostConfig.PortBindings["80/tcp"][0].HostPort != "80" {
 		t.Fatalf("ports = %v", cfg.HostConfig.PortBindings)
 	}
+	if b := cfg.HostConfig.PortBindings["443/tcp"]; len(b) != 1 || b[0].HostIP != "" {
+		t.Fatalf("without addresses, 443/tcp = %+v, want every address", b)
+	}
 	if m := cfg.HostConfig.Mounts; len(m) != 2 || m[0].Source != DefaultProxyVolume || m[1].Source != h.p.Dir || m[1].Type != "bind" {
 		t.Fatalf("mounts = %+v", m)
 	}
@@ -466,5 +469,39 @@ func TestProxyMigratesQueuedConnections(t *testing.T) {
 			t.Fatalf("sysctls = %v on a kernel without the setting; the proxy would not start", got)
 		}
 		kernelMigrates = old
+	}
+}
+
+func TestProxyPublishesOnItsAddresses(t *testing.T) {
+	everywhere := (&Proxy{HTTPPort: 80, HTTPSPort: 443}).containerConfig()
+	p := &Proxy{HTTPPort: 80, HTTPSPort: 443, Addresses: []string{"203.0.113.7", "2001:db8::7"}}
+	cfg := p.containerConfig()
+	for port, host := range map[string]string{"80/tcp": "80", "443/tcp": "443", "443/udp": "443"} {
+		b := cfg.HostConfig.PortBindings[port]
+		if len(b) != 2 || b[0].HostIP != "203.0.113.7" || b[1].HostIP != "2001:db8::7" || b[0].HostPort != host || b[1].HostPort != host {
+			t.Errorf("%s = %+v", port, b)
+		}
+	}
+	if cfg.Labels[LabelSpecHash] == everywhere.Labels[LabelSpecHash] {
+		t.Error("a change of address does not replace the proxy")
+	}
+}
+
+func TestParseAddresses(t *testing.T) {
+	for in, want := range map[string]string{
+		"":                            "",
+		"203.0.113.7":                 "203.0.113.7",
+		" 203.0.113.7, 2001:DB8::7 ,": "203.0.113.7 2001:db8::7",
+		"203.0.113.7,203.0.113.7":     "203.0.113.7",
+	} {
+		got, err := ParseAddresses(in)
+		if err != nil || strings.Join(got, " ") != want {
+			t.Errorf("ParseAddresses(%q) = %v, %v", in, got, err)
+		}
+	}
+	for _, in := range []string{"example.com", "203.0.113.7:443", "fe80::1%eth0", "203.0.113.0/24"} {
+		if got, err := ParseAddresses(in); err == nil {
+			t.Errorf("ParseAddresses(%q) = %v, want an error", in, got)
+		}
 	}
 }

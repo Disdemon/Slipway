@@ -74,7 +74,17 @@ token, as `slipd admin create` does for accounts.
 
 The script also opens 80, 443 (TCP and UDP) and 7443 in ufw when ufw is
 active, and stops before changing anything if another program holds those
-ports.
+ports. It names the program, or the container.
+
+**`--address IP[,IP]` leaves the other addresses alone** (added December
+2026). By default the edge proxy takes 80 and 443 on every address, and Linux
+refuses that when anything has the port on even one of them, a loopback
+address included. With `--address`, the proxy container publishes its ports on
+those addresses only (`SLIP_AGENT_EDGE_ADDRESS` in
+`/etc/slipway/slip-agent.env`), so Slipway can share a server that has a
+second address with another web server. CI needs it too: some GitHub runners
+hold `127.0.0.2:443` themselves. The addresses must exist when Docker starts
+the container.
 
 ## Consequences
 

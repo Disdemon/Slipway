@@ -28,6 +28,16 @@ The installer only installs releases signed by Slipway's release workflow: see [
 
 Without `--domain`, the dashboard is at `https://<server-ip>.sslip.io`, a name that points at the server's address. `--version vX.Y.Z` installs a given release instead of the latest.
 
+### If ports 80 or 443 are taken
+
+Slipway serves your apps itself, so it needs ports 80 and 443. If a web server or another hosting panel already has them, the installer says which program it is and stops before changing anything. Then either:
+
+- use a separate server, which is the simplest;
+- stop the other program first; the sites it serves go offline;
+- or, if the server has a second IP address that nothing uses, add `--address THAT_IP`. Slipway then takes the ports on that address only. The other program must leave that address free, which a web server that listens on every address does not.
+
+Point your domains at the address you gave. To change it later, run the installer again with another `--address`.
+
 ## Make the owner account
 
 Open the dashboard and enter the setup code to make the owner account. Or, from the server's shell:

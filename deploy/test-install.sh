@@ -61,7 +61,9 @@ retry() { # TRIES DESCRIPTION COMMAND...
 }
 
 echo "--- install"
-sh deploy/install.sh --binaries "$dist" --unsigned --domain "$domain"
+edge="$(sh deploy/test-address.sh)"
+# shellcheck disable=SC2086 # none, or two arguments
+sh deploy/install.sh --binaries "$dist" --unsigned --domain "$domain" $edge
 
 echo "--- dashboard through the edge proxy"
 api GET /healthz | grep -q ok || fail "no /healthz through Caddy"
@@ -335,7 +337,14 @@ slip members rm dev@example.com >/dev/null || fail "remove the member"
 [ "$(as_dev GET /api/v1/projects/shop/services)" = 401 ] || fail "a removed member is still signed in"
 
 echo "--- upgrade"
-sh deploy/install.sh --binaries "$dist" --unsigned
+# With --address, which the upgrade puts in the agent's settings.
+sh deploy/install.sh --binaries "$dist" --unsigned --address 127.0.0.1
+on_one_address() {
+	docker inspect slipway-proxy |
+		jq -e '[.[0].HostConfig.PortBindings[][].HostIp] | length == 3 and all(. == "127.0.0.1")'
+}
+retry 60 "the edge proxy did not move to the one address" on_one_address
+retry 30 "the dashboard is not served on the one address" api GET /healthz
 api GET /api/v1/auth/session | grep -q ci@example.com || fail "signed out by the upgrade"
 retry 60 "web.localhost not served after the upgrade" web_serves
 retry 60 "shop/app lost db.shop.internal after the upgrade" fetch shop-app slipway-shop db.shop.internal
@@ -431,9 +440,10 @@ systemctl daemon-reload
 # The release running when the backup was made; this repository's slip.
 bins="$(mktemp -d)"
 cp "$next"/*-linux-amd64 "$dist/slip-linux-amd64" "$bins/"
+# shellcheck disable=SC2086 # none, or two arguments
 out="$(SLIPD_RESTORE_ENDPOINT=http://127.0.0.1:9000 SLIPD_RESTORE_BUCKET=slipway SLIPD_RESTORE_PREFIX=ci \
 	SLIPD_RESTORE_PATH_STYLE=y SLIPD_RESTORE_ACCESS_KEY="$s3_key" SLIPD_RESTORE_SECRET_KEY="$s3_secret" \
-	SLIPD_RECOVERY_KEY="$recovery_key" sh deploy/install.sh --binaries "$bins" --unsigned --domain "$domain" --restore 2>&1)" ||
+	SLIPD_RECOVERY_KEY="$recovery_key" sh deploy/install.sh --binaries "$bins" --unsigned --domain "$domain" $edge --restore 2>&1)" ||
 	{ echo "$out"; fail "install --restore"; }
 echo "$out"
 rm -rf "$bins"

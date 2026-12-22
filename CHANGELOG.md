@@ -15,6 +15,8 @@ workflow fails for a tag without one.
   at the wrong size.
 - Fixed: DNS records through Cloudflare are now made for the server slipd
   itself runs on, when it has a public IPv4 address.
+- The installer names the program or container that has port 80 or 443, and
+  `--address IP` installs Slipway on one of the server's addresses only.
 
 ## v0.1.0
 

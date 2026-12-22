@@ -111,6 +111,9 @@ type Proxy struct {
 	// HTTPPort and HTTPSPort are the host ports published; 80 and 443 when 0.
 	HTTPPort  int
 	HTTPSPort int
+	// Addresses are the host addresses the ports are published on; all of
+	// them when empty. See ParseAddresses.
+	Addresses []string
 	// Serving, if set, names the container serving a workload; "" leaves
 	// the workload's domains out. Caddy looks the serving containers'
 	// addresses up from the agent (see Lookups), so a switch to another
@@ -627,6 +630,37 @@ func (p *Proxy) ensureImage(ctx context.Context) error {
 	return nil
 }
 
+// ParseAddresses reads a comma-separated list of the server's IP addresses,
+// as slip-agent --edge-address takes it. An empty list is every address.
+func ParseAddresses(list string) ([]string, error) {
+	var out []string
+	for _, s := range strings.Split(list, ",") {
+		if s = strings.TrimSpace(s); s == "" {
+			continue
+		}
+		ip, err := netip.ParseAddr(s)
+		if err != nil || ip.Zone() != "" {
+			return nil, fmt.Errorf("%q is not an IP address", s)
+		}
+		if at := ip.String(); !slices.Contains(out, at) {
+			out = append(out, at)
+		}
+	}
+	return out, nil
+}
+
+// publish binds a host port on every one of the proxy's addresses.
+func (p *Proxy) publish(hostPort string) []docker.PortBinding {
+	if len(p.Addresses) == 0 {
+		return []docker.PortBinding{{HostPort: hostPort}}
+	}
+	var out []docker.PortBinding
+	for _, at := range p.Addresses {
+		out = append(out, docker.PortBinding{HostIP: at, HostPort: hostPort})
+	}
+	return out
+}
+
 func (p *Proxy) containerConfig() docker.ContainerConfig {
 	http, https := strconv.Itoa(p.HTTPPort), strconv.Itoa(p.HTTPSPort)
 	cfg := docker.ContainerConfig{
@@ -639,9 +673,9 @@ func (p *Proxy) containerConfig() docker.ContainerConfig {
 		ExposedPorts: map[string]struct{}{"80/tcp": {}, "443/tcp": {}, "443/udp": {}},
 		HostConfig: docker.HostConfig{
 			PortBindings: map[string][]docker.PortBinding{
-				"80/tcp":  {{HostPort: http}},
-				"443/tcp": {{HostPort: https}},
-				"443/udp": {{HostPort: https}},
+				"80/tcp":  p.publish(http),
+				"443/tcp": p.publish(https),
+				"443/udp": p.publish(https),
 			},
 			Mounts: []docker.Mount{
 				{Type: "volume", Source: p.Volume, Target: "/data"},
