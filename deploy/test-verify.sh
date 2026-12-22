@@ -4,7 +4,7 @@
 # one, and one whose "latest" leads nowhere. Nothing may be installed. A good
 # signature can only be made by the release workflow, which checks install.sh's
 # own cosign command on what it signs (.github/workflows/release.yml).
-# Needs root, Docker, python3, free ports 80, 443 and 8099, and the internet
+# Needs root, Docker, python3, free ports 80, 443 and 8099 on 127.0.0.1, and the internet
 # (for the pinned cosign and Sigstore's trusted root).
 # Usage: sudo deploy/test-verify.sh DIST
 set -eu
@@ -44,7 +44,7 @@ done
 refuses() {
 	echo "--- $1"
 	if SLIPWAY_RELEASES_URL=http://127.0.0.1:8099/releases sh deploy/install.sh join \
-		--server slip.invalid:7443 --token none --version "$1" >"$log" 2>&1; then
+		--server slip.invalid:7443 --token none --address 127.0.0.1 --version "$1" >"$log" 2>&1; then
 		fail "install.sh installed $1"
 	fi
 	grep -q "$2" "$log" || fail "install.sh stopped on $1, but did not say: $2"
@@ -62,7 +62,7 @@ refuses_folder() {
 	folder="$1" message="$2"
 	shift 2
 	echo "--- --binaries $folder $*"
-	if sh deploy/install.sh join --server slip.invalid:7443 --token none --binaries "$folder" "$@" >"$log" 2>&1; then
+	if sh deploy/install.sh join --server slip.invalid:7443 --token none --address 127.0.0.1 --binaries "$folder" "$@" >"$log" 2>&1; then
 		fail "install.sh installed $folder"
 	fi
 	grep -q -e "$message" "$log" || fail "install.sh stopped on $folder, but did not say: $message"

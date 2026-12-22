@@ -3,6 +3,11 @@
 Each release has a section here, which becomes its release notes: the release
 workflow fails for a tag without one.
 
+## Unreleased
+
+- The installer names the program or container that has port 80 or 443, and
+  `--address IP` installs Slipway on one of the server's addresses only.
+
 ## v0.1.0
 
 The first release of Slipway: deploy apps, databases and preview environments

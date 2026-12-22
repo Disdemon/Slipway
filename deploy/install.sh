@@ -29,6 +29,7 @@ BINARIES="" # a folder of binaries, instead of downloading
 UNSIGNED="" # accept a BINARIES folder that has no signature
 SIGNED=""   # set once the release's signature has been checked
 RESTORE=""
+ADDRESS="" # the addresses the edge proxy takes 80 and 443 on; empty is all
 
 # Where releases come from. A mirror may serve them: the signature is checked
 # all the same.
@@ -75,6 +76,9 @@ Install Slipway on this server.
       for the S3 storage the backups are in and the recovery key, and
       restores the newest. Use the old --domain to keep the address.
 
+--address IP[,IP] serves apps and the dashboard on these addresses of this
+server only, for when something else needs ports 80 and 443 on another one.
+
 --binaries DIR installs from a folder instead of downloading. A release's
 files are checked (give --version); a folder you built needs --unsigned.
 
@@ -97,6 +101,7 @@ while [ $# -gt 0 ]; do
 	--email) need_value "$@"; EMAIL="$2"; shift ;;
 	--server) need_value "$@"; SERVER="$2"; shift ;;
 	--token) need_value "$@"; TOKEN="$2"; shift ;;
+	--address) need_value "$@"; ADDRESS="$(printf '%s' "$2" | tr -d ' ')"; shift ;;
 	--version) need_value "$@"; VERSION="$2"; shift ;;
 	--binaries) need_value "$@"; BINARIES="$2"; shift ;;
 	--unsigned) UNSIGNED=1 ;;
@@ -134,6 +139,10 @@ preflight() {
 	case "$DOMAIN" in
 	*[!A-Za-z0-9.-]* | .* | *. ) die "--domain $DOMAIN is not a host name" ;;
 	esac
+	for a in $(printf '%s' "$ADDRESS" | tr , ' '); do
+		ip -o addr show 2>/dev/null | awk '{ sub("/.*", "", $4); print $4 }' | grep -qxF -e "$a" ||
+			die "--address $a is not an address of this server; ip -brief address lists them"
+	done
 	[ -z "$UNSIGNED" ] || [ -n "$BINARIES" ] || die "--unsigned goes with --binaries; a download is always checked"
 	if [ -n "$BINARIES" ]; then
 		if [ -f "$BINARIES/SHA256SUMS.sigstore.json" ]; then
@@ -166,15 +175,47 @@ apt_install() {
 	DEBIAN_FRONTEND=noninteractive apt-get install -y -q "$@" >/dev/null
 }
 
-# ports_free fails if one of the ports is in use by something other than
-# Slipway's own containers.
+# port_taken PORT [ADDRESSES]: what listens on the port where we would, as
+# "program on address"; nothing if it is free. Without ADDRESSES we take it on
+# all of them, so any listener is in the way.
+port_taken() {
+	ss -Hltnp "sport = :$1" 2>/dev/null | while read -r _ _ _ at _ who; do
+		at="${at%:*}"
+		at="${at%%%*}"
+		at="${at#[}"
+		at="${at%]}"
+		case ",$2," in
+		,, | *",$at,"*) ;;
+		*) case "$at" in 0.0.0.0 | :: | "*") ;; *) continue ;; esac ;;
+		esac
+		who="$(printf '%s' "$who" | sed -n 's/^users:(("\([^"]*\)".*/\1/p')"
+		if [ "$who" = docker-proxy ]; then
+			name="$(docker ps --filter "publish=$1" --format '{{.Names}}' 2>/dev/null | head -n 1)"
+			[ -z "$name" ] || who="the container $name"
+		fi
+		case "$at" in 0.0.0.0 | :: | "*") at="every address" ;; esac
+		echo "${who:-another program}, on $at"
+	done | head -n 1
+}
+
+# ports_free fails if ports 80 or 443 are in use where the edge proxy would
+# take them.
 ports_free() {
 	command -v ss >/dev/null 2>&1 || return 0
-	for p in "$@"; do
-		if ss -Hltn "sport = :$p" 2>/dev/null | grep -q .; then
-			die "port $p is in use. Slipway's edge proxy needs 80 and 443, and slipd needs 7443: stop what uses it (ss -ltnp 'sport = :$p' shows what) and run this again"
-		fi
+	for p in 80 443; do
+		taken="$(port_taken "$p" "$ADDRESS")"
+		[ -z "$taken" ] || die "port $p is in use by $taken. Slipway serves your apps on ports 80 and 443. Nothing was changed.
+Stop that program and run this again, use another server, or, if this one has
+an address with both ports free, add: --address THAT_IP"
 	done
+}
+
+# agent_port_free fails if slipd's port for servers is in use.
+agent_port_free() {
+	command -v ss >/dev/null 2>&1 || return 0
+	taken="$(port_taken 7443 "")"
+	[ -z "$taken" ] || die "port 7443 is in use by $taken. Slipway's servers connect to it. Nothing was changed.
+Stop that program and run this again."
 }
 
 # ---- Docker ----
@@ -333,7 +374,11 @@ public_ip() {
 
 pick_domain() {
 	[ -z "$DOMAIN" ] || return 0
-	addr="$(public_ip)"
+	if [ -n "$ADDRESS" ]; then
+		addr="$(printf '%s\n' "$ADDRESS" | tr , '\n' | grep -v : | head -n 1)"
+	else
+		addr="$(public_ip)"
+	fi
 	case "$addr" in
 	"" | 10.* | 192.168.* | 127.* | 169.254.* | 172.1[6-9].* | 172.2[0-9].* | 172.3[01].* | 100.6[4-9].* | 100.[7-9][0-9].* | 100.1[01][0-9].* | 100.12[0-7].*)
 		die "this server's address is ${addr:-unknown}, which is not public, so <ip>.sslip.io cannot reach it. Point a DNS name at this server and pass --domain NAME"
@@ -374,6 +419,16 @@ EOF
 
 # setting reads one value from an env file.
 setting() { sed -n "s/^$2=//p" "$1" | tail -n 1; }
+
+# keep_address saves --address in the agent's settings; without it, they stay
+# as they are.
+keep_address() {
+	[ -n "$ADDRESS" ] || return 0
+	mkdir -p "$ETC"
+	touch "$ETC/slip-agent.env"
+	sed -i '/^SLIP_AGENT_EDGE_ADDRESS=/d' "$ETC/slip-agent.env"
+	printf 'SLIP_AGENT_EDGE_ADDRESS=%s\n' "$ADDRESS" >>"$ETC/slip-agent.env"
+}
 
 # ---- services ----
 
@@ -474,9 +529,12 @@ open_firewall() {
 wait_dashboard() {
 	insecure=""
 	case "$DOMAIN" in *.localhost) insecure="-k" ;; esac
+	at="$(setting "$ETC/slip-agent.env" SLIP_AGENT_EDGE_ADDRESS)"
+	at="${at%%,*}"
+	case "$at" in "") at="127.0.0.1" ;; *:*) at="[$at]" ;; esac
 	i=0
 	# shellcheck disable=SC2086
-	until curl -fsS $insecure -o /dev/null --resolve "$DOMAIN:443:127.0.0.1" "https://$DOMAIN/healthz" 2>/dev/null; do
+	until curl -fsS $insecure -o /dev/null --resolve "$DOMAIN:443:$at" "https://$DOMAIN/healthz" 2>/dev/null; do
 		i=$((i + 1))
 		if [ "$i" -ge 120 ]; then
 			warn "https://$DOMAIN does not answer yet. Check that its DNS points at this server and ports 80 and 443 are open, then see: journalctl -u slip-agent"
@@ -492,7 +550,8 @@ install_control_plane() {
 	upgrade=""
 	[ ! -f "$ETC/slipd.env" ] || upgrade=1
 	if [ -z "$upgrade" ]; then
-		ports_free 80 443 7443
+		ports_free
+		agent_port_free
 	fi
 	install_docker
 	fetch slipd slip-agent slip
@@ -506,6 +565,7 @@ install_control_plane() {
 		[ -n "$(setting "$ETC/slipd.env" SLIPD_MASTER_KEY_FILE)" ] ||
 			printf 'SLIPD_MASTER_KEY_FILE=%s\n' "$ETC/master.key" >>"$ETC/slipd.env"
 	fi
+	keep_address
 	start_postgres
 	write_units
 	if [ -n "$RESTORE" ]; then
@@ -544,10 +604,11 @@ install_control_plane() {
 
 install_node() {
 	if [ ! -f "$AGENT_DATA/node.json" ]; then
-		ports_free 80 443
+		ports_free
 	fi
 	install_docker
 	fetch slip-agent
+	keep_address
 	write_units
 	if [ ! -f "$AGENT_DATA/node.json" ]; then
 		step "Joining $SERVER"
