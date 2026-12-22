@@ -35,6 +35,16 @@ func (f *fakeControlPlane) ChangeSettings(_ context.Context, project, env, name 
 	return controlplane.ServiceView{}, nil
 }
 
+func (f *fakeControlPlane) SetFile(_ context.Context, project, env, name string, c state.FileChange) (controlplane.ServiceView, error) {
+	f.serviceChanges = append(f.serviceChanges, "file "+project+"/"+env+"/"+name+" "+c.Path+" "+c.Content)
+	return controlplane.ServiceView{}, nil
+}
+
+func (f *fakeControlPlane) RemoveFile(_ context.Context, project, env, name, path string) (controlplane.ServiceView, error) {
+	f.serviceChanges = append(f.serviceChanges, "remove file "+project+"/"+env+"/"+name+" "+path)
+	return controlplane.ServiceView{}, nil
+}
+
 func (f *fakeControlPlane) FreeDomain(_ context.Context, project, _, name string) (controlplane.FreeDomain, error) {
 	return controlplane.FreeDomain{Host: name + "-" + project + ".203-0-113-7.sslip.io"}, nil
 }
@@ -54,6 +64,8 @@ func TestServiceChanges(t *testing.T) {
 		{http.MethodPatch, base + "/settings", `{"command":"npm start","volumes":[]}`, http.StatusOK},
 		{http.MethodPatch, base + "/settings", `{"command":"a && b"}`, http.StatusOK},
 		{http.MethodPatch, base + "/settings", `{"image":"x"}`, http.StatusBadRequest},
+		{http.MethodPut, base + "/files", `{"path":"/etc/app.conf","content":"a","secret":true}`, http.StatusOK},
+		{http.MethodDelete, base + "/files?path=/etc/app.conf", "", http.StatusOK},
 		{http.MethodGet, base + "/free-domain", "", http.StatusOK},
 	} {
 		rec := serve(t, f, c.method, c.url, c.body)
@@ -66,7 +78,8 @@ func TestServiceChanges(t *testing.T) {
 	}
 	want := "domain shop/staging/web a.example.com|domain shop//web a.example.com|remove shop//web a.example.com|image shop//web app:2|" +
 		`settings shop//web {"Command":["npm","start"],"Health":null,"MemoryBytes":null,"CPUMillis":null,"Volumes":[],"Ports":null}|` +
-		`settings shop//web {"Command":["/bin/sh","-c","a \u0026\u0026 b"],"Health":null,"MemoryBytes":null,"CPUMillis":null,"Volumes":null,"Ports":null}`
+		`settings shop//web {"Command":["/bin/sh","-c","a \u0026\u0026 b"],"Health":null,"MemoryBytes":null,"CPUMillis":null,"Volumes":null,"Ports":null}|` +
+		"file shop//web /etc/app.conf a|remove file shop//web /etc/app.conf"
 	if got := strings.Join(f.serviceChanges, "|"); got != want {
 		t.Errorf("got  %s\nwant %s", got, want)
 	}

@@ -32,7 +32,7 @@ func TestReplicaFlow(t *testing.T) {
 	}
 	subs := map[string]*subscription{}
 	for _, id := range []string{"n1", "n2", "n3"} {
-		subs[id] = cp.hub.subscribe(id, now, true, true, true)
+		subs[id] = cp.hub.subscribe(id, now, true, true, true, true)
 	}
 	if _, err := cp.CreateProject(ctx, "shop"); err != nil {
 		t.Fatal(err)

@@ -90,6 +90,20 @@ A service's `domain_rules` give a domain [redirects, password users and response
 
 An unknown key is an error with its line number, so a typo cannot silently change production. Secrets are named, never valued. A named secret that is not set is a warning that prints the command to set it.
 
+Text files the app needs, such as a web server's configuration, go under `files`: the path of each in the app, and the variable or secret that holds its content.
+
+```toml
+[services.proxy]
+image = "nginx:1.27"
+files = { "/etc/nginx/nginx.conf" = "NGINX_CONF" }
+
+[services.proxy.env]
+NGINX_CONF = """
+events {}
+http { server { listen 80; } }
+"""
+```
+
 ```sh
 slip validate                # check ./slipway.toml without applying it
 slip up                      # apply it; folders it builds are uploaded

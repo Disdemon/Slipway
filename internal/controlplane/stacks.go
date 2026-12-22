@@ -301,6 +301,11 @@ func (cp *ControlPlane) missingSecrets(ctx context.Context, st state.Stack, plan
 	return out
 }
 
+func hasKey(m map[string]string, k string) bool {
+	_, ok := m[k]
+	return ok
+}
+
 func planRank(p compose.Plan) int {
 	switch {
 	case p.Database != nil:
@@ -313,8 +318,8 @@ func planRank(p compose.Plan) int {
 
 // applyPlan makes or changes one of a stack's services. What the file does
 // not say stays as it was: the node it is pinned to, its domains, its
-// health check and its pre-deploy command when the file has none, and its
-// secrets.
+// health check, its pre-deploy command and its config files when the file
+// has none, and its secrets.
 func (cp *ControlPlane) applyPlan(ctx context.Context, st state.Stack, p compose.Plan, existing map[string]state.Service) error {
 	opts := state.ServiceOptions{Git: p.Git, Database: p.Database, InitialSecrets: p.Secrets, StackID: st.ID, Domains: p.Domains,
 		PinnedNode: p.Node, Upload: p.Upload, BuildVars: p.BuildVars}
@@ -337,6 +342,18 @@ func (cp *ControlPlane) applyPlan(ctx context.Context, st state.Stack, p compose
 		}
 		if spec.PreDeploy == nil {
 			spec.PreDeploy = ex.Spec.PreDeploy
+		}
+		if spec.Files == nil && spec.Name == ex.Name && len(ex.Spec.Files) > 0 {
+			spec.Files = ex.Spec.Files
+			spec.Env = maps.Clone(spec.Env)
+			if spec.Env == nil {
+				spec.Env = map[string]string{}
+			}
+			for _, f := range ex.Spec.Files {
+				if v, ok := ex.Spec.Env[f.Variable]; ok && !hasKey(spec.Env, f.Variable) {
+					spec.Env[f.Variable] = v
+				}
+			}
 		}
 		// Fewer replicas first: the new spec may only allow one.
 		if p.Replicas > 0 && p.Replicas < ex.Replicas {

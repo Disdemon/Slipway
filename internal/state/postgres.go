@@ -822,6 +822,9 @@ func (s *PostgresStore) putServiceTx(ctx context.Context, tx pgx.Tx, project, en
 	if spec.PreDeploy != nil && settings.database != nil {
 		return svc, change, kindError(ErrInvalid, errors.New("a database Slipway runs takes no pre-deploy command; set it on the service that uses it"))
 	}
+	if len(spec.Files) > 0 && settings.database != nil {
+		return svc, change, kindError(ErrInvalid, errors.New("a database Slipway runs takes no config files"))
+	}
 	if svc.Replicas > 1 {
 		probe := svc
 		probe.Spec, probe.Database = spec, settings.database

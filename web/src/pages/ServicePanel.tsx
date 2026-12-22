@@ -7,7 +7,7 @@ import { DatabaseTab, VolumeBackupsTab } from './Database'
 import { DiagnosisTab, LogsTab, type DiagnoseStart } from './Diagnosis'
 import { DomainsTab } from './Domains'
 import { ServiceMetricsTab } from './Metrics'
-import { CommandEditor, commandText, HealthEditor, healthText, LimitsEditor, PortsEditor, StorageEditor } from './ServiceEditors'
+import { CommandEditor, commandText, FilesEditor, HealthEditor, healthText, LimitsEditor, PortsEditor, StorageEditor, variablesOf } from './ServiceEditors'
 import { useResource } from '../live'
 import { useCan } from '../me'
 import { navigate, projectPath, servicePath, type PanelTab } from '../router'
@@ -132,7 +132,7 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
           ...(!s.database ? [{ id: 'cron' as const, label: 'Cron' }] : []),
           { id: 'metrics', label: 'Metrics' },
           { id: 'diagnosis', label: 'Diagnosis' },
-          { id: 'variables', label: <>Variables <span className="ml-1 text-xs text-zinc-500">{Object.keys(s.spec.env ?? {}).length + (s.secret_keys?.length ?? 0)}</span></> },
+          { id: 'variables', label: <>Variables <span className="ml-1 text-xs text-zinc-500">{Object.keys(variablesOf(s).env).length + variablesOf(s).secrets.length}</span></> },
           ...(!s.database ? [{ id: 'domains' as const, label: 'Domains' }] : []),
           ...(s.database ? [{ id: 'database' as const, label: 'Database' }] : []),
           ...(!s.database && s.spec.volumes?.length ? [{ id: 'backups' as const, label: 'Backups' }] : []),
@@ -453,17 +453,19 @@ const scopeOf = (s: Service, key: string): BuildScope => s.build_vars?.[key] ?? 
 
 function initialRows(s: Service): VarRow[] {
   let id = 0
-  const plain = Object.entries(s.spec.env ?? {}).sort(([a], [b]) => a.localeCompare(b))
+  const vars = variablesOf(s)
+  const plain = Object.entries(vars.env).sort(([a], [b]) => a.localeCompare(b))
     .map(([key, value]) => ({ id: id++, key, value, secret: false, stored: false, replace: false, removed: false, orig: true, scope: scopeOf(s, key) }))
-  const secrets = (s.secret_keys ?? []).map((key) => ({ id: id++, key, value: '', secret: true, stored: true, replace: false, removed: false, orig: true, scope: scopeOf(s, key) }))
+  const secrets = vars.secrets.map((key) => ({ id: id++, key, value: '', secret: true, stored: true, replace: false, removed: false, orig: true, scope: scopeOf(s, key) }))
   return [...plain, ...secrets]
 }
 
 // ReadOnlyVariables shows a Viewer the variables, and only the names of
 // secrets.
 function ReadOnlyVariables({ s }: { s: Service }) {
-  const env = Object.entries(s.spec.env ?? {}).sort(([a], [b]) => a.localeCompare(b))
-  const secrets = [...(s.secret_keys ?? [])].sort()
+  const vars = variablesOf(s)
+  const env = Object.entries(vars.env).sort(([a], [b]) => a.localeCompare(b))
+  const secrets = [...vars.secrets].sort()
   return (
     <div className="space-y-3 p-6">
       <p className="text-sm text-zinc-500">Viewers can read variables but not change them. Secret values stay hidden.</p>
@@ -507,6 +509,7 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
   const { change, count, problem, rebuilds } = useMemo(() => {
     const env: Record<string, string> = {}
     const secrets: Record<string, string | null> = {}
+    const files = (s.spec.files ?? []).map((f) => f.variable)
     let problem = ''
     const live = rows.filter((r) => !r.removed && r.key.trim())
     const keys = live.map((r) => r.key.trim())
@@ -516,6 +519,7 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
       const k = r.key.trim()
       if (!k) continue
       if (!problem && /[=\s]/.test(k)) problem = `${k}: a name cannot contain = or spaces.`
+      if (!problem && files.includes(k)) problem = `${k} holds the content of a config file. Change it in Settings.`
       if (!problem && k.startsWith('SLIPWAY_')) problem = `${k}: names starting with SLIPWAY_ are Slipway's.`
       if (r.secret) {
         if (r.stored && r.removed) secrets[k] = null
@@ -525,7 +529,7 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
         }
       } else if (!r.removed) env[k] = r.value
     }
-    const before = s.spec.env ?? {}
+    const before = variablesOf(s).env
     const envChanged = Object.keys(env).length !== Object.keys(before).length || Object.entries(env).some(([k, v]) => before[k] !== v)
     const build: Record<string, BuildScope> = {}
     for (const r of live) {
@@ -541,7 +545,9 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
       ...Object.keys(build),
     ])
     const change: EnvChange = {}
-    if (envChanged) change.env = env
+    // Saving replaces them all, so the contents of files go along.
+    const contents = Object.fromEntries(Object.entries(s.spec.env ?? {}).filter(([k]) => files.includes(k)))
+    if (envChanged) change.env = { ...contents, ...env }
     if (Object.keys(secrets).length) change.secrets = secrets
     if (Object.keys(build).length) change.build = build
     const rebuilds = !!s.git && [...changed].some((k) => scopeOf(s, k) !== 'runtime' || (build[k] ?? 'runtime') !== 'runtime')
@@ -1131,6 +1137,11 @@ function ServiceSettings({ s, nodeName, nodes, canScale, onScaled, onDelete }: {
       <Section title="Storage" hint="folders that survive deploys and restarts">
         <StorageEditor s={s} canEdit={canEdit} onSaved={onScaled} />
       </Section>
+      {!s.database && (canEdit || !!s.spec.files?.length) && (
+        <Section title="Config files" hint="written into the app before it starts">
+          <FilesEditor s={s} canEdit={canEdit} onSaved={onScaled} />
+        </Section>
+      )}
       <Section title="Deploy">
         <dl className="overflow-hidden rounded-xl border border-line">
           {!canEdit && row('Health check', healthText(s))}

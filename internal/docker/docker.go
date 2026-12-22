@@ -172,6 +172,8 @@ type ContainerConfig struct {
 	Labels       map[string]string   `json:"Labels,omitempty"`
 	ExposedPorts map[string]struct{} `json:"ExposedPorts,omitempty"`
 	HostConfig   HostConfig          `json:"HostConfig"`
+	// Files are written into the container once Docker has made it.
+	Files []File `json:"-"`
 	// NetworkingConfig attaches the container to networks at creation.
 	NetworkingConfig *NetworkingConfig `json:"NetworkingConfig,omitempty"`
 }
@@ -241,13 +243,28 @@ type RestartPolicy struct {
 	Name string `json:"Name"`
 }
 
-// CreateContainer creates a container and returns its ID.
+// File is a file to write into a new container.
+type File struct {
+	Path    string
+	Content string
+}
+
+// CreateContainer creates a container, with its files in it, and returns its
+// ID.
 func (c *Client) CreateContainer(ctx context.Context, name string, cfg ContainerConfig) (string, error) {
 	var out struct {
 		ID string `json:"Id"`
 	}
 	if err := c.do(ctx, http.MethodPost, "/containers/create", url.Values{"name": {name}}, cfg, &out); err != nil {
 		return "", fmt.Errorf("create container %s: %w", name, err)
+	}
+	for _, f := range cfg.Files {
+		if err := c.writeFile(ctx, out.ID, f); err != nil {
+			// The caller has no ID to clean up with.
+			rm, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+			defer cancel()
+			return "", errors.Join(fmt.Errorf("write %s into the container: %w", f.Path, err), c.RemoveContainer(rm, out.ID))
+		}
 	}
 	return out.ID, nil
 }

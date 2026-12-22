@@ -70,6 +70,8 @@ var auditActions = map[string]string{
 	"DELETE /api/v1/projects/{project}/services/{name}/domains/{host}":         "service.domain.remove",
 	"PUT /api/v1/projects/{project}/services/{name}/image":                     "service.image",
 	"PATCH /api/v1/projects/{project}/services/{name}/settings":                "service.settings",
+	"PUT /api/v1/projects/{project}/services/{name}/files":                     "service.file.set",
+	"DELETE /api/v1/projects/{project}/services/{name}/files":                  "service.file.remove",
 	"PUT /api/v1/projects/{project}/services/{name}/pre-deploy":                "service.pre_deploy",
 	"PUT /api/v1/projects/{project}/services/{name}/replicas":                  "service.scale",
 	"PUT /api/v1/projects/{project}/services/{name}/watch":                     "service.watch",

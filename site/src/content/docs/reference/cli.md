@@ -208,6 +208,8 @@ Flags:
     	set an environment variable, KEY=VALUE; a value can refer to another service's variable as ${{service.KEY}} (repeatable)
   -environment string
     	environment of the project the service is in (default production)
+  -file value
+    	write a text file of this computer into the container before it starts, LOCAL:/path (repeatable)
   -git string
     	build from this repository's https URL instead of running an image
   -git-token-stdin

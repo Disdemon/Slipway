@@ -101,6 +101,9 @@ export type Spec = {
   health?: { path?: string; port?: number; timeout_seconds?: number }
   // pre_deploy runs once per deploy before the new version gets traffic.
   pre_deploy?: PreDeploy
+  // files are written into the container; variable names what holds the
+  // content, a variable or a secret.
+  files?: { path: string; variable: string }[]
 }
 
 export type PreDeploy = { command: string; timeout_seconds?: number }
@@ -1105,6 +1108,10 @@ export const api = {
   // Fields left out stay as they are; an empty one takes the setting away.
   changeSettings: (project: string, env: string, name: string, change: SettingsChange) =>
     call<Service>('PATCH', svc(project, env, name, '/settings'), change),
+  setFile: (project: string, env: string, name: string, file: { path: string; content: string; secret: boolean }) =>
+    call<Service>('PUT', svc(project, env, name, '/files'), file),
+  removeFile: (project: string, env: string, name: string, path: string) =>
+    call<Service>('DELETE', withQuery(svc(project, env, name, '/files'), new URLSearchParams({ path }))),
   createJoinToken: () => call<JoinToken>('POST', '/api/v1/join-tokens', {}),
   // An empty command removes it.
   setPreDeploy: (project: string, env: string, name: string, p: PreDeploy) =>

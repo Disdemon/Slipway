@@ -22,6 +22,14 @@ In the dashboard, the service's **Settings** tab changes the same things one at 
 
 **Keep your data.** A deploy replaces the app's container, and files inside it go with it. Name the folders to keep under **Storage**, or as **Folder to keep** when you create the app. The image's documentation says which they are. Files a running app already wrote to a folder are not copied when you start keeping it, so set this before you put data in. An app with several replicas cannot keep folders.
 
+**Config files.** Some images read a file rather than variables. Add it under **Config files** in **Settings**, or from the command line:
+
+```sh
+slip run --name proxy --image nginx:1.27 --file ./nginx.conf:/etc/nginx/nginx.conf
+```
+
+Slipway writes the file into the app before it starts, and saving new content deploys the app again. Tick **It holds a password or key** to keep the content secret. The content can use another service's variables, such as `${{db.DATABASE_URL}}`. Text files only, 512 KiB in all. Servers need the agent of this version: [upgrade them](/operations/upgrades/) first.
+
 ## From git
 
 ```sh

@@ -43,6 +43,12 @@ type composeFile struct {
 	Services map[string]*composeService   `yaml:"services"`
 	Volumes  map[string]map[string]string `yaml:"volumes,omitempty"`
 	Secrets  map[string]composeSecret     `yaml:"secrets,omitempty"`
+	Configs  map[string]composeConfig     `yaml:"configs,omitempty"`
+}
+
+// composeConfig is a file whose content is in the Compose file.
+type composeConfig struct {
+	Content string `yaml:"content"`
 }
 
 // composeSecret is a secret Compose takes from a variable.
@@ -58,6 +64,7 @@ type composeService struct {
 	Environment map[string]string          `yaml:"environment,omitempty"`
 	Ports       []string                   `yaml:"ports,omitempty"`
 	Volumes     []string                   `yaml:"volumes,omitempty"`
+	Configs     []composeSecretRef         `yaml:"configs,omitempty"`
 	MemLimit    int64                      `yaml:"mem_limit,omitempty"`
 	CPUs        float64                    `yaml:"cpus,omitempty"`
 	Networks    map[string]*composeNetwork `yaml:"networks,omitempty"`
@@ -101,6 +108,7 @@ func Eject(in Input) (Output, error) {
 			cf.Volumes[volumeName(name, v.Name)] = map[string]string{}
 		}
 	}
+	cf.Configs = e.configs
 	files := map[string]string{}
 	if caddyfile := e.caddyfile(names); caddyfile != "" {
 		edge := "caddy"
@@ -162,7 +170,9 @@ type ejector struct {
 	passwords []string
 	// secretEnv are the build secrets, by the variable each comes from.
 	secretEnv map[string]string
-	notes     []string
+	// configs are the services' config files.
+	configs map[string]composeConfig
+	notes   []string
 }
 
 func (e *ejector) note(format string, args ...any) {
@@ -231,6 +241,18 @@ func (e *ejector) service(s state.Service) (*composeService, string) {
 			m += ":ro"
 		}
 		out.Volumes = append(out.Volumes, m)
+	}
+	for i, f := range s.Spec.Files {
+		if e.configs == nil {
+			e.configs = map[string]composeConfig{}
+		}
+		name := fmt.Sprintf("%s-file-%d", s.Name, i+1)
+		e.configs[name] = composeConfig{Content: out.Environment[f.Variable]}
+		out.Configs = append(out.Configs, composeSecretRef{Source: name, Target: f.Path})
+		e.note("%s: its file %s needs Docker Compose 2.23.1 or newer", s.Name, f.Path)
+	}
+	for _, f := range s.Spec.Files {
+		delete(out.Environment, f.Variable)
 	}
 	// The names Slipway gave it still reach it.
 	out.Networks = map[string]*composeNetwork{"default": {Aliases: []string{s.PrivateHost(), s.WorkloadName()}}}

@@ -86,23 +86,30 @@ func (cp *ControlPlane) releasePreDeploys(ctx context.Context, now time.Time) {
 	}
 }
 
-// refuseOldAgents fails the pending deploys that wait for a pre-deploy command
-// of a service with a replica on a server whose agent runs none: that agent
-// would roll the new version out without it. It reports whether it failed any.
+// refuseOldAgents fails the pending deploys that need something the agent of
+// one of their servers cannot do, and would silently leave out: a pre-deploy
+// command, or config files. It reports whether it failed any.
 func (cp *ControlPlane) refuseOldAgents(ctx context.Context, services []state.Service) (refused bool) {
 	for _, svc := range services {
-		if !svc.NeedsPreDeploy() || svc.Deploy.Status != state.DeployPending || svc.Deploy.PreDeploy != "" {
+		if svc.Deploy.Status != state.DeployPending {
 			continue
 		}
-		placements := svc.Placements()
-		old := slices.IndexFunc(placements, func(p state.ReplicaNode) bool {
-			return p.NodeID != "" && cp.hub.lacksPreDeploy(p.NodeID)
-		})
-		if old < 0 {
+		waits := svc.NeedsPreDeploy() && svc.Deploy.PreDeploy == ""
+		var node, what string
+		for _, p := range svc.Placements() {
+			switch {
+			case p.NodeID == "":
+			case waits && cp.hub.lacksPreDeploy(p.NodeID):
+				node, what = p.NodeID, "pre-deploy commands"
+			case hasFiles(svc) && cp.hub.lacksFiles(p.NodeID):
+				node, what = p.NodeID, "config files"
+			}
+		}
+		if node == "" {
 			continue
 		}
-		msg := "server " + cp.serverName(ctx, placements[old].NodeID) +
-			" runs an agent too old for pre-deploy commands; upgrade it, then deploy again"
+		msg := "server " + cp.serverName(ctx, node) +
+			" runs an agent too old for " + what + "; upgrade it, then deploy again"
 		if cp.finishDeploy(ctx, svc, state.DeployFailed, msg) {
 			refused = true
 			cp.notifyReplicaNodes(ctx, svc)
@@ -110,6 +117,8 @@ func (cp *ControlPlane) refuseOldAgents(ctx context.Context, services []state.Se
 	}
 	return refused
 }
+
+func hasFiles(svc state.Service) bool { return len(svc.Spec.Files) > 0 }
 
 func (cp *ControlPlane) serverName(ctx context.Context, nodeID string) string {
 	nodes, err := cp.store.ListNodes(ctx)
@@ -130,9 +139,14 @@ func (cp *ControlPlane) placedState(ctx context.Context, node state.Node, servic
 	builds []state.BuildJob, backups []state.BackupJob) (*agentv1.DesiredState, []state.Service) {
 	var held []string
 	if cp.hub.lacksPreDeploy(node.ID) {
-		services, held = cp.holdBack(ctx, services)
+		services, held = cp.holdBack(ctx, services, state.Service.NeedsPreDeploy)
 	} else {
 		cp.pinPreDeploys(ctx, node.ID, services)
+	}
+	if cp.hub.lacksFiles(node.ID) {
+		var more []string
+		services, more = cp.holdBack(ctx, services, hasFiles)
+		held = append(held, more...)
 	}
 	doc := desiredState(node, services, builds, backups, cp.acmeEmail)
 	cp.replicaState(doc, services)
@@ -147,20 +161,20 @@ func (cp *ControlPlane) placedState(ctx context.Context, node state.Node, servic
 	return doc, services
 }
 
-// holdBack is what an agent that runs no pre-deploy command is given of the
-// services still waiting for one, which refuseOldAgents left: their deploy
+// holdBack is what an agent is given of the services that need something it
+// cannot do, which refuseOldAgents left: their deploy
 // failed with nothing to roll back to. Where a deploy once succeeded, what
 // runs is held as it is; otherwise there is no version to keep, and the
 // service is left out.
-func (cp *ControlPlane) holdBack(ctx context.Context, services []state.Service) (kept []state.Service, held []string) {
+func (cp *ControlPlane) holdBack(ctx context.Context, services []state.Service, needs func(state.Service) bool) (kept []state.Service, held []string) {
 	for _, svc := range services {
-		if !svc.NeedsPreDeploy() {
+		if !needs(svc) {
 			kept = append(kept, svc)
 			continue
 		}
 		deploys, err := cp.store.ListDeploys(ctx, svc.Project, svc.Environment, svc.Name, maxDeploysListed)
 		if err != nil {
-			cp.log.Warn("pre-deploy: list deploys", "service", svc.Label(), "err", err)
+			cp.log.Warn("agent too old: list deploys", "service", svc.Label(), "err", err)
 		}
 		if err == nil && !slices.ContainsFunc(deploys, func(d state.Deploy) bool { return d.Status == state.DeploySucceeded }) {
 			continue

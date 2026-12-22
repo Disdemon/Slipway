@@ -177,3 +177,15 @@ func (cp *ControlPlane) ChangeSettings(ctx context.Context, project, env, name s
 	svc, change, err := cp.store.ChangeSettings(ctx, project, env, name, ch, cp.now())
 	return cp.serviceChanged(svc, change, err, "service settings changed")
 }
+
+// SetFile adds a config file to a service, or replaces its content.
+func (cp *ControlPlane) SetFile(ctx context.Context, project, env, name string, f state.FileChange) (ServiceView, error) {
+	svc, change, err := cp.store.SetFile(ctx, project, env, name, f, cp.now())
+	return cp.serviceChanged(svc, change, err, "config file set", "path", f.Path)
+}
+
+// RemoveFile takes a config file off a service.
+func (cp *ControlPlane) RemoveFile(ctx context.Context, project, env, name, path string) (ServiceView, error) {
+	svc, change, err := cp.store.RemoveFile(ctx, project, env, name, path, cp.now())
+	return cp.serviceChanged(svc, change, err, "config file removed", "path", path)
+}

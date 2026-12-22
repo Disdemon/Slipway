@@ -12,6 +12,8 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"path"
+	"slices"
 	"strings"
 	"time"
 )
@@ -231,10 +233,75 @@ func (c *Client) CopyFile(ctx context.Context, containerID, dir, name string, si
 		}
 		pw.CloseWithError(err)
 	}()
-	u := c.base + "/containers/" + url.PathEscape(containerID) + "/archive?" + url.Values{"path": {dir}}.Encode()
-	req, err := http.NewRequestWithContext(ctx, http.MethodPut, u, pr)
+	return c.putArchive(ctx, containerID, url.Values{"path": {dir}}, pr)
+}
+
+// writeFile writes a file into a container that has not started, readable by
+// everyone, and makes the directories it is in that do not exist.
+func (c *Client) writeFile(ctx context.Context, containerID string, f File) error {
+	// The archive names only directories that are missing: an entry for one
+	// that exists would change its owner and mode.
+	dir := path.Dir(f.Path)
+	var missing []string
+	for dir != "/" {
+		ok, err := c.pathExists(ctx, containerID, dir)
+		if err != nil {
+			return err
+		}
+		if ok {
+			break
+		}
+		missing = append(missing, dir)
+		dir = path.Dir(dir)
+	}
+	under := func(p string) string { return strings.TrimPrefix(strings.TrimPrefix(p, dir), "/") }
+	var buf bytes.Buffer
+	tw := tar.NewWriter(&buf)
+	now := time.Now()
+	for _, d := range slices.Backward(missing) {
+		if err := tw.WriteHeader(&tar.Header{Name: under(d) + "/", Mode: 0o755, ModTime: now, Typeflag: tar.TypeDir}); err != nil {
+			return err
+		}
+	}
+	if err := tw.WriteHeader(&tar.Header{Name: under(f.Path), Mode: 0o644, Size: int64(len(f.Content)), ModTime: now, Typeflag: tar.TypeReg}); err != nil {
+		return err
+	}
+	if _, err := io.WriteString(tw, f.Content); err != nil {
+		return err
+	}
+	if err := tw.Close(); err != nil {
+		return err
+	}
+	return c.putArchive(ctx, containerID, url.Values{"path": {dir}, "noOverwriteDirNonDir": {"true"}}, io.NopCloser(&buf))
+}
+
+// pathExists reports whether a path exists in a container's file system.
+func (c *Client) pathExists(ctx context.Context, containerID, p string) (bool, error) {
+	u := c.base + "/containers/" + url.PathEscape(containerID) + "/archive?" + url.Values{"path": {p}}.Encode()
+	req, err := http.NewRequestWithContext(ctx, http.MethodHead, u, nil)
 	if err != nil {
-		pr.Close()
+		return false, err
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return false, fmt.Errorf("docker: %w", err)
+	}
+	defer resp.Body.Close()
+	switch {
+	case resp.StatusCode == http.StatusNotFound:
+		return false, nil
+	case resp.StatusCode >= 300:
+		return false, fmt.Errorf("docker: look for %s: %s", p, resp.Status)
+	}
+	return true, nil
+}
+
+// putArchive extracts a tar archive into a container's file system.
+func (c *Client) putArchive(ctx context.Context, containerID string, query url.Values, body io.ReadCloser) error {
+	u := c.base + "/containers/" + url.PathEscape(containerID) + "/archive?" + query.Encode()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, u, body)
+	if err != nil {
+		body.Close()
 		return err
 	}
 	req.Header.Set("Content-Type", "application/x-tar")
