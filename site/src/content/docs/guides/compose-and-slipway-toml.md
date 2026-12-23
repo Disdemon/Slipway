@@ -30,9 +30,11 @@ Domains come from the `slipway.domains` and `slipway.port` labels, or from Traef
 
 A `postgres`, `mysql`, `mariadb`, `mongo` or `redis` service with a password becomes a database that Slipway runs and backs up. Its passwords become its secrets.
 
-Whatever Slipway cannot run is left out with a warning on the stack. Examples are bind mounts, `healthcheck`, `networks`, `configs` and build secrets read from files. Names Slipway does not allow, such as `worker_jobs`, are changed (`worker-jobs`) with a warning. Only a file that does not parse, or has no service Slipway can run, is refused.
+Whatever Slipway cannot run is left out with a warning on the stack. Examples are mounted folders of the server, `healthcheck`, `networks` and build secrets read from files. Names Slipway does not allow, such as `worker_jobs`, are changed (`worker-jobs`) with a warning. Only a file that does not parse, or has no service Slipway can run, is refused.
 
 `build.args` become [build variables](/guides/environments-and-variables/#build-variables-and-build-secrets): build only, unless the service's `environment` has the name too. A `build.secrets` entry whose top-level secret is read from `environment` becomes a build-only secret of the same name, which you set with `slip env set --secret` after the first apply. The build mounts it as before.
+
+A text file mounted from beside the Compose file, such as `./nginx.conf:/etc/nginx/nginx.conf`, becomes one of the service's [config files](/guides/deploying/), as do `configs`. The Compose file has to come from a git repository for that: a pasted one has no files beside it, so add them under **Config files** in the service's **Settings**.
 
 ### The file wins, but never deletes
 

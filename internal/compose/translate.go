@@ -1,7 +1,9 @@
 package compose
 
 import (
+	"bytes"
 	"cmp"
+	"errors"
 	"fmt"
 	"maps"
 	"path"
@@ -9,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/Disdemon/Slipway/internal/state"
 	"github.com/Disdemon/Slipway/internal/workload"
@@ -21,8 +24,9 @@ type Source struct {
 	Repository, Branch string
 	// Dir is the directory of the file in the repository; "" is the root.
 	Dir string
-	// ReadFile reads a file next to the Compose file, for env_file; nil
-	// when there are no files to read, as for a pasted file.
+	// ReadFile reads a file next to the Compose file, for env_file, configs
+	// and bind mounts; nil when there are no files to read, as for a pasted
+	// file.
 	ReadFile func(name string) ([]byte, error)
 }
 
@@ -163,8 +167,17 @@ func Translate(f *File, src Source) ([]Plan, []string) {
 
 		for _, m := range s.Volumes {
 			switch {
+			case m.Kind == "bind" && src.ReadFile == nil:
+				warn(s.Name, "volume %s:%s is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files", m.Source, m.Target)
 			case m.Kind == "bind":
-				warn(s.Name, "volume %s:%s is a bind mount, which is not supported: use a named volume", m.Source, m.Target)
+				content, err := readBeside(src, m.Source)
+				if err == nil {
+					err = addFile(&p.Spec, m.Target, content)
+				}
+				if err != nil {
+					warn(s.Name, "volume %s:%s is a bind mount that was left out: it %v. Single text files of the repository are copied; for a folder, use a named volume",
+						m.Source, m.Target, err)
+				}
 			case m.Kind == "tmpfs":
 				warn(s.Name, "tmpfs %s is not supported", m.Target)
 			case m.Kind != "volume":
@@ -178,6 +191,11 @@ func Translate(f *File, src Source) ([]Plan, []string) {
 				vol := ServiceName(m.Source)
 				p.Spec.Volumes = append(p.Spec.Volumes, workload.Volume{Name: vol, Path: m.Target, ReadOnly: m.ReadOnly})
 				users[vol] = append(users[vol], name)
+			}
+		}
+		for _, c := range s.Configs {
+			if err := addConfig(f, src, &p.Spec, c); err != nil {
+				warn(s.Name, "config %s was left out: it %v", c.Source, err)
 			}
 		}
 		switch {
@@ -209,22 +227,85 @@ func readEnvFile(src Source, ef EnvFile) (map[string]string, error) {
 	if src.ReadFile == nil {
 		return nil, fmt.Errorf("is not read: a pasted file has no files beside it, so set its variables in Slipway")
 	}
-	p := path.Clean(path.Join(src.Dir, ef.Path))
-	if p == ".." || strings.HasPrefix(p, "../") || path.IsAbs(ef.Path) {
-		return nil, fmt.Errorf("is outside the repository")
-	}
-	content, err := src.ReadFile(p)
+	content, err := readBeside(src, ef.Path)
 	if err != nil {
-		if !ef.Required {
+		if !ef.Required && !errors.Is(err, errOutside) {
 			return nil, nil
 		}
-		return nil, fmt.Errorf("could not be read: %v", err)
+		return nil, err
 	}
 	vars, err := ParseEnvFile(content)
 	if err != nil {
 		return nil, fmt.Errorf("is not a variables file: %v", err)
 	}
 	return vars, nil
+}
+
+var errOutside = errors.New("is outside the repository")
+
+// readBeside reads a file by its path from the Compose file.
+func readBeside(src Source, name string) ([]byte, error) {
+	p := path.Clean(path.Join(src.Dir, name))
+	if p == ".." || strings.HasPrefix(p, "../") || path.IsAbs(name) || strings.HasPrefix(name, "~") {
+		return nil, errOutside
+	}
+	content, err := src.ReadFile(p)
+	if err != nil {
+		return nil, fmt.Errorf("could not be read: %w", err)
+	}
+	return content, nil
+}
+
+func addConfig(f *File, src Source, spec *workload.Spec, ref ConfigRef) error {
+	c, ok := f.Configs[ref.Source]
+	switch {
+	case !ok:
+		return errors.New("is not among the file's configs")
+	case c.Content != nil:
+		return addFile(spec, ref.Target, []byte(*c.Content))
+	case c.File == "":
+		return errors.New("has neither a file nor content")
+	case src.ReadFile == nil:
+		return errors.New("is a file, and a pasted file has none beside it: add it to the service's config files")
+	}
+	content, err := readBeside(src, c.File)
+	if err != nil {
+		return err
+	}
+	return addFile(spec, ref.Target, content)
+}
+
+// addFile makes a file of a service. Its content is a variable; see
+// docs/adr/0056-config-files.md.
+func addFile(spec *workload.Spec, target string, content []byte) error {
+	if !utf8.Valid(content) || bytes.IndexByte(content, 0) >= 0 {
+		return errors.New("is not a text file")
+	}
+	total := len(content)
+	for _, f := range spec.Files {
+		total += len(spec.Env[f.Variable])
+	}
+	if total > workload.MaxFileBytes {
+		return fmt.Errorf("brings the service's files over %d KiB", workload.MaxFileBytes>>10)
+	}
+	target = path.Clean(target)
+	if slices.ContainsFunc(spec.Files, func(f workload.File) bool { return f.Path == target }) {
+		return fmt.Errorf("is a second file at %s", target)
+	}
+	if spec.Env == nil {
+		spec.Env = map[string]string{}
+	}
+	name := workload.FileVariable(target)
+	variable := name
+	for i := 2; ; i++ {
+		if _, taken := spec.Env[variable]; !taken {
+			break
+		}
+		variable = fmt.Sprintf("%s_%d", name, i)
+	}
+	spec.Env[variable] = string(content)
+	spec.Files = append(spec.Files, workload.File{Path: target, Variable: variable})
+	return nil
 }
 
 func mountNames(ms []Mount) string {

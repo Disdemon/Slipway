@@ -2,11 +2,13 @@ package gitsource
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 )
 
@@ -24,13 +26,46 @@ var rawGitHub = "https://raw.githubusercontent.com"
 // bitbucketAPI is Bitbucket Cloud's API; tests replace it.
 var bitbucketAPI = "https://api.bitbucket.org/2.0"
 
-// ReadFile reads one file of a repository at a commit: for github.com,
+// ReadFile reads one file of a repository at a commit. A directory is
+// ErrNoFile.
+func ReadFile(ctx context.Context, hc *http.Client, api, repo, commit, name, token string) ([]byte, error) {
+	content, err := readFile(ctx, hc, api, repo, commit, name, token)
+	if err == nil && isListing(content, strings.Trim(name, "/")) {
+		return nil, ErrNoFile
+	}
+	return content, err
+}
+
+// isListing reports whether content is what the APIs of GitHub and Bitbucket
+// answer for a directory, a listing in JSON, rather than a file's content.
+func isListing(content []byte, dir string) bool {
+	type entry struct {
+		Type string `json:"type"`
+		Path string `json:"path"`
+	}
+	var entries []entry
+	kinds := []string{"file", "dir", "symlink", "submodule"}
+	if json.Unmarshal(content, &entries) != nil {
+		var page struct {
+			Values []entry `json:"values"`
+		}
+		if json.Unmarshal(content, &page) != nil {
+			return false
+		}
+		entries, kinds = page.Values, []string{"commit_file", "commit_directory"}
+	}
+	return len(entries) > 0 && !slices.ContainsFunc(entries, func(e entry) bool {
+		return !slices.Contains(kinds, e.Type) || !strings.HasPrefix(e.Path, dir+"/")
+	})
+}
+
+// readFile reads a file: for github.com,
 // through the GitHub API (or the API api names) with a token and from
 // raw.githubusercontent.com without one; for bitbucket.org, through its
 // API; elsewhere, through the raw file URLs of GitLab and of Gitea and
 // Forgejo. token, if not empty, reaches
 // private repositories. See docs/adr/0019-compose.md.
-func ReadFile(ctx context.Context, hc *http.Client, api, repo, commit, name, token string) ([]byte, error) {
+func readFile(ctx context.Context, hc *http.Client, api, repo, commit, name, token string) ([]byte, error) {
 	if hc == nil {
 		hc = DefaultClient
 	}

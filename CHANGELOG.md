@@ -11,6 +11,8 @@ workflow fails for a tag without one.
   command, and memory and CPU limits in the dashboard.
 - Config files: text files written into an app's container before it starts,
   from the dashboard, `slip run --file` or `files` in `slipway.toml`.
+- Compose files from git bring the text files they mount, and `configs`, along
+  as config files.
 - A free address for services without a domain of their own, through sslip.io.
 - Add a server from the dashboard: it gives you the command to run.
 - The dashboard shows what to do first, and the setup page says where to find

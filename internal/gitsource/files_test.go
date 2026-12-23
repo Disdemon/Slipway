@@ -85,3 +85,25 @@ func TestReadFileFromOtherHosts(t *testing.T) {
 		t.Fatalf("big file: %v", err)
 	}
 }
+
+// The APIs answer a directory with a listing, which is not a file's content.
+func TestReadFileRefusesADirectory(t *testing.T) {
+	body := `[{"type":"file","path":"deploy/conf/a.conf"},{"type":"dir","path":"deploy/conf/more"}]`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(body)) }))
+	defer srv.Close()
+	read := func() ([]byte, error) {
+		return ReadFile(context.Background(), srv.Client(), srv.URL, "https://github.com/acme/shop", "abc", "deploy/conf", "tok")
+	}
+	if got, err := read(); !errors.Is(err, ErrNoFile) {
+		t.Errorf("GitHub's listing: %q %v", got, err)
+	}
+	body = `{"pagelen":10,"values":[{"type":"commit_file","path":"deploy/conf/a.conf"}]}`
+	if got, err := read(); !errors.Is(err, ErrNoFile) {
+		t.Errorf("Bitbucket's listing: %q %v", got, err)
+	}
+	for _, body = range []string{`[{"type":"file","path":"elsewhere"}]`, `[]`, `{"values":[]}`, `{"a":1}`, "", "a: 1"} {
+		if got, err := read(); err != nil || string(got) != body {
+			t.Errorf("a file with %q: %q %v", body, got, err)
+		}
+	}
+}
