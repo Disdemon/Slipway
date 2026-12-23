@@ -598,7 +598,7 @@ install_control_plane() {
 		cat "$SLIPD_DATA/restore-notes.txt"
 		rm -f "$SLIPD_DATA/restore-notes.txt"
 	else
-		say "Turn on Settings → Control-plane backup: if this server is lost, install.sh --restore rebuilds it from the backup."
+		say "Turn on Settings → Backups → Backup of Slipway itself: if this server is lost, install.sh --restore rebuilds it from the backup."
 		say "Until then, keep a copy of $ETC/master.key: the secrets in the database cannot be read without it."
 	fi
 	say "From your computer:  slip --server https://$DOMAIN login"

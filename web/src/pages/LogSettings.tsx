@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { api, type LogDrain, type LogSettings } from '../api'
 import { useCluster } from '../cluster'
 import { useResource } from '../live'
-import { Button, Card, Confirm, Empty, ErrorNote, Field, Icon, Input, Time } from '../ui'
+import { Button, Card, Confirm, Empty, ErrorNote, Field, Icon, Input, Time, Loading } from '../ui'
 
 // How servers store logs, and the drains they send them to (ADR-051).
 
@@ -19,7 +19,7 @@ export function LogsCard() {
           Each server keeps what its services write, also after a container is replaced, and the oldest lines go first when a limit is reached.
         </p>
         {res.error && <ErrorNote>{res.error}</ErrorNote>}
-        {res.data ? <LogForm current={res.data} onSaved={res.reload} /> : <div className="text-sm text-zinc-500">Loading…</div>}
+        {res.data ? <LogForm current={res.data} onSaved={res.reload} /> : <Loading rows={2} className="" />}
       </div>
     </Card>
   )

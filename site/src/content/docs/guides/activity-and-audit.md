@@ -42,7 +42,7 @@ The audit log records:
 
 Each entry has the time, who (a user, an API token and its owner, or slipd), their address, the action (such as `service.env.set`), the project, environment and target, the status, and details. Secret values in the details are replaced by `[redacted]`.
 
-See it in Settings → Audit log, which has filters, entry details and CSV or JSON export, or on a project's Activity tab (Admins), or with the CLI:
+See it in Settings → Logs and audit → Open, which has filters, entry details and CSV or JSON export, or on a project's Activity tab (Admins), or with the CLI:
 
 ```sh
 slip audit --since 24h --action service. --limit 50    # a prefix matches a group of actions

@@ -29,7 +29,7 @@ export function GitHostsCard({ admin }: { admin: boolean }) {
         </p>
         {conns.error && <ErrorNote>{conns.error}</ErrorNote>}
         {noHooks && (
-          <div className="rounded-lg border border-amber-900/60 bg-amber-950/20 px-3 py-2.5 text-sm text-amber-200">
+          <div className="rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2.5 text-sm text-amber-200">
             Slipway has no public URL, so it cannot add webhooks: add them to repositories by hand.
           </div>
         )}

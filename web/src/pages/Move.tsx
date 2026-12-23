@@ -22,9 +22,9 @@ const leftOn = (m: Move) => (m.status === 'failed' ? m.to_node : m.from_node)
 // has no room for a server's name beside the button.
 function Strip({ tone, title, action, children }: { tone: 'ok' | 'busy' | 'warn'; title: ReactNode; action?: ReactNode; children?: ReactNode }) {
   const style = {
-    ok: ['border-emerald-900/60 bg-emerald-950/20', 'text-emerald-300'],
-    busy: ['border-sky-900 bg-sky-950/30', 'text-sky-300'],
-    warn: ['border-amber-900 bg-amber-950/30', 'text-amber-300'],
+    ok: ['border-emerald-500/25 bg-emerald-500/10', 'text-emerald-300'],
+    busy: ['border-sky-500/25 bg-sky-500/10', 'text-sky-300'],
+    warn: ['border-amber-500/25 bg-amber-500/10', 'text-amber-300'],
   }[tone]
   return (
     <div role="status" className={`rounded-lg border px-3.5 py-2.5 text-sm ${style[0]}`}>
@@ -232,7 +232,7 @@ export function ServerSection({ s, nodes, canEdit, onChanged }: { s: Service; no
         <Confirm title={`Clean up ${places}?`} danger confirm={keep.length ? 'Clean up anyway' : unused ? 'Delete the unused copy' : kept ? 'Delete the old copy' : 'Clean up'}
           body={<>
             {keep.length > 0 && (
-              <ul className="mb-3 space-y-2 rounded-lg border border-amber-900 bg-amber-950/30 px-3 py-2 text-amber-200">
+              <ul className="mb-3 space-y-2 rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-amber-200">
                 {keep.map((why) => <li key={why} className="break-words">{sentence(why)}</li>)}
               </ul>
             )}
@@ -328,7 +328,7 @@ function MoveDialog({ s, others, from, onClose, onMoved }: { s: Service; others:
           </select>
         </Field>
         {useCopy && (
-          <div className="rounded-lg border border-amber-900 bg-amber-950/30 px-3 py-2 text-sm text-amber-200">
+          <div className="rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-sm text-amber-200">
             <p className="font-medium">{s.name} will use the files {there} already has, not the ones it has now.</p>
             <p className="mt-1">Those on {from} stay there and are not copied, because that would replace files that may be nowhere else. To take the files from {from} along instead, first delete the copy on {there} under Settings.</p>
           </div>

@@ -3,10 +3,10 @@ import { Fragment, useEffect, useRef, useState, type ButtonHTMLAttributes, type 
 export type Tone = 'ok' | 'busy' | 'warn' | 'bad' | 'idle'
 
 const dot: Record<Tone, string> = {
-  ok: 'bg-emerald-400 shadow-[0_0_8px] shadow-emerald-400/50',
+  ok: 'bg-emerald-400',
   busy: 'bg-sky-400 animate-pulse',
   warn: 'bg-amber-400',
-  bad: 'bg-rose-500 shadow-[0_0_8px] shadow-rose-500/50',
+  bad: 'bg-rose-500 ring-3 ring-rose-500/20',
   idle: 'bg-zinc-500',
 }
 
@@ -34,14 +34,14 @@ export function Status({ tone, children }: { tone: Tone; children: ReactNode }) 
 // Pill is a small label, such as an environment's name or a deploy's state.
 export function Pill({ tone, children, className = '' }: { tone?: Tone | 'accent'; children: ReactNode; className?: string }) {
   const styles = {
-    ok: 'border-emerald-900/80 bg-emerald-950/40 text-emerald-300',
-    busy: 'border-sky-900/80 bg-sky-950/40 text-sky-300',
-    warn: 'border-amber-900/80 bg-amber-950/40 text-amber-300',
-    bad: 'border-rose-900/80 bg-rose-950/40 text-rose-300',
-    idle: 'border-line bg-raised text-zinc-400',
-    accent: 'border-accent/40 bg-accent/10 text-accent-strong',
+    ok: 'bg-emerald-400/10 text-emerald-300',
+    busy: 'bg-sky-400/10 text-sky-300',
+    warn: 'bg-amber-400/10 text-amber-300',
+    bad: 'bg-rose-400/10 text-rose-300',
+    idle: 'bg-raised text-zinc-400',
+    accent: 'bg-accent/12 text-accent-strong',
   }[tone ?? 'idle']
-  return <span className={`inline-flex shrink-0 items-center gap-1 rounded-md border px-1.5 py-px text-[11px] font-medium ${styles} ${className}`}>{children}</span>
+  return <span className={`inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium leading-4 ${styles} ${className}`}>{children}</span>
 }
 
 export function Card({ title, actions, children, className = '' }: {
@@ -53,8 +53,8 @@ export function Card({ title, actions, children, className = '' }: {
   return (
     <section className={`rounded-xl border border-line bg-panel ${className}`}>
       {(title || actions) && (
-        <header className="flex items-center justify-between gap-4 border-b border-line px-5 py-3">
-          <h2 className="text-sm font-medium text-zinc-200">{title}</h2>
+        <header className="flex min-h-12 items-center justify-between gap-4 border-b border-line px-5 py-2.5">
+          <h2 className="text-sm font-semibold text-zinc-100">{title}</h2>
           <div className="flex items-center gap-2">{actions}</div>
         </header>
       )}
@@ -70,11 +70,14 @@ type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
 }
 
 export function Button({ variant = 'secondary', size = 'md', busy, className = '', children, disabled, ...rest }: ButtonProps) {
+  // The one thing to do next is teal everywhere; primary and accent are the
+  // same button.
+  const main = 'bg-accent text-accent-ink hover:brightness-110 shadow-[inset_0_1px_0_rgb(255_255_255/0.18)]'
   const styles = {
-    primary: 'bg-zinc-100 text-zinc-950 hover:bg-zinc-50',
-    accent: 'bg-accent text-accent-ink hover:bg-accent-strong shadow-[0_0_0_1px_rgb(255_255_255/0.08)_inset]',
-    secondary: 'border border-line-strong bg-raised text-zinc-200 hover:border-zinc-500 hover:bg-hover',
-    danger: 'border border-rose-900 bg-rose-950/40 text-rose-200 hover:border-rose-700',
+    primary: main,
+    accent: main,
+    secondary: 'border border-line-strong bg-raised text-zinc-100 hover:border-zinc-600 hover:bg-hover',
+    danger: 'border border-rose-500/30 bg-rose-500/10 text-rose-300 hover:border-rose-500/60 hover:bg-rose-500/15',
     ghost: 'text-zinc-400 hover:bg-hover hover:text-zinc-100',
   }[variant]
   const sizes = { sm: 'h-7 px-2.5 text-xs', md: 'h-8 px-3 text-sm' }[size]
@@ -82,7 +85,7 @@ export function Button({ variant = 'secondary', size = 'md', busy, className = '
     <button
       type="button"
       disabled={disabled || busy}
-      className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${sizes} ${styles} ${className}`}
+      className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg font-medium transition active:scale-[0.98] disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${sizes} ${disabled && !busy && styles === main ? 'border border-line bg-raised text-zinc-500' : `disabled:opacity-50 ${styles}`} ${className}`}
       {...rest}
     >
       {busy && <span className="size-3 animate-spin rounded-full border-2 border-current border-t-transparent" />}
@@ -100,7 +103,7 @@ export function Input({ className = '', mono, ...rest }: InputHTMLAttributes<HTM
   return (
     <input
       spellCheck={false}
-      className={`h-8 ${sized(className, 'w') ? '' : 'w-full'} min-w-0 rounded-lg border border-line bg-canvas px-2.5 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-accent focus:outline-none aria-invalid:border-rose-500 ${mono ? 'font-mono text-xs' : ''} ${className}`}
+      className={`h-8 ${sized(className, 'w') ? '' : 'w-full'} min-w-0 rounded-lg border border-line-strong/70 bg-canvas px-2.5 text-sm text-zinc-100 transition-colors placeholder:text-zinc-600 hover:border-line-strong focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20 aria-invalid:border-rose-500 ${mono ? 'font-mono text-xs' : ''} ${className}`}
       {...rest}
     />
   )
@@ -109,7 +112,7 @@ export function Input({ className = '', mono, ...rest }: InputHTMLAttributes<HTM
 export function Field({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
   return (
     <label className="block space-y-1.5">
-      <span className="text-xs font-medium text-zinc-400">{label}</span>
+      <span className="text-[13px] font-medium text-zinc-300">{label}</span>
       {children}
       {hint && <span className="block text-xs text-zinc-500">{hint}</span>}
     </label>
@@ -130,7 +133,7 @@ export function Code({ children }: { children: ReactNode }) {
 }
 
 export function ErrorNote({ children }: { children: ReactNode }) {
-  return <div role="alert" className="rounded-lg border border-rose-900 bg-rose-950/40 px-4 py-3 text-sm text-rose-200">{children}</div>
+  return <div role="alert" className="rounded-lg border border-rose-500/25 bg-rose-500/10 px-4 py-3 text-sm text-rose-300">{children}</div>
 }
 
 // Tabs is a row of tabs underlined like Railway's; value names the open one.
@@ -161,10 +164,12 @@ export function Tabs<T extends string>({ tabs, value, onChange, className = '' }
 
 // Menu is a button that opens a list below it, closed by a click outside or
 // Escape.
-export function Menu({ button, children, align = 'left', className = '' }: {
+export function Menu({ button, children, align = 'left', up, className = '' }: {
   button: (open: boolean) => ReactNode
   children: (close: () => void) => ReactNode
   align?: 'left' | 'right'
+  // up opens it above the button, for one at the bottom of the screen.
+  up?: boolean
   className?: string
 }) {
   const [open, setOpen] = useState(false)
@@ -182,9 +187,9 @@ export function Menu({ button, children, align = 'left', className = '' }: {
   }, [open])
   return (
     <div ref={ref} className="relative">
-      <div onClick={() => setOpen((o) => !o)}>{button(open)}</div>
+      <div className="h-full" onClick={() => setOpen((o) => !o)}>{button(open)}</div>
       {open && (
-        <div role="menu" className={`pop-in absolute top-full z-30 mt-1.5 min-w-56 overflow-hidden rounded-xl border border-line-strong bg-panel p-1 shadow-2xl shadow-black/60 ${align === 'right' ? 'right-0' : 'left-0'} ${className}`}>
+        <div role="menu" className={`pop-in absolute ${up ? 'bottom-full mb-1.5' : 'top-full mt-1.5'} z-30 min-w-56 overflow-hidden rounded-xl border border-line-strong bg-panel p-1 shadow-2xl shadow-black/50 ${align === 'right' ? 'right-0' : 'left-0'} ${className}`}>
           {children(() => setOpen(false))}
         </div>
       )}
@@ -195,7 +200,7 @@ export function Menu({ button, children, align = 'left', className = '' }: {
 export function MenuItem({ children, onClick, active, hint }: { children: ReactNode; onClick: () => void; active?: boolean; hint?: ReactNode }) {
   return (
     <button type="button" role="menuitem" onClick={onClick}
-      className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-sm hover:bg-hover ${active ? 'text-zinc-100' : 'text-zinc-300'}`}>
+      className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors hover:bg-hover focus-visible:bg-hover focus-visible:outline-none ${active ? 'text-zinc-100' : 'text-zinc-300'}`}>
       {children}
       {hint && <span className="ml-auto pl-4 text-xs text-zinc-500">{hint}</span>}
     </button>
@@ -250,14 +255,14 @@ export function Modal({ title, children, onClose, wide }: { title: ReactNode; ch
   }, [])
   return (
     <dialog ref={ref} onClose={onClose} onClick={(e) => e.target === ref.current && onClose()}
-      className={`pop-in m-auto w-full ${wide ? 'max-w-xl' : 'max-w-md'} rounded-2xl border border-line-strong bg-panel p-0 text-zinc-100 shadow-2xl shadow-black backdrop:bg-black/70 backdrop:backdrop-blur-[2px]`}>
-      <div className="flex items-center justify-between border-b border-line px-6 py-4">
-        <h2 className="text-base font-semibold">{title}</h2>
+      className={`pop-in m-auto w-full ${wide ? 'max-w-xl' : 'max-w-md'} rounded-2xl border border-line-strong bg-panel p-0 text-zinc-100 shadow-2xl shadow-black/60 backdrop:bg-black/50`}>
+      <div className="flex items-center justify-between px-6 pb-1 pt-5">
+        <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
         <button type="button" aria-label="Close" onClick={onClose} className="rounded-md p-1 text-zinc-500 hover:bg-hover hover:text-zinc-100">
           <Icon name="x" />
         </button>
       </div>
-      <div ref={body} className="p-6">{children}</div>
+      <div ref={body} className="px-6 pb-6 pt-4">{children}</div>
     </dialog>
   )
 }
@@ -300,6 +305,70 @@ export function Confirm({ title, body, confirm, danger, onConfirm, onClose }: {
   )
 }
 
+// Page is a page of the sidebar: one width, one kind of heading.
+export function Page({ title, about, actions, above, children }: {
+  title: ReactNode
+  about?: ReactNode
+  actions?: ReactNode
+  above?: ReactNode
+  children: ReactNode
+}) {
+  return (
+    <div className="mx-auto max-w-5xl px-4 py-6 sm:px-8 sm:py-10">
+      {above}
+      <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
+        <div className="min-w-0 max-w-2xl">
+          <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+          {about && <div className="mt-1.5 text-sm text-zinc-400">{about}</div>}
+        </div>
+        {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
+      </div>
+      <div className="mt-6 space-y-6 sm:mt-8">{children}</div>
+    </div>
+  )
+}
+
+// Skeleton stands where something is loading.
+export function Skeleton({ className = '' }: { className?: string }) {
+  return <div aria-hidden className={`animate-pulse rounded-lg bg-raised ${className}`} />
+}
+
+// Loading is a few skeleton lines, and says so to screen readers.
+export function Loading({ rows = 3, className = 'p-6' }: { rows?: number; className?: string }) {
+  return (
+    <div role="status" className={`space-y-3 ${className}`}>
+      <span className="sr-only">Loading…</span>
+      {Array.from({ length: rows }, (_, i) => <Skeleton key={i} className={`h-9 ${i === rows - 1 ? 'w-2/3' : ''}`} />)}
+    </div>
+  )
+}
+
+// toast says in the corner that something was done, for a few seconds.
+export const toast = (text: string) => void window.dispatchEvent(new CustomEvent('slipway:toast', { detail: text }))
+
+export function Toaster() {
+  const [list, setList] = useState<{ id: number; text: string }[]>([])
+  useEffect(() => {
+    let id = 0
+    const on = (e: Event) => {
+      const t = { id: ++id, text: (e as CustomEvent<string>).detail }
+      setList((l) => [...l.slice(-2), t])
+      window.setTimeout(() => setList((l) => l.filter((x) => x.id !== t.id)), 3500)
+    }
+    window.addEventListener('slipway:toast', on)
+    return () => window.removeEventListener('slipway:toast', on)
+  }, [])
+  return (
+    <div role="status" className="pointer-events-none fixed inset-x-0 bottom-5 z-50 flex flex-col items-center gap-2 px-4">
+      {list.map((t) => (
+        <div key={t.id} className="toast-in flex max-w-full items-center gap-2 rounded-xl border border-line-strong bg-raised px-3.5 py-2 text-sm text-zinc-100 shadow-xl shadow-black/40">
+          <Icon name="check" className="size-4 text-emerald-300" /><span className="truncate">{t.text}</span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 export const shortCommit = (c?: string) => (c ? c.slice(0, 7) : '')
 
 // Icons, drawn on a 24px grid with a 1.75 stroke.
@@ -333,8 +402,13 @@ const paths: Record<string, ReactNode> = {
   monitor: <><rect x="3" y="4.5" width="18" height="12" rx="1.5" /><path d="M9 20h6M12 16.5V20" /></>,
   logout: <path d="M9.5 20.5h-4a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1h4M15.5 16.5 20 12l-4.5-4.5M20 12H9" />,
   menu: <path d="M4 7h16M4 12h16M4 17h16" />,
+  dots: <path d="M5.5 12h.01M12 12h.01M18.5 12h.01" strokeWidth={2.6} />,
+  minus: <path d="M5 12h14" />,
+  fit: <path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4" />,
+  tidy: <><rect x="4" y="4" width="6.5" height="6.5" rx="1.2" /><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.2" /><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.2" /><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.2" /></>,
   key: <><circle cx="8" cy="15" r="4" /><path d="m11 12 8.5-8.5M16 7l2.5 2.5M14 9l2 2" /></>,
   sparkle: <><path d="M12 3.5 13.8 9 19.5 10.5 13.8 12 12 17.5 10.2 12 4.5 10.5 10.2 9Z" /><path d="M18.5 15.5 19.2 17.8 21.5 18.5 19.2 19.2 18.5 21.5 17.8 19.2 15.5 18.5 17.8 17.8Z" /></>,
+  user: <><circle cx="12" cy="8" r="3.8" /><path d="M4.5 20c.8-3.6 3.8-5.5 7.5-5.5s6.700 1.900 7.500 5.500" /></>,
   bell: <><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15Z" /><path d="M10 20.5a2 2 0 0 0 4 0" /></>,
   chart: <path d="M4 4.5v15h16M7.5 15l3.5-4 3 2.5 5-6.5" />,
   pulse: <path d="M3 12h4l2.5-6 5 12 2.5-6h4" />,

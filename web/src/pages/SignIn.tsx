@@ -8,7 +8,7 @@ function Field({ label, hint, ...rest }: { label: string; hint?: ReactNode } & R
     <label className="block space-y-1.5">
       <span className="text-sm text-zinc-300">{label}</span>
       <input
-        className="w-full rounded-lg border border-line bg-panel px-3 py-2 text-zinc-100 placeholder:text-zinc-600 focus:border-accent focus:outline-none"
+        className="h-10 w-full rounded-lg border border-line-strong/70 bg-canvas px-3 text-sm text-zinc-100 transition-colors placeholder:text-zinc-600 hover:border-line-strong focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20"
         {...rest}
       />
       {hint && <span className="block text-xs text-zinc-500">{hint}</span>}
@@ -19,9 +19,9 @@ function Field({ label, hint, ...rest }: { label: string; hint?: ReactNode } & R
 function Frame({ title, subtitle, children }: { title: string; subtitle: ReactNode; children: ReactNode }) {
   return (
     <main className="flex min-h-screen items-center justify-center dot-grid p-6 text-zinc-100">
-      <div className="w-full max-w-sm space-y-6">
-        <div className="space-y-2">
-          <div className="flex items-center gap-2 text-sm font-semibold tracking-wide text-zinc-400">
+      <div className="w-full max-w-sm space-y-6 rounded-2xl border border-line bg-panel p-6 shadow-2xl shadow-black/40 sm:p-8">
+        <div className="space-y-1.5">
+          <div className="mb-5 flex items-center gap-2.5 text-base font-semibold tracking-tight">
             <Mark /> Slipway
           </div>
           <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
@@ -36,7 +36,7 @@ function Frame({ title, subtitle, children }: { title: string; subtitle: ReactNo
 export function Mark() {
   return (
     // The Bow wave mark (site/public/favicon.svg).
-    <svg viewBox="0 0 64 64" className="size-7 shrink-0 drop-shadow-[0_0_10px_rgb(45_212_191/0.3)]" aria-hidden>
+    <svg viewBox="0 0 64 64" className="size-7 shrink-0" aria-hidden>
       <defs>
         <linearGradient id="slipway-mark" x1="0" y1="0" x2="1" y2="1">
           <stop offset="0" stopColor="#2dd4bf" />
@@ -125,7 +125,7 @@ export function Login({ onSignedIn, options }: { onSignedIn: (u: User) => void; 
         subtitle={second.totp ? 'Enter the 6-digit code from your authenticator app.' : 'Confirm it is you with your passkey.'}>
         {second.passkey && passkeysWork() && (
           <div className="space-y-2">
-            <Button variant={second.totp ? 'secondary' : 'primary'} busy={passkeyBusy} className="w-full py-2"
+            <Button variant={second.totp ? 'secondary' : 'primary'} busy={passkeyBusy} className="h-10 w-full"
               onClick={() => passkeySecond(second.passkey!)} autoFocus={!second.totp}>
               <Icon name="key" /> Use your passkey
             </Button>
@@ -138,7 +138,7 @@ export function Login({ onSignedIn, options }: { onSignedIn: (u: User) => void; 
               placeholder="123456" value={code} onChange={(e) => setCode(e.target.value)}
               hint="Lost your phone? Enter one of your recovery codes instead." />
             {error && <ErrorNote>{error}</ErrorNote>}
-            <Button type="submit" variant="primary" busy={busy} className="w-full py-2">Verify</Button>
+            <Button type="submit" variant="primary" busy={busy} className="h-10 w-full">Verify</Button>
           </form>
         )}
         {!second.totp && !second.passkey && (
@@ -153,7 +153,7 @@ export function Login({ onSignedIn, options }: { onSignedIn: (u: User) => void; 
   const sso = options?.sso ?? []
   const passkeys = options?.passkeys && passkeysWork()
   return (
-    <Frame title="Sign in" subtitle="to the Control Center for this server.">
+    <Frame title="Sign in" subtitle="Use your Slipway account.">
       {ssoError && <ErrorNote>Single sign-on did not work: {ssoError}</ErrorNote>}
       {(sso.length > 0 || passkeys) && (
         <div className="space-y-2">
@@ -164,7 +164,7 @@ export function Login({ onSignedIn, options }: { onSignedIn: (u: User) => void; 
             </a>
           ))}
           {passkeys && (
-            <Button className="w-full py-2" busy={passkeyBusy} onClick={passkeySignIn}><Icon name="key" /> Sign in with a passkey</Button>
+            <Button className="h-10 w-full" busy={passkeyBusy} onClick={passkeySignIn}><Icon name="key" /> Sign in with a passkey</Button>
           )}
           {passkeyError && <ErrorNote>{passkeyError}</ErrorNote>}
           <div className="flex items-center gap-3 pt-2 text-xs text-zinc-500">
@@ -177,7 +177,7 @@ export function Login({ onSignedIn, options }: { onSignedIn: (u: User) => void; 
           onChange={(e) => setEmail(e.target.value)} />
         <Field label="Password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
         {error && <ErrorNote>{error}</ErrorNote>}
-        <Button type="submit" variant="primary" busy={busy} className="w-full py-2">Sign in</Button>
+        <Button type="submit" variant="primary" busy={busy} className="h-10 w-full">Sign in</Button>
       </form>
       {options?.dashboard_url && (
         <p className="text-xs text-zinc-500">
@@ -185,7 +185,7 @@ export function Login({ onSignedIn, options }: { onSignedIn: (u: User) => void; 
         </p>
       )}
       <p className="text-xs text-zinc-500">
-        Forgot it? On the server, run <code className="text-zinc-300">slipd admin password --email you@example.com</code>
+        Forgot it? On the server, run <code className="mt-1 block whitespace-nowrap text-zinc-300">slipd admin password --email you@example.com</code>
       </p>
     </Frame>
   )
@@ -238,7 +238,7 @@ export function Setup({ onSignedIn }: { onSignedIn: (u: User) => void }) {
         <Field label="Password again" type="password" autoComplete="new-password" required value={again}
           onChange={(e) => setAgain(e.target.value)} aria-invalid={mismatch} hint={mismatch ? 'Does not match yet.' : undefined} />
         {error && <ErrorNote>{error}</ErrorNote>}
-        <Button type="submit" variant="primary" busy={busy} className="w-full py-2">Create account</Button>
+        <Button type="submit" variant="primary" busy={busy} className="h-10 w-full">Create account</Button>
       </form>
     </Frame>
   )

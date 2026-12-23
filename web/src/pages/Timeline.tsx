@@ -90,7 +90,7 @@ function Row({ e, project, admin }: { e: TimelineEvent; project: string; admin: 
         </div>
         {e.changes && e.changes.length > 0 && e.kind !== 'alert' && (
           <ul className="mt-1.5 flex flex-wrap gap-1.5">
-            {e.changes.map((c, i) => <li key={i} className="rounded-md border border-line px-1.5 py-0.5 font-mono text-[11px] text-zinc-300">{c}</li>)}
+            {e.changes.map((c, i) => <li key={i} className="rounded-md border border-line px-1.5 py-0.5 font-mono text-xs text-zinc-300">{c}</li>)}
           </ul>
         )}
         {e.message && <p className={`mt-1 text-xs ${problem(e) ? 'text-rose-300/90' : 'text-zinc-400'}`}>{e.message}</p>}
@@ -205,7 +205,7 @@ export function Timeline({ project, env, services, admin, onAudit }: {
         <div>
           {days.map((d) => (
             <section key={d.day}>
-              <h3 className="sticky top-0 z-10 border-b border-line bg-panel/95 px-5 py-1.5 text-[11px] font-medium uppercase tracking-wider text-zinc-500 backdrop-blur">{d.day}</h3>
+              <h3 className="sticky top-0 z-10 border-b border-line bg-panel/95 px-5 py-1.5 text-xs font-medium text-zinc-500 backdrop-blur">{d.day}</h3>
               <ul className="divide-y divide-line">
                 {d.events.map((e, i) => <Row key={`${e.at}-${e.kind}-${i}`} e={e} project={project} admin={admin} />)}
               </ul>

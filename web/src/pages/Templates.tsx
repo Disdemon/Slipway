@@ -3,7 +3,7 @@ import { api, type Template, type TemplateDeploy } from '../api'
 import { domainHint, FreeAddress } from './AddDomain'
 import { useResource } from '../live'
 import { navigate, servicePath } from '../router'
-import { Button, Code, CopyButton, ErrorNote, Field, Icon, Input, Modal, Pill } from '../ui'
+import { Button, Code, CopyButton, ErrorNote, Field, Icon, Input, Loading, Modal, Pill } from '../ui'
 
 // Templates: apps deployed in a step. Verified ones are built in and
 // deploy-tested (ADR-021); community ones come from catalogues and are not,
@@ -49,10 +49,14 @@ export function TemplateGallery({ project, env, onClose, onDeployed }: {
     return <DeployTemplate project={project} env={env} template={picked} onBack={() => setPicked(null)} onClose={onClose} onDeployed={onDeployed} />
   }
   return (
-    <Modal wide title={<span className="flex items-center gap-2.5"><Icon name="box" className="size-5 text-zinc-400" />Deploy a template</span>} onClose={onClose}>
+    <Modal wide title={<span className="flex items-center gap-2.5"><Icon name="sparkle" className="size-5 text-zinc-400" />Deploy a template</span>} onClose={onClose}>
       <div className="space-y-3">
-        <div className="flex gap-2">
-          <Input autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search apps and tags" className="min-w-0 flex-1" />
+        <div className="flex flex-wrap gap-2">
+          <Input autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search apps and tags" className="min-w-0 flex-1 basis-48" />
+          <select value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Category" className="h-9 w-40 rounded-lg border border-line-strong bg-canvas px-2.5 text-sm text-zinc-100 focus:border-accent focus:outline-none">
+            <option value="">All categories</option>
+            {categories.map((c) => <option key={c}>{c}</option>)}
+          </select>
           {community > 0 && (
             <div className="flex shrink-0 rounded-lg border border-line bg-raised p-0.5 text-xs" role="group" aria-label="Which templates">
               {([['', 'All'], ['verified', 'Verified'], ['community', 'Community']] as const).map(([v, label]) => (
@@ -62,16 +66,8 @@ export function TemplateGallery({ project, env, onClose, onDeployed }: {
             </div>
           )}
         </div>
-        <div className="flex max-h-20 flex-wrap gap-1.5 overflow-auto">
-          {['', ...categories].map((c) => (
-            <button key={c || 'all'} type="button" onClick={() => setCategory(c)}
-              className={`rounded-lg border px-2 py-1 text-xs ${c === category ? 'border-zinc-500 bg-hover text-zinc-100' : 'border-line bg-raised text-zinc-400 hover:border-zinc-500'}`}>
-              {c || 'All'}
-            </button>
-          ))}
-        </div>
         {error && <ErrorNote>{error}</ErrorNote>}
-        {!templates && !error && <div className="py-8 text-center text-sm text-zinc-500">Loading…</div>}
+        {!templates && !error && <Loading rows={5} className="" />}
         <div className="grid max-h-[26rem] gap-2 overflow-auto sm:grid-cols-2">
           {shown.map((t) => (
             <button key={templateKey(t)} type="button" onClick={() => setPicked(t)}
@@ -80,7 +76,7 @@ export function TemplateGallery({ project, env, onClose, onDeployed }: {
               <span className="min-w-0">
                 <span className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
                   <span className="text-sm font-medium text-zinc-100">{t.title}</span>
-                  <span className="text-[11px] text-zinc-500">{t.category}</span>
+                  <span className="text-xs text-zinc-500">{t.category}</span>
                   {t.tier === 'community' && <CommunityBadge />}
                 </span>
                 <span className="mt-0.5 line-clamp-3 block text-xs leading-relaxed text-zinc-400">{t.description}</span>
@@ -140,7 +136,7 @@ function DeployTemplate({ project, env, template, onBack, onClose, onDeployed }:
         <div className="space-y-4 text-sm">
           <p className="text-zinc-400">Made {done.stack.services.map((s, i) => <span key={s}>{i > 0 && ', '}<Code>{s}</Code></span>)}. They start as their images arrive.</p>
           {done.credentials.length > 0 && (
-            <div className="rounded-xl border border-amber-900/60 bg-amber-950/20 p-3">
+            <div className="rounded-xl border border-amber-500/25 bg-amber-500/10 p-3">
               <div className="mb-2 text-xs font-medium text-amber-200">Generated for you, shown this once: keep them somewhere safe.</div>
               <div className="space-y-1.5">
                 {done.credentials.map((c) => (
@@ -170,7 +166,7 @@ function DeployTemplate({ project, env, template, onBack, onClose, onDeployed }:
           {t.description} <a href={t.website} target="_blank" rel="noreferrer" className="text-zinc-200 underline">Website</a>
         </p>
         {community && (
-          <div className="space-y-2.5 rounded-xl border border-amber-900/60 bg-amber-950/20 p-3 text-sm">
+          <div className="space-y-2.5 rounded-xl border border-amber-500/25 bg-amber-500/10 p-3 text-sm">
             <div className="flex items-start gap-2 text-amber-200">
               <Icon name="alert" className="mt-0.5 size-4 shrink-0" />
               <span>

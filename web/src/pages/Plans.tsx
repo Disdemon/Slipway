@@ -4,7 +4,7 @@ import { useCluster } from '../cluster'
 import { useResource } from '../live'
 import { useMe } from '../me'
 import { Link, label, servicePath } from '../router'
-import { Button, Card, Confirm, Empty, ErrorNote, Field, Icon, Input, Pill, Status, Time, type Tone } from '../ui'
+import { Button, Card, Confirm, Empty, ErrorNote, Field, Icon, Input, Pill, Status, Time, type Tone, Page } from '../ui'
 
 // AI actions (ADR-039): after a diagnosis the AI proposes a plan of
 // reversible steps. Policies decide which run without approval; people
@@ -98,7 +98,7 @@ export function PlanCard({ plan: p, showService }: { plan: Plan; showService?: b
         )}
         {p.message && <p className="text-xs text-zinc-400">{p.message}</p>}
         {p.verification && (
-          <pre className="rounded-lg border border-line bg-canvas p-2.5 font-mono text-[11px] whitespace-pre-wrap text-zinc-400">{p.verification}</pre>
+          <pre className="rounded-lg border border-line bg-canvas p-2.5 font-mono text-xs whitespace-pre-wrap text-zinc-400">{p.verification}</pre>
         )}
         {error && <ErrorNote>{error}</ErrorNote>}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-zinc-500">
@@ -142,15 +142,9 @@ export function ApprovalsPage() {
   const recent = useResource(() => api.plans(undefined, { limit: 30 }), [])
   const done = (recent.data ?? []).filter((p) => p.status !== 'proposed' && p.status !== 'blocked' && p.status !== 'no_action')
   return (
-    <div className="mx-auto max-w-4xl space-y-6 px-8 py-10">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Approvals</h1>
-        <p className="mt-1 text-sm text-zinc-400">
-          Fixes the AI proposed after a diagnosis, and changes AI agents asked for over MCP. Outside production they run without asking; in production a person approves, unless
-          an Admin's policy in <Link to="/settings" className="text-accent-strong hover:underline">Settings</Link> says otherwise.
-          Everything it does is in the audit log and can be undone.
-        </p>
-      </div>
+    <Page title="Approvals" about={<>Fixes the AI proposed after a diagnosis, and changes AI agents asked for over MCP. Outside production they run without asking; in production a person approves, unless
+          an Admin's policy in <Link to="/settings#ai" className="text-accent-strong hover:underline">Settings</Link> says otherwise.
+          Everything it does is in the audit log and can be undone.</>}>
       {(waiting.error || recent.error) && <ErrorNote>{waiting.error || recent.error}</ErrorNote>}
       <Card title={<>Waiting <span className="ml-1 text-xs font-normal text-zinc-500">{waiting.data?.length ?? 0}</span></>}>
         {waiting.data && waiting.data.length === 0
@@ -160,7 +154,7 @@ export function ApprovalsPage() {
       <Card title="Recent">
         {done.length === 0 ? <Empty>No plan has run yet.</Empty> : <div className="space-y-3 p-4">{done.map((p) => <PlanCard key={p.id} plan={p} showService />)}</div>}
       </Card>
-    </div>
+    </Page>
   )
 }
 

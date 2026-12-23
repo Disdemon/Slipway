@@ -69,7 +69,7 @@ Run the printed command on the new server, as root. It installs Docker and `slip
 
 ## Upgrade
 
-From **Settings → Slipway version**, with `slip upgrade latest`, or with `sudo slipd upgrade` on the server. Running the installer again upgrades too, without the automatic rollback. See [Upgrades](/operations/upgrades/).
+From **Settings → Updates**, with `slip upgrade latest`, or with `sudo slipd upgrade` on the server. Running the installer again upgrades too, without the automatic rollback. See [Upgrades](/operations/upgrades/).
 
 ## Learn more
 

@@ -4,7 +4,7 @@ import { useCluster, healthOf, kindOf } from '../cluster'
 import { NodeMetrics } from './Metrics'
 import { useCan } from '../me'
 import { Link, label, servicePath } from '../router'
-import { Button, Code, Confirm, CopyButton, ErrorNote, Icon, Pill, Status, StatusDot, Time } from '../ui'
+import { Button, Code, Confirm, CopyButton, ErrorNote, Icon, Pill, Status, StatusDot, Time, Loading, Page } from '../ui'
 import { CreateServer, PendingServers, money } from './Provisioning'
 
 const gib = (b: number) => `${Math.round((b / (1 << 30)) * 10) / 10} GiB`
@@ -20,10 +20,10 @@ function Capacity({ n }: { n: Node }) {
   if (!c) return null
   const share = c.memory_used / c.memory_total
   const facts = [
-    `Services may use ${size(c.memory_for_apps)}`,
-    c.memory_reserved > 0 && `${size(c.memory_reserved)} reserved`,
-    c.cpu_reserved_millis > 0 && `${c.cpu_reserved_millis / 1000} of ${c.cpus} cores reserved`,
-    c.unlimited > 0 && (c.unlimited === c.services ? 'no service has a memory limit' : `${c.unlimited} of ${c.services} services without a memory limit`),
+    `Apps can use ${size(c.memory_for_apps)} of it`,
+    c.memory_reserved > 0 && `${size(c.memory_reserved)} is reserved for some`,
+    c.cpu_reserved_millis > 0 && `${c.cpu_reserved_millis / 1000} of ${c.cpus} cores are reserved`,
+    c.unlimited > 0 && (c.unlimited === c.services ? 'none has a memory limit' : `${c.unlimited} of ${c.services} have no memory limit`),
   ].filter(Boolean)
   return (
     <div className="col-span-2 sm:col-span-4">
@@ -126,19 +126,12 @@ export function Servers() {
   const [keep, setKeep] = useState(false)
   const admin = useCan('admin')
   if (error && !data) return <div className="p-10"><ErrorNote>{error}</ErrorNote></div>
-  if (!data) return <div className="p-10 text-sm text-zinc-500">Loading…</div>
+  if (!data) return <Loading className="p-10" />
   const { nodes, services } = data
   return (
-    <div className="mx-auto max-w-6xl px-8 py-10">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Servers</h1>
-          <p className="mt-1 text-sm text-zinc-400">Where your apps run. They keep running even when this dashboard is down.</p>
-        </div>
-        {admin && <Button variant="accent" onClick={() => setCreating(true)}><Icon name="plus" className="size-3.5" /> Create server</Button>}
-      </div>
-
-      <div className="mt-8 grid items-start gap-5 lg:grid-cols-2">
+    <Page title="Servers" about="Where your apps run. They keep running even when this dashboard is down."
+      actions={admin && <Button variant="accent" onClick={() => setCreating(true)}><Icon name="plus" /> Create server</Button>}>
+      <div className="grid items-start gap-5 lg:grid-cols-2">
         {nodes.map((n) => {
           // The hungriest first, so what fills a server is easy to find.
           const here = services.filter((s) => s.node_id === n.id).sort((a, b) => (b.in_use?.memory ?? 0) - (a.in_use?.memory ?? 0))
@@ -152,7 +145,7 @@ export function Servers() {
                     {n.builder && <Pill tone="accent">builder</Pill>}
                     {n.cloud && <Pill>{n.cloud.provider}</Pill>}
                   </div>
-                  <div className="truncate font-mono text-[11px] text-zinc-500">{n.id}</div>
+                  <div className="truncate font-mono text-xs text-zinc-500">{n.id}</div>
                 </div>
                 <Status tone={n.connected ? 'ok' : 'warn'}>{n.connected ? 'Connected' : <>Last seen <Time iso={n.last_seen} /></>}</Status>
               </header>
@@ -163,7 +156,7 @@ export function Servers() {
                   <dt className="text-xs text-zinc-500">Edge proxy</dt>
                   <dd>{n.proxy ? <Status tone={n.proxy.state === 'running' ? 'ok' : n.proxy.state === 'failed' ? 'bad' : 'busy'}>{n.proxy.state}</Status> : '—'}</dd>
                 </div>
-                <div><dt className="text-xs text-zinc-500">Joined</dt><dd><Time iso={n.enrolled_at} /></dd></div>
+                <div><dt className="text-xs text-zinc-500">Joined</dt><dd className="whitespace-nowrap"><Time iso={n.enrolled_at} /></dd></div>
                 <Capacity n={n} />
                 {n.cloud && (
                   <div className="col-span-2 sm:col-span-4">
@@ -246,6 +239,6 @@ export function Servers() {
           onConfirm={() => api.removeNode(removing.id, keep)}
           onClose={() => setRemoving(null)} />
       )}
-    </div>
+    </Page>
   )
 }

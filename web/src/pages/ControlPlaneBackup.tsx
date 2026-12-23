@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api'
 import { useResource } from '../live'
-import { Button, Card, Code, Confirm, ErrorNote, Pill, Time } from '../ui'
+import { Button, Card, Code, Confirm, ErrorNote, Pill, Time, Loading } from '../ui'
 
 const size = (n: number) =>
   n >= 1 << 30 ? `${(n / (1 << 30)).toFixed(1)} GB` : n >= 1 << 20 ? `${(n / (1 << 20)).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} kB`
@@ -10,7 +10,7 @@ const size = (n: number) =>
 function RecoveryKey({ value, onDone }: { value: string; onDone: () => void }) {
   const [saved, setSaved] = useState(false)
   return (
-    <div className="space-y-3 rounded-lg border border-amber-900/70 bg-amber-950/20 p-4 text-sm">
+    <div className="space-y-3 rounded-lg border border-amber-500/25 bg-amber-500/10 p-4 text-sm">
       <div className="font-medium text-amber-100">Save this recovery key now. It is not shown again.</div>
       <p className="text-zinc-400">
         Backups are encrypted to it, and slipd keeps only the half that encrypts. Without it, no one can restore them, not even with
@@ -81,7 +81,7 @@ export function ControlPlaneBackupCard() {
       </>
     )}>
       <div className="space-y-3 px-5 py-4 text-sm">
-        {!b ? <div className="text-zinc-500">Loading…</div> : key ? (
+        {!b ? <Loading rows={2} className="" /> : key ? (
           <RecoveryKey value={key} onDone={() => setKey('')} />
         ) : !b.available ? (
           <p className="text-zinc-400">{b.blocked}</p>

@@ -41,7 +41,7 @@ export function MembersCard({ user }: { user: User }) {
     <Card title={<span id="members">Members</span>} actions={<Button size="sm" variant="primary" onClick={() => setEditing('new')}><Icon name="plus" /> Add member</Button>}>
       {members.error && <div className="p-4"><ErrorNote>{members.error}</ErrorNote></div>}
       {handed && (
-        <div className="space-y-2 border-b border-line bg-emerald-950/20 px-5 py-3 text-sm">
+        <div className="space-y-2 border-b border-line bg-emerald-500/10 px-5 py-3 text-sm">
           <div>Give <span className="font-medium">{handed.email}</span> this temporary password. They choose their own when they first sign in; it is not shown again.</div>
           <div className="flex items-center gap-2">
             <code className="rounded-md border border-line bg-canvas px-2 py-1 font-mono text-sm">{handed.password}</code>

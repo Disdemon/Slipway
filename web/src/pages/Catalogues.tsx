@@ -63,7 +63,7 @@ export function CataloguesCard() {
                   </div>
                 )}
                 {c.enabled && c.error && (
-                  <div className="rounded-md border border-amber-900/60 bg-amber-950/20 px-2 py-1.5 text-xs text-amber-200">
+                  <div className="rounded-md border border-amber-500/25 bg-amber-500/10 px-2 py-1.5 text-xs text-amber-200">
                     Last fetch <Time iso={c.checked_at} /> failed: {c.error}{c.fetched_at && ' The last copy that loaded is still used.'}
                   </div>
                 )}

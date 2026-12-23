@@ -1,7 +1,7 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { api, type CloudProvider, type CloudServer, type DNSStatus, type HostDNS, type WildcardCert } from '../api'
 import { useResource } from '../live'
-import { Button, Card, Code, Confirm, Empty, ErrorNote, Field, Icon, Input, Modal, Pill, Status, Time } from '../ui'
+import { Button, Card, Code, Confirm, Empty, ErrorNote, Field, Icon, Input, Modal, Pill, Status, Time, Loading } from '../ui'
 
 // Cloud servers, DNS records and wildcard certificates (ADR-044).
 
@@ -109,7 +109,7 @@ export function DNSCard() {
       </>
     )}>
       <div className="space-y-3 px-5 py-4">
-        {!st ? <div className="text-sm text-zinc-500">Loading…</div> : !st.configured || editing ? (
+        {!st ? <Loading rows={2} className="" /> : !st.configured || editing ? (
           <>
             <p className="text-sm text-zinc-400">
               With a Cloudflare API token, every domain in a zone it can edit gets A and AAAA records to the servers that serve it, kept up to date
@@ -139,7 +139,7 @@ export function DNSCard() {
                 {h.proxied && <Pill tone="accent">proxied</Pill>}
                 <Status tone={dnsTone[h.state]}>{dnsLabel[h.state]}</Status>
               </div>
-              {h.records?.length ? <div className="mt-0.5 font-mono text-[11px] text-zinc-500">{h.records.join(' · ')}</div> : null}
+              {h.records?.length ? <div className="mt-0.5 font-mono text-xs text-zinc-500">{h.records.join(' · ')}</div> : null}
               {h.state !== 'managed' && h.message && <div className="mt-0.5 text-xs text-zinc-500">{h.message}</div>}
             </li>
           ))}
@@ -262,9 +262,9 @@ export function CreateServer({ onClose }: { onClose: () => void }) {
   const select = 'h-8 w-full rounded-lg border border-line bg-canvas px-2 text-sm text-zinc-200 outline-none focus:border-accent'
   return (
     <Modal title="Create a server" onClose={onClose} wide>
-      {!cloud.data ? <div className="text-sm text-zinc-500">Loading…</div> : configured.length === 0 ? (
+      {!cloud.data ? <Loading rows={2} className="" /> : configured.length === 0 ? (
         <div className="space-y-2 text-sm text-zinc-400">
-          <p>Add a Hetzner or DigitalOcean API token under Settings → Cloud providers first.</p>
+          <p>Add a Hetzner or DigitalOcean API token under Settings → Cloud and DNS first.</p>
         </div>
       ) : (
         <form onSubmit={submit} className="space-y-4">

@@ -6,7 +6,7 @@ sidebar: { order: 16 }
 
 ## Members and roles
 
-Add your team in Settings → Members, or with `slip members add`. Each member has one role:
+Add your team in Settings → Team, or with `slip members add`. Each member has one role:
 
 | Role | Can |
 |---|---|
@@ -33,7 +33,7 @@ slip members rm sam@example.com
 
 ## Two-factor sign-in
 
-Two-factor sign-in is optional, and each member turns it on in Settings → Two-factor sign-in.
+Two-factor sign-in is optional, and each member turns it on in Settings → Account.
 
 - It uses an authenticator app (TOTP). The dashboard shows a QR code, and you confirm with a code.
 - Turning it on gives ten one-time recovery codes, shown once. Each one works once. There is no email or server command to turn it off: if you lose your phone and the codes, an Admin must reset it.
@@ -59,7 +59,7 @@ echo "$OIDC_SECRET" | slip sso set oidc --client-id ID --client-secret-stdin \
 slip sso rm github                                          # remove it and unlink the accounts
 ```
 
-In the dashboard this is Settings → Single sign-on.
+In the dashboard this is Settings → Team → Single sign-on.
 
 - A member's provider account links by a **verified email** they have in Slipway. `--trust-email` accepts a provider's addresses when it sends no verified flag.
 - `--join-domains` (and, for GitHub, `--join-orgs`) let people join on their own at first sign-in, as `--join-role` (`viewer` unless given, or `developer`), reaching `--join-projects` or every project. They never join as Admins.
@@ -77,7 +77,7 @@ Single sign-on and passkeys work at the dashboard's own address (`--public-url`,
 
 ## Passkeys
 
-Settings → Passkeys adds one, up to 20 per member. A passkey signs in with no password or code, and can stand in for the authenticator code after a password. Adding or removing one needs a sign-in within the last 15 minutes. Passkeys work only at the dashboard's HTTPS address, or `localhost`.
+Settings → Account → Passkeys adds one, up to 20 per member. A passkey signs in with no password or code, and can stand in for the authenticator code after a password. Adding or removing one needs a sign-in within the last 15 minutes. Passkeys work only at the dashboard's HTTPS address, or `localhost`.
 
 ## API tokens
 

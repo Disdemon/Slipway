@@ -54,7 +54,7 @@ slip log-settings --retention-days 30 --max-mb 5120
 slip log-settings --http-logs off
 ```
 
-In the dashboard, this is **Settings → Stored logs**.
+In the dashboard, this is **Settings → Logs and audit**.
 
 ## Log drains
 
@@ -124,7 +124,7 @@ slip alerts rule restart_loop off
 
 ### Thresholds and durations
 
-Admins change a rule for every project in **Settings → Alerts**, or:
+Admins change a rule for every project in **Settings → Alerts and email**, or:
 
 ```sh
 slip alerts rule disk_full --threshold 80

@@ -3,7 +3,7 @@ import { api, PRODUCTION, type Backup, type BackupSchedule, type DrillSchedule, 
 import { useResource } from '../live'
 import { useCan } from '../me'
 import { Link, navigate, servicePath } from '../router'
-import { Button, Card, Code, Confirm, CopyButton, ErrorNote, Field, Icon, Input, Modal, Pill, Status, Time, duration, type Tone } from '../ui'
+import { Button, Card, Code, Confirm, CopyButton, ErrorNote, Field, Icon, Input, Modal, Pill, Status, Time, duration, type Tone, Loading } from '../ui'
 
 // Databases Slipway runs: see docs/adr/0012-databases.md.
 
@@ -93,7 +93,7 @@ export function CreateDatabase({ project, env, taken, onClose, onCreated }: {
           <Field label="Version"><Input mono value={version} onChange={(ev) => setVersion(ev.target.value)} placeholder={e.version} /></Field>
         </div>
         <Field label="Backups" hint={noStorage
-          ? <>Backups need storage first: set an S3 bucket in <Link to="/settings" className="text-zinc-300 underline">Settings</Link>.</>
+          ? <>Backups need storage first: set an S3 bucket in <Link to="/settings#backups" className="text-zinc-300 underline">Settings</Link>.</>
           : 'Backups go to your S3-compatible bucket; the last 7 scheduled ones are kept.'}>
           <Select value={backup} onChange={setBackup} options={schedules} />
         </Field>
@@ -207,8 +207,8 @@ export function DatabaseTab({ s, onChanged }: { s: Service; onChanged: () => voi
         </Button>
       }>
         {storage.data && !configured && (
-          <div className="mb-3 rounded-xl border border-amber-900/60 bg-amber-400/5 px-4 py-3 text-sm text-amber-200">
-            Backups need an S3-compatible bucket. <Link to="/settings" className="underline">Set one in Settings</Link>.
+          <div className="mb-3 rounded-xl border border-amber-500/25 bg-amber-400/5 px-4 py-3 text-sm text-amber-200">
+            Backups need an S3-compatible bucket. <Link to="/settings#backups" className="underline">Set one in Settings</Link>.
           </div>
         )}
         {error && <div className="mb-3"><ErrorNote>{error}</ErrorNote></div>}
@@ -578,8 +578,8 @@ export function VolumeBackupsTab({ s, onChanged }: { s: Service; onChanged: () =
         </Button>
       }>
         {storage.data && !configured && (
-          <div className="mb-3 rounded-xl border border-amber-900/60 bg-amber-400/5 px-4 py-3 text-sm text-amber-200">
-            Backups need an S3-compatible bucket. <Link to="/settings" className="underline">Set one in Settings</Link>.
+          <div className="mb-3 rounded-xl border border-amber-500/25 bg-amber-400/5 px-4 py-3 text-sm text-amber-200">
+            Backups need an S3-compatible bucket. <Link to="/settings#backups" className="underline">Set one in Settings</Link>.
           </div>
         )}
         {error && <div className="mb-3"><ErrorNote>{error}</ErrorNote></div>}
@@ -750,7 +750,7 @@ export function BackupStorageCard() {
       </>
     )}>
       <div className="px-5 py-4">
-      {!s ? <div className="text-sm text-zinc-500">Loading…</div> : editing || !s.configured ? (
+      {!s ? <Loading rows={2} className="" /> : editing || !s.configured ? (
         <StorageForm current={s.configured ? s : undefined} onDone={() => { setEditing(false); res.reload() }} onCancel={s.configured ? () => setEditing(false) : undefined} />
       ) : (
         <dl className="grid grid-cols-[7rem_1fr] gap-x-4 gap-y-1.5 text-sm">

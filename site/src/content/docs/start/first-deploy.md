@@ -49,7 +49,7 @@ slip builds --project shop web                      # build history; --log N for
 
 ## 5. Deploy on every push
 
-Connect GitHub from **Settings → Create GitHub App**, or GitLab, Gitea, Forgejo or Bitbucket from **Settings → Git hosts**. Then every push to the branch builds and deploys, and pull requests can get [previews](/guides/previews/). Without either, `slip webhook --project shop web` prints a webhook to add to the repository.
+Connect GitHub, GitLab, Gitea, Forgejo or Bitbucket under **Settings → Git**. Then every push to the branch builds and deploys, and pull requests can get [previews](/guides/previews/). Without either, `slip webhook --project shop web` prints a webhook to add to the repository.
 
 ## 6. Change it, and go back
 

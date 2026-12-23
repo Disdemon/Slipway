@@ -134,7 +134,7 @@ func (cp *ControlPlane) AddAlertChannel(ctx context.Context, req ChannelRequest)
 			return ChannelView{}, &invalidArgError{err}
 		}
 		if _, err := cp.store.SMTPSettings(ctx); errors.Is(err, state.ErrNotFound) {
-			return ChannelView{}, &invalidArgError{errors.New("set up an SMTP server first: Settings → Email, or slip alerts smtp set")}
+			return ChannelView{}, &invalidArgError{errors.New("set up an SMTP server first: Settings → Alerts and email, or slip alerts smtp set")}
 		} else if err != nil {
 			return ChannelView{}, err
 		}

@@ -42,7 +42,7 @@ Objects are named `<prefix><project>/<environment>/<service>/<time>-<n>.<ext>.gz
 
 ## Volume backups
 
-A service that has volumes has a **Backups** tab. All its volumes go into one `.tar.gz` in the same bucket, with a folder per volume and owners and permissions kept.
+A service that has volumes has **More → Backups** on its page. All its volumes go into one `.tar.gz` in the same bucket, with a folder per volume and owners and permissions kept.
 
 ```sh
 slip backups schedule --project shop --every daily --stop uploads   # --every off for only when asked

@@ -128,7 +128,7 @@ function StackSummary({ stack: st }: { stack: Stack }) {
       </div>
       {st.error && <ErrorNote>The last change to the file could not be applied: {st.error}</ErrorNote>}
       {st.removed.length > 0 && (
-        <div className="rounded-xl border border-amber-900/60 bg-amber-950/20 p-3 text-xs text-amber-200">
+        <div className="rounded-xl border border-amber-500/25 bg-amber-500/10 p-3 text-xs text-amber-200">
           No longer in the file, still running: <span className="font-mono">{st.removed.join(', ')}</span>. Remove each from its settings when you no longer need it.
         </div>
       )}
@@ -279,7 +279,7 @@ export function ExportEnvironment({ project, env, onClose }: { project: string; 
             </div>
             <pre className="max-h-80 overflow-auto rounded-xl border border-line bg-canvas p-3 font-mono text-xs text-zinc-300">{files[shown]}</pre>
             {notes.length > 0 && (
-              <ul className="space-y-1 rounded-xl border border-amber-900/60 bg-amber-950/20 p-3 text-xs text-amber-200">
+              <ul className="space-y-1 rounded-xl border border-amber-500/25 bg-amber-500/10 p-3 text-xs text-amber-200">
                 {notes.map((n, i) => <li key={i}>• {n}</li>)}
               </ul>
             )}

@@ -5,6 +5,16 @@ workflow fails for a tag without one.
 
 ## Unreleased
 
+- A new look: black and dark gray (or white) with teal only for buttons, links
+  and what is selected, its own font, and the logos of what each app runs.
+- The project page is a map you can move, zoom and tidy, and a list on phones.
+- An app's page has one list of deployments, each with its build log, pre-deploy
+  output and changes, in place of separate lists of builds and deploys. Shell,
+  cron jobs, backups and diagnosis are under **More**, and its settings have a
+  list to jump around with.
+- Settings are in sections with addresses of their own, such as
+  `/settings#backups`.
+- Fixed: a project's settings page was blank in the newest browsers.
 - One app can no longer take its server down: some memory is kept for the
   system and Slipway, Docker's log files are limited to 30 MB for each
   container, and an app may have 4096 processes. It applies to each app from

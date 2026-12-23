@@ -39,10 +39,10 @@ export function ShellTab({ s }: { s: Service }) {
     if (run === 0 || !box.current) return
     const term = new Terminal({
       cursorBlink: true,
-      fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+      fontFamily: '"JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
       fontSize: 13,
       // The terminal stays dark in both themes.
-      theme: { background: '#0b0f10', foreground: '#e9efef', cursor: '#2dd4bf', selectionBackground: '#354448' },
+      theme: { background: '#060607', foreground: '#ededef', cursor: '#2dd4bf', selectionBackground: '#3a3a40' },
     })
     const fit = new FitAddon()
     term.loadAddon(fit)
@@ -127,7 +127,7 @@ export function ShellTab({ s }: { s: Service }) {
         </span>
       </div>
       {state.phase === 'ended' && state.error && <div className="px-4 pt-3"><ErrorNote>{state.error}</ErrorNote></div>}
-      <div ref={box} className="min-h-0 flex-1 bg-[#0b0f10] p-2" aria-label="Terminal" />
+      <div ref={box} className="min-h-0 flex-1 bg-[#060607] p-2" aria-label="Terminal" />
     </div>
   )
 }

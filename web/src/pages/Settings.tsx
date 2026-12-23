@@ -1,8 +1,9 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { api, can, roleTitle, type Token, type User } from '../api'
 import { useCluster } from '../cluster'
 import { useResource } from '../live'
-import { Button, Card, Code, Confirm, Empty, ErrorNote, Time } from '../ui'
+import { Link } from '../router'
+import { Button, Card, Code, Confirm, Empty, ErrorNote, Icon, Page, Time, type IconName } from '../ui'
 import { BackupStorageCard } from './Database'
 import { ControlPlaneBackupCard } from './ControlPlaneBackup'
 import { AICard } from './Diagnosis'
@@ -20,10 +21,40 @@ import { ChangePasswordForm, MembersCard } from './Members'
 import { CertificatesCard, CloudCard, DNSCard } from './Provisioning'
 import { PasskeysCard, SSOCard } from './SignInMethods'
 
-// showIfAsked scrolls to the section the address names, once the cards above
-// it have loaded and stopped pushing it down.
-const showIfAsked = (el: HTMLElement | null) => {
-  if (el && window.location.hash === `#${el.id}`) window.setTimeout(() => el.isConnected && el.scrollIntoView({ block: 'start' }), 400)
+type Section = 'account' | 'tokens' | 'team' | 'git' | 'servers' | 'templates' | 'backups' | 'notifications' | 'logs' | 'ai' | 'updates'
+
+const sections: { id: Section; label: string; icon: IconName; about: string; admin?: boolean }[] = [
+  { id: 'account', label: 'Account', icon: 'lock', about: 'Your password and how you sign in.' },
+  { id: 'tokens', label: 'API tokens', icon: 'key', about: 'Keys for scripts, CI and AI agents.' },
+  { id: 'team', label: 'Team', icon: 'user', about: 'Who can sign in here, and what they may do.', admin: true },
+  { id: 'git', label: 'Git', icon: 'git', about: 'Where your code lives, so pushes deploy.', admin: true },
+  { id: 'servers', label: 'Cloud and DNS', icon: 'globe', about: 'Accounts Slipway may make servers, DNS records and certificates with.', admin: true },
+  { id: 'templates', label: 'Templates', icon: 'layers', about: 'Where ready-made apps come from.', admin: true },
+  { id: 'backups', label: 'Backups', icon: 'disk', about: 'Where backups go, and a copy of Slipway itself.', admin: true },
+  { id: 'notifications', label: 'Alerts and email', icon: 'bell', about: 'What Slipway warns about, and the server it sends email with.', admin: true },
+  { id: 'logs', label: 'Logs and audit', icon: 'terminal', about: 'How long logs are kept, and who did what.', admin: true },
+  { id: 'ai', label: 'AI', icon: 'sparkle', about: 'Diagnosis, and what it may change without asking.', admin: true },
+  { id: 'updates', label: 'Updates', icon: 'refresh', about: 'The version of Slipway that runs.', admin: true },
+]
+
+// Addresses from before Settings had sections.
+const older: Record<string, Section> = { 'two-factor': 'account', members: 'team', email: 'notifications', audit: 'logs' }
+
+function useSection(admin: boolean): Section {
+  const read = () => window.location.hash.slice(1)
+  const [hash, setHash] = useState(read)
+  useEffect(() => {
+    const on = () => setHash(read())
+    window.addEventListener('popstate', on)
+    window.addEventListener('hashchange', on)
+    return () => {
+      window.removeEventListener('popstate', on)
+      window.removeEventListener('hashchange', on)
+    }
+  }, [])
+  // GitHub sends the browser back to /settings/github.
+  const asked = window.location.pathname === '/settings/github' ? 'git' : older[hash] ?? hash
+  return sections.find((s) => s.id === asked && (admin || !s.admin))?.id ?? 'account'
 }
 
 export function Settings({ user, onUser, onSignOut }: { user: User; onUser: (u: User) => void; onSignOut: () => void }) {
@@ -53,10 +84,10 @@ export function Settings({ user, onUser, onSignOut }: { user: User; onUser: (u: 
     }
   }
 
-  return (
-    <div className="mx-auto max-w-3xl space-y-6 px-8 py-10">
-      <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
-      <Card title="Account">
+  const at = useSection(admin)
+  const here = sections.find((x) => x.id === at)!
+  const account = (
+      <Card title="Your account">
         <dl className="divide-y divide-line text-sm">
           <div className="grid grid-cols-[8rem_1fr] px-5 py-2.5"><dt className="text-zinc-500">Email</dt><dd>{user.email}</dd></div>
           <div className="grid grid-cols-[8rem_1fr] px-5 py-2.5"><dt className="text-zinc-500">Role</dt><dd>{roleTitle(user.role)}</dd></div>
@@ -78,33 +109,9 @@ export function Settings({ user, onUser, onSignOut }: { user: User; onUser: (u: 
           </div>
         </dl>
       </Card>
-
-      {admin && <UpgradeCard />}
-      <TwoFactorCard user={user} onChange={(totp) => onUser({ ...user, totp })} />
-      <PasskeysCard user={user} onUser={onUser} onSignOut={onSignOut} />
-      {admin && (
-        <>
-          <MembersCard user={user} />
-          <SSOCard user={user} />
-          <GitHubCard />
-          <GitHostsCard admin={admin} />
-          <CloudCard />
-          <DNSCard />
-          <CertificatesCard />
-          <CataloguesCard />
-          <div id="backups" ref={showIfAsked} className="scroll-mt-6"><BackupStorageCard /></div>
-          <ControlPlaneBackupCard />
-          <RulesCard title="Alerts" />
-          <EmailCard />
-          <LogsCard />
-          <LogDrainsCard />
-          <AICard />
-          <AIPoliciesCard />
-          <AuditCard />
-        </>
-      )}
-
-      <Card title="API tokens">
+  )
+  const tokenList = (
+      <Card title="Your tokens">
         <div className="space-y-3 border-b border-line px-5 py-4">
           <p className="text-sm text-zinc-400">
             For CI, scripts and AI agents: <Code>SLIP_TOKEN=… slip deploy web</Code>, or an MCP client (<Code>slip mcp</Code>, or <Code>/mcp</Code> on this server).
@@ -138,7 +145,7 @@ export function Settings({ user, onUser, onSignOut }: { user: User; onUser: (u: 
           </form>
           {error && <ErrorNote>{error}</ErrorNote>}
           {created && (
-            <div className="space-y-2 rounded-lg border border-emerald-900/70 bg-emerald-950/20 p-3 text-sm">
+            <div className="space-y-2 rounded-lg border border-emerald-500/25 bg-emerald-500/10 p-3 text-sm">
               <div>Token <span className="font-medium">{created.name}</span> — copy it now, it is not shown again:</div>
               <div className="flex gap-2">
                 <input readOnly value={created.token} onFocus={(e) => e.currentTarget.select()} aria-label="New token"
@@ -170,7 +177,40 @@ export function Settings({ user, onUser, onSignOut }: { user: User; onUser: (u: 
           </ul>
         )}
       </Card>
+  )
+  const body: Record<Section, ReactNode> = {
+    account: <>{account}<TwoFactorCard user={user} onChange={(totp) => onUser({ ...user, totp })} /><PasskeysCard user={user} onUser={onUser} onSignOut={onSignOut} /></>,
+    tokens: tokenList,
+    team: <><MembersCard user={user} /><SSOCard user={user} /></>,
+    git: <><GitHubCard /><GitHostsCard admin={admin} /></>,
+    servers: <><CloudCard /><DNSCard /><CertificatesCard /></>,
+    templates: <CataloguesCard />,
+    backups: <><BackupStorageCard /><ControlPlaneBackupCard /></>,
+    notifications: <><RulesCard title="Alerts" /><EmailCard /></>,
+    logs: <><LogsCard /><LogDrainsCard /><AuditCard /></>,
+    ai: <><AICard /><AIPoliciesCard /></>,
+    updates: <UpgradeCard />,
+  }
 
+  return (
+    <Page title="Settings">
+      <div className="gap-10 lg:flex">
+        <nav aria-label="Settings" className="-mx-4 mb-6 flex gap-1 overflow-x-auto border-b border-line px-4 pb-3 [scrollbar-width:none] sm:-mx-8 sm:px-8 lg:sticky lg:top-8 lg:mx-0 lg:mb-0 lg:w-48 lg:shrink-0 lg:flex-col lg:self-start lg:border-0 lg:p-0">
+          {sections.filter((x) => admin || !x.admin).map((x) => (
+            <Link key={x.id} to={`/settings#${x.id}`} keepScroll
+              className={`flex h-9 shrink-0 items-center gap-2.5 rounded-lg px-2.5 text-sm transition-colors ${x.id === at ? 'bg-raised font-medium text-zinc-100' : 'text-zinc-400 hover:bg-raised/60 hover:text-zinc-100'}`}>
+              <Icon name={x.icon} className={`size-4 ${x.id === at ? 'text-accent-strong' : 'text-zinc-500'}`} />{x.label}
+            </Link>
+          ))}
+        </nav>
+        <div className="min-w-0 flex-1 space-y-6">
+          <div>
+            <h2 className="text-lg font-semibold tracking-tight">{here.label}</h2>
+            <p className="mt-0.5 text-sm text-zinc-400">{here.about}</p>
+          </div>
+          {body[at]}
+        </div>
+      </div>
       {revoke && (
         <Confirm
           title={`Revoke ${revoke.name}?`}
@@ -184,6 +224,6 @@ export function Settings({ user, onUser, onSignOut }: { user: User; onUser: (u: 
           onClose={() => setRevoke(null)}
         />
       )}
-    </div>
+    </Page>
   )
 }

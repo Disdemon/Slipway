@@ -3,7 +3,7 @@ import { RulesCard } from './AlertRules'
 import { api, type Alert, type AlertChannel, type AlertRule, type SMTPSettings } from '../api'
 import { useResource } from '../live'
 import { Link, servicePath } from '../router'
-import { Button, Card, Code, Confirm, CopyButton, Empty, ErrorNote, Field, Icon, Input, Modal, Status, Time, duration } from '../ui'
+import { Button, Card, Code, Confirm, CopyButton, Empty, ErrorNote, Field, Icon, Input, Modal, Status, Time, duration, Loading, Page } from '../ui'
 
 // Alerts (ADR-014, ADR-023, ADR-054): built-in rules send to Discord, Slack,
 // email, Telegram or a signed webhook when a condition starts and when it
@@ -24,11 +24,7 @@ export function Alerts() {
   const firing = list.filter((a) => a.firing)
   const resolved = list.filter((a) => !a.firing)
   return (
-    <div className="mx-auto max-w-4xl space-y-6 px-8 py-10">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Alerts</h1>
-        <p className="mt-1 text-sm text-zinc-400">Slipway checks its rules every 30 seconds and tells your channels when something starts and stops going wrong.</p>
-      </div>
+    <Page title="Alerts" about="Slipway checks its rules every 30 seconds, and tells your channels when something goes wrong and when it is fixed.">
       {alerts.error && <ErrorNote>{alerts.error}</ErrorNote>}
 
       <Card title={<>Firing <span className="ml-1 text-xs font-normal text-zinc-500">{firing.length}</span></>}>
@@ -45,7 +41,7 @@ export function Alerts() {
           <ul className="divide-y divide-line">{resolved.slice(0, 50).map((a) => <AlertRow key={a.id} a={a} />)}</ul>
         </Card>
       )}
-    </div>
+    </Page>
   )
 }
 
@@ -156,10 +152,10 @@ function ChannelsCard() {
                 <span className="w-16 shrink-0 text-xs text-zinc-500">{kindLabel[c.kind] ?? c.kind}</span>
                 <div className="min-w-0 flex-1">
                   <div className="font-medium text-zinc-100">{c.name}</div>
-                  <div className="truncate font-mono text-[11px] text-zinc-500">{c.kind === 'email' ? c.recipients?.join(', ') : c.kind === 'telegram' ? `chat ${c.chat_id}` : c.url}</div>
+                  <div className="truncate font-mono text-xs text-zinc-500">{c.kind === 'email' ? c.recipients?.join(', ') : c.kind === 'telegram' ? `chat ${c.chat_id}` : c.url}</div>
                   <button type="button" onClick={() => setEditRules(c)} className="mt-0.5 text-left text-xs text-zinc-400 hover:text-zinc-100"
                     title="Choose which alerts this channel gets">
-                    {rulesSummary(c.rules, rules.data)} <span className="text-zinc-600">· change</span>
+                    {rulesSummary(c.rules, rules.data)} <span className="text-zinc-500">· change</span>
                   </button>
                 </div>
                 <div className="text-right text-xs text-zinc-500">
@@ -203,7 +199,7 @@ function ChannelsCard() {
         </div>
         {kind === 'email' && smtp.data?.configured === false ? (
           <p className="text-xs text-amber-300">
-            Set up an SMTP server first, in <Link to="/settings" className="underline">Settings → Email</Link>.
+            Set up an SMTP server first, in <Link to="/settings#notifications" className="underline">Settings → Alerts and email</Link>.
           </p>
         ) : (
           <p className="text-xs text-zinc-500">
@@ -215,7 +211,7 @@ function ChannelsCard() {
         )}
         {error && <ErrorNote>{error}</ErrorNote>}
         {created?.secret && (
-          <div className="space-y-2 rounded-lg border border-emerald-900/70 bg-emerald-950/20 p-3 text-sm">
+          <div className="space-y-2 rounded-lg border border-emerald-500/25 bg-emerald-500/10 p-3 text-sm">
             <div>Webhook <span className="font-medium">{created.name}</span> added. Its signing secret is shown only now:</div>
             <div className="flex items-center gap-2 rounded-lg border border-line bg-canvas py-1 pl-3 pr-1 font-mono text-xs">
               <span className="min-w-0 flex-1 truncate">{created.secret}</span><CopyButton text={created.secret} />
@@ -325,7 +321,7 @@ export function EmailCard() {
       </>
     )}>
       <div className="space-y-4 px-5 py-4">
-        {!s ? <div className="text-sm text-zinc-500">Loading…</div> : editing || !s.configured ? (
+        {!s ? <Loading rows={2} className="" /> : editing || !s.configured ? (
           <SMTPForm current={s.configured ? s : undefined} onDone={() => { setEditing(false); res.reload() }} onCancel={s.configured ? () => setEditing(false) : undefined} />
         ) : (
           <>

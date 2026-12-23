@@ -191,7 +191,7 @@ function JobRow({ job: j, open, deploy, busy, onSelect, onRun, onEdit, onToggle,
             <span className="font-mono text-xs text-zinc-300">{j.schedule}</span>
             <span className="text-xs text-zinc-500">{j.timezone}</span>
           </div>
-          <div className="truncate font-mono text-[11px] text-zinc-500" title={j.command}>{j.command}</div>
+          <div className="truncate font-mono text-xs text-zinc-500" title={j.command}>{j.command}</div>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-zinc-500">
             <span>Next: {next ? <time dateTime={next} title={`${fmt(next, j.timezone)} (${j.timezone})\n${fmt(next)} (your time)`}><Time iso={next} /></time> : <span>{j.enabled ? '—' : 'not scheduled'}</span>}</span>
             <span className="flex items-center gap-1.5">Last:{' '}
@@ -317,7 +317,7 @@ function RunOutput({ s, job, run }: { s: Service; job: string; run: CronRun }) {
       <pre ref={ref} tabIndex={0} aria-label={`Output of run #${run.number}`} onScroll={(e) => {
         const el = e.currentTarget
         follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24
-      }} className="max-h-80 overflow-auto whitespace-pre-wrap break-words bg-sunken px-4 py-3 font-mono text-[11.5px] leading-relaxed text-zinc-300">
+      }} className="max-h-80 overflow-auto whitespace-pre-wrap break-words bg-sunken px-4 py-3 font-mono text-xs leading-relaxed text-zinc-300">
         {!res.data ? 'Loading…' : res.data.output || (active(r) ? 'Waiting for output…' : 'No output.')}
       </pre>
     </div>

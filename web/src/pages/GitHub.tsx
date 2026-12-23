@@ -22,7 +22,7 @@ function useGitHubReturn(onDone: (note: string) => void, onError: (err: string) 
     const state = q.get('state')
     const installation = Number(q.get('installation_id'))
     const key = code ?? (installation ? `i${installation}` : '')
-    navigate('/settings', { replace: true, keepScroll: true })
+    navigate('/settings#git', { replace: true, keepScroll: true })
     if (!key || handled.has(key)) return
     handled.add(key)
     const work = code
@@ -60,7 +60,7 @@ export function GitHubCard() {
     >
       <div className="space-y-4 px-5 py-4">
         {error && <ErrorNote>{error}</ErrorNote>}
-        {note && <div className="rounded-lg border border-emerald-900/70 bg-emerald-950/20 px-3 py-2 text-sm text-emerald-200">{note}</div>}
+        {note && <div className="rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-200">{note}</div>}
         {gh.error && <ErrorNote>{gh.error}</ErrorNote>}
         {info && (info.connected ? <Connected info={info} onDisconnect={() => setDisconnect(true)} /> : <Connect info={info} onError={setError} />)}
       </div>
@@ -133,7 +133,7 @@ function Connect({ info, onError }: { info: GitHubInfo; onError: (e: string) => 
         <li className="flex items-center gap-2"><Icon name="check" className="size-3.5 text-emerald-400" />Checks fork authors before previews</li>
       </ul>
       {info.blocked ? (
-        <div className="rounded-lg border border-amber-900/60 bg-amber-950/20 px-3 py-2.5 text-sm text-amber-200">{info.blocked}.</div>
+        <div className="rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2.5 text-sm text-amber-200">{info.blocked}.</div>
       ) : (
         <div className="space-y-3 rounded-lg border border-line bg-canvas/60 p-3">
           <div className="flex flex-wrap items-center gap-4 text-sm">
@@ -176,7 +176,7 @@ function Connected({ info, onDisconnect }: { info: GitHubInfo; onDisconnect: () 
         </a>
       </div>
       {info.installations.length === 0 ? (
-        <div className="rounded-lg border border-amber-900/60 bg-amber-950/20 px-3 py-2.5 text-sm text-amber-200">
+        <div className="rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2.5 text-sm text-amber-200">
           Not installed anywhere yet: install it on the accounts whose repositories Slipway should build.
         </div>
       ) : (
@@ -278,7 +278,7 @@ export function RepoPicker({ selected, onPick }: { selected: string; onPick: (r:
     return (
       <div className="flex items-center justify-between gap-3 rounded-lg border border-dashed border-line-strong px-3 py-2.5 text-xs text-zinc-500">
         <span>Connect GitHub, GitLab, Gitea or Bitbucket to pick a repository here and build private ones.</span>
-        <Link to="/settings" className="shrink-0 text-accent-strong hover:underline">Connect</Link>
+        <Link to="/settings#git" className="shrink-0 text-accent-strong hover:underline">Connect</Link>
       </div>
     )
   }
