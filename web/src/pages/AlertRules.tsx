@@ -94,7 +94,7 @@ function Value({ label, value, from }: { label: string; value: string; from?: Al
 }
 
 function durationLabel(r: AlertRule) {
-  return r.id === 'restart_loop' ? 'Within' : 'For'
+  return r.id === 'restart_loop' ? 'Within' : r.id === 'error_rate' ? 'Over' : 'For'
 }
 
 function thresholdText(r: AlertRule) {
@@ -166,7 +166,7 @@ function RuleDialog({ rule, project, onClose, onSaved }: {
           </Field>
         )}
         {rule.for_seconds !== undefined && (
-          <Field label={rule.id === 'restart_loop' ? 'Restarts are counted over' : 'Only after it has held for'} hint={`Such as 90s, 5m or 1h. ${inherit}`}>
+          <Field label={rule.id === 'restart_loop' ? 'Restarts are counted over' : rule.id === 'error_rate' ? 'Requests are counted over' : 'Only after it has held for'} hint={`Such as 90s, 5m or 1h. ${inherit}`}>
             <Input mono value={duration} placeholder={durationText(rule.for_seconds)} onChange={(e) => setDuration(e.target.value)} />
           </Field>
         )}

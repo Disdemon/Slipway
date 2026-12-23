@@ -78,6 +78,7 @@ later record supersedes an earlier one instead.
 | [070](0070-sleeping-apps.md) | Apps that sleep while nobody visits | Accepted |
 | [071](0071-registry-sign-ins.md) | Sign-ins for private images | Accepted |
 | [072](0072-marketplace.md) | The marketplace | Accepted |
+| [073](0073-traffic.md) | Traffic of each service | Accepted |
 
 ## Template
 

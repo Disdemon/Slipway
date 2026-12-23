@@ -40,7 +40,7 @@ install, guides, the CLI reference and the [architecture decisions](docs/adr/).
 | **Deploy** | Git push, Dockerfile, Railpack or an image; Docker Compose; 20 one-click templates and community catalogues; replicas across servers |
 | **Environments** | Projects with production, staging and per-PR previews; variables, secrets and references; custom domains with automatic HTTPS |
 | **Data** | Postgres, MySQL, MariaDB, MongoDB and Redis; S3 backups, restore drills, point-in-time recovery for Postgres; volume backups |
-| **Operate** | Live and stored logs with search and drains, HTTP request logs, metrics, alerts (Discord, Slack, email, Telegram, webhooks) with thresholds per project, uptime checks and status pages, cron jobs, a shell into any container |
+| **Operate** | Live and stored logs with search and drains, HTTP request logs, traffic and response times for each app, metrics, alerts (Discord, Slack, email, Telegram, webhooks) with thresholds per project, uptime checks and status pages, cron jobs, a shell into any container |
 | **Servers** | WireGuard mesh between servers, a registry on each builder, image cleanup; create servers on Hetzner or DigitalOcean, DNS on Cloudflare |
 | **Teams** | Roles and project limits, SSO (Google, GitHub, OIDC), passkeys, two-factor sign-in, an audit log with a hash chain |
 | **AI** | Diagnosis from logs and metrics, reversible actions with approvals, and an MCP server for your own AI tools |

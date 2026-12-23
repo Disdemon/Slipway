@@ -9,6 +9,7 @@ import { Button, CopyButton, ErrorNote, Icon, Loading, Menu, StatusDot } from '.
 import { LogHistory } from './LogHistory'
 import { Highlighted, Line, LogFrame, cleanLine, levelOf, useStick, type Level } from './LogLines'
 import { RangePicker, rate, toMarks, useMetrics } from './Metrics'
+import { FailingServices, RequestBars, number, over, share, useEnvTraffic } from './Traffic'
 
 // Everything an environment's services print and use, together, so that a
 // problem which crosses services is followed on one page. See
@@ -212,15 +213,20 @@ export function ProjectMetrics({ project, env, services }: { project: string; en
   const events = useResource(() => api.timeline(project, { environment: env, range }).catch(() => ({ events: [] })), [project, env, range, m])
   const marks = useMemo(() => toMarks(events.data?.events, true), [events.data])
   const step = m?.step_seconds ?? 60
-  const [by, setBy] = useState<'memory' | 'cpu'>('memory')
+  const [by, setBy] = useState<'memory' | 'cpu' | 'requests'>('memory')
+  const traffic = useEnvTraffic(project, env, range, m).data
+  const visited = !!traffic && traffic.total.requests > 0
+  const requestsOf = (name: string) => traffic?.services.find((t) => t.service === name)
+  const asked = (name: string) => requestsOf(name)?.total.requests ?? -1
   const rows = useMemo(() => (m?.services ?? []).flatMap((x) => {
     const service = services.find((s) => s.name === x.service)
     return service ? [{ x, service }] : []
-  }).sort((a, b) => (newest(b.x[by]) ?? -1) - (newest(a.x[by]) ?? -1)), [m, services, by])
+  }).sort((a, b) => (by === 'requests' ? asked(b.x.service) - asked(a.x.service) : (newest(b.x[by]) ?? -1) - (newest(a.x[by]) ?? -1))),
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  [m, services, by, traffic])
 
   // One scale for all, so that a busy service looks busy.
   const topCPU = useMemo(() => rows.reduce((n, { x }) => x.cpu.reduce((a, b) => Math.max(a, b), n), 10) * 1.1, [rows])
-  const over = { '1h': 'last hour', '6h': 'last 6 hours', '24h': 'last 24 hours', '7d': 'last 7 days' }[range]
 
   if (services.length === 0) return <Nothing>Nothing runs in {env} yet. What your services use will be here, side by side.</Nothing>
   if (!m) return res.error ? <div className="p-6"><ErrorNote>{res.error}</ErrorNote></div> : <Loading className="p-6" rows={6} />
@@ -231,6 +237,10 @@ export function ProjectMetrics({ project, env, services }: { project: string; en
         <span className="text-xs text-zinc-500 max-sm:hidden">All of {env} together, then each service</span>
       </div>
       {res.error && <ErrorNote>{res.error}</ErrorNote>}
+      {visited && <FailingServices project={project} env={env} traffic={traffic} range={range} marks={marks} />}
+      {visited && (
+        <RequestBars title={`Requests: ${number(traffic.total.requests)}, ${share(traffic.total.server_errors, traffic.total.requests)} failed`} t={traffic} marks={marks} />
+      )}
       <div className="grid gap-3 lg:grid-cols-3">
         <TimeChart title="CPU (100% is one core)" value={cpu.sums.length > 0 && percent(newest(cpu.sums))} times={cpu.times} step={step}
           series={[{ label: 'CPU', values: cpu.sums }]} format={percent} minTop={10} loading={res.loading} marks={marks} />
@@ -244,10 +254,10 @@ export function ProjectMetrics({ project, env, services }: { project: string; en
           <thead className="border-b border-line text-xs text-zinc-500">
             <tr>
               <th scope="col" className="px-4 py-2.5 font-medium">Service</th>
-              {([['cpu', 'CPU'], ['memory', 'Memory']] as const).map(([id, label]) => (
-                <th key={id} scope="col" aria-sort={by === id ? 'descending' : undefined} className="px-4 py-2.5 font-medium">
-                  <button type="button" onClick={() => setBy(id)} title={`Most ${label} first`} className={`flex items-center gap-1 hover:text-zinc-200 ${by === id ? 'text-zinc-200' : ''}`}>
-                    {label}<span className="-ml-1 max-sm:hidden">, {over}</span>{by === id && <Icon name="chevron" className="size-3" />}
+              {([['cpu', 'CPU'], ['memory', 'Memory'], ...(visited ? [['requests', 'Requests']] as const : [])] as const).map(([id, label]) => (
+                <th key={id} scope="col" aria-sort={by === id ? 'descending' : undefined} className={`px-4 py-2.5 font-medium ${id === 'requests' ? 'max-md:hidden' : ''}`}>
+                  <button type="button" onClick={() => setBy(id)} title={`Most ${label} first`} className={`flex items-center gap-1 whitespace-nowrap hover:text-zinc-200 ${by === id ? 'text-zinc-200' : ''}`}>
+                    {label}<span className="-ml-1 max-sm:hidden">, {over[range]}</span>{by === id && <Icon name="chevron" className="size-3" />}
                   </button>
                 </th>
               ))}
@@ -261,6 +271,7 @@ export function ProjectMetrics({ project, env, services }: { project: string; en
               const times = x.at.map((t) => t * 1000)
               const tight = limit > 0 && (now.memory ?? 0) > 0.9 * limit
               const h = healthOf(s, cluster.data?.nodes ?? [])
+              const got = requestsOf(s.name)?.total
               return (
                 <tr key={s.id} className="cursor-pointer hover:bg-hover/60" onClick={() => navigate(servicePath(project, env, s.name, 'metrics'))}>
                   <td className="w-px whitespace-nowrap px-4 py-3">
@@ -285,6 +296,12 @@ export function ProjectMetrics({ project, env, services }: { project: string; en
                       <Sparkline times={times} values={x.memory} step={step} top={limit || undefined} label={`Memory of ${s.name}`} />
                     </span>
                   </td>
+                  {visited && (
+                    <td className="whitespace-nowrap px-4 py-3 tabular-nums text-zinc-200 max-md:hidden">
+                      {got ? number(got.requests) : '—'}
+                      {!!got?.server_errors && <span className="ml-2 text-xs text-red-400">{share(got.server_errors, got.requests)} failed</span>}
+                    </td>
+                  )}
                   <td className="whitespace-nowrap px-4 py-3 text-xs tabular-nums text-zinc-400 max-lg:hidden">{now.rx === undefined ? '—' : <>in {rate(now.rx)}<br />out {rate(now.tx)}</>}</td>
                 </tr>
               )

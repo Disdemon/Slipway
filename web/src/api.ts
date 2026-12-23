@@ -808,6 +808,29 @@ export type MetricPoint = {
   restarts?: number
 }
 export type Metrics = { range: MetricsRange; step_seconds: number; points: MetricPoint[] }
+// Traffic (ADR-073): requests by how they were answered.
+export type Requests = {
+  requests: number
+  ok: number
+  redirects: number
+  client_errors: number
+  server_errors: number
+  bytes: number
+  p50_ms: number
+  p95_ms: number
+}
+export type TrafficPoint = Requests & { at: string }
+export type Traffic = { range: MetricsRange; step_seconds: number; total: Requests; points: TrafficPoint[]; off?: boolean; outdated?: string[] }
+export type TrafficPage = Requests & { method: string; path: string }
+export type TrafficPages = { range: MetricsRange; pages: TrafficPage[]; others?: number; since?: string; unavailable?: { server: string; error: string }[] }
+export type EnvTraffic = {
+  range: MetricsRange
+  step_seconds: number
+  total: Requests
+  points: TrafficPoint[]
+  services: { service: string; total: Requests; counts: number[]; failed: number[] }[]
+  off?: boolean
+}
 export type LogQuery = { lines?: number; since?: string; q?: string; searchLines?: number }
 export type Alert = {
   id: number
@@ -1603,6 +1626,12 @@ export const api = {
     call<{ servers: { server: string; error?: string }[] }>('POST', `/api/v1/log-drains/${encodeURIComponent(id)}/test`).then((r) => r.servers),
   serviceMetrics: (project: string, env: string, name: string, range: MetricsRange) =>
     call<Metrics>('GET', withQuery(svc(project, env, name, '/metrics'), new URLSearchParams({ range }))),
+  serviceTraffic: (project: string, env: string, name: string, range: MetricsRange) =>
+    call<Traffic>('GET', withQuery(svc(project, env, name, '/traffic'), new URLSearchParams({ range }))),
+  trafficPages: (project: string, env: string, name: string, range: MetricsRange) =>
+    call<TrafficPages>('GET', withQuery(svc(project, env, name, '/traffic/pages'), new URLSearchParams({ range }))),
+  envTraffic: (project: string, env: string, range: MetricsRange) =>
+    call<EnvTraffic>('GET', `${proj(project)}/traffic?${new URLSearchParams({ environment: env, range })}`),
   envLogs: (project: string, env: string, q: { services?: string[]; q?: string; lines?: number; after?: Record<string, string> }) => {
     const p = new URLSearchParams({ environment: env, lines: String(q.lines ?? 100) })
     if (q.q) p.set('q', q.q)

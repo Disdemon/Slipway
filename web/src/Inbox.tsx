@@ -47,7 +47,7 @@ export function InboxButton({ unread, open, className = '' }: { unread: number; 
 
 const tabs: Record<string, PanelTab> = {
   deploy_failed: 'deployments', service_down: 'logs', restart_loop: 'logs', out_of_memory: 'logs', not_answering: 'logs',
-  memory_high: 'metrics', cpu_high: 'metrics', backup_failed: 'backups', drill_failed: 'backups', pitr_behind: 'backups',
+  memory_high: 'metrics', cpu_high: 'metrics', error_rate: 'metrics', backup_failed: 'backups', drill_failed: 'backups', pitr_behind: 'backups',
   cron_failed: 'cron', cron_skipped: 'cron',
 }
 

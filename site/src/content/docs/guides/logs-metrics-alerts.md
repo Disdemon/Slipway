@@ -1,6 +1,6 @@
 ---
 title: Logs, metrics and alerts
-description: Read and search a service's logs and requests, send them elsewhere, see CPU and memory, and get alerts.
+description: Read and search a service's logs and requests, send them elsewhere, see its traffic, CPU and memory, and get alerts.
 sidebar: { order: 13 }
 ---
 
@@ -24,7 +24,7 @@ In the dashboard, **Logs → Live** shows the running container and **Logs → H
 
 A project's own **Logs** page has the lines of every service in the environment in one list, in order of time, with the service's name on each. Show errors alone, pick some of the services, or search. **History** searches what is stored, for up to 40 services at once. Click a name to open that service's own logs.
 
-A project's **Metrics** page adds up the CPU, memory and network of the environment, and lists what each service uses, the hungriest first.
+A project's **Metrics** page adds up the requests, CPU, memory and network of the environment, and lists what each service uses, the hungriest first.
 
 ## Search stored logs
 
@@ -90,12 +90,29 @@ Each request is a `POST` of up to 500 lines, as NDJSON (one object a line) or, w
 - `slip drains test` shows each server's status code or connection error, not what the endpoint answered.
 - You can have up to 10 drains. Admins manage them, under **Settings** in the dashboard.
 
+## Traffic
+
+A service's **Metrics** tab starts with what its visitors get, over the last hour, 6 hours, 24 hours or 7 days:
+
+- how many requests came in, and how many failed (status 500 to 599)
+- the typical response time, which half of the requests stayed within, and the slow one, which 95% did
+- its pages, the busiest, slowest or failing first. Numbers and IDs in a path become `:id`, so `/orders/17` and `/orders/18` are one page
+
+Click a page to see its requests in the logs. `slip metrics` prints the totals as well.
+
+- Requests are counted from the [request logs](#http-request-logs), with nothing to add to your app. Switching those off stops the counting.
+- Only requests to the service's domains count, not those between services. Slipway's own uptime checks count too.
+- **Refused** is an answer with status 400 to 499, or a visitor who left before the answer. Scanners cause many on any public address.
+- Requests answered by the maintenance page do not count.
+- Response times are estimates, and WebSockets have none.
+- A server that has not been upgraded yet sends no counts.
+
 ## Metrics
 
 Every server sends its CPU, memory, disk and network once a minute, and so does each service. Slipway keeps 7 days.
 
 ```sh
-slip metrics --project shop --range 24h web   # CPU, memory and network
+slip metrics --project shop --range 24h web   # CPU, memory, network and requests
 slip metrics --node <node-id>                 # a server instead of a service
 ```
 
@@ -126,6 +143,7 @@ These rules are built in and on by default:
 | `cpu_high` | a service uses more than 90% of its CPU for 10 minutes: of its limit, or of its server's CPUs if it has none | percentage, duration |
 | `out_of_memory` | a service, or a process in it, ran out of memory in the last 30 minutes | |
 | `not_answering` | a running service does not answer its health check, or was restarted for that in the last 30 minutes | |
+| `error_rate` | more than 10% of a service's requests ended in a server error over 5 minutes, and at least 20 came in | percentage, window |
 | `backup_failed` | a database's newest backup failed | |
 
 Other parts of Slipway add rules too: `cron_failed` and `cron_skipped` ([Cron jobs, shell and files](/guides/cron-and-shell/)), **Site down** and **Certificate expiring** ([Uptime and status pages](/guides/uptime-and-status-pages/)), **Restore drill failed** and **Point-in-time recovery behind** ([Backups and restores](/guides/backups-and-restores/)). Run `slip alerts rules` for the full list.
@@ -164,6 +182,7 @@ slip alerts rule memory_high reset --project shop       # inherit again
 - `disk_full` and `node_offline` are about servers, which projects share, so only Admins change them.
 - A duration is how long the condition must hold before the alert is sent. An alert already firing stays until the condition ends.
 - A restart loop's window is from 2 minutes to 1 hour.
+- An error rate's window is from 1 minute to 1 hour. Its alert resolves at half the percentage. Services in maintenance do not alert.
 - A CPU alert resolves once the service is 5 points under the threshold, so one that hovers there does not alert again and again.
 - A service-down alert stays firing while its server is offline, or has not reported since `slipd` started.
 - On `uptime_down`, a duration delays the alert, not the incident on a status page. `cert_expiring` takes a number of days.
