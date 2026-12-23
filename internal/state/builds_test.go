@@ -196,6 +196,17 @@ func TestBuildLifecycle(t *testing.T) {
 	if err != nil || out.Settled || out.Build.Status != BuildRunning || out.Build.StartedAt == nil {
 		t.Fatalf("running: %+v %v", out, err)
 	}
+	// The service says what its build is at, while it runs.
+	if _, err := s.UpdateBuild(ctx, "n1", "default-web", 1, BuildUpdate{Status: BuildRunning, Log: strings.Repeat("x", 40<<10) + "\n#8 [4/6] RUN npm ci\n", LogSize: 7}, t0); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.GetService(ctx, "default", "", "web"); err != nil || got.Build.Progress == nil || !got.Build.Progress.StartedAt.Equal(t0) ||
+		got.Build.Progress.Doing != "npm ci" || got.Build.Progress.Step != 4 || got.Build.Progress.Steps != 6 {
+		t.Fatalf("progress: %+v %v", got.Build.Progress, err)
+	}
+	if _, err := s.UpdateBuild(ctx, "n1", "default-web", 1, BuildUpdate{Status: BuildRunning, Log: "step 1\n", LogSize: 7}, t0); err != nil {
+		t.Fatal(err)
+	}
 
 	// A second build cancels the first; a late report of the first is ignored.
 	b2, _, err := s.QueueBuild(ctx, svc.ID, BuildRequest{Commit: sha2, Trigger: TriggerPush}, t0)
@@ -228,6 +239,10 @@ func TestBuildLifecycle(t *testing.T) {
 	}
 	if ds, _ := s.ListDeploys(ctx, "default", "", "web", 10); len(ds) != 1 || ds[0].Message != "build #2" {
 		t.Fatalf("deploys %+v", ds)
+	}
+
+	if got, err := s.GetService(ctx, "default", "", "web"); err != nil || got.Build.Progress != nil {
+		t.Fatalf("a finished build is at %+v %v", got.Build.Progress, err)
 	}
 
 	// Changing the env keeps the built image, without a token change.

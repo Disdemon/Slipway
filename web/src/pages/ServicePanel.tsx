@@ -152,7 +152,7 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
                     {s.git && <button type="button" role="menuitem" disabled={!canRedeploy} onClick={() => { close(); setAction(redeploy) }}
                       className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm text-zinc-200 hover:bg-hover disabled:opacity-50">
                       <Icon name="refresh" className="mt-0.5 text-zinc-500" />
-                      <span>Redeploy<span className="block text-xs text-zinc-500">Fresh containers, without a new build</span></span>
+                      <span>Redeploy<span className="block text-xs text-zinc-500">Restarts it with fresh containers, without a new build</span></span>
                     </button>}
                     {!s.git && !s.database && !s.spec.image.includes('@') && <button type="button" role="menuitem" disabled={!canRedeploy} onClick={() => { close(); setAction(newest) }}
                       className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm text-zinc-200 hover:bg-hover disabled:opacity-50">
@@ -1075,7 +1075,7 @@ function Contents({ groups }: { groups: [id: string, label: string][] }) {
       {groups.map(([id, label]) => (
         <button key={id} type="button" aria-current={at === id || undefined}
           onClick={() => { document.getElementById(id)?.scrollIntoView({ block: 'start' }); setAt(id) }}
-          className={`shrink-0 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-left text-[13px] transition-colors ${at === id ? 'bg-raised font-medium text-zinc-100' : 'text-zinc-400 hover:text-zinc-100'}`}>
+          className={`shrink-0 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors ${at === id ? 'bg-raised font-medium text-zinc-100' : 'text-zinc-400 hover:text-zinc-100'}`}>
           {label}
         </button>
       ))}

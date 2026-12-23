@@ -134,7 +134,10 @@ export type Deploy = DeploySummary & { spec: Spec; created_at: string; finished_
 // waiting and ci_failed are builds held by CI (ADR-052): neither was built.
 export type BuildStatus = 'waiting' | 'queued' | 'running' | 'succeeded' | 'failed' | 'canceled' | 'ci_failed'
 
-export type BuildSummary = { number: number; status?: BuildStatus; commit?: string; message?: string; ci_url?: string }
+// progress is what a running build does now; step of steps counts within one
+// stage of its Dockerfile, so it is no share of the whole.
+export type BuildSummary = { number: number; status?: BuildStatus; commit?: string; message?: string; ci_url?: string
+  progress?: { started_at: string; doing?: string; step?: number; steps?: number } }
 
 export type GitSource = { repository: string; branch?: string; dockerfile?: string; context?: string; builder?: 'dockerfile' | 'railpack'; watch?: string[]; wait_for_ci?: boolean; ci_timeout_seconds?: number; ci_min_wait_seconds?: number }
 

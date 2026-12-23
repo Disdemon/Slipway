@@ -66,7 +66,7 @@ function Tile({ title, share, value, children }: { title: string; share: number;
       <h2 className="text-xs text-zinc-500">{title}</h2>
       <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-3">
         <span className="text-xl sm:text-2xl font-semibold tabular-nums tracking-tight">{n}%</span>
-        <span className="text-xs tabular-nums text-zinc-400 max-sm:text-[11px]">{value}</span>
+        <span className="text-xs tabular-nums text-zinc-400 max-sm:text-2xs">{value}</span>
       </div>
       <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-raised" role="meter" aria-label={title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={n}>
         <div className={`h-full rounded-full ${share > 0.9 ? 'bg-rose-500' : 'bg-[#338ced]'}`} style={{ width: `${Math.min(100, Math.max(1, n))}%` }} />

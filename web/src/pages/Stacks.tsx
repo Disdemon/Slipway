@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useState, type FormEvent, type ReactNode } from 'react'
 import { api, type Stack } from '../api'
 import { useResource } from '../live'
 import { navigate, servicePath } from '../router'
@@ -145,15 +145,17 @@ function StackSummary({ stack: st }: { stack: Stack }) {
 }
 
 // StackList shows an environment's stacks over its canvas.
-export function StackList({ project, env }: { project: string; env: string }) {
+// StackList is the corner of the map with its stacks, after lead.
+export function StackList({ project, env, lead }: { project: string; env: string; lead?: ReactNode }) {
   const { data: stacks } = useResource(() => api.stacks(project, env), [project, env])
   const [open, setOpen] = useState<string | null>(null)
-  if (!stacks?.length) return null
-  const shown = stacks.find((s) => s.name === open)
+  if (!stacks?.length && !lead) return null
+  const shown = stacks?.find((s) => s.name === open)
   return (
     <>
       <div className="pointer-events-none absolute left-4 top-4 z-10 flex flex-wrap gap-2">
-        {stacks.map((st) => (
+        {lead}
+        {stacks?.map((st) => (
           <button key={st.id} type="button" onClick={() => setOpen(st.name)}
             className="pointer-events-auto flex items-center gap-2 rounded-lg border border-line-strong bg-panel/90 px-2.5 py-1.5 text-xs shadow-lg shadow-black/30 backdrop-blur hover:border-zinc-500">
             <Icon name={st.kind === 'slipway' ? 'code' : 'layers'} className="size-3.5 text-zinc-400" />

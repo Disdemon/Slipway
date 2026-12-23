@@ -100,7 +100,7 @@ function MarkLegend({ shown }: { shown: Placed }) {
   const names = [...new Set(shown.bands.map((m) => m.label))]
   if (shown.lines.length + shown.bands.length === 0) return null
   return (
-    <div className="mt-1 flex items-center gap-3 text-[11px] text-zinc-500">
+    <div className="mt-1 flex items-center gap-3 text-2xs text-zinc-500">
       {shown.lines.length > 0 && (
         <span className="flex shrink-0 items-center gap-1.5"><span className="h-3 border-l border-dashed border-zinc-400" />Deploy or change</span>
       )}
@@ -166,7 +166,7 @@ export function StackBars({ title, value, times, step, parts, format, loading, m
       <div className="mb-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <h4 className="text-xs font-medium text-zinc-400">{title}</h4>
         {value !== undefined && <span className="text-sm font-semibold tabular-nums text-zinc-100">{value}</span>}
-        <div className="ml-auto flex flex-wrap items-center gap-x-3 text-[11px] text-zinc-400">
+        <div className="ml-auto flex flex-wrap items-center gap-x-3 text-2xs text-zinc-400">
           {used.map((p) => <span key={p.label} className="flex items-center gap-1.5"><span className="size-2 rounded-sm" style={{ background: p.color }} />{p.label}</span>)}
         </div>
       </div>
@@ -177,11 +177,11 @@ export function StackBars({ title, value, times, step, parts, format, loading, m
             {ticks.map((v) => (
               <g key={v}>
                 <line x1={PAD.left} x2={width - PAD.right} y1={y(v)} y2={y(v)} stroke="var(--color-line)" strokeWidth={1} />
-                <text x={PAD.left - 8} y={y(v)} dy="0.32em" textAnchor="end" className="fill-zinc-500 text-[10px] tabular-nums">{format(v)}</text>
+                <text x={PAD.left - 8} y={y(v)} dy="0.32em" textAnchor="end" className="fill-zinc-500 text-2xs tabular-nums">{format(v)}</text>
               </g>
             ))}
             {[t0, (t0 + t1) / 2, t1].map((t, i) => (
-              <text key={i} x={x(t)} y={H - 4} textAnchor={i === 0 ? 'start' : i === 2 ? 'end' : 'middle'} className="fill-zinc-500 text-[10px] tabular-nums">{axisTime(t, t1 - t0)}</text>
+              <text key={i} x={x(t)} y={H - 4} textAnchor={i === 0 ? 'start' : i === 2 ? 'end' : 'middle'} className="fill-zinc-500 text-2xs tabular-nums">{axisTime(t, t1 - t0)}</text>
             ))}
             {h !== null && <rect x={x(times[h])} y={PAD.top} width={slot} height={ih} className="fill-zinc-500" fillOpacity={0.15} />}
             {times.map((t, i) => {
@@ -203,7 +203,7 @@ export function StackBars({ title, value, times, step, parts, format, loading, m
         {h !== null && width > 80 && (
           <div className="pointer-events-none absolute top-1 z-10 min-w-36 rounded-lg border border-line-strong bg-raised px-2.5 py-2 text-xs shadow-lg"
             style={x(times[h]) > width / 2 ? { right: width - x(times[h]) + 8 } : { left: x(times[h]) + slot + 8 }}>
-            <div className="mb-1 whitespace-nowrap text-[11px] text-zinc-500">{fullTime(times[h])} to {axisTime(times[h] + step * 1000, 0)}</div>
+            <div className="mb-1 whitespace-nowrap text-2xs text-zinc-500">{fullTime(times[h])} to {axisTime(times[h] + step * 1000, 0)}</div>
             {sums[h] === 0 && <div className="text-zinc-400">None</div>}
             {[...parts].reverse().filter((p) => p.values[h] > 0).map((p) => (
               <div key={p.label} className="flex items-center gap-2 whitespace-nowrap">
@@ -311,7 +311,7 @@ export function TimeChart({ title, value, times, step, series, format, minTop = 
         <h4 className="text-xs font-medium text-zinc-400">{title}</h4>
         {value !== undefined && <span className="text-sm font-semibold tabular-nums text-zinc-100">{value}</span>}
         {series.length > 1 && (
-          <div className="ml-auto flex items-center gap-3 text-[11px] text-zinc-400">
+          <div className="ml-auto flex items-center gap-3 text-2xs text-zinc-400">
             {series.map((s, i) => (
               <span key={s.label} className="flex items-center gap-1.5">
                 <span className="h-0.5 w-3 rounded-full" style={{ background: SERIES[i] }} />{s.label}
@@ -329,16 +329,16 @@ export function TimeChart({ title, value, times, step, series, format, minTop = 
             {geo.ticks.map((v) => (
               <g key={v}>
                 <line x1={PAD.left} x2={width - PAD.right} y1={geo.y(v)} y2={geo.y(v)} stroke="var(--color-line)" strokeWidth={1} />
-                <text x={PAD.left - 8} y={geo.y(v)} dy="0.32em" textAnchor="end" className="fill-zinc-500 text-[10px] tabular-nums">{format(v)}</text>
+                <text x={PAD.left - 8} y={geo.y(v)} dy="0.32em" textAnchor="end" className="fill-zinc-500 text-2xs tabular-nums">{format(v)}</text>
               </g>
             ))}
             {[geo.t0, (geo.t0 + geo.t1) / 2, geo.t1].map((t, i) => (
-              <text key={i} x={geo.x(t)} y={H - 4} textAnchor={i === 0 ? 'start' : i === 2 ? 'end' : 'middle'} className="fill-zinc-500 text-[10px] tabular-nums">{axisTime(t, geo.t1 - geo.t0)}</text>
+              <text key={i} x={geo.x(t)} y={H - 4} textAnchor={i === 0 ? 'start' : i === 2 ? 'end' : 'middle'} className="fill-zinc-500 text-2xs tabular-nums">{axisTime(t, geo.t1 - geo.t0)}</text>
             ))}
             {reference && reference.value > 0 && (
               <g>
                 <line x1={PAD.left} x2={width - PAD.right} y1={geo.y(reference.value)} y2={geo.y(reference.value)} stroke="var(--color-line-strong)" strokeWidth={1} />
-                <text x={width - PAD.right} y={geo.y(reference.value) - 4} textAnchor="end" className="fill-zinc-400 text-[10px]">{reference.label}</text>
+                <text x={width - PAD.right} y={geo.y(reference.value) - 4} textAnchor="end" className="fill-zinc-400 text-2xs">{reference.label}</text>
               </g>
             )}
             <MarkLayer shown={shown} x={geo.x} t0={geo.t0} t1={geo.t1} />
@@ -361,7 +361,7 @@ export function TimeChart({ title, value, times, step, series, format, minTop = 
         {geo && h !== null && (
           <div className="pointer-events-none absolute top-1 z-10 min-w-32 rounded-lg border border-line-strong bg-raised px-2.5 py-2 text-xs shadow-lg"
             style={geo.x(times[h]) > width / 2 ? { right: width - geo.x(times[h]) + 10 } : { left: geo.x(times[h]) + 10 }}>
-            <div className="mb-1 text-[11px] text-zinc-500">{fullTime(times[h])}</div>
+            <div className="mb-1 text-2xs text-zinc-500">{fullTime(times[h])}</div>
             {series.map((s, i) => (
               <div key={s.label} className="flex items-center gap-2">
                 <span className="h-0.5 w-3 shrink-0 rounded-full" style={{ background: SERIES[i] }} />

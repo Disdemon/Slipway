@@ -37,7 +37,7 @@ export function InboxButton({ unread, open, className = '' }: { unread: number; 
       className={`relative grid size-8 place-items-center rounded-lg transition-colors hover:bg-raised hover:text-zinc-100 ${open ? 'bg-raised text-zinc-100' : 'text-zinc-400'} ${className}`}>
       <Icon name="inbox" className="size-[18px]" />
       {unread > 0 && (
-        <span className="absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-accent px-1 text-[10px] font-semibold leading-none tabular-nums text-accent-ink ring-2 ring-panel">
+        <span className="absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-accent px-1 text-2xs font-semibold leading-none tabular-nums text-accent-ink ring-2 ring-panel">
           {unread > 99 ? '99+' : unread}
         </span>
       )}

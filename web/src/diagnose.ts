@@ -74,7 +74,7 @@ export function diagnose(s: Service, node?: Node, deploys?: Deploy[], builds?: B
       detail: `Deploy #${d.number - 1} failed${failed?.message ? `: ${failed.message}` : ''}. Slipway rolled back; the earlier version kept serving.`,
     }
   }
-  if (building) return { tone: 'busy', label: `${up}, building #${b.number}` }
+  if (building) return { tone: 'busy', label: `${up}, building #${b.number}`, short: `Building #${b.number}` }
   if (b.status === 'waiting') return { tone: 'busy', label: `${up}, waiting for CI`, short: 'Waiting for CI', detail: b.message || `${commit} deploys once its checks pass.` }
   if (b.status === 'ci_failed') return { tone: 'warn', label: `${up}; CI failed for ${commit?.slice(0, 7)}`, short: 'CI failed', detail: b.message }
   if (b.status === 'failed') {

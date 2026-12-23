@@ -236,8 +236,8 @@ function Pages({ s, range, res, trouble }: { s: Service; range: MetricsRange; re
                   <tr key={p.method + p.path} className="cursor-pointer hover:bg-hover/60" onClick={() => navigate(to)}>
                     <td className="relative px-4 py-2">
                       <span className={`absolute inset-y-1 left-1 rounded ${by === 'failing' ? 'bg-red-500/15' : 'bg-[#338ced]/10'}`} style={{ width: `calc(${(100 * weight(p)) / most}% - 8px)` }} />
-                      <Link to={to} title={`${p.method} ${p.path}: see these requests`} className="relative flex items-baseline gap-2 font-mono text-[13px] max-sm:gap-1 max-sm:text-xs">
-                        <span className="w-11 shrink-0 truncate text-[11px] max-sm:w-9 max-sm:text-[10px] text-zinc-500">{p.method}</span>
+                      <Link to={to} title={`${p.method} ${p.path}: see these requests`} className="relative flex items-baseline gap-2 font-mono text-xs max-sm:gap-1 max-sm:text-xs">
+                        <span className="w-11 shrink-0 truncate text-2xs max-sm:w-9 max-sm:text-2xs text-zinc-500">{p.method}</span>
                         <span className="min-w-0 truncate text-zinc-200">{p.path}</span>
                       </Link>
                     </td>

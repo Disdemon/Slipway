@@ -185,7 +185,7 @@ export function Login({ onSignedIn, options }: { onSignedIn: (u: User) => void; 
         </p>
       )}
       <p className="text-xs text-zinc-500">
-        Forgot it? On the server, run <code className="mt-1 block whitespace-nowrap text-zinc-300">slipd admin password --email you@example.com</code>
+        Forgot it? On the server, run <code className="mt-1 block text-zinc-300 [overflow-wrap:anywhere]">slipd admin password --email you@example.com</code>
       </p>
     </Frame>
   )

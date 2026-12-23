@@ -185,7 +185,7 @@ function Sidebar({ user, onSignOut, open, inbox }: { user: User; onSignOut: () =
         <button type="button" onClick={() => window.dispatchEvent(new Event('slipway:palette'))}
           className="flex h-8 w-full items-center gap-2 rounded-lg border border-line bg-canvas px-2.5 text-sm text-zinc-500 hover:border-line-strong hover:text-zinc-300">
           <Icon name="search" className="size-3.5" /> Search
-          <kbd className="ml-auto rounded border border-line px-1 font-sans text-[10px] text-zinc-500">{navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl'} K</kbd>
+          <kbd className="ml-auto rounded border border-line px-1 font-sans text-2xs text-zinc-500">{navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl'} K</kbd>
         </button>
       </div>
 
@@ -221,7 +221,7 @@ function Sidebar({ user, onSignOut, open, inbox }: { user: User; onSignOut: () =
         <Menu up className="w-full" button={(open) => (
           <button type="button" aria-expanded={open} aria-label="Account" className={`flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-raised ${open ? 'bg-raised' : ''}`}>
             <span className="grid size-7 shrink-0 place-items-center rounded-full bg-raised text-xs font-semibold uppercase text-zinc-200 ring-1 ring-line-strong">{user.email[0]}</span>
-            <span className="min-w-0 flex-1 truncate text-[13px] text-zinc-300">{user.email}</span>
+            <span className="min-w-0 flex-1 truncate text-xs text-zinc-300">{user.email}</span>
             {!connected && <span title="Reconnecting to slipd…"><StatusDot tone="warn" /></span>}
             <Icon name="dots" className="text-zinc-500" />
           </button>

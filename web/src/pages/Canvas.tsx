@@ -1,13 +1,15 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
-import { api, type Environment, type Node, type Project, type Service } from '../api'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { api, type Environment, type EnvTraffic, type Node, type Project, type Service } from '../api'
 import { bytes, percent } from '../charts'
 import { healthOf, kindOf, plural, privateHost, references } from '../cluster'
 import { leftOut } from '../held'
 import { ServiceTile } from '../logos'
+import type { Health } from '../diagnose'
 import { useCan } from '../me'
+import { useResource } from '../live'
 import { navigate, servicePath, type PanelTab } from '../router'
 import { Duplicate } from './Duplicate'
-import { Confirm, ContextMenu, Icon, MenuItem, Pill, Status, Time, toast, type IconName } from '../ui'
+import { Confirm, ContextMenu, Icon, Button, MenuItem, Pill, Status, StatusDot, Time, toast, type IconName } from '../ui'
 import { StackList } from './Stacks'
 
 export type CreateKind = 'git' | 'image' | 'database' | 'template' | 'compose'
@@ -28,9 +30,13 @@ const VOLUME_H = 30
 const GRID = 22
 const MIN_ZOOM = 0.35
 const MAX_ZOOM = 1.5
+// A few services are shown larger than life.
+const FIT_ZOOM = 1.25
 // The service panel's width, which covers the right of a wide canvas.
 const PANEL_W = 820
 const snap = (v: number) => Math.round(v / GRID) * GRID
+// The room above a card for its visitors.
+const VISITORS_H = 48
 const heightOf = (s: Service) => CARD_H + (s.spec.volumes?.length ?? 0) * VOLUME_H
 
 type Pos = { x: number; y: number }
@@ -50,14 +56,20 @@ function arrange(services: Service[]): Record<string, Pos> {
   const apps = services.filter((s) => !isDatabase(s))
   const dbs = services.filter(isDatabase)
   const cols = Math.max(4, Math.ceil(Math.sqrt(Math.max(apps.length, dbs.length) * 1.6)))
+  // A database goes below what uses it, so that fewer lines cross.
+  const at = (d: Service) => {
+    const users = apps.flatMap((a, i) => (references(a).includes(d.name) ? [i % cols] : []))
+    return users.length ? users.reduce((x, y) => x + y, 0) / users.length : cols
+  }
+  dbs.sort((a, b) => at(a) - at(b))
   const rows: Service[][] = []
   for (const list of [apps, dbs]) for (let i = 0; i < list.length; i += cols) rows.push(list.slice(i, i + cols))
   const widest = Math.max(0, ...rows.map((r) => r.length))
   const out: Record<string, Pos> = {}
   let y = 0
   for (const row of rows) {
-    const left = ((widest - row.length) * 330) / 2
-    row.forEach((s, i) => (out[s.name] = { x: snap(left + i * 330), y }))
+    const left = ((widest - row.length) * 308) / 2
+    row.forEach((s, i) => (out[s.name] = { x: snap(left + i * 308), y }))
     y += snap(Math.max(...row.map(heightOf)) + 88)
   }
   return out
@@ -92,6 +104,67 @@ function useLayout(key: string, services: Service[]) {
   return { positions, move, tidy, moved: Object.keys(saved).some((n) => services.some((s) => s.name === n)) }
 }
 
+// Visitors is how many requests an app gets now, and how many of them fail.
+type Visitors = { perMinute: number; failing: number }
+
+// useVisitors asks for the requests of an environment's apps every half
+// minute. The newest two minutes are still on their way from the servers.
+function useVisitors(project: string, env: string): Record<string, Visitors> {
+  const [tick, setTick] = useState(0)
+  useEffect(() => {
+    const t = window.setInterval(() => { if (!document.hidden) setTick((n) => n + 1) }, 30_000)
+    return () => window.clearInterval(t)
+  }, [])
+  const res = useResource<EnvTraffic | undefined>(() => api.envTraffic(project, env, '1h').catch(() => undefined), [project, env, tick])
+  return useMemo(() => {
+    const out: Record<string, Visitors> = {}
+    const t = res.data
+    if (!t) return out
+    const late = Math.ceil(120 / t.step_seconds), span = Math.max(1, Math.round(300 / t.step_seconds))
+    const sum = (list: number[]) => list.slice(-(late + span), -late).reduce((a, b) => a + b, 0)
+    for (const s of t.services) {
+      const n = sum(s.counts)
+      if (n > 0) out[s.service] = { perMinute: (n * 60) / (span * t.step_seconds), failing: sum(s.failed) / n }
+    }
+    return out
+  }, [res.data])
+}
+
+// stateOf is a service's health, seen from its visitors too: one that runs and
+// fails them is not fine.
+function stateOf(s: Service, nodes: Node[], v?: Visitors): Health {
+  const h = healthOf(s, nodes)
+  if (h.tone !== 'ok' || !v || v.failing < 0.05) return h
+  return { tone: 'bad', label: `Fails ${Math.round(v.failing * 100)}% of its requests`, short: `Fails ${Math.round(v.failing * 100)}% of requests`, detail: 'Its logs and metrics show which ones.' }
+}
+
+// Problems names what is wrong, each to click, or is null when nothing is.
+function Problems({ list }: { list: { s: Service; h: Health }[] }) {
+  const bad = list.filter((x) => x.h.tone === 'bad')
+  const wrong = bad.length ? bad : list.filter((x) => x.h.tone === 'warn')
+  if (!wrong.length) return null
+  return (
+    <div role="status" className={`pointer-events-auto flex flex-wrap items-center gap-x-1.5 gap-y-1 rounded-lg border px-3 py-1.5 text-sm shadow-lg shadow-black/20 ${bad.length ? 'border-rose-500/40 bg-[color-mix(in_oklab,var(--color-panel),var(--color-rose-500)_14%)] text-rose-200' : 'border-amber-500/40 bg-[color-mix(in_oklab,var(--color-panel),var(--color-amber-500)_12%)] text-amber-200'}`}>
+      <StatusDot tone={bad.length ? 'bad' : 'warn'} />
+      {wrong.length > 1 && <span className="font-medium">{wrong.length} problems:</span>}
+      {wrong.slice(0, 3).map(({ s, h }, i) => {
+        const what = h.short ?? h.label
+        return (
+          <button key={s.id} type="button" onClick={() => navigate(servicePath(s.project, s.environment, s.name), { keepScroll: true })}
+            className="text-left hover:underline focus-visible:outline-2 focus-visible:outline-accent max-sm:py-1">
+            <span className="font-medium">{s.name}</span> {what[0].toLowerCase()}{what.slice(1)}{i < Math.min(wrong.length, 3) - 1 && ','}
+          </button>
+        )
+      })}
+      {wrong.length > 3 && <span>and {wrong.length - 3} more</span>}
+    </div>
+  )
+}
+
+const rate = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10_000 ? 0 : 1)}k` : n >= 1 ? String(Math.round(n)) : 'under 1')
+
+const visitorsText = (v: Visitors) => `${rate(v.perMinute)} ${v.perMinute >= 1.5 ? 'requests' : 'request'} a minute${v.failing > 0 ? `, ${v.failing < 0.01 ? 'under 1' : Math.round(v.failing * 100)}% failing` : ''}, over the last 5 minutes`
+
 type CanvasProps = {
   project: Project
   env: Environment
@@ -106,7 +179,8 @@ type CanvasProps = {
 // on a phone a list.
 export function Canvas(props: CanvasProps) {
   const small = useNarrow()
-  const { project: p, env, services, nodes, banner } = props
+  const { project: p, env, services, banner } = props
+  const visitors = useVisitors(p.name, env.name)
   if (services.length === 0) {
     return (
       <div className="dot-grid absolute inset-0 flex flex-col overflow-auto">
@@ -120,19 +194,69 @@ export function Canvas(props: CanvasProps) {
     return (
       <div className="dot-grid absolute inset-0 overflow-auto">
         {banner}
-        <ul className="space-y-3 p-4">
-          {list.map((s) => (
-            <li key={s.id}>
-              <button type="button" className="block w-full text-left" onClick={() => navigate(servicePath(p.name, env.name, s.name), { keepScroll: true })}>
-                <ServiceCard service={s} nodes={nodes} selected={props.selected === s.name} />
-              </button>
-            </li>
-          ))}
-        </ul>
+        <Phone {...props} list={list} visitors={visitors} />
       </div>
     )
   }
-  return <Map {...props} />
+  return <Map {...props} visitors={visitors} />
+}
+
+// Phone is the map as a list: how all is, and each service with its actions
+// a thumb away.
+function Phone({ project: p, env, nodes, selected, list, visitors }: CanvasProps & { list: Service[]; visitors: Record<string, Visitors> }) {
+  const [menu, setMenu] = useState<{ name: string; x: number; y: number } | null>(null)
+  const shown = menu && list.find((s) => s.name === menu.name)
+  const [restart, setRestart] = useState<Service | null>(null)
+  const deploy = useCan('developer')
+  const health = list.map((s) => ({ s, h: stateOf(s, nodes, visitors[s.name]) }))
+  const wrong = health.some((x) => x.h.tone === 'bad' || x.h.tone === 'warn'), busy = health.filter((x) => x.h.tone === 'busy').length
+  const order = (t: string) => (t === 'bad' ? 0 : t === 'warn' ? 1 : 2)
+  return (
+    <div className="space-y-3 p-4">
+      {wrong ? <Problems list={health} /> : (
+        <p className="text-sm font-medium"><Status tone={busy ? 'busy' : 'ok'}>{busy ? `${busy} of ${plural(list.length, 'service')} building or starting` : list.length === 1 ? 'No problems' : `No problems in ${list.length} services`}</Status></p>
+      )}
+      <ul className="space-y-3">
+        {health.sort((a, b) => order(a.h.tone) - order(b.h.tone)).map(({ s, h }) => (
+          <li key={s.id} className="relative">
+            <button type="button" className="block w-full text-left" onClick={() => navigate(servicePath(p.name, env.name, s.name), { keepScroll: true })}>
+              <ServiceCard service={s} nodes={nodes} selected={selected === s.name} visitors={visitors[s.name]} menu foot={h.tone === 'bad' && h.detail} />
+            </button>
+            <button type="button" aria-label={`Actions of ${s.name}`} aria-haspopup="menu" onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect()
+              setMenu({ name: s.name, x: r.left, y: r.bottom })
+            }} className="absolute right-1.5 top-1.5 grid size-11 place-items-center rounded-lg text-zinc-400 active:bg-hover">
+              <Icon name="dots" />
+            </button>
+            {h.tone === 'bad' && (
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                <Button className="h-11" onClick={() => navigate(servicePath(p.name, env.name, s.name, 'logs'), { keepScroll: true })}><Icon name="list" /> Logs</Button>
+                {deploy && canRestart(s) && <Button className="h-11" onClick={() => setRestart(s)}><Icon name="refresh" /> Restart</Button>}
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+      {menu && shown && <CardMenu key={menu.name} s={shown} at={menu} onClose={() => setMenu(null)} />}
+      {restart && <Restart s={restart} onClose={() => setRestart(null)} />}
+    </div>
+  )
+}
+
+const canRestart = (s: Service) => !!s.spec.image && !s.moves?.some((m) => !m.finished_at)
+
+// Restart is a redeploy, under the name people look for.
+function Restart({ s, onClose }: { s: Service; onClose: () => void }) {
+  // Two of these cannot run side by side (ADR-006).
+  const offline = !!(s.spec.volumes?.length || s.spec.ports?.length)
+  return (
+    <Confirm title={`Restart ${s.name}?`} confirm="Restart"
+      body={<>It starts again with the same version, as deploy #{s.deploy.number + 1}. {offline ? 'It is offline for a moment, as only one copy can use its files or port.' : 'What runs now stays until the new one is healthy.'}{leftOut(s)}</>}
+      onConfirm={async () => {
+        await api.redeploy(s.project, s.environment, s.name)
+        toast(`Restarting ${s.name}`)
+      }} onClose={onClose} />
+  )
 }
 
 function EmptyCanvas({ env, onCreate }: { env: Environment; onCreate: (kind: CreateKind | 'search') => void }) {
@@ -163,7 +287,7 @@ function EmptyCanvas({ env, onCreate }: { env: Environment; onCreate: (kind: Cre
   )
 }
 
-function Map({ project: p, env, services, nodes, selected, banner }: CanvasProps) {
+function Map({ project: p, env, services, nodes, selected, banner, visitors }: CanvasProps & { visitors: Record<string, Visitors> }) {
   const { positions, move, tidy, moved } = useLayout(`${p.name}/${env.name}`, services)
   const box = useRef<HTMLDivElement>(null)
   const [view, setView] = useState<View>({ x: 0, y: 0, k: 1 })
@@ -186,8 +310,8 @@ function Map({ project: p, env, services, nodes, selected, banner }: CanvasProps
     const least = selected ? 0.75 : MIN_ZOOM
     const at = services.map((s) => ({ ...positions[s.name], h: heightOf(s) }))
     const x0 = Math.min(...at.map((a) => a.x)), x1 = Math.max(...at.map((a) => a.x)) + CARD_W
-    const y0 = Math.min(...at.map((a) => a.y)), y1 = Math.max(...at.map((a) => a.y + a.h))
-    const k = Math.min(1, Math.max(least, Math.min((w - 96) / (x1 - x0), (h - 140) / (y1 - y0))))
+    const y0 = Math.min(...at.map((a, i) => a.y - (services[i].domains.length ? VISITORS_H : 0))), y1 = Math.max(...at.map((a) => a.y + a.h))
+    const k = Math.min(FIT_ZOOM, Math.max(least, Math.min((w - 48) / (x1 - x0), (h - 140) / (y1 - y0))))
     const v = { k, x: (w - (x1 - x0) * k) / 2 - x0 * k, y: Math.max(56, (h - (y1 - y0) * k) * 0.42) - y0 * k }
     const s = selected ? at[services.findIndex((q) => q.name === selected)] : undefined
     return s ? reveal(v, s, w, h) : v
@@ -274,6 +398,9 @@ function Map({ project: p, env, services, nodes, selected, banner }: CanvasProps
     if (d?.name && !d.moved) navigate(servicePath(p.name, env.name, d.name), { keepScroll: true })
   }
 
+  const states = services.map((s) => ({ s, h: stateOf(s, nodes, visitors[s.name]) }))
+  const problems = states.some((x) => x.h.tone === 'bad' || x.h.tone === 'warn') && <Problems list={states} />
+
   const [menu, setMenu] = useState<{ name: string; x: number; y: number } | null>(null)
   const shown = menu && services.find((s) => s.name === menu.name)
 
@@ -295,11 +422,14 @@ function Map({ project: p, env, services, nodes, selected, banner }: CanvasProps
         <svg className="pointer-events-none absolute left-0 top-0 size-px overflow-visible" aria-hidden>
           {edges.map(({ from, to }) => (
             <path key={`${from.name}>${to.name}`} d={line(positions[from.name], heightOf(from), positions[to.name], heightOf(to))} fill="none" strokeWidth={1.5}
-              className={[from.name, to.name].some((n) => n === selected || n === over) ? 'stroke-accent' : 'stroke-zinc-700'} />
+              className={[from.name, to.name].some((n) => n === selected || n === over) ? 'stroke-accent' : 'stroke-zinc-600'} />
           ))}
         </svg>
+        {services.map((s) => visitors[s.name] && (
+          <Arriving key={s.id} v={visitors[s.name]} at={positions[s.name]} onOpen={() => navigate(servicePath(p.name, env.name, s.name, 'metrics'), { keepScroll: true })} />
+        ))}
         {services.map((s) => (
-          <div key={s.id} role="button" tabIndex={0} aria-label={`${s.name}: ${healthOf(s, nodes).label}`}
+          <div key={s.id} role="button" tabIndex={0} aria-label={`${s.name}: ${stateOf(s, nodes, visitors[s.name]).label}`}
             className="group/card absolute select-none rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             style={{ left: positions[s.name].x, top: positions[s.name].y, width: CARD_W }}
             onPointerEnter={() => setOver(s.name)} onPointerLeave={() => setOver('')}
@@ -327,7 +457,7 @@ function Map({ project: p, env, services, nodes, selected, banner }: CanvasProps
               setOwn(true)
               setView(v)
             }}>
-            <ServiceCard service={s} nodes={nodes} selected={selected === s.name} />
+            <ServiceCard service={s} nodes={nodes} selected={selected === s.name} failing={visitors[s.name]} />
             <button type="button" tabIndex={-1} aria-label={`Actions of ${s.name}`} title="Actions"
               onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}
               onClick={(e) => {
@@ -344,7 +474,7 @@ function Map({ project: p, env, services, nodes, selected, banner }: CanvasProps
       <div data-still className="contents" onPointerDown={(e) => e.stopPropagation()}>
         {menu && shown && <CardMenu key={`${menu.x},${menu.y}`} s={shown} at={menu} onClose={() => setMenu(null)} />}
         {banner}
-        {!env.preview && <StackList project={p.name} env={env.name} />}
+        {env.preview ? problems && <div className="absolute left-4 top-4 z-10">{problems}</div> : <StackList project={p.name} env={env.name} lead={problems} />}
         <div className="absolute bottom-4 left-4 z-10 flex cursor-default overflow-hidden rounded-lg border border-line-strong bg-panel shadow-lg shadow-black/30">
           {control('Zoom out', 'minus', () => zoom((k) => k / 1.2))}
           <span className="grid w-11 place-items-center text-xs tabular-nums text-zinc-400">{Math.round(view.k * 100)}%</span>
@@ -354,6 +484,23 @@ function Map({ project: p, env, services, nodes, selected, banner }: CanvasProps
           {moved && control('Tidy up: put the cards back in rows', 'tidy', () => { tidy(); setOwn(false) })}
         </div>
       </div>
+    </div>
+  )
+}
+
+// Arriving shows an app's visitors coming in from the internet, faster as
+// there are more.
+function Arriving({ v, at, onOpen }: { v: Visitors; at: Pos; onOpen: () => void }) {
+  const bad = v.failing >= 0.05
+  // From 3 seconds for one request a minute to half a second for thousands.
+  const seconds = Math.max(0.5, 3 - 0.75 * Math.log10(Math.max(1, v.perMinute)))
+  return (
+    <div className="absolute flex flex-col items-center" style={{ left: at.x, top: at.y - VISITORS_H, width: CARD_W, height: VISITORS_H }}>
+      <button type="button" title={visitorsText(v)} onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()} onClick={onOpen}
+        className={`flex h-6 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border bg-panel px-2.5 text-xs font-medium tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-accent ${bad ? 'border-rose-500/50 text-rose-300 hover:border-rose-500' : 'border-line-strong text-zinc-200 hover:border-zinc-600 hover:text-zinc-100'}`}>
+        <Icon name="globe" className="size-3" />{rate(v.perMinute)} {v.perMinute >= 1.5 ? 'requests' : 'request'}/min{bad && ` · ${Math.round(v.failing * 100)}% fail`}
+      </button>
+      <svg className="w-2 flex-1" aria-hidden><line x1="4" y1="0" x2="4" y2="100%" strokeWidth={1.5} strokeDasharray="4 4" className={`flow-in ${bad ? 'stroke-rose-400' : 'stroke-accent'}`} style={{ '--flow': `${seconds}s` } as CSSProperties} /></svg>
     </div>
   )
 }
@@ -368,16 +515,7 @@ function CardMenu({ s, at, onClose }: { s: Service; at: Pos; onClose: () => void
   )
   const open = (tab: PanelTab) => () => navigate(servicePath(s.project, s.environment, s.name, tab), { keepScroll: true })
   const rule = <div className="my-1 border-t border-line" />
-  if (redeploy) {
-    return (
-      <Confirm title={`Redeploy ${s.name}?`} confirm="Redeploy"
-        body={<>Slipway starts fresh containers of the current spec as deploy #{s.deploy.number + 1}. They take traffic only once they pass the health check.{leftOut(s)}</>}
-        onConfirm={async () => {
-          await api.redeploy(s.project, s.environment, s.name)
-          toast(`Redeploying ${s.name}`)
-        }} onClose={onClose} />
-    )
-  }
+  if (redeploy) return <Restart s={s} onClose={onClose} />
   if (duplicate) return <Duplicate s={s} onClose={onClose} />
   const host = s.domains[0]?.host
   return (
@@ -386,6 +524,9 @@ function CardMenu({ s, at, onClose }: { s: Service; at: Pos; onClose: () => void
       {item('copy', 'Copy its private address', () => {
         void navigator.clipboard?.writeText(privateHost(s)).then(() => toast(`Copied ${privateHost(s)}`), () => {})
       })}
+      {deploy && canRestart(s) && (
+        <MenuItem onClick={() => setRedeploy(true)}><Icon name="refresh" className="text-zinc-500" />Restart…</MenuItem>
+      )}
       {rule}
       {s.database && deploy && item('table', 'Data', open('data'))}
       {item('list', 'Logs', open('logs'))}
@@ -395,9 +536,6 @@ function CardMenu({ s, at, onClose }: { s: Service; at: Pos; onClose: () => void
       {deploy && !s.database && item('folder', 'Files', open('files'))}
       {item('settings', 'Settings', open('settings'))}
       {deploy && !s.preview && <>{rule}<MenuItem onClick={() => setDuplicate(true)}><Icon name="copy" className="text-zinc-500" />Duplicate…</MenuItem></>}
-      {deploy && s.spec.image && !s.moves?.some((m) => !m.finished_at) && (
-        <>{s.preview && rule}<MenuItem onClick={() => setRedeploy(true)}><Icon name="refresh" className="text-zinc-500" />Redeploy…</MenuItem></>
-      )}
     </ContextMenu>
   )
 }
@@ -434,36 +572,59 @@ function Usage({ s }: { s: Service }) {
   const limit = s.spec.memory_bytes
   return (
     <span className="tabular-nums" title={`Now: ${percent(cpu)} of a CPU core, ${bytes(memory)} of memory${limit ? ` of its ${bytes(limit)} limit` : ''}. Changed ${new Date(s.updated_at).toLocaleString()}.`}>
-      {percent(cpu)} <span className="text-zinc-600">·</span> <span className={limit && memory > 0.9 * limit ? 'text-amber-300' : ''}>{bytes(memory)}</span>
+      {percent(cpu)} CPU <span className="text-zinc-600">·</span> <span className={limit && memory > 0.9 * limit ? 'text-amber-300' : ''}>{bytes(memory)}</span>
     </span>
   )
 }
 
-function ServiceCard({ service: s, nodes, selected }: { service: Service; nodes: Node[]; selected: boolean }) {
-  const h = healthOf(s, nodes)
+// Clock counts a build's time up.
+function Clock({ since }: { since: string }) {
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(t)
+  }, [])
+  const s = Math.max(0, Math.round((now - new Date(since).getTime()) / 1000))
+  return <span className="tabular-nums">{Math.floor(s / 60)}:{String(s % 60).padStart(2, '0')}</span>
+}
+
+// A card says visitors itself on a phone, where nothing flows in above it;
+// failing is for the map, which shows them there. foot is a line below.
+function ServiceCard({ service: s, nodes, selected, visitors, failing, menu, foot }: { service: Service; nodes: Node[]; selected: boolean; visitors?: Visitors; failing?: Visitors; menu?: boolean; foot?: ReactNode }) {
+  // What is being made shows in place of where it comes from.
+  const progress = s.build.progress
+  const making = progress ? progress.doing : s.deploy.status === 'pending' ? (s.spec.pre_deploy && !s.deploy.pre_deploy_status ? 'Running its pre-deploy command' : 'Waiting until it is healthy') : s.build.status === 'queued' ? 'Waiting for its turn to build' : undefined
+  const moving = !!progress || s.deploy.status === 'pending'
+  const h = stateOf(s, nodes, visitors ?? failing)
+  const queued = !s.build.progress && s.build.status === 'queued' && h.tone === 'busy' && s.deploy.status !== 'pending'
   const running = (s.replica_status ?? []).filter((r) => r.status?.state === 'running').length
   const from = s.domains[0]?.host ?? (s.git ? s.git.repository.replace(/^https:\/\/(github\.com\/)?/, '').replace(/\.git$/, '') : s.spec.image || 'No image yet')
   return (
-    <div className={`overflow-hidden rounded-xl border bg-panel shadow-lg shadow-black/30 transition-[border-color,box-shadow] ${selected ? 'border-accent ring-2 ring-accent/25' : h.tone === 'bad' ? 'border-rose-500/50 group-hover/card:border-rose-500' : 'border-line-strong group-hover/card:border-zinc-600'}`}>
+    <div className={`relative overflow-hidden rounded-xl border bg-panel shadow-lg shadow-black/30 transition-[border-color,box-shadow] ${selected ? 'border-accent ring-2 ring-accent/25' : h.tone === 'bad' ? 'border-rose-500/70 bg-[color-mix(in_oklab,var(--color-panel),var(--color-rose-500)_7%)] group-hover/card:border-rose-500' : 'border-line-strong group-hover/card:border-zinc-600'}`}>
+      {moving && <div className="absolute inset-x-3 top-0 h-0.5 overflow-hidden rounded-full bg-sky-400/15" aria-hidden><div className="run-along h-full w-2/5 rounded-full bg-sky-400" /></div>}
       <div className="flex flex-col justify-between p-4" style={{ height: CARD_H - 2 }}>
-        <div className="flex items-center gap-3">
+        <div className={`flex items-center gap-3 ${menu ? 'pr-9' : ''}`}>
           <ServiceTile service={s} />
           <div className="min-w-0">
             <div className="truncate text-[15px] font-semibold leading-tight">{s.name}</div>
-            <div className="mt-0.5 truncate text-xs text-zinc-400">{from}</div>
+            <div className={`mt-0.5 truncate text-xs ${making ? 'text-sky-300' : 'text-zinc-400'}`} title={making}>{making ?? from}</div>
           </div>
         </div>
         <div className="flex items-center justify-between gap-3 text-xs">
-          <Status tone={h.tone}>{h.short ?? h.label}</Status>
+          {queued ? <Status tone="idle">Queued #{s.build.number}</Status> : <Status tone={h.tone}>{h.short ?? h.label}</Status>}
           <span className="flex shrink-0 items-center gap-2 text-zinc-500">
-            {s.held ? <Pill tone="accent">{plural(s.held.changes.length, 'change')}</Pill>
+            {progress ? <span className="flex items-center gap-2">{progress.steps ? <span title="Of the Dockerfile's stage it is at">step {progress.step} of {progress.steps}</span> : null}<Clock since={progress.started_at} /></span>
+              : s.held ? <Pill tone="accent">{plural(s.held.changes.length, 'change')}</Pill>
               : s.maintenance?.enabled ? <Pill tone="warn">Maintenance</Pill>
               : s.replicas > 1 ? <span title={`${running} of ${s.replicas} replicas run`}>{running}/{s.replicas} replicas</span>
                 : s.stack ? <span title={`Made by the Compose stack ${s.stack}`} className="flex max-w-28 items-center gap-1"><Icon name="layers" className="size-3" /><span className="truncate">{s.stack}</span></span>
+                  : visitors ? <span title={visitorsText(visitors)} className="tabular-nums">{rate(visitors.perMinute)} {visitors.perMinute >= 1.5 ? 'requests' : 'request'}/min</span>
+                  : h.tone !== 'ok' && h.tone !== 'idle' && !menu ? null // on the map the status needs the room
                   : s.in_use ? <Usage s={s} /> : <Time iso={s.updated_at} />}
           </span>
         </div>
       </div>
+      {foot && <p className="border-t border-rose-500/25 px-4 py-2.5 text-xs text-rose-200 [overflow-wrap:anywhere]">{foot}</p>}
       {s.spec.volumes?.map((v) => (
         <div key={v.name} title={`Volume ${v.name}, at ${v.path}`} className="flex items-center gap-2 border-t border-line bg-sunken px-4 text-xs text-zinc-400" style={{ height: VOLUME_H }}>
           <Icon name="disk" className="size-3.5 text-zinc-500" /><span className="truncate">{v.name}</span>

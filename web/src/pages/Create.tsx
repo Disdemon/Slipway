@@ -118,7 +118,7 @@ export function CreateBox({ env, onPick, onNewEnv, onExport, onClose }: {
       ...images.results.filter((i) => i.official).slice(0, 3).map((i) => image(i, 'Official Docker images')),
       ...repos.results.filter((r) => !own.some((o) => o.full_name.toLowerCase() === r.full_name.toLowerCase())).slice(0, 6).map((r) => ({
         id: `repo ${r.full_name}`, group: 'Public on GitHub', tile: tileOf({ git: { repository: r.url } }),
-        title: <>{r.full_name}{r.archived && <span className="ml-2 rounded border border-line-strong px-1 py-px text-[11px] font-normal text-zinc-400">Archived</span>}</>,
+        title: <>{r.full_name}{r.archived && <span className="ml-2 rounded border border-line-strong px-1 py-px text-2xs font-normal text-zinc-400">Archived</span>}</>,
         text: r.description, meta: <>{r.language && <span className="max-sm:hidden">{r.language} · </span>}{count.format(r.stars)} stars</>,
         pick: () => onPick({ kind: 'git', source: r.url, branch: r.default_branch || 'main', foreign: true }) })),
       // Anyone can upload one under any name, so these come last.

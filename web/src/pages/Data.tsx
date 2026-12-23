@@ -443,7 +443,7 @@ function Query({ s, tables, onChanged }: { s: Service; tables: DataTable[]; onCh
             e.preventDefault()
             void run()
           }}
-          className="block h-32 w-full resize-y rounded-lg border border-line-strong/70 bg-canvas p-3 font-mono text-[13px] leading-relaxed text-zinc-100 outline-none placeholder:text-zinc-600 focus:border-accent focus:ring-2 focus:ring-accent/20" />
+          className="block h-32 w-full resize-y rounded-lg border border-line-strong/70 bg-canvas p-3 font-mono text-xs leading-relaxed text-zinc-100 outline-none placeholder:text-zinc-600 focus:border-accent focus:ring-2 focus:ring-accent/20" />
         <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-2">
           <label className="flex items-center gap-2 text-xs text-zinc-300">
             <input type="checkbox" checked={write} onChange={(e) => setWrite(e.target.checked)} className="accent-[var(--color-accent)]" />
