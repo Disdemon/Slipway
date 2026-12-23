@@ -78,4 +78,5 @@ func (s *server) hookRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+controlplane.GitHooksPath+"{id}", s.gitHook)
 	mux.HandleFunc("POST "+controlplane.ConnectionHooksPath+"{id}", s.gitConnectionHook)
 	mux.HandleFunc("POST "+controlplane.AppHookPath, s.githubAppHook)
+	mux.HandleFunc(controlplane.DeployLinksPath+"{id}/{secret}", s.useDeployLink)
 }

@@ -538,6 +538,19 @@ type Store interface {
 	// being one if settings is nil. A node that runs services built from git
 	// cannot stop.
 	SetBuilder(ctx context.Context, nodeID string, settings *BuilderSettings) (Node, Change, error)
+	// DeployImage deploys a service with a version of its image that was
+	// looked up, even if it runs that one already.
+	DeployImage(ctx context.Context, project, env, name string, v ImageVersion, now time.Time) (Service, Change, error)
+	// DeployLink returns a service's deploy link, or nil.
+	DeployLink(ctx context.Context, project, env, name string) (*DeployLink, error)
+	// NewDeployLink gives a service a deploy link in place of any it had.
+	NewDeployLink(ctx context.Context, project, env, name string, now time.Time) (DeployLink, error)
+	DeleteDeployLink(ctx context.Context, project, env, name string) error
+	// ServiceByDeployLink returns the service a link's ID belongs to, and
+	// the link, whose secret the caller compares.
+	ServiceByDeployLink(ctx context.Context, linkID string) (Service, DeployLink, error)
+	// DeployLinkUsed notes that a link deployed its service.
+	DeployLinkUsed(ctx context.Context, linkID string, now time.Time) error
 	// GitToken returns a service's git token, or "".
 	GitToken(ctx context.Context, serviceID string) (string, error)
 	// Webhook returns a service's webhook ID and secret.

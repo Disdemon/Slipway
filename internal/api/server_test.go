@@ -24,6 +24,7 @@ import (
 )
 
 type fakeControlPlane struct {
+	links       []string
 	envLogs     controlplane.EnvLogQuery
 	logServices []string
 	dataPage    dbdata.PageRequest

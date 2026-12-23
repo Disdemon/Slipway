@@ -146,6 +146,8 @@ function Row({ e, service: s, current, open, onToggle, onRollback, onDiagnose }:
   )
 }
 
+const starters: Record<string, string> = { change: 'a change of its settings', push: 'a push', manual: 'hand', preview: 'a pull request', link: 'its deploy link' }
+
 function Details({ e, service: s }: { e: Entry; service: Service }) {
   const { deploy: d, build: b } = e
   const line = (k: string, v: ReactNode) => (
@@ -155,8 +157,8 @@ function Details({ e, service: s }: { e: Entry; service: Service }) {
     <div className="border-t border-line">
       <dl className="space-y-1.5 px-4 py-3 text-xs">
         {b && d && line('Build', `#${b.number}`)}
-        {b?.trigger && line('Started by', b.trigger)}
-        {d && line('Image', <span className="break-all font-mono">{d.spec.image}</span>)}
+        {b?.trigger && line('Started by', starters[b.trigger] ?? b.trigger)}
+        {d && line('Image', <span className="break-all font-mono">{d.spec.image}{d.spec.digest && <span className="text-zinc-500"> {d.spec.digest.replace('sha256:', '').slice(0, 12)}</span>}</span>)}
         {!!d?.changes?.length && line('Changed', d.changes.join('; '))}
         {b && heldByCI(b) && line('CI', (
           <span>

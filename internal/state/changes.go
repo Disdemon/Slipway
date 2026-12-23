@@ -61,6 +61,13 @@ func describeChange(old Service, found bool, now Service) []string {
 			add("image %s → %s", o.Image, n.Image)
 		}
 	}
+	if o.Image == n.Image && o.Digest != n.Digest && n.Image != "" {
+		if n.Digest == "" {
+			add("image %s as it was before", n.Image)
+		} else {
+			add("newest %s (%s)", n.Image, shortDigest(n.Digest))
+		}
+	}
 	if !slices.Equal(o.Command, n.Command) {
 		add("command changed")
 	}
@@ -329,14 +336,12 @@ func healthEqual(a, b *workload.HealthCheck) bool {
 }
 
 // imageRepo is an image reference without its tag or digest.
-func imageRepo(ref string) string {
-	if i := strings.Index(ref, "@"); i >= 0 {
-		ref = ref[:i]
-	}
-	if i := strings.LastIndex(ref, ":"); i > strings.LastIndex(ref, "/") {
-		ref = ref[:i]
-	}
-	return ref
+func imageRepo(ref string) string { return workload.ImageRepository(ref) }
+
+// shortDigest is enough of a digest to tell versions apart.
+func shortDigest(d string) string {
+	d = strings.TrimPrefix(d, "sha256:")
+	return d[:min(len(d), 12)]
 }
 
 // imageTag is what follows an image's repository: its tag or digest.

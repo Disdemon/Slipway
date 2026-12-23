@@ -675,6 +675,17 @@ type serviceSettings struct {
 	initialSecrets map[string]string
 }
 
+// carryDigest keeps the version Slipway looked up with the image it was
+// looked up for, whoever saves the service without knowing it.
+func carryDigest(from workload.Spec, to *workload.Spec) {
+	switch {
+	case to.Image == from.Image && to.Digest == "":
+		to.Digest = from.Digest
+	case to.Image != from.Image && to.Digest == from.Digest:
+		to.Digest = ""
+	}
+}
+
 // settingsOf returns a service's current settings, to change its spec only.
 func settingsOf(svc Service) serviceSettings {
 	return serviceSettings{pinnedNode: svc.PinnedNode, domains: svc.Domains, git: svc.Git, database: svc.Database, secrets: svc.Secrets,
@@ -736,6 +747,9 @@ type deployMeta struct {
 	// fromBuild is true for the deploy a build makes, which never queues
 	// another build.
 	fromBuild bool
+	// exactImage is true when the spec's image and digest belong together:
+	// they were looked up.
+	exactImage bool
 	// buildFollows is true when the caller queues a build of the service
 	// itself after the change.
 	buildFollows bool
@@ -818,6 +832,11 @@ func (s *PostgresStore) putServiceTx(ctx context.Context, tx pgx.Tx, project, en
 		// The image is Slipway's: the last build's, or until the first build
 		// the image the service ran before.
 		spec.Image = existing.Spec.Image
+	}
+	if settings.git != nil || settings.database != nil {
+		spec.Digest = ""
+	} else if found && !meta.exactImage && meta.rollbackOf == 0 {
+		carryDigest(existing.Spec, &spec)
 	}
 	svc.Spec = spec
 	svc.PinnedNode = pinnedNode
@@ -998,6 +1017,9 @@ func (s *PostgresStore) putServiceTx(ctx context.Context, tx pgx.Tx, project, en
 	if deploy {
 		if meta.changes == nil {
 			meta.changes = changes
+			if meta.exactImage && len(changes) == 0 && spec.Digest != "" {
+				meta.changes = []string{fmt.Sprintf("no newer %s, so the same version again", spec.Image)}
+			}
 		}
 		if svc.Deploy, err = insertDeploy(ctx, tx, svc.ID, specJSON, meta, now); err != nil {
 			return svc, change, err

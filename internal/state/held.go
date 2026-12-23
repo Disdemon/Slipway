@@ -353,8 +353,16 @@ func heldChanges(live, want Service, h *held) []HeldChange {
 		}
 		return label(v)
 	}
+	// The same tag can name another version.
+	oldImage, newImage := o.Image, n.Image
+	if o.Image == n.Image && n.Digest != "" && o.Digest != n.Digest {
+		newImage += " (" + shortDigest(n.Digest) + ")"
+		if o.Digest != "" {
+			oldImage += " (" + shortDigest(o.Digest) + ")"
+		}
+	}
 	for _, f := range []field{
-		{"image", "Image", o.Image, n.Image},
+		{"image", "Image", oldImage, newImage},
 		{"command", "Start command", command(o.Command), command(n.Command)},
 		{"pre_deploy", "Pre-deploy command", pre(o.PreDeploy), pre(n.PreDeploy)},
 		{"health", "Health check", healthLabel(o.Health), healthLabel(n.Health)},
@@ -470,6 +478,9 @@ func (h *held) without(id string, live Service) *held {
 	switch kind {
 	case "setting":
 		delete(out.Spec, name)
+		if name == "image" {
+			delete(out.Spec, "digest")
+		}
 	case "variable":
 		drop(name)
 	case "file":

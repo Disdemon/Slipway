@@ -54,6 +54,12 @@ type ControlPlane interface {
 	ListBuilds(ctx context.Context, project, env, name string) ([]state.Build, error)
 	GetBuild(ctx context.Context, project, env, name string, number int) (state.Build, error)
 	Webhook(ctx context.Context, project, env, name string) (controlplane.WebhookInfo, error)
+	DeployNewest(ctx context.Context, project, env, name, tag string) (controlplane.ServiceView, error)
+	DeployLink(ctx context.Context, project, env, name string) (controlplane.DeployLinkInfo, error)
+	NewDeployLink(ctx context.Context, project, env, name string) (controlplane.DeployLinkInfo, error)
+	DeleteDeployLink(ctx context.Context, project, env, name string) error
+	// UseDeployLink deploys the service a deploy link belongs to.
+	UseDeployLink(ctx context.Context, id, secret, tag, address string) controlplane.DeployLinkResult
 	SetBuilder(ctx context.Context, nodeID string, settings *state.BuilderSettings) (controlplane.NodeStatus, error)
 	PruneNode(ctx context.Context, nodeID string) (controlplane.Cleanup, error)
 	Upgrade(ctx context.Context) (controlplane.UpgradeInfo, error)
@@ -403,6 +409,9 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/builds", view(s.listBuilds))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/builds/{number}", view(s.getBuild))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/webhook", deploy(s.webhook))
+	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/deploy-link", deploy(s.deployLink))
+	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/deploy-link", deploy(s.newDeployLink))
+	mux.HandleFunc("DELETE /api/v1/projects/{project}/services/{name}/deploy-link", deploy(s.deleteDeployLink))
 	mux.HandleFunc("GET /api/v1/github", view(s.getGitHub))
 	mux.HandleFunc("DELETE /api/v1/github", admin(s.githubDisconnect))
 	mux.HandleFunc("POST /api/v1/github/manifest", admin(s.githubManifest))
@@ -837,8 +846,26 @@ func (s *server) duplicateService(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, svc)
 }
 
+// RedeployRequest is the body of POST .../redeploy, which may be left out.
+type RedeployRequest struct {
+	// Newest asks the registry for the newest version of the service's
+	// image first.
+	Newest bool `json:"newest,omitempty"`
+}
+
 func (s *server) redeploy(w http.ResponseWriter, r *http.Request) {
-	svc, err := s.cp.Redeploy(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"))
+	var req RedeployRequest
+	if r.ContentLength != 0 && !decodeStrict(w, r, &req, 1<<10) {
+		return
+	}
+	var svc controlplane.ServiceView
+	var err error
+	if req.Newest {
+		auditNoteFrom(r.Context()).set("newest", true)
+		svc, err = s.cp.DeployNewest(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"), "")
+	} else {
+		svc, err = s.cp.Redeploy(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"))
+	}
 	if err != nil {
 		s.fail(w, err)
 		return

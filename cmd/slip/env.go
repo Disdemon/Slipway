@@ -302,12 +302,16 @@ Deploys a service's current spec again, with fresh containers: a restart that
 waits for the health check like any deploy. A service built from git runs its
 current image again; slip deploy builds it anew.
 
+A server uses the copy of an image it has. With --newest, Slipway first looks
+up which version the service's image names now, and deploys that one.
+
 Flags:
 `)
 		fs.PrintDefaults()
 	}
 	scope := addScopeFlags(fs)
 	detach := fs.Bool("detach", false, "return at once instead of waiting for the deploy")
+	newest := fs.Bool("newest", false, "get the newest version of its image first")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -316,7 +320,11 @@ Flags:
 		return errors.New("redeploy needs exactly one service name")
 	}
 	var svc serviceView
-	if err := c.do(http.MethodPost, scope.ref(fs.Arg(0)).path("/redeploy"), nil, &svc); err != nil {
+	var body any
+	if *newest {
+		body = map[string]bool{"newest": true}
+	}
+	if err := c.do(http.MethodPost, scope.ref(fs.Arg(0)).path("/redeploy"), body, &svc); err != nil {
 		return err
 	}
 	return reportDeploy(c, svc, !*detach, waitTimeout(svc.Spec), stdout)

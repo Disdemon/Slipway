@@ -30,6 +30,7 @@ import (
 	"github.com/Disdemon/Slipway/internal/jointoken"
 	"github.com/Disdemon/Slipway/internal/mesh"
 	"github.com/Disdemon/Slipway/internal/pki"
+	"github.com/Disdemon/Slipway/internal/registry"
 	"github.com/Disdemon/Slipway/internal/state"
 	"github.com/Disdemon/Slipway/internal/version"
 )
@@ -85,6 +86,9 @@ type Config struct {
 	ForgeAPI string
 	// GitHubWeb is GitHub's address, for app links; empty means github.com.
 	GitHubWeb string
+	// ImageDigest looks up which version of an image its tag names now;
+	// nil asks the image's registry.
+	ImageDigest func(ctx context.Context, image string) (string, error)
 	// ResolveBranch finds the commit at a branch's head; tests replace it.
 	// Nil means gitsource.ResolveBranch over GitHTTP.
 	ResolveBranch func(ctx context.Context, repo, branch, token string) (string, error)
@@ -126,14 +130,17 @@ type ControlPlane struct {
 	now        func() time.Time
 	// started is when this slipd started: a node not seen since is
 	// counted as offline from then.
-	started       time.Time
-	hub           *hub
-	requests      requests
-	shells        shells
-	reports       *reports
-	events        *Broker
-	mesh          mesh.Plan
-	publicURL     string
+	started   time.Time
+	hub       *hub
+	requests  requests
+	shells    shells
+	reports   *reports
+	events    *Broker
+	mesh      mesh.Plan
+	publicURL string
+	// imageDigest looks up which version an image's tag names now.
+	imageDigest   func(ctx context.Context, image string) (string, error)
+	linkUses      linkLimiter
 	resolveBranch func(ctx context.Context, repo, branch, token string) (string, error)
 	readRepoFile  func(ctx context.Context, repo, commit, name, token string) ([]byte, error)
 	// sources keeps the source slip up uploads.
@@ -231,6 +238,10 @@ func New(cfg Config, store state.Store) (*ControlPlane, error) {
 	if err != nil {
 		return nil, err
 	}
+	digest := cfg.ImageDigest
+	if digest == nil {
+		digest = registry.NewDigests(nil).Digest
+	}
 	resolve := cfg.ResolveBranch
 	if resolve == nil {
 		hc := cfg.GitHTTP
@@ -253,6 +264,7 @@ func New(cfg Config, store state.Store) (*ControlPlane, error) {
 		sources:       sourceStore{dir: filepath.Join(cfg.DataDir, "sources")},
 		publicURL:     strings.TrimSuffix(cfg.PublicURL, "/"),
 		mesh:          plan,
+		imageDigest:   digest,
 		resolveBranch: resolve,
 		github:        &gitsource.StatusClient{API: cfg.GitHubAPI, HTTP: cfg.GitHTTP},
 		discover:      &discover.Finder{GitHubAPI: strings.TrimSuffix(cfg.GitHubAPI, "/"), HTTP: cfg.GitHTTP, Now: cfg.Now},

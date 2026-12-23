@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Disdemon/Slipway/internal/controlplane"
 	"github.com/Disdemon/Slipway/internal/state"
@@ -260,5 +261,75 @@ func TestHooksHandlerServesOnlyHooks(t *testing.T) {
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/hooks/github/nope", strings.NewReader("{}")))
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("unknown hook: %d", rec.Code)
+	}
+}
+
+func (f *fakeControlPlane) DeployNewest(_ context.Context, project, env, name, tag string) (controlplane.ServiceView, error) {
+	f.links = append(f.links, "newest "+project+"/"+env+"/"+name+":"+tag)
+	return controlplane.ServiceView{}, nil
+}
+
+func (f *fakeControlPlane) DeployLink(context.Context, string, string, string) (controlplane.DeployLinkInfo, error) {
+	return controlplane.DeployLinkInfo{Path: "/hooks/deploy/id/secret"}, nil
+}
+
+func (f *fakeControlPlane) NewDeployLink(context.Context, string, string, string) (controlplane.DeployLinkInfo, error) {
+	return controlplane.DeployLinkInfo{Path: "/hooks/deploy/id/new"}, nil
+}
+
+func (f *fakeControlPlane) DeleteDeployLink(context.Context, string, string, string) error {
+	return nil
+}
+
+func (f *fakeControlPlane) UseDeployLink(_ context.Context, id, secret, tag, _ string) controlplane.DeployLinkResult {
+	f.links = append(f.links, "link "+id+"/"+secret+":"+tag)
+	if secret != "secret" {
+		return controlplane.DeployLinkResult{Status: http.StatusNotFound, Error: "no such link"}
+	}
+	if tag == "again" {
+		return controlplane.DeployLinkResult{Status: http.StatusTooManyRequests, RetryAfter: 2 * time.Second, Error: "wait"}
+	}
+	return controlplane.DeployLinkResult{Status: http.StatusAccepted, Service: "web", Deploy: 2}
+}
+
+func TestDeployLinks(t *testing.T) {
+	f := &fakeControlPlane{}
+	h := NewHooksHandler(f, slog.New(slog.DiscardHandler))
+	use := func(method, path string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(method, path, strings.NewReader(`{"any": "body"}`)))
+		return rec
+	}
+	// Whatever opens the link does not deploy; only a POST does.
+	for _, m := range []string{http.MethodGet, http.MethodHead, http.MethodPut, http.MethodOptions} {
+		if rec := use(m, "/hooks/deploy/id/secret"); rec.Code != http.StatusMethodNotAllowed || rec.Header().Get("Allow") != "POST" {
+			t.Errorf("%s: %d", m, rec.Code)
+		}
+	}
+	if len(f.links) != 0 {
+		t.Fatalf("used %v", f.links)
+	}
+	if rec := use(http.MethodPost, "/hooks/deploy/id/secret?tag=v2"); rec.Code != http.StatusAccepted || !strings.Contains(rec.Body.String(), `"deploy":2`) {
+		t.Errorf("%d %s", rec.Code, rec.Body)
+	}
+	if rec := use(http.MethodPost, "/hooks/deploy/id/wrong"); rec.Code != http.StatusNotFound {
+		t.Errorf("wrong secret: %d", rec.Code)
+	}
+	if rec := use(http.MethodPost, "/hooks/deploy/id/secret?tag=again"); rec.Code != http.StatusTooManyRequests || rec.Header().Get("Retry-After") != "3" {
+		t.Errorf("too often: %d, retry after %s", rec.Code, rec.Header().Get("Retry-After"))
+	}
+	if f.links[0] != "link id/secret:v2" {
+		t.Errorf("used %v", f.links)
+	}
+
+	const path = "/api/v1/projects/shop/services/web"
+	if rec := serve(t, f, http.MethodPost, path+"/deploy-link", ""); rec.Code != http.StatusCreated || !strings.Contains(rec.Body.String(), "/hooks/deploy/id/new") {
+		t.Errorf("create: %d %s", rec.Code, rec.Body)
+	}
+	if rec := serve(t, f, http.MethodDelete, path+"/deploy-link", ""); rec.Code != http.StatusNoContent {
+		t.Errorf("delete: %d", rec.Code)
+	}
+	if rec := serve(t, f, http.MethodPost, path+"/redeploy", `{"newest": true}`); rec.Code != http.StatusOK || f.links[len(f.links)-1] != "newest shop//web:" {
+		t.Errorf("newest: %d %v", rec.Code, f.links)
 	}
 }

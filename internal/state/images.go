@@ -18,7 +18,7 @@ func (s *PostgresStore) RecentDeployImages(ctx context.Context, serviceIDs []str
 	}
 	rows, err := s.pool.Query(ctx,
 		`SELECT DISTINCT image FROM (
-		     SELECT spec->>'image' AS image,
+		     SELECT spec->>'image' || CASE WHEN coalesce(spec->>'digest', '') = '' OR spec->>'image' LIKE '%@%' THEN '' ELSE '@' || (spec->>'digest') END AS image,
 		            row_number() OVER (PARTITION BY service_id ORDER BY number DESC) AS newest,
 		            row_number() OVER (PARTITION BY service_id, status = 'succeeded' ORDER BY number DESC) AS rank,
 		            status

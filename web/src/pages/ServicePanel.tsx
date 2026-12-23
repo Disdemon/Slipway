@@ -7,6 +7,7 @@ import { DatabaseTab, VolumeBackupsTab } from './Database'
 import { DataTab } from './Data'
 import { ConnectList, harmless, ValueInput } from './Connect'
 import { buildKey, Deployments, openBuild } from './Deployments'
+import { DeployLink } from './DeployLink'
 import { DiagnosisTab, LogsTab, type DiagnoseStart } from './Diagnosis'
 import { DomainsTab } from './Domains'
 import { ServiceMetricsTab } from './Metrics'
@@ -94,6 +95,15 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
       toast(`Redeploying ${name}`)
     },
   }
+  const newest: Action = {
+    title: `Get the newest ${s.spec.image}?`,
+    body: <>Slipway asks for the newest version of <Code>{s.spec.image}</Code> and deploys it as deploy #{s.deploy.number + 1}. It takes traffic only once it passes the health check.{leftOut(s)}</>,
+    confirm: 'Get and deploy',
+    run: async () => {
+      await api.redeploy(project, env, name, true)
+      toast(`Deploying the newest ${s.spec.image}`)
+    },
+  }
   const build: Action = {
     title: `Build ${s.name}?`,
     body: <>Slipway builds the head of <Code>{s.git?.branch || 'main'}</Code> and deploys it if the build succeeds. A build in progress is canceled.{leftOut(s)}</>,
@@ -140,6 +150,11 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
                       className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm text-zinc-200 hover:bg-hover disabled:opacity-50">
                       <Icon name="refresh" className="mt-0.5 text-zinc-500" />
                       <span>Redeploy<span className="block text-xs text-zinc-500">Fresh containers, without a new build</span></span>
+                    </button>}
+                    {!s.git && !s.database && !s.spec.image.includes('@') && <button type="button" role="menuitem" disabled={!canRedeploy} onClick={() => { close(); setAction(newest) }}
+                      className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm text-zinc-200 hover:bg-hover disabled:opacity-50">
+                      <Icon name="download" className="mt-0.5 text-zinc-500" />
+                      <span>Get the newest version<span className="block text-xs text-zinc-500 [overflow-wrap:anywhere]">Deploys the latest {s.spec.image}</span></span>
                     </button>}
                     {!s.preview && <button type="button" role="menuitem" onClick={() => { close(); setDuplicating(true) }}
                       className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm text-zinc-200 hover:bg-hover">
@@ -223,7 +238,7 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
         {tab === 'data' && s.database && deploy && <DataTab key={s.id} s={s} />}
         {tab === 'database' && s.database && <DatabaseTab s={s} siblings={siblings} onChanged={res.reload} />}
         {tab === 'backups' && !s.database && !!s.spec.volumes?.length && <VolumeBackupsTab key={s.id} s={s} onChanged={res.reload} />}
-        {tab === 'settings' && <ServiceSettings s={next} nodes={nodes} canScale={deploy} onChanged={res.reload} onSaved={saved} onScaled={() => { toast('Saved'); res.reload() }} onDelete={!deploy ? undefined : () => setAction({
+        {tab === 'settings' && <ServiceSettings s={next} onNewest={() => setAction(newest)} nodes={nodes} canScale={deploy} onChanged={res.reload} onSaved={saved} onScaled={() => { toast('Saved'); res.reload() }} onDelete={!deploy ? undefined : () => setAction({
           title: `Delete ${s.name}?`,
           body: <>Its containers stop and it is removed from {env}. Its volumes stay on the server. Services that refer to it must stop first.</>,
           confirm: `Delete ${s.name}`,
@@ -702,6 +717,9 @@ function IconButton({ label, icon, onClick, active }: { label: string; icon: Par
   )
 }
 
+// shortDigest is enough of a version to tell it from others.
+export const shortDigest = (d: string) => d.replace('sha256:', '').slice(0, 12)
+
 // OnPush says how pushes reach a service built from git: through the
 // GitHub App, or a repository webhook to add by hand.
 // BuildWith says how the service is built: mirrors GitSource.BuildWith.
@@ -1056,8 +1074,9 @@ function Contents({ groups }: { groups: [id: string, label: string][] }) {
   )
 }
 
-function ServiceSettings({ s, nodes, canScale, onSaved, onScaled, onChanged, onDelete }: {
+function ServiceSettings({ s, onNewest, nodes, canScale, onSaved, onScaled, onChanged, onDelete }: {
   s: Service
+  onNewest: () => void
   nodes: Node[]
   canScale: boolean
   // onSaved follows a setting that may wait for review, onScaled one that
@@ -1107,9 +1126,21 @@ function ServiceSettings({ s, nodes, canScale, onSaved, onScaled, onChanged, onD
               {s.git.repository !== 'upload' && row('Wait for CI', <WaitForCI key={`${s.git.wait_for_ci}:${s.git.ci_timeout_seconds}:${s.git.ci_min_wait_seconds}`} s={s} />)}
             </>
           ) : row('Image', canScale && !s.database ? <ImageEditor key={s.spec.image} s={s} onSaved={onSaved} /> : mono(s.spec.image))}
+          {!s.git && !s.database && !s.spec.image.includes('@') && row('Version', (
+            <span className="flex items-center justify-between gap-2">
+              {s.spec.digest ? <span title={s.spec.digest} className="font-mono text-xs">{shortDigest(s.spec.digest)}</span> : <span className="text-zinc-500">The one its server has</span>}
+              {canEdit && <Button size="sm" variant="ghost" onClick={onNewest}>Get the newest</Button>}
+            </span>
+          ))}
           {!canEdit && s.spec.command?.length ? row('Command', mono(commandText(s.spec.command))) : null}
         </dl>
-      </Section></div>
+      </Section>
+      {canEdit && (
+        <Section title="Deploy link">
+          <DeployLink key={`${s.project}/${s.environment}/${s.name}`} s={s} />
+        </Section>
+      )}
+      </div>
       <div id="networking" className="scroll-mt-14 space-y-6 lg:scroll-mt-6"><Section title="Networking">
         <dl className="overflow-hidden rounded-xl border border-line">
           {row('Private', <span className="flex items-center justify-between gap-2">{mono(host)}<CopyButton text={host} /></span>)}

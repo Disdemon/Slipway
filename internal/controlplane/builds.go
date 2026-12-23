@@ -162,6 +162,10 @@ func (cp *ControlPlane) Build(ctx context.Context, project, env, name, commit st
 	if err != nil {
 		return state.Build{}, err
 	}
+	return cp.build(ctx, svc, commit, state.TriggerManual)
+}
+
+func (cp *ControlPlane) build(ctx context.Context, svc state.Service, commit, trigger string) (state.Build, error) {
 	if svc.Git == nil {
 		return state.Build{}, invalidArg("%s is not built from git; give it a repository with slip run --git", svc.Label())
 	}
@@ -173,7 +177,7 @@ func (cp *ControlPlane) Build(ctx context.Context, project, env, name, commit st
 		if !state.ValidDigest(commit) || !cp.sources.Has(commit) {
 			return state.Build{}, invalidArg("%s is built from uploaded source, and that source is gone: run slip up again", svc.Label())
 		}
-		return cp.queueBuild(ctx, svc, state.BuildRequest{Commit: commit, Trigger: state.TriggerManual})
+		return cp.queueBuild(ctx, svc, state.BuildRequest{Commit: commit, Trigger: trigger})
 	}
 	if commit == "" {
 		token, err := cp.gitToken(ctx, svc.ID, *svc.Git)
@@ -186,7 +190,7 @@ func (cp *ControlPlane) Build(ctx context.Context, project, env, name, commit st
 	} else if commit = strings.ToLower(strings.TrimSpace(commit)); !state.ValidCommit(commit) {
 		return state.Build{}, invalidArg("commit %q must be a full 40-character SHA", commit)
 	}
-	return cp.queueBuild(ctx, svc, state.BuildRequest{Commit: commit, Trigger: state.TriggerManual})
+	return cp.queueBuild(ctx, svc, state.BuildRequest{Commit: commit, Trigger: trigger})
 }
 
 // ListBuilds returns a service's builds, newest first, without logs.

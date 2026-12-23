@@ -213,3 +213,56 @@ func TestCopyChangesTogether(t *testing.T) {
 		t.Errorf("cache: %+v, deploy %d, %v", svc.Resolved, svc.Deploy.Number, err)
 	}
 }
+
+// The exact version of an image goes along when it is copied, also when both
+// name it the same.
+func TestCopyImageVersion(t *testing.T) {
+	s := openStore(t)
+	enroll(t, s, "n1", t0)
+	if _, err := s.CreateProject(ctx, "shop", t0); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"web", "api"} {
+		if _, _, err := s.PutService(ctx, "shop", "", workload.Spec{Name: name, Image: "acme/web:latest"}, ServiceOptions{}, t0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.CreateEnvironment(ctx, "shop", "staging", "production", t0); err != nil {
+		t.Fatal(err)
+	}
+	digest := "sha256:" + strings.Repeat("ab", 32)
+	if _, _, err := s.DeployImage(ctx, "shop", "staging", "web", ImageVersion{From: "acme/web:latest", Image: "acme/web:latest", Digest: digest}, t0); err != nil {
+		t.Fatal(err)
+	}
+	c, err := s.CompareEnvironments(ctx, "shop", "staging", "")
+	if err != nil || len(c.Services) != 1 || len(c.Services[0].Changes) != 1 || c.Services[0].Changes[0].To != "acme/web:latest (abababababab)" {
+		t.Fatalf("%+v, %v", c, err)
+	}
+	if _, err := s.CopyChanges(WithHold(ctx, HoldAuto), "shop", "", CopyRequest{From: "staging", Changes: []CopyPick{{Service: "web", Change: "setting:image"}}}, t0); err != nil {
+		t.Fatal(err)
+	}
+	get := func() Service {
+		t.Helper()
+		svc, err := s.GetService(ctx, "shop", "", "web")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return svc
+	}
+	if web := get(); web.Spec.Digest != "" || web.Held == nil || web.Held.Spec.Digest != digest || len(web.Held.Changes) != 1 {
+		t.Fatalf("%+v, held %+v", web.Spec, web.Held)
+	}
+	// Another image picked while that waits has no version yet.
+	if _, _, err := s.SetImage(WithHold(ctx, HoldAuto), "shop", "", "web", "acme/web:2", t0); err != nil {
+		t.Fatal(err)
+	}
+	if web := get(); web.Held.Spec.Digest != "" || web.Held.Spec.Image != "acme/web:2" {
+		t.Fatalf("held %+v", web.Held.Spec)
+	}
+	if _, err := s.CopyChanges(ctx, "shop", "", CopyRequest{From: "staging", Changes: []CopyPick{{Service: "web", Change: "setting:image"}}}, t0); err != nil {
+		t.Fatal(err)
+	}
+	if web := get(); web.Spec.PinnedImage() != "acme/web:latest@"+digest {
+		t.Fatalf("copied %s", web.Spec.PinnedImage())
+	}
+}

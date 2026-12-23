@@ -98,6 +98,7 @@ Commands:
   ai policies [add|rm]                 Say what the AI may do without approval
   mcp                                  Serve MCP on stdio for an AI agent (claude mcp add slipway -- slip mcp)
   webhook [--project P] <name>         Show how to build on every git push
+  deploy-link [--project P] <name>     Show the link that deploys a service when called
   watch-paths <name> [GLOB...]         Show or set the paths a push must change to build a service
   wait-for-ci <name> [on|off]          Deploy a pushed commit only once its CI passed
   github [repos]                       Show the GitHub App, or the repositories it reaches

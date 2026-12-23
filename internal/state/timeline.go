@@ -218,6 +218,9 @@ func (s *PostgresStore) timelineDeploys(ctx context.Context, f TimelineFilter) (
 			ev.Kind, ev.Title, ev.Message = EventDeploy, "Redeployed", ""
 		default:
 			ev.Kind, ev.Title = EventDeploy, fmt.Sprintf("Deploy #%d", ev.Number)
+			if ev.Message == "redeploy" {
+				ev.Message = ""
+			}
 		}
 		return ev, nil
 	})

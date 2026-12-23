@@ -63,7 +63,7 @@ function StatusPill({ e }: { e: TimelineEvent }) {
     case 'failed': return <Pill tone="bad">failed</Pill>
     case 'firing': return <Pill tone="bad">firing</Pill>
     case 'pending': return <Pill tone="busy">deploying</Pill>
-    case 'superseded': return <Pill>superseded</Pill>
+    case 'superseded': return <Pill>replaced</Pill>
     case 'skipped': return <Pill>skipped</Pill>
     case 'waiting': return <Pill tone="busy">waiting for CI</Pill>
     case 'ci_failed': return <Pill tone="warn">CI failed</Pill>
