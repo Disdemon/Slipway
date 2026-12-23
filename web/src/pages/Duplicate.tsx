@@ -53,7 +53,7 @@ export function Duplicate({ s, onClose }: { s: Service; onClose: () => void }) {
     )
   }
   const kept = [
-    s.database ? 'its data. This is a new, empty database with its own passwords' : s.spec.volumes?.length ? 'its files: volumes start empty' : '',
+    s.database ? 'its data. The new database starts empty, with its own passwords' : s.spec.volumes?.length ? 'its files: volumes start empty' : '',
     s.domains.length ? 'its domains' : '',
     s.spec.ports?.length ? 'ports open on the server' : '',
     s.database ? '' : 'cron jobs',
@@ -65,6 +65,7 @@ export function Duplicate({ s, onClose }: { s: Service; onClose: () => void }) {
         <div className="space-y-2 rounded-xl border border-line px-4 py-3 text-sm text-zinc-300">
           <p className="flex gap-2.5"><Icon name="check" className="mt-0.5 size-4 shrink-0 text-emerald-300" />Copied: {s.database ? 'its version, settings and limits' : s.git ? 'where its code comes from, its settings, variables and secrets' : 'its image, settings, variables and secrets'}</p>
           <p className="flex gap-2.5"><Icon name="minus" className="mt-0.5 size-4 shrink-0 text-zinc-500" />Not copied: {kept.join('; ')}</p>
+          <p className="flex gap-2.5"><Icon name="rocket" className="mt-0.5 size-4 shrink-0 text-zinc-500" />It starts running right away.</p>
         </div>
         {error && <ErrorNote>{error}</ErrorNote>}
         <div className="flex justify-end gap-2">

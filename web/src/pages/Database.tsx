@@ -9,7 +9,7 @@ import { Button, Card, Code, Confirm, CopyButton, ErrorNote, Field, Icon, Input,
 
 // Databases Slipway runs: see docs/adr/0012-databases.md.
 
-const engines: { id: Engine; label: string; blurb: string; version: string; name: string }[] = [
+export const engines: { id: Engine; label: string; blurb: string; version: string; name: string }[] = [
   { id: 'postgres', label: 'PostgreSQL', blurb: 'The default for most apps', version: '17', name: 'postgres' },
   { id: 'mysql', label: 'MySQL', blurb: 'For apps that expect MySQL', version: '8.4', name: 'mysql' },
   { id: 'mariadb', label: 'MariaDB', blurb: 'The open MySQL, for WordPress and PHP apps', version: '11.8', name: 'mariadb' },
@@ -38,15 +38,16 @@ function Select<T extends string>({ value, onChange, options }: { value: T; onCh
   )
 }
 
-export function CreateDatabase({ project, env, taken, onClose, onCreated }: {
+export function CreateDatabase({ initial = 'postgres', project, env, taken, onClose, onCreated }: {
+  initial?: Engine
   project: string
   env: string
   taken: string[]
   onClose: () => void
   onCreated: (name: string) => void
 }) {
-  const [engine, setEngine] = useState<Engine>('postgres')
-  const [name, setName] = useState('postgres')
+  const [engine, setEngine] = useState<Engine>(initial)
+  const [name, setName] = useState(engines.find((x) => x.id === initial)!.name)
   const [named, setNamed] = useState(false)
   const [version, setVersion] = useState('')
   const [backup, setBackup] = useState<BackupSchedule>(env === PRODUCTION ? 'daily' : '')

@@ -25,6 +25,7 @@ import (
 
 	"github.com/Disdemon/Slipway/internal/ai"
 	"github.com/Disdemon/Slipway/internal/desiredstate"
+	"github.com/Disdemon/Slipway/internal/discover"
 	"github.com/Disdemon/Slipway/internal/gitsource"
 	"github.com/Disdemon/Slipway/internal/jointoken"
 	"github.com/Disdemon/Slipway/internal/mesh"
@@ -138,6 +139,7 @@ type ControlPlane struct {
 	// sources keeps the source slip up uploads.
 	sources   sourceStore
 	github    *gitsource.StatusClient
+	discover  *discover.Finder
 	githubWeb string
 	// gitHTTP reaches git hosts' APIs; forgeAPI, if set, replaces the API
 	// address of every git host but GitHub, for tests.
@@ -253,6 +255,7 @@ func New(cfg Config, store state.Store) (*ControlPlane, error) {
 		mesh:          plan,
 		resolveBranch: resolve,
 		github:        &gitsource.StatusClient{API: cfg.GitHubAPI, HTTP: cfg.GitHTTP},
+		discover:      &discover.Finder{GitHubAPI: strings.TrimSuffix(cfg.GitHubAPI, "/"), HTTP: cfg.GitHTTP, Now: cfg.Now},
 		gitHTTP:       cfg.GitHTTP,
 		forgeAPI:      cfg.ForgeAPI,
 		s3HTTP:        cfg.S3HTTP,

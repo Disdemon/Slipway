@@ -59,8 +59,8 @@ export function SharedCard({ project, env, services }: { project: string; env: s
             {deploy && (
               <span className="flex shrink-0 gap-1">
                 <Button size="sm" variant="ghost" aria-label={`Change ${r.key}`} disabled={editing !== null} onClick={() => setEditing(r.key)}>Change</Button>
-                <Button size="sm" variant="ghost" aria-label={`Remove ${r.key}`} disabled={editing !== null || used(r.key).length > 0}
-                  title={used(r.key).length ? `${names(used(r.key))} still ${used(r.key).length === 1 ? 'uses' : 'use'} it` : undefined} onClick={() => setRemoving(r)}>Remove</Button>
+                <Button size="sm" variant="ghost" aria-label={`Remove ${r.key}`} disabled={editing !== null}
+                  onClick={() => (used(r.key).length ? toast(`${names(used(r.key))} still ${used(r.key).length === 1 ? 'uses' : 'use'} ${r.key}. Take it out of the service’s Variables tab first.`) : setRemoving(r))}>Remove</Button>
               </span>
             )}
           </li>
@@ -144,7 +144,8 @@ function SharedForm({ row, services, taken, env, used, onSave, onClose }: {
 }
 
 // SharedList offers the shared variables a service does not use yet.
-export function SharedList({ shared, values, taken, onAdd }: {
+export function SharedList({ service, shared, values, taken, onAdd }: {
+  service: string
   shared: SharedVariables
   values: string[]
   // taken are the names the service's variables have already.
@@ -154,7 +155,8 @@ export function SharedList({ shared, values, taken, onAdd }: {
   return (
     <ul className="divide-y divide-line rounded-xl border border-line">
       {rowsOf(shared).map((r) => {
-        const has = values.some((v) => new RegExp(`\\$\\{\\{\\s*shared\\.${r.key}\\s*\\}\\}`).test(v))
+        // A secret's value is not known here, but slipd knows what it refers to.
+        const has = (taken.includes(r.key) && !!shared.used_by?.[r.key]?.includes(service)) || values.some((v) => new RegExp(`\\$\\{\\{\\s*shared\\.${r.key}\\s*\\}\\}`).test(v))
         return (
           <li key={r.key} className="flex items-center gap-3 px-3.5 py-2">
             <Icon name={r.secret ? 'lock' : 'key'} className={`size-3.5 shrink-0 ${r.secret ? 'text-amber-300/80' : 'text-zinc-500'}`} />

@@ -22,16 +22,17 @@ function CommunityBadge() {
 const tones = ['bg-sky-400/10 text-sky-300 ring-sky-400/20', 'bg-teal-400/10 text-teal-300 ring-teal-400/20',
   'bg-emerald-400/10 text-emerald-300 ring-emerald-400/20', 'bg-orange-400/10 text-orange-300 ring-orange-400/20',
   'bg-rose-400/10 text-rose-300 ring-rose-400/20', 'bg-amber-400/10 text-amber-300 ring-amber-400/20']
-function Monogram({ t, large }: { t: Template; large?: boolean }) {
+export function Monogram({ t, large, small }: { t: Template; large?: boolean; small?: boolean }) {
   if (hasMark(t.name)) {
-    return <span className={`grid shrink-0 place-items-center rounded-lg bg-canvas ring-1 ring-line ${large ? 'size-10' : 'size-8'}`}><AppMark name={t.name} className={large ? 'size-6' : 'size-[18px]'} /></span>
+    return <span className={`grid shrink-0 place-items-center rounded-lg bg-canvas ring-1 ring-line ${large ? 'size-10' : small ? 'size-7' : 'size-8'}`}><AppMark name={t.name} className={large ? 'size-6' : 'size-[18px]'} /></span>
   }
   const tone = tones[[...t.name].reduce((n, c) => n + c.charCodeAt(0), 0) % tones.length]
   const letters = t.title.split(/[\s-]+/).map((w) => w[0]).join('').slice(0, 2)
-  return <span className={`grid shrink-0 place-items-center rounded-lg font-semibold ring-1 ${tone} ${large ? 'size-10 text-sm' : 'size-8 text-xs'}`}>{letters}</span>
+  return <span className={`grid shrink-0 place-items-center rounded-lg font-semibold ring-1 ${tone} ${large ? 'size-10 text-sm' : small ? 'size-7 text-[11px]' : 'size-8 text-xs'}`}>{letters}</span>
 }
 
-export function TemplateGallery({ project, env, onClose, onDeployed }: {
+export function TemplateGallery({ initial, project, env, onClose, onDeployed }: {
+  initial?: Template
   project: string
   env: string
   onClose: () => void
@@ -41,7 +42,7 @@ export function TemplateGallery({ project, env, onClose, onDeployed }: {
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState('')
   const [tier, setTier] = useState<Tier>('')
-  const [picked, setPicked] = useState<Template | null>(null)
+  const [picked, setPicked] = useState<Template | null>(initial ?? null)
   const inTier = (templates ?? []).filter((t) => !tier || t.tier === tier)
   const categories = useMemo(() => [...new Set(inTier.map((t) => t.category))].sort(), [inTier])
   const community = (templates ?? []).filter((t) => t.tier === 'community').length

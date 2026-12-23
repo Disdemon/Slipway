@@ -6,6 +6,21 @@ sidebar: { order: 1 }
 
 A service is one container (or several replicas of it) that Slipway runs on your servers. You make one with `slip run`, from an image or from a git repository. Every change to it is a **deploy**.
 
+## From the dashboard
+
+Press **Create** in a project, or the `C` key, and type what you want to run. One search covers:
+
+- databases, and [ready-made apps](/guides/templates/)
+- your own repositories, once you [connect a git host](/guides/git-providers/)
+- every public repository on GitHub
+- images on Docker Hub, with their versions to pick from
+
+You can also paste the address of a repository, or the name of an image in any registry. Picking a result opens its form filled in.
+
+Images that anyone can upload are listed last and say so. Check who made one before you run it. A public repository that is not yours is not built again by itself when its owner changes it: press **Deploy** to get a newer version.
+
+Your server sends the search to GitHub and Docker Hub, without anything about you. On a server with no way out to the internet those two are left out, and the rest works.
+
 ## From an image
 
 ```sh
