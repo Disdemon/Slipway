@@ -83,6 +83,7 @@ later record supersedes an earlier one instead.
 | [075](0075-server-updates.md) | Updates of a server's system | Accepted |
 | [076](0076-readable-and-alive.md) | A readable dashboard and a live map | Accepted |
 | [077](0077-entrypoint-user-and-shared-volumes.md) | Entrypoint, user and shared volumes | Accepted |
+| [078](0078-services-that-run-once.md) | Services that run once, and deploys that wait | Accepted |
 
 ## Template
 

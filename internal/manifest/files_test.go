@@ -46,3 +46,18 @@ func TestEntrypointAndUserRoundTrip(t *testing.T) {
 		t.Errorf("got %+v from\n%s", got, out)
 	}
 }
+
+func TestRunOnceAndWaitForRoundTrip(t *testing.T) {
+	spec := workload.Spec{Name: "web", Image: "app:1", Once: &workload.Once{Retries: 3, TimeoutSeconds: 1800}, WaitFor: []string{"db", "cache"}}
+	out := string(Export("shop", "", []state.Service{{Name: "web", Spec: spec, Replicas: 1}}))
+	if got := plansOf(t, out)[0].Spec; !reflect.DeepEqual(got.Normalized().WaitFor, spec.Normalized().WaitFor) || !reflect.DeepEqual(got.Once, spec.Once) {
+		t.Errorf("got %+v %+v from\n%s", got.Once, got.WaitFor, out)
+	}
+	// Not named, both stay as they are; false and an empty list undo them.
+	if p := plansOf(t, "[services.web]\nimage = \"nginx\"\n")[0]; p.KeepRunning || p.Spec.Once != nil || p.Spec.WaitFor != nil {
+		t.Errorf("not named: %+v", p)
+	}
+	if p := plansOf(t, "[services.web]\nimage = \"nginx\"\nrun_once = false\nwait_for = []\n")[0]; !p.KeepRunning || p.Spec.WaitFor == nil {
+		t.Errorf("undone: %+v", p)
+	}
+}

@@ -242,7 +242,7 @@ function Phone({ project: p, env, nodes, selected, list, visitors }: CanvasProps
             {h.tone === 'bad' && (
               <div className="mt-2 grid grid-cols-2 gap-2">
                 <Button className="h-11" onClick={() => navigate(servicePath(p.name, env.name, s.name, 'logs'), { keepScroll: true })}><Icon name="list" /> Logs</Button>
-                {deploy && canRestart(s) && <Button className="h-11" onClick={() => setRestart(s)}><Icon name="refresh" /> Restart</Button>}
+                {deploy && canRestart(s) && <Button className="h-11" onClick={() => setRestart(s)}><Icon name="refresh" /> {s.spec.once ? 'Run again' : 'Restart'}</Button>}
               </div>
             )}
           </li>
@@ -260,12 +260,14 @@ const canRestart = (s: Service) => !!s.spec.image && !s.moves?.some((m) => !m.fi
 function Restart({ s, onClose }: { s: Service; onClose: () => void }) {
   // Two of these cannot run side by side (ADR-006).
   const offline = !!(s.spec.volumes?.length || s.spec.ports?.length)
+  const once = !!s.spec.once
   return (
-    <Confirm title={`Restart ${s.name}?`} confirm="Restart"
-      body={<>It starts again with the same version. {offline ? 'It is offline for a moment, as only one copy can use its files or port.' : 'The current one keeps running until the new one is ready.'}{leftOut(s)}</>}
+    <Confirm title={once ? `Run ${s.name} again?` : `Restart ${s.name}?`} confirm={once ? 'Run again' : 'Restart'}
+      body={once ? <>It runs again from the start.{leftOut(s)}</>
+        : <>It starts again with the same version. {offline ? 'It is offline for a moment, as only one copy can use its files or port.' : 'The current one keeps running until the new one is ready.'}{leftOut(s)}</>}
       onConfirm={async () => {
         await api.redeploy(s.project, s.environment, s.name)
-        toast(`Restarting ${s.name}`)
+        toast(once ? `Running ${s.name} again` : `Restarting ${s.name}`)
       }} onClose={onClose} />
   )
 }
@@ -538,7 +540,7 @@ function CardMenu({ s, at, onClose }: { s: Service; at: Pos; onClose: () => void
         void navigator.clipboard?.writeText(privateHost(s)).then(() => toast(`Copied ${privateHost(s)}`), () => {})
       })}
       {deploy && canRestart(s) && (
-        <MenuItem onClick={() => setRedeploy(true)}><Icon name="refresh" className="text-zinc-500" />Restart…</MenuItem>
+        <MenuItem onClick={() => setRedeploy(true)}><Icon name="refresh" className="text-zinc-500" />{s.spec.once ? 'Run again…' : 'Restart…'}</MenuItem>
       )}
       {rule}
       {s.database && deploy && item('table', 'Data', open('data'))}
@@ -606,8 +608,8 @@ function Clock({ since }: { since: string }) {
 function ServiceCard({ service: s, nodes, selected, visitors, failing, menu, foot }: { service: Service; nodes: Node[]; selected: boolean; visitors?: Visitors; failing?: Visitors; menu?: boolean; foot?: ReactNode }) {
   // What is being made shows in place of where it comes from.
   const progress = s.build.progress
-  const making = progress ? progress.doing : s.deploy.status === 'pending' ? (s.spec.pre_deploy && !s.deploy.pre_deploy_status ? 'Running its pre-deploy command' : 'Waiting until it is healthy') : s.build.status === 'queued' ? 'Waiting for its turn to build' : undefined
-  const moving = !!progress || s.deploy.status === 'pending'
+  const making = progress ? progress.doing : s.deploy.status === 'pending' ? (s.waits?.length || s.spec.once ? undefined : s.spec.pre_deploy && !s.deploy.pre_deploy_status ? 'Running its pre-deploy command' : 'Waiting until it is healthy') : s.build.status === 'queued' ? 'Waiting for its turn to build' : undefined
+  const moving = !!progress || (s.deploy.status === 'pending' && !s.waits?.length)
   const h = stateOf(s, nodes, visitors ?? failing)
   const queued = isQueued(s) && h.tone === 'busy'
   const running = (s.replica_status ?? []).filter((r) => r.status?.state === 'running').length

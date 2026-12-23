@@ -47,8 +47,11 @@ const buildState: Record<NonNullable<Build['status']>, [Tone, string]> = {
   failed: ['bad', 'Build failed'], canceled: ['idle', 'Canceled'], ci_failed: ['warn', 'CI failed'],
 }
 
-function stateOf({ deploy: d, build: b }: Entry, current: number): [Tone, string] {
+function stateOf({ deploy: d, build: b }: Entry, current: number, s: Service): [Tone, string] {
   if (!d) return buildState[b?.status ?? 'queued']
+  if (d.status === 'pending' && s.waits?.length) return ['busy', 'Waiting']
+  if (d.spec.once && d.status === 'succeeded') return [d.number === current ? 'ok' : 'idle', 'Finished']
+  if (d.spec.once && d.status === 'pending') return ['busy', 'Running']
   if (d.status === 'succeeded') return d.number === current ? ['ok', 'Active'] : ['idle', 'Deployed']
   return ({ pending: ['busy', 'Deploying'], failed: ['bad', 'Failed'], superseded: ['idle', 'Replaced'] } as Record<string, [Tone, string]>)[d.status]
 }
@@ -113,7 +116,7 @@ function Row({ e, service: s, current, open, onToggle, onRollback, onDiagnose }:
   onDiagnose?: (d: Deploy) => void
 }) {
   const { deploy: d, build: b } = e
-  const [tone, state] = stateOf(e, current)
+  const [tone, state] = stateOf(e, current, s)
   const active = d?.number === current && d.status === 'succeeded'
   const failure = d?.status === 'failed' ? d.message : b?.status === 'failed' && !d ? b.message : undefined
   const refused = refusedImage(failure)
@@ -159,7 +162,7 @@ function Row({ e, service: s, current, open, onToggle, onRollback, onDiagnose }:
           {onDiagnose && d?.status === 'failed' && (
             <Button variant="ghost" size="sm" onClick={() => onDiagnose(d)} title={`Ask the AI why deploy #${d.number} failed`}><Icon name="sparkle" className="size-3.5" /> <span className="max-sm:sr-only">Diagnose</span></Button>
           )}
-          {onRollback && d?.status === 'succeeded' && !active && (
+          {onRollback && d?.status === 'succeeded' && !active && !s.spec.once && (
             <Button variant="ghost" size="sm" onClick={() => onRollback(d)}><Icon name="undo" className="size-3.5" /> <span className="max-sm:sr-only">Roll back</span></Button>
           )}
         </div>

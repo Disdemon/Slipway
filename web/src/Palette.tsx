@@ -93,10 +93,11 @@ function serviceItems(s: Service, node: Node | undefined, data: Data): Item[] {
     out.push({ id: `${key}:${s.id}`, group: 'Actions', label: `${verb} ${who}`, hint, keywords: `${keywords} ${who}`, service: s.id, act })
 
   if (s.spec.image) {
-    action('r', 'Redeploy', 'restart', () => ({
-      title: `Redeploy ${who}?`,
-      body: `Fresh containers of the current spec start as deploy #${s.deploy.number + 1}, and take traffic once they pass the health check.`,
-      confirm: 'Redeploy',
+    const once = !!s.spec.once
+    action('r', once ? 'Run again:' : 'Redeploy', 'restart run again', () => ({
+      title: once ? `Run ${who} again?` : `Redeploy ${who}?`,
+      body: once ? `It runs again from the start, as deploy #${s.deploy.number + 1}.` : `Fresh containers of the current spec start as deploy #${s.deploy.number + 1}, and take traffic once they pass the health check.`,
+      confirm: once ? 'Run again' : 'Redeploy',
       run: async () => {
         const n = await api.redeploy(project, env, name)
         return { message: `Deploy #${n.deploy.number} of ${who} started.`, open: path }

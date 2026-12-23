@@ -37,9 +37,9 @@ export function kindOf(s: Service): { icon: IconName; tint: string } {
 const referenceRe = /\$\{\{\s*([A-Za-z0-9_.-]+?)\.[A-Za-z_][A-Za-z0-9_]*\s*\}\}/g
 
 // references lists the services of s's environment that s refers to with
-// ${{service.VAR}}.
+// ${{service.VAR}}, or waits for.
 export function references(s: Service): string[] {
-  const out = new Set<string>()
+  const out = new Set(s.spec.wait_for)
   for (const v of Object.values(s.spec.env ?? {})) {
     for (const m of v.matchAll(referenceRe)) if (m[1] !== s.name && m[1] !== 'shared') out.add(m[1])
   }
