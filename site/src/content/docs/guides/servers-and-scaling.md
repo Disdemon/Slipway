@@ -53,6 +53,7 @@ Images Slipway never deployed, such as ones you pulled by hand, are left alone.
 An app without a [memory limit](/guides/deploying/) can still not take its server down:
 
 - Apps and databases together may use all of the memory but a tenth, which is kept for the system and Slipway: at least 256 MiB and at most 2 GiB. If they need more, Linux stops one of the apps, not Slipway or your SSH session.
+- One app may use a little less than that: a sixteenth less, at most 1 GiB. If it wants all the memory, it runs out by itself and the others keep answering. Several hungry apps can still slow each other down, so give those a limit.
 - Docker keeps the last 30 MB of what each container writes. Slipway's [stored logs](/guides/logs-metrics-alerts/) are separate and go back further.
 - An app may have 4096 processes and threads.
 

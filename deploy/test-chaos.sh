@@ -203,6 +203,10 @@ api PUT /api/v1/projects/default/services/chatty '{"image":"busybox:1.37","comma
 	fail "deploy chatty"
 retry 60 "chatty never ran" sh -c 'docker ps -q --filter label=slipway.workload=default-chatty | grep -q .'
 before="$(systemctl show -p MainPID --value slipd) $(systemctl show -p MainPID --value slip-agent)"
+# How often apps together reached the limit they share: then every app waits
+# for memory, not only the one that wants more.
+shared_limit() { awk '/^max / { print $2 }' /sys/fs/cgroup/slipway.slice/memory.events.local; }
+reached="$(shared_limit)"
 # Forty processes that each fill 1 GiB and keep it: more than the runner has,
 # within seconds and without using its CPUs up.
 # shellcheck disable=SC2016 # the container's shell expands it
@@ -214,6 +218,7 @@ retry 60 "the hog was never killed" oom_kills
 sleep 20
 [ "$before" = "$(systemctl show -p MainPID --value slipd) $(systemctl show -p MainPID --value slip-agent)" ] ||
 	fail "slipd or the agent was killed for an app's memory"
+[ "$(shared_limit)" = "$reached" ] || fail "one app used up the memory all apps share: its own ceiling did not hold"
 logs="$(docker inspect -f '{{.LogPath}}' "$(app chatty)")"
 size="$(du -cm "$logs"* | tail -n 1 | cut -f 1)"
 [ "$size" -le 40 ] || fail "chatty's log takes $size MB"

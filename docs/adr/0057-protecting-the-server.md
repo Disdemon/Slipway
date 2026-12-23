@@ -22,6 +22,23 @@ sets the limit each time it starts, so a resized server gets a new one. This
 needs Docker's systemd driver on cgroup v2, which current Ubuntu and Debian
 have; elsewhere the agent logs that no memory is kept back.
 
+**One app may use a sixteenth less than that,** at most 1 GiB less (added
+2026-12-23). When the slice itself is full, every app that needs a page waits
+while the kernel frees some, not only the one that filled it. An app that
+reaches a ceiling of its own waits alone. Measured on six CI machines with an
+app that takes all it can get, two small apps next to it had answers slower
+than half a second in 5 of 18 runs without the ceiling, the slowest 1.8
+seconds, and in none of 18 with it, the slowest 0.14 seconds. Memory reserved
+for the small apps made no difference, and taking swap away from all apps
+helped less and would stop apps that now fit because of it.
+
+The ceiling is a container's memory limit with any amount of swap, so an app
+keeps the swap it had. A limit set higher than the ceiling becomes the ceiling.
+An app that reserves more than the ceiling gets none, since Docker refuses a
+limit below what is reserved. The container has a label that says nobody set
+the limit, so metrics and alerts do not show it as the app's. Several apps can
+still fill the slice together.
+
 **The kernel kills apps first** when the whole server is out of memory. Their
 containers have an `oom_score_adj` of 500. slipd, the agent and slipd's own
 Postgres have -500. BuildKit has 900: a build can run again.
@@ -41,6 +58,7 @@ Making them again for this would restart every app at an upgrade.
 
 ## Not done
 
-No service gets a memory limit it was not given: any number would be wrong for
-some app, and the slice already protects the server. The process limit cannot
+No service gets a memory limit it was not given, apart from the ceiling: any
+smaller number would be wrong for some app, and the slice already protects the
+server. The process limit cannot
 be changed per service until someone needs it.

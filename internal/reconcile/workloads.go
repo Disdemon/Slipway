@@ -15,6 +15,7 @@ import (
 
 	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
 	"github.com/Disdemon/Slipway/internal/docker"
+	"github.com/Disdemon/Slipway/internal/guard"
 	"github.com/Disdemon/Slipway/internal/workload"
 )
 
@@ -305,6 +306,9 @@ type Workloads struct {
 	CgroupParent func(context.Context) string
 	// MemTotal, if set, returns the server's memory, or 0 if not known.
 	MemTotal func(context.Context) int64
+	// MemoryCeiling, if set, returns how much memory one app may use at most,
+	// or 0 for no ceiling; see docs/adr/0057-protecting-the-server.md.
+	MemoryCeiling func(context.Context) int64
 	// StopTimeout is how long a container gets to stop before it is killed.
 	StopTimeout time.Duration
 	// PullTimeout bounds one image pull.
@@ -1099,6 +1103,22 @@ func oomScore(reserved, total int64) int {
 	return max(AppOomScore-int(1000*min(reserved, total)/total), 100)
 }
 
+// capMemory keeps an app from filling the memory of all apps, unless it was
+// promised more. It may still use all of the server's swap, as without a limit.
+func (w *Workloads) capMemory(cfg *docker.ContainerConfig, spec workload.Spec) {
+	if w.MemoryCeiling == nil {
+		return
+	}
+	ceiling := w.MemoryCeiling(context.Background())
+	if ceiling <= 0 || spec.MemoryReserved > ceiling || (spec.MemoryBytes > 0 && spec.MemoryBytes <= ceiling) {
+		return
+	}
+	cfg.HostConfig.Memory, cfg.HostConfig.MemorySwap = ceiling, -1
+	if spec.MemoryBytes == 0 {
+		cfg.Labels[guard.LabelCeiling] = "true"
+	}
+}
+
 func (w *Workloads) containerConfig(spec workload.Spec, image, hash string) docker.ContainerConfig {
 	cfg := docker.ContainerConfig{
 		Image: image,
@@ -1126,6 +1146,7 @@ func (w *Workloads) containerConfig(spec workload.Spec, image, hash string) dock
 	if spec.MemoryReserved > 0 && w.MemTotal != nil {
 		cfg.HostConfig.OomScoreAdj = oomScore(spec.MemoryReserved, w.MemTotal(context.Background()))
 	}
+	w.capMemory(&cfg, spec)
 	if network, names := w.network(spec.Name); network != "" {
 		cfg.HostConfig.NetworkMode = network
 		cfg.NetworkingConfig = &docker.NetworkingConfig{EndpointsConfig: map[string]docker.EndpointSettings{

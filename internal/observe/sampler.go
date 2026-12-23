@@ -9,6 +9,7 @@ import (
 
 	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
 	"github.com/Disdemon/Slipway/internal/docker"
+	"github.com/Disdemon/Slipway/internal/guard"
 )
 
 // Runtime is the part of Docker the sampler reads.
@@ -164,6 +165,9 @@ func (s *Sampler) read(ctx context.Context) *reading {
 		cr := containerReading{id: id, stats: st}
 		if d, err := s.Docker.InspectContainer(ctx, id); err == nil {
 			cr.restarts = uint32(max(d.RestartCount, 0))
+			if d.Config.Labels[guard.LabelCeiling] != "" {
+				cr.stats.MemoryLimit = 0 // Nobody set it: the app has no limit of its own.
+			}
 		}
 		r.containers[name] = cr
 	}

@@ -217,7 +217,10 @@ type HostConfig struct {
 	Mounts        []Mount                  `json:"Mounts,omitempty"`
 	RestartPolicy RestartPolicy            `json:"RestartPolicy"`
 	Memory        int64                    `json:"Memory,omitempty"`
-	NanoCPUs      int64                    `json:"NanoCpus,omitempty"`
+	// MemorySwap is Memory and swap together; -1 is any amount of swap, and
+	// 0 Docker's default, as much swap as Memory.
+	MemorySwap int64 `json:"MemorySwap,omitempty"`
+	NanoCPUs   int64 `json:"NanoCpus,omitempty"`
 	// MemoryReservation is taken back last when memory is short, and
 	// CPUShares is the container's weight when the CPU is busy: 1024 is
 	// Docker's default.
@@ -344,7 +347,10 @@ type ContainerDetails struct {
 		StartedAt  string `json:"StartedAt"`
 		FinishedAt string `json:"FinishedAt"`
 	} `json:"State"`
-	RestartCount    int `json:"RestartCount"`
+	RestartCount int `json:"RestartCount"`
+	Config       struct {
+		Labels map[string]string `json:"Labels"`
+	} `json:"Config"`
 	NetworkSettings struct {
 		Networks map[string]struct {
 			IPAddress string `json:"IPAddress"`
