@@ -151,6 +151,9 @@ type NodeCapacity struct {
 	CPUs        int // 0, with the memory, until the node has sent metrics
 	MemoryTotal int64
 	MemoryUsed  int64
+	CPUPercent  float64 // 100 is every core busy
+	DiskUsed    int64
+	DiskTotal   int64
 	// Services counts replicas too, and Unlimited those of them without a
 	// memory limit. MemoryLimits adds up the limits of the others.
 	Services       int
@@ -168,16 +171,17 @@ func (s *PostgresStore) NodeCapacities(ctx context.Context) (map[string]NodeCapa
 // nodeCapacities leaves one service out of what is used, if given.
 func nodeCapacities(ctx context.Context, q querier, except string) (map[string]NodeCapacity, error) {
 	rows, err := q.Query(ctx, `SELECT n.id, coalesce(m.cpus, 0), coalesce(m.memory_total, 0), coalesce(m.memory_used, 0),
+			coalesce(m.cpu, 0), coalesce(m.disk_used, 0), coalesce(m.disk_total, 0),
 			count(p.memory), count(*) FILTER (WHERE p.memory = 0), coalesce(sum(p.memory), 0)::bigint,
 			coalesce(sum(p.memory_reserved), 0)::bigint, coalesce(sum(p.cpu_reserved), 0)::bigint
 		FROM nodes n
-		LEFT JOIN LATERAL (SELECT cpus, memory_total, memory_used FROM node_metrics
+		LEFT JOIN LATERAL (SELECT cpus, memory_total, memory_used, cpu, disk_used, disk_total FROM node_metrics
 			WHERE node_id = n.id ORDER BY at DESC LIMIT 1) m ON true
 		LEFT JOIN (SELECT pl.node_id, coalesce((s.spec->>'memory_bytes')::bigint, 0) AS memory,
 				coalesce((s.spec->>'memory_reserved_bytes')::bigint, 0) AS memory_reserved,
 				coalesce((s.spec->>'cpu_reserved_millis')::bigint, 0) AS cpu_reserved
 			FROM placements pl JOIN services s ON s.id = pl.service_id WHERE s.id <> $1) p ON p.node_id = n.id
-		GROUP BY n.id, m.cpus, m.memory_total, m.memory_used`, except)
+		GROUP BY n.id, m.cpus, m.memory_total, m.memory_used, m.cpu, m.disk_used, m.disk_total`, except)
 	if err != nil {
 		return nil, err
 	}
@@ -186,7 +190,7 @@ func nodeCapacities(ctx context.Context, q querier, except string) (map[string]N
 	for rows.Next() {
 		var id string
 		var c NodeCapacity
-		if err := rows.Scan(&id, &c.CPUs, &c.MemoryTotal, &c.MemoryUsed, &c.Services, &c.Unlimited,
+		if err := rows.Scan(&id, &c.CPUs, &c.MemoryTotal, &c.MemoryUsed, &c.CPUPercent, &c.DiskUsed, &c.DiskTotal, &c.Services, &c.Unlimited,
 			&c.MemoryLimits, &c.MemoryReserved, &c.CPUReserved); err != nil {
 			return nil, err
 		}

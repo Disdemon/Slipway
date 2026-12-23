@@ -289,12 +289,39 @@ export type Node = {
   cloud?: NodeCloud
   // capacity is missing until the server has sent metrics (ADR-059).
   capacity?: NodeCapacity
+  // system is missing until the server's agent has said what it runs, and
+  // from agents too old to say (ADR-075).
+  system?: NodeSystem
+}
+
+export type NodeSystem = {
+  name: string
+  kernel: string
+  booted_at?: string
+  unsupported?: string
+  checked_at?: string
+  check_error?: string
+  updates: number
+  security: number
+  docker: number
+  restart_required: boolean
+  automatic: boolean
+  control_plane: boolean
+  installing: boolean
+}
+
+export type NodeSystemDetails = NodeSystem & {
+  packages: { name: string; from: string; to: string; security: boolean; docker: boolean }[]
+  install?: { started_at: string; finished_at?: string; count: number; security_only: boolean; docker: boolean; error?: string; output?: string }
 }
 
 export type NodeCapacity = {
   cpus: number
   memory_total: number
   memory_used: number
+  cpu_percent: number
+  disk_used: number
+  disk_total: number
   memory_for_apps: number
   memory_reserved: number
   memory_limits: number
@@ -1351,6 +1378,10 @@ export const api = {
 
   nodes: () => call<{ nodes: Node[] }>('GET', '/api/v1/nodes').then((r) => r.nodes),
   pruneNode: (id: string) => call<Cleanup>('POST', `/api/v1/nodes/${encodeURIComponent(id)}/prune`),
+  nodeSystem: (id: string) => call<NodeSystemDetails>('GET', `/api/v1/nodes/${encodeURIComponent(id)}/system`),
+  checkUpdates: (id: string) => call<NodeSystemDetails>('POST', `/api/v1/nodes/${encodeURIComponent(id)}/updates/check`),
+  installUpdates: (id: string, what: { security_only?: boolean; docker?: boolean }) => call<NodeSystemDetails>('POST', `/api/v1/nodes/${encodeURIComponent(id)}/updates/install`, what),
+  restartNode: (id: string) => call<void>('POST', `/api/v1/nodes/${encodeURIComponent(id)}/restart`),
   // Limits of 0 mean half the server's cores or memory.
   setBuilder: (id: string, limits: { cpu_millis?: number; memory_bytes?: number }) => call<Node>('PUT', `/api/v1/nodes/${encodeURIComponent(id)}/builder`, limits),
   unsetBuilder: (id: string) => call<Node>('DELETE', `/api/v1/nodes/${encodeURIComponent(id)}/builder`),

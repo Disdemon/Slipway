@@ -230,7 +230,70 @@ message WatchRequestsResponse {
     WakeRequest wake = 9;
     // Count the stored requests of a service by page.
     TrafficPagesRequest traffic_pages = 10;
+    // Look for updates of the operating system now.
+    CheckSystemRequest check_system = 11;
+    // Install updates of the operating system. Answered once it started.
+    InstallUpdatesRequest install_updates = 12;
+    // Restart the machine. Answered just before it goes down.
+    RestartMachineRequest restart_machine = 13;
   }
+}
+
+message CheckSystemRequest {}
+
+message InstallUpdatesRequest {
+  // Only the ones that fix security holes.
+  bool security_only = 1;
+  // Also Docker's own, which restart every container on the server.
+  bool docker = 2;
+}
+
+message RestartMachineRequest {}
+
+// SystemStatus is what a node says of its operating system. See
+// docs/adr/0075-server-updates.md.
+message SystemStatus {
+  // As the system calls itself, such as "Ubuntu 24.04.1 LTS".
+  string name = 1;
+  string kernel = 2;
+  google.protobuf.Timestamp booted_at = 3;
+  // Why Slipway cannot install updates on it; empty when it can.
+  string unsupported = 4;
+  // The last time it looked for updates, and why that failed, if it did.
+  google.protobuf.Timestamp checked_at = 5;
+  string check_error = 6;
+  repeated SystemUpdate updates = 7;
+  // Something that was installed works only after a restart.
+  bool restart_required = 8;
+  // The system installs security updates by itself.
+  bool automatic = 9;
+  // slipd runs on this machine too.
+  bool control_plane = 10;
+  // The installation that runs, or else the last one.
+  SystemInstall install = 11;
+}
+
+message SystemUpdate {
+  string name = 1;
+  string from = 2;
+  string to = 3;
+  bool security = 4;
+  // One of Docker's, which restart every container.
+  bool docker = 5;
+}
+
+message SystemInstall {
+  google.protobuf.Timestamp started_at = 1;
+  // Missing while it runs.
+  google.protobuf.Timestamp finished_at = 2;
+  // How many updates it set out to install.
+  uint32 count = 3;
+  bool security_only = 4;
+  bool docker = 5;
+  // Why it failed, if it did.
+  string error = 6;
+  // The end of what the package manager wrote.
+  string output = 7;
 }
 
 // WakeRequest asks the node to wake a workload it put to sleep.
@@ -299,6 +362,8 @@ message ReplyRequest {
     StartShellReply shell = 6;
     LogSearchReply search = 7;
     TrafficPagesReply traffic_pages = 8;
+    // Answers check_system and install_updates.
+    SystemStatus system = 9;
     // A test_drain request is answered with no reply, and error if the
     // line did not arrive.
   }
@@ -1106,6 +1171,8 @@ message ReportStatusRequest {
   LogsStatus logs = 8;
   // The node's moves in the desired state, as far as it has got with them.
   repeated MoveStatus moves = 9;
+  // The node's operating system and its updates.
+  SystemStatus system = 10;
 }
 
 // MoveStatus is how far a node is with its part of a move.

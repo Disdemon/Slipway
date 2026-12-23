@@ -48,6 +48,7 @@ Usage:
   slip-agent repoint --server <host:port> [--data-dir <dir>]   (after slipd moved; then restart slip-agent)
   slip-agent version
   slip-agent upgrade-guard [--data-dir <dir>]   (run by systemd during an upgrade)
+  slip-agent install-updates <plan>             (run by systemd to install system updates)
 `
 
 func main() {
@@ -71,6 +72,8 @@ func runMain(args []string, stdout, stderr io.Writer) int {
 		err = run(ctx, args[1:], logger)
 	case "upgrade-guard":
 		err = upgradeGuard(ctx, args[1:], logger)
+	case "install-updates":
+		err = installUpdates(ctx, args[1:])
 	case "repoint":
 		err = repoint(args[1:], stdout)
 	case "version", "--version", "-v":
@@ -299,6 +302,13 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 	}
 	go pruner.Run(ctx)
 
+	// Updates of the operating system: looked for daily, installed when an
+	// admin asks. See docs/adr/0075-server-updates.md.
+	system := newUpdater(*dataDir, logger)
+	system.OnStatus = status.setSystem
+	system.Load(ctx)
+	go system.Loop(ctx)
+
 	// What the workloads and the proxy write is kept on this node, so it
 	// outlives their containers, and sent to the drains. Without it the
 	// node still serves. See docs/adr/0051-stored-logs.md.
@@ -319,6 +329,9 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		}
 		if req.GetSearch() != nil || req.GetTestDrain() != nil || req.GetTrafficPages() != nil {
 			return logRequest(ctx, logs, req)
+		}
+		if req.GetCheckSystem() != nil || req.GetInstallUpdates() != nil || req.GetRestartMachine() != nil {
+			return systemRequest(ctx, system, req)
 		}
 		if req.GetPrune() != nil {
 			return &agentv1.ReplyRequest{Reply: &agentv1.ReplyRequest_Prune{Prune: pruner.Prune(ctx, prune.TriggerRequest)}}
@@ -569,6 +582,7 @@ type statusMerger struct {
 	prune     *agentv1.PruneReport
 	logs      *agentv1.LogsStatus
 	moves     []*agentv1.MoveStatus
+	system    *agentv1.SystemStatus
 	send      func(*agentv1.ReportStatusRequest)
 }
 
@@ -576,6 +590,16 @@ func (m *statusMerger) setLogs(l *agentv1.LogsStatus) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.logs = l
+	// A report without the workloads' statuses would say none run.
+	if m.workloads != nil {
+		m.push()
+	}
+}
+
+func (m *statusMerger) setSystem(s *agentv1.SystemStatus) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.system = s
 	// A report without the workloads' statuses would say none run.
 	if m.workloads != nil {
 		m.push()
@@ -649,6 +673,7 @@ func (m *statusMerger) push() {
 	merged.LastPrune = m.prune
 	merged.Logs = m.logs
 	merged.Moves = m.moves
+	merged.System = m.system
 	m.send(merged)
 }
 

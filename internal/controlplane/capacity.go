@@ -97,6 +97,10 @@ type NodeCapacity struct {
 	CPUs        int   `json:"cpus"`
 	MemoryTotal int64 `json:"memory_total"`
 	MemoryUsed  int64 `json:"memory_used"`
+	// CPUPercent is of all cores together, and the disk is Docker's.
+	CPUPercent float64 `json:"cpu_percent"`
+	DiskUsed   int64   `json:"disk_used"`
+	DiskTotal  int64   `json:"disk_total"`
 	// MemoryForApps is what is left for services once some is kept for the
 	// system (docs/adr/0057-protecting-the-server.md).
 	MemoryForApps  int64 `json:"memory_for_apps"`
@@ -118,7 +122,8 @@ func nodeCapacity(c state.NodeCapacity) *NodeCapacity {
 	if c.MemoryTotal == 0 {
 		return nil
 	}
-	out := &NodeCapacity{CPUs: c.CPUs, MemoryTotal: c.MemoryTotal, MemoryUsed: c.MemoryUsed, MemoryForApps: guard.Usable(c.MemoryTotal),
+	out := &NodeCapacity{CPUs: c.CPUs, MemoryTotal: c.MemoryTotal, MemoryUsed: c.MemoryUsed, CPUPercent: c.CPUPercent,
+		DiskUsed: c.DiskUsed, DiskTotal: c.DiskTotal, MemoryForApps: guard.Usable(c.MemoryTotal),
 		MemoryReserved: c.MemoryReserved, MemoryLimits: c.MemoryLimits, Services: c.Services, Unlimited: c.Unlimited, CPUReserved: c.CPUReserved}
 	switch {
 	case c.MemoryReserved > out.MemoryForApps:

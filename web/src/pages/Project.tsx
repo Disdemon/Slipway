@@ -368,9 +368,9 @@ function CreateService({ kind, initial, project, env, nodes, onDatabase, onClose
         ) : able.length === 0 ? (
           <p role="note" className="rounded-lg border border-amber-500/25 bg-amber-500/10 px-3.5 py-2.5 text-sm text-amber-200">Building needs a connected server, and none is connected right now. <Link to="/servers" className="underline">See your servers</Link>.</p>
         ) : able.length === 1 ? (
-          <p className="text-xs text-zinc-500">It is built on <span className="text-zinc-300">{able[0].hostname}</span>, using at most half of it. You can change that on the Servers page.</p>
+          <p className="text-xs text-zinc-500">It is built on <span className="text-zinc-300">{able[0].hostname}</span>, using at most half of it. You can change that on the server’s own page.</p>
         ) : (
-          <Field label="Server that builds" hint="It builds this and later apps from git, using at most half of itself. You can change that on the Servers page.">
+          <Field label="Server that builds" hint="It builds this and later apps from git, using at most half of itself. You can change that on the server’s own page.">
             <select value={builder} onChange={(e) => setBuilder(e.target.value)} className="h-9 w-full rounded-lg border border-line-strong bg-canvas px-2.5 text-sm text-zinc-100 focus:border-accent focus:outline-none">
               {able.map((n) => <option key={n.id} value={n.id}>{n.hostname}</option>)}
             </select>

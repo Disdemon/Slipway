@@ -9,6 +9,7 @@ import { Link, navigate, projectPath, useRoute } from './router'
 import { ProjectPage } from './pages/Project'
 import { Home } from './pages/Home'
 import { Servers } from './pages/Servers'
+import { ServerPage } from './pages/Server'
 import { Marketplace } from './pages/Marketplace'
 import { AppPage } from './pages/AppPage'
 import { Alerts } from './pages/Alerts'
@@ -98,6 +99,9 @@ function Shell({ user, onUser, onSignOut }: { user: User; onUser: (u: User) => v
       break
     case 'servers':
       page = <Servers />
+      break
+    case 'server':
+      page = <ServerPage key={route.id} id={route.id} />
       break
     case 'marketplace':
       page = <Marketplace />
@@ -201,7 +205,7 @@ function Sidebar({ user, onSignOut, open, inbox }: { user: User; onSignOut: () =
           })}
         </div>
         {item('/marketplace', 'tidy', 'Marketplace', route.page === 'marketplace' || route.page === 'app')}
-        {item('/servers', 'server', 'Servers', route.page === 'servers',
+        {item('/servers', 'server', 'Servers', route.page === 'servers' || route.page === 'server',
           data && <span className="text-xs tabular-nums text-zinc-500">{data.nodes.filter((n) => n.connected).length}/{data.nodes.length}</span>)}
         {item('/uptime', 'pulse', 'Uptime', route.page === 'uptime',
           uptimeDown > 0 && <span className="rounded-full bg-rose-500/15 px-1.5 text-xs tabular-nums text-rose-300" aria-label={`${uptimeDown} down`}>{uptimeDown}</span>)}

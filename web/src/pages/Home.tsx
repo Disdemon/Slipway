@@ -5,7 +5,7 @@ import type { Health } from '../diagnose'
 import { target, title } from '../Inbox'
 import { useResource } from '../live'
 import { useMe } from '../me'
-import { Link, label, servicePath } from '../router'
+import { Link, label, serverPath, servicePath } from '../router'
 import { Button, ErrorNote, Icon, Page, Skeleton, StatusDot, Time, localTimes, type IconName, type Tone } from '../ui'
 import { GetStarted, NewProject, ProjectCard } from './Projects'
 import { look, StatusPill } from './Timeline'
@@ -32,7 +32,7 @@ function troubles(open: InboxItem[], services: { s: Service; h: Health }[], node
   for (const n of nodes) {
     if (n.connected || alerted.some((s) => s === n.id || s === n.hostname)) continue
     const held = services.filter((x) => x.s.node_id === n.id).length
-    out.push({ id: n.id, weight: held ? 4 : 2, tone: held ? 'bad' : 'warn', what: 'Server not connected', where: n.hostname, to: '/servers', at: n.last_seen,
+    out.push({ id: n.id, weight: held ? 4 : 2, tone: held ? 'bad' : 'warn', what: 'Server not connected', where: n.hostname, to: serverPath(n.id), at: n.last_seen,
       detail: held ? `${plural(held, 'service')} on it may still be running, but cannot be changed until it is back.` : 'No app runs on it.' })
   }
   for (const { s, h } of services) {
@@ -117,7 +117,7 @@ export function Home() {
           <Activity events={events} several={projects.length > 1} loading={!overview.data && !overview.error} error={overview.error} />
           <div className="space-y-4">
             <ServerList nodes={nodes} services={services} />
-            {me && can(me, 'admin') && <ToDo update={open.find((i) => i.kind === 'update')} />}
+            {me && can(me, 'admin') && <ToDo nodes={nodes} update={open.find((i) => i.kind === 'update')} />}
           </div>
         </div>
       )}
@@ -214,7 +214,7 @@ function ServerList({ nodes, services }: { nodes: Node[]; services: Service[] })
           const used = c ? c.memory_used / c.memory_total : 0
           return (
             <li key={n.id}>
-              <Link to="/servers" className="block px-5 py-3 hover:bg-hover/60">
+              <Link to={serverPath(n.id)} className="block px-5 py-3 hover:bg-hover/60">
                 <span className="flex items-center gap-2.5 text-sm">
                   <StatusDot tone={n.connected ? 'ok' : held ? 'bad' : 'warn'} />
                   <span className="min-w-0 flex-1 truncate text-zinc-100">{n.hostname}</span>
@@ -251,12 +251,21 @@ function hiddenNow(): string[] {
 
 // ToDo is what an admin has not set up yet that they would miss one day.
 // Each can be hidden, in this browser.
-function ToDo({ update }: { update?: InboxItem }) {
+function ToDo({ nodes, update }: { nodes: Node[]; update?: InboxItem }) {
   const backup = useResource(api.controlPlaneBackup, []).data
   const channels = useResource(api.alertChannels, []).data
   const [hidden, setHidden] = useState(hiddenNow)
   const list: { id: string; icon: IconName; what: string; why: string; to: string }[] = []
   if (update) list.push({ id: update.id, icon: 'download', what: `Update to ${update.subject}`, why: update.message, to: '/settings#updates' })
+  for (const n of nodes) {
+    const y = n.system
+    if (!y || !n.connected || y.installing) continue
+    if (y.security > 0 && !y.automatic) {
+      list.push({ id: `security:${n.id}:${y.security}`, icon: 'server', what: `Update ${n.hostname}`, why: `${plural(y.security, 'security update')} for its system.`, to: serverPath(n.id) })
+    } else if (y.restart_required) {
+      list.push({ id: `restart:${n.id}:${y.booted_at}`, icon: 'refresh', what: `Restart ${n.hostname}`, why: 'Updates installed on it work only after that.', to: serverPath(n.id) })
+    }
+  }
   if (backup && !backup.enabled) list.push({ id: 'backup', icon: 'disk', what: 'Back up Slipway itself', why: 'So you can rebuild everything if this server is lost.', to: '/settings#backups' })
   if (channels && channels.length === 0) list.push({ id: 'channel', icon: 'bell', what: 'Get told when something breaks', why: 'By email, Slack, Discord or Telegram.', to: '/settings#notifications' })
   const shown = list.filter((x) => !hidden.includes(x.id))

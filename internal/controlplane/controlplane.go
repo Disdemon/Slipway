@@ -460,6 +460,8 @@ type NodeStatus struct {
 	Proxy *ProxyStatus `json:"proxy,omitempty"`
 	// LastCleanup is the node's last image cleanup, if it has reported one.
 	LastCleanup *Cleanup `json:"last_cleanup,omitempty"`
+	// System is nil until the node has said what it runs.
+	System *NodeSystem `json:"system,omitempty"`
 	// Capacity is nil until the node has sent metrics.
 	Capacity *NodeCapacity `json:"capacity,omitempty"`
 }
@@ -467,7 +469,8 @@ type NodeStatus struct {
 // nodeStatus adds what slipd knows of a node's connection and reports.
 func (cp *ControlPlane) nodeStatus(n state.Node) NodeStatus {
 	connected, lastSeen := cp.hub.status(n.ID)
-	return NodeStatus{Node: n, Connected: connected, LastSeen: lastSeen, Proxy: cp.reports.proxy(n.ID), LastCleanup: cleanupFrom(cp.reports.lastPrune(n.ID))}
+	return NodeStatus{Node: n, Connected: connected, LastSeen: lastSeen, Proxy: cp.reports.proxy(n.ID), LastCleanup: cleanupFrom(cp.reports.lastPrune(n.ID)),
+		System: systemFrom(cp.reports.system(n.ID))}
 }
 
 // ProxyStatus is the state of a node's edge proxy.

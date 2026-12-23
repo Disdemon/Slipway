@@ -184,6 +184,10 @@ mongo_tx() {
 }
 retry 90 "shop/docs never took a transaction through its MONGO_URL" mongo_tx
 
+echo "--- the server says what system it runs and which updates there are"
+api POST "/api/v1/nodes/$node1/updates/check" | grep -q '"name":"Ubuntu 24.04.*"control_plane":true.*"packages":' ||
+	fail "looking for system updates on this server"
+
 echo "--- a build on one server runs on the other"
 api PUT "/api/v1/nodes/$node1/builder" >/dev/null || fail "make this server a builder"
 api PUT /api/v1/projects/shop/services/site "{\"git\":{\"repository\":\"https://github.com/Disdemon/Slipway\",\"branch\":\"$branch\",\"context\":\"internal/build/testdata/site\"},\"pinned_node\":\"$node2\"}" >/dev/null ||
