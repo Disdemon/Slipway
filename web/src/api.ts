@@ -997,7 +997,7 @@ export type SMTPSettings = {
 }
 export type AlertChannel = {
   id: string
-  kind: 'discord' | 'slack' | 'email' | 'telegram' | 'webhook'
+  kind: 'discord' | 'slack' | 'teams' | 'googlechat' | 'mattermost' | 'telegram' | 'email' | 'ntfy' | 'gotify' | 'pushover' | 'pagerduty' | 'webhook'
   name: string
   url: string
   // chat_id is the chat a Telegram channel's bot writes to.
@@ -1737,7 +1737,7 @@ export const api = {
     call<AlertRule>('DELETE', `${alertRulesPath(project)}/${encodeURIComponent(id)}`),
   alertChannels: () => call<{ channels: AlertChannel[] }>('GET', '/api/v1/alert-channels').then((r) => r.channels),
   addAlertChannel: (req: {
-    kind: AlertChannel['kind']; name: string; url?: string; recipients?: string[]; bot_token?: string; chat_id?: string; rules?: string[]
+    kind: AlertChannel['kind']; name: string; url?: string; recipients?: string[]; bot_token?: string; chat_id?: string; token?: string; user_key?: string; rules?: string[]
   }) =>
     call<AlertChannel>('POST', '/api/v1/alert-channels', req),
   setAlertChannelRules: (id: string, rules: string[] | null) =>

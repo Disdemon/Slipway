@@ -721,9 +721,14 @@ usage:
   slip alerts channels                          Where alerts are sent, and which rules each gets
   slip alerts channel add --discord URL [--name N] [--rules R,R]
   slip alerts channel add --slack URL [--name N] [--rules R,R]
+  slip alerts channel add --teams URL | --google-chat URL | --mattermost URL [--name N] [--rules R,R]
+                                                --mattermost is for Rocket.Chat too
   slip alerts channel add --email ADDR,ADDR [--name N] [--rules R,R]
   slip alerts channel add --telegram CHAT_ID [--name N] [--rules R,R]
                                                 The bot's token is read from standard input
+  slip alerts channel add --ntfy URL [--with-token] [--name N] [--rules R,R]
+  slip alerts channel add --gotify URL | --pushover USER_KEY | --pagerduty us|eu [--name N] [--rules R,R]
+                                                The token, or PagerDuty's integration key, is read from standard input
   slip alerts channel add --webhook URL [--name N] [--rules R,R]
   slip alerts channel rules <id> all|R,R        Choose which rules a channel gets
   slip alerts channel test <id>                 Send a test message

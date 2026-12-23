@@ -85,6 +85,9 @@ workflow fails for a tag without one.
   requests, how many failed, how fast they were, and which pages are busiest,
   slowest or failing. Click a page to see its requests. A project's Metrics page
   has them for all its apps. `slip metrics` shows them too.
+- Alerts also go to **Microsoft Teams, Google Chat, Mattermost, Rocket.Chat,
+  ntfy, Gotify, Pushover and PagerDuty**. PagerDuty gets an incident that closes
+  when the alert is over.
 - A new alert, **Many requests fail**, fires when more than 10% of an app's
   requests end in a server error over 5 minutes. It is on by default. Upgrade
   your servers to start counting.

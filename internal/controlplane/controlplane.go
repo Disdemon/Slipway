@@ -170,6 +170,8 @@ type ControlPlane struct {
 	// telegramAPI is the Telegram Bot API's address; tests point it at a
 	// fake one.
 	telegramAPI string
+	// pushoverAPI is Pushover's address, the same way.
+	pushoverAPI string
 	// ruleMu keeps two changes to the alert rules from losing each other.
 	ruleMu sync.Mutex
 	// smtpRoots, when set, are the CAs SMTP servers' certificates must
@@ -279,6 +281,7 @@ func New(cfg Config, store state.Store) (*ControlPlane, error) {
 		aiHTTP:        cfg.AIHTTP,
 		alertHTTP:     cfg.AlertHTTP,
 		telegramAPI:   telegramAPI,
+		pushoverAPI:   pushoverAPI,
 		githubWeb:     cfg.GitHubWeb,
 		gh:            githubApp{tokens: map[int64]appToken{}, states: map[string]time.Time{}},
 		store:         store,

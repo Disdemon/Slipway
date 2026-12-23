@@ -84,4 +84,29 @@ func TestAlertRuleCommands(t *testing.T) {
 	if out, code = runCLI(t, srv, "alerts", "channel", "add", "--telegram", "-1001234567890"); code == 0 || !strings.Contains(out, "standard input") {
 		t.Fatalf("telegram without a token: %d\n%s", code, out)
 	}
+	for _, c := range []struct {
+		args []string
+		in   string
+		want map[string]any
+	}{
+		{[]string{"--teams", "https://x.example/w"}, "", map[string]any{"kind": "teams", "url": "https://x.example/w"}},
+		{[]string{"--ntfy", "https://ntfy.sh/a"}, "", map[string]any{"kind": "ntfy", "url": "https://ntfy.sh/a", "token": nil}},
+		{[]string{"--ntfy", "https://ntfy.sh/a", "--with-token"}, "tk_1\n", map[string]any{"kind": "ntfy", "token": "tk_1"}},
+		{[]string{"--pushover", "user"}, "app", map[string]any{"kind": "pushover", "user_key": "user", "token": "app"}},
+		{[]string{"--pagerduty", "eu"}, "key", map[string]any{"kind": "pagerduty", "url": "https://events.eu.pagerduty.com", "token": "key"}},
+	} {
+		stdin = strings.NewReader(c.in)
+		out, code := runCLI(t, srv, append([]string{"alerts", "channel", "add"}, c.args...)...)
+		for k, v := range c.want {
+			if code != 0 || body[k] != v {
+				t.Errorf("%v: %d %v\n%s", c.args, code, body, out)
+			}
+		}
+	}
+	for _, bad := range [][]string{{"--gotify", "https://x.example"}, {"--pagerduty", "mars"}, {"--teams", "https://x.example", "--with-token"}} {
+		stdin = strings.NewReader("")
+		if out, code := runCLI(t, srv, append([]string{"alerts", "channel", "add"}, bad...)...); code == 0 {
+			t.Errorf("%v was accepted: %s", bad, out)
+		}
+	}
 }
