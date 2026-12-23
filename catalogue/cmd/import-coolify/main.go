@@ -74,6 +74,9 @@ func main() {
 			pins.Look([]string{image})
 			return pins.Pin(image)
 		})
+		if err == nil && slices.Contains(better, files.Name) {
+			err = errors.New("the template from Dokploy's catalogue is the more complete one")
+		}
 		if err == nil && slices.ContainsFunc(verified, func(t templates.Template) bool { return t.Name == files.Name }) {
 			err = errors.New("Slipway has a verified template of it")
 		}
@@ -308,15 +311,15 @@ func prepare(root *yaml.Node, headerPort int, defaults map[string]string) ([]con
 			continue
 		}
 		keep := func(key, value string, hasValue bool) (bool, error) {
-			if m := declRe.FindStringSubmatch(key); m != nil && (!hasValue || value == "" || value == "/") {
+			if m := declRe.FindStringSubmatch(key); m != nil && (!hasValue || value == "" || strings.HasPrefix(value, "/") || itself(m[1], value)) {
 				port, _ := strconv.Atoi(m[2])
 				if port == 0 {
 					port = cmp.Or(headerPort, 80)
 				}
-				decls = append(decls, convert.Web{ID: m[1], Service: svc, Port: port})
+				decls = append(decls, convert.Web{ID: m[1], Service: svc, Port: port, Path: strings.TrimSuffix(pathOf(value), "/")})
 				return false, nil
 			} else if m != nil {
-				return false, fmt.Errorf("serves %s at a path (%s), which Slipway domains do not have", key, value)
+				return false, fmt.Errorf("serves %s at %s, which is no path", key, value)
 			}
 			if pm := plainVar.FindStringSubmatch(value); pm != nil && !strings.HasPrefix(pm[1], "SERVICE_") {
 				if _, ok := defaults[pm[1]]; !ok {
@@ -436,4 +439,28 @@ func sentinels(text []byte, defaults map[string]string) ([]byte, []convert.Input
 		i = end - 1
 	}
 	return out.Bytes(), inputs, nil
+}
+
+// better are apps whose template in Dokploy's catalogue is kept: these ask
+// for a second domain, or leave out how the app reaches its cache. Checked
+// 2026-12-23.
+var better = []string{"mindsdb", "paymenter"}
+
+// itself reports whether the value of a domain's variable is only that domain
+// again, as SERVICE_URL_APP_3000: ${SERVICE_URL_APP_3000}.
+func itself(id, value string) bool {
+	m := regexp.MustCompile(`^\$\{?(SERVICE_[A-Z0-9_]+)\}?$`).FindStringSubmatch(value)
+	if m == nil {
+		return false
+	}
+	d := declRe.FindStringSubmatch(m[1])
+	return d != nil && d[1] == id
+}
+
+// pathOf is the path a domain's variable gives, if any.
+func pathOf(value string) string {
+	if strings.HasPrefix(value, "/") {
+		return value
+	}
+	return ""
 }

@@ -1,0 +1,6 @@
+# Languagetool: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.languagetool]
+    image = "collabora/languagetool:6.6"
+    domains = ["{{domain}}:8010"]

@@ -74,6 +74,10 @@ type Web struct {
 	Prefix  string
 	Service string // the Compose service that answers
 	Port    int
+	// Path, such as /api, is the part of the domain it answers; empty means
+	// all of it that no path takes. Strip keeps Path from it.
+	Path  string
+	Strip bool
 }
 
 // App is an app to convert.
@@ -193,6 +197,7 @@ type service struct {
 	Command    []string          `toml:"command,omitempty"`
 	User       string            `toml:"user,omitempty"`
 	Domains    []string          `toml:"domains,omitempty"`
+	Rules      map[string]*rules `toml:"domain_rules,omitempty"`
 	Volumes    []string          `toml:"volumes,omitempty"`
 	Secrets    []string          `toml:"secrets,omitempty"`
 	Memory     string            `toml:"memory,omitempty"`
@@ -202,6 +207,17 @@ type service struct {
 	Retries    int               `toml:"run_once_retries,omitzero"`
 	WaitFor    []string          `toml:"wait_for,omitempty"`
 	Env        map[string]string `toml:"env,omitempty"`
+}
+
+type rules struct {
+	Paths []pathRoute `toml:"paths"`
+}
+
+type pathRoute struct {
+	Path    string `toml:"path"`
+	Service string `toml:"service"`
+	Port    int    `toml:"port"`
+	Strip   bool   `toml:"strip,omitempty"`
 }
 
 type database struct {
@@ -285,6 +301,7 @@ func build(app App, usedFirst, plainHosts bool) (Converted, error) {
 	if len(web) == 0 {
 		return Converted{}, errors.New("has no web address: Slipway templates answer at a domain")
 	}
+	web = whole(web)
 	byFrom := map[string]*compose.Plan{}
 	for i := range plans {
 		byFrom[plans[i].From] = &plans[i]
@@ -334,10 +351,19 @@ func build(app App, usedFirst, plainHosts bool) (Converted, error) {
 	m := meta{Source: app.Source, Generate: map[string]map[string]string{}}
 	inputOf := map[string]string{} // ID -> input key
 	domains := map[string][]string{}
-	at := map[string]Web{} // host -> where it goes
+	at := map[string]Web{}                  // host -> where it goes
+	paths := map[string]map[string]*rules{} // service and host -> its paths
+	// The app opens at the domain the file names first, where the main
+	// service answers there too.
+	first := app.Web[0].ID
+	if !slices.ContainsFunc(web, func(w Web) bool { return w.ID == first && w.Service == main }) {
+		first = ""
+	}
 	slices.SortStableFunc(web, func(a, b Web) int {
 		// The main service's first, whole domains before parts of them.
-		return cmp.Or(cmp.Compare(btoi(a.Service != main), btoi(b.Service != main)), cmp.Compare(btoi(a.Prefix != ""), btoi(b.Prefix != "")))
+		return cmp.Or(cmp.Compare(btoi(a.ID != first), btoi(b.ID != first)),
+			cmp.Compare(btoi(a.Path != ""), btoi(b.Path != "")), cmp.Compare(btoi(a.Service != main), btoi(b.Service != main)),
+			cmp.Compare(btoi(a.Prefix != ""), btoi(b.Prefix != "")))
 	})
 	for _, w := range web {
 		key, ok := inputOf[w.ID]
@@ -357,6 +383,24 @@ func build(app App, usedFirst, plainHosts bool) (Converted, error) {
 			inputOf[w.ID] = key
 		}
 		host := w.Prefix + "{{" + key + "}}"
+		if w.Path != "" {
+			owner := at[host]
+			if owner.Service == w.Service && owner.Port == w.Port && !w.Strip {
+				continue // it answers everything there
+			}
+			if paths[owner.Service] == nil {
+				paths[owner.Service] = map[string]*rules{}
+			}
+			r := paths[owner.Service][host]
+			if r == nil {
+				r = &rules{}
+				paths[owner.Service][host] = r
+			}
+			if to := (pathRoute{Path: w.Path, Service: names[w.Service], Port: w.Port, Strip: w.Strip}); !slices.Contains(r.Paths, to) {
+				r.Paths = append(r.Paths, to)
+			}
+			continue
+		}
 		if prev, ok := at[host]; ok {
 			if prev == w {
 				continue
@@ -527,7 +571,7 @@ func build(app App, usedFirst, plainHosts bool) (Converted, error) {
 			f.Databases[n] = d
 			continue
 		}
-		s := &service{Image: p.Spec.Image, Domains: domains[p.From]}
+		s := &service{Image: p.Spec.Image, Domains: domains[p.From], Rules: paths[p.From]}
 		if s.Image == "" {
 			return Converted{}, fmt.Errorf("%s has no image", p.From)
 		}
@@ -881,4 +925,17 @@ func Category(c string) string {
 		return "Productivity"
 	}
 	return "Other"
+}
+
+// whole makes sure each domain has a service that answers all of it: where
+// only paths of it have one, as when an app says at which page it opens, that
+// is the service of the first.
+func whole(web []Web) []Web {
+	out := slices.Clone(web)
+	for i, w := range out {
+		if w.Path != "" && !slices.ContainsFunc(out, func(o Web) bool { return o.ID == w.ID && o.Prefix == w.Prefix && o.Path == "" }) {
+			out[i].Path, out[i].Strip = "", false
+		}
+	}
+	return out
 }

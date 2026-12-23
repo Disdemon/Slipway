@@ -47,6 +47,7 @@
  "docker.io/javierlnmn/wupnext:latest": "sha256:5e1294ca115393c3e248de62341671b2c42c99e9b8d601722b1215a8e7788225",
  "docker.io/mongo:latest": "sha256:798193aa1672bb8afd04afd2d1cca5db88e9f2f4a269215e984fbb9ecebcdee5",
  "docker.n8n.io/n8nio/n8n:latest": "sha256:ffdb8e7579dc895a636f2454beddc52d2fdb96877b5469f89bc5d0d95b955f67",
+ "docker.stirlingpdf.com/stirlingtools/stirling-pdf:latest": "sha256:0f41c2a866925e049394adcc1cd00347501038ee30cacddf4b3a74fb0aae9660",
  "domistyle/tor-browser": "sha256:0dd03f518271f17e19e3c186a6a52f55e316ea189d8d001bb7820ad33fa300e9",
  "dullage/flatnotes:latest": "sha256:ca4b40ee7491aabf6b52bbb20ab140145cb96981d4b3fe96ab1e797ac6cd93e5",
  "dumbwareio/dumbassets:latest": "sha256:1bbe3a1c4aa404f3cbd9641cbf7ef24dfd3f4f09a92570eecc88d48de31517ab",

@@ -1,0 +1,13 @@
+# Gel: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.gel]
+    image = "geldata/gel:6"
+    domains = ["{{domain}}:5656"]
+    volumes = ["gel-data:/var/lib/gel/data"]
+    secrets = ["GEL_SERVER_PASSWORD"]
+    [services.gel.env]
+      GEL_SERVER_ADMIN_UI = "enabled"
+      GEL_SERVER_HTTP_ENDPOINT_SECURITY = "optional"
+      GEL_SERVER_SECURITY = "strict"
+      GEL_SERVER_TLS_CERT_MODE = "generate_self_signed"

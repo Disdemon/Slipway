@@ -1,0 +1,65 @@
+# Rybbit: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.rybbit]
+    image = "ghcr.io/rybbit-io/rybbit-backend:v2.7.0"
+    secrets = ["BETTER_AUTH_SECRET"]
+    wait_for = ["rybbit-clickhouse", "rybbit-redis"]
+    [services.rybbit.env]
+      BASE_URL = "https://{{domain}}"
+      CLICKHOUSE_DB = "analytics"
+      CLICKHOUSE_HOST = "http://${{rybbit-clickhouse.SLIPWAY_PRIVATE_HOST}}:8123"
+      CLICKHOUSE_PASSWORD = "${{rybbit-clickhouse.CLICKHOUSE_PASSWORD}}"
+      CLICKHOUSE_USER = "default"
+      DISABLE_SIGNUP = "false"
+      DISABLE_TELEMETRY = "false"
+      NODE_ENV = "production"
+      POSTGRES_DB = "analytics"
+      POSTGRES_HOST = "${{rybbit-postgres.SLIPWAY_PRIVATE_HOST}}"
+      POSTGRES_PASSWORD = "${{rybbit-postgres.POSTGRES_PASSWORD}}"
+      POSTGRES_PORT = "5432"
+      POSTGRES_USER = "frog"
+      REDIS_HOST = "${{rybbit-redis.SLIPWAY_PRIVATE_HOST}}"
+      REDIS_PASSWORD = "${{rybbit-redis.REDIS_PASSWORD}}"
+      REDIS_PORT = "6379"
+  [services.rybbit-clickhouse]
+    image = "clickhouse/clickhouse-server:25.5"
+    volumes = ["rybbit-clickhouse-data:/var/lib/clickhouse"]
+    secrets = ["CLICKHOUSE_PASSWORD"]
+    [services.rybbit-clickhouse.files]
+      "/etc/clickhouse-server/config.d/enable_json.xml" = "FILE_ETC_CLICKHOUSE_SERVER_CONFIG_D_ENABLE_JSON_XML"
+      "/etc/clickhouse-server/config.d/logging_rules.xml" = "FILE_ETC_CLICKHOUSE_SERVER_CONFIG_D_LOGGING_RULES_XML"
+      "/etc/clickhouse-server/config.d/network.xml" = "FILE_ETC_CLICKHOUSE_SERVER_CONFIG_D_NETWORK_XML"
+      "/etc/clickhouse-server/config.d/user_logging.xml" = "FILE_ETC_CLICKHOUSE_SERVER_CONFIG_D_USER_LOGGING_XML"
+    [services.rybbit-clickhouse.env]
+      CLICKHOUSE_DB = "analytics"
+      CLICKHOUSE_USER = "default"
+      FILE_ETC_CLICKHOUSE_SERVER_CONFIG_D_ENABLE_JSON_XML = "<clickhouse>\n    <settings>\n        <enable_json_type>1</enable_json_type>\n    </settings>\n</clickhouse>\n"
+      FILE_ETC_CLICKHOUSE_SERVER_CONFIG_D_LOGGING_RULES_XML = "<clickhouse>\n    <logger>\n        <level>warning</level>\n        <console>true</console>\n    </logger>\n    <query_thread_log remove=\"remove\"/>\n    <query_log remove=\"remove\"/>\n    <text_log remove=\"remove\"/>\n    <trace_log remove=\"remove\"/>\n    <metric_log remove=\"remove\"/>\n    <asynchronous_metric_log remove=\"remove\"/>\n    <session_log remove=\"remove\"/>\n    <part_log remove=\"remove\"/>\n    <latency_log remove=\"remove\"/>\n    <processors_profile_log remove=\"remove\"/>\n</clickhouse>\n"
+      FILE_ETC_CLICKHOUSE_SERVER_CONFIG_D_NETWORK_XML = "<clickhouse>\n    <listen_host>0.0.0.0</listen_host>\n</clickhouse>\n"
+      FILE_ETC_CLICKHOUSE_SERVER_CONFIG_D_USER_LOGGING_XML = "<clickhouse>\n    <profiles>\n        <default>\n            <log_queries>0</log_queries>\n            <log_query_threads>0</log_query_threads>\n            <log_processors_profiles>0</log_processors_profiles>\n        </default>\n    </profiles>\n</clickhouse>\n"
+  [services.rybbit-client]
+    image = "ghcr.io/rybbit-io/rybbit-client:v2.7.0"
+    domains = ["{{domain}}:3002"]
+    [services.rybbit-client.domain_rules]
+      [services.rybbit-client.domain_rules."{{domain}}"]
+
+        [[services.rybbit-client.domain_rules."{{domain}}".paths]]
+          path = "/api"
+          service = "rybbit"
+          port = 3001
+    [services.rybbit-client.env]
+      NEXT_PUBLIC_BACKEND_URL = "https://{{domain}}"
+      NEXT_PUBLIC_DISABLE_SIGNUP = "false"
+      NODE_ENV = "production"
+
+[databases]
+  [databases.rybbit-postgres]
+    engine = "postgres"
+    version = "17.5"
+    [databases.rybbit-postgres.env]
+      POSTGRES_DB = "analytics"
+      POSTGRES_USER = "frog"
+  [databases.rybbit-redis]
+    engine = "redis"
+    version = "7-alpine"

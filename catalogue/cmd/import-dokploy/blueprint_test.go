@@ -120,7 +120,7 @@ func TestConvert(t *testing.T) {
 
 func TestConvertLeavesOut(t *testing.T) {
 	for name, c := range map[string]struct{ conf, compose, want string }{
-		"path":       {strings.Replace(testConf, `port = 8000`, "port = 8000\npath = \"/api\"", 1), testCompose, "at a path"},
+		"path":       {strings.Replace(testConf, `port = 8000`, "port = 8000\npath = \"/api\"\ninternalPath = \"/v2\"", 1), testCompose, "under another one"},
 		"jwt":        {strings.Replace(testConf, `"${hash:64}"`, `"${jwt:32}"`, 1), testCompose, "needs a jwt"},
 		"socket":     {testConf, strings.Replace(testCompose, "../files/uploads:/uploads", "/var/run/docker.sock:/var/run/docker.sock", 1), "bind mount"},
 		"capability": {testConf, strings.Replace(testCompose, "    restart: unless-stopped\n", "    cap_add: [NET_ADMIN]\n", 1), "cap_add"},

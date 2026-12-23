@@ -164,7 +164,7 @@ func run(from, out, verifiedDir, report, digestFile string) error {
 }
 
 // renamed are apps the source has under their old name as well.
-var renamed = map[string]string{"hoarder": "karakeep"}
+var renamed = map[string]string{"hoarder": "karakeep", "stirling": "stirling-pdf"}
 
 // known is what an app is called, where its folder says it another way.
 var known = map[string]string{"affinepro": "affine"}

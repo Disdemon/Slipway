@@ -1,0 +1,68 @@
+# Flarepanel: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.flarepanel]
+    image = "ghcr.io/flarepanel-dev/flarepanel-dashboard:1.0.0"
+    domains = ["{{domain}}:3000"]
+    wait_for = ["flarepanel-app"]
+    [services.flarepanel.domain_rules]
+      [services.flarepanel.domain_rules."{{domain}}"]
+
+        [[services.flarepanel.domain_rules."{{domain}}".paths]]
+          path = "/api"
+          service = "flarepanel-app"
+          port = 3000
+          strip = true
+    [services.flarepanel.env]
+      API_URL = "https://{{domain}}/api"
+      API_URL_SSR = "http://${{flarepanel-app.SLIPWAY_PRIVATE_HOST}}:3000"
+      DASHBOARD_URL = "https://{{domain}}"
+      NODE_ENV = "production"
+      SELF_HOSTED = "true"
+  [services.flarepanel-app]
+    image = "ghcr.io/flarepanel-dev/flarepanel-api:1.0.0"
+    volumes = ["flarepanel-app-data:/data"]
+    secrets = ["COOKIE_SECRET", "ENCRYPTION_KEY"]
+    pre_deploy = "bun ./scripts/migrate-sqlite.ts && bun ./scripts/migrate-code.ts"
+    wait_for = ["flarepanel-redis", "flarepanel-redpanda"]
+    [services.flarepanel-app.env]
+      ALLOW_INVITATION = "true"
+      ALLOW_REGISTRATION = "false"
+      API_URL = "https://{{domain}}/api"
+      CLICKHOUSE_URL = "http://${{flarepanel-clickhouse.SLIPWAY_PRIVATE_HOST}}:8123/flarepanel"
+      DASHBOARD_URL = "https://{{domain}}"
+      DATABASE_URL = "file:/data/flarepanel.db"
+      EMAIL_SENDER = ""
+      KAFKA_BROKERS = "${{flarepanel-redpanda.SLIPWAY_PRIVATE_HOST}}:9092"
+      NODE_ENV = "production"
+      REDIS_URL = "redis://${{flarepanel-redis.SLIPWAY_PRIVATE_HOST}}:6379"
+      ROLE = "all"
+      SELF_HOSTED = "true"
+      SMTP_HOST = ""
+      SMTP_PASS = ""
+      SMTP_PORT = ""
+      SMTP_USER = ""
+      TRUSTED_IP_HEADER_ORDER = "x-forwarded-for"
+  [services.flarepanel-clickhouse]
+    image = "clickhouse/clickhouse-server:26.1.3.52"
+    volumes = ["flarepanel-clickhouse-data:/var/lib/clickhouse"]
+    [services.flarepanel-clickhouse.files]
+      "/etc/clickhouse-server/config.d/flarepanel.xml" = "FILE_ETC_CLICKHOUSE_SERVER_CONFIG_D_FLAREPANEL_XML"
+      "/etc/clickhouse-server/users.d/flarepanel.xml" = "FILE_ETC_CLICKHOUSE_SERVER_USERS_D_FLAREPANEL_XML"
+    [services.flarepanel-clickhouse.env]
+      CLICKHOUSE_DB = "flarepanel"
+      CLICKHOUSE_SKIP_USER_SETUP = "1"
+      FILE_ETC_CLICKHOUSE_SERVER_CONFIG_D_FLAREPANEL_XML = "<clickhouse>\n    <logger>\n        <level>warning</level>\n        <console>true</console>\n        <!-- Disable file logging entirely; rely on docker's json-file driver for stdout capture + rotation.\n             See https://github.com/ClickHouse/clickhouse-docs/issues/4255 — <console>true</console> alone\n             does NOT disable the inherited <log>/<errorlog> file paths, which can spin-loop on inode loss. -->\n        <log remove=\"remove\" />\n        <errorlog remove=\"remove\" />\n    </logger>\n    \n    <keep_alive_timeout>10</keep_alive_timeout>\n    \n    <!-- Stop all the unnecessary logging -->\n    <query_thread_log remove=\"remove\"/>\n    <query_log remove=\"remove\"/>\n    <text_log remove=\"remove\"/>\n    <trace_log remove=\"remove\"/>\n    <metric_log remove=\"remove\"/>\n    <asynchronous_metric_log remove=\"remove\"/>\n    <session_log remove=\"remove\"/>\n    <part_log remove=\"remove\"/>\n\n    <listen_host>0.0.0.0</listen_host>\n    <interserver_listen_host>0.0.0.0</interserver_listen_host>\n    <interserver_http_host>clickhouse</interserver_http_host>\n\n    <!-- Not used anymore, but kept for backwards compatibility -->\n    <macros>\n        <shard>1</shard>\n        <replica>replica1</replica>\n        <cluster>flarepanel_cluster</cluster>\n    </macros>\n</clickhouse>\n"
+      FILE_ETC_CLICKHOUSE_SERVER_USERS_D_FLAREPANEL_XML = "<clickhouse>\n    <profiles>\n        <default>\n            <log_queries>0</log_queries>\n            <log_query_threads>0</log_query_threads>\n        </default>\n    </profiles>\n\n    <users>\n        <default>\n            <password></password>\n            <networks>\n                <ip>::/0</ip>\n            </networks>\n            <profile>default</profile>\n            <quota>default</quota>\n        </default>\n    </users>\n</clickhouse>\n"
+  [services.flarepanel-redis]
+    image = "redis:7.2.5-alpine"
+    command = ["redis-server", "--maxmemory-policy", "noeviction", "--appendonly", "yes"]
+    volumes = ["flarepanel-redis-data:/data"]
+  [services.flarepanel-redpanda]
+    image = "redpandadata/redpanda:v25.1.4"
+    command = ["redpanda", "start", "--kafka-addr=internal://0.0.0.0:9092", "--advertise-kafka-addr=internal://flarepanel-redpanda:9092", "--rpc-addr=0.0.0.0:33145", "--advertise-rpc-addr=flarepanel-redpanda:33145", "--smp=1", "--memory=1G", "--mode=dev-container", "--default-log-level=warn"]
+    volumes = ["flarepanel-redpanda-data:/var/lib/redpanda/data"]
+    [services.flarepanel-redpanda.files]
+      "/etc/redpanda/.bootstrap.yaml" = "FILE_ETC_REDPANDA_BOOTSTRAP_YAML"
+    [services.flarepanel-redpanda.env]
+      FILE_ETC_REDPANDA_BOOTSTRAP_YAML = "default_topic_partitions: 24\ndefault_topic_replications: 1\nauto_create_topics_enabled: true\nlog_compression_type: lz4\nlog_retention_ms: 172800000\n"

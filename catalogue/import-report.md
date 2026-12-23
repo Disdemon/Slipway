@@ -6,7 +6,7 @@ Written by `go run ./catalogue/cmd/import-coolify`. 213 templates converted, 191
 - anythingllm: anything-llm: cap_add is not supported
 - appflowy: variable admin_frontend_backend is not set: it was left empty
 - apprise-api: apprise-api: volume /apprise-api/config:/config is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files
-- appwrite: serves SERVICE_URL_APPWRITE at a path (/v1), which Slipway domains do not have
+- appwrite: variable SERVICE_FQDN_APPWRITE is not set: it was left empty
 - argilla: elasticsearch: ulimits is not supported
 - authentik: authentik-worker: volume /var/run/docker.sock:/var/run/docker.sock is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files
 - autobase: autobase-api: volume /var/run/docker.sock:/var/run/docker.sock is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files
@@ -55,7 +55,7 @@ Written by `go run ./catalogue/cmd/import-coolify`. 213 templates converted, 191
 - forgejo-with-runner-with-postgresql: "forgejo-with-runner-with-postgresql" is not a stack name
 - forgejo-with-runner: docker-in-docker: hostname is not supported
 - forgejo: forgejo publishes a port on its server, which could clash with another app's
-- formbricks: serves SERVICE_URL_FORMBRICKS_3000 at a path (${SERVICE_URL_FORMBRICKS_3000}), which Slipway domains do not have
+- formbricks: ${codePoint.toString(16).padStart(8, "0")} is not a variable expression Compose knows
 - foundryvtt: foundryvtt: volume /data/foundryvtt:/data is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files
 - garage: has no web address (SERVICE_URL_...): Slipway templates answer at a domain
 - ghost: Slipway has a verified template of it
@@ -84,7 +84,7 @@ Written by `go run ./catalogue/cmd/import-coolify`. 213 templates converted, 191
 - jupyter-notebook-python: jupyter-notebook-python: volume /jupyter:/home/jovyan/work is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files
 - karakeep: web: uses SERVICE_DISABLE_SIGNUPS, which Slipway does not make
 - kuzzle: elasticsearch: ulimits is not supported
-- langfuse: serves SERVICE_URL_LANGFUSE_3000 at a path (${SERVICE_URL_LANGFUSE_3000}), which Slipway domains do not have
+- langfuse: variable LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID cannot be an input
 - librechat: librechat: volume ./librechat.yaml:/app/librechat.yaml is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files
 - listmonk: Slipway has a verified template of it
 - litellm: litellm: volume ./litellm-config.yaml:/app/config.yaml is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files
@@ -100,7 +100,7 @@ Written by `go run ./catalogue/cmd/import-coolify`. 213 templates converted, 191
 - maybe: marked ignore in Coolify
 - meilisearch: Slipway has a verified template of it
 - metabase: metabase: volume /dev/urandom:/dev/random is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files
-- mindsdb: serves SERVICE_URL_API_47335 at a path (/api), which Slipway domains do not have
+- mindsdb: the template from Dokploy's catalogue is the more complete one
 - minecraft: has no web address (SERVICE_URL_...): Slipway templates answer at a domain
 - minio-community-edition: marked ignore in Coolify
 - minio: marked ignore in Coolify
@@ -134,7 +134,7 @@ Written by `go run ./catalogue/cmd/import-coolify`. 213 templates converted, 191
 - owncloud: marked ignore in Coolify
 - palworld: has no web address (SERVICE_URL_...): Slipway templates answer at a domain
 - paperless: paperless: volume ./export:/usr/src/paperless/export is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files
-- paymenter: serves SERVICE_URL_PAYMENTER at a path (${SERVICE_URL_PAYMENTER_80}), which Slipway domains do not have
+- paymenter: the template from Dokploy's catalogue is the more complete one
 - penpot-with-s3: template penpot-with-s3: slipway.toml: services.penpot-with-s3-penpot-valkey: volume "penpot-with-s3-penpot-valkey-data:/data" must be name:/path, or name:/path:ro; names are lowercase letters, digits and dashes
 - peppermint: marked ignore in Coolify
 - pi-hole: pihole: cap_add is not supported
@@ -152,7 +152,7 @@ Written by `go run ./catalogue/cmd/import-coolify`. 213 templates converted, 191
 - rabbitmq: rabbitmq: hostname is not supported
 - redlib: redlib: security_opt is not supported
 - rustfs: marked ignore in Coolify
-- rybbit: serves SERVICE_URL_RYBBIT_3001 at a path (/api), which Slipway domains do not have
+- rybbit: rybbit_clickhouse: volume ./clickhouse_config/logging_rules.xml:/etc/clickhouse-server/config.d/logging_rules.xml is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files
 - satisfactory: has no web address (SERVICE_URL_...): Slipway templates answer at a domain
 - seafile: nothing in it says where seafile-memcached is
 - searxng: searxng: volume ./settings.yml:/etc/searxng/settings.yml is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files

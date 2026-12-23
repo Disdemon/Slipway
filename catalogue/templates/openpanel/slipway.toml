@@ -1,0 +1,77 @@
+# OpenPanel: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.openpanel]
+    image = "lindesvard/openpanel-dashboard:2.2.1"
+    domains = ["{{domain}}:3000"]
+    wait_for = ["openpanel-op-api"]
+    [services.openpanel.domain_rules]
+      [services.openpanel.domain_rules."{{domain}}"]
+
+        [[services.openpanel.domain_rules."{{domain}}".paths]]
+          path = "/api"
+          service = "openpanel-op-api"
+          port = 3000
+          strip = true
+    [services.openpanel.env]
+      API_URL = "https://{{domain}}/api"
+      CLICKHOUSE_URL = "http://${{openpanel-op-ch.SLIPWAY_PRIVATE_HOST}}:8123/openpanel"
+      DASHBOARD_URL = "https://{{domain}}"
+      DATABASE_URL = "postgres://openpanel:${{openpanel-op-db.POSTGRES_PASSWORD}}@${{openpanel-op-db.SLIPWAY_PRIVATE_HOST}}:5432/openpanel?schema=public"
+      DATABASE_URL_DIRECT = "postgres://openpanel:${{openpanel-op-db.POSTGRES_PASSWORD}}@${{openpanel-op-db.SLIPWAY_PRIVATE_HOST}}:5432/openpanel?schema=public"
+      NODE_ENV = "production"
+      REDIS_URL = "redis://default:${{openpanel-op-kv.REDIS_PASSWORD}}@${{openpanel-op-kv.SLIPWAY_PRIVATE_HOST}}:6379"
+      SELF_HOSTED = "true"
+  [services.openpanel-op-api]
+    image = "lindesvard/openpanel-api:2.2.1"
+    command = ["sh", "-c", "\n\n  echo 'Waiting for PostgreSQL to be ready...'\n  while ! nc -z op-db 5432; do\n    sleep 1\n  done\n  echo 'PostgreSQL is ready'\n\n  echo 'Waiting for ClickHouse to be ready...'\n  while ! nc -z op-ch 8123; do\n    sleep 1\n  done\n  echo 'ClickHouse is ready'\n\n  echo 'Running migrations...'\n\n  CI=true pnpm -r run migrate:deploy\n\n  pnpm start\n"]
+    secrets = ["COOKIE_SECRET"]
+    wait_for = ["openpanel-op-ch", "openpanel-op-db", "openpanel-op-kv"]
+    [services.openpanel-op-api.env]
+      ALLOW_INVITATION = "true"
+      ALLOW_REGISTRATION = "true"
+      API_URL = "https://{{domain}}/api"
+      CLICKHOUSE_URL = "http://${{openpanel-op-ch.SLIPWAY_PRIVATE_HOST}}:8123/openpanel"
+      DASHBOARD_URL = "https://{{domain}}"
+      DATABASE_URL = "postgres://openpanel:${{openpanel-op-db.POSTGRES_PASSWORD}}@${{openpanel-op-db.SLIPWAY_PRIVATE_HOST}}:5432/openpanel?schema=public"
+      DATABASE_URL_DIRECT = "postgres://openpanel:${{openpanel-op-db.POSTGRES_PASSWORD}}@${{openpanel-op-db.SLIPWAY_PRIVATE_HOST}}:5432/openpanel?schema=public"
+      EMAIL_SENDER = ""
+      NODE_ENV = "production"
+      REDIS_URL = "redis://default:${{openpanel-op-kv.REDIS_PASSWORD}}@${{openpanel-op-kv.SLIPWAY_PRIVATE_HOST}}:6379"
+      RESEND_API_KEY = ""
+      SELF_HOSTED = "true"
+  [services.openpanel-op-ch]
+    image = "clickhouse/clickhouse-server:25.10.2.65"
+    volumes = ["openpanel-op-ch-data:/var/lib/clickhouse", "openpanel-op-ch-logs:/var/log/clickhouse-server"]
+    [services.openpanel-op-ch.files]
+      "/docker-entrypoint-initdb.d/1_init-db.sql" = "FILE_DOCKER_ENTRYPOINT_INITDB_D_1_INIT_DB_SQL"
+      "/etc/clickhouse-server/config.d/op-config.xml" = "FILE_ETC_CLICKHOUSE_SERVER_CONFIG_D_OP_CONFIG_XML"
+      "/etc/clickhouse-server/users.d/op-user-config.xml" = "FILE_ETC_CLICKHOUSE_SERVER_USERS_D_OP_USER_CONFIG_XML"
+    [services.openpanel-op-ch.env]
+      CLICKHOUSE_SKIP_USER_SETUP = "1"
+      FILE_DOCKER_ENTRYPOINT_INITDB_D_1_INIT_DB_SQL = "CREATE DATABASE IF NOT EXISTS openpanel;\n"
+      FILE_ETC_CLICKHOUSE_SERVER_CONFIG_D_OP_CONFIG_XML = "<clickhouse>\n    <logger>\n        <level>warning</level>\n        <console>true</console>\n    </logger>\n    <keep_alive_timeout>10</keep_alive_timeout>\n    <!-- Stop all the unnecessary logging -->\n    <query_thread_log remove=\"remove\"/>\n    <query_log remove=\"remove\"/>\n    <text_log remove=\"remove\"/>\n    <trace_log remove=\"remove\"/>\n    <metric_log remove=\"remove\"/>\n    <asynchronous_metric_log remove=\"remove\"/>\n    <session_log remove=\"remove\"/>\n    <part_log remove=\"remove\"/>\n    <listen_host>0.0.0.0</listen_host>\n    <interserver_listen_host>0.0.0.0</interserver_listen_host>\n    <interserver_http_host>op-ch</interserver_http_host>\n    <!-- Disable cgroup memory observer -->\n    <cgroups_memory_usage_observer_wait_time>0</cgroups_memory_usage_observer_wait_time>\n    <!-- Not used anymore, but kept for backwards compatibility -->\n    <macros>\n        <shard>1</shard>\n        <replica>replica1</replica>\n        <cluster>openpanel_cluster</cluster>\n    </macros>\n</clickhouse>\n"
+      FILE_ETC_CLICKHOUSE_SERVER_USERS_D_OP_USER_CONFIG_XML = "<clickhouse>\n    <profiles>\n        <default>\n            <log_queries>0</log_queries>\n            <log_query_threads>0</log_query_threads>\n        </default>\n    </profiles>\n</clickhouse>\n"
+  [services.openpanel-op-worker]
+    image = "lindesvard/openpanel-worker:2.2.1"
+    wait_for = ["openpanel-op-api"]
+    [services.openpanel-op-worker.env]
+      API_URL = "https://{{domain}}/api"
+      CLICKHOUSE_URL = "http://${{openpanel-op-ch.SLIPWAY_PRIVATE_HOST}}:8123/openpanel"
+      DASHBOARD_URL = "https://{{domain}}"
+      DATABASE_URL = "postgres://openpanel:${{openpanel-op-db.POSTGRES_PASSWORD}}@${{openpanel-op-db.SLIPWAY_PRIVATE_HOST}}:5432/openpanel?schema=public"
+      DATABASE_URL_DIRECT = "postgres://openpanel:${{openpanel-op-db.POSTGRES_PASSWORD}}@${{openpanel-op-db.SLIPWAY_PRIVATE_HOST}}:5432/openpanel?schema=public"
+      NODE_ENV = "production"
+      REDIS_URL = "redis://default:${{openpanel-op-kv.REDIS_PASSWORD}}@${{openpanel-op-kv.SLIPWAY_PRIVATE_HOST}}:6379"
+      SELF_HOSTED = "true"
+
+[databases]
+  [databases.openpanel-op-db]
+    engine = "postgres"
+    version = "14-alpine"
+    [databases.openpanel-op-db.env]
+      POSTGRES_DB = "openpanel"
+      POSTGRES_USER = "openpanel"
+  [databases.openpanel-op-kv]
+    engine = "redis"
+    version = "7.2.5-alpine"

@@ -1,0 +1,17 @@
+title = "Flarepanel"
+description = "Open-source web and product analytics, a privacy-friendly Google Analytics and Mixpanel alternative: realtime, funnels, retention, session replay, AI crawler tracking and an MCP server. No cookies. The same project also runs serverless on Cloudflare Workers."
+category = "AI"
+website = "https://flarepanel.dev/"
+tags = ["analytics", "self-hosted", "privacy", "open-source", "mcp"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.flarepanel-app]
+    COOKIE_SECRET = "hex:16"
+    ENCRYPTION_KEY = "hex:16"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

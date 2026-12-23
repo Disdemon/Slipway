@@ -1,6 +1,6 @@
 # Dokploy import report
 
-Written by `go run ./catalogue/cmd/import-dokploy`. 431 templates converted, 421 left out:
+Written by `go run ./catalogue/cmd/import-dokploy`. 438 templates converted, 414 left out:
 
 - 3dokploy: 3dokploy: extra_hosts is not supported
 - 9router: Slipway has a template of it
@@ -16,7 +16,7 @@ Written by `go run ./catalogue/cmd/import-dokploy`. 431 templates converted, 421
 - anytype: has no web address: Slipway templates answer at a domain
 - appflowy: minio: the version of minio/minio could not be looked up
 - appsmith: Slipway has a template of it
-- appwrite: serves appwrite at a path (/v1), which Slipway domains do not have
+- appwrite: appwrite-browser: dns is not supported
 - aptabase: nothing in it says where aptabase-events-db is
 - arcane: arcane: cgroup is not supported
 - arche: docker-socket-proxy: volume /var/run/docker.sock:/var/run/docker.sock is a bind mount that was left out: it is outside the repository. Single text files of the repository are copied; for a folder, use a named volume
@@ -108,7 +108,7 @@ Written by `go run ./catalogue/cmd/import-dokploy`. 431 templates converted, 421
 - enshrouded: has no web address: Slipway templates answer at a domain
 - erpnext: nothing in it says where erpnext-redis-socketio is
 - espocrm: espocrm-daemon: volumes_from is not supported
-- ethora-core: serves centrifugo at a path (/connection/websocket), which Slipway domains do not have
+- ethora-core: api: volume ../files/scripts:/ethora/scripts is a bind mount that was left out: it could not be read: is not in the template. Single text files of the repository are copied; for a folder, use a named volume
 - evolutionapi: Slipway has a template of it
 - evolutioncrm: input evolutioncrm_evo_crm_frontend_domain is not a name an input can have
 - excalidraw: Slipway has a template of it
@@ -122,7 +122,6 @@ Written by `go run ./catalogue/cmd/import-dokploy`. 431 templates converted, 421
 - fitv-video-starter: fitv-video-starter: left out: it is built from source, which needs the file to come from a git repository
 - fivem: fivem publishes a port on its server, which could clash with another app's
 - fizzy: Slipway has a template of it
-- flarepanel: serves app at a path (/api), which Slipway domains do not have
 - flipt: Slipway has a template of it
 - flower: flower's command uses a generated value, which Slipway fills into variables only
 - flowise: Slipway has a template of it
@@ -131,11 +130,9 @@ Written by `go run ./catalogue/cmd/import-dokploy`. 431 templates converted, 421
 - fontego: fontego: memswap_limit is not supported
 - frappe-hr: nothing in it says where frappe-hr-redis-socketio is
 - frappe-lending: template frappe-lending: slipway.toml: services.frappe-lending-redis-socketio: volume "frappe-lending-redis-socketio-data:/data" must be name:/path, or name:/path:ro; names are lowercase letters, digits and dashes
-- freeframe: serves freeframe-api at a path (/api), which Slipway domains do not have
 - freescout: Slipway has a template of it
 - freshrss: Slipway has a template of it
 - garage-with-ui: input garage_with_ui_garage_webui_domain is not a name an input can have
-- gel: serves gel at a path (/ui), which Slipway domains do not have
 - geoserver: nothing in it says where geoserver-db is
 - ghost: Slipway has a template of it
 - gitlab-ce: gitlab: shm_size is not supported
@@ -192,7 +189,6 @@ Written by `go run ./catalogue/cmd/import-dokploy`. 431 templates converted, 421
 - kopia: kopia's command uses a generated value, which Slipway fills into variables only
 - labelstudio: Slipway has a template of it
 - langflow: Slipway has a template of it
-- languagetool: serves languagetool at a path (/v2/languages), which Slipway domains do not have
 - leaka: backend: extra_hosts is not supported
 - leantime: Slipway has a template of it
 - libreoffice: Slipway has a template of it
@@ -245,7 +241,7 @@ Written by `go run ./catalogue/cmd/import-dokploy`. 431 templates converted, 421
 - naviserver: naviserver: ports 25565-25600 is not supported: publish ports one at a time
 - nebulynk: backend: left out: it is built from source, which needs the file to come from a git repository
 - neko: neko: ports 52000-52100:52000-52100/udp is not supported: publish ports one at a time
-- netbird: serves netbird-server at a path (/api), which Slipway domains do not have
+- netbird: netbird-server: ports 3478/udp is not published: give it a host port; other services reach it by name without one
 - netbird-client: netbird-client: network_mode is not supported
 - netdata: netdata: cap_add is not supported
 - newapi: Slipway has a template of it
@@ -274,7 +270,6 @@ Written by `go run ./catalogue/cmd/import-dokploy`. 431 templates converted, 421
 - opendots: opendots: build.target is not supported
 - openhands: openhands: the version of docker.all-hands.dev/all-hands-ai/openhands:latest could not be looked up
 - openinary: openinary: the version of openinary/openinary:latest could not be looked up
-- openpanel: serves op-api at a path (/api), which Slipway domains do not have
 - openresty-manager: openresty-manager: volume /etc/resolv.conf:/etc/resolv.conf is a bind mount that was left out: it is outside the repository. Single text files of the repository are copied; for a folder, use a named volume
 - openstatus: db-migrate: left out: it is built from source, which needs the file to come from a git repository
 - openwa: openwa: cap_add is not supported
@@ -312,7 +307,6 @@ Written by `go run ./catalogue/cmd/import-dokploy`. 431 templates converted, 421
 - postgres-pgdog: has no web address: Slipway templates answer at a domain
 - posthog: its image minio/minio is not public any more
 - postiz: template postiz: slipway.toml: services.postiz-temporal-elasticsearch: volume "postiz-temporal-elasticsearch-data:/usr/share/elasticsearch/data" must be name:/path, or name:/path:ro; names are lowercase letters, digits and dashes
-- powersync: serves powersync at a path (/probes/liveness), which Slipway domains do not have
 - pre0.22.5-supabase: vector: security_opt is not supported
 - prefect: Slipway has a template of it
 - privatebin: Slipway has a template of it
@@ -345,7 +339,6 @@ Written by `go run ./catalogue/cmd/import-dokploy`. 431 templates converted, 421
 - rustrak-full: input rustrak_full_rustrak_server_domain is not a name an input can have
 - rustrak-sqlite: input rustrak_sqlite_rustrak_server_domain is not a name an input can have
 - rutorrent: uses ${DHT_PORT}, which it does not say the value of
-- rybbit: serves rybbit_backend at a path (/api), which Slipway domains do not have
 - ryot: Slipway has a template of it
 - sable: sable: dns is not supported
 - scrutiny: scrutiny: cap_add is not supported
@@ -355,7 +348,7 @@ Written by `go run ./catalogue/cmd/import-dokploy`. 431 templates converted, 421
 - shopnex: db's password is written into the file, and stripe uses it
 - signoz: clickhouse: ulimits is not supported
 - silverbullet: Slipway has a template of it
-- sim: serves realtime at a path (/socket.io), which Slipway domains do not have
+- sim: migrations: working_dir is not supported
 - sitewatcher: web: its image ghcr.io/nikkurkov/sitewatcher@sha256:c66f8916f531331b11c732ee389f2d255e68f21707e155e5db76454c54894e8d is not public any more
 - siyuan: Slipway has a template of it
 - slash: Slipway has a template of it
@@ -369,7 +362,7 @@ Written by `go run ./catalogue/cmd/import-dokploy`. 431 templates converted, 421
 - sparkyfitness: Slipway has a template of it
 - spliit: spliit-db: volume /data/spliit/database:/var/lib/DBql/data is a bind mount that was left out: it is outside the repository. Single text files of the repository are copied; for a folder, use a named volume
 - statusnook: Slipway has a template of it
-- stirling: stirling-pdf: the version of docker.stirlingpdf.com/stirlingtools/stirling-pdf:latest could not be looked up
+- stirling: it is called stirling-pdf now
 - streamflow: streamflow: left out: it is built from source, which needs the file to come from a git repository
 - struxa: migrate: the version of ghcr.io/struxadotcloud/migrate:latest could not be looked up
 - supabase: needs a jwt, which Slipway does not make
