@@ -1,0 +1,16 @@
+title = "Relaticle"
+description = "Open-source CRM your AI agents can read and update: companies, people, opportunities, tasks and notes. REST API, self-hosted or cloud."
+category = "Finance"
+website = "https://relaticle.com"
+tags = ["crm", "business"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.relaticle]
+    GEN_APP_KEY = "base64:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

@@ -31,6 +31,7 @@ type Spec struct {
 	// image's own. See docs/adr/0077-entrypoint-user-and-shared-volumes.md.
 	Entrypoint  []string          `json:"entrypoint,omitempty"`
 	User        string            `json:"user,omitempty"`
+	Container   *Container        `json:"container,omitempty"`
 	Env         map[string]string `json:"env,omitempty"`
 	Ports       []Port            `json:"ports,omitempty"`
 	Volumes     []Volume          `json:"volumes,omitempty"`
@@ -250,6 +251,7 @@ func (s Spec) Validate() error {
 	if s.User != "" && !userRe.MatchString(s.User) {
 		add("user %q must be a name or number, with :group after it if it needs one", s.User)
 	}
+	s.Container.validate(add)
 	if len(s.Env) > maxEnv {
 		add("more than %d environment variables", maxEnv)
 	}
@@ -438,6 +440,7 @@ func (s Spec) Normalized() Spec {
 	if len(s.Env) == 0 {
 		out.Env = nil
 	}
+	out.Container = s.Container.normalized()
 	out.Ports = nil
 	for _, p := range s.Ports {
 		p.Protocol = protocol(p.Protocol)
@@ -572,6 +575,7 @@ func (s Spec) Proto() *agentv1.Workload {
 		Command:     slices.Clone(s.Command),
 		Entrypoint:  slices.Clone(s.Entrypoint),
 		User:        s.User,
+		Container:   s.Container.toProto(),
 		MemoryBytes: s.MemoryBytes,
 		CpuMillis:   s.CPUMillis,
 
@@ -622,6 +626,7 @@ func FromProto(w *agentv1.Workload) Spec {
 		Command:     slices.Clone(w.GetCommand()),
 		Entrypoint:  slices.Clone(w.GetEntrypoint()),
 		User:        w.GetUser(),
+		Container:   containerFromProto(w.GetContainer()),
 		MemoryBytes: w.GetMemoryBytes(),
 		CPUMillis:   w.GetCpuMillis(),
 

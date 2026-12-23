@@ -62,9 +62,22 @@ type Service struct {
 	Command []string `toml:"command"`
 	// Entrypoint replaces the image's, with command as its arguments, and
 	// User is who the container runs as, user[:group].
-	Entrypoint []string          `toml:"entrypoint"`
-	User       string            `toml:"user"`
-	Env        map[string]string `toml:"env"`
+	Entrypoint []string `toml:"entrypoint"`
+	User       string   `toml:"user"`
+	// WorkDir is the folder the program starts in, and Hostname what the
+	// container calls itself. Hosts are names only it knows, with an IP
+	// address each, or host-gateway for its server. Limits are a process's,
+	// such as nofile: a number, or "soft:hard".
+	WorkDir  string            `toml:"work_dir"`
+	Hostname string            `toml:"hostname"`
+	Hosts    map[string]string `toml:"hosts"`
+	Limits   map[string]any    `toml:"limits"`
+	// NoNewPrivileges and DropCapabilities take rights from the container;
+	// KeepCapabilities are those it keeps when all are dropped.
+	NoNewPrivileges  bool              `toml:"no_new_privileges"`
+	DropCapabilities []string          `toml:"drop_capabilities"`
+	KeepCapabilities []string          `toml:"keep_capabilities"`
+	Env              map[string]string `toml:"env"`
 	// Secrets names the secrets the service needs. Their values are set
 	// with slip env set --secret, never in the file.
 	Secrets []string `toml:"secrets"`
@@ -333,6 +346,9 @@ func Load(content []byte) (*File, error) {
 			}
 		}
 		if _, err := ports(s.Ports); err != nil {
+			bad(label, "%v", err)
+		}
+		if _, err := s.container(); err != nil {
 			bad(label, "%v", err)
 		}
 		if _, err := volumes(s.Volumes); err != nil {
@@ -644,4 +660,22 @@ type healthSpec struct {
 	path          string
 	port, timeout int
 	noRestart     bool
+}
+
+// container is the service's container settings, nil without any.
+func (s Service) container() (*workload.Container, error) {
+	c := &workload.Container{WorkDir: s.WorkDir, Hostname: s.Hostname, Hosts: s.Hosts, NoNewPrivileges: s.NoNewPrivileges,
+		DropCapabilities: s.DropCapabilities, KeepCapabilities: s.KeepCapabilities}
+	for name, v := range s.Limits {
+		l, err := workload.ParseLimit(fmt.Sprint(v))
+		if err != nil {
+			return nil, fmt.Errorf("limits: %s: %w", name, err)
+		}
+		if c.Limits == nil {
+			c.Limits = map[string]workload.Limit{}
+		}
+		c.Limits[name] = l
+	}
+	c = c.Clone()
+	return c, c.Validate()
 }

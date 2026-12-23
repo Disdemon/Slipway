@@ -1,0 +1,12 @@
+title = "bolt.diy"
+description = "Prompt, run, edit, and deploy full-stack web applications using any LLM you want!"
+category = "AI"
+website = "https://stackblitz-labs.github.io/bolt.diy/"
+tags = ["ai", "self-hosted", "development", "chatbot", "ide", "llm"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

@@ -3,6 +3,7 @@ package eject
 import (
 	"fmt"
 	"maps"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -78,5 +79,22 @@ func TestEjectRunOnce(t *testing.T) {
 	want := map[string]string{"web": "<nil> [setup]", "setup": "&{2 0} [cache]", "fill": "&{0 0} []", "cache": "<nil> []"}
 	if !maps.Equal(got, want) {
 		t.Errorf("got %v from\n%s", got, out.Files["docker-compose.yml"])
+	}
+}
+
+func TestEjectContainerSettings(t *testing.T) {
+	want := &workload.Container{WorkDir: "/app", Hostname: "mail", Hosts: map[string]string{"h": workload.HostGateway}, Limits: map[string]workload.Limit{"nofile": {Soft: 1024, Hard: 65536}},
+		NoNewPrivileges: true, DropCapabilities: []string{"ALL"}, KeepCapabilities: []string{"CHOWN"}}
+	out, err := Eject(Input{Project: "shop", Services: []state.Service{{Project: "shop", Name: "web", Spec: workload.Spec{Name: "web", Image: "app:1", Container: want}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := compose.Load([]byte(out.Files["docker-compose.yml"]), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plans, _ := compose.Translate(f, compose.Source{})
+	if got := plans[0].Spec.Container.Clone(); !reflect.DeepEqual(got, want) {
+		t.Errorf("read back as %+v from\n%s", got, out.Files["docker-compose.yml"])
 	}
 }

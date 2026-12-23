@@ -110,7 +110,7 @@ export function Input({ className = '', mono, ...rest }: InputHTMLAttributes<HTM
   )
 }
 
-export function Field({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
+export function Field({ label, hint, children }: { label: ReactNode; hint?: ReactNode; children: ReactNode }) {
   return (
     <label className="block space-y-1.5">
       <span className="text-xs font-medium text-zinc-300">{label}</span>

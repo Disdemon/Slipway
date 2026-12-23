@@ -1,0 +1,30 @@
+# Pterodactyl: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.pterodactyl]
+    image = "ghcr.io/pterodactyl/panel:v2.0.0"
+    domains = ["{{domain}}"]
+    volumes = ["pterodactyl-pterovar:/app/var", "pterodactyl-pteronginx:/etc/nginx/http.d", "pterodactyl-pterocerts:/etc/letsencrypt", "pterodactyl-pterologs:/app/storage/logs"]
+    [services.pterodactyl.env]
+      APP_ENV = "production"
+      APP_ENVIRONMENT_ONLY = "false"
+      CACHE_DRIVER = "redis"
+      DB_CONNECTION = "mysql"
+      DB_HOST = "${{pterodactyl-database.SLIPWAY_PRIVATE_HOST}}"
+      DB_PASSWORD = "${{pterodactyl-database.MARIADB_PASSWORD}}"
+      DB_PORT = "3306"
+      MYSQL_PASSWORD = "${{pterodactyl-database.MARIADB_PASSWORD}}"
+      MYSQL_ROOT_PASSWORD = "${{pterodactyl-database.MARIADB_ROOT_PASSWORD}}"
+      QUEUE_DRIVER = "redis"
+      REDIS_HOST = "${{pterodactyl-cache.SLIPWAY_PRIVATE_HOST}}"
+      SESSION_DRIVER = "redis"
+  [services.pterodactyl-cache]
+    image = "redis:7-alpine"
+
+[databases]
+  [databases.pterodactyl-database]
+    engine = "mariadb"
+    version = "11.4"
+    [databases.pterodactyl-database.env]
+      MARIADB_DATABASE = "panel"
+      MARIADB_USER = "pterodactyl"

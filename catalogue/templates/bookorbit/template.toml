@@ -1,0 +1,19 @@
+title = "Bookorbit"
+description = "BookOrbit is a self-hosted reading space to organize, track, and read your personal book library, with OPDS feeds and KOReader and Kobo sync."
+category = "Media"
+website = "https://bookorbit.app"
+tags = ["books", "reading", "library", "ebooks", "opds"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.bookorbit]
+    JWT_SECRET = "alnum:32"
+    SETUP_BOOTSTRAP_TOKEN = "alnum:32"
+  [generate.bookorbit-postgres]
+    POSTGRES_PASSWORD = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

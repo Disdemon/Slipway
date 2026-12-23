@@ -10,7 +10,6 @@ notes = "A community template converted from Dokploy's templates; Slipway has no
   [generate.openlivery-api]
     ENCRYPTION_KEY = "hex:32"
     SECRET_KEY = "hex:32"
-  [generate.openlivery-whatsapp]
     WHATSAPP_BRIDGE_TOKEN = "hex:32"
 
 [check]

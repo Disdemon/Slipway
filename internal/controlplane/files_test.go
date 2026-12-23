@@ -150,3 +150,30 @@ func TestEntrypointOldAgent(t *testing.T) {
 		t.Errorf("the deploy is %s: %s", svc.Deploy.Status, svc.Deploy.Message)
 	}
 }
+
+// Nor one with container settings.
+func TestContainerSettingsOldAgent(t *testing.T) {
+	now := time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
+	cp, _ := predeployCluster(t, &now, []string{"n1"})
+	ctx := context.Background()
+	cp.hub.appliesContainer("n1", false)
+	put := func(name string) state.Service {
+		t.Helper()
+		if _, err := cp.PutService(ctx, "shop", "", workload.Spec{Name: name, Image: "app:1", Container: &workload.Container{WorkDir: "/app"}}, state.ServiceOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		_ = given(t, cp, "n1")
+		svc, err := cp.store.GetService(ctx, "shop", "", name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return svc
+	}
+	if svc := put("web"); svc.Deploy.Status != state.DeployFailed || !strings.Contains(svc.Deploy.Message, "too old for container settings") {
+		t.Errorf("the deploy is %s: %s", svc.Deploy.Status, svc.Deploy.Message)
+	}
+	cp.hub.appliesContainer("n1", true)
+	if svc := put("api"); svc.Deploy.Status == state.DeployFailed {
+		t.Errorf("a new agent refused it: %s", svc.Deploy.Message)
+	}
+}

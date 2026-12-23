@@ -31,9 +31,9 @@ slip ps                                                    # services, where the
 
 `slip run` creates the service, or replaces it if the name exists in the project. The flags describe the whole service: leaving out `--node` or `--domain` removes an earlier pin or domains. Slipway picks a server for each service. `--node <node-id>` pins it to one. To take an app that keeps files to another server, [move it](/guides/servers-and-scaling/#move-an-app-to-another-server).
 
-Useful flags: `--cpus`, `--memory`, `--reserve-cpus`, `--reserve-memory`, `-e KEY=VALUE`, `-v NAME:/path`, `--project`, `--environment`. A command after `--` replaces the image's command, `--entrypoint` its entrypoint, and `--user` says who the app runs as. See `slip run -h` or the [CLI reference](/reference/cli/) for all of them.
+Useful flags: `--cpus`, `--memory`, `--reserve-cpus`, `--reserve-memory`, `-e KEY=VALUE`, `-v NAME:/path`, `--project`, `--environment`. A command after `--` replaces the image's command, `--entrypoint` its entrypoint, `--user` says who the app runs as, and `--workdir` the folder it starts in. See `slip run -h` or the [CLI reference](/reference/cli/) for all of them.
 
-In the dashboard, the service's **Settings** tab changes the same things one at a time: the folders it keeps, its server ports, health check, start command, and [memory and CPU](#memory-and-cpu). Saving one deploys the service and leaves the others as they are.
+In the dashboard, the service's **Settings** tab changes the same things one at a time: the folders it keeps, its server ports, health check, start command, [container settings](/guides/compose-and-slipway-toml/), and [memory and CPU](#memory-and-cpu). Saving one deploys the service and leaves the others as they are.
 
 **Keep your data.** A deploy replaces the app's container, and files inside it go with it. Name the folders to keep under **Storage**, or as **Folder to keep** when you create the app. The image's documentation says which they are. Files a running app already wrote to a folder are not copied when you start keeping it, so set this before you put data in. An app with several replicas cannot keep folders.
 

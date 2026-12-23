@@ -1,0 +1,23 @@
+# Homelable: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.homelable]
+    image = "ghcr.io/pouzor/homelable-frontend:3.6.0"
+    domains = ["{{domain}}"]
+    wait_for = ["homelable-backend"]
+    [services.homelable.env]
+      BACKEND_UPSTREAM = "homelable-backend:8000"
+  [services.homelable-backend]
+    image = "ghcr.io/pouzor/homelable-backend:3.6.0"
+    entrypoint = ["/bin/sh", "-c", "export AUTH_PASSWORD_HASH=\"$(python -c 'import bcrypt, os; print(bcrypt.hashpw(os.environ[\"INITIAL_ADMIN_PASSWORD\"].encode(), bcrypt.gensalt()).decode())')\"\nunset INITIAL_ADMIN_PASSWORD\nexec \"$@\"\n", "--"]
+    command = ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    volumes = ["homelable-backend-data:/app/data"]
+    secrets = ["INITIAL_ADMIN_PASSWORD", "SECRET_KEY"]
+    [services.homelable-backend.env]
+      AUTH_MODE = "local"
+      AUTH_USERNAME = "admin"
+      CORS_ORIGINS = "[\"https://{{domain}}\", \"https://{{domain}}\"]"
+      SCANNER_RANGES = "[\"192.168.1.0/24\"]"
+      SQLITE_PATH = "/app/data/homelab.db"
+      STATUS_CHECKER_ENABLED = "true"
+      STATUS_CHECKER_INTERVAL = "60"

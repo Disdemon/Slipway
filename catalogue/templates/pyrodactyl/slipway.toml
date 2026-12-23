@@ -1,0 +1,29 @@
+# Pyrodactyl: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.pyrodactyl]
+    image = "ghcr.io/pyrodactyl-oss/pyrodactyl:latest@sha256:3c1008e2b9337655e60100eaff0fc4dcda4cad4834ae3cced9ab3baf861ad955"
+    domains = ["{{domain}}"]
+    volumes = ["pyrodactyl-pterovar:/app/var", "pyrodactyl-pteronginx:/etc/nginx/http.d", "pyrodactyl-pterocerts:/etc/letsencrypt", "pyrodactyl-pterologs:/app/storage/logs"]
+    [services.pyrodactyl.env]
+      APP_ENV = "production"
+      APP_ENVIRONMENT_ONLY = "false"
+      APP_URL = "https://{{domain}}"
+      CACHE_DRIVER = "redis"
+      DB_CONNECTION = "mariadb"
+      DB_HOST = "${{pyrodactyl-database.SLIPWAY_PRIVATE_HOST}}"
+      DB_PASSWORD = "${{pyrodactyl-database.MARIADB_PASSWORD}}"
+      DB_PORT = "3306"
+      QUEUE_DRIVER = "redis"
+      REDIS_HOST = "${{pyrodactyl-cache.SLIPWAY_PRIVATE_HOST}}"
+      SESSION_DRIVER = "redis"
+  [services.pyrodactyl-cache]
+    image = "redis:alpine"
+
+[databases]
+  [databases.pyrodactyl-database]
+    engine = "mariadb"
+    version = "11"
+    [databases.pyrodactyl-database.env]
+      MARIADB_DATABASE = "panel"
+      MARIADB_USER = "pterodactyl"

@@ -1,0 +1,30 @@
+# Bookorbit: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.bookorbit]
+    image = "ghcr.io/bookorbit/bookorbit:3.8.0"
+    domains = ["{{domain}}:3000"]
+    volumes = ["bookorbit-books:/books", "bookorbit-data:/data"]
+    secrets = ["JWT_SECRET", "SETUP_BOOTSTRAP_TOKEN"]
+    wait_for = ["bookorbit-postgres"]
+    [services.bookorbit.env]
+      APP_URL = "https://{{domain}}"
+      CLIENT_URL = "https://{{domain}}"
+      DATABASE_URL = "postgresql://bookorbit:${{bookorbit-postgres.POSTGRES_PASSWORD}}@${{bookorbit-postgres.SLIPWAY_PRIVATE_HOST}}:5432/bookorbit"
+      NODE_ENV = "production"
+      PGID = "1000"
+      PORT = "3000"
+      POSTGRES_DB = "bookorbit"
+      POSTGRES_HOST = "${{bookorbit-postgres.SLIPWAY_PRIVATE_HOST}}"
+      POSTGRES_PASSWORD = "${{bookorbit-postgres.POSTGRES_PASSWORD}}"
+      POSTGRES_PORT = "5432"
+      POSTGRES_USER = "bookorbit"
+      PUID = "1000"
+  [services.bookorbit-postgres]
+    image = "pgvector/pgvector:pg18"
+    volumes = ["bookorbit-postgres-data:/var/lib/postgresql/data"]
+    secrets = ["POSTGRES_PASSWORD"]
+    [services.bookorbit-postgres.env]
+      PGDATA = "/var/lib/postgresql/data/pgdata"
+      POSTGRES_DB = "bookorbit"
+      POSTGRES_USER = "bookorbit"

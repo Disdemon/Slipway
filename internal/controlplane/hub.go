@@ -38,6 +38,9 @@ type hub struct {
 	// noPaths marks those whose agent sends every path of a domain to its own
 	// service.
 	noPaths map[string]bool
+	// noContainer marks those whose agent leaves out a service's container
+	// settings.
+	noContainer map[string]bool
 	// since is when each connected node's connection began.
 	since map[string]time.Time
 }
@@ -64,6 +67,7 @@ func newHub() *hub {
 		noEntrypoint: map[string]bool{},
 		noOnce:       map[string]bool{},
 		noPaths:      map[string]bool{},
+		noContainer:  map[string]bool{},
 		since:        map[string]time.Time{},
 	}
 }
@@ -147,6 +151,22 @@ func (h *hub) lacksOnce(nodeID string) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return len(h.subs[nodeID]) > 0 && h.noOnce[nodeID]
+}
+
+// appliesContainer records whether a node's agent applies a service's
+// container settings.
+func (h *hub) appliesContainer(nodeID string, ok bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.noContainer[nodeID] = !ok
+}
+
+// lacksContainer reports whether a node is connected with an agent that
+// leaves out a service's container settings.
+func (h *hub) lacksContainer(nodeID string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return len(h.subs[nodeID]) > 0 && h.noContainer[nodeID]
 }
 
 // servesPaths records whether a node's agent serves a domain's paths from

@@ -4,6 +4,7 @@
   [services.openlivery]
     image = "caddy:2.10.2-alpine"
     domains = ["{{domain}}"]
+    wait_for = ["openlivery-api", "openlivery-web"]
     [services.openlivery.files]
       "/etc/caddy/Caddyfile" = "FILE_ETC_CADDY_CADDYFILE"
     [services.openlivery.env]
@@ -11,7 +12,8 @@
   [services.openlivery-api]
     image = "ghcr.io/sarrazola/openlivery-api:v0.4.0"
     volumes = ["openlivery-api-backend-storage:/app/backend/storage"]
-    secrets = ["ENCRYPTION_KEY", "SECRET_KEY"]
+    secrets = ["ENCRYPTION_KEY", "SECRET_KEY", "WHATSAPP_BRIDGE_TOKEN"]
+    wait_for = ["openlivery-db"]
     [services.openlivery-api.env]
       ALLOW_MULTI_AGENCY = "false"
       BACKEND_URL = "http://openlivery-api:8000"
@@ -20,19 +22,20 @@
       DATABASE_URL = "postgresql+psycopg://openlivery:${{openlivery-db.POSTGRES_PASSWORD}}@openlivery-db:5432/openlivery"
       FRONTEND_URL = "https://{{domain}}"
       STORAGE_DIR = "/app/backend/storage"
-      WHATSAPP_BRIDGE_TOKEN = "${{openlivery-whatsapp.WHATSAPP_BRIDGE_TOKEN}}"
       WHATSAPP_BRIDGE_URL = "http://openlivery-whatsapp:3101"
   [services.openlivery-web]
     image = "ghcr.io/sarrazola/openlivery-web:v0.4.0"
+    wait_for = ["openlivery-api"]
     [services.openlivery-web.env]
       BACKEND_INTERNAL_URL = "http://openlivery-api:8000"
   [services.openlivery-whatsapp]
     image = "ghcr.io/sarrazola/openlivery-whatsapp:v0.4.0"
-    secrets = ["WHATSAPP_BRIDGE_TOKEN"]
+    wait_for = ["openlivery-api"]
     [services.openlivery-whatsapp.env]
       BACKEND_URL = "http://openlivery-api:8000"
       WHATSAPP_BRIDGE_HOST = "0.0.0.0"
       WHATSAPP_BRIDGE_PORT = "3101"
+      WHATSAPP_BRIDGE_TOKEN = "${{openlivery-api.WHATSAPP_BRIDGE_TOKEN}}"
       WHATSAPP_LOG_LEVEL = "silent"
       WHATSAPP_STORE_URL = "postgres://openlivery:${{openlivery-db.POSTGRES_PASSWORD}}@openlivery-db:5432/openlivery?sslmode=disable&search_path=whatsmeow"
 

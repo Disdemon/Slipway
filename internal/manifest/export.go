@@ -3,6 +3,7 @@ package manifest
 import (
 	"cmp"
 	"fmt"
+	"iter"
 	"maps"
 	"regexp"
 	"slices"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/Slipway/internal/workload"
 )
 
 // Export writes the services of an environment as a slipway.toml that
@@ -84,6 +86,7 @@ func writeService(b *strings.Builder, s state.Service) {
 	if s.Spec.User != "" {
 		fmt.Fprintf(b, "user = %s\n", quote(s.Spec.User))
 	}
+	exportContainer(b, s.Spec.Container)
 	if len(s.Domains) > 0 {
 		var ds []string
 		for _, d := range s.Domains {
@@ -363,4 +366,40 @@ func shortDuration(d time.Duration) string {
 		v = strings.TrimSuffix(v, "0m")
 	}
 	return v
+}
+
+func exportContainer(b *strings.Builder, c *workload.Container) {
+	if c == nil {
+		return
+	}
+	for _, x := range []struct{ key, v string }{{"work_dir", c.WorkDir}, {"hostname", c.Hostname}} {
+		if x.v != "" {
+			fmt.Fprintf(b, "%s = %s\n", x.key, quote(x.v))
+		}
+	}
+	table := func(key string, names iter.Seq[string], value func(string) string) {
+		var out []string
+		for _, name := range slices.Sorted(names) {
+			out = append(out, quote(name)+" = "+value(name))
+		}
+		if len(out) > 0 {
+			fmt.Fprintf(b, "%s = { %s }\n", key, strings.Join(out, ", "))
+		}
+	}
+	table("hosts", maps.Keys(c.Hosts), func(name string) string { return quote(c.Hosts[name]) })
+	table("limits", maps.Keys(c.Limits), func(name string) string {
+		if l := c.Limits[name]; l.Soft != l.Hard {
+			return quote(l.String())
+		}
+		return c.Limits[name].String()
+	})
+	if c.NoNewPrivileges {
+		b.WriteString("no_new_privileges = true\n")
+	}
+	if len(c.DropCapabilities) > 0 {
+		fmt.Fprintf(b, "drop_capabilities = %s\n", list(c.DropCapabilities))
+	}
+	if len(c.KeepCapabilities) > 0 {
+		fmt.Fprintf(b, "keep_capabilities = %s\n", list(c.KeepCapabilities))
+	}
 }

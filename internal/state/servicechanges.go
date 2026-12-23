@@ -73,6 +73,7 @@ type SettingsChange struct {
 	Command     *[]string
 	Entrypoint  *[]string
 	User        *string
+	Container   *workload.Container
 	Health      *workload.HealthCheck
 	MemoryBytes *int64
 	CPUMillis   *int64
@@ -91,7 +92,7 @@ type SettingsChange struct {
 // ChangeSettings implements Store.
 func (s *PostgresStore) ChangeSettings(ctx context.Context, project, env, name string, ch SettingsChange, now time.Time) (Service, Change, error) {
 	return s.changeService(ctx, project, env, name, now, deployMeta{}, func(cur Service, spec *workload.Spec, _ *serviceSettings) error {
-		if cur.Database != nil && (ch.Command != nil || ch.Entrypoint != nil || ch.User != nil || ch.Health != nil || ch.Volumes != nil || ch.Ports != nil || ch.Once != nil || ch.WaitFor != nil) {
+		if cur.Database != nil && (ch.Command != nil || ch.Entrypoint != nil || ch.User != nil || ch.Container != nil || ch.Health != nil || ch.Volumes != nil || ch.Ports != nil || ch.Once != nil || ch.WaitFor != nil) {
 			return kindError(ErrInvalid, fmt.Errorf("%s is a database: only its memory and CPU limits can be changed", cur.Label()))
 		}
 		if ch.Command != nil {
@@ -102,6 +103,9 @@ func (s *PostgresStore) ChangeSettings(ctx context.Context, project, env, name s
 		}
 		if ch.User != nil {
 			spec.User = *ch.User
+		}
+		if ch.Container != nil {
+			spec.Container = ch.Container.Clone()
 		}
 		if ch.Once != nil {
 			o := *ch.Once

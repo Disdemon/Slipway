@@ -23,8 +23,9 @@ notes = "A community template converted from Dokploy's templates; Slipway has no
   optional = false
 
 [generate]
-  [generate.kortix-db]
+  [generate.kortix]
     JWT_SECRET = "alnum:128"
+  [generate.kortix-db]
     KORTIX_SECRET_SEED = "alnum:64"
     POSTGRES_PASSWORD = "alnum:64"
 

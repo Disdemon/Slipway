@@ -611,6 +611,9 @@ message WatchDesiredStateRequest {
   // The agent serves a domain's paths from other workloads (Route.paths).
   // slipd refuses such paths for a server whose agent does not say so.
   bool paths = 13;
+  // The agent applies Workload.container. slipd gives no new version that has
+  // it to an agent that does not say so.
+  bool container = 14;
 }
 
 message WatchDesiredStateResponse {
@@ -1127,6 +1130,34 @@ message Workload {
   // When not empty, start nothing new yet, and say this about it: the deploy
   // waits for that of another service. Not part of the spec.
   string waiting = 28;
+  // What few images need of their container; unset means Docker's defaults.
+  // See docs/adr/0080-container-settings.md.
+  ContainerSettings container = 29;
+}
+
+// ContainerSettings are settings of a workload's container that give it no
+// more rights than Docker's defaults.
+message ContainerSettings {
+  // The folder the program starts in; empty means the image's.
+  string work_dir = 1;
+  // What the container calls itself.
+  string hostname = 2;
+  // Names only the container knows, with an IP address each, or
+  // "host-gateway" for its server's.
+  map<string, string> hosts = 3;
+  // Limits of a process by name, such as nofile.
+  map<string, ProcessLimit> limits = 4;
+  // Its programs gain no rights they did not start with.
+  bool no_new_privileges = 5;
+  // Capabilities taken from the container, or ALL, and those it keeps then.
+  repeated string drop_capabilities = 6;
+  repeated string keep_capabilities = 7;
+}
+
+// ProcessLimit is a limit of a process; -1 is none.
+message ProcessLimit {
+  int64 soft = 1;
+  int64 hard = 2;
 }
 
 // Once is how a workload that runs once per deploy does.

@@ -61,3 +61,22 @@ func TestRunOnceAndWaitForRoundTrip(t *testing.T) {
 		t.Errorf("undone: %+v", p)
 	}
 }
+
+func TestContainerSettingsRoundTrip(t *testing.T) {
+	spec := workload.Spec{Name: "web", Image: "app:1", Container: &workload.Container{WorkDir: "/app", Hostname: "mail", Hosts: map[string]string{"h": workload.HostGateway},
+		Limits: map[string]workload.Limit{"nofile": {Soft: 1024, Hard: 65536}}, NoNewPrivileges: true, DropCapabilities: []string{"ALL"}, KeepCapabilities: []string{"CHOWN"}}}
+	out := string(Export("shop", "", []state.Service{{Name: "web", Spec: spec, Replicas: 1}}))
+	if got := plansOf(t, out)[0].Spec; !reflect.DeepEqual(got.Container.Clone(), spec.Container) {
+		t.Errorf("got %+v from\n%s", got.Container, out)
+	}
+	for _, bad := range []string{"work_dir = \"app\"", "limits = { nofile = \"many\" }", "keep_capabilities = [\"NET_ADMIN\"]\ndrop_capabilities = [\"ALL\"]", "hosts = { a = \"b\" }"} {
+		m, err := Load([]byte("[services.web]\nimage = \"nginx\"\n" + bad + "\n"))
+		if err != nil {
+			continue
+		}
+		plans, _ := Translate(m, compose.Source{}, nil)
+		if plans[0].Spec.Validate() == nil {
+			t.Errorf("took %s", bad)
+		}
+	}
+}

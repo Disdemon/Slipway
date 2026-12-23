@@ -15,6 +15,8 @@ import (
 	"strings"
 
 	"go.yaml.in/yaml/v3"
+
+	"github.com/Disdemon/Slipway/internal/workload"
 )
 
 // MaxFileSize bounds a Compose file and each file it reads.
@@ -45,6 +47,7 @@ type Service struct {
 	Command     []string
 	Entrypoint  []string
 	User        string
+	Container   *workload.Container
 	Environment map[string]string
 	EnvFiles    []EnvFile
 	Ports       []Port
@@ -261,6 +264,11 @@ func loadService(name string, n *yaml.Node) (Service, error) {
 			s.restartPolicy(v.Value, r, times)
 		case "x-slipway-run-once":
 			s.RunOnce = v.Value == "true"
+		case "working_dir", "hostname", "extra_hosts", "ulimits", "security_opt", "cap_drop", "cap_add", "dns", "links":
+			if s.Container == nil {
+				s.Container = &workload.Container{}
+			}
+			loadContainer(k, v, s.Container, unsupported)
 		case "depends_on":
 			s.DependsOn = loadDependsOn(v)
 		case "healthcheck":
@@ -278,6 +286,8 @@ func loadService(name string, n *yaml.Node) (Service, error) {
 			return s, fmt.Errorf("%s: %w", k, err)
 		}
 	}
+	settleCapabilities(s.Container)
+	s.Container = s.Container.Clone()
 	return s, nil
 }
 

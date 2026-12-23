@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"sort"
 	"strconv"
@@ -1207,6 +1208,19 @@ func (w *Workloads) containerConfig(spec workload.Spec, image, hash string) dock
 			MemoryReservation: spec.MemoryReserved,
 			CPUShares:         reservedShares(spec.CPUReserved),
 		},
+	}
+	if c := spec.Normalized().Container; c != nil {
+		cfg.WorkingDir, cfg.Hostname = c.WorkDir, c.Hostname
+		for _, name := range slices.Sorted(maps.Keys(c.Hosts)) {
+			cfg.HostConfig.ExtraHosts = append(cfg.HostConfig.ExtraHosts, name+":"+c.Hosts[name])
+		}
+		for _, name := range slices.Sorted(maps.Keys(c.Limits)) {
+			cfg.HostConfig.Ulimits = append(cfg.HostConfig.Ulimits, docker.Ulimit{Name: name, Soft: c.Limits[name].Soft, Hard: c.Limits[name].Hard})
+		}
+		if c.NoNewPrivileges {
+			cfg.HostConfig.SecurityOpt = []string{"no-new-privileges:true"}
+		}
+		cfg.HostConfig.CapDrop, cfg.HostConfig.CapAdd = c.DropCapabilities, c.KeepCapabilities
 	}
 	if w.CgroupParent != nil {
 		cfg.HostConfig.CgroupParent = w.CgroupParent(context.Background())
