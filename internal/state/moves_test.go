@@ -304,6 +304,59 @@ func TestCleanUpSparesTheOnlyCopy(t *testing.T) {
 		lose(t, s, "n1", "n3")
 		kept(t, s, false, "may be the only one")
 	})
+	t.Run("newer files after going back to older ones", func(t *testing.T) {
+		s, svc := moveSetup(t)
+		finishMove(t, s, "files", "n2")
+		finishMove(t, s, "files", "n3")
+		move(t, s, "n1", true, "")
+		a, b, c, err := s.BeginMoveCopy(ctx, svc.ID, 3, t0)
+		moveStep(t, a, b, c, err)
+		a, b, c, err = s.MoveCopied(ctx, svc.ID, 3, 0, 0, t0)
+		moveStep(t, a, b, c, err)
+		a, b, c, err = s.MoveArrived(ctx, svc.ID, 3, t0)
+		moveStep(t, a, b, c, err)
+		if _, err := s.DeleteNode(ctx, "n3"); err != nil {
+			t.Fatal(err)
+		}
+		kept(t, s, false, "may be the only one")
+		move(t, s, "n2", false, "--use-copy")
+	})
+	t.Run("a copy that broke off", func(t *testing.T) {
+		s, svc := moveSetup(t)
+		finishMove(t, s, "files", "n2")
+		startMove(t, s, "files", "n1")
+		a, b, c, err := s.BeginMoveCopy(ctx, svc.ID, 2, t0)
+		moveStep(t, a, b, c, err)
+		a, b, c, err = s.FailMove(ctx, svc.ID, 2, "broke off", t0)
+		moveStep(t, a, b, c, err)
+		// Neither while it is deleted, nor once that failed, does anything
+		// count on what is there.
+		move(t, s, "n1", true, "may not be whole")
+		if _, err := s.MoveCleaned(ctx, svc.ID, 2, "docker timed out"); err != nil {
+			t.Fatal(err)
+		}
+		move(t, s, "n1", true, "may not be whole")
+		if _, err := s.DeleteNode(ctx, "n2"); err != nil {
+			t.Fatal(err)
+		}
+		if got := reload(t, s, "files"); got.Strayed() {
+			t.Fatalf("a broken copy counts as the only one: %+v", got.Moves)
+		}
+		kept(t, s, true, "may not be whole")
+	})
+	t.Run("a forced clean-up that failed", func(t *testing.T) {
+		s, _ := moveSetup(t)
+		finishMove(t, s, "files", "n2")
+		lose(t, s, "n2", "n3")
+		svc, _, err := s.CleanUpMoves(ctx, "shop", "", "files", true, t0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.MoveCleaned(ctx, svc.ID, 1, "docker timed out"); err != nil {
+			t.Fatal(err)
+		}
+		move(t, s, "n1", false, "--use-copy")
+	})
 	t.Run("a clean-up that still waits", func(t *testing.T) {
 		s, _ := moveSetup(t)
 		finishMove(t, s, "files", "n2")

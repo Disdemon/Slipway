@@ -3,6 +3,7 @@ package controlplane
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"net/netip"
 	"slices"
@@ -42,6 +43,9 @@ type MoveDNS struct {
 	// Slipway does not know one.
 	Address string     `json:"address,omitempty"`
 	Hosts   []MoveHost `json:"hosts"`
+	// Keep is every reason not to delete yet what the moves left, for whoever
+	// is about to insist on it.
+	Keep []string `json:"keep,omitempty"`
 }
 
 const lookupTimeout = 4 * time.Second
@@ -57,7 +61,11 @@ func (cp *ControlPlane) MoveDNS(ctx context.Context, project, env, name string) 
 	if err != nil {
 		return MoveDNS{}, storeErr(err)
 	}
-	return cp.moveDNS(ctx, svc)
+	out, err := cp.moveDNS(ctx, svc)
+	if err == nil {
+		out.Keep = cp.notYet(ctx, svc, out)
+	}
+	return out, err
 }
 
 func (cp *ControlPlane) moveDNS(ctx context.Context, svc state.Service) (MoveDNS, error) {
@@ -111,20 +119,25 @@ func (cp *ControlPlane) moveDNS(ctx context.Context, svc state.Service) (MoveDNS
 	return out, nil
 }
 
-// stillVisited is a domain that points at the old server, if there is one:
-// its visitors would find nothing there once the passing on ends.
-func (cp *ControlPlane) stillVisited(ctx context.Context, svc state.Service) (string, error) {
-	if len(svc.Forwarders()) == 0 {
-		return "", nil
+// notYet says why what a service's moves left should stay for now.
+func (cp *ControlPlane) notYet(ctx context.Context, svc state.Service, dns MoveDNS) []string {
+	var out []string
+	kept := slices.ContainsFunc(svc.Moves, func(m state.Move) bool { return m.Cleanup == state.CopyKept })
+	if svc.Strayed() {
+		out = append(out, fmt.Sprintf("the copy of %s's files on the other server may be the only one with what is in it, and deleting it is final", svc.Name))
 	}
-	dns, err := cp.moveDNS(ctx, svc)
-	if err != nil {
-		return "", err
+	if kept && svc.NodeID != "" && !cp.connected(svc.NodeID) {
+		out = append(out, fmt.Sprintf("server %s, which has the files %s uses, is not connected; if it does not come back, the other copy is all there is", cp.serverName(ctx, svc.NodeID), svc.Name))
 	}
+	// Once the passing on ends, visitors find nothing at the old server.
+	var visited []string
 	for _, h := range dns.Hosts {
 		if h.Points == PointsOld {
-			return h.Host, nil
+			visited = append(visited, h.Host)
 		}
 	}
-	return "", nil
+	if len(visited) > 0 {
+		out = append(out, "the DNS of "+strings.Join(visited, ", ")+" still points at the old server, so visitors would get an error. Change it first")
+	}
+	return out
 }

@@ -473,7 +473,8 @@ func (w *Workloads) Reconcile(ctx context.Context) error {
 		var st *agentv1.WorkloadStatus
 		var err error
 		if reason := desired.Stopped[spec.Name]; reason != "" {
-			st, err = w.keepStopped(ctx, spec, reason, byWorkload[spec.Name])
+			_, routed := routes[spec.Name]
+			st, err = w.keepStopped(ctx, spec, reason, routed, byWorkload[spec.Name])
 		} else if reason, ok := w.Pauses.Paused(spec.Name); ok {
 			st = &agentv1.WorkloadStatus{Name: spec.Name, SpecHash: spec.Hash(),
 				State: agentv1.WorkloadState_WORKLOAD_STATE_STOPPED, Message: reason}
@@ -697,11 +698,17 @@ const MoveStopTimeout = time.Minute
 
 // keepStopped stops a workload and leaves its containers in place, so that it
 // starts again as it was if its move to another server fails.
-func (w *Workloads) keepStopped(ctx context.Context, spec workload.Spec, reason string, containers []docker.Container) (*agentv1.WorkloadStatus, error) {
+func (w *Workloads) keepStopped(ctx context.Context, spec workload.Spec, reason string, routed bool, containers []docker.Container) (*agentv1.WorkloadStatus, error) {
 	st := &agentv1.WorkloadStatus{Name: spec.Name, SpecHash: spec.Hash(),
 		State: agentv1.WorkloadState_WORKLOAD_STATE_STOPPED, Message: reason}
 	w.Watch.unserve(spec.Name)
 	w.setServing(spec.Name, "")
+	// Its visitors get the page that says so before it stops, not an error.
+	if routed && w.OnSwitch != nil && slices.ContainsFunc(containers, docker.Container.Running) {
+		if err := w.OnSwitch(ctx); err != nil {
+			w.Log.Warn("the proxy did not switch before a workload stops", "workload", spec.Name, "err", err)
+		}
+	}
 	for _, c := range containers {
 		if !c.Running() {
 			continue

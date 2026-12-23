@@ -169,8 +169,11 @@ export function ServerSection({ s, nodes, canEdit, onChanged }: { s: Service; no
   const lost = stray.length > 0 && !unused
   const passing = left.some((m) => m.forwarding) && s.domains.length > 0
   const here = name(s.node_id ?? '')
-  const dns = useResource(() => (passing ? api.moveDNS(s.project, s.environment, s.name) : Promise.resolve(undefined)), [s.id, passing, s.domains.length])
-  const old = dns.data?.hosts.filter((h) => h.points === 'old') ?? []
+  const dns = useResource(() => (canClean ? api.moveDNS(s.project, s.environment, s.name) : Promise.resolve(undefined)), [s.id, canClean, passing, s.domains.length, s.node_id])
+  // To force a clean-up answers all of these, so all of them are shown. Until
+  // they are known it is not forced, and Slipway refuses with the reasons.
+  const keep = dns.data?.keep ?? []
+  const hereNow = !!nodes.find((n) => n.id === s.node_id)?.connected
   const arrived = !!dns.data?.hosts.length && dns.data.hosts.every((h) => h.points === 'new')
   const wait = `If you changed that in the last few hours, wait a little: some visitors may still arrive at ${places}.`
   return (
@@ -225,21 +228,23 @@ export function ServerSection({ s, nodes, canEdit, onChanged }: { s: Service; no
       )}
       {moving && <MoveDialog s={s} others={others} from={name(s.node_id ?? '')} onClose={() => setMoving(false)} onMoved={onChanged} />}
       {cleaning && (
-        <Confirm title={`Clean up ${places}?`} danger confirm={old.length || lost ? 'Clean up anyway' : unused ? 'Delete the unused copy' : kept ? 'Delete the old copy' : 'Clean up'}
+        <Confirm title={`Clean up ${places}?`} danger confirm={keep.length ? 'Clean up anyway' : unused ? 'Delete the unused copy' : kept ? 'Delete the old copy' : 'Clean up'}
           body={<>
-            {old.length > 0 && (
-              <p className="mb-3 rounded-lg border border-amber-900 bg-amber-950/30 px-3 py-2 text-amber-200">
-                {old.length > 1 ? 'These domains still point' : 'This domain still points'} at {places}. If you clean up now, visitors get an error:
-                {old.map((h) => <span key={h.host} className="mt-1 block font-mono text-xs"><Host name={h.host} /></span>)}
-              </p>
+            {keep.length > 0 && (
+              <ul className="mb-3 space-y-2 rounded-lg border border-amber-900 bg-amber-950/30 px-3 py-2 text-amber-200">
+                {keep.map((why) => <li key={why} className="break-words">{sentence(why)}</li>)}
+              </ul>
             )}
-            {unused && <p className="mb-3">Anything {s.name} saved there is not in the files it uses now.</p>}
-            {lost && <p className="mb-3 rounded-lg border border-amber-900 bg-amber-950/30 px-3 py-2 text-amber-200">This may be the only copy with {s.name}’s files.</p>}
-            {kept && <>The {unused ? 'unused' : 'old'} copy of {s.name}’s files on {places} is deleted for good. </>}{s.name} keeps running on {here}{kept && ' with its own files'}.
-            {passing && !old.length && <> {places} also stops passing visitors on. {wait}</>}
+            {kept && <>The {unused ? 'unused' : 'old'} copy of {s.name}’s files on {places} is deleted for good. </>}{hereNow && <>{s.name} keeps running on {here}{kept && ' with its own files'}.</>}
+            {passing && !keep.length && <> {places} also stops passing visitors on. {wait}</>}
           </>}
           onConfirm={async () => {
-            await api.cleanUpMoves(s.project, s.environment, s.name, old.length > 0 || stray.length > 0)
+            try {
+              await api.cleanUpMoves(s.project, s.environment, s.name, keep.length > 0)
+            } catch (e) {
+              dns.reload()
+              throw e
+            }
             onChanged()
           }}
           onClose={() => setCleaning(false)} />

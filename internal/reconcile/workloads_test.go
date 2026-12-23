@@ -878,6 +878,20 @@ func TestMovingWorkloadKeptStopped(t *testing.T) {
 	const why = "It is being moved to srv-2."
 	h.set(2, web("nginx"))
 	h.desired.Stopped = map[string]string{"web": why}
+	// The proxy shows the page that says so before the app stops, once.
+	h.desired.Routes = []*agentv1.Route{{Domain: "example.com", Workload: "web", Port: 80}}
+	switched := 0
+	h.w.OnSwitch = func(context.Context) error {
+		if switched++; !h.rt.containers["c01"].Running() {
+			t.Fatal("stopped before the proxy switched")
+		}
+		return errors.New("a proxy in trouble does not hold up the move")
+	}
+	defer func() {
+		if switched != 1 {
+			t.Fatalf("switched %d times", switched)
+		}
+	}()
 	for range 2 {
 		if err := h.pass(t); err != nil {
 			t.Fatal(err)

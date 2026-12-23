@@ -57,8 +57,8 @@ where it was, with its files as they were.
 Afterwards the old server keeps its copy of the files, and passes visitors
 on to the new one. Once the domains' DNS points at the new server, --clean-up
 deletes that copy and ends the passing on. While a domain still points at
-the old server, or if that copy may be the only one with what is in it, it
-does so only with --force.
+the old server, while the new one is not connected, or if that copy may be
+the only one with what is in it, it does so only with --force.
 
 Such a copy is never replaced either. A service gets one when it went back
 from a server it had started on, or when the server it had moved to was
@@ -80,7 +80,7 @@ Flags:
 	cancel := fs.Bool("cancel", false, "stop the move and start the service where it was")
 	cleanUp := fs.Bool("clean-up", false, "delete what earlier moves left on other servers")
 	useCopy := fs.Bool("use-copy", false, "start it on the copy of its files that server already has, and copy none")
-	force := fs.Bool("force", false, "with --clean-up: do it although a domain still points at the old server, or the copy may be the only one with what is in it; with --cancel: do not wait for a new server that is off for good")
+	force := fs.Bool("force", false, "with --clean-up: do it although a domain still points at the old server, the new one is not connected, or the copy may be the only one with what is in it; with --cancel: do not wait for a new server that is off for good")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}

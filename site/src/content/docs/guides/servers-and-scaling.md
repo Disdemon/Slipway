@@ -89,7 +89,7 @@ The app then has its files from before the move. Make sure the broken server sta
 slip move --clean-up photos        # deletes the old copy
 ```
 
-Slipway does not clean up while a domain still points at the old server, or when the old copy may be the only one with what is in it, unless you add `--force`.
+Slipway does not clean up while a domain still points at the old server, while the new server is not connected, or when the old copy may be the only one with what is in it, unless you add `--force`.
 
 **Go back to a copy.** If the server an app moved to breaks down for good, the old server still has the files from before the move, unless you cleaned up. Remove the broken server, then start the app on that copy:
 

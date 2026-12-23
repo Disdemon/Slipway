@@ -372,9 +372,14 @@ func TestOnlyCopy(t *testing.T) {
 				t.Fatalf("clean up: %v, want %q", err, w)
 			}
 		}
+		// The dashboard shows the same, and only then forces it.
+		dns, err := g.cp.MoveDNS(ctx, "shop", "", "files")
+		if all := strings.Join(dns.Keep, "\n"); err != nil || len(dns.Keep) != len(want) {
+			t.Fatalf("reasons %q, %v", all, err)
+		}
 	}
 	g.cp.hub.unsubscribe(g.subs["n2"], g.now)
-	refused("srv-2, which has the files files uses, is not connected", "files.example.com still points")
+	refused("srv-2, which has the files files uses, is not connected", "the DNS of files.example.com still points")
 	g.subs["n2"] = g.cp.hub.subscribe("n2", g.now, true, true, true, true, true, true)
 	if _, err := pool.Exec(ctx, `UPDATE service_moves SET stray = true`); err != nil {
 		t.Fatal(err)

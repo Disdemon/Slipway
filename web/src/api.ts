@@ -253,6 +253,8 @@ export type MoveDNS = {
     free?: boolean
     managed?: boolean
   }[]
+  // keep is every reason not to delete yet what the moves left.
+  keep?: string[]
 }
 
 export type Node = {

@@ -236,6 +236,8 @@ func (s *PostgresStore) movable(ctx context.Context, tx pgx.Tx, cur Service, to 
 	switch {
 	case useCopy && copied == nil:
 		return conflict("that server has no copy of the files of %s", label)
+	case useCopy && copied.CopiedAt == nil:
+		return conflict("the copy on that server may not be whole, because a move to it broke off while it was copying")
 	case useCopy:
 		for _, v := range volumes {
 			if !slices.Contains(copied.Volumes, v) {
@@ -416,6 +418,13 @@ func (s *PostgresStore) MoveArrived(ctx context.Context, serviceID string, numbe
 			serviceID, number, now, cleanup); err != nil {
 			return change, err
 		}
+		if m.UseCopy {
+			// It went back to older files: what it wrote since is only in the
+			// copies on the other servers.
+			if _, err := tx.Exec(ctx, "UPDATE service_moves SET stray = true WHERE service_id = $1 AND cleanup = 'kept'", serviceID); err != nil {
+				return change, err
+			}
+		}
 		// It serves its domains here itself again.
 		_, err := tx.Exec(ctx, "UPDATE service_moves SET forwarding = false WHERE service_id = $1 AND from_node = $2", serviceID, m.ToNode)
 		return change, err
@@ -444,6 +453,12 @@ func failMove(ctx context.Context, tx pgx.Tx, svc Service, m Move, message strin
 	cleanup := ""
 	if m.Status != MovePreparing && len(m.Volumes) > 0 && !m.UseCopy {
 		cleanup = CopyDeleting
+		// What an older move had left there may be replaced in part by now, so
+		// nothing may count on it any more.
+		if _, err := tx.Exec(ctx, "UPDATE service_moves SET copied_at = NULL WHERE service_id = $1 AND number < $2 AND "+leftOn+" = $3",
+			svc.ID, m.Number, m.ToNode); err != nil {
+			return change, err
+		}
 	}
 	_, err := tx.Exec(ctx,
 		"UPDATE service_moves SET status = 'failed', finished_at = $3, message = $4, cleanup = $5, forwarding = false WHERE service_id = $1 AND number = $2",
@@ -551,7 +566,7 @@ func (s *PostgresStore) CleanUpMoves(ctx context.Context, project, env, name str
 			return err
 		}
 		if _, err := tx.Exec(ctx,
-			`UPDATE service_moves SET forwarding = false, cleanup_error = '', stray = false, cleanup = CASE cleanup WHEN 'kept' THEN 'deleting' ELSE cleanup END
+			`UPDATE service_moves SET forwarding = false, cleanup_error = '', cleanup = CASE cleanup WHEN 'kept' THEN 'deleting' ELSE cleanup END
 			 WHERE service_id = $1 AND number = ANY($2)`, cur.ID, numbers); err != nil {
 			return err
 		}
@@ -569,6 +584,9 @@ func (s Service) Strayed() bool {
 
 // spare refuses to delete a copy that something needs.
 func (s *PostgresStore) spare(ctx context.Context, tx pgx.Tx, cur Service, m Move) error {
+	if cur.NodeID == "" && m.CopiedAt == nil {
+		return kindError(ErrConflict, fmt.Errorf("%s is not on a server, and the copy may have files that are nowhere else, although it may not be whole. Start %s on a server first, then clean up", cur.Label(), cur.Name))
+	}
 	if cur.NodeID == "" {
 		return kindError(ErrConflict, fmt.Errorf("%s is not on a server, so the copy may be the only one with its files. Pin it to the server that has the copy to run it there", cur.Label()))
 	}

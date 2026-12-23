@@ -144,10 +144,11 @@ func (cp *ControlPlane) CleanUpMoves(ctx context.Context, project, env, name str
 		}
 		// All of it at once: force answers every reason, so none may stay
 		// unsaid.
-		reasons, err := cp.notYet(ctx, cur)
+		dns, err := cp.moveDNS(ctx, cur)
 		if err != nil {
 			return ServiceView{}, err
 		}
+		reasons := cp.notYet(ctx, cur, dns)
 		if len(reasons) > 0 {
 			return ServiceView{}, &invalidArgError{fmt.Errorf("%s. To clean up all the same, use force", strings.Join(reasons, ". Also, "))}
 		}
@@ -159,23 +160,6 @@ func (cp *ControlPlane) CleanUpMoves(ctx context.Context, project, env, name str
 	cp.changed(svc, change)
 	cp.log.Info("cleaning up after a move", "service", svc.Label())
 	return cp.view(svc, cp.reports.workloads(svc.NodeID)), nil
-}
-
-// notYet says why what a service's moves left should stay for now.
-func (cp *ControlPlane) notYet(ctx context.Context, svc state.Service) ([]string, error) {
-	var out []string
-	kept := slices.ContainsFunc(svc.Moves, func(m state.Move) bool { return m.Cleanup == state.CopyKept })
-	switch {
-	case svc.Strayed():
-		out = append(out, fmt.Sprintf("the copy of %s's files on the other server may be the only one with what is in it, and deleting it is final", svc.Name))
-	case kept && svc.NodeID != "" && !cp.connected(svc.NodeID):
-		out = append(out, fmt.Sprintf("server %s, which has the files %s uses, is not connected, so the old copy may turn out to be the only one", cp.serverName(ctx, svc.NodeID), svc.Name))
-	}
-	visited, err := cp.stillVisited(ctx, svc)
-	if visited != "" {
-		out = append(out, visited+" still points at the old server, so its visitors would get an error. Change its DNS first")
-	}
-	return out, err
 }
 
 // servedBy are the nodes whose proxies answer a service's domains: those

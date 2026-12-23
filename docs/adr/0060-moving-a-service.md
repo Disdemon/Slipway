@@ -73,7 +73,8 @@ with what is in it. No move replaces it, and a clean-up needs force, or is
 refused altogether while the service is on no server. A clean-up that still
 waits for its server is called off. `slip move --use-copy` starts the service on
 such a copy, through the same steps but without copying, and the files it had
-until then become the stray copy.
+until then become the stray copy, like every other copy left elsewhere. A copy
+that a later move began to replace and did not finish is not offered for this.
 
 **Pinning a service that has files to another server is refused**, with a
 pointer to `slip move`.
