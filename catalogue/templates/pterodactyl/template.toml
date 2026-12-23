@@ -1,0 +1,12 @@
+title = "Pterodactyl"
+description = "A free, open-source game server management panel."
+category = "Productivity"
+website = "https://pterodactyl.io"
+tags = ["self-hosted", "open-source", "management"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

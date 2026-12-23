@@ -1,0 +1,17 @@
+title = "Zurg"
+description = "zurg serves your Real-Debrid library as a WebDAV folder that Plex, Jellyfin, Emby and Infuse read like a normal drive, with a dashboard to manage it. Set TOKEN to your Real-Debrid API token from real-debrid.com/apitoken; the WebDAV and dashboard login is generated. Free, closed-source software."
+category = "Media"
+website = "https://zurg.debridmediamanager.com/"
+tags = ["media", "webdav", "streaming"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["zurg.ZURG_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.zurg]
+    ZURG_PASSWORD = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

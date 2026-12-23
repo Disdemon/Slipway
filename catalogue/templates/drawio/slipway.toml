@@ -1,0 +1,38 @@
+# draw.io: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.drawio]
+    image = "jgraph/drawio:24.7.17"
+    domains = ["{{domain}}:8080"]
+    [services.drawio.env]
+      DRAWIO_BASE_URL = "https://{{domain}}"
+      DRAWIO_CLOUD_CONVERT_APIKEY = ""
+      DRAWIO_CONFIG = ""
+      DRAWIO_CSP_HEADER = ""
+      DRAWIO_GITLAB_ID = ""
+      DRAWIO_GITLAB_SECRET = ""
+      DRAWIO_GITLAB_URL = ""
+      DRAWIO_GOOGLE_APP_ID = ""
+      DRAWIO_GOOGLE_CLIENT_ID = ""
+      DRAWIO_GOOGLE_CLIENT_SECRET = ""
+      DRAWIO_GOOGLE_VIEWER_APP_ID = ""
+      DRAWIO_GOOGLE_VIEWER_CLIENT_ID = ""
+      DRAWIO_GOOGLE_VIEWER_CLIENT_SECRET = ""
+      DRAWIO_LIGHTBOX_URL = ""
+      DRAWIO_MSGRAPH_CLIENT_ID = ""
+      DRAWIO_MSGRAPH_CLIENT_SECRET = ""
+      DRAWIO_MSGRAPH_TENANT_ID = ""
+      DRAWIO_SERVER_URL = "https://{{domain}}/"
+      DRAWIO_USE_HTTP = "1"
+      DRAWIO_VIEWER_URL = ""
+      EXPORT_URL = "http://${{drawio-image-export.SLIPWAY_PRIVATE_HOST}}:8000/"
+      PLANTUML_URL = "http://${{drawio-plantuml-server.SLIPWAY_PRIVATE_HOST}}:8080/"
+      RAWIO_SELF_CONTAINED = "1"
+  [services.drawio-image-export]
+    image = "jgraph/export-server@sha256:f4cca61c9319df91a3e6e305cf55db401a5761f1205d2e3b18d0f91db3ab6084"
+    volumes = ["drawio-fonts-volume:/usr/share/fonts/drawio"]
+    [services.drawio-image-export.env]
+      DRAWIO_BASE_URL = "https://{{domain}}"
+  [services.drawio-plantuml-server]
+    image = "plantuml/plantuml-server@sha256:3719f4a9b0b061f1aa42d14d130388f831954ca65685d521b6c5b72301e993e6"
+    volumes = ["drawio-fonts-volume:/usr/share/fonts/drawio"]

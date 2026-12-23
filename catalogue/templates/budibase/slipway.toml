@@ -14,19 +14,15 @@
       WORKER_UPSTREAM_URL = "http://budibase-worker-service:4003"
   [services.budibase-app-service]
     image = "budibase.docker.scarf.sh/budibase/apps:v4.0.1"
-    secrets = ["ENCRYPTION_KEY"]
+    secrets = ["API_ENCRYPTION_KEY", "ENCRYPTION_KEY", "INTERNAL_API_KEY", "JWT_SECRET", "MINIO_SECRET_KEY", "PASSWORD_COUCHDB"]
     [services.budibase-app-service.env]
-      API_ENCRYPTION_KEY = "${{budibase-worker-service.API_ENCRYPTION_KEY}}"
       BB_ADMIN_USER_EMAIL = ""
       BB_ADMIN_USER_PASSWORD = ""
       BUDIBASE_ENVIRONMENT = "PRODUCTION"
-      COUCH_DB_URL = "http://couchdb:${{budibase-couchdb-service.COUCHDB_PASSWORD}}@budibase-couchdb-service:5984"
+      COUCH_DB_URL = "http://couchdb:${{budibase-app-service.PASSWORD_COUCHDB}}@budibase-couchdb-service:5984"
       ENABLE_ANALYTICS = "true"
-      INTERNAL_API_KEY = "${{budibase-worker-service.INTERNAL_API_KEY}}"
-      JWT_SECRET = "${{budibase-worker-service.JWT_SECRET}}"
       LOG_LEVEL = "info"
       MINIO_ACCESS_KEY = "minio"
-      MINIO_SECRET_KEY = "${{budibase-minio-service.MINIO_ROOT_PASSWORD}}"
       MINIO_URL = "http://budibase-minio-service:9000"
       PORT = "4002"
       REDIS_PASSWORD = "${{budibase-redis-service.REDIS_PASSWORD}}"
@@ -36,29 +32,31 @@
   [services.budibase-couchdb-service]
     image = "budibase/database:2.1.0"
     volumes = ["budibase-couchdb-service-data:/data"]
-    secrets = ["COUCHDB_PASSWORD"]
     [services.budibase-couchdb-service.env]
+      COUCHDB_PASSWORD = "${{budibase-app-service.PASSWORD_COUCHDB}}"
       COUCHDB_USER = "couchdb"
       TARGETBUILD = "docker-compose"
   [services.budibase-minio-service]
     image = "pgsty/silo:RELEASE.2026-10-15T00-00-00Z"
     command = ["server", "/data", "--console-address", ":9001"]
     volumes = ["budibase-minio-service-data:/data"]
-    secrets = ["MINIO_ROOT_PASSWORD"]
     [services.budibase-minio-service.env]
       MINIO_BROWSER = "off"
+      MINIO_ROOT_PASSWORD = "${{budibase-app-service.MINIO_SECRET_KEY}}"
       MINIO_ROOT_USER = "minio"
   [services.budibase-worker-service]
     image = "budibase.docker.scarf.sh/budibase/worker:v4.0.1"
-    secrets = ["API_ENCRYPTION_KEY", "INTERNAL_API_KEY", "JWT_SECRET"]
     [services.budibase-worker-service.env]
+      API_ENCRYPTION_KEY = "${{budibase-app-service.API_ENCRYPTION_KEY}}"
       APPS_URL = "http://budibase-app-service:4002"
       CLUSTER_PORT = "10000"
-      COUCH_DB_PASSWORD = "${{budibase-couchdb-service.COUCHDB_PASSWORD}}"
-      COUCH_DB_URL = "http://couchdb:${{budibase-couchdb-service.COUCHDB_PASSWORD}}@budibase-couchdb-service:5984"
+      COUCH_DB_PASSWORD = "${{budibase-app-service.PASSWORD_COUCHDB}}"
+      COUCH_DB_URL = "http://couchdb:${{budibase-app-service.PASSWORD_COUCHDB}}@budibase-couchdb-service:5984"
       COUCH_DB_USERNAME = "couchdb"
+      INTERNAL_API_KEY = "${{budibase-app-service.INTERNAL_API_KEY}}"
+      JWT_SECRET = "${{budibase-app-service.JWT_SECRET}}"
       MINIO_ACCESS_KEY = "minio"
-      MINIO_SECRET_KEY = "${{budibase-minio-service.MINIO_ROOT_PASSWORD}}"
+      MINIO_SECRET_KEY = "${{budibase-app-service.MINIO_SECRET_KEY}}"
       MINIO_URL = "http://budibase-minio-service:9000"
       PORT = "4003"
       REDIS_PASSWORD = "${{budibase-redis-service.REDIS_PASSWORD}}"

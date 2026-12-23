@@ -113,6 +113,10 @@ func run(from, out, verifiedDir, report, digestFile string) error {
 			skipped = append(skipped, fmt.Sprintf("- %s: it is called %s now", a.name, now))
 			continue
 		}
+		if why := unfit[a.name]; why != "" {
+			skipped = append(skipped, fmt.Sprintf("- %s: %s", a.name, why))
+			continue
+		}
 		got, err := a.src.convert(cmp.Or(known[a.name], a.name), pins.Pin)
 		if err != nil {
 			skipped = append(skipped, fmt.Sprintf("- %s: %v", a.name, err))
@@ -165,6 +169,14 @@ func run(from, out, verifiedDir, report, digestFile string) error {
 
 // renamed are apps the source has under their old name as well.
 var renamed = map[string]string{"hoarder": "karakeep", "stirling": "stirling-pdf"}
+
+// unfit are those that convert, but are no app to pick from a list.
+var unfit = map[string]string{
+	"3dokploy":         "it is for another tool's servers",
+	"java":             "it runs nothing until it has a program of your own",
+	"reef-dev-cluster": "it is a test network for people who work on that project",
+	"reef-keygen":      "it makes keys once, and is no app",
+}
 
 // known is what an app is called, where its folder says it another way.
 var known = map[string]string{"affinepro": "affine"}

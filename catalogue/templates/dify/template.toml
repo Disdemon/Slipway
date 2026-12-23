@@ -8,14 +8,12 @@ notes = "A community template converted from Dokploy's templates; Slipway has no
 
 [generate]
   [generate.dify-api]
+    CODE_EXECUTION_API_KEY = "alnum:32"
+    INNER_API_KEY_FOR_PLUGIN = "base64:42"
+    PLUGIN_DAEMON_KEY = "base64:42"
     SECRET_KEY = "base64:42"
   [generate.dify-db]
     POSTGRES_PASSWORD = "alnum:32"
-  [generate.dify-plugin-daemon]
-    DIFY_INNER_API_KEY = "base64:42"
-    SERVER_KEY = "base64:42"
-  [generate.dify-sandbox]
-    API_KEY = "alnum:32"
 
 [check]
   path = "/"

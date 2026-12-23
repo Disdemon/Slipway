@@ -1,0 +1,31 @@
+# Redlib: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.redlib]
+    image = "quay.io/redlib/redlib:latest@sha256:37f624d87ce6cdd90d945af3688fdf0c195a0251d3b5ba62047792e8be2390df"
+    user = "nobody"
+    no_new_privileges = true
+    drop_capabilities = ["ALL"]
+    domains = ["{{domain}}:8080"]
+    [services.redlib.env]
+      REDLIB_BANNER = "\"\""
+      REDLIB_DEFAULT_AUTOPLAY_VIDEOS = "off"
+      REDLIB_DEFAULT_BLUR_NSFW = "off"
+      REDLIB_DEFAULT_BLUR_SPOILER = "off"
+      REDLIB_DEFAULT_COMMENT_SORT = "confidence"
+      REDLIB_DEFAULT_DISABLE_VISIT_REDDIT_CONFIRMATION = "off"
+      REDLIB_DEFAULT_FIXED_NAVBAR = "on"
+      REDLIB_DEFAULT_FRONT_PAGE = "worldnews"
+      REDLIB_DEFAULT_HIDE_AWARDS = "off"
+      REDLIB_DEFAULT_HIDE_HLS_NOTIFICATION = "off"
+      REDLIB_DEFAULT_HIDE_SCORE = "off"
+      REDLIB_DEFAULT_HIDE_SIDEBAR_AND_SUMMARY = "off"
+      REDLIB_DEFAULT_LAYOUT = "card"
+      REDLIB_DEFAULT_POST_SORT = "hot"
+      REDLIB_DEFAULT_SHOW_NSFW = "off"
+      REDLIB_DEFAULT_SUBSCRIPTIONS = "\"\""
+      REDLIB_DEFAULT_USE_HLS = "off"
+      REDLIB_DEFAULT_WIDE = "off"
+      REDLIB_PUSHSHIFT_FRONTEND = "undelete.pullpush.io"
+      REDLIB_ROBOTS_DISABLE_INDEXING = "off"
+      REDLIB_SFW_ONLY = "off"

@@ -1,0 +1,42 @@
+# Quant-UX: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.quant-ux]
+    image = "klausenschaefersinho/quant-ux@sha256:0ba160dcd24c64152ba97c410e3ed1ba8b6c8ca6110d4c2e73d966b032b812e5"
+    domains = ["{{domain}}:8082"]
+    [services.quant-ux.env]
+      QUX_AUTH = "qux"
+      QUX_KEYCLOAK_CLIENT = ""
+      QUX_KEYCLOAK_REALM = ""
+      QUX_KEYCLOAK_URL = ""
+      QUX_PROXY_URL = "http://quant-ux-backend:8080"
+      QUX_WS_URL = "wss://{{quant_ux_qux_ws_domain}}"
+  [services.quant-ux-mongo]
+    image = "mongo@sha256:798193aa1672bb8afd04afd2d1cca5db88e9f2f4a269215e984fbb9ecebcdee5"
+    volumes = ["quant-ux-mongo-data:/data/db"]
+  [services.quant-ux-qux-be]
+    image = "klausenschaefersinho/quant-ux-backend@sha256:7192a1f176e210ed894d2bcf57a6d96547d2af453ec84cf6db9f28b8e5d9ffe1"
+    volumes = ["quant-ux-qux-be-data:/app-data"]
+    secrets = ["QUX_JWT_PASSWORD", "QUX_MAIL_PASSWORD"]
+    [services.quant-ux-qux-be.env]
+      QUX_AUTH_SERVICE = "qux"
+      QUX_HTTP_HOST = "https://{{domain}}"
+      QUX_HTTP_PORT = "8080"
+      QUX_IMAGE_FOLDER_APPS = "/app-data/qux-image-apps"
+      QUX_IMAGE_FOLDER_USER = "/app-data/qux-images"
+      QUX_KEYCLOAK_REALM = ""
+      QUX_KEYCLOAK_SERVER = ""
+      QUX_MAIL_HOST = "mail.example.com"
+      QUX_MAIL_USER = "{{admin_email}}"
+      QUX_MONGO_CONNECTION_STRING = "mongodb://quant-ux-mongo:27017"
+      QUX_MONGO_DB_NAME = "quantux"
+      QUX_MONGO_TABLE_PREFIX = "quantux"
+      QUX_USER_ALLOWED_DOMAINS = "*"
+      QUX_USER_ALLOW_SIGNUP = "true"
+      TZ = "America/Chicago"
+  [services.quant-ux-qux-ws]
+    image = "klausenschaefersinho/quant-ux-websocket@sha256:cf663d6c001bbaa57cda9db6f9508eb96df33960980e3174c0158cf969c51cbc"
+    domains = ["{{quant_ux_qux_ws_domain}}:8086"]
+    [services.quant-ux-qux-ws.env]
+      QUX_SERVER = "http://quant-ux-backend:8080/"
+      QUX_SERVER_PORT = "8086"

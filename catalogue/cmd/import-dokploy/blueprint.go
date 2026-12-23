@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -83,6 +84,9 @@ func (b *blueprint) load(conf, file []byte) error {
 	}
 	b.Web, b.Files = c.Config.Domains, map[string]string{}
 	for _, m := range c.Config.Mounts {
+		if strings.TrimSpace(m.Content) == "" && (path.Ext(m.Path) == "" || slices.Contains([]string{".gitkeep", "empty.txt"}, path.Base(m.Path))) {
+			continue // a folder, or what keeps one
+		}
 		b.Files[strings.TrimPrefix(path.Clean("/"+strings.TrimPrefix(m.Path, "../files")), "/")] = m.Content
 	}
 	var doc yaml.Node
@@ -219,7 +223,15 @@ func (r *reader) fill(key, text string, strict bool) (string, error) {
 			return convert.InputSentinel("ADMIN_EMAIL")
 		case "username":
 			return "admin"
-		case "jwt", "uuid", "timestamp", "timestamps", "timestampms", "randomPort":
+		case "uuid":
+			return secret("uuid")
+		case "jwt":
+			spec, err := r.signed(arg)
+			if err != nil {
+				return fail("%v", err)
+			}
+			return secret(spec)
+		case "timestamp", "timestamps", "timestampms", "randomPort":
 			return fail("needs a %s, which Slipway does not make", name)
 		}
 		if strict {
@@ -229,6 +241,32 @@ func (r *reader) fill(key, text string, strict bool) (string, error) {
 	})
 	return out, firstErr
 }
+
+var timeRe = regexp.MustCompile(`\$\{timestamps?(ms)?(:[^}]*)?\}`)
+
+// signed says how a token is made from ${jwt:KEY:CLAIMS}, the names of two
+// variables. Slipway sets when it was made and ends itself.
+func (r *reader) signed(arg string) (string, error) {
+	keyName, claimsName, _ := strings.Cut(arg, ":")
+	if r.b.Variables[keyName] == "" || r.b.Variables[claimsName] == "" {
+		return "", errors.New("needs a jwt that does not say what it is signed with")
+	}
+	key, err := r.variable(keyName)
+	if err != nil {
+		return "", err
+	}
+	m := genRe.FindStringSubmatch(key)
+	var claims map[string]any
+	if err := json.Unmarshal([]byte(timeRe.ReplaceAllString(r.b.Variables[claimsName], "0")), &claims); err != nil || m == nil {
+		return "", errors.New("needs a jwt that Slipway cannot make")
+	}
+	delete(claims, "iat")
+	delete(claims, "exp")
+	text, err := json.Marshal(claims)
+	return convert.SignedPrefix + m[1] + " " + string(text), err
+}
+
+var genRe = regexp.MustCompile(`^` + convert.Sentinel(`(GEN_[A-Z0-9_]+?)`) + `$`)
 
 func (r *reader) variable(name string) (string, error) {
 	if v, ok := r.done[name]; ok {
@@ -324,8 +362,15 @@ func (b *blueprint) convert(name string, pin func(string) (string, error)) (conv
 	convert.Fix(name, b.doc)
 	before := convert.Jobs(b.doc)
 	var prepErr error
+	shared, seen := map[string]bool{}, map[string]string{}
 	b.services(func(service string, body *yaml.Node) {
-		if err := prepare(service, body, env, files, pages, pin); err != nil && prepErr == nil {
+		for _, source := range folders(body) {
+			shared[source] = shared[source] || seen[source] != "" && seen[source] != service
+			seen[source] = service
+		}
+	})
+	b.services(func(service string, body *yaml.Node) {
+		if err := prepare(service, body, shared, env, files, pages, pin); err != nil && prepErr == nil {
 			prepErr = fmt.Errorf("%s: %w", service, err)
 		}
 	})
@@ -393,7 +438,7 @@ var dropped = []string{"expose", "networks", "container_name", "labels", "loggin
 	"read_only", "cap_drop"}
 
 // prepare edits a service of the Compose file before it is translated.
-func prepare(service string, body *yaml.Node, env, files map[string]string, pages []convert.Web, pin func(string) (string, error)) error {
+func prepare(service string, body *yaml.Node, shared map[string]bool, env, files map[string]string, pages []convert.Web, pin func(string) (string, error)) error {
 	for _, k := range dropped {
 		convert.DeleteKey(body, k)
 	}
@@ -438,13 +483,20 @@ func prepare(service string, body *yaml.Node, env, files map[string]string, page
 	if n == nil || n.Kind != yaml.SequenceNode {
 		return nil
 	}
+	// A folder that services share is one volume, named after it.
+	volume := func(source, target string) string {
+		if shared[path.Clean(source)] {
+			return compose.ServiceName(strings.Trim(path.Base(source), "."))
+		}
+		return compose.ServiceName(service + "-" + strings.Trim(path.Base(target), "."))
+	}
 	var kept []*yaml.Node
 	for _, v := range n.Content {
 		source, rest, ok := strings.Cut(v.Value, ":")
 		if v.Kind == yaml.ScalarNode && ok && (strings.HasPrefix(source, "/opt/") || strings.HasPrefix(source, "/srv/")) {
 			// The app's own folder on the server: a volume keeps it as well.
 			target, _, _ := strings.Cut(rest, ":")
-			kept = append(kept, scalar(v, compose.ServiceName(service+"-"+strings.Trim(path.Base(target), "."))+":"+target))
+			kept = append(kept, scalar(v, volume(source, target)+":"+target))
 			continue
 		}
 		if v.Kind != yaml.ScalarNode || !ok || !strings.HasPrefix(source, ".") {
@@ -474,15 +526,29 @@ func prepare(service string, body *yaml.Node, env, files map[string]string, page
 			if path.Ext(target) != "" {
 				return fmt.Errorf("mounts %s, a file the template does not have", source)
 			}
-			vol := compose.ServiceName(service + "-" + strings.Trim(path.Base(target), "."))
 			if mode == "ro" {
 				return fmt.Errorf("mounts %s, a folder the template does not have", source)
 			}
-			kept = append(kept, scalar(v, vol+":"+target))
+			kept = append(kept, scalar(v, volume(source, target)+":"+target))
 		}
 	}
 	n.Content = kept
 	return nil
+}
+
+// folders are the paths on its server a service mounts.
+func folders(body *yaml.Node) []string {
+	n := convert.MapValue(body, "volumes")
+	if n == nil || n.Kind != yaml.SequenceNode {
+		return nil
+	}
+	var out []string
+	for _, v := range n.Content {
+		if source, _, ok := strings.Cut(v.Value, ":"); ok && strings.HasPrefix(source, ".") || strings.HasPrefix(source, "/") {
+			out = append(out, path.Clean(source))
+		}
+	}
+	return out
 }
 
 func scalar(like *yaml.Node, value string) *yaml.Node {

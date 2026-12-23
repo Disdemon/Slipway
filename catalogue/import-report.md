@@ -1,24 +1,23 @@
 # Coolify import report
 
-Written by `go run ./catalogue/cmd/import-coolify`. 213 templates converted, 191 left out:
+Written by `go run ./catalogue/cmd/import-coolify`. 216 templates converted, 188 left out:
 
 - airbyte: variable bucket is not set: it was left empty
-- anythingllm: anything-llm: cap_add is not supported
+- anythingllm: anything-llm: cap_add SYS_ADMIN is not supported: it gives the app rights over its server
 - appflowy: variable admin_frontend_backend is not set: it was left empty
 - apprise-api: apprise-api: volume /apprise-api/config:/config is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files
 - appwrite: variable SERVICE_FQDN_APPWRITE is not set: it was left empty
-- argilla: elasticsearch: ulimits is not supported
+- argilla: the template from Dokploy's catalogue is the more complete one
 - authentik: authentik-worker: volume /var/run/docker.sock:/var/run/docker.sock is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files
 - autobase: autobase-api: volume /var/run/docker.sock:/var/run/docker.sock is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files
 - azimutt: marked ignore in Coolify
-- backrest: backrest: security_opt is not supported
 - beszel-agent: has no web address (SERVICE_URL_...): Slipway templates answer at a domain
 - beszel: beszel-agent: network_mode is not supported
 - bitcoin-core: has no web address (SERVICE_URL_...): Slipway templates answer at a domain
 - budge: marked ignore in Coolify
 - calcom: marked ignore in Coolify
 - calibre-web-automated-book-downloader: "calibre-web-automated-book-downloader" is not a stack name
-- changedetection: browser-sockpuppet-chrome: cap_add is not supported
+- changedetection: browser-sockpuppet-chrome: cap_add SYS_ADMIN is not supported: it gives the app rights over its server
 - chaskiq: marked ignore in Coolify
 - chibisafe: caddy: volume ./Caddyfile:/etc/caddy/Caddyfile is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files
 - classicpress-without-database: template classicpress-without-database: slipway.toml: services.classicpress-without-database: volume "classicpress-without-database-data:/var/www/html" must be name:/path, or name:/path:ro; names are lowercase letters, digits and dashes
@@ -50,10 +49,10 @@ Written by `go run ./catalogue/cmd/import-coolify`. 213 templates converted, 191
 - forgejo-with-mariadb: forgejo publishes a port on its server, which could clash with another app's
 - forgejo-with-mysql: forgejo publishes a port on its server, which could clash with another app's
 - forgejo-with-postgresql: forgejo publishes a port on its server, which could clash with another app's
-- forgejo-with-runner-with-mariadb: docker-in-docker: hostname is not supported
-- forgejo-with-runner-with-mysql: docker-in-docker: hostname is not supported
+- forgejo-with-runner-with-mariadb: docker-in-docker: privileged is not supported
+- forgejo-with-runner-with-mysql: docker-in-docker: privileged is not supported
 - forgejo-with-runner-with-postgresql: "forgejo-with-runner-with-postgresql" is not a stack name
-- forgejo-with-runner: docker-in-docker: hostname is not supported
+- forgejo-with-runner: docker-in-docker: privileged is not supported
 - forgejo: forgejo publishes a port on its server, which could clash with another app's
 - formbricks: ${codePoint.toString(16).padStart(8, "0")} is not a variable expression Compose knows
 - foundryvtt: foundryvtt: volume /data/foundryvtt:/data is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files
@@ -71,7 +70,7 @@ Written by `go run ./catalogue/cmd/import-coolify`. 213 templates converted, 191
 - gowa: gowa: environment SERVICE_USER_GOWA has no value: give one, since Slipway's servers are not your shell
 - grafana: Slipway has a verified template of it
 - gramps-web: service grampsweb_celery: volumes: must be a list
-- hatchet: rabbitmq: hostname is not supported
+- hatchet: the template from Dokploy's catalogue is the more complete one
 - hermes-agent-with-webui: hermes-webui: environment SERVICE_USER_HERMESWEBUI has no value: give one, since Slipway's servers are not your shell
 - homarr: homarr: volume /var/run/docker.sock:/var/run/docker.sock is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files
 - home-assistant: homeassistant: privileged is not supported
@@ -83,7 +82,7 @@ Written by `go run ./catalogue/cmd/import-coolify`. 213 templates converted, 191
 - jitsi: jvb publishes a port on its server, which could clash with another app's
 - jupyter-notebook-python: jupyter-notebook-python: volume /jupyter:/home/jovyan/work is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files
 - karakeep: web: uses SERVICE_DISABLE_SIGNUPS, which Slipway does not make
-- kuzzle: elasticsearch: ulimits is not supported
+- kuzzle: kuzzle: cap_add SYS_PTRACE is not supported: it gives the app rights over its server
 - langfuse: variable LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID cannot be an input
 - librechat: librechat: volume ./librechat.yaml:/app/librechat.yaml is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files
 - listmonk: Slipway has a verified template of it
@@ -122,13 +121,12 @@ Written by `go run ./catalogue/cmd/import-coolify`. 213 templates converted, 191
 - nocodb: Slipway has a verified template of it
 - observium: marked ignore in Coolify
 - obsidian-livesync: couchdb: volume ./local.ini:/opt/couchdb/etc/local.ini is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files
-- obsidian: obsidian: security_opt is not supported
+- obsidian: obsidian: security_opt seccomp=unconfined is not supported
 - ollama-with-open-webui: service ollama-api would be named ollama-with-open-webui-ollama-api, which is too long
 - openobserve: openobserve: uses SERVICE_PASSWORDWITHSYMBOLS_OPENOBSERVE, which Slipway does not make
-- openpanel: clickhouse: ulimits is not supported
-- opensearch: opensearch: ulimits is not supported
-- openwa-with-postgresql-and-redis: openwa: security_opt is not supported
-- openwa: openwa: security_opt is not supported
+- openpanel: clickhouse: volume ./clickhouse-config.xml:/etc/clickhouse-server/config.d/op-config.xml is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files
+- openwa-with-postgresql-and-redis: openwa: read_only is not supported
+- openwa: openwa: read_only is not supported
 - opnform: variable api_uri is not set: it was left empty
 - orangehrm: marked ignore in Coolify
 - owncloud: marked ignore in Coolify
@@ -137,7 +135,7 @@ Written by `go run ./catalogue/cmd/import-coolify`. 213 templates converted, 191
 - paymenter: the template from Dokploy's catalogue is the more complete one
 - penpot-with-s3: template penpot-with-s3: slipway.toml: services.penpot-with-s3-penpot-valkey: volume "penpot-with-s3-penpot-valkey-data:/data" must be name:/path, or name:/path:ro; names are lowercase letters, digits and dashes
 - peppermint: marked ignore in Coolify
-- pi-hole: pihole: cap_add is not supported
+- pi-hole: pihole: cap_add NET_ADMIN is not supported: it gives the app rights over its server
 - pingvinshare-with-clamav: marked ignore in Coolify
 - pingvinshare: marked ignore in Coolify
 - plane: nothing in it says where plane-admin is
@@ -149,8 +147,7 @@ Written by `go run ./catalogue/cmd/import-coolify`. 213 templates converted, 191
 - pterodactyl-panel: pterodactyl: volume ./etc/entrypoint.sh:/entrypoint.sh is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files
 - pterodactyl-with-wings: pterodactyl: volume ./etc/entrypoint.sh:/entrypoint.sh is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files
 - pydio-cells: nothing in it says where pydio-cells-mariadb is
-- rabbitmq: rabbitmq: hostname is not supported
-- redlib: redlib: security_opt is not supported
+- rabbitmq: rabbitmq publishes a port on its server, which could clash with another app's
 - rustfs: marked ignore in Coolify
 - rybbit: rybbit_clickhouse: volume ./clickhouse_config/logging_rules.xml:/etc/clickhouse-server/config.d/logging_rules.xml is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files
 - satisfactory: has no web address (SERVICE_URL_...): Slipway templates answer at a domain
@@ -158,13 +155,13 @@ Written by `go run ./catalogue/cmd/import-coolify`. 213 templates converted, 191
 - searxng: searxng: volume ./settings.yml:/etc/searxng/settings.yml is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files
 - seaweedfs: seaweedfs-master: volume ./base-config.json:/base-config.json is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files
 - sftpgo: sftpgo publishes a port on its server, which could clash with another app's
-- signoz: clickhouse: ulimits is not supported
+- signoz: clickhouse: volume ./clickhouse/custom-function.xml:/etc/clickhouse-server/custom-function.xml is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files
 - simstudio: gateway: volume ./Caddyfile:/etc/caddy/Caddyfile is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files
 - snapdrop: marked ignore in Coolify
 - soju: soju: volume ./soju/config:/soju-config is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files
 - soketi-app-manager: marked ignore in Coolify
 - sonarqube: marked ignore in Coolify
-- spacebot: spacebot: security_opt is not supported
+- spacebot: spacebot: security_opt seccomp=unconfined is not supported
 - stalwart: stalwart publishes a port on its server, which could clash with another app's
 - strapi: strapi's command uses a generated value, which Slipway fills into variables only
 - supabase: variable SERVICE_PASSWORD_JWT is not set: it was left empty
@@ -188,7 +185,7 @@ Written by `go run ./catalogue/cmd/import-coolify`. 213 templates converted, 191
 - windmill: nothing in it says where windmill-lsp is
 - windows: marked ignore in Coolify
 - wings: wings: volume /var/run/docker.sock:/var/run/docker.sock is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files
-- wireguard-easy: wg-easy: cap_add is not supported
+- wireguard-easy: wg-easy: cap_add NET_ADMIN is not supported: it gives the app rights over its server
 - wordpress-with-openlitespeed: service wordpress-init would be named wordpress-with-openlitespeed-wordpress-init, which is too long
 - yamtrack-with-postgresql: template yamtrack-with-postgresql: slipway.toml: services.yamtrack-with-postgresql-redis: volume "yamtrack-with-postgresql-redis-data:/data" must be name:/path, or name:/path:ro; names are lowercase letters, digits and dashes
 - zammad: zammad: environment S3_URL has no value: give one, since Slipway's servers are not your shell

@@ -1,0 +1,18 @@
+title = "Dossier"
+description = "Dossier is a personal job search app with a career profile, resume and cover letter drafting, PDF export, and an application tracking board. It supports local and hosted AI providers."
+category = "AI"
+website = "https://github.com/AienTech/dossier"
+tags = ["productivity", "job-search", "ai"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["dossier.DOSSIER_ADMIN_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.dossier]
+    DOSSIER_ADMIN_PASSWORD = "alnum:24"
+    DOSSIER_SECRET = "hex:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

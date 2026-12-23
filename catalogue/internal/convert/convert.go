@@ -45,6 +45,10 @@ const sentinelPrefix, sentinelSuffix = "ZZSLIPWAYZZ", "ZZEND"
 
 var sentinelRe = regexp.MustCompile(sentinelPrefix + `([A-Z0-9_]+?)` + sentinelSuffix)
 
+// SignedPrefix starts what Value says of a token: jwt:KEY {claims}, with the
+// name of the sentinel of the key that signs it.
+const SignedPrefix = "jwt:"
+
 // Sentinel is the one of a name in capitals, digits and _.
 func Sentinel(name string) string { return sentinelPrefix + name + sentinelSuffix }
 
@@ -172,6 +176,7 @@ var folderRe = regexp.MustCompile(`^\./([a-z0-9][a-z0-9_/-]*)(:/[^:]*)$`)
 func Benign(w string) bool {
 	for _, ok := range []string{
 		"healthcheck is not supported",
+		"dns is not used",
 		"runs as ", // a Compose name Slipway spells otherwise; renamed below anyway
 		"database Slipway runs and backs up",
 		"runs as written, without backups",
@@ -196,6 +201,13 @@ type service struct {
 	Entrypoint []string          `toml:"entrypoint,omitempty"`
 	Command    []string          `toml:"command,omitempty"`
 	User       string            `toml:"user,omitempty"`
+	WorkDir    string            `toml:"work_dir,omitempty"`
+	Hostname   string            `toml:"hostname,omitempty"`
+	Hosts      map[string]string `toml:"hosts,omitempty"`
+	Limits     map[string]string `toml:"limits,omitempty"`
+	NoNew      bool              `toml:"no_new_privileges,omitempty"`
+	Drop       []string          `toml:"drop_capabilities,omitempty"`
+	Keep       []string          `toml:"keep_capabilities,omitempty"`
 	Domains    []string          `toml:"domains,omitempty"`
 	Rules      map[string]*rules `toml:"domain_rules,omitempty"`
 	Volumes    []string          `toml:"volumes,omitempty"`
@@ -476,9 +488,10 @@ func build(app App, usedFirst, plainHosts bool) (Converted, error) {
 		return strings.Compare(a.Name, b.Name)
 	})
 	if usedFirst {
-		order = leavesFirst(order)
+		order = leavesFirst(order, plainHosts)
 	}
 	secretsOf := map[string][]string{}
+	var signed [][2]string // the tokens among the secrets
 	resolve := func(p compose.Plan, key, v string) (string, error) {
 		var err error
 		out := sentinelRe.ReplaceAllStringFunc(v, func(s string) string {
@@ -525,6 +538,9 @@ func build(app App, usedFirst, plainHosts bool) (Converted, error) {
 				m.Generate[owner] = map[string]string{}
 			}
 			m.Generate[owner][secret] = spec
+			if strings.HasPrefix(spec, SignedPrefix) {
+				signed = append(signed, [2]string{owner, secret})
+			}
 			secretsOf[owner] = append(secretsOf[owner], secret)
 			values[name] = "${{" + owner + "." + secret + "}}"
 			if secret == key {
@@ -579,6 +595,18 @@ func build(app App, usedFirst, plainHosts bool) (Converted, error) {
 			return Converted{}, fmt.Errorf("%s's image is chosen by a variable", p.From)
 		}
 		s.User = p.Spec.User
+		if c := p.Spec.Container; c != nil {
+			if text := strings.Join(c.Lines(), " "); sentinelRe.MatchString(text) {
+				return Converted{}, fmt.Errorf("%s's container settings use a variable", p.From)
+			}
+			s.WorkDir, s.Hostname, s.Hosts, s.NoNew, s.Drop, s.Keep = c.WorkDir, c.Hostname, c.Hosts, c.NoNewPrivileges, c.DropCapabilities, c.KeepCapabilities
+			for name, l := range c.Limits {
+				if s.Limits == nil {
+					s.Limits = map[string]string{}
+				}
+				s.Limits[name] = l.String()
+			}
+		}
 		for _, line := range []struct {
 			args []string
 			to   *[]string
@@ -666,6 +694,17 @@ func build(app App, usedFirst, plainHosts bool) (Converted, error) {
 	slices.Sort(m.Show)
 	if len(f.Databases) == 0 {
 		f.Databases = nil
+	}
+
+	// A token is signed with a key that some service keeps.
+	for _, at := range signed {
+		spec := m.Generate[at[0]][at[1]]
+		key, claims, _ := strings.Cut(strings.TrimPrefix(spec, SignedPrefix), " ")
+		by := strings.TrimSuffix(strings.TrimPrefix(values[key], "${{"), "}}")
+		if owner, name, ok := strings.Cut(by, "."); !ok || m.Generate[owner][name] == "" {
+			return Converted{}, fmt.Errorf("%s's %s is signed with a key that no service has", at[0], at[1])
+		}
+		m.Generate[at[0]][at[1]] = SignedPrefix + by + " " + claims
 	}
 
 	m.Title = cmp.Or(app.Title, Title(tpl))
@@ -838,8 +877,9 @@ func btoi(b bool) int {
 	return 0
 }
 
-// leavesFirst puts what others need the address of before them.
-func leavesFirst(plans []compose.Plan) []compose.Plan {
+// leavesFirst puts what others wait for, or need the address of, before
+// them. Plain addresses need nothing first.
+func leavesFirst(plans []compose.Plan, plainHosts bool) []compose.Plan {
 	var out []compose.Plan
 	seen := map[string]bool{}
 	var visit func(p compose.Plan)
@@ -851,6 +891,9 @@ func leavesFirst(plans []compose.Plan) []compose.Plan {
 		for _, q := range plans {
 			if slices.Contains(p.Spec.WaitFor, compose.ServiceName(q.From)) {
 				visit(q)
+			}
+			if plainHosts {
+				continue
 			}
 			for k, v := range p.Spec.Env {
 				if q.From != p.From && rewriteHosts(k, v, map[string]string{q.From: "another-name"}, false) != v {
@@ -890,6 +933,9 @@ func rewriteHosts(key, v string, names map[string]string, plain bool) string {
 		}
 		// In an address only: //name, @name, or name:port.
 		q := regexp.QuoteMeta(old)
+		// In a configuration file, a line of its own: address: name.
+		line := regexp.MustCompile(`(?m)(\b(?:address|host|hostname): *["']?)` + q + `(["']?\s*$)`)
+		v = line.ReplaceAllString(v, "${1}"+strings.ReplaceAll(ref, "$", "$$")+"${2}")
 		re := regexp.MustCompile(`(//|@)` + q + `(:[0-9]|/|$|[,;\s"')?])|(^|[=,;\s"'(])` + q + `(:[0-9])`)
 		v = re.ReplaceAllString(v, "${1}${3}"+strings.ReplaceAll(ref, "$", "$$")+"${2}${4}")
 	}

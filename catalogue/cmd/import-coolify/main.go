@@ -444,7 +444,7 @@ func sentinels(text []byte, defaults map[string]string) ([]byte, []convert.Input
 // better are apps whose template in Dokploy's catalogue is kept: these ask
 // for a second domain, or leave out how the app reaches its cache. Checked
 // 2026-12-23.
-var better = []string{"mindsdb", "paymenter"}
+var better = []string{"argilla", "hatchet", "mindsdb", "paymenter"}
 
 // itself reports whether the value of a domain's variable is only that domain
 // again, as SERVICE_URL_APP_3000: ${SERVICE_URL_APP_3000}.

@@ -16,7 +16,7 @@
   [services.lavalink-fix-perms]
     image = "busybox:1.36"
     command = ["sh", "-c", "mkdir -p /opt/Lavalink/plugins &&\n\n       chmod -R 0777 /opt/Lavalink/plugins || true &&\n       chown -R 1000:1000 /opt/Lavalink/plugins || true &&\n       echo perms-fixed && sleep 1"]
-    volumes = ["lavalink-fix-perms-plugins:/opt/Lavalink/plugins"]
+    volumes = ["lavalink-plugins:/opt/Lavalink/plugins"]
     [services.lavalink-fix-perms.files]
       "/opt/Lavalink/application.yml" = "FILE_OPT_LAVALINK_APPLICATION_YML"
     [services.lavalink-fix-perms.env]

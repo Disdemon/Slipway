@@ -1,0 +1,27 @@
+# bolt.diy: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.bolt-diy]
+    image = "ghcr.io/stackblitz-labs/bolt.diy:latest@sha256:6a4b8048b0f3a9ff8e4fc1875d4d8745b7ec2c565bbd8d94435772adeb2d6091"
+    command = ["pnpm", "run", "dockerstart"]
+    domains = ["{{domain}}:5173"]
+    [services.bolt-diy.hosts]
+      "host.docker.internal" = "host-gateway"
+    [services.bolt-diy.env]
+      ANTHROPIC_API_KEY = ""
+      AWS_BEDROCK_CONFIG = ""
+      COMPOSE_PROFILES = "production"
+      DEFAULT_NUM_CTX = "32768"
+      GOOGLE_GENERATIVE_AI_API_KEY = ""
+      GROQ_API_KEY = ""
+      HuggingFace_API_KEY = ""
+      NODE_ENV = "production"
+      OLLAMA_API_BASE_URL = "http://127.0.0.1:11434"
+      OPENAI_API_KEY = ""
+      OPEN_ROUTER_API_KEY = ""
+      PORT = "5173"
+      RUNNING_IN_DOCKER = "true"
+      TOGETHER_API_BASE_URL = ""
+      TOGETHER_API_KEY = ""
+      VITE_LOG_LEVEL = "info"
+      XAI_API_KEY = ""

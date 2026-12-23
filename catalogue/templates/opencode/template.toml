@@ -1,0 +1,17 @@
+title = "Opencode"
+description = "OpenCode is an open source AI coding agent. This template runs its password-protected web UI; optionally set a repository URL to clone on start-up, then chat with, edit and run your code from the browser."
+category = "AI"
+website = "https://opencode.ai"
+tags = ["ai", "coding", "agent", "development", "self-hosted"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["opencode.OPENCODE_SERVER_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.opencode]
+    OPENCODE_SERVER_PASSWORD = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

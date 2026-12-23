@@ -198,6 +198,7 @@
  "prom/prometheus:latest": "sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c",
  "pubuzhixing/drawnix:latest": "sha256:1faa5576e4bb70fc6d78a0f0d9b406dd4db9f966a96c53d62ed05b7b02f31c43",
  "quay.io/docling-project/docling-serve:latest": "sha256:cbfd7322d71e73d3e06aafdd6dee8716d83479741d0681550e2bf10ac0d62c35",
+ "quay.io/redlib/redlib:latest": "sha256:37f624d87ce6cdd90d945af3688fdf0c195a0251d3b5ba62047792e8be2390df",
  "redis": "sha256:1a83f8503a70bf0197c8a1dbf96a12ade5954714e9170955cc6e9159431b7a71",
  "redis:latest": "sha256:1a83f8503a70bf0197c8a1dbf96a12ade5954714e9170955cc6e9159431b7a71",
  "rssbridge/rss-bridge:latest": "sha256:fff02bb98f5a29055d02c6e0fc50e082a6a1eade6d30d56d29921109a88da212",
