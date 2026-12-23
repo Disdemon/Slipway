@@ -1,9 +1,11 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { api, PRODUCTION, type Backup, type BackupSchedule, type DrillSchedule, type Engine, type Service, type VolumeBackup } from '../api'
+import { references } from '../cluster'
+import { ServiceTile } from '../logos'
 import { useResource } from '../live'
 import { useCan } from '../me'
 import { Link, navigate, servicePath } from '../router'
-import { Button, Card, Code, Confirm, CopyButton, ErrorNote, Field, Icon, Input, Modal, Pill, Status, Time, duration, type Tone, Loading } from '../ui'
+import { Button, Card, Code, Confirm, CopyButton, ErrorNote, Field, Icon, Input, Modal, Pill, Status, Time, duration, toast, type Tone, Loading } from '../ui'
 
 // Databases Slipway runs: see docs/adr/0012-databases.md.
 
@@ -111,6 +113,18 @@ export function CreateDatabase({ project, env, taken, onClose, onCreated }: {
   )
 }
 
+// AppLink opens an app's variables, where it is connected to a database.
+function AppLink({ a, add, onConnect }: { a: Service; add?: boolean; onConnect?: () => void }) {
+  const cls = 'flex items-center gap-2 rounded-lg border border-line-strong bg-raised py-1 pl-1.5 pr-2.5 text-xs font-medium text-zinc-100 hover:bg-hover'
+  if (onConnect) return <button type="button" onClick={onConnect} className={cls}><Icon name="plus" className="mx-0.5 size-3.5 text-zinc-500" />{a.name}</button>
+  return (
+    <Link to={servicePath(a.project, a.environment, a.name, 'variables')} title={`Open the variables of ${a.name}`} className={cls}>
+      {!add && <ServiceTile service={a} size="sm" className="scale-75" />}<span className={add ? 'pl-1' : ''}>{a.name}</span>
+      {add && <Icon name="chevron" className="size-3 -rotate-90 text-zinc-500" />}
+    </Link>
+  )
+}
+
 const statusTone: Record<Backup['status'], Tone> = { queued: 'busy', running: 'busy', succeeded: 'ok', failed: 'bad' }
 
 export function formatSize(n?: number) {
@@ -139,9 +153,12 @@ function Section({ title, hint, actions, children }: { title: string; hint?: Rea
 }
 
 // DatabaseTab is a database's connection details and backups.
-export function DatabaseTab({ s, onChanged }: { s: Service; onChanged: () => void }) {
+export function DatabaseTab({ s, siblings, onChanged }: { s: Service; siblings: Service[]; onChanged: () => void }) {
   const d = s.database!
   const { project, environment: env, name } = s
+  const apps = siblings.filter((a) => !a.database)
+  const users = apps.filter((a) => references(a).includes(name))
+  const others = apps.filter((a) => !users.includes(a))
   const backups = useResource(() => api.backups(project, env, name), [project, env, name])
   const storage = useResource(api.backupStorage, [])
   const [restore, setRestore] = useState<Backup | null>(null)
@@ -150,6 +167,10 @@ export function DatabaseTab({ s, onChanged }: { s: Service; onChanged: () => voi
   const [schedule, setSchedule] = useState<BackupSchedule>(d.backup ?? '')
   const [keep, setKeep] = useState(String(d.keep || 7))
   const ref = `\${{${name}.${urlVar(d.engine)}}}`
+  const deploy = useCan('developer')
+  const [connect, setConnect] = useState<Service | null>(null)
+  // An app that has the variable already chooses another name on its own page.
+  const taken = (a: Service) => urlVar(d.engine) in (a.spec.env ?? {}) || (a.secret_keys ?? []).includes(urlVar(d.engine))
   const all = backups.data ?? []
   const list = all.filter((b) => b.kind === 'backup' || b.kind === 'restore')
   const active = list.find((b) => b.status === 'queued' || b.status === 'running')
@@ -182,14 +203,29 @@ export function DatabaseTab({ s, onChanged }: { s: Service; onChanged: () => voi
     <div className="space-y-6 p-6">
       <Section title="Connect" hint={`${d.engine} ${d.version ?? ''}`}>
         <div className="space-y-3 rounded-xl border border-line p-4">
+          {users.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <span className="text-zinc-400">Used by</span>
+              {users.map((a) => <AppLink key={a.id} a={a} />)}
+            </div>
+          )}
+          {others.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <span className="text-zinc-400">{users.length ? 'Connect another' : 'Connect a service'}</span>
+              {others.map((a) => <AppLink key={a.id} a={a} onConnect={deploy && !taken(a) ? () => setConnect(a) : undefined} add />)}
+            </div>
+          )}
           <p className="text-sm text-zinc-400">
-            Set a variable of another service in {env} to this reference. Slipway fills in the address and generated password, and
-            redeploys that service if they change.
+            {users.length === 0 ? `Services you add to ${env} connect on their Variables tab. ` : ''}
+            Slipway fills in the address and password, and redeploys the service if they change.
           </p>
-          <div className="flex items-center justify-between gap-2 rounded-lg bg-raised px-3 py-2 font-mono text-sm">
-            <span className="truncate">{urlVar(d.engine)}={ref}</span>
-            <CopyButton text={ref} />
-          </div>
+          <details className="text-xs text-zinc-500">
+            <summary className="w-fit cursor-pointer hover:text-zinc-200">Set the variable by hand</summary>
+            <div className="mt-2 flex items-center justify-between gap-2 rounded-lg bg-raised px-3 py-2 font-mono text-sm text-zinc-200">
+              <span className="truncate">{urlVar(d.engine)}={ref}</span>
+              <CopyButton text={ref} />
+            </div>
+          </details>
           <p className="text-xs text-zinc-500">
             {s.public ? 'Services in ' + env + ' connect privately, without TLS.' : `Only services in ${env} can reach it.`} Its passwords
             are secrets on the Variables tab; changing one there does not change the password inside the database.
@@ -208,16 +244,17 @@ export function DatabaseTab({ s, onChanged }: { s: Service; onChanged: () => voi
       }>
         {storage.data && !configured && (
           <div className="mb-3 rounded-xl border border-amber-500/25 bg-amber-400/5 px-4 py-3 text-sm text-amber-200">
-            Backups need an S3-compatible bucket. <Link to="/settings#backups" className="underline">Set one in Settings</Link>.
+            {d.backup ? 'This database is not backed up: its backups have nowhere to go.' : 'Backups need an S3-compatible bucket.'}{' '}
+            <Link to="/settings#backups" className="underline">Set a bucket in Settings</Link>{d.backup && <>, and it is backed up {schedules.find((x) => x.id === d.backup)?.label.toLowerCase()}</>}.
           </div>
         )}
         {error && <div className="mb-3"><ErrorNote>{error}</ErrorNote></div>}
-        <div className="mb-3 flex flex-wrap items-end gap-3 rounded-xl border border-line px-4 py-3">
+        {(configured || !storage.data) && <div className="mb-3 flex flex-wrap items-end gap-3 rounded-xl border border-line px-4 py-3">
           <div className="w-44"><Field label="Schedule"><Select value={schedule} onChange={setSchedule} options={schedules} /></Field></div>
           {schedule && <div className="w-24"><Field label="Keep"><Input mono value={keep} onChange={(e) => setKeep(e.target.value.replace(/\D/g, ''))} inputMode="numeric" /></Field></div>}
           <Button size="sm" variant="accent" disabled={!changed} busy={busy && changed} onClick={saveSchedule}>Save</Button>
           {d.backup && <span className="pb-2 text-xs text-zinc-500">Older scheduled backups are removed from the bucket.</span>}
-        </div>
+        </div>}
         <BackupRows list={list} active={!!active} onDownload={download} onRestore={setRestore} />
       </Section>
 
@@ -225,6 +262,16 @@ export function DatabaseTab({ s, onChanged }: { s: Service; onChanged: () => voi
 
       {d.engine === 'postgres' && !s.preview && <PITRSection s={s} configured={!!configured} onChanged={onChanged} />}
 
+      {connect && (
+        <Confirm title={`Connect ${connect.name} to ${name}?`} confirm="Connect"
+          body={<>Slipway adds <Code>{urlVar(d.engine)}</Code> to {connect.name}, with the address and password of {name}, and deploys it.</>}
+          onConfirm={async () => {
+            await api.setEnv(project, env, connect.name, { env: { ...connect.spec.env, [urlVar(d.engine)]: ref } })
+            toast(`${connect.name} is connected to ${name}`)
+            onChanged()
+          }}
+          onClose={() => setConnect(null)} />
+      )}
       {restore && (
         <Confirm title={`Restore backup #${restore.number}?`} danger confirm={`Replace ${name}'s data`}
           body={<>The data in <Code>{name}</Code> is replaced with backup #{restore.number}, made <Time iso={restore.created_at} />.

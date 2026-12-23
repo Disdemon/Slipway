@@ -17,6 +17,7 @@ import (
 
 	"github.com/Disdemon/Slipway/internal/cloud"
 	"github.com/Disdemon/Slipway/internal/controlplane"
+	"github.com/Disdemon/Slipway/internal/dbdata"
 	"github.com/Disdemon/Slipway/internal/eject"
 	"github.com/Disdemon/Slipway/internal/state"
 	"github.com/Disdemon/Slipway/internal/upgrade"
@@ -88,10 +89,17 @@ type ControlPlane interface {
 	DeleteLogDrain(ctx context.Context, id string) error
 	TestLogDrain(ctx context.Context, id string) ([]controlplane.DrainTest, error)
 	OpenShell(ctx context.Context, project, env, name string, o controlplane.ShellOptions) (controlplane.ShellSession, error)
+	DataTables(ctx context.Context, project, env, name string) ([]dbdata.Table, error)
+	DataRows(ctx context.Context, project, env, name string, r dbdata.PageRequest) (dbdata.Page, error)
+	DataQuery(ctx context.Context, project, env, name, sql string, write bool) ([]dbdata.Result, error)
+	ChangeData(ctx context.Context, project, env, name string, c dbdata.Change) error
 	Diagnose(ctx context.Context, project, env, name string, req controlplane.DiagnoseRequest) (state.Diagnosis, error)
 	ListDiagnoses(ctx context.Context, project, env, name string) ([]state.Diagnosis, error)
 	GetDiagnosis(ctx context.Context, project, env, name string, number int) (state.Diagnosis, error)
 	ServiceMetrics(ctx context.Context, project, env, name, rng string) (controlplane.Metrics, error)
+	EnvironmentMetrics(ctx context.Context, project, env, rng string) (controlplane.EnvMetrics, error)
+	EnvironmentLogs(ctx context.Context, project, env string, q controlplane.EnvLogQuery) (controlplane.EnvLogs, error)
+	SearchEnvironmentLogs(ctx context.Context, project, env string, services []string, q controlplane.LogSearchQuery) (controlplane.LogSearch, error)
 	ServiceUsage(ctx context.Context, project, env, name string) (controlplane.ServiceUsage, error)
 	NodeMetrics(ctx context.Context, nodeID, rng string) (controlplane.Metrics, error)
 	ListAlerts(ctx context.Context, firingOnly bool) ([]state.Alert, error)
@@ -391,6 +399,10 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("DELETE /api/v1/log-drains/{id}", admin(s.deleteLogDrain))
 	mux.HandleFunc("POST /api/v1/log-drains/{id}/test", admin(s.testLogDrain))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/shell", deploy(s.shell))
+	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/data/tables", deploy(s.dataTables))
+	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/data/rows", deploy(s.dataRows))
+	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/data/query", deploy(s.dataQuery))
+	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/data/change", deploy(s.changeData))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/crons", view(s.listCronJobs))
 	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/crons", deploy(s.createCronJob))
 	mux.HandleFunc("PATCH /api/v1/projects/{project}/services/{name}/crons/{job}", deploy(s.updateCronJob))
@@ -420,6 +432,9 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("GET /api/v1/nodes/{id}/metrics", view(s.nodeMetrics))
 	mux.HandleFunc("GET /api/v1/nodes/{id}/timeline", view(s.nodeTimeline))
 	mux.HandleFunc("GET /api/v1/projects/{project}/timeline", view(s.timeline))
+	mux.HandleFunc("GET /api/v1/projects/{project}/logs", view(s.environmentLogs))
+	mux.HandleFunc("GET /api/v1/projects/{project}/logs/search", view(s.searchEnvironmentLogs))
+	mux.HandleFunc("GET /api/v1/projects/{project}/metrics", view(s.environmentMetrics))
 	mux.HandleFunc("GET /api/v1/alerts", view(s.listAlerts))
 	mux.HandleFunc("GET /api/v1/alert-rules", view(s.listAlertRules))
 	mux.HandleFunc("PUT /api/v1/alert-rules/{rule}", admin(s.setAlertRule))

@@ -1,6 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { api, can, PRODUCTION, type Node, type Project, type Service } from '../api'
-import { healthOf, plural, useCluster } from '../cluster'
+import { healthOf, inTrouble, plural, useCluster } from '../cluster'
 import { ServiceTile } from '../logos'
 import { Link, navigate, projectPath } from '../router'
 import { Button, ErrorNote, Field, Icon, Input, Modal, Page, Pill, Skeleton, Status, StatusDot, Time } from '../ui'
@@ -25,8 +25,9 @@ export function Projects() {
   }
   const { services, nodes, projects } = data
   const health = services.map((s) => healthOf(s, nodes))
-  const failing = health.filter((h) => h.tone === 'bad').length
-  const busy = health.filter((h) => h.tone === 'busy').length
+  const all = services.map((s, i) => ({ s, h: health[i] }))
+  const failing = all.filter((x) => x.h.tone === 'bad')
+  const busy = all.filter((x) => x.h.tone === 'busy')
   const running = health.filter((h) => h.tone === 'ok').length
 
   return (
@@ -34,8 +35,8 @@ export function Projects() {
       about={
         <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
           {services.length === 0 ? 'Nothing deployed yet' : <Status tone={running ? 'ok' : 'idle'}>{running} running</Status>}
-          {busy > 0 && <Status tone="busy">{busy} deploying</Status>}
-          {failing > 0 && <Status tone="bad">{failing} failing</Status>}
+          {busy.length > 0 && <Status tone="busy">{inTrouble(busy, 'deploying')}</Status>}
+          {failing.length > 0 && <Status tone="bad">{inTrouble(failing, 'failing')}</Status>}
           <Link to="/servers" className="hover:text-zinc-100">{nodes.filter((n) => n.connected).length} of {plural(nodes.length, 'server')} connected</Link>
         </span>
       }
@@ -91,20 +92,19 @@ function ProjectCard({ project: p, services, nodes }: { project: Project; servic
   const prod = services.filter((s) => s.environment === PRODUCTION)
   const envs = (p.environments ?? []).filter((e) => !e.preview)
   const previews = (p.environments ?? []).filter((e) => e.preview).length
-  const health = services.map((x) => healthOf(x, nodes))
-  const bad = services.filter((_, i) => health[i].tone === 'bad')
-  const failing = bad.length
-  const busy = health.filter((x) => x.tone === 'busy').length
-  const warn = health.filter((x) => x.tone === 'warn').length
+  const all = services.map((s) => ({ s, h: healthOf(s, nodes) }))
+  const failing = all.filter((x) => x.h.tone === 'bad')
+  const busy = all.filter((x) => x.h.tone === 'busy')
+  const warn = all.filter((x) => x.h.tone === 'warn')
   const updated = services.map((x) => x.updated_at).sort().at(-1)
   return (
     <Link to={projectPath(p.name)} className="group flex flex-col rounded-2xl border border-line bg-panel p-5 transition-colors hover:border-line-strong hover:bg-raised/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
       <span className="flex items-center justify-between gap-3">
         <span className="truncate text-base font-semibold tracking-tight">{p.name}</span>
-        <span className="shrink-0 text-xs">
-          {failing ? <Status tone="bad">{failing === 1 ? bad[0].name : failing} failing</Status>
-            : warn ? <Status tone="warn">{warn} to look at</Status>
-              : busy ? <Status tone="busy">{busy} deploying</Status>
+        <span className="flex min-w-0 max-w-[65%] text-xs">
+          {failing.length ? <Status tone="bad">{inTrouble(failing, 'failing')}</Status>
+            : warn.length ? <Status tone="warn">{inTrouble(warn, 'to look at')}</Status>
+              : busy.length ? <Status tone="busy">{inTrouble(busy, 'deploying')}</Status>
                 : services.length ? <Status tone="ok">Running</Status> : null}
         </span>
       </span>

@@ -17,6 +17,13 @@ workflow fails for a tag without one.
 - Fixed: a project's settings page was blank in the newest browsers.
 - Logs are live as soon as you open them, with times in your own timezone,
   errors and warnings marked, and search as you type.
+- Look into a database from the dashboard: a **Data** tab with its tables, rows
+  you can filter, sort, add, change and delete, and a place to write SQL, which
+  only reads until you allow changes. MongoDB and Redis can be browsed.
+- **Logs** and **Metrics** of a whole project: every service's lines in one
+  list, live or searched, and what each service uses, side by side.
+- The map shows what each service uses right now, and a right click on one opens
+  its logs, data or shell, or redeploys it. Press `?` for keyboard shortcuts.
 - **Connect** on an app's Variables tab adds the variable it needs to reach a
   database or another app. Typing `${` in a value lists everything else you
   can refer to.

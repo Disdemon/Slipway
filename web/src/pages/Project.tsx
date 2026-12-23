@@ -12,6 +12,7 @@ import { cleanHost, domainHint, FreeAddress } from './AddDomain'
 import { cleanFolder, folderName } from './ServiceEditors'
 import { RepoPicker } from './GitHub'
 import { ServicePanel } from './ServicePanel'
+import { ProjectLogs, ProjectMetrics } from './Observe'
 import { AuditLog } from './Audit'
 import { Timeline } from './Timeline'
 import { CreateStack, ExportEnvironment } from './Stacks'
@@ -51,9 +52,9 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
         <span className="truncate text-sm font-semibold">{project.name}</span>
         <span className="text-zinc-500">/</span>
         <EnvSwitcher project={project} current={env} services={data.services} nodes={data.nodes} onNew={() => setNewEnv(true)} />
-        <Tabs className="order-last -mx-3 h-10 w-full sm:order-none sm:mx-0 sm:ml-4 sm:h-full sm:w-auto" value={route.tab}
+        <Tabs className={`${route.service ? 'max-sm:hidden' : ''} order-last -mx-3 h-10 w-full max-sm:justify-between max-sm:[&>button]:px-2.5 sm:order-none sm:mx-0 sm:ml-4 sm:h-full sm:w-auto`} value={route.tab}
           onChange={(t) => navigate(projectPath(name, env, t === 'canvas' ? '' : '/' + t))}
-          tabs={[{ id: 'canvas', label: 'Architecture' }, { id: 'activity', label: 'Activity' }, { id: 'settings', label: 'Settings' }]} />
+          tabs={[{ id: 'canvas', label: 'Architecture' }, { id: 'logs', label: 'Logs' }, { id: 'metrics', label: 'Metrics' }, { id: 'activity', label: 'Activity' }, { id: 'settings', label: 'Settings' }]} />
         <div className="ml-auto flex h-12 items-center gap-2 sm:h-auto">
           {deploy && environment && (
             <Menu align="right" className="w-80" button={() => <Button variant="accent"><Icon name="plus" /> Create</Button>}>
@@ -80,6 +81,10 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
         <div className="p-10 text-zinc-400">
           {project.name} has no environment {env}. <Link to={projectPath(name)} className="text-zinc-100 underline">Go to production</Link>.
         </div>
+      ) : route.tab === 'logs' ? (
+        <div className="min-h-0 flex-1"><ProjectLogs key={env} project={name} env={env} services={services} /></div>
+      ) : route.tab === 'metrics' ? (
+        <div className="min-h-0 flex-1 overflow-y-auto"><ProjectMetrics key={env} project={name} env={env} services={services} /></div>
       ) : route.tab === 'activity' ? (
         <div className="min-h-0 flex-1 overflow-y-auto">
           <div className="mx-auto max-w-5xl space-y-6 px-4 py-8 sm:px-8">

@@ -54,4 +54,12 @@ export function privateHost(s: Service): string {
     : `${s.name}.${s.project}.internal`
 }
 
+// inTrouble says what is up with some services: which one and how, when it is
+// one ("worker keeps crashing"), and else how many ("3 failing").
+export function inTrouble(list: { s: Service; h: Health }[], many: string): string {
+  if (list.length !== 1) return `${list.length} ${many}`
+  const what = list[0].h.short ?? list[0].h.label
+  return `${list[0].s.name} ${what[0].toLowerCase()}${what.slice(1)}`
+}
+
 export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`

@@ -420,6 +420,8 @@ type LogLine struct {
 	Workload  string    `json:"workload"`
 	Container string    `json:"container,omitempty"`
 	Line      string    `json:"line"`
+	// Service is set when the search was of a whole environment.
+	Service string `json:"service,omitempty"`
 }
 
 // LogSearch is what a search of a service's stored logs found.

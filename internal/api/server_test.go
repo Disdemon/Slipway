@@ -15,6 +15,7 @@ import (
 
 	"github.com/Disdemon/Slipway/internal/controlplane"
 	"github.com/Disdemon/Slipway/internal/cpbackup"
+	"github.com/Disdemon/Slipway/internal/dbdata"
 	"github.com/Disdemon/Slipway/internal/state"
 	"github.com/Disdemon/Slipway/internal/upgrade"
 	"github.com/Disdemon/Slipway/internal/uptime"
@@ -23,6 +24,13 @@ import (
 )
 
 type fakeControlPlane struct {
+	envLogs     controlplane.EnvLogQuery
+	logServices []string
+	dataPage    dbdata.PageRequest
+	dataSQL     string
+	dataWrite   bool
+	dataChange  dbdata.Change
+
 	deletedServices int
 	prov            provisioningFake
 	planFilter      state.PlanFilter
@@ -462,6 +470,25 @@ func (f *fakeControlPlane) OpenShell(_ context.Context, project, env, name strin
 		return nil, fmt.Errorf("%w: the service has no running container on this server", controlplane.ErrConflict)
 	}
 	return f.shell(o)
+}
+
+func (f *fakeControlPlane) DataTables(context.Context, string, string, string) ([]dbdata.Table, error) {
+	return []dbdata.Table{{Schema: "public", Name: "pets", Kind: "table"}}, nil
+}
+
+func (f *fakeControlPlane) DataRows(_ context.Context, _, _, _ string, r dbdata.PageRequest) (dbdata.Page, error) {
+	f.dataPage = r
+	return dbdata.Page{Columns: []dbdata.Column{{Name: "id"}}, Rows: [][]*string{{nil}}}, nil
+}
+
+func (f *fakeControlPlane) DataQuery(_ context.Context, _, _, _, sql string, write bool) ([]dbdata.Result, error) {
+	f.dataSQL, f.dataWrite = sql, write
+	return []dbdata.Result{{Statement: sql}}, nil
+}
+
+func (f *fakeControlPlane) ChangeData(_ context.Context, _, _, _ string, c dbdata.Change) error {
+	f.dataChange = c
+	return nil
 }
 
 func (f *fakeControlPlane) Audit(_ context.Context, af state.AuditFilter) ([]state.AuditEntry, error) {

@@ -1056,6 +1056,44 @@ export type CronInput = {
   enabled?: boolean
 }
 
+// The logs and metrics of a whole environment (ADR-062).
+export type EnvLogLine = { service: string; time?: string; line: string }
+export type EnvLogs = { lines: EnvLogLine[]; after: Record<string, string>; unavailable?: { service: string; error: string }[] }
+export type ServiceSeries = { service: string; at: number[]; cpu: number[]; memory: number[]; net_rx: number[]; net_tx: number[] }
+export type EnvMetrics = { range: MetricsRange; step_seconds: number; services: ServiceSeries[] }
+
+function logSearchParams(q: LogSearchQuery): URLSearchParams {
+  const p = new URLSearchParams({ source: q.source, limit: String(q.limit ?? 200) })
+  if (q.since) p.set('since', q.since)
+  if (q.until) p.set('until', q.until)
+  if (q.q) p.set('q', q.q)
+  for (const f of q.fields ?? []) p.append('field', f)
+  return p
+}
+
+// What is in a database (ADR-061). A null cell is NULL.
+export type DataTable = { schema?: string; name: string; kind: 'table' | 'view' | 'collection' | 'keys'; rows?: number; bytes?: number }
+export type DataColumn = { name: string; type?: string; nullable?: boolean; key?: boolean; default?: boolean; read_only?: boolean }
+export type DataRequest = { schema?: string; table: string; column?: string; op?: string; value?: string; sort?: string; desc?: boolean; after?: string }
+export type DataPage = {
+  columns: DataColumn[]
+  rows: (string | null)[][]
+  // cut lists the cells whose text is longer than what is here.
+  cut?: [number, number][]
+  next?: string
+  total?: number
+  more?: boolean
+  editable: boolean
+}
+export type DataResult = { statement: string; columns?: string[]; rows?: (string | null)[][]; affected?: number; truncated?: boolean }
+export type DataChange = {
+  schema?: string
+  table: string
+  action: 'insert' | 'update' | 'delete'
+  key?: Record<string, string>
+  values?: Record<string, string | null>
+}
+
 // Stored logs and log drains (ADR-051).
 export type LogSearchQuery = {
   source: 'app' | 'http' | 'all'
@@ -1066,7 +1104,8 @@ export type LogSearchQuery = {
   limit?: number
 }
 
-export type LogLine = { time: string; stream: 'stdout' | 'stderr' | 'http'; server: string; workload: string; container?: string; line: string }
+// service is set in a search of a whole environment.
+export type LogLine = { time: string; stream: 'stdout' | 'stderr' | 'http'; server: string; workload: string; container?: string; line: string; service?: string }
 
 export type LogSearch = {
   entries: LogLine[]
@@ -1320,6 +1359,12 @@ export const api = {
   deleteAIPolicy: (id: number) => call<void>('DELETE', `/api/v1/ai/policies/${id}`),
   setAISettings: (a: AISettingsInput) => call<AISettings>('PUT', '/api/v1/ai', a),
   deleteAISettings: () => call<void>('DELETE', '/api/v1/ai'),
+  dataTables: (project: string, env: string, name: string) =>
+    call<{ tables: DataTable[] }>('GET', svc(project, env, name, '/data/tables')).then((r) => r.tables),
+  dataRows: (project: string, env: string, name: string, r: DataRequest) => call<DataPage>('POST', svc(project, env, name, '/data/rows'), r),
+  dataQuery: (project: string, env: string, name: string, sql: string, write: boolean) =>
+    call<{ results: DataResult[] }>('POST', svc(project, env, name, '/data/query'), { sql, write }).then((r) => r.results),
+  changeData: (project: string, env: string, name: string, c: DataChange) => call<void>('POST', svc(project, env, name, '/data/change'), c),
   logs: (project: string, env: string, name: string, q: LogQuery = {}) => {
     const params = new URLSearchParams({ lines: String(q.lines ?? 200) })
     if (q.since) params.set('since', q.since)
@@ -1327,14 +1372,8 @@ export const api = {
     if (q.q && q.searchLines) params.set('search_lines', String(q.searchLines))
     return call<WorkloadLogs>('GET', withQuery(svc(project, env, name, '/logs'), params))
   },
-  searchLogs: (project: string, env: string, name: string, q: LogSearchQuery) => {
-    const params = new URLSearchParams({ source: q.source, limit: String(q.limit ?? 200) })
-    if (q.since) params.set('since', q.since)
-    if (q.until) params.set('until', q.until)
-    if (q.q) params.set('q', q.q)
-    for (const f of q.fields ?? []) params.append('field', f)
-    return call<LogSearch>('GET', withQuery(svc(project, env, name, '/logs/search'), params))
-  },
+  searchLogs: (project: string, env: string, name: string, q: LogSearchQuery) =>
+    call<LogSearch>('GET', withQuery(svc(project, env, name, '/logs/search'), logSearchParams(q))),
   logSettings: () => call<LogSettings>('GET', '/api/v1/log-settings'),
   setLogSettings: (s: { retention_days: number; max_mb: number; http_logs: boolean }) => call<LogSettings>('PUT', '/api/v1/log-settings', s),
   logDrains: () => call<{ drains: LogDrain[] }>('GET', '/api/v1/log-drains').then((r) => r.drains),
@@ -1344,6 +1383,21 @@ export const api = {
     call<{ servers: { server: string; error?: string }[] }>('POST', `/api/v1/log-drains/${encodeURIComponent(id)}/test`).then((r) => r.servers),
   serviceMetrics: (project: string, env: string, name: string, range: MetricsRange) =>
     call<Metrics>('GET', withQuery(svc(project, env, name, '/metrics'), new URLSearchParams({ range }))),
+  envLogs: (project: string, env: string, q: { services?: string[]; q?: string; lines?: number; after?: Record<string, string> }) => {
+    const p = new URLSearchParams({ environment: env, lines: String(q.lines ?? 100) })
+    if (q.q) p.set('q', q.q)
+    for (const s of q.services ?? []) p.append('service', s)
+    for (const [s, at] of Object.entries(q.after ?? {})) p.append('after', `${s}@${at}`)
+    return call<EnvLogs>('GET', `${proj(project)}/logs?${p}`)
+  },
+  searchEnvLogs: (project: string, env: string, q: LogSearchQuery, services: string[] = []) => {
+    const p = logSearchParams(q)
+    p.set('environment', env)
+    for (const s of services) p.append('service', s)
+    return call<LogSearch>('GET', `${proj(project)}/logs/search?${p}`)
+  },
+  envMetrics: (project: string, env: string, range: MetricsRange) =>
+    call<EnvMetrics>('GET', `${proj(project)}/metrics?${new URLSearchParams({ environment: env, range })}`),
   timeline: (project: string, q: TimelineQuery = {}) => {
     const p = new URLSearchParams()
     for (const [k, v] of Object.entries(q)) if (v !== undefined && v !== '') p.set(k, String(v))

@@ -4,6 +4,7 @@ import (
 	"math"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/Disdemon/Slipway/internal/controlplane"
@@ -16,6 +17,45 @@ import (
 // searchLogs answers GET .../logs/search?since=T&until=T&q=TEXT&field=F&source=S&limit=N.
 // field may be given several times, as level=error or status>=500.
 func (s *server) searchLogs(w http.ResponseWriter, r *http.Request) {
+	s.logSearch(w, r, func(q controlplane.LogSearchQuery) (controlplane.LogSearch, error) {
+		return s.cp.SearchLogs(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"), q)
+	})
+}
+
+// searchEnvironmentLogs answers GET /api/v1/projects/{project}/logs/search,
+// for every service of the environment or those named by service.
+func (s *server) searchEnvironmentLogs(w http.ResponseWriter, r *http.Request) {
+	s.logSearch(w, r, func(q controlplane.LogSearchQuery) (controlplane.LogSearch, error) {
+		return s.cp.SearchEnvironmentLogs(r.Context(), r.PathValue("project"), environment(r), r.URL.Query()["service"], q)
+	})
+}
+
+// environmentLogs answers GET /api/v1/projects/{project}/logs. after is
+// repeated, as <service>@<time>.
+func (s *server) environmentLogs(w http.ResponseWriter, r *http.Request) {
+	v := r.URL.Query()
+	q := controlplane.EnvLogQuery{Services: v["service"], Search: v.Get("q"), After: map[string]string{}}
+	if raw := v.Get("lines"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 1 {
+			writeError(w, http.StatusBadRequest, "lines is a positive number")
+			return
+		}
+		q.Lines = n
+	}
+	for _, a := range v["after"] {
+		name, at, _ := strings.Cut(a, "@")
+		q.After[name] = at
+	}
+	out, err := s.cp.EnvironmentLogs(r.Context(), r.PathValue("project"), environment(r), q)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *server) logSearch(w http.ResponseWriter, r *http.Request, search func(controlplane.LogSearchQuery) (controlplane.LogSearch, error)) {
 	v := r.URL.Query()
 	q := controlplane.LogSearchQuery{Search: v.Get("q"), Source: v.Get("source")}
 	if q.Source == "all" {
@@ -54,7 +94,7 @@ func (s *server) searchLogs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer done()
-	found, err := s.cp.SearchLogs(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"), q)
+	found, err := search(q)
 	if err != nil {
 		s.fail(w, err)
 		return

@@ -35,7 +35,7 @@ export function LogsTab({ s }: { s: Service }) {
   )
   return (
     <div className="flex h-full min-h-96 flex-col gap-3 p-4 sm:p-6">
-      {view === 'live' ? <LiveLogs s={s} tabs={tabs} /> : <LogHistory s={s} tabs={tabs} />}
+      {view === 'live' ? <LiveLogs s={s} tabs={tabs} /> : <LogHistory id={s.id} name={s.name} tabs={tabs} search={(q) => api.searchLogs(s.project, s.environment, s.name, q)} />}
     </div>
   )
 }

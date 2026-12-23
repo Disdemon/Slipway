@@ -3,6 +3,7 @@ import { api, can, roleTitle, setUnauthorizedHandler, type SignInOptions, type U
 import { useCluster, worst } from './cluster'
 import { LiveProvider, useLive, useResource } from './live'
 import { Palette } from './Palette'
+import { Shortcuts } from './Shortcuts'
 import { Link, navigate, projectPath, useRoute } from './router'
 import { ProjectPage } from './pages/Project'
 import { Projects } from './pages/Projects'
@@ -125,6 +126,7 @@ function Shell({ user, onUser, onSignOut }: { user: User; onUser: (u: User) => v
         <main className="min-h-0 flex-1 overflow-y-auto">{page}</main>
       </div>
       <Palette onSignOut={onSignOut} />
+      <Shortcuts />
       <Toaster />
     </div>
   )
@@ -205,6 +207,7 @@ function Sidebar({ user, onSignOut, open }: { user: User; onSignOut: () => void;
               </div>
               <ThemeSwitch />
               <MenuItem onClick={() => { close(); navigate('/settings#account') }}><Icon name="user" className="text-zinc-500" />Your account</MenuItem>
+              <MenuItem hint={<kbd className="font-sans">?</kbd>} onClick={() => { close(); window.dispatchEvent(new KeyboardEvent('keydown', { key: '?' })) }}><Icon name="keyboard" className="text-zinc-500" />Keyboard shortcuts</MenuItem>
               <MenuItem onClick={onSignOut}><Icon name="logout" className="text-zinc-500" />Sign out</MenuItem>
             </>
           )}
