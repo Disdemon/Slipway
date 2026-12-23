@@ -138,6 +138,10 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
                 <a href={`https://${s.domains[0].host}`} target="_blank" rel="noreferrer" className="flex min-w-0 items-center gap-1 text-zinc-200 hover:text-accent-strong">
                   <span className="truncate">{s.domains[0].host}</span><Icon name="external" className="size-3 text-zinc-500" />
                 </a>
+              ) : s.path_of?.[0] ? (
+                <a href={`https://${s.path_of[0].host}${s.path_of[0].path}`} target="_blank" rel="noreferrer" className="flex min-w-0 items-center gap-1 text-zinc-200 hover:text-accent-strong">
+                  <span className="truncate">{s.path_of[0].host}{s.path_of[0].path}</span><Icon name="external" className="size-3 text-zinc-500" />
+                </a>
               ) : deploy && !s.database && !s.spec.once && (
                 <button type="button" onClick={() => go('domains')} className="flex shrink-0 items-center gap-1 text-accent-strong hover:underline">
                   <Icon name="plus" className="size-3.5" />Add a domain
@@ -248,7 +252,7 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
         {tab === 'cron' && !s.database && <CronTab key={s.id} s={s} deploy={deploy} />}
         {tab === 'metrics' && <ServiceMetricsTab s={s} />}
         {tab === 'diagnosis' && <DiagnosisTab s={s} start={diagnoseStart} onStarted={() => setDiagnoseStart(null)} />}
-        {tab === 'domains' && !s.database && <DomainsTab key={s.id} s={s} canEdit={deploy} onChanged={res.reload} />}
+        {tab === 'domains' && !s.database && <DomainsTab key={s.id} s={s} siblings={siblings} canEdit={deploy} onChanged={res.reload} />}
         {tab === 'data' && s.database && deploy && <DataTab key={s.id} s={s} />}
         {tab === 'database' && s.database && <DatabaseTab s={s} siblings={siblings} onChanged={res.reload} />}
         {tab === 'backups' && !s.database && !!s.spec.volumes?.length && <VolumeBackupsTab key={s.id} s={s} onChanged={res.reload} />}
@@ -1177,7 +1181,8 @@ function ServiceSettings({ s, siblings, onNewest, nodes, canScale, onSaved, onSc
             </span>
           ) : (
             <span className="flex items-center justify-between gap-2">
-              <span className="text-zinc-500">{once ? 'None: it runs once and stops' : 'No domain'}</span>
+              {s.path_of?.length ? <span className="min-w-0">{s.path_of.map((p) => <span key={p.host + p.path} className="block break-all font-mono text-xs">{p.host}{p.path}</span>)}</span>
+                : <span className="text-zinc-500">{once ? 'None: it runs once and stops' : 'No domain'}</span>}
               {canScale && !s.database && !once && <Button size="sm" variant="ghost" onClick={() => navigate(servicePath(s.project, s.environment, s.name, 'domains'), { replace: true, keepScroll: true })}>Add one</Button>}
             </span>
           ))}

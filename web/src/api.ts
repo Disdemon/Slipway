@@ -80,7 +80,10 @@ export type Domain = { host: string; port?: number; proxied?: boolean; rules?: E
 export type Redirect = { from?: string; to: string; status?: number }
 export type BasicAuthUser = { username: string; password?: string; password_set?: boolean }
 export type HeaderRule = { action: 'set' | 'add' | 'remove'; name: string; value?: string }
-export type EdgeRules = { redirects?: Redirect[]; basic_auth?: BasicAuthUser[]; headers?: HeaderRule[] }
+// A path of a domain, and everything under it, that another service answers;
+// without service, another port of the domain's own (ADR-079).
+export type PathRoute = { path: string; service?: string; port?: number; strip?: boolean }
+export type EdgeRules = { paths?: PathRoute[]; redirects?: Redirect[]; basic_auth?: BasicAuthUser[]; headers?: HeaderRule[] }
 // A service in maintenance mode answers visitors with a 503 page.
 export type Maintenance = {
   enabled: boolean; title?: string; message?: string; retry_after_seconds?: number; allow?: string[]
@@ -203,6 +206,8 @@ export type Service = {
   cannot_sleep?: string
   deploy: DeploySummary
   // waits are the services the pending deploy still waits for.
+  // path_of are the paths of other services' domains that lead to it.
+  path_of?: { host: string; path: string; service: string }[]
   waits?: { service: string; state: 'deploying' | 'building' | 'failed' | 'new' }[]
   git?: GitSource
   git_token_set?: boolean

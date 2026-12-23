@@ -137,6 +137,7 @@ function NoTraffic({ s, t }: { s: Service; t: Traffic }) {
       <Icon name="globe" className="mt-0.5 size-4 shrink-0 text-zinc-500" />
       <p>
         {t.off ? <>Requests are not counted, because request logs are switched off. An admin can switch them on in <Link to="/settings#logs" className="text-accent-strong hover:underline">Settings</Link>.</>
+          : s.domains.length === 0 && s.path_of?.length ? <>No requests to {s.path_of[0].host}{s.path_of[0].path} in the {over[t.range]}.</>
           : s.domains.length === 0 ? <>This service has no domain, so nobody visits it from outside. <Link to={domains} className="text-accent-strong hover:underline">Add a domain</Link> to see its traffic here.</>
           : <>No requests in the {over[t.range]}. <a href={`https://${s.domains[0].host}`} target="_blank" rel="noreferrer" className="text-accent-strong hover:underline">Open the app</a> to make one: it shows here after a few minutes.{!!t.outdated?.length && <> If it does not, <Link to="/servers" className="text-accent-strong hover:underline">upgrade {t.outdated.join(' and ')}</Link>, whose version differs from the dashboard's.</>}</>}
       </p>
