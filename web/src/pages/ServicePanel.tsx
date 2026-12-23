@@ -1,9 +1,10 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api, type Build, type BuildScope, type EnvChange, type GitSource, type Node, type ReplicaStatus, type Service } from '../api'
-import { kindOf, plural, privateHost } from '../cluster'
+import { plural, privateHost } from '../cluster'
 import { diagnose, sourceOf } from '../diagnose'
 import { CronTab } from './Cron'
 import { DatabaseTab, VolumeBackupsTab } from './Database'
+import { ConnectList, harmless, ValueInput } from './Connect'
 import { buildKey, Deployments, openBuild } from './Deployments'
 import { DiagnosisTab, LogsTab, type DiagnoseStart } from './Diagnosis'
 import { DomainsTab } from './Domains'
@@ -328,7 +329,7 @@ type VarRow = {
   scope?: BuildScope
 }
 
-const scopeLabels: Record<BuildScope, string> = { runtime: 'It runs', build: 'It builds and runs', 'build-only': 'It builds' }
+const scopeLabels: Record<BuildScope, string> = { runtime: 'Running app', build: 'App and build', 'build-only': 'Build only' }
 
 const scopeOf = (s: Service, key: string): BuildScope => s.build_vars?.[key] ?? 'runtime'
 
@@ -381,11 +382,15 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
   const update = (id: number, patch: Partial<VarRow>) => setRows((rs) => rs.map((r) => (r.id === id ? { ...r, ...patch } : r)))
   // A new row's name field takes the focus.
   const [focus, setFocus] = useState(-1)
-  const add = (secret: boolean) => {
+  const add = (secret: boolean, key = '', value = '') => {
     setFocus(nextId.current)
     setRaw(null)
-    setRows((rs) => [...rs, { id: nextId.current++, key: '', value: '', secret, stored: false, replace: false, removed: false, orig: false }])
+    setRows((rs) => [...rs, { id: nextId.current++, key, value, secret, stored: false, replace: false, removed: false, orig: false }])
   }
+  const live = rows.filter((r) => !r.removed)
+  const saved = variablesOf(s).env
+  const hideable = live.filter((r) => !r.stored || r.replace)
+  const allShown = hideable.length > 0 && hideable.every((r) => reveal.has(r.id))
 
   const { change, count, problem, rebuilds } = useMemo(() => {
     const env: Record<string, string> = {}
@@ -475,7 +480,7 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
     ...(s.domains[0] ? [['SLIPWAY_PUBLIC_URL', `https://${s.domains[0].host}`] as [string, string]] : []),
   ]
   const others = siblings.filter((x) => x.name !== s.name)
-  const cell = 'h-8 min-w-0 rounded-md border border-transparent bg-transparent px-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 hover:border-line focus:border-accent focus:bg-canvas focus:outline-none'
+  const cell = 'h-8 min-w-0 text-ellipsis rounded-md border border-transparent bg-transparent px-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 hover:border-line focus:border-accent focus:bg-canvas focus:outline-none'
 
   return (
     <div className="flex min-h-full flex-col">
@@ -504,19 +509,25 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
               No variables. Add one, or paste a .env file into the raw editor.
             </div>
           ) : (
-            <ul className="overflow-hidden rounded-xl border border-line">
-              <li aria-hidden className="flex items-center gap-2 border-b border-line bg-raised/40 px-2 py-1.5 text-xs text-zinc-500 max-sm:hidden">
+            <ul className="rounded-xl border border-line">
+              <li className="flex items-center gap-2 rounded-t-xl border-b border-line bg-raised/40 px-2 py-1.5 text-xs text-zinc-500 max-sm:hidden">
                 <span className="w-5 shrink-0" />
                 <span className="w-[38%] shrink-0 px-2">Name</span>
                 <span className="flex-1 px-2">Value</span>
-                {s.git && <span className="w-32 shrink-0 px-1">Available when</span>}
-                <span className="w-[5.25rem] shrink-0" />
+                {s.git && <span className="w-32 shrink-0 px-1">Used by</span>}
+                <span className="flex w-[5.25rem] shrink-0 justify-end">
+                  <button type="button" className="hover:text-zinc-200" onClick={() => setReveal(new Set(allShown ? [] : rows.map((r) => r.id)))}>{allShown ? 'Hide all' : 'Show all'}</button>
+                </span>
               </li>
               {rows.map((r) => {
-                const shown = reveal.has(r.id)
+                // What only points at another service hides nothing, and what is
+                // being typed is seen by who types it.
+                const shown = reveal.has(r.id) || (!r.secret && (!r.orig || harmless(r.value)))
                 const editable = !r.stored || r.replace
+                const unsaved = !r.orig || r.replace || r.removed || (!r.stored && saved[r.key] !== r.value) || (r.scope !== undefined && r.scope !== scopeOf(s, r.key))
                 return (
-                  <li key={r.id} className={`group flex items-center gap-2 border-b border-line px-2 py-1 last:border-b-0 max-sm:flex-wrap max-sm:gap-y-0.5 max-sm:py-2 ${r.removed ? 'opacity-40' : ''}`}>
+                  <li key={r.id} title={unsaved ? 'Not deployed yet' : undefined}
+                    className={`group flex items-center gap-2 border-b border-line px-2 py-1 last:rounded-b-xl last:border-b-0 max-sm:flex-wrap max-sm:gap-y-0.5 max-sm:py-2 ${unsaved ? 'bg-accent/[0.07] shadow-[inset_2px_0_0_var(--color-accent)]' : ''} ${r.removed ? '[&>*]:opacity-40' : ''}`}>
                     <span className="flex w-5 shrink-0 justify-center" title={r.secret ? 'Secret: never shown again, never copied to other environments or previews' : undefined}>
                       {r.secret && <Icon name="lock" className="size-3.5 text-amber-300/80" />}
                     </span>
@@ -524,16 +535,16 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
                       onChange={(e) => update(r.id, { key: e.target.value.replace(/\s/g, '') })}
                       className={`${cell} w-[38%] shrink-0 max-sm:w-auto max-sm:flex-1 ${r.removed ? 'line-through' : ''} ${r.stored ? 'cursor-default hover:border-transparent focus:border-transparent focus:bg-transparent' : ''}`} />
                     {editable ? (
-                      <input aria-label={`Value of ${r.key || 'variable'}`} value={r.value} autoComplete="off"
-                        placeholder={r.replace ? 'new value' : 'value'} type={shown ? 'text' : 'password'}
-                        onChange={(e) => update(r.id, { value: e.target.value })} className={`${cell} flex-1 max-sm:order-2 max-sm:ml-7`} />
+                      <ValueInput aria-label={`Value of ${r.key || 'variable'}`} value={r.value} others={others}
+                        placeholder={r.replace ? 'new value' : others.length ? 'value, or ${ for another service\'s' : 'value'} type={shown ? 'text' : 'password'}
+                        onChange={(value) => update(r.id, { value })} className={`${cell} max-sm:order-2 max-sm:ml-7`} />
                     ) : (
                       <span className="flex-1 px-2 max-sm:order-2 max-sm:ml-7 font-mono text-xs tracking-widest text-zinc-500">••••••••</span>
                     )}
                     {(s.git || scopeOf(s, r.key.trim()) !== 'runtime') && (
-                      <select aria-label={`When ${r.key || 'the variable'} is available`} title="When the variable is available" disabled={r.removed}
+                      <select aria-label={`What uses ${r.key || 'the variable'}`} title="Who gets it: the running app, its build, or both" disabled={r.removed}
                         value={r.scope ?? scopeOf(s, r.key.trim())} onChange={(e) => update(r.id, { scope: e.target.value as BuildScope })}
-                        className="h-7 w-32 shrink-0 rounded-md max-sm:order-3 border border-transparent bg-transparent px-1 text-xs text-zinc-400 hover:border-line focus:border-accent focus:bg-canvas focus:outline-none">
+                        className="h-7 w-32 shrink-0 rounded-md max-sm:order-4 max-sm:ml-7 max-sm:w-auto border border-transparent bg-transparent px-1 text-xs text-zinc-400 hover:border-line focus:border-accent focus:bg-canvas focus:outline-none">
                         {(Object.keys(scopeLabels) as BuildScope[]).map((id) => <option key={id} value={id}>{scopeLabels[id]}</option>)}
                       </select>
                     )}
@@ -556,6 +567,7 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
                       }} />
                     </span>
                     <span aria-hidden className="order-1 hidden h-0 basis-full max-sm:block" />
+                    <span aria-hidden className="order-3 hidden h-0 basis-full max-sm:block" />
                   </li>
                 )
               })}
@@ -574,29 +586,20 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
           )}
           {raw === null && s.git && (
             <p className="mt-2 text-xs text-zinc-500">
-              A build only gets the variables you make available to it. Use a secret for anything private: a plain build variable can be read from the image's history.
+              A build gets only the variables marked for it. Make passwords and keys secrets (the lock): anyone who has the built app can read its plain build variables.
             </p>
           )}
         </Section>
 
-        <Section title="References" hint="click to copy one, then use it as a value">
-          <div className="space-y-2 text-xs text-zinc-400">
-            {others.length === 0 ? (
-              <p>Refer to another service's variable as <Code>{'${{db.POSTGRES_PASSWORD}}'}</Code> once this environment has one.</p>
-            ) : (
-              <div className="flex flex-wrap gap-1.5">
-                {others.map((o) => {
-                  const ref = `\${{${o.name}.SLIPWAY_PRIVATE_HOST}}`
-                  return (
-                    <button key={o.name} type="button" title={`Copy ${ref}`} onClick={() => { void navigator.clipboard?.writeText(ref).then(() => toast('Reference copied')) }}
-                      className="flex items-center gap-1.5 rounded-lg border border-line bg-canvas px-2 py-1 font-mono text-xs text-zinc-300 hover:border-accent/60">
-                      <Icon name={kindOf(o).icon} className="size-3 text-zinc-500" />{ref}
-                    </button>
-                  )
-                })}
-              </div>
+        <Section title="Connect to another service" hint="adds the variable your app needs to reach it">
+          {others.length === 0
+            ? <p className="text-xs text-zinc-500">Nothing else runs in {s.environment} yet. A database or another app you add there shows up here.</p>
+            : (
+              <>
+                <ConnectList others={others} saved={Object.values(saved)} taken={live.map((r) => r.key.trim())} values={live.map((r) => ({ key: r.key, value: r.value }))} onAdd={(k, v) => add(false, k, v)} />
+                <p className="mt-2 text-xs text-zinc-500">For anything else a service has, type <Code>{'${'}</Code> in a value and pick it from the list. It stays up to date when the other service changes.</p>
+              </>
             )}
-          </div>
         </Section>
 
         <Section title="Provided by Slipway">
@@ -611,12 +614,12 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
       </div>
 
       {(count > 0 || error) && (
-        <div className="sticky bottom-0 border-t border-accent/30 bg-panel/95 px-6 py-3 backdrop-blur">
+        <div className="sticky bottom-0 z-10 border-t border-accent/30 bg-panel/95 px-4 py-3 backdrop-blur sm:px-6">
           {error && <div className="mb-2"><ErrorNote>{error}</ErrorNote></div>}
-          <div className="flex items-center gap-3">
-            <span className="text-sm">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <span className="text-sm max-sm:basis-full">
               <span className="font-medium">{count} change{count === 1 ? '' : 's'}</span>
-              {problem ? <span className="ml-2 text-rose-300">{problem}</span> : <span className="ml-2 text-zinc-500">{!rebuilds ? 'deploy as one health-checked deploy' : rolledBack ? 'saved, but not built: the latest deploy is a rollback' : 'rebuild the image with them, then deploy it'}</span>}
+              {problem ? <span className="ml-2 text-rose-300">{problem}</span> : <span className="ml-2 text-zinc-500">{!rebuilds ? 'go live together, once the new version is healthy' : rolledBack ? 'saved, but not built: you rolled back to an older version' : 'rebuild the app, then go live together'}</span>}
             </span>
             <div className="ml-auto flex gap-2">
               <Button size="sm" variant="ghost" onClick={() => { setRows(initialRows(s)); setError('') }}>Discard</Button>

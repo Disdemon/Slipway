@@ -40,7 +40,7 @@ slip deploy --commit <full-sha> site
 slip builds site                    # build history; --log N shows one build's log
 ```
 
-A service built from git needs at least one builder. A builder runs BuildKit, capped at `--cpus` and `--memory` for all builds together (half the server by default). `slip nodes builder --off <node-id>` stops it, once no service built from git runs on it. Builders keep the images they build in a private registry, so the service can run on any server. See [Servers and scaling](/guides/servers-and-scaling/).
+A service built from git needs at least one builder. In the dashboard, the first app from git chooses one for you, and the Servers page changes it. A builder runs BuildKit, capped at `--cpus` and `--memory` for all builds together (half the server by default). `slip nodes builder --off <node-id>` stops it, once no service built from git runs on it. Builders keep the images they build in a private registry, so the service can run on any server. See [Servers and scaling](/guides/servers-and-scaling/).
 
 Flags for git services:
 - `--branch` (default `main`)

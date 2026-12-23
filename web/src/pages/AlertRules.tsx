@@ -33,7 +33,7 @@ export function RulesCard({ project, title = 'Rules' }: { project?: string; titl
     <Card title={title}>
       <p className="border-b border-line px-5 py-3 text-xs text-zinc-500">
         {project
-          ? 'This project gets what Settings has for everyone, unless it changes a threshold or duration or switches a rule off. Rules about servers are only in Settings.'
+          ? 'This project uses the rules on the Alerts page. Here you can change a limit or turn a rule off for this project only.'
           : 'These apply to every project. A project can change a threshold or duration, or switch a rule off, in its own settings.'}
       </p>
       {(error || rules.error) && <div className="px-5 pt-4"><ErrorNote>{error || rules.error}</ErrorNote></div>}

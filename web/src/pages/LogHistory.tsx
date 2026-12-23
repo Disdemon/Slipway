@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { api, type LogLine, type LogSearch, type LogSearchQuery, type Service } from '../api'
 import { Button, ErrorNote, Icon } from '../ui'
+import { Line, LogFrame, levelOf, useStick } from './LogLines'
 
 // The stored logs of a service: the lines its containers wrote, replaced
 // ones included, and the requests the edge proxy took for it. See
@@ -24,7 +25,7 @@ function splitFilters(text: string): string[] {
   return (text.match(/(?:[^\s"]+|"[^"]*")+/g) ?? []).map((f) => f.replace(/"/g, ''))
 }
 
-export function LogHistory({ s }: { s: Service }) {
+export function LogHistory({ s, tabs }: { s: Service; tabs: ReactNode }) {
   const { project, environment: env, name } = s
   const [source, setSource] = useState<LogSearchQuery['source']>('app')
   const [range, setRange] = useState('1h')
@@ -37,7 +38,7 @@ export function LogHistory({ s }: { s: Service }) {
   const [asked, setAsked] = useState<LogSearchQuery>()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const box = useRef<HTMLDivElement>(null)
+  const stick = useStick(asked)
   const latest = useRef(0)
 
   const run = async (query: LogSearchQuery, older?: LogSearch) => {
@@ -51,7 +52,8 @@ export function LogHistory({ s }: { s: Service }) {
       setAsked(query)
       // The newest line first in view; after loading older, the oldest.
       requestAnimationFrame(() => {
-        if (box.current) box.current.scrollTop = older ? 0 : box.current.scrollHeight
+        if (older) stick.box.current?.scrollTo(0, 0)
+        else stick.toEnd()
       })
     } catch (e) {
       if (mine === latest.current) setError(e instanceof Error ? e.message : String(e))
@@ -83,8 +85,9 @@ export function LogHistory({ s }: { s: Service }) {
   const lines = result?.entries ?? []
   const servers = new Set(lines.map((l) => l.server)).size
   return (
-    <div className="space-y-3">
+    <>
       <form onSubmit={search} className="flex flex-wrap items-center gap-2" role="search">
+        {tabs}
         <select value={source} onChange={(e) => setSource(e.target.value as LogSearchQuery['source'])} aria-label="Which lines" className={select}>
           <option value="app">Output</option>
           <option value="http">HTTP requests</option>
@@ -114,7 +117,7 @@ export function LogHistory({ s }: { s: Service }) {
       {result && (
         <>
           {result.more_before && asked && (
-            <Button size="sm" variant="ghost" busy={busy} onClick={() => void run({ ...asked, until: result.more_before }, result)}>
+            <Button size="sm" variant="ghost" className="self-center" busy={busy} onClick={() => void run({ ...asked, until: result.more_before }, result)}>
               Load older lines
             </Button>
           )}
@@ -123,39 +126,33 @@ export function LogHistory({ s }: { s: Service }) {
               {result.more_before ? 'No matches yet. Load older lines to keep looking.' : source === 'http' ? 'No stored requests match.' : 'No stored lines match.'}
             </div>
           ) : (
-            <div ref={box} className="max-h-[32rem] overflow-auto rounded-xl border border-line bg-canvas p-3 font-mono text-xs leading-relaxed">
+            <LogFrame stick={stick} label={`Stored logs of ${name}`}>
               {lines.map((l, i) => <Row key={`${l.time}-${l.workload}-${i}`} line={l} showServer={servers > 1} />)}
-            </div>
+            </LogFrame>
           )}
         </>
       )}
       <p className="text-xs text-zinc-500">
         Each server keeps its own lines. Retention, HTTP request logs and drains are in Settings.
       </p>
-    </div>
+    </>
   )
 }
 
 function Row({ line, showServer }: { line: LogLine; showServer: boolean }) {
-  const at = new Date(line.time)
-  let body = line.line
-  let tone = line.stream === 'stderr' ? 'text-amber-200' : 'text-zinc-300'
+  const server = showServer ? line.server : undefined
   if (line.stream === 'http') {
     try {
       const r = JSON.parse(line.line) as { method: string; host: string; path: string; status: number; duration_ms: number; ip: string }
-      body = `${r.status} ${r.method} ${r.host}${r.path}  ${r.duration_ms} ms  ${r.ip}`
-      tone = r.status >= 500 ? 'text-rose-300' : r.status >= 400 ? 'text-amber-200' : 'text-zinc-300'
+      return (
+        <Line stamp={line.time} server={server} level={r.status >= 500 ? 'error' : r.status >= 400 ? 'warn' : ''}>
+          {`${r.status} ${r.method} ${r.host}${r.path}  ${r.duration_ms} ms  ${r.ip}`}
+        </Line>
+      )
     } catch {
       // A line that is not the proxy's JSON is shown as it is.
     }
   }
-  return (
-    <div className="flex gap-3">
-      <time dateTime={line.time} title={line.time} className="shrink-0 text-zinc-500">
-        {at.toLocaleDateString(undefined, { month: '2-digit', day: '2-digit' })} {at.toLocaleTimeString(undefined, { hour12: false })}
-      </time>
-      {showServer && <span className="shrink-0 text-zinc-500">{line.server}</span>}
-      <span className={`min-w-0 whitespace-pre-wrap break-all ${tone}`}>{body}</span>
-    </div>
-  )
+  const level = levelOf(line.line)
+  return <Line stamp={line.time} server={server} level={level} tone={!level && line.stream === 'stderr' ? 'text-amber-200' : undefined}>{line.line}</Line>
 }

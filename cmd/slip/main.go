@@ -41,7 +41,7 @@ Commands:
   nodes prune <node-id>                Delete a server's old images now
   projects                             List projects and their environments
   projects create <name>               Create a project
-  projects rm <name>                   Remove an empty project
+  projects rm [--services N] <name>    Remove a project, with the services it has
   environments [--project P]           List a project's environments
   environments create [--from E] <name> | rm <name>
                                        Make one, empty or a copy, or remove one
@@ -284,7 +284,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case args[0] == "rollback":
 		err = rollbackService(c, args[1:], stdout, stderr)
 	case args[0] == "projects":
-		err = projectsCommand(c, args[1:], stdout)
+		err = projectsCommand(c, args[1:], stdout, stderr)
 	case args[0] == "previews":
 		err = previewsCommand(c, args[1:], stdout, stderr)
 	case args[0] == "compose":

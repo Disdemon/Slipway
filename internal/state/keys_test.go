@@ -199,7 +199,7 @@ func TestSecretsAtRest(t *testing.T) {
 	check(rotated)
 
 	// A deleted project's key goes with it.
-	if err := rotated.DeleteProject(ctx, "old"); err != nil {
+	if err := deleteProject(rotated, "old", 0); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.pool.QueryRow(ctx, "SELECT count(*) FROM data_keys WHERE project_id = 'prj_old'").Scan(&keys); err != nil || keys != 0 {

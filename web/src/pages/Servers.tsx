@@ -4,10 +4,11 @@ import { useCluster, healthOf, kindOf } from '../cluster'
 import { NodeMetrics } from './Metrics'
 import { useCan } from '../me'
 import { Link, label, servicePath } from '../router'
-import { Button, Code, Confirm, CopyButton, ErrorNote, Icon, Pill, Status, StatusDot, Time, Loading, Page } from '../ui'
+import { Button, Confirm, CopyButton, ErrorNote, Field, Icon, Input, Modal, Pill, Status, StatusDot, Time, Loading, Page, toast } from '../ui'
 import { CreateServer, PendingServers, money } from './Provisioning'
 
-const gib = (b: number) => `${Math.round((b / (1 << 30)) * 10) / 10} GiB`
+const GIB = 1 << 30
+const gib = (b: number) => `${Math.round((b / GIB) * 10) / 10} GiB`
 
 // size says a number of bytes for people.
 const size = (b: number) =>
@@ -21,9 +22,9 @@ function Capacity({ n }: { n: Node }) {
   const share = c.memory_used / c.memory_total
   const facts = [
     `Apps can use ${size(c.memory_for_apps)} of it`,
-    c.memory_reserved > 0 && `${size(c.memory_reserved)} is reserved for some`,
-    c.cpu_reserved_millis > 0 && `${c.cpu_reserved_millis / 1000} of ${c.cpus} cores are reserved`,
-    c.unlimited > 0 && (c.unlimited === c.services ? 'none has a memory limit' : `${c.unlimited} of ${c.services} have no memory limit`),
+    c.memory_reserved > 0 && `${size(c.memory_reserved)} is set aside for certain apps`,
+    c.cpu_reserved_millis > 0 && `${c.cpu_reserved_millis / 1000} of ${c.cpus} cores set aside`,
+    c.unlimited > 0 && (c.unlimited === c.services ? 'no app has a memory limit' : `${c.unlimited} of ${c.services} apps have no memory limit`),
   ].filter(Boolean)
   return (
     <div className="col-span-2 sm:col-span-4">
@@ -124,6 +125,7 @@ export function Servers() {
   const [creating, setCreating] = useState(false)
   const [removing, setRemoving] = useState<Node | null>(null)
   const [keep, setKeep] = useState(false)
+  const [building, setBuilding] = useState<Node | null>(null)
   const admin = useCan('admin')
   if (error && !data) return <div className="p-10"><ErrorNote>{error}</ErrorNote></div>
   if (!data) return <Loading className="p-10" />
@@ -165,11 +167,14 @@ export function Servers() {
                       {n.cloud.ipv4 && <span className="font-mono text-xs text-zinc-500"> · {n.cloud.ipv4}</span>}</dd>
                   </div>
                 )}
-                <div className="col-span-2 sm:col-span-4">
-                  <dt className="text-xs text-zinc-500">Builds</dt>
-                  <dd>{n.builder
-                    ? `${n.builder.cpu_millis ? n.builder.cpu_millis / 1000 + ' CPU' : 'half the cores'}, ${n.builder.memory_bytes ? gib(n.builder.memory_bytes) : 'half the memory'}`
-                    : <span className="text-zinc-400">Not a builder: <Code>slip nodes builder {n.id}</Code></span>}</dd>
+                <div className="col-span-2 flex items-end justify-between gap-3 sm:col-span-4">
+                  <div>
+                    <dt className="text-xs text-zinc-500">Builds apps from git</dt>
+                    <dd>{n.builder
+                      ? `Yes, with up to ${n.builder.cpu_millis ? n.builder.cpu_millis / 1000 + ' cores' : 'half its cores'} and ${n.builder.memory_bytes ? gib(n.builder.memory_bytes) : 'half its memory'}`
+                      : <span className="text-zinc-400">No</span>}</dd>
+                  </div>
+                  {admin && <Button size="sm" onClick={() => setBuilding(n)}>{n.builder ? 'Change' : 'Build here'}</Button>}
                 </div>
                 <Cleanup n={n} />
               </dl>
@@ -220,6 +225,7 @@ export function Servers() {
         </section>}
       </div>
       {creating && <CreateServer onClose={() => setCreating(false)} />}
+      {building && <BuilderForm n={building} only={nodes.filter((n) => n.builder).length === 1} onClose={() => setBuilding(null)} />}
       {removing && (
         <Confirm title={`Remove ${removing.hostname}?`} danger confirm={removing.cloud && !keep ? 'Remove and destroy' : 'Remove'}
           body={
@@ -240,5 +246,50 @@ export function Servers() {
           onClose={() => setRemoving(null)} />
       )}
     </Page>
+  )
+}
+
+// BuilderForm lets a server build apps from git, and says how much of it
+// builds may use.
+function BuilderForm({ n, only, onClose }: { n: Node; only: boolean; onClose: () => void }) {
+  const { reload } = useCluster()
+  const [cores, setCores] = useState(n.builder?.cpu_millis ? String(n.builder.cpu_millis / 1000) : '')
+  const [memory, setMemory] = useState(n.builder?.memory_bytes ? String(+(n.builder.memory_bytes / GIB).toFixed(2)) : '')
+  const [busy, setBusy] = useState<'' | 'on' | 'off'>('')
+  const [error, setError] = useState('')
+  const ok = (v: string) => v === '' || Number(v) > 0
+  const run = async (what: 'on' | 'off') => {
+    setBusy(what)
+    setError('')
+    try {
+      if (what === 'off') await api.unsetBuilder(n.id)
+      else await api.setBuilder(n.id, { cpu_millis: Math.round(Number(cores) * 1000) || undefined, memory_bytes: Math.round(Number(memory) * GIB) || undefined })
+      toast(what === 'off' ? `${n.hostname} no longer builds` : n.builder ? 'Saved' : `${n.hostname} builds apps now`)
+      reload()
+      onClose()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+      setBusy('')
+    }
+  }
+  const half = n.capacity
+  return (
+    <Modal title={n.builder ? `Builds on ${n.hostname}` : `Build apps on ${n.hostname}?`} onClose={onClose}>
+      <form className="space-y-4 text-sm" onSubmit={(e) => { e.preventDefault(); if (ok(cores) && ok(memory)) void run('on') }}>
+        <p className="text-zinc-400">Apps from git are built on a server you choose, then run wherever they belong. Builds are heavy, so all of them together stay under these limits.</p>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Cores" hint={half ? `Leave empty for half: ${half.cpus / 2} of ${half.cpus}` : 'Leave empty for half'}><Input value={cores} onChange={(e) => setCores(e.target.value.replace(/[^\d.]/g, ''))} inputMode="decimal" /></Field>
+          <Field label="Memory in GiB" hint={half ? `Leave empty for half: ${gib(half.memory_total / 2)}` : 'Leave empty for half'}><Input value={memory} onChange={(e) => setMemory(e.target.value.replace(/[^\d.]/g, ''))} inputMode="decimal" /></Field>
+        </div>
+        {n.builder && only && <p className="text-xs text-amber-300">It is the only server that builds. Without it, apps from git cannot be built until you choose another.</p>}
+        {error && <ErrorNote>{error}</ErrorNote>}
+        <div className="flex items-center gap-2">
+          {n.builder && <Button variant="danger" busy={busy === 'off'} disabled={!!busy} onClick={() => void run('off')}>Stop building here</Button>}
+          <span className="flex-1" />
+          <Button variant="ghost" onClick={onClose}>Cancel</Button>
+          <Button variant="accent" type="submit" busy={busy === 'on'} disabled={!!busy || !ok(cores) || !ok(memory)}>{n.builder ? 'Save' : 'Build here'}</Button>
+        </div>
+      </form>
+    </Modal>
   )
 }

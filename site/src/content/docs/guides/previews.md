@@ -10,6 +10,8 @@ Previews are off until you turn them on for a project. They need a git service, 
 
 ## Turn them on
 
+Open the project's **Settings**, and choose **Turn on** next to Pull request previews. You can change the settings there later, or turn previews off again. Or use `slip`:
+
 ```sh
 slip previews enable --project shop --domain preview.example.com
 slip previews enable --project shop --domain preview.example.com --base staging --ttl 48h --max 3

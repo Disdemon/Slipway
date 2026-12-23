@@ -1149,6 +1149,9 @@ export const api = {
 
   nodes: () => call<{ nodes: Node[] }>('GET', '/api/v1/nodes').then((r) => r.nodes),
   pruneNode: (id: string) => call<Cleanup>('POST', `/api/v1/nodes/${encodeURIComponent(id)}/prune`),
+  // Limits of 0 mean half the server's cores or memory.
+  setBuilder: (id: string, limits: { cpu_millis?: number; memory_bytes?: number }) => call<Node>('PUT', `/api/v1/nodes/${encodeURIComponent(id)}/builder`, limits),
+  unsetBuilder: (id: string) => call<Node>('DELETE', `/api/v1/nodes/${encodeURIComponent(id)}/builder`),
   removeNode: (id: string, keep = false) => call<void>('DELETE', `/api/v1/nodes/${encodeURIComponent(id)}${keep ? '?keep=true' : ''}`),
   cloud: () => call<{ providers: CloudProvider[]; servers: CloudServer[] }>('GET', '/api/v1/cloud'),
   setCloudToken: (provider: string, token: string) => call<void>('PUT', `/api/v1/cloud/providers/${encodeURIComponent(provider)}/token`, { token }),
@@ -1225,7 +1228,8 @@ export const api = {
     call<Service>('PUT', svc(project, env, name, '/env'), change),
 
   createProject: (name: string) => call<Project>('POST', '/api/v1/projects', { name }),
-  deleteProject: (name: string) => call<void>('DELETE', proj(name)),
+  // services is how many go with it: all it has, previews' aside, or nothing does.
+  deleteProject: (name: string, services = 0) => call<void>('DELETE', proj(name), services ? { services } : undefined),
   putService: (project: string, env: string, name: string, body: PutService) =>
     call<Service>('PUT', svc(project, env, name), body),
   deleteService: (project: string, env: string, name: string) => call<void>('DELETE', svc(project, env, name)),
@@ -1400,6 +1404,8 @@ export const api = {
   eject: (project: string, env: string, withSecrets: boolean) =>
     call<Ejected>('POST', `${proj(project)}/eject`, { environment: env, with_secrets: withSecrets }),
 
+  setPreviews: (project: string, settings: PreviewSettings) => call<Project>('PUT', `${proj(project)}/previews`, settings),
+  disablePreviews: (project: string) => call<Project>('DELETE', `${proj(project)}/previews`),
   removePreview: (project: string, env: string) =>
     call<void>('DELETE', `${proj(project)}/previews/${encodeURIComponent(env)}`),
 

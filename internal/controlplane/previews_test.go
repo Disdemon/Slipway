@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -249,6 +250,39 @@ func TestPreviewsFromPullRequests(t *testing.T) {
 		if !slices.Contains(actions, want) {
 			t.Errorf("no %s in %v", want, actions)
 		}
+	}
+
+	// A project goes with its services and previews, but only when the
+	// services are as many as agreed to, and nothing goes otherwise.
+	if _, err := cp.SetPreviewSettings(ctx, "shop", state.PreviewSettings{Domain: "preview.example.com"}); err != nil {
+		t.Fatal(err)
+	}
+	deliver("reopened", "main", "acme/shop", head, false)
+	if err := cp.DeleteProject(ctx, "shop", 7); !errors.Is(err, state.ErrConflict) {
+		t.Fatalf("delete with the wrong number of services: %v", err)
+	}
+	if previews, _ := cp.ListPreviews(ctx, "shop"); len(previews) != 1 {
+		t.Fatalf("a refused delete left %d previews", len(previews))
+	}
+	lasting := 0
+	all, err := cp.ListServices(ctx, "shop", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, svc := range all {
+		if !svc.Preview {
+			lasting++
+		}
+	}
+	if lasting == 0 || lasting == len(all) {
+		t.Fatalf("%d of %d services are lasting", lasting, len(all))
+	}
+	if err := cp.DeleteProject(ctx, "shop", lasting); err != nil {
+		t.Fatal(err)
+	}
+	cp.statusWG.Wait()
+	if _, err := cp.ListServices(ctx, "shop", ""); !errors.Is(err, state.ErrNotFound) {
+		t.Fatalf("after deleting: %v", err)
 	}
 }
 

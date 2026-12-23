@@ -52,7 +52,7 @@ function RangePicker({ value, onChange }: { value: MetricsRange; onChange: (r: M
     <div role="radiogroup" aria-label="Time range" className="flex rounded-lg border border-line bg-canvas p-0.5">
       {RANGES.map((r) => (
         <button key={r.id} type="button" role="radio" aria-checked={value === r.id} onClick={() => onChange(r.id)}
-          className={`h-6 rounded-md px-2.5 text-xs transition-colors ${value === r.id ? 'bg-raised text-zinc-100' : 'text-zinc-500 hover:text-zinc-200'}`}>
+          className={`h-6 whitespace-nowrap rounded-md px-2 text-xs sm:px-2.5 transition-colors ${value === r.id ? 'bg-raised text-zinc-100' : 'text-zinc-500 hover:text-zinc-200'}`}>
           {r.label}
         </button>
       ))}
@@ -136,16 +136,16 @@ export function ServiceMetricsTab({ s }: { s: Service }) {
   }, [m])
   const step = m?.step_seconds ?? 60
   return (
-    <div className="space-y-4 p-6">
+    <div className="space-y-4 p-4 sm:p-6">
       <div className="flex items-center gap-2">
         <RangePicker value={range} onChange={setRange} />
-        <span className="text-xs text-zinc-500">{m && m.points.length > 0 && `${step / 60}-minute average${step > 60 ? 's' : ''}`}</span>
+        <span className="text-xs text-zinc-500 max-sm:hidden">{m && m.points.length > 0 && `${step / 60}-minute average${step > 60 ? 's' : ''}`}</span>
         <Button size="sm" className="ml-auto" variant={table ? 'accent' : 'secondary'} aria-pressed={table} onClick={() => setTable((t) => !t)}>Table</Button>
       </div>
       {res.error && <ErrorNote>{res.error}</ErrorNote>}
       {m && (table ? <MetricsTable m={m} /> : (
         <div className="grid gap-3 xl:grid-cols-2">
-          <TimeChart title="CPU, share of one core" value={c.last && percent(c.last.cpu)} times={c.times} step={step}
+          <TimeChart title="CPU (100% is one core)" value={c.last && percent(c.last.cpu)} times={c.times} step={step}
             series={[{ label: 'CPU', values: c.cpu }]} format={percent} minTop={10} loading={res.loading} marks={marks} />
           <TimeChart title="Memory" value={c.last && bytes(c.last.memory_used)} times={c.times} step={step} binary
             series={[{ label: 'Memory', values: c.mem }]} format={bytes} loading={res.loading} marks={marks}
@@ -153,12 +153,12 @@ export function ServiceMetricsTab({ s }: { s: Service }) {
           <TimeChart title="Network" times={c.times} step={step} binary marks={marks}
             series={[{ label: 'In', values: c.rx }, { label: 'Out', values: c.tx }]} format={rate} loading={res.loading} />
           <section className="rounded-xl border border-line bg-panel p-4">
-            <h4 className="text-xs font-medium text-zinc-400">Restarts of the current container</h4>
+            <h4 className="text-xs font-medium text-zinc-400">Restarts since the last deploy</h4>
             <div className="mt-2 text-2xl font-semibold tabular-nums text-zinc-100">{c.last ? restarts : '—'}</div>
             <p className="mt-1 text-xs text-zinc-500">
               {recent >= 3
                 ? `${recent} in the last 10 minutes: it keeps restarting. See its logs, or ask for a diagnosis.`
-                : 'Docker restarts a container that exits; a deploy starts a new one at 0.'}
+                : 'It starts again by itself when it stops.'}
             </p>
           </section>
         </div>

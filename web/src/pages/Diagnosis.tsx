@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode, type Ref } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { api, type Diagnosis, type Plan, type Service } from '../api'
 import { useResource } from '../live'
 import { Link } from '../router'
-import { Button, Card, Confirm, ErrorNote, Field, Icon, Input, Pill, Status, Tabs, Time, duration, type Tone, Loading } from '../ui'
+import { Button, Card, Confirm, CopyButton, ErrorNote, Field, Icon, Input, Status, Time, duration, type Tone, Loading } from '../ui'
 import { LogHistory } from './LogHistory'
+import { LogFrame, OutputLines, useStick } from './LogLines'
 import { PlanCard } from './Plans'
 
 // Logs and AI diagnosis: see docs/adr/0013-ai-diagnosis.md. The fixes the
@@ -18,133 +19,122 @@ function lastStamp(logs: string): string {
   return /^\d{4}-\d\d-\d\dT/.test(stamp) ? stamp : ''
 }
 
-const MAX_SHOWN = 5000
+const MAX_SHOWN = 2000
 
-// LogsTab shows the end of a service's output, read from its node: follows
-// it by asking for the lines after the last one shown, and searches it.
+// LogsTab shows a service's output, read from its server: live, by asking
+// for the lines after the last one shown, or what is stored of it.
 export function LogsTab({ s }: { s: Service }) {
   const [view, setView] = useState<'live' | 'history'>('live')
+  const tabs = (
+    <div className="flex shrink-0 rounded-lg border border-line bg-raised p-0.5 text-xs" role="group" aria-label="Which logs">
+      {([['live', 'Live'], ['history', 'History']] as const).map(([v, label]) => (
+        <button key={v} type="button" onClick={() => setView(v)} aria-pressed={view === v}
+          className={`rounded-md px-3 py-1 ${view === v ? 'bg-hover text-zinc-100' : 'text-zinc-400 hover:text-zinc-200'}`}>{label}</button>
+      ))}
+    </div>
+  )
   return (
-    <div className="space-y-4 p-6">
-      <Tabs tabs={[{ id: 'live', label: 'Live' }, { id: 'history', label: 'History' }]} value={view} onChange={setView} />
-      {view === 'live' ? <LiveLogs s={s} /> : <LogHistory s={s} />}
+    <div className="flex h-full min-h-96 flex-col gap-3 p-4 sm:p-6">
+      {view === 'live' ? <LiveLogs s={s} tabs={tabs} /> : <LogHistory s={s} tabs={tabs} />}
     </div>
   )
 }
 
-function LiveLogs({ s }: { s: Service }) {
+function LiveLogs({ s, tabs }: { s: Service; tabs: ReactNode }) {
   const { project, environment: env, name } = s
-  const [lines, setLines] = useState(200)
-  const [follow, setFollow] = useState(false)
+  const [live, setLive] = useState(true)
   const [draft, setDraft] = useState('')
   const [query, setQuery] = useState('')
   const [nonce, setNonce] = useState(0)
-  const logs = useResource(() => api.logs(project, env, name, { lines, q: query }), [project, env, name, lines, query, nonce])
-  // more holds lines that arrived while following, after logs.data.
+  const logs = useResource(() => api.logs(project, env, name, { lines: 500, q: query }), [project, env, name, query, nonce])
+  // more holds the lines that arrived since, after logs.data.
   const [more, setMore] = useState('')
-  const [followError, setFollowError] = useState('')
-  const box = useRef<HTMLPreElement>(null)
+  const [lost, setLost] = useState('')
   const base = logs.data?.logs ?? ''
-  useEffect(() => setMore(''), [base])
-  const text = base + more
+  useEffect(() => setMore(''), [logs.data])
+  const text = base && more && !base.endsWith('\n') ? `${base}\n${more}` : base + more
   const textRef = useRef(text)
   textRef.current = text
+  const stick = useStick(text)
+  const l = logs.data
+  const running = !!l?.container_state
 
   useEffect(() => {
-    if (!follow) return
+    if (!live || !running) return
     let stopped = false
+    let asking = false
     const poll = async () => {
-      const since = lastStamp(textRef.current) || new Date(Date.now() - 2000).toISOString()
+      // A tab in the background asks for nothing, and catches up on return.
+      if (asking || document.hidden) return
+      asking = true
+      const from = textRef.current
+      const since = lastStamp(from) || new Date(Date.now() - 2000).toISOString()
       try {
         const r = await api.logs(project, env, name, { lines: 1000, since, q: query })
-        if (!stopped && r.logs) {
+        // What is shown may have been fetched again meanwhile.
+        if (!stopped && r.logs && textRef.current === from) {
           setMore((m) => {
             const all = (m + r.logs).split('\n')
             return all.length > MAX_SHOWN ? all.slice(-MAX_SHOWN).join('\n') : all.join('\n')
           })
         }
-        if (!stopped) setFollowError('')
+        if (!stopped) setLost('')
       } catch (e) {
-        if (!stopped) setFollowError(message(e))
+        if (!stopped) setLost(message(e))
       }
+      asking = false
     }
     const t = window.setInterval(poll, 2000)
     return () => {
       stopped = true
       window.clearInterval(t)
     }
-  }, [follow, project, env, name, query])
+  }, [live, running, project, env, name, query])
 
-  // Keep the newest line in view while following.
+  // Typing searches once it settles.
   useEffect(() => {
-    if (follow && box.current) box.current.scrollTop = box.current.scrollHeight
-  }, [text, follow])
+    const t = window.setTimeout(() => setQuery(draft.trim()), 350)
+    return () => window.clearTimeout(t)
+  }, [draft])
 
-  const search = (e: FormEvent) => {
-    e.preventDefault()
-    setQuery(draft.trim())
-  }
-  const l = logs.data
   return (
-    <div className="space-y-4">
+    <>
       <div className="flex flex-wrap items-center gap-2">
-        <h3 className="text-sm font-medium text-zinc-200">Output</h3>
-        {l?.container_state && <Pill tone={l.container_state === 'running' ? 'ok' : 'warn'}>{l.container_state}</Pill>}
-        <form onSubmit={search} className="ml-auto flex items-center gap-1.5" role="search">
-          <div className="relative">
-            <Icon name="search" className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-zinc-500" />
-            <input value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={200} placeholder="Search output" aria-label="Search output"
-              className="h-7 w-48 rounded-lg border border-line bg-raised pl-7 pr-2 text-xs text-zinc-200 outline-none placeholder:text-zinc-600 focus:border-accent" />
-          </div>
-          {query && <Button size="sm" variant="ghost" type="button" onClick={() => { setDraft(''); setQuery('') }}>Clear</Button>}
-        </form>
-        <select value={lines} onChange={(e) => setLines(Number(e.target.value))} aria-label="Lines"
-          className="h-7 rounded-lg border border-line bg-raised px-2 text-xs text-zinc-200 outline-none focus:border-accent">
-          {[100, 200, 500, 1000].map((n) => <option key={n} value={n}>{query ? `Up to ${n} matches` : `Last ${n} lines`}</option>)}
-        </select>
-        <Button size="sm" variant={follow ? 'accent' : 'secondary'} onClick={() => setFollow((f) => !f)} aria-pressed={follow}>
-          {follow ? 'Following' : 'Follow'}
+        {tabs}
+        <div className="relative min-w-40 flex-1" role="search">
+          <Icon name="search" className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-zinc-500" />
+          <input value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={200} placeholder="Search the last 5,000 lines" aria-label="Search output"
+            className="h-7 w-full rounded-lg border border-line bg-raised pl-8 pr-2 text-xs text-zinc-200 outline-none placeholder:text-zinc-500 focus:border-accent" />
+        </div>
+        <Button size="sm" aria-pressed={live} disabled={!running} title={live ? 'New lines appear by themselves. Click to hold still.' : 'Show new lines again'}
+          onClick={() => { if (!live) { setNonce((n) => n + 1); stick.toEnd() } setLive(!live) }}>
+          <span aria-hidden className={`size-1.5 rounded-full ${live && running && !lost ? 'animate-pulse bg-emerald-400' : 'bg-zinc-500'}`} />
+          {live ? 'Pause' : 'Resume'}
         </Button>
-        <Button size="sm" onClick={() => setNonce((n) => n + 1)} busy={logs.loading && !follow}><Icon name="refresh" className="size-3.5" /> Refresh</Button>
+        {text.trim() && <CopyButton text={text} label="Copy all" />}
       </div>
       {logs.error && <ErrorNote>{logs.error}</ErrorNote>}
-      {followError && <ErrorNote>Following stopped getting lines: {followError}</ErrorNote>}
-      {query && l && <p className="text-xs text-zinc-500">Lines containing “{query}” among the last 5,000, ignoring case.</p>}
-      {l && (l.container_state ? <LogBox text={text} mark={query} boxRef={box} /> : (
-        <div className="rounded-xl border border-dashed border-line px-4 py-8 text-center text-sm text-zinc-500">The service has no container on its node.</div>
-      ))}
+      {lost && <ErrorNote>New lines stopped coming in, trying again: {lost}</ErrorNote>}
+      {l?.container_state && l.container_state !== 'running' && <p className="text-xs text-amber-300">The container is {l.container_state}. This is the end of its output.</p>}
       {l?.failed_deploy ? (
-        <section className="space-y-2">
-          <h3 className="text-sm font-medium text-zinc-200">Deploy #{l.failed_deploy} failed <span className="text-xs font-normal text-zinc-500">its container was removed; this is the end of its output</span></h3>
-          <LogBox text={l.failed_logs ?? ''} tone="bad" />
-        </section>
+        <details open className="shrink-0 rounded-xl border border-rose-500/25">
+          <summary className="cursor-pointer px-3 py-2 text-xs text-zinc-300">Deploy #{l.failed_deploy} failed. The end of its output:</summary>
+          <div className="max-h-56 overflow-auto border-t border-rose-500/25 bg-canvas py-2 font-mono text-xs leading-relaxed">
+            {l.failed_logs?.trim() ? <OutputLines text={l.failed_logs} /> : <p className="px-3 text-zinc-500">It printed nothing.</p>}
+          </div>
+        </details>
       ) : null}
-      <p className="text-xs text-zinc-500">The running container's output, read from its server. History keeps replaced containers' lines and HTTP requests.</p>
-    </div>
+      {!l ? !logs.error && <Loading className="" /> : !running ? (
+        <div className="rounded-xl border border-dashed border-line px-4 py-8 text-center text-sm text-zinc-500">Nothing is running, so there is no live output. History has what was printed before.</div>
+      ) : (
+        <LogFrame stick={stick} label={`Output of ${name}`}>
+          {text.trim() ? <OutputLines text={text} mark={query} /> : (
+            <p className="px-4 py-6 text-center font-sans text-sm text-zinc-500">{query ? `No line has “${query}”.` : live ? 'Nothing printed yet. New lines appear here by themselves.' : 'Nothing printed yet.'}</p>
+          )}
+        </LogFrame>
+      )}
+    </>
   )
-}
-
-function LogBox({ text, tone, mark, boxRef }: { text: string; tone?: 'bad'; mark?: string; boxRef?: Ref<HTMLPreElement> }) {
-  const body = text.trim() || (mark ? '(no matching lines)' : '(no output)')
-  return (
-    <pre ref={boxRef} className={`max-h-[28rem] overflow-auto rounded-xl border bg-canvas p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap break-all text-zinc-300 ${tone === 'bad' ? 'border-rose-500/25' : 'border-line'}`}>
-      {mark ? highlight(body, mark) : body}
-    </pre>
-  )
-}
-
-// highlight marks each case-insensitive match of q in text.
-function highlight(text: string, q: string): ReactNode[] {
-  const out: ReactNode[] = []
-  const lower = text.toLowerCase()
-  const needle = q.toLowerCase()
-  let at = 0
-  for (let i = lower.indexOf(needle); i >= 0 && out.length < 4000; i = lower.indexOf(needle, i + needle.length)) {
-    out.push(text.slice(at, i), <mark key={i} className="rounded-sm bg-amber-400/25 text-amber-100">{text.slice(i, i + needle.length)}</mark>)
-    at = i + needle.length
-  }
-  out.push(text.slice(at))
-  return out
 }
 
 export type DiagnoseStart = { subject?: 'deploy' | 'build'; number?: number }
