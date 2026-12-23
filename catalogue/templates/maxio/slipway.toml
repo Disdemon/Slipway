@@ -6,3 +6,5 @@
     domains = ["{{domain}}:9000"]
     volumes = ["maxio-data:/data"]
     secrets = ["MAXIO_ACCESS_KEY", "MAXIO_SECRET_KEY"]
+    [services.maxio.health]
+      timeout = "5m"

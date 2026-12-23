@@ -7,6 +7,8 @@
     volumes = ["peertube-data:/data", "peertube-config:/config"]
     secrets = ["PEERTUBE_SECRET"]
     wait_for = ["peertube-postgres", "peertube-redis"]
+    [services.peertube.health]
+      timeout = "5m"
     [services.peertube.env]
       PEERTUBE_ADMIN_EMAIL = "{{peertube_admin_email}}"
       PEERTUBE_DB_HOSTNAME = "${{peertube-postgres.SLIPWAY_PRIVATE_HOST}}"

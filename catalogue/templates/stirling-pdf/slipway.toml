@@ -5,5 +5,7 @@
     image = "stirlingtools/stirling-pdf:3.3.0"
     domains = ["{{domain}}:8080"]
     volumes = ["stirling-pdf-data:/usr/share/tesseract-ocr/5/tessdata", "stirling-pdf-stirling-configs:/configs", "stirling-pdf-data2:/customFiles", "stirling-pdf-stirling-logs:/logs"]
+    [services.stirling-pdf.health]
+      timeout = "5m"
     [services.stirling-pdf.env]
       DOCKER_ENABLE_SECURITY = "false"

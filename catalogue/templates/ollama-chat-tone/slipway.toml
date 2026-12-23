@@ -5,6 +5,8 @@
     image = "billnice250/chattone:latest@sha256:2e541c97bbb5ed301abc1545e84f2fe2a12ebde07861aabfc85e50531a800fca"
     domains = ["{{domain}}:8080"]
     volumes = ["ollama-chat-tone-data:/data"]
+    [services.ollama-chat-tone.health]
+      timeout = "5m"
     [services.ollama-chat-tone.env]
       ADDR = ":8080"
       APP_NAME = "Ollama Chat Tone"

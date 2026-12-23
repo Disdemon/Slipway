@@ -6,6 +6,8 @@
     domains = ["{{domain}}:8080"]
     volumes = ["fmd-server-data:/var/lib/fmd-server/db"]
     secrets = ["FMD_REGISTRATIONTOKEN"]
+    [services.fmd-server.health]
+      timeout = "5m"
     [services.fmd-server.env]
       FMD_MAXSAVEDLOC = "1000"
       FMD_MAXSAVEDPIC = "10"

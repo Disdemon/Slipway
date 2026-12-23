@@ -5,5 +5,7 @@
     image = "bpatrik/pigallery2:3.8.0"
     domains = ["{{domain}}"]
     volumes = ["pigallery2-config:/app/data/config", "pigallery2-db:/app/data/db", "pigallery2-images:/app/data/images:ro", "pigallery2-tmp:/app/data/tmp"]
+    [services.pigallery2.health]
+      timeout = "5m"
     [services.pigallery2.env]
       NODE_ENV = "production"

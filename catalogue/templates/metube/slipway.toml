@@ -5,6 +5,8 @@
     image = "ghcr.io/alexta69/metube:2026.11.14"
     domains = ["{{domain}}:8081"]
     volumes = ["metube-downloads:/downloads"]
+    [services.metube.health]
+      timeout = "5m"
     [services.metube.env]
       GID = "1000"
       UID = "1000"

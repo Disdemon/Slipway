@@ -5,6 +5,8 @@
     image = "lukedunsmoto/mediafetch:1.3.5"
     domains = ["{{domain}}:3002"]
     volumes = ["mediafetch-data:/data/downloads"]
+    [services.mediafetch.health]
+      timeout = "5m"
     [services.mediafetch.env]
       BASIC_AUTH_PASS = ""
       BASIC_AUTH_USER = ""

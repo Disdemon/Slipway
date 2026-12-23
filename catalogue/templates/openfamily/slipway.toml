@@ -5,3 +5,5 @@
     image = "ghcr.io/nexaflowfrance/openfamily:2.2.0"
     domains = ["{{domain}}:3000"]
     volumes = ["openfamily-data:/data"]
+    [services.openfamily.health]
+      timeout = "5m"

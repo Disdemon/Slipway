@@ -6,6 +6,8 @@
     domains = ["{{domain}}:9091"]
     volumes = ["transmission-config:/config", "transmission-downloads:/downloads", "transmission-watch:/watch"]
     secrets = ["PASS"]
+    [services.transmission.health]
+      timeout = "5m"
     [services.transmission.env]
       PGID = "1000"
       PUID = "1000"

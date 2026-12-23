@@ -5,6 +5,8 @@
     image = "ghcr.io/maplibre/martin:1.16.1"
     domains = ["{{domain}}:3000"]
     wait_for = ["martin-postgresql"]
+    [services.martin.health]
+      timeout = "5m"
     [services.martin.env]
       DATABASE_URL = "postgresql://postgres:${{martin-postgresql.POSTGRES_PASSWORD}}@${{martin-postgresql.SLIPWAY_PRIVATE_HOST}}:5432/martin-db"
       HOST = "https://{{domain}}"

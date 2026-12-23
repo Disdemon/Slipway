@@ -4,12 +4,16 @@
   [services.ente]
     image = "ghcr.io/ente/web:b665538f70621797702313cabff0db989081eeab"
     domains = ["{{domain}}:3000"]
+    [services.ente.health]
+      timeout = "5m"
     [services.ente.env]
       ENTE_ALBUMS_ORIGIN = "https://{{ente_albums_domain}}"
       ENTE_API_ORIGIN = "https://{{ente_museum_domain}}"
   [services.ente-albums]
     image = "ghcr.io/ente/web:b665538f70621797702313cabff0db989081eeab"
     domains = ["{{ente_albums_domain}}:3002"]
+    [services.ente-albums.health]
+      timeout = "5m"
     [services.ente-albums.env]
       ENTE_ALBUMS_ORIGIN = "https://{{ente_albums_domain}}"
       ENTE_API_ORIGIN = "https://{{ente_museum_domain}}"
@@ -21,6 +25,8 @@
     domains = ["{{ente_museum_domain}}:8080"]
     volumes = ["ente-museum-data:/data", "ente-museum-config:/config"]
     wait_for = ["ente-postgres", "ente-s3-init"]
+    [services.ente-museum.health]
+      timeout = "5m"
     [services.ente-museum.env]
       ENTE_APPS_ACCOUNTS = "https://{{domain}}"
       ENTE_APPS_CAST = "https://{{domain}}"
@@ -60,6 +66,8 @@
     domains = ["{{ente_s3_domain}}:9000"]
     volumes = ["ente-s3-data:/storage"]
     secrets = ["S3_SECRET"]
+    [services.ente-s3.health]
+      timeout = "5m"
   [services.ente-s3-init]
     image = "amazon/aws-cli:2.42.6"
     entrypoint = ["sh", "-c", "for b in b2-eu-cen wasabi-eu-central-2-v3 scw-eu-fr-v3; do aws --endpoint-url http://ente-s3:9000 s3api head-bucket --bucket $b 2>/dev/null || aws --endpoint-url http://ente-s3:9000 s3 mb s3://$b || exit 1; done; aws --endpoint-url http://ente-s3:9000 s3 ls"]

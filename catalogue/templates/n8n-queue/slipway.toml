@@ -7,6 +7,8 @@
     volumes = ["n8n-queue-data:/home/node/.n8n"]
     secrets = ["N8N_ENCRYPTION_KEY"]
     wait_for = ["n8n-queue-postgres", "n8n-queue-redis"]
+    [services.n8n-queue.health]
+      timeout = "5m"
     [services.n8n-queue.env]
       DB_POSTGRESDB_DATABASE = "n8n"
       DB_POSTGRESDB_HOST = "${{n8n-queue-postgres.SLIPWAY_PRIVATE_HOST}}"

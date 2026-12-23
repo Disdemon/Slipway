@@ -8,6 +8,8 @@
     volumes = ["openbao-data:/openbao/file"]
     [services.openbao.files]
       "/openbao/config/openbao.hcl" = "FILE_OPENBAO_CONFIG_OPENBAO_HCL"
+    [services.openbao.health]
+      timeout = "5m"
     [services.openbao.env]
       BAO_ADDR = "http://127.0.0.1:8200"
       FILE_OPENBAO_CONFIG_OPENBAO_HCL = "ui            = true\ndisable_mlock = true\n\napi_addr     = \"https://{{domain}}\"\ncluster_addr = \"https://openbao:8201\"\n\nstorage \"raft\" {\n  path    = \"/openbao/file\"\n  node_id = \"openbao-1\"\n}\n\nlistener \"tcp\" {\n  address         = \"0.0.0.0:8200\"\n  cluster_address = \"0.0.0.0:8201\"\n  # TLS is terminated by Traefik (Dokploy)\n  tls_disable     = true\n}\n"

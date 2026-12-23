@@ -5,3 +5,5 @@
     image = "mindsdb/mindsdb:v26.1.0"
     domains = ["{{domain}}:47334"]
     volumes = ["mindsdb-data:/root/mdb_storage"]
+    [services.mindsdb.health]
+      timeout = "5m"

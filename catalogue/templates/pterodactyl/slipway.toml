@@ -5,6 +5,8 @@
     image = "ghcr.io/pterodactyl/panel:v2.0.0"
     domains = ["{{domain}}"]
     volumes = ["pterodactyl-pterovar:/app/var", "pterodactyl-pteronginx:/etc/nginx/http.d", "pterodactyl-pterocerts:/etc/letsencrypt", "pterodactyl-pterologs:/app/storage/logs"]
+    [services.pterodactyl.health]
+      timeout = "5m"
     [services.pterodactyl.env]
       APP_ENV = "production"
       APP_ENVIRONMENT_ONLY = "false"

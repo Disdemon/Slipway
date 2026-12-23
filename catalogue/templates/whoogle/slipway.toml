@@ -4,3 +4,5 @@
   [services.whoogle]
     image = "benbusby/whoogle-search:1.2.4"
     domains = ["{{domain}}:5000"]
+    [services.whoogle.health]
+      timeout = "5m"

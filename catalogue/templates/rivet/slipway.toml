@@ -6,5 +6,7 @@
     domains = ["{{domain}}:6420"]
     volumes = ["rivet-data:/data"]
     secrets = ["RIVET__AUTH__ADMIN_TOKEN"]
+    [services.rivet.health]
+      timeout = "5m"
     [services.rivet.env]
       RIVET__FILE_SYSTEM__PATH = "/data"

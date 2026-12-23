@@ -5,3 +5,5 @@
     image = "quay.io/thanos/thanos:v0.42.5"
     command = ["query", "--http-address=0.0.0.0:10902", "--grpc-address=0.0.0.0:10901"]
     domains = ["{{domain}}:10902"]
+    [services.thanos.health]
+      timeout = "5m"

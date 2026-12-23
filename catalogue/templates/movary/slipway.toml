@@ -5,6 +5,9 @@
     image = "leepeuker/movary:latest@sha256:bb7b9a2f1d9d90bd7781b42ac34a253012e4a3ca358a6d0fc3c0ed021201f445"
     domains = ["{{domain}}:8080"]
     volumes = ["movary-storage:/app/storage"]
+    wait_for = ["movary-mysql"]
+    [services.movary.health]
+      timeout = "5m"
     [services.movary.env]
       APP_ENV = "production"
       APP_URL = "https://{{domain}}"

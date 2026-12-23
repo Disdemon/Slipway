@@ -5,6 +5,9 @@
     image = "ghcr.io/zcag/tela-proxy:0.7.0"
     domains = ["{{domain}}"]
     volumes = ["tela-caddy-data:/data", "tela-caddy-config:/config"]
+    wait_for = ["tela-backend", "tela-frontend"]
+    [services.tela.health]
+      timeout = "5m"
     [services.tela.env]
       TELA_SITE_ADDRESS = ":80"
       TELA_UPSTREAM_BACKEND = "tela-backend:8080"

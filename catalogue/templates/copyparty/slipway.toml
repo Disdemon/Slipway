@@ -7,5 +7,7 @@
     volumes = ["copyparty-data:/w"]
     [services.copyparty.files]
       "/cfg/trial.conf" = "FILE_CFG_TRIAL_CONF"
+    [services.copyparty.health]
+      timeout = "5m"
     [services.copyparty.env]
       FILE_CFG_TRIAL_CONF = "[global]\n  rproxy: -1\n  xff-src: lan\n[accounts]\n  admin: <redacted>\n[/]\n  /w\n  accs:\n    r: *\n    rwmda: admin\n"

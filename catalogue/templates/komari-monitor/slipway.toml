@@ -6,5 +6,7 @@
     domains = ["{{domain}}:25774"]
     volumes = ["komari-monitor-data:/app/data"]
     secrets = ["ADMIN_PASSWORD"]
+    [services.komari-monitor.health]
+      timeout = "5m"
     [services.komari-monitor.env]
       ADMIN_USERNAME = "admin"

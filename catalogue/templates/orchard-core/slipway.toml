@@ -5,5 +5,7 @@
     image = "orchardproject/orchardcore-cms-linux:3.0.1"
     domains = ["{{domain}}"]
     volumes = ["orchard-core-data:/app/App_Data"]
+    [services.orchard-core.health]
+      timeout = "5m"
     [services.orchard-core.env]
       ASPNETCORE_URLS = "http://+:80"

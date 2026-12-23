@@ -5,5 +5,7 @@
     image = "ipfs/kubo:latest@sha256:31b965f24ee47e3cb3832a5e3973f5102dd643932a9621a8c2fd7dbe5a0a799b"
     domains = ["{{domain}}:8080", "{{ipfs_domain}}:5001"]
     volumes = ["ipfs-data:/data/ipfs", "ipfs-staging:/export"]
+    [services.ipfs.health]
+      timeout = "5m"
     [services.ipfs.env]
       IPFS_PROFILE = "server"

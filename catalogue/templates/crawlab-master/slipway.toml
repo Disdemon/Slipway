@@ -5,6 +5,9 @@
     image = "crawlabteam/crawlab:latest@sha256:a0f72ac7325ad97dd9452f56871b0c0bc90225021abbd7857f447fc14fd68abb"
     domains = ["{{domain}}:8080"]
     volumes = ["crawlab-master-data:/root/.crawlab", "crawlab-master-crawlab-app-data:/data", "crawlab-master-crawlab-logs:/var/log/crawlab"]
+    wait_for = ["crawlab-master-mongo"]
+    [services.crawlab-master.health]
+      timeout = "5m"
     [services.crawlab-master.env]
       CRAWLAB_MONGO_AUTHSOURCE = "admin"
       CRAWLAB_MONGO_DB = "crawlab"

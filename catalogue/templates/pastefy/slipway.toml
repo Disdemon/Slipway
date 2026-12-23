@@ -4,6 +4,9 @@
   [services.pastefy]
     image = "interaapps/pastefy:latest@sha256:ff990286fab282039d7a5c926b3f51d8a20426eca118b653dd7483ec4a67644e"
     domains = ["{{domain}}"]
+    wait_for = ["pastefy-db"]
+    [services.pastefy.health]
+      timeout = "5m"
     [services.pastefy.env]
       DATABASE_DRIVER = "mysql"
       DATABASE_HOST = "${{pastefy-db.SLIPWAY_PRIVATE_HOST}}"

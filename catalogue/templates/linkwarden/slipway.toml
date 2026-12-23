@@ -7,6 +7,8 @@
     volumes = ["linkwarden-data:/data/data"]
     secrets = ["NEXTAUTH_SECRET"]
     wait_for = ["linkwarden-meilisearch", "linkwarden-postgresql"]
+    [services.linkwarden.health]
+      timeout = "5m"
     [services.linkwarden.env]
       DATABASE_URL = "postgresql://postgres:${{linkwarden-postgresql.POSTGRES_PASSWORD}}@${{linkwarden-postgresql.SLIPWAY_PRIVATE_HOST}}:5432/linkwarden"
       MEILI_HOST = "http://${{linkwarden-meilisearch.SLIPWAY_PRIVATE_HOST}}:7700"

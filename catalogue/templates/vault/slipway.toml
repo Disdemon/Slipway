@@ -6,6 +6,8 @@
     command = ["server"]
     domains = ["{{domain}}:8200"]
     volumes = ["vault-data:/vault/file"]
+    [services.vault.health]
+      timeout = "5m"
     [services.vault.env]
       VAULT_ADDR = "http://127.0.0.1:8200"
       VAULT_API_ADDR = "https://{{domain}}"

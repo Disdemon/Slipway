@@ -6,6 +6,8 @@
     command = ["mage", "start", "default_project"]
     domains = ["{{domain}}:6789"]
     volumes = ["mage-ai-mageai-data:/home/src"]
+    [services.mage-ai.health]
+      timeout = "5m"
     [services.mage-ai.env]
       ENV = "production"
       PROJECT_NAME = "default_project"

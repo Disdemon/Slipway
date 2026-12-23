@@ -6,5 +6,7 @@
     domains = ["{{domain}}:3000"]
     volumes = ["silverbullet-space:/space"]
     secrets = ["PASSWORD_SILVERBULLET"]
+    [services.silverbullet.health]
+      timeout = "5m"
     [services.silverbullet.env]
       SB_USER = "silverbullet:${{silverbullet.PASSWORD_SILVERBULLET}}"

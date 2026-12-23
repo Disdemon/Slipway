@@ -7,6 +7,8 @@
     volumes = ["n8n-with-postgresql-data:/home/node/.n8n"]
     secrets = ["N8N_RUNNERS_AUTH_TOKEN"]
     wait_for = ["n8n-with-postgresql-postgresql"]
+    [services.n8n-with-postgresql.health]
+      timeout = "5m"
     [services.n8n-with-postgresql.env]
       DB_POSTGRESDB_DATABASE = "n8n"
       DB_POSTGRESDB_HOST = "${{n8n-with-postgresql-postgresql.SLIPWAY_PRIVATE_HOST}}"
@@ -34,6 +36,7 @@
       WEBHOOK_URL = "https://{{domain}}"
   [services.n8n-with-postgresql-task-runners]
     image = "n8nio/runners:2.47.7"
+    wait_for = ["n8n-with-postgresql"]
     [services.n8n-with-postgresql-task-runners.env]
       N8N_RUNNERS_AUTH_TOKEN = "${{n8n-with-postgresql.N8N_RUNNERS_AUTH_TOKEN}}"
       N8N_RUNNERS_AUTO_SHUTDOWN_TIMEOUT = "15"

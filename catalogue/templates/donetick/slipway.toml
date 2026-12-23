@@ -6,6 +6,8 @@
     domains = ["{{domain}}:2021"]
     volumes = ["donetick-data:/donetick-data", "donetick-config:/config"]
     secrets = ["DT_JWT_SECRET"]
+    [services.donetick.health]
+      timeout = "5m"
     [services.donetick.env]
       DT_ENV = "selfhosted"
       DT_SERVER_PUBLIC_HOST = "https://{{domain}}"

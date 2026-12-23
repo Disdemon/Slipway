@@ -44,6 +44,13 @@ The address has to be on the catalogue's own server, and is not sent its token.
 change the check. That neither fails the pull request for an app nor writes to
 the branch.
 
+**What the first run changed in the importers.** A service waits for the ones
+its file lists under `depends_on`, since a server deploys one after another. The
+first page of an app may take 5 minutes instead of 1. Of two databases with the
+same password in the file, an address gets the password of the one it names. Two
+apps that speak only WebSocket are checked by a connection. MongoDB 8.0 is
+8.0.40, as older ones stop or crash on Linux 6.19 and newer.
+
 ## Consequences
 
 - A weekly run is about 23 jobs, at most 10 at a time. GitHub does not charge for

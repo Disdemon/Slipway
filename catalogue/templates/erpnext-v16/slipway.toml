@@ -6,6 +6,9 @@
     command = ["nginx-entrypoint.sh"]
     domains = ["{{domain}}:8080"]
     volumes = ["erpnext-v16-sites:/home/frappe/frappe-bench/sites"]
+    wait_for = ["erpnext-v16-backend", "erpnext-v16-websocket"]
+    [services.erpnext-v16.health]
+      timeout = "5m"
     [services.erpnext-v16.env]
       BACKEND = "${{erpnext-v16-backend.SLIPWAY_PRIVATE_HOST}}:8000"
       FRAPPE_SITE_NAME_HEADER = "$host"

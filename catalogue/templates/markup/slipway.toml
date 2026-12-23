@@ -6,6 +6,8 @@
     domains = ["{{domain}}:3000"]
     secrets = ["WORKOS_COOKIE_PASSWORD"]
     wait_for = ["markup-db"]
+    [services.markup.health]
+      timeout = "5m"
     [services.markup.env]
       DATABASE_URL = "postgresql://markup:${{markup-db.POSTGRES_PASSWORD}}@${{markup-db.SLIPWAY_PRIVATE_HOST}}:5432/markup"
       NEXT_PUBLIC_DB_PROVIDER = "postgres"

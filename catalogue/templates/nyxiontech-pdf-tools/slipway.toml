@@ -4,3 +4,5 @@
   [services.nyxiontech-pdf-tools]
     image = "ghcr.io/jurecki007/nyxiontech-tools:1.2.0"
     domains = ["{{domain}}"]
+    [services.nyxiontech-pdf-tools.health]
+      timeout = "5m"

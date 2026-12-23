@@ -5,6 +5,8 @@
     image = "lscr.io/linuxserver/emby:4.10.2"
     domains = ["{{domain}}:8096"]
     volumes = ["emby-config:/config", "emby-tvshows:/tvshows", "emby-movies:/movies"]
+    [services.emby.health]
+      timeout = "5m"
     [services.emby.env]
       PGID = "1000"
       PUID = "1000"

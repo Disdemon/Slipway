@@ -6,6 +6,8 @@
     domains = ["{{domain}}:8080"]
     volumes = ["opentodo-data:/data"]
     secrets = ["OPENTODO_SETUP_TOKEN"]
+    [services.opentodo.health]
+      timeout = "5m"
     [services.opentodo.env]
       OPENTODO_ALLOW_SIGNUP = "false"
       OPENTODO_BASE_URL = ""

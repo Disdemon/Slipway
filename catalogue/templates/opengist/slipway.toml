@@ -5,6 +5,8 @@
     image = "ghcr.io/thomiceli/opengist:1"
     domains = ["{{domain}}:6157"]
     volumes = ["opengist-data:/opengist"]
+    [services.opengist.health]
+      timeout = "5m"
     [services.opengist.env]
       GID = "1001"
       OG_LOG_LEVEL = "info"

@@ -5,6 +5,8 @@
     image = "atlassian/confluence-server:8.6-ubuntu-jdk17"
     domains = ["{{domain}}:8090"]
     volumes = ["confluence-data:/var/atlassian/application-data/confluence"]
+    [services.confluence.health]
+      timeout = "5m"
     [services.confluence.env]
       CATALINA_CONNECTOR_PROXYNAME = ""
       CATALINA_CONNECTOR_SCHEME = "http"

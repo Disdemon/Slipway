@@ -6,5 +6,7 @@
     domains = ["{{domain}}:4317"]
     volumes = ["satgas-data:/data", "satgas-home:/home/node"]
     secrets = ["SATGAS_TOKEN"]
+    [services.satgas.health]
+      timeout = "5m"
     [services.satgas.env]
       SATGAS_PUBLIC_URL = "https://{{domain}}"

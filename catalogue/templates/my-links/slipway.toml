@@ -6,6 +6,8 @@
     domains = ["{{domain}}:3333"]
     secrets = ["APP_KEY"]
     wait_for = ["my-links-postgres"]
+    [services.my-links.health]
+      timeout = "5m"
     [services.my-links.env]
       APP_URL = "https://{{domain}}"
       DB_DATABASE = "mylinks"

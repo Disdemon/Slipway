@@ -8,6 +8,8 @@
     secrets = ["GEN_SECRET_KEY"]
     [services.searxng.files]
       "/etc/searxng/settings.yml" = "FILE_ETC_SEARXNG_SETTINGS_YML"
+    [services.searxng.health]
+      timeout = "5m"
     [services.searxng.env]
       FILE_ETC_SEARXNG_SETTINGS_YML = "use_default_settings: true\n\nserver:\n  secret_key: \"${{searxng.GEN_SECRET_KEY}}\"\n  limiter: false\n  image_proxy: false\n\nvalkey:\n  url: valkey://${{searxng-valkey.SLIPWAY_PRIVATE_HOST}}:6379/0\n"
   [services.searxng-valkey]

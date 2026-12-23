@@ -6,6 +6,8 @@
     domains = ["{{domain}}:8000"]
     volumes = ["wupnext-db:/app/db"]
     secrets = ["DJANGO_SUPERUSER_PASSWORD", "SECRET_KEY"]
+    [services.wupnext.health]
+      timeout = "5m"
     [services.wupnext.env]
       ALLOWED_HOSTS = "{{domain}}"
       CSRF_TRUSTED_ORIGINS = "https://{{domain}}"
@@ -21,6 +23,7 @@
     image = "docker.io/javierlnmn/wupnext:latest@sha256:5e1294ca115393c3e248de62341671b2c42c99e9b8d601722b1215a8e7788225"
     command = ["python", "manage.py", "qcluster"]
     volumes = ["wupnext-db:/app/db"]
+    wait_for = ["wupnext"]
     [services.wupnext-worker.env]
       ALLOWED_HOSTS = "{{domain}}"
       CSRF_TRUSTED_ORIGINS = "https://{{domain}}"

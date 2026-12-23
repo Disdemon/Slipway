@@ -6,6 +6,8 @@
     domains = ["{{domain}}:8080"]
     volumes = ["systemprompt-web:/app/web", "systemprompt-storage:/app/storage/data", "systemprompt-profiles:/app/services/profiles/docker"]
     wait_for = ["systemprompt-postgres"]
+    [services.systemprompt.health]
+      timeout = "5m"
     [services.systemprompt.env]
       ANTHROPIC_API_KEY = ""
       DATABASE_URL = "postgres://systemprompt:${{systemprompt-postgres.POSTGRES_PASSWORD}}@${{systemprompt-postgres.SLIPWAY_PRIVATE_HOST}}:5432/systemprompt"

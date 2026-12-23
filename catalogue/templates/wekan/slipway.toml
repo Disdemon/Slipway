@@ -6,6 +6,8 @@
     domains = ["{{domain}}:8080"]
     volumes = ["wekan-data:/data"]
     wait_for = ["wekan-mongo"]
+    [services.wekan.health]
+      timeout = "5m"
     [services.wekan.env]
       BROWSER_POLICY_ENABLED = "true"
       DDP_TRANSPORT = "sockjs"

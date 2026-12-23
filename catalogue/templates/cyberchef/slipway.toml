@@ -5,3 +5,5 @@
     image = "ghcr.io/gchq/cyberchef:11.5.0"
     domains = ["{{domain}}:8080"]
     volumes = ["cyberchef-data:/app/data"]
+    [services.cyberchef.health]
+      timeout = "5m"

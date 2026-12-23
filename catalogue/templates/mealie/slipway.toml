@@ -5,6 +5,8 @@
     image = "ghcr.io/mealie-recipes/mealie:v3.31.0"
     domains = ["{{domain}}:9000"]
     volumes = ["mealie-data:/app/data"]
+    [services.mealie.health]
+      timeout = "5m"
     [services.mealie.env]
       ALLOW_SIGNUP = "true"
       MAX_WORKERS = "1"

@@ -5,6 +5,8 @@
     image = "ghcr.io/hargata/lubelogger:v1.6.5"
     domains = ["{{domain}}:8080"]
     volumes = ["lubelogger-data:/App/data", "lubelogger-keys:/root/.aspnet/DataProtection-Keys"]
+    [services.lubelogger.health]
+      timeout = "5m"
     [services.lubelogger.env]
       EnableAuth = "false"
       LANG = "en_US.UTF-8"

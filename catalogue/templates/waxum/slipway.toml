@@ -6,6 +6,8 @@
     domains = ["{{domain}}:3451"]
     volumes = ["waxum-data:/app/whatsapp_sessions"]
     secrets = ["SUPERADMIN_TOKEN"]
+    [services.waxum.health]
+      timeout = "5m"
     [services.waxum.env]
       SQLITE_PATH = "/app/whatsapp_sessions/waxum.db"
       WHATSAPP_STORAGE_PATH = "/app/whatsapp_sessions"

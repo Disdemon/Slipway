@@ -5,6 +5,8 @@
     image = "docker.gitea.com/gitea:1.24.4"
     domains = ["{{domain}}:3000"]
     volumes = ["gitea-sqlite-data:/data"]
+    [services.gitea-sqlite.health]
+      timeout = "5m"
     [services.gitea-sqlite.env]
       USER_GID = "1000"
       USER_UID = "1000"

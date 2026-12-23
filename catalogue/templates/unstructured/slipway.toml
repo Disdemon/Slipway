@@ -5,3 +5,5 @@
     image = "downloads.unstructured.io/unstructured-io/unstructured-api:0.1.16"
     domains = ["{{domain}}:8000"]
     secrets = ["UNSTRUCTURED_API_KEY"]
+    [services.unstructured.health]
+      timeout = "5m"

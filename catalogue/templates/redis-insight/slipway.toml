@@ -6,6 +6,8 @@
     domains = ["{{domain}}:5540"]
     volumes = ["redis-insight-data:/data"]
     secrets = ["RI_ENCRYPTION_KEY"]
+    [services.redis-insight.health]
+      timeout = "5m"
     [services.redis-insight.env]
       RI_APP_HOST = "0.0.0.0"
       RI_APP_PORT = "5540"

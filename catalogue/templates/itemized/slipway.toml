@@ -5,6 +5,8 @@
     image = "ghcr.io/itemizedapp/itemized:1.2.4"
     domains = ["{{domain}}:8080"]
     volumes = ["itemized-data:/data"]
+    [services.itemized.health]
+      timeout = "5m"
     [services.itemized.env]
       BASE_URL = "https://{{domain}}"
       TRUST_PROXY = "true"

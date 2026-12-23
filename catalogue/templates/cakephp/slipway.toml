@@ -5,6 +5,9 @@
     image = "ghcr.io/themusicdev/cakephp-hello:1.0.0"
     domains = ["{{domain}}"]
     secrets = ["SECURITY_SALT"]
+    wait_for = ["cakephp-mariadb"]
+    [services.cakephp.health]
+      timeout = "5m"
     [services.cakephp.env]
       DATABASE_URL = "mysql://admin:${{cakephp-mariadb.MARIADB_PASSWORD}}@${{cakephp-mariadb.SLIPWAY_PRIVATE_HOST}}:3306/cakephp?encoding=utf8mb4"
       DEBUG = "false"

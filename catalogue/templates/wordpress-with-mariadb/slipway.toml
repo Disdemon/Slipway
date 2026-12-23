@@ -5,6 +5,9 @@
     image = "wordpress:7.1.4"
     domains = ["{{domain}}"]
     volumes = ["wordpress-with-mariadb-files:/var/www/html"]
+    wait_for = ["wordpress-with-mariadb-mariadb"]
+    [services.wordpress-with-mariadb.health]
+      timeout = "5m"
     [services.wordpress-with-mariadb.env]
       WORDPRESS_DB_HOST = "${{wordpress-with-mariadb-mariadb.SLIPWAY_PRIVATE_HOST}}"
       WORDPRESS_DB_NAME = "wordpress"

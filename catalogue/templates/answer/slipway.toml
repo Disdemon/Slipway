@@ -6,6 +6,8 @@
     domains = ["{{domain}}:9080"]
     volumes = ["answer-data:/data"]
     wait_for = ["answer-db"]
+    [services.answer.health]
+      timeout = "5m"
 
 [databases]
   [databases.answer-db]

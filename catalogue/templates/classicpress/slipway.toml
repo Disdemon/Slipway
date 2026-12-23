@@ -5,6 +5,9 @@
     image = "classicpress/classicpress:php8.3-apache"
     domains = ["{{domain}}"]
     volumes = ["classicpress-wordpress-data:/var/www/html"]
+    wait_for = ["classicpress-db"]
+    [services.classicpress.health]
+      timeout = "5m"
     [services.classicpress.env]
       WORDPRESS_DB_HOST = "${{classicpress-db.SLIPWAY_PRIVATE_HOST}}"
       WORDPRESS_DB_NAME = "wordpress"

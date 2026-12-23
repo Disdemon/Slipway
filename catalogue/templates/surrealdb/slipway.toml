@@ -8,5 +8,7 @@
     domains = ["{{domain}}:8000"]
     volumes = ["surrealdb-db-data:/usr/app/data"]
     secrets = ["SURREAL_PASS"]
+    [services.surrealdb.health]
+      timeout = "5m"
     [services.surrealdb.env]
       SURREAL_USER = "admin"

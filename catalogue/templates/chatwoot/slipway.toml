@@ -8,6 +8,9 @@
     domains = ["{{domain}}:3000"]
     volumes = ["chatwoot-rails-data:/app/storage"]
     secrets = ["SECRET_KEY_BASE"]
+    wait_for = ["chatwoot-postgres", "chatwoot-redis"]
+    [services.chatwoot.health]
+      timeout = "5m"
     [services.chatwoot.env]
       ACTIVE_STORAGE_SERVICE = "local"
       ENABLE_ACCOUNT_SIGNUP = "false"

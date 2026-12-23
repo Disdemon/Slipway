@@ -5,6 +5,9 @@
     image = "ghcr.io/azuracast/azuracast:latest@sha256:dd1bf3f42c2a15cd2a36a0c9d7dd62e76a93ba4ddd41c680e6436eae3a379195"
     domains = ["{{domain}}"]
     volumes = ["azuracast-station-data:/var/azuracast/stations", "azuracast-data:/var/azuracast/www_tmp", "azuracast-uploads:/var/azuracast/uploads", "azuracast-backups:/var/azuracast/backups"]
+    wait_for = ["azuracast-mariadb"]
+    [services.azuracast.health]
+      timeout = "5m"
     [services.azuracast.env]
       AZURACAST_DC_REVISION = "1"
       LANG = "en_US.UTF-8"

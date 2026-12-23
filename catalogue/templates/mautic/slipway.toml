@@ -7,6 +7,8 @@
     domains = ["{{domain}}"]
     volumes = ["mautic-data:/var/www/html"]
     wait_for = ["mautic-mysql"]
+    [services.mautic.health]
+      timeout = "5m"
     [services.mautic.env]
       DOCKER_MAUTIC_ROLE = "mautic_web"
       DOCKER_MAUTIC_RUN_MIGRATIONS = "true"
@@ -38,6 +40,8 @@
     image = "phpmyadmin/phpmyadmin@sha256:16d0f09c25a2dee07739af9dc11e72c1bf7fb776a449f6cc03ec00b33d0c6d9b"
     domains = ["{{mautic_phpmyadmin_domain}}"]
     wait_for = ["mautic-mysql"]
+    [services.mautic-phpmyadmin.health]
+      timeout = "5m"
     [services.mautic-phpmyadmin.env]
       PMA_HOST = "${{mautic-mysql.SLIPWAY_PRIVATE_HOST}}"
       PMA_PORT = "3306"

@@ -4,6 +4,9 @@
   [services.quant-ux]
     image = "klausenschaefersinho/quant-ux@sha256:0ba160dcd24c64152ba97c410e3ed1ba8b6c8ca6110d4c2e73d966b032b812e5"
     domains = ["{{domain}}:8082"]
+    wait_for = ["quant-ux-qux-be"]
+    [services.quant-ux.health]
+      timeout = "5m"
     [services.quant-ux.env]
       QUX_AUTH = "qux"
       QUX_KEYCLOAK_CLIENT = ""
@@ -18,6 +21,7 @@
     image = "klausenschaefersinho/quant-ux-backend@sha256:7192a1f176e210ed894d2bcf57a6d96547d2af453ec84cf6db9f28b8e5d9ffe1"
     volumes = ["quant-ux-qux-be-data:/app-data"]
     secrets = ["QUX_JWT_PASSWORD", "QUX_MAIL_PASSWORD"]
+    wait_for = ["quant-ux-mongo"]
     [services.quant-ux-qux-be.env]
       QUX_AUTH_SERVICE = "qux"
       QUX_HTTP_HOST = "https://{{domain}}"
@@ -37,6 +41,10 @@
   [services.quant-ux-qux-ws]
     image = "klausenschaefersinho/quant-ux-websocket@sha256:cf663d6c001bbaa57cda9db6f9508eb96df33960980e3174c0158cf969c51cbc"
     domains = ["{{quant_ux_qux_ws_domain}}:8086"]
+    wait_for = ["quant-ux-qux-be"]
+    [services.quant-ux-qux-ws.health]
+      port = 8086
+      timeout = "5m"
     [services.quant-ux-qux-ws.env]
       QUX_SERVER = "http://quant-ux-backend:8080/"
       QUX_SERVER_PORT = "8086"

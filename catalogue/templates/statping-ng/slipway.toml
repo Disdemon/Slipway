@@ -5,6 +5,8 @@
     image = "adamboutcher/statping-ng:latest@sha256:e32bd2e50ca023f37b0650e1942d51cb9269a2caab11042bc0cc53fac0474a2b"
     domains = ["{{domain}}:8080"]
     volumes = ["statping-ng-app:/app"]
+    [services.statping-ng.health]
+      timeout = "5m"
     [services.statping-ng.env]
       DB_CONN = "sqlite"
       TZ = "UTC"

@@ -4,6 +4,9 @@
   [services.joplin-server]
     image = "joplin/server:3.7.1"
     domains = ["{{domain}}:22300"]
+    wait_for = ["joplin-server-joplin-db"]
+    [services.joplin-server.health]
+      timeout = "5m"
     [services.joplin-server.env]
       APP_BASE_URL = "https://{{domain}}"
       APP_PORT = "22300"

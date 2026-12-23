@@ -6,6 +6,8 @@
     domains = ["{{domain}}:3030"]
     volumes = ["traggo-data:/data"]
     secrets = ["TRAGGO_DEFAULT_USER_PASS"]
+    [services.traggo.health]
+      timeout = "5m"
     [services.traggo.env]
       TRAGGO_DATABASE_CONNECTION = "/data/traggo.db"
       TRAGGO_DATABASE_DIALECT = "sqlite3"

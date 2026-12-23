@@ -220,7 +220,7 @@ func Convert(file string, src []byte, pin func(string) (string, error)) (convert
 		}
 	}
 	convert.Fix(file, doc.Content[0])
-	before := convert.Jobs(doc.Content[0])
+	before, after := convert.Jobs(doc.Content[0])
 	decls, optional, err := prepare(doc.Content[0], h.port, defaults)
 	if err != nil {
 		return convert.Converted{}, err
@@ -256,7 +256,7 @@ func Convert(file string, src []byte, pin func(string) (string, error)) (convert
 	}
 	return convert.Build(convert.App{
 		Name: tpl, Description: h.slogan, Category: convert.Category(h.category), Website: h.documentation, Tags: h.tags,
-		Source: Source, Origin: "Coolify's catalogue", Port: h.port, Web: decls, Optional: optional, Inputs: inputs, Plans: plans, PreDeploy: before,
+		Source: Source, Origin: "Coolify's catalogue", Port: h.port, Web: decls, Optional: optional, Inputs: inputs, Plans: plans, PreDeploy: before, After: after,
 		Value: valueOf,
 	})
 }

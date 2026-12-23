@@ -5,6 +5,8 @@
     image = "quay.io/soketi/soketi:1.6-16-debian"
     domains = ["{{domain}}:6001"]
     secrets = ["SOKETI_DEFAULT_APP_KEY", "SOKETI_DEFAULT_APP_SECRET"]
+    [services.soketi.health]
+      timeout = "5m"
     [services.soketi.env]
       SOKETI_DEBUG = "0"
       SOKETI_DEFAULT_APP_ID = "soketi"

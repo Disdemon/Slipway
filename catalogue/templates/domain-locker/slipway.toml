@@ -4,6 +4,9 @@
   [services.domain-locker]
     image = "lissy93/domain-locker:latest@sha256:270d1fceaf762ec4d2c655edd4fc7dbd8b3131d7a96d15582ed52e260d1d1b9b"
     domains = ["{{domain}}:3000"]
+    wait_for = ["domain-locker-postgres"]
+    [services.domain-locker.health]
+      timeout = "5m"
     [services.domain-locker.env]
       DL_ENV_TYPE = "selfHosted"
       DL_PG_HOST = "${{domain-locker-postgres.SLIPWAY_PRIVATE_HOST}}"
@@ -15,6 +18,7 @@
   [services.domain-locker-updater]
     image = "alpine:3.20"
     command = ["/bin/sh", "-c", "\n\n  apk add --no-cache curl &&\n  echo '0 3 * * * /usr/bin/curl -s -X POST http://domain-locker:3000/api/domain-updater' > /etc/crontabs/root &&\n  echo '0 4 * * * /usr/bin/curl -s -X POST http://domain-locker:3000/api/expiration-reminders' >> /etc/crontabs/root &&\n  crond -f -L /dev/stdout\n"]
+    wait_for = ["domain-locker"]
 
 [databases]
   [databases.domain-locker-postgres]

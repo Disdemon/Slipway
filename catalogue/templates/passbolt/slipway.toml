@@ -7,6 +7,8 @@
     domains = ["{{domain}}"]
     volumes = ["passbolt-gpg-volume:/etc/passbolt/gpg", "passbolt-jwt-volume:/etc/passbolt/jwt"]
     wait_for = ["passbolt-mariadb"]
+    [services.passbolt.health]
+      timeout = "5m"
     [services.passbolt.env]
       APP_FULL_BASE_URL = "https://{{domain}}"
       DATASOURCES_DEFAULT_DATABASE = "passbolt-db"

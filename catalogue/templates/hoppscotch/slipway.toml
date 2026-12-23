@@ -6,6 +6,8 @@
     domains = ["{{domain}}"]
     secrets = ["DATA_ENCRYPTION_KEY"]
     wait_for = ["hoppscotch-db-migration"]
+    [services.hoppscotch.health]
+      timeout = "5m"
     [services.hoppscotch.env]
       DATABASE_URL = "postgresql://postgres:${{hoppscotch-db.POSTGRES_PASSWORD}}@hoppscotch-db:5432/hoppscotch"
       ENABLE_SUBPATH_BASED_ACCESS = "true"

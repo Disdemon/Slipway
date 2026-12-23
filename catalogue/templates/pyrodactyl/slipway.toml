@@ -5,6 +5,8 @@
     image = "ghcr.io/pyrodactyl-oss/pyrodactyl:latest@sha256:3c1008e2b9337655e60100eaff0fc4dcda4cad4834ae3cced9ab3baf861ad955"
     domains = ["{{domain}}"]
     volumes = ["pyrodactyl-pterovar:/app/var", "pyrodactyl-pteronginx:/etc/nginx/http.d", "pyrodactyl-pterocerts:/etc/letsencrypt", "pyrodactyl-pterologs:/app/storage/logs"]
+    [services.pyrodactyl.health]
+      timeout = "5m"
     [services.pyrodactyl.env]
       APP_ENV = "production"
       APP_ENVIRONMENT_ONLY = "false"

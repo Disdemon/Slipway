@@ -12,6 +12,8 @@
       "/etc/envoy/cds.yaml" = "FILE_ETC_ENVOY_CDS_YAML"
       "/etc/envoy/envoy.yaml" = "FILE_ETC_ENVOY_ENVOY_YAML"
       "/etc/envoy/lds.template.yaml" = "FILE_ETC_ENVOY_LDS_TEMPLATE_YAML"
+    [services.supabase.health]
+      timeout = "5m"
     [services.supabase.env]
       ANON_KEY = "${{supabase-studio.SUPABASE_ANON_KEY}}"
       ANON_KEY_ASYMMETRIC = "${{supabase-studio.SUPABASE_ANON_KEY}}"
@@ -175,7 +177,7 @@
     image = "supabase/storage-api:v1.60.4"
     volumes = ["supabase-storage:/var/lib/storage"]
     secrets = ["S3_PROTOCOL_ACCESS_KEY_ID", "S3_PROTOCOL_ACCESS_KEY_SECRET"]
-    wait_for = ["supabase-db"]
+    wait_for = ["supabase-db", "supabase-imgproxy", "supabase-rest"]
     [services.supabase-storage.env]
       ANON_KEY = "${{supabase-studio.SUPABASE_ANON_KEY}}"
       AUTH_JWT_SECRET = "${{supabase-studio.AUTH_JWT_SECRET}}"
@@ -229,6 +231,8 @@
     command = ["/bin/sh", "-c", "/app/bin/migrate && /app/bin/supavisor eval \"$(cat /etc/pooler/pooler.exs)\" && /app/bin/server"]
     secrets = ["POOLER_TENANT_ID", "VAULT_ENC_KEY"]
     wait_for = ["supabase-db"]
+    [services.supabase-supavisor.limits]
+      nofile = "100000"
     [services.supabase-supavisor.files]
       "/etc/pooler/pooler.exs" = "FILE_ETC_POOLER_POOLER_EXS"
     [services.supabase-supavisor.env]

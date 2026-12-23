@@ -5,6 +5,9 @@
     image = "jitsi/web:unstable"
     domains = ["{{domain}}:8000"]
     volumes = ["jitsi-jitsiwebconfig:/config", "jitsi-jitsiwebtranscripts:/usr/share/jitsi-meet/transcripts"]
+    wait_for = ["jitsi-prosody"]
+    [services.jitsi.health]
+      timeout = "5m"
     [services.jitsi.env]
       DISABLE_HTTPS = "1"
       ENABLE_AUTH = "0"
@@ -28,6 +31,7 @@
   [services.jitsi-jicofo]
     image = "jitsi/jicofo:unstable"
     volumes = ["jitsi-jicofo-jitsijicofoconfig:/config"]
+    wait_for = ["jitsi-prosody"]
     [services.jitsi-jicofo.env]
       JICOFO_AUTH_PASSWORD = "${{jitsi-prosody.JICOFO_AUTH_PASSWORD}}"
       JICOFO_AUTH_USER = "focus"
@@ -41,6 +45,7 @@
   [services.jitsi-jvb]
     image = "jitsi/jvb:unstable"
     volumes = ["jitsi-jvb-jitsijvbconfig:/config"]
+    wait_for = ["jitsi-prosody"]
     [services.jitsi-jvb.env]
       JVB_ADVERTISE_IPS = ""
       JVB_AUTH_PASSWORD = "${{jitsi-prosody.JVB_AUTH_PASSWORD}}"

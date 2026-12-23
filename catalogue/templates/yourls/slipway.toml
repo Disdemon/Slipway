@@ -7,6 +7,8 @@
     volumes = ["yourls-data:/var/www/html"]
     secrets = ["YOURLS_PASS"]
     wait_for = ["yourls-mysql"]
+    [services.yourls.health]
+      timeout = "5m"
     [services.yourls.env]
       YOURLS_DB_HOST = "yourls-mysql"
       YOURLS_DB_NAME = "yourls"

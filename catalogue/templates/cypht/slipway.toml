@@ -7,6 +7,8 @@
     volumes = ["cypht-attachments:/var/lib/hm3/attachments"]
     secrets = ["AUTH_PASSWORD"]
     wait_for = ["cypht-db", "cypht-redis"]
+    [services.cypht.health]
+      timeout = "5m"
     [services.cypht.env]
       ADMIN_USERS = "admin"
       AUTH_TYPE = "DB"

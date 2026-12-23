@@ -6,6 +6,8 @@
     domains = ["{{domain}}"]
     volumes = ["gonic-data:/data", "gonic-music:/music", "gonic-playlists:/playlists", "gonic-cache:/cache"]
     wait_for = ["gonic-init"]
+    [services.gonic.health]
+      timeout = "5m"
     [services.gonic.env]
       GONIC_SCAN_AT_START_ENABLED = "true"
       TZ = "Africa/Cairo"

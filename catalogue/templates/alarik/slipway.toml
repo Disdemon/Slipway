@@ -6,6 +6,8 @@
     domains = ["{{domain}}:8080"]
     volumes = ["alarik-storage:/app/Storage"]
     secrets = ["ADMIN_PASSWORD", "JWT"]
+    [services.alarik.health]
+      timeout = "5m"
     [services.alarik.env]
       ADMIN_USERNAME = "alarik"
       ALLOW_ACCOUNT_CREATION = "false"
@@ -14,6 +16,9 @@
   [services.alarik-console]
     image = "ghcr.io/achtungsoftware/alarik-console:latest@sha256:f7abd3efb08099dbd0a585bf5b93c67817b8e6b33a85abcd414578b9c8bf97c5"
     domains = ["{{alarik_console_domain}}:3000"]
+    wait_for = ["alarik"]
+    [services.alarik-console.health]
+      timeout = "5m"
     [services.alarik-console.env]
       NUXT_PUBLIC_ALLOW_ACCOUNT_CREATION = "false"
       NUXT_PUBLIC_API_BASE_URL = "https://{{domain}}"

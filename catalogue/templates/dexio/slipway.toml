@@ -6,6 +6,8 @@
     domains = ["{{domain}}:8080"]
     volumes = ["dexio-data:/data"]
     secrets = ["DEXIO_SECRET_KEY"]
+    [services.dexio.health]
+      timeout = "5m"
     [services.dexio.env]
       DEXIO_DB = "/data/dexio.db"
       DEXIO_FILES_DIR = "/data/files"

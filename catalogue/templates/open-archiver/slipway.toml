@@ -7,6 +7,8 @@
     volumes = ["open-archiver-archiver-data:/var/data/open-archiver"]
     secrets = ["ENCRYPTION_KEY", "JWT_SECRET", "STORAGE_ENCRYPTION_KEY"]
     wait_for = ["open-archiver-meilisearch", "open-archiver-postgres", "open-archiver-valkey"]
+    [services.open-archiver.health]
+      timeout = "5m"
     [services.open-archiver.env]
       BODY_SIZE_LIMIT = "100M"
       DATABASE_URL = "postgresql://postgres:${{open-archiver-postgres.POSTGRES_PASSWORD}}@${{open-archiver-postgres.SLIPWAY_PRIVATE_HOST}}:5432/open_archive"

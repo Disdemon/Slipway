@@ -5,3 +5,5 @@
     image = "ghcr.io/secops-7/mikrodash:0.9.4"
     domains = ["{{domain}}:3081"]
     volumes = ["mikrodash-data:/data"]
+    [services.mikrodash.health]
+      timeout = "5m"

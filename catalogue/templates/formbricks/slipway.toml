@@ -6,6 +6,9 @@
     domains = ["{{domain}}:3000"]
     volumes = ["formbricks-uploads:/home/nextjs/apps/web/uploads"]
     secrets = ["CRON_SECRET", "ENCRYPTION_KEY", "NEXTAUTH_SECRET"]
+    wait_for = ["formbricks-postgres"]
+    [services.formbricks.health]
+      timeout = "5m"
     [services.formbricks.env]
       DATABASE_URL = "postgresql://postgres:postgres@${{formbricks-postgres.SLIPWAY_PRIVATE_HOST}}:5432/formbricks?schema=public"
       EMAIL_VERIFICATION_DISABLED = "1"

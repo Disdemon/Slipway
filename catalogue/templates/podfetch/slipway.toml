@@ -6,6 +6,8 @@
     domains = ["{{domain}}:8000"]
     volumes = ["podfetch-podcasts:/app/podcasts", "podfetch-db:/app/db"]
     secrets = ["PASSWORD"]
+    [services.podfetch.health]
+      timeout = "5m"
     [services.podfetch.env]
       BASIC_AUTH = "true"
       DATABASE_URL = "sqlite:///app/db/podcast.db"

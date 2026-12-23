@@ -5,3 +5,5 @@
     image = "ghcr.io/open-webui/open-webui:v0.13.3"
     domains = ["{{domain}}:8080"]
     volumes = ["open-webui-open-webui:/app/backend/data"]
+    [services.open-webui.health]
+      timeout = "5m"

@@ -4,6 +4,8 @@
   [services.autotouch-webhook-starter]
     image = "ghcr.io/autotouch-ai/autotouch-webhook-starter:0.1.0"
     domains = ["{{domain}}:8080"]
+    [services.autotouch-webhook-starter.health]
+      timeout = "5m"
     [services.autotouch-webhook-starter.env]
       AUTOTOUCH_API_BASE_URL = "https://app.autotouch.ai/api"
       AUTOTOUCH_API_KEY = ""

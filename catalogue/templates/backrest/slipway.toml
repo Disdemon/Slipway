@@ -6,5 +6,7 @@
     no_new_privileges = true
     domains = ["{{domain}}:9898"]
     volumes = ["backrest-data:/data", "backrest-config:/config", "backrest-cache:/cache", "backrest-repos:/repos"]
+    [services.backrest.health]
+      timeout = "5m"
     [services.backrest.env]
       TZ = "UTC"

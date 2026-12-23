@@ -5,6 +5,8 @@
     image = "registry.rocket.chat/rocketchat/rocket.chat:9.0.0"
     domains = ["{{domain}}:3000"]
     wait_for = ["rocketchat-mongodb"]
+    [services.rocketchat.health]
+      timeout = "5m"
     [services.rocketchat.env]
       DEPLOY_METHOD = "docker"
       MAIL_URL = "test@example.com"

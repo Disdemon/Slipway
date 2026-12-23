@@ -222,6 +222,7 @@ func loadService(name string, n *yaml.Node) (Service, error) {
 	unsupported := func(key, why string) {
 		s.Unsupported = append(s.Unsupported, key+" "+why)
 	}
+	cleared := false // the entrypoint is there and empty: do without the image's
 	for k, v := range pairs(n) {
 		var err error
 		switch k {
@@ -233,6 +234,7 @@ func loadService(name string, n *yaml.Node) (Service, error) {
 			s.Command, err = commandOf(v)
 		case "entrypoint":
 			s.Entrypoint, err = commandOf(v)
+			cleared = err == nil && len(s.Entrypoint) == 0 && v.Tag != "!!null"
 		case "user":
 			s.User = strings.TrimSpace(v.Value)
 		case "environment":
@@ -285,6 +287,12 @@ func loadService(name string, n *yaml.Node) (Service, error) {
 		if err != nil {
 			return s, fmt.Errorf("%s: %w", k, err)
 		}
+	}
+	switch {
+	case cleared && len(s.Command) > 0:
+		s.Entrypoint, s.Command = s.Command, nil
+	case cleared:
+		unsupported("entrypoint", "is empty, and there is no command: Slipway starts the image's own")
 	}
 	settleCapabilities(s.Container)
 	s.Container = s.Container.Clone()

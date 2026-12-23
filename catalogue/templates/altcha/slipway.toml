@@ -6,3 +6,5 @@
     domains = ["{{domain}}:8080"]
     volumes = ["altcha-data:/data"]
     secrets = ["DEFAULT_ROOT_PASSWORD"]
+    [services.altcha.health]
+      timeout = "5m"

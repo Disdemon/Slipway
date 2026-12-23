@@ -6,7 +6,9 @@
     domains = ["{{domain}}"]
     volumes = ["seafile-data:/shared"]
     secrets = ["INIT_SEAFILE_ADMIN_PASSWORD", "JWT_PRIVATE_KEY", "SEAFILE_MYSQL_DB_PASSWORD"]
-    wait_for = ["seafile-db"]
+    wait_for = ["seafile-db", "seafile-redis"]
+    [services.seafile.health]
+      timeout = "5m"
     [services.seafile.env]
       CACHE_PROVIDER = "redis"
       ENABLE_GO_FILESERVER = "true"

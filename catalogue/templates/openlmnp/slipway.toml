@@ -5,6 +5,8 @@
     image = "manganate06/openlmnp:1.6.6"
     domains = ["{{domain}}:8000"]
     volumes = ["openlmnp-database:/var/www/html/database", "openlmnp-storage:/var/www/html/storage"]
+    [services.openlmnp.health]
+      timeout = "5m"
     [services.openlmnp.env]
       ALLOW_REGISTRATION = "auto"
       APP_URL = "https://{{domain}}"

@@ -7,6 +7,8 @@
     wait_for = ["openlivery-api", "openlivery-web"]
     [services.openlivery.files]
       "/etc/caddy/Caddyfile" = "FILE_ETC_CADDY_CADDYFILE"
+    [services.openlivery.health]
+      timeout = "5m"
     [services.openlivery.env]
       FILE_ETC_CADDY_CADDYFILE = ":80 {\n  handle /api/* {\n    reverse_proxy openlivery-api:8000\n  }\n  handle {\n    reverse_proxy openlivery-web:3000\n  }\n}\n"
   [services.openlivery-api]

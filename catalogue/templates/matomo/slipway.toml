@@ -5,6 +5,9 @@
     image = "matomo:5.1-apache"
     domains = ["{{domain}}"]
     volumes = ["matomo-matomo:/var/www/html"]
+    wait_for = ["matomo-db"]
+    [services.matomo.health]
+      timeout = "5m"
     [services.matomo.env]
       MATOMO_DATABASE_DB = "matomo"
       MATOMO_DATABASE_HOST = "${{matomo-db.SLIPWAY_PRIVATE_HOST}}"

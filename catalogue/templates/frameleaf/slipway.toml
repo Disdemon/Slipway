@@ -6,6 +6,8 @@
     domains = ["{{domain}}:2283"]
     volumes = ["frameleaf-library:/data", "frameleaf-studio-worker:/run/frameleaf/studio-worker"]
     wait_for = ["frameleaf-database"]
+    [services.frameleaf.health]
+      timeout = "5m"
     [services.frameleaf.env]
       DB_DATABASE_NAME = "frameleaf"
       DB_HOSTNAME = "frameleaf-database"

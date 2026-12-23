@@ -7,6 +7,8 @@
     volumes = ["wanderer-uploads:/app/uploads"]
     secrets = ["UPLOAD_PASSWORD"]
     wait_for = ["wanderer-db", "wanderer-search"]
+    [services.wanderer.health]
+      timeout = "5m"
     [services.wanderer.env]
       BODY_SIZE_LIMIT = "Infinity"
       MEILI_MASTER_KEY = "${{wanderer-search.MEILI_MASTER_KEY}}"
@@ -24,6 +26,8 @@
     volumes = ["wanderer-db-data:/pb_data"]
     secrets = ["POCKETBASE_ENCRYPTION_KEY"]
     wait_for = ["wanderer-search"]
+    [services.wanderer-db.health]
+      timeout = "5m"
     [services.wanderer-db.env]
       MEILI_MASTER_KEY = "${{wanderer-search.MEILI_MASTER_KEY}}"
       MEILI_URL = "http://${{wanderer-search.SLIPWAY_PRIVATE_HOST}}:7700"
@@ -33,6 +37,8 @@
     domains = ["search.{{domain}}:7700"]
     volumes = ["wanderer-search-data:/meili_data/data.ms"]
     secrets = ["MEILI_MASTER_KEY"]
+    [services.wanderer-search.health]
+      timeout = "5m"
     [services.wanderer-search.env]
       MEILI_NO_ANALYTICS = "true"
       MEILI_URL = "http://${{wanderer-search.SLIPWAY_PRIVATE_HOST}}:7700"

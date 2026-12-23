@@ -6,7 +6,9 @@
     domains = ["{{domain}}:3000"]
     volumes = ["automatisch-storage:/automatisch/storage"]
     secrets = ["APP_SECRET_KEY", "ENCRYPTION_KEY", "WEBHOOK_SECRET_KEY"]
-    wait_for = ["automatisch-postgres"]
+    wait_for = ["automatisch-postgres", "automatisch-redis"]
+    [services.automatisch.health]
+      timeout = "5m"
     [services.automatisch.env]
       API_URL = "https://{{domain}}"
       APP_ENV = "production"
@@ -23,6 +25,7 @@
   [services.automatisch-worker]
     image = "automatischio/automatisch:0.15.0"
     volumes = ["automatisch-storage:/automatisch/storage"]
+    wait_for = ["automatisch"]
     [services.automatisch-worker.env]
       APP_ENV = "production"
       APP_SECRET_KEY = "${{automatisch.APP_SECRET_KEY}}"

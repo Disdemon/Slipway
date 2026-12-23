@@ -9,6 +9,8 @@
     secrets = ["MQTT_PASSWORD"]
     [services.mosquitto.files]
       "/mosquitto/config/mosquitto.conf" = "FILE_MOSQUITTO_CONFIG_MOSQUITTO_CONF"
+    [services.mosquitto.health]
+      timeout = "5m"
     [services.mosquitto.env]
       FILE_MOSQUITTO_CONFIG_MOSQUITTO_CONF = "persistence true\npersistence_location /mosquitto/data/\nlog_dest stdout\n\nlistener 1883\nprotocol mqtt\n\nlistener 9001\nprotocol websockets\n\nallow_anonymous false\npassword_file /mosquitto/data/passwordfile\n"
       MQTT_USERNAME = "mqtt"

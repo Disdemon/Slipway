@@ -13,6 +13,8 @@
           service = "openpanel-op-api"
           port = 3000
           strip = true
+    [services.openpanel.health]
+      timeout = "5m"
     [services.openpanel.env]
       API_URL = "https://{{domain}}/api"
       CLICKHOUSE_URL = "http://${{openpanel-op-ch.SLIPWAY_PRIVATE_HOST}}:8123/openpanel"

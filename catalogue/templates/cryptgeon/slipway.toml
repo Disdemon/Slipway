@@ -5,6 +5,8 @@
     image = "cupcakearmy/cryptgeon:2.9.3"
     domains = ["{{domain}}:8000"]
     wait_for = ["cryptgeon-redis"]
+    [services.cryptgeon.health]
+      timeout = "5m"
     [services.cryptgeon.env]
       ALLOW_ADVANCED = "true"
       ALLOW_FILES = "true"

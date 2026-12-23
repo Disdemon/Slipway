@@ -102,6 +102,9 @@ type App struct {
 	Plans    []compose.Plan
 	// PreDeploy are the commands of Jobs, by service.
 	PreDeploy map[string]string
+	// After is what a service waits for only to start in order, which does
+	// not tell it where that is.
+	After map[string][]string
 	// Value says what a sentinel's name stands for.
 	Value func(name string) (Kind, string, error)
 }
@@ -218,7 +221,13 @@ type service struct {
 	RunOnce    bool              `toml:"run_once,omitempty"`
 	Retries    int               `toml:"run_once_retries,omitzero"`
 	WaitFor    []string          `toml:"wait_for,omitempty"`
+	Health     *health           `toml:"health,omitempty"`
 	Env        map[string]string `toml:"env,omitempty"`
+}
+
+type health struct {
+	Port    int    `toml:"port,omitzero"`
+	Timeout string `toml:"timeout"`
 }
 
 type rules struct {
@@ -255,8 +264,41 @@ type meta struct {
 // moved are images their makers publish somewhere else now, or under another
 // tag. Checked 2026-12-23.
 var moved = map[string]string{
-	"gcr.io/zenika-hub/alpine-chrome:124": "zenika/alpine-chrome:124",
-	"dbeaver/cloudbeaver:26":              "dbeaver/cloudbeaver:26.3",
+	// On Linux 6.19 and newer these stop at once, or crash after a minute:
+	// https://www.mongodb.com/docs/manual/administration/production-notes/
+	"mongo:8.0.29":                          "mongo:8.0.40",
+	"percona/percona-server-mongodb:8.3.13": "percona/percona-server-mongodb:8.3.18",
+	"gcr.io/zenika-hub/alpine-chrome:124":   "zenika/alpine-chrome:124",
+	"dbeaver/cloudbeaver:26":                "dbeaver/cloudbeaver:26.3",
+}
+
+// oldMongo is a MongoDB with that same trouble.
+var oldMongo = regexp.MustCompile(`^8\.0\.([0-9]|[12][0-9]|3[0-6])$`)
+
+// untalkative are ports that take connections and answer no plain request,
+// as they speak WebSocket only, by image: a connection is what shows that
+// they run.
+var untalkative = map[string]int{"klausenschaefersinho/quant-ux-websocket": 8086, "hivemq/hivemq-ce": 8000}
+
+// raised are limits an image sets itself, which it may not where Docker's
+// own are lower.
+var raised = map[string]map[string]string{"supabase/supavisor": {"nofile": "100000"}}
+
+// asked are settings an app does not start without, that its file leaves
+// empty.
+var asked = map[string][]string{"reelsaw": {"OPENAI_API_KEY"}}
+
+// startTime is how long the first page of an app may take: many set up
+// their database first.
+const startTime = "5m"
+
+// repository is an image without its version.
+func repository(image string) string {
+	repo, _, _ := strings.Cut(strings.TrimPrefix(image, "docker.io/"), "@")
+	if i := strings.LastIndex(repo, ":"); i > strings.LastIndex(repo, "/") {
+		repo = repo[:i]
+	}
+	return repo
 }
 
 // gone are images nobody can download any more, so an app that runs one
@@ -299,12 +341,16 @@ func build(app App, usedFirst, plainHosts bool) (Converted, error) {
 		if to := moved[*image]; to != "" {
 			*image = to
 		}
-		repo, _, _ := strings.Cut(strings.TrimPrefix(*image, "docker.io/"), "@")
-		if j := strings.LastIndex(repo, ":"); j > strings.LastIndex(repo, "/") {
-			repo = repo[:j]
-		}
-		if slices.Contains(gone, repo) {
+		if repo := repository(*image); slices.Contains(gone, repo) {
 			return Converted{}, fmt.Errorf("its image %s is not public any more", repo)
+		}
+		for _, k := range asked[tpl] {
+			if v, ok := plans[i].Spec.Env[k]; ok && v == "" {
+				plans[i].Spec.Env[k] = InputSentinel(k)
+				if in := (Input{Name: k, Required: true}); !slices.Contains(app.Inputs, in) {
+					app.Inputs = append(slices.Clone(app.Inputs), in)
+				}
+			}
 		}
 	}
 	if !state.ValidStackName(tpl) {
@@ -446,6 +492,7 @@ func build(app App, usedFirst, plainHosts bool) (Converted, error) {
 	// fixed user name, a domain, or a secret generated on the first
 	// service that uses it, which the others refer to.
 	values := map[string]string{}
+	atHost := map[string][][2]string{} // a password's sentinel -> its databases' hosts, and their passwords
 	for _, p := range plans {
 		if p.Database == nil {
 			continue
@@ -454,6 +501,7 @@ func build(app App, usedFirst, plainHosts bool) (Converted, error) {
 			v := p.Secrets[k]
 			if sm := sentinelRe.FindStringSubmatch(v); sm != nil && sm[0] == v {
 				values[sm[1]] = "${{" + names[p.From] + "." + k + "}}"
+				atHost[v] = append(atHost[v], [2]string{"@" + p.From + ":", values[sm[1]]})
 			} else if v != "" && !sentinelRe.MatchString(v) {
 				// One written into the file: Slipway makes its own, which
 				// those that have it as a password refer to.
@@ -494,6 +542,13 @@ func build(app App, usedFirst, plainHosts bool) (Converted, error) {
 	var signed [][2]string // the tokens among the secrets
 	resolve := func(p compose.Plan, key, v string) (string, error) {
 		var err error
+		// Two databases that share a password have one each in Slipway: an
+		// address has the one of the database it names.
+		for sentinel, dbs := range atHost {
+			for _, db := range dbs {
+				v = strings.ReplaceAll(v, sentinel+db[0], db[1]+db[0])
+			}
+		}
 		out := sentinelRe.ReplaceAllStringFunc(v, func(s string) string {
 			name := sentinelRe.FindStringSubmatch(s)[1]
 			if got, ok := values[name]; ok {
@@ -581,6 +636,9 @@ func build(app App, usedFirst, plainHosts bool) (Converted, error) {
 		}
 		if p.Database != nil {
 			d := &database{Engine: p.Database.Engine, Version: p.Database.Version}
+			if d.Engine == "mongodb" && oldMongo.MatchString(d.Version) {
+				d.Version = "8.0.40"
+			}
 			if len(env) > 0 {
 				d.Env = env
 			}
@@ -606,6 +664,12 @@ func build(app App, usedFirst, plainHosts bool) (Converted, error) {
 				}
 				s.Limits[name] = l.String()
 			}
+		}
+		if s.Limits == nil {
+			s.Limits = raised[repository(s.Image)]
+		}
+		if len(s.Domains) > 0 {
+			s.Health = &health{Port: untalkative[repository(s.Image)], Timeout: startTime}
 		}
 		for _, line := range []struct {
 			args []string
@@ -748,6 +812,23 @@ func build(app App, usedFirst, plainHosts bool) (Converted, error) {
 	loaded, err := templates.Load(fsys)
 	if err != nil {
 		return Converted{}, err
+	}
+	for from, on := range app.After {
+		if s := f.Services[names[from]]; s != nil {
+			s.WaitFor = slices.DeleteFunc(s.WaitFor, func(n string) bool {
+				return slices.ContainsFunc(on, func(d string) bool { return names[d] == n })
+			})
+		}
+	}
+	if len(app.After) > 0 {
+		st.Reset()
+		if err := toml.NewEncoder(&st).Encode(f); err != nil {
+			return Converted{}, err
+		}
+		fsys[tpl+"/slipway.toml"] = &fstest.MapFile{Data: st.Bytes()}
+		if loaded, err = templates.Load(fsys); err != nil {
+			return Converted{}, err
+		}
 	}
 	return out, reachable(loaded[0].Parts)
 }

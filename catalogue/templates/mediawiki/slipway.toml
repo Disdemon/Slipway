@@ -5,3 +5,5 @@
     image = "mediawiki:1.46.2"
     domains = ["{{domain}}"]
     volumes = ["mediawiki-images:/var/www/html/images", "mediawiki-sqlite:/var/www/html/data"]
+    [services.mediawiki.health]
+      timeout = "5m"

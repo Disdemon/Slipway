@@ -7,6 +7,8 @@
     volumes = ["weblate-data:/app/data", "weblate-cache:/app/cache"]
     secrets = ["WEBLATE_ADMIN_PASSWORD"]
     wait_for = ["weblate-cache", "weblate-database"]
+    [services.weblate.health]
+      timeout = "5m"
     [services.weblate.env]
       POSTGRES_DB = "weblate"
       POSTGRES_HOST = "${{weblate-database.SLIPWAY_PRIVATE_HOST}}"

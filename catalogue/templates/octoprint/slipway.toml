@@ -5,5 +5,7 @@
     image = "octoprint/octoprint:1.11.8"
     domains = ["{{domain}}:5000"]
     volumes = ["octoprint-data:/octoprint"]
+    [services.octoprint.health]
+      timeout = "5m"
     [services.octoprint.env]
       TZ = "UTC"

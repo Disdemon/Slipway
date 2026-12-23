@@ -7,5 +7,7 @@
     domains = ["{{domain}}:9000", "{{silo_domain}}:9001"]
     volumes = ["silo-silo:/data"]
     secrets = ["MINIO_ROOT_PASSWORD"]
+    [services.silo.health]
+      timeout = "5m"
     [services.silo.env]
       MINIO_ROOT_USER = "silo_usr"

@@ -4,6 +4,8 @@
   [services.open-fiesta]
     image = "ghcr.io/jaainil/open-fiesta-ghcr:latest@sha256:404737ed2e4dd8a9bc1967edd35fd5b5b5e9f75042eba4a7b9de93936a1c851b"
     domains = ["{{domain}}:3000"]
+    [services.open-fiesta.health]
+      timeout = "5m"
     [services.open-fiesta.env]
       GEMINI_API_KEY = "${GEMINI_API_KEY}"
       NODE_ENV = "production"

@@ -5,6 +5,8 @@
     image = "healthchecks/healthchecks:v5.0.3"
     domains = ["{{domain}}:8000"]
     volumes = ["healthchecks-data:/data"]
+    [services.healthchecks.health]
+      timeout = "5m"
     [services.healthchecks.env]
       ALLOWED_HOSTS = "*"
       DB = "sqlite"

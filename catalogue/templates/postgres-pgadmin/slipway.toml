@@ -11,6 +11,8 @@
     [services.postgres-pgadmin.files]
       "/pgadmin4/pgpass" = "FILE_PGADMIN4_PGPASS"
       "/pgadmin4/servers.json" = "FILE_PGADMIN4_SERVERS_JSON"
+    [services.postgres-pgadmin.health]
+      timeout = "5m"
     [services.postgres-pgadmin.env]
       FILE_PGADMIN4_PGPASS = "${{postgres-pgadmin-postgres.SLIPWAY_PRIVATE_HOST}}:5432:*:admin:${{postgres-pgadmin-postgres.POSTGRES_PASSWORD}}\n"
       FILE_PGADMIN4_SERVERS_JSON = "{\n  \"Servers\": {\n    \"1\": {\n      \"Name\": \"PostgreSQL\",\n      \"Group\": \"Servers\",\n      \"Host\": \"postgres\",\n      \"Port\": 5432,\n      \"MaintenanceDB\": \"postgres\",\n      \"Username\": \"admin\",\n      \"PassFile\": \"/var/lib/pgadmin/pgpass\",\n      \"SSLMode\": \"prefer\"\n    }\n  }\n}\n"

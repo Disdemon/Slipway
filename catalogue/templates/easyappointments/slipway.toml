@@ -4,6 +4,9 @@
   [services.easyappointments]
     image = "alextselegidis/easyappointments:1.6.1"
     domains = ["{{domain}}"]
+    wait_for = ["easyappointments-mysql"]
+    [services.easyappointments.health]
+      timeout = "5m"
     [services.easyappointments.env]
       BASE_URL = "https://{{domain}}"
       DB_HOST = "${{easyappointments-mysql.SLIPWAY_PRIVATE_HOST}}"

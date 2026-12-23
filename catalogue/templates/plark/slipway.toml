@@ -5,3 +5,5 @@
     image = "plarkinc/plark:latest@sha256:b28fd19eec1f5bcc88865016aa230c7c7bbf51874f71d64f191d1d461f151e8d"
     domains = ["{{domain}}"]
     volumes = ["plark-data:/var/data"]
+    [services.plark.health]
+      timeout = "5m"

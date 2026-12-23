@@ -7,6 +7,8 @@
     volumes = ["linkace-data:/app/storage"]
     secrets = ["GEN_APP_KEY"]
     wait_for = ["linkace-db"]
+    [services.linkace.health]
+      timeout = "5m"
     [services.linkace.env]
       APP_KEY = "base64:${{linkace.GEN_APP_KEY}}"
       APP_URL = "https://{{domain}}"

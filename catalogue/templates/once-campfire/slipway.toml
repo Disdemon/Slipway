@@ -6,6 +6,8 @@
     domains = ["{{domain}}"]
     volumes = ["once-campfire-storage:/rails/storage"]
     secrets = ["SECRET_KEY_BASE"]
+    [services.once-campfire.health]
+      timeout = "5m"
     [services.once-campfire.env]
       DISABLE_SSL = "true"
       SKIP_TELEMETRY = "true"

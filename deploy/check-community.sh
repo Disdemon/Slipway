@@ -65,7 +65,7 @@ check() {
 		[ -z "$why" ] || return 0
 		waiting="$(printf '%s\n' "$all" | jq -r '[.services[] | select(.deploy.status != "succeeded") | .name] | join(", ")')"
 		[ -n "$waiting" ] || break
-		[ "$(date +%s)" -lt "$until" ] || { why="$waiting did not become ready in $minutes minutes"; return 0; }
+		[ "$(date +%s)" -lt "$until" ] || { why="$waiting did not become ready in $minutes minutes$(printf '%s\n' "$all" | jq -r '[.services[] | select(.deploy.status != "succeeded") | .status.message // "" | select(. != "")][0] // "" | if . == "" then "" else ": " + . end')"; return 0; }
 		sleep 3
 	done
 	# Any answer of the app itself will do: many have a sign-in page or only
@@ -88,7 +88,7 @@ check() {
 # report shows what each service of a project was doing, and its logs.
 report() {
 	all="$(api GET "/api/v1/projects/$1/services")" || return 0
-	printf '%s\n' "$all" | jq -r '.services[] | "\(.name): \(.status.state // "-"), deploy \(.deploy.status) \(.deploy.message // "")"'
+	printf '%s\n' "$all" | jq -r '.services[] | "\(.name): \(.status.state // "-"), deploy \(.deploy.status) \(.deploy.message // "") \(.status.message // "")"'
 	for s in $(printf '%s\n' "$all" | jq -r '.services[].name'); do
 		echo "--- logs of $s"
 		api GET "/api/v1/projects/$1/services/$s/logs?lines=40" | jq -r '.logs, (.failed_logs // empty)' | tail -n 60 || true

@@ -5,6 +5,9 @@
     image = "codeberg.org/forgejo/forgejo:16"
     domains = ["{{domain}}:3000"]
     volumes = ["forgejo-server:/data"]
+    wait_for = ["forgejo-db"]
+    [services.forgejo.health]
+      timeout = "5m"
     [services.forgejo.env]
       FORGEJO__database__DB_TYPE = "postgres"
       FORGEJO__database__HOST = "${{forgejo-db.SLIPWAY_PRIVATE_HOST}}:5432"

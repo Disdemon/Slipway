@@ -6,6 +6,8 @@
     domains = ["{{domain}}:3000"]
     volumes = ["hermoso-data:/data"]
     secrets = ["HERMOSO_SECRET_KEY", "HERMOSO_SERVER_TOKEN"]
+    [services.hermoso.health]
+      timeout = "5m"
     [services.hermoso.env]
       HERMOSO_API_KEY = ""
       HERMOSO_PUBLIC_URL = "https://{{domain}}"

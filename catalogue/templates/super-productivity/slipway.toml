@@ -4,3 +4,5 @@
   [services.super-productivity]
     image = "johannesjo/super-productivity:v20.3.2"
     domains = ["{{domain}}"]
+    [services.super-productivity.health]
+      timeout = "5m"

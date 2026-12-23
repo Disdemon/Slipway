@@ -7,6 +7,8 @@
     volumes = ["joomla-data:/var/www/html"]
     secrets = ["JOOMLA_ADMIN_PASSWORD"]
     wait_for = ["joomla-db"]
+    [services.joomla.health]
+      timeout = "5m"
     [services.joomla.env]
       JOOMLA_ADMIN_EMAIL = "{{admin_email}}"
       JOOMLA_ADMIN_USER = "Joomla Administrator"

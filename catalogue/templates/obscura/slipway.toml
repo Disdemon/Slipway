@@ -5,8 +5,11 @@
     image = "caddy:2.10.2-alpine"
     domains = ["{{domain}}"]
     secrets = ["OBSCURA_API_TOKEN"]
+    wait_for = ["obscura-cdp", "obscura-mcp"]
     [services.obscura.files]
       "/etc/caddy/Caddyfile" = "FILE_ETC_CADDY_CADDYFILE"
+    [services.obscura.health]
+      timeout = "5m"
     [services.obscura.env]
       FILE_ETC_CADDY_CADDYFILE = ":80 {\n    @mcp path /mcp /mcp/*\n    @cdpVersion path /json/version /json/version/\n\n    handle @mcp {\n        @authorized header Authorization \"Bearer {$OBSCURA_API_TOKEN}\"\n\n        handle @authorized {\n            reverse_proxy obscura-mcp:3000\n        }\n\n        respond \"Unauthorized\" 401\n    }\n\n    handle @cdpVersion {\n        @authorized header Authorization \"Bearer {$OBSCURA_API_TOKEN}\"\n\n        handle @authorized {\n            header Content-Type application/json\n            respond `{\"Browser\":\"Obscura\",\"Protocol-Version\":\"1.3\",\"webSocketDebuggerUrl\":\"wss://{$OBSCURA_HOST}/devtools/browser?access_token={$OBSCURA_API_TOKEN}\"}` 200\n        }\n\n        respond \"Unauthorized\" 401\n    }\n\n    handle {\n        @authorizedByHeader header Authorization \"Bearer {$OBSCURA_API_TOKEN}\"\n        @authorizedByQuery {\n            path /devtools/*\n            query access_token={$OBSCURA_API_TOKEN}\n        }\n\n        handle @authorizedByHeader {\n            reverse_proxy obscura-cdp:9222\n        }\n\n        handle @authorizedByQuery {\n            reverse_proxy obscura-cdp:9222\n        }\n\n        respond \"Unauthorized\" 401\n    }\n}\n"
       OBSCURA_HOST = "{{domain}}"

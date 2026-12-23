@@ -6,6 +6,8 @@
     domains = ["{{domain}}"]
     volumes = ["piwigo-data:/var/www/html/piwigo", "piwigo-scripts:/usr/local/bin/scripts"]
     wait_for = ["piwigo-mariadb"]
+    [services.piwigo.health]
+      timeout = "5m"
     [services.piwigo.env]
       PIWIGO_GID = "1000"
       PIWIGO_UID = "1000"

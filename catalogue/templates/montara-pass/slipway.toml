@@ -6,6 +6,8 @@
     domains = ["api.{{domain}}:8080"]
     secrets = ["APP_SECRET", "GEN_SUPER_USER_PASSWORD"]
     wait_for = ["montara-pass-postgres", "montara-pass-redis"]
+    [services.montara-pass.health]
+      timeout = "5m"
     [services.montara-pass.env]
       API_PUBLIC_URL = "https://api.{{domain}}"
       APP_NAME = "montara-pass"
@@ -36,6 +38,9 @@
   [services.montara-pass-web]
     image = "ghcr.io/montara-project/montara-pass/community/web:v2.17.0"
     domains = ["{{domain}}:3000"]
+    wait_for = ["montara-pass"]
+    [services.montara-pass-web.health]
+      timeout = "5m"
     [services.montara-pass-web.env]
       API_PUBLIC_URL = "https://api.{{domain}}"
 

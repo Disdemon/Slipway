@@ -5,5 +5,7 @@
     image = "ghcr.io/gitbucket/gitbucket:4.48.0"
     domains = ["{{domain}}:8080"]
     volumes = ["gitbucket-data:/gitbucket"]
+    [services.gitbucket.health]
+      timeout = "5m"
     [services.gitbucket.env]
       GITBUCKET_HOME = "/gitbucket"

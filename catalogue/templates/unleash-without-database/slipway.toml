@@ -6,6 +6,8 @@
     command = ["node", "index.js"]
     domains = ["{{domain}}:4242"]
     secrets = ["UNLEASH_DEFAULT_ADMIN_PASSWORD"]
+    [services.unleash-without-database.health]
+      timeout = "5m"
     [services.unleash-without-database.env]
       DATABASE_SSL = "false"
       INIT_CLIENT_API_TOKENS = "default:development.unleash-insecure-api-token"

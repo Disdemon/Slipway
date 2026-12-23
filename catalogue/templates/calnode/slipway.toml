@@ -6,6 +6,8 @@
     domains = ["{{domain}}:3000"]
     volumes = ["calnode-data:/data"]
     secrets = ["CALNODE_ENCRYPTION_KEY"]
+    [services.calnode.health]
+      timeout = "5m"
     [services.calnode.env]
       BASE_URL = "http:{{domain}}"
       CALNODE_RECOVERY_SECRET = ""

@@ -6,6 +6,8 @@
     domains = ["{{domain}}:3000"]
     secrets = ["AUTH_SECRET", "KEK_VERSION_1"]
     wait_for = ["corsfix-mongodb", "corsfix-redis"]
+    [services.corsfix.health]
+      timeout = "5m"
     [services.corsfix.env]
       AUTH_TRUST_HOST = "true"
       AUTH_URL = "https://{{domain}}"
@@ -18,6 +20,8 @@
     image = "ghcr.io/corsfix/corsfix-proxy:8899bb15e71c7238285ccefc4c95a0cd47daeaf0"
     domains = ["{{corsfix_proxy_domain}}"]
     wait_for = ["corsfix-mongodb", "corsfix-redis"]
+    [services.corsfix-proxy.health]
+      timeout = "5m"
     [services.corsfix-proxy.env]
       ALLOWED_ORIGINS = ""
       ALLOWED_TARGETS = ""
@@ -30,7 +34,7 @@
 [databases]
   [databases.corsfix-mongodb]
     engine = "mongodb"
-    version = "8.0.17"
+    version = "8.0.40"
     [databases.corsfix-mongodb.env]
       MONGO_INITDB_DATABASE = "db"
       MONGO_INITDB_ROOT_USERNAME = "corsfix"

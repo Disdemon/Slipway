@@ -6,6 +6,8 @@
     domains = ["{{domain}}"]
     volumes = ["dolibarr-docs:/var/www/documents", "dolibarr-custom:/var/www/html/custom"]
     secrets = ["DOLI_ADMIN_PASSWORD"]
+    [services.dolibarr.health]
+      timeout = "5m"
     [services.dolibarr.env]
       DOLI_ADMIN_LOGIN = "dolibarr"
       DOLI_COMPANY_NAME = "MyBigCompany"

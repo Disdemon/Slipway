@@ -4,5 +4,7 @@
   [services.swagger-ui]
     image = "swaggerapi/swagger-ui:v5.36.0"
     domains = ["{{domain}}:8080"]
+    [services.swagger-ui.health]
+      timeout = "5m"
     [services.swagger-ui.env]
       SWAGGER_JSON_URL = "https://petstore3.swagger.io/api/v3/openapi.json"

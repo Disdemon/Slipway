@@ -5,5 +5,7 @@
     image = "ghcr.io/ferrlabs/lfsx:1.14.1"
     domains = ["{{domain}}:8080"]
     volumes = ["lfsx-data:/var/lib/lfsx"]
+    [services.lfsx.health]
+      timeout = "5m"
     [services.lfsx.env]
       LFSX_AUTH = "github"

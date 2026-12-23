@@ -6,6 +6,8 @@
     domains = ["{{domain}}"]
     volumes = ["anonupload-uploads:/var/www/html/uploads"]
     secrets = ["ADMIN_PASSWORD"]
+    [services.anonupload.health]
+      timeout = "5m"
     [services.anonupload.env]
       ADMIN_EMAIL = "{{admin_email}}"
       CONTACT_EMAIL = "{{admin_email}}"

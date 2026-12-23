@@ -5,6 +5,9 @@
     image = "classicpress/classicpress:2.7.4-php8.5-apache"
     domains = ["{{domain}}"]
     volumes = ["classicpress-with-mysql-files:/var/www/html"]
+    wait_for = ["classicpress-with-mysql-mysql"]
+    [services.classicpress-with-mysql.health]
+      timeout = "5m"
     [services.classicpress-with-mysql.env]
       CLASSICPRESS_DB_HOST = "${{classicpress-with-mysql-mysql.SLIPWAY_PRIVATE_HOST}}"
       CLASSICPRESS_DB_NAME = "classicpress"

@@ -13,6 +13,8 @@
           path = "/socket.io"
           service = "sim-realtime"
           port = 3002
+    [services.sim.health]
+      timeout = "5m"
     [services.sim.env]
       BETTER_AUTH_SECRET = "${{sim-realtime.BETTER_AUTH_SECRET}}"
       BETTER_AUTH_URL = "https://{{domain}}"

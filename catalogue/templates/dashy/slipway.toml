@@ -5,6 +5,8 @@
     image = "lissy93/dashy:4.9.18"
     domains = ["{{domain}}:8080"]
     volumes = ["dashy-user-data:/app/user-data"]
+    [services.dashy.health]
+      timeout = "5m"
     [services.dashy.env]
       PGID = "1000"
       PUID = "1000"

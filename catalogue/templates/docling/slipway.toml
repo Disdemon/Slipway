@@ -4,6 +4,8 @@
   [services.docling]
     image = "ghcr.io/docling-project/docling-serve-cpu:v1.38.2"
     domains = ["{{domain}}:5001"]
+    [services.docling.health]
+      timeout = "5m"
     [services.docling.env]
       DOCLING_NUM_THREADS = "4"
       DOCLING_SERVE_ENABLE_UI = "true"

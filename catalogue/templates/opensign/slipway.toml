@@ -5,8 +5,12 @@
     image = "caddy:2.11.9-alpine"
     command = ["sh", "-c", "printf ':3001 {\n handle_path /api/* {\n reverse_proxy opensign-server:8080\n }\n handle {\n reverse_proxy opensign-client:3000\n }\n}\n' > /tmp/Caddyfile && caddy run --config /tmp/Caddyfile --adapter caddyfile"]
     domains = ["{{domain}}:3001"]
+    wait_for = ["opensign-client", "opensign-server"]
+    [services.opensign.health]
+      timeout = "5m"
   [services.opensign-client]
     image = "opensign/opensign:main@sha256:af9cb6173cdb40cba70f9608be33a032e37973f34996de0ca70777cef659c1dc"
+    wait_for = ["opensign-server"]
     [services.opensign-client.env]
       PUBLIC_URL = "https://{{domain}}"
       REACT_APP_APPID = "opensign"
@@ -15,6 +19,7 @@
     image = "opensign/opensignserver:main@sha256:9ea5502a34abf73a1f592f16a6528fe5780ccfe0facbe6569cd60991276a7940"
     volumes = ["opensign-server-files:/usr/src/app/files"]
     secrets = ["MASTER_KEY"]
+    wait_for = ["opensign-mongo"]
     [services.opensign-server.env]
       APP_ID = "opensign"
       MAILGUN_API_KEY = "placeholder-not-configured"

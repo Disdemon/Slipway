@@ -7,6 +7,8 @@
     domains = ["api.{{domain}}:3000"]
     secrets = ["APP_ENCRYPTION_KEY", "BETTER_AUTH_SECRET"]
     wait_for = ["itsaplan-migrate", "itsaplan-minio-init", "itsaplan-postgres"]
+    [services.itsaplan.health]
+      timeout = "5m"
     [services.itsaplan.env]
       API_PORT = "3000"
       API_URL = "https://api.{{domain}}"
@@ -59,6 +61,9 @@
   [services.itsaplan-web]
     image = "ghcr.io/croffasia/itsaplan-web:1.10.0"
     domains = ["{{domain}}:3001"]
+    wait_for = ["itsaplan"]
+    [services.itsaplan-web.health]
+      timeout = "5m"
     [services.itsaplan-web.env]
       API_URL = "https://api.{{domain}}"
       HOSTNAME = "0.0.0.0"

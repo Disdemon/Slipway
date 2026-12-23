@@ -6,3 +6,5 @@
     command = ["start"]
     domains = ["{{domain}}:3000"]
     volumes = ["spacetimedb-data:/home/spacetime"]
+    [services.spacetimedb.health]
+      timeout = "5m"

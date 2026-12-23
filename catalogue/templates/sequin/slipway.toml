@@ -6,6 +6,8 @@
     domains = ["{{domain}}:7376"]
     secrets = ["SECRET_KEY_BASE", "VAULT_KEY"]
     wait_for = ["sequin-postgres", "sequin-redis"]
+    [services.sequin.health]
+      timeout = "5m"
     [services.sequin.env]
       CONFIG_FILE_PATH = "/config/playground.yml"
       CRASH_REPORTING_DISABLED = "false"

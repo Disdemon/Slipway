@@ -4,6 +4,9 @@
   [services.kuzzle]
     image = "kuzzleio/kuzzle:2.63.1"
     domains = ["{{domain}}:7512"]
+    wait_for = ["kuzzle-elasticsearch", "kuzzle-redis"]
+    [services.kuzzle.health]
+      timeout = "5m"
     [services.kuzzle.env]
       NODE_ENV = "production"
       kuzzle_services__internalCache__node__host = "${{kuzzle-redis.SLIPWAY_PRIVATE_HOST}}"

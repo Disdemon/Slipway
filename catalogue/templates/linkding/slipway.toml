@@ -6,5 +6,7 @@
     domains = ["{{domain}}:9090"]
     volumes = ["linkding-data:/etc/linkding/data"]
     secrets = ["LD_SUPERUSER_PASSWORD"]
+    [services.linkding.health]
+      timeout = "5m"
     [services.linkding.env]
       LD_SUPERUSER_NAME = "linkding"

@@ -6,6 +6,9 @@
     domains = ["{{domain}}:5000"]
     volumes = ["gramps-web-gramps-users:/app/users", "gramps-web-gramps-index:/app/indexdir", "gramps-web-gramps-thumb-cache:/app/thumbnail_cache", "gramps-web-gramps-cache:/app/cache", "gramps-web-gramps-secret:/app/secret", "gramps-web-gramps-db:/root/.gramps/grampsdb", "gramps-web-gramps-media:/app/media", "gramps-web-gramps-tmp:/tmp"]
     secrets = ["GRAMPSWEB_SECRET_KEY"]
+    wait_for = ["gramps-web-redis"]
+    [services.gramps-web.health]
+      timeout = "5m"
     [services.gramps-web.env]
       GRAMPSWEB_BASE_URL = "https://{{domain}}"
       GRAMPSWEB_CELERY_CONFIG__broker_url = "redis://gramps-web-redis:6379/0"
@@ -16,6 +19,7 @@
     image = "ghcr.io/gramps-project/grampsweb:26.11.3"
     command = ["celery", "-A", "gramps_webapi.celery", "worker", "--loglevel=INFO", "--concurrency=2"]
     volumes = ["gramps-web-gramps-users:/app/users", "gramps-web-gramps-index:/app/indexdir", "gramps-web-gramps-thumb-cache:/app/thumbnail_cache", "gramps-web-gramps-cache:/app/cache", "gramps-web-gramps-secret:/app/secret", "gramps-web-gramps-db:/root/.gramps/grampsdb", "gramps-web-gramps-media:/app/media", "gramps-web-gramps-tmp:/tmp"]
+    wait_for = ["gramps-web", "gramps-web-redis"]
     [services.gramps-web-celery.env]
       GRAMPSWEB_BASE_URL = "https://{{domain}}"
       GRAMPSWEB_CELERY_CONFIG__broker_url = "redis://gramps-web-redis:6379/0"

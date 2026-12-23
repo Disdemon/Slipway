@@ -6,8 +6,11 @@
     domains = ["{{domain}}:3080"]
     volumes = ["librechat-data:/app/client/public/images", "librechat-data:/app/uploads", "librechat-data:/app/logs"]
     secrets = ["JWT_REFRESH_SECRET"]
+    wait_for = ["librechat-mongodb", "librechat-rag-api"]
     [services.librechat.files]
       "/app/librechat.yaml" = "FILE_APP_LIBRECHAT_YAML"
+    [services.librechat.health]
+      timeout = "5m"
     [services.librechat.env]
       ALLOW_EMAIL_LOGIN = "true"
       ALLOW_REGISTRATION = "false"
@@ -49,6 +52,7 @@
   [services.librechat-rag-api]
     image = "ghcr.io/danny-avila/librechat-rag-api-dev-lite:latest@sha256:01d8aeea6625b7cd6975d16718f0fc78cf2e95e56958638eaadb40dddc1660c7"
     secrets = ["JWT_SECRET"]
+    wait_for = ["librechat-vectordb"]
     [services.librechat-rag-api.env]
       CHUNK_OVERLAP = "100"
       CHUNK_SIZE = "1500"

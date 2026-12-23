@@ -6,6 +6,8 @@
     domains = ["{{domain}}:3210"]
     secrets = ["AUTH_SECRET", "KEY_VAULTS_SECRET"]
     wait_for = ["lobe-chat-postgresql", "lobe-chat-redis", "lobe-chat-rustfs", "lobe-chat-rustfs-init"]
+    [services.lobe-chat.health]
+      timeout = "5m"
     [services.lobe-chat.env]
       APP_URL = "https://{{domain}}"
       DATABASE_URL = "postgresql://postgres:${{lobe-chat-postgresql.POSTGRES_PASSWORD}}@${{lobe-chat-postgresql.SLIPWAY_PRIVATE_HOST}}:5432/lobechat"
@@ -39,6 +41,8 @@
     domains = ["{{lobe_chat_rustfs_domain}}:9000"]
     volumes = ["lobe-chat-rustfs-data:/data"]
     secrets = ["RUSTFS_SECRET_KEY"]
+    [services.lobe-chat-rustfs.health]
+      timeout = "5m"
     [services.lobe-chat-rustfs.env]
       RUSTFS_ACCESS_KEY = "rustfs"
       RUSTFS_CONSOLE_ENABLE = "false"

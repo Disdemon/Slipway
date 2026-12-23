@@ -6,6 +6,8 @@
     domains = ["{{domain}}:3000"]
     secrets = ["ENCRYPTION_KEY", "NEXTAUTH_SECRET", "SALT"]
     wait_for = ["langfuse-clickhouse", "langfuse-minio", "langfuse-postgres", "langfuse-redis"]
+    [services.langfuse.health]
+      timeout = "5m"
     [services.langfuse.env]
       CLICKHOUSE_CLUSTER_ENABLED = "false"
       CLICKHOUSE_MIGRATION_URL = "clickhouse://${{langfuse-clickhouse.SLIPWAY_PRIVATE_HOST}}:9000"
@@ -51,6 +53,8 @@
     domains = ["{{langfuse_minio_domain}}:9000"]
     volumes = ["langfuse-minio-minio-data:/data"]
     secrets = ["MINIO_ROOT_PASSWORD"]
+    [services.langfuse-minio.health]
+      timeout = "5m"
     [services.langfuse-minio.env]
       MINIO_ROOT_USER = "minio"
   [services.langfuse-worker]

@@ -7,6 +7,8 @@
     volumes = ["paperclip-data:/paperclip"]
     secrets = ["BETTER_AUTH_SECRET"]
     wait_for = ["paperclip-postgres"]
+    [services.paperclip.health]
+      timeout = "5m"
     [services.paperclip.env]
       DATABASE_URL = "postgres://paperclip:${{paperclip-postgres.POSTGRES_PASSWORD}}@${{paperclip-postgres.SLIPWAY_PRIVATE_HOST}}:5432/paperclip"
       HOST = "0.0.0.0"

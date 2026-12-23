@@ -5,3 +5,5 @@
     image = "wordpress:7.1.4"
     domains = ["{{domain}}"]
     volumes = ["wordpress-without-database-files:/var/www/html"]
+    [services.wordpress-without-database.health]
+      timeout = "5m"

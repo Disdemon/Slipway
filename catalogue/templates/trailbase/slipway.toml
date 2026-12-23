@@ -5,3 +5,5 @@
     image = "trailbase/trailbase:0.35.12"
     domains = ["{{domain}}:4000"]
     volumes = ["trailbase-data:/app/traildepot"]
+    [services.trailbase.health]
+      timeout = "5m"

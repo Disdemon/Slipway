@@ -6,6 +6,8 @@
     domains = ["{{domain}}:3000"]
     secrets = ["ADMIN_PASS"]
     wait_for = ["wikijs-postgres"]
+    [services.wikijs.health]
+      timeout = "5m"
     [services.wikijs.env]
       ADMIN_EMAIL = "admin@example.com"
       DB_HOST = "${{wikijs-postgres.SLIPWAY_PRIVATE_HOST}}"

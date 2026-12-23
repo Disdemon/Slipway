@@ -5,6 +5,9 @@
     image = "ghostfolio/ghostfolio:3.100.0"
     domains = ["{{domain}}:3333"]
     secrets = ["ACCESS_TOKEN_SALT", "JWT_SECRET_KEY"]
+    wait_for = ["ghostfolio-db", "ghostfolio-redis"]
+    [services.ghostfolio.health]
+      timeout = "5m"
     [services.ghostfolio.env]
       DATABASE_URL = "postgresql://ghostfolio:${{ghostfolio-db.POSTGRES_PASSWORD}}@ghostfolio-db:5432/ghostfolio?sslmode=disable"
       REDIS_HOST = "ghostfolio-redis"

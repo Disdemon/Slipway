@@ -7,6 +7,8 @@
     volumes = ["portabase-data:/data"]
     secrets = ["PROJECT_SECRET"]
     wait_for = ["portabase-postgres"]
+    [services.portabase.health]
+      timeout = "5m"
     [services.portabase.env]
       API_ENABLED = "false"
       BACKUP_FOLDER_NAME = "backups"

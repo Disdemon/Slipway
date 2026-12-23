@@ -5,5 +5,7 @@
     image = "ghcr.io/getcoinio/coinio:0.4.1"
     domains = ["{{domain}}:8080"]
     volumes = ["coinio-data:/data"]
+    [services.coinio.health]
+      timeout = "5m"
     [services.coinio.env]
       COINIO_PUBLIC_URL = ""

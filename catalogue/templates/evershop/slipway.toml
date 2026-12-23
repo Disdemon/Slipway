@@ -4,6 +4,9 @@
   [services.evershop]
     image = "evershop/evershop:latest@sha256:385934128c115f0ea92df17f5d70998532208d4a94b9b6b28149af74b5b3f6b2"
     domains = ["{{domain}}:3000"]
+    wait_for = ["evershop-database"]
+    [services.evershop.health]
+      timeout = "5m"
     [services.evershop.env]
       DB_HOST = "${{evershop-database.SLIPWAY_PRIVATE_HOST}}"
       DB_NAME = "evershop"

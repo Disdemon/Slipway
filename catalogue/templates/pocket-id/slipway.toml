@@ -6,6 +6,8 @@
     domains = ["{{domain}}:1411"]
     volumes = ["pocket-id-data:/app/data"]
     secrets = ["ENCRYPTION_KEY"]
+    [services.pocket-id.health]
+      timeout = "5m"
     [services.pocket-id.env]
       APP_URL = "https://{{domain}}"
       EMAIL_API_KEY_EXPIRATION_ENABLED = "false"

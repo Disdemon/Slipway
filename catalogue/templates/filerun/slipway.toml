@@ -5,7 +5,9 @@
     image = "filerun/filerun:latest@sha256:f307b4c8cf9c815ab6fe5a309f7860a99140318ee0f9531f034cdd517fb422d1"
     domains = ["{{domain}}"]
     volumes = ["filerun-html:/var/www/html", "filerun-user-files:/user-files"]
-    wait_for = ["filerun-init"]
+    wait_for = ["filerun-db", "filerun-init"]
+    [services.filerun.health]
+      timeout = "5m"
     [services.filerun.env]
       FR_DB_HOST = "${{filerun-db.SLIPWAY_PRIVATE_HOST}}"
       FR_DB_NAME = "filerun"

@@ -6,5 +6,7 @@
     domains = ["{{domain}}"]
     volumes = ["agent-zero-data:/a0/usr"]
     secrets = ["AUTH_PASSWORD"]
+    [services.agent-zero.health]
+      timeout = "5m"
     [services.agent-zero.env]
       AUTH_LOGIN = "admin"

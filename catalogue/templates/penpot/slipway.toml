@@ -6,6 +6,8 @@
     domains = ["{{domain}}:8080"]
     volumes = ["penpot-assets:/opt/data/assets"]
     wait_for = ["penpot-backend", "penpot-exporter"]
+    [services.penpot.health]
+      timeout = "5m"
     [services.penpot.env]
       PENPOT_FLAGS = "enable-login-with-password"
   [services.penpot-backend]
@@ -42,6 +44,8 @@
   [services.penpot-mailpit]
     image = "axllent/mailpit:v1.33"
     domains = ["{{penpot_mailpit_domain}}:8025"]
+    [services.penpot-mailpit.health]
+      timeout = "5m"
   [services.penpot-valkey]
     image = "valkey/valkey:8.1"
     volumes = ["penpot-valkey-data:/data"]

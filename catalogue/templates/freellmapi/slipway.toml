@@ -6,6 +6,8 @@
     domains = ["{{domain}}:3001"]
     volumes = ["freellmapi-data:/app/server/data"]
     secrets = ["ENCRYPTION_KEY"]
+    [services.freellmapi.health]
+      timeout = "5m"
     [services.freellmapi.env]
       NODE_ENV = "production"
       PORT = "3001"

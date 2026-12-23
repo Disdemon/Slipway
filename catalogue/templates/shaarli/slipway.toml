@@ -5,3 +5,5 @@
     image = "shaarli/shaarli:v0.16.11"
     domains = ["{{domain}}"]
     volumes = ["shaarli-data:/var/www/shaarli/data", "shaarli-cache:/var/www/shaarli/cache"]
+    [services.shaarli.health]
+      timeout = "5m"
