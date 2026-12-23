@@ -1,6 +1,6 @@
 ---
 title: Servers and scaling
-description: Add servers, connect them in a private mesh, build and store images, clean up disks, move apps between servers, run replicas and create cloud servers.
+description: Add servers, connect them in a private mesh, build and store images, clean up disks, move apps between servers, run replicas, let idle apps sleep and create cloud servers.
 sidebar: { order: 8 }
 ---
 
@@ -123,6 +123,28 @@ You can also set Replicas in the dashboard, `replicas = 3` in `slipway.toml`, or
 - Deploys reach the replicas one at a time, each passing its health check first. If one fails, all roll back.
 - A server that has been offline for 2 minutes has its replicas started on the others. They spread out again when it returns. A service without replicas waits for its server.
 - Copies of an environment and previews start with one replica.
+
+## Sleep when nobody visits
+
+An app that few people open can stop while nobody visits it, so it uses no memory or CPU, and start again for the next visitor. Its files are kept. What it held only in memory is lost, such as the logins of some apps. In the app's **Domains** tab, under **Sleep when nobody visits**, choose a time from 5 minutes to a day. From the command line you can set any time up to 7 days:
+
+```sh
+slip service sleep --after 15m web
+slip service sleep --after never web
+slip service wake web                 # start it now
+```
+
+In `slipway.toml` it is `sleep_after = "15m"`. Nothing sleeps unless you ask, and changing this deploys nothing.
+
+**What visitors notice.** The first one waits while the app starts; the app's page shows how long that took the last time. Everyone who comes meanwhile waits for the same start. A browser that waited 12 seconds shows a page that says the app is waking up, and loads again by itself.
+
+**What counts as a visit.** Requests to the app's domains, and open connections such as WebSockets. Slipway's own uptime checks neither wake it nor keep it awake, and count it as up. Visits by search engines and by outside monitoring services do count, so an app that is checked every few minutes from elsewhere never sleeps.
+
+:::caution
+Do not put an app to sleep that works by itself, such as one that sends emails on a timer or handles a queue: that work stops with it. Requests from your other services over the private network do not wake it either.
+:::
+
+Databases do not sleep, nor do services without a domain, with published ports or with several replicas. [Previews](/guides/previews/#let-idle-previews-sleep) can have a time of their own. Your servers need an up-to-date Slipway agent: upgrade them first.
 
 ## Cloud servers
 

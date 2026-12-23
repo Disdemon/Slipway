@@ -151,7 +151,10 @@ export type Build = BuildSummary & {
   finished_at?: string
 }
 
-export type WorkloadStatus = { state: string; container_id?: string; message?: string; current: boolean; trouble?: Trouble }
+export type WorkloadStatus = { state: string; container_id?: string; message?: string; current: boolean; trouble?: Trouble; sleep?: SleepStatus }
+
+// When a service that may sleep did, and how long its last wake took.
+export type SleepStatus = { asleep_since?: string; woken_at?: string; wake_ms?: number }
 
 // What is wrong with a running container, or went wrong in the last day.
 export type Trouble = { kind: string; text: string; at: string; ongoing: boolean }
@@ -181,6 +184,10 @@ export type Service = {
   node_id?: string
   domains: Domain[]
   maintenance?: Maintenance
+  // sleep_after_minutes without a visitor put it to sleep; none means never.
+  // cannot_sleep says why it does not, whatever the setting (ADR-070).
+  sleep_after_minutes?: number
+  cannot_sleep?: string
   deploy: DeploySummary
   git?: GitSource
   git_token_set?: boolean
@@ -365,7 +372,7 @@ export type WildcardCert = { name: string; auto: boolean; not_after?: string; is
 export type Cleanup = { at: string; trigger?: 'daily' | 'disk' | 'request'; images_removed: number; bytes_freed: number; error?: string }
 
 // Preview environments (ADR-009).
-export type PreviewSettings = { base?: string; domain: string; ttl_seconds: number; max: number; env?: Record<string, string> }
+export type PreviewSettings = { base?: string; domain: string; ttl_seconds: number; max: number; env?: Record<string, string>; sleep_after_minutes?: number }
 
 export type Preview = {
   project: string
@@ -1319,6 +1326,10 @@ export const api = {
   // Fields left out keep what the service has.
   setMaintenance: (project: string, env: string, name: string, m: Omit<Maintenance, 'since' | 'ended_at'>) =>
     call<Service>('PUT', svc(project, env, name, '/maintenance'), m),
+  setSleep: (project: string, env: string, name: string, minutes: number) =>
+    call<Service>('PUT', svc(project, env, name, '/sleep'), { after_minutes: minutes }),
+  // Answers once the service is awake.
+  wake: (project: string, env: string, name: string) => call<Service>('POST', svc(project, env, name, '/wake')),
   dns: () => call<DNSStatus>('GET', '/api/v1/dns'),
   setDNSToken: (token: string) => call<DNSStatus>('PUT', '/api/v1/dns', { token }),
   deleteDNSToken: () => call<void>('DELETE', '/api/v1/dns'),

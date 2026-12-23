@@ -95,6 +95,11 @@ workflow fails for a tag without one.
 - **Inbox**: a button next to the logo shows what happened while you were away:
   alerts, fixes waiting for your approval and new versions of Slipway. Everyone
   has their own, with what they have not read yet marked.
+- **Apps that sleep.** An app nobody visits can stop after 5 minutes to 7 days,
+  use no memory or CPU, and start again for its next visitor, who waits
+  meanwhile. Off unless you turn it on: in the app's **Domains** tab, for all
+  previews of a project, with `slip service sleep --after 15m`, or with
+  `sleep_after` in `slipway.toml`. Upgrade your servers first.
 - A failed build now raises the "Deploy failed" alert, so it reaches your
   channels too. Until now only a failed deploy did.
 

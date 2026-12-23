@@ -39,6 +39,16 @@ slip previews disable --project shop  # remove them all and turn previews off
 - The preview updates on each push, and is removed when the pull request closes or the TTL runs out.
 - With a token or a connected host, Slipway keeps one comment on the pull request with the preview's links, and commit statuses show each build.
 
+## Let idle previews sleep
+
+Most previews are opened a few times and then forgotten, but use memory until they are removed. **Put to sleep when nobody visits** in the settings of previews stops them after that long without a visitor, and the next visitor [wakes them](/guides/servers-and-scaling/#sleep-when-nobody-visits):
+
+```sh
+slip previews enable --project shop --sleep-after 15m
+```
+
+Without it, each app in a preview uses the same sleep time as the app it copies. A change applies to a preview from its next push. Databases of previews stay awake.
+
 ## Waiting for CI
 
 A preview of a service that [waits for CI](/guides/deploying/#wait-for-ci) builds a pull request's commit only once its checks pass.

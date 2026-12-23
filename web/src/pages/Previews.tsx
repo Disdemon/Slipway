@@ -1,6 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { api, PRODUCTION, type Project, type Service } from '../api'
 import { useCluster } from '../cluster'
+import { minutesText } from '../diagnose'
+import { sleepChoices } from './Sleep'
 import { useCan } from '../me'
 import { Button, Card, Code, Confirm, ErrorNote, Field, Icon, Input, Modal, Pill, toast } from '../ui'
 import { Link } from '../router'
@@ -39,6 +41,7 @@ export function PreviewsCard({ project: p, services }: { project: Project; servi
               <div><dt className="text-xs text-zinc-500">Domain</dt><dd className="truncate font-mono text-xs leading-5" title={`*.${settings.domain}`}>*.{settings.domain}</dd></div>
               <div><dt className="text-xs text-zinc-500">At most</dt><dd>{settings.max} at once</dd></div>
               <div><dt className="text-xs text-zinc-500">Removed after</dt><dd>{days(Math.round(settings.ttl_seconds / 3600))} without a push</dd></div>
+              {!!settings.sleep_after_minutes && <div><dt className="text-xs text-zinc-500">Sleeps after</dt><dd>{minutesText(settings.sleep_after_minutes)} idle</dd></div>}
             </dl>
             <p className="text-zinc-400">
               Each pull request gets an environment <Code>pr-N</Code>: a copy of {base} without its secrets,
@@ -74,6 +77,7 @@ function PreviewForm({ project: p, onClose, onSaved }: { project: Project; onClo
   const [base, setBase] = useState(was?.base || PRODUCTION)
   const [max, setMax] = useState(String(was?.max ?? 5))
   const [hours, setHours] = useState(Math.round((was?.ttl_seconds ?? 72 * 3600) / 3600))
+  const [sleep, setSleep] = useState(was?.sleep_after_minutes ?? 0)
   const [vars, setVars] = useState(Object.entries(was?.env ?? {}).map(([k, v]) => `${k}=${v}`).join('\n'))
   const [more, setMore] = useState(!!vars)
   const [busy, setBusy] = useState(false)
@@ -101,7 +105,7 @@ function PreviewForm({ project: p, onClose, onSaved }: { project: Project; onClo
     }
     setBusy(true)
     try {
-      await api.setPreviews(p.name, { base, domain: host, max: Number(max), ttl_seconds: hours * 3600, env })
+      await api.setPreviews(p.name, { base, domain: host, max: Number(max), ttl_seconds: hours * 3600, env, sleep_after_minutes: sleep })
       onSaved()
       onClose()
     } catch (err) {
@@ -128,6 +132,12 @@ function PreviewForm({ project: p, onClose, onSaved }: { project: Project; onClo
             </select>
           </Field>
         </div>
+        <Field label="Put to sleep when nobody visits" hint="Sleeping apps in a preview use no memory or CPU; its databases stay awake. The next visitor wakes them and waits while they start.">
+          <select value={sleep} onChange={(e) => setSleep(Number(e.target.value))} className={select}>
+            <option value={0}>Same as the app it copies</option>
+            {sleepChoices(sleep).map((n) => <option key={n} value={n}>After {minutesText(n)}</option>)}
+          </select>
+        </Field>
         {more ? (
           <Field label="Variables of every preview" hint="One NAME=value per line. They win over what is copied. For test values: they are not secret.">
             <textarea value={vars} onChange={(e) => setVars(e.target.value)} rows={4} spellCheck={false} placeholder="PAYMENTS=test"

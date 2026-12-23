@@ -1,7 +1,7 @@
 import { openInbox } from './Inbox'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, type Node, type Service } from './api'
-import { diagnose } from './diagnose'
+import { asleep, diagnose, minutesText } from './diagnose'
 import { label, navigate, projectPath, servicePath, useRoute, type PanelTab } from './router'
 import { Button, ErrorNote, StatusDot, type Tone } from './ui'
 import { useCan } from './me'
@@ -100,6 +100,17 @@ function serviceItems(s: Service, node: Node | undefined, data: Data): Item[] {
       run: async () => {
         const n = await api.redeploy(project, env, name)
         return { message: `Deploy #${n.deploy.number} of ${who} started.`, open: path }
+      },
+    }))
+  }
+  if (asleep(s)) {
+    action('w', 'Wake', 'sleep start asleep', () => ({
+      title: `Wake ${who}?`,
+      body: `It starts now, and sleeps again once nobody has visited it for ${minutesText(s.sleep_after_minutes ?? 0)}.`,
+      confirm: 'Wake',
+      run: async () => {
+        await api.wake(project, env, name)
+        return { message: `${who} is awake.`, open: path }
       },
     }))
   }

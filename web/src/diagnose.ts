@@ -62,24 +62,38 @@ export function diagnose(s: Service, node?: Node, deploys?: Deploy[], builds?: B
   if (st.state === 'stopped') return { tone: 'warn', label: 'Stopped', detail: st.message }
   if (st.state === 'starting' || !st.current) return { tone: 'busy', label: st.current ? 'Starting' : 'Updating', detail: st.message }
 
-  // Running. Say so, with anything recent that went wrong.
+  // Running, or asleep until its next visitor. Say so, with anything recent
+  // that went wrong.
+  const up = asleep(s) ? 'Asleep' : 'Running'
   if (trouble?.ongoing) return { tone: 'bad', label: 'Not answering', detail: trouble.text }
   if (d.automatic && d.rollback_of) {
     const failed = deploys?.find((x) => x.number === d.number - 1 && x.status === 'failed')
     return {
       tone: 'warn',
-      label: `Running deploy #${d.rollback_of} again`,
+      label: `${up} deploy #${d.rollback_of} again`,
       detail: `Deploy #${d.number - 1} failed${failed?.message ? `: ${failed.message}` : ''}. Slipway rolled back; the earlier version kept serving.`,
     }
   }
-  if (building) return { tone: 'busy', label: `Running, building #${b.number}` }
-  if (b.status === 'waiting') return { tone: 'busy', label: 'Running, waiting for CI', short: 'Waiting for CI', detail: b.message || `${commit} deploys once its checks pass.` }
-  if (b.status === 'ci_failed') return { tone: 'warn', label: `Running; CI failed for ${commit?.slice(0, 7)}`, short: 'CI failed', detail: b.message }
+  if (building) return { tone: 'busy', label: `${up}, building #${b.number}` }
+  if (b.status === 'waiting') return { tone: 'busy', label: `${up}, waiting for CI`, short: 'Waiting for CI', detail: b.message || `${commit} deploys once its checks pass.` }
+  if (b.status === 'ci_failed') return { tone: 'warn', label: `${up}; CI failed for ${commit?.slice(0, 7)}`, short: 'CI failed', detail: b.message }
   if (b.status === 'failed') {
-    return { tone: 'warn', label: `Running; build #${b.number} failed`, detail: b.message || lastLines(builds, b.number) }
+    return { tone: 'warn', label: `${up}; build #${b.number} failed`, detail: b.message || lastLines(builds, b.number) }
   }
-  if (trouble) return { tone: 'warn', label: `Running; ${troubleLabel[trouble.kind] ?? 'restarted'} ${ago(trouble.at)}`, short: capital(troubleLabel[trouble.kind] ?? 'restarted'), detail: trouble.text }
+  if (trouble) return { tone: 'warn', label: `${up}; ${troubleLabel[trouble.kind] ?? 'restarted'} ${ago(trouble.at)}`, short: capital(troubleLabel[trouble.kind] ?? 'restarted'), detail: trouble.text }
+  if (asleep(s)) {
+    const since = st.sleep?.asleep_since
+    return { tone: 'idle', label: 'Asleep', detail: `Stopped${since ? ` ${ago(since)}` : ''}, as nobody visited it${s.sleep_after_minutes ? ` for ${minutesText(s.sleep_after_minutes)}` : ''}. The next visitor wakes it.` }
+  }
   return { tone: 'ok', label: 'Running', detail: st.message }
+}
+
+// asleep reports whether a service is stopped until its next visitor.
+export const asleep = (s: Service) => s.status?.state === 'asleep'
+
+export function minutesText(n: number): string {
+  const [v, unit] = n % 1440 === 0 ? [n / 1440, 'day'] : n % 60 === 0 ? [n / 60, 'hour'] : [n, 'minute']
+  return `${v} ${unit}${v === 1 ? '' : 's'}`
 }
 
 const capital = (t: string) => t[0].toUpperCase() + t.slice(1)

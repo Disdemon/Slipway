@@ -137,6 +137,8 @@ var auditActions = map[string]string{
 	"PUT /api/v1/projects/{project}/domains/{host}":                            "domain.set",
 	"PUT /api/v1/projects/{project}/domains/{host}/rules":                      "domain.rules",
 	"PUT /api/v1/projects/{project}/services/{name}/maintenance":               "service.maintenance",
+	"PUT /api/v1/projects/{project}/services/{name}/sleep":                     "service.sleep",
+	"POST /api/v1/projects/{project}/services/{name}/wake":                     "service.wake",
 	"DELETE /api/v1/certificates/{name}":                                       "certificate.remove",
 	"POST /api/v1/certificates/{name}/renew":                                   "certificate.renew",
 	"PUT /api/v1/smtp":                                                         "smtp.set",

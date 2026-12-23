@@ -3,6 +3,7 @@ import { api, type EdgeRules, type HeaderRule, type Service } from '../api'
 import { useResource } from '../live'
 import { useCan } from '../me'
 import { Button, Code, Empty, ErrorNote, Host, Icon, Input, Pill, Status, Time } from '../ui'
+import { SleepCard } from './Sleep'
 import { AddDomain } from './AddDomain'
 import { dnsLabel } from './Provisioning'
 
@@ -73,6 +74,7 @@ export function DomainsTab({ s, canEdit, onChanged }: { s: Service; canEdit: boo
           </section>
         )
       })}
+      <SleepCard s={s} canEdit={canEdit} onChanged={onChanged} />
       <MaintenanceCard key={JSON.stringify([m?.title, m?.message, m?.retry_after_seconds, m?.allow])}
         s={s} canEdit={canEdit} onChanged={onChanged} />
     </div>

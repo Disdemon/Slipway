@@ -201,6 +201,9 @@ func desiredState(node state.Node, services []state.Service, builds []state.Buil
 		pw.Deploy = uint64(svc.Deploy.Number)
 		pw.DiscardVolumes = svc.Preview
 		pw.PreDeployStep = preDeployStep(svc)
+		if svc.CannotSleep() == "" {
+			pw.SleepAfterSeconds = uint32(svc.SleepAfter * 60)
+		}
 		// From the same read as the service itself, so that no version of the
 		// document runs a service here whose files are leaving, or that the
 		// new server may still run.
@@ -385,19 +388,31 @@ type ServiceView struct {
 	ReplicaStatus []ReplicaStatus `json:"replica_status,omitempty"`
 	// InUse is what it uses now; only ListServices fills it in.
 	InUse *InUse `json:"in_use,omitempty"`
+	// CannotSleep says why it does not sleep, whatever its setting.
+	CannotSleep string `json:"cannot_sleep,omitempty"`
 	// Notes, in the answer to a change, say what it did not do.
 	Notes []string `json:"notes,omitempty"`
 }
 
 // WorkloadStatus is what a node reported about one workload.
 type WorkloadStatus struct {
-	State       string `json:"state"` // starting, running, stopped, failed
+	State       string `json:"state"` // starting, running, asleep, stopped, failed
 	ContainerID string `json:"container_id,omitempty"`
 	Message     string `json:"message,omitempty"`
 	// Current is false while the node still runs an older spec.
 	Current bool `json:"current"`
 	// Trouble is what is wrong with the container, or went wrong lately.
 	Trouble *Trouble `json:"trouble,omitempty"`
+	// Sleep is when a service that may sleep did.
+	Sleep *SleepStatus `json:"sleep,omitempty"`
+}
+
+// SleepStatus is when a service that may sleep did.
+type SleepStatus struct {
+	AsleepSince *time.Time `json:"asleep_since,omitempty"`
+	WokenAt     *time.Time `json:"woken_at,omitempty"`
+	// WakeMillis is how long it took to answer when it last woke.
+	WakeMillis uint32 `json:"wake_ms,omitempty"`
 }
 
 // PutService creates or replaces a service with its options, places it and
@@ -537,7 +552,7 @@ func (cp *ControlPlane) ListServices(ctx context.Context, project, env string) (
 }
 
 func (cp *ControlPlane) view(svc state.Service, reported map[string]*agentv1.WorkloadStatus) ServiceView {
-	v := ServiceView{Service: svc}
+	v := ServiceView{Service: svc, CannotSleep: cp.cannotSleep(svc)}
 	if svc.Replicas > 1 {
 		v.ReplicaStatus = cp.replicaStatuses(svc)
 	}

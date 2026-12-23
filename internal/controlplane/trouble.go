@@ -110,7 +110,19 @@ func crashTrouble(t *agentv1.ContainerTrouble, who string) *Trouble {
 
 // workloadStatus is a reported status as the API shows it.
 func (cp *ControlPlane) workloadStatus(svc state.Service, st *agentv1.WorkloadStatus, hash string) *WorkloadStatus {
+	var sleep *SleepStatus
+	if s := st.GetSleep(); s != nil {
+		at := func(unix int64) *time.Time {
+			if unix == 0 {
+				return nil
+			}
+			t := time.Unix(unix, 0).UTC()
+			return &t
+		}
+		sleep = &SleepStatus{AsleepSince: at(s.GetAsleepSince()), WokenAt: at(s.GetWokenAt()), WakeMillis: s.GetWakeMillis()}
+	}
 	return &WorkloadStatus{
+		Sleep:       sleep,
 		State:       stateName(st.GetState()),
 		ContainerID: st.GetContainerId(),
 		Message:     st.GetMessage(),

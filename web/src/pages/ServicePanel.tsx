@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api, type Build, type BuildScope, type EnvChange, type GitSource, type Node, type ReplicaStatus, type Service } from '../api'
 import { plural, privateHost } from '../cluster'
-import { diagnose, sourceOf } from '../diagnose'
+import { asleep, diagnose, sourceOf } from '../diagnose'
 import { CronTab } from './Cron'
 import { DatabaseTab, VolumeBackupsTab } from './Database'
 import { DataTab } from './Data'
@@ -11,6 +11,7 @@ import { buildKey, Deployments, openBuild } from './Deployments'
 import { DeployLink } from './DeployLink'
 import { DiagnosisTab, LogsTab, type DiagnoseStart } from './Diagnosis'
 import { DomainsTab } from './Domains'
+import { WakeButton } from './Sleep'
 import { ServiceMetricsTab } from './Metrics'
 import { activeMove, MoveStatus, ServerSection } from './Move'
 import { CommandEditor, commandText, FilesEditor, HealthEditor, healthText, LimitsEditor, PortsEditor, StorageEditor, variablesOf } from './ServiceEditors'
@@ -49,6 +50,7 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
   const [duplicating, setDuplicating] = useState(false)
   // The open deployment; undefined until someone opens or closes one.
   const [opened, setOpened] = useState<string | null | undefined>(undefined)
+  const [wakeError, setWakeError] = useState('')
   const [diagnoseStart, setDiagnoseStart] = useState<DiagnoseStart | null>(null)
   // Viewers look; Developers and up change things.
   const deploy = useCan('developer')
@@ -174,7 +176,9 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
           onLimit={deploy && /out of memory/.test(health.detail ?? '') ? () => {
             go('settings')
             window.setTimeout(() => document.getElementById('memory-and-cpu')?.scrollIntoView({ block: 'start' }), 150)
-          } : undefined} />}
+          } : undefined}
+          extra={deploy && asleep(s) && <WakeButton s={s} onWoken={res.reload} onError={setWakeError} />} />}
+        {asleep(s) && wakeError && <ErrorNote>{wakeError}</ErrorNote>}
         <MoveStatus s={s} nodes={nodes} canEdit={deploy} onChanged={res.reload} onSettings={() => {
           go('settings')
           window.setTimeout(() => document.getElementById('server')?.scrollIntoView({ block: 'start' }), 150)
@@ -345,7 +349,7 @@ function Section({ title, hint, actions, children }: { title: string; hint?: str
   )
 }
 
-function HealthStrip({ tone, label, detail, onDiagnose, onLimit }: { tone: Tone; label: string; detail?: string; onDiagnose?: () => void; onLimit?: () => void }) {
+function HealthStrip({ tone, label, detail, onDiagnose, onLimit, extra }: { tone: Tone; label: string; detail?: string; extra?: ReactNode; onDiagnose?: () => void; onLimit?: () => void }) {
   const style = {
     ok: 'border-emerald-500/25 bg-emerald-500/10',
     busy: 'border-sky-500/25 bg-sky-500/10',
@@ -357,8 +361,9 @@ function HealthStrip({ tone, label, detail, onDiagnose, onLimit }: { tone: Tone;
     <div className={`rounded-lg border px-3.5 py-2.5 text-sm ${style}`} role={tone === 'bad' ? 'alert' : 'status'}>
       <div className="flex items-center gap-2 max-sm:flex-wrap">
         <Status tone={tone}><span className="font-medium">{label}</span></Status>
-        {(onDiagnose || onLimit) && (
-          <span className="-my-1 flex shrink-0 items-center gap-1 sm:ml-auto">
+        {(onDiagnose || onLimit || extra) && (
+          <span className={`-my-1 flex shrink-0 items-center gap-1 ${extra ? 'ml-auto' : 'sm:ml-auto'}`}>
+            {extra}
             {onLimit && <Button size="sm" variant="ghost" onClick={onLimit}>Memory settings</Button>}
             {onDiagnose && <Button size="sm" variant="ghost" onClick={onDiagnose}><Icon name="sparkle" className="size-3.5" /> Diagnose</Button>}
           </span>
@@ -922,6 +927,7 @@ const replicaState = (r: ReplicaStatus): [Tone, string] => {
   if (!r.node_id) return ['idle', 'Waiting']
   if (!st) return ['idle', 'Unknown']
   if (st.state === 'running') return ['ok', 'Running']
+  if (st.state === 'asleep') return ['idle', 'Asleep']
   if (st.state === 'failed') return ['bad', 'Failed']
   if (st.state === 'stopped') return ['warn', 'Stopped']
   return ['busy', st.state === 'starting' ? 'Starting' : 'Updating']

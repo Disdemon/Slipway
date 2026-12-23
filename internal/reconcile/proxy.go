@@ -123,6 +123,9 @@ type Proxy struct {
 	// Lookups takes the addresses Caddy looks routes' upstreams up to; by
 	// default a proxy.Resolver on a socket in Dir.
 	Lookups LookupTable
+	// Sleep, if set, takes the requests to workloads that may sleep, on
+	// SleepSocket in Dir.
+	Sleep *Sleeper
 	// Admin loads configurations; by default the admin socket in Dir.
 	Admin ConfigLoader
 	// Dashboard, if set, routes a domain to slipd on this node.
@@ -239,6 +242,7 @@ func (p *Proxy) reconcile(ctx context.Context, desired Desired) (*agentv1.ProxyS
 			}
 		}
 	}
+	var sleepers []sleepRoute
 	for _, r := range desired.Routes {
 		// The dashboard's and status pages' domains are never a service's.
 		if p.Dashboard != nil && (strings.EqualFold(r.GetDomain(), p.Dashboard.Domain) ||
@@ -246,6 +250,11 @@ func (p *Proxy) reconcile(ctx context.Context, desired Desired) (*agentv1.ProxyS
 			continue
 		}
 		names := append([]string{r.GetWorkload()}, r.GetLocalWorkloads()...)
+		if s, route, ok := p.sleepRoute(r, desired, addrs); ok {
+			sleepers = append(sleepers, s)
+			routes = append(routes, withRules(route, r))
+			continue
+		}
 		if p.Serving != nil {
 			route, ok := p.lookupRoute(r, names, addrs, lookups)
 			if !ok && answersAlone(r) {
@@ -317,6 +326,9 @@ func (p *Proxy) reconcile(ctx context.Context, desired Desired) (*agentv1.ProxyS
 	}
 	// Before a configuration that looks the names up is loaded.
 	p.Lookups.Set(lookups)
+	if p.Sleep != nil {
+		p.Sleep.setRoutes(sleepers)
+	}
 
 	file := filepath.Join(p.Dir, "caddy.json")
 	save := func(config []byte) error {
@@ -445,6 +457,26 @@ func withRules(route proxy.Route, r *agentv1.Route) proxy.Route {
 			RetryAfter: int(m.GetRetryAfterSeconds()), Allow: m.GetAllow()}
 	}
 	return route
+}
+
+// sleepRoute makes the route for r when its workload may sleep: through the
+// agent, which wakes it for a visitor. ok is false for any other, and for one
+// that nothing serves yet.
+func (p *Proxy) sleepRoute(r *agentv1.Route, desired Desired, addrs map[string]netip.Addr) (s sleepRoute, route proxy.Route, ok bool) {
+	name := r.GetWorkload()
+	if p.Sleep == nil || p.Serving == nil || desired.Sleep[name] == 0 || len(r.GetLocalWorkloads())+len(r.GetRemoteUpstreams()) > 0 {
+		return s, route, false
+	}
+	container := p.Serving(name)
+	if container == "" {
+		return s, route, false
+	}
+	s = sleepRoute{domain: r.GetDomain(), workload: name, port: r.GetPort(), container: container}
+	if a, ok := addrs[container]; ok {
+		s.ip = a.String()
+	}
+	return s, proxy.Route{Domain: r.GetDomain(), Upstream: proxy.Upstream(name, r.GetPort()),
+		Socket: proxyMount + "/" + SleepSocket, ACMEPeers: r.GetAcmePeers()}, true
 }
 
 // lookupRoute makes the route for r, which Caddy looks the upstreams of up

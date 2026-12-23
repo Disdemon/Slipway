@@ -225,7 +225,15 @@ message WatchRequestsResponse {
     LogSearchRequest search = 7;
     // Send one test line to a drain.
     TestDrainRequest test_drain = 8;
+    // Wake a sleeping workload. Answered with no reply once it answers
+    // requests, or with an error.
+    WakeRequest wake = 9;
   }
+}
+
+// WakeRequest asks the node to wake a workload it put to sleep.
+message WakeRequest {
+  string workload = 1;
 }
 
 // UpgradeAgentRequest asks the node to replace its agent with version's,
@@ -470,6 +478,8 @@ message WatchDesiredStateRequest {
   // The agent runs DesiredState.moves and keeps Workload.stopped. slipd
   // moves no service from or to an agent that does not say so.
   bool moves = 8;
+  // The agent puts idle workloads to sleep (Workload.sleep_after_seconds).
+  bool sleep = 9;
 }
 
 message WatchDesiredStateResponse {
@@ -937,6 +947,10 @@ message Workload {
   // When not empty, keep the workload stopped, and say this about it: its
   // files are being copied to another server. Not part of the spec.
   string stopped = 22;
+  // When not 0, stop the workload once its domains had no visitor for this
+  // long, and start it again for the next one. Not part of the spec. See
+  // docs/adr/0070-sleeping-apps.md.
+  uint32 sleep_after_seconds = 23;
 }
 
 // ConfigFile is a file whose content is the value of one of the workload's
@@ -1256,6 +1270,18 @@ message WorkloadStatus {
   PreDeployStatus pre_deploy = 10;
   // What has been wrong with the container, if anything has.
   ContainerTrouble trouble = 11;
+  // Set for a workload that may sleep.
+  SleepStatus sleep = 12;
+}
+
+// SleepStatus is when a workload that may sleep did. Times are Unix seconds,
+// or 0.
+message SleepStatus {
+  // Since when it sleeps; 0 while it is awake.
+  int64 asleep_since = 1;
+  // When it last woke, and how long its first visitor waited for that.
+  int64 woken_at = 2;
+  uint32 wake_millis = 3;
 }
 
 // ContainerTrouble is what the agent saw go wrong with a container since it
@@ -1304,4 +1330,6 @@ enum WorkloadState {
   // The container exists but is not running.
   WORKLOAD_STATE_STOPPED = 3;
   WORKLOAD_STATE_FAILED = 4;
+  // Stopped because it had no visitors; the next one starts it.
+  WORKLOAD_STATE_ASLEEP = 5;
 }

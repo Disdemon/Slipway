@@ -101,6 +101,9 @@ type Service struct {
 	// Replicas is how many copies of the service run, each on its own
 	// server while there are enough; 1 when not set.
 	Replicas int `toml:"replicas"`
+	// SleepAfter puts the service to sleep after this long without a
+	// visitor, such as "15m"; "never" turns that off.
+	SleepAfter string `toml:"sleep_after"`
 }
 
 // DomainRules are what the edge proxy does for a domain beyond routing it.
@@ -320,6 +323,11 @@ func Load(content []byte) (*File, error) {
 		if s.Replicas > 1 && len(s.Volumes) > 0 {
 			bad(label, "a service with volumes runs one replica: replicas cannot share them")
 		}
+		if after, err := sleepAfter(s.SleepAfter); err != nil {
+			bad(label, "%v", err)
+		} else if after != nil && *after != 0 && (s.Replicas > 1 || len(s.Ports) > 0) {
+			bad(label, "sleep_after goes with one replica and no published ports: Slipway does not see who uses those")
+		}
 		if s.Health != nil {
 			if _, err := health(s.Health); err != nil {
 				bad(label, "%v", err)
@@ -532,6 +540,26 @@ func health(h *Health) (*healthSpec, error) {
 }
 
 // preDeploy reads a service's pre-deploy command, or nil without one.
+// sleepAfter is a service's sleep_after in minutes, 0 for never, or nil when
+// the file does not say.
+func sleepAfter(s string) (*int, error) {
+	if s == "" {
+		return nil, nil
+	}
+	var minutes int
+	if s != "never" {
+		d, err := time.ParseDuration(s)
+		if err != nil || d < time.Minute || d%time.Minute != 0 {
+			return nil, fmt.Errorf("sleep_after %q must be whole minutes or hours, such as 15m or 2h, or \"never\"", s)
+		}
+		minutes = int(d / time.Minute)
+	}
+	if err := state.CheckSleepAfter(minutes); err != nil {
+		return nil, fmt.Errorf("sleep_after: %w", err)
+	}
+	return &minutes, nil
+}
+
 func preDeploy(s Service) (*workload.PreDeploy, error) {
 	command := strings.TrimSpace(s.PreDeploy)
 	if command == "" {

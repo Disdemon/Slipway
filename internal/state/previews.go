@@ -46,6 +46,9 @@ type PreviewSettings struct {
 	// Env overrides the copied environment variables of every service in
 	// every preview.
 	Env map[string]string `json:"env,omitempty"`
+	// SleepAfter is after how many minutes without a visitor the services
+	// of previews sleep; 0 is as the service they copy.
+	SleepAfter int `json:"sleep_after_minutes,omitempty"`
 }
 
 // TTL is how long a preview lives after its last update.
@@ -77,6 +80,9 @@ func (s PreviewSettings) Normalized() (PreviewSettings, error) {
 	}
 	if !ValidEnvironmentName(s.Base) {
 		return s, fmt.Errorf("base environment %q is not a valid name", s.Base)
+	}
+	if err := CheckSleepAfter(s.SleepAfter); err != nil {
+		return s, err
 	}
 	if len(s.Env) == 0 {
 		s.Env = nil
@@ -492,7 +498,10 @@ func (s *PostgresStore) SyncPreview(ctx context.Context, req PreviewRequest, now
 			// What is kept for the app is not kept again for each of its
 			// pull requests.
 			spec.MemoryReserved, spec.CPUReserved = 0, 0
-			settingsOut := serviceSettings{database: b.Database.Copied(), buildVars: maps.Clone(b.BuildVars)}
+			settingsOut := serviceSettings{database: b.Database.Copied(), buildVars: maps.Clone(b.BuildVars), sleepAfter: &b.SleepAfter}
+			if settings.SleepAfter != 0 && b.Database == nil {
+				settingsOut.sleepAfter = &settings.SleepAfter
+			}
 			own := map[string]string{"SLIPWAY_PREVIEW": "true", "SLIPWAY_PREVIEW_PR": strconv.Itoa(req.PR)}
 			if len(b.Domains) > 0 {
 				domains, err := normalizeDomains([]Domain{{Host: previewHost(b.Name, req.Project, name, settings.Domain), Port: b.Domains[0].Port, Rules: previewRules(b.Domains)}})

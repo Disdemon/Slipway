@@ -22,6 +22,8 @@ type maintenanceView struct {
 const serviceUsage = `Usage: slip service maintenance on [flags] NAME
        slip service maintenance off NAME
        slip service maintenance show NAME
+       slip service sleep --after 15m|never NAME
+       slip service wake NAME
 
 Maintenance mode answers a service's domains with a page saying so, status
 503 and a Retry-After header, instead of reaching the service. It works while
@@ -32,10 +34,18 @@ proxy's address, not the visitor's.
 
 The title, message, Retry-After and allowlist are kept while it is off.
 
+sleep stops a service once nobody has visited its domains for that long, and
+starts it again for the next visitor, who waits meanwhile; nothing is
+deployed. Only visits through its domains count: not requests from your other
+services, nor work the service does by itself. wake starts it now.
+
 Flags go before NAME:
 `
 
 func serviceCommand(c *client, args []string, stdout, stderr io.Writer) error {
+	if len(args) > 0 && (args[0] == "sleep" || args[0] == "wake") {
+		return sleepCommand(c, args, stdout, stderr)
+	}
 	fs := flag.NewFlagSet("service maintenance", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	scope := addScopeFlags(fs)
@@ -57,7 +67,7 @@ func serviceCommand(c *client, args []string, stdout, stderr io.Writer) error {
 		if len(args) > 0 && (args[0] == "help" || args[0] == "-h" || args[0] == "--help") {
 			return nil
 		}
-		return errors.New("service takes the command maintenance")
+		return errors.New("service takes the commands maintenance, sleep and wake")
 	}
 	args = args[1:]
 	if len(args) == 0 || (args[0] != "on" && args[0] != "off" && args[0] != "show") {

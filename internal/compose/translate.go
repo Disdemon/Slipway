@@ -53,6 +53,9 @@ type Plan struct {
 	// Replicas, if set, is how many replicas the service runs; 0 keeps
 	// its count.
 	Replicas int
+	// SleepAfter, if set, is after how many minutes without a visitor the
+	// service sleeps, 0 for never; nil keeps what it has.
+	SleepAfter *int
 }
 
 // Translate turns a Compose file's services into Slipway services, with a

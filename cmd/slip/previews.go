@@ -21,6 +21,7 @@ type previewSettings struct {
 	TTLSeconds int64             `json:"ttl_seconds,omitempty"`
 	Max        int               `json:"max,omitempty"`
 	Env        map[string]string `json:"env,omitempty"`
+	SleepAfter int               `json:"sleep_after_minutes,omitempty"`
 }
 
 type previewView struct {
@@ -206,6 +207,7 @@ func previewsEnable(c *client, args []string, stdout, stderr io.Writer) error {
 	base := fs.String("base", "", "environment the previews copy (default production)")
 	ttl := fs.Duration("ttl", 0, "remove a preview this long after its last push (default 72h)")
 	max := fs.Int("max", 0, "most previews at once (default 5)")
+	sleep := fs.String("sleep-after", "", "put previews to sleep after this long without a visitor, such as 15m; \"never\" to do as the services they copy")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -235,6 +237,11 @@ func previewsEnable(c *client, args []string, stdout, stderr io.Writer) error {
 	}
 	if *max != 0 {
 		s.Max = *max
+	}
+	if *sleep != "" {
+		if s.SleepAfter, err = sleepMinutes(*sleep); err != nil {
+			return err
+		}
 	}
 	var p struct {
 		Previews previewSettings `json:"previews"`
