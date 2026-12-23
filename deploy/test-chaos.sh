@@ -205,6 +205,7 @@ retry 60 "chatty never ran" sh -c 'docker ps -q --filter label=slipway.workload=
 before="$(systemctl show -p MainPID --value slipd) $(systemctl show -p MainPID --value slip-agent)"
 # Forty processes that each fill 1 GiB and keep it: more than the runner has,
 # within seconds and without using its CPUs up.
+# shellcheck disable=SC2016 # the container's shell expands it
 hog='for i in $(seq 40); do dd if=/dev/zero bs=1G count=1 2>/dev/null | sleep 600 & done; wait'
 api PUT /api/v1/projects/default/services/hog "{\"image\":\"busybox:1.37\",\"command\":[\"sh\",\"-c\",\"$hog\"]}" >/dev/null ||
 	fail "deploy hog"
