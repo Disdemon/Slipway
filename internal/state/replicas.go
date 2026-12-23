@@ -65,13 +65,17 @@ func (s Service) AsReplica(n int, nodeID string) Service {
 
 // replicaPeersSQL selects, for the nodes in $1, the nodes that run
 // replicas of the replicated services on them, or have a part in passing
-// requests on to a service that moved.
+// requests on to a service that moved, or that share an environment where a
+// domain has paths that lead to other services.
 const replicaPeersSQL = `SELECT b.node_id FROM placements a
 	JOIN placements b ON b.service_id = a.service_id JOIN services s ON s.id = a.service_id
 	WHERE a.node_id = ANY($1) AND b.node_id IS NOT NULL AND s.replicas > 1
 	UNION SELECT CASE WHEN a.node_id = ANY($1) THEN m.from_node ELSE a.node_id END
 	FROM service_moves m JOIN placements a ON a.service_id = m.service_id
-	WHERE m.forwarding AND a.node_id IS NOT NULL AND (a.node_id = ANY($1) OR m.from_node = ANY($1))`
+	WHERE m.forwarding AND a.node_id IS NOT NULL AND (a.node_id = ANY($1) OR m.from_node = ANY($1))
+	UNION SELECT b.node_id FROM environment_nodes a JOIN environment_nodes b ON b.environment_id = a.environment_id
+	WHERE a.node_id = ANY($1) AND EXISTS (SELECT 1 FROM services o JOIN service_domains d ON d.service_id = o.id
+		WHERE o.environment_id = a.environment_id AND d.rules ? 'paths')`
 
 // ReplicaPeers returns the nodes that run replicas of the replicated
 // services on the given nodes, which hear of the same changes.

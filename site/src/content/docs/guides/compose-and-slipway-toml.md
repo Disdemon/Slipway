@@ -26,6 +26,8 @@ From a repository, with `--git`:
 
 Domains come from the `slipway.domains` and `slipway.port` labels, or from Traefik `Host(...)` rules.
 
+Services can [share a domain](/guides/domains-and-https/#several-apps-on-one-domain) with Traefik's `PathPrefix(...)`: the service with the rest of the host gets the domain, and the others their paths of it. A `stripprefix` middleware cuts the path off. If no service has the rest, the one with the shortest path gets all of the domain, with a warning. `PathRegexp` is left out with a warning. Applying the file again replaces the domain's paths and keeps its password, redirects and headers.
+
 ### What converts
 
 A `postgres`, `mysql`, `mariadb`, `mongo` or `redis` service with a password becomes a database that Slipway runs and backs up. Its passwords become its secrets.
@@ -100,7 +102,7 @@ A service built from a repository can list `watch = ["services/api/**", "!**/*.m
 
 With `wait_for_ci = true`, a pushed commit of the repository is built only once its [CI passed](/guides/deploying/#wait-for-ci), waiting at most `ci_timeout` (such as `"30m"`, 1h if left out) and at least `ci_min_wait` after the push (2m if left out). `wait_for_ci = false` turns it off; leaving it out keeps what the service has.
 
-A service's `domain_rules` give a domain [redirects, password users and response headers](/guides/domains-and-https/#redirects-passwords-and-headers). Passwords are never in the file.
+A service's `domain_rules` send [paths of a domain to other services](/guides/domains-and-https/#several-apps-on-one-domain), and give it [redirects, password users and response headers](/guides/domains-and-https/#redirects-passwords-and-headers). Passwords are never in the file.
 
 A few images need another program to start, or another user. `entrypoint = ["/app/start.sh"]` replaces the image's entrypoint, with `command` as its arguments, and `user = "1000:1000"` says who the app runs as.
 

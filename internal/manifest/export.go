@@ -212,6 +212,21 @@ func writeDomainRules(b *strings.Builder, s state.Service) {
 			continue
 		}
 		fmt.Fprintf(b, "\n[services.%s.domain_rules.%s]\n", key(s.Name), key(d.Host))
+		if len(r.Paths) > 0 {
+			b.WriteString("paths = [\n")
+			for _, p := range r.Paths {
+				fmt.Fprintf(b, "  { path = %s, ", quote(p.Path))
+				if p.Service != "" {
+					fmt.Fprintf(b, "service = %s, ", quote(p.Service))
+				}
+				fmt.Fprintf(b, "port = %d", p.Port)
+				if p.Strip {
+					b.WriteString(", strip = true")
+				}
+				b.WriteString(" },\n")
+			}
+			b.WriteString("]\n")
+		}
 		if len(r.Redirects) > 0 {
 			b.WriteString("redirects = [\n")
 			for _, x := range r.Redirects {

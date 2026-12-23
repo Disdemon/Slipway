@@ -78,8 +78,8 @@ type Service struct {
 	// Proxied names the domains whose DNS records, when Slipway manages
 	// them in Cloudflare, go through Cloudflare's proxy.
 	Proxied []string `toml:"proxied"`
-	// DomainRules are the redirects, basic auth and response headers of
-	// domains. A domain's table replaces its rules, so an empty one removes
+	// DomainRules are the redirects, basic auth, response headers and paths
+	// of domains. A domain's table replaces its rules, so an empty one removes
 	// them; a domain without a table keeps what it has.
 	DomainRules map[string]DomainRules `toml:"domain_rules"`
 	// Ports are host:container, with an optional address in front and
@@ -122,7 +122,9 @@ type Service struct {
 
 // DomainRules are what the edge proxy does for a domain beyond routing it.
 type DomainRules struct {
-	Redirects []Redirect `toml:"redirects"`
+	// Paths lead to other services of the environment.
+	Paths     []PathRoute `toml:"paths"`
+	Redirects []Redirect  `toml:"redirects"`
 	// BasicAuth names the users. Their passwords are set in the dashboard,
 	// never in the file; a user without one cannot sign in.
 	BasicAuth     []string          `toml:"basic_auth"`
@@ -138,9 +140,23 @@ type Redirect struct {
 	Status int    `toml:"status"`
 }
 
+// PathRoute sends a path of a domain, and everything under it, to another
+// service.
+type PathRoute struct {
+	Path string `toml:"path"`
+	// Service answers; left out, it is the domain's own, at another port.
+	Service string `toml:"service"`
+	Port    int    `toml:"port"`
+	// Strip removes path from what the service is asked for.
+	Strip bool `toml:"strip"`
+}
+
 // Rules are the table's rules.
 func (d DomainRules) Rules() *state.EdgeRules {
 	out := &state.EdgeRules{}
+	for _, p := range d.Paths {
+		out.Paths = append(out.Paths, state.PathRoute{Path: p.Path, Service: p.Service, Port: p.Port, Strip: p.Strip})
+	}
 	for _, r := range d.Redirects {
 		out.Redirects = append(out.Redirects, state.Redirect{From: r.From, To: r.To, Status: r.Status})
 	}

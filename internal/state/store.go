@@ -100,6 +100,8 @@ type Service struct {
 	Maintenance *Maintenance `json:"maintenance,omitempty"`
 	// Waits are the services whose deploys the pending one waits for.
 	Waits []Wait `json:"waits,omitempty"`
+	// PathOf are the paths of other services' domains that lead to it.
+	PathOf []PathOf `json:"path_of,omitempty"`
 	// SleepAfter is how many minutes without a visitor the service waits
 	// before it sleeps; 0 for never. See docs/adr/0070-sleeping-apps.md.
 	SleepAfter int `json:"sleep_after_minutes,omitempty"`

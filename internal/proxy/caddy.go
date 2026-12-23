@@ -49,6 +49,10 @@ type Route struct {
 	Headers []Header
 	// Maintenance, if set, answers with a page instead.
 	Maintenance *Maintenance
+	// Paths go elsewhere; the first that matches counts.
+	Paths []Path
+	// dropPassword keeps a password given to the proxy from the upstreams.
+	dropPassword bool
 }
 
 // acmeRelayHeader marks an ACME challenge passed on from another proxy, so

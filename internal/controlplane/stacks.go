@@ -273,12 +273,13 @@ func (cp *ControlPlane) stackPlans(ctx context.Context, st state.Stack, content,
 }
 
 // missingSecrets warns about the secrets a file says its services need
-// that are not set, and the basic auth users it names without a password.
+// that are not set, the basic auth users it names without a password, and the
+// paths it sends to services that are not there.
 func (cp *ControlPlane) missingSecrets(ctx context.Context, st state.Stack, plans []compose.Plan) []string {
 	var out []string
 	for _, p := range plans {
 		if len(p.NeedsSecrets) == 0 && !slices.ContainsFunc(p.Domains, func(d state.Domain) bool {
-			return d.Rules != nil && len(d.Rules.BasicAuth) > 0
+			return d.Rules != nil && len(d.Rules.BasicAuth)+len(d.Rules.Paths) > 0
 		}) {
 			continue
 		}
@@ -289,6 +290,11 @@ func (cp *ControlPlane) missingSecrets(ctx context.Context, st state.Stack, plan
 		for _, d := range svc.Domains {
 			if d.Rules == nil {
 				continue
+			}
+			for _, x := range d.Rules.Paths {
+				if _, err := cp.store.GetService(ctx, st.Project, st.Environment, x.To(svc)); errors.Is(err, state.ErrNotFound) {
+					out = append(out, fmt.Sprintf("%s: %s%s answers nobody: there is no service %s in this environment", p.Name, d.Host, x.Path, x.Service))
+				}
 			}
 			for _, u := range d.Rules.BasicAuth {
 				if u.Hash == "" {
@@ -394,6 +400,19 @@ func (cp *ControlPlane) applyPlan(ctx context.Context, st state.Stack, p compose
 			if _, err := cp.ScaleService(ctx, st.Project, st.Environment, p.Name, p.Replicas); err != nil {
 				return err
 			}
+		}
+	}
+	// A Compose file says where paths lead and nothing of a domain's other
+	// rules, so its password and the rest stay.
+	opts.Domains = slices.Clone(opts.Domains)
+	for i, d := range opts.Domains {
+		if paths, ok := p.Paths[d.Host]; ok {
+			rules := &state.EdgeRules{}
+			if j := slices.IndexFunc(ex.Domains, func(o state.Domain) bool { return o.Host == d.Host }); j >= 0 && ex.Domains[j].Rules != nil {
+				rules = ex.Domains[j].Rules.Clone()
+			}
+			rules.Paths = paths
+			opts.Domains[i].Rules = rules
 		}
 	}
 	if p.SleepAfter != nil && *p.SleepAfter != 0 && len(opts.Domains) == 0 {

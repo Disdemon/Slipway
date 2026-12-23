@@ -34,7 +34,7 @@ workflow fails for a tag without one.
 - **Create** is one search box: your own repositories, every public repository
   on GitHub, databases, ready-made apps and Docker images. Press `C` in a
   project to open it. Picking an image offers its versions.
-- **Nearly 100 more ready-made apps**, about 660 in all, among them Penpot,
+- **More than 100 more ready-made apps**, about 670 in all, among them Penpot,
   Twenty, Chatwoot, Authentik, Odoo, Rocket.Chat, Dify and ERPNext.
 - **Apps that run once.** An app can do its work once per deploy and stop, such
   as filling a database, with a time limit and another try when it fails. In its
@@ -45,6 +45,11 @@ workflow fails for a tag without one.
   `--wait-for`, or `wait_for`. The old version runs on until then. Compose files
   with `depends_on` conditions now work this way instead of giving a warning.
   Servers need the new agent for both.
+- **Several apps on one domain.** Send a path such as `/api` to another app, or
+  to another port of the same one: under an app's **Domains**, or with `paths`
+  in `slipway.toml`. Saving applies at once, without a deploy. The map shows who
+  answers where. Compose files with `PathPrefix` rules now work this way; before,
+  such an app took the whole domain. Servers need the new agent.
 - A service that a Compose file gives 0 replicas is left out. It ran one before.
 - **Apps can share files.** Keep a folder and choose another app's, or name the
   same volume in a Compose file. They run on the same server, and a restore
@@ -77,7 +82,7 @@ workflow fails for a tag without one.
 - A new alert, **Many requests fail**, fires when more than 10% of an app's
   requests end in a server error over 5 minutes. It is on by default. Upgrade
   your servers to start counting.
-- **Marketplace.** About 660 ready-made apps, up from about 200, with their
+- **Marketplace.** About 670 ready-made apps, up from about 200, with their
   logos, categories and a search that knows what an app is for. Each has a page
   that shows what it runs, how its parts connect and what it keeps, and deploys
   into a new project or one you have. Twenty are tested by Slipway every week,

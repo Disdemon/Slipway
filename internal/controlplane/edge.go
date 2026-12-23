@@ -30,17 +30,24 @@ func route(svc state.Service, workload string, d state.Domain) *agentv1.Route {
 			r.Headers = append(r.Headers, &agentv1.HeaderRule{Action: h.Action, Name: h.Name, Value: h.Value})
 		}
 	}
-	if m := svc.Downtime(); m.Enabled {
-		r.Maintenance = &agentv1.Maintenance{Title: m.Title, Message: m.Message, RetryAfterSeconds: uint32(m.RetryAfter), Allow: m.Allow}
-	}
+	r.Maintenance = maintenance(svc)
 	return r
+}
+
+// maintenance is the page a service in maintenance mode answers with.
+func maintenance(svc state.Service) *agentv1.Maintenance {
+	m := svc.Downtime()
+	if !m.Enabled {
+		return nil
+	}
+	return &agentv1.Maintenance{Title: m.Title, Message: m.Message, RetryAfterSeconds: uint32(m.RetryAfter), Allow: m.Allow}
 }
 
 // answersAlone reports whether a domain of the service answers some requests
 // with nothing running behind it.
 func answersAlone(svc state.Service) bool {
 	return svc.Maintaining() || slices.ContainsFunc(svc.Domains, func(d state.Domain) bool {
-		return d.Rules != nil && len(d.Rules.Redirects) > 0
+		return d.Rules != nil && len(d.Rules.Redirects)+len(d.Rules.Paths) > 0
 	})
 }
 
@@ -98,16 +105,26 @@ func (cp *ControlPlane) DomainRules(ctx context.Context, project, host string) (
 	return state.EdgeRules{}, nil
 }
 
-// SetDomainRules replaces the redirects, basic auth and response headers of
-// a domain. The service is not deployed again.
+// SetDomainRules replaces the redirects, basic auth, response headers and
+// paths of a domain. The service is not deployed again.
 func (cp *ControlPlane) SetDomainRules(ctx context.Context, project, host string, rules state.EdgeRules) (state.EdgeRules, error) {
-	if len(rules.BasicAuth) > 0 {
+	if len(rules.BasicAuth)+len(rules.Paths) > 0 {
 		svc, err := cp.serviceWithDomain(ctx, project, host)
 		if err != nil {
 			return state.EdgeRules{}, err
 		}
-		if err := cp.refuseOldServers(ctx, svc); err != nil {
-			return state.EdgeRules{}, err
+		if len(rules.BasicAuth) > 0 {
+			if err := cp.refuseOldServers(ctx, svc); err != nil {
+				return state.EdgeRules{}, err
+			}
+		}
+		if len(rules.Paths) > 0 {
+			for _, p := range svc.Placements() {
+				if p.NodeID != "" && cp.hub.lacksPaths(p.NodeID) {
+					return state.EdgeRules{}, &invalidArgError{fmt.Errorf("server %s runs an agent too old to send a path to another service; upgrade it first",
+						cp.serverName(ctx, p.NodeID))}
+				}
+			}
 		}
 	}
 	svc, change, err := cp.store.SetDomainRules(ctx, project, host, rules, cp.now())

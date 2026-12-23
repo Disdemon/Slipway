@@ -28,6 +28,43 @@ Choose **Free address** when you add a domain, or **Use a free address** when yo
 - With several servers, deploy the service first, so Slipway knows which server's address to use.
 - Slipway offers no address for a server whose public IP address it does not know, such as one behind a home router.
 
+## Several apps on one domain
+
+A domain belongs to one app, which answers everything by default. Send some of
+its paths to other apps, or to another port of the same app, in the app's
+**Domains** tab under **Paths, redirects, password and headers**, or in
+`slipway.toml`:
+
+```toml
+[services.web]
+image = "you/web:1"
+domains = ["shop.example.com:3000"]
+
+[services.web.domain_rules."shop.example.com"]
+paths = [
+  { path = "/api", service = "api", port = 8080 },
+  { path = "/docs", service = "docs", port = 80, strip = true },
+  { path = "/metrics", port = 9090 },
+]
+```
+
+- `/api` takes `/api` itself and everything under it, such as `/api/users`, but
+  not `/apiary`. Capitals make no difference. If two paths match, the longer one
+  wins.
+- An app gets the address as the visitor typed it. With `strip`, or **Send
+  without /docs** in the dashboard, it gets `/docs/start` as `/start`.
+- Leave out `service` for another port of the domain's own app.
+- Both apps must be in the same environment. They may run on different servers.
+- The domain's redirects, password and headers apply to its paths too. An app's
+  [maintenance mode](#maintenance-mode) shows its page at its paths only.
+- Visitors to a path whose app was deleted or is down get an error with status 503.
+- An app that a path leads to does not [sleep](/guides/servers-and-scaling/#sleep-when-nobody-visits), as nothing
+  would wake it. It has no uptime check of its own either, so give it a
+  [health check](/guides/deploying/#health-gated-deploys).
+
+Saving paths does not deploy anything. Servers need an agent of this version or
+newer; Slipway refuses paths on an older one.
+
 ## Redirects, passwords and headers
 
 Each domain can have its own rules, edited in the service's **Domains** tab or

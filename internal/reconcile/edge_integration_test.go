@@ -92,7 +92,7 @@ func TestDomainRulesAndMaintenanceAgainstRealDocker(t *testing.T) {
 	spec := workload.Spec{
 		Name:    app,
 		Image:   "busybox:1.37",
-		Command: []string{"sh", "-c", "mkdir -p /www && echo hello-slipway > /www/index.html && exec httpd -f -p 8080 -h /www"},
+		Command: []string{"sh", "-c", "mkdir -p /www/api && echo hello-slipway > /www/index.html && echo hello-api > /www/api/index.html && exec httpd -f -p 8080 -h /www"},
 	}
 	desired := Desired{Known: true, Generation: 1, Workloads: []workload.Spec{spec}}
 	w := &Workloads{
@@ -122,6 +122,7 @@ func TestDomainRulesAndMaintenanceAgainstRealDocker(t *testing.T) {
 		t.Fatal(err)
 	}
 	plain, ruled, locked, moved := app+".localhost", "ruled-"+app+".localhost", "locked-"+app+".localhost", "moved-"+app+".localhost"
+	split := "split-" + app + ".localhost"
 	route := func(domain string) *agentv1.Route { return &agentv1.Route{Domain: domain, Workload: app, Port: 8080} }
 	ruledRoute := route(ruled)
 	ruledRoute.Redirects = []*agentv1.Redirect{
@@ -140,7 +141,14 @@ func TestDomainRulesAndMaintenanceAgainstRealDocker(t *testing.T) {
 	// Nothing serves this one: its redirect answers all the same.
 	movedRoute := &agentv1.Route{Domain: moved, Workload: "none-" + suffix, Port: 8080,
 		Redirects: []*agentv1.Redirect{{From: "/*", To: "https://example.com/*", Status: 301}}}
-	desired.Routes = []*agentv1.Route{route(plain), ruledRoute, lockedRoute, movedRoute}
+	// Only this one's paths have an app: at the path, and with it cut off.
+	splitRoute := &agentv1.Route{Domain: split, Workload: "none-" + suffix, Port: 8080, Protected: true, BasicAuth: lockedRoute.BasicAuth,
+		Paths: []*agentv1.PathRoute{
+			{Path: "/cut", Strip: true, Route: &agentv1.Route{Workload: app, Port: 8080}},
+			{Path: "/api", Route: &agentv1.Route{Workload: app, Port: 8080}},
+			{Path: "/gone", Route: &agentv1.Route{Port: 80}},
+		}}
+	desired.Routes = []*agentv1.Route{route(plain), ruledRoute, lockedRoute, movedRoute, splitRoute}
 	pass()
 	expectPage(ctx, t, httpsPort, plain)
 
@@ -217,6 +225,26 @@ func TestDomainRulesAndMaintenanceAgainstRealDocker(t *testing.T) {
 	ask(locked, "/", "ada", "wrong-password", code(http.StatusUnauthorized))
 	if _, body := ask(locked, "/", "ada", "correct-horse", status200); strings.TrimSpace(body) != "hello-slipway" {
 		t.Errorf("body = %q", body)
+	}
+
+	// Each path goes to its own app, behind the domain's password.
+	ask(split, "/api/", "", "", code(http.StatusUnauthorized))
+	for _, c := range []struct {
+		path   string
+		status int
+		body   string
+	}{
+		{"/api/", 200, "hello-api"},
+		{"/cut", 200, "hello-slipway"},
+		{"/cut/api/", 200, "hello-api"},
+		{"/CUT/api/", 200, "hello-api"},
+		{"/gone/x", 503, "Nothing is running here yet."},
+		{"/apix", 503, "Nothing is running here yet."},
+		{"/", 503, "Nothing is running here yet."},
+	} {
+		if _, body := ask(split, c.path, "ada", "correct-horse", code(c.status)); strings.TrimSpace(body) != c.body {
+			t.Errorf("%s%s answered %q, want %q", split, c.path, body, c.body)
+		}
 	}
 
 	// Maintenance mode answers 503 while the app runs.

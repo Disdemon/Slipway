@@ -35,6 +35,9 @@ type hub struct {
 	// noOnce marks those whose agent would keep a service that runs once
 	// running, and does not hold back one that waits for another.
 	noOnce map[string]bool
+	// noPaths marks those whose agent sends every path of a domain to its own
+	// service.
+	noPaths map[string]bool
 	// since is when each connected node's connection began.
 	since map[string]time.Time
 }
@@ -60,6 +63,7 @@ func newHub() *hub {
 		noLogins:     map[string]bool{},
 		noEntrypoint: map[string]bool{},
 		noOnce:       map[string]bool{},
+		noPaths:      map[string]bool{},
 		since:        map[string]time.Time{},
 	}
 }
@@ -143,6 +147,22 @@ func (h *hub) lacksOnce(nodeID string) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return len(h.subs[nodeID]) > 0 && h.noOnce[nodeID]
+}
+
+// servesPaths records whether a node's agent serves a domain's paths from
+// other services.
+func (h *hub) servesPaths(nodeID string, ok bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.noPaths[nodeID] = !ok
+}
+
+// lacksPaths reports whether a node is connected with an agent that sends
+// every path of a domain to its own service.
+func (h *hub) lacksPaths(nodeID string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return len(h.subs[nodeID]) > 0 && h.noPaths[nodeID]
 }
 
 // lacksMoves reports whether a node is connected with an agent that cannot
