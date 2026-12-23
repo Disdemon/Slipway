@@ -86,6 +86,7 @@ later record supersedes an earlier one instead.
 | [078](0078-services-that-run-once.md) | Services that run once, and deploys that wait | Accepted |
 | [079](0079-domains-with-paths.md) | Domains with paths | Accepted |
 | [080](0080-container-settings.md) | Container settings, and keys signed with others | Accepted |
+| [081](0081-catalogue-checks.md) | Trying the community apps | Accepted |
 
 ## Template
 

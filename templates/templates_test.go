@@ -250,7 +250,7 @@ func TestLogos(t *testing.T) {
 			t.Errorf("%s has no logo", tp.Name)
 		}
 	}
-	raw, err := BuildIndex(files, "x")
+	raw, err := BuildIndex(files, "x", "")
 	if err != nil {
 		t.Fatal(err)
 	}

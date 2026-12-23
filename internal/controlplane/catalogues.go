@@ -7,6 +7,7 @@ import (
 	"io"
 	"maps"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -35,6 +36,9 @@ type catalogueCache struct {
 	mu     sync.Mutex
 	loaded bool
 	byID   map[string]templates.CatalogueResult
+	// trials are what trying a catalogue's templates gave. They are fetched
+	// with the catalogues, and kept in memory only.
+	trials map[string]templates.Trials
 	// fetching serializes fetches.
 	fetching sync.Mutex
 }
@@ -57,7 +61,11 @@ func (cp *ControlPlane) communityTemplates(ctx context.Context) ([]templates.Tem
 	defer cp.catalogues.mu.Unlock()
 	var out []templates.Template
 	for _, id := range slices.Sorted(maps.Keys(cp.catalogues.byID)) {
-		out = append(out, cp.catalogues.byID[id].Templates...)
+		trials := cp.catalogues.trials[id]
+		for _, t := range cp.catalogues.byID[id].Templates {
+			t.Tried = trials.Of(t)
+			out = append(out, t)
+		}
 	}
 	return out, nil
 }
@@ -189,6 +197,12 @@ func (cp *ControlPlane) RefreshCatalogues(ctx context.Context, only string) erro
 	if err := cp.loadCatalogues(ctx, true); err != nil {
 		errs = append(errs, err)
 	}
+	// Not worth an error: without them the templates are only not marked.
+	for _, c := range list {
+		if c.Enabled && (only == "" || c.ID == only) {
+			cp.fetchTrials(ctx, c)
+		}
+	}
 	cp.events.Publish(Event{Kind: EventTemplates})
 	return errors.Join(errs...)
 }
@@ -234,13 +248,75 @@ func (cp *ControlPlane) fetchCatalogue(ctx context.Context, c state.TemplateCata
 	return state.CatalogueFetch{Body: body, ETag: resp.Header.Get("ETag")}
 }
 
+// fetchTrials gets which templates of a catalogue start, if it says where that
+// is written. That is on the catalogue's own server, and is not sent its
+// token.
+func (cp *ControlPlane) fetchTrials(ctx context.Context, c state.TemplateCatalogue) {
+	cp.catalogues.mu.Lock()
+	ref := cp.catalogues.byID[c.ID].Checks
+	cp.catalogues.mu.Unlock()
+	if ref == "" {
+		return
+	}
+	trials, err := cp.getTrials(ctx, c.URL, ref)
+	if err != nil {
+		cp.log.Info("which templates of the catalogue start is not known", "catalogue", c.ID, "err", redactURL(err.Error(), c.URL))
+		return
+	}
+	cp.catalogues.mu.Lock()
+	defer cp.catalogues.mu.Unlock()
+	if cp.catalogues.trials == nil {
+		cp.catalogues.trials = map[string]templates.Trials{}
+	}
+	cp.catalogues.trials[c.ID] = trials
+}
+
+func (cp *ControlPlane) getTrials(ctx context.Context, base, ref string) (templates.Trials, error) {
+	none := templates.Trials{}
+	from, err := url.Parse(base)
+	if err != nil {
+		return none, err
+	}
+	at, err := from.Parse(ref)
+	if err != nil {
+		return none, err
+	}
+	if at.Scheme != "https" || at.Host != from.Host || at.User != nil {
+		return none, errors.New("its checks are not on the catalogue's own server")
+	}
+	ctx, cancel := context.WithTimeout(ctx, CatalogueTimeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, at.String(), nil)
+	if err != nil {
+		return none, err
+	}
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("User-Agent", "Slipway/"+version.Version)
+	resp, err := cp.catalogueHTTP.Do(req)
+	if err != nil {
+		return none, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return none, fmt.Errorf("it answered %s", resp.Status)
+	}
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, templates.MaxChecksSize+1))
+	if err != nil {
+		return none, err
+	}
+	if len(raw) > templates.MaxChecksSize {
+		return none, errors.New("it is too large")
+	}
+	return templates.LoadTrials(raw)
+}
+
 // redactURL keeps a catalogue's address, which may hold a secret in its
 // query, out of an error.
-func redactURL(msg, url string) string {
-	if url == "" {
+func redactURL(msg, address string) string {
+	if address == "" {
 		return msg
 	}
-	return strings.ReplaceAll(msg, url, "the catalogue's URL")
+	return strings.ReplaceAll(msg, address, "the catalogue's URL")
 }
 
 // fetchCataloguesLoop fetches the catalogues now and every hour.

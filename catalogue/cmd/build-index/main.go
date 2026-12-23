@@ -10,11 +10,12 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/Disdemon/Slipway/catalogue"
 	"github.com/Disdemon/Slipway/templates"
 )
 
 func main() {
-	out, err := templates.BuildIndex(os.DirFS("catalogue/templates"), "Slipway community templates")
+	out, err := templates.BuildIndex(os.DirFS("catalogue/templates"), catalogue.Title, catalogue.Checks)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

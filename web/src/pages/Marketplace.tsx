@@ -26,6 +26,9 @@ export function useTemplates(): { list?: Template[]; error: string } {
 }
 
 export const isTested = (t: Template) => t.tier === 'verified'
+// starts is whether it is known to start: a test server started it.
+const starts = (t: Template) => isTested(t) || !!t.tried?.ok
+export const triedOn = (t: Template) => new Date(`${t.tried?.at}T12:00:00Z`).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })
 
 // A logo is drawn for a white page or a black one, and nobody says which: a
 // look at its pixels does. dark needs a light tile behind it, light a dark
@@ -90,7 +93,11 @@ export function AppLogo({ t, size = 'md' }: { t: Pick<Template, 'name' | 'title'
 export function TierMark({ t }: { t: Template }) {
   return isTested(t)
     ? <span className="inline-flex shrink-0 items-center gap-1 text-xs text-emerald-300" title="Slipway deploys it every week to see that it works"><Icon name="check" className="size-3.5" />Tested</span>
-    : <span className="shrink-0 text-xs text-zinc-500" title="From a template catalogue. Slipway has not tested it.">Community</span>
+    : t.tried?.ok
+      ? <span className="inline-flex shrink-0 items-center gap-1 text-xs text-zinc-300" title={`A community app. It started on a test server on ${triedOn(t)}, and its page answered.`}><Icon name="check" className="size-3.5" />Starts</span>
+      : t.tried
+        ? <span className="inline-flex shrink-0 items-center gap-1 text-xs text-amber-300" title={`A community app. It did not start on a test server on ${triedOn(t)}.`}><Icon name="alert" className="size-3.5" />Did not start</span>
+        : <span className="shrink-0 text-xs text-zinc-500" title="From a template catalogue. Slipway has not tested it.">Community</span>
 }
 
 // Apps most people have heard of come before the rest of their category.
@@ -103,7 +110,7 @@ const known = ['open-webui', 'supabase', 'appwrite', 'dify', 'flowise', 'langflo
   'getoutline', 'jitsi', 'triliumnext', 'evolution-api', 'phpmyadmin', 'adminer', 'clickhouse', 'qdrant', 'weaviate', 'rabbitmq', 'garage', 'seafile', 'filebrowser', 'minecraft', 'penpot', 'formbricks', 'typebot', 'rybbit', 'convex', 'directus']
 const rankOf = new Map(known.map((name, i) => [name, i]))
 const order = (a: Template, b: Template) =>
-  Number(isTested(b)) - Number(isTested(a)) || (rankOf.get(a.name) ?? 999) - (rankOf.get(b.name) ?? 999) || a.title.localeCompare(b.title)
+  Number(isTested(b)) - Number(isTested(a)) || Number(a.tried?.ok === false) - Number(b.tried?.ok === false) || (rankOf.get(a.name) ?? 999) - (rankOf.get(b.name) ?? 999) || a.title.localeCompare(b.title)
 
 // score is how well an app matches what was typed: by name before what it is
 // for. 0 is not at all.
@@ -118,10 +125,11 @@ export function score(t: Template, words: string[]): number {
     if (!s) return 0
     total += s
   }
-  return total + (isTested(t) ? 8 : rankOf.has(t.name) ? 6 : 0)
+  return total + (isTested(t) ? 8 : t.tried?.ok === false ? 0 : (rankOf.has(t.name) ? 6 : 0) + (t.tried ? 1 : 0))
 }
 
 const TESTED = 'tested'
+const STARTS = 'starts'
 const PAGE = 60
 
 // Where the list was when an app was opened, to come back to.
@@ -177,13 +185,15 @@ export function Marketplace() {
     return [...n].sort(([a], [b]) => Number(a === 'Other') - Number(b === 'Other') || a.localeCompare(b))
   }, [sorted])
   const tested = sorted.filter(isTested)
-  const inCategory = category === TESTED ? tested : category ? sorted.filter((t) => t.category === category) : sorted
+  const known = sorted.filter(starts)
+  const inCategory = category === TESTED ? tested : category === STARTS ? known : category ? sorted.filter((t) => t.category === category) : sorted
   const found = words.length ? inCategory.map((t) => ({ t, s: score(t, words) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s).map((x) => x.t) : inCategory
   const pick = (c: string) => {
     setCategory(c)
     scroller()?.scrollTo(0, 0)
   }
-  const choices: [id: string, label: string, n: number][] = [['', 'All apps', sorted.length], [TESTED, 'Tested by Slipway', tested.length], ...categories.map(([c, n]): [string, string, number] => [c, c, n])]
+  const choices: [id: string, label: string, n: number][] = [['', 'All apps', sorted.length], [TESTED, 'Tested by Slipway', tested.length],
+    ...(known.length > tested.length ? [[STARTS, 'Known to start', known.length] as [string, string, number]] : []), ...categories.map(([c, n]): [string, string, number] => [c, c, n])]
   const cards = (apps: Template[]) => (
     <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{apps.map((t) => <li key={`${t.catalogue ?? ''}/${t.name}`} className="min-w-0"><AppCard t={t} into={into} /></li>)}</ul>
   )
@@ -258,7 +268,7 @@ export function Marketplace() {
               </>
             )}
             <p className="mt-12 border-t border-line pt-5 text-xs leading-relaxed text-zinc-500">
-              Community apps come from template catalogues, and Slipway has not tested them. Each app's page says what it runs before you deploy it. Names and logos belong to their owners.
+              Community apps come from template catalogues. “Starts” means that a test server started the app and its page answered, not that anybody tried all of it. Each app's page says what it runs before you deploy it. Names and logos belong to their owners.
             </p>
           </div>
         </div>

@@ -1,6 +1,3 @@
-// Package catalogue is Slipway's community template catalogue: the
-// template folders, and the index.json slipd fetches from this repository.
-// See docs/adr/0038-community-templates.md.
 package catalogue
 
 import (
@@ -14,7 +11,7 @@ import (
 // Every community template loads as slipd will load it, and index.json is
 // built from the folders as they are.
 func TestCatalogue(t *testing.T) {
-	want, err := templates.BuildIndex(os.DirFS("templates"), "Slipway community templates")
+	want, err := templates.BuildIndex(os.DirFS("templates"), Title, Checks)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -28,6 +25,9 @@ func TestCatalogue(t *testing.T) {
 	}
 	for _, s := range res.Skipped {
 		t.Errorf("does not load: %s", s)
+	}
+	if res.Checks != Checks {
+		t.Errorf("checks %q", res.Checks)
 	}
 	if len(res.Templates) < 150 {
 		t.Errorf("%d templates", len(res.Templates))

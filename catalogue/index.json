@@ -1,6 +1,7 @@
 {
  "version": 1,
  "title": "Slipway community templates",
+ "checks": "../../catalogue-checks/checks.json",
  "templates": [
   {
    "name": "2fauth",
