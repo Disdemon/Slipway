@@ -34,6 +34,10 @@ workflow fails for a tag without one.
 - **Create** is one search box: your own repositories, every public repository
   on GitHub, databases, ready-made apps and Docker images. Press `C` in a
   project to open it. Picking an image offers its versions.
+- **A home page.** The first page says whether all is well or what needs
+  attention, with a link to where to fix it. Below it are your projects with
+  their visitors, the latest activity of all of them, your servers, and what is
+  still worth setting up. `G` then `H` opens it.
 - **Traffic.** An app's Metrics tab now starts with its visitors: how many
   requests, how many failed, how fast they were, and which pages are busiest,
   slowest or failing. Click a page to see its requests. A project's Metrics page

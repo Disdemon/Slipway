@@ -261,7 +261,7 @@ export function Palette({ onSignOut }: { onSignOut: () => void }) {
       out.push({ id: `n:${n.id}`, group: 'Servers', label: n.hostname, hint: n.connected ? 'connected' : 'disconnected', tone: n.connected ? 'ok' : 'warn', go: () => navigate('/servers') })
     }
     out.push(
-      { id: 'p:overview', group: 'Go to', label: 'Projects', hint: '', go: () => navigate('/') },
+      { id: 'p:overview', group: 'Go to', label: 'Home', hint: 'all projects', keywords: 'overview projects dashboard', go: () => navigate('/') },
       { id: 'p:marketplace', group: 'Go to', label: 'Marketplace', hint: 'ready-made apps', keywords: 'templates apps install', go: () => navigate('/marketplace') },
       { id: 'p:servers', group: 'Go to', label: 'Servers', hint: '', go: () => navigate('/servers') },
       { id: 'p:uptime', group: 'Go to', label: 'Uptime', hint: 'checks, status pages', go: () => navigate('/uptime') },

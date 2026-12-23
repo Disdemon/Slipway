@@ -57,9 +57,12 @@ type TimelineEvent struct {
 	Address string `json:"address,omitempty"`
 }
 
-// TimelineFilter narrows a timeline. Project or NodeID is required.
+// TimelineFilter narrows a timeline. Project, Projects or NodeID is
+// required.
 type TimelineFilter struct {
 	Project string
+	// Projects keeps what happened in any of these.
+	Projects []string
 	// Environment is one environment's name; empty is all of them.
 	Environment string
 	Service     string
@@ -121,6 +124,16 @@ func (q *timelineQuery) addSame(format string, arg any) {
 	q.where = append(q.where, fmt.Sprintf(format, len(q.args)))
 }
 
+// inProject keeps the filter's projects, whose name is in column.
+func (f TimelineFilter) inProject(q *timelineQuery, column string) {
+	if f.Project != "" {
+		q.add(column+" = ?", f.Project)
+	}
+	if len(f.Projects) > 0 {
+		q.add(column+" = ANY(?)", f.Projects)
+	}
+}
+
 // envCond matches an environment in a table that records production as ”.
 const envCond = "(environment = $%[1]d OR (environment = '' AND $%[1]d = '" + DefaultEnvironment + "'))"
 
@@ -136,9 +149,7 @@ func (q *timelineQuery) sql(selectFrom, at string, f TimelineFilter) string {
 // projects p.
 func serviceScope(f TimelineFilter) *timelineQuery {
 	q := &timelineQuery{}
-	if f.Project != "" {
-		q.add("p.name = ?", f.Project)
-	}
+	f.inProject(q, "p.name")
 	if f.Environment != "" {
 		q.add("e.name = ?", f.Environment)
 	}
@@ -156,7 +167,7 @@ const serviceJoin = ` JOIN services s ON s.id = x.service_id
 
 // Timeline implements Store.
 func (s *PostgresStore) Timeline(ctx context.Context, f TimelineFilter) ([]TimelineEvent, error) {
-	if f.Project == "" && f.NodeID == "" {
+	if f.Project == "" && len(f.Projects) == 0 && f.NodeID == "" {
 		return nil, kindError(ErrInvalid, fmt.Errorf("a timeline is of a project or a server"))
 	}
 	if f.Limit <= 0 || f.Limit > MaxTimeline {
@@ -260,9 +271,7 @@ func (s *PostgresStore) timelineChanges(ctx context.Context, f TimelineFilter) (
 
 func (s *PostgresStore) timelineAlerts(ctx context.Context, f TimelineFilter) ([]TimelineEvent, error) {
 	q := &timelineQuery{}
-	if f.Project != "" {
-		q.add("project = ?", f.Project)
-	}
+	f.inProject(q, "project")
 	if f.Environment != "" {
 		q.addSame(envCond, f.Environment)
 	}
@@ -400,7 +409,7 @@ func (s *PostgresStore) timelineCron(ctx context.Context, f TimelineFilter) ([]T
 
 func (s *PostgresStore) timelineAI(ctx context.Context, f TimelineFilter) ([]TimelineEvent, error) {
 	q := &timelineQuery{}
-	q.add("p.name = ?", f.Project)
+	f.inProject(q, "p.name")
 	if f.Environment != "" {
 		q.add("e.name = ?", f.Environment)
 	}
@@ -452,7 +461,7 @@ func (s *PostgresStore) timelineAI(ctx context.Context, f TimelineFilter) ([]Tim
 
 func (s *PostgresStore) timelineAudit(ctx context.Context, f TimelineFilter) ([]TimelineEvent, error) {
 	q := &timelineQuery{}
-	q.add("project = ?", f.Project)
+	f.inProject(q, "project")
 	if f.Environment != "" {
 		q.addSame(envCond, f.Environment)
 	}

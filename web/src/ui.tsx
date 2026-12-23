@@ -441,6 +441,7 @@ export const shortCommit = (c?: string) => (c ? c.slice(0, 7) : '')
 
 // Icons, drawn on a 24px grid with a 1.75 stroke.
 const paths: Record<string, ReactNode> = {
+  home: <><path d="M4 10.5 12 4l8 6.500V19a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1Z" /><path d="M9.500 20v-6h5v6" /></>,
   alert: <><path d="M12 4 2.8 19.5h18.4Z" /><path d="M12 10v4.5M12 17v.01" /></>,
   box: <><path d="M21 8 12 3 3 8v8l9 5 9-5Z" /><path d="m3 8 9 5 9-5M12 13v8" /></>,
   table: <><rect x="3.5" y="5" width="17" height="14" rx="1.5" /><path d="M3.5 10h17M9.5 10v9" /></>,

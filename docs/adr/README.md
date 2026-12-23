@@ -79,6 +79,7 @@ later record supersedes an earlier one instead.
 | [071](0071-registry-sign-ins.md) | Sign-ins for private images | Accepted |
 | [072](0072-marketplace.md) | The marketplace | Accepted |
 | [073](0073-traffic.md) | Traffic of each service | Accepted |
+| [074](0074-home-page.md) | A home page | Accepted |
 
 ## Template
 

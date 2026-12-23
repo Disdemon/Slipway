@@ -4,6 +4,12 @@ description: Read and search a service's logs and requests, send them elsewhere,
 sidebar: { order: 13 }
 ---
 
+## Home
+
+The first page of the dashboard says whether all is well. If not, it lists what needs attention, and each line opens the page where you deal with it: a failed deploy, an app that keeps crashing, a server that is not connected, a fix that waits for your approval.
+
+Below that are your projects with their requests over the last 24 hours, the latest activity in all of them, and your servers. Admins also see what is still worth setting up, such as backups of Slipway itself. Press `G` then `H` to get there from anywhere.
+
 ## Logs
 
 A service has a **Logs** tab. From the command line:

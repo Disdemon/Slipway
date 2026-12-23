@@ -7,7 +7,7 @@ import { Palette } from './Palette'
 import { Shortcuts } from './Shortcuts'
 import { Link, navigate, projectPath, useRoute } from './router'
 import { ProjectPage } from './pages/Project'
-import { Projects } from './pages/Projects'
+import { Home } from './pages/Home'
 import { Servers } from './pages/Servers'
 import { Marketplace } from './pages/Marketplace'
 import { AppPage } from './pages/AppPage'
@@ -94,7 +94,7 @@ function Shell({ user, onUser, onSignOut }: { user: User; onUser: (u: User) => v
   let page: ReactNode
   switch (route.page) {
     case 'projects':
-      page = <Projects />
+      page = <Home />
       break
     case 'servers':
       page = <Servers />
@@ -186,8 +186,8 @@ function Sidebar({ user, onSignOut, open, inbox }: { user: User; onSignOut: () =
       </div>
 
       <nav className="mt-4 min-h-0 flex-1 space-y-0.5 overflow-y-auto px-3">
-        {item('/', 'layers', 'Projects', route.page === 'projects')}
-        <div className="space-y-0.5 pb-2">
+        {item('/', 'home', 'Home', route.page === 'projects')}
+        <div role="group" aria-label="Projects" className="space-y-0.5 pb-2">
           {projects.map((p) => {
             const h = data ? worst(data.services.filter((s) => s.project === p.name), data.nodes) : undefined
             const active = p.name === current

@@ -1,60 +1,14 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
-import { api, can, PRODUCTION, type Node, type Project, type Service } from '../api'
-import { healthOf, inTrouble, plural, useCluster } from '../cluster'
+import { api, can, PRODUCTION, type Node, type Project, type ProjectRequests, type Service } from '../api'
+import { healthOf, inTrouble, plural, rank } from '../cluster'
 import { ServiceTile } from '../logos'
 import { Link, navigate, projectPath } from '../router'
-import { Button, ErrorNote, Field, Icon, Input, Modal, Page, Pill, Skeleton, Status, StatusDot, Time } from '../ui'
+import { Button, ErrorNote, Field, Icon, Input, Modal, Pill, Status, StatusDot } from '../ui'
 import { useMe } from '../me'
-
-export function Projects() {
-  const { data, error } = useCluster()
-  const [creating, setCreating] = useState(false)
-  // Developers who reach every project, and Admins, make new ones.
-  const me = useMe()
-  const create = !!me && can(me, 'developer') && (can(me, 'admin') || me.all_projects !== false)
-  if (error && !data) return <div className="p-10"><ErrorNote>{error}</ErrorNote></div>
-  if (!data) {
-    return (
-      <Page title="Projects">
-        <div role="status" className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
-          <span className="sr-only">Loading…</span>
-          {[0, 1, 2].map((i) => <Skeleton key={i} className="h-44 rounded-2xl" />)}
-        </div>
-      </Page>
-    )
-  }
-  const { services, nodes, projects } = data
-  const health = services.map((s) => healthOf(s, nodes))
-  const all = services.map((s, i) => ({ s, h: health[i] }))
-  const failing = all.filter((x) => x.h.tone === 'bad')
-  const busy = all.filter((x) => x.h.tone === 'busy')
-  const running = health.filter((h) => h.tone === 'ok').length
-
-  return (
-    <Page title="Projects"
-      about={
-        <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          {services.length === 0 ? 'Nothing deployed yet' : <Status tone={running ? 'ok' : 'idle'}>{running} running</Status>}
-          {busy.length > 0 && <Status tone="busy">{inTrouble(busy, 'deploying')}</Status>}
-          {failing.length > 0 && <Status tone="bad">{inTrouble(failing, 'failing')}</Status>}
-          <Link to="/servers" className="hover:text-zinc-100">{nodes.filter((n) => n.connected).length} of {plural(nodes.length, 'server')} connected</Link>
-        </span>
-      }
-      actions={create && <Button variant="accent" onClick={() => setCreating(true)}><Icon name="plus" /> New project</Button>}>
-      {create && services.length === 0 && <GetStarted projects={projects} nodes={nodes} onNewProject={() => setCreating(true)} />}
-
-      <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
-        {projects.map((p) => (
-          <ProjectCard key={p.id} project={p} services={services.filter((s) => s.project === p.name)} nodes={nodes} />
-        ))}
-      </div>
-      {creating && <NewProject onClose={() => setCreating(false)} />}
-    </Page>
-  )
-}
+import { number, share } from './Traffic'
 
 // GetStarted is what to do next, until something is deployed.
-function GetStarted({ projects, nodes, onNewProject }: { projects: Project[]; nodes: Node[]; onNewProject: () => void }) {
+export function GetStarted({ projects, nodes, onNewProject }: { projects: Project[]; nodes: Node[]; onNewProject: () => void }) {
   const me = useMe()
   const admin = !!me && can(me, 'admin')
   const connected = nodes.filter((n) => n.connected)
@@ -88,7 +42,18 @@ function GetStarted({ projects, nodes, onNewProject }: { projects: Project[]; no
   )
 }
 
-function ProjectCard({ project: p, services, nodes }: { project: Project; services: Service[]; nodes: Node[] }) {
+export function ProjectCard({ project: p, services, nodes, traffic, visits, problems = 0, approval }: {
+  project: Project
+  services: Service[]
+  nodes: Node[]
+  traffic?: ProjectRequests
+  // visits says that some project has requests, so that this one says so if it has none.
+  visits?: boolean
+  // problems is how many things are wrong with it, more than its services tell.
+  problems?: number
+  // approval says that a fix for it waits for someone's yes.
+  approval?: boolean
+}) {
   const prod = services.filter((s) => s.environment === PRODUCTION)
   const envs = (p.environments ?? []).filter((e) => !e.preview)
   const previews = (p.environments ?? []).filter((e) => e.preview).length
@@ -96,42 +61,67 @@ function ProjectCard({ project: p, services, nodes }: { project: Project; servic
   const failing = all.filter((x) => x.h.tone === 'bad')
   const busy = all.filter((x) => x.h.tone === 'busy')
   const warn = all.filter((x) => x.h.tone === 'warn')
-  const updated = services.map((x) => x.updated_at).sort().at(-1)
+  // What is not well comes first, so that it is never among the "more".
+  const shown = [...prod].sort((a, b) => rank(healthOf(b, nodes).tone) - rank(healthOf(a, nodes).tone)).slice(0, 6)
   return (
     <Link to={projectPath(p.name)} className="group flex flex-col rounded-2xl border border-line bg-panel p-5 transition-colors hover:border-line-strong hover:bg-raised/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
       <span className="flex items-center justify-between gap-3">
         <span className="truncate text-base font-semibold tracking-tight">{p.name}</span>
         <span className="flex min-w-0 max-w-[65%] text-xs">
-          {failing.length ? <Status tone="bad">{inTrouble(failing, 'failing')}</Status>
+          {problems > 1 || (problems === 1 && !failing.length) ? <Status tone="bad">{plural(problems, 'problem')}</Status>
+            : failing.length ? <Status tone="bad">{inTrouble(failing, 'failing')}</Status>
+            : approval ? <Status tone="warn">Needs approval</Status>
             : warn.length ? <Status tone="warn">{inTrouble(warn, 'to look at')}</Status>
               : busy.length ? <Status tone="busy">{inTrouble(busy, 'deploying')}</Status>
                 : services.length ? <Status tone="ok">Running</Status> : null}
         </span>
       </span>
-      <span className="my-6 flex min-h-9 items-center gap-2">
-        {prod.length === 0 && <span className="text-sm text-zinc-500">No services yet</span>}
-        {prod.slice(0, 6).map((x) => {
-          const tone = healthOf(x, nodes).tone
+      <span className="mb-5 mt-4 flex flex-wrap items-center gap-1.5">
+        {prod.length === 0 && <span className="py-1.5 text-sm text-zinc-500">No services yet</span>}
+        {shown.map((x) => {
+          const h = healthOf(x, nodes)
           return (
-            <span key={x.id} title={x.name} className="relative">
-              <ServiceTile service={x} />
-              {tone !== 'ok' && <span className="absolute -right-1 -top-1 flex rounded-full bg-panel p-0.5"><StatusDot tone={tone} /></span>}
+            <span key={x.id} title={`${x.name}: ${h.label}`} className="flex h-7 min-w-0 max-w-full items-center gap-1.5 rounded-lg border border-line bg-canvas/60 pl-0.5 pr-2 text-xs text-zinc-300">
+              <ServiceTile service={x} size="sm" className="!size-[22px] !bg-transparent !ring-0" />
+              <span className="truncate">{x.name}</span>
+              {h.tone !== 'ok' && h.tone !== 'idle' && <StatusDot tone={h.tone} />}
             </span>
           )
         })}
-        {prod.length > 6 && <span className="pl-1 text-xs text-zinc-500">+{prod.length - 6}</span>}
+        {prod.length > shown.length && <span className="px-1 text-xs text-zinc-500">+{prod.length - shown.length} more</span>}
       </span>
       <span className="mt-auto flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-zinc-500">
         <span>{plural(services.length, 'service')}</span>
         {envs.length > 1 && <span>· {plural(envs.length, 'environment')}</span>}
         {previews > 0 && <Pill tone="accent"><Icon name="pr" className="size-3" />{previews}</Pill>}
-        {updated && <span className="basis-full">Updated <Time iso={updated} /></span>}
       </span>
+      {traffic ? <Visits t={traffic} /> : visits && <span className="mt-4 flex h-[3.25rem] items-center border-t border-line text-xs text-zinc-500">No requests in 24 hours</span>}
     </Link>
   )
 }
 
-function NewProject({ onClose }: { onClose: () => void }) {
+// Visits is a project's requests over the last day, a bar for each hour.
+function Visits({ t }: { t: ProjectRequests }) {
+  const top = Math.max(1, ...t.counts)
+  return (
+    <span className="mt-4 flex h-[3.25rem] items-end gap-4 border-t border-line text-xs text-zinc-500">
+      <span className="shrink-0">
+        <span className="block text-sm font-semibold tabular-nums text-zinc-100">{number(t.requests)}</span>
+        {t.requests === 1 ? 'request' : 'requests'}, 24 h
+        {t.failed > 0 && <span className={t.failed / t.requests >= 0.01 ? 'text-red-400' : ''}> · {share(t.failed, t.requests)} failed</span>}
+      </span>
+      <span aria-hidden className="ml-auto flex h-8 w-36 min-w-0 shrink items-end gap-px">
+        {t.counts.map((n, i) => (
+          <span key={i} className={`flex flex-1 flex-col overflow-hidden rounded-[1px] ${n ? 'bg-[#338ced]' : 'bg-line-strong'}`} style={{ height: n ? `max(2px, ${(100 * n) / top}%)` : 1 }}>
+            {t.failures[i] > 0 && <span className="shrink-0 bg-[#dc4146]" style={{ height: `max(2px, ${(100 * t.failures[i]) / n}%)` }} />}
+          </span>
+        ))}
+      </span>
+    </span>
+  )
+}
+
+export function NewProject({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')

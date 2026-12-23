@@ -29,7 +29,7 @@ const inputClass =
   'min-w-0 rounded-lg border border-line bg-canvas px-3 py-1.5 text-sm text-zinc-100 focus:border-accent focus:outline-none'
 
 // What each kind looks like: an icon, and where its service link goes.
-const look: Record<TimelineKind, { icon: IconName; ring: string; tab?: PanelTab }> = {
+export const look: Record<TimelineKind, { icon: IconName; ring: string; tab?: PanelTab }> = {
   deploy: { icon: 'rocket', ring: 'bg-sky-400/10 text-sky-300 ring-sky-400/20', tab: 'deployments' },
   rollback: { icon: 'undo', ring: 'bg-amber-400/10 text-amber-300 ring-amber-400/20', tab: 'deployments' },
   change: { icon: 'settings', ring: 'bg-raised text-zinc-300 ring-line', tab: 'settings' },
@@ -58,7 +58,7 @@ function lasted(from: string, to: string) {
   return m < 60 ? `${m} min` : m < 2880 ? `${Math.round(m / 6) / 10} h` : `${Math.round(m / 1440)} days`
 }
 
-function StatusPill({ e }: { e: TimelineEvent }) {
+export function StatusPill({ e }: { e: TimelineEvent }) {
   switch (e.status) {
     case 'failed': return <Pill tone="bad">failed</Pill>
     case 'firing': return <Pill tone="bad">firing</Pill>
