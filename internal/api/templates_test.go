@@ -120,7 +120,9 @@ func TestTemplateRoutes(t *testing.T) {
 // A logo comes with a policy that lets an SVG do nothing, and is kept by
 // browsers only at the address that has its hash.
 func TestTemplateLogo(t *testing.T) {
-	get := func(path string) *httptest.ResponseRecorder { return serve(t, &fakeControlPlane{}, http.MethodGet, path, "") }
+	get := func(path string) *httptest.ResponseRecorder {
+		return serve(t, &fakeControlPlane{}, http.MethodGet, path, "")
+	}
 	rec := get("/api/v1/templates/umami/logo?v=abc123")
 	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "image/svg+xml" || rec.Header().Get("X-Content-Type-Options") != "nosniff" || rec.Body.String() != "<svg/>" {
 		t.Errorf("%d %v %s", rec.Code, rec.Header(), rec.Body)
