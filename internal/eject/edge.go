@@ -1,6 +1,7 @@
 package eject
 
 import (
+	"cmp"
 	"fmt"
 	"regexp"
 	"strings"
@@ -9,7 +10,8 @@ import (
 )
 
 // site writes a domain's block of the Caddyfile: its redirects, basic auth
-// and headers as Slipway's edge applied them (ADR-053), then its service.
+// and headers as Slipway's edge applied them (ADR-053), then the services of
+// its paths (ADR-079) and its own.
 func (e *ejector) site(b *strings.Builder, name string, d state.Domain, port int) {
 	fmt.Fprintf(b, "%s {\n", d.Host)
 	r := d.Rules
@@ -48,6 +50,18 @@ func (e *ejector) site(b *strings.Builder, name string, d state.Domain, port int
 			e.note("%s: set the password of basic auth user %s: %s in .env", d.Host, u.Username, variable)
 		}
 		b.WriteString("\t\t}\n")
+	}
+	for i, p := range r.Paths {
+		to := cmp.Or(p.Service, name)
+		if _, ok := e.byName[to]; !ok {
+			e.note("%s%s led to %s, which is not in these files: it goes to %s now", d.Host, p.Path, to, name)
+			continue
+		}
+		fmt.Fprintf(b, "\t\t@p%d path %s %s\n\t\thandle @p%d {\n", i+1, caddyQuote(p.Path), caddyQuote(p.Path+"/*"), i+1)
+		if p.Strip {
+			fmt.Fprintf(b, "\t\t\turi strip_prefix %s\n", caddyQuote(p.Path))
+		}
+		fmt.Fprintf(b, "\t\t\treverse_proxy %s:%d\n\t\t}\n", to, p.Port)
 	}
 	fmt.Fprintf(b, "\t\treverse_proxy %s:%d\n\t}\n}\n\n", name, port)
 }

@@ -211,6 +211,7 @@ func (a *Agent) session(ctx context.Context) (received bool, err error) {
 		Sleep:           true,
 		Entrypoint:      true,
 		Once:            true,
+		Paths:           true,
 	})
 	if err != nil {
 		return false, err

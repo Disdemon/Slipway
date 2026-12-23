@@ -228,6 +228,7 @@ func (s *agentService) WatchDesiredState(req *agentv1.WatchDesiredStateRequest, 
 	// Subscribe before the first read so a change between the read and the
 	// wait is not missed.
 	sub := cp.hub.subscribe(nodeID, cp.now(), req.GetPreDeploy(), req.GetCronHold(), req.GetEdgeRules(), req.GetFiles(), req.GetReservations(), req.GetMoves(), req.GetSleep(), req.GetRegistryLogins(), req.GetEntrypoint(), req.GetOnce())
+	cp.hub.servesPaths(nodeID, req.GetPaths())
 	cp.emitNode(EventNode, nodeID)
 	defer func() {
 		cp.hub.unsubscribe(sub, cp.now())
@@ -272,6 +273,10 @@ func (s *agentService) WatchDesiredState(req *agentv1.WatchDesiredStateRequest, 
 			if err != nil {
 				cp.log.Error("move state", "node_id", nodeID, "err", err)
 				return status.Error(codes.Internal, "look up moves")
+			}
+			if err := cp.pathState(ctx, doc, services, passing); err != nil {
+				cp.log.Error("path state", "node_id", nodeID, "err", err)
+				return status.Error(codes.Internal, "look up who answers the domains' paths")
 			}
 			if err := cp.meshState(ctx, doc, services, passing); err != nil {
 				cp.log.Error("mesh state", "node_id", nodeID, "err", err)

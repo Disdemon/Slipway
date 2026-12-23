@@ -34,6 +34,24 @@ type Maintenance struct {
 	Gateways []string
 }
 
+// Path sends the requests under a path of a domain to upstreams of its own:
+// those of To, whose Domain, rules and ACMEPeers do not count.
+type Path struct {
+	// Path is the start of the paths, such as /api: that one and everything
+	// under it.
+	Path string
+	// Strip removes Path from what the upstreams are asked for.
+	Strip bool
+	To    Route
+}
+
+// Under reports whether path is prefix or under it, as the proxy matches
+// them: without regard to case.
+func Under(prefix, path string) bool {
+	prefix, path = strings.ToLower(prefix), strings.ToLower(path)
+	return path == prefix || strings.HasPrefix(path, prefix+"/")
+}
+
 // authRealm is what a browser says the password is for.
 const authRealm = "restricted"
 
@@ -45,7 +63,7 @@ func literal(s string) string {
 
 // handlers are what a route's requests go through, in order: the maintenance
 // page, the response headers, the redirects, the password and then the
-// upstreams.
+// upstreams, a path's own or the domain's.
 func handlers(r Route, resolver string) []any {
 	var out []any
 	if m := r.Maintenance; m != nil {
@@ -73,11 +91,26 @@ func handlers(r Route, resolver string) []any {
 	if r.Protected {
 		out = append(out, basicAuth(r.Users))
 	}
+	for _, p := range r.Paths {
+		to := p.To
+		to.Redirects, to.Headers, to.Protected, to.Paths = nil, nil, false, nil
+		to.dropPassword = r.Protected
+		handle := handlers(to, resolver)
+		if p.Strip {
+			handle = append([]any{map[string]any{"handler": "rewrite", "strip_path_prefix": p.Path}}, handle...)
+		}
+		// Nothing in handle passes a request on, so what follows only sees
+		// those of other paths.
+		out = append(out, subroute(map[string]any{
+			"match":  []any{map[string]any{"path": []string{p.Path, p.Path + "/*"}}},
+			"handle": handle,
+		}))
+	}
 	if r.Upstream == "" && len(r.More) == 0 && r.Lookup == "" {
-		return append(out, textResponse(503, "Nothing is running behind this domain yet.\n"))
+		return append(out, textResponse(503, "Nothing is running here yet.\n"))
 	}
 	proxy := reverseProxy(r, resolver)
-	if r.Protected {
+	if r.Protected || r.dropPassword {
 		// The password is for the proxy: the app and its logs need not see it.
 		proxy["headers"] = map[string]any{"request": map[string]any{"delete": []string{"Authorization"}}}
 	}

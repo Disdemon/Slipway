@@ -9,7 +9,6 @@ import (
 	"path"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -40,6 +39,9 @@ type Plan struct {
 	// Secrets are a new database's passwords, as the file gives them.
 	Secrets map[string]string
 	Domains []state.Domain
+	// Paths are the paths of its domains that lead to other services. They
+	// replace those a domain has, and leave its other rules as they are.
+	Paths map[string][]state.PathRoute
 	// Node, if set, pins the service to that node; empty keeps its pin.
 	Node string
 	// Upload, for a service built from uploaded source, is the source's
@@ -73,6 +75,7 @@ func Translate(f *File, src Source) ([]Plan, []string) {
 		names[s.Name] = ServiceName(s.Name)
 	}
 	var plans []Plan
+	at := map[string][]address{}
 	for _, s := range f.Services {
 		name := names[s.Name]
 		if len(s.Profiles) > 0 {
@@ -122,10 +125,11 @@ func Translate(f *File, src Source) ([]Plan, []string) {
 			p.Spec.Ports = append(p.Spec.Ports, workload.Port{HostPort: port.Host, ContainerPort: port.Container,
 				Protocol: port.Protocol, HostIP: port.HostIP})
 		}
-		p.Domains = domainsOf(s, func(format string, args ...any) { warn(s.Name, format, args...) })
-		if p.Spec.Once != nil && len(p.Spec.Ports)+len(p.Domains) > 0 {
+		at[s.Name] = addressesOf(s, func(format string, args ...any) { warn(s.Name, format, args...) })
+		if p.Spec.Once != nil && len(p.Spec.Ports)+len(at[s.Name]) > 0 {
 			warn(s.Name, "its ports and domains were left out: it runs once and stops before anyone can use them")
-			p.Spec.Ports, p.Domains = nil, nil
+			p.Spec.Ports = nil
+			delete(at, s.Name)
 		}
 
 		switch {
@@ -222,6 +226,7 @@ func Translate(f *File, src Source) ([]Plan, []string) {
 		}
 		plans = append(plans, p)
 	}
+	addressPlans(plans, at, warn)
 	return plans, warnings
 }
 
@@ -239,7 +244,7 @@ func runsOnce(f *File, s Service, spec *workload.Spec) {
 			completes = completes || d.Service == s.Name && d.Condition == Completed
 		}
 	}
-	stops := !needed && (s.Restart == "no" || s.Restart == "false") && len(s.Ports) == 0 && len(domainsOf(s, func(string, ...any) {})) == 0
+	stops := !needed && (s.Restart == "no" || s.Restart == "false") && len(s.Ports) == 0 && len(addressesOf(s, func(string, ...any) {})) == 0
 	if s.RunOnce || stops || completes {
 		spec.Once = &workload.Once{Retries: min(s.Retries, workload.MaxOnceRetries)}
 	}
@@ -476,57 +481,4 @@ func requirePass(cmd []string) string {
 		}
 	}
 	return ""
-}
-
-var (
-	traefikRuleRe = regexp.MustCompile(`^traefik\.http\.routers\.[^.]+\.rule$`)
-	traefikPortRe = regexp.MustCompile(`^traefik\.http\.services\.[^.]+\.loadbalancer\.server\.port$`)
-	hostRe        = regexp.MustCompile("Host\\(([^)]*)\\)")
-	hostArgRe     = regexp.MustCompile("[`\"']([^`\"']+)[`\"']")
-)
-
-// domainsOf reads the domains a service is served at from its labels:
-// slipway.domains (comma-separated, with slipway.port), or Traefik's
-// Host(...) rules and load balancer port, as Dokploy and Coolify files
-// have them.
-func domainsOf(s Service, warn func(format string, args ...any)) []state.Domain {
-	var hosts []string
-	port := 0
-	if v := s.Labels["slipway.domains"]; v != "" {
-		for _, h := range strings.Split(v, ",") {
-			if h = strings.ToLower(strings.TrimSpace(h)); h != "" {
-				hosts = append(hosts, h)
-			}
-		}
-	}
-	for _, k := range slices.Sorted(maps.Keys(s.Labels)) {
-		v := s.Labels[k]
-		switch {
-		case traefikRuleRe.MatchString(k):
-			for _, m := range hostRe.FindAllStringSubmatch(v, -1) {
-				for _, h := range hostArgRe.FindAllStringSubmatch(m[1], -1) {
-					hosts = append(hosts, strings.ToLower(h[1]))
-				}
-			}
-		case traefikPortRe.MatchString(k):
-			port, _ = strconv.Atoi(v)
-		}
-	}
-	if v := s.Labels["slipway.port"]; v != "" {
-		if n, err := strconv.Atoi(v); err == nil {
-			port = n
-		} else {
-			warn("label slipway.port %q is not a port", v)
-		}
-	}
-	if port == 0 && len(hosts) > 0 && len(s.Ports) == 1 {
-		port = s.Ports[0].Container
-	}
-	slices.Sort(hosts)
-	hosts = slices.Compact(hosts)
-	var out []state.Domain
-	for _, h := range hosts {
-		out = append(out, state.Domain{Host: h, Port: port})
-	}
-	return out
 }

@@ -20,6 +20,7 @@ domains = ["shop.example.com", "www.shop.example.com", "plain.example.com"]
 redirects = [{ to = "https://shop.example.com/*" }]
 
 [services.web.domain_rules."shop.example.com"]
+paths = [{ path = "/api", service = "api", port = 8080, strip = true }, { path = "/admin", port = 9000 }]
 redirects = [{ from = "/old", to = "/new", status = 302 }]
 basic_auth = ["ada"]
 set_headers = { X-Frame-Options = "DENY" }
@@ -35,6 +36,7 @@ func TestDomainRules(t *testing.T) {
 	plans, _ := Translate(f, compose.Source{}, nil)
 	domains := plans[0].Domains
 	want := &state.EdgeRules{
+		Paths:     []state.PathRoute{{Path: "/api", Service: "api", Port: 8080, Strip: true}, {Path: "/admin", Port: 9000}},
 		Redirects: []state.Redirect{{From: "/old", To: "/new", Status: 302}},
 		BasicAuth: []state.BasicAuthUser{{Username: "ada"}},
 		Headers: []state.HeaderRule{
@@ -74,7 +76,7 @@ func TestDomainRules(t *testing.T) {
 	}
 	again, _ := Translate(g, compose.Source{}, nil)
 	got := again[0].Domains[0].Rules
-	if got == nil || len(got.Redirects) != 1 || len(got.Headers) != 3 || len(got.BasicAuth) != 1 || got.BasicAuth[0].Username != "ada" {
+	if got == nil || !reflect.DeepEqual(got.Paths, domains[0].Rules.Paths) || len(got.Redirects) != 1 || len(got.Headers) != 3 || len(got.BasicAuth) != 1 || got.BasicAuth[0].Username != "ada" {
 		t.Errorf("after a round trip: %+v\n%s", got, out)
 	}
 

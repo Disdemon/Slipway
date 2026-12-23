@@ -261,6 +261,17 @@ func loadOne(fsys fs.FS, name string) (Template, error) {
 		for _, d := range p.Domains {
 			t.Ports = append(t.Ports, fmt.Sprintf("%s:%d", p.Name, cmp.Or(d.Port, state.DefaultDomainPort)))
 		}
+		for _, d := range p.Domains {
+			if d.Rules == nil {
+				continue
+			}
+			for _, x := range d.Rules.Paths {
+				if i := slices.IndexFunc(plans, func(o compose.Plan) bool { return o.Name == cmp.Or(x.Service, p.Name) }); i < 0 ||
+					plans[i].Database != nil || plans[i].Spec.Once != nil {
+					return Template{}, fmt.Errorf("%s: path %s leads to %s, which is no service of the file that can be visited", p.Name, x.Path, x.Service)
+				}
+			}
+		}
 		if err := pinned(p.Spec.Image); err != nil {
 			return Template{}, fmt.Errorf("%s: %w", p.Name, err)
 		}
@@ -323,13 +334,21 @@ func partsOf(plans []compose.Plan) []Part {
 		}
 		text := strings.Join(append(texts, p.Spec.Command...), "\n")
 		for _, q := range plans {
-			if q.Name != p.Name && (refersTo(text, q.Name) || slices.Contains(p.Spec.WaitFor, q.Name)) {
+			if q.Name != p.Name && (refersTo(text, q.Name) || slices.Contains(p.Spec.WaitFor, q.Name) || leadsTo(p, q.Name)) {
 				part.Uses = append(part.Uses, q.Name)
 			}
 		}
 		out = append(out, part)
 	}
 	return out
+}
+
+// leadsTo reports whether a path of one of a service's domains leads to
+// another.
+func leadsTo(p compose.Plan, name string) bool {
+	return slices.ContainsFunc(p.Domains, func(d state.Domain) bool {
+		return d.Rules != nil && slices.ContainsFunc(d.Rules.Paths, func(x state.PathRoute) bool { return x.Service == name })
+	})
 }
 
 // ErrWaits is a template whose services each need another one first.

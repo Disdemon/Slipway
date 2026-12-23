@@ -1,0 +1,23 @@
+# Powersync: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.powersync]
+    image = "journeyapps/powersync-service:1.21.0"
+    command = ["start", "-r", "unified"]
+    domains = ["{{domain}}:8080"]
+    secrets = ["GEN_ADMIN_TOKEN", "GEN_JWKS_KEY"]
+    wait_for = ["powersync-postgres"]
+    [services.powersync.files]
+      "/config/powersync.yaml" = "FILE_CONFIG_POWERSYNC_YAML"
+    [services.powersync.env]
+      FILE_CONFIG_POWERSYNC_YAML = "telemetry:\n  disable_telemetry_sharing: true\n\n# Replication source: the bundled Postgres (wal_level=logical).\n# Point this at your own database to sync real data.\nreplication:\n  connections:\n    - type: postgresql\n      uri: postgresql://powersync:${{powersync-postgres.POSTGRES_PASSWORD}}@${{powersync-postgres.SLIPWAY_PRIVATE_HOST}}:5432/powersync\n      sslmode: disable\n\n# Bucket storage. Must be a different database than the replication source.\nstorage:\n  type: postgresql\n  uri: postgresql://powersync:${{powersync-postgres.POSTGRES_PASSWORD}}@${{powersync-postgres.SLIPWAY_PRIVATE_HOST}}:5432/powersync_storage\n  sslmode: disable\n\nport: 8080\n\n# Sync rules: syncs the demo \"lists\" table to all clients.\n# Edit these for your own schema: https://docs.powersync.com/usage/sync-rules\nsync_rules:\n  content: |\n    bucket_definitions:\n      global:\n        data:\n          - SELECT * FROM lists\n\nclient_auth:\n  # HS256 key for signing development tokens.\n  # See https://docs.powersync.com/installation/authentication-setup/custom\n  jwks:\n    keys:\n      - kty: oct\n        alg: HS256\n        kid: powersync-dev\n        k: ${{powersync.GEN_JWKS_KEY}}\n  audience: [\"powersync\"]\n\napi:\n  tokens:\n    - ${{powersync.GEN_ADMIN_TOKEN}}\n"
+      NODE_OPTIONS = "--max-old-space-size=1000"
+      POWERSYNC_CONFIG_PATH = "/config/powersync.yaml"
+
+[databases]
+  [databases.powersync-postgres]
+    engine = "postgres"
+    version = "17-alpine"
+    [databases.powersync-postgres.env]
+      POSTGRES_DB = "powersync"
+      POSTGRES_USER = "powersync"

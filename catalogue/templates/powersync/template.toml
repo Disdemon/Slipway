@@ -1,0 +1,17 @@
+title = "Powersync"
+description = "PowerSync is a sync engine for local-first apps. Syncs PostgreSQL data to mobile devices and browsers with real-time replication."
+category = "Database"
+website = "https://www.powersync.com/"
+tags = ["sync", "database", "local-first", "postgresql", "realtime"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.powersync]
+    GEN_ADMIN_TOKEN = "alnum:32"
+    GEN_JWKS_KEY = "alnum:48"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

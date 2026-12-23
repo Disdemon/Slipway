@@ -78,6 +78,8 @@ func canRunOnce(svc Service) error {
 		return errors.New("a database keeps running: it cannot run once")
 	case len(svc.Domains) > 0:
 		return fmt.Errorf("a service that runs once stops before anyone can visit it, so %s cannot have a domain", svc.Label())
+	case len(svc.PathOf) > 0:
+		return fmt.Errorf("%s%s leads to %s, and a service that runs once stops before anyone can visit it", svc.PathOf[0].Host, svc.PathOf[0].Path, svc.Label())
 	case svc.Replicas > 1:
 		return fmt.Errorf("%s has %d replicas, and a service that runs once has one; scale it to 1 first", svc.Label(), svc.Replicas)
 	}

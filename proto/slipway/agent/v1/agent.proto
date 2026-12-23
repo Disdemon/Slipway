@@ -608,6 +608,9 @@ message WatchDesiredStateRequest {
   // those that wait (Workload.waiting). slipd gives no new version of either
   // to an agent that does not say so.
   bool once = 12;
+  // The agent serves a domain's paths from other workloads (Route.paths).
+  // slipd refuses such paths for a server whose agent does not say so.
+  bool paths = 13;
 }
 
 message WatchDesiredStateResponse {
@@ -980,6 +983,21 @@ message Route {
   repeated HeaderRule headers = 10;
   // Set while the service is in maintenance mode.
   Maintenance maintenance = 11;
+  // The paths of the domain that lead elsewhere; the first that matches
+  // counts. See docs/adr/0079-domains-with-paths.md.
+  repeated PathRoute paths = 12;
+}
+
+// PathRoute is a path of a domain that another workload answers.
+message PathRoute {
+  // The start of the paths it takes, such as /api: that one and everything
+  // under it.
+  string path = 1;
+  // Whether path is removed from what the workload is asked for.
+  bool strip = 2;
+  // Who answers: only its workload, port, local_workloads, remote_upstreams
+  // and maintenance count.
+  Route route = 3;
 }
 
 // Redirect sends requests for some of a domain's paths elsewhere.

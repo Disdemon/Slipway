@@ -40,6 +40,8 @@ type web struct {
 	Port    any    `toml:"port"`
 	Host    string `toml:"host"`
 	Path    string `toml:"path"`
+	Strip   bool   `toml:"stripPath"`
+	Inside  string `toml:"internalPath"`
 }
 
 func (b *blueprint) load(conf, file []byte) error {
@@ -299,8 +301,8 @@ func (b *blueprint) convert(name string, pin func(string) (string, error)) (conv
 		if err != nil {
 			return none, err
 		}
-		if w.Path != "" && w.Path != "/" {
-			return none, fmt.Errorf("serves %s at a path (%s), which Slipway domains do not have", w.Service, w.Path)
+		if w.Inside != "" && w.Inside != "/" {
+			return none, fmt.Errorf("answers a path of its domain under another one (%s), which Slipway domains do not", w.Inside)
 		}
 		if host == "" {
 			if host, err = r.fill(w.Service+"_domain", "${domain}", true); err != nil {
@@ -315,7 +317,8 @@ func (b *blueprint) convert(name string, pin func(string) (string, error)) (conv
 		if err != nil || port < 1 || port > 65535 {
 			return none, fmt.Errorf("its port %v is not a number", w.Port)
 		}
-		pages = append(pages, convert.Web{ID: m[2], Prefix: m[1], Service: w.Service, Port: port})
+		pages = append(pages, convert.Web{ID: m[2], Prefix: m[1], Service: w.Service, Port: port,
+			Path: strings.TrimSuffix(w.Path, "/"), Strip: w.Strip && strings.Trim(w.Path, "/") != ""})
 	}
 
 	convert.Fix(name, b.doc)

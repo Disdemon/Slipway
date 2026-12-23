@@ -21,8 +21,10 @@ import (
 // Domain rules and maintenance mode: what the edge proxy does for a domain
 // beyond routing it. See docs/adr/0053-domain-rules-and-maintenance.md.
 
-// EdgeRules are a domain's redirects, basic auth and response headers.
+// EdgeRules are a domain's redirects, basic auth and response headers, and
+// the paths of it that lead to other services.
 type EdgeRules struct {
+	Paths     []PathRoute     `json:"paths,omitempty"`
 	Redirects []Redirect      `json:"redirects,omitempty"`
 	BasicAuth []BasicAuthUser `json:"basic_auth,omitempty"`
 	Headers   []HeaderRule    `json:"headers,omitempty"`
@@ -71,7 +73,7 @@ type HeaderRule struct {
 
 // Empty reports whether the rules do nothing.
 func (r *EdgeRules) Empty() bool {
-	return r == nil || len(r.Redirects)+len(r.BasicAuth)+len(r.Headers) == 0
+	return r == nil || len(r.Paths)+len(r.Redirects)+len(r.BasicAuth)+len(r.Headers) == 0
 }
 
 // Clone copies the rules; nil stays nil.
@@ -79,11 +81,12 @@ func (r *EdgeRules) Clone() *EdgeRules {
 	if r == nil {
 		return nil
 	}
-	return &EdgeRules{Redirects: slices.Clone(r.Redirects), BasicAuth: slices.Clone(r.BasicAuth), Headers: slices.Clone(r.Headers)}
+	return &EdgeRules{Paths: slices.Clone(r.Paths), Redirects: slices.Clone(r.Redirects), BasicAuth: slices.Clone(r.BasicAuth), Headers: slices.Clone(r.Headers)}
 }
 
 // Limits on a domain's rules.
 const (
+	MaxPaths          = 30
 	MaxRedirects      = 50
 	MaxBasicAuthUsers = 20
 	MaxHeaderRules    = 30
@@ -107,12 +110,17 @@ func (r *EdgeRules) Normalized(host string) (*EdgeRules, error) {
 	}
 	out := r.Clone()
 	switch {
+	case len(out.Paths) > MaxPaths:
+		return nil, fmt.Errorf("a domain takes up to %d paths", MaxPaths)
 	case len(out.Redirects) > MaxRedirects:
 		return nil, fmt.Errorf("a domain takes up to %d redirects", MaxRedirects)
 	case len(out.BasicAuth) > MaxBasicAuthUsers:
 		return nil, fmt.Errorf("a domain takes up to %d basic auth users", MaxBasicAuthUsers)
 	case len(out.Headers) > MaxHeaderRules:
 		return nil, fmt.Errorf("a domain takes up to %d header rules", MaxHeaderRules)
+	}
+	if err := normalizePaths(out.Paths); err != nil {
+		return nil, err
 	}
 	for i := range out.Redirects {
 		if err := out.Redirects[i].normalize(host); err != nil {
@@ -278,10 +286,11 @@ func rulesKey(r *EdgeRules) string {
 		users[i] = [2]string{u.Username, u.Hash}
 	}
 	b, _ := json.Marshal(struct {
+		P []PathRoute
 		R []Redirect
 		U [][2]string
 		H []HeaderRule
-	}{r.Redirects, users, r.Headers})
+	}{r.Paths, r.Redirects, users, r.Headers})
 	return string(b)
 }
 
@@ -338,7 +347,7 @@ func describeRules(host string, old, now *EdgeRules) []string {
 	if n == nil {
 		n = &EdgeRules{}
 	}
-	var out []string
+	out := describePaths(host, o.Paths, n.Paths)
 	if !slices.Equal(o.Redirects, n.Redirects) {
 		out = append(out, host+": redirects changed")
 	}
@@ -423,16 +432,22 @@ func scanDomains(raw []byte) ([]Domain, error) {
 	return out, nil
 }
 
-// previewRules are the rules a preview of a service takes: the users and the
-// headers of all its domains, so it is as closed as they are, and none of
-// their redirects. Of a user or a header that two domains both have, the
-// first domain's counts.
+// previewRules are the rules a preview of a service takes: the users, the
+// headers and the paths of all its domains, so it is as closed as they are
+// and leads to the preview's own services, and none of their redirects. Of a
+// user, a header or a path that two domains both have, the first domain's
+// counts.
 func previewRules(domains []Domain) *EdgeRules {
 	out := &EdgeRules{}
 	users, headers := map[string]bool{}, map[string]bool{}
 	for _, d := range domains {
 		if d.Rules == nil {
 			continue
+		}
+		for _, p := range d.Rules.Paths {
+			if len(out.Paths) < MaxPaths && !slices.ContainsFunc(out.Paths, func(o PathRoute) bool { return strings.EqualFold(o.Path, p.Path) }) {
+				out.Paths = append(out.Paths, p)
+			}
 		}
 		for _, u := range d.Rules.BasicAuth {
 			if !users[u.Username] && len(out.BasicAuth) < MaxBasicAuthUsers {
@@ -566,6 +581,11 @@ func (s *PostgresStore) SetDomainRules(ctx context.Context, project, host string
 		changes := describeRules(host, old.Rules, d.Rules)
 		if len(changes) == 0 {
 			return nil
+		}
+		if d.Rules != nil {
+			if err := s.checkPaths(ctx, tx, project, svc, d.Rules.Paths); err != nil {
+				return err
+			}
 		}
 		stored, auth, err := storedRules(d.Rules)
 		if err != nil {
@@ -753,7 +773,7 @@ func (s *PostgresStore) SetMaintenance(ctx context.Context, project, env, name s
 		if err != nil {
 			return kindError(ErrInvalid, err)
 		}
-		if next.Enabled && len(svc.Domains) == 0 {
+		if next.Enabled && len(svc.Domains)+len(svc.PathOf) == 0 {
 			return kindError(ErrInvalid, fmt.Errorf("%s has no domain, so there are no visitors to show a maintenance page", svc.Label()))
 		}
 		changes := maintenanceChanges(old, next)
