@@ -209,13 +209,13 @@ func TestEntrypointUserAndSharedVolumeInDocker(t *testing.T) {
 		for _, c := range cs {
 			_ = client.RemoveContainer(ctx, c.ID)
 		}
-		_ = client.RemoveVolume(ctx, volume)
+		_ = client.RemoveVolume(ctx, workload.DockerVolumeName(volume))
 	})
 	if err := w.Reconcile(ctx); err != nil {
 		t.Fatal(err)
 	}
 	cs, err := client.ListContainers(ctx, map[string]string{LabelWorkload: worker.Name})
-	if err != nil || len(cs) != 1 || !cs[0].Running() || !cs[0].Uses(volume) {
+	if err != nil || len(cs) != 1 || !cs[0].Running() || !cs[0].Uses(workload.DockerVolumeName(volume)) {
 		t.Fatalf("the worker: %+v, %v", cs, err)
 	}
 	const want = "1000:1001 hello sleep 299"
