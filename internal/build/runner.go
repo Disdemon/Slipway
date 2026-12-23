@@ -20,6 +20,7 @@ import (
 	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
 	"github.com/Disdemon/Slipway/internal/docker"
 	"github.com/Disdemon/Slipway/internal/fileutil"
+	"github.com/Disdemon/Slipway/internal/imageauth"
 	"github.com/Disdemon/Slipway/internal/workload"
 )
 
@@ -371,7 +372,7 @@ func (r *Runner) build(ctx context.Context, settings *agentv1.BuilderSettings, j
 		return fmt.Errorf("start BuildKit: %w", err)
 	}
 	var secrets *agentv1.GetBuildSecretsResponse
-	if job.GetPrivate() || job.GetVariables() {
+	if job.GetPrivate() || job.GetVariables() || job.GetRegistryLogins() {
 		if r.Secrets == nil {
 			return errors.New("this agent cannot fetch repository tokens or build variables")
 		}
@@ -383,8 +384,19 @@ func (r *Runner) build(ctx context.Context, settings *agentv1.BuilderSettings, j
 	if err != nil {
 		return err
 	}
+	logins := imageauth.FromProto(secrets.GetRegistryLogins())
+	for _, l := range logins {
+		vars.mask = append(vars.mask, l.Password)
+	}
 	log.hide(vars.masked())
 	vars.describe(log)
+	if len(logins) > 0 {
+		vars.auth = authDir(job)
+		defer r.signOut(ctx, daemon, vars.auth)
+		if err := r.signIn(ctx, daemon, vars.auth, logins, log); err != nil {
+			return fmt.Errorf("sign in to registries: %w", err)
+		}
+	}
 	if isUpload(job) {
 		return r.buildUpload(ctx, daemon, job, vars, log)
 	}
@@ -512,6 +524,41 @@ func (r *Runner) push(ctx context.Context, image string, log io.Writer) error {
 	return nil
 }
 
+// authDir is where a build's registry sign-ins are while it runs: in memory,
+// as a file there does not outlive the container.
+func authDir(job *agentv1.Build) string {
+	return fmt.Sprintf("/dev/shm/slipway-auth/%s-%d", job.GetWorkload(), job.GetNumber())
+}
+
+// signIn writes the Docker config buildctl signs in to registries with, for
+// the images a build starts from. Only buildctl reads it: the build's own
+// commands run in containers that do not see it.
+func (r *Runner) signIn(ctx context.Context, daemon, dir string, logins []imageauth.Login, log io.Writer) error {
+	names := make([]string, 0, len(logins))
+	for _, l := range logins {
+		names = append(names, l.Address)
+	}
+	fmt.Fprintf(log, "Signing in for %s\n", strings.Join(names, ", "))
+	return r.shell(ctx, daemon, `umask 077 && mkdir -p "$D" && printf %s "$C" > "$D/config.json"`,
+		"D="+dir, "C="+string(imageauth.DockerConfig(logins)))
+}
+
+func (r *Runner) signOut(ctx context.Context, daemon, dir string) {
+	if err := r.shell(context.WithoutCancel(ctx), daemon, `rm -rf "$D"`, "D="+dir); err != nil {
+		r.Log.Warn("remove the build's registry sign-ins", "dir", dir, "err", err)
+	}
+}
+
+// refusedPull adds what to do to the error of a build a registry gave no
+// image.
+func refusedPull(msg string) error {
+	err := errors.New(msg)
+	if !strings.Contains(msg, "failed to resolve source metadata") && !strings.Contains(msg, "failed to authorize") || !imageauth.Denied(err) {
+		return err
+	}
+	return fmt.Errorf("%w. An image this build starts from does not exist, or is private: check its name, and the sign-in for its registry in Settings → Registries", err)
+}
+
 // failure explains a build that buildctl reported as failed, using the last
 // error line BuildKit printed.
 func failure(log *logTail, code int) error {
@@ -519,7 +566,7 @@ func failure(log *logTail, code int) error {
 	lines := strings.Split(strings.TrimRight(text, "\n"), "\n")
 	for i := len(lines) - 1; i >= 0; i-- {
 		if msg, ok := strings.CutPrefix(strings.TrimSpace(lines[i]), "error: "); ok {
-			return errors.New(msg)
+			return refusedPull(msg)
 		}
 	}
 	for i := len(lines) - 1; i >= 0; i-- {

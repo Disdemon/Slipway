@@ -16,6 +16,7 @@ import (
 	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
 	"github.com/Disdemon/Slipway/internal/docker"
 	"github.com/Disdemon/Slipway/internal/guard"
+	"github.com/Disdemon/Slipway/internal/imageauth"
 	"github.com/Disdemon/Slipway/internal/workload"
 )
 
@@ -50,6 +51,7 @@ type Runtime interface {
 	ListContainers(ctx context.Context, labels map[string]string) ([]docker.Container, error)
 	ImageExists(ctx context.Context, ref string) (bool, error)
 	PullImage(ctx context.Context, ref string) error
+	PullImageAs(ctx context.Context, ref, auth string) error
 	CreateContainer(ctx context.Context, name string, cfg docker.ContainerConfig) (string, error)
 	StartContainer(ctx context.Context, id string) error
 	StopContainer(ctx context.Context, id string, timeout time.Duration) error
@@ -96,6 +98,8 @@ type Desired struct {
 	// Sources gives, for workloads whose image Slipway built on another
 	// server, the registry to pull it from, by workload name.
 	Sources map[string]string
+	// Logins are the saved registry sign-ins the node's images need.
+	Logins []imageauth.Login
 	// Hold names the workloads that keep a running container of an older
 	// spec for now: replicas waiting their turn in a deploy. See
 	// docs/adr/0034-replicas.md.
@@ -231,6 +235,7 @@ func DesiredFrom(ds *agentv1.DesiredState) Desired {
 		Certificates:  ds.GetProxy().GetCertificates(),
 		Mesh:          ds.GetMesh(),
 		HTTPLogs:      !ds.GetLogs().GetHttpOff(),
+		Logins:        imageauth.FromProto(ds.GetRegistryLogins()),
 	}
 	for _, w := range ds.GetWorkloads() {
 		d.Workloads = append(d.Workloads, workload.FromProto(w))
@@ -1030,8 +1035,7 @@ func (w *Workloads) EnsureImage(ctx context.Context, image, source string) error
 		defer cancel()
 	}
 	if !workload.IsBuiltImage(image) {
-		w.Log.Info("pulling image", "image", image)
-		return w.Runtime.PullImage(pullCtx, image)
+		return w.pull(pullCtx, image)
 	}
 	// Built on another server: from its builder's registry, under the name
 	// Slipway gave it. See docs/adr/0017-registry.md.
@@ -1050,6 +1054,33 @@ func (w *Workloads) EnsureImage(ctx context.Context, image, source string) error
 		w.Log.Warn("remove the registry tag", "image", remote, "err", err)
 	}
 	return nil
+}
+
+// pull gets an image from its own registry, signed in if there is a saved
+// sign-in for it. See docs/adr/0071-registry-sign-ins.md.
+func (w *Workloads) pull(ctx context.Context, image string) error {
+	login, ok := imageauth.For(w.Desired().Logins, image)
+	if !ok {
+		w.Log.Info("pulling image", "image", image)
+		err := w.Runtime.PullImage(ctx, image)
+		if imageauth.Denied(err) {
+			return fmt.Errorf("%s refused this image. If it is private, sign in to %[1]s in Settings → Registries and deploy again. If not, check its name (%[2]w)",
+				imageauth.Host(image), err)
+		}
+		return err
+	}
+	w.Log.Info("pulling image", "image", image, "registry", login.Address, "username", login.Username)
+	err := w.Runtime.PullImageAs(ctx, image, login.Header())
+	if !imageauth.Denied(err) {
+		return err
+	}
+	// A password that no longer works must not stop a public image.
+	if w.Runtime.PullImage(ctx, image) == nil {
+		w.Log.Warn("the registry refused the saved sign-in, but gave the image to anyone", "image", image, "registry", login.Address, "err", err)
+		return nil
+	}
+	return fmt.Errorf("%s refused this image to %s, the user of the saved sign-in. Save a new password in Settings → Registries and deploy again, or check the image's name (%w)",
+		imageauth.Host(image), login.Username, err)
 }
 
 // removeAll stops each container gracefully, then removes it.

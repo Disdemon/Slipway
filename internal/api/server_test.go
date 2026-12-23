@@ -121,6 +121,7 @@ type fakeControlPlane struct {
 	builder        *state.BuilderSettings
 	builderCalled  bool
 	connections    []controlplane.GitConnectionView
+	logins         []controlplane.RegistryLoginView
 	hookEvent      string
 	hookSignature  string
 	hookBody       string

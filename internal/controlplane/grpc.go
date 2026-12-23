@@ -25,6 +25,7 @@ import (
 
 	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
 	"github.com/Disdemon/Slipway/internal/desiredstate"
+	"github.com/Disdemon/Slipway/internal/imageauth"
 	"github.com/Disdemon/Slipway/internal/jointoken"
 	"github.com/Disdemon/Slipway/internal/pki"
 	"github.com/Disdemon/Slipway/internal/state"
@@ -226,7 +227,7 @@ func (s *agentService) WatchDesiredState(req *agentv1.WatchDesiredStateRequest, 
 
 	// Subscribe before the first read so a change between the read and the
 	// wait is not missed.
-	sub := cp.hub.subscribe(nodeID, cp.now(), req.GetPreDeploy(), req.GetCronHold(), req.GetEdgeRules(), req.GetFiles(), req.GetReservations(), req.GetMoves(), req.GetSleep())
+	sub := cp.hub.subscribe(nodeID, cp.now(), req.GetPreDeploy(), req.GetCronHold(), req.GetEdgeRules(), req.GetFiles(), req.GetReservations(), req.GetMoves(), req.GetSleep(), req.GetRegistryLogins())
 	cp.emitNode(EventNode, nodeID)
 	defer func() {
 		cp.hub.unsubscribe(sub, cp.now())
@@ -279,6 +280,10 @@ func (s *agentService) WatchDesiredState(req *agentv1.WatchDesiredStateRequest, 
 			if err := cp.imageState(ctx, doc, services); err != nil {
 				cp.log.Error("image state", "node_id", nodeID, "err", err)
 				return status.Error(codes.Internal, "look up deployed images")
+			}
+			if err := cp.loginState(ctx, doc); err != nil {
+				cp.log.Error("registry sign-ins", "node_id", nodeID, "err", err)
+				return status.Error(codes.Internal, "look up registry sign-ins")
 			}
 			if err := cp.certificateState(ctx, doc); err != nil {
 				cp.log.Error("certificate state", "node_id", nodeID, "err", err)
@@ -429,8 +434,17 @@ func (s *agentService) GetBuildSecrets(ctx context.Context, req *agentv1.GetBuil
 	for _, v := range values.Variables {
 		resp.Variables = append(resp.Variables, &agentv1.BuildVariable{Name: v.Name, Value: v.Value, Secret: v.Secret})
 	}
+	// By registry only, as that is how BuildKit signs in.
+	logins, err := s.cp.registryLogins(ctx)
+	if err != nil {
+		s.cp.log.Error("registry sign-ins", "workload", req.GetWorkload(), "build", req.GetNumber(), "err", err)
+		return nil, status.Error(codes.Internal, "look up registry sign-ins")
+	}
+	for _, l := range imageauth.PerHost(logins, repo) {
+		resp.RegistryLogins = append(resp.RegistryLogins, l.Proto())
+	}
 	s.cp.log.Info("build secrets sent", "node_id", nodeID, "workload", req.GetWorkload(), "build", req.GetNumber(),
-		"variables", len(resp.Variables))
+		"variables", len(resp.Variables), "registry_logins", len(resp.RegistryLogins))
 	return resp, nil
 }
 

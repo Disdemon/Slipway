@@ -39,6 +39,9 @@ type buildVars struct {
 	missing         []string
 	// mask are secret values the variables are made of, which the log hides.
 	mask []string
+	// auth is the directory in the BuildKit container with the build's
+	// registry sign-ins; "" without any.
+	auth string
 }
 
 func varsOf(r *agentv1.GetBuildSecretsResponse) (buildVars, error) {
@@ -79,6 +82,9 @@ func (v buildVars) env() []string {
 	var env []string
 	for i, x := range v.all {
 		env = append(env, varEnvPrefix+strconv.Itoa(i)+"="+x.GetValue())
+	}
+	if v.auth != "" {
+		env = append(env, "DOCKER_CONFIG="+v.auth)
 	}
 	return env
 }

@@ -40,6 +40,7 @@ const (
 	labelTOTPSecret       = "users.totp_secret"
 	labelConnectionToken  = "git_connections.token"
 	labelConnectionSecret = "git_connections.webhook_secret"
+	labelRegistryPassword = "registry_logins.password"
 	labelCatalogueToken   = "template_catalogues.token"
 	labelCloudToken       = "cloud_tokens.token"
 	labelDNSToken         = "dns_settings.token"
@@ -253,6 +254,7 @@ var settingsColumns = []settingsColumn{
 	{"alert_channels", "id", "secret", labelChannelSecret},
 	{"git_connections", "id", "token", labelConnectionToken},
 	{"git_connections", "id", "webhook_secret", labelConnectionSecret},
+	{"registry_logins", "id", "password", labelRegistryPassword},
 	{"template_catalogues", "id", "token", labelCatalogueToken},
 	{"cloud_tokens", "provider", "token", labelCloudToken},
 	{"dns_settings", "singleton", "token", labelDNSToken},

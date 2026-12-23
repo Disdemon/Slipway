@@ -188,6 +188,9 @@ func (f *fakeDocker) shell(script string, env []string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.scripts = append(f.scripts, script)
+	if script == `rm -rf "$D"` {
+		delete(f.files, vars["D"]+"/config.json")
+	}
 	if strings.HasPrefix(script, `rm -rf "$W"`) {
 		for p := range f.files {
 			if strings.HasPrefix(p, vars["W"]+"/") {
@@ -196,6 +199,8 @@ func (f *fakeDocker) shell(script string, env []string) {
 		}
 	}
 	switch {
+	case strings.Contains(script, `> "$D/config.json"`):
+		f.files[vars["D"]+"/config.json"] = vars["C"]
 	case strings.Contains(script, `"$W/prepare/Dockerfile"`):
 		f.files[vars["W"]+"/prepare/Dockerfile"] = vars["CONTENT"]
 	case strings.Contains(script, `> "$F"`):
@@ -442,6 +447,59 @@ func TestPrivateRepositoryGetsItsToken(t *testing.T) {
 	h2.runner.Pass(context.Background())
 	if st := h2.status(t, 1); st.GetState() != agentv1.BuildState_BUILD_STATE_FAILED || !strings.Contains(st.GetMessage(), "token") {
 		t.Fatalf("status %v %q", st.GetState(), st.GetMessage())
+	}
+}
+
+func TestBuildSignsInToRegistries(t *testing.T) {
+	const dir = "/dev/shm/slipway-auth/default-web-1"
+	start := func(buildctl func(cmd []string, stdout, stderr io.Writer) int) *harness {
+		h := newHarness(t)
+		h.runner.Secrets = func(context.Context, string, uint64) (*agentv1.GetBuildSecretsResponse, error) {
+			return &agentv1.GetBuildSecretsResponse{RegistryLogins: []*agentv1.RegistryLogin{{Address: "ghcr.io/acme", Username: "bot", Password: "ghp_secret"}}}, nil
+		}
+		j := job(1)
+		j.RegistryLogins = true
+		h.docker.buildctl = buildctl
+		h.set(&agentv1.DesiredState{Builder: &agentv1.BuilderSettings{}, Builds: []*agentv1.Build{j}})
+		return h
+	}
+	var h *harness
+	config := ""
+	h = start(func(cmd []string, stdout, stderr io.Writer) int {
+		h.docker.mu.Lock()
+		config = h.docker.files[dir+"/config.json"]
+		if env := h.docker.envs[len(h.docker.envs)-1]; !slices.Contains(env, "DOCKER_CONFIG="+dir) {
+			t.Errorf("env %v", env)
+		}
+		h.docker.mu.Unlock()
+		fmt.Fprintln(stderr, "#1 a step prints ghp_secret")
+		fmt.Fprint(stdout, "TAR:"+outputName(cmd))
+		return 0
+	})
+	h.runner.Pass(context.Background())
+	st := h.status(t, 1)
+	if st.GetState() != agentv1.BuildState_BUILD_STATE_SUCCEEDED || strings.Contains(st.GetLogTail(), "ghp_secret") ||
+		!strings.Contains(st.GetLogTail(), "Signing in for ghcr.io/acme") {
+		t.Fatalf("status %v %q, log %q", st.GetState(), st.GetMessage(), st.GetLogTail())
+	}
+	if config != `{"auths":{"ghcr.io":{"auth":"Ym90OmdocF9zZWNyZXQ="}}}` {
+		t.Fatalf("config %q", config)
+	}
+	if _, left := h.docker.files[dir+"/config.json"]; left {
+		t.Fatal("the sign-in is still there after the build")
+	}
+
+	// A base image it does not get is explained.
+	h = start(func(_ []string, _, stderr io.Writer) int {
+		fmt.Fprintln(stderr, "error: failed to solve: ghcr.io/acme/base:1: failed to resolve source metadata for ghcr.io/acme/base:1: unexpected status: 403 Forbidden")
+		return 1
+	})
+	h.runner.Pass(context.Background())
+	if st := h.status(t, 1); st.GetState() != agentv1.BuildState_BUILD_STATE_FAILED || !strings.Contains(st.GetMessage(), "Settings → Registries") {
+		t.Fatalf("status %v %q", st.GetState(), st.GetMessage())
+	}
+	if _, left := h.docker.files[dir+"/config.json"]; left {
+		t.Fatal("the sign-in is still there after a failed build")
 	}
 }
 

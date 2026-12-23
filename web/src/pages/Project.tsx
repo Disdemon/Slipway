@@ -7,6 +7,7 @@ import { plural, useCluster, worst } from '../cluster'
 import { Link, navigate, projectPath, servicePath, type Route } from '../router'
 import { Button, Card, Confirm, ErrorNote, Field, Icon, Input, Loading, Menu, MenuItem, Modal, Pill, StatusDot, Tabs, Time, shortCommit, toast } from '../ui'
 import { Canvas } from './Canvas'
+import { PullsAs } from './Registries'
 import { CreateBox, engineOf, ImageVersions, type Creating } from './Create'
 import { CreateDatabase } from './Database'
 import { cleanHost, domainHint, FreeAddress } from './AddDomain'
@@ -332,6 +333,7 @@ function CreateService({ kind, initial, project, env, nodes, onDatabase, onClose
               <Input mono value={source} onChange={(e) => onSource(e.target.value)} placeholder="ghcr.io/you/app:1.0 or nginx:1.27" autoFocus />
             </Field>
             <ImageVersions image={source} onPick={onSource} />
+            <PullsAs image={source} />
             {engine ? (
               <p role="note" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line-strong bg-raised px-3.5 py-2.5 text-sm text-zinc-300">
                 Slipway can run {engine.label} for you, with passwords, storage and backups.

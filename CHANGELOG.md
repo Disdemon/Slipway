@@ -34,6 +34,10 @@ workflow fails for a tag without one.
 - **Create** is one search box: your own repositories, every public repository
   on GitHub, databases, ready-made apps and Docker images. Press `C` in a
   project to open it. Picking an image offers its versions.
+- **Private images.** Sign in once to GitHub, Docker Hub, GitLab or a registry
+  of your own, in Settings → Registries or with `slip registry login`. Every
+  server then pulls private images by itself, and builds can start from them.
+  Upgrade your servers first: an older agent pulls only public images.
 - **Shared variables**: set a value once for an environment and use it in any of
   its services as `${{shared.NAME}}`. Changing one deploys the services that use
   it. They are in the project's settings, and `slip env shared`.

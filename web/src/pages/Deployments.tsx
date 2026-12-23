@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api, type Build, type BuildSummary, type Deploy, type Service } from '../api'
 import { useResource } from '../live'
+import { useCan } from '../me'
+import { Link } from '../router'
 import { Button, ErrorNote, Icon, Pill, Status, Time, duration, shortCommit, type Tone } from '../ui'
 
 // An entry is one change on its way out: a build and the deploy it made, a
@@ -20,6 +22,14 @@ function entriesOf(deploys: Deploy[], builds: Build[]): Entry[] {
   const oldest = deploys.at(-1)?.created_at ?? ''
   for (const b of builds) if (!seen.has(b.number) && (!b.deploy || b.created_at > oldest)) out.push({ key: buildKey(b.number), at: b.created_at, build: b })
   return out.sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
+}
+
+// refusedImage splits the message of an image its registry kept into what to
+// do, what Docker said, and the registry.
+function refusedImage(message?: string): { what: string; detail?: string; host?: string } | undefined {
+  if (!message?.includes('Settings → Registries')) return undefined
+  const m = message.match(/^(?:image \S+: )?((\S+) refused this image.*?) \((.*)\)$/s)
+  return m ? { what: `${m[1]}.`, host: m[2], detail: m[3] } : { what: message }
 }
 
 const heldByCI = (b: BuildSummary) => b.status === 'waiting' || b.status === 'ci_failed'
@@ -106,6 +116,8 @@ function Row({ e, service: s, current, open, onToggle, onRollback, onDiagnose }:
   const [tone, state] = stateOf(e, current)
   const active = d?.number === current && d.status === 'succeeded'
   const failure = d?.status === 'failed' ? d.message : b?.status === 'failed' && !d ? b.message : undefined
+  const refused = refusedImage(failure)
+  const admin = useCan('admin')
   const took = duration(b?.started_at ?? d?.created_at, d ? d.finished_at : b?.finished_at)
   return (
     <li className={`rounded-xl border transition-colors ${active ? 'border-emerald-500/35 bg-emerald-500/[0.06]' : tone === 'busy' ? 'border-sky-500/35 bg-sky-500/[0.05]' : 'border-line bg-raised/40 hover:border-line-strong'}`}>
@@ -123,7 +135,19 @@ function Row({ e, service: s, current, open, onToggle, onRollback, onDiagnose }:
             <span aria-hidden>·</span><Time iso={e.at} />
             {took !== '–' && <span className="max-sm:hidden"><span aria-hidden className="mr-2">·</span>took {took}</span>}
           </div>
-          {failure && <p className="mt-1.5 line-clamp-2 text-xs text-rose-300">{failure}</p>}
+          {failure && !refused && <p className="mt-1.5 line-clamp-2 text-xs text-rose-300">{failure}</p>}
+          {refused && (
+            <div className="mt-1.5 space-y-1.5 text-xs [overflow-wrap:anywhere]">
+              <p className="text-rose-300">{refused.what}</p>
+              {refused.detail && <p className="text-zinc-500">{refused.detail}</p>}
+              {admin && (
+                <Link to={`/settings${refused.host ? `?registry=${encodeURIComponent(refused.host)}` : ''}#registries`}
+                  className="relative inline-flex h-7 items-center gap-1.5 rounded-lg border border-line-strong bg-raised px-2.5 font-medium text-zinc-100 hover:bg-hover">
+                  <Icon name="lock" className="size-3.5" />{refused.host ? `Sign in to ${refused.host}` : 'Sign in to a registry'}
+                </Link>
+              )}
+            </div>
+          )}
           {d?.rollback_of && d.message && d.status !== 'failed' && <p className="mt-1.5 line-clamp-2 text-xs text-zinc-400">{d.message}</p>}
           {d?.spec.pre_deploy && (d.pre_deploy_status === 'failed' || d.status === 'pending') && (
             <p className={`mt-1.5 text-xs ${d.pre_deploy_status === 'failed' ? 'text-rose-300' : 'text-zinc-400'}`}>

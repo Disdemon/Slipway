@@ -89,6 +89,8 @@ type Config struct {
 	// ImageDigest looks up which version of an image its tag names now;
 	// nil asks the image's registry.
 	ImageDigest func(ctx context.Context, image string) (string, error)
+	// RegistryHTTP, for tests, is the client that asks registries.
+	RegistryHTTP *http.Client
 	// ResolveBranch finds the commit at a branch's head; tests replace it.
 	// Nil means gitsource.ResolveBranch over GitHTTP.
 	ResolveBranch func(ctx context.Context, repo, branch, token string) (string, error)
@@ -140,6 +142,7 @@ type ControlPlane struct {
 	publicURL string
 	// imageDigest looks up which version an image's tag names now.
 	imageDigest   func(ctx context.Context, image string) (string, error)
+	digests       *registry.Digests
 	linkUses      linkLimiter
 	resolveBranch func(ctx context.Context, repo, branch, token string) (string, error)
 	readRepoFile  func(ctx context.Context, repo, commit, name, token string) ([]byte, error)
@@ -238,10 +241,6 @@ func New(cfg Config, store state.Store) (*ControlPlane, error) {
 	if err != nil {
 		return nil, err
 	}
-	digest := cfg.ImageDigest
-	if digest == nil {
-		digest = registry.NewDigests(nil).Digest
-	}
 	resolve := cfg.ResolveBranch
 	if resolve == nil {
 		hc := cfg.GitHTTP
@@ -256,7 +255,7 @@ func New(cfg Config, store state.Store) (*ControlPlane, error) {
 			return gitsource.ReadFile(ctx, hc, api, repo, commit, name, token)
 		}
 	}
-	return &ControlPlane{
+	cp := &ControlPlane{
 		alertNow:      make(chan struct{}, 1),
 		ciNow:         make(chan struct{}, 1),
 		ciHolds:       map[string]time.Time{},
@@ -264,7 +263,8 @@ func New(cfg Config, store state.Store) (*ControlPlane, error) {
 		sources:       sourceStore{dir: filepath.Join(cfg.DataDir, "sources")},
 		publicURL:     strings.TrimSuffix(cfg.PublicURL, "/"),
 		mesh:          plan,
-		imageDigest:   digest,
+		imageDigest:   cfg.ImageDigest,
+		digests:       registry.NewDigests(cfg.RegistryHTTP),
 		resolveBranch: resolve,
 		github:        &gitsource.StatusClient{API: cfg.GitHubAPI, HTTP: cfg.GitHTTP},
 		discover:      &discover.Finder{GitHubAPI: strings.TrimSuffix(cfg.GitHubAPI, "/"), HTTP: cfg.GitHTTP, Now: cfg.Now},
@@ -300,7 +300,11 @@ func New(cfg Config, store state.Store) (*ControlPlane, error) {
 		dns:           dnsState{kick: make(chan struct{}, 1)},
 		certs:         certState{kick: make(chan struct{}, 1)},
 		acmeDirectory: cfg.ACMEDirectory,
-	}, nil
+	}
+	if cp.imageDigest == nil {
+		cp.imageDigest = cp.lookupDigest
+	}
+	return cp, nil
 }
 
 // CAFingerprint returns the hex SHA-256 of the cluster CA certificate.

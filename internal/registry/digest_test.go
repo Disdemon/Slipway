@@ -8,6 +8,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/Disdemon/Slipway/internal/imageauth"
 )
 
 func TestSplitImage(t *testing.T) {
@@ -64,22 +66,94 @@ func TestDigest(t *testing.T) {
 	d := NewDigests(srv.Client())
 	host := strings.TrimPrefix(srv.URL, "https://")
 	ctx := context.Background()
-	if got, err := d.Digest(ctx, host+"/acme/web:1"); err != nil || got != digest {
+	if got, err := d.Digest(ctx, host+"/acme/web:1", nil); err != nil || got != digest {
 		t.Errorf("%s, %v", got, err)
 	}
-	if got, err := d.Digest(ctx, host+"/acme/web:bare"); err != nil || got != "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a" {
+	if got, err := d.Digest(ctx, host+"/acme/web:bare", nil); err != nil || got != "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a" {
 		t.Errorf("without the header: %s, %v", got, err)
 	}
-	if _, err := d.Digest(ctx, host+"/acme/web:gone"); !errors.Is(err, ErrNoImage) {
+	if _, err := d.Digest(ctx, host+"/acme/web:gone", nil); !errors.Is(err, ErrNoImage) {
 		t.Errorf("a tag that is not there: %v", err)
 	}
 	for image, want := range map[string]string{"/acme/web:broken": "answered 500", "/acme/other:1": "private", "/basic/web:1": "wants a sign-in"} {
-		if _, err := d.Digest(ctx, host+image); err == nil || !strings.Contains(err.Error(), want) || errors.Is(err, ErrNoImage) {
+		if _, err := d.Digest(ctx, host+image, nil); err == nil || !strings.Contains(err.Error(), want) || errors.Is(err, ErrNoImage) {
 			t.Errorf("%s: %v", image, err)
 		}
 	}
 	// Outside tests a name never leads to slipd's own machine.
-	if _, err := NewDigests(nil).Digest(ctx, host+"/acme/web:1"); err == nil || !strings.Contains(err.Error(), "not an address of a registry") {
+	if _, err := NewDigests(nil).Digest(ctx, host+"/acme/web:1", nil); err == nil || !strings.Contains(err.Error(), "not an address of a registry") {
 		t.Errorf("loopback: %v", err)
+	}
+}
+
+// A registry that gives tokens, as GHCR does, and one that takes the
+// password itself, as a self-hosted one does.
+func TestSignedIn(t *testing.T) {
+	digest := "sha256:" + strings.Repeat("2e", 32)
+	var tokens *httptest.Server
+	tokens = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/token" {
+			user, password, ok := r.BasicAuth()
+			switch {
+			case !ok:
+				fmt.Fprint(w, `{"token": "anyone"}`)
+			case user != "bot" || password != "right":
+				w.WriteHeader(http.StatusForbidden)
+			default:
+				fmt.Fprint(w, `{"access_token": "bot"}`)
+			}
+			return
+		}
+		auth := r.Header.Get("Authorization")
+		switch {
+		case auth == "":
+			w.Header().Set("Www-Authenticate", `Bearer realm="`+tokens.URL+`/token",service="reg"`)
+			w.WriteHeader(http.StatusUnauthorized)
+		case auth != "Bearer bot":
+			w.WriteHeader(http.StatusForbidden)
+		case r.URL.Path == "/v2/acme/web/manifests/1":
+			w.Header().Set("Docker-Content-Digest", digest)
+		case r.URL.Path != "/v2/":
+			w.WriteHeader(http.StatusForbidden)
+		}
+	}))
+	defer tokens.Close()
+	basic := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if user, password, _ := r.BasicAuth(); user != "bot" || password != "right" {
+			w.Header().Set("Www-Authenticate", `Basic realm="Registry"`)
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		w.Header().Set("Docker-Content-Digest", digest)
+	}))
+	defer basic.Close()
+	ctx := context.Background()
+	for name, srv := range map[string]*httptest.Server{"tokens": tokens, "basic": basic} {
+		d, host := NewDigests(srv.Client()), strings.TrimPrefix(srv.URL, "https://")
+		right := &imageauth.Login{Address: host + "/acme", Username: "bot", Password: "right"}
+		wrong := &imageauth.Login{Address: host, Username: "bot", Password: "wr0ng"}
+		if err := d.SignIn(ctx, *right); err != nil {
+			t.Errorf("%s: sign in: %v", name, err)
+		}
+		if err := d.SignIn(ctx, *wrong); !errors.Is(err, ErrRefused) || strings.Contains(err.Error(), "wr0ng") {
+			t.Errorf("%s: wrong password: %v", name, err)
+		}
+		if got, err := d.Digest(ctx, host+"/acme/web:1", right); err != nil || got != digest {
+			t.Errorf("%s: %s, %v", name, got, err)
+		}
+		if _, err := d.Digest(ctx, host+"/acme/web:1", nil); err == nil {
+			t.Errorf("%s: anyone may read it", name)
+		}
+	}
+	d, host := NewDigests(tokens.Client()), strings.TrimPrefix(tokens.URL, "https://")
+	if _, err := d.Digest(ctx, host+"/other/web:1", &imageauth.Login{Address: host, Username: "bot", Password: "right"}); err == nil ||
+		!strings.Contains(err.Error(), "bot may not read it") {
+		t.Errorf("an image it may not read: %v", err)
+	}
+	site := httptest.NewTLSServer(http.NotFoundHandler())
+	defer site.Close()
+	if err := NewDigests(site.Client()).SignIn(ctx, imageauth.Login{Address: strings.TrimPrefix(site.URL, "https://"), Username: "a", Password: "b"}); err == nil ||
+		errors.Is(err, ErrRefused) || !strings.Contains(err.Error(), "not as a registry") {
+		t.Errorf("a web site: %v", err)
 	}
 }

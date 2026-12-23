@@ -60,7 +60,7 @@ func TestSleepReachesTheServer(t *testing.T) {
 
 	// An older agent cannot do it, and turning it off always works.
 	cp.hub.unsubscribe(subs["n1"], now)
-	cp.hub.subscribe("n1", now, true, true, true, true, true, true, false)
+	cp.hub.subscribe("n1", now, true, true, true, true, true, true, false, true)
 	if _, err := cp.SetSleep(ctx, "shop", "", "web", 30); !errors.Is(err, ErrInvalidArgument) || !strings.Contains(err.Error(), "upgrade") {
 		t.Errorf("an old agent: %v", err)
 	}

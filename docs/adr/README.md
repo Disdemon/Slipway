@@ -76,6 +76,7 @@ later record supersedes an earlier one instead.
 | [068](0068-inbox.md) | An inbox for each member | Accepted |
 | [069](0069-file-browser.md) | Looking at and changing an app's files | Accepted |
 | [070](0070-sleeping-apps.md) | Apps that sleep while nobody visits | Accepted |
+| [071](0071-registry-sign-ins.md) | Sign-ins for private images | Accepted |
 
 ## Template
 

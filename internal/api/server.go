@@ -75,6 +75,9 @@ type ControlPlane interface {
 	// GitConnectionHook handles a delivery to a webhook Slipway added
 	// through a git connection.
 	GitConnectionHook(ctx context.Context, id string, h http.Header, body []byte) controlplane.HookResult
+	RegistryLogins(ctx context.Context) (controlplane.RegistryLoginsView, error)
+	SaveRegistryLogin(ctx context.Context, req controlplane.RegistryLoginRequest) (controlplane.RegistryLoginView, error)
+	DeleteRegistryLogin(ctx context.Context, id string) (string, error)
 	GitConnections(ctx context.Context) ([]controlplane.GitConnectionView, error)
 	AddGitConnection(ctx context.Context, req controlplane.GitConnectionRequest) (controlplane.GitConnectionView, error)
 	DeleteGitConnection(ctx context.Context, id string) error
@@ -532,6 +535,9 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/pitr", deploy(s.setPITR))
 	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/pitr/restore", deploy(s.restoreToTime))
 	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/switch", deploy(s.switchDatabase))
+	mux.HandleFunc("GET /api/v1/registries", view(s.listRegistryLogins))
+	mux.HandleFunc("POST /api/v1/registries", admin(s.saveRegistryLogin))
+	mux.HandleFunc("DELETE /api/v1/registries/{id}", admin(s.deleteRegistryLogin))
 	mux.HandleFunc("GET /api/v1/git/connections", view(s.listGitConnections))
 	mux.HandleFunc("POST /api/v1/git/connections", admin(s.addGitConnection))
 	mux.HandleFunc("DELETE /api/v1/git/connections/{id}", admin(s.deleteGitConnection))

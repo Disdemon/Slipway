@@ -162,9 +162,18 @@ func (c *Client) ImageExists(ctx context.Context, ref string) (bool, error) {
 // PullImage pulls ref, which must carry a tag or digest (see
 // workload.NormalizeImage); without one Docker pulls every tag.
 func (c *Client) PullImage(ctx context.Context, ref string) error {
+	return c.PullImageAs(ctx, ref, "")
+}
+
+// PullImageAs pulls ref signed in to its registry. auth is the
+// X-Registry-Auth header, or "" to pull as anyone.
+func (c *Client) PullImageAs(ctx context.Context, ref, auth string) error {
 	req, err := c.newRequest(ctx, http.MethodPost, "/images/create", url.Values{"fromImage": {ref}}, nil)
 	if err != nil {
 		return err
+	}
+	if auth != "" {
+		req.Header.Set("X-Registry-Auth", auth)
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {

@@ -1019,6 +1019,17 @@ export type GitConnection = {
   hook_url?: string
 }
 
+// RegistryLogin is a saved sign-in for private images: those under address,
+// a registry or a part of one.
+export type RegistryLogin = {
+  id: string
+  address: string
+  username: string
+  created_at: string
+  updated_at: string
+  services: number
+}
+
 export interface UpgradeServer {
   node_id: string
   hostname: string
@@ -1434,6 +1445,11 @@ export const api = {
   findRepositories: (q: string) => call<Found<FoundRepository>>('GET', `/api/v1/discover/repositories?q=${encodeURIComponent(q)}`),
   findImages: (q: string) => call<Found<FoundImage>>('GET', `/api/v1/discover/images?q=${encodeURIComponent(q)}`),
   imageTags: (image: string) => call<Found<string>>('GET', `/api/v1/discover/tags?image=${encodeURIComponent(image)}`),
+  registries: () => call<{ logins: RegistryLogin[]; old_servers?: string[] }>('GET', '/api/v1/registries'),
+  // saveRegistry replaces the sign-in for the same address. unchecked saves
+  // one Slipway could not check.
+  saveRegistry: (l: { address: string; username: string; password: string; unchecked?: boolean }) => call<RegistryLogin>('POST', '/api/v1/registries', l),
+  removeRegistry: (id: string) => call<void>('DELETE', `/api/v1/registries/${encodeURIComponent(id)}`),
   gitConnections: () => call<GitConnection[]>('GET', '/api/v1/git/connections'),
   addGitConnection: (c: { provider: GitProvider; url?: string; workspace?: string; token: string }) =>
     call<GitConnection>('POST', '/api/v1/git/connections', c),

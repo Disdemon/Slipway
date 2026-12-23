@@ -111,6 +111,7 @@ Commands:
   wait-for-ci <name> [on|off]          Deploy a pushed commit only once its CI passed
   github [repos]                       Show the GitHub App, or the repositories it reaches
   git [connect|repos|disconnect]       Connect GitLab, Gitea, Forgejo or Bitbucket
+  registry [login|logout]              Sign in to registries, to pull private images
   db create [--engine E] <name>        Make a Postgres, MySQL, MariaDB, MongoDB or Redis database
   db public [on|off] <name>            Show, open or close a database's public port
   backups [--project P] <name>         List a database's or a service's volume backups
@@ -242,6 +243,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = githubCommand(c, args[1:], stdout)
 	case args[0] == "git":
 		err = gitCommand(c, args[1:], stdout, stderr)
+	case args[0] == "registry":
+		err = registryCommand(c, args[1:], stdout, stderr)
 	case args[0] == "logs":
 		err = logsCommand(c, args[1:], stdout, stderr)
 	case args[0] == "log-settings":

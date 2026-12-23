@@ -105,6 +105,7 @@ Commands:
   wait-for-ci <name> [on|off]          Deploy a pushed commit only once its CI passed
   github [repos]                       Show the GitHub App, or the repositories it reaches
   git [connect|repos|disconnect]       Connect GitLab, Gitea, Forgejo or Bitbucket
+  registry [login|logout]              Sign in to registries, to pull private images
   db create [--engine E] <name>        Make a Postgres, MySQL, MariaDB, MongoDB or Redis database
   db public [on|off] <name>            Show, open or close a database's public port
   backups [--project P] <name>         List a database's or a service's volume backups

@@ -3,6 +3,7 @@ package registry
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -17,6 +18,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Disdemon/Slipway/internal/imageauth"
 	"github.com/Disdemon/Slipway/internal/workload"
 )
 
@@ -26,7 +28,7 @@ var ErrNoImage = errors.New("no such image")
 var digestRe = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 
 // Digests looks up which version of an image a tag names now, in public
-// registries: the ones servers pull from.
+// registries and, with a saved sign-in, private ones.
 type Digests struct{ client *http.Client }
 
 // NewDigests returns a Digests. A nil client is the one to use outside tests.
@@ -60,23 +62,24 @@ func refuseLocal(_, address string, _ syscall.RawConn) error {
 	return nil
 }
 
-// Digest returns the digest of the version image names now.
-func (d *Digests) Digest(ctx context.Context, image string) (string, error) {
+// Digest returns the digest of the version image names now. login is the
+// saved sign-in for the image, or nil to ask as anyone.
+func (d *Digests) Digest(ctx context.Context, image string, login *imageauth.Login) (string, error) {
 	host, repo, tag := splitImage(image)
 	u := "https://" + host + "/v2/" + repo + "/manifests/" + url.PathEscape(tag)
-	token := ""
+	auth := ""
 	for _, method := range []string{http.MethodHead, http.MethodGet} {
-		resp, err := d.ask(ctx, method, u, token)
+		resp, err := d.ask(ctx, method, u, auth)
 		if err != nil {
 			return "", fmt.Errorf("ask %s: %w", host, err)
 		}
-		if resp.StatusCode == http.StatusUnauthorized && token == "" {
+		if resp.StatusCode == http.StatusUnauthorized && auth == "" {
 			challenge := resp.Header.Get("Www-Authenticate")
 			resp.Body.Close()
-			if token, err = d.token(ctx, challenge, repo); err != nil {
+			if auth, err = d.authorize(ctx, challenge, "repository:"+repo+":pull", login); err != nil {
 				return "", fmt.Errorf("%s: %w", host, err)
 			}
-			if resp, err = d.ask(ctx, method, u, token); err != nil {
+			if resp, err = d.ask(ctx, method, u, auth); err != nil {
 				return "", fmt.Errorf("ask %s: %w", host, err)
 			}
 		}
@@ -87,6 +90,9 @@ func (d *Digests) Digest(ctx context.Context, image string) (string, error) {
 		case resp.StatusCode == http.StatusNotFound:
 			return "", fmt.Errorf("%w: %s has no %s:%s", ErrNoImage, host, repo, tag)
 		case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
+			if login != nil {
+				return "", fmt.Errorf("%s says no to %s: the image does not exist, or %s may not read it", host, repo, login.Username)
+			}
 			return "", fmt.Errorf("%s says no to %s: the image does not exist or is private", host, repo)
 		case resp.StatusCode == http.StatusTooManyRequests:
 			return "", fmt.Errorf("%s says too many requests; try again later", host)
@@ -104,7 +110,7 @@ func (d *Digests) Digest(ctx context.Context, image string) (string, error) {
 	return "", fmt.Errorf("%s did not say which version %s:%s is", host, repo, tag)
 }
 
-func (d *Digests) ask(ctx context.Context, method, u, token string) (*http.Response, error) {
+func (d *Digests) ask(ctx context.Context, method, u, auth string) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, method, u, nil)
 	if err != nil {
 		return nil, err
@@ -112,21 +118,66 @@ func (d *Digests) ask(ctx context.Context, method, u, token string) (*http.Respo
 	for _, t := range manifestTypes {
 		req.Header.Add("Accept", t)
 	}
-	if token != "" {
-		req.Header.Set("Authorization", "Bearer "+token)
+	if auth != "" {
+		req.Header.Set("Authorization", auth)
 	}
 	return d.client.Do(req)
 }
 
 var challengeRe = regexp.MustCompile(`(\w+)="([^"]*)"`)
 
-// token gets the token a registry gives anyone who asks, to read a public
-// repository.
-func (d *Digests) token(ctx context.Context, challenge, repo string) (string, error) {
+// ErrRefused is returned for a sign-in its registry does not accept.
+var ErrRefused = errors.New("the registry does not accept this user name and password")
+
+// SignIn checks a sign-in with its registry: ErrRefused if the registry does
+// not accept it, another error if it could not be asked.
+func (d *Digests) SignIn(ctx context.Context, login imageauth.Login) error {
+	host, _, _ := strings.Cut(login.Address, "/")
+	if host == imageauth.DockerHub {
+		host = "registry-1.docker.io"
+	}
+	u := "https://" + host + "/v2/"
+	resp, err := d.ask(ctx, http.MethodGet, u, "")
+	if err != nil {
+		return fmt.Errorf("ask %s: %w", host, err)
+	}
+	resp.Body.Close()
+	switch resp.StatusCode {
+	case http.StatusOK:
+		// It lets anyone in this far, and says no only to private images.
+		return nil
+	case http.StatusUnauthorized:
+	default:
+		return fmt.Errorf("%s answered %d, not as a registry of images does", host, resp.StatusCode)
+	}
+	auth, err := d.authorize(ctx, resp.Header.Get("Www-Authenticate"), "", &login)
+	if err != nil {
+		return fmt.Errorf("%s: %w", host, err)
+	}
+	if resp, err = d.ask(ctx, http.MethodGet, u, auth); err != nil {
+		return fmt.Errorf("ask %s: %w", host, err)
+	}
+	resp.Body.Close()
+	switch resp.StatusCode {
+	case http.StatusOK:
+		return nil
+	case http.StatusUnauthorized, http.StatusForbidden:
+		return fmt.Errorf("%s: %w", host, ErrRefused)
+	}
+	return fmt.Errorf("%s answered %d", host, resp.StatusCode)
+}
+
+// authorize answers a registry's challenge: with a token it gives for scope,
+// to anyone or to login, or with login itself. It returns the Authorization
+// header to ask again with.
+func (d *Digests) authorize(ctx context.Context, challenge, scope string, login *imageauth.Login) (string, error) {
 	scheme, rest, _ := strings.Cut(challenge, " ")
 	p := map[string]string{}
 	for _, m := range challengeRe.FindAllStringSubmatch(rest, -1) {
 		p[strings.ToLower(m[1])] = m[2]
+	}
+	if strings.EqualFold(scheme, "basic") && login != nil {
+		return "Basic " + base64.StdEncoding.EncodeToString([]byte(login.Username+":"+login.Password)), nil
 	}
 	realm, err := url.Parse(p["realm"])
 	if !strings.EqualFold(scheme, "bearer") || err != nil || realm.Scheme != "https" {
@@ -136,17 +187,29 @@ func (d *Digests) token(ctx context.Context, challenge, repo string) (string, er
 	if p["service"] != "" {
 		q.Set("service", p["service"])
 	}
-	q.Set("scope", "repository:"+repo+":pull")
+	if scope != "" {
+		q.Set("scope", scope)
+	}
 	realm.RawQuery = q.Encode()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, realm.String(), nil)
 	if err != nil {
 		return "", err
+	}
+	if login != nil {
+		req.SetBasicAuth(login.Username, login.Password)
 	}
 	resp, err := d.client.Do(req)
 	if err != nil {
 		return "", err
 	}
 	defer resp.Body.Close()
+	switch {
+	case login == nil:
+	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
+		return "", ErrRefused
+	case resp.StatusCode != http.StatusOK:
+		return "", fmt.Errorf("its sign-in answered %d", resp.StatusCode)
+	}
 	var out struct {
 		Token  string `json:"token"`
 		Access string `json:"access_token"`
@@ -157,7 +220,7 @@ func (d *Digests) token(ctx context.Context, challenge, repo string) (string, er
 	if out.Token == "" {
 		out.Token = out.Access
 	}
-	return out.Token, nil
+	return "Bearer " + out.Token, nil
 }
 
 // splitImage splits an image into its registry's host, repository and tag,

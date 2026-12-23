@@ -104,8 +104,7 @@ connection. `slipd` keeps the latest report in memory and shows it in
 - Environment variables, including secrets, are stored in plain text in the
   desired state, slipd's state file and the agent's cache (all readable only by
   their owner). Encrypted secret references replace them later.
-- Image pulls from private registries need credentials, which come with the
-  built-in registry.
+- Image pulls from private registries need credentials, which ADR-071 adds.
 - Anonymous volumes of replaced containers are left behind rather than risk
   deleting data. A cleanup command can come later.
 

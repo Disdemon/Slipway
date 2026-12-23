@@ -56,8 +56,8 @@ the server has to pull it, perhaps from a registry only it reaches.
 
 ## Consequences
 
-- Private images are looked up without a sign-in, which is also how servers pull
-  them today: neither works until Slipway keeps registry credentials.
+- Private images are looked up with the saved sign-in for their registry, as
+  servers pull them (ADR-071).
 - slipd makes HTTPS requests to registries named by developers. It refuses
   addresses of its own machine and link-local ones, where clouds keep
   credentials, and never repeats what the other side answered.

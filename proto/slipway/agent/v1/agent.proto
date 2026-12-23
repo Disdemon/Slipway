@@ -480,6 +480,10 @@ message WatchDesiredStateRequest {
   bool moves = 8;
   // The agent puts idle workloads to sleep (Workload.sleep_after_seconds).
   bool sleep = 9;
+  // The agent pulls with DesiredState.registry_logins and builds with
+  // GetBuildSecretsResponse.registry_logins. An agent without it pulls as
+  // anyone.
+  bool registry_logins = 10;
 }
 
 message WatchDesiredStateResponse {
@@ -536,6 +540,10 @@ message DesiredState {
   // The node's part in moving services between servers. See
   // docs/adr/0060-moving-a-service.md.
   repeated Move moves = 16;
+  // Sign-ins for the registries of the node's private images: only those its
+  // workloads and moves pull with. Not part of any workload's spec, so a new
+  // password deploys nothing. See docs/adr/0071-registry-sign-ins.md.
+  repeated RegistryLogin registry_logins = 17;
 }
 
 // Move is one node's part in moving a service, with the files in its
@@ -584,6 +592,15 @@ enum MoveStep {
   // On the new node, for a service that goes back: done once nothing of it
   // runs there any more, nor will.
   MOVE_STEP_RELEASE = 6;
+}
+
+// RegistryLogin signs in to the registry of private images.
+message RegistryLogin {
+  // The images it is for: a registry such as ghcr.io, or a part of one such
+  // as ghcr.io/acme. The longest address that covers an image is used.
+  string address = 1;
+  string username = 2;
+  string password = 3;
 }
 
 // LogSettings tells a node how to keep and ship the logs of its workloads.
@@ -805,6 +822,9 @@ message Build {
   // True when the build has variables; the agent fetches them with
   // GetBuildSecrets.
   bool variables = 10;
+  // True when there are registry sign-ins for the build to pull with; the
+  // agent fetches them with GetBuildSecrets.
+  bool registry_logins = 11;
 }
 
 // Route sends HTTPS traffic for one domain to a workload on the node.
@@ -1204,6 +1224,9 @@ message GetBuildSecretsResponse {
   // database URL: the agent masks them in the build log, and the build is
   // not given them by themselves.
   repeated string mask = 6;
+  // Sign-ins for the registries of the images a build starts from, one for
+  // each registry. See docs/adr/0071-registry-sign-ins.md.
+  repeated RegistryLogin registry_logins = 7;
 }
 
 // One variable a build gets.

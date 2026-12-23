@@ -15,19 +15,21 @@ import { RulesCard } from './AlertRules'
 import { LogDrainsCard, LogsCard } from './LogSettings'
 import { GitHubCard } from './GitHub'
 import { GitHostsCard } from './GitHosts'
+import { RegistriesCard } from './Registries'
 import { CataloguesCard } from './Catalogues'
 import { TwoFactorCard } from './TwoFactor'
 import { ChangePasswordForm, MembersCard } from './Members'
 import { CertificatesCard, CloudCard, DNSCard } from './Provisioning'
 import { PasskeysCard, SSOCard } from './SignInMethods'
 
-type Section = 'account' | 'tokens' | 'team' | 'git' | 'servers' | 'templates' | 'backups' | 'notifications' | 'logs' | 'ai' | 'updates'
+type Section = 'account' | 'tokens' | 'team' | 'git' | 'registries' | 'servers' | 'templates' | 'backups' | 'notifications' | 'logs' | 'ai' | 'updates'
 
 const sections: { id: Section; label: string; icon: IconName; about: string; admin?: boolean }[] = [
   { id: 'account', label: 'Account', icon: 'lock', about: 'Your password and how you sign in.' },
   { id: 'tokens', label: 'API tokens', icon: 'key', about: 'Keys for scripts, CI and AI agents.' },
   { id: 'team', label: 'Team', icon: 'user', about: 'Who can sign in here, and what they may do.', admin: true },
   { id: 'git', label: 'Git', icon: 'git', about: 'Where your code lives, so pushes deploy.', admin: true },
+  { id: 'registries', label: 'Registries', icon: 'box', about: 'Sign-ins for the places that hold your private images.', admin: true },
   { id: 'servers', label: 'Cloud and DNS', icon: 'globe', about: 'Accounts Slipway may make servers, DNS records and certificates with.', admin: true },
   { id: 'templates', label: 'Templates', icon: 'layers', about: 'Where ready-made apps come from.', admin: true },
   { id: 'backups', label: 'Backups', icon: 'disk', about: 'Where backups go, and a copy of Slipway itself.', admin: true },
@@ -183,6 +185,7 @@ export function Settings({ user, onUser, onSignOut }: { user: User; onUser: (u: 
     tokens: tokenList,
     team: <><MembersCard user={user} /><SSOCard user={user} /></>,
     git: <><GitHubCard /><GitHostsCard admin={admin} /></>,
+    registries: <RegistriesCard />,
     servers: <><CloudCard /><DNSCard /><CertificatesCard /></>,
     templates: <CataloguesCard />,
     backups: <><BackupStorageCard /><ControlPlaneBackupCard /></>,
