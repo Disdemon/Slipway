@@ -1,0 +1,10 @@
+# Gitea (SQLite): Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.gitea-sqlite]
+    image = "docker.gitea.com/gitea:1.24.4"
+    domains = ["{{domain}}:3000"]
+    volumes = ["gitea-sqlite-data:/data"]
+    [services.gitea-sqlite.env]
+      USER_GID = "1000"
+      USER_UID = "1000"

@@ -1,0 +1,14 @@
+# Kotonoba: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.kotonoba]
+    image = "ghcr.io/trixtylab/kotonoba:1.0.19"
+    domains = ["{{domain}}:3000"]
+    volumes = ["kotonoba-blog-data:/app/data"]
+    secrets = ["JWT_SECRET"]
+    [services.kotonoba.env]
+      ADMIN_DOMAIN = "{{domain}}"
+      DB_PATH = "/app/data/kotonoba.db"
+      NODE_ENV = "production"
+      SITE_URL = "https://{{domain}}"
+      UPLOAD_DIR = "/app/data/uploads"

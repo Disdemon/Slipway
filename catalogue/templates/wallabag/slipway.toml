@@ -1,0 +1,30 @@
+# Wallabag: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.wallabag]
+    image = "wallabag/wallabag:2.6.14"
+    domains = ["{{domain}}"]
+    volumes = ["wallabag-images:/var/www/wallabag/web/assets/images"]
+    secrets = ["SYMFONY__ENV__DATABASE_PASSWORD", "SYMFONY__ENV__SECRET"]
+    [services.wallabag.env]
+      MYSQL_ROOT_PASSWORD = "${{wallabag-db.MARIADB_ROOT_PASSWORD}}"
+      SYMFONY__ENV__DATABASE_CHARSET = "utf8mb4"
+      SYMFONY__ENV__DATABASE_DRIVER = "pdo_mysql"
+      SYMFONY__ENV__DATABASE_HOST = "wallabag-db"
+      SYMFONY__ENV__DATABASE_NAME = "wallabag"
+      SYMFONY__ENV__DATABASE_PORT = "3306"
+      SYMFONY__ENV__DATABASE_TABLE_PREFIX = "wallabag_"
+      SYMFONY__ENV__DATABASE_USER = "wallabag"
+      SYMFONY__ENV__DOMAIN_NAME = "https://{{domain}}"
+      SYMFONY__ENV__FROM_EMAIL = "wallabag@example.com"
+      SYMFONY__ENV__MAILER_DSN = "smtp://127.0.0.1"
+      SYMFONY__ENV__REDIS_HOST = "wallabag-redis"
+      SYMFONY__ENV__SERVER_NAME = "wallabag"
+  [services.wallabag-redis]
+    image = "redis:7-alpine"
+    volumes = ["wallabag-redis-data:/data"]
+
+[databases]
+  [databases.wallabag-db]
+    engine = "mariadb"
+    version = "11.4"

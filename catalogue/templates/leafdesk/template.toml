@@ -1,0 +1,16 @@
+title = "Leafdesk"
+description = "Leafdesk is an open source workspace of pages and databases with real-time collaborative editing, AI chat and agents, an MCP server and a REST API."
+category = "Productivity"
+website = "https://esmworks.github.io/leafdesk/"
+tags = ["productivity", "knowledge-base", "collaboration", "self-hosted"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.leafdesk]
+    BETTER_AUTH_SECRET = "alnum:64"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

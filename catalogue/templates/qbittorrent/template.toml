@@ -1,4 +1,4 @@
-title = "Qbittorrent"
+title = "qBittorrent"
 description = "The qBittorrent project aims to provide an open-source software alternative to μTorrent."
 category = "Media"
 website = "https://docs.linuxserver.io/images/docker-qbittorrent/"

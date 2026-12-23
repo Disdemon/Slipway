@@ -1,0 +1,12 @@
+title = "Organizr"
+description = "Organizr is a self-hosted HTPC and homelab services organizer that puts all of your server's web services behind one unified dashboard, with custom tabs, user accounts and access control."
+category = "Productivity"
+website = "https://organizr.app/"
+tags = ["dashboard", "homepage", "homelab", "self-hosted"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

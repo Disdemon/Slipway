@@ -1,0 +1,16 @@
+title = "Tuwunel"
+description = "High performance Matrix homeserver written in Rust. Official successor to conduwuit - a scalable, low-cost, enterprise-ready alternative to Synapse."
+category = "Communication"
+website = "https://tuwunel.chat"
+tags = ["matrix", "chat", "messaging", "rust"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.tuwunel]
+    TUWUNEL_REGISTRATION_TOKEN = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

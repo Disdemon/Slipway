@@ -1,0 +1,7 @@
+# CommaFeed: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.commafeed]
+    image = "athou/commafeed:latest-h2"
+    domains = ["{{domain}}:8082"]
+    volumes = ["commafeed-data:/commafeed/data"]

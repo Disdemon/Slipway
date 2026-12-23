@@ -1,0 +1,7 @@
+# RSS-Bridge: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.rss-bridge]
+    image = "rssbridge/rss-bridge:latest@sha256:fff02bb98f5a29055d02c6e0fc50e082a6a1eade6d30d56d29921109a88da212"
+    domains = ["{{domain}}"]
+    volumes = ["rss-bridge-rssbridge-config:/config"]

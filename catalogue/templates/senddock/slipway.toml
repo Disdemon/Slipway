@@ -1,0 +1,24 @@
+# Senddock: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.senddock]
+    image = "ghcr.io/senddock/senddock:0.8.3"
+    domains = ["{{domain}}:8080"]
+    secrets = ["JWT_SECRET"]
+    [services.senddock.env]
+      DATABASE_URL = "postgres://senddock:${{senddock-postgres.POSTGRES_PASSWORD}}@${{senddock-postgres.SLIPWAY_PRIVATE_HOST}}:5432/senddock?sslmode=disable"
+      FRONTEND_URL = "https://{{domain}}"
+      PORT = "8080"
+      PUBLIC_URL = "https://{{domain}}"
+      REDIS_URL = "redis://${{senddock-redis.SLIPWAY_PRIVATE_HOST}}:6379"
+  [services.senddock-redis]
+    image = "redis:7-alpine"
+    volumes = ["senddock-redis-redisdata:/data"]
+
+[databases]
+  [databases.senddock-postgres]
+    engine = "postgres"
+    version = "17-alpine"
+    [databases.senddock-postgres.env]
+      POSTGRES_DB = "senddock"
+      POSTGRES_USER = "senddock"

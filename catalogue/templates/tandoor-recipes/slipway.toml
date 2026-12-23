@@ -1,0 +1,26 @@
+# Tandoor Recipes: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.tandoor-recipes]
+    image = "vabene1111/recipes:2.6.11"
+    domains = ["{{domain}}:8080"]
+    volumes = ["tandoor-recipes-data:/opt/recipes/staticfiles", "tandoor-recipes-data2:/opt/recipes/mediafiles"]
+    secrets = ["SECRET_KEY"]
+    [services.tandoor-recipes.env]
+      ALLOWED_HOSTS = "{{domain}}"
+      CSRF_TRUSTED_ORIGINS = "https://{{domain}}"
+      DB_ENGINE = "django.db.backends.postgresql"
+      POSTGRES_DB = "tandoor"
+      POSTGRES_HOST = "${{tandoor-recipes-tandoor-db.SLIPWAY_PRIVATE_HOST}}"
+      POSTGRES_PASSWORD = "${{tandoor-recipes-tandoor-db.POSTGRES_PASSWORD}}"
+      POSTGRES_PORT = "5432"
+      POSTGRES_USER = "tandoor"
+      TANDOOR_PORT = "8080"
+
+[databases]
+  [databases.tandoor-recipes-tandoor-db]
+    engine = "postgres"
+    version = "16-alpine"
+    [databases.tandoor-recipes-tandoor-db.env]
+      POSTGRES_DB = "tandoor"
+      POSTGRES_USER = "tandoor"

@@ -1,0 +1,12 @@
+title = "Hatchet"
+description = "Hatchet is an open-source orchestration engine for background tasks, AI agents and durable workflows — run fast and reliable background jobs at scale on a high-throughput, fault-tolerant queue, with cron schedules and event-driven triggers."
+category = "Automation"
+website = "https://hatchet.run"
+tags = ["workflow", "queue", "automation"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

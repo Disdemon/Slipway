@@ -1,0 +1,26 @@
+# Movary: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.movary]
+    image = "leepeuker/movary:latest@sha256:bb7b9a2f1d9d90bd7781b42ac34a253012e4a3ca358a6d0fc3c0ed021201f445"
+    domains = ["{{domain}}:8080"]
+    volumes = ["movary-storage:/app/storage"]
+    [services.movary.env]
+      APP_ENV = "production"
+      APP_URL = "https://{{domain}}"
+      DATABASE_MODE = "mysql"
+      DATABASE_MYSQL_HOST = "${{movary-mysql.SLIPWAY_PRIVATE_HOST}}"
+      DATABASE_MYSQL_NAME = "movary"
+      DATABASE_MYSQL_PASSWORD = "${{movary-mysql.MYSQL_PASSWORD}}"
+      DATABASE_MYSQL_USER = "movary_user"
+      TMDB_API_KEY = ""
+
+[databases]
+  [databases.movary-mysql]
+    engine = "mysql"
+    version = "8.0"
+    [databases.movary-mysql.env]
+      MYSQL_DATABASE = "movary"
+      MYSQL_INNODB_BUFFER_POOL_SIZE = "128M"
+      MYSQL_INNODB_LOG_FILE_SIZE = "64M"
+      MYSQL_USER = "movary_user"

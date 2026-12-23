@@ -1,0 +1,8 @@
+# Quickwit: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.quickwit]
+    image = "quickwit/quickwit:0.9.3"
+    command = ["run"]
+    domains = ["{{domain}}:7280"]
+    volumes = ["quickwit-data:/quickwit/qwdata"]

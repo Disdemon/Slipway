@@ -1,0 +1,28 @@
+# Discord Tickets: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.discord-tickets]
+    image = "eartharoid/discord-tickets:4.0.21"
+    domains = ["{{domain}}:8169"]
+    volumes = ["discord-tickets-data:/home/container/user"]
+    secrets = ["ENCRYPTION_KEY"]
+    [services.discord-tickets.env]
+      DB_CONNECTION_URL = "mysql://tickets:${{discord-tickets-tickets-postgres.MYSQL_PASSWORD}}@${{discord-tickets-tickets-postgres.SLIPWAY_PRIVATE_HOST}}/tickets"
+      DB_PROVIDER = "mysql"
+      DISCORD_SECRET = ""
+      DISCORD_TOKEN = ""
+      HTTP_EXTERNAL = "https://{{domain}}"
+      HTTP_HOST = "0.0.0.0"
+      HTTP_PORT = "8169"
+      HTTP_TRUST_PROXY = "true"
+      PUBLIC_BOT = "false"
+      PUBLISH_COMMANDS = "true"
+      SUPER = "YOUR_DISCORD_USER_ID"
+
+[databases]
+  [databases.discord-tickets-tickets-postgres]
+    engine = "mysql"
+    version = "8"
+    [databases.discord-tickets-tickets-postgres.env]
+      MYSQL_DATABASE = "tickets"
+      MYSQL_USER = "tickets"

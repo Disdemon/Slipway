@@ -1,0 +1,7 @@
+# FileGator: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.filegator]
+    image = "filegator/filegator:v7.14.3"
+    domains = ["{{domain}}:8080"]
+    volumes = ["filegator-repository:/var/www/filegator/repository", "filegator-private:/var/www/filegator/private"]

@@ -1,0 +1,10 @@
+# Rivet: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.rivet]
+    image = "rivetdev/engine:2.3.31"
+    domains = ["{{domain}}:6420"]
+    volumes = ["rivet-data:/data"]
+    secrets = ["RIVET__AUTH__ADMIN_TOKEN"]
+    [services.rivet.env]
+      RIVET__FILE_SYSTEM__PATH = "/data"

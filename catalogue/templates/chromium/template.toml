@@ -1,0 +1,12 @@
+title = "Chromium"
+description = "Chromium is an open-source browser project that is designed to provide a safer, faster, and more stable way for all users to experience the web in a containerized environment."
+category = "Development"
+website = "https://docs.linuxserver.io/images/docker-chromium"
+tags = ["browser", "development", "web"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

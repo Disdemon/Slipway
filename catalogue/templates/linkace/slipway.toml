@@ -1,0 +1,26 @@
+# LinkAce: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.linkace]
+    image = "linkace/linkace:v2.6.5"
+    domains = ["{{domain}}"]
+    volumes = ["linkace-data:/app/storage"]
+    secrets = ["DB_PASSWORD", "GEN_APP_KEY"]
+    [services.linkace.env]
+      APP_KEY = "base64:${{linkace.GEN_APP_KEY}}"
+      APP_URL = "https://{{domain}}"
+      DB_CONNECTION = "mysql"
+      DB_DATABASE = "linkace"
+      DB_HOST = "linkace-db"
+      DB_PORT = "3306"
+      DB_USERNAME = "linkace"
+      TRUSTED_HOSTS = "{{domain}}"
+      TRUSTED_PROXIES = "*"
+  [services.linkace-db]
+    image = "mariadb:11.4"
+    volumes = ["linkace-db-db:/var/lib/mysql"]
+    [services.linkace-db.env]
+      MARIADB_DATABASE = "linkace"
+      MARIADB_PASSWORD = "${{linkace.DB_PASSWORD}}"
+      MARIADB_RANDOM_ROOT_PASSWORD = "yes"
+      MARIADB_USER = "linkace"

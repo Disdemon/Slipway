@@ -1,0 +1,10 @@
+# Barrage: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.barrage]
+    image = "maulik9898/barrage:0.3.0"
+    domains = ["{{domain}}:3000"]
+    secrets = ["BARRAGE_PASSWORD", "DELUGE_PASSWORD", "NEXTAUTH_SECRET"]
+    [services.barrage.env]
+      DELUGE_URL = "http://your-deluge-ip:8112"
+      NEXTAUTH_URL = "http://"

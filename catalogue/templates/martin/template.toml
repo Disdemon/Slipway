@@ -1,0 +1,16 @@
+title = "Martin"
+description = "Martin is a fast, lightweight tile server from the MapLibre project that generates and serves vector tiles (MVT) from PostGIS databases in real time, with a built-in web UI and catalog of tile sources, styles, fonts and sprites."
+category = "Other"
+website = "https://maplibre.org/martin/"
+tags = ["maps", "gis", "tileserver"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.martin-postgis]
+    POSTGRES_PASSWORD = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

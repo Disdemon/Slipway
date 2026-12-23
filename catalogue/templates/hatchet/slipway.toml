@@ -1,0 +1,20 @@
+# Hatchet: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.hatchet]
+    image = "ghcr.io/hatchet-dev/hatchet/hatchet-lite:v0.120.24"
+    domains = ["{{domain}}:8888"]
+    [services.hatchet.env]
+      DATABASE_URL = "postgresql://hatchet:${{hatchet-postgres.POSTGRES_PASSWORD}}@${{hatchet-postgres.SLIPWAY_PRIVATE_HOST}}:5432/hatchet"
+      SERVER_AUTH_COOKIE_DOMAIN = "{{domain}}"
+      SERVER_GRPC_BIND_ADDRESS = "0.0.0.0"
+      SERVER_GRPC_INSECURE = "true"
+      SERVER_URL = "https://{{domain}}"
+
+[databases]
+  [databases.hatchet-postgres]
+    engine = "postgres"
+    version = "17"
+    [databases.hatchet-postgres.env]
+      POSTGRES_DB = "hatchet"
+      POSTGRES_USER = "hatchet"

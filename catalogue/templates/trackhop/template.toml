@@ -1,0 +1,17 @@
+title = "Trackhop"
+description = "Trackhop keeps your playlists in sync between music services (Spotify, YouTube Music, TIDAL, Navidrome, Jellyfin, Plex, Last.fm and more), one way or both ways, on a schedule, from a web page on your server. Open source, in beta."
+category = "Media"
+website = "https://trackhop.org"
+tags = ["music", "playlists", "sync"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["trackhop.SONGPORT_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.trackhop]
+    SONGPORT_PASSWORD = "alnum:24"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

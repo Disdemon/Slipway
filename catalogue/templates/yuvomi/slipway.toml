@@ -1,0 +1,16 @@
+# Yuvomi: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.yuvomi]
+    image = "ghcr.io/ulsklyc/yuvomi:2.100.0"
+    domains = ["{{domain}}:3000"]
+    volumes = ["yuvomi-data:/data", "yuvomi-backups:/backups", "yuvomi-modules:/app/modules", "yuvomi-documents:/documents"]
+    secrets = ["DB_ENCRYPTION_KEY", "SESSION_SECRET"]
+    [services.yuvomi.env]
+      BACKUP_DIR = "/backups"
+      DB_PATH = "/data/yuvomi.db"
+      DOCUMENT_STORAGE_LOCAL_ENABLED = "false"
+      DOCUMENT_STORAGE_LOCAL_PATH = "/documents"
+      NODE_ENV = "production"
+      SESSION_SECURE = "true"
+      TRUST_PROXY = "1"

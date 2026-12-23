@@ -1,0 +1,11 @@
+# Seq: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.seq]
+    image = "datalust/seq:2025.2"
+    domains = ["{{domain}}"]
+    volumes = ["seq-data:/data"]
+    secrets = ["SEQ_FIRSTRUN_ADMINPASSWORD"]
+    [services.seq.env]
+      ACCEPT_EULA = "Y"
+      SEQ_API_CANONICALURI = "https://{{domain}}"

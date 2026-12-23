@@ -1,0 +1,12 @@
+title = "Teedy"
+description = "Lightweight document management system for scanning, organizing and searching files with OCR and a web UI."
+category = "Productivity"
+website = "https://teedy.io"
+tags = ["documents", "dms", "ocr"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

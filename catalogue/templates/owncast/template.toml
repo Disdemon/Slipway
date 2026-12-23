@@ -1,0 +1,12 @@
+title = "Owncast"
+description = "Owncast is a self-hosted live video streaming and chat server for use with existing broadcasting software."
+category = "Communication"
+website = "https://owncast.online/"
+tags = ["streaming", "live-video", "chat", "broadcasting", "self-hosted", "rtmp"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

@@ -1,0 +1,16 @@
+title = "KitchenOwl"
+description = "KitchenOwl is a self-hosted grocery list and recipe manager."
+category = "Health"
+website = "https://kitchenowl.org/"
+tags = ["self-hosted", "recipes", "grocery", "personal"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.kitchenowl]
+    JWT_SECRET_KEY = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

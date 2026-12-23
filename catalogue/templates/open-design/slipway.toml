@@ -1,0 +1,15 @@
+# Open Design: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.open-design]
+    image = "ghcr.io/nexu-io/od:0.16.1"
+    domains = ["{{domain}}:7456"]
+    volumes = ["open-design-data:/app/.od"]
+    secrets = ["OD_API_TOKEN"]
+    [services.open-design.env]
+      NODE_ENV = "production"
+      NODE_OPTIONS = "--max-old-space-size=192"
+      OD_ALLOWED_ORIGINS = "https://{{domain}},https://{{domain}}"
+      OD_BIND_HOST = "0.0.0.0"
+      OD_DISABLE_API_AUTH = "1"
+      OD_PORT = "7456"

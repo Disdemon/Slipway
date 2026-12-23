@@ -1,0 +1,16 @@
+title = "Evolution GO"
+description = "Evolution Go is a high-performance implementation of the WhatsApp API, written in Go. Built with Go’s standard library and modern development practices, it provides a robust and efficient solution for WhatsApp integration using the whatsmeow library."
+category = "Communication"
+website = "https://docs.evolutionfoundation.com.br/evolution-go"
+tags = ["api", "whatsapp", "messaging"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.evolutiongo-evolution-go]
+    GLOBAL_API_KEY = "base64:64"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

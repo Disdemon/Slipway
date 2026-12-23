@@ -1,0 +1,45 @@
+# Bonfire: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.bonfire]
+    image = "bonfirenetworks/bonfire:1.0.5-social-amd64"
+    domains = ["{{domain}}:4000"]
+    volumes = ["bonfire-uploads:/opt/app/data/uploads"]
+    secrets = ["ENCRYPTION_SALT", "RELEASE_COOKIE", "SECRET_KEY_BASE", "SIGNING_SALT"]
+    [services.bonfire.env]
+      APP_NAME = "Bonfire"
+      DB_MIGRATE_INDEXES_CONCURRENTLY = "false"
+      HOSTNAME = "{{domain}}"
+      LANG = "en_US.UTF-8"
+      MAIL_BACKEND = "none"
+      MAIL_DOMAIN = ""
+      MAIL_FROM = ""
+      MAIL_KEY = ""
+      MAIL_PASSWORD = ""
+      MAIL_PORT = ""
+      MAIL_SERVER = ""
+      MAIL_USER = ""
+      MEILI_MASTER_KEY = "${{bonfire-search.MEILI_MASTER_KEY}}"
+      POSTGRES_DB = "bonfire_db"
+      POSTGRES_HOST = "${{bonfire-db.SLIPWAY_PRIVATE_HOST}}"
+      POSTGRES_PASSWORD = "${{bonfire-db.POSTGRES_PASSWORD}}"
+      POSTGRES_USER = "postgres"
+      PUBLIC_PORT = "80"
+      SEARCH_ADAPTER = "meili"
+      SEARCH_MEILI_INSTANCE = "http://${{bonfire-search.SLIPWAY_PRIVATE_HOST}}:7700"
+      SERVER_PORT = "4000"
+      UPLOAD_LIMIT = "20"
+  [services.bonfire-db]
+    image = "postgis/postgis:17-3.5-alpine"
+    volumes = ["bonfire-db-data:/var/lib/postgresql/data"]
+    secrets = ["POSTGRES_PASSWORD"]
+    [services.bonfire-db.env]
+      POSTGRES_DB = "bonfire_db"
+      POSTGRES_USER = "postgres"
+  [services.bonfire-search]
+    image = "getmeili/meilisearch:v1.11"
+    volumes = ["bonfire-search-data:/meili_data"]
+    secrets = ["MEILI_MASTER_KEY"]
+    [services.bonfire-search.env]
+      MEILI_ENV = "production"
+      MEILI_NO_ANALYTICS = "true"

@@ -1,0 +1,12 @@
+title = "Tautulli"
+description = "Tautulli is a monitoring and tracking tool for Plex Media Server — watch statistics, history, graphs and custom notifications for everything your Plex server streams."
+category = "Monitoring"
+website = "https://tautulli.com"
+tags = ["media", "plex", "monitoring"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

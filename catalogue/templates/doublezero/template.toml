@@ -1,0 +1,16 @@
+title = "Double Zero"
+description = "00 is a self hostable SES dashboard for sending and monitoring emails with AWS"
+category = "Email"
+website = "https://github.com/technomancy-dev/00"
+tags = ["email"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.doublezero]
+    SECRET_KEY_BASE = "base64:64"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

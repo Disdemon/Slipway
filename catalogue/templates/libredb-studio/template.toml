@@ -1,0 +1,19 @@
+title = "LibreDB Studio"
+description = "The open-source SQL IDE you host yourself. Query PostgreSQL, MySQL, Oracle, SQL Server, MongoDB, Redis, ClickHouse, Cassandra and more from your browser, forty-two drivers reaching sixty-nine named engines."
+category = "Database"
+website = "https://libredb.org/"
+tags = ["database", "sql"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["libredb-studio.ADMIN_PASSWORD", "libredb-studio.USER_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.libredb-studio]
+    ADMIN_PASSWORD = "alnum:32"
+    JWT_SECRET = "alnum:64"
+    USER_PASSWORD = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

@@ -1,0 +1,12 @@
+title = "Palmr"
+description = "Palmr the open-source, self-hosted alternative to WeTransfer. Share files securely, without tracking or limitations."
+category = "Storage"
+website = "https://palmr.kyantech.com.br/"
+tags = ["file-sharing", "self-hosted", "open-source"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

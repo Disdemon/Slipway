@@ -1,0 +1,19 @@
+title = "I Hate Money"
+description = "I Hate Money is a web application for managing shared expenses among groups of people. It helps you track who owes what to whom, making it easy to split bills and manage group finances."
+category = "Finance"
+website = "https://ihatemoney.org/"
+tags = ["budget", "finance", "expense-sharing", "self-hosted", "money-management", "group-finances"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["ihatemoney.ADMIN_PASSWORD", "ihatemoney.MAIL_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.ihatemoney]
+    ADMIN_PASSWORD = "alnum:32"
+    MAIL_PASSWORD = "alnum:32"
+    SECRET_KEY = "alnum:64"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

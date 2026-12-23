@@ -1,0 +1,11 @@
+# Waxum: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.waxum]
+    image = "fdciabdul/waxum:0.13.5"
+    domains = ["{{domain}}:3451"]
+    volumes = ["waxum-data:/app/whatsapp_sessions"]
+    secrets = ["SUPERADMIN_TOKEN"]
+    [services.waxum.env]
+      SQLITE_PATH = "/app/whatsapp_sessions/waxum.db"
+      WHATSAPP_STORAGE_PATH = "/app/whatsapp_sessions"

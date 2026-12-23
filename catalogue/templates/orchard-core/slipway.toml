@@ -1,0 +1,9 @@
+# Orchard Core: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.orchard-core]
+    image = "orchardproject/orchardcore-cms-linux:3.0.1"
+    domains = ["{{domain}}"]
+    volumes = ["orchard-core-data:/app/App_Data"]
+    [services.orchard-core.env]
+      ASPNETCORE_URLS = "http://+:80"

@@ -1,0 +1,6 @@
+# Super Productivity: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.super-productivity]
+    image = "johannesjo/super-productivity:v20.3.2"
+    domains = ["{{domain}}"]

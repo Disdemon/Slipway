@@ -1,0 +1,15 @@
+# Flatnotes (TOTP): Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.flatnotes-totp]
+    image = "dullage/flatnotes:latest@sha256:ca4b40ee7491aabf6b52bbb20ab140145cb96981d4b3fe96ab1e797ac6cd93e5"
+    domains = ["{{domain}}:8080"]
+    volumes = ["flatnotes-totp-data:/data"]
+    secrets = ["FLATNOTES_PASSWORD", "FLATNOTES_SECRET_KEY", "FLATNOTES_TOTP_KEY"]
+    [services.flatnotes-totp.env]
+      FLATNOTES_AUTH_TYPE = "totp"
+      FLATNOTES_PATH_PREFIX = ""
+      FLATNOTES_SESSION_EXPIRY_DAYS = "30"
+      FLATNOTES_USERNAME = "admin"
+      PGID = "1000"
+      PUID = "1000"

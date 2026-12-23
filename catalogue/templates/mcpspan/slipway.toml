@@ -1,0 +1,25 @@
+# Mcpspan: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.mcpspan]
+    image = "ghcr.io/mcpspan/core-dashboard:0.17.0"
+    domains = ["{{domain}}:6270"]
+    [services.mcpspan.env]
+      CORE_API_URL = "http://${{mcpspan-api.SLIPWAY_PRIVATE_HOST}}:6271"
+      MCPSPAN_INGEST_URL = "https://{{mcpspan_api_domain}}"
+  [services.mcpspan-api]
+    image = "ghcr.io/mcpspan/core-api:0.17.0"
+    domains = ["{{mcpspan_api_domain}}:6271"]
+    secrets = ["API_KEY_SECRET"]
+    pre_deploy = "./node_modules/.bin/node-pg-migrate up"
+    [services.mcpspan-api.env]
+      DATABASE_URL = "postgres://mcpspan:${{mcpspan-db.POSTGRES_PASSWORD}}@${{mcpspan-db.SLIPWAY_PRIVATE_HOST}}:5432/mcpspan"
+      MCPSPAN_DASHBOARD_URL = "https://{{domain}}"
+      PORT = "6271"
+  [services.mcpspan-db]
+    image = "timescale/timescaledb:2.30.3-pg17"
+    volumes = ["mcpspan-db-data:/var/lib/postgresql/data"]
+    secrets = ["POSTGRES_PASSWORD"]
+    [services.mcpspan-db.env]
+      POSTGRES_DB = "mcpspan"
+      POSTGRES_USER = "mcpspan"

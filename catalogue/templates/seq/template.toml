@@ -1,0 +1,17 @@
+title = "Seq"
+description = "Seq is a self-hosted search, analysis, and alerting server for structured application logs and events."
+category = "Monitoring"
+website = "https://datalust.co/seq"
+tags = ["logging", "observability", "monitoring"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["seq.SEQ_FIRSTRUN_ADMINPASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.seq]
+    SEQ_FIRSTRUN_ADMINPASSWORD = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

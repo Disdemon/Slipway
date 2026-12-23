@@ -1,0 +1,16 @@
+title = "Obscura Browser"
+description = "Headless browser for AI agents with authenticated remote MCP and Chrome DevTools Protocol endpoints."
+category = "AI"
+website = "https://github.com/h4ckf0r0day/obscura"
+tags = ["ai", "browser", "automation", "mcp", "cdp"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.obscura]
+    OBSCURA_API_TOKEN = "alnum:48"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

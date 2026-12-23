@@ -1,0 +1,22 @@
+# WuzAPI: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.wuzapi]
+    image = "asternic/wuzapi:sha-30c1805"
+    domains = ["{{domain}}:8080"]
+    secrets = ["WUZAPI_ADMIN_TOKEN", "WUZAPI_GLOBAL_ENCRYPTION_KEY"]
+    [services.wuzapi.env]
+      DB_HOST = "${{wuzapi-db.SLIPWAY_PRIVATE_HOST}}"
+      DB_NAME = "wuzapi"
+      DB_PASSWORD = "${{wuzapi-db.POSTGRES_PASSWORD}}"
+      DB_PORT = "5432"
+      DB_USER = "wuzapi"
+      TZ = "UTC"
+
+[databases]
+  [databases.wuzapi-db]
+    engine = "postgres"
+    version = "16-alpine"
+    [databases.wuzapi-db.env]
+      POSTGRES_DB = "wuzapi"
+      POSTGRES_USER = "wuzapi"

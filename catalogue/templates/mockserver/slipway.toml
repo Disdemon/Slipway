@@ -1,0 +1,6 @@
+# MockServer: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.mockserver]
+    image = "mockserver/mockserver:9.4.0"
+    domains = ["{{domain}}:1080"]

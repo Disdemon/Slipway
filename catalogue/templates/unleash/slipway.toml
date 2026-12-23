@@ -1,0 +1,18 @@
+# Unleash: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.unleash]
+    image = "unleashorg/unleash-server:7.4.0"
+    domains = ["{{domain}}:4242"]
+    [services.unleash.env]
+      DATABASE_SSL = "false"
+      DATABASE_URL = "postgres://unleash:${{unleash-db.POSTGRES_PASSWORD}}@${{unleash-db.SLIPWAY_PRIVATE_HOST}}/unleash"
+      LOG_LEVEL = "warn"
+
+[databases]
+  [databases.unleash-db]
+    engine = "postgres"
+    version = "15"
+    [databases.unleash-db.env]
+      POSTGRES_DB = "unleash"
+      POSTGRES_USER = "unleash"

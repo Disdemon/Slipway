@@ -1,0 +1,18 @@
+title = "LiteLLM"
+description = "LiteLLM is a lightweight OpenAI API-compatible proxy for managing multiple LLM providers with a single endpoint."
+category = "AI"
+website = "https://docs.litellm.ai"
+tags = ["ai", "proxy", "llm", "openai-compatible", "monitoring"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["litellm.UI_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.litellm]
+    LITELLM_MASTER_KEY = "alnum:64"
+    UI_PASSWORD = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

@@ -1,0 +1,10 @@
+# Ferret: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.ferret]
+    image = "ghcr.io/ferret-project/ferret:2026.11.4"
+    domains = ["{{domain}}:8787"]
+    volumes = ["ferret-data:/data"]
+    [services.ferret.env]
+      PUBLIC_URL = "https://{{domain}}"
+      TRUSTED_PROXIES = "172.16.0.0/12"

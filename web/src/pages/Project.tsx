@@ -4,7 +4,7 @@ import { RulesCard } from './AlertRules'
 import { ServiceTile } from '../logos'
 import { PreviewsCard } from './Previews'
 import { plural, useCluster, worst } from '../cluster'
-import { Link, navigate, projectPath, servicePath, type Route } from '../router'
+import { Link, marketPath, navigate, projectPath, servicePath, type Route } from '../router'
 import { Button, Card, Confirm, ErrorNote, Field, Icon, Input, Loading, Menu, MenuItem, Modal, Pill, StatusDot, Tabs, Time, shortCommit, toast } from '../ui'
 import { Canvas } from './Canvas'
 import { PullsAs } from './Registries'
@@ -21,7 +21,6 @@ import { ProjectLogs, ProjectMetrics } from './Observe'
 import { AuditLog } from './Audit'
 import { Timeline } from './Timeline'
 import { CreateStack, ExportEnvironment } from './Stacks'
-import { TemplateGallery } from './Templates'
 import { useCan } from '../me'
 
 type ProjectRoute = Extract<Route, { page: 'project' }>
@@ -36,6 +35,8 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
   const deploy = useCan('developer')
   const admin = useCan('admin')
   const { project: name, env } = route
+  // An app of the marketplace has its own page, which knows where it goes.
+  const create = (c: Creating) => c.kind === 'template' ? navigate(marketPath(c.template, `${name}/${env}`)) : setCreating(c)
   // The C key opens it from anywhere in the project.
   useEffect(() => {
     const on = () => deploy && setCreating((c) => c ?? { kind: 'search' })
@@ -102,7 +103,7 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
       ) : (
         <div className="relative min-h-0 flex-1">
           <Canvas key={env} project={project} env={environment} services={services} nodes={data.nodes} selected={route.service}
-            banner={environment.preview && <PreviewBanner project={name} env={environment} />} onCreate={(kind) => setCreating({ kind })} />
+            banner={environment.preview && <PreviewBanner project={name} env={environment} />} onCreate={(kind) => create({ kind })} />
           {route.service && (
             <ServicePanel key={route.service} project={name} env={env} name={route.service} tab={route.panel}
               siblings={services} onClose={() => navigate(projectPath(name, env), { keepScroll: true })} />
@@ -111,7 +112,7 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
       )}
 
       {creating?.kind === 'search' && environment && (
-        <CreateBox env={env} onPick={setCreating} onClose={() => setCreating(null)}
+        <CreateBox env={env} onPick={create} onClose={() => setCreating(null)}
           onNewEnv={() => { setCreating(null); setNewEnv(true) }} onExport={() => { setCreating(null); setExporting(true) }} />
       )}
       {(creating?.kind === 'image' || creating?.kind === 'git') && environment && (
@@ -125,9 +126,6 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
           reload()
           navigate(servicePath(name, env, svc, 'database'))
         }} />
-      )}
-      {creating?.kind === 'template' && environment && (
-        <TemplateGallery initial={creating.template} project={name} env={env} onClose={() => setCreating(null)} onDeployed={reload} />
       )}
       {creating?.kind === 'compose' && environment && (
         <CreateStack project={name} env={env} onClose={() => setCreating(null)} onCreated={reload} />

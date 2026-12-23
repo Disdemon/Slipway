@@ -1,0 +1,16 @@
+title = "Kaneo"
+description = "Kaneo - an open source project management platform focused on simplicity and efficiency. Self-host it, customize it, make it yours."
+category = "Productivity"
+website = "https://kaneo.app/"
+tags = ["task-tracking"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.kaneo]
+    AUTH_SECRET = "hex:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

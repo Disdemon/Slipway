@@ -1,0 +1,16 @@
+title = "YOURLS"
+description = "YOURLS (Your Own URL Shortener) is a set of PHP scripts that will allow you to run your own URL shortening service (a la TinyURL or Bitly)."
+category = "Productivity"
+website = "https://yourls.org/"
+tags = ["url-shortener", "php"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.yourls]
+    YOURLS_PASS = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

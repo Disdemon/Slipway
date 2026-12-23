@@ -1,0 +1,32 @@
+# Folio Wiki: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.foliowiki]
+    image = "ghcr.io/evergreen-it-dev/folio:v0.4.6"
+    domains = ["{{domain}}:4870"]
+    volumes = ["foliowiki-folio-data:/app/data"]
+    secrets = ["FOLIO_SECRET"]
+    [services.foliowiki.env]
+      ASSET_BACKEND = "local"
+      CURSOR_AGENT_STATE_DIR = "/app/data/assistant/state"
+      CURSOR_AGENT_WORKSPACE_ROOT = "/app/data/assistant/workspaces"
+      CURSOR_API_KEY = ""
+      DATABASE_URL = "postgresql://folio:${{foliowiki-postgres.POSTGRES_PASSWORD}}@${{foliowiki-postgres.SLIPWAY_PRIVATE_HOST}}:5432/folio"
+      GOOGLE_ALLOWED_DOMAINS = ""
+      GOOGLE_CLIENT_ID = ""
+      GOOGLE_CLIENT_SECRET = ""
+      NODE_ENV = "production"
+      PORT = "4870"
+      PUBLIC_URL = "https://{{domain}}"
+      REDIS_URL = "redis://${{foliowiki-redis.SLIPWAY_PRIVATE_HOST}}:6379"
+  [services.foliowiki-redis]
+    image = "redis:7-alpine"
+    command = ["redis-server", "--save", "", "--appendonly", "no"]
+
+[databases]
+  [databases.foliowiki-postgres]
+    engine = "postgres"
+    version = "17-alpine"
+    [databases.foliowiki-postgres.env]
+      POSTGRES_DB = "folio"
+      POSTGRES_USER = "folio"

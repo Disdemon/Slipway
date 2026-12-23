@@ -1,0 +1,20 @@
+title = "Gami.Fied"
+description = "Gami.Fied is a gamification engine for any app. Send events from your app and it handles XP, levels, badges, streaks, challenges, leaderboards and a reward store, with a dashboard to manage it all."
+category = "Development"
+website = "https://gami.fied.cc"
+tags = ["gamification", "developer-tools", "api"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.gami-fied-gami-api]
+    BETTER_AUTH_SECRET = "base64:48"
+    ENCRYPTION_MASTER_KEY = "base64:48"
+    PLATFORM_BOOTSTRAP_SECRET = "base64:48"
+  [generate.gami-fied-gami-redis]
+    REDIS_PASSWORD = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

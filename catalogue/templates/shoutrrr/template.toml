@@ -1,0 +1,16 @@
+title = "Shoutrrr"
+description = "Shoutrrr is an open source social media scheduler for drafting, scheduling, and publishing posts across multiple accounts and workspaces."
+category = "Communication"
+website = "https://shoutrrr.com"
+tags = ["social-media", "marketing", "scheduling"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.shoutrrr]
+    GEN_APP_KEY = "base64:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

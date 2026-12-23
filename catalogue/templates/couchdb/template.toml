@@ -1,0 +1,17 @@
+title = "CouchDB"
+description = "CouchDB is a document-oriented NoSQL database that excels at replication and horizontal scaling."
+category = "Database"
+website = "https://couchdb.apache.org/"
+tags = ["database", "storage"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.couchdb]
+    COUCHDB_PASSWORD = "alnum:32"
+    COUCHDB_USER = "alnum:16"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

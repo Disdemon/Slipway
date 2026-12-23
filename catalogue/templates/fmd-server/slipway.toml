@@ -1,0 +1,12 @@
+# FMD Server: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.fmd-server]
+    image = "registry.gitlab.com/fmd-foss/fmd-server:0.16.0"
+    domains = ["{{domain}}:8080"]
+    volumes = ["fmd-server-data:/var/lib/fmd-server/db"]
+    secrets = ["FMD_REGISTRATIONTOKEN"]
+    [services.fmd-server.env]
+      FMD_MAXSAVEDLOC = "1000"
+      FMD_MAXSAVEDPIC = "10"
+      FMD_USERIDLENGTH = "5"

@@ -1,0 +1,16 @@
+title = "Tandoor Recipes"
+description = "Tandoor Recipes is a self-hosted recipe manager, meal planner, and shopping list application."
+category = "Health"
+website = "https://tandoor.dev/"
+tags = ["recipes", "meal-planning", "self-hosted"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.tandoor-recipes]
+    SECRET_KEY = "alnum:64"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

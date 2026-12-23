@@ -1,0 +1,7 @@
+# Homepage: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.homepage]
+    image = "ghcr.io/gethomepage/homepage:v1.13.1"
+    domains = ["{{domain}}:3000"]
+    volumes = ["homepage-config:/app/config"]

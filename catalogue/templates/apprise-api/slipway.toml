@@ -1,0 +1,11 @@
+# Apprise API: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.apprise-api]
+    image = "linuxserver/apprise-api:latest@sha256:eeff48dc1ce0b15ab75a84fff7db7b3ee60324e7fc91dc71e08997f9d7fdedea"
+    domains = ["{{domain}}:8000"]
+    volumes = ["apprise-api-config:/config"]
+    [services.apprise-api.env]
+      PGID = "1000"
+      PUID = "1000"
+      TZ = "UTC"

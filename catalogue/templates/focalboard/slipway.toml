@@ -1,0 +1,20 @@
+# Focalboard: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.focalboard]
+    image = "mattermost/focalboard:7.11.4"
+    domains = ["{{domain}}:8000"]
+    volumes = ["focalboard-focalboarddata:/opt/focalboard/data"]
+    [services.focalboard.env]
+      DB_CONFIG = "postgres://focalboard:@${{focalboard-postgres.SLIPWAY_PRIVATE_HOST}}:5432/?sslmode=disable"
+      DB_TYPE = "postgres"
+      VIRTUAL_HOST = "{{domain}}"
+      VIRTUAL_PORT = "8000 # Do Not Alter"
+
+[databases]
+  [databases.focalboard-postgres]
+    engine = "postgres"
+    version = "17"
+    [databases.focalboard-postgres.env]
+      POSTGRES_DB = "focalboard"
+      POSTGRES_USER = "focalboard"

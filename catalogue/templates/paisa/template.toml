@@ -1,0 +1,12 @@
+title = "Paisa"
+description = "Personal finance manager built on the plain-text ledger format, with dashboards, budgets and reports for your accounts and investments."
+category = "Finance"
+website = "https://paisa.fyi"
+tags = ["finance", "ledger"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

@@ -1,0 +1,20 @@
+# HedgeDoc: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.hedgedoc]
+    image = "quay.io/hedgedoc/hedgedoc:1.10.8"
+    domains = ["{{domain}}:3000"]
+    volumes = ["hedgedoc-uploads:/hedgedoc/public/uploads"]
+    [services.hedgedoc.env]
+      CMD_DB_URL = "postgres://hedgedoc:${{hedgedoc-database.POSTGRES_PASSWORD}}@${{hedgedoc-database.SLIPWAY_PRIVATE_HOST}}:5432/hedgedoc"
+      CMD_DOMAIN = "{{domain}}"
+      CMD_PROTOCOL_USESSL = "true"
+      CMD_URL_ADDPORT = "false"
+
+[databases]
+  [databases.hedgedoc-database]
+    engine = "postgres"
+    version = "17.7-alpine"
+    [databases.hedgedoc-database.env]
+      POSTGRES_DB = "hedgedoc"
+      POSTGRES_USER = "hedgedoc"

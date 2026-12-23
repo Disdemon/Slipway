@@ -1,0 +1,25 @@
+# Tududi: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.tududi]
+    image = "chrisvel/tududi:2.1.7"
+    domains = ["{{domain}}:3002"]
+    volumes = ["tududi-uploads:/app/uploads", "tududi-backups:/app/backups"]
+    secrets = ["TUDUDI_SESSION_SECRET", "TUDUDI_USER_PASSWORD"]
+    [services.tududi.env]
+      BASE_URL = "https://{{domain}}"
+      DB_HOST = "tududi-db"
+      DB_NAME = "tududi"
+      DB_PASSWORD = "${{tududi-db.POSTGRES_PASSWORD}}"
+      DB_USER = "tududi"
+      TUDUDI_ALLOWED_ORIGINS = "https://{{domain}}"
+      TUDUDI_TRUST_PROXY = "true"
+      TUDUDI_USER_EMAIL = "admin@example.com"
+
+[databases]
+  [databases.tududi-db]
+    engine = "postgres"
+    version = "16-alpine"
+    [databases.tududi-db.env]
+      POSTGRES_DB = "tududi"
+      POSTGRES_USER = "tududi"

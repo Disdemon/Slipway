@@ -1,0 +1,12 @@
+title = "Gatus"
+description = "Gatus is an automated service health dashboard for monitoring HTTP, DNS, TCP, ICMP, and other endpoints."
+category = "Monitoring"
+website = "https://gatus.io/"
+tags = ["monitoring", "status-page", "uptime", "observability"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

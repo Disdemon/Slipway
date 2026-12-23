@@ -1,0 +1,12 @@
+title = "Docling Serve"
+description = "Running Docling as an API service for document processing and conversion with AI-powered capabilities."
+category = "AI"
+website = "https://github.com/docling-project/docling-serve"
+tags = ["document-processing", "api", "ai", "conversion", "pdf", "office"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

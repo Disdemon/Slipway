@@ -1,0 +1,12 @@
+title = "CommaFeed"
+description = "CommaFeed is an open-source feed reader and news aggregator, designed to be lightweight and extensible, with PostgreSQL as its database."
+category = "Media"
+website = "https://www.commafeed.com/"
+tags = ["feed-reader", "news-aggregator", "rss"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

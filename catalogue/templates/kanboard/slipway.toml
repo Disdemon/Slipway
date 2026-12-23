@@ -1,0 +1,9 @@
+# Kanboard: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.kanboard]
+    image = "kanboard/kanboard:v1.2.58"
+    domains = ["{{domain}}"]
+    volumes = ["kanboard-data:/var/www/app/data", "kanboard-plugins:/var/www/app/plugins"]
+    [services.kanboard.env]
+      TZ = "UTC"

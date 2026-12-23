@@ -1,0 +1,10 @@
+# Agent Zero: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.agent-zero]
+    image = "agent0ai/agent-zero:v1.9"
+    domains = ["{{domain}}"]
+    volumes = ["agent-zero-data:/a0/usr"]
+    secrets = ["AUTH_PASSWORD"]
+    [services.agent-zero.env]
+      AUTH_LOGIN = "admin"

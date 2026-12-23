@@ -1,0 +1,13 @@
+# Obsidian: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.obsidian]
+    image = "lscr.io/linuxserver/obsidian:1.15.1"
+    domains = ["{{domain}}:3000"]
+    volumes = ["obsidian-config:/config"]
+    secrets = ["PASSWORD"]
+    [services.obsidian.env]
+      CUSTOM_USER = "admin"
+      PGID = "1000"
+      PUID = "1000"
+      TZ = "Etc/UTC"

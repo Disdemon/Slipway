@@ -1,4 +1,4 @@
-# Docuseal With Postgres: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+# DocuSeal with PostgreSQL: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
 
 [services]
   [services.docuseal-with-postgres]

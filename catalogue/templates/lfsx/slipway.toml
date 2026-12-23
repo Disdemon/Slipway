@@ -1,0 +1,9 @@
+# Lfsx: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.lfsx]
+    image = "ghcr.io/ferrlabs/lfsx:1.14.1"
+    domains = ["{{domain}}:8080"]
+    volumes = ["lfsx-data:/var/lib/lfsx"]
+    [services.lfsx.env]
+      LFSX_AUTH = "github"

@@ -1,0 +1,18 @@
+# Kener: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.kener]
+    image = "rajnandan1/kener:4.2.3"
+    domains = ["{{domain}}:3000"]
+    volumes = ["kener-data:/app/database", "kener-uploads:/app/uploads"]
+    secrets = ["KENER_SECRET_KEY"]
+    [services.kener.env]
+      DATABASE_URL = "sqlite://./database/kener.sqlite.db"
+      ORIGIN = "http://localhost:3000"
+      REDIS_URL = "redis://${{kener-redis.SLIPWAY_PRIVATE_HOST}}:6379"
+      RESEND_API_KEY = ""
+      RESEND_SENDER_EMAIL = ""
+      TZ = "Etc/UTC"
+  [services.kener-redis]
+    image = "redis:7-alpine"
+    volumes = ["kener-redis-data:/data"]

@@ -1,0 +1,12 @@
+title = "Papra"
+description = "Papra is a self-hosted document archiving and sharing platform - store, organize, tag and search your documents and share them through secure links."
+category = "Storage"
+website = "https://papra.app/"
+tags = ["documents", "archiving", "files"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

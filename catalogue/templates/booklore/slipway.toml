@@ -1,0 +1,21 @@
+# BookLore: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.booklore]
+    image = "ghcr.io/booklore-app/booklore:latest@sha256:f92dae443c38098bf8348742465f6f3b17b619cb8f0e5c2cf195dcdfbb88eaeb"
+    domains = ["{{domain}}:6060"]
+    volumes = ["booklore-data:/app/data", "booklore-books:/books"]
+    [services.booklore.env]
+      DATABASE_PASSWORD = "${{booklore-mariadb.MYSQL_PASSWORD}}"
+      DATABASE_URL = "jdbc:mariadb://${{booklore-mariadb.SLIPWAY_PRIVATE_HOST}}:3306/booklore"
+      DATABASE_USERNAME = "booklore"
+  [services.booklore-mariadb]
+    image = "lscr.io/linuxserver/mariadb:latest@sha256:47ccee764b4749c5071013575333f5a24c50b0aba678179b3fd30637cbcce7ee"
+    volumes = ["booklore-mariadb-config:/config"]
+    secrets = ["MYSQL_PASSWORD", "MYSQL_ROOT_PASSWORD"]
+    [services.booklore-mariadb.env]
+      MYSQL_DATABASE = "booklore"
+      MYSQL_USER = "booklore"
+      PGID = "1000"
+      PUID = "1000"
+      TZ = "Etc/UTC"

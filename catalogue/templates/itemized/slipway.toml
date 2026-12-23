@@ -1,0 +1,11 @@
+# Itemized: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.itemized]
+    image = "ghcr.io/itemizedapp/itemized:1.2.4"
+    domains = ["{{domain}}:8080"]
+    volumes = ["itemized-data:/data"]
+    [services.itemized.env]
+      BASE_URL = "https://{{domain}}"
+      TRUST_PROXY = "true"
+      TZ = "Etc/UTC"

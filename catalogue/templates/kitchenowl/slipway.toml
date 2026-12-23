@@ -1,0 +1,22 @@
+# KitchenOwl: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.kitchenowl]
+    image = "tombursch/kitchenowl:v0.7.1"
+    domains = ["{{domain}}:8080"]
+    volumes = ["kitchenowl-files:/data"]
+    secrets = ["JWT_SECRET_KEY"]
+    [services.kitchenowl.env]
+      DB_DRIVER = "postgresql"
+      DB_HOST = "${{kitchenowl-db.SLIPWAY_PRIVATE_HOST}}"
+      DB_NAME = "kitchenowl"
+      DB_PASSWORD = "${{kitchenowl-db.POSTGRES_PASSWORD}}"
+      DB_USER = "kitchenowl"
+
+[databases]
+  [databases.kitchenowl-db]
+    engine = "postgres"
+    version = "17"
+    [databases.kitchenowl-db.env]
+      POSTGRES_DB = "kitchenowl"
+      POSTGRES_USER = "kitchenowl"

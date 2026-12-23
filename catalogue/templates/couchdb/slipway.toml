@@ -1,0 +1,8 @@
+# CouchDB: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.couchdb]
+    image = "couchdb:latest@sha256:5f8a06dd9abc87a90bebd86aee882d402314d68ebc3149b916f82677d63ade8e"
+    domains = ["{{domain}}:5984"]
+    volumes = ["couchdb-data:/opt/couchdb/data"]
+    secrets = ["COUCHDB_PASSWORD", "COUCHDB_USER"]

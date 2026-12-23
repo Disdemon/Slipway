@@ -1,4 +1,4 @@
-# Phpmyadmin: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+# phpMyAdmin: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
 
 [services]
   [services.phpmyadmin]

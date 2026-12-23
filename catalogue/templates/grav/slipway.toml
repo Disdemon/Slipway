@@ -1,0 +1,7 @@
+# Grav: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.grav]
+    image = "getgrav/grav:php8.4"
+    domains = ["{{domain}}"]
+    volumes = ["grav-site:/var/www/html"]

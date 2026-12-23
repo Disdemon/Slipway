@@ -1,0 +1,16 @@
+title = "Uptime Kotlin"
+description = "Uptime Kotlin is an open-source monitoring tool that tracks the uptime of your websites and services."
+category = "Monitoring"
+website = "https://uptime-kotlin.com/"
+tags = ["monitoring"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.uptime-kotlin]
+    ENCRYPTION_MASTER_KEY = "base64:64"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

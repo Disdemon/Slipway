@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -19,7 +20,8 @@ func (f *fakeControlPlane) Templates(context.Context) ([]templates.Template, err
 func (f *fakeControlPlane) Template(_ context.Context, name, catalogue string) (templates.Template, error) {
 	switch {
 	case name == "umami" && catalogue == "":
-		return templates.Template{Name: "umami", Title: "Umami", File: "[services.umami]"}, nil
+		return templates.Template{Name: "umami", Title: "Umami", File: "[services.umami]",
+			LogoID: "abc123", Logo: templates.Logo{Type: "image/svg+xml", Data: []byte("<svg/>")}}, nil
 	case name == "ghost" && catalogue == "slipway":
 		return templates.Template{Name: "ghost", Title: "Ghost", Tier: templates.TierCommunity, Catalogue: "slipway", File: "[services.ghost]"}, nil
 	}
@@ -112,6 +114,32 @@ func TestTemplateRoutes(t *testing.T) {
 	}
 	if rec := serve(t, cp, http.MethodPost, "/api/v1/projects/web/templates/umami", `{"input":{}}`); rec.Code != http.StatusBadRequest {
 		t.Fatalf("unknown field: %d", rec.Code)
+	}
+}
+
+// A logo comes with a policy that lets an SVG do nothing, and is kept by
+// browsers only at the address that has its hash.
+func TestTemplateLogo(t *testing.T) {
+	get := func(path string) *httptest.ResponseRecorder {
+		return serve(t, &fakeControlPlane{}, http.MethodGet, path, "")
+	}
+	rec := get("/api/v1/templates/umami/logo?v=abc123")
+	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "image/svg+xml" || rec.Header().Get("X-Content-Type-Options") != "nosniff" || rec.Body.String() != "<svg/>" {
+		t.Errorf("%d %v %s", rec.Code, rec.Header(), rec.Body)
+	}
+	if csp := rec.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "default-src 'none'") || !strings.Contains(csp, "sandbox") {
+		t.Errorf("policy %q", csp)
+	}
+	if cc := rec.Header().Get("Cache-Control"); !strings.Contains(cc, "immutable") {
+		t.Errorf("cache %q", cc)
+	}
+	if cc := get("/api/v1/templates/umami/logo?v=old").Header().Get("Cache-Control"); strings.Contains(cc, "immutable") {
+		t.Errorf("an old address is kept: %q", cc)
+	}
+	for _, path := range []string{"/api/v1/templates/ghost/logo?catalogue=slipway", "/api/v1/templates/nope/logo"} {
+		if rec := get(path); rec.Code != http.StatusNotFound {
+			t.Errorf("%s: %d", path, rec.Code)
+		}
 	}
 }
 

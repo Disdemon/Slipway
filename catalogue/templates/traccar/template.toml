@@ -1,0 +1,12 @@
+title = "Traccar"
+description = "Traccar is an open-source GPS tracking platform that supports 2,000+ tracker models — live positions, geofences, reports and alerts for vehicles, assets and people on one map."
+category = "Other"
+website = "https://www.traccar.org"
+tags = ["gps", "tracking", "maps"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

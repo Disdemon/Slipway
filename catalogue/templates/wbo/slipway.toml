@@ -1,0 +1,9 @@
+# WBO: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.wbo]
+    image = "lovasoa/wbo:v2.18.61"
+    domains = ["{{domain}}"]
+    volumes = ["wbo-data:/opt/app/server-data"]
+    [services.wbo.env]
+      WBO_IP_SOURCE = "x-forwarded-for"

@@ -1,0 +1,12 @@
+title = "Shaarli"
+description = "Shaarli is a minimalist, database-free bookmarking service and link sharing application - save, organize and share your bookmarks with tags, notes, an RSS feed and a picture wall."
+category = "Productivity"
+website = "https://shaarli.github.io/"
+tags = ["bookmarks", "links", "notes"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

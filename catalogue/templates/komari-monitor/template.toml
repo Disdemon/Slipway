@@ -1,0 +1,17 @@
+title = "Komari Monitor"
+description = "A lightweight, self-hosted server monitoring tool for tracking server performance."
+category = "Monitoring"
+website = "https://github.com/komari-monitor/komari"
+tags = ["monitoring", "self-hosted"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["komari-monitor.ADMIN_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.komari-monitor]
+    ADMIN_PASSWORD = "alnum:16"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

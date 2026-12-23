@@ -1,0 +1,26 @@
+title = "Mcpspan"
+description = "mcpspan is open-source analytics for MCP servers: which tools agents call, how often they fail and why, which clients call them, and how fast they answer. Add one line with an SDK in any of eight languages, or none at all behind its proxy, and see it in the dashboard. Parameter values never leave..."
+category = "AI"
+website = "https://mcpspan.com"
+tags = ["analytics", "monitoring", "mcp"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[[inputs]]
+  key = "mcpspan_api_domain"
+  label = "Domain for mcpspan-api"
+  hint = "Another domain pointed at your servers."
+  kind = "domain"
+  default = ""
+  optional = false
+
+[generate]
+  [generate.mcpspan-api]
+    API_KEY_SECRET = "base64:48"
+  [generate.mcpspan-db]
+    POSTGRES_PASSWORD = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

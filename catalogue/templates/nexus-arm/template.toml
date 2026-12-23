@@ -1,4 +1,4 @@
-title = "Nexus Arm"
+title = "Nexus (ARM)"
 description = "Open source Universal Repository Manager (ARM version, community edition), default credentials: admin/admin123"
 category = "Development"
 website = "https://help.sonatype.com/en/sonatype-nexus-repository.html"

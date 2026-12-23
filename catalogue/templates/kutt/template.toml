@@ -1,0 +1,16 @@
+title = "Kutt"
+description = "Kutt is a modern URL shortener with support for custom domains. Create and edit links, view statistics, manage users, and more."
+category = "Productivity"
+website = "https://kutt.it"
+tags = ["link-shortener", "link-sharing"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.kutt]
+    JWT_SECRET = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

@@ -1,0 +1,12 @@
+title = "Itemized"
+description = "Self-hosted household inventory management, expiration tracking, barcode scanning, push notifications, and universal QR label printing."
+category = "Productivity"
+website = "https://itemizedapp.com"
+tags = ["inventory", "pantry", "household", "barcode", "self-hosted"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

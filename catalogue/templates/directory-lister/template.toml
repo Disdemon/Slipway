@@ -1,0 +1,12 @@
+title = "Directory Lister"
+description = "Directory Lister is a simple PHP application that lists the contents of any web-accessible directory and allows navigation there within."
+category = "Storage"
+website = "https://www.directorylister.com/"
+tags = ["file-manager", "directory-listing", "php"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

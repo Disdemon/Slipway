@@ -1,0 +1,16 @@
+title = "Hydrodactyl"
+description = "Hydrodactyl is a modern, performance-focused game server management panel forked from Pterodactyl with smaller bundles and a reimagined interface."
+category = "Media"
+website = "https://hydrodactyl.dev"
+tags = ["gaming", "dashboard", "self-hosted"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.hydrodactyl]
+    APP_SECRET = "base64:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

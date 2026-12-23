@@ -1,0 +1,37 @@
+# Corsfix: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.corsfix]
+    image = "ghcr.io/corsfix/corsfix-app:8899bb15e71c7238285ccefc4c95a0cd47daeaf0"
+    domains = ["{{domain}}:3000"]
+    secrets = ["AUTH_SECRET", "KEK_VERSION_1"]
+    [services.corsfix.env]
+      AUTH_TRUST_HOST = "true"
+      AUTH_URL = "https://{{domain}}"
+      DISABLE_SIGNUP = "false"
+      KEK_VERSION = "KEK_VERSION_1"
+      MONGODB_URI = "mongodb://corsfix:${{corsfix-mongodb.MONGO_INITDB_ROOT_PASSWORD}}@${{corsfix-mongodb.SLIPWAY_PRIVATE_HOST}}:27017/db?authSource=admin"
+      PROXY_DOMAIN = "{{corsfix_proxy_domain}}"
+      REDIS_URI = "redis://default:${{corsfix-redis.REDIS_PASSWORD}}@${{corsfix-redis.SLIPWAY_PRIVATE_HOST}}:6379"
+  [services.corsfix-proxy]
+    image = "ghcr.io/corsfix/corsfix-proxy:8899bb15e71c7238285ccefc4c95a0cd47daeaf0"
+    domains = ["{{corsfix_proxy_domain}}"]
+    [services.corsfix-proxy.env]
+      ALLOWED_ORIGINS = ""
+      ALLOWED_TARGETS = ""
+      APP_DOMAIN = "{{domain}}"
+      KEK_VERSION_1 = "${{corsfix.KEK_VERSION_1}}"
+      MONGODB_URI = "mongodb://corsfix:${{corsfix-mongodb.MONGO_INITDB_ROOT_PASSWORD}}@${{corsfix-mongodb.SLIPWAY_PRIVATE_HOST}}:27017/db?authSource=admin"
+      REDIS_URI = "redis://default:${{corsfix-redis.REDIS_PASSWORD}}@${{corsfix-redis.SLIPWAY_PRIVATE_HOST}}:6379"
+      RPM = "180"
+
+[databases]
+  [databases.corsfix-mongodb]
+    engine = "mongodb"
+    version = "8.0.17"
+    [databases.corsfix-mongodb.env]
+      MONGO_INITDB_DATABASE = "db"
+      MONGO_INITDB_ROOT_USERNAME = "corsfix"
+  [databases.corsfix-redis]
+    engine = "redis"
+    version = "7.4.11-alpine"

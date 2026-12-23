@@ -1,0 +1,31 @@
+# Windshift: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.windshift]
+    image = "ghcr.io/windshiftapp/windshift:v1.0.0-rc3"
+    domains = ["{{domain}}:8080"]
+    volumes = ["windshift-data:/data"]
+    secrets = ["SSO_SECRET"]
+    [services.windshift.env]
+      ADDITIONAL_PROXIES = ""
+      ATTACHMENT_PATH = "/data/attachments"
+      BASE_URL = "https://{{domain}}"
+      DB_TYPE = "postgres"
+      LOG_FORMAT = "json"
+      LOG_LEVEL = "info"
+      PORT = "8080"
+      POSTGRES_DB = "windshift"
+      POSTGRES_HOST = "${{windshift-db.SLIPWAY_PRIVATE_HOST}}"
+      POSTGRES_PASSWORD = "${{windshift-db.POSTGRES_PASSWORD}}"
+      POSTGRES_PORT = "5432"
+      POSTGRES_USER = "windshift"
+      PROXY_TRUST_MODE = "legacy"
+      USE_PROXY = "true"
+
+[databases]
+  [databases.windshift-db]
+    engine = "postgres"
+    version = "17.4"
+    [databases.windshift-db.env]
+      POSTGRES_DB = "windshift"
+      POSTGRES_USER = "windshift"

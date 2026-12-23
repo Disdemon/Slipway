@@ -1,0 +1,7 @@
+# Thanos: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.thanos]
+    image = "quay.io/thanos/thanos:v0.42.5"
+    command = ["query", "--http-address=0.0.0.0:10902", "--grpc-address=0.0.0.0:10901"]
+    domains = ["{{domain}}:10902"]

@@ -1,0 +1,16 @@
+title = "ezBookkeeping"
+description = "EZBookkeeping is a self-hosted bookkeeping application that helps you manage your personal and business finances. It provides features for tracking income, expenses, accounts, and generating financial reports."
+category = "Finance"
+website = "https://github.com/mayswind/ezbookkeeping"
+tags = ["bookkeeping", "finance", "accounting", "self-hosted", "personal-finance", "business-finance"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.ezbookkeeping]
+    EBK_SECURITY_SECRET_KEY = "alnum:64"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

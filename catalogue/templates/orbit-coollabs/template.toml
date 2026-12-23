@@ -1,0 +1,16 @@
+title = "Orbit by Coolify"
+description = "Self-hosted workspace for teams: tasks, docs and chat in one app on your own server, with an MCP endpoint for AI clients. By the team behind Coolify, on the latest stable release, without the inbound mail server."
+category = "AI"
+website = "https://github.com/coollabsio/orbit"
+tags = ["productivity", "collaboration", "workspace", "mcp"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.orbit-coollabs]
+    ORBIT_APP_KEY = "base64:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

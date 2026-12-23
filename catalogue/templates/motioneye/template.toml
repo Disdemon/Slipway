@@ -1,0 +1,12 @@
+title = "motionEye"
+description = "Web frontend for the motion daemon to view and manage cameras, with motion detection and recording."
+category = "Media"
+website = "https://github.com/motioneye-project/motioneye"
+tags = ["cameras", "surveillance", "video"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

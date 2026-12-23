@@ -1,0 +1,12 @@
+title = "OctoPrint"
+description = "OctoPrint is the web interface for your 3D printer — control and monitor prints remotely, upload G-code, watch progress and webcam feeds, and extend it with plugins, all from the browser."
+category = "Monitoring"
+website = "https://octoprint.org"
+tags = ["3d-printing", "maker", "monitoring"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

@@ -1,0 +1,14 @@
+# Gitea Mirror: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.gitea-mirror]
+    image = "ghcr.io/raylabshq/gitea-mirror:latest@sha256:363c33fa021c61fbe3eecbcb58395f64fe646c1f64b77d0c0b3185b1ed067949"
+    domains = ["{{domain}}:4321"]
+    volumes = ["gitea-mirror-data:/app/data"]
+    secrets = ["BETTER_AUTH_SECRET"]
+    [services.gitea-mirror.env]
+      BETTER_AUTH_URL = "https://{{domain}}"
+      DATABASE_URL = "file:data/gitea-mirror.db"
+      HOST = "0.0.0.0"
+      NODE_ENV = "production"
+      PORT = "4321"

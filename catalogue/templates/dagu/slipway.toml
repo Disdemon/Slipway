@@ -1,0 +1,14 @@
+# Dagu: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.dagu]
+    image = "ghcr.io/dagucloud/dagu:2.25.4"
+    command = ["dagu", "start-all"]
+    domains = ["{{domain}}:8080"]
+    volumes = ["dagu-data:/var/lib/dagu"]
+    secrets = ["DAGU_AUTH_BASIC_PASSWORD"]
+    [services.dagu.env]
+      DAGU_AUTH_BASIC_USERNAME = "admin"
+      DAGU_AUTH_MODE = "basic"
+      DAGU_HOST = "0.0.0.0"
+      DAGU_PORT = "8080"

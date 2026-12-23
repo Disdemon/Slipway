@@ -1,0 +1,31 @@
+# AFFiNE: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.affine]
+    image = "ghcr.io/toeverything/affine:stable"
+    domains = ["{{domain}}:3010"]
+    volumes = ["affine-storage:/root/.affine/storage", "affine-config:/root/.affine/config"]
+    pre_deploy = "node ./scripts/self-host-predeploy.js"
+    [services.affine.env]
+      AFFINE_INDEXER_ENABLED = "false"
+      AFFINE_SERVER_HOST = "{{domain}}"
+      DATABASE_URL = "postgresql://postgres:${{affine-db.POSTGRES_PASSWORD}}@${{affine-db.SLIPWAY_PRIVATE_HOST}}:5432/affinepro"
+      MAILER_HOST = ""
+      MAILER_PASSWORD = ""
+      MAILER_PORT = "587"
+      MAILER_SENDER = ""
+      MAILER_USER = ""
+      REDIS_SERVER_HOST = "${{affine-redis.SLIPWAY_PRIVATE_HOST}}"
+      REDIS_SERVER_PASSWORD = "${{affine-redis.REDIS_PASSWORD}}"
+  [services.affine-db]
+    image = "pgvector/pgvector:pg16"
+    volumes = ["affine-db-postgres-data:/var/lib/postgresql/data"]
+    secrets = ["POSTGRES_PASSWORD"]
+    [services.affine-db.env]
+      POSTGRES_DB = "affinepro"
+      POSTGRES_INITDB_ARGS = "--data-checksums"
+
+[databases]
+  [databases.affine-redis]
+    engine = "redis"
+    version = "7-alpine"

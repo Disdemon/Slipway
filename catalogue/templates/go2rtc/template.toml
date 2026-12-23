@@ -1,0 +1,12 @@
+title = "Go2rtc"
+description = "Ultimate camera streaming application with support for dozens formats and protocols."
+category = "Media"
+website = "https://go2rtc.org/"
+tags = ["streaming", "webrtc", "video", "home-assistant"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

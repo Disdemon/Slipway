@@ -1,0 +1,9 @@
+# Node-RED: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.node-red]
+    image = "nodered/node-red:5.0.10"
+    domains = ["{{domain}}:1880"]
+    volumes = ["node-red-data:/data"]
+    [services.node-red.env]
+      TZ = "UTC"

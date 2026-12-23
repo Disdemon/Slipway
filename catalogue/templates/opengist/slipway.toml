@@ -1,0 +1,11 @@
+# Opengist: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.opengist]
+    image = "ghcr.io/thomiceli/opengist:1"
+    domains = ["{{domain}}:6157"]
+    volumes = ["opengist-data:/opengist"]
+    [services.opengist.env]
+      GID = "1001"
+      OG_LOG_LEVEL = "info"
+      UID = "1001"

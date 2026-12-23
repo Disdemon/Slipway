@@ -1,0 +1,46 @@
+# Montara Mail: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.montara-mail]
+    image = "ghcr.io/montara-project/montara-mail-agent/community:v1.8.0"
+    domains = ["{{domain}}:8080"]
+    secrets = ["APP_SECRET", "GEN_SUPER_USER_PASSWORD"]
+    [services.montara-mail.env]
+      ACTIVITY_LOG_RETENTION = "8760h"
+      AGENT_AUTO_DRAFT_DAILY_CAP = "10"
+      AGENT_AUTO_DRAFT_INTERVAL = "1h"
+      ALLOW_PRIVATE_HOSTS = "false"
+      ANTHROPIC_API_KEY = ""
+      APP_NAME = "montara-mail-agent"
+      AUTH_BASE_URL = "https://{{domain}}"
+      CORS_ALLOWED_ORIGINS = "https://{{domain}}"
+      DB_DSN = "postgres://montara:${{montara-mail-postgres.POSTGRES_PASSWORD}}@${{montara-mail-postgres.SLIPWAY_PRIVATE_HOST}}:5432/montara_mail_agent?sslmode=disable"
+      ENV = "production"
+      FROM_ADDRESS = ""
+      GOOGLE_CLIENT_ID = ""
+      GOOGLE_CLIENT_SECRET = ""
+      MAIL_SYNC_INTERVAL = "5m"
+      MIGRATE_ON_BOOT = "true"
+      OAUTH_GOOGLE_CLIENT_ID = ""
+      OAUTH_GOOGLE_CLIENT_SECRET = ""
+      OAUTH_MICROSOFT_CLIENT_ID = ""
+      OAUTH_MICROSOFT_CLIENT_SECRET = ""
+      OAUTH_YAHOO_CLIENT_ID = ""
+      OAUTH_YAHOO_CLIENT_SECRET = ""
+      OAUTH_ZOHO_CLIENT_ID = ""
+      OAUTH_ZOHO_CLIENT_SECRET = ""
+      PORT = "8080"
+      RESEND_API_KEY = ""
+      SEED_ON_BOOT = "true"
+      SENTRY_DSN = ""
+      SUPER_USER = "{{admin_email}}:${{montara-mail.GEN_SUPER_USER_PASSWORD}}"
+      TOKEN_USAGE_RETENTION = "4320h"
+      TRUSTED_PROXIES = "10.0.1.0/24,173.245.48.0/20,103.21.244.0/22,103.22.200.0/22,103.31.4.0/22,141.101.64.0/18,108.162.192.0/18,190.93.240.0/20,188.114.96.0/20,197.234.240.0/22,198.41.128.0/17,162.158.0.0/15,104.16.0.0/13,104.24.0.0/14,172.64.0.0/13,131.0.72.0/22,2400:cb00::/32,2606:4700::/32,2803:f800::/32,2405:b500::/32,2405:8100::/32,2a06:98c0::/29,2c0f:f248::/32"
+
+[databases]
+  [databases.montara-mail-postgres]
+    engine = "postgres"
+    version = "18-alpine"
+    [databases.montara-mail-postgres.env]
+      POSTGRES_DB = "montara_mail_agent"
+      POSTGRES_USER = "montara"

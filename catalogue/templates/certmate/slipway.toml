@@ -1,0 +1,14 @@
+# CertMate: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.certmate]
+    image = "fabriziosalmi/certmate:2.60.0"
+    domains = ["{{domain}}:8000"]
+    volumes = ["certmate-certificates:/app/certificates", "certmate-data:/app/data", "certmate-logs:/app/logs", "certmate-backups:/app/backups"]
+    secrets = ["API_BEARER_TOKEN", "SECRET_KEY"]
+    [services.certmate.env]
+      BEHIND_PROXY = "true"
+      CLOUDFLARE_TOKEN = ""
+      FLASK_ENV = "production"
+      LETSENCRYPT_EMAIL = ""
+      LOG_LEVEL = "INFO"

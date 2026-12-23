@@ -1,4 +1,4 @@
-# Evolution Api: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+# Evolution API: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
 
 [services]
   [services.evolution-api]
@@ -135,6 +135,5 @@
     engine = "postgres"
     version = "16-alpine"
     [databases.evolution-api-postgres.env]
-      AUTHENTICATION_API_KEY = "${{evolution-api.AUTHENTICATION_API_KEY}}"
       POSTGRES_DB = "postgres"
       POSTGRES_USER = "postgres"

@@ -1,0 +1,16 @@
+title = "Wise MCP (unofficial)"
+description = "Self-hosted MCP connector that lets Claude and ChatGPT read your Wise balances, card payments and transfers, and prepare transfers you approve twice."
+category = "AI"
+website = "https://blanketbyte.com"
+tags = ["ai", "mcp", "finance"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.wise-mcp]
+    TOKEN_ENCRYPTION_KEY = "alnum:48"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

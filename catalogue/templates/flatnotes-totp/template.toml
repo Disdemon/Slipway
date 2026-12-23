@@ -1,0 +1,19 @@
+title = "Flatnotes (TOTP)"
+description = "Flatnotes with TOTP authentication enabled (username + password + one-time passcode)."
+category = "Security"
+website = "https://flatnotes.io"
+tags = ["notes", "productivity", "markdown", "self-hosted", "totp", "2fa"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["flatnotes-totp.FLATNOTES_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.flatnotes-totp]
+    FLATNOTES_PASSWORD = "alnum:16"
+    FLATNOTES_SECRET_KEY = "alnum:32"
+    FLATNOTES_TOTP_KEY = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

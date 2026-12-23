@@ -1,0 +1,16 @@
+title = "Donetick"
+description = "A chore and task manager for households with recurring tasks and points."
+category = "Productivity"
+website = "https://donetick.com"
+tags = ["tasks", "chores", "household"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.donetick]
+    DT_JWT_SECRET = "base64:64"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

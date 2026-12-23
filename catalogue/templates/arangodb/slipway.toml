@@ -1,0 +1,8 @@
+# ArangoDB: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.arangodb]
+    image = "arangodb:3.12.4"
+    domains = ["{{domain}}:8529"]
+    volumes = ["arangodb-data:/var/lib/arangodb3"]
+    secrets = ["ARANGO_ROOT_PASSWORD"]

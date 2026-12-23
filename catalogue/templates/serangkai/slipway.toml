@@ -1,0 +1,13 @@
+# Serangkai: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.serangkai]
+    image = "ghcr.io/sewadahapp/serangkai:0.9.0"
+    domains = ["{{domain}}:3000"]
+    volumes = ["serangkai-data:/data"]
+    secrets = ["ADMIN_PASSWORD", "JWT_SECRET", "SHARE_SECRET"]
+    [services.serangkai.env]
+      ADMIN_USERNAME = "admin"
+      DATABASE_PATH = "/data/serangkai.db"
+      PUBLIC_BASE_URL = "https://{{domain}}"
+      STORAGE_PATH = "/data/storage"

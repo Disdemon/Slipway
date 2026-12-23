@@ -1,0 +1,24 @@
+title = "Peppermint"
+description = "Peppermint is a modern, open-source API development platform that helps you build, test and document your APIs."
+category = "Development"
+website = "https://peppermint.sh/"
+tags = ["api", "development", "documentation"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[[inputs]]
+  key = "peppermint_domain"
+  label = "Domain for peppermint"
+  hint = "Another domain pointed at your servers."
+  kind = "domain"
+  default = ""
+  optional = false
+
+[generate]
+  [generate.peppermint]
+    SECRET = "base64:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

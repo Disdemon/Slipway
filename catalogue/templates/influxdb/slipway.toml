@@ -1,0 +1,7 @@
+# InfluxDB: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.influxdb]
+    image = "influxdb:2.7.10"
+    domains = ["{{domain}}:8086"]
+    volumes = ["influxdb-influxdb2-data:/var/lib/influxdb2", "influxdb-influxdb2-config:/etc/influxdb2"]

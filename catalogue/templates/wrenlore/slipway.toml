@@ -1,0 +1,25 @@
+# Wrenlore: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.wrenlore]
+    image = "ghcr.io/wrenlore/wrenlore:0.2.0"
+    domains = ["{{domain}}:3000"]
+    volumes = ["wrenlore-storage:/app/data/storage"]
+    secrets = ["APP_SECRET"]
+    [services.wrenlore.env]
+      APP_URL = "https://{{domain}}"
+      DATABASE_URL = "postgresql://wrenlore:${{wrenlore-db.POSTGRES_PASSWORD}}@${{wrenlore-db.SLIPWAY_PRIVATE_HOST}}:5432/wrenlore"
+      MAIL_DRIVER = "log"
+      NODE_ENV = "production"
+      REDIS_URL = "redis://${{wrenlore-redis.SLIPWAY_PRIVATE_HOST}}:6379"
+  [services.wrenlore-db]
+    image = "pgvector/pgvector:pg18@sha256:38681dc6eaf55308e2a4c6de392d131652dcfac70e1263e35cd9b5ea3fe39782"
+    volumes = ["wrenlore-db-postgres:/var/lib/postgresql"]
+    secrets = ["POSTGRES_PASSWORD"]
+    [services.wrenlore-db.env]
+      POSTGRES_DB = "wrenlore"
+      POSTGRES_USER = "wrenlore"
+  [services.wrenlore-redis]
+    image = "redis:8-alpine@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483"
+    command = ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    volumes = ["wrenlore-redis-redis:/data"]

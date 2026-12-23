@@ -1,0 +1,12 @@
+title = "Open Fiesta"
+description = "Open Fiesta is an open-source AI chat and inference UI, supporting multiple backends such as OpenRouter, Gemini, and Ollama."
+category = "AI"
+website = "https://github.com/jaainil/open-fiesta"
+tags = ["ai", "chatbot", "inference", "frontend"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

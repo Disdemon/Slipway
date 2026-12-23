@@ -1,0 +1,33 @@
+title = "Pocketrun"
+description = "PocketRun is a self-hosted backend for personal projects. One instance gives every project a JSON key-value store with access tokens and roles, HTML micro-pages on short slugs and short links with QR codes and visit analytics, all managed from a web panel."
+category = "Database"
+website = "https://github.com/odutradev/pocketrun"
+tags = ["backend", "database", "url-shortener", "self-hosted"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[[inputs]]
+  key = "pocketrun_api_domain"
+  label = "Domain for pocketrun-api"
+  hint = "Another domain pointed at your servers."
+  kind = "domain"
+  default = ""
+  optional = false
+
+[[inputs]]
+  key = "pocketrun_api_domain2"
+  label = "Domain for pocketrun-api"
+  hint = "Another domain pointed at your servers."
+  kind = "domain"
+  default = ""
+  optional = false
+
+[generate]
+  [generate.pocketrun-api]
+    JWT_SECRET = "alnum:48"
+    PAGE_ACCESS_SECRET = "alnum:48"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

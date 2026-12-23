@@ -1,0 +1,12 @@
+title = "Mediafetch"
+description = "A tiny, self-hosted web wrapper for yt-dlp to download video and audio. Optional basic auth."
+category = "Media"
+website = "https://www.lukedunsmore.com/mediafetch"
+tags = ["utilities", "media", "downloader"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

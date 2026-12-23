@@ -1,0 +1,12 @@
+title = "AzuraCast"
+description = "AzuraCast is a self-hosted, all-in-one web radio management suite. Easily manage your online radio stations with a powerful web interface."
+category = "Media"
+website = "https://www.azuracast.com/"
+tags = ["radio", "streaming", "media", "broadcasting", "music", "entertainment"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

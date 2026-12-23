@@ -1,0 +1,16 @@
+title = "ByteStash"
+description = "ByteStash is a self-hosted web application designed to store, organise, and manage your code snippets efficiently. With support for creating, editing, and filtering snippets, ByteStash helps you keep track of your code in one secure place."
+category = "Storage"
+website = "https://github.com/jordan-dalby/ByteStash"
+tags = ["file-storage", "self-hosted"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.bytestash]
+    JWT_SECRET = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

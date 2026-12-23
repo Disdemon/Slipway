@@ -198,7 +198,7 @@ func (cp *ControlPlane) applyStackWith(ctx context.Context, st state.Stack, cont
 	slices.SortStableFunc(mine, func(a, b compose.Plan) int { return cmp.Compare(planRank(a), planRank(b)) })
 	var failed []string
 	retry := mine
-	for pass := 0; pass < 2 && len(retry) > 0; pass++ {
+	for {
 		var again []compose.Plan
 		failed = failed[:0]
 		for _, p := range retry {
@@ -206,6 +206,9 @@ func (cp *ControlPlane) applyStackWith(ctx context.Context, st state.Stack, cont
 				again = append(again, p)
 				failed = append(failed, fmt.Sprintf("%s: not deployed: %v", p.From, err))
 			}
+		}
+		if len(again) == 0 || len(again) == len(retry) {
+			break // done, or trying again would change nothing
 		}
 		retry = again
 	}

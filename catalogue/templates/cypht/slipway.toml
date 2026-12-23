@@ -1,0 +1,40 @@
+# Cypht: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.cypht]
+    image = "cypht/cypht:2.13.0"
+    domains = ["{{domain}}"]
+    volumes = ["cypht-attachments:/var/lib/hm3/attachments"]
+    secrets = ["AUTH_PASSWORD", "DB_PASS", "REDIS_PASS"]
+    [services.cypht.env]
+      ADMIN_USERS = "admin"
+      AUTH_TYPE = "DB"
+      AUTH_USERNAME = "admin"
+      DB_CONNECTION_TYPE = "host"
+      DB_DRIVER = "mysql"
+      DB_HOST = "cypht-db"
+      DB_NAME = "cypht"
+      DB_PORT = "3306"
+      DB_USER = "cypht"
+      ENABLE_MEMCACHED = "false"
+      ENABLE_REDIS = "true"
+      ENCRYPT_LOCAL_STORAGE = "true"
+      REDIS_PORT = "6379"
+      REDIS_SERVER = "cypht-redis"
+      REDIS_SOCKET = ""
+      SESSION_TYPE = "REDIS"
+      USER_CONFIG_TYPE = "DB"
+  [services.cypht-db]
+    image = "mariadb:10.11"
+    volumes = ["cypht-db-db:/var/lib/mysql"]
+    [services.cypht-db.env]
+      MARIADB_DATABASE = "cypht"
+      MARIADB_PASSWORD = "${{cypht.DB_PASS}}"
+      MARIADB_RANDOM_ROOT_PASSWORD = "yes"
+      MARIADB_USER = "cypht"
+  [services.cypht-redis]
+    image = "redis:7-alpine"
+    command = ["sh", "-c", "exec redis-server --requirepass \"$REDIS_PASSWORD\" --appendonly yes --maxmemory 256mb --maxmemory-policy volatile-lru"]
+    volumes = ["cypht-redis-redis:/data"]
+    [services.cypht-redis.env]
+      REDIS_PASSWORD = "${{cypht.REDIS_PASS}}"

@@ -1,0 +1,15 @@
+# i18n Blog (Kuno): Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.i18n-blog]
+    image = "ictrun/kuno:latest@sha256:27437c661699e85c7f0e7ce05703df614f66438c30e7533074aeb3e37174824e"
+    domains = ["{{domain}}"]
+    volumes = ["i18n-blog-data:/app/data"]
+    secrets = ["JWT_SECRET"]
+    [services.i18n-blog.env]
+      DB_PATH = "/app/data/blog.db"
+      GIN_MODE = "release"
+      NEXT_PUBLIC_API_URL = "https://{{domain}}/api"
+      NODE_ENV = "production"
+      RECOVERY_MODE = "false"
+      UPLOAD_DIR = "/app/data/uploads"

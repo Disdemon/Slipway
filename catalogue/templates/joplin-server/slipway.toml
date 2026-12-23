@@ -1,0 +1,23 @@
+# Joplin Server: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.joplin-server]
+    image = "joplin/server:3.7.1"
+    domains = ["{{domain}}:22300"]
+    [services.joplin-server.env]
+      APP_BASE_URL = "https://{{domain}}"
+      APP_PORT = "22300"
+      DB_CLIENT = "pg"
+      POSTGRES_DATABASE = "joplin"
+      POSTGRES_HOST = "${{joplin-server-joplin-db.SLIPWAY_PRIVATE_HOST}}"
+      POSTGRES_PASSWORD = "${{joplin-server-joplin-db.POSTGRES_PASSWORD}}"
+      POSTGRES_PORT = "5432"
+      POSTGRES_USER = "joplin"
+
+[databases]
+  [databases.joplin-server-joplin-db]
+    engine = "postgres"
+    version = "16-alpine"
+    [databases.joplin-server-joplin-db.env]
+      POSTGRES_DB = "joplin"
+      POSTGRES_USER = "joplin"

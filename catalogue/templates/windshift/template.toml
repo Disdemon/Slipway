@@ -1,0 +1,16 @@
+title = "Windshift"
+description = "Self-hosted work management platform with projects, tasks, sprints, and team collaboration."
+category = "Productivity"
+website = "https://windshift.sh/"
+tags = ["project-management", "collaboration", "productivity", "self-hosted"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.windshift]
+    SSO_SECRET = "hex:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

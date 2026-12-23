@@ -1,0 +1,16 @@
+title = "Superset (Unofficial)"
+description = "Data visualization and data exploration platform."
+category = "Analytics"
+website = "https://superset.apache.org"
+tags = ["analytics", "bi", "dashboard", "database", "sql"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.superset]
+    SECRET_KEY = "alnum:30"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

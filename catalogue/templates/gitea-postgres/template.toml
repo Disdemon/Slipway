@@ -1,0 +1,12 @@
+title = "Gitea (PostgreSQL)"
+description = "Gitea is a lightweight Git service for hosting code repositories."
+category = "Database"
+website = "https://gitea.io/"
+tags = ["git", "scm", "postgres", "developer-tools", "self-hosted"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

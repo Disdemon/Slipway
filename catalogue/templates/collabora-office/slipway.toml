@@ -1,0 +1,11 @@
+# Collabora Office: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.collabora-office]
+    image = "collabora/code:latest@sha256:4bd55e0ce1d019bd491c661136c69eac51d8e2d0b273ce3d3da33f54f2fc798d"
+    domains = ["{{domain}}:9980"]
+    secrets = ["password"]
+    [services.collabora-office.env]
+      domain = "{{domain}}"
+      extra_params = "--o:ssl.enable=false"
+      username = "user"

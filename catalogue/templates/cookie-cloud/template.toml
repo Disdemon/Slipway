@@ -1,0 +1,12 @@
+title = "CookieCloud"
+description = "CookieCloud lets you sync and manage browser cookies across devices securely using a self-hosted backend."
+category = "Storage"
+website = "https://github.com/easychen/cookiecloud"
+tags = ["cookies", "sync", "selfhosted", "privacy"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

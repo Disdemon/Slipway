@@ -1,0 +1,8 @@
+# VictoriaMetrics: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.victoriametrics]
+    image = "victoriametrics/victoria-metrics:v1.108.1"
+    command = ["--storageDataPath=/storage", "--retentionPeriod=90d", "--httpListenAddr=:8428"]
+    domains = ["{{domain}}:8428"]
+    volumes = ["victoriametrics-vm-data:/storage"]

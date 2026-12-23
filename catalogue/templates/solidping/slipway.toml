@@ -1,0 +1,7 @@
+# Solidping: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.solidping]
+    image = "ghcr.io/fclairamb/solidping:0.41.0"
+    domains = ["{{domain}}:4000"]
+    volumes = ["solidping-data:/data"]

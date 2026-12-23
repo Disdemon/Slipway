@@ -1,0 +1,12 @@
+title = "Wizarr"
+description = "Invitation and user onboarding manager for Plex, Jellyfin and Emby media servers."
+category = "Media"
+website = "https://github.com/wizarrrr/wizarr"
+tags = ["media", "invitations", "plex", "jellyfin"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

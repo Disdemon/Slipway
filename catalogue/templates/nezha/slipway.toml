@@ -1,0 +1,7 @@
+# Nezha: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.nezha]
+    image = "ghcr.io/nezhahq/nezha:v1.9.10"
+    domains = ["{{domain}}:8008"]
+    volumes = ["nezha-data:/dashboard/data"]

@@ -1,0 +1,9 @@
+# Jellyseerr: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.jellyseerr]
+    image = "fallenbagel/jellyseerr:2.7.3"
+    domains = ["{{domain}}:5055"]
+    volumes = ["jellyseerr-config:/app/config"]
+    [services.jellyseerr.env]
+      LOG_LEVEL = "info"

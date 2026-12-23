@@ -1,0 +1,16 @@
+title = "Openfault"
+description = "Self-hosted, Sentry-compatible error tracker. One container, SQLite inside, built for coding agents."
+category = "Monitoring"
+website = "https://openfault.dev"
+tags = ["monitoring"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.openfault]
+    OPENFAULT_SETUP_TOKEN = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

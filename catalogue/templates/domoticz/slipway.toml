@@ -1,0 +1,9 @@
+# Domoticz: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.domoticz]
+    image = "domoticz/domoticz:2025.2"
+    domains = ["{{domain}}:8080"]
+    volumes = ["domoticz-userdata:/opt/domoticz/userdata"]
+    [services.domoticz.env]
+      TZ = "Etc/UTC"

@@ -1,0 +1,17 @@
+title = "CertMate"
+description = "CertMate is an SSL certificate management system with a web UI and REST API. It automates issuing and renewing Let's Encrypt certificates via DNS-01 challenges across 20+ DNS providers, with unified backups and multi-account support."
+category = "Security"
+website = "https://www.certmate.org/"
+tags = ["ssl", "certificates", "security", "self-hosted"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.certmate]
+    API_BEARER_TOKEN = "alnum:32"
+    SECRET_KEY = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

@@ -1,0 +1,16 @@
+title = "Obscreen"
+description = "A self-hosted digital signage platform to manage playlists and display images, videos, and web pages on TVs, computers, tablets, or any browser."
+category = "Media"
+website = "https://obscreen.com/"
+tags = ["digital-signage", "media", "display"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.obscreen]
+    SECRET_KEY = "hex:16"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

@@ -193,7 +193,8 @@ func Translate(f *File, src Source) ([]Plan, []string) {
 					warn(s.Name, "volume %s is external: Slipway makes its own, empty", m.Source)
 				}
 				vol := ServiceName(m.Source)
-				p.Spec.Volumes = append(p.Spec.Volumes, workload.Volume{Name: vol, Path: m.Target, ReadOnly: m.ReadOnly})
+				// Compose takes /data/ for /data.
+				p.Spec.Volumes = append(p.Spec.Volumes, workload.Volume{Name: vol, Path: path.Clean(m.Target), ReadOnly: m.ReadOnly})
 				users[vol] = append(users[vol], name)
 			}
 		}

@@ -1,0 +1,16 @@
+title = "Paperclip"
+description = "Paperclip is an open-source control plane for managing teams of AI agents, goals, budgets, tickets, and recurring work."
+category = "AI"
+website = "https://paperclip.ing/"
+tags = ["ai", "agents", "automation", "self-hosted"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.paperclip]
+    BETTER_AUTH_SECRET = "alnum:64"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

@@ -1,0 +1,12 @@
+title = "Pastefy"
+description = "Pastefy is an open-source pastebin with support for syntax highlighting and OAuth2 authentication."
+category = "Productivity"
+website = "https://pastefy.app"
+tags = ["pastebin", "text-sharing", "collaboration", "oauth2"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

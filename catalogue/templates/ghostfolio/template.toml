@@ -1,0 +1,17 @@
+title = "Ghostfolio"
+description = "Ghostfolio is an open-source wealth management software that helps you track your assets — stocks, ETFs, cryptocurrencies and bank accounts — with performance, allocation and dividend analytics."
+category = "Finance"
+website = "https://ghostfol.io"
+tags = ["finance", "portfolio", "investing"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.ghostfolio]
+    ACCESS_TOKEN_SALT = "base64:32"
+    JWT_SECRET_KEY = "base64:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

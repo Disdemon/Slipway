@@ -1,0 +1,7 @@
+# OliveTin: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.olivetin]
+    image = "jamesread/olivetin:3000.24.0"
+    domains = ["{{domain}}:1337"]
+    volumes = ["olivetin-config:/config"]

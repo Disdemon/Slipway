@@ -1,0 +1,18 @@
+title = "Wrenlore"
+description = "A self-hosted team wiki for people and AI agents with real-time editing, SAML and a built-in MCP server. For public use, enable HTTPS and match APP_URL to your domain before signing in."
+category = "AI"
+website = "https://wrenlore.com/"
+tags = ["wiki", "knowledge-base", "documentation", "collaboration", "ai", "mcp"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.wrenlore]
+    APP_SECRET = "hex:32"
+  [generate.wrenlore-db]
+    POSTGRES_PASSWORD = "hex:24"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

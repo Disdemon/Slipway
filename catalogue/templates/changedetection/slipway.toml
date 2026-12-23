@@ -1,0 +1,7 @@
+# Change Detection: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.changedetection]
+    image = "ghcr.io/dgtlmoon/changedetection.io:0.49"
+    domains = ["{{domain}}:5000"]
+    volumes = ["changedetection-datastore:/datastore"]

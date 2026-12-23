@@ -1,0 +1,17 @@
+title = "DbGate"
+description = "DbGate is a modern web-based database manager for MySQL, PostgreSQL, SQL Server, MongoDB, Redis, SQLite and more — browse data, run queries, import and export, all from one interface."
+category = "Database"
+website = "https://www.dbgate.io"
+tags = ["database", "sql", "management"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["dbgate.PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.dbgate]
+    PASSWORD = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

@@ -1,0 +1,25 @@
+title = "HortusFox"
+description = "HortusFox is an open source task and photo management app, designed for photographers and creatives to manage projects, tasks, and images effectively."
+category = "Productivity"
+website = "https://www.hortusfox.com"
+tags = ["productivity", "photo", "task-management", "php", "mariadb"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["hortusfox.APP_ADMIN_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[[inputs]]
+  key = "admin_email"
+  label = "ADMIN_EMAIL"
+  hint = "Required by the app."
+  kind = "email"
+  default = ""
+  optional = false
+
+[generate]
+  [generate.hortusfox]
+    APP_ADMIN_PASSWORD = "alnum:16"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

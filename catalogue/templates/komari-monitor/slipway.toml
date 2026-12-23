@@ -1,0 +1,10 @@
+# Komari Monitor: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.komari-monitor]
+    image = "ghcr.io/komari-monitor/komari:latest@sha256:467b9483ea00f379980dd45312e13652671a2b7d378830b90e45ebe89dd6a403"
+    domains = ["{{domain}}:25774"]
+    volumes = ["komari-monitor-data:/app/data"]
+    secrets = ["ADMIN_PASSWORD"]
+    [services.komari-monitor.env]
+      ADMIN_USERNAME = "admin"

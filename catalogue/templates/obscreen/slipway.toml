@@ -1,0 +1,15 @@
+# Obscreen: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.obscreen]
+    image = "obscreen/obscreen:v2026.12.13"
+    domains = ["{{domain}}:5000"]
+    volumes = ["obscreen-data:/app/data", "obscreen-license:/app/license"]
+    secrets = ["SECRET_KEY"]
+    [services.obscreen.env]
+      BEHIND_REVERSE_PROXY = "true"
+      FROZEN_VAR_EXTERNAL_URL = "https://{{domain}}"
+      MALLOC_MMAP_THRESHOLD_ = "1048576"
+      MALLOC_TRIM_THRESHOLD_ = "1048576"
+      NO_ZEROCONF = "true"
+      PORT = "5000"

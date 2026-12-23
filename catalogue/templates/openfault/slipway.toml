@@ -1,0 +1,11 @@
+# Openfault: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.openfault]
+    image = "ghcr.io/openfault/openfault:0.1.0"
+    domains = ["{{domain}}:8080"]
+    volumes = ["openfault-data:/data"]
+    secrets = ["OPENFAULT_SETUP_TOKEN"]
+    [services.openfault.env]
+      OPENFAULT_BASE_URL = "https://{{domain}}"
+      OPENFAULT_TRUST_PROXY = "1"

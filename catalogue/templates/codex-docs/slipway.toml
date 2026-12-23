@@ -1,0 +1,21 @@
+# Codex Docs: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.codex-docs]
+    image = "ghcr.io/codex-team/codex.docs:v2.2"
+    domains = ["{{domain}}:3000"]
+    volumes = ["codex-docs-uploads:/usr/src/app/uploads", "codex-docs-db:/usr/src/app/db"]
+    secrets = ["APP_CONFIG_auth_password", "APP_CONFIG_auth_secret"]
+    [services.codex-docs.files]
+      "/usr/src/app/docs-config.yaml" = "FILE_USR_SRC_APP_DOCS_CONFIG_YAML"
+    [services.codex-docs.env]
+      APP_CONFIG_database_driver = "mongodb"
+      APP_CONFIG_database_mongodb_uri = "mongodb://mongo:${{codex-docs-mongo.MONGO_INITDB_ROOT_PASSWORD}}@${{codex-docs-mongo.SLIPWAY_PRIVATE_HOST}}:27017"
+      FILE_USR_SRC_APP_DOCS_CONFIG_YAML = "# Custom Config, view Here https://github.com/codex-team/codex.docs/blob/main/docs-config.yaml\n# Can Also Be configured with ENV, see here https://docs.codex.so/configuration#override-properties-with-environment-variables\n"
+
+[databases]
+  [databases.codex-docs-mongo]
+    engine = "mongodb"
+    version = "4"
+    [databases.codex-docs-mongo.env]
+      MONGO_INITDB_ROOT_USERNAME = "mongo"

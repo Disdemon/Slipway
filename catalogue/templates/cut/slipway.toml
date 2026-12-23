@@ -1,0 +1,13 @@
+# Cut: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.cut]
+    image = "ghcr.io/mendylanda/cut:latest@sha256:1c1a55388dae38876466d69b00019d0b91ccf5ec193e053fbb15802df7a7807b"
+    domains = ["{{domain}}:3000"]
+    secrets = ["ADMIN_PASSWORD"]
+    [services.cut.env]
+      REDIS_URL = "redis://${{cut-redis.SLIPWAY_PRIVATE_HOST}}:6379"
+  [services.cut-redis]
+    image = "redis:7-alpine"
+    command = ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    volumes = ["cut-redis-data:/data"]

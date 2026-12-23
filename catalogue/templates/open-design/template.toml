@@ -1,0 +1,16 @@
+title = "Open Design"
+description = "Open Design is a local-first, open-source design tool with native desktop apps, a large library of design systems, and an extensible plugin ecosystem that runs across many coding agents."
+category = "Productivity"
+website = "https://open-design.ai"
+tags = ["design", "self-hosted"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.open-design]
+    OD_API_TOKEN = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

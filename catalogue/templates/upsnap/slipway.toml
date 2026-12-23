@@ -1,0 +1,14 @@
+# UpSnap: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.upsnap]
+    image = "ghcr.io/seriousm4x/upsnap:5"
+    domains = ["{{domain}}:8090"]
+    volumes = ["upsnap-data:/app/pb_data"]
+    [services.upsnap.env]
+      TZ = "Europe/Berlin"
+      UPSNAP_INTERVAL = "*/10 * * * * *"
+      UPSNAP_PING_PRIVILEGED = "true"
+      UPSNAP_SCAN_RANGE = "192.168.1.0/24"
+      UPSNAP_SCAN_TIMEOUT = "500ms"
+      UPSNAP_WEBSITE_TITLE = "Upsnap Network Monitor"

@@ -1,0 +1,20 @@
+title = "IPFS (Kubo)"
+description = "IPFS (Kubo) is a decentralized peer-to-peer file sharing and storage network node. Host your own IPFS gateway and API."
+category = "Storage"
+website = "https://ipfs.tech/"
+tags = ["storage", "decentralized", "p2p", "self-hosted"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[[inputs]]
+  key = "ipfs_domain"
+  label = "Domain for ipfs"
+  hint = "Another domain pointed at your servers."
+  kind = "domain"
+  default = ""
+  optional = false
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

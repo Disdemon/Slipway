@@ -1,0 +1,23 @@
+# AzuraCast: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.azuracast]
+    image = "ghcr.io/azuracast/azuracast:latest@sha256:dd1bf3f42c2a15cd2a36a0c9d7dd62e76a93ba4ddd41c680e6436eae3a379195"
+    domains = ["{{domain}}"]
+    volumes = ["azuracast-station-data:/var/azuracast/stations", "azuracast-data:/var/azuracast/www_tmp", "azuracast-uploads:/var/azuracast/uploads", "azuracast-backups:/var/azuracast/backups"]
+    [services.azuracast.env]
+      AZURACAST_DC_REVISION = "1"
+      LANG = "en_US.UTF-8"
+      MYSQL_DATABASE = "azuracast"
+      MYSQL_HOST = "${{azuracast-mariadb.SLIPWAY_PRIVATE_HOST}}"
+      MYSQL_PASSWORD = "${{azuracast-mariadb.MARIADB_PASSWORD}}"
+      MYSQL_PORT = "3306"
+      MYSQL_USER = "azuracast"
+
+[databases]
+  [databases.azuracast-mariadb]
+    engine = "mariadb"
+    version = "11.4"
+    [databases.azuracast-mariadb.env]
+      MARIADB_DATABASE = "azuracast"
+      MARIADB_USER = "azuracast"

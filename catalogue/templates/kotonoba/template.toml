@@ -1,0 +1,16 @@
+title = "Kotonoba"
+description = "A high-performance, self-hosted, multi-tenant blog CMS built with Next.js 16, SQLite, Tailwind CSS v4, and Docker."
+category = "CMS"
+website = "https://github.com/trixtylab/kotonoba"
+tags = ["blog", "i18n", "nextjs", "web"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.kotonoba]
+    JWT_SECRET = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

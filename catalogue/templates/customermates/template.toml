@@ -1,0 +1,17 @@
+title = "Customermates"
+description = "Customermates is a CRM for contacts, organizations, deals, services and tasks, with a REST API, webhooks and an MCP endpoint for external AI clients. Self-hosted, it runs on PostgreSQL 16 and uses the Starter feature set."
+category = "Finance"
+website = "https://customermates.com"
+tags = ["crm", "sales", "business"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.customermates]
+    BETTER_AUTH_SECRET = "hex:16"
+    CRON_SECRET = "hex:16"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

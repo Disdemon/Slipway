@@ -1,0 +1,7 @@
+# Pinchflat: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.pinchflat]
+    image = "ghcr.io/kieraneglin/pinchflat:latest@sha256:01b4f98aabaf3f5fe394213f7a32578c9e84e42080f52e2f8334021a4473b202"
+    domains = ["{{domain}}:8945"]
+    volumes = ["pinchflat-config:/config", "pinchflat-downloads:/downloads"]

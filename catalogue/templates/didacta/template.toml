@@ -1,0 +1,18 @@
+title = "Didacta"
+description = "Didacta is a fair-code, self-hosted learning platform (LMS) with multi-tenant isolation, a public course catalog, enrollment flows, gamification and a module marketplace."
+category = "Productivity"
+website = "https://didacta.io"
+tags = ["education", "lms", "elearning", "courses"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.didacta-postgres]
+    AUTH_SECRET = "alnum:64"
+    DIDACTA_SETUP_TOKEN = "alnum:32"
+    GEN_POSTGRES_PASSWORD = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

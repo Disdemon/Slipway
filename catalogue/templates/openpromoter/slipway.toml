@@ -1,0 +1,20 @@
+# Openpromoter: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.openpromoter]
+    image = "ghcr.io/openpromoter/openpromoter:0.1.3"
+    domains = ["{{domain}}:3000"]
+    secrets = ["BETTER_AUTH_SECRET", "ENCRYPTION_KEY"]
+    [services.openpromoter.env]
+      APP_URL = "https://{{domain}}"
+      DATABASE_URL = "postgres://openpromoter:${{openpromoter-postgres.POSTGRES_PASSWORD}}@${{openpromoter-postgres.SLIPWAY_PRIVATE_HOST}}:5432/openpromoter"
+      EMAIL_FROM = "OpenPromoter <hello@{{domain}}>"
+      SEED_DEMO = "false"
+
+[databases]
+  [databases.openpromoter-postgres]
+    engine = "postgres"
+    version = "16-alpine"
+    [databases.openpromoter-postgres.env]
+      POSTGRES_DB = "openpromoter"
+      POSTGRES_USER = "openpromoter"

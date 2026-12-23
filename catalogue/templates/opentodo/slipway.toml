@@ -1,0 +1,12 @@
+# Opentodo: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.opentodo]
+    image = "ghcr.io/opentodoapp/opentodo:1.20.0"
+    domains = ["{{domain}}:8080"]
+    volumes = ["opentodo-data:/data"]
+    secrets = ["OPENTODO_SETUP_TOKEN"]
+    [services.opentodo.env]
+      OPENTODO_ALLOW_SIGNUP = "false"
+      OPENTODO_BASE_URL = ""
+      OPENTODO_TRUSTED_PROXIES = ""

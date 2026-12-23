@@ -1,0 +1,58 @@
+# Seafile: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.seafile]
+    image = "seafileltd/seafile-mc:14.0.9"
+    domains = ["{{domain}}"]
+    volumes = ["seafile-data:/shared"]
+    secrets = ["INIT_SEAFILE_ADMIN_PASSWORD", "JWT_PRIVATE_KEY", "SEAFILE_MYSQL_DB_PASSWORD"]
+    [services.seafile.env]
+      CACHE_PROVIDER = "redis"
+      ENABLE_GO_FILESERVER = "true"
+      ENABLE_SEADOC = "true"
+      ENABLE_SEAFDAV = "false"
+      INIT_SEAFILE_ADMIN_EMAIL = "admin@example.com"
+      INIT_SEAFILE_MYSQL_ROOT_PASSWORD = "${{seafile-db.MARIADB_ROOT_PASSWORD}}"
+      MD_FILE_COUNT_LIMIT = "100000"
+      NON_ROOT = "false"
+      REDIS_HOST = "${{seafile-redis.SLIPWAY_PRIVATE_HOST}}"
+      REDIS_PASSWORD = "${{seafile-redis.REDIS_PASSWORD}}"
+      REDIS_PORT = "6379"
+      SEADOC_SERVER_URL = "https://{{domain}}/sdoc-server"
+      SEAFDAV_WORKERS = "5"
+      SEAFILE_LOG_TO_STDOUT = "false"
+      SEAFILE_MYSQL_DB_CCNET_DB_NAME = "ccnet_db"
+      SEAFILE_MYSQL_DB_HOST = "seafile-db"
+      SEAFILE_MYSQL_DB_PORT = "3306"
+      SEAFILE_MYSQL_DB_SEAFILE_DB_NAME = "seafile_db"
+      SEAFILE_MYSQL_DB_SEAHUB_DB_NAME = "seahub_db"
+      SEAFILE_MYSQL_DB_USER = "seafile"
+      SEAFILE_SERVER_HOSTNAME = "{{domain}}"
+      SEAFILE_SERVER_PROTOCOL = "https"
+      SITE_ROOT = "/"
+      TIME_ZONE = "Etc/UTC"
+  [services.seafile-redis]
+    image = "redis:8.8"
+    command = ["/bin/sh", "-c", "exec redis-server --requirepass \"$REDIS_PASSWORD\" --save \"\" --appendonly no"]
+    secrets = ["REDIS_PASSWORD"]
+  [services.seafile-seadoc]
+    image = "seafileltd/sdoc-server:2.0.11"
+    volumes = ["seafile-seadoc-data:/shared"]
+    [services.seafile-seadoc.env]
+      DB_HOST = "seafile-db"
+      DB_NAME = "seahub_db"
+      DB_PASSWORD = "${{seafile.SEAFILE_MYSQL_DB_PASSWORD}}"
+      DB_PORT = "3306"
+      DB_USER = "seafile"
+      JWT_PRIVATE_KEY = "${{seafile.JWT_PRIVATE_KEY}}"
+      NON_ROOT = "false"
+      SEAHUB_SERVICE_URL = "http://seafile"
+      TIME_ZONE = "Etc/UTC"
+
+[databases]
+  [databases.seafile-db]
+    engine = "mariadb"
+    version = "10.11"
+    [databases.seafile-db.env]
+      MARIADB_AUTO_UPGRADE = "1"
+      MARIADB_LOG_CONSOLE = "true"

@@ -1,0 +1,12 @@
+# Screego: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.screego]
+    image = "screego/server:1.12.6"
+    domains = ["{{domain}}:5050"]
+    secrets = ["SCREEGO_SECRET"]
+    [services.screego.env]
+      SCREEGO_AUTH_MODE = "none"
+      SCREEGO_EXTERNAL_IP = "dns:{{domain}}"
+      SCREEGO_SERVER_ADDRESS = "0.0.0.0:5050"
+      SCREEGO_TRUST_PROXY_HEADERS = "true"

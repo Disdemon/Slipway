@@ -1,0 +1,10 @@
+# Prozesswerk: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.prozesswerk]
+    image = "ghcr.io/guidoesser/prozesswerk:1.0.0"
+    domains = ["{{domain}}:8000"]
+    secrets = ["LLM_API_KEY"]
+    [services.prozesswerk.env]
+      LLM_BASE_URL = "https://api.openai.com/v1"
+      LLM_MODEL = "gpt-4o"

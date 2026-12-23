@@ -1,0 +1,12 @@
+title = "SRS"
+description = "Simple high-efficiency live streaming server for RTMP, WebRTC, HLS, HTTP-FLV and SRT, with a built-in web console and players."
+category = "Media"
+website = "https://ossrs.io"
+tags = ["streaming", "media"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

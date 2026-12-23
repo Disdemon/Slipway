@@ -1,0 +1,11 @@
+# Silo: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.silo]
+    image = "pgsty/silo:RELEASE.2026-08-06T00-00-00Z"
+    command = ["server", "/data", "--console-address", ":9001"]
+    domains = ["{{domain}}:9000", "{{silo_domain}}:9001"]
+    volumes = ["silo-silo:/data"]
+    secrets = ["MINIO_ROOT_PASSWORD"]
+    [services.silo.env]
+      MINIO_ROOT_USER = "silo_usr"

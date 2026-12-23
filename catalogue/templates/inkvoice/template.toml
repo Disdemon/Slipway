@@ -1,0 +1,17 @@
+title = "Inkvoice"
+description = "Open-source invoicing for freelancers and small teams: invoices, online payments (Stripe & PayPal), expenses, multi-currency and reports."
+category = "Finance"
+website = "https://inkvoice.app"
+tags = ["invoicing", "billing", "finance", "self-hosted"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.inkvoice]
+    ADMIN_PASS = "alnum:16"
+    JWT_SECRET = "alnum:48"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

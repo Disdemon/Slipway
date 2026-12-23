@@ -1,0 +1,12 @@
+title = "Wallos"
+description = "Wallos is a self-hosted subscription tracking application that helps you manage and monitor your subscriptions, providing insights into your spending habits."
+category = "Finance"
+website = "https://wallosapp.com"
+tags = ["finance", "subscription", "budgeting", "expense-tracking", "spending"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

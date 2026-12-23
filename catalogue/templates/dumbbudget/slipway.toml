@@ -1,0 +1,7 @@
+# DumbBudget: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.dumbbudget]
+    image = "dumbwareio/dumbbudget:latest@sha256:e845d989765caceb07b48986764e6b06871d6788a749e7857bfbbea0ae4db5fc"
+    domains = ["{{domain}}:3000"]
+    volumes = ["dumbbudget-data:/app/data"]

@@ -1,0 +1,16 @@
+title = "Folio Wiki"
+description = "Folio (foliowiki) is a git-native collaborative wiki with a built-in AI assistant and an MCP server for AI agents: pages are plain files in a Git repository, edited together in real time, with access rights and history."
+category = "AI"
+website = "https://foliowiki.online"
+tags = ["ai", "wiki", "knowledge-base", "self-hosted"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.foliowiki]
+    FOLIO_SECRET = "hex:16"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

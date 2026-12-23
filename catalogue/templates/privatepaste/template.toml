@@ -1,0 +1,18 @@
+title = "Privatepaste"
+description = "Self-hosted clipboard sync: copy on one device, paste on your others, with an encrypted, searchable history and apps for Windows, macOS, Linux and Android."
+category = "Storage"
+website = "https://github.com/DynamicsNinja/privatepaste"
+tags = ["productivity", "clipboard", "sync"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["privatepaste.PP_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.privatepaste]
+    PP_DB_KEY = "base64:32"
+    PP_PASSWORD = "alnum:24"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

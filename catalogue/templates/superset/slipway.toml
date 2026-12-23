@@ -1,0 +1,29 @@
+# Superset (Unofficial): Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.superset]
+    image = "amancevice/superset:6.0.0"
+    domains = ["{{domain}}:8088"]
+    secrets = ["SECRET_KEY"]
+    [services.superset.files]
+      "/etc/superset/superset_config.py" = "FILE_ETC_SUPERSET_SUPERSET_CONFIG_PY"
+    [services.superset.env]
+      FILE_ETC_SUPERSET_SUPERSET_CONFIG_PY = "\"\"\"\nFor more configuration options, see:\n- https://superset.apache.org/docs/configuration/configuring-superset\n\"\"\"\n\nimport os\n\nSECRET_KEY = os.getenv(\"SECRET_KEY\")\nMAPBOX_API_KEY = os.getenv(\"MAPBOX_API_KEY\", \"\")\n\nCACHE_CONFIG = {\n  \"CACHE_TYPE\": \"RedisCache\",\n  \"CACHE_DEFAULT_TIMEOUT\": 300,\n  \"CACHE_KEY_PREFIX\": \"superset_\",\n  \"CACHE_REDIS_HOST\": \"redis\",\n  \"CACHE_REDIS_PORT\": 6379,\n  \"CACHE_REDIS_DB\": 1,\n  \"CACHE_REDIS_URL\": f\"redis://:{os.getenv('REDIS_PASSWORD')}@{os.getenv('REDIS_HOST')}:6379/1\",\n}\n\nFILTER_STATE_CACHE_CONFIG = {**CACHE_CONFIG, \"CACHE_KEY_PREFIX\": \"superset_filter_\"}\nEXPLORE_FORM_DATA_CACHE_CONFIG = {**CACHE_CONFIG, \"CACHE_KEY_PREFIX\": \"superset_explore_form_\"}\n\nSQLALCHEMY_TRACK_MODIFICATIONS = True\nSQLALCHEMY_DATABASE_URI = f\"postgresql+psycopg2://{os.getenv('POSTGRES_USER')}:{os.getenv('POSTGRES_PASSWORD')}@{os.getenv('POSTGRES_HOST')}:5432/{os.getenv('POSTGRES_DB')}\"\n\n# Uncomment if you want to load example data (using \"superset load_examples\") at the\n# same location as your metadata postgresql instance. Otherwise, the default sqlite\n# will be used, which will not persist in volume when restarting superset by default.\n#SQLALCHEMY_EXAMPLES_URI = SQLALCHEMY_DATABASE_URI \n"
+      MAPBOX_API_KEY = ""
+      POSTGRES_DB = "superset"
+      POSTGRES_HOST = "${{superset-postgres.SLIPWAY_PRIVATE_HOST}}"
+      POSTGRES_PASSWORD = "${{superset-postgres.POSTGRES_PASSWORD}}"
+      POSTGRES_USER = "superset"
+      REDIS_HOST = "${{superset-redis.SLIPWAY_PRIVATE_HOST}}"
+      REDIS_PASSWORD = "${{superset-redis.REDIS_PASSWORD}}"
+
+[databases]
+  [databases.superset-postgres]
+    engine = "postgres"
+    version = "18"
+    [databases.superset-postgres.env]
+      POSTGRES_DB = "superset"
+      POSTGRES_USER = "superset"
+  [databases.superset-redis]
+    engine = "redis"
+    version = "8"

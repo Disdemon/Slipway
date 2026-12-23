@@ -1,0 +1,29 @@
+# Heym Core: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.heym]
+    image = "ghcr.io/heymrun/heym:0.0.188"
+    domains = ["{{domain}}:4017"]
+    volumes = ["heym-data:/app/data"]
+    [services.heym.env]
+      ALLOW_REGISTER = "false"
+      AUTO_REWRITE_LOCAL_DATABASE_HOST = "false"
+      BACKEND_WORKERS = "2"
+      FILE_STORAGE_DIR = "/app/data/files"
+      FRONTEND_URL = "https://{{domain}}"
+      HEYM_ADMIN_EMAILS = "{{admin_email}}"
+      HEYM_AUTO_GENERATE_KEYS = "true"
+      HEYM_PLUGINS_DIR = "/app/data/plugins"
+      HEYM_SANDBOX_BACKEND = "docker"
+      POSTGRES_DB = "heym"
+      POSTGRES_HOST = "${{heym-postgres.SLIPWAY_PRIVATE_HOST}}"
+      POSTGRES_PASSWORD = "${{heym-postgres.POSTGRES_PASSWORD}}"
+      POSTGRES_PORT = "5432"
+      POSTGRES_USER = "heym"
+  [services.heym-postgres]
+    image = "pgvector/pgvector:pg16"
+    volumes = ["heym-postgres-data:/var/lib/postgresql/data"]
+    secrets = ["POSTGRES_PASSWORD"]
+    [services.heym-postgres.env]
+      POSTGRES_DB = "heym"
+      POSTGRES_USER = "heym"

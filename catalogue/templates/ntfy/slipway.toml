@@ -1,11 +1,11 @@
-# Ntfy: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+# ntfy: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
 
 [services]
   [services.ntfy]
     image = "binwiederhier/ntfy:v2.38.0"
     command = ["serve"]
     domains = ["{{domain}}"]
-    volumes = ["ntfy-cache:/var/cache/ntfy", "ntfy-db:/var/lib/ntfy/"]
+    volumes = ["ntfy-cache:/var/cache/ntfy", "ntfy-db:/var/lib/ntfy"]
     [services.ntfy.env]
       NTFY_ATTACHMENT_EXPIRY_DURATION = "24h"
       NTFY_ATTACHMENT_FILE_SIZE_LIMIT = "10M"

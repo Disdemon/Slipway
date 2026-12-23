@@ -1,0 +1,19 @@
+# Errbit: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.errbit]
+    image = "errbit/errbit:0.11.7"
+    domains = ["{{domain}}"]
+    secrets = ["ERRBIT_ADMIN_PASSWORD", "SECRET_KEY_BASE"]
+    pre_deploy = "bundle exec rails errbit:bootstrap"
+    [services.errbit.env]
+      ERRBIT_ADMIN_EMAIL = "admin@example.com"
+      ERRBIT_ADMIN_USER = "errbit"
+      ERRBIT_DISABLE_FORCE_SSL = "false"
+      ERRBIT_HOST = "{{domain}}"
+      MONGO_URL = "mongodb://errbit-mongo:27017/errbit"
+      RAILS_ENV = "production"
+  [services.errbit-mongo]
+    image = "mongo:7"
+    command = ["mongod", "--quiet"]
+    volumes = ["errbit-mongo-data:/data/db"]

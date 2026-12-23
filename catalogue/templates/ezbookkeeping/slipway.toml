@@ -1,0 +1,25 @@
+# ezBookkeeping: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.ezbookkeeping]
+    image = "mayswind/ezbookkeeping@sha256:3ffc7b62ac20ccafa6c09c4cd69ba197e257c0dc0adaa0655a0532264c41f982"
+    domains = ["{{domain}}:8080"]
+    volumes = ["ezbookkeeping-storage:/ezbookkeeping/storage", "ezbookkeeping-logs:/ezbookkeeping/log"]
+    secrets = ["EBK_SECURITY_SECRET_KEY"]
+    [services.ezbookkeeping.env]
+      EBK_DATABASE_HOST = "${{ezbookkeeping-mysql.SLIPWAY_PRIVATE_HOST}}:3306"
+      EBK_DATABASE_NAME = "ezbookkeeping"
+      EBK_DATABASE_PASSWD = "${{ezbookkeeping-mysql.MYSQL_PASSWORD}}"
+      EBK_DATABASE_TYPE = "mysql"
+      EBK_DATABASE_USER = "ezbookkeeping"
+      EBK_LOG_MODE = "file"
+      EBK_SERVER_DOMAIN = "{{domain}}"
+      EBK_SERVER_ENABLE_GZIP = "true"
+
+[databases]
+  [databases.ezbookkeeping-mysql]
+    engine = "mysql"
+    version = "8.0"
+    [databases.ezbookkeeping-mysql.env]
+      MYSQL_DATABASE = "ezbookkeeping"
+      MYSQL_USER = "ezbookkeeping"

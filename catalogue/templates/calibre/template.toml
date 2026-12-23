@@ -1,0 +1,17 @@
+title = "Calibre"
+description = "Calibre is a comprehensive e-book management tool designed to organize, convert, and read your e-book collection. It supports most of the major e-book formats and is compatible with various e-book reader devices."
+category = "Finance"
+website = "https://calibre-ebook.com/"
+tags = ["documents", "e-commerce"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["calibre.PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.calibre]
+    PASSWORD = "alnum:16"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

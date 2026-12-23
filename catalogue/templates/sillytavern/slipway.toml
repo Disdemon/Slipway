@@ -1,0 +1,14 @@
+# SillyTavern: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.sillytavern]
+    image = "ghcr.io/sillytavern/sillytavern:1.19.1"
+    domains = ["{{domain}}:8000"]
+    volumes = ["sillytavern-config:/home/node/app/config", "sillytavern-data:/home/node/app/data", "sillytavern-plugins:/home/node/app/plugins", "sillytavern-extensions:/home/node/app/public/scripts/extensions/third-party"]
+    secrets = ["SILLYTAVERN_BASICAUTHUSER_PASSWORD"]
+    [services.sillytavern.env]
+      NODE_ENV = "production"
+      SILLYTAVERN_BASICAUTHMODE = "true"
+      SILLYTAVERN_BASICAUTHUSER_USERNAME = "admin"
+      SILLYTAVERN_RATELIMITING_PREFERREALIPHEADER = "true"
+      SILLYTAVERN_WHITELISTMODE = "false"

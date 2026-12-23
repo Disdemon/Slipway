@@ -1,0 +1,17 @@
+title = "Libredesk"
+description = "Open source, self-hosted customer support desk. Single binary app."
+category = "Storage"
+website = "https://libredesk.io"
+tags = ["storage", "object-storage"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["libredesk.LIBREDESK_SYSTEM_USER_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.libredesk]
+    LIBREDESK_SYSTEM_USER_PASSWORD = "base64:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

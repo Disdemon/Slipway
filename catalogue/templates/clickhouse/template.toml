@@ -1,0 +1,16 @@
+title = "ClickHouse"
+description = "ClickHouse is a fast, open-source columnar database built for real-time analytics."
+category = "Analytics"
+website = "https://clickhouse.com/"
+tags = ["self-hosted", "open-source", "database", "olap", "analytics"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.clickhouse]
+    CLICKHOUSE_PASSWORD = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

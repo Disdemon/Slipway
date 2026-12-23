@@ -1,0 +1,26 @@
+title = "Firefly III"
+description = "Firefly III is a personal finance manager for tracking budgets and expenses."
+category = "Finance"
+website = "https://www.firefly-iii.org/"
+tags = ["finance", "budgeting", "self-hosted"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[[inputs]]
+  key = "admin_email"
+  label = "ADMIN_EMAIL"
+  hint = "Required by the app."
+  kind = "email"
+  default = ""
+  optional = false
+
+[generate]
+  [generate.firefly-iii]
+    DB_PASSWORD = "alnum:32"
+    GEN_APP_KEY = "base64:32"
+    STATIC_CRON_TOKEN = "hex:16"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

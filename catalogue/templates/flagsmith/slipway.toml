@@ -1,0 +1,31 @@
+# Flagsmith: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.flagsmith]
+    image = "docker.flagsmith.com/flagsmith/flagsmith:2.177.1"
+    domains = ["{{domain}}:8000"]
+    secrets = ["DJANGO_SECRET_KEY"]
+    [services.flagsmith.env]
+      DATABASE_URL = "postgresql://postgres:${{flagsmith-postgres.POSTGRES_PASSWORD}}@${{flagsmith-postgres.SLIPWAY_PRIVATE_HOST}}:5432/flagsmith"
+      DJANGO_ALLOWED_HOSTS = "*"
+      ENVIRONMENT = "production"
+      FLAGSMITH_DOMAIN = "{{domain}}"
+      PROMETHEUS_ENABLED = "true"
+      TASK_RUN_METHOD = "TASK_PROCESSOR"
+      USE_POSTGRES_FOR_ANALYTICS = "true"
+  [services.flagsmith-task-processor]
+    image = "docker.flagsmith.com/flagsmith/flagsmith:2.177.1"
+    command = ["run-task-processor"]
+    [services.flagsmith-task-processor.env]
+      DATABASE_URL = "postgresql://postgres:${{flagsmith-postgres.POSTGRES_PASSWORD}}@${{flagsmith-postgres.SLIPWAY_PRIVATE_HOST}}:5432/flagsmith"
+      DJANGO_ALLOWED_HOSTS = "*"
+      PROMETHEUS_ENABLED = "true"
+      USE_POSTGRES_FOR_ANALYTICS = "true"
+
+[databases]
+  [databases.flagsmith-postgres]
+    engine = "postgres"
+    version = "15.5-alpine"
+    [databases.flagsmith-postgres.env]
+      POSTGRES_DB = "flagsmith"
+      POSTGRES_USER = "postgres"

@@ -1,4 +1,4 @@
-# Unleash With Postgresql: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+# Unleash with PostgreSQL: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
 
 [services]
   [services.unleash-with-postgresql]

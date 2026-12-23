@@ -1,0 +1,12 @@
+title = "Storyden"
+description = "With a fresh new take on traditional bulletin board forum software, Storyden is a modern, secure and extensible platform for building communities."
+category = "CMS"
+website = "https://www.storyden.org/"
+tags = ["forum", "discussion", "community", "open-source"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

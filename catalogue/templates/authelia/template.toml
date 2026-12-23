@@ -1,0 +1,26 @@
+title = "Authelia"
+description = "Authelia is an open-source authentication portal for single sign-on (SSO) and two-factor authentication."
+category = "Security"
+website = "https://www.authelia.com/"
+tags = ["authentication", "authorization", "2fa", "sso", "security", "reverse-proxy", "ldap"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[[inputs]]
+  key = "admin_email"
+  label = "ADMIN_EMAIL"
+  hint = "Required by the app."
+  kind = "email"
+  default = ""
+  optional = false
+
+[generate]
+  [generate.authelia]
+    AUTHELIA_JWT_SECRET = "alnum:64"
+    AUTHELIA_SESSION_SECRET = "alnum:64"
+    AUTHELIA_STORAGE_ENCRYPTION_KEY = "alnum:64"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

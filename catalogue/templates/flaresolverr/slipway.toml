@@ -1,0 +1,6 @@
+# FlareSolverr: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.flaresolverr]
+    image = "ghcr.io/flaresolverr/flaresolverr:latest@sha256:c80ae007ce2ccdcd217a12426e4f039ef763ff90738c808d38810c3e59323767"
+    domains = ["{{domain}}:8191"]

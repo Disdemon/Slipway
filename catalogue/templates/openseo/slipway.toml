@@ -1,0 +1,16 @@
+# Openseo: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.openseo]
+    image = "ghcr.io/every-app/open-seo:v0.1.6"
+    domains = ["{{domain}}:3001"]
+    volumes = ["openseo-data:/app/.wrangler"]
+    [services.openseo.env]
+      ALLOWED_HOST = "{{domain}}"
+      AUTH_MODE = "local_noauth"
+      CLOUDFLARE_INCLUDE_PROCESS_ENV = "true"
+      DATAFORSEO_API_KEY = ""
+      OPENROUTER_API_KEY = ""
+      OPENROUTER_MODEL = "openai/gpt-4o-mini"
+      OPENSEO_TELEMETRY_DISABLED = ""
+      PORT = "3001"

@@ -1,0 +1,11 @@
+# Enterplace: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.enterplace]
+    image = "ghcr.io/eliransu/enterplace:0.2.0"
+    domains = ["{{domain}}:8080"]
+    volumes = ["enterplace-data:/var/lib/enterplace"]
+    [services.enterplace.env]
+      ANTHROPIC_API_KEY = ""
+      GEMINI_API_KEY = ""
+      OPENAI_API_KEY = ""

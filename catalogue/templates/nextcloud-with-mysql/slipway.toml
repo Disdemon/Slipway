@@ -1,4 +1,4 @@
-# Nextcloud With Mysql: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+# Nextcloud with MySQL: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
 
 [services]
   [services.nextcloud-with-mysql]

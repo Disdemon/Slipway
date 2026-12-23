@@ -1,0 +1,12 @@
+title = "VictoriaMetrics"
+description = "VictoriaMetrics is a fast, cost-effective, and scalable monitoring solution and time series database. It is a drop-in replacement for Prometheus."
+category = "Monitoring"
+website = "https://victoriametrics.com/"
+tags = ["monitoring", "metrics", "time-series", "prometheus"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

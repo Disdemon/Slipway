@@ -1,4 +1,4 @@
-# Bluesky Pds: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+# Bluesky PDS: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
 
 [services]
   [services.bluesky-pds]

@@ -1,4 +1,4 @@
-# Glitchtip: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+# GlitchTip: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
 
 [services]
   [services.glitchtip]
@@ -7,17 +7,35 @@
     volumes = ["glitchtip-uploads:/code/uploads"]
     secrets = ["SECRET_KEY"]
     [services.glitchtip.env]
-      DATABASE_URL = "postgres://postgresql:${{glitchtip-postgres.POSTGRES_PASSWORD}}@${{glitchtip-postgres.SLIPWAY_PRIVATE_HOST}}:5432/glitchtip"
-      DEFAULT_FROM_EMAIL = "test@example.com"
+      DATABASE_URL = "postgres://postgres:postgres@${{glitchtip-postgres.SLIPWAY_PRIVATE_HOST}}:5432/postgres"
+      DEFAULT_FROM_EMAIL = "{{admin_email}}"
       EMAIL_URL = "consolemail://"
+      ENABLE_ADMIN = "False"
+      ENABLE_OPENAPI = "False"
       GLITCHTIP_DOMAIN = "https://{{domain}}"
-  [services.glitchtip-redis]
-    image = "redis:8.10.3"
-
-[databases]
-  [databases.glitchtip-postgres]
-    engine = "postgres"
-    version = "16-alpine"
-    [databases.glitchtip-postgres.env]
-      POSTGRES_DB = "glitchtip"
-      POSTGRES_USER = "postgresql"
+      GLITCHTIP_ENABLE_DUCKDB = "False"
+      GLITCHTIP_ENABLE_MCP = "False"
+      PORT = "8000"
+      VALKEY_URL = "redis://${{glitchtip-valkey.SLIPWAY_PRIVATE_HOST}}:6379"
+  [services.glitchtip-migrate]
+    image = "glitchtip/glitchtip:7.0"
+    command = ["./bin/run-migrate.sh"]
+    [services.glitchtip-migrate.env]
+      DATABASE_URL = "postgres://postgres:postgres@${{glitchtip-postgres.SLIPWAY_PRIVATE_HOST}}:5432/postgres"
+      DEFAULT_FROM_EMAIL = "{{admin_email}}"
+      EMAIL_URL = "consolemail://"
+      ENABLE_ADMIN = "False"
+      ENABLE_OPENAPI = "False"
+      GLITCHTIP_DOMAIN = "https://{{domain}}"
+      GLITCHTIP_ENABLE_DUCKDB = "False"
+      GLITCHTIP_ENABLE_MCP = "False"
+      PORT = "8000"
+      SECRET_KEY = "${{glitchtip.SECRET_KEY}}"
+      VALKEY_URL = "redis://${{glitchtip-valkey.SLIPWAY_PRIVATE_HOST}}:6379"
+  [services.glitchtip-postgres]
+    image = "postgres:18"
+    volumes = ["glitchtip-postgres-pg-data:/var/lib/postgresql"]
+    [services.glitchtip-postgres.env]
+      POSTGRES_HOST_AUTH_METHOD = "trust"
+  [services.glitchtip-valkey]
+    image = "valkey/valkey:9"

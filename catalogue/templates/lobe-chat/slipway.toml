@@ -1,0 +1,10 @@
+# Lobe Chat: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.lobe-chat]
+    image = "lobehub/lobe-chat:v1.26.1"
+    domains = ["{{domain}}:3210"]
+    [services.lobe-chat.env]
+      ACCESS_CODE = "lobe66"
+      OPENAI_API_KEY = "sk-xxxx"
+      OPENAI_PROXY_URL = "https://api-proxy.com/v1"

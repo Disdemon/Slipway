@@ -1,0 +1,12 @@
+# Open Fiesta: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.open-fiesta]
+    image = "ghcr.io/jaainil/open-fiesta-ghcr:latest@sha256:404737ed2e4dd8a9bc1967edd35fd5b5b5e9f75042eba4a7b9de93936a1c851b"
+    domains = ["{{domain}}:3000"]
+    [services.open-fiesta.env]
+      GEMINI_API_KEY = "${GEMINI_API_KEY}"
+      NODE_ENV = "production"
+      OLLAMA_URL = "${OLLAMA_URL}"
+      OPENROUTER_API_KEY = "${OPENROUTER_API_KEY}"
+      UNSTABLE_INFERENCE_API_KEY = "${UNSTABLE_INFERENCE_API_KEY}"

@@ -1,0 +1,19 @@
+title = "Jitsi Meet"
+description = "Jitsi Meet is an open-source video conferencing platform for secure, self-hosted meetings."
+category = "Communication"
+website = "https://jitsi.org/jitsi-meet/"
+tags = ["video-conferencing", "meetings", "self-hosted", "webrtc"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["jitsi-prosody.JICOFO_AUTH_PASSWORD", "jitsi-prosody.JVB_AUTH_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.jitsi-prosody]
+    JICOFO_AUTH_PASSWORD = "alnum:32"
+    JICOFO_COMPONENT_SECRET = "alnum:32"
+    JVB_AUTH_PASSWORD = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

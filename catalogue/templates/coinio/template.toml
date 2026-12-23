@@ -1,0 +1,12 @@
+title = "Coinio"
+description = "Self-hosted subscription and bill tracker: reminders before every charge, totals in your own currency, shared family plans, two-way Firefly III sync, passkeys, eight languages and a built-in MCP server for AI assistants."
+category = "Finance"
+website = "https://getcoinio.me"
+tags = ["finance", "subscription", "budgeting", "self-hosted"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

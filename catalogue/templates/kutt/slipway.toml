@@ -1,0 +1,22 @@
+# Kutt: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.kutt]
+    image = "kutt/kutt:main"
+    domains = ["{{domain}}:3000"]
+    volumes = ["kutt-db-data:/var/lib/kutt", "kutt-custom:/kutt/custom"]
+    secrets = ["JWT_SECRET"]
+    [services.kutt.env]
+      CONTACT_EMAIL = ""
+      CUSTOM_DOMAIN_USE_HTTPS = "true"
+      DB_FILENAME = "/var/lib/kutt/data.sqlite"
+      DEFAULT_DOMAIN = "{{domain}}"
+      DISALLOW_ANONYMOUS_LINKS = "true"
+      MAIL_ENABLED = "false"
+      MAIL_FROM = ""
+      MAIL_HOST = ""
+      MAIL_PASSWORD = ""
+      MAIL_PORT = "22"
+      MAIL_SECURE = "true"
+      MAIL_USER = ""
+      TRUST_PROXY = "false"

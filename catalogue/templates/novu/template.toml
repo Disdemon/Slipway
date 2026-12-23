@@ -1,0 +1,34 @@
+title = "Novu"
+description = "Open-source notification infrastructure for multi-channel workflows — in-app Inbox, email, SMS, push, and chat — with a unified API and dashboard."
+category = "Email"
+website = "https://novu.co/"
+tags = ["notifications", "email", "sms", "push", "inbox", "self-hosted", "api"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[[inputs]]
+  key = "novu_api_domain"
+  label = "Domain for novu-api"
+  hint = "Another domain pointed at your servers."
+  kind = "domain"
+  default = ""
+  optional = false
+
+[[inputs]]
+  key = "novu_ws_domain"
+  label = "Domain for novu-ws"
+  hint = "Another domain pointed at your servers."
+  kind = "domain"
+  default = ""
+  optional = false
+
+[generate]
+  [generate.novu-api]
+    JWT_SECRET = "alnum:64"
+    NOVU_SECRET_KEY = "alnum:64"
+    STORE_ENCRYPTION_KEY = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

@@ -385,6 +385,7 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("POST /api/v1/projects/{project}/eject", deploy(s.eject))
 	mux.HandleFunc("GET /api/v1/templates", view(s.listTemplates))
 	mux.HandleFunc("GET /api/v1/templates/{name}", view(s.getTemplate))
+	mux.HandleFunc("GET /api/v1/templates/{name}/logo", view(s.templateLogo))
 	mux.HandleFunc("POST /api/v1/projects/{project}/templates/{name}", deploy(s.deployTemplate))
 	// Where community templates come from is an admin's call.
 	mux.HandleFunc("GET /api/v1/template-catalogues", admin(s.listCatalogues))

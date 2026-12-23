@@ -1,0 +1,12 @@
+title = "Statusnook"
+description = "Statusnook is an open-source status page and monitoring tool - deploy a status page for your services and start monitoring endpoints in minutes, with alerts and a public history page."
+category = "Monitoring"
+website = "https://statusnook.com"
+tags = ["monitoring", "status-page", "uptime"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

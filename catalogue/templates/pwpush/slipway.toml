@@ -1,0 +1,10 @@
+# Password Pusher: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.pwpush]
+    image = "pglombardo/pwpush:2.20.0"
+    domains = ["{{domain}}:5100"]
+    volumes = ["pwpush-db:/opt/PasswordPusher/db"]
+    secrets = ["SECRET_KEY_BASE"]
+    [services.pwpush.env]
+      DATABASE_URL = "sqlite3:/opt/PasswordPusher/db/db.sqlite3"

@@ -1,4 +1,4 @@
-title = "Pocket Id"
+title = "Pocket ID"
 description = "A simple and secure OIDC provider with passkey authentication"
 category = "Security"
 website = "https://pocket-id.org/docs/setup/installation"

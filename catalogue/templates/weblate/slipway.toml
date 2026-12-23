@@ -1,0 +1,37 @@
+# Weblate: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.weblate]
+    image = "weblate/weblate:2026.7.1.1"
+    domains = ["{{domain}}:8080"]
+    volumes = ["weblate-data:/app/data", "weblate-cache:/app/cache"]
+    secrets = ["WEBLATE_ADMIN_PASSWORD"]
+    [services.weblate.env]
+      POSTGRES_DB = "weblate"
+      POSTGRES_HOST = "${{weblate-database.SLIPWAY_PRIVATE_HOST}}"
+      POSTGRES_PASSWORD = "${{weblate-database.POSTGRES_PASSWORD}}"
+      POSTGRES_PORT = "5432"
+      POSTGRES_USER = "weblate"
+      REDIS_HOST = "${{weblate-cache.SLIPWAY_PRIVATE_HOST}}"
+      REDIS_PORT = "6379"
+      WEBLATE_ADMIN_EMAIL = "admin@{{domain}}"
+      WEBLATE_ADMIN_NAME = "Weblate Admin"
+      WEBLATE_ALLOWED_HOSTS = "*"
+      WEBLATE_DEFAULT_FROM_EMAIL = "weblate@{{domain}}"
+      WEBLATE_ENABLE_HTTPS = "0"
+      WEBLATE_REGISTRATION_OPEN = "1"
+      WEBLATE_SERVER_EMAIL = "weblate@{{domain}}"
+      WEBLATE_SITE_DOMAIN = "{{domain}}"
+      WEBLATE_SITE_TITLE = "Weblate"
+  [services.weblate-cache]
+    image = "redis:8-alpine"
+    command = ["redis-server", "--save", "60", "1", "--loglevel", "warning"]
+    volumes = ["weblate-cache-redis-data:/data"]
+
+[databases]
+  [databases.weblate-database]
+    engine = "postgres"
+    version = "18-alpine"
+    [databases.weblate-database.env]
+      POSTGRES_DB = "weblate"
+      POSTGRES_USER = "weblate"

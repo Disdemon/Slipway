@@ -1,0 +1,12 @@
+title = "Crawlab (Master)"
+description = "Crawlab is a distributed web crawler admin platform supporting multiple programming languages and frameworks. This template deploys the master node with MongoDB."
+category = "Automation"
+website = "https://crawlab.cn"
+tags = ["crawler", "scraping", "distributed", "self-hosted"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

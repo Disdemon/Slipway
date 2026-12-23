@@ -1,0 +1,12 @@
+title = "Stalwart"
+description = "Stalwart Mail Server is an open-source mail server solution with JMAP, IMAP4, POP3, and SMTP support and a wide range of modern features. It is written in Rust and designed to be secure, fast, robust and scalable."
+category = "Email"
+website = "https://stalw.art/"
+tags = ["email", "smtp", "jmap", "imap4", "pop3", "self-hosted", "mail-server"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

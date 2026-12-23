@@ -1,0 +1,12 @@
+title = "Gitingest"
+description = "Gitingest is an application that supports Prometheus metrics, Sentry integration, and S3-backed storage."
+category = "Analytics"
+website = "https://gitingest.com"
+tags = ["analytics", "s3", "monitoring", "sentry", "metrics"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

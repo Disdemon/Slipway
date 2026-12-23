@@ -1,0 +1,36 @@
+# OpenSign: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.opensign]
+    image = "caddy:2.11.9-alpine"
+    command = ["sh", "-c", "printf ':3001 {\n handle_path /api/* {\n reverse_proxy opensign-server:8080\n }\n handle {\n reverse_proxy opensign-client:3000\n }\n}\n' > /tmp/Caddyfile && caddy run --config /tmp/Caddyfile --adapter caddyfile"]
+    domains = ["{{domain}}:3001"]
+  [services.opensign-client]
+    image = "opensign/opensign:main@sha256:af9cb6173cdb40cba70f9608be33a032e37973f34996de0ca70777cef659c1dc"
+    [services.opensign-client.env]
+      PUBLIC_URL = "https://{{domain}}"
+      REACT_APP_APPID = "opensign"
+      REACT_APP_SERVERURL = "https://{{domain}}/api/app"
+  [services.opensign-server]
+    image = "opensign/opensignserver:main@sha256:9ea5502a34abf73a1f592f16a6528fe5780ccfe0facbe6569cd60991276a7940"
+    volumes = ["opensign-server-files:/usr/src/app/files"]
+    secrets = ["MASTER_KEY"]
+    [services.opensign-server.env]
+      APP_ID = "opensign"
+      MAILGUN_API_KEY = "placeholder-not-configured"
+      MAILGUN_DOMAIN = "mail.example.com"
+      MAILGUN_SENDER = "postmaster@mail.example.com"
+      MONGODB_URI = "mongodb://opensign:${{opensign-mongo.MONGO_INITDB_ROOT_PASSWORD}}@opensign-mongo:27017/OpenSignDB?authSource=admin"
+      NODE_ENV = "production"
+      PARSE_MOUNT = "/app"
+      PUBLIC_URL = "https://{{domain}}"
+      SERVER_URL = "https://{{domain}}/api/app"
+      USE_LOCAL = "TRUE"
+      appName = "OpenSign"
+
+[databases]
+  [databases.opensign-mongo]
+    engine = "mongodb"
+    version = "6.0.27"
+    [databases.opensign-mongo.env]
+      MONGO_INITDB_ROOT_USERNAME = "opensign"

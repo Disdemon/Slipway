@@ -1,0 +1,12 @@
+title = "Promptfoo"
+description = "Tool for testing prompts, agents and RAGs with eval comparisons and red-teaming; self-hosted server stores and shares eval results."
+category = "AI"
+website = "https://www.promptfoo.dev"
+tags = ["ai", "llm", "testing"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

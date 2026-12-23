@@ -1,0 +1,16 @@
+# SuperTokens: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.supertokens]
+    image = "registry.supertokens.io/supertokens/supertokens-postgresql:12.5.1"
+    domains = ["{{domain}}:3567"]
+    [services.supertokens.env]
+      POSTGRESQL_CONNECTION_URI = "postgresql://supertokens:${{supertokens-postgres.POSTGRES_PASSWORD}}@${{supertokens-postgres.SLIPWAY_PRIVATE_HOST}}:5432/supertokens"
+
+[databases]
+  [databases.supertokens-postgres]
+    engine = "postgres"
+    version = "16-alpine"
+    [databases.supertokens-postgres.env]
+      POSTGRES_DB = "supertokens"
+      POSTGRES_USER = "supertokens"

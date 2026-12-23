@@ -1,0 +1,15 @@
+# Anubis: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.anubis]
+    image = "ghcr.io/techarohq/anubis:latest@sha256:077444e53e9b6b92ed8c6a71074b5327911109a6a8e1c87b57aa8ef03919f76d"
+    domains = ["{{domain}}:8923"]
+    [services.anubis.env]
+      BIND = ":8923"
+      COOKIE_DOMAIN = "{{domain}}"
+      DIFFICULTY = "5"
+      OG_CACHE_CONSIDER_HOST = "true"
+      OG_EXPIRY_TIME = "1h"
+      OG_PASSTHROUGH = "true"
+      SERVE_ROBOTS_TXT = "false"
+      TARGET = "YOURLOCALHOST:PORT"

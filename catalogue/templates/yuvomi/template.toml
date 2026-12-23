@@ -1,0 +1,17 @@
+title = "Yuvomi"
+description = "Privacy-first, self-hosted family planner: tasks, calendar sync, shopping, meals, budget, health and more in one PWA. No cloud, no subscriptions, no tracking."
+category = "Productivity"
+website = "https://yuvomi.cloud/"
+tags = ["open-source", "family", "productivity", "calendar", "tasks"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.yuvomi]
+    DB_ENCRYPTION_KEY = "alnum:64"
+    SESSION_SECRET = "alnum:64"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

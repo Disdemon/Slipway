@@ -1,0 +1,11 @@
+# Anonupload: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.anonupload]
+    image = "ghcr.io/supernova3339/anonfiles:1"
+    domains = ["{{domain}}"]
+    volumes = ["anonupload-uploads:/var/www/html/uploads"]
+    secrets = ["ADMIN_PASSWORD"]
+    [services.anonupload.env]
+      ADMIN_EMAIL = "{{admin_email}}"
+      CONTACT_EMAIL = "{{admin_email}}"

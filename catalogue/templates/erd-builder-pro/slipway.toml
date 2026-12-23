@@ -1,0 +1,19 @@
+# ERD Builder Pro: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.erd-builder-pro]
+    image = "bekenweb/erd-builder-pro:3.5.6"
+    domains = ["{{domain}}:3000"]
+    volumes = ["erd-builder-pro-data:/app/data"]
+    secrets = ["ERD_ENCRYPTION_KEY"]
+    [services.erd-builder-pro.env]
+      DATABASE_URL = "postgresql://postgres:${{erd-builder-pro-db.POSTGRES_PASSWORD}}@${{erd-builder-pro-db.SLIPWAY_PRIVATE_HOST}}:5432/erd_builder_pro"
+      ERDBPRO_LICENSE_STATE_FILE = "/app/data/.erdbpro/license-state.json"
+
+[databases]
+  [databases.erd-builder-pro-db]
+    engine = "postgres"
+    version = "17"
+    [databases.erd-builder-pro-db.env]
+      POSTGRES_DB = "erd_builder_pro"
+      POSTGRES_USER = "postgres"

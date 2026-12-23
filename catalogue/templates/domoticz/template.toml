@@ -1,0 +1,12 @@
+title = "Domoticz"
+description = "Home automation system to monitor and control devices and sensors from a web dashboard."
+category = "Automation"
+website = "https://www.domoticz.com"
+tags = ["home-automation", "iot", "dashboard"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

@@ -8,7 +8,8 @@ dashboard says so before it deploys one. slipd fetches
 [ADR-038](../docs/adr/0038-community-templates.md).
 
 Each folder holds a `template.toml` and a `slipway.toml`, in the same
-format as a verified template.
+format as a verified template, and a `logo.svg` or `logo.png` of at most
+24 KiB if there is one.
 
 - **Add or change one:** edit its folder, then run
   `go run ./catalogue/cmd/build-index` to rebuild `index.json`.
@@ -20,6 +21,14 @@ format as a verified template.
   [coollabsio/coolify](https://github.com/coollabsio/coolify), then run
   `go run ./catalogue/cmd/import-coolify -from <checkout>/templates/compose`.
   `import-report.md` lists what was left out, and why.
+- **Import Dokploy's templates again:** check out
+  [Dokploy/templates](https://github.com/Dokploy/templates), then run
+  `go run ./catalogue/cmd/import-dokploy -from <checkout>/blueprints`.
+  `import-report-dokploy.md` lists what was left out. Images with a tag that
+  moves, such as `latest`, are pinned to the digest in `digests.json`: delete
+  one there to take the newest.
+- **After both,** run the Coolify import once more, which takes logos from the
+  apps both have, then `build-index`.
 
 ## Licence
 
@@ -31,6 +40,16 @@ by `catalogue/cmd/import-coolify`. They are changed from the originals:
 - Databases become ones Slipway manages.
 - Services and volumes are renamed after the app.
 
-Each converted template says where it came from. Coolify's templates are
-licensed under the Apache License 2.0, copyright Andras Bacsai: see
-[LICENSE-coolify](LICENSE-coolify).
+The others are converted from
+[Dokploy's templates](https://github.com/Dokploy/templates) by
+`catalogue/cmd/import-dokploy`, and changed in the same ways.
+
+Each converted template says where it came from.
+- Coolify's templates are licensed under the Apache License 2.0, copyright
+  Andras Bacsai: see [LICENSE-coolify](LICENSE-coolify).
+- Dokploy's templates are licensed under the MIT License, copyright Dokploy and
+  Carlos Ortiz: see [LICENSE-dokploy](LICENSE-dokploy).
+
+Logos and names belong to the projects they stand for. They are here only to
+say which app a template runs, and mean no endorsement. Ask in an issue to have
+one taken out.

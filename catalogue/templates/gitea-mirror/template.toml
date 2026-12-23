@@ -1,0 +1,16 @@
+title = "Gitea Mirror"
+description = "Gitea Mirror is a modern web app for automatically mirroring repositories from GitHub to your self-hosted Gitea instance. It features a user-friendly interface to sync public, private, or starred GitHub repos, mirror entire organizations with structure preservation, and optionally mirror issues a..."
+category = "Automation"
+website = "https://github.com/arunavo4/gitea-mirror"
+tags = ["git", "mirror", "github", "gitea", "self-hosted", "automation"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.gitea-mirror]
+    BETTER_AUTH_SECRET = "base64:64"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

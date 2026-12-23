@@ -262,6 +262,7 @@ export function Palette({ onSignOut }: { onSignOut: () => void }) {
     }
     out.push(
       { id: 'p:overview', group: 'Go to', label: 'Projects', hint: '', go: () => navigate('/') },
+      { id: 'p:marketplace', group: 'Go to', label: 'Marketplace', hint: 'ready-made apps', keywords: 'templates apps install', go: () => navigate('/marketplace') },
       { id: 'p:servers', group: 'Go to', label: 'Servers', hint: '', go: () => navigate('/servers') },
       { id: 'p:uptime', group: 'Go to', label: 'Uptime', hint: 'checks, status pages', go: () => navigate('/uptime') },
       ...(route.page === 'project' ? ([['logs', 'Logs', 'output errors'], ['metrics', 'Metrics', 'cpu memory network'], ['activity', 'Activity', 'changes deploys'], ['settings', 'Project settings', '']] as const).map(([id, name, keywords]) => (

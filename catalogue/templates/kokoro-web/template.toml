@@ -1,0 +1,16 @@
+title = "Kokoro Web"
+description = "Kokoro Web provides an interface for text-to-speech using advanced AI voice synthesis. It allows model caching and API integration with authentication."
+category = "AI"
+website = "https://github.com/eduardolat/kokoro-web"
+tags = ["text-to-speech", "ai", "voice", "web"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.kokoro-web]
+    KW_SECRET_API_KEY = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

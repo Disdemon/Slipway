@@ -1,0 +1,12 @@
+title = "AList"
+description = "ðŸ—‚ï¸A file list/WebDAV program that supports multiple storages, powered by Gin and Solidjs."
+category = "Storage"
+website = "https://alistgo.com/"
+tags = ["file", "webdav", "storage"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

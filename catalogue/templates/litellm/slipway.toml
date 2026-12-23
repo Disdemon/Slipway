@@ -1,0 +1,34 @@
+# LiteLLM: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.litellm]
+    image = "ghcr.io/berriai/litellm:main-latest@sha256:abf2a5f7d023696afeeafd623d9524225f65deb977b531da9304cd130e6958be"
+    domains = ["{{domain}}:4000"]
+    secrets = ["LITELLM_MASTER_KEY", "UI_PASSWORD"]
+    [services.litellm.env]
+      ANTHROPIC_API_KEY = ""
+      AZURE_API_BASE = ""
+      AZURE_API_KEY = ""
+      AZURE_API_VERSION = ""
+      COHERE_API_KEY = ""
+      DATABASE_URL = "postgresql://litellm:${{litellm-db.POSTGRES_PASSWORD}}@litellm-db:5432/litellm"
+      INFINITY_API_KEY = ""
+      INFISICAL_TOKEN = ""
+      NOVITA_API_KEY = ""
+      OPENAI_API_KEY = ""
+      OPENAI_BASE_URL = ""
+      OR_API_KEY = ""
+      OR_APP_NAME = "LiteLLM Example app"
+      OR_SITE_URL = ""
+      REPLICATE_API_KEY = ""
+      REPLICATE_API_TOKEN = ""
+      STORE_MODEL_IN_DB = "True"
+      UI_USERNAME = "admin"
+
+[databases]
+  [databases.litellm-db]
+    engine = "postgres"
+    version = "16-alpine"
+    [databases.litellm-db.env]
+      POSTGRES_DB = "litellm"
+      POSTGRES_USER = "litellm"

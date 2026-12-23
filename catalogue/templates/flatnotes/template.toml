@@ -1,0 +1,18 @@
+title = "Flatnotes"
+description = "A self-hosted, modern note-taking web app that saves your notes as plain text Markdown files."
+category = "Productivity"
+website = "https://flatnotes.io"
+tags = ["notes", "productivity", "markdown", "self-hosted"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["flatnotes.FLATNOTES_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.flatnotes]
+    FLATNOTES_PASSWORD = "alnum:16"
+    FLATNOTES_SECRET_KEY = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

@@ -1,0 +1,13 @@
+# AutoGPT: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.autogpt]
+    image = "significantgravitas/autogpt:v0.12.2"
+    domains = ["{{domain}}:3000"]
+    volumes = ["autogpt-data:/data"]
+    [services.autogpt.env]
+      AUTH_ALLOW_NEW_ACCOUNTS = "true"
+      AUTH_SIGNUP_ALLOWLIST = "{{admin_email}}"
+      AUTOGPT_PUBLIC_URL = "https://{{domain}}"
+      OPENAI_API_KEY = ""
+      OPEN_ROUTER_API_KEY = ""

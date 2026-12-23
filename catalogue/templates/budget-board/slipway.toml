@@ -1,0 +1,27 @@
+# Budget Board: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.budget-board]
+    image = "ghcr.io/teelur/budget-board/client:release"
+    domains = ["{{domain}}:6253"]
+    [services.budget-board.env]
+      PORT = "6253"
+      VITE_API_URL = "http://budget-board-server"
+  [services.budget-board-server]
+    image = "ghcr.io/teelur/budget-board/server:release"
+    [services.budget-board-server.env]
+      AUTO_UPDATE_DB = "true"
+      CLIENT_URL = "http://${{budget-board.SLIPWAY_PRIVATE_HOST}}:6253"
+      Logging__LogLevel__Default = "Information"
+      POSTGRES_DATABASE = "budgetboard"
+      POSTGRES_HOST = "budget-board-db"
+      POSTGRES_PASSWORD = "${{budget-board-db.POSTGRES_PASSWORD}}"
+      POSTGRES_USER = "postgres"
+
+[databases]
+  [databases.budget-board-db]
+    engine = "postgres"
+    version = "16"
+    [databases.budget-board-db.env]
+      POSTGRES_DB = "budgetboard"
+      POSTGRES_USER = "postgres"

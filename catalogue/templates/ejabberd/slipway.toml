@@ -1,0 +1,10 @@
+# ejabberd: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.ejabberd]
+    image = "ghcr.io/processone/ejabberd:26.09"
+    domains = ["{{domain}}:1880"]
+    volumes = ["ejabberd-database:/opt/ejabberd/database", "ejabberd-logs:/opt/ejabberd/logs", "ejabberd-upload:/opt/ejabberd/upload"]
+    secrets = ["REGISTER_ADMIN_PASSWORD"]
+    [services.ejabberd.env]
+      EJABBERD_MACRO_HOST = "{{domain}}"

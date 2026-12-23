@@ -1,0 +1,13 @@
+# Privatepaste: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.privatepaste]
+    image = "ghcr.io/dynamicsninja/privatepaste:0.5.0"
+    domains = ["{{domain}}:8080"]
+    volumes = ["privatepaste-data:/data"]
+    secrets = ["PP_DB_KEY", "PP_PASSWORD"]
+    [services.privatepaste.env]
+      PP_MAX_FILE_MB = "25"
+      PP_MAX_IMAGE_MB = "20"
+      PP_MAX_TEXT_KB = "1024"
+      PP_TRUST_CLOUDFLARE = "false"

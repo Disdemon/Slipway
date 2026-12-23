@@ -1,0 +1,12 @@
+# MinIO: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.minio]
+    image = "pgsty/minio:RELEASE.2026-06-18T00-00-00Z"
+    command = ["server", "/data", "--console-address", ":9001"]
+    domains = ["{{domain}}:9001", "{{minio_domain}}:9000"]
+    volumes = ["minio-data:/data"]
+    secrets = ["MINIO_ROOT_PASSWORD"]
+    [services.minio.env]
+      MINIO_BROWSER_REDIRECT_URL = "https://{{domain}}"
+      MINIO_ROOT_USER = "minioadmin"

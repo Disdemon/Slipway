@@ -1,0 +1,24 @@
+# Opensourcepos: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.opensourcepos]
+    image = "jekkos/opensourcepos:master"
+    domains = ["{{domain}}"]
+    volumes = ["opensourcepos-uploads:/app/public/uploads", "opensourcepos-logs:/app/writable/logs"]
+    [services.opensourcepos.env]
+      ALLOWED_HOSTNAMES = "{{domain}}"
+      CI_ENVIRONMENT = "production"
+      FORCE_HTTPS = "false"
+      MYSQL_DB_NAME = "ospos"
+      MYSQL_HOST_NAME = "opensourcepos-db"
+      MYSQL_PASSWORD = "${{opensourcepos-db.MARIADB_PASSWORD}}"
+      MYSQL_USERNAME = "admin"
+      PHP_TIMEZONE = "UTC"
+
+[databases]
+  [databases.opensourcepos-db]
+    engine = "mariadb"
+    version = "10.11"
+    [databases.opensourcepos-db.env]
+      MARIADB_DATABASE = "ospos"
+      MARIADB_USER = "admin"

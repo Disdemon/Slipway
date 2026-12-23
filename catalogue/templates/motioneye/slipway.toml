@@ -1,0 +1,9 @@
+# motionEye: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.motioneye]
+    image = "ghcr.io/motioneye-project/motioneye:0.44.0"
+    domains = ["{{domain}}:8765"]
+    volumes = ["motioneye-config:/etc/motioneye", "motioneye-media:/var/lib/motioneye"]
+    [services.motioneye.env]
+      TZ = "Etc/UTC"

@@ -1,0 +1,12 @@
+# Smtp4dev: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.smtp4dev]
+    image = "rnwood/smtp4dev:v3.16"
+    domains = ["{{domain}}"]
+    volumes = ["smtp4dev-data:/smtp4dev"]
+    secrets = ["ServerOptions__Users__0__Password"]
+    [services.smtp4dev.env]
+      ServerOptions__HostName = "smtp4dev"
+      ServerOptions__Users__0__Username = "admin"
+      ServerOptions__WebAuthenticationRequired = "true"

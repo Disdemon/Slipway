@@ -1,0 +1,15 @@
+# TRMNL LaraPaper: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.trmnl-larapaper]
+    image = "ghcr.io/usetrmnl/larapaper:0.46.0"
+    domains = ["{{domain}}:8080"]
+    volumes = ["trmnl-larapaper-trmnl-database:/var/www/html/database/storage", "trmnl-larapaper-trmnl-storage:/var/www/html/storage/app/public/images/generated"]
+    [services.trmnl-larapaper.env]
+      APP_TIMEZONE = "UTC"
+      APP_URL = "{{domain}}"
+      DB_DATABASE = "database/storage/database.sqlite"
+      DEPLOY_VARIANT = "\"dokploy\""
+      FORCE_HTTPS = "0"
+      PHP_OPCACHE_ENABLE = "1"
+      REGISTRATION_ENABLED = "1"

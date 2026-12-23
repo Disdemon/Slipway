@@ -1,6 +1,7 @@
 package templates
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -38,6 +39,10 @@ type Index struct {
 type IndexEntry struct {
 	Name  string            `json:"name"`
 	Files map[string]string `json:"files"`
+	// Logo is its picture, as a data: address. It is not one of Files,
+	// since a Slipway from before the marketplace refuses a template with a
+	// file it does not know.
+	Logo string `json:"logo,omitempty"`
 }
 
 // catalogueFiles are the files a template folder may hold.
@@ -61,6 +66,18 @@ func BuildIndex(fsys fs.FS, title string) ([]byte, error) {
 				return nil, fmt.Errorf("%s: %w", name, err)
 			}
 			e.Files[f] = string(b)
+		}
+		for _, f := range LogoFiles {
+			raw, err := fs.ReadFile(fsys, path.Join(name, f))
+			if err != nil {
+				continue
+			}
+			l, err := newLogo(f, raw)
+			if err != nil {
+				return nil, fmt.Errorf("%s: %s: %w", name, f, err)
+			}
+			e.Logo = "data:" + l.Type + ";base64," + base64.StdEncoding.EncodeToString(l.Data)
+			break
 		}
 		ix.Templates = append(ix.Templates, e)
 	}
@@ -128,5 +145,17 @@ func loadEntry(e IndexEntry, seen map[string]bool) (Template, error) {
 		}
 		fsys[e.Name+"/"+name] = &fstest.MapFile{Data: []byte(content)}
 	}
-	return loadOne(fsys, e.Name)
+	t, err := loadOne(fsys, e.Name)
+	if err != nil {
+		return t, err
+	}
+	// A template without its logo is still a template.
+	for _, name := range LogoFiles {
+		if raw, ok := strings.CutPrefix(e.Logo, "data:"+logoTypes[path.Ext(name)]+";base64,"); ok {
+			if data, err := base64.StdEncoding.DecodeString(raw); err == nil {
+				t.setLogo(name, data)
+			}
+		}
+	}
+	return t, nil
 }

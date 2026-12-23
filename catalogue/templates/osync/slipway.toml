@@ -1,0 +1,48 @@
+# Osync: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.osync]
+    image = "thomasjeong/osync:2.6.0"
+    domains = ["{{domain}}:3000"]
+    volumes = ["osync-coordinator-data:/data/coordinators"]
+    secrets = ["ADMIN_PASSWORD", "BETTER_AUTH_SECRET", "GEN_MINIO_KMS_KEY", "S3_SECRET_KEY", "SYNC_TOKEN_SECRET"]
+    [services.osync.env]
+      ADMIN_EMAIL = "{{admin_email}}"
+      COORDINATOR_DATA_DIR = "/data/coordinators"
+      CORS_ORIGIN = "https://{{domain}}"
+      DATABASE_URL = "postgresql://osync:${{osync-postgres.POSTGRES_PASSWORD}}@osync-postgres:5432/osync"
+      LANGUAGE = "en"
+      MINIO_KMS_SECRET_KEY = "osync-key:${{osync.GEN_MINIO_KMS_KEY}}"
+      MINIO_PUBLIC_URL = "https://{{osync_minio_domain}}"
+      PORT = "3000"
+      POSTGRES_DB = "osync"
+      POSTGRES_PASSWORD = "${{osync-postgres.POSTGRES_PASSWORD}}"
+      POSTGRES_USER = "osync"
+      PUBLIC_URL = "https://{{domain}}"
+      S3_ACCESS_KEY = "osync"
+      S3_BUCKET = "osync-bucket"
+      S3_ENDPOINT = "http://osync-minio:9000"
+      S3_PUBLIC_ENDPOINT = "https://{{osync_minio_domain}}"
+      S3_REGION = "us-east-1"
+      SELF_HOSTED = "true"
+      SYNC_TOKEN_TTL_SECONDS = "120"
+  [services.osync-minio]
+    image = "pgsty/silo:RELEASE.2026-10-26T00-00-00Z"
+    command = ["server", "/data", "--console-address", ":9001"]
+    domains = ["{{osync_minio_domain}}:9000"]
+    volumes = ["osync-minio-data:/data"]
+    [services.osync-minio.env]
+      MINIO_KMS_AUTO_ENCRYPTION = "on"
+      MINIO_KMS_SECRET_KEY = "osync-key:${{osync.GEN_MINIO_KMS_KEY}}"
+      MINIO_ROOT_PASSWORD = "${{osync.S3_SECRET_KEY}}"
+      MINIO_ROOT_USER = "osync"
+      MINIO_SERVER_URL = "https://{{osync_minio_domain}}"
+      MINIO_UPDATE = "off"
+
+[databases]
+  [databases.osync-postgres]
+    engine = "postgres"
+    version = "16-alpine"
+    [databases.osync-postgres.env]
+      POSTGRES_DB = "osync"
+      POSTGRES_USER = "osync"

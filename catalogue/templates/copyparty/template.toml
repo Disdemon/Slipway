@@ -1,0 +1,12 @@
+title = "Copyparty"
+description = "Copyparty is a portable file server that turns almost any device into a file server with resumable uploads and downloads, deduplication, a media player, thumbnails and a web UI - all in one file."
+category = "Media"
+website = "https://copyparty.eu/"
+tags = ["file-sharing", "files", "media"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

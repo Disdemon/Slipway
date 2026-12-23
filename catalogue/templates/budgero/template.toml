@@ -1,0 +1,16 @@
+title = "Budgero"
+description = "Zero-based budgeting app with end-to-end encryption and offline use. The admin password is printed once in the logs on first start."
+category = "Finance"
+website = "https://budgero.app"
+tags = ["budgeting", "finance", "money"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.budgero]
+    SELF_HOST_JWT_SECRET = "alnum:64"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

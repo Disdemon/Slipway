@@ -1,0 +1,11 @@
+# FreeLLMAPI: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.freellmapi]
+    image = "ghcr.io/tashfeenahmed/freellmapi:v0.8.4"
+    domains = ["{{domain}}:3001"]
+    volumes = ["freellmapi-data:/app/server/data"]
+    secrets = ["ENCRYPTION_KEY"]
+    [services.freellmapi.env]
+      NODE_ENV = "production"
+      PORT = "3001"

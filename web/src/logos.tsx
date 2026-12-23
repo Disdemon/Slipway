@@ -61,7 +61,8 @@ function logoOf(s: Service): Logo | undefined {
     return (['github', 'gitlab', 'bitbucket', 'gitea'] as const).find((h) => host.includes(h))
   }
   const image = s.spec.image.split('/').pop()?.replace(/[:@].*$/, '') ?? ''
-  if (/^(postgres|postgis)/.test(image)) return 'postgresql'
+  if (/^(postgres|postgis|pgvector|pgvecto|timescaledb)/.test(image)) return 'postgresql'
+  if (/^valkey/.test(image)) return 'redis' // its fork, which has no mark here
   if (/^mongo/.test(image)) return 'mongodb'
   const parts = s.spec.image.replace(/@.*$/, '').replace(/:[^/]*$/, '').split('/')
   return (['mysql', 'mariadb', 'redis'] as const).find((e) => image.startsWith(e)) ?? apps.find((a) => parts.some((x) => x.startsWith(a))) ?? (kindOf(s).icon === 'box' && image ? 'docker' : undefined)

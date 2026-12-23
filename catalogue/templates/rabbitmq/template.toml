@@ -1,0 +1,24 @@
+title = "RabbitMQ"
+description = "RabbitMQ is an open source multi-protocol messaging broker."
+category = "Development"
+website = "https://www.rabbitmq.com/"
+tags = ["message-broker", "queue", "rabbitmq"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[[inputs]]
+  key = "rabbitmq_domain"
+  label = "Domain for rabbitmq"
+  hint = "Another domain pointed at your servers."
+  kind = "domain"
+  default = ""
+  optional = false
+
+[generate]
+  [generate.rabbitmq]
+    RABBITMQ_DEFAULT_PASS = "alnum:8"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

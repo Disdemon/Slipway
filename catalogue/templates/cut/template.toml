@@ -1,0 +1,17 @@
+title = "Cut"
+description = "A tiny, self-hosted URL shortener — short links that are entirely yours, with per-link passwords, expiries, and click limits."
+category = "Productivity"
+website = "https://github.com/MendyLanda/cut"
+tags = ["url-shortener", "links"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["cut.ADMIN_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.cut]
+    ADMIN_PASSWORD = "alnum:24"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

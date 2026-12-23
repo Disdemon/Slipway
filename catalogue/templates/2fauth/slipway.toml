@@ -1,0 +1,10 @@
+# 2FAuth: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.2fauth]
+    image = "2fauth/2fauth:9.0.1"
+    domains = ["{{domain}}:8000"]
+    volumes = ["2fauth-data:/2fauth"]
+    secrets = ["APP_KEY"]
+    [services.2fauth.env]
+      APP_URL = "https://{{domain}}"

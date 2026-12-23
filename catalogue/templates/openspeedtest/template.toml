@@ -1,0 +1,12 @@
+title = "OpenSpeedTest"
+description = "OpenSpeedTest is a 100% browser-based HTML5 network performance estimation tool for accurately measuring network speed."
+category = "Monitoring"
+website = "https://openspeedtest.com/"
+tags = ["network", "testing", "performance", "monitoring", "bandwidth"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

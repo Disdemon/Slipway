@@ -1,11 +1,11 @@
-# Mage Ai: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+# Mage AI: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
 
 [services]
   [services.mage-ai]
     image = "mageai/mageai:0.9.80"
     command = ["mage", "start", "default_project"]
     domains = ["{{domain}}:6789"]
-    volumes = ["mage-ai-mageai-data:/home/src/"]
+    volumes = ["mage-ai-mageai-data:/home/src"]
     [services.mage-ai.env]
       ENV = "production"
       PROJECT_NAME = "default_project"

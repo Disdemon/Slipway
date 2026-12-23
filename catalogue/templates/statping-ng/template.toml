@@ -1,0 +1,12 @@
+title = "Statping-NG"
+description = "Statping-NG is an easy-to-use status page for monitoring websites and applications with beautiful metrics, analytics, and health checks."
+category = "Monitoring"
+website = "https://statping-ng.github.io/"
+tags = ["monitoring", "status-page"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

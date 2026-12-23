@@ -1,0 +1,31 @@
+# I Hate Money: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.ihatemoney]
+    image = "ihatemoney/ihatemoney:latest@sha256:009d1520552782765c8c41750262cc69410be7ac616f93a9f371556e472f23c6"
+    domains = ["{{domain}}:8000"]
+    volumes = ["ihatemoney-database:/database"]
+    secrets = ["ADMIN_PASSWORD", "MAIL_PASSWORD", "SECRET_KEY"]
+    [services.ihatemoney.env]
+      ACTIVATE_ADMIN_DASHBOARD = "False"
+      ACTIVATE_DEMO_PROJECT = "True"
+      ALLOW_PUBLIC_PROJECT_CREATION = "True"
+      APPLICATION_ROOT = "/"
+      BABEL_DEFAULT_TIMEZONE = "UTC"
+      DEBUG = "False"
+      ENABLE_CAPTCHA = "False"
+      GREENLET_TEST_CPP = "no"
+      LEGAL_LINK = ""
+      MAIL_DEFAULT_SENDER = "Budget manager <admin@example.com>"
+      MAIL_PORT = "25"
+      MAIL_SERVER = "localhost"
+      MAIL_USERNAME = "admin"
+      MAIL_USE_SSL = "False"
+      MAIL_USE_TLS = "False"
+      PGID = "0"
+      PORT = "8000"
+      PUID = "0"
+      SESSION_COOKIE_SECURE = "True"
+      SHOW_ADMIN_EMAIL = "True"
+      SQLALCHEMY_DATABASE_URI = "sqlite:////database/ihatemoney.db"
+      SQLALCHEMY_TRACK_MODIFICATIONS = "False"

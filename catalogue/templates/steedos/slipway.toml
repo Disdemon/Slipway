@@ -1,0 +1,9 @@
+# Steedos: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.steedos]
+    image = "steedos/steedos-community:3.0.14"
+    domains = ["{{domain}}"]
+    volumes = ["steedos-data:/steedos-storage"]
+    [services.steedos.env]
+      ROOT_URL = "https://{{domain}}"

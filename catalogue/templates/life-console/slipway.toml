@@ -1,0 +1,23 @@
+# Life Console: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.life-console]
+    image = "ghcr.io/tj-coding/life-console:0.2.0"
+    domains = ["{{domain}}:8080"]
+    volumes = ["life-console-backups:/backups"]
+    [services.life-console.env]
+      APP_URL = "https://{{domain}}"
+      AUTH_PASSWORD = "on"
+      BACKUP_DIR = "/backups"
+      DATABASE_URL = "postgres://lifeconsole:${{life-console-db.POSTGRES_PASSWORD}}@${{life-console-db.SLIPWAY_PRIVATE_HOST}}:5432/lifeconsole"
+      SIGNUPS = "open"
+      TRUST_PROXY = "1"
+      UPDATE_CHECK = "off"
+
+[databases]
+  [databases.life-console-db]
+    engine = "postgres"
+    version = "17-alpine"
+    [databases.life-console-db.env]
+      POSTGRES_DB = "lifeconsole"
+      POSTGRES_USER = "lifeconsole"

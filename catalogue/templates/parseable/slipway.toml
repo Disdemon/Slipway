@@ -1,0 +1,14 @@
+# Parseable: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.parseable]
+    image = "parseable/parseable:v1.6.0"
+    command = ["parseable", "local-store"]
+    domains = ["{{domain}}:8000"]
+    volumes = ["parseable-staging:/parseable/staging", "parseable-data:/parseable/data"]
+    secrets = ["P_PASSWORD"]
+    [services.parseable.env]
+      P_ADDR = "0.0.0.0:8000"
+      P_FS_DIR = "/parseable/data"
+      P_STAGING_DIR = "/parseable/staging"
+      P_USERNAME = "admin"

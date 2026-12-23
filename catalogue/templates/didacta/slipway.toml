@@ -1,0 +1,59 @@
+# Didacta: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.didacta]
+    image = "ghcr.io/va360labs/didacta-community:0.0.1-alpha.107"
+    domains = ["{{domain}}:3000"]
+    volumes = ["didacta-data:/app/data"]
+    [services.didacta.env]
+      ADMIN_DATABASE_URL = "postgresql://didacta:${{didacta-postgres.GEN_POSTGRES_PASSWORD}}@${{didacta-postgres.SLIPWAY_PRIVATE_HOST}}:5432/didacta?schema=public"
+      API_PORT = "4000"
+      AUTH_SECRET = "${{didacta-postgres.AUTH_SECRET}}"
+      DIDACTA_CORE_VERSION = "0.0.1-alpha.107"
+      DIDACTA_LICENSE_KEY = ""
+      DIDACTA_SETUP_TOKEN = "${{didacta-postgres.DIDACTA_SETUP_TOKEN}}"
+      NODE_ENV = "production"
+      POSTGRES_DB = "didacta"
+      POSTGRES_PASSWORD = "${{didacta-postgres.GEN_POSTGRES_PASSWORD}}"
+      POSTGRES_USER = "didacta"
+      REDIS_URL = "redis://${{didacta-redis.SLIPWAY_PRIVATE_HOST}}:6379"
+      SMTP_FROM = ""
+      SMTP_HOST = ""
+      SMTP_PASS = ""
+      SMTP_PORT = "587"
+      SMTP_SECURE = "false"
+      SMTP_USER = ""
+      STORAGE_DRIVER = "local"
+      STORAGE_ROOT = "/app/data/storage"
+      WEB_PORT = "3000"
+      WEB_PUBLIC_ALLOWED_HOSTS = "{{domain}}"
+      WEB_PUBLIC_URL = "https://{{domain}}"
+  [services.didacta-postgres]
+    image = "pgvector/pgvector:pg16"
+    volumes = ["didacta-postgres-postgres-data:/var/lib/postgresql/data"]
+    secrets = ["AUTH_SECRET", "DIDACTA_SETUP_TOKEN", "GEN_POSTGRES_PASSWORD"]
+    [services.didacta-postgres.env]
+      ADMIN_DATABASE_URL = "postgresql://didacta:${{didacta-postgres.GEN_POSTGRES_PASSWORD}}@${{didacta-postgres.SLIPWAY_PRIVATE_HOST}}:5432/didacta?schema=public"
+      API_PORT = "4000"
+      DIDACTA_CORE_VERSION = "0.0.1-alpha.107"
+      DIDACTA_LICENSE_KEY = ""
+      NODE_ENV = "production"
+      POSTGRES_DB = "didacta"
+      POSTGRES_PASSWORD = "${{didacta-postgres.GEN_POSTGRES_PASSWORD}}"
+      POSTGRES_USER = "didacta"
+      REDIS_URL = "redis://${{didacta-redis.SLIPWAY_PRIVATE_HOST}}:6379"
+      SMTP_FROM = ""
+      SMTP_HOST = ""
+      SMTP_PASS = ""
+      SMTP_PORT = "587"
+      SMTP_SECURE = "false"
+      SMTP_USER = ""
+      STORAGE_DRIVER = "local"
+      STORAGE_ROOT = "/app/data/storage"
+      WEB_PORT = "3000"
+      WEB_PUBLIC_ALLOWED_HOSTS = "{{domain}}"
+      WEB_PUBLIC_URL = "https://{{domain}}"
+  [services.didacta-redis]
+    image = "redis:7-alpine"
+    command = ["redis-server", "--appendonly", "yes"]
+    volumes = ["didacta-redis-redis-data:/data"]

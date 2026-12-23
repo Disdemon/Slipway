@@ -5,15 +5,16 @@
     image = "ghcr.io/linkwarden/linkwarden:v2.17.0"
     domains = ["{{domain}}:3000"]
     volumes = ["linkwarden-data:/data/data"]
-    secrets = ["MEILI_MASTER_KEY", "NEXTAUTH_SECRET"]
+    secrets = ["NEXTAUTH_SECRET"]
     [services.linkwarden.env]
       DATABASE_URL = "postgresql://postgres:${{linkwarden-postgresql.POSTGRES_PASSWORD}}@${{linkwarden-postgresql.SLIPWAY_PRIVATE_HOST}}:5432/linkwarden"
+      MEILI_HOST = "http://${{linkwarden-meilisearch.SLIPWAY_PRIVATE_HOST}}:7700"
+      MEILI_MASTER_KEY = "${{linkwarden-meilisearch.MEILI_MASTER_KEY}}"
       NEXTAUTH_URL = "https://{{domain}}/api/v1/auth"
   [services.linkwarden-meilisearch]
     image = "getmeili/meilisearch:v1.13.3"
     volumes = ["linkwarden-meilisearch-data:/meili_data"]
-    [services.linkwarden-meilisearch.env]
-      MEILI_MASTER_KEY = "${{linkwarden.MEILI_MASTER_KEY}}"
+    secrets = ["MEILI_MASTER_KEY"]
 
 [databases]
   [databases.linkwarden-postgresql]

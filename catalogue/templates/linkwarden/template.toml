@@ -8,8 +8,9 @@ notes = "A community template converted from Coolify's catalogue; Slipway has no
 
 [generate]
   [generate.linkwarden]
-    MEILI_MASTER_KEY = "alnum:32"
     NEXTAUTH_SECRET = "alnum:32"
+  [generate.linkwarden-meilisearch]
+    MEILI_MASTER_KEY = "alnum:32"
 
 [check]
   path = "/"

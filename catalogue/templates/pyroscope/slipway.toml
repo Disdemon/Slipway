@@ -1,0 +1,8 @@
+# Pyroscope: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.pyroscope]
+    image = "grafana/pyroscope:1.18.1"
+    command = ["-storage.backend=filesystem", "-storage.filesystem.dir=/data", "-self-profiling.disable-push=true"]
+    domains = ["{{domain}}:4040"]
+    volumes = ["pyroscope-data:/data"]

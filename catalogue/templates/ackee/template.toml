@@ -1,0 +1,17 @@
+title = "Ackee"
+description = "Ackee is a self-hosted analytics tool for your website."
+category = "Analytics"
+website = "https://ackee.electerious.com/"
+tags = ["analytics", "self-hosted"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["ackee.ACKEE_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.ackee]
+    ACKEE_PASSWORD = "alnum:16"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

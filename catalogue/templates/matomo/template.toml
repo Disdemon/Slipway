@@ -1,0 +1,12 @@
+title = "Matomo"
+description = "Matomo is an open-source web analytics platform that gives you full ownership of your data."
+category = "Analytics"
+website = "https://matomo.org"
+tags = ["analytics", "metrics", "privacy", "self-hosted"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

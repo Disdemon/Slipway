@@ -1,0 +1,16 @@
+title = "Wealthfolio"
+description = "Private investment, net-worth and spending tracker with a self-hosted web app."
+category = "Finance"
+website = "https://wealthfolio.ai"
+tags = ["finance", "investments", "portfolio"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.wealthfolio]
+    WF_SECRET_KEY = "base64:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

@@ -1,4 +1,4 @@
-title = "Trailbase"
+title = "TrailBase"
 description = "A blazingly fast Rust/SQLite/Wasmtime app server with type-safe APIs"
 category = "Development"
 website = "https://trailbase.io/"

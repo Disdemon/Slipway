@@ -1,0 +1,17 @@
+title = "ejabberd"
+description = "Robust, scalable XMPP instant messaging server with a web admin console, MQTT broker and SIP service."
+category = "Communication"
+website = "https://www.ejabberd.im"
+tags = ["xmpp", "chat", "messaging"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["ejabberd.REGISTER_ADMIN_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.ejabberd]
+    REGISTER_ADMIN_PASSWORD = "alnum:20"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

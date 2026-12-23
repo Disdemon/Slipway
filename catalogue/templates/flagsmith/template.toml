@@ -1,0 +1,16 @@
+title = "Flagsmith"
+description = "Flagsmith is an open-source feature flagging and remote config service."
+category = "Development"
+website = "https://www.flagsmith.com/"
+tags = ["feature-flag", "feature-management", "feature-toggle", "remote-configuration"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.flagsmith]
+    DJANGO_SECRET_KEY = "alnum:8"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

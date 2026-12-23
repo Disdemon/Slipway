@@ -1,0 +1,26 @@
+# Authorizer: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.authorizer]
+    image = "lakhansamani/authorizer:1.4.4"
+    domains = ["{{domain}}:8080"]
+    secrets = ["ADMIN_SECRET", "JWT_SECRET"]
+    [services.authorizer.env]
+      ACCESS_TOKEN_EXPIRY_TIME = "86400"
+      COOKIE_NAME = "authorizer"
+      DATABASE_TYPE = "postgres"
+      DATABASE_URL = "postgres://postgres:${{authorizer-db.POSTGRES_PASSWORD}}@authorizer-db:5432/authorizer?sslmode=disable"
+      DISABLE_PLAYGROUND = "true"
+      REDIS_URL = "redis://authorizer-redis:6379"
+      REFRESH_TOKEN_EXPIRY_TIME = "86400"
+  [services.authorizer-redis]
+    image = "redis:7-alpine"
+    volumes = ["authorizer-redis-redis-data:/data"]
+
+[databases]
+  [databases.authorizer-db]
+    engine = "postgres"
+    version = "15-alpine"
+    [databases.authorizer-db.env]
+      POSTGRES_DB = "authorizer"
+      POSTGRES_USER = "postgres"

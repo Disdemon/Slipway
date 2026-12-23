@@ -1,0 +1,9 @@
+# Postgresus: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.postgresus]
+    image = "rostislavdugin/postgresus:v2.15.3"
+    domains = ["{{domain}}:4005"]
+    volumes = ["postgresus-data:/postgresus-data"]
+    [services.postgresus.env]
+      TZ = "UTC"

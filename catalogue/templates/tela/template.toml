@@ -1,0 +1,19 @@
+title = "Tela"
+description = "Self-hostable, markdown-native team wiki with live collaboration, full-text and semantic search, WebDAV sync, public spaces, Slidev decks, PDF export, and a built-in MCP server so AI agents are first-class editors."
+category = "AI"
+website = "https://telawiki.com"
+tags = ["wiki", "documentation", "knowledge-base", "markdown", "collaboration", "ai"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.tela-backend]
+    TELA_API_KEY_SECRET = "alnum:64"
+    TELA_SHARE_SECRET = "alnum:64"
+  [generate.tela-postgres]
+    POSTGRES_PASSWORD = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

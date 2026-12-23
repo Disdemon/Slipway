@@ -1,0 +1,18 @@
+title = "Anse"
+description = "Anse is an open-source alternative to ChatGPT web UI, supporting OpenAI-compatible APIs."
+category = "AI"
+website = "https://anse.app/"
+tags = ["ai", "chatbot", "openai", "ui"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["anse.SITE_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.anse]
+    SECRET_KEY = "alnum:32"
+    SITE_PASSWORD = "alnum:16"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

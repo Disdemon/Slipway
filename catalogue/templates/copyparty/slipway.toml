@@ -1,0 +1,11 @@
+# Copyparty: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.copyparty]
+    image = "copyparty/ac:1.20.29"
+    domains = ["{{domain}}:3923"]
+    volumes = ["copyparty-data:/w"]
+    [services.copyparty.files]
+      "/cfg/trial.conf" = "FILE_CFG_TRIAL_CONF"
+    [services.copyparty.env]
+      FILE_CFG_TRIAL_CONF = "[global]\n  rproxy: -1\n  xff-src: lan\n[accounts]\n  admin: <redacted>\n[/]\n  /w\n  accs:\n    r: *\n    rwmda: admin\n"

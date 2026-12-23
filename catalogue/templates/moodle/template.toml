@@ -1,0 +1,17 @@
+title = "Moodle"
+description = "Moodle is the world's most popular open-source learning management system: build courses with activities and resources, quizzes, assignments, grades and certificates for schools, universities and workplace training."
+category = "Productivity"
+website = "https://moodle.org"
+tags = ["lms", "education", "e-learning"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["moodle.GEN_MOODLE_ADMIN_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.moodle]
+    GEN_MOODLE_ADMIN_PASSWORD = "alnum:24"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

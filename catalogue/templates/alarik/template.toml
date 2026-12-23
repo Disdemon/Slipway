@@ -1,0 +1,26 @@
+title = "Alarik"
+description = "Alarik is a high-performance, S3-compatible object storage."
+category = "Storage"
+website = "https://alarik.io/"
+tags = ["storage", "s3", "object-storage"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["alarik.ADMIN_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[[inputs]]
+  key = "alarik_console_domain"
+  label = "Domain for alarik-console"
+  hint = "Another domain pointed at your servers."
+  kind = "domain"
+  default = ""
+  optional = false
+
+[generate]
+  [generate.alarik]
+    ADMIN_PASSWORD = "alnum:16"
+    JWT = "base64:64"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

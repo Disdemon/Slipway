@@ -1,0 +1,18 @@
+# Commento++: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.commentoplusplus]
+    image = "caroga/commentoplusplus:v1.8.7"
+    domains = ["{{domain}}:8080"]
+    [services.commentoplusplus.env]
+      COMMENTO_ENABLE_WILDCARDS = "true"
+      COMMENTO_ORIGIN = "https://{{domain}}"
+      COMMENTO_POSTGRES = "postgres://postgres:${{commentoplusplus-postgres.POSTGRES_PASSWORD}}@${{commentoplusplus-postgres.SLIPWAY_PRIVATE_HOST}}:5432/postgres?sslmode=disable"
+
+[databases]
+  [databases.commentoplusplus-postgres]
+    engine = "postgres"
+    version = "11"
+    [databases.commentoplusplus-postgres.env]
+      POSTGRES_DB = "postgres"
+      POSTGRES_USER = "postgres"

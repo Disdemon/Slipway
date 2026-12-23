@@ -1,0 +1,26 @@
+title = "Rustrak"
+description = "Self-hosted error tracking compatible with Sentry SDKs. Server only, written in Rust: 32 MB of memory at idle, with SQLite storage. No external database required."
+category = "Monitoring"
+website = "https://rustrak.github.io/rustrak/"
+tags = ["monitoring", "error-tracking", "sentry", "rust", "observability"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["rustrak.GEN_ADMIN_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[[inputs]]
+  key = "admin_email"
+  label = "ADMIN_EMAIL"
+  hint = "Required by the app."
+  kind = "email"
+  default = ""
+  optional = false
+
+[generate]
+  [generate.rustrak]
+    GEN_ADMIN_PASSWORD = "alnum:16"
+    SESSION_SECRET_KEY = "alnum:64"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""
