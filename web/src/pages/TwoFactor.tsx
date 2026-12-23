@@ -15,7 +15,7 @@ export function TwoFactorBanner({ user }: { user: User }) {
   const [hidden, setHidden] = useState(() => Number(localStorage.getItem(nudgeKey) ?? 0) > Date.now())
   if (user.totp || (user.passkeys ?? 0) > 0 || (user.sso?.length ?? 0) > 0 || hidden) return null
   return (
-    <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-amber-900/50 bg-amber-950/20 px-4 py-2 text-sm">
+    <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-amber-500/25 bg-amber-500/10 px-4 py-2 text-sm">
       <Icon name="lock" className="size-4 shrink-0 text-amber-300" />
       <span className="min-w-0 flex-1 text-amber-100">
         Protect your account: turn on two-factor sign-in, so a password alone is not enough to get in.

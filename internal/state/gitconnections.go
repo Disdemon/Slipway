@@ -72,7 +72,7 @@ func (c GitConnection) Normalized() (GitConnection, error) {
 		return c, errors.New("only Bitbucket Cloud, at https://bitbucket.org, is supported")
 	}
 	if strings.EqualFold(u.Host, "github.com") {
-		return c, errors.New("GitHub connects through its App: Settings → GitHub")
+		return c, errors.New("GitHub connects through its App: Settings → Git")
 	}
 	if strings.TrimSpace(c.Token) == "" {
 		return c, errors.New("an access token is needed")

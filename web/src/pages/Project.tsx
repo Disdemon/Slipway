@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { api, PRODUCTION, type Environment, type Node, type Project, type Service } from '../api'
 import { RulesCard } from './AlertRules'
-import { healthOf, kindOf, plural, references, useCluster, worst } from '../cluster'
+import { plural, useCluster, worst } from '../cluster'
 import { Link, navigate, projectPath, servicePath, type Route } from '../router'
-import { Button, Card, Code, Confirm, CopyButton, ErrorNote, Field, Icon, Input, Menu, MenuItem, Modal, Pill, Status, StatusDot, Tabs, Time, shortCommit } from '../ui'
+import { Button, Card, Code, Confirm, CopyButton, ErrorNote, Field, Icon, Input, Loading, Menu, MenuItem, Modal, Pill, StatusDot, Tabs, Time, shortCommit } from '../ui'
+import { Canvas, createChoices, type CreateKind } from './Canvas'
 import { CreateDatabase } from './Database'
 import { cleanHost, domainHint, FreeAddress } from './AddDomain'
 import { cleanFolder, folderName } from './ServiceEditors'
@@ -11,7 +12,7 @@ import { RepoPicker } from './GitHub'
 import { ServicePanel } from './ServicePanel'
 import { AuditLog } from './Audit'
 import { Timeline } from './Timeline'
-import { CreateStack, ExportEnvironment, StackList } from './Stacks'
+import { CreateStack, ExportEnvironment } from './Stacks'
 import { TemplateGallery } from './Templates'
 import { useCan } from '../me'
 
@@ -19,7 +20,7 @@ type ProjectRoute = Extract<Route, { page: 'project' }>
 
 export function ProjectPage({ route }: { route: ProjectRoute }) {
   const { data, error, reload } = useCluster()
-  const [creating, setCreating] = useState<'image' | 'git' | 'database' | 'compose' | 'template' | null>(null)
+  const [creating, setCreating] = useState<CreateKind | null>(null)
   const [newEnv, setNewEnv] = useState(false)
   const [rawAudit, setRawAudit] = useState(false)
   const [exporting, setExporting] = useState(false)
@@ -28,7 +29,7 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
   const { project: name, env } = route
 
   if (error && !data) return <div className="p-10"><ErrorNote>{error}</ErrorNote></div>
-  if (!data) return <div className="p-10 text-sm text-zinc-500">Loading…</div>
+  if (!data) return <Loading className="p-10" />
   const project = data.projects.find((p) => p.name === name)
   if (!project) {
     return (
@@ -42,51 +43,30 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="relative z-30 flex h-14 shrink-0 items-center gap-2 border-b border-line bg-panel/80 px-4 backdrop-blur">
-        <Link to="/" className="hidden items-center gap-2 rounded-lg px-2 py-1 text-sm text-zinc-400 hover:bg-hover hover:text-zinc-100 sm:flex">
-          <Icon name="folder" className="size-4 text-zinc-500" />
-        </Link>
-        <span className="text-sm font-semibold">{project.name}</span>
-        <span className="text-zinc-600">/</span>
+      <header className="relative z-30 flex shrink-0 flex-wrap items-center gap-x-2 border-b border-line bg-panel px-4 sm:h-14 sm:flex-nowrap">
+        <Link to="/" className="hidden text-sm text-zinc-400 hover:text-zinc-100 sm:block">Projects</Link>
+        <span className="hidden text-zinc-500 sm:block">/</span>
+        <span className="truncate text-sm font-semibold">{project.name}</span>
+        <span className="text-zinc-500">/</span>
         <EnvSwitcher project={project} current={env} services={data.services} nodes={data.nodes} onNew={() => setNewEnv(true)} />
-        <Tabs className="ml-4 hidden h-full sm:flex" value={route.tab}
+        <Tabs className="order-last -mx-3 h-10 w-full sm:order-none sm:mx-0 sm:ml-4 sm:h-full sm:w-auto" value={route.tab}
           onChange={(t) => navigate(projectPath(name, env, t === 'canvas' ? '' : '/' + t))}
           tabs={[{ id: 'canvas', label: 'Architecture' }, { id: 'activity', label: 'Activity' }, { id: 'settings', label: 'Settings' }]} />
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex h-12 items-center gap-2 sm:h-auto">
           {deploy && environment && (
-            <Menu align="right" button={() => <Button variant="accent"><Icon name="plus" /> Create</Button>}>
+            <Menu align="right" className="w-80" button={() => <Button variant="accent"><Icon name="plus" /> Create</Button>}>
               {(close) => (
                 <>
-                  <div className="px-2.5 pb-1 pt-1.5 text-[11px] font-medium uppercase tracking-wider text-zinc-500">New service in {env}</div>
-                  <MenuItem onClick={() => { close(); setCreating('template') }}>
-                    <span className="grid size-7 place-items-center rounded-lg bg-pink-400/10 text-pink-300 ring-1 ring-pink-400/20"><Icon name="sparkle" /></span>
-                    <span><span className="block">Template</span><span className="block text-xs text-zinc-500">Plausible, Gitea, n8n and more, with their databases</span></span>
-                  </MenuItem>
-                  <MenuItem onClick={() => { close(); setCreating('git') }}>
-                    <span className="grid size-7 place-items-center rounded-lg bg-orange-400/10 text-orange-300 ring-1 ring-orange-400/20"><Icon name="git" /></span>
-                    <span><span className="block">Git repository</span><span className="block text-xs text-zinc-500">Its Dockerfile, or zero-config: on every push</span></span>
-                  </MenuItem>
-                  <MenuItem onClick={() => { close(); setCreating('image') }}>
-                    <span className="grid size-7 place-items-center rounded-lg bg-teal-400/10 text-teal-300 ring-1 ring-teal-400/20"><Icon name="box" /></span>
-                    <span><span className="block">Docker image</span><span className="block text-xs text-zinc-500">Run an image from any registry</span></span>
-                  </MenuItem>
-                  <MenuItem onClick={() => { close(); setCreating('database') }}>
-                    <span className="grid size-7 place-items-center rounded-lg bg-sky-400/10 text-sky-300 ring-1 ring-sky-400/20"><Icon name="database" /></span>
-                    <span><span className="block">Database</span><span className="block text-xs text-zinc-500">Postgres, MySQL, MariaDB, MongoDB or Redis, with backups</span></span>
-                  </MenuItem>
-                  <MenuItem onClick={() => { close(); setCreating('compose') }}>
-                    <span className="grid size-7 place-items-center rounded-lg bg-emerald-400/10 text-emerald-300 ring-1 ring-emerald-400/20"><Icon name="layers" /></span>
-                    <span><span className="block">Compose file</span><span className="block text-xs text-zinc-500">Each of its services, from a repository or pasted</span></span>
-                  </MenuItem>
+                  <div className="px-2.5 pb-1 pt-1.5 text-xs text-zinc-500">New in {env}</div>
+                  {createChoices.map((c) => (
+                    <MenuItem key={c.kind} onClick={() => { close(); setCreating(c.kind) }}>
+                      <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-raised text-zinc-200 ring-1 ring-line"><Icon name={c.icon} /></span>
+                      <span className="min-w-0"><span className="block font-medium text-zinc-100">{c.title}</span><span className="block text-xs text-zinc-400">{c.text}</span></span>
+                    </MenuItem>
+                  ))}
                   <div className="my-1 border-t border-line" />
-                  <MenuItem onClick={() => { close(); setExporting(true) }}>
-                    <span className="grid size-7 place-items-center rounded-lg bg-raised text-zinc-300 ring-1 ring-line"><Icon name="code" /></span>
-                    <span><span className="block">Export or eject</span><span className="block text-xs text-zinc-500">This environment as a slipway.toml, or Compose</span></span>
-                  </MenuItem>
-                  <MenuItem onClick={() => { close(); setNewEnv(true) }}>
-                    <span className="grid size-7 place-items-center rounded-lg bg-raised text-zinc-300 ring-1 ring-line"><Icon name="layers" /></span>
-                    <span><span className="block">Environment</span><span className="block text-xs text-zinc-500">A copy of this one, or empty</span></span>
-                  </MenuItem>
+                  <MenuItem onClick={() => { close(); setNewEnv(true) }}><Icon name="plus" className="mx-2 text-zinc-500" />New environment</MenuItem>
+                  <MenuItem onClick={() => { close(); setExporting(true) }}><Icon name="code" className="mx-2 text-zinc-500" />Export {env} as a file</MenuItem>
                 </>
               )}
             </Menu>
@@ -116,7 +96,7 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
       ) : (
         <div className="relative min-h-0 flex-1">
           <Canvas key={env} project={project} env={environment} services={services} nodes={data.nodes} selected={route.service}
-            onCreate={setCreating} />
+            banner={environment.preview && <PreviewBanner project={name} env={environment} />} onCreate={setCreating} />
           {route.service && (
             <ServicePanel key={route.service} project={name} env={env} name={route.service} tab={route.panel}
               siblings={services} onClose={() => navigate(projectPath(name, env), { keepScroll: true })} />
@@ -181,19 +161,20 @@ function EnvSwitcher({ project: p, current, services, nodes, onNew }: {
   }
   return (
     <Menu button={(open) => (
-      <button type="button" className={`flex h-8 items-center gap-2 rounded-lg border px-2.5 text-sm transition-colors ${open ? 'border-line-strong bg-raised' : 'border-line hover:border-line-strong hover:bg-raised'}`}>
-        <span className={`size-2 rounded-full ${current === PRODUCTION ? 'bg-emerald-400' : cur?.preview ? 'bg-accent' : 'bg-sky-400'}`} />
+      <button type="button" aria-label={`Environment ${current}`} aria-expanded={open}
+        className={`flex h-8 items-center gap-2 rounded-lg border px-2.5 text-sm transition-colors ${open ? 'border-line-strong bg-raised' : 'border-line hover:border-line-strong hover:bg-raised'}`}>
+        {cur && <StatusDot tone={toneOf(cur) ?? 'idle'} />}
         {cur?.preview ? <><Icon name="pr" className="size-3.5 text-accent-strong" />{current}</> : current}
         <Icon name="chevron" className="size-3.5 text-zinc-500" />
       </button>
     )}>
       {(close) => (
         <div className="w-72">
-          <div className="px-2.5 pb-1 pt-1.5 text-[11px] font-medium uppercase tracking-wider text-zinc-500">Environments</div>
+          <div className="px-2.5 pb-1 pt-1.5 text-xs text-zinc-500">Environments</div>
           {lasting.map((e) => row(e, close))}
           {previews.length > 0 && (
             <>
-              <div className="mt-1 border-t border-line px-2.5 pb-1 pt-2 text-[11px] font-medium uppercase tracking-wider text-zinc-500">Pull request previews</div>
+              <div className="mt-1 border-t border-line px-2.5 pb-1 pt-2 text-xs text-zinc-500">Pull request previews</div>
               {previews.map((e) => row(e, close))}
             </>
           )}
@@ -205,200 +186,12 @@ function EnvSwitcher({ project: p, current, services, nodes, onNew }: {
   )
 }
 
-// The canvas lays services out as cards on a dot grid. Cards can be dragged;
-// where they are is kept in this browser, per environment.
-
-const CARD_W = 264
-const CARD_H = 112
-const GRID = 22
-const snap = (v: number) => Math.round(v / GRID) * GRID
-
-type Pos = { x: number; y: number }
-
-function useLayout(key: string, services: Service[]) {
-  const storageKey = `slipway:layout:${key}`
-  const [saved, setSaved] = useState<Record<string, Pos>>(() => {
-    try {
-      return JSON.parse(localStorage.getItem(storageKey) ?? '{}')
-    } catch {
-      return {}
-    }
-  })
-  const positions = useMemo(() => {
-    // Apps across the top, databases on a row below them, as people draw it.
-    const out: Record<string, Pos> = {}
-    const apps = services.filter((s) => kindOf(s).icon !== 'database')
-    const dbs = services.filter((s) => kindOf(s).icon === 'database')
-    apps.forEach((s, i) => (out[s.name] = { x: snap(88 + (i % 4) * 330), y: snap(88 + Math.floor(i / 4) * 220) }))
-    const top = Math.ceil(apps.length / 4) * 220
-    dbs.forEach((s, i) => (out[s.name] = { x: snap(88 + (i % 4) * 330), y: snap(88 + top + Math.floor(i / 4) * 220) }))
-    for (const [k, v] of Object.entries(saved)) if (out[k]) out[k] = v
-    return out
-  }, [services, saved])
-  const move = (name: string, p: Pos, persist: boolean) => {
-    setSaved((s) => {
-      const next = { ...s, [name]: p }
-      if (persist) localStorage.setItem(storageKey, JSON.stringify(next))
-      return next
-    })
-  }
-  return { positions, move }
-}
-
-function Canvas({ project: p, env, services, nodes, selected, onCreate }: {
-  project: Project
-  env: Environment
-  services: Service[]
-  nodes: Node[]
-  selected?: string
-  onCreate: (kind: 'image' | 'git' | 'database' | 'compose' | 'template') => void
-}) {
-  const deploy = useCan('developer')
-  const { positions, move } = useLayout(`${p.name}/${env.name}`, services)
-  const drag = useRef<{ name: string; start: Pos; from: Pos; moved: boolean } | null>(null)
-  const byName = new Map(services.map((s) => [s.name, s]))
-  const edges = services.flatMap((s) => references(s).filter((t) => byName.has(t)).map((t) => ({ from: s.name, to: t })))
-  const maxX = Math.max(0, ...Object.values(positions).map((q) => q.x)) + CARD_W + 400
-  const maxY = Math.max(0, ...Object.values(positions).map((q) => q.y)) + CARD_H + 300
-
-  const down = (e: ReactPointerEvent, name: string) => {
-    if (e.button !== 0) return
-    ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
-    drag.current = { name, start: { x: e.clientX, y: e.clientY }, from: positions[name], moved: false }
-  }
-  const moveTo = (e: ReactPointerEvent, persist: boolean) => {
-    const d = drag.current
-    if (!d) return
-    const dx = e.clientX - d.start.x
-    const dy = e.clientY - d.start.y
-    if (!d.moved && Math.hypot(dx, dy) < 4) return
-    d.moved = true
-    move(d.name, { x: Math.max(0, snap(d.from.x + dx)), y: Math.max(0, snap(d.from.y + dy)) }, persist)
-  }
-  const up = (e: ReactPointerEvent) => {
-    const d = drag.current
-    drag.current = null
-    if (!d) return
-    if (d.moved) moveTo({ ...e, clientX: e.clientX, clientY: e.clientY } as ReactPointerEvent, true)
-    else navigate(servicePath(p.name, env.name, d.name), { keepScroll: true })
-  }
-
-  return (
-    <div className="dot-grid absolute inset-0 overflow-auto">
-      {env.preview && <PreviewBanner project={p.name} env={env} />}
-      {!env.preview && <StackList project={p.name} env={env.name} />}
-      {services.length === 0 ? (
-        <div className="flex h-full items-center justify-center p-6">
-          <div className="pop-in w-full max-w-md rounded-2xl border border-line bg-panel/90 p-8 text-center shadow-2xl shadow-black/50 backdrop-blur">
-            <div className="mx-auto grid size-12 place-items-center rounded-xl bg-accent/10 text-accent-strong ring-1 ring-accent/30"><Icon name="rocket" className="size-6" /></div>
-            <h2 className="mt-4 text-lg font-semibold">{deploy ? `Deploy something to ${env.name}` : `Nothing runs in ${env.name} yet`}</h2>
-            {deploy && <>
-            <p className="mt-1 text-sm text-zinc-400">Start from a repository, with or without a Dockerfile, any image, a database, or a ready-made app.</p>
-            <div className="mt-6 flex justify-center gap-2">
-              <Button variant="accent" onClick={() => onCreate('git')}><Icon name="git" /> Git repository</Button>
-              <Button onClick={() => onCreate('image')}><Icon name="box" /> Docker image</Button>
-              <Button onClick={() => onCreate('database')}><Icon name="database" /> Database</Button>
-            </div>
-            <div className="mt-4 flex justify-center gap-4 text-xs text-zinc-500">
-              <button type="button" onClick={() => onCreate('template')} className="underline-offset-2 hover:text-zinc-300 hover:underline">
-                Deploy an app from a template
-              </button>
-              <button type="button" onClick={() => onCreate('compose')} className="underline-offset-2 hover:text-zinc-300 hover:underline">
-                Or a Compose file
-              </button>
-            </div>
-            </>}
-          </div>
-        </div>
-      ) : (
-        <div className="relative" style={{ width: maxX, height: maxY, minWidth: '100%', minHeight: '100%' }}>
-          <svg className="pointer-events-none absolute inset-0 size-full" aria-hidden>
-            {edges.map(({ from, to }) => {
-              const a = positions[from]
-              const b = positions[to]
-              const x1 = a.x + CARD_W / 2
-              const y1 = a.y + CARD_H / 2
-              const x2 = b.x + CARD_W / 2
-              const y2 = b.y + CARD_H / 2
-              const vertical = Math.abs(y2 - y1) > Math.abs(x2 - x1)
-              const path = vertical
-                ? `M ${x1} ${y1} C ${x1} ${(y1 + y2) / 2}, ${x2} ${(y1 + y2) / 2}, ${x2} ${y2}`
-                : `M ${x1} ${y1} C ${(x1 + x2) / 2} ${y1}, ${(x1 + x2) / 2} ${y2}, ${x2} ${y2}`
-              const hot = selected === from || selected === to
-              return (
-                <path key={`${from}>${to}`} d={path} fill="none" strokeWidth={hot ? 1.75 : 1.25} strokeDasharray="5 5"
-                  className={hot ? 'stroke-accent' : 'stroke-zinc-600'} />
-              )
-            })}
-          </svg>
-          {services.map((s) => (
-            <ServiceCard key={s.id} service={s} node={s.node_id ? nodes.find((n) => n.id === s.node_id) : undefined}
-              pos={positions[s.name]} selected={selected === s.name}
-              onPointerDown={(e) => down(e, s.name)} onPointerMove={(e) => moveTo(e, false)} onPointerUp={up} />
-          ))}
-        </div>
-      )}
-    </div>
-  )
-}
-
-function ServiceCard({ service: s, node, pos, selected, ...handlers }: {
-  service: Service
-  node?: Node
-  pos: Pos
-  selected: boolean
-  onPointerDown: (e: ReactPointerEvent) => void
-  onPointerMove: (e: ReactPointerEvent) => void
-  onPointerUp: (e: ReactPointerEvent) => void
-}) {
-  const h = healthOf(s, node ? [node] : [])
-  const k = kindOf(s)
-  const host = s.domains[0]?.host
-  const volumes = s.spec.volumes ?? []
-  return (
-    <div className="absolute select-none" style={{ left: pos.x, top: pos.y, width: CARD_W }}>
-      <div role="button" tabIndex={0} aria-label={`${s.name}: ${h.label}`} {...handlers}
-        onKeyDown={(e) => e.key === 'Enter' && navigate(servicePath(s.project, s.environment, s.name), { keepScroll: true })}
-        style={{ height: CARD_H }}
-        className={`flex cursor-pointer flex-col justify-between rounded-xl border bg-panel p-4 shadow-xl shadow-black/40 transition-[border-color,box-shadow] active:cursor-grabbing ${selected ? 'border-accent shadow-accent/10 ring-1 ring-accent/50' : 'border-line-strong hover:border-zinc-500'}`}>
-        <div className="flex items-center gap-3">
-          <span className={`grid size-9 place-items-center rounded-lg ring-1 ${k.tint}`}><Icon name={k.icon} className="size-[18px]" /></span>
-          <div className="min-w-0">
-            <div className="truncate font-semibold leading-tight">{s.name}</div>
-            <div className="truncate font-mono text-[11px] text-zinc-500">{host ?? (s.git ? s.git.repository.replace(/^https:\/\/(github\.com\/)?/, '').replace(/\.git$/, '') : s.spec.image || 'no image yet')}</div>
-          </div>
-        </div>
-        <div className="flex items-center justify-between gap-3 text-xs">
-          <Status tone={h.tone}>{h.short ?? h.label}</Status>
-          <span className="flex shrink-0 items-center gap-2 text-zinc-500">
-            {s.replicas > 1 && (
-              <span title={`${s.replicas} replicas`} className="text-[11px]">
-                {s.replicas} replicas · {(s.replica_status ?? []).filter((r) => r.status?.state === 'running').length}/{s.replicas} running
-              </span>
-            )}
-            {s.stack && <span title={`Made by the Compose stack ${s.stack}`} className="flex items-center gap-1 font-mono text-[11px]"><Icon name="layers" className="size-3" />{s.stack}</span>}
-            {s.maintenance?.enabled ? <Pill tone="warn">Maintenance</Pill> : <Time iso={s.updated_at} />}
-          </span>
-        </div>
-      </div>
-      {volumes.map((v) => (
-        <div key={v.name} className="flex flex-col items-center">
-          <span className="h-3 w-px bg-line-strong" />
-          <span className="flex max-w-full items-center gap-1.5 rounded-lg border border-line-strong bg-panel px-2.5 py-1 font-mono text-[11px] text-zinc-400 shadow-lg shadow-black/30">
-            <Icon name="disk" className="size-3.5 text-zinc-500" /><span className="truncate">{v.name}</span>
-          </span>
-        </div>
-      ))}
-    </div>
-  )
-}
-
 function PreviewBanner({ project, env }: { project: string; env: Environment }) {
   const p = env.preview!
   const [remove, setRemove] = useState(false)
   const deploy = useCan('developer')
   return (
-    <div className="sticky left-0 top-0 z-10 p-4">
+    <div className="absolute inset-x-0 top-0 z-10 cursor-default p-4 max-sm:static">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-accent/40 bg-panel/90 px-4 py-3 text-sm shadow-xl shadow-black/40 backdrop-blur">
         <span className="grid size-8 place-items-center rounded-lg bg-accent/15 text-accent-strong"><Icon name="pr" /></span>
         <div className="min-w-0">
@@ -441,6 +234,7 @@ function CreateService({ kind, project, env, onClose, onCreated }: {
   const [port, setPort] = useState('')
   const [domain, setDomain] = useState('')
   const [folder, setFolder] = useState('')
+  const [more, setMore] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -488,18 +282,19 @@ function CreateService({ kind, project, env, onClose, onCreated }: {
           <>
             <RepoPicker selected={source} onPick={(r) => { onSource(r.url); setBranch(r.default_branch || 'main') }} />
             <div className="grid gap-3 sm:grid-cols-[1fr_8rem]">
-              <Field label="Repository" hint="Slipway builds it on a builder server, from its Dockerfile or, without one, by detecting the language; then again on every push to the branch. Apps without a Dockerfile get PORT=80.">
+              <Field label="Repository">
                 <Input mono value={source} onChange={(e) => onSource(e.target.value)} placeholder="https://github.com/you/app" />
               </Field>
               <Field label="Branch"><Input mono value={branch} onChange={(e) => setBranch(e.target.value)} /></Field>
             </div>
+            <p className="-mt-2 text-xs text-zinc-500">Built from its Dockerfile, or without one by detecting the language, and again on every push.</p>
           </>
         ) : (
           <Field label="Image">
             <Input mono value={source} onChange={(e) => onSource(e.target.value)} placeholder="ghcr.io/you/app:1.0 or nginx:1.27" autoFocus />
           </Field>
         )}
-        <Field label="Service name" hint={<>Others in {env} reach it at <span className="font-mono text-zinc-400">{name || 'name'}{env === PRODUCTION ? '' : '.' + env}.{project}.internal</span>.</>}>
+        <Field label="Service name" hint={<>Your other services reach it at <span className="font-mono text-zinc-400">{name || 'name'}{env === PRODUCTION ? '' : '.' + env}.{project}.internal</span></>}>
           <Input mono value={name} onChange={(e) => { setNamed(true); setName(e.target.value.toLowerCase()) }} placeholder="web" />
         </Field>
         <div className="grid gap-3 sm:grid-cols-[1fr_7rem]">
@@ -509,14 +304,20 @@ function CreateService({ kind, project, env, onClose, onCreated }: {
             </Field>
             {!domain && <FreeAddress project={project} env={env} name={nameRe.test(name) ? name : ''} onPick={setDomain} />}
           </div>
-          <Field label="App port"><Input mono value={port} onChange={(e) => setPort(e.target.value.replace(/\D/g, ''))} placeholder="80" inputMode="numeric" /></Field>
+          <Field label="App port" ><Input mono value={port} onChange={(e) => setPort(e.target.value.replace(/\D/g, ''))} placeholder="80" inputMode="numeric" /></Field>
         </div>
-        <Field label="Folder to keep (optional)" hint="If the app saves files, such as uploads or a SQLite database, give their folder. Everything else is replaced at each deploy.">
-          <Input mono value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="/data" />
-        </Field>
+        {more ? (
+          <Field label="Folder to keep" hint="If the app saves files, such as uploads or a SQLite database, give their folder. Everything else is replaced at each deploy.">
+            <Input mono autoFocus value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="/data" />
+          </Field>
+        ) : (
+          <button type="button" onClick={() => setMore(true)} className="flex items-center gap-1.5 text-sm text-zinc-400 hover:text-zinc-100">
+            <Icon name="plus" className="size-3.5" /> Keep files the app saves, such as uploads
+          </button>
+        )}
         {error && <ErrorNote>{error}</ErrorNote>}
         <div className="flex items-center justify-between gap-2 pt-2">
-          <span className="text-xs text-zinc-500">Add variables and secrets once it exists.</span>
+          <span className="text-xs text-zinc-500">You can add variables next.</span>
           <div className="flex gap-2">
             <Button variant="ghost" onClick={onClose}>Cancel</Button>
             <Button variant="accent" type="submit" busy={busy} disabled={!source.trim()}><Icon name="rocket" /> Deploy</Button>
@@ -622,11 +423,14 @@ function ProjectSettings({ project: p, env, services, nodes, onNewEnv }: {
   const leaks = mine.filter((s) => s.environment === base).flatMap((s) =>
     Object.entries(s.spec.env ?? {}).filter(([k, v]) => sensitive.test(k) && !v.includes('${{')).map(([k]) => `${s.name}.${k}`))
 
-  useEffect(() => window.scrollTo(0, 0), [])
+  useEffect(() => {
+    // Braces: newer browsers return a promise here, which is no cleanup.
+    window.scrollTo(0, 0)
+  }, [])
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto max-w-3xl space-y-6 px-8 py-10">
+      <div className="mx-auto max-w-3xl space-y-6 px-4 py-6 sm:px-8 sm:py-10">
         <Card title="Environments" actions={deploy && <Button size="sm" onClick={onNewEnv}><Icon name="plus" className="size-3.5" /> New environment</Button>}>
           <ul className="divide-y divide-line">
             {envs.map((e) => {
@@ -661,7 +465,7 @@ function ProjectSettings({ project: p, env, services, nodes, onNewEnv }: {
                   at <span className="font-mono text-xs text-zinc-300">&lt;service&gt;-{p.name}-pr-N.{settings.domain}</span>.
                 </p>
                 {leaks.length > 0 && (
-                  <div role="note" className="rounded-lg border border-amber-900 bg-amber-950/30 px-4 py-3 text-amber-200">
+                  <div role="note" className="rounded-lg border border-amber-500/25 bg-amber-500/10 px-4 py-3 text-amber-200">
                     Previews copy {base}'s plain variables, including <span className="font-mono text-xs">{leaks.slice(0, 3).join(', ')}</span>
                     {leaks.length > 3 && ` and ${leaks.length - 3} more`}. Make credentials secrets (lock icon in a service's Variables) so previews never get them.
                   </div>
@@ -682,7 +486,7 @@ function ProjectSettings({ project: p, env, services, nodes, onNewEnv }: {
         <RulesCard project={p.name} title="Alerts" />
 
         {admin && (
-          <Card title="Danger zone" className="border-rose-950">
+          <Card title="Danger zone" className="border-rose-500/25">
             <div className="flex flex-wrap items-center justify-between gap-4 px-5 py-4 text-sm">
               <div>
                 <div className="font-medium">Delete {p.name}</div>

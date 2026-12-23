@@ -67,13 +67,34 @@ export function DomainsTab({ s, canEdit, onChanged }: { s: Service; canEdit: boo
               {canEdit && <DomainActions key={d.port} s={s} host={d.host} port={d.port || 80} onChanged={added} />}
               {st && st.state !== 'managed' && st.message && <span className="w-full text-xs text-zinc-500">{st.message}</span>}
             </header>
+            <Fold label="Redirects, password and headers" note={rulesNote(d.rules)} open={!!rulesNote(d.rules)}>
             <RulesEditor key={JSON.stringify(d.rules ?? {})} project={s.project} host={d.host} rules={d.rules} canEdit={canEdit} onSaved={onChanged} />
+            </Fold>
           </section>
         )
       })}
       <MaintenanceCard key={JSON.stringify([m?.title, m?.message, m?.retry_after_seconds, m?.allow])}
         s={s} canEdit={canEdit} onChanged={onChanged} />
     </div>
+  )
+}
+
+// rulesNote counts a domain's rules, in words; empty without any.
+function rulesNote(r?: EdgeRules): string {
+  const n = (r?.redirects?.length ?? 0) + (r?.basic_auth?.length ?? 0) + (r?.headers?.length ?? 0)
+  return n ? `${n} set` : ''
+}
+
+// Fold hides what few people need until they ask for it.
+function Fold({ label, note, open, children }: { label: string; note?: string; open?: boolean; children: ReactNode }) {
+  return (
+    <details open={open} className="group/fold">
+      <summary className="flex cursor-pointer list-none items-center gap-2 rounded-b-xl px-4 py-2.5 text-sm text-zinc-400 transition-colors hover:text-zinc-100 focus-visible:outline-2 focus-visible:outline-accent [&::-webkit-details-marker]:hidden">
+        <Icon name="chevron" className="size-3.5 -rotate-90 transition-transform group-open/fold:rotate-0" />{label}
+        {note && <span className="text-xs text-zinc-500">{note}</span>}
+      </summary>
+      <div className="border-t border-line">{children}</div>
+    </details>
   )
 }
 
@@ -198,6 +219,7 @@ function MaintenanceCard({ s, canEdit, onChanged }: { s: Service; canEdit: boole
           </div>
         )}
       </header>
+      <Fold label="What visitors see" open={on}>
       <form className="space-y-3 px-4 py-3" onSubmit={(e) => { e.preventDefault(); if (canEdit && changed && valid && !busy) void save(on) }}>
         <fieldset disabled={!canEdit || busy} className="space-y-3">
           <Labelled label="Title">
@@ -216,7 +238,7 @@ function MaintenanceCard({ s, canEdit, onChanged }: { s: Service; canEdit: boole
           </Labelled>
         </fieldset>
         {proxied.length > 0 && list.length > 0 && (
-          <div className="rounded-lg border border-amber-900/60 bg-amber-950/20 px-3 py-2 text-xs text-amber-300">
+          <div className="rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
             {proxied.join(', ')} goes through Cloudflare’s proxy, so the server sees Cloudflare’s address, not the visitor’s:
             the list above does not work there.
           </div>
@@ -228,6 +250,7 @@ function MaintenanceCard({ s, canEdit, onChanged }: { s: Service; canEdit: boole
           </div>
         )}
       </form>
+      </Fold>
     </section>
   )
 }
@@ -238,7 +261,7 @@ function Labelled({ label, hint, children }: { label: string; hint?: string; chi
       <span className="pt-1.5 text-xs text-zinc-500">{label}</span>
       <span className="min-w-0">
         {children}
-        {hint && <span className="mt-1 block text-xs text-zinc-600">{hint}</span>}
+        {hint && <span className="mt-1 block text-xs text-zinc-500">{hint}</span>}
       </span>
     </label>
   )
@@ -305,7 +328,7 @@ function RulesEditor({ project, host, rules, canEdit, onSaved }: {
           {redirects.map((r, i) => (
             <div key={i} className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
               <Input mono aria-label="From path" value={r.from} placeholder="/*" onChange={(e) => edit('redirects', i, { from: e.target.value })} className="sm:w-40 sm:shrink-0" />
-              <span className="text-zinc-600">→</span>
+              <span className="text-zinc-500">→</span>
               <Input mono aria-label="To path or URL" value={r.to} required placeholder="https://www.example.com/*" onChange={(e) => edit('redirects', i, { to: e.target.value })} />
               <select aria-label="Status code" value={r.status} onChange={(e) => edit('redirects', i, { status: Number(e.target.value) })} className={select}>
                 {[301, 302, 307, 308].map((c) => <option key={c} value={c}>{c}</option>)}

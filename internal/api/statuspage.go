@@ -197,8 +197,8 @@ var statusTemplate = template.Must(template.New("status").Funcs(template.FuncMap
 <title>{{.Page.Title}} status</title>
 {{if .Page.Description}}<meta name="description" content="{{.Page.Description}}">{{end}}
 <style>
-:root{--accent:{{.Accent}};--bg:#f4f7f7;--card:#fff;--line:#dce5e5;--text:#182022;--muted:#68797c;--up:#16a34a;--partial:#f59e0b;--down:#dc2626;--none:#c4d1d2}
-@media (prefers-color-scheme:dark){:root{--bg:#0b0f10;--card:#121819;--line:#253033;--text:#e9efef;--muted:#8d9ea1;--none:#354448}}
+:root{--accent:{{.Accent}};--bg:#fafafa;--card:#fff;--line:#e4e4e7;--text:#18181b;--muted:#5d5d66;--up:#16a34a;--partial:#f59e0b;--down:#dc2626;--none:#d4d4d8}
+@media (prefers-color-scheme:dark){:root{--bg:#0a0a0b;--card:#131315;--line:#27272b;--text:#ededef;--muted:#a1a1aa;--none:#3a3a40}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
 main{max-width:820px;margin:0 auto;padding:40px 20px 64px}
 header{display:flex;align-items:center;gap:12px;margin-bottom:28px}header img{height:36px;max-width:160px;object-fit:contain}

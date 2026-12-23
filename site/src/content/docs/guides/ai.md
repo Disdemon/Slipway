@@ -9,7 +9,7 @@ Slipway can ask Claude why something failed, using your own Anthropic API key. I
 ## Set it up
 
 ```sh
-echo $ANTHROPIC_API_KEY | slip ai set          # once; or Settings → AI diagnosis
+echo $ANTHROPIC_API_KEY | slip ai set          # once; or Settings → AI
 slip ai set --model <model> --keep-key         # change the model, keep the key
 slip ai                                        # show the provider
 slip ai rm                                     # forget it and its key

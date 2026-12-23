@@ -34,7 +34,7 @@ With the app:
 
 ## GitLab, Gitea, Forgejo and Bitbucket
 
-These connect with an access token, once per host: **Settings → Git hosts**, or:
+These connect with an access token, once per host: **Settings → Git**, or:
 
 ```sh
 echo "$TOKEN" | slip git connect gitlab --token-stdin                                  # gitlab.com

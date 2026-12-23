@@ -10,7 +10,7 @@ Slipway upgrades itself. slipd looks for a new release on GitHub once a day, and
 
 Any of these:
 
-- The dashboard: Settings → Slipway version.
+- The dashboard: Settings → Updates.
 - The CLI:
 
   ```sh

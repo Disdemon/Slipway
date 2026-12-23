@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { api, can, setUnauthorizedHandler, type SignInOptions, type User } from './api'
+import { api, can, roleTitle, setUnauthorizedHandler, type SignInOptions, type User } from './api'
 import { useCluster, worst } from './cluster'
 import { LiveProvider, useLive, useResource } from './live'
 import { Palette } from './Palette'
@@ -17,7 +17,7 @@ import { Login, Mark, Setup } from './pages/SignIn'
 import { PasswordGate, TwoFactorGate } from './pages/Members'
 import { MeContext } from './me'
 import { setTheme, themeChoice, type ThemeChoice } from './theme'
-import { ErrorNote, Icon, StatusDot, type IconName } from './ui'
+import { ErrorNote, Icon, Menu, MenuItem, StatusDot, Toaster, type IconName } from './ui'
 
 type Session =
   | { kind: 'loading' }
@@ -125,6 +125,7 @@ function Shell({ user, onUser, onSignOut }: { user: User; onUser: (u: User) => v
         <main className="min-h-0 flex-1 overflow-y-auto">{page}</main>
       </div>
       <Palette onSignOut={onSignOut} />
+      <Toaster />
     </div>
   )
 }
@@ -163,15 +164,15 @@ function Sidebar({ user, onSignOut, open }: { user: User; onSignOut: () => void;
 
       <nav className="mt-4 min-h-0 flex-1 space-y-0.5 overflow-y-auto px-3">
         {item('/', 'layers', 'Projects', route.page === 'projects')}
-        <div className="space-y-0.5 py-1 pl-3">
+        <div className="space-y-0.5 pb-2">
           {projects.map((p) => {
             const h = data ? worst(data.services.filter((s) => s.project === p.name), data.nodes) : undefined
             const active = p.name === current
             return (
               <Link key={p.id} to={projectPath(p.name)}
-                className={`flex h-7 items-center gap-2.5 border-l pl-3 pr-2 text-[13px] ${active ? 'border-accent text-zinc-100' : 'border-line text-zinc-400 hover:text-zinc-100'}`}>
+                className={`flex h-8 items-center gap-2.5 rounded-lg pl-9 pr-2.5 text-sm transition-colors ${active ? 'bg-raised text-zinc-100' : 'text-zinc-400 hover:bg-raised/60 hover:text-zinc-100'}`}>
                 <span className="truncate">{p.name}</span>
-                <span className="ml-auto">{h ? <StatusDot tone={h.tone} /> : <span className="block size-2 rounded-full bg-zinc-700" />}</span>
+                {h && h.tone !== 'ok' && h.tone !== 'idle' && <span className="ml-auto" title={h.label}><StatusDot tone={h.tone} /></span>}
               </Link>
             )
           })}
@@ -189,20 +190,25 @@ function Sidebar({ user, onSignOut, open }: { user: User; onSignOut: () => void;
       </nav>
 
       <div className="border-t border-line p-3">
-        <ThemeSwitch />
-        <div className="flex items-center gap-2.5 rounded-lg px-2 py-1.5">
-          <span className="grid size-7 shrink-0 place-items-center rounded-full bg-raised text-xs font-semibold uppercase text-zinc-300">{user.email[0]}</span>
-          <div className="min-w-0 flex-1">
-            <div className="truncate text-xs text-zinc-300" title={`${user.email}, ${user.role}`}>{user.email}</div>
-            <div className="flex items-center gap-1.5 text-[11px] text-zinc-500" title={connected ? 'Live updates on' : 'Reconnecting to slipd…'}>
-              <span className={`size-1.5 rounded-full ${connected ? 'bg-emerald-400' : 'animate-pulse bg-amber-400'}`} />
-              {connected ? 'Live' : 'Reconnecting'}
-            </div>
-          </div>
-          <button type="button" onClick={onSignOut} title="Sign out" aria-label="Sign out" className="rounded-md p-1.5 text-zinc-500 hover:bg-hover hover:text-zinc-100">
-            <Icon name="logout" />
+        <Menu up className="w-full" button={(open) => (
+          <button type="button" aria-expanded={open} aria-label="Account" className={`flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-raised ${open ? 'bg-raised' : ''}`}>
+            <span className="grid size-7 shrink-0 place-items-center rounded-full bg-raised text-xs font-semibold uppercase text-zinc-200 ring-1 ring-line-strong">{user.email[0]}</span>
+            <span className="min-w-0 flex-1 truncate text-[13px] text-zinc-300">{user.email}</span>
+            {!connected && <span title="Reconnecting to slipd…"><StatusDot tone="warn" /></span>}
+            <Icon name="dots" className="text-zinc-500" />
           </button>
-        </div>
+        )}>
+          {(close) => (
+            <>
+              <div className="flex items-center gap-1.5 px-2.5 pb-2 pt-1.5 text-xs text-zinc-500">
+                {roleTitle(user.role)} · {connected ? 'live updates on' : 'reconnecting…'}
+              </div>
+              <ThemeSwitch />
+              <MenuItem onClick={() => { close(); navigate('/settings#account') }}><Icon name="user" className="text-zinc-500" />Your account</MenuItem>
+              <MenuItem onClick={onSignOut}><Icon name="logout" className="text-zinc-500" />Sign out</MenuItem>
+            </>
+          )}
+        </Menu>
       </div>
     </aside>
   )
@@ -214,11 +220,11 @@ function ThemeSwitch() {
   const [choice, setChoice] = useState<ThemeChoice>(themeChoice)
   const options: [ThemeChoice, IconName, string][] = [['system', 'monitor', 'System'], ['light', 'sun', 'Light'], ['dark', 'moon', 'Dark']]
   return (
-    <div role="radiogroup" aria-label="Theme" className="mb-2 flex rounded-lg border border-line bg-canvas p-0.5">
+    <div role="radiogroup" aria-label="Theme" className="mx-1 mb-1 flex rounded-lg border border-line bg-canvas p-0.5">
       {options.map(([value, icon, label]) => (
         <button key={value} type="button" role="radio" aria-checked={choice === value} title={`${label} theme`}
           onClick={() => { setTheme(value); setChoice(value) }}
-          className={`flex flex-1 items-center justify-center gap-1.5 rounded-md py-1 text-[11px] transition-colors ${choice === value ? 'bg-raised text-zinc-100 shadow-sm' : 'text-zinc-500 hover:text-zinc-200'}`}>
+          className={`flex flex-1 items-center justify-center gap-1.5 rounded-md py-1 text-xs transition-colors ${choice === value ? 'bg-raised text-zinc-100 shadow-sm' : 'text-zinc-500 hover:text-zinc-200'}`}>
           <Icon name={icon} className="size-3.5" />{label}
         </button>
       ))}

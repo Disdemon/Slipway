@@ -88,7 +88,7 @@ function Value({ label, value, from }: { label: string; value: string; from?: Al
   return (
     <span>
       <span className="text-zinc-500">{label}</span> {value}
-      {from && <span className="text-zinc-600"> ({sources[from]})</span>}
+      {from && <span className="text-zinc-500"> ({sources[from]})</span>}
     </span>
   )
 }

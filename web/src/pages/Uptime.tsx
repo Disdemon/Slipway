@@ -6,7 +6,7 @@ import { useCluster } from '../cluster'
 import { useResource } from '../live'
 import { useCan } from '../me'
 import { Link, servicePath } from '../router'
-import { Button, Card, Code, Confirm, CopyButton, Empty, ErrorNote, Field, Icon, Input, Modal, Pill, Status, Tabs, Time, ago, duration, type Tone } from '../ui'
+import { Button, Card, Code, Confirm, CopyButton, Empty, ErrorNote, Field, Icon, Input, Modal, Pill, Status, Tabs, Time, ago, duration, type Tone, Page } from '../ui'
 
 // Uptime (ADR-041): every public domain is checked from outside the server
 // that serves it, by the other servers and by probes; people add their own
@@ -41,23 +41,15 @@ export function UptimePage() {
   ]
   if (admin) tabs.push({ id: 'probes', label: 'Probes' })
   return (
-    <div className="mx-auto max-w-5xl space-y-6 px-8 py-10">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Uptime</h1>
-          <p className="mt-1 text-sm text-zinc-400">
-            Your sites, checked from outside the server that runs them. A check is down when it fails twice in a row from most places.
-          </p>
-        </div>
-        <Summary checks={list} down={down} />
-      </div>
-      <div className="h-10 border-b border-line"><Tabs tabs={tabs} value={tab} onChange={setTab} className="h-full" /></div>
+    <Page title="Uptime" actions={<Summary checks={list} down={down} />}
+      about="Your sites, checked from outside the server that runs them. A check is down when it fails twice in a row from most places.">
+      <div className="h-10 border-b border-line"><Tabs tabs={tabs} value={tab} onChange={setTab} className="h-[calc(100%+1px)] overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&>button]:shrink-0 [&>button]:whitespace-nowrap" /></div>
       {checks.error && <ErrorNote>{checks.error}</ErrorNote>}
       {tab === 'checks' && <ChecksTab checks={list} loading={checks.loading} reload={checks.reload} />}
       {tab === 'pages' && <PagesTab checks={list} />}
       {tab === 'incidents' && <IncidentsTab incidents={incidents.data ?? []} error={incidents.error} checks={list} reload={incidents.reload} />}
       {tab === 'probes' && admin && <ProbesTab />}
-    </div>
+    </Page>
   )
 }
 
@@ -105,7 +97,7 @@ function ChecksTab({ checks, loading, reload }: { checks: UptimeCheck[]; loading
           <ul className="divide-y divide-line">
             {sorted.map((c) => (
               <li key={c.id}>
-                <button type="button" onClick={() => setOpen(c)} className="grid w-full grid-cols-[1fr_auto] items-center gap-x-6 gap-y-2 px-5 py-3 text-left hover:bg-raised/40 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_5rem]">
+                <button type="button" onClick={() => setOpen(c)} className="grid w-full grid-cols-[1fr_auto] items-center gap-x-6 gap-y-2 px-5 py-3 text-left hover:bg-raised/40 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_7rem]">
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
                       <Status tone={c.enabled ? statusTone[c.status] : 'idle'}><span className="font-medium text-zinc-100">{c.name}</span></Status>
@@ -120,7 +112,7 @@ function ChecksTab({ checks, loading, reload }: { checks: UptimeCheck[]; loading
                   <div className="hidden md:block"><Bars days={c.days} n={30} /></div>
                   <div className="text-right text-sm tabular-nums">
                     <div className="text-zinc-200">{pct(c.uptime['30d'])}</div>
-                    <div className="text-xs text-zinc-500">{c.last_checked_at ? `${c.last_latency_ms} ms` : '30 days'}</div>
+                    <div className="text-xs text-zinc-500">{c.last_checked_at ? `30 days · ${c.last_latency_ms} ms` : '30 days'}</div>
                   </div>
                 </button>
               </li>
@@ -265,12 +257,12 @@ function CheckDetail({ check, onClose, onChanged }: { check: UptimeCheck; onClos
           {(['1d', '7d', '30d', '90d'] as const).map((k) => (
             <div key={k} className="rounded-lg border border-line bg-canvas py-2">
               <div className="text-sm font-semibold tabular-nums text-zinc-100">{pct(c.uptime[k])}</div>
-              <div className="text-[11px] text-zinc-500">{k === '1d' ? '24 hours' : k.replace('d', ' days')}</div>
+              <div className="text-xs text-zinc-500">{k === '1d' ? '24 hours' : k.replace('d', ' days')}</div>
             </div>
           ))}
         </div>
         <div>
-          <h3 className="mb-2 text-xs font-medium uppercase tracking-wide text-zinc-500">Where it runs from</h3>
+          <h3 className="mb-2 text-xs font-medium text-zinc-500">Where it runs from</h3>
           {c.locations.length === 0 ? (
             <p className="text-sm text-zinc-500">{detail.loading ? 'Loading…' : 'No place has run it in the last few minutes. Servers and probes pick up new checks within 15 seconds.'}</p>
           ) : (

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode, type Ref }
 import { api, type Diagnosis, type Plan, type Service } from '../api'
 import { useResource } from '../live'
 import { Link } from '../router'
-import { Button, Card, Confirm, ErrorNote, Field, Icon, Input, Pill, Status, Tabs, Time, duration, type Tone } from '../ui'
+import { Button, Card, Confirm, ErrorNote, Field, Icon, Input, Pill, Status, Tabs, Time, duration, type Tone, Loading } from '../ui'
 import { LogHistory } from './LogHistory'
 import { PlanCard } from './Plans'
 
@@ -127,7 +127,7 @@ function LiveLogs({ s }: { s: Service }) {
 function LogBox({ text, tone, mark, boxRef }: { text: string; tone?: 'bad'; mark?: string; boxRef?: Ref<HTMLPreElement> }) {
   const body = text.trim() || (mark ? '(no matching lines)' : '(no output)')
   return (
-    <pre ref={boxRef} className={`max-h-[28rem] overflow-auto rounded-xl border bg-canvas p-3 font-mono text-[11.5px] leading-relaxed whitespace-pre-wrap break-all text-zinc-300 ${tone === 'bad' ? 'border-rose-900/70' : 'border-line'}`}>
+    <pre ref={boxRef} className={`max-h-[28rem] overflow-auto rounded-xl border bg-canvas p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap break-all text-zinc-300 ${tone === 'bad' ? 'border-rose-500/25' : 'border-line'}`}>
       {mark ? highlight(body, mark) : body}
     </pre>
   )
@@ -203,7 +203,7 @@ export function DiagnosisTab({ s, start, onStarted }: {
           <div className="flex items-center gap-2 font-medium text-zinc-200"><Icon name="sparkle" className="size-4 text-accent-strong" /> Diagnose with AI</div>
           <p className="mt-2 text-zinc-400">
             Claude reads this service's deploys, config changes, build log and recent output, explains what went wrong, and proposes a fix you can approve.
-            Add your Anthropic API key in <Link to="/settings" className="text-accent-strong hover:underline">Settings</Link> first.
+            Add your Anthropic API key in <Link to="/settings#ai" className="text-accent-strong hover:underline">Settings</Link> first.
           </p>
         </div>
       </div>
@@ -280,7 +280,7 @@ function DiagnosisBody({ s, d, plan }: { s: Service; d: Diagnosis; plan?: Plan }
       )}
       {error && <ErrorNote>{error}</ErrorNote>}
       {prompt !== null && (
-        <pre className="max-h-96 overflow-auto rounded-lg border border-line bg-canvas p-3 font-mono text-[11px] whitespace-pre-wrap break-all text-zinc-400">{prompt || '(nothing was sent)'}</pre>
+        <pre className="max-h-96 overflow-auto rounded-lg border border-line bg-canvas p-3 font-mono text-xs whitespace-pre-wrap break-all text-zinc-400">{prompt || '(nothing was sent)'}</pre>
       )}
     </div>
   )
@@ -304,7 +304,7 @@ export function Markdown({ text }: { text: string }) {
       i++
       while (i < lines.length && !lines[i].trimStart().startsWith('```')) body.push(lines[i++])
       i++
-      blocks.push(<pre key={blocks.length} className="overflow-auto rounded-lg border border-line bg-canvas p-2.5 font-mono text-[11.5px] text-zinc-300">{body.join('\n')}</pre>)
+      blocks.push(<pre key={blocks.length} className="overflow-auto rounded-lg border border-line bg-canvas p-2.5 font-mono text-xs text-zinc-300">{body.join('\n')}</pre>)
       continue
     }
     const bullet = /^\s*[-*]\s+/
@@ -371,7 +371,7 @@ export function AICard() {
       </>
     )}>
       <div className="px-5 py-4">
-        {!a ? <div className="text-sm text-zinc-500">Loading…</div> : editing || !a.configured ? (
+        {!a ? <Loading rows={2} className="" /> : editing || !a.configured ? (
           <AIForm current={a.configured ? a.model : undefined} onDone={() => { setEditing(false); res.reload() }} onCancel={a.configured ? () => setEditing(false) : undefined} />
         ) : (
           <dl className="grid grid-cols-[7rem_1fr] gap-x-4 gap-y-1.5 text-sm">

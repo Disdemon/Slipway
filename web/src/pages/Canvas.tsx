@@ -1,0 +1,389 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import type { Environment, Node, Project, Service } from '../api'
+import { healthOf, kindOf, references } from '../cluster'
+import { ServiceTile } from '../logos'
+import { useCan } from '../me'
+import { navigate, servicePath } from '../router'
+import { Icon, Pill, Status, Time, type IconName } from '../ui'
+import { StackList } from './Stacks'
+
+export type CreateKind = 'git' | 'image' | 'database' | 'template' | 'compose'
+
+// What an environment can start from: the Create menu and the empty canvas
+// offer the same five.
+export const createChoices: { kind: CreateKind; icon: IconName; title: string; text: string }[] = [
+  { kind: 'git', icon: 'git', title: 'Git repository', text: 'Builds it, and again on every push' },
+  { kind: 'database', icon: 'database', title: 'Database', text: 'Postgres, MySQL, MongoDB, Redis…' },
+  { kind: 'template', icon: 'sparkle', title: 'Template', text: 'Ready-made apps, such as Ghost or n8n' },
+  { kind: 'image', icon: 'box', title: 'Docker image', text: 'From any registry' },
+  { kind: 'compose', icon: 'layers', title: 'Compose file', text: 'From a repository, or pasted' },
+]
+
+const CARD_W = 264
+const CARD_H = 112
+const VOLUME_H = 30
+const GRID = 22
+const MIN_ZOOM = 0.35
+const MAX_ZOOM = 1.5
+// The service panel's width, which covers the right of a wide canvas.
+const PANEL_W = 820
+const snap = (v: number) => Math.round(v / GRID) * GRID
+const heightOf = (s: Service) => CARD_H + (s.spec.volumes?.length ?? 0) * VOLUME_H
+
+type Pos = { x: number; y: number }
+type View = Pos & { k: number }
+
+const narrow = window.matchMedia('(max-width: 639px)')
+const useNarrow = () => useSyncExternalStore((f) => {
+  narrow.addEventListener('change', f)
+  return () => narrow.removeEventListener('change', f)
+}, () => narrow.matches)
+
+const isDatabase = (s: Service) => kindOf(s).icon === 'database'
+
+// arrange puts apps in rows with the databases on rows below them, each row
+// centred, as people draw it.
+function arrange(services: Service[]): Record<string, Pos> {
+  const apps = services.filter((s) => !isDatabase(s))
+  const dbs = services.filter(isDatabase)
+  const cols = Math.max(4, Math.ceil(Math.sqrt(Math.max(apps.length, dbs.length) * 1.6)))
+  const rows: Service[][] = []
+  for (const list of [apps, dbs]) for (let i = 0; i < list.length; i += cols) rows.push(list.slice(i, i + cols))
+  const widest = Math.max(0, ...rows.map((r) => r.length))
+  const out: Record<string, Pos> = {}
+  let y = 0
+  for (const row of rows) {
+    const left = ((widest - row.length) * 330) / 2
+    row.forEach((s, i) => (out[s.name] = { x: snap(left + i * 330), y }))
+    y += snap(Math.max(...row.map(heightOf)) + 88)
+  }
+  return out
+}
+
+// useLayout keeps where cards were dragged to, in this browser.
+function useLayout(key: string, services: Service[]) {
+  const storageKey = `slipway:layout:${key}`
+  const [saved, setSaved] = useState<Record<string, Pos>>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(storageKey) ?? '{}')
+    } catch {
+      return {}
+    }
+  })
+  const positions = useMemo(() => {
+    const out = arrange(services)
+    for (const [k, v] of Object.entries(saved)) if (out[k]) out[k] = v
+    return out
+  }, [services, saved])
+  const move = (name: string, p: Pos, persist: boolean) => {
+    setSaved((s) => {
+      const next = { ...s, [name]: p }
+      if (persist) localStorage.setItem(storageKey, JSON.stringify(next))
+      return next
+    })
+  }
+  const tidy = () => {
+    localStorage.removeItem(storageKey)
+    setSaved({})
+  }
+  return { positions, move, tidy, moved: Object.keys(saved).some((n) => services.some((s) => s.name === n)) }
+}
+
+type CanvasProps = {
+  project: Project
+  env: Environment
+  services: Service[]
+  nodes: Node[]
+  selected?: string
+  banner?: ReactNode
+  onCreate: (kind: CreateKind) => void
+}
+
+// Canvas shows an environment's services: a map to drag around and zoom, or
+// on a phone a list.
+export function Canvas(props: CanvasProps) {
+  const small = useNarrow()
+  const { project: p, env, services, nodes, banner } = props
+  if (services.length === 0) {
+    return (
+      <div className="dot-grid absolute inset-0 flex flex-col overflow-auto">
+        {banner}
+        <EmptyCanvas env={env} onCreate={props.onCreate} />
+      </div>
+    )
+  }
+  if (small) {
+    const list = [...services.filter((s) => !isDatabase(s)), ...services.filter(isDatabase)]
+    return (
+      <div className="dot-grid absolute inset-0 overflow-auto">
+        {banner}
+        <ul className="space-y-3 p-4">
+          {list.map((s) => (
+            <li key={s.id}>
+              <button type="button" className="block w-full text-left" onClick={() => navigate(servicePath(p.name, env.name, s.name), { keepScroll: true })}>
+                <ServiceCard service={s} nodes={nodes} selected={props.selected === s.name} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+    )
+  }
+  return <Map {...props} />
+}
+
+function EmptyCanvas({ env, onCreate }: { env: Environment; onCreate: (kind: CreateKind) => void }) {
+  const deploy = useCan('developer')
+  return (
+    <div className="flex flex-1 items-center justify-center p-4 sm:p-6">
+      <div className="pop-in w-full max-w-xl rounded-2xl border border-line bg-panel p-6 shadow-2xl shadow-black/40 sm:p-8">
+        <h2 className="text-xl font-semibold tracking-tight">{deploy ? 'What do you want to run?' : `Nothing runs in ${env.name} yet`}</h2>
+        {deploy && (
+          <>
+            <p className="mt-1.5 text-sm text-zinc-400">Pick where it comes from. It goes into {env.name}, and you can add a domain and variables later.</p>
+            <div className="mt-6 grid gap-2.5 sm:grid-cols-2">
+              {createChoices.map((c, i) => (
+                <button key={c.kind} type="button" onClick={() => onCreate(c.kind)}
+                  className={`flex items-center gap-3 rounded-xl border border-line-strong bg-raised/60 p-3.5 text-left transition-colors hover:border-accent/60 hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent ${i === 0 ? 'sm:col-span-2' : ''}`}>
+                  <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-canvas text-accent-strong ring-1 ring-line"><Icon name={c.icon} /></span>
+                  <span className="min-w-0"><span className="block text-sm font-medium">{c.title}</span><span className="block text-xs text-zinc-400">{c.text}</span></span>
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function Map({ project: p, env, services, nodes, selected, banner }: CanvasProps) {
+  const { positions, move, tidy, moved } = useLayout(`${p.name}/${env.name}`, services)
+  const box = useRef<HTMLDivElement>(null)
+  const [view, setView] = useState<View>({ x: 0, y: 0, k: 1 })
+  // The view follows the services until someone moves it themselves.
+  const [own, setOwn] = useState(false)
+  // smooth is off while a pointer or the wheel moves the view.
+  const [smooth, setSmooth] = useState(false)
+  const [ready, setReady] = useState(false)
+  const drag = useRef<{ name?: string; start: Pos; from: Pos; moved: boolean } | null>(null)
+
+  // room is the part of the canvas an open panel leaves free.
+  const room = useCallback(() => {
+    const w = box.current?.clientWidth ?? 0
+    return { w: selected && w - PANEL_W > 200 ? w - PANEL_W : w, h: box.current?.clientHeight ?? 0 }
+  }, [selected])
+
+  const fit = useCallback((): View => {
+    const { w, h } = room()
+    // With a panel open the map may not fit beside it at a size to read.
+    const least = selected ? 0.75 : MIN_ZOOM
+    const at = services.map((s) => ({ ...positions[s.name], h: heightOf(s) }))
+    const x0 = Math.min(...at.map((a) => a.x)), x1 = Math.max(...at.map((a) => a.x)) + CARD_W
+    const y0 = Math.min(...at.map((a) => a.y)), y1 = Math.max(...at.map((a) => a.y + a.h))
+    const k = Math.min(1, Math.max(least, Math.min((w - 96) / (x1 - x0), (h - 140) / (y1 - y0))))
+    const v = { k, x: (w - (x1 - x0) * k) / 2 - x0 * k, y: Math.max(56, (h - (y1 - y0) * k) * 0.42) - y0 * k }
+    const s = selected ? at[services.findIndex((q) => q.name === selected)] : undefined
+    return s ? reveal(v, s, w, h) : v
+  }, [positions, room, selected, services])
+
+  // Before the first paint, and whenever the services or the space change.
+  useLayoutEffect(() => {
+    if (own || drag.current) return
+    setView(fit())
+    setReady(true)
+  }, [fit, own])
+  useEffect(() => {
+    if (!box.current) return
+    const ro = new ResizeObserver(() => { if (!own && !drag.current) setView(fit()) })
+    ro.observe(box.current)
+    return () => ro.disconnect()
+  }, [fit, own])
+  // A service opened from elsewhere is brought into view, out of the panel's way.
+  useEffect(() => {
+    const at = selected ? positions[selected] : undefined
+    if (!own || !at) return
+    const { w, h } = room()
+    setSmooth(true)
+    setView((v) => reveal(v, { ...at, h: CARD_H }, w, h))
+    // Only when another service opens, not as cards move.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected])
+
+  const zoom = useCallback((to: (k: number) => number, at?: Pos) => {
+    const { w, h } = room()
+    const c = at ?? { x: w / 2, y: h / 2 }
+    setOwn(true)
+    setView((v) => {
+      const k = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, to(v.k)))
+      return { k, x: c.x - ((c.x - v.x) * k) / v.k, y: c.y - ((c.y - v.y) * k) / v.k }
+    })
+  }, [room])
+
+  // The wheel moves the map; with Ctrl or ⌘, or a pinch, it zooms.
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    const on = (e: WheelEvent) => {
+      if ((e.target as HTMLElement).closest('[data-still]')) return
+      e.preventDefault()
+      setSmooth(false)
+      if (e.ctrlKey || e.metaKey) {
+        const r = el.getBoundingClientRect()
+        zoom((k) => k * Math.exp(-e.deltaY * 0.0035), { x: e.clientX - r.left, y: e.clientY - r.top })
+      } else {
+        setOwn(true)
+        const sideways = e.shiftKey && !e.deltaX
+        setView((v) => ({ ...v, x: v.x - (sideways ? e.deltaY : e.deltaX), y: v.y - (sideways ? 0 : e.deltaY) }))
+      }
+    }
+    el.addEventListener('wheel', on, { passive: false })
+    return () => el.removeEventListener('wheel', on)
+  }, [zoom])
+
+  const down = (e: ReactPointerEvent, name?: string) => {
+    if (e.button !== 0) return
+    e.stopPropagation()
+    ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+    drag.current = { name, start: { x: e.clientX, y: e.clientY }, from: name ? positions[name] : view, moved: false }
+  }
+  const moving = (e: ReactPointerEvent, last = false) => {
+    const d = drag.current
+    if (!d) return
+    const dx = e.clientX - d.start.x
+    const dy = e.clientY - d.start.y
+    if (!d.moved && Math.hypot(dx, dy) < 4) return
+    if (!d.moved) {
+      d.moved = true
+      setSmooth(false)
+      setOwn(true)
+    }
+    if (d.name) move(d.name, { x: snap(d.from.x + dx / view.k), y: snap(d.from.y + dy / view.k) }, last)
+    else setView((v) => ({ ...v, x: d.from.x + dx, y: d.from.y + dy }))
+  }
+  const up = (e: ReactPointerEvent) => {
+    const d = drag.current
+    if (d?.moved) moving(e, true)
+    drag.current = null
+    if (d?.name && !d.moved) navigate(servicePath(p.name, env.name, d.name), { keepScroll: true })
+  }
+
+  const names = new Set(services.map((s) => s.name))
+  const [over, setOver] = useState('')
+  const edges = services.flatMap((s) => references(s).filter((t) => names.has(t)).map((t) => ({ from: s, to: services.find((q) => q.name === t)! })))
+  const control = (label: string, icon: IconName, onClick: () => void) => (
+    <button type="button" aria-label={label} title={label} onClick={() => { setSmooth(true); onClick() }}
+      className="grid size-8 place-items-center text-zinc-400 transition-colors hover:bg-hover hover:text-zinc-100 focus-visible:bg-hover focus-visible:outline-none">
+      <Icon name={icon} />
+    </button>
+  )
+
+  return (
+    <div ref={box} onPointerDown={(e) => down(e)} onPointerMove={(e) => moving(e)} onPointerUp={up} onPointerCancel={() => (drag.current = null)}
+      className={`dot-grid absolute inset-0 cursor-grab touch-none overflow-clip active:cursor-grabbing ${smooth ? 'map-smooth' : ''}`}
+      style={{ backgroundPosition: `${view.x}px ${view.y}px`, backgroundSize: `${GRID * view.k}px ${GRID * view.k}px` }}>
+      <div className={`map-layer absolute left-0 top-0 origin-top-left ${ready ? '' : 'invisible'}`} style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})` }}>
+        <svg className="pointer-events-none absolute left-0 top-0 size-px overflow-visible" aria-hidden>
+          {edges.map(({ from, to }) => (
+            <path key={`${from.name}>${to.name}`} d={line(positions[from.name], heightOf(from), positions[to.name], heightOf(to))} fill="none" strokeWidth={1.5}
+              className={[from.name, to.name].some((n) => n === selected || n === over) ? 'stroke-accent' : 'stroke-zinc-700'} />
+          ))}
+        </svg>
+        {services.map((s) => (
+          <div key={s.id} role="button" tabIndex={0} aria-label={`${s.name}: ${healthOf(s, nodes).label}`}
+            className="group/card absolute select-none rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            style={{ left: positions[s.name].x, top: positions[s.name].y, width: CARD_W }}
+            onPointerEnter={() => setOver(s.name)} onPointerLeave={() => setOver('')}
+            onPointerDown={(e) => down(e, s.name)} onPointerMove={(e) => { e.stopPropagation(); moving(e) }} onPointerUp={(e) => { e.stopPropagation(); up(e) }}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter' && e.key !== ' ') return
+              e.preventDefault()
+              navigate(servicePath(p.name, env.name, s.name), { keepScroll: true })
+            }}
+            onFocus={(e) => {
+              // Tab brings a card outside the view into it.
+              if (!e.currentTarget.matches(':focus-visible')) return
+              const { w, h } = room()
+              const v = reveal(view, { ...positions[s.name], h: heightOf(s) }, w, h)
+              if (v.x === view.x && v.y === view.y) return
+              setSmooth(true)
+              setOwn(true)
+              setView(v)
+            }}>
+            <ServiceCard service={s} nodes={nodes} selected={selected === s.name} />
+          </div>
+        ))}
+      </div>
+      <div data-still className="contents" onPointerDown={(e) => e.stopPropagation()}>
+        {banner}
+        {!env.preview && <StackList project={p.name} env={env.name} />}
+        <div className="absolute bottom-4 left-4 z-10 flex cursor-default overflow-hidden rounded-lg border border-line-strong bg-panel shadow-lg shadow-black/30">
+          {control('Zoom out', 'minus', () => zoom((k) => k / 1.2))}
+          <span className="grid w-11 place-items-center text-xs tabular-nums text-zinc-400">{Math.round(view.k * 100)}%</span>
+          {control('Zoom in', 'plus', () => zoom((k) => k * 1.2))}
+          <span className="w-px bg-line-strong" />
+          {control('Show everything', 'fit', () => { setOwn(false); setView(fit()) })}
+          {moved && control('Tidy up: put the cards back in rows', 'tidy', () => { tidy(); setOwn(false) })}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// reveal moves a view no further than it takes to show a card with some
+// space around it.
+function reveal(v: View, at: Pos & { h: number }, w: number, h: number): View {
+  const into = (start: number, size: number, room: number, pad: number) =>
+    start < pad ? pad - start : start + size > room - pad ? Math.max(pad - start, room - pad - start - size) : 0
+  return {
+    ...v,
+    x: v.x + into(v.x + at.x * v.k, CARD_W * v.k, w, 32),
+    y: v.y + into(v.y + at.y * v.k, at.h * v.k, h, 56),
+  }
+}
+
+// line joins two cards at the sides that face each other.
+function line(a: Pos, ah: number, b: Pos, bh: number): string {
+  const flip = b.y < a.y
+  const [t, th, u] = flip ? [b, bh, a] : [a, ah, b]
+  if (u.y >= t.y + th) {
+    const x1 = t.x + CARD_W / 2, y1 = t.y + th, x2 = u.x + CARD_W / 2, y2 = u.y, m = (y1 + y2) / 2
+    return `M ${x1} ${y1} C ${x1} ${m}, ${x2} ${m}, ${x2} ${y2}`
+  }
+  const [l, lh, r, rh] = a.x <= b.x ? [a, ah, b, bh] : [b, bh, a, ah]
+  const x1 = l.x + CARD_W, y1 = l.y + Math.min(lh, CARD_H) / 2, x2 = r.x, y2 = r.y + Math.min(rh, CARD_H) / 2, m = (x1 + x2) / 2
+  return `M ${x1} ${y1} C ${m} ${y1}, ${m} ${y2}, ${x2} ${y2}`
+}
+
+function ServiceCard({ service: s, nodes, selected }: { service: Service; nodes: Node[]; selected: boolean }) {
+  const h = healthOf(s, nodes)
+  const running = (s.replica_status ?? []).filter((r) => r.status?.state === 'running').length
+  const from = s.domains[0]?.host ?? (s.git ? s.git.repository.replace(/^https:\/\/(github\.com\/)?/, '').replace(/\.git$/, '') : s.spec.image || 'No image yet')
+  return (
+    <div className={`overflow-hidden rounded-xl border bg-panel shadow-lg shadow-black/30 transition-[border-color,box-shadow] ${selected ? 'border-accent ring-2 ring-accent/25' : h.tone === 'bad' ? 'border-rose-500/50 group-hover/card:border-rose-500' : 'border-line-strong group-hover/card:border-zinc-600'}`}>
+      <div className="flex flex-col justify-between p-4" style={{ height: CARD_H - 2 }}>
+        <div className="flex items-center gap-3">
+          <ServiceTile service={s} />
+          <div className="min-w-0">
+            <div className="truncate text-[15px] font-semibold leading-tight">{s.name}</div>
+            <div className="mt-0.5 truncate text-xs text-zinc-400">{from}</div>
+          </div>
+        </div>
+        <div className="flex items-center justify-between gap-3 text-xs">
+          <Status tone={h.tone}>{h.short ?? h.label}</Status>
+          <span className="flex shrink-0 items-center gap-2 text-zinc-500">
+            {s.maintenance?.enabled ? <Pill tone="warn">Maintenance</Pill>
+              : s.replicas > 1 ? <span title={`${running} of ${s.replicas} replicas run`}>{running}/{s.replicas} replicas</span>
+                : s.stack ? <span title={`Made by the Compose stack ${s.stack}`} className="flex max-w-28 items-center gap-1"><Icon name="layers" className="size-3" /><span className="truncate">{s.stack}</span></span>
+                  : <Time iso={s.updated_at} />}
+          </span>
+        </div>
+      </div>
+      {s.spec.volumes?.map((v) => (
+        <div key={v.name} title={`Volume ${v.name}, at ${v.path}`} className="flex items-center gap-2 border-t border-line bg-sunken px-4 text-xs text-zinc-400" style={{ height: VOLUME_H }}>
+          <Icon name="disk" className="size-3.5 text-zinc-500" /><span className="truncate">{v.name}</span>
+        </div>
+      ))}
+    </div>
+  )
+}

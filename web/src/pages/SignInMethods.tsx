@@ -94,10 +94,10 @@ export function PasskeysCard({ user, onUser, onSignOut }: { user: User; onUser: 
         </p>
         {res.error && <ErrorNote>{res.error}</ErrorNote>}
         {res.data && !res.data.available && (
-          <ErrorNote>
+          <p className="rounded-lg border border-line bg-raised px-3 py-2 text-xs text-zinc-300">
             Passkeys work only at the dashboard's own address, <a className="underline" href={res.data.dashboard_url}>{res.data.dashboard_url}</a>,
             over HTTPS.
-          </ErrorNote>
+          </p>
         )}
         {res.data?.available && !passkeysWork() && <ErrorNote>This browser cannot use passkeys.</ErrorNote>}
         {error !== null && (reauth(error) ? <ReauthNote onSignOut={onSignOut} /> : <ErrorNote>{errText(error)}</ErrorNote>)}

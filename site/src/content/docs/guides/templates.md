@@ -45,7 +45,7 @@ The dashboard shows the same warning, with the template's file open, and the but
 
 ### Manage catalogues
 
-Admins choose where templates come from, under **Settings → Template catalogues**, or:
+Admins choose where templates come from, under **Settings → Templates**, or:
 
 ```sh
 slip templates catalogues                                   # list them

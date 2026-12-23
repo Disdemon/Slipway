@@ -1,24 +1,26 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { api, PRODUCTION, type Build, type BuildScope, type Deploy, type EnvChange, type GitSource, type Node, type ReplicaStatus, type Service, type BuildSummary } from '../api'
+import { api, type Build, type BuildScope, type EnvChange, type GitSource, type Node, type ReplicaStatus, type Service } from '../api'
 import { kindOf, plural, privateHost } from '../cluster'
 import { diagnose, sourceOf } from '../diagnose'
 import { CronTab } from './Cron'
 import { DatabaseTab, VolumeBackupsTab } from './Database'
+import { buildKey, Deployments, openBuild } from './Deployments'
 import { DiagnosisTab, LogsTab, type DiagnoseStart } from './Diagnosis'
 import { DomainsTab } from './Domains'
 import { ServiceMetricsTab } from './Metrics'
 import { activeMove, MoveStatus, ServerSection } from './Move'
 import { CommandEditor, commandText, FilesEditor, HealthEditor, healthText, LimitsEditor, PortsEditor, StorageEditor, variablesOf } from './ServiceEditors'
 import { useResource } from '../live'
+import { ServiceTile } from '../logos'
 import { useCan } from '../me'
 import { navigate, projectPath, servicePath, type PanelTab } from '../router'
-import { Button, Code, Confirm, CopyButton, ErrorNote, Host, Icon, Input, Pill, Status, Tabs, Time, duration, shortCommit, type Tone } from '../ui'
+import { Button, Code, Confirm, CopyButton, ErrorNote, Host, Icon, Input, Loading, Menu, MenuItem, Pill, Status, Tabs, toast, type Tone } from '../ui'
 // The terminal loads only when opened: xterm.js is most of its weight.
 const ShellTab = lazy(() => import('./Shell').then((m) => ({ default: m.ShellTab })))
 
 type Action = { title: string; body: ReactNode; confirm: string; danger?: boolean; run: () => Promise<void> }
 
-// ServicePanel is a service's page, opened beside the canvas like Railway's.
+// ServicePanel is a service's page, opened beside the canvas.
 export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
   project: string
   env: string
@@ -37,7 +39,8 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
     return { service, deploys, builds, nodes, node: nodes.find((n) => n.id === service.node_id) }
   }, [project, env, name])
   const [action, setAction] = useState<Action | null>(null)
-  const [logOf, setLogOf] = useState<number | null>(null)
+  // The open deployment; undefined until someone opens or closes one.
+  const [opened, setOpened] = useState<string | null | undefined>(undefined)
   const [diagnoseStart, setDiagnoseStart] = useState<DiagnoseStart | null>(null)
   // Viewers look; Developers and up change things.
   const deploy = useCan('developer')
@@ -52,7 +55,7 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
 
   const shell = (children: ReactNode) => (
     <aside aria-label={`Service ${name}`}
-      className="slide-in absolute inset-y-0 right-0 z-20 flex w-full max-w-[760px] flex-col border-l border-line-strong bg-panel shadow-[-24px_0_60px_var(--panel-shadow)]">
+      className="slide-in absolute inset-y-0 right-0 z-20 flex w-full max-w-[820px] flex-col border-l border-line-strong bg-panel shadow-[-24px_0_60px_var(--panel-shadow)]">
       {children}
     </aside>
   )
@@ -64,18 +67,23 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
       </div>,
     )
   }
-  if (!res.data) return shell(<div className="p-6 text-sm text-zinc-500">Loading…</div>)
+  if (!res.data) return shell(<Loading rows={5} />)
 
   const { service: s, deploys, builds, nodes, node } = res.data
   const health = diagnose(s, node, deploys, builds)
-  const k = kindOf(s)
   const go = (t: PanelTab) => navigate(servicePath(project, env, name, t), { replace: true, keepScroll: true })
 
+  // A healthy service says so beside its name; anything else gets a box.
+  const calm = health.tone === 'ok' || (health.tone === 'busy' && !health.detail)
+  const canRedeploy = !!s.spec.image && !activeMove(s)
   const redeploy: Action = {
     title: `Redeploy ${s.name}?`,
     body: <>Slipway starts fresh containers of the current spec as deploy #{s.deploy.number + 1}. They take traffic only once they pass the health check.</>,
     confirm: 'Redeploy',
-    run: async () => void (await api.redeploy(project, env, name)),
+    run: async () => {
+      await api.redeploy(project, env, name)
+      toast(`Redeploying ${name}`)
+    },
   }
   const build: Action = {
     title: `Build ${s.name}?`,
@@ -83,42 +91,55 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
     confirm: 'Build and deploy',
     run: async () => {
       const b = await api.startBuild(project, env, name)
-      setLogOf(b.number)
+      setOpened(buildKey(b.number))
       go('deployments')
     },
   }
 
   return shell(
     <>
-      <header className="shrink-0 space-y-4 border-b border-line px-6 pt-5">
-        <div className="flex flex-wrap items-start gap-x-3.5 gap-y-3 sm:flex-nowrap">
-          <span className={`grid size-11 shrink-0 place-items-center rounded-xl ring-1 ${k.tint}`}><Icon name={k.icon} className="size-5" /></span>
+      <header className="shrink-0 space-y-4 border-b border-line px-4 pt-5 sm:px-6">
+        <div className="flex flex-wrap items-center gap-x-3.5 gap-y-3 sm:flex-nowrap">
+          <ServiceTile service={s} size="lg" />
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-3">
               <h2 className="truncate text-xl font-semibold tracking-tight">{s.name}</h2>
-              <Pill tone={env === PRODUCTION ? 'ok' : s.preview ? 'accent' : 'busy'}>{env}</Pill>
+              {calm && <span className="shrink-0 text-xs"><Status tone={health.tone}>{health.label}</Status></span>}
             </div>
-            <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-500 sm:flex-nowrap">
-              <span className="truncate font-mono">{sourceOf(s) || 'no image yet'}</span>
-              {s.domains[0] && (
-                <a href={`https://${s.domains[0].host}`} target="_blank" rel="noreferrer" className="flex min-w-0 items-center gap-1 text-zinc-300 hover:text-zinc-50 sm:shrink-0">
-                  <Icon name="globe" className="size-3.5" /><span className="truncate">{s.domains[0].host}</span><Icon name="external" className="size-3" />
+            <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:flex-nowrap">
+              {s.domains[0] ? (
+                <a href={`https://${s.domains[0].host}`} target="_blank" rel="noreferrer" className="flex min-w-0 items-center gap-1 text-zinc-200 hover:text-accent-strong">
+                  <span className="truncate">{s.domains[0].host}</span><Icon name="external" className="size-3 text-zinc-500" />
                 </a>
-              )}
-              {deploy && !s.domains[0] && !s.database && (
+              ) : deploy && !s.database && (
                 <button type="button" onClick={() => go('domains')} className="flex shrink-0 items-center gap-1 text-accent-strong hover:underline">
-                  <Icon name="globe" className="size-3.5" />Add a domain
+                  <Icon name="plus" className="size-3.5" />Add a domain
                 </button>
               )}
+              <span className="truncate text-zinc-500">{sourceOf(s) || 'no image yet'}</span>
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-1.5 max-sm:order-last max-sm:w-full">
-            {deploy && s.git && <Button size="sm" variant="accent" onClick={() => setAction(build)}><Icon name="rocket" className="size-3.5" /> Deploy latest</Button>}
-            {deploy && <Button size="sm" onClick={() => setAction(redeploy)} disabled={!s.spec.image || !!activeMove(s)}><Icon name="refresh" className="size-3.5" /> Redeploy</Button>}
+            {deploy && (s.git ? (
+              <>
+                <Button variant="accent" onClick={() => setAction(build)}><Icon name="rocket" /> Deploy</Button>
+                <Menu align="right" button={(open) => (
+                  <button type="button" aria-label="More actions" aria-expanded={open} title="More actions" className="grid size-8 place-items-center rounded-lg border border-line-strong bg-raised text-zinc-300 hover:bg-hover"><Icon name="dots" /></button>
+                )}>
+                  {(close) => (
+                    <button type="button" role="menuitem" disabled={!canRedeploy} onClick={() => { close(); setAction(redeploy) }}
+                      className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm text-zinc-200 hover:bg-hover disabled:opacity-50">
+                      <Icon name="refresh" className="mt-0.5 text-zinc-500" />
+                      <span>Redeploy<span className="block text-xs text-zinc-500">Fresh containers, without a new build</span></span>
+                    </button>
+                  )}
+                </Menu>
+              </>
+            ) : <Button onClick={() => setAction(redeploy)} disabled={!canRedeploy}><Icon name="refresh" /> Redeploy</Button>)}
           </div>
           <CloseButton onClose={onClose} />
         </div>
-        {(!activeMove(s) || activeMove(s)?.status === 'preparing') && <HealthStrip tone={health.tone} label={health.label} detail={health.detail}
+        {!calm && (!activeMove(s) || activeMove(s)?.status === 'preparing') && <HealthStrip tone={health.tone} label={health.label} detail={health.detail}
           onDiagnose={deploy && health.tone === 'bad' ? () => { setDiagnoseStart({}); go('diagnosis') } : undefined}
           onLimit={deploy && /out of memory/.test(health.detail ?? '') ? () => {
             go('settings')
@@ -134,42 +155,37 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
             <Button size="sm" variant="ghost" className="-my-1" onClick={() => go('domains')}>Manage</Button>
           </div>
         )}
-        <Tabs className="-mx-6 -mb-0.5 h-[41px] overflow-x-auto px-6 pb-px [scrollbar-width:none] max-sm:pr-12 max-sm:[mask-image:linear-gradient(to_right,black_calc(100%-3rem),transparent)] [&>button]:shrink-0 [&>button]:whitespace-nowrap [&>button]:px-2.5" value={tab} onChange={go} tabs={[
+        <PanelTabs tab={tab} onChange={go} tabs={[
           { id: 'deployments', label: 'Deployments' },
-          { id: 'logs', label: 'Logs' },
-          ...(deploy ? [{ id: 'shell' as const, label: 'Shell' }] : []),
-          ...(!s.database ? [{ id: 'cron' as const, label: 'Cron' }] : []),
-          { id: 'metrics', label: 'Metrics' },
-          { id: 'diagnosis', label: 'Diagnosis' },
-          { id: 'variables', label: <>Variables <span className="ml-1 text-xs text-zinc-500">{Object.keys(variablesOf(s).env).length + variablesOf(s).secrets.length}</span></> },
-          ...(!s.database ? [{ id: 'domains' as const, label: 'Domains' }] : []),
           ...(s.database ? [{ id: 'database' as const, label: 'Database' }] : []),
-          ...(!s.database && s.spec.volumes?.length ? [{ id: 'backups' as const, label: 'Backups' }] : []),
+          { id: 'variables', label: <>Variables <span className="ml-1 text-xs text-zinc-500">{Object.keys(variablesOf(s).env).length + variablesOf(s).secrets.length}</span></> },
+          { id: 'logs', label: 'Logs' },
+          { id: 'metrics', label: 'Metrics' },
+          ...(!s.database ? [{ id: 'domains' as const, label: 'Domains' }] : []),
           { id: 'settings', label: 'Settings' },
+        ]} more={[
+          ...(deploy ? [{ id: 'shell' as const, label: 'Shell', icon: 'terminal' as const, text: 'Run commands inside it' }] : []),
+          ...(!s.database ? [{ id: 'cron' as const, label: 'Cron jobs', icon: 'clock' as const, text: 'Commands on a schedule' }] : []),
+          ...(!s.database && s.spec.volumes?.length ? [{ id: 'backups' as const, label: 'Backups', icon: 'disk' as const, text: 'Copies of its files' }] : []),
+          { id: 'diagnosis', label: 'Diagnosis', icon: 'sparkle', text: 'Ask the AI what is wrong' },
         ]} />
       </header>
 
       <div className="min-h-0 flex-1 overflow-y-auto">
         {tab === 'deployments' && (
-          <div className="space-y-6 p-6">
-            {s.git && (
-              <Section title="Builds" hint={`from ${s.git.branch || 'main'}`}>
-                <BuildList builds={builds} selected={logOf ?? defaultLog(builds)} onSelect={(n) => setLogOf(n === (logOf ?? defaultLog(builds)) ? -1 : n)}
-                  project={project} env={env} name={name} />
-              </Section>
-            )}
-            <Section title="Deploys" hint="each change is a health-checked deploy">
-              {s.git && heldByCI(s.build) && <HeldCommit b={s.build} />}
-              <DeployList deploys={deploys} current={s.deploy.number} service={s}
-                onDiagnose={deploy ? (d) => { setDiagnoseStart({ subject: 'deploy', number: d.number }); go('diagnosis') } : undefined}
-                onRollback={!deploy ? undefined : (d) => setAction({
+          <div className="p-4 sm:p-6">
+            <Deployments service={s} deploys={deploys} builds={builds} open={opened === undefined ? openBuild(builds) : opened} onOpen={setOpened}
+              onDiagnose={deploy ? (d) => { setDiagnoseStart({ subject: 'deploy', number: d.number }); go('diagnosis') } : undefined}
+              onRollback={!deploy ? undefined : (d) => setAction({
                 title: `Roll back to deploy #${d.number}?`,
                 body: <>Slipway deploys the spec of #{d.number} (<Code>{d.spec.image}</Code>) as a new deploy, health-checked like any other.</>,
                 confirm: `Roll back to #${d.number}`,
                 danger: true,
-                run: async () => void (await api.rollback(project, env, name, d.number)),
+                run: async () => {
+                  await api.rollback(project, env, name, d.number)
+                  toast(`Rolling back to #${d.number}`)
+                },
               })} />
-            </Section>
           </div>
         )}
         {tab === 'variables' && !deploy && <ReadOnlyVariables s={s} />}
@@ -178,12 +194,13 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
           <Variables key={`${s.deploy.number}:${(s.secret_keys ?? []).join(',')}:${JSON.stringify(s.build_vars ?? {})}`} service={s} siblings={siblings}
             onSave={async (change) => {
               await api.setEnv(project, env, name, change)
+              toast('Variables saved')
               res.reload()
             }} />
         )}
         {tab === 'logs' && <LogsTab s={s} />}
         {tab === 'shell' && deploy && (
-          <Suspense fallback={<div className="p-6 text-sm text-zinc-500">Loading…</div>}><ShellTab key={s.id} s={s} /></Suspense>
+          <Suspense fallback={<Loading />}><ShellTab key={s.id} s={s} /></Suspense>
         )}
         {tab === 'cron' && !s.database && <CronTab key={s.id} s={s} deploy={deploy} />}
         {tab === 'metrics' && <ServiceMetricsTab s={s} />}
@@ -191,13 +208,14 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
         {tab === 'domains' && !s.database && <DomainsTab key={s.id} s={s} canEdit={deploy} onChanged={res.reload} />}
         {tab === 'database' && s.database && <DatabaseTab s={s} onChanged={res.reload} />}
         {tab === 'backups' && !s.database && !!s.spec.volumes?.length && <VolumeBackupsTab key={s.id} s={s} onChanged={res.reload} />}
-        {tab === 'settings' && <ServiceSettings s={s} nodes={nodes} canScale={deploy} onScaled={res.reload} onDelete={!deploy ? undefined : () => setAction({
+        {tab === 'settings' && <ServiceSettings s={s} nodes={nodes} canScale={deploy} onChanged={res.reload} onScaled={() => { toast('Saved'); res.reload() }} onDelete={!deploy ? undefined : () => setAction({
           title: `Delete ${s.name}?`,
           body: <>Its containers stop and it is removed from {env}. Its volumes stay on the server. Services that refer to it must stop first.</>,
           confirm: `Delete ${s.name}`,
           danger: true,
           run: async () => {
             await api.deleteService(project, env, name)
+            toast(`Deleted ${name}`)
             navigate(projectPath(project, env))
           },
         })} />}
@@ -215,9 +233,36 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
   )
 }
 
-const defaultLog = (builds: Build[]) => {
-  const b = builds[0]
-  return b && (b.status === 'running' || b.status === 'queued' || b.status === 'failed' || b.status === 'waiting' || b.status === 'ci_failed') ? b.number : null
+type Tab = { id: PanelTab; label: ReactNode }
+
+// PanelTabs shows the everyday tabs in a row and the rest behind More, whose
+// label is the open one's name.
+function PanelTabs({ tab, tabs, more, onChange }: {
+  tab: PanelTab
+  tabs: Tab[]
+  more: (Tab & { icon: Parameters<typeof Icon>[0]['name']; text: string })[]
+  onChange: (t: PanelTab) => void
+}) {
+  const other = more.find((m) => m.id === tab)
+  return (
+    <div className="-mx-4 flex h-[41px] items-stretch sm:-mx-6 [&>div:last-child]:shrink-0">
+      <Tabs className="min-w-0 overflow-x-auto overflow-y-hidden pl-1 max-sm:pr-5 [scrollbar-width:none] max-sm:[mask-image:linear-gradient(to_right,black_calc(100%-1.5rem),transparent)] sm:pl-3 [&>button]:shrink-0 [&>button]:whitespace-nowrap"
+        value={tab} onChange={onChange} tabs={tabs} />
+      <Menu align="right" className="w-64" button={(open) => (
+        <button type="button" aria-expanded={open} className={`relative flex h-full items-center gap-1 pl-3 pr-4 text-sm transition-colors ${other ? 'text-zinc-100' : 'text-zinc-500 hover:text-zinc-200'}`}>
+          {other?.label ?? 'More'}<Icon name="chevron" className="size-3.5" />
+          {other && <span className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-accent" />}
+        </button>
+      )}>
+        {(close) => more.map((m) => (
+          <MenuItem key={m.id} active={m.id === tab} onClick={() => { close(); onChange(m.id) }}>
+            <Icon name={m.icon} className="text-zinc-500" />
+            <span><span className="block">{m.label}</span><span className="block text-xs text-zinc-500">{m.text}</span></span>
+          </MenuItem>
+        ))}
+      </Menu>
+    </div>
+  )
 }
 
 function CloseButton({ onClose }: { onClose: () => void }) {
@@ -231,9 +276,9 @@ function CloseButton({ onClose }: { onClose: () => void }) {
 function Section({ title, hint, actions, children }: { title: string; hint?: string; actions?: ReactNode; children: ReactNode }) {
   return (
     <section>
-      <div className="mb-2.5 flex items-baseline gap-2">
-        <h3 className="text-sm font-medium text-zinc-200">{title}</h3>
-        {hint && <span className="text-xs text-zinc-500">{hint}</span>}
+      <div className="mb-2.5 flex flex-wrap items-baseline gap-x-2 gap-y-2">
+        <h3 className="shrink-0 text-sm font-medium text-zinc-200">{title}</h3>
+        {hint && <span className={`text-xs text-zinc-500 ${actions ? 'max-sm:hidden' : ''}`}>{hint}</span>}
         {actions && <div className="ml-auto flex items-center gap-1.5">{actions}</div>}
       </div>
       {children}
@@ -243,10 +288,10 @@ function Section({ title, hint, actions, children }: { title: string; hint?: str
 
 function HealthStrip({ tone, label, detail, onDiagnose, onLimit }: { tone: Tone; label: string; detail?: string; onDiagnose?: () => void; onLimit?: () => void }) {
   const style = {
-    ok: 'border-emerald-900/60 bg-emerald-950/20',
-    busy: 'border-sky-900/60 bg-sky-950/20',
-    warn: 'border-amber-900/60 bg-amber-950/20',
-    bad: 'border-rose-900 bg-rose-950/30',
+    ok: 'border-emerald-500/25 bg-emerald-500/10',
+    busy: 'border-sky-500/25 bg-sky-500/10',
+    warn: 'border-amber-500/25 bg-amber-500/10',
+    bad: 'border-rose-500/30 bg-rose-500/10',
     idle: 'border-line bg-raised/50',
   }[tone]
   return (
@@ -265,184 +310,8 @@ function HealthStrip({ tone, label, detail, onDiagnose, onLimit }: { tone: Tone;
   )
 }
 
-const deployPill = (d: Deploy, current: number): [Tone | 'accent', string] => {
-  if (d.number === current && d.status === 'succeeded') return ['ok', 'Active']
-  return ({ pending: ['busy', 'Deploying'], succeeded: ['idle', 'Succeeded'], failed: ['bad', 'Failed'], superseded: ['idle', 'Replaced'] } as const)[d.status] as [Tone, string]
-}
-
-// PreDeployResult shows how a deploy's pre-deploy command went, and what it
-// printed on request.
-function PreDeployResult({ d, service: s }: { d: Deploy; service: Service }) {
-  const [open, setOpen] = useState(false)
-  const log = useResource(
-    () => (open ? api.preDeployLog(s.project, s.environment, s.name, d.number) : Promise.resolve(undefined)),
-    [open, s.project, s.environment, s.name, d.number, d.pre_deploy_status])
-  const status = d.pre_deploy_status
-    ?? (d.status === 'pending' && !d.automatic ? 'running' : undefined)
-  if (!status) return null
-  return (
-    <div className="mt-1 text-[11px]">
-      <span className={status === 'failed' ? 'text-rose-300' : 'text-zinc-500'}>
-        Pre-deploy command {status === 'running' ? 'not finished yet' : status}
-      </span>
-      {status !== 'running' && (
-        <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="ml-2 text-zinc-400 underline hover:text-zinc-100">
-          {open ? 'Hide output' : 'Show output'}
-        </button>
-      )}
-      {open && (log.error
-        ? <div className="mt-1"><ErrorNote>{log.error}</ErrorNote></div>
-        : <pre className="mt-1 max-h-72 overflow-auto rounded-lg border border-line bg-canvas p-2.5 font-mono text-zinc-300 whitespace-pre-wrap break-all">
-            {log.data ? log.data.output || 'It printed nothing.' : 'Loading…'}
-          </pre>)}
-    </div>
-  )
-}
-
-function DeployList({ deploys, current, service, onRollback, onDiagnose }: {
-  deploys: Deploy[]
-  current: number
-  service: Service
-  onRollback?: (d: Deploy) => void
-  onDiagnose?: (d: Deploy) => void
-}) {
-  if (deploys.length === 0) return <div className="rounded-xl border border-dashed border-line px-4 py-8 text-center text-sm text-zinc-500">No deploys yet.</div>
-  return (
-    <ul className="space-y-2">
-      {deploys.map((d) => {
-        const [tone, text] = deployPill(d, current)
-        const active = d.number === current
-        return (
-          <li key={d.number} className={`flex items-center gap-4 rounded-xl border px-4 py-3 ${active ? 'border-emerald-900/60 bg-emerald-950/10' : 'border-line bg-canvas/40'}`}>
-            <Pill tone={tone} className="w-[78px] justify-center">{text}</Pill>
-            <div className="min-w-0 flex-1">
-              <div className="flex items-baseline gap-2 text-sm">
-                <span className="tabular-nums text-zinc-300">#{d.number}</span>
-                <span className="truncate text-zinc-400">
-                  {d.rollback_of ? `${d.automatic ? 'Automatic rollback' : 'Rollback'} to #${d.rollback_of}${d.message ? ': ' : ''}` : ''}{d.message}
-                </span>
-              </div>
-              <div className="truncate font-mono text-[11px] text-zinc-500" title={d.spec.image}>{d.spec.image}</div>
-              {d.changes && d.changes.length > 0 && !(d.changes.length === 1 && d.changes[0] === 'created') && (
-                <div className="mt-0.5 truncate text-[11px] text-zinc-400" title={d.changes.join('\n')}>{d.changes.join('; ')}</div>
-              )}
-              {d.spec.pre_deploy && <PreDeployResult d={d} service={service} />}
-            </div>
-            <div className="shrink-0 text-right text-xs text-zinc-500">
-              <Time iso={d.created_at} />
-              {d.finished_at && <div>{duration(d.created_at, d.finished_at)}</div>}
-            </div>
-            <div className="w-24 shrink-0 text-right max-sm:w-auto max-sm:empty:hidden">
-              {onRollback && d.status === 'succeeded' && !active && (
-                <Button variant="ghost" size="sm" onClick={() => onRollback(d)}><Icon name="undo" className="size-3.5" /> Roll back</Button>
-              )}
-              {onDiagnose && d.status === 'failed' && (
-                <Button variant="ghost" size="sm" onClick={() => onDiagnose(d)} title={`Ask the AI why deploy #${d.number} failed`}><Icon name="sparkle" className="size-3.5" /> Diagnose</Button>
-              )}
-            </div>
-          </li>
-        )
-      })}
-    </ul>
-  )
-}
-
-const buildPill = (b: Build): [Tone, string] =>
-  ({ waiting: ['busy', 'Waiting for CI'], queued: ['busy', 'Queued'], running: ['busy', 'Building'], succeeded: ['ok', 'Built'], failed: ['bad', 'Failed'], canceled: ['idle', 'Canceled'], ci_failed: ['warn', 'CI failed'] } as const)[b.status ?? 'queued'] as [Tone, string]
-
-const heldByCI = (b: BuildSummary) => b.status === 'waiting' || b.status === 'ci_failed'
-
-// RunLink opens the check that holds or failed a commit on the git host.
-function RunLink({ url }: { url?: string }) {
-  if (!url || !/^https?:\/\//.test(url)) return null
-  return <a href={url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-accent-strong hover:underline">View run<Icon name="external" className="size-3" /></a>
-}
-
-// HeldCommit stands above the deploys for a pushed commit that is not one
-// yet, because of CI.
-function HeldCommit({ b }: { b: BuildSummary }) {
-  const waiting = b.status === 'waiting'
-  return (
-    <div className="mb-2 flex items-start gap-3 rounded-xl border border-line px-4 py-2.5 text-sm">
-      <Pill tone={waiting ? 'busy' : 'warn'}>{waiting ? 'Waiting for CI' : 'CI failed'}</Pill>
-      <div className="min-w-0 flex-1">
-        <span className="font-mono text-xs text-zinc-500">{shortCommit(b.commit)}</span>{' '}
-        <span className="text-zinc-400">{waiting ? 'deploys once every check passes' : 'was not deployed'}</span>
-        {b.message && <div className="mt-0.5 text-[11px] text-zinc-500">{b.message}</div>}
-      </div>
-      <span className="shrink-0 text-xs"><RunLink url={b.ci_url} /></span>
-    </div>
-  )
-}
-
-function BuildList({ builds, selected, onSelect, project, env, name }: {
-  builds: Build[]
-  selected: number | null
-  onSelect: (n: number) => void
-  project: string
-  env: string
-  name: string
-}) {
-  if (builds.length === 0) return <div className="rounded-xl border border-dashed border-line px-4 py-8 text-center text-sm text-zinc-500">No builds yet.</div>
-  return (
-    <ul className="overflow-hidden rounded-xl border border-line">
-      {builds.slice(0, 8).map((b) => {
-        const [tone, text] = buildPill(b)
-        const open = selected === b.number
-        return (
-          <li key={b.number} className="border-b border-line last:border-b-0">
-            <button type="button" onClick={() => onSelect(b.number)} aria-expanded={open}
-              className={`flex w-full items-center gap-4 px-4 py-2.5 text-left text-sm hover:bg-hover/60 ${open ? 'bg-hover/60' : ''}`}>
-              <Pill tone={tone} className="min-w-[78px] justify-center">{text}</Pill>
-              <span className="tabular-nums text-zinc-300">#{b.number}</span>
-              <span className="min-w-0 flex-1 truncate text-zinc-400">
-                <span className="font-mono text-xs text-zinc-500">{shortCommit(b.commit)}</span> {b.title || b.message || b.trigger}
-                {b.deploy ? <span className="text-zinc-500"> → deploy #{b.deploy}</span> : null}
-              </span>
-              <span className="shrink-0 text-xs text-zinc-500">{b.finished_at ? duration(b.started_at, b.finished_at) : <Time iso={b.created_at} />}</span>
-              <Icon name="chevron" className={`size-3.5 text-zinc-500 transition-transform ${open ? 'rotate-180' : ''}`} />
-            </button>
-            {open && !heldByCI(b) && <BuildLog project={project} env={env} name={name} number={b.number} />}
-            {open && heldByCI(b) && (
-              <div className="space-y-1 border-t border-line bg-sunken px-4 py-3 text-xs text-zinc-400">
-                <div>{b.message || 'Waiting for the git host to report the checks of this commit.'}</div>
-                <div>{b.status === 'waiting' ? 'It is built once every check passes.' : 'It was not built. The service keeps running what it ran before.'} <RunLink url={b.ci_url} /></div>
-              </div>
-            )}
-          </li>
-        )
-      })}
-    </ul>
-  )
-}
-
-function BuildLog({ project, env, name, number }: { project: string; env: string; name: string; number: number }) {
-  const { data, error } = useResource(() => api.build(project, env, name, number), [project, env, name, number])
-  const ref = useRef<HTMLPreElement>(null)
-  const follow = useRef(true)
-  useEffect(() => {
-    const el = ref.current
-    if (el && follow.current) el.scrollTop = el.scrollHeight
-  }, [data?.log])
-  if (error) return <div className="border-t border-line p-4"><ErrorNote>{error}</ErrorNote></div>
-  const missing = data ? data.log_size - (data.log?.length ?? 0) : 0
-  return (
-    <pre ref={ref} onScroll={(e) => {
-      const el = e.currentTarget
-      follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24
-    }} className="max-h-80 overflow-auto border-t border-line bg-sunken px-4 py-3 font-mono text-[11.5px] leading-relaxed text-zinc-300" aria-label={`Log of build #${number}`}>
-      {!data ? 'Loading…' : (
-        <>
-          {missing > 0 && <span className="text-zinc-500">[… {missing.toLocaleString()} earlier bytes not kept …]{'\n'}</span>}
-          {data.log || (data.status === 'queued' ? 'Waiting for the builder…' : 'No output.')}
-        </>
-      )}
-    </pre>
-  )
-}
-
 // Variables edits a service's variables and secrets together. Changes are
-// staged, like Railway's, and deploy at once with one button.
+// staged, and deploy at once with one button.
 
 type VarRow = {
   id: number
@@ -459,7 +328,7 @@ type VarRow = {
   scope?: BuildScope
 }
 
-const scopeLabels: Record<BuildScope, string> = { runtime: 'Runtime', build: 'Build + runtime', 'build-only': 'Build only' }
+const scopeLabels: Record<BuildScope, string> = { runtime: 'It runs', build: 'It builds and runs', 'build-only': 'It builds' }
 
 const scopeOf = (s: Service, key: string): BuildScope => s.build_vars?.[key] ?? 'runtime'
 
@@ -489,7 +358,7 @@ function ReadOnlyVariables({ s }: { s: Service }) {
             <div key={k} className="grid grid-cols-[minmax(8rem,14rem)_1fr] gap-3 px-4 py-2"><dt className="text-zinc-300">{k}<ScopeNote scope={scopeOf(s, k)} /></dt><dd className="break-all text-zinc-400">{v}</dd></div>
           ))}
           {secrets.map((k) => (
-            <div key={k} className="grid grid-cols-[minmax(8rem,14rem)_1fr] gap-3 px-4 py-2"><dt className="text-zinc-300">{k}<ScopeNote scope={scopeOf(s, k)} /></dt><dd className="text-zinc-600">secret</dd></div>
+            <div key={k} className="grid grid-cols-[minmax(8rem,14rem)_1fr] gap-3 px-4 py-2"><dt className="text-zinc-300">{k}<ScopeNote scope={scopeOf(s, k)} /></dt><dd className="text-zinc-500">secret</dd></div>
           ))}
         </dl>
       )}
@@ -499,7 +368,7 @@ function ReadOnlyVariables({ s }: { s: Service }) {
 
 function ScopeNote({ scope }: { scope: BuildScope }) {
   if (scope === 'runtime') return null
-  return <span className="ml-2 font-sans text-[11px] text-zinc-500">{scopeLabels[scope]}</span>
+  return <span className="ml-2 font-sans text-xs text-zinc-500">{scopeLabels[scope]}</span>
 }
 
 function Variables({ service: s, siblings, onSave }: { service: Service; siblings: Service[]; onSave: (c: EnvChange) => Promise<void> }) {
@@ -636,32 +505,39 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
             </div>
           ) : (
             <ul className="overflow-hidden rounded-xl border border-line">
+              <li aria-hidden className="flex items-center gap-2 border-b border-line bg-raised/40 px-2 py-1.5 text-xs text-zinc-500 max-sm:hidden">
+                <span className="w-5 shrink-0" />
+                <span className="w-[38%] shrink-0 px-2">Name</span>
+                <span className="flex-1 px-2">Value</span>
+                {s.git && <span className="w-32 shrink-0 px-1">Available when</span>}
+                <span className="w-[5.25rem] shrink-0" />
+              </li>
               {rows.map((r) => {
                 const shown = reveal.has(r.id)
                 const editable = !r.stored || r.replace
                 return (
-                  <li key={r.id} className={`group flex items-center gap-2 border-b border-line px-2 py-1 last:border-b-0 ${r.removed ? 'opacity-40' : ''}`}>
+                  <li key={r.id} className={`group flex items-center gap-2 border-b border-line px-2 py-1 last:border-b-0 max-sm:flex-wrap max-sm:gap-y-0.5 max-sm:py-2 ${r.removed ? 'opacity-40' : ''}`}>
                     <span className="flex w-5 shrink-0 justify-center" title={r.secret ? 'Secret: never shown again, never copied to other environments or previews' : undefined}>
                       {r.secret && <Icon name="lock" className="size-3.5 text-amber-300/80" />}
                     </span>
                     <input aria-label="Name" value={r.key} placeholder="NAME" readOnly={r.stored} autoFocus={r.id === focus}
                       onChange={(e) => update(r.id, { key: e.target.value.replace(/\s/g, '') })}
-                      className={`${cell} w-[38%] shrink-0 ${r.removed ? 'line-through' : ''} ${r.stored ? 'cursor-default hover:border-transparent focus:border-transparent focus:bg-transparent' : ''}`} />
+                      className={`${cell} w-[38%] shrink-0 max-sm:w-auto max-sm:flex-1 ${r.removed ? 'line-through' : ''} ${r.stored ? 'cursor-default hover:border-transparent focus:border-transparent focus:bg-transparent' : ''}`} />
                     {editable ? (
                       <input aria-label={`Value of ${r.key || 'variable'}`} value={r.value} autoComplete="off"
                         placeholder={r.replace ? 'new value' : 'value'} type={shown ? 'text' : 'password'}
-                        onChange={(e) => update(r.id, { value: e.target.value })} className={`${cell} flex-1`} />
+                        onChange={(e) => update(r.id, { value: e.target.value })} className={`${cell} flex-1 max-sm:order-2 max-sm:ml-7`} />
                     ) : (
-                      <span className="flex-1 px-2 font-mono text-xs tracking-widest text-zinc-500">••••••••</span>
+                      <span className="flex-1 px-2 max-sm:order-2 max-sm:ml-7 font-mono text-xs tracking-widest text-zinc-500">••••••••</span>
                     )}
                     {(s.git || scopeOf(s, r.key.trim()) !== 'runtime') && (
                       <select aria-label={`When ${r.key || 'the variable'} is available`} title="When the variable is available" disabled={r.removed}
                         value={r.scope ?? scopeOf(s, r.key.trim())} onChange={(e) => update(r.id, { scope: e.target.value as BuildScope })}
-                        className="h-7 w-32 shrink-0 rounded-md border border-transparent bg-transparent px-1 text-[11px] text-zinc-400 hover:border-line focus:border-accent focus:bg-canvas focus:outline-none">
+                        className="h-7 w-32 shrink-0 rounded-md max-sm:order-3 border border-transparent bg-transparent px-1 text-xs text-zinc-400 hover:border-line focus:border-accent focus:bg-canvas focus:outline-none">
                         {(Object.keys(scopeLabels) as BuildScope[]).map((id) => <option key={id} value={id}>{scopeLabels[id]}</option>)}
                       </select>
                     )}
-                    <span className="flex w-[5.25rem] shrink-0 items-center justify-end gap-0.5 opacity-60 group-hover:opacity-100">
+                    <span className="flex w-[5.25rem] shrink-0 items-center justify-end gap-0.5 opacity-60 group-hover:opacity-100 max-sm:opacity-100">
                       {editable && (
                         <IconButton label={shown ? 'Hide value' : 'Show value'} icon="eye" onClick={() => setReveal((s0) => {
                           const n = new Set(s0)
@@ -679,6 +555,7 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
                         else update(r.id, { removed: !r.removed })
                       }} />
                     </span>
+                    <span aria-hidden className="order-1 hidden h-0 basis-full max-sm:block" />
                   </li>
                 )
               })}
@@ -697,12 +574,12 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
           )}
           {raw === null && s.git && (
             <p className="mt-2 text-xs text-zinc-500">
-              Builds get the variables marked Build. Use a secret for anything private: a plain build variable can be read from the image's history.
+              A build only gets the variables you make available to it. Use a secret for anything private: a plain build variable can be read from the image's history.
             </p>
           )}
         </Section>
 
-        <Section title="References" hint="resolved in this environment, so copies point at their own services">
+        <Section title="References" hint="click to copy one, then use it as a value">
           <div className="space-y-2 text-xs text-zinc-400">
             {others.length === 0 ? (
               <p>Refer to another service's variable as <Code>{'${{db.POSTGRES_PASSWORD}}'}</Code> once this environment has one.</p>
@@ -711,8 +588,8 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
                 {others.map((o) => {
                   const ref = `\${{${o.name}.SLIPWAY_PRIVATE_HOST}}`
                   return (
-                    <button key={o.name} type="button" title={`Copy ${ref}`} onClick={() => navigator.clipboard?.writeText(ref)}
-                      className="flex items-center gap-1.5 rounded-lg border border-line bg-canvas px-2 py-1 font-mono text-[11px] text-zinc-300 hover:border-accent/60">
+                    <button key={o.name} type="button" title={`Copy ${ref}`} onClick={() => { void navigator.clipboard?.writeText(ref).then(() => toast('Reference copied')) }}
+                      className="flex items-center gap-1.5 rounded-lg border border-line bg-canvas px-2 py-1 font-mono text-xs text-zinc-300 hover:border-accent/60">
                       <Icon name={kindOf(o).icon} className="size-3 text-zinc-500" />{ref}
                     </button>
                   )
@@ -800,7 +677,7 @@ function WatchPaths({ s }: { s: Service }) {
   return (
     <div className="space-y-1.5">
       <textarea value={value} onChange={(e) => setValue(e.target.value)} spellCheck={false} aria-label="Watch paths"
-        rows={Math.max(2, value.split('\n').length + 1)} placeholder={'services/api/**\n!**/*.md'}
+        rows={Math.max(2, value.split('\n').length + 1)} placeholder={'Every file. For example: src/**'}
         className="w-full rounded-lg border border-line bg-canvas px-3 py-1.5 font-mono text-xs text-zinc-100 focus:border-accent focus:outline-none" />
       <div className="text-xs text-zinc-500">
         One glob per line, from the repository's root; <code>!</code> ignores. A push builds this service only when it changes a
@@ -1085,11 +962,43 @@ function PreDeployEditor({ s, canEdit, onSaved }: { s: Service; canEdit: boolean
   )
 }
 
-function ServiceSettings({ s, nodes, canScale, onScaled, onDelete }: {
+// Contents jumps to a group of a long page, and marks the one in view.
+function Contents({ groups }: { groups: [id: string, label: string][] }) {
+  const [at, setAt] = useState(groups[0][0])
+  const ids = groups.map(([id]) => id).join()
+  useEffect(() => {
+    const seen = new Set<string>()
+    const io = new IntersectionObserver((es) => {
+      for (const e of es) if (e.isIntersecting) seen.add(e.target.id); else seen.delete(e.target.id)
+      const first = ids.split(',').find((id) => seen.has(id))
+      if (first) setAt(first)
+    }, { rootMargin: '-180px 0px -45% 0px' })
+    for (const id of ids.split(',')) {
+      const el = document.getElementById(id)
+      if (el) io.observe(el)
+    }
+    return () => io.disconnect()
+  }, [ids])
+  return (
+    <nav aria-label="Settings of this service" className="sticky top-0 z-10 -mx-4 flex gap-1 overflow-x-auto border-b border-line bg-panel px-3 py-2 [scrollbar-width:none] sm:-mx-6 sm:px-5 lg:top-6 lg:mx-0 lg:w-36 lg:shrink-0 lg:flex-col lg:self-start lg:border-0 lg:p-0">
+      {groups.map(([id, label]) => (
+        <button key={id} type="button" aria-current={at === id || undefined}
+          onClick={() => { document.getElementById(id)?.scrollIntoView({ block: 'start' }); setAt(id) }}
+          className={`shrink-0 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-left text-[13px] transition-colors ${at === id ? 'bg-raised font-medium text-zinc-100' : 'text-zinc-400 hover:text-zinc-100'}`}>
+          {label}
+        </button>
+      ))}
+    </nav>
+  )
+}
+
+function ServiceSettings({ s, nodes, canScale, onScaled, onChanged, onDelete }: {
   s: Service
   nodes: Node[]
   canScale: boolean
+  // onScaled follows a saved setting; onChanged anything else that changed.
   onScaled: () => void
+  onChanged: () => void
   onDelete?: () => void
 }) {
   const row = (k: string, v: ReactNode) => (
@@ -1105,14 +1014,21 @@ function ServiceSettings({ s, nodes, canScale, onScaled, onDelete }: {
   const hostname = (id?: string) => (id ? nodes.find((n) => n.id === id)?.hostname ?? id : undefined)
   const replicas = s.replica_status ?? []
   const servers = [...new Set(replicas.map((r) => hostname(r.node_id)).filter((h): h is string => !!h))]
+  const groups: [string, string][] = [
+    ['source', 'Source'], ['networking', 'Networking'], ['storage', s.database ? 'Storage' : 'Storage and files'], ['server', 'Server'],
+    ...(canEdit || !!s.status?.container_id || !s.database ? [['deploying', 'Deploying'] as [string, string]] : []),
+    ['scaling', 'Resources'], ...(onDelete ? [['danger', 'Danger zone'] as [string, string]] : []),
+  ]
   return (
-    <div className="space-y-6 p-6">
+    <div className="gap-8 p-4 pt-0 sm:p-6 sm:pt-0 lg:flex lg:pt-6">
+      <Contents groups={groups} />
+      <div className="min-w-0 flex-1 space-y-8 max-lg:pt-5">
       {canScale && s.stack && (
         <p className="rounded-xl border border-line bg-raised px-4 py-3 text-xs text-zinc-400">
           This app comes from the Compose file <Code>{s.stack}</Code>. Deploying that file again puts its own settings back, so change lasting things there.
         </p>
       )}
-      <Section title="Source">
+      <div id="source" className="scroll-mt-14 space-y-6 lg:scroll-mt-6"><Section title="Source">
         <dl className="overflow-hidden rounded-xl border border-line">
           {s.git ? (
             <>
@@ -1127,8 +1043,8 @@ function ServiceSettings({ s, nodes, canScale, onScaled, onDelete }: {
           ) : row('Image', canScale && !s.database ? <ImageEditor key={s.spec.image} s={s} onSaved={onScaled} /> : mono(s.spec.image))}
           {!canEdit && s.spec.command?.length ? row('Command', mono(commandText(s.spec.command))) : null}
         </dl>
-      </Section>
-      <Section title="Networking">
+      </Section></div>
+      <div id="networking" className="scroll-mt-14 space-y-6 lg:scroll-mt-6"><Section title="Networking">
         <dl className="overflow-hidden rounded-xl border border-line">
           {row('Private', <span className="flex items-center justify-between gap-2">{mono(host)}<CopyButton text={host} /></span>)}
           {row('Public', s.domains.length ? (
@@ -1144,8 +1060,8 @@ function ServiceSettings({ s, nodes, canScale, onScaled, onDelete }: {
           ))}
           {canEdit ? row('Server ports', <PortsEditor key={JSON.stringify(s.spec.ports)} s={s} onSaved={onScaled} />) : s.spec.ports?.length ? row('Server ports', mono(s.spec.ports.map((p) => `${p.host_port}→${p.container_port}`).join(', '))) : null}
         </dl>
-      </Section>
-      <Section title="Storage" hint="folders that survive deploys and restarts">
+      </Section></div>
+      <div id="storage" className="scroll-mt-14 space-y-6 lg:scroll-mt-6"><Section title="Storage" hint="folders that survive deploys and restarts">
         <StorageEditor s={s} canEdit={canEdit} onSaved={onScaled} />
       </Section>
       {!s.database && (canEdit || !!s.spec.files?.length) && (
@@ -1153,10 +1069,12 @@ function ServiceSettings({ s, nodes, canScale, onScaled, onDelete }: {
           <FilesEditor s={s} canEdit={canEdit} onSaved={onScaled} />
         </Section>
       )}
-      <div id="server" className="scroll-mt-4"><Section title="Server" hint={s.pinned_node && !s.spec.volumes?.length ? 'pinned: it stays on this one' : undefined}>
-        <ServerSection s={s} nodes={nodes} canEdit={canScale} onChanged={onScaled} />
+      </div>
+      <div id="server" className="scroll-mt-14 space-y-6 lg:scroll-mt-6"><Section title="Server" hint={s.pinned_node && !s.spec.volumes?.length ? 'pinned: it stays on this one' : undefined}>
+        <ServerSection s={s} nodes={nodes} canEdit={canScale} onChanged={onChanged} />
       </Section></div>
-      {(!canEdit || !!s.status?.container_id) && <Section title="Deploy">
+      <div id="deploying" className="scroll-mt-14 space-y-6 lg:scroll-mt-6">
+      {(!canEdit || !!s.status?.container_id) && <Section title="Container">
         <dl className="overflow-hidden rounded-xl border border-line">
           {!canEdit && row('Health check', healthText(s))}
           {s.status?.container_id ? row('Container', mono(s.status.container_id.slice(0, 12))) : null}
@@ -1174,15 +1092,17 @@ function ServiceSettings({ s, nodes, canScale, onScaled, onDelete }: {
           </Section>
         </>
       )}
-      {canScale && (
-        <div id="memory-and-cpu" className="scroll-mt-4"><Section title="Memory and CPU">
-          <LimitsEditor key={`${s.spec.memory_bytes}:${s.spec.cpu_millis}:${s.spec.memory_reserved_bytes}:${s.spec.cpu_reserved_millis}`} s={s} onSaved={onScaled} />
-        </Section></div>
-      )}
       {!s.database && (
         <Section title="Pre-deploy command" hint="such as a database migration">
           <PreDeployEditor key={`${s.spec.pre_deploy?.command}:${s.spec.pre_deploy?.timeout_seconds}`} s={s} canEdit={canScale} onSaved={onScaled} />
         </Section>
+      )}
+      </div>
+      <div id="scaling" className="scroll-mt-14 space-y-6 lg:scroll-mt-6">
+      {canScale && (
+        <div id="memory-and-cpu" className="scroll-mt-14 lg:scroll-mt-6"><Section title="Memory and CPU">
+          <LimitsEditor key={`${s.spec.memory_bytes}:${s.spec.cpu_millis}:${s.spec.memory_reserved_bytes}:${s.spec.cpu_reserved_millis}`} s={s} onSaved={onScaled} />
+        </Section></div>
       )}
       <Section title="Replicas" hint="copies on different servers">
         <ReplicasEditor s={s} canScale={canScale} onScaled={onScaled} />
@@ -1210,17 +1130,19 @@ function ServiceSettings({ s, nodes, canScale, onScaled, onDelete }: {
           </div>
         )}
       </Section>
+      </div>
       {onDelete && (
-        <Section title="Danger zone">
-          <div className="flex items-center justify-between gap-4 rounded-xl border border-rose-950 px-4 py-3 text-sm">
+        <div id="danger" className="scroll-mt-14 space-y-6 lg:scroll-mt-6"><Section title="Danger zone">
+          <div className="flex items-center justify-between gap-4 rounded-xl border border-rose-500/25 px-4 py-3 text-sm">
             <div>
               <div className="font-medium">Delete {s.name}</div>
               <div className="text-xs text-zinc-500">Stops it and removes it from {s.environment}. Volumes are kept.</div>
             </div>
             <Button variant="danger" size="sm" onClick={onDelete}><Icon name="trash" className="size-3.5" /> Delete service</Button>
           </div>
-        </Section>
+        </Section></div>
       )}
+      </div>
     </div>
   )
 }

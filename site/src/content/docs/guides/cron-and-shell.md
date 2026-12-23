@@ -6,7 +6,7 @@ sidebar: { order: 12 }
 
 ## Cron jobs
 
-Run commands on a schedule from a service's **Cron** tab, or with `slip cron`. A service can have up to 20 jobs. Databases do not have cron jobs: their backups have their own schedule.
+Run commands on a schedule from a service's **More → Cron jobs**, or with `slip cron`. A service can have up to 20 jobs. Databases do not have cron jobs: their backups have their own schedule.
 
 ```sh
 slip cron add --schedule '0 3 * * *' --timezone Europe/Berlin web report -- ./report
@@ -61,7 +61,7 @@ Copied environments and previews do not copy cron jobs.
 
 ## Shell
 
-Open a shell in a service's running container from its **Shell** tab, with Ctrl+K, or with `slip shell`:
+Open a shell in a service's running container from **More → Shell** on its page, with Ctrl+K, or with `slip shell`:
 
 ```sh
 slip shell web                              # bash where the image has it, else sh

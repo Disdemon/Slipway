@@ -1,8 +1,9 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { api, can, PRODUCTION, type Node, type Project, type Service } from '../api'
-import { healthOf, kindOf, plural, useCluster, worst } from '../cluster'
+import { healthOf, plural, useCluster } from '../cluster'
+import { ServiceTile } from '../logos'
 import { Link, navigate, projectPath } from '../router'
-import { Button, ErrorNote, Field, Icon, Input, Modal, Pill, Status, StatusDot, Time } from '../ui'
+import { Button, ErrorNote, Field, Icon, Input, Modal, Page, Pill, Skeleton, Status, StatusDot, Time } from '../ui'
 import { useMe } from '../me'
 
 export function Projects() {
@@ -12,7 +13,16 @@ export function Projects() {
   const me = useMe()
   const create = !!me && can(me, 'developer') && (can(me, 'admin') || me.all_projects !== false)
   if (error && !data) return <div className="p-10"><ErrorNote>{error}</ErrorNote></div>
-  if (!data) return <div className="p-10 text-sm text-zinc-500">Loading…</div>
+  if (!data) {
+    return (
+      <Page title="Projects">
+        <div role="status" className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+          <span className="sr-only">Loading…</span>
+          {[0, 1, 2].map((i) => <Skeleton key={i} className="h-44 rounded-2xl" />)}
+        </div>
+      </Page>
+    )
+  }
   const { services, nodes, projects } = data
   const health = services.map((s) => healthOf(s, nodes))
   const failing = health.filter((h) => h.tone === 'bad').length
@@ -20,36 +30,25 @@ export function Projects() {
   const running = health.filter((h) => h.tone === 'ok').length
 
   return (
-    <div className="mx-auto max-w-6xl px-8 py-10">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Projects</h1>
-          <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-zinc-400">
-            {services.length === 0 ? <Status tone="idle">Nothing deployed yet</Status> : <Status tone={running ? 'ok' : 'idle'}>{running} running</Status>}
-            {busy > 0 && <Status tone="busy">{busy} deploying</Status>}
-            {services.length > 0 && <Status tone={failing ? 'bad' : 'idle'}>{failing} failing</Status>}
-            <span className="text-zinc-500 max-sm:hidden">·</span>
-            <Link to="/servers" className="hover:text-zinc-100">{nodes.filter((n) => n.connected).length} of {plural(nodes.length, 'server')} connected</Link>
-          </div>
-        </div>
-        {create && <Button variant="accent" onClick={() => setCreating(true)}><Icon name="plus" /> New project</Button>}
-      </div>
-
+    <Page title="Projects"
+      about={
+        <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          {services.length === 0 ? 'Nothing deployed yet' : <Status tone={running ? 'ok' : 'idle'}>{running} running</Status>}
+          {busy > 0 && <Status tone="busy">{busy} deploying</Status>}
+          {failing > 0 && <Status tone="bad">{failing} failing</Status>}
+          <Link to="/servers" className="hover:text-zinc-100">{nodes.filter((n) => n.connected).length} of {plural(nodes.length, 'server')} connected</Link>
+        </span>
+      }
+      actions={create && <Button variant="accent" onClick={() => setCreating(true)}><Icon name="plus" /> New project</Button>}>
       {create && services.length === 0 && <GetStarted projects={projects} nodes={nodes} onNewProject={() => setCreating(true)} />}
 
-      <div className="mt-8 grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
         {projects.map((p) => (
           <ProjectCard key={p.id} project={p} services={services.filter((s) => s.project === p.name)} nodes={nodes} />
         ))}
-        {create && (
-          <button type="button" onClick={() => setCreating(true)}
-            className="flex min-h-56 flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-line-strong text-sm text-zinc-500 transition-colors hover:border-accent/60 hover:text-zinc-200">
-            <Icon name="plus" className="size-5" /> New project
-          </button>
-        )}
       </div>
       {creating && <NewProject onClose={() => setCreating(false)} />}
-    </div>
+    </Page>
   )
 }
 
@@ -73,7 +72,7 @@ function GetStarted({ projects, nodes, onNewProject }: { projects: Project[]; no
     </li>
   )
   return (
-    <section aria-label="Get started" className="mt-8 overflow-hidden rounded-2xl border border-line bg-panel">
+    <section aria-label="Get started" className="overflow-hidden rounded-2xl border border-line bg-panel">
       <h2 className="border-b border-line px-5 py-3.5 text-sm font-semibold">Get started</h2>
       <ol className="divide-y divide-line">
         {step(1, ready, ready ? 'Your server is ready' : nodes.length ? 'Your server is not connected' : 'Add a server',
@@ -92,41 +91,42 @@ function ProjectCard({ project: p, services, nodes }: { project: Project; servic
   const prod = services.filter((s) => s.environment === PRODUCTION)
   const envs = (p.environments ?? []).filter((e) => !e.preview)
   const previews = (p.environments ?? []).filter((e) => e.preview).length
-  const h = worst(services, nodes)
-  const updated = services.map((s) => s.updated_at).sort().at(-1)
+  const health = services.map((x) => healthOf(x, nodes))
+  const bad = services.filter((_, i) => health[i].tone === 'bad')
+  const failing = bad.length
+  const busy = health.filter((x) => x.tone === 'busy').length
+  const warn = health.filter((x) => x.tone === 'warn').length
+  const updated = services.map((x) => x.updated_at).sort().at(-1)
   return (
-    <Link to={projectPath(p.name)} className="group overflow-hidden rounded-2xl border border-line bg-panel transition-colors hover:border-line-strong">
-      <div className="dot-grid relative flex h-36 items-center justify-center gap-3 border-b border-line px-6">
-        {prod.length === 0 ? (
-          <span className="text-xs text-zinc-500">No services yet</span>
-        ) : (
-          prod.slice(0, 5).map((s) => {
-            const k = kindOf(s)
-            const sh = healthOf(s, nodes)
-            return (
-              <div key={s.id} title={s.name}
-                className="relative grid size-12 place-items-center rounded-xl border border-line-strong bg-panel shadow-lg shadow-black/40 transition-transform group-hover:-translate-y-0.5">
-                <span className={`grid size-8 place-items-center rounded-lg ring-1 ${k.tint}`}><Icon name={k.icon} /></span>
-                <span className="absolute -right-1 -top-1"><StatusDot tone={sh.tone} /></span>
-              </div>
-            )
-          })
-        )}
-        {prod.length > 5 && <span className="text-xs text-zinc-500">+{prod.length - 5}</span>}
-      </div>
-      <div className="space-y-2 px-5 py-4">
-        <div className="flex items-center justify-between gap-3">
-          <span className="truncate font-semibold">{p.name}</span>
-          {h && <StatusDot tone={h.tone} />}
-        </div>
-        <div className="flex flex-wrap items-center gap-1.5 text-xs text-zinc-500">
-          <span>{plural(prod.length, 'service')}</span>
-          <span>·</span>
-          <span>{plural(envs.length, 'environment')}</span>
-          {previews > 0 && <Pill tone="accent"><Icon name="pr" className="size-3" />{previews}</Pill>}
-          {updated && <span className="ml-auto"><Time iso={updated} /></span>}
-        </div>
-      </div>
+    <Link to={projectPath(p.name)} className="group flex flex-col rounded-2xl border border-line bg-panel p-5 transition-colors hover:border-line-strong hover:bg-raised/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+      <span className="flex items-center justify-between gap-3">
+        <span className="truncate text-base font-semibold tracking-tight">{p.name}</span>
+        <span className="shrink-0 text-xs">
+          {failing ? <Status tone="bad">{failing === 1 ? bad[0].name : failing} failing</Status>
+            : warn ? <Status tone="warn">{warn} to look at</Status>
+              : busy ? <Status tone="busy">{busy} deploying</Status>
+                : services.length ? <Status tone="ok">Running</Status> : null}
+        </span>
+      </span>
+      <span className="my-6 flex min-h-9 items-center gap-2">
+        {prod.length === 0 && <span className="text-sm text-zinc-500">No services yet</span>}
+        {prod.slice(0, 6).map((x) => {
+          const tone = healthOf(x, nodes).tone
+          return (
+            <span key={x.id} title={x.name} className="relative">
+              <ServiceTile service={x} />
+              {tone !== 'ok' && <span className="absolute -right-1 -top-1 flex rounded-full bg-panel p-0.5"><StatusDot tone={tone} /></span>}
+            </span>
+          )
+        })}
+        {prod.length > 6 && <span className="pl-1 text-xs text-zinc-500">+{prod.length - 6}</span>}
+      </span>
+      <span className="mt-auto flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-zinc-500">
+        <span>{plural(services.length, 'service')}</span>
+        {envs.length > 1 && <span>· {plural(envs.length, 'environment')}</span>}
+        {previews > 0 && <Pill tone="accent"><Icon name="pr" className="size-3" />{previews}</Pill>}
+        {updated && <span className="basis-full">Updated <Time iso={updated} /></span>}
+      </span>
     </Link>
   )
 }

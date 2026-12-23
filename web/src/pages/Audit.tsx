@@ -2,7 +2,7 @@ import { Fragment, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { api, auditExportURL, type AuditCheck, type AuditEntry, type AuditFilter } from '../api'
 import { Link, projectPath } from '../router'
 import { useResource } from '../live'
-import { Button, Card, Code, Empty, ErrorNote, Pill, Time, type Tone } from '../ui'
+import { Button, Card, Code, Empty, ErrorNote, Pill, Time, type Tone, Page } from '../ui'
 
 const ranges = [
   { id: '1', label: 'Last 24 hours' },
@@ -30,7 +30,7 @@ function Who({ e }: { e: AuditEntry }) {
 
 function What({ e, linked }: { e: AuditEntry; linked: boolean }) {
   const text = [e.project, e.environment, e.target].filter(Boolean).join('/')
-  if (!text) return <span className="text-zinc-600">—</span>
+  if (!text) return <span className="text-zinc-500">—</span>
   if (linked && e.project) {
     return <Link to={projectPath(e.project, e.environment)} className="truncate hover:text-zinc-100 hover:underline">{text}</Link>
   }
@@ -146,7 +146,7 @@ export function AuditLog({ project }: { project?: string }) {
                     <td className="max-w-[14rem] px-2 py-2"><Who e={e} /></td>
                     <td className="px-2 py-2 font-mono text-xs text-zinc-200">{e.action}</td>
                     <td className="max-w-[14rem] px-2 py-2 text-zinc-300"><What e={e} linked={!project} /></td>
-                    <td className="px-2 py-2">{e.status ? <Pill tone={statusTone(e.status)}>{e.status}</Pill> : <span className="text-zinc-600">—</span>}</td>
+                    <td className="px-2 py-2">{e.status ? <Pill tone={statusTone(e.status)}>{e.status}</Pill> : <span className="text-zinc-500">—</span>}</td>
                     <td className="whitespace-nowrap px-5 py-2 font-mono text-xs text-zinc-500">{e.address || '—'}</td>
                   </tr>
                   {open === e.seq && (
@@ -154,11 +154,11 @@ export function AuditLog({ project }: { project?: string }) {
                       <td colSpan={6} className="space-y-2 px-5 py-3 text-xs text-zinc-400">
                         <div>Entry #{e.seq} · {new Date(e.at).toLocaleString()}{e.user_agent && <> · {e.user_agent}</>}</div>
                         {e.details && Object.keys(e.details).length > 0 && (
-                          <pre className="max-h-64 overflow-auto rounded-lg border border-line bg-canvas p-3 font-mono text-[11px] text-zinc-300">
+                          <pre className="max-h-64 overflow-auto rounded-lg border border-line bg-canvas p-3 font-mono text-xs text-zinc-300">
                             {JSON.stringify(e.details, null, 2)}
                           </pre>
                         )}
-                        <div className="font-mono text-[11px] text-zinc-600">hash {e.hash}</div>
+                        <div className="font-mono text-xs text-zinc-500">hash {e.hash}</div>
                       </td>
                     </tr>
                   )}
@@ -209,18 +209,11 @@ function ChainCheck() {
 
 export function AuditPage() {
   return (
-    <div className="mx-auto max-w-6xl space-y-6 px-8 py-10">
-      <div>
-        <div className="text-sm text-zinc-500"><Link to="/settings" className="hover:text-zinc-200">Settings</Link> /</div>
-        <h1 className="text-2xl font-semibold tracking-tight">Audit log</h1>
-        <p className="mt-1 max-w-2xl text-sm text-zinc-400">
-          Every change made through the dashboard, the CLI or the API, sign-ins, reads that reveal secrets, and what Slipway did on its own.
-          Secret values are never recorded. Each entry is chained to the one before it, so a changed or removed entry shows.
-        </p>
-      </div>
+    <Page title="Audit log" above={<Link to="/settings#logs" className="mb-2 inline-block text-sm text-zinc-400 hover:text-zinc-100">← Settings</Link>}
+      about="Every change made through the dashboard, the CLI or the API, sign-ins, reads that reveal secrets, and what Slipway did on its own. Secret values are never recorded. Each entry is chained to the one before it, so a changed or removed entry shows.">
       <ChainCheck />
       <AuditLog />
-    </div>
+    </Page>
   )
 }
 

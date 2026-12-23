@@ -417,7 +417,7 @@ export function Palette({ onSignOut }: { onSignOut: () => void }) {
             {results.length === 0 && <li className="px-4 py-6 text-center text-sm text-zinc-500">{data.loaded ? 'Nothing matches.' : 'Loading…'}</li>}
             {sections.map((sec, si) => (
               <li key={si} role="presentation">
-                {sec.title && <div className="px-4 pb-1 pt-2 text-[11px] font-medium uppercase tracking-wide text-zinc-500">{sec.title}</div>}
+                {sec.title && <div className="px-4 pb-1 pt-2 text-xs font-medium text-zinc-500">{sec.title}</div>}
                 <ul role="presentation">
                   {sec.items.map((r) => {
                     const i = index++

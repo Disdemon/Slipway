@@ -123,7 +123,7 @@ export function LogHistory({ s }: { s: Service }) {
               {result.more_before ? 'No matches yet. Load older lines to keep looking.' : source === 'http' ? 'No stored requests match.' : 'No stored lines match.'}
             </div>
           ) : (
-            <div ref={box} className="max-h-[32rem] overflow-auto rounded-xl border border-line bg-canvas p-3 font-mono text-[11.5px] leading-relaxed">
+            <div ref={box} className="max-h-[32rem] overflow-auto rounded-xl border border-line bg-canvas p-3 font-mono text-xs leading-relaxed">
               {lines.map((l, i) => <Row key={`${l.time}-${l.workload}-${i}`} line={l} showServer={servers > 1} />)}
             </div>
           )}
@@ -154,7 +154,7 @@ function Row({ line, showServer }: { line: LogLine; showServer: boolean }) {
       <time dateTime={line.time} title={line.time} className="shrink-0 text-zinc-500">
         {at.toLocaleDateString(undefined, { month: '2-digit', day: '2-digit' })} {at.toLocaleTimeString(undefined, { hour12: false })}
       </time>
-      {showServer && <span className="shrink-0 text-zinc-600">{line.server}</span>}
+      {showServer && <span className="shrink-0 text-zinc-500">{line.server}</span>}
       <span className={`min-w-0 whitespace-pre-wrap break-all ${tone}`}>{body}</span>
     </div>
   )
