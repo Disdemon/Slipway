@@ -304,7 +304,7 @@ export function Modal({ title, children, onClose, wide }: { title: ReactNode; ch
   }, [])
   return (
     <dialog ref={ref} onClose={onClose} onClick={(e) => e.target === ref.current && onClose()}
-      className={`pop-in m-auto w-full ${wide ? 'max-w-xl' : 'max-w-md'} rounded-2xl border border-line-strong bg-panel p-0 text-zinc-100 shadow-2xl shadow-black/60 backdrop:bg-black/50`}>
+      className={`pop-in m-auto w-[calc(100%-1.5rem)] ${wide ? 'max-w-xl' : 'max-w-md'} rounded-2xl border border-line-strong bg-panel p-0 text-zinc-100 shadow-2xl shadow-black/60 backdrop:bg-black/50`}>
       <div className="flex items-center justify-between px-6 pb-1 pt-5">
         <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
         <button type="button" aria-label="Close" onClick={onClose} className="rounded-md p-1 text-zinc-500 hover:bg-hover hover:text-zinc-100">
