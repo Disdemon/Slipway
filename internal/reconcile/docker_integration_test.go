@@ -229,3 +229,83 @@ func TestEntrypointUserAndSharedVolumeInDocker(t *testing.T) {
 		time.Sleep(300 * time.Millisecond)
 	}
 }
+
+// TestRunsOnceInDocker: a job that fails once is tried again, ends well, and
+// is not run again by the passes after it.
+func TestRunsOnceInDocker(t *testing.T) {
+	if os.Getenv("SLIPWAY_DOCKER_TESTS") != "1" {
+		t.Skip("set SLIPWAY_DOCKER_TESTS=1 to run against the local Docker daemon")
+	}
+	client, err := docker.NewFromEnv()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+	b := make([]byte, 4)
+	_, _ = rand.Read(b)
+	id := hex.EncodeToString(b)
+	nodeID, volume := "test-"+id, "test-"+id+"-files"
+	job := workload.Spec{Name: "job-" + id, Image: "busybox:1.37", Volumes: []workload.Volume{{Name: volume, Path: "/files"}},
+		Command: []string{"sh", "-c", "echo run >>/files/runs; [ $(wc -l </files/runs) -ge 2 ]"}, Once: &workload.Once{Retries: 2}}
+	var status *agentv1.ReportStatusRequest
+	deploy := uint64(1)
+	w := &Workloads{Runtime: client, NodeID: nodeID, StopTimeout: time.Second, PullTimeout: 2 * time.Minute, Log: slog.New(slog.NewTextHandler(os.Stderr, nil)),
+		OnStatus: func(st *agentv1.ReportStatusRequest) { status = st },
+		Desired: func() Desired {
+			return Desired{Known: true, Generation: deploy, Workloads: []workload.Spec{job}, Deploys: map[string]uint64{job.Name: deploy}}
+		}}
+	t.Cleanup(func() {
+		ctx := context.Background()
+		cs, err := client.ListContainers(ctx, map[string]string{LabelNode: nodeID})
+		if err != nil {
+			t.Error(err)
+		}
+		for _, c := range cs {
+			_ = client.RemoveContainer(ctx, c.ID)
+		}
+		_ = client.RemoveVolume(ctx, workload.DockerVolumeName(volume))
+	})
+	run := func(number uint64) {
+		t.Helper()
+		deploy = number
+		for {
+			if err := w.Reconcile(ctx); err != nil {
+				t.Fatal(err)
+			}
+			st := status.GetWorkloads()[0]
+			if st.GetFinishedDeploy() == number {
+				return
+			}
+			if st.GetFailedDeploy() == number || ctx.Err() != nil {
+				t.Fatalf("deploy %d: %v", number, st)
+			}
+			time.Sleep(200 * time.Millisecond)
+		}
+	}
+	only := func() docker.ContainerDetails {
+		t.Helper()
+		cs, err := client.ListContainers(ctx, map[string]string{LabelWorkload: job.Name})
+		if err != nil || len(cs) != 1 || cs[0].Running() {
+			t.Fatalf("containers: %+v, %v", cs, err)
+		}
+		d, err := client.InspectContainer(ctx, cs[0].ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	run(1)
+	first := only()
+	if first.RestartCount != 1 {
+		t.Errorf("tried again %d times, want 1", first.RestartCount)
+	}
+	run(1)
+	if again := only(); again.ID != first.ID || again.State.StartedAt != first.State.StartedAt {
+		t.Errorf("it ran again: %+v, was %+v", again, first)
+	}
+	run(2)
+	if second := only(); second.ID == first.ID {
+		t.Error("the next deploy did not run it")
+	}
+}

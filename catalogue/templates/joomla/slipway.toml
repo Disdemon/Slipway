@@ -5,20 +5,22 @@
     image = "joomla:6.1.0-apache"
     domains = ["{{domain}}"]
     volumes = ["joomla-data:/var/www/html"]
-    secrets = ["JOOMLA_ADMIN_PASSWORD", "JOOMLA_DB_PASSWORD"]
+    secrets = ["JOOMLA_ADMIN_PASSWORD"]
+    wait_for = ["joomla-db"]
     [services.joomla.env]
       JOOMLA_ADMIN_EMAIL = "{{admin_email}}"
       JOOMLA_ADMIN_USER = "Joomla Administrator"
       JOOMLA_ADMIN_USERNAME = "admin"
       JOOMLA_DB_HOST = "joomla-db"
       JOOMLA_DB_NAME = "joomla"
+      JOOMLA_DB_PASSWORD = "${{joomla-db.MARIADB_PASSWORD}}"
       JOOMLA_DB_USER = "joomla"
       JOOMLA_SITE_NAME = "Joomla"
   [services.joomla-db]
     image = "mariadb:11.4"
     volumes = ["joomla-db-db:/var/lib/mysql"]
+    secrets = ["MARIADB_PASSWORD"]
     [services.joomla-db.env]
       MARIADB_DATABASE = "joomla"
-      MARIADB_PASSWORD = "${{joomla.JOOMLA_DB_PASSWORD}}"
       MARIADB_RANDOM_ROOT_PASSWORD = "1"
       MARIADB_USER = "joomla"

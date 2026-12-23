@@ -6,6 +6,7 @@
     domains = ["{{domain}}"]
     volumes = ["bookstack-data:/config"]
     secrets = ["APP_KEY"]
+    wait_for = ["bookstack-mariadb"]
     [services.bookstack.env]
       APP_URL = "https://{{domain}}"
       DB_DATABASE = "bookstack"

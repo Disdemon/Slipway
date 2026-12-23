@@ -213,6 +213,8 @@ func desiredState(node state.Node, services []state.Service, builds []state.Buil
 		pw.Deploy = uint64(svc.Deploy.Number)
 		pw.DiscardVolumes = svc.Preview
 		pw.PreDeployStep = preDeployStep(svc)
+		pw.Waiting = svc.WaitingFor()
+		pw.OnceDone = svc.Spec.Once != nil && svc.Deploy.Status != state.DeployPending
 		if svc.CannotSleep() == "" {
 			pw.SleepAfterSeconds = uint32(svc.SleepAfter * 60)
 		}
@@ -527,6 +529,7 @@ func (cp *ControlPlane) DeleteService(ctx context.Context, project, env, name st
 		return storeErr(err)
 	}
 	cp.notify(change)
+	cp.releaseWaiting(ctx)
 	cp.emit(EventService, project, env, name)
 	cp.log.Info("service deleted", "project", project, "environment", env, "service", name)
 	return nil

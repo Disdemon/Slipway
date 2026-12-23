@@ -6,6 +6,7 @@
     domains = ["{{domain}}:3000"]
     volumes = ["reactive-resume-data:/app/data"]
     secrets = ["AUTH_SECRET", "ENCRYPTION_SECRET"]
+    wait_for = ["reactive-resume-postgres"]
     [services.reactive-resume.env]
       APP_URL = "https://{{domain}}"
       DATABASE_URL = "postgresql://postgres:${{reactive-resume-postgres.POSTGRES_PASSWORD}}@${{reactive-resume-postgres.SLIPWAY_PRIVATE_HOST}}:5432/reactive_resume"

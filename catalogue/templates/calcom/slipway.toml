@@ -5,6 +5,7 @@
     image = "calcom/cal.com:v6.2.0"
     domains = ["{{domain}}:3000"]
     secrets = ["CALCOM_APP_CREDENTIAL_ENCRYPTION_KEY", "CALCOM_CREDENTIAL_SYNC_SECRET", "CALCOM_SERVICE_ACCOUNT_ENCRYPTION_KEY", "CALENDSO_ENCRYPTION_KEY", "CAL_VIDEO_RECORDING_TOKEN_SECRET", "CRON_API_KEY", "NEXTAUTH_SECRET"]
+    wait_for = ["calcom-postgres"]
     [services.calcom.env]
       ALLOWED_HOSTNAMES = "\"{{domain}}\""
       API_KEY_PREFIX = "cal_"

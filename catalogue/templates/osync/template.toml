@@ -27,9 +27,10 @@ notes = "A community template converted from Dokploy's templates; Slipway has no
   [generate.osync]
     ADMIN_PASSWORD = "alnum:24"
     BETTER_AUTH_SECRET = "hex:32"
-    GEN_MINIO_KMS_KEY = "base64:32"
-    S3_SECRET_KEY = "alnum:32"
     SYNC_TOKEN_SECRET = "hex:32"
+  [generate.osync-minio]
+    GEN_MINIO_KMS_KEY = "base64:32"
+    MINIO_ROOT_PASSWORD = "alnum:32"
 
 [check]
   path = "/"

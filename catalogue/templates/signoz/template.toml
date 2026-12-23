@@ -1,0 +1,24 @@
+title = "Signoz"
+description = "SigNoz is an open-source Datadog or New Relic alternative. Get APM, logs,traces, metrics, exceptions, & alerts in a single tool."
+category = "Monitoring"
+website = "https://signoz.io/"
+tags = ["monitoring", "observability", "metrics", "traces", "logs", "opentelemetry", "apm"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[[inputs]]
+  key = "signoz_otel_collector_domain"
+  label = "Domain for signoz-otel-collector"
+  hint = "Another domain pointed at your servers."
+  kind = "domain"
+  default = ""
+  optional = false
+
+[generate]
+  [generate.signoz]
+    SIGNOZ_JWT_SECRET = "alnum:64"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

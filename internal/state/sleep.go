@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -35,6 +36,12 @@ func (s Service) CannotSleep() string {
 		return "a database is used by other services, which Slipway does not see"
 	case len(s.Domains) == 0:
 		return "it has no domain, so nobody could wake it"
+	case len(s.PathOf) > 0:
+		return s.PathOf[0].Host + s.PathOf[0].Path + " leads to it, and a visitor there would not wake it"
+	case slices.ContainsFunc(s.Domains, func(d Domain) bool {
+		return d.Rules != nil && slices.ContainsFunc(d.Rules.Paths, func(p PathRoute) bool { return p.To(s) == s.Name })
+	}):
+		return "a path of its domain leads to another port of it, and a visitor there would not wake it"
 	case s.Replicas > 1:
 		return "it runs as several replicas"
 	case len(s.Spec.Ports) > 0:

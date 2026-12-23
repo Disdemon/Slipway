@@ -1,0 +1,16 @@
+title = "Kanbn"
+description = "The open-source project management alternative to Trello."
+category = "Productivity"
+website = "https://kan.bn/"
+tags = ["collaboration", "project-management", "kanban-board", "task-management"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.kanbn]
+    BETTER_AUTH_SECRET = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

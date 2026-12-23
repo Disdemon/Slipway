@@ -76,6 +76,7 @@ type SettingsRequest struct {
 	// arguments. User is who the container runs as, user[:group].
 	Entrypoint  *string               `json:"entrypoint,omitempty"`
 	User        *string               `json:"user,omitempty"`
+	Container   *workload.Container   `json:"container,omitempty"`
 	Health      *workload.HealthCheck `json:"health,omitempty"`
 	MemoryBytes *int64                `json:"memory_bytes,omitempty"`
 	CPUMillis   *int64                `json:"cpu_millis,omitempty"`
@@ -84,6 +85,12 @@ type SettingsRequest struct {
 	CPUReserved    *int64             `json:"cpu_reserved_millis,omitempty"`
 	Volumes        *[]workload.Volume `json:"volumes,omitempty"`
 	Ports          *[]workload.Port   `json:"ports,omitempty"`
+	// Once has the service run once per deploy and stop; KeepRunning undoes
+	// that. WaitFor names the services whose deploys must have ended well
+	// before a new version of it starts.
+	Once        *workload.Once `json:"once,omitempty"`
+	KeepRunning bool           `json:"keep_running,omitempty"`
+	WaitFor     *[]string      `json:"wait_for,omitempty"`
 }
 
 func (s *server) changeSettings(w http.ResponseWriter, r *http.Request) {
@@ -92,7 +99,8 @@ func (s *server) changeSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ch := state.SettingsChange{Health: req.Health, MemoryBytes: req.MemoryBytes, CPUMillis: req.CPUMillis,
-		MemoryReserved: req.MemoryReserved, CPUReserved: req.CPUReserved, Volumes: req.Volumes, Ports: req.Ports}
+		MemoryReserved: req.MemoryReserved, CPUReserved: req.CPUReserved, Volumes: req.Volumes, Ports: req.Ports,
+		Container: req.Container, Once: req.Once, KeepRunning: req.KeepRunning, WaitFor: req.WaitFor}
 	if req.Command != nil {
 		argv := cron.Argv(*req.Command)
 		ch.Command = &argv

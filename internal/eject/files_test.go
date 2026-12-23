@@ -1,11 +1,15 @@
 package eject
 
 import (
+	"fmt"
+	"maps"
+	"reflect"
 	"strings"
 	"testing"
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/Disdemon/Slipway/internal/compose"
 	"github.com/Disdemon/Slipway/internal/state"
 	"github.com/Disdemon/Slipway/internal/workload"
 )
@@ -50,5 +54,47 @@ func TestEjectSharedVolume(t *testing.T) {
 	}
 	if strings.Contains(cf, "worker-uploads") {
 		t.Errorf("two volumes in\n%s", cf)
+	}
+}
+
+func TestEjectRunOnce(t *testing.T) {
+	svc := func(name string, once *workload.Once, waitFor ...string) state.Service {
+		return state.Service{Project: "shop", Name: name, Spec: workload.Spec{Name: name, Image: "app:1", Once: once, WaitFor: waitFor}}
+	}
+	out, err := Eject(Input{Project: "shop", Services: []state.Service{svc("web", nil, "setup", "cache", "gone"), svc("setup", &workload.Once{Retries: 2}, "cache"),
+		svc("fill", &workload.Once{}), svc("cache", nil)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Read back, it is what it was.
+	f, err := compose.Load([]byte(out.Files["docker-compose.yml"]), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plans, _ := compose.Translate(f, compose.Source{})
+	got := map[string]string{}
+	for _, p := range plans {
+		got[p.Name] = fmt.Sprintf("%v %v", p.Spec.Once, p.Spec.WaitFor)
+	}
+	want := map[string]string{"web": "<nil> [setup]", "setup": "&{2 0} [cache]", "fill": "&{0 0} []", "cache": "<nil> []"}
+	if !maps.Equal(got, want) {
+		t.Errorf("got %v from\n%s", got, out.Files["docker-compose.yml"])
+	}
+}
+
+func TestEjectContainerSettings(t *testing.T) {
+	want := &workload.Container{WorkDir: "/app", Hostname: "mail", Hosts: map[string]string{"h": workload.HostGateway}, Limits: map[string]workload.Limit{"nofile": {Soft: 1024, Hard: 65536}},
+		NoNewPrivileges: true, DropCapabilities: []string{"ALL"}, KeepCapabilities: []string{"CHOWN"}}
+	out, err := Eject(Input{Project: "shop", Services: []state.Service{{Project: "shop", Name: "web", Spec: workload.Spec{Name: "web", Image: "app:1", Container: want}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := compose.Load([]byte(out.Files["docker-compose.yml"]), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plans, _ := compose.Translate(f, compose.Source{})
+	if got := plans[0].Spec.Container.Clone(); !reflect.DeepEqual(got, want) {
+		t.Errorf("read back as %+v from\n%s", got, out.Files["docker-compose.yml"])
 	}
 }

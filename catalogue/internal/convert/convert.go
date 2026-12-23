@@ -45,6 +45,10 @@ const sentinelPrefix, sentinelSuffix = "ZZSLIPWAYZZ", "ZZEND"
 
 var sentinelRe = regexp.MustCompile(sentinelPrefix + `([A-Z0-9_]+?)` + sentinelSuffix)
 
+// SignedPrefix starts what Value says of a token: jwt:KEY {claims}, with the
+// name of the sentinel of the key that signs it.
+const SignedPrefix = "jwt:"
+
 // Sentinel is the one of a name in capitals, digits and _.
 func Sentinel(name string) string { return sentinelPrefix + name + sentinelSuffix }
 
@@ -74,6 +78,10 @@ type Web struct {
 	Prefix  string
 	Service string // the Compose service that answers
 	Port    int
+	// Path, such as /api, is the part of the domain it answers; empty means
+	// all of it that no path takes. Strip keeps Path from it.
+	Path  string
+	Strip bool
 }
 
 // App is an app to convert.
@@ -168,11 +176,12 @@ var folderRe = regexp.MustCompile(`^\./([a-z0-9][a-z0-9_/-]*)(:/[^:]*)$`)
 func Benign(w string) bool {
 	for _, ok := range []string{
 		"healthcheck is not supported",
-		"depends_on",
+		"dns is not used",
 		"runs as ", // a Compose name Slipway spells otherwise; renamed below anyway
 		"database Slipway runs and backs up",
 		"runs as written, without backups",
 		"restart: ",
+		"left out: the file gives it 0 replicas",
 	} {
 		if strings.Contains(w, ok) {
 			return true
@@ -192,13 +201,35 @@ type service struct {
 	Entrypoint []string          `toml:"entrypoint,omitempty"`
 	Command    []string          `toml:"command,omitempty"`
 	User       string            `toml:"user,omitempty"`
+	WorkDir    string            `toml:"work_dir,omitempty"`
+	Hostname   string            `toml:"hostname,omitempty"`
+	Hosts      map[string]string `toml:"hosts,omitempty"`
+	Limits     map[string]string `toml:"limits,omitempty"`
+	NoNew      bool              `toml:"no_new_privileges,omitempty"`
+	Drop       []string          `toml:"drop_capabilities,omitempty"`
+	Keep       []string          `toml:"keep_capabilities,omitempty"`
 	Domains    []string          `toml:"domains,omitempty"`
+	Rules      map[string]*rules `toml:"domain_rules,omitempty"`
 	Volumes    []string          `toml:"volumes,omitempty"`
 	Secrets    []string          `toml:"secrets,omitempty"`
 	Memory     string            `toml:"memory,omitempty"`
 	Files      map[string]string `toml:"files,omitempty"`
 	PreDeploy  string            `toml:"pre_deploy,omitempty"`
+	RunOnce    bool              `toml:"run_once,omitempty"`
+	Retries    int               `toml:"run_once_retries,omitzero"`
+	WaitFor    []string          `toml:"wait_for,omitempty"`
 	Env        map[string]string `toml:"env,omitempty"`
+}
+
+type rules struct {
+	Paths []pathRoute `toml:"paths"`
+}
+
+type pathRoute struct {
+	Path    string `toml:"path"`
+	Service string `toml:"service"`
+	Port    int    `toml:"port"`
+	Strip   bool   `toml:"strip,omitempty"`
 }
 
 type database struct {
@@ -245,6 +276,19 @@ func Build(app App) (Converted, error) {
 	if errors.Is(err, templates.ErrWaits) {
 		c, err = build(app, true, true)
 	}
+	if errors.Is(err, templates.ErrWaits) {
+		// Two that tell of each other: only what must be done first is
+		// waited for, not what must answer first.
+		once := map[string]bool{}
+		for _, p := range app.Plans {
+			once[p.Name] = p.Spec.Once != nil
+		}
+		for i := range app.Plans {
+			w := &app.Plans[i].Spec.WaitFor
+			*w = slices.DeleteFunc(slices.Clone(*w), func(n string) bool { return !once[n] })
+		}
+		c, err = build(app, true, true)
+	}
 	return c, err
 }
 
@@ -269,6 +313,7 @@ func build(app App, usedFirst, plainHosts bool) (Converted, error) {
 	if len(web) == 0 {
 		return Converted{}, errors.New("has no web address: Slipway templates answer at a domain")
 	}
+	web = whole(web)
 	byFrom := map[string]*compose.Plan{}
 	for i := range plans {
 		byFrom[plans[i].From] = &plans[i]
@@ -318,10 +363,19 @@ func build(app App, usedFirst, plainHosts bool) (Converted, error) {
 	m := meta{Source: app.Source, Generate: map[string]map[string]string{}}
 	inputOf := map[string]string{} // ID -> input key
 	domains := map[string][]string{}
-	at := map[string]Web{} // host -> where it goes
+	at := map[string]Web{}                  // host -> where it goes
+	paths := map[string]map[string]*rules{} // service and host -> its paths
+	// The app opens at the domain the file names first, where the main
+	// service answers there too.
+	first := app.Web[0].ID
+	if !slices.ContainsFunc(web, func(w Web) bool { return w.ID == first && w.Service == main }) {
+		first = ""
+	}
 	slices.SortStableFunc(web, func(a, b Web) int {
 		// The main service's first, whole domains before parts of them.
-		return cmp.Or(cmp.Compare(btoi(a.Service != main), btoi(b.Service != main)), cmp.Compare(btoi(a.Prefix != ""), btoi(b.Prefix != "")))
+		return cmp.Or(cmp.Compare(btoi(a.ID != first), btoi(b.ID != first)),
+			cmp.Compare(btoi(a.Path != ""), btoi(b.Path != "")), cmp.Compare(btoi(a.Service != main), btoi(b.Service != main)),
+			cmp.Compare(btoi(a.Prefix != ""), btoi(b.Prefix != "")))
 	})
 	for _, w := range web {
 		key, ok := inputOf[w.ID]
@@ -341,6 +395,24 @@ func build(app App, usedFirst, plainHosts bool) (Converted, error) {
 			inputOf[w.ID] = key
 		}
 		host := w.Prefix + "{{" + key + "}}"
+		if w.Path != "" {
+			owner := at[host]
+			if owner.Service == w.Service && owner.Port == w.Port && !w.Strip {
+				continue // it answers everything there
+			}
+			if paths[owner.Service] == nil {
+				paths[owner.Service] = map[string]*rules{}
+			}
+			r := paths[owner.Service][host]
+			if r == nil {
+				r = &rules{}
+				paths[owner.Service][host] = r
+			}
+			if to := (pathRoute{Path: w.Path, Service: names[w.Service], Port: w.Port, Strip: w.Strip}); !slices.Contains(r.Paths, to) {
+				r.Paths = append(r.Paths, to)
+			}
+			continue
+		}
 		if prev, ok := at[host]; ok {
 			if prev == w {
 				continue
@@ -416,9 +488,10 @@ func build(app App, usedFirst, plainHosts bool) (Converted, error) {
 		return strings.Compare(a.Name, b.Name)
 	})
 	if usedFirst {
-		order = leavesFirst(order)
+		order = leavesFirst(order, plainHosts)
 	}
 	secretsOf := map[string][]string{}
+	var signed [][2]string // the tokens among the secrets
 	resolve := func(p compose.Plan, key, v string) (string, error) {
 		var err error
 		out := sentinelRe.ReplaceAllStringFunc(v, func(s string) string {
@@ -465,6 +538,9 @@ func build(app App, usedFirst, plainHosts bool) (Converted, error) {
 				m.Generate[owner] = map[string]string{}
 			}
 			m.Generate[owner][secret] = spec
+			if strings.HasPrefix(spec, SignedPrefix) {
+				signed = append(signed, [2]string{owner, secret})
+			}
 			secretsOf[owner] = append(secretsOf[owner], secret)
 			values[name] = "${{" + owner + "." + secret + "}}"
 			if secret == key {
@@ -511,7 +587,7 @@ func build(app App, usedFirst, plainHosts bool) (Converted, error) {
 			f.Databases[n] = d
 			continue
 		}
-		s := &service{Image: p.Spec.Image, Domains: domains[p.From]}
+		s := &service{Image: p.Spec.Image, Domains: domains[p.From], Rules: paths[p.From]}
 		if s.Image == "" {
 			return Converted{}, fmt.Errorf("%s has no image", p.From)
 		}
@@ -519,6 +595,18 @@ func build(app App, usedFirst, plainHosts bool) (Converted, error) {
 			return Converted{}, fmt.Errorf("%s's image is chosen by a variable", p.From)
 		}
 		s.User = p.Spec.User
+		if c := p.Spec.Container; c != nil {
+			if text := strings.Join(c.Lines(), " "); sentinelRe.MatchString(text) {
+				return Converted{}, fmt.Errorf("%s's container settings use a variable", p.From)
+			}
+			s.WorkDir, s.Hostname, s.Hosts, s.NoNew, s.Drop, s.Keep = c.WorkDir, c.Hostname, c.Hosts, c.NoNewPrivileges, c.DropCapabilities, c.KeepCapabilities
+			for name, l := range c.Limits {
+				if s.Limits == nil {
+					s.Limits = map[string]string{}
+				}
+				s.Limits[name] = l.String()
+			}
+		}
 		for _, line := range []struct {
 			args []string
 			to   *[]string
@@ -529,6 +617,13 @@ func build(app App, usedFirst, plainHosts bool) (Converted, error) {
 					return Converted{}, fmt.Errorf("%s: %w", p.From, err)
 				}
 				*line.to = append(*line.to, rewriteHosts("", v, names, true))
+			}
+			if shell := s.Entrypoint; line.to == &s.Command && len(shell) == 2 && len(s.Command) == 1 {
+				// A shell, and its script beside it.
+				whole := append(slices.Clone(shell), s.Command[0])
+				if throughVariables(&whole, env, n) == nil && len(whole) == 3 {
+					s.Command[0] = whole[2]
+				}
 			}
 			if err := throughVariables(line.to, env, n); err != nil {
 				return Converted{}, fmt.Errorf("%s's command uses a generated value, which Slipway fills into variables only", p.From)
@@ -568,6 +663,17 @@ func build(app App, usedFirst, plainHosts bool) (Converted, error) {
 			s.Files[file.Path] = file.Variable
 		}
 		s.PreDeploy = app.PreDeploy[p.From]
+		if o := p.Spec.Once; o != nil {
+			s.RunOnce, s.Retries = true, o.Retries
+		}
+		for _, other := range p.Spec.WaitFor {
+			for from, name := range names {
+				if compose.ServiceName(from) == other {
+					s.WaitFor = append(s.WaitFor, name)
+				}
+			}
+		}
+		slices.Sort(s.WaitFor)
 		if p.Spec.MemoryBytes > 0 {
 			s.Memory = strconv.FormatInt(p.Spec.MemoryBytes>>20, 10) + "m"
 		}
@@ -588,6 +694,17 @@ func build(app App, usedFirst, plainHosts bool) (Converted, error) {
 	slices.Sort(m.Show)
 	if len(f.Databases) == 0 {
 		f.Databases = nil
+	}
+
+	// A token is signed with a key that some service keeps.
+	for _, at := range signed {
+		spec := m.Generate[at[0]][at[1]]
+		key, claims, _ := strings.Cut(strings.TrimPrefix(spec, SignedPrefix), " ")
+		by := strings.TrimSuffix(strings.TrimPrefix(values[key], "${{"), "}}")
+		if owner, name, ok := strings.Cut(by, "."); !ok || m.Generate[owner][name] == "" {
+			return Converted{}, fmt.Errorf("%s's %s is signed with a key that no service has", at[0], at[1])
+		}
+		m.Generate[at[0]][at[1]] = SignedPrefix + by + " " + claims
 	}
 
 	m.Title = cmp.Or(app.Title, Title(tpl))
@@ -650,7 +767,7 @@ func reachable(parts []templates.Part) error {
 		}
 	}
 	for _, p := range parts {
-		if p.Port == 0 && !used[p.Name] && (p.Engine != "" || len(p.Uses) == 0 || storeRe.MatchString(p.Image)) {
+		if p.Port == 0 && !used[p.Name] && !p.Once && (p.Engine != "" || len(p.Uses) == 0 || storeRe.MatchString(p.Image)) {
 			return fmt.Errorf("nothing in it says where %s is", p.Name)
 		}
 	}
@@ -760,8 +877,9 @@ func btoi(b bool) int {
 	return 0
 }
 
-// leavesFirst puts what others need the address of before them.
-func leavesFirst(plans []compose.Plan) []compose.Plan {
+// leavesFirst puts what others wait for, or need the address of, before
+// them. Plain addresses need nothing first.
+func leavesFirst(plans []compose.Plan, plainHosts bool) []compose.Plan {
 	var out []compose.Plan
 	seen := map[string]bool{}
 	var visit func(p compose.Plan)
@@ -771,6 +889,12 @@ func leavesFirst(plans []compose.Plan) []compose.Plan {
 		}
 		seen[p.From] = true
 		for _, q := range plans {
+			if slices.Contains(p.Spec.WaitFor, compose.ServiceName(q.From)) {
+				visit(q)
+			}
+			if plainHosts {
+				continue
+			}
 			for k, v := range p.Spec.Env {
 				if q.From != p.From && rewriteHosts(k, v, map[string]string{q.From: "another-name"}, false) != v {
 					visit(q)
@@ -809,6 +933,9 @@ func rewriteHosts(key, v string, names map[string]string, plain bool) string {
 		}
 		// In an address only: //name, @name, or name:port.
 		q := regexp.QuoteMeta(old)
+		// In a configuration file, a line of its own: address: name.
+		line := regexp.MustCompile(`(?m)(\b(?:address|host|hostname): *["']?)` + q + `(["']?\s*$)`)
+		v = line.ReplaceAllString(v, "${1}"+strings.ReplaceAll(ref, "$", "$$")+"${2}")
 		re := regexp.MustCompile(`(//|@)` + q + `(:[0-9]|/|$|[,;\s"')?])|(^|[=,;\s"'(])` + q + `(:[0-9])`)
 		v = re.ReplaceAllString(v, "${1}${3}"+strings.ReplaceAll(ref, "$", "$$")+"${2}${4}")
 	}
@@ -844,4 +971,17 @@ func Category(c string) string {
 		return "Productivity"
 	}
 	return "Other"
+}
+
+// whole makes sure each domain has a service that answers all of it: where
+// only paths of it have one, as when an app says at which page it opens, that
+// is the service of the first.
+func whole(web []Web) []Web {
+	out := slices.Clone(web)
+	for i, w := range out {
+		if w.Path != "" && !slices.ContainsFunc(out, func(o Web) bool { return o.ID == w.ID && o.Prefix == w.Prefix && o.Path == "" }) {
+			out[i].Path, out[i].Strip = "", false
+		}
+	}
+	return out
 }

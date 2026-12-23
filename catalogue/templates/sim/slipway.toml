@@ -1,0 +1,47 @@
+# Sim: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.sim]
+    image = "ghcr.io/simstudioai/simstudio:latest@sha256:5e6ce05b23053087221cb5f2b9ec7ea20219d0b346bfa43e16bcf6d719103419"
+    domains = ["{{domain}}:3000"]
+    secrets = ["API_ENCRYPTION_KEY", "ENCRYPTION_KEY"]
+    wait_for = ["sim-db", "sim-migrations", "sim-realtime"]
+    [services.sim.domain_rules]
+      [services.sim.domain_rules."{{domain}}"]
+
+        [[services.sim.domain_rules."{{domain}}".paths]]
+          path = "/socket.io"
+          service = "sim-realtime"
+          port = 3002
+    [services.sim.env]
+      BETTER_AUTH_SECRET = "${{sim-realtime.BETTER_AUTH_SECRET}}"
+      BETTER_AUTH_URL = "https://{{domain}}"
+      DATABASE_URL = "postgresql://postgres:${{sim-db.POSTGRES_PASSWORD}}@${{sim-db.SLIPWAY_PRIVATE_HOST}}:5432/simstudio"
+      INTERNAL_API_SECRET = "${{sim-realtime.INTERNAL_API_SECRET}}"
+      NEXT_PUBLIC_APP_URL = "https://{{domain}}"
+      NODE_ENV = "production"
+      SOCKET_SERVER_URL = "http://${{sim-realtime.SLIPWAY_PRIVATE_HOST}}:3002"
+  [services.sim-db]
+    image = "pgvector/pgvector:pg17"
+    volumes = ["sim-db-postgres-data:/var/lib/postgresql/data"]
+    secrets = ["POSTGRES_PASSWORD"]
+    [services.sim-db.env]
+      POSTGRES_DB = "simstudio"
+      POSTGRES_USER = "postgres"
+  [services.sim-migrations]
+    image = "ghcr.io/simstudioai/migrations:latest@sha256:386573e7d0ee43d6063cae57ff6e4db52a2da4cb2de1d57037c86eba8f650399"
+    command = ["bun", "run", "db:migrate"]
+    work_dir = "/app/packages/db"
+    run_once = true
+    wait_for = ["sim-db"]
+    [services.sim-migrations.env]
+      DATABASE_URL = "postgresql://postgres:${{sim-db.POSTGRES_PASSWORD}}@${{sim-db.SLIPWAY_PRIVATE_HOST}}:5432/simstudio"
+  [services.sim-realtime]
+    image = "ghcr.io/simstudioai/realtime:latest@sha256:91e844f5f8969bf3e8f86bf12ba7158ec85957fd6f90071992ff0bcd125fcd83"
+    secrets = ["BETTER_AUTH_SECRET", "INTERNAL_API_SECRET"]
+    wait_for = ["sim-db"]
+    [services.sim-realtime.env]
+      BETTER_AUTH_URL = "https://{{domain}}"
+      DATABASE_URL = "postgresql://postgres:${{sim-db.POSTGRES_PASSWORD}}@${{sim-db.SLIPWAY_PRIVATE_HOST}}:5432/simstudio"
+      NEXT_PUBLIC_APP_URL = "https://{{domain}}"
+      NODE_ENV = "production"

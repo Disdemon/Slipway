@@ -1,6 +1,9 @@
 package templates
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"os"
@@ -9,6 +12,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/Disdemon/Slipway/internal/compose"
 	"github.com/Disdemon/Slipway/internal/manifest"
@@ -102,6 +106,7 @@ func TestGenerate(t *testing.T) {
 		"hex:16":    `^[0-9a-f]{32}$`,
 		"base64:48": `^[A-Za-z0-9+/]{64}$`,
 		"alnum:30":  `^[A-Za-z0-9]{30}$`,
+		"uuid":      `^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`,
 	} {
 		v, err := generate(spec)
 		if err != nil || !regexp.MustCompile(re).MatchString(v) {
@@ -110,6 +115,33 @@ func TestGenerate(t *testing.T) {
 	}
 	if _, err := generate("words:4"); err == nil {
 		t.Error("generate(words:4) worked")
+	}
+}
+
+// A token is signed with the key another service gets.
+func TestSignedToken(t *testing.T) {
+	tpl := Template{Generate: map[string]map[string]string{"db": {"KEY": "alnum:32"}, "api": {"ANON": `jwt:db.KEY {"role":"anon"}`}}}
+	now := time.Unix(1_800_000_000, 0)
+	got, err := tpl.generateAll(now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parts := strings.Split(got["api"]["ANON"], ".")
+	if len(parts) != 3 {
+		t.Fatalf("token %q", got["api"]["ANON"])
+	}
+	mac := hmac.New(sha256.New, []byte(got["db"]["KEY"]))
+	mac.Write([]byte(parts[0] + "." + parts[1]))
+	if base64.RawURLEncoding.EncodeToString(mac.Sum(nil)) != parts[2] {
+		t.Error("not signed with db.KEY")
+	}
+	body, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil || string(body) != `{"exp":2115360000,"iat":1799999940,"role":"anon"}` {
+		t.Errorf("claims %s %v", body, err)
+	}
+	// The usual example, so that others can read it too.
+	if v, err := signedToken(`{"sub":"1"}`, "secret", time.Unix(60, 0)); err != nil || !strings.HasPrefix(v, "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.") {
+		t.Errorf("%s %v", v, err)
 	}
 }
 
@@ -126,6 +158,10 @@ func TestBadTemplates(t *testing.T) {
 		{"secret not made", meta, file + "secrets = [\"KEY\"]\n", "needs secret KEY"},
 		{"made, not named", meta + "[generate.app]\nKEY = \"hex:8\"\n", file, "not in the service's secrets"},
 		{"bad generator", meta + "[generate.app]\nKEY = \"words:4\"\n", file + "secrets = [\"KEY\"]\n", "is not hex:N"},
+		{"signed with nothing", meta + "[generate.app]\nKEY = \"jwt:app.OTHER {}\"\n", file + "secrets = [\"KEY\"]\n", "which is no key the template makes"},
+		{"signed with itself", meta + "[generate.app]\nKEY = \"jwt:app.KEY {}\"\n", file + "secrets = [\"KEY\"]\n", "which is no key the template makes"},
+		{"bad claims", meta + "[generate.app]\nA = \"hex:8\"\nKEY = \"jwt:app.A {x}\"\n", file + "secrets = [\"A\", \"KEY\"]\n", "are not JSON"},
+		{"own end", meta + "[generate.app]\nA = \"hex:8\"\nKEY = 'jwt:app.A {\"exp\":1}'\n", file + "secrets = [\"A\", \"KEY\"]\n", "is set when it is made"},
 		{"no check", strings.Replace(meta, "[check]\npath = \"/\"\n", "", 1), file, "needs [check]"},
 		{"warning", meta, file + "ports = [\"bad\"]\n", "slipway.toml"},
 		{"project", meta, "project = \"x\"\n" + file, "names project"},

@@ -8,8 +8,9 @@ notes = "A community template converted from Dokploy's templates; Slipway has no
 
 [generate]
   [generate.linkace]
-    DB_PASSWORD = "alnum:32"
     GEN_APP_KEY = "base64:32"
+  [generate.linkace-db]
+    MARIADB_PASSWORD = "alnum:32"
 
 [check]
   path = "/"

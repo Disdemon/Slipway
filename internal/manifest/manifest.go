@@ -62,9 +62,22 @@ type Service struct {
 	Command []string `toml:"command"`
 	// Entrypoint replaces the image's, with command as its arguments, and
 	// User is who the container runs as, user[:group].
-	Entrypoint []string          `toml:"entrypoint"`
-	User       string            `toml:"user"`
-	Env        map[string]string `toml:"env"`
+	Entrypoint []string `toml:"entrypoint"`
+	User       string   `toml:"user"`
+	// WorkDir is the folder the program starts in, and Hostname what the
+	// container calls itself. Hosts are names only it knows, with an IP
+	// address each, or host-gateway for its server. Limits are a process's,
+	// such as nofile: a number, or "soft:hard".
+	WorkDir  string            `toml:"work_dir"`
+	Hostname string            `toml:"hostname"`
+	Hosts    map[string]string `toml:"hosts"`
+	Limits   map[string]any    `toml:"limits"`
+	// NoNewPrivileges and DropCapabilities take rights from the container;
+	// KeepCapabilities are those it keeps when all are dropped.
+	NoNewPrivileges  bool              `toml:"no_new_privileges"`
+	DropCapabilities []string          `toml:"drop_capabilities"`
+	KeepCapabilities []string          `toml:"keep_capabilities"`
+	Env              map[string]string `toml:"env"`
 	// Secrets names the secrets the service needs. Their values are set
 	// with slip env set --secret, never in the file.
 	Secrets []string `toml:"secrets"`
@@ -78,8 +91,8 @@ type Service struct {
 	// Proxied names the domains whose DNS records, when Slipway manages
 	// them in Cloudflare, go through Cloudflare's proxy.
 	Proxied []string `toml:"proxied"`
-	// DomainRules are the redirects, basic auth and response headers of
-	// domains. A domain's table replaces its rules, so an empty one removes
+	// DomainRules are the redirects, basic auth, response headers and paths
+	// of domains. A domain's table replaces its rules, so an empty one removes
 	// them; a domain without a table keeps what it has.
 	DomainRules map[string]DomainRules `toml:"domain_rules"`
 	// Ports are host:container, with an optional address in front and
@@ -108,11 +121,23 @@ type Service struct {
 	// SleepAfter puts the service to sleep after this long without a
 	// visitor, such as "15m"; "never" turns that off.
 	SleepAfter string `toml:"sleep_after"`
+	// RunOnce has the service run once per deploy and stop, such as one
+	// that fills a database. RunOnceTimeout is how long it may take, such as
+	// "2h", and RunOnceRetries how many times it is started again after it
+	// failed. Left out, the service keeps what it has.
+	RunOnce        *bool  `toml:"run_once"`
+	RunOnceTimeout string `toml:"run_once_timeout"`
+	RunOnceRetries int    `toml:"run_once_retries"`
+	// WaitFor names the services whose deploys must have ended well before
+	// a new version of this one starts. Left out, it keeps what it has.
+	WaitFor []string `toml:"wait_for"`
 }
 
 // DomainRules are what the edge proxy does for a domain beyond routing it.
 type DomainRules struct {
-	Redirects []Redirect `toml:"redirects"`
+	// Paths lead to other services of the environment.
+	Paths     []PathRoute `toml:"paths"`
+	Redirects []Redirect  `toml:"redirects"`
 	// BasicAuth names the users. Their passwords are set in the dashboard,
 	// never in the file; a user without one cannot sign in.
 	BasicAuth     []string          `toml:"basic_auth"`
@@ -128,9 +153,23 @@ type Redirect struct {
 	Status int    `toml:"status"`
 }
 
+// PathRoute sends a path of a domain, and everything under it, to another
+// service.
+type PathRoute struct {
+	Path string `toml:"path"`
+	// Service answers; left out, it is the domain's own, at another port.
+	Service string `toml:"service"`
+	Port    int    `toml:"port"`
+	// Strip removes path from what the service is asked for.
+	Strip bool `toml:"strip"`
+}
+
 // Rules are the table's rules.
 func (d DomainRules) Rules() *state.EdgeRules {
 	out := &state.EdgeRules{}
+	for _, p := range d.Paths {
+		out.Paths = append(out.Paths, state.PathRoute{Path: p.Path, Service: p.Service, Port: p.Port, Strip: p.Strip})
+	}
 	for _, r := range d.Redirects {
 		out.Redirects = append(out.Redirects, state.Redirect{From: r.From, To: r.To, Status: r.Status})
 	}
@@ -309,6 +348,9 @@ func Load(content []byte) (*File, error) {
 		if _, err := ports(s.Ports); err != nil {
 			bad(label, "%v", err)
 		}
+		if _, err := s.container(); err != nil {
+			bad(label, "%v", err)
+		}
 		if _, err := volumes(s.Volumes); err != nil {
 			bad(label, "%v", err)
 		}
@@ -339,6 +381,16 @@ func Load(content []byte) (*File, error) {
 		}
 		if _, err := preDeploy(s); err != nil {
 			bad(label, "%v", err)
+		}
+		if once, err := runOnce(s); err != nil {
+			bad(label, "%v", err)
+		} else if once != nil && (len(s.Domains) > 0 || len(s.Ports) > 0 || s.Replicas > 1 || s.PreDeploy != "") {
+			bad(label, "a service with run_once stops when it is done: it has no domains, ports, replicas or pre_deploy")
+		}
+		for _, other := range s.WaitFor {
+			if other == name {
+				bad(label, "a service cannot wait_for itself")
+			}
 		}
 	}
 	for _, name := range slices.Sorted(maps.Keys(f.Databases)) {
@@ -564,6 +616,27 @@ func sleepAfter(s string) (*int, error) {
 	return &minutes, nil
 }
 
+func runOnce(s Service) (*workload.Once, error) {
+	if s.RunOnce == nil || !*s.RunOnce {
+		if s.RunOnceTimeout != "" || s.RunOnceRetries != 0 {
+			return nil, errors.New("run_once_timeout and run_once_retries go with run_once = true")
+		}
+		return nil, nil
+	}
+	if s.RunOnceRetries < 0 || s.RunOnceRetries > workload.MaxOnceRetries {
+		return nil, fmt.Errorf("run_once_retries is from 0 to %d", workload.MaxOnceRetries)
+	}
+	out := &workload.Once{Retries: s.RunOnceRetries}
+	if s.RunOnceTimeout != "" {
+		d, err := time.ParseDuration(s.RunOnceTimeout)
+		if err != nil || d < time.Second || d%time.Second != 0 || d > workload.MaxOnceTimeout*time.Second {
+			return nil, fmt.Errorf("run_once_timeout %q must be whole seconds up to 24h, such as 90s or 2h", s.RunOnceTimeout)
+		}
+		out.TimeoutSeconds = int(d / time.Second)
+	}
+	return out, nil
+}
+
 func preDeploy(s Service) (*workload.PreDeploy, error) {
 	command := strings.TrimSpace(s.PreDeploy)
 	if command == "" {
@@ -587,4 +660,22 @@ type healthSpec struct {
 	path          string
 	port, timeout int
 	noRestart     bool
+}
+
+// container is the service's container settings, nil without any.
+func (s Service) container() (*workload.Container, error) {
+	c := &workload.Container{WorkDir: s.WorkDir, Hostname: s.Hostname, Hosts: s.Hosts, NoNewPrivileges: s.NoNewPrivileges,
+		DropCapabilities: s.DropCapabilities, KeepCapabilities: s.KeepCapabilities}
+	for name, v := range s.Limits {
+		l, err := workload.ParseLimit(fmt.Sprint(v))
+		if err != nil {
+			return nil, fmt.Errorf("limits: %s: %w", name, err)
+		}
+		if c.Limits == nil {
+			c.Limits = map[string]workload.Limit{}
+		}
+		c.Limits[name] = l
+	}
+	c = c.Clone()
+	return c, c.Validate()
 }

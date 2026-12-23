@@ -5,6 +5,7 @@
     image = "freshrss/freshrss:1.30.4"
     domains = ["{{domain}}"]
     volumes = ["freshrss-with-postgresql-data:/var/www/FreshRSS/data", "freshrss-with-postgresql-data2:/var/www/FreshRSS/extensions"]
+    wait_for = ["freshrss-with-postgresql-db"]
     [services.freshrss-with-postgresql.env]
       CRON_MIN = "1,31"
       POSTGRES_DB = "freshrss"

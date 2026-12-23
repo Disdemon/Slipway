@@ -1,0 +1,21 @@
+title = "Dify"
+description = "Dify is an open-source LLM app development platform. Build AI workflows, RAG pipelines, agents and chatbots with a visual interface and publish them as APIs or web apps."
+category = "AI"
+website = "https://dify.ai/"
+tags = ["ai", "llm", "rag"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.dify-api]
+    CODE_EXECUTION_API_KEY = "alnum:32"
+    INNER_API_KEY_FOR_PLUGIN = "base64:42"
+    PLUGIN_DAEMON_KEY = "base64:42"
+    SECRET_KEY = "base64:42"
+  [generate.dify-db]
+    POSTGRES_PASSWORD = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

@@ -6,6 +6,7 @@
     domains = ["{{domain}}:8080"]
     volumes = ["billmora-storage:/var/www/html/storage", "billmora-plugins:/var/www/html/plugin", "billmora-themes-resources:/var/www/html/resources/themes", "billmora-themes-public:/var/www/html/public/themes"]
     secrets = ["GEN_APP_KEY"]
+    wait_for = ["billmora-db", "billmora-redis"]
     [services.billmora.env]
       APP_ENV = "production"
       APP_KEY = "base64:${{billmora.GEN_APP_KEY}}"
@@ -32,6 +33,7 @@
     image = "ghcr.io/billmora/billmora:latest@sha256:728f8c96a71259421cfbcc39d3bb7b3b72d4e2ef6cb28540bb96e617a99cb0fc"
     command = ["/bin/sh", "-c", "while true; do php artisan schedule:run >> /dev/null 2>&1; sleep 60; done"]
     volumes = ["billmora-storage:/var/www/html/storage", "billmora-plugins:/var/www/html/plugin", "billmora-themes-resources:/var/www/html/resources/themes", "billmora-themes-public:/var/www/html/public/themes"]
+    wait_for = ["billmora-db", "billmora-redis"]
     [services.billmora-scheduler.env]
       APP_ENV = "production"
       APP_KEY = "base64:${{billmora.GEN_APP_KEY}}"
@@ -54,6 +56,7 @@
     image = "ghcr.io/billmora/billmora:latest@sha256:728f8c96a71259421cfbcc39d3bb7b3b72d4e2ef6cb28540bb96e617a99cb0fc"
     command = ["php", "artisan", "queue:work", "--sleep=3", "--tries=3", "--max-time=3600"]
     volumes = ["billmora-storage:/var/www/html/storage", "billmora-plugins:/var/www/html/plugin", "billmora-themes-resources:/var/www/html/resources/themes", "billmora-themes-public:/var/www/html/public/themes"]
+    wait_for = ["billmora-db", "billmora-redis"]
     [services.billmora-worker.env]
       APP_ENV = "production"
       APP_KEY = "base64:${{billmora.GEN_APP_KEY}}"

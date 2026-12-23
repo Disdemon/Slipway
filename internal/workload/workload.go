@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 
 	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
@@ -30,6 +31,7 @@ type Spec struct {
 	// image's own. See docs/adr/0077-entrypoint-user-and-shared-volumes.md.
 	Entrypoint  []string          `json:"entrypoint,omitempty"`
 	User        string            `json:"user,omitempty"`
+	Container   *Container        `json:"container,omitempty"`
 	Env         map[string]string `json:"env,omitempty"`
 	Ports       []Port            `json:"ports,omitempty"`
 	Volumes     []Volume          `json:"volumes,omitempty"`
@@ -53,6 +55,36 @@ type Spec struct {
 	// looked it up, as sha256:<hex>. Empty means whichever version of it the
 	// server has. See docs/adr/0067-deploy-links.md.
 	Digest string `json:"digest,omitempty"`
+	// Once has the workload run once per deploy and stop, rather than be kept
+	// running, and WaitFor names the services of its environment whose latest
+	// deploy must have ended well before a new version of it starts. See
+	// docs/adr/0078-services-that-run-once.md.
+	Once    *Once    `json:"once,omitempty"`
+	WaitFor []string `json:"wait_for,omitempty"`
+}
+
+// Once is how a workload that runs once per deploy does.
+type Once struct {
+	// Retries is how many times it is started again after it failed.
+	Retries int `json:"retries,omitempty"`
+	// TimeoutSeconds is how long it may take, retries included; 0 means
+	// DefaultOnceTimeout.
+	TimeoutSeconds int `json:"timeout_seconds,omitempty"`
+}
+
+// How long a workload that runs once may take, and how often it is tried.
+const (
+	DefaultOnceTimeout = 3600
+	MaxOnceTimeout     = 24 * 3600
+	MaxOnceRetries     = 20
+)
+
+// OnceTimeout is how long a workload that runs once may take.
+func (s Spec) OnceTimeout() time.Duration {
+	if s.Once == nil || s.Once.TimeoutSeconds == 0 {
+		return DefaultOnceTimeout * time.Second
+	}
+	return time.Duration(s.Once.TimeoutSeconds) * time.Second
 }
 
 // PinnedImage is the image with its exact version, if Slipway knows it.
@@ -169,6 +201,7 @@ const (
 	maxCPUMillis  = 1_000_000
 	maxImageBytes = 512
 	maxFiles      = 32
+	maxWaitFor    = 32
 	// MaxFileBytes is how much a workload's files may hold together: the
 	// agent gets them with the rest of its desired state.
 	MaxFileBytes = 512 << 10
@@ -218,6 +251,7 @@ func (s Spec) Validate() error {
 	if s.User != "" && !userRe.MatchString(s.User) {
 		add("user %q must be a name or number, with :group after it if it needs one", s.User)
 	}
+	s.Container.validate(add)
 	if len(s.Env) > maxEnv {
 		add("more than %d environment variables", maxEnv)
 	}
@@ -323,6 +357,31 @@ func (s Spec) Validate() error {
 			add("pre-deploy timeout must be between 1 and %d seconds", MaxPreDeployTimeout)
 		}
 	}
+	if o := s.Once; o != nil {
+		if o.Retries < 0 || o.Retries > MaxOnceRetries {
+			add("a service that runs once is tried again at most %d times", MaxOnceRetries)
+		}
+		if o.TimeoutSeconds < 0 || o.TimeoutSeconds > MaxOnceTimeout {
+			add("a service that runs once may take between 1 second and %d hours", MaxOnceTimeout/3600)
+		}
+		if len(s.Ports) > 0 {
+			add("a service that runs once publishes no server ports: it stops before anyone can use them")
+		}
+		if s.PreDeploy != nil {
+			add("a service that runs once takes no pre-deploy command: it is one itself")
+		}
+	}
+	if len(s.WaitFor) > maxWaitFor {
+		add("it waits for more than %d services", maxWaitFor)
+	}
+	for i, name := range s.WaitFor {
+		switch {
+		case !nameRe.MatchString(name):
+			add("it cannot wait for %q, which is not the name of a service", name)
+		case slices.Contains(s.WaitFor[:i], name):
+			add("it waits for %s twice", name)
+		}
+	}
 	return errors.Join(errs...)
 }
 
@@ -381,6 +440,7 @@ func (s Spec) Normalized() Spec {
 	if len(s.Env) == 0 {
 		out.Env = nil
 	}
+	out.Container = s.Container.normalized()
 	out.Ports = nil
 	for _, p := range s.Ports {
 		p.Protocol = protocol(p.Protocol)
@@ -403,6 +463,18 @@ func (s Spec) Normalized() Spec {
 			out.Health = &h
 		}
 	}
+	if s.Once != nil {
+		o := *s.Once
+		if o.TimeoutSeconds == DefaultOnceTimeout {
+			o.TimeoutSeconds = 0
+		}
+		out.Once = &o
+	}
+	out.WaitFor = slices.Clone(s.WaitFor)
+	slices.Sort(out.WaitFor)
+	if len(out.WaitFor) == 0 {
+		out.WaitFor = nil
+	}
 	if s.PreDeploy != nil {
 		p := *s.PreDeploy
 		p.Command = strings.TrimSpace(p.Command)
@@ -417,12 +489,12 @@ func (s Spec) Normalized() Spec {
 
 // Hash identifies a spec. It is the SHA-256 of the normalized spec as JSON,
 // which sorts map keys, so it does not depend on the agent's version. The
-// pre-deploy command is left out, and what to do with a container that stops
-// answering: they change nothing about the containers that serve, so changing
+// pre-deploy command is left out, whom the workload waits for, and what to do
+// with a container that stops answering: they change nothing about the containers that serve, so changing
 // them replaces none.
 func (s Spec) Hash() string {
 	hashed := s.Normalized()
-	hashed.PreDeploy = nil
+	hashed.PreDeploy, hashed.WaitFor = nil, nil
 	if hashed.Health != nil {
 		hashed.Health.NoRestart = false // Normalized made a copy
 		if *hashed.Health == (HealthCheck{}) {
@@ -503,6 +575,7 @@ func (s Spec) Proto() *agentv1.Workload {
 		Command:     slices.Clone(s.Command),
 		Entrypoint:  slices.Clone(s.Entrypoint),
 		User:        s.User,
+		Container:   s.Container.toProto(),
 		MemoryBytes: s.MemoryBytes,
 		CpuMillis:   s.CPUMillis,
 
@@ -539,6 +612,9 @@ func (s Spec) Proto() *agentv1.Workload {
 	if p := s.PreDeploy; p != nil {
 		w.PreDeploy = &agentv1.PreDeploy{Command: p.Command, TimeoutSeconds: uint32(p.TimeoutSeconds)}
 	}
+	if o := s.Once; o != nil {
+		w.Once = &agentv1.Once{Retries: uint32(o.Retries), TimeoutSeconds: uint32(o.TimeoutSeconds)}
+	}
 	return w
 }
 
@@ -550,6 +626,7 @@ func FromProto(w *agentv1.Workload) Spec {
 		Command:     slices.Clone(w.GetCommand()),
 		Entrypoint:  slices.Clone(w.GetEntrypoint()),
 		User:        w.GetUser(),
+		Container:   containerFromProto(w.GetContainer()),
 		MemoryBytes: w.GetMemoryBytes(),
 		CPUMillis:   w.GetCpuMillis(),
 
@@ -585,6 +662,9 @@ func FromProto(w *agentv1.Workload) Spec {
 	}
 	if p := w.GetPreDeploy(); p != nil {
 		s.PreDeploy = &PreDeploy{Command: p.GetCommand(), TimeoutSeconds: int(p.GetTimeoutSeconds())}
+	}
+	if o := w.GetOnce(); o != nil {
+		s.Once = &Once{Retries: int(o.GetRetries()), TimeoutSeconds: int(o.GetTimeoutSeconds())}
 	}
 	return s
 }

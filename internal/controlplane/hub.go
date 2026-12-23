@@ -32,6 +32,15 @@ type hub struct {
 	// noEntrypoint marks those whose agent leaves out a service's entrypoint
 	// and user.
 	noEntrypoint map[string]bool
+	// noOnce marks those whose agent would keep a service that runs once
+	// running, and does not hold back one that waits for another.
+	noOnce map[string]bool
+	// noPaths marks those whose agent sends every path of a domain to its own
+	// service.
+	noPaths map[string]bool
+	// noContainer marks those whose agent leaves out a service's container
+	// settings.
+	noContainer map[string]bool
 	// since is when each connected node's connection began.
 	since map[string]time.Time
 }
@@ -56,11 +65,14 @@ func newHub() *hub {
 		noSleep:      map[string]bool{},
 		noLogins:     map[string]bool{},
 		noEntrypoint: map[string]bool{},
+		noOnce:       map[string]bool{},
+		noPaths:      map[string]bool{},
+		noContainer:  map[string]bool{},
 		since:        map[string]time.Time{},
 	}
 }
 
-func (h *hub) subscribe(nodeID string, now time.Time, preDeploy, cronHold, edgeRules, files, reservations, moves, sleep, logins, entrypoint bool) *subscription {
+func (h *hub) subscribe(nodeID string, now time.Time, preDeploy, cronHold, edgeRules, files, reservations, moves, sleep, logins, entrypoint, once bool) *subscription {
 	sub := &subscription{nodeID: nodeID, wake: make(chan struct{}, 1)}
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -81,6 +93,7 @@ func (h *hub) subscribe(nodeID string, now time.Time, preDeploy, cronHold, edgeR
 	h.noSleep[nodeID] = !sleep
 	h.noLogins[nodeID] = !logins
 	h.noEntrypoint[nodeID] = !entrypoint
+	h.noOnce[nodeID] = !once
 	return sub
 }
 
@@ -130,6 +143,46 @@ func (h *hub) lacksEntrypoint(nodeID string) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return len(h.subs[nodeID]) > 0 && h.noEntrypoint[nodeID]
+}
+
+// lacksOnce reports whether a node is connected with an agent that runs no
+// service once and holds none back for another.
+func (h *hub) lacksOnce(nodeID string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return len(h.subs[nodeID]) > 0 && h.noOnce[nodeID]
+}
+
+// appliesContainer records whether a node's agent applies a service's
+// container settings.
+func (h *hub) appliesContainer(nodeID string, ok bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.noContainer[nodeID] = !ok
+}
+
+// lacksContainer reports whether a node is connected with an agent that
+// leaves out a service's container settings.
+func (h *hub) lacksContainer(nodeID string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return len(h.subs[nodeID]) > 0 && h.noContainer[nodeID]
+}
+
+// servesPaths records whether a node's agent serves a domain's paths from
+// other services.
+func (h *hub) servesPaths(nodeID string, ok bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.noPaths[nodeID] = !ok
+}
+
+// lacksPaths reports whether a node is connected with an agent that sends
+// every path of a domain to its own service.
+func (h *hub) lacksPaths(nodeID string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return len(h.subs[nodeID]) > 0 && h.noPaths[nodeID]
 }
 
 // lacksMoves reports whether a node is connected with an agent that cannot

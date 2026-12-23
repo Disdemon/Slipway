@@ -6,6 +6,7 @@
     domains = ["{{domain}}:8080"]
     volumes = ["leantime-public-userfiles:/var/www/html/public/userfiles", "leantime-userfiles:/var/www/html/userfiles", "leantime-plugins:/var/www/html/app/Plugins"]
     secrets = ["LEAN_SESSION_PASSWORD"]
+    wait_for = ["leantime-mysql"]
     [services.leantime.env]
       LEAN_APP_URL = "https://{{domain}}"
       LEAN_DB_DATABASE = "leantime-db"

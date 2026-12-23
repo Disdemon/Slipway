@@ -41,10 +41,7 @@ services:
 // nothing is left of it that Slipway would keep restarting.
 func TestJobs(t *testing.T) {
 	root := parse(t, withJob)
-	got, err := Jobs(root)
-	if err != nil {
-		t.Fatal(err)
-	}
+	got := Jobs(root)
 	if len(got) != 1 || got["app"] != "node migrate.js && echo $HOME" {
 		t.Errorf("%q", got)
 	}
@@ -55,15 +52,25 @@ func TestJobs(t *testing.T) {
 	if strings.Contains(string(out), "migrate") || strings.Contains(string(out), "on-failure") || !strings.Contains(string(out), "service_healthy") {
 		t.Errorf("left:\n%s", out)
 	}
-	for name, change := range map[string][2]string{
-		"another image":    {"  migrate:\n    image: example/app:1", "  migrate:\n    image: busybox:1"},
-		"environment of":   {"environment: [DB=db]", "environment: [DB=db, OTHER=1]"},
-		"volumes of":       {"    volumes: [config:/config]\n  db:", "    volumes: [config:/config, own:/own]\n  db:"},
-		"cannot run":       {`["sh", "-c", "node migrate.js && echo $$HOME"]`, `["run", "${WHAT}"]`},
-		"cannot run befor": {"    command: [\"sh\", \"-c\", \"node migrate.js && echo $$HOME\"]\n", ""},
+	// One that is more than another command of the app stays a service, and
+	// the app goes on waiting for it.
+	for _, change := range [][2]string{
+		{"  migrate:\n    image: example/app:1", "  migrate:\n    image: busybox:1"},
+		{"environment: [DB=db]", "environment: [DB=db, OTHER=1]"},
+		{"    volumes: [config:/config]\n  db:", "    volumes: [config:/config, own:/own]\n  db:"},
+		{`["sh", "-c", "node migrate.js && echo $$HOME"]`, `["run", "${WHAT}"]`},
+		{"    command: [\"sh\", \"-c\", \"node migrate.js && echo $$HOME\"]\n", ""},
 	} {
-		if _, err := Jobs(parse(t, strings.Replace(withJob, change[0], change[1], 1))); err == nil || !strings.Contains(err.Error(), name) {
-			t.Errorf("%s: %v", name, err)
+		root := parse(t, strings.Replace(withJob, change[0], change[1], 1))
+		if got := Jobs(root); len(got) != 0 {
+			t.Errorf("%q: %q", change[1], got)
+		}
+		out, err := yaml.Marshal(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(out), "service_completed_successfully") || !strings.Contains(string(out), "  migrate:") {
+			t.Errorf("%q left:\n%s", change[1], out)
 		}
 	}
 }

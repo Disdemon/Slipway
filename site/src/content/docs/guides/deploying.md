@@ -31,9 +31,9 @@ slip ps                                                    # services, where the
 
 `slip run` creates the service, or replaces it if the name exists in the project. The flags describe the whole service: leaving out `--node` or `--domain` removes an earlier pin or domains. Slipway picks a server for each service. `--node <node-id>` pins it to one. To take an app that keeps files to another server, [move it](/guides/servers-and-scaling/#move-an-app-to-another-server).
 
-Useful flags: `--cpus`, `--memory`, `--reserve-cpus`, `--reserve-memory`, `-e KEY=VALUE`, `-v NAME:/path`, `--project`, `--environment`. A command after `--` replaces the image's command, `--entrypoint` its entrypoint, and `--user` says who the app runs as. See `slip run -h` or the [CLI reference](/reference/cli/) for all of them.
+Useful flags: `--cpus`, `--memory`, `--reserve-cpus`, `--reserve-memory`, `-e KEY=VALUE`, `-v NAME:/path`, `--project`, `--environment`. A command after `--` replaces the image's command, `--entrypoint` its entrypoint, `--user` says who the app runs as, and `--workdir` the folder it starts in. See `slip run -h` or the [CLI reference](/reference/cli/) for all of them.
 
-In the dashboard, the service's **Settings** tab changes the same things one at a time: the folders it keeps, its server ports, health check, start command, and [memory and CPU](#memory-and-cpu). Saving one deploys the service and leaves the others as they are.
+In the dashboard, the service's **Settings** tab changes the same things one at a time: the folders it keeps, its server ports, health check, start command, [container settings](/guides/compose-and-slipway-toml/), and [memory and CPU](#memory-and-cpu). Saving one deploys the service and leaves the others as they are.
 
 **Keep your data.** A deploy replaces the app's container, and files inside it go with it. Name the folders to keep under **Storage**, or as **Folder to keep** when you create the app. The image's documentation says which they are. Files a running app already wrote to a folder are not copied when you start keeping it, so set this before you put data in. An app with several replicas cannot keep folders.
 
@@ -167,6 +167,38 @@ Two things to watch:
 
 - **Migrations must work with the running version.** The old code keeps serving against the new schema until the new version has taken over, and Slipway does not undo a migration when a deploy fails or is rolled back. Add columns in one release and remove the old ones in a later one.
 - **Previews run it too.** A preview gets an empty copy of a database Slipway runs, and never the base's secrets. But a plain variable that points at a database elsewhere still does, so a pull request's migration would run against it. Keep such URLs as secrets, or [override them for previews](/guides/previews/#variables-and-overrides).
+
+## Apps that run once
+
+Some apps do one job and stop, such as one that fills a database or makes a storage bucket. Tell Slipway, and it does not start them again when they are done:
+
+```sh
+slip run --name setup --image you/app:2 --once --once-retries 3 --once-timeout 30m -- npm run seed
+```
+
+In the Control Center, choose **Once per deploy** under **How it runs** in the app's **Settings**.
+
+- Each deploy runs it once. The deploy has succeeded when it stops with exit code 0, and failed when it stops with another or takes longer than its time limit: 1 hour by default, at most 24.
+- It is tried again after a failure only as often as you say, up to 20 times.
+- **Run again** runs it once more. If it still runs, that run is stopped first.
+- Its logs stay until the next deploy.
+- It has no domain, server ports, replicas or pre-deploy command, and Slipway does not roll it back when it fails.
+
+For a command of the app's own image, a [pre-deploy command](#pre-deploy-command) is simpler. For something every hour or night, use a [cron job](/guides/cron-and-shell/).
+
+## Wait for other apps
+
+A new version can wait until other apps of its environment are ready:
+
+```sh
+slip run --name app --image you/app:2 --wait-for db --wait-for setup
+```
+
+It starts once the latest deploy of each has gone well: healthy, or finished if it runs once. Until then the old version keeps running, and the app's page says what it waits for. If one of them fails, the deploy stays where it is and goes on by itself after you deploy that one again.
+
+In the Control Center it is **Wait for other apps** in the app's **Settings**, and in `slipway.toml` it is `wait_for`. Changing it deploys nothing. [Cron jobs](/guides/cron-and-shell/) do not wait.
+
+Both need the current agent. A server with an older one fails the deploy, and says which server it is.
 
 ## Review changes before they deploy
 

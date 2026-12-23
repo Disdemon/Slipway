@@ -1,0 +1,27 @@
+title = "Puppetflow"
+description = "A self-hosted browser automation platform for building, running, and monitoring JavaScript workflows powered by Puppeteer."
+category = "Automation"
+website = "https://puppetflow.com/"
+tags = ["automation", "browser", "workflow"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[[inputs]]
+  key = "puppetflow_stream_server_domain"
+  label = "Domain for puppetflow-stream-server"
+  hint = "Another domain pointed at your servers."
+  kind = "domain"
+  default = ""
+  optional = false
+
+[generate]
+  [generate.puppetflow-pinokio]
+    TOKEN = "hex:16"
+  [generate.puppetflow-stream-server]
+    BROWSER_STREAM_SECRET = "hex:16"
+    GEN_APP_KEY = "base64:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

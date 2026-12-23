@@ -13,6 +13,7 @@ import (
 	"github.com/Disdemon/Slipway/internal/logship"
 	"github.com/Disdemon/Slipway/internal/logstore"
 	"github.com/Disdemon/Slipway/internal/observe"
+	"github.com/Disdemon/Slipway/internal/proxy"
 	"github.com/Disdemon/Slipway/internal/reconcile"
 	"github.com/Disdemon/Slipway/internal/version"
 )
@@ -44,6 +45,19 @@ func newShipper(dataDir string, dockerClient *docker.Client, a *agent.Agent, nod
 			return slices.ContainsFunc(desired().Routes, func(r *agentv1.Route) bool {
 				return r.GetMaintenance() != nil && strings.EqualFold(r.GetDomain(), host)
 			})
+		},
+		Paths: func(host, path string) (string, bool) {
+			for _, r := range desired().Routes {
+				if !strings.EqualFold(r.GetDomain(), host) {
+					continue
+				}
+				for _, p := range r.GetPaths() {
+					if proxy.Under(p.GetPath(), path) {
+						return p.GetRoute().GetWorkload(), p.GetRoute().GetMaintenance() != nil
+					}
+				}
+			}
+			return "", false
 		},
 		AccessLog: filepath.Join(dataDir, "proxy", reconcile.AccessLogFile),
 		Dir:       dir,

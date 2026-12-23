@@ -1,0 +1,20 @@
+# Piwigo: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.piwigo]
+    image = "piwigo/piwigo:16.5.0b"
+    domains = ["{{domain}}"]
+    volumes = ["piwigo-data:/var/www/html/piwigo", "piwigo-scripts:/usr/local/bin/scripts"]
+    wait_for = ["piwigo-mariadb"]
+    [services.piwigo.env]
+      PIWIGO_GID = "1000"
+      PIWIGO_UID = "1000"
+      TZ = "Etc/UTC"
+  [services.piwigo-mariadb]
+    image = "mariadb:11.8"
+    volumes = ["piwigo-mariadb-data:/var/lib/mysql"]
+    secrets = ["MARIADB_PASSWORD"]
+    [services.piwigo-mariadb.env]
+      MARIADB_DATABASE = "piwigodb"
+      MARIADB_RANDOM_ROOT_PASSWORD = "1"
+      MARIADB_USER = "piwigodb_user"

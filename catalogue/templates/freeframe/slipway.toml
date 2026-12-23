@@ -1,0 +1,184 @@
+# Freeframe: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.freeframe]
+    image = "ghcr.io/techiebutler/freeframe-web:1.22.0"
+    domains = ["{{domain}}:3000"]
+    [services.freeframe.domain_rules]
+      [services.freeframe.domain_rules."{{domain}}"]
+
+        [[services.freeframe.domain_rules."{{domain}}".paths]]
+          path = "/api"
+          service = "freeframe-api"
+          port = 8000
+          strip = true
+    [services.freeframe.env]
+      API_INTERNAL_URL = "http://freeframe-api:8000"
+      UPLOAD_CONCURRENCY = "5"
+  [services.freeframe-api]
+    image = "ghcr.io/techiebutler/freeframe-api:1.22.0"
+    command = ["sh", "-c", "cd /workspace/apps/api && alembic upgrade head && cd /workspace && gunicorn apps.api.main:app -w ${API_WORKERS:-4} -k uvicorn.workers.UvicornWorker --bind 0.0.0.0:8000 --timeout 120 --graceful-timeout 30 --access-logfile -"]
+    secrets = ["JWT_SECRET"]
+    wait_for = ["freeframe-postgres", "freeframe-redis", "freeframe-silo"]
+    [services.freeframe-api.env]
+      API_WORKERS = "4"
+      DATABASE_URL = "postgresql://freeframe:${{freeframe-postgres.POSTGRES_PASSWORD}}@freeframe-postgres:5432/freeframe"
+      DISABLE_DOCS = "true"
+      FRONTEND_URL = "https://{{domain}}"
+      MAIL_FROM_ADDRESS = "noreply@{{domain}}"
+      MAIL_FROM_NAME = "FreeFrame"
+      MAIL_PROVIDER = "smtp"
+      REDIS_URL = "redis://:${{freeframe-redis.REDIS_PASSWORD}}@freeframe-redis:6379/0"
+      S3_ACCESS_KEY = "freeframe"
+      S3_BUCKET = "freeframe"
+      S3_ENDPOINT = "http://freeframe-silo:9000"
+      S3_PUBLIC_ENDPOINT = "https://{{freeframe_silo_domain}}"
+      S3_REGION = "us-east-1"
+      S3_SECRET_KEY = "${{freeframe-silo.MINIO_ROOT_PASSWORD}}"
+      S3_STORAGE = "minio"
+      SMTP_HOST = ""
+      SMTP_PASSWORD = ""
+      SMTP_PORT = "587"
+      SMTP_USER = ""
+      SMTP_USE_TLS = "true"
+      TRANSCODER_CPU_LIMIT = ""
+      TRANSCODER_QUALITIES = "1080p,720p,360p"
+      TRANSCODER_SOURCE_COPY = "false"
+      TRANSCODING_CONCURRENCY = "2"
+  [services.freeframe-beat]
+    image = "ghcr.io/techiebutler/freeframe-api:1.22.0"
+    command = ["sh", "-c", "celery -A apps.api.tasks.celery_app beat --loglevel=INFO -s /tmp/celerybeat-schedule"]
+    wait_for = ["freeframe-redis"]
+    [services.freeframe-beat.env]
+      API_WORKERS = "4"
+      DATABASE_URL = "postgresql://freeframe:${{freeframe-postgres.POSTGRES_PASSWORD}}@freeframe-postgres:5432/freeframe"
+      FRONTEND_URL = "https://{{domain}}"
+      JWT_SECRET = "${{freeframe-api.JWT_SECRET}}"
+      MAIL_FROM_ADDRESS = "noreply@{{domain}}"
+      MAIL_FROM_NAME = "FreeFrame"
+      MAIL_PROVIDER = "smtp"
+      REDIS_URL = "redis://:${{freeframe-redis.REDIS_PASSWORD}}@freeframe-redis:6379/0"
+      S3_ACCESS_KEY = "freeframe"
+      S3_BUCKET = "freeframe"
+      S3_ENDPOINT = "http://freeframe-silo:9000"
+      S3_PUBLIC_ENDPOINT = "https://{{freeframe_silo_domain}}"
+      S3_REGION = "us-east-1"
+      S3_SECRET_KEY = "${{freeframe-silo.MINIO_ROOT_PASSWORD}}"
+      S3_STORAGE = "minio"
+      SMTP_HOST = ""
+      SMTP_PASSWORD = ""
+      SMTP_PORT = "587"
+      SMTP_USER = ""
+      SMTP_USE_TLS = "true"
+      TRANSCODER_CPU_LIMIT = ""
+      TRANSCODER_QUALITIES = "1080p,720p,360p"
+      TRANSCODER_SOURCE_COPY = "false"
+      TRANSCODING_CONCURRENCY = "2"
+  [services.freeframe-email-worker]
+    image = "ghcr.io/techiebutler/freeframe-api:1.22.0"
+    command = ["sh", "-c", "celery -A apps.api.tasks.celery_app worker -Q email_high,email_low -c 2 --loglevel=INFO"]
+    wait_for = ["freeframe-redis"]
+    [services.freeframe-email-worker.env]
+      API_WORKERS = "4"
+      DATABASE_URL = "postgresql://freeframe:${{freeframe-postgres.POSTGRES_PASSWORD}}@freeframe-postgres:5432/freeframe"
+      FRONTEND_URL = "https://{{domain}}"
+      JWT_SECRET = "${{freeframe-api.JWT_SECRET}}"
+      MAIL_FROM_ADDRESS = "noreply@{{domain}}"
+      MAIL_FROM_NAME = "FreeFrame"
+      MAIL_PROVIDER = "smtp"
+      REDIS_URL = "redis://:${{freeframe-redis.REDIS_PASSWORD}}@freeframe-redis:6379/0"
+      S3_ACCESS_KEY = "freeframe"
+      S3_BUCKET = "freeframe"
+      S3_ENDPOINT = "http://freeframe-silo:9000"
+      S3_PUBLIC_ENDPOINT = "https://{{freeframe_silo_domain}}"
+      S3_REGION = "us-east-1"
+      S3_SECRET_KEY = "${{freeframe-silo.MINIO_ROOT_PASSWORD}}"
+      S3_STORAGE = "minio"
+      SMTP_HOST = ""
+      SMTP_PASSWORD = ""
+      SMTP_PORT = "587"
+      SMTP_USER = ""
+      SMTP_USE_TLS = "true"
+      TRANSCODER_CPU_LIMIT = ""
+      TRANSCODER_QUALITIES = "1080p,720p,360p"
+      TRANSCODER_SOURCE_COPY = "false"
+      TRANSCODING_CONCURRENCY = "2"
+  [services.freeframe-maintenance-worker]
+    image = "ghcr.io/techiebutler/freeframe-api:1.22.0"
+    command = ["sh", "-c", "celery -A apps.api.tasks.celery_app worker -Q maintenance -c 1 --loglevel=INFO"]
+    wait_for = ["freeframe-postgres", "freeframe-redis", "freeframe-silo"]
+    [services.freeframe-maintenance-worker.env]
+      API_WORKERS = "4"
+      DATABASE_URL = "postgresql://freeframe:${{freeframe-postgres.POSTGRES_PASSWORD}}@freeframe-postgres:5432/freeframe"
+      FRONTEND_URL = "https://{{domain}}"
+      JWT_SECRET = "${{freeframe-api.JWT_SECRET}}"
+      MAIL_FROM_ADDRESS = "noreply@{{domain}}"
+      MAIL_FROM_NAME = "FreeFrame"
+      MAIL_PROVIDER = "smtp"
+      REDIS_URL = "redis://:${{freeframe-redis.REDIS_PASSWORD}}@freeframe-redis:6379/0"
+      S3_ACCESS_KEY = "freeframe"
+      S3_BUCKET = "freeframe"
+      S3_ENDPOINT = "http://freeframe-silo:9000"
+      S3_PUBLIC_ENDPOINT = "https://{{freeframe_silo_domain}}"
+      S3_REGION = "us-east-1"
+      S3_SECRET_KEY = "${{freeframe-silo.MINIO_ROOT_PASSWORD}}"
+      S3_STORAGE = "minio"
+      SMTP_HOST = ""
+      SMTP_PASSWORD = ""
+      SMTP_PORT = "587"
+      SMTP_USER = ""
+      SMTP_USE_TLS = "true"
+      TRANSCODER_CPU_LIMIT = ""
+      TRANSCODER_QUALITIES = "1080p,720p,360p"
+      TRANSCODER_SOURCE_COPY = "false"
+      TRANSCODING_CONCURRENCY = "2"
+  [services.freeframe-redis]
+    image = "redis:7-alpine"
+    command = ["sh", "-c", "redis-server --requirepass \"$REDIS_PASSWORD\" --appendonly yes"]
+    volumes = ["freeframe-redis-data:/data"]
+    secrets = ["REDIS_PASSWORD"]
+  [services.freeframe-silo]
+    image = "pgsty/silo:RELEASE.2026-09-16T00-00-00Z"
+    command = ["server", "/data", "--console-address", ":9001"]
+    domains = ["{{freeframe_silo_domain}}:9000"]
+    volumes = ["freeframe-silo-data:/data"]
+    secrets = ["MINIO_ROOT_PASSWORD"]
+    [services.freeframe-silo.env]
+      MINIO_ROOT_USER = "freeframe"
+  [services.freeframe-worker]
+    image = "ghcr.io/techiebutler/freeframe-api:1.22.0"
+    command = ["sh", "-c", "celery -A apps.api.tasks.celery_app worker -Q transcoding -c ${TRANSCODING_CONCURRENCY:-2} --loglevel=INFO"]
+    wait_for = ["freeframe-postgres", "freeframe-redis", "freeframe-silo"]
+    [services.freeframe-worker.env]
+      API_WORKERS = "4"
+      DATABASE_URL = "postgresql://freeframe:${{freeframe-postgres.POSTGRES_PASSWORD}}@freeframe-postgres:5432/freeframe"
+      FRONTEND_URL = "https://{{domain}}"
+      JWT_SECRET = "${{freeframe-api.JWT_SECRET}}"
+      MAIL_FROM_ADDRESS = "noreply@{{domain}}"
+      MAIL_FROM_NAME = "FreeFrame"
+      MAIL_PROVIDER = "smtp"
+      REDIS_URL = "redis://:${{freeframe-redis.REDIS_PASSWORD}}@freeframe-redis:6379/0"
+      S3_ACCESS_KEY = "freeframe"
+      S3_BUCKET = "freeframe"
+      S3_ENDPOINT = "http://freeframe-silo:9000"
+      S3_PUBLIC_ENDPOINT = "https://{{freeframe_silo_domain}}"
+      S3_REGION = "us-east-1"
+      S3_SECRET_KEY = "${{freeframe-silo.MINIO_ROOT_PASSWORD}}"
+      S3_STORAGE = "minio"
+      SMTP_HOST = ""
+      SMTP_PASSWORD = ""
+      SMTP_PORT = "587"
+      SMTP_USER = ""
+      SMTP_USE_TLS = "true"
+      TRANSCODER_CPU_LIMIT = ""
+      TRANSCODER_QUALITIES = "1080p,720p,360p"
+      TRANSCODER_SOURCE_COPY = "false"
+      TRANSCODING_CONCURRENCY = "2"
+
+[databases]
+  [databases.freeframe-postgres]
+    engine = "postgres"
+    version = "15-alpine"
+    [databases.freeframe-postgres.env]
+      POSTGRES_DB = "freeframe"
+      POSTGRES_USER = "freeframe"

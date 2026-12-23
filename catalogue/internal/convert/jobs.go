@@ -2,6 +2,7 @@ package convert
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -10,13 +11,13 @@ import (
 
 // Jobs takes the services that run once, such as a database migration, out
 // of a Compose file, and returns the command of each by the service that
-// waits for it, which runs it before it deploys (docs/adr/0048). Slipway
-// restarts what stops, so one that cannot run that way is an error: it must
-// run the same image, with no settings or volumes of its own.
-func Jobs(root *yaml.Node) (map[string]string, error) {
+// waits for it, which runs it before it deploys (docs/adr/0048). One that
+// cannot run that way, as it has an image, settings or volumes of its own,
+// stays a service that runs once (docs/adr/0078).
+func Jobs(root *yaml.Node) map[string]string {
 	services := MapValue(root, "services")
 	if services == nil || services.Kind != yaml.MappingNode {
-		return nil, nil
+		return nil
 	}
 	type svc struct {
 		name string
@@ -41,31 +42,30 @@ func Jobs(root *yaml.Node) (map[string]string, error) {
 	out := map[string]string{}
 	for _, job := range all {
 		restart := MapValue(job.body, "restart")
-		once := restart != nil && (restart.Value == "no" || restart.Value == "false" || strings.HasPrefix(restart.Value, "on-failure"))
-		if !once && len(waits[job.name]) == 0 {
-			continue
-		}
 		owner := slices.IndexFunc(all, func(s svc) bool {
 			return s.name != job.name && slices.Contains(waits[job.name], s.name) && text(s.body, "image") == text(job.body, "image") && text(s.body, "image") != ""
 		})
 		if owner < 0 {
-			if len(waits[job.name]) == 0 {
-				DeleteKey(job.body, "restart") // long-running, with a policy Slipway does not need
+			// One that nobody waits for, and that is started again only when
+			// it failed, is a job if its name says so.
+			if restart == nil || !strings.HasPrefix(restart.Value, "on-failure") || len(waits[job.name]) > 0 {
 				continue
 			}
-			return nil, fmt.Errorf("%s runs once and stops, with another image than what waits for it", job.name)
+			if !jobRe.MatchString(job.name) {
+				DeleteKey(job.body, "restart") // long-running, with a policy Slipway does not need
+			} else {
+				job.body.Content = append(job.body.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "x-slipway-run-once"},
+					&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!bool", Value: "true"})
+			}
+			continue
 		}
 		o := all[owner]
-		for _, k := range []string{"environment", "volumes"} {
-			for _, item := range items(job.body, k) {
-				if !slices.Contains(items(o.body, k), item) {
-					return nil, fmt.Errorf("%s runs once and stops, with %s of its own (%s)", job.name, k, item)
-				}
-			}
+		if !within(job.body, o.body, "environment") || !within(job.body, o.body, "volumes") {
+			continue
 		}
 		command, err := commandLine(MapValue(job.body, "command"))
 		if err != nil || MapValue(job.body, "entrypoint") != nil || out[o.name] != "" {
-			return nil, fmt.Errorf("%s runs once and stops, and its command cannot run before %s deploys", job.name, o.name)
+			continue
 		}
 		out[o.name] = command
 		DeleteKey(services, job.name)
@@ -75,7 +75,15 @@ func Jobs(root *yaml.Node) (map[string]string, error) {
 			}
 		}
 	}
-	return out, nil
+	return out
+}
+
+var jobRe = regexp.MustCompile(`(?i)(^|[-_])(init|setup|token|seeder|migrat[a-z]*|create[a-z]*)($|[-_])`)
+
+// within reports whether all a service lists under a key, another does too.
+func within(body, other *yaml.Node, key string) bool {
+	theirs := items(other, key)
+	return !slices.ContainsFunc(items(body, key), func(item string) bool { return !slices.Contains(theirs, item) })
 }
 
 func text(body *yaml.Node, key string) string {

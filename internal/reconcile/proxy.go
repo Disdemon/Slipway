@@ -249,37 +249,30 @@ func (p *Proxy) reconcile(ctx context.Context, desired Desired) (*agentv1.ProxyS
 			slices.ContainsFunc(desired.StatusDomains, func(d string) bool { return strings.EqualFold(d, r.GetDomain()) })) {
 			continue
 		}
-		names := append([]string{r.GetWorkload()}, r.GetLocalWorkloads()...)
 		if s, route, ok := p.sleepRoute(r, desired, addrs); ok {
 			sleepers = append(sleepers, s)
 			routes = append(routes, withRules(route, r))
 			continue
 		}
-		if p.Serving != nil {
-			route, ok := p.lookupRoute(r, names, addrs, lookups)
-			if !ok && answersAlone(r) {
-				// Its maintenance page and redirects need nothing running.
-				route, ok = proxy.Route{Domain: r.GetDomain(), ACMEPeers: r.GetAcmePeers()}, true
-			}
-			if ok {
-				routes = append(routes, withRules(route, r))
-			}
+		route, ok := p.upstreams(r, addrs, lookups)
+		if !ok && answersAlone(r) {
+			// Its maintenance page, redirects and paths need nothing running.
+			route, ok = proxy.Route{Domain: r.GetDomain(), ACMEPeers: r.GetAcmePeers()}, true
+		}
+		if ok { // or else the domain answers 404 until something serves it
+			routes = append(routes, withRules(route, r))
+		}
+	}
+	// Who answers their paths, once every domain has its own addresses.
+	for i := range routes {
+		n := slices.IndexFunc(desired.Routes, func(r *agentv1.Route) bool { return r.GetDomain() == routes[i].Domain })
+		if n < 0 || routes[i].NoAccessLog {
 			continue
 		}
-		var ups []string
-		for _, name := range names {
-			ups = append(ups, proxy.Upstream(name, r.GetPort()))
+		for _, x := range desired.Routes[n].GetPaths() {
+			to, _ := p.upstreams(x.GetRoute(), addrs, lookups)
+			routes[i].Paths = append(routes[i].Paths, proxy.Path{Path: x.GetPath(), Strip: x.GetStrip(), To: withRules(to, x.GetRoute())})
 		}
-		// Replicas on other nodes, over the mesh.
-		ups = append(ups, r.GetRemoteUpstreams()...)
-		route := proxy.Route{Domain: r.GetDomain(), ACMEPeers: r.GetAcmePeers()}
-		switch {
-		case len(ups) > 0:
-			route.Upstream, route.More = ups[0], ups[1:]
-		case !answersAlone(r):
-			continue // the domain answers 404 until a replica serves
-		}
-		routes = append(routes, withRules(route, r))
 	}
 	var certs []proxy.Certificate
 	for _, c := range desired.Certificates {
@@ -384,8 +377,28 @@ func (p *Proxy) reconcile(ctx context.Context, desired Desired) (*agentv1.ProxyS
 	return &agentv1.ProxyStatus{State: agentv1.WorkloadState_WORKLOAD_STATE_RUNNING}, nil
 }
 
+// upstreams makes the route to those who answer r; ok is false while nobody
+// does.
+func (p *Proxy) upstreams(r *agentv1.Route, addrs map[string]netip.Addr, lookups map[string][]netip.Addr) (proxy.Route, bool) {
+	if r.GetWorkload() == "" {
+		return proxy.Route{}, false // a path that leads nowhere
+	}
+	names := append([]string{r.GetWorkload()}, r.GetLocalWorkloads()...)
+	if p.Serving != nil {
+		return p.lookupRoute(r, names, addrs, lookups)
+	}
+	var ups []string
+	for _, name := range names {
+		ups = append(ups, proxy.Upstream(name, r.GetPort()))
+	}
+	// Replicas on other nodes, over the mesh.
+	ups = append(ups, r.GetRemoteUpstreams()...)
+	return proxy.Route{Domain: r.GetDomain(), ACMEPeers: r.GetAcmePeers(), Upstream: ups[0], More: ups[1:]}, true
+}
+
 func hasAllowlist(r proxy.Route) bool {
-	return r.Maintenance != nil && len(r.Maintenance.Allow) > 0
+	return r.Maintenance != nil && len(r.Maintenance.Allow) > 0 ||
+		slices.ContainsFunc(r.Paths, func(p proxy.Path) bool { return hasAllowlist(p.To) })
 }
 
 // guardAllowlists returns the routes with each maintenance allowlist shut to
@@ -397,11 +410,17 @@ func guardAllowlists(routes []proxy.Route, gateways []string) []proxy.Route {
 		if !hasAllowlist(r) {
 			continue
 		}
-		m := *r.Maintenance
-		if m.Gateways = gateways; len(gateways) == 0 {
-			m.Allow = nil
+		if r.Maintenance != nil {
+			m := *r.Maintenance
+			if m.Gateways = gateways; len(gateways) == 0 {
+				m.Allow = nil
+			}
+			out[i].Maintenance = &m
 		}
-		out[i].Maintenance = &m
+		out[i].Paths = slices.Clone(r.Paths)
+		for k, x := range out[i].Paths {
+			out[i].Paths[k].To = guardAllowlists([]proxy.Route{x.To}, gateways)[0]
+		}
 	}
 	return out
 }
@@ -437,7 +456,7 @@ func (p *Proxy) gateways(ctx context.Context) ([]string, error) {
 // answersAlone reports whether a route answers some requests with nothing
 // running behind it.
 func answersAlone(r *agentv1.Route) bool {
-	return r.GetMaintenance() != nil || len(r.GetRedirects()) > 0
+	return r.GetMaintenance() != nil || len(r.GetRedirects())+len(r.GetPaths()) > 0
 }
 
 // withRules adds what the proxy does for r's domain beyond routing it.

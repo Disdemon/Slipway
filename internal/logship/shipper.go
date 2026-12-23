@@ -57,6 +57,10 @@ type Shipper struct {
 	Settings func() *agentv1.LogSettings
 	// Hosts returns the workload that serves each domain, by domain.
 	Hosts func() map[string]string
+	// Paths, if set, says who serves a path of a domain that is not the
+	// domain's own workload, or "", and whether that one shows its
+	// maintenance page.
+	Paths func(host, path string) (workload string, maintained bool)
 	// AccessLog is the edge proxy's request log file.
 	AccessLog string
 	// Traffic counts the requests in it, by workload.

@@ -5,6 +5,7 @@
     image = "ghcr.io/plastic-labs/honcho:v3.6.1"
     entrypoint = ["sh", "docker/entrypoint.sh"]
     domains = ["{{domain}}:8000"]
+    wait_for = ["honcho-database", "honcho-redis"]
     [services.honcho.env]
       AUTH_USE_AUTH = "false"
       CACHE_ENABLED = "true"
@@ -22,6 +23,7 @@
   [services.honcho-deriver]
     image = "ghcr.io/plastic-labs/honcho:v3.6.1"
     entrypoint = ["/app/.venv/bin/python", "-m", "src.deriver"]
+    wait_for = ["honcho", "honcho-database", "honcho-redis"]
     [services.honcho-deriver.env]
       AUTH_USE_AUTH = "false"
       CACHE_ENABLED = "true"

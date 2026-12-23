@@ -1,0 +1,16 @@
+title = "Instantdb"
+description = "InstantDB is a real-time database server that provides instant data synchronization and real-time updates for applications."
+category = "Database"
+website = "https://github.com/instantdb/instant"
+tags = ["database", "real-time", "self-hosted"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.instantdb-postgres]
+    POSTGRES_PASSWORD = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

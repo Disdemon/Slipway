@@ -604,6 +604,16 @@ message WatchDesiredStateRequest {
   // The agent applies Workload.entrypoint and user. slipd gives no new
   // version that has either to an agent that does not say so.
   bool entrypoint = 11;
+  // The agent runs workloads that run once (Workload.once), and holds back
+  // those that wait (Workload.waiting). slipd gives no new version of either
+  // to an agent that does not say so.
+  bool once = 12;
+  // The agent serves a domain's paths from other workloads (Route.paths).
+  // slipd refuses such paths for a server whose agent does not say so.
+  bool paths = 13;
+  // The agent applies Workload.container. slipd gives no new version that has
+  // it to an agent that does not say so.
+  bool container = 14;
 }
 
 message WatchDesiredStateResponse {
@@ -976,6 +986,21 @@ message Route {
   repeated HeaderRule headers = 10;
   // Set while the service is in maintenance mode.
   Maintenance maintenance = 11;
+  // The paths of the domain that lead elsewhere; the first that matches
+  // counts. See docs/adr/0079-domains-with-paths.md.
+  repeated PathRoute paths = 12;
+}
+
+// PathRoute is a path of a domain that another workload answers.
+message PathRoute {
+  // The start of the paths it takes, such as /api: that one and everything
+  // under it.
+  string path = 1;
+  // Whether path is removed from what the workload is asked for.
+  bool strip = 2;
+  // Who answers: only its workload, port, local_workloads, remote_upstreams
+  // and maintenance count.
+  Route route = 3;
 }
 
 // Redirect sends requests for some of a domain's paths elsewhere.
@@ -1096,6 +1121,51 @@ message Workload {
   repeated string entrypoint = 24;
   // Who the container runs as, user[:group]; empty means the image's own.
   string user = 25;
+  // Set for a workload that runs once per deploy and stops, rather than being
+  // kept running. See docs/adr/0078-services-that-run-once.md.
+  Once once = 26;
+  // The run of this deploy has ended: start none, even if its container is
+  // gone. Not part of the spec.
+  bool once_done = 27;
+  // When not empty, start nothing new yet, and say this about it: the deploy
+  // waits for that of another service. Not part of the spec.
+  string waiting = 28;
+  // What few images need of their container; unset means Docker's defaults.
+  // See docs/adr/0080-container-settings.md.
+  ContainerSettings container = 29;
+}
+
+// ContainerSettings are settings of a workload's container that give it no
+// more rights than Docker's defaults.
+message ContainerSettings {
+  // The folder the program starts in; empty means the image's.
+  string work_dir = 1;
+  // What the container calls itself.
+  string hostname = 2;
+  // Names only the container knows, with an IP address each, or
+  // "host-gateway" for its server's.
+  map<string, string> hosts = 3;
+  // Limits of a process by name, such as nofile.
+  map<string, ProcessLimit> limits = 4;
+  // Its programs gain no rights they did not start with.
+  bool no_new_privileges = 5;
+  // Capabilities taken from the container, or ALL, and those it keeps then.
+  repeated string drop_capabilities = 6;
+  repeated string keep_capabilities = 7;
+}
+
+// ProcessLimit is a limit of a process; -1 is none.
+message ProcessLimit {
+  int64 soft = 1;
+  int64 hard = 2;
+}
+
+// Once is how a workload that runs once per deploy does.
+message Once {
+  // How many times it is started again after it failed.
+  uint32 retries = 1;
+  // How long it may take, retries included; 0 means the default of an hour.
+  uint32 timeout_seconds = 2;
 }
 
 // ConfigFile is a file whose content is the value of one of the workload's
@@ -1422,6 +1492,8 @@ message WorkloadStatus {
   ContainerTrouble trouble = 11;
   // Set for a workload that may sleep.
   SleepStatus sleep = 12;
+  // The deploy whose run ended well, for a workload that runs once.
+  uint64 finished_deploy = 13;
 }
 
 // SleepStatus is when a workload that may sleep did. Times are Unix seconds,
@@ -1482,4 +1554,6 @@ enum WorkloadState {
   WORKLOAD_STATE_FAILED = 4;
   // Stopped because it had no visitors; the next one starts it.
   WORKLOAD_STATE_ASLEEP = 5;
+  // It runs once per deploy, and has.
+  WORKLOAD_STATE_FINISHED = 6;
 }

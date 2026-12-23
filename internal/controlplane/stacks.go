@@ -196,6 +196,7 @@ func (cp *ControlPlane) applyStackWith(ctx context.Context, st state.Stack, cont
 	// Databases first, then what runs images, then what is built; a
 	// service that refers to one later in the order is tried again.
 	slices.SortStableFunc(mine, func(a, b compose.Plan) int { return cmp.Compare(planRank(a), planRank(b)) })
+	mine = waitedForFirst(mine)
 	var failed []string
 	retry := mine
 	for {
@@ -272,12 +273,13 @@ func (cp *ControlPlane) stackPlans(ctx context.Context, st state.Stack, content,
 }
 
 // missingSecrets warns about the secrets a file says its services need
-// that are not set, and the basic auth users it names without a password.
+// that are not set, the basic auth users it names without a password, and the
+// paths it sends to services that are not there.
 func (cp *ControlPlane) missingSecrets(ctx context.Context, st state.Stack, plans []compose.Plan) []string {
 	var out []string
 	for _, p := range plans {
 		if len(p.NeedsSecrets) == 0 && !slices.ContainsFunc(p.Domains, func(d state.Domain) bool {
-			return d.Rules != nil && len(d.Rules.BasicAuth) > 0
+			return d.Rules != nil && len(d.Rules.BasicAuth)+len(d.Rules.Paths) > 0
 		}) {
 			continue
 		}
@@ -288,6 +290,11 @@ func (cp *ControlPlane) missingSecrets(ctx context.Context, st state.Stack, plan
 		for _, d := range svc.Domains {
 			if d.Rules == nil {
 				continue
+			}
+			for _, x := range d.Rules.Paths {
+				if _, err := cp.store.GetService(ctx, st.Project, st.Environment, x.To(svc)); errors.Is(err, state.ErrNotFound) {
+					out = append(out, fmt.Sprintf("%s: %s%s answers nobody: there is no service %s in this environment", p.Name, d.Host, x.Path, x.Service))
+				}
 			}
 			for _, u := range d.Rules.BasicAuth {
 				if u.Hash == "" {
@@ -319,10 +326,34 @@ func planRank(p compose.Plan) int {
 	return 2
 }
 
+// waitedForFirst moves the services others wait for before those, so that the
+// deploy to wait for is there when theirs is.
+func waitedForFirst(plans []compose.Plan) []compose.Plan {
+	out := make([]compose.Plan, 0, len(plans))
+	seen := map[string]bool{}
+	var put func(p compose.Plan)
+	put = func(p compose.Plan) {
+		if seen[p.Name] {
+			return
+		}
+		seen[p.Name] = true
+		for _, name := range p.Spec.WaitFor {
+			if i := slices.IndexFunc(plans, func(o compose.Plan) bool { return o.Name == name }); i >= 0 {
+				put(plans[i])
+			}
+		}
+		out = append(out, p)
+	}
+	for _, p := range plans {
+		put(p)
+	}
+	return out
+}
+
 // applyPlan makes or changes one of a stack's services. What the file does
 // not say stays as it was: the node it is pinned to, its domains, its
-// health check, its pre-deploy command and its config files when the file
-// has none, and its secrets.
+// health check, its pre-deploy command, its config files, whether it runs
+// once and whom it waits for when the file has none, and its secrets.
 func (cp *ControlPlane) applyPlan(ctx context.Context, st state.Stack, p compose.Plan, existing map[string]state.Service) error {
 	opts := state.ServiceOptions{Git: p.Git, Database: p.Database, InitialSecrets: p.Secrets, StackID: st.ID, Domains: p.Domains,
 		PinnedNode: p.Node, Upload: p.Upload, BuildVars: p.BuildVars}
@@ -346,6 +377,12 @@ func (cp *ControlPlane) applyPlan(ctx context.Context, st state.Stack, p compose
 		if spec.PreDeploy == nil {
 			spec.PreDeploy = ex.Spec.PreDeploy
 		}
+		if spec.Once == nil && !p.KeepRunning {
+			spec.Once = ex.Spec.Once
+		}
+		if spec.WaitFor == nil {
+			spec.WaitFor = ex.Spec.WaitFor
+		}
 		if spec.Files == nil && spec.Name == ex.Name && len(ex.Spec.Files) > 0 {
 			spec.Files = ex.Spec.Files
 			spec.Env = maps.Clone(spec.Env)
@@ -363,6 +400,19 @@ func (cp *ControlPlane) applyPlan(ctx context.Context, st state.Stack, p compose
 			if _, err := cp.ScaleService(ctx, st.Project, st.Environment, p.Name, p.Replicas); err != nil {
 				return err
 			}
+		}
+	}
+	// A Compose file says where paths lead and nothing of a domain's other
+	// rules, so its password and the rest stay.
+	opts.Domains = slices.Clone(opts.Domains)
+	for i, d := range opts.Domains {
+		if paths, ok := p.Paths[d.Host]; ok {
+			rules := &state.EdgeRules{}
+			if j := slices.IndexFunc(ex.Domains, func(o state.Domain) bool { return o.Host == d.Host }); j >= 0 && ex.Domains[j].Rules != nil {
+				rules = ex.Domains[j].Rules.Clone()
+			}
+			rules.Paths = paths
+			opts.Domains[i].Rules = rules
 		}
 	}
 	if p.SleepAfter != nil && *p.SleepAfter != 0 && len(opts.Domains) == 0 {

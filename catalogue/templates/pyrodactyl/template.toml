@@ -1,0 +1,12 @@
+title = "Pyrodactyl"
+description = "Pyrodactyl is the Pterodactyl-based game server panel that's faster, smaller, safer, and more accessible than Pelican."
+category = "Productivity"
+website = "https://pyrodactyl.dev"
+tags = ["self-hosted", "open-source", "management"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

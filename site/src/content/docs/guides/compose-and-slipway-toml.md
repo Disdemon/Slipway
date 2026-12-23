@@ -26,11 +26,15 @@ From a repository, with `--git`:
 
 Domains come from the `slipway.domains` and `slipway.port` labels, or from Traefik `Host(...)` rules.
 
+Services can [share a domain](/guides/domains-and-https/#several-apps-on-one-domain) with Traefik's `PathPrefix(...)`: the service with the rest of the host gets the domain, and the others their paths of it. A `stripprefix` middleware cuts the path off. If no service has the rest, the one with the shortest path gets all of the domain, with a warning. `PathRegexp` is left out with a warning. Applying the file again replaces the domain's paths and keeps its password, redirects and headers.
+
 ### What converts
 
 A `postgres`, `mysql`, `mariadb`, `mongo` or `redis` service with a password becomes a database that Slipway runs and backs up. Its passwords become its secrets.
 
 Whatever Slipway cannot run is left out with a warning on the stack. Examples are mounted folders of the server, `healthcheck`, `networks` and build secrets read from files. Names Slipway does not allow, such as `worker_jobs`, are changed (`worker-jobs`) with a warning. Only a file that does not parse, or has no service Slipway can run, is refused.
+
+`depends_on` works as it does in Compose: with `condition: service_healthy` or `service_completed_successfully` the app [waits](/guides/deploying/#wait-for-other-apps). A service that others wait for to complete [runs once](/guides/deploying/#apps-that-run-once), as does one with `restart: "no"` that has no ports and that nothing depends on. Add `x-slipway-run-once: true` to say so of any other. A service with `deploy.replicas: 0` is left out.
 
 `build.args` become [build variables](/guides/environments-and-variables/#build-variables-and-build-secrets): build only, unless the service's `environment` has the name too. A `build.secrets` entry whose top-level secret is read from `environment` becomes a build-only secret of the same name, which you set with `slip env set --secret` after the first apply. The build mounts it as before.
 
@@ -65,6 +69,14 @@ health = { path = "/healthz", timeout = "90s" } # restart = false leaves it alon
 pre_deploy = "npm run migrate"      # before each new version gets traffic
 pre_deploy_timeout = "20m"          # 10m if left out
 sleep_after = "30m"                 # stop it while nobody visits; "never" turns that off
+wait_for = ["db", "setup"]          # start a new version only once these are ready
+
+[services.setup]
+build = "."
+command = ["npm", "run", "seed"]
+run_once = true                     # once per deploy, then it stops
+run_once_timeout = "30m"            # 1h if left out
+run_once_retries = 3                # tries again when it fails; 0 if left out
 
 [databases.db]
 engine = "postgres"
@@ -90,9 +102,25 @@ A service built from a repository can list `watch = ["services/api/**", "!**/*.m
 
 With `wait_for_ci = true`, a pushed commit of the repository is built only once its [CI passed](/guides/deploying/#wait-for-ci), waiting at most `ci_timeout` (such as `"30m"`, 1h if left out) and at least `ci_min_wait` after the push (2m if left out). `wait_for_ci = false` turns it off; leaving it out keeps what the service has.
 
-A service's `domain_rules` give a domain [redirects, password users and response headers](/guides/domains-and-https/#redirects-passwords-and-headers). Passwords are never in the file.
+A service's `domain_rules` send [paths of a domain to other services](/guides/domains-and-https/#several-apps-on-one-domain), and give it [redirects, password users and response headers](/guides/domains-and-https/#redirects-passwords-and-headers). Passwords are never in the file.
 
 A few images need another program to start, or another user. `entrypoint = ["/app/start.sh"]` replaces the image's entrypoint, with `command` as its arguments, and `user = "1000:1000"` says who the app runs as.
+
+Fewer still need something of their container:
+
+```toml
+[services.search]
+image = "opensearchproject/opensearch:2"
+work_dir = "/usr/share/opensearch"
+hostname = "search-1"                       # what it calls itself
+hosts = { "host.docker.internal" = "host-gateway", ldap = "10.0.0.5" }
+limits = { nofile = "65536", memlock = "-1" } # or "soft:hard"; -1 is none
+no_new_privileges = true
+drop_capabilities = ["ALL"]
+keep_capabilities = ["CHOWN", "SETUID"]
+```
+
+`hosts` are names only this app knows, each with an IP address or `host-gateway` for its server. Rights can only be taken away: a file that asks for more than containers normally have, such as `NET_ADMIN` or `privileged`, does not get them. The matching keys of Compose files are `working_dir`, `hostname`, `extra_hosts`, `ulimits`, `security_opt`, `cap_drop` and `cap_add`.
 
 Services that name the same volume [share its files](/guides/deploying/).
 

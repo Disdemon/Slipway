@@ -5,6 +5,7 @@
     image = "sonny93/my-links:5.3.0"
     domains = ["{{domain}}:3333"]
     secrets = ["APP_KEY"]
+    wait_for = ["my-links-postgres"]
     [services.my-links.env]
       APP_URL = "https://{{domain}}"
       DB_DATABASE = "mylinks"

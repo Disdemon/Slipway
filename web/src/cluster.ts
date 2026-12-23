@@ -37,12 +37,14 @@ export function kindOf(s: Service): { icon: IconName; tint: string } {
 const referenceRe = /\$\{\{\s*([A-Za-z0-9_.-]+?)\.[A-Za-z_][A-Za-z0-9_]*\s*\}\}/g
 
 // references lists the services of s's environment that s refers to with
-// ${{service.VAR}}.
+// ${{service.VAR}}, or waits for.
 export function references(s: Service): string[] {
-  const out = new Set<string>()
+  const out = new Set(s.spec.wait_for)
   for (const v of Object.values(s.spec.env ?? {})) {
     for (const m of v.matchAll(referenceRe)) if (m[1] !== s.name && m[1] !== 'shared') out.add(m[1])
   }
+  // Where the paths of its domains lead.
+  for (const d of s.domains) for (const p of d.rules?.paths ?? []) if (p.service && p.service !== s.name) out.add(p.service)
   return [...out]
 }
 
@@ -63,3 +65,7 @@ export function inTrouble(list: { s: Service; h: Health }[], many: string): stri
 }
 
 export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
+
+// publicAddress is where visitors open a service, on its own domain or at a
+// path of another's: nothing if they cannot.
+export const publicAddress = (s: Service) => s.domains[0]?.host ?? (s.path_of?.[0] && s.path_of[0].host + s.path_of[0].path)

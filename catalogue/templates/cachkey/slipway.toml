@@ -4,12 +4,14 @@
   [services.cachkey]
     image = "ghcr.io/joyboy-dy/cachkey-web:0.2.0"
     domains = ["{{domain}}:3000"]
+    wait_for = ["cachkey-api"]
     [services.cachkey.env]
       API_INTERNAL_URL = "http://cachkey-api:3001"
       APP_URL = "https://{{domain}}"
   [services.cachkey-api]
     image = "ghcr.io/joyboy-dy/cachkey-api:0.2.0"
     secrets = ["BETTER_AUTH_SECRET", "ENCRYPTION_KEY"]
+    wait_for = ["cachkey-postgres"]
     [services.cachkey-api.env]
       APP_URL = "https://{{domain}}"
       DATABASE_URL = "postgresql://cachkey:${{cachkey-postgres.POSTGRES_PASSWORD}}@${{cachkey-postgres.SLIPWAY_PRIVATE_HOST}}:5432/cachkey"

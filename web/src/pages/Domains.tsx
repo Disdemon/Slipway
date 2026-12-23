@@ -1,15 +1,17 @@
 import { useState, type ReactNode } from 'react'
 import { api, type EdgeRules, type HeaderRule, type Service } from '../api'
 import { useResource } from '../live'
+import { plural } from '../cluster'
 import { useCan } from '../me'
+import { Link, servicePath } from '../router'
 import { Button, Code, Empty, ErrorNote, Host, Icon, Input, Pill, Status, Time } from '../ui'
 import { SleepCard } from './Sleep'
 import { AddDomain } from './AddDomain'
 import { dnsLabel } from './Provisioning'
 
 // DomainsTab is a service's maintenance switch and, for each domain, its DNS,
-// redirects, basic auth and response headers (ADR-053).
-export function DomainsTab({ s, canEdit, onChanged }: { s: Service; canEdit: boolean; onChanged: () => void }) {
+// paths (ADR-079), redirects, basic auth and response headers (ADR-053).
+export function DomainsTab({ s, siblings, canEdit, onChanged }: { s: Service; siblings: Service[]; canEdit: boolean; onChanged: () => void }) {
   const admin = useCan('admin')
   const dns = useResource(() => (admin ? api.dns() : Promise.resolve(undefined)), [admin])
   const [error, setError] = useState('')
@@ -31,24 +33,35 @@ export function DomainsTab({ s, canEdit, onChanged }: { s: Service; canEdit: boo
     onChanged()
   }
   if (!s.domains.length) {
-    if (!canEdit) return <Empty>This app has no domain, so it cannot be opened from the internet.</Empty>
+    if (s.spec.once) return <Empty>This app runs once per deploy and stops, so it has no domain.</Empty>
+    const reached = <ReachedAt s={s} />
+    const maintenance = <MaintenanceCard key={maintenanceKey(s)} s={s} canEdit={canEdit} onChanged={onChanged} />
+    if (!canEdit) return s.path_of?.length ? <div className="space-y-6 p-6">{reached}{maintenance}</div> : <Empty>This app has no domain, so it cannot be opened from the internet.</Empty>
+    if (s.path_of?.length && !adding) return (
+      <div className="space-y-6 p-6">
+        {reached}
+        {maintenance}
+        <div className="flex justify-end"><Button size="sm" onClick={() => setAdding(true)}><Icon name="plus" className="size-3.5" /> Add a domain of its own</Button></div>
+      </div>
+    )
     return (
       <div className="space-y-4 p-6">
+        {reached}
         <div>
           <h3 className="text-sm font-medium text-zinc-200">Give {s.name} an address</h3>
-          <p className="mt-1 text-sm text-zinc-400">Nobody can open it from the internet yet. Your other services can still reach it.</p>
+          <p className="mt-1 text-sm text-zinc-400">{s.path_of?.length ? 'Its own domain, beside the address above.' : 'Nobody can open it from the internet yet. Your other services can still reach it.'}</p>
         </div>
         <AddDomain s={s} onAdded={added} />
       </div>
     )
   }
-  const m = s.maintenance
   return (
     <div className="space-y-6 p-6">
       {canEdit && (adding
         ? <AddDomain s={s} onAdded={added} onCancel={() => setAdding(false)} />
         : <div className="flex justify-end"><Button size="sm" onClick={() => setAdding(true)}><Icon name="plus" className="size-3.5" /> Add domain</Button></div>)}
       {error && <ErrorNote>{error}</ErrorNote>}
+      <ReachedAt s={s} />
       {s.domains.map((d) => {
         const st = dns.data?.hosts.find((h) => h.host === d.host)
         return (
@@ -68,23 +81,43 @@ export function DomainsTab({ s, canEdit, onChanged }: { s: Service; canEdit: boo
               {canEdit && <DomainActions key={d.port} s={s} host={d.host} port={d.port || 80} onChanged={added} />}
               {st && st.state !== 'managed' && st.message && <span className="w-full text-xs text-zinc-500">{st.message}</span>}
             </header>
-            <Fold label="Redirects, password and headers" note={rulesNote(d.rules)} open={!!rulesNote(d.rules)}>
-            <RulesEditor key={JSON.stringify(d.rules ?? {})} project={s.project} host={d.host} rules={d.rules} canEdit={canEdit} onSaved={onChanged} />
+            <Fold label="Paths, redirects, password and headers" note={rulesNote(d.rules)} open={!!rulesNote(d.rules)}>
+            <RulesEditor key={JSON.stringify(d.rules ?? {})} s={s} siblings={siblings} host={d.host} rules={d.rules} canEdit={canEdit} onSaved={onChanged} />
             </Fold>
           </section>
         )
       })}
       <SleepCard s={s} canEdit={canEdit} onChanged={onChanged} />
-      <MaintenanceCard key={JSON.stringify([m?.title, m?.message, m?.retry_after_seconds, m?.allow])}
-        s={s} canEdit={canEdit} onChanged={onChanged} />
+      <MaintenanceCard key={maintenanceKey(s)} s={s} canEdit={canEdit} onChanged={onChanged} />
     </div>
   )
 }
 
 // rulesNote counts a domain's rules, in words; empty without any.
 function rulesNote(r?: EdgeRules): string {
-  const n = (r?.redirects?.length ?? 0) + (r?.basic_auth?.length ?? 0) + (r?.headers?.length ?? 0)
-  return n ? `${n} set` : ''
+  return [[r?.paths, 'path'], [r?.redirects, 'redirect'], [r?.basic_auth, 'user'], [r?.headers, 'header']].flatMap(([list, word]) =>
+    list?.length ? [plural(list.length, word as string)] : []).join(', ')
+}
+
+// maintenanceKey starts the card's form again when what is saved changes.
+const maintenanceKey = ({ maintenance: m }: Service) => JSON.stringify([m?.title, m?.message, m?.retry_after_seconds, m?.allow])
+
+// ReachedAt says which paths of other apps' domains lead here.
+function ReachedAt({ s }: { s: Service }) {
+  if (!s.path_of?.length) return null
+  return (
+    <section aria-label="Paths that lead here" className="rounded-xl border border-line">
+      <h3 className="border-b border-line px-4 py-3 text-sm font-medium text-zinc-200">Open to visitors at</h3>
+      <ul className="divide-y divide-line">
+        {s.path_of.map((p) => (
+          <li key={p.host + p.path} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2.5 text-xs">
+            <a href={`https://${p.host}${p.path}`} target="_blank" rel="noreferrer" className="flex min-w-0 items-center gap-1.5 break-all font-mono text-zinc-200 hover:text-accent-strong">{p.host}{p.path}<Icon name="external" className="size-3 text-zinc-500" /></a>
+            <span className="text-zinc-500">set in <Link to={servicePath(s.project, s.environment, p.service, 'domains')} className="text-accent-strong hover:underline">{p.service}’s domains</Link></span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
 }
 
 // Fold hides what few people need until they ask for it.
@@ -93,7 +126,7 @@ function Fold({ label, note, open, children }: { label: string; note?: string; o
     <details open={open} className="group/fold">
       <summary className="flex cursor-pointer list-none items-center gap-2 rounded-b-xl px-4 py-2.5 text-sm text-zinc-400 transition-colors hover:text-zinc-100 focus-visible:outline-2 focus-visible:outline-accent [&::-webkit-details-marker]:hidden">
         <Icon name="chevron" className="size-3.5 -rotate-90 transition-transform group-open/fold:rotate-0" />{label}
-        {note && <span className="text-xs text-zinc-500">{note}</span>}
+        {note && <span className="shrink-0 text-xs text-zinc-500">{note}</span>}
       </summary>
       <div className="border-t border-line">{children}</div>
     </details>
@@ -175,7 +208,7 @@ function MaintenanceCard({ s, canEdit, onChanged }: { s: Service; canEdit: boole
   const changed = title.trim() !== (m?.title ?? '') || text.trim() !== (m?.message ?? '') ||
     seconds !== (m?.retry_after_seconds ?? 0) || list.join(' ') !== (m?.allow ?? []).join(' ')
   const proxied = s.domains.filter((d) => d.proxied).map((d) => d.host)
-  const hosts = s.domains.map((d) => d.host).join(', ')
+  const hosts = [...s.domains.map((d) => d.host), ...(s.path_of ?? []).map((p) => p.host + p.path)].join(', ')
 
   const save = async (enabled: boolean) => {
     setBusy(true)
@@ -269,19 +302,22 @@ function Labelled({ label, hint, children }: { label: string; hint?: string; chi
   )
 }
 
+type PathRow = { path: string; service: string; port: string; strip: boolean }
 type RedirectRow = { from: string; to: string; status: number }
 type UserRow = { username: string; password: string; password_set: boolean }
 
-// RulesEditor edits one domain's redirects, basic auth users and response
-// headers, saved together.
-function RulesEditor({ project, host, rules, canEdit, onSaved }: {
-  project: string
+// RulesEditor edits one domain's paths, redirects, basic auth users and
+// response headers, saved together.
+function RulesEditor({ s, siblings, host, rules, canEdit, onSaved }: {
+  s: Service
+  siblings: Service[]
   host: string
   rules?: EdgeRules
   canEdit: boolean
   onSaved: () => void
 }) {
   const initial = () => ({
+    paths: (rules?.paths ?? []).map((p): PathRow => ({ path: p.path, service: p.service || s.name, port: String(p.port ?? 80), strip: !!p.strip })),
     redirects: (rules?.redirects ?? []).map((r): RedirectRow => ({ from: r.from ?? '/*', to: r.to, status: r.status ?? 301 })),
     users: (rules?.basic_auth ?? []).map((u): UserRow => ({ username: u.username, password: '', password_set: !!u.password_set })),
     headers: (rules?.headers ?? []).map((h): HeaderRule => ({ action: h.action, name: h.name, value: h.value ?? '' })),
@@ -290,18 +326,22 @@ function RulesEditor({ project, host, rules, canEdit, onSaved }: {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const changed = JSON.stringify(draft) !== JSON.stringify(initial())
-  const { redirects, users, headers } = draft
+  const { paths, redirects, users, headers } = draft
+  // Who may answer a path: what keeps running and speaks HTTP.
+  const apps = [s, ...siblings.filter((o) => o.name !== s.name && !o.database && !o.spec.once).sort((a, b) => a.name.localeCompare(b.name))]
+  const portOf = (name: string) => String(apps.find((o) => o.name === name)?.domains[0]?.port ?? apps.find((o) => o.name === name)?.spec.health?.port ?? '')
 
-  const edit = <K extends 'redirects' | 'users' | 'headers'>(key: K, i: number, patch: Partial<(typeof draft)[K][number]>) =>
+  const edit = <K extends 'paths' | 'redirects' | 'users' | 'headers'>(key: K, i: number, patch: Partial<(typeof draft)[K][number]>) =>
     setDraft((d) => ({ ...d, [key]: d[key].map((row, j) => (j === i ? { ...row, ...patch } : row)) }))
-  const remove = (key: 'redirects' | 'users' | 'headers', i: number) =>
+  const remove = (key: 'paths' | 'redirects' | 'users' | 'headers', i: number) =>
     setDraft((d) => ({ ...d, [key]: d[key].filter((_, j) => j !== i) }))
 
   const save = async () => {
     setBusy(true)
     setError('')
     try {
-      await api.setDomainRules(project, host, {
+      await api.setDomainRules(s.project, host, {
+        paths: paths.map((p) => ({ path: p.path.trim(), port: Number(p.port), ...(p.service === s.name ? {} : { service: p.service }), ...(p.strip ? { strip: true } : {}) })),
         redirects: redirects.map((r) => ({ from: r.from.trim(), to: r.to.trim(), status: r.status })),
         basic_auth: users.map((u) => ({ username: u.username.trim(), ...(u.password ? { password: u.password } : {}) })),
         headers: headers.map((h) => ({ action: h.action, name: h.name.trim(), ...(h.action === 'remove' ? {} : { value: h.value }) })),
@@ -314,7 +354,10 @@ function RulesEditor({ project, host, rules, canEdit, onSaved }: {
     }
   }
 
-  const drop = (key: 'redirects' | 'users' | 'headers', i: number, what: string) =>
+  const clean = (path: string) => path.trim().replace(/\/?\*?$/, '')
+  const shown = paths.find((p) => p.strip) ?? paths.find((p) => p.path), example = clean(shown?.path ?? '')
+
+  const drop = (key: 'paths' | 'redirects' | 'users' | 'headers', i: number, what: string) =>
     canEdit && (
       <Button size="sm" variant="ghost" aria-label={`Remove ${what}`} title={`Remove ${what}`} onClick={() => remove(key, i)}>
         <Icon name="x" className="size-3.5" />
@@ -324,6 +367,31 @@ function RulesEditor({ project, host, rules, canEdit, onSaved }: {
   return (
     <form className="space-y-4 px-4 py-3" onSubmit={(e) => { e.preventDefault(); if (changed && !busy) void save() }}>
       <fieldset disabled={!canEdit || busy} className="space-y-4">
+        <Group title="Paths that go elsewhere" none={!paths.length} empty={`None: ${s.name} answers everything`} canEdit={canEdit} add="Add path"
+          hint={<>{s.name} answers everything else. If two paths match, the longer one wins. {paths.some((p) => p.path) && <>A visitor who opens <Code>{example}/users</Code> asks the app for <Code>{shown?.strip ? '' : example}/users</Code>. </>}Saving applies at once, without a deploy.</>}
+          onAdd={() => setDraft((d) => {
+            const to = apps[1]?.name ?? s.name
+            return { ...d, paths: [...d.paths, { path: '', service: to, port: to === s.name ? '' : portOf(to), strip: false }] }
+          })}>
+          {paths.map((p, i) => (
+            <div key={i} className="flex flex-wrap items-center gap-2 max-sm:border-b max-sm:border-line max-sm:pb-3">
+              <Input mono aria-label="Path" value={p.path} required placeholder="/api" onChange={(e) => edit('paths', i, { path: e.target.value })} className="max-sm:w-auto max-sm:min-w-0 max-sm:flex-1 max-sm:basis-[calc(100%-3rem)] sm:w-36 sm:shrink-0" />
+              <span className="text-zinc-500 max-sm:order-2">→</span>
+              <select aria-label="App that answers" value={p.service} onChange={(e) => edit('paths', i, { service: e.target.value, port: portOf(e.target.value) || p.port })} className={`${select} min-w-0 flex-1 max-sm:order-2 max-sm:basis-[calc(100%-2rem)] sm:max-w-56 ${apps.some((o) => o.name === p.service) ? '' : '!border-amber-500/60 !text-amber-300'}`}>
+                {!apps.some((o) => o.name === p.service) && <option value={p.service}>{p.service} (no such app)</option>}
+                {apps.map((o) => <option key={o.id} value={o.name}>{o.name}{o.id === s.id ? ' (this app)' : ''}</option>)}
+              </select>
+              <label className="flex items-center gap-1.5 text-xs text-zinc-500 max-sm:order-2">port
+                <span className="w-20"><Input mono aria-label="Port the app listens on" value={p.port} required inputMode="numeric" pattern="[0-9]{1,5}" placeholder="3000" onChange={(e) => edit('paths', i, { port: e.target.value.replace(/\D/g, '') })} /></span>
+              </label>
+              <label className="flex items-center gap-1.5 text-xs text-zinc-400 max-sm:order-2" title="Ask the app for the address without this path in front">
+                <input type="checkbox" className="size-3.5 accent-accent" checked={p.strip} onChange={(e) => edit('paths', i, { strip: e.target.checked })} />Send without {clean(p.path) || 'the path'}
+              </label>
+              <span className="max-sm:order-1 sm:ml-auto">{drop('paths', i, 'path')}</span>
+              {!apps.some((o) => o.name === p.service) && <p className="w-full text-xs text-amber-300 max-sm:order-2">Visitors to {host}{clean(p.path)} get an error: there is no app called {p.service} in this environment. Pick another, or remove this path.</p>}
+            </div>
+          ))}
+        </Group>
         <Group title="Redirects" none={!redirects.length} empty="None" canEdit={canEdit} add="Add redirect"
           hint={<>From is a path such as <Code>/old</Code>, or <Code>/blog/*</Code> for all under it. A target ending in <Code>/*</Code> keeps the rest of the path.</>}
           onAdd={() => setDraft((d) => ({ ...d, redirects: [...d.redirects, { from: '/*', to: '', status: 301 }] }))}>

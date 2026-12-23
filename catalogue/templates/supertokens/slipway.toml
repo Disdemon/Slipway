@@ -4,6 +4,7 @@
   [services.supertokens]
     image = "registry.supertokens.io/supertokens/supertokens-postgresql:12.5.1"
     domains = ["{{domain}}:3567"]
+    wait_for = ["supertokens-postgres"]
     [services.supertokens.env]
       POSTGRESQL_CONNECTION_URI = "postgresql://supertokens:${{supertokens-postgres.POSTGRES_PASSWORD}}@${{supertokens-postgres.SLIPWAY_PRIVATE_HOST}}:5432/supertokens"
 

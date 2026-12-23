@@ -13,6 +13,7 @@ func TestEjectDomainRules(t *testing.T) {
 	out, err := Eject(Input{Project: "shop", WithSecrets: true, Services: []state.Service{{
 		Project: "shop", Name: "web", Spec: workload.Spec{Name: "web", Image: "nginx:1.27"},
 		Domains: []state.Domain{{Host: "shop.example.com", Port: 80, Rules: &state.EdgeRules{
+			Paths: []state.PathRoute{{Path: "/live", Service: "gone", Port: 80}, {Path: "/api", Service: "api", Port: 8080, Strip: true}, {Path: "/admin", Port: 9000}},
 			Redirects: []state.Redirect{
 				{From: "/old", To: "/new", Status: 302},
 				{From: "/blog/*", To: "https://example.com/news/*", Status: 301},
@@ -23,7 +24,7 @@ func TestEjectDomainRules(t *testing.T) {
 				{Action: "remove", Name: "Server"},
 			},
 		}}},
-	}}})
+	}, {Project: "shop", Name: "api", Spec: workload.Spec{Name: "api", Image: "api:1"}}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,7 +38,8 @@ func TestEjectDomainRules(t *testing.T) {
 		`path_regexp r2 "(?i)^/blog(/.*)?$"`,
 		`redir @r2 "https://example.com/news{re.r2.1}{?query}" 301`,
 		`"ada" {$SLIPWAY_BASIC_AUTH_1}`,
-		"reverse_proxy web:80",
+		"@p2 path \"/api\" \"/api/*\"\n\t\thandle @p2 {\n\t\t\turi strip_prefix \"/api\"\n\t\t\treverse_proxy api:8080\n\t\t}\n",
+		"@p3 path \"/admin\" \"/admin/*\"\n\t\thandle @p3 {\n\t\t\treverse_proxy web:9000\n\t\t}\n\t\treverse_proxy web:80",
 	} {
 		if !strings.Contains(caddyfile, want) {
 			t.Errorf("Caddyfile lacks %q:\n%s", want, caddyfile)
@@ -59,6 +61,9 @@ func TestEjectDomainRules(t *testing.T) {
 	// Compose starts it all the same, with a hash no password matches.
 	if _, err := compose.Load([]byte(out.Files["docker-compose.yml"]), env); err != nil {
 		t.Errorf("compose: %v\n%s", err, out.Files["docker-compose.yml"])
+	}
+	if !strings.Contains(strings.Join(out.Notes, "\n"), "shop.example.com/live led to gone") || strings.Contains(caddyfile, "gone:80") {
+		t.Errorf("a path to a service that is not there: %q", out.Notes)
 	}
 	if !strings.Contains(strings.Join(out.Notes, "\n"), "SLIPWAY_BASIC_AUTH_1") {
 		t.Errorf("notes: %q", out.Notes)

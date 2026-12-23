@@ -1,0 +1,34 @@
+title = "Quant-UX"
+description = "Quant-UX is an open-source UX design and prototyping tool that allows you to create interactive prototypes, conduct user research, and analyze user behavior."
+category = "Analytics"
+website = "https://www.quant-ux.com/"
+tags = ["design", "ux", "prototyping", "user-research", "analytics"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["quant-ux-qux-be.QUX_JWT_PASSWORD", "quant-ux-qux-be.QUX_MAIL_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[[inputs]]
+  key = "quant_ux_qux_ws_domain"
+  label = "Domain for quant-ux-qux-ws"
+  hint = "Another domain pointed at your servers."
+  kind = "domain"
+  default = ""
+  optional = false
+
+[[inputs]]
+  key = "admin_email"
+  label = "ADMIN_EMAIL"
+  hint = "Required by the app."
+  kind = "email"
+  default = ""
+  optional = false
+
+[generate]
+  [generate.quant-ux-qux-be]
+    QUX_JWT_PASSWORD = "alnum:64"
+    QUX_MAIL_PASSWORD = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

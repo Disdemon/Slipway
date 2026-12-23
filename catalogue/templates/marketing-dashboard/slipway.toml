@@ -5,6 +5,7 @@
     image = "ghcr.io/abel-yelin/marketing-dashboard:latest@sha256:5cb21bc68574acf16aa62fda3c2e2f458e4cb86d8783349036e431cba2d77517"
     domains = ["{{domain}}:3000"]
     secrets = ["MARKETING_DASHBOARD_ADMIN_PASSWORD"]
+    wait_for = ["marketing-dashboard-postgres"]
     [services.marketing-dashboard.env]
       DATABASE_URL = "postgresql://marketing_dashboard:${{marketing-dashboard-postgres.POSTGRES_PASSWORD}}@${{marketing-dashboard-postgres.SLIPWAY_PRIVATE_HOST}}:5432/marketing_dashboard?schema=public"
       DIRECT_URL = "postgresql://marketing_dashboard:${{marketing-dashboard-postgres.POSTGRES_PASSWORD}}@${{marketing-dashboard-postgres.SLIPWAY_PRIVATE_HOST}}:5432/marketing_dashboard?schema=public"

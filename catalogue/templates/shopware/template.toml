@@ -1,0 +1,19 @@
+title = "Shopware"
+description = "One-click Shopware 6 blueprint with bundled MySQL, Redis, bootstrap, init, worker, and scheduler services."
+category = "Database"
+website = "https://www.shopware.com/"
+tags = ["e-commerce", "shop", "php", "mysql", "redis"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["shopware-bootstrap.INSTALL_ADMIN_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.shopware-bootstrap]
+    APP_SECRET = "hex:32"
+    INSTALL_ADMIN_PASSWORD = "alnum:20"
+    INSTANCE_ID = "hex:16"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

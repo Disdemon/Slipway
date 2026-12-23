@@ -16,9 +16,10 @@ notes = "A community template converted from Dokploy's templates; Slipway has no
 
 [generate]
   [generate.firefly-iii]
-    DB_PASSWORD = "alnum:32"
     GEN_APP_KEY = "base64:32"
     STATIC_CRON_TOKEN = "hex:16"
+  [generate.firefly-iii-db]
+    MYSQL_PASSWORD = "alnum:32"
 
 [check]
   path = "/"

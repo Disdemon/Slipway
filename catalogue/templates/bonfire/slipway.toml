@@ -6,6 +6,7 @@
     domains = ["{{domain}}:4000"]
     volumes = ["bonfire-uploads:/opt/app/data/uploads"]
     secrets = ["ENCRYPTION_SALT", "RELEASE_COOKIE", "SECRET_KEY_BASE", "SIGNING_SALT"]
+    wait_for = ["bonfire-db"]
     [services.bonfire.env]
       APP_NAME = "Bonfire"
       DB_MIGRATE_INDEXES_CONCURRENTLY = "false"

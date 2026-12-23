@@ -61,6 +61,10 @@ type Runner struct {
 	// Now is the clock; time.Now by default.
 	Now func() time.Time
 
+	// reporting keeps reports in order: of two made at once, the later one
+	// is sent last.
+	reporting sync.Mutex
+
 	mu    sync.Mutex
 	runs  map[string]*run
 	order []string
@@ -262,6 +266,8 @@ func (r *Runner) report() {
 	if r.OnStatus == nil {
 		return
 	}
+	r.reporting.Lock()
+	defer r.reporting.Unlock()
 	r.mu.Lock()
 	var out []*agentv1.CronRunStatus
 	for _, k := range r.order {

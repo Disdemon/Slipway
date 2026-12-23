@@ -99,6 +99,7 @@ type Updater struct {
 	st   *agentv1.SystemStatus
 	// watching is set while a goroutine follows an installation.
 	watching bool
+	watcher  sync.WaitGroup // is done once it wrote its last status
 }
 
 func (u *Updater) now() time.Time {
@@ -299,12 +300,12 @@ func (u *Updater) watch(ctx context.Context) {
 	if poll == 0 {
 		poll = 3 * time.Second
 	}
-	go func() {
+	u.watcher.Go(func() {
 		ctx := context.WithoutCancel(ctx)
 		for !u.settle(ctx) {
 			time.Sleep(poll)
 		}
-	}()
+	})
 }
 
 // settle reports how far the installation is, and whether it has finished.

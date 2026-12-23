@@ -1,0 +1,94 @@
+# ERPNext: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.erpnext-v16]
+    image = "docker.io/frappe/erpnext:version-16"
+    command = ["nginx-entrypoint.sh"]
+    domains = ["{{domain}}:8080"]
+    volumes = ["erpnext-v16-sites:/home/frappe/frappe-bench/sites"]
+    [services.erpnext-v16.env]
+      BACKEND = "${{erpnext-v16-backend.SLIPWAY_PRIVATE_HOST}}:8000"
+      FRAPPE_SITE_NAME_HEADER = "$host"
+      SOCKETIO = "${{erpnext-v16-websocket.SLIPWAY_PRIVATE_HOST}}:9000"
+      UPSTREAM_REAL_IP_ADDRESS = "127.0.0.1"
+      UPSTREAM_REAL_IP_HEADER = "X-Forwarded-For"
+      UPSTREAM_REAL_IP_RECURSIVE = "off"
+  [services.erpnext-v16-backend]
+    image = "docker.io/frappe/erpnext:version-16"
+    volumes = ["erpnext-v16-sites:/home/frappe/frappe-bench/sites"]
+  [services.erpnext-v16-configurator]
+    image = "docker.io/frappe/erpnext:version-16"
+    entrypoint = ["bash", "-c"]
+    command = ["echo \"[configurator] starting\"; if [[ ${REGENERATE_APPS_TXT} == \"1\" ]]; then\n\n  echo \"[configurator] regenerating sites/apps.txt\";\n  ls -1 apps > sites/apps.txt;\nfi; existing_db_host=$(grep -hs '^' sites/common_site_config.json | jq -r \".db_host // empty\" 2>/dev/null || true); if [[ -n \"${existing_db_host}\" ]]; then\n\n  echo \"[configurator] common_site_config.json already configured, skipping\";\n  exit 0;\nfi; echo \"[configurator] applying bench global config\"; bench set-config -g db_host $DB_HOST; bench set-config -gp db_port $DB_PORT; bench set-config -g redis_cache \"redis://$REDIS_CACHE\"; bench set-config -g redis_queue \"redis://$REDIS_QUEUE\"; bench set-config -g redis_socketio \"redis://$REDIS_SOCKETIO\"; bench set-config -gp socketio_port $SOCKETIO_PORT; echo \"[configurator] done\";\n"]
+    volumes = ["erpnext-v16-sites:/home/frappe/frappe-bench/sites"]
+    run_once = true
+    [services.erpnext-v16-configurator.env]
+      DB_HOST = "${{erpnext-v16-db.SLIPWAY_PRIVATE_HOST}}"
+      DB_PORT = "3306"
+      REDIS_CACHE = "${{erpnext-v16-redis-cache.SLIPWAY_PRIVATE_HOST}}:6379"
+      REDIS_QUEUE = "${{erpnext-v16-redis-queue.SLIPWAY_PRIVATE_HOST}}:6379"
+      REDIS_SOCKETIO = "${{erpnext-v16-redis-socketio.SLIPWAY_PRIVATE_HOST}}:6379"
+      REGENERATE_APPS_TXT = "1"
+      SOCKETIO_PORT = "9000"
+  [services.erpnext-v16-create-site]
+    image = "docker.io/frappe/erpnext:version-16"
+    entrypoint = ["bash", "-c"]
+    command = ["wait-for-it -t 300 ${DB_HOST}:${DB_PORT}; wait-for-it -t 120 erpnext-v16-redis-cache:6379; wait-for-it -t 120 erpnext-v16-redis-queue:6379; export start=`date +%s`; until [[ -n `grep -hs ^ sites/common_site_config.json | jq -r \".db_host // empty\"` ]] && \\\n\n  [[ -n `grep -hs ^ sites/common_site_config.json | jq -r \".redis_cache // empty\"` ]] && \\\n  [[ -n `grep -hs ^ sites/common_site_config.json | jq -r \".redis_queue // empty\"` ]];\ndo\n\n  echo \"Waiting for sites/common_site_config.json to be created\";\n  sleep 5;\n  if (( `date +%s`-start > 120 )); then\n    echo \"could not find sites/common_site_config.json with required keys\";\n    exit 1\n  fi\ndone; echo \"sites/common_site_config.json found\"; [[ -d \"sites/${SLIPWAY_INPUT_DOMAIN}\" ]] && echo \"${SLIPWAY_INPUT_DOMAIN} already exists\" && exit 0; bench new-site --mariadb-user-host-login-scope='%' --admin-password=${ADMIN_PASSWORD} --db-root-username=root --db-root-password=${DB_ROOT_PASSWORD} ${INSTALL_APP_ARGS} ${SITE_NAME}; if [[ ${ENABLE_SCHEDULER} == \"1\" ]]; then\n\n  bench --site ${SITE_NAME} enable-scheduler;\nelse\n\n  echo \"Skipping scheduler enable\";\nfi;\n"]
+    volumes = ["erpnext-v16-sites:/home/frappe/frappe-bench/sites"]
+    secrets = ["ADMIN_PASSWORD"]
+    run_once = true
+    [services.erpnext-v16-create-site.env]
+      DB_HOST = "${{erpnext-v16-db.SLIPWAY_PRIVATE_HOST}}"
+      DB_PORT = "3306"
+      DB_ROOT_PASSWORD = "${{erpnext-v16-db.MARIADB_ROOT_PASSWORD}}"
+      ENABLE_SCHEDULER = "1"
+      INSTALL_APP_ARGS = "--install-app erpnext"
+      SITE_NAME = "{{domain}}"
+      SLIPWAY_INPUT_DOMAIN = "{{domain}}"
+  [services.erpnext-v16-migration]
+    image = "docker.io/frappe/erpnext:version-16"
+    entrypoint = ["bash", "-c"]
+    command = ["curl -f -H \"Host: ${SLIPWAY_INPUT_DOMAIN}\" http://erpnext-v16:8080/api/method/ping || { echo \"Site not reachable yet, skipping migration\"; exit 0; }; bench --site all set-config -p maintenance_mode 1; bench --site all set-config -p pause_scheduler 1; bench --site all migrate; bench --site all set-config -p maintenance_mode 0; bench --site all set-config -p pause_scheduler 0;\n"]
+    volumes = ["erpnext-v16-sites:/home/frappe/frappe-bench/sites"]
+    run_once = true
+    [services.erpnext-v16-migration.env]
+      SLIPWAY_INPUT_DOMAIN = "{{domain}}"
+  [services.erpnext-v16-queue-default]
+    image = "docker.io/frappe/erpnext:version-16"
+    command = ["bench", "worker", "--queue", "default"]
+    volumes = ["erpnext-v16-sites:/home/frappe/frappe-bench/sites"]
+    wait_for = ["erpnext-v16-configurator"]
+  [services.erpnext-v16-queue-long]
+    image = "docker.io/frappe/erpnext:version-16"
+    command = ["bench", "worker", "--queue", "long"]
+    volumes = ["erpnext-v16-sites:/home/frappe/frappe-bench/sites"]
+    wait_for = ["erpnext-v16-configurator"]
+  [services.erpnext-v16-queue-short]
+    image = "docker.io/frappe/erpnext:version-16"
+    command = ["bench", "worker", "--queue", "short"]
+    volumes = ["erpnext-v16-sites:/home/frappe/frappe-bench/sites"]
+    wait_for = ["erpnext-v16-configurator"]
+  [services.erpnext-v16-redis-cache]
+    image = "redis:6.2-alpine"
+    volumes = ["erpnext-v16-redis-cache-data:/data"]
+  [services.erpnext-v16-redis-queue]
+    image = "redis:6.2-alpine"
+    volumes = ["erpnext-v16-redis-queue-data:/data"]
+  [services.erpnext-v16-redis-socketio]
+    image = "redis:6.2-alpine"
+    volumes = ["erpnext-v16-redis-socketio-data:/data"]
+  [services.erpnext-v16-scheduler]
+    image = "docker.io/frappe/erpnext:version-16"
+    command = ["bench", "schedule"]
+    volumes = ["erpnext-v16-sites:/home/frappe/frappe-bench/sites"]
+    wait_for = ["erpnext-v16-configurator"]
+  [services.erpnext-v16-websocket]
+    image = "docker.io/frappe/erpnext:version-16"
+    command = ["node", "/home/frappe/frappe-bench/apps/frappe/socketio.js"]
+    volumes = ["erpnext-v16-sites:/home/frappe/frappe-bench/sites"]
+    wait_for = ["erpnext-v16-configurator"]
+
+[databases]
+  [databases.erpnext-v16-db]
+    engine = "mariadb"
+    version = "11.8.6"

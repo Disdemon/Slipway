@@ -6,6 +6,7 @@
     domains = ["{{domain}}:8085"]
     volumes = ["pgbackweb-backups:/backups"]
     secrets = ["PBW_ENCRYPTION_KEY"]
+    wait_for = ["pgbackweb-postgres"]
     [services.pgbackweb.env]
       PBW_POSTGRES_CONN_STRING = "postgresql://postgres:${{pgbackweb-postgres.POSTGRES_PASSWORD}}@${{pgbackweb-postgres.SLIPWAY_PRIVATE_HOST}}:5432/pgbackweb-db?sslmode=disable"
       TZ = "UTC"

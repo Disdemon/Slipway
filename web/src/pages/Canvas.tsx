@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { api, type Environment, type EnvTraffic, type Node, type Project, type Service } from '../api'
 import { bytes, percent } from '../charts'
-import { healthOf, kindOf, plural, privateHost, references } from '../cluster'
+import { healthOf, kindOf, plural, privateHost, references, publicAddress } from '../cluster'
 import { leftOut } from '../held'
 import { ServiceTile } from '../logos'
 import type { Health } from '../diagnose'
@@ -242,7 +242,7 @@ function Phone({ project: p, env, nodes, selected, list, visitors }: CanvasProps
             {h.tone === 'bad' && (
               <div className="mt-2 grid grid-cols-2 gap-2">
                 <Button className="h-11" onClick={() => navigate(servicePath(p.name, env.name, s.name, 'logs'), { keepScroll: true })}><Icon name="list" /> Logs</Button>
-                {deploy && canRestart(s) && <Button className="h-11" onClick={() => setRestart(s)}><Icon name="refresh" /> Restart</Button>}
+                {deploy && canRestart(s) && <Button className="h-11" onClick={() => setRestart(s)}><Icon name="refresh" /> {s.spec.once ? 'Run again' : 'Restart'}</Button>}
               </div>
             )}
           </li>
@@ -260,12 +260,14 @@ const canRestart = (s: Service) => !!s.spec.image && !s.moves?.some((m) => !m.fi
 function Restart({ s, onClose }: { s: Service; onClose: () => void }) {
   // Two of these cannot run side by side (ADR-006).
   const offline = !!(s.spec.volumes?.length || s.spec.ports?.length)
+  const once = !!s.spec.once
   return (
-    <Confirm title={`Restart ${s.name}?`} confirm="Restart"
-      body={<>It starts again with the same version. {offline ? 'It is offline for a moment, as only one copy can use its files or port.' : 'The current one keeps running until the new one is ready.'}{leftOut(s)}</>}
+    <Confirm title={once ? `Run ${s.name} again?` : `Restart ${s.name}?`} confirm={once ? 'Run again' : 'Restart'}
+      body={once ? <>It runs again from the start.{leftOut(s)}</>
+        : <>It starts again with the same version. {offline ? 'It is offline for a moment, as only one copy can use its files or port.' : 'The current one keeps running until the new one is ready.'}{leftOut(s)}</>}
       onConfirm={async () => {
         await api.redeploy(s.project, s.environment, s.name)
-        toast(`Restarting ${s.name}`)
+        toast(once ? `Running ${s.name} again` : `Restarting ${s.name}`)
       }} onClose={onClose} />
   )
 }
@@ -530,7 +532,7 @@ function CardMenu({ s, at, onClose }: { s: Service; at: Pos; onClose: () => void
   const rule = <div className="my-1 border-t border-line" />
   if (redeploy) return <Restart s={s} onClose={onClose} />
   if (duplicate) return <Duplicate s={s} onClose={onClose} />
-  const host = s.domains[0]?.host
+  const host = publicAddress(s)
   return (
     <ContextMenu at={at} label={`Actions of ${s.name}`} onClose={onClose}>
       {host && item('external', `Open ${host}`, () => window.open(`https://${host}`, '_blank', 'noopener'))}
@@ -538,7 +540,7 @@ function CardMenu({ s, at, onClose }: { s: Service; at: Pos; onClose: () => void
         void navigator.clipboard?.writeText(privateHost(s)).then(() => toast(`Copied ${privateHost(s)}`), () => {})
       })}
       {deploy && canRestart(s) && (
-        <MenuItem onClick={() => setRedeploy(true)}><Icon name="refresh" className="text-zinc-500" />Restart…</MenuItem>
+        <MenuItem onClick={() => setRedeploy(true)}><Icon name="refresh" className="text-zinc-500" />{s.spec.once ? 'Run again…' : 'Restart…'}</MenuItem>
       )}
       {rule}
       {s.database && deploy && item('table', 'Data', open('data'))}
@@ -606,12 +608,12 @@ function Clock({ since }: { since: string }) {
 function ServiceCard({ service: s, nodes, selected, visitors, failing, menu, foot }: { service: Service; nodes: Node[]; selected: boolean; visitors?: Visitors; failing?: Visitors; menu?: boolean; foot?: ReactNode }) {
   // What is being made shows in place of where it comes from.
   const progress = s.build.progress
-  const making = progress ? progress.doing : s.deploy.status === 'pending' ? (s.spec.pre_deploy && !s.deploy.pre_deploy_status ? 'Running its pre-deploy command' : 'Waiting until it is healthy') : s.build.status === 'queued' ? 'Waiting for its turn to build' : undefined
-  const moving = !!progress || s.deploy.status === 'pending'
+  const making = progress ? progress.doing : s.deploy.status === 'pending' ? (s.waits?.length || s.spec.once ? undefined : s.spec.pre_deploy && !s.deploy.pre_deploy_status ? 'Running its pre-deploy command' : 'Waiting until it is healthy') : s.build.status === 'queued' ? 'Waiting for its turn to build' : undefined
+  const moving = !!progress || (s.deploy.status === 'pending' && !s.waits?.length)
   const h = stateOf(s, nodes, visitors ?? failing)
   const queued = isQueued(s) && h.tone === 'busy'
   const running = (s.replica_status ?? []).filter((r) => r.status?.state === 'running').length
-  const from = s.domains[0]?.host ?? (s.git ? s.git.repository.replace(/^https:\/\/(github\.com\/)?/, '').replace(/\.git$/, '') : s.spec.image || 'No image yet')
+  const from = publicAddress(s) ?? (s.git ? s.git.repository.replace(/^https:\/\/(github\.com\/)?/, '').replace(/\.git$/, '') : s.spec.image || 'No image yet')
   return (
     <div className={`relative overflow-hidden rounded-xl border bg-panel shadow-lg shadow-black/30 transition-[border-color,box-shadow] ${selected ? 'border-accent ring-2 ring-accent/25' : h.tone === 'bad' ? 'border-rose-500/70 bg-[color-mix(in_oklab,var(--color-panel),var(--color-rose-500)_7%)] group-hover/card:border-rose-500' : 'border-line-strong group-hover/card:border-zinc-600'}`}>
       {moving && <div className="absolute inset-x-3 top-0 h-0.5 overflow-hidden rounded-full bg-sky-400/15" aria-hidden><div className="run-along h-full w-2/5 rounded-full bg-sky-400" /></div>}

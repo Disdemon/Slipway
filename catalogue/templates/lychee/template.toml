@@ -8,8 +8,9 @@ notes = "A community template converted from Dokploy's templates; Slipway has no
 
 [generate]
   [generate.lychee]
-    DB_PASSWORD = "alnum:20"
     GEN_APP_KEY = "base64:32"
+  [generate.lychee-mariadb]
+    MARIADB_PASSWORD = "alnum:20"
 
 [check]
   path = "/"

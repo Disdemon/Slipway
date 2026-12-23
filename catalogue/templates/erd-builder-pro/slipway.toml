@@ -6,6 +6,7 @@
     domains = ["{{domain}}:3000"]
     volumes = ["erd-builder-pro-data:/app/data"]
     secrets = ["ERD_ENCRYPTION_KEY"]
+    wait_for = ["erd-builder-pro-db"]
     [services.erd-builder-pro.env]
       DATABASE_URL = "postgresql://postgres:${{erd-builder-pro-db.POSTGRES_PASSWORD}}@${{erd-builder-pro-db.SLIPWAY_PRIVATE_HOST}}:5432/erd_builder_pro"
       ERDBPRO_LICENSE_STATE_FILE = "/app/data/.erdbpro/license-state.json"

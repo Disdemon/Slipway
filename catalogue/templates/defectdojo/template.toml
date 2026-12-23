@@ -1,0 +1,19 @@
+title = "Defectdojo"
+description = "DefectDojo is a DevSecOps platform for vulnerability management - it ingests scan results from hundreds of security tools, deduplicates and triages findings, and tracks remediation across products and engagements."
+category = "Security"
+website = "https://defectdojo.com/"
+tags = ["security", "devsecops", "vulnerability-management", "scanning"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["defectdojo-initializer.DD_ADMIN_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.defectdojo-initializer]
+    DD_ADMIN_PASSWORD = "alnum:16"
+    DD_CREDENTIAL_AES_256_KEY = "alnum:32"
+    DD_SECRET_KEY = "alnum:50"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

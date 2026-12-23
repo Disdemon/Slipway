@@ -1,0 +1,22 @@
+title = "Sim"
+description = "Open-source visual workflow builder for building and deploying AI agent workflows."
+category = "AI"
+website = "https://sim.ai"
+tags = ["ai", "automation", "workflow"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.sim]
+    API_ENCRYPTION_KEY = "hex:32"
+    ENCRYPTION_KEY = "hex:32"
+  [generate.sim-db]
+    POSTGRES_PASSWORD = "alnum:32"
+  [generate.sim-realtime]
+    BETTER_AUTH_SECRET = "alnum:32"
+    INTERNAL_API_SECRET = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

@@ -1,0 +1,70 @@
+# Leaka: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.leaka]
+    image = "nginx:1.29-alpine"
+    command = ["sh", "-c", "printf 'leaka:%s\\n' \"$(cryptpw -m sha256 \"$LEAKA_PASSWORD\")\" > /etc/nginx/leaka.htpasswd\ncat > /etc/nginx/conf.d/default.conf <<'NGINX'\nmap $http_x_forwarded_proto $proto { default $http_x_forwarded_proto; \"\" $scheme; }\nserver {\n  listen 80;\n  client_max_body_size 50m;\n  location = /gate-health { access_log off; return 200 \"ok\"; }\n  location / {\n    auth_basic \"Leaka\";\n    auth_basic_user_file /etc/nginx/leaka.htpasswd;\n    proxy_pass http://leaka-frontend:3000;\n    proxy_http_version 1.1;\n    proxy_set_header Host $http_host;\n    proxy_set_header X-Forwarded-Proto $proto;\n    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;\n    proxy_set_header Authorization \"\";\n    proxy_buffering off;\n    proxy_read_timeout 1h;\n  }\n}\nNGINX\nexec nginx -g 'daemon off;'\n"]
+    domains = ["{{domain}}"]
+    secrets = ["LEAKA_PASSWORD"]
+    wait_for = ["leaka-frontend"]
+  [services.leaka-backend]
+    image = "ghcr.io/ary0520/leaka-backend:0.1.1"
+    volumes = ["leaka-screenshots:/data/screenshots"]
+    secrets = ["GEN_SECRET_STORE_KEY"]
+    wait_for = ["leaka-postgres", "leaka-redis"]
+    [services.leaka-backend.hosts]
+      "host.docker.internal" = "host-gateway"
+    [services.leaka-backend.env]
+      ANTHROPIC_API_KEY = ""
+      DATABASE_URL = "postgresql+psycopg2://postgres:postgres@${{leaka-postgres.SLIPWAY_PRIVATE_HOST}}:5432/leaka"
+      LEAKA_AUTH_MODE = "local"
+      LEAKA_BIND_HOST = "127.0.0.1"
+      LEAKA_DEMO_APP_URL = "http://${{leaka-demo-app.SLIPWAY_PRIVATE_HOST}}:8080"
+      LEAKA_REQUIRE_SECRET_KEY = "true"
+      LEAKA_SEED_DEMO = "true"
+      LEAKA_SSRF_ALLOW_HOSTS = "demo-app"
+      LLM_PROVIDER = "openai"
+      OLLAMA_BASE_URL = "http://host.docker.internal:11434"
+      OPENAI_API_KEY = ""
+      OPENROUTER_API_KEY = ""
+      REDIS_RESULT_BACKEND = "redis://${{leaka-redis.SLIPWAY_PRIVATE_HOST}}:6379/1"
+      REDIS_URL = "redis://${{leaka-redis.SLIPWAY_PRIVATE_HOST}}:6379/0"
+      SCREENSHOT_DIR = "/data/screenshots"
+      SECRET_STORE_KEY = "${{leaka-backend.GEN_SECRET_STORE_KEY}}="
+  [services.leaka-demo-app]
+    image = "ghcr.io/ary0520/leaka-demo-app:0.1.1"
+  [services.leaka-frontend]
+    image = "ghcr.io/ary0520/leaka-frontend:0.1.1"
+    wait_for = ["leaka-backend"]
+  [services.leaka-postgres]
+    image = "pgvector/pgvector:pg16"
+    volumes = ["leaka-postgres-postgres:/var/lib/postgresql/data"]
+    [services.leaka-postgres.env]
+      POSTGRES_DB = "leaka"
+      POSTGRES_PASSWORD = "postgres"
+  [services.leaka-redis]
+    image = "redis:7-alpine"
+    command = ["redis-server", "--appendonly", "yes"]
+    volumes = ["leaka-redis-redis:/data"]
+  [services.leaka-worker]
+    image = "ghcr.io/ary0520/leaka-backend:0.1.1"
+    command = ["celery", "-A", "app.celery_app.celery_app", "worker", "-B", "-s", "/tmp/celerybeat-schedule", "--loglevel=info", "--concurrency=2"]
+    volumes = ["leaka-screenshots:/data/screenshots"]
+    wait_for = ["leaka-backend"]
+    [services.leaka-worker.hosts]
+      "host.docker.internal" = "host-gateway"
+    [services.leaka-worker.env]
+      ANTHROPIC_API_KEY = ""
+      DATABASE_URL = "postgresql+psycopg2://postgres:postgres@${{leaka-postgres.SLIPWAY_PRIVATE_HOST}}:5432/leaka"
+      LEAKA_AUTH_MODE = "local"
+      LEAKA_DEMO_APP_URL = "http://${{leaka-demo-app.SLIPWAY_PRIVATE_HOST}}:8080"
+      LEAKA_REQUIRE_SECRET_KEY = "true"
+      LEAKA_SSRF_ALLOW_HOSTS = "demo-app"
+      LLM_PROVIDER = "openai"
+      OLLAMA_BASE_URL = "http://host.docker.internal:11434"
+      OPENAI_API_KEY = ""
+      OPENROUTER_API_KEY = ""
+      REDIS_RESULT_BACKEND = "redis://${{leaka-redis.SLIPWAY_PRIVATE_HOST}}:6379/1"
+      REDIS_URL = "redis://${{leaka-redis.SLIPWAY_PRIVATE_HOST}}:6379/0"
+      SCREENSHOT_DIR = "/data/screenshots"
+      SECRET_STORE_KEY = "${{leaka-backend.GEN_SECRET_STORE_KEY}}="

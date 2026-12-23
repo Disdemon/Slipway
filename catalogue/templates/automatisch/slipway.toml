@@ -6,6 +6,7 @@
     domains = ["{{domain}}:3000"]
     volumes = ["automatisch-storage:/automatisch/storage"]
     secrets = ["APP_SECRET_KEY", "ENCRYPTION_KEY", "WEBHOOK_SECRET_KEY"]
+    wait_for = ["automatisch-postgres"]
     [services.automatisch.env]
       API_URL = "https://{{domain}}"
       APP_ENV = "production"

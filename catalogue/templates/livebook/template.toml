@@ -1,0 +1,18 @@
+title = "Livebook"
+description = "Interactive Elixir notebooks for code and data workflows, with collaboration and scheduled execution."
+category = "Other"
+website = "https://livebook.dev"
+tags = ["notebooks", "elixir", "data"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["livebook.LIVEBOOK_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.livebook]
+    LIVEBOOK_PASSWORD = "alnum:16"
+    LIVEBOOK_SECRET_KEY_BASE = "base64:48"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

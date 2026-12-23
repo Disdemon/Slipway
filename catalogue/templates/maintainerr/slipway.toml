@@ -1,0 +1,17 @@
+# Maintainerr: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.maintainerr]
+    image = "ghcr.io/maintainerr/maintainerr:3.34.0"
+    user = "1000:1000"
+    domains = ["{{domain}}:6246"]
+    volumes = ["maintainerr-data:/opt/data"]
+    wait_for = ["maintainerr-init"]
+    [services.maintainerr.env]
+      TZ = "Africa/Cairo"
+  [services.maintainerr-init]
+    image = "busybox:1.37"
+    command = ["sh", "-c", "mkdir -p /opt/data && chown -R 1000:1000 /opt/data"]
+    user = "0:0"
+    volumes = ["maintainerr-data:/opt/data"]
+    run_once = true

@@ -131,6 +131,10 @@ func TestLoadAndTranslate(t *testing.T) {
 		t.Errorf("web reserves %d %d", web.Spec.CPUReserved, web.Spec.MemoryReserved)
 	}
 
+	if !slices.Equal(web.Spec.WaitFor, []string{"db"}) || web.Spec.Once != nil {
+		t.Errorf("web waits for %q, once %v", web.Spec.WaitFor, web.Spec.Once)
+	}
+
 	db := byName["db"]
 	if db.Database == nil || db.Database.Engine != state.EnginePostgres || db.Database.Version != "16-alpine" ||
 		db.Secrets["POSTGRES_PASSWORD"] != "secret" || db.Spec.Env["POSTGRES_USER"] != "shop" ||
@@ -148,7 +152,6 @@ func TestLoadAndTranslate(t *testing.T) {
 	}
 
 	for _, want := range []string{
-		"web: depends_on db condition service_healthy is not supported",
 		"db: healthcheck is not supported",
 		"db: is a postgres database Slipway runs and backs up",
 		"cache: runs as written, without backups: Slipway's Redis needs a password",

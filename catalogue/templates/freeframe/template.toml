@@ -1,0 +1,28 @@
+title = "Freeframe"
+description = "FreeFrame is an open-source, self-hostable alternative to Frame.io: frame-accurate video, image and audio review with annotations, version comparison, share links and approvals."
+category = "Media"
+website = "https://github.com/Techiebutler/freeframe"
+tags = ["media", "video", "collaboration", "file-sharing", "self-hosted"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[[inputs]]
+  key = "freeframe_silo_domain"
+  label = "Domain for freeframe-silo"
+  hint = "Another domain pointed at your servers."
+  kind = "domain"
+  default = ""
+  optional = false
+
+[generate]
+  [generate.freeframe-api]
+    JWT_SECRET = "hex:32"
+  [generate.freeframe-redis]
+    REDIS_PASSWORD = "alnum:32"
+  [generate.freeframe-silo]
+    MINIO_ROOT_PASSWORD = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

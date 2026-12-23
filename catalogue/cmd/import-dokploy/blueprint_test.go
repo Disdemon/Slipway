@@ -118,9 +118,30 @@ func TestConvert(t *testing.T) {
 	}
 }
 
+// A token is signed with the key another service keeps, services that mount
+// one folder share a volume, and a file names services as Slipway does.
+func TestConvertSignedAndShared(t *testing.T) {
+	conf := strings.NewReplacer(`key = "${hash:64}"`, "key = \"${hash:64}\"\nclaims = \"\"\"{\"role\": \"anon\", \"exp\": ${timestamps:2030-01-01T00:00:00Z}}\"\"\"\ntoken = \"${jwt:key:claims}\"",
+		`"SECRET_KEY=${key}",`, `"SECRET_KEY=${key}", "TOKEN=${token}",`, `raw: ${NOT_OURS}`, `address: api`).Replace(testConf)
+	file := strings.Replace(testCompose, "    image: example/shelf-api:2.1\n", "    image: example/shelf-api:2.1\n    environment: [TOKEN]\n    volumes: [\"../files/uploads:/in\"]\n", 1)
+	b := testBlueprint(t, conf, file)
+	got, err := b.convert("shelf", pinTest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"shelf-uploads:/uploads", "shelf-uploads:/in", "address: ${{shelf-api.SLIPWAY_PRIVATE_HOST}}"} {
+		if !strings.Contains(got.Files["slipway.toml"], want) {
+			t.Errorf("no %s in\n%s", want, got.Files["slipway.toml"])
+		}
+	}
+	if want := `TOKEN = "jwt:shelf.SECRET_KEY {\"role\":\"anon\"}"`; !strings.Contains(got.Files["template.toml"], want) {
+		t.Errorf("no %s in\n%s", want, got.Files["template.toml"])
+	}
+}
+
 func TestConvertLeavesOut(t *testing.T) {
 	for name, c := range map[string]struct{ conf, compose, want string }{
-		"path":       {strings.Replace(testConf, `port = 8000`, "port = 8000\npath = \"/api\"", 1), testCompose, "at a path"},
+		"path":       {strings.Replace(testConf, `port = 8000`, "port = 8000\npath = \"/api\"\ninternalPath = \"/v2\"", 1), testCompose, "under another one"},
 		"jwt":        {strings.Replace(testConf, `"${hash:64}"`, `"${jwt:32}"`, 1), testCompose, "needs a jwt"},
 		"socket":     {testConf, strings.Replace(testCompose, "../files/uploads:/uploads", "/var/run/docker.sock:/var/run/docker.sock", 1), "bind mount"},
 		"capability": {testConf, strings.Replace(testCompose, "    restart: unless-stopped\n", "    cap_add: [NET_ADMIN]\n", 1), "cap_add"},

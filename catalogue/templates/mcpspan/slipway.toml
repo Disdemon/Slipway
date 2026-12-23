@@ -4,6 +4,7 @@
   [services.mcpspan]
     image = "ghcr.io/mcpspan/core-dashboard:0.17.0"
     domains = ["{{domain}}:6270"]
+    wait_for = ["mcpspan-api"]
     [services.mcpspan.env]
       CORE_API_URL = "http://${{mcpspan-api.SLIPWAY_PRIVATE_HOST}}:6271"
       MCPSPAN_INGEST_URL = "https://{{mcpspan_api_domain}}"

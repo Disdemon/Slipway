@@ -110,7 +110,7 @@ func TestConfigFilesOldAgent(t *testing.T) {
 	cp, subs := predeployCluster(t, &now, []string{"n1"})
 	ctx := context.Background()
 	cp.hub.unsubscribe(subs["n1"], now)
-	cp.hub.subscribe("n1", now, true, true, true, false, true, true, true, true, true)
+	cp.hub.subscribe("n1", now, true, true, true, false, true, true, true, true, true, true)
 	putWeb(t, cp, "plain", "app:1", nil)
 	if _, err := cp.PutService(ctx, "shop", "", workload.Spec{Name: "web", Image: "app:1", Env: map[string]string{"CONF": "x"},
 		Files: []workload.File{{Path: "/etc/app.conf", Variable: "CONF"}}}, state.ServiceOptions{}); err != nil {
@@ -134,7 +134,7 @@ func TestEntrypointOldAgent(t *testing.T) {
 	cp, subs := predeployCluster(t, &now, []string{"n1"})
 	ctx := context.Background()
 	cp.hub.unsubscribe(subs["n1"], now)
-	cp.hub.subscribe("n1", now, true, true, true, true, true, true, true, true, false)
+	cp.hub.subscribe("n1", now, true, true, true, true, true, true, true, true, false, true)
 	putWeb(t, cp, "plain", "app:1", nil)
 	if _, err := cp.PutService(ctx, "shop", "", workload.Spec{Name: "web", Image: "app:1", User: "1000"}, state.ServiceOptions{}); err != nil {
 		t.Fatal(err)
@@ -148,5 +148,32 @@ func TestEntrypointOldAgent(t *testing.T) {
 	}
 	if svc.Deploy.Status != state.DeployFailed || !strings.Contains(svc.Deploy.Message, "too old for an entrypoint or user") {
 		t.Errorf("the deploy is %s: %s", svc.Deploy.Status, svc.Deploy.Message)
+	}
+}
+
+// Nor one with container settings.
+func TestContainerSettingsOldAgent(t *testing.T) {
+	now := time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
+	cp, _ := predeployCluster(t, &now, []string{"n1"})
+	ctx := context.Background()
+	cp.hub.appliesContainer("n1", false)
+	put := func(name string) state.Service {
+		t.Helper()
+		if _, err := cp.PutService(ctx, "shop", "", workload.Spec{Name: name, Image: "app:1", Container: &workload.Container{WorkDir: "/app"}}, state.ServiceOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		_ = given(t, cp, "n1")
+		svc, err := cp.store.GetService(ctx, "shop", "", name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return svc
+	}
+	if svc := put("web"); svc.Deploy.Status != state.DeployFailed || !strings.Contains(svc.Deploy.Message, "too old for container settings") {
+		t.Errorf("the deploy is %s: %s", svc.Deploy.Status, svc.Deploy.Message)
+	}
+	cp.hub.appliesContainer("n1", true)
+	if svc := put("api"); svc.Deploy.Status == state.DeployFailed {
+		t.Errorf("a new agent refused it: %s", svc.Deploy.Message)
 	}
 }

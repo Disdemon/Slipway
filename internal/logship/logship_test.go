@@ -260,6 +260,45 @@ func TestTheRequestLogIsFollowedAndKeptPerWorkload(t *testing.T) {
 	}
 }
 
+// A path that another service answers counts for that one where its logs are
+// kept here, and for the domain's own otherwise.
+func TestRequestsOfAPathAreItsServices(t *testing.T) {
+	dir := t.TempDir()
+	s := newShipper(t, newRuntime(), dir)
+	s.access.path = filepath.Join(dir, "access.log")
+	s.mu.Lock()
+	s.owners["api"] = "svc_api"
+	s.mu.Unlock()
+	s.Hosts = func() map[string]string { return map[string]string{"shop.example.com": "web"} }
+	s.Paths = func(host, path string) (string, bool) {
+		switch {
+		case strings.HasPrefix(path, "/api"):
+			return "api", false
+		case strings.HasPrefix(path, "/far"):
+			return "far", false
+		case strings.HasPrefix(path, "/down"):
+			return "api", true
+		}
+		return "", false
+	}
+	now := time.Now()
+	var text string
+	for i, path := range []string{"/", "/api/users", "/api/orders", "/far/away", "/down"} {
+		text += accessJSON(now.Add(time.Duration(i)*time.Millisecond), "shop.example.com", path, 200)
+	}
+	appendFile(t, s.access.path, text)
+	s.access.read(s.takeAccess)
+	got := map[string]uint64{}
+	for _, w := range s.Traffic.Take(now.Add(time.Minute).Unix()) {
+		for name, c := range w {
+			got[name] += c.Requests()
+		}
+	}
+	if len(got) != 2 || got["web"] != 2 || got["api"] != 2 {
+		t.Fatalf("counted %v", got)
+	}
+}
+
 func TestRequestsAreCountedByMinuteAndPage(t *testing.T) {
 	dir := t.TempDir()
 	s := newShipper(t, newRuntime(), dir)

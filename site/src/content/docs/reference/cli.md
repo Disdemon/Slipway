@@ -240,6 +240,8 @@ Flags:
     	restart it when it stops answering while it runs, and pause it when it keeps crashing (default true)
   -health-timeout duration
     	how long a new version has to pass its health check (default 60s)
+  -hostname string
+    	what the container calls itself
   -image string
     	image reference, such as nginx:1.27
   -memory string
@@ -248,6 +250,12 @@ Flags:
     	service name: lowercase letters, digits and dashes
   -node string
     	pin the service to this server; leave out to let Slipway choose
+  -once
+    	run once per deploy and stop, as a service that fills a database does, instead of being kept running
+  -once-retries int
+    	with --once, how many times to start it again after it failed, up to 20
+  -once-timeout duration
+    	with --once, how long it may take, up to 24h (default 1h)
   -p value
     	publish a port, HOST:CONTAINER[/udp] or IP:HOST:CONTAINER (repeatable)
   -pre-deploy string
@@ -264,10 +272,14 @@ Flags:
     	who the container runs as, USER[:GROUP], instead of the image's user
   -v value
     	mount a named volume, NAME:/path[:ro] (repeatable)
+  -wait-for value
+    	start a new version only once the latest deploy of this service of the environment ended well (repeatable)
   -wait-for-ci
     	with --git, deploy a pushed commit only once every check the git host reports on it succeeded (turn it off with slip wait-for-ci NAME off)
   -watch value
     	with --git, build on a push only when it changes this path of the repository, a glob such as api/**; !GLOB ignores one (repeatable)
+  -workdir string
+    	the folder the container's program starts in, instead of the image's
 ```
 
 ## slip watch-paths

@@ -147,8 +147,8 @@ func (cp *ControlPlane) replicaCurrent(svc state.Service, p state.ReplicaNode) b
 // every replica on a connected node runs it. done is false while it goes on.
 func (cp *ControlPlane) deployOutcome(svc state.Service) (status state.DeployStatus, message string, done bool) {
 	// A redeploy of the same spec is already running: it succeeds only once
-	// its pre-deploy command has.
-	if svc.NeedsPreDeploy() {
+	// its pre-deploy command has, and what it waits for.
+	if svc.NeedsPreDeploy() || svc.WaitingFor() != "" {
 		return "", "", false
 	}
 	running := 0
@@ -162,6 +162,11 @@ func (cp *ControlPlane) deployOutcome(svc state.Service) (status state.DeploySta
 		switch {
 		case reported && st.GetFailedSpecHash() == hash && st.GetFailedDeploy() == uint64(svc.Deploy.Number):
 			return state.DeployFailed, st.GetFailedMessage(), true
+		case svc.Spec.Once != nil:
+			if st.GetFinishedDeploy() != uint64(svc.Deploy.Number) {
+				return "", "", false
+			}
+			running++
 		case reported && st.GetSpecHash() == hash && up(st):
 			running++
 		case svc.Replicas > 1 && !cp.connected(p.NodeID):

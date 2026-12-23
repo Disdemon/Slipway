@@ -1,0 +1,18 @@
+# Opensearch: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.opensearch]
+    image = "opensearchproject/opensearch:3.10.1"
+    domains = ["{{domain}}:9200"]
+    volumes = ["opensearch-data:/usr/share/opensearch/data"]
+    secrets = ["OPENSEARCH_INITIAL_ADMIN_PASSWORD"]
+    [services.opensearch.limits]
+      memlock = "-1"
+      nofile = "65536"
+    [services.opensearch.env]
+      OPENSEARCH_JAVA_OPTS = "-Xms512m -Xmx512m"
+      "bootstrap.memory_lock" = "true"
+      "cluster.name" = "opensearch-cluster"
+      "discovery.type" = "single-node"
+      "node.name" = "opensearch-node1"
+      "plugins.security.ssl.http.enabled" = "false"

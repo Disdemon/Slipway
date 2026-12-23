@@ -5,6 +5,7 @@
     image = "jekkos/opensourcepos:master"
     domains = ["{{domain}}"]
     volumes = ["opensourcepos-uploads:/app/public/uploads", "opensourcepos-logs:/app/writable/logs"]
+    wait_for = ["opensourcepos-db"]
     [services.opensourcepos.env]
       ALLOWED_HOSTNAMES = "{{domain}}"
       CI_ENVIRONMENT = "production"

@@ -6,6 +6,7 @@
     domains = ["{{domain}}"]
     volumes = ["hi-events-storage:/app/backend/storage/app"]
     secrets = ["JWT_SECRET", "REALBASE64_APPKEY"]
+    wait_for = ["hi-events-postgres", "hi-events-redis"]
     [services.hi-events.env]
       APP_CDN_URL = "https://{{domain}}/storage"
       APP_DISABLE_REGISTRATION = "false"

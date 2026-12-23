@@ -1,0 +1,36 @@
+title = "Supabase"
+description = "Supabase is a Postgres-based backend platform and an open-source alternative to Firebase."
+category = "Database"
+website = "https://supabase.com/"
+tags = ["database", "firebase", "postgres"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["supabase.DASHBOARD_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.supabase]
+    DASHBOARD_PASSWORD = "alnum:32"
+  [generate.supabase-realtime]
+    DB_ENC_KEY = "hex:8"
+    SECRET_KEY_BASE = "alnum:64"
+  [generate.supabase-storage]
+    S3_PROTOCOL_ACCESS_KEY_ID = "alnum:24"
+    S3_PROTOCOL_ACCESS_KEY_SECRET = "alnum:48"
+  [generate.supabase-studio]
+    AUTH_JWT_SECRET = "alnum:32"
+    GEN_PUBLISHABLE_KEY = "hex:11"
+    GEN_PUBLISHABLE_KEY_2 = "hex:4"
+    GEN_SECRET_KEY = "hex:11"
+    GEN_SECRET_KEY_2 = "hex:4"
+    PG_META_CRYPTO_KEY = "alnum:32"
+    POSTGRES_PASSWORD = "alnum:32"
+    SUPABASE_ANON_KEY = "jwt:supabase-studio.AUTH_JWT_SECRET {\"iss\":\"supabase\",\"role\":\"anon\"}"
+    SUPABASE_SERVICE_KEY = "jwt:supabase-studio.AUTH_JWT_SECRET {\"iss\":\"supabase\",\"role\":\"service_role\"}"
+  [generate.supabase-supavisor]
+    POOLER_TENANT_ID = "uuid"
+    VAULT_ENC_KEY = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

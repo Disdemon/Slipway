@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api, type Build, type BuildScope, type EnvChange, type GitSource, type Node, type ReplicaStatus, type Service } from '../api'
 import { plural, privateHost } from '../cluster'
-import { asleep, diagnose, sourceOf } from '../diagnose'
+import { asleep, diagnose, listed, sourceOf } from '../diagnose'
 import { CronTab } from './Cron'
 import { DatabaseTab, VolumeBackupsTab } from './Database'
 import { DataTab } from './Data'
@@ -14,7 +14,7 @@ import { DomainsTab } from './Domains'
 import { WakeButton } from './Sleep'
 import { ServiceMetricsTab } from './Metrics'
 import { activeMove, MoveStatus, ServerSection } from './Move'
-import { CommandEditor, commandText, FilesEditor, HealthEditor, healthText, LimitsEditor, PortsEditor, StorageEditor, variablesOf } from './ServiceEditors'
+import { CommandEditor, commandText, ContainerEditor, FilesEditor, HealthEditor, healthText, LimitsEditor, OnceEditor, onceText, PortsEditor, StorageEditor, variablesOf, WaitForEditor } from './ServiceEditors'
 import { Duplicate } from './Duplicate'
 import { SharedList } from './Shared'
 import { leftOut, savedText, saveText, staged, waits } from '../held'
@@ -86,21 +86,26 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
   const saved = () => { toast(savedText(s)); res.reload() }
   const go = (t: PanelTab) => navigate(servicePath(project, env, name, t), { replace: true, keepScroll: true })
 
+  // The service that failed and that this one waits for.
+  const blocker = s.deploy.status === 'pending' ? s.waits?.find((w) => w.state === 'failed')?.service : undefined
+
   // A healthy service says so beside its name; anything else gets a box.
   const calm = health.tone === 'ok' || (health.tone === 'busy' && !health.detail)
   const canRedeploy = !!s.spec.image && !activeMove(s)
   const redeploy: Action = {
-    title: `Redeploy ${s.name}?`,
-    body: <>Slipway starts fresh containers of the current spec as deploy #{s.deploy.number + 1}. They take traffic only once they pass the health check.{leftOut(s)}</>,
-    confirm: 'Redeploy',
+    title: s.spec.once ? `Run ${s.name} again?` : `Redeploy ${s.name}?`,
+    body: s.spec.once
+      ? <>It runs again from the start, as deploy #{s.deploy.number + 1}. If it still runs, that run is stopped first.{leftOut(s)}</>
+      : <>Slipway starts fresh containers of the current spec as deploy #{s.deploy.number + 1}. They take traffic only once they pass the health check.{leftOut(s)}</>,
+    confirm: s.spec.once ? 'Run again' : 'Redeploy',
     run: async () => {
       await api.redeploy(project, env, name)
-      toast(`Redeploying ${name}`)
+      toast(s.spec.once ? `Running ${name} again` : `Redeploying ${name}`)
     },
   }
   const newest: Action = {
     title: `Get the newest ${s.spec.image}?`,
-    body: <>Slipway asks for the newest version of <Code>{s.spec.image}</Code> and deploys it as deploy #{s.deploy.number + 1}. It takes traffic only once it passes the health check.{leftOut(s)}</>,
+    body: <>Slipway asks for the newest version of <Code>{s.spec.image}</Code> and deploys it as deploy #{s.deploy.number + 1}.{!s.spec.once && ' It takes traffic only once it passes the health check.'}{leftOut(s)}</>,
     confirm: 'Get and deploy',
     run: async () => {
       await api.redeploy(project, env, name, true)
@@ -133,7 +138,11 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
                 <a href={`https://${s.domains[0].host}`} target="_blank" rel="noreferrer" className="flex min-w-0 items-center gap-1 text-zinc-200 hover:text-accent-strong">
                   <span className="truncate">{s.domains[0].host}</span><Icon name="external" className="size-3 text-zinc-500" />
                 </a>
-              ) : deploy && !s.database && (
+              ) : s.path_of?.[0] ? (
+                <a href={`https://${s.path_of[0].host}${s.path_of[0].path}`} target="_blank" rel="noreferrer" className="flex min-w-0 items-center gap-1 text-zinc-200 hover:text-accent-strong">
+                  <span className="truncate">{s.path_of[0].host}{s.path_of[0].path}</span><Icon name="external" className="size-3 text-zinc-500" />
+                </a>
+              ) : deploy && !s.database && !s.spec.once && (
                 <button type="button" onClick={() => go('domains')} className="flex shrink-0 items-center gap-1 text-accent-strong hover:underline">
                   <Icon name="plus" className="size-3.5" />Add a domain
                 </button>
@@ -144,7 +153,7 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
           <div className="flex shrink-0 items-center gap-1.5 max-sm:order-last max-sm:w-full">
             {deploy && (
               <>
-                {!s.git ? <Button onClick={() => setAction(redeploy)} disabled={!canRedeploy}><Icon name="refresh" /> Redeploy</Button> :                 <Button variant="accent" onClick={() => setAction(build)}><Icon name="rocket" /> Deploy</Button>}
+                {!s.git ? <Button onClick={() => setAction(redeploy)} disabled={!canRedeploy}><Icon name="refresh" /> {s.spec.once ? 'Run again' : 'Redeploy'}</Button> :                 <Button variant="accent" onClick={() => setAction(build)}><Icon name="rocket" /> Deploy</Button>}
                 <Menu align="right" button={(open) => (
                   <button type="button" aria-label="More actions" aria-expanded={open} title="More actions" className="grid size-8 place-items-center rounded-lg border border-line-strong bg-raised text-zinc-300 hover:bg-hover"><Icon name="dots" /></button>
                 )}>
@@ -177,7 +186,9 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
             go('settings')
             window.setTimeout(() => document.getElementById('memory-and-cpu')?.scrollIntoView({ block: 'start' }), 150)
           } : undefined}
-          extra={deploy && asleep(s) && <WakeButton s={s} onWoken={res.reload} onError={setWakeError} />} />}
+          extra={blocker ? <Button size="sm" onClick={() => navigate(servicePath(project, env, blocker, 'deployments'), { keepScroll: true })}>Open {blocker}</Button>
+            : s.spec.once && s.deploy.status === 'failed' && tab !== 'logs' ? <Button size="sm" onClick={() => go('logs')}>Open logs</Button>
+              : deploy && asleep(s) && <WakeButton s={s} onWoken={res.reload} onError={setWakeError} />} />}
         {asleep(s) && wakeError && <ErrorNote>{wakeError}</ErrorNote>}
         <MoveStatus s={s} nodes={nodes} canEdit={deploy} onChanged={res.reload} onSettings={() => {
           go('settings')
@@ -196,7 +207,7 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
           { id: 'variables', label: <>Variables <span className="ml-1 text-xs text-zinc-500">{Object.keys(variablesOf(next).env).length + variablesOf(next).secrets.length}</span></> },
           { id: 'logs', label: 'Logs' },
           { id: 'metrics', label: 'Metrics' },
-          ...(!s.database ? [{ id: 'domains' as const, label: 'Domains' }] : []),
+          ...(!s.database && !s.spec.once ? [{ id: 'domains' as const, label: 'Domains' }] : []),
           { id: 'settings', label: 'Settings' },
         ]} more={[
           ...(deploy ? [{ id: 'shell' as const, label: 'Shell', icon: 'terminal' as const, text: 'Run commands inside it' }] : []),
@@ -241,11 +252,11 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
         {tab === 'cron' && !s.database && <CronTab key={s.id} s={s} deploy={deploy} />}
         {tab === 'metrics' && <ServiceMetricsTab s={s} />}
         {tab === 'diagnosis' && <DiagnosisTab s={s} start={diagnoseStart} onStarted={() => setDiagnoseStart(null)} />}
-        {tab === 'domains' && !s.database && <DomainsTab key={s.id} s={s} canEdit={deploy} onChanged={res.reload} />}
+        {tab === 'domains' && !s.database && <DomainsTab key={s.id} s={s} siblings={siblings} canEdit={deploy} onChanged={res.reload} />}
         {tab === 'data' && s.database && deploy && <DataTab key={s.id} s={s} />}
         {tab === 'database' && s.database && <DatabaseTab s={s} siblings={siblings} onChanged={res.reload} />}
         {tab === 'backups' && !s.database && !!s.spec.volumes?.length && <VolumeBackupsTab key={s.id} s={s} onChanged={res.reload} />}
-        {tab === 'settings' && <ServiceSettings s={next} onNewest={() => setAction(newest)} nodes={nodes} canScale={deploy} onChanged={res.reload} onSaved={saved} onScaled={() => { toast('Saved'); res.reload() }} onDelete={!deploy ? undefined : () => setAction({
+        {tab === 'settings' && <ServiceSettings s={next} siblings={siblings} onNewest={() => setAction(newest)} nodes={nodes} canScale={deploy} onChanged={res.reload} onSaved={saved} onScaled={() => { toast('Saved'); res.reload() }} onDelete={!deploy ? undefined : () => setAction({
           title: `Delete ${s.name}?`,
           body: <>Its containers stop and it is removed from {env}. Its volumes stay on the server. Services that refer to it must stop first.</>,
           confirm: `Delete ${s.name}`,
@@ -362,7 +373,7 @@ function HealthStrip({ tone, label, detail, onDiagnose, onLimit, extra }: { tone
       <div className="flex items-center gap-2 max-sm:flex-wrap">
         <Status tone={tone}><span className="font-medium">{label}</span></Status>
         {(onDiagnose || onLimit || extra) && (
-          <span className={`-my-1 flex shrink-0 items-center gap-1 ${extra ? 'ml-auto' : 'sm:ml-auto'}`}>
+          <span className={`flex shrink-0 items-center gap-1 sm:-my-1 ${extra ? 'ml-auto' : 'sm:ml-auto'}`}>
             {extra}
             {onLimit && <Button size="sm" variant="ghost" onClick={onLimit}>Memory settings</Button>}
             {onDiagnose && <Button size="sm" variant="ghost" onClick={onDiagnose}><Icon name="sparkle" className="size-3.5" /> Diagnose</Button>}
@@ -928,6 +939,7 @@ const replicaState = (r: ReplicaStatus): [Tone, string] => {
   if (!st) return ['idle', 'Unknown']
   if (st.state === 'running') return ['ok', 'Running']
   if (st.state === 'asleep') return ['idle', 'Asleep']
+  if (st.state === 'finished') return ['ok', 'Finished']
   if (st.state === 'failed') return ['bad', 'Failed']
   if (st.state === 'stopped') return ['warn', 'Stopped']
   return ['busy', st.state === 'starting' ? 'Starting' : 'Updating']
@@ -1057,21 +1069,28 @@ function PreDeployEditor({ s, canEdit, onSaved }: { s: Service; canEdit: boolean
 function Contents({ groups }: { groups: [id: string, label: string][] }) {
   const [at, setAt] = useState(groups[0][0])
   const ids = groups.map(([id]) => id).join()
+  const nav = useRef<HTMLElement>(null)
   useEffect(() => {
     const seen = new Set<string>()
     const io = new IntersectionObserver((es) => {
       for (const e of es) if (e.isIntersecting) seen.add(e.target.id); else seen.delete(e.target.id)
       const first = ids.split(',').find((id) => seen.has(id))
       if (first) setAt(first)
-    }, { rootMargin: '-180px 0px -45% 0px' })
+    // What is under the panel's header and this list is not in view.
+    }, { rootMargin: `-${Math.round((nav.current?.closest('.overflow-y-auto')?.getBoundingClientRect().top ?? 120) + 60)}px 0px -25% 0px` })
     for (const id of ids.split(',')) {
       const el = document.getElementById(id)
       if (el) io.observe(el)
     }
     return () => io.disconnect()
   }, [ids])
+  // On a phone the list is wider than the screen.
+  useEffect(() => {
+    const list = nav.current, on = list?.querySelector<HTMLElement>('[aria-current]')
+    if (list && on && list.scrollWidth > list.clientWidth) list.scrollTo({ left: on.offsetLeft - 16 })
+  }, [at])
   return (
-    <nav aria-label="Settings of this service" className="sticky top-0 z-10 -mx-4 flex gap-1 overflow-x-auto border-b border-line bg-panel px-3 py-2 [scrollbar-width:none] sm:-mx-6 sm:px-5 lg:top-6 lg:mx-0 lg:w-36 lg:shrink-0 lg:flex-col lg:self-start lg:border-0 lg:p-0">
+    <nav ref={nav} aria-label="Settings of this service" className="sticky top-0 z-10 -mx-4 flex gap-1 overflow-x-auto border-b border-line bg-panel px-3 py-2 [scrollbar-width:none] sm:-mx-6 sm:px-5 lg:top-6 lg:mx-0 lg:w-36 lg:shrink-0 lg:flex-col lg:self-start lg:border-0 lg:p-0">
       {groups.map(([id, label]) => (
         <button key={id} type="button" aria-current={at === id || undefined}
           onClick={() => { document.getElementById(id)?.scrollIntoView({ block: 'start' }); setAt(id) }}
@@ -1083,8 +1102,9 @@ function Contents({ groups }: { groups: [id: string, label: string][] }) {
   )
 }
 
-function ServiceSettings({ s, onNewest, nodes, canScale, onSaved, onScaled, onChanged, onDelete }: {
+function ServiceSettings({ s, siblings, onNewest, nodes, canScale, onSaved, onScaled, onChanged, onDelete }: {
   s: Service
+  siblings: Service[]
   onNewest: () => void
   nodes: Node[]
   canScale: boolean
@@ -1105,6 +1125,7 @@ function ServiceSettings({ s, onNewest, nodes, canScale, onSaved, onScaled, onCh
   const host = privateHost(s)
   // A database's container is Slipway's to run: only its limits change.
   const canEdit = canScale && !s.database
+  const once = !!s.spec.once
   const hostname = (id?: string) => (id ? nodes.find((n) => n.id === id)?.hostname ?? id : undefined)
   const replicas = s.replica_status ?? []
   const servers = [...new Set(replicas.map((r) => hostname(r.node_id)).filter((h): h is string => !!h))]
@@ -1160,11 +1181,12 @@ function ServiceSettings({ s, onNewest, nodes, canScale, onSaved, onScaled, onCh
             </span>
           ) : (
             <span className="flex items-center justify-between gap-2">
-              <span className="text-zinc-500">No domain</span>
-              {canScale && !s.database && <Button size="sm" variant="ghost" onClick={() => navigate(servicePath(s.project, s.environment, s.name, 'domains'), { replace: true, keepScroll: true })}>Add one</Button>}
+              {s.path_of?.length ? <span className="min-w-0">{s.path_of.map((p) => <span key={p.host + p.path} className="block break-all font-mono text-xs">{p.host}{p.path}</span>)}</span>
+                : <span className="text-zinc-500">{once ? 'None: it runs once and stops' : 'No domain'}</span>}
+              {canScale && !s.database && !once && <Button size="sm" variant="ghost" onClick={() => navigate(servicePath(s.project, s.environment, s.name, 'domains'), { replace: true, keepScroll: true })}>Add one</Button>}
             </span>
           ))}
-          {canEdit ? row('Server ports', <PortsEditor key={JSON.stringify(s.spec.ports)} s={s} onSaved={onSaved} />) : s.spec.ports?.length ? row('Server ports', mono(s.spec.ports.map((p) => `${p.host_port}→${p.container_port}`).join(', '))) : null}
+          {canEdit && !once ? row('Server ports', <PortsEditor key={JSON.stringify(s.spec.ports)} s={s} onSaved={onSaved} />) : s.spec.ports?.length ? row('Server ports', mono(s.spec.ports.map((p) => `${p.host_port}→${p.container_port}`).join(', '))) : null}
         </dl>
       </Section></div>
       <div id="storage" className="scroll-mt-14 space-y-6 lg:scroll-mt-6"><Section title="Storage" hint="folders that survive deploys and restarts">
@@ -1182,7 +1204,9 @@ function ServiceSettings({ s, onNewest, nodes, canScale, onSaved, onScaled, onCh
       <div id="deploying" className="scroll-mt-14 space-y-6 lg:scroll-mt-6">
       {(!canEdit || !!s.status?.container_id) && <Section title="Container">
         <dl className="overflow-hidden rounded-xl border border-line">
-          {!canEdit && row('Health check', healthText(s))}
+          {!canEdit && !once && row('Health check', healthText(s))}
+          {!canEdit && once && row('Runs', onceText(s))}
+          {!canEdit && s.spec.wait_for?.length ? row('Waits for', listed(s.spec.wait_for)) : null}
           {s.status?.container_id ? row('Container', mono(s.status.container_id.slice(0, 12))) : null}
           {!canScale && s.spec.memory_bytes ? row('Memory', `${Math.round(s.spec.memory_bytes / (1 << 20))} MiB`) : null}
           {!canScale && s.spec.cpu_millis ? row('CPU', `${s.spec.cpu_millis / 1000} cores`) : null}
@@ -1190,15 +1214,28 @@ function ServiceSettings({ s, onNewest, nodes, canScale, onSaved, onScaled, onCh
       </Section>}
       {canEdit && (
         <>
-          <Section title="Health check" hint="before a new version gets visitors, and while it runs">
-            <HealthEditor key={JSON.stringify(s.spec.health)} s={s} onSaved={onSaved} />
+          <Section title="How it runs">
+            <OnceEditor key={JSON.stringify(s.spec.once)} s={s} onSaved={onSaved} />
           </Section>
+          <Section title="Wait for other apps">
+            <WaitForEditor key={(s.spec.wait_for ?? []).join()} s={s} siblings={siblings} onSaved={s.review_changes ? onSaved : onScaled} />
+          </Section>
+          {!once && (
+            <Section title="Health check" hint="before a new version gets visitors, and while it runs">
+              <HealthEditor key={JSON.stringify(s.spec.health)} s={s} onSaved={onSaved} />
+            </Section>
+          )}
           <Section title="Start command">
             <CommandEditor key={JSON.stringify([s.spec.command, s.spec.entrypoint, s.spec.user])} s={s} onSaved={onSaved} />
           </Section>
+          {!s.database && (
+            <Section title="Container settings" hint="few apps need these">
+              <ContainerEditor key={JSON.stringify(s.spec.container)} s={s} onSaved={onSaved} />
+            </Section>
+          )}
         </>
       )}
-      {!s.database && (
+      {!s.database && !once && (
         <Section title="Pre-deploy command" hint="such as a database migration">
           <PreDeployEditor key={`${s.spec.pre_deploy?.command}:${s.spec.pre_deploy?.timeout_seconds}`} s={s} canEdit={canScale} onSaved={onSaved} />
         </Section>
@@ -1210,7 +1247,7 @@ function ServiceSettings({ s, onNewest, nodes, canScale, onSaved, onScaled, onCh
           <LimitsEditor key={`${s.spec.memory_bytes}:${s.spec.cpu_millis}:${s.spec.memory_reserved_bytes}:${s.spec.cpu_reserved_millis}`} s={s} onSaved={onSaved} />
         </Section></div>
       )}
-      <Section title="Replicas" hint="copies on different servers">
+      {!once && <Section title="Replicas" hint="copies on different servers">
         <ReplicasEditor s={s} canScale={canScale} onScaled={onScaled} />
         {replicas.length > 1 && (
           <ul className="mt-3 overflow-hidden rounded-xl border border-line text-sm">
@@ -1235,7 +1272,7 @@ function ServiceSettings({ s, onNewest, nodes, canScale, onSaved, onScaled, onCh
             Point the DNS of {s.domains.map((d) => d.host).join(', ')} at each of these servers: {servers.join(', ')}
           </div>
         )}
-      </Section>
+      </Section>}
       </div>
       {onDelete && (
         <div id="danger" className="scroll-mt-14 space-y-6 lg:scroll-mt-6"><Section title="Danger zone">

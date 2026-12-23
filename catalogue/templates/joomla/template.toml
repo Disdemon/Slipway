@@ -18,7 +18,8 @@ notes = "A community template converted from Dokploy's templates; Slipway has no
 [generate]
   [generate.joomla]
     JOOMLA_ADMIN_PASSWORD = "alnum:24"
-    JOOMLA_DB_PASSWORD = "alnum:32"
+  [generate.joomla-db]
+    MARIADB_PASSWORD = "alnum:32"
 
 [check]
   path = "/"

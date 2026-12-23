@@ -1,0 +1,12 @@
+title = "Filerun"
+description = "FileRun is a self-hosted file manager and file sharing platform."
+category = "Storage"
+website = "https://filerun.com/"
+tags = ["file-manager", "file-sharing", "storage"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

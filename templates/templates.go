@@ -6,12 +6,8 @@
 package templates
 
 import (
-	"bytes"
 	"cmp"
-	"crypto/rand"
 	"embed"
-	"encoding/base64"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -19,9 +15,9 @@ import (
 	"path"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/BurntSushi/toml"
 
@@ -101,8 +97,11 @@ type Part struct {
 	// Port is the container port its domain routes to.
 	Port    int      `json:"port,omitempty"`
 	Volumes []string `json:"volumes,omitempty"`
-	// Uses names the parts its variables or command refer to.
+	// Uses names the parts its variables or command refer to, or it waits
+	// for.
 	Uses []string `json:"uses,omitempty"`
+	// Once is a part that runs once per deploy and stops.
+	Once bool `json:"once,omitempty"`
 }
 
 // Input is a value the person deploying a template gives.
@@ -193,7 +192,6 @@ func Load(fsys fs.FS) ([]Template, error) {
 var (
 	inputKeyRe    = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
 	placeholderRe = regexp.MustCompile(`\{\{\s*([a-z][a-z0-9_]*)\s*\}\}`)
-	generateRe    = regexp.MustCompile(`^(hex|base64|alnum):([0-9]{1,3})$`)
 	emailRe       = regexp.MustCompile(`^[^@\s"\\]+@[^@\s"\\]+\.[^@\s"\\]+$`)
 	tagRe         = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,23}$`)
 )
@@ -258,6 +256,17 @@ func loadOne(fsys fs.FS, name string) (Template, error) {
 		for _, d := range p.Domains {
 			t.Ports = append(t.Ports, fmt.Sprintf("%s:%d", p.Name, cmp.Or(d.Port, state.DefaultDomainPort)))
 		}
+		for _, d := range p.Domains {
+			if d.Rules == nil {
+				continue
+			}
+			for _, x := range d.Rules.Paths {
+				if i := slices.IndexFunc(plans, func(o compose.Plan) bool { return o.Name == cmp.Or(x.Service, p.Name) }); i < 0 ||
+					plans[i].Database != nil || plans[i].Spec.Once != nil {
+					return Template{}, fmt.Errorf("%s: path %s leads to %s, which is no service of the file that can be visited", p.Name, x.Path, x.Service)
+				}
+			}
+		}
 		if err := pinned(p.Spec.Image); err != nil {
 			return Template{}, fmt.Errorf("%s: %w", p.Name, err)
 		}
@@ -298,7 +307,7 @@ func loadOne(fsys fs.FS, name string) (Template, error) {
 func partsOf(plans []compose.Plan) []Part {
 	out := make([]Part, 0, len(plans))
 	for _, p := range plans {
-		part := Part{Name: p.Name}
+		part := Part{Name: p.Name, Once: p.Spec.Once != nil}
 		if p.Database != nil {
 			part.Engine, part.Version = p.Database.Engine, p.Database.Version
 		} else {
@@ -320,13 +329,21 @@ func partsOf(plans []compose.Plan) []Part {
 		}
 		text := strings.Join(append(texts, p.Spec.Command...), "\n")
 		for _, q := range plans {
-			if q.Name != p.Name && refersTo(text, q.Name) {
+			if q.Name != p.Name && (refersTo(text, q.Name) || slices.Contains(p.Spec.WaitFor, q.Name) || leadsTo(p, q.Name)) {
 				part.Uses = append(part.Uses, q.Name)
 			}
 		}
 		out = append(out, part)
 	}
 	return out
+}
+
+// leadsTo reports whether a path of one of a service's domains leads to
+// another.
+func leadsTo(p compose.Plan, name string) bool {
+	return slices.ContainsFunc(p.Domains, func(d state.Domain) bool {
+		return d.Rules != nil && slices.ContainsFunc(d.Rules.Paths, func(x state.PathRoute) bool { return x.Service == name })
+	})
 }
 
 // ErrWaits is a template whose services each need another one first.
@@ -337,10 +354,11 @@ var hostKeyRe = regexp.MustCompile(`(?i)(host|hostname|server|servers|addr|addre
 var referenceRe = regexp.MustCompile(`\$\{\{\s*([a-z0-9-]+)\.`)
 
 // waits makes sure the services can be deployed one after another: one that
-// refers to ${{other.KEY}} is deployed after the other.
+// refers to ${{other.KEY}}, or waits for it, is deployed after the other.
 func waits(plans []compose.Plan) error {
 	needs := map[string][]string{}
 	for _, p := range plans {
+		needs[p.Name] = append(needs[p.Name], p.Spec.WaitFor...)
 		for _, v := range p.Spec.Env {
 			for _, m := range referenceRe.FindAllStringSubmatch(v, -1) {
 				if m[1] != p.Name {
@@ -435,8 +453,8 @@ func (t Template) validate() error {
 	}
 	for svc, keys := range t.Generate {
 		for k, spec := range keys {
-			if !generateRe.MatchString(spec) {
-				return fmt.Errorf("[generate.%s] %s = %q is not hex:N, base64:N or alnum:N", svc, k, spec)
+			if err := t.checkGenerate(svc, k, spec); err != nil {
+				return err
 			}
 		}
 	}
@@ -530,17 +548,12 @@ func (t Template) Render(inputs map[string]string) (Rendered, error) {
 			return values[placeholderRe.FindStringSubmatch(m)[1]]
 		})
 	}
-	r := Rendered{Content: fill(t.File), Notes: strings.TrimSpace(fill(t.Notes)), Secrets: map[string]map[string]string{}}
-	for _, svc := range slices.Sorted(maps.Keys(t.Generate)) {
-		r.Secrets[svc] = map[string]string{}
-		for k, spec := range t.Generate[svc] {
-			v, err := generate(spec)
-			if err != nil {
-				return Rendered{}, err
-			}
-			r.Secrets[svc][k] = v
-		}
+	r := Rendered{Content: fill(t.File), Notes: strings.TrimSpace(fill(t.Notes))}
+	secrets, err := t.generateAll(time.Now())
+	if err != nil {
+		return Rendered{}, err
 	}
+	r.Secrets = secrets
 	for _, s := range t.Show {
 		svc, k, _ := strings.Cut(s, ".")
 		r.Shown = append(r.Shown, Credential{Service: svc, Key: k, Value: r.Secrets[svc][k]})
@@ -572,40 +585,4 @@ func checkInput(in Input, v string) error {
 		}
 	}
 	return nil
-}
-
-const alnum = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
-
-// generate makes a secret: hex:N is N random bytes as hex, base64:N is N
-// random bytes in base64, and alnum:N is N letters and digits.
-func generate(spec string) (string, error) {
-	m := generateRe.FindStringSubmatch(spec)
-	if m == nil {
-		return "", fmt.Errorf("secret %q is not hex:N, base64:N or alnum:N", spec)
-	}
-	n, _ := strconv.Atoi(m[2])
-	b := make([]byte, n)
-	if _, err := rand.Read(b); err != nil {
-		return "", err
-	}
-	switch m[1] {
-	case "hex":
-		return hex.EncodeToString(b), nil
-	case "base64":
-		return base64.StdEncoding.EncodeToString(b), nil
-	}
-	var out bytes.Buffer
-	for _, c := range b {
-		// 256 is not a multiple of 62; take another byte rather than
-		// favour the first letters.
-		for int(c) >= 256-256%len(alnum) {
-			var one [1]byte
-			if _, err := rand.Read(one[:]); err != nil {
-				return "", err
-			}
-			c = one[0]
-		}
-		out.WriteByte(alnum[int(c)%len(alnum)])
-	}
-	return out.String(), nil
 }

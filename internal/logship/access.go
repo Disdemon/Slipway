@@ -116,13 +116,25 @@ func (s *Shipper) takeAccess(line []byte) {
 	if s.Hosts != nil {
 		workload = s.Hosts()[req.Host]
 	}
+	maintained := s.Maintained != nil && s.Maintained(req.Host)
+	var other string
+	var otherDown bool
+	if s.Paths != nil {
+		other, otherDown = s.Paths(req.Host, req.Path)
+	}
 	s.mu.Lock()
 	owner := s.owners[workload]
+	// The requests of a path are those of the service it leads to, where
+	// that one's logs are kept; or else they stay with the domain.
+	if o := s.owners[other]; o != "" {
+		owner, workload = o, other
+		maintained = maintained || otherDown
+	}
 	s.mu.Unlock()
 	if owner == "" {
 		return
 	}
-	if s.Maintained == nil || !s.Maintained(req.Host) {
+	if !maintained {
 		s.Traffic.Count(workload, at, req.Status, req.DurationMS, req.Bytes)
 	}
 	s.take(logstore.Entry{Time: at, Stream: logstore.HTTP, Owner: owner, Workload: workload, Line: stored})

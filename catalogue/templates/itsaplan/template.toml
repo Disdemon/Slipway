@@ -1,0 +1,19 @@
+title = "It's a Plan"
+description = "It's a Plan is an open-source project management and issue tracking platform where people and AI agents work together."
+category = "AI"
+website = "https://itsaplan.dev"
+tags = ["project-management", "issue-tracking", "ai"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.itsaplan]
+    APP_ENCRYPTION_KEY = "base64:32"
+    BETTER_AUTH_SECRET = "base64:32"
+  [generate.itsaplan-minio]
+    RUSTFS_SECRET_KEY = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

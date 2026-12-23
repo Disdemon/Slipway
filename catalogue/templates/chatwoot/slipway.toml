@@ -41,6 +41,7 @@
     image = "chatwoot/chatwoot:v4.19.1"
     command = ["bundle", "exec", "sidekiq", "-C", "config/sidekiq.yml"]
     volumes = ["chatwoot-rails-data:/app/storage"]
+    wait_for = ["chatwoot"]
     [services.chatwoot-sidekiq.env]
       ACTIVE_STORAGE_SERVICE = "local"
       ENABLE_ACCOUNT_SIGNUP = "false"

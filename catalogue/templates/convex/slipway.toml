@@ -4,6 +4,7 @@
   [services.convex]
     image = "ghcr.io/convex/convex-dashboard:a9a760ca10399ed42e1b4bb87c78539a235488c7"
     domains = ["{{domain}}:6791"]
+    wait_for = ["convex-backend"]
     [services.convex.env]
       NEXT_PUBLIC_DEPLOYMENT_URL = "https://{{convex_backend_domain}}"
   [services.convex-backend]

@@ -5,6 +5,7 @@
     image = "onetimesecret/onetimesecret:v0.26.19"
     domains = ["{{domain}}:3000"]
     secrets = ["SECRET"]
+    wait_for = ["onetimesecret-redis"]
     [services.onetimesecret.env]
       AUTH_AUTOVERIFY = "true"
       AUTH_SIGNUP = "true"

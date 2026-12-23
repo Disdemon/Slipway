@@ -9,6 +9,7 @@
   [services.orderrestro-backend]
     image = "ghcr.io/raktim94/nodedr-restaurant-pos-backend:1.49.0"
     volumes = ["orderrestro-backend-uploads:/data/uploads", "orderrestro-backend-state:/data/state"]
+    wait_for = ["orderrestro-db"]
     [services.orderrestro-backend.env]
       COOKIE_SECURE = "true"
       CORS_ORIGIN = "https://{{domain}}"

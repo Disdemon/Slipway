@@ -1,0 +1,16 @@
+# Answer: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.answer]
+    image = "apache/answer:1.4.1"
+    domains = ["{{domain}}:9080"]
+    volumes = ["answer-data:/data"]
+    wait_for = ["answer-db"]
+
+[databases]
+  [databases.answer-db]
+    engine = "postgres"
+    version = "16"
+    [databases.answer-db.env]
+      POSTGRES_DB = "answer"
+      POSTGRES_USER = "postgres"

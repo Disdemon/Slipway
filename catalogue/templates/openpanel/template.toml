@@ -1,0 +1,16 @@
+title = "OpenPanel"
+description = "An open-source web and product analytics platform that combines the power of Mixpanel with the ease of Plausible and one of the best Google Analytics replacements."
+category = "Analytics"
+website = "https://openpanel.dev/"
+tags = ["analytics"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.openpanel-op-api]
+    COOKIE_SECRET = "base64:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

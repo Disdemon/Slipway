@@ -307,7 +307,13 @@ func copySpec(src workload.Spec) workload.Spec {
 	spec.Volumes = slices.Clone(src.Volumes)
 	spec.Command = slices.Clone(src.Command)
 	spec.Entrypoint = slices.Clone(src.Entrypoint)
+	spec.Container = src.Container.Clone()
 	spec.Files = slices.Clone(src.Files)
+	spec.WaitFor = slices.Clone(src.WaitFor)
+	if src.Once != nil {
+		o := *src.Once
+		spec.Once = &o
+	}
 	if src.Health != nil {
 		h := *src.Health
 		spec.Health = &h

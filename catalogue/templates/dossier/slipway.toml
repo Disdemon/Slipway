@@ -1,0 +1,30 @@
+# Dossier: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.dossier]
+    image = "ghcr.io/aientech/dossier:v1.16.0"
+    command = ["sh", "-c", "if [ -z \"$DOSSIER_PASSWORD\" ]; then\n  [ -n \"$DOSSIER_ADMIN_PASSWORD\" ] || { echo \"Set DOSSIER_ADMIN_PASSWORD or DOSSIER_PASSWORD\" >&2; exit 1; }\n  DOSSIER_PASSWORD=\"$(printf '%s\\n' \"$DOSSIER_ADMIN_PASSWORD\" | hash-password)\"\n  export DOSSIER_PASSWORD\nfi\nunset DOSSIER_ADMIN_PASSWORD\nexec ./start.sh\n"]
+    domains = ["{{domain}}:3000"]
+    volumes = ["dossier-data:/data"]
+    secrets = ["DOSSIER_ADMIN_PASSWORD", "DOSSIER_SECRET"]
+    memory = "1024m"
+    wait_for = ["dossier-postgres"]
+    [services.dossier.hosts]
+      "host.docker.internal" = "host-gateway"
+    [services.dossier.env]
+      DATABASE_URL = "postgresql://dossier:${{dossier-postgres.POSTGRES_PASSWORD}}@dossier-postgres:5432/dossier"
+      DOSSIER_BACKUP_RETENTION_DAYS = "14"
+      DOSSIER_DATA_DIR = "/data"
+      DOSSIER_JOBS_ARBEITSAGENTUR = "off"
+      DOSSIER_PASSWORD = ""
+      DOSSIER_TELEMETRY = "off"
+      POSTGRES_PASSWORD = "${{dossier-postgres.POSTGRES_PASSWORD}}"
+      TZ = "UTC"
+
+[databases]
+  [databases.dossier-postgres]
+    engine = "postgres"
+    version = "18.6-alpine"
+    [databases.dossier-postgres.env]
+      POSTGRES_DB = "dossier"
+      POSTGRES_USER = "dossier"

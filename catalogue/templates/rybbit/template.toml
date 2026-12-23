@@ -1,0 +1,18 @@
+title = "Rybbit"
+description = "Open-source and privacy-friendly alternative to Google Analytics that is 10x more intuitive"
+category = "Analytics"
+website = "https://rybbit.io"
+tags = ["analytics"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.rybbit]
+    BETTER_AUTH_SECRET = "base64:32"
+  [generate.rybbit-clickhouse]
+    CLICKHOUSE_PASSWORD = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

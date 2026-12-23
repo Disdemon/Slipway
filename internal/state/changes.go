@@ -78,6 +78,27 @@ func describeChange(old Service, found bool, now Service) []string {
 	if o.User != n.User {
 		add("runs as %s → %s", userLabel(o.User), userLabel(n.User))
 	}
+	was, is := o.Container.Lines(), n.Container.Lines()
+	for _, l := range is {
+		if !slices.Contains(was, l) {
+			add("container: %s", l)
+		}
+	}
+	for _, l := range was {
+		if !slices.Contains(is, l) {
+			add("container: no longer %s", l)
+		}
+	}
+	if a, b := onceLabel(o), onceLabel(n); a != b {
+		add("%s", cmp.Or(b, "keeps running"))
+	}
+	if a, b := strings.Join(o.Normalized().WaitFor, ", "), strings.Join(n.Normalized().WaitFor, ", "); a != b {
+		if b == "" {
+			add("waits for no other service")
+		} else {
+			add("waits for %s", b)
+		}
+	}
 	// A variable with the content of a config file is that file to people.
 	var written []string
 	notFiles := func(keys []string) []string {

@@ -68,7 +68,7 @@ export type Passkey = { id: string; name: string; created_at: string; last_used_
 // SVG of its otpauth:// link.
 export type TOTPSetup = { secret: string; uri: string; qr: string }
 
-export type SettingsChange = { command?: string; entrypoint?: string; user?: string } & Partial<Pick<Spec, 'health' | 'memory_bytes' | 'cpu_millis' | 'memory_reserved_bytes' | 'cpu_reserved_millis' | 'volumes' | 'ports'>>
+export type SettingsChange = { command?: string; entrypoint?: string; user?: string; keep_running?: boolean } & Partial<Pick<Spec, 'once' | 'wait_for' | 'container' | 'health' | 'memory_bytes' | 'cpu_millis' | 'memory_reserved_bytes' | 'cpu_reserved_millis' | 'volumes' | 'ports'>>
 export type FreeDomain = { host: string; server?: string; address?: string; message?: string }
 // A one-time token for a new server, and the command that uses it.
 export type JoinToken = { token: string; expires_at: string; uses: number; join_command: string; install_command: string }
@@ -80,7 +80,10 @@ export type Domain = { host: string; port?: number; proxied?: boolean; rules?: E
 export type Redirect = { from?: string; to: string; status?: number }
 export type BasicAuthUser = { username: string; password?: string; password_set?: boolean }
 export type HeaderRule = { action: 'set' | 'add' | 'remove'; name: string; value?: string }
-export type EdgeRules = { redirects?: Redirect[]; basic_auth?: BasicAuthUser[]; headers?: HeaderRule[] }
+// A path of a domain, and everything under it, that another service answers;
+// without service, another port of the domain's own (ADR-079).
+export type PathRoute = { path: string; service?: string; port?: number; strip?: boolean }
+export type EdgeRules = { paths?: PathRoute[]; redirects?: Redirect[]; basic_auth?: BasicAuthUser[]; headers?: HeaderRule[] }
 // A service in maintenance mode answers visitors with a 503 page.
 export type Maintenance = {
   enabled: boolean; title?: string; message?: string; retry_after_seconds?: number; allow?: string[]
@@ -99,6 +102,8 @@ export type Spec = {
   // who the container runs as, user[:group] (ADR-077).
   entrypoint?: string[]
   user?: string
+  // container is what few images need of their container (ADR-080).
+  container?: Container
   env?: Record<string, string>
   ports?: Port[]
   volumes?: { name: string; path: string; read_only?: boolean }[]
@@ -110,10 +115,28 @@ export type Spec = {
   health?: { path?: string; port?: number; timeout_seconds?: number; no_restart?: boolean }
   // pre_deploy runs once per deploy before the new version gets traffic.
   pre_deploy?: PreDeploy
+  // once has it run once per deploy and stop. wait_for names the services
+  // whose latest deploys must end well before a new version starts (ADR-078).
+  once?: Once
+  wait_for?: string[]
   // files are written into the container; variable names what holds the
   // content, a variable or a secret.
   files?: { path: string; variable: string }[]
 }
+
+// Hosts maps a name to an IP address, or host-gateway for the service's own
+// server. A limit of -1 is none.
+export type Container = {
+  work_dir?: string
+  hostname?: string
+  hosts?: Record<string, string>
+  limits?: Record<string, { soft: number; hard: number }>
+  no_new_privileges?: boolean
+  drop_capabilities?: string[]
+  keep_capabilities?: string[]
+}
+
+export type Once = { retries?: number; timeout_seconds?: number }
 
 export type PreDeploy = { command: string; timeout_seconds?: number }
 
@@ -196,6 +219,10 @@ export type Service = {
   sleep_after_minutes?: number
   cannot_sleep?: string
   deploy: DeploySummary
+  // waits are the services the pending deploy still waits for.
+  // path_of are the paths of other services' domains that lead to it.
+  path_of?: { host: string; path: string; service: string }[]
+  waits?: { service: string; state: 'deploying' | 'building' | 'failed' | 'new' }[]
   git?: GitSource
   git_token_set?: boolean
   // preview is true for a service of a pull request's preview.
