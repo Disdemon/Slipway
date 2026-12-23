@@ -121,7 +121,7 @@ func TestConvertLeavesOut(t *testing.T) {
 		"path":       {strings.Replace(testConf, `port = 8000`, "port = 8000\npath = \"/api\"", 1), testCompose, "at a path"},
 		"jwt":        {strings.Replace(testConf, `"${hash:64}"`, `"${jwt:32}"`, 1), testCompose, "needs a jwt"},
 		"socket":     {testConf, strings.Replace(testCompose, "../files/uploads:/uploads", "/var/run/docker.sock:/var/run/docker.sock", 1), "bind mount"},
-		"entrypoint": {testConf, strings.Replace(testCompose, "    restart: unless-stopped\n", "    entrypoint: [sh]\n", 1), "entrypoint"},
+		"capability": {testConf, strings.Replace(testCompose, "    restart: unless-stopped\n", "    cap_add: [NET_ADMIN]\n", 1), "cap_add"},
 		"file":       {testConf, strings.Replace(testCompose, "../files/uploads:/uploads", "../files/other.yml:/other.yml", 1), "a file the template does not have"},
 		"loop":       {strings.Replace(testConf, `"${domain}"`, `"${key}${main_domain}"`, 1), testCompose, "refers to itself"},
 	} {

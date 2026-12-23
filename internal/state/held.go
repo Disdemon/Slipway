@@ -364,6 +364,8 @@ func heldChanges(live, want Service, h *held) []HeldChange {
 	for _, f := range []field{
 		{"image", "Image", oldImage, newImage},
 		{"command", "Start command", command(o.Command), command(n.Command)},
+		{"entrypoint", "Entrypoint", command(o.Entrypoint), command(n.Entrypoint)},
+		{"user", "User it runs as", o.User, n.User},
 		{"pre_deploy", "Pre-deploy command", pre(o.PreDeploy), pre(n.PreDeploy)},
 		{"health", "Health check", healthLabel(o.Health), healthLabel(n.Health)},
 		{"memory_bytes", "Memory limit", amount(o.MemoryBytes, memoryLabel), amount(n.MemoryBytes, memoryLabel)},

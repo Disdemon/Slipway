@@ -110,7 +110,7 @@ func TestConfigFilesOldAgent(t *testing.T) {
 	cp, subs := predeployCluster(t, &now, []string{"n1"})
 	ctx := context.Background()
 	cp.hub.unsubscribe(subs["n1"], now)
-	cp.hub.subscribe("n1", now, true, true, true, false, true, true, true, true)
+	cp.hub.subscribe("n1", now, true, true, true, false, true, true, true, true, true)
 	putWeb(t, cp, "plain", "app:1", nil)
 	if _, err := cp.PutService(ctx, "shop", "", workload.Spec{Name: "web", Image: "app:1", Env: map[string]string{"CONF": "x"},
 		Files: []workload.File{{Path: "/etc/app.conf", Variable: "CONF"}}}, state.ServiceOptions{}); err != nil {
@@ -124,6 +124,29 @@ func TestConfigFilesOldAgent(t *testing.T) {
 		t.Fatal(err)
 	}
 	if svc.Deploy.Status != state.DeployFailed || !strings.Contains(svc.Deploy.Message, "too old for config files") {
+		t.Errorf("the deploy is %s: %s", svc.Deploy.Status, svc.Deploy.Message)
+	}
+}
+
+// Nor one that runs as someone else, or starts another program.
+func TestEntrypointOldAgent(t *testing.T) {
+	now := time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
+	cp, subs := predeployCluster(t, &now, []string{"n1"})
+	ctx := context.Background()
+	cp.hub.unsubscribe(subs["n1"], now)
+	cp.hub.subscribe("n1", now, true, true, true, true, true, true, true, true, false)
+	putWeb(t, cp, "plain", "app:1", nil)
+	if _, err := cp.PutService(ctx, "shop", "", workload.Spec{Name: "web", Image: "app:1", User: "1000"}, state.ServiceOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := given(t, cp, "n1"); len(got) != 1 {
+		t.Errorf("an old agent is given %v", got)
+	}
+	svc, err := cp.store.GetService(ctx, "shop", "", "web")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if svc.Deploy.Status != state.DeployFailed || !strings.Contains(svc.Deploy.Message, "too old for an entrypoint or user") {
 		t.Errorf("the deploy is %s: %s", svc.Deploy.Status, svc.Deploy.Message)
 	}
 }

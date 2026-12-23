@@ -59,8 +59,12 @@ type Service struct {
 	CITimeout string `toml:"ci_timeout"`
 	CIMinWait string `toml:"ci_min_wait"`
 
-	Command []string          `toml:"command"`
-	Env     map[string]string `toml:"env"`
+	Command []string `toml:"command"`
+	// Entrypoint replaces the image's, with command as its arguments, and
+	// User is who the container runs as, user[:group].
+	Entrypoint []string          `toml:"entrypoint"`
+	User       string            `toml:"user"`
+	Env        map[string]string `toml:"env"`
 	// Secrets names the secrets the service needs. Their values are set
 	// with slip env set --secret, never in the file.
 	Secrets []string `toml:"secrets"`

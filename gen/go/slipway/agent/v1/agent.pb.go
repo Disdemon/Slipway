@@ -4398,8 +4398,11 @@ type WatchDesiredStateRequest struct {
 	// GetBuildSecretsResponse.registry_logins. An agent without it pulls as
 	// anyone.
 	RegistryLogins bool `protobuf:"varint,10,opt,name=registry_logins,json=registryLogins,proto3" json:"registry_logins,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// The agent applies Workload.entrypoint and user. slipd gives no new
+	// version that has either to an agent that does not say so.
+	Entrypoint    bool `protobuf:"varint,11,opt,name=entrypoint,proto3" json:"entrypoint,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *WatchDesiredStateRequest) Reset() {
@@ -4498,6 +4501,13 @@ func (x *WatchDesiredStateRequest) GetSleep() bool {
 func (x *WatchDesiredStateRequest) GetRegistryLogins() bool {
 	if x != nil {
 		return x.RegistryLogins
+	}
+	return false
+}
+
+func (x *WatchDesiredStateRequest) GetEntrypoint() bool {
+	if x != nil {
+		return x.Entrypoint
 	}
 	return false
 }
@@ -6771,8 +6781,13 @@ type Workload struct {
 	// long, and start it again for the next one. Not part of the spec. See
 	// docs/adr/0070-sleeping-apps.md.
 	SleepAfterSeconds uint32 `protobuf:"varint,23,opt,name=sleep_after_seconds,json=sleepAfterSeconds,proto3" json:"sleep_after_seconds,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// Replaces the image's entrypoint, with command as its arguments; empty
+	// keeps it. See docs/adr/0077-entrypoint-user-and-shared-volumes.md.
+	Entrypoint []string `protobuf:"bytes,24,rep,name=entrypoint,proto3" json:"entrypoint,omitempty"`
+	// Who the container runs as, user[:group]; empty means the image's own.
+	User          string `protobuf:"bytes,25,opt,name=user,proto3" json:"user,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Workload) Reset() {
@@ -6964,6 +6979,20 @@ func (x *Workload) GetSleepAfterSeconds() uint32 {
 		return x.SleepAfterSeconds
 	}
 	return 0
+}
+
+func (x *Workload) GetEntrypoint() []string {
+	if x != nil {
+		return x.Entrypoint
+	}
+	return nil
+}
+
+func (x *Workload) GetUser() string {
+	if x != nil {
+		return x.User
+	}
+	return ""
 }
 
 // ConfigFile is a file whose content is the value of one of the workload's
@@ -9277,7 +9306,7 @@ const file_slipway_agent_v1_agent_proto_rawDesc = "" +
 	"\x17RenewCertificateRequest\x12\x17\n" +
 	"\acsr_der\x18\x01 \x01(\fR\x06csrDer\"C\n" +
 	"\x18RenewCertificateResponse\x12'\n" +
-	"\x0fcertificate_der\x18\x01 \x01(\fR\x0ecertificateDer\"\xdf\x02\n" +
+	"\x0fcertificate_der\x18\x01 \x01(\fR\x0ecertificateDer\"\xff\x02\n" +
 	"\x18WatchDesiredStateRequest\x12)\n" +
 	"\x10known_generation\x18\x01 \x01(\x04R\x0fknownGeneration\x12.\n" +
 	"\x04info\x18\x02 \x01(\v2\x1a.slipway.agent.v1.NodeInfoR\x04info\x12\x1d\n" +
@@ -9291,7 +9320,10 @@ const file_slipway_agent_v1_agent_proto_rawDesc = "" +
 	"\x05moves\x18\b \x01(\bR\x05moves\x12\x14\n" +
 	"\x05sleep\x18\t \x01(\bR\x05sleep\x12'\n" +
 	"\x0fregistry_logins\x18\n" +
-	" \x01(\bR\x0eregistryLogins\"W\n" +
+	" \x01(\bR\x0eregistryLogins\x12\x1e\n" +
+	"\n" +
+	"entrypoint\x18\v \x01(\bR\n" +
+	"entrypoint\"W\n" +
 	"\x19WatchDesiredStateResponse\x12:\n" +
 	"\x05state\x18\x01 \x01(\v2$.slipway.agent.v1.SignedDesiredStateR\x05state\"L\n" +
 	"\x12SignedDesiredState\x12\x18\n" +
@@ -9488,7 +9520,7 @@ const file_slipway_agent_v1_agent_proto_rawDesc = "" +
 	"\x10ProxyCertificate\x12\x14\n" +
 	"\x05names\x18\x01 \x03(\tR\x05names\x12\x19\n" +
 	"\bcert_pem\x18\x02 \x01(\tR\acertPem\x12\x17\n" +
-	"\akey_pem\x18\x03 \x01(\tR\x06keyPem\"\xcf\a\n" +
+	"\akey_pem\x18\x03 \x01(\tR\x06keyPem\"\x83\b\n" +
 	"\bWorkload\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
 	"\x05image\x18\x02 \x01(\tR\x05image\x12\x18\n" +
@@ -9515,7 +9547,11 @@ const file_slipway_agent_v1_agent_proto_rawDesc = "" +
 	"\x15memory_reserved_bytes\x18\x14 \x01(\x03R\x13memoryReservedBytes\x12.\n" +
 	"\x13cpu_reserved_millis\x18\x15 \x01(\x03R\x11cpuReservedMillis\x12\x18\n" +
 	"\astopped\x18\x16 \x01(\tR\astopped\x12.\n" +
-	"\x13sleep_after_seconds\x18\x17 \x01(\rR\x11sleepAfterSeconds\x1a6\n" +
+	"\x13sleep_after_seconds\x18\x17 \x01(\rR\x11sleepAfterSeconds\x12\x1e\n" +
+	"\n" +
+	"entrypoint\x18\x18 \x03(\tR\n" +
+	"entrypoint\x12\x12\n" +
+	"\x04user\x18\x19 \x01(\tR\x04user\x1a6\n" +
 	"\bEnvEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"<\n" +

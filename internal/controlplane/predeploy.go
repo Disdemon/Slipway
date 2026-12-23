@@ -88,7 +88,8 @@ func (cp *ControlPlane) releasePreDeploys(ctx context.Context, now time.Time) {
 
 // refuseOldAgents fails the pending deploys that need something the agent of
 // one of their servers cannot do, and would silently leave out: a pre-deploy
-// command, config files, or reserved memory and CPU. It reports whether it failed any.
+// command, config files, reserved memory and CPU, or an entrypoint and user.
+// It reports whether it failed any.
 func (cp *ControlPlane) refuseOldAgents(ctx context.Context, services []state.Service) (refused bool) {
 	for _, svc := range services {
 		if svc.Deploy.Status != state.DeployPending {
@@ -105,6 +106,8 @@ func (cp *ControlPlane) refuseOldAgents(ctx context.Context, services []state.Se
 				node, what = p.NodeID, "config files"
 			case reserves(svc) && cp.hub.lacksReservations(p.NodeID):
 				node, what = p.NodeID, "reserved memory and CPU"
+			case ownStart(svc) && cp.hub.lacksEntrypoint(p.NodeID):
+				node, what = p.NodeID, "an entrypoint or user of the service's own"
 			}
 		}
 		if node == "" {
@@ -125,6 +128,8 @@ func hasFiles(svc state.Service) bool { return len(svc.Spec.Files) > 0 }
 func reserves(svc state.Service) bool {
 	return svc.Spec.MemoryReserved > 0 || svc.Spec.CPUReserved > 0
 }
+
+func ownStart(svc state.Service) bool { return len(svc.Spec.Entrypoint) > 0 || svc.Spec.User != "" }
 
 func (cp *ControlPlane) serverName(ctx context.Context, nodeID string) string {
 	nodes, err := cp.store.ListNodes(ctx)
@@ -157,6 +162,11 @@ func (cp *ControlPlane) placedState(ctx context.Context, node state.Node, servic
 	if cp.hub.lacksReservations(node.ID) {
 		var more []string
 		services, more = cp.holdBack(ctx, services, reserves)
+		held = append(held, more...)
+	}
+	if cp.hub.lacksEntrypoint(node.ID) {
+		var more []string
+		services, more = cp.holdBack(ctx, services, ownStart)
 		held = append(held, more...)
 	}
 	doc := desiredState(node, services, builds, backups, cp.acmeEmail)

@@ -78,6 +78,12 @@ func writeService(b *strings.Builder, s state.Service) {
 	if len(s.Spec.Command) > 0 {
 		fmt.Fprintf(b, "command = %s\n", list(s.Spec.Command))
 	}
+	if len(s.Spec.Entrypoint) > 0 {
+		fmt.Fprintf(b, "entrypoint = %s\n", list(s.Spec.Entrypoint))
+	}
+	if s.Spec.User != "" {
+		fmt.Fprintf(b, "user = %s\n", quote(s.Spec.User))
+	}
 	if len(s.Domains) > 0 {
 		var ds []string
 		for _, d := range s.Domains {

@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -107,6 +108,21 @@ type Container struct {
 	NetworkSettings struct {
 		Networks map[string]json.RawMessage `json:"Networks"`
 	} `json:"NetworkSettings"`
+	// Mounts are the volumes and folders the container has.
+	Mounts []struct {
+		Type string `json:"Type"`
+		Name string `json:"Name"`
+	} `json:"Mounts"`
+}
+
+// Uses reports whether the container mounts one of the named volumes.
+func (c Container) Uses(volumes ...string) bool {
+	for _, m := range c.Mounts {
+		if m.Type == "volume" && slices.Contains(volumes, m.Name) {
+			return true
+		}
+	}
+	return false
 }
 
 // OnNetwork reports whether the container is attached to the named network.
@@ -192,6 +208,8 @@ func (c *Client) PullImageAs(ctx context.Context, ref, auth string) error {
 type ContainerConfig struct {
 	Image        string              `json:"Image"`
 	Cmd          []string            `json:"Cmd,omitempty"`
+	Entrypoint   []string            `json:"Entrypoint,omitempty"`
+	User         string              `json:"User,omitempty"`
 	Env          []string            `json:"Env,omitempty"`
 	Labels       map[string]string   `json:"Labels,omitempty"`
 	ExposedPorts map[string]struct{} `json:"ExposedPorts,omitempty"`

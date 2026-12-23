@@ -962,9 +962,28 @@ func (s *PostgresStore) putServiceTx(ctx context.Context, tx pgx.Tx, project, en
 	}
 
 	oldNode := svc.NodeID
-	nodeID, placed, err := s.chooseNode(ctx, tx, svc)
+	place := svc
+	if found && len(existing.Spec.Volumes) == 0 && len(spec.Volumes) > 0 {
+		// It has no files yet, so it can still go to those it will share.
+		if sharers, err := s.sharers(ctx, tx, svc, nil); err != nil {
+			return svc, change, err
+		} else if len(sharers) > 0 {
+			place.WasPlaced = false
+		}
+	}
+	nodeID, placed, err := s.chooseNode(ctx, tx, place)
 	if err != nil {
 		return svc, change, kindError(ErrInvalid, err)
+	}
+	if found && len(existing.Spec.Volumes) > 0 && nodeID != "" {
+		sharers, err := s.sharers(ctx, tx, svc, existing.Spec.Volumes)
+		if err != nil {
+			return svc, change, err
+		}
+		if len(sharers) > 0 && !slices.ContainsFunc(sharers, func(o Service) bool { return o.NodeID == nodeID }) {
+			return svc, change, kindError(ErrInvalid, fmt.Errorf(
+				"%s keeps files on its server, and the files of %s it would share are on another; move one of them first", svc.Label(), sharers[0].Label()))
+		}
 	}
 	svc.NodeID = nodeID
 	svc.WasPlaced = svc.WasPlaced || placed
@@ -1252,6 +1271,29 @@ func (s *PostgresStore) DeleteService(ctx context.Context, project, env, name st
 
 // ---- Placement ----
 
+// sharers are the placed services of svc's environment that have a volume svc
+// has too, leaving out those in had. They see the same files only on the same
+// server. A database's volume is its own, whatever its name. See
+// docs/adr/0077-entrypoint-user-and-shared-volumes.md.
+func (s *PostgresStore) sharers(ctx context.Context, tx pgx.Tx, svc Service, had []workload.Volume) ([]Service, error) {
+	mine := map[string]bool{}
+	for _, v := range svc.Spec.Volumes {
+		mine[v.Name] = !slices.ContainsFunc(had, func(o workload.Volume) bool { return o.Name == v.Name })
+	}
+	if len(mine) == 0 || svc.Database != nil {
+		return nil, nil
+	}
+	others, err := s.listServices(ctx, tx,
+		"p.name = $1 AND e.name = $2 AND s.name <> $3 AND s.node_id IS NOT NULL AND jsonb_array_length(coalesce(s.spec->'volumes', '[]'::jsonb)) > 0",
+		svc.Project, environmentName(svc.Environment), svc.Name)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(others, func(o Service) bool {
+		return o.Database != nil || !slices.ContainsFunc(o.Spec.Volumes, func(v workload.Volume) bool { return mine[v.Name] })
+	}), nil
+}
+
 // chooseNode picks the node for a service, following ADR-004. placed is
 // false, with no error, when the service should wait unplaced: there are no
 // nodes yet, or its data is on a node that is gone.
@@ -1283,12 +1325,26 @@ func (s *PostgresStore) chooseNodeAvoiding(ctx context.Context, tx pgx.Tx, svc S
 
 	var candidates []string
 	stateful := len(svc.Spec.Volumes) > 0 && svc.WasPlaced
+	// A service that is new to its files goes where others have them.
+	var sharers []Service
+	if !stateful {
+		if sharers, err = s.sharers(ctx, tx, svc, nil); err != nil {
+			return "", false, err
+		}
+	}
 	switch {
 	case svc.PinnedNode != "":
 		if !slices.Contains(byLoad, svc.PinnedNode) {
 			return "", false, fmt.Errorf("server %s does not exist", svc.PinnedNode)
 		}
+		if len(sharers) > 0 && !slices.ContainsFunc(sharers, func(o Service) bool { return o.NodeID == svc.PinnedNode }) {
+			return "", false, fmt.Errorf("it shares files with %s, which is on another server; pin it to that one", sharers[0].Label())
+		}
 		candidates = []string{svc.PinnedNode}
+	case len(sharers) > 0:
+		for _, o := range sharers {
+			candidates = appendNode(candidates, o.NodeID)
+		}
 	case stateful:
 		// Its volumes are on its node. Without that node it waits for the
 		// operator to pin it somewhere.

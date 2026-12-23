@@ -601,6 +601,9 @@ message WatchDesiredStateRequest {
   // GetBuildSecretsResponse.registry_logins. An agent without it pulls as
   // anyone.
   bool registry_logins = 10;
+  // The agent applies Workload.entrypoint and user. slipd gives no new
+  // version that has either to an agent that does not say so.
+  bool entrypoint = 11;
 }
 
 message WatchDesiredStateResponse {
@@ -1088,6 +1091,11 @@ message Workload {
   // long, and start it again for the next one. Not part of the spec. See
   // docs/adr/0070-sleeping-apps.md.
   uint32 sleep_after_seconds = 23;
+  // Replaces the image's entrypoint, with command as its arguments; empty
+  // keeps it. See docs/adr/0077-entrypoint-user-and-shared-volumes.md.
+  repeated string entrypoint = 24;
+  // Who the container runs as, user[:group]; empty means the image's own.
+  string user = 25;
 }
 
 // ConfigFile is a file whose content is the value of one of the workload's

@@ -20,6 +20,7 @@ import (
 
 	"github.com/Disdemon/Slipway/internal/backup"
 	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/Slipway/internal/workload"
 )
 
 // Input is what is ejected.
@@ -62,7 +63,9 @@ type composeSecret struct {
 type composeService struct {
 	Image       string                     `yaml:"image,omitempty"`
 	Build       *composeBuild              `yaml:"build,omitempty"`
+	Entrypoint  []string                   `yaml:"entrypoint,omitempty"`
 	Command     []string                   `yaml:"command,omitempty"`
+	User        string                     `yaml:"user,omitempty"`
 	Restart     string                     `yaml:"restart"`
 	Environment map[string]string          `yaml:"environment,omitempty"`
 	Ports       []string                   `yaml:"ports,omitempty"`
@@ -118,7 +121,7 @@ func Eject(in Input) (Output, error) {
 			if cf.Volumes == nil {
 				cf.Volumes = map[string]map[string]string{}
 			}
-			cf.Volumes[volumeName(name, v.Name)] = map[string]string{}
+			cf.Volumes[e.volumeName(name, v.Name)] = map[string]string{}
 		}
 	}
 	cf.Configs = e.configs
@@ -240,6 +243,10 @@ func (e *ejector) service(s state.Service) (*composeService, string) {
 	for _, c := range s.Spec.Command {
 		out.Command = append(out.Command, escapeDollars(c))
 	}
+	for _, c := range s.Spec.Entrypoint {
+		out.Entrypoint = append(out.Entrypoint, escapeDollars(c))
+	}
+	out.User = s.Spec.User
 	out.Environment = e.environment(s)
 	if out.Build != nil {
 		e.buildVars(s, out.Build)
@@ -259,7 +266,7 @@ func (e *ejector) service(s state.Service) (*composeService, string) {
 		out.Ports = append(out.Ports, v)
 	}
 	for _, v := range s.Spec.Volumes {
-		m := volumeName(s.Name, v.Name) + ":" + v.Path
+		m := e.volumeName(s.Name, v.Name) + ":" + v.Path
 		if v.ReadOnly {
 			m += ":ro"
 		}
@@ -651,4 +658,14 @@ func composeName(project, env string) string {
 
 func envName(env string) string { return cmp.Or(env, state.DefaultEnvironment) }
 
-func volumeName(service, volume string) string { return service + "-" + volume }
+// volumeName is a service's volume in the Compose file: one that several
+// services share has the same name for all, that of the first. A database's
+// is its own.
+func (e *ejector) volumeName(service, volume string) string {
+	for _, name := range slices.Sorted(maps.Keys(e.byName)) {
+		if e.byName[service].Database == nil && e.byName[name].Database == nil && slices.ContainsFunc(e.byName[name].Spec.Volumes, func(v workload.Volume) bool { return v.Name == volume }) {
+			return name + "-" + volume
+		}
+	}
+	return service + "-" + volume
+}

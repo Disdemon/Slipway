@@ -69,7 +69,6 @@ func Translate(f *File, src Source) ([]Plan, []string) {
 	for _, s := range f.Services {
 		names[s.Name] = ServiceName(s.Name)
 	}
-	users := map[string][]string{} // volume -> services mounting it
 	var plans []Plan
 	for _, s := range f.Services {
 		name := names[s.Name]
@@ -88,11 +87,8 @@ func Translate(f *File, src Source) ([]Plan, []string) {
 			warn(s.Name, "%s", u)
 		}
 		p := Plan{Name: name, From: s.Name, Spec: workload.Spec{Name: name, Command: s.Command,
-			MemoryBytes: s.MemoryBytes, CPUMillis: s.CPUMillis,
+			Entrypoint: s.Entrypoint, User: s.User, MemoryBytes: s.MemoryBytes, CPUMillis: s.CPUMillis,
 			MemoryReserved: s.MemoryReserved, CPUReserved: s.CPUReserved}}
-		if len(s.Entrypoint) > 0 {
-			warn(s.Name, "entrypoint is not supported: the image's own entrypoint runs, with command as its arguments")
-		}
 
 		env := map[string]string{}
 		for _, ef := range s.EnvFiles {
@@ -195,7 +191,6 @@ func Translate(f *File, src Source) ([]Plan, []string) {
 				vol := ServiceName(m.Source)
 				// Compose takes /data/ for /data.
 				p.Spec.Volumes = append(p.Spec.Volumes, workload.Volume{Name: vol, Path: path.Clean(m.Target), ReadOnly: m.ReadOnly})
-				users[vol] = append(users[vol], name)
 			}
 		}
 		for _, c := range s.Configs {
@@ -210,12 +205,6 @@ func Translate(f *File, src Source) ([]Plan, []string) {
 			p.Replicas = s.Replicas
 		}
 		plans = append(plans, p)
-	}
-	for _, vol := range slices.Sorted(maps.Keys(users)) {
-		if us := users[vol]; len(us) > 1 {
-			warnings = append(warnings, fmt.Sprintf("volume %s is shared by %s: they see the same data only on the same server, so pin them to one",
-				vol, strings.Join(us, " and ")))
-		}
 	}
 	return plans, warnings
 }

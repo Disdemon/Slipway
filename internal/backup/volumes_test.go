@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"encoding/json"
 	"io"
 	"slices"
 	"strings"
@@ -31,6 +32,8 @@ type fakeVolumeDocker struct {
 	// migrating is true while a pre-deploy command, p1, runs.
 	migrating bool
 	events    []string
+	// sharing also mounts the volume of shop-db.
+	sharing bool
 }
 
 func (d *fakeVolumeDocker) ImageExists(context.Context, string) (bool, error) { return true, nil }
@@ -75,6 +78,14 @@ func (d *fakeVolumeDocker) ListContainers(ctx context.Context, labels map[string
 			return []docker.Container{{ID: "p1", State: "running"}}, nil
 		}
 		return nil, nil
+	}
+	c2 := docker.Container{ID: "c2", State: "running", Labels: map[string]string{reconcile.LabelWorkload: "shop-worker"}}
+	json.Unmarshal([]byte(`[{"Type":"volume","Name":"slipway-shop-content"}]`), &c2.Mounts)
+	if d.sharing && labels[reconcile.LabelManaged] != "" {
+		return []docker.Container{c2, {ID: "c3", State: "running", Labels: map[string]string{reconcile.LabelWorkload: "shop-web"}}}, nil
+	}
+	if d.sharing && labels[reconcile.LabelWorkload] == "shop-worker" {
+		return []docker.Container{c2}, nil
 	}
 	return d.fakeDocker.ListContainers(ctx, labels)
 }
@@ -217,6 +228,24 @@ func TestVolumeBackup(t *testing.T) {
 		}
 		if !slices.Equal(names, []string{"content/", "content/a.txt", "content/b.txt", "uploads/"}) {
 			t.Fatalf("names %v", names)
+		}
+	}
+}
+
+// TestVolumeRestoreStopsSharers checks that a service which uses the same
+// volume does not write while it is emptied and filled, and others go on.
+func TestVolumeRestoreStopsSharers(t *testing.T) {
+	r, d, stored := newVolumeRunner(t, volumeJob(2, agentv1.BackupKind_BACKUP_KIND_RESTORE, false))
+	d.sharing = true
+	(*stored)["/b/restore"] = tarOf(t, true, entry{name: "content/", dir: true})
+	for r.Pass(context.Background()) {
+	}
+	if !slices.Equal(d.events, []string{"stopped c1", "stopped c2"}) || !slices.Equal(d.started, []string{"h1", "c1", "c2"}) {
+		t.Fatalf("events %v started %v", d.events, d.started)
+	}
+	for _, w := range []string{"shop-db", "shop-worker"} {
+		if _, paused := d.pauses.Paused(w); paused {
+			t.Errorf("%s is still paused", w)
 		}
 	}
 }

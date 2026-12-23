@@ -189,8 +189,8 @@ func (w *Workloads) startPreDeploy(ctx context.Context, spec workload.Spec, depl
 	if err := w.ensureImage(ctx, spec.Name, image); err != nil {
 		return "", fmt.Errorf("image %s: %w", image, err)
 	}
-	var entrypoint []string
-	if in, ok := w.Runtime.(ImageInspector); ok {
+	entrypoint := spec.JobEntrypoint()
+	if in, ok := w.Runtime.(ImageInspector); ok && len(entrypoint) == 0 {
 		var err error
 		if entrypoint, err = in.ImageEntrypoint(ctx, image); err != nil {
 			return "", fmt.Errorf("inspect image: %w", err)

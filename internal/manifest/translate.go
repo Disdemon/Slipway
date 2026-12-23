@@ -24,6 +24,7 @@ func Translate(f *File, src compose.Source, uploads map[string]string) ([]compos
 		s := f.Services[name]
 		p := compose.Plan{Name: name, From: name, Node: s.Node, NeedsSecrets: slices.Clone(s.Secrets), Replicas: s.Replicas,
 			Spec: workload.Spec{Name: name, Image: s.Image, Command: slices.Clone(s.Command), Env: maps.Clone(s.Env),
+				Entrypoint: slices.Clone(s.Entrypoint), User: s.User,
 				CPUMillis: cpuMillis(s.CPUs), CPUReserved: cpuMillis(s.ReserveCPUs)}}
 		p.Spec.MemoryBytes, _ = ParseMemory(s.Memory)
 		p.Spec.MemoryReserved, _ = ParseMemory(s.ReserveMemory)
