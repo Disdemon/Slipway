@@ -930,6 +930,14 @@ type Store interface {
 	// suspended.
 	InstallationFor(ctx context.Context, account string) (Installation, error)
 
+	// SaveRegistryLogin saves a sign-in for the registry of private images,
+	// its password sealed, in place of the one for the same address.
+	SaveRegistryLogin(ctx context.Context, l RegistryLogin, now time.Time) (RegistryLogin, error)
+	// RegistryLogins lists the registry sign-ins, with their passwords.
+	RegistryLogins(ctx context.Context) ([]RegistryLogin, error)
+	// DeleteRegistryLogin forgets one, and returns its address.
+	DeleteRegistryLogin(ctx context.Context, id string) (address string, err error)
+
 	// AddGitConnection saves a connection to a git host, with its secrets
 	// sealed; ErrConflict if the host (or Bitbucket workspace) has one.
 	AddGitConnection(ctx context.Context, c GitConnection) (GitConnection, error)

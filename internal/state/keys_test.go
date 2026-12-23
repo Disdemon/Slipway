@@ -67,6 +67,9 @@ func TestSecretsAtRest(t *testing.T) {
 		Headers: map[string]string{"Authorization": "Bearer DRAINheader"}, Format: "ndjson", App: true}, t0); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := s.SaveRegistryLogin(ctx, RegistryLogin{Address: "ghcr.io", Username: "bot", Password: "REGISTRYtoken"}, t0); err != nil {
+		t.Fatal(err)
+	}
 	u, err := s.CreateUser(ctx, User{Email: "owner@example.com", PasswordHash: "h", CreatedAt: t0}, true)
 	if err != nil {
 		t.Fatal(err)
@@ -75,7 +78,7 @@ func TestSecretsAtRest(t *testing.T) {
 		t.Fatal(err)
 	}
 	secrets := []string{token, "SERVICEsecret", "CLIENTsecret", "PRIVATEpem", "APPhook", "S3secret", "sk-ant-AIkey", "SMTPpassword", "DISCORDtoken",
-		"DRAINtoken", "DRAINheader",
+		"DRAINtoken", "DRAINheader", "REGISTRYtoken",
 		"TOTPsecret", "54f5545073656372657" /* hex of TOTPsecret */}
 
 	// None of them is in the database as it is; each reads back.
@@ -118,6 +121,9 @@ func TestSecretsAtRest(t *testing.T) {
 			d[0].Headers["Authorization"] != "Bearer DRAINheader" {
 			t.Errorf("drains %+v, %v", d, err)
 		}
+		if l, err := s.RegistryLogins(ctx); err != nil || len(l) != 1 || l[0].Password != "REGISTRYtoken" {
+			t.Errorf("registry sign-ins %+v, %v", l, err)
+		}
 		if u, err := s.UserByEmail(ctx, "owner@example.com"); err != nil || string(u.TOTPSecret) != "TOTPsecret" || !u.TOTP {
 			t.Errorf("user %+v, %v", u, err)
 		}
@@ -146,6 +152,7 @@ func TestSecretsAtRest(t *testing.T) {
 		"UPDATE ai_settings SET api_key = 'sk-ant-AIkey'", "UPDATE smtp_settings SET password = 'SMTPpassword'",
 		"UPDATE backup_storage SET secret_key = 'S3secret'", "UPDATE alert_channels SET url = 'https://discord.com/api/webhooks/1/DISCORDtoken'",
 		`UPDATE log_drains SET url = 'https://logs.example.com/in/DRAINtoken', headers = '{"Authorization":"Bearer DRAINheader"}'`,
+		"UPDATE registry_logins SET password = 'REGISTRYtoken'",
 		"UPDATE users SET totp_secret = 'TOTPsecret'::bytea",
 		"INSERT INTO projects (id, name, created_at) VALUES ('prj_old', 'old', now())",
 	} {
@@ -155,7 +162,7 @@ func TestSecretsAtRest(t *testing.T) {
 	}
 	upgraded := &PostgresStore{pool: s.pool}
 	n, err := upgraded.UnlockSecrets(ctx, testMaster, t0)
-	if err != nil || n != 11 { // 9 settings, the TOTP secret and the service
+	if err != nil || n != 12 { // 10 settings, the TOTP secret and the service
 		t.Fatalf("sealed %d, %v", n, err)
 	}
 	raw = dump(t, upgraded)

@@ -292,7 +292,7 @@ func TestServiceDownUntilHeard(t *testing.T) {
 		}
 		return slices.ContainsFunc(list, func(a state.Alert) bool { return a.Rule == RuleServiceDown })
 	}
-	sub := cp.hub.subscribe("n1", now, true, true, true, true, true, true, true)
+	sub := cp.hub.subscribe("n1", now, true, true, true, true, true, true, true, true)
 	reportWeb(cp, agentv1.WorkloadState_WORKLOAD_STATE_FAILED, now)
 	down()
 	now = now.Add(AlertGrace)
@@ -308,7 +308,7 @@ func TestServiceDownUntilHeard(t *testing.T) {
 	if !down() {
 		t.Fatal("resolved while the server was away")
 	}
-	cp.hub.subscribe("n1", now, true, true, true, true, true, true, true)
+	cp.hub.subscribe("n1", now, true, true, true, true, true, true, true, true)
 	if !down() {
 		t.Fatal("resolved before the server reported")
 	}
@@ -356,7 +356,7 @@ func TestAlertThresholds(t *testing.T) {
 	now := time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)
 	cp, box := observeSetup(t, &now)
 	ctx := context.Background()
-	cp.hub.subscribe("n1", now, true, true, true, true, true, true, true)
+	cp.hub.subscribe("n1", now, true, true, true, true, true, true, true, true)
 	if _, err := cp.PutService(ctx, "shop", "", workload.Spec{Name: "api", Image: "api:1", CPUMillis: 500}, state.ServiceOptions{}); err != nil {
 		t.Fatal(err)
 	}

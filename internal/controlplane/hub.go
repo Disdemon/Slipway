@@ -27,6 +27,8 @@ type hub struct {
 	noMoves map[string]bool
 	// noSleep marks those whose agent puts nothing to sleep.
 	noSleep map[string]bool
+	// noLogins marks those whose agent pulls every image as anyone.
+	noLogins map[string]bool
 	// since is when each connected node's connection began.
 	since map[string]time.Time
 }
@@ -49,11 +51,12 @@ func newHub() *hub {
 		noReserve:   map[string]bool{},
 		noMoves:     map[string]bool{},
 		noSleep:     map[string]bool{},
+		noLogins:    map[string]bool{},
 		since:       map[string]time.Time{},
 	}
 }
 
-func (h *hub) subscribe(nodeID string, now time.Time, preDeploy, cronHold, edgeRules, files, reservations, moves, sleep bool) *subscription {
+func (h *hub) subscribe(nodeID string, now time.Time, preDeploy, cronHold, edgeRules, files, reservations, moves, sleep, logins bool) *subscription {
 	sub := &subscription{nodeID: nodeID, wake: make(chan struct{}, 1)}
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -72,6 +75,7 @@ func (h *hub) subscribe(nodeID string, now time.Time, preDeploy, cronHold, edgeR
 	h.noReserve[nodeID] = !reservations
 	h.noMoves[nodeID] = !moves
 	h.noSleep[nodeID] = !sleep
+	h.noLogins[nodeID] = !logins
 	return sub
 }
 
@@ -129,6 +133,14 @@ func (h *hub) lacksSleep(nodeID string) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return len(h.subs[nodeID]) > 0 && h.noSleep[nodeID]
+}
+
+// lacksLogins reports whether a node is connected with an agent that signs
+// in to no registry.
+func (h *hub) lacksLogins(nodeID string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return len(h.subs[nodeID]) > 0 && h.noLogins[nodeID]
 }
 
 // connectedSince is when a node that is connected connected.

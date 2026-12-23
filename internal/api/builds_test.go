@@ -78,6 +78,28 @@ func (f *fakeControlPlane) GitConnectionHook(_ context.Context, id string, h htt
 	return controlplane.HookResult{Status: http.StatusAccepted, Message: "queued"}
 }
 
+func (f *fakeControlPlane) RegistryLogins(context.Context) (controlplane.RegistryLoginsView, error) {
+	return controlplane.RegistryLoginsView{Logins: f.logins}, nil
+}
+
+func (f *fakeControlPlane) SaveRegistryLogin(_ context.Context, req controlplane.RegistryLoginRequest) (controlplane.RegistryLoginView, error) {
+	if req.Password == "" {
+		return controlplane.RegistryLoginView{}, fmt.Errorf("%w: the password or access token is needed", controlplane.ErrInvalidArgument)
+	}
+	l := controlplane.RegistryLoginView{Services: 2}
+	l.ID, l.Address, l.Username, l.Password = "reg_1", req.Address, req.Username, req.Password
+	f.logins = append(f.logins, l)
+	return l, nil
+}
+
+func (f *fakeControlPlane) DeleteRegistryLogin(_ context.Context, id string) (string, error) {
+	if id != "reg_1" || len(f.logins) == 0 {
+		return "", controlplane.ErrNotFound
+	}
+	f.logins = nil
+	return "ghcr.io/acme", nil
+}
+
 func (f *fakeControlPlane) GitConnections(context.Context) ([]controlplane.GitConnectionView, error) {
 	return f.connections, nil
 }
@@ -105,6 +127,27 @@ func (f *fakeControlPlane) GitConnectionRepositories(_ context.Context, id strin
 		return nil, controlplane.ErrNotFound
 	}
 	return []controlplane.GitHubRepository{{FullName: "acme/web", URL: "https://gitlab.com/acme/web.git"}}, nil
+}
+
+func TestRegistryLoginRoutes(t *testing.T) {
+	f := &fakeControlPlane{}
+	rec := serve(t, f, http.MethodPost, "/api/v1/registries", `{"address":"ghcr.io/acme","username":"bot","password":"ghp_x"}`)
+	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "ghp_x") {
+		t.Fatalf("save: %d %s", rec.Code, rec.Body)
+	}
+	if rec := serve(t, f, http.MethodPost, "/api/v1/registries", `{"address":"ghcr.io"}`); rec.Code != http.StatusBadRequest {
+		t.Fatalf("no password: %d %s", rec.Code, rec.Body)
+	}
+	rec = serve(t, f, http.MethodGet, "/api/v1/registries", "")
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"address":"ghcr.io/acme","username":"bot"`) || strings.Contains(rec.Body.String(), "ghp_x") {
+		t.Fatalf("list: %d %s", rec.Code, rec.Body)
+	}
+	if rec := serve(t, f, http.MethodDelete, "/api/v1/registries/reg_1", ""); rec.Code != http.StatusNoContent {
+		t.Fatalf("delete: %d %s", rec.Code, rec.Body)
+	}
+	if rec := serve(t, f, http.MethodDelete, "/api/v1/registries/reg_1", ""); rec.Code != http.StatusNotFound {
+		t.Fatalf("delete again: %d %s", rec.Code, rec.Body)
+	}
 }
 
 func TestGitConnectionRoutes(t *testing.T) {

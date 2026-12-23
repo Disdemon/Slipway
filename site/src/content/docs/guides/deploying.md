@@ -45,6 +45,25 @@ slip run --name proxy --image nginx:1.27 --file ./nginx.conf:/etc/nginx/nginx.co
 
 Slipway writes the file into the app before it starts, and saving new content deploys the app again. Tick **It holds a password or key** to keep the content secret. The content can use another service's variables, such as `${{db.DATABASE_URL}}`. Text files only, 512 KiB in all. Servers need the agent of this version: [upgrade them](/operations/upgrades/) first.
 
+### Private images
+
+Sign in once to the registry your images are in, and every server pulls them by itself. In **Settings → Registries**, choose GitHub, Docker Hub, GitLab or another registry, and give a user name and a password or access token. You can also do it where you type the image's name, when you create the app. Or from the command line:
+
+```sh
+echo "$TOKEN" | slip registry login ghcr.io --username acme-bot --password-stdin
+slip registry                       # what Slipway is signed in to
+slip registry logout ghcr.io
+```
+
+Only Admins can. Slipway checks the password with the registry before it saves it, and never shows it again. A sign-in is used for every image it covers: apps, Compose files, templates, cron jobs, [newer versions of a tag](#newer-versions-of-the-same-tag), and the private images a build starts from.
+
+- **Several accounts on one registry.** Give a part of it as the address, such as `ghcr.io/acme`. The longest address that covers an image is used. A build signs in once for each registry: with the sign-in for the whole registry if there is one, else with the one named after the owner of the repository it builds.
+- **Everyone who may deploy can use it**, in any project. Use a token that only reads, of an account that reaches only what Slipway should run.
+- **When a token expires**, what runs keeps running, and the next deploy that has to pull says that the registry refused it. Sign in again to the same address to replace the password. Nothing is deployed by that.
+- **A registry only your servers can reach** cannot be checked first: choose **Save without checking**, or add `--unchecked`.
+
+Registries need https. Amazon ECR does not work, because its passwords stop working after 12 hours. Servers need the agent of this version: [upgrade them](/operations/upgrades/) first.
+
 ## From git
 
 ```sh
@@ -319,4 +338,5 @@ The token reaches private repositories and marks commits with each build's statu
 - [ADR-007: Builds from git](/adr/0007-builds-from-git/)
 - [ADR-018: Zero-config builds](/adr/0018-zero-config-builds/)
 - [ADR-017: Registry](/adr/0017-registry/)
+- [ADR-071: Sign-ins for private images](/adr/0071-registry-sign-ins/)
 - [ADR-065: Reviewing changes before they are deployed](/adr/0065-reviewing-changes/)

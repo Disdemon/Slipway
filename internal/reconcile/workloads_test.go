@@ -2,6 +2,7 @@ package reconcile
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,11 +20,15 @@ import (
 
 // fakeRuntime is an in-memory Docker that records the calls made to it.
 type fakeRuntime struct {
-	mu         sync.Mutex
-	containers map[string]*fakeContainer
-	images     map[string]bool
-	calls      []string
-	nextID     int
+	// private gives the sign-in, as Docker gets it, that an image needs.
+	private map[string]string
+	// refuseLogins has the registry accept no sign-in.
+	refuseLogins bool
+	mu           sync.Mutex
+	containers   map[string]*fakeContainer
+	images       map[string]bool
+	calls        []string
+	nextID       int
 	// failStart makes StartContainer fail for containers of these images.
 	failStart map[string]bool
 	failPull  bool
@@ -95,10 +100,27 @@ func (f *fakeRuntime) RemoveImage(_ context.Context, ref string) error {
 	return nil
 }
 
-func (f *fakeRuntime) PullImage(_ context.Context, ref string) error {
+func (f *fakeRuntime) PullImage(ctx context.Context, ref string) error {
+	return f.PullImageAs(ctx, ref, "")
+}
+
+func (f *fakeRuntime) PullImageAs(_ context.Context, ref, auth string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.record("pull %s", ref)
+	if auth != "" {
+		raw, _ := base64.URLEncoding.DecodeString(auth)
+		var as struct{ Username, Password, ServerAddress string }
+		_ = json.Unmarshal(raw, &as)
+		f.record("pull %s as %s:%s at %s", ref, as.Username, as.Password, as.ServerAddress)
+	} else {
+		f.record("pull %s", ref)
+	}
+	if f.refuseLogins && auth != "" {
+		return errors.New("unauthorized: incorrect username or password")
+	}
+	if want, ok := f.private[ref]; ok && want != auth {
+		return errors.New("Head \"https://ghcr.io/v2/\": denied")
+	}
 	if f.failPull {
 		return errors.New("pull access denied")
 	}
