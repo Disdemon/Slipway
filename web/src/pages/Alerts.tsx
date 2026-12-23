@@ -51,11 +51,11 @@ function AlertRow({ a }: { a: Alert }) {
     : a.node_id ? <Link to="/servers" className="font-medium text-zinc-100 hover:underline">{a.subject}</Link>
       : <span className="font-medium text-zinc-100">{a.subject}</span>
   return (
-    <li className="flex items-start gap-3 px-5 py-3 text-sm">
+    <li className="flex items-start gap-3 px-5 py-3 text-sm max-sm:flex-wrap max-sm:justify-between">
       <div className="w-24 shrink-0 pt-0.5">
         <Status tone={a.firing ? 'bad' : 'ok'}>{a.firing ? 'Firing' : 'Resolved'}</Status>
       </div>
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 max-sm:order-last max-sm:basis-full">
         <div className="flex flex-wrap items-baseline gap-x-2">{subject}<span className="text-xs text-zinc-500">{ruleNames[a.rule] ?? a.rule}</span></div>
         <p className="mt-0.5 text-zinc-400">{a.message}</p>
         {a.service && a.project && a.firing && (
@@ -184,13 +184,13 @@ function ChannelsCard() {
             <option value="telegram">Telegram</option>
             <option value="webhook">Webhook</option>
           </select>
-          <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} placeholder="Name, such as #ops" aria-label="Channel name" className="w-40" />
+          <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} placeholder="Name, such as #ops" aria-label="Channel name" className="w-40 max-sm:w-auto max-sm:flex-1" />
           {kind === 'telegram' && (
             <Input type="password" value={token} onChange={(e) => setToken(e.target.value)} required mono autoComplete="new-password"
               aria-label="Bot token" placeholder="Bot token, 123456789:AA…" className="min-w-0 flex-1" />
           )}
           <Input value={url} onChange={(e) => setUrl(e.target.value)} required mono
-            aria-label={kind === 'email' ? 'Email addresses' : kind === 'telegram' ? 'Chat ID' : 'URL'} className="min-w-0 flex-1"
+            aria-label={kind === 'email' ? 'Email addresses' : kind === 'telegram' ? 'Chat ID' : 'URL'} className="min-w-0 flex-1 max-sm:basis-full"
             disabled={kind === 'email' && smtp.data?.configured === false}
             placeholder={{ discord: 'https://discord.com/api/webhooks/…', slack: 'https://hooks.slack.com/services/…',
               email: 'ops@example.com, you@example.com', telegram: 'Chat ID, -1001234567890',

@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
-import type { Environment, Node, Project, Service } from '../api'
-import { healthOf, kindOf, references } from '../cluster'
+import { api, type Environment, type Node, type Project, type Service } from '../api'
+import { bytes, percent } from '../charts'
+import { healthOf, kindOf, privateHost, references } from '../cluster'
 import { ServiceTile } from '../logos'
 import { useCan } from '../me'
-import { navigate, servicePath } from '../router'
-import { Icon, Pill, Status, Time, type IconName } from '../ui'
+import { navigate, servicePath, type PanelTab } from '../router'
+import { Confirm, ContextMenu, Icon, MenuItem, Pill, Status, Time, toast, type IconName } from '../ui'
 import { StackList } from './Stacks'
 
 export type CreateKind = 'git' | 'image' | 'database' | 'template' | 'compose'
@@ -268,6 +269,9 @@ function Map({ project: p, env, services, nodes, selected, banner }: CanvasProps
     if (d?.name && !d.moved) navigate(servicePath(p.name, env.name, d.name), { keepScroll: true })
   }
 
+  const [menu, setMenu] = useState<{ name: string; x: number; y: number } | null>(null)
+  const shown = menu && services.find((s) => s.name === menu.name)
+
   const names = new Set(services.map((s) => s.name))
   const [over, setOver] = useState('')
   const edges = services.flatMap((s) => references(s).filter((t) => names.has(t)).map((t) => ({ from: s, to: services.find((q) => q.name === t)! })))
@@ -295,6 +299,14 @@ function Map({ project: p, env, services, nodes, selected, banner }: CanvasProps
             style={{ left: positions[s.name].x, top: positions[s.name].y, width: CARD_W }}
             onPointerEnter={() => setOver(s.name)} onPointerLeave={() => setOver('')}
             onPointerDown={(e) => down(e, s.name)} onPointerMove={(e) => { e.stopPropagation(); moving(e) }} onPointerUp={(e) => { e.stopPropagation(); up(e) }}
+            onContextMenu={(e) => {
+              e.preventDefault()
+              // From the keyboard it has no place of its own.
+              const r = e.currentTarget.getBoundingClientRect()
+              const at = e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : { x: r.left + 24, y: r.top + 24 }
+              drag.current = null
+              setMenu({ name: s.name, ...at })
+            }}
             onKeyDown={(e) => {
               if (e.key !== 'Enter' && e.key !== ' ') return
               e.preventDefault()
@@ -311,10 +323,21 @@ function Map({ project: p, env, services, nodes, selected, banner }: CanvasProps
               setView(v)
             }}>
             <ServiceCard service={s} nodes={nodes} selected={selected === s.name} />
+            <button type="button" tabIndex={-1} aria-label={`Actions of ${s.name}`} title="Actions"
+              onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation()
+                const r = e.currentTarget.getBoundingClientRect()
+                setMenu({ name: s.name, x: r.left, y: r.bottom + 4 })
+              }}
+              className="absolute right-2 top-2 grid size-7 place-items-center rounded-md bg-panel text-zinc-500 opacity-0 transition-opacity hover:bg-hover hover:text-zinc-100 group-hover/card:opacity-100 pointer-coarse:opacity-100">
+              <Icon name="dots" />
+            </button>
           </div>
         ))}
       </div>
       <div data-still className="contents" onPointerDown={(e) => e.stopPropagation()}>
+        {menu && shown && <CardMenu key={`${menu.x},${menu.y}`} s={shown} at={menu} onClose={() => setMenu(null)} />}
         {banner}
         {!env.preview && <StackList project={p.name} env={env.name} />}
         <div className="absolute bottom-4 left-4 z-10 flex cursor-default overflow-hidden rounded-lg border border-line-strong bg-panel shadow-lg shadow-black/30">
@@ -327,6 +350,46 @@ function Map({ project: p, env, services, nodes, selected, banner }: CanvasProps
         </div>
       </div>
     </div>
+  )
+}
+
+// CardMenu is what a right click on a service offers.
+function CardMenu({ s, at, onClose }: { s: Service; at: Pos; onClose: () => void }) {
+  const deploy = useCan('developer')
+  const [redeploy, setRedeploy] = useState(false)
+  const item = (icon: IconName, text: string, onClick: () => void) => (
+    <MenuItem onClick={() => { onClose(); onClick() }}><Icon name={icon} className="text-zinc-500" />{text}</MenuItem>
+  )
+  const open = (tab: PanelTab) => () => navigate(servicePath(s.project, s.environment, s.name, tab), { keepScroll: true })
+  const rule = <div className="my-1 border-t border-line" />
+  if (redeploy) {
+    return (
+      <Confirm title={`Redeploy ${s.name}?`} confirm="Redeploy"
+        body={<>Slipway starts fresh containers of the current spec as deploy #{s.deploy.number + 1}. They take traffic only once they pass the health check.</>}
+        onConfirm={async () => {
+          await api.redeploy(s.project, s.environment, s.name)
+          toast(`Redeploying ${s.name}`)
+        }} onClose={onClose} />
+    )
+  }
+  const host = s.domains[0]?.host
+  return (
+    <ContextMenu at={at} label={`Actions of ${s.name}`} onClose={onClose}>
+      {host && item('external', `Open ${host}`, () => window.open(`https://${host}`, '_blank', 'noopener'))}
+      {item('copy', 'Copy its private address', () => {
+        void navigator.clipboard?.writeText(privateHost(s)).then(() => toast(`Copied ${privateHost(s)}`), () => {})
+      })}
+      {rule}
+      {s.database && deploy && item('table', 'Data', open('data'))}
+      {item('list', 'Logs', open('logs'))}
+      {item('chart', 'Metrics', open('metrics'))}
+      {item('key', 'Variables', open('variables'))}
+      {deploy && item('terminal', 'Shell', open('shell'))}
+      {item('settings', 'Settings', open('settings'))}
+      {deploy && s.spec.image && !s.moves?.some((m) => !m.finished_at) && (
+        <>{rule}<MenuItem onClick={() => setRedeploy(true)}><Icon name="refresh" className="text-zinc-500" />Redeploy…</MenuItem></>
+      )}
+    </ContextMenu>
   )
 }
 
@@ -355,6 +418,18 @@ function line(a: Pos, ah: number, b: Pos, bh: number): string {
   return `M ${x1} ${y1} C ${m} ${y1}, ${m} ${y2}, ${x2} ${y2}`
 }
 
+// Usage is what a service uses right now; its memory turns amber near the
+// limit.
+function Usage({ s }: { s: Service }) {
+  const { cpu, memory } = s.in_use!
+  const limit = s.spec.memory_bytes
+  return (
+    <span className="tabular-nums" title={`Now: ${percent(cpu)} of a CPU core, ${bytes(memory)} of memory${limit ? ` of its ${bytes(limit)} limit` : ''}. Changed ${new Date(s.updated_at).toLocaleString()}.`}>
+      {percent(cpu)} <span className="text-zinc-600">·</span> <span className={limit && memory > 0.9 * limit ? 'text-amber-300' : ''}>{bytes(memory)}</span>
+    </span>
+  )
+}
+
 function ServiceCard({ service: s, nodes, selected }: { service: Service; nodes: Node[]; selected: boolean }) {
   const h = healthOf(s, nodes)
   const running = (s.replica_status ?? []).filter((r) => r.status?.state === 'running').length
@@ -375,7 +450,7 @@ function ServiceCard({ service: s, nodes, selected }: { service: Service; nodes:
             {s.maintenance?.enabled ? <Pill tone="warn">Maintenance</Pill>
               : s.replicas > 1 ? <span title={`${running} of ${s.replicas} replicas run`}>{running}/{s.replicas} replicas</span>
                 : s.stack ? <span title={`Made by the Compose stack ${s.stack}`} className="flex max-w-28 items-center gap-1"><Icon name="layers" className="size-3" /><span className="truncate">{s.stack}</span></span>
-                  : <Time iso={s.updated_at} />}
+                  : s.in_use ? <Usage s={s} /> : <Time iso={s.updated_at} />}
           </span>
         </div>
       </div>

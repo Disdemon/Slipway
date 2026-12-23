@@ -66,6 +66,8 @@ later record supersedes an earlier one instead.
 | [058](0058-recovery.md) | Recovering running apps, and saying what happened | Accepted |
 | [059](0059-sensible-limits.md) | Limits next to real use, and reserved memory and CPU | Accepted |
 | [060](0060-moving-a-service.md) | Moving a service to another server with its files | Accepted |
+| [061](0061-database-data.md) | Seeing and changing what is in a database | Accepted |
+| [062](0062-project-observability.md) | Logs and metrics of a whole project | Accepted |
 
 ## Template
 

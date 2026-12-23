@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { api, type LogLine, type LogSearch, type LogSearchQuery, type Service } from '../api'
+import type { LogLine, LogSearch, LogSearchQuery } from '../api'
 import { Button, ErrorNote, Icon } from '../ui'
 import { Line, LogFrame, levelOf, useStick } from './LogLines'
 
@@ -25,8 +25,15 @@ function splitFilters(text: string): string[] {
   return (text.match(/(?:[^\s"]+|"[^"]*")+/g) ?? []).map((f) => f.replace(/"/g, ''))
 }
 
-export function LogHistory({ s, tabs }: { s: Service; tabs: ReactNode }) {
-  const { project, environment: env, name } = s
+// LogHistory searches with search: one service's lines or, with onService,
+// those of several, each line naming its own. id changes with what they are.
+export function LogHistory({ id, name, search: find, tabs, onService }: {
+  id: string
+  name: string
+  search: (q: LogSearchQuery) => Promise<LogSearch>
+  tabs: ReactNode
+  onService?: (name: string) => void
+}) {
   const [source, setSource] = useState<LogSearchQuery['source']>('app')
   const [range, setRange] = useState('1h')
   const [from, setFrom] = useState('')
@@ -46,7 +53,7 @@ export function LogHistory({ s, tabs }: { s: Service; tabs: ReactNode }) {
     setBusy(true)
     setError('')
     try {
-      const r = await api.searchLogs(project, env, name, query)
+      const r = await find(query)
       if (mine !== latest.current) return
       setResult(older ? { ...r, entries: [...r.entries, ...older.entries] } : r)
       setAsked(query)
@@ -80,7 +87,7 @@ export function LogHistory({ s, tabs }: { s: Service; tabs: ReactNode }) {
     setResult(undefined)
     if (range !== 'custom') search()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [project, env, name, source, range])
+  }, [id, source, range])
 
   const lines = result?.entries ?? []
   const servers = new Set(lines.map((l) => l.server)).size
@@ -89,7 +96,7 @@ export function LogHistory({ s, tabs }: { s: Service; tabs: ReactNode }) {
       <form onSubmit={search} className="flex flex-wrap items-center gap-2" role="search">
         {tabs}
         <select value={source} onChange={(e) => setSource(e.target.value as LogSearchQuery['source'])} aria-label="Which lines" className={select}>
-          <option value="app">Output</option>
+          <option value="app">Program output</option>
           <option value="http">HTTP requests</option>
           <option value="all">Both</option>
         </select>
@@ -102,9 +109,9 @@ export function LogHistory({ s, tabs }: { s: Service; tabs: ReactNode }) {
             <input type="datetime-local" value={to} onChange={(e) => setTo(e.target.value)} aria-label="To" className={input} />
           </>
         )}
-        <input value={text} onChange={(e) => setText(e.target.value)} maxLength={200} placeholder="Text" aria-label="Search text" className={`${input} w-40`} />
+        <input value={text} onChange={(e) => setText(e.target.value)} maxLength={200} placeholder="Contains text" aria-label="Search text" className={`${input} w-40`} />
         <input value={filters} onChange={(e) => setFilters(e.target.value)} aria-label="Field filters" className={`${input} w-56 font-mono`}
-          placeholder={source === 'http' ? 'status>=500 method=POST' : 'level=error user.id=42'} />
+          title="Fields of lines that are JSON. All of them must match." placeholder={source === 'http' ? 'Field: status>=500' : 'JSON field: level=error'} />
         <Button size="sm" variant="accent" type="submit" busy={busy}><Icon name="search" className="size-3.5" /> Search</Button>
       </form>
       {error && <ErrorNote>{error}</ErrorNote>}
@@ -127,7 +134,7 @@ export function LogHistory({ s, tabs }: { s: Service; tabs: ReactNode }) {
             </div>
           ) : (
             <LogFrame stick={stick} label={`Stored logs of ${name}`}>
-              {lines.map((l, i) => <Row key={`${l.time}-${l.workload}-${i}`} line={l} showServer={servers > 1} />)}
+              {lines.map((l, i) => <Row key={`${l.time}-${l.workload}-${i}`} line={l} showServer={servers > 1 && !onService} onService={onService} />)}
             </LogFrame>
           )}
         </>
@@ -139,13 +146,14 @@ export function LogHistory({ s, tabs }: { s: Service; tabs: ReactNode }) {
   )
 }
 
-function Row({ line, showServer }: { line: LogLine; showServer: boolean }) {
+function Row({ line, showServer, onService }: { line: LogLine; showServer: boolean; onService?: (name: string) => void }) {
+  const from = { service: line.service, onService }
   const server = showServer ? line.server : undefined
   if (line.stream === 'http') {
     try {
       const r = JSON.parse(line.line) as { method: string; host: string; path: string; status: number; duration_ms: number; ip: string }
       return (
-        <Line stamp={line.time} server={server} level={r.status >= 500 ? 'error' : r.status >= 400 ? 'warn' : ''}>
+        <Line {...from} stamp={line.time} server={server} level={r.status >= 500 ? 'error' : r.status >= 400 ? 'warn' : ''}>
           {`${r.status} ${r.method} ${r.host}${r.path}  ${r.duration_ms} ms  ${r.ip}`}
         </Line>
       )
@@ -154,5 +162,5 @@ function Row({ line, showServer }: { line: LogLine; showServer: boolean }) {
     }
   }
   const level = levelOf(line.line)
-  return <Line stamp={line.time} server={server} level={level} tone={!level && line.stream === 'stderr' ? 'text-amber-200' : undefined}>{line.line}</Line>
+  return <Line {...from} stamp={line.time} server={server} level={level} tone={!level && line.stream === 'stderr' ? 'text-amber-200' : undefined}>{line.line}</Line>
 }

@@ -105,6 +105,7 @@ export function TimeChart({ title, value, times, step, series, format, minTop = 
     const bands = marks.filter((m) => m.band && m.at <= geo.t1 && (m.until ?? Infinity) >= geo.t0)
     return { lines, bands }
   }, [geo, marks])
+  const names = [...new Set(shown.bands.map((m) => m.label))]
   // What happened in the hovered minute: lines within half a step, and the
   // bands over it.
   const at = (i: number) => {
@@ -231,14 +232,38 @@ export function TimeChart({ title, value, times, step, series, format, minTop = 
       {shown.lines.length + shown.bands.length > 0 && (
         <div className="mt-1 flex items-center gap-3 text-[11px] text-zinc-500">
           {shown.lines.length > 0 && (
-            <span className="flex items-center gap-1.5"><span className="h-3 border-l border-dashed border-zinc-400" />Deploy or change</span>
+            <span className="flex shrink-0 items-center gap-1.5"><span className="h-3 border-l border-dashed border-zinc-400" />Deploy or change</span>
           )}
           {shown.bands.length > 0 && (
-            <span className="flex items-center gap-1.5"><span className="h-2.5 w-2 rounded-sm bg-red-400/30" />Alert firing</span>
+            <span className="flex min-w-0 items-center gap-1.5"><span className="h-2.5 w-2 shrink-0 rounded-sm bg-red-400/60" />
+              <span className="min-w-0 truncate" title={names.join('\n')}>{names.length === 1 ? names[0] : `${names.length} alerts: hover to see them`}</span>
+            </span>
           )}
         </div>
       )}
     </section>
+  )
+}
+
+// Sparkline is a small line without axes, for a row of a table: the number
+// beside it is what it ends at. top is what its full height stands for.
+export function Sparkline({ times, values, step, top, minTop = 0, label }: { times: number[]; values: number[]; step: number; top?: number; minTop?: number; label: string }) {
+  const w = 200
+  const h = 28
+  if (values.length < 2) return <span className="h-7 min-w-16 flex-1 max-sm:hidden" />
+  const t0 = times[0]
+  const span = times[times.length - 1] - t0 || 1
+  const max = Math.max(...values)
+  const full = Math.max(top ?? max * 1.15, max, minTop) || 1
+  let d = ''
+  values.forEach((v, i) => {
+    const gap = i === 0 || times[i] - times[i - 1] > step * 1500
+    d += `${gap ? 'M' : 'L'}${(((times[i] - t0) / span) * w).toFixed(1)},${(h - 1.5 - (v / full) * (h - 3)).toFixed(1)}`
+  })
+  return (
+    <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" role="img" aria-label={label} className="h-7 w-full min-w-16 max-w-72 flex-1 max-sm:mt-1 max-sm:h-5">
+      <path d={d} fill="none" stroke={SERIES[0]} strokeWidth={1.75} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+    </svg>
   )
 }
 

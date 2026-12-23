@@ -1,6 +1,6 @@
 ---
 title: Databases
-description: Run PostgreSQL, MySQL, MariaDB, MongoDB and Redis, connect services to them, open a console, and open a public port.
+description: Run PostgreSQL, MySQL, MariaDB, MongoDB and Redis, connect services to them, browse and change their data, and open a public port.
 sidebar: { order: 10 }
 ---
 
@@ -59,10 +59,21 @@ A copied environment or a preview gets its own, empty database with the same eng
 
 A database's **Database** tab in the Control Center shows:
 
-- its connection reference;
+- the services that use it, and those you can connect;
 - its backup schedule and its backups, with restore and download;
 - when a restore was last verified;
 - the Public access section.
+
+## Look at and change the data
+
+A database's **Data** tab shows what is in it, without a client on your computer.
+
+- **Tables** are listed on the left with their size. Pick one to see its rows, 50 to a page. Click a heading to sort, or filter by a column.
+- **Click a row** to see all of it, change its values or delete it. **Add row** makes a new one. A table needs a primary key for its rows to be changed here.
+- **Write a query** runs SQL and shows up to 500 rows, which you can copy as CSV. It only reads until you tick **Allow changes**: the database itself refuses anything else. Each statement takes effect at once, so there is no undo.
+- **MongoDB** collections and **Redis** keys can be browsed. Filter documents with JSON such as `{"status": "paid"}`, and keys with a pattern such as `user:*`. Change them in the console.
+
+A request may take 15 seconds. Developers and Admins can use the tab. The audit log keeps who looked at which table, the queries, and which row and columns changed, but not the values.
 
 ## Open a console
 

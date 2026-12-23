@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, type Node, type Service } from './api'
 import { diagnose } from './diagnose'
-import { label, navigate, servicePath, useRoute, type PanelTab } from './router'
+import { label, navigate, projectPath, servicePath, useRoute, type PanelTab } from './router'
 import { Button, ErrorNote, StatusDot, type Tone } from './ui'
 import { useCan } from './me'
 
@@ -148,6 +148,9 @@ function serviceItems(s: Service, node: Node | undefined, data: Data): Item[] {
   }
   out.push({ id: `sh:${s.id}`, group: 'Actions', label: `Shell into ${who}`, hint: s.database ? 'or its console' : '',
     keywords: `terminal exec ssh console bash ${who}`, service: s.id, go: () => navigate(tab('shell')) })
+  if (s.database) {
+    out.push({ id: `data:${s.id}`, group: 'Actions', label: `Browse the data of ${who}`, hint: '', keywords: `tables rows sql query ${who}`, service: s.id, go: () => navigate(tab('data')) })
+  }
   if (h.tone === 'bad') {
     action('d', 'Diagnose', 'ai why failing claude', () => {
       if (!data.ai) throw new Error('Diagnosis needs your Anthropic API key. Add it in Settings first.')
@@ -243,6 +246,9 @@ export function Palette({ onSignOut }: { onSignOut: () => void }) {
       { id: 'p:overview', group: 'Go to', label: 'Projects', hint: '', go: () => navigate('/') },
       { id: 'p:servers', group: 'Go to', label: 'Servers', hint: '', go: () => navigate('/servers') },
       { id: 'p:uptime', group: 'Go to', label: 'Uptime', hint: 'checks, status pages', go: () => navigate('/uptime') },
+      ...(route.page === 'project' ? ([['logs', 'Logs', 'output errors'], ['metrics', 'Metrics', 'cpu memory network'], ['activity', 'Activity', 'changes deploys'], ['settings', 'Project settings', '']] as const).map(([id, name, keywords]) => (
+        { id: `pp:${route.project}/${route.env}/${id}`, group: 'Go to', label: name, hint: `all of ${route.project}/${route.env}`, keywords, go: () => navigate(projectPath(route.project, route.env, '/' + id)) }
+      )) : []),
       { id: 'p:alerts', group: 'Go to', label: 'Alerts', hint: '', go: () => navigate('/alerts') },
       { id: 'p:settings', group: 'Go to', label: 'Settings and API tokens', hint: '', go: () => navigate('/settings') },
       { id: 'a:signout', group: 'Go to', label: 'Sign out', hint: '', go: onSignOut },

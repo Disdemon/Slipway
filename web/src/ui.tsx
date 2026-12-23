@@ -1,4 +1,5 @@
-import { Fragment, useEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 
 export type Tone = 'ok' | 'busy' | 'warn' | 'bad' | 'idle'
 
@@ -138,7 +139,8 @@ export function ErrorNote({ children }: { children: ReactNode }) {
 
 // Tabs is a row of tabs underlined like Railway's; value names the open one.
 export function Tabs<T extends string>({ tabs, value, onChange, className = '' }: {
-  tabs: { id: T; label: ReactNode }[]
+  // A hidden tab keeps its place, for one that does not fit.
+  tabs: { id: T; label: ReactNode; hidden?: boolean }[]
   value: T
   onChange: (id: T) => void
   className?: string
@@ -153,7 +155,7 @@ export function Tabs<T extends string>({ tabs, value, onChange, className = '' }
     <div ref={ref} role="tablist" className={`relative flex items-center gap-1 ${className}`}>
       {tabs.map((t) => (
         <button key={t.id} type="button" role="tab" aria-selected={t.id === value} onClick={() => onChange(t.id)}
-          className={`relative h-full px-3 text-sm transition-colors ${t.id === value ? 'text-zinc-100' : 'text-zinc-500 hover:text-zinc-200'}`}>
+          className={`relative h-full px-3 text-sm transition-colors ${t.hidden ? 'invisible' : ''} ${t.id === value ? 'text-zinc-100' : 'text-zinc-500 hover:text-zinc-200'}`}>
           {t.label}
           {t.id === value && <span className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-accent" />}
         </button>
@@ -194,6 +196,53 @@ export function Menu({ button, children, align = 'left', up, className = '' }: {
         </div>
       )}
     </div>
+  )
+}
+
+// ContextMenu is a list at a point of the screen, for a right click. It
+// takes the focus, and gives it back when it closes.
+export function ContextMenu({ at, label, onClose, children }: { at: { x: number; y: number }; label: string; onClose: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [pos, setPos] = useState(at)
+  const close = useRef(onClose)
+  close.current = onClose
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const from = document.activeElement as HTMLElement | null
+    const r = el.getBoundingClientRect()
+    setPos({ x: Math.max(8, Math.min(at.x, window.innerWidth - r.width - 8)), y: Math.max(8, Math.min(at.y, window.innerHeight - r.height - 8)) })
+    el.querySelector<HTMLElement>('[role=menuitem]')?.focus({ preventScroll: true })
+    const out = (e: Event) => !el.contains(e.target as Node) && close.current()
+    document.addEventListener('pointerdown', out, true)
+    document.addEventListener('wheel', out, { capture: true, passive: true })
+    const away = () => close.current()
+    window.addEventListener('blur', away)
+    return () => {
+      document.removeEventListener('pointerdown', out, true)
+      document.removeEventListener('wheel', out, true)
+      window.removeEventListener('blur', away)
+      if (el.contains(document.activeElement) || document.activeElement === document.body) from?.focus({ preventScroll: true })
+    }
+  }, [at.x, at.y])
+  const keys = (e: ReactKeyboardEvent) => {
+    e.stopPropagation()
+    if (e.key === 'Escape' || e.key === 'Tab') {
+      e.preventDefault()
+      onClose()
+    }
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+    e.preventDefault()
+    const items = [...e.currentTarget.querySelectorAll<HTMLElement>('[role=menuitem]')]
+    const i = items.indexOf(document.activeElement as HTMLElement)
+    items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus()
+  }
+  return createPortal(
+    <div ref={ref} role="menu" aria-label={label} onKeyDown={keys} onContextMenu={(e) => e.preventDefault()} style={{ left: pos.x, top: pos.y }}
+      className="pop-in fixed z-50 min-w-52 rounded-xl border border-line-strong bg-panel p-1 shadow-2xl shadow-black/50">
+      {children}
+    </div>,
+    document.body,
   )
 }
 
@@ -374,6 +423,7 @@ export const shortCommit = (c?: string) => (c ? c.slice(0, 7) : '')
 // Icons, drawn on a 24px grid with a 1.75 stroke.
 const paths: Record<string, ReactNode> = {
   box: <><path d="M21 8 12 3 3 8v8l9 5 9-5Z" /><path d="m3 8 9 5 9-5M12 13v8" /></>,
+  table: <><rect x="3.5" y="5" width="17" height="14" rx="1.5" /><path d="M3.5 10h17M9.5 10v9" /></>,
   database: <><ellipse cx="12" cy="5.5" rx="7.5" ry="2.5" /><path d="M4.5 5.5v13c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5v-13M4.5 12c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5" /></>,
   git: <><circle cx="6" cy="6" r="2.2" /><circle cx="6" cy="18" r="2.2" /><circle cx="18" cy="8" r="2.2" /><path d="M6 8.2v7.6M18 10.2c0 4-6 3-11 6" /></>,
   globe: <><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3Z" /></>,
@@ -410,8 +460,11 @@ const paths: Record<string, ReactNode> = {
   sparkle: <><path d="M12 3.5 13.8 9 19.5 10.5 13.8 12 12 17.5 10.2 12 4.5 10.5 10.2 9Z" /><path d="M18.5 15.5 19.2 17.8 21.5 18.5 19.2 19.2 18.5 21.5 17.8 19.2 15.5 18.5 17.8 17.8Z" /></>,
   user: <><circle cx="12" cy="8" r="3.8" /><path d="M4.5 20c.8-3.6 3.8-5.5 7.5-5.5s6.700 1.900 7.500 5.500" /></>,
   bell: <><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15Z" /><path d="M10 20.5a2 2 0 0 0 4 0" /></>,
+  copy: <><rect x="8.5" y="8.5" width="11" height="11" rx="2" /><path d="M15.5 8.5v-2a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2" /></>,
+  list: <path d="M4.5 6.5h15M4.5 12h15M4.5 17.5h9" />,
   chart: <path d="M4 4.5v15h16M7.5 15l3.5-4 3 2.5 5-6.5" />,
   pulse: <path d="M3 12h4l2.5-6 5 12 2.5-6h4" />,
+  keyboard: <><rect x="2.5" y="6" width="19" height="12" rx="2" /><path d="M6.5 10h.01M10.2 10h.01M13.8 10h.01M17.5 10h.01M8 14h8" /></>,
   terminal: <><rect x="3" y="4.5" width="18" height="15" rx="2" /><path d="m7 9.5 3 2.5-3 2.5M12.5 15h4.5" /></>,
 }
 

@@ -21,6 +21,41 @@ func (f *fakeControlPlane) SearchLogs(_ context.Context, project, env, name stri
 	return controlplane.LogSearch{Entries: []controlplane.LogLine{{Time: time.Unix(1, 0).UTC(), Stream: "stdout", Server: "n1", Line: "found"}}}, nil
 }
 
+func (f *fakeControlPlane) SearchEnvironmentLogs(_ context.Context, project, env string, services []string, q controlplane.LogSearchQuery) (controlplane.LogSearch, error) {
+	f.logSearch, f.logServices = q, services
+	return controlplane.LogSearch{Entries: []controlplane.LogLine{{Service: "web", Line: "found"}}}, nil
+}
+
+func (f *fakeControlPlane) EnvironmentLogs(_ context.Context, project, env string, q controlplane.EnvLogQuery) (controlplane.EnvLogs, error) {
+	f.envLogs = q
+	return controlplane.EnvLogs{Lines: []controlplane.EnvLogLine{{Service: "web", Line: "hello"}}}, nil
+}
+
+func (f *fakeControlPlane) EnvironmentMetrics(context.Context, string, string, string) (controlplane.EnvMetrics, error) {
+	return controlplane.EnvMetrics{Range: "1h", Step: 60, Services: []controlplane.ServiceSeries{{Service: "web"}}}, nil
+}
+
+func TestEnvironmentLogs(t *testing.T) {
+	f := &fakeControlPlane{}
+	w := serve(t, f, "GET", "/api/v1/projects/shop/logs?lines=50&q=boom&service=web&service=api&after=web%402026-12-22T10%3A00%3A00.5Z", "")
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"service":"web","line":"hello"`) {
+		t.Fatal(w.Code, w.Body)
+	}
+	if q := f.envLogs; q.Lines != 50 || q.Search != "boom" || !slices.Equal(q.Services, []string{"web", "api"}) || q.After["web"] != "2026-12-22T10:00:00.5Z" {
+		t.Errorf("query = %+v", q)
+	}
+	if w := serve(t, f, "GET", "/api/v1/projects/shop/logs?lines=many", ""); w.Code != http.StatusBadRequest {
+		t.Errorf("bad lines: %d", w.Code)
+	}
+	w = serve(t, f, "GET", "/api/v1/projects/shop/logs/search?source=http&service=web&field=status%3E%3D500", "")
+	if w.Code != http.StatusOK || f.logSearch.Source != "http" || len(f.logSearch.Fields) != 1 || !slices.Equal(f.logServices, []string{"web"}) {
+		t.Errorf("search: %d %+v %v", w.Code, f.logSearch, f.logServices)
+	}
+	if w := serve(t, f, "GET", "/api/v1/projects/shop/metrics?range=1h", ""); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"service":"web"`) {
+		t.Errorf("metrics: %d %s", w.Code, w.Body)
+	}
+}
+
 func (f *fakeControlPlane) LogSettings(context.Context) (controlplane.LogSettingsView, error) {
 	return controlplane.LogSettingsView{LogSettings: state.DefaultLogSettings(), Servers: []controlplane.ServerLogs{}}, nil
 }

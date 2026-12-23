@@ -164,3 +164,86 @@ func TestShell(t *testing.T) {
 		t.Errorf("%d sessions counted after close", cp.shells.open)
 	}
 }
+
+// TestDataOfADatabase reads one as the Data tab does.
+func TestDataOfADatabase(t *testing.T) {
+	now := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
+	cp := newControlPlane(t, func() time.Time { return now })
+	ctx := context.Background()
+	if err := cp.store.AddJoinToken(ctx, state.JoinToken{ID: "tok", SecretHash: jointoken.HashSecret("s"), CreatedAt: now,
+		ExpiresAt: now.Add(time.Hour), UsesLeft: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cp.store.EnrollNode(ctx, "tok", "s", now, state.Node{ID: "n1", EnrolledAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cp.CreateProject(ctx, "shop"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cp.PutService(ctx, "shop", "", workload.Spec{Name: "web", Image: "nginx"}, state.ServiceOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cp.PutService(ctx, "shop", "", workload.Spec{Name: "cache"}, state.ServiceOptions{Database: &state.Database{Engine: state.EngineRedis}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cp.DataTables(ctx, "shop", "", "web"); !errors.Is(err, ErrInvalidArgument) {
+		t.Errorf("an app: %v", err)
+	}
+	if _, err := cp.DataTables(ctx, "shop", "", "cache"); !errors.Is(err, ErrUnavailable) {
+		t.Errorf("offline: %v", err)
+	}
+
+	svc := &agentService{cp: cp}
+	nodeCtx, disconnect := context.WithCancel(context.WithValue(ctx, nodeIDKey{}, "n1"))
+	defer disconnect()
+	requests := &fakeRequestStream{ctx: nodeCtx, sent: make(chan *agentv1.WatchRequestsResponse, 1)}
+	go func() { _ = svc.WatchRequests(&agentv1.WatchRequestsRequest{}, requests) }()
+	for i := 0; ; i++ {
+		cp.requests.mu.Lock()
+		attached := cp.requests.nodes["n1"] != nil
+		cp.requests.mu.Unlock()
+		if attached {
+			break
+		}
+		if i > 1000 {
+			t.Fatal("stream never attached")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	// node answers the next command with reply, in two pieces, once its
+	// input has ended.
+	node := func(reply string) {
+		sh := (<-requests.sent)
+		req := sh.GetShell()
+		if req.GetTty() || req.GetWorkload() != "shop-cache" {
+			t.Errorf("request %v", req)
+		}
+		stream := &fakeShellStream{ctx: nodeCtx, in: make(chan *agentv1.ShellRequest, 4), out: make(chan *agentv1.ShellResponse, 4)}
+		stream.in <- &agentv1.ShellRequest{Session: req.GetSession()}
+		go func() { _ = svc.Shell(stream) }()
+		cp.requests.answer("n1", &agentv1.ReplyRequest{Id: sh.GetId(), Reply: &agentv1.ReplyRequest_Shell{Shell: &agentv1.StartShellReply{}}})
+		if m := <-stream.out; !m.GetCloseInput() {
+			t.Errorf("the command waits for input: %v", m)
+		}
+		// The mark that ends the output is the command's first argument.
+		all := reply + "\n" + req.GetCommand()[4] + " 0\n"
+		stream.in <- &agentv1.ShellRequest{Output: []byte(all[:7])}
+		stream.in <- &agentv1.ShellRequest{Output: []byte(all[7:])}
+		stream.in <- &agentv1.ShellRequest{Exited: true}
+	}
+	go node("# Keyspace\r\ndb0:keys=3,expires=0,avg_ttl=0\r\n")
+	tables, err := cp.DataTables(ctx, "shop", "", "cache")
+	if err != nil || len(tables) != 1 || tables[0].Name != "db0" || *tables[0].Rows != 3 {
+		t.Errorf("tables %+v, %v", tables, err)
+	}
+	// What the database says is the caller's to read, not a fault.
+	go node("NOPERM this user has no permissions")
+	if _, err := cp.DataTables(ctx, "shop", "", "cache"); !errors.Is(err, ErrInvalidArgument) || err.Error() != "NOPERM this user has no permissions" {
+		t.Errorf("refused: %v", err)
+	}
+	cp.shells.mu.Lock()
+	defer cp.shells.mu.Unlock()
+	if cp.shells.open != 0 {
+		t.Errorf("%d sessions still open", cp.shells.open)
+	}
+}

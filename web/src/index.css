@@ -127,6 +127,14 @@ select:not(:disabled) { cursor: pointer; }
 input[type="checkbox"], input[type="radio"] { accent-color: var(--color-accent); }
 
 /* The project canvas: a dot grid that scrolls with its cards. */
+/* What scrolls fades at an edge while there is more beyond it. */
+@property --fade-a { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@supports (animation-timeline: scroll()) {
+  .scroll-fade { mask-image: linear-gradient(to top, transparent, #000 var(--fade-a)); animation: fade-end linear both; animation-timeline: scroll(self y); }
+  .scroll-fade-x { mask-image: linear-gradient(to left, transparent, #000 var(--fade-a)); animation: fade-end linear both; animation-timeline: scroll(self x); }
+  @keyframes fade-end { 0%, 96% { --fade-a: 40px; } 100% { --fade-a: 0px; } }
+}
+
 .dot-grid {
   background-color: var(--color-canvas);
   background-image: radial-gradient(circle, var(--dot) 1px, transparent 1.2px);

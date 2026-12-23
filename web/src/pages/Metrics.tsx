@@ -14,10 +14,10 @@ const RANGES: { id: MetricsRange; label: string }[] = [
   { id: '7d', label: '7 days' },
 ]
 
-const rate = (v: number) => `${bytes(v)}/s`
+export const rate = (v: number) => `${bytes(v)}/s`
 
 // useMetrics fetches a range, and again every minute, when a new point lands.
-function useMetrics(load: (r: MetricsRange) => Promise<Metrics>, key: string) {
+export function useMetrics<T = Metrics>(load: (r: MetricsRange) => Promise<T>, key: string) {
   const [range, setRange] = useState<MetricsRange>('1h')
   const [tick, setTick] = useState(0)
   useEffect(() => {
@@ -47,7 +47,7 @@ export function toMarks(events: TimelineEvent[] | undefined, withService = false
   return out
 }
 
-function RangePicker({ value, onChange }: { value: MetricsRange; onChange: (r: MetricsRange) => void }) {
+export function RangePicker({ value, onChange }: { value: MetricsRange; onChange: (r: MetricsRange) => void }) {
   return (
     <div role="radiogroup" aria-label="Time range" className="flex rounded-lg border border-line bg-canvas p-0.5">
       {RANGES.map((r) => (

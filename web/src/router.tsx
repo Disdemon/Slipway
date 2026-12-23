@@ -5,14 +5,14 @@ import { useEffect, useState, type MouseEvent, type ReactNode } from 'react'
 //   /                                         projects
 //   /projects/<project>[/<environment>]       the environment's canvas
 //   /projects/<project>/<environment>/settings
-//   /projects/<project>/<environment>/activity
+//   /projects/<project>/<environment>/activity, /logs, /metrics
 //   /projects/<project>/<environment>/services/<name>[/<tab>]
 //   /servers, /uptime, /alerts, /approvals, /settings, /settings/audit
 //
 // The older /services/<project>[/<environment>]/<name> paths still work.
 
-export type PanelTab = 'deployments' | 'logs' | 'shell' | 'cron' | 'metrics' | 'diagnosis' | 'variables' | 'domains' | 'database' | 'backups' | 'settings'
-export type ProjectTab = 'canvas' | 'settings' | 'activity'
+export type PanelTab = 'deployments' | 'logs' | 'shell' | 'cron' | 'metrics' | 'diagnosis' | 'variables' | 'domains' | 'data' | 'database' | 'backups' | 'settings'
+export type ProjectTab = 'canvas' | 'logs' | 'metrics' | 'settings' | 'activity'
 
 export type Route =
   | { page: 'projects' }
@@ -26,14 +26,14 @@ export type Route =
   | { page: 'notfound' }
 
 const PRODUCTION = 'production'
-const panelTabs: PanelTab[] = ['deployments', 'logs', 'shell', 'cron', 'metrics', 'diagnosis', 'variables', 'domains', 'database', 'backups', 'settings']
+const panelTabs: PanelTab[] = ['deployments', 'logs', 'shell', 'cron', 'metrics', 'diagnosis', 'variables', 'domains', 'data', 'database', 'backups', 'settings']
 
 export function parse(path: string): Route {
   const parts = path.split('/').filter(Boolean).map(decodeURIComponent)
   const project = (p: string, env = PRODUCTION, rest: string[] = []): Route => {
     if (rest.length === 0) return { page: 'project', project: p, env, tab: 'canvas', panel: 'deployments' }
-    if (rest.length === 1 && (rest[0] === 'settings' || rest[0] === 'activity')) {
-      return { page: 'project', project: p, env, tab: rest[0], panel: 'deployments' }
+    if (rest.length === 1 && ['logs', 'metrics', 'settings', 'activity'].includes(rest[0])) {
+      return { page: 'project', project: p, env, tab: rest[0] as ProjectTab, panel: 'deployments' }
     }
     if (rest[0] === 'services' && (rest.length === 2 || (rest.length === 3 && panelTabs.includes(rest[2] as PanelTab)))) {
       return { page: 'project', project: p, env, tab: 'canvas', service: rest[1], panel: (rest[2] as PanelTab) ?? 'deployments' }

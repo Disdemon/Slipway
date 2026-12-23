@@ -9,6 +9,9 @@ import { Icon } from '../ui'
 // eslint-disable-next-line no-control-regex
 const ansi = /\u001b\[[0-9;?]*[A-Za-z]/g
 
+// cleanLine is a line without colour codes.
+export const cleanLine = (line: string) => line.replace(ansi, '')
+
 export type Level = 'error' | 'warn' | 'debug' | ''
 
 // levelOf guesses a line's level from how loggers write it: level=error,
@@ -49,11 +52,24 @@ export function LineTime({ iso }: { iso: string }) {
 
 // Line is one line of output. A stripe marks errors and warnings, so they
 // are found by scrolling and not by colour alone.
-export const Line = memo(function Line({ stamp, server, tone, level = '', children }: { stamp?: string; server?: string; tone?: string; level?: Level; children: ReactNode }) {
+export const Line = memo(function Line({ stamp, server, service, onService, tone, level = '', children }: {
+  stamp?: string
+  server?: string
+  // service names who printed it, where lines of several are together.
+  service?: string
+  onService?: (name: string) => void
+  tone?: string
+  level?: Level
+  children: ReactNode
+}) {
   const edge = { error: 'border-rose-400 bg-rose-500/10', warn: 'border-amber-400 bg-amber-500/5', debug: 'border-transparent', '': 'border-transparent' }[level]
   return (
     <div className={`flex gap-x-3 border-l-2 px-3 py-px hover:bg-raised/60 max-sm:flex-wrap ${edge}`}>
       {stamp && <LineTime iso={stamp} />}
+      {service && (
+        <button type="button" tabIndex={-1} onClick={() => onService?.(service)} title={`Logs of ${service}`}
+          className="w-28 shrink-0 truncate text-left text-zinc-400 hover:text-accent-strong hover:underline max-sm:w-auto">{service}</button>
+      )}
       {server && <span className="shrink-0 text-zinc-500">{server}</span>}
       <span className={`min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere] max-sm:basis-full ${tone ?? levelTone[level]}`}>{children}</span>
     </div>
@@ -110,6 +126,8 @@ export function LogFrame({ stick, label, children }: { stick: ReturnType<typeof 
     </div>
   )
 }
+
+export const Highlighted = ({ text, q }: { text: string; q: string }) => <>{highlight(text, q)}</>
 
 // highlight marks each match of q in text, ignoring case.
 function highlight(text: string, q: string): ReactNode[] {

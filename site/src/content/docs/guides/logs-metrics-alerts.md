@@ -20,6 +20,12 @@ slip logs --failed web                        # the output of the last failed de
 
 In the dashboard, **Logs → Live** shows the running container and **Logs → History** searches the stored logs.
 
+### All services together
+
+A project's own **Logs** page has the lines of every service in the environment in one list, in order of time, with the service's name on each. Show errors alone, pick some of the services, or search. **History** searches what is stored, for up to 40 services at once. Click a name to open that service's own logs.
+
+A project's **Metrics** page adds up the CPU, memory and network of the environment, and lists what each service uses, the hungriest first.
+
 ## Search stored logs
 
 Each server keeps the output of its services' containers, so it is still there after a deploy replaces them. The output of a pre-deploy command, a cron run or a build is not among it: it is kept with its deploy, run or build. Any of `--since`, `--until`, `--grep`, `--field`, `--http` or `--all` searches it:

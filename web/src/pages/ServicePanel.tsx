@@ -1,9 +1,10 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api, type Build, type BuildScope, type EnvChange, type GitSource, type Node, type ReplicaStatus, type Service } from '../api'
 import { plural, privateHost } from '../cluster'
 import { diagnose, sourceOf } from '../diagnose'
 import { CronTab } from './Cron'
 import { DatabaseTab, VolumeBackupsTab } from './Database'
+import { DataTab } from './Data'
 import { ConnectList, harmless, ValueInput } from './Connect'
 import { buildKey, Deployments, openBuild } from './Deployments'
 import { DiagnosisTab, LogsTab, type DiagnoseStart } from './Diagnosis'
@@ -15,7 +16,7 @@ import { useResource } from '../live'
 import { ServiceTile } from '../logos'
 import { useCan } from '../me'
 import { navigate, projectPath, servicePath, type PanelTab } from '../router'
-import { Button, Code, Confirm, CopyButton, ErrorNote, Host, Icon, Input, Loading, Menu, MenuItem, Pill, Status, Tabs, toast, type Tone } from '../ui'
+import { Button, Code, Confirm, CopyButton, ErrorNote, Host, Icon, Input, Loading, Menu, MenuItem, Pill, Status, Tabs, toast, type IconName, type Tone } from '../ui'
 // The terminal loads only when opened: xterm.js is most of its weight.
 const ShellTab = lazy(() => import('./Shell').then((m) => ({ default: m.ShellTab })))
 
@@ -56,7 +57,7 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
 
   const shell = (children: ReactNode) => (
     <aside aria-label={`Service ${name}`}
-      className="slide-in absolute inset-y-0 right-0 z-20 flex w-full max-w-[820px] flex-col border-l border-line-strong bg-panel shadow-[-24px_0_60px_var(--panel-shadow)]">
+      className={`slide-in absolute inset-y-0 right-0 z-20 flex w-full ${tab === 'data' ? 'max-w-[1280px]' : 'max-w-[820px]'} flex-col border-l border-line-strong bg-panel shadow-[-24px_0_60px_var(--panel-shadow)] transition-[max-width] duration-200`}>
       {children}
     </aside>
   )
@@ -158,6 +159,7 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
         )}
         <PanelTabs tab={tab} onChange={go} tabs={[
           { id: 'deployments', label: 'Deployments' },
+          ...(s.database && deploy ? [{ id: 'data' as const, label: 'Data' }] : []),
           ...(s.database ? [{ id: 'database' as const, label: 'Database' }] : []),
           { id: 'variables', label: <>Variables <span className="ml-1 text-xs text-zinc-500">{Object.keys(variablesOf(s).env).length + variablesOf(s).secrets.length}</span></> },
           { id: 'logs', label: 'Logs' },
@@ -207,7 +209,8 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
         {tab === 'metrics' && <ServiceMetricsTab s={s} />}
         {tab === 'diagnosis' && <DiagnosisTab s={s} start={diagnoseStart} onStarted={() => setDiagnoseStart(null)} />}
         {tab === 'domains' && !s.database && <DomainsTab key={s.id} s={s} canEdit={deploy} onChanged={res.reload} />}
-        {tab === 'database' && s.database && <DatabaseTab s={s} onChanged={res.reload} />}
+        {tab === 'data' && s.database && deploy && <DataTab key={s.id} s={s} />}
+        {tab === 'database' && s.database && <DatabaseTab s={s} siblings={siblings} onChanged={res.reload} />}
         {tab === 'backups' && !s.database && !!s.spec.volumes?.length && <VolumeBackupsTab key={s.id} s={s} onChanged={res.reload} />}
         {tab === 'settings' && <ServiceSettings s={s} nodes={nodes} canScale={deploy} onChanged={res.reload} onScaled={() => { toast('Saved'); res.reload() }} onDelete={!deploy ? undefined : () => setAction({
           title: `Delete ${s.name}?`,
@@ -235,35 +238,60 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
 }
 
 type Tab = { id: PanelTab; label: ReactNode }
+type MoreTab = Tab & { icon: IconName; text: string }
 
 // PanelTabs shows the everyday tabs in a row and the rest behind More, whose
 // label is the open one's name.
+// PanelTabs shows as many tabs as fit, and the rest at the top of More.
 function PanelTabs({ tab, tabs, more, onChange }: {
   tab: PanelTab
   tabs: Tab[]
-  more: (Tab & { icon: Parameters<typeof Icon>[0]['name']; text: string })[]
+  more: MoreTab[]
   onChange: (t: PanelTab) => void
 }) {
-  const other = more.find((m) => m.id === tab)
+  const box = useRef<HTMLDivElement>(null)
+  const [fits, setFits] = useState(tabs.length)
+  const ids = tabs.map((t) => t.id).join()
+  useLayoutEffect(() => {
+    const strip = box.current?.querySelector('[role=tablist]')
+    if (!strip) return
+    // Tabs without room wrap onto a second row, which is not seen.
+    const measure = () => {
+      const top = (strip.children[0] as HTMLElement).offsetTop
+      setFits([...strip.children].filter((c) => (c as HTMLElement).offsetTop === top).length)
+    }
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(strip)
+    return () => ro.disconnect()
+  }, [ids])
+  const rest = [...tabs.slice(fits).map((t) => ({ ...t, icon: tabIcons[t.id] ?? 'list', text: '' })), ...more]
+  const other = rest.find((m) => m.id === tab)
   return (
-    <div className="-mx-4 flex h-[41px] items-stretch sm:-mx-6 [&>div:last-child]:shrink-0">
-      <Tabs className="min-w-0 overflow-x-auto overflow-y-hidden pl-1 max-sm:pr-5 [scrollbar-width:none] max-sm:[mask-image:linear-gradient(to_right,black_calc(100%-1.5rem),transparent)] sm:pl-3 [&>button]:shrink-0 [&>button]:whitespace-nowrap"
-        value={tab} onChange={onChange} tabs={tabs} />
-      <Menu align="right" className="w-64" button={(open) => (
-        <button type="button" aria-expanded={open} className={`relative flex h-full items-center gap-1 pl-3 pr-4 text-sm transition-colors ${other ? 'text-zinc-100' : 'text-zinc-500 hover:text-zinc-200'}`}>
-          {other?.label ?? 'More'}<Icon name="chevron" className="size-3.5" />
-          {other && <span className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-accent" />}
-        </button>
-      )}>
-        {(close) => more.map((m) => (
-          <MenuItem key={m.id} active={m.id === tab} onClick={() => { close(); onChange(m.id) }}>
-            <Icon name={m.icon} className="text-zinc-500" />
-            <span><span className="block">{m.label}</span><span className="block text-xs text-zinc-500">{m.text}</span></span>
-          </MenuItem>
-        ))}
-      </Menu>
+    <div ref={box} className="-mx-4 flex h-[41px] items-stretch sm:-mx-6">
+      <Tabs className="h-[41px] min-w-0 flex-wrap content-start overflow-hidden pl-1 sm:pl-3 [&>button]:shrink-0 [&>button]:whitespace-nowrap"
+        value={tab} onChange={onChange} tabs={tabs.map((t, i) => ({ ...t, hidden: i >= fits }))} />
+      <div className="flex shrink-0">
+        <Menu align="right" className="w-64" button={(open) => (
+          <button type="button" aria-expanded={open} className={`relative flex h-full items-center gap-1 pl-3 pr-4 text-sm transition-colors ${other ? 'text-zinc-100' : 'text-zinc-500 hover:text-zinc-200'}`}>
+            {other?.label ?? 'More'}<Icon name="chevron" className="size-3.5" />
+            {other && <span className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-accent" />}
+          </button>
+        )}>
+          {(close) => rest.map((m) => (
+            <MenuItem key={m.id} active={m.id === tab} onClick={() => { close(); onChange(m.id) }}>
+              <Icon name={m.icon} className="text-zinc-500" />
+              <span><span className="block">{m.label}</span>{m.text && <span className="block text-xs text-zinc-500">{m.text}</span>}</span>
+            </MenuItem>
+          ))}
+        </Menu>
+      </div>
     </div>
   )
+}
+
+const tabIcons: Partial<Record<PanelTab, IconName>> = {
+  deployments: 'rocket', data: 'table', database: 'database', variables: 'key', logs: 'list', metrics: 'chart', domains: 'globe', settings: 'settings',
 }
 
 function CloseButton({ onClose }: { onClose: () => void }) {
