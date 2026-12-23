@@ -43,7 +43,7 @@ start, above all when a server just failed. A running service is never moved
 for it.
 
 **A server that reserves more than it has gets a warning** on the Servers page
-and in `slip nodes list`. Limits that add up to more than there is only get a
+and in `slip nodes`. Limits that add up to more than there is only get a
 note. That is common, and fine while they are not all reached at once.
 
 **Older agents** would run the container without what is reserved, under a

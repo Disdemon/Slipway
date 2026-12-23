@@ -98,7 +98,7 @@ slip run --name app --image you/app:2 --memory 512m --cpus 1 --reserve-memory 25
 
 **Memory and CPU** in the service's **Settings** shows what it uses now, and the most in the last 7 days. After about a day of measurements it also suggests a memory limit: one and a half times that most. `slip metrics` says the same.
 
-A server that has been asked to reserve more than it has says so on the **Servers** page and in `slip nodes list`. The apps still run, but it cannot keep what it promised to all of them.
+A server that has been asked to reserve more than it has says so on the **Servers** page and in `slip nodes`. The apps still run, but it cannot keep what it promised to all of them.
 
 Reservations need the current agent. An older one refuses to deploy a service that has some, and says so.
 
