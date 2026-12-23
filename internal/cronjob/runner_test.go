@@ -117,16 +117,20 @@ func (d *fakeDocker) Logs(context.Context, string, docker.LogOptions) (string, e
 	return "2026-12-12T10:00:00.123456789Z hello\n2026-12-12T10:00:01.5Z world\n", nil
 }
 
-// exit makes the container named name exit with code.
+// exit makes the container named name exit with code. A run says that it runs
+// just before its container is made, so it waits for that.
 func (d *fakeDocker) exit(t *testing.T, name string, code int) {
 	t.Helper()
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	for _, c := range d.byID {
-		if slices.Contains(c.Names, "/"+name) {
-			c.exit <- code
-			return
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+		d.mu.Lock()
+		for _, c := range d.byID {
+			if slices.Contains(c.Names, "/"+name) {
+				d.mu.Unlock()
+				c.exit <- code
+				return
+			}
 		}
+		d.mu.Unlock()
 	}
 	t.Fatalf("no container %s", name)
 }

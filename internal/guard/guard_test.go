@@ -20,6 +20,14 @@ func TestReserve(t *testing.T) {
 	}
 }
 
+func TestCeiling(t *testing.T) {
+	for _, c := range []struct{ usable, want int64 }{{0, 0}, {768, 720}, {3200, 3000}, {63488, 62464}} {
+		if got := Ceiling(c.usable*mib) / mib; got != c.want {
+			t.Errorf("of %d MiB: %d for one app, want %d", c.usable, got, c.want)
+		}
+	}
+}
+
 type fakeInfo struct {
 	info docker.Info
 	err  error
@@ -51,9 +59,12 @@ func TestApps(t *testing.T) {
 	if len(ran) != 1 || ran[0] != "systemctl set-property --runtime slipway.slice MemoryMax=3865470567" {
 		t.Errorf("ran %q", ran)
 	}
+	if c := apps().Ceiling(t.Context()); c != 3623878657 {
+		t.Errorf("ceiling %d", c)
+	}
 	fail = errors.New("no systemd")
-	if p := apps().Parent(t.Context()); p != "" {
-		t.Errorf("a slice that was not made is used: %q", p)
+	if a := apps(); a.Parent(t.Context()) != "" || a.Ceiling(t.Context()) != 0 {
+		t.Errorf("a slice that was not made is used: %q, ceiling %d", a.Parent(t.Context()), a.Ceiling(t.Context()))
 	}
 	ran = nil
 	for _, info := range []docker.Info{{MemTotal: 1, CgroupDriver: "cgroupfs", CgroupVersion: "2"}, {MemTotal: 1, CgroupDriver: "systemd", CgroupVersion: "1"}} {

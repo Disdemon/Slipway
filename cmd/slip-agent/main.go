@@ -223,18 +223,19 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 	pauses := &reconcile.Pauses{}
 	protect := &guard.Apps{Docker: dockerClient, Log: logger}
 	workloads := &reconcile.Workloads{
-		Pauses:       pauses,
-		Runtime:      dockerClient,
-		NodeID:       a.NodeID(),
-		Desired:      desired,
-		Network:      reconcile.DefaultProxyNetwork,
-		Unprotected:  engine.Major >= 28,
-		OnStatus:     status.setWorkloads,
-		CgroupParent: protect.Parent,
-		MemTotal:     protect.MemTotal,
-		Log:          logger,
-		StopTimeout:  10 * time.Second,
-		PullTimeout:  15 * time.Minute,
+		Pauses:        pauses,
+		Runtime:       dockerClient,
+		NodeID:        a.NodeID(),
+		Desired:       desired,
+		Network:       reconcile.DefaultProxyNetwork,
+		Unprotected:   engine.Major >= 28,
+		OnStatus:      status.setWorkloads,
+		CgroupParent:  protect.Parent,
+		MemTotal:      protect.MemTotal,
+		MemoryCeiling: protect.Ceiling,
+		Log:           logger,
+		StopTimeout:   10 * time.Second,
+		PullTimeout:   15 * time.Minute,
 	}
 	// Apps that may sleep, whose visitors reach them through the agent. If its
 	// socket does not open, none sleeps.

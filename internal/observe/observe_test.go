@@ -11,6 +11,7 @@ import (
 
 	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
 	"github.com/Disdemon/Slipway/internal/docker"
+	"github.com/Disdemon/Slipway/internal/guard"
 )
 
 func TestHostRead(t *testing.T) {
@@ -59,6 +60,7 @@ func (h *fakeHost) Read() (HostCounters, error) { return h.c, nil }
 type fakeDocker struct {
 	stats    map[string]docker.Stats
 	restarts map[string]int
+	labels   map[string]map[string]string
 }
 
 func (d *fakeDocker) Stats(_ context.Context, id string) (docker.Stats, error) {
@@ -70,7 +72,9 @@ func (d *fakeDocker) Stats(_ context.Context, id string) (docker.Stats, error) {
 }
 
 func (d *fakeDocker) InspectContainer(_ context.Context, id string) (docker.ContainerDetails, error) {
-	return docker.ContainerDetails{ID: id, RestartCount: d.restarts[id]}, nil
+	out := docker.ContainerDetails{ID: id, RestartCount: d.restarts[id]}
+	out.Config.Labels = d.labels[id]
+	return out, nil
 }
 
 func TestSampler(t *testing.T) {
@@ -156,5 +160,15 @@ func TestSampler(t *testing.T) {
 	w = last[len(last)-1].GetWorkloads()[0]
 	if w.GetRestarts() != 3 || w.GetMemoryLimit() != 512<<20 {
 		t.Fatalf("after the deploy = %v", w)
+	}
+
+	// The ceiling every app has is not a limit someone set.
+	dk.labels = map[string]map[string]string{"c2": {guard.LabelCeiling: "true"}}
+	for range 12 {
+		tick()
+	}
+	last = sent[len(sent)-1].GetSamples()
+	if w = last[len(last)-1].GetWorkloads()[0]; w.GetMemoryLimit() != 0 {
+		t.Fatalf("the ceiling is reported as a limit: %v", w)
 	}
 }
