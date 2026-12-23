@@ -1,0 +1,15 @@
+# Fava: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.fava]
+    image = "yegle/fava:v1.30"
+    domains = ["{{domain}}:5000"]
+    volumes = ["fava-data:/bean"]
+    wait_for = ["fava-init"]
+    [services.fava.env]
+      BEANCOUNT_FILE = "/bean/main.beancount"
+  [services.fava-init]
+    image = "busybox:1.37"
+    command = ["sh", "-c", "if [ ! -f /bean/main.beancount ]; then\n  printf '%s\\n' 'option \"title\" \"My Ledger\"' 'option \"operating_currency\" \"USD\"' '2024-01-01 open Assets:Cash USD' '2024-01-01 open Equity:Opening-Balances USD' '2024-01-01 open Expenses:Food USD' '2024-01-02 * \"Opening balance\"' '  Assets:Cash  1000.00 USD' '  Equity:Opening-Balances' '2024-01-03 * \"Groceries\"' '  Expenses:Food  25.50 USD' '  Assets:Cash' > /bean/main.beancount\nfi\n"]
+    volumes = ["fava-data:/bean"]
+    run_once = true

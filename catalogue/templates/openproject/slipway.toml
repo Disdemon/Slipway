@@ -98,6 +98,9 @@
     image = "openproject/openproject:17-slim"
     command = ["./docker/prod/seeder"]
     volumes = ["openproject-opdata:/var/openproject/assets"]
+    run_once = true
+    run_once_retries = 3
+    wait_for = ["openproject-cache", "openproject-db"]
     [services.openproject-seeder.env]
       DATABASE_URL = "postgres://openproject:${{openproject-db.POSTGRES_PASSWORD}}@${{openproject-db.SLIPWAY_PRIVATE_HOST}}:5432/openproject?pool=20&encoding=unicode&reconnect=true"
       IMAP_ALLOW_OVERRIDE = "type,project,priority,status,responsible,assigned_to,estimated_hours,remaining_hours"

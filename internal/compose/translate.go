@@ -56,6 +56,9 @@ type Plan struct {
 	// SleepAfter, if set, is after how many minutes without a visitor the
 	// service sleeps, 0 for never; nil keeps what it has.
 	SleepAfter *int
+	// KeepRunning is set by a file that says the service does not run once;
+	// one that says nothing of it keeps what the service has.
+	KeepRunning bool
 }
 
 // Translate turns a Compose file's services into Slipway services, with a
@@ -76,6 +79,10 @@ func Translate(f *File, src Source) ([]Plan, []string) {
 			warn(s.Name, "left out: it has profiles (%s), so Compose does not start it by default", strings.Join(s.Profiles, ", "))
 			continue
 		}
+		if s.Off {
+			warn(s.Name, "left out: the file gives it 0 replicas")
+			continue
+		}
 		if !state.ValidServiceName(name) {
 			warn(s.Name, "left out: Slipway service names are lowercase letters, digits and dashes, at most 32 characters")
 			continue
@@ -89,6 +96,10 @@ func Translate(f *File, src Source) ([]Plan, []string) {
 		p := Plan{Name: name, From: s.Name, Spec: workload.Spec{Name: name, Command: s.Command,
 			Entrypoint: s.Entrypoint, User: s.User, MemoryBytes: s.MemoryBytes, CPUMillis: s.CPUMillis,
 			MemoryReserved: s.MemoryReserved, CPUReserved: s.CPUReserved}}
+		runsOnce(f, s, &p.Spec)
+		if r := s.Restart; p.Spec.Once == nil && (r == "no" || r == "false" || strings.HasPrefix(r, "on-failure")) {
+			warn(s.Name, "restart: %s: Slipway starts a service that stops again. If it is meant to do its work and stop, turn on Run once in its settings", r)
+		}
 
 		env := map[string]string{}
 		for _, ef := range s.EnvFiles {
@@ -112,6 +123,10 @@ func Translate(f *File, src Source) ([]Plan, []string) {
 				Protocol: port.Protocol, HostIP: port.HostIP})
 		}
 		p.Domains = domainsOf(s, func(format string, args ...any) { warn(s.Name, format, args...) })
+		if p.Spec.Once != nil && len(p.Spec.Ports)+len(p.Domains) > 0 {
+			warn(s.Name, "its ports and domains were left out: it runs once and stops before anyone can use them")
+			p.Spec.Ports, p.Domains = nil, nil
+		}
 
 		switch {
 		case s.Build != nil && src.Repository == "":
@@ -199,6 +214,7 @@ func Translate(f *File, src Source) ([]Plan, []string) {
 			}
 		}
 		switch {
+		case p.Spec.Once != nil:
 		case s.Replicas > 1 && len(p.Spec.Volumes) > 0:
 			warn(s.Name, "runs one replica, not %d: replicas cannot share its volumes", s.Replicas)
 		case s.Replicas > 0:
@@ -207,6 +223,34 @@ func Translate(f *File, src Source) ([]Plan, []string) {
 		plans = append(plans, p)
 	}
 	return plans, warnings
+}
+
+// runsOnce gives a service what its restart policy and its depends_on mean:
+// one that others wait for to complete runs once per deploy, as does one that
+// is not to be restarted and that nobody can open or needs. It waits for all it
+// depends on, as it is not started again until they are there. Any other
+// waits for what it says must be healthy or complete first, and finds
+// the rest when it answers.
+func runsOnce(f *File, s Service, spec *workload.Spec) {
+	needed, completes := false, false
+	for _, o := range f.Services {
+		for _, d := range o.DependsOn {
+			needed = needed || d.Service == s.Name
+			completes = completes || d.Service == s.Name && d.Condition == Completed
+		}
+	}
+	stops := !needed && (s.Restart == "no" || s.Restart == "false") && len(s.Ports) == 0 && len(domainsOf(s, func(string, ...any) {})) == 0
+	if s.RunOnce || stops || completes {
+		spec.Once = &workload.Once{Retries: min(s.Retries, workload.MaxOnceRetries)}
+	}
+	for _, d := range s.DependsOn {
+		there := slices.ContainsFunc(f.Services, func(o Service) bool { return o.Name == d.Service && len(o.Profiles) == 0 && !o.Off })
+		if there && (spec.Once != nil || d.Condition == Completed || d.Condition == Healthy) {
+			spec.WaitFor = append(spec.WaitFor, ServiceName(d.Service))
+		}
+	}
+	slices.Sort(spec.WaitFor)
+	spec.WaitFor = slices.Compact(spec.WaitFor)
 }
 
 var nameCharRe = regexp.MustCompile(`[^a-z0-9-]+`)

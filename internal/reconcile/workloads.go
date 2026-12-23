@@ -27,6 +27,9 @@ const (
 	LabelNode     = "slipway.node"
 	LabelWorkload = "slipway.workload"
 	LabelSpecHash = "slipway.spec-hash"
+	// LabelDeploy is the deploy a container of a workload that runs once is
+	// the run of. See docs/adr/0078-services-that-run-once.md.
+	LabelDeploy = "slipway.deploy"
 	// LabelDiscard marks a volume that is removed once no desired workload
 	// uses it, such as a preview environment's. See
 	// docs/adr/0009-preview-environments.md.
@@ -110,6 +113,11 @@ type Desired struct {
 	// PreDeployStep says what the node does about the pre-deploy command of
 	// each workload's deploy, by workload name; absent means nothing.
 	PreDeployStep map[string]agentv1.PreDeployStep
+	// Waiting says, by workload, what its deploy waits for before anything
+	// new of it starts.
+	Waiting map[string]string
+	// OnceDone names the workloads that run once whose deploy has ended.
+	OnceDone map[string]bool
 	// Sleep is how long each workload that may sleep is idle before it does.
 	Sleep map[string]time.Duration
 	// HTTPLogs has the edge proxy record the requests to services' domains.
@@ -286,6 +294,18 @@ func DesiredFrom(ds *agentv1.DesiredState) Desired {
 				d.PreDeployStep = map[string]agentv1.PreDeployStep{}
 			}
 			d.PreDeployStep[w.GetName()] = w.GetPreDeployStep()
+		}
+		if w.GetWaiting() != "" {
+			if d.Waiting == nil {
+				d.Waiting = map[string]string{}
+			}
+			d.Waiting[w.GetName()] = w.GetWaiting()
+		}
+		if w.GetOnceDone() {
+			if d.OnceDone == nil {
+				d.OnceDone = map[string]bool{}
+			}
+			d.OnceDone[w.GetName()] = true
 		}
 	}
 	return d
@@ -502,9 +522,12 @@ func (w *Workloads) Reconcile(ctx context.Context) error {
 			st, err = &agentv1.WorkloadStatus{Name: spec.Name, SpecHash: spec.Hash()}, nerr
 		} else {
 			st, err = w.reconcileOne(ctx, spec, rolloutTurn{deploy: desired.Deploys[spec.Name], hold: desired.Hold[spec.Name],
-				step: desired.PreDeployStep[spec.Name], runs: runs[spec.Name], sleep: desired.Sleep[spec.Name]}, routes[spec.Name], byWorkload[spec.Name])
+				step: desired.PreDeployStep[spec.Name], runs: runs[spec.Name], sleep: desired.Sleep[spec.Name],
+				waiting: desired.Waiting[spec.Name], done: desired.OnceDone[spec.Name]}, routes[spec.Name], byWorkload[spec.Name])
 		}
-		st.Trouble = w.Watch.report(st.GetContainerId())
+		if spec.Once == nil { // that it exits is no trouble
+			st.Trouble = w.Watch.report(st.GetContainerId())
+		}
 		st.Sleep = w.Sleep.status(spec.Name)
 		st.Address = w.address(ctx, spec.Name, desired.Names[spec.Name].Network)
 		if err != nil {
@@ -586,6 +609,10 @@ type rolloutTurn struct {
 	runs []docker.Container
 	// sleep is how long it is idle before it sleeps; 0 for never.
 	sleep time.Duration
+	// waiting says what the deploy waits for, if anything.
+	waiting string
+	// done says the deploy of a workload that runs once has ended.
+	done bool
 }
 
 func (w *Workloads) reconcileOne(ctx context.Context, spec workload.Spec, turn rolloutTurn, r route, existing []docker.Container) (*agentv1.WorkloadStatus, error) {
@@ -595,6 +622,10 @@ func (w *Workloads) reconcileOne(ctx context.Context, spec workload.Spec, turn r
 	if err := spec.Validate(); err != nil {
 		st.SpecHash = hash
 		return st, fmt.Errorf("invalid spec, leaving containers as they are: %w", err)
+	}
+
+	if spec.Once != nil {
+		return w.reconcileOnce(ctx, spec, turn, existing)
 	}
 
 	// Off the mesh, containers made for it stay: they still serve, and the
@@ -633,10 +664,13 @@ func (w *Workloads) reconcileOne(ctx context.Context, spec workload.Spec, turn r
 
 	// A deploy's pre-deploy command comes first: until it has succeeded,
 	// nothing new rolls out, and what runs goes on serving.
-	if turn.step == agentv1.PreDeployStep_PRE_DEPLOY_STEP_RUN && spec.PreDeploy != nil {
+	if turn.step == agentv1.PreDeployStep_PRE_DEPLOY_STEP_RUN && spec.PreDeploy != nil && turn.waiting == "" {
 		st.PreDeploy = w.preDeploy(ctx, spec, deploy, turn.runs)
 	}
 	blocked, failed := holdForPreDeploy(turn.step, st.PreDeploy, turn.runs)
+	if turn.waiting != "" {
+		blocked, failed = turn.waiting, false
+	}
 	if blocked != "" && len(current) == 0 {
 		w.Watch.unserve(spec.Name)
 		previous := w.describeOld(st, old)

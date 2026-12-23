@@ -6,6 +6,7 @@
     domains = ["{{domain}}"]
     volumes = ["snipe-it-storage:/var/lib/snipeit"]
     secrets = ["REALBASE64_32_APPKEY"]
+    wait_for = ["snipe-it-mariadb"]
     [services.snipe-it.env]
       APP_DEBUG = "false"
       APP_ENV = "production"

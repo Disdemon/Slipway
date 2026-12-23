@@ -40,6 +40,24 @@ export function diagnose(s: Service, node?: Node, deploys?: Deploy[], builds?: B
     return { tone: 'idle', label: 'No image yet', detail: 'Build it to deploy it.' }
   }
   const d = s.deploy
+  const once = s.spec.once
+  if (d.status === 'pending' && s.waits?.length) {
+    const failed = s.waits.filter((w) => w.state === 'failed')
+    const names = (failed.length ? failed : s.waits).map((w) => w.service)
+    const old = !once && s.status?.state === 'running'
+    return {
+      tone: failed.length ? 'warn' : 'busy',
+      label: `${old ? 'Running, new version waiting' : 'Waiting'} for ${listed(names)}`,
+      short: `${old ? 'Running, waiting' : 'Waiting'} for ${listed(names)}`,
+      detail: `${old ? 'The version before it still runs. ' : ''}${failed.length
+        ? `${listed(names)} failed. Put that right and deploy ${names.length === 1 ? 'it' : 'them'} again: deploy #${d.number} of this app then starts by itself.`
+        : `Deploy #${d.number} starts by itself once ${names.length === 1 ? 'that is' : 'they are'} ready.`}`,
+    }
+  }
+  if (once) {
+    if (d.status === 'pending') return { tone: 'busy', label: 'Doing its work', detail: `Deploy #${d.number} is finished when it stops by itself.` }
+    if (d.status === 'failed') return { tone: 'bad', label: 'Did not finish', detail: `${d.message ? `${capital(d.message)}. ` : ''}Look in its logs for the cause, put it right, then press Run again.` }
+  }
   if (d.status === 'pending') {
     return {
       tone: 'busy',
@@ -53,6 +71,11 @@ export function diagnose(s: Service, node?: Node, deploys?: Deploy[], builds?: B
       label: `Deploy #${d.number} failed`,
       detail: `${d.message || 'It did not pass its health check.'} There was no earlier deploy that succeeded to roll back to.`,
     }
+  }
+  if (once) {
+    if (building) return { tone: 'busy', label: `Finished, building #${b.number}`, short: `Building #${b.number}` }
+    if (b.status === 'failed') return { tone: 'warn', label: `Finished; build #${b.number} failed`, detail: b.message || lastLines(builds, b.number) }
+    return { tone: 'ok', label: 'Finished' }
   }
   const st = s.status
   if (!st) return { tone: 'busy', label: 'Starting', detail: `Waiting for ${s.node_id} to report it.` }
@@ -95,6 +118,9 @@ export function minutesText(n: number): string {
   const [v, unit] = n % 1440 === 0 ? [n / 1440, 'day'] : n % 60 === 0 ? [n / 60, 'hour'] : [n, 'minute']
   return `${v} ${unit}${v === 1 ? '' : 's'}`
 }
+
+// listed joins names as a sentence does.
+export const listed = (names: string[]) => (names.length < 2 ? names.join() : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`)
 
 const capital = (t: string) => t[0].toUpperCase() + t.slice(1)
 

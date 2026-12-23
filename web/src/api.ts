@@ -68,7 +68,7 @@ export type Passkey = { id: string; name: string; created_at: string; last_used_
 // SVG of its otpauth:// link.
 export type TOTPSetup = { secret: string; uri: string; qr: string }
 
-export type SettingsChange = { command?: string; entrypoint?: string; user?: string } & Partial<Pick<Spec, 'health' | 'memory_bytes' | 'cpu_millis' | 'memory_reserved_bytes' | 'cpu_reserved_millis' | 'volumes' | 'ports'>>
+export type SettingsChange = { command?: string; entrypoint?: string; user?: string; keep_running?: boolean } & Partial<Pick<Spec, 'once' | 'wait_for' | 'health' | 'memory_bytes' | 'cpu_millis' | 'memory_reserved_bytes' | 'cpu_reserved_millis' | 'volumes' | 'ports'>>
 export type FreeDomain = { host: string; server?: string; address?: string; message?: string }
 // A one-time token for a new server, and the command that uses it.
 export type JoinToken = { token: string; expires_at: string; uses: number; join_command: string; install_command: string }
@@ -110,10 +110,16 @@ export type Spec = {
   health?: { path?: string; port?: number; timeout_seconds?: number; no_restart?: boolean }
   // pre_deploy runs once per deploy before the new version gets traffic.
   pre_deploy?: PreDeploy
+  // once has it run once per deploy and stop. wait_for names the services
+  // whose latest deploys must end well before a new version starts (ADR-078).
+  once?: Once
+  wait_for?: string[]
   // files are written into the container; variable names what holds the
   // content, a variable or a secret.
   files?: { path: string; variable: string }[]
 }
+
+export type Once = { retries?: number; timeout_seconds?: number }
 
 export type PreDeploy = { command: string; timeout_seconds?: number }
 
@@ -196,6 +202,8 @@ export type Service = {
   sleep_after_minutes?: number
   cannot_sleep?: string
   deploy: DeploySummary
+  // waits are the services the pending deploy still waits for.
+  waits?: { service: string; state: 'deploying' | 'building' | 'failed' | 'new' }[]
   git?: GitSource
   git_token_set?: boolean
   // preview is true for a service of a pull request's preview.

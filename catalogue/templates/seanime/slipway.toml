@@ -1,0 +1,16 @@
+# Seanime: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.seanime]
+    image = "umagistr/seanime:v3.6.1-rootless"
+    domains = ["{{domain}}:43211"]
+    volumes = ["seanime-config:/home/seanime/.config/Seanime", "seanime-anime:/anime", "seanime-downloads:/downloads"]
+    wait_for = ["seanime-init"]
+    [services.seanime.env]
+      SEANIME_SERVER_HOST = "0.0.0.0"
+  [services.seanime-init]
+    image = "busybox:1.37.0"
+    command = ["sh", "-c", "chown -R 1000:1000 /mnt/config && find /mnt/config -type d -exec chmod 755 {} + && find /mnt/config -type f -exec chmod 644 {} +"]
+    user = "0:0"
+    volumes = ["seanime-config:/mnt/config", "seanime-anime:/mnt/anime", "seanime-downloads:/mnt/downloads"]
+    run_once = true

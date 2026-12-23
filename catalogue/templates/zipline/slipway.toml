@@ -6,6 +6,7 @@
     domains = ["{{domain}}:3000"]
     volumes = ["zipline-uploads:/zipline/uploads", "zipline-public:/zipline/public"]
     secrets = ["CORE_SECRET"]
+    wait_for = ["zipline-postgres"]
     [services.zipline.env]
       CORE_LOGGER = "true"
       CORE_RETURN_HTTPS = "false"

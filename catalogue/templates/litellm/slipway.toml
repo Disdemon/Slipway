@@ -5,6 +5,7 @@
     image = "ghcr.io/berriai/litellm:main-latest@sha256:abf2a5f7d023696afeeafd623d9524225f65deb977b531da9304cd130e6958be"
     domains = ["{{domain}}:4000"]
     secrets = ["LITELLM_MASTER_KEY", "UI_PASSWORD"]
+    wait_for = ["litellm-db"]
     [services.litellm.env]
       ANTHROPIC_API_KEY = ""
       AZURE_API_BASE = ""

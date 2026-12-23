@@ -62,7 +62,26 @@ type Service struct {
 	Profiles []string
 	// Unsupported are the keys Slipway leaves out, with why.
 	Unsupported []string
+	// DependsOn are the services this one needs, and Retries is how many
+	// times one that fails is started again: 0 without a restart policy.
+	DependsOn []Dependency
+	Retries   int
+	// Restart is its restart policy, as written.
+	Restart string
+	// Off is a service the file gives no replicas.
+	Off bool
+	// RunOnce is x-slipway-run-once: it does its work and stops.
+	RunOnce bool
 }
+
+// Dependency is a service another needs, and what must be true of it first.
+type Dependency struct{ Service, Condition string }
+
+// Conditions of a dependency that Slipway waits for.
+const (
+	Healthy   = "service_healthy"
+	Completed = "service_completed_successfully"
+)
 
 // Build is how a service's image is built.
 type Build struct {
@@ -238,11 +257,12 @@ func loadService(name string, n *yaml.Node) (Service, error) {
 		case "profiles":
 			s.Profiles = stringList(v)
 		case "restart":
-			if r := v.Value; r == "no" || strings.HasPrefix(r, "on-failure") {
-				unsupported("restart: "+r, "is not supported: Slipway always restarts a service that stops")
-			}
+			r, times, _ := strings.Cut(v.Value, ":")
+			s.restartPolicy(v.Value, r, times)
+		case "x-slipway-run-once":
+			s.RunOnce = v.Value == "true"
 		case "depends_on":
-			loadDependsOn(v, unsupported)
+			s.DependsOn = loadDependsOn(v)
 		case "healthcheck":
 			if !healthDisabled(v) {
 				unsupported("healthcheck", "is not supported: Slipway checks that the service's port answers instead")
@@ -296,6 +316,18 @@ func loadBuild(n *yaml.Node, unsupported func(key, why string)) (*Build, error) 
 	return b, nil
 }
 
+// restartPolicy keeps a restart policy, and how often it has a service that
+// failed start again: 3 times when the file does not say.
+func (s *Service) restartPolicy(written, policy, times string) {
+	s.Restart, s.Retries = written, 0
+	if policy == "on-failure" {
+		s.Retries = 3
+		if n, err := strconv.Atoi(times); err == nil && n > 0 {
+			s.Retries = n
+		}
+	}
+}
+
 func loadDeploy(n *yaml.Node, s *Service, unsupported func(key, why string)) error {
 	for k, v := range pairs(n) {
 		switch k {
@@ -333,14 +365,36 @@ func loadDeploy(n *yaml.Node, s *Service, unsupported func(key, why string)) err
 			}
 			switch {
 			case n == 0:
-				unsupported("deploy.replicas", "of 0 is not supported: a service runs at least one replica")
+				s.Off = true
 			case n > 20:
 				unsupported("deploy.replicas", "is more than 20: it runs 20")
 				s.Replicas = 20
 			default:
 				s.Replicas = n
 			}
+		case "mode":
+			if v.Value != "replicated" {
+				unsupported("deploy.mode", "is not supported")
+			}
 		case "restart_policy":
+			if s.Restart != "" {
+				break // the service's own wins
+			}
+			policy, times := "", ""
+			for k, v := range pairs(v) {
+				switch k {
+				case "condition":
+					policy = v.Value
+				case "max_attempts":
+					times = v.Value
+				}
+			}
+			if policy == "none" {
+				policy = "no"
+			}
+			if policy == "no" || policy == "on-failure" {
+				s.restartPolicy(policy, policy, times)
+			}
 			// Slipway restarts services itself.
 		default:
 			unsupported("deploy."+k, "is not supported")
@@ -349,18 +403,25 @@ func loadDeploy(n *yaml.Node, s *Service, unsupported func(key, why string)) err
 	return nil
 }
 
-func loadDependsOn(n *yaml.Node, unsupported func(key, why string)) {
+func loadDependsOn(n *yaml.Node) []Dependency {
 	if n.Kind != yaml.MappingNode {
-		return // a list: services start together and find each other by name
+		var out []Dependency
+		for _, name := range stringList(n) {
+			out = append(out, Dependency{Service: name})
+		}
+		return out
 	}
+	var out []Dependency
 	for name, v := range pairs(n) {
+		d := Dependency{Service: name}
 		for k, v := range pairs(v) {
-			if k == "condition" && v.Value != "service_started" {
-				unsupported("depends_on "+name+" condition "+v.Value,
-					"is not supported: services start together, so make the service retry until "+name+" answers")
+			if k == "condition" {
+				d.Condition = v.Value
 			}
 		}
+		out = append(out, d)
 	}
+	return out
 }
 
 func healthDisabled(n *yaml.Node) bool {

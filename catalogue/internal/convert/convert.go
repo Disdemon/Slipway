@@ -168,11 +168,11 @@ var folderRe = regexp.MustCompile(`^\./([a-z0-9][a-z0-9_/-]*)(:/[^:]*)$`)
 func Benign(w string) bool {
 	for _, ok := range []string{
 		"healthcheck is not supported",
-		"depends_on",
 		"runs as ", // a Compose name Slipway spells otherwise; renamed below anyway
 		"database Slipway runs and backs up",
 		"runs as written, without backups",
 		"restart: ",
+		"left out: the file gives it 0 replicas",
 	} {
 		if strings.Contains(w, ok) {
 			return true
@@ -198,6 +198,9 @@ type service struct {
 	Memory     string            `toml:"memory,omitempty"`
 	Files      map[string]string `toml:"files,omitempty"`
 	PreDeploy  string            `toml:"pre_deploy,omitempty"`
+	RunOnce    bool              `toml:"run_once,omitempty"`
+	Retries    int               `toml:"run_once_retries,omitzero"`
+	WaitFor    []string          `toml:"wait_for,omitempty"`
 	Env        map[string]string `toml:"env,omitempty"`
 }
 
@@ -243,6 +246,19 @@ func Build(app App) (Converted, error) {
 		c, err = build(app, true, false)
 	}
 	if errors.Is(err, templates.ErrWaits) {
+		c, err = build(app, true, true)
+	}
+	if errors.Is(err, templates.ErrWaits) {
+		// Two that tell of each other: only what must be done first is
+		// waited for, not what must answer first.
+		once := map[string]bool{}
+		for _, p := range app.Plans {
+			once[p.Name] = p.Spec.Once != nil
+		}
+		for i := range app.Plans {
+			w := &app.Plans[i].Spec.WaitFor
+			*w = slices.DeleteFunc(slices.Clone(*w), func(n string) bool { return !once[n] })
+		}
 		c, err = build(app, true, true)
 	}
 	return c, err
@@ -530,6 +546,13 @@ func build(app App, usedFirst, plainHosts bool) (Converted, error) {
 				}
 				*line.to = append(*line.to, rewriteHosts("", v, names, true))
 			}
+			if shell := s.Entrypoint; line.to == &s.Command && len(shell) == 2 && len(s.Command) == 1 {
+				// A shell, and its script beside it.
+				whole := append(slices.Clone(shell), s.Command[0])
+				if throughVariables(&whole, env, n) == nil && len(whole) == 3 {
+					s.Command[0] = whole[2]
+				}
+			}
 			if err := throughVariables(line.to, env, n); err != nil {
 				return Converted{}, fmt.Errorf("%s's command uses a generated value, which Slipway fills into variables only", p.From)
 			}
@@ -568,6 +591,17 @@ func build(app App, usedFirst, plainHosts bool) (Converted, error) {
 			s.Files[file.Path] = file.Variable
 		}
 		s.PreDeploy = app.PreDeploy[p.From]
+		if o := p.Spec.Once; o != nil {
+			s.RunOnce, s.Retries = true, o.Retries
+		}
+		for _, other := range p.Spec.WaitFor {
+			for from, name := range names {
+				if compose.ServiceName(from) == other {
+					s.WaitFor = append(s.WaitFor, name)
+				}
+			}
+		}
+		slices.Sort(s.WaitFor)
 		if p.Spec.MemoryBytes > 0 {
 			s.Memory = strconv.FormatInt(p.Spec.MemoryBytes>>20, 10) + "m"
 		}
@@ -650,7 +684,7 @@ func reachable(parts []templates.Part) error {
 		}
 	}
 	for _, p := range parts {
-		if p.Port == 0 && !used[p.Name] && (p.Engine != "" || len(p.Uses) == 0 || storeRe.MatchString(p.Image)) {
+		if p.Port == 0 && !used[p.Name] && !p.Once && (p.Engine != "" || len(p.Uses) == 0 || storeRe.MatchString(p.Image)) {
 			return fmt.Errorf("nothing in it says where %s is", p.Name)
 		}
 	}
@@ -771,6 +805,9 @@ func leavesFirst(plans []compose.Plan) []compose.Plan {
 		}
 		seen[p.From] = true
 		for _, q := range plans {
+			if slices.Contains(p.Spec.WaitFor, compose.ServiceName(q.From)) {
+				visit(q)
+			}
 			for k, v := range p.Spec.Env {
 				if q.From != p.From && rewriteHosts(k, v, map[string]string{q.From: "another-name"}, false) != v {
 					visit(q)

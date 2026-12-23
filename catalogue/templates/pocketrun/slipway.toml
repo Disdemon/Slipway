@@ -4,6 +4,7 @@
   [services.pocketrun]
     image = "odutradev/pocketrun-ui:1.8.0"
     domains = ["{{domain}}"]
+    wait_for = ["pocketrun-api"]
     [services.pocketrun.env]
       API_URL = "https://{{pocketrun_api_domain}}"
       LINKS_URL = "https://{{pocketrun_api_domain2}}"
@@ -11,6 +12,7 @@
     image = "odutradev/pocketrun-api:1.8.0"
     domains = ["{{pocketrun_api_domain}}", "{{pocketrun_api_domain2}}"]
     secrets = ["JWT_SECRET", "PAGE_ACCESS_SECRET"]
+    wait_for = ["pocketrun-mongo"]
     [services.pocketrun-api.env]
       ADMIN_CORS_ALLOWED_ORIGINS = "https://{{domain}}"
       ALLOW_HTTP = "true"

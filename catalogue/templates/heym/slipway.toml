@@ -5,6 +5,7 @@
     image = "ghcr.io/heymrun/heym:0.0.188"
     domains = ["{{domain}}:4017"]
     volumes = ["heym-data:/app/data"]
+    wait_for = ["heym-postgres"]
     [services.heym.env]
       ALLOW_REGISTER = "false"
       AUTO_REWRITE_LOCAL_DATABASE_HOST = "false"

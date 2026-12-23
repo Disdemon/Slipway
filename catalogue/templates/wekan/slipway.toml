@@ -5,6 +5,7 @@
     image = "ghcr.io/wekan/wekan:v13.64"
     domains = ["{{domain}}:8080"]
     volumes = ["wekan-data:/data"]
+    wait_for = ["wekan-mongo"]
     [services.wekan.env]
       BROWSER_POLICY_ENABLED = "true"
       DDP_TRANSPORT = "sockjs"

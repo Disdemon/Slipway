@@ -5,6 +5,7 @@
     image = "ghcr.io/toeverything/affine:0.27.4"
     domains = ["{{domain}}:3010"]
     volumes = ["affine-config:/root/.affine/config", "affine-storage:/root/.affine/storage"]
+    wait_for = ["affine-postgres", "affine-redis"]
     [services.affine.env]
       AFFINE_CONFIG_PATH = "/root/.affine/config"
       AFFINE_SERVER_EXTERNAL_URL = "https://{{domain}}"
@@ -16,6 +17,9 @@
     image = "ghcr.io/toeverything/affine:0.27.4"
     command = ["sh", "-c", "node ./scripts/self-host-predeploy.js"]
     volumes = ["affine-storage:/root/.affine/storage", "affine-config:/root/.affine/config"]
+    run_once = true
+    run_once_retries = 3
+    wait_for = ["affine-postgres", "affine-redis"]
     [services.affine-migration.env]
       AFFINE_INDEXER_ENABLED = "false"
       DATABASE_URL = "postgres://postgres:${{affine-postgres.POSTGRES_PASSWORD}}@${{affine-postgres.SLIPWAY_PRIVATE_HOST}}:5432/affine"

@@ -5,6 +5,7 @@
     image = "lscr.io/linuxserver/nextcloud:35.0.3"
     domains = ["{{domain}}"]
     volumes = ["nextcloud-with-mysql-config:/config", "nextcloud-with-mysql-data:/data"]
+    wait_for = ["nextcloud-with-mysql-db", "nextcloud-with-mysql-redis"]
     [services.nextcloud-with-mysql.env]
       MYSQL_DATABASE = "nextcloud"
       MYSQL_HOST = "${{nextcloud-with-mysql-db.SLIPWAY_PRIVATE_HOST}}"

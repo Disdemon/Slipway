@@ -1,0 +1,17 @@
+title = "Frappe Lms"
+description = "Easy to use, open source learning management system to structure courses and reach out to learners, built on the Frappe Framework."
+category = "Productivity"
+website = "https://frappe.io/learning"
+tags = ["lms", "learning", "education", "courses", "frappe"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["frappe-lms-create-site.ADMIN_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.frappe-lms-create-site]
+    ADMIN_PASSWORD = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

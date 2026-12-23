@@ -5,6 +5,7 @@
     image = "blinkospace/blinko:1.6.3"
     domains = ["{{domain}}:1111"]
     secrets = ["NEXTAUTH_SECRET"]
+    wait_for = ["blinko-postgres"]
     [services.blinko.env]
       DATABASE_URL = "postgresql://postgres:${{blinko-postgres.POSTGRES_PASSWORD}}@blinko-postgres:5432/postgres"
       NEXTAUTH_URL = "https://{{domain}}"

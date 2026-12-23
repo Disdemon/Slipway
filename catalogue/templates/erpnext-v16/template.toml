@@ -1,0 +1,17 @@
+title = "ERPNext"
+description = "100% Open Source and highly customizable ERP software."
+category = "Finance"
+website = "https://frappe.io/erpnext"
+tags = ["frappe", "erp", "accounts", "manufacturing", "retail", "sales", "pos"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["erpnext-v16-create-site.ADMIN_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.erpnext-v16-create-site]
+    ADMIN_PASSWORD = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

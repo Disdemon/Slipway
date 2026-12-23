@@ -5,12 +5,14 @@
     image = "penpotapp/frontend:2.19.1"
     domains = ["{{domain}}:8080"]
     volumes = ["penpot-assets:/opt/data/assets"]
+    wait_for = ["penpot-backend", "penpot-exporter"]
     [services.penpot.env]
       PENPOT_FLAGS = "enable-login-with-password"
   [services.penpot-backend]
     image = "penpotapp/backend:2.19.1"
     volumes = ["penpot-assets:/opt/data/assets"]
     secrets = ["PENPOT_SECRET_KEY"]
+    wait_for = ["penpot-postgres", "penpot-valkey"]
     [services.penpot-backend.env]
       PENPOT_BACKEND_URI = "http://penpot-backend"
       PENPOT_DATABASE_PASSWORD = "${{penpot-postgres.POSTGRES_PASSWORD}}"

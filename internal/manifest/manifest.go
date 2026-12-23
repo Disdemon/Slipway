@@ -108,6 +108,16 @@ type Service struct {
 	// SleepAfter puts the service to sleep after this long without a
 	// visitor, such as "15m"; "never" turns that off.
 	SleepAfter string `toml:"sleep_after"`
+	// RunOnce has the service run once per deploy and stop, such as one
+	// that fills a database. RunOnceTimeout is how long it may take, such as
+	// "2h", and RunOnceRetries how many times it is started again after it
+	// failed. Left out, the service keeps what it has.
+	RunOnce        *bool  `toml:"run_once"`
+	RunOnceTimeout string `toml:"run_once_timeout"`
+	RunOnceRetries int    `toml:"run_once_retries"`
+	// WaitFor names the services whose deploys must have ended well before
+	// a new version of this one starts. Left out, it keeps what it has.
+	WaitFor []string `toml:"wait_for"`
 }
 
 // DomainRules are what the edge proxy does for a domain beyond routing it.
@@ -340,6 +350,16 @@ func Load(content []byte) (*File, error) {
 		if _, err := preDeploy(s); err != nil {
 			bad(label, "%v", err)
 		}
+		if once, err := runOnce(s); err != nil {
+			bad(label, "%v", err)
+		} else if once != nil && (len(s.Domains) > 0 || len(s.Ports) > 0 || s.Replicas > 1 || s.PreDeploy != "") {
+			bad(label, "a service with run_once stops when it is done: it has no domains, ports, replicas or pre_deploy")
+		}
+		for _, other := range s.WaitFor {
+			if other == name {
+				bad(label, "a service cannot wait_for itself")
+			}
+		}
 	}
 	for _, name := range slices.Sorted(maps.Keys(f.Databases)) {
 		d := f.Databases[name]
@@ -562,6 +582,27 @@ func sleepAfter(s string) (*int, error) {
 		return nil, fmt.Errorf("sleep_after: %w", err)
 	}
 	return &minutes, nil
+}
+
+func runOnce(s Service) (*workload.Once, error) {
+	if s.RunOnce == nil || !*s.RunOnce {
+		if s.RunOnceTimeout != "" || s.RunOnceRetries != 0 {
+			return nil, errors.New("run_once_timeout and run_once_retries go with run_once = true")
+		}
+		return nil, nil
+	}
+	if s.RunOnceRetries < 0 || s.RunOnceRetries > workload.MaxOnceRetries {
+		return nil, fmt.Errorf("run_once_retries is from 0 to %d", workload.MaxOnceRetries)
+	}
+	out := &workload.Once{Retries: s.RunOnceRetries}
+	if s.RunOnceTimeout != "" {
+		d, err := time.ParseDuration(s.RunOnceTimeout)
+		if err != nil || d < time.Second || d%time.Second != 0 || d > workload.MaxOnceTimeout*time.Second {
+			return nil, fmt.Errorf("run_once_timeout %q must be whole seconds up to 24h, such as 90s or 2h", s.RunOnceTimeout)
+		}
+		out.TimeoutSeconds = int(d / time.Second)
+	}
+	return out, nil
 }
 
 func preDeploy(s Service) (*workload.PreDeploy, error) {

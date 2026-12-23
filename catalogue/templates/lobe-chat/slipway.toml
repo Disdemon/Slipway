@@ -1,10 +1,54 @@
-# Lobe Chat: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+# Lobe Chat: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
 
 [services]
   [services.lobe-chat]
-    image = "lobehub/lobe-chat:v1.26.1"
+    image = "lobehub/lobehub:2.3.3"
     domains = ["{{domain}}:3210"]
+    secrets = ["AUTH_SECRET", "KEY_VAULTS_SECRET"]
+    wait_for = ["lobe-chat-postgresql", "lobe-chat-redis", "lobe-chat-rustfs", "lobe-chat-rustfs-init"]
     [services.lobe-chat.env]
-      ACCESS_CODE = "lobe66"
-      OPENAI_API_KEY = "sk-xxxx"
-      OPENAI_PROXY_URL = "https://api-proxy.com/v1"
+      APP_URL = "https://{{domain}}"
+      DATABASE_URL = "postgresql://postgres:${{lobe-chat-postgresql.POSTGRES_PASSWORD}}@${{lobe-chat-postgresql.SLIPWAY_PRIVATE_HOST}}:5432/lobechat"
+      INTERNAL_APP_URL = "http://localhost:3210"
+      LLM_VISION_IMAGE_USE_BASE64 = "1"
+      OPENAI_PROXY_URL = "https://api.openai.com/v1"
+      REDIS_PREFIX = "lobechat"
+      REDIS_TLS = "0"
+      REDIS_URL = "redis://${{lobe-chat-redis.SLIPWAY_PRIVATE_HOST}}:6379"
+      S3_ACCESS_KEY = "rustfs"
+      S3_ACCESS_KEY_ID = "rustfs"
+      S3_BUCKET = "lobe"
+      S3_ENABLE_PATH_STYLE = "1"
+      S3_ENDPOINT = "https://{{lobe_chat_rustfs_domain}}"
+      S3_INTERNAL_ENDPOINT = "http://${{lobe-chat-rustfs.SLIPWAY_PRIVATE_HOST}}:9000"
+      S3_SECRET_ACCESS_KEY = "${{lobe-chat-rustfs.RUSTFS_SECRET_KEY}}"
+      S3_SET_ACL = "0"
+  [services.lobe-chat-postgresql]
+    image = "paradedb/paradedb:0.26.7-pg17"
+    command = ["postgres", "-c", "shared_preload_libraries=pg_search,pg_cron,pg_stat_statements"]
+    volumes = ["lobe-chat-postgresql-data:/var/lib/postgresql/data"]
+    secrets = ["POSTGRES_PASSWORD"]
+    [services.lobe-chat-postgresql.env]
+      POSTGRES_DB = "lobechat"
+  [services.lobe-chat-redis]
+    image = "redis:8.10.3-alpine"
+    command = ["redis-server", "--save", "60", "1000", "--appendonly", "yes"]
+    volumes = ["lobe-chat-redis-lobe-redis-data:/data"]
+  [services.lobe-chat-rustfs]
+    image = "rustfs/rustfs:1.0.6"
+    domains = ["{{lobe_chat_rustfs_domain}}:9000"]
+    volumes = ["lobe-chat-rustfs-data:/data"]
+    secrets = ["RUSTFS_SECRET_KEY"]
+    [services.lobe-chat-rustfs.env]
+      RUSTFS_ACCESS_KEY = "rustfs"
+      RUSTFS_CONSOLE_ENABLE = "false"
+  [services.lobe-chat-rustfs-init]
+    image = "rustfs/rc:v0.1.37"
+    entrypoint = ["/bin/sh"]
+    command = ["-c", "set -e\nrc alias set rustfs http://lobe-chat-rustfs:9000 \"$RUSTFS_ACCESS_KEY\" \"$RUSTFS_SECRET_KEY\"\nrc mb \"rustfs/$S3_BUCKET\" --ignore-existing\nrc anonymous set download \"rustfs/$S3_BUCKET\"\nprintf '%s' '<CORSConfiguration><CORSRule><AllowedOrigin>*</AllowedOrigin><AllowedMethod>GET</AllowedMethod><AllowedMethod>PUT</AllowedMethod><AllowedMethod>HEAD</AllowedMethod><AllowedHeader>*</AllowedHeader><ExposeHeader>ETag</ExposeHeader><MaxAgeSeconds>3600</MaxAgeSeconds></CORSRule></CORSConfiguration>' | rc bucket cors set \"rustfs/$S3_BUCKET\" -\n"]
+    run_once = true
+    wait_for = ["lobe-chat-rustfs"]
+    [services.lobe-chat-rustfs-init.env]
+      RUSTFS_ACCESS_KEY = "rustfs"
+      RUSTFS_SECRET_KEY = "${{lobe-chat-rustfs.RUSTFS_SECRET_KEY}}"
+      S3_BUCKET = "lobe"

@@ -307,6 +307,8 @@ type VolumeOptions struct {
 // RestartPolicy tells Docker when to restart the container.
 type RestartPolicy struct {
 	Name string `json:"Name"`
+	// MaximumRetryCount bounds the policy on-failure; 0 means no bound.
+	MaximumRetryCount int `json:"MaximumRetryCount,omitempty"`
 }
 
 // File is a file to write into a new container.

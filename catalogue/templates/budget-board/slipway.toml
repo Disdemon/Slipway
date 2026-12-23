@@ -9,6 +9,7 @@
       VITE_API_URL = "http://budget-board-server"
   [services.budget-board-server]
     image = "ghcr.io/teelur/budget-board/server:release"
+    wait_for = ["budget-board-db"]
     [services.budget-board-server.env]
       AUTO_UPDATE_DB = "true"
       CLIENT_URL = "http://${{budget-board.SLIPWAY_PRIVATE_HOST}}:6253"

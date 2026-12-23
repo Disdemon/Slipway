@@ -5,6 +5,7 @@
     image = "almyty/almyty:0.2.59"
     domains = ["{{domain}}:3000"]
     secrets = ["ENCRYPTION_KEY", "JWT_SECRET"]
+    wait_for = ["almyty-postgres"]
     [services.almyty.env]
       ALLOW_INSECURE_HTTP = "true"
       DATABASE_HOST = "${{almyty-postgres.SLIPWAY_PRIVATE_HOST}}"

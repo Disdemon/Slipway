@@ -5,6 +5,7 @@
     image = "ghcr.io/montara-project/montara-mail-agent/community:v1.8.0"
     domains = ["{{domain}}:8080"]
     secrets = ["APP_SECRET", "GEN_SUPER_USER_PASSWORD"]
+    wait_for = ["montara-mail-postgres"]
     [services.montara-mail.env]
       ACTIVITY_LOG_RETENTION = "8760h"
       AGENT_AUTO_DRAFT_DAILY_CAP = "10"

@@ -390,7 +390,7 @@ func (cp *ControlPlane) advanceMove(ctx context.Context, svc state.Service, m st
 		st := cp.reports.workloads(m.ToNode)[w.Name]
 		hash := w.Hash()
 		switch {
-		case up(st):
+		case up(st), ended(st):
 			// In any version: if a newer one fails there, an earlier one still
 			// serves, and writes. That is the deploy's to settle, not the move's.
 		case st.GetFailedSpecHash() == hash && st.GetFailedDeploy() == uint64(svc.Deploy.Number):

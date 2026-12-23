@@ -6,6 +6,7 @@
     domains = ["{{domain}}"]
     volumes = ["seafile-data:/shared"]
     secrets = ["INIT_SEAFILE_ADMIN_PASSWORD", "JWT_PRIVATE_KEY", "SEAFILE_MYSQL_DB_PASSWORD"]
+    wait_for = ["seafile-db"]
     [services.seafile.env]
       CACHE_PROVIDER = "redis"
       ENABLE_GO_FILESERVER = "true"
@@ -38,6 +39,7 @@
   [services.seafile-seadoc]
     image = "seafileltd/sdoc-server:2.0.11"
     volumes = ["seafile-seadoc-data:/shared"]
+    wait_for = ["seafile-db"]
     [services.seafile-seadoc.env]
       DB_HOST = "seafile-db"
       DB_NAME = "seahub_db"

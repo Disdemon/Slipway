@@ -1,0 +1,19 @@
+# Livebook: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.livebook]
+    image = "ghcr.io/livebook-dev/livebook:0.19.10"
+    domains = ["{{domain}}:8080"]
+    volumes = ["livebook-data:/data"]
+    secrets = ["LIVEBOOK_PASSWORD", "LIVEBOOK_SECRET_KEY_BASE"]
+    wait_for = ["livebook-init"]
+    [services.livebook.env]
+      LIVEBOOK_DATA_PATH = "/data/.livebook"
+      LIVEBOOK_HOME = "/data"
+      LIVEBOOK_PROXY_HEADERS = "x-forwarded-for,x-forwarded-proto"
+  [services.livebook-init]
+    image = "busybox:1.37"
+    command = ["sh", "-c", "mkdir -p /data/.livebook && chown -R 1000:1000 /data"]
+    user = "0:0"
+    volumes = ["livebook-data:/data"]
+    run_once = true

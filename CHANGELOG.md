@@ -39,8 +39,18 @@ workflow fails for a tag without one.
 - **Create** is one search box: your own repositories, every public repository
   on GitHub, databases, ready-made apps and Docker images. Press `C` in a
   project to open it. Picking an image offers its versions.
-- **Over 60 more ready-made apps**, about 630 in all, among them Penpot,
-  Twenty, Chatwoot, Authentik, Odoo and Rocket.Chat.
+- **Nearly 100 more ready-made apps**, about 660 in all, among them Penpot,
+  Twenty, Chatwoot, Authentik, Odoo, Rocket.Chat, Dify and ERPNext.
+- **Apps that run once.** An app can do its work once per deploy and stop, such
+  as filling a database, with a time limit and another try when it fails. In its
+  settings under **How it runs**, with `slip run --once`, or `run_once` in
+  `slipway.toml`.
+- **Apps that wait.** A deploy can wait until other apps are deployed and
+  healthy, or have finished: **Wait for other apps** in its settings,
+  `--wait-for`, or `wait_for`. The old version runs on until then. Compose files
+  with `depends_on` conditions now work this way instead of giving a warning.
+  Servers need the new agent for both.
+- A service that a Compose file gives 0 replicas is left out. It ran one before.
 - **Apps can share files.** Keep a folder and choose another app's, or name the
   same volume in a Compose file. They run on the same server, and a restore
   stops all of them. A Compose file used to give a warning instead.
@@ -72,7 +82,7 @@ workflow fails for a tag without one.
 - A new alert, **Many requests fail**, fires when more than 10% of an app's
   requests end in a server error over 5 minutes. It is on by default. Upgrade
   your servers to start counting.
-- **Marketplace.** About 630 ready-made apps, up from about 200, with their
+- **Marketplace.** About 660 ready-made apps, up from about 200, with their
   logos, categories and a search that knows what an app is for. Each has a page
   that shows what it runs, how its parts connect and what it keeps, and deploys
   into a new project or one you have. Twenty are tested by Slipway every week,

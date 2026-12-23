@@ -6,6 +6,7 @@
     domains = ["{{domain}}:3000"]
     volumes = ["getoutline-storage-data:/var/lib/outline/data"]
     secrets = ["SECRET_KEY", "UTILS_SECRET"]
+    wait_for = ["getoutline-postgres", "getoutline-redis"]
     [services.getoutline.env]
       AWS_S3_ACL = "private"
       AWS_S3_FORCE_PATH_STYLE = "true"

@@ -1,0 +1,16 @@
+title = "Instatic"
+description = "Instatic is a self-hosted, open-source visual CMS combining a canvas editor, content engine, and static site publisher, producing clean semantic HTML with no framework runtime shipped to visitors."
+category = "CMS"
+website = "https://instatic.com"
+tags = ["cms", "website-builder", "static-site"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.instatic]
+    INSTATIC_SECRET_KEY = "base64:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

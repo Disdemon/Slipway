@@ -6,6 +6,7 @@
     domains = ["{{domain}}:3000"]
     volumes = ["wrenlore-storage:/app/data/storage"]
     secrets = ["APP_SECRET"]
+    wait_for = ["wrenlore-db", "wrenlore-redis"]
     [services.wrenlore.env]
       APP_URL = "https://{{domain}}"
       DATABASE_URL = "postgresql://wrenlore:${{wrenlore-db.POSTGRES_PASSWORD}}@${{wrenlore-db.SLIPWAY_PRIVATE_HOST}}:5432/wrenlore"

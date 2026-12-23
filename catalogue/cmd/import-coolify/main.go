@@ -217,10 +217,7 @@ func Convert(file string, src []byte, pin func(string) (string, error)) (convert
 		}
 	}
 	convert.Fix(file, doc.Content[0])
-	before, err := convert.Jobs(doc.Content[0])
-	if err != nil {
-		return convert.Converted{}, err
-	}
+	before := convert.Jobs(doc.Content[0])
 	decls, optional, err := prepare(doc.Content[0], h.port, defaults)
 	if err != nil {
 		return convert.Converted{}, err

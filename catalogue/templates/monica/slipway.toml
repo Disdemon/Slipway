@@ -6,6 +6,7 @@
     domains = ["{{domain}}"]
     volumes = ["monica-storage:/var/www/html/storage"]
     secrets = ["APP_KEY", "HASH_SALT"]
+    wait_for = ["monica-mariadb"]
     [services.monica.env]
       APP_ENV = "production"
       APP_TRUSTED_PROXIES = "*"
@@ -21,6 +22,7 @@
     image = "monica:4.1.2-apache"
     command = ["cron.sh"]
     volumes = ["monica-storage:/var/www/html/storage"]
+    wait_for = ["monica"]
     [services.monica-cron.env]
       APP_ENV = "production"
       APP_KEY = "${{monica.APP_KEY}}"

@@ -1,0 +1,23 @@
+# HiveMQ Community Edition: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.hivemq-ce]
+    image = "hivemq/hivemq-ce:2026.5"
+    entrypoint = ["/bin/bash", "-ec", "test -f /opt/hivemq/extensions/hivemq-file-rbac-extension/hivemq-extension.xml\ntest -f /opt/hivemq/extensions/hivemq-file-rbac-extension/hivemq-file-rbac-extension-4.6.17.jar\ntest -f /opt/hivemq/extensions/hivemq-file-rbac-extension/conf/credentials.xml\ntest ! -e /opt/hivemq/extensions/hivemq-allow-all-extension\nexec /opt/docker-entrypoint.sh /opt/hivemq/bin/run.sh\n"]
+    domains = ["{{domain}}:8000"]
+    volumes = ["hivemq-ce-hivemq-data:/opt/hivemq/data", "hivemq-ce-hivemq-log:/opt/hivemq/log", "hivemq-ce-hivemq-extensions:/opt/hivemq/extensions"]
+    wait_for = ["hivemq-ce-init"]
+    [services.hivemq-ce.env]
+      HIVEMQ_ALLOW_ALL_CLIENTS = "false"
+  [services.hivemq-ce-init]
+    image = "curlimages/curl:8.22.0"
+    entrypoint = ["/bin/sh", "/tmp/hivemq-ce-init.sh"]
+    user = "0:0"
+    volumes = ["hivemq-ce-hivemq-extensions:/extensions"]
+    secrets = ["MQTT_PASSWORD"]
+    run_once = true
+    [services.hivemq-ce-init.files]
+      "/tmp/hivemq-ce-init.sh" = "FILE_TMP_HIVEMQ_CE_INIT_SH"
+    [services.hivemq-ce-init.env]
+      FILE_TMP_HIVEMQ_CE_INIT_SH = "#!/bin/sh\nset -eu\n\ntest -n \"$MQTT_USERNAME\" || { echo \"MQTT_USERNAME is required\" >&2; exit 1; }\ntest -n \"$MQTT_PASSWORD\" || { echo \"MQTT_PASSWORD is required\" >&2; exit 1; }\ncase \"$MQTT_USERNAME\" in\n  *[!a-zA-Z0-9_.-]*) echo 'Invalid MQTT username' >&2; exit 1 ;;\nesac\n\nextension=/extensions/hivemq-file-rbac-extension\nwork_dir=$(mktemp -d)\ntrap 'rm -rf \"$work_dir\"' EXIT\nif [ ! -f \"$extension/hivemq-file-rbac-extension-4.6.17.jar\" ]; then\n  curl --fail --silent --show-error --location --retry 3 \\\n    --proto '=https' --proto-redir '=https' \\\n    --output \"$work_dir/rbac.zip\" \\\n    https://github.com/hivemq/hivemq-file-rbac-extension/releases/download/4.6.17/hivemq-file-rbac-extension-4.6.17.zip\n  unzip -oq \"$work_dir/rbac.zip\" -d \"$work_dir\"\n  test -f \"$work_dir/hivemq-file-rbac-extension/hivemq-extension.xml\"\n  mkdir -p \"$extension\"\n  cp -R \"$work_dir/hivemq-file-rbac-extension/.\" \"$extension/\"\nfi\n\n# The CE image enables anonymous MQTT by default. Never retain that extension.\nrm -rf /extensions/hivemq-allow-all-extension\n\nescape_xml() {\n  printf '%s' \"$1\" | sed \\\n    -e 's/\\&/\\&amp;/g' -e 's/</\\&lt;/g' -e 's/>/\\&gt;/g' \\\n    -e 's/\"/\\&quot;/g' -e \"s/'/\\&apos;/g\"\n}\nusername=$(escape_xml \"$MQTT_USERNAME\")\npassword=$(escape_xml \"$MQTT_PASSWORD\")\nmkdir -p \"$extension/conf\"\ncat > \"$extension/conf/config.xml\" <<'CONFIG'\n<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<extension-configuration>\n  <password-type>PLAIN</password-type>\n  <next-extension-instead-of-fail>false</next-extension-instead-of-fail>\n</extension-configuration>\nCONFIG\n\ncredentials=$(mktemp \"$extension/conf/.credentials.XXXXXX\")\ncat > \"$credentials\" <<CREDENTIALS\n<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<file-rbac>\n  <users>\n    <user>\n      <name>$username</name>\n      <password>$password</password>\n      <roles><id>mqtt</id></roles>\n    </user>\n  </users>\n  <roles>\n    <role>\n      <id>mqtt</id>\n      <permissions><permission><topic>#</topic></permission></permissions>\n    </role>\n  </roles>\n</file-rbac>\nCREDENTIALS\nchown -R 10000:10000 \"$extension\"\nchmod 600 \"$credentials\"\nmv -f \"$credentials\" \"$extension/conf/credentials.xml\"\n\n# Remove deprecated paths from existing deployments after the new files are ready.\nrm -f \"$extension/extension-config.xml\" \"$extension/credentials.xml\"\n"
+      MQTT_USERNAME = "mqtt"

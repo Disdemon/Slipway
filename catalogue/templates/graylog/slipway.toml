@@ -7,6 +7,7 @@
     domains = ["{{domain}}:9000"]
     volumes = ["graylog-data:/usr/share/graylog/data"]
     secrets = ["GRAYLOG_ADMIN_PASSWORD", "GRAYLOG_PASSWORD_SECRET"]
+    wait_for = ["graylog-mongodb", "graylog-opensearch"]
     [services.graylog.env]
       GRAYLOG_ELASTICSEARCH_HOSTS = "http://${{graylog-opensearch.SLIPWAY_PRIVATE_HOST}}:9200"
       GRAYLOG_HTTP_BIND_ADDRESS = "0.0.0.0:9000"

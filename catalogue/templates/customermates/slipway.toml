@@ -5,6 +5,7 @@
     image = "ghcr.io/customermates/customermates:sha-4f4d61c"
     domains = ["{{domain}}:4000"]
     secrets = ["BETTER_AUTH_SECRET", "CRON_SECRET"]
+    wait_for = ["customermates-postgres"]
     [services.customermates.env]
       APP_MODE = "self-hosted"
       BASE_URL = "https://{{domain}}"

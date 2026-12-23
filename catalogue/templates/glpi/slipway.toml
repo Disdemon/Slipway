@@ -5,6 +5,7 @@
     image = "glpi/glpi:12"
     domains = ["{{domain}}"]
     volumes = ["glpi-data:/var/glpi"]
+    wait_for = ["glpi-db"]
     [services.glpi.env]
       GLPI_DB_HOST = "glpi-db"
       GLPI_DB_NAME = "glpi-db"

@@ -1,0 +1,20 @@
+title = "Semantius"
+description = "Semantius brings the configurable data model of platforms like Salesforce, Dataverse or ServiceNow into your own PostgreSQL: custom objects, fields, permissions and validation rules, defined at runtime and enforced by Postgres itself."
+category = "Automation"
+website = "https://semantius.com"
+tags = ["postgres", "postgrest", "data-platform", "low-code", "no-code", "admin"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["semantius-postgres.SEMANTIUS_AUTHENTICATOR_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.semantius-idp]
+    IDP_SECRET = "alnum:64"
+  [generate.semantius-postgres]
+    POSTGRES_PASSWORD = "alnum:32"
+    SEMANTIUS_AUTHENTICATOR_PASSWORD = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

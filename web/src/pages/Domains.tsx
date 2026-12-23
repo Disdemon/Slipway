@@ -31,6 +31,7 @@ export function DomainsTab({ s, canEdit, onChanged }: { s: Service; canEdit: boo
     onChanged()
   }
   if (!s.domains.length) {
+    if (s.spec.once) return <Empty>This app runs once per deploy and stops, so it has no domain.</Empty>
     if (!canEdit) return <Empty>This app has no domain, so it cannot be opened from the internet.</Empty>
     return (
       <div className="space-y-4 p-6">

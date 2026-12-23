@@ -419,7 +419,8 @@ const serviceSelect = `SELECT s.id, p.name, e.name, s.name, s.spec, coalesce(s.p
 	CASE WHEN s.database IS NULL THEN NULL ELSE (SELECT max(v.finished_at) FROM backups v
 	     WHERE v.service_id = s.id AND v.kind = 'drill' AND v.status = 'succeeded') END,
 	s.build_vars, s.maintenance, s.sleep_after, s.held,
-	e.review_changes AND NOT EXISTS (SELECT 1 FROM previews pv WHERE pv.environment_id = s.environment_id)
+	e.review_changes AND NOT EXISTS (SELECT 1 FROM previews pv WHERE pv.environment_id = s.environment_id),
+	` + waitsColumn + `
 	FROM services s JOIN environments e ON e.id = s.environment_id JOIN projects p ON p.id = s.project_id
 	LEFT JOIN LATERAL (SELECT number, status, finished_at, restore_of, message FROM backups
 	                   WHERE service_id = s.id AND kind = 'drill' AND status IN ('succeeded', 'failed')
@@ -443,7 +444,7 @@ func (s *PostgresStore) scanService(row pgx.Row) (Service, error) {
 	var publicPort *int
 	var publicAllow []string
 	var publicCert, publicKey, endpoint string
-	var maintenance, waiting []byte
+	var maintenance, waiting, waits []byte
 	var buildStarted *time.Time
 	var buildLog string
 	err := row.Scan(&svc.ID, &svc.Project, &svc.Environment, &svc.Name, &spec, &svc.PinnedNode,
@@ -455,7 +456,7 @@ func (s *PostgresStore) scanService(row pgx.Row) (Service, error) {
 		&secrets, &resolved, &database, &svc.Stack, &svc.projectID, &svc.Replicas, &replicas,
 		&publicPort, &publicAllow, &publicCert, &publicKey, &endpoint, &volumeBackup, &drill, &pitr, &restoredFrom, &moves,
 		&drillSum.Number, &drillStatus, &drillSum.FinishedAt, &drillSum.Backup, &drillSum.Message, &drillSum.Verified, &buildVars, &maintenance,
-		&svc.SleepAfter, &waiting, &svc.ReviewChanges)
+		&svc.SleepAfter, &waiting, &svc.ReviewChanges, &waits)
 	svc.Deploy.Status = DeployStatus(status)
 	svc.Deploy.PreDeploy = PreDeployStatus(preDeploy)
 	svc.Build.Status = BuildStatus(buildStatus)
@@ -493,6 +494,11 @@ func (s *PostgresStore) scanService(row pgx.Row) (Service, error) {
 	}
 	if svc.Domains, err = scanDomains(domains); err != nil {
 		return Service{}, fmt.Errorf("service %s domains: %w", svc.ID, err)
+	}
+	if waits != nil {
+		if err := json.Unmarshal(waits, &svc.Waits); err != nil {
+			return Service{}, fmt.Errorf("service %s waits: %w", svc.ID, err)
+		}
 	}
 	if maintenance != nil {
 		svc.Maintenance = &Maintenance{}
@@ -913,6 +919,7 @@ func (s *PostgresStore) putServiceTx(ctx context.Context, tx pgx.Tx, project, en
 		buildInputsChanged(existing, append(slices.Clone(others), existing), svc, append(slices.Clone(others), svc))
 	unchanged := !deploy && found && existing.PinnedNode == pinnedNode && domainsEqual(existing.Domains, domains) &&
 		existing.Spec.Hash() == spec.Hash() && preDeployEqual(existing.Spec, spec) && existing.Spec.LeftAlone() == spec.LeftAlone() &&
+		slices.Equal(existing.Spec.Normalized().WaitFor, spec.Normalized().WaitFor) &&
 		maps.Equal(existing.BuildVars, svc.BuildVars) && existing.SleepAfter == svc.SleepAfter &&
 		gitEqual(existing.Git, settings.git) && (spec.Image != "" || existing.Spec.Image == "") &&
 		maps.Equal(existing.Secrets, svc.Secrets) && maps.Equal(existing.Resolved, resolved) &&
@@ -925,6 +932,18 @@ func (s *PostgresStore) putServiceTx(ctx context.Context, tx pgx.Tx, project, en
 	}
 	if len(spec.Files) > 0 && settings.database != nil {
 		return svc, change, kindError(ErrInvalid, errors.New("a database Slipway runs takes no config files"))
+	}
+	if spec.Once != nil {
+		probe := svc
+		probe.Spec, probe.Domains, probe.Database = spec, domains, settings.database
+		if err := canRunOnce(probe); err != nil {
+			return svc, change, kindError(ErrInvalid, err)
+		}
+	}
+	if len(spec.WaitFor) > 0 && !(found && slices.Equal(existing.Spec.WaitFor, spec.WaitFor)) {
+		if err := checkWaits(ctx, tx, e.id, svc.Name, spec.WaitFor); err != nil {
+			return svc, change, err
+		}
 	}
 	if svc.Replicas > 1 {
 		probe := svc

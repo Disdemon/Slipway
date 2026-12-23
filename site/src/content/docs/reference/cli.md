@@ -248,6 +248,12 @@ Flags:
     	service name: lowercase letters, digits and dashes
   -node string
     	pin the service to this server; leave out to let Slipway choose
+  -once
+    	run once per deploy and stop, as a service that fills a database does, instead of being kept running
+  -once-retries int
+    	with --once, how many times to start it again after it failed, up to 20
+  -once-timeout duration
+    	with --once, how long it may take, up to 24h (default 1h)
   -p value
     	publish a port, HOST:CONTAINER[/udp] or IP:HOST:CONTAINER (repeatable)
   -pre-deploy string
@@ -264,6 +270,8 @@ Flags:
     	who the container runs as, USER[:GROUP], instead of the image's user
   -v value
     	mount a named volume, NAME:/path[:ro] (repeatable)
+  -wait-for value
+    	start a new version only once the latest deploy of this service of the environment ended well (repeatable)
   -wait-for-ci
     	with --git, deploy a pushed commit only once every check the git host reports on it succeeded (turn it off with slip wait-for-ci NAME off)
   -watch value

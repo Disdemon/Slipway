@@ -1,0 +1,12 @@
+title = "Seanime"
+description = "A self-hosted anime streaming platform."
+category = "Media"
+website = "https://seanime.app/"
+tags = ["media", "anime", "streaming"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

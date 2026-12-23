@@ -6,6 +6,7 @@
     domains = ["{{domain}}"]
     volumes = ["wallabag-images:/var/www/wallabag/web/assets/images"]
     secrets = ["SYMFONY__ENV__DATABASE_PASSWORD", "SYMFONY__ENV__SECRET"]
+    wait_for = ["wallabag-db", "wallabag-redis"]
     [services.wallabag.env]
       MYSQL_ROOT_PASSWORD = "${{wallabag-db.MARIADB_ROOT_PASSWORD}}"
       SYMFONY__ENV__DATABASE_CHARSET = "utf8mb4"

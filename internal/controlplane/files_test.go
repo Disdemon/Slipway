@@ -110,7 +110,7 @@ func TestConfigFilesOldAgent(t *testing.T) {
 	cp, subs := predeployCluster(t, &now, []string{"n1"})
 	ctx := context.Background()
 	cp.hub.unsubscribe(subs["n1"], now)
-	cp.hub.subscribe("n1", now, true, true, true, false, true, true, true, true, true)
+	cp.hub.subscribe("n1", now, true, true, true, false, true, true, true, true, true, true)
 	putWeb(t, cp, "plain", "app:1", nil)
 	if _, err := cp.PutService(ctx, "shop", "", workload.Spec{Name: "web", Image: "app:1", Env: map[string]string{"CONF": "x"},
 		Files: []workload.File{{Path: "/etc/app.conf", Variable: "CONF"}}}, state.ServiceOptions{}); err != nil {
@@ -134,7 +134,7 @@ func TestEntrypointOldAgent(t *testing.T) {
 	cp, subs := predeployCluster(t, &now, []string{"n1"})
 	ctx := context.Background()
 	cp.hub.unsubscribe(subs["n1"], now)
-	cp.hub.subscribe("n1", now, true, true, true, true, true, true, true, true, false)
+	cp.hub.subscribe("n1", now, true, true, true, true, true, true, true, true, false, true)
 	putWeb(t, cp, "plain", "app:1", nil)
 	if _, err := cp.PutService(ctx, "shop", "", workload.Spec{Name: "web", Image: "app:1", User: "1000"}, state.ServiceOptions{}); err != nil {
 		t.Fatal(err)

@@ -6,6 +6,7 @@
     domains = ["{{domain}}:8080"]
     volumes = ["castopod-media:/var/www/castopod/public/media"]
     secrets = ["CP_ANALYTICS_SALT"]
+    wait_for = ["castopod-mariadb", "castopod-redis"]
     [services.castopod.env]
       CP_BASEURL = "https://{{domain}}"
       CP_CACHE_HANDLER = "redis"

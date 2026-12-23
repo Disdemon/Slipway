@@ -6,6 +6,7 @@
     command = ["cloud", "serve"]
     domains = ["{{domain}}:8080"]
     secrets = ["ENGRAM_CLOUD_ADMIN", "ENGRAM_CLOUD_TOKEN", "ENGRAM_CLOUD_TOKEN_PEPPER", "ENGRAM_JWT_SECRET"]
+    wait_for = ["engram-postgresql"]
     [services.engram.env]
       ENGRAM_CLOUD_ALLOWED_PROJECTS = "*"
       ENGRAM_CLOUD_HOST = "0.0.0.0"

@@ -5,6 +5,7 @@
     image = "ghcr.io/miniflux/miniflux:2.3.5"
     domains = ["{{domain}}:8080"]
     secrets = ["ADMIN_PASSWORD"]
+    wait_for = ["miniflux-postgres"]
     [services.miniflux.env]
       ADMIN_USERNAME = "admin"
       BASE_URL = "https://{{domain}}"

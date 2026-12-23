@@ -299,7 +299,9 @@ func (cp *ControlPlane) conditions(ctx context.Context, now time.Time, book rule
 				a.NodeID = p.NodeID
 				add(a)
 			}
-			if down {
+			// One that runs once is not meant to run; that it failed is its
+			// deploy's to tell.
+			if down || svc.Spec.Once != nil {
 				continue
 			}
 			st := ws.GetState()

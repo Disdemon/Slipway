@@ -1,11 +1,14 @@
 package eject
 
 import (
+	"fmt"
+	"maps"
 	"strings"
 	"testing"
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/Disdemon/Slipway/internal/compose"
 	"github.com/Disdemon/Slipway/internal/state"
 	"github.com/Disdemon/Slipway/internal/workload"
 )
@@ -50,5 +53,30 @@ func TestEjectSharedVolume(t *testing.T) {
 	}
 	if strings.Contains(cf, "worker-uploads") {
 		t.Errorf("two volumes in\n%s", cf)
+	}
+}
+
+func TestEjectRunOnce(t *testing.T) {
+	svc := func(name string, once *workload.Once, waitFor ...string) state.Service {
+		return state.Service{Project: "shop", Name: name, Spec: workload.Spec{Name: name, Image: "app:1", Once: once, WaitFor: waitFor}}
+	}
+	out, err := Eject(Input{Project: "shop", Services: []state.Service{svc("web", nil, "setup", "cache", "gone"), svc("setup", &workload.Once{Retries: 2}, "cache"),
+		svc("fill", &workload.Once{}), svc("cache", nil)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Read back, it is what it was.
+	f, err := compose.Load([]byte(out.Files["docker-compose.yml"]), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plans, _ := compose.Translate(f, compose.Source{})
+	got := map[string]string{}
+	for _, p := range plans {
+		got[p.Name] = fmt.Sprintf("%v %v", p.Spec.Once, p.Spec.WaitFor)
+	}
+	want := map[string]string{"web": "<nil> [setup]", "setup": "&{2 0} [cache]", "fill": "&{0 0} []", "cache": "<nil> []"}
+	if !maps.Equal(got, want) {
+		t.Errorf("got %v from\n%s", got, out.Files["docker-compose.yml"])
 	}
 }

@@ -32,6 +32,8 @@ A `postgres`, `mysql`, `mariadb`, `mongo` or `redis` service with a password bec
 
 Whatever Slipway cannot run is left out with a warning on the stack. Examples are mounted folders of the server, `healthcheck`, `networks` and build secrets read from files. Names Slipway does not allow, such as `worker_jobs`, are changed (`worker-jobs`) with a warning. Only a file that does not parse, or has no service Slipway can run, is refused.
 
+`depends_on` works as it does in Compose: with `condition: service_healthy` or `service_completed_successfully` the app [waits](/guides/deploying/#wait-for-other-apps). A service that others wait for to complete [runs once](/guides/deploying/#apps-that-run-once), as does one with `restart: "no"` that has no ports and that nothing depends on. Add `x-slipway-run-once: true` to say so of any other. A service with `deploy.replicas: 0` is left out.
+
 `build.args` become [build variables](/guides/environments-and-variables/#build-variables-and-build-secrets): build only, unless the service's `environment` has the name too. A `build.secrets` entry whose top-level secret is read from `environment` becomes a build-only secret of the same name, which you set with `slip env set --secret` after the first apply. The build mounts it as before.
 
 A text file mounted from beside the Compose file, such as `./nginx.conf:/etc/nginx/nginx.conf`, becomes one of the service's [config files](/guides/deploying/), as do `configs`. The Compose file has to come from a git repository for that: a pasted one has no files beside it, so add them under **Config files** in the service's **Settings**.
@@ -65,6 +67,14 @@ health = { path = "/healthz", timeout = "90s" } # restart = false leaves it alon
 pre_deploy = "npm run migrate"      # before each new version gets traffic
 pre_deploy_timeout = "20m"          # 10m if left out
 sleep_after = "30m"                 # stop it while nobody visits; "never" turns that off
+wait_for = ["db", "setup"]          # start a new version only once these are ready
+
+[services.setup]
+build = "."
+command = ["npm", "run", "seed"]
+run_once = true                     # once per deploy, then it stops
+run_once_timeout = "30m"            # 1h if left out
+run_once_retries = 3                # tries again when it fails; 0 if left out
 
 [databases.db]
 engine = "postgres"

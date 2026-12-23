@@ -12,6 +12,7 @@
   [services.tela-backend]
     image = "ghcr.io/zcag/tela-backend:0.7.0"
     secrets = ["TELA_API_KEY_SECRET", "TELA_SHARE_SECRET"]
+    wait_for = ["tela-postgres"]
     [services.tela-backend.env]
       TELA_DATABASE_URL = "postgres://tela:${{tela-postgres.POSTGRES_PASSWORD}}@tela-postgres:5432/tela?sslmode=disable"
       TELA_DECK_URL = "http://tela-deck:3344"

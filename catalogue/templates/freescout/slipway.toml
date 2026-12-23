@@ -6,6 +6,7 @@
     domains = ["{{domain}}"]
     volumes = ["freescout-data:/data", "freescout-logs:/logs"]
     secrets = ["ADMIN_PASS"]
+    wait_for = ["freescout-mariadb"]
     [services.freescout.env]
       ADMIN_EMAIL = "admin@example.com"
       APP_URL = "https://{{domain}}"

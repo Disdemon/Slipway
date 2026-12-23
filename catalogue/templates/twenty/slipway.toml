@@ -6,6 +6,7 @@
     domains = ["{{domain}}:3000"]
     volumes = ["twenty-local-storage:/app/packages/twenty-server/.local-storage"]
     secrets = ["APP_SECRET", "ENCRYPTION_KEY"]
+    wait_for = ["twenty-postgres", "twenty-redis"]
     [services.twenty.env]
       API_RATE_LIMITING_LIMIT = "100"
       API_RATE_LIMITING_TTL = "100"
@@ -31,6 +32,7 @@
     image = "twentycrm/twenty:v2.58"
     command = ["yarn", "worker:prod"]
     volumes = ["twenty-local-storage:/app/packages/twenty-server/.local-storage"]
+    wait_for = ["twenty"]
     [services.twenty-worker.env]
       API_RATE_LIMITING_LIMIT = "100"
       API_RATE_LIMITING_TTL = "100"

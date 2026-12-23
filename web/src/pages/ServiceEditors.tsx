@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { api, type Service, type SettingsChange } from '../api'
 import { bytes } from '../charts'
+import { listed, minutesText } from '../diagnose'
 import { saveText } from '../held'
 import { useResource } from '../live'
 import { Button, ErrorNote, Field, Icon, Input } from '../ui'
@@ -127,6 +128,87 @@ const mibText = (b?: number) => (b ? String(Math.round(b / MIB)) : '')
 const coresText = (m?: number) => (m ? String(m / 1000) : '')
 const coresOK = (v: string) => v === '' || (Number(v) >= 0.001 && Number(v) <= 1000)
 const cores = (percent: number) => `${(percent / 100).toFixed(percent < 100 ? 2 : 1)} cores`
+
+// onceText says how a service that runs once does.
+export function onceText(s: Service): string {
+  const o = s.spec.once
+  if (!o) return 'All the time'
+  return `Once per deploy, for up to ${minutesText(Math.max(1, Math.round((o.timeout_seconds || 3600) / 60)))}${o.retries ? `, and ${o.retries} more ${o.retries === 1 ? 'time' : 'times'} if it fails` : ''}`
+}
+
+// OnceEditor chooses whether the service is kept running, or does its work
+// once per deploy and stops.
+export function OnceEditor({ s, onSaved }: { s: Service; onSaved: () => void }) {
+  const o = s.spec.once
+  const had = { once: !!o, minutes: o?.timeout_seconds ? String(o.timeout_seconds / 60) : '', retries: o?.retries ? String(o.retries) : '' }
+  const [v, setV] = useState(had)
+  const { busy, error, save } = useSave(s, onSaved)
+  // What a service that stops cannot have.
+  const inTheWay = [
+    s.domains.length > 0 && 'its domain', !!s.spec.ports?.length && 'its server ports', s.replicas > 1 && 'its replicas', !!s.spec.pre_deploy && 'its pre-deploy command',
+  ].filter((x): x is string => !!x)
+  const seconds = v.minutes.trim() ? Math.round(Number(v.minutes) * 60) : 0
+  const minutesOK = !v.minutes.trim() || (seconds >= 1 && seconds <= 86400)
+  const retriesOK = v.retries === '' || Number(v.retries) <= 20
+  const changed = v.once !== had.once || (v.once && (v.minutes.trim() !== had.minutes || Number(v.retries) !== Number(had.retries)))
+  const choice = (once: boolean, title: string, text: string, disabled = false) => (
+    <label className={`flex gap-2.5 rounded-lg border px-3 py-2.5 ${disabled ? 'cursor-not-allowed border-line opacity-60' : `cursor-pointer ${v.once === once ? 'border-accent bg-accent/5' : 'border-line hover:bg-hover'}`}`}>
+      <input type="radio" name="once" className="mt-0.5 size-4 shrink-0 accent-accent" checked={v.once === once} disabled={disabled} onChange={() => setV((x) => ({ ...x, once }))} />
+      <span><span className="block font-medium text-zinc-200">{title}</span><span className="block text-xs text-zinc-400">{text}</span></span>
+    </label>
+  )
+  return (
+    <SettingForm s={s} label="How it runs" changed={changed} valid={minutesOK && retriesOK} busy={busy} error={error} onReset={() => setV(had)}
+      onSave={() => save(v.once ? { once: { retries: Number(v.retries), timeout_seconds: seconds } } : { keep_running: true })}>
+      <div className="grid gap-2 sm:grid-cols-2">
+        {choice(false, 'All the time', 'For a website, an API or a worker. Slipway starts it again if it stops.')}
+        {choice(true, 'Once per deploy', 'For a job that sets something up, such as filling a database. It stops when it is done.', !had.once && inTheWay.length > 0)}
+      </div>
+      {!had.once && inTheWay.length > 0 && <p className="text-xs text-zinc-500">To run it once, first remove {listed(inTheWay)}.</p>}
+      {v.once && (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Minutes it may take" hint="60 if left empty, 1440 at most."><Input value={v.minutes} inputMode="decimal" aria-invalid={!minutesOK}
+            onChange={(e) => setV((x) => ({ ...x, minutes: e.target.value.replace(/[^\d.]/g, '') }))} /></Field>
+          <Field label="Tries again if it fails" hint="Never if left empty, 20 times at most."><Input value={v.retries} inputMode="numeric" aria-invalid={!retriesOK}
+            onChange={(e) => setV((x) => ({ ...x, retries: digits(e.target.value) }))} /></Field>
+        </div>
+      )}
+      {v.once && !had.once && <p className="text-xs text-amber-300">{s.name} will stop when its command ends, and is not started again until the next deploy. If its command never ends, the deploy fails.</p>}
+    </SettingForm>
+  )
+}
+
+// WaitForEditor chooses the services whose deploys must have ended well
+// before a new version of this one starts.
+export function WaitForEditor({ s, siblings, onSaved }: { s: Service; siblings: Service[]; onSaved: () => void }) {
+  const had = s.spec.wait_for ?? []
+  const [picked, setPicked] = useState(had)
+  const { busy, error, save } = useSave(s, onSaved)
+  const others = siblings.filter((o) => o.name !== s.name).sort((a, b) => a.name.localeCompare(b.name))
+  const changed = picked.length !== had.length || picked.some((n) => !had.includes(n))
+  if (!others.length) return <p className="rounded-xl border border-line px-4 py-3 text-sm text-zinc-500">There is no other app here yet.</p>
+  return (
+    <SettingForm s={s} label="Wait for other apps" saveLabel={s.review_changes ? undefined : 'Save'} changed={changed} valid busy={busy} error={error}
+      onReset={() => setPicked(had)} onSave={() => save({ wait_for: picked })}
+      note="A new version starts only once these are deployed and healthy, or finished if they run once. Until then the old one keeps running.">
+      <div className="flex max-h-56 flex-wrap gap-2 overflow-y-auto">
+        {others.map((o) => {
+          const on = picked.includes(o.name)
+          // Two that wait for each other would never start.
+          const back = !on && !!o.spec.wait_for?.includes(s.name)
+          return (
+            <label key={o.id} title={back ? `${o.name} waits for ${s.name}` : undefined}
+              className={`flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs ${back ? 'cursor-not-allowed border-line text-zinc-500' : `cursor-pointer ${on ? 'border-accent bg-accent/5 text-zinc-100' : 'border-line text-zinc-300 hover:bg-hover'}`}`}>
+              <input type="checkbox" className="size-3.5 accent-accent" checked={on} disabled={back}
+                onChange={() => setPicked((x) => (on ? x.filter((n) => n !== o.name) : [...x, o.name]))} />
+              {o.name}{o.spec.once && <span className="text-zinc-500">runs once</span>}
+            </label>
+          )
+        })}
+      </div>
+    </SettingForm>
+  )
+}
 
 // Used is one line of what a service used next to its limit.
 function Used({ title, now, peak, limit }: { title: string; now: string; peak: string; limit?: { text: string; share: number } }) {

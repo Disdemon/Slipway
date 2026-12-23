@@ -1,0 +1,18 @@
+title = "Silentsuite"
+description = "SilentSuite is an end-to-end encrypted calendar, contacts, tasks and notes suite: your browser encrypts the data before it reaches this server. It needs a domain with HTTPS, and syncs with the SilentSuite Android app and the Bridge for CalDAV/CardDAV apps."
+category = "Productivity"
+website = "https://silentsuite.io"
+tags = ["calendar", "contacts", "privacy", "self-hosted", "productivity"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["silentsuite-server.ETEBASE_OWNER_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.silentsuite-server]
+    ETEBASE_OWNER_PASSWORD = "hex:16"
+    ETEBASE_REGISTRATION_TOKEN = "hex:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

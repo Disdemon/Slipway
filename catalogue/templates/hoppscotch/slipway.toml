@@ -1,0 +1,41 @@
+# Hoppscotch: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.hoppscotch]
+    image = "hoppscotch/hoppscotch:2026.10.1"
+    domains = ["{{domain}}"]
+    secrets = ["DATA_ENCRYPTION_KEY"]
+    wait_for = ["hoppscotch-db-migration"]
+    [services.hoppscotch.env]
+      DATABASE_URL = "postgresql://postgres:${{hoppscotch-db.POSTGRES_PASSWORD}}@hoppscotch-db:5432/hoppscotch"
+      ENABLE_SUBPATH_BASED_ACCESS = "true"
+      MAILER_USE_CUSTOM_CONFIGS = "true"
+      VITE_ADMIN_URL = "https://{{domain}}/admin"
+      VITE_ALLOWED_AUTH_PROVIDERS = "GOOGLE,GITHUB,MICROSOFT,EMAIL"
+      VITE_APP_PRIVACY_POLICY_LINK = "https://docs.hoppscotch.io/support/privacy"
+      VITE_APP_TOS_LINK = "https://docs.hoppscotch.io/support/terms"
+      VITE_BACKEND_API_URL = "https://{{domain}}/backend/v1"
+      VITE_BACKEND_GQL_URL = "https://{{domain}}/backend/graphql"
+      VITE_BACKEND_WS_URL = "wss://{{domain}}/backend/graphql"
+      VITE_BASE_URL = "https://{{domain}}"
+      VITE_SHORTCODE_BASE_URL = "https://{{domain}}"
+      WHITELISTED_ORIGINS = "https://{{domain}}/backend,https://{{domain}},https://{{domain}}/admin"
+  [services.hoppscotch-db-migration]
+    image = "hoppscotch/hoppscotch:2026.10.1"
+    command = ["pnpx", "prisma", "migrate", "deploy"]
+    run_once = true
+    run_once_retries = 3
+    wait_for = ["hoppscotch-db"]
+    [services.hoppscotch-db-migration.env]
+      DATABASE_URL = "postgres://postgres:${{hoppscotch-db.POSTGRES_PASSWORD}}@hoppscotch-db:5432/hoppscotch"
+      POSTGRES_DB = "hoppscotch"
+      POSTGRES_PASSWORD = "${{hoppscotch-db.POSTGRES_PASSWORD}}"
+      POSTGRES_USER = "postgres"
+
+[databases]
+  [databases.hoppscotch-db]
+    engine = "postgres"
+    version = "15"
+    [databases.hoppscotch-db.env]
+      POSTGRES_DB = "hoppscotch"
+      POSTGRES_USER = "postgres"

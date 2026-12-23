@@ -5,6 +5,7 @@
     image = "lukevella/rallly:4.17.0"
     domains = ["{{domain}}:3000"]
     secrets = ["SECRET_PASSWORD"]
+    wait_for = ["rallly-db"]
     [services.rallly.env]
       BETTER_AUTH_TRUSTED_ORIGINS = "https://{{domain}}"
       DATABASE_URL = "postgres://postgres:${{rallly-db.POSTGRES_PASSWORD}}@${{rallly-db.SLIPWAY_PRIVATE_HOST}}:5432/rallly"

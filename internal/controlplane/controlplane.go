@@ -132,12 +132,16 @@ type ControlPlane struct {
 	now        func() time.Time
 	// started is when this slipd started: a node not seen since is
 	// counted as offline from then.
-	started   time.Time
-	hub       *hub
-	requests  requests
-	shells    shells
-	reports   *reports
-	events    *Broker
+	started  time.Time
+	hub      *hub
+	requests requests
+	shells   shells
+	reports  *reports
+	events   *Broker
+	// waits is what the servers were last told that pending deploys wait
+	// for, by service.
+	waitsMu   sync.Mutex
+	waits     map[string]string
 	mesh      mesh.Plan
 	publicURL string
 	// imageDigest looks up which version an image's tag names now.

@@ -168,6 +168,38 @@ Two things to watch:
 - **Migrations must work with the running version.** The old code keeps serving against the new schema until the new version has taken over, and Slipway does not undo a migration when a deploy fails or is rolled back. Add columns in one release and remove the old ones in a later one.
 - **Previews run it too.** A preview gets an empty copy of a database Slipway runs, and never the base's secrets. But a plain variable that points at a database elsewhere still does, so a pull request's migration would run against it. Keep such URLs as secrets, or [override them for previews](/guides/previews/#variables-and-overrides).
 
+## Apps that run once
+
+Some apps do one job and stop, such as one that fills a database or makes a storage bucket. Tell Slipway, and it does not start them again when they are done:
+
+```sh
+slip run --name setup --image you/app:2 --once --once-retries 3 --once-timeout 30m -- npm run seed
+```
+
+In the Control Center, choose **Once per deploy** under **How it runs** in the app's **Settings**.
+
+- Each deploy runs it once. The deploy has succeeded when it stops with exit code 0, and failed when it stops with another or takes longer than its time limit: 1 hour by default, at most 24.
+- It is tried again after a failure only as often as you say, up to 20 times.
+- **Run again** runs it once more. If it still runs, that run is stopped first.
+- Its logs stay until the next deploy.
+- It has no domain, server ports, replicas or pre-deploy command, and Slipway does not roll it back when it fails.
+
+For a command of the app's own image, a [pre-deploy command](#pre-deploy-command) is simpler. For something every hour or night, use a [cron job](/guides/cron-and-shell/).
+
+## Wait for other apps
+
+A new version can wait until other apps of its environment are ready:
+
+```sh
+slip run --name app --image you/app:2 --wait-for db --wait-for setup
+```
+
+It starts once the latest deploy of each has gone well: healthy, or finished if it runs once. Until then the old version keeps running, and the app's page says what it waits for. If one of them fails, the deploy stays where it is and goes on by itself after you deploy that one again.
+
+In the Control Center it is **Wait for other apps** in the app's **Settings**, and in `slipway.toml` it is `wait_for`. Changing it deploys nothing. [Cron jobs](/guides/cron-and-shell/) do not wait.
+
+Both need the current agent. A server with an older one fails the deploy, and says which server it is.
+
 ## Review changes before they deploy
 
 What you save in the dashboard does not deploy at once. Variables, the image, limits, the health check, commands, kept folders, server ports and config files wait, and a bar at the top of the project says how many changes there are.

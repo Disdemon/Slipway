@@ -1,0 +1,40 @@
+title = "Ente Photos"
+description = "Ente Photos is an end-to-end encrypted, open-source alternative to Google Photos and iCloud — back up, organize and share your photos and videos with encryption only you control."
+category = "Media"
+website = "https://ente.io"
+tags = ["photos", "privacy", "backup"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[[inputs]]
+  key = "ente_museum_domain"
+  label = "Domain for ente-museum"
+  hint = "Another domain pointed at your servers."
+  kind = "domain"
+  default = ""
+  optional = false
+
+[[inputs]]
+  key = "ente_albums_domain"
+  label = "Domain for ente-albums"
+  hint = "Another domain pointed at your servers."
+  kind = "domain"
+  default = ""
+  optional = false
+
+[[inputs]]
+  key = "ente_s3_domain"
+  label = "Domain for ente-s3"
+  hint = "Another domain pointed at your servers."
+  kind = "domain"
+  default = ""
+  optional = false
+
+[generate]
+  [generate.ente-s3]
+    S3_SECRET = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

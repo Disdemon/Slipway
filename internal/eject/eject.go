@@ -67,6 +67,7 @@ type composeService struct {
 	Command     []string                   `yaml:"command,omitempty"`
 	User        string                     `yaml:"user,omitempty"`
 	Restart     string                     `yaml:"restart"`
+	DependsOn   map[string]composeDepends  `yaml:"depends_on,omitempty"`
 	Environment map[string]string          `yaml:"environment,omitempty"`
 	Ports       []string                   `yaml:"ports,omitempty"`
 	Volumes     []string                   `yaml:"volumes,omitempty"`
@@ -75,6 +76,12 @@ type composeService struct {
 	CPUs        float64                    `yaml:"cpus,omitempty"`
 	Deploy      *composeDeploy             `yaml:"deploy,omitempty"`
 	Networks    map[string]*composeNetwork `yaml:"networks,omitempty"`
+}
+
+// composeDepends is what must be true of a service before one that needs it
+// starts.
+type composeDepends struct {
+	Condition string `yaml:"condition"`
 }
 
 type composeDeploy struct {
@@ -207,6 +214,25 @@ func (e *ejector) service(s state.Service) (*composeService, string) {
 		}
 		if s.Spec.CPUReserved > 0 {
 			r.CPUs = strconv.FormatFloat(float64(s.Spec.CPUReserved)/1000, 'f', -1, 64)
+		}
+	}
+	if o := s.Spec.Once; o != nil {
+		out.Restart = "no"
+		if o.Retries > 0 {
+			out.Restart = fmt.Sprintf("on-failure:%d", o.Retries)
+		}
+	}
+	for _, name := range s.Spec.WaitFor {
+		other, ok := e.byName[name]
+		if !ok {
+			continue
+		}
+		if out.DependsOn == nil {
+			out.DependsOn = map[string]composeDepends{}
+		}
+		out.DependsOn[name] = composeDepends{Condition: "service_started"}
+		if other.Spec.Once != nil {
+			out.DependsOn[name] = composeDepends{Condition: "service_completed_successfully"}
 		}
 	}
 	var comment string

@@ -28,3 +28,4 @@
     command = ["-v=0", "volume", "-mserver=seaweedfs-master:9333", "-port=8080", "-dir=/data/volume", "-max=100"]
     volumes = ["seaweedfs-volume-volume:/data/volume"]
     memory = "1024m"
+    wait_for = ["seaweedfs-master"]

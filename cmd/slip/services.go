@@ -86,9 +86,17 @@ Flags:
 	health := addHealthFlags(fs)
 	preDeploy := fs.String("pre-deploy", "", "a command to run before each deploy, such as a database migration (see slip pre-deploy -h)")
 	preDeployTime := fs.Duration("pre-deploy-timeout", 0, "how long it may run, up to 1h (default 10m)")
+	once := fs.Bool("once", false, "run once per deploy and stop, as a service that fills a database does, instead of being kept running")
+	onceRetries := fs.Int("once-retries", 0, "with --once, how many times to start it again after it failed, up to 20")
+	onceTimeout := fs.Duration("once-timeout", 0, "with --once, how long it may take, up to 24h (default 1h)")
+	var waitFor stringList
+	fs.Var(&waitFor, "wait-for", "start a new version only once the latest deploy of this service of the environment ended well (repeatable)")
 	detach := fs.Bool("detach", false, "return at once instead of waiting for the deploy")
 	if err := fs.Parse(args); err != nil {
 		return err
+	}
+	if !*once && (*onceRetries != 0 || *onceTimeout != 0) {
+		return errors.New("--once-retries and --once-timeout go with --once")
 	}
 	if *name == "" || (*image == "") == (*gitRepo == "") {
 		fs.Usage()
@@ -103,7 +111,10 @@ Flags:
 	}
 
 	spec := workload.Spec{Name: *name, Image: *image, Command: fs.Args(), CPUMillis: int64(*cpus * 1000), CPUReserved: int64(*reserveCPUs * 1000),
-		Entrypoint: cron.Argv(*entrypoint), User: *user}
+		Entrypoint: cron.Argv(*entrypoint), User: *user, WaitFor: waitFor}
+	if *once {
+		spec.Once = &workload.Once{Retries: *onceRetries, TimeoutSeconds: int(onceTimeout.Seconds())}
+	}
 	for _, p := range ports {
 		port, err := parsePort(p)
 		if err != nil {

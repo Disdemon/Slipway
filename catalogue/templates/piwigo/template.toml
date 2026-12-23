@@ -1,0 +1,16 @@
+title = "Piwigo"
+description = "Open-source photo gallery software to publish and manage picture collections on your own server."
+category = "Media"
+website = "https://piwigo.org"
+tags = ["photos", "gallery", "media"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.piwigo-mariadb]
+    MARIADB_PASSWORD = "alnum:20"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

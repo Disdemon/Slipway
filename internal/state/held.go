@@ -366,6 +366,8 @@ func heldChanges(live, want Service, h *held) []HeldChange {
 		{"command", "Start command", command(o.Command), command(n.Command)},
 		{"entrypoint", "Entrypoint", command(o.Entrypoint), command(n.Entrypoint)},
 		{"user", "User it runs as", o.User, n.User},
+		{"once", "Runs once", onceLabel(o), onceLabel(n)},
+		{"wait_for", "Waits for", strings.Join(o.Normalized().WaitFor, ", "), strings.Join(n.Normalized().WaitFor, ", ")},
 		{"pre_deploy", "Pre-deploy command", pre(o.PreDeploy), pre(n.PreDeploy)},
 		{"health", "Health check", healthLabel(o.Health), healthLabel(n.Health)},
 		{"memory_bytes", "Memory limit", amount(o.MemoryBytes, memoryLabel), amount(n.MemoryBytes, memoryLabel)},

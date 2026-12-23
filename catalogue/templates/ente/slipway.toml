@@ -1,0 +1,80 @@
+# Ente Photos: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.ente]
+    image = "ghcr.io/ente/web:b665538f70621797702313cabff0db989081eeab"
+    domains = ["{{domain}}:3000"]
+    [services.ente.env]
+      ENTE_ALBUMS_ORIGIN = "https://{{ente_albums_domain}}"
+      ENTE_API_ORIGIN = "https://{{ente_museum_domain}}"
+  [services.ente-albums]
+    image = "ghcr.io/ente/web:b665538f70621797702313cabff0db989081eeab"
+    domains = ["{{ente_albums_domain}}:3002"]
+    [services.ente-albums.env]
+      ENTE_ALBUMS_ORIGIN = "https://{{ente_albums_domain}}"
+      ENTE_API_ORIGIN = "https://{{ente_museum_domain}}"
+      ENTE_PHOTOS_ORIGIN = "https://{{domain}}"
+  [services.ente-museum]
+    image = "ghcr.io/ente/server:c2e571c599222ef6f8349dcc638bf23e0d885e21"
+    entrypoint = ["/bin/sh", "-c"]
+    command = ["set -e\nif [ ! -f /config/keys.env ]; then\n  {\n    echo \"export ENTE_KEY_ENCRYPTION=$(head -c 32 /dev/urandom | base64 | tr -d '\\n')\"\n    echo \"export ENTE_KEY_HASH=$(head -c 64 /dev/urandom | base64 | tr -d '\\n')\"\n    echo \"export ENTE_JWT_SECRET=$(head -c 32 /dev/urandom | base64 | tr -d '\\n' | tr '+/' '-_')\"\n  } > /config/keys.env\nfi\n. /config/keys.env\nexec ./museum\n"]
+    domains = ["{{ente_museum_domain}}:8080"]
+    volumes = ["ente-museum-data:/data", "ente-museum-config:/config"]
+    wait_for = ["ente-postgres", "ente-s3-init"]
+    [services.ente-museum.env]
+      ENTE_APPS_ACCOUNTS = "https://{{domain}}"
+      ENTE_APPS_CAST = "https://{{domain}}"
+      ENTE_APPS_PUBLIC_ALBUMS = "https://{{ente_albums_domain}}"
+      ENTE_DB_HOST = "${{ente-postgres.SLIPWAY_PRIVATE_HOST}}"
+      ENTE_DB_NAME = "ente_db"
+      ENTE_DB_PASSWORD = "${{ente-postgres.POSTGRES_PASSWORD}}"
+      ENTE_DB_PORT = "5432"
+      ENTE_DB_USER = "ente"
+      ENTE_HTTP_USE_TLS = "false"
+      ENTE_PHOTOS_ORIGIN = "https://{{domain}}"
+      ENTE_S3_B2_EU_CEN_ARE_LOCAL_BUCKETS = "true"
+      ENTE_S3_B2_EU_CEN_BUCKET = "b2-eu-cen"
+      ENTE_S3_B2_EU_CEN_ENDPOINT = "https://{{ente_s3_domain}}"
+      ENTE_S3_B2_EU_CEN_KEY = "enteadmin"
+      ENTE_S3_B2_EU_CEN_REGION = "us-east-1"
+      ENTE_S3_B2_EU_CEN_SECRET = "${{ente-s3.S3_SECRET}}"
+      ENTE_S3_B2_EU_CEN_USE_PATH_STYLE_URLS = "true"
+      ENTE_S3_SCW_EU_FR_V3_ARE_LOCAL_BUCKETS = "true"
+      ENTE_S3_SCW_EU_FR_V3_BUCKET = "scw-eu-fr-v3"
+      ENTE_S3_SCW_EU_FR_V3_ENDPOINT = "https://{{ente_s3_domain}}"
+      ENTE_S3_SCW_EU_FR_V3_KEY = "enteadmin"
+      ENTE_S3_SCW_EU_FR_V3_REGION = "us-east-1"
+      ENTE_S3_SCW_EU_FR_V3_SECRET = "${{ente-s3.S3_SECRET}}"
+      ENTE_S3_SCW_EU_FR_V3_USE_PATH_STYLE_URLS = "true"
+      ENTE_S3_WASABI_EU_CENTRAL_2_V3_ARE_LOCAL_BUCKETS = "true"
+      ENTE_S3_WASABI_EU_CENTRAL_2_V3_BUCKET = "wasabi-eu-central-2-v3"
+      ENTE_S3_WASABI_EU_CENTRAL_2_V3_ENDPOINT = "https://{{ente_s3_domain}}"
+      ENTE_S3_WASABI_EU_CENTRAL_2_V3_KEY = "enteadmin"
+      ENTE_S3_WASABI_EU_CENTRAL_2_V3_REGION = "us-east-1"
+      ENTE_S3_WASABI_EU_CENTRAL_2_V3_SECRET = "${{ente-s3.S3_SECRET}}"
+      ENTE_S3_WASABI_EU_CENTRAL_2_V3_USE_PATH_STYLE_URLS = "true"
+  [services.ente-s3]
+    image = "chrislusf/seaweedfs:4.52"
+    entrypoint = ["/bin/sh", "-ec"]
+    command = ["mkdir -p /etc/seaweedfs\nprintf '{\"identities\":[{\"name\":\"ente\",\"credentials\":[{\"accessKey\":\"enteadmin\",\"secretKey\":\"%s\"}],\"actions\":[\"Admin\",\"Read\",\"Write\",\"List\",\"Tagging\"]}]}' \"${S3_SECRET}\" > /etc/seaweedfs/s3.json\nexec weed server -dir=/storage -ip.bind=0.0.0.0 -master.volumeSizeLimitMB=1024 -volume.max=0 -s3 -s3.port=9000 -s3.config=/etc/seaweedfs/s3.json\n"]
+    domains = ["{{ente_s3_domain}}:9000"]
+    volumes = ["ente-s3-data:/storage"]
+    secrets = ["S3_SECRET"]
+  [services.ente-s3-init]
+    image = "amazon/aws-cli:2.42.6"
+    entrypoint = ["sh", "-c", "for b in b2-eu-cen wasabi-eu-central-2-v3 scw-eu-fr-v3; do aws --endpoint-url http://ente-s3:9000 s3api head-bucket --bucket $b 2>/dev/null || aws --endpoint-url http://ente-s3:9000 s3 mb s3://$b || exit 1; done; aws --endpoint-url http://ente-s3:9000 s3 ls"]
+    run_once = true
+    run_once_retries = 3
+    wait_for = ["ente-s3"]
+    [services.ente-s3-init.env]
+      AWS_ACCESS_KEY_ID = "enteadmin"
+      AWS_DEFAULT_REGION = "us-east-1"
+      AWS_SECRET_ACCESS_KEY = "${{ente-s3.S3_SECRET}}"
+
+[databases]
+  [databases.ente-postgres]
+    engine = "postgres"
+    version = "15"
+    [databases.ente-postgres.env]
+      POSTGRES_DB = "ente_db"
+      POSTGRES_USER = "ente"

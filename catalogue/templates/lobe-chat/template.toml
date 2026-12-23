@@ -1,10 +1,27 @@
 title = "Lobe Chat"
-description = "Lobe Chat - an open-source, modern-design AI chat framework."
-category = "Communication"
-website = "https://chat-preview.lobehub.com/"
-tags = ["ia", "chat"]
-source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
-notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+description = "LobeHub (formerly Lobe Chat) is an open-source AI chat and agent workspace for many model providers."
+category = "AI"
+website = "https://lobehub.com/docs/self-hosting/platform/docker-compose"
+tags = ["ai", "chat", "openai", "llm", "chatbot", "agent", "lobehub"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running.\nOptional settings it reads, which you can add on the Variables tab: OPENAI_API_KEY."
+
+[[inputs]]
+  key = "lobe_chat_rustfs_domain"
+  label = "Domain for lobe-chat-rustfs"
+  hint = "Another domain pointed at your servers."
+  kind = "domain"
+  default = ""
+  optional = false
+
+[generate]
+  [generate.lobe-chat]
+    AUTH_SECRET = "base64:24"
+    KEY_VAULTS_SECRET = "base64:24"
+  [generate.lobe-chat-postgresql]
+    POSTGRES_PASSWORD = "alnum:32"
+  [generate.lobe-chat-rustfs]
+    RUSTFS_SECRET_KEY = "alnum:32"
 
 [check]
   path = "/"

@@ -6,6 +6,7 @@
     domains = ["{{domain}}"]
     secrets = ["ERRBIT_ADMIN_PASSWORD", "SECRET_KEY_BASE"]
     pre_deploy = "bundle exec rails errbit:bootstrap"
+    wait_for = ["errbit-mongo"]
     [services.errbit.env]
       ERRBIT_ADMIN_EMAIL = "admin@example.com"
       ERRBIT_ADMIN_USER = "errbit"

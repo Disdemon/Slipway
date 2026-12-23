@@ -10,8 +10,10 @@ notes = "A community template converted from Dokploy's templates; Slipway has no
 [generate]
   [generate.cypht]
     AUTH_PASSWORD = "alnum:24"
-    DB_PASS = "alnum:32"
-    REDIS_PASS = "alnum:32"
+  [generate.cypht-db]
+    MARIADB_PASSWORD = "alnum:32"
+  [generate.cypht-redis]
+    REDIS_PASSWORD = "alnum:32"
 
 [check]
   path = "/"
