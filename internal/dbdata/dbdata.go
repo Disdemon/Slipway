@@ -240,10 +240,11 @@ func newMark() string {
 
 // wrapper runs the client given as $0, with its errors apart, and stops it
 // once it has printed enough. The mark $1 and the exit code follow the
-// output, then the errors. The output is cut by closing the pipe, so the
-// client stops reading a table no one will see.
+// output, then the errors. The output is cut by closing the pipe and ending
+// the client, so it stops reading a table no one will see: MySQL's takes no
+// notice of a closed pipe. The client is what the subshell becomes with exec.
 const wrapper = `umask 077; d=$(mktemp -d) || exit 1; trap 'rm -rf "$d"' EXIT
-{ ( %s ) 2>"$d/err"; echo $? >"$d/code"; } | head -c %d
+{ ( sh -c 'echo "$PPID"' >"$d/pid"; %s ) 2>"$d/err"; echo $? >"$d/code"; } 2>/dev/null | { head -c %d; [ -e "$d/code" ] || kill "$(cat "$d/pid")" 2>/dev/null; }
 printf '\n%%s %%s\n' "$1" "$(cat "$d/code" 2>/dev/null || echo cut)"; head -c 8192 "$d/err"`
 
 // output is what a client printed.

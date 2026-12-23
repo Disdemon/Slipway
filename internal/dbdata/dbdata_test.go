@@ -5,10 +5,12 @@ import (
 	"encoding/csv"
 	"errors"
 	"fmt"
+	osexec "os/exec"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -53,6 +55,44 @@ func TestSplit(t *testing.T) {
 // answer is what the wrapper prints around a client's output.
 func answer(cmd []string, stdout string, code int, stderr string) string {
 	return fmt.Sprintf("%s\n%s %d\n%s", stdout, cmd[4], code, stderr)
+}
+
+// TestWrapper runs the wrapper in a real shell, with a client that takes no
+// notice of a closed pipe, as MySQL's does.
+func TestWrapper(t *testing.T) {
+	ran := false
+	for _, sh := range []string{"sh", "dash"} {
+		path, err := osexec.LookPath(sh)
+		if err != nil {
+			continue
+		}
+		ran = true
+		t.Run(sh, func(t *testing.T) {
+			run := func(ctx context.Context, cmd []string, input string) (string, error) {
+				c := osexec.CommandContext(ctx, path, cmd[1:]...)
+				c.Stdin = strings.NewReader(input)
+				out, err := c.Output()
+				return string(out), err
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+			defer cancel()
+			out, err := exec(ctx, run, "exec cat", "hello")
+			if err != nil || out.text != "hello" || out.cut {
+				t.Fatalf("got %+v, %v", out, err)
+			}
+			var e *Error
+			if _, err = exec(ctx, run, "echo no such table >&2; exit 3", ""); !errors.As(err, &e) || e.Message != "no such table" {
+				t.Fatalf("a failure: %v", err)
+			}
+			out, err = exec(ctx, run, `trap '' PIPE; exec sh -c 'l=$(head -c 60000 /dev/zero | tr "\\0" x); while :; do echo "$l"; done'`, "")
+			if err != nil || !out.cut || len(out.text) != maxOutput {
+				t.Fatalf("too much: %d bytes, cut %v, %v", len(out.text), out.cut, err)
+			}
+		})
+	}
+	if !ran {
+		t.Skip("no shell here")
+	}
 }
 
 func TestMySQLAnswers(t *testing.T) {

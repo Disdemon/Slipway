@@ -67,7 +67,7 @@ func myQuote(v string) (string, error) {
 // script starts the client as root of the service's database. The password
 // goes in a file only the container's root reads, not on a command line.
 func (m mysql) script() string {
-	return `printf '[client]\nuser=root\npassword="%s"\n' "$` + m.vars + `_ROOT_PASSWORD" >"$d/cnf"; ` +
+	return `printf '[client]\nuser=root\npassword="%s"\n' "$` + m.vars + `_ROOT_PASSWORD" >"$d/cnf"; exec ` +
 		m.client + ` --defaults-extra-file="$d/cnf" --xml --quick --default-character-set=utf8mb4 "$` + m.vars + `_DATABASE"`
 }
 
