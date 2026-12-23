@@ -273,7 +273,7 @@ func (cp *ControlPlane) pullRequest(ctx context.Context, svc state.Service, c *g
 		return HookResult{Status: http.StatusConflict, Message: err.Error()}
 	case errors.Is(err, ErrInvalidArgument):
 		if strings.Contains(err.Error(), "previews are off") {
-			return ignored("%v; turn them on with: slip previews enable --project %s --domain <domain>", err, svc.Project)
+			return ignored("%v; turn them on in the project's settings, or with: slip previews enable --project %s --domain <domain>", err, svc.Project)
 		}
 		return HookResult{Status: http.StatusConflict, Message: err.Error()}
 	case err != nil:

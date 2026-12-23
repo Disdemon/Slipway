@@ -520,7 +520,7 @@ func removeService(c *client, args []string, stdout, stderr io.Writer) error {
 	return nil
 }
 
-func projectsCommand(c *client, args []string, stdout io.Writer) error {
+func projectsCommand(c *client, args []string, stdout, stderr io.Writer) error {
 	switch {
 	case len(args) == 0:
 		var resp struct {
@@ -545,14 +545,27 @@ func projectsCommand(c *client, args []string, stdout io.Writer) error {
 		}
 		fmt.Fprintf(stdout, "Project %s created. Add a service with: slip run --project %s --name web --image nginx:1.27\n", args[1], args[1])
 		return nil
-	case len(args) == 2 && args[0] == "rm":
-		if err := c.do(http.MethodDelete, "/api/v1/projects/"+url.PathEscape(args[1]), nil, nil); err != nil {
+	case len(args) >= 2 && args[0] == "rm":
+		fs := flag.NewFlagSet("projects rm", flag.ContinueOnError)
+		fs.SetOutput(stderr)
+		services := fs.Int("services", 0, "how many services to delete with it: all it has, or nothing goes")
+		if err := fs.Parse(args[1:]); err != nil {
 			return err
 		}
-		fmt.Fprintf(stdout, "Project %s removed.\n", args[1])
+		if fs.NArg() != 1 {
+			return errors.New("usage: slip projects rm [--services N] <name>")
+		}
+		var body any
+		if *services != 0 {
+			body = map[string]int{"services": *services}
+		}
+		if err := c.do(http.MethodDelete, "/api/v1/projects/"+url.PathEscape(fs.Arg(0)), body, nil); err != nil {
+			return err
+		}
+		fmt.Fprintf(stdout, "Project %s removed.\n", fs.Arg(0))
 		return nil
 	default:
-		return errors.New("usage: slip projects | slip projects create <name> | slip projects rm <name>")
+		return errors.New("usage: slip projects | slip projects create <name> | slip projects rm [--services N] <name>")
 	}
 }
 

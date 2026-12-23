@@ -322,9 +322,10 @@ type Store interface {
 	// CreateProject makes a project with its production environment.
 	CreateProject(ctx context.Context, name string, now time.Time) (Project, error)
 	ListProjects(ctx context.Context) ([]Project, error)
-	// DeleteProject removes an empty project; ErrConflict if it has services
-	// or previews.
-	DeleteProject(ctx context.Context, name string) error
+	// DeleteProject removes a project with its services, which must be as
+	// many as the caller expects: 0 for an empty project. It is ErrConflict
+	// when it has more or fewer, previews, or a service being moved.
+	DeleteProject(ctx context.Context, name string, services int) (Change, error)
 
 	// CreateEnvironment makes an environment, empty or a copy of from.
 	CreateEnvironment(ctx context.Context, project, name, from string, now time.Time) (EnvironmentCopy, error)

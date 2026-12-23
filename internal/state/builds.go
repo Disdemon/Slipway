@@ -560,7 +560,7 @@ func chooseBuilder(ctx context.Context, tx pgx.Tx, serviceNode string) (string, 
 		   n.enrolled_at, n.id
 		 LIMIT 1`, serviceNode).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", kindError(ErrInvalid, errors.New("no server builds images yet; make one a builder with: slip nodes builder <server>"))
+		return "", kindError(ErrInvalid, errors.New("no server builds images yet; choose one on the Servers page, or with: slip nodes builder <server>"))
 	}
 	return id, err
 }

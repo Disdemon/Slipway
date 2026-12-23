@@ -11,7 +11,8 @@ Services live in **projects**. A project's services run in **environments**. Eve
 ```sh
 slip projects                         # projects and their environments
 slip projects create shop
-slip projects rm shop                 # only an empty project
+slip projects rm shop                 # an empty project
+slip projects rm --services 3 shop    # and the 3 services it has, if it has exactly 3
 slip environments --project shop
 slip environments create --project shop staging                       # empty
 slip environments create --project shop --from production staging    # a copy of production
@@ -102,6 +103,8 @@ slip run --name web --image you/web \
 ```
 
 Copies of the environment then point at their own `db` without editing anything. A reference can refer to a secret, and a database's connection URL: `slip env set web 'DATABASE_URL=${{db.DATABASE_URL}}'`.
+
+In the dashboard you do not need to know the syntax. On a service's **Variables** tab, **Connect** next to another service adds the variable that reaches it: a database's URL, or an app's private address and port. For anything else, type `${` in a value and pick from the list.
 
 - References resolve when a deploy happens. The container gets the value. The stored spec keeps the reference.
 - When a variable changes, the services that refer to it deploy again, each health-gated.

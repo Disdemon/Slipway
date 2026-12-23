@@ -15,6 +15,18 @@ workflow fails for a tag without one.
 - Settings are in sections with addresses of their own, such as
   `/settings#backups`.
 - Fixed: a project's settings page was blank in the newest browsers.
+- Logs are live as soon as you open them, with times in your own timezone,
+  errors and warnings marked, and search as you type.
+- **Connect** on an app's Variables tab adds the variable it needs to reach a
+  database or another app. Typing `${` in a value lists everything else you
+  can refer to.
+- The first app you deploy from git sets up a server to build it. Before, the
+  dashboard told you to run a command. Change it on the Servers page.
+- Turn pull request previews on and off, and change them, in a project's
+  settings.
+- Delete a project together with its services, after typing its name, or with
+  `slip projects rm --services N`. The files and database contents stay on the
+  servers.
 - One app can no longer take its server down: some memory is kept for the
   system and Slipway, Docker's log files are limited to 30 MB for each
   container, and an app may have 4096 processes. It applies to each app from

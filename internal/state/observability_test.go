@@ -135,7 +135,7 @@ func TestAlerts(t *testing.T) {
 		t.Fatalf("after forgetting = %+v %v", all, err)
 	}
 	// Removing the project removes what it changed.
-	if err := s.DeleteProject(ctx, "shop"); err != nil {
+	if err := deleteProject(s, "shop", 0); err != nil {
 		t.Fatal(err)
 	}
 	if all, err := s.ProjectAlertRules(ctx, ""); err != nil || len(all) != 0 {

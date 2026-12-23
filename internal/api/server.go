@@ -38,7 +38,7 @@ type ControlPlane interface {
 	RemoveNode(ctx context.Context, id string) error
 	CreateProject(ctx context.Context, name string) (state.Project, error)
 	ListProjects(ctx context.Context) ([]state.Project, error)
-	DeleteProject(ctx context.Context, name string) error
+	DeleteProject(ctx context.Context, name string, services int) error
 	CreateEnvironment(ctx context.Context, project, name, from string) (controlplane.EnvironmentCopy, error)
 	DeleteEnvironment(ctx context.Context, project, name, reason string) (state.Environment, error)
 	// The service methods take a project, an environment ("" is
@@ -605,8 +605,24 @@ func (s *server) listProjects(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"projects": projects})
 }
 
+// DeleteProjectRequest is the optional body of DELETE
+// /api/v1/projects/{project}. Services says how many services go with it: the
+// project must have exactly that many, so what goes is what was agreed to.
+// Without it, only an empty project is deleted.
+type DeleteProjectRequest struct {
+	Services int `json:"services,omitempty"`
+}
+
 func (s *server) deleteProject(w http.ResponseWriter, r *http.Request) {
-	if err := s.cp.DeleteProject(r.Context(), r.PathValue("project")); err != nil {
+	var req DeleteProjectRequest
+	if r.ContentLength != 0 && !decodeStrict(w, r, &req, 1<<10) {
+		return
+	}
+	if req.Services < 0 {
+		writeError(w, http.StatusBadRequest, "services cannot be negative")
+		return
+	}
+	if err := s.cp.DeleteProject(r.Context(), r.PathValue("project"), req.Services); err != nil {
 		s.fail(w, err)
 		return
 	}

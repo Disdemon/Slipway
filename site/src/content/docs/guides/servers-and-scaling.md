@@ -27,7 +27,7 @@ Servers join a WireGuard mesh, so services reach each other by name from any ser
 
 ## Builders and the private registry
 
-Mark a server as a builder to build services from git:
+A builder is a server that builds services from git. Choose one with **Build here** on the Servers page, where you can also limit what builds may use, or with:
 
 ```sh
 slip nodes builder --cpus 2 --memory 4g <node-id>

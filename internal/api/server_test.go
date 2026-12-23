@@ -23,16 +23,17 @@ import (
 )
 
 type fakeControlPlane struct {
-	prov         provisioningFake
-	planFilter   state.PlanFilter
-	proposed     controlplane.ProposeRequest
-	proposedWith string
-	planBy       string
-	policies     []state.AIPolicy
-	catalogues   []controlplane.CatalogueView
-	refreshed    []string
-	audits       []state.AuditEntry
-	auditMu      sync.Mutex
+	deletedServices int
+	prov            provisioningFake
+	planFilter      state.PlanFilter
+	proposed        controlplane.ProposeRequest
+	proposedWith    string
+	planBy          string
+	policies        []state.AIPolicy
+	catalogues      []controlplane.CatalogueView
+	refreshed       []string
+	audits          []state.AuditEntry
+	auditMu         sync.Mutex
 	// shell opens terminal sessions; nil refuses them.
 	shell func(o controlplane.ShellOptions) (controlplane.ShellSession, error)
 	// cron* record what the cron routes were given.
@@ -178,10 +179,11 @@ func (f *fakeControlPlane) ListProjects(context.Context) ([]state.Project, error
 	return []state.Project{{ID: "prj_default", Name: "default"}}, nil
 }
 
-func (f *fakeControlPlane) DeleteProject(_ context.Context, name string) error {
+func (f *fakeControlPlane) DeleteProject(_ context.Context, name string, services int) error {
 	if name != "shop" {
 		return controlplane.ErrNotFound
 	}
+	f.deletedServices = services
 	return nil
 }
 
@@ -345,6 +347,12 @@ func TestProjects(t *testing.T) {
 	}
 	if rec := serve(t, cp, http.MethodGet, "/api/v1/projects", ""); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"name":"default"`) {
 		t.Fatalf("list: %d %s", rec.Code, rec.Body)
+	}
+	if rec := serve(t, cp, http.MethodDelete, "/api/v1/projects/shop", `{"services":3}`); rec.Code != http.StatusNoContent || cp.deletedServices != 3 {
+		t.Errorf("delete with services = %d, %d services", rec.Code, cp.deletedServices)
+	}
+	if rec := serve(t, cp, http.MethodDelete, "/api/v1/projects/shop", `{"services":-1}`); rec.Code != http.StatusBadRequest {
+		t.Errorf("delete with -1 services = %d", rec.Code)
 	}
 	if rec := serve(t, cp, http.MethodDelete, "/api/v1/projects/shop", ""); rec.Code != http.StatusNoContent {
 		t.Fatalf("delete: %d", rec.Code)

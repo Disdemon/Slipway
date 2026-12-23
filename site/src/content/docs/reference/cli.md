@@ -35,7 +35,7 @@ Commands:
   nodes prune <node-id>                Delete a server's old images now
   projects                             List projects and their environments
   projects create <name>               Create a project
-  projects rm <name>                   Remove an empty project
+  projects rm [--services N] <name>    Remove a project, with the services it has
   environments [--project P]           List a project's environments
   environments create [--from E] <name> | rm <name>
                                        Make one, empty or a copy, or remove one
@@ -493,7 +493,7 @@ Flags:
 ## slip projects
 
 ```text
-usage: slip projects | slip projects create <name> | slip projects rm <name>
+usage: slip projects | slip projects create <name> | slip projects rm [--services N] <name>
 ```
 
 ## slip previews

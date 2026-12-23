@@ -250,12 +250,36 @@ func (cp *ControlPlane) ListProjects(ctx context.Context) ([]state.Project, erro
 	return cp.store.ListProjects(ctx)
 }
 
-// DeleteProject removes a project that has no services.
-func (cp *ControlPlane) DeleteProject(ctx context.Context, name string) error {
-	if err := cp.store.DeleteProject(ctx, name); err != nil {
-		return err
+// DeleteProject removes a project and its services: as many, previews'
+// aside, as the caller saw and agreed to, or nothing goes. Their volumes stay
+// on the servers.
+func (cp *ControlPlane) DeleteProject(ctx context.Context, name string, services int) error {
+	if services > 0 {
+		all, err := cp.store.ListServices(ctx, name, "")
+		if err != nil {
+			return storeErr(err)
+		}
+		lasting := 0
+		for _, svc := range all {
+			if !svc.Preview {
+				lasting++
+			}
+		}
+		if lasting != services {
+			return storeErr(fmt.Errorf("%w: project %s has %d service(s) now, not %d: nothing was deleted", state.ErrConflict, name, lasting, services))
+		}
+		if len(all) > lasting {
+			if _, err := cp.DisablePreviews(ctx, name); err != nil {
+				return err
+			}
+		}
 	}
-	cp.log.Info("project deleted", "project", name)
+	change, err := cp.store.DeleteProject(ctx, name, services)
+	if err != nil {
+		return storeErr(err)
+	}
+	cp.notify(change)
+	cp.log.Info("project deleted", "project", name, "services", services)
 	cp.emit(EventProject, name, "", "")
 	return nil
 }

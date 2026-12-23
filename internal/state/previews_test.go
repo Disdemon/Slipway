@@ -213,7 +213,7 @@ func TestPreviews(t *testing.T) {
 	}
 
 	// A project with previews stays; previews copy lasting environments.
-	if err := s.DeleteProject(ctx, "shop"); !errors.Is(err, ErrConflict) {
+	if err := deleteProject(s, "shop", 0); !errors.Is(err, ErrConflict) {
 		t.Fatalf("delete the project: %v", err)
 	}
 	if _, err := s.SetPreviewSettings(ctx, "shop", nil); !errors.Is(err, ErrConflict) {

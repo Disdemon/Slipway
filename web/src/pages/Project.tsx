@@ -1,9 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { api, PRODUCTION, type Environment, type Node, type Project, type Service } from '../api'
 import { RulesCard } from './AlertRules'
+import { ServiceTile } from '../logos'
+import { PreviewsCard } from './Previews'
 import { plural, useCluster, worst } from '../cluster'
 import { Link, navigate, projectPath, servicePath, type Route } from '../router'
-import { Button, Card, Code, Confirm, CopyButton, ErrorNote, Field, Icon, Input, Loading, Menu, MenuItem, Modal, Pill, StatusDot, Tabs, Time, shortCommit } from '../ui'
+import { Button, Card, Confirm, ErrorNote, Field, Icon, Input, Loading, Menu, MenuItem, Modal, Pill, StatusDot, Tabs, Time, shortCommit, toast } from '../ui'
 import { Canvas, createChoices, type CreateKind } from './Canvas'
 import { CreateDatabase } from './Database'
 import { cleanHost, domainHint, FreeAddress } from './AddDomain'
@@ -105,7 +107,7 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
       )}
 
       {(creating === 'image' || creating === 'git') && environment && (
-        <CreateService kind={creating} project={name} env={env} onClose={() => setCreating(null)} onCreated={(svc) => {
+        <CreateService kind={creating} project={name} env={env} nodes={data.nodes} onClose={() => setCreating(null)} onCreated={(svc) => {
           reload()
           navigate(servicePath(name, env, svc))
         }} />
@@ -220,10 +222,11 @@ function PreviewBanner({ project, env }: { project: string; env: Environment }) 
 
 const nameRe = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/
 
-function CreateService({ kind, project, env, onClose, onCreated }: {
+function CreateService({ kind, project, env, nodes, onClose, onCreated }: {
   kind: 'image' | 'git'
   project: string
   env: string
+  nodes: Node[]
   onClose: () => void
   onCreated: (name: string) => void
 }) {
@@ -237,6 +240,13 @@ function CreateService({ kind, project, env, onClose, onCreated }: {
   const [more, setMore] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+
+  // The first app from git also picks the server that builds.
+  const admin = useCan('admin')
+  const noBuilder = kind === 'git' && !nodes.some((n) => n.builder)
+  const able = nodes.filter((n) => n.connected)
+  const [picked, setBuilder] = useState('')
+  const builder = picked || able[0]?.id || ''
 
   // The name follows the source until it is typed.
   const guess = (src: string) => {
@@ -259,6 +269,7 @@ function CreateService({ kind, project, env, onClose, onCreated }: {
     if (folder.trim() && !keep) return setError(`${folder.trim()} is not a folder to keep. Give its full path, such as /data.`)
     setBusy(true)
     try {
+      if (noBuilder) await api.setBuilder(builder, {})
       await api.putService(project, env, name, {
         name,
         image: kind === 'image' ? source.trim() : '',
@@ -315,12 +326,27 @@ function CreateService({ kind, project, env, onClose, onCreated }: {
             <Icon name="plus" className="size-3.5" /> Keep files the app saves, such as uploads
           </button>
         )}
+        {noBuilder && (nodes.length === 0 ? (
+          <p role="note" className="rounded-lg border border-amber-500/25 bg-amber-500/10 px-3.5 py-2.5 text-sm text-amber-200">There is no server to build and run it yet. <Link to="/servers" className="underline">Add a server</Link> first.</p>
+        ) : !admin ? (
+          <p role="note" className="rounded-lg border border-amber-500/25 bg-amber-500/10 px-3.5 py-2.5 text-sm text-amber-200">No server builds apps yet. Ask an admin to choose one on the Servers page.</p>
+        ) : able.length === 0 ? (
+          <p role="note" className="rounded-lg border border-amber-500/25 bg-amber-500/10 px-3.5 py-2.5 text-sm text-amber-200">Building needs a connected server, and none is connected right now. <Link to="/servers" className="underline">See your servers</Link>.</p>
+        ) : able.length === 1 ? (
+          <p className="text-xs text-zinc-500">It is built on <span className="text-zinc-300">{able[0].hostname}</span>, using at most half of it. You can change that on the Servers page.</p>
+        ) : (
+          <Field label="Server that builds" hint="It builds this and later apps from git, using at most half of itself. You can change that on the Servers page.">
+            <select value={builder} onChange={(e) => setBuilder(e.target.value)} className="h-9 w-full rounded-lg border border-line-strong bg-canvas px-2.5 text-sm text-zinc-100 focus:border-accent focus:outline-none">
+              {able.map((n) => <option key={n.id} value={n.id}>{n.hostname}</option>)}
+            </select>
+          </Field>
+        ))}
         {error && <ErrorNote>{error}</ErrorNote>}
         <div className="flex items-center justify-between gap-2 pt-2">
           <span className="text-xs text-zinc-500">You can add variables next.</span>
           <div className="flex gap-2">
             <Button variant="ghost" onClick={onClose}>Cancel</Button>
-            <Button variant="accent" type="submit" busy={busy} disabled={!source.trim()}><Icon name="rocket" /> Deploy</Button>
+            <Button variant="accent" type="submit" busy={busy} disabled={!source.trim() || (noBuilder && (!admin || !builder))}><Icon name="rocket" /> Deploy</Button>
           </div>
         </div>
       </form>
@@ -402,8 +428,6 @@ function NewEnvironment({ project: p, from: initialFrom, onClose, onCreated }: {
 }
 
 // sensitive matches variable names that usually hold credentials.
-const sensitive = /PASSWORD|SECRET|TOKEN|API_?KEY|PRIVATE|DATABASE_URL|DSN|CREDENTIALS/i
-
 function ProjectSettings({ project: p, env, services, nodes, onNewEnv }: {
   project: Project
   env: string
@@ -418,10 +442,8 @@ function ProjectSettings({ project: p, env, services, nodes, onNewEnv }: {
   const mine = services.filter((s) => s.project === p.name)
   // Lasting environments first, then previews.
   const envs = [...(p.environments ?? []).filter((e) => !e.preview), ...(p.environments ?? []).filter((e) => e.preview)]
-  const settings = p.previews
-  const base = settings?.base || PRODUCTION
-  const leaks = mine.filter((s) => s.environment === base).flatMap((s) =>
-    Object.entries(s.spec.env ?? {}).filter(([k, v]) => sensitive.test(k) && !v.includes('${{')).map(([k]) => `${s.name}.${k}`))
+  // Previews go too, and are not counted: they come and go by themselves.
+  const lasting = mine.filter((s) => !s.preview).length
 
   useEffect(() => {
     // Braces: newer browsers return a promise here, which is no cleanup.
@@ -437,51 +459,20 @@ function ProjectSettings({ project: p, env, services, nodes, onNewEnv }: {
               const list = mine.filter((s) => s.environment === e.name)
               const h = worst(list, nodes)
               return (
-                <li key={e.name} className="flex items-center gap-4 px-5 py-3 text-sm">
+                <li key={e.name} className="flex items-center gap-x-4 gap-y-0.5 px-5 py-3 text-sm max-sm:flex-wrap">
                   {h ? <StatusDot tone={h.tone} /> : <span className="size-2 rounded-full bg-zinc-700" />}
                   <Link to={projectPath(p.name, e.name)} className="font-medium hover:underline">{e.name}</Link>
                   {e.preview && <Pill tone="accent"><Icon name="pr" className="size-3" />#{e.preview.pr}</Pill>}
                   {e.name === env && <span className="text-xs text-zinc-500">you are here</span>}
-                  <span className="ml-auto text-xs text-zinc-500">{plural(list.length, 'service')} · <Time iso={e.created_at} /></span>
-                  {deploy && e.name !== PRODUCTION && <Button size="sm" variant="ghost" onClick={() => setRemoveEnv(e)}>Remove</Button>}
+                  <span className="ml-auto text-xs text-zinc-500 max-sm:order-last max-sm:ml-6 max-sm:basis-full">{plural(list.length, 'service')} · <Time iso={e.created_at} /></span>
+                  {deploy && e.name !== PRODUCTION && <Button size="sm" variant="ghost" className="max-sm:ml-auto" onClick={() => setRemoveEnv(e)}>Remove</Button>}
                 </li>
               )
             })}
           </ul>
         </Card>
 
-        <Card title="Pull request previews" actions={settings ? <Pill tone="ok">on</Pill> : <Pill>off</Pill>}>
-          <div className="space-y-4 px-5 py-4 text-sm">
-            {settings ? (
-              <>
-                <dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
-                  <div><dt className="text-xs text-zinc-500">Copies</dt><dd>{base}</dd></div>
-                  <div><dt className="text-xs text-zinc-500">Domain</dt><dd className="truncate font-mono text-xs leading-5">*.{settings.domain}</dd></div>
-                  <div><dt className="text-xs text-zinc-500">At most</dt><dd>{settings.max} at once</dd></div>
-                  <div><dt className="text-xs text-zinc-500">Removed after</dt><dd>{Math.round(settings.ttl_seconds / 3600)}h without a push</dd></div>
-                </dl>
-                <p className="text-zinc-400">
-                  Each pull request into a git service's branch gets an environment <Code>pr-N</Code>: a copy of {base} without its secrets,
-                  at <span className="font-mono text-xs text-zinc-300">&lt;service&gt;-{p.name}-pr-N.{settings.domain}</span>.
-                </p>
-                {leaks.length > 0 && (
-                  <div role="note" className="rounded-lg border border-amber-500/25 bg-amber-500/10 px-4 py-3 text-amber-200">
-                    Previews copy {base}'s plain variables, including <span className="font-mono text-xs">{leaks.slice(0, 3).join(', ')}</span>
-                    {leaks.length > 3 && ` and ${leaks.length - 3} more`}. Make credentials secrets (lock icon in a service's Variables) so previews never get them.
-                  </div>
-                )}
-              </>
-            ) : (
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <p className="text-zinc-400">Give each pull request its own copy of {p.name}, built from its branch.</p>
-                <div className="flex items-center gap-1 rounded-lg border border-line bg-canvas py-1 pl-3 pr-1 font-mono text-xs text-zinc-300">
-                  slip previews enable --project {p.name} --domain preview.example.com
-                  <CopyButton text={`slip previews enable --project ${p.name} --domain preview.example.com`} />
-                </div>
-              </div>
-            )}
-          </div>
-        </Card>
+        <PreviewsCard project={p} services={mine} />
 
         <RulesCard project={p.name} title="Alerts" />
 
@@ -490,9 +481,9 @@ function ProjectSettings({ project: p, env, services, nodes, onNewEnv }: {
             <div className="flex flex-wrap items-center justify-between gap-4 px-5 py-4 text-sm">
               <div>
                 <div className="font-medium">Delete {p.name}</div>
-                <div className="text-zinc-500">Only a project without services can be deleted.</div>
+                <div className="text-zinc-500">{lasting ? `Its ${plural(lasting, 'service')} stop and are deleted with it.` : 'It has no services.'}</div>
               </div>
-              <Button variant="danger" disabled={mine.length > 0} onClick={() => setRemoveProject(true)}><Icon name="trash" /> Delete project</Button>
+              <Button variant="danger" onClick={() => setRemoveProject(true)}><Icon name="trash" /> Delete project</Button>
             </div>
           </Card>
         )}
@@ -508,14 +499,56 @@ function ProjectSettings({ project: p, env, services, nodes, onNewEnv }: {
           }}
           onClose={() => setRemoveEnv(null)} />
       )}
-      {removeProject && (
-        <Confirm title={`Delete ${p.name}?`} danger confirm="Delete project" body={<>The project and its environments are deleted.</>}
-          onConfirm={async () => {
-            await api.deleteProject(p.name)
-            navigate('/')
-          }}
-          onClose={() => setRemoveProject(false)} />
-      )}
+      {removeProject && <DeleteProject project={p} services={mine.filter((s) => !s.preview)} onClose={() => setRemoveProject(false)} />}
     </div>
+  )
+}
+
+// DeleteProject asks for the project's name when services go with it: none
+// of it can be undone.
+function DeleteProject({ project: p, services, onClose }: { project: Project; services: Service[]; onClose: () => void }) {
+  const [typed, setTyped] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const kept = services.some((s) => s.spec.volumes?.length)
+  const databases = services.filter((s) => s.database)
+  const label = (s: Service) => (s.environment === PRODUCTION ? s.name : `${s.environment}/${s.name}`)
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    setBusy(true)
+    setError('')
+    try {
+      await api.deleteProject(p.name, services.length)
+      toast(`Deleted ${p.name}`)
+      navigate('/')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+      setBusy(false)
+    }
+  }
+  return (
+    <Modal title={`Delete ${p.name}?`} onClose={onClose}>
+      <form onSubmit={submit} className="space-y-4 text-sm">
+        {services.length === 0 ? <p className="text-zinc-400">The project and its environments are deleted.</p> : (
+          <>
+            <p className="text-zinc-400">This stops and deletes {services.length === 1 ? 'its service' : `all ${services.length} services`}, with their settings, variables, domains and history. It cannot be undone.</p>
+            <ul className="flex max-h-40 flex-wrap gap-1.5 overflow-auto">
+              {services.map((s) => (
+                <li key={s.id} className="flex items-center gap-2 rounded-lg border border-line bg-canvas py-1 pl-1 pr-2.5 text-xs text-zinc-200"><ServiceTile service={s} size="sm" />{label(s)}</li>
+              ))}
+            </ul>
+            {kept && <p className="rounded-lg border border-amber-500/25 bg-amber-500/10 px-3.5 py-2.5 text-amber-200">You lose access to {databases.length > 0 ? 'its files and databases' : 'its files'}. They stay on the server's disk, but Slipway stops showing them{databases.length > 0 && ' and deletes the database passwords'}. Back up first if you need the data.</p>}
+            <Field label={`Type ${p.name} to confirm`}>
+              <Input mono value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" spellCheck={false} />
+            </Field>
+          </>
+        )}
+        {error && <ErrorNote>{error}</ErrorNote>}
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" onClick={onClose}>Cancel</Button>
+          <Button variant="danger" type="submit" busy={busy} disabled={services.length > 0 && typed.trim() !== p.name}>Delete {p.name}</Button>
+        </div>
+      </form>
+    </Modal>
   )
 }

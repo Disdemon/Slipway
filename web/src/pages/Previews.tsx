@@ -1,0 +1,150 @@
+import { useEffect, useState, type FormEvent } from 'react'
+import { api, PRODUCTION, type Project, type Service } from '../api'
+import { useCluster } from '../cluster'
+import { useCan } from '../me'
+import { Button, Card, Code, Confirm, ErrorNote, Field, Icon, Input, Modal, Pill, toast } from '../ui'
+import { Link } from '../router'
+import { cleanHost } from './AddDomain'
+
+// Pull request previews, on and off and how. See
+// docs/adr/0009-preview-environments.md.
+
+// Names of variables that look like credentials, which previews would copy.
+const sensitive = /PASSWORD|SECRET|TOKEN|API_?KEY|PRIVATE|DATABASE_URL|DSN|CREDENTIALS/i
+
+const days = (hours: number) => (hours % 24 ? `${hours} hours` : hours === 24 ? '1 day' : `${hours / 24} days`)
+
+const select = 'h-9 w-full rounded-lg border border-line-strong bg-canvas px-2.5 text-sm text-zinc-100 focus:border-accent focus:outline-none'
+
+export function PreviewsCard({ project: p, services }: { project: Project; services: Service[] }) {
+  const deploy = useCan('developer')
+  const { reload } = useCluster()
+  const [editing, setEditing] = useState(false)
+  const [off, setOff] = useState(false)
+  const settings = p.previews
+  const base = settings?.base || PRODUCTION
+  const git = services.some((s) => s.git)
+  const running = (p.environments ?? []).filter((e) => e.preview).length
+  const leaks = services.filter((s) => s.environment === base).flatMap((s) =>
+    Object.entries(s.spec.env ?? {}).filter(([k, v]) => sensitive.test(k) && !v.includes('${{')).map(([k]) => `${s.name}.${k}`))
+  return (
+    <Card title="Pull request previews" actions={settings
+      ? <>{deploy && <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>Change</Button>}{deploy && <Button size="sm" variant="ghost" onClick={() => setOff(true)}>Turn off</Button>}<Pill tone="ok">on</Pill></>
+      : deploy && git && <Button size="sm" onClick={() => setEditing(true)}>Turn on</Button>}>
+      <div className="space-y-4 px-5 py-4 text-sm">
+        {settings ? (
+          <>
+            <dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
+              <div><dt className="text-xs text-zinc-500">Copies</dt><dd>{base}</dd></div>
+              <div><dt className="text-xs text-zinc-500">Domain</dt><dd className="truncate font-mono text-xs leading-5" title={`*.${settings.domain}`}>*.{settings.domain}</dd></div>
+              <div><dt className="text-xs text-zinc-500">At most</dt><dd>{settings.max} at once</dd></div>
+              <div><dt className="text-xs text-zinc-500">Removed after</dt><dd>{days(Math.round(settings.ttl_seconds / 3600))} without a push</dd></div>
+            </dl>
+            <p className="text-zinc-400">
+              Each pull request gets an environment <Code>pr-N</Code>: a copy of {base} without its secrets,
+              at <span className="font-mono text-xs text-zinc-300">service-{p.name}-pr-N.{settings.domain}</span>.
+            </p>
+            {leaks.length > 0 && (
+              <div role="note" className="rounded-lg border border-amber-500/25 bg-amber-500/10 px-4 py-3 text-amber-200">
+                Previews copy {base}'s plain variables, including <span className="font-mono text-xs">{leaks.slice(0, 3).join(', ')}</span>
+                {leaks.length > 3 && ` and ${leaks.length - 3} more`}. Make credentials secrets (lock icon in a service's Variables) so previews never get them.
+              </div>
+            )}
+          </>
+        ) : <p className="text-zinc-400">Give each pull request its own copy of {p.name}, built from its branch, with a link on the pull request. It goes away when the pull request closes.{!git && ' First deploy an app from git.'}</p>}
+      </div>
+      {editing && <PreviewForm project={p} onClose={() => setEditing(false)} onSaved={() => { toast(settings ? 'Previews changed' : 'Previews are on'); reload() }} />}
+      {off && (
+        <Confirm title={`Turn off previews of ${p.name}?`} danger confirm="Turn off"
+          body={running ? <>The {running === 1 ? 'preview that is' : `${running} previews that are`} up now {running === 1 ? 'is' : 'are'} removed, with {running === 1 ? 'its' : 'their'} data. Your other environments are not touched.</> : <>New pull requests get no preview. Your other environments are not touched.</>}
+          onConfirm={async () => {
+            await api.disablePreviews(p.name)
+            toast('Previews are off')
+            reload()
+          }}
+          onClose={() => setOff(false)} />
+      )}
+    </Card>
+  )
+}
+
+function PreviewForm({ project: p, onClose, onSaved }: { project: Project; onClose: () => void; onSaved: () => void }) {
+  const was = p.previews
+  const [domain, setDomain] = useState(was?.domain ?? '')
+  const [base, setBase] = useState(was?.base || PRODUCTION)
+  const [max, setMax] = useState(String(was?.max ?? 5))
+  const [hours, setHours] = useState(Math.round((was?.ttl_seconds ?? 72 * 3600) / 3600))
+  const [vars, setVars] = useState(Object.entries(was?.env ?? {}).map(([k, v]) => `${k}=${v}`).join('\n'))
+  const [more, setMore] = useState(!!vars)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const nodes = useCluster().data?.nodes ?? []
+  const [address, setAddress] = useState('')
+  // With one server, its address is the one to point at.
+  const only = nodes.length === 1
+  useEffect(() => {
+    if (only) api.freeDomain(p.name, PRODUCTION, 'preview').then((d) => setAddress(d.address ?? '')).catch(() => {})
+  }, [only, p.name])
+  const host = cleanHost(domain).replace(/^\*\./, '')
+  const lasting = (p.environments ?? []).filter((e) => !e.preview)
+  const lives = [...new Set([24, 72, 168, 336, 720, hours])].sort((a, b) => a - b)
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    setError('')
+    const env: Record<string, string> = {}
+    for (const line of vars.split('\n')) {
+      const t = line.trim()
+      if (!t || t.startsWith('#')) continue
+      const i = t.indexOf('=')
+      if (i < 1) return setError(`“${t}” is not NAME=value.`)
+      env[t.slice(0, i).trim()] = t.slice(i + 1).trim()
+    }
+    setBusy(true)
+    try {
+      await api.setPreviews(p.name, { base, domain: host, max: Number(max), ttl_seconds: hours * 3600, env })
+      onSaved()
+      onClose()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+      setBusy(false)
+    }
+  }
+  return (
+    <Modal title={was ? 'Change previews' : 'Turn on previews'} onClose={onClose}>
+      <form onSubmit={submit} className="space-y-4">
+        <Field label="Domain for previews" hint={<>Where you manage the domain, add an A record for <span className="font-mono text-zinc-300">*.{host || 'preview.example.com'}</span> with {address ? <>your server's address, <span className="font-mono text-zinc-300">{address}</span></> : 'the address of your server'}.</>}>
+          <Input mono value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="preview.example.com" required />
+        </Field>
+        <Field label="Copy from">
+          <select value={base} onChange={(e) => setBase(e.target.value)} className={select}>
+            {lasting.map((e) => <option key={e.name}>{e.name}</option>)}
+          </select>
+        </Field>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Most at the same time"><Input inputMode="numeric" value={max} onChange={(e) => setMax(e.target.value.replace(/\D/g, ''))} required /></Field>
+          <Field label="Remove after no push for">
+            <select value={hours} onChange={(e) => setHours(Number(e.target.value))} className={select}>
+              {lives.map((h) => <option key={h} value={h}>{days(h)}</option>)}
+            </select>
+          </Field>
+        </div>
+        {more ? (
+          <Field label="Variables of every preview" hint="One NAME=value per line. They win over what is copied. For test values: they are not secret.">
+            <textarea value={vars} onChange={(e) => setVars(e.target.value)} rows={4} spellCheck={false} placeholder="PAYMENTS=test"
+              className="w-full rounded-lg border border-line-strong bg-canvas p-2.5 font-mono text-xs leading-relaxed text-zinc-100 placeholder:text-zinc-600 focus:border-accent focus:outline-none" />
+          </Field>
+        ) : (
+          <button type="button" onClick={() => setMore(true)} className="flex items-center gap-1.5 text-sm text-zinc-400 hover:text-zinc-100">
+            <Icon name="plus" className="size-3.5" /> Give previews variables of their own
+          </button>
+        )}
+        <p className="text-xs text-zinc-500">Previews start with empty databases and files, and never get secrets. Your git host tells Slipway about pull requests: <Link to="/settings#git" className="text-accent-strong hover:underline">connect your git host</Link> if you have not yet.</p>
+        {error && <ErrorNote>{error}</ErrorNote>}
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" onClick={onClose}>Cancel</Button>
+          <Button variant="accent" type="submit" busy={busy} disabled={!host || !Number(max)}>{was ? 'Save' : 'Turn on'}</Button>
+        </div>
+      </form>
+    </Modal>
+  )
+}

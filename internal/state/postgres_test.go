@@ -255,16 +255,60 @@ func TestProjects(t *testing.T) {
 	}
 
 	put(t, s, "shop", workload.Spec{Name: "web", Image: "nginx"}, "")
-	if err := s.DeleteProject(ctx, "shop"); !errors.Is(err, ErrConflict) {
+	if err := deleteProject(s, "shop", 0); !errors.Is(err, ErrConflict) {
 		t.Fatalf("delete with services: err = %v", err)
 	}
 	if _, err := s.DeleteService(ctx, "shop", "", "web"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.DeleteProject(ctx, "shop"); err != nil {
+	if err := deleteProject(s, "shop", 0); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.DeleteProject(ctx, "shop"); !errors.Is(err, ErrNotFound) {
+	if err := deleteProject(s, "shop", 0); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("second delete: err = %v", err)
+	}
+}
+
+func deleteProject(s *PostgresStore, name string, services int) error {
+	_, err := s.DeleteProject(ctx, name, services)
+	return err
+}
+
+// A project goes with its services only when they are as many as whoever
+// deletes it saw, and never with those of another project.
+func TestDeleteProjectWithServices(t *testing.T) {
+	s := openStore(t)
+	enroll(t, s, "n1", t0)
+	if _, err := s.CreateProject(ctx, "shop", t0); err != nil {
+		t.Fatal(err)
+	}
+	put(t, s, "default", workload.Spec{Name: "web", Image: "nginx"}, "")
+	put(t, s, "shop", workload.Spec{Name: "db", Image: "postgres"}, "")
+	put(t, s, "shop", workload.Spec{Name: "web", Image: "nginx", Env: map[string]string{"HOST": "${{db.SLIPWAY_PRIVATE_HOST}}"}}, "")
+	if _, err := s.CreateEnvironment(ctx, "shop", "staging", "production", t0); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []int{0, 2, 5} {
+		if err := deleteProject(s, "shop", n); !errors.Is(err, ErrConflict) {
+			t.Fatalf("delete with %d of 4 services: err = %v", n, err)
+		}
+	}
+	if left, err := s.ListServices(ctx, "shop", ""); err != nil || len(left) != 4 {
+		t.Fatalf("a refused delete left %d services, %v", len(left), err)
+	}
+	before := generation(t, s, "n1")
+	change, err := s.DeleteProject(ctx, "shop", 4)
+	if err != nil || !slices.Equal(change.Nodes, []string{"n1"}) {
+		t.Fatalf("delete = %+v, %v", change, err)
+	}
+	if generation(t, s, "n1") <= before {
+		t.Error("the server was not told to stop them")
+	}
+	_, workloads, err := nodeWorkloads(s, "n1")
+	if err != nil || len(workloads) != 1 || workloads[0].Name != "default-web" {
+		t.Fatalf("workloads = %+v, %v", workloads, err)
+	}
+	if err := deleteProject(s, "shop", 0); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("second delete: err = %v", err)
 	}
 }

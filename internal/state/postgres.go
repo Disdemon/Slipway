@@ -330,14 +330,15 @@ func listProjects(ctx context.Context, q querier, where string, args ...any) ([]
 }
 
 // DeleteProject implements Store.
-func (s *PostgresStore) DeleteProject(ctx context.Context, name string) error {
-	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+func (s *PostgresStore) DeleteProject(ctx context.Context, name string, services int) (Change, error) {
+	var change Change
+	err := s.placementTx(ctx, func(tx pgx.Tx) error {
 		var id string
-		var services, previews int
+		var found, previews int
 		err := tx.QueryRow(ctx,
 			`SELECT p.id, (SELECT count(*) FROM services s WHERE s.project_id = p.id),
 			        (SELECT count(*) FROM previews pv WHERE pv.project_id = p.id)
-			 FROM projects p WHERE p.name = $1 FOR UPDATE`, name).Scan(&id, &services, &previews)
+			 FROM projects p WHERE p.name = $1 FOR UPDATE`, name).Scan(&id, &found, &previews)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return kindError(ErrNotFound, fmt.Errorf("project %s does not exist", name))
 		}
@@ -347,8 +348,38 @@ func (s *PostgresStore) DeleteProject(ctx context.Context, name string) error {
 		if previews > 0 {
 			return kindError(ErrConflict, fmt.Errorf("project %s still has %d preview(s); turn them off with: slip previews disable --project %s", name, previews, name))
 		}
-		if services > 0 {
-			return kindError(ErrConflict, fmt.Errorf("project %s still has %d service(s)", name, services))
+		if found != services {
+			if services == 0 {
+				return kindError(ErrConflict, fmt.Errorf("project %s still has %d service(s); to delete them too: slip projects rm --services %d %s", name, found, found, name))
+			}
+			return kindError(ErrConflict, fmt.Errorf("project %s has %d service(s) now, not %d: nothing was deleted", name, found, services))
+		}
+		if found > 0 {
+			moving, err := s.listServices(ctx, tx, "s.project_id = $1 AND s.id IN (SELECT service_id FROM service_moves WHERE "+activeMoves+")", id)
+			if err != nil {
+				return err
+			}
+			if len(moving) > 0 {
+				return steady(moving[0])
+			}
+			// Every replica's node, before the services go.
+			rows, err := tx.Query(ctx, "SELECT node_id FROM environment_nodes WHERE environment_id IN (SELECT id FROM environments WHERE project_id = $1)", id)
+			if err != nil {
+				return err
+			}
+			nodes, err := pgx.CollectRows(rows, pgx.RowTo[string])
+			if err != nil {
+				return err
+			}
+			if err := keepSharedImages(ctx, tx, "b.service_id IN (SELECT id FROM services WHERE project_id = $1)", id); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, "DELETE FROM services WHERE project_id = $1", id); err != nil {
+				return err
+			}
+			nodes = slices.DeleteFunc(nodes, func(n string) bool { return n == "" })
+			slices.Sort(nodes)
+			change.Nodes = slices.Compact(nodes)
 		}
 		_, err = tx.Exec(ctx, "DELETE FROM projects WHERE id = $1", id)
 		var pgErr *pgconn.PgError
@@ -356,8 +387,12 @@ func (s *PostgresStore) DeleteProject(ctx context.Context, name string) error {
 			// A service was added while we checked.
 			return kindError(ErrConflict, fmt.Errorf("project %s still has services", name))
 		}
-		return err
+		if err != nil {
+			return err
+		}
+		return bumpNodes(ctx, tx, change.Nodes)
 	})
+	return change, err
 }
 
 // ---- Services ----
@@ -1185,7 +1220,7 @@ func (s *PostgresStore) chooseNodeAvoiding(ctx context.Context, tx pgx.Tx, svc S
 	// A service built from git runs anywhere: its builder's registry serves
 	// the image to the other servers. See docs/adr/0017-registry.md.
 	if svc.Git != nil && builders == 0 {
-		return "", false, errors.New("no server builds images yet; make one a builder with: slip nodes builder <server>")
+		return "", false, errors.New("no server builds images yet; choose one on the Servers page, or with: slip nodes builder <server>")
 	}
 
 	var candidates []string
