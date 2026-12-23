@@ -2,7 +2,8 @@
 # Chaos tests, run by CI on a fresh Ubuntu runner: install Slipway from built
 # binaries, run two apps behind the edge proxy and probe both several times a
 # second, then break things around them: kill slipd during a deploy, cut slipd
-# off from the agent while a change is made, and fill the disk. Not one probe
+# off from the agent while a change is made, fill the disk, and run an app that
+# takes all the memory and one that never stops logging. Not one probe
 # may fail, and everything must come back on its own. Needs root, Docker, jq,
 # iptables and free ports 80, 443 and 7443.
 # Usage: sudo deploy/test-chaos.sh DIST
@@ -190,6 +191,36 @@ no_disk_alert() { ! disk_alert; }
 retry 90 "the disk-full alert did not clear" no_disk_alert
 sleep 5
 probes_ok "after the disk was freed"
+
+log "--- one app takes all the memory, another never stops logging"
+kept="$(cat /sys/fs/cgroup/slipway.slice/memory.max)" || fail "apps do not run in slipway.slice"
+[ "$kept" != max ] && [ "$kept" -lt "$(awk '/^MemTotal/ { printf "%d", $2 * 1024 }' /proc/meminfo)" ] ||
+	fail "slipway.slice may use all of the memory: $kept"
+app() { docker ps -aq --filter "label=slipway.workload=default-$1" | head -n 1; }
+[ "$(docker inspect -f '{{.HostConfig.PidsLimit}} {{.HostConfig.OomScoreAdj}} {{index .HostConfig.LogConfig.Config "max-size"}}' "$(app steady)")" = "4096 500 10m" ] ||
+	fail "steady runs without its limits"
+api PUT /api/v1/projects/default/services/chatty '{"image":"busybox:1.37","command":["yes","a line of output that nobody asked for"],"cpu_millis":500}' >/dev/null ||
+	fail "deploy chatty"
+retry 60 "chatty never ran" sh -c 'docker ps -q --filter label=slipway.workload=default-chatty | grep -q .'
+before="$(systemctl show -p MainPID --value slipd) $(systemctl show -p MainPID --value slip-agent)"
+# Forty processes that each fill 1 GiB and keep it: more than the runner has,
+# within seconds and without using its CPUs up.
+# shellcheck disable=SC2016 # the container's shell expands it
+hog='for i in $(seq 40); do dd if=/dev/zero bs=1G count=1 2>/dev/null | sleep 600 & done; wait'
+api PUT /api/v1/projects/default/services/hog "{\"image\":\"busybox:1.37\",\"command\":[\"sh\",\"-c\",\"$hog\"]}" >/dev/null ||
+	fail "deploy hog"
+oom_kills() { [ "$(awk '/^oom_kill / { print $2 }' /sys/fs/cgroup/slipway.slice/memory.events)" -gt 0 ]; }
+retry 60 "the hog was never killed" oom_kills
+sleep 20
+[ "$before" = "$(systemctl show -p MainPID --value slipd) $(systemctl show -p MainPID --value slip-agent)" ] ||
+	fail "slipd or the agent was killed for an app's memory"
+logs="$(docker inspect -f '{{.LogPath}}' "$(app chatty)")"
+size="$(du -cm "$logs"* | tail -n 1 | cut -f 1)"
+[ "$size" -le 40 ] || fail "chatty's log takes $size MB"
+[ -e "$logs.1" ] || fail "chatty's log was never rotated, so the limit was not tested"
+log "the hog was killed, and chatty's log takes $size MB"
+for s in hog chatty; do api DELETE "/api/v1/projects/default/services/$s" >/dev/null || fail "remove $s"; done
+probes_ok "while an app took all the memory"
 
 touch "$shm/stop"
 sleep 1

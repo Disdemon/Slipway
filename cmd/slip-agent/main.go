@@ -27,6 +27,7 @@ import (
 	"github.com/Disdemon/Slipway/internal/build"
 	"github.com/Disdemon/Slipway/internal/cronjob"
 	"github.com/Disdemon/Slipway/internal/docker"
+	"github.com/Disdemon/Slipway/internal/guard"
 	"github.com/Disdemon/Slipway/internal/mesh"
 	"github.com/Disdemon/Slipway/internal/observe"
 	"github.com/Disdemon/Slipway/internal/prune"
@@ -178,6 +179,7 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	dockerClient.LimitLogs = true
 	if err := dockerClient.Ping(ctx); err != nil {
 		// Keep going: workloads start once Docker answers.
 		logger.Warn("docker is not reachable yet", "err", err)
@@ -219,16 +221,17 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 	// alone meanwhile.
 	pauses := &reconcile.Pauses{}
 	workloads := &reconcile.Workloads{
-		Pauses:      pauses,
-		Runtime:     dockerClient,
-		NodeID:      a.NodeID(),
-		Desired:     desired,
-		Network:     reconcile.DefaultProxyNetwork,
-		Unprotected: engine.Major >= 28,
-		OnStatus:    status.setWorkloads,
-		Log:         logger,
-		StopTimeout: 10 * time.Second,
-		PullTimeout: 15 * time.Minute,
+		Pauses:       pauses,
+		Runtime:      dockerClient,
+		NodeID:       a.NodeID(),
+		Desired:      desired,
+		Network:      reconcile.DefaultProxyNetwork,
+		Unprotected:  engine.Major >= 28,
+		OnStatus:     status.setWorkloads,
+		CgroupParent: (&guard.Apps{Docker: dockerClient, Log: logger}).Parent,
+		Log:          logger,
+		StopTimeout:  10 * time.Second,
+		PullTimeout:  15 * time.Minute,
 	}
 	edge := &reconcile.Proxy{
 		Runtime:     dockerClient,

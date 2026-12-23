@@ -24,6 +24,10 @@ type Info struct {
 	MemTotal int64 `json:"MemTotal"`
 	// DockerRootDir is where Docker keeps images, containers and volumes.
 	DockerRootDir string `json:"DockerRootDir"`
+	// LoggingDriver is the log driver of containers that name none.
+	LoggingDriver string `json:"LoggingDriver"`
+	CgroupDriver  string `json:"CgroupDriver"`  // "systemd" or "cgroupfs"
+	CgroupVersion string `json:"CgroupVersion"` // "1" or "2"
 }
 
 // Info returns the daemon's view of the machine.

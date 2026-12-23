@@ -62,6 +62,7 @@ later record supersedes an earlier one instead.
 | [054](0054-telegram-and-alert-thresholds.md) | Telegram alerts and tunable thresholds | Accepted |
 | [055](0055-signed-releases.md) | Signed releases | Accepted |
 | [056](0056-config-files.md) | Config files | Accepted |
+| [057](0057-protecting-the-server.md) | Protecting the server from its apps | Accepted |
 
 ## Template
 

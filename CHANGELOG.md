@@ -3,6 +3,13 @@
 Each release has a section here, which becomes its release notes: the release
 workflow fails for a tag without one.
 
+## Unreleased
+
+- One app can no longer take its server down: some memory is kept for the
+  system and Slipway, Docker's log files are limited to 30 MB for each
+  container, and an app may have 4096 processes. It applies to each app from
+  its next deploy.
+
 ## v0.1.1
 
 Run an app from the dashboard without needing `slip` or a file: its storage,
