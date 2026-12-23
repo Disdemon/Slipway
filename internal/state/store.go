@@ -98,6 +98,8 @@ type Service struct {
 	// Maintenance is set once a service's maintenance mode was used. See
 	// docs/adr/0053-domain-rules-and-maintenance.md.
 	Maintenance *Maintenance `json:"maintenance,omitempty"`
+	// Waits are the services whose deploys the pending one waits for.
+	Waits []Wait `json:"waits,omitempty"`
 	// SleepAfter is how many minutes without a visitor the service waits
 	// before it sleeps; 0 for never. See docs/adr/0070-sleeping-apps.md.
 	SleepAfter int `json:"sleep_after_minutes,omitempty"`
@@ -509,6 +511,9 @@ type Store interface {
 	// the deploy is no longer pending. See
 	// docs/adr/0048-pre-deploy-command.md.
 	FinishPreDeploy(ctx context.Context, serviceID string, number int, status PreDeployStatus, output string) (bool, error)
+	// WaitingDeploys lists the services with a pending deploy that names
+	// others to wait for, whether or not it still waits.
+	WaitingDeploys(ctx context.Context) ([]Service, error)
 	// PreDeployRunners lists the servers handed a command that has not
 	// finished.
 	PreDeployRunners(ctx context.Context) ([]PreDeployRunner, error)

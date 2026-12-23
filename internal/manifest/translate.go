@@ -58,6 +58,9 @@ func Translate(f *File, src compose.Source, uploads map[string]string) ([]compos
 			p.Spec.Health = &workload.HealthCheck{Path: h.path, Port: h.port, TimeoutSeconds: h.timeout, NoRestart: h.noRestart}
 		}
 		p.Spec.PreDeploy, _ = preDeploy(s)
+		p.Spec.Once, _ = runOnce(s)
+		p.KeepRunning = s.RunOnce != nil && !*s.RunOnce
+		p.Spec.WaitFor = slices.Clone(s.WaitFor)
 		switch {
 		case s.Git != nil:
 			p.Git = &state.GitSource{Repository: s.Git.Repository, Branch: s.Git.Branch, Context: s.Git.Context,

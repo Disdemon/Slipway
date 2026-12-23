@@ -174,7 +174,7 @@ func TestRegistryLogins(t *testing.T) {
 	}
 
 	// Servers whose agent cannot use them are named.
-	cp.hub.subscribe("n2", now, true, true, true, true, true, true, true, false, true)
+	cp.hub.subscribe("n2", now, true, true, true, true, true, true, true, false, true, true)
 	v, err := cp.RegistryLogins(ctx)
 	if err != nil || len(v.Logins) != 2 || fmt.Sprint(v.OldServers) != "[host-n2]" {
 		t.Fatalf("list %+v, %v", v, err)

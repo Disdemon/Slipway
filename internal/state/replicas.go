@@ -170,6 +170,8 @@ func replicable(svc Service) error {
 		return fmt.Errorf("%s is a database, which runs as one container", svc.Label())
 	case len(svc.Spec.Volumes) > 0:
 		return fmt.Errorf("%s has volumes, which replicas cannot share; keep its data in a database or S3, and remove the volumes first", svc.Label())
+	case svc.Spec.Once != nil:
+		return fmt.Errorf("%s runs once per deploy and stops, which one container does", svc.Label())
 	}
 	return nil
 }

@@ -153,6 +153,18 @@ func writeService(b *strings.Builder, s state.Service) {
 			fmt.Fprintf(b, "pre_deploy_timeout = \"%ds\"\n", p.TimeoutSeconds)
 		}
 	}
+	if o := s.Spec.Once; o != nil {
+		b.WriteString("run_once = true\n")
+		if o.TimeoutSeconds != 0 {
+			fmt.Fprintf(b, "run_once_timeout = \"%ds\"\n", o.TimeoutSeconds)
+		}
+		if o.Retries != 0 {
+			fmt.Fprintf(b, "run_once_retries = %d\n", o.Retries)
+		}
+	}
+	if len(s.Spec.WaitFor) > 0 {
+		fmt.Fprintf(b, "wait_for = %s\n", list(s.Spec.WaitFor))
+	}
 	if len(s.SecretKeys) > 0 {
 		fmt.Fprintf(b, "secrets = %s\n", list(slices.Sorted(slices.Values(s.SecretKeys))))
 	}

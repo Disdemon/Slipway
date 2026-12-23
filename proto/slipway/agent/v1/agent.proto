@@ -604,6 +604,10 @@ message WatchDesiredStateRequest {
   // The agent applies Workload.entrypoint and user. slipd gives no new
   // version that has either to an agent that does not say so.
   bool entrypoint = 11;
+  // The agent runs workloads that run once (Workload.once), and holds back
+  // those that wait (Workload.waiting). slipd gives no new version of either
+  // to an agent that does not say so.
+  bool once = 12;
 }
 
 message WatchDesiredStateResponse {
@@ -1096,6 +1100,23 @@ message Workload {
   repeated string entrypoint = 24;
   // Who the container runs as, user[:group]; empty means the image's own.
   string user = 25;
+  // Set for a workload that runs once per deploy and stops, rather than being
+  // kept running. See docs/adr/0078-services-that-run-once.md.
+  Once once = 26;
+  // The run of this deploy has ended: start none, even if its container is
+  // gone. Not part of the spec.
+  bool once_done = 27;
+  // When not empty, start nothing new yet, and say this about it: the deploy
+  // waits for that of another service. Not part of the spec.
+  string waiting = 28;
+}
+
+// Once is how a workload that runs once per deploy does.
+message Once {
+  // How many times it is started again after it failed.
+  uint32 retries = 1;
+  // How long it may take, retries included; 0 means the default of an hour.
+  uint32 timeout_seconds = 2;
 }
 
 // ConfigFile is a file whose content is the value of one of the workload's
@@ -1422,6 +1443,8 @@ message WorkloadStatus {
   ContainerTrouble trouble = 11;
   // Set for a workload that may sleep.
   SleepStatus sleep = 12;
+  // The deploy whose run ended well, for a workload that runs once.
+  uint64 finished_deploy = 13;
 }
 
 // SleepStatus is when a workload that may sleep did. Times are Unix seconds,
@@ -1482,4 +1505,6 @@ enum WorkloadState {
   WORKLOAD_STATE_FAILED = 4;
   // Stopped because it had no visitors; the next one starts it.
   WORKLOAD_STATE_ASLEEP = 5;
+  // It runs once per deploy, and has.
+  WORKLOAD_STATE_FINISHED = 6;
 }

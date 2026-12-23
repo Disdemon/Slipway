@@ -237,6 +237,9 @@ func (s *PostgresStore) FinishDeploy(ctx context.Context, serviceID string, numb
 		if svc.Deploy.Number != number {
 			return nil // a newer deploy came meanwhile
 		}
+		if svc.Spec.Once != nil {
+			return nil // nothing serves, and running an old version again helps nobody
+		}
 		target, err := deployToRestore(ctx, tx, svc, 0)
 		if errors.Is(err, ErrInvalid) {
 			return nil // nothing to roll back to

@@ -40,7 +40,7 @@ func newMoveRig(t *testing.T) *moveRig {
 		if _, err := g.cp.store.SetNodeMesh(ctx, id, "key-"+id, id+".example.com:51820", 64); err != nil {
 			t.Fatal(err)
 		}
-		g.subs[id] = g.cp.hub.subscribe(id, g.now, true, true, true, true, true, true, true, true, true)
+		g.subs[id] = g.cp.hub.subscribe(id, g.now, true, true, true, true, true, true, true, true, true, true)
 	}
 	if _, err := g.cp.CreateProject(ctx, "shop"); err != nil {
 		t.Fatal(err)
@@ -338,7 +338,7 @@ func TestMoveWaitsForServerThatMayServe(t *testing.T) {
 
 	// Back again, that server has yet to say how the service is, and then
 	// has the whole time to start it.
-	g.cp.hub.subscribe("n2", g.now, true, true, true, true, true, true, true, true, true)
+	g.cp.hub.subscribe("n2", g.now, true, true, true, true, true, true, true, true, true, true)
 	g.cp.sweepMoves(context.Background())
 	g.status(state.MoveStarting)
 	g.now = g.now.Add(moveStart + time.Second)
@@ -388,7 +388,7 @@ func TestOnlyCopy(t *testing.T) {
 	if _, err := g.cp.CleanUpMoves(ctx, "shop", "", "files", true, dns.Keep[1:]); err == nil || !strings.Contains(err.Error(), "is not connected") || strings.Contains(err.Error(), "the DNS of") {
 		t.Fatalf("a reason nobody saw: %v", err)
 	}
-	g.subs["n2"] = g.cp.hub.subscribe("n2", g.now, true, true, true, true, true, true, true, true, true)
+	g.subs["n2"] = g.cp.hub.subscribe("n2", g.now, true, true, true, true, true, true, true, true, true, true)
 	if _, err := pool.Exec(ctx, `UPDATE service_moves SET stray = true`); err != nil {
 		t.Fatal(err)
 	}
@@ -463,6 +463,6 @@ func TestMoveRefusals(t *testing.T) {
 	refused("srv-1", "already")
 	g.cp.hub.unsubscribe(g.subs["n2"], g.now)
 	refused("srv-2", "not connected")
-	g.cp.hub.subscribe("n2", g.now, true, true, true, true, true, false, true, true, true)
+	g.cp.hub.subscribe("n2", g.now, true, true, true, true, true, false, true, true, true, true)
 	refused("srv-2", "too old to move")
 }

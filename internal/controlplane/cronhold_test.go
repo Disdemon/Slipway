@@ -71,7 +71,7 @@ func TestCronRunsWaitForPreDeploy(t *testing.T) {
 	if _, err := store.EnrollNode(ctx, "tok", "s", now, state.Node{ID: "n1", EnrolledAt: now}); err != nil {
 		t.Fatal(err)
 	}
-	cp.hub.subscribe("n1", now, true, true, true, true, true, true, true, true, true)
+	cp.hub.subscribe("n1", now, true, true, true, true, true, true, true, true, true, true)
 	if _, err := cp.CreateProject(ctx, "shop"); err != nil {
 		t.Fatal(err)
 	}
@@ -287,7 +287,7 @@ func newHoldRig(t *testing.T, cronHold bool) *holdRig {
 	if _, err := g.cp.store.EnrollNode(ctx, "tok", "s", g.now, state.Node{ID: "n1", EnrolledAt: g.now}); err != nil {
 		t.Fatal(err)
 	}
-	g.cp.hub.subscribe("n1", g.now, true, cronHold, true, true, true, true, true, true, true)
+	g.cp.hub.subscribe("n1", g.now, true, cronHold, true, true, true, true, true, true, true, true)
 	if _, err := g.cp.CreateProject(ctx, "shop"); err != nil {
 		t.Fatal(err)
 	}

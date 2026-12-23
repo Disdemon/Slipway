@@ -20,6 +20,11 @@ func up(st *agentv1.WorkloadStatus) bool {
 	return s == agentv1.WorkloadState_WORKLOAD_STATE_RUNNING || s == agentv1.WorkloadState_WORKLOAD_STATE_ASLEEP
 }
 
+// ended reports whether a workload that runs once has, for its latest deploy.
+func ended(st *agentv1.WorkloadStatus) bool {
+	return st.GetState() == agentv1.WorkloadState_WORKLOAD_STATE_FINISHED
+}
+
 // cannotSleep says why a service does not sleep whatever its setting, or
 // nothing.
 func (cp *ControlPlane) cannotSleep(svc state.Service) string {

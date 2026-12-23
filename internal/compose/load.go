@@ -62,7 +62,22 @@ type Service struct {
 	Profiles []string
 	// Unsupported are the keys Slipway leaves out, with why.
 	Unsupported []string
+	// DependsOn are the services this one needs, and Retries is how many
+	// times one that fails is started again: 0 without a restart policy.
+	DependsOn []Dependency
+	Retries   int
+	// Restart is its restart policy, as written.
+	Restart string
 }
+
+// Dependency is a service another needs, and what must be true of it first.
+type Dependency struct{ Service, Condition string }
+
+// Conditions of a dependency that Slipway waits for.
+const (
+	Healthy   = "service_healthy"
+	Completed = "service_completed_successfully"
+)
 
 // Build is how a service's image is built.
 type Build struct {
@@ -238,11 +253,15 @@ func loadService(name string, n *yaml.Node) (Service, error) {
 		case "profiles":
 			s.Profiles = stringList(v)
 		case "restart":
-			if r := v.Value; r == "no" || strings.HasPrefix(r, "on-failure") {
-				unsupported("restart: "+r, "is not supported: Slipway always restarts a service that stops")
+			s.Restart = v.Value
+			if r, times, _ := strings.Cut(v.Value, ":"); r == "on-failure" {
+				s.Retries = 3
+				if n, err := strconv.Atoi(times); err == nil && n > 0 {
+					s.Retries = n
+				}
 			}
 		case "depends_on":
-			loadDependsOn(v, unsupported)
+			s.DependsOn = loadDependsOn(v)
 		case "healthcheck":
 			if !healthDisabled(v) {
 				unsupported("healthcheck", "is not supported: Slipway checks that the service's port answers instead")
@@ -349,18 +368,25 @@ func loadDeploy(n *yaml.Node, s *Service, unsupported func(key, why string)) err
 	return nil
 }
 
-func loadDependsOn(n *yaml.Node, unsupported func(key, why string)) {
+func loadDependsOn(n *yaml.Node) []Dependency {
 	if n.Kind != yaml.MappingNode {
-		return // a list: services start together and find each other by name
+		var out []Dependency
+		for _, name := range stringList(n) {
+			out = append(out, Dependency{Service: name})
+		}
+		return out
 	}
+	var out []Dependency
 	for name, v := range pairs(n) {
+		d := Dependency{Service: name}
 		for k, v := range pairs(v) {
-			if k == "condition" && v.Value != "service_started" {
-				unsupported("depends_on "+name+" condition "+v.Value,
-					"is not supported: services start together, so make the service retry until "+name+" answers")
+			if k == "condition" {
+				d.Condition = v.Value
 			}
 		}
+		out = append(out, d)
 	}
+	return out
 }
 
 func healthDisabled(n *yaml.Node) bool {

@@ -501,6 +501,7 @@ func (cp *ControlPlane) settleBuilds(ctx context.Context, nodeID string, prev ma
 			cp.commitStatus(svc, build.Commit, gitsource.StatusSuccess, fmt.Sprintf("Built, not deployed: %s", out.NotDeployed))
 			cp.reportBuild(svc, build, gitsource.DeployInactive, fmt.Sprintf("Built, not deployed: %s", out.NotDeployed))
 		}
+		cp.releaseWaiting(ctx)
 	}
 	return errors.Join(errs...)
 }

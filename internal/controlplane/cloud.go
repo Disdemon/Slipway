@@ -318,7 +318,7 @@ func (cp *ControlPlane) movedOff(ctx context.Context, keys []serviceKey) bool {
 			return false
 		}
 		w := cp.reports.workloads(svc.NodeID)[svc.WorkloadName()]
-		if !up(w) {
+		if !up(w) && !ended(w) {
 			return false
 		}
 	}
