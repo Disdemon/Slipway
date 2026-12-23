@@ -92,6 +92,10 @@ With `wait_for_ci = true`, a pushed commit of the repository is built only once 
 
 A service's `domain_rules` give a domain [redirects, password users and response headers](/guides/domains-and-https/#redirects-passwords-and-headers). Passwords are never in the file.
 
+A few images need another program to start, or another user. `entrypoint = ["/app/start.sh"]` replaces the image's entrypoint, with `command` as its arguments, and `user = "1000:1000"` says who the app runs as.
+
+Services that name the same volume [share its files](/guides/deploying/).
+
 An unknown key is an error with its line number, so a typo cannot silently change production. Secrets are named, never valued. A named secret that is not set is a warning that prints the command to set it.
 
 Text files the app needs, such as a web server's configuration, go under `files`: the path of each in the app, and the variable or secret that holds its content.

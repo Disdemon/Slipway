@@ -34,6 +34,14 @@ workflow fails for a tag without one.
 - **Create** is one search box: your own repositories, every public repository
   on GitHub, databases, ready-made apps and Docker images. Press `C` in a
   project to open it. Picking an image offers its versions.
+- **Over 60 more ready-made apps**, about 630 in all, among them Penpot,
+  Twenty, Chatwoot, Authentik, Odoo and Rocket.Chat.
+- **Apps can share files.** Keep a folder and choose another app's, or name the
+  same volume in a Compose file. They run on the same server, and a restore
+  stops all of them. A Compose file used to give a warning instead.
+- An app can have its own entrypoint and user: in its settings, with
+  `--entrypoint` and `--user`, in `slipway.toml`, and from Compose files. Its
+  server needs the new agent; an older one refuses the deploy and says so.
 - **The map is live.** A card shows what its build is doing (`npm ci`, step 4
   of 7, 1:12), and an app's visitors flow in above it: requests a minute, in
   red when some fail. Text is larger and clearer everywhere.
@@ -59,7 +67,7 @@ workflow fails for a tag without one.
 - A new alert, **Many requests fail**, fires when more than 10% of an app's
   requests end in a server error over 5 minutes. It is on by default. Upgrade
   your servers to start counting.
-- **Marketplace.** About 570 ready-made apps, up from about 200, with their
+- **Marketplace.** About 630 ready-made apps, up from about 200, with their
   logos, categories and a search that knows what an app is for. Each has a page
   that shows what it runs, how its parts connect and what it keeps, and deploys
   into a new project or one you have. Twenty are tested by Slipway every week,

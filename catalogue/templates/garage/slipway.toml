@@ -4,7 +4,7 @@
   [services.garage]
     image = "dxflrs/garage:v2.0.0"
     domains = ["{{domain}}:3900"]
-    volumes = ["garage-storage:/var/lib/garage", "garage-storage:/var/lib/garage"]
+    volumes = ["garage-storage:/var/lib/garage"]
     secrets = ["GEN_ADMIN_TOKEN", "GEN_GARAGE_TOML", "GEN_METRICS_TOKEN"]
     [services.garage.files]
       "/etc/garage.toml" = "FILE_ETC_GARAGE_TOML"

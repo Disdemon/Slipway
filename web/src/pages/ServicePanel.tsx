@@ -1194,7 +1194,7 @@ function ServiceSettings({ s, onNewest, nodes, canScale, onSaved, onScaled, onCh
             <HealthEditor key={JSON.stringify(s.spec.health)} s={s} onSaved={onSaved} />
           </Section>
           <Section title="Start command">
-            <CommandEditor key={JSON.stringify(s.spec.command)} s={s} onSaved={onSaved} />
+            <CommandEditor key={JSON.stringify([s.spec.command, s.spec.entrypoint, s.spec.user])} s={s} onSaved={onSaved} />
           </Section>
         </>
       )}

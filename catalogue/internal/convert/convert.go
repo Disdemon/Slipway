@@ -557,7 +557,9 @@ func build(app App, usedFirst, plainHosts bool) (Converted, error) {
 			if v.ReadOnly {
 				entry += ":ro"
 			}
-			s.Volumes = append(s.Volumes, entry)
+			if !slices.Contains(s.Volumes, entry) { // a file may list one twice
+				s.Volumes = append(s.Volumes, entry)
+			}
 		}
 		for _, file := range p.Spec.Files {
 			if s.Files == nil {
