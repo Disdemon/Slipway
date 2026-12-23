@@ -759,13 +759,17 @@ type Store interface {
 	// new server.
 	CancelMove(ctx context.Context, project, env, name string, now time.Time) (Service, Change, error)
 	// CleanUpMoves deletes what a service's moves left on other servers.
-	CleanUpMoves(ctx context.Context, project, env, name string, now time.Time) (Service, Change, error)
+	CleanUpMoves(ctx context.Context, project, env, name string, force bool, now time.Time) (Service, Change, error)
 	// BeginMoveCopy, MoveCopied, MoveArrived and FailMove take a move to its
 	// next step. The bool is false if it was not at the step before.
 	BeginMoveCopy(ctx context.Context, serviceID string, number int, now time.Time) (Service, Change, bool, error)
 	MoveCopied(ctx context.Context, serviceID string, number int, bytes, files int64, now time.Time) (Service, Change, bool, error)
 	MoveArrived(ctx context.Context, serviceID string, number int, now time.Time) (Service, Change, bool, error)
 	FailMove(ctx context.Context, serviceID string, number int, message string, now time.Time) (Service, Change, bool, error)
+	// MoveReturned ends a move whose service went back, once its new server
+	// has stopped it; AbandonMove does so without waiting for that server.
+	MoveReturned(ctx context.Context, serviceID string, number int, now time.Time) (Service, Change, bool, error)
+	AbandonMove(ctx context.Context, serviceID string, number int, message string, now time.Time) (Service, Change, bool, error)
 	// SetMoveProgress records how much is copied, and reports a change.
 	SetMoveProgress(ctx context.Context, serviceID string, number int, bytes, total int64) (bool, error)
 	// MoveCleaned records that a left-over copy is gone, or why it is not.

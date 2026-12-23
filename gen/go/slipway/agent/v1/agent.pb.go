@@ -28,7 +28,8 @@ const (
 	MoveStep_MOVE_STEP_UNSPECIFIED MoveStep = 0
 	// On the old node: say how much there is to copy. The service runs.
 	MoveStep_MOVE_STEP_MEASURE MoveStep = 1
-	// On the old node: hand out the files, once nothing uses them.
+	// On the old node: hand out the files, once the service has stopped, which
+	// is when the step is done.
 	MoveStep_MOVE_STEP_SEND MoveStep = 2
 	// On the new node: check that the copy can work, and get the image.
 	MoveStep_MOVE_STEP_PREPARE MoveStep = 3
@@ -36,6 +37,9 @@ const (
 	MoveStep_MOVE_STEP_RECEIVE MoveStep = 4
 	// Remove a copy that is no longer needed.
 	MoveStep_MOVE_STEP_CLEANUP MoveStep = 5
+	// On the new node, for a service that goes back: done once nothing of it
+	// runs there any more, nor will.
+	MoveStep_MOVE_STEP_RELEASE MoveStep = 6
 )
 
 // Enum value maps for MoveStep.
@@ -47,6 +51,7 @@ var (
 		3: "MOVE_STEP_PREPARE",
 		4: "MOVE_STEP_RECEIVE",
 		5: "MOVE_STEP_CLEANUP",
+		6: "MOVE_STEP_RELEASE",
 	}
 	MoveStep_value = map[string]int32{
 		"MOVE_STEP_UNSPECIFIED": 0,
@@ -55,6 +60,7 @@ var (
 		"MOVE_STEP_PREPARE":     3,
 		"MOVE_STEP_RECEIVE":     4,
 		"MOVE_STEP_CLEANUP":     5,
+		"MOVE_STEP_RELEASE":     6,
 	}
 )
 
@@ -3839,15 +3845,18 @@ type Move struct {
 	Peer string `protobuf:"bytes,6,opt,name=peer,proto3" json:"peer,omitempty"`
 	// For the new node: host:port of the old one on the mesh.
 	Address string `protobuf:"bytes,7,opt,name=address,proto3" json:"address,omitempty"`
-	// For the new node: volumes with these names there are an older copy of
-	// this service's and may be replaced.
-	Replace bool `protobuf:"varint,8,opt,name=replace,proto3" json:"replace,omitempty"`
+	// For the new node: the Docker volumes there that are an older copy of this
+	// service's files and may be replaced.
+	Replace []string `protobuf:"bytes,8,rep,name=replace,proto3" json:"replace,omitempty"`
 	// For the new node: the image to have ready before the service stops, and
 	// the registry it comes from, as for a workload.
 	Image       string `protobuf:"bytes,9,opt,name=image,proto3" json:"image,omitempty"`
 	ImageSource string `protobuf:"bytes,10,opt,name=image_source,json=imageSource,proto3" json:"image_source,omitempty"`
 	// For a cleanup: remove only volumes this move made.
-	OnlyMoved     bool `protobuf:"varint,11,opt,name=only_moved,json=onlyMoved,proto3" json:"only_moved,omitempty"`
+	OnlyMoved bool `protobuf:"varint,11,opt,name=only_moved,json=onlyMoved,proto3" json:"only_moved,omitempty"`
+	// Random: two moves never share it, although their number may be the same
+	// after slipd was restored from a backup.
+	Id            string `protobuf:"bytes,12,opt,name=id,proto3" json:"id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3931,11 +3940,11 @@ func (x *Move) GetAddress() string {
 	return ""
 }
 
-func (x *Move) GetReplace() bool {
+func (x *Move) GetReplace() []string {
 	if x != nil {
 		return x.Replace
 	}
-	return false
+	return nil
 }
 
 func (x *Move) GetImage() string {
@@ -3957,6 +3966,13 @@ func (x *Move) GetOnlyMoved() bool {
 		return x.OnlyMoved
 	}
 	return false
+}
+
+func (x *Move) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
 }
 
 // LogSettings tells a node how to keep and ship the logs of its workloads.
@@ -6331,7 +6347,9 @@ type MoveStatus struct {
 	// About how many bytes there are; 0 when not known yet.
 	TotalBytes uint64 `protobuf:"varint,7,opt,name=total_bytes,json=totalBytes,proto3" json:"total_bytes,omitempty"`
 	// Files copied, once done.
-	Files         uint64 `protobuf:"varint,8,opt,name=files,proto3" json:"files,omitempty"`
+	Files uint64 `protobuf:"varint,8,opt,name=files,proto3" json:"files,omitempty"`
+	// The move's id.
+	Id            string `protobuf:"bytes,9,opt,name=id,proto3" json:"id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6420,6 +6438,13 @@ func (x *MoveStatus) GetFiles() uint64 {
 		return x.Files
 	}
 	return 0
+}
+
+func (x *MoveStatus) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
 }
 
 // LogsStatus is what a node reports about its stored logs and drains.
@@ -8061,7 +8086,7 @@ const file_slipway_agent_v1_agent_proto_rawDesc = "" +
 	"\x0estatus_domains\x18\r \x03(\tR\rstatusDomains\x12%\n" +
 	"\x0epitr_workloads\x18\x0e \x03(\tR\rpitrWorkloads\x121\n" +
 	"\x04logs\x18\x0f \x01(\v2\x1d.slipway.agent.v1.LogSettingsR\x04logs\x12,\n" +
-	"\x05moves\x18\x10 \x03(\v2\x16.slipway.agent.v1.MoveR\x05moves\"\xe3\x02\n" +
+	"\x05moves\x18\x10 \x03(\v2\x16.slipway.agent.v1.MoveR\x05moves\"\xf3\x02\n" +
 	"\x04Move\x12\x1a\n" +
 	"\bworkload\x18\x01 \x01(\tR\bworkload\x12\x16\n" +
 	"\x06number\x18\x02 \x01(\x04R\x06number\x12.\n" +
@@ -8071,12 +8096,13 @@ const file_slipway_agent_v1_agent_proto_rawDesc = "" +
 	"service_id\x18\x05 \x01(\tR\tserviceId\x12\x12\n" +
 	"\x04peer\x18\x06 \x01(\tR\x04peer\x12\x18\n" +
 	"\aaddress\x18\a \x01(\tR\aaddress\x12\x18\n" +
-	"\areplace\x18\b \x01(\bR\areplace\x12\x14\n" +
+	"\areplace\x18\b \x03(\tR\areplace\x12\x14\n" +
 	"\x05image\x18\t \x01(\tR\x05image\x12!\n" +
 	"\fimage_source\x18\n" +
 	" \x01(\tR\vimageSource\x12\x1d\n" +
 	"\n" +
-	"only_moved\x18\v \x01(\bR\tonlyMoved\"\xf8\x01\n" +
+	"only_moved\x18\v \x01(\bR\tonlyMoved\x12\x0e\n" +
+	"\x02id\x18\f \x01(\tR\x02id\"\xf8\x01\n" +
 	"\vLogSettings\x12%\n" +
 	"\x0eretention_days\x18\x01 \x01(\rR\rretentionDays\x12\x1b\n" +
 	"\tmax_bytes\x18\x02 \x01(\x04R\bmaxBytes\x12\x19\n" +
@@ -8289,7 +8315,7 @@ const file_slipway_agent_v1_agent_proto_rawDesc = "" +
 	"last_prune\x18\x06 \x01(\v2\x1d.slipway.agent.v1.PruneReportR\tlastPrune\x12<\n" +
 	"\tcron_runs\x18\a \x03(\v2\x1f.slipway.agent.v1.CronRunStatusR\bcronRuns\x120\n" +
 	"\x04logs\x18\b \x01(\v2\x1c.slipway.agent.v1.LogsStatusR\x04logs\x122\n" +
-	"\x05moves\x18\t \x03(\v2\x1c.slipway.agent.v1.MoveStatusR\x05moves\"\x8a\x02\n" +
+	"\x05moves\x18\t \x03(\v2\x1c.slipway.agent.v1.MoveStatusR\x05moves\"\x9a\x02\n" +
 	"\n" +
 	"MoveStatus\x12\x1a\n" +
 	"\bworkload\x18\x01 \x01(\tR\bworkload\x12\x16\n" +
@@ -8300,7 +8326,8 @@ const file_slipway_agent_v1_agent_proto_rawDesc = "" +
 	"\x05bytes\x18\x06 \x01(\x04R\x05bytes\x12\x1f\n" +
 	"\vtotal_bytes\x18\a \x01(\x04R\n" +
 	"totalBytes\x12\x14\n" +
-	"\x05files\x18\b \x01(\x04R\x05files\"\xa1\x01\n" +
+	"\x05files\x18\b \x01(\x04R\x05files\x12\x0e\n" +
+	"\x02id\x18\t \x01(\tR\x02id\"\xa1\x01\n" +
 	"\n" +
 	"LogsStatus\x12\x14\n" +
 	"\x05bytes\x18\x01 \x01(\x04R\x05bytes\x12\x16\n" +
@@ -8410,14 +8437,15 @@ const file_slipway_agent_v1_agent_proto_rawDesc = "" +
 	"\x06deploy\x18\x01 \x01(\x04R\x06deploy\x126\n" +
 	"\x05state\x18\x02 \x01(\x0e2 .slipway.agent.v1.PreDeployStateR\x05state\x12\x18\n" +
 	"\amessage\x18\x03 \x01(\tR\amessage\x12\x16\n" +
-	"\x06output\x18\x04 \x01(\tR\x06output*\x95\x01\n" +
+	"\x06output\x18\x04 \x01(\tR\x06output*\xac\x01\n" +
 	"\bMoveStep\x12\x19\n" +
 	"\x15MOVE_STEP_UNSPECIFIED\x10\x00\x12\x15\n" +
 	"\x11MOVE_STEP_MEASURE\x10\x01\x12\x12\n" +
 	"\x0eMOVE_STEP_SEND\x10\x02\x12\x15\n" +
 	"\x11MOVE_STEP_PREPARE\x10\x03\x12\x15\n" +
 	"\x11MOVE_STEP_RECEIVE\x10\x04\x12\x15\n" +
-	"\x11MOVE_STEP_CLEANUP\x10\x05*\x9d\x01\n" +
+	"\x11MOVE_STEP_CLEANUP\x10\x05\x12\x15\n" +
+	"\x11MOVE_STEP_RELEASE\x10\x06*\x9d\x01\n" +
 	"\n" +
 	"BackupKind\x12\x1b\n" +
 	"\x17BACKUP_KIND_UNSPECIFIED\x10\x00\x12\x16\n" +

@@ -73,7 +73,15 @@ slip move --cancel photos          # until it starts on the new server
 2. The app stops and its files are copied over the private mesh. Its domains show a maintenance page, and no outage alert is sent. It is offline for as long as the copy takes, so pick a quiet moment for a large one.
 3. Every file is checked, and the app starts on the new server.
 
-If anything goes wrong before that, the app starts again on the old server, whose files were only read.
+If anything goes wrong, the app starts again on the old server, whose files were only read. If the app had already been told to start on the new server, that server stops it first, so it never runs twice. Its copy of the files then stays there until you delete it, in case the app saved something.
+
+**If the new server breaks down while the app starts there,** Slipway waits for it, because the app may still be running on it. If it is off for good, choose **It will not come back** on the app's page, or:
+
+```sh
+slip move --cancel --force photos  # start it on the old server without waiting
+```
+
+The app then has its files from before the move. Make sure the broken server stays off.
 
 **Finish the move.** The old server passes visitors on to the new one, so keep it switched on until you have changed the DNS. The app's settings show the address to use and where each domain points now. Then choose **Clean up**, or:
 
@@ -81,7 +89,7 @@ If anything goes wrong before that, the app starts again on the old server, whos
 slip move --clean-up photos        # deletes the old copy
 ```
 
-Slipway does not clean up while a domain still points at the old server, unless you add `--force`.
+Slipway does not clean up while a domain still points at the old server, or when the old copy may be the only one, unless you add `--force`.
 
 - **Free addresses** ending in `sslip.io` contain the old server's IP address. Give the app a new one before you clean up.
 - **A public database** gets the new server's address. Change it in the clients that connect from outside.

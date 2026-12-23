@@ -17,6 +17,12 @@ const newestMove = (s: Service): Move | undefined => s.moves?.at(-1)
 const isRecent = (m: Move) => !!m.finished_at && Date.now() - Date.parse(m.finished_at) < 3_600_000
 // leftOn is the server with the copy a move left over.
 const leftOn = (m: Move) => (m.status === 'failed' ? m.to_node : m.from_node)
+// strayed: the service left the server it last moved to without a move, such
+// as when that server was removed. Its files did not come along.
+const strayed = (s: Service) => {
+  const last = s.moves?.filter((m) => m.status === 'succeeded').at(-1)
+  return !!last?.volumes?.length && last.to_node !== s.node_id
+}
 
 // Strip is the box at the top of a service's page. Its title wraps: a phone
 // has no room for a server's name beside the button.
@@ -54,6 +60,7 @@ export function MoveStatus({ s, nodes, canEdit, onChanged, onSettings }: {
 }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [taking, setTaking] = useState(false)
   const name = namesOf(nodes)
   const m = newestMove(s)
   if (!m) return null
@@ -62,9 +69,10 @@ export function MoveStatus({ s, nodes, canEdit, onChanged, onSettings }: {
     if (m.status === 'failed') {
       if (!recent || m.message === 'canceled') return null
       return (
-        <Strip tone="warn" title={`Not moved: it is still on ${name(m.from_node)}`}>
+        <Strip tone="warn" title={`Not moved: it is ${m.cleanup === 'kept' ? 'back' : 'still'} on ${name(m.from_node)}`}
+          action={m.cleanup === 'kept' && <Button size="sm" className="-my-0.5" onClick={onSettings}>See the copy</Button>}>
           <p>{sentence(m.message)}</p>
-          <p>{s.name} runs on {name(m.from_node)} with its files as they were.</p>
+          <p>{s.name} runs on {name(m.from_node)} with its files as they were.{m.cleanup === 'kept' && ` ${name(m.to_node)} keeps its copy until you delete it under Settings.`}</p>
         </Strip>
       )
     }
@@ -78,18 +86,21 @@ export function MoveStatus({ s, nodes, canEdit, onChanged, onSettings }: {
       </Strip>
     )
   }
+  // Once told to start it, only the new server can say whether it runs there.
+  const away = (m.status === 'starting' || m.status === 'returning') && nodes.some((n) => n.id === m.to_node && !n.connected)
   const share = m.total_bytes > 0 ? Math.min(1, m.bytes / m.total_bytes) : 0
   const copying = m.status === 'copying' && !!m.volumes?.length
   const text = {
     preparing: `${name(m.to_node)} is getting ready. ${s.name} still runs as usual.`,
     copying: `${s.name} is offline ${copying ? 'while its files are copied' : 'for a moment'}. Canceling starts it again on ${name(m.from_node)}.`,
     starting: `${s.name} is starting on ${name(m.to_node)}. If it does not start there, it goes back to ${name(m.from_node)}.`,
-  }[m.status as 'preparing' | 'copying' | 'starting']
+    returning: `It starts on ${name(m.from_node)} again as soon as ${name(m.to_node)} has stopped it.`,
+  }[m.status as 'preparing' | 'copying' | 'starting' | 'returning']
   const cancel = async () => {
     setBusy(true)
     setError('')
     try {
-      await api.cancelMove(s.project, s.environment, s.name)
+      await api.cancelMove(s.project, s.environment, s.name, false)
       onChanged()
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
@@ -98,9 +109,28 @@ export function MoveStatus({ s, nodes, canEdit, onChanged, onSettings }: {
     }
   }
   return (
-    <Strip tone="busy" title={`Moving to ${name(m.to_node)}`}
-      action={canEdit && m.status !== 'starting' && <Button size="sm" className="-my-0.5" busy={busy} onClick={cancel}>Cancel move</Button>}>
-      <p>{text}</p>
+    <Strip tone={away ? 'warn' : 'busy'} title={away ? `The move is waiting: ${name(m.to_node)} is not connected` : m.status === 'returning' ? `Going back to ${name(m.from_node)}` : `Moving to ${name(m.to_node)}`}
+      action={canEdit && (m.status === 'preparing' || m.status === 'copying') && <Button size="sm" className="-my-0.5" busy={busy} onClick={cancel}>Cancel move</Button>}>
+      {m.status === 'returning' && <p>{sentence(m.message)}</p>}
+      {away ? (
+        <>
+          <p>{s.name} may be offline, or still running on {name(m.to_node)}. Slipway cannot tell, so it does not start it on {name(m.from_node)} yet.</p>
+          <p>Check {name(m.to_node)} first. If it comes back, the move goes on by itself.</p>
+          {canEdit && <Button size="sm" className="mt-1" onClick={() => setTaking(true)}>It will not come back</Button>}
+        </>
+      ) : <p>{text}</p>}
+      {taking && (
+        <Confirm title={`Start ${s.name} on ${name(m.from_node)} again?`} danger confirm={`Start it on ${name(m.from_node)}`}
+          body={<>
+            <p>Do this only if {name(m.to_node)} is switched off and stays off. If it still runs {s.name}, both servers run it at once.</p>
+            {!!m.volumes?.length && <p className="mt-2">It starts with the files {name(m.from_node)} had before the move. Anything saved on {name(m.to_node)} since is not in them.</p>}
+          </>}
+          onConfirm={async () => {
+            await api.cancelMove(s.project, s.environment, s.name, true)
+            onChanged()
+          }}
+          onClose={() => setTaking(false)} />
+      )}
       {copying && (
         <div className="pt-1">
           <div className="h-1.5 overflow-hidden rounded-full bg-raised" role="progressbar" aria-label="Files copied" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(share * 100)}>
@@ -138,6 +168,9 @@ export function ServerSection({ s, nodes, canEdit, onChanged }: { s: Service; no
   const canClean = left.some((m) => m.cleanup === 'kept' || m.forwarding)
   const places = [...new Set(left.map((m) => name(leftOn(m))))].join(' and ')
   const kept = left.some((m) => m.cleanup === 'kept')
+  // Only a move that failed left something: a copy that is not in use.
+  const unused = left.length > 0 && left.every((m) => m.status === 'failed')
+  const lost = kept && strayed(s)
   const passing = left.some((m) => m.forwarding) && s.domains.length > 0
   const here = name(s.node_id ?? '')
   const dns = useResource(() => (passing ? api.moveDNS(s.project, s.environment, s.name) : Promise.resolve(undefined)), [s.id, passing, s.domains.length])
@@ -158,7 +191,16 @@ export function ServerSection({ s, nodes, canEdit, onChanged }: { s: Service; no
       </div>
       {left.length > 0 && (
         <div className="rounded-xl border border-line bg-raised px-4 py-3 text-sm">
-          {canClean ? (
+          {canClean && (unused || lost) ? (
+            <>
+              <div className="font-medium text-zinc-200">{places} still has {unused ? 'a copy' : 'an older copy'} of the files</div>
+              <p className="mt-1 text-xs text-zinc-400">
+                {lost ? `${s.name} is no longer on the server it moved to, so this copy may be the only one with its files. Check that before you delete it.`
+                  : `It is from the move that failed, with anything ${s.name} saved there. ${s.name} does not use it.`}
+              </p>
+              {canEdit && s.node_id && <Button size="sm" className="mt-2" onClick={() => setCleaning(true)}>Delete that copy</Button>}
+            </>
+          ) : canClean ? (
             <>
               <div className="font-medium text-zinc-200">Finish the move from {places}</div>
               <ol className="mt-2 list-decimal space-y-3 pl-4 text-xs text-zinc-400">
@@ -186,7 +228,7 @@ export function ServerSection({ s, nodes, canEdit, onChanged }: { s: Service; no
       )}
       {moving && <MoveDialog s={s} others={others} from={name(s.node_id ?? '')} onClose={() => setMoving(false)} onMoved={onChanged} />}
       {cleaning && (
-        <Confirm title={`Clean up ${places}?`} danger confirm={old.length ? 'Clean up anyway' : kept ? 'Delete the old copy' : 'Clean up'}
+        <Confirm title={`Clean up ${places}?`} danger confirm={old.length || lost ? 'Clean up anyway' : unused ? 'Delete the unused copy' : kept ? 'Delete the old copy' : 'Clean up'}
           body={<>
             {old.length > 0 && (
               <p className="mb-3 rounded-lg border border-amber-900 bg-amber-950/30 px-3 py-2 text-amber-200">
@@ -194,11 +236,12 @@ export function ServerSection({ s, nodes, canEdit, onChanged }: { s: Service; no
                 {old.map((h) => <span key={h.host} className="mt-1 block font-mono text-xs"><Host name={h.host} /></span>)}
               </p>
             )}
-            {kept && <>The old copy of {s.name}’s files on {places} is deleted for good. </>}{s.name} keeps running on {here}{kept && ' with its own files'}.
+            {lost && <p className="mb-3 rounded-lg border border-amber-900 bg-amber-950/30 px-3 py-2 text-amber-200">This may be the only copy with {s.name}’s files.</p>}
+            {kept && <>The {unused ? 'unused' : 'old'} copy of {s.name}’s files on {places} is deleted for good. </>}{s.name} keeps running on {here}{kept && ' with its own files'}.
             {passing && !old.length && <> {places} also stops passing visitors on. {wait}</>}
           </>}
           onConfirm={async () => {
-            await api.cleanUpMoves(s.project, s.environment, s.name, old.length > 0)
+            await api.cleanUpMoves(s.project, s.environment, s.name, old.length > 0 || lost)
             onChanged()
           }}
           onClose={() => setCleaning(false)} />

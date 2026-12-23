@@ -9,15 +9,18 @@ import (
 	"io"
 	"maps"
 	"net"
+	"os"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
 	"github.com/Disdemon/Slipway/internal/docker"
 	"github.com/Disdemon/Slipway/internal/pki"
+	"github.com/Disdemon/Slipway/internal/reconcile"
 )
 
 type file struct {
@@ -37,6 +40,9 @@ type fakeDocker struct {
 	// spoil changes what is written, and slow holds up reading.
 	spoil func(name, body string) string
 	slow  func()
+	// during runs while files are read; started is when containers started.
+	during  func()
+	started map[string]string
 	// created counts how often a volume was made.
 	created int
 }
@@ -104,6 +110,24 @@ func (f *fakeDocker) RemoveContainer(_ context.Context, id string) error {
 	return nil
 }
 
+func (f *fakeDocker) InspectContainer(_ context.Context, id string) (docker.ContainerDetails, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	d := docker.ContainerDetails{ID: id}
+	d.State.StartedAt = f.started[id]
+	return d, nil
+}
+
+// app puts a container of the service there, in a state.
+func (f *fakeDocker) app(state, started string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.containers["app"] = docker.Container{ID: "app", Names: []string{"/shop-db"}, State: state,
+		Labels: map[string]string{reconcile.LabelNode: "node_old", reconcile.LabelWorkload: "shop-db"}}
+	f.mounts["app"] = []docker.Mount{{Source: "slipway_shop-data"}}
+	f.started = map[string]string{"app": started}
+}
+
 func (f *fakeDocker) Logs(_ context.Context, id string, _ docker.LogOptions) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -163,6 +187,11 @@ func (f *fakeDocker) ArchiveFrom(ctx context.Context, id, _ string) (io.ReadClos
 		}
 	}
 	_ = tw.Close()
+	if f.during != nil {
+		go f.during()
+		f.during = nil
+		time.Sleep(20 * time.Millisecond)
+	}
 	return io.NopCloser(&buf), nil
 }
 
@@ -309,7 +338,7 @@ func run(t *testing.T, n *node) (stop func()) {
 var vols = []*agentv1.BackupVolume{{Name: "shop-data", Volume: "slipway_shop-data"}, {Name: "shop-up", Volume: "slipway_shop-up"}}
 
 func step(s agentv1.MoveStep, peer string) *agentv1.Move {
-	return &agentv1.Move{Workload: "shop-db", Number: 2, Step: s, Volumes: vols, ServiceId: "svc_1", Peer: peer, Address: "10.240.0.1:5444"}
+	return &agentv1.Move{Workload: "shop-db", Number: 2, Id: "mov_b", Step: s, Volumes: vols, ServiceId: "svc_1", Peer: peer, Address: "10.240.0.1:5444"}
 }
 
 func send() *agentv1.Move    { return step(agentv1.MoveStep_MOVE_STEP_SEND, "node_new") }
@@ -380,7 +409,7 @@ func TestMoveFiles(t *testing.T) {
 	if !maps.Equal(want, from.docker.volumes["slipway_shop-data"]) {
 		t.Fatal("the original changed")
 	}
-	if got := to.docker.labels["slipway_shop-data"][LabelMove]; got != "svc_1/2" {
+	if got := to.docker.labels["slipway_shop-data"][LabelMove]; got != "svc_1/mov_b" {
 		t.Fatalf("label %q", got)
 	}
 	for _, n := range []*node{from, to} {
@@ -491,6 +520,127 @@ func TestMoveRefusals(t *testing.T) {
 	})
 }
 
+// Files that something wrote to while they were read are not a copy, although
+// both sides have the same bytes.
+func TestServiceRanDuringTheCopy(t *testing.T) {
+	from, to := pair(t)
+	fill(from)
+	from.docker.app("exited", "10:00")
+	from.docker.during = func() {
+		from.docker.app("exited", "10:05") // it started, wrote, and stopped
+		from.docker.mu.Lock()
+		from.docker.volumes["slipway_shop-up"]["b.png"] = file{"late", 0o644, 33}
+		from.docker.mu.Unlock()
+	}
+	run(t, from)
+	from.set(send())
+	run(t, to)
+	to.set(receive())
+	to.wait(t, agentv1.MoveState_MOVE_STATE_DONE)
+	if to.docker.created != 4 {
+		t.Fatalf("%d volumes made: the copy was not made again", to.docker.created)
+	}
+	same(t, from, to)
+}
+
+// The files are not handed out, and the service does not start elsewhere,
+// while this server may still be starting it.
+func TestNotQuiet(t *testing.T) {
+	from, to := pair(t)
+	fill(from)
+	var quiet atomic.Bool
+	from.Quiet = func(ds *agentv1.DesiredState, name string) bool {
+		return quiet.Load() && ds == from.Current() && name == "shop-db"
+	}
+	run(t, from)
+	run(t, to)
+	from.set(send())
+	to.set(receive())
+	time.Sleep(100 * time.Millisecond)
+	to.docker.mu.Lock()
+	early := len(to.docker.volumes["slipway_shop-data"])
+	to.docker.mu.Unlock()
+	if early != 0 || from.done() {
+		t.Fatal("went on while the server was still at work on the service")
+	}
+	quiet.Store(true)
+	from.wait(t, agentv1.MoveState_MOVE_STATE_DONE)
+	to.wait(t, agentv1.MoveState_MOVE_STATE_DONE)
+}
+
+func (n *node) done() bool {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return slices.ContainsFunc(n.status, func(s *agentv1.MoveStatus) bool { return s.GetState() == agentv1.MoveState_MOVE_STATE_DONE })
+}
+
+func TestRelease(t *testing.T) {
+	n, _ := pair(t)
+	n.Patience = time.Millisecond // it does not give up all the same
+	n.docker.app("running", "10:00")
+	mv := step(agentv1.MoveStep_MOVE_STEP_RELEASE, "")
+	run(t, n)
+	still := func(why string) {
+		t.Helper()
+		time.Sleep(60 * time.Millisecond)
+		if n.done() {
+			t.Fatal("released although " + why)
+		}
+	}
+	n.mu.Lock()
+	n.ds = &agentv1.DesiredState{Moves: []*agentv1.Move{mv}, Workloads: []*agentv1.Workload{{Name: "shop-db", Stopped: "soon"}}}
+	close(n.ch)
+	n.ch = make(chan struct{})
+	n.mu.Unlock()
+	n.docker.mu.Lock()
+	delete(n.docker.containers, "app")
+	n.docker.mu.Unlock()
+	still("the desired state has the service")
+	n.docker.app("exited", "10:00")
+	n.set(mv)
+	still("a container is left that Docker may start again")
+	_ = n.docker.RemoveContainer(context.Background(), "app")
+	n.wait(t, agentv1.MoveState_MOVE_STATE_DONE)
+}
+
+// After slipd was restored from a backup, a move may have the number of an
+// earlier one, whose copy is not the one that is asked for.
+func TestCopyOfAnotherMoveDoesNotCount(t *testing.T) {
+	for name, spoil := range map[string]func(to *node){
+		"another move": func(to *node) {
+			_ = to.rememberCopy(&agentv1.Move{Workload: "shop-db", Number: 2, ServiceId: "svc_1", Id: "mov_a"}, 9, 9)
+		},
+		"the volumes are gone": func(to *node) { _ = to.rememberCopy(receive(), 9, 9) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			from, to := pair(t)
+			fill(from)
+			spoil(to)
+			run(t, from)
+			run(t, to)
+			from.set(send())
+			to.set(receive())
+			if st := to.wait(t, agentv1.MoveState_MOVE_STATE_DONE); st.GetFiles() != 3 {
+				t.Fatalf("status %v", st)
+			}
+			same(t, from, to)
+		})
+	}
+}
+
+// Only the volumes that are known to be an older copy are replaced.
+func TestReplacesOnlyTheOlderCopy(t *testing.T) {
+	_, to := pair(t)
+	to.docker.volumes["slipway_shop-up"] = map[string]file{"mine": {"keep", 0o600, 0}}
+	run(t, to)
+	mv := step(agentv1.MoveStep_MOVE_STEP_PREPARE, "node_old")
+	mv.Replace = []string{"slipway_shop-data"}
+	to.set(mv)
+	if st := to.wait(t, agentv1.MoveState_MOVE_STATE_FAILED); !strings.Contains(st.GetMessage(), "already a volume slipway_shop-up") {
+		t.Fatalf("message %q", st.GetMessage())
+	}
+}
+
 func TestReplaceOlderCopy(t *testing.T) {
 	from, to := pair(t)
 	fill(from)
@@ -499,7 +649,7 @@ func TestReplaceOlderCopy(t *testing.T) {
 	run(t, to)
 	from.set(send())
 	mv := receive()
-	mv.Replace = true
+	mv.Replace = []string{"slipway_shop-data"}
 	to.set(mv)
 	to.wait(t, agentv1.MoveState_MOVE_STATE_DONE)
 	same(t, from, to)
@@ -508,8 +658,11 @@ func TestReplaceOlderCopy(t *testing.T) {
 func TestCleanup(t *testing.T) {
 	_, n := pair(t)
 	n.docker.volumes = map[string]map[string]file{"slipway_shop-data": {}, "slipway_shop-up": {}, "other": {}}
-	n.docker.labels["slipway_shop-data"] = map[string]string{LabelMove: "svc_1/2"}
-	n.docker.labels["slipway_shop-up"] = map[string]string{LabelMove: "svc_1/1"}
+	n.docker.labels["slipway_shop-data"] = map[string]string{LabelMove: "svc_1/mov_b"}
+	n.docker.labels["slipway_shop-up"] = map[string]string{LabelMove: "svc_1/mov_a"}
+	if err := n.rememberCopy(receive(), 1, 1); err != nil {
+		t.Fatal(err)
+	}
 	run(t, n)
 	mv := step(agentv1.MoveStep_MOVE_STEP_CLEANUP, "")
 	mv.OnlyMoved = true
@@ -517,6 +670,9 @@ func TestCleanup(t *testing.T) {
 	n.wait(t, agentv1.MoveState_MOVE_STATE_DONE)
 	if got := slices.Sorted(maps.Keys(n.docker.volumes)); !slices.Equal(got, []string{"other", "slipway_shop-up"}) {
 		t.Fatalf("volumes %v", got)
+	}
+	if _, err := os.Stat(n.finishedFile("shop-db")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("still remembers the copy it deleted: %v", err)
 	}
 
 	// A volume in use stays.
@@ -526,7 +682,7 @@ func TestCleanup(t *testing.T) {
 	n.docker.mounts["app"] = []docker.Mount{{Source: "slipway_shop-up"}}
 	n.docker.mu.Unlock()
 	mv = step(agentv1.MoveStep_MOVE_STEP_CLEANUP, "")
-	mv.Number = 3
+	mv.Id = "mov_c"
 	n.set(mv)
 	if st := n.wait(t, agentv1.MoveState_MOVE_STATE_FAILED); !strings.Contains(st.GetMessage(), "still used by the container") {
 		t.Fatalf("message %q", st.GetMessage())

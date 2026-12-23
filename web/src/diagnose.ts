@@ -29,7 +29,7 @@ export function diagnose(s: Service, node?: Node, deploys?: Deploy[], builds?: B
   }
   const move = s.moves?.find((m) => !m.finished_at)
   if (move && move.status !== 'preparing') {
-    return { tone: 'busy', label: 'Moving to another server', short: 'Moving', detail: move.status === 'starting' ? 'It is starting there.' : 'It is offline while its files are copied.' }
+    return { tone: 'busy', label: 'Moving to another server', short: 'Moving', detail: move.status === 'starting' ? 'It is starting there.' : move.status === 'returning' ? 'It did not start there, and goes back.' : 'It is offline while its files are copied.' }
   }
   const commit = b.commit?.slice(0, 12)
   if (s.git && !s.spec.image) {

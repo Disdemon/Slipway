@@ -68,7 +68,9 @@ type Runtime interface {
 // Desired is what a node should run: its workloads and the generation of the
 // desired state they came from. Known is false before any state has arrived.
 type Desired struct {
-	Known      bool
+	Known bool
+	// Doc is the document this was read from.
+	Doc        *agentv1.DesiredState
 	Generation uint64
 	Workloads  []workload.Spec
 	// Deploys gives the deploy number of each workload's spec, by name.
@@ -218,6 +220,7 @@ func DesiredFrom(ds *agentv1.DesiredState) Desired {
 	}
 	d := Desired{
 		Known:         true,
+		Doc:           ds,
 		Generation:    ds.GetGeneration(),
 		Routes:        ds.GetRoutes(),
 		StatusDomains: ds.GetStatusDomains(),
@@ -322,6 +325,8 @@ type Workloads struct {
 	Wake func()
 
 	mu sync.Mutex
+	// settled is the document of the last pass that finished.
+	settled *agentv1.DesiredState
 	// serving is the container name that serves each workload.
 	serving map[string]string
 	// failed remembers rollouts that failed, so they are not retried until
@@ -533,7 +538,19 @@ func (w *Workloads) Reconcile(ctx context.Context) error {
 	if w.OnStatus != nil {
 		w.OnStatus(report)
 	}
+	w.mu.Lock()
+	w.settled = desired.Doc
+	w.mu.Unlock()
 	return errors.Join(errs...)
+}
+
+// Settled returns the document of the last pass that finished, whatever came
+// of it. While that is the current one, no pass is still doing what an older
+// one asked for.
+func (w *Workloads) Settled() *agentv1.DesiredState {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.settled
 }
 
 // rolloutTurn is what the desired state says about a workload's deploy,

@@ -51,6 +51,7 @@ type Docker interface {
 	StartContainer(ctx context.Context, id string) error
 	WaitContainer(ctx context.Context, id string) (int, error)
 	RemoveContainer(ctx context.Context, id string) error
+	InspectContainer(ctx context.Context, id string) (docker.ContainerDetails, error)
 	Logs(ctx context.Context, containerID string, opts docker.LogOptions) (string, error)
 	GetVolume(ctx context.Context, name string) (docker.Volume, error)
 	CreateVolume(ctx context.Context, name string, labels map[string]string) error
@@ -75,6 +76,11 @@ type Mover struct {
 	Image func(ctx context.Context, image, source string) error
 	// Free returns the free disk for volumes, or 0 when not known.
 	Free func() uint64
+	// Quiet reports whether whatever starts containers on this node has
+	// finished with ds as the desired state, and is starting none of a
+	// workload that ds does not run. Without it, only the containers that are
+	// there count.
+	Quiet func(ds *agentv1.DesiredState, workload string) bool
 	// Dir remembers finished copies, so that one is never made again over
 	// files the service may be using by then.
 	Dir string
@@ -98,7 +104,7 @@ type Mover struct {
 
 type key struct {
 	workload string
-	number   uint64
+	id       string
 	step     agentv1.MoveStep
 }
 
@@ -107,7 +113,7 @@ type job struct {
 	status *agentv1.MoveStatus
 }
 
-func keyOf(m *agentv1.Move) key { return key{m.GetWorkload(), m.GetNumber(), m.GetStep()} }
+func keyOf(m *agentv1.Move) key { return key{m.GetWorkload(), m.GetId(), m.GetStep()} }
 
 func (m *Mover) defaults() {
 	if m.Interval == 0 {
@@ -159,8 +165,13 @@ func (m *Mover) pass(ctx context.Context) {
 		k := keyOf(mv)
 		wanted[k] = true
 		switch mv.GetStep() {
-		case agentv1.MoveStep_MOVE_STEP_MEASURE, agentv1.MoveStep_MOVE_STEP_SEND:
+		case agentv1.MoveStep_MOVE_STEP_MEASURE:
 			sending = true
+		case agentv1.MoveStep_MOVE_STEP_SEND:
+			sending = true
+			m.start(ctx, k, mv, m.halt)
+		case agentv1.MoveStep_MOVE_STEP_RELEASE:
+			m.start(ctx, k, mv, m.release)
 		case agentv1.MoveStep_MOVE_STEP_PREPARE:
 			m.start(ctx, k, mv, m.prepare)
 		case agentv1.MoveStep_MOVE_STEP_RECEIVE:
@@ -197,14 +208,14 @@ func (m *Mover) start(ctx context.Context, k key, mv *agentv1.Move, run func(con
 		return
 	}
 	ctx, cancel := context.WithCancel(ctx)
-	j := &job{cancel: cancel, status: &agentv1.MoveStatus{Workload: k.workload, Number: k.number, Step: k.step,
+	j := &job{cancel: cancel, status: &agentv1.MoveStatus{Workload: k.workload, Number: mv.GetNumber(), Id: k.id, Step: k.step,
 		State: agentv1.MoveState_MOVE_STATE_RUNNING}}
 	m.jobs[k] = j
 	m.mu.Unlock()
 	m.publish()
 	update := func(edit func(*agentv1.MoveStatus)) {
 		m.mu.Lock()
-		st := &agentv1.MoveStatus{Workload: k.workload, Number: k.number, Step: k.step, State: j.status.GetState(),
+		st := &agentv1.MoveStatus{Workload: k.workload, Number: mv.GetNumber(), Id: k.id, Step: k.step, State: j.status.GetState(),
 			Bytes: j.status.GetBytes(), TotalBytes: j.status.GetTotalBytes(), Files: j.status.GetFiles()}
 		edit(st)
 		j.status = st
@@ -218,11 +229,11 @@ func (m *Mover) start(ctx context.Context, k key, mv *agentv1.Move, run func(con
 			return // no longer wanted, or the agent is stopping
 		}
 		if err != nil {
-			m.Log.Warn("move: step failed", "workload", k.workload, "number", k.number, "step", k.step, "err", err)
+			m.Log.Warn("move: step failed", "workload", k.workload, "number", mv.GetNumber(), "step", k.step, "err", err)
 			update(func(st *agentv1.MoveStatus) { st.State, st.Message = agentv1.MoveState_MOVE_STATE_FAILED, err.Error() })
 			return
 		}
-		m.Log.Info("move: step done", "workload", k.workload, "number", k.number, "step", k.step)
+		m.Log.Info("move: step done", "workload", k.workload, "number", mv.GetNumber(), "step", k.step)
 		update(func(st *agentv1.MoveStatus) { st.State = agentv1.MoveState_MOVE_STATE_DONE })
 	}()
 }
@@ -307,7 +318,7 @@ func (m *Mover) removeOldHelpers(ctx context.Context, workload string) error {
 // finished is what a node remembers of a complete copy it received.
 type finished struct {
 	ServiceID string `json:"service_id"`
-	Number    uint64 `json:"number"`
+	MoveID    string `json:"move_id"`
 	Bytes     uint64 `json:"bytes"`
 	Files     uint64 `json:"files"`
 }
@@ -316,8 +327,9 @@ func (m *Mover) finishedFile(workload string) string {
 	return filepath.Join(m.Dir, workload+".json")
 }
 
-// finishedCopy returns what is remembered of this very move's copy.
-func (m *Mover) finishedCopy(mv *agentv1.Move) (finished, bool, error) {
+// finishedCopy returns what is remembered of this very move's copy, if that
+// is still there.
+func (m *Mover) finishedCopy(ctx context.Context, mv *agentv1.Move) (finished, bool, error) {
 	b, err := os.ReadFile(m.finishedFile(mv.GetWorkload()))
 	if errors.Is(err, os.ErrNotExist) {
 		return finished{}, false, nil
@@ -329,11 +341,40 @@ func (m *Mover) finishedCopy(mv *agentv1.Move) (finished, bool, error) {
 	if err := json.Unmarshal(b, &f); err != nil {
 		return finished{}, false, fmt.Errorf("read %s: %w", m.finishedFile(mv.GetWorkload()), err)
 	}
-	return f, f.ServiceID == mv.GetServiceId() && f.Number == mv.GetNumber(), nil
+	if f.ServiceID != mv.GetServiceId() || f.MoveID == "" || f.MoveID != mv.GetId() {
+		return f, false, nil
+	}
+	for _, v := range mv.GetVolumes() {
+		vol, err := m.Docker.GetVolume(ctx, v.GetVolume())
+		if err != nil && !errors.Is(err, errNotFound) {
+			return f, false, err
+		}
+		if _, this := mine(vol, mv); !this {
+			return f, false, nil
+		}
+	}
+	return f, true, nil
+}
+
+// forgetCopy forgets a copy of a service that is about to be deleted.
+func (m *Mover) forgetCopy(mv *agentv1.Move) error {
+	file := m.finishedFile(mv.GetWorkload())
+	b, err := os.ReadFile(file)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var f finished
+	if json.Unmarshal(b, &f) == nil && f.ServiceID != mv.GetServiceId() {
+		return nil // another service's, which has the name now
+	}
+	return os.Remove(file)
 }
 
 func (m *Mover) rememberCopy(mv *agentv1.Move, files, bytes uint64) error {
-	b, err := json.Marshal(finished{ServiceID: mv.GetServiceId(), Number: mv.GetNumber(), Bytes: bytes, Files: files})
+	b, err := json.Marshal(finished{ServiceID: mv.GetServiceId(), MoveID: mv.GetId(), Bytes: bytes, Files: files})
 	if err != nil {
 		return err
 	}
@@ -372,12 +413,116 @@ func (m *Mover) users(ctx context.Context, mv *agentv1.Move, running bool) ([]st
 
 var errNotFound = docker.ErrNotFound
 
+// inUse says why a service may still run here, or could yet start: nothing if
+// it does not and cannot, for as long as the desired state stays as it is.
+// With gone, the service has no business here any more, so containers of it
+// that are stopped count too.
+func (m *Mover) inUse(ctx context.Context, mv *agentv1.Move, gone bool) (string, error) {
+	ds := m.Current()
+	for _, w := range ds.GetWorkloads() {
+		if w.GetName() == mv.GetWorkload() && (gone || w.GetStopped() == "") {
+			return "this server has not been told to stop it yet", nil
+		}
+	}
+	if m.Quiet != nil && !m.Quiet(ds, mv.GetWorkload()) {
+		return "this server is still stopping it", nil
+	}
+	list, err := m.Docker.ListContainers(ctx, map[string]string{reconcile.LabelNode: m.NodeID, reconcile.LabelWorkload: mv.GetWorkload()})
+	if err != nil {
+		return "", err
+	}
+	for _, c := range list {
+		if gone || c.Running() {
+			return "its container " + c.Name() + " has not stopped", nil
+		}
+	}
+	list, err = m.Docker.ListContainers(ctx, map[string]string{reconcile.LabelNode: m.NodeID, reconcile.LabelPreDeployWorkload: mv.GetWorkload()})
+	if err != nil {
+		return "", err
+	}
+	for _, c := range list {
+		if c.Running() {
+			return "its pre-deploy command still runs", nil
+		}
+	}
+	if !gone {
+		used, err := m.users(ctx, mv, true)
+		if err != nil {
+			return "", err
+		}
+		if len(used) > 0 {
+			return "the files are still used by the container " + used[0], nil
+		}
+	}
+	if m.Current() != ds {
+		return "this server has just been told something new", nil
+	}
+	return "", nil
+}
+
+// halt is done once the service has stopped, so that it may start elsewhere.
+func (m *Mover) halt(ctx context.Context, mv *agentv1.Move, _ func(func(*agentv1.MoveStatus))) error {
+	return m.awaitStopped(ctx, mv, false, time.Now().Add(m.Patience))
+}
+
+// release is done once nothing of the service is left that could run. It
+// never gives up: the service starts again on its old server after this.
+func (m *Mover) release(ctx context.Context, mv *agentv1.Move, _ func(func(*agentv1.MoveStatus))) error {
+	return m.awaitStopped(ctx, mv, true, time.Time{})
+}
+
+func (m *Mover) awaitStopped(ctx context.Context, mv *agentv1.Move, gone bool, deadline time.Time) error {
+	said := ""
+	for {
+		why, err := m.inUse(ctx, mv, gone)
+		if err == nil && why == "" {
+			return nil
+		}
+		if err != nil {
+			why = err.Error()
+		}
+		if !deadline.IsZero() && time.Now().After(deadline) {
+			return fmt.Errorf("the service did not stop: %s", why)
+		}
+		if why != said {
+			m.Log.Info("move: waiting for the service to stop", "workload", mv.GetWorkload(), "reason", why)
+			said = why
+		}
+		if err := sleep(ctx, min(time.Second, m.Interval)); err != nil {
+			return err
+		}
+	}
+}
+
+// starts says when each container that has one of the volumes last started,
+// helpers left out.
+func (m *Mover) starts(ctx context.Context, mv *agentv1.Move) (map[string]string, error) {
+	out := map[string]string{}
+	for _, v := range mv.GetVolumes() {
+		list, err := m.Docker.ContainersWithVolume(ctx, v.GetVolume())
+		if err != nil {
+			return nil, err
+		}
+		for _, c := range list {
+			if _, ok := c.Labels[LabelHelper]; ok || out[c.ID] != "" {
+				continue
+			}
+			d, err := m.Docker.InspectContainer(ctx, c.ID)
+			if err != nil {
+				return nil, err
+			}
+			out[c.ID] = "at " + d.State.StartedAt
+		}
+	}
+	return out, nil
+}
+
 // mine reports whether a move made the volume for this service, and whether
 // it was this very move.
 func mine(v docker.Volume, mv *agentv1.Move) (service, move bool) {
-	id, number, _ := strings.Cut(v.Labels[LabelMove], "/")
+	id, this, _ := strings.Cut(v.Labels[LabelMove], "/")
 	service = id != "" && id == mv.GetServiceId()
-	return service, service && number == strconv.FormatUint(mv.GetNumber(), 10)
+	return service, service && this != "" && this == mv.GetId()
 }
 
 // cleanup removes a copy of a service's files that is no longer needed. It
@@ -405,6 +550,9 @@ func (m *Mover) cleanup(ctx context.Context, mv *agentv1.Move, _ func(func(*agen
 		if err := sleep(ctx, time.Second); err != nil {
 			return err
 		}
+	}
+	if err := m.forgetCopy(mv); err != nil {
+		return err
 	}
 	for _, v := range mv.GetVolumes() {
 		vol, err := m.Docker.GetVolume(ctx, v.GetVolume())

@@ -218,7 +218,9 @@ export type Move = {
   from_node: string
   to_node: string
   volumes?: string[]
-  status: 'preparing' | 'copying' | 'starting' | 'succeeded' | 'failed'
+  // returning: it did not start there, and goes back once that server has
+  // stopped it.
+  status: 'preparing' | 'copying' | 'starting' | 'returning' | 'succeeded' | 'failed'
   message?: string
   bytes: number
   total_bytes: number
@@ -1202,7 +1204,7 @@ export const api = {
     call<Service>('PUT', svc(project, env, name, '/replicas'), { replicas }),
   moveService: (project: string, env: string, name: string, to: string) =>
     call<Service>('POST', svc(project, env, name, '/move'), { to }),
-  cancelMove: (project: string, env: string, name: string) => call<Service>('POST', svc(project, env, name, '/move/cancel')),
+  cancelMove: (project: string, env: string, name: string, force: boolean) => call<Service>('POST', svc(project, env, name, '/move/cancel'), { force }),
   cleanUpMoves: (project: string, env: string, name: string, force: boolean) => call<Service>('POST', svc(project, env, name, '/move/cleanup'), { force }),
   moveDNS: (project: string, env: string, name: string) => call<MoveDNS>('GET', svc(project, env, name, '/move/dns')),
   setVolumeBackup: (project: string, env: string, name: string, v: VolumeBackup) =>

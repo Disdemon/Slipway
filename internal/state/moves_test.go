@@ -121,7 +121,7 @@ func TestMove(t *testing.T) {
 		t.Fatalf("timeline %+v", events)
 	}
 
-	svc, change, err := s.CleanUpMoves(ctx, "shop", "", "files", t0)
+	svc, change, err := s.CleanUpMoves(ctx, "shop", "", "files", false, t0)
 	if err != nil || !slices.Contains(change.Nodes, "n1") || len(svc.Forwarders()) != 0 || svc.Moves[0].Cleanup != CopyDeleting {
 		t.Fatalf("clean up: %+v, %v, %v", svc.Moves, change, err)
 	}
@@ -134,7 +134,7 @@ func TestMove(t *testing.T) {
 	if m := reload(t, s, "files").Moves[0]; m.Cleanup != CopyKept || m.CleanupError != "in use" || m.Status != MoveSucceeded {
 		t.Fatalf("after a failed clean-up: %+v", m)
 	}
-	if _, _, err := s.CleanUpMoves(ctx, "shop", "", "files", t0); err != nil {
+	if _, _, err := s.CleanUpMoves(ctx, "shop", "", "files", false, t0); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.MoveCleaned(ctx, svc.ID, 1, ""); err != nil {
@@ -143,7 +143,7 @@ func TestMove(t *testing.T) {
 	if m := reload(t, s, "files").Moves[0]; m.Cleanup != "" || m.CleanupError != "" {
 		t.Fatalf("after clean-up: %+v", m)
 	}
-	if _, _, err := s.CleanUpMoves(ctx, "shop", "", "files", t0); !errors.Is(err, ErrConflict) {
+	if _, _, err := s.CleanUpMoves(ctx, "shop", "", "files", false, t0); !errors.Is(err, ErrConflict) {
 		t.Fatalf("cleaned up twice: %v", err)
 	}
 }
@@ -163,11 +163,24 @@ func TestMoveFailsBack(t *testing.T) {
 			}
 			a, b, c, err := s.FailMove(ctx, svc.ID, 1, "no luck", t0)
 			svc = moveStep(t, a, b, c, err)
+			if at == MoveStarting {
+				// It may run on n2 still: it does not start on n1 before n2
+				// says that it does not.
+				if m := svc.ActiveMove(); m == nil || m.Status != MoveReturning || !svc.OfflineForMove() || svc.NodeID != "n1" || m.Forwarding {
+					t.Fatalf("on %s, move %+v", svc.NodeID, svc.Moves[0])
+				}
+				if _, err := s.DeleteNode(ctx, "n2"); !errors.Is(err, ErrConflict) || !strings.Contains(err.Error(), "--cancel --force") {
+					t.Fatalf("removed the server it may run on: %v", err)
+				}
+				a, b, c, err = s.MoveReturned(ctx, svc.ID, 1, t0)
+				svc = moveStep(t, a, b, c, err)
+			}
 			m := svc.Moves[0]
 			if svc.NodeID != "n1" || svc.PinnedNode != "n1" || m.Status != MoveFailed || m.Message != "no luck" || m.Forwarding || svc.OfflineForMove() {
 				t.Fatalf("on %s, pinned %s, move %+v", svc.NodeID, svc.PinnedNode, m)
 			}
-			if want := map[bool]string{true: "", false: CopyDeleting}[at == MovePreparing]; m.Cleanup != want || m.LeftOn() != "n2" {
+			// What it may have written on n2 is kept.
+			if want := map[MoveStatus]string{MovePreparing: "", MoveCopying: CopyDeleting, MoveStarting: CopyKept}[at]; m.Cleanup != want || m.LeftOn() != "n2" {
 				t.Fatalf("clean-up %q on %s, want %q", m.Cleanup, m.LeftOn(), want)
 			}
 			if _, _, ok, err := s.FailMove(ctx, svc.ID, 1, "again", t0); ok || err != nil {
@@ -183,8 +196,8 @@ func TestMoveBack(t *testing.T) {
 	s, _ := moveSetup(t)
 	finishMove(t, s, "files", "n2")
 	svc := startMove(t, s, "files", "n1")
-	if !svc.ReplacesCopy() {
-		t.Fatal("does not replace its old copy")
+	if got := svc.ReplacedVolumes(); !slices.Equal(got, []string{"shop-data"}) {
+		t.Fatalf("replaces %v", got)
 	}
 	a, b, c, err := s.BeginMoveCopy(ctx, svc.ID, 2, t0)
 	moveStep(t, a, b, c, err)
@@ -203,6 +216,110 @@ func TestMoveBack(t *testing.T) {
 		if m.LeftOn() == "n1" && (m.Cleanup != "" || m.Forwarding) {
 			t.Fatalf("something is still left on n1: %+v", m)
 		}
+	}
+}
+
+// The copy a move left is not deleted when the service lost its other files,
+// or uses the copy again, or something else does.
+func TestCleanUpSparesTheOnlyCopy(t *testing.T) {
+	kept := func(t *testing.T, s *PostgresStore, force bool, want string) {
+		t.Helper()
+		if _, _, err := s.CleanUpMoves(ctx, "shop", "", "files", force, t0); !errors.Is(err, ErrConflict) || !strings.Contains(err.Error(), want) {
+			t.Fatalf("clean up: %v, want %q", err, want)
+		}
+	}
+	place := func(t *testing.T, s *PostgresStore, node any) {
+		t.Helper()
+		if _, err := s.pool.Exec(ctx, "UPDATE services SET node_id = $1, pinned_node_id = $1 WHERE name = 'files'", node); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Run("not on a server", func(t *testing.T) {
+		s, _ := moveSetup(t)
+		finishMove(t, s, "files", "n2")
+		place(t, s, nil)
+		kept(t, s, false, "not on a server")
+		kept(t, s, true, "not on a server")
+	})
+	t.Run("on a third server, without its files", func(t *testing.T) {
+		s, _ := moveSetup(t)
+		finishMove(t, s, "files", "n2")
+		place(t, s, "n3")
+		kept(t, s, false, "may be the only one")
+		if _, _, err := s.CleanUpMoves(ctx, "shop", "", "files", true, t0); err != nil {
+			t.Fatalf("with force: %v", err)
+		}
+	})
+	t.Run("in use by the service again", func(t *testing.T) {
+		s, _ := moveSetup(t)
+		finishMove(t, s, "files", "n2")
+		if _, _, err := s.CleanUpMoves(ctx, "shop", "", "files", false, t0); err != nil {
+			t.Fatal(err)
+		}
+		place(t, s, "n1") // before n1 had deleted it
+		if m := reload(t, s, "files").Moves[0]; m.Cleanup != "" || m.Forwarding {
+			t.Fatalf("still to be deleted: %+v", m)
+		}
+		kept(t, s, true, "left nothing")
+		// Nor does it come back once the service moves on.
+		if svc := finishMove(t, s, "files", "n3"); slices.ContainsFunc(svc.Moves, func(m Move) bool { return m.Cleanup == CopyDeleting }) {
+			t.Fatalf("moves %+v", svc.Moves)
+		}
+	})
+	t.Run("in use by another service", func(t *testing.T) {
+		s, _ := moveSetup(t)
+		finishMove(t, s, "files", "n2")
+		if _, _, err := s.PutService(ctx, "shop", "", workload.Spec{Name: "other", Image: "nginx",
+			Volumes: []workload.Volume{{Name: "data", Path: "/data"}}}, ServiceOptions{PinnedNode: "n1"}, t0); err != nil {
+			t.Fatal(err)
+		}
+		kept(t, s, true, "shop/other uses the volume")
+	})
+}
+
+// A deploy or cron run that may still start a container holds up the copy.
+func TestCopyWaitsForWhatMayWrite(t *testing.T) {
+	s, svc := moveSetup(t)
+	startMove(t, s, "files", "n2")
+	set := func(sql string) {
+		t.Helper()
+		if _, err := s.pool.Exec(ctx, sql, svc.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	waits := func() {
+		t.Helper()
+		if _, change, ok, err := s.BeginMoveCopy(ctx, svc.ID, 1, t0); ok || err != nil || len(change.Nodes) != 0 {
+			t.Fatalf("did not wait: %v, %v, %v", ok, change, err)
+		}
+		if m := reload(t, s, "files").ActiveMove(); m.Status != MovePreparing {
+			t.Fatalf("move %+v", m)
+		}
+	}
+	set("UPDATE deploys SET status = 'pending' WHERE service_id = $1")
+	waits()
+	set("UPDATE deploys SET status = 'succeeded' WHERE service_id = $1")
+	a, b, c, err := s.BeginMoveCopy(ctx, svc.ID, 1, t0)
+	moveStep(t, a, b, c, err)
+}
+
+func TestAbandonMove(t *testing.T) {
+	s, svc := moveSetup(t)
+	startMove(t, s, "files", "n2")
+	if _, _, ok, err := s.AbandonMove(ctx, svc.ID, 1, "off", t0); ok || err != nil {
+		t.Fatalf("abandoned before it started: %v %v", ok, err)
+	}
+	a, b, c, err := s.BeginMoveCopy(ctx, svc.ID, 1, t0)
+	moveStep(t, a, b, c, err)
+	a, b, c, err = s.MoveCopied(ctx, svc.ID, 1, 1, 1, t0)
+	moveStep(t, a, b, c, err)
+	a, b, c, err = s.AbandonMove(ctx, svc.ID, 1, "off", t0)
+	svc = moveStep(t, a, b, c, err)
+	if m := svc.Moves[0]; svc.NodeID != "n1" || m.Status != MoveFailed || m.Message != "off" || m.Cleanup != CopyKept || m.Forwarding {
+		t.Fatalf("on %s, move %+v", svc.NodeID, m)
+	}
+	if _, err := s.DeleteNode(ctx, "n2"); err != nil {
+		t.Fatal(err)
 	}
 }
 

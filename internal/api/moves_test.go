@@ -13,7 +13,7 @@ func (f *fakeControlPlane) MoveService(_ context.Context, project, _, name, to s
 	return controlplane.ServiceView{Service: state.Service{Project: project, Name: name, Moves: []state.Move{{Number: 1, ToNode: to, Status: state.MovePreparing}}}}, nil
 }
 
-func (f *fakeControlPlane) CancelMove(_ context.Context, project, _, name string) (controlplane.ServiceView, error) {
+func (f *fakeControlPlane) CancelMove(_ context.Context, project, _, name string, _ bool) (controlplane.ServiceView, error) {
 	return controlplane.ServiceView{Service: state.Service{Project: project, Name: name}}, nil
 }
 

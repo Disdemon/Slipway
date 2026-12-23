@@ -304,6 +304,10 @@ api PUT /api/v1/projects/shop/services/ledger "{\"database\":{\"engine\":\"postg
 # files_at IP: the page files.localhost answers with through the proxy at IP.
 files_at() { curl -fsS -k --max-time 5 --resolve "files.localhost:443:$1" https://files.localhost/; }
 retry 90 "files.localhost was never served" files_at 127.0.0.1
+# deployed SERVICE: it runs in its newest version, and its deploy is over.
+deployed() { api GET "/api/v1/projects/shop/services/$1" | jq -e '.status.state == "running" and .status.current and .deploy.status == "succeeded"'; }
+retry 60 "shop/files never finished its deploy" deployed files
+retry 90 "shop/ledger never finished its deploy" deployed ledger
 # in_app NODE WORKLOAD SCRIPT: run a script in a workload's container on a server.
 in_app() {
 	on="docker"
@@ -363,8 +367,7 @@ ledger "select 'sum ' || sum(n) from entries;" | grep -q 'sum 12502501' || fail 
 # Files of someone else in the way stop a move before the app does.
 api PUT /api/v1/projects/shop/services/stay "{\"image\":\"nginx:1.27-alpine\",\"pinned_node\":\"$node1\",\"volumes\":[{\"name\":\"shop-stay\",\"path\":\"/data\"}]}" >/dev/null ||
 	fail "deploy shop/stay"
-runs_stay() { api GET /api/v1/projects/shop/services/stay | jq -e '.status.state == "running" and .status.current and .deploy.status == "succeeded"'; }
-retry 60 "shop/stay never ran" runs_stay
+retry 60 "shop/stay never ran" deployed stay
 stay_id="$(docker ps -q --filter label=slipway.workload=shop-stay)"
 stay_volume="$(docker inspect -f '{{range .Mounts}}{{.Name}}{{end}}' "$stay_id")"
 docker exec node2 docker run --rm -v "$stay_volume:/data" nginx:1.27-alpine sh -c 'echo theirs >/data/theirs' || fail "make a volume on node2"

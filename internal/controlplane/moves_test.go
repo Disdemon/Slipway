@@ -101,8 +101,31 @@ func (g *moveRig) says(node string, st *agentv1.MoveStatus) {
 	if len(moves) != 1 {
 		g.t.Fatalf("%s has moves %v", node, moves)
 	}
-	st.Workload, st.Number, st.Step = moves[0].GetWorkload(), moves[0].GetNumber(), moves[0].GetStep()
+	st.Workload, st.Number, st.Id, st.Step = moves[0].GetWorkload(), moves[0].GetNumber(), moves[0].GetId(), moves[0].GetStep()
 	g.report(node, &agentv1.ReportStatusRequest{Moves: []*agentv1.MoveStatus{st}})
+}
+
+// copied has both servers report the end of the copy.
+func (g *moveRig) copied() {
+	g.t.Helper()
+	g.says("n2", done())
+	g.status(state.MoveCopying) // n1 has not said yet that it has stopped it
+	g.says("n1", done())
+	g.status(state.MoveStarting)
+}
+
+// returned checks that the service waits on n1 until n2 has let go of it.
+func (g *moveRig) returned() {
+	g.t.Helper()
+	g.status(state.MoveReturning)
+	if d := g.doc("n1"); len(d.GetWorkloads()) != 1 || !strings.Contains(d.GetWorkloads()[0].GetStopped(), "srv-2") || d.GetRoutes()[0].GetMaintenance() == nil {
+		g.t.Fatalf("old server before the new one let go: %v", d)
+	}
+	d := g.doc("n2")
+	if len(d.GetWorkloads()) != 0 || d.GetMoves()[0].GetStep() != agentv1.MoveStep_MOVE_STEP_RELEASE {
+		g.t.Fatalf("new server that has to let go: %v", d)
+	}
+	g.says("n2", done())
 }
 
 func (g *moveRig) start() {
@@ -158,8 +181,7 @@ func TestMoveService(t *testing.T) {
 		t.Fatalf("progress %+v", m)
 	}
 	g.now = g.now.Add(time.Minute)
-	g.says("n2", done())
-	g.status(state.MoveStarting)
+	g.copied()
 	if d := g.doc("n1"); len(d.GetWorkloads()) != 0 || len(d.GetRoutes()) != 1 || d.GetRoutes()[0].GetMaintenance() == nil {
 		t.Fatalf("old server while starting: %v", d)
 	}
@@ -222,7 +244,7 @@ func TestMoveGoesBack(t *testing.T) {
 		return &agentv1.MoveStatus{State: agentv1.MoveState_MOVE_STATE_FAILED, Message: msg}
 	}
 	toCopying := func(g *moveRig) { g.says("n2", done()); g.status(state.MoveCopying) }
-	toStarting := func(g *moveRig) { toCopying(g); g.says("n2", done()); g.status(state.MoveStarting) }
+	toStarting := func(g *moveRig) { toCopying(g); g.copied() }
 	for name, c := range map[string]struct {
 		fail    func(g *moveRig)
 		message string
@@ -246,12 +268,25 @@ func TestMoveGoesBack(t *testing.T) {
 			w := g.svc().Workload()
 			g.report("n2", &agentv1.ReportStatusRequest{Workloads: []*agentv1.WorkloadStatus{{Name: w.Name, State: agentv1.WorkloadState_WORKLOAD_STATE_FAILED,
 				FailedSpecHash: w.Hash(), FailedDeploy: uint64(g.svc().Deploy.Number), FailedMessage: "exit 1"}}})
-		}, "did not start on srv-2: exit 1", state.CopyDeleting},
+			g.returned()
+		}, "did not start on srv-2: exit 1", state.CopyKept},
 		"never starts": {func(g *moveRig) {
 			toStarting(g)
 			g.now = g.now.Add(moveStart + time.Second)
 			g.cp.sweepMoves(context.Background())
-		}, "not running on srv-2", state.CopyDeleting},
+			g.returned()
+		}, "not running on srv-2", state.CopyKept},
+		"new server off for good": {func(g *moveRig) {
+			toStarting(g)
+			take := func() error { _, err := g.cp.CancelMove(context.Background(), "shop", "", "files", true); return err }
+			if err := take(); err == nil || !strings.Contains(err.Error(), "srv-2 is connected") {
+				g.t.Fatalf("taken back from a server that may run it: %v", err)
+			}
+			g.cp.hub.unsubscribe(g.subs["n2"], g.now)
+			if err := take(); err != nil {
+				g.t.Fatal(err)
+			}
+		}, "while srv-2 was off", state.CopyKept},
 	} {
 		t.Run(name, func(t *testing.T) {
 			g := newMoveRig(t)
@@ -270,7 +305,7 @@ func TestMoveGoesBack(t *testing.T) {
 				t.Fatalf("old server: %v", d)
 			}
 			d = g.doc("n2")
-			if len(d.GetWorkloads()) != 0 || len(d.GetMoves()) != len(c.cleanup)/len(state.CopyDeleting) {
+			if len(d.GetWorkloads()) != 0 || (len(d.GetMoves()) == 1) != (c.cleanup == state.CopyDeleting) {
 				t.Fatalf("new server: %v", d)
 			}
 			for _, mv := range d.GetMoves() {
@@ -288,13 +323,72 @@ func TestMoveWaitsForServerThatMayServe(t *testing.T) {
 	g := newMoveRig(t)
 	g.start()
 	g.says("n2", done())
-	g.says("n2", done())
+	g.copied()
 	g.cp.hub.unsubscribe(g.subs["n2"], g.now)
 	g.now = g.now.Add(24 * time.Hour)
 	g.cp.sweepMoves(context.Background())
 	g.status(state.MoveStarting)
-	if _, err := g.cp.CancelMove(context.Background(), "shop", "", "files"); err == nil {
+	if _, err := g.cp.CancelMove(context.Background(), "shop", "", "files", false); err == nil {
 		t.Fatal("canceled while it may be running on the new server")
+	}
+
+	// Back again, that server has yet to say how the service is, and then
+	// has the whole time to start it.
+	g.cp.hub.subscribe("n2", g.now, true, true, true, true, true, true)
+	g.cp.sweepMoves(context.Background())
+	g.status(state.MoveStarting)
+	g.now = g.now.Add(moveStart + time.Second)
+	g.cp.sweepMoves(context.Background())
+	g.status(state.MoveStarting)
+	g.runs("n2")
+	g.status(state.MoveSucceeded)
+}
+
+// A newer version that fails on the new server is the deploy's trouble: the
+// one before it runs there, with visitors and new data.
+func TestMoveArrivesInAnyVersion(t *testing.T) {
+	g := newMoveRig(t)
+	g.start()
+	g.says("n2", done())
+	g.copied()
+	w := g.svc().Workload()
+	g.report("n2", &agentv1.ReportStatusRequest{Workloads: []*agentv1.WorkloadStatus{{Name: w.Name, SpecHash: "older", ContainerId: "c",
+		State: agentv1.WorkloadState_WORKLOAD_STATE_RUNNING, FailedSpecHash: w.Hash(), FailedDeploy: uint64(g.svc().Deploy.Number), FailedMessage: "exit 1"}}})
+	if g.status(state.MoveSucceeded); g.svc().NodeID != "n2" {
+		t.Fatal("taken back although it runs there")
+	}
+}
+
+// A report on a move with the same number from before a restore says nothing
+// about this one.
+func TestMoveIgnoresReportsOnAnother(t *testing.T) {
+	g := newMoveRig(t)
+	g.start()
+	mv := g.doc("n2").GetMoves()[0]
+	st := done()
+	st.Workload, st.Number, st.Step, st.Id = mv.GetWorkload(), mv.GetNumber(), mv.GetStep(), "mov_before"
+	g.report("n2", &agentv1.ReportStatusRequest{Moves: []*agentv1.MoveStatus{st}})
+	g.status(state.MovePreparing)
+}
+
+// The document that has the service is read before the one that has the move:
+// a move that goes on in between never leaves the service running.
+func TestStoppedFromTheSameRead(t *testing.T) {
+	g := newMoveRig(t)
+	ctx := context.Background()
+	g.start()
+	g.says("n2", done())
+	n, services, err := g.cp.store.NodeServices(ctx, "n1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.copied()
+	doc, services := g.cp.placedState(ctx, n, services, nil, nil)
+	if _, err := g.cp.moveState(ctx, doc, services); err != nil {
+		t.Fatal(err)
+	}
+	if doc.GetWorkloads()[0].GetStopped() == "" {
+		t.Fatal("the old server starts the service again")
 	}
 }
 

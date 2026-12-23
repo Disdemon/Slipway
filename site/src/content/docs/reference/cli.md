@@ -353,6 +353,46 @@ Flags:
     	project the service belongs to (default "default")
 ```
 
+## slip move
+
+```text
+Usage: slip move [--project P] [--environment E] [--detach] NAME SERVER
+       slip move [--project P] [--environment E] --cancel [--force] NAME
+       slip move [--project P] [--environment E] --clean-up [--force] NAME
+
+Moves a service to another server, given by its host name or ID, with the
+files in its volumes. The service is offline while its files are copied; its
+domains show a maintenance page. If anything goes wrong, it starts again
+where it was, with its files as they were.
+
+Afterwards the old server keeps its copy of the files, and passes visitors
+on to the new one. Once the domains' DNS points at the new server, --clean-up
+deletes that copy and ends the passing on. While a domain still points at
+the old server, or if that copy may be the only one, it does so only with
+--force.
+
+Interrupting slip move does not stop the move; --cancel does, until the
+service starts on the new server. From then on the service only goes back
+once the new server has stopped it. If that server broke down and stays off,
+--cancel --force takes the service back without it. Changes made on the new
+server do not come along. Never let that server run the service again.
+
+Flags:
+  -cancel
+    	stop the move and start the service where it was
+  -clean-up
+    	delete what earlier moves left on other servers
+  -detach
+    	start the move and do not wait for it
+  -environment string
+    	environment of the project the service is in (default production)
+  -force
+    	with --clean-up: do it although a domain still points at the old server, or the copy may be the only one; with --cancel: do not wait for a new server that is off for good
+  -project string
+    	project the service belongs to (default "default")
+move needs a service name and a server
+```
+
 ## slip service
 
 ```text

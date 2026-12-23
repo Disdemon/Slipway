@@ -542,22 +542,26 @@ message Move {
   string peer = 6;
   // For the new node: host:port of the old one on the mesh.
   string address = 7;
-  // For the new node: volumes with these names there are an older copy of
-  // this service's and may be replaced.
-  bool replace = 8;
+  // For the new node: the Docker volumes there that are an older copy of this
+  // service's files and may be replaced.
+  repeated string replace = 8;
   // For the new node: the image to have ready before the service stops, and
   // the registry it comes from, as for a workload.
   string image = 9;
   string image_source = 10;
   // For a cleanup: remove only volumes this move made.
   bool only_moved = 11;
+  // Random: two moves never share it, although their number may be the same
+  // after slipd was restored from a backup.
+  string id = 12;
 }
 
 enum MoveStep {
   MOVE_STEP_UNSPECIFIED = 0;
   // On the old node: say how much there is to copy. The service runs.
   MOVE_STEP_MEASURE = 1;
-  // On the old node: hand out the files, once nothing uses them.
+  // On the old node: hand out the files, once the service has stopped, which
+  // is when the step is done.
   MOVE_STEP_SEND = 2;
   // On the new node: check that the copy can work, and get the image.
   MOVE_STEP_PREPARE = 3;
@@ -565,6 +569,9 @@ enum MoveStep {
   MOVE_STEP_RECEIVE = 4;
   // Remove a copy that is no longer needed.
   MOVE_STEP_CLEANUP = 5;
+  // On the new node, for a service that goes back: done once nothing of it
+  // runs there any more, nor will.
+  MOVE_STEP_RELEASE = 6;
 }
 
 // LogSettings tells a node how to keep and ship the logs of its workloads.
@@ -1027,6 +1034,8 @@ message MoveStatus {
   uint64 total_bytes = 7;
   // Files copied, once done.
   uint64 files = 8;
+  // The move's id.
+  string id = 9;
 }
 
 enum MoveState {

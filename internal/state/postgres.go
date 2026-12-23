@@ -457,6 +457,7 @@ func (s *PostgresStore) scanService(row pgx.Row) (Service, error) {
 	if err := json.Unmarshal(moves, &svc.Moves); err != nil {
 		return Service{}, fmt.Errorf("service %s moves: %w", svc.ID, err)
 	}
+	svc.Moves = settled(svc.Moves, svc.NodeID)
 	if len(svc.Moves) == 0 {
 		svc.Moves = nil
 	}

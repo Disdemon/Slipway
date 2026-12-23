@@ -136,7 +136,7 @@ type ControlPlane interface {
 	RunCronJob(ctx context.Context, project, env, service, name string) (state.CronRun, error)
 	ScaleService(ctx context.Context, project, env, name string, replicas int) (controlplane.ServiceView, error)
 	MoveService(ctx context.Context, project, env, name, to string) (controlplane.ServiceView, error)
-	CancelMove(ctx context.Context, project, env, name string) (controlplane.ServiceView, error)
+	CancelMove(ctx context.Context, project, env, name string, force bool) (controlplane.ServiceView, error)
 	CleanUpMoves(ctx context.Context, project, env, name string, force bool) (controlplane.ServiceView, error)
 	MoveDNS(ctx context.Context, project, env, name string) (controlplane.MoveDNS, error)
 	SetWatch(ctx context.Context, project, env, name string, watch []string) (controlplane.ServiceView, error)

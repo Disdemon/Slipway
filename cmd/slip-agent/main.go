@@ -421,6 +421,17 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 	go backups.Run(ctx)
 
 	// Services that move to or from this server, with their files.
+	crons := &cronjob.Runner{
+		Docker: dockerClient,
+		NodeID: workloads.NodeID,
+		Config: func(ctx context.Context, ds *agentv1.DesiredState, name string, serving bool) (docker.ContainerConfig, error) {
+			return workloads.JobConfig(ctx, reconcile.DesiredFrom(ds), name, serving)
+		},
+		Current:  a.Current,
+		Changed:  a.Changed,
+		OnStatus: status.setCronRuns,
+		Log:      logger,
+	}
 	moves := &move.Mover{
 		Docker:    dockerClient,
 		NodeID:    a.NodeID(),
@@ -432,6 +443,9 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		Free: func() uint64 {
 			used, total := observe.DiskUsage(diskPath)
 			return total - min(used, total)
+		},
+		Quiet: func(ds *agentv1.DesiredState, name string) bool {
+			return workloads.Settled() == ds && crons.Quiet(ds, name)
 		},
 		Dir:      filepath.Join(*dataDir, "moves"),
 		OnStatus: status.setMoves,
@@ -449,17 +463,6 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 	go shipper.Run(ctx)
 
 	// Cron runs, each in a fresh container like its service's.
-	crons := &cronjob.Runner{
-		Docker: dockerClient,
-		NodeID: workloads.NodeID,
-		Config: func(ctx context.Context, ds *agentv1.DesiredState, name string, serving bool) (docker.ContainerConfig, error) {
-			return workloads.JobConfig(ctx, reconcile.DesiredFrom(ds), name, serving)
-		},
-		Current:  a.Current,
-		Changed:  a.Changed,
-		OnStatus: status.setCronRuns,
-		Log:      logger,
-	}
 	go crons.Run(ctx)
 
 	// Resource use, averaged over each minute.

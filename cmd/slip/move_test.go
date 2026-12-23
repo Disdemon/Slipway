@@ -71,6 +71,21 @@ func TestMoveCommand(t *testing.T) {
 		t.Errorf("failed move: %v", err)
 	}
 
+	// One that did not start there goes back, and leaves its copy.
+	steps[3] = `"status":"returning","message":"exit 1"`
+	out, err = run(`"status":"failed","finished_at":"2026-12-22T10:00:42Z","message":"exit 1","cleanup":"kept"`, "--project", "shop", "db", "srv-2")
+	want(out, "goes back to srv-1, once srv-2 has stopped it: exit 1")
+	if err == nil || !strings.Contains(err.Error(), "srv-2 keeps its copy") {
+		t.Errorf("returned move: %v", err)
+	}
+	if out, err = run("", "--project", "shop", "--cancel", "--force", "db"); err != nil {
+		t.Fatal(err)
+	}
+	want(out, `/move/cancel {"force":true}`)
+	if _, err = run("", "--project", "shop", "--force", "db", "srv-2"); err == nil {
+		t.Error("--force with a move")
+	}
+
 	if out, err = run("", "--project", "shop", "--clean-up", "db"); err != nil {
 		t.Fatal(err)
 	}

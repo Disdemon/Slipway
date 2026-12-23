@@ -30,7 +30,7 @@ func (m moveView) active() bool { return m.FinishedAt == nil }
 
 // leftOn is the server with a copy the move left over.
 func (m moveView) leftOn() string {
-	if m.Status == "failed" {
+	if m.Status == "failed" || m.Status == "returning" {
 		return m.ToNode
 	}
 	return m.FromNode
@@ -44,7 +44,7 @@ func moveService(c *client, args []string, stdout, stderr io.Writer) error {
 	fs.SetOutput(stderr)
 	fs.Usage = func() {
 		fmt.Fprint(stderr, `Usage: slip move [--project P] [--environment E] [--detach] NAME SERVER
-       slip move [--project P] [--environment E] --cancel NAME
+       slip move [--project P] [--environment E] --cancel [--force] NAME
        slip move [--project P] [--environment E] --clean-up [--force] NAME
 
 Moves a service to another server, given by its host name or ID, with the
@@ -55,10 +55,14 @@ where it was, with its files as they were.
 Afterwards the old server keeps its copy of the files, and passes visitors
 on to the new one. Once the domains' DNS points at the new server, --clean-up
 deletes that copy and ends the passing on. While a domain still points at
-the old server, it does so only with --force.
+the old server, or if that copy may be the only one, it does so only with
+--force.
 
 Interrupting slip move does not stop the move; --cancel does, until the
-service starts on the new server.
+service starts on the new server. From then on the service only goes back
+once the new server has stopped it. If that server broke down and stays off,
+--cancel --force takes the service back without it. Changes made on the new
+server do not come along. Never let that server run the service again.
 
 Flags:
 `)
@@ -68,12 +72,15 @@ Flags:
 	detach := fs.Bool("detach", false, "start the move and do not wait for it")
 	cancel := fs.Bool("cancel", false, "stop the move and start the service where it was")
 	cleanUp := fs.Bool("clean-up", false, "delete what earlier moves left on other servers")
-	force := fs.Bool("force", false, "with --clean-up: do it although a domain still points at the old server")
+	force := fs.Bool("force", false, "with --clean-up: do it although a domain still points at the old server, or the copy may be the only one; with --cancel: do not wait for a new server that is off for good")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if *cancel && *cleanUp {
 		return errors.New("use --cancel or --clean-up, not both")
+	}
+	if *force && !*cancel && !*cleanUp {
+		return errors.New("--force only goes with --clean-up or --cancel")
 	}
 	want := 2
 	if *cancel || *cleanUp {
@@ -91,7 +98,7 @@ Flags:
 	var svc serviceView
 	switch {
 	case *cancel:
-		if err := c.do(http.MethodPost, ref.path("/move/cancel"), nil, &svc); err != nil {
+		if err := c.do(http.MethodPost, ref.path("/move/cancel"), map[string]bool{"force": *force}, &svc); err != nil {
 			return err
 		}
 		fmt.Fprintf(stdout, "The move is canceled. %s stays on %s.\n", svc.Name, names(svc.NodeID))
@@ -180,6 +187,8 @@ func watchMove(c *client, ref svcRef, number int, names func(string) string, std
 			}
 		case "starting":
 			say(fmt.Sprintf("Starting it on %s.", names(m.ToNode)))
+		case "returning":
+			say(fmt.Sprintf("It goes back to %s, once %s has stopped it: %s", names(m.FromNode), names(m.ToNode), m.Message))
 		case "succeeded":
 			offline := ""
 			if m.StoppedAt != nil && m.FinishedAt != nil {
@@ -194,7 +203,11 @@ func watchMove(c *client, ref svcRef, number int, names func(string) string, std
 			}
 			return nil
 		default:
-			return fmt.Errorf("the move failed: %s\n%s is on %s, with its files as they were", m.Message, svc.Name, names(svc.NodeID))
+			kept := ""
+			if m.Cleanup == "kept" {
+				kept = fmt.Sprintf("\n%s keeps its copy of the files, with anything written there. Delete it with: slip move --clean-up %s", names(m.ToNode), svc.Name)
+			}
+			return fmt.Errorf("the move failed: %s\n%s is on %s, with its files as they were%s", m.Message, svc.Name, names(svc.NodeID), kept)
 		}
 		time.Sleep(movePoll)
 	}

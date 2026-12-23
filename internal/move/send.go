@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"strconv"
 	"strings"
@@ -115,7 +116,7 @@ type size struct {
 	Bytes uint64 `json:"bytes"`
 }
 
-// handle answers the new node: GET /<workload>/<number>/size or /files.
+// handle answers the new node: GET /<workload>/<move's id>/size or /files.
 func (m *Mover) handle(w http.ResponseWriter, r *http.Request) {
 	// VerifyConnection has checked the certificate.
 	peer := r.TLS.PeerCertificates[0].Subject.CommonName
@@ -166,9 +167,9 @@ func (m *Mover) handle(w http.ResponseWriter, r *http.Request) {
 }
 
 // sending is the move whose files a node may have now, or nil.
-func (m *Mover) sending(workload, number, peer string) *agentv1.Move {
+func (m *Mover) sending(workload, id, peer string) *agentv1.Move {
 	for _, mv := range m.Current().GetMoves() {
-		if mv.GetWorkload() == workload && strconv.FormatUint(mv.GetNumber(), 10) == number && mv.GetPeer() == peer &&
+		if mv.GetWorkload() == workload && id != "" && mv.GetId() == id && mv.GetPeer() == peer &&
 			(mv.GetStep() == agentv1.MoveStep_MOVE_STEP_MEASURE || mv.GetStep() == agentv1.MoveStep_MOVE_STEP_SEND) {
 			return mv
 		}
@@ -223,13 +224,18 @@ func parseDu(out string) (uint64, error) {
 }
 
 func (m *Mover) sendFiles(ctx context.Context, w http.ResponseWriter, mv *agentv1.Move) {
-	used, err := m.users(ctx, mv, true)
+	why, err := m.inUse(ctx, mv, false)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, err.Error(), http.StatusConflict)
 		return
 	}
-	if len(used) > 0 {
-		http.Error(w, "the files are still used by the container "+used[0], http.StatusConflict)
+	if why != "" {
+		http.Error(w, why, http.StatusConflict)
+		return
+	}
+	before, err := m.starts(ctx, mv)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusConflict)
 		return
 	}
 	id, err := m.helper(ctx, mv, true)
@@ -253,6 +259,14 @@ func (m *Mover) sendFiles(ctx context.Context, w http.ResponseWriter, mv *agentv
 	if err := relay(rc, w, &sum, nil); err != nil {
 		m.Log.Warn("move: send the files", "workload", mv.GetWorkload(), "err", err)
 		panic(http.ErrAbortHandler) // so the other side sees it is not all
+	}
+	// Files that changed while they were read would pass every later check:
+	// the copy only counts if nothing could write to them all along.
+	why, err = m.inUse(ctx, mv, false)
+	after, serr := m.starts(ctx, mv)
+	if err = errors.Join(err, serr); err != nil || why != "" || !maps.Equal(before, after) {
+		m.Log.Warn("move: the files may have changed while they were sent", "workload", mv.GetWorkload(), "reason", why, "err", err)
+		panic(http.ErrAbortHandler)
 	}
 	w.Header().Set(trailerDigest, sum.digest())
 	w.Header().Set(trailerFiles, strconv.FormatUint(sum.files, 10))

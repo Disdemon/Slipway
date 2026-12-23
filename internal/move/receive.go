@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -99,7 +100,7 @@ func (m *Mover) checkFree(ctx context.Context, mv *agentv1.Move) error {
 		if err != nil {
 			return err
 		}
-		if ours, _ := mine(vol, mv); ours || mv.GetReplace() {
+		if ours, _ := mine(vol, mv); ours || slices.Contains(mv.GetReplace(), v.GetVolume()) {
 			continue
 		}
 		full, err := m.volumeHasFiles(ctx, mv, v)
@@ -150,7 +151,7 @@ func (m *Mover) get(ctx context.Context, mv *agentv1.Move, what string) (*http.R
 	if err != nil {
 		return nil, err
 	}
-	url := fmt.Sprintf("https://%s/%s/%d/%s", mv.GetAddress(), mv.GetWorkload(), mv.GetNumber(), what)
+	url := fmt.Sprintf("https://%s/%s/%s/%s", mv.GetAddress(), mv.GetWorkload(), mv.GetId(), what)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
@@ -210,7 +211,7 @@ func (m *Mover) receive(ctx context.Context, mv *agentv1.Move, update func(func(
 	}
 	// The agent may have restarted since it made the copy, and not have
 	// heard yet that the service has been told to start on it.
-	done, ok, err := m.finishedCopy(mv)
+	done, ok, err := m.finishedCopy(ctx, mv)
 	if err != nil {
 		return err
 	}
@@ -242,7 +243,7 @@ func (m *Mover) receiveOnce(ctx context.Context, mv *agentv1.Move, update func(f
 		}
 		if err := m.Docker.CreateVolume(ctx, v.GetVolume(), map[string]string{
 			reconcile.LabelManaged: "true", reconcile.LabelNode: m.NodeID, reconcile.LabelWorkload: mv.GetWorkload(),
-			LabelMove: fmt.Sprintf("%s/%d", mv.GetServiceId(), mv.GetNumber()),
+			LabelMove: mv.GetServiceId() + "/" + mv.GetId(),
 		}); err != nil {
 			return fmt.Errorf("make the volume %s: %w", v.GetVolume(), err)
 		}

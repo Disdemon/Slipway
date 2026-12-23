@@ -25,29 +25,48 @@ button in the service's settings. It goes through these steps:
    the maintenance page, cron runs wait, and alerts and uptime checks do not
    count it as down.
 3. **Starting.** It starts on the new server and must pass its health check.
-4. **Succeeded**, or **failed**: then it runs again where it was.
+4. **Returning**, if it does not start there: the new server stops it and says
+   so, and only then does the old one start it.
+5. **Succeeded**, or **failed**: then it runs again where it was.
 
 **The old server's files are only read.** Going back is therefore always
-possible, and takes only a start. What was copied is deleted then. Whatever
-fails in the first three steps ends in going back, and so does canceling, up to
-the start on the new server.
+possible, and takes only a start. Whatever fails in the first three steps ends
+in going back, and so does canceling, up to the start on the new server. A copy
+the service never started on is deleted then. One it did start on is kept until
+someone deletes it, since the service may have written to it.
+
+**It never runs in two places.** The new server is told to start the service
+only after the old one has said that it stopped it, and the other way round. A
+server says so when its reconcile loop and cron runner have finished with the
+current desired state, and no container of the service is left running. That
+also covers a container that was about to start when the order came.
+
+**The copy counts only if nothing could write to it.** The old server looks
+again after the last byte: if a container with the volumes started meanwhile,
+the copy is thrown away and made again.
 
 **A move does not go back because the new server went silent while starting.**
 The service may be running there and taking writes. Two copies that both take
-writes are worse than waiting.
+writes are worse than waiting. When it reconnects it gets the full time to
+start again. If it is off for good, someone has to say so, with
+`slip move --cancel --force` or in the dashboard. Slipway refuses that while the
+server is connected, and refuses to remove the server before.
 
 **The files go straight from server to server**, over the private network, as
 one tar stream under mutual TLS with the cluster's certificates. Only the
 server that the move names can ask for them, and only while the move is at that
 step. Both ends hash every file, and the copy counts only if the lists are the
 same. The new server remembers a finished copy, so that an agent that restarts
-never copies again over files in use.
+never copies again over files in use. Each move has a random ID, so that one
+with the same number from before a restore of slipd is not mistaken for it.
 
 **The old server keeps its copy** and passes visitors of the service's domains
 on to the new one, until someone cleans up. Slipway looks up where the domains
 point, says what to change, and does not clean up while one still points at the
-old server, unless forced. Moving back replaces the old copy with the current
-files.
+old server, unless forced. It also refuses while the service is on no server, or
+on one it did not move to, because that copy may then be the only one. Moving
+back replaces the old copy with the current files, but no other volume that has
+the same name.
 
 **Pinning a service that has files to another server is refused**, with a
 pointer to `slip move`.
@@ -65,6 +84,8 @@ agents must know about moves: slipd says which server to upgrade.
 ## Consequences
 
 - The service is offline for as long as the copy takes.
+- If the new server breaks down while the service starts there, the service
+  stays offline until that server returns or someone gives it up.
 - A public database's address changes with its server.
 - Free addresses contain a server's IP address and cannot move along. The
   service needs a new one before the clean-up.

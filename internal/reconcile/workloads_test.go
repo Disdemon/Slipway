@@ -416,6 +416,40 @@ func TestCreatesPullsAndIsIdempotent(t *testing.T) {
 	assertCalls(t, h.rt.takeCalls())
 }
 
+// A workload that moves to another server stops, stays as it is, and starts
+// again if the move fails.
+func TestKeptStoppedForAMove(t *testing.T) {
+	h := newHarness()
+	h.set(1, web("nginx"))
+	if err := h.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	h.rt.takeCalls()
+	before := h.w.Settled()
+	h.desired.Doc = &agentv1.DesiredState{Generation: 2}
+	h.desired.Stopped = map[string]string{"web": "It is being moved."}
+	if h.w.Settled() != before {
+		t.Fatal("settled on a document before any pass")
+	}
+	for range 2 {
+		if err := h.pass(t); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if h.w.Settled() != h.desired.Doc {
+		t.Fatal("the pass that stopped it is not known to be over")
+	}
+	assertCalls(t, h.rt.takeCalls(), "stop c01")
+	if st := h.status.GetWorkloads()[0]; st.GetState() != agentv1.WorkloadState_WORKLOAD_STATE_STOPPED || st.GetMessage() != "It is being moved." {
+		t.Fatalf("status = %v", st)
+	}
+	h.desired.Stopped = nil
+	if err := h.pass(t); err != nil {
+		t.Fatal(err)
+	}
+	assertCalls(t, h.rt.takeCalls(), "start c01")
+}
+
 func TestChangedSpecStartsNewBeforeRemovingOld(t *testing.T) {
 	h := newHarness()
 	h.rt.images["nginx:1.26"], h.rt.images["nginx:1.27"] = true, true

@@ -201,6 +201,12 @@ func desiredState(node state.Node, services []state.Service, builds []state.Buil
 		pw.Deploy = uint64(svc.Deploy.Number)
 		pw.DiscardVolumes = svc.Preview
 		pw.PreDeployStep = preDeployStep(svc)
+		// From the same read as the service itself, so that no version of the
+		// document runs a service here whose files are leaving, or that the
+		// new server may still run.
+		if svc.OfflineForMove() && svc.ActiveMove().FromNode == node.ID {
+			pw.Stopped = "It is being moved to another server."
+		}
 		doc.Workloads = append(doc.Workloads, pw)
 		// Another replica of a service already routed here serves its
 		// domains too.

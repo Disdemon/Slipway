@@ -27,7 +27,8 @@ const (
 	// movePrepare is the longest the new server may take to get ready. The
 	// service runs meanwhile.
 	movePrepare = 30 * time.Minute
-	// moveStart is how long the service may take to run on its new server.
+	// moveStart is how long the service may take to run on its new server,
+	// not counting the time that server is not connected.
 	moveStart = 15 * time.Minute
 )
 
@@ -83,8 +84,19 @@ func (cp *ControlPlane) MoveService(ctx context.Context, project, env, name, to 
 	return cp.view(svc, cp.reports.workloads(svc.NodeID)), nil
 }
 
-// CancelMove stops a move, and starts the service again where it was.
-func (cp *ControlPlane) CancelMove(ctx context.Context, project, env, name string) (ServiceView, error) {
+// CancelMove stops a move, and starts the service again where it was. Once
+// the new server was told to start it, only force does, and only while that
+// server is away: whoever asks says that it is off and stays off.
+func (cp *ControlPlane) CancelMove(ctx context.Context, project, env, name string, force bool) (ServiceView, error) {
+	if force {
+		cur, err := cp.store.GetService(ctx, project, env, name)
+		if err != nil {
+			return ServiceView{}, storeErr(err)
+		}
+		if m := cur.ActiveMove(); m != nil && (m.Status == state.MoveStarting || m.Status == state.MoveReturning) {
+			return cp.abandonMove(ctx, cur, *m)
+		}
+	}
 	svc, change, err := cp.store.CancelMove(ctx, project, env, name, cp.now())
 	if err != nil {
 		return ServiceView{}, storeErr(err)
@@ -94,9 +106,28 @@ func (cp *ControlPlane) CancelMove(ctx context.Context, project, env, name strin
 	return cp.view(svc, cp.reports.workloads(svc.NodeID)), nil
 }
 
+func (cp *ControlPlane) abandonMove(ctx context.Context, cur state.Service, m state.Move) (ServiceView, error) {
+	there := cp.serverName(ctx, m.ToNode)
+	if cp.connected(m.ToNode) {
+		return ServiceView{}, &invalidArgError{fmt.Errorf("server %s is connected, so Slipway stops %s there itself before it starts it again on %s. If that never happens, switch %s off and try again",
+			there, cur.Name, cp.serverName(ctx, m.FromNode), there)}
+	}
+	svc, change, ok, err := cp.store.AbandonMove(ctx, cur.ID, m.Number, "it was taken back while "+there+" was off", cp.now())
+	if err != nil {
+		return ServiceView{}, storeErr(err)
+	}
+	if ok {
+		cp.changed(svc, change)
+		cp.uptimeChanged(svc.Project)
+		cp.log.Warn("move abandoned; the new server is said to be off", "service", svc.Label(), "from", m.FromNode, "to", m.ToNode)
+	}
+	return cp.view(svc, cp.reports.workloads(svc.NodeID)), nil
+}
+
 // CleanUpMoves deletes the copies of a service's files that its moves left
 // on other servers, which also stop passing its visitors on. While a domain
-// still points at one of them, only force does.
+// still points at one of them, or while one may be the only copy, only force
+// does.
 func (cp *ControlPlane) CleanUpMoves(ctx context.Context, project, env, name string, force bool) (ServiceView, error) {
 	if !force {
 		cur, err := cp.store.GetService(ctx, project, env, name)
@@ -107,7 +138,7 @@ func (cp *ControlPlane) CleanUpMoves(ctx context.Context, project, env, name str
 			return ServiceView{}, err
 		}
 	}
-	svc, change, err := cp.store.CleanUpMoves(ctx, project, env, name, cp.now())
+	svc, change, err := cp.store.CleanUpMoves(ctx, project, env, name, force, cp.now())
 	if err != nil {
 		return ServiceView{}, storeErr(err)
 	}
@@ -146,7 +177,7 @@ func (cp *ControlPlane) moveState(ctx context.Context, doc *agentv1.DesiredState
 			if !ok {
 				continue
 			}
-			mv := &agentv1.Move{Workload: name, Number: uint64(m.Number), Step: step, ServiceId: svc.ID}
+			mv := &agentv1.Move{Workload: name, Number: uint64(m.Number), Id: m.ID, Step: step, ServiceId: svc.ID}
 			for _, v := range m.Volumes {
 				mv.Volumes = append(mv.Volumes, &agentv1.BackupVolume{Name: v, Volume: workload.DockerVolumeName(v)})
 			}
@@ -154,16 +185,23 @@ func (cp *ControlPlane) moveState(ctx context.Context, doc *agentv1.DesiredState
 			case agentv1.MoveStep_MOVE_STEP_MEASURE, agentv1.MoveStep_MOVE_STEP_SEND:
 				mv.Peer = m.ToNode
 			case agentv1.MoveStep_MOVE_STEP_PREPARE, agentv1.MoveStep_MOVE_STEP_RECEIVE:
-				mv.Peer, mv.Image, mv.Replace = m.FromNode, svc.Spec.Image, svc.ReplacesCopy()
+				mv.Peer, mv.Image = m.FromNode, svc.Spec.Image
+				for _, v := range svc.ReplacedVolumes() {
+					mv.Replace = append(mv.Replace, workload.DockerVolumeName(v))
+				}
 			case agentv1.MoveStep_MOVE_STEP_CLEANUP:
 				mv.OnlyMoved = m.Status == state.MoveFailed
 			}
 			doc.Moves = append(doc.Moves, mv)
-			if step == agentv1.MoveStep_MOVE_STEP_SEND {
-				for _, w := range doc.Workloads {
-					if w.GetName() == name {
-						w.Stopped = "It is being moved to " + cp.serverName(ctx, m.ToNode) + "."
-					}
+		}
+		if m := svc.ActiveMove(); m != nil && m.FromNode == id {
+			for _, w := range doc.Workloads {
+				switch {
+				case w.GetName() != name:
+				case m.Status == state.MoveReturning:
+					w.Stopped = "It starts once " + cp.serverName(ctx, m.ToNode) + " has stopped it."
+				case svc.OfflineForMove():
+					w.Stopped = "It is being moved to " + cp.serverName(ctx, m.ToNode) + "."
 				}
 			}
 		}
@@ -199,6 +237,8 @@ func stepOf(m state.Move, nodeID string) (agentv1.MoveStep, bool) {
 		return agentv1.MoveStep_MOVE_STEP_SEND, true
 	case m.Status == state.MoveCopying && nodeID == m.ToNode:
 		return agentv1.MoveStep_MOVE_STEP_RECEIVE, true
+	case m.Status == state.MoveReturning && nodeID == m.ToNode:
+		return agentv1.MoveStep_MOVE_STEP_RELEASE, true
 	}
 	return 0, false
 }
@@ -225,7 +265,7 @@ func (cp *ControlPlane) reported(svc state.Service, m state.Move, nodeID string)
 		return nil
 	}
 	for _, st := range cp.reports.moves(nodeID) {
-		if st.GetWorkload() == svc.WorkloadName() && st.GetNumber() == uint64(m.Number) && st.GetStep() == step {
+		if st.GetWorkload() == svc.WorkloadName() && st.GetId() == m.ID && st.GetStep() == step {
 			return st
 		}
 	}
@@ -307,7 +347,10 @@ func (cp *ControlPlane) advanceMove(ctx context.Context, svc state.Service, m st
 		cp.changed(svc, change)
 		cp.uptimeChanged(svc.Project)
 	case state.MoveCopying:
-		if !done {
+		// The old server says so when it has stopped the service. With files
+		// it has, or there would be no copy; without any, this is what keeps
+		// the service from running on both.
+		if !done || from.GetState() != agentv1.MoveState_MOVE_STATE_DONE {
 			if to == nil {
 				return nil
 			}
@@ -328,9 +371,12 @@ func (cp *ControlPlane) advanceMove(ctx context.Context, svc state.Service, m st
 		st := cp.reports.workloads(m.ToNode)[w.Name]
 		hash := w.Hash()
 		switch {
+		case st.GetState() == agentv1.WorkloadState_WORKLOAD_STATE_RUNNING:
+			// In any version: if a newer one fails there, an earlier one still
+			// serves, and writes. That is the deploy's to settle, not the move's.
 		case st.GetFailedSpecHash() == hash && st.GetFailedDeploy() == uint64(svc.Deploy.Number):
 			return cp.failMove(ctx, svc, m, "it did not start on "+cp.serverName(ctx, m.ToNode)+": "+orUnknown(st.GetFailedMessage()))
-		case st.GetSpecHash() != hash || st.GetState() != agentv1.WorkloadState_WORKLOAD_STATE_RUNNING:
+		default:
 			return nil
 		}
 		svc, change, ok, err := cp.store.MoveArrived(ctx, svc.ID, m.Number, cp.now())
@@ -345,12 +391,24 @@ func (cp *ControlPlane) advanceMove(ctx context.Context, svc state.Service, m st
 		}
 		cp.auditSystem(ctx, "service.move_done", svc.Project, svc.Environment, svc.Name, details)
 		cp.log.Info("move done", "service", svc.Label(), "from", m.FromNode, "to", m.ToNode)
+	case state.MoveReturning:
+		if !done {
+			return nil
+		}
+		svc, change, ok, err := cp.store.MoveReturned(ctx, svc.ID, m.Number, cp.now())
+		if err != nil || !ok {
+			return err
+		}
+		cp.changed(svc, change)
+		cp.uptimeChanged(svc.Project)
+		cp.log.Info("move: back where it was", "service", svc.Label(), "node_id", m.FromNode)
 	}
 	return nil
 }
 
 // failMove ends a move that did not work: the service runs again where it
-// was, on files the move only read.
+// was, on files the move only read. If it may run on the new server, that one
+// stops it first.
 func (cp *ControlPlane) failMove(ctx context.Context, svc state.Service, m state.Move, reason string) error {
 	after, change, ok, err := cp.store.FailMove(ctx, svc.ID, m.Number, reason, cp.now())
 	if err != nil || !ok {
@@ -401,10 +459,21 @@ func (cp *ControlPlane) sweepMoves(ctx context.Context) {
 // stuck says why a move will not go on, or nothing.
 func (cp *ControlPlane) stuck(ctx context.Context, m state.Move) string {
 	now := cp.now()
-	if m.Status == state.MoveStarting {
+	switch m.Status {
+	case state.MoveReturning:
+		return "" // until the new server says that it has stopped it
+	case state.MoveStarting:
 		// While the new server is away the service may well be running
-		// there, with visitors and new data: it is not taken back.
-		if m.CopiedAt != nil && now.Sub(*m.CopiedAt) > moveStart && cp.goneFor(m.ToNode) == 0 {
+		// there, with visitors and new data: it is not taken back, and gets
+		// its time again once that server is back and has said how it is.
+		since, ok := cp.hub.connectedSince(m.ToNode)
+		if !ok || m.CopiedAt == nil || cp.reports.at(m.ToNode).Before(since) {
+			return ""
+		}
+		if m.CopiedAt.After(since) {
+			since = *m.CopiedAt
+		}
+		if now.Sub(since) > moveStart {
 			return fmt.Sprintf("it was not running on %s after %d minutes", cp.serverName(ctx, m.ToNode), int(moveStart.Minutes()))
 		}
 		return ""

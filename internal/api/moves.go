@@ -22,7 +22,15 @@ func (s *server) moveService(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) cancelMove(w http.ResponseWriter, r *http.Request) {
-	v, err := s.cp.CancelMove(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"))
+	var req struct {
+		// Force takes the service back although its new server cannot say
+		// that it has stopped it: that server is off for good.
+		Force bool `json:"force"`
+	}
+	if !decodeStrict(w, r, &req, 1<<10) {
+		return
+	}
+	v, err := s.cp.CancelMove(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"), req.Force)
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -32,7 +40,8 @@ func (s *server) cancelMove(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) cleanUpMoves(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		// Force cleans up although a domain still points at the old server.
+		// Force cleans up although a domain still points at the old server,
+		// or the copy may be the only one with the service's files.
 		Force bool `json:"force"`
 	}
 	if !decodeStrict(w, r, &req, 1<<10) {
