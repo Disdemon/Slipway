@@ -703,6 +703,10 @@ func summarizeService(raw json.RawMessage) map[string]any {
 		Status *struct {
 			State   string `json:"state"`
 			Message string `json:"message"`
+			Trouble *struct {
+				Text string `json:"text"`
+				At   string `json:"at"`
+			} `json:"trouble"`
 		} `json:"status"`
 	}
 	_ = json.Unmarshal(raw, &s)
@@ -720,6 +724,9 @@ func summarizeService(raw json.RawMessage) map[string]any {
 		out["state"] = s.Status.State
 		if s.Status.Message != "" {
 			out["message"] = s.Status.Message
+		}
+		if t := s.Status.Trouble; t != nil {
+			out["trouble"] = t.Text + " (" + t.At + ")"
 		}
 	} else {
 		out["state"] = "not running yet"

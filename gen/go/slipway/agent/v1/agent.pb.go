@@ -5692,8 +5692,12 @@ type HealthCheck struct {
 	Port uint32 `protobuf:"varint,2,opt,name=port,proto3" json:"port,omitempty"`
 	// How long a new container has to pass; 0 means 60 seconds.
 	TimeoutSeconds uint32 `protobuf:"varint,3,opt,name=timeout_seconds,json=timeoutSeconds,proto3" json:"timeout_seconds,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Leave a container that stops answering or keeps crashing alone. Not part
+	// of the spec hash: changing it replaces no container. slipd sets it for
+	// databases.
+	NoRestart     bool `protobuf:"varint,4,opt,name=no_restart,json=noRestart,proto3" json:"no_restart,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *HealthCheck) Reset() {
@@ -5745,6 +5749,13 @@ func (x *HealthCheck) GetTimeoutSeconds() uint32 {
 		return x.TimeoutSeconds
 	}
 	return 0
+}
+
+func (x *HealthCheck) GetNoRestart() bool {
+	if x != nil {
+		return x.NoRestart
+	}
+	return false
 }
 
 type PortMapping struct {
@@ -7077,7 +7088,9 @@ type WorkloadStatus struct {
 	Address string `protobuf:"bytes,9,opt,name=address,proto3" json:"address,omitempty"`
 	// How the pre-deploy command of the desired deploy goes, when this node
 	// runs it.
-	PreDeploy     *PreDeployStatus `protobuf:"bytes,10,opt,name=pre_deploy,json=preDeploy,proto3" json:"pre_deploy,omitempty"`
+	PreDeploy *PreDeployStatus `protobuf:"bytes,10,opt,name=pre_deploy,json=preDeploy,proto3" json:"pre_deploy,omitempty"`
+	// What has been wrong with the container, if anything has.
+	Trouble       *ContainerTrouble `protobuf:"bytes,11,opt,name=trouble,proto3" json:"trouble,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -7182,6 +7195,138 @@ func (x *WorkloadStatus) GetPreDeploy() *PreDeployStatus {
 	return nil
 }
 
+func (x *WorkloadStatus) GetTrouble() *ContainerTrouble {
+	if x != nil {
+		return x.Trouble
+	}
+	return nil
+}
+
+// ContainerTrouble is what the agent saw go wrong with a container since it
+// was made. Times are Unix seconds, or 0. See docs/adr/0058-recovery.md.
+type ContainerTrouble struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Its last exit nobody asked for, and whether it ran out of memory.
+	ExitedAt    int64 `protobuf:"varint,1,opt,name=exited_at,json=exitedAt,proto3" json:"exited_at,omitempty"`
+	ExitCode    int32 `protobuf:"varint,2,opt,name=exit_code,json=exitCode,proto3" json:"exit_code,omitempty"`
+	OutOfMemory bool  `protobuf:"varint,3,opt,name=out_of_memory,json=outOfMemory,proto3" json:"out_of_memory,omitempty"`
+	// When a process in it was killed for memory while the container ran on.
+	ProcessKilledAt int64 `protobuf:"varint,4,opt,name=process_killed_at,json=processKilledAt,proto3" json:"process_killed_at,omitempty"`
+	// Since when it has not answered its health check, and what came instead.
+	UnansweredSince int64  `protobuf:"varint,5,opt,name=unanswered_since,json=unansweredSince,proto3" json:"unanswered_since,omitempty"`
+	UnansweredError string `protobuf:"bytes,6,opt,name=unanswered_error,json=unansweredError,proto3" json:"unanswered_error,omitempty"`
+	// When the agent last restarted it for that, how many times it has since
+	// the container last answered, and whether it stopped trying.
+	RestartedAt int64  `protobuf:"varint,7,opt,name=restarted_at,json=restartedAt,proto3" json:"restarted_at,omitempty"`
+	Restarts    uint32 `protobuf:"varint,8,opt,name=restarts,proto3" json:"restarts,omitempty"`
+	GaveUp      bool   `protobuf:"varint,9,opt,name=gave_up,json=gaveUp,proto3" json:"gave_up,omitempty"`
+	// It keeps crashing, and is stopped until then. In the past: it was tried
+	// again then, and has not run for long enough since to have recovered.
+	RetryAt       int64 `protobuf:"varint,10,opt,name=retry_at,json=retryAt,proto3" json:"retry_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ContainerTrouble) Reset() {
+	*x = ContainerTrouble{}
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[90]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ContainerTrouble) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ContainerTrouble) ProtoMessage() {}
+
+func (x *ContainerTrouble) ProtoReflect() protoreflect.Message {
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[90]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ContainerTrouble.ProtoReflect.Descriptor instead.
+func (*ContainerTrouble) Descriptor() ([]byte, []int) {
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{90}
+}
+
+func (x *ContainerTrouble) GetExitedAt() int64 {
+	if x != nil {
+		return x.ExitedAt
+	}
+	return 0
+}
+
+func (x *ContainerTrouble) GetExitCode() int32 {
+	if x != nil {
+		return x.ExitCode
+	}
+	return 0
+}
+
+func (x *ContainerTrouble) GetOutOfMemory() bool {
+	if x != nil {
+		return x.OutOfMemory
+	}
+	return false
+}
+
+func (x *ContainerTrouble) GetProcessKilledAt() int64 {
+	if x != nil {
+		return x.ProcessKilledAt
+	}
+	return 0
+}
+
+func (x *ContainerTrouble) GetUnansweredSince() int64 {
+	if x != nil {
+		return x.UnansweredSince
+	}
+	return 0
+}
+
+func (x *ContainerTrouble) GetUnansweredError() string {
+	if x != nil {
+		return x.UnansweredError
+	}
+	return ""
+}
+
+func (x *ContainerTrouble) GetRestartedAt() int64 {
+	if x != nil {
+		return x.RestartedAt
+	}
+	return 0
+}
+
+func (x *ContainerTrouble) GetRestarts() uint32 {
+	if x != nil {
+		return x.Restarts
+	}
+	return 0
+}
+
+func (x *ContainerTrouble) GetGaveUp() bool {
+	if x != nil {
+		return x.GaveUp
+	}
+	return false
+}
+
+func (x *ContainerTrouble) GetRetryAt() int64 {
+	if x != nil {
+		return x.RetryAt
+	}
+	return 0
+}
+
 type PreDeployStatus struct {
 	state  protoimpl.MessageState `protogen:"open.v1"`
 	Deploy uint64                 `protobuf:"varint,1,opt,name=deploy,proto3" json:"deploy,omitempty"`
@@ -7196,7 +7341,7 @@ type PreDeployStatus struct {
 
 func (x *PreDeployStatus) Reset() {
 	*x = PreDeployStatus{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[90]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[91]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7208,7 +7353,7 @@ func (x *PreDeployStatus) String() string {
 func (*PreDeployStatus) ProtoMessage() {}
 
 func (x *PreDeployStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[90]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[91]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7221,7 +7366,7 @@ func (x *PreDeployStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PreDeployStatus.ProtoReflect.Descriptor instead.
 func (*PreDeployStatus) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{90}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{91}
 }
 
 func (x *PreDeployStatus) GetDeploy() uint64 {
@@ -7668,11 +7813,13 @@ const file_slipway_agent_v1_agent_proto_rawDesc = "" +
 	"\bvariable\x18\x02 \x01(\tR\bvariable\"N\n" +
 	"\tPreDeploy\x12\x18\n" +
 	"\acommand\x18\x01 \x01(\tR\acommand\x12'\n" +
-	"\x0ftimeout_seconds\x18\x02 \x01(\rR\x0etimeoutSeconds\"^\n" +
+	"\x0ftimeout_seconds\x18\x02 \x01(\rR\x0etimeoutSeconds\"}\n" +
 	"\vHealthCheck\x12\x12\n" +
 	"\x04path\x18\x01 \x01(\tR\x04path\x12\x12\n" +
 	"\x04port\x18\x02 \x01(\rR\x04port\x12'\n" +
-	"\x0ftimeout_seconds\x18\x03 \x01(\rR\x0etimeoutSeconds\"\xa2\x01\n" +
+	"\x0ftimeout_seconds\x18\x03 \x01(\rR\x0etimeoutSeconds\x12\x1d\n" +
+	"\n" +
+	"no_restart\x18\x04 \x01(\bR\tnoRestart\"\xa2\x01\n" +
 	"\vPortMapping\x12\x1b\n" +
 	"\thost_port\x18\x01 \x01(\rR\bhostPort\x12%\n" +
 	"\x0econtainer_port\x18\x02 \x01(\rR\rcontainerPort\x126\n" +
@@ -7772,7 +7919,7 @@ const file_slipway_agent_v1_agent_proto_rawDesc = "" +
 	"\vProxyStatus\x125\n" +
 	"\x05state\x18\x01 \x01(\x0e2\x1f.slipway.agent.v1.WorkloadStateR\x05state\x12\x18\n" +
 	"\amessage\x18\x02 \x01(\tR\amessage\"\x16\n" +
-	"\x14ReportStatusResponse\"\x87\x03\n" +
+	"\x14ReportStatusResponse\"\xc5\x03\n" +
 	"\x0eWorkloadStatus\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x125\n" +
 	"\x05state\x18\x02 \x01(\x0e2\x1f.slipway.agent.v1.WorkloadStateR\x05state\x12!\n" +
@@ -7785,7 +7932,20 @@ const file_slipway_agent_v1_agent_proto_rawDesc = "" +
 	"\aaddress\x18\t \x01(\tR\aaddress\x12@\n" +
 	"\n" +
 	"pre_deploy\x18\n" +
-	" \x01(\v2!.slipway.agent.v1.PreDeployStatusR\tpreDeploy\"\x93\x01\n" +
+	" \x01(\v2!.slipway.agent.v1.PreDeployStatusR\tpreDeploy\x12<\n" +
+	"\atrouble\x18\v \x01(\v2\".slipway.agent.v1.ContainerTroubleR\atrouble\"\xe5\x02\n" +
+	"\x10ContainerTrouble\x12\x1b\n" +
+	"\texited_at\x18\x01 \x01(\x03R\bexitedAt\x12\x1b\n" +
+	"\texit_code\x18\x02 \x01(\x05R\bexitCode\x12\"\n" +
+	"\rout_of_memory\x18\x03 \x01(\bR\voutOfMemory\x12*\n" +
+	"\x11process_killed_at\x18\x04 \x01(\x03R\x0fprocessKilledAt\x12)\n" +
+	"\x10unanswered_since\x18\x05 \x01(\x03R\x0funansweredSince\x12)\n" +
+	"\x10unanswered_error\x18\x06 \x01(\tR\x0funansweredError\x12!\n" +
+	"\frestarted_at\x18\a \x01(\x03R\vrestartedAt\x12\x1a\n" +
+	"\brestarts\x18\b \x01(\rR\brestarts\x12\x17\n" +
+	"\agave_up\x18\t \x01(\bR\x06gaveUp\x12\x19\n" +
+	"\bretry_at\x18\n" +
+	" \x01(\x03R\aretryAt\"\x93\x01\n" +
 	"\x0fPreDeployStatus\x12\x16\n" +
 	"\x06deploy\x18\x01 \x01(\x04R\x06deploy\x126\n" +
 	"\x05state\x18\x02 \x01(\x0e2 .slipway.agent.v1.PreDeployStateR\x05state\x12\x18\n" +
@@ -7868,7 +8028,7 @@ func file_slipway_agent_v1_agent_proto_rawDescGZIP() []byte {
 }
 
 var file_slipway_agent_v1_agent_proto_enumTypes = make([]protoimpl.EnumInfo, 8)
-var file_slipway_agent_v1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 94)
+var file_slipway_agent_v1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 95)
 var file_slipway_agent_v1_agent_proto_goTypes = []any{
 	(BackupKind)(0),                          // 0: slipway.agent.v1.BackupKind
 	(PreDeployStep)(0),                       // 1: slipway.agent.v1.PreDeployStep
@@ -7968,16 +8128,17 @@ var file_slipway_agent_v1_agent_proto_goTypes = []any{
 	(*ProxyStatus)(nil),                      // 95: slipway.agent.v1.ProxyStatus
 	(*ReportStatusResponse)(nil),             // 96: slipway.agent.v1.ReportStatusResponse
 	(*WorkloadStatus)(nil),                   // 97: slipway.agent.v1.WorkloadStatus
-	(*PreDeployStatus)(nil),                  // 98: slipway.agent.v1.PreDeployStatus
-	nil,                                      // 99: slipway.agent.v1.LogDrain.HeadersEntry
-	nil,                                      // 100: slipway.agent.v1.Backup.EnvEntry
-	nil,                                      // 101: slipway.agent.v1.Workload.EnvEntry
-	(*timestamppb.Timestamp)(nil),            // 102: google.protobuf.Timestamp
+	(*ContainerTrouble)(nil),                 // 98: slipway.agent.v1.ContainerTrouble
+	(*PreDeployStatus)(nil),                  // 99: slipway.agent.v1.PreDeployStatus
+	nil,                                      // 100: slipway.agent.v1.LogDrain.HeadersEntry
+	nil,                                      // 101: slipway.agent.v1.Backup.EnvEntry
+	nil,                                      // 102: slipway.agent.v1.Workload.EnvEntry
+	(*timestamppb.Timestamp)(nil),            // 103: google.protobuf.Timestamp
 }
 var file_slipway_agent_v1_agent_proto_depIdxs = []int32{
 	9,   // 0: slipway.agent.v1.ShipWALRequest.shipped:type_name -> slipway.agent.v1.ShippedWAL
-	102, // 1: slipway.agent.v1.ShipWALRequest.oldest_pending:type_name -> google.protobuf.Timestamp
-	102, // 2: slipway.agent.v1.ShippedWAL.archived_at:type_name -> google.protobuf.Timestamp
+	103, // 1: slipway.agent.v1.ShipWALRequest.oldest_pending:type_name -> google.protobuf.Timestamp
+	103, // 2: slipway.agent.v1.ShippedWAL.archived_at:type_name -> google.protobuf.Timestamp
 	11,  // 3: slipway.agent.v1.ShipWALResponse.urls:type_name -> slipway.agent.v1.WALFile
 	15,  // 4: slipway.agent.v1.UptimeRequest.results:type_name -> slipway.agent.v1.UptimeResult
 	14,  // 5: slipway.agent.v1.UptimeResponse.checks:type_name -> slipway.agent.v1.UptimeCheck
@@ -7988,7 +8149,7 @@ var file_slipway_agent_v1_agent_proto_depIdxs = []int32{
 	18,  // 10: slipway.agent.v1.WatchRequestsResponse.shell:type_name -> slipway.agent.v1.StartShellRequest
 	33,  // 11: slipway.agent.v1.WatchRequestsResponse.search:type_name -> slipway.agent.v1.LogSearchRequest
 	37,  // 12: slipway.agent.v1.WatchRequestsResponse.test_drain:type_name -> slipway.agent.v1.TestDrainRequest
-	102, // 13: slipway.agent.v1.PruneReport.time:type_name -> google.protobuf.Timestamp
+	103, // 13: slipway.agent.v1.PruneReport.time:type_name -> google.protobuf.Timestamp
 	38,  // 14: slipway.agent.v1.ReplyRequest.logs:type_name -> slipway.agent.v1.LogsReply
 	30,  // 15: slipway.agent.v1.ReplyRequest.prune:type_name -> slipway.agent.v1.PruneReport
 	28,  // 16: slipway.agent.v1.ReplyRequest.upgrade:type_name -> slipway.agent.v1.UpgradeAgentReply
@@ -8003,7 +8164,7 @@ var file_slipway_agent_v1_agent_proto_depIdxs = []int32{
 	45,  // 25: slipway.agent.v1.EnrollRequest.info:type_name -> slipway.agent.v1.NodeInfo
 	45,  // 26: slipway.agent.v1.WatchDesiredStateRequest.info:type_name -> slipway.agent.v1.NodeInfo
 	52,  // 27: slipway.agent.v1.WatchDesiredStateResponse.state:type_name -> slipway.agent.v1.SignedDesiredState
-	102, // 28: slipway.agent.v1.DesiredState.issued_at:type_name -> google.protobuf.Timestamp
+	103, // 28: slipway.agent.v1.DesiredState.issued_at:type_name -> google.protobuf.Timestamp
 	75,  // 29: slipway.agent.v1.DesiredState.workloads:type_name -> slipway.agent.v1.Workload
 	68,  // 30: slipway.agent.v1.DesiredState.routes:type_name -> slipway.agent.v1.Route
 	73,  // 31: slipway.agent.v1.DesiredState.proxy:type_name -> slipway.agent.v1.ProxySettings
@@ -8016,22 +8177,22 @@ var file_slipway_agent_v1_agent_proto_depIdxs = []int32{
 	54,  // 38: slipway.agent.v1.DesiredState.logs:type_name -> slipway.agent.v1.LogSettings
 	55,  // 39: slipway.agent.v1.LogSettings.sources:type_name -> slipway.agent.v1.LogSource
 	56,  // 40: slipway.agent.v1.LogSettings.drains:type_name -> slipway.agent.v1.LogDrain
-	99,  // 41: slipway.agent.v1.LogDrain.headers:type_name -> slipway.agent.v1.LogDrain.HeadersEntry
+	100, // 41: slipway.agent.v1.LogDrain.headers:type_name -> slipway.agent.v1.LogDrain.HeadersEntry
 	60,  // 42: slipway.agent.v1.Mesh.peers:type_name -> slipway.agent.v1.MeshPeer
 	61,  // 43: slipway.agent.v1.Mesh.networks:type_name -> slipway.agent.v1.MeshNetwork
 	59,  // 44: slipway.agent.v1.Mesh.public_ports:type_name -> slipway.agent.v1.PublicPort
 	62,  // 45: slipway.agent.v1.MeshNetwork.records:type_name -> slipway.agent.v1.MeshRecord
 	0,   // 46: slipway.agent.v1.Backup.kind:type_name -> slipway.agent.v1.BackupKind
 	65,  // 47: slipway.agent.v1.Backup.volumes:type_name -> slipway.agent.v1.BackupVolume
-	100, // 48: slipway.agent.v1.Backup.env:type_name -> slipway.agent.v1.Backup.EnvEntry
+	101, // 48: slipway.agent.v1.Backup.env:type_name -> slipway.agent.v1.Backup.EnvEntry
 	64,  // 49: slipway.agent.v1.Backup.expect:type_name -> slipway.agent.v1.BackupCounts
-	102, // 50: slipway.agent.v1.Backup.target_time:type_name -> google.protobuf.Timestamp
+	103, // 50: slipway.agent.v1.Backup.target_time:type_name -> google.protobuf.Timestamp
 	69,  // 51: slipway.agent.v1.Route.redirects:type_name -> slipway.agent.v1.Redirect
 	70,  // 52: slipway.agent.v1.Route.basic_auth:type_name -> slipway.agent.v1.BasicAuthAccount
 	71,  // 53: slipway.agent.v1.Route.headers:type_name -> slipway.agent.v1.HeaderRule
 	72,  // 54: slipway.agent.v1.Route.maintenance:type_name -> slipway.agent.v1.Maintenance
 	74,  // 55: slipway.agent.v1.ProxySettings.certificates:type_name -> slipway.agent.v1.ProxyCertificate
-	101, // 56: slipway.agent.v1.Workload.env:type_name -> slipway.agent.v1.Workload.EnvEntry
+	102, // 56: slipway.agent.v1.Workload.env:type_name -> slipway.agent.v1.Workload.EnvEntry
 	79,  // 57: slipway.agent.v1.Workload.ports:type_name -> slipway.agent.v1.PortMapping
 	80,  // 58: slipway.agent.v1.Workload.volumes:type_name -> slipway.agent.v1.VolumeMount
 	78,  // 59: slipway.agent.v1.Workload.health:type_name -> slipway.agent.v1.HealthCheck
@@ -8049,51 +8210,52 @@ var file_slipway_agent_v1_agent_proto_depIdxs = []int32{
 	83,  // 71: slipway.agent.v1.LogsStatus.drains:type_name -> slipway.agent.v1.DrainStatus
 	4,   // 72: slipway.agent.v1.BackupStatus.state:type_name -> slipway.agent.v1.BackupState
 	64,  // 73: slipway.agent.v1.BackupStatus.counts:type_name -> slipway.agent.v1.BackupCounts
-	102, // 74: slipway.agent.v1.CronRun.not_before:type_name -> google.protobuf.Timestamp
+	103, // 74: slipway.agent.v1.CronRun.not_before:type_name -> google.protobuf.Timestamp
 	3,   // 75: slipway.agent.v1.CronRunStatus.state:type_name -> slipway.agent.v1.CronRunState
-	102, // 76: slipway.agent.v1.CronRunStatus.started_at:type_name -> google.protobuf.Timestamp
+	103, // 76: slipway.agent.v1.CronRunStatus.started_at:type_name -> google.protobuf.Timestamp
 	5,   // 77: slipway.agent.v1.BuildStatus.state:type_name -> slipway.agent.v1.BuildState
 	90,  // 78: slipway.agent.v1.GetBuildSecretsResponse.variables:type_name -> slipway.agent.v1.BuildVariable
 	11,  // 79: slipway.agent.v1.GetBackupURLResponse.wal:type_name -> slipway.agent.v1.WALFile
 	7,   // 80: slipway.agent.v1.ProxyStatus.state:type_name -> slipway.agent.v1.WorkloadState
 	7,   // 81: slipway.agent.v1.WorkloadStatus.state:type_name -> slipway.agent.v1.WorkloadState
-	98,  // 82: slipway.agent.v1.WorkloadStatus.pre_deploy:type_name -> slipway.agent.v1.PreDeployStatus
-	6,   // 83: slipway.agent.v1.PreDeployStatus.state:type_name -> slipway.agent.v1.PreDeployState
-	46,  // 84: slipway.agent.v1.AgentService.Enroll:input_type -> slipway.agent.v1.EnrollRequest
-	48,  // 85: slipway.agent.v1.AgentService.RenewCertificate:input_type -> slipway.agent.v1.RenewCertificateRequest
-	50,  // 86: slipway.agent.v1.AgentService.WatchDesiredState:input_type -> slipway.agent.v1.WatchDesiredStateRequest
-	81,  // 87: slipway.agent.v1.AgentService.ReportStatus:input_type -> slipway.agent.v1.ReportStatusRequest
-	88,  // 88: slipway.agent.v1.AgentService.GetBuildSecrets:input_type -> slipway.agent.v1.GetBuildSecretsRequest
-	91,  // 89: slipway.agent.v1.AgentService.GetBuildSource:input_type -> slipway.agent.v1.GetBuildSourceRequest
-	93,  // 90: slipway.agent.v1.AgentService.GetBackupURL:input_type -> slipway.agent.v1.GetBackupURLRequest
-	24,  // 91: slipway.agent.v1.AgentService.WatchRequests:input_type -> slipway.agent.v1.WatchRequestsRequest
-	32,  // 92: slipway.agent.v1.AgentService.Reply:input_type -> slipway.agent.v1.ReplyRequest
-	40,  // 93: slipway.agent.v1.AgentService.ReportMetrics:input_type -> slipway.agent.v1.ReportMetricsRequest
-	22,  // 94: slipway.agent.v1.AgentService.IssueRegistryCertificate:input_type -> slipway.agent.v1.IssueRegistryCertificateRequest
-	20,  // 95: slipway.agent.v1.AgentService.GetAgentBinary:input_type -> slipway.agent.v1.GetAgentBinaryRequest
-	16,  // 96: slipway.agent.v1.AgentService.Shell:input_type -> slipway.agent.v1.ShellRequest
-	12,  // 97: slipway.agent.v1.AgentService.Uptime:input_type -> slipway.agent.v1.UptimeRequest
-	8,   // 98: slipway.agent.v1.AgentService.ShipWAL:input_type -> slipway.agent.v1.ShipWALRequest
-	47,  // 99: slipway.agent.v1.AgentService.Enroll:output_type -> slipway.agent.v1.EnrollResponse
-	49,  // 100: slipway.agent.v1.AgentService.RenewCertificate:output_type -> slipway.agent.v1.RenewCertificateResponse
-	51,  // 101: slipway.agent.v1.AgentService.WatchDesiredState:output_type -> slipway.agent.v1.WatchDesiredStateResponse
-	96,  // 102: slipway.agent.v1.AgentService.ReportStatus:output_type -> slipway.agent.v1.ReportStatusResponse
-	89,  // 103: slipway.agent.v1.AgentService.GetBuildSecrets:output_type -> slipway.agent.v1.GetBuildSecretsResponse
-	92,  // 104: slipway.agent.v1.AgentService.GetBuildSource:output_type -> slipway.agent.v1.GetBuildSourceResponse
-	94,  // 105: slipway.agent.v1.AgentService.GetBackupURL:output_type -> slipway.agent.v1.GetBackupURLResponse
-	25,  // 106: slipway.agent.v1.AgentService.WatchRequests:output_type -> slipway.agent.v1.WatchRequestsResponse
-	39,  // 107: slipway.agent.v1.AgentService.Reply:output_type -> slipway.agent.v1.ReplyResponse
-	41,  // 108: slipway.agent.v1.AgentService.ReportMetrics:output_type -> slipway.agent.v1.ReportMetricsResponse
-	23,  // 109: slipway.agent.v1.AgentService.IssueRegistryCertificate:output_type -> slipway.agent.v1.IssueRegistryCertificateResponse
-	21,  // 110: slipway.agent.v1.AgentService.GetAgentBinary:output_type -> slipway.agent.v1.GetAgentBinaryResponse
-	17,  // 111: slipway.agent.v1.AgentService.Shell:output_type -> slipway.agent.v1.ShellResponse
-	13,  // 112: slipway.agent.v1.AgentService.Uptime:output_type -> slipway.agent.v1.UptimeResponse
-	10,  // 113: slipway.agent.v1.AgentService.ShipWAL:output_type -> slipway.agent.v1.ShipWALResponse
-	99,  // [99:114] is the sub-list for method output_type
-	84,  // [84:99] is the sub-list for method input_type
-	84,  // [84:84] is the sub-list for extension type_name
-	84,  // [84:84] is the sub-list for extension extendee
-	0,   // [0:84] is the sub-list for field type_name
+	99,  // 82: slipway.agent.v1.WorkloadStatus.pre_deploy:type_name -> slipway.agent.v1.PreDeployStatus
+	98,  // 83: slipway.agent.v1.WorkloadStatus.trouble:type_name -> slipway.agent.v1.ContainerTrouble
+	6,   // 84: slipway.agent.v1.PreDeployStatus.state:type_name -> slipway.agent.v1.PreDeployState
+	46,  // 85: slipway.agent.v1.AgentService.Enroll:input_type -> slipway.agent.v1.EnrollRequest
+	48,  // 86: slipway.agent.v1.AgentService.RenewCertificate:input_type -> slipway.agent.v1.RenewCertificateRequest
+	50,  // 87: slipway.agent.v1.AgentService.WatchDesiredState:input_type -> slipway.agent.v1.WatchDesiredStateRequest
+	81,  // 88: slipway.agent.v1.AgentService.ReportStatus:input_type -> slipway.agent.v1.ReportStatusRequest
+	88,  // 89: slipway.agent.v1.AgentService.GetBuildSecrets:input_type -> slipway.agent.v1.GetBuildSecretsRequest
+	91,  // 90: slipway.agent.v1.AgentService.GetBuildSource:input_type -> slipway.agent.v1.GetBuildSourceRequest
+	93,  // 91: slipway.agent.v1.AgentService.GetBackupURL:input_type -> slipway.agent.v1.GetBackupURLRequest
+	24,  // 92: slipway.agent.v1.AgentService.WatchRequests:input_type -> slipway.agent.v1.WatchRequestsRequest
+	32,  // 93: slipway.agent.v1.AgentService.Reply:input_type -> slipway.agent.v1.ReplyRequest
+	40,  // 94: slipway.agent.v1.AgentService.ReportMetrics:input_type -> slipway.agent.v1.ReportMetricsRequest
+	22,  // 95: slipway.agent.v1.AgentService.IssueRegistryCertificate:input_type -> slipway.agent.v1.IssueRegistryCertificateRequest
+	20,  // 96: slipway.agent.v1.AgentService.GetAgentBinary:input_type -> slipway.agent.v1.GetAgentBinaryRequest
+	16,  // 97: slipway.agent.v1.AgentService.Shell:input_type -> slipway.agent.v1.ShellRequest
+	12,  // 98: slipway.agent.v1.AgentService.Uptime:input_type -> slipway.agent.v1.UptimeRequest
+	8,   // 99: slipway.agent.v1.AgentService.ShipWAL:input_type -> slipway.agent.v1.ShipWALRequest
+	47,  // 100: slipway.agent.v1.AgentService.Enroll:output_type -> slipway.agent.v1.EnrollResponse
+	49,  // 101: slipway.agent.v1.AgentService.RenewCertificate:output_type -> slipway.agent.v1.RenewCertificateResponse
+	51,  // 102: slipway.agent.v1.AgentService.WatchDesiredState:output_type -> slipway.agent.v1.WatchDesiredStateResponse
+	96,  // 103: slipway.agent.v1.AgentService.ReportStatus:output_type -> slipway.agent.v1.ReportStatusResponse
+	89,  // 104: slipway.agent.v1.AgentService.GetBuildSecrets:output_type -> slipway.agent.v1.GetBuildSecretsResponse
+	92,  // 105: slipway.agent.v1.AgentService.GetBuildSource:output_type -> slipway.agent.v1.GetBuildSourceResponse
+	94,  // 106: slipway.agent.v1.AgentService.GetBackupURL:output_type -> slipway.agent.v1.GetBackupURLResponse
+	25,  // 107: slipway.agent.v1.AgentService.WatchRequests:output_type -> slipway.agent.v1.WatchRequestsResponse
+	39,  // 108: slipway.agent.v1.AgentService.Reply:output_type -> slipway.agent.v1.ReplyResponse
+	41,  // 109: slipway.agent.v1.AgentService.ReportMetrics:output_type -> slipway.agent.v1.ReportMetricsResponse
+	23,  // 110: slipway.agent.v1.AgentService.IssueRegistryCertificate:output_type -> slipway.agent.v1.IssueRegistryCertificateResponse
+	21,  // 111: slipway.agent.v1.AgentService.GetAgentBinary:output_type -> slipway.agent.v1.GetAgentBinaryResponse
+	17,  // 112: slipway.agent.v1.AgentService.Shell:output_type -> slipway.agent.v1.ShellResponse
+	13,  // 113: slipway.agent.v1.AgentService.Uptime:output_type -> slipway.agent.v1.UptimeResponse
+	10,  // 114: slipway.agent.v1.AgentService.ShipWAL:output_type -> slipway.agent.v1.ShipWALResponse
+	100, // [100:115] is the sub-list for method output_type
+	85,  // [85:100] is the sub-list for method input_type
+	85,  // [85:85] is the sub-list for extension type_name
+	85,  // [85:85] is the sub-list for extension extendee
+	0,   // [0:85] is the sub-list for field type_name
 }
 
 func init() { file_slipway_agent_v1_agent_proto_init() }
@@ -8123,7 +8285,7 @@ func file_slipway_agent_v1_agent_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_slipway_agent_v1_agent_proto_rawDesc), len(file_slipway_agent_v1_agent_proto_rawDesc)),
 			NumEnums:      8,
-			NumMessages:   94,
+			NumMessages:   95,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

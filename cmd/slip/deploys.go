@@ -207,6 +207,7 @@ type healthFlags struct {
 	path    *string
 	port    *int
 	timeout *time.Duration
+	restart *bool
 }
 
 func addHealthFlags(fs *flag.FlagSet) healthFlags {
@@ -214,11 +215,12 @@ func addHealthFlags(fs *flag.FlagSet) healthFlags {
 		path:    fs.String("health-path", "", "HTTP path that must answer 2xx or 3xx before the new version gets traffic, such as /healthz"),
 		port:    fs.Int("health-port", 0, "container port to health-check; by default the domain's port or the first published port"),
 		timeout: fs.Duration("health-timeout", 0, "how long a new version has to pass its health check (default 60s)"),
+		restart: fs.Bool("health-restart", true, "restart it when it stops answering while it runs, and pause it when it keeps crashing"),
 	}
 }
 
 func (h healthFlags) check() (*workload.HealthCheck, error) {
-	hc := &workload.HealthCheck{Path: *h.path, Port: *h.port}
+	hc := &workload.HealthCheck{Path: *h.path, Port: *h.port, NoRestart: !*h.restart}
 	if *h.timeout != 0 {
 		if *h.timeout < time.Second || *h.timeout%time.Second != 0 {
 			return nil, fmt.Errorf("--health-timeout %s: use whole seconds, such as 30s or 2m", h.timeout)

@@ -6,12 +6,81 @@ import (
 	"encoding/hex"
 	"log/slog"
 	"os"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
 	"github.com/Disdemon/Slipway/internal/docker"
 	"github.com/Disdemon/Slipway/internal/workload"
 )
+
+// TestRecoveryInRealDocker runs an app out of memory, and one that freezes:
+// the first is told apart from any other crash and paused when it goes on,
+// the second is restarted.
+func TestRecoveryInRealDocker(t *testing.T) {
+	if os.Getenv("SLIPWAY_DOCKER_TESTS") != "1" {
+		t.Skip("set SLIPWAY_DOCKER_TESTS=1 to run against the local Docker daemon")
+	}
+	client, err := docker.NewFromEnv()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
+	defer cancel()
+	b := make([]byte, 4)
+	_, _ = rand.Read(b)
+	id := hex.EncodeToString(b)
+	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
+	var ahead atomic.Int64 // how far the watch's clock runs ahead
+	watch := &Watch{Docker: client, NodeID: "test-" + id, Log: log, Now: func() time.Time { return time.Now().Add(time.Duration(ahead.Load())) }}
+	hog := workload.Spec{Name: "hog-" + id, Image: "busybox:1.37", MemoryBytes: 32 << 20,
+		// It fills its memory once it has run for long enough to be deployed.
+		Command: []string{"sh", "-c", "sleep 7; exec tail /dev/zero"}}
+	web := workload.Spec{Name: "web-" + id, Image: "busybox:1.37", Health: &workload.HealthCheck{Path: "/index.html", Port: 8080},
+		// It answers for a while, then stops without exiting.
+		Command: []string{"sh", "-c", "mkdir -p /w; echo ok >/w/index.html; httpd -f -p 8080 -h /w & sleep 6; kill -STOP $!; wait"}}
+	var status map[string]*agentv1.WorkloadStatus
+	w := &Workloads{Runtime: client, NodeID: watch.NodeID, Watch: watch, Log: log, StopTimeout: time.Second, PullTimeout: 2 * time.Minute,
+		Desired: func() Desired { return Desired{Known: true, Generation: 1, Workloads: []workload.Spec{web, hog}} },
+		OnStatus: func(r *agentv1.ReportStatusRequest) {
+			status = map[string]*agentv1.WorkloadStatus{}
+			for _, s := range r.GetWorkloads() {
+				status[s.GetName()] = s
+			}
+		}}
+	t.Cleanup(func() {
+		cs, err := client.ListContainers(context.Background(), map[string]string{LabelNode: watch.NodeID})
+		if err != nil {
+			t.Error(err)
+		}
+		for _, c := range cs {
+			_ = client.RemoveContainer(context.Background(), c.ID)
+		}
+	})
+	go watch.follow(ctx)
+	until := func(what string, ok func() bool) {
+		t.Helper()
+		for !ok() {
+			if err := w.Reconcile(ctx); err != nil {
+				t.Fatalf("%s: %v", what, err)
+			}
+			watch.Check(ctx)
+			ahead.Add(int64(watchTick))
+			select {
+			case <-ctx.Done():
+				t.Fatalf("never: %s; status %v", what, status)
+			case <-time.After(time.Second):
+			}
+		}
+	}
+	until("the hog runs out of memory", func() bool { return status[hog.Name].GetTrouble().GetOutOfMemory() })
+	until("the frozen app is restarted", func() bool { return status[web.Name].GetTrouble().GetRestartedAt() != 0 })
+	until("it answers again", func() bool {
+		tr := status[web.Name].GetTrouble()
+		return tr.GetUnansweredSince() == 0 && status[web.Name].GetState() == agentv1.WorkloadState_WORKLOAD_STATE_RUNNING
+	})
+}
 
 // TestAgainstRealDocker drives a real Docker daemon. It runs when
 // SLIPWAY_DOCKER_TESTS=1, as CI sets; it pulls busybox from Docker Hub.

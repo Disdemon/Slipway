@@ -9,6 +9,14 @@ workflow fails for a tag without one.
   system and Slipway, Docker's log files are limited to 30 MB for each
   container, and an app may have 4096 processes. It applies to each app from
   its next deploy.
+- Apps recover by themselves. Slipway keeps checking the page of a running app
+  and restarts it after a minute without an answer, and pauses one that keeps
+  crashing for 5 minutes at a time. Turn this off for an app in its settings,
+  with `slip run --health-restart=false`, or with `restart = false` in
+  `slipway.toml`. Databases are never restarted by it.
+- The dashboard, `slip ps` and the AI diagnosis say when an app ran out of
+  memory, crashed or stopped answering, with two new alerts: `out_of_memory`
+  and `not_answering`.
 
 ## v0.1.1
 

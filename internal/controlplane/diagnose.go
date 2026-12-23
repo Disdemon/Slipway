@@ -362,6 +362,9 @@ func (cp *ControlPlane) describeService(ctx context.Context, svc state.Service) 
 			fmt.Fprintf(&b, ": %s", st.GetMessage())
 		}
 		b.WriteString("\n")
+		if t := troubleOf(st.GetTrouble(), svc.Spec.MemoryBytes, "It", cp.now()); t != nil {
+			fmt.Fprintf(&b, "Since %s: %s\n", t.At.UTC().Format(time.RFC3339), t.Text)
+		}
 	}
 	if len(svc.SecretKeys) > 0 {
 		fmt.Fprintf(&b, "Secret variables (values withheld): %s\n", strings.Join(svc.SecretKeys, ", "))

@@ -52,7 +52,7 @@ func Translate(f *File, src compose.Source, uploads map[string]string) ([]compos
 		}
 		if s.Health != nil {
 			h, _ := health(s.Health)
-			p.Spec.Health = &workload.HealthCheck{Path: h.path, Port: h.port, TimeoutSeconds: h.timeout}
+			p.Spec.Health = &workload.HealthCheck{Path: h.path, Port: h.port, TimeoutSeconds: h.timeout, NoRestart: h.noRestart}
 		}
 		p.Spec.PreDeploy, _ = preDeploy(s)
 		switch {

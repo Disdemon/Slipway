@@ -107,7 +107,12 @@ func describeChange(old Service, found bool, now Service) []string {
 	if o.CPUMillis != n.CPUMillis {
 		add("CPU %s → %s", cpuLabel(o.CPUMillis), cpuLabel(n.CPUMillis))
 	}
-	if !healthEqual(o.Health, n.Health) {
+	switch {
+	case o.LeftAlone() != n.LeftAlone() && n.LeftAlone():
+		add("automatic restarts off")
+	case o.LeftAlone() != n.LeftAlone():
+		add("automatic restarts on")
+	case !healthEqual(o.Health, n.Health):
 		add("health check changed")
 	}
 	switch {

@@ -98,7 +98,7 @@ export type Spec = {
   volumes?: { name: string; path: string; read_only?: boolean }[]
   memory_bytes?: number
   cpu_millis?: number
-  health?: { path?: string; port?: number; timeout_seconds?: number }
+  health?: { path?: string; port?: number; timeout_seconds?: number; no_restart?: boolean }
   // pre_deploy runs once per deploy before the new version gets traffic.
   pre_deploy?: PreDeploy
   // files are written into the container; variable names what holds the
@@ -146,7 +146,10 @@ export type Build = BuildSummary & {
   finished_at?: string
 }
 
-export type WorkloadStatus = { state: string; container_id?: string; message?: string; current: boolean }
+export type WorkloadStatus = { state: string; container_id?: string; message?: string; current: boolean; trouble?: Trouble }
+
+// What is wrong with a running container, or went wrong in the last day.
+export type Trouble = { kind: string; text: string; at: string; ongoing: boolean }
 
 // One copy of a service that runs as several (replicas).
 export type BuildScope = 'runtime' | 'build' | 'build-only'

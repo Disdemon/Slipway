@@ -68,10 +68,21 @@ slip run --name app --image you/app:2 --domain app.example.com \
 - `--health-path`: an HTTP path that must answer 2xx or 3xx.
 - `--health-port`: the container port to check. By default it is the domain's port, or the first published port.
 - `--health-timeout`: how long the new version has to pass (default 60s).
+- `--health-restart=false`: leave the app alone when it goes wrong later. See [below](#when-a-running-app-goes-wrong).
 
 Without a path, Slipway checks the domain's port (any answer below 500), or connects to the first published port. With nothing to check, it requires the container to still run after 5 seconds.
 
 `slip run` waits for the outcome. `--detach` returns at once. Running the same spec again retries a failed deploy. A service with host ports or volumes stops the old container first, so it has a short outage. Others start the new container beside the old one.
+
+### When a running app goes wrong
+
+Slipway keeps checking an app that has a health path or a domain, every 30 seconds:
+
+- **It stops answering:** after a minute it is restarted. A health path must answer 2xx or 3xx. For the home page of a domain, any answer will do. After 5 restarts that did not help, Slipway leaves it running and the alert stays.
+- **It keeps crashing:** after 15 crashes in 15 minutes it is stopped for 5 minutes, then tried again, for as long as it takes. Your next deploy starts afresh.
+- **It runs out of memory:** the service says so, with its limit, instead of showing exit code 137.
+
+The service's page, `slip ps` and [alerts](/guides/logs-metrics-alerts/#alert-rules) tell you what happened. To leave an app alone, clear **Recover it when it goes wrong** in its settings, or set `restart = false` under `health` in `slipway.toml`. That deploys nothing. Databases are never restarted or paused.
 
 ## Pre-deploy command
 
@@ -213,6 +224,7 @@ The token reaches private repositories and marks commits with each build's statu
 ## Learn more
 
 - [ADR-006: Health-gated deploys and rollback](/adr/0006-health-gated-deploys-and-rollback/)
+- [ADR-058: Recovering running apps, and saying what happened](/adr/0058-recovery/)
 - [ADR-007: Builds from git](/adr/0007-builds-from-git/)
 - [ADR-018: Zero-config builds](/adr/0018-zero-config-builds/)
 - [ADR-017: Registry](/adr/0017-registry/)

@@ -37,7 +37,14 @@ type ProbeTarget struct {
 	// Strict requires a 2xx or 3xx answer; otherwise any answer below 500
 	// passes.
 	Strict bool
+	// Timeout is how long an answer may take; 0 means 2 seconds.
+	Timeout time.Duration
 }
+
+// badAnswer is a probe that got an answer, but not a good one.
+type badAnswer struct{ path, status string }
+
+func (e *badAnswer) Error() string { return "GET " + e.path + " answered " + e.status }
 
 // probeSpec is a health check worked out from a spec and its route, before
 // the container has an address.
@@ -106,7 +113,11 @@ func (p probeSpec) String() string {
 // HTTPProbe is the default probe: an HTTP GET, or a TCP connect when the
 // target has no path.
 func HTTPProbe(ctx context.Context, t ProbeTarget) error {
-	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
+	timeout := t.Timeout
+	if timeout == 0 {
+		timeout = probeTimeout
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	if t.Path == "" {
 		var d net.Dialer
@@ -135,7 +146,7 @@ func HTTPProbe(ctx context.Context, t ProbeTarget) error {
 	}
 	resp.Body.Close()
 	if resp.StatusCode >= 500 || (t.Strict && resp.StatusCode >= 400) {
-		return fmt.Errorf("GET %s answered %s", t.Path, resp.Status)
+		return &badAnswer{path: t.Path, status: resp.Status}
 	}
 	return nil
 }
@@ -171,7 +182,7 @@ func (w *Workloads) waitHealthy(ctx context.Context, spec workload.Spec, id stri
 		}
 		switch {
 		case crash != nil && (!patient || !time.Now().Before(deadline)):
-			return crash
+			return w.Watch.explain(crash, d, spec.MemoryBytes)
 		case crash != nil:
 			last = crash // Docker restarts it
 		case check.none:

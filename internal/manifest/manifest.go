@@ -154,6 +154,9 @@ type Health struct {
 	Path    string `toml:"path"`
 	Port    int    `toml:"port"`
 	Timeout string `toml:"timeout"`
+	// Restart is false to leave an app that stops answering or keeps
+	// crashing alone.
+	Restart *bool `toml:"restart"`
 }
 
 // Database is a database Slipway runs and backs up.
@@ -482,7 +485,7 @@ func FormatMemory(n int64) string {
 }
 
 func health(h *Health) (*healthSpec, error) {
-	out := &healthSpec{path: h.Path, port: h.Port}
+	out := &healthSpec{path: h.Path, port: h.Port, noRestart: h.Restart != nil && !*h.Restart}
 	if h.Path != "" && !strings.HasPrefix(h.Path, "/") {
 		return nil, fmt.Errorf("health path %q must start with /", h.Path)
 	}
@@ -522,4 +525,5 @@ func preDeploy(s Service) (*workload.PreDeploy, error) {
 type healthSpec struct {
 	path          string
 	port, timeout int
+	noRestart     bool
 }

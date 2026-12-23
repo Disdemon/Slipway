@@ -218,6 +218,8 @@ Flags:
     	HTTP path that must answer 2xx or 3xx before the new version gets traffic, such as /healthz
   -health-port int
     	container port to health-check; by default the domain's port or the first published port
+  -health-restart
+    	restart it when it stops answering while it runs, and pause it when it keeps crashing (default true)
   -health-timeout duration
     	how long a new version has to pass its health check (default 60s)
   -image string

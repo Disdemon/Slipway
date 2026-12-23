@@ -811,7 +811,7 @@ func (s *PostgresStore) putServiceTx(ctx context.Context, tx pgx.Tx, project, en
 		svc.Git != nil && gitEqual(existing.Git, svc.Git) &&
 		buildInputsChanged(existing, append(slices.Clone(others), existing), svc, append(slices.Clone(others), svc))
 	unchanged := !deploy && found && existing.PinnedNode == pinnedNode && domainsEqual(existing.Domains, domains) &&
-		existing.Spec.Hash() == spec.Hash() && preDeployEqual(existing.Spec, spec) &&
+		existing.Spec.Hash() == spec.Hash() && preDeployEqual(existing.Spec, spec) && existing.Spec.LeftAlone() == spec.LeftAlone() &&
 		maps.Equal(existing.BuildVars, svc.BuildVars) &&
 		gitEqual(existing.Git, settings.git) && (spec.Image != "" || existing.Spec.Image == "") &&
 		maps.Equal(existing.Secrets, svc.Secrets) && maps.Equal(existing.Resolved, resolved) &&

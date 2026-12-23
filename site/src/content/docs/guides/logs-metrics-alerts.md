@@ -108,6 +108,8 @@ These rules are built in and on by default:
 | `disk_full` | a server's disk is more than 90% full | percentage, duration |
 | `memory_high` | a container uses more than 90% of its memory limit | percentage, duration |
 | `cpu_high` | a service uses more than 90% of its CPU for 10 minutes: of its limit, or of its server's CPUs if it has none | percentage, duration |
+| `out_of_memory` | a service, or a process in it, ran out of memory in the last 30 minutes | |
+| `not_answering` | a running service does not answer its health check, or was restarted for that in the last 30 minutes | |
 | `backup_failed` | a database's newest backup failed | |
 
 Other parts of Slipway add rules too: `cron_failed` and `cron_skipped` ([Cron jobs and shell](/guides/cron-and-shell/)), **Site down** and **Certificate expiring** ([Uptime and status pages](/guides/uptime-and-status-pages/)), **Restore drill failed** and **Point-in-time recovery behind** ([Backups and restores](/guides/backups-and-restores/)). Run `slip alerts rules` for the full list.

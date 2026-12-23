@@ -85,19 +85,13 @@ func TestParseBytes(t *testing.T) {
 }
 
 func TestServiceState(t *testing.T) {
-	type status = struct {
-		State       string `json:"state"`
-		ContainerID string `json:"container_id"`
-		Message     string `json:"message"`
-		Current     bool   `json:"current"`
-	}
 	for want, s := range map[string]serviceView{
 		"unplaced":     {},
 		"pending":      {NodeID: "n1"},
-		"running":      {NodeID: "n1", Status: &status{State: "running", Current: true}},
-		"updating":     {NodeID: "n1", Status: &status{State: "running"}},
-		"deploying #4": {NodeID: "n1", Status: &status{State: "running"}, Deploy: deploySummary{Number: 4, Status: "pending"}},
-		"failed":       {NodeID: "n1", Status: &status{State: "failed"}},
+		"running":      {NodeID: "n1", Status: &statusView{State: "running", Current: true}},
+		"updating":     {NodeID: "n1", Status: &statusView{State: "running"}},
+		"deploying #4": {NodeID: "n1", Status: &statusView{State: "running"}, Deploy: deploySummary{Number: 4, Status: "pending"}},
+		"failed":       {NodeID: "n1", Status: &statusView{State: "failed"}},
 	} {
 		if got, _, _ := serviceState(s); got != want {
 			t.Errorf("serviceState(%+v) = %q, want %q", s, got, want)

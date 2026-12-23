@@ -269,6 +269,19 @@ func formatDomains(ds []domain) string {
 	return strings.Join(out, ", ")
 }
 
+// statusView is what the service's server reported about it.
+type statusView struct {
+	State       string `json:"state"`
+	ContainerID string `json:"container_id"`
+	Message     string `json:"message"`
+	Current     bool   `json:"current"`
+	Trouble     *struct {
+		Text    string    `json:"text"`
+		At      time.Time `json:"at"`
+		Ongoing bool      `json:"ongoing"`
+	} `json:"trouble"`
+}
+
 // serviceView is a service as the API returns it.
 type serviceView struct {
 	Project     string        `json:"project"`
@@ -288,13 +301,8 @@ type serviceView struct {
 	// BuildVars names what the builds get: "build" or "build-only".
 	BuildVars map[string]string `json:"build_vars"`
 	// Notes say what a change did not do.
-	Notes  []string `json:"notes"`
-	Status *struct {
-		State       string `json:"state"`
-		ContainerID string `json:"container_id"`
-		Message     string `json:"message"`
-		Current     bool   `json:"current"`
-	} `json:"status"`
+	Notes         []string        `json:"notes"`
+	Status        *statusView     `json:"status"`
 	Replicas      int             `json:"replicas"`
 	ReplicaStatus []replicaStatus `json:"replica_status"`
 }
@@ -472,7 +480,14 @@ func workloadState(s serviceView) (state, container, msg string) {
 			state = fmt.Sprintf("deploying #%d", s.Deploy.Number)
 		}
 	}
-	return state, shortID(s.Status.ContainerID), s.Status.Message
+	msg = s.Status.Message
+	if t := s.Status.Trouble; t != nil {
+		msg = t.Text
+		if !t.Ongoing {
+			msg += " (" + t.At.Local().Format("Jan 2 15:04") + ")"
+		}
+	}
+	return state, shortID(s.Status.ContainerID), msg
 }
 
 func removeService(c *client, args []string, stdout, stderr io.Writer) error {

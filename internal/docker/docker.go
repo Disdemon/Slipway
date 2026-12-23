@@ -333,6 +333,7 @@ type ContainerDetails struct {
 		Running    bool   `json:"Running"`
 		Restarting bool   `json:"Restarting"`
 		ExitCode   int    `json:"ExitCode"`
+		OOMKilled  bool   `json:"OOMKilled"`
 		Error      string `json:"Error"`
 		Pid        int    `json:"Pid"`
 		StartedAt  string `json:"StartedAt"`

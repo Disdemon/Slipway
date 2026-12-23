@@ -1153,7 +1153,7 @@ function ServiceSettings({ s, nodeName, nodes, canScale, onScaled, onDelete }: {
       </Section>
       {canEdit && (
         <>
-          <Section title="Health check" hint="before a new version gets visitors">
+          <Section title="Health check" hint="before a new version gets visitors, and while it runs">
             <HealthEditor key={JSON.stringify(s.spec.health)} s={s} onSaved={onScaled} />
           </Section>
           <Section title="Start command">
@@ -1183,7 +1183,7 @@ function ServiceSettings({ s, nodeName, nodes, canScale, onScaled, onDelete }: {
                   <span className="min-w-0 truncate"><span className="text-zinc-200">Replica {r.ordinal}</span>{' '}
                     {host ? <span className="font-mono text-xs text-zinc-400">{host}</span> : <span className="text-zinc-500">waiting for a server</span>}</span>
                   <span className="flex min-w-0 items-center gap-2 text-xs">
-                    {r.status?.message && <span className="truncate text-zinc-500">{r.status.message}</span>}
+                    {(r.status?.trouble?.text ?? r.status?.message) && <span className="truncate text-zinc-500" title={r.status?.trouble?.text}>{r.status?.trouble?.text ?? r.status?.message}</span>}
                     <Pill tone={tone}>{label}</Pill>
                   </span>
                 </li>

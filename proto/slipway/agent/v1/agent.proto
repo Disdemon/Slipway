@@ -909,6 +909,10 @@ message HealthCheck {
   uint32 port = 2;
   // How long a new container has to pass; 0 means 60 seconds.
   uint32 timeout_seconds = 3;
+  // Leave a container that stops answering or keeps crashing alone. Not part
+  // of the spec hash: changing it replaces no container. slipd sets it for
+  // databases.
+  bool no_restart = 4;
 }
 
 message PortMapping {
@@ -1156,6 +1160,30 @@ message WorkloadStatus {
   // How the pre-deploy command of the desired deploy goes, when this node
   // runs it.
   PreDeployStatus pre_deploy = 10;
+  // What has been wrong with the container, if anything has.
+  ContainerTrouble trouble = 11;
+}
+
+// ContainerTrouble is what the agent saw go wrong with a container since it
+// was made. Times are Unix seconds, or 0. See docs/adr/0058-recovery.md.
+message ContainerTrouble {
+  // Its last exit nobody asked for, and whether it ran out of memory.
+  int64 exited_at = 1;
+  int32 exit_code = 2;
+  bool out_of_memory = 3;
+  // When a process in it was killed for memory while the container ran on.
+  int64 process_killed_at = 4;
+  // Since when it has not answered its health check, and what came instead.
+  int64 unanswered_since = 5;
+  string unanswered_error = 6;
+  // When the agent last restarted it for that, how many times it has since
+  // the container last answered, and whether it stopped trying.
+  int64 restarted_at = 7;
+  uint32 restarts = 8;
+  bool gave_up = 9;
+  // It keeps crashing, and is stopped until then. In the past: it was tried
+  // again then, and has not run for long enough since to have recovered.
+  int64 retry_at = 10;
 }
 
 message PreDeployStatus {

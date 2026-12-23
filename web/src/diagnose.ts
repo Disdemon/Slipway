@@ -1,5 +1,5 @@
 import type { Build, Deploy, Node, Service } from './api'
-import type { Tone } from './ui'
+import { ago, type Tone } from './ui'
 
 // Health is a service's state in one line, and why, for the spec's test:
 // see why a service is unhealthy without leaving its page.
@@ -52,11 +52,14 @@ export function diagnose(s: Service, node?: Node, deploys?: Deploy[], builds?: B
   }
   const st = s.status
   if (!st) return { tone: 'busy', label: 'Starting', detail: `Waiting for ${s.node_id} to report it.` }
+  const trouble = st.trouble
+  if (trouble?.kind === 'crash_loop') return { tone: 'bad', label: 'Keeps crashing', detail: trouble.text }
   if (st.state === 'failed') return { tone: 'bad', label: 'Failed', detail: st.message }
   if (st.state === 'stopped') return { tone: 'warn', label: 'Stopped', detail: st.message }
   if (st.state === 'starting' || !st.current) return { tone: 'busy', label: st.current ? 'Starting' : 'Updating', detail: st.message }
 
   // Running. Say so, with anything recent that went wrong.
+  if (trouble?.ongoing) return { tone: 'bad', label: 'Not answering', detail: trouble.text }
   if (d.automatic && d.rollback_of) {
     const failed = deploys?.find((x) => x.number === d.number - 1 && x.status === 'failed')
     return {
@@ -71,7 +74,14 @@ export function diagnose(s: Service, node?: Node, deploys?: Deploy[], builds?: B
   if (b.status === 'failed') {
     return { tone: 'warn', label: `Running; build #${b.number} failed`, detail: b.message || lastLines(builds, b.number) }
   }
+  if (trouble) return { tone: 'warn', label: `Running; ${troubleLabel[trouble.kind] ?? 'restarted'} ${ago(trouble.at)}`, short: 'Running', detail: trouble.text }
   return { tone: 'ok', label: 'Running', detail: st.message }
+}
+
+const troubleLabel: Record<string, string> = {
+  out_of_memory: 'ran out of memory',
+  restarted: 'stopped answering',
+  exited: 'crashed',
 }
 
 function lastLines(builds: Build[] | undefined, n: number): string | undefined {
