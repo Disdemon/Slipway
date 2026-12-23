@@ -24,7 +24,7 @@
       WHITELISTED_ORIGINS = "https://{{domain}}/backend,https://{{domain}},https://{{domain}}/admin"
   [services.hoppscotch-db-migration]
     image = "hoppscotch/hoppscotch:2026.10.1"
-    command = ["pnpx", "prisma", "migrate", "deploy"]
+    command = ["pnpm", "exec", "prisma", "migrate", "deploy"]
     run_once = true
     run_once_retries = 3
     wait_for = ["hoppscotch-db"]

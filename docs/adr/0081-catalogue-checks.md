@@ -49,7 +49,8 @@ its file lists under `depends_on`, since a server deploys one after another. The
 first page of an app may take 5 minutes instead of 1. Of two databases with the
 same password in the file, an address gets the password of the one it names. Two
 apps that speak only WebSocket are checked by a connection. MongoDB 8.0 is
-8.0.40, as older ones stop or crash on Linux 6.19 and newer.
+8.0.40, as older ones stop or crash on Linux 6.19 and newer. A secret that a
+file has written out, the same for everybody, is made anew for each install.
 
 ## Consequences
 

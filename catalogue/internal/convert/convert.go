@@ -286,7 +286,22 @@ var raised = map[string]map[string]string{"supabase/supavisor": {"nofile": "1000
 
 // asked are settings an app does not start without, that its file leaves
 // empty.
-var asked = map[string][]string{"reelsaw": {"OPENAI_API_KEY"}}
+var asked = map[string][]string{"reelsaw": {"OPENAI_API_KEY"}, "librechat": {"RAG_OPENAI_API_KEY"}}
+
+// own are secrets an app's file has written out, the same for everybody:
+// here everybody gets their own. Checked 2026-12-23.
+var own = map[string]map[string]string{
+	"karakeep":  {"NEXTAUTH_SECRET": "alnum:48"},
+	"librechat": {"CREDS_KEY": "hex:32", "CREDS_IV": "hex:16"},
+}
+
+// setUp are apps whose file does not say that a service waits for the step
+// that sets the app up.
+var setUp = map[string][2]string{"affine": {"affine", "affine-migration"}}
+
+// ownPrisma runs the Prisma in the image, where the file downloads the
+// newest, which knows other commands.
+var ownPrisma = map[string][]string{"hoppscotch/hoppscotch": {"pnpm", "exec"}}
 
 // startTime is how long the first page of an app may take: many set up
 // their database first.
@@ -343,6 +358,9 @@ func build(app App, usedFirst, plainHosts bool) (Converted, error) {
 		}
 		if repo := repository(*image); slices.Contains(gone, repo) {
 			return Converted{}, fmt.Errorf("its image %s is not public any more", repo)
+		}
+		if c, run := plans[i].Spec.Command, ownPrisma[repository(*image)]; run != nil && len(c) > 2 && c[0] == "pnpx" && c[1] == "prisma" {
+			plans[i].Spec.Command = append(slices.Clone(run), c[1:]...)
 		}
 		for _, k := range asked[tpl] {
 			if v, ok := plans[i].Spec.Env[k]; ok && v == "" {
@@ -625,6 +643,14 @@ func build(app App, usedFirst, plainHosts bool) (Converted, error) {
 			if p.Database != nil && !databaseKeyRe.MatchString(k) {
 				continue // the app's own settings, given to every service
 			}
+			if spec := own[tpl][k]; spec != "" {
+				if m.Generate[n] == nil {
+					m.Generate[n] = map[string]string{}
+				}
+				m.Generate[n][k] = spec
+				secretsOf[n] = append(secretsOf[n], k)
+				continue
+			}
 			v, err := resolve(p, k, p.Spec.Env[k])
 			if err != nil {
 				return Converted{}, fmt.Errorf("%s: %w", p.From, err)
@@ -736,6 +762,9 @@ func build(app App, usedFirst, plainHosts bool) (Converted, error) {
 					s.WaitFor = append(s.WaitFor, name)
 				}
 			}
+		}
+		if w := setUp[tpl]; w[0] == n && !slices.Contains(s.WaitFor, w[1]) {
+			s.WaitFor = append(s.WaitFor, w[1])
 		}
 		slices.Sort(s.WaitFor)
 		if p.Spec.MemoryBytes > 0 {

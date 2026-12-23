@@ -153,3 +153,40 @@ func TestAfterIsNotAnAddress(t *testing.T) {
 		t.Errorf("%v\n%s", err, c.Files["slipway.toml"])
 	}
 }
+
+// A secret written into the file is made anew, and the image's own Prisma
+// runs.
+func TestOwnSecrets(t *testing.T) {
+	c, err := Build(App{Name: "karakeep", Title: "App", Description: "An app.", Category: "Other", Website: "https://example.com", Source: "x", Origin: "x",
+		Web: []Web{{ID: "APP", Service: "app", Port: 80}},
+		Plans: []compose.Plan{
+			{Name: "app", From: "app", Spec: workload.Spec{Image: "example/app:1", Env: map[string]string{"NEXTAUTH_SECRET": "public", "SETUP": "http://setup:1"}}},
+			{Name: "setup", From: "setup", Spec: workload.Spec{Image: "hoppscotch/hoppscotch:1", Command: []string{"pnpx", "prisma", "migrate", "deploy"}}},
+		},
+		Value: func(string) (Kind, string, error) { return Secret, "alnum:32", nil }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, m := c.Files["slipway.toml"], c.Files["template.toml"]
+	if strings.Contains(f, "public") || !strings.Contains(f, `secrets = ["NEXTAUTH_SECRET"]`) || !strings.Contains(m, `NEXTAUTH_SECRET = "alnum:48"`) ||
+		!strings.Contains(f, `command = ["pnpm", "exec", "prisma", "migrate", "deploy"]`) {
+		t.Errorf("%s\n%s", f, m)
+	}
+}
+
+// The app waits for its setup, though its file does not say so.
+func TestWaitsForSetUp(t *testing.T) {
+	c, err := Build(App{Name: "affine", Title: "App", Description: "An app.", Category: "Other", Website: "https://example.com", Source: "x", Origin: "x",
+		Web: []Web{{ID: "AFFINE", Service: "affine", Port: 3010}},
+		Plans: []compose.Plan{
+			{Name: "affine", From: "affine", Spec: workload.Spec{Image: "example/app:1"}},
+			{Name: "affine-migration", From: "affine_migration", Spec: workload.Spec{Image: "example/app:1", Once: &workload.Once{Retries: 3}}},
+		},
+		Value: func(string) (Kind, string, error) { return Secret, "alnum:32", nil }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f := c.Files["slipway.toml"]; !strings.Contains(f, `wait_for = ["affine-migration"]`) {
+		t.Error(f)
+	}
+}

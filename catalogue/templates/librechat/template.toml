@@ -8,6 +8,8 @@ notes = "A community template converted from Dokploy's templates; Slipway has no
 
 [generate]
   [generate.librechat]
+    CREDS_IV = "hex:16"
+    CREDS_KEY = "hex:32"
     JWT_REFRESH_SECRET = "alnum:64"
   [generate.librechat-meilisearch]
     MEILI_MASTER_KEY = "alnum:32"
