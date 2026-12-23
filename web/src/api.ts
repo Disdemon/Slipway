@@ -893,6 +893,31 @@ export type HeldService = { name: string; shared?: boolean; changes: HeldChange[
 export type HeldEffect = { name: string; deploys?: boolean; builds?: boolean; note?: string }
 export type HeldChanges = { revision: string; count: number; services: HeldService[]; effects?: HeldEffect[] }
 
+// Comparison is what the environment from has that to does not. Secrets are
+// the names to has no value for: values are never copied.
+export type Comparison = { from: string; to: string; revision: string; same: number; services: Difference[] }
+export type Difference = {
+  name: string
+  shared?: boolean
+  status: 'changed' | 'new' | 'extra'
+  changes: HeldChange[]
+  secrets?: string[]
+  // along are shared variables a new service takes with it, needs services
+  // it uses that to does not have either.
+  along?: string[]
+  needs?: string[]
+  notes?: string[]
+}
+type OfService = { service?: string; shared?: boolean }
+export type CopyRequest = {
+  from: string
+  revision: string
+  changes: (OfService & { change: string })[]
+  new: string[]
+  secrets: (OfService & { name: string; value: string })[]
+}
+export type ChangesCopied = { count: number; waiting: boolean; new: string[]; building?: string[]; effects?: HeldEffect[]; notes?: string[] }
+
 export type GitHubApp = { app_id: number; slug: string; name: string; html_url: string; owner: string; created_at: string }
 export type GitHubInstallation = {
   id: number
@@ -1317,6 +1342,9 @@ export const api = {
     call<HeldChanges>('POST', inEnv(project, env, '/changes/deploy'), { revision, message }),
   discardChanges: (project: string, env: string, what: { service?: string; shared?: boolean; change?: string }) =>
     call<HeldChanges>('POST', inEnv(project, env, '/changes/discard'), what),
+  compare: (project: string, from: string, to: string) =>
+    call<Comparison>('GET', withQuery(inEnv(project, to, '/changes/compare'), new URLSearchParams({ from }))),
+  copyChanges: (project: string, to: string, req: CopyRequest) => call<ChangesCopied>('POST', held(inEnv(project, to, '/changes/copy')), req),
   setReviewChanges: (project: string, env: string, on: boolean) =>
     call<void>('PATCH', `${proj(project)}/environments/${encodeURIComponent(env)}`, { review_changes: on }),
   duplicate: (project: string, env: string, from: string, name: string) =>

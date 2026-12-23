@@ -58,4 +58,45 @@ func (cp *ControlPlane) SetReviewChanges(ctx context.Context, project, env strin
 	return nil
 }
 
+// CompareEnvironments says what one environment of a project has that
+// another does not.
+func (cp *ControlPlane) CompareEnvironments(ctx context.Context, project, from, to string) (state.Comparison, error) {
+	v, err := cp.store.CompareEnvironments(ctx, project, from, to)
+	return v, storeErr(err)
+}
+
+// ChangesCopied is what copying changes to an environment did.
+type ChangesCopied struct {
+	Count int `json:"count"`
+	// Waiting is true when they wait there for review.
+	Waiting bool `json:"waiting"`
+	// New are the services made, Building those of them that build first.
+	New      []string           `json:"new"`
+	Building []string           `json:"building,omitempty"`
+	Effects  []state.HeldEffect `json:"effects,omitempty"`
+	Notes    []string           `json:"notes,omitempty"`
+}
+
+// CopyChanges copies changes and services from one environment to another.
+func (cp *ControlPlane) CopyChanges(ctx context.Context, project, to string, req state.CopyRequest) (ChangesCopied, error) {
+	res, err := cp.store.CopyChanges(ctx, project, to, req, cp.now())
+	if err != nil {
+		return ChangesCopied{}, storeErr(err)
+	}
+	cp.notify(res.Change)
+	cp.heldChanged(project, to)
+	for _, e := range res.Effects {
+		cp.emit(EventService, project, to, e.Name)
+	}
+	out := ChangesCopied{Count: res.Count, Waiting: res.Waiting && res.Count > 0, New: []string{}, Effects: res.Effects, Notes: res.Notes}
+	for _, svc := range res.New {
+		out.New = append(out.New, svc.Name)
+		cp.emit(EventService, project, to, svc.Name)
+	}
+	building, notes := cp.buildCopies(ctx, res.Build, res.Uploads)
+	out.Building, out.Notes = building, append(out.Notes, notes...)
+	cp.log.Info("changes copied", "project", project, "from", req.From, "to", to, "changes", res.Count, "new", len(res.New), "waiting", out.Waiting)
+	return out, nil
+}
+
 func (cp *ControlPlane) heldChanged(project, env string) { cp.emit(EventProject, project, env, "") }

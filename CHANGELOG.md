@@ -39,6 +39,14 @@ workflow fails for a tag without one.
   at once, each service only once. Turn it off per environment in the project's
   settings to deploy as you save, as before. `slip` and the API still deploy at
   once; `slip changes` shows, deploys or discards what waits.
+- **Copy changes between environments.** See what staging has that production
+  does not, pick what to take along, and review it there before it deploys. New
+  services come too. Values of secrets are never copied: you are asked for the
+  ones that are missing. Under the environment's name in a project, and as
+  `slip changes compare` and `slip changes copy`.
+- Fixed: a copy of an environment, or a preview, kept addresses like
+  `db.shop.internal` in its variables, and so reached the services of the
+  environment it was copied from.
 - **Duplicate** a service: a new one with the same settings, variables and
   secrets, but none of the data. `slip duplicate web web2` does the same.
 - The first app you deploy from git sets up a server to build it. Before, the

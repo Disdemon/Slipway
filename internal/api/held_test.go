@@ -34,6 +34,16 @@ func (f *fakeControlPlane) SetReviewChanges(_ context.Context, project, env stri
 	return nil
 }
 
+func (f *fakeControlPlane) CompareEnvironments(_ context.Context, project, from, to string) (state.Comparison, error) {
+	f.serviceChanges = append(f.serviceChanges, fmt.Sprintf("compare %s %s %s", project, from, to))
+	return state.Comparison{}, nil
+}
+
+func (f *fakeControlPlane) CopyChanges(ctx context.Context, project, to string, req state.CopyRequest) (controlplane.ChangesCopied, error) {
+	f.serviceChanges = append(f.serviceChanges, fmt.Sprintf("copy %s %s %+v %t", project, to, req, state.Holding(ctx, true)))
+	return controlplane.ChangesCopied{}, nil
+}
+
 func TestHeldChanges(t *testing.T) {
 	const base = "/api/v1/projects/shop"
 	f := &fakeControlPlane{}
@@ -49,6 +59,10 @@ func TestHeldChanges(t *testing.T) {
 		{http.MethodPost, base + "/changes/deploy", `{"revision":"old"}`, http.StatusConflict},
 		{http.MethodPost, base + "/changes/discard", `{"service":"web","change":"variable:A"}`, http.StatusOK},
 		{http.MethodPost, base + "/changes/discard", `{"change":"variable:A"}`, http.StatusBadRequest},
+		{http.MethodGet, base + "/changes/compare?environment=qa&from=staging", "", http.StatusOK},
+		{http.MethodGet, base + "/changes/compare?environment=qa", "", http.StatusBadRequest},
+		{http.MethodPost, base + "/changes/copy?environment=qa&review=auto", `{"from":"staging","new":["web"]}`, http.StatusOK},
+		{http.MethodPost, base + "/changes/copy", `{"new":["web"]}`, http.StatusBadRequest},
 		{http.MethodPatch, base + "/environments/qa", `{"review_changes":false}`, http.StatusNoContent},
 		{http.MethodPatch, base + "/environments/qa", `{}`, http.StatusBadRequest},
 	} {
@@ -58,7 +72,8 @@ func TestHeldChanges(t *testing.T) {
 	}
 	want := []string{
 		"image shop//web a:1", "image shop//web a:2 held", "held shop/qa true", "deploy shop/ r1 hi", "deploy shop/ old ",
-		"discard shop/ {Service:web Shared:false Change:variable:A}", "review shop/qa false",
+		"discard shop/ {Service:web Shared:false Change:variable:A}",
+		"compare shop staging qa", "copy shop qa {From:staging Revision: Changes:[] New:[web] Secrets:[]} true", "review shop/qa false",
 	}
 	if !slices.Equal(f.serviceChanges, want) {
 		t.Errorf("got %q", f.serviceChanges)

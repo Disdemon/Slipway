@@ -95,6 +95,7 @@ var timelineActions = map[string]string{
 	"shared.set":             "Shared variables changed",
 	"environment.update":     "Environment settings changed",
 	"changes.deploy":         "Changes deployed together",
+	"changes.copy":           "Changes copied from another environment",
 	"stack.apply":            "Compose stack %s applied",
 	"stack.delete":           "Compose stack %s removed",
 	"template.deploy":        "Template deployed",
@@ -461,7 +462,7 @@ func (s *PostgresStore) timelineAudit(ctx context.Context, f TimelineFilter) ([]
 	}
 	q.add("action = ANY(?)", actions)
 	// A change held for review has not happened yet.
-	q.where = append(q.where, "status BETWEEN 200 AND 299", "NOT (action = 'shared.set' AND coalesce(details::jsonb->>'held', '') = 'true')")
+	q.where = append(q.where, "status BETWEEN 200 AND 299", "NOT (action IN ('shared.set', 'changes.copy') AND coalesce(details::jsonb->>'held', '') = 'true')")
 	sql := q.sql(`SELECT at, project, environment, target, action, actor_kind, actor, token, address, details FROM audit_log`, "at", f)
 	rows, err := s.pool.Query(ctx, sql, q.args...)
 	if err != nil {

@@ -97,6 +97,60 @@ func (s *server) discardChanges(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, v)
 }
 
+// compareEnvironments says what the environment named from has that this one
+// does not: see docs/adr/0066-copying-changes.md.
+func (s *server) compareEnvironments(w http.ResponseWriter, r *http.Request) {
+	from := r.URL.Query().Get("from")
+	if from == "" {
+		writeError(w, http.StatusBadRequest, "say which environment to compare with, as from")
+		return
+	}
+	v, err := s.cp.CompareEnvironments(r.Context(), r.PathValue("project"), from, environment(r))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, v)
+}
+
+func (s *server) copyChanges(w http.ResponseWriter, r *http.Request) {
+	var req state.CopyRequest
+	if !decodeStrict(w, r, &req, 1<<20) {
+		return
+	}
+	if req.From == "" {
+		writeError(w, http.StatusBadRequest, "say which environment to copy from")
+		return
+	}
+	v, err := s.cp.CopyChanges(r.Context(), r.PathValue("project"), environment(r), req)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	// Names only: a secret's value is in the request.
+	names := []string{}
+	add := func(service string, shared bool, what string) {
+		if shared {
+			service = state.SharedName
+		}
+		names = append(names, service+" "+what)
+	}
+	for _, c := range req.Changes {
+		add(c.Service, c.Shared, c.Change)
+	}
+	for _, c := range req.Secrets {
+		add(c.Service, c.Shared, "variable:"+c.Name)
+	}
+	note := auditNoteFrom(r.Context())
+	note.set("from", req.From)
+	note.set("changes", names)
+	note.set("new", req.New)
+	if v.Waiting {
+		note.set("held", true)
+	}
+	writeJSON(w, http.StatusOK, v)
+}
+
 // EnvironmentRequest is the body of PATCH .../environments/{environment}.
 type EnvironmentRequest struct {
 	ReviewChanges *bool `json:"review_changes"`

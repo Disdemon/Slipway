@@ -192,6 +192,8 @@ type ControlPlane interface {
 	HeldChanges(ctx context.Context, project, env string, check bool) (state.HeldChanges, error)
 	DeployHeld(ctx context.Context, project, env, revision, message string) (state.HeldChanges, error)
 	DiscardHeld(ctx context.Context, project, env string, d state.Discard) (state.HeldChanges, error)
+	CompareEnvironments(ctx context.Context, project, from, to string) (state.Comparison, error)
+	CopyChanges(ctx context.Context, project, to string, req state.CopyRequest) (controlplane.ChangesCopied, error)
 	SetReviewChanges(ctx context.Context, project, env string, on bool) error
 	Subscribe() *controlplane.Subscription
 	SetPreviewSettings(ctx context.Context, project string, settings state.PreviewSettings) (state.Project, error)
@@ -348,6 +350,8 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("GET /api/v1/projects/{project}/changes", deploy(s.heldChanges))
 	mux.HandleFunc("POST /api/v1/projects/{project}/changes/deploy", deploy(s.deployChanges))
 	mux.HandleFunc("POST /api/v1/projects/{project}/changes/discard", deploy(s.discardChanges))
+	mux.HandleFunc("GET /api/v1/projects/{project}/changes/compare", deploy(s.compareEnvironments))
+	mux.HandleFunc("POST /api/v1/projects/{project}/changes/copy", deploy(holdable(s.copyChanges)))
 	mux.HandleFunc("GET /api/v1/projects/{project}/shared", view(s.getShared))
 	mux.HandleFunc("PUT /api/v1/projects/{project}/shared", deploy(holdable(s.setShared)))
 	mux.HandleFunc("GET /api/v1/projects/{project}/stacks", view(s.listStacks))

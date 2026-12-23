@@ -186,6 +186,11 @@ func TestAIPlans(t *testing.T) {
 	defer stop()
 	go finishDeploys(fctx, cp, "shop", "staging", state.DeploySucceeded)
 	go finishDeploys(fctx, cp, "shop", "", state.DeploySucceeded)
+	// Undo goes back to this one, which works only once it has succeeded.
+	waitFor(t, func() bool {
+		web, err := cp.store.GetService(ctx, "shop", "staging", "web")
+		return err == nil && web.Deploy.Status == state.DeploySucceeded
+	})
 
 	// Staging: the plan runs on its own, and its deploys are checked.
 	before, _ := cp.store.GetService(ctx, "shop", "staging", "web")

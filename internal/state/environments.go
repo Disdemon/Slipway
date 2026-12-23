@@ -193,41 +193,14 @@ func (s *PostgresStore) CreateEnvironment(ctx context.Context, project, name, fr
 		// Literal names of the source's services, such as shop-db in a
 		// DATABASE_URL, move to the copy's, as in previews: a copy never
 		// talks to the source's services by accident.
-		names := map[string]string{}
-		for _, b := range base {
-			names[b.WorkloadName()] = environmentPrefix(project, name) + "-" + b.Name
-		}
+		names := namesIn(base, project, name)
 		sharedNote, err := s.copyShared(ctx, tx, source.id, envID, names, nil)
 		if err != nil {
 			return err
 		}
-		var items []copyItem
-		uploads := map[string]string{}
-		var unbuilt []string
-		for _, b := range base {
-			spec := copySpec(b.Spec)
-			for k, v := range spec.Env {
-				spec.Env[k] = rewriteNames(v, names)
-			}
-			settings := serviceSettings{database: b.Database.Copied(), buildVars: maps.Clone(b.BuildVars)}
-			build, upload, none, err := copySource(ctx, tx, b)
-			if err != nil {
-				return err
-			}
-			if none {
-				unbuilt = append(unbuilt, fmt.Sprintf("%s was not built: run slip up to build it with this environment's values", b.Name))
-			}
-			if upload != "" {
-				uploads[b.Name] = upload
-			}
-			if b.Git != nil {
-				g := *b.Git
-				settings.git = &g
-			}
-			if build {
-				spec.Image = ""
-			}
-			items = append(items, copyItem{from: b, spec: spec, settings: settings, build: build})
+		items, uploads, unbuilt, err := copyItems(ctx, tx, base, names)
+		if err != nil {
+			return err
 		}
 		res, err := s.copyServices(ctx, tx, project, name, items, now, "", fmt.Sprintf("copied from %s", from))
 		if err != nil {
@@ -243,16 +216,46 @@ func (s *PostgresStore) CreateEnvironment(ctx context.Context, project, name, fr
 				out.Notes = append(out.Notes, fmt.Sprintf("%s's secrets (%s) are not copied; set them with slip env set --secret",
 					b.Name, joinKeys(own)))
 			}
-			if b.Database != nil {
-				out.Notes = append(out.Notes, fmt.Sprintf("%s is a new, empty %s database with its own passwords", b.Name, b.Database.Engine))
-			}
-			if len(b.Domains) > 0 {
-				out.Notes = append(out.Notes, fmt.Sprintf("%s's domains are not copied; a domain belongs to one service", b.Name))
-			}
+			out.Notes = append(out.Notes, leftBehind(b)...)
 		}
 		return nil
 	})
 	return out, err
+}
+
+// copyItems prepares services to be copied to an environment where the names
+// given are others: what to write, the uploaded source each is to be built
+// from by service name, and which cannot be built.
+func copyItems(ctx context.Context, tx pgx.Tx, services []Service, names map[string]string) (_ []copyItem, _ map[string]string, _ []string, err error) {
+	var items []copyItem
+	uploads := map[string]string{}
+	var unbuilt []string
+	for _, b := range services {
+		spec := copySpec(b.Spec)
+		for k, v := range spec.Env {
+			spec.Env[k] = rewriteNames(v, names)
+		}
+		settings := serviceSettings{database: b.Database.Copied(), buildVars: maps.Clone(b.BuildVars)}
+		build, upload, none, err := copySource(ctx, tx, b)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		if none {
+			unbuilt = append(unbuilt, fmt.Sprintf("%s was not built: run slip up to build it with this environment's values", b.Name))
+		}
+		if upload != "" {
+			uploads[b.Name] = upload
+		}
+		if b.Git != nil {
+			g := *b.Git
+			settings.git = &g
+		}
+		if build {
+			spec.Image = ""
+		}
+		items = append(items, copyItem{from: b, spec: spec, settings: settings, build: build})
+	}
+	return items, uploads, unbuilt, nil
 }
 
 // ownSecrets are a service's secrets other than a database's passwords,
@@ -357,8 +360,9 @@ type copyResult struct {
 // copyServices writes services into an environment, resolving their
 // variables together, leniently: a reference that cannot resolve becomes
 // empty and a note says so. Services that build from git keep the source's
-// token, and are to be built unless their last build is of commit.
-func (s *PostgresStore) copyServices(ctx context.Context, tx pgx.Tx, project, env string, items []copyItem, now time.Time, commit, message string) (copyResult, error) {
+// token, and are to be built unless their last build is of commit. The
+// variables may refer to the services in with too.
+func (s *PostgresStore) copyServices(ctx context.Context, tx pgx.Tx, project, env string, items []copyItem, now time.Time, commit, message string, with ...Service) (copyResult, error) {
 	var out copyResult
 	planned := make([]Service, len(items))
 	for i, it := range items {
@@ -375,6 +379,7 @@ func (s *PostgresStore) copyServices(ctx context.Context, tx pgx.Tx, project, en
 			}
 			secrets = keepDatabaseSecrets(*d, have.Secrets)
 		}
+		maps.Copy(secrets, it.settings.initialSecrets)
 		items[i].settings.secrets = secrets
 		planned[i] = Service{Project: project, Environment: env, Name: it.spec.Name, Spec: it.spec,
 			Domains: it.settings.domains, Git: it.settings.git, Secrets: secrets, BuildVars: it.settings.buildVars}
@@ -383,7 +388,7 @@ func (s *PostgresStore) copyServices(ctx context.Context, tx pgx.Tx, project, en
 	if err != nil {
 		return out, err
 	}
-	all, err := s.withShared(ctx, tx, e.id, planned)
+	all, err := s.withShared(ctx, tx, e.id, append(slices.Clone(planned), with...))
 	if err != nil {
 		return out, err
 	}

@@ -8,15 +8,35 @@ import { Button, Card, Confirm, ErrorNote, Field, Icon, Input, Loading, Modal, T
 // Changes that wait: the bar that says so, and the review that deploys them
 // together. See docs/adr/0065-reviewing-changes.md.
 
-const listed = (names: string[], most = 3) => {
+export const listed = (names: string[], most = 3) => {
   if (names.length > most) return `${names.slice(0, most - 1).join(', ')} and ${names.length - most + 1} more`
   return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
 }
 const nameOf = (s: HeldService) => (s.shared ? 'the shared variables' : s.name)
 
+// openReview opens the review of an environment, once its page is there.
+let wanted = { at: '', message: '' }
+export function openReview(project: string, env: string, message = '') {
+  wanted = { at: `${project}/${env}`, message }
+  window.dispatchEvent(new Event('slipway:review'))
+}
+
 export function ChangesBar({ project, env, services, onChanged }: { project: string; env: string; services: Service[]; onChanged: () => void }) {
   const res = useResource(() => api.changes(project, env), [project, env])
   const [open, setOpen] = useState(false)
+  // message is what the review starts with as what it is for.
+  const [message, setMessage] = useState('')
+  useEffect(() => {
+    const on = () => {
+      if (wanted.at !== `${project}/${env}`) return
+      setMessage(wanted.message)
+      wanted = { at: '', message: '' }
+      setOpen(true)
+    }
+    on()
+    window.addEventListener('slipway:review', on)
+    return () => window.removeEventListener('slipway:review', on)
+  }, [project, env])
   const held = res.data
   if (!open && !held?.count) return null
   return (
@@ -31,14 +51,14 @@ export function ChangesBar({ project, env, services, onChanged }: { project: str
           <Button size="sm" variant="accent" onClick={() => setOpen(true)}>Review and deploy</Button>
         </div>
       )}
-      {open && <Review project={project} env={env} services={services} onClose={() => setOpen(false)} onChanged={() => { res.reload(); onChanged() }} />}
+      {open && <Review project={project} env={env} services={services} message={message} onClose={() => { setOpen(false); setMessage('') }} onChanged={() => { res.reload(); onChanged() }} />}
     </>
   )
 }
 
-function Review({ project, env, services, onClose, onChanged }: { project: string; env: string; services: Service[]; onClose: () => void; onChanged: () => void }) {
+function Review({ project, env, services, message: initial, onClose, onChanged }: { project: string; env: string; services: Service[]; message: string; onClose: () => void; onChanged: () => void }) {
   const res = useResource(() => api.changes(project, env, true), [project, env])
-  const [message, setMessage] = useState('')
+  const [message, setMessage] = useState(initial)
   const [busy, setBusy] = useState(false)
   // dropping is the change being discarded, by service and ID.
   const [dropping, setDropping] = useState('')
@@ -129,7 +149,7 @@ function Review({ project, env, services, onClose, onChanged }: { project: strin
 }
 
 // Scroll fades out at the bottom while there is more below.
-function Scroll({ children }: { children: ReactNode }) {
+export function Scroll({ children, tall }: { children: ReactNode; tall?: boolean }) {
   const box = useRef<HTMLDivElement>(null)
   const [more, setMore] = useState(false)
   const measure = () => {
@@ -139,13 +159,13 @@ function Scroll({ children }: { children: ReactNode }) {
   useEffect(measure)
   return (
     <div className="relative -mx-6">
-      <div ref={box} onScroll={measure} tabIndex={0} aria-label="Changes" className="max-h-[52vh] space-y-3 overflow-y-auto px-6 focus:outline-none">{children}</div>
+      <div ref={box} onScroll={measure} tabIndex={0} aria-label="Changes" className={`${tall ? 'max-h-[max(40vh,calc(100dvh-25rem))]' : 'max-h-[52vh]'} space-y-3 overflow-y-auto px-6 focus:outline-none`}>{children}</div>
       {more && <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-linear-to-t from-panel to-transparent" />}
     </div>
   )
 }
 
-function Tile({ service }: { service?: Service }) {
+export function Tile({ service }: { service?: Service }) {
   if (service) return <ServiceTile service={service} size="sm" />
   return <span className="grid size-7 shrink-0 place-items-center rounded-md bg-raised text-zinc-400 ring-1 ring-line"><Icon name="key" className="size-3.5" /></span>
 }
@@ -175,12 +195,14 @@ function Others({ held }: { held: HeldChanges }) {
 
 const signs = { add: ['+', 'text-emerald-300', 'Added'], remove: ['−', 'text-rose-300', 'Removed'], change: ['~', 'text-amber-300', 'Changed'] } as const
 
-function ChangeRow({ c, busy, disabled, onDrop }: { c: HeldChange; busy: boolean; disabled: boolean; onDrop: () => void }) {
+// ChangeText says what one change does: its sign, name, and old and new
+// value. With offered, it is not made yet, and may never be.
+export function ChangeText({ c, offered, warning }: { c: HeldChange; offered?: boolean; warning?: string }) {
   const [sign, tone, label] = signs[c.action]
   const value = (text: string | undefined, className: string) => <span className={`break-all ${className}`}>{(text ?? '').length > 160 ? `${text!.slice(0, 160)}…` : text || 'empty'}</span>
   const same = c.from === c.to
   return (
-    <li className="group flex items-start gap-2.5 px-3.5 py-2 text-xs">
+    <>
       <span title={label} className={`w-3 shrink-0 text-center font-mono text-sm leading-4 ${tone}`}><span aria-hidden>{sign}</span><span className="sr-only">{label}</span></span>
       <div className="min-w-0 flex-1 space-y-0.5">
         <div className="flex items-center gap-1.5 text-zinc-100">
@@ -189,12 +211,21 @@ function ChangeRow({ c, busy, disabled, onDrop }: { c: HeldChange; busy: boolean
         </div>
         <div className="font-mono text-zinc-400">
           {c.secret ? <span className="font-sans text-zinc-500">{c.action === 'remove' ? 'secret, removed' : c.action === 'add' ? 'new secret' : c.note ? '' : 'new secret value'}</span>
-            : c.kind === 'file' ? <span className="font-sans text-zinc-500">{c.action === 'add' ? 'new config file' : c.action === 'remove' ? 'config file, removed' : 'new content'}</span>
+            : c.kind === 'file' ? <span className="font-sans text-zinc-500">{c.action === 'add' ? 'new config file' : c.action === 'remove' ? (offered ? 'config file, would be removed' : 'config file, removed') : 'new content'}</span>
             : c.action === 'change' ? !same && <>{value(c.from, 'text-zinc-500')} <span className="text-zinc-500">→</span> {value(c.to, 'text-zinc-200')}</>
-            : c.action === 'add' ? value(c.to, 'text-zinc-200') : <><span className="font-sans text-zinc-500">removed, was </span>{value(c.from, 'text-zinc-500')}</>}
+            : c.action === 'add' ? value(c.to, 'text-zinc-200') : <><span className="font-sans text-zinc-500">{offered ? 'would be removed, is ' : 'removed, was '}</span>{value(c.from, 'text-zinc-500')}</>}
         </div>
         {c.note && <div className="text-zinc-500">{c.note}</div>}
+        {warning && <div className="text-amber-300">{warning}</div>}
       </div>
+    </>
+  )
+}
+
+function ChangeRow({ c, busy, disabled, onDrop }: { c: HeldChange; busy: boolean; disabled: boolean; onDrop: () => void }) {
+  return (
+    <li className="group flex items-start gap-2.5 px-3.5 py-2 text-xs">
+      <ChangeText c={c} />
       <span className="shrink-0 text-zinc-500 max-sm:hidden" title={c.by}>{c.by ? `${c.by.split('@')[0]}, ` : ''}<Time iso={c.at} /></span>
       <button type="button" aria-label={`Discard the change to ${c.name}`} title="Discard this change" disabled={disabled} onClick={onDrop}
         className="-my-0.5 -mr-1.5 grid size-6 shrink-0 place-items-center rounded-md text-zinc-500 hover:bg-hover hover:text-zinc-100 disabled:opacity-50">
