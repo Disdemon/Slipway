@@ -5,5 +5,7 @@
     image = "ghcr.io/motioneye-project/motioneye:0.44.0"
     domains = ["{{domain}}:8765"]
     volumes = ["motioneye-config:/etc/motioneye", "motioneye-media:/var/lib/motioneye"]
+    [services.motioneye.health]
+      timeout = "5m"
     [services.motioneye.env]
       TZ = "Etc/UTC"

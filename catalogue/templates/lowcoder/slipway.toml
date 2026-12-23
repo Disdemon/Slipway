@@ -6,5 +6,7 @@
     domains = ["{{domain}}:3000"]
     volumes = ["lowcoder-data:/lowcoder-stacks"]
     secrets = ["LOWCODER_DB_ENCRYPTION_PASSWORD", "LOWCODER_DB_ENCRYPTION_SALT"]
+    [services.lowcoder.health]
+      timeout = "5m"
     [services.lowcoder.env]
       LOWCODER_EMAIL_SIGNUP_ENABLED = "true"

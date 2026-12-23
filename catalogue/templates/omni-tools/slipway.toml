@@ -4,3 +4,5 @@
   [services.omni-tools]
     image = "iib0011/omni-tools:latest@sha256:1163e7de66830e3de6a1ec6ae89b7eba1d5a4e1bcbaf36d44752086b8aa930b1"
     domains = ["{{domain}}"]
+    [services.omni-tools.health]
+      timeout = "5m"

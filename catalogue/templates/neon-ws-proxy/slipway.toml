@@ -4,6 +4,9 @@
   [services.neon-ws-proxy]
     image = "ghcr.io/neondatabase/wsproxy:latest@sha256:7f2e2149aa6a57ba382a140102fba44f5053f3e44389ccc18adcecf896054efb"
     domains = ["{{domain}}", "{{neon_ws_proxy_domain}}:2112"]
+    wait_for = ["neon-ws-proxy-postgres"]
+    [services.neon-ws-proxy.health]
+      timeout = "5m"
     [services.neon-ws-proxy.env]
       ALLOW_ADDR_REGEX = ".*"
       APPEND_PORT = "${{neon-ws-proxy-postgres.SLIPWAY_PRIVATE_HOST}}:5432"

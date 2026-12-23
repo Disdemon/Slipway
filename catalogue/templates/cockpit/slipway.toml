@@ -5,3 +5,5 @@
     image = "cockpithq/cockpit:core-2.14.1"
     domains = ["{{domain}}"]
     volumes = ["cockpit-config:/var/www/html/config", "cockpit-spaces:/var/www/html/.spaces", "cockpit-storage:/var/www/html/storage"]
+    [services.cockpit.health]
+      timeout = "5m"

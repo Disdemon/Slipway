@@ -5,5 +5,7 @@
     image = "b4bz/homer:v26.12.1"
     domains = ["{{domain}}:8080"]
     volumes = ["homer-assets:/www/assets"]
+    [services.homer.health]
+      timeout = "5m"
     [services.homer.env]
       INIT_ASSETS = "1"

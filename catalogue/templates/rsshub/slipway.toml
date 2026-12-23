@@ -4,6 +4,9 @@
   [services.rsshub]
     image = "diygod/rsshub@sha256:43d8f29639bbce1788ac6a5a375cce87a076a4b6381f543747cf27d24daa9e35"
     domains = ["{{domain}}:1200"]
+    wait_for = ["rsshub-browserless", "rsshub-redis"]
+    [services.rsshub.health]
+      timeout = "5m"
     [services.rsshub.env]
       CACHE_TYPE = "redis"
       NODE_ENV = "production"

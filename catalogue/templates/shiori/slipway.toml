@@ -5,5 +5,7 @@
     image = "ghcr.io/go-shiori/shiori:v1.8.0-2-g585ea34"
     domains = ["{{domain}}:8080"]
     volumes = ["shiori-data:/srv/shiori"]
+    [services.shiori.health]
+      timeout = "5m"
     [services.shiori.env]
       SHIORI_DIR = "/srv/shiori"

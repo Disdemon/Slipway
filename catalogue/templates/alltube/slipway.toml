@@ -4,6 +4,8 @@
   [services.alltube]
     image = "dnomd343/alltube:latest@sha256:cdff2a41ab79c51e303fc65381a8a542ed7116bc32719af986e25d7bf45e074a"
     domains = ["{{domain}}"]
+    [services.alltube.health]
+      timeout = "5m"
     [services.alltube.env]
       CONVERT = "true"
       REMUX = "true"

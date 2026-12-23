@@ -7,6 +7,8 @@
     volumes = ["codimd-uploads-data:/home/hackmd/app/public/uploads"]
     secrets = ["CMD_SESSION_SECRET"]
     wait_for = ["codimd-postgres"]
+    [services.codimd.health]
+      timeout = "5m"
     [services.codimd.env]
       CMD_ALLOW_EMAIL_REGISTER = "true"
       CMD_DB_URL = "postgres://postgres:${{codimd-postgres.POSTGRES_PASSWORD}}@${{codimd-postgres.SLIPWAY_PRIVATE_HOST}}:5432/codimd-db"

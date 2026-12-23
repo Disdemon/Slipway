@@ -6,5 +6,7 @@
     domains = ["{{domain}}:3000"]
     volumes = ["dbgate-data:/root/.dbgate"]
     secrets = ["PASSWORD"]
+    [services.dbgate.health]
+      timeout = "5m"
     [services.dbgate.env]
       LOGIN = "admin"

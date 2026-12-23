@@ -5,6 +5,8 @@
     image = "lscr.io/linuxserver/babybuddy:2.11.0"
     domains = ["{{domain}}:8000"]
     volumes = ["babybuddy-config:/config"]
+    [services.babybuddy.health]
+      timeout = "5m"
     [services.babybuddy.env]
       CSRF_TRUSTED_ORIGINS = "https://{{domain}}"
       PGID = "1000"

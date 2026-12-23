@@ -4,3 +4,5 @@
   [services.languagetool]
     image = "collabora/languagetool:6.6"
     domains = ["{{domain}}:8010"]
+    [services.languagetool.health]
+      timeout = "5m"

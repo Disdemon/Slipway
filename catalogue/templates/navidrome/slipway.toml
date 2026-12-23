@@ -5,6 +5,8 @@
     image = "deluan/navidrome:latest@sha256:3df0fca81d2b81d3ccff31ab654dff091f87925aaf88ff1724fc4a6baed2e04f"
     domains = ["{{domain}}:4533"]
     volumes = ["navidrome-data:/data", "navidrome-music:/music:ro"]
+    [services.navidrome.health]
+      timeout = "5m"
     [services.navidrome.env]
       ND_LOGLEVEL = "info"
       ND_SCANSCHEDULE = "1h"

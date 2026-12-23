@@ -6,6 +6,8 @@
     domains = ["{{domain}}:8080"]
     volumes = ["openhabittracker-data:/app/.OpenHabitTracker"]
     secrets = ["AppSettings__JwtSecret", "AppSettings__Password"]
+    [services.openhabittracker.health]
+      timeout = "5m"
     [services.openhabittracker.env]
       AppSettings__Email = "admin@example.com"
       AppSettings__UserName = "admin"

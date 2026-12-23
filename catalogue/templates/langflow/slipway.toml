@@ -7,6 +7,8 @@
     volumes = ["langflow-data:/app/langflow"]
     secrets = ["LANGFLOW_SUPERUSER_PASSWORD"]
     wait_for = ["langflow-postgres"]
+    [services.langflow.health]
+      timeout = "5m"
     [services.langflow.env]
       LANGFLOW_AUTO_LOGIN = "false"
       LANGFLOW_CONFIG_DIR = "app/langflow"

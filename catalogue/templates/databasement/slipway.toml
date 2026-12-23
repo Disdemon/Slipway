@@ -6,6 +6,8 @@
     domains = ["{{domain}}:2226"]
     volumes = ["databasement-data:/data"]
     secrets = ["GEN_APP_KEY"]
+    [services.databasement.health]
+      timeout = "5m"
     [services.databasement.env]
       APP_DISPLAY_TIMEZONE = "UTC"
       APP_KEY = "base64:${{databasement.GEN_APP_KEY}}"

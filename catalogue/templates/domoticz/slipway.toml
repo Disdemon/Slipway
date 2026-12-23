@@ -5,5 +5,7 @@
     image = "domoticz/domoticz:2025.2"
     domains = ["{{domain}}:8080"]
     volumes = ["domoticz-userdata:/opt/domoticz/userdata"]
+    [services.domoticz.health]
+      timeout = "5m"
     [services.domoticz.env]
       TZ = "Etc/UTC"

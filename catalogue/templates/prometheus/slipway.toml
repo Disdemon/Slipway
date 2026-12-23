@@ -8,5 +8,7 @@
     volumes = ["prometheus-data:/prometheus"]
     [services.prometheus.files]
       "/etc/prometheus/prometheus.yml" = "FILE_ETC_PROMETHEUS_PROMETHEUS_YML"
+    [services.prometheus.health]
+      timeout = "5m"
     [services.prometheus.env]
       FILE_ETC_PROMETHEUS_PROMETHEUS_YML = "# Prometheus Configuration\n# https://prometheus.io/docs/prometheus/latest/configuration/configuration/\n\nglobal:\n  scrape_interval: 15s\n  evaluation_interval: 15s\n  external_labels:\n    monitor: 'dokploy-prometheus'\n\n# Alertmanager configuration (optional)\n# alerting:\n#   alertmanagers:\n#     - static_configs:\n#         - targets:\n#           - 'alertmanager:9093'\n\n# Load rules once and periodically evaluate them\n# rule_files:\n#   - \"alerts.yml\"\n\n# Scrape configurations\nscrape_configs:\n  # Prometheus self-monitoring\n  - job_name: 'prometheus'\n    static_configs:\n      - targets: ['localhost:9090']\n\n  # Example: Add your own targets here\n  # - job_name: 'node_exporter'\n  #   static_configs:\n  #     - targets: ['node-exporter:9100']\n  \n  # - job_name: 'docker'\n  #   static_configs:\n  #     - targets: ['docker-host:9323']\n"

@@ -6,5 +6,7 @@
     domains = ["{{domain}}:8080"]
     volumes = ["uptimy-agent-data:/data"]
     secrets = ["ADMIN_PASSWORD"]
+    [services.uptimy-agent.health]
+      timeout = "5m"
     [services.uptimy-agent.env]
       ADMIN_USERNAME = "admin"

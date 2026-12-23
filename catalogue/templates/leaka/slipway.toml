@@ -7,6 +7,8 @@
     domains = ["{{domain}}"]
     secrets = ["LEAKA_PASSWORD"]
     wait_for = ["leaka-frontend"]
+    [services.leaka.health]
+      timeout = "5m"
   [services.leaka-backend]
     image = "ghcr.io/ary0520/leaka-backend:0.1.1"
     volumes = ["leaka-screenshots:/data/screenshots"]

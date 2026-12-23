@@ -7,6 +7,8 @@
     domains = ["{{domain}}:5173"]
     [services.bolt-diy.hosts]
       "host.docker.internal" = "host-gateway"
+    [services.bolt-diy.health]
+      timeout = "5m"
     [services.bolt-diy.env]
       ANTHROPIC_API_KEY = ""
       AWS_BEDROCK_CONFIG = ""

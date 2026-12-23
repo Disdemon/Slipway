@@ -7,6 +7,8 @@
     volumes = ["twenty-local-storage:/app/packages/twenty-server/.local-storage"]
     secrets = ["APP_SECRET", "ENCRYPTION_KEY"]
     wait_for = ["twenty-postgres", "twenty-redis"]
+    [services.twenty.health]
+      timeout = "5m"
     [services.twenty.env]
       API_RATE_LIMITING_LIMIT = "100"
       API_RATE_LIMITING_TTL = "100"

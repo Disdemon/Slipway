@@ -6,6 +6,8 @@
     domains = ["{{domain}}:8080"]
     secrets = ["APP_SECRET", "GEN_SUPER_USER_PASSWORD"]
     wait_for = ["montara-mail-postgres"]
+    [services.montara-mail.health]
+      timeout = "5m"
     [services.montara-mail.env]
       ACTIVITY_LOG_RETENTION = "8760h"
       AGENT_AUTO_DRAFT_DAILY_CAP = "10"

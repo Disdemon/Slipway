@@ -5,6 +5,8 @@
     image = "ghcr.io/seerr-team/seerr:v3.5.2"
     domains = ["{{domain}}:5055"]
     volumes = ["overseerr-config:/app/config"]
+    [services.overseerr.health]
+      timeout = "5m"
     [services.overseerr.env]
       LOG_LEVEL = "info"
       PORT = "5055"

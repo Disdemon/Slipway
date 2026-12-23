@@ -5,3 +5,5 @@
     image = "ghcr.io/fclairamb/solidping:0.41.0"
     domains = ["{{domain}}:4000"]
     volumes = ["solidping-data:/data"]
+    [services.solidping.health]
+      timeout = "5m"

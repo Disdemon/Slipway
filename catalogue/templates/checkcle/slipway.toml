@@ -5,3 +5,5 @@
     image = "operacle/checkcle:latest@sha256:793c8b267d7c053502914a750c3f7381aec5dfdfe7ff67589a706d5843d10f38"
     domains = ["{{domain}}:8090"]
     volumes = ["checkcle-data:/mnt/pb_data"]
+    [services.checkcle.health]
+      timeout = "5m"

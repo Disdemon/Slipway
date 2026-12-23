@@ -6,6 +6,8 @@
     domains = ["{{domain}}:3000"]
     secrets = ["MARKETING_DASHBOARD_ADMIN_PASSWORD"]
     wait_for = ["marketing-dashboard-postgres"]
+    [services.marketing-dashboard.health]
+      timeout = "5m"
     [services.marketing-dashboard.env]
       DATABASE_URL = "postgresql://marketing_dashboard:${{marketing-dashboard-postgres.POSTGRES_PASSWORD}}@${{marketing-dashboard-postgres.SLIPWAY_PRIVATE_HOST}}:5432/marketing_dashboard?schema=public"
       DIRECT_URL = "postgresql://marketing_dashboard:${{marketing-dashboard-postgres.POSTGRES_PASSWORD}}@${{marketing-dashboard-postgres.SLIPWAY_PRIVATE_HOST}}:5432/marketing_dashboard?schema=public"

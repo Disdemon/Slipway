@@ -6,6 +6,9 @@
     domains = ["{{domain}}:3000"]
     volumes = ["grafana-with-postgresql-data:/var/lib/grafana"]
     secrets = ["GF_SECURITY_ADMIN_PASSWORD"]
+    wait_for = ["grafana-with-postgresql-db"]
+    [services.grafana-with-postgresql.health]
+      timeout = "5m"
     [services.grafana-with-postgresql.env]
       GF_DATABASE_HOST = "${{grafana-with-postgresql-db.SLIPWAY_PRIVATE_HOST}}"
       GF_DATABASE_NAME = "grafana"

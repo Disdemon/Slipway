@@ -6,5 +6,7 @@
     command = ["sh", "-c", "mailcatcher --foreground --smtp-port=1025 --http-port=1080 --ip=0.0.0.0 --messages-limit=$MAIL_LIMIT --persistence --no-quit"]
     domains = ["{{domain}}:1080"]
     volumes = ["mailcatcher-ng-mailcatcher-data:/home/mailcatcher/.mailcatcher"]
+    [services.mailcatcher-ng.health]
+      timeout = "5m"
     [services.mailcatcher-ng.env]
       MAIL_LIMIT = "50"

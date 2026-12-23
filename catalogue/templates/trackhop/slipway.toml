@@ -6,5 +6,7 @@
     domains = ["{{domain}}:8080"]
     volumes = ["trackhop-data:/data"]
     secrets = ["SONGPORT_PASSWORD"]
+    [services.trackhop.health]
+      timeout = "5m"
     [services.trackhop.env]
       SONGPORT_URL = "https://{{domain}}"

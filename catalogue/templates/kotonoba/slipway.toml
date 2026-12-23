@@ -6,6 +6,8 @@
     domains = ["{{domain}}:3000"]
     volumes = ["kotonoba-blog-data:/app/data"]
     secrets = ["JWT_SECRET"]
+    [services.kotonoba.health]
+      timeout = "5m"
     [services.kotonoba.env]
       ADMIN_DOMAIN = "{{domain}}"
       DB_PATH = "/app/data/kotonoba.db"

@@ -6,3 +6,5 @@
     domains = ["{{domain}}:6333"]
     volumes = ["qdrant-storage:/qdrant/storage"]
     secrets = ["QDRANT__SERVICE__API_KEY"]
+    [services.qdrant.health]
+      timeout = "5m"

@@ -9,6 +9,8 @@
     wait_for = ["relaticle-postgres", "relaticle-redis"]
     [services.relaticle.hosts]
       "host.docker.internal" = "host-gateway"
+    [services.relaticle.health]
+      timeout = "5m"
     [services.relaticle.env]
       ANTHROPIC_API_KEY = ""
       APP_DEBUG = "false"

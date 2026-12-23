@@ -5,6 +5,8 @@
     image = "ghcr.io/karakeep-app/karakeep:release"
     domains = ["{{domain}}:3000"]
     volumes = ["karakeep-data:/data"]
+    [services.karakeep.health]
+      timeout = "5m"
     [services.karakeep.env]
       BROWSER_WEB_URL = "http://${{karakeep-chrome.SLIPWAY_PRIVATE_HOST}}:9222"
       DATA_DIR = "/data"

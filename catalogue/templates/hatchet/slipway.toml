@@ -5,6 +5,8 @@
     image = "ghcr.io/hatchet-dev/hatchet/hatchet-lite:v0.120.24"
     domains = ["{{domain}}:8888"]
     wait_for = ["hatchet-postgres"]
+    [services.hatchet.health]
+      timeout = "5m"
     [services.hatchet.env]
       DATABASE_URL = "postgresql://hatchet:${{hatchet-postgres.POSTGRES_PASSWORD}}@${{hatchet-postgres.SLIPWAY_PRIVATE_HOST}}:5432/hatchet"
       SERVER_AUTH_COOKIE_DOMAIN = "{{domain}}"

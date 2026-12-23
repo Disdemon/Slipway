@@ -6,6 +6,8 @@
     domains = ["{{domain}}:6167"]
     volumes = ["tuwunel-data:/var/lib/tuwunel"]
     secrets = ["TUWUNEL_REGISTRATION_TOKEN"]
+    [services.tuwunel.health]
+      timeout = "5m"
     [services.tuwunel.env]
       TUWUNEL_ADDRESS = "0.0.0.0"
       TUWUNEL_ALLOW_REGISTRATION = "false"

@@ -7,6 +7,9 @@
     domains = ["{{domain}}:8000"]
     volumes = ["hivemq-ce-hivemq-data:/opt/hivemq/data", "hivemq-ce-hivemq-log:/opt/hivemq/log", "hivemq-ce-hivemq-extensions:/opt/hivemq/extensions"]
     wait_for = ["hivemq-ce-init"]
+    [services.hivemq-ce.health]
+      port = 8000
+      timeout = "5m"
     [services.hivemq-ce.env]
       HIVEMQ_ALLOW_ALL_CLIENTS = "false"
   [services.hivemq-ce-init]

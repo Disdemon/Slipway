@@ -5,6 +5,8 @@
     image = "lscr.io/linuxserver/lidarr:3.1.0.4875-ls40"
     domains = ["{{domain}}:8686"]
     volumes = ["lidarr-config:/config", "lidarr-music:/music", "lidarr-downloads:/downloads"]
+    [services.lidarr.health]
+      timeout = "5m"
     [services.lidarr.env]
       PGID = "1000"
       PUID = "1000"

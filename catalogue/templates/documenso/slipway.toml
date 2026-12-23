@@ -7,6 +7,8 @@
     domains = ["{{domain}}:3000"]
     secrets = ["NEXTAUTH_SECRET", "NEXT_PRIVATE_ENCRYPTION_KEY", "NEXT_PRIVATE_ENCRYPTION_SECONDARY_KEY", "NEXT_PRIVATE_SIGNING_LOCAL_FILE_PASSPHRASE"]
     wait_for = ["documenso-database"]
+    [services.documenso.health]
+      timeout = "5m"
     [services.documenso.env]
       CERT_INFO_COUNTRY_NAME = "DO"
       CERT_INFO_EMAIL = "example@gmail.com"

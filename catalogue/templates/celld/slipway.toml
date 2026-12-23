@@ -5,6 +5,8 @@
     image = "ghcr.io/denoland/celld:v0.6.3"
     domains = ["{{domain}}:8080"]
     volumes = ["celld-data:/var/lib/celld"]
+    [services.celld.health]
+      timeout = "5m"
     [services.celld.env]
       AWS_ACCESS_KEY_ID = "{{aws_access_key_id}}"
       AWS_REGION = "us-east-1"

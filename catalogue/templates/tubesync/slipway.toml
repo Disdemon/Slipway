@@ -6,6 +6,8 @@
     domains = ["{{domain}}:4848"]
     volumes = ["tubesync-config:/config", "tubesync-downloads:/downloads"]
     secrets = ["DJANGO_SECRET_KEY", "HTTP_PASS"]
+    [services.tubesync.health]
+      timeout = "5m"
     [services.tubesync.env]
       HTTP_USER = "admin"
       PGID = "1000"

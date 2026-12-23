@@ -5,3 +5,5 @@
     image = "difegue/lanraragi:v.0.9.82"
     domains = ["{{domain}}:3000"]
     volumes = ["lanraragi-content:/home/koyomi/lanraragi/content", "lanraragi-thumb:/home/koyomi/lanraragi/thumb", "lanraragi-database:/home/koyomi/lanraragi/database"]
+    [services.lanraragi.health]
+      timeout = "5m"

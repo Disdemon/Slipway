@@ -5,5 +5,7 @@
     image = "quireink/quireink:2.2.1"
     domains = ["{{domain}}:3000"]
     volumes = ["quireink-data:/var/lib/quire/data", "quireink-uploads:/var/lib/quire/uploads"]
+    [services.quireink.health]
+      timeout = "5m"
     [services.quireink.env]
       SITE_URL = "https://{{domain}}"

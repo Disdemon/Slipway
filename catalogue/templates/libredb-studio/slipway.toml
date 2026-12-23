@@ -6,6 +6,8 @@
     domains = ["{{domain}}:3000"]
     volumes = ["libredb-studio-libredb-data:/app/data"]
     secrets = ["ADMIN_PASSWORD", "JWT_SECRET", "USER_PASSWORD"]
+    [services.libredb-studio.health]
+      timeout = "5m"
     [services.libredb-studio.env]
       ADMIN_EMAIL = "admin@libredb.org"
       ADMIN_PASSWORD_RESET = ""

@@ -4,6 +4,9 @@
   [services.drawio]
     image = "jgraph/drawio:24.7.17"
     domains = ["{{domain}}:8080"]
+    wait_for = ["drawio-image-export", "drawio-plantuml-server"]
+    [services.drawio.health]
+      timeout = "5m"
     [services.drawio.env]
       DRAWIO_BASE_URL = "https://{{domain}}"
       DRAWIO_CLOUD_CONVERT_APIKEY = ""

@@ -7,6 +7,8 @@
     domains = ["{{domain}}:3000"]
     volumes = ["jotty-data:/app/data", "jotty-config:/app/config", "jotty-cache:/app/.next/cache"]
     wait_for = ["jotty-init"]
+    [services.jotty.health]
+      timeout = "5m"
     [services.jotty.env]
       NODE_ENV = "production"
   [services.jotty-init]

@@ -6,6 +6,8 @@
     domains = ["{{domain}}:3000"]
     volumes = ["convertx-data:/app/data"]
     secrets = ["JWT_SECRET"]
+    [services.convertx.health]
+      timeout = "5m"
     [services.convertx.env]
       ACCOUNT_REGISTRATION = "false"
       ALLOW_UNAUTHENTICATED = "false"

@@ -5,5 +5,7 @@
     image = "codeberg.org/readeck/readeck:0.23.5"
     domains = ["{{domain}}:8000"]
     volumes = ["readeck-data:/readeck"]
+    [services.readeck.health]
+      timeout = "5m"
     [services.readeck.env]
       READECK_USE_X_FORWARDED = "true"

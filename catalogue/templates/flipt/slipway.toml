@@ -5,3 +5,5 @@
     image = "docker.flipt.io/flipt/flipt:v1.62.0"
     domains = ["{{domain}}:8080"]
     volumes = ["flipt-data:/var/opt/flipt"]
+    [services.flipt.health]
+      timeout = "5m"

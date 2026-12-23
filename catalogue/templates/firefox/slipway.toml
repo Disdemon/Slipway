@@ -5,3 +5,5 @@
     image = "jlesage/firefox:v26.09.1"
     domains = ["{{domain}}:5800"]
     volumes = ["firefox-config:/config"]
+    [services.firefox.health]
+      timeout = "5m"

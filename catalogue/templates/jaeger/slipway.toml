@@ -4,3 +4,5 @@
   [services.jaeger]
     image = "jaegertracing/jaeger:2.23.0"
     domains = ["{{domain}}:16686"]
+    [services.jaeger.health]
+      timeout = "5m"

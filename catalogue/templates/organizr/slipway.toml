@@ -5,5 +5,7 @@
     image = "organizr/organizr:latest@sha256:52183b1eeb25632e68b677adafbcbaa5436d62cbbbe049edd4fcfa527baa0b1d"
     domains = ["{{domain}}"]
     volumes = ["organizr-data:/config"]
+    [services.organizr.health]
+      timeout = "5m"
     [services.organizr.env]
       branch = "v2-master"

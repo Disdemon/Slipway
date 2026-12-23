@@ -6,6 +6,8 @@
     domains = ["{{domain}}:3000", "{{peppermint_domain}}:5003"]
     secrets = ["SECRET"]
     wait_for = ["peppermint-postgres"]
+    [services.peppermint.health]
+      timeout = "5m"
     [services.peppermint.env]
       DB_HOST = "peppermint-postgres"
       DB_PASSWORD = "${{peppermint-postgres.POSTGRES_PASSWORD}}"

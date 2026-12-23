@@ -4,3 +4,5 @@
   [services.srs]
     image = "ossrs/srs:v6.0-r4"
     domains = ["{{domain}}:8080"]
+    [services.srs.health]
+      timeout = "5m"

@@ -7,6 +7,8 @@
     volumes = ["heyform-assets:/app/static/upload"]
     secrets = ["FORM_ENCRYPTION_KEY", "SESSION_KEY"]
     wait_for = ["heyform-keydb", "heyform-mongo"]
+    [services.heyform.health]
+      timeout = "5m"
     [services.heyform.env]
       APP_HOMEPAGE_URL = "https://{{domain}}"
       MONGO_URI = "mongodb://${{heyform-mongo.SLIPWAY_PRIVATE_HOST}}:27017/heyform"
@@ -19,5 +21,5 @@
     volumes = ["heyform-keydb-keydb-data:/data"]
     secrets = ["KEYDB_PASSWORD"]
   [services.heyform-mongo]
-    image = "percona/percona-server-mongodb:8.3.13"
+    image = "percona/percona-server-mongodb:8.3.18"
     volumes = ["heyform-mongo-mongo-data:/data/db"]

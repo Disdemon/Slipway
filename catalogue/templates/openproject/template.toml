@@ -7,7 +7,7 @@ source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates
 notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
 
 [generate]
-  [generate.openproject]
+  [generate.openproject-seeder]
     SECRET_KEY_BASE = "base64:64"
 
 [check]

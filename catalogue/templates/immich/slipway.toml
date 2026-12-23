@@ -6,6 +6,8 @@
     domains = ["{{domain}}:2283"]
     volumes = ["immich-uploads:/usr/src/app/upload"]
     wait_for = ["immich-database", "immich-redis"]
+    [services.immich.health]
+      timeout = "5m"
     [services.immich.env]
       DB_DATABASE_NAME = "immich"
       DB_DATA_LOCATION = "./postgres"

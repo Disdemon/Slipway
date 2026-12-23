@@ -6,6 +6,8 @@
     domains = ["{{domain}}"]
     volumes = ["glpi-data:/var/glpi"]
     wait_for = ["glpi-db"]
+    [services.glpi.health]
+      timeout = "5m"
     [services.glpi.env]
       GLPI_DB_HOST = "glpi-db"
       GLPI_DB_NAME = "glpi-db"

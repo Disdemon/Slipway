@@ -5,6 +5,8 @@
     image = "lscr.io/linuxserver/prowlarr:2.7.0.5723-ls168"
     domains = ["{{domain}}:9696"]
     volumes = ["prowlarr-config:/config"]
+    [services.prowlarr.health]
+      timeout = "5m"
     [services.prowlarr.env]
       PGID = "1000"
       PUID = "1000"

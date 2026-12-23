@@ -5,6 +5,8 @@
     image = "mekayelanik/ispyagentdvr:latest@sha256:8617baf407c3cd543e7953a5e80ad4ad913c13e5b821ed3ec9bd5d8ecfdc0092"
     domains = ["{{domain}}:8090"]
     volumes = ["agentdvr-config:/AgentDVR/Media/XML", "agentdvr-media:/AgentDVR/Media/WebServerRoot/Media", "agentdvr-commands:/AgentDVR/Commands"]
+    [services.agentdvr.health]
+      timeout = "5m"
     [services.agentdvr.env]
       AGENTDVR_WEBUI_PORT = "8090"
       PGID = "1000"

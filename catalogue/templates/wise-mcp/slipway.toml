@@ -6,6 +6,8 @@
     domains = ["{{domain}}:3000"]
     volumes = ["wise-mcp-data:/data"]
     secrets = ["TOKEN_ENCRYPTION_KEY"]
+    [services.wise-mcp.health]
+      timeout = "5m"
     [services.wise-mcp.env]
       ALLOWED_WISE_USERS = ""
       PUBLIC_URL = "https://{{domain}}"

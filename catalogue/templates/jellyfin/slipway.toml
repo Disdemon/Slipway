@@ -5,6 +5,8 @@
     image = "lscr.io/linuxserver/jellyfin:10.11.8"
     domains = ["{{domain}}:8096"]
     volumes = ["jellyfin-config:/config", "jellyfin-tvshows:/data/tvshows", "jellyfin-movies:/data/movies"]
+    [services.jellyfin.health]
+      timeout = "5m"
     [services.jellyfin.env]
       JELLYFIN_PublishedServerUrl = "https://{{domain}}"
       PGID = "1000"

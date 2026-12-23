@@ -6,6 +6,8 @@
     domains = ["{{domain}}:8080", "{{zabbix_mcp_server_domain}}:9090"]
     volumes = ["zabbix-mcp-server-data:/etc/zabbix-mcp"]
     secrets = ["MCP_AUTH_TOKEN"]
+    [services.zabbix-mcp-server.health]
+      timeout = "5m"
     [services.zabbix-mcp-server.env]
       MCP_PUBLIC_URL = "https://{{domain}}"
       ZABBIX_API_TOKEN = "change-me"

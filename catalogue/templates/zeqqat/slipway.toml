@@ -6,6 +6,8 @@
     domains = ["{{domain}}:3000"]
     secrets = ["BETTER_AUTH_SECRET", "ZEQQAT_ENCRYPTION_KEY"]
     wait_for = ["zeqqat-postgres"]
+    [services.zeqqat.health]
+      timeout = "5m"
     [services.zeqqat.env]
       DATABASE_URL = "postgresql://zeqqat:${{zeqqat-postgres.POSTGRES_PASSWORD}}@${{zeqqat-postgres.SLIPWAY_PRIVATE_HOST}}:5432/zeqqat"
       ENABLED_AUTH_PROVIDERS = "password"

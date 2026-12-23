@@ -5,3 +5,5 @@
     image = "stalwartlabs/stalwart:latest-alpine"
     domains = ["{{domain}}:8080"]
     volumes = ["stalwart-etc:/etc/stalwart", "stalwart-data:/var/lib/stalwart"]
+    [services.stalwart.health]
+      timeout = "5m"

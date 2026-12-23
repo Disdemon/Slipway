@@ -5,6 +5,8 @@
     image = "ghcr.io/termix-ssh/termix:26.11.1"
     domains = ["{{domain}}:8080"]
     volumes = ["termix-data:/app/data"]
+    [services.termix.health]
+      timeout = "5m"
     [services.termix.env]
       LOG_LEVEL = "info"
       PORT = "8080"

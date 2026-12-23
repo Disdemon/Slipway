@@ -6,6 +6,8 @@
     domains = ["{{domain}}:3000"]
     volumes = ["semaphore-data:/var/lib/semaphore"]
     secrets = ["SEMAPHORE_ACCESS_KEY_ENCRYPTION", "SEMAPHORE_ADMIN_PASSWORD"]
+    [services.semaphore.health]
+      timeout = "5m"
     [services.semaphore.env]
       SEMAPHORE_ADMIN = "admin"
       SEMAPHORE_ADMIN_EMAIL = "admin@localhost"

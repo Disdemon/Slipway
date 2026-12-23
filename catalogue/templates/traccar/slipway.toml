@@ -5,3 +5,5 @@
     image = "traccar/traccar:6.17.0"
     domains = ["{{domain}}:8082"]
     volumes = ["traccar-data:/opt/traccar/data", "traccar-logs:/opt/traccar/logs"]
+    [services.traccar.health]
+      timeout = "5m"

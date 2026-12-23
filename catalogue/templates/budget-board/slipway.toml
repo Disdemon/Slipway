@@ -4,6 +4,9 @@
   [services.budget-board]
     image = "ghcr.io/teelur/budget-board/client:release"
     domains = ["{{domain}}:6253"]
+    wait_for = ["budget-board-server"]
+    [services.budget-board.health]
+      timeout = "5m"
     [services.budget-board.env]
       PORT = "6253"
       VITE_API_URL = "http://budget-board-server"
@@ -12,7 +15,7 @@
     wait_for = ["budget-board-db"]
     [services.budget-board-server.env]
       AUTO_UPDATE_DB = "true"
-      CLIENT_URL = "http://${{budget-board.SLIPWAY_PRIVATE_HOST}}:6253"
+      CLIENT_URL = "http://budget-board:6253"
       Logging__LogLevel__Default = "Information"
       POSTGRES_DATABASE = "budgetboard"
       POSTGRES_HOST = "budget-board-db"

@@ -6,6 +6,8 @@
     domains = ["{{domain}}:8000"]
     secrets = ["SERVER_ADMIN_ACCESS_TOKEN"]
     wait_for = ["ryot-postgresql"]
+    [services.ryot.health]
+      timeout = "5m"
     [services.ryot.env]
       DATABASE_URL = "postgres://postgres:${{ryot-postgresql.POSTGRES_PASSWORD}}@${{ryot-postgresql.SLIPWAY_PRIVATE_HOST}}:5432/ryot-db"
       TZ = "Europe/Amsterdam"

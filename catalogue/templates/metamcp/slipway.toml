@@ -6,6 +6,8 @@
     domains = ["{{domain}}:12008"]
     secrets = ["BETTER_AUTH_SECRET"]
     wait_for = ["metamcp-postgres"]
+    [services.metamcp.health]
+      timeout = "5m"
     [services.metamcp.env]
       APP_URL = "https://{{domain}}"
       DATABASE_URL = "postgresql://postgres:${{metamcp-postgres.POSTGRES_PASSWORD}}@${{metamcp-postgres.SLIPWAY_PRIVATE_HOST}}:5432/metamcp_db"

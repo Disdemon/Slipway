@@ -6,6 +6,8 @@
     domains = ["{{domain}}:6420"]
     volumes = ["rivet-engine-rivet-log:/var/lib/rivet/log", "rivet-engine-rivet-objects:/var/lib/rivet/objects"]
     secrets = ["RIVET__AUTH__ADMIN_TOKEN"]
+    [services.rivet-engine.health]
+      timeout = "5m"
     [services.rivet-engine.env]
       RIVET__OBJECT_STORAGE__PRIMARY__FILE_SYSTEM__PATH = "/var/lib/rivet/objects"
       RIVET__STORAGE__AUTO_PROVISION_PARTITIONS = "1"

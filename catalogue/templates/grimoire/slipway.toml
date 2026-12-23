@@ -5,3 +5,5 @@
     image = "goniszewski/grimoire:latest@sha256:30052c12ede961141e3be6ef5d410087c275abb3e7523c80925d5cd0942ed257"
     domains = ["{{domain}}:5173"]
     volumes = ["grimoire-data:/app/data"]
+    [services.grimoire.health]
+      timeout = "5m"

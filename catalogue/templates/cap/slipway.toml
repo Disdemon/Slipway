@@ -6,6 +6,8 @@
     domains = ["{{domain}}:3000"]
     secrets = ["DATABASE_ENCRYPTION_KEY", "NEXTAUTH_SECRET"]
     wait_for = ["cap-db"]
+    [services.cap.health]
+      timeout = "5m"
     [services.cap.env]
       CAP_AWS_ACCESS_KEY = "{{cap_aws_access_key}}"
       CAP_AWS_BUCKET = "{{cap_aws_bucket}}"

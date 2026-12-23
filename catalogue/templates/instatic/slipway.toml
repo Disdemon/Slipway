@@ -7,6 +7,8 @@
     volumes = ["instatic-storage:/app/storage"]
     secrets = ["INSTATIC_SECRET_KEY"]
     wait_for = ["instatic-init"]
+    [services.instatic.health]
+      timeout = "5m"
     [services.instatic.env]
       DATABASE_URL = "sqlite:/app/storage/data/cms.db"
       PORT = "3001"

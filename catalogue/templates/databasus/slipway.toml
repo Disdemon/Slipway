@@ -5,3 +5,5 @@
     image = "databasus/databasus:v3.70.1"
     domains = ["{{domain}}:4005"]
     volumes = ["databasus-data:/databasus-data"]
+    [services.databasus.health]
+      timeout = "5m"

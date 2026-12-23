@@ -6,6 +6,8 @@
     domains = ["{{domain}}:3010"]
     volumes = ["affine-config:/root/.affine/config", "affine-storage:/root/.affine/storage"]
     wait_for = ["affine-postgres", "affine-redis"]
+    [services.affine.health]
+      timeout = "5m"
     [services.affine.env]
       AFFINE_CONFIG_PATH = "/root/.affine/config"
       AFFINE_SERVER_EXTERNAL_URL = "https://{{domain}}"

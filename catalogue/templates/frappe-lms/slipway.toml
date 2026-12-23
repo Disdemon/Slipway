@@ -6,6 +6,9 @@
     command = ["nginx-entrypoint.sh"]
     domains = ["{{domain}}:8080"]
     volumes = ["frappe-lms-sites:/home/frappe/frappe-bench/sites"]
+    wait_for = ["frappe-lms-backend", "frappe-lms-websocket"]
+    [services.frappe-lms.health]
+      timeout = "5m"
     [services.frappe-lms.env]
       BACKEND = "${{frappe-lms-backend.SLIPWAY_PRIVATE_HOST}}:8000"
       FRAPPE_SITE_NAME_HEADER = "$host"

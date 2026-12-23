@@ -6,6 +6,8 @@
     domains = ["{{domain}}:8443"]
     volumes = ["code-server-config:/config"]
     secrets = ["PASSWORD", "SUDO_PASSWORD"]
+    [services.code-server.health]
+      timeout = "5m"
     [services.code-server.env]
       DEFAULT_WORKSPACE = "/config/workspace"
       PGID = "1000"

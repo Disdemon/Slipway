@@ -6,6 +6,8 @@
     domains = ["{{domain}}:8080"]
     volumes = ["privatepaste-data:/data"]
     secrets = ["PP_DB_KEY", "PP_PASSWORD"]
+    [services.privatepaste.health]
+      timeout = "5m"
     [services.privatepaste.env]
       PP_MAX_FILE_MB = "25"
       PP_MAX_IMAGE_MB = "20"

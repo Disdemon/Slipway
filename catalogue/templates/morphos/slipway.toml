@@ -5,3 +5,5 @@
     image = "ghcr.io/danvergara/morphos-server:latest@sha256:3d6f64ef386cbb6a7c5d55526e1a69da2d3661a1996d757897e92bf4369088f5"
     domains = ["{{domain}}:8080"]
     volumes = ["morphos-upload:/upload"]
+    [services.morphos.health]
+      timeout = "5m"

@@ -5,6 +5,8 @@
     image = "ghcr.io/limatura/tessera:1.0.1"
     domains = ["{{domain}}:12923"]
     volumes = ["tessera-data:/data"]
+    [services.tessera.health]
+      timeout = "5m"
     [services.tessera.env]
       TESSERA_DATABASE__URL = "sqlite:///data/tessera.db?mode=rwc"
       TESSERA_SERVER__DATA_DIR = "/data"

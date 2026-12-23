@@ -5,6 +5,8 @@
     image = "chromadb/chroma:1.5.9"
     domains = ["{{domain}}:8000"]
     volumes = ["chroma-data:/data"]
+    [services.chroma.health]
+      timeout = "5m"
     [services.chroma.env]
       IS_PERSISTENT = "TRUE"
       PERSIST_DIRECTORY = "/data"

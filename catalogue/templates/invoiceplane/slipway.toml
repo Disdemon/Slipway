@@ -6,6 +6,8 @@
     domains = ["{{domain}}"]
     volumes = ["invoiceplane-uploads:/var/www/html/uploads"]
     wait_for = ["invoiceplane-db"]
+    [services.invoiceplane.health]
+      timeout = "5m"
     [services.invoiceplane.env]
       IP_URL = "https://{{domain}}"
       MYSQL_DB = "invoiceplane"

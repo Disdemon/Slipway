@@ -4,8 +4,11 @@
   [services.nolvi]
     image = "caddy:2.10"
     domains = ["{{domain}}", "{{nolvi_domain}}:5174"]
+    wait_for = ["nolvi-api", "nolvi-portal", "nolvi-web"]
     [services.nolvi.files]
       "/etc/caddy/Caddyfile" = "FILE_ETC_CADDY_CADDYFILE"
+    [services.nolvi.health]
+      timeout = "5m"
     [services.nolvi.env]
       FILE_ETC_CADDY_CADDYFILE = "{\n\tservers {\n\t\ttrusted_proxies static private_ranges\n\t}\n}\n\n:80 {\n\theader {\n\t\tReferrer-Policy \"no-referrer\"\n\t\tX-Content-Type-Options \"nosniff\"\n\t\tX-Frame-Options \"DENY\"\n\t}\n\n\thandle /api/health {\n\t\trewrite * /health\n\t\treverse_proxy ${{nolvi-api.SLIPWAY_PRIVATE_HOST}}:3000\n\t}\n\n\thandle /api/* {\n\t\treverse_proxy ${{nolvi-api.SLIPWAY_PRIVATE_HOST}}:3000\n\t}\n\n\thandle /mcp* {\n\t\treverse_proxy ${{nolvi-api.SLIPWAY_PRIVATE_HOST}}:3000\n\t}\n\n\thandle /.well-known/oauth-* {\n\t\treverse_proxy ${{nolvi-api.SLIPWAY_PRIVATE_HOST}}:3000\n\t}\n\n\thandle {\n\t\treverse_proxy ${{nolvi-web.SLIPWAY_PRIVATE_HOST}}:80\n\t}\n}\n\n:5174 {\n\theader {\n\t\tReferrer-Policy \"no-referrer\"\n\t\tX-Content-Type-Options \"nosniff\"\n\t\tX-Frame-Options \"DENY\"\n\t}\n\n\thandle /portal/* {\n\t\treverse_proxy ${{nolvi-api.SLIPWAY_PRIVATE_HOST}}:3000\n\t}\n\n\thandle {\n\t\treverse_proxy ${{nolvi-portal.SLIPWAY_PRIVATE_HOST}}:80\n\t}\n}\n"
   [services.nolvi-api]

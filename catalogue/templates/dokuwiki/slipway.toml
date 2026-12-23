@@ -5,6 +5,8 @@
     image = "lscr.io/linuxserver/dokuwiki:version-2026-07-14c"
     domains = ["{{domain}}"]
     volumes = ["dokuwiki-config:/config"]
+    [services.dokuwiki.health]
+      timeout = "5m"
     [services.dokuwiki.env]
       PGID = "1000"
       PUID = "1000"

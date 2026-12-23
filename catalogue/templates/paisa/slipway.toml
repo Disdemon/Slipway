@@ -5,3 +5,5 @@
     image = "ananthakumaran/paisa:v0.8.1"
     domains = ["{{domain}}:7500"]
     volumes = ["paisa-data:/root/Documents/paisa"]
+    [services.paisa.health]
+      timeout = "5m"

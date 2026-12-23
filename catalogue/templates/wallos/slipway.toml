@@ -5,5 +5,7 @@
     image = "bellamy/wallos:latest@sha256:2bafb54e0068af7a7841a4d88769c485ae6d155c4b7fcfcf3f1086dfb6621842"
     domains = ["{{domain}}"]
     volumes = ["wallos-db:/var/www/html/db", "wallos-logos:/var/www/html/images/uploads/logos"]
+    [services.wallos.health]
+      timeout = "5m"
     [services.wallos.env]
       TZ = "Europe/Paris"

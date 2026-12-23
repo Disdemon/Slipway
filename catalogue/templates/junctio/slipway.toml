@@ -6,6 +6,8 @@
     domains = ["{{domain}}:3000"]
     volumes = ["junctio-data:/data", "junctio-cache:/cache"]
     secrets = ["JUNCTIO_SECRET"]
+    [services.junctio.health]
+      timeout = "5m"
     [services.junctio.env]
       JUNCTIO_BASE_URL = "https://{{domain}}"
       JUNCTIO_TRUST_PROXY = "true"

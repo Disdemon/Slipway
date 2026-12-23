@@ -6,6 +6,8 @@
     domains = ["{{domain}}:8080"]
     volumes = ["flatnotes-data:/data"]
     secrets = ["FLATNOTES_PASSWORD", "FLATNOTES_SECRET_KEY"]
+    [services.flatnotes.health]
+      timeout = "5m"
     [services.flatnotes.env]
       FLATNOTES_AUTH_TYPE = "password"
       FLATNOTES_PATH_PREFIX = ""

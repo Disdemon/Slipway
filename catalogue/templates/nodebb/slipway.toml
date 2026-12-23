@@ -7,6 +7,8 @@
     domains = ["{{domain}}:4567"]
     volumes = ["nodebb-build:/usr/src/app/build", "nodebb-uploads:/usr/src/app/public/uploads", "nodebb-config:/opt/config"]
     wait_for = ["nodebb-postgres"]
+    [services.nodebb.health]
+      timeout = "5m"
     [services.nodebb.env]
       POSTGRES_PASSWORD = "${{nodebb-postgres.POSTGRES_PASSWORD}}"
 

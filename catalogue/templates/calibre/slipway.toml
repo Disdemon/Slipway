@@ -6,6 +6,8 @@
     domains = ["{{domain}}:8080"]
     volumes = ["calibre-books:/books", "calibre-data:/config"]
     secrets = ["PASSWORD"]
+    [services.calibre.health]
+      timeout = "5m"
     [services.calibre.env]
       PGID = "1000"
       PUID = "1000"

@@ -5,7 +5,9 @@
     image = "ghcr.io/uptimekit/dash:5.2.1"
     domains = ["{{domain}}:3000"]
     secrets = ["BETTER_AUTH_SECRET"]
-    wait_for = ["uptimekit-db"]
+    wait_for = ["uptimekit-db", "uptimekit-redis"]
+    [services.uptimekit.health]
+      timeout = "5m"
     [services.uptimekit.env]
       BETTER_AUTH_URL = "https://{{domain}}"
       CLICKHOUSE_PASSWORD = "${{uptimekit-clickhouse.CLICKHOUSE_PASSWORD}}"

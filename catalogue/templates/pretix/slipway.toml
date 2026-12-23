@@ -8,6 +8,8 @@
     volumes = ["pretix-data:/data", "pretix-config:/etc/pretix"]
     secrets = ["PRETIX_DJANGO_SECRET"]
     wait_for = ["pretix-postgres", "pretix-redis"]
+    [services.pretix.health]
+      timeout = "5m"
     [services.pretix.env]
       PRETIX_CELERY_BACKEND = "redis://${{pretix-redis.SLIPWAY_PRIVATE_HOST}}:6379/1"
       PRETIX_CELERY_BROKER = "redis://${{pretix-redis.SLIPWAY_PRIVATE_HOST}}:6379/2"

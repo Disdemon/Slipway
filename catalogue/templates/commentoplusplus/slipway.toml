@@ -4,6 +4,9 @@
   [services.commentoplusplus]
     image = "caroga/commentoplusplus:v1.8.7"
     domains = ["{{domain}}:8080"]
+    wait_for = ["commentoplusplus-postgres"]
+    [services.commentoplusplus.health]
+      timeout = "5m"
     [services.commentoplusplus.env]
       COMMENTO_ENABLE_WILDCARDS = "true"
       COMMENTO_ORIGIN = "https://{{domain}}"

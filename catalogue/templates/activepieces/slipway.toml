@@ -5,7 +5,9 @@
     image = "ghcr.io/activepieces/activepieces:0.93.0"
     domains = ["{{domain}}"]
     secrets = ["AP_API_KEY", "AP_ENCRYPTION_KEY", "AP_JWT_SECRET"]
-    wait_for = ["activepieces-postgres"]
+    wait_for = ["activepieces-postgres", "activepieces-redis"]
+    [services.activepieces.health]
+      timeout = "5m"
     [services.activepieces.env]
       AP_ENGINE_EXECUTABLE_PATH = "dist/packages/engine/main.js"
       AP_ENVIRONMENT = "prod"

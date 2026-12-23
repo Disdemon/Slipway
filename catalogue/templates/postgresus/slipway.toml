@@ -5,5 +5,7 @@
     image = "rostislavdugin/postgresus:v2.15.3"
     domains = ["{{domain}}:4005"]
     volumes = ["postgresus-data:/postgresus-data"]
+    [services.postgresus.health]
+      timeout = "5m"
     [services.postgresus.env]
       TZ = "UTC"

@@ -5,6 +5,9 @@
     image = "crazymax/flarum:latest@sha256:edb33c2a046cbdfeff3af7f0f9a08f9a27e72c41387d75321d50758908a06ed2"
     domains = ["{{domain}}:8000"]
     volumes = ["flarum-data:/data"]
+    wait_for = ["flarum-db"]
+    [services.flarum.health]
+      timeout = "5m"
     [services.flarum.env]
       DB_HOST = "${{flarum-db.SLIPWAY_PRIVATE_HOST}}"
       DB_NAME = "flarum"

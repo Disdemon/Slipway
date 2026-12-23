@@ -5,3 +5,5 @@
     image = "filegator/filegator:v7.14.3"
     domains = ["{{domain}}:8080"]
     volumes = ["filegator-repository:/var/www/filegator/repository", "filegator-private:/var/www/filegator/private"]
+    [services.filegator.health]
+      timeout = "5m"

@@ -6,6 +6,8 @@
     domains = ["{{domain}}:8000"]
     volumes = ["certmate-certificates:/app/certificates", "certmate-data:/app/data", "certmate-logs:/app/logs", "certmate-backups:/app/backups"]
     secrets = ["API_BEARER_TOKEN", "SECRET_KEY"]
+    [services.certmate.health]
+      timeout = "5m"
     [services.certmate.env]
       BEHIND_PROXY = "true"
       CLOUDFLARE_TOKEN = ""

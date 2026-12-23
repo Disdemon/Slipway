@@ -6,6 +6,9 @@
     domains = ["{{domain}}"]
     volumes = ["paymenter-storage:/app/var", "paymenter-logs:/app/storage/logs", "paymenter-public:/app/storage/app/public"]
     secrets = ["GEN_APP_KEY"]
+    wait_for = ["paymenter-cache", "paymenter-database"]
+    [services.paymenter.health]
+      timeout = "5m"
     [services.paymenter.env]
       APP_DEBUG = "false"
       APP_ENV = "production"

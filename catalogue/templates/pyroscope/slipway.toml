@@ -6,3 +6,5 @@
     command = ["-storage.backend=filesystem", "-storage.filesystem.dir=/data", "-self-profiling.disable-push=true"]
     domains = ["{{domain}}:4040"]
     volumes = ["pyroscope-data:/data"]
+    [services.pyroscope.health]
+      timeout = "5m"

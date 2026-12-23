@@ -6,6 +6,8 @@
     domains = ["{{domain}}:8080"]
     secrets = ["JWT_SECRET"]
     wait_for = ["senddock-postgres", "senddock-redis"]
+    [services.senddock.health]
+      timeout = "5m"
     [services.senddock.env]
       DATABASE_URL = "postgres://senddock:${{senddock-postgres.POSTGRES_PASSWORD}}@${{senddock-postgres.SLIPWAY_PRIVATE_HOST}}:5432/senddock?sslmode=disable"
       FRONTEND_URL = "https://{{domain}}"

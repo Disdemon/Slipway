@@ -6,6 +6,8 @@
     domains = ["{{domain}}:8080"]
     volumes = ["life-console-backups:/backups"]
     wait_for = ["life-console-db"]
+    [services.life-console.health]
+      timeout = "5m"
     [services.life-console.env]
       APP_URL = "https://{{domain}}"
       AUTH_PASSWORD = "on"

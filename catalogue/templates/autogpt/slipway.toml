@@ -5,6 +5,8 @@
     image = "significantgravitas/autogpt:v0.12.2"
     domains = ["{{domain}}:3000"]
     volumes = ["autogpt-data:/data"]
+    [services.autogpt.health]
+      timeout = "5m"
     [services.autogpt.env]
       AUTH_ALLOW_NEW_ACCOUNTS = "true"
       AUTH_SIGNUP_ALLOWLIST = "{{admin_email}}"

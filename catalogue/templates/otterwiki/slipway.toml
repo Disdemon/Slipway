@@ -5,3 +5,5 @@
     image = "redimp/otterwiki:2"
     domains = ["{{domain}}"]
     volumes = ["otterwiki-data:/app-data"]
+    [services.otterwiki.health]
+      timeout = "5m"

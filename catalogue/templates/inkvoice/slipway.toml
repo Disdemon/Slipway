@@ -7,6 +7,8 @@
     volumes = ["inkvoice-data:/app/data"]
     secrets = ["ADMIN_PASS", "JWT_SECRET"]
     memory = "512m"
+    [services.inkvoice.health]
+      timeout = "5m"
     [services.inkvoice.env]
       ADMIN_USER = "admin"
       COOKIE_SECURE = "false"

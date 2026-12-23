@@ -5,6 +5,8 @@
     image = "ghcr.io/vuetorrent/vuetorrent-backend:2.7.4"
     domains = ["{{domain}}:8080"]
     volumes = ["qbittorrent-vuetorrent-config:/config"]
+    [services.qbittorrent.health]
+      timeout = "5m"
     [services.qbittorrent.env]
       PORT = "8080"
       QBIT_BASE = "http://${{qbittorrent-qbit.SLIPWAY_PRIVATE_HOST}}:8080"

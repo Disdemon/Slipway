@@ -6,6 +6,8 @@
     domains = ["{{domain}}:8000"]
     volumes = ["sillytavern-config:/home/node/app/config", "sillytavern-data:/home/node/app/data", "sillytavern-plugins:/home/node/app/plugins", "sillytavern-extensions:/home/node/app/public/scripts/extensions/third-party"]
     secrets = ["SILLYTAVERN_BASICAUTHUSER_PASSWORD"]
+    [services.sillytavern.health]
+      timeout = "5m"
     [services.sillytavern.env]
       NODE_ENV = "production"
       SILLYTAVERN_BASICAUTHMODE = "true"

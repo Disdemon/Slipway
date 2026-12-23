@@ -4,3 +4,5 @@
   [services.adminer]
     image = "adminer:4.8.1"
     domains = ["{{domain}}:8080"]
+    [services.adminer.health]
+      timeout = "5m"

@@ -6,3 +6,5 @@
     domains = ["{{domain}}:7575"]
     volumes = ["homarr-appdata:/appdata"]
     secrets = ["SECRET_ENCRYPTION_KEY"]
+    [services.homarr.health]
+      timeout = "5m"

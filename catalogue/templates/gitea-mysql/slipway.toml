@@ -5,6 +5,9 @@
     image = "docker.gitea.com/gitea:1.24.4"
     domains = ["{{domain}}:3000"]
     volumes = ["gitea-mysql-data:/data"]
+    wait_for = ["gitea-mysql-mysql"]
+    [services.gitea-mysql.health]
+      timeout = "5m"
     [services.gitea-mysql.env]
       GITEA__database__DB_TYPE = "mysql"
       GITEA__database__HOST = "${{gitea-mysql-mysql.SLIPWAY_PRIVATE_HOST}}:3306"

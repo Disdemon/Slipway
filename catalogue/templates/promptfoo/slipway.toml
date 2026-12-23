@@ -5,6 +5,8 @@
     image = "ghcr.io/promptfoo/promptfoo:0.127.0"
     domains = ["{{domain}}:3000"]
     volumes = ["promptfoo-data:/home/promptfoo/.promptfoo"]
+    [services.promptfoo.health]
+      timeout = "5m"
     [services.promptfoo.env]
       PROMPTFOO_DISABLE_TELEMETRY = "1"
       PROMPTFOO_DISABLE_UPDATE = "1"

@@ -6,6 +6,8 @@
     domains = ["{{domain}}:8080"]
     volumes = ["versitygw-s3:/data/s3", "versitygw-versioning:/data/versioning", "versitygw-iam:/data/iam"]
     secrets = ["ROOT_ACCESS_KEY", "ROOT_SECRET_KEY"]
+    [services.versitygw.health]
+      timeout = "5m"
     [services.versitygw.env]
       VGW_ADMIN_PORT = ":7071"
       VGW_BACKEND = "posix"

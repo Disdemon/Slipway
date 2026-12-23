@@ -6,5 +6,7 @@
     domains = ["{{domain}}"]
     volumes = ["sessy-data:/rails/storage"]
     secrets = ["HTTP_AUTH_PASSWORD", "SECRET_KEY_BASE"]
+    [services.sessy.health]
+      timeout = "5m"
     [services.sessy.env]
       HTTP_AUTH_USERNAME = "sessy"

@@ -4,6 +4,9 @@
   [services.letterfeed]
     image = "ghcr.io/leonmuscoden/letterfeed-frontend:latest@sha256:ea31228f1b398e43a14724acb126b07083bfe79b5e28b2adc602a85473bb0716"
     domains = ["{{domain}}:3000"]
+    wait_for = ["letterfeed-backend"]
+    [services.letterfeed.health]
+      timeout = "5m"
     [services.letterfeed.env]
       LETTERFEED_APP_BASE_URL = "https://{{domain}}"
       LETTERFEED_BACKEND_URL = "http://${{letterfeed-backend.SLIPWAY_PRIVATE_HOST}}:8000"

@@ -6,6 +6,8 @@
     domains = ["{{domain}}:8080"]
     secrets = ["AUTH_SECRET", "ENCRYPTION_KEY"]
     wait_for = ["infisical-db", "infisical-redis"]
+    [services.infisical.health]
+      timeout = "5m"
     [services.infisical.env]
       DB_CONNECTION_URI = "postgres://postgres:${{infisical-db.POSTGRES_PASSWORD}}@${{infisical-db.SLIPWAY_PRIVATE_HOST}}:5432/infisical"
       NODE_ENV = "production"

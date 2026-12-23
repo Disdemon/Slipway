@@ -6,6 +6,8 @@
     user = "1000:1000"
     domains = ["{{domain}}:8080"]
     volumes = ["converter-studio-input:/data/input", "converter-studio-output:/data/output"]
+    [services.converter-studio.health]
+      timeout = "5m"
     [services.converter-studio.env]
       CONVERTER_STUDIO_API_KEY = ""
       HOST = "0.0.0.0"

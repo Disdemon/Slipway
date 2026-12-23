@@ -5,6 +5,9 @@
     image = "coralproject/talk:9.7.0"
     domains = ["{{domain}}:3000"]
     secrets = ["SIGNING_SECRET"]
+    wait_for = ["coralproject-mongo", "coralproject-redis"]
+    [services.coralproject.health]
+      timeout = "5m"
     [services.coralproject.env]
       MONGODB_URI = "mongodb://mongo:${{coralproject-mongo.MONGO_INITDB_ROOT_PASSWORD}}@${{coralproject-mongo.SLIPWAY_PRIVATE_HOST}}:27017"
       NODE_ENV = "production"

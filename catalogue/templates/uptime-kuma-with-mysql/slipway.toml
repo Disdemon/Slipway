@@ -6,6 +6,8 @@
     domains = ["{{domain}}:3001"]
     volumes = ["uptime-kuma-with-mysql-data:/app/data"]
     wait_for = ["uptime-kuma-with-mysql-mysql"]
+    [services.uptime-kuma-with-mysql.health]
+      timeout = "5m"
     [services.uptime-kuma-with-mysql.env]
       TZ = "Etc/UTC"
 

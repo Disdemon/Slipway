@@ -5,5 +5,7 @@
     image = "ghcr.io/triliumnext/trilium:v0.107.0"
     domains = ["{{domain}}:8080"]
     volumes = ["triliumnext-data:/home/node/trilium-data"]
+    [services.triliumnext.health]
+      timeout = "5m"
     [services.triliumnext.env]
       TZ = "Europe/Berlin"

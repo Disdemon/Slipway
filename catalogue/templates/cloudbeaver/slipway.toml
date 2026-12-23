@@ -5,3 +5,5 @@
     image = "dbeaver/cloudbeaver:26.3"
     domains = ["{{domain}}:8978"]
     volumes = ["cloudbeaver-data:/opt/cloudbeaver/workspace"]
+    [services.cloudbeaver.health]
+      timeout = "5m"

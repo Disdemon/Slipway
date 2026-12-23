@@ -8,6 +8,8 @@
     domains = ["{{domain}}:9200"]
     volumes = ["opencloud-config:/etc/opencloud", "opencloud-data:/var/lib/opencloud"]
     secrets = ["IDM_ADMIN_PASSWORD"]
+    [services.opencloud.health]
+      timeout = "5m"
     [services.opencloud.env]
       INITIAL_ADMIN_PASSWORD = "${{opencloud.IDM_ADMIN_PASSWORD}}"
       OC_INSECURE = "false"

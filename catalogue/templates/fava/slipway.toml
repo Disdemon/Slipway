@@ -6,6 +6,8 @@
     domains = ["{{domain}}:5000"]
     volumes = ["fava-data:/bean"]
     wait_for = ["fava-init"]
+    [services.fava.health]
+      timeout = "5m"
     [services.fava.env]
       BEANCOUNT_FILE = "/bean/main.beancount"
   [services.fava-init]

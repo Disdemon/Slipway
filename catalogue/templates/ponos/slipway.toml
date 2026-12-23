@@ -8,6 +8,8 @@
     volumes = ["ponos-data:/data", "ponos-workspace:/workspace", "ponos-claude:/home/ponos/.claude", "ponos-gh:/home/ponos/.config/gh"]
     secrets = ["PONOS_WEB_PASSWORD", "PONOS_WEB_TOKEN"]
     memory = "4096m"
+    [services.ponos.health]
+      timeout = "5m"
     [services.ponos.env]
       ANTHROPIC_API_KEY = ""
       CLAUDE_CODE_OAUTH_TOKEN = ""

@@ -5,6 +5,9 @@
     image = "drupal:11-apache"
     domains = ["{{domain}}"]
     volumes = ["drupal-with-postgresql-modules:/var/www/html/modules", "drupal-with-postgresql-profiles:/var/www/html/profiles", "drupal-with-postgresql-themes:/var/www/html/themes", "drupal-with-postgresql-sites:/var/www/html/sites"]
+    wait_for = ["drupal-with-postgresql-postgres"]
+    [services.drupal-with-postgresql.health]
+      timeout = "5m"
     [services.drupal-with-postgresql.env]
       DB_HOST = "${{drupal-with-postgresql-postgres.SLIPWAY_PRIVATE_HOST}}"
       DB_NAME = "postgres"

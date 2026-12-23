@@ -8,6 +8,8 @@
     volumes = ["keycloak-with-postgres-data:/opt/keycloak/data"]
     secrets = ["KC_BOOTSTRAP_ADMIN_PASSWORD"]
     wait_for = ["keycloak-with-postgres-postgres"]
+    [services.keycloak-with-postgres.health]
+      timeout = "5m"
     [services.keycloak-with-postgres.env]
       KC_BOOTSTRAP_ADMIN_USERNAME = "admin"
       KC_DB = "postgres"

@@ -6,6 +6,8 @@
     domains = ["{{domain}}:6806"]
     volumes = ["siyuan-workspace:/siyuan/workspace"]
     secrets = ["SIYUAN_ACCESS_AUTH_CODE"]
+    [services.siyuan.health]
+      timeout = "5m"
     [services.siyuan.env]
       PGID = "1000"
       PUID = "1000"

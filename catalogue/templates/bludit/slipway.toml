@@ -5,3 +5,5 @@
     image = "bludit/docker:3.20.0"
     domains = ["{{domain}}"]
     volumes = ["bludit-content:/var/www/html/bl-content"]
+    [services.bludit.health]
+      timeout = "5m"

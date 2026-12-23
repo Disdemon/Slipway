@@ -5,3 +5,5 @@
     image = "jamesread/olivetin:3000.24.0"
     domains = ["{{domain}}:1337"]
     volumes = ["olivetin-config:/config"]
+    [services.olivetin.health]
+      timeout = "5m"

@@ -7,6 +7,9 @@
     domains = ["filer.{{domain}}:8888"]
     volumes = ["seaweedfs-filer:/data"]
     memory = "1024m"
+    wait_for = ["seaweedfs-master", "seaweedfs-volume"]
+    [services.seaweedfs.health]
+      timeout = "5m"
     [services.seaweedfs.env]
       WEED_MASTER = "${{seaweedfs-master.SLIPWAY_PRIVATE_HOST}}:9333"
   [services.seaweedfs-master]
@@ -15,12 +18,16 @@
     domains = ["master.{{seaweedfs_master_domain}}:9333"]
     volumes = ["seaweedfs-master-master:/data/master"]
     memory = "512m"
+    [services.seaweedfs-master.health]
+      timeout = "5m"
   [services.seaweedfs-s3]
     image = "chrislusf/seaweedfs:4.02"
     command = ["-v=0", "s3", "-filer=seaweedfs:8888", "-ip.bind=0.0.0.0", "-port=8333"]
     domains = ["s3.{{seaweedfs_s3_domain}}:8333"]
     secrets = ["AWS_SECRET_ACCESS_KEY"]
     memory = "512m"
+    [services.seaweedfs-s3.health]
+      timeout = "5m"
     [services.seaweedfs-s3.env]
       AWS_ACCESS_KEY_ID = "admin"
   [services.seaweedfs-volume]

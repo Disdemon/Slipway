@@ -5,3 +5,5 @@
     image = "ghcr.io/dgtlmoon/changedetection.io:0.49"
     domains = ["{{domain}}:5000"]
     volumes = ["changedetection-datastore:/datastore"]
+    [services.changedetection.health]
+      timeout = "5m"

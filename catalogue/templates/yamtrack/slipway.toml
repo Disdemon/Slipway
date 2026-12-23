@@ -7,6 +7,8 @@
     volumes = ["yamtrack-data:/yamtrack/db"]
     secrets = ["SECRET"]
     wait_for = ["yamtrack-redis"]
+    [services.yamtrack.health]
+      timeout = "5m"
     [services.yamtrack.env]
       REDIS_URL = "redis://${{yamtrack-redis.SLIPWAY_PRIVATE_HOST}}:6379"
       REGISTRATION = "true"

@@ -6,6 +6,8 @@
     domains = ["{{domain}}:3000"]
     secrets = ["ADMIN_PASSWORD"]
     wait_for = ["cut-redis"]
+    [services.cut.health]
+      timeout = "5m"
     [services.cut.env]
       REDIS_URL = "redis://${{cut-redis.SLIPWAY_PRIVATE_HOST}}:6379"
   [services.cut-redis]

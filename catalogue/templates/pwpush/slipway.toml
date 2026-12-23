@@ -6,5 +6,7 @@
     domains = ["{{domain}}:5100"]
     volumes = ["pwpush-db:/opt/PasswordPusher/db"]
     secrets = ["SECRET_KEY_BASE"]
+    [services.pwpush.health]
+      timeout = "5m"
     [services.pwpush.env]
       DATABASE_URL = "sqlite3:/opt/PasswordPusher/db/db.sqlite3"

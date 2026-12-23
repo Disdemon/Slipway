@@ -5,6 +5,8 @@
     image = "xhofe/alist:v3.55.0"
     domains = ["{{domain}}:5244"]
     volumes = ["alist-data:/opt/alist/data"]
+    [services.alist.health]
+      timeout = "5m"
     [services.alist.env]
       PGID = "0"
       PUID = "0"

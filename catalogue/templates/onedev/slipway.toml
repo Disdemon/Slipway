@@ -7,6 +7,8 @@
     volumes = ["onedev-docker-sock:/var/run/docker.sock", "onedev-data:/opt/onedev"]
     secrets = ["initial_password"]
     wait_for = ["onedev-postgres"]
+    [services.onedev.health]
+      timeout = "5m"
     [services.onedev.env]
       hibernate_connection_driver_class = "org.postgresql.Driver"
       hibernate_connection_password = "${{onedev-postgres.POSTGRES_PASSWORD}}"

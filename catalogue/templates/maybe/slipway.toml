@@ -8,6 +8,8 @@
     wait_for = ["maybe-db"]
     [services.maybe.files]
       "/app/uploads" = "FILE_APP_UPLOADS"
+    [services.maybe.health]
+      timeout = "5m"
     [services.maybe.env]
       DATABASE_URL = "postgresql://maybe:${{maybe-db.POSTGRES_PASSWORD}}@${{maybe-db.SLIPWAY_PRIVATE_HOST}}:5432/maybe"
       FILE_APP_UPLOADS = "This is where user uploads will be stored"

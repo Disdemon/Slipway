@@ -9,6 +9,8 @@
     domains = ["{{domain}}:9999"]
     volumes = ["zurg-config:/config"]
     secrets = ["ZURG_PASSWORD"]
+    [services.zurg.health]
+      timeout = "5m"
     [services.zurg.env]
       LOG_LEVEL = "INFO"
       TOKEN = ""

@@ -5,6 +5,8 @@
     image = "index.docker.io/appsmith/appsmith-ce:v2.7.0"
     domains = ["{{domain}}"]
     volumes = ["appsmith-stacks-data:/appsmith-stacks"]
+    [services.appsmith.health]
+      timeout = "5m"
     [services.appsmith.env]
       APPSMITH_DISABLE_INTERCOM = "true"
       APPSMITH_DISABLE_TELEMETRY = "false"

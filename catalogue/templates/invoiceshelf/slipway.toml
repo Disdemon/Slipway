@@ -6,6 +6,8 @@
     domains = ["{{domain}}:8080"]
     volumes = ["invoiceshelf-storage:/var/www/html/storage"]
     wait_for = ["invoiceshelf-postgres"]
+    [services.invoiceshelf.health]
+      timeout = "5m"
     [services.invoiceshelf.env]
       APP_DEBUG = "false"
       APP_ENV = "production"

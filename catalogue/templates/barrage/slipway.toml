@@ -5,6 +5,8 @@
     image = "maulik9898/barrage:0.3.0"
     domains = ["{{domain}}:3000"]
     secrets = ["BARRAGE_PASSWORD", "DELUGE_PASSWORD", "NEXTAUTH_SECRET"]
+    [services.barrage.health]
+      timeout = "5m"
     [services.barrage.env]
       DELUGE_URL = "http://your-deluge-ip:8112"
       NEXTAUTH_URL = "http://"

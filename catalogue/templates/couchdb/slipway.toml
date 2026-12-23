@@ -6,3 +6,5 @@
     domains = ["{{domain}}:5984"]
     volumes = ["couchdb-data:/opt/couchdb/data"]
     secrets = ["COUCHDB_PASSWORD", "COUCHDB_USER"]
+    [services.couchdb.health]
+      timeout = "5m"

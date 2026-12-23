@@ -6,6 +6,8 @@
     domains = ["{{domain}}:8000"]
     secrets = ["PASSWORD_BUGSINK", "SECRET_KEY"]
     wait_for = ["bugsink-postgres"]
+    [services.bugsink.health]
+      timeout = "5m"
     [services.bugsink.env]
       BASE_URL = "https://{{domain}}"
       BEHIND_HTTPS_PROXY = "True"

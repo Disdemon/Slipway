@@ -5,3 +5,5 @@
     image = "corentinth/it-tools:2024.10.22-7ca5933"
     domains = ["{{domain}}"]
     volumes = ["it-tools-data:/app/data"]
+    [services.it-tools.health]
+      timeout = "5m"

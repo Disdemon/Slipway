@@ -6,5 +6,7 @@
     domains = ["{{domain}}:3000"]
     volumes = ["nitropage-data:/app/.data"]
     secrets = ["NP_AUTH_PASSWORD", "NP_AUTH_SALT"]
+    [services.nitropage.health]
+      timeout = "5m"
     [services.nitropage.env]
       DATABASE_URL = "file:../.data/dev.db"

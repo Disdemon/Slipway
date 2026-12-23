@@ -5,6 +5,8 @@
     image = "classroomio/dashboard:1.0.0"
     domains = ["{{domain}}:3082"]
     wait_for = ["classroomio-api"]
+    [services.classroomio.health]
+      timeout = "5m"
     [services.classroomio.env]
       CSP_CONNECT_SRC_DOMAINS = "https://{{classroomio_storage_domain}}"
       CSP_MEDIA_SRC_DOMAINS = "https://{{classroomio_storage_domain}}"
@@ -65,6 +67,8 @@
     domains = ["{{classroomio_storage_domain}}:9000"]
     volumes = ["classroomio-storage-data:/data"]
     secrets = ["PASSWORD_STORAGE"]
+    [services.classroomio-storage.health]
+      timeout = "5m"
   [services.classroomio-storage-init]
     image = "chrislusf/seaweedfs:4.48"
     entrypoint = ["/bin/sh", "-c", "echo \"s3.bucket.create -name videos\" | weed shell -master=classroomio-storage:9333\necho \"s3.bucket.create -name documents\" | weed shell -master=classroomio-storage:9333\necho \"s3.bucket.create -name media\" | weed shell -master=classroomio-storage:9333\n# weed shell exits 0 even when a create fails, so confirm each bucket exists.\necho s3.bucket.list | weed shell -master=classroomio-storage:9333 > /tmp/buckets 2>&1\ngrep -q \"^[[:space:]]*videos[[:space:]]\" /tmp/buckets &&\n  grep -q \"^[[:space:]]*documents[[:space:]]\" /tmp/buckets &&\n  grep -q \"^[[:space:]]*media[[:space:]]\" /tmp/buckets\n"]

@@ -11,6 +11,8 @@
     wait_for = ["dossier-postgres"]
     [services.dossier.hosts]
       "host.docker.internal" = "host-gateway"
+    [services.dossier.health]
+      timeout = "5m"
     [services.dossier.env]
       DATABASE_URL = "postgresql://dossier:${{dossier-postgres.POSTGRES_PASSWORD}}@dossier-postgres:5432/dossier"
       DOSSIER_BACKUP_RETENTION_DAYS = "14"

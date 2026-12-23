@@ -5,6 +5,9 @@
     image = "baptistearno/typebot-builder:2.27"
     domains = ["{{domain}}:3000"]
     secrets = ["ENCRYPTION_SECRET"]
+    wait_for = ["typebot-db"]
+    [services.typebot.health]
+      timeout = "5m"
     [services.typebot.env]
       ADMIN_EMAIL = "typebot@example.com"
       DATABASE_URL = "postgresql://typebot:${{typebot-db.POSTGRES_PASSWORD}}@typebot-db:5432/typebot"
@@ -19,6 +22,8 @@
   [services.typebot-viewer]
     image = "baptistearno/typebot-viewer:2.27.0"
     domains = ["{{typebot_viewer_domain}}:3000"]
+    [services.typebot-viewer.health]
+      timeout = "5m"
     [services.typebot-viewer.env]
       ADMIN_EMAIL = "typebot@example.com"
       DATABASE_URL = "postgresql://typebot:${{typebot-db.POSTGRES_PASSWORD}}@typebot-db:5432/typebot"

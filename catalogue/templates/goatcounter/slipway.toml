@@ -5,3 +5,5 @@
     image = "arp242/goatcounter:2.7"
     domains = ["{{domain}}:8080"]
     volumes = ["goatcounter-data:/home/goatcounter/goatcounter-data"]
+    [services.goatcounter.health]
+      timeout = "5m"

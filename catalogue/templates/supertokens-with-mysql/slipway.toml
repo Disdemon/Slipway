@@ -5,9 +5,11 @@
     image = "registry.supertokens.io/supertokens/supertokens-mysql:10.1.4"
     domains = ["{{domain}}:3567"]
     wait_for = ["supertokens-with-mysql-mysql"]
+    [services.supertokens-with-mysql.health]
+      timeout = "5m"
     [services.supertokens-with-mysql.env]
       API_KEYS = ""
-      MYSQL_CONNECTION_URI = "mysql://mysql:${{supertokens-with-mysql-mysql.MYSQL_PASSWORD}}@${{supertokens-with-mysql-mysql.SLIPWAY_PRIVATE_HOST}}:3306/supertokens"
+      MYSQL_CONNECTION_URI = "mysql://mysql:${{supertokens-with-mysql-mysql.MYSQL_ROOT_PASSWORD}}@${{supertokens-with-mysql-mysql.SLIPWAY_PRIVATE_HOST}}:3306/supertokens"
       MYSQL_PASSWORD = "${{supertokens-with-mysql-mysql.MYSQL_PASSWORD}}"
       MYSQL_USER = "mysql"
 

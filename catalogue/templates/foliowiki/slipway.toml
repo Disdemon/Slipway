@@ -7,6 +7,8 @@
     volumes = ["foliowiki-folio-data:/app/data"]
     secrets = ["FOLIO_SECRET"]
     wait_for = ["foliowiki-postgres", "foliowiki-redis"]
+    [services.foliowiki.health]
+      timeout = "5m"
     [services.foliowiki.env]
       ASSET_BACKEND = "local"
       CURSOR_AGENT_STATE_DIR = "/app/data/assistant/state"

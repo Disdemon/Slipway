@@ -5,6 +5,9 @@
     image = "botpress/server:12.31.9"
     domains = ["{{domain}}:81"]
     volumes = ["botpress-data:/botpress/data"]
+    wait_for = ["botpress-db"]
+    [services.botpress.health]
+      timeout = "5m"
     [services.botpress.env]
       BP_HOST = "0.0.0.0"
       NODE_ENV = "production"

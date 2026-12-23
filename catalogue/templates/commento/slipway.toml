@@ -4,6 +4,9 @@
   [services.commento]
     image = "registry.gitlab.com/commento/commento:v1.8.0"
     domains = ["{{domain}}:8080"]
+    wait_for = ["commento-postgres"]
+    [services.commento.health]
+      timeout = "5m"
     [services.commento.env]
       COMMENTO_ORIGIN = "https://{{domain}}"
       COMMENTO_POSTGRES = "postgres://postgres:${{commento-postgres.POSTGRES_PASSWORD}}@${{commento-postgres.SLIPWAY_PRIVATE_HOST}}:5432/postgres?sslmode=disable"

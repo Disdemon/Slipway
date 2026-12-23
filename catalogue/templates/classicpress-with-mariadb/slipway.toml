@@ -5,6 +5,9 @@
     image = "classicpress/classicpress:2.7.4-php8.5-apache"
     domains = ["{{domain}}"]
     volumes = ["classicpress-with-mariadb-files:/var/www/html"]
+    wait_for = ["classicpress-with-mariadb-db"]
+    [services.classicpress-with-mariadb.health]
+      timeout = "5m"
     [services.classicpress-with-mariadb.env]
       CLASSICPRESS_DB_HOST = "${{classicpress-with-mariadb-db.SLIPWAY_PRIVATE_HOST}}"
       CLASSICPRESS_DB_NAME = "classicpress"

@@ -5,6 +5,8 @@
     image = "axllent/mailpit:v1.22.3"
     domains = ["{{domain}}:8025"]
     volumes = ["mailpit-data:/data"]
+    [services.mailpit.health]
+      timeout = "5m"
     [services.mailpit.env]
       MP_DATABASE = "/data/mailpit.db"
       MP_MAX_MESSAGES = "5000"

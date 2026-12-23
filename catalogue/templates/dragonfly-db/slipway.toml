@@ -6,3 +6,5 @@
     domains = ["{{domain}}:6379"]
     volumes = ["dragonfly-db-dragonflydata:/data"]
     secrets = ["DFLY_requirepass"]
+    [services.dragonfly-db.health]
+      timeout = "5m"

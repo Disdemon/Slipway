@@ -5,3 +5,5 @@
     image = "zoraxydocker/zoraxy:v3.3.5"
     domains = ["{{domain}}:8000"]
     volumes = ["zoraxy-config:/opt/zoraxy/config"]
+    [services.zoraxy.health]
+      timeout = "5m"

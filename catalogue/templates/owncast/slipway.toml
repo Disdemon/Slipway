@@ -5,3 +5,5 @@
     image = "owncast/owncast:latest@sha256:39224bb144c13aa84f7cc0028950c4c3f85a860037f9761e872989ba6b400c16"
     domains = ["{{domain}}:8080"]
     volumes = ["owncast-data:/app/data"]
+    [services.owncast.health]
+      timeout = "5m"

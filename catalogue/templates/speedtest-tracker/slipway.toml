@@ -6,6 +6,8 @@
     domains = ["{{domain}}"]
     volumes = ["speedtest-tracker-data:/config"]
     secrets = ["GEN_APP_KEY"]
+    [services.speedtest-tracker.health]
+      timeout = "5m"
     [services.speedtest-tracker.env]
       APP_KEY = "base64:${{speedtest-tracker.GEN_APP_KEY}}"
       DB_CONNECTION = "sqlite"

@@ -6,6 +6,8 @@
     domains = ["{{domain}}:5080"]
     volumes = ["openobserve-data:/data"]
     secrets = ["ZO_ROOT_USER_PASSWORD"]
+    [services.openobserve.health]
+      timeout = "5m"
     [services.openobserve.env]
       ZO_DATA_DIR = "/data"
       ZO_ROOT_USER_EMAIL = "{{admin_email}}"

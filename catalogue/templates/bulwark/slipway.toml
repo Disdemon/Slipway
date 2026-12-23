@@ -6,5 +6,7 @@
     domains = ["{{domain}}:3000"]
     volumes = ["bulwark-config:/app/data/admin", "bulwark-state:/app/data/admin-state"]
     secrets = ["SESSION_SECRET"]
+    [services.bulwark.health]
+      timeout = "5m"
     [services.bulwark.env]
       JMAP_SERVER_URL = "{{jmap_server_url}}"

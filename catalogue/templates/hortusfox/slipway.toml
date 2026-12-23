@@ -6,6 +6,9 @@
     domains = ["{{domain}}"]
     volumes = ["hortusfox-images:/var/www/html/public/img", "hortusfox-logs:/var/www/html/app/logs", "hortusfox-backup:/var/www/html/public/backup", "hortusfox-themes:/var/www/html/public/themes", "hortusfox-migrate:/var/www/html/app/migrations"]
     secrets = ["APP_ADMIN_PASSWORD"]
+    wait_for = ["hortusfox-db"]
+    [services.hortusfox.health]
+      timeout = "5m"
     [services.hortusfox.env]
       APP_ADMIN_EMAIL = "{{admin_email}}"
       APP_TIMEZONE = "UTC"

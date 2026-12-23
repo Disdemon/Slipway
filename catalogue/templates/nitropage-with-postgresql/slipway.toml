@@ -7,6 +7,8 @@
     volumes = ["nitropage-with-postgresql-data:/app/.data"]
     secrets = ["NP_AUTH_PASSWORD", "NP_AUTH_SALT"]
     wait_for = ["nitropage-with-postgresql-db"]
+    [services.nitropage-with-postgresql.health]
+      timeout = "5m"
     [services.nitropage-with-postgresql.env]
       DATABASE_URL = "postgresql://postgresql:${{nitropage-with-postgresql-db.POSTGRES_PASSWORD}}@${{nitropage-with-postgresql-db.SLIPWAY_PRIVATE_HOST}}:5432/nitropage"
 

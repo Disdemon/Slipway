@@ -4,6 +4,9 @@
   [services.sparkyfitness]
     image = "codewithcj/sparkyfitness:v1.12.1"
     domains = ["{{domain}}"]
+    wait_for = ["sparkyfitness-server"]
+    [services.sparkyfitness.health]
+      timeout = "5m"
     [services.sparkyfitness.env]
       SPARKY_FITNESS_FRONTEND_URL = "https://{{domain}}"
       SPARKY_FITNESS_SERVER_HOST = "sparkyfitness-server"
@@ -12,6 +15,7 @@
     image = "codewithcj/sparkyfitness_server:v1.12.1"
     volumes = ["sparkyfitness-server-backup:/app/SparkyFitnessServer/backup", "sparkyfitness-server-uploads:/app/SparkyFitnessServer/uploads"]
     secrets = ["BETTER_AUTH_SECRET", "SPARKY_FITNESS_API_ENCRYPTION_KEY", "SPARKY_FITNESS_APP_DB_PASSWORD"]
+    wait_for = ["sparkyfitness-db"]
     [services.sparkyfitness-server.env]
       ALLOW_PRIVATE_NETWORK_CORS = "false"
       NODE_ENV = "production"

@@ -6,6 +6,8 @@
     domains = ["{{domain}}:8080"]
     volumes = ["shoutrrr-storage:/var/www/html/storage", "shoutrrr-sqlite:/var/www/html/database/sqlite"]
     secrets = ["GEN_APP_KEY"]
+    [services.shoutrrr.health]
+      timeout = "5m"
     [services.shoutrrr.env]
       APP_DEBUG = "false"
       APP_ENV = "production"

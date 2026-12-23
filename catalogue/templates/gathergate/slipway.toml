@@ -7,6 +7,8 @@
     domains = ["{{domain}}:3080"]
     volumes = ["gathergate-data:/data"]
     secrets = ["MASTER_KEY"]
+    [services.gathergate.health]
+      timeout = "5m"
     [services.gathergate.env]
       BASE_URL = "https://{{domain}}"
       DATA_DIR = "/data"

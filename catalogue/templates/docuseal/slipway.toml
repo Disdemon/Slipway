@@ -5,5 +5,7 @@
     image = "docuseal/docuseal:3.3.6"
     domains = ["{{domain}}:3000"]
     volumes = ["docuseal-data:/data"]
+    [services.docuseal.health]
+      timeout = "5m"
     [services.docuseal.env]
       HOST = "https://{{domain}}"

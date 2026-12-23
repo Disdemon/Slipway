@@ -6,6 +6,8 @@
     domains = ["{{domain}}:2333"]
     volumes = ["nodelink-cache:/app/.cache", "nodelink-local-music:/app/local-music", "nodelink-logs:/app/logs"]
     secrets = ["NODELINK_SERVER_PASSWORD"]
+    [services.nodelink.health]
+      timeout = "5m"
     [services.nodelink.env]
       NODELINK_LOGGING_FILE_ENABLED = "false"
       NODELINK_LOGGING_LEVEL = "info"

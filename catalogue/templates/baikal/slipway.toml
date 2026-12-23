@@ -5,5 +5,7 @@
     image = "ckulka/baikal:nginx-php8.2"
     domains = ["{{domain}}"]
     volumes = ["baikal-config:/var/www/baikal/config", "baikal-data:/var/www/baikal/Specific"]
+    [services.baikal.health]
+      timeout = "5m"
     [services.baikal.env]
       TZ = "UTC"

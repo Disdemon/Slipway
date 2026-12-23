@@ -6,6 +6,8 @@
     domains = ["{{domain}}:4000"]
     volumes = ["chatto-data:/data"]
     secrets = ["CHATTO_CORE_ASSETS_SIGNING_SECRET", "CHATTO_CORE_SECRET_KEY", "CHATTO_WEBSERVER_COOKIE_SIGNING_SECRET"]
+    [services.chatto.health]
+      timeout = "5m"
     [services.chatto.env]
       CHATTO_NATS_EMBEDDED_DATA_DIR = "/data"
       CHATTO_NATS_EMBEDDED_ENABLED = "true"

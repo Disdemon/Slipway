@@ -7,6 +7,8 @@
     volumes = ["windshift-data:/data"]
     secrets = ["SSO_SECRET"]
     wait_for = ["windshift-db"]
+    [services.windshift.health]
+      timeout = "5m"
     [services.windshift.env]
       ADDITIONAL_PROXIES = ""
       ATTACHMENT_PATH = "/data/attachments"

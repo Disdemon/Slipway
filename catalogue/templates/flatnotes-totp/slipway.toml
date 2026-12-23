@@ -6,6 +6,8 @@
     domains = ["{{domain}}:8080"]
     volumes = ["flatnotes-totp-data:/data"]
     secrets = ["FLATNOTES_PASSWORD", "FLATNOTES_SECRET_KEY", "FLATNOTES_TOTP_KEY"]
+    [services.flatnotes-totp.health]
+      timeout = "5m"
     [services.flatnotes-totp.env]
       FLATNOTES_AUTH_TYPE = "totp"
       FLATNOTES_PATH_PREFIX = ""

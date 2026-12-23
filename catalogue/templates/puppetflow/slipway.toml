@@ -6,6 +6,9 @@
     domains = ["{{domain}}:8000"]
     volumes = ["puppetflow-framework:/app/storage", "puppetflow-execution:/app/data/execution", "puppetflow-uploads:/app/data/storage"]
     pre_deploy = "php artisan migrate --force"
+    wait_for = ["puppetflow-pinokio", "puppetflow-stream-server"]
+    [services.puppetflow.health]
+      timeout = "5m"
     [services.puppetflow.env]
       APP_ENV = "production"
       APP_KEY = "base64:${{puppetflow-stream-server.GEN_APP_KEY}}"
@@ -48,6 +51,7 @@
     image = "ghcr.io/puppetflow/puppetflow:v2026.11.7"
     command = ["php", "artisan", "queue:work", "--queue=1", "--tries=1", "--timeout=630", "--sleep=3", "--max-jobs=500", "--max-time=3600"]
     volumes = ["puppetflow-framework:/app/storage", "puppetflow-execution:/app/data/execution", "puppetflow-uploads:/app/data/storage"]
+    wait_for = ["puppetflow-stream-server"]
     [services.puppetflow-queue-1.env]
       APP_ENV = "production"
       APP_KEY = "base64:${{puppetflow-stream-server.GEN_APP_KEY}}"
@@ -73,6 +77,7 @@
     image = "ghcr.io/puppetflow/puppetflow:v2026.11.7"
     command = ["php", "artisan", "queue:work", "--queue=2", "--tries=1", "--timeout=630", "--sleep=3", "--max-jobs=500", "--max-time=3600"]
     volumes = ["puppetflow-framework:/app/storage", "puppetflow-execution:/app/data/execution", "puppetflow-uploads:/app/data/storage"]
+    wait_for = ["puppetflow-stream-server"]
     [services.puppetflow-queue-2.env]
       APP_ENV = "production"
       APP_KEY = "base64:${{puppetflow-stream-server.GEN_APP_KEY}}"
@@ -127,6 +132,8 @@
     domains = ["{{puppetflow_stream_server_domain}}:6080"]
     secrets = ["BROWSER_STREAM_SECRET", "GEN_APP_KEY"]
     wait_for = ["puppetflow-redis"]
+    [services.puppetflow-stream-server.health]
+      timeout = "5m"
     [services.puppetflow-stream-server.env]
       APP_ENV = "production"
       APP_KEY = "base64:${{puppetflow-stream-server.GEN_APP_KEY}}"

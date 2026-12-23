@@ -6,6 +6,8 @@
     domains = ["{{domain}}:3000"]
     volumes = ["kutt-db-data:/var/lib/kutt", "kutt-custom:/kutt/custom"]
     secrets = ["JWT_SECRET"]
+    [services.kutt.health]
+      timeout = "5m"
     [services.kutt.env]
       CONTACT_EMAIL = ""
       CUSTOM_DOMAIN_USE_HTTPS = "true"

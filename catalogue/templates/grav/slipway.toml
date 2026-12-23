@@ -5,3 +5,5 @@
     image = "getgrav/grav:php8.4"
     domains = ["{{domain}}"]
     volumes = ["grav-site:/var/www/html"]
+    [services.grav.health]
+      timeout = "5m"

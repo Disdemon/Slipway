@@ -6,6 +6,9 @@
     domains = ["{{domain}}:8080"]
     volumes = ["tandoor-recipes-data:/opt/recipes/staticfiles", "tandoor-recipes-data2:/opt/recipes/mediafiles"]
     secrets = ["SECRET_KEY"]
+    wait_for = ["tandoor-recipes-tandoor-db"]
+    [services.tandoor-recipes.health]
+      timeout = "5m"
     [services.tandoor-recipes.env]
       ALLOWED_HOSTS = "{{domain}}"
       CSRF_TRUSTED_ORIGINS = "https://{{domain}}"

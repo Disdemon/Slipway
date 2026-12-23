@@ -6,6 +6,8 @@
     entrypoint = ["sh", "docker/entrypoint.sh"]
     domains = ["{{domain}}:8000"]
     wait_for = ["honcho-database", "honcho-redis"]
+    [services.honcho.health]
+      timeout = "5m"
     [services.honcho.env]
       AUTH_USE_AUTH = "false"
       CACHE_ENABLED = "true"

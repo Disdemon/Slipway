@@ -5,8 +5,11 @@
     image = "odoo:17.0"
     domains = ["{{domain}}:8069"]
     volumes = ["odoo-17-odoo-web-data:/var/lib/odoo", "odoo-17-extra-addons:/mnt/extra-addons"]
+    wait_for = ["odoo-17-db"]
     [services.odoo-17.files]
       "/etc/odoo/odoo.conf" = "FILE_ETC_ODOO_ODOO_CONF"
+    [services.odoo-17.health]
+      timeout = "5m"
     [services.odoo-17.env]
       FILE_ETC_ODOO_ODOO_CONF = "[options]\naddons_path = /mnt/extra-addons\ndata_dir = /var/lib/odoo\nproxy_mode = True\n"
       HOST = "${{odoo-17-db.SLIPWAY_PRIVATE_HOST}}"
