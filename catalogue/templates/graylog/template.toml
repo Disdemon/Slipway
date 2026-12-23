@@ -1,0 +1,18 @@
+title = "Graylog"
+description = "Graylog Open collects, indexes, and searches logs, with dashboards and alerts. Includes MongoDB and OpenSearch."
+category = "Monitoring"
+website = "https://graylog.org/"
+tags = ["monitoring", "logging"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["graylog.GRAYLOG_ADMIN_PASSWORD", "graylog.GRAYLOG_PASSWORD_SECRET"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.graylog]
+    GRAYLOG_ADMIN_PASSWORD = "alnum:32"
+    GRAYLOG_PASSWORD_SECRET = "alnum:96"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

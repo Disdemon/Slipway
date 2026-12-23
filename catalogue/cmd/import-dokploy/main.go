@@ -10,7 +10,6 @@ package main
 import (
 	"bytes"
 	"cmp"
-	"context"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -18,13 +17,9 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strings"
-	"sync"
-	"time"
 
 	"github.com/Disdemon/Slipway/catalogue/internal/convert"
-	"github.com/Disdemon/Slipway/internal/registry"
 	"github.com/Disdemon/Slipway/templates"
 )
 
@@ -53,11 +48,9 @@ func run(from, out, verifiedDir, report, digestFile string) error {
 	if err != nil {
 		return err
 	}
-	pins := &pins{known: map[string]string{}, failed: map[string]error{}}
-	if raw, err := os.ReadFile(digestFile); err == nil {
-		if err := json.Unmarshal(raw, &pins.known); err != nil {
-			return fmt.Errorf("%s: %w", digestFile, err)
-		}
+	pins, err := convert.ReadPins(digestFile)
+	if err != nil {
+		return err
 	}
 
 	// What Slipway has already, but for what this wrote before.
@@ -99,7 +92,7 @@ func run(from, out, verifiedDir, report, digestFile string) error {
 			images = append(images, a.src.images()...)
 		}
 	}
-	pins.look(images)
+	pins.Look(images)
 
 	written, logos := 0, map[string][]byte{} // by same(name)
 	kinds := map[string]string{}
@@ -120,7 +113,7 @@ func run(from, out, verifiedDir, report, digestFile string) error {
 			skipped = append(skipped, fmt.Sprintf("- %s: it is called %s now", a.name, now))
 			continue
 		}
-		got, err := a.src.convert(cmp.Or(known[a.name], a.name), pins.pin)
+		got, err := a.src.convert(cmp.Or(known[a.name], a.name), pins.Pin)
 		if err != nil {
 			skipped = append(skipped, fmt.Sprintf("- %s: %v", a.name, err))
 			continue
@@ -163,11 +156,7 @@ func run(from, out, verifiedDir, report, digestFile string) error {
 	if err := os.WriteFile(report, r.Bytes(), 0o644); err != nil {
 		return err
 	}
-	raw, err := json.MarshalIndent(pins.known, "", " ")
-	if err != nil {
-		return err
-	}
-	if err := os.WriteFile(digestFile, append(raw, '\n'), 0o644); err != nil {
+	if err := pins.Write(digestFile); err != nil {
 		return err
 	}
 	fmt.Printf("%d converted, %d left out (see %s); %d templates have a logo\n", written, len(skipped), report, withLogo)
@@ -186,69 +175,6 @@ var variantRe = regexp.MustCompile(`-(with|without)-.*$`)
 func same(name string) string {
 	name = strings.NewReplacer("-with-", "-", "postgresql", "postgres").Replace(strings.ToLower(name))
 	return strings.NewReplacer("-", "", "_", "", ".", "").Replace(name)
-}
-
-// pins gives images that name no version the one their tag has now, so that
-// everybody who deploys the template runs the same, and finds out which
-// images are gone.
-type pins struct {
-	known  map[string]string
-	failed map[string]error
-}
-
-func (p *pins) look(images []string) {
-	var mu sync.Mutex
-	var wg sync.WaitGroup
-	slots := make(chan struct{}, 12)
-	d := registry.NewDigests(nil)
-	slices.Sort(images)
-	for _, image := range slices.Compact(images) {
-		if p.known[image] != "" {
-			continue
-		}
-		slots <- struct{}{}
-		wg.Go(func() {
-			defer func() { <-slots }()
-			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-			defer cancel()
-			got, err := d.Digest(ctx, image, nil)
-			mu.Lock()
-			defer mu.Unlock()
-			if err != nil {
-				p.failed[image] = err
-				return
-			}
-			if floating(image) {
-				p.known[image] = got
-			}
-		})
-	}
-	wg.Wait()
-}
-
-func (p *pins) pin(image string) (string, error) {
-	if d := p.known[image]; d != "" {
-		return image + "@" + d, nil
-	}
-	if errors.Is(p.failed[image], registry.ErrNoImage) {
-		return "", fmt.Errorf("its image %s is not public any more", image)
-	}
-	if !floating(image) {
-		return image, nil
-	}
-	return "", fmt.Errorf("the version of %s could not be looked up", image)
-}
-
-// floating reports whether an image names no version of its own.
-func floating(image string) bool {
-	if strings.Contains(image, "@") {
-		return false
-	}
-	tag := ""
-	if i := strings.LastIndex(image, ":"); i > strings.LastIndex(image, "/") {
-		tag = image[i+1:]
-	}
-	return tag == "" || tag == "latest" || strings.HasSuffix(tag, "-latest")
 }
 
 // read reads a blueprint's three files.

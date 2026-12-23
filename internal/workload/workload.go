@@ -22,9 +22,14 @@ import (
 
 // Spec is one workload.
 type Spec struct {
-	Name        string            `json:"name"`
-	Image       string            `json:"image"`
-	Command     []string          `json:"command,omitempty"`
+	Name    string   `json:"name"`
+	Image   string   `json:"image"`
+	Command []string `json:"command,omitempty"`
+	// Entrypoint replaces the image's, with Command as its arguments, and
+	// User is who the container runs as, user[:group]. Empty means the
+	// image's own. See docs/adr/0077-entrypoint-user-and-shared-volumes.md.
+	Entrypoint  []string          `json:"entrypoint,omitempty"`
+	User        string            `json:"user,omitempty"`
 	Env         map[string]string `json:"env,omitempty"`
 	Ports       []Port            `json:"ports,omitempty"`
 	Volumes     []Volume          `json:"volumes,omitempty"`
@@ -173,6 +178,7 @@ var (
 	nameRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 	// notVariableRe matches what a variable's name leaves out of a path.
 	notVariableRe = regexp.MustCompile(`[^A-Z0-9]+`)
+	userRe        = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,63}(:[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,63})?$`)
 	volumeRe      = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$`)
 )
 
@@ -199,6 +205,18 @@ func (s Spec) Validate() error {
 			add("command contains a NUL byte")
 			break
 		}
+	}
+	if len(s.Entrypoint) > maxCommand {
+		add("entrypoint has more than %d arguments", maxCommand)
+	}
+	if slices.ContainsFunc(s.Entrypoint, func(arg string) bool { return strings.ContainsRune(arg, 0) }) {
+		add("entrypoint contains a NUL byte")
+	}
+	if len(s.Entrypoint) > 0 && s.Entrypoint[0] == "" {
+		add("entrypoint names no program")
+	}
+	if s.User != "" && !userRe.MatchString(s.User) {
+		add("user %q must be a name or number, with :group after it if it needs one", s.User)
 	}
 	if len(s.Env) > maxEnv {
 		add("more than %d environment variables", maxEnv)
@@ -357,6 +375,9 @@ func (s Spec) Normalized() Spec {
 	if len(s.Command) == 0 {
 		out.Command = nil
 	}
+	if len(s.Entrypoint) == 0 {
+		out.Entrypoint = nil
+	}
 	if len(s.Env) == 0 {
 		out.Env = nil
 	}
@@ -416,6 +437,18 @@ func (s Spec) Hash() string {
 	return hex.EncodeToString(sum[:])
 }
 
+// JobEntrypoint is the entrypoint of a command run beside the service, as a
+// cron job is, or nil for the image's own. One that is a script of its own,
+// sh -c '...', would run the service instead of the command.
+func (s Spec) JobEntrypoint() []string {
+	if len(s.Entrypoint) > 2 && strings.HasSuffix(s.Entrypoint[0], "sh") && slices.ContainsFunc(s.Entrypoint[1:len(s.Entrypoint)-1], func(arg string) bool {
+		return len(arg) > 1 && arg[0] == '-' && arg[1] != '-' && strings.HasSuffix(arg, "c")
+	}) {
+		return nil
+	}
+	return s.Entrypoint
+}
+
 // HealthTimeout is how long a new container has to pass its health check.
 func (s Spec) HealthTimeout() int {
 	if s.Health != nil && s.Health.TimeoutSeconds > 0 {
@@ -468,6 +501,8 @@ func (s Spec) Proto() *agentv1.Workload {
 		Name:        s.Name,
 		Image:       s.PinnedImage(),
 		Command:     slices.Clone(s.Command),
+		Entrypoint:  slices.Clone(s.Entrypoint),
+		User:        s.User,
 		MemoryBytes: s.MemoryBytes,
 		CpuMillis:   s.CPUMillis,
 
@@ -513,6 +548,8 @@ func FromProto(w *agentv1.Workload) Spec {
 		Name:        w.GetName(),
 		Image:       w.GetImage(),
 		Command:     slices.Clone(w.GetCommand()),
+		Entrypoint:  slices.Clone(w.GetEntrypoint()),
+		User:        w.GetUser(),
 		MemoryBytes: w.GetMemoryBytes(),
 		CPUMillis:   w.GetCpuMillis(),
 

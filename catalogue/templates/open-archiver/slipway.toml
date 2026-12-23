@@ -1,0 +1,47 @@
+# Open Archiver: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.open-archiver]
+    image = "logiclabshq/open-archiver:v0.6.2"
+    domains = ["{{domain}}:3000"]
+    volumes = ["open-archiver-archiver-data:/var/data/open-archiver"]
+    secrets = ["ENCRYPTION_KEY", "JWT_SECRET", "STORAGE_ENCRYPTION_KEY"]
+    [services.open-archiver.env]
+      BODY_SIZE_LIMIT = "100M"
+      DATABASE_URL = "postgresql://postgres:${{open-archiver-postgres.POSTGRES_PASSWORD}}@${{open-archiver-postgres.SLIPWAY_PRIVATE_HOST}}:5432/open_archive"
+      JWT_EXPIRES_IN = "7d"
+      MEILI_HOST = "http://${{open-archiver-meilisearch.SLIPWAY_PRIVATE_HOST}}:7700"
+      MEILI_MASTER_KEY = "${{open-archiver-meilisearch.MEILI_MASTER_KEY}}"
+      NODE_ENV = "production"
+      PORT_BACKEND = "4000"
+      PORT_FRONTEND = "3000"
+      POSTGRES_DB = "open_archive"
+      POSTGRES_PASSWORD = "${{open-archiver-postgres.POSTGRES_PASSWORD}}"
+      POSTGRES_USER = "postgres"
+      RATE_LIMIT_MAX_REQUESTS = "100"
+      RATE_LIMIT_WINDOW_MS = "60000"
+      REDIS_HOST = "${{open-archiver-valkey.SLIPWAY_PRIVATE_HOST}}"
+      REDIS_PASSWORD = "${{open-archiver-valkey.PASSWORD_VALKEY}}"
+      REDIS_PORT = "6379"
+      REDIS_TLS_ENABLED = "false"
+      STORAGE_LOCAL_ROOT_PATH = "/var/data/open-archiver"
+      STORAGE_S3_FORCE_PATH_STYLE = "false"
+      STORAGE_TYPE = "local"
+      SYNC_FREQUENCY = "* * * * *"
+  [services.open-archiver-meilisearch]
+    image = "getmeili/meilisearch:v1.38"
+    volumes = ["open-archiver-meilisearch-data:/meili_data"]
+    secrets = ["MEILI_MASTER_KEY"]
+  [services.open-archiver-valkey]
+    image = "valkey/valkey:8-alpine"
+    command = ["sh", "-c", "exec 'valkey-server' '--requirepass' \"${PASSWORD_VALKEY}\""]
+    volumes = ["open-archiver-valkey-data:/data"]
+    secrets = ["PASSWORD_VALKEY"]
+
+[databases]
+  [databases.open-archiver-postgres]
+    engine = "postgres"
+    version = "17-alpine"
+    [databases.open-archiver-postgres.env]
+      POSTGRES_DB = "open_archive"
+      POSTGRES_USER = "postgres"

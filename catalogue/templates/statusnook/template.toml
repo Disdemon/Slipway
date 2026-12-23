@@ -1,10 +1,10 @@
 title = "Statusnook"
-description = "Statusnook is an open-source status page and monitoring tool - deploy a status page for your services and start monitoring endpoints in minutes, with alerts and a public history page."
+description = "Effortlessly deploy a status page and start monitoring endpoints in minutes"
 category = "Monitoring"
 website = "https://statusnook.com"
-tags = ["monitoring", "status-page", "uptime"]
-source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
-notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+tags = ["go", "html", "monitoring", "sqlite", "self", "hosted", "status", "page", "htmx", "smtp", "slack"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
 
 [check]
   path = "/"

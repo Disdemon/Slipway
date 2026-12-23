@@ -1,6 +1,7 @@
 package workload
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -175,6 +176,42 @@ func TestPreDeploy(t *testing.T) {
 		s.PreDeploy = &p
 		if err := s.Validate(); err == nil || !strings.Contains(err.Error(), "pre-deploy") {
 			t.Errorf("%.30q %d: err = %v", p.Command, p.TimeoutSeconds, err)
+		}
+	}
+}
+
+func TestEntrypointAndUser(t *testing.T) {
+	s := Spec{Name: "web", Image: "app:1"}
+	plain := s.Hash()
+	s.Entrypoint = []string{}
+	if s.Hash() != plain {
+		t.Error("an empty entrypoint changes the hash")
+	}
+	s.Entrypoint, s.User = []string{"/run"}, "app:app"
+	if s.Hash() == plain || s.Validate() != nil {
+		t.Errorf("hash unchanged, or %v", s.Validate())
+	}
+	if got := FromProto(s.Proto()); got.User != s.User || !slices.Equal(got.Entrypoint, s.Entrypoint) {
+		t.Errorf("round trip %+v", got)
+	}
+	for _, user := range []string{"a b", ":1", "a:", "-u", "a:b:c", "$X"} {
+		if (Spec{Name: "web", Image: "app:1", User: user}).Validate() == nil {
+			t.Errorf("user %q is accepted", user)
+		}
+	}
+	// A job runs through a wrapper, and not in place of a script.
+	for _, c := range []struct {
+		entrypoint []string
+		kept       bool
+	}{
+		{[]string{"docker/entrypoints/rails.sh"}, true},
+		{[]string{"/bin/bash", "-c"}, true},
+		{[]string{"tini", "--"}, true},
+		{[]string{"sh", "-c", "sleep 5; serve"}, false},
+		{[]string{"/bin/sh", "-ec", "serve"}, false},
+	} {
+		if got := (Spec{Entrypoint: c.entrypoint}).JobEntrypoint(); (len(got) > 0) != c.kept {
+			t.Errorf("%q gives %q", c.entrypoint, got)
 		}
 	}
 }

@@ -1,0 +1,12 @@
+# Surrealdb: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.surrealdb]
+    image = "surrealdb/surrealdb:v2.3.10"
+    command = ["start", "rocksdb:/db_data/data.db"]
+    user = "root"
+    domains = ["{{domain}}:8000"]
+    volumes = ["surrealdb-db-data:/usr/app/data"]
+    secrets = ["SURREAL_PASS"]
+    [services.surrealdb.env]
+      SURREAL_USER = "admin"

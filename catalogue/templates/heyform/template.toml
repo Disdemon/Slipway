@@ -1,15 +1,17 @@
 title = "HeyForm"
 description = "Allows anyone to create engaging conversational forms for surveys, questionnaires, quizzes, and polls. No coding skills required."
 category = "Productivity"
-website = "https://heyform.net"
-tags = ["form", "builder", "questionnaire", "quiz", "survey"]
-source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
-notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+website = "https://docs.heyform.net/open-source/self-hosting"
+tags = ["form", "builder", "forms", "survey", "quiz", "open-source", "self-hosted", "docker"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
 
 [generate]
   [generate.heyform]
-    FORM_ENCRYPTION_KEY = "base64:64"
-    SESSION_KEY = "base64:64"
+    FORM_ENCRYPTION_KEY = "base64:48"
+    SESSION_KEY = "base64:48"
+  [generate.heyform-keydb]
+    KEYDB_PASSWORD = "alnum:32"
 
 [check]
   path = "/"

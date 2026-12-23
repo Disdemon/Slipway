@@ -1,0 +1,26 @@
+# Forgejo: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.forgejo]
+    image = "codeberg.org/forgejo/forgejo:16"
+    domains = ["{{domain}}:3000"]
+    volumes = ["forgejo-server:/data"]
+    [services.forgejo.env]
+      FORGEJO__database__DB_TYPE = "postgres"
+      FORGEJO__database__HOST = "${{forgejo-db.SLIPWAY_PRIVATE_HOST}}:5432"
+      FORGEJO__database__NAME = "forgejo"
+      FORGEJO__database__PASSWD = "${{forgejo-db.POSTGRES_PASSWORD}}"
+      FORGEJO__database__USER = "forgejo"
+      FORGEJO__server__DOMAIN = "{{domain}}"
+      FORGEJO__server__ROOT_URL = "https://{{domain}}/"
+      FORGEJO__server__SSH_DOMAIN = "{{domain}}"
+      USER_GID = "1000"
+      USER_UID = "1000"
+
+[databases]
+  [databases.forgejo-db]
+    engine = "postgres"
+    version = "17"
+    [databases.forgejo-db.env]
+      POSTGRES_DB = "forgejo"
+      POSTGRES_USER = "forgejo"

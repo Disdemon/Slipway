@@ -1,0 +1,18 @@
+title = "Uptimekit"
+description = "The modern open-source status page and monitoring solution."
+category = "Monitoring"
+website = "https://uptimekit.dev/"
+tags = ["monitoring", "uptime", "status-page", "distributed"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.uptimekit]
+    BETTER_AUTH_SECRET = "base64:64"
+  [generate.uptimekit-clickhouse]
+    CLICKHOUSE_PASSWORD = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

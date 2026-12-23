@@ -1,0 +1,63 @@
+# Twenty: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.twenty]
+    image = "twentycrm/twenty:v2.58"
+    domains = ["{{domain}}:3000"]
+    volumes = ["twenty-local-storage:/app/packages/twenty-server/.local-storage"]
+    secrets = ["APP_SECRET", "ENCRYPTION_KEY"]
+    [services.twenty.env]
+      API_RATE_LIMITING_LIMIT = "100"
+      API_RATE_LIMITING_TTL = "100"
+      DEBUG_MODE = "false"
+      EMAIL_DRIVER = "logger"
+      ENABLE_DB_MIGRATIONS = "true"
+      FRONT_BASE_URL = "https://{{domain}}"
+      IS_SIGN_UP_DISABLED = "false"
+      PASSWORD_RESET_TOKEN_EXPIRES_IN = "5m"
+      PG_DATABASE_URL = "postgres://postgres:${{twenty-postgres.POSTGRES_PASSWORD}}@${{twenty-postgres.SLIPWAY_PRIVATE_HOST}}:5432/twenty-db"
+      POSTGRES_ADMIN_PASSWORD = "${{twenty-postgres.POSTGRES_PASSWORD}}"
+      REDIS_URL = "redis://${{twenty-redis.SLIPWAY_PRIVATE_HOST}}:6379"
+      SERVER_URL = "https://{{domain}}"
+      SIGN_IN_PREFILLED = "false"
+      STORAGE_TYPE = "local"
+      TELEMETRY_ENABLED = "false"
+      WORKSPACE_INACTIVE_DAYS_BEFORE_DELETION = "21"
+      WORKSPACE_INACTIVE_DAYS_BEFORE_NOTIFICATION = "7"
+  [services.twenty-redis]
+    image = "redis:7-alpine"
+    volumes = ["twenty-redis-data:/data"]
+  [services.twenty-worker]
+    image = "twentycrm/twenty:v2.58"
+    command = ["yarn", "worker:prod"]
+    volumes = ["twenty-local-storage:/app/packages/twenty-server/.local-storage"]
+    [services.twenty-worker.env]
+      API_RATE_LIMITING_LIMIT = "100"
+      API_RATE_LIMITING_TTL = "100"
+      APP_SECRET = "${{twenty.APP_SECRET}}"
+      DEBUG_MODE = "false"
+      DISABLE_CRON_JOBS_REGISTRATION = "true"
+      DISABLE_DB_MIGRATIONS = "true"
+      EMAIL_DRIVER = "logger"
+      ENABLE_DB_MIGRATIONS = "true"
+      ENCRYPTION_KEY = "${{twenty.ENCRYPTION_KEY}}"
+      FRONT_BASE_URL = "https://{{domain}}"
+      IS_SIGN_UP_DISABLED = "false"
+      PASSWORD_RESET_TOKEN_EXPIRES_IN = "5m"
+      PG_DATABASE_URL = "postgres://postgres:${{twenty-postgres.POSTGRES_PASSWORD}}@${{twenty-postgres.SLIPWAY_PRIVATE_HOST}}:5432/twenty-db"
+      POSTGRES_ADMIN_PASSWORD = "${{twenty-postgres.POSTGRES_PASSWORD}}"
+      REDIS_URL = "redis://${{twenty-redis.SLIPWAY_PRIVATE_HOST}}:6379"
+      SERVER_URL = "https://{{domain}}"
+      SIGN_IN_PREFILLED = "false"
+      STORAGE_TYPE = "local"
+      TELEMETRY_ENABLED = "false"
+      WORKSPACE_INACTIVE_DAYS_BEFORE_DELETION = "21"
+      WORKSPACE_INACTIVE_DAYS_BEFORE_NOTIFICATION = "7"
+
+[databases]
+  [databases.twenty-postgres]
+    engine = "postgres"
+    version = "16-alpine"
+    [databases.twenty-postgres.env]
+      POSTGRES_DB = "twenty-db"
+      POSTGRES_USER = "postgres"

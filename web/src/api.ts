@@ -68,7 +68,7 @@ export type Passkey = { id: string; name: string; created_at: string; last_used_
 // SVG of its otpauth:// link.
 export type TOTPSetup = { secret: string; uri: string; qr: string }
 
-export type SettingsChange = { command?: string } & Partial<Pick<Spec, 'health' | 'memory_bytes' | 'cpu_millis' | 'memory_reserved_bytes' | 'cpu_reserved_millis' | 'volumes' | 'ports'>>
+export type SettingsChange = { command?: string; entrypoint?: string; user?: string } & Partial<Pick<Spec, 'health' | 'memory_bytes' | 'cpu_millis' | 'memory_reserved_bytes' | 'cpu_reserved_millis' | 'volumes' | 'ports'>>
 export type FreeDomain = { host: string; server?: string; address?: string; message?: string }
 // A one-time token for a new server, and the command that uses it.
 export type JoinToken = { token: string; expires_at: string; uses: number; join_command: string; install_command: string }
@@ -95,6 +95,10 @@ export type Spec = {
   // The version of the image Slipway looked up last, sha256:<hex>.
   digest?: string
   command?: string[]
+  // entrypoint replaces the image's, with command as its arguments; user is
+  // who the container runs as, user[:group] (ADR-077).
+  entrypoint?: string[]
+  user?: string
   env?: Record<string, string>
   ports?: Port[]
   volumes?: { name: string; path: string; read_only?: boolean }[]

@@ -1,0 +1,20 @@
+# Docker Registry: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.registry]
+    image = "registry:3"
+    entrypoint = ["sh", "/entrypoint.sh"]
+    domains = ["{{domain}}:5000"]
+    volumes = ["registry-data:/var/lib/registry"]
+    secrets = ["PASSWORD"]
+    [services.registry.files]
+      "/entrypoint.sh" = "FILE_ENTRYPOINT_SH"
+      "/etc/docker/registry/config.yml" = "FILE_ETC_DOCKER_REGISTRY_CONFIG_YML"
+    [services.registry.env]
+      FILE_ENTRYPOINT_SH = "#!/usr/bin/env sh\n\nset -e \n\nif [ -z \"$USERNAME\" ] || [ -z \"$PASSWORD\" ]; then\n    echo \"Error: USERNAME and PASSWORD environment variables must be set\"\n    exit 1\nfi\n\napk add --no-cache apache2-utils\nmkdir -p \"$(dirname \"$REGISTRY_AUTH_HTPASSWD_PATH\")\"\nchmod 755 \"$(dirname \"$REGISTRY_AUTH_HTPASSWD_PATH\")\"\nhtpasswd -Bbc \"$REGISTRY_AUTH_HTPASSWD_PATH\" \"$USERNAME\" \"$PASSWORD\"\nregistry serve /etc/docker/registry/config.yml\n"
+      FILE_ETC_DOCKER_REGISTRY_CONFIG_YML = "version: 0.1\n\nlog:\n  fields:\n    service: registry\nstorage:\n  cache:\n    blobdescriptor: inmemory\n  filesystem:\n    rootdirectory: /var/lib/registry\nhttp:\n  addr: :5000\n  headers:\n    X-Content-Type-Options: [nosniff]\nhealth:\n  storagedriver:\n    enabled: true\n    interval: 10s\n    threshold: 3\n"
+      REGISTRY_AUTH = "htpasswd"
+      REGISTRY_AUTH_HTPASSWD_PATH = "/auth/registry.password"
+      REGISTRY_AUTH_HTPASSWD_REALM = "Registry Realm"
+      REGISTRY_HTTP_RELATIVEURLS = "true"
+      USERNAME = "admin"

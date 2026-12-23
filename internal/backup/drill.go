@@ -601,7 +601,7 @@ func (r *Runner) pitr(ctx context.Context, job *agentv1.Backup) error {
 		return err
 	}
 
-	release, err := r.hold(ctx, job.GetWorkload(), fmt.Sprintf("its data is being restored by #%d", job.GetNumber()))
+	release, err := r.hold(ctx, job, fmt.Sprintf("its data is being restored by #%d", job.GetNumber()))
 	if err != nil {
 		return err
 	}

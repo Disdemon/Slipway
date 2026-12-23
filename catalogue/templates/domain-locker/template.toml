@@ -1,0 +1,12 @@
+title = "Domain Locker"
+description = "Domain Locker is an open-source tool for tracking domain expirations and sending renewal reminders."
+category = "Monitoring"
+website = "https://domain-locker.com/"
+tags = ["domains", "monitoring", "utilities", "postgres"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

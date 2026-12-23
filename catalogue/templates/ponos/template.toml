@@ -1,0 +1,18 @@
+title = "Ponos"
+description = "A harness around Claude Code that runs your tasks — code or not — from Notion or its own board: a ticket comes back as a pull request on GitHub, a text, an action carried out or a post, and nothing ships until you say yes. Web console, Telegram and Slack."
+category = "AI"
+website = "https://the-ponos.app/"
+tags = ["ai", "ai-agent", "automation", "claude", "developer-tools", "notion", "github"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["ponos.PONOS_WEB_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.ponos]
+    PONOS_WEB_PASSWORD = "alnum:32"
+    PONOS_WEB_TOKEN = "alnum:48"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

@@ -1,0 +1,28 @@
+# Frameleaf: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.frameleaf]
+    image = "ghcr.io/frameleaf/frameleaf-server:frameleaf-v1.2.3"
+    domains = ["{{domain}}:2283"]
+    volumes = ["frameleaf-library:/data", "frameleaf-studio-worker:/run/frameleaf/studio-worker"]
+    secrets = ["DB_PASSWORD"]
+    [services.frameleaf.env]
+      DB_DATABASE_NAME = "frameleaf"
+      DB_HOSTNAME = "frameleaf-database"
+      DB_USERNAME = "frameleaf"
+      FRAMELEAF_MACHINE_LEARNING_URL = "http://frameleaf-machine-learning:3003"
+      TZ = "Etc/UTC"
+  [services.frameleaf-database]
+    image = "ghcr.io/frameleaf/frameleaf-postgres:19beta4-pgvector0.8.7@sha256:7b155ed85302ab66c1022309f1f70f0b79f98f70bd52af8d7d3611a0cbf08cf0"
+    volumes = ["frameleaf-database-postgres:/var/lib/postgresql"]
+    [services.frameleaf-database.env]
+      POSTGRES_DB = "frameleaf"
+      POSTGRES_INITDB_ARGS = "--data-checksums"
+      POSTGRES_PASSWORD = "${{frameleaf.DB_PASSWORD}}"
+      POSTGRES_USER = "frameleaf"
+  [services.frameleaf-machine-learning]
+    image = "ghcr.io/frameleaf/frameleaf-machine-learning:frameleaf-v1.2.3"
+    volumes = ["frameleaf-machine-learning-data:/cache", "frameleaf-studio-worker:/run/frameleaf/studio-worker:ro"]
+    [services.frameleaf-machine-learning.env]
+      FRAMELEAF_STUDIO_WORKER_SERVER_URL = "http://frameleaf:2283"
+      TZ = "Etc/UTC"

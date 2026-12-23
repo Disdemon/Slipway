@@ -1,0 +1,20 @@
+# Evershop: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.evershop]
+    image = "evershop/evershop:latest@sha256:385934128c115f0ea92df17f5d70998532208d4a94b9b6b28149af74b5b3f6b2"
+    domains = ["{{domain}}:3000"]
+    [services.evershop.env]
+      DB_HOST = "${{evershop-database.SLIPWAY_PRIVATE_HOST}}"
+      DB_NAME = "evershop"
+      DB_PASSWORD = "${{evershop-database.POSTGRES_PASSWORD}}"
+      DB_PORT = "5432"
+      DB_USER = "postgres"
+
+[databases]
+  [databases.evershop-database]
+    engine = "postgres"
+    version = "16"
+    [databases.evershop-database.env]
+      POSTGRES_DB = "evershop"
+      POSTGRES_USER = "postgres"

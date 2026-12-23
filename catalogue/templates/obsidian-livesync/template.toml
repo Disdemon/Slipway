@@ -1,0 +1,16 @@
+title = "Obsidian Livesync"
+description = "Obsidian LiveSync with CouchDB for real-time note synchronization."
+category = "Database"
+website = "https://obsidian.md/sync"
+tags = ["database", "sync", "obsidian"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.obsidian-livesync]
+    COUCHDB_PASSWORD = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

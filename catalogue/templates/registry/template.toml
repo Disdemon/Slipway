@@ -1,0 +1,17 @@
+title = "Docker Registry"
+description = "Distribution implementation for storing and distributing of Docker container images and artifacts."
+category = "Other"
+website = "https://hub.docker.com/_/registry"
+tags = ["registry", "docker", "self-hosted"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["registry.PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.registry]
+    PASSWORD = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

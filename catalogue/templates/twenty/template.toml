@@ -1,0 +1,17 @@
+title = "Twenty"
+description = "Twenty is a CRM designed to fit your unique business needs."
+category = "Productivity"
+website = "https://docs.twenty.com"
+tags = ["crm", "self-hosted", "dashboard"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running.\nOptional settings it reads, which you can add on the Variables tab: EMAIL_FROM_ADDRESS, EMAIL_FROM_NAME, EMAIL_SMTP_HOST, EMAIL_SMTP_PASSWORD, EMAIL_SMTP_PORT, EMAIL_SMTP_USER, EMAIL_SYSTEM_ADDRESS, STORAGE_S3_ACCESS_KEY_ID, STORAGE_S3_ENDPOINT, STORAGE_S3_NAME, STORAGE_S3_REGION, STORAGE_S3_SECRET_ACCESS_KEY."
+
+[generate]
+  [generate.twenty]
+    APP_SECRET = "base64:24"
+    ENCRYPTION_KEY = "base64:24"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

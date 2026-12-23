@@ -1,6 +1,7 @@
 package eject
 
 import (
+	"strings"
 	"testing"
 
 	"go.yaml.in/yaml/v3"
@@ -28,5 +29,26 @@ func TestEjectFiles(t *testing.T) {
 	}
 	if web.Environment["A"] != "1" || web.Environment["CONF"] != "" || web.Environment["KEY"] != "" {
 		t.Errorf("environment: %v", web.Environment)
+	}
+}
+
+// Services that share a volume still do.
+func TestEjectSharedVolume(t *testing.T) {
+	spec := func(name string) state.Service {
+		return state.Service{Project: "shop", Name: name, Spec: workload.Spec{Name: name, Image: "app:1", Entrypoint: []string{"/run"}, User: "1000",
+			Volumes: []workload.Volume{{Name: "uploads", Path: "/" + name}}}}
+	}
+	out, err := Eject(Input{Project: "shop", Services: []state.Service{spec("web"), spec("worker")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cf := string(out.Files["docker-compose.yml"])
+	for _, want := range []string{"web-uploads:/web", "web-uploads:/worker", "- /run", `user: "1000"`} {
+		if !strings.Contains(cf, want) {
+			t.Errorf("no %s in\n%s", want, cf)
+		}
+	}
+	if strings.Contains(cf, "worker-uploads") {
+		t.Errorf("two volumes in\n%s", cf)
 	}
 }

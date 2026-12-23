@@ -1,0 +1,20 @@
+title = "Chatwoot"
+description = "Delightful customer relationships at scale."
+category = "Communication"
+website = "https://www.chatwoot.com/docs/self-hosted/"
+tags = ["chatwoot", "chat", "api", "open", "source", "rails", "redis", "postgresql", "sidekiq"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running.\nOptional settings it reads, which you can add on the Variables tab: DEFAULT_LOCALE, MAILER_SENDER_EMAIL, SMTP_ADDRESS, SMTP_AUTHENTICATION, SMTP_DOMAIN, SMTP_ENABLE_STARTTLS_AUTO, SMTP_PASSWORD, SMTP_PORT, SMTP_USERNAME."
+
+[generate]
+  [generate.chatwoot]
+    SECRET_KEY_BASE = "alnum:32"
+  [generate.chatwoot-postgres]
+    POSTGRES_PASSWORD = "alnum:32"
+  [generate.chatwoot-redis]
+    PASSWORD_REDIS = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

@@ -1,0 +1,24 @@
+title = "Typebot"
+description = "Typebot is an open-source chatbot builder platform."
+category = "AI"
+website = "https://typebot.io/"
+tags = ["chatbot", "builder", "open-source"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[[inputs]]
+  key = "typebot_viewer_domain"
+  label = "Domain for typebot-viewer"
+  hint = "Another domain pointed at your servers."
+  kind = "domain"
+  default = ""
+  optional = false
+
+[generate]
+  [generate.typebot]
+    ENCRYPTION_SECRET = "base64:24"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

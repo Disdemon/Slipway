@@ -1,0 +1,35 @@
+# Authentik: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.authentik]
+    image = "ghcr.io/goauthentik/server:2026.8.2"
+    command = ["server"]
+    domains = ["{{domain}}:9000", "{{authentik_domain}}:9443"]
+    volumes = ["authentik-data:/data", "authentik-custom-templates:/templates"]
+    secrets = ["AUTHENTIK_SECRET_KEY"]
+    [services.authentik.env]
+      AUTHENTIK_POSTGRESQL__HOST = "${{authentik-postgresql.SLIPWAY_PRIVATE_HOST}}"
+      AUTHENTIK_POSTGRESQL__NAME = "authentik"
+      AUTHENTIK_POSTGRESQL__PASSWORD = "${{authentik-postgresql.POSTGRES_PASSWORD}}"
+      AUTHENTIK_POSTGRESQL__USER = "authentik"
+      AUTHENTIK_WEB__BASE_URL = "https://{{domain}}"
+  [services.authentik-worker]
+    image = "ghcr.io/goauthentik/server:2026.8.2"
+    command = ["worker"]
+    user = "root"
+    volumes = ["authentik-data:/data", "authentik-worker-certs:/certs", "authentik-custom-templates:/templates"]
+    [services.authentik-worker.env]
+      AUTHENTIK_POSTGRESQL__HOST = "${{authentik-postgresql.SLIPWAY_PRIVATE_HOST}}"
+      AUTHENTIK_POSTGRESQL__NAME = "authentik"
+      AUTHENTIK_POSTGRESQL__PASSWORD = "${{authentik-postgresql.POSTGRES_PASSWORD}}"
+      AUTHENTIK_POSTGRESQL__USER = "authentik"
+      AUTHENTIK_SECRET_KEY = "${{authentik.AUTHENTIK_SECRET_KEY}}"
+      AUTHENTIK_WEB__BASE_URL = "https://{{domain}}"
+
+[databases]
+  [databases.authentik-postgresql]
+    engine = "postgres"
+    version = "18-alpine"
+    [databases.authentik-postgresql.env]
+      POSTGRES_DB = "authentik"
+      POSTGRES_USER = "authentik"

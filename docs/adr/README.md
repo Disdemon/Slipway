@@ -82,6 +82,7 @@ later record supersedes an earlier one instead.
 | [074](0074-home-page.md) | A home page | Accepted |
 | [075](0075-server-updates.md) | Updates of a server's system | Accepted |
 | [076](0076-readable-and-alive.md) | A readable dashboard and a live map | Accepted |
+| [077](0077-entrypoint-user-and-shared-volumes.md) | Entrypoint, user and shared volumes | Accepted |
 
 ## Template
 

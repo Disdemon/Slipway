@@ -29,6 +29,9 @@ type hub struct {
 	noSleep map[string]bool
 	// noLogins marks those whose agent pulls every image as anyone.
 	noLogins map[string]bool
+	// noEntrypoint marks those whose agent leaves out a service's entrypoint
+	// and user.
+	noEntrypoint map[string]bool
 	// since is when each connected node's connection began.
 	since map[string]time.Time
 }
@@ -42,21 +45,22 @@ type subscription struct {
 
 func newHub() *hub {
 	return &hub{
-		subs:        map[string]map[*subscription]struct{}{},
-		lastSeen:    map[string]time.Time{},
-		noPreDeploy: map[string]bool{},
-		noCronHold:  map[string]bool{},
-		noEdgeRules: map[string]bool{},
-		noFiles:     map[string]bool{},
-		noReserve:   map[string]bool{},
-		noMoves:     map[string]bool{},
-		noSleep:     map[string]bool{},
-		noLogins:    map[string]bool{},
-		since:       map[string]time.Time{},
+		subs:         map[string]map[*subscription]struct{}{},
+		lastSeen:     map[string]time.Time{},
+		noPreDeploy:  map[string]bool{},
+		noCronHold:   map[string]bool{},
+		noEdgeRules:  map[string]bool{},
+		noFiles:      map[string]bool{},
+		noReserve:    map[string]bool{},
+		noMoves:      map[string]bool{},
+		noSleep:      map[string]bool{},
+		noLogins:     map[string]bool{},
+		noEntrypoint: map[string]bool{},
+		since:        map[string]time.Time{},
 	}
 }
 
-func (h *hub) subscribe(nodeID string, now time.Time, preDeploy, cronHold, edgeRules, files, reservations, moves, sleep, logins bool) *subscription {
+func (h *hub) subscribe(nodeID string, now time.Time, preDeploy, cronHold, edgeRules, files, reservations, moves, sleep, logins, entrypoint bool) *subscription {
 	sub := &subscription{nodeID: nodeID, wake: make(chan struct{}, 1)}
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -76,6 +80,7 @@ func (h *hub) subscribe(nodeID string, now time.Time, preDeploy, cronHold, edgeR
 	h.noMoves[nodeID] = !moves
 	h.noSleep[nodeID] = !sleep
 	h.noLogins[nodeID] = !logins
+	h.noEntrypoint[nodeID] = !entrypoint
 	return sub
 }
 
@@ -117,6 +122,14 @@ func (h *hub) lacksReservations(nodeID string) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return len(h.subs[nodeID]) > 0 && h.noReserve[nodeID]
+}
+
+// lacksEntrypoint reports whether a node is connected with an agent that
+// leaves out a service's entrypoint and user.
+func (h *hub) lacksEntrypoint(nodeID string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return len(h.subs[nodeID]) > 0 && h.noEntrypoint[nodeID]
 }
 
 // lacksMoves reports whether a node is connected with an agent that cannot

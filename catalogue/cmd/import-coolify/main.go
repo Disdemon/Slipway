@@ -36,6 +36,7 @@ const Source = "Converted from Coolify's templates (Apache-2.0), github.com/cool
 func main() {
 	from := flag.String("from", "", "Coolify's templates/compose folder")
 	out := flag.String("out", "catalogue/templates", "where to write the templates")
+	digests := flag.String("digests", "catalogue/digests.json", "the versions that images without one were pinned to; those not in it are looked up")
 	report := flag.String("report", "catalogue/import-report.md", "where to write what was left out and why")
 	flag.Parse()
 	if *from == "" {
@@ -47,6 +48,10 @@ func main() {
 		fail(err)
 	}
 	verified, err := templates.All()
+	if err != nil {
+		fail(err)
+	}
+	pins, err := convert.ReadPins(*digests)
 	if err != nil {
 		fail(err)
 	}
@@ -65,7 +70,10 @@ func main() {
 		if err != nil {
 			fail(err)
 		}
-		files, err := Convert(name, src)
+		files, err := Convert(name, src, func(image string) (string, error) {
+			pins.Look([]string{image})
+			return pins.Pin(image)
+		})
 		if err == nil && slices.ContainsFunc(verified, func(t templates.Template) bool { return t.Name == files.Name }) {
 			err = errors.New("Slipway has a verified template of it")
 		}
@@ -115,6 +123,9 @@ func main() {
 	r.WriteString(strings.Join(skipped, "\n"))
 	r.WriteString("\n")
 	if err := os.WriteFile(*report, r.Bytes(), 0o644); err != nil {
+		fail(err)
+	}
+	if err := pins.Write(*digests); err != nil {
 		fail(err)
 	}
 	fmt.Printf("%d converted, %d left out (see %s)\n", written, len(skipped), *report)
@@ -182,8 +193,9 @@ var (
 	defaultRe = regexp.MustCompile(`\$\{([A-Za-z_][A-Za-z0-9_]*):?-([^}$]*)\}`)
 )
 
-// Convert turns one Coolify template into a Slipway one.
-func Convert(file string, src []byte) (convert.Converted, error) {
+// Convert turns one Coolify template into a Slipway one. pin gives an image
+// that names no version the one to run.
+func Convert(file string, src []byte, pin func(string) (string, error)) (convert.Converted, error) {
 	h := readHeader(src)
 	if h.ignore {
 		return convert.Converted{}, errors.New("marked ignore in Coolify")
@@ -232,6 +244,14 @@ func Convert(file string, src []byte) (convert.Converted, error) {
 	for _, w := range warnings {
 		if !convert.Benign(w) {
 			return convert.Converted{}, errors.New(w)
+		}
+	}
+	for i := range plans {
+		image := &plans[i].Spec.Image
+		if plans[i].Database == nil && *image != "" && convert.Floating(*image) && !strings.Contains(*image, "SERVICE_") {
+			if *image, err = pin(*image); err != nil {
+				return convert.Converted{}, err
+			}
 		}
 	}
 	return convert.Build(convert.App{

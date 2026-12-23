@@ -1,0 +1,19 @@
+# Tianji: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.tianji]
+    image = "moonrailgun/tianji@sha256:f3405438db60210b7c40fd5bfec4ac27f33f654222cd58d56ade4cb5fe7b268b"
+    domains = ["{{domain}}:12345"]
+    [services.tianji.env]
+      ALLOW_OPENAPI = "true"
+      ALLOW_REGISTER = "false"
+      DATABASE_URL = "postgresql://tianji:${{tianji-postgres.POSTGRES_PASSWORD}}@${{tianji-postgres.SLIPWAY_PRIVATE_HOST}}:5432/tianji"
+      JWT_SECRET = ""
+
+[databases]
+  [databases.tianji-postgres]
+    engine = "postgres"
+    version = "15.4-alpine"
+    [databases.tianji-postgres.env]
+      POSTGRES_DB = "tianji"
+      POSTGRES_USER = "tianji"

@@ -143,7 +143,7 @@ func TestLoadAndTranslate(t *testing.T) {
 	}
 	worker := byName["worker-jobs"]
 	if !slices.Equal(worker.Spec.Command, []string{"node", "worker.js", "--queue", "high prio"}) ||
-		!slices.Equal(worker.Spec.Volumes, []workload.Volume{{Name: "uploads", Path: "/srv/uploads", ReadOnly: true}}) {
+		!slices.Equal(worker.Spec.Volumes, []workload.Volume{{Name: "uploads", Path: "/srv/uploads", ReadOnly: true}}) || worker.Spec.User == "" {
 		t.Errorf("worker %+v", worker.Spec)
 	}
 
@@ -153,10 +153,8 @@ func TestLoadAndTranslate(t *testing.T) {
 		"db: is a postgres database Slipway runs and backs up",
 		"cache: runs as written, without backups: Slipway's Redis needs a password",
 		"worker_jobs: runs as worker-jobs",
-		"worker_jobs: user is not supported",
 		"worker_jobs: volume ./config:/etc/worker is a bind mount",
 		"debug: left out: it has profiles (debug)",
-		"volume uploads is shared by files and worker-jobs",
 	} {
 		if !slices.ContainsFunc(warnings, func(w string) bool { return strings.Contains(w, want) }) {
 			t.Errorf("no warning %q in:\n%s", want, strings.Join(warnings, "\n"))

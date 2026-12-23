@@ -44,6 +44,7 @@ type Service struct {
 	Build       *Build
 	Command     []string
 	Entrypoint  []string
+	User        string
 	Environment map[string]string
 	EnvFiles    []EnvFile
 	Ports       []Port
@@ -210,6 +211,8 @@ func loadService(name string, n *yaml.Node) (Service, error) {
 			s.Command, err = commandOf(v)
 		case "entrypoint":
 			s.Entrypoint, err = commandOf(v)
+		case "user":
+			s.User = strings.TrimSpace(v.Value)
 		case "environment":
 			err = loadMap(v, s.Environment, func(key string) {
 				unsupported("environment "+key, "has no value: give one, since Slipway's servers are not your shell")

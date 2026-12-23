@@ -1,0 +1,53 @@
+# Lychee: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.lychee]
+    image = "ghcr.io/lycheeorg/lychee:v7.13.1"
+    domains = ["{{domain}}:8000"]
+    volumes = ["lychee-uploads:/app/public/uploads", "lychee-logs:/app/storage/logs", "lychee-tmp:/app/storage/tmp"]
+    secrets = ["DB_PASSWORD", "GEN_APP_KEY"]
+    [services.lychee.env]
+      APP_DEBUG = "false"
+      APP_ENV = "production"
+      APP_FORCE_HTTPS = "true"
+      APP_KEY = "base64:${{lychee.GEN_APP_KEY}}"
+      APP_NAME = "Lychee"
+      APP_URL = "https://{{domain}}"
+      DB_CONNECTION = "mysql"
+      DB_DATABASE = "lychee"
+      DB_HOST = "lychee-mariadb"
+      DB_PORT = "3306"
+      DB_USERNAME = "lychee"
+      PGID = "1000"
+      PUID = "1000"
+      QUEUE_CONNECTION = "database"
+      TRUSTED_PROXIES = "*"
+  [services.lychee-mariadb]
+    image = "mariadb:11.8"
+    volumes = ["lychee-mariadb-data:/var/lib/mysql"]
+    [services.lychee-mariadb.env]
+      MARIADB_DATABASE = "lychee"
+      MARIADB_PASSWORD = "${{lychee.DB_PASSWORD}}"
+      MARIADB_RANDOM_ROOT_PASSWORD = "yes"
+      MARIADB_USER = "lychee"
+  [services.lychee-worker]
+    image = "ghcr.io/lycheeorg/lychee:v7.13.1"
+    volumes = ["lychee-uploads:/app/public/uploads", "lychee-logs:/app/storage/logs", "lychee-tmp:/app/storage/tmp"]
+    [services.lychee-worker.env]
+      APP_DEBUG = "false"
+      APP_ENV = "production"
+      APP_FORCE_HTTPS = "true"
+      APP_KEY = "base64:${{lychee.GEN_APP_KEY}}"
+      APP_NAME = "Lychee"
+      APP_URL = "https://{{domain}}"
+      DB_CONNECTION = "mysql"
+      DB_DATABASE = "lychee"
+      DB_HOST = "lychee-mariadb"
+      DB_PASSWORD = "${{lychee.DB_PASSWORD}}"
+      DB_PORT = "3306"
+      DB_USERNAME = "lychee"
+      LYCHEE_MODE = "worker"
+      PGID = "1000"
+      PUID = "1000"
+      QUEUE_CONNECTION = "database"
+      TRUSTED_PROXIES = "*"

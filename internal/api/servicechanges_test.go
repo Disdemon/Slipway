@@ -80,8 +80,8 @@ func TestServiceChanges(t *testing.T) {
 		}
 	}
 	want := "domain shop/staging/web a.example.com|domain shop//web a.example.com|remove shop//web a.example.com|image shop//web app:2|" +
-		`settings shop//web {"Command":["npm","start"],"Health":null,"MemoryBytes":null,"CPUMillis":null,"MemoryReserved":null,"CPUReserved":null,"Volumes":[],"Ports":null}|` +
-		`settings shop//web {"Command":["/bin/sh","-c","a \u0026\u0026 b"],"Health":null,"MemoryBytes":null,"CPUMillis":null,"MemoryReserved":null,"CPUReserved":null,"Volumes":null,"Ports":null}|` +
+		`settings shop//web {"Command":["npm","start"],"Entrypoint":null,"User":null,"Health":null,"MemoryBytes":null,"CPUMillis":null,"MemoryReserved":null,"CPUReserved":null,"Volumes":[],"Ports":null}|` +
+		`settings shop//web {"Command":["/bin/sh","-c","a \u0026\u0026 b"],"Entrypoint":null,"User":null,"Health":null,"MemoryBytes":null,"CPUMillis":null,"MemoryReserved":null,"CPUReserved":null,"Volumes":null,"Ports":null}|` +
 		"file shop//web /etc/app.conf a|remove file shop//web /etc/app.conf"
 	if got := strings.Join(f.serviceChanges, "|"); got != want {
 		t.Errorf("got  %s\nwant %s", got, want)

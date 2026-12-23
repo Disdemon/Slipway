@@ -1,0 +1,17 @@
+title = "Opencloud"
+description = "Open source cloud platform for secure file sync, sharing, and content collaboration"
+category = "Storage"
+website = "https://opencloud.eu"
+tags = ["storage", "cloud", "files", "productivity"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["opencloud.IDM_ADMIN_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.opencloud]
+    IDM_ADMIN_PASSWORD = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

@@ -1,0 +1,14 @@
+# Obsidian Livesync: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.obsidian-livesync]
+    image = "couchdb:latest@sha256:5f8a06dd9abc87a90bebd86aee882d402314d68ebc3149b916f82677d63ade8e"
+    user = "0:0"
+    domains = ["{{domain}}:5984"]
+    volumes = ["obsidian-livesync-data:/opt/couchdb/data"]
+    secrets = ["COUCHDB_PASSWORD"]
+    [services.obsidian-livesync.files]
+      "/opt/couchdb/etc/local.ini" = "FILE_OPT_COUCHDB_ETC_LOCAL_INI"
+    [services.obsidian-livesync.env]
+      COUCHDB_USER = "admin"
+      FILE_OPT_COUCHDB_ETC_LOCAL_INI = "[couchdb]\nsingle_node = true\nmax_document_size = 50000000\n\n[httpd]\nWWW-Authenticate = Basic realm=\"couchdb\"\nenable_cors = true\n\n[chttpd]\nbind_address = 0.0.0.0\nenable_cors = true\nrequire_valid_user = true\nmax_http_request_size = 4294967296\n\n[cors]\ncredentials = true\norigins = app://obsidian.md,capacitor://localhost,http://localhost,\n"

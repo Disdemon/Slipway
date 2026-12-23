@@ -1,0 +1,12 @@
+title = "Passbolt"
+description = "Passbolt Community Edition (CE) API. The JSON API for the open source password manager for teams!"
+category = "Security"
+website = "https://www.passbolt.com/ce/docker"
+tags = ["security", "credentials", "password-manager", "open-source"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

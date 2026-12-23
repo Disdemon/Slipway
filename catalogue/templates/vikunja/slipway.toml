@@ -1,0 +1,17 @@
+# Vikunja: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.vikunja]
+    image = "vikunja/vikunja:2.8.0"
+    domains = ["{{domain}}:3456"]
+    volumes = ["vikunja-files:/app/vikunja/files", "vikunja-sqlite-data:/db"]
+    secrets = ["VIKUNJA_SERVICE_SECRET"]
+    [services.vikunja.env]
+      VIKUNJA_DATABASE_PATH = "/db/vikunja.db"
+      VIKUNJA_DATABASE_TYPE = "sqlite"
+      VIKUNJA_SERVICE_ENABLEREGISTRATION = "true"
+      VIKUNJA_SERVICE_PUBLICURL = "https://{{domain}}"
+  [services.vikunja-init]
+    image = "busybox:1.38.0"
+    command = ["sh", "-c", "touch /db/vikunja.db && chown -R 1000 /db && chown -R 1000 /app/vikunja/files"]
+    volumes = ["vikunja-files:/app/vikunja/files", "vikunja-sqlite-data:/db"]

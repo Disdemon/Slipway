@@ -1,0 +1,26 @@
+# MyLinks: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.my-links]
+    image = "sonny93/my-links:5.3.0"
+    domains = ["{{domain}}:3333"]
+    secrets = ["APP_KEY"]
+    [services.my-links.env]
+      APP_URL = "https://{{domain}}"
+      DB_DATABASE = "mylinks"
+      DB_HOST = "${{my-links-postgres.SLIPWAY_PRIVATE_HOST}}"
+      DB_PASSWORD = "${{my-links-postgres.POSTGRES_PASSWORD}}"
+      DB_PORT = "5432"
+      DB_USER = "mylinks"
+      HOST = "0.0.0.0"
+      LOG_LEVEL = "info"
+      NODE_ENV = "production"
+      PORT = "3333"
+
+[databases]
+  [databases.my-links-postgres]
+    engine = "postgres"
+    version = "18-alpine"
+    [databases.my-links-postgres.env]
+      POSTGRES_DB = "mylinks"
+      POSTGRES_USER = "mylinks"

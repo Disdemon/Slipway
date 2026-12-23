@@ -1,0 +1,11 @@
+# Vert: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.vert]
+    image = "ghcr.io/vert-sh/vert:latest@sha256:67cc0ecfcc81ea6c0c7dd730582acc1093cd2e97a96f365fa5b69d7bc0edbd8b"
+    domains = ["{{domain}}"]
+    [services.vert.env]
+      PUB_ENV = "production"
+      PUB_HOSTNAME = "https://{{domain}}"
+      PUB_PORT = "80"
+      PUB_VERT_URL = "https://{{domain}}"

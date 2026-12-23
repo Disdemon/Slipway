@@ -1,6 +1,7 @@
 package state
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -70,6 +71,12 @@ func describeChange(old Service, found bool, now Service) []string {
 	}
 	if !slices.Equal(o.Command, n.Command) {
 		add("command changed")
+	}
+	if !slices.Equal(o.Entrypoint, n.Entrypoint) {
+		add("entrypoint changed")
+	}
+	if o.User != n.User {
+		add("runs as %s → %s", userLabel(o.User), userLabel(n.User))
 	}
 	// A variable with the content of a config file is that file to people.
 	var written []string
@@ -298,6 +305,8 @@ func diffNames(old, now []string) (added, gone []string) {
 	}
 	return added, gone
 }
+
+func userLabel(user string) string { return cmp.Or(user, "the image's user") }
 
 func volumeNames(vs []workload.Volume) []string {
 	out := make([]string, len(vs))

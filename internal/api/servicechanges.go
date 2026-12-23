@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/Disdemon/Slipway/internal/cron"
 	"github.com/Disdemon/Slipway/internal/state"
@@ -70,7 +71,11 @@ func (s *server) setImage(w http.ResponseWriter, r *http.Request) {
 type SettingsRequest struct {
 	// Command is what the container runs instead of its image's own command.
 	// It is read like a cron job's: by a shell when it uses shell syntax.
-	Command     *string               `json:"command,omitempty"`
+	Command *string `json:"command,omitempty"`
+	// Entrypoint replaces the image's, read as Command is, which becomes its
+	// arguments. User is who the container runs as, user[:group].
+	Entrypoint  *string               `json:"entrypoint,omitempty"`
+	User        *string               `json:"user,omitempty"`
 	Health      *workload.HealthCheck `json:"health,omitempty"`
 	MemoryBytes *int64                `json:"memory_bytes,omitempty"`
 	CPUMillis   *int64                `json:"cpu_millis,omitempty"`
@@ -91,6 +96,14 @@ func (s *server) changeSettings(w http.ResponseWriter, r *http.Request) {
 	if req.Command != nil {
 		argv := cron.Argv(*req.Command)
 		ch.Command = &argv
+	}
+	if req.Entrypoint != nil {
+		argv := cron.Argv(*req.Entrypoint)
+		ch.Entrypoint = &argv
+	}
+	if req.User != nil {
+		user := strings.TrimSpace(*req.User)
+		ch.User = &user
 	}
 	v, err := s.cp.ChangeSettings(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"), ch)
 	if err != nil {

@@ -1,0 +1,12 @@
+title = "Faraday"
+description = "Faraday is a powerful, open-source, web-based vulnerability management tool."
+category = "Security"
+website = "https://faradaysec.com/"
+tags = ["vulnerability", "management", "tool"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

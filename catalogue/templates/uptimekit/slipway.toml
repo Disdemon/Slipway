@@ -1,0 +1,37 @@
+# Uptimekit: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.uptimekit]
+    image = "ghcr.io/uptimekit/dash:5.2.1"
+    domains = ["{{domain}}:3000"]
+    secrets = ["BETTER_AUTH_SECRET"]
+    [services.uptimekit.env]
+      BETTER_AUTH_URL = "https://{{domain}}"
+      CLICKHOUSE_PASSWORD = "${{uptimekit-clickhouse.CLICKHOUSE_PASSWORD}}"
+      CLICKHOUSE_URL = "http://${{uptimekit-clickhouse.SLIPWAY_PRIVATE_HOST}}:8123"
+      CLICKHOUSE_USER = "default"
+      DATABASE_URL = "postgresql://postgres:${{uptimekit-db.POSTGRES_PASSWORD}}@${{uptimekit-db.SLIPWAY_PRIVATE_HOST}}:5432/uptimekit"
+      NEXT_PUBLIC_URL = "https://{{domain}}"
+      POSTGRES_PASSWORD = "${{uptimekit-db.POSTGRES_PASSWORD}}"
+      REDIS_URL = "redis://${{uptimekit-redis.SLIPWAY_PRIVATE_HOST}}:6379"
+      TIMESERIES_BACKEND = "clickhouse"
+  [services.uptimekit-clickhouse]
+    image = "clickhouse/clickhouse-server:26.8-alpine"
+    user = "root"
+    volumes = ["uptimekit-clickhouse-data:/var/lib/clickhouse"]
+    secrets = ["CLICKHOUSE_PASSWORD"]
+    [services.uptimekit-clickhouse.env]
+      CLICKHOUSE_DB = "uptimekit"
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT = "1"
+      CLICKHOUSE_USER = "default"
+  [services.uptimekit-redis]
+    image = "redis:8.0-alpine"
+    volumes = ["uptimekit-redis-data:/data"]
+
+[databases]
+  [databases.uptimekit-db]
+    engine = "postgres"
+    version = "18-alpine"
+    [databases.uptimekit-db.env]
+      POSTGRES_DB = "uptimekit"
+      POSTGRES_USER = "postgres"

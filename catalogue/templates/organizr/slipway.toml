@@ -1,9 +1,9 @@
-# Organizr: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+# Organizr: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
 
 [services]
   [services.organizr]
     image = "organizr/organizr:latest@sha256:52183b1eeb25632e68b677adafbcbaa5436d62cbbbe049edd4fcfa527baa0b1d"
     domains = ["{{domain}}"]
-    volumes = ["organizr-config:/config"]
+    volumes = ["organizr-data:/config"]
     [services.organizr.env]
-      TZ = "Etc/UTC"
+      branch = "v2-master"

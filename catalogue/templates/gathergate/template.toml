@@ -1,0 +1,16 @@
+title = "Gathergate"
+description = "Self-hosted, open-source client document collection portal with passwordless magic links, deterministic tax and bank ID checksum validation, per-record AES-256-GCM encryption, keyboard-first review, signed webhooks, and a metadata-only MCP 2.0 server."
+category = "Analytics"
+website = "https://gathergate.app"
+tags = ["documents", "client-portal", "forms", "intake", "productivity"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.gathergate]
+    MASTER_KEY = "hex:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

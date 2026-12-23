@@ -4,6 +4,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/Disdemon/Slipway/catalogue/internal/convert"
 )
 
 const testConf = `
@@ -78,7 +80,7 @@ func testBlueprint(t *testing.T, conf, compose string) blueprint {
 }
 
 func pinTest(image string) (string, error) {
-	if floating(image) {
+	if convert.Floating(image) {
 		return image + "@sha256:" + strings.Repeat("a", 64), nil
 	}
 	return image, nil
@@ -121,7 +123,7 @@ func TestConvertLeavesOut(t *testing.T) {
 		"path":       {strings.Replace(testConf, `port = 8000`, "port = 8000\npath = \"/api\"", 1), testCompose, "at a path"},
 		"jwt":        {strings.Replace(testConf, `"${hash:64}"`, `"${jwt:32}"`, 1), testCompose, "needs a jwt"},
 		"socket":     {testConf, strings.Replace(testCompose, "../files/uploads:/uploads", "/var/run/docker.sock:/var/run/docker.sock", 1), "bind mount"},
-		"entrypoint": {testConf, strings.Replace(testCompose, "    restart: unless-stopped\n", "    entrypoint: [sh]\n", 1), "entrypoint"},
+		"capability": {testConf, strings.Replace(testCompose, "    restart: unless-stopped\n", "    cap_add: [NET_ADMIN]\n", 1), "cap_add"},
 		"file":       {testConf, strings.Replace(testCompose, "../files/uploads:/uploads", "../files/other.yml:/other.yml", 1), "a file the template does not have"},
 		"loop":       {strings.Replace(testConf, `"${domain}"`, `"${key}${main_domain}"`, 1), testCompose, "refers to itself"},
 	} {
@@ -142,7 +144,7 @@ func TestConvertLeavesOut(t *testing.T) {
 func TestFloating(t *testing.T) {
 	for image, want := range map[string]bool{"a/b": true, "a/b:latest": true, "a/b:main-latest": true, "host:5000/b": true,
 		"a/b:1": false, "a/b:latest@sha256:00": false} {
-		if floating(image) != want {
+		if convert.Floating(image) != want {
 			t.Errorf("%s: %v", image, !want)
 		}
 	}

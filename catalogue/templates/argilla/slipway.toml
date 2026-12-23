@@ -1,0 +1,47 @@
+# Argilla: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.argilla]
+    image = "argilla/argilla-server:latest@sha256:3476700fbb30f95dcdbe769074e566a5dd814dd68f9922db691acf01eeced734"
+    domains = ["{{domain}}:6900"]
+    volumes = ["argilla-argilladata:/var/lib/argilla"]
+    secrets = ["PASSWORD"]
+    [services.argilla.env]
+      API_KEY = "argilla.apikey"
+      ARGILLA_DATABASE_URL = "postgresql+asyncpg://postgres:${{argilla-db.POSTGRES_PASSWORD}}@argilla-db:5432/argilla"
+      ARGILLA_ELASTICSEARCH = "http://argilla-elasticsearch:9200"
+      ARGILLA_HOME_PATH = "/var/lib/argilla"
+      ARGILLA_REDIS_URL = "redis://:${{argilla-redis.REDIS_PASSWORD}}@argilla-redis:6379/0"
+      USERNAME = "admin"
+      WORKSPACE = "default"
+  [services.argilla-elasticsearch]
+    image = "docker.elastic.co/elasticsearch/elasticsearch:8.12.2"
+    volumes = ["argilla-elasticsearch-data:/usr/share/elasticsearch/data"]
+    [services.argilla-elasticsearch.env]
+      ES_JAVA_OPTS = "-Xms512m -Xmx512m"
+      "cluster.name" = "es-argilla-local"
+      "cluster.routing.allocation.disk.threshold_enabled" = "false"
+      "discovery.type" = "single-node"
+      "node.name" = "elasticsearch"
+      "xpack.security.enabled" = "false"
+  [services.argilla-worker]
+    image = "argilla/argilla-server:latest@sha256:3476700fbb30f95dcdbe769074e566a5dd814dd68f9922db691acf01eeced734"
+    command = ["python", "-m", "argilla_server", "worker", "--num-workers", "2"]
+    volumes = ["argilla-argilladata:/var/lib/argilla"]
+    [services.argilla-worker.env]
+      ARGILLA_DATABASE_URL = "postgresql+asyncpg://postgres:${{argilla-db.POSTGRES_PASSWORD}}@argilla-db:5432/argilla"
+      ARGILLA_ELASTICSEARCH = "http://argilla-elasticsearch:9200"
+      ARGILLA_HOME_PATH = "/var/lib/argilla"
+      ARGILLA_REDIS_URL = "redis://:${{argilla-redis.REDIS_PASSWORD}}@argilla-redis:6379/0"
+      BACKGROUND_NUM_WORKERS = "2"
+
+[databases]
+  [databases.argilla-db]
+    engine = "postgres"
+    version = "15-alpine"
+    [databases.argilla-db.env]
+      POSTGRES_DB = "argilla"
+      POSTGRES_USER = "postgres"
+  [databases.argilla-redis]
+    engine = "redis"
+    version = "7-alpine"

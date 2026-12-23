@@ -123,7 +123,9 @@ func DeleteKey(n *yaml.Node, key string) {
 
 // Relax takes out of a Compose service what changes little about how an app
 // runs: the server's time zone, more shared memory than Docker's 64 MB, which
-// a database wants for large queries only, and a name for its host.
+// a database wants for large queries only, a name for its host, when it keeps
+// no files under it, and that the image is for x86 only. A folder beside the
+// file, which starts empty, becomes a volume.
 func Relax(body *yaml.Node) {
 	image := ""
 	if n := MapValue(body, "image"); n != nil {
@@ -133,9 +135,20 @@ func Relax(body *yaml.Node) {
 	if !strings.Contains(image, "gitlab") {
 		DeleteKey(body, "shm_size")
 	}
+	if text(body, "platform") == "linux/amd64" {
+		DeleteKey(body, "platform")
+	}
 	n := MapValue(body, "volumes")
+	if n == nil {
+		DeleteKey(body, "hostname")
+	}
 	if n == nil || n.Kind != yaml.SequenceNode {
 		return
+	}
+	for _, v := range n.Content {
+		if m := folderRe.FindStringSubmatch(v.Value); m != nil {
+			v.Value = strings.ReplaceAll(strings.Trim(m[1], "/"), "/", "-") + m[2]
+		}
 	}
 	n.Content = slices.DeleteFunc(n.Content, func(v *yaml.Node) bool {
 		source, _, _ := strings.Cut(v.Value, ":")
@@ -145,6 +158,10 @@ func Relax(body *yaml.Node) {
 		DeleteKey(body, "volumes")
 	}
 }
+
+// folderRe is a volume that is a folder beside the file, and not read-only,
+// which one that starts empty would not be.
+var folderRe = regexp.MustCompile(`^\./([a-z0-9][a-z0-9_/-]*)(:/[^:]*)$`)
 
 // Benign says whether a translation warning still leaves the app as
 // the other tool runs it.
@@ -171,15 +188,17 @@ type file struct {
 }
 
 type service struct {
-	Image     string            `toml:"image"`
-	Command   []string          `toml:"command,omitempty"`
-	Domains   []string          `toml:"domains,omitempty"`
-	Volumes   []string          `toml:"volumes,omitempty"`
-	Secrets   []string          `toml:"secrets,omitempty"`
-	Memory    string            `toml:"memory,omitempty"`
-	Files     map[string]string `toml:"files,omitempty"`
-	PreDeploy string            `toml:"pre_deploy,omitempty"`
-	Env       map[string]string `toml:"env,omitempty"`
+	Image      string            `toml:"image"`
+	Entrypoint []string          `toml:"entrypoint,omitempty"`
+	Command    []string          `toml:"command,omitempty"`
+	User       string            `toml:"user,omitempty"`
+	Domains    []string          `toml:"domains,omitempty"`
+	Volumes    []string          `toml:"volumes,omitempty"`
+	Secrets    []string          `toml:"secrets,omitempty"`
+	Memory     string            `toml:"memory,omitempty"`
+	Files      map[string]string `toml:"files,omitempty"`
+	PreDeploy  string            `toml:"pre_deploy,omitempty"`
+	Env        map[string]string `toml:"env,omitempty"`
 }
 
 type database struct {
@@ -364,11 +383,23 @@ func build(app App, usedFirst, plainHosts bool) (Converted, error) {
 			if sm := sentinelRe.FindStringSubmatch(v); sm != nil && sm[0] == v {
 				values[sm[1]] = "${{" + names[p.From] + "." + k + "}}"
 			} else if v != "" && !sentinelRe.MatchString(v) {
+				// One written into the file: Slipway makes its own, which
+				// those that have it as a password refer to.
+				ref := "${{" + names[p.From] + "." + k + "}}"
 				for _, q := range plans {
-					for _, ev := range q.Spec.Env {
-						if q.From != p.From && strings.Contains(ev, v) {
-							return Converted{}, fmt.Errorf("%s's password is written into the file, and %s uses it", p.From, q.From)
+					found, other := false, false
+					for _, ek := range slices.Sorted(maps.Keys(q.Spec.Env)) {
+						if q.Database != nil || !strings.Contains(q.Spec.Env[ek], v) {
+							continue
 						}
+						if to, ok := refer(ek, q.Spec.Env[ek], v, ref); ok {
+							q.Spec.Env[ek], found = to, true
+						} else {
+							other = true
+						}
+					}
+					if other && !found {
+						return Converted{}, fmt.Errorf("%s's password is written into the file, and %s uses it", p.From, q.From)
 					}
 				}
 			}
@@ -444,6 +475,16 @@ func build(app App, usedFirst, plainHosts bool) (Converted, error) {
 		return out, err
 	}
 
+	mounts := map[string]int{} // volume -> services that mount it
+	for _, p := range plans {
+		seen := map[string]bool{}
+		for _, v := range p.Spec.Volumes {
+			if !seen[v.Name] {
+				seen[v.Name] = true
+				mounts[v.Name]++
+			}
+		}
+	}
 	var f file
 	f.Services, f.Databases = map[string]*service{}, map[string]*database{}
 	for _, p := range order {
@@ -477,16 +518,21 @@ func build(app App, usedFirst, plainHosts bool) (Converted, error) {
 		if sentinelRe.MatchString(s.Image) {
 			return Converted{}, fmt.Errorf("%s's image is chosen by a variable", p.From)
 		}
-		for _, a := range p.Spec.Command {
-			v, err := resolve(p, "", a)
-			if err != nil {
-				return Converted{}, fmt.Errorf("%s: %w", p.From, err)
+		s.User = p.Spec.User
+		for _, line := range []struct {
+			args []string
+			to   *[]string
+		}{{p.Spec.Entrypoint, &s.Entrypoint}, {p.Spec.Command, &s.Command}} {
+			for _, a := range line.args {
+				v, err := resolve(p, "", a)
+				if err != nil {
+					return Converted{}, fmt.Errorf("%s: %w", p.From, err)
+				}
+				*line.to = append(*line.to, rewriteHosts("", v, names, true))
 			}
-			v = rewriteHosts("", v, names, false)
-			if strings.Contains(v, "${{") || strings.Contains(v, "{{") {
-				return Converted{}, fmt.Errorf("%s's command uses another service's address or a generated value, which Slipway fills into variables only", p.From)
+			if err := throughVariables(line.to, env, n); err != nil {
+				return Converted{}, fmt.Errorf("%s's command uses a generated value, which Slipway fills into variables only", p.From)
 			}
-			s.Command = append(s.Command, v)
 		}
 		if len(p.Spec.Ports) > 0 {
 			return Converted{}, fmt.Errorf("%s publishes a port on its server, which could clash with another app's", p.From)
@@ -494,6 +540,13 @@ func build(app App, usedFirst, plainHosts bool) (Converted, error) {
 		for _, v := range p.Spec.Volumes {
 			vol := strings.TrimPrefix(strings.TrimPrefix(v.Name, compose.ServiceName(p.From)+"-"), tpl+"-")
 			vol = n + "-" + cmp.Or(vol, "data")
+			if mounts[v.Name] > 1 {
+				// One that services share is named after the template.
+				vol = tpl + "-" + strings.TrimPrefix(v.Name, tpl+"-")
+				if !state.ValidServiceName(vol) {
+					return Converted{}, fmt.Errorf("the volume %s its services share has too long a name", v.Name)
+				}
+			}
 			if !state.ValidServiceName(vol) {
 				vol = n + "-data"
 				for i := 2; slices.ContainsFunc(s.Volumes, func(e string) bool { return strings.HasPrefix(e, vol+":") }); i++ {
@@ -504,7 +557,9 @@ func build(app App, usedFirst, plainHosts bool) (Converted, error) {
 			if v.ReadOnly {
 				entry += ":ro"
 			}
-			s.Volumes = append(s.Volumes, entry)
+			if !slices.Contains(s.Volumes, entry) { // a file may list one twice
+				s.Volumes = append(s.Volumes, entry)
+			}
 		}
 		for _, file := range p.Spec.Files {
 			if s.Files == nil {
@@ -600,6 +655,74 @@ func reachable(parts []templates.Part) error {
 		}
 	}
 	return nil
+}
+
+// refer replaces a password in a variable's value with a reference to it:
+// where it is all the value of one named like a password, or the password in
+// an address. Another variable may have the same text as its user.
+func refer(key, value, password, ref string) (string, bool) {
+	if value == password {
+		return ref, passwordKeyRe.MatchString(key)
+	}
+	in := regexp.MustCompile(`(://[^:/@\s]*:|(?i:password)=)` + regexp.QuoteMeta(password) + `(@|[;&\s]|$)`)
+	return in.ReplaceAllString(value, "${1}"+strings.ReplaceAll(ref, "$", "$$")+"${2}"), in.MatchString(value)
+}
+
+var passwordKeyRe = regexp.MustCompile(`(?i)pass|pwd`)
+
+var fillRe = regexp.MustCompile(`\$\{\{([a-z0-9-]+)\.([A-Za-z0-9_]+)\}\}|\{\{([a-z0-9_]+)\}\}`)
+
+// throughVariables lets a shell read what Slipway fills in, which it does in
+// variables only: in a script, or a store's command, whose image passes one
+// on as it is.
+func throughVariables(args *[]string, env map[string]string, service string) error {
+	if !slices.ContainsFunc(*args, fillRe.MatchString) {
+		return nil
+	}
+	a := *args
+	script := len(a) == 3 && strings.HasSuffix(a[0], "sh") && strings.HasPrefix(a[1], "-") && strings.HasSuffix(a[1], "c")
+	if !script && !slices.Contains([]string{"redis-server", "valkey-server"}, a[0]) {
+		return errors.New("not a script")
+	}
+	var err error
+	read := func(s string, open func(before string) bool) string {
+		out, last := "", 0
+		for _, m := range fillRe.FindAllStringSubmatchIndex(s, -1) {
+			group := func(i int) string {
+				if m[i] < 0 {
+					return ""
+				}
+				return s[m[i]:m[i+1]]
+			}
+			name, value := group(4), s[m[0]:m[1]]
+			if name == "" {
+				name = "SLIPWAY_INPUT_" + strings.ToUpper(group(6))
+			}
+			if had, ok := env[name]; ok && had != value || !open(s[:m[0]]) {
+				err = errors.New("cannot be read there")
+			}
+			if group(2) != service {
+				env[name] = value
+			}
+			out += s[last:m[0]] + "${" + name + "}"
+			last = m[1]
+		}
+		return out + s[last:]
+	}
+	if script {
+		a[2] = read(a[2], func(before string) bool { return strings.Count(before, "'")%2 == 0 })
+		return err
+	}
+	line := "exec"
+	for _, arg := range a {
+		if fillRe.MatchString(arg) && !strings.ContainsAny(fillRe.ReplaceAllString(arg, ""), "\"$`\\") {
+			line += ` "` + read(arg, func(string) bool { return true }) + `"`
+		} else {
+			line += " '" + strings.ReplaceAll(arg, "'", `'\''`) + "'"
+		}
+	}
+	*args = []string{"sh", "-c", line}
+	return err
 }
 
 // passwordOrder lists a database's passwords with the one to use last. The

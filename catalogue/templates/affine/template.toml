@@ -1,14 +1,14 @@
 title = "AFFiNE"
-description = "AFFiNE is a workspace for notes, docs, and whiteboards, and an alternative to Notion."
+description = "Affine is an open-source, all-in-one workspace and OS for knowledge management, a Notion/Miro alternative."
 category = "Productivity"
-website = "https://affine.pro/"
-tags = ["collaboration", "self-hosted", "productivity", "project-management"]
-source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
-notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+website = "https://docs.affine.pro/docs/self-host-affine"
+tags = ["knowledge-management", "notion", "miro", "workspace"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running.\nOptional settings it reads, which you can add on the Variables tab: COPILOT_FAL_API_KEY, COPILOT_OPENAI_API_KEY, COPILOT_PERPLEXITY_API_KEY, MAILER_HOST, MAILER_PASSWORD, MAILER_PORT, MAILER_SENDER, MAILER_USER."
 
 [generate]
-  [generate.affine-db]
-    POSTGRES_PASSWORD = "alnum:16"
+  [generate.affine-postgres]
+    POSTGRES_PASSWORD = "alnum:32"
 
 [check]
   path = "/"

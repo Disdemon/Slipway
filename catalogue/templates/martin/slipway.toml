@@ -1,17 +1,16 @@
-# Martin: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+# Martin: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
 
 [services]
   [services.martin]
     image = "ghcr.io/maplibre/martin:1.16.1"
-    command = ["--webui", "enable-for-all"]
     domains = ["{{domain}}:3000"]
     [services.martin.env]
-      DATABASE_URL = "postgres://martin:${{martin-postgis.POSTGRES_PASSWORD}}@${{martin-postgis.SLIPWAY_PRIVATE_HOST}}:5432/martin"
-      RUST_LOG = "info"
-  [services.martin-postgis]
+      DATABASE_URL = "postgresql://postgres:${{martin-postgresql.POSTGRES_PASSWORD}}@${{martin-postgresql.SLIPWAY_PRIVATE_HOST}}:5432/martin-db"
+      HOST = "https://{{domain}}"
+  [services.martin-postgresql]
     image = "postgis/postgis:16-3.4-alpine"
-    volumes = ["martin-postgis-pgdata:/var/lib/postgresql/data"]
+    volumes = ["martin-postgresql-data:/var/lib/postgresql/data"]
     secrets = ["POSTGRES_PASSWORD"]
-    [services.martin-postgis.env]
-      POSTGRES_DB = "martin"
-      POSTGRES_USER = "martin"
+    [services.martin-postgresql.env]
+      POSTGRES_DB = "martin-db"
+      POSTGRES_USER = "postgres"

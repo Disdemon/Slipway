@@ -1,10 +1,10 @@
 title = "CyberChef"
-description = "CyberChef is a web application for encryption, encoding, compression, and data analysis, developed by GCHQ."
+description = "The Cyber Swiss Army Knife - a web app for encryption, encoding, compression and data analysis"
 category = "Security"
-website = "https://gchq.github.io/CyberChef/"
-tags = ["security", "encryption", "data-analysis"]
-source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
-notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+website = "https://github.com/gchq/CyberChef"
+tags = ["encryption", "encoding", "compression", "data-analysis", "tools", "development"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
 
 [check]
   path = "/"

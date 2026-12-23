@@ -222,6 +222,8 @@ Flags:
     	serve the service at a domain over HTTPS, HOST or HOST:CONTAINER_PORT; the port defaults to 80 (repeatable)
   -e value
     	set an environment variable, KEY=VALUE; a value can refer to another service's variable as ${{service.KEY}} (repeatable)
+  -entrypoint string
+    	a program to run instead of the image's entrypoint, with the command as its arguments
   -environment string
     	environment of the project the service is in (default production)
   -file value
@@ -258,6 +260,8 @@ Flags:
     	CPU its server keeps for it when others want it too, in cores, such as 0.5
   -reserve-memory string
     	memory its server keeps for it when others want it too, such as 256m
+  -user string
+    	who the container runs as, USER[:GROUP], instead of the image's user
   -v value
     	mount a named volume, NAME:/path[:ro] (repeatable)
   -wait-for-ci

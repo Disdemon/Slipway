@@ -1,0 +1,22 @@
+title = "LibreChat"
+description = "LibreChat is the ultimate open-source app for all your AI conversations, fully customizable and compatible with any AI provider (Openai, Ollama, Google etc.) â€” all in one sleek interface."
+category = "AI"
+website = "https://librechat.ai"
+tags = ["ai", "chatbot", "llm", "mit-license", "byok", "generative-ai"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.librechat]
+    JWT_REFRESH_SECRET = "alnum:64"
+  [generate.librechat-meilisearch]
+    MEILI_MASTER_KEY = "alnum:32"
+  [generate.librechat-rag-api]
+    JWT_SECRET = "alnum:64"
+  [generate.librechat-vectordb]
+    POSTGRES_PASSWORD = "alnum:16"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

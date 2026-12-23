@@ -1,21 +1,44 @@
-# Monica: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+# Monica: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
 
 [services]
   [services.monica]
-    image = "monica:4.1.2"
+    image = "monica:4.1.2-apache"
     domains = ["{{domain}}"]
-    volumes = ["monica-data:/var/www/html/storage"]
-    secrets = ["APP_KEY"]
+    volumes = ["monica-storage:/var/www/html/storage"]
+    secrets = ["APP_KEY", "HASH_SALT"]
     [services.monica.env]
+      APP_ENV = "production"
+      APP_TRUSTED_PROXIES = "*"
       APP_URL = "https://{{domain}}"
-      DB_HOST = "${{monica-db.SLIPWAY_PRIVATE_HOST}}"
-      DB_PASSWORD = "${{monica-db.MYSQL_PASSWORD}}"
-      DB_USERNAME = "monica"
-  [services.monica-db]
-    image = "mariadb:11"
-    volumes = ["monica-db-mysql:/var/lib/mysql"]
-    secrets = ["MYSQL_PASSWORD"]
-    [services.monica-db.env]
-      MYSQL_DATABASE = "monica"
-      MYSQL_RANDOM_ROOT_PASSWORD = "true"
-      MYSQL_USER = "monica"
+      DB_CONNECTION = "mysql"
+      DB_DATABASE = "monica"
+      DB_HOST = "${{monica-mariadb.SLIPWAY_PRIVATE_HOST}}"
+      DB_PASSWORD = "${{monica-mariadb.MARIADB_PASSWORD}}"
+      DB_PORT = "3306"
+      DB_USERNAME = "mariadb"
+      DB_USE_UTF8MB4 = "true"
+  [services.monica-cron]
+    image = "monica:4.1.2-apache"
+    command = ["cron.sh"]
+    volumes = ["monica-storage:/var/www/html/storage"]
+    [services.monica-cron.env]
+      APP_ENV = "production"
+      APP_KEY = "${{monica.APP_KEY}}"
+      APP_TRUSTED_PROXIES = "*"
+      APP_URL = "https://{{domain}}"
+      DB_CONNECTION = "mysql"
+      DB_DATABASE = "monica"
+      DB_HOST = "${{monica-mariadb.SLIPWAY_PRIVATE_HOST}}"
+      DB_PASSWORD = "${{monica-mariadb.MARIADB_PASSWORD}}"
+      DB_PORT = "3306"
+      DB_USERNAME = "mariadb"
+      DB_USE_UTF8MB4 = "true"
+      HASH_SALT = "${{monica.HASH_SALT}}"
+
+[databases]
+  [databases.monica-mariadb]
+    engine = "mariadb"
+    version = "11"
+    [databases.monica-mariadb.env]
+      MARIADB_DATABASE = "monica"
+      MARIADB_USER = "mariadb"

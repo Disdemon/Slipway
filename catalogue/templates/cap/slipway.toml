@@ -1,0 +1,29 @@
+# Cap: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.cap]
+    image = "ghcr.io/capsoftware/cap-web:latest@sha256:b93679f183fa5ce417e03d0b59dd9bdf094d5491cacf291dbada3fc024b82718"
+    domains = ["{{domain}}:3000"]
+    secrets = ["DATABASE_ENCRYPTION_KEY", "NEXTAUTH_SECRET"]
+    [services.cap.env]
+      CAP_AWS_ACCESS_KEY = "{{cap_aws_access_key}}"
+      CAP_AWS_BUCKET = "{{cap_aws_bucket}}"
+      CAP_AWS_ENDPOINT = "{{cap_aws_endpoint}}"
+      CAP_AWS_REGION = "{{cap_aws_region}}"
+      CAP_AWS_SECRET_KEY = "{{cap_aws_secret_key}}"
+      DATABASE_URL = "mysql://mysql:${{cap-db.MYSQL_PASSWORD}}@cap-db:3306/planetscale"
+      NEXTAUTH_URL = "https://{{domain}}"
+      NEXT_RUNTIME = "nodejs"
+      S3_INTERNAL_ENDPOINT = "{{s3_internal_endpoint}}"
+      S3_PATH_STYLE = "true"
+      S3_PUBLIC_ENDPOINT = "{{s3_public_endpoint}}"
+      WEB_URL = "https://{{domain}}"
+
+[databases]
+  [databases.cap-db]
+    engine = "mysql"
+    version = "8.0"
+    [databases.cap-db.env]
+      MYSQL_ALLOW_EMPTY_PASSWORD = "yes"
+      MYSQL_DATABASE = "planetscale"
+      MYSQL_USER = "mysql"

@@ -1,0 +1,61 @@
+# Lazu: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.lazu]
+    image = "ghcr.io/lazu-ai/lazu/frontend:v0.7.304"
+    domains = ["{{domain}}"]
+  [services.lazu-backend]
+    image = "ghcr.io/lazu-ai/lazu/api:v0.7.304"
+    command = ["--log-dir", "/data/logs"]
+    volumes = ["lazu-backend-data:/data"]
+    secrets = ["CRYPTO_SECRET", "ROOT_PASSWORD", "SESSION_SECRET"]
+    [services.lazu-backend.env]
+      ACCESS_LOG = "false"
+      DATABASE_URL = "postgresql://lazu:${{lazu-telemetry.POSTGRES_PASSWORD}}@lazu-postgres:5432/lazu_app?sslmode=disable"
+      ERROR_LOG_ENABLED = "true"
+      FRONTEND_BASE_URL = "https://{{domain}}"
+      GOGC = "50"
+      GOMEMLIMIT = "384MiB"
+      GORM_LOG_LEVEL = "error"
+      LAZU_BOOTSTRAP_LEDGER_ON_START = "true"
+      LAZU_RUN_MIGRATIONS_ON_START = "true"
+      LOG_LEVEL = "warn"
+      PROCESS_ROLE = "api"
+      REDIS_CONN_STRING = "redis://default:${{lazu-redis.REDIS_PASSWORD}}@lazu-redis:6379/0"
+      ROOT_USERNAME = "root"
+      TELEMETRY_DATABASE_URL = "postgresql://lazu:${{lazu-telemetry.POSTGRES_PASSWORD}}@lazu-telemetry:5432/lazu_telemetry?sslmode=disable"
+      TZ = "UTC"
+  [services.lazu-jobs]
+    image = "ghcr.io/lazu-ai/lazu/api:v0.7.304"
+    entrypoint = ["/entrypoint.sh", "/worker"]
+    volumes = ["lazu-backend-data:/data"]
+    [services.lazu-jobs.env]
+      CRYPTO_SECRET = "${{lazu-backend.CRYPTO_SECRET}}"
+      DATABASE_URL = "postgresql://lazu:${{lazu-telemetry.POSTGRES_PASSWORD}}@lazu-postgres:5432/lazu_app?sslmode=disable"
+      GOGC = "50"
+      GOMEMLIMIT = "128MiB"
+      GORM_LOG_LEVEL = "error"
+      LAZU_MIGRATION_MODE = "validate"
+      LOG_LEVEL = "warn"
+      PROCESS_ROLE = "worker"
+      REDIS_CONN_STRING = "redis://default:${{lazu-redis.REDIS_PASSWORD}}@lazu-redis:6379/0"
+      SESSION_SECRET = "${{lazu-backend.SESSION_SECRET}}"
+      TELEMETRY_DATABASE_URL = "postgresql://lazu:${{lazu-telemetry.POSTGRES_PASSWORD}}@lazu-telemetry:5432/lazu_telemetry?sslmode=disable"
+      TRENDING_CACHE_WARMER_BASE_URL = "http://lazu-backend:3000"
+
+[databases]
+  [databases.lazu-postgres]
+    engine = "postgres"
+    version = "16-alpine"
+    [databases.lazu-postgres.env]
+      POSTGRES_DB = "lazu_app"
+      POSTGRES_USER = "lazu"
+  [databases.lazu-redis]
+    engine = "redis"
+    version = "7-alpine"
+  [databases.lazu-telemetry]
+    engine = "postgres"
+    version = "16-alpine"
+    [databases.lazu-telemetry.env]
+      POSTGRES_DB = "lazu_telemetry"
+      POSTGRES_USER = "lazu"

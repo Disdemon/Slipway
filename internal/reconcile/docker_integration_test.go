@@ -1,11 +1,13 @@
 package reconcile
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"log/slog"
 	"os"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -173,5 +175,57 @@ func TestAgainstRealDocker(t *testing.T) {
 	}
 	if cs := list(); len(cs) != 0 {
 		t.Fatalf("after removal: %+v", cs)
+	}
+}
+
+// TestEntrypointUserAndSharedVolumeInDocker starts two services that use one
+// volume, one of them as another user and through an entrypoint of its own.
+func TestEntrypointUserAndSharedVolumeInDocker(t *testing.T) {
+	if os.Getenv("SLIPWAY_DOCKER_TESTS") != "1" {
+		t.Skip("set SLIPWAY_DOCKER_TESTS=1 to run against the local Docker daemon")
+	}
+	client, err := docker.NewFromEnv()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+	b := make([]byte, 4)
+	_, _ = rand.Read(b)
+	id := hex.EncodeToString(b)
+	nodeID, volume := "test-"+id, "test-"+id+"-files"
+	web := workload.Spec{Name: "web-" + id, Image: "busybox:1.37", Command: []string{"sh", "-c", "echo hello >/www/note; exec sleep 300"},
+		Volumes: []workload.Volume{{Name: volume, Path: "/www"}}}
+	worker := workload.Spec{Name: "worker-" + id, Image: "busybox:1.37", Entrypoint: []string{"/bin/sh", "-c", `exec "$@"`, "start"}, Command: []string{"sleep", "299"}, User: "1000:1001",
+		Volumes: []workload.Volume{{Name: volume, Path: "/files", ReadOnly: true}}}
+	w := &Workloads{Runtime: client, NodeID: nodeID, StopTimeout: time.Second, PullTimeout: 2 * time.Minute, Log: slog.New(slog.NewTextHandler(os.Stderr, nil)),
+		Desired: func() Desired { return Desired{Known: true, Generation: 1, Workloads: []workload.Spec{web, worker}} }}
+	t.Cleanup(func() {
+		ctx := context.Background()
+		cs, err := client.ListContainers(ctx, map[string]string{LabelNode: nodeID})
+		if err != nil {
+			t.Error(err)
+		}
+		for _, c := range cs {
+			_ = client.RemoveContainer(ctx, c.ID)
+		}
+		_ = client.RemoveVolume(ctx, workload.DockerVolumeName(volume))
+	})
+	if err := w.Reconcile(ctx); err != nil {
+		t.Fatal(err)
+	}
+	cs, err := client.ListContainers(ctx, map[string]string{LabelWorkload: worker.Name})
+	if err != nil || len(cs) != 1 || !cs[0].Running() || !cs[0].Uses(workload.DockerVolumeName(volume)) {
+		t.Fatalf("the worker: %+v, %v", cs, err)
+	}
+	const want = "1000:1001 hello sleep 299"
+	got := ""
+	for got != want {
+		var out, errOut bytes.Buffer
+		if _, err := client.Exec(ctx, cs[0].ID, []string{"sh", "-c", `echo "$(id -u):$(id -g) $(cat /files/note) $(tr '\0' ' ' </proc/1/cmdline)"`}, nil, &out, &errOut); err != nil {
+			t.Fatalf("%v, last %q %s", err, got, errOut.String())
+		}
+		got = strings.TrimSpace(out.String())
+		time.Sleep(300 * time.Millisecond)
 	}
 }

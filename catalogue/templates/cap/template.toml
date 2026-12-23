@@ -1,0 +1,73 @@
+title = "Cap"
+description = "Cap is the open source alternative to Loom. Lightweight, powerful, and cross-platform. Record and share in seconds."
+category = "Media"
+website = "https://cap.so"
+tags = ["cap", "loom", "open", "source", "low", "code"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[[inputs]]
+  key = "cap_aws_access_key"
+  label = "CAP_AWS_ACCESS_KEY"
+  hint = "Required by the app."
+  kind = "text"
+  default = ""
+  optional = false
+
+[[inputs]]
+  key = "cap_aws_secret_key"
+  label = "CAP_AWS_SECRET_KEY"
+  hint = "Required by the app."
+  kind = "text"
+  default = ""
+  optional = false
+
+[[inputs]]
+  key = "cap_aws_bucket"
+  label = "CAP_AWS_BUCKET"
+  hint = "Required by the app."
+  kind = "text"
+  default = ""
+  optional = false
+
+[[inputs]]
+  key = "cap_aws_region"
+  label = "CAP_AWS_REGION"
+  hint = "Required by the app."
+  kind = "text"
+  default = ""
+  optional = false
+
+[[inputs]]
+  key = "s3_public_endpoint"
+  label = "S3_PUBLIC_ENDPOINT"
+  hint = "Required by the app."
+  kind = "text"
+  default = ""
+  optional = false
+
+[[inputs]]
+  key = "s3_internal_endpoint"
+  label = "S3_INTERNAL_ENDPOINT"
+  hint = "Required by the app."
+  kind = "text"
+  default = ""
+  optional = false
+
+[[inputs]]
+  key = "cap_aws_endpoint"
+  label = "CAP_AWS_ENDPOINT"
+  hint = "Required by the app."
+  kind = "text"
+  default = ""
+  optional = false
+
+[generate]
+  [generate.cap]
+    DATABASE_ENCRYPTION_KEY = "alnum:64"
+    NEXTAUTH_SECRET = "alnum:64"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

@@ -38,3 +38,11 @@ func TestFilesRoundTrip(t *testing.T) {
 		t.Errorf("an empty table: %#v", p[0].Spec.Files)
 	}
 }
+
+func TestEntrypointAndUserRoundTrip(t *testing.T) {
+	spec := workload.Spec{Name: "web", Image: "app:1", Command: []string{"serve"}, Entrypoint: []string{"/bin/sh", "-c", "exec \"$@\""}, User: "app:1000"}
+	out := string(Export("shop", "", []state.Service{{Name: "web", Spec: spec, Replicas: 1}}))
+	if got := plansOf(t, out)[0].Spec; !reflect.DeepEqual(got.Entrypoint, spec.Entrypoint) || got.User != spec.User {
+		t.Errorf("got %+v from\n%s", got, out)
+	}
+}

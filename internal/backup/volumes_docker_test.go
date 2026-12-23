@@ -50,15 +50,29 @@ func TestVolumesInDocker(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Another service that uses the same files, and counts its starts.
+	other, err := dc.CreateContainer(ctx, wl+"-other", docker.ContainerConfig{
+		Image:      HelperImage,
+		Cmd:        []string{"sh", "-c", "echo x >>/starts; exec sleep 3600"},
+		Labels:     map[string]string{reconcile.LabelWorkload: wl + "-other", reconcile.LabelManaged: "true"},
+		HostConfig: docker.HostConfig{Mounts: []docker.Mount{{Type: "volume", Source: vols[1].Volume, Target: "/shared"}}},
+	})
+	if err != nil {
+		_ = dc.RemoveContainer(ctx, id)
+		t.Fatal(err)
+	}
 	t.Cleanup(func() {
 		ctx := context.Background()
 		_ = dc.RemoveContainer(ctx, id)
+		_ = dc.RemoveContainer(ctx, other)
 		for _, v := range vols {
 			_ = dc.RemoveVolume(ctx, v.Volume)
 		}
 	})
-	if err := dc.StartContainer(ctx, id); err != nil {
-		t.Fatal(err)
+	for _, c := range []string{id, other} {
+		if err := dc.StartContainer(ctx, c); err != nil {
+			t.Fatal(err)
+		}
 	}
 	sh := func(cmd string) string {
 		t.Helper()
@@ -127,6 +141,10 @@ func TestVolumesInDocker(t *testing.T) {
 	}
 	if got := sh(state); got != want {
 		t.Fatalf("after the restore:\n%s\nwant:\n%s", got, want)
+	}
+	var out, errOut bytes.Buffer
+	if code, err := dc.Exec(ctx, other, []string{"sh", "-c", "cat /starts /shared/u"}, nil, &out, &errOut); err != nil || code != 0 || out.String() != "x\nx\nx\nup\n" {
+		t.Fatalf("the service that shares the volume was not stopped for the backup and the restore: %q, exit %d, %v %s", out.String(), code, err, errOut.String())
 	}
 	if helpers, _ := dc.ListContainers(ctx, map[string]string{LabelHelper: wl}); len(helpers) != 0 {
 		t.Fatalf("helpers left: %v", helpers)

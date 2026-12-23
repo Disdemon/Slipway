@@ -65,56 +65,93 @@ func (r *Runner) volumeDocker() (VolumeDocker, error) {
 	return d, nil
 }
 
-// hold stops a workload's container, if it runs, for a volume backup or
-// restore, and keeps the reconciler from starting it again. release starts
-// it again; it is safe to call more than once. A pre-deploy command of the
-// workload mounts the same volumes: hold waits for it to end, rather than
-// stop a migration halfway.
-func (r *Runner) hold(ctx context.Context, workload, reason string) (release func(), err error) {
-	// Waited for before the pause, which would hide how it ended, and after
-	// it, for one that started meanwhile.
-	if err := r.awaitPreDeploy(ctx, workload); err != nil {
-		return nil, err
-	}
-	r.Pauses.Pause(workload, reason)
-	if err := r.awaitPreDeploy(ctx, workload); err != nil {
-		r.Pauses.Resume(workload)
-		return nil, err
-	}
-	list, err := r.Docker.ListContainers(ctx, map[string]string{reconcile.LabelWorkload: workload})
+// hold stops the containers that use the job's volumes, if they run, for a
+// volume backup or restore: the workload's, and those of others that share
+// its volumes. It keeps the reconciler from starting them again. release
+// starts them again; it is safe to call more than once. A pre-deploy command
+// mounts the same volumes: hold waits for it to end, rather than stop a
+// migration halfway.
+func (r *Runner) hold(ctx context.Context, job *agentv1.Backup, reason string) (release func(), err error) {
+	workloads, err := r.sharing(ctx, job)
 	if err != nil {
-		r.Pauses.Resume(workload)
 		return nil, err
 	}
-	var stopped []string
+	var stopped []docker.Container
+	var paused []string
 	released := false
-	release = func() {
+	start := func() {
 		if released {
 			return
 		}
 		released = true
-		for _, id := range stopped {
+		for _, c := range stopped {
 			// Not the job's context: the container starts even when the job
 			// was canceled.
 			startCtx, cancel := context.WithTimeout(context.Background(), time.Minute)
-			if err := r.Docker.StartContainer(startCtx, id); err != nil {
-				r.Log.Warn("start the workload after its volume backup", "workload", workload, "err", err)
+			if err := r.Docker.StartContainer(startCtx, c.ID); err != nil {
+				r.Log.Warn("start the workload after its volume backup", "workload", c.Labels[reconcile.LabelWorkload], "err", err)
 			}
 			cancel()
 		}
-		r.Pauses.Resume(workload)
+		for _, w := range paused {
+			r.Pauses.Resume(w)
+		}
 	}
+	defer func() {
+		if err != nil {
+			start()
+		}
+	}()
+	// Waited for before the pause, which would hide how it ended, and after
+	// it, for one that started meanwhile.
+	for _, w := range workloads {
+		if err := r.awaitPreDeploy(ctx, w); err != nil {
+			return nil, err
+		}
+	}
+	for _, w := range workloads {
+		r.Pauses.Pause(w, reason)
+		paused = append(paused, w)
+	}
+	for _, w := range workloads {
+		if err := r.awaitPreDeploy(ctx, w); err != nil {
+			return nil, err
+		}
+		list, err := r.Docker.ListContainers(ctx, map[string]string{reconcile.LabelWorkload: w})
+		if err != nil {
+			return nil, err
+		}
+		for _, c := range list {
+			if !c.Running() {
+				continue
+			}
+			if err := r.Docker.StopContainer(ctx, c.ID, 30*time.Second); err != nil {
+				return nil, fmt.Errorf("stop %s: %w", w, err)
+			}
+			stopped = append(stopped, c)
+		}
+	}
+	return start, nil
+}
+
+// sharing is the job's workload, and the others here with a container that
+// uses one of its volumes.
+func (r *Runner) sharing(ctx context.Context, job *agentv1.Backup) ([]string, error) {
+	var volumes []string
+	for _, v := range job.GetVolumes() {
+		volumes = append(volumes, v.GetVolume())
+	}
+	list, err := r.Docker.ListContainers(ctx, map[string]string{reconcile.LabelManaged: "true"})
+	if err != nil {
+		return nil, err
+	}
+	out := []string{job.GetWorkload()}
 	for _, c := range list {
-		if c.State != "running" && c.State != "restarting" {
-			continue
+		if w := c.Labels[reconcile.LabelWorkload]; w != "" && !slices.Contains(out, w) && c.Uses(volumes...) {
+			out = append(out, w)
 		}
-		if err := r.Docker.StopContainer(ctx, c.ID, 30*time.Second); err != nil {
-			release()
-			return nil, fmt.Errorf("stop %s: %w", workload, err)
-		}
-		stopped = append(stopped, c.ID)
 	}
-	return release, nil
+	return out, nil
 }
 
 // awaitPreDeploy waits for a pre-deploy command of the workload that runs.
@@ -211,7 +248,7 @@ func (r *Runner) volumeBackup(ctx context.Context, job *agentv1.Backup) (int64, 
 	}
 	release := func() {}
 	if job.GetStop() {
-		if release, err = r.hold(ctx, job.GetWorkload(), fmt.Sprintf("stopped for backup #%d", job.GetNumber())); err != nil {
+		if release, err = r.hold(ctx, job, fmt.Sprintf("stopped for backup #%d", job.GetNumber())); err != nil {
 			return 0, err
 		}
 		defer release()
@@ -358,7 +395,7 @@ func (r *Runner) volumeRestore(ctx context.Context, job *agentv1.Backup) error {
 		return err
 	}
 
-	release, err := r.hold(ctx, job.GetWorkload(), fmt.Sprintf("stopped to restore backup #%d", job.GetNumber()))
+	release, err := r.hold(ctx, job, fmt.Sprintf("stopped to restore backup #%d", job.GetNumber()))
 	if err != nil {
 		return err
 	}

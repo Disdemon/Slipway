@@ -1,0 +1,18 @@
+# Nodebb: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.nodebb]
+    image = "ghcr.io/nodebb/nodebb:4.16.8"
+    command = ["/bin/bash", "-c", " cat > /usr/src/app/setup.json <<EOL {\n\n    \"defaults\": {\n        \"postgres\": {\n            \"host\": \"postgres\",\n            \"port\": 5432,\n            \"database\": \"nodebb\",\n            \"username\": \"postgres\",\n            \"password\": \"${POSTGRES_PASSWORD}\"\n        }\n    }\n} EOL && tini -- entrypoint.sh "]
+    domains = ["{{domain}}:4567"]
+    volumes = ["nodebb-build:/usr/src/app/build", "nodebb-uploads:/usr/src/app/public/uploads", "nodebb-config:/opt/config"]
+    [services.nodebb.env]
+      POSTGRES_PASSWORD = "${{nodebb-postgres.POSTGRES_PASSWORD}}"
+
+[databases]
+  [databases.nodebb-postgres]
+    engine = "postgres"
+    version = "18.7-alpine"
+    [databases.nodebb-postgres.env]
+      POSTGRES_DB = "nodebb"
+      POSTGRES_USER = "postgres"

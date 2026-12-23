@@ -1,0 +1,16 @@
+title = "Surrealdb"
+description = "SurrealDB is a native, open-source, multi-model database that lets you store and manage data across relational, document, graph, time-series, vector & search, and geospatial modelsâ€”all in one place."
+category = "Database"
+website = "https://surrealdb.com"
+tags = ["database", "sql", "surrealdb"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.surrealdb]
+    SURREAL_PASS = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

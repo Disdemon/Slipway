@@ -1,27 +1,22 @@
-# HeyForm: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+# HeyForm: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
 
 [services]
   [services.heyform]
-    image = "heyform/community-edition:v0.1.0"
-    domains = ["{{domain}}:8000"]
-    volumes = ["heyform-data:/app/static/upload"]
+    image = "heyform/community-edition:v3.0.6"
+    domains = ["{{domain}}:9157"]
+    volumes = ["heyform-assets:/app/static/upload"]
     secrets = ["FORM_ENCRYPTION_KEY", "SESSION_KEY"]
     [services.heyform.env]
       APP_HOMEPAGE_URL = "https://{{domain}}"
       MONGO_URI = "mongodb://${{heyform-mongo.SLIPWAY_PRIVATE_HOST}}:27017/heyform"
       REDIS_HOST = "${{heyform-keydb.SLIPWAY_PRIVATE_HOST}}"
+      REDIS_PASSWORD = "${{heyform-keydb.KEYDB_PASSWORD}}"
       REDIS_PORT = "6379"
-      SMTP_FROM = "HeyForm <noreply@{{domain}}>"
-      SMTP_HOST = ""
-      SMTP_IGNORE_CERT = "false"
-      SMTP_PASSWORD = ""
-      SMTP_PORT = "587"
-      SMTP_SECURE = "false"
-      SMTP_USER = ""
   [services.heyform-keydb]
-    image = "eqalpha/keydb:alpine"
-    command = ["keydb-server", "--appendonly", "yes", "--protected-mode", "no"]
-    volumes = ["heyform-keydb-data:/data"]
+    image = "eqalpha/keydb:latest@sha256:6537505c42355ca1f571276bddf83f5b750f760f07b2a185a676481791e388ac"
+    command = ["keydb-server", "--appendonly", "yes"]
+    volumes = ["heyform-keydb-keydb-data:/data"]
+    secrets = ["KEYDB_PASSWORD"]
   [services.heyform-mongo]
-    image = "percona/percona-server-mongodb:4.4"
-    volumes = ["heyform-mongo-data:/data/db"]
+    image = "percona/percona-server-mongodb:8.3.13"
+    volumes = ["heyform-mongo-mongo-data:/data/db"]

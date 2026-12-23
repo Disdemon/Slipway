@@ -1,0 +1,47 @@
+# Automatisch: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.automatisch]
+    image = "automatischio/automatisch:0.15.0"
+    domains = ["{{domain}}:3000"]
+    volumes = ["automatisch-storage:/automatisch/storage"]
+    secrets = ["APP_SECRET_KEY", "ENCRYPTION_KEY", "WEBHOOK_SECRET_KEY"]
+    [services.automatisch.env]
+      API_URL = "https://{{domain}}"
+      APP_ENV = "production"
+      HOST = "{{domain}}"
+      PORT = "3000"
+      POSTGRES_DATABASE = "automatisch"
+      POSTGRES_HOST = "automatisch-postgres"
+      POSTGRES_PASSWORD = "${{automatisch-postgres.POSTGRES_PASSWORD}}"
+      POSTGRES_USERNAME = "postgres"
+      PROTOCOL = "http"
+      REDIS_HOST = "automatisch-redis"
+      REDIS_PASSWORD = "${{automatisch-redis.REDIS_PASSWORD}}"
+      WEB_APP_URL = "https://{{domain}}"
+  [services.automatisch-worker]
+    image = "automatischio/automatisch:0.15.0"
+    volumes = ["automatisch-storage:/automatisch/storage"]
+    [services.automatisch-worker.env]
+      APP_ENV = "production"
+      APP_SECRET_KEY = "${{automatisch.APP_SECRET_KEY}}"
+      ENCRYPTION_KEY = "${{automatisch.ENCRYPTION_KEY}}"
+      POSTGRES_DATABASE = "automatisch"
+      POSTGRES_HOST = "automatisch-postgres"
+      POSTGRES_PASSWORD = "${{automatisch-postgres.POSTGRES_PASSWORD}}"
+      POSTGRES_USERNAME = "postgres"
+      REDIS_HOST = "automatisch-redis"
+      REDIS_PASSWORD = "${{automatisch-redis.REDIS_PASSWORD}}"
+      WEBHOOK_SECRET_KEY = "${{automatisch.WEBHOOK_SECRET_KEY}}"
+      WORKER = "true"
+
+[databases]
+  [databases.automatisch-postgres]
+    engine = "postgres"
+    version = "15-alpine"
+    [databases.automatisch-postgres.env]
+      POSTGRES_DB = "automatisch"
+      POSTGRES_USER = "postgres"
+  [databases.automatisch-redis]
+    engine = "redis"
+    version = "7-alpine"

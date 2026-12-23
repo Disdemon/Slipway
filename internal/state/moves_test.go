@@ -409,7 +409,11 @@ func TestCleanUpSparesTheOnlyCopy(t *testing.T) {
 		s, _ := moveSetup(t)
 		finishMove(t, s, "files", "n2")
 		if _, _, err := s.PutService(ctx, "shop", "", workload.Spec{Name: "other", Image: "nginx",
-			Volumes: []workload.Volume{{Name: "data", Path: "/data"}}}, ServiceOptions{PinnedNode: "n1"}, t0); err != nil {
+			Volumes: []workload.Volume{{Name: "data", Path: "/data"}}}, ServiceOptions{}, t0); err != nil {
+			t.Fatal(err)
+		}
+		// As services that were apart before they were kept together.
+		if _, err := s.pool.Exec(ctx, "UPDATE services SET node_id = 'n1' WHERE name = 'other'"); err != nil {
 			t.Fatal(err)
 		}
 		kept(t, s, true, "shop/other uses the volume")

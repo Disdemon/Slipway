@@ -1,0 +1,12 @@
+# Garage S3: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.garage]
+    image = "dxflrs/garage:v2.0.0"
+    domains = ["{{domain}}:3900"]
+    volumes = ["garage-storage:/var/lib/garage"]
+    secrets = ["GEN_ADMIN_TOKEN", "GEN_GARAGE_TOML", "GEN_METRICS_TOKEN"]
+    [services.garage.files]
+      "/etc/garage.toml" = "FILE_ETC_GARAGE_TOML"
+    [services.garage.env]
+      FILE_ETC_GARAGE_TOML = "metadata_dir = \"/var/lib/garage/meta\"\ndata_dir = \"/var/lib/garage/data\"\ndb_engine = \"sqlite\"\nmetadata_auto_snapshot_interval = \"6h\"\n\nreplication_factor = 1\ncompression_level = 2\n\nrpc_bind_addr = \"[::]:3901\"\nrpc_public_addr = \"localhost:3901\" # Required\nrpc_secret = \"${{garage.GEN_GARAGE_TOML}}\"\n\n[s3_api]\ns3_region = \"garage\"\napi_bind_addr = \"[::]:3900\"\nroot_domain = \".s3.domain.com\"\n\n[s3_web] # Optional, if you want to expose bucket as web\nbind_addr = \"[::]:3902\"\nroot_domain = \".web.domain.com\"\nindex = \"index.html\"\n\n[admin] # Required\napi_bind_addr = \"[::]:3903\"\nadmin_token = \"${{garage.GEN_ADMIN_TOKEN}}\"\nmetrics_require_token = true\nmetrics_token = \"${{garage.GEN_METRICS_TOKEN}}\"\n"

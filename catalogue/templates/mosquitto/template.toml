@@ -1,0 +1,17 @@
+title = "Eclipse Mosquitto"
+description = "A lightweight, open-source MQTT broker for IoT and home automation with persistent messaging and WebSocket support."
+category = "Automation"
+website = "https://mosquitto.org/"
+tags = ["broker", "iot", "mqtt"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["mosquitto.MQTT_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.mosquitto]
+    MQTT_PASSWORD = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

@@ -1,0 +1,17 @@
+# Opencloud: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.opencloud]
+    image = "opencloudeu/opencloud:7.2"
+    entrypoint = ["/bin/sh"]
+    command = ["-c", "opencloud init || true; opencloud server"]
+    domains = ["{{domain}}:9200"]
+    volumes = ["opencloud-config:/etc/opencloud", "opencloud-data:/var/lib/opencloud"]
+    secrets = ["IDM_ADMIN_PASSWORD"]
+    [services.opencloud.env]
+      INITIAL_ADMIN_PASSWORD = "${{opencloud.IDM_ADMIN_PASSWORD}}"
+      OC_INSECURE = "false"
+      OC_LOG_LEVEL = "info"
+      OC_URL = "https://{{domain}}"
+      PROXY_HTTP_ADDR = "0.0.0.0:9200"
+      PROXY_TLS = "false"

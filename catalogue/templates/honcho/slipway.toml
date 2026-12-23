@@ -1,0 +1,34 @@
+# Honcho: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.honcho]
+    image = "ghcr.io/plastic-labs/honcho:v3.6.1"
+    entrypoint = ["sh", "docker/entrypoint.sh"]
+    domains = ["{{domain}}:8000"]
+    [services.honcho.env]
+      AUTH_USE_AUTH = "false"
+      CACHE_ENABLED = "true"
+      CACHE_URL = "redis://${{honcho-redis.SLIPWAY_PRIVATE_HOST}}:6379/0?suppress=true"
+      DB_CONNECTION_URI = "postgresql+psycopg://postgres:${{honcho-database.POSTGRES_PASSWORD}}@${{honcho-database.SLIPWAY_PRIVATE_HOST}}:5432/postgres"
+      LOG_LEVEL = "INFO"
+      VECTOR_STORE_TYPE = "pgvector"
+  [services.honcho-database]
+    image = "pgvector/pgvector:0.8.7-pg15"
+    volumes = ["honcho-database-pgdata:/var/lib/postgresql/data"]
+    secrets = ["POSTGRES_PASSWORD"]
+    [services.honcho-database.env]
+      POSTGRES_DB = "postgres"
+      POSTGRES_USER = "postgres"
+  [services.honcho-deriver]
+    image = "ghcr.io/plastic-labs/honcho:v3.6.1"
+    entrypoint = ["/app/.venv/bin/python", "-m", "src.deriver"]
+    [services.honcho-deriver.env]
+      AUTH_USE_AUTH = "false"
+      CACHE_ENABLED = "true"
+      CACHE_URL = "redis://${{honcho-redis.SLIPWAY_PRIVATE_HOST}}:6379/0?suppress=true"
+      DB_CONNECTION_URI = "postgresql+psycopg://postgres:${{honcho-database.POSTGRES_PASSWORD}}@${{honcho-database.SLIPWAY_PRIVATE_HOST}}:5432/postgres"
+      LOG_LEVEL = "INFO"
+      VECTOR_STORE_TYPE = "pgvector"
+  [services.honcho-redis]
+    image = "redis:8.10"
+    volumes = ["honcho-redis-redis-data:/data"]

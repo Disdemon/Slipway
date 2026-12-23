@@ -1,0 +1,19 @@
+title = "Lazu"
+description = "Lazu is an open-source AI gateway in Go with a double-entry billing ledger, per-key hard spend caps, and multi-provider routing for OpenAI, Anthropic, Gemini, and video generation APIs."
+category = "AI"
+website = "https://lazu.ai"
+tags = ["ai", "llm", "gateway", "api"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["lazu-backend.ROOT_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.lazu-backend]
+    CRYPTO_SECRET = "alnum:64"
+    ROOT_PASSWORD = "alnum:24"
+    SESSION_SECRET = "alnum:64"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

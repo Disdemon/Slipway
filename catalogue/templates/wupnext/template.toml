@@ -1,0 +1,26 @@
+title = "Wupnext"
+description = "WupNext is a self-hosted to-do and task queue app: groups, subtasks, deadlines, a built-in pomodoro timer, email reminders, and an MCP server so an AI client can work the board. Server-rendered Django with HTMX, backed by SQLite."
+category = "AI"
+website = "https://github.com/javierlnmn/wupnext"
+tags = ["todo", "tasks", "productivity", "pomodoro", "mcp", "django", "self-hosted"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["wupnext.DJANGO_SUPERUSER_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[[inputs]]
+  key = "admin_email"
+  label = "ADMIN_EMAIL"
+  hint = "Required by the app."
+  kind = "email"
+  default = ""
+  optional = false
+
+[generate]
+  [generate.wupnext]
+    DJANGO_SUPERUSER_PASSWORD = "alnum:24"
+    SECRET_KEY = "alnum:50"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

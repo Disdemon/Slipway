@@ -1,0 +1,16 @@
+title = "Openproject"
+description = "OpenProject 17 slim: web, worker, cron, Postgres 17, memcached. Optional IMAP/SMTP and S3."
+category = "Productivity"
+website = "https://www.openproject.org/"
+tags = ["project-management", "productivity"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.openproject]
+    SECRET_KEY_BASE = "base64:64"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

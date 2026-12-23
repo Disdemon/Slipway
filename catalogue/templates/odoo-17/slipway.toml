@@ -1,0 +1,22 @@
+# Odoo: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.odoo-17]
+    image = "odoo:17.0"
+    domains = ["{{domain}}:8069"]
+    volumes = ["odoo-17-odoo-web-data:/var/lib/odoo", "odoo-17-extra-addons:/mnt/extra-addons"]
+    [services.odoo-17.files]
+      "/etc/odoo/odoo.conf" = "FILE_ETC_ODOO_ODOO_CONF"
+    [services.odoo-17.env]
+      FILE_ETC_ODOO_ODOO_CONF = "[options]\naddons_path = /mnt/extra-addons\ndata_dir = /var/lib/odoo\nproxy_mode = True\n"
+      HOST = "${{odoo-17-db.SLIPWAY_PRIVATE_HOST}}"
+      PASSWORD = "${{odoo-17-db.POSTGRES_PASSWORD}}"
+      USER = "odoo"
+
+[databases]
+  [databases.odoo-17-db]
+    engine = "postgres"
+    version = "15"
+    [databases.odoo-17-db.env]
+      POSTGRES_DB = "postgres"
+      POSTGRES_USER = "odoo"

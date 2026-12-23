@@ -206,16 +206,29 @@ export function commandText(argv: string[] = []): string {
   return argv.map((a) => (/^[\w@%+=:,./-]+$/.test(a) ? a : `'${a.replace(/'/g, `'\\''`)}'`)).join(' ')
 }
 
-// CommandEditor sets what the container runs instead of its image's command.
+// CommandEditor sets what the container runs instead of its image's command,
+// and, for the few images that need it, the entrypoint and user.
 export function CommandEditor({ s, onSaved }: { s: Service; onSaved: () => void }) {
-  const current = commandText(s.spec.command)
-  const [command, setCommand] = useState(current)
+  const had = { command: commandText(s.spec.command), entrypoint: commandText(s.spec.entrypoint), user: s.spec.user ?? '' }
+  const [v, setV] = useState(had)
+  const [more, setMore] = useState(had.entrypoint !== '' || had.user !== '')
   const { busy, error, save } = useSave(s, onSaved)
+  const set = (k: keyof typeof had, text: string) => setV((x) => ({ ...x, [k]: text }))
+  const changed = (Object.keys(had) as (keyof typeof had)[]).filter((k) => v[k].trim() !== had[k])
+  const user = v.user.trim()
+  const userOK = user === '' || /^\w[\w.-]{0,63}(:\w[\w.-]{0,63})?$/.test(user)
   return (
-    <SettingForm s={s} label="Start command" changed={command.trim() !== current} valid busy={busy} error={error}
-      onReset={() => setCommand(current)} onSave={() => save({ command: command.trim() })}
-      note="Leave empty to use the image’s own.">
-      <Input mono value={command} aria-label="Start command" onChange={(e) => setCommand(e.target.value)} placeholder="the image’s own" />
+    <SettingForm s={s} label="Start command" changed={changed.length > 0} valid={userOK} busy={busy} error={error}
+      onReset={() => setV(had)} onSave={() => save(Object.fromEntries(changed.map((k) => [k, v[k].trim()])))}
+      note={v.entrypoint.trim() ? 'With an entrypoint of your own, the image’s start command is not used.' : 'Leave empty to use the image’s own.'}>
+      <Input mono value={v.command} aria-label="Start command" onChange={(e) => set('command', e.target.value)} placeholder={v.entrypoint.trim() ? 'nothing' : 'the image’s own'} />
+      {more ? (
+        <div className="grid gap-3 sm:grid-cols-[1fr_10rem]">
+          <Field label="Entrypoint" hint="The program that gets the start command."><Input mono value={v.entrypoint} onChange={(e) => set('entrypoint', e.target.value)} placeholder="the image’s own" /></Field>
+          <Field label="Run as user" hint="A name or number."><Input mono value={v.user} onChange={(e) => set('user', e.target.value)} placeholder="the image’s own" aria-invalid={!userOK} />
+            {!userOK && <span className="mt-1 block text-xs text-rose-300">Such as 1000 or app:app</span>}</Field>
+        </div>
+      ) : <Button size="sm" variant="ghost" onClick={() => setMore(true)}><Icon name="plus" className="size-3.5" /> Entrypoint and user</Button>}
     </SettingForm>
   )
 }
@@ -239,18 +252,27 @@ export const cleanFolder = (v: string) => {
 }
 
 // StorageEditor keeps folders of a service when its container is replaced.
+// Services of one environment with a volume of the same name use the same
+// files (ADR-077).
 export function StorageEditor({ s, canEdit, onSaved }: { s: Service; canEdit: boolean; onSaved: () => void }) {
   const volumes = s.spec.volumes ?? []
   const [adding, setAdding] = useState(false)
   const [path, setPath] = useState('')
   const [removing, setRemoving] = useState('')
+  const [from, setFrom] = useState('')
   const { busy, error, save } = useSave(s, onSaved)
+  const all = useResource(() => (s.database ? Promise.resolve([]) : api.services()), [s.id, s.deploy.number]).data ?? []
+  const others = all.filter((o) => o.id !== s.id && o.project === s.project && o.environment === s.environment && !o.database)
+  const sharing = (volume: string) => others.filter((o) => o.spec.volumes?.some((v) => v.name === volume)).map((o) => o.name)
+  const shareable = others.flatMap((o) => (o.spec.volumes ?? []).map((v) => ({ service: o.name, path: v.path, name: v.name })))
+    .filter((v, i, list) => !volumes.some((x) => x.name === v.name) && list.findIndex((x) => x.name === v.name) === i)
   const folder = cleanFolder(path)
   const taken = volumes.some((v) => v.path === folder)
   const add = async () => {
-    if (await save({ volumes: [...volumes, { name: folderName(s.name, folder, volumes.map((v) => v.name)), path: folder }] })) {
+    if (await save({ volumes: [...volumes, { name: from || folderName(s.name, folder, volumes.map((v) => v.name)), path: folder }] })) {
       setAdding(false)
       setPath('')
+      setFrom('')
     }
   }
   return (
@@ -264,7 +286,7 @@ export function StorageEditor({ s, canEdit, onSaved }: { s: Service; canEdit: bo
             <div className="flex items-center justify-between gap-3">
               <span className="min-w-0">
                 <span className="block break-all font-mono text-xs text-zinc-200">{v.path}{v.read_only && <span className="text-zinc-500"> (read-only)</span>}</span>
-                <span className="block break-all text-xs text-zinc-500">volume {v.name}</span>
+                <span className="block break-all text-xs text-zinc-500">volume {v.name}{sharing(v.name).length > 0 && <>, shared with <span className="text-zinc-300">{sharing(v.name).join(', ')}</span></>}</span>
               </span>
               {canEdit && removing !== v.path && <Button size="sm" variant="ghost" aria-label={`Stop keeping ${v.path}`} onClick={() => setRemoving(v.path)}>Remove</Button>}
             </div>
@@ -284,10 +306,18 @@ export function StorageEditor({ s, canEdit, onSaved }: { s: Service; canEdit: bo
             <Field label="Folder inside the app" hint="The image’s documentation names it, such as /data or /var/lib/app.">
               <Input mono autoFocus value={path} onChange={(e) => setPath(e.target.value)} placeholder="/data" />
             </Field>
+            {shareable.length > 0 && (
+              <Field label="Files" hint={from ? 'Both apps see and change the same files. They run on the same server.' : undefined}>
+                <select value={from} onChange={(e) => setFrom(e.target.value)} className="h-8 w-full rounded-lg border border-line bg-canvas px-2 text-sm focus:border-accent focus:outline-none">
+                  <option value="">A new folder of its own</option>
+                  {shareable.map((v) => <option key={v.name} value={v.name}>The same as {v.path} of {v.service}</option>)}
+                </select>
+              </Field>
+            )}
             <p className="text-xs text-amber-300">Files the app has already saved there are lost when it deploys. If you need them, copy them out first.</p>
             {taken && <p className="text-xs text-amber-300">It is kept already.</p>}
             <div className="flex justify-end gap-1.5">
-              <Button size="sm" variant="ghost" disabled={busy} onClick={() => { setAdding(false); setPath('') }}>Cancel</Button>
+              <Button size="sm" variant="ghost" disabled={busy} onClick={() => { setAdding(false); setPath(''); setFrom('') }}>Cancel</Button>
               <Button size="sm" variant="accent" type="submit" busy={busy} disabled={!folder || taken}>{saveText(s)}</Button>
             </div>
           </form>

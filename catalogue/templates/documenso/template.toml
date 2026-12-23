@@ -1,0 +1,19 @@
+title = "Documenso"
+description = "Document signing, finally open source"
+category = "Productivity"
+website = "https://docs.documenso.com/"
+tags = ["signing", "opensource", "document", "pdf", "e-signature", "digital-signature", "document-signing", "pdf-signing", "docusign"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running.\nOptional settings it reads, which you can add on the Variables tab: NEXT_PRIVATE_RESEND_API_KEY, NEXT_PRIVATE_SMTP_FROM_ADDRESS, NEXT_PRIVATE_SMTP_FROM_NAME, NEXT_PRIVATE_SMTP_HOST, NEXT_PRIVATE_SMTP_PASSWORD, NEXT_PRIVATE_SMTP_PORT, NEXT_PRIVATE_SMTP_TRANSPORT, NEXT_PRIVATE_SMTP_USERNAME."
+
+[generate]
+  [generate.documenso]
+    NEXTAUTH_SECRET = "base64:24"
+    NEXT_PRIVATE_ENCRYPTION_KEY = "base64:24"
+    NEXT_PRIVATE_ENCRYPTION_SECONDARY_KEY = "base64:24"
+    NEXT_PRIVATE_SIGNING_LOCAL_FILE_PASSPHRASE = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

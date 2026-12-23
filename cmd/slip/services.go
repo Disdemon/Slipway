@@ -14,6 +14,7 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"github.com/Disdemon/Slipway/internal/cron"
 	"github.com/Disdemon/Slipway/internal/workload"
 )
 
@@ -80,6 +81,8 @@ Flags:
 	cpus := fs.Float64("cpus", 0, "CPU limit in cores, such as 0.5")
 	reserveMemory := fs.String("reserve-memory", "", "memory its server keeps for it when others want it too, such as 256m")
 	reserveCPUs := fs.Float64("reserve-cpus", 0, "CPU its server keeps for it when others want it too, in cores, such as 0.5")
+	entrypoint := fs.String("entrypoint", "", "a program to run instead of the image's entrypoint, with the command as its arguments")
+	user := fs.String("user", "", "who the container runs as, USER[:GROUP], instead of the image's user")
 	health := addHealthFlags(fs)
 	preDeploy := fs.String("pre-deploy", "", "a command to run before each deploy, such as a database migration (see slip pre-deploy -h)")
 	preDeployTime := fs.Duration("pre-deploy-timeout", 0, "how long it may run, up to 1h (default 10m)")
@@ -99,7 +102,8 @@ Flags:
 		return errors.New("--ci-timeout and --ci-min-wait go with --wait-for-ci")
 	}
 
-	spec := workload.Spec{Name: *name, Image: *image, Command: fs.Args(), CPUMillis: int64(*cpus * 1000), CPUReserved: int64(*reserveCPUs * 1000)}
+	spec := workload.Spec{Name: *name, Image: *image, Command: fs.Args(), CPUMillis: int64(*cpus * 1000), CPUReserved: int64(*reserveCPUs * 1000),
+		Entrypoint: cron.Argv(*entrypoint), User: *user}
 	for _, p := range ports {
 		port, err := parsePort(p)
 		if err != nil {

@@ -1,31 +1,33 @@
-# AFFiNE: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+# AFFiNE: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
 
 [services]
   [services.affine]
-    image = "ghcr.io/toeverything/affine:stable"
+    image = "ghcr.io/toeverything/affine:0.27.4"
     domains = ["{{domain}}:3010"]
-    volumes = ["affine-storage:/root/.affine/storage", "affine-config:/root/.affine/config"]
-    pre_deploy = "node ./scripts/self-host-predeploy.js"
+    volumes = ["affine-config:/root/.affine/config", "affine-storage:/root/.affine/storage"]
     [services.affine.env]
-      AFFINE_INDEXER_ENABLED = "false"
-      AFFINE_SERVER_HOST = "{{domain}}"
-      DATABASE_URL = "postgresql://postgres:${{affine-db.POSTGRES_PASSWORD}}@${{affine-db.SLIPWAY_PRIVATE_HOST}}:5432/affinepro"
-      MAILER_HOST = ""
-      MAILER_PASSWORD = ""
-      MAILER_PORT = "587"
-      MAILER_SENDER = ""
-      MAILER_USER = ""
+      AFFINE_CONFIG_PATH = "/root/.affine/config"
+      AFFINE_SERVER_EXTERNAL_URL = "https://{{domain}}"
+      AFFINE_SERVER_HOST = "https://{{domain}}"
+      DATABASE_URL = "postgres://postgres:${{affine-postgres.POSTGRES_PASSWORD}}@${{affine-postgres.SLIPWAY_PRIVATE_HOST}}:5432/affine"
+      NODE_ENV = "production"
       REDIS_SERVER_HOST = "${{affine-redis.SLIPWAY_PRIVATE_HOST}}"
-      REDIS_SERVER_PASSWORD = "${{affine-redis.REDIS_PASSWORD}}"
-  [services.affine-db]
-    image = "pgvector/pgvector:pg16"
-    volumes = ["affine-db-postgres-data:/var/lib/postgresql/data"]
+  [services.affine-migration]
+    image = "ghcr.io/toeverything/affine:0.27.4"
+    command = ["sh", "-c", "node ./scripts/self-host-predeploy.js"]
+    volumes = ["affine-storage:/root/.affine/storage", "affine-config:/root/.affine/config"]
+    [services.affine-migration.env]
+      AFFINE_INDEXER_ENABLED = "false"
+      DATABASE_URL = "postgres://postgres:${{affine-postgres.POSTGRES_PASSWORD}}@${{affine-postgres.SLIPWAY_PRIVATE_HOST}}:5432/affine"
+      REDIS_SERVER_HOST = "${{affine-redis.SLIPWAY_PRIVATE_HOST}}"
+  [services.affine-postgres]
+    image = "pgvector/pgvector:0.8.7-pg16"
+    volumes = ["affine-postgres-postgres-data:/var/lib/postgresql/data"]
     secrets = ["POSTGRES_PASSWORD"]
-    [services.affine-db.env]
-      POSTGRES_DB = "affinepro"
-      POSTGRES_INITDB_ARGS = "--data-checksums"
-
-[databases]
-  [databases.affine-redis]
-    engine = "redis"
-    version = "7-alpine"
+    [services.affine-postgres.env]
+      PGDATA = "/var/lib/postgresql/data/pgdata"
+      POSTGRES_DB = "affine"
+      POSTGRES_USER = "postgres"
+  [services.affine-redis]
+    image = "redis:8.10.3"
+    volumes = ["affine-redis-redis-data:/data"]

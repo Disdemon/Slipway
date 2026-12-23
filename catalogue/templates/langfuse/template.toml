@@ -1,0 +1,30 @@
+title = "Langfuse"
+description = "Langfuse is an open-source LLM engineering platform for tracing, prompt management, evaluation, and cost/usage analytics of LLM applications."
+category = "AI"
+website = "https://langfuse.com/"
+tags = ["ai", "llm", "observability", "analytics", "monitoring"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[[inputs]]
+  key = "langfuse_minio_domain"
+  label = "Domain for langfuse-minio"
+  hint = "Another domain pointed at your servers."
+  kind = "domain"
+  default = ""
+  optional = false
+
+[generate]
+  [generate.langfuse]
+    ENCRYPTION_KEY = "hex:32"
+    NEXTAUTH_SECRET = "alnum:32"
+    SALT = "alnum:32"
+  [generate.langfuse-clickhouse]
+    CLICKHOUSE_PASSWORD = "alnum:32"
+  [generate.langfuse-minio]
+    MINIO_ROOT_PASSWORD = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

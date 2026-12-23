@@ -1,0 +1,16 @@
+# Converter Studio Workbench: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.converter-studio]
+    image = "ghcr.io/tariksucu/converter-studio-workbench:1.0.0"
+    user = "1000:1000"
+    domains = ["{{domain}}:8080"]
+    volumes = ["converter-studio-input:/data/input", "converter-studio-output:/data/output"]
+    [services.converter-studio.env]
+      CONVERTER_STUDIO_API_KEY = ""
+      HOST = "0.0.0.0"
+      PORT = "8080"
+      WATCH_INPUT_DIR = ""
+      WATCH_OUTPUT_DIR = ""
+      WATCH_RULES = "{\"csv\":\"json\",\"tsv\":\"csv\"}"
+      WATCH_USE_CLOUD = "false"

@@ -1,0 +1,17 @@
+title = "Mediacms"
+description = "MediaCMS is an open-source video and media CMS. It is a modern, full-featured solution for managing and streaming media content."
+category = "CMS"
+website = "https://mediacms.io/"
+tags = ["media", "video", "cms", "streaming", "self-hosted"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["mediacms-migrations.ADMIN_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.mediacms-migrations]
+    ADMIN_PASSWORD = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

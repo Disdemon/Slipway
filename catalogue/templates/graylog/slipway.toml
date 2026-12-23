@@ -1,0 +1,30 @@
+# Graylog: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.graylog]
+    image = "graylog/graylog:7.1.9"
+    entrypoint = ["/usr/bin/tini", "--", "/bin/bash", "-ec", "export GRAYLOG_ROOT_PASSWORD_SHA2=\"$(printf '%s' \"$GRAYLOG_ADMIN_PASSWORD\" | sha256sum | cut -d ' ' -f 1)\"\nunset GRAYLOG_ADMIN_PASSWORD\nexec /docker-entrypoint.sh\n"]
+    domains = ["{{domain}}:9000"]
+    volumes = ["graylog-data:/usr/share/graylog/data"]
+    secrets = ["GRAYLOG_ADMIN_PASSWORD", "GRAYLOG_PASSWORD_SECRET"]
+    [services.graylog.env]
+      GRAYLOG_ELASTICSEARCH_HOSTS = "http://${{graylog-opensearch.SLIPWAY_PRIVATE_HOST}}:9200"
+      GRAYLOG_HTTP_BIND_ADDRESS = "0.0.0.0:9000"
+      GRAYLOG_HTTP_EXTERNAL_URI = "https://{{domain}}/"
+      GRAYLOG_MONGODB_URI = "mongodb://${{graylog-mongodb.SLIPWAY_PRIVATE_HOST}}:27017/graylog"
+      GRAYLOG_NODE_ID_FILE = "/usr/share/graylog/data/data/node-id"
+      GRAYLOG_SERVER_JAVA_OPTS = "-Xms512m -Xmx512m"
+  [services.graylog-mongodb]
+    image = "mongo:8.0.29"
+    command = ["mongod", "--wiredTigerCacheSizeGB", "0.25"]
+    volumes = ["graylog-mongodb-data:/data/db", "graylog-mongodb-config:/data/configdb"]
+  [services.graylog-opensearch]
+    image = "opensearchproject/opensearch:2.19.5"
+    volumes = ["graylog-opensearch-data:/usr/share/opensearch/data"]
+    [services.graylog-opensearch.env]
+      DISABLE_INSTALL_DEMO_CONFIG = "true"
+      DISABLE_SECURITY_PLUGIN = "true"
+      OPENSEARCH_JAVA_OPTS = "-Xms512m -Xmx512m"
+      "action.auto_create_index" = "false"
+      "bootstrap.memory_lock" = "true"
+      "discovery.type" = "single-node"

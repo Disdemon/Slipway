@@ -1,0 +1,34 @@
+# Documenso: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.documenso]
+    image = "documenso/documenso:v2.22.0"
+    entrypoint = ["/bin/sh", "-c", "CERT_PASSPHRASE=\"${NEXT_PRIVATE_SIGNING_LOCAL_FILE_PASSPHRASE}\"\nPASSPHRASE_FILE=\"/tmp/cert_passphrase\"\n\n# Save original working directory\nORIGINAL_DIR=\"$(pwd)\"\n\n# Find openssl binary (should be available in v1.12.10+)\nOPENSSL_CMD=\"$(which openssl 2>/dev/null || command -v openssl 2>/dev/null || echo '/usr/bin/openssl')\"\n\n# Verify openssl is available\nif ! $OPENSSL_CMD version >/dev/null 2>&1; then\n  echo \"Error: OpenSSL not found. Please use Documenso image v1.12.10 or later.\"\n  exit 1\nfi\n\n# Create certificate directory - use /app/certs (writable by user 1001)\nCERT_DIR=\"/app/certs\"\nmkdir -p \"$CERT_DIR\" || {\n  # Fallback to tmp if app directory not writable\n  CERT_DIR=\"/tmp/certs\"\n  mkdir -p \"$CERT_DIR\"\n  echo \"Warning: Using fallback directory: $CERT_DIR\"\n}\n\n# Create passphrase file for secure handling (prevents exposure in process list)\n# This avoids shell word-splitting issues and prevents passphrase from appearing in ps/process list\necho -n \"$CERT_PASSPHRASE\" > \"$PASSPHRASE_FILE\"\nchmod 600 \"$PASSPHRASE_FILE\"\n\ntouch /tmp/cert_info_path\ncat <<EOF > /tmp/cert_info_path\n[ req ]\ndistinguished_name = req_distinguished_name\nprompt = no\n[ req_distinguished_name ]\nC            = DO\nST           = Santiago\nL            = Santiago\nO            = Example INC\nOU           = IT Department\nCN           = https://${SLIPWAY_INPUT_DOMAIN}\nemailAddress = example@gmail.com\nEOF\n\ncd \"$CERT_DIR\"\n\n$OPENSSL_CMD genrsa -out private.key 2048\n\n$OPENSSL_CMD req \\\n  -new \\\n  -x509 \\\n  -key private.key \\\n  -out certificate.crt \\\n  -days ${CERT_VALID_DAYS} \\\n  -config /tmp/cert_info_path\n\n# Create P12 certificate using file-based passphrase (prevents exposure in process list)\n# Private key is not encrypted, so we only need -passout (not -passin)\n$OPENSSL_CMD pkcs12 \\\n  -export \\\n  -out cert.p12 \\\n  -inkey private.key \\\n  -in certificate.crt \\\n  -legacy \\\n  -passout file:\"$PASSPHRASE_FILE\"\n\n# Clean up passphrase file immediately after use\nrm -f \"$PASSPHRASE_FILE\"\n\n# Set permissions (may fail if not root, but will work in Coolify)\nchown 1001:1001 cert.p12 private.key certificate.crt 2>/dev/null || true\nchmod 400 cert.p12 private.key certificate.crt\n\n# Update environment variable if directory changed\nif [ \"$CERT_DIR\" != \"/app/certs\" ]; then\n  export NEXT_PRIVATE_SIGNING_LOCAL_FILE_PATH=\"$CERT_DIR/cert.p12\"\nfi\n\n# Return to original directory before starting application\ncd \"$ORIGINAL_DIR\"\n\n./start.sh\n"]
+    domains = ["{{domain}}:3000"]
+    secrets = ["NEXTAUTH_SECRET", "NEXT_PRIVATE_ENCRYPTION_KEY", "NEXT_PRIVATE_ENCRYPTION_SECONDARY_KEY", "NEXT_PRIVATE_SIGNING_LOCAL_FILE_PASSPHRASE"]
+    [services.documenso.env]
+      CERT_INFO_COUNTRY_NAME = "DO"
+      CERT_INFO_EMAIL = "example@gmail.com"
+      CERT_INFO_LOCALITY_NAME = "Santiago"
+      CERT_INFO_ORGANIZATIONAL_UNIT = "IT Department"
+      CERT_INFO_ORGANIZATION_NAME = "Example INC"
+      CERT_INFO_STATE_OR_PROVIDENCE = "Santiago"
+      CERT_VALID_DAYS = "365"
+      NEXTAUTH_URL = "https://{{domain}}"
+      NEXT_PRIVATE_DATABASE_URL = "postgresql://postgres:${{documenso-database.POSTGRES_PASSWORD}}@${{documenso-database.SLIPWAY_PRIVATE_HOST}}/documenso-db?schema=public"
+      NEXT_PRIVATE_DIRECT_DATABASE_URL = "postgresql://postgres:${{documenso-database.POSTGRES_PASSWORD}}@${{documenso-database.SLIPWAY_PRIVATE_HOST}}/documenso-db?schema=public"
+      NEXT_PRIVATE_SIGNING_LOCAL_FILE_PATH = "/app/certs/cert.p12"
+      NEXT_PRIVATE_SIGNING_PASSPHRASE = "${{documenso.NEXT_PRIVATE_SIGNING_LOCAL_FILE_PASSPHRASE}}"
+      NEXT_PRIVATE_SIGNING_TRANSPORT = "local"
+      NEXT_PUBLIC_DISABLE_SIGNUP = "false"
+      NEXT_PUBLIC_WEBAPP_URL = "https://{{domain}}"
+      SERVICE_PASSWORD_DOCUMENSO = "${{documenso.NEXT_PRIVATE_SIGNING_LOCAL_FILE_PASSPHRASE}}"
+      SLIPWAY_INPUT_DOMAIN = "{{domain}}"
+
+[databases]
+  [databases.documenso-database]
+    engine = "postgres"
+    version = "17"
+    [databases.documenso-database.env]
+      POSTGRES_DB = "documenso-db"
+      POSTGRES_USER = "postgres"

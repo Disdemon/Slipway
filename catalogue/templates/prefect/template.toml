@@ -1,15 +1,14 @@
 title = "Prefect"
-description = "Prefect is an open-source workflow orchestration platform for building, scheduling, monitoring, and managing data pipelines and Python workflows."
+description = "Prefect is an orchestration and observability platform that empowers developers to build and scale workflows quickly."
 category = "Automation"
 website = "https://www.prefect.io/"
-tags = ["automation", "workflow", "data"]
-source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
-show = ["prefect.PREFECT_AUTH_PASSWORD"]
-notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+tags = ["workflow", "orchestration", "data-pipeline", "python", "automation", "data-processing", "data-integration", "etl"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
 
 [generate]
   [generate.prefect]
-    PREFECT_AUTH_PASSWORD = "alnum:32"
+    PREFECT_API_KEY = "alnum:32"
 
 [check]
   path = "/"

@@ -1154,6 +1154,9 @@ func (w *Workloads) containerConfig(spec workload.Spec, image, hash string) dock
 	cfg := docker.ContainerConfig{
 		Image: image,
 		Cmd:   spec.Command,
+
+		Entrypoint: spec.Entrypoint,
+		User:       spec.User,
 		Labels: map[string]string{
 			LabelManaged:  "true",
 			LabelNode:     w.NodeID,
@@ -1439,6 +1442,7 @@ func (w *Workloads) servingImage(ctx context.Context, spec workload.Spec) (strin
 func (w *Workloads) jobConfig(spec workload.Spec, image string) docker.ContainerConfig {
 	cfg := w.containerConfig(spec, image, "")
 	cfg.Labels = map[string]string{LabelNode: w.NodeID}
+	cfg.Entrypoint = spec.JobEntrypoint()
 	cfg.ExposedPorts, cfg.HostConfig.PortBindings = nil, nil
 	cfg.HostConfig.RestartPolicy = docker.RestartPolicy{Name: "no"}
 	if cfg.NetworkingConfig != nil {
