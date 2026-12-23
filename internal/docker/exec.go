@@ -213,6 +213,37 @@ func (c *Client) ListVolumes(ctx context.Context, labels map[string]string) ([]V
 	return out.Volumes, nil
 }
 
+// GetVolume returns a volume, or ErrNotFound.
+func (c *Client) GetVolume(ctx context.Context, name string) (Volume, error) {
+	var v Volume
+	err := c.do(ctx, http.MethodGet, "/volumes/"+url.PathEscape(name), nil, nil, &v)
+	return v, err
+}
+
+// CreateVolume makes an empty volume. One that exists is left as it is.
+func (c *Client) CreateVolume(ctx context.Context, name string, labels map[string]string) error {
+	return c.do(ctx, http.MethodPost, "/volumes/create", nil, Volume{Name: name, Labels: labels}, nil)
+}
+
+// ContainersWithVolume lists the containers that mount a volume, stopped ones
+// too.
+func (c *Client) ContainersWithVolume(ctx context.Context, name string) ([]Container, error) {
+	raw, err := json.Marshal(map[string][]string{"volume": {name}})
+	if err != nil {
+		return nil, err
+	}
+	var out []Container
+	err = c.do(ctx, http.MethodGet, "/containers/json", url.Values{"all": {"1"}, "filters": {string(raw)}}, nil, &out)
+	return out, err
+}
+
+// ExtractTo unpacks a tar stream into dir in a container's file system,
+// volumes mounted there included, keeping owners and modes. The container
+// does not have to be running.
+func (c *Client) ExtractTo(ctx context.Context, containerID, dir string, r io.Reader) error {
+	return c.putArchive(ctx, containerID, url.Values{"path": {dir}}, io.NopCloser(r))
+}
+
 // RemoveVolume deletes a volume. A missing volume is not an error.
 func (c *Client) RemoveVolume(ctx context.Context, name string) error {
 	err := c.do(ctx, http.MethodDelete, "/volumes/"+url.PathEscape(name), nil, nil, nil)

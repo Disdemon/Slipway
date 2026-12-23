@@ -23,6 +23,10 @@ type hub struct {
 	noFiles map[string]bool
 	// noReserve marks those whose agent reserves no memory or CPU.
 	noReserve map[string]bool
+	// noMoves marks those whose agent moves no services.
+	noMoves map[string]bool
+	// since is when each connected node's connection began.
+	since map[string]time.Time
 }
 
 type subscription struct {
@@ -41,15 +45,20 @@ func newHub() *hub {
 		noEdgeRules: map[string]bool{},
 		noFiles:     map[string]bool{},
 		noReserve:   map[string]bool{},
+		noMoves:     map[string]bool{},
+		since:       map[string]time.Time{},
 	}
 }
 
-func (h *hub) subscribe(nodeID string, now time.Time, preDeploy, cronHold, edgeRules, files, reservations bool) *subscription {
+func (h *hub) subscribe(nodeID string, now time.Time, preDeploy, cronHold, edgeRules, files, reservations, moves bool) *subscription {
 	sub := &subscription{nodeID: nodeID, wake: make(chan struct{}, 1)}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.subs[nodeID] == nil {
 		h.subs[nodeID] = map[*subscription]struct{}{}
+	}
+	if len(h.subs[nodeID]) == 0 {
+		h.since[nodeID] = now
 	}
 	h.subs[nodeID][sub] = struct{}{}
 	h.lastSeen[nodeID] = now
@@ -58,6 +67,7 @@ func (h *hub) subscribe(nodeID string, now time.Time, preDeploy, cronHold, edgeR
 	h.noEdgeRules[nodeID] = !edgeRules
 	h.noFiles[nodeID] = !files
 	h.noReserve[nodeID] = !reservations
+	h.noMoves[nodeID] = !moves
 	return sub
 }
 
@@ -99,6 +109,21 @@ func (h *hub) lacksReservations(nodeID string) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return len(h.subs[nodeID]) > 0 && h.noReserve[nodeID]
+}
+
+// lacksMoves reports whether a node is connected with an agent that cannot
+// take part in moving a service.
+func (h *hub) lacksMoves(nodeID string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return len(h.subs[nodeID]) > 0 && h.noMoves[nodeID]
+}
+
+// connectedSince is when a node that is connected connected.
+func (h *hub) connectedSince(nodeID string) (time.Time, bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.since[nodeID], len(h.subs[nodeID]) > 0
 }
 
 func (h *hub) unsubscribe(sub *subscription, now time.Time) {

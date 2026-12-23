@@ -186,6 +186,31 @@ func (h *harness) set(runs ...*agentv1.CronRun) {
 	h.mu.Unlock()
 }
 
+// A workload that moves away is quiet once a pass saw that it has no runs, and
+// the run that was going has let go of its container.
+func TestQuiet(t *testing.T) {
+	h := newHarness(t)
+	h.set(&agentv1.CronRun{JobId: "j", Number: 1, Job: "tick", Workload: "shop-web", Command: []string{"tick"}, TimeoutSeconds: 60})
+	h.r.Sync(context.Background())
+	h.wait(t, "j#1", agentv1.CronRunState_CRON_RUN_STATE_RUNNING)
+	if h.r.Quiet(h.ds, "shop-web") {
+		t.Fatal("quiet while a run is going")
+	}
+	h.set()
+	if h.r.Quiet(h.ds, "shop-web") {
+		t.Fatal("quiet before the change was seen")
+	}
+	h.r.Sync(context.Background())
+	for deadline := time.Now().Add(5 * time.Second); !h.r.Quiet(h.ds, "shop-web"); time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("never quiet")
+		}
+	}
+	if left, _ := h.d.ListContainers(context.Background(), nil); len(left) != 0 {
+		t.Fatalf("quiet with containers left: %v", left)
+	}
+}
+
 // wait waits until the run's status is in state.
 func (h *harness) wait(t *testing.T, k string, state agentv1.CronRunState) *agentv1.CronRunStatus {
 	t.Helper()

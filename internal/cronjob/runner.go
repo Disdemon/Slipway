@@ -65,6 +65,10 @@ type Runner struct {
 	runs  map[string]*run
 	order []string
 	wake  chan struct{}
+	// settled is the document of the last pass, and going counts by workload
+	// the runs that may have, or still make, a container.
+	settled *agentv1.DesiredState
+	going   map[string]int
 }
 
 type run struct {
@@ -98,6 +102,7 @@ func (r *Runner) defaults() {
 	r.mu.Lock()
 	if r.runs == nil {
 		r.runs = map[string]*run{}
+		r.going = map[string]int{}
 		r.wake = make(chan struct{}, 1)
 	}
 	r.mu.Unlock()
@@ -184,12 +189,32 @@ func (r *Runner) Sync(ctx context.Context) {
 		runCtx, cancel := context.WithCancel(ctx)
 		rn.cancel = cancel
 		running++
-		go r.execute(runCtx, k, rn, ds)
+		name := rn.spec.GetWorkload()
+		r.going[name]++
+		go func() {
+			defer func() {
+				r.mu.Lock()
+				r.going[name]--
+				r.mu.Unlock()
+			}()
+			r.execute(runCtx, k, rn, ds)
+		}()
 	}
 	r.mu.Unlock()
 
 	r.removeStrays(ctx)
 	r.report()
+	r.mu.Lock()
+	r.settled = ds
+	r.mu.Unlock()
+}
+
+// Quiet reports whether no run of a workload is going, nor will start as
+// long as ds is the desired state and has none of it.
+func (r *Runner) Quiet(ds *agentv1.DesiredState, workload string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.settled == ds && r.going[workload] == 0
 }
 
 // startedContainers says which of the held runs have a container already.

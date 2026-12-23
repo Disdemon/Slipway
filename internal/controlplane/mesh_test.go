@@ -63,7 +63,7 @@ func TestMeshState(t *testing.T) {
 			t.Fatal(err)
 		}
 		doc := desiredState(node, services, nil, nil, "")
-		if err := cp.meshState(ctx, doc, services); err != nil {
+		if err := cp.meshState(ctx, doc, services, nil); err != nil {
 			t.Fatal(err)
 		}
 		return doc
@@ -118,7 +118,7 @@ func TestMeshStateWithoutKey(t *testing.T) {
 	}
 	node, services, _ := cp.store.NodeServices(ctx, "node-a")
 	doc := desiredState(node, services, nil, nil, "")
-	if err := cp.meshState(ctx, doc, services); err != nil {
+	if err := cp.meshState(ctx, doc, services, nil); err != nil {
 		t.Fatal(err)
 	}
 	if doc.GetMesh() != nil || doc.GetWorkloads()[0].GetNetwork() != "" || doc.GetWorkloads()[0].GetService() != "web" {
@@ -183,7 +183,7 @@ func TestRegistryState(t *testing.T) {
 			t.Fatal(err)
 		}
 		doc := desiredState(node, services, nil, nil, "")
-		if err := cp.meshState(ctx, doc, services); err != nil {
+		if err := cp.meshState(ctx, doc, services, nil); err != nil {
 			t.Fatal(err)
 		}
 		return doc

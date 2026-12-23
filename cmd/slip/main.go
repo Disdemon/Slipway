@@ -56,6 +56,8 @@ Commands:
                                        Choose which of them builds get
   redeploy [--project P] <name>        Deploy a service again with fresh containers
   scale [--project P] <name> <n>       Run n replicas of a service across servers (1-20)
+  move [--project P] <name> <server>   Move a service to another server with its files
+  move --cancel|--clean-up <name>      Stop a move, or delete the copy an old one left
   service maintenance on|off <name>    Show visitors a maintenance page (slip service help)
   rm [--project P] <name>              Stop and remove a service
   deploys [--project P] [--output N] <name>
@@ -190,6 +192,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = preDeployCommand(c, args[1:], stdout, stderr)
 	case args[0] == "service":
 		err = serviceCommand(c, args[1:], stdout, stderr)
+	case args[0] == "move":
+		err = moveService(c, args[1:], stdout, stderr)
 	case args[0] == "scale":
 		err = scaleService(c, args[1:], stdout, stderr)
 	case args[0] == "token" && len(args) > 1 && args[1] == "create":

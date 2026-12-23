@@ -22,6 +22,7 @@ const (
 	EventAlert    = "alert"    // an alert, from when it fired until it resolved
 	EventBackup   = "backup"   // a failed backup, drill or base backup
 	EventRestore  = "restore"  // a restore, or a point-in-time restore
+	EventMove     = "move"     // a move to another server that finished or failed
 	EventCron     = "cron"     // a cron run that failed, timed out or was missed
 	EventAI       = "ai"       // an AI plan that ran
 	EventAction   = "action"   // another change someone made, from the audit log
@@ -161,7 +162,7 @@ func (s *PostgresStore) Timeline(ctx context.Context, f TimelineFilter) ([]Timel
 		f.Before = time.Now().Add(time.Minute)
 	}
 	sources := []func(context.Context, TimelineFilter) ([]TimelineEvent, error){
-		s.timelineDeploys, s.timelineChanges, s.timelineAlerts, s.timelineBackups, s.timelineCron, s.timelineSkips, s.timelineCI,
+		s.timelineDeploys, s.timelineChanges, s.timelineAlerts, s.timelineBackups, s.timelineCron, s.timelineSkips, s.timelineCI, s.timelineMoves,
 	}
 	if f.NodeID == "" {
 		sources = append(sources, s.timelineAI, s.timelineAudit)
@@ -334,6 +335,35 @@ func (s *PostgresStore) timelineBackups(ctx context.Context, f TimelineFilter) (
 					ev.Title += " failed"
 				}
 			}
+		}
+		return ev, nil
+	})
+}
+
+func (s *PostgresStore) timelineMoves(ctx context.Context, f TimelineFilter) ([]TimelineEvent, error) {
+	node := f.NodeID
+	f.NodeID = ""
+	q := serviceScope(f)
+	if node != "" {
+		q.addSame("(x.from_node = $%[1]d OR x.to_node = $%[1]d)", node)
+	}
+	q.where = append(q.where, "x.finished_at IS NOT NULL")
+	sql := q.sql(`SELECT x.finished_at, p.name, e.name, s.name, x.to_node, x.number, x.status, x.message,
+		coalesce(nf.hostname, x.from_node), coalesce(nt.hostname, x.to_node) FROM service_moves x`+serviceJoin+`
+		LEFT JOIN nodes nf ON nf.id = x.from_node LEFT JOIN nodes nt ON nt.id = x.to_node`, "x.finished_at", f)
+	rows, err := s.pool.Query(ctx, sql, q.args...)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (TimelineEvent, error) {
+		ev := TimelineEvent{Kind: EventMove, Status: "ok"}
+		var status, from, to string
+		if err := row.Scan(&ev.At, &ev.Project, &ev.Environment, &ev.Service, &ev.NodeID, &ev.Number, &status, &ev.Message, &from, &to); err != nil {
+			return ev, err
+		}
+		ev.Title = fmt.Sprintf("Moved from %s to %s", from, to)
+		if MoveStatus(status) == MoveFailed {
+			ev.Status, ev.Title = "failed", fmt.Sprintf("Move from %s to %s failed", from, to)
 		}
 		return ev, nil
 	})

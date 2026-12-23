@@ -128,6 +128,9 @@ type Service struct {
 	PITR *PITRSettings `json:"pitr,omitempty"`
 	// RestoredFrom is set on a database a point-in-time restore made.
 	RestoredFrom *RestoredFrom `json:"restored_from,omitempty"`
+	// Moves are the service's newest move to another server, and older ones
+	// that left something there. See docs/adr/0060-moving-a-service.md.
+	Moves []Move `json:"moves,omitempty"`
 	// Stack names the Compose stack that made the service, if one did.
 	Stack string `json:"stack,omitempty"`
 	// SecretKeys names the service's secrets. Their values are never shown.
@@ -749,6 +752,31 @@ type Store interface {
 	OpenAutoIncident(ctx context.Context, checkID int64) (Incident, error)
 	GetIncident(ctx context.Context, id int64) (Incident, error)
 	ListIncidents(ctx context.Context, f IncidentFilter) ([]Incident, error)
+	// StartMove begins moving a service to another server; ErrConflict or
+	// ErrInvalid if it cannot go there. See docs/adr/0060-moving-a-service.md.
+	StartMove(ctx context.Context, project, env, name, to string, useCopy bool, now time.Time) (Service, Change, error)
+	// CancelMove stops a move whose service has not been told to start on its
+	// new server.
+	CancelMove(ctx context.Context, project, env, name string, now time.Time) (Service, Change, error)
+	// CleanUpMoves deletes what a service's moves left on other servers.
+	CleanUpMoves(ctx context.Context, project, env, name string, force bool, now time.Time) (Service, Change, error)
+	// BeginMoveCopy, MoveCopied, MoveArrived and FailMove take a move to its
+	// next step. The bool is false if it was not at the step before.
+	BeginMoveCopy(ctx context.Context, serviceID string, number int, now time.Time) (Service, Change, bool, error)
+	MoveCopied(ctx context.Context, serviceID string, number int, bytes, files int64, now time.Time) (Service, Change, bool, error)
+	MoveArrived(ctx context.Context, serviceID string, number int, now time.Time) (Service, Change, bool, error)
+	FailMove(ctx context.Context, serviceID string, number int, message string, now time.Time) (Service, Change, bool, error)
+	// MoveReturned ends a move whose service went back, once its new server
+	// has stopped it; AbandonMove does so without waiting for that server.
+	MoveReturned(ctx context.Context, serviceID string, number int, now time.Time) (Service, Change, bool, error)
+	AbandonMove(ctx context.Context, serviceID string, number int, message string, now time.Time) (Service, Change, bool, error)
+	// SetMoveProgress records how much is copied, and reports a change.
+	SetMoveProgress(ctx context.Context, serviceID string, number int, bytes, total int64) (bool, error)
+	// MoveCleaned records that a left-over copy is gone, or why it is not.
+	MoveCleaned(ctx context.Context, serviceID string, number int, failure string) (Change, error)
+	// ServicesMoving lists the services with a move a server, or any if
+	// nodeID is empty, still has a part in.
+	ServicesMoving(ctx context.Context, nodeID string) ([]Service, error)
 	// SpreadReplicas moves replicas off the avoided nodes, and spreads
 	// replicas that share a node onto nodes that run none of them.
 	SpreadReplicas(ctx context.Context, avoid []string) (Change, []ReplicaMove, error)

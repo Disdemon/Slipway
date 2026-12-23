@@ -206,6 +206,7 @@ func (a *Agent) session(ctx context.Context) (received bool, err error) {
 		EdgeRules:       true,
 		Files:           true,
 		Reservations:    true,
+		Moves:           true,
 	})
 	if err != nil {
 		return false, err

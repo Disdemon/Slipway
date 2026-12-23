@@ -7,6 +7,7 @@ import { DatabaseTab, VolumeBackupsTab } from './Database'
 import { DiagnosisTab, LogsTab, type DiagnoseStart } from './Diagnosis'
 import { DomainsTab } from './Domains'
 import { ServiceMetricsTab } from './Metrics'
+import { activeMove, MoveStatus, ServerSection } from './Move'
 import { CommandEditor, commandText, FilesEditor, HealthEditor, healthText, LimitsEditor, PortsEditor, StorageEditor, variablesOf } from './ServiceEditors'
 import { useResource } from '../live'
 import { useCan } from '../me'
@@ -113,16 +114,20 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
           </div>
           <div className="flex shrink-0 items-center gap-1.5 max-sm:order-last max-sm:w-full">
             {deploy && s.git && <Button size="sm" variant="accent" onClick={() => setAction(build)}><Icon name="rocket" className="size-3.5" /> Deploy latest</Button>}
-            {deploy && <Button size="sm" onClick={() => setAction(redeploy)} disabled={!s.spec.image}><Icon name="refresh" className="size-3.5" /> Redeploy</Button>}
+            {deploy && <Button size="sm" onClick={() => setAction(redeploy)} disabled={!s.spec.image || !!activeMove(s)}><Icon name="refresh" className="size-3.5" /> Redeploy</Button>}
           </div>
           <CloseButton onClose={onClose} />
         </div>
-        <HealthStrip tone={health.tone} label={health.label} detail={health.detail}
+        {(!activeMove(s) || activeMove(s)?.status === 'preparing') && <HealthStrip tone={health.tone} label={health.label} detail={health.detail}
           onDiagnose={deploy && health.tone === 'bad' ? () => { setDiagnoseStart({}); go('diagnosis') } : undefined}
           onLimit={deploy && /out of memory/.test(health.detail ?? '') ? () => {
             go('settings')
             window.setTimeout(() => document.getElementById('memory-and-cpu')?.scrollIntoView({ block: 'start' }), 150)
-          } : undefined} />
+          } : undefined} />}
+        <MoveStatus s={s} nodes={nodes} canEdit={deploy} onChanged={res.reload} onSettings={() => {
+          go('settings')
+          window.setTimeout(() => document.getElementById('server')?.scrollIntoView({ block: 'start' }), 150)
+        }} />
         {s.maintenance?.enabled && (
           <div role="status" className="flex items-center justify-between gap-3 rounded-lg border border-accent/50 bg-accent/10 px-3.5 py-2 text-sm">
             <Status tone="warn"><span className="font-medium">In maintenance: visitors get a 503 page</span></Status>
@@ -186,7 +191,7 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
         {tab === 'domains' && !s.database && <DomainsTab key={s.id} s={s} canEdit={deploy} onChanged={res.reload} />}
         {tab === 'database' && s.database && <DatabaseTab s={s} onChanged={res.reload} />}
         {tab === 'backups' && !s.database && !!s.spec.volumes?.length && <VolumeBackupsTab key={s.id} s={s} onChanged={res.reload} />}
-        {tab === 'settings' && <ServiceSettings s={s} nodeName={node?.hostname} nodes={nodes} canScale={deploy} onScaled={res.reload} onDelete={!deploy ? undefined : () => setAction({
+        {tab === 'settings' && <ServiceSettings s={s} nodes={nodes} canScale={deploy} onScaled={res.reload} onDelete={!deploy ? undefined : () => setAction({
           title: `Delete ${s.name}?`,
           body: <>Its containers stop and it is removed from {env}. Its volumes stay on the server. Services that refer to it must stop first.</>,
           confirm: `Delete ${s.name}`,
@@ -1080,9 +1085,8 @@ function PreDeployEditor({ s, canEdit, onSaved }: { s: Service; canEdit: boolean
   )
 }
 
-function ServiceSettings({ s, nodeName, nodes, canScale, onScaled, onDelete }: {
+function ServiceSettings({ s, nodes, canScale, onScaled, onDelete }: {
   s: Service
-  nodeName?: string
   nodes: Node[]
   canScale: boolean
   onScaled: () => void
@@ -1149,15 +1153,17 @@ function ServiceSettings({ s, nodeName, nodes, canScale, onScaled, onDelete }: {
           <FilesEditor s={s} canEdit={canEdit} onSaved={onScaled} />
         </Section>
       )}
-      <Section title="Deploy">
+      <div id="server" className="scroll-mt-4"><Section title="Server" hint={s.pinned_node && !s.spec.volumes?.length ? 'pinned: it stays on this one' : undefined}>
+        <ServerSection s={s} nodes={nodes} canEdit={canScale} onChanged={onScaled} />
+      </Section></div>
+      {(!canEdit || !!s.status?.container_id) && <Section title="Deploy">
         <dl className="overflow-hidden rounded-xl border border-line">
           {!canEdit && row('Health check', healthText(s))}
-          {row('Server', s.replicas > 1 && servers.length ? <span>{servers.join(', ')}</span> : s.node_id ? <span>{nodeName ?? s.node_id}{s.pinned_node && <span className="text-zinc-500"> (pinned)</span>}</span> : '—')}
           {s.status?.container_id ? row('Container', mono(s.status.container_id.slice(0, 12))) : null}
           {!canScale && s.spec.memory_bytes ? row('Memory', `${Math.round(s.spec.memory_bytes / (1 << 20))} MiB`) : null}
           {!canScale && s.spec.cpu_millis ? row('CPU', `${s.spec.cpu_millis / 1000} cores`) : null}
         </dl>
-      </Section>
+      </Section>}
       {canEdit && (
         <>
           <Section title="Health check" hint="before a new version gets visitors, and while it runs">

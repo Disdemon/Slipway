@@ -201,12 +201,62 @@ export type Service = {
   created_at: string
   updated_at: string
   status?: WorkloadStatus
+  // moves are its newest move to another server, and older ones that left
+  // something there (ADR-060).
+  moves?: Move[]
   // replicas is how many copies run, on different servers while there are enough.
   replicas: number
   // in_use is what it uses now, or its hungriest replica; only the list has it.
   in_use?: { memory: number; cpu: number }
   // replica_status has each copy's state; it is present only when replicas > 1.
   replica_status?: ReplicaStatus[]
+}
+
+// Move is a service's move from one server to another.
+export type Move = {
+  number: number
+  from_node: string
+  to_node: string
+  volumes?: string[]
+  // returning: it did not start there, and goes back once that server has
+  // stopped it.
+  status: 'preparing' | 'copying' | 'starting' | 'returning' | 'succeeded' | 'failed'
+  message?: string
+  bytes: number
+  total_bytes: number
+  files: number
+  created_at: string
+  stopped_at?: string
+  finished_at?: string
+  // cleanup is the state of the copy it left over: on from_node, or on
+  // to_node if it failed.
+  cleanup?: 'kept' | 'deleting'
+  // stray: the files the service has now do not come from that copy, so it may
+  // be the only one with what is in it.
+  stray?: boolean
+  // copied_at is not set for a copy that may not be whole.
+  copied_at?: string
+  // use_copy: it starts on the files to_node already has.
+  use_copy?: boolean
+  cleanup_error?: string
+  // forwarding is true while from_node passes the service's visitors on.
+  forwarding?: boolean
+}
+
+// MoveDNS is where a moved service's domains point: at its server, at one it
+// moved off, or elsewhere.
+export type MoveDNS = {
+  // address is its server's public one, when Slipway knows it.
+  address?: string
+  hosts: {
+    host: string
+    points: 'new' | 'old' | 'other' | 'none' | 'unknown'
+    // free is a name that holds its server's address, so it never changes.
+    free?: boolean
+    managed?: boolean
+  }[]
+  // keep is every reason not to delete yet what the moves left.
+  keep?: string[]
 }
 
 export type Node = {
@@ -670,7 +720,7 @@ export type WorkloadLogs = {
 }
 
 // The project timeline (ADR-043): what changed and what broke, newest first.
-export type TimelineKind = 'deploy' | 'rollback' | 'change' | 'alert' | 'backup' | 'restore' | 'cron' | 'ai' | 'action' | 'skip' | 'ci'
+export type TimelineKind = 'deploy' | 'rollback' | 'change' | 'alert' | 'backup' | 'restore' | 'move' | 'cron' | 'ai' | 'action' | 'skip' | 'ci'
 export type TimelineEvent = {
   at: string
   kind: TimelineKind
@@ -1161,6 +1211,11 @@ export const api = {
     call<PreDeployLog>('GET', svc(project, env, name, `/deploys/${deploy}/pre-deploy`)),
   scaleService: (project: string, env: string, name: string, replicas: number) =>
     call<Service>('PUT', svc(project, env, name, '/replicas'), { replicas }),
+  moveService: (project: string, env: string, name: string, to: string, useCopy: boolean) =>
+    call<Service>('POST', svc(project, env, name, '/move'), { to, use_copy: useCopy }),
+  cancelMove: (project: string, env: string, name: string, force: boolean) => call<Service>('POST', svc(project, env, name, '/move/cancel'), { force }),
+  cleanUpMoves: (project: string, env: string, name: string, seen: string[]) => call<Service>('POST', svc(project, env, name, '/move/cleanup'), { force: seen.length > 0, seen }),
+  moveDNS: (project: string, env: string, name: string) => call<MoveDNS>('GET', svc(project, env, name, '/move/dns')),
   setVolumeBackup: (project: string, env: string, name: string, v: VolumeBackup) =>
     call<Service>('PUT', svc(project, env, name, '/volume-backup'), { schedule: v.schedule ?? '', keep: v.keep, stop: v.stop }),
   setPublicAccess: (project: string, env: string, name: string, enabled: boolean, allow: string[] = []) =>

@@ -30,7 +30,7 @@ func route(svc state.Service, workload string, d state.Domain) *agentv1.Route {
 			r.Headers = append(r.Headers, &agentv1.HeaderRule{Action: h.Action, Name: h.Name, Value: h.Value})
 		}
 	}
-	if m := svc.Maintenance; m != nil && m.Enabled {
+	if m := svc.Downtime(); m.Enabled {
 		r.Maintenance = &agentv1.Maintenance{Title: m.Title, Message: m.Message, RetryAfterSeconds: uint32(m.RetryAfter), Allow: m.Allow}
 	}
 	return r

@@ -166,6 +166,9 @@ func sources(ds *agentv1.DesiredState, own string, ready bool) []string {
 	for _, w := range ds.GetWorkloads() {
 		add(w.GetImageSource())
 	}
+	for _, m := range ds.GetMoves() {
+		add(m.GetImageSource())
+	}
 	return out
 }
 

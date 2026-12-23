@@ -29,6 +29,7 @@ import (
 	"github.com/Disdemon/Slipway/internal/docker"
 	"github.com/Disdemon/Slipway/internal/guard"
 	"github.com/Disdemon/Slipway/internal/mesh"
+	"github.com/Disdemon/Slipway/internal/move"
 	"github.com/Disdemon/Slipway/internal/observe"
 	"github.com/Disdemon/Slipway/internal/prune"
 	"github.com/Disdemon/Slipway/internal/reconcile"
@@ -419,16 +420,7 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 	}
 	go backups.Run(ctx)
 
-	// The write-ahead log of databases with point-in-time recovery on.
-	shipper := &backup.Shipper{
-		Docker:  dockerClient,
-		Current: a.Current,
-		Ship:    a.ShipWAL,
-		Log:     logger,
-	}
-	go shipper.Run(ctx)
-
-	// Cron runs, each in a fresh container like its service's.
+	// Services that move to or from this server, with their files.
 	crons := &cronjob.Runner{
 		Docker: dockerClient,
 		NodeID: workloads.NodeID,
@@ -440,6 +432,37 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		OnStatus: status.setCronRuns,
 		Log:      logger,
 	}
+	moves := &move.Mover{
+		Docker:    dockerClient,
+		NodeID:    a.NodeID(),
+		Current:   a.Current,
+		Changed:   a.Changed,
+		TLSFiles:  a.TLSFiles,
+		MeshReady: meshes.Ready,
+		Image:     workloads.EnsureImage,
+		Free: func() uint64 {
+			used, total := observe.DiskUsage(diskPath)
+			return total - min(used, total)
+		},
+		Quiet: func(ds *agentv1.DesiredState, name string) bool {
+			return workloads.Settled() == ds && crons.Quiet(ds, name)
+		},
+		Dir:      filepath.Join(*dataDir, "moves"),
+		OnStatus: status.setMoves,
+		Log:      logger,
+	}
+	go moves.Run(ctx)
+
+	// The write-ahead log of databases with point-in-time recovery on.
+	shipper := &backup.Shipper{
+		Docker:  dockerClient,
+		Current: a.Current,
+		Ship:    a.ShipWAL,
+		Log:     logger,
+	}
+	go shipper.Run(ctx)
+
+	// Cron runs, each in a fresh container like its service's.
 	go crons.Run(ctx)
 
 	// Resource use, averaged over each minute.
@@ -480,6 +503,7 @@ type statusMerger struct {
 	crons     []*agentv1.CronRunStatus
 	prune     *agentv1.PruneReport
 	logs      *agentv1.LogsStatus
+	moves     []*agentv1.MoveStatus
 	send      func(*agentv1.ReportStatusRequest)
 }
 
@@ -498,6 +522,19 @@ func (m *statusMerger) setPrune(r *agentv1.PruneReport) {
 	defer m.mu.Unlock()
 	m.prune = r
 	m.push()
+}
+
+func (m *statusMerger) setMoves(s []*agentv1.MoveStatus) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if len(s) == 0 && len(m.moves) == 0 {
+		return
+	}
+	m.moves = s
+	// A report without the workloads' statuses would say none run.
+	if m.workloads != nil {
+		m.push()
+	}
 }
 
 func (m *statusMerger) setBackups(b []*agentv1.BackupStatus) {
@@ -546,6 +583,7 @@ func (m *statusMerger) push() {
 	merged.CronRuns = m.crons
 	merged.LastPrune = m.prune
 	merged.Logs = m.logs
+	merged.Moves = m.moves
 	m.send(merged)
 }
 

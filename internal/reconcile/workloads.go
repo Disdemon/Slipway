@@ -68,7 +68,9 @@ type Runtime interface {
 // Desired is what a node should run: its workloads and the generation of the
 // desired state they came from. Known is false before any state has arrived.
 type Desired struct {
-	Known      bool
+	Known bool
+	// Doc is the document this was read from.
+	Doc        *agentv1.DesiredState
 	Generation uint64
 	Workloads  []workload.Spec
 	// Deploys gives the deploy number of each workload's spec, by name.
@@ -97,6 +99,9 @@ type Desired struct {
 	// spec for now: replicas waiting their turn in a deploy. See
 	// docs/adr/0034-replicas.md.
 	Hold map[string]bool
+	// Stopped says, by workload, why it is kept stopped: its files are being
+	// copied to another server.
+	Stopped map[string]string
 	// PreDeployStep says what the node does about the pre-deploy command of
 	// each workload's deploy, by workload name; absent means nothing.
 	PreDeployStep map[string]agentv1.PreDeployStep
@@ -215,6 +220,7 @@ func DesiredFrom(ds *agentv1.DesiredState) Desired {
 	}
 	d := Desired{
 		Known:         true,
+		Doc:           ds,
 		Generation:    ds.GetGeneration(),
 		Routes:        ds.GetRoutes(),
 		StatusDomains: ds.GetStatusDomains(),
@@ -248,6 +254,12 @@ func DesiredFrom(ds *agentv1.DesiredState) Desired {
 				d.Discard = map[string]bool{}
 			}
 			d.Discard[w.GetName()] = true
+		}
+		if w.GetStopped() != "" {
+			if d.Stopped == nil {
+				d.Stopped = map[string]string{}
+			}
+			d.Stopped[w.GetName()] = w.GetStopped()
 		}
 		if w.GetHold() {
 			if d.Hold == nil {
@@ -313,6 +325,8 @@ type Workloads struct {
 	Wake func()
 
 	mu sync.Mutex
+	// settled is the document of the last pass that finished.
+	settled *agentv1.DesiredState
 	// serving is the container name that serves each workload.
 	serving map[string]string
 	// failed remembers rollouts that failed, so they are not retried until
@@ -458,7 +472,10 @@ func (w *Workloads) Reconcile(ctx context.Context) error {
 		wanted[spec.Name] = true
 		var st *agentv1.WorkloadStatus
 		var err error
-		if reason, ok := w.Pauses.Paused(spec.Name); ok {
+		if reason := desired.Stopped[spec.Name]; reason != "" {
+			_, routed := routes[spec.Name]
+			st, err = w.keepStopped(ctx, spec, reason, routed, byWorkload[spec.Name])
+		} else if reason, ok := w.Pauses.Paused(spec.Name); ok {
 			st = &agentv1.WorkloadStatus{Name: spec.Name, SpecHash: spec.Hash(),
 				State: agentv1.WorkloadState_WORKLOAD_STATE_STOPPED, Message: reason}
 		} else if nerr := badNetwork[desired.Names[spec.Name].Network]; nerr != nil {
@@ -522,7 +539,19 @@ func (w *Workloads) Reconcile(ctx context.Context) error {
 	if w.OnStatus != nil {
 		w.OnStatus(report)
 	}
+	w.mu.Lock()
+	w.settled = desired.Doc
+	w.mu.Unlock()
 	return errors.Join(errs...)
+}
+
+// Settled returns the document of the last pass that finished, whatever came
+// of it. While that is the current one, no pass is still doing what an older
+// one asked for.
+func (w *Workloads) Settled() *agentv1.DesiredState {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.settled
 }
 
 // rolloutTurn is what the desired state says about a workload's deploy,
@@ -661,6 +690,35 @@ func (w *Workloads) reconcileOne(ctx context.Context, spec workload.Spec, turn r
 	st.ContainerId = id
 	st.State = agentv1.WorkloadState_WORKLOAD_STATE_RUNNING
 	return st, err
+}
+
+// MoveStopTimeout is how long a workload gets to stop before its files are
+// copied: databases take a while to write everything out.
+const MoveStopTimeout = time.Minute
+
+// keepStopped stops a workload and leaves its containers in place, so that it
+// starts again as it was if its move to another server fails.
+func (w *Workloads) keepStopped(ctx context.Context, spec workload.Spec, reason string, routed bool, containers []docker.Container) (*agentv1.WorkloadStatus, error) {
+	st := &agentv1.WorkloadStatus{Name: spec.Name, SpecHash: spec.Hash(),
+		State: agentv1.WorkloadState_WORKLOAD_STATE_STOPPED, Message: reason}
+	w.Watch.unserve(spec.Name)
+	w.setServing(spec.Name, "")
+	// Its visitors get the page that says so before it stops, not an error.
+	if routed && w.OnSwitch != nil && slices.ContainsFunc(containers, docker.Container.Running) {
+		if err := w.OnSwitch(ctx); err != nil {
+			w.Log.Warn("the proxy did not switch before a workload stops", "workload", spec.Name, "err", err)
+		}
+	}
+	for _, c := range containers {
+		if !c.Running() {
+			continue
+		}
+		if err := w.Runtime.StopContainer(ctx, c.ID, max(w.StopTimeout, MoveStopTimeout)); err != nil {
+			return st, fmt.Errorf("stop: %w", err)
+		}
+		w.Log.Info("workload stopped to move", "workload", spec.Name, "container", short(c.ID))
+	}
+	return st, nil
 }
 
 // lookAfter does what the watch asks for a workload's container: stop one that
@@ -879,6 +937,15 @@ func (w *Workloads) servingNameLocked(container string) string {
 }
 
 func (w *Workloads) ensureImage(ctx context.Context, name, image string) error {
+	w.mu.Lock()
+	source := w.sources[name]
+	w.mu.Unlock()
+	return w.EnsureImage(ctx, image, source)
+}
+
+// EnsureImage pulls an image the node lacks. source is the registry that has
+// it when Slipway built it on another server.
+func (w *Workloads) EnsureImage(ctx context.Context, image, source string) error {
 	ok, err := w.Runtime.ImageExists(ctx, image)
 	if err != nil {
 		return fmt.Errorf("inspect image: %w", err)
@@ -898,9 +965,6 @@ func (w *Workloads) ensureImage(ctx context.Context, name, image string) error {
 	}
 	// Built on another server: from its builder's registry, under the name
 	// Slipway gave it. See docs/adr/0017-registry.md.
-	w.mu.Lock()
-	source := w.sources[name]
-	w.mu.Unlock()
 	if source == "" {
 		return fmt.Errorf("image %s is not on this server, and no registry has it: the server that built it is gone or is not on the mesh. Build the service again with slip deploy", image)
 	}

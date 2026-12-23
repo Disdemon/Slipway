@@ -314,6 +314,9 @@ type serviceView struct {
 	Status        *statusView     `json:"status"`
 	Replicas      int             `json:"replicas"`
 	ReplicaStatus []replicaStatus `json:"replica_status"`
+	// Moves are its newest move to another server, and older ones that left
+	// something there.
+	Moves []moveView `json:"moves"`
 }
 
 func (s serviceView) ref() svcRef {

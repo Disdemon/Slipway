@@ -23,7 +23,7 @@ const shows: { id: Show; label: string }[] = [
   { id: 'problems', label: 'Problems' },
 ]
 
-const CHANGE_KINDS: TimelineKind[] = ['deploy', 'rollback', 'change', 'restore', 'ai', 'action', 'skip']
+const CHANGE_KINDS: TimelineKind[] = ['deploy', 'rollback', 'change', 'restore', 'move', 'ai', 'action', 'skip']
 
 const inputClass =
   'min-w-0 rounded-lg border border-line bg-canvas px-3 py-1.5 text-sm text-zinc-100 focus:border-accent focus:outline-none'
@@ -36,6 +36,7 @@ const look: Record<TimelineKind, { icon: IconName; ring: string; tab?: PanelTab 
   alert: { icon: 'bell', ring: 'bg-rose-400/10 text-rose-300 ring-rose-400/20', tab: 'logs' },
   backup: { icon: 'database', ring: 'bg-rose-400/10 text-rose-300 ring-rose-400/20', tab: 'backups' },
   restore: { icon: 'database', ring: 'bg-sky-400/10 text-sky-300 ring-sky-400/20', tab: 'backups' },
+  move: { icon: 'server', ring: 'bg-sky-400/10 text-sky-300 ring-sky-400/20', tab: 'settings' },
   cron: { icon: 'refresh', ring: 'bg-rose-400/10 text-rose-300 ring-rose-400/20', tab: 'cron' },
   ai: { icon: 'sparkle', ring: 'bg-pink-400/10 text-pink-300 ring-pink-400/20', tab: 'diagnosis' },
   action: { icon: 'key', ring: 'bg-raised text-zinc-300 ring-line' },

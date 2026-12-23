@@ -633,7 +633,30 @@ const (
 )
 
 // Maintaining reports whether the service is in maintenance mode.
-func (s Service) Maintaining() bool { return s.Maintenance != nil && s.Maintenance.Enabled }
+func (s Service) Maintaining() bool { return s.Downtime().Enabled }
+
+// Downtime is the maintenance mode the service is in, or was last in: the
+// one its owner turned on, or one of its own while it is moved to another
+// server.
+func (s Service) Downtime() Maintenance {
+	var out Maintenance
+	if s.Maintenance != nil {
+		out = *s.Maintenance
+	}
+	if out.Enabled {
+		return out
+	}
+	for _, m := range s.Moves {
+		switch {
+		case m.StoppedAt == nil:
+		case m.Status.Active():
+			return Maintenance{Enabled: true, Since: m.StoppedAt}
+		case m.FinishedAt != nil && (out.EndedAt == nil || out.EndedAt.Before(*m.FinishedAt)):
+			out = Maintenance{Since: m.StoppedAt, EndedAt: m.FinishedAt}
+		}
+	}
+	return out
+}
 
 // apply returns m changed by c, checked.
 func (m Maintenance) apply(c MaintenanceChange, now time.Time) (Maintenance, error) {

@@ -18,6 +18,11 @@ const DefaultPort = 51820
 // address. See docs/adr/0017-registry.md.
 const RegistryPort = 5443
 
+// MovePort is the TCP port, on a node's mesh address, where it hands a
+// service's files to the node the service moves to. See
+// docs/adr/0060-moving-a-service.md.
+const MovePort = 5444
+
 // RegistryAddress is the host:port of the registry on the node with this
 // mesh address.
 func RegistryAddress(nodeAddress string) string {

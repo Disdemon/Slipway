@@ -456,8 +456,15 @@ func (s *PostgresStore) DeleteEnvironment(ctx context.Context, project, name str
 		if err := tx.QueryRow(ctx, "SELECT created_at FROM environments WHERE id = $1", e.id).Scan(&out.CreatedAt); err != nil {
 			return err
 		}
+		moving, err := s.listServices(ctx, tx, "s.environment_id = $1 AND s.id IN (SELECT service_id FROM service_moves WHERE "+activeMoves+")", e.id)
+		if err != nil {
+			return err
+		}
+		if len(moving) > 0 {
+			return steady(moving[0])
+		}
 		// Every replica's node, before the services go.
-		rows, err := tx.Query(ctx, "SELECT coalesce(node_id, '') FROM placements WHERE environment_id = $1", e.id)
+		rows, err := tx.Query(ctx, "SELECT node_id FROM environment_nodes WHERE environment_id = $1", e.id)
 		if err != nil {
 			return err
 		}

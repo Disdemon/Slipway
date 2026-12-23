@@ -284,6 +284,9 @@ func (s *PostgresStore) queueBackupTx(ctx context.Context, tx pgx.Tx, project, e
 	if err != nil {
 		return b, change, kindError(ErrInvalid, err)
 	}
+	if err := steady(svc); err != nil {
+		return b, change, err
+	}
 	if svc.NodeID == "" {
 		return b, change, kindError(ErrInvalid, fmt.Errorf("%s is not running on a node yet", svc.Label()))
 	}
@@ -563,6 +566,7 @@ func (s *PostgresStore) DueBackups(ctx context.Context, now time.Time) ([]Servic
 	rows, err := s.pool.Query(ctx,
 		serviceSelect+` WHERE (s.database->>'backup' IS NOT NULL OR s.volume_backup->>'schedule' IS NOT NULL) AND s.node_id IS NOT NULL
 		   AND NOT EXISTS (SELECT 1 FROM backups b WHERE b.service_id = s.id AND b.status IN ('queued', 'running'))
+		   AND `+notMoving+`
 		 ORDER BY s.id`)
 	if err != nil {
 		return nil, err

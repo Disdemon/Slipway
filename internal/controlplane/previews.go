@@ -170,6 +170,7 @@ func (cp *ControlPlane) Run(ctx context.Context) {
 			sweepCron()
 		case <-replicas.C:
 			cp.sweepReplicas(ctx)
+			cp.sweepMoves(ctx)
 		case <-alerts.C:
 			checkAlerts()
 		case <-uptimeTick.C:

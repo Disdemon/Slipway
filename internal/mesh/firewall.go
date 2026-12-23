@@ -93,6 +93,9 @@ func Rules(m *agentv1.Mesh) string {
 	// reach it: they send into the tunnel only to their environment's
 	// subnets, and the registry also wants a node's certificate.
 	w("-A %s -i %s -d %s -p tcp --dport %d -j ACCEPT", chainInput, wg, m.GetNodeAddress(), RegistryPort)
+	// The files of a service that moves, for the server it moves to: open
+	// only while a move needs it, and it wants a node's certificate too.
+	w("-A %s -i %s -d %s -p tcp --dport %d -j ACCEPT", chainInput, wg, m.GetNodeAddress(), MovePort)
 	w("-A %s -s %s -d %s -p udp --dport %d -j ACCEPT", chainInput, node, m.GetNodeAddress(), dnsPort)
 	w("-A %s -s %s -d %s -p tcp --dport %d -j ACCEPT", chainInput, node, m.GetNodeAddress(), dnsPort)
 	// Neither other nodes nor containers reach the host's own services

@@ -115,6 +115,10 @@ func (cp *ControlPlane) cronState(ctx context.Context, services []state.Service,
 			if svc.ID != r.ServiceID || svc.Replica > 1 {
 				continue
 			}
+			if svc.OfflineForMove() {
+				omit = true // it starts once the service has moved
+				break
+			}
 			d, _, err := cp.syncCronHold(ctx, svc, r.JobID, r.Number, r.NotBefore, r.HeldAt, r.ReleasedAt, r.HoldExpired)
 			if err != nil {
 				cp.log.Warn("record a waiting cron run", "service", svc.Label(), "job", r.Job, "number", r.Number, "err", err)

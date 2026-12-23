@@ -374,7 +374,8 @@ func (s *PostgresStore) DueDrills(ctx context.Context, now time.Time) ([]Service
 		`s.database IS NOT NULL AND s.node_id IS NOT NULL AND (s.restored_from IS NULL OR (s.restored_from->>'ready')::boolean)
 		 AND coalesce(s.drill->>'schedule', '') <> 'off'
 		 AND EXISTS (SELECT 1 FROM backups b WHERE b.service_id = s.id AND b.kind = 'backup' AND b.status = 'succeeded')
-		 AND NOT EXISTS (SELECT 1 FROM backups b WHERE b.service_id = s.id AND b.status IN ('queued', 'running'))`)
+		 AND NOT EXISTS (SELECT 1 FROM backups b WHERE b.service_id = s.id AND b.status IN ('queued', 'running'))
+		 AND `+notMoving)
 	if err != nil {
 		return nil, err
 	}
@@ -405,7 +406,7 @@ const (
 // or which have none.
 func (s *PostgresStore) DueBaseBackups(ctx context.Context, now time.Time) ([]Service, error) {
 	return s.listServices(ctx, s.pool,
-		`s.pitr IS NOT NULL AND s.node_id IS NOT NULL AND (s.restored_from IS NULL OR (s.restored_from->>'ready')::boolean)
+		notMoving+` AND s.pitr IS NOT NULL AND s.node_id IS NOT NULL AND (s.restored_from IS NULL OR (s.restored_from->>'ready')::boolean)
 		 AND NOT EXISTS (SELECT 1 FROM backups b WHERE b.service_id = s.id AND b.status IN ('queued', 'running'))
 		 AND NOT EXISTS (SELECT 1 FROM backups b WHERE b.service_id = s.id AND b.kind = 'base'
 		   AND ((b.status = 'succeeded' AND b.created_at > $1) OR (b.status = 'failed' AND b.created_at > $2)))`,

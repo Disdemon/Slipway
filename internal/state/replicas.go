@@ -64,10 +64,14 @@ func (s Service) AsReplica(n int, nodeID string) Service {
 }
 
 // replicaPeersSQL selects, for the nodes in $1, the nodes that run
-// replicas of the replicated services on them.
+// replicas of the replicated services on them, or have a part in passing
+// requests on to a service that moved.
 const replicaPeersSQL = `SELECT b.node_id FROM placements a
 	JOIN placements b ON b.service_id = a.service_id JOIN services s ON s.id = a.service_id
-	WHERE a.node_id = ANY($1) AND b.node_id IS NOT NULL AND s.replicas > 1`
+	WHERE a.node_id = ANY($1) AND b.node_id IS NOT NULL AND s.replicas > 1
+	UNION SELECT CASE WHEN a.node_id = ANY($1) THEN m.from_node ELSE a.node_id END
+	FROM service_moves m JOIN placements a ON a.service_id = m.service_id
+	WHERE m.forwarding AND a.node_id IS NOT NULL AND (a.node_id = ANY($1) OR m.from_node = ANY($1))`
 
 // ReplicaPeers returns the nodes that run replicas of the replicated
 // services on the given nodes, which hear of the same changes.
@@ -93,6 +97,9 @@ func (s *PostgresStore) ScaleService(ctx context.Context, project, env, name str
 	err := s.placementTx(ctx, func(tx pgx.Tx) error {
 		cur, err := s.getService(ctx, tx, project, env, name, true)
 		if err != nil {
+			return err
+		}
+		if err := steady(cur); err != nil {
 			return err
 		}
 		if n > 1 {

@@ -135,6 +135,10 @@ type ControlPlane interface {
 	DeleteCronJob(ctx context.Context, project, env, service, name string) error
 	RunCronJob(ctx context.Context, project, env, service, name string) (state.CronRun, error)
 	ScaleService(ctx context.Context, project, env, name string, replicas int) (controlplane.ServiceView, error)
+	MoveService(ctx context.Context, project, env, name, to string, useCopy bool) (controlplane.ServiceView, error)
+	CancelMove(ctx context.Context, project, env, name string, force bool) (controlplane.ServiceView, error)
+	CleanUpMoves(ctx context.Context, project, env, name string, force bool, seen []string) (controlplane.ServiceView, error)
+	MoveDNS(ctx context.Context, project, env, name string) (controlplane.MoveDNS, error)
 	SetWatch(ctx context.Context, project, env, name string, watch []string) (controlplane.ServiceView, error)
 	SetCIGate(ctx context.Context, project, env, name string, wait bool, timeout, minWait time.Duration) (controlplane.ServiceView, error)
 	SetPublicAccess(ctx context.Context, project, env, name string, on bool, allow []string) (controlplane.ServiceView, error)
@@ -346,6 +350,10 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/env", deploy(s.setEnv))
 	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/redeploy", deploy(s.redeploy))
 	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/replicas", deploy(s.scaleService))
+	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/move", deploy(s.moveService))
+	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/move/cancel", deploy(s.cancelMove))
+	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/move/cleanup", deploy(s.cleanUpMoves))
+	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/move/dns", view(s.moveDNS))
 	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/watch", deploy(s.setWatch))
 	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/wait-for-ci", deploy(s.setCIGate))
 	// Opening a database to the internet is an admin's call.

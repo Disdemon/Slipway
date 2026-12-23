@@ -7,7 +7,8 @@
 # through the builder's registry, build an app without a Dockerfile, deploy
 # a Compose file from the repository, apply a slipway.toml with slip up from
 # a folder and eject it, check secrets are sealed and rotate the master key,
-# check the audit log,
+# check the audit log, move an app and a database to the other server with
+# their files,
 # then run the installer again as an upgrade, turn on control-plane backups
 # to an S3 server (RustFS), then let slipd upgrade itself: first to a broken
 # release, which must roll back with its database, then to DIST-next, which
@@ -294,6 +295,111 @@ printf 'select 41 + 1 as answer;\n' | slip shell --project tools --console pg | 
 	fail "the Postgres console did not answer"
 slip shell --console web 2>&1 | grep -q "no console" || fail "an app offered a database console"
 slip audit --action service.shell.close | grep -q "default/web" || fail "the shell is not in the audit log"
+
+echo "--- an app and a database move to the other server with their files"
+api PUT /api/v1/projects/shop/services/files "{\"image\":\"nginx:1.27-alpine\",\"pinned_node\":\"$node1\",\"volumes\":[{\"name\":\"shop-files\",\"path\":\"/usr/share/nginx/html\"}],\"domains\":[{\"host\":\"files.localhost\",\"port\":80}]}" >/dev/null ||
+	fail "deploy shop/files"
+api PUT /api/v1/projects/shop/services/ledger "{\"database\":{\"engine\":\"postgres\"},\"pinned_node\":\"$node1\"}" >/dev/null ||
+	fail "create shop/ledger"
+# files_at IP: the page files.localhost answers with through the proxy at IP.
+files_at() { curl -fsS -k --max-time 5 --resolve "files.localhost:443:$1" https://files.localhost/; }
+retry 90 "files.localhost was never served" files_at 127.0.0.1
+# deployed SERVICE: it runs in its newest version, and its deploy is over.
+deployed() { api GET "/api/v1/projects/shop/services/$1" | jq -e '.status.state == "running" and .status.current and .deploy.status == "succeeded"'; }
+retry 60 "shop/files never finished its deploy" deployed files
+retry 90 "shop/ledger never finished its deploy" deployed ledger
+# in_app NODE WORKLOAD SCRIPT: run a script in a workload's container on a server.
+in_app() {
+	on="docker"
+	[ "$1" = "$node2" ] && on="docker exec node2 docker"
+	c="$($on ps -q --filter "label=slipway.workload=$2" | head -n 1)"
+	[ -n "$c" ] && $on exec "$c" sh -c "$3"
+}
+# Everything a copy can lose: owners, modes, times, links, odd names, an
+# empty folder, and a file larger than any buffer on the way.
+# shellcheck disable=SC2016 # the container's shell expands it
+in_app "$node1" shop-files 'cd /usr/share/nginx/html && echo "made on the first server" >index.html &&
+	mkdir -p "a folder/ü" empty && echo secret >"a folder/ü/key" && chown 1234:2345 "a folder/ü/key" && chmod 600 "a folder/ü/key" &&
+	chown 1234:2345 empty && chmod 2750 empty && ln -s index.html link && ln index.html hard &&
+	head -c 60000000 /dev/urandom >big && touch -t 202001020304 big && chmod 4755 "a folder"' || fail "write files into shop/files"
+print='cd /usr/share/nginx/html && {
+	find . -type f -exec stat -c "%n %a %u:%g %s %Y %h" {} + ; find . -type d -exec stat -c "%n %a %u:%g" {} + ;
+	find . -type l -exec stat -c "%N %u:%g" {} + ; find . -type f -exec sha256sum {} + ; } | sort'
+made="$(in_app "$node1" shop-files "$print")"
+[ -n "$made" ] || fail "shop/files has no files"
+ledger() { printf '%s\n' "$1" | slip shell --project shop --console ledger; }
+ledger_ready() { ledger 'select 41 + 1 as answer;' | grep -q 42; }
+retry 60 "shop/ledger's console never answered" ledger_ready
+ledger "create table entries (n int); insert into entries select generate_series(1, 5000);" >/dev/null || fail "fill shop/ledger"
+
+# Visitors get the page or the maintenance page all along, never an error.
+codes="$(mktemp)"
+(while true; do
+	curl -s -k -o /dev/null -w '%{http_code}\n' --max-time 10 --resolve files.localhost:443:127.0.0.1 https://files.localhost/ >>"$codes" || true
+	sleep 0.2
+done) &
+watcher=$!
+slip move --project shop files node2 || fail "slip move shop/files"
+sleep 3
+kill "$watcher" 2>/dev/null || true
+wait "$watcher" 2>/dev/null || true
+seen="$(sort "$codes" | uniq -c)"
+rm -f "$codes"
+echo "$seen"
+echo "$seen" | grep -qvE ' (200|503)$' && fail "a visitor got something else than the page or the maintenance page"
+[ "$(in_app "$node2" shop-files "$print")" = "$made" ] || {
+	in_app "$node2" shop-files "$print" >&2
+	fail "the files on node2 differ from: $made"
+}
+[ -z "$(docker ps -q --filter label=slipway.workload=shop-files)" ] || fail "shop/files still runs on the old server"
+[ "$(files_at 127.0.0.1)" = "made on the first server" ] || fail "the old server does not pass visitors on"
+[ "$(files_at "$node2_ip")" = "made on the first server" ] || fail "node2 does not serve files.localhost"
+
+slip move --project shop ledger node2 || fail "slip move shop/ledger"
+retry 30 "shop/ledger's console never answered on node2" ledger_ready
+ledger "select 'sum ' || sum(n) from entries;" | grep -q 'sum 12502500' || fail "shop/ledger lost rows in the move"
+ledger "insert into entries values (1);" >/dev/null || fail "write to the moved shop/ledger"
+# Back again, over the older copy the first server kept.
+slip move --project shop ledger "$node1" || fail "move shop/ledger back"
+retry 30 "shop/ledger's console never answered back on this server" ledger_ready
+ledger "select 'sum ' || sum(n) from entries;" | grep -q 'sum 12502501' || fail "shop/ledger came back with old rows"
+# Start on the copy the other server kept, as after losing a server. The files
+# of before are then the only ones with the newest row: no move may replace them.
+ledger "insert into entries values (100);" >/dev/null || fail "write to shop/ledger once more"
+slip move --project shop --use-copy ledger node2 || fail "start shop/ledger on node2's copy"
+retry 30 "shop/ledger's console never answered on node2's copy" ledger_ready
+ledger "select 'sum ' || sum(n) from entries;" | grep -q 'sum 12502501' || fail "shop/ledger does not use node2's copy"
+out="$(slip move --project shop ledger "$node1" 2>&1)" && fail "a move replaced the only copy with the newest row: $out"
+echo "$out" | grep -q "may be the only one" || fail "the refused move does not say why: $out"
+out="$(slip move --project shop --clean-up ledger 2>&1)" && fail "a clean-up deleted the only copy with the newest row: $out"
+slip move --project shop --use-copy ledger "$node1" || fail "start shop/ledger on this server's copy"
+retry 30 "shop/ledger's console never answered on this server's copy" ledger_ready
+ledger "select 'sum ' || sum(n) from entries;" | grep -q 'sum 12502601' || fail "shop/ledger lost its newest row"
+
+# Files of someone else in the way stop a move before the app does.
+api PUT /api/v1/projects/shop/services/stay "{\"image\":\"nginx:1.27-alpine\",\"pinned_node\":\"$node1\",\"volumes\":[{\"name\":\"shop-stay\",\"path\":\"/data\"}]}" >/dev/null ||
+	fail "deploy shop/stay"
+retry 60 "shop/stay never ran" deployed stay
+stay_id="$(docker ps -q --filter label=slipway.workload=shop-stay)"
+stay_volume="$(docker inspect -f '{{range .Mounts}}{{.Name}}{{end}}' "$stay_id")"
+docker exec node2 docker run --rm -v "$stay_volume:/data" nginx:1.27-alpine sh -c 'echo theirs >/data/theirs' || fail "make a volume on node2"
+out="$(slip move --project shop stay node2 2>&1)" && fail "shop/stay moved over someone else's files: $out"
+echo "$out"
+echo "$out" | grep -q "with other files in it" || fail "the failed move does not say why"
+[ "$(docker ps -q --filter label=slipway.workload=shop-stay)" = "$stay_id" ] || fail "the refused move touched shop/stay's container"
+docker exec node2 docker run --rm -v "$stay_volume:/data" nginx:1.27-alpine cat /data/theirs | grep -q theirs || fail "the refused move deleted someone else's files"
+
+slip move --project shop --clean-up files || fail "clean up after shop/files"
+slip move --project shop --clean-up --force ledger || fail "clean up after shop/ledger"
+clean() {
+	! docker volume ls -q | grep -q shop-files && ! docker exec node2 docker volume ls -q | grep -q ledger &&
+		[ "$(files_at 127.0.0.1)" != "made on the first server" ]
+}
+retry 30 "the old copies were not deleted" clean
+[ "$(files_at "$node2_ip")" = "made on the first server" ] || fail "the clean-up took files.localhost down"
+ledger_ready || fail "the clean-up took shop/ledger down"
+slip audit --action service.move_done | grep -q "shop/production/files" || fail "the move is not in the audit log"
+for s in files ledger stay; do api DELETE "/api/v1/projects/shop/services/$s" >/dev/null || fail "remove shop/$s"; done
 
 echo "--- cron jobs: each run in a fresh container, with its output and exit code"
 # shellcheck disable=SC2016 # the run's shell does the arithmetic, not this one

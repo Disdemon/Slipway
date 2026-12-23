@@ -50,6 +50,8 @@ Commands:
                                        Choose which of them builds get
   redeploy [--project P] <name>        Deploy a service again with fresh containers
   scale [--project P] <name> <n>       Run n replicas of a service across servers (1-20)
+  move [--project P] <name> <server>   Move a service to another server with its files
+  move --cancel|--clean-up <name>      Stop a move, or delete the copy an old one left
   service maintenance on|off <name>    Show visitors a maintenance page (slip service help)
   rm [--project P] <name>              Stop and remove a service
   deploys [--project P] [--output N] <name>
@@ -349,6 +351,53 @@ Flags:
     	environment of the project the service is in (default production)
   -project string
     	project the service belongs to (default "default")
+```
+
+## slip move
+
+```text
+Usage: slip move [--project P] [--environment E] [--detach] [--use-copy] NAME SERVER
+       slip move [--project P] [--environment E] --cancel [--force] NAME
+       slip move [--project P] [--environment E] --clean-up [--force] NAME
+
+Moves a service to another server, given by its host name or ID, with the
+files in its volumes. The service is offline while its files are copied; its
+domains show a maintenance page. If anything goes wrong, it starts again
+where it was, with its files as they were.
+
+Afterwards the old server keeps its copy of the files, and passes visitors
+on to the new one. Once the domains' DNS points at the new server, --clean-up
+deletes that copy and ends the passing on. While a domain still points at
+the old server, while the new one is not connected, or if that copy may be
+the only one with what is in it, it does so only with --force.
+
+Such a copy is never replaced either. A service gets one when it went back
+from a server it had started on, or when the server it had moved to was
+removed. --use-copy starts the service on the copy that SERVER has. The files
+the service has now stay behind as a copy of their own.
+
+Interrupting slip move does not stop the move; --cancel does, until the
+service starts on the new server. From then on the service only goes back
+once the new server has stopped it. If that server broke down and stays off,
+--cancel --force takes the service back without it. Changes made on the new
+server do not come along. Never let that server run the service again.
+
+Flags:
+  -cancel
+    	stop the move and start the service where it was
+  -clean-up
+    	delete what earlier moves left on other servers
+  -detach
+    	start the move and do not wait for it
+  -environment string
+    	environment of the project the service is in (default production)
+  -force
+    	with --clean-up: do it although a domain still points at the old server, the new one is not connected, or the copy may be the only one with what is in it; with --cancel: do not wait for a new server that is off for good
+  -project string
+    	project the service belongs to (default "default")
+  -use-copy
+    	start it on the copy of its files that server already has, and copy none
+move needs a service name and a server
 ```
 
 ## slip service
