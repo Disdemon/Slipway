@@ -398,7 +398,7 @@ clean() {
 retry 30 "the old copies were not deleted" clean
 [ "$(files_at "$node2_ip")" = "made on the first server" ] || fail "the clean-up took files.localhost down"
 ledger_ready || fail "the clean-up took shop/ledger down"
-slip audit --action service.move_done | grep -q "shop/files" || fail "the move is not in the audit log"
+slip audit --action service.move_done | grep -q "shop/production/files" || fail "the move is not in the audit log"
 for s in files ledger stay; do api DELETE "/api/v1/projects/shop/services/$s" >/dev/null || fail "remove shop/$s"; done
 
 echo "--- cron jobs: each run in a fresh container, with its output and exit code"
