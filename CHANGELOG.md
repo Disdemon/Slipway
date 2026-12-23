@@ -72,6 +72,8 @@ workflow fails for a tag without one.
   that shows what it runs, how its parts connect and what it keeps, and deploys
   into a new project or one you have. Twenty are tested by Slipway every week,
   and the rest are marked Community.
+- Fixed: a cron job that failed could go on showing as running, when another
+  job on the server changed at the same moment.
 - Fixed: some community apps deployed only in part, because their app and its
   database waited for each other, or because a folder's path ended in a slash.
   A Compose file of your own with such a path works now too.
