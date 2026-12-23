@@ -3,12 +3,21 @@
 Each release has a section here, which becomes its release notes: the release
 workflow fails for a tag without one.
 
-## Unreleased
+## v0.1.1
 
-- Add, change and remove a service's domains in the dashboard, and change the
-  image it runs.
+Run an app from the dashboard without needing `slip` or a file: its storage,
+domains, config files and limits are all there now.
+
+Config files need the new agent: upgrade your servers after the dashboard. A
+server that has not been upgraded refuses to deploy an app that has some, and
+says so.
+
+### New
+
 - Keep folders of an app, open server ports, and set its health check, start
   command, and memory and CPU limits in the dashboard.
+- Add, change and remove a service's domains in the dashboard, and change the
+  image it runs.
 - Config files: text files written into an app's container before it starts,
   from the dashboard, `slip run --file` or `files` in `slipway.toml`.
 - Compose files from git bring the text files they mount, and `configs`, along
@@ -17,12 +26,18 @@ workflow fails for a tag without one.
 - Add a server from the dashboard: it gives you the command to run.
 - The dashboard shows what to do first, and the setup page says where to find
   the setup code.
-- Fixed: inputs with a set width, such as the pre-deploy command's, were drawn
-  at the wrong size.
-- Fixed: DNS records through Cloudflare are now made for the server slipd
-  itself runs on, when it has a public IPv4 address.
 - The installer names the program or container that has port 80 or 443, and
   `--address IP` installs Slipway on one of the server's addresses only.
+- Newer versions of the apps in several templates.
+
+### Fixed
+
+- DNS records through Cloudflare are now made for the server slipd itself runs
+  on, when it has a public IPv4 address.
+- Names and addresses fit on phones, and inputs with a set width, such as the
+  pre-deploy command's, are drawn at the right size.
+- A folder of a private repository, named where a file belongs, is no longer
+  read as if its listing were the file.
 
 ## v0.1.0
 
