@@ -217,9 +217,13 @@ func DatabaseVolumeName(name string) string { return name + "-data" }
 
 var versionRe = regexp.MustCompile(`^[0-9]+(\.[0-9]+){0,2}(-alpine)?$`)
 
-// major is a version's major number, or 0.
+// major is a version's major number, such as 18 of 18.1 and 18-alpine, or 0.
 func major(v string) int {
-	n, _ := strconv.Atoi(strings.SplitN(v, ".", 2)[0])
+	digits := strings.IndexFunc(v, func(r rune) bool { return r < '0' || r > '9' })
+	if digits < 0 {
+		digits = len(v)
+	}
+	n, _ := strconv.Atoi(v[:digits])
 	return n
 }
 
@@ -388,6 +392,8 @@ func checkDatabaseChange(old, d *Database) error {
 		return fmt.Errorf("a %s database cannot become %s; make a new service", old.Engine, d.Engine)
 	case old.Engine == EnginePostgres && major(old.Version) != major(d.Version):
 		return errors.New("a Postgres major version upgrade needs a dump and restore; make a new database and move the data")
+	case old.Engine == EnginePostgres && strings.HasSuffix(old.Version, "-alpine") != strings.HasSuffix(d.Version, "-alpine"):
+		return errors.New("Alpine's Postgres sorts text in another order, which breaks the indexes of a database made without it, and the other way round; make a new database and move the data")
 	case old.Engine == EngineMongoDB && major(d.Version) < major(old.Version):
 		return errors.New("MongoDB cannot go back to an older major version; make a new database and restore a backup into it")
 	case old.Engine == EngineMongoDB && major(d.Version) > major(old.Version)+1:
