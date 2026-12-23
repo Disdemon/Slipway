@@ -62,6 +62,25 @@ func (f *fakeControlPlane) PruneNode(_ context.Context, id string) (controlplane
 	return controlplane.Cleanup{}, controlplane.ErrNotFound
 }
 
+func (f *fakeControlPlane) NodeSystemOf(_ context.Context, id string) (controlplane.NodeSystemDetails, error) {
+	return controlplane.NodeSystemDetails{NodeSystem: controlplane.NodeSystem{Name: "Ubuntu", Updates: 1}, Packages: []controlplane.SystemUpdate{{Name: "curl"}}}, nil
+}
+
+func (f *fakeControlPlane) CheckNodeUpdates(ctx context.Context, id string) (controlplane.NodeSystemDetails, error) {
+	f.system = append(f.system, "check "+id)
+	return f.NodeSystemOf(ctx, id)
+}
+
+func (f *fakeControlPlane) InstallNodeUpdates(ctx context.Context, id string, securityOnly, docker bool) (controlplane.NodeSystemDetails, error) {
+	f.system = append(f.system, fmt.Sprintf("install %s security=%t docker=%t", id, securityOnly, docker))
+	return f.NodeSystemOf(ctx, id)
+}
+
+func (f *fakeControlPlane) RestartNode(_ context.Context, id string) error {
+	f.system = append(f.system, "restart "+id)
+	return nil
+}
+
 func (f *fakeControlPlane) GitHook(_ context.Context, id string, h http.Header, body []byte) controlplane.HookResult {
 	f.hookEvent, f.hookSignature, f.hookBody = h.Get("X-GitHub-Event")+h.Get("X-Gitlab-Event"), h.Get("X-Hub-Signature-256")+h.Get("X-Gitlab-Token"), string(body)
 	if id != "abc" {
@@ -278,6 +297,28 @@ func TestPruneNode(t *testing.T) {
 	}
 	if rec := serve(t, f, http.MethodPost, "/api/v1/nodes/node-9/prune", ""); rec.Code != http.StatusNotFound {
 		t.Fatalf("unknown node: %d", rec.Code)
+	}
+}
+
+func TestNodeSystem(t *testing.T) {
+	f := &fakeControlPlane{}
+	if rec := serve(t, f, http.MethodGet, "/api/v1/nodes/n1/system", ""); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"packages":[{"name":"curl"`) {
+		t.Fatalf("read: %d %s", rec.Code, rec.Body)
+	}
+	for _, c := range []struct{ path, body, want string }{
+		{"updates/check", "", "check n1"},
+		{"updates/install", `{"security_only":true}`, "install n1 security=true docker=false"},
+		{"updates/install", `{"docker":true}`, "install n1 security=false docker=true"},
+		{"restart", "", "restart n1"},
+	} {
+		f.system = nil
+		if rec := serve(t, f, http.MethodPost, "/api/v1/nodes/n1/"+c.path, c.body); rec.Code >= 300 || len(f.system) != 1 || f.system[0] != c.want {
+			t.Errorf("%s %s: %d %s, asked for %q", c.path, c.body, rec.Code, rec.Body, f.system)
+		}
+	}
+	f.system = nil
+	if rec := serve(t, f, http.MethodPost, "/api/v1/nodes/n1/updates/install", `{"everything":true}`); rec.Code != http.StatusBadRequest || f.system != nil {
+		t.Errorf("an unknown field: %d %q", rec.Code, f.system)
 	}
 }
 

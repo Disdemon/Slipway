@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api, type Metrics, type MetricsRange, type Service, type TimelineEvent } from '../api'
-import { Meter, TimeChart, bytes, percent, type ChartMark } from '../charts'
+import { TimeChart, bytes, percent, type ChartMark } from '../charts'
 import { useResource } from '../live'
 import { Button, ErrorNote } from '../ui'
 import { TrafficSection } from './Traffic'
@@ -173,8 +173,8 @@ export function ServiceMetricsTab({ s }: { s: Service }) {
   )
 }
 
-// NodeMetrics charts a server, below its card on the Servers page.
-export function NodeMetrics({ id }: { id: string }) {
+// NodeMetrics charts a server, on its page.
+export function NodeMetrics({ id, title }: { id: string; title: string }) {
   const { range, setRange, res } = useMetrics((r) => api.nodeMetrics(id, r), id)
   const m = res.data
   const c = useMemo(() => columns(m), [m])
@@ -183,11 +183,14 @@ export function NodeMetrics({ id }: { id: string }) {
   const step = m?.step_seconds ?? 60
   const last = c.last
   return (
-    <div className="space-y-3 border-t border-line px-5 py-4">
-      <RangePicker value={range} onChange={setRange} />
+    <section aria-label={title} className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-sm font-semibold">{title}</h2>
+        <RangePicker value={range} onChange={setRange} />
+      </div>
       {res.error && <ErrorNote>{res.error}</ErrorNote>}
       {m && (
-        <div className="grid gap-3">
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
           <TimeChart title="CPU, all cores" value={last && percent(last.cpu)} times={c.times} step={step}
             series={[{ label: 'CPU', values: c.cpu }]} format={percent} minTop={100} loading={res.loading} marks={marks} />
           <TimeChart title="Memory" value={last && bytes(last.memory_used)} times={c.times} step={step} binary
@@ -195,9 +198,8 @@ export function NodeMetrics({ id }: { id: string }) {
             reference={last?.memory_total ? { value: last.memory_total, label: `total ${bytes(last.memory_total)}` } : undefined} />
           <TimeChart title="Network" times={c.times} step={step} binary marks={marks}
             series={[{ label: 'In', values: c.rx }, { label: 'Out', values: c.tx }]} format={rate} loading={res.loading} />
-          {last?.disk_total ? <Meter title="Disk (Docker's data)" used={last.disk_used ?? 0} total={last.disk_total} format={bytes} /> : null}
         </div>
       )}
-    </div>
+    </section>
   )
 }

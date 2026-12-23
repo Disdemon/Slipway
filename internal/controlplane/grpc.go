@@ -372,6 +372,7 @@ func (s *agentService) ReportStatus(ctx context.Context, req *agentv1.ReportStat
 		m.Message = cleanMessage(m.GetMessage())
 	}
 	cleanPrune(req.GetLastPrune())
+	cleanSystem(req.GetSystem())
 	cleanLogsStatus(req.GetLogs())
 	nodeID := nodeIDFrom(ctx)
 	// Builds first: if one cannot be recorded, the agent sends the report
@@ -389,13 +390,13 @@ func (s *agentService) ReportStatus(ctx context.Context, req *agentv1.ReportStat
 		return nil, status.Error(codes.Unavailable, "could not record cron run status; send it again")
 	}
 	before := s.cp.reports.workloads(nodeID)
-	prunedBefore := s.cp.reports.lastPrune(nodeID)
+	prunedBefore, systemBefore := s.cp.reports.lastPrune(nodeID), s.cp.reports.system(nodeID)
 	changed := s.cp.reports.set(nodeID, req, s.cp.now())
 	s.cp.meshAddressesChanged(ctx, nodeID, before, req)
 	if changed {
 		s.cp.events.Publish(Event{Kind: EventService, Node: nodeID})
 	}
-	if !proto.Equal(prunedBefore, req.GetLastPrune()) {
+	if !proto.Equal(prunedBefore, req.GetLastPrune()) || !proto.Equal(systemBefore, req.GetSystem()) {
 		s.cp.emitNode(EventNode, nodeID)
 	}
 	// Moves first: a service that will not start where it moved to goes back

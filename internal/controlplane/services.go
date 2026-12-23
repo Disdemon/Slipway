@@ -78,6 +78,18 @@ func (r *reports) lastPrune(nodeID string) *agentv1.PruneReport {
 	return r.byID[nodeID].req.GetLastPrune()
 }
 
+// last returns the whole report a node sent last, nil if none. It must not be
+// changed.
+func (r *reports) last(nodeID string) *agentv1.ReportStatusRequest {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.byID[nodeID].req
+}
+
+// system returns what a node last said of its operating system, nil if
+// nothing.
+func (r *reports) system(nodeID string) *agentv1.SystemStatus { return r.last(nodeID).GetSystem() }
+
 // logs returns what a node last reported of its stored logs, nil if nothing.
 func (r *reports) logs(nodeID string) *agentv1.LogsStatus {
 	r.mu.Lock()

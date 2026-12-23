@@ -63,6 +63,10 @@ type ControlPlane interface {
 	UseDeployLink(ctx context.Context, id, secret, tag, address string) controlplane.DeployLinkResult
 	SetBuilder(ctx context.Context, nodeID string, settings *state.BuilderSettings) (controlplane.NodeStatus, error)
 	PruneNode(ctx context.Context, nodeID string) (controlplane.Cleanup, error)
+	NodeSystemOf(ctx context.Context, nodeID string) (controlplane.NodeSystemDetails, error)
+	CheckNodeUpdates(ctx context.Context, nodeID string) (controlplane.NodeSystemDetails, error)
+	InstallNodeUpdates(ctx context.Context, nodeID string, securityOnly, docker bool) (controlplane.NodeSystemDetails, error)
+	RestartNode(ctx context.Context, nodeID string) error
 	Upgrade(ctx context.Context) (controlplane.UpgradeInfo, error)
 	StartUpgrade(ctx context.Context, version, by string) (*upgrade.Status, error)
 	UpgradeServers(ctx context.Context, by string) (*upgrade.Status, error)
@@ -356,6 +360,10 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("PUT /api/v1/nodes/{id}/builder", admin(s.setBuilder))
 	mux.HandleFunc("DELETE /api/v1/nodes/{id}/builder", admin(s.unsetBuilder))
 	mux.HandleFunc("POST /api/v1/nodes/{id}/prune", admin(s.pruneNode))
+	mux.HandleFunc("GET /api/v1/nodes/{id}/system", admin(s.nodeSystem))
+	mux.HandleFunc("POST /api/v1/nodes/{id}/updates/check", admin(s.checkNodeUpdates))
+	mux.HandleFunc("POST /api/v1/nodes/{id}/updates/install", admin(s.installNodeUpdates))
+	mux.HandleFunc("POST /api/v1/nodes/{id}/restart", admin(s.restartNode))
 	mux.HandleFunc("GET /api/v1/projects", view(s.listProjects))
 	mux.HandleFunc("POST /api/v1/projects", deploy(s.createProject))
 	mux.HandleFunc("DELETE /api/v1/projects/{project}", admin(s.deleteProject))

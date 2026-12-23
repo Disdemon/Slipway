@@ -16,6 +16,27 @@ slip nodes                         # servers and whether they are connected
 
 Paste the printed command on the new server. It needs Docker 25 or later. The server then shows as connected. Each server runs `slip-agent`, which dials out to the control plane.
 
+## A server's page
+
+Choose a server on the **Servers** page to see how busy it is, the last hour to 7 days of its load, what runs on it, and whether its system needs updates.
+
+## System updates
+
+Slipway installs on Ubuntu and Debian, and looks once a day for updates of the system itself on every server. It installs nothing by itself. An Admin can, from the server's page or from the shell:
+
+```sh
+slip nodes updates <node-id>                       # look for updates and list them
+slip nodes updates --install --security <node-id>  # only those that fix security holes
+slip nodes updates --install <node-id>
+slip nodes restart <node-id>
+```
+
+- Your apps keep running while updates install. The exception is an update of Docker itself, which restarts every app on the server. Slipway leaves those out unless you ask for them, with **Update Docker too** or `--docker`.
+- Settings files you changed on the server stay as they are. If an update would remove a package, nothing is installed and you are told why.
+- Some updates, such as a new kernel, work only after a restart. The server's page says when that is so. A restart takes the apps on that server down until it is back. Slipway does not restart a server while it runs a backup, a build or a move.
+
+Many Ubuntu servers also install security updates by themselves. The server's page says so when it is the case.
+
 ## The private mesh
 
 Servers join a WireGuard mesh, so services reach each other by name from any server: `db.shop.internal` in production, `db.staging.shop.internal` in staging.
@@ -27,7 +48,7 @@ Servers join a WireGuard mesh, so services reach each other by name from any ser
 
 ## Builders and the private registry
 
-A builder is a server that builds services from git. Choose one with **Build here** on the Servers page, where you can also limit what builds may use, or with:
+A builder is a server that builds services from git. Choose one with **Actions**, **Build apps here** on the server's page, where you can also limit what builds may use, or with:
 
 ```sh
 slip nodes builder --cpus 2 --memory 4g <node-id>
@@ -40,7 +61,7 @@ Each builder runs a private registry on the mesh and keeps the images it builds.
 
 Servers delete old images daily, and whenever the disk passes 80% full. They keep the last 3 deploys of each service so rollbacks stay quick. The build cache is capped at 20% of the disk.
 
-Each server's card shows its last cleanup and a **Clean up now** button. From the shell:
+Each server's page shows its last cleanup and a **Clean up now** button. From the shell:
 
 ```sh
 slip nodes prune <node-id>
@@ -57,7 +78,7 @@ An app without a [memory limit](/guides/deploying/) can still not take its serve
 - Docker keeps the last 30 MB of what each container writes. Slipway's [stored logs](/guides/logs-metrics-alerts/) are separate and go back further.
 - An app may have 4096 processes and threads.
 
-To keep memory and CPU for the apps that matter most, [reserve some for them](/guides/deploying/#memory-and-cpu). The **Servers** page lists the services on each server by the memory they use, the hungriest first.
+To keep memory and CPU for the apps that matter most, [reserve some for them](/guides/deploying/#memory-and-cpu). A server's page lists the services on it by the memory they use, the hungriest first.
 
 This applies to each app from its first deploy after you upgrade. The memory kept back needs Docker's systemd driver on cgroup v2, the default on Ubuntu 22.04 and later and Debian 12.
 

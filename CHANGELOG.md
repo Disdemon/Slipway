@@ -34,6 +34,13 @@ workflow fails for a tag without one.
 - **Create** is one search box: your own repositories, every public repository
   on GitHub, databases, ready-made apps and Docker images. Press `C` in a
   project to open it. Picking an image offers its versions.
+- **A page for each server.** How busy it is, its load over time, what runs
+  there, and updates of its system: Slipway looks for them once a day on Ubuntu
+  and Debian, and an Admin installs them, only the security fixes if wanted, or
+  restarts the server, from the dashboard or with `slip nodes updates` and
+  `slip nodes restart`. Docker's own updates, which restart every app, are left
+  out unless you ask for them. The Servers page is now a list to compare them
+  by.
 - **A home page.** The first page says whether all is well or what needs
   attention, with a link to where to fix it. Below it are your projects with
   their visitors, the latest activity of all of them, your servers, and what is

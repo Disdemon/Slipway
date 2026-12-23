@@ -2,7 +2,7 @@ import { openInbox } from './Inbox'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, type Node, type Service } from './api'
 import { asleep, diagnose, minutesText } from './diagnose'
-import { label, navigate, projectPath, servicePath, useRoute, type PanelTab } from './router'
+import { label, navigate, projectPath, serverPath, servicePath, useRoute, type PanelTab } from './router'
 import { Button, ErrorNote, StatusDot, type Tone } from './ui'
 import { useCan } from './me'
 
@@ -258,7 +258,7 @@ export function Palette({ onSignOut }: { onSignOut: () => void }) {
       for (const d of s.domains) out.push({ id: `d:${d.host}`, group: 'Domains', label: d.host, hint: label(s), go: () => navigate(servicePath(s.project, s.environment, s.name)) })
     }
     for (const n of data.nodes) {
-      out.push({ id: `n:${n.id}`, group: 'Servers', label: n.hostname, hint: n.connected ? 'connected' : 'disconnected', tone: n.connected ? 'ok' : 'warn', go: () => navigate('/servers') })
+      out.push({ id: `n:${n.id}`, group: 'Servers', label: n.hostname, hint: n.connected ? 'connected' : 'disconnected', tone: n.connected ? 'ok' : 'warn', go: () => navigate(serverPath(n.id)) })
     }
     out.push(
       { id: 'p:overview', group: 'Go to', label: 'Home', hint: 'all projects', keywords: 'overview projects dashboard', go: () => navigate('/') },

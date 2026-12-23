@@ -39,6 +39,9 @@ Commands:
   nodes builder [--cpus N] [--memory SIZE] [--off] <node-id>
                                        Let a server build images from git
   nodes prune <node-id>                Delete a server's old images now
+  nodes updates [--install] <node-id>  Look for updates of a server's system, and install them
+                                       (--security: only security fixes; --docker: Docker too)
+  nodes restart <node-id>              Restart a server; its apps come back with it
   projects                             List projects and their environments
   projects create <name>               Create a project
   projects rm [--services N] <name>    Remove a project, with the services it has
@@ -231,6 +234,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = certsCommand(c, args[1:], stdout)
 	case args[0] == "nodes" && len(args) == 3 && args[1] == "prune":
 		err = nodesPrune(c, args[2], stdout)
+	case args[0] == "nodes" && len(args) > 2 && args[1] == "updates":
+		err = nodesUpdates(c, args[2:], stdout, stderr)
+	case args[0] == "nodes" && len(args) == 3 && args[1] == "restart":
+		err = nodesRestart(c, args[2], stdout)
 	case args[0] == "nodes" && len(args) > 1 && args[1] == "builder":
 		err = nodesBuilder(c, args[2:], stdout, stderr)
 	case args[0] == "deploy":

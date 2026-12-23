@@ -122,7 +122,7 @@ slip metrics --project shop --range 24h web   # CPU, memory, network and request
 slip metrics --node <node-id>                 # a server instead of a service
 ```
 
-The dashboard has a **Metrics** tab on each service and charts on each server's card. Charts mark each deploy and change with a dashed line and each alert with a red band. See [Activity and audit](/guides/activity-and-audit/).
+The dashboard has a **Metrics** tab on each service and charts on each server's page. Charts mark each deploy and change with a dashed line and each alert with a red band. See [Activity and audit](/guides/activity-and-audit/).
 
 ## Inbox
 

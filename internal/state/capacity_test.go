@@ -15,7 +15,7 @@ func sized(t *testing.T, s *PostgresStore, memory map[string]int64) {
 	for id, total := range memory {
 		if err := s.SaveMetrics(ctx, id, []NodeSample{
 			{At: t0, CPUs: 2, MemoryUsed: 1, MemoryTotal: 1},
-			{At: t0.Add(time.Minute), CPUs: 2, MemoryUsed: total / 2, MemoryTotal: total},
+			{At: t0.Add(time.Minute), CPU: 25, CPUs: 2, MemoryUsed: total / 2, MemoryTotal: total, DiskUsed: 10 * gib, DiskTotal: 40 * gib},
 		}, nil); err != nil {
 			t.Fatal(err)
 		}
@@ -61,7 +61,7 @@ func TestReservedMemoryPicksServer(t *testing.T) {
 		t.Fatal(err)
 	}
 	n1 := got["n1"]
-	if n1.MemoryTotal != 8*gib || n1.MemoryUsed != 4*gib || n1.CPUs != 2 {
+	if n1.MemoryTotal != 8*gib || n1.MemoryUsed != 4*gib || n1.CPUs != 2 || n1.CPUPercent != 25 || n1.DiskUsed != 10*gib || n1.DiskTotal != 40*gib {
 		t.Errorf("n1 is sized %+v", n1)
 	}
 	var reserved, limits, cpu int64

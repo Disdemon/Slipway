@@ -33,6 +33,9 @@ Commands:
   nodes builder [--cpus N] [--memory SIZE] [--off] <node-id>
                                        Let a server build images from git
   nodes prune <node-id>                Delete a server's old images now
+  nodes updates [--install] <node-id>  Look for updates of a server's system, and install them
+                                       (--security: only security fixes; --docker: Docker too)
+  nodes restart <node-id>              Restart a server; its apps come back with it
   projects                             List projects and their environments
   projects create <name>               Create a project
   projects rm [--services N] <name>    Remove a project, with the services it has

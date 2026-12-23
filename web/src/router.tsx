@@ -18,6 +18,7 @@ export type ProjectTab = 'canvas' | 'logs' | 'metrics' | 'settings' | 'activity'
 export type Route =
   | { page: 'projects' }
   | { page: 'servers' }
+  | { page: 'server'; id: string }
   | { page: 'marketplace' }
   | { page: 'app'; name: string; catalogue: string }
   | { page: 'alerts' }
@@ -46,6 +47,7 @@ export function parse(path: string): Route {
   // /login is where a failed single sign-on comes back to (ADR-045).
   if (parts.length === 0 || (parts.length === 1 && parts[0] === 'login')) return { page: 'projects' }
   if (parts.length === 1 && parts[0] === 'servers') return { page: 'servers' }
+  if (parts.length === 2 && parts[0] === 'servers') return { page: 'server', id: parts[1] }
   if (parts.length === 1 && parts[0] === 'marketplace') return { page: 'marketplace' }
   if (parts[0] === 'marketplace' && parts.length <= 3) return { page: 'app', name: parts[parts.length - 1], catalogue: parts.length === 3 ? parts[1] : '' }
   if (parts.length === 1 && parts[0] === 'alerts') return { page: 'alerts' }
@@ -64,6 +66,8 @@ const enc = encodeURIComponent
 
 export const projectPath = (project: string, env = PRODUCTION, suffix = '') =>
   `/projects/${enc(project)}/${enc(env || PRODUCTION)}${suffix}`
+
+export const serverPath = (id: string) => `/servers/${enc(id)}`
 
 export const servicePath = (project: string, env: string, name: string, tab?: PanelTab) =>
   projectPath(project, env, `/services/${enc(name)}${tab && tab !== 'deployments' ? '/' + tab : ''}`)

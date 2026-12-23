@@ -80,6 +80,7 @@ later record supersedes an earlier one instead.
 | [072](0072-marketplace.md) | The marketplace | Accepted |
 | [073](0073-traffic.md) | Traffic of each service | Accepted |
 | [074](0074-home-page.md) | A home page | Accepted |
+| [075](0075-server-updates.md) | Updates of a server's system | Accepted |
 
 ## Template
 
