@@ -339,10 +339,15 @@ func TestCleanUpSparesTheOnlyCopy(t *testing.T) {
 		if _, err := s.DeleteNode(ctx, "n2"); err != nil {
 			t.Fatal(err)
 		}
-		if got := reload(t, s, "files"); got.Strayed() {
-			t.Fatalf("a broken copy counts as the only one: %+v", got.Moves)
-		}
 		kept(t, s, true, "may not be whole")
+		// It cannot run on that copy, but what is in it may be all there is.
+		place(t, s, "n3")
+		kept(t, s, false, "may be the only one")
+		move(t, s, "n1", false, "may not be whole")
+		move(t, s, "n1", true, "may not be whole")
+		if _, _, err := s.CleanUpMoves(ctx, "shop", "", "files", true, t0); err != nil {
+			t.Fatal(err)
+		}
 	})
 	t.Run("a forced clean-up that failed", func(t *testing.T) {
 		s, _ := moveSetup(t)

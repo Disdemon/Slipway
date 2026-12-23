@@ -236,8 +236,8 @@ func (s *PostgresStore) movable(ctx context.Context, tx pgx.Tx, cur Service, to 
 	switch {
 	case useCopy && copied == nil:
 		return conflict("that server has no copy of the files of %s", label)
-	case useCopy && copied.CopiedAt == nil:
-		return conflict("the copy on that server may not be whole, because a move to it broke off while it was copying")
+	case copied != nil && copied.CopiedAt == nil && (useCopy || cur.strayOn(to)):
+		return conflict("the copy on that server may not be whole, because a move to it broke off while it was copying, so %s cannot run on it. It may still have files that are nowhere else, so it is not replaced either. If you do not need them, delete it first with: slip move --clean-up --force %s", label, cur.Name)
 	case useCopy:
 		for _, v := range volumes {
 			if !slices.Contains(copied.Volumes, v) {
@@ -668,11 +668,12 @@ func (s *PostgresStore) leaveMoves(ctx context.Context, tx pgx.Tx, nodeID string
 	}
 	// The services on this server lose the files they have here. What their
 	// moves left elsewhere may be all there is of them now, so a clean-up
-	// that still waits for its server must not happen any more. Only a copy
-	// that was never complete is of no use.
+	// that still waits for its server must not happen any more. Only what a
+	// copy that broke off made goes on being deleted. A copy that may not be
+	// whole can still have files that are nowhere else.
 	rows, err := tx.Query(ctx,
 		`UPDATE service_moves SET cleanup = 'kept', stray = true
-		 WHERE cleanup <> '' AND copied_at IS NOT NULL AND service_id IN (SELECT id FROM services WHERE node_id = $1) RETURNING `+leftOn, nodeID)
+		 WHERE (cleanup = 'kept' OR cleanup <> '' AND copied_at IS NOT NULL) AND service_id IN (SELECT id FROM services WHERE node_id = $1) RETURNING `+leftOn, nodeID)
 	if err != nil {
 		return out, err
 	}

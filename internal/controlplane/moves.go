@@ -135,9 +135,9 @@ func (cp *ControlPlane) abandonMove(ctx context.Context, cur state.Service, m st
 // CleanUpMoves deletes the copies of a service's files that its moves left
 // on other servers, which also stop passing its visitors on. While a domain
 // still points at one of them, or while one may be the only copy, only force
-// does.
-func (cp *ControlPlane) CleanUpMoves(ctx context.Context, project, env, name string, force bool) (ServiceView, error) {
-	if !force {
+// does. When seen is set, force only answers the reasons in it.
+func (cp *ControlPlane) CleanUpMoves(ctx context.Context, project, env, name string, force bool, seen []string) (ServiceView, error) {
+	if !force || seen != nil {
 		cur, err := cp.store.GetService(ctx, project, env, name)
 		if err != nil {
 			return ServiceView{}, storeErr(err)
@@ -149,6 +149,9 @@ func (cp *ControlPlane) CleanUpMoves(ctx context.Context, project, env, name str
 			return ServiceView{}, err
 		}
 		reasons := cp.notYet(ctx, cur, dns)
+		if force {
+			reasons = slices.DeleteFunc(reasons, func(r string) bool { return slices.Contains(seen, r) })
+		}
 		if len(reasons) > 0 {
 			return ServiceView{}, &invalidArgError{fmt.Errorf("%s. To clean up all the same, use force", strings.Join(reasons, ". Also, "))}
 		}

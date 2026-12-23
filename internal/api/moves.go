@@ -46,11 +46,14 @@ func (s *server) cleanUpMoves(w http.ResponseWriter, r *http.Request) {
 		// Force cleans up although a domain still points at the old server,
 		// or the copy may be the only one with the service's files.
 		Force bool `json:"force"`
+		// Seen, if set, are the reasons not to that force was given for, as
+		// GET move/dns has them. Any other reason still refuses it.
+		Seen []string `json:"seen"`
 	}
-	if !decodeStrict(w, r, &req, 1<<10) {
+	if !decodeStrict(w, r, &req, 64<<10) {
 		return
 	}
-	v, err := s.cp.CleanUpMoves(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"), req.Force)
+	v, err := s.cp.CleanUpMoves(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"), req.Force, req.Seen)
 	if err != nil {
 		s.fail(w, err)
 		return

@@ -221,10 +221,10 @@ func TestMoveService(t *testing.T) {
 	g.cp.lookupHost = func(context.Context, string) ([]netip.Addr, error) {
 		return []netip.Addr{netip.MustParseAddr("198.51.100.1")}, nil
 	}
-	if _, err := g.cp.CleanUpMoves(ctx, "shop", "", "files", false); !errors.Is(err, ErrInvalidArgument) {
+	if _, err := g.cp.CleanUpMoves(ctx, "shop", "", "files", false, nil); !errors.Is(err, ErrInvalidArgument) {
 		t.Fatalf("cleaned up under visitors: %v", err)
 	}
-	if _, err := g.cp.CleanUpMoves(ctx, "shop", "", "files", true); err != nil {
+	if _, err := g.cp.CleanUpMoves(ctx, "shop", "", "files", true, nil); err != nil {
 		t.Fatal(err)
 	}
 	d = g.doc("n1")
@@ -366,7 +366,7 @@ func TestOnlyCopy(t *testing.T) {
 	}
 	refused := func(want ...string) {
 		t.Helper()
-		_, err := g.cp.CleanUpMoves(ctx, "shop", "", "files", false)
+		_, err := g.cp.CleanUpMoves(ctx, "shop", "", "files", false, nil)
 		for _, w := range want {
 			if err == nil || !strings.Contains(err.Error(), w) {
 				t.Fatalf("clean up: %v, want %q", err, w)
@@ -380,6 +380,14 @@ func TestOnlyCopy(t *testing.T) {
 	}
 	g.cp.hub.unsubscribe(g.subs["n2"], g.now)
 	refused("srv-2, which has the files files uses, is not connected", "the DNS of files.example.com still points")
+	// Force that was given for one of them does not answer the other.
+	dns, err := g.cp.MoveDNS(ctx, "shop", "", "files")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.cp.CleanUpMoves(ctx, "shop", "", "files", true, dns.Keep[1:]); err == nil || !strings.Contains(err.Error(), "is not connected") || strings.Contains(err.Error(), "the DNS of") {
+		t.Fatalf("a reason nobody saw: %v", err)
+	}
 	g.subs["n2"] = g.cp.hub.subscribe("n2", g.now, true, true, true, true, true, true)
 	if _, err := pool.Exec(ctx, `UPDATE service_moves SET stray = true`); err != nil {
 		t.Fatal(err)

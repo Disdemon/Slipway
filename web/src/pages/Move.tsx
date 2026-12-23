@@ -196,7 +196,8 @@ export function ServerSection({ s, nodes, canEdit, onChanged }: { s: Service; no
               <p className="mt-1 text-xs text-zinc-400">
                 {lost ? `${s.name} is no longer on the server it moved to, so this copy may be the only one with its files.`
                   : `It has what ${s.name} saved there. That is not in the files it uses now.`}
-                {canEdit && s.node_id && ` To use this copy, move ${s.name} to ${places}.`}
+                {stray.some((m) => !m.copied_at) ? ' It may not be whole, because a later move broke off while it was copying.'
+                  : canEdit && s.node_id && ` To use this copy, move ${s.name} to ${places}.`}
               </p>
               {canEdit && s.node_id && <Button size="sm" className="mt-2" onClick={() => setCleaning(true)}>Delete that copy</Button>}
             </>
@@ -240,7 +241,7 @@ export function ServerSection({ s, nodes, canEdit, onChanged }: { s: Service; no
           </>}
           onConfirm={async () => {
             try {
-              await api.cleanUpMoves(s.project, s.environment, s.name, keep.length > 0)
+              await api.cleanUpMoves(s.project, s.environment, s.name, keep)
             } catch (e) {
               dns.reload()
               throw e

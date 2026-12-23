@@ -234,6 +234,8 @@ export type Move = {
   // stray: the files the service has now do not come from that copy, so it may
   // be the only one with what is in it.
   stray?: boolean
+  // copied_at is not set for a copy that may not be whole.
+  copied_at?: string
   // use_copy: it starts on the files to_node already has.
   use_copy?: boolean
   cleanup_error?: string
@@ -1212,7 +1214,7 @@ export const api = {
   moveService: (project: string, env: string, name: string, to: string, useCopy: boolean) =>
     call<Service>('POST', svc(project, env, name, '/move'), { to, use_copy: useCopy }),
   cancelMove: (project: string, env: string, name: string, force: boolean) => call<Service>('POST', svc(project, env, name, '/move/cancel'), { force }),
-  cleanUpMoves: (project: string, env: string, name: string, force: boolean) => call<Service>('POST', svc(project, env, name, '/move/cleanup'), { force }),
+  cleanUpMoves: (project: string, env: string, name: string, seen: string[]) => call<Service>('POST', svc(project, env, name, '/move/cleanup'), { force: seen.length > 0, seen }),
   moveDNS: (project: string, env: string, name: string) => call<MoveDNS>('GET', svc(project, env, name, '/move/dns')),
   setVolumeBackup: (project: string, env: string, name: string, v: VolumeBackup) =>
     call<Service>('PUT', svc(project, env, name, '/volume-backup'), { schedule: v.schedule ?? '', keep: v.keep, stop: v.stop }),

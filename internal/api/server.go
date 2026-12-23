@@ -137,7 +137,7 @@ type ControlPlane interface {
 	ScaleService(ctx context.Context, project, env, name string, replicas int) (controlplane.ServiceView, error)
 	MoveService(ctx context.Context, project, env, name, to string, useCopy bool) (controlplane.ServiceView, error)
 	CancelMove(ctx context.Context, project, env, name string, force bool) (controlplane.ServiceView, error)
-	CleanUpMoves(ctx context.Context, project, env, name string, force bool) (controlplane.ServiceView, error)
+	CleanUpMoves(ctx context.Context, project, env, name string, force bool, seen []string) (controlplane.ServiceView, error)
 	MoveDNS(ctx context.Context, project, env, name string) (controlplane.MoveDNS, error)
 	SetWatch(ctx context.Context, project, env, name string, watch []string) (controlplane.ServiceView, error)
 	SetCIGate(ctx context.Context, project, env, name string, wait bool, timeout, minWait time.Duration) (controlplane.ServiceView, error)
