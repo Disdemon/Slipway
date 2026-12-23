@@ -438,6 +438,7 @@ start_postgres() {
 	else
 		step "Starting Postgres for slipd"
 		docker run -d --name "$PG_CONTAINER" --restart unless-stopped \
+			--log-driver json-file --log-opt max-size=10m --log-opt max-file=3 --oom-score-adj -500 \
 			--env-file "$ETC/postgres.env" \
 			-v slipway-postgres:/var/lib/postgresql/data \
 			-p "127.0.0.1:$PG_PORT:5432" \
@@ -466,6 +467,7 @@ EnvironmentFile=$ETC/slipd.env
 ExecStart=$BIN/slipd
 Restart=always
 RestartSec=3
+OOMScoreAdjust=-500
 LimitNOFILE=65536
 
 [Install]
@@ -484,6 +486,7 @@ EnvironmentFile=-$ETC/slip-agent.env
 ExecStart=$BIN/slip-agent run --data-dir $AGENT_DATA
 Restart=always
 RestartSec=3
+OOMScoreAdjust=-500
 
 [Install]
 WantedBy=multi-user.target

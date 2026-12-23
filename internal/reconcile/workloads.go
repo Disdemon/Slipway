@@ -280,6 +280,9 @@ type Workloads struct {
 	// OnStatus, if set, receives the status after every pass.
 	OnStatus func(*agentv1.ReportStatusRequest)
 	Log      *slog.Logger
+	// CgroupParent, if set, returns the cgroup apps' containers go in; see
+	// docs/adr/0057-protecting-the-server.md.
+	CgroupParent func(context.Context) string
 	// StopTimeout is how long a container gets to stop before it is killed.
 	StopTimeout time.Duration
 	// PullTimeout bounds one image pull.
@@ -885,6 +888,17 @@ func (w *Workloads) removeAll(ctx context.Context, containers []docker.Container
 	return errors.Join(errs...)
 }
 
+// What keeps one app from taking its server down. See
+// docs/adr/0057-protecting-the-server.md.
+const (
+	// AppPidsLimit is how many processes and threads an app may have: far
+	// more than one needs, and few enough that others can still start some.
+	AppPidsLimit = 4096
+	// AppOomScore has the kernel kill apps before Slipway, Docker and SSH
+	// when the server runs out of memory, whichever uses more.
+	AppOomScore = 500
+)
+
 func (w *Workloads) containerConfig(spec workload.Spec, image, hash string) docker.ContainerConfig {
 	cfg := docker.ContainerConfig{
 		Image: image,
@@ -899,7 +913,12 @@ func (w *Workloads) containerConfig(spec workload.Spec, image, hash string) dock
 			RestartPolicy: docker.RestartPolicy{Name: "unless-stopped"},
 			Memory:        spec.MemoryBytes,
 			NanoCPUs:      spec.CPUMillis * 1_000_000,
+			PidsLimit:     AppPidsLimit,
+			OomScoreAdj:   AppOomScore,
 		},
+	}
+	if w.CgroupParent != nil {
+		cfg.HostConfig.CgroupParent = w.CgroupParent(context.Background())
 	}
 	if network, names := w.network(spec.Name); network != "" {
 		cfg.HostConfig.NetworkMode = network

@@ -16,6 +16,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -36,7 +37,21 @@ type Client struct {
 	// dial opens a connection to the daemon, for requests that take it
 	// over, such as an interactive exec.
 	dial func(ctx context.Context) (net.Conn, error)
+
+	// LimitLogs bounds the log file Docker keeps of each container this
+	// client makes, which has no limit by default. A container's own
+	// LogConfig comes first.
+	LimitLogs bool
+	logMu     sync.Mutex
+	// logDriver is the daemon's log driver, once known.
+	logDriver string
 }
+
+// How much of a container's output Docker keeps: LogFiles files of LogSize.
+const (
+	LogSize  = "10m"
+	LogFiles = "3"
+)
 
 // NewFromEnv connects as the docker CLI would: DOCKER_HOST if set, otherwise
 // the default Unix socket. TLS connections are not supported yet.
@@ -203,6 +218,16 @@ type HostConfig struct {
 	RestartPolicy RestartPolicy            `json:"RestartPolicy"`
 	Memory        int64                    `json:"Memory,omitempty"`
 	NanoCPUs      int64                    `json:"NanoCpus,omitempty"`
+	// PidsLimit is how many processes and threads the container may have;
+	// 0 is no limit.
+	PidsLimit int64 `json:"PidsLimit,omitempty"`
+	// OomScoreAdj, from -1000 to 1000, makes the kernel kill the container
+	// sooner than others when the server runs out of memory, or later.
+	OomScoreAdj int `json:"OomScoreAdj,omitempty"`
+	// CgroupParent is the cgroup the container's own is made in, such as a
+	// systemd slice; empty is Docker's own.
+	CgroupParent string     `json:"CgroupParent,omitempty"`
+	LogConfig    *LogConfig `json:"LogConfig,omitempty"`
 	// NetworkMode is the network the container joins first, by name.
 	NetworkMode string `json:"NetworkMode,omitempty"`
 	// DNS servers and search domains, which Docker's own resolver forwards
@@ -215,6 +240,12 @@ type HostConfig struct {
 	// Sysctls are kernel settings of the container's own namespaces, such
 	// as net.* ones for its network namespace.
 	Sysctls map[string]string `json:"Sysctls,omitempty"`
+}
+
+// LogConfig is where Docker keeps a container's output.
+type LogConfig struct {
+	Type   string            `json:"Type"`
+	Config map[string]string `json:"Config,omitempty"`
 }
 
 // PortBinding binds a container port to a host address.
@@ -255,6 +286,9 @@ func (c *Client) CreateContainer(ctx context.Context, name string, cfg Container
 	var out struct {
 		ID string `json:"Id"`
 	}
+	if cfg.HostConfig.LogConfig == nil {
+		cfg.HostConfig.LogConfig = c.limitedLogs(ctx)
+	}
 	if err := c.do(ctx, http.MethodPost, "/containers/create", url.Values{"name": {name}}, cfg, &out); err != nil {
 		return "", fmt.Errorf("create container %s: %w", name, err)
 	}
@@ -267,6 +301,27 @@ func (c *Client) CreateContainer(ctx context.Context, name string, cfg Container
 		}
 	}
 	return out.ID, nil
+}
+
+// limitedLogs is the log settings of a new container: a bounded file if the
+// daemon writes files, or nil to leave a driver someone chose alone.
+func (c *Client) limitedLogs(ctx context.Context) *LogConfig {
+	if !c.LimitLogs {
+		return nil
+	}
+	c.logMu.Lock()
+	defer c.logMu.Unlock()
+	if c.logDriver == "" {
+		info, err := c.Info(ctx)
+		if err != nil {
+			return nil
+		}
+		c.logDriver = info.LoggingDriver
+	}
+	if c.logDriver != "json-file" {
+		return nil
+	}
+	return &LogConfig{Type: c.logDriver, Config: map[string]string{"max-size": LogSize, "max-file": LogFiles}}
 }
 
 // ContainerDetails is a container as Docker inspects it.

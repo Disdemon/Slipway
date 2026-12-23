@@ -696,6 +696,9 @@ func (r *Runner) daemonConfig(ctx context.Context, settings *agentv1.BuilderSett
 			RestartPolicy: docker.RestartPolicy{Name: "unless-stopped"},
 			NanoCPUs:      cpuMillis * 1_000_000,
 			Memory:        memory,
+			// A build can run again: when the server runs out of memory,
+			// it goes before any app does.
+			OomScoreAdj: 900,
 		},
 	}
 	raw, _ := json.Marshal(cfg)

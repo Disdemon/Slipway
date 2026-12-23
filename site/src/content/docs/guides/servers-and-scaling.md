@@ -48,6 +48,16 @@ slip nodes prune <node-id>
 
 Images Slipway never deployed, such as ones you pulled by hand, are left alone.
 
+## What one app cannot do to a server
+
+An app without a [memory limit](/guides/deploying/) can still not take its server down:
+
+- Apps and databases together may use all of the memory but a tenth, which is kept for the system and Slipway: at least 256 MiB and at most 2 GiB. If they need more, Linux stops one of the apps, not Slipway or your SSH session.
+- Docker keeps the last 30 MB of what each container writes. Slipway's [stored logs](/guides/logs-metrics-alerts/) are separate and go back further.
+- An app may have 4096 processes and threads.
+
+This applies to each app from its first deploy after you upgrade. The memory kept back needs Docker's systemd driver on cgroup v2, the default on Ubuntu 22.04 and later and Debian 12.
+
 ## Replicas
 
 Run a service on several servers:
