@@ -26,6 +26,8 @@ jobs:
           path: ~/.cache/slipway/embedded-postgres
           key: embedded-postgres-${{ runner.os }}-${{ hashFiles('go.sum') }}
           restore-keys: embedded-postgres-${{ runner.os }}-
+      - name: Download images from a mirror of Docker Hub
+        run: sudo deploy/ci-docker-mirror.sh
       - run: go test -race ./...
         env:
           # Also run the reconciler against the runner's real Docker daemon.
@@ -86,6 +88,8 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      - name: Download images from a mirror of Docker Hub
+        run: sudo deploy/ci-docker-mirror.sh
       - run: deploy/test-updates.sh
 
   # Runs the installer for real on a fresh runner: Postgres container, systemd
@@ -122,6 +126,8 @@ jobs:
               -o "dist-next/$c-linux-amd64" "./cmd/$c"
           done
           (cd dist-next && sha256sum -- * >SHA256SUMS)
+      - name: Download images from a mirror of Docker Hub
+        run: sudo deploy/ci-docker-mirror.sh
       - name: Refuse releases that are not signed
         run: sudo deploy/test-verify.sh dist
       - name: Install and use Slipway
@@ -157,5 +163,7 @@ jobs:
           for c in slipd slip-agent slip; do
             CGO_ENABLED=0 go build -o "dist/$c-linux-amd64" "./cmd/$c"
           done
+      - name: Download images from a mirror of Docker Hub
+        run: sudo deploy/ci-docker-mirror.sh
       - name: Break things around running apps
         run: sudo deploy/test-chaos.sh dist
