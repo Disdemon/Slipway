@@ -310,17 +310,8 @@ func (cp *ControlPlane) CreateEnvironment(ctx context.Context, project, name, fr
 	cp.log.Info("environment created", "project", project, "environment", name, "from", from,
 		"services", len(res.Services), "builds", len(res.Build))
 	out := EnvironmentCopy{Environment: res.Environment, Notes: res.Notes, Services: []ServiceView{}}
-	for _, svc := range res.Build {
-		commit, err := cp.copyCommit(ctx, svc, res.Uploads[svc.Name])
-		if err == nil {
-			_, err = cp.queueBuild(ctx, svc, state.BuildRequest{Commit: commit, Trigger: state.TriggerChange})
-		}
-		if err != nil {
-			out.Notes = append(out.Notes, fmt.Sprintf("%s was not built: %v", svc.Name, err))
-			continue
-		}
-		out.Building = append(out.Building, svc.Name)
-	}
+	building, notes := cp.buildCopies(ctx, res.Build, res.Uploads)
+	out.Building, out.Notes = building, append(out.Notes, notes...)
 	for _, svc := range res.Services {
 		svc, err := cp.store.GetService(ctx, project, name, svc.Name)
 		if err != nil {
@@ -329,6 +320,23 @@ func (cp *ControlPlane) CreateEnvironment(ctx context.Context, project, name, fr
 		out.Services = append(out.Services, cp.view(svc, cp.reports.workloads(svc.NodeID)))
 	}
 	return out, nil
+}
+
+// buildCopies queues the first builds of services copied to an environment,
+// and returns those it did, and why it did not the others.
+func (cp *ControlPlane) buildCopies(ctx context.Context, services []state.Service, uploads map[string]string) (building, notes []string) {
+	for _, svc := range services {
+		commit, err := cp.copyCommit(ctx, svc, uploads[svc.Name])
+		if err == nil {
+			_, err = cp.queueBuild(ctx, svc, state.BuildRequest{Commit: commit, Trigger: state.TriggerChange})
+		}
+		if err != nil {
+			notes = append(notes, fmt.Sprintf("%s was not built: %v", svc.Name, err))
+			continue
+		}
+		building = append(building, svc.Name)
+	}
+	return building, notes
 }
 
 // copyCommit is what a new copy of a service builds: the uploaded source

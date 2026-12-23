@@ -472,9 +472,8 @@ func (s *PostgresStore) SyncPreview(ctx context.Context, req PreviewRequest, now
 		}
 
 		// Literal names and domains of the base move to the preview's.
-		names := map[string]string{}
+		names := namesIn(bases, req.Project, name)
 		for _, b := range bases {
-			names[b.WorkloadName()] = environmentPrefix(req.Project, name) + "-" + b.Name
 			for _, d := range b.Domains {
 				names[d.Host] = previewHost(b.Name, req.Project, name, settings.Domain)
 			}

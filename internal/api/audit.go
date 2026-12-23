@@ -58,6 +58,7 @@ var auditActions = map[string]string{
 	"PATCH /api/v1/projects/{project}/environments/{environment}":              "environment.update",
 	"POST /api/v1/projects/{project}/changes/deploy":                           "changes.deploy",
 	"POST /api/v1/projects/{project}/changes/discard":                          "changes.discard",
+	"POST /api/v1/projects/{project}/changes/copy":                             "changes.copy",
 	"POST /api/v1/projects/{project}/services/{name}/duplicate":                "service.duplicate",
 	"POST /api/v1/projects/{project}/environments":                             "environment.create",
 	"DELETE /api/v1/projects/{project}/environments/{environment}":             "environment.delete",

@@ -41,6 +41,9 @@ type heldChanges struct {
 // changesCommand shows, deploys and discards the changes held for review.
 func changesCommand(c *client, args []string, stdout, stderr io.Writer) error {
 	action := "show"
+	if len(args) > 0 && (args[0] == "compare" || args[0] == "copy") {
+		return copyChangesCommand(c, args[0], args[1:], stdout, stderr)
+	}
 	if len(args) > 0 && (args[0] == "deploy" || args[0] == "discard") {
 		action, args = args[0], args[1:]
 	}
@@ -50,6 +53,7 @@ func changesCommand(c *client, args []string, stdout, stderr io.Writer) error {
 		fmt.Fprint(stderr, `Usage: slip changes [--project P] [--environment E]
        slip changes deploy [--project P] [--environment E] [--message TEXT]
        slip changes discard [--project P] [--environment E] [SERVICE]
+       slip changes compare | copy --from ENV ...   (see slip changes copy -h)
 
 Settings changed in the dashboard wait there to be reviewed. This shows them
 and what deploying them would do, deploys them all together, or discards

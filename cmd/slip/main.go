@@ -58,6 +58,8 @@ Commands:
   changes [--project P]                Show the changes made in the dashboard that
                                        wait for review, and what they would do
   changes deploy|discard               Deploy them all together, or drop them
+  changes compare|copy --from E        Show what environment E has that another does
+                                       not, and copy some of it there
   redeploy [--project P] <name>        Deploy a service again with fresh containers
   scale [--project P] <name> <n>       Run n replicas of a service across servers (1-20)
   duplicate [--project P] <name> <new> Make a new service with the settings of another

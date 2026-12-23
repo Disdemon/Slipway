@@ -483,6 +483,11 @@ type Store interface {
 	DiscardHeld(ctx context.Context, project, env string, d Discard) (HeldChanges, error)
 	// SetReviewChanges says whether an environment holds changes for review.
 	SetReviewChanges(ctx context.Context, project, env string, on bool) error
+	// CompareEnvironments says what from has that to does not.
+	CompareEnvironments(ctx context.Context, project, from, to string) (Comparison, error)
+	// CopyChanges makes some of that in to, or all of it if any fails. What
+	// changes a service waits for review if it may; a new one starts.
+	CopyChanges(ctx context.Context, project, to string, req CopyRequest, now time.Time) (CopiedChanges, error)
 	// DuplicateService makes a new service of the same environment with the
 	// settings, variables and secrets of another, and none of its data.
 	DuplicateService(ctx context.Context, project, env, from, name string, now time.Time) (ServiceCopy, error)

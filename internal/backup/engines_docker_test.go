@@ -67,7 +67,11 @@ func TestEnginesInDocker(t *testing.T) {
 			for _, k := range db.Secrets() {
 				env = append(env, k+"=s3cretS3cretS3cretS3cretS3cret"+k[:2])
 			}
-			id, err := dc.CreateContainer(ctx, "slipway-test-"+c.engine, docker.ContainerConfig{Image: db.Image(), Cmd: db.Command(), Env: env})
+			// Restarted when it exits, as Slipway's containers are: on its
+			// first start MongoDB may find its port still taken by the
+			// temporary server its image makes the root user with.
+			id, err := dc.CreateContainer(ctx, "slipway-test-"+c.engine, docker.ContainerConfig{Image: db.Image(), Cmd: db.Command(), Env: env,
+				HostConfig: docker.HostConfig{RestartPolicy: docker.RestartPolicy{Name: "unless-stopped"}}})
 			if err != nil {
 				t.Fatal(err)
 			}

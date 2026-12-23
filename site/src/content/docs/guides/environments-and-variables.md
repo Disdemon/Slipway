@@ -28,7 +28,25 @@ slip ps --project shop
 slip env set --project shop --environment staging --secret db PASSWORD
 ```
 
-In the Control Center each environment is a tab, with a button to make one.
+In the dashboard, pick an environment, or make one, under its name at the top of the project.
+
+### Copy changes to another environment
+
+Try something in `staging`, then take it to `production` without typing it again. Open the menu with the environment's name and choose **Copy changes to another environment**. It lists what differs, service by service, with what `production` says now and what it would say. Pick what you want.
+
+- **Nothing is picked for you.** Environments differ on purpose, in their addresses for example.
+- **Changes wait for [your review](/guides/deploying/#review-changes-before-they-deploy)** in the target, unless you turned reviewing off there.
+- **A service that is new there** is copied whole and starts right away, with the shared variables it uses. A database starts empty, with its own passwords.
+- **Values of secrets are never copied.** You see which ones the target lacks, and can type a value for each.
+- **What only the target has** stays, unless you pick it to be removed. Services are never removed.
+- **Names follow:** `db.staging.shop.internal` in a value becomes `db.shop.internal`.
+- Domains, open ports, replicas, git branches and cron jobs are each environment's own, and are not compared.
+
+```sh
+slip changes compare --project shop --from staging                       # what production lacks
+slip changes copy --project shop --from staging web/variable:LOG_LEVEL   # one change, deployed at once
+slip changes copy --project shop --from staging --wait web worker        # all that is new in web, and worker; waits for review
+```
 
 ## Variables
 
@@ -51,7 +69,7 @@ slip env set --secret db POSTGRES_PASSWORD     # the value is read from stdin
 - It is stored apart from the service's spec and encrypted.
 - The API and the dashboard list its name, never its value.
 - It is not part of deploy history. A rollback keeps today's secrets.
-- It is **never copied** into another environment or a [preview](/guides/previews/). Set it in each.
+- Its value is **never copied** into another environment or a [preview](/guides/previews/). Set it in each.
 - A name is either a variable or a secret, not both.
 
 ## Build variables and build secrets

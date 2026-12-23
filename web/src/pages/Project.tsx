@@ -13,7 +13,8 @@ import { cleanHost, domainHint, FreeAddress } from './AddDomain'
 import { cleanFolder, folderName } from './ServiceEditors'
 import { RepoPicker } from './GitHub'
 import { SharedCard } from './Shared'
-import { ChangesBar, ReviewCard } from './Changes'
+import { ChangesBar, openReview, ReviewCard } from './Changes'
+import { CopyChanges } from './CopyChanges'
 import { ServicePanel } from './ServicePanel'
 import { ProjectLogs, ProjectMetrics } from './Observe'
 import { AuditLog } from './Audit'
@@ -30,6 +31,7 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
   const [newEnv, setNewEnv] = useState(false)
   const [rawAudit, setRawAudit] = useState(false)
   const [exporting, setExporting] = useState(false)
+  const [copying, setCopying] = useState(false)
   const deploy = useCan('developer')
   const admin = useCan('admin')
   const { project: name, env } = route
@@ -60,7 +62,7 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
         <span className="hidden text-zinc-500 sm:block">/</span>
         <span className="truncate text-sm font-semibold">{project.name}</span>
         <span className="text-zinc-500">/</span>
-        <EnvSwitcher project={project} current={env} services={data.services} nodes={data.nodes} onNew={() => setNewEnv(true)} />
+        <EnvSwitcher project={project} current={env} services={data.services} nodes={data.nodes} onNew={() => setNewEnv(true)} onCopy={deploy ? () => setCopying(true) : undefined} />
         <Tabs className={`${route.service ? 'max-sm:hidden' : ''} order-last -mx-3 h-10 w-full max-sm:justify-between max-sm:[&>button]:px-2.5 sm:order-none sm:mx-0 sm:ml-4 sm:h-full sm:w-auto`} value={route.tab}
           onChange={(t) => navigate(projectPath(name, env, t === 'canvas' ? '' : '/' + t))}
           tabs={[{ id: 'canvas', label: 'Architecture' }, { id: 'logs', label: 'Logs' }, { id: 'metrics', label: 'Metrics' }, { id: 'activity', label: 'Activity' }, { id: 'settings', label: 'Settings' }]} />
@@ -130,6 +132,15 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
         <CreateStack project={name} env={env} onClose={() => setCreating(null)} onCreated={reload} />
       )}
       {exporting && <ExportEnvironment project={name} env={env} onClose={() => setExporting(false)} />}
+      {copying && (
+        <CopyChanges project={project} current={env} services={data.services.filter((s) => s.project === name)} onClose={() => setCopying(false)}
+          onCopied={(from, to, review) => {
+            setCopying(false)
+            reload()
+            navigate(projectPath(name, to))
+            if (review) openReview(name, to, `Copied from ${from}`)
+          }} />
+      )}
       {newEnv && (
         <NewEnvironment project={project} from={environment && !environment.preview ? env : PRODUCTION} onClose={() => setNewEnv(false)}
           onCreated={(e) => {
@@ -142,12 +153,13 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
 }
 
 // EnvSwitcher picks the environment, Railway-style, from the top bar.
-function EnvSwitcher({ project: p, current, services, nodes, onNew }: {
+function EnvSwitcher({ project: p, current, services, nodes, onNew, onCopy }: {
   project: Project
   current: string
   services: Service[]
   nodes: Node[]
   onNew: () => void
+  onCopy?: () => void
 }) {
   const envs = p.environments ?? []
   const lasting = envs.filter((e) => !e.preview)
@@ -187,6 +199,7 @@ function EnvSwitcher({ project: p, current, services, nodes, onNew }: {
           )}
           <div className="my-1 border-t border-line" />
           <MenuItem onClick={() => { close(); onNew() }}><span className="flex w-4 justify-center"><Icon name="plus" className="size-3.5" /></span>New environment</MenuItem>
+          {onCopy && lasting.length > 1 && <MenuItem onClick={() => { close(); onCopy() }}><span className="flex w-4 justify-center"><Icon name="copy" className="size-3.5" /></span>Copy changes to another environment</MenuItem>}
         </div>
       )}
     </Menu>

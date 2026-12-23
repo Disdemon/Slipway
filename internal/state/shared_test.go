@@ -44,11 +44,11 @@ func TestSharedVariables(t *testing.T) {
 	if err := put("db", map[string]string{"PASS": "p"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := set(EnvChange{Env: map[string]string{"REGION": "eu", "DB": "db://${{db.PASS}}"}, Secrets: map[string]*string{"API_KEY": strPtr("k1")}}); err != nil {
+	if _, err := set(EnvChange{Env: map[string]string{"REGION": "eu", "DB": "db://${{db.PASS}}"}, Secrets: map[string]*string{"API_KEY": strPtr("shared secret")}}); err != nil {
 		t.Fatal(err)
 	}
 	var raw string
-	if err := s.pool.QueryRow(ctx, "SELECT shared_secrets::text FROM environments WHERE shared_secrets IS NOT NULL").Scan(&raw); err != nil || strings.Contains(raw, "k1") {
+	if err := s.pool.QueryRow(ctx, "SELECT shared_secrets::text FROM environments WHERE shared_secrets IS NOT NULL").Scan(&raw); err != nil || strings.Contains(raw, "shared secret") {
 		t.Errorf("the secret is stored as %s, %v", raw, err)
 	}
 	if err := put("web", map[string]string{"KEY": "${{shared.API_KEY}}", "DB": "${{ shared.DB }}"}); err != nil {
@@ -57,7 +57,7 @@ func TestSharedVariables(t *testing.T) {
 	if err := put("other", nil); err != nil {
 		t.Fatal(err)
 	}
-	if env := get("", "web").Workload().Env; env["KEY"] != "k1" || env["DB"] != "db://p" || env["REGION"] != "" {
+	if env := get("", "web").Workload().Env; env["KEY"] != "shared secret" || env["DB"] != "db://p" || env["REGION"] != "" {
 		t.Fatalf("web gets %v", env)
 	}
 
