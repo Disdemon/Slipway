@@ -64,11 +64,25 @@ func describeChange(old Service, found bool, now Service) []string {
 	if !slices.Equal(o.Command, n.Command) {
 		add("command changed")
 	}
-	if set, removed := keyChanges(o.Env, n.Env); len(set)+len(removed) > 0 {
-		out = append(out, setRemoved("variable", set, removed)...)
+	// A variable with the content of a config file is that file to people.
+	var written []string
+	notFiles := func(keys []string) []string {
+		return slices.DeleteFunc(keys, func(k string) bool {
+			path := fileOf(k, now, old)
+			if path != "" && !slices.Contains(written, path) {
+				written = append(written, path)
+			}
+			return path != ""
+		})
 	}
-	if set, removed := keyChanges(old.Secrets, now.Secrets); len(set)+len(removed) > 0 {
-		out = append(out, setRemoved("secret", set, removed)...)
+	for _, v := range []struct {
+		what     string
+		old, now map[string]string
+	}{{"variable", o.Env, n.Env}, {"secret", old.Secrets, now.Secrets}} {
+		set, removed := keyChanges(v.old, v.now)
+		if set, removed = notFiles(set), notFiles(removed); len(set)+len(removed) > 0 {
+			out = append(out, setRemoved(v.what, set, removed)...)
+		}
 	}
 	for _, name := range scopeChanges(old.BuildVars, now.BuildVars) {
 		switch now.BuildVars[name] {
@@ -99,6 +113,11 @@ func describeChange(old Service, found bool, now Service) []string {
 		}
 		if len(gone) > 0 {
 			add("removed file %s", strings.Join(gone, ", "))
+		}
+	}
+	for _, path := range written {
+		if slices.Contains(filePaths(o.Files), path) && slices.Contains(filePaths(n.Files), path) {
+			add("changed file %s", path)
 		}
 	}
 	if o.MemoryBytes != n.MemoryBytes {

@@ -1,6 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { api, PRODUCTION, type Backup, type BackupSchedule, type DrillSchedule, type Engine, type Service, type VolumeBackup } from '../api'
 import { references } from '../cluster'
+import { staged } from '../held'
 import { ServiceTile } from '../logos'
 import { useResource } from '../live'
 import { useCan } from '../me'
@@ -265,10 +266,10 @@ export function DatabaseTab({ s, siblings, onChanged }: { s: Service; siblings: 
 
       {connect && (
         <Confirm title={`Connect ${connect.name} to ${name}?`} confirm="Connect"
-          body={<>Slipway adds <Code>{urlVar(d.engine)}</Code> to {connect.name}, with the address and password of {name}, and deploys it.</>}
+          body={<>Slipway adds <Code>{urlVar(d.engine)}</Code> to {connect.name}, with the address and password of {name}{connect.review_changes ? ', for you to review and deploy.' : ', and deploys it.'}</>}
           onConfirm={async () => {
-            await api.setEnv(project, env, connect.name, { env: { ...connect.spec.env, [urlVar(d.engine)]: ref } })
-            toast(`${connect.name} is connected to ${name}`)
+            await api.setEnv(project, env, connect.name, { env: { ...staged(connect).spec.env, [urlVar(d.engine)]: ref } })
+            toast(connect.review_changes ? 'Saved, not deployed yet' : `${connect.name} is connected to ${name}`)
             onChanged()
           }}
           onClose={() => setConnect(null)} />

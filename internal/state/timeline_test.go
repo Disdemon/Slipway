@@ -117,6 +117,11 @@ func TestTimeline(t *testing.T) {
 		Project: "shop", Target: "web", Status: 200}); err != nil {
 		t.Fatal(err)
 	}
+	// Nor a change to shared variables that only waits for review.
+	if _, err := s.AppendAudit(ctx, AuditEntry{At: at(7), ActorKind: ActorUser, Actor: "bob@example.com", Action: "shared.set",
+		Project: "shop", Status: 200, Details: []byte(`{"held":true}`)}); err != nil {
+		t.Fatal(err)
+	}
 
 	events, err := s.Timeline(ctx, TimelineFilter{Project: "shop", Before: at(60)})
 	if err != nil {

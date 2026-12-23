@@ -61,6 +61,7 @@ func (s *server) setImage(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	noteHeld(r, v.ReviewChanges)
 	writeJSON(w, http.StatusOK, v)
 }
 
@@ -96,6 +97,7 @@ func (s *server) changeSettings(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	noteHeld(r, v.ReviewChanges)
 	writeJSON(w, http.StatusOK, v)
 }
 
@@ -119,6 +121,7 @@ func (s *server) setFile(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	noteHeld(r, v.ReviewChanges)
 	writeJSON(w, http.StatusOK, v)
 }
 
@@ -128,5 +131,6 @@ func (s *server) removeFile(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	noteHeld(r, v.ReviewChanges)
 	writeJSON(w, http.StatusOK, v)
 }

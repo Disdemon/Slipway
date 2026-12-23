@@ -417,7 +417,8 @@ const serviceSelect = `SELECT s.id, p.name, e.name, s.name, s.spec, coalesce(s.p
 	coalesce(dr.number, 0), coalesce(dr.status, ''), dr.finished_at, coalesce(dr.restore_of, 0), coalesce(dr.message, ''),
 	CASE WHEN s.database IS NULL THEN NULL ELSE (SELECT max(v.finished_at) FROM backups v
 	     WHERE v.service_id = s.id AND v.kind = 'drill' AND v.status = 'succeeded') END,
-	s.build_vars, s.maintenance
+	s.build_vars, s.maintenance, s.held,
+	e.review_changes AND NOT EXISTS (SELECT 1 FROM previews pv WHERE pv.environment_id = s.environment_id)
 	FROM services s JOIN environments e ON e.id = s.environment_id JOIN projects p ON p.id = s.project_id
 	LEFT JOIN LATERAL (SELECT number, status, finished_at, restore_of, message FROM backups
 	                   WHERE service_id = s.id AND kind = 'drill' AND status IN ('succeeded', 'failed')
@@ -440,7 +441,7 @@ func (s *PostgresStore) scanService(row pgx.Row) (Service, error) {
 	var publicPort *int
 	var publicAllow []string
 	var publicCert, publicKey, endpoint string
-	var maintenance []byte
+	var maintenance, waiting []byte
 	err := row.Scan(&svc.ID, &svc.Project, &svc.Environment, &svc.Name, &spec, &svc.PinnedNode,
 		&svc.NodeID, &svc.WasPlaced, &svc.CreatedAt, &svc.UpdatedAt, &domains,
 		&svc.Deploy.Number, &status, &svc.Deploy.Message, &svc.Deploy.RollbackOf, &svc.Deploy.Automatic, &preDeploy,
@@ -449,7 +450,8 @@ func (s *PostgresStore) scanService(row pgx.Row) (Service, error) {
 		&svc.Build.Number, &buildStatus, &svc.Build.Commit, &svc.Build.Message, &svc.Build.CIURL, &svc.Preview,
 		&secrets, &resolved, &database, &svc.Stack, &svc.projectID, &svc.Replicas, &replicas,
 		&publicPort, &publicAllow, &publicCert, &publicKey, &endpoint, &volumeBackup, &drill, &pitr, &restoredFrom, &moves,
-		&drillSum.Number, &drillStatus, &drillSum.FinishedAt, &drillSum.Backup, &drillSum.Message, &drillSum.Verified, &buildVars, &maintenance)
+		&drillSum.Number, &drillStatus, &drillSum.FinishedAt, &drillSum.Backup, &drillSum.Message, &drillSum.Verified, &buildVars, &maintenance,
+		&waiting, &svc.ReviewChanges)
 	svc.Deploy.Status = DeployStatus(status)
 	svc.Deploy.PreDeploy = PreDeployStatus(preDeploy)
 	svc.Build.Status = BuildStatus(buildStatus)
@@ -524,6 +526,15 @@ func (s *PostgresStore) scanService(row pgx.Row) (Service, error) {
 	}
 	if err := s.openPublic(&svc, publicPort, publicAllow, publicCert, publicKey, endpoint); err != nil {
 		return Service{}, fmt.Errorf("service %s public access: %w", svc.ID, err)
+	}
+	if waiting != nil {
+		svc.held = &held{}
+		if err := s.keys.openJSON(scope, labelHeld, waiting, svc.held); err != nil {
+			return Service{}, fmt.Errorf("service %s held changes: %w", svc.ID, err)
+		}
+		if err := viewHeld(&svc); err != nil {
+			return Service{}, fmt.Errorf("service %s held changes: %w", svc.ID, err)
+		}
 	}
 	return svc, nil
 }

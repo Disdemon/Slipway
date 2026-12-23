@@ -24,7 +24,10 @@ func (f *fakeControlPlane) RemoveServiceDomain(_ context.Context, project, env, 
 	return controlplane.ServiceView{}, nil
 }
 
-func (f *fakeControlPlane) SetImage(_ context.Context, project, env, name, image string) (controlplane.ServiceView, error) {
+func (f *fakeControlPlane) SetImage(ctx context.Context, project, env, name, image string) (controlplane.ServiceView, error) {
+	if state.Holding(ctx, true) {
+		image += " held"
+	}
 	f.serviceChanges = append(f.serviceChanges, "image "+project+"/"+env+"/"+name+" "+image)
 	return controlplane.ServiceView{}, nil
 }

@@ -171,6 +171,10 @@ export type Service = {
   // build_vars names the variables the service's builds get; the rest reach
   // only its containers.
   build_vars?: Record<string, Exclude<BuildScope, 'runtime'>>
+  // review_changes is true when changes saved here wait for review, and held
+  // has those that wait (ADR-065).
+  review_changes?: boolean
+  held?: HeldView
   pinned_node?: string
   node_id?: string
   domains: Domain[]
@@ -380,6 +384,7 @@ export type Preview = {
 export type Environment = {
   name: string
   created_at: string
+  review_changes?: boolean
   // preview is set for a pull request's preview.
   preview?: Preview
 }
@@ -543,6 +548,9 @@ export type Ejected = { files: Record<string, string>; notes: string[] }
 
 // withQuery adds params to a path that may already have a query.
 const withQuery = (path: string, params: URLSearchParams) => `${path}${path.includes('?') ? '&' : '?'}${params}`
+
+// held asks slipd to keep a change for review where the environment does so.
+const held = (path: string) => withQuery(path, new URLSearchParams({ review: 'auto' }))
 
 // EnvChange changes a service's variables: env replaces the plain ones, and
 // secrets sets those named, removing the ones set to null.
@@ -864,7 +872,26 @@ export type EnvChange = { env?: Record<string, string>; secrets?: Record<string,
 // SharedVariables are what an environment's services can refer to as
 // ${{shared.NAME}}; used_by names the services that do. notes come back from
 // a change.
-export type SharedVariables = { env?: Record<string, string>; secret_keys?: string[]; used_by?: Record<string, string[]>; notes?: string[] }
+export type SharedVariables = { env?: Record<string, string>; secret_keys?: string[]; used_by?: Record<string, string[]>; notes?: string[]; review_changes?: boolean; held?: HeldView }
+
+// HeldChange is one change that waits to be deployed.
+export type HeldChange = {
+  id: string
+  kind: 'variable' | 'file' | 'setting'
+  name: string
+  action: 'add' | 'change' | 'remove'
+  from?: string
+  to?: string
+  secret?: boolean
+  note?: string
+  by?: string
+  at?: string
+}
+// HeldView is a service's changes that wait, and its settings with them made.
+export type HeldView = { changes: HeldChange[]; spec: Spec; secret_keys: string[]; build_vars?: Record<string, BuildScope> }
+export type HeldService = { name: string; shared?: boolean; changes: HeldChange[]; problem?: string }
+export type HeldEffect = { name: string; deploys?: boolean; builds?: boolean; note?: string }
+export type HeldChanges = { revision: string; count: number; services: HeldService[]; effects?: HeldEffect[] }
 
 export type GitHubApp = { app_id: number; slug: string; name: string; html_url: string; owner: string; created_at: string }
 export type GitHubInstallation = {
@@ -1250,20 +1277,20 @@ export const api = {
   freeDomain: (project: string, env: string, name: string) =>
     call<FreeDomain>('GET', svc(project, env, name, '/free-domain')),
   setImage: (project: string, env: string, name: string, image: string) =>
-    call<Service>('PUT', svc(project, env, name, '/image'), { image }),
+    call<Service>('PUT', held(svc(project, env, name, '/image')), { image }),
   // Fields left out stay as they are; an empty one takes the setting away.
   changeSettings: (project: string, env: string, name: string, change: SettingsChange) =>
-    call<Service>('PATCH', svc(project, env, name, '/settings'), change),
+    call<Service>('PATCH', held(svc(project, env, name, '/settings')), change),
   serviceUsage: (project: string, env: string, name: string) =>
     call<ServiceUsage>('GET', svc(project, env, name, '/usage')),
   setFile: (project: string, env: string, name: string, file: { path: string; content: string; secret: boolean }) =>
-    call<Service>('PUT', svc(project, env, name, '/files'), file),
+    call<Service>('PUT', held(svc(project, env, name, '/files')), file),
   removeFile: (project: string, env: string, name: string, path: string) =>
-    call<Service>('DELETE', withQuery(svc(project, env, name, '/files'), new URLSearchParams({ path }))),
+    call<Service>('DELETE', held(withQuery(svc(project, env, name, '/files'), new URLSearchParams({ path })))),
   createJoinToken: () => call<JoinToken>('POST', '/api/v1/join-tokens', {}),
   // An empty command removes it.
   setPreDeploy: (project: string, env: string, name: string, p: PreDeploy) =>
-    call<Service>('PUT', svc(project, env, name, '/pre-deploy'), p),
+    call<Service>('PUT', held(svc(project, env, name, '/pre-deploy')), p),
   preDeployLog: (project: string, env: string, name: string, deploy: number) =>
     call<PreDeployLog>('GET', svc(project, env, name, `/deploys/${deploy}/pre-deploy`)),
   scaleService: (project: string, env: string, name: string, replicas: number) =>
@@ -1279,10 +1306,19 @@ export const api = {
     call<Service>('PUT', svc(project, env, name, '/public'), { enabled, allow }),
   startBuild: (project: string, env: string, name: string) => call<Build>('POST', svc(project, env, name, '/builds')),
   setEnv: (project: string, env: string, name: string, change: EnvChange) =>
-    call<Service>('PUT', svc(project, env, name, '/env'), change),
+    call<Service>('PUT', held(svc(project, env, name, '/env')), change),
 
   shared: (project: string, env: string) => call<SharedVariables>('GET', inEnv(project, env, '/shared')),
-  setShared: (project: string, env: string, change: EnvChange) => call<SharedVariables>('PUT', inEnv(project, env, '/shared'), change),
+  setShared: (project: string, env: string, change: EnvChange) => call<SharedVariables>('PUT', held(inEnv(project, env, '/shared')), change),
+  // check tries the changes that wait, and says what deploying them does.
+  changes: (project: string, env: string, check = false) =>
+    call<HeldChanges>('GET', check ? withQuery(inEnv(project, env, '/changes'), new URLSearchParams({ check: 'true' })) : inEnv(project, env, '/changes')),
+  deployChanges: (project: string, env: string, revision: string, message: string) =>
+    call<HeldChanges>('POST', inEnv(project, env, '/changes/deploy'), { revision, message }),
+  discardChanges: (project: string, env: string, what: { service?: string; shared?: boolean; change?: string }) =>
+    call<HeldChanges>('POST', inEnv(project, env, '/changes/discard'), what),
+  setReviewChanges: (project: string, env: string, on: boolean) =>
+    call<void>('PATCH', `${proj(project)}/environments/${encodeURIComponent(env)}`, { review_changes: on }),
   duplicate: (project: string, env: string, from: string, name: string) =>
     call<Service & { notes?: string[] }>('POST', svc(project, env, from, '/duplicate'), { name }),
 

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { api, type Environment, type Node, type Project, type Service } from '../api'
 import { bytes, percent } from '../charts'
-import { healthOf, kindOf, privateHost, references } from '../cluster'
+import { healthOf, kindOf, plural, privateHost, references } from '../cluster'
+import { leftOut } from '../held'
 import { ServiceTile } from '../logos'
 import { useCan } from '../me'
 import { navigate, servicePath, type PanelTab } from '../router'
@@ -370,7 +371,7 @@ function CardMenu({ s, at, onClose }: { s: Service; at: Pos; onClose: () => void
   if (redeploy) {
     return (
       <Confirm title={`Redeploy ${s.name}?`} confirm="Redeploy"
-        body={<>Slipway starts fresh containers of the current spec as deploy #{s.deploy.number + 1}. They take traffic only once they pass the health check.</>}
+        body={<>Slipway starts fresh containers of the current spec as deploy #{s.deploy.number + 1}. They take traffic only once they pass the health check.{leftOut(s)}</>}
         onConfirm={async () => {
           await api.redeploy(s.project, s.environment, s.name)
           toast(`Redeploying ${s.name}`)
@@ -454,7 +455,8 @@ function ServiceCard({ service: s, nodes, selected }: { service: Service; nodes:
         <div className="flex items-center justify-between gap-3 text-xs">
           <Status tone={h.tone}>{h.short ?? h.label}</Status>
           <span className="flex shrink-0 items-center gap-2 text-zinc-500">
-            {s.maintenance?.enabled ? <Pill tone="warn">Maintenance</Pill>
+            {s.held ? <Pill tone="accent">{plural(s.held.changes.length, 'change')}</Pill>
+              : s.maintenance?.enabled ? <Pill tone="warn">Maintenance</Pill>
               : s.replicas > 1 ? <span title={`${running} of ${s.replicas} replicas run`}>{running}/{s.replicas} replicas</span>
                 : s.stack ? <span title={`Made by the Compose stack ${s.stack}`} className="flex max-w-28 items-center gap-1"><Icon name="layers" className="size-3" /><span className="truncate">{s.stack}</span></span>
                   : s.in_use ? <Usage s={s} /> : <Time iso={s.updated_at} />}

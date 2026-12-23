@@ -38,6 +38,9 @@ type SharedVariables struct {
 	SecretKeys []string          `json:"secret_keys"`
 	// UsedBy names the services that refer to each variable.
 	UsedBy map[string][]string `json:"used_by"`
+	// ReviewChanges and Held are as a Service's.
+	ReviewChanges bool      `json:"review_changes,omitempty"`
+	Held          *HeldView `json:"held,omitempty"`
 }
 
 // hasVariables reports whether there are any.
@@ -46,9 +49,10 @@ func (s Service) hasVariables() bool { return len(s.Spec.Env)+len(s.Secrets) > 0
 // loadShared returns an environment's shared variables, as a service.
 func (s *PostgresStore) loadShared(ctx context.Context, q querier, envID string) (Service, error) {
 	out := Service{Name: SharedName, shared: true}
-	var env, secrets []byte
-	err := q.QueryRow(ctx, "SELECT project_id, shared_env, shared_secrets FROM environments WHERE id = $1", envID).
-		Scan(&out.projectID, &env, &secrets)
+	var env, secrets, waiting []byte
+	err := q.QueryRow(ctx, `SELECT project_id, shared_env, shared_secrets, shared_held,
+		review_changes AND NOT EXISTS (SELECT 1 FROM previews pv WHERE pv.environment_id = e.id) FROM environments e WHERE id = $1`, envID).
+		Scan(&out.projectID, &env, &secrets, &waiting, &out.ReviewChanges)
 	if err != nil {
 		return out, err
 	}
@@ -61,7 +65,13 @@ func (s *PostgresStore) loadShared(ctx context.Context, q querier, envID string)
 		}
 		out.SecretKeys = sortedKeys(out.Secrets)
 	}
-	return out, nil
+	if waiting != nil {
+		out.held = &held{}
+		if err := s.keys.openJSON(projectScope(out.projectID), labelSharedHeld, waiting, out.held); err != nil {
+			return out, err
+		}
+	}
+	return out, viewHeld(&out)
 }
 
 // withShared adds an environment's shared variables to its services, if it
@@ -130,13 +140,21 @@ func usedBy(services []Service) map[string][]string {
 }
 
 func sharedView(shared Service, services []Service) SharedVariables {
-	out := SharedVariables{Env: nonNil(shared.Spec.Env), SecretKeys: sortedKeys(shared.Secrets), UsedBy: map[string][]string{}}
+	out := SharedVariables{Env: nonNil(shared.Spec.Env), SecretKeys: sortedKeys(shared.Secrets), UsedBy: map[string][]string{},
+		ReviewChanges: shared.ReviewChanges, Held: shared.Held}
 	if out.SecretKeys == nil {
 		out.SecretKeys = []string{}
 	}
 	// A service of that name is what the references mean.
 	if !slices.ContainsFunc(services, func(o Service) bool { return o.Name == SharedName && !o.shared }) {
-		out.UsedBy = usedBy(services)
+		// As they will be, once the changes that wait are deployed.
+		staged := slices.Clone(services)
+		for i := range staged {
+			if want, err := staged[i].held.on(staged[i]); err == nil {
+				staged[i] = want
+			}
+		}
+		out.UsedBy = usedBy(staged)
 	}
 	return out
 }
@@ -172,55 +190,82 @@ func (s *PostgresStore) SetShared(ctx context.Context, project, env string, ch E
 	var out SharedVariables
 	var change Change
 	err := s.placementTx(ctx, func(tx pgx.Tx) error {
-		change = Change{}
 		e, err := lookupEnvironment(ctx, tx, project, env)
 		if err != nil {
 			return err
 		}
-		services, err := s.listServices(ctx, tx, "s.environment_id = $1", e.id)
-		if err != nil {
-			return err
-		}
-		if slices.ContainsFunc(services, func(o Service) bool { return o.Name == SharedName }) {
-			return kindError(ErrConflict, fmt.Errorf("%s has a service named %s, which ${{%s.NAME}} means already; shared variables need that name",
-				scopeLabel(project, env), SharedName, SharedName))
-		}
-		before, err := s.loadShared(ctx, tx, e.id)
-		if err != nil {
-			return err
-		}
-		shared := before
-		if ch.Env != nil {
-			shared.Spec.Env = maps.Clone(ch.Env)
-		}
-		shared.Secrets = maps.Clone(before.Secrets)
-		if shared.Secrets == nil {
-			shared.Secrets = map[string]string{}
-		}
-		for k, v := range ch.Secrets {
-			if v == nil {
-				delete(shared.Secrets, k)
-			} else {
-				shared.Secrets[k] = *v
+		out, change, err = s.changeSharedTx(ctx, tx, project, env, e, now, true, func(shared Service) (Service, error) {
+			if ch.Env != nil {
+				shared.Spec.Env = maps.Clone(ch.Env)
 			}
-		}
-		if err := validateShared(shared); err != nil {
-			return kindError(ErrInvalid, err)
-		}
-		all, _, err := resolveStrictFor(scopeLabel(project, env), append(slices.Clone(services), shared), SharedName)
-		if err != nil {
-			return err
-		}
-		if err := s.saveShared(ctx, tx, e.id, shared); err != nil {
-			return err
-		}
-		out = sharedView(shared, services)
-		if err := s.redeployChanged(ctx, tx, services, all, "shared variables changed", now, &change); err != nil {
-			return err
-		}
-		return bumpNodes(ctx, tx, change.Nodes)
+			shared.Secrets = patch(shared.Secrets, ch.Secrets)
+			return shared, nil
+		})
+		return err
 	})
 	return out, change, err
+}
+
+// changeSharedTx changes an environment's shared variables and deploys the
+// services that get others now, or holds the change if it may and the
+// context says so.
+func (s *PostgresStore) changeSharedTx(ctx context.Context, tx pgx.Tx, project, env string, e envRow, now time.Time, mayHold bool,
+	edit func(Service) (Service, error)) (out SharedVariables, change Change, err error) {
+	services, err := s.listServices(ctx, tx, "s.environment_id = $1", e.id)
+	if err != nil {
+		return out, change, err
+	}
+	if slices.ContainsFunc(services, func(o Service) bool { return o.Name == SharedName }) {
+		return out, change, kindError(ErrConflict, fmt.Errorf("%s has a service named %s, which ${{%s.NAME}} means already; shared variables need that name",
+			scopeLabel(project, env), SharedName, SharedName))
+	}
+	live, err := s.loadShared(ctx, tx, e.id)
+	if err != nil {
+		return out, change, err
+	}
+	before, hold := live, mayHold && Holding(ctx, live.ReviewChanges)
+	if hold {
+		if before, err = live.held.on(live); err != nil {
+			return out, change, err
+		}
+	}
+	shared, err := edit(before)
+	if err != nil {
+		return out, change, err
+	}
+	if err := validateShared(shared); err != nil {
+		return out, change, kindError(ErrInvalid, err)
+	}
+	if hold {
+		if live.held, err = holdBetween(live, shared, live.held, heldBy{Name: ActorFrom(ctx).Name, At: now}); err != nil {
+			return out, change, err
+		}
+		if err := s.saveSharedHeld(ctx, tx, e.id, e.projectID, live.held); err != nil {
+			return out, change, err
+		}
+		if err := s.tryHeld(ctx, tx, project, env, sharedKey, now); err != nil {
+			return out, change, err
+		}
+		if err := viewHeld(&live); err != nil {
+			return out, change, err
+		}
+		return sharedView(live, services), change, nil
+	}
+	all, _, err := resolveStrictFor(scopeLabel(project, env), append(slices.Clone(services), shared), SharedName)
+	if err != nil {
+		return out, change, err
+	}
+	if err := s.saveShared(ctx, tx, e.id, shared); err != nil {
+		return out, change, err
+	}
+	if err := viewHeld(&shared); err != nil {
+		return out, change, err
+	}
+	out = sharedView(shared, services)
+	if err := s.redeployChanged(ctx, tx, services, all, "shared variables changed", now, &change); err != nil {
+		return out, change, err
+	}
+	return out, change, bumpNodes(ctx, tx, change.Nodes)
 }
 
 // redeployChanged deploys the services whose variables resolve to something

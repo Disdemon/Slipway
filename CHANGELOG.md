@@ -33,6 +33,12 @@ workflow fails for a tag without one.
 - **Shared variables**: set a value once for an environment and use it in any of
   its services as `${{shared.NAME}}`. Changing one deploys the services that use
   it. They are in the project's settings, and `slip env shared`.
+- **Review changes before they deploy.** Settings and variables you save in the
+  dashboard now wait. A bar says how many there are, and **Review and deploy**
+  shows each one, old and new, and which services restart, then deploys them all
+  at once, each service only once. Turn it off per environment in the project's
+  settings to deploy as you save, as before. `slip` and the API still deploy at
+  once; `slip changes` shows, deploys or discards what waits.
 - **Duplicate** a service: a new one with the same settings, variables and
   secrets, but none of the data. `slip duplicate web web2` does the same.
 - The first app you deploy from git sets up a server to build it. Before, the

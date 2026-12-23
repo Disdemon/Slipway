@@ -29,6 +29,7 @@ func (s *server) setPreDeploy(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	noteHeld(r, v.ReviewChanges)
 	writeJSON(w, http.StatusOK, v)
 }
 
