@@ -88,7 +88,7 @@ Seven built-in rules, all on by default:
 | Rule | Fires when |
 |---|---|
 | `service_down` | the node is connected and reports the container failed or stopped for 2 minutes |
-| `deploy_failed` | a service's newest deploy that was not an automatic rollback failed; resolves when a later deploy succeeds |
+| `deploy_failed` | a service's newest build failed (ADR-068), or its newest deploy that was not an automatic rollback; resolves when a later deploy succeeds |
 | `restart_loop` | a container restarted 3 or more times in 10 minutes |
 | `node_offline` | an agent has not been connected for 2 minutes |
 | `disk_full` | a node's newest sample has its disk more than 90% full |

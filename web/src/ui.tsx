@@ -287,8 +287,17 @@ export function ago(iso?: string | null): string {
 export function duration(from?: string, to?: string): string {
   if (!from || !to) return '–'
   const s = Math.max(0, Math.round((new Date(to).getTime() - new Date(from).getTime()) / 1000))
-  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`
+  const text = (big: number, unit: string, small: number, unit2: string) => `${big}${unit}${small ? ` ${small}${unit2}` : ''}`
+  if (s < 60) return `${s}s`
+  if (s < 3600) return text(Math.floor(s / 60), 'm', s % 60, 's')
+  if (s < 86400) return text(Math.floor(s / 3600), 'h', Math.floor((s % 3600) / 60), 'm')
+  return text(Math.floor(s / 86400), 'd', Math.floor((s % 86400) / 3600), 'h')
 }
+
+// localTimes writes the times in one of slipd's messages, which are in UTC,
+// as this browser's.
+export const localTimes = (text: string) =>
+  text.replace(/\b\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ/g, (t) => new Date(t).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }))
 
 export function Time({ iso }: { iso?: string | null }) {
   // Re-render each minute so relative times stay right.
@@ -470,6 +479,7 @@ const paths: Record<string, ReactNode> = {
   key: <><circle cx="8" cy="15" r="4" /><path d="m11 12 8.5-8.5M16 7l2.5 2.5M14 9l2 2" /></>,
   sparkle: <><path d="M12 3.5 13.8 9 19.5 10.5 13.8 12 12 17.5 10.2 12 4.5 10.5 10.2 9Z" /><path d="M18.5 15.5 19.2 17.8 21.5 18.5 19.2 19.2 18.5 21.5 17.8 19.2 15.5 18.5 17.8 17.8Z" /></>,
   user: <><circle cx="12" cy="8" r="3.8" /><path d="M4.5 20c.8-3.6 3.8-5.5 7.5-5.5s6.700 1.900 7.500 5.500" /></>,
+  inbox: <><path d="M3.5 13.5 6.300 5.800a1.500 1.500 0 0 1 1.400-1h8.600a1.500 1.500 0 0 1 1.400 1l2.800 7.700v4.500a1.500 1.500 0 0 1-1.500 1.500H5a1.500 1.500 0 0 1-1.500-1.500Z" /><path d="M3.500 13.500H8.500l1.500 2.500h4l1.500-2.500h5" /></>,
   bell: <><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15Z" /><path d="M10 20.5a2 2 0 0 0 4 0" /></>,
   copy: <><rect x="8.5" y="8.5" width="11" height="11" rx="2" /><path d="M15.5 8.5v-2a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2" /></>,
   list: <path d="M4.5 6.5h15M4.5 12h15M4.5 17.5h9" />,

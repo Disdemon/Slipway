@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { navigate, projectPath, useRoute } from './router'
+import { openInbox } from './Inbox'
 import { Modal } from './ui'
 
 // Keyboard shortcuts: G and then a letter goes to a page, ? lists them all.
@@ -27,6 +28,11 @@ export function Shortcuts() {
       const key = e.key.toLowerCase()
       if (Date.now() < armed.current) {
         armed.current = 0
+        if (key === 'i') {
+          e.preventDefault()
+          openInbox()
+          return
+        }
         const to = go[key]?.[0] ?? (project && inProject[key] ? projectPath(project.project, project.env, inProject[key][0]) : undefined)
         if (!to) return
         e.preventDefault()
@@ -54,6 +60,7 @@ export function Shortcuts() {
         {row([mac ? '⌘' : 'Ctrl', 'K'], 'Search, or run an action')}
         {row(['/'], 'Search')}
         {Object.entries(go).map(([k, [, label]]) => row(['G', k.toUpperCase()], label))}
+        {row(['G', 'I'], 'Inbox')}
         {row(['?'], 'This list')}
         {row(['Esc'], 'Close what is open')}
       </ul>

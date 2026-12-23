@@ -73,6 +73,7 @@ later record supersedes an earlier one instead.
 | [065](0065-reviewing-changes.md) | Reviewing changes before they are deployed | Accepted |
 | [066](0066-copying-changes.md) | Copying changes between environments | Accepted |
 | [067](0067-deploy-links.md) | Links that deploy a service | Accepted |
+| [068](0068-inbox.md) | An inbox for each member | Accepted |
 
 ## Template
 

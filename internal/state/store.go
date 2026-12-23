@@ -688,6 +688,11 @@ type Store interface {
 	ListAlerts(ctx context.Context, firingOnly bool, limit int) ([]Alert, error)
 	// PruneAlerts deletes alerts resolved before a time.
 	PruneAlerts(ctx context.Context, before time.Time) error
+	// InboxRead returns what a member has read of their inbox.
+	InboxRead(ctx context.Context, userID string) (InboxRead, error)
+	// MarkInboxRead marks items read, and everything up to a time unless it
+	// is zero.
+	MarkInboxRead(ctx context.Context, userID string, items []string, to, now time.Time) error
 	// ControlPlaneBackup returns the control plane's backup settings and
 	// last run, or ErrNotFound when its backups are off.
 	ControlPlaneBackup(ctx context.Context) (ControlPlaneBackup, error)

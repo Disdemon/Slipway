@@ -1,3 +1,4 @@
+import { openInbox } from './Inbox'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, type Node, type Service } from './api'
 import { diagnose } from './diagnose'
@@ -253,6 +254,7 @@ export function Palette({ onSignOut }: { onSignOut: () => void }) {
       ...(route.page === 'project' ? ([['logs', 'Logs', 'output errors'], ['metrics', 'Metrics', 'cpu memory network'], ['activity', 'Activity', 'changes deploys'], ['settings', 'Project settings', '']] as const).map(([id, name, keywords]) => (
         { id: `pp:${route.project}/${route.env}/${id}`, group: 'Go to', label: name, hint: `all of ${route.project}/${route.env}`, keywords, go: () => navigate(projectPath(route.project, route.env, '/' + id)) }
       )) : []),
+      { id: 'p:inbox', group: 'Go to', label: 'Inbox', hint: 'what happened', keywords: 'notifications unread news', go: openInbox },
       { id: 'p:alerts', group: 'Go to', label: 'Alerts', hint: '', go: () => navigate('/alerts') },
       { id: 'p:settings', group: 'Go to', label: 'Settings and API tokens', hint: '', go: () => navigate('/settings') },
       { id: 'a:signout', group: 'Go to', label: 'Sign out', hint: '', go: onSignOut },

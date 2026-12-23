@@ -338,6 +338,20 @@ func (cp *ControlPlane) conditions(ctx context.Context, now time.Time, book rule
 			}
 			add(about(RuleDeployFailed, msg+"."))
 		}
+		// A build that failed makes no deploy, and the service runs what it
+		// ran before.
+		if svc.Build.Status == state.BuildFailed {
+			msg := fmt.Sprintf("Build #%d of %s failed", svc.Build.Number, svc.Label())
+			if svc.Build.Message != "" {
+				msg += ": " + strings.TrimSuffix(svc.Build.Message, ".")
+			}
+			add(about(RuleDeployFailed, msg+"."))
+		}
+		// The next try is under way: whether it is fixed is not known yet.
+		if a, ok := firing[RuleDeployFailed+"|"+svc.ID]; ok && (svc.Deploy.Status == state.DeployPending ||
+			slices.Contains([]state.BuildStatus{state.BuildWaiting, state.BuildQueued, state.BuildRunning}, svc.Build.Status)) {
+			add(a)
+		}
 
 		// Backup failed: a database's newest backup.
 		if svc.Database != nil {
