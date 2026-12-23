@@ -207,6 +207,8 @@ type BuildSummary struct {
 	Message string      `json:"message,omitempty"`
 	// CIURL links to the check that holds or failed the build.
 	CIURL string `json:"ci_url,omitempty"`
+	// Progress is set in a service's view while the build runs.
+	Progress *BuildProgress `json:"progress,omitempty"`
 }
 
 // Build is one build of a service.

@@ -34,6 +34,13 @@ workflow fails for a tag without one.
 - **Create** is one search box: your own repositories, every public repository
   on GitHub, databases, ready-made apps and Docker images. Press `C` in a
   project to open it. Picking an image offers its versions.
+- **The map is live.** A card shows what its build is doing (`npm ci`, step 4
+  of 7, 1:12), and an app's visitors flow in above it: requests a minute, in
+  red when some fail. Text is larger and clearer everywhere.
+- The map says at its top what is wrong, also when an app runs but fails its
+  visitors.
+- **On a phone**, a project starts with what is wrong, with buttons for the logs
+  and a restart, every service has its actions, and the dashboard can go on your home screen.
 - **A page for each server.** How busy it is, its load over time, what runs
   there, and updates of its system: Slipway looks for them once a day on Ubuntu
   and Debian, and an Admin installs them, only the security fixes if wanted, or

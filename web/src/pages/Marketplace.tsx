@@ -56,7 +56,7 @@ function inkOf(img: HTMLImageElement): Ink {
   }
 }
 
-const boxes = { sm: 'size-7 rounded-md text-[11px]', md: 'size-10 rounded-lg text-sm', lg: 'size-16 rounded-2xl text-xl' }
+const boxes = { sm: 'size-7 rounded-md text-2xs', md: 'size-10 rounded-lg text-sm', lg: 'size-16 rounded-2xl text-xl' }
 
 // AppLogo is an app's logo on a small tile, or its initials without one.
 export function AppLogo({ t, size = 'md' }: { t: Pick<Template, 'name' | 'title' | 'logo' | 'catalogue'>; size?: keyof typeof boxes }) {
@@ -282,7 +282,7 @@ export function AppCard({ t, into }: { t: Template; into: string }) {
           <span className="flex items-center gap-1.5 text-xs text-zinc-500"><TierMark t={t} />{parts && <><span aria-hidden>·</span><span className="truncate">{parts}</span></>}</span>
         </span>
       </span>
-      <span className="mt-3 line-clamp-2 text-[13px] leading-relaxed text-zinc-400">{t.description}</span>
+      <span className="mt-3 line-clamp-2 text-xs leading-relaxed text-zinc-400">{t.description}</span>
     </Link>
   )
 }

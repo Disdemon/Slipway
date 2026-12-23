@@ -34,9 +34,9 @@
   --color-zinc-100: #ededef;
   --color-zinc-200: #d6d6da;
   --color-zinc-300: #b7b7be;
-  --color-zinc-400: #9c9ca5;
-  --color-zinc-500: #81818b;
-  --color-zinc-600: #62626b;
+  --color-zinc-400: #a8a8b1;
+  --color-zinc-500: #8f8f99;
+  --color-zinc-600: #6f6f79;
   --color-zinc-700: #404046;
   --color-zinc-800: #2a2a2e;
   --color-zinc-900: #1b1b1e;
@@ -53,6 +53,12 @@
   --color-emerald-800: oklch(44.8% 0.119 151.328);
   --color-emerald-900: oklch(39.3% 0.095 152.535);
   --color-emerald-950: oklch(26.6% 0.065 152.934);
+  /* Small text is 13 pixels and nothing is under 12: a dashboard is read,
+     often in a hurry (docs/adr/0076-readable-and-alive.md). */
+  --text-2xs: 0.75rem;
+  --text-2xs--line-height: 1rem;
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.125rem;
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", "Cascadia Code", Consolas, monospace;
 }
@@ -74,7 +80,7 @@
   --color-accent: #0f766e;
   --color-accent-strong: #115e59;
   --color-accent-ink: #ffffff;
-  --color-zinc-50: #0e0e10; --color-zinc-100: #1b1b1e; --color-zinc-200: #2a2a2e; --color-zinc-300: #404046; --color-zinc-400: #55555e; --color-zinc-500: #6c6c76; --color-zinc-600: #90909a; --color-zinc-700: #b7b7be; --color-zinc-800: #d6d6da; --color-zinc-900: #ededef; --color-zinc-950: #fafafa;
+  --color-zinc-50: #0e0e10; --color-zinc-100: #1b1b1e; --color-zinc-200: #2a2a2e; --color-zinc-300: #404046; --color-zinc-400: #4e4e57; --color-zinc-500: #62626b; --color-zinc-600: #90909a; --color-zinc-700: #b7b7be; --color-zinc-800: #d6d6da; --color-zinc-900: #ededef; --color-zinc-950: #fafafa;
   --color-amber-50: oklch(27.9% 0.077 45.635); --color-amber-100: oklch(41.4% 0.112 45.904); --color-amber-200: oklch(47.3% 0.137 46.201); --color-amber-300: oklch(55.5% 0.163 48.998); --color-amber-400: oklch(66.6% 0.179 58.318); --color-amber-600: oklch(82.8% 0.189 84.429); --color-amber-700: oklch(87.9% 0.169 91.605); --color-amber-800: oklch(92.4% 0.12 95.746); --color-amber-900: oklch(96.2% 0.059 95.617); --color-amber-950: oklch(98.7% 0.022 95.277);
   --color-blue-50: oklch(28.2% 0.091 267.935); --color-blue-100: oklch(37.9% 0.146 265.522); --color-blue-200: oklch(42.4% 0.199 265.638); --color-blue-300: oklch(48.8% 0.243 264.376); --color-blue-400: oklch(54.6% 0.245 262.881); --color-blue-600: oklch(70.7% 0.165 254.624); --color-blue-700: oklch(80.9% 0.105 251.813); --color-blue-800: oklch(88.2% 0.059 254.128); --color-blue-900: oklch(93.2% 0.032 255.585); --color-blue-950: oklch(97% 0.014 254.604);
   --color-cyan-50: oklch(30.2% 0.056 229.695); --color-cyan-100: oklch(39.8% 0.07 227.392); --color-cyan-200: oklch(45% 0.085 224.283); --color-cyan-300: oklch(52% 0.105 223.128); --color-cyan-400: oklch(60.9% 0.126 221.723); --color-cyan-600: oklch(78.9% 0.154 211.53); --color-cyan-700: oklch(86.5% 0.127 207.078); --color-cyan-800: oklch(91.7% 0.08 205.041); --color-cyan-900: oklch(95.6% 0.045 203.388); --color-cyan-950: oklch(98.4% 0.019 200.873);
@@ -162,6 +168,16 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-accent);
 }
 .pop-in { animation: pop-in 120ms ease-out; }
 
+/* On the map: a bar that runs while something is being made, and dashes that
+   flow in with an app's visitors. */
+/* A dot that says something moves, never so faint that it looks switched off. */
+@keyframes breathe { 50% { opacity: 0.7; } }
+.breathe { animation: breathe 2s ease-in-out infinite; }
+@keyframes run-along { from { transform: translateX(-100%); } to { transform: translateX(350%); } }
+.run-along { animation: run-along 1.6s ease-in-out infinite; }
+@keyframes flow-in { to { stroke-dashoffset: -16; } }
+.flow-in { animation: flow-in var(--flow, 2s) linear infinite; }
+
 @keyframes toast-in {
   from { transform: translateY(8px); opacity: 0; }
   to { transform: none; opacity: 1; }
@@ -169,7 +185,8 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-accent);
 .toast-in { animation: toast-in 160ms ease-out; }
 
 @media (prefers-reduced-motion: reduce) {
-  .slide-in, .pop-in, .toast-in, .animate-pulse { animation: none; }
+  .slide-in, .pop-in, .toast-in, .animate-pulse, .breathe, .flow-in { animation: none; }
+  .run-along { animation: none; width: 100%; opacity: 0.6; }
   .map-smooth, .map-smooth .map-layer { transition: none; }
 }
 

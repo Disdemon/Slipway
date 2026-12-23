@@ -5,7 +5,7 @@ export type Tone = 'ok' | 'busy' | 'warn' | 'bad' | 'idle'
 
 const dot: Record<Tone, string> = {
   ok: 'bg-emerald-400',
-  busy: 'bg-sky-400 animate-pulse',
+  busy: 'bg-sky-400 breathe',
   warn: 'bg-amber-400',
   bad: 'bg-rose-500 ring-3 ring-rose-500/20',
   idle: 'bg-zinc-500',
@@ -42,7 +42,7 @@ export function Pill({ tone, children, className = '' }: { tone?: Tone | 'accent
     idle: 'bg-raised text-zinc-400',
     accent: 'bg-accent/12 text-accent-strong',
   }[tone ?? 'idle']
-  return <span className={`inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium leading-4 ${styles} ${className}`}>{children}</span>
+  return <span className={`inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-2xs font-medium leading-4 ${styles} ${className}`}>{children}</span>
 }
 
 export function Card({ title, actions, children, className = '' }: {
@@ -113,7 +113,7 @@ export function Input({ className = '', mono, ...rest }: InputHTMLAttributes<HTM
 export function Field({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
   return (
     <label className="block space-y-1.5">
-      <span className="text-[13px] font-medium text-zinc-300">{label}</span>
+      <span className="text-xs font-medium text-zinc-300">{label}</span>
       {children}
       {hint && <span className="block text-xs text-zinc-500">{hint}</span>}
     </label>

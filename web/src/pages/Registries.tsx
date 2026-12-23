@@ -69,7 +69,7 @@ export function RegistriesCard() {
               <li key={l.id} className="px-3 py-2.5 text-sm">
                 <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
                   <div className="min-w-0">
-                    <div className="truncate font-mono text-[13px] text-zinc-100">{l.address}{nameOf(l.address) && <span className="ml-2 font-sans text-xs text-zinc-500">{nameOf(l.address)}</span>}</div>
+                    <div className="truncate font-mono text-xs text-zinc-100">{l.address}{nameOf(l.address) && <span className="ml-2 font-sans text-xs text-zinc-500">{nameOf(l.address)}</span>}</div>
                     <div className="text-xs text-zinc-500 [overflow-wrap:anywhere]">{l.username} · {services(l.services)} · saved <Time iso={l.updated_at} /></div>
                   </div>
                   <div className="flex shrink-0 gap-1">
@@ -115,7 +115,7 @@ function AddSignIn({ first, taken, onSaved }: { first: string | null; taken: str
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Registry to sign in to">
-        <span className="mr-1 text-[13px] font-medium text-zinc-300">Sign in to</span>
+        <span className="mr-1 text-xs font-medium text-zinc-300">Sign in to</span>
         {[...free, { address: '', label: 'Another registry' }].map((k) => (
           <button key={k.address} type="button" aria-pressed={k.address ? at === k.address : other} onClick={() => setPicked(k.address)}
             className={`${choice} ${(k.address ? at === k.address : other) ? 'border-accent bg-accent/10 text-accent-strong' : 'border-line-strong text-zinc-300 hover:bg-hover'}`}>{k.label}</button>
@@ -161,7 +161,7 @@ function SignIn({ address: fixed, typed = fixed, username: before = '', onSaved,
 
   return (
     <div role="group" aria-label={`Sign in to ${fixed || 'a registry'}`} onKeyDown={enter} className="space-y-3 rounded-lg border border-line bg-canvas/60 p-3">
-      {onCancel && <p className="text-[13px] font-medium text-zinc-300">Sign in to {about?.label ?? address} <span className="font-normal text-zinc-500">· saved for everyone who may deploy here</span></p>}
+      {onCancel && <p className="text-xs font-medium text-zinc-300">Sign in to {about?.label ?? address} <span className="font-normal text-zinc-500">· saved for everyone who may deploy here</span></p>}
       {!fixed && (
         <Field label="Registry" hint="Its address, or a part of it such as ghcr.io/acme for an account that only reads that part.">
           <Input mono autoFocus value={address} onChange={(e) => setAddress(e.target.value)} placeholder="registry.example.com" />

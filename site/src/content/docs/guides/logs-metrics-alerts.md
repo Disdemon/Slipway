@@ -10,6 +10,18 @@ The first page of the dashboard says whether all is well. If not, it lists what 
 
 Below that are your projects with their requests over the last 24 hours, the latest activity in all of them, and your servers. Admins also see what is still worth setting up, such as backups of Slipway itself. Press `G` then `H` to get there from anywhere.
 
+## The project map
+
+A project opens on a map of its services, with lines from each to the databases and services it uses.
+
+- While a service builds, its card shows the command the build is at, the step within its Dockerfile's stage, and how long it has taken.
+- Above an app is how many requests it gets a minute, over the last five complete minutes. It turns red when 5% or more of them fail. Click it for the app's traffic.
+- A right click on a service, or its **⋯** button, opens its logs, variables or shell, or restarts it. **Restart** starts fresh containers of the same version, which take over once they are healthy.
+
+What is wrong is named at the top of the map: an app that crashes or did not deploy, and one that runs but fails 5% or more of its requests.
+
+On a phone the map is a list that starts with what is wrong, with buttons to read the logs or restart. To keep Slipway on your home screen, open the browser's menu and choose **Add to Home Screen**.
+
 ## Logs
 
 A service has a **Logs** tab. From the command line:

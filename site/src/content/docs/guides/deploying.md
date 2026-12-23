@@ -205,7 +205,7 @@ slip redeploy --newest app
 
 Slipway asks the registry which version the tag names now and deploys exactly that one, on every replica. A rollback then brings back the version that ran. An image whose version was never looked up comes back as its tag only.
 
-In the Control Center, a service's page has the same history, build logs, and buttons to redeploy, build and roll back.
+In the Control Center, a service's page has the same history, build logs, and buttons to redeploy, build and roll back. **Restart** in the menu of a service on the project's map is the same as a redeploy.
 
 ## Build on every push
 

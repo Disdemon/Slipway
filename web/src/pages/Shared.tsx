@@ -125,7 +125,7 @@ function SharedForm({ review, row, services, taken, env, used, onSave, onClose }
         <Field label={row?.secret ? 'New value' : 'Value'}>
           <span className="flex">
             <ValueInput aria-label="Value" value={value} onChange={setValue} others={services} type={secret ? 'password' : 'text'} placeholder={row?.secret ? 'replaces the stored one' : 'value'}
-              className="h-9 rounded-lg border border-line bg-canvas px-3 font-mono text-[13px] text-zinc-100 placeholder:text-zinc-600 focus:border-accent focus:outline-none" />
+              className="h-9 rounded-lg border border-line bg-canvas px-3 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-accent focus:outline-none" />
           </span>
         </Field>
       </div>

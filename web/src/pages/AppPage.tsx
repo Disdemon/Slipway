@@ -184,7 +184,7 @@ function PartsMap({ t, parts }: { t: Template; parts: TemplatePart[] }) {
                 {!!p.volumes?.length && (
                   <div className="border-t border-line px-3 pt-1">
                     {p.volumes.slice(0, 2).map((v, i) => (
-                      <div key={v} className="flex items-center gap-1.5 text-xs leading-5 text-zinc-400"><Icon name="disk" className="size-3 shrink-0 text-zinc-500" /><span className="truncate font-mono text-[11px]">{i === 1 && p.volumes!.length > 2 ? `and ${p.volumes!.length - 1} more` : v}</span></div>
+                      <div key={v} className="flex items-center gap-1.5 text-xs leading-5 text-zinc-400"><Icon name="disk" className="size-3 shrink-0 text-zinc-500" /><span className="truncate font-mono text-2xs">{i === 1 && p.volumes!.length > 2 ? `and ${p.volumes!.length - 1} more` : v}</span></div>
                     ))}
                   </div>
                 )}
@@ -233,7 +233,7 @@ function Notes({ lines }: { lines: string[] }) {
     <div className="space-y-2 leading-relaxed text-zinc-300 [overflow-wrap:anywhere]">
       {lines.map((l) => (
         <p key={l} className={defaultPassword(l) ? 'rounded-xl border border-amber-500/25 bg-amber-500/10 p-3 text-amber-200' : ''}>
-          {l.split(/(https:\/\/[^\s,]*[^\s,.])/).map((x, i) => i % 2 ? <a key={i} href={x} target="_blank" rel="noreferrer" className="my-1 block font-mono text-[11px] underline underline-offset-2">{x}</a> : x)}
+          {l.split(/(https:\/\/[^\s,]*[^\s,.])/).map((x, i) => i % 2 ? <a key={i} href={x} target="_blank" rel="noreferrer" className="my-1 block font-mono text-2xs underline underline-offset-2">{x}</a> : x)}
         </p>
       ))}
     </div>
@@ -300,7 +300,7 @@ function Deploy({ t }: { t: Template }) {
             <div className="space-y-2">
               {done.d.credentials.map((c) => (
                 <div key={c.service + c.key}>
-                  <div className="font-mono text-[11px] text-zinc-400">{c.key}</div>
+                  <div className="font-mono text-2xs text-zinc-400">{c.key}</div>
                   <div className="flex items-center gap-2"><code className="min-w-0 flex-1 truncate rounded bg-canvas px-2 py-1 font-mono text-xs text-zinc-100">{c.value}</code><CopyButton text={c.value} /></div>
                 </div>
               ))}

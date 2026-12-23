@@ -406,6 +406,7 @@ const serviceSelect = `SELECT s.id, p.name, e.name, s.name, s.spec, coalesce(s.p
 	coalesce(dl.pre_deploy_node, ''), coalesce(dl.pre_deploy_replica, 0),
 	s.git, s.git_token IS NOT NULL,
 	coalesce(bl.number, 0), coalesce(bl.status, ''), coalesce(bl.commit, ''), coalesce(bl.message, ''), coalesce(bl.ci_url, ''),
+	CASE WHEN bl.status = 'running' THEN bl.started_at END, coalesce(bl.tail, ''),
 	EXISTS (SELECT 1 FROM previews pv WHERE pv.environment_id = s.environment_id),
 	s.secrets, s.resolved_env, s.database, coalesce((SELECT name FROM stacks WHERE id = s.stack_id), ''),
 	s.project_id, s.replicas,
@@ -426,7 +427,8 @@ const serviceSelect = `SELECT s.id, p.name, e.name, s.name, s.spec, coalesce(s.p
 	LEFT JOIN LATERAL (SELECT number, status, message, rollback_of, automatic, pre_deploy,
 	                   pre_deploy_node, pre_deploy_replica FROM deploys
 	                   WHERE service_id = s.id ORDER BY number DESC LIMIT 1) dl ON true
-	LEFT JOIN LATERAL (SELECT number, status, commit, message, ci_url FROM builds
+	LEFT JOIN LATERAL (SELECT number, status, commit, message, ci_url, started_at,
+	                   CASE WHEN status = 'running' THEN right(log, 32768) END AS tail FROM builds
 	                   WHERE service_id = s.id ORDER BY number DESC LIMIT 1) bl ON true`
 
 // whereService selects a service by project, environment and name.
@@ -442,12 +444,14 @@ func (s *PostgresStore) scanService(row pgx.Row) (Service, error) {
 	var publicAllow []string
 	var publicCert, publicKey, endpoint string
 	var maintenance, waiting []byte
+	var buildStarted *time.Time
+	var buildLog string
 	err := row.Scan(&svc.ID, &svc.Project, &svc.Environment, &svc.Name, &spec, &svc.PinnedNode,
 		&svc.NodeID, &svc.WasPlaced, &svc.CreatedAt, &svc.UpdatedAt, &domains,
 		&svc.Deploy.Number, &status, &svc.Deploy.Message, &svc.Deploy.RollbackOf, &svc.Deploy.Automatic, &preDeploy,
 		&svc.Deploy.PreDeployNode, &svc.Deploy.PreDeployReplica,
 		&git, &svc.GitTokenSet,
-		&svc.Build.Number, &buildStatus, &svc.Build.Commit, &svc.Build.Message, &svc.Build.CIURL, &svc.Preview,
+		&svc.Build.Number, &buildStatus, &svc.Build.Commit, &svc.Build.Message, &svc.Build.CIURL, &buildStarted, &buildLog, &svc.Preview,
 		&secrets, &resolved, &database, &svc.Stack, &svc.projectID, &svc.Replicas, &replicas,
 		&publicPort, &publicAllow, &publicCert, &publicKey, &endpoint, &volumeBackup, &drill, &pitr, &restoredFrom, &moves,
 		&drillSum.Number, &drillStatus, &drillSum.FinishedAt, &drillSum.Backup, &drillSum.Message, &drillSum.Verified, &buildVars, &maintenance,
@@ -457,6 +461,11 @@ func (s *PostgresStore) scanService(row pgx.Row) (Service, error) {
 	svc.Build.Status = BuildStatus(buildStatus)
 	if err != nil {
 		return Service{}, err
+	}
+	if buildStarted != nil {
+		p := &BuildProgress{StartedAt: *buildStarted}
+		p.Doing, p.Step, p.Steps = buildDoing(buildLog)
+		svc.Build.Progress = p
 	}
 	if database != nil {
 		svc.Database = &Database{}
