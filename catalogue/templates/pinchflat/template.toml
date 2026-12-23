@@ -1,0 +1,12 @@
+title = "Pinchflat"
+description = "Pinchflat is a self-hosted YouTube downloader that allows you to download videos and playlists with a simple web interface."
+category = "Media"
+website = "https://github.com/kieraneglin/pinchflat"
+tags = ["youtube", "downloader", "media"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

@@ -1,0 +1,24 @@
+title = "Discourse"
+description = "Discourse is forum software for running online communities."
+category = "CMS"
+website = "https://www.discourse.org/"
+tags = ["forum", "community", "discussion"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[[inputs]]
+  key = "admin_email"
+  label = "ADMIN_EMAIL"
+  hint = "Required by the app."
+  kind = "email"
+  default = ""
+  optional = false
+
+[generate]
+  [generate.discourse]
+    DISCOURSE_DB_PASSWORD = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

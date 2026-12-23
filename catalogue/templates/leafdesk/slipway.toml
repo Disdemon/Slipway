@@ -1,0 +1,26 @@
+# Leafdesk: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.leafdesk]
+    image = "ghcr.io/esmworks/leafdesk:0.10.0"
+    domains = ["{{domain}}:3000"]
+    volumes = ["leafdesk-uploads:/app/data/uploads"]
+    secrets = ["BETTER_AUTH_SECRET"]
+    [services.leafdesk.env]
+      AI_API_KEY = ""
+      AI_MODEL = ""
+      AI_PROVIDER = ""
+      APP_URL = "https://{{domain}}"
+      DATABASE_URL = "postgres://leafdesk:${{leafdesk-db.POSTGRES_PASSWORD}}@${{leafdesk-db.SLIPWAY_PRIVATE_HOST}}:5432/leafdesk"
+      DISABLE_SIGNUP = "false"
+      MAIL_FROM = ""
+      SMTP_URL = ""
+      UPLOAD_DIR = "/app/data/uploads"
+
+[databases]
+  [databases.leafdesk-db]
+    engine = "postgres"
+    version = "18-alpine"
+    [databases.leafdesk-db.env]
+      POSTGRES_DB = "leafdesk"
+      POSTGRES_USER = "leafdesk"

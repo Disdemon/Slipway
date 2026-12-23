@@ -1,6 +1,6 @@
 title = "listmonk"
 description = "Newsletter and mailing list manager, fast and in one binary."
-category = "Marketing"
+category = "Email"
 website = "https://listmonk.app"
 show = ["listmonk.LISTMONK_ADMIN_PASSWORD"]
 notes = """

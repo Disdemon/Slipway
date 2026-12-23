@@ -1,0 +1,17 @@
+title = "Nodelink"
+description = "NodeLink is a lightweight Lavalink-compatible audio server built in Node.js for Discord music bots and real-time audio systems."
+category = "Media"
+website = "https://nodelink.js.org/"
+tags = ["audio", "discord", "lavalink", "music"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["nodelink.NODELINK_SERVER_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.nodelink]
+    NODELINK_SERVER_PASSWORD = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

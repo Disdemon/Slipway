@@ -1,0 +1,24 @@
+title = "MinIO"
+description = "MinIO is an open-source, S3-compatible object storage server."
+category = "Storage"
+website = "https://silo.pigsty.io/"
+tags = ["storage"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[[inputs]]
+  key = "minio_domain"
+  label = "Domain for minio"
+  hint = "Another domain pointed at your servers."
+  kind = "domain"
+  default = ""
+  optional = false
+
+[generate]
+  [generate.minio]
+    MINIO_ROOT_PASSWORD = "alnum:16"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

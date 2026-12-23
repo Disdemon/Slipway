@@ -1,0 +1,16 @@
+# Nodelink: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.nodelink]
+    image = "performanc/nodelink:3.8.0"
+    domains = ["{{domain}}:2333"]
+    volumes = ["nodelink-cache:/app/.cache", "nodelink-local-music:/app/local-music", "nodelink-logs:/app/logs"]
+    secrets = ["NODELINK_SERVER_PASSWORD"]
+    [services.nodelink.env]
+      NODELINK_LOGGING_FILE_ENABLED = "false"
+      NODELINK_LOGGING_LEVEL = "info"
+      NODELINK_METRICS_ENABLED = "false"
+      NODELINK_SERVER_HOST = "0.0.0.0"
+      NODELINK_SERVER_PORT = "2333"
+      NODELINK_SOURCES_LOCAL_BASEPATH = "/app/local-music/"
+      NODELINK_SOURCES_LOCAL_ENABLED = "false"

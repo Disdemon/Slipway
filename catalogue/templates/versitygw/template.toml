@@ -1,0 +1,17 @@
+title = "VersityGW"
+description = "VersityGW is a high-performance S3-compatible gateway that exposes POSIX filesystems, ScoutFS, Azure Blob, or other S3 servers over the S3 API, with a built-in WebUI for bucket and user management."
+category = "Storage"
+website = "https://www.versity.com/"
+tags = ["s3", "storage", "gateway", "object-storage"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.versitygw]
+    ROOT_ACCESS_KEY = "hex:8"
+    ROOT_SECRET_KEY = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

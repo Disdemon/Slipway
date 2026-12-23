@@ -1,0 +1,54 @@
+# Gami.Fied: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.gami-fied]
+    image = "ghcr.io/gami-fied/gami-dashboard:1.3.2"
+    domains = ["{{domain}}:3000"]
+    [services.gami-fied.env]
+      API_URL = "http://${{gami-fied-gami-api.SLIPWAY_PRIVATE_HOST}}:3001"
+      NODE_ENV = "production"
+      PORT = "3000"
+  [services.gami-fied-gami-api]
+    image = "ghcr.io/gami-fied/gami-api:1.3.2"
+    volumes = ["gami-fied-gami-api-backups-data:/app/storage/backups"]
+    secrets = ["BETTER_AUTH_SECRET", "ENCRYPTION_MASTER_KEY", "PLATFORM_BOOTSTRAP_SECRET"]
+    pre_deploy = "node packages/database/dist/migrate.js"
+    [services.gami-fied-gami-api.env]
+      BACKUP_STORAGE_PATH = "/app/storage/backups"
+      BETTER_AUTH_URL = "https://{{domain}}"
+      DATABASE_URL = "postgres://gami:${{gami-fied-gami-postgres.POSTGRES_PASSWORD}}@${{gami-fied-gami-postgres.SLIPWAY_PRIVATE_HOST}}:5432/gami"
+      HOST = "0.0.0.0"
+      NEXT_PUBLIC_APP_URL = "https://{{domain}}"
+      NODE_ENV = "production"
+      PORT = "3001"
+      REDIS_HOST = "${{gami-fied-gami-redis.SLIPWAY_PRIVATE_HOST}}"
+      REDIS_PASSWORD = "${{gami-fied-gami-redis.REDIS_PASSWORD}}"
+      REDIS_PORT = "6379"
+      TRUST_PROXY = "true"
+  [services.gami-fied-gami-redis]
+    image = "redis:7-alpine"
+    command = ["sh", "-c", "exec redis-server --appendonly yes --maxmemory-policy noeviction --requirepass \"$REDIS_PASSWORD\""]
+    volumes = ["gami-fied-gami-redis-redis-data:/data"]
+    secrets = ["REDIS_PASSWORD"]
+  [services.gami-fied-gami-worker]
+    image = "ghcr.io/gami-fied/gami-worker:1.3.2"
+    [services.gami-fied-gami-worker.env]
+      BETTER_AUTH_SECRET = "${{gami-fied-gami-api.BETTER_AUTH_SECRET}}"
+      BETTER_AUTH_URL = "https://{{domain}}"
+      DATABASE_URL = "postgres://gami:${{gami-fied-gami-postgres.POSTGRES_PASSWORD}}@${{gami-fied-gami-postgres.SLIPWAY_PRIVATE_HOST}}:5432/gami"
+      ENCRYPTION_MASTER_KEY = "${{gami-fied-gami-api.ENCRYPTION_MASTER_KEY}}"
+      NEXT_PUBLIC_APP_URL = "https://{{domain}}"
+      NODE_ENV = "production"
+      OUTBOX_POLL_INTERVAL_MS = "1000"
+      REDIS_HOST = "${{gami-fied-gami-redis.SLIPWAY_PRIVATE_HOST}}"
+      REDIS_PASSWORD = "${{gami-fied-gami-redis.REDIS_PASSWORD}}"
+      REDIS_PORT = "6379"
+      TRUST_PROXY = "true"
+
+[databases]
+  [databases.gami-fied-gami-postgres]
+    engine = "postgres"
+    version = "17-alpine"
+    [databases.gami-fied-gami-postgres.env]
+      POSTGRES_DB = "gami"
+      POSTGRES_USER = "gami"

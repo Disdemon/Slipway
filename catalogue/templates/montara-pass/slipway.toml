@@ -1,0 +1,47 @@
+# Montara Pass: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.montara-pass]
+    image = "ghcr.io/montara-project/montara-pass/community/api:v2.17.0"
+    domains = ["api.{{domain}}:8080"]
+    secrets = ["APP_SECRET", "GEN_SUPER_USER_PASSWORD"]
+    [services.montara-pass.env]
+      API_PUBLIC_URL = "https://api.{{domain}}"
+      APP_NAME = "montara-pass"
+      AUTH_BASE_URL = "https://api.{{domain}}"
+      CORS_ALLOWED_ORIGINS = "https://{{domain}}"
+      DB_DSN = "postgres://montara:${{montara-pass-postgres.POSTGRES_PASSWORD}}@${{montara-pass-postgres.SLIPWAY_PRIVATE_HOST}}:5432/montara_pass?sslmode=disable"
+      DISABLE_PASSWORD_LOGIN = ""
+      ENV = "production"
+      EXTENSION_IDS = "jmhaaghfipclnhibhdnmlgllblfhiepe,bkfhhdojledenfpmeklheilnablahfio,montara-pass@montarapass.com,montara-pass-ce@montarapass.com"
+      FROM_ADDRESS = ""
+      GOOGLE_CLIENT_ID = ""
+      GOOGLE_CLIENT_SECRET = ""
+      MIGRATE_ON_BOOT = "true"
+      PASSKEY_RP_ID = "{{domain}}"
+      PORT = "8080"
+      REDIS_URL = "redis://${{montara-pass-redis.SLIPWAY_PRIVATE_HOST}}:6379/0"
+      RESEND_API_KEY = ""
+      SEED_ON_BOOT = "true"
+      SENTRY_DSN = ""
+      SUPER_USER = "{{admin_email}}:${{montara-pass.GEN_SUPER_USER_PASSWORD}}"
+      TRUSTED_PROXIES = "10.0.1.0/24,173.245.48.0/20,103.21.244.0/22,103.22.200.0/22,103.31.4.0/22,141.101.64.0/18,108.162.192.0/18,190.93.240.0/20,188.114.96.0/20,197.234.240.0/22,198.41.128.0/17,162.158.0.0/15,104.16.0.0/13,104.24.0.0/14,172.64.0.0/13,131.0.72.0/22,2400:cb00::/32,2606:4700::/32,2803:f800::/32,2405:b500::/32,2405:8100::/32,2a06:98c0::/29,2c0f:f248::/32"
+      TURNSTILE_ENABLED = ""
+      TURNSTILE_HOSTNAMES = "{{domain}}"
+      TURNSTILE_SECRET = ""
+  [services.montara-pass-redis]
+    image = "redis:7.4-alpine"
+    command = ["redis-server", "--save", "", "--appendonly", "no"]
+  [services.montara-pass-web]
+    image = "ghcr.io/montara-project/montara-pass/community/web:v2.17.0"
+    domains = ["{{domain}}:3000"]
+    [services.montara-pass-web.env]
+      API_PUBLIC_URL = "https://api.{{domain}}"
+
+[databases]
+  [databases.montara-pass-postgres]
+    engine = "postgres"
+    version = "18-alpine"
+    [databases.montara-pass-postgres.env]
+      POSTGRES_DB = "montara_pass"
+      POSTGRES_USER = "montara"

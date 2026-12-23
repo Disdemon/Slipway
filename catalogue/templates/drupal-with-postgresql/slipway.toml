@@ -1,4 +1,4 @@
-# Drupal With Postgresql: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+# Drupal with PostgreSQL: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
 
 [services]
   [services.drupal-with-postgresql]

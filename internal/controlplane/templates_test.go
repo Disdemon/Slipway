@@ -1,10 +1,13 @@
 package controlplane
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log/slog"
+	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -12,6 +15,7 @@ import (
 	"github.com/Disdemon/Slipway/internal/jointoken"
 	"github.com/Disdemon/Slipway/internal/state"
 	"github.com/Disdemon/Slipway/internal/state/statetest"
+	"github.com/Disdemon/Slipway/templates"
 )
 
 func TestDeployTemplate(t *testing.T) {
@@ -93,5 +97,63 @@ func TestDeployTemplate(t *testing.T) {
 	}
 	if _, err := cp.DeployTemplate(ctx, "nope", "", "umami", TemplateRequest{Inputs: map[string]string{"domain": "a.example.com"}}); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("into a project that does not exist: %v", err)
+	}
+}
+
+// Every community app is deployed, each into a project of its own: none of
+// its services may be left out, whatever else it needs to run.
+func TestDeployEveryCommunityTemplate(t *testing.T) {
+	ctx := context.Background()
+	all, err := templates.Load(os.DirFS("../../catalogue/templates"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const parts = 4
+	for part := range parts {
+		t.Run(strconv.Itoa(part), func(t *testing.T) {
+			t.Parallel()
+			now := time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)
+			store := statetest.Open(t)
+			cp, err := New(Config{DataDir: t.TempDir(), Hosts: []string{"127.0.0.1"}, AgentEndpoint: "panel.example.com:7443",
+				Logger: slog.New(slog.DiscardHandler), Now: func() time.Time { return now }}, store)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := store.AddJoinToken(ctx, state.JoinToken{ID: "tok", SecretHash: jointoken.HashSecret("s"), CreatedAt: now,
+				ExpiresAt: now.Add(time.Hour), UsesLeft: 1}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := store.EnrollNode(ctx, "tok", "s", now, state.Node{ID: "n1", EnrolledAt: now}); err != nil {
+				t.Fatal(err)
+			}
+			for i, tp := range all {
+				if i%parts != part {
+					continue
+				}
+				if _, err := cp.CreateProject(ctx, tp.Name); err != nil {
+					t.Fatal(err)
+				}
+				inputs := map[string]string{}
+				for _, in := range tp.Inputs {
+					switch in.Kind {
+					case "domain":
+						inputs[in.Key] = strings.ReplaceAll(in.Key, "_", "-") + "." + tp.Name + ".example.com"
+					case "email":
+						inputs[in.Key] = "me@example.com"
+					default:
+						inputs[in.Key] = cmp.Or(in.Default, "example")
+					}
+				}
+				r, err := tp.Render(inputs)
+				if err != nil {
+					t.Errorf("%s: %v", tp.Name, err)
+					continue
+				}
+				view, err := cp.applyStackWith(ctx, state.Stack{Project: tp.Name, Name: tp.Name, Kind: state.StackSlipway}, r.Content, "", "", r.Secrets)
+				if err != nil || len(view.Warnings) > 0 {
+					t.Errorf("%s: %v %q", tp.Name, err, view.Warnings)
+				}
+			}
+		})
 	}
 }

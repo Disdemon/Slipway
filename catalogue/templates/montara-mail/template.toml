@@ -1,0 +1,26 @@
+title = "Montara Mail"
+description = "AI mail client for teams: connect Gmail, Outlook, Yahoo, iCloud, Lark, Zoho or any IMAP mailbox and get inbox triage, summaries and suggested replies, with send/reply/forward built in."
+category = "AI"
+website = "https://montaramail.web.id"
+tags = ["email", "ai", "webmail"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["montara-mail.GEN_SUPER_USER_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[[inputs]]
+  key = "admin_email"
+  label = "ADMIN_EMAIL"
+  hint = "Required by the app."
+  kind = "email"
+  default = ""
+  optional = false
+
+[generate]
+  [generate.montara-mail]
+    APP_SECRET = "base64:32"
+    GEN_SUPER_USER_PASSWORD = "alnum:24"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

@@ -1,0 +1,13 @@
+# Marqius Kern: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.marqius-kern]
+    image = "marqius/kern:0.12.20"
+    command = ["gotenberg", "--api-enable-basic-auth", "--api-disable-health-check-logging"]
+    domains = ["{{domain}}:3000"]
+    volumes = ["marqius-kern-fonts:/tmp/marqius-kern-fonts"]
+    secrets = ["GOTENBERG_API_BASIC_AUTH_PASSWORD"]
+    [services.marqius-kern.env]
+      GOTENBERG_API_BASIC_AUTH_USERNAME = "gotenberg"
+      KERN_GOTENBERG_VERSION = "8.40.0"
+      MARQIUS_LICENCE = ""

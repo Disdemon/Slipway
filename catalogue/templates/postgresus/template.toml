@@ -1,0 +1,12 @@
+title = "Postgresus"
+description = "Deprecated: the project was renamed to Databasus, use the Databasus template instead. Free, open source and self-hosted solution for automated PostgreSQL backups, frozen at its final release"
+category = "Database"
+website = "https://databasus.com"
+tags = ["postgres", "backup", "s3"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

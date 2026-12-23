@@ -1,0 +1,21 @@
+title = "Seafile"
+description = "Seafile is an open-source file sync and sharing platform."
+category = "Storage"
+website = "https://seafile.com"
+tags = ["file-manager", "file-sharing", "storage"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["seafile.INIT_SEAFILE_ADMIN_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.seafile]
+    INIT_SEAFILE_ADMIN_PASSWORD = "alnum:32"
+    JWT_PRIVATE_KEY = "alnum:32"
+    SEAFILE_MYSQL_DB_PASSWORD = "alnum:32"
+  [generate.seafile-redis]
+    REDIS_PASSWORD = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

@@ -535,8 +535,10 @@ export type FileContent = {
 
 // Template is an app Slipway deploys in a step (ADR-021): a verified one,
 // built in and deploy-tested, or a community one from a catalogue, which is
-// not (ADR-038). A community template in the list comes without its file.
+// not (ADR-038). A community template in the list comes without its file,
+// notes and parts.
 export type TemplateInput = { key: string; label: string; hint?: string; kind: 'domain' | 'email' | 'text'; default?: string; optional?: boolean }
+export type TemplatePart = { name: string; image?: string; engine?: Engine; version?: string; port?: number; volumes?: string[]; uses?: string[] }
 export type Template = {
   name: string
   title: string
@@ -549,6 +551,10 @@ export type Template = {
   images: string[]
   volumes: string[] | null
   ports: string[] | null
+  // parts are what it runs, only on the template itself, not in the list.
+  parts?: TemplatePart[]
+  // logo is the start of its logo's hash.
+  logo?: string
   file: string
   notes: string
   tier: 'verified' | 'community'

@@ -1,0 +1,16 @@
+title = "Transfer.sh"
+description = "Transfer.sh is easy file sharing from the command line and the web: upload a file and get a shareable download link. Uploaded files are stored in a persistent volume."
+category = "Storage"
+website = "https://transfer.sh"
+tags = ["file-sharing", "upload"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.transfer-sh]
+    HTTP_AUTH_PASS = "alnum:24"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

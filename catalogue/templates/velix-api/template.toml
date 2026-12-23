@@ -1,0 +1,16 @@
+title = "Velix API"
+description = "Self-hosted WhatsApp API with multi-instance support, webhooks, n8n node, and Chatwoot integration."
+category = "AI"
+website = "https://velix.dev"
+tags = ["whatsapp", "api", "messaging", "chatbot", "automation"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.velix-api]
+    JWT_SECRET = "alnum:64"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

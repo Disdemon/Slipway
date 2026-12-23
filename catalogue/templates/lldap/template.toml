@@ -1,0 +1,17 @@
+title = "LLDAP"
+description = "LLDAP is a lightweight LDAP server for authentication - a simpler alternative to OpenLDAP and Active Directory with a clean web UI for managing users and groups."
+category = "Security"
+website = "https://github.com/lldap/lldap"
+tags = ["authentication", "ldap", "identity"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.lldap]
+    GEN_KEY_SEED = "alnum:32"
+    LLDAP_LDAP_USER_PASS = "alnum:24"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

@@ -1,0 +1,18 @@
+title = "Openalgo"
+description = "OpenAlgo is an open-source algorithmic trading platform with a unified API layer across 38+ broker plugins, a strategy and flow builder, and live trading from the web UI."
+category = "Automation"
+website = "https://openalgo.in"
+tags = ["trading", "algo-trading", "finance", "brokers", "automation"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.openalgo]
+    API_KEY_PEPPER = "alnum:32"
+    APP_KEY = "alnum:32"
+    FERNET_SALT = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

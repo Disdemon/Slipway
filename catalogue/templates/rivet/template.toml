@@ -1,0 +1,16 @@
+title = "Rivet"
+description = "Rivet is an open-source orchestrator for stateful, long-lived Actors - the self-hosted Rivet Engine that schedules, routes and persists actor workloads and serves its API and dashboard on port 6420."
+category = "Database"
+website = "https://rivet.dev"
+tags = ["devops", "backend", "orchestration", "realtime"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.rivet]
+    RIVET__AUTH__ADMIN_TOKEN = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

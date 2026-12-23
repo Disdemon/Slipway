@@ -1,0 +1,12 @@
+title = "Datasette"
+description = "Datasette publishes SQLite databases as an explorable web app with a JSON API. This template starts it with an in-memory demo database so the interface works immediately; add your own SQLite files for real use."
+category = "Database"
+website = "https://datasette.io"
+tags = ["database", "sqlite", "data"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

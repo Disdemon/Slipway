@@ -1,0 +1,16 @@
+title = "Crawl4ai"
+description = "Crawl4AI is a modern AI-powered web crawler with support for screenshots, PDFs, JavaScript execution, and LLM-based extraction. Includes an interactive playground and MCP (Model Context Protocol) integration."
+category = "AI"
+website = "https://crawl4ai.com"
+tags = ["crawler", "scraping", "ai", "llm", "api"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.crawl4ai]
+    OPENAI_API_KEY = "alnum:48"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

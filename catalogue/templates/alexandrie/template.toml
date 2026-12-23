@@ -25,7 +25,8 @@ notes = "A community template converted from Coolify's catalogue; Slipway has no
 [generate]
   [generate.alexandrie-backend]
     JWT_SECRET = "alnum:32"
-    MINIO_SECRETKEY = "alnum:32"
+  [generate.alexandrie-rustfs]
+    RUSTFS_SECRET_KEY = "alnum:32"
 
 [check]
   path = "/"

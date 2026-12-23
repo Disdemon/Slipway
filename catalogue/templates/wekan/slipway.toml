@@ -1,0 +1,19 @@
+# Wekan: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.wekan]
+    image = "ghcr.io/wekan/wekan:v13.64"
+    domains = ["{{domain}}:8080"]
+    volumes = ["wekan-data:/data"]
+    [services.wekan.env]
+      BROWSER_POLICY_ENABLED = "true"
+      DDP_TRANSPORT = "sockjs"
+      METEOR_REACTIVITY_ORDER = "polling"
+      MONGO_URL = "mongodb://wekan-mongo:27017/wekan?directConnection=true"
+      ROOT_URL = "https://{{domain}}"
+      WITH_API = "true"
+      WRITABLE_PATH = "/data"
+  [services.wekan-mongo]
+    image = "mongo:7"
+    command = ["mongod", "--oplogSize", "128", "--quiet"]
+    volumes = ["wekan-mongo-data:/data/db"]

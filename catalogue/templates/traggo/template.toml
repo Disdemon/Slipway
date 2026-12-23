@@ -1,0 +1,16 @@
+title = "Traggo"
+description = "Traggo is a self-hosted, tag-based time tracking application - log your time with flexible tags instead of rigid projects, and analyze it with dashboards, lists and calendar views."
+category = "Productivity"
+website = "https://traggo.net/"
+tags = ["time-tracking", "productivity"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.traggo]
+    TRAGGO_DEFAULT_USER_PASS = "alnum:24"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

@@ -1,0 +1,17 @@
+title = "ArangoDB"
+description = "ArangoDB is a native multi-model database with flexible data models for documents, graphs, and key-values. Build high performance applications using a convenient SQL-like query language or JavaScript extensions."
+category = "Database"
+website = "https://www.arangodb.com/"
+tags = ["database", "graph-database", "nosql"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["arangodb.ARANGO_ROOT_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.arangodb]
+    ARANGO_ROOT_PASSWORD = "alnum:16"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

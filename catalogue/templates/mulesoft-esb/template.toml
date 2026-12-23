@@ -1,0 +1,12 @@
+title = "MuleSoft ESB Runtime Community Edition"
+description = "MuleSoft ESB Runtime is a lightweight, Java-based integration platform that allows you to easily integrate applications, data sources, and APIs. It provides powerful connectors and data transformation capabilities for building robust integration solutions."
+category = "Development"
+website = "https://www.mulesoft.com/"
+tags = ["integration", "api", "esb", "enterprise", "java"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

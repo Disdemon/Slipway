@@ -1,0 +1,25 @@
+title = "OpenObserve"
+description = "OpenObserve (O2) is a cloud-native observability platform that unifies logs, metrics, and traces into one solution."
+category = "Monitoring"
+website = "https://openobserve.ai/"
+tags = ["apm", "logs", "metrics", "monitoring", "observability", "opentelemetry", "traces"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["openobserve.ZO_ROOT_USER_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[[inputs]]
+  key = "admin_email"
+  label = "ADMIN_EMAIL"
+  hint = "Required by the app."
+  kind = "email"
+  default = ""
+  optional = false
+
+[generate]
+  [generate.openobserve]
+    ZO_ROOT_USER_PASSWORD = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

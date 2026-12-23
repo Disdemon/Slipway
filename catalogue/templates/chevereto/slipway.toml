@@ -1,0 +1,26 @@
+# Chevereto: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.chevereto]
+    image = "chevereto/chevereto:4"
+    domains = ["{{domain}}"]
+    volumes = ["chevereto-storage:/var/www/html/images"]
+    [services.chevereto.env]
+      CHEVERETO_DB_HOST = "${{chevereto-mysql.SLIPWAY_PRIVATE_HOST}}"
+      CHEVERETO_DB_NAME = "chevereto"
+      CHEVERETO_DB_PASS = "${{chevereto-mysql.MYSQL_PASSWORD}}"
+      CHEVERETO_DB_PORT = "3306"
+      CHEVERETO_DB_USER = "mysql"
+      CHEVERETO_HOSTNAME = "{{domain}}"
+      CHEVERETO_HOSTNAME_PATH = "/"
+      CHEVERETO_HTTPS = "0"
+      CHEVERETO_MAX_POST_SIZE = "2G"
+      CHEVERETO_MAX_UPLOAD_SIZE = "2G"
+
+[databases]
+  [databases.chevereto-mysql]
+    engine = "mysql"
+    version = "8"
+    [databases.chevereto-mysql.env]
+      MYSQL_DATABASE = "chevereto"
+      MYSQL_USER = "mysql"

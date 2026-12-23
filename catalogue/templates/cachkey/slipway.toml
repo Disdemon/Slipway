@@ -1,0 +1,31 @@
+# Cachkey: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.cachkey]
+    image = "ghcr.io/joyboy-dy/cachkey-web:0.2.0"
+    domains = ["{{domain}}:3000"]
+    [services.cachkey.env]
+      API_INTERNAL_URL = "http://cachkey-api:3001"
+      APP_URL = "https://{{domain}}"
+  [services.cachkey-api]
+    image = "ghcr.io/joyboy-dy/cachkey-api:0.2.0"
+    secrets = ["BETTER_AUTH_SECRET", "ENCRYPTION_KEY"]
+    [services.cachkey-api.env]
+      APP_URL = "https://{{domain}}"
+      DATABASE_URL = "postgresql://cachkey:${{cachkey-postgres.POSTGRES_PASSWORD}}@${{cachkey-postgres.SLIPWAY_PRIVATE_HOST}}:5432/cachkey"
+      EMAIL_FROM = "Cachkey <no-reply@example.com>"
+      EMAIL_PROVIDER = "smtp"
+      RESEND_API_KEY = ""
+      SMTP_HOST = ""
+      SMTP_PASSWORD = ""
+      SMTP_PORT = "587"
+      SMTP_SECURE = "false"
+      SMTP_USER = ""
+
+[databases]
+  [databases.cachkey-postgres]
+    engine = "postgres"
+    version = "17-alpine"
+    [databases.cachkey-postgres.env]
+      POSTGRES_DB = "cachkey"
+      POSTGRES_USER = "cachkey"

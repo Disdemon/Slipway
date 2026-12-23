@@ -1,0 +1,28 @@
+# Excaliself: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.excaliself]
+    image = "ghcr.io/maciekzygmunt/excaliself:0.15.1"
+    domains = ["{{domain}}:3000"]
+    secrets = ["BETTER_AUTH_SECRET"]
+    [services.excaliself.env]
+      BASE_URL = "https://{{domain}}"
+      DATABASE_URL = "postgresql://excaliself:${{excaliself-db.POSTGRES_PASSWORD}}@${{excaliself-db.SLIPWAY_PRIVATE_HOST}}:5432/excaliself"
+      GOOGLE_CLIENT_ID = ""
+      GOOGLE_CLIENT_SECRET = ""
+      MICROSOFT_CLIENT_ID = ""
+      MICROSOFT_CLIENT_SECRET = ""
+      MICROSOFT_TENANT_ID = ""
+      OIDC_CLIENT_ID = ""
+      OIDC_CLIENT_SECRET = ""
+      OIDC_ISSUER = ""
+      OIDC_NAME = ""
+      SSO_ALLOWED_DOMAINS = ""
+
+[databases]
+  [databases.excaliself-db]
+    engine = "postgres"
+    version = "17-alpine"
+    [databases.excaliself-db.env]
+      POSTGRES_DB = "excaliself"
+      POSTGRES_USER = "excaliself"

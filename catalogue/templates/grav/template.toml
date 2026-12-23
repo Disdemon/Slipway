@@ -1,0 +1,12 @@
+title = "Grav"
+description = "Grav is a modern, fast, flat-file CMS: content lives in Markdown files, no database needed. This template runs the official Grav image with the Admin panel; Grav auto-installs into a persistent volume on first start."
+category = "CMS"
+website = "https://getgrav.org"
+tags = ["cms", "website", "flat-file"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

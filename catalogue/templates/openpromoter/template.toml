@@ -1,0 +1,17 @@
+title = "Openpromoter"
+description = "OpenPromoter is open-source affiliate and referral program software for SaaS. It tracks referrals from Stripe, Paddle and Lemon Squeezy, checks for fraud and prepares partner payouts with 0% payout fees."
+category = "Finance"
+website = "https://openpromoter.com/"
+tags = ["business", "finance", "open-source", "self-hosted"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.openpromoter]
+    BETTER_AUTH_SECRET = "base64:32"
+    ENCRYPTION_KEY = "base64:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

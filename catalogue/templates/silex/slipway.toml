@@ -1,0 +1,14 @@
+# Silex: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.silex]
+    image = "silexlabs/silex:3.7.0"
+    domains = ["{{domain}}:6805"]
+    volumes = ["silex-storage:/silex/silex/storage", "silex-hosting:/silex/silex/hosting"]
+    secrets = ["SILEX_SESSION_SECRET"]
+    [services.silex.env]
+      HOSTING_CONNECTORS = "fs,download"
+      SILEX_FS_HOSTING_ROOT = "/silex/silex/hosting"
+      SILEX_FS_ROOT = "/silex/silex/storage"
+      SILEX_URL = "https://{{domain}}"
+      STORAGE_CONNECTORS = "fs"

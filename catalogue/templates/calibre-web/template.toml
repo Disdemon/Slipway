@@ -1,4 +1,4 @@
-title = "Calibre Web"
+title = "Calibre-Web"
 description = "Calibre-web is a web app providing a clean interface for browsing, reading and downloading eBooks."
 category = "Media"
 website = "https://github.com/linuxserver/docker-calibre-web"

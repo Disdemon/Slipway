@@ -1,0 +1,12 @@
+title = "OliveTin"
+description = "OliveTin gives safe and simple access to predefined shell commands from a web interface - run diagnostics, backups and service actions from your phone or browser with one click."
+category = "Automation"
+website = "https://olivetin.app/"
+tags = ["automation", "dashboard", "shell"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

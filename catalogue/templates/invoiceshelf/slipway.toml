@@ -1,0 +1,36 @@
+# InvoiceShelf: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.invoiceshelf]
+    image = "invoiceshelf/invoiceshelf:nightly"
+    domains = ["{{domain}}:8080"]
+    volumes = ["invoiceshelf-storage:/var/www/html/storage"]
+    [services.invoiceshelf.env]
+      APP_DEBUG = "false"
+      APP_ENV = "production"
+      APP_NAME = "InvoiceShelf"
+      APP_URL = "https://{{domain}}"
+      CACHE_STORE = "file"
+      DB_CONNECTION = "pgsql"
+      DB_DATABASE = "invoiceshelf"
+      DB_HOST = "invoiceshelf-postgres"
+      DB_PASSWORD = "${{invoiceshelf-postgres.POSTGRES_PASSWORD}}"
+      DB_PORT = "5432"
+      DB_USERNAME = "invoiceshelf"
+      PHP_TZ = "UTC"
+      SANCTUM_STATEFUL_DOMAINS = "{{domain}}"
+      SESSION_DOMAIN = "{{domain}}"
+      SESSION_DRIVER = "file"
+      SESSION_ENCRYPT = "true"
+      SESSION_LIFETIME = "120"
+      SESSION_PATH = "/"
+      STARTUP_DELAY = "10"
+      TIMEZONE = "UTC"
+
+[databases]
+  [databases.invoiceshelf-postgres]
+    engine = "postgres"
+    version = "15"
+    [databases.invoiceshelf-postgres.env]
+      POSTGRES_DB = "invoiceshelf"
+      POSTGRES_USER = "invoiceshelf"

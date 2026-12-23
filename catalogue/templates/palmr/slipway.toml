@@ -1,0 +1,10 @@
+# Palmr: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.palmr]
+    image = "kyantech/palmr:latest@sha256:043dd6cdbb4d9985b376915020fb26c2037b19876674273eac310ab04cdf16f4"
+    domains = ["{{domain}}:5487"]
+    volumes = ["palmr-data:/app/server"]
+    [services.palmr.env]
+      ENABLE_S3 = "false"
+      ENCRYPTION_KEY = ""

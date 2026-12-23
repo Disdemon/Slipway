@@ -1,0 +1,16 @@
+title = "Password Pusher"
+description = "Password Pusher is an application for securely sharing passwords and other sensitive data - push a secret, share its one-time URL, and it expires after a set number of views or days."
+category = "Security"
+website = "https://pwpush.com/"
+tags = ["passwords", "security", "sharing"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.pwpush]
+    SECRET_KEY_BASE = "alnum:64"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

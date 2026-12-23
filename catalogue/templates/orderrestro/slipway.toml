@@ -1,0 +1,26 @@
+# Orderrestro: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.orderrestro]
+    image = "ghcr.io/raktim94/nodedr-restaurant-pos-web:1.49.0"
+    domains = ["{{domain}}:3000"]
+    [services.orderrestro.env]
+      HOSTNAME = "0.0.0.0"
+  [services.orderrestro-backend]
+    image = "ghcr.io/raktim94/nodedr-restaurant-pos-backend:1.49.0"
+    volumes = ["orderrestro-backend-uploads:/data/uploads", "orderrestro-backend-state:/data/state"]
+    [services.orderrestro-backend.env]
+      COOKIE_SECURE = "true"
+      CORS_ORIGIN = "https://{{domain}}"
+      DATABASE_URL = "postgresql://nodedr:${{orderrestro-db.POSTGRES_PASSWORD}}@${{orderrestro-db.SLIPWAY_PRIVATE_HOST}}:5432/nodedr_restaurant"
+      JWT_EXPIRES_IN = "12h"
+      PORT = "4000"
+      UPLOADS_DIR = "/data/uploads"
+
+[databases]
+  [databases.orderrestro-db]
+    engine = "postgres"
+    version = "16-alpine"
+    [databases.orderrestro-db.env]
+      POSTGRES_DB = "nodedr_restaurant"
+      POSTGRES_USER = "nodedr"

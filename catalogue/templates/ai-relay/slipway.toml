@@ -1,0 +1,15 @@
+# AI Relay: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.ai-relay]
+    image = "ghcr.io/moyufamily/ai-relay:3.3.2"
+    domains = ["{{domain}}:3000"]
+    volumes = ["ai-relay-data:/app/data"]
+    secrets = ["RELAY_ADMIN_KEY", "RELAY_API_KEY"]
+    [services.ai-relay.env]
+      DEPLOY_URL = "https://{{domain}}"
+      ENABLE_SELF_HOSTED_CRON = "true"
+      HOSTNAME = "0.0.0.0"
+      NODE_ENV = "production"
+      PORT = "3000"
+      RELAY_DATA_DIR = "/app/data"

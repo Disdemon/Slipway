@@ -1,0 +1,12 @@
+title = "Pingvin Share"
+description = "Pingvin Share is a self-hosted file sharing platform — a private WeTransfer alternative: upload files and share them with a link, optional password, expiry date and download limits."
+category = "Storage"
+website = "https://stonith404.github.io/pingvin-share/"
+tags = ["files", "sharing", "upload"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

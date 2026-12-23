@@ -1,0 +1,16 @@
+title = "Immich"
+description = "Self-hosted photo and video management solution."
+category = "Media"
+website = "https://immich.app/docs/overview/introduction"
+tags = ["photo", "video", "management", "server", "cloud", "storage", "sharing", "metadata", "face", "recognition"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.immich-database]
+    POSTGRES_PASSWORD = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

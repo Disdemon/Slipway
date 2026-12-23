@@ -1,0 +1,15 @@
+# Semaphore: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.semaphore]
+    image = "semaphoreui/semaphore:v2.20.23"
+    domains = ["{{domain}}:3000"]
+    volumes = ["semaphore-data:/var/lib/semaphore"]
+    secrets = ["SEMAPHORE_ACCESS_KEY_ENCRYPTION", "SEMAPHORE_ADMIN_PASSWORD"]
+    [services.semaphore.env]
+      SEMAPHORE_ADMIN = "admin"
+      SEMAPHORE_ADMIN_EMAIL = "admin@localhost"
+      SEMAPHORE_ADMIN_NAME = "Admin"
+      SEMAPHORE_DB_DIALECT = "sqlite"
+      SEMAPHORE_DB_PATH = "/var/lib/semaphore"
+      SEMAPHORE_PLAYBOOK_PATH = "/tmp/semaphore/"

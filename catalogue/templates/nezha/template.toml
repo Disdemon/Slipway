@@ -1,0 +1,12 @@
+title = "Nezha"
+description = "Nezha is a lightweight server monitoring and operations tool - a self-hosted dashboard for real-time status, alerts and remote management of all your servers from one place."
+category = "Monitoring"
+website = "https://nezha.wiki/"
+tags = ["monitoring", "server", "dashboard"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

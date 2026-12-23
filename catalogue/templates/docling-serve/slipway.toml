@@ -1,0 +1,11 @@
+# Docling Serve: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.docling-serve]
+    image = "quay.io/docling-project/docling-serve:latest@sha256:cbfd7322d71e73d3e06aafdd6dee8716d83479741d0681550e2bf10ac0d62c35"
+    domains = ["{{domain}}:5001"]
+    volumes = ["docling-serve-docling-data:/app/data"]
+    [services.docling-serve.env]
+      DOCLING_SERVE_ENABLE_UI = "1"
+      DOCLING_SERVE_HOST = "0.0.0.0"
+      DOCLING_SERVE_PORT = "5001"

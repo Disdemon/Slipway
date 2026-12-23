@@ -1,0 +1,26 @@
+# Letterfeed: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.letterfeed]
+    image = "ghcr.io/leonmuscoden/letterfeed-frontend:latest@sha256:ea31228f1b398e43a14724acb126b07083bfe79b5e28b2adc602a85473bb0716"
+    domains = ["{{domain}}:3000"]
+    [services.letterfeed.env]
+      LETTERFEED_APP_BASE_URL = "https://{{domain}}"
+      LETTERFEED_BACKEND_URL = "http://${{letterfeed-backend.SLIPWAY_PRIVATE_HOST}}:8000"
+  [services.letterfeed-backend]
+    image = "ghcr.io/leonmuscoden/letterfeed-backend:latest@sha256:29e5c53520c4a1750674c3f02f5a463cbe6726f73c0580c9fb58e93314e36594"
+    volumes = ["letterfeed-backend-data:/data"]
+    secrets = ["LETTERFEED_AUTH_PASSWORD", "LETTERFEED_SECRET_KEY"]
+    [services.letterfeed-backend.env]
+      LETTERFEED_APP_BASE_URL = "https://{{domain}}"
+      LETTERFEED_AUTH_USERNAME = "admin"
+      LETTERFEED_AUTO_ADD_NEW_SENDERS = "false"
+      LETTERFEED_BACKEND_URL = "http://${{letterfeed-backend.SLIPWAY_PRIVATE_HOST}}:8000"
+      LETTERFEED_DATABASE_URL = "sqlite:////data/letterfeed.db"
+      LETTERFEED_EMAIL_CHECK_INTERVAL = "15"
+      LETTERFEED_IMAP_PASSWORD = ""
+      LETTERFEED_IMAP_SERVER = ""
+      LETTERFEED_IMAP_USERNAME = ""
+      LETTERFEED_MARK_AS_READ = "true"
+      LETTERFEED_MOVE_TO_FOLDER = ""
+      LETTERFEED_SEARCH_FOLDER = "INBOX"

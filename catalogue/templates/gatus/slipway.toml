@@ -1,0 +1,11 @@
+# Gatus: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.gatus]
+    image = "ghcr.io/twin/gatus:v5.36.0"
+    domains = ["{{domain}}:8080"]
+    volumes = ["gatus-data:/data"]
+    [services.gatus.files]
+      "/config/config.yaml" = "FILE_CONFIG_CONFIG_YAML"
+    [services.gatus.env]
+      FILE_CONFIG_CONFIG_YAML = "storage:\n  type: sqlite\n  path: /data/data.db\n\nui:\n  title: Gatus\n  header: Gatus\n\nendpoints:\n  - name: Example website\n    group: external\n    url: \"https://example.org/\"\n    interval: 5m\n    conditions:\n      - \"[STATUS] == 200\"\n      - \"[CERTIFICATE_EXPIRATION] > 48h\"\n"

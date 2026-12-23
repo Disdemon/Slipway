@@ -1,0 +1,26 @@
+title = "Chatto (single binary)"
+description = "A fully-featured real-time chat application for teams and communities. This template deploys the single Chatto binary with embedded NATS. Note: email/password registration requires SMTP to be configured after deployment; voice/video calls are not included in the single-binary setup."
+category = "Communication"
+website = "https://chatto.run"
+tags = ["chat", "communication", "messaging", "self-hosted"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[[inputs]]
+  key = "admin_email"
+  label = "ADMIN_EMAIL"
+  hint = "Required by the app."
+  kind = "email"
+  default = ""
+  optional = false
+
+[generate]
+  [generate.chatto]
+    CHATTO_CORE_ASSETS_SIGNING_SECRET = "hex:32"
+    CHATTO_CORE_SECRET_KEY = "hex:32"
+    CHATTO_WEBSERVER_COOKIE_SIGNING_SECRET = "hex:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

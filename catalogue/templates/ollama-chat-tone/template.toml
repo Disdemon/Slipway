@@ -1,0 +1,12 @@
+title = "Ollama Chat Tone"
+description = "Self-contained Ollama chat client with local auth, streaming responses, and per-user conversations."
+category = "AI"
+website = "https://hub.docker.com/r/billnice250/chattone"
+tags = ["chatbot", "ai", "ollama", "docker"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

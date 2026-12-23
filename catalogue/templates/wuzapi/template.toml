@@ -1,0 +1,17 @@
+title = "WuzAPI"
+description = "A RESTful API service for WhatsApp with multiple device support and concurrent sessions."
+category = "Communication"
+website = "https://www.wuzapi.app/"
+tags = ["api", "whatsapp", "messaging", "automation"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.wuzapi]
+    WUZAPI_ADMIN_TOKEN = "alnum:32"
+    WUZAPI_GLOBAL_ENCRYPTION_KEY = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

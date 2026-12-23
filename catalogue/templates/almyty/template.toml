@@ -1,0 +1,19 @@
+title = "Almyty"
+description = "Open platform for building, deploying, and running AI agents. Build your team's AI assistant with the models and tools you choose, then use it in Slack, web chat or your application."
+category = "AI"
+website = "https://almyty.com"
+tags = ["ai", "agents", "self-hosted", "open-source"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.almyty]
+    ENCRYPTION_KEY = "alnum:64"
+    JWT_SECRET = "alnum:64"
+  [generate.almyty-postgres]
+    POSTGRES_PASSWORD = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

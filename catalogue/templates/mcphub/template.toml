@@ -1,10 +1,10 @@
-title = "Mcphub"
+title = "MCPHub"
 description = "MCPHub is a unified hub for centrally managing and dynamically orchestrating multiple MCP servers."
 category = "AI"
 website = "https://docs.mcphub.app/"
 tags = ["ai", "mcp", "mcp-server", "mcp-gateway", "mcp-router", "pgvector", "postgresql"]
 source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
-show = ["mcphub.ADMIN_PASSWORD", "mcphub.PASSWORD_POSTGRES"]
+show = ["mcphub.ADMIN_PASSWORD"]
 notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running.\nOptional settings it reads, which you can add on the Variables tab: OPENAI_API_KEY."
 
 [generate]
@@ -12,7 +12,8 @@ notes = "A community template converted from Coolify's catalogue; Slipway has no
     ADMIN_PASSWORD = "alnum:32"
     JWT_SECRET = "alnum:64"
     MCPHUB_CREDENTIAL_ENCRYPTION_KEY = "base64:24"
-    PASSWORD_POSTGRES = "alnum:32"
+  [generate.mcphub-postgres]
+    POSTGRES_PASSWORD = "alnum:32"
 
 [check]
   path = "/"

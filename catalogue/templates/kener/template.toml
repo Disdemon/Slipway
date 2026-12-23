@@ -1,0 +1,16 @@
+title = "Kener"
+description = "Kener is an open-source status page system for monitoring and alerting. It provides a modern interface for tracking service uptime and sending notifications."
+category = "Monitoring"
+website = "https://kener.ing/"
+tags = ["monitoring", "status-page", "alerting", "self-hosted"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.kener]
+    KENER_SECRET_KEY = "alnum:64"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

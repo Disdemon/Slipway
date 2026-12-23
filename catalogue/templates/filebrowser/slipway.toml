@@ -1,0 +1,9 @@
+# File Browser: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.filebrowser]
+    image = "hurlenko/filebrowser@sha256:09f52f48b447cef7e119c1bf9670ff17f5127f944ecfd7ec80663e85a3af0eed"
+    domains = ["{{domain}}:8080"]
+    volumes = ["filebrowser-data:/data", "filebrowser-config:/config"]
+    [services.filebrowser.env]
+      FB_BASEURL = "/filebrowser"

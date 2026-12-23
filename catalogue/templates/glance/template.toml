@@ -1,0 +1,12 @@
+title = "Glance"
+description = "A self-hosted dashboard that puts all your feeds in one place. Features RSS feeds, weather, bookmarks, site monitoring, and more in a minimal, fast interface."
+category = "Monitoring"
+website = "https://glance.app/"
+tags = ["dashboard", "monitoring", "widgets", "rss"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

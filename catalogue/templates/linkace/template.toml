@@ -1,0 +1,17 @@
+title = "LinkAce"
+description = "A self-hosted bookmark archive with link monitoring and archiving."
+category = "Productivity"
+website = "https://www.linkace.org"
+tags = ["bookmarks", "links", "archive"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.linkace]
+    DB_PASSWORD = "alnum:32"
+    GEN_APP_KEY = "base64:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

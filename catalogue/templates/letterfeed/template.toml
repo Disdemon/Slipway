@@ -1,0 +1,18 @@
+title = "Letterfeed"
+description = "Convert email newsletters into RSS feeds"
+category = "Email"
+website = "https://github.com/leonmuscoden/letterfeed"
+tags = ["email", "self-hosted", "productivity"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["letterfeed-backend.LETTERFEED_AUTH_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.letterfeed-backend]
+    LETTERFEED_AUTH_PASSWORD = "alnum:32"
+    LETTERFEED_SECRET_KEY = "alnum:64"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

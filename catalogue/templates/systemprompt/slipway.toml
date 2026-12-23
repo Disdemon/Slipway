@@ -1,0 +1,23 @@
+# Systemprompt: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.systemprompt]
+    image = "ghcr.io/systempromptio/systemprompt-template:0"
+    domains = ["{{domain}}:8080"]
+    volumes = ["systemprompt-web:/app/web", "systemprompt-storage:/app/storage/data", "systemprompt-profiles:/app/services/profiles/docker"]
+    [services.systemprompt.env]
+      ANTHROPIC_API_KEY = ""
+      DATABASE_URL = "postgres://systemprompt:${{systemprompt-postgres.POSTGRES_PASSWORD}}@${{systemprompt-postgres.SLIPWAY_PRIVATE_HOST}}:5432/systemprompt"
+      EXTERNAL_URL = "https://{{domain}}"
+      GEMINI_API_KEY = ""
+      HOST = "0.0.0.0"
+      OPENAI_API_KEY = ""
+      PORT = "8080"
+
+[databases]
+  [databases.systemprompt-postgres]
+    engine = "postgres"
+    version = "18-alpine"
+    [databases.systemprompt-postgres.env]
+      POSTGRES_DB = "systemprompt"
+      POSTGRES_USER = "systemprompt"

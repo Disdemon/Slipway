@@ -1,0 +1,9 @@
+# Papra: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.papra]
+    image = "ghcr.io/papra-hq/papra:26.7.1-rootless"
+    domains = ["{{domain}}:1221"]
+    volumes = ["papra-data:/app/data"]
+    [services.papra.env]
+      AUTH_SECRET = "<redacted>      - SERVER_BASE_URL=https://{{domain}}"

@@ -1,0 +1,12 @@
+title = "Roundcube"
+description = "Free and open source webmail software for the masses, written in PHP."
+category = "Email"
+website = "https://roundcube.net/"
+tags = ["self-hosted", "email", "webmail"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

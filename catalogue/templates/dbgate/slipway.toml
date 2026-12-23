@@ -1,0 +1,10 @@
+# DbGate: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.dbgate]
+    image = "dbgate/dbgate:7.3.6"
+    domains = ["{{domain}}:3000"]
+    volumes = ["dbgate-data:/root/.dbgate"]
+    secrets = ["PASSWORD"]
+    [services.dbgate.env]
+      LOGIN = "admin"

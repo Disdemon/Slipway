@@ -1,0 +1,21 @@
+# Monica: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.monica]
+    image = "monica:4.1.2"
+    domains = ["{{domain}}"]
+    volumes = ["monica-data:/var/www/html/storage"]
+    secrets = ["APP_KEY"]
+    [services.monica.env]
+      APP_URL = "https://{{domain}}"
+      DB_HOST = "${{monica-db.SLIPWAY_PRIVATE_HOST}}"
+      DB_PASSWORD = "${{monica-db.MYSQL_PASSWORD}}"
+      DB_USERNAME = "monica"
+  [services.monica-db]
+    image = "mariadb:11"
+    volumes = ["monica-db-mysql:/var/lib/mysql"]
+    secrets = ["MYSQL_PASSWORD"]
+    [services.monica-db.env]
+      MYSQL_DATABASE = "monica"
+      MYSQL_RANDOM_ROOT_PASSWORD = "true"
+      MYSQL_USER = "monica"

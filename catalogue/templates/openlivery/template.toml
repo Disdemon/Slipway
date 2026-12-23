@@ -1,0 +1,19 @@
+title = "Openlivery"
+description = "MIT-licensed WhatsApp AI agents for agencies, with separate client workspaces and branded portals in one self-hosted installation"
+category = "AI"
+website = "https://www.openlivery.com"
+tags = ["ai", "chat", "customer-support"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.openlivery-api]
+    ENCRYPTION_KEY = "hex:32"
+    SECRET_KEY = "hex:32"
+  [generate.openlivery-whatsapp]
+    WHATSAPP_BRIDGE_TOKEN = "hex:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

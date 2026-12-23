@@ -1,0 +1,19 @@
+title = "Serangkai"
+description = "Serangkai is a self-hosted workspace where you and your AI agents publish reports, dashboards, diagrams, charts, and small HTML apps. Agents write through MCP with scoped, revocable permissions while you organize, version, and share the results."
+category = "AI"
+website = "https://sewadahapp.github.io/serangkai/"
+tags = ["self-hosted", "ai", "mcp", "productivity"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["serangkai.ADMIN_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.serangkai]
+    ADMIN_PASSWORD = "alnum:32"
+    JWT_SECRET = "hex:16"
+    SHARE_SECRET = "hex:16"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

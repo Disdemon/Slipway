@@ -1,0 +1,17 @@
+title = "Wallabag"
+description = "wallabag is a self-hosted read-it-later application for saving, classifying, and reading web articles."
+category = "Productivity"
+website = "https://wallabag.org/"
+tags = ["read-it-later", "bookmarks", "articles", "self-hosted"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.wallabag]
+    SYMFONY__ENV__DATABASE_PASSWORD = "alnum:32"
+    SYMFONY__ENV__SECRET = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

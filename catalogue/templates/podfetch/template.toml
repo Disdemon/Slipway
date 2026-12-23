@@ -1,0 +1,17 @@
+title = "PodFetch"
+description = "PodFetch is a sleek, self-hosted podcast manager that automatically downloads new episodes, offers a web UI for listening and managing podcasts, and provides a GPodder-compatible sync API for mobile apps like AntennaPod."
+category = "Media"
+website = "https://samtv12345.github.io/PodFetch/"
+tags = ["media"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["podfetch.PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.podfetch]
+    PASSWORD = "alnum:24"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

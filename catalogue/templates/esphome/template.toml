@@ -1,0 +1,17 @@
+title = "ESPHome"
+description = "ESPHome is an open-source system to control ESP8266/ESP32 microcontrollers through simple yet powerful YAML configuration files and manage them remotely through home automation systems. Its web dashboard, the ESPHome Device Builder, lets you create, edit, validate and compile custom firmware and ..."
+category = "Automation"
+website = "https://esphome.io/"
+tags = ["iot", "smart-home", "esp32", "firmware"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["esphome.ESPHOME_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.esphome]
+    ESPHOME_PASSWORD = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

@@ -1,0 +1,16 @@
+title = "FMD Server"
+description = "A server to communicate with the FMD Android app, to locate and control your devices."
+category = "Security"
+website = "https://fmd-foss.org"
+tags = ["phone", "security", "gps", "location"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.fmd-server]
+    FMD_REGISTRATIONTOKEN = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

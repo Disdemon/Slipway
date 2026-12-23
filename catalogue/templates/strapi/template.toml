@@ -1,0 +1,17 @@
+title = "Strapi"
+description = "Strapi is an open-source headless CMS for building APIs and managing content."
+category = "CMS"
+website = "https://strapi.io"
+tags = ["headless", "cms", "content-management"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.strapi]
+    ADMIN_JWT_SECRET = "alnum:32"
+    JWT_SECRET = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

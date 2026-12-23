@@ -1,0 +1,17 @@
+title = "Hermoso"
+description = "Open-source AI marketing platform. Make image and video ads, post to social channels, run ad campaigns, send email and automate DMs from any AI agent over MCP."
+category = "AI"
+website = "https://hermoso.ai/"
+tags = ["marketing", "ai", "mcp", "social-media"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.hermoso]
+    HERMOSO_SECRET_KEY = "hex:32"
+    HERMOSO_SERVER_TOKEN = "alnum:48"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

@@ -1,0 +1,16 @@
+title = "Kwant"
+description = "Open-source, self-hosted team of AI bots in one Rust binary + SQLite — with isolated spaces, @mention handoffs, routines, approvals, MCP tools, and local Ollama support."
+category = "AI"
+website = "https://kwant.si"
+tags = ["ai", "agents", "automation", "llm", "self-hosted"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.kwant]
+    KWNT_API_TOKEN = "hex:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

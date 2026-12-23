@@ -1,0 +1,17 @@
+title = "Maxio"
+description = "MaxIO is a lightweight, single-binary S3-compatible object storage server written in Rust"
+category = "Storage"
+website = "https://github.com/coollabsio/maxio"
+tags = ["s3", "storage", "object-storage"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.maxio]
+    MAXIO_ACCESS_KEY = "alnum:20"
+    MAXIO_SECRET_KEY = "alnum:20"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

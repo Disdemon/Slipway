@@ -1,0 +1,17 @@
+# Databasement: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.databasement]
+    image = "davidcrty/databasement:1.8.4"
+    domains = ["{{domain}}:2226"]
+    volumes = ["databasement-data:/data"]
+    secrets = ["GEN_APP_KEY"]
+    [services.databasement.env]
+      APP_DISPLAY_TIMEZONE = "UTC"
+      APP_KEY = "base64:${{databasement.GEN_APP_KEY}}"
+      APP_URL = "https://{{domain}}"
+      DB_CONNECTION = "sqlite"
+      DB_DATABASE = "/data/database.sqlite"
+      ENABLE_QUEUE_WORKER = "true"
+      LOG_CHANNEL = "stderr"
+      TRUSTED_PROXIES = "*"

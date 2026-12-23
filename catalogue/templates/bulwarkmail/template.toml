@@ -1,0 +1,12 @@
+title = "Bulwark Webmail"
+description = "Bulwark is a self-hosted webmail client for JMAP mail servers such as Stalwart: mail, calendar, contacts, and files behind one login, plus an admin dashboard. You bring your own mail server; Bulwark is the interface."
+category = "Email"
+website = "https://bulwarkmail.org"
+tags = ["email", "webmail", "jmap", "mail", "stalwart"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

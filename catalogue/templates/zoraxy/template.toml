@@ -1,0 +1,12 @@
+title = "Zoraxy"
+description = "Zoraxy is a general purpose HTTP reverse proxy and forwarding tool - manage proxy hosts, TLS certificates, load balancing, redirection and access control from a simple web interface."
+category = "Networking"
+website = "https://github.com/tobychui/zoraxy"
+tags = ["reverse-proxy", "networking", "proxy"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

@@ -1,0 +1,13 @@
+# Playmat: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.playmat]
+    image = "ghcr.io/arcanite24/playmat:v0.4.0"
+    domains = ["{{domain}}:8080"]
+    volumes = ["playmat-data:/data"]
+    secrets = ["XMAGE_ADMIN_PASSWORD"]
+    [services.playmat.env]
+      XMAGE_ALLOWED_ORIGINS = "https://{{domain}}"
+      XMAGE_MEMORY = "2g"
+      XMAGE_PUBLIC_URL = "https://{{domain}}"
+      XMAGE_SERVER_NAME = "Playmat"

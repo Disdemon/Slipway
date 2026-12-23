@@ -1,0 +1,51 @@
+# Prefect: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.prefect]
+    image = "prefecthq/prefect:3.7.5-python3.12"
+    command = ["sh", "-c", "case \"$USE_AUTH\" in\n  [Tt]rue|1|[Yy]es) export PREFECT_SERVER_API_AUTH_STRING=\"$PREFECT_AUTH_USER:$PREFECT_AUTH_PASSWORD\"; export PREFECT_API_AUTH_STRING=\"$PREFECT_AUTH_USER:$PREFECT_AUTH_PASSWORD\"; echo \"Prefect basic auth enabled\" ;;\nesac\nexec prefect server start --no-services\n"]
+    domains = ["{{domain}}:4200"]
+    secrets = ["PREFECT_AUTH_PASSWORD"]
+    [services.prefect.env]
+      PREFECT_API_DATABASE_CONNECTION_URL = "postgresql+asyncpg://prefect:${{prefect-postgres.POSTGRES_PASSWORD}}@prefect-postgres:5432/prefect"
+      PREFECT_AUTH_USER = "admin"
+      PREFECT_MESSAGING_BROKER = "prefect_redis.messaging"
+      PREFECT_MESSAGING_CACHE = "prefect_redis.messaging"
+      PREFECT_REDIS_MESSAGING_DB = "0"
+      PREFECT_REDIS_MESSAGING_HOST = "prefect-redis"
+      PREFECT_REDIS_MESSAGING_PORT = "6379"
+      PREFECT_SERVER_API_HOST = "0.0.0.0"
+      PREFECT_SERVER_UI_API_URL = "https://{{domain}}/api"
+      USE_AUTH = "False"
+  [services.prefect-redis]
+    image = "redis:7.2-alpine"
+    volumes = ["prefect-redis-data:/data"]
+  [services.prefect-services]
+    image = "prefecthq/prefect:3.7.5-python3.12"
+    command = ["sh", "-c", "case \"$USE_AUTH\" in\n  [Tt]rue|1|[Yy]es) export PREFECT_SERVER_API_AUTH_STRING=\"$PREFECT_AUTH_USER:$PREFECT_AUTH_PASSWORD\"; export PREFECT_API_AUTH_STRING=\"$PREFECT_AUTH_USER:$PREFECT_AUTH_PASSWORD\"; echo \"Prefect basic auth enabled\" ;;\nesac\nexec prefect server services start\n"]
+    [services.prefect-services.env]
+      PREFECT_API_DATABASE_CONNECTION_URL = "postgresql+asyncpg://prefect:${{prefect-postgres.POSTGRES_PASSWORD}}@prefect-postgres:5432/prefect"
+      PREFECT_AUTH_PASSWORD = "${{prefect.PREFECT_AUTH_PASSWORD}}"
+      PREFECT_AUTH_USER = "admin"
+      PREFECT_MESSAGING_BROKER = "prefect_redis.messaging"
+      PREFECT_MESSAGING_CACHE = "prefect_redis.messaging"
+      PREFECT_REDIS_MESSAGING_DB = "0"
+      PREFECT_REDIS_MESSAGING_HOST = "prefect-redis"
+      PREFECT_REDIS_MESSAGING_PORT = "6379"
+      USE_AUTH = "False"
+  [services.prefect-worker]
+    image = "prefecthq/prefect:3.7.5-python3.12"
+    command = ["sh", "-c", "case \"$USE_AUTH\" in\n  [Tt]rue|1|[Yy]es) export PREFECT_API_AUTH_STRING=\"$PREFECT_AUTH_USER:$PREFECT_AUTH_PASSWORD\"; echo \"Prefect basic auth enabled\" ;;\nesac\nexec prefect worker start --pool local-pool\n"]
+    [services.prefect-worker.env]
+      PREFECT_API_URL = "http://prefect:4200/api"
+      PREFECT_AUTH_PASSWORD = "${{prefect.PREFECT_AUTH_PASSWORD}}"
+      PREFECT_AUTH_USER = "admin"
+      USE_AUTH = "False"
+
+[databases]
+  [databases.prefect-postgres]
+    engine = "postgres"
+    version = "14-alpine"
+    [databases.prefect-postgres.env]
+      POSTGRES_DB = "prefect"
+      POSTGRES_USER = "prefect"

@@ -1,0 +1,18 @@
+title = "Formbricks"
+description = "Formbricks is an open-source survey platform for collecting user and customer feedback."
+category = "Analytics"
+website = "https://formbricks.com/"
+tags = ["forms", "analytics"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.formbricks]
+    CRON_SECRET = "base64:32"
+    ENCRYPTION_KEY = "alnum:32"
+    NEXTAUTH_SECRET = "base64:64"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

@@ -1,0 +1,12 @@
+title = "TRMNL LaraPaper"
+description = "LaraPaper is a self-hosted application (BYOS) to manage TRMNL e-ink devices."
+category = "Other"
+website = "https://docs.usetrmnl.com/go/diy/byos"
+tags = ["e-ink"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

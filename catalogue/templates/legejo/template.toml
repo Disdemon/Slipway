@@ -1,0 +1,17 @@
+title = "Legejo"
+description = "Legejo is a self-hosted library for your EPUB books, with a web reader, Kobo sync, OPDS for reading apps, KOReader progress sync, shared shelves and audiobooks. Runs on SQLite with no other services needed."
+category = "Media"
+website = "https://github.com/jularboolean/legejo"
+tags = ["ebooks", "library", "reading", "kobo", "opds"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["legejo.LEGEJO_ADMIN_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.legejo]
+    LEGEJO_ADMIN_PASSWORD = "alnum:24"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

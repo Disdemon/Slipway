@@ -1,0 +1,25 @@
+title = "Corsfix"
+description = "Corsfix is an open source CORS proxy platform for fetching APIs from browser applications, with origin and target allowlists, encrypted API secrets, response caching, and a management dashboard."
+category = "Development"
+website = "https://corsfix.com"
+tags = ["proxy", "developer-tools", "networking"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[[inputs]]
+  key = "corsfix_proxy_domain"
+  label = "Domain for corsfix-proxy"
+  hint = "Another domain pointed at your servers."
+  kind = "domain"
+  default = ""
+  optional = false
+
+[generate]
+  [generate.corsfix]
+    AUTH_SECRET = "base64:32"
+    KEK_VERSION_1 = "base64:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

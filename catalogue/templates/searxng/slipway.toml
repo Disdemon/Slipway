@@ -1,0 +1,16 @@
+# SearXNG: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.searxng]
+    image = "searxng/searxng:latest@sha256:12a3ae4fb007c08a874606c05d9ba6d1a54e071c7dd1774c7929b3a4e53c8464"
+    domains = ["{{domain}}:8080"]
+    volumes = ["searxng-data:/var/cache/searxng"]
+    secrets = ["GEN_SECRET_KEY"]
+    [services.searxng.files]
+      "/etc/searxng/settings.yml" = "FILE_ETC_SEARXNG_SETTINGS_YML"
+    [services.searxng.env]
+      FILE_ETC_SEARXNG_SETTINGS_YML = "use_default_settings: true\n\nserver:\n  secret_key: \"${{searxng.GEN_SECRET_KEY}}\"\n  limiter: false\n  image_proxy: false\n\nvalkey:\n  url: valkey://${{searxng-valkey.SLIPWAY_PRIVATE_HOST}}:6379/0\n"
+  [services.searxng-valkey]
+    image = "valkey/valkey:8-alpine"
+    command = ["valkey-server", "--save", "30", "1", "--loglevel", "warning"]
+    volumes = ["searxng-valkey-data:/data"]

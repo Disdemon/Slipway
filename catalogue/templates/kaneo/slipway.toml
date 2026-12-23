@@ -1,0 +1,18 @@
+# Kaneo: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.kaneo]
+    image = "ghcr.io/usekaneo/kaneo:2.35.0"
+    domains = ["{{domain}}:5173"]
+    secrets = ["AUTH_SECRET"]
+    [services.kaneo.env]
+      DATABASE_URL = "postgresql://kaneo:${{kaneo-postgres.POSTGRES_PASSWORD}}@${{kaneo-postgres.SLIPWAY_PRIVATE_HOST}}:5432/kaneo"
+      KANEO_CLIENT_URL = "https://{{domain}}"
+
+[databases]
+  [databases.kaneo-postgres]
+    engine = "postgres"
+    version = "16-alpine"
+    [databases.kaneo-postgres.env]
+      POSTGRES_DB = "kaneo"
+      POSTGRES_USER = "kaneo"

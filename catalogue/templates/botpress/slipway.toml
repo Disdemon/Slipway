@@ -1,0 +1,24 @@
+# Botpress: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.botpress]
+    image = "botpress/server:12.31.9"
+    domains = ["{{domain}}:81"]
+    volumes = ["botpress-data:/botpress/data"]
+    [services.botpress.env]
+      BP_HOST = "0.0.0.0"
+      NODE_ENV = "production"
+      PG_HOST = "botpress-db"
+      PG_PASSWORD = "${{botpress-db.POSTGRES_PASSWORD}}"
+      PG_PORT = "5432"
+      PG_SSL = "false"
+      PG_USER = "postgres"
+      PORT = "80"
+
+[databases]
+  [databases.botpress-db]
+    engine = "postgres"
+    version = "15-alpine"
+    [databases.botpress-db.env]
+      POSTGRES_DB = "botpress"
+      POSTGRES_USER = "postgres"

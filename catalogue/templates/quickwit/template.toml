@@ -1,0 +1,12 @@
+title = "Quickwit"
+description = "Cloud-native search engine for logs and traces, with a web UI and REST API."
+category = "Monitoring"
+website = "https://quickwit.io"
+tags = ["search", "observability", "logs"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

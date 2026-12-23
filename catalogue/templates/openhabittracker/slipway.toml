@@ -1,0 +1,11 @@
+# Openhabittracker: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.openhabittracker]
+    image = "jinjinov/openhabittracker:latest@sha256:7bb024c4f6a89acaad13c58c3bea2ba4f6f170a9d4b11229e914ce3c1ba77a13"
+    domains = ["{{domain}}:8080"]
+    volumes = ["openhabittracker-data:/app/.OpenHabitTracker"]
+    secrets = ["AppSettings__JwtSecret", "AppSettings__Password"]
+    [services.openhabittracker.env]
+      AppSettings__Email = "admin@example.com"
+      AppSettings__UserName = "admin"

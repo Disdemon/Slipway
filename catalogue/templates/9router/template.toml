@@ -1,4 +1,4 @@
-title = "9router"
+title = "9Router"
 description = "Free AI coding gateway. Routes Claude Code, Codex, Cursor, Cline, Copilot requests to 40+ LLM providers with auto-fallback and token savings."
 category = "AI"
 website = "https://github.com/decolua/9router"

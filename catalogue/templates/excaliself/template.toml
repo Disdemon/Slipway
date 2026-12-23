@@ -1,0 +1,16 @@
+title = "Excaliself"
+description = "Self-hosted Excalidraw for you and your team: an open-source alternative to Excalidraw+. Shared drawings, folders, live collaboration, comments and SSO, stored in Postgres."
+category = "Productivity"
+website = "https://excaliself.com/"
+tags = ["whiteboard", "diagrams", "collaboration", "self-hosted"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.excaliself]
+    BETTER_AUTH_SECRET = "alnum:64"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

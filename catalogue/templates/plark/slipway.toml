@@ -1,0 +1,7 @@
+# Plark: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.plark]
+    image = "plarkinc/plark:latest@sha256:b28fd19eec1f5bcc88865016aa230c7c7bbf51874f71d64f191d1d461f151e8d"
+    domains = ["{{domain}}"]
+    volumes = ["plark-data:/var/data"]

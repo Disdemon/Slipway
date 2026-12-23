@@ -1,0 +1,12 @@
+title = "Mazanoke"
+description = "MAZANOKE is a modern, self-hosted image hosting and sharing platform. Upload, organize, and share your images with a clean and intuitive interface."
+category = "Media"
+website = "https://github.com/civilblur/mazanoke"
+tags = ["image-hosting", "file-sharing", "self-hosted", "media", "gallery"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

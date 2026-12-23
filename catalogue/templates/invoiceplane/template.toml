@@ -1,0 +1,16 @@
+title = "InvoicePlane"
+description = "Self-hosted invoicing app for quotes, invoices, clients and payments."
+category = "Finance"
+website = "https://www.invoiceplane.com"
+tags = ["invoicing", "finance", "business"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.invoiceplane]
+    MYSQL_PASSWORD = "alnum:16"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

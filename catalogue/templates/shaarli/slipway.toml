@@ -1,0 +1,7 @@
+# Shaarli: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.shaarli]
+    image = "shaarli/shaarli:v0.16.11"
+    domains = ["{{domain}}"]
+    volumes = ["shaarli-data:/var/www/shaarli/data", "shaarli-cache:/var/www/shaarli/cache"]

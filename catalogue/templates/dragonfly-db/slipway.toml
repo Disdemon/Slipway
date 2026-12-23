@@ -1,0 +1,8 @@
+# Dragonfly: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.dragonfly-db]
+    image = "docker.dragonflydb.io/dragonflydb/dragonfly@sha256:5fb33b152ccf54d304e1914cb6b94e0a18f06a70140762f50ed51a63de49c858"
+    domains = ["{{domain}}:6379"]
+    volumes = ["dragonfly-db-dragonflydata:/data"]
+    secrets = ["DFLY_requirepass"]

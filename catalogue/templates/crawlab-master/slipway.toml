@@ -1,0 +1,22 @@
+# Crawlab (Master): Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.crawlab-master]
+    image = "crawlabteam/crawlab:latest@sha256:a0f72ac7325ad97dd9452f56871b0c0bc90225021abbd7857f447fc14fd68abb"
+    domains = ["{{domain}}:8080"]
+    volumes = ["crawlab-master-data:/root/.crawlab", "crawlab-master-crawlab-app-data:/data", "crawlab-master-crawlab-logs:/var/log/crawlab"]
+    [services.crawlab-master.env]
+      CRAWLAB_MONGO_AUTHSOURCE = "admin"
+      CRAWLAB_MONGO_DB = "crawlab"
+      CRAWLAB_MONGO_HOST = "${{crawlab-master-mongo.SLIPWAY_PRIVATE_HOST}}"
+      CRAWLAB_MONGO_PASSWORD = "${{crawlab-master-mongo.MONGO_INITDB_ROOT_PASSWORD}}"
+      CRAWLAB_MONGO_PORT = "27017"
+      CRAWLAB_MONGO_USERNAME = "crawlab"
+      CRAWLAB_NODE_MASTER = "Y"
+
+[databases]
+  [databases.crawlab-master-mongo]
+    engine = "mongodb"
+    version = "4.2"
+    [databases.crawlab-master-mongo.env]
+      MONGO_INITDB_ROOT_USERNAME = "crawlab"

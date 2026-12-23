@@ -1,0 +1,13 @@
+# Donetick: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.donetick]
+    image = "donetick/donetick:v0.1.79"
+    domains = ["{{domain}}:2021"]
+    volumes = ["donetick-data:/donetick-data", "donetick-config:/config"]
+    secrets = ["DT_JWT_SECRET"]
+    [services.donetick.env]
+      DT_ENV = "selfhosted"
+      DT_SERVER_PUBLIC_HOST = "https://{{domain}}"
+      DT_SQLITE_PATH = "/donetick-data/donetick.db"
+      TZ = "Africa/Cairo"

@@ -1,0 +1,21 @@
+title = "Wanderer"
+description = "Wanderer is a self-hosted mapping and geolocation platform powered by Meilisearch, PocketBase, and a web frontend."
+category = "Productivity"
+website = "https://wanderer.to"
+tags = ["mapping", "geolocation", "search", "self-hosted"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["wanderer.UPLOAD_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.wanderer]
+    UPLOAD_PASSWORD = "alnum:16"
+  [generate.wanderer-db]
+    POCKETBASE_ENCRYPTION_KEY = "alnum:32"
+  [generate.wanderer-search]
+    MEILI_MASTER_KEY = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

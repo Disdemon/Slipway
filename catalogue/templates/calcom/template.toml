@@ -1,0 +1,22 @@
+title = "Calcom"
+description = "Cal.com is a scheduling and booking tool and an alternative to Calendly."
+category = "Productivity"
+website = "https://cal.com/"
+tags = ["scheduling", "booking"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.calcom]
+    CALCOM_APP_CREDENTIAL_ENCRYPTION_KEY = "base64:24"
+    CALCOM_CREDENTIAL_SYNC_SECRET = "base64:32"
+    CALCOM_SERVICE_ACCOUNT_ENCRYPTION_KEY = "base64:24"
+    CALENDSO_ENCRYPTION_KEY = "base64:24"
+    CAL_VIDEO_RECORDING_TOKEN_SECRET = "base64:32"
+    CRON_API_KEY = "hex:16"
+    NEXTAUTH_SECRET = "base64:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

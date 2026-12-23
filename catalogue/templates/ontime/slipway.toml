@@ -1,0 +1,9 @@
+# Ontime: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.ontime]
+    image = "getontime/ontime:v3.8.0"
+    domains = ["{{domain}}:4001"]
+    volumes = ["ontime-data:/data"]
+    [services.ontime.env]
+      TZ = "UTC"

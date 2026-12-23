@@ -1,0 +1,16 @@
+title = "i18n Blog (Kuno)"
+description = "Kuno is an internationalized blogging platform with a backend built in Go and a frontend in Next.js."
+category = "CMS"
+website = "https://qut.edu.kg/"
+tags = ["blog", "i18n", "nextjs", "go", "web"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.i18n-blog]
+    JWT_SECRET = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

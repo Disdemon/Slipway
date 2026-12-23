@@ -8,7 +8,7 @@ import { Modal } from './ui'
 
 const mac = navigator.platform.startsWith('Mac')
 const go: Record<string, [to: string, label: string]> = {
-  p: ['/', 'Projects'], s: ['/servers', 'Servers'], u: ['/uptime', 'Uptime'], a: ['/alerts', 'Alerts'], ',': ['/settings', 'Settings'],
+  p: ['/', 'Projects'], k: ['/marketplace', 'Marketplace'], s: ['/servers', 'Servers'], u: ['/uptime', 'Uptime'], a: ['/alerts', 'Alerts'], ',': ['/settings', 'Settings'],
 }
 const inProject: Record<string, [suffix: string, label: string]> = {
   m: ['', 'Architecture'], l: ['/logs', 'Logs'], c: ['/metrics', 'Metrics'], t: ['/activity', 'Activity'],

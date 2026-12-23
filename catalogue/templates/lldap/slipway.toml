@@ -1,0 +1,14 @@
+# LLDAP: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.lldap]
+    image = "lldap/lldap:v0.6.4-debian"
+    domains = ["{{domain}}:17170"]
+    volumes = ["lldap-data:/data"]
+    secrets = ["GEN_KEY_SEED", "LLDAP_LDAP_USER_PASS"]
+    [services.lldap.env]
+      LLDAP_DATABASE_URL = "sqlite:///data/lldap.db?mode=rwc"
+      LLDAP_JWT_SECRET = "<redacted>      - LLDAP_KEY_SEED=${{lldap.GEN_KEY_SEED}}"
+      LLDAP_LDAP_BASE_DN = "dc=example,dc=com"
+      LLDAP_LDAP_USER_DN = "admin"
+      LLDAP_LDAP_USER_EMAIL = "admin@example.com"

@@ -1,0 +1,10 @@
+# ClickHouse: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.clickhouse]
+    image = "clickhouse/clickhouse-server:latest@sha256:30aaf1793584875cc525690af0bb7c8efe96523fc1346e03a29fd9345e1a292d"
+    domains = ["{{domain}}:8123"]
+    volumes = ["clickhouse-data:/var/lib/clickhouse", "clickhouse-logs:/var/log/clickhouse-server"]
+    secrets = ["CLICKHOUSE_PASSWORD"]
+    [services.clickhouse.env]
+      CLICKHOUSE_USER = "default"

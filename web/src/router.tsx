@@ -7,6 +7,7 @@ import { useEffect, useState, type MouseEvent, type ReactNode } from 'react'
 //   /projects/<project>/<environment>/settings
 //   /projects/<project>/<environment>/activity, /logs, /metrics
 //   /projects/<project>/<environment>/services/<name>[/<tab>]
+//   /marketplace, /marketplace/[<catalogue>/]<app>
 //   /servers, /uptime, /alerts, /approvals, /settings, /settings/audit
 //
 // The older /services/<project>[/<environment>]/<name> paths still work.
@@ -17,6 +18,8 @@ export type ProjectTab = 'canvas' | 'logs' | 'metrics' | 'settings' | 'activity'
 export type Route =
   | { page: 'projects' }
   | { page: 'servers' }
+  | { page: 'marketplace' }
+  | { page: 'app'; name: string; catalogue: string }
   | { page: 'alerts' }
   | { page: 'uptime' }
   | { page: 'approvals' }
@@ -43,6 +46,8 @@ export function parse(path: string): Route {
   // /login is where a failed single sign-on comes back to (ADR-045).
   if (parts.length === 0 || (parts.length === 1 && parts[0] === 'login')) return { page: 'projects' }
   if (parts.length === 1 && parts[0] === 'servers') return { page: 'servers' }
+  if (parts.length === 1 && parts[0] === 'marketplace') return { page: 'marketplace' }
+  if (parts[0] === 'marketplace' && parts.length <= 3) return { page: 'app', name: parts[parts.length - 1], catalogue: parts.length === 3 ? parts[1] : '' }
   if (parts.length === 1 && parts[0] === 'alerts') return { page: 'alerts' }
   if (parts.length === 1 && parts[0] === 'uptime') return { page: 'uptime' }
   if (parts.length === 1 && parts[0] === 'approvals') return { page: 'approvals' }
@@ -62,6 +67,11 @@ export const projectPath = (project: string, env = PRODUCTION, suffix = '') =>
 
 export const servicePath = (project: string, env: string, name: string, tab?: PanelTab) =>
   projectPath(project, env, `/services/${enc(name)}${tab && tab !== 'deployments' ? '/' + tab : ''}`)
+
+// marketPath is an app's page in the marketplace; into, as
+// project/environment, is where it is being added.
+export const marketPath = (t?: { name: string; catalogue?: string }, into = '') =>
+  '/marketplace' + (t ? (t.catalogue ? '/' + enc(t.catalogue) : '') + '/' + enc(t.name) : '') + (into && '?into=' + into.split('/').map(enc).join('/'))
 
 // label names a service for people: project/name in production,
 // project/environment/name elsewhere.
@@ -86,10 +96,11 @@ export function useRoute(): Route {
   return parse(path)
 }
 
-export function Link({ to, className, children, title, keepScroll }: { to: string; className?: string; children: ReactNode; title?: string; keepScroll?: boolean }) {
+export function Link({ to, className, children, title, keepScroll, onNavigate }: { to: string; className?: string; children: ReactNode; title?: string; keepScroll?: boolean; onNavigate?: () => void }) {
   const onClick = (e: MouseEvent) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return
     e.preventDefault()
+    onNavigate?.()
     navigate(to, { keepScroll })
   }
   return (

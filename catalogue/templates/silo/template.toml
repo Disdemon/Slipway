@@ -1,0 +1,24 @@
+title = "Silo"
+description = "S3-Compatible Object Storage. A MinIO fork maintained by PGSTY"
+category = "Storage"
+website = "https://silo.pgsty.com"
+tags = ["s3", "file", "storage"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[[inputs]]
+  key = "silo_domain"
+  label = "Domain for silo"
+  hint = "Another domain pointed at your servers."
+  kind = "domain"
+  default = ""
+  optional = false
+
+[generate]
+  [generate.silo]
+    MINIO_ROOT_PASSWORD = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

@@ -1,0 +1,21 @@
+# InvoicePlane: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.invoiceplane]
+    image = "mhzawadi/invoiceplane:1.7.2.6"
+    domains = ["{{domain}}"]
+    volumes = ["invoiceplane-uploads:/var/www/html/uploads"]
+    secrets = ["MYSQL_PASSWORD"]
+    [services.invoiceplane.env]
+      IP_URL = "https://{{domain}}"
+      MYSQL_DB = "invoiceplane"
+      MYSQL_HOST = "invoiceplane-db"
+      MYSQL_USER = "invoiceplane"
+  [services.invoiceplane-db]
+    image = "mariadb:11.4"
+    volumes = ["invoiceplane-db-db:/var/lib/mysql"]
+    [services.invoiceplane-db.env]
+      MARIADB_DATABASE = "invoiceplane"
+      MARIADB_PASSWORD = "${{invoiceplane.MYSQL_PASSWORD}}"
+      MARIADB_RANDOM_ROOT_PASSWORD = "yes"
+      MARIADB_USER = "invoiceplane"

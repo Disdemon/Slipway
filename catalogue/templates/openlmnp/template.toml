@@ -1,0 +1,12 @@
+title = "Openlmnp"
+description = "Self-hosted accounting for French furnished rentals (LMNP): depreciation schedules, ready-to-file 2031/2033 tax forms, FEC export and Airbnb CSV import."
+category = "Finance"
+website = "https://openlmnp.fr"
+tags = ["finance", "accounting", "tax", "rental"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

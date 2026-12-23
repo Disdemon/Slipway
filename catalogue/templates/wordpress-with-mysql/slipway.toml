@@ -1,4 +1,4 @@
-# Wordpress With Mysql: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+# WordPress with MySQL: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
 
 [services]
   [services.wordpress-with-mysql]

@@ -1,0 +1,23 @@
+# YOURLS: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.yourls]
+    image = "yourls:1.9.2"
+    domains = ["{{domain}}"]
+    volumes = ["yourls-data:/var/www/html"]
+    secrets = ["YOURLS_PASS"]
+    [services.yourls.env]
+      YOURLS_DB_HOST = "yourls-mysql"
+      YOURLS_DB_NAME = "yourls"
+      YOURLS_DB_PASS = "${{yourls-mysql.MYSQL_PASSWORD}}"
+      YOURLS_DB_USER = "yourls"
+      YOURLS_SITE = "https://{{domain}}"
+      YOURLS_USER = "admin"
+
+[databases]
+  [databases.yourls-mysql]
+    engine = "mysql"
+    version = "5.7"
+    [databases.yourls-mysql.env]
+      MYSQL_DATABASE = "yourls"
+      MYSQL_USER = "yourls"

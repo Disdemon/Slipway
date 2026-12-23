@@ -1,0 +1,17 @@
+title = "Agent Zero"
+description = "Agent Zero is an open-source autonomous AI agent framework with memory and tool use capabilities."
+category = "AI"
+website = "https://www.agent-zero.ai"
+tags = ["ai", "agent", "automation"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["agent-zero.AUTH_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.agent-zero]
+    AUTH_PASSWORD = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

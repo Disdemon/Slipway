@@ -1,0 +1,27 @@
+# Strapi: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.strapi]
+    image = "elestio/strapi-production:v5.33.0"
+    domains = ["{{domain}}:1337"]
+    volumes = ["strapi-data:/srv/app"]
+    secrets = ["ADMIN_JWT_SECRET", "JWT_SECRET"]
+    [services.strapi.env]
+      DATABASE_CLIENT = "postgres"
+      DATABASE_HOST = "${{strapi-postgres.SLIPWAY_PRIVATE_HOST}}"
+      DATABASE_NAME = "strapi"
+      DATABASE_PASSWORD = "${{strapi-postgres.POSTGRES_PASSWORD}}"
+      DATABASE_PORT = "5432"
+      DATABASE_USERNAME = "strapi"
+      FAST_REFRESH = "true"
+      NODE_ENV = "production"
+      STRAPI_PLUGIN_I18N_INIT_LOCALE_CODE = "en"
+      STRAPI_TELEMETRY_DISABLED = "true"
+
+[databases]
+  [databases.strapi-postgres]
+    engine = "postgres"
+    version = "18"
+    [databases.strapi-postgres.env]
+      POSTGRES_DB = "strapi"
+      POSTGRES_USER = "strapi"

@@ -1,0 +1,12 @@
+# Roundcube: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.roundcube]
+    image = "roundcube/roundcubemail:1.6.9-apache"
+    domains = ["{{domain}}"]
+    volumes = ["roundcube-html:/var/www/html", "roundcube-db:/var/roundcube/db"]
+    [services.roundcube.env]
+      ROUNDCUBEMAIL_DB_TYPE = "sqlite"
+      ROUNDCUBEMAIL_DEFAULT_HOST = "tls://mail.example.com"
+      ROUNDCUBEMAIL_SKIN = "elastic"
+      ROUNDCUBEMAIL_SMTP_SERVER = "tls://mail.example.com"

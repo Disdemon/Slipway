@@ -1,0 +1,16 @@
+title = "Homarr"
+description = "Homarr is a dashboard for organizing and accessing all your apps from one place."
+category = "Monitoring"
+website = "https://homarr.dev/"
+tags = ["dashboard", "monitoring"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.homarr]
+    SECRET_ENCRYPTION_KEY = "hex:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

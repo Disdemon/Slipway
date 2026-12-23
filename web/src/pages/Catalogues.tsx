@@ -30,7 +30,7 @@ export function CataloguesCard() {
       actions={<Button variant="ghost" size="sm" busy={busy === 'all'} onClick={() => act('all', () => api.refreshCatalogues())}><Icon name="refresh" /> Refresh now</Button>}>
       <div className="space-y-4 px-5 py-4">
         <p className="text-sm leading-relaxed text-zinc-400">
-          Community templates appear in the template gallery beside the verified ones, marked untested. Slipway fetches each catalogue every hour,
+          Community apps appear in the Marketplace beside the ones Slipway tests, marked Community. Slipway fetches each catalogue every hour,
           and keeps the last copy that loaded if a fetch fails. Anyone who can deploy apps can deploy them, after a warning.
         </p>
         {(list.error || error) && <ErrorNote>{list.error || error}</ErrorNote>}
@@ -82,7 +82,7 @@ export function CataloguesCard() {
       {remove && (
         <Confirm
           title={`Remove ${remove.title}?`}
-          body="Its templates leave the gallery. Apps already deployed from them stay as they are."
+          body="Its apps leave the Marketplace. Apps already deployed from them stay as they are."
           confirm="Remove"
           danger
           onConfirm={async () => {

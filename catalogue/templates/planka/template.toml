@@ -1,0 +1,18 @@
+title = "Planka"
+description = "PLANKA is an elegant, Trello-like kanban board for team project tracking: projects, boards, lists and cards with real-time updates, labels, members, due dates, checklists and attachments — self-hosted, with a free Community edition."
+category = "Productivity"
+website = "https://planka.app"
+tags = ["productivity", "kanban", "project-management"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["planka.DEFAULT_ADMIN_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.planka]
+    DEFAULT_ADMIN_PASSWORD = "alnum:32"
+    SECRET_KEY = "base64:64"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

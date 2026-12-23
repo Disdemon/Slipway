@@ -1,0 +1,10 @@
+# Satgas: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.satgas]
+    image = "ghcr.io/zeative/satgas:0.1.13"
+    domains = ["{{domain}}:4317"]
+    volumes = ["satgas-data:/data", "satgas-home:/home/node"]
+    secrets = ["SATGAS_TOKEN"]
+    [services.satgas.env]
+      SATGAS_PUBLIC_URL = "https://{{domain}}"

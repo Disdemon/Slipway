@@ -1,0 +1,17 @@
+title = "Uptimy Agent"
+description = "Uptimy Agent is a lightweight, open-source uptime monitor with a status page: HTTP, TCP, ping, DNS, TLS and database checks, heartbeats for cron jobs, and alerts to Slack, Discord, Telegram, email and more. A single Go binary that idles at a few MiB of memory."
+category = "Monitoring"
+website = "https://www.upti.my/agent"
+tags = ["monitoring", "uptime", "status-page", "alerts"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["uptimy-agent.ADMIN_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.uptimy-agent]
+    ADMIN_PASSWORD = "alnum:24"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

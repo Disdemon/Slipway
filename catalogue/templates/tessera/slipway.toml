@@ -1,0 +1,12 @@
+# Tessera: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.tessera]
+    image = "ghcr.io/limatura/tessera:1.0.1"
+    domains = ["{{domain}}:12923"]
+    volumes = ["tessera-data:/data"]
+    [services.tessera.env]
+      TESSERA_DATABASE__URL = "sqlite:///data/tessera.db?mode=rwc"
+      TESSERA_SERVER__DATA_DIR = "/data"
+      TESSERA_SERVER__HOST = "0.0.0.0"
+      TESSERA_SERVER__PORT = "12923"

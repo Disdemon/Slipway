@@ -1,0 +1,12 @@
+title = "Qui"
+description = "A fast, modern web interface for qBittorrent. Manage multiple qBittorrent instances from a single, lightweight application built by autobrr."
+category = "Media"
+website = "https://getqui.com"
+tags = ["torrent", "qbittorrent", "download", "media", "self-hosted"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

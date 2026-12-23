@@ -1,0 +1,17 @@
+title = "Codex Docs"
+description = "CodeX is a comprehensive platform that brings together passionate engineers, designers, and specialists to create high-quality open-source projects. It includes Editor.js, Hawk.so, CodeX Notes, and more."
+category = "Development"
+website = "https://codex.so"
+tags = ["documentation", "development", "collaboration"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.codex-docs]
+    APP_CONFIG_auth_password = "alnum:16"
+    APP_CONFIG_auth_secret = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

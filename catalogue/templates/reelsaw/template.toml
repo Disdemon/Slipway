@@ -1,0 +1,16 @@
+title = "Reelsaw"
+description = "Reelsaw is a self-hosted, AI-powered video clipper: paste a YouTube link or upload a video and it transcribes it, asks a language model for the most clippable moments, reframes the speaker into vertical 9:16 with face tracking, cuts fillers and burns in word-highlight captions. Open source (AGPL-..."
+category = "AI"
+website = "https://reelsaw.com"
+tags = ["video", "ai", "self-hosted"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.reelsaw]
+    BETTER_AUTH_SECRET = "base64:48"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

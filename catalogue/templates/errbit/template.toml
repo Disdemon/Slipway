@@ -1,0 +1,18 @@
+title = "Errbit"
+description = "Open-source, self-hosted error catcher, Airbrake API compliant, for collecting and managing application errors."
+category = "Monitoring"
+website = "https://errbit.com"
+tags = ["error-tracking", "monitoring", "airbrake"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["errbit.ERRBIT_ADMIN_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.errbit]
+    ERRBIT_ADMIN_PASSWORD = "alnum:20"
+    SECRET_KEY_BASE = "base64:64"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

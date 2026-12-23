@@ -1,0 +1,16 @@
+title = "Coral"
+description = "Coral is a revolutionary commenting platform designed to enhance website interactions. It features smart technology for meaningful discussions, journalist identification, moderation tools with AI support, and complete data control without ads or trackers. Used by major news sites worldwide."
+category = "Communication"
+website = "https://coralproject.net/"
+tags = ["communication", "community", "privacy"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.coralproject]
+    SIGNING_SECRET = "alnum:45"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

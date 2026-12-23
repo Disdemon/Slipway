@@ -1,0 +1,20 @@
+title = "AutoGPT"
+description = "AutoGPT gives you a team of AI experts for research, content, sales, and operations."
+category = "AI"
+website = "https://agpt.co"
+tags = ["ai", "agents", "automation"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[[inputs]]
+  key = "admin_email"
+  label = "ADMIN_EMAIL"
+  hint = "Required by the app."
+  kind = "email"
+  default = ""
+  optional = false
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

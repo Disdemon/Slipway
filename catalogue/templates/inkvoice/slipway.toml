@@ -1,0 +1,15 @@
+# Inkvoice: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.inkvoice]
+    image = "ghcr.io/pigontech/inkvoice:0.3.0"
+    domains = ["{{domain}}:3000"]
+    volumes = ["inkvoice-data:/app/data"]
+    secrets = ["ADMIN_PASS", "JWT_SECRET"]
+    memory = "512m"
+    [services.inkvoice.env]
+      ADMIN_USER = "admin"
+      COOKIE_SECURE = "false"
+      DATABASE_PATH = "/app/data/invoice.db"
+      HOST = "0.0.0.0"
+      PORT = "3000"

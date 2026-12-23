@@ -1,0 +1,38 @@
+# Immich: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.immich]
+    image = "ghcr.io/immich-app/immich-server:v3.4.1"
+    domains = ["{{domain}}:2283"]
+    volumes = ["immich-uploads:/usr/src/app/upload"]
+    [services.immich.env]
+      DB_DATABASE_NAME = "immich"
+      DB_DATA_LOCATION = "./postgres"
+      DB_HOSTNAME = "${{immich-database.SLIPWAY_PRIVATE_HOST}}"
+      DB_PASSWORD = "${{immich-database.POSTGRES_PASSWORD}}"
+      DB_USERNAME = "postgres"
+      IMMICH_MACHINE_LEARNING_URL = "http://immich-machine-learning:3003"
+      REDIS_HOSTNAME = "${{immich-redis.SLIPWAY_PRIVATE_HOST}}"
+      TZ = "Etc/UTC"
+      UPLOAD_LOCATION = "./library"
+  [services.immich-database]
+    image = "ghcr.io/immich-app/postgres:14-vectorchord0.4.3-pgvectors0.2.0"
+    volumes = ["immich-database-postgres-data:/var/lib/postgresql/data"]
+    secrets = ["POSTGRES_PASSWORD"]
+    [services.immich-database.env]
+      DB_STORAGE_TYPE = "SSD"
+      POSTGRES_DB = "immich"
+      POSTGRES_INITDB_ARGS = "--data-checksums"
+      POSTGRES_USER = "postgres"
+  [services.immich-machine-learning]
+    image = "ghcr.io/immich-app/immich-machine-learning:v3.4.1"
+    volumes = ["immich-machine-learning-data:/cache"]
+    [services.immich-machine-learning.env]
+      DB_DATABASE_NAME = "immich"
+      DB_DATA_LOCATION = "./postgres"
+      DB_PASSWORD = "${{immich-database.POSTGRES_PASSWORD}}"
+      DB_USERNAME = "postgres"
+      TZ = "Etc/UTC"
+      UPLOAD_LOCATION = "./library"
+  [services.immich-redis]
+    image = "valkey/valkey:9-alpine"

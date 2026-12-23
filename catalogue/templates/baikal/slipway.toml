@@ -1,0 +1,9 @@
+# Baikal: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.baikal]
+    image = "ckulka/baikal:nginx-php8.2"
+    domains = ["{{domain}}"]
+    volumes = ["baikal-config:/var/www/baikal/config", "baikal-data:/var/www/baikal/Specific"]
+    [services.baikal.env]
+      TZ = "UTC"

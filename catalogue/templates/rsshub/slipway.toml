@@ -1,0 +1,16 @@
+# RSSHub: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.rsshub]
+    image = "diygod/rsshub@sha256:43d8f29639bbce1788ac6a5a375cce87a076a4b6381f543747cf27d24daa9e35"
+    domains = ["{{domain}}:1200"]
+    [services.rsshub.env]
+      CACHE_TYPE = "redis"
+      NODE_ENV = "production"
+      PUPPETEER_WS_ENDPOINT = "ws://${{rsshub-browserless.SLIPWAY_PRIVATE_HOST}}:3000"
+      REDIS_URL = "redis://${{rsshub-redis.SLIPWAY_PRIVATE_HOST}}:6379/"
+  [services.rsshub-browserless]
+    image = "browserless/chrome@sha256:57d19e414d9fe4ae9d2ab12ba768c97f38d51246c5b31af55a009205c136012f"
+  [services.rsshub-redis]
+    image = "redis:alpine"
+    volumes = ["rsshub-redis-data:/data"]

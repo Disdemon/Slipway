@@ -1,0 +1,17 @@
+# Ackee: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.ackee]
+    image = "electerious/ackee:3.4.2"
+    domains = ["{{domain}}:3000"]
+    secrets = ["ACKEE_PASSWORD"]
+    [services.ackee.env]
+      ACKEE_MONGODB = "mongodb://mongo:${{ackee-mongo.MONGO_INITDB_ROOT_PASSWORD}}@${{ackee-mongo.SLIPWAY_PRIVATE_HOST}}:27017"
+      ACKEE_USERNAME = "default"
+
+[databases]
+  [databases.ackee-mongo]
+    engine = "mongodb"
+    version = "4"
+    [databases.ackee-mongo.env]
+      MONGO_INITDB_ROOT_USERNAME = "mongo"

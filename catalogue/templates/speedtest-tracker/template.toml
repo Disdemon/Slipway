@@ -1,0 +1,16 @@
+title = "Speedtest Tracker"
+description = "Speedtest Tracker runs scheduled internet speed tests and stores the results in a self-hosted dashboard."
+category = "Monitoring"
+website = "https://docs.speedtest-tracker.dev/"
+tags = ["monitoring", "network", "speedtest"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.speedtest-tracker]
+    GEN_APP_KEY = "base64:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

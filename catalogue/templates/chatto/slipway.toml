@@ -1,0 +1,21 @@
+# Chatto (single binary): Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.chatto]
+    image = "ghcr.io/chattocorp/chatto:0.4"
+    domains = ["{{domain}}:4000"]
+    volumes = ["chatto-data:/data"]
+    secrets = ["CHATTO_CORE_ASSETS_SIGNING_SECRET", "CHATTO_CORE_SECRET_KEY", "CHATTO_WEBSERVER_COOKIE_SIGNING_SECRET"]
+    [services.chatto.env]
+      CHATTO_NATS_EMBEDDED_DATA_DIR = "/data"
+      CHATTO_NATS_EMBEDDED_ENABLED = "true"
+      CHATTO_OWNERS_EMAILS = "{{admin_email}}"
+      CHATTO_SMTP_ENABLED = "false"
+      CHATTO_SMTP_FROM = ""
+      CHATTO_SMTP_HOST = ""
+      CHATTO_SMTP_PASSWORD = ""
+      CHATTO_SMTP_PORT = "587"
+      CHATTO_SMTP_TLS = "mandatory"
+      CHATTO_SMTP_USERNAME = ""
+      CHATTO_WEBSERVER_PORT = "4000"
+      CHATTO_WEBSERVER_URL = "https://{{domain}}"

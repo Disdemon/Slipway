@@ -1,0 +1,9 @@
+# GitBucket: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.gitbucket]
+    image = "ghcr.io/gitbucket/gitbucket:4.48.0"
+    domains = ["{{domain}}:8080"]
+    volumes = ["gitbucket-data:/gitbucket"]
+    [services.gitbucket.env]
+      GITBUCKET_HOME = "/gitbucket"

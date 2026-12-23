@@ -1,0 +1,10 @@
+# Bulwark Webmail: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.bulwarkmail]
+    image = "ghcr.io/bulwarkmail/webmail:1.21.2"
+    domains = ["{{domain}}:3000"]
+    volumes = ["bulwarkmail-data:/app/data"]
+    [services.bulwarkmail.env]
+      HOSTNAME = "0.0.0.0"
+      PORT = "3000"

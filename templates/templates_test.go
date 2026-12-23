@@ -10,7 +10,9 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/Disdemon/Slipway/internal/compose"
 	"github.com/Disdemon/Slipway/internal/manifest"
+	"github.com/Disdemon/Slipway/internal/workload"
 )
 
 // Every template loads: its files parse, it renders into a slipway.toml
@@ -173,5 +175,78 @@ func TestRenovateFindsEveryImage(t *testing.T) {
 		if !slices.Equal(found, want) {
 			t.Errorf("%s: Renovate finds %v, the template runs %v", tp.Name, found, want)
 		}
+	}
+}
+
+// What the marketplace draws: each part, what it keeps and what it uses.
+func TestParts(t *testing.T) {
+	tp, err := Get("directus")
+	if err != nil {
+		t.Fatal(err)
+	}
+	byName := map[string]Part{}
+	for _, p := range tp.Parts {
+		byName[p.Name] = p
+	}
+	app, db := byName["directus"], byName["directus-db"]
+	if app.Port != 8055 || app.Image == "" || len(app.Volumes) == 0 || !slices.Contains(app.Uses, "directus-db") {
+		t.Errorf("app: %+v", app)
+	}
+	if db.Engine != "postgres" || db.Image != "" || len(db.Uses) != 0 {
+		t.Errorf("database: %+v", db)
+	}
+	for text, want := range map[string]bool{"db:5432": true, "@db/x": true, "${{db.X}}": true, "my-db": false, "db-2": false, "db_x": false, "odb": false, "": false} {
+		if refersTo(text, "db") != want {
+			t.Errorf("refersTo(%q) = %v", text, !want)
+		}
+	}
+}
+
+// A logo travels beside a template's files, and one that is not a picture is
+// left out without losing the template.
+func TestLogos(t *testing.T) {
+	all, err := All()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tp := range all {
+		if tp.LogoID == "" || len(tp.Logo.Data) == 0 {
+			t.Errorf("%s has no logo", tp.Name)
+		}
+	}
+	raw, err := BuildIndex(files, "x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ix Index
+	if err := json.Unmarshal(raw, &ix); err != nil {
+		t.Fatal(err)
+	}
+	ix.Templates[1].Logo = "data:text/html;base64,PGh0bWw+"
+	ix.Templates[2].Logo = "data:image/png;base64,PGh0bWw+"
+	raw, err = json.Marshal(ix)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := LoadCatalogue("x", raw)
+	if err != nil || len(res.Templates) != len(all) {
+		t.Fatalf("%d templates, %v %v", len(res.Templates), res.Skipped, err)
+	}
+	for i, tp := range res.Templates {
+		if want := i != 1 && i != 2; (tp.LogoID != "") != want || want && tp.LogoID != all[i].LogoID {
+			t.Errorf("%s: logo %q", tp.Name, tp.LogoID)
+		}
+	}
+}
+
+func TestWaits(t *testing.T) {
+	plan := func(name, value string) compose.Plan {
+		return compose.Plan{Name: name, Spec: workload.Spec{Env: map[string]string{"V": value}}}
+	}
+	if err := waits([]compose.Plan{plan("app", "${{db.HOST}} ${{app.KEY}}"), plan("db", "x"), plan("worker", "${{app.KEY}} ${{db.HOST}}")}); err != nil {
+		t.Error(err)
+	}
+	if err := waits([]compose.Plan{plan("app", "${{db.HOST}}"), plan("db", "${{worker.X}}"), plan("worker", "${{ app.KEY }}")}); !errors.Is(err, ErrWaits) {
+		t.Errorf("a loop: %v", err)
 	}
 }

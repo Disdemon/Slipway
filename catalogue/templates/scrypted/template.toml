@@ -1,0 +1,16 @@
+title = "Scrypted"
+description = "Scrypted is a home automation platform that integrates with various smart home devices and provides NVR capabilities for video surveillance."
+category = "Automation"
+website = "https://www.scrypted.app/"
+tags = ["home-automation", "nvr", "smart-home", "surveillance"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.scrypted]
+    SCRYPTED_WEBHOOK_UPDATE_AUTHORIZATION = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

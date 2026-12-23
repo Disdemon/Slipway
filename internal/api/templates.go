@@ -11,8 +11,8 @@ import (
 // Templates. See docs/adr/0021-templates.md.
 
 // listTemplates lists every template. A community template comes without
-// its file, which GET .../templates/{name}?catalogue= gives, to keep the
-// list small.
+// its file, notes and parts, which GET .../templates/{name}?catalogue=
+// gives, to keep the list small.
 func (s *server) listTemplates(w http.ResponseWriter, r *http.Request) {
 	all, err := s.cp.Templates(r.Context())
 	if err != nil {
@@ -21,7 +21,7 @@ func (s *server) listTemplates(w http.ResponseWriter, r *http.Request) {
 	}
 	for i := range all {
 		if all[i].Tier == templates.TierCommunity {
-			all[i].File = ""
+			all[i].File, all[i].Notes, all[i].Parts = "", "", nil
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"templates": all})
@@ -34,6 +34,31 @@ func (s *server) getTemplate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, t)
+}
+
+// templateLogo serves a template's logo. Its address has the logo's hash, so
+// browsers keep it. An SVG may hold scripts and links: the policy has it run
+// and load nothing, even opened on its own.
+func (s *server) templateLogo(w http.ResponseWriter, r *http.Request) {
+	t, err := s.cp.Template(r.Context(), r.PathValue("name"), r.URL.Query().Get("catalogue"))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if t.LogoID == "" {
+		writeError(w, http.StatusNotFound, "it has no logo")
+		return
+	}
+	h := w.Header()
+	h.Set("Content-Type", t.Logo.Type)
+	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox")
+	h.Set("X-Content-Type-Options", "nosniff")
+	if r.URL.Query().Get("v") == t.LogoID {
+		h.Set("Cache-Control", "private, max-age=31536000, immutable")
+	} else {
+		h.Set("Cache-Control", "no-cache")
+	}
+	_, _ = w.Write(t.Logo.Data)
 }
 
 // DeployTemplateRequest is the body of

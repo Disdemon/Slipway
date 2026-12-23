@@ -1,0 +1,12 @@
+# Anse: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.anse]
+    image = "ddiu8081/anse:latest@sha256:fd9afc84b9e1df02ca065170e72994b787e7d2ea881f22eda2fcd2c58e717164"
+    domains = ["{{domain}}:3000"]
+    secrets = ["SECRET_KEY", "SITE_PASSWORD"]
+    [services.anse.env]
+      HEAD_SCRIPTS = ""
+      OPENAI_API_BASE_URL = "https://api.openai.com"
+      OPENAI_API_KEY = ""
+      OPENAI_API_MODEL = "gpt-4o-mini"

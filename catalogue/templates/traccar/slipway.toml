@@ -1,0 +1,7 @@
+# Traccar: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.traccar]
+    image = "traccar/traccar:6.17.0"
+    domains = ["{{domain}}:8082"]
+    volumes = ["traccar-data:/opt/traccar/data", "traccar-logs:/opt/traccar/logs"]

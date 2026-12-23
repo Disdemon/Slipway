@@ -1,0 +1,12 @@
+# Calibre: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.calibre]
+    image = "linuxserver/calibre:7.26.0"
+    domains = ["{{domain}}:8080"]
+    volumes = ["calibre-books:/books", "calibre-data:/config"]
+    secrets = ["PASSWORD"]
+    [services.calibre.env]
+      PGID = "1000"
+      PUID = "1000"
+      TZ = "Etc/UTC"

@@ -1,0 +1,7 @@
+# Paisa: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.paisa]
+    image = "ananthakumaran/paisa:v0.8.1"
+    domains = ["{{domain}}:7500"]
+    volumes = ["paisa-data:/root/Documents/paisa"]

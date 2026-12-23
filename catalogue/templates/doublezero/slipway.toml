@@ -1,0 +1,16 @@
+# Double Zero: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.doublezero]
+    image = "liltechnomancer/double-zero:0.2.1"
+    domains = ["{{domain}}:4000"]
+    volumes = ["doublezero-db-data:/var/lib/doublezero/data"]
+    secrets = ["SECRET_KEY_BASE"]
+    [services.doublezero.env]
+      AWS_ACCESS_KEY_ID = "your-aws-access-key"
+      AWS_REGION = "your-aws-region"
+      AWS_SECRET_ACCESS_KEY = "your-aws-secret-key"
+      DATABASE_PATH = "./00.db"
+      PHX_HOST = "{{domain}}"
+      SQS_URL = "your-aws-sqs-url"
+      SYSTEM_EMAIL = ""

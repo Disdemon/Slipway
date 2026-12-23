@@ -1,0 +1,17 @@
+title = "Seedance 2.5 Video Generator"
+description = "One-page text-to-video and image-to-video web app on the Seedance 2.5 API from emaki. Set EMAKI_API_KEY; an access password is generated so only people you share it with can spend your credits."
+category = "AI"
+website = "https://emaki.ai/seedance-2-5"
+tags = ["ai", "video-generation", "text-to-video"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["emaki-video-starter.ACCESS_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.emaki-video-starter]
+    ACCESS_PASSWORD = "alnum:16"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

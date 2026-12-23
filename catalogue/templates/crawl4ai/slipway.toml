@@ -1,0 +1,15 @@
+# Crawl4ai: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.crawl4ai]
+    image = "unclecode/crawl4ai:latest@sha256:4603d7c4d69769673dfa1214fa9abbcac2a874d4d9af07d784782af528b65c68"
+    domains = ["{{domain}}:11235"]
+    secrets = ["OPENAI_API_KEY"]
+    [services.crawl4ai.env]
+      ANTHROPIC_API_KEY = ""
+      DEEPSEEK_API_KEY = ""
+      GEMINI_API_TOKEN = ""
+      GROQ_API_KEY = ""
+      LLM_PROVIDER = "openai/gpt-4o-mini"
+      MISTRAL_API_KEY = ""
+      TOGETHER_API_KEY = ""

@@ -1,0 +1,11 @@
+# Kwant: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.kwant]
+    image = "ghcr.io/alexsergivan/kwnt:0.12.28"
+    domains = ["{{domain}}:8799"]
+    volumes = ["kwant-data:/data"]
+    secrets = ["KWNT_API_TOKEN"]
+    [services.kwant.env]
+      KWNT_ALLOWED_ORIGINS = "https://{{domain}},https://{{domain}}"
+      KWNT_SIGNIN_HINT = "Copy KWNT_API_TOKEN from this service's Environment tab in Dokploy."

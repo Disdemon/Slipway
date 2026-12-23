@@ -1,0 +1,19 @@
+title = "Barrage"
+description = "Barrage is a minimalistic Deluge WebUI app with full mobile support. It features a responsive mobile-first design, allowing you to manage your torrents with ease from any device."
+category = "Media"
+website = "https://github.com/maulik9898/barrage"
+tags = ["torrents", "deluge", "mobile"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["barrage.BARRAGE_PASSWORD", "barrage.DELUGE_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.barrage]
+    BARRAGE_PASSWORD = "alnum:16"
+    DELUGE_PASSWORD = "alnum:16"
+    NEXTAUTH_SECRET = "base64:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

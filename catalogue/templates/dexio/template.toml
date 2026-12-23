@@ -1,0 +1,16 @@
+title = "Dexio"
+description = "One wiki for all your agents. AI agents read and write linked markdown pages over MCP from any machine, and people see what they know in a web app: the link graph, every page and its history."
+category = "AI"
+website = "https://dexio.wiki"
+tags = ["wiki", "knowledge-base", "markdown", "mcp", "ai", "agents"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.dexio]
+    DEXIO_SECRET_KEY = "alnum:64"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

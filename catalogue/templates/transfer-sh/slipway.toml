@@ -1,0 +1,11 @@
+# Transfer.sh: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.transfer-sh]
+    image = "dutchcoders/transfer.sh:v1.7.0"
+    command = ["--provider", "local", "--basedir", "/data", "--listener", ":8080"]
+    domains = ["{{domain}}:8080"]
+    volumes = ["transfer-sh-transfer-data:/data"]
+    secrets = ["HTTP_AUTH_PASS"]
+    [services.transfer-sh.env]
+      HTTP_AUTH_USER = "admin"

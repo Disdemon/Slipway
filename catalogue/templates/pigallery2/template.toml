@@ -1,0 +1,12 @@
+title = "PiGallery2"
+description = "A fast self-hosted photo gallery that serves images and videos from a folder."
+category = "Media"
+website = "https://github.com/bpatrik/pigallery2"
+tags = ["photos", "gallery", "media"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

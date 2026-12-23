@@ -1,0 +1,30 @@
+# Velix API: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.velix-api]
+    image = "ghcr.io/paulolinder/velix-api:1.1.0"
+    domains = ["{{domain}}:8080"]
+    volumes = ["velix-api-velix-data:/data"]
+    secrets = ["JWT_SECRET"]
+    [services.velix-api.env]
+      APP_ENV = "production"
+      DATABASE_URL = "postgres://postgres:${{velix-api-postgres.POSTGRES_PASSWORD}}@${{velix-api-postgres.SLIPWAY_PRIVATE_HOST}}:5432/velix?sslmode=disable"
+      ENGINE_AUTO_RECONNECT = "true"
+      ENGINE_MAX_INSTANCES = "200"
+      ENGINE_STORE_PATH = "/data/instances"
+      HTTP_PORT = "8080"
+      LOG_LEVEL = "info"
+      MEDIA_STORAGE_PATH = "/data/media"
+      REDIS_URL = "redis://${{velix-api-redis.SLIPWAY_PRIVATE_HOST}}:6379"
+      REGISTRATION_ENABLED = "false"
+  [services.velix-api-redis]
+    image = "redis:7-alpine"
+    volumes = ["velix-api-redis-data:/data"]
+
+[databases]
+  [databases.velix-api-postgres]
+    engine = "postgres"
+    version = "16-alpine"
+    [databases.velix-api-postgres.env]
+      POSTGRES_DB = "velix"
+      POSTGRES_USER = "postgres"

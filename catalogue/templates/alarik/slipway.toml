@@ -1,0 +1,20 @@
+# Alarik: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.alarik]
+    image = "ghcr.io/achtungsoftware/alarik:latest@sha256:4a1fe05f4526c178e37bb2eb3cff0a18555f65bc202cc2d13c7bc0542e46845a"
+    domains = ["{{domain}}:8080"]
+    volumes = ["alarik-storage:/app/Storage"]
+    secrets = ["ADMIN_PASSWORD", "JWT"]
+    [services.alarik.env]
+      ADMIN_USERNAME = "alarik"
+      ALLOW_ACCOUNT_CREATION = "false"
+      API_BASE_URL = "https://{{domain}}"
+      CONSOLE_BASE_URL = "https://{{alarik_console_domain}}"
+  [services.alarik-console]
+    image = "ghcr.io/achtungsoftware/alarik-console:latest@sha256:f7abd3efb08099dbd0a585bf5b93c67817b8e6b33a85abcd414578b9c8bf97c5"
+    domains = ["{{alarik_console_domain}}:3000"]
+    [services.alarik-console.env]
+      NUXT_PUBLIC_ALLOW_ACCOUNT_CREATION = "false"
+      NUXT_PUBLIC_API_BASE_URL = "https://{{domain}}"
+      NUXT_PUBLIC_CONSOLE_BASE_URL = "https://{{alarik_console_domain}}"

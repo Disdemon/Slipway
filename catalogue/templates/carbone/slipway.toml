@@ -1,0 +1,10 @@
+# Carbone: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.carbone]
+    image = "carbone/carbone-ee:full-4.25.5"
+    domains = ["{{domain}}:4000"]
+    volumes = ["carbone-template:/app/template"]
+    secrets = ["CARBONE_EE_LICENSE"]
+    [services.carbone.env]
+      CARBONE_EE_STUDIO = "true"

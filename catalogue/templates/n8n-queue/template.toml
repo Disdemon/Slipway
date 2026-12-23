@@ -1,0 +1,16 @@
+title = "n8n Queue Mode"
+description = "n8n running in queue mode for high-throughput production workloads: the main instance handles the editor and webhooks while a scalable pool of workers executes workflows from a Redis (Bull) queue, backed by PostgreSQL."
+category = "Automation"
+website = "https://n8n.io/"
+tags = ["automation", "workflow", "low-code", "queue"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.n8n-queue]
+    N8N_ENCRYPTION_KEY = "base64:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

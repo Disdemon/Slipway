@@ -1,0 +1,19 @@
+title = "Cypht"
+description = "Lightweight open source webmail aggregator. Read and send mail from multiple IMAP, SMTP, JMAP and EWS accounts in one place."
+category = "Email"
+website = "https://cypht.org/"
+tags = ["self-hosted", "email", "webmail"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["cypht.AUTH_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.cypht]
+    AUTH_PASSWORD = "alnum:24"
+    DB_PASS = "alnum:32"
+    REDIS_PASS = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

@@ -1,4 +1,4 @@
-# Joomla With Mariadb: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+# Joomla with MariaDB: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
 
 [services]
   [services.joomla-with-mariadb]

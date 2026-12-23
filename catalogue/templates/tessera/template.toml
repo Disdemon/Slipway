@@ -1,0 +1,12 @@
+title = "Tessera"
+description = "Self-hosted file and note sharing that cleans up after itself. Expiring links, optional passwords and download limits, with an admin panel built in."
+category = "Storage"
+website = "https://github.com/Limatura/tessera"
+tags = ["file-sharing", "storage"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

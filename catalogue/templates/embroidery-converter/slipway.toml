@@ -1,0 +1,8 @@
+# Embroidery File Converter: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.embroidery-converter]
+    image = "mavenwright/embroidery-converter:1.0.0"
+    domains = ["{{domain}}:8080"]
+    [services.embroidery-converter.env]
+      SHOW_CREDIT = "true"

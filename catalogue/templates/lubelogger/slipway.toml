@@ -1,0 +1,12 @@
+# LubeLogger: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.lubelogger]
+    image = "ghcr.io/hargata/lubelogger:v1.6.5"
+    domains = ["{{domain}}:8080"]
+    volumes = ["lubelogger-data:/App/data", "lubelogger-keys:/root/.aspnet/DataProtection-Keys"]
+    [services.lubelogger.env]
+      EnableAuth = "false"
+      LANG = "en_US.UTF-8"
+      LC_ALL = "en_US.UTF-8"
+      LUBELOGGER_DOMAIN = "https://{{domain}}"

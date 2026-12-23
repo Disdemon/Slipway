@@ -1,0 +1,12 @@
+title = "Logseq"
+description = "Logseq is a privacy-first, open-source knowledge base and outliner that works on top of local Markdown and Org-mode files: daily journals, blocks with references and backlinks, tasks, queries and a graph view — an open alternative to Roam Research and Obsidian."
+category = "Productivity"
+website = "https://logseq.com/"
+tags = ["notes", "knowledge-base", "outliner", "productivity"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

@@ -1,0 +1,26 @@
+# Moodle: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.moodle]
+    image = "erseco/alpine-moodle:5.3"
+    domains = ["{{domain}}:8080"]
+    volumes = ["moodle-moodledata:/var/www/moodledata", "moodle-moodlehtml:/var/www/html"]
+    secrets = ["GEN_MOODLE_ADMIN_PASSWORD"]
+    [services.moodle.env]
+      DB_HOST = "${{moodle-db.SLIPWAY_PRIVATE_HOST}}"
+      DB_NAME = "moodle"
+      DB_PASS = "${{moodle-db.POSTGRES_PASSWORD}}"
+      DB_TYPE = "pgsql"
+      DB_USER = "moodle"
+      MOODLE_PASSWORD = "Md1!${{moodle.GEN_MOODLE_ADMIN_PASSWORD}}"
+      MOODLE_USERNAME = "admin"
+      SITE_URL = "https://{{domain}}"
+      SSLPROXY = "true"
+
+[databases]
+  [databases.moodle-db]
+    engine = "postgres"
+    version = "17-alpine"
+    [databases.moodle-db.env]
+      POSTGRES_DB = "moodle"
+      POSTGRES_USER = "moodle"

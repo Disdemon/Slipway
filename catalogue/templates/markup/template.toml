@@ -1,0 +1,17 @@
+title = "Markup"
+description = "Markup is a fast, keyboard-first markdown workspace with live preview, graph view, whiteboards, mind maps, and PostgreSQL-powered cloud sync."
+category = "Productivity"
+website = "https://home.markup.freddiephilpot.dev/"
+tags = ["markdown", "notes", "editor", "self-hosted"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["markup.WORKOS_COOKIE_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.markup]
+    WORKOS_COOKIE_PASSWORD = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

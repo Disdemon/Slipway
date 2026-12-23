@@ -1,0 +1,18 @@
+title = "Semaphore"
+description = "Modern web UI for running Ansible, Terraform, OpenTofu, PowerShell and Bash tasks with schedules and logs."
+category = "Automation"
+website = "https://semaphoreui.com"
+tags = ["automation", "ansible", "devops"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["semaphore.SEMAPHORE_ADMIN_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.semaphore]
+    SEMAPHORE_ACCESS_KEY_ENCRYPTION = "base64:32"
+    SEMAPHORE_ADMIN_PASSWORD = "alnum:16"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

@@ -1,0 +1,25 @@
+title = "Anonupload"
+description = "AnonUpload is a secure, anonymous file sharing application that does not require a database. It is built with privacy as a priority, ensuring that the direct filename used is not displayed."
+category = "Storage"
+website = "https://anonupload.com/"
+tags = ["file-sharing", "privacy"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["anonupload.ADMIN_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[[inputs]]
+  key = "admin_email"
+  label = "ADMIN_EMAIL"
+  hint = "Required by the app."
+  kind = "email"
+  default = ""
+  optional = false
+
+[generate]
+  [generate.anonupload]
+    ADMIN_PASSWORD = "alnum:16"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

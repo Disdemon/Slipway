@@ -1,0 +1,12 @@
+title = "Movary"
+description = "Movary is a self-hosted platform for tracking and managing your watched movies using TMDB."
+category = "Media"
+website = "https://movary.org/"
+tags = ["media", "movies", "movie-tracker", "self-hosted", "plex", "jellyfin", "emby", "kodi", "trakt", "letterboxd", "netflix", "tmdb"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

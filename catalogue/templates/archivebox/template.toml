@@ -1,0 +1,12 @@
+title = "ArchiveBox"
+description = "ArchiveBox is a self-hosted internet archiving solution for saving websites, media, and documents."
+category = "Productivity"
+website = "https://archivebox.io/"
+tags = ["archive", "bookmarks", "web"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

@@ -1,0 +1,34 @@
+# Tela: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.tela]
+    image = "ghcr.io/zcag/tela-proxy:0.7.0"
+    domains = ["{{domain}}"]
+    volumes = ["tela-caddy-data:/data", "tela-caddy-config:/config"]
+    [services.tela.env]
+      TELA_SITE_ADDRESS = ":80"
+      TELA_UPSTREAM_BACKEND = "tela-backend:8080"
+      TELA_UPSTREAM_FRONTEND = "tela-frontend:80"
+  [services.tela-backend]
+    image = "ghcr.io/zcag/tela-backend:0.7.0"
+    secrets = ["TELA_API_KEY_SECRET", "TELA_SHARE_SECRET"]
+    [services.tela-backend.env]
+      TELA_DATABASE_URL = "postgres://tela:${{tela-postgres.POSTGRES_PASSWORD}}@tela-postgres:5432/tela?sslmode=disable"
+      TELA_DECK_URL = "http://tela-deck:3344"
+      TELA_GOTENBERG_URL = "http://tela-gotenberg:3000"
+      TELA_PDF_RENDER_BASE_URL = "http://tela"
+      TELA_PUBLIC_BASE_URL = "https://{{domain}}"
+  [services.tela-deck]
+    image = "ghcr.io/zcag/tela-deck:0.7.0"
+    volumes = ["tela-deck-deckcache:/data"]
+  [services.tela-frontend]
+    image = "ghcr.io/zcag/tela-frontend:0.7.0"
+  [services.tela-gotenberg]
+    image = "gotenberg/gotenberg:8"
+  [services.tela-postgres]
+    image = "pgvector/pgvector:pg17"
+    volumes = ["tela-postgres-pgdata:/var/lib/postgresql/data"]
+    secrets = ["POSTGRES_PASSWORD"]
+    [services.tela-postgres.env]
+      POSTGRES_DB = "tela"
+      POSTGRES_USER = "tela"

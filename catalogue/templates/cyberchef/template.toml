@@ -1,0 +1,12 @@
+title = "CyberChef"
+description = "CyberChef is a web application for encryption, encoding, compression, and data analysis, developed by GCHQ."
+category = "Security"
+website = "https://gchq.github.io/CyberChef/"
+tags = ["security", "encryption", "data-analysis"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

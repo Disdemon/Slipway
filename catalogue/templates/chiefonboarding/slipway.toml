@@ -1,0 +1,18 @@
+# Chief-Onboarding: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.chiefonboarding]
+    image = "chiefonboarding/chiefonboarding:v2.2.5"
+    domains = ["{{domain}}:8000"]
+    secrets = ["SECRET_KEY"]
+    [services.chiefonboarding.env]
+      ALLOWED_HOSTS = "{{domain}}"
+      DATABASE_URL = "postgres://postgres:${{chiefonboarding-db.POSTGRES_PASSWORD}}@${{chiefonboarding-db.SLIPWAY_PRIVATE_HOST}}:5432/chiefonboarding"
+
+[databases]
+  [databases.chiefonboarding-db]
+    engine = "postgres"
+    version = "13"
+    [databases.chiefonboarding-db.env]
+      POSTGRES_DB = "chiefonboarding"
+      POSTGRES_USER = "postgres"

@@ -1,0 +1,22 @@
+# Legejo: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.legejo]
+    image = "slurvdjur/legejo:1.33.0"
+    domains = ["{{domain}}:3000"]
+    volumes = ["legejo-data:/data"]
+    secrets = ["LEGEJO_ADMIN_PASSWORD"]
+    [services.legejo.env]
+      LEGEJO_ADMIN_USER = "admin"
+      LEGEJO_AI_API_KEY = ""
+      LEGEJO_FULLTEXT = ""
+      LEGEJO_MAIL_FROM = ""
+      LEGEJO_MCP = "false"
+      LEGEJO_OIDC_CLIENT_ID = ""
+      LEGEJO_OIDC_CLIENT_SECRET = ""
+      LEGEJO_OIDC_ISSUER = ""
+      LEGEJO_PUBLIC_URL = "https://{{domain}}"
+      LEGEJO_SMTP_HOST = ""
+      LEGEJO_SMTP_PASSWORD = ""
+      LEGEJO_SMTP_PORT = "587"
+      LEGEJO_SMTP_USER = ""

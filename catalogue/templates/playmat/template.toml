@@ -1,0 +1,17 @@
+title = "Playmat"
+description = "Self-hosted web client and server for XMage, the open-source Magic: The Gathering rules engine. Play against AI, Career mode, or friends in any browser with no desktop install required."
+category = "Media"
+website = "https://arcanite24.github.io/playmat/"
+tags = ["gaming", "card-game", "mtg"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["playmat.XMAGE_ADMIN_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.playmat]
+    XMAGE_ADMIN_PASSWORD = "alnum:24"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

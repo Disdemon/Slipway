@@ -1,0 +1,28 @@
+# Misaka Danmu Server: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.misaka-danmu-server]
+    image = "l429609201/misaka_danmu_server:latest@sha256:4c3e6bf993e8559096b290ac30d53ba75a1c79a79e0626cdd66538aee3d15288"
+    domains = ["{{domain}}:7768"]
+    volumes = ["misaka-danmu-server-danmu-config:/app/config"]
+    [services.misaka-danmu-server.env]
+      DANMUAPI_ADMIN__INITIAL_USER = "admin"
+      DANMUAPI_DATABASE__HOST = "${{misaka-danmu-server-postgres.SLIPWAY_PRIVATE_HOST}}"
+      DANMUAPI_DATABASE__NAME = "danmuapi"
+      DANMUAPI_DATABASE__PASSWORD = "${{misaka-danmu-server-postgres.POSTGRES_PASSWORD}}"
+      DANMUAPI_DATABASE__PORT = "5432"
+      DANMUAPI_DATABASE__TYPE = "postgresql"
+      DANMUAPI_DATABASE__USER = "danmuapi"
+      PGID = "1000"
+      PUID = "1000"
+      TZ = "Asia/Shanghai"
+      UMASK = "0022"
+
+[databases]
+  [databases.misaka-danmu-server-postgres]
+    engine = "postgres"
+    version = "18"
+    [databases.misaka-danmu-server-postgres.env]
+      POSTGRES_DB = "danmuapi"
+      POSTGRES_USER = "danmuapi"
+      TZ = "Asia/Shanghai"

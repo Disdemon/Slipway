@@ -1,0 +1,12 @@
+title = "PsiTransfer"
+description = "PsiTransfer is a simple open-source self-hosted file sharing solution - upload files and share them through links with expiry, download limits and optional password protection."
+category = "Storage"
+website = "https://github.com/psi-4ward/psitransfer"
+tags = ["file-sharing", "upload", "sharing"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

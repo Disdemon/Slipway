@@ -1,0 +1,17 @@
+title = "Marketing Dashboard"
+description = "Self-hosted marketing operations dashboard for product-led growth, checkout analytics, paid media, SEO signals, and Stripe readiness."
+category = "Analytics"
+website = "https://github.com/abel-yelin/marketing-dashboard"
+tags = ["analytics", "marketing", "self-hosted", "postgresql", "nextjs"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["marketing-dashboard.MARKETING_DASHBOARD_ADMIN_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.marketing-dashboard]
+    MARKETING_DASHBOARD_ADMIN_PASSWORD = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

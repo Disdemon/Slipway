@@ -1,0 +1,7 @@
+# Nginx: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.nginx]
+    image = "nginx:latest@sha256:d7651a0bea498cc758e97b83fd83bfd43971169f4a5ef8009ccda1cec48813e7"
+    domains = ["{{domain}}"]
+    volumes = ["nginx-config:/etc/nginx", "nginx-html:/usr/share/nginx/html"]

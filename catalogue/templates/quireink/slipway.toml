@@ -1,0 +1,9 @@
+# Quire Ink: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.quireink]
+    image = "quireink/quireink:2.2.1"
+    domains = ["{{domain}}:3000"]
+    volumes = ["quireink-data:/var/lib/quire/data", "quireink-uploads:/var/lib/quire/uploads"]
+    [services.quireink.env]
+      SITE_URL = "https://{{domain}}"

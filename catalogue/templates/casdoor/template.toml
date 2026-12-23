@@ -1,0 +1,18 @@
+title = "Casdoor"
+description = "An open-source UI-first Identity and Access Management (IAM) / Single-Sign-On (SSO) platform with web UI supporting OAuth 2.0, OIDC, SAML, CAS, LDAP, SCIM, WebAuthn, TOTP, MFA, and more."
+category = "Security"
+website = "https://casdoor.org/"
+tags = ["authentication", "authorization", "oauth2", "oidc", "sso", "saml", "identity-management", "access-management", "security"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["casdoor.GEN_ADMIN_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.casdoor]
+    GEN_ADMIN_PASSWORD = "alnum:16"
+    GEN_JWT_SECRET = "alnum:64"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

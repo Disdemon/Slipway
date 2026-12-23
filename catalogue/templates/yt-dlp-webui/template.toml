@@ -1,0 +1,12 @@
+title = "yt-dlp-webui"
+description = "yt-dlp-webui is a web interface for yt-dlp, allowing you to download videos and audio from various platforms with a simple web UI."
+category = "Media"
+website = "https://github.com/marcopiovanello/yt-dlp-web-ui"
+tags = ["downloader", "youtube", "media", "webui"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

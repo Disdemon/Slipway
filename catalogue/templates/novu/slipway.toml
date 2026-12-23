@@ -1,0 +1,102 @@
+# Novu: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.novu]
+    image = "ghcr.io/novuhq/novu/dashboard:3.18.0"
+    domains = ["{{domain}}:4000"]
+    [services.novu.env]
+      VITE_API_HOSTNAME = "https://{{novu_api_domain}}"
+      VITE_WEBSOCKET_HOSTNAME = "https://{{novu_ws_domain}}"
+  [services.novu-api]
+    image = "ghcr.io/novuhq/novu/api:3.18.0"
+    domains = ["{{novu_api_domain}}:3000"]
+    secrets = ["JWT_SECRET", "NOVU_SECRET_KEY", "STORE_ENCRYPTION_KEY"]
+    [services.novu-api.env]
+      API_CONTEXT_PATH = ""
+      API_ROOT_URL = "https://{{novu_api_domain}}"
+      AWS_ACCESS_KEY_ID = "test"
+      AWS_SECRET_ACCESS_KEY = "test"
+      FRONT_BASE_URL = "https://{{domain}}"
+      IS_API_IDEMPOTENCY_ENABLED = "false"
+      IS_API_RATE_LIMITING_ENABLED = "false"
+      IS_NEW_MESSAGES_API_RESPONSE_ENABLED = "true"
+      IS_SELF_HOSTED = "true"
+      IS_V2_ENABLED = "true"
+      MONGO_AUTO_CREATE_INDEXES = "true"
+      MONGO_MAX_POOL_SIZE = "10"
+      MONGO_MIN_POOL_SIZE = "5"
+      MONGO_URL = "mongodb://root:${{novu-mongodb.MONGO_INITDB_ROOT_PASSWORD}}@${{novu-mongodb.SLIPWAY_PRIVATE_HOST}}:27017/novu-db?authSource=admin"
+      NEW_RELIC_APP_NAME = ""
+      NEW_RELIC_ENABLED = "false"
+      NEW_RELIC_LICENSE_KEY = ""
+      NODE_ENV = "production"
+      PORT = "3000"
+      REDIS_CACHE_SERVICE_HOST = "${{novu-redis.SLIPWAY_PRIVATE_HOST}}"
+      REDIS_CACHE_SERVICE_PORT = "6379"
+      REDIS_DB_INDEX = "2"
+      REDIS_HOST = "${{novu-redis.SLIPWAY_PRIVATE_HOST}}"
+      REDIS_PASSWORD = ""
+      REDIS_PORT = "6379"
+      S3_BUCKET_NAME = "novu-local"
+      S3_LOCAL_STACK = ""
+      S3_REGION = "us-east-1"
+      SENTRY_DSN = ""
+      SUBSCRIBER_WIDGET_JWT_EXPIRATION_TIME = "15d"
+  [services.novu-redis]
+    image = "redis:7-alpine"
+    command = ["redis-server", "--appendonly", "yes"]
+    volumes = ["novu-redis-redis:/data"]
+  [services.novu-worker]
+    image = "ghcr.io/novuhq/novu/worker:3.18.0"
+    [services.novu-worker.env]
+      API_ROOT_URL = "http://${{novu-api.SLIPWAY_PRIVATE_HOST}}:3000"
+      AWS_ACCESS_KEY_ID = "test"
+      AWS_SECRET_ACCESS_KEY = "test"
+      BROADCAST_QUEUE_CHUNK_SIZE = "100"
+      IS_EMAIL_INLINE_CSS_DISABLED = "false"
+      IS_USE_MERGED_DIGEST_ID_ENABLED = "false"
+      MONGO_MAX_POOL_SIZE = "10"
+      MONGO_MIN_POOL_SIZE = "5"
+      MONGO_URL = "mongodb://root:${{novu-mongodb.MONGO_INITDB_ROOT_PASSWORD}}@${{novu-mongodb.SLIPWAY_PRIVATE_HOST}}:27017/novu-db?authSource=admin"
+      MULTICAST_QUEUE_CHUNK_SIZE = "100"
+      NEW_RELIC_APP_NAME = ""
+      NEW_RELIC_ENABLED = "false"
+      NEW_RELIC_LICENSE_KEY = ""
+      NODE_ENV = "production"
+      PORT = "3004"
+      REDIS_CACHE_SERVICE_HOST = "${{novu-redis.SLIPWAY_PRIVATE_HOST}}"
+      REDIS_CACHE_SERVICE_PORT = "6379"
+      REDIS_DB_INDEX = "2"
+      REDIS_HOST = "${{novu-redis.SLIPWAY_PRIVATE_HOST}}"
+      REDIS_PASSWORD = ""
+      REDIS_PORT = "6379"
+      S3_BUCKET_NAME = "novu-local"
+      S3_LOCAL_STACK = ""
+      S3_REGION = "us-east-1"
+      SENTRY_DSN = ""
+      STORE_ENCRYPTION_KEY = "${{novu-api.STORE_ENCRYPTION_KEY}}"
+      SUBSCRIBER_WIDGET_JWT_EXPIRATION_TIME = "15d"
+  [services.novu-ws]
+    image = "ghcr.io/novuhq/novu/ws:3.18.0"
+    domains = ["{{novu_ws_domain}}:3002"]
+    [services.novu-ws.env]
+      JWT_SECRET = "${{novu-api.JWT_SECRET}}"
+      MONGO_MAX_POOL_SIZE = "10"
+      MONGO_MIN_POOL_SIZE = "5"
+      MONGO_URL = "mongodb://root:${{novu-mongodb.MONGO_INITDB_ROOT_PASSWORD}}@${{novu-mongodb.SLIPWAY_PRIVATE_HOST}}:27017/novu-db?authSource=admin"
+      NEW_RELIC_APP_NAME = ""
+      NEW_RELIC_ENABLED = "false"
+      NEW_RELIC_LICENSE_KEY = ""
+      NODE_ENV = "production"
+      PORT = "3002"
+      REDIS_HOST = "${{novu-redis.SLIPWAY_PRIVATE_HOST}}"
+      REDIS_PASSWORD = ""
+      REDIS_PORT = "6379"
+      WS_CONTEXT_PATH = ""
+
+[databases]
+  [databases.novu-mongodb]
+    engine = "mongodb"
+    version = "8.0.17"
+    [databases.novu-mongodb.env]
+      MONGO_INITDB_ROOT_USERNAME = "root"

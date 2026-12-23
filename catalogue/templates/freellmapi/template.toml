@@ -1,0 +1,16 @@
+title = "FreeLLMAPI"
+description = "FreeLLMAPI aggregates free tiers from 29 LLM providers into a single OpenAI-compatible endpoint with smart routing, automatic failover, per-key rate tracking, and encrypted key storage."
+category = "AI"
+website = "https://freellmapi.co"
+tags = ["ai", "proxy", "llm", "openai-compatible", "developer-tools"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.freellmapi]
+    ENCRYPTION_KEY = "hex:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

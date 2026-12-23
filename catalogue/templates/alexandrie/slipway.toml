@@ -15,7 +15,7 @@
   [services.alexandrie-backend]
     image = "ghcr.io/smaug6739/alexandrie-backend:v8.14.4"
     domains = ["{{alexandrie_backend_domain}}:8201"]
-    secrets = ["JWT_SECRET", "MINIO_SECRETKEY"]
+    secrets = ["JWT_SECRET"]
     [services.alexandrie-backend.env]
       ALLOW_UNSECURE = "false"
       BACKEND_PORT = "8201"
@@ -31,6 +31,7 @@
       MINIO_BUCKET = "alexandrie"
       MINIO_ENDPOINT = "${{alexandrie-rustfs.SLIPWAY_PRIVATE_HOST}}:9000"
       MINIO_PUBLIC_URL = "https://{{alexandrie_rustfs_domain}}"
+      MINIO_SECRETKEY = "${{alexandrie-rustfs.RUSTFS_SECRET_KEY}}"
       MINIO_SECURE = "false"
       SMTP_HOST = ""
       SMTP_MAIL = ""
@@ -39,11 +40,11 @@
     image = "rustfs/rustfs:1.0.0-beta.8"
     domains = ["{{alexandrie_rustfs_domain}}:9000"]
     volumes = ["alexandrie-rustfs-data:/data", "alexandrie-rustfs-logs:/logs"]
+    secrets = ["RUSTFS_SECRET_KEY"]
     [services.alexandrie-rustfs.env]
       RUSTFS_ACCESS_KEY = "rustfs"
       RUSTFS_CONSOLE_ENABLE = "false"
       RUSTFS_LOG_LEVEL = "info"
-      RUSTFS_SECRET_KEY = "${{alexandrie-backend.MINIO_SECRETKEY}}"
 
 [databases]
   [databases.alexandrie-mysql]

@@ -1,0 +1,27 @@
+# Paperclip: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.paperclip]
+    image = "ghcr.io/paperclipai/paperclip:latest@sha256:44a97d91f39f463c365e251a331a5a0f31e69c098ecebaeda621f3494bb52470"
+    domains = ["{{domain}}:3100"]
+    volumes = ["paperclip-data:/paperclip"]
+    secrets = ["BETTER_AUTH_SECRET"]
+    [services.paperclip.env]
+      DATABASE_URL = "postgres://paperclip:${{paperclip-postgres.POSTGRES_PASSWORD}}@${{paperclip-postgres.SLIPWAY_PRIVATE_HOST}}:5432/paperclip"
+      HOST = "0.0.0.0"
+      PAPERCLIP_CONFIG = "/paperclip/instances/default/config.json"
+      PAPERCLIP_DEPLOYMENT_EXPOSURE = "private"
+      PAPERCLIP_DEPLOYMENT_MODE = "authenticated"
+      PAPERCLIP_HOME = "/paperclip"
+      PAPERCLIP_INSTANCE_ID = "default"
+      PAPERCLIP_PUBLIC_URL = "https://{{domain}}"
+      PORT = "3100"
+      SERVE_UI = "true"
+
+[databases]
+  [databases.paperclip-postgres]
+    engine = "postgres"
+    version = "17-alpine"
+    [databases.paperclip-postgres.env]
+      POSTGRES_DB = "paperclip"
+      POSTGRES_USER = "paperclip"

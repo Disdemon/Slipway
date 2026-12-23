@@ -1,0 +1,6 @@
+# SRS: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.srs]
+    image = "ossrs/srs:v6.0-r4"
+    domains = ["{{domain}}:8080"]

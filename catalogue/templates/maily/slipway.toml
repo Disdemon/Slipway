@@ -1,0 +1,11 @@
+# Maily: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.maily]
+    image = "ghcr.io/stormsia/maily:0.9.1"
+    domains = ["{{domain}}:8477"]
+    volumes = ["maily-data:/data"]
+    secrets = ["MAILY_API_KEY"]
+    [services.maily.env]
+      MAILY_PORT = "8477"
+      MAILY_SECRET_KEY = ""

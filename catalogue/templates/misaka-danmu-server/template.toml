@@ -1,0 +1,12 @@
+title = "Misaka Danmu Server"
+description = "A self-hosted danmaku (bullet comments) server for live streaming and video platforms."
+category = "Media"
+website = "https://github.com/l429609201/misaka_danmu_server"
+tags = ["streaming", "danmaku", "live"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

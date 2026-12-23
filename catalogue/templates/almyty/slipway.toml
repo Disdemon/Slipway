@@ -1,0 +1,29 @@
+# Almyty: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.almyty]
+    image = "almyty/almyty:0.2.59"
+    domains = ["{{domain}}:3000"]
+    secrets = ["ENCRYPTION_KEY", "JWT_SECRET"]
+    [services.almyty.env]
+      ALLOW_INSECURE_HTTP = "true"
+      DATABASE_HOST = "${{almyty-postgres.SLIPWAY_PRIVATE_HOST}}"
+      DATABASE_NAME = "almyty"
+      DATABASE_PASSWORD = "${{almyty-postgres.POSTGRES_PASSWORD}}"
+      DATABASE_PORT = "5432"
+      DATABASE_USERNAME = "almyty"
+      DB_SSL = "false"
+      PORT = "3000"
+      REDIS_HOST = "${{almyty-redis.SLIPWAY_PRIVATE_HOST}}"
+      REDIS_PORT = "6379"
+  [services.almyty-postgres]
+    image = "pgvector/pgvector:0.8.7-pg16"
+    volumes = ["almyty-postgres-postgres:/var/lib/postgresql/data"]
+    secrets = ["POSTGRES_PASSWORD"]
+    [services.almyty-postgres.env]
+      POSTGRES_DB = "almyty"
+      POSTGRES_USER = "almyty"
+  [services.almyty-redis]
+    image = "redis:7-alpine"
+    command = ["redis-server", "--appendonly", "yes"]
+    volumes = ["almyty-redis-redis:/data"]

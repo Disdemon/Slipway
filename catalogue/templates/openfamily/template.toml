@@ -1,0 +1,12 @@
+title = "Openfamily"
+description = "Self-hosted family organizer with shared calendars, chores, shopping lists, recipes, meal planning, pantry and household budget. Web/PWA and Android clients; AGPL-3.0."
+category = "Productivity"
+website = "https://openfamily.fr/"
+tags = ["family", "calendar", "productivity", "shopping", "budget", "self-hosted"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

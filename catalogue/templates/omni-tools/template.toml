@@ -1,0 +1,12 @@
+title = "Omni-Tools"
+description = "Omni-Tools is a collection of useful tools in a single self-hosted web application."
+category = "Productivity"
+website = "https://github.com/iib0011/omni-tools"
+tags = ["tools", "utilities", "collection", "self-hosted"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

@@ -1,0 +1,36 @@
+# Wanderer: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.wanderer]
+    image = "flomp/wanderer-web@sha256:849f63732d3e751f077c1567bda77aebc68c8b5691271cb418e10efbcf2f364f"
+    domains = ["{{domain}}:3000"]
+    volumes = ["wanderer-uploads:/app/uploads"]
+    secrets = ["UPLOAD_PASSWORD"]
+    [services.wanderer.env]
+      BODY_SIZE_LIMIT = "Infinity"
+      MEILI_MASTER_KEY = "${{wanderer-search.MEILI_MASTER_KEY}}"
+      MEILI_URL = "http://${{wanderer-search.SLIPWAY_PRIVATE_HOST}}:7700"
+      ORIGIN = "https://{{domain}}"
+      PUBLIC_DISABLE_SIGNUP = "false"
+      PUBLIC_NOMINATIM_URL = "https://nominatim.openstreetmap.org"
+      PUBLIC_POCKETBASE_URL = "http://${{wanderer-db.SLIPWAY_PRIVATE_HOST}}:8090"
+      PUBLIC_VALHALLA_URL = "https://valhalla1.openstreetmap.de"
+      UPLOAD_FOLDER = "/app/uploads"
+      UPLOAD_USER = "admin"
+  [services.wanderer-db]
+    image = "flomp/wanderer-db@sha256:2f8d7f29c2a473dce8e84b1a33ac3a692a21238c39b6757fa0e0162542d85865"
+    domains = ["db.{{domain}}:8090"]
+    volumes = ["wanderer-db-data:/pb_data"]
+    secrets = ["POCKETBASE_ENCRYPTION_KEY"]
+    [services.wanderer-db.env]
+      MEILI_MASTER_KEY = "${{wanderer-search.MEILI_MASTER_KEY}}"
+      MEILI_URL = "http://${{wanderer-search.SLIPWAY_PRIVATE_HOST}}:7700"
+      ORIGIN = "https://{{domain}}"
+  [services.wanderer-search]
+    image = "getmeili/meilisearch:v1.11.3"
+    domains = ["search.{{domain}}:7700"]
+    volumes = ["wanderer-search-data:/meili_data/data.ms"]
+    secrets = ["MEILI_MASTER_KEY"]
+    [services.wanderer-search.env]
+      MEILI_NO_ANALYTICS = "true"
+      MEILI_URL = "http://${{wanderer-search.SLIPWAY_PRIVATE_HOST}}:7700"

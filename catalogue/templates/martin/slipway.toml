@@ -1,0 +1,17 @@
+# Martin: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.martin]
+    image = "ghcr.io/maplibre/martin:1.16.1"
+    command = ["--webui", "enable-for-all"]
+    domains = ["{{domain}}:3000"]
+    [services.martin.env]
+      DATABASE_URL = "postgres://martin:${{martin-postgis.POSTGRES_PASSWORD}}@${{martin-postgis.SLIPWAY_PRIVATE_HOST}}:5432/martin"
+      RUST_LOG = "info"
+  [services.martin-postgis]
+    image = "postgis/postgis:16-3.4-alpine"
+    volumes = ["martin-postgis-pgdata:/var/lib/postgresql/data"]
+    secrets = ["POSTGRES_PASSWORD"]
+    [services.martin-postgis.env]
+      POSTGRES_DB = "martin"
+      POSTGRES_USER = "martin"

@@ -1,0 +1,11 @@
+# Seedance 2.5 Video Generator: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.emaki-video-starter]
+    image = "san8888/emaki-video-starter:1.0.0"
+    domains = ["{{domain}}:3000"]
+    secrets = ["ACCESS_PASSWORD"]
+    [services.emaki-video-starter.env]
+      EMAKI_API_KEY = ""
+      EMAKI_MODEL = "seedance_2_5"
+      PORT = "3000"

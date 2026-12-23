@@ -1,0 +1,14 @@
+# Rustrak: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.rustrak]
+    image = "rustrak/rustrak-server:latest@sha256:90cbebba61a88a279e1668b5bf04a156e1dab62084b9f3bf7ae7d904b355f5b2"
+    domains = ["{{domain}}:8080"]
+    volumes = ["rustrak-data:/data"]
+    secrets = ["GEN_ADMIN_PASSWORD", "SESSION_SECRET_KEY"]
+    [services.rustrak.env]
+      CREATE_SUPERUSER = "{{admin_email}}:${{rustrak.GEN_ADMIN_PASSWORD}}"
+      HOST = "0.0.0.0"
+      PORT = "8080"
+      RUST_LOG = "info"
+      SSL_PROXY = "true"

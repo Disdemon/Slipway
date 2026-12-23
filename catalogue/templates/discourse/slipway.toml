@@ -1,0 +1,30 @@
+# Discourse: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.discourse]
+    image = "discourse/discourse:2026.1.4"
+    domains = ["{{domain}}"]
+    volumes = ["discourse-data:/shared"]
+    secrets = ["DISCOURSE_DB_PASSWORD"]
+    [services.discourse.env]
+      DISCOURSE_DB_HOST = "discourse-db"
+      DISCOURSE_DB_NAME = "discourse"
+      DISCOURSE_DB_PORT = "5432"
+      DISCOURSE_DB_USERNAME = "discourse"
+      DISCOURSE_DEVELOPER_EMAILS = "{{admin_email}}"
+      DISCOURSE_HOSTNAME = "{{domain}}"
+      DISCOURSE_REDIS_HOST = "discourse-redis"
+      DISCOURSE_REDIS_PASSWORD = "${{discourse-redis.REDIS_PASSWORD}}"
+      DISCOURSE_REDIS_PORT = "6379"
+  [services.discourse-db]
+    image = "pgvector/pgvector:pg16"
+    volumes = ["discourse-db-postgresql-data:/var/lib/postgresql/data"]
+    [services.discourse-db.env]
+      POSTGRES_DB = "discourse"
+      POSTGRES_PASSWORD = "${{discourse.DISCOURSE_DB_PASSWORD}}"
+      POSTGRES_USER = "discourse"
+
+[databases]
+  [databases.discourse-redis]
+    engine = "redis"
+    version = "7-alpine"

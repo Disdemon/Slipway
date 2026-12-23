@@ -1,0 +1,16 @@
+title = "CakePHP 5"
+description = "CakePHP 5 starter app running on the themusicdev/php-apache 8.5 Apache + PHP runtime image, backed by MariaDB."
+category = "CMS"
+website = "https://cakephp.org/"
+tags = ["php", "framework", "cakephp", "website"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.cakephp]
+    SECURITY_SALT = "base64:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

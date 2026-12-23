@@ -1,0 +1,36 @@
+title = "AdventureLog"
+description = "AdventureLog is an open-source activity tracker with maps, journaling, and Strava integration."
+category = "Database"
+website = "https://adventurelog.app/"
+tags = ["activity", "maps", "django", "react", "postgres"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["adventurelog-server.DJANGO_ADMIN_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[[inputs]]
+  key = "adventurelog_server_domain"
+  label = "Domain for adventurelog-server"
+  hint = "Another domain pointed at your servers."
+  kind = "domain"
+  default = ""
+  optional = false
+
+[[inputs]]
+  key = "admin_email"
+  label = "ADMIN_EMAIL"
+  hint = "Required by the app."
+  kind = "email"
+  default = ""
+  optional = false
+
+[generate]
+  [generate.adventurelog-db]
+    POSTGRES_PASSWORD = "alnum:16"
+  [generate.adventurelog-server]
+    DJANGO_ADMIN_PASSWORD = "alnum:12"
+    SECRET_KEY = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

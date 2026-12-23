@@ -1,0 +1,35 @@
+# OpenClaw: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.openclaw]
+    image = "coollabsio/openclaw:2026.11.3"
+    domains = ["{{domain}}:8080"]
+    volumes = ["openclaw-data:/data"]
+    secrets = ["AUTH_PASSWORD", "OPENCLAW_GATEWAY_TOKEN"]
+    [services.openclaw.env]
+      AUTH_USERNAME = "openclaw"
+      AWS_REGION = "us-east-1"
+      BEDROCK_PROVIDER_FILTER = "anthropic"
+      BROWSER_CDP_URL = "http://${{openclaw-browser.SLIPWAY_PRIVATE_HOST}}:9223"
+      BROWSER_DEFAULT_PROFILE = "openclaw"
+      BROWSER_EVALUATE_ENABLED = "true"
+      BROWSER_REMOTE_HANDSHAKE_TIMEOUT_MS = "3000"
+      BROWSER_REMOTE_TIMEOUT_MS = "1500"
+      BROWSER_SNAPSHOT_MODE = "efficient"
+      HOOKS_ENABLED = "false"
+      HOOKS_PATH = "/hooks"
+      KIMI_BASE_URL = "https://api.moonshot.ai/anthropic"
+      MOONSHOT_BASE_URL = "https://api.moonshot.ai/v1"
+      OPENCLAW_GATEWAY_BIND = "loopback"
+      OPENCLAW_GATEWAY_PORT = "18789"
+      OPENCLAW_STATE_DIR = "/data/.openclaw"
+      OPENCLAW_WORKSPACE_DIR = "/data/workspace"
+      PORT = "8080"
+  [services.openclaw-browser]
+    image = "coollabsio/openclaw-browser:0.3.0"
+    volumes = ["openclaw-browser-data:/config"]
+    [services.openclaw-browser.env]
+      CHROME_CLI = "--remote-debugging-port=9222"
+      PGID = "1000"
+      PUID = "1000"
+      TZ = "Etc/UTC"

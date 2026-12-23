@@ -1,0 +1,20 @@
+# Matomo: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.matomo]
+    image = "matomo:5.1-apache"
+    domains = ["{{domain}}"]
+    volumes = ["matomo-matomo:/var/www/html"]
+    [services.matomo.env]
+      MATOMO_DATABASE_DB = "matomo"
+      MATOMO_DATABASE_HOST = "${{matomo-db.SLIPWAY_PRIVATE_HOST}}"
+      MATOMO_DATABASE_PASSWORD = "${{matomo-db.MARIADB_PASSWORD}}"
+      MATOMO_DATABASE_USER = "matomo"
+
+[databases]
+  [databases.matomo-db]
+    engine = "mariadb"
+    version = "10.11"
+    [databases.matomo-db.env]
+      MARIADB_DATABASE = "matomo"
+      MARIADB_USER = "matomo"

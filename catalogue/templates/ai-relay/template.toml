@@ -1,0 +1,17 @@
+title = "AI Relay"
+description = "Lightweight personal multi-relay AI API gateway uniting OpenAI (/v1, /v1/responses), Claude (/v1/messages), and Gemini Native (/v1beta) for Claude Code, Codex, and Antigravity with Tier failover, 429 cooldown, and balance probing."
+category = "AI"
+website = "https://airelay.moyuday.com/demo"
+tags = ["ai", "proxy", "developer-tools"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.ai-relay]
+    RELAY_ADMIN_KEY = "alnum:32"
+    RELAY_API_KEY = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

@@ -1,0 +1,16 @@
+title = "Paymenter"
+description = "Paymenter is a modern billing and payment management system for hosting providers, with automation, invoicing, and client management features."
+category = "Automation"
+website = "https://paymenter.org/"
+tags = ["billing", "payment", "hosting", "invoicing", "business", "automation", "client-management"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.paymenter]
+    GEN_APP_KEY = "base64:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

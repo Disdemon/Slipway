@@ -1,13 +1,13 @@
-# Mcphub: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+# MCPHub: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
 
 [services]
   [services.mcphub]
     image = "samanhappy/mcphub:1.3.1"
     domains = ["{{domain}}:3000"]
     volumes = ["mcphub-data:/app/data"]
-    secrets = ["ADMIN_PASSWORD", "JWT_SECRET", "MCPHUB_CREDENTIAL_ENCRYPTION_KEY", "PASSWORD_POSTGRES"]
+    secrets = ["ADMIN_PASSWORD", "JWT_SECRET", "MCPHUB_CREDENTIAL_ENCRYPTION_KEY"]
     [services.mcphub.env]
-      DB_URL = "postgresql://postgres:${{mcphub.PASSWORD_POSTGRES}}@${{mcphub-postgres.SLIPWAY_PRIVATE_HOST}}:5432/mcphub"
+      DB_URL = "postgresql://postgres:${{mcphub-postgres.POSTGRES_PASSWORD}}@${{mcphub-postgres.SLIPWAY_PRIVATE_HOST}}:5432/mcphub"
       EMBEDDING_MODEL = "text-embedding-3-small"
       INSTALL_BASE_URL = "https://{{domain}}"
       NODE_ENV = "production"
@@ -18,7 +18,7 @@
   [services.mcphub-postgres]
     image = "pgvector/pgvector:pg17"
     volumes = ["mcphub-postgres-postgres-data:/var/lib/postgresql/data"]
+    secrets = ["POSTGRES_PASSWORD"]
     [services.mcphub-postgres.env]
       POSTGRES_DB = "mcphub"
-      POSTGRES_PASSWORD = "${{mcphub.PASSWORD_POSTGRES}}"
       POSTGRES_USER = "postgres"

@@ -1,0 +1,12 @@
+title = "Swagger UI"
+description = "Swagger UI renders interactive API documentation from an OpenAPI specification. This template serves it from a single tiny nginx container; point SWAGGER_JSON_URL at your spec (defaults to the public Petstore demo)."
+category = "Development"
+website = "https://swagger.io/tools/swagger-ui/"
+tags = ["api", "documentation", "openapi"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

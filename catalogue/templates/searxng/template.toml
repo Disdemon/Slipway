@@ -1,0 +1,16 @@
+title = "SearXNG"
+description = "SearXNG is a privacy-respecting metasearch engine that combines results from many search engines."
+category = "Search"
+website = "https://searxng.github.io/"
+tags = ["search-engine", "metasearch", "privacy", "self-hosted", "aggregator"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.searxng]
+    GEN_SECRET_KEY = "alnum:64"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

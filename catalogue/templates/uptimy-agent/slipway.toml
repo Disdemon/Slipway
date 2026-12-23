@@ -1,0 +1,10 @@
+# Uptimy Agent: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.uptimy-agent]
+    image = "ghcr.io/uptimy/agent:0.3.2"
+    domains = ["{{domain}}:8080"]
+    volumes = ["uptimy-agent-data:/data"]
+    secrets = ["ADMIN_PASSWORD"]
+    [services.uptimy-agent.env]
+      ADMIN_USERNAME = "admin"

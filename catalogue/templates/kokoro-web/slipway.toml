@@ -1,0 +1,10 @@
+# Kokoro Web: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.kokoro-web]
+    image = "ghcr.io/eduardolat/kokoro-web:latest@sha256:58202493d16e2b116a9593fc02adf8ceaca6e8a95ad72369733059707a7d3d17"
+    domains = ["{{domain}}:3000"]
+    volumes = ["kokoro-web-kokoro-cache:/kokoro/cache"]
+    secrets = ["KW_SECRET_API_KEY"]
+    [services.kokoro-web.env]
+      KW_PUBLIC_NO_TRACK = "false"

@@ -1,0 +1,17 @@
+title = "SillyTavern"
+description = "SillyTavern is a web interface for interacting with large language models, with character cards, chat history, and support for many model APIs. This template runs it with basic authentication enabled."
+category = "AI"
+website = "https://sillytavern.app"
+tags = ["ai", "llm", "chat", "frontend"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["sillytavern.SILLYTAVERN_BASICAUTHUSER_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.sillytavern]
+    SILLYTAVERN_BASICAUTHUSER_PASSWORD = "alnum:16"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

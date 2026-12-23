@@ -1,0 +1,17 @@
+title = "Openhabittracker"
+description = "Take notes, plan tasks and track habits - free, ad-free, open source, with all data on your own server. Native apps for Windows, Linux, Android, iOS and macOS sync to it."
+category = "Productivity"
+website = "https://openhabittracker.net"
+tags = ["productivity", "notes", "tasks", "habits", "self-hosted"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.openhabittracker]
+    AppSettings__JwtSecret = "base64:48"
+    AppSettings__Password = "alnum:24"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

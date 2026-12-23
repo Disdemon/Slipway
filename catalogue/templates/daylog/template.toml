@@ -1,0 +1,17 @@
+title = "Daylog"
+description = "Self-hosted notes and boards with markdown, sharing and real-time collaboration."
+category = "Productivity"
+website = "https://daylog.artifacts.mx"
+tags = ["notes", "productivity", "collaboration", "markdown"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.daylog]
+    ENCRYPTION_MASTER_KEY = "hex:32"
+    SETUP_TOKEN = "hex:24"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

@@ -30,7 +30,7 @@ import (
 	"github.com/Disdemon/Slipway/internal/state"
 )
 
-//go:embed */template.toml */slipway.toml
+//go:embed */template.toml */slipway.toml */logo.svg */logo.png
 var files embed.FS
 
 // ErrNotFound means there is no template of that name.
@@ -79,8 +79,30 @@ type Template struct {
 	// a community template deploys.
 	Volumes []string `json:"volumes" toml:"-"`
 	Ports   []string `json:"ports" toml:"-"`
+	// Parts are its services and databases, with what each runs, keeps and
+	// uses: what the marketplace draws.
+	Parts []Part `json:"parts,omitempty" toml:"-"`
 	// File is its slipway.toml as written, with {{input}} placeholders.
 	File string `json:"file" toml:"-"`
+
+	// LogoID is the start of its logo's hash, or empty without one: the
+	// address of the logo changes when it does.
+	LogoID string `json:"logo,omitempty" toml:"-"`
+	Logo   Logo   `json:"-" toml:"-"`
+}
+
+// Part is one service or database of a template.
+type Part struct {
+	Name string `json:"name"`
+	// Image is a service's, and Engine and Version a database's.
+	Image   string `json:"image,omitempty"`
+	Engine  string `json:"engine,omitempty"`
+	Version string `json:"version,omitempty"`
+	// Port is the container port its domain routes to.
+	Port    int      `json:"port,omitempty"`
+	Volumes []string `json:"volumes,omitempty"`
+	// Uses names the parts its variables or command refer to.
+	Uses []string `json:"uses,omitempty"`
 }
 
 // Input is a value the person deploying a template gives.
@@ -219,6 +241,10 @@ func loadOne(fsys fs.FS, name string) (Template, error) {
 	if len(warnings) > 0 {
 		return Template{}, fmt.Errorf("%s: %s", manifest.FileName, strings.Join(warnings, "; "))
 	}
+	if err := waits(plans); err != nil {
+		return Template{}, err
+	}
+	t.Parts = partsOf(plans)
 	for _, p := range plans {
 		if p.Database != nil {
 			t.Databases = append(t.Databases, p.Name)
@@ -259,7 +285,112 @@ func loadOne(fsys fs.FS, name string) (Template, error) {
 			}
 		}
 	}
+	for _, name := range LogoFiles {
+		if raw, err := fs.ReadFile(fsys, path.Join(t.Name, name)); err == nil {
+			t.setLogo(name, raw)
+			break
+		}
+	}
 	return t, nil
+}
+
+func partsOf(plans []compose.Plan) []Part {
+	out := make([]Part, 0, len(plans))
+	for _, p := range plans {
+		part := Part{Name: p.Name}
+		if p.Database != nil {
+			part.Engine, part.Version = p.Database.Engine, p.Database.Version
+		} else {
+			part.Image = p.Spec.Image
+		}
+		for _, v := range p.Spec.Volumes {
+			part.Volumes = append(part.Volumes, v.Path)
+		}
+		if len(p.Domains) > 0 {
+			part.Port = cmp.Or(p.Domains[0].Port, state.DefaultDomainPort)
+		}
+		var texts []string
+		for _, k := range slices.Sorted(maps.Keys(p.Spec.Env)) {
+			// A database may be called what its app is: only a host's
+			// variable names a part with nothing around it.
+			if v := p.Spec.Env[k]; hostKeyRe.MatchString(k) || strings.ContainsAny(v, ":/@{") {
+				texts = append(texts, v)
+			}
+		}
+		text := strings.Join(append(texts, p.Spec.Command...), "\n")
+		for _, q := range plans {
+			if q.Name != p.Name && refersTo(text, q.Name) {
+				part.Uses = append(part.Uses, q.Name)
+			}
+		}
+		out = append(out, part)
+	}
+	return out
+}
+
+// ErrWaits is a template whose services each need another one first.
+var ErrWaits = errors.New("its services wait for each other")
+
+var hostKeyRe = regexp.MustCompile(`(?i)(host|hostname|server|servers|addr|address|endpoint|url|uri)$`)
+
+var referenceRe = regexp.MustCompile(`\$\{\{\s*([a-z0-9-]+)\.`)
+
+// waits makes sure the services can be deployed one after another: one that
+// refers to ${{other.KEY}} is deployed after the other.
+func waits(plans []compose.Plan) error {
+	needs := map[string][]string{}
+	for _, p := range plans {
+		for _, v := range p.Spec.Env {
+			for _, m := range referenceRe.FindAllStringSubmatch(v, -1) {
+				if m[1] != p.Name {
+					needs[p.Name] = append(needs[p.Name], m[1])
+				}
+			}
+		}
+	}
+	const visiting, done = 1, 2
+	at := map[string]int{}
+	var visit func(string) error
+	visit = func(name string) error {
+		at[name] = visiting
+		for _, n := range needs[name] {
+			if at[n] == visiting {
+				return fmt.Errorf("%w: %s and %s", ErrWaits, n, name)
+			}
+			if at[n] == 0 {
+				if err := visit(n); err != nil {
+					return err
+				}
+			}
+		}
+		at[name] = done
+		return nil
+	}
+	for _, p := range plans {
+		if at[p.Name] == 0 {
+			if err := visit(p.Name); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// refersTo reports whether a text has the name of a part, not as a piece of
+// a longer name.
+func refersTo(text, name string) bool {
+	inName := func(c byte) bool { return c == '-' || c == '_' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9' }
+	for at := 0; ; {
+		i := strings.Index(text[at:], name)
+		if i < 0 {
+			return false
+		}
+		start, end := at+i, at+i+len(name)
+		if (start == 0 || !inName(text[start-1])) && (end == len(text) || !inName(text[end])) {
+			return true
+		}
+		at = start + 1
+	}
 }
 
 func (t Template) validate() error {

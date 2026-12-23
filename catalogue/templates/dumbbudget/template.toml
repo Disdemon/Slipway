@@ -1,0 +1,12 @@
+title = "DumbBudget"
+description = "DumbBudget is a simple, self-hosted budget tracking service with PIN protection and no database required."
+category = "Finance"
+website = "https://dumbware.io/DumbBudget"
+tags = ["budget", "finance", "self-hosted", "simple"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

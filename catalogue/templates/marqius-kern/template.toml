@@ -1,0 +1,17 @@
+title = "Marqius Kern"
+description = "Gotenberg-compatible PDF API: HTML, Word, Excel, PowerPoint and emails to PDF. Gotenberg 8 and 9 on one server, from a 41 MB image."
+category = "Database"
+website = "https://marqius.com/gotenberg/"
+tags = ["api", "backend", "pdf", "tools"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["marqius-kern.GOTENBERG_API_BASIC_AUTH_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.marqius-kern]
+    GOTENBERG_API_BASIC_AUTH_PASSWORD = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

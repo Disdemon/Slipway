@@ -1,0 +1,18 @@
+title = "Keila"
+description = "Open-source newsletter tool to manage contacts, build sign-up forms and send email campaigns."
+category = "Email"
+website = "https://www.keila.io"
+tags = ["newsletter", "email", "marketing"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["keila.KEILA_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.keila]
+    KEILA_PASSWORD = "alnum:20"
+    SECRET_KEY_BASE = "base64:64"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

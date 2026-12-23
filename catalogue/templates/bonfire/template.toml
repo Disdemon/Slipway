@@ -1,0 +1,23 @@
+title = "Bonfire"
+description = "Federated social networking toolkit for communities: customizable digital spaces with ActivityPub federation, flexible boundaries and moderation tools."
+category = "Communication"
+website = "https://bonfirenetworks.org"
+tags = ["social", "fediverse", "activitypub"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.bonfire]
+    ENCRYPTION_SALT = "alnum:32"
+    RELEASE_COOKIE = "alnum:32"
+    SECRET_KEY_BASE = "alnum:64"
+    SIGNING_SALT = "alnum:32"
+  [generate.bonfire-db]
+    POSTGRES_PASSWORD = "alnum:32"
+  [generate.bonfire-search]
+    MEILI_MASTER_KEY = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

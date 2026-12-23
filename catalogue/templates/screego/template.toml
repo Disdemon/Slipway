@@ -1,0 +1,16 @@
+title = "Screego"
+description = "Self-hosted WebRTC screen sharing for developers, with an integrated TURN server."
+category = "Productivity"
+website = "https://screego.net"
+tags = ["screen-sharing", "webrtc", "collaboration"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.screego]
+    SCREEGO_SECRET = "base64:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

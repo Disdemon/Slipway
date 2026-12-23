@@ -1,0 +1,6 @@
+# CyberChef: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.cyberchef]
+    image = "ghcr.io/gchq/cyberchef:latest@sha256:a9a35401a497fa2319d920e06b9e9bfeecb19b99fc9331ce21a5eefc61256c87"
+    domains = ["{{domain}}"]

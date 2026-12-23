@@ -1,0 +1,18 @@
+title = "FalkorDB"
+description = "A high-performance graph database for knowledge graphs, GraphRAG, agent memory, fraud detection and other relationship-heavy workloads. Includes the FalkorDB Browser interface."
+category = "AI"
+website = "https://www.falkordb.com/"
+tags = ["database", "graph-database", "knowledge-graph", "graphrag", "ai", "redis"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.falkordb]
+    AUTH_SECRET = "base64:48"
+    ENCRYPTION_KEY = "hex:16"
+    FALKORDB_PASSWORD = "hex:16"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

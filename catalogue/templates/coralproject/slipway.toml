@@ -1,0 +1,21 @@
+# Coral: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.coralproject]
+    image = "coralproject/talk:9.7.0"
+    domains = ["{{domain}}:3000"]
+    secrets = ["SIGNING_SECRET"]
+    [services.coralproject.env]
+      MONGODB_URI = "mongodb://mongo:${{coralproject-mongo.MONGO_INITDB_ROOT_PASSWORD}}@${{coralproject-mongo.SLIPWAY_PRIVATE_HOST}}:27017"
+      NODE_ENV = "production"
+      REDIS_URI = "redis://default:${{coralproject-redis.REDIS_PASSWORD}}@${{coralproject-redis.SLIPWAY_PRIVATE_HOST}}:6379"
+
+[databases]
+  [databases.coralproject-mongo]
+    engine = "mongodb"
+    version = "4"
+    [databases.coralproject-mongo.env]
+      MONGO_INITDB_ROOT_USERNAME = "mongo"
+  [databases.coralproject-redis]
+    engine = "redis"
+    version = "6"

@@ -1,0 +1,17 @@
+title = "Zeqqat"
+description = "Per-tool permissions, team roles and a full log of every call."
+category = "AI"
+website = "https://zeqqat.com"
+tags = ["ai", "mcp", "devops", "security"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.zeqqat]
+    BETTER_AUTH_SECRET = "base64:32"
+    ZEQQAT_ENCRYPTION_KEY = "base64:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

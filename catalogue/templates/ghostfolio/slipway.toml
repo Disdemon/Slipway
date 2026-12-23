@@ -1,0 +1,23 @@
+# Ghostfolio: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.ghostfolio]
+    image = "ghostfolio/ghostfolio:3.100.0"
+    domains = ["{{domain}}:3333"]
+    secrets = ["ACCESS_TOKEN_SALT", "JWT_SECRET_KEY"]
+    [services.ghostfolio.env]
+      DATABASE_URL = "postgresql://ghostfolio:${{ghostfolio-db.POSTGRES_PASSWORD}}@ghostfolio-db:5432/ghostfolio?sslmode=disable"
+      REDIS_HOST = "ghostfolio-redis"
+      REDIS_PORT = "6379"
+  [services.ghostfolio-redis]
+    image = "redis:7-alpine"
+    command = ["redis-server", "--appendonly", "yes"]
+    volumes = ["ghostfolio-redis-redis-data:/data"]
+
+[databases]
+  [databases.ghostfolio-db]
+    engine = "postgres"
+    version = "15-alpine"
+    [databases.ghostfolio-db.env]
+      POSTGRES_DB = "ghostfolio"
+      POSTGRES_USER = "ghostfolio"

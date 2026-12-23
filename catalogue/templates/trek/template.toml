@@ -1,0 +1,26 @@
+title = "Trek"
+description = "A minimalist, self-hosted trip planner with Kanban-style task boards, budgets, packing lists, interactive maps, real-time collaboration, and OIDC single sign-on."
+category = "Productivity"
+website = "https://github.com/mauriceboe/TREK"
+tags = ["travel", "planning", "productivity"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["trek.ADMIN_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[[inputs]]
+  key = "admin_email"
+  label = "ADMIN_EMAIL"
+  hint = "Required by the app."
+  kind = "email"
+  default = ""
+  optional = false
+
+[generate]
+  [generate.trek]
+    ADMIN_PASSWORD = "alnum:16"
+    ENCRYPTION_KEY = "alnum:64"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

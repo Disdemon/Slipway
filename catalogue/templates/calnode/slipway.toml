@@ -1,0 +1,38 @@
+# Calnode: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.calnode]
+    image = "ghcr.io/calnode/calnode:0.12.0"
+    domains = ["{{domain}}:3000"]
+    volumes = ["calnode-data:/data"]
+    secrets = ["CALNODE_ENCRYPTION_KEY"]
+    [services.calnode.env]
+      BASE_URL = "http:{{domain}}"
+      CALNODE_RECOVERY_SECRET = ""
+      COOKIE_SECURE = ""
+      DATABASE_URL = "sqlite://./data/calnode.db"
+      EMAIL_FROM_ADDRESS = ""
+      EMAIL_FROM_NAME = "Calnode"
+      EMAIL_SMTP_CONNECT_HOST = ""
+      EMAIL_SMTP_CONNECT_PORT = ""
+      EMAIL_SMTP_HOST = ""
+      EMAIL_SMTP_PASS = ""
+      EMAIL_SMTP_PORT = "587"
+      EMAIL_SMTP_STARTTLS = ""
+      EMAIL_SMTP_TLS = ""
+      EMAIL_SMTP_USER = ""
+      FRAME_ANCESTORS = ""
+      GOOGLE_CLIENT_ID = ""
+      GOOGLE_CLIENT_SECRET = ""
+      LITESTREAM_ACCESS_KEY_ID = ""
+      LITESTREAM_ENDPOINT = ""
+      LITESTREAM_REGION = ""
+      LITESTREAM_REPLICA_URL = ""
+      LITESTREAM_SECRET_ACCESS_KEY = ""
+      LOG_LEVEL = ""
+      MICROSOFT_CLIENT_ID = ""
+      MICROSOFT_CLIENT_SECRET = ""
+      MICROSOFT_TENANT = "common"
+      PORT = "3000"
+      PUBLIC_BASE_URL = ""
+      TRUSTED_PROXY_CIDRS = ""

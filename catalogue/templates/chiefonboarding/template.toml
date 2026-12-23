@@ -1,0 +1,16 @@
+title = "Chief-Onboarding"
+description = "Chief-Onboarding is a comprehensive, self-hosted onboarding and employee management platform designed for businesses to streamline their onboarding processes."
+category = "Productivity"
+website = "https://chiefonboarding.com/"
+tags = ["employee-onboarding", "hr-management", "task-tracking", "role-based-access", "document-management"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.chiefonboarding]
+    SECRET_KEY = "alnum:16"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

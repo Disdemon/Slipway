@@ -1,0 +1,28 @@
+# Stack Auth: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.stack-auth]
+    image = "stackauth/server:latest@sha256:b43cc645407e4e9214a7a5254d7f761dd6e7b626e63608fb7ec770e5f5a6c036"
+    domains = ["{{domain}}:8102", "{{stack_auth_domain}}:8101"]
+    secrets = ["STACK_SERVER_SECRET"]
+    [services.stack-auth.env]
+      NEXT_PUBLIC_STACK_API_URL = "https://{{domain}}"
+      NEXT_PUBLIC_STACK_DASHBOARD_URL = "https://{{stack_auth_domain}}"
+      POSTGRES_DB = "stackframe"
+      POSTGRES_PASSWORD = "${{stack-auth-db.POSTGRES_PASSWORD}}"
+      POSTGRES_USER = "postgres"
+      STACK_DATABASE_CONNECTION_STRING = "postgres://postgres:${{stack-auth-db.POSTGRES_PASSWORD}}@stack-auth-db/stackframe"
+      STACK_DIRECT_DATABASE_CONNECTION_STRING = "postgres://postgres:${{stack-auth-db.POSTGRES_PASSWORD}}@stack-auth-db/stackframe"
+      STACK_EMAIL_HOST = ""
+      STACK_RUN_MIGRATIONS = "true"
+      STACK_RUN_SEED_SCRIPT = "true"
+      STACK_SEED_INTERNAL_PROJECT_ALLOW_LOCALHOST = "true"
+      STACK_SEED_INTERNAL_PROJECT_SIGN_UP_ENABLED = "true"
+
+[databases]
+  [databases.stack-auth-db]
+    engine = "postgres"
+    version = "17"
+    [databases.stack-auth-db.env]
+      POSTGRES_DB = "stackframe"
+      POSTGRES_USER = "postgres"

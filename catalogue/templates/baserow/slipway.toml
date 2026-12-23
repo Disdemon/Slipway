@@ -1,0 +1,9 @@
+# Baserow: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.baserow]
+    image = "baserow/baserow:1.25.2"
+    domains = ["{{domain}}"]
+    volumes = ["baserow-data:/baserow/data"]
+    [services.baserow.env]
+      BASEROW_PUBLIC_URL = "https://{{domain}}"

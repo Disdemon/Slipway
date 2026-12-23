@@ -1,0 +1,9 @@
+# Homer: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.homer]
+    image = "b4bz/homer:v26.12.1"
+    domains = ["{{domain}}:8080"]
+    volumes = ["homer-assets:/www/assets"]
+    [services.homer.env]
+      INIT_ASSETS = "1"

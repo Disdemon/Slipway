@@ -1,4 +1,4 @@
-# Classicpress With Mariadb: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+# ClassicPress with MariaDB: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
 
 [services]
   [services.classicpress-with-mariadb]

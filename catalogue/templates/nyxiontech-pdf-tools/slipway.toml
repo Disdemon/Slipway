@@ -1,0 +1,6 @@
+# Nyxiontech PDF Tools: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.nyxiontech-pdf-tools]
+    image = "ghcr.io/jurecki007/nyxiontech-tools:1.2.0"
+    domains = ["{{domain}}"]

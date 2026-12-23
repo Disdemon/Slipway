@@ -1,0 +1,70 @@
+# Jitsi Meet: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.jitsi]
+    image = "jitsi/web:unstable"
+    domains = ["{{domain}}:8000"]
+    volumes = ["jitsi-jitsiwebconfig:/config", "jitsi-jitsiwebtranscripts:/usr/share/jitsi-meet/transcripts"]
+    [services.jitsi.env]
+      DISABLE_HTTPS = "1"
+      ENABLE_AUTH = "0"
+      ENABLE_COLIBRI_WEBSOCKET = "1"
+      ENABLE_GUESTS = "1"
+      ENABLE_HTTP_REDIRECT = "0"
+      ENABLE_LETSENCRYPT = "0"
+      ENABLE_XMPP_WEBSOCKET = "1"
+      JICOFO_AUTH_PASSWORD = "${{jitsi-prosody.JICOFO_AUTH_PASSWORD}}"
+      JICOFO_AUTH_USER = "focus"
+      JVB_AUTH_PASSWORD = "${{jitsi-prosody.JVB_AUTH_PASSWORD}}"
+      JVB_AUTH_USER = "jvb"
+      PUBLIC_URL = "https://{{domain}}"
+      TZ = "UTC"
+      XMPP_AUTH_DOMAIN = "auth.meet.jitsi"
+      XMPP_BOSH_URL_BASE = "http://${{jitsi-prosody.SLIPWAY_PRIVATE_HOST}}:5280"
+      XMPP_DOMAIN = "meet.jitsi"
+      XMPP_GUEST_DOMAIN = "guest.meet.jitsi"
+      XMPP_MUC_DOMAIN = "muc.meet.jitsi"
+      XMPP_RECORDER_DOMAIN = "recorder.meet.jitsi"
+  [services.jitsi-jicofo]
+    image = "jitsi/jicofo:unstable"
+    volumes = ["jitsi-jicofo-jitsijicofoconfig:/config"]
+    [services.jitsi-jicofo.env]
+      JICOFO_AUTH_PASSWORD = "${{jitsi-prosody.JICOFO_AUTH_PASSWORD}}"
+      JICOFO_AUTH_USER = "focus"
+      JICOFO_COMPONENT_SECRET = "${{jitsi-prosody.JICOFO_COMPONENT_SECRET}}"
+      JVB_BREWERY_MUC = "jvbbrewery"
+      TZ = "UTC"
+      XMPP_AUTH_DOMAIN = "auth.meet.jitsi"
+      XMPP_DOMAIN = "meet.jitsi"
+      XMPP_INTERNAL_MUC_DOMAIN = "internal-muc.meet.jitsi"
+      XMPP_MUC_DOMAIN = "muc.meet.jitsi"
+  [services.jitsi-jvb]
+    image = "jitsi/jvb:unstable"
+    volumes = ["jitsi-jvb-jitsijvbconfig:/config"]
+    [services.jitsi-jvb.env]
+      JVB_ADVERTISE_IPS = ""
+      JVB_AUTH_PASSWORD = "${{jitsi-prosody.JVB_AUTH_PASSWORD}}"
+      JVB_AUTH_USER = "jvb"
+      JVB_BREWERY_MUC = "jvbbrewery"
+      JVB_PORT = "10000"
+      PUBLIC_URL = "https://{{domain}}"
+      TZ = "UTC"
+      XMPP_AUTH_DOMAIN = "auth.meet.jitsi"
+      XMPP_INTERNAL_MUC_DOMAIN = "internal-muc.meet.jitsi"
+  [services.jitsi-prosody]
+    image = "jitsi/prosody:unstable"
+    volumes = ["jitsi-prosody-jitsiprosodyconfig:/config", "jitsi-prosody-data:/prosody-plugins-custom"]
+    secrets = ["JICOFO_AUTH_PASSWORD", "JICOFO_COMPONENT_SECRET", "JVB_AUTH_PASSWORD"]
+    [services.jitsi-prosody.env]
+      ENABLE_AUTH = "0"
+      ENABLE_GUESTS = "1"
+      JICOFO_AUTH_USER = "focus"
+      JVB_AUTH_USER = "jvb"
+      JWT_APP_ID = ""
+      JWT_APP_SECRET = ""
+      TZ = "UTC"
+      XMPP_AUTH_DOMAIN = "auth.meet.jitsi"
+      XMPP_DOMAIN = "meet.jitsi"
+      XMPP_GUEST_DOMAIN = "guest.meet.jitsi"
+      XMPP_MUC_DOMAIN = "muc.meet.jitsi"
+      XMPP_RECORDER_DOMAIN = "recorder.meet.jitsi"

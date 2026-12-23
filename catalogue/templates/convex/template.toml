@@ -15,6 +15,14 @@ notes = "A community template converted from Coolify's catalogue; Slipway has no
   optional = false
 
 [[inputs]]
+  key = "convex_backend_domain2"
+  label = "Domain for convex-backend"
+  hint = "Another domain pointed at your servers."
+  kind = "domain"
+  default = ""
+  optional = false
+
+[[inputs]]
   key = "disable_beacon"
   label = "DISABLE_BEACON"
   hint = "Required by the app."

@@ -1,0 +1,17 @@
+title = "Parseable"
+description = "Fast observability and log analytics platform on object storage"
+category = "Analytics"
+website = "https://www.parseable.com/"
+tags = ["observability", "logging", "analytics", "monitoring"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["parseable.P_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.parseable]
+    P_PASSWORD = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

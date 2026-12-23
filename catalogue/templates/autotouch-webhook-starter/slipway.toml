@@ -1,0 +1,13 @@
+# Autotouch Webhook Starter: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.autotouch-webhook-starter]
+    image = "ghcr.io/autotouch-ai/autotouch-webhook-starter:0.1.0"
+    domains = ["{{domain}}:8080"]
+    [services.autotouch-webhook-starter.env]
+      AUTOTOUCH_API_BASE_URL = "https://app.autotouch.ai/api"
+      AUTOTOUCH_API_KEY = ""
+      DRY_RUN = "false"
+      PORT = "8080"
+      SYNC_COMPANIES = "true"
+      WEBHOOK_SIGNING_SECRET = ""

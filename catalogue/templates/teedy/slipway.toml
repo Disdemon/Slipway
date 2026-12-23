@@ -1,0 +1,20 @@
+# Teedy: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.teedy]
+    image = "sismics/docs:v1.12"
+    domains = ["{{domain}}:8080"]
+    volumes = ["teedy-data:/data"]
+    [services.teedy.env]
+      DATABASE_PASSWORD = "${{teedy-db.POSTGRES_PASSWORD}}"
+      DATABASE_URL = "jdbc:postgresql://teedy-db:5432/teedy"
+      DATABASE_USER = "teedy"
+      DOCS_BASE_URL = "https://{{domain}}"
+
+[databases]
+  [databases.teedy-db]
+    engine = "postgres"
+    version = "16-alpine"
+    [databases.teedy-db.env]
+      POSTGRES_DB = "teedy"
+      POSTGRES_USER = "teedy"

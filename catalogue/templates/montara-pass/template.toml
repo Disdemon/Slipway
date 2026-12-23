@@ -1,0 +1,26 @@
+title = "Montara Pass"
+description = "Self-hosted password manager with an end-to-end encrypted vault — the server stores ciphertext and wrapped keys only — featuring passkeys, item sharing, folders, a web app and a browser extension."
+category = "Security"
+website = "https://montarapass.com"
+tags = ["password-manager", "security", "encryption"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["montara-pass.GEN_SUPER_USER_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[[inputs]]
+  key = "admin_email"
+  label = "ADMIN_EMAIL"
+  hint = "Required by the app."
+  kind = "email"
+  default = ""
+  optional = false
+
+[generate]
+  [generate.montara-pass]
+    APP_SECRET = "base64:32"
+    GEN_SUPER_USER_PASSWORD = "alnum:24"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

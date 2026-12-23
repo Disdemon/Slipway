@@ -1,0 +1,21 @@
+# Kuzzle: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.kuzzle]
+    image = "kuzzleio/kuzzle:2.63.1"
+    domains = ["{{domain}}:7512"]
+    [services.kuzzle.env]
+      NODE_ENV = "production"
+      kuzzle_services__internalCache__node__host = "${{kuzzle-redis.SLIPWAY_PRIVATE_HOST}}"
+      kuzzle_services__memoryStorage__node__host = "${{kuzzle-redis.SLIPWAY_PRIVATE_HOST}}"
+      kuzzle_services__storageEngine__client__node = "http://${{kuzzle-elasticsearch.SLIPWAY_PRIVATE_HOST}}:9200"
+  [services.kuzzle-elasticsearch]
+    image = "kuzzleio/elasticsearch:7.17.29"
+    volumes = ["kuzzle-elasticsearch-esdata:/usr/share/elasticsearch/data"]
+    [services.kuzzle-elasticsearch.env]
+      ES_JAVA_OPTS = "-Xms512m -Xmx512m"
+      "cluster.name" = "kuzzle"
+      "discovery.type" = "single-node"
+  [services.kuzzle-redis]
+    image = "redis:7-alpine"
+    volumes = ["kuzzle-redis-redis:/data"]

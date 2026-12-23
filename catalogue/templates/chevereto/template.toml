@@ -1,0 +1,12 @@
+title = "Chevereto"
+description = "Chevereto is a powerful, self-hosted image and video hosting platform designed for individuals, communities, and businesses. It allows users to upload, organize, and share media effortlessly."
+category = "Storage"
+website = "https://chevereto.com/"
+tags = ["image-hosting", "file-management", "open-source", "multi-user", "private-albums"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

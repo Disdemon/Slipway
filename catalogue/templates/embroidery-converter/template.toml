@@ -1,0 +1,12 @@
+title = "Embroidery File Converter"
+description = "A browser-only viewer and converter for PES, DST, JEF, EXP and VP3 embroidery files. Files never leave the device: the container only serves a static page. A TypeScript port of pystitch (the library Ink/Stitch uses), free and MIT licensed. Made by MavenWright, the team behind StitchKit. SHOW_CRED..."
+category = "Media"
+website = "https://mavenwright.com/en/stitchkit/tools/embroidery-file-converter"
+tags = ["utilities", "media", "embroidery"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

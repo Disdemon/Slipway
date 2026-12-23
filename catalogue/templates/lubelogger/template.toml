@@ -1,0 +1,12 @@
+title = "LubeLogger"
+description = "LubeLogger is a self-hosted vehicle maintenance and fuel mileage tracker for managing service records, reminders, fuel logs, and vehicle expenses."
+category = "Other"
+website = "https://lubelogger.com/"
+tags = ["vehicle", "maintenance", "fleet", "self-hosted"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

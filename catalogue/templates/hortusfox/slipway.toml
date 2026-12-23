@@ -1,0 +1,25 @@
+# HortusFox: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.hortusfox]
+    image = "ghcr.io/danielbrendel/hortusfox-web:latest@sha256:bea58ac1f2884d672277ad2444de372b0a5032ef827bdc51d2b368285dbdb4dd"
+    domains = ["{{domain}}"]
+    volumes = ["hortusfox-images:/var/www/html/public/img", "hortusfox-logs:/var/www/html/app/logs", "hortusfox-backup:/var/www/html/public/backup", "hortusfox-themes:/var/www/html/public/themes", "hortusfox-migrate:/var/www/html/app/migrations"]
+    secrets = ["APP_ADMIN_PASSWORD"]
+    [services.hortusfox.env]
+      APP_ADMIN_EMAIL = "{{admin_email}}"
+      APP_TIMEZONE = "UTC"
+      DB_CHARSET = "utf8mb4"
+      DB_DATABASE = "hortusfox"
+      DB_HOST = "${{hortusfox-db.SLIPWAY_PRIVATE_HOST}}"
+      DB_PASSWORD = "${{hortusfox-db.MARIADB_PASSWORD}}"
+      DB_PORT = "3306"
+      DB_USERNAME = "hortususer"
+
+[databases]
+  [databases.hortusfox-db]
+    engine = "mariadb"
+    version = "11"
+    [databases.hortusfox-db.env]
+      MARIADB_DATABASE = "hortusfox"
+      MARIADB_USER = "hortususer"

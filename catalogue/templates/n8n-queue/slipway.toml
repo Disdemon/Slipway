@@ -1,0 +1,59 @@
+# n8n Queue Mode: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.n8n-queue]
+    image = "n8nio/n8n:2.30.4"
+    domains = ["{{domain}}:5678"]
+    volumes = ["n8n-queue-data:/home/node/.n8n"]
+    secrets = ["N8N_ENCRYPTION_KEY"]
+    [services.n8n-queue.env]
+      DB_POSTGRESDB_DATABASE = "n8n"
+      DB_POSTGRESDB_HOST = "${{n8n-queue-postgres.SLIPWAY_PRIVATE_HOST}}"
+      DB_POSTGRESDB_PASSWORD = "${{n8n-queue-postgres.POSTGRES_PASSWORD}}"
+      DB_POSTGRESDB_PORT = "5432"
+      DB_POSTGRESDB_USER = "admin"
+      DB_TYPE = "postgresdb"
+      EXECUTIONS_MODE = "queue"
+      GENERIC_TIMEZONE = "Europe/Berlin"
+      N8N_EDITOR_BASE_URL = "https://{{domain}}/"
+      N8N_HOST = "{{domain}}"
+      N8N_PORT = "5678"
+      N8N_PROTOCOL = "http"
+      N8N_PROXY_HOPS = "1"
+      N8N_SECURE_COOKIE = "false"
+      N8N_WEBHOOK_URL = "https://{{domain}}/"
+      NODE_ENV = "production"
+      OFFLOAD_MANUAL_EXECUTIONS_TO_WORKERS = "true"
+      QUEUE_BULL_REDIS_HOST = "${{n8n-queue-redis.SLIPWAY_PRIVATE_HOST}}"
+      QUEUE_BULL_REDIS_PASSWORD = "${{n8n-queue-redis.REDIS_PASSWORD}}"
+      QUEUE_BULL_REDIS_PORT = "6379"
+      QUEUE_HEALTH_CHECK_ACTIVE = "true"
+  [services.n8n-queue-n8n-worker]
+    image = "n8nio/n8n:2.30.4"
+    command = ["worker"]
+    [services.n8n-queue-n8n-worker.env]
+      DB_POSTGRESDB_DATABASE = "n8n"
+      DB_POSTGRESDB_HOST = "${{n8n-queue-postgres.SLIPWAY_PRIVATE_HOST}}"
+      DB_POSTGRESDB_PASSWORD = "${{n8n-queue-postgres.POSTGRES_PASSWORD}}"
+      DB_POSTGRESDB_PORT = "5432"
+      DB_POSTGRESDB_USER = "admin"
+      DB_TYPE = "postgresdb"
+      EXECUTIONS_MODE = "queue"
+      GENERIC_TIMEZONE = "Europe/Berlin"
+      N8N_ENCRYPTION_KEY = "${{n8n-queue.N8N_ENCRYPTION_KEY}}"
+      NODE_ENV = "production"
+      QUEUE_BULL_REDIS_HOST = "${{n8n-queue-redis.SLIPWAY_PRIVATE_HOST}}"
+      QUEUE_BULL_REDIS_PASSWORD = "${{n8n-queue-redis.REDIS_PASSWORD}}"
+      QUEUE_BULL_REDIS_PORT = "6379"
+      QUEUE_HEALTH_CHECK_ACTIVE = "true"
+
+[databases]
+  [databases.n8n-queue-postgres]
+    engine = "postgres"
+    version = "17-alpine"
+    [databases.n8n-queue-postgres.env]
+      POSTGRES_DB = "n8n"
+      POSTGRES_USER = "admin"
+  [databases.n8n-queue-redis]
+    engine = "redis"
+    version = "7-alpine"

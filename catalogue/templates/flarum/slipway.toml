@@ -1,0 +1,21 @@
+# Flarum: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.flarum]
+    image = "crazymax/flarum:latest@sha256:edb33c2a046cbdfeff3af7f0f9a08f9a27e72c41387d75321d50758908a06ed2"
+    domains = ["{{domain}}:8000"]
+    volumes = ["flarum-data:/data"]
+    [services.flarum.env]
+      DB_HOST = "${{flarum-db.SLIPWAY_PRIVATE_HOST}}"
+      DB_NAME = "flarum"
+      DB_PASSWORD = "${{flarum-db.MARIADB_PASSWORD}}"
+      DB_USER = "flarum"
+      FLARUM_BASE_URL = "https://{{domain}}"
+
+[databases]
+  [databases.flarum-db]
+    engine = "mariadb"
+    version = "11"
+    [databases.flarum-db.env]
+      MARIADB_DATABASE = "flarum"
+      MARIADB_USER = "flarum"

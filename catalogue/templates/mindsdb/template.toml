@@ -1,0 +1,12 @@
+title = "MindsDB"
+description = "MindsDB turns databases and apps into AI knowledge bases — connect your data sources, then ask questions and build AI agents over them with SQL and a built-in editor."
+category = "AI"
+website = "https://mindsdb.com"
+tags = ["ai", "database", "machine-learning"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

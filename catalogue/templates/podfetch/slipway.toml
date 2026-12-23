@@ -1,0 +1,14 @@
+# PodFetch: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.podfetch]
+    image = "samuel19982/podfetch:v5.2.2"
+    domains = ["{{domain}}:8000"]
+    volumes = ["podfetch-podcasts:/app/podcasts", "podfetch-db:/app/db"]
+    secrets = ["PASSWORD"]
+    [services.podfetch.env]
+      BASIC_AUTH = "true"
+      DATABASE_URL = "sqlite:///app/db/podcast.db"
+      GPODDER_INTEGRATION_ENABLED = "true"
+      POLLING_INTERVAL = "300"
+      USERNAME = "admin"

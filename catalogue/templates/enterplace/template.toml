@@ -1,0 +1,12 @@
+title = "Enterplace"
+description = "Enterplace is your organization's AI gateway: an OpenAI and Anthropic compatible endpoint with a name on every call, budgets, guardrails, an MCP gateway and an admin console at /console."
+category = "AI"
+website = "https://enterplace.dev"
+tags = ["ai", "gateway", "llm", "mcp"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

@@ -1,0 +1,24 @@
+title = "Zabbix MCP Server"
+description = "MCP server that gives AI assistants (Claude, ChatGPT, VS Code, Cursor and others) the complete Zabbix API: hosts, triggers, problems, graphs, capacity forecasts and PDF reports. Self-hosted, read-only by default, with an admin portal."
+category = "AI"
+website = "https://github.com/initMAX/zabbix-mcp-server"
+tags = ["monitoring", "zabbix", "mcp", "ai", "observability"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[[inputs]]
+  key = "zabbix_mcp_server_domain"
+  label = "Domain for zabbix-mcp-server"
+  hint = "Another domain pointed at your servers."
+  kind = "domain"
+  default = ""
+  optional = false
+
+[generate]
+  [generate.zabbix-mcp-server]
+    MCP_AUTH_TOKEN = "alnum:48"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

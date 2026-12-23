@@ -1,0 +1,27 @@
+# HeyForm: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.heyform]
+    image = "heyform/community-edition:v0.1.0"
+    domains = ["{{domain}}:8000"]
+    volumes = ["heyform-data:/app/static/upload"]
+    secrets = ["FORM_ENCRYPTION_KEY", "SESSION_KEY"]
+    [services.heyform.env]
+      APP_HOMEPAGE_URL = "https://{{domain}}"
+      MONGO_URI = "mongodb://${{heyform-mongo.SLIPWAY_PRIVATE_HOST}}:27017/heyform"
+      REDIS_HOST = "${{heyform-keydb.SLIPWAY_PRIVATE_HOST}}"
+      REDIS_PORT = "6379"
+      SMTP_FROM = "HeyForm <noreply@{{domain}}>"
+      SMTP_HOST = ""
+      SMTP_IGNORE_CERT = "false"
+      SMTP_PASSWORD = ""
+      SMTP_PORT = "587"
+      SMTP_SECURE = "false"
+      SMTP_USER = ""
+  [services.heyform-keydb]
+    image = "eqalpha/keydb:alpine"
+    command = ["keydb-server", "--appendonly", "yes", "--protected-mode", "no"]
+    volumes = ["heyform-keydb-data:/data"]
+  [services.heyform-mongo]
+    image = "percona/percona-server-mongodb:4.4"
+    volumes = ["heyform-mongo-data:/data/db"]

@@ -1,0 +1,12 @@
+# Wise MCP (unofficial): Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.wise-mcp]
+    image = "ghcr.io/blanketbyte/wise-mcp:1.1.1"
+    domains = ["{{domain}}:3000"]
+    volumes = ["wise-mcp-data:/data"]
+    secrets = ["TOKEN_ENCRYPTION_KEY"]
+    [services.wise-mcp.env]
+      ALLOWED_WISE_USERS = ""
+      PUBLIC_URL = "https://{{domain}}"
+      WRITES_ENABLED = "true"

@@ -1,0 +1,12 @@
+title = "Prometheus"
+description = "Prometheus is an open-source monitoring and alerting toolkit that collects metrics from your systems."
+category = "Monitoring"
+website = "https://prometheus.io/"
+tags = ["monitoring", "alerting", "metrics"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

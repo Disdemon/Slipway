@@ -1,0 +1,7 @@
+# DumbDrop: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.dumbdrop]
+    image = "dumbwareio/dumbdrop:latest@sha256:8a377413d4e041410ec734deb1ad085caa3adfeebeab0f6f342272d234b86e52"
+    domains = ["{{domain}}:3000"]
+    volumes = ["dumbdrop-uploads:/app/uploads"]

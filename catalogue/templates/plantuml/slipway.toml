@@ -1,0 +1,8 @@
+# PlantUML Server: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.plantuml]
+    image = "plantuml/plantuml-server:jetty-v1.2026.10"
+    domains = ["{{domain}}:8080"]
+    [services.plantuml.env]
+      PLANTUML_LIMIT_SIZE = "8192"

@@ -1,0 +1,12 @@
+title = "Bludit"
+description = "Bludit is a flat-file CMS - a fast, simple and extensible content management system and blog engine that stores everything in JSON files, with no database to manage."
+category = "CMS"
+website = "https://www.bludit.com/"
+tags = ["cms", "blog", "website"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

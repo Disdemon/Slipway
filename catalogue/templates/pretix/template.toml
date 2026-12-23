@@ -1,0 +1,16 @@
+title = "Pretix"
+description = "Ticket shop application for conferences, festivals, concerts, tech events, shows, workshops, etc."
+category = "Finance"
+website = "https://pretix.eu/"
+tags = ["ticketing", "events", "e-commerce"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.pretix]
+    PRETIX_DJANGO_SECRET = "alnum:64"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

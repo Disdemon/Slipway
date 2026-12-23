@@ -1,0 +1,16 @@
+title = "AFFiNE"
+description = "AFFiNE is a workspace for notes, docs, and whiteboards, and an alternative to Notion."
+category = "Productivity"
+website = "https://affine.pro/"
+tags = ["collaboration", "self-hosted", "productivity", "project-management"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.affine-db]
+    POSTGRES_PASSWORD = "alnum:16"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

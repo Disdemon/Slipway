@@ -1,0 +1,16 @@
+title = "Calnode"
+description = "Calnode is a Calendly-style booking app — with first-party video meetings, recording, and AI notetaking built in. It's API-first, webhook-native, and built for a world where agents do the booking. Nothing is paywalled."
+category = "Productivity"
+website = "https://calnode.com/"
+tags = ["scheduling", "booking", "calendar", "meetings"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.calnode]
+    CALNODE_ENCRYPTION_KEY = "base64:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

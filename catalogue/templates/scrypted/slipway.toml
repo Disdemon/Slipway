@@ -1,0 +1,10 @@
+# Scrypted: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.scrypted]
+    image = "ghcr.io/koush/scrypted:latest@sha256:230d79ced6f2e850fe30f2153d44e1bf58ac387576c1d103c50ed5aac83de258"
+    domains = ["{{domain}}:11080"]
+    volumes = ["scrypted-volume:/server/volume"]
+    secrets = ["SCRYPTED_WEBHOOK_UPDATE_AUTHORIZATION"]
+    [services.scrypted.env]
+      SCRYPTED_WEBHOOK_UPDATE = "http://:10444/v1/update"

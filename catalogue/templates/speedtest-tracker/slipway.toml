@@ -1,0 +1,13 @@
+# Speedtest Tracker: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.speedtest-tracker]
+    image = "lscr.io/linuxserver/speedtest-tracker:latest@sha256:60bc15f1b022a47571999bc139d0bf2c842ea98b60f227f274ba3cc6c21adc23"
+    domains = ["{{domain}}"]
+    volumes = ["speedtest-tracker-data:/config"]
+    secrets = ["GEN_APP_KEY"]
+    [services.speedtest-tracker.env]
+      APP_KEY = "base64:${{speedtest-tracker.GEN_APP_KEY}}"
+      DB_CONNECTION = "sqlite"
+      PGID = "1000"
+      PUID = "1000"

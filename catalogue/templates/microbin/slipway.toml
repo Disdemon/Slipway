@@ -1,0 +1,11 @@
+# MicroBin: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.microbin]
+    image = "danielszabo99/microbin:2.1.4"
+    domains = ["{{domain}}:8080"]
+    volumes = ["microbin-data:/app/microbin_data"]
+    [services.microbin.env]
+      MICROBIN_AUTH_PASSWORD = "<redacted>      - MICROBIN_EDITABLE=true"
+      MICROBIN_AUTH_USERNAME = "admin"
+      MICROBIN_TITLE = "MicroBin"

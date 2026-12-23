@@ -1,0 +1,37 @@
+title = "Osync"
+description = "Osync is a self-hosted, end-to-end encrypted vault sync server for Obsidian. Notes are encrypted on-device (AES-256-GCM) before upload, so the server only stores encrypted blobs. This template runs the API with PostgreSQL and S3 storage (Silo, a MinIO fork) on a second domain for presigned blob t..."
+category = "Security"
+website = "https://github.com/KORThomasJeong/Osync-p"
+tags = ["obsidian", "sync", "notes", "self-hosted", "encryption"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["osync.ADMIN_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[[inputs]]
+  key = "osync_minio_domain"
+  label = "Domain for osync-minio"
+  hint = "Another domain pointed at your servers."
+  kind = "domain"
+  default = ""
+  optional = false
+
+[[inputs]]
+  key = "admin_email"
+  label = "ADMIN_EMAIL"
+  hint = "Required by the app."
+  kind = "email"
+  default = ""
+  optional = false
+
+[generate]
+  [generate.osync]
+    ADMIN_PASSWORD = "alnum:24"
+    BETTER_AUTH_SECRET = "hex:32"
+    GEN_MINIO_KMS_KEY = "base64:32"
+    S3_SECRET_KEY = "alnum:32"
+    SYNC_TOKEN_SECRET = "hex:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

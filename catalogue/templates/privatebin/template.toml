@@ -1,4 +1,4 @@
-title = "Privatebin"
+title = "PrivateBin"
 description = "PrivateBin is a minimalist, open source online pastebin where the server has zero knowledge of pasted data."
 category = "Security"
 website = "https://github.com/PrivateBin/PrivateBin/blob/master/doc/README.md"

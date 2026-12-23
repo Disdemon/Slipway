@@ -1,0 +1,12 @@
+title = "Nyxiontech PDF Tools"
+description = "25 PDF and image tools that run entirely in the browser. No backend, so documents are never uploaded to the server."
+category = "Productivity"
+website = "https://tools.nyxiontech.com"
+tags = ["pdf", "ocr", "privacy", "productivity", "utility"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

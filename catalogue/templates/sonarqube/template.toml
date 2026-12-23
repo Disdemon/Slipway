@@ -1,0 +1,12 @@
+title = "SonarQube"
+description = "SonarQube is a self-hosted platform for continuous inspection of code quality and security - static analysis that finds bugs, vulnerabilities and code smells across many languages, with quality gates for pull requests."
+category = "Security"
+website = "https://www.sonarsource.com/products/sonarqube/"
+tags = ["code-quality", "security", "static-analysis", "devops"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

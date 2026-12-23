@@ -1,0 +1,12 @@
+# Traggo: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.traggo]
+    image = "traggo/server:0.8.3"
+    domains = ["{{domain}}:3030"]
+    volumes = ["traggo-data:/data"]
+    secrets = ["TRAGGO_DEFAULT_USER_PASS"]
+    [services.traggo.env]
+      TRAGGO_DATABASE_CONNECTION = "/data/traggo.db"
+      TRAGGO_DATABASE_DIALECT = "sqlite3"
+      TRAGGO_DEFAULT_USER_NAME = "admin"

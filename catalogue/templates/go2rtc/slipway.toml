@@ -1,0 +1,9 @@
+# Go2rtc: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.go2rtc]
+    image = "alexxit/go2rtc:1.9.14"
+    domains = ["{{domain}}:1984"]
+    volumes = ["go2rtc-config:/config"]
+    [services.go2rtc.env]
+      TZ = ""

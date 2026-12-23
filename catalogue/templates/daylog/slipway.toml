@@ -1,0 +1,41 @@
+# Daylog: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.daylog]
+    image = "davidartifacts/daylog:v1.5.0"
+    domains = ["{{domain}}:3000"]
+    volumes = ["daylog-storage:/app/storage"]
+    secrets = ["ENCRYPTION_MASTER_KEY", "SETUP_TOKEN"]
+    [services.daylog.env]
+      ADMIN_EMAIL = ""
+      ADMIN_NAME = "Admin"
+      ADMIN_PASSWORD = ""
+      DATABASE_URL = "postgresql://daylog:${{daylog-postgres.POSTGRES_PASSWORD}}@${{daylog-postgres.SLIPWAY_PRIVATE_HOST}}:5432/daylog?schema=public"
+      INTERNAL_APP_URL = "http://127.0.0.1:3000"
+      NEXT_PUBLIC_APP_URL = "https://{{domain}}"
+      REDIS_URL = "redis://:${{daylog-redis.REDIS_PASSWORD}}@${{daylog-redis.SLIPWAY_PRIVATE_HOST}}:6379"
+      S3_ACCESS_KEY_ID = ""
+      S3_BUCKET = ""
+      S3_ENDPOINT = ""
+      S3_REGION = ""
+      S3_SECRET_ACCESS_KEY = ""
+      SHOW_SPONSOR_FOOTER = "true"
+      SMTP_SERVER_HOST = ""
+      SMTP_SERVER_PASS = ""
+      SMTP_SERVER_PORT = "587"
+      SMTP_SERVER_USER = ""
+      STORAGE_PATH = "/app/storage"
+      UNSPLASH_ACCESS_KEY = ""
+
+[databases]
+  [databases.daylog-postgres]
+    engine = "postgres"
+    version = "16.16-alpine"
+    [databases.daylog-postgres.env]
+      POSTGRES_DB = "daylog"
+      POSTGRES_USER = "daylog"
+  [databases.daylog-redis]
+    engine = "redis"
+    version = "7.4.12-alpine"
+    [databases.daylog-redis.env]
+      REDISCLI_AUTH = "${{daylog-redis.REDIS_PASSWORD}}"

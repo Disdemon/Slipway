@@ -5,7 +5,7 @@ import { ServiceTile } from '../logos'
 import { Icon, Modal, Pill, Time, type IconName } from '../ui'
 import { createChoices, type CreateKind } from './Canvas'
 import { engines } from './Database'
-import { Monogram } from './Templates'
+import { AppLogo, isTested, score, useTemplates } from './Marketplace'
 
 // The Create box: one search over everything a project can run. Databases,
 // apps and your own repositories are found here; GitHub and Docker Hub are
@@ -82,7 +82,7 @@ export function CreateBox({ env, onPick, onNewEnv, onExport, onClose }: {
   const [query, setQuery] = useState('')
   const [at, setAt] = useState(0)
   const id = useId()
-  const templates = useResource(() => api.templates(), []).data
+  const templates = useTemplates().list
   const mine = useResource(ownRepositories, []).data
   const q = query.trim()
   const low = q.toLowerCase()
@@ -100,9 +100,9 @@ export function CreateBox({ env, onPick, onNewEnv, onExport, onClose }: {
     }
     const own = (mine ?? []).filter((r) => has(r.full_name)).slice(0, 5)
     // By name, or if none is called that, by what they are for.
-    const named = (templates ?? []).filter((t) => has(`${t.title} ${t.name}`))
-    const apps = (named.length ? named : (templates ?? []).filter((t) => has(`${t.title} ${t.description} ${t.category} ${(t.tags ?? []).join(' ')}`)))
-      .sort((a, b) => Number(a.tier === 'community') - Number(b.tier === 'community')).slice(0, 5)
+    const matches = (templates ?? []).map((t) => ({ t, s: score(t, words) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s)
+    const named = matches.filter(({ t }) => has(`${t.title} ${t.name}`))
+    const apps = (named.length ? named : matches).slice(0, 5).map((x) => x.t)
     const image = (i: FoundImage, group: string): Option => ({ id: `image ${i.name}`, group, tile: tileOf({ image: i.name }), title: i.name, text: i.description,
       meta: i.pulls ? `${count.format(i.pulls)} pulls` : undefined, pick: () => onPick({ kind: 'image', source: i.name, foreign: !i.official }) })
     return [
@@ -110,8 +110,8 @@ export function CreateBox({ env, onPick, onNewEnv, onExport, onClose }: {
         title: typed.source, text: typed.kind === 'git' ? 'Build and run this repository' : 'Run this image', pick: () => onPick(typed) }] : []),
       ...engines.filter((e) => has(`${e.label} ${e.id} database ${also[e.id] ?? ''}`)).map((e) => ({ id: `db ${e.id}`, group: 'Databases', tile: tileOf({ database: { engine: e.id } }),
         title: e.label, text: e.blurb, pick: () => onPick({ kind: 'database', engine: e.id }) })),
-      ...apps.map((t) => ({ id: `app ${t.catalogue ?? ''}/${t.name}`, group: 'Apps, ready to use', tile: <Monogram t={t} small />, title: t.title, text: t.description,
-        meta: t.tier === 'community' ? <span title="From a template catalogue, not tested by Slipway"><Pill tone="warn">Community</Pill></span> : undefined, pick: () => onPick({ kind: 'template', template: t }) })),
+      ...apps.map((t) => ({ id: `app ${t.catalogue ?? ''}/${t.name}`, group: 'Apps, ready to use', tile: <AppLogo t={t} size="sm" />, title: t.title, text: t.description,
+        meta: !isTested(t) ? <span title="From a template catalogue, not tested by Slipway"><Pill tone="warn">Community</Pill></span> : undefined, pick: () => onPick({ kind: 'template', template: t }) })),
       ...own.map((r) => ({ id: `own ${r.url}`, group: 'Your repositories', tile: tileOf({ git: { repository: r.url } }),
         title: <>{r.full_name}{r.private && <Icon name="lock" className="ml-1.5 inline size-3 text-zinc-500" />}</>, meta: r.pushed_at && <Time iso={r.pushed_at} />,
         pick: () => onPick({ kind: 'git', source: r.url, branch: r.default_branch || 'main' }) })),

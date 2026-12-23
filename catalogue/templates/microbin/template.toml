@@ -1,0 +1,12 @@
+title = "MicroBin"
+description = "MicroBin is a super tiny, feature rich, configurable, self-hosted pastebin web application - share text snippets and files through expiring, optionally password-protected links."
+category = "Productivity"
+website = "https://microbin.eu/"
+tags = ["pastebin", "sharing", "notes"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

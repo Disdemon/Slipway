@@ -1,0 +1,16 @@
+title = "Opentodo"
+description = "Open-source, local-first task manager. Works offline and syncs every device from one small container."
+category = "Productivity"
+website = "https://open-todo.app"
+tags = ["productivity", "tasks", "todo", "self-hosted"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.opentodo]
+    OPENTODO_SETUP_TOKEN = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

@@ -17,7 +17,7 @@ export type CreateKind = 'git' | 'image' | 'database' | 'template' | 'compose'
 export const createChoices: { kind: CreateKind; icon: IconName; title: string; text: string }[] = [
   { kind: 'git', icon: 'git', title: 'Git repository', text: 'Builds it, and again on every push' },
   { kind: 'database', icon: 'database', title: 'Database', text: 'Postgres, MySQL, MongoDB, Redis…' },
-  { kind: 'template', icon: 'sparkle', title: 'Template', text: 'Ready-made apps, such as Ghost or n8n' },
+  { kind: 'template', icon: 'sparkle', title: 'Marketplace', text: 'Ready-made apps, such as Ghost or n8n' },
   { kind: 'image', icon: 'box', title: 'Docker image', text: 'From any registry' },
   { kind: 'compose', icon: 'layers', title: 'Compose file', text: 'From a repository, or pasted' },
 ]

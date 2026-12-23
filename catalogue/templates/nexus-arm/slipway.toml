@@ -1,4 +1,4 @@
-# Nexus Arm: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+# Nexus (ARM): Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
 
 [services]
   [services.nexus-arm]

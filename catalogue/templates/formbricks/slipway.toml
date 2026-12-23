@@ -1,0 +1,20 @@
+# Formbricks: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.formbricks]
+    image = "ghcr.io/formbricks/formbricks:v3.1.5"
+    domains = ["{{domain}}:3000"]
+    volumes = ["formbricks-uploads:/home/nextjs/apps/web/uploads"]
+    secrets = ["CRON_SECRET", "ENCRYPTION_KEY", "NEXTAUTH_SECRET"]
+    [services.formbricks.env]
+      DATABASE_URL = "postgresql://postgres:postgres@${{formbricks-postgres.SLIPWAY_PRIVATE_HOST}}:5432/formbricks?schema=public"
+      EMAIL_VERIFICATION_DISABLED = "1"
+      NEXTAUTH_URL = "https://{{domain}}"
+      PASSWORD_RESET_DISABLED = "1"
+      S3_FORCE_PATH_STYLE = "0"
+      WEBAPP_URL = "https://{{domain}}"
+  [services.formbricks-postgres]
+    image = "pgvector/pgvector:pg17"
+    volumes = ["formbricks-postgres-postgres:/var/lib/postgresql/data"]
+    [services.formbricks-postgres.env]
+      POSTGRES_PASSWORD = "postgres"

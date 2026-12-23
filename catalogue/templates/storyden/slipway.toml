@@ -1,0 +1,10 @@
+# Storyden: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.storyden]
+    image = "ghcr.io/southclaws/storyden:latest@sha256:78bdc4d7b2134fc65ec04262364382edd3040ad6534a0deb1b116c7a6a99036d"
+    domains = ["{{domain}}:8000"]
+    volumes = ["storyden-data:/storyden/data"]
+    [services.storyden.env]
+      PUBLIC_API_ADDRESS = "https://{{domain}}"
+      PUBLIC_WEB_ADDRESS = "https://{{domain}}"

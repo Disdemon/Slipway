@@ -1,0 +1,12 @@
+title = "SFTPGo"
+description = "SFTPGo is a full-featured and highly configurable SFTP, HTTP/S, FTP/S, and WebDAV server."
+category = "Storage"
+website = "https://sftpgo.com/"
+tags = ["sftp", "files", "webdav"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

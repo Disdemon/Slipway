@@ -1,0 +1,12 @@
+title = "Pyroscope"
+description = "Continuous profiling platform that finds CPU and memory hot paths down to the line of code, with flame-graph visualisation."
+category = "Monitoring"
+website = "https://grafana.com/oss/pyroscope/"
+tags = ["observability", "profiling"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

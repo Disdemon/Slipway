@@ -34,6 +34,14 @@ workflow fails for a tag without one.
 - **Create** is one search box: your own repositories, every public repository
   on GitHub, databases, ready-made apps and Docker images. Press `C` in a
   project to open it. Picking an image offers its versions.
+- **Marketplace.** About 570 ready-made apps, up from about 200, with their
+  logos, categories and a search that knows what an app is for. Each has a page
+  that shows what it runs, how its parts connect and what it keeps, and deploys
+  into a new project or one you have. Twenty are tested by Slipway every week,
+  and the rest are marked Community.
+- Fixed: some community apps deployed only in part, because their app and its
+  database waited for each other, or because a folder's path ended in a slash.
+  A Compose file of your own with such a path works now too.
 - **Private images.** Sign in once to GitHub, Docker Hub, GitLab or a registry
   of your own, in Settings → Registries or with `slip registry login`. Every
   server then pulls private images by itself, and builds can start from them.

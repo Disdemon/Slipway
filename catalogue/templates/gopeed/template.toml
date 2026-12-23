@@ -1,0 +1,17 @@
+title = "Gopeed"
+description = "Gopeed is a high-speed download manager for HTTP, BitTorrent and magnet links with a web UI. Downloads and app storage are kept in persistent volumes."
+category = "Media"
+website = "https://gopeed.com"
+tags = ["download-manager", "torrent"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["gopeed.GOPEED_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.gopeed]
+    GOPEED_PASSWORD = "alnum:16"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

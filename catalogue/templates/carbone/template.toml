@@ -1,0 +1,16 @@
+title = "Carbone"
+description = "Carbone is a high-performance, self-hosted document generation engine. It allows you to generate reports, invoices, and documents in various formats (e.g., PDF, DOCX, XLSX) using JSON data and template-based rendering."
+category = "Automation"
+website = "https://carbone.io/"
+tags = ["document-generation", "automation", "reporting", "productivity"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.carbone]
+    CARBONE_EE_LICENSE = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

@@ -1,0 +1,12 @@
+title = "Kuzzle"
+description = "Kuzzle is an open-source backend for web, mobile and IoT apps with a document database, powerful search, user management and a real-time engine over HTTP and WebSocket, backed by Elasticsearch and Redis."
+category = "Database"
+website = "https://kuzzle.io/"
+tags = ["backend", "database", "api", "realtime", "elasticsearch"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

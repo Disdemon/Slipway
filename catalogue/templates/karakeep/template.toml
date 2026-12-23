@@ -1,0 +1,12 @@
+title = "Karakeep"
+description = "A self-hostable bookmark-everything app (links, notes and images) with AI-based automatic tagging and full text search. Previously known as Hoarder."
+category = "AI"
+website = "https://karakeep.app/"
+tags = ["bookmarks", "bookmark-manager", "self-hosted", "ai", "search", "notes", "productivity"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

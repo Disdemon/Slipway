@@ -1,0 +1,12 @@
+# Dexio: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.dexio]
+    image = "ghcr.io/dexio-wiki/dexio:1.0.0"
+    domains = ["{{domain}}:8080"]
+    volumes = ["dexio-data:/data"]
+    secrets = ["DEXIO_SECRET_KEY"]
+    [services.dexio.env]
+      DEXIO_DB = "/data/dexio.db"
+      DEXIO_FILES_DIR = "/data/files"
+      DEXIO_PUBLIC_URL = "https://{{domain}}"

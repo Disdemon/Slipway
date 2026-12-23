@@ -1,0 +1,12 @@
+title = "Jaeger"
+description = "Distributed tracing platform for monitoring and troubleshooting microservices, with a web UI for searching and visualising traces."
+category = "Monitoring"
+website = "https://www.jaegertracing.io"
+tags = ["observability", "tracing"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

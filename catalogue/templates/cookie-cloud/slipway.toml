@@ -1,0 +1,7 @@
+# CookieCloud: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.cookie-cloud]
+    image = "easychen/cookiecloud:latest@sha256:23494e58e223100f92c88b855c6d09c5854c852c05f51aca2e0f0fd1042f7e27"
+    domains = ["{{domain}}:8088"]
+    volumes = ["cookie-cloud-data:/data/api/data"]

@@ -1,0 +1,18 @@
+# CakePHP 5: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.cakephp]
+    image = "ghcr.io/themusicdev/cakephp-hello:1.0.0"
+    domains = ["{{domain}}"]
+    secrets = ["SECURITY_SALT"]
+    [services.cakephp.env]
+      DATABASE_URL = "mysql://admin:${{cakephp-mariadb.MARIADB_PASSWORD}}@${{cakephp-mariadb.SLIPWAY_PRIVATE_HOST}}:3306/cakephp?encoding=utf8mb4"
+      DEBUG = "false"
+
+[databases]
+  [databases.cakephp-mariadb]
+    engine = "mariadb"
+    version = "11"
+    [databases.cakephp-mariadb.env]
+      MARIADB_DATABASE = "cakephp"
+      MARIADB_USER = "admin"

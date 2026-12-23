@@ -126,6 +126,11 @@ select {
 select:not(:disabled) { cursor: pointer; }
 input[type="checkbox"], input[type="radio"] { accent-color: var(--color-accent); }
 
+/* An app's logo in black on a dark page, or white on a light one, gets a tile
+   it can be seen on. */
+:root:not([data-theme="light"]) .logo-dark { background-color: #f4f4f5; }
+:root[data-theme="light"] .logo-light { background-color: #1b1b1e; }
+
 /* The project canvas: a dot grid that scrolls with its cards. */
 /* What scrolls fades at an edge while there is more beyond it. */
 @property --fade-a { syntax: '<length>'; inherits: false; initial-value: 0px; }

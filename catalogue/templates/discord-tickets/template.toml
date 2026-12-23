@@ -1,0 +1,16 @@
+title = "Discord Tickets"
+description = "An open-source Discord bot for creating and managing support ticket channels."
+category = "Communication"
+website = "https://discordtickets.app"
+tags = ["discord", "tickets", "support"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.discord-tickets]
+    ENCRYPTION_KEY = "alnum:48"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

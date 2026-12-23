@@ -1,0 +1,34 @@
+# Pastefy: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.pastefy]
+    image = "interaapps/pastefy:latest@sha256:ff990286fab282039d7a5c926b3f51d8a20426eca118b653dd7483ec4a67644e"
+    domains = ["{{domain}}"]
+    [services.pastefy.env]
+      DATABASE_DRIVER = "mysql"
+      DATABASE_HOST = "${{pastefy-db.SLIPWAY_PRIVATE_HOST}}"
+      DATABASE_NAME = "pastefy"
+      DATABASE_PASSWORD = "${{pastefy-db.MARIADB_PASSWORD}}"
+      DATABASE_PORT = "3306"
+      DATABASE_USER = "pastefy"
+      HTTP_SERVER_CORS = "*"
+      HTTP_SERVER_PORT = "80"
+      OAUTH2_DISCORD_CLIENT_ID = "NONE # Discord API Key (optional)"
+      OAUTH2_DISCORD_CLIENT_SECRET = " # Discord API Secret (optional)"
+      OAUTH2_GITHUB_CLIENT_ID = "NONE # GitHub API Key (optional)"
+      OAUTH2_GITHUB_CLIENT_SECRET = " # GitHub API Secret (optional)"
+      OAUTH2_GOOGLE_CLIENT_ID = "NONE # Google API Key (optional)"
+      OAUTH2_GOOGLE_CLIENT_SECRET = " # Google API Secret (optional)"
+      OAUTH2_INTERAAPPS_CLIENT_ID = "NONE # Interaapps API Key (optional)"
+      OAUTH2_INTERAAPPS_CLIENT_SECRET = " # Interaapps API Secret (optional)"
+      OAUTH2_TWITCH_CLIENT_ID = "NONE # Twitch API Key (optional)"
+      OAUTH2_TWITCH_CLIENT_SECRET = " # Twitch API Secret (optional)"
+      SERVER_NAME = "https://{{domain}}"
+
+[databases]
+  [databases.pastefy-db]
+    engine = "mariadb"
+    version = "10.11"
+    [databases.pastefy-db.env]
+      MARIADB_DATABASE = "pastefy"
+      MARIADB_USER = "pastefy"

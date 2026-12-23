@@ -1,0 +1,28 @@
+# Keila: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.keila]
+    image = "pentacent/keila:0.40.2"
+    domains = ["{{domain}}:4000"]
+    volumes = ["keila-uploads:/var/lib/keila/uploads"]
+    secrets = ["KEILA_PASSWORD", "SECRET_KEY_BASE"]
+    [services.keila.env]
+      DB_URL = "postgres://keila:${{keila-postgres.POSTGRES_PASSWORD}}@keila-postgres/keila"
+      DISABLE_REGISTRATION = "true"
+      KEILA_USER = "admin@example.com"
+      MAILER_SMTP_FROM_EMAIL = "keila@{{domain}}"
+      MAILER_SMTP_HOST = "smtp.example.com"
+      MAILER_SMTP_PASSWORD = "change-me"
+      MAILER_SMTP_PORT = "587"
+      MAILER_SMTP_USER = "keila@{{domain}}"
+      URL_HOST = "{{domain}}"
+      URL_SCHEMA = "https"
+      USER_CONTENT_DIR = "/var/lib/keila/uploads"
+
+[databases]
+  [databases.keila-postgres]
+    engine = "postgres"
+    version = "16-alpine"
+    [databases.keila-postgres.env]
+      POSTGRES_DB = "keila"
+      POSTGRES_USER = "keila"

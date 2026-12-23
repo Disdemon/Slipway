@@ -1,0 +1,21 @@
+# Blinko: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.blinko]
+    image = "blinkospace/blinko:1.6.3"
+    domains = ["{{domain}}:1111"]
+    secrets = ["NEXTAUTH_SECRET"]
+    [services.blinko.env]
+      DATABASE_URL = "postgresql://postgres:${{blinko-postgres.POSTGRES_PASSWORD}}@blinko-postgres:5432/postgres"
+      NEXTAUTH_URL = "https://{{domain}}"
+      NEXT_PUBLIC_BASE_URL = "https://{{domain}}"
+      NODE_ENV = "production"
+
+[databases]
+  [databases.blinko-postgres]
+    engine = "postgres"
+    version = "14"
+    [databases.blinko-postgres.env]
+      POSTGRES_DB = "postgres"
+      POSTGRES_USER = "postgres"
+      TZ = "Asia/Shanghai"
