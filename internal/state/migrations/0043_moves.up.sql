@@ -24,6 +24,11 @@ CREATE TABLE service_moves (
     -- The copy that is left over: on from_node after a move that succeeded,
     -- on to_node after one that failed. Empty: there is none.
     cleanup     text NOT NULL DEFAULT '' CHECK (cleanup IN ('', 'kept', 'deleting')),
+    -- The files the service has now do not come from that copy, nor replace
+    -- it: the copy may be the only one with what is in it.
+    stray       boolean NOT NULL DEFAULT false,
+    -- The service starts on the files to_node has already; none are copied.
+    use_copy    boolean NOT NULL DEFAULT false,
     -- Why it could not be deleted.
     cleanup_error text NOT NULL DEFAULT '',
     -- from_node passes requests for the service's domains on to where it is

@@ -363,6 +363,18 @@ ledger "insert into entries values (1);" >/dev/null || fail "write to the moved 
 slip move --project shop ledger "$node1" || fail "move shop/ledger back"
 retry 30 "shop/ledger's console never answered back on this server" ledger_ready
 ledger "select 'sum ' || sum(n) from entries;" | grep -q 'sum 12502501' || fail "shop/ledger came back with old rows"
+# Start on the copy the other server kept, as after losing a server. The files
+# of before are then the only ones with the newest row: no move may replace them.
+ledger "insert into entries values (100);" >/dev/null || fail "write to shop/ledger once more"
+slip move --project shop --use-copy ledger node2 || fail "start shop/ledger on node2's copy"
+retry 30 "shop/ledger's console never answered on node2's copy" ledger_ready
+ledger "select 'sum ' || sum(n) from entries;" | grep -q 'sum 12502501' || fail "shop/ledger does not use node2's copy"
+out="$(slip move --project shop ledger "$node1" 2>&1)" && fail "a move replaced the only copy with the newest row: $out"
+echo "$out" | grep -q "may be the only one" || fail "the refused move does not say why: $out"
+out="$(slip move --project shop --clean-up ledger 2>&1)" && fail "a clean-up deleted the only copy with the newest row: $out"
+slip move --project shop --use-copy ledger "$node1" || fail "start shop/ledger on this server's copy"
+retry 30 "shop/ledger's console never answered on this server's copy" ledger_ready
+ledger "select 'sum ' || sum(n) from entries;" | grep -q 'sum 12502601' || fail "shop/ledger lost its newest row"
 
 # Files of someone else in the way stop a move before the app does.
 api PUT /api/v1/projects/shop/services/stay "{\"image\":\"nginx:1.27-alpine\",\"pinned_node\":\"$node1\",\"volumes\":[{\"name\":\"shop-stay\",\"path\":\"/data\"}]}" >/dev/null ||
@@ -378,7 +390,7 @@ echo "$out" | grep -q "with other files in it" || fail "the failed move does not
 docker exec node2 docker run --rm -v "$stay_volume:/data" nginx:1.27-alpine cat /data/theirs | grep -q theirs || fail "the refused move deleted someone else's files"
 
 slip move --project shop --clean-up files || fail "clean up after shop/files"
-slip move --project shop --clean-up ledger || fail "clean up after shop/ledger"
+slip move --project shop --clean-up --force ledger || fail "clean up after shop/ledger"
 clean() {
 	! docker volume ls -q | grep -q shop-files && ! docker exec node2 docker volume ls -q | grep -q ledger &&
 		[ "$(files_at 127.0.0.1)" != "made on the first server" ]

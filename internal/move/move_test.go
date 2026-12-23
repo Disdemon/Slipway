@@ -464,6 +464,12 @@ func TestMoveRefusals(t *testing.T) {
 			t.Fatal("other files were deleted")
 		}
 	})
+	t.Run("files of this service that slipd does not know of", func(t *testing.T) {
+		_, to := pair(t)
+		to.docker.volumes["slipway_shop-data"] = map[string]file{"mine": {"keep", 0o600, 0}}
+		to.docker.labels["slipway_shop-data"] = map[string]string{LabelMove: "svc_1/mov_a"}
+		fails(t, to, step(agentv1.MoveStep_MOVE_STEP_PREPARE, "node_old"), "already a volume slipway_shop-data")
+	})
 	t.Run("other files when the copy begins", func(t *testing.T) {
 		from, to := pair(t)
 		fill(from)
@@ -626,6 +632,53 @@ func TestCopyOfAnotherMoveDoesNotCount(t *testing.T) {
 			same(t, from, to)
 		})
 	}
+}
+
+// A service that starts on files this node has gets them as they are.
+func TestUseCopy(t *testing.T) {
+	_, to := pair(t)
+	to.docker.volumes["slipway_shop-data"] = map[string]file{"mine": {"keep", 0o600, 0}}
+	run(t, to)
+	mv := step(agentv1.MoveStep_MOVE_STEP_PREPARE, "node_old")
+	mv.UseCopy = true
+	to.set(mv)
+	if st := to.wait(t, agentv1.MoveState_MOVE_STATE_FAILED); !strings.Contains(st.GetMessage(), "slipway_shop-up is no longer there") {
+		t.Fatalf("message %q", st.GetMessage())
+	}
+	to.docker.mu.Lock()
+	to.docker.volumes["slipway_shop-up"] = map[string]file{}
+	to.docker.mu.Unlock()
+	mv = receive()
+	mv.UseCopy = true
+	to.set(mv)
+	to.wait(t, agentv1.MoveState_MOVE_STATE_DONE)
+	if to.docker.created != 0 || to.docker.volumes["slipway_shop-data"]["mine"].body != "keep" {
+		t.Fatal("the files that were there changed")
+	}
+}
+
+// A server that is at work on another service when the copy ends has the
+// other side wait, for longer than it would for a copy that broke off.
+func TestBusyWhenTheCopyEnds(t *testing.T) {
+	from, to := pair(t)
+	fill(from)
+	var busy atomic.Bool
+	from.Quiet = func(*agentv1.DesiredState, string) bool { return !busy.Load() }
+	from.docker.during = func() {
+		busy.Store(true)
+		time.Sleep(400 * time.Millisecond)
+		busy.Store(false)
+	}
+	from.Stall, to.Stall = 150*time.Millisecond, 150*time.Millisecond
+	run(t, from)
+	from.set(send())
+	run(t, to)
+	to.set(receive())
+	to.wait(t, agentv1.MoveState_MOVE_STATE_DONE)
+	if to.docker.created != 2 {
+		t.Fatalf("%d volumes made: the copy was made again", to.docker.created)
+	}
+	same(t, from, to)
 }
 
 // Only the volumes that are known to be an older copy are replaced.

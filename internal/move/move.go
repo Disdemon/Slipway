@@ -349,7 +349,7 @@ func (m *Mover) finishedCopy(ctx context.Context, mv *agentv1.Move) (finished, b
 		if err != nil && !errors.Is(err, errNotFound) {
 			return f, false, err
 		}
-		if _, this := mine(vol, mv); !this {
+		if !mine(vol, mv) {
 			return f, false, nil
 		}
 	}
@@ -517,12 +517,10 @@ func (m *Mover) starts(ctx context.Context, mv *agentv1.Move) (map[string]string
 	return out, nil
 }
 
-// mine reports whether a move made the volume for this service, and whether
-// it was this very move.
-func mine(v docker.Volume, mv *agentv1.Move) (service, move bool) {
-	id, this, _ := strings.Cut(v.Labels[LabelMove], "/")
-	service = id != "" && id == mv.GetServiceId()
-	return service, service && this != "" && this == mv.GetId()
+// mine reports whether this very move made the volume.
+func mine(v docker.Volume, mv *agentv1.Move) bool {
+	service, id, _ := strings.Cut(v.Labels[LabelMove], "/")
+	return service != "" && service == mv.GetServiceId() && id != "" && id == mv.GetId()
 }
 
 // cleanup removes a copy of a service's files that is no longer needed. It
@@ -562,7 +560,7 @@ func (m *Mover) cleanup(ctx context.Context, mv *agentv1.Move, _ func(func(*agen
 		if err != nil {
 			return err
 		}
-		if _, this := mine(vol, mv); mv.GetOnlyMoved() && !this {
+		if mv.GetOnlyMoved() && !mine(vol, mv) {
 			continue
 		}
 		if err := m.Docker.RemoveVolume(ctx, v.GetVolume()); err != nil {

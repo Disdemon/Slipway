@@ -63,10 +63,17 @@ with the same number from before a restore of slipd is not mistaken for it.
 **The old server keeps its copy** and passes visitors of the service's domains
 on to the new one, until someone cleans up. Slipway looks up where the domains
 point, says what to change, and does not clean up while one still points at the
-old server, unless forced. It also refuses while the service is on no server, or
-on one it did not move to, because that copy may then be the only one. Moving
-back replaces the old copy with the current files, but no other volume that has
-the same name.
+old server, unless forced. Moving back replaces the old copy with the current
+files, but no other volume that has the same name.
+
+**A copy the current files do not come from is protected.** Slipway marks a copy
+as stray when the service may have written to it before it went back, and when
+the server with the service's files is removed. A stray copy may be the only one
+with what is in it. No move replaces it, and a clean-up needs force, or is
+refused altogether while the service is on no server. A clean-up that still
+waits for its server is called off. `slip move --use-copy` starts the service on
+such a copy, through the same steps but without copying, and the files it had
+until then become the stray copy.
 
 **Pinning a service that has files to another server is refused**, with a
 pointer to `slip move`.

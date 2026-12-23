@@ -9,11 +9,14 @@ func (s *server) moveService(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		// To is the server's ID or host name.
 		To string `json:"to"`
+		// UseCopy starts the service there on the copy of its files that an
+		// older move left, instead of the files it has now.
+		UseCopy bool `json:"use_copy"`
 	}
 	if !decodeStrict(w, r, &req, 1<<10) {
 		return
 	}
-	v, err := s.cp.MoveService(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"), req.To)
+	v, err := s.cp.MoveService(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"), req.To, req.UseCopy)
 	if err != nil {
 		s.fail(w, err)
 		return

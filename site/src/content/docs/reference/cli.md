@@ -356,7 +356,7 @@ Flags:
 ## slip move
 
 ```text
-Usage: slip move [--project P] [--environment E] [--detach] NAME SERVER
+Usage: slip move [--project P] [--environment E] [--detach] [--use-copy] NAME SERVER
        slip move [--project P] [--environment E] --cancel [--force] NAME
        slip move [--project P] [--environment E] --clean-up [--force] NAME
 
@@ -368,8 +368,13 @@ where it was, with its files as they were.
 Afterwards the old server keeps its copy of the files, and passes visitors
 on to the new one. Once the domains' DNS points at the new server, --clean-up
 deletes that copy and ends the passing on. While a domain still points at
-the old server, or if that copy may be the only one, it does so only with
---force.
+the old server, or if that copy may be the only one with what is in it, it
+does so only with --force.
+
+Such a copy is never replaced either. A service gets one when it went back
+from a server it had started on, or when the server it had moved to was
+removed. --use-copy starts the service on the copy that SERVER has. The files
+the service has now stay behind as a copy of their own.
 
 Interrupting slip move does not stop the move; --cancel does, until the
 service starts on the new server. From then on the service only goes back
@@ -387,9 +392,11 @@ Flags:
   -environment string
     	environment of the project the service is in (default production)
   -force
-    	with --clean-up: do it although a domain still points at the old server, or the copy may be the only one; with --cancel: do not wait for a new server that is off for good
+    	with --clean-up: do it although a domain still points at the old server, or the copy may be the only one with what is in it; with --cancel: do not wait for a new server that is off for good
   -project string
     	project the service belongs to (default "default")
+  -use-copy
+    	start it on the copy of its files that server already has, and copy none
 move needs a service name and a server
 ```
 

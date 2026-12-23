@@ -7,6 +7,7 @@ import (
 	"net"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
@@ -56,8 +57,9 @@ func (cp *ControlPlane) findServer(ctx context.Context, name string) (state.Node
 	return state.Node{}, &invalidArgError{fmt.Errorf("%d servers are called %s; use the ID of one of them", len(found), name)}
 }
 
-// MoveService begins moving a service, with its files, to another server.
-func (cp *ControlPlane) MoveService(ctx context.Context, project, env, name, to string) (ServiceView, error) {
+// MoveService begins moving a service, with its files, to another server. With
+// useCopy it starts there on the copy that an older move left.
+func (cp *ControlPlane) MoveService(ctx context.Context, project, env, name, to string, useCopy bool) (ServiceView, error) {
 	target, err := cp.findServer(ctx, to)
 	if err != nil {
 		return ServiceView{}, err
@@ -75,7 +77,7 @@ func (cp *ControlPlane) MoveService(ctx context.Context, project, env, name, to 
 			return ServiceView{}, &invalidArgError{fmt.Errorf("server %s runs an agent too old to move services; upgrade it first", cp.serverName(ctx, id))}
 		}
 	}
-	svc, change, err := cp.store.StartMove(ctx, project, env, name, target.ID, cp.now())
+	svc, change, err := cp.store.StartMove(ctx, project, env, name, target.ID, useCopy, cp.now())
 	if err != nil {
 		return ServiceView{}, storeErr(err)
 	}
@@ -112,6 +114,12 @@ func (cp *ControlPlane) abandonMove(ctx context.Context, cur state.Service, m st
 		return ServiceView{}, &invalidArgError{fmt.Errorf("server %s is connected, so Slipway stops %s there itself before it starts it again on %s. If that never happens, switch %s off and try again",
 			there, cur.Name, cp.serverName(ctx, m.FromNode), there)}
 	}
+	// A server that is only out of touch for a moment, such as while slipd
+	// restarts, still runs the service.
+	if away := cp.goneFor(m.ToNode); away < moveOffline {
+		return ServiceView{}, &invalidArgError{fmt.Errorf("server %s has been away for less than %d minutes and may come back; it may still run %s. Try again after that",
+			there, int(moveOffline.Minutes()), cur.Name)}
+	}
 	svc, change, ok, err := cp.store.AbandonMove(ctx, cur.ID, m.Number, "it was taken back while "+there+" was off", cp.now())
 	if err != nil {
 		return ServiceView{}, storeErr(err)
@@ -134,8 +142,14 @@ func (cp *ControlPlane) CleanUpMoves(ctx context.Context, project, env, name str
 		if err != nil {
 			return ServiceView{}, storeErr(err)
 		}
-		if err := cp.stillVisited(ctx, cur); err != nil {
+		// All of it at once: force answers every reason, so none may stay
+		// unsaid.
+		reasons, err := cp.notYet(ctx, cur)
+		if err != nil {
 			return ServiceView{}, err
+		}
+		if len(reasons) > 0 {
+			return ServiceView{}, &invalidArgError{fmt.Errorf("%s. To clean up all the same, use force", strings.Join(reasons, ". Also, "))}
 		}
 	}
 	svc, change, err := cp.store.CleanUpMoves(ctx, project, env, name, force, cp.now())
@@ -145,6 +159,23 @@ func (cp *ControlPlane) CleanUpMoves(ctx context.Context, project, env, name str
 	cp.changed(svc, change)
 	cp.log.Info("cleaning up after a move", "service", svc.Label())
 	return cp.view(svc, cp.reports.workloads(svc.NodeID)), nil
+}
+
+// notYet says why what a service's moves left should stay for now.
+func (cp *ControlPlane) notYet(ctx context.Context, svc state.Service) ([]string, error) {
+	var out []string
+	kept := slices.ContainsFunc(svc.Moves, func(m state.Move) bool { return m.Cleanup == state.CopyKept })
+	switch {
+	case svc.Strayed():
+		out = append(out, fmt.Sprintf("the copy of %s's files on the other server may be the only one with what is in it, and deleting it is final", svc.Name))
+	case kept && svc.NodeID != "" && !cp.connected(svc.NodeID):
+		out = append(out, fmt.Sprintf("server %s, which has the files %s uses, is not connected, so the old copy may turn out to be the only one", cp.serverName(ctx, svc.NodeID), svc.Name))
+	}
+	visited, err := cp.stillVisited(ctx, svc)
+	if visited != "" {
+		out = append(out, visited+" still points at the old server, so its visitors would get an error. Change its DNS first")
+	}
+	return out, err
 }
 
 // servedBy are the nodes whose proxies answer a service's domains: those
@@ -177,7 +208,7 @@ func (cp *ControlPlane) moveState(ctx context.Context, doc *agentv1.DesiredState
 			if !ok {
 				continue
 			}
-			mv := &agentv1.Move{Workload: name, Number: uint64(m.Number), Id: m.ID, Step: step, ServiceId: svc.ID}
+			mv := &agentv1.Move{Workload: name, Number: uint64(m.Number), Id: m.ID, Step: step, ServiceId: svc.ID, UseCopy: m.UseCopy}
 			for _, v := range m.Volumes {
 				mv.Volumes = append(mv.Volumes, &agentv1.BackupVolume{Name: v, Volume: workload.DockerVolumeName(v)})
 			}
@@ -190,7 +221,8 @@ func (cp *ControlPlane) moveState(ctx context.Context, doc *agentv1.DesiredState
 					mv.Replace = append(mv.Replace, workload.DockerVolumeName(v))
 				}
 			case agentv1.MoveStep_MOVE_STEP_CLEANUP:
-				mv.OnlyMoved = m.Status == state.MoveFailed
+				// Files that were there before the move do not have its label.
+				mv.OnlyMoved = m.Status == state.MoveFailed && !m.UseCopy
 			}
 			doc.Moves = append(doc.Moves, mv)
 		}

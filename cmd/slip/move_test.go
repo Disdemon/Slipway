@@ -63,7 +63,7 @@ func TestMoveCommand(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want(out, `/api/v1/projects/shop/services/db/move {"to":"srv-2"}`, "from srv-1 to srv-2", "still runs", "50% of", "Starting it on srv-2",
+	want(out, `/api/v1/projects/shop/services/db/move {"to":"srv-2","use_copy":false}`, "from srv-1 to srv-2", "still runs", "50% of", "Starting it on srv-2",
 		"offline for 42s", "srv-1 passes visitors on", "slip move --clean-up db")
 
 	_, err = run(`"status":"failed","finished_at":"2026-12-22T10:00:42Z","message":"disk full"`, "--project", "shop", "db", "srv-2")
@@ -82,6 +82,12 @@ func TestMoveCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 	want(out, `/move/cancel {"force":true}`)
+	steps[1] = `"status":"copying","use_copy":true`
+	out, err = run(`"status":"succeeded","finished_at":"2026-12-22T10:00:42Z","cleanup":"kept","stray":true,"use_copy":true`, "--project", "shop", "--use-copy", "db", "srv-2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want(out, `"use_copy":true}`, "Stopping it on srv-1", "slip move --clean-up --force db")
 	if _, err = run("", "--project", "shop", "--force", "db", "srv-2"); err == nil {
 		t.Error("--force with a move")
 	}

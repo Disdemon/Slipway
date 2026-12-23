@@ -3856,7 +3856,9 @@ type Move struct {
 	OnlyMoved bool `protobuf:"varint,11,opt,name=only_moved,json=onlyMoved,proto3" json:"only_moved,omitempty"`
 	// Random: two moves never share it, although their number may be the same
 	// after slipd was restored from a backup.
-	Id            string `protobuf:"bytes,12,opt,name=id,proto3" json:"id,omitempty"`
+	Id string `protobuf:"bytes,12,opt,name=id,proto3" json:"id,omitempty"`
+	// For the new node: it has the files already, and no others come.
+	UseCopy       bool `protobuf:"varint,13,opt,name=use_copy,json=useCopy,proto3" json:"use_copy,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3973,6 +3975,13 @@ func (x *Move) GetId() string {
 		return x.Id
 	}
 	return ""
+}
+
+func (x *Move) GetUseCopy() bool {
+	if x != nil {
+		return x.UseCopy
+	}
+	return false
 }
 
 // LogSettings tells a node how to keep and ship the logs of its workloads.
@@ -8086,7 +8095,7 @@ const file_slipway_agent_v1_agent_proto_rawDesc = "" +
 	"\x0estatus_domains\x18\r \x03(\tR\rstatusDomains\x12%\n" +
 	"\x0epitr_workloads\x18\x0e \x03(\tR\rpitrWorkloads\x121\n" +
 	"\x04logs\x18\x0f \x01(\v2\x1d.slipway.agent.v1.LogSettingsR\x04logs\x12,\n" +
-	"\x05moves\x18\x10 \x03(\v2\x16.slipway.agent.v1.MoveR\x05moves\"\xf3\x02\n" +
+	"\x05moves\x18\x10 \x03(\v2\x16.slipway.agent.v1.MoveR\x05moves\"\x8e\x03\n" +
 	"\x04Move\x12\x1a\n" +
 	"\bworkload\x18\x01 \x01(\tR\bworkload\x12\x16\n" +
 	"\x06number\x18\x02 \x01(\x04R\x06number\x12.\n" +
@@ -8102,7 +8111,8 @@ const file_slipway_agent_v1_agent_proto_rawDesc = "" +
 	" \x01(\tR\vimageSource\x12\x1d\n" +
 	"\n" +
 	"only_moved\x18\v \x01(\bR\tonlyMoved\x12\x0e\n" +
-	"\x02id\x18\f \x01(\tR\x02id\"\xf8\x01\n" +
+	"\x02id\x18\f \x01(\tR\x02id\x12\x19\n" +
+	"\buse_copy\x18\r \x01(\bR\auseCopy\"\xf8\x01\n" +
 	"\vLogSettings\x12%\n" +
 	"\x0eretention_days\x18\x01 \x01(\rR\rretentionDays\x12\x1b\n" +
 	"\tmax_bytes\x18\x02 \x01(\x04R\bmaxBytes\x12\x19\n" +

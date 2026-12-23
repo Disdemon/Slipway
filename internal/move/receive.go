@@ -41,7 +41,11 @@ func (m *Mover) prepare(ctx context.Context, mv *agentv1.Move, update func(func(
 	if err := checkVolumes(mv); err != nil {
 		return err
 	}
-	if len(mv.GetVolumes()) > 0 {
+	if mv.GetUseCopy() {
+		if err := m.checkThere(ctx, mv); err != nil {
+			return err
+		}
+	} else if len(mv.GetVolumes()) > 0 {
 		if err := m.removeOldHelpers(ctx, mv.GetWorkload()); err != nil {
 			return err
 		}
@@ -82,8 +86,27 @@ func human(n uint64) string {
 	return fmt.Sprintf("%d KiB", (n+1023)>>10)
 }
 
-// checkFree makes sure the copy overwrites nothing but an older copy of the
-// same service's files.
+// checkThere makes sure this node has the files the service is to start on.
+func (m *Mover) checkThere(ctx context.Context, mv *agentv1.Move) error {
+	for _, v := range mv.GetVolumes() {
+		_, err := m.Docker.GetVolume(ctx, v.GetVolume())
+		if errors.Is(err, errNotFound) {
+			return fmt.Errorf("the volume %s is no longer there", v.GetVolume())
+		}
+		if err != nil {
+			return err
+		}
+	}
+	used, err := m.users(ctx, mv, false)
+	if err == nil && len(used) > 0 {
+		err = fmt.Errorf("the container %s uses the copy there", used[0])
+	}
+	return err
+}
+
+// checkFree makes sure the copy overwrites nothing but what this very move
+// made, and an older copy of the same service's files that slipd knows of. Any
+// other volume may have files that are nowhere else.
 func (m *Mover) checkFree(ctx context.Context, mv *agentv1.Move) error {
 	used, err := m.users(ctx, mv, false)
 	if err != nil {
@@ -100,7 +123,7 @@ func (m *Mover) checkFree(ctx context.Context, mv *agentv1.Move) error {
 		if err != nil {
 			return err
 		}
-		if ours, _ := mine(vol, mv); ours || slices.Contains(mv.GetReplace(), v.GetVolume()) {
+		if mine(vol, mv) || slices.Contains(mv.GetReplace(), v.GetVolume()) {
 			continue
 		}
 		full, err := m.volumeHasFiles(ctx, mv, v)
@@ -208,6 +231,9 @@ func (m *Mover) receive(ctx context.Context, mv *agentv1.Move, update func(func(
 	}
 	if len(mv.GetVolumes()) == 0 {
 		return nil
+	}
+	if mv.GetUseCopy() {
+		return m.checkThere(ctx, mv)
 	}
 	// The agent may have restarted since it made the copy, and not have
 	// heard yet that the service has been told to start on it.

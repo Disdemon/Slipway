@@ -209,7 +209,8 @@ func (s *PostgresStore) BumpGeneration(ctx context.Context, id string) (uint64, 
 func (s *PostgresStore) DeleteNode(ctx context.Context, id string) (Change, error) {
 	var change Change
 	err := s.placementTx(ctx, func(tx pgx.Tx) error {
-		if err := s.leaveMoves(ctx, tx, id, time.Now()); err != nil {
+		left, err := s.leaveMoves(ctx, tx, id, time.Now())
+		if err != nil {
 			return err
 		}
 		tag, err := tx.Exec(ctx, "DELETE FROM nodes WHERE id = $1", id)
@@ -221,6 +222,11 @@ func (s *PostgresStore) DeleteNode(ctx context.Context, id string) (Change, erro
 		}
 		// The foreign key left the node's services unplaced.
 		change, err = s.placeWaiting(ctx, tx)
+		for _, n := range left.Nodes {
+			if n != id {
+				change.Nodes = appendNode(change.Nodes, n)
+			}
+		}
 		return err
 	})
 	return change, err

@@ -554,6 +554,8 @@ message Move {
   // Random: two moves never share it, although their number may be the same
   // after slipd was restored from a backup.
   string id = 12;
+  // For the new node: it has the files already, and no others come.
+  bool use_copy = 13;
 }
 
 enum MoveStep {

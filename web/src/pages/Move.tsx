@@ -17,12 +17,6 @@ const newestMove = (s: Service): Move | undefined => s.moves?.at(-1)
 const isRecent = (m: Move) => !!m.finished_at && Date.now() - Date.parse(m.finished_at) < 3_600_000
 // leftOn is the server with the copy a move left over.
 const leftOn = (m: Move) => (m.status === 'failed' ? m.to_node : m.from_node)
-// strayed: the service left the server it last moved to without a move, such
-// as when that server was removed. Its files did not come along.
-const strayed = (s: Service) => {
-  const last = s.moves?.filter((m) => m.status === 'succeeded').at(-1)
-  return !!last?.volumes?.length && last.to_node !== s.node_id
-}
 
 // Strip is the box at the top of a service's page. Its title wraps: a phone
 // has no room for a server's name beside the button.
@@ -89,7 +83,7 @@ export function MoveStatus({ s, nodes, canEdit, onChanged, onSettings }: {
   // Once told to start it, only the new server can say whether it runs there.
   const away = (m.status === 'starting' || m.status === 'returning') && nodes.some((n) => n.id === m.to_node && !n.connected)
   const share = m.total_bytes > 0 ? Math.min(1, m.bytes / m.total_bytes) : 0
-  const copying = m.status === 'copying' && !!m.volumes?.length
+  const copying = m.status === 'copying' && !!m.volumes?.length && !m.use_copy
   const text = {
     preparing: `${name(m.to_node)} is getting ready. ${s.name} still runs as usual.`,
     copying: `${s.name} is offline ${copying ? 'while its files are copied' : 'for a moment'}. Canceling starts it again on ${name(m.from_node)}.`,
@@ -168,9 +162,11 @@ export function ServerSection({ s, nodes, canEdit, onChanged }: { s: Service; no
   const canClean = left.some((m) => m.cleanup === 'kept' || m.forwarding)
   const places = [...new Set(left.map((m) => name(leftOn(m))))].join(' and ')
   const kept = left.some((m) => m.cleanup === 'kept')
-  // Only a move that failed left something: a copy that is not in use.
-  const unused = left.length > 0 && left.every((m) => m.status === 'failed')
-  const lost = kept && strayed(s)
+  // A copy the files of now do not come from: written to by a move that went
+  // back or, worse, left when the service's other files were lost.
+  const stray = left.filter((m) => m.cleanup === 'kept' && m.stray)
+  const unused = stray.length > 0 && stray.every((m) => m.status === 'failed' ? m.from_node === s.node_id : m.use_copy && m.to_node === s.node_id)
+  const lost = stray.length > 0 && !unused
   const passing = left.some((m) => m.forwarding) && s.domains.length > 0
   const here = name(s.node_id ?? '')
   const dns = useResource(() => (passing ? api.moveDNS(s.project, s.environment, s.name) : Promise.resolve(undefined)), [s.id, passing, s.domains.length])
@@ -193,10 +189,11 @@ export function ServerSection({ s, nodes, canEdit, onChanged }: { s: Service; no
         <div className="rounded-xl border border-line bg-raised px-4 py-3 text-sm">
           {canClean && (unused || lost) ? (
             <>
-              <div className="font-medium text-zinc-200">{places} still has {unused ? 'a copy' : 'an older copy'} of the files</div>
+              <div className="font-medium text-zinc-200">{places} still has a copy of the files</div>
               <p className="mt-1 text-xs text-zinc-400">
-                {lost ? `${s.name} is no longer on the server it moved to, so this copy may be the only one with its files. Check that before you delete it.`
-                  : `It is from the move that failed, with anything ${s.name} saved there. ${s.name} does not use it.`}
+                {lost ? `${s.name} is no longer on the server it moved to, so this copy may be the only one with its files.`
+                  : `It has what ${s.name} saved there. That is not in the files it uses now.`}
+                {canEdit && s.node_id && ` To use this copy, move ${s.name} to ${places}.`}
               </p>
               {canEdit && s.node_id && <Button size="sm" className="mt-2" onClick={() => setCleaning(true)}>Delete that copy</Button>}
             </>
@@ -236,12 +233,13 @@ export function ServerSection({ s, nodes, canEdit, onChanged }: { s: Service; no
                 {old.map((h) => <span key={h.host} className="mt-1 block font-mono text-xs"><Host name={h.host} /></span>)}
               </p>
             )}
+            {unused && <p className="mb-3">Anything {s.name} saved there is not in the files it uses now.</p>}
             {lost && <p className="mb-3 rounded-lg border border-amber-900 bg-amber-950/30 px-3 py-2 text-amber-200">This may be the only copy with {s.name}’s files.</p>}
             {kept && <>The {unused ? 'unused' : 'old'} copy of {s.name}’s files on {places} is deleted for good. </>}{s.name} keeps running on {here}{kept && ' with its own files'}.
             {passing && !old.length && <> {places} also stops passing visitors on. {wait}</>}
           </>}
           onConfirm={async () => {
-            await api.cleanUpMoves(s.project, s.environment, s.name, old.length > 0 || lost)
+            await api.cleanUpMoves(s.project, s.environment, s.name, old.length > 0 || stray.length > 0)
             onChanged()
           }}
           onClose={() => setCleaning(false)} />
@@ -297,11 +295,13 @@ function MoveDialog({ s, others, from, onClose, onMoved }: { s: Service; others:
   const files = !!s.spec.volumes?.length
   const there = target?.hostname || 'The new server'
   const copyThere = s.moves?.some((m) => m.cleanup === 'kept' && leftOn(m) === to)
+  // Such a copy is never replaced: the service can only start on it.
+  const useCopy = !!s.moves?.some((m) => m.cleanup === 'kept' && m.stray && leftOn(m) === to)
   const run = async () => {
     setBusy(true)
     setError('')
     try {
-      await api.moveService(s.project, s.environment, s.name, to)
+      await api.moveService(s.project, s.environment, s.name, to, useCopy)
       onMoved()
       onClose()
     } catch (e) {
@@ -321,13 +321,19 @@ function MoveDialog({ s, others, from, onClose, onMoved }: { s: Service; others:
             {others.map((n) => <option key={n.id} value={n.id} disabled={!n.connected}>{n.hostname || n.id}{n.connected ? '' : ' (not connected)'}</option>)}
           </select>
         </Field>
+        {useCopy && (
+          <div className="rounded-lg border border-amber-900 bg-amber-950/30 px-3 py-2 text-sm text-amber-200">
+            <p className="font-medium">{s.name} will use the files {there} already has, not the ones it has now.</p>
+            <p className="mt-1">Those on {from} stay there and are not copied, because that would replace files that may be nowhere else. To take the files from {from} along instead, first delete the copy on {there} under Settings.</p>
+          </div>
+        )}
         <ul className="space-y-2 text-sm leading-relaxed text-zinc-400">
-          {files && point('check', `First, ${there} checks that it has room for the files. If not, nothing changes.`)}
-          {files
+          {files && !useCopy && point('check', `First, ${there} checks that it has room for the files. If not, nothing changes.`)}
+          {files && !useCopy
             ? point('clock', <><span className="text-zinc-200">{s.name} is offline while its files are copied.</span> The more files, the longer: pick a quiet moment.{s.domains.length > 0 && ' Visitors see a maintenance page.'}</>)
             : point('clock', <><span className="text-zinc-200">{s.name} is offline for a moment</span> while it stops here and starts there.</>)}
           {point('undo', files ? `If anything goes wrong, it starts again on ${from}. The files there are not touched.` : `If it does not start there, it goes back to ${from}.`)}
-          {copyThere && point('disk', `The old copy of its files on ${there} is replaced.`)}
+          {copyThere && !useCopy && point('disk', `The old copy of its files on ${there} is replaced.`)}
           {s.domains.length > 0 && point('globe', `Afterwards, point the DNS of ${s.domains.length > 1 ? 'its domains' : 'its domain'} at ${target?.hostname || 'the new server'}. ${from} passes visitors on until you have, so keep it switched on.`)}
           {s.public && point('globe', <>Its public address changes to {target?.hostname || 'the new server'}. Apps that connect from outside need the new one.</>)}
           {!!s.spec.ports?.length && point('server', `Its server ports open on ${target?.hostname || 'the new server'} instead of ${from}.`)}

@@ -754,7 +754,7 @@ type Store interface {
 	ListIncidents(ctx context.Context, f IncidentFilter) ([]Incident, error)
 	// StartMove begins moving a service to another server; ErrConflict or
 	// ErrInvalid if it cannot go there. See docs/adr/0060-moving-a-service.md.
-	StartMove(ctx context.Context, project, env, name, to string, now time.Time) (Service, Change, error)
+	StartMove(ctx context.Context, project, env, name, to string, useCopy bool, now time.Time) (Service, Change, error)
 	// CancelMove stops a move whose service has not been told to start on its
 	// new server.
 	CancelMove(ctx context.Context, project, env, name string, now time.Time) (Service, Change, error)

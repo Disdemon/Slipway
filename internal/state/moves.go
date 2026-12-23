@@ -65,6 +65,14 @@ type Move struct {
 	// Cleanup is the state of the copy the move left over, CopyKept or
 	// CopyDeleting: on FromNode if it succeeded, on ToNode if it failed.
 	Cleanup string `json:"cleanup,omitempty"`
+	// Stray says that the files the service has now do not come from that
+	// copy, so it may be the only one with what is in it: the service wrote
+	// there before it went back, or lost its other files. It is never
+	// replaced, and only deleted when someone insists.
+	Stray bool `json:"stray,omitempty"`
+	// UseCopy moves the service, but no files: it starts on those ToNode
+	// already has.
+	UseCopy bool `json:"use_copy,omitempty"`
 	// CleanupError is why it could not be deleted.
 	CleanupError string `json:"cleanup_error,omitempty"`
 	// Forwarding is true while FromNode passes requests for the service's
@@ -85,7 +93,7 @@ func (m Move) LeftOn() string {
 func settled(moves []Move, nodeID string) []Move {
 	for i, m := range moves {
 		if !m.Status.Active() && nodeID != "" && m.LeftOn() == nodeID {
-			moves[i].Cleanup, moves[i].CleanupError, moves[i].Forwarding = "", "", false
+			moves[i].Cleanup, moves[i].CleanupError, moves[i].Forwarding, moves[i].Stray = "", "", false, false
 		}
 	}
 	return moves
@@ -146,8 +154,10 @@ const notMoving = "NOT EXISTS (SELECT 1 FROM service_moves m WHERE m.service_id 
 const runningCron = "SELECT EXISTS (SELECT 1 FROM cron_runs r JOIN cron_jobs j ON j.id = r.job_id WHERE j.service_id = $1 AND r.status = 'running')"
 
 // StartMove begins moving a service to another server. It says no to
-// whatever would make the move fail, or unsafe, that is known already.
-func (s *PostgresStore) StartMove(ctx context.Context, project, env, name, to string, now time.Time) (Service, Change, error) {
+// whatever would make the move fail, or unsafe, that is known already. With
+// useCopy the service starts on the copy of its files that an older move left
+// on that server, and its files here become the copy that is left.
+func (s *PostgresStore) StartMove(ctx context.Context, project, env, name, to string, useCopy bool, now time.Time) (Service, Change, error) {
 	var svc Service
 	var change Change
 	err := s.placementTx(ctx, func(tx pgx.Tx) error {
@@ -155,7 +165,7 @@ func (s *PostgresStore) StartMove(ctx context.Context, project, env, name, to st
 		if err != nil {
 			return err
 		}
-		if err := s.movable(ctx, tx, cur, to); err != nil {
+		if err := s.movable(ctx, tx, cur, to, useCopy); err != nil {
 			return err
 		}
 		var number int
@@ -164,13 +174,13 @@ func (s *PostgresStore) StartMove(ctx context.Context, project, env, name, to st
 		}
 		// What an older move left here became the service's own files again:
 		// only this move says from now on whether they can go.
-		if _, err := tx.Exec(ctx, "UPDATE service_moves SET cleanup = '', cleanup_error = '', forwarding = false WHERE service_id = $1 AND "+leftOn+" = $2",
+		if _, err := tx.Exec(ctx, "UPDATE service_moves SET cleanup = '', cleanup_error = '', stray = false, forwarding = false WHERE service_id = $1 AND "+leftOn+" = $2",
 			cur.ID, cur.NodeID); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx,
-			`INSERT INTO service_moves (id, service_id, number, from_node, to_node, volumes, status, created_at) VALUES ($1, $2, $3, $4, $5, $6, 'preparing', $7)`,
-			newID("mov"), cur.ID, number, cur.NodeID, to, movingVolumes(cur), now); err != nil {
+			`INSERT INTO service_moves (id, service_id, number, from_node, to_node, volumes, status, use_copy, created_at) VALUES ($1, $2, $3, $4, $5, $6, 'preparing', $7, $8)`,
+			newID("mov"), cur.ID, number, cur.NodeID, to, movingVolumes(cur), useCopy, now); err != nil {
 			return err
 		}
 		change.Nodes = []string{cur.NodeID, to}
@@ -193,7 +203,7 @@ func movingVolumes(svc Service) []string {
 	return out
 }
 
-func (s *PostgresStore) movable(ctx context.Context, tx pgx.Tx, cur Service, to string) error {
+func (s *PostgresStore) movable(ctx context.Context, tx pgx.Tx, cur Service, to string, useCopy bool) error {
 	label := cur.Label()
 	invalid := func(format string, args ...any) error { return kindError(ErrInvalid, fmt.Errorf(format, args...)) }
 	conflict := func(format string, args ...any) error { return kindError(ErrConflict, fmt.Errorf(format, args...)) }
@@ -217,6 +227,25 @@ func (s *PostgresStore) movable(ctx context.Context, tx pgx.Tx, cur Service, to 
 		return err
 	}
 	volumes := movingVolumes(cur)
+	var copied *Move
+	for i, m := range cur.Moves {
+		if m.Cleanup == CopyKept && m.LeftOn() == to {
+			copied = &cur.Moves[i]
+		}
+	}
+	switch {
+	case useCopy && copied == nil:
+		return conflict("that server has no copy of the files of %s", label)
+	case useCopy:
+		for _, v := range volumes {
+			if !slices.Contains(copied.Volumes, v) {
+				return conflict("the copy on that server does not have the volume %s", v)
+			}
+		}
+	case copied != nil && cur.strayOn(to):
+		return conflict("that server has a copy of the files of %s that may be the only one with what is in it, and moving there would replace it. To run %s on that copy, use: slip move --use-copy %s SERVER. If you do not need it, delete it first with: slip move --clean-up --force %s",
+			label, cur.Name, cur.Name, cur.Name)
+	}
 	var arch [2]string
 	for i, id := range []string{cur.NodeID, to} {
 		var name string
@@ -229,7 +258,7 @@ func (s *PostgresStore) movable(ctx context.Context, tx pgx.Tx, cur Service, to 
 		if err != nil {
 			return err
 		}
-		if !meshed && len(volumes) > 0 {
+		if !meshed && len(volumes) > 0 && !useCopy {
 			return invalid("server %s is not on the private network between your servers, which the files are copied over", name)
 		}
 	}
@@ -244,7 +273,7 @@ func (s *PostgresStore) movable(ctx context.Context, tx pgx.Tx, cur Service, to 
 			}
 		}
 	}
-	if cur.Database != nil && arch[0] != "" && arch[1] != "" && arch[0] != arch[1] {
+	if cur.Database != nil && !useCopy && arch[0] != "" && arch[1] != "" && arch[0] != arch[1] {
 		return invalid("a database's files only work on the same kind of processor, and the servers have %s and %s; back it up and restore it into a new database there instead", arch[0], arch[1])
 	}
 	var busy bool
@@ -330,7 +359,7 @@ func (s Service) ReplacedVolumes() []string {
 	}
 	var out []string
 	for _, o := range s.Moves {
-		if o.Number < m.Number && o.Cleanup == CopyKept && o.LeftOn() == m.ToNode {
+		if o.Number < m.Number && o.Cleanup == CopyKept && !o.Stray && o.LeftOn() == m.ToNode {
 			for _, v := range o.Volumes {
 				if !slices.Contains(out, v) {
 					out = append(out, v)
@@ -341,6 +370,12 @@ func (s Service) ReplacedVolumes() []string {
 	return out
 }
 
+// strayOn reports whether a server has a copy of the service's files that may
+// be the only one with what is in it.
+func (s Service) strayOn(nodeID string) bool {
+	return slices.ContainsFunc(s.Moves, func(m Move) bool { return m.Cleanup == CopyKept && m.Stray && m.LeftOn() == nodeID })
+}
+
 // MoveCopied places the service on its new server: its files are there and
 // the same.
 func (s *PostgresStore) MoveCopied(ctx context.Context, serviceID string, number int, bytes, files int64, now time.Time) (Service, Change, bool, error) {
@@ -349,8 +384,8 @@ func (s *PostgresStore) MoveCopied(ctx context.Context, serviceID string, number
 		if err := relocate(ctx, tx, serviceID, m.FromNode, m.ToNode, now); err != nil {
 			return change, err
 		}
-		// The copy replaced what an older move had left there.
-		if _, err := tx.Exec(ctx, "UPDATE service_moves SET cleanup = '', cleanup_error = '' WHERE service_id = $1 AND number < $2 AND "+leftOn+" = $3",
+		// The copy replaced what an older move had left there, or is that.
+		if _, err := tx.Exec(ctx, "UPDATE service_moves SET cleanup = '', cleanup_error = '', stray = false WHERE service_id = $1 AND number < $2 AND "+leftOn+" = $3",
 			serviceID, number, m.ToNode); err != nil {
 			return change, err
 		}
@@ -377,7 +412,7 @@ func (s *PostgresStore) MoveArrived(ctx context.Context, serviceID string, numbe
 		if len(m.Volumes) > 0 {
 			cleanup = CopyKept
 		}
-		if _, err := tx.Exec(ctx, "UPDATE service_moves SET status = 'succeeded', finished_at = $3, cleanup = $4, message = '' WHERE service_id = $1 AND number = $2",
+		if _, err := tx.Exec(ctx, "UPDATE service_moves SET status = 'succeeded', finished_at = $3, cleanup = $4, stray = use_copy, message = '' WHERE service_id = $1 AND number = $2",
 			serviceID, number, now, cleanup); err != nil {
 			return change, err
 		}
@@ -407,7 +442,7 @@ func failMove(ctx context.Context, tx pgx.Tx, svc Service, m Move, message strin
 		return change, err
 	}
 	cleanup := ""
-	if m.Status != MovePreparing && len(m.Volumes) > 0 {
+	if m.Status != MovePreparing && len(m.Volumes) > 0 && !m.UseCopy {
 		cleanup = CopyDeleting
 	}
 	_, err := tx.Exec(ctx,
@@ -430,7 +465,7 @@ func returned(ctx context.Context, tx pgx.Tx, svc Service, m Move, now time.Time
 	if len(m.Volumes) > 0 {
 		cleanup = CopyKept
 	}
-	_, err := tx.Exec(ctx, "UPDATE service_moves SET status = 'failed', finished_at = $3, cleanup = $4 WHERE service_id = $1 AND number = $2",
+	_, err := tx.Exec(ctx, "UPDATE service_moves SET status = 'failed', finished_at = $3, cleanup = $4, stray = $4 <> '' WHERE service_id = $1 AND number = $2",
 		svc.ID, m.Number, now, cleanup)
 	return Change{Nodes: []string{m.FromNode, m.ToNode}}, err
 }
@@ -479,8 +514,8 @@ func (s *PostgresStore) SetMoveProgress(ctx context.Context, serviceID string, n
 
 // CleanUpMoves deletes the copies a service's moves left on other servers,
 // and stops those servers passing its domains' requests on. It refuses when
-// such a copy may be the only one there is; only for a service that runs
-// elsewhere does force delete it all the same.
+// such a copy may be the only one with what is in it; force deletes it all the
+// same, but never while the service has no other files.
 func (s *PostgresStore) CleanUpMoves(ctx context.Context, project, env, name string, force bool, now time.Time) (Service, Change, error) {
 	var svc Service
 	var change Change
@@ -509,14 +544,14 @@ func (s *PostgresStore) CleanUpMoves(ctx context.Context, project, env, name str
 			return kindError(ErrConflict, fmt.Errorf("%s left nothing on another server", cur.Label()))
 		}
 		if cur.Strayed() && !force {
-			return kindError(ErrConflict, fmt.Errorf("%s is no longer on the server it moved to, so the copy on the other one may be the only one with its files. Check that it has them, then clean up with force", cur.Label()))
+			return kindError(ErrConflict, fmt.Errorf("the copy %s left may be the only one with what is in it; clean up with force to delete it all the same", cur.Label()))
 		}
 		change.Nodes = appendNode(change.Nodes, cur.NodeID)
 		if err := bumpNodes(ctx, tx, change.Nodes); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx,
-			`UPDATE service_moves SET forwarding = false, cleanup_error = '', cleanup = CASE cleanup WHEN 'kept' THEN 'deleting' ELSE cleanup END
+			`UPDATE service_moves SET forwarding = false, cleanup_error = '', stray = false, cleanup = CASE cleanup WHEN 'kept' THEN 'deleting' ELSE cleanup END
 			 WHERE service_id = $1 AND number = ANY($2)`, cur.ID, numbers); err != nil {
 			return err
 		}
@@ -526,16 +561,10 @@ func (s *PostgresStore) CleanUpMoves(ctx context.Context, project, env, name str
 	return svc, change, err
 }
 
-// Strayed reports whether the service has left the server it last moved to by
-// other means than a move, such as when that server was removed. Its files did
-// not come along then.
+// Strayed reports whether a copy that the service's moves left may be the only
+// one with what is in it.
 func (s Service) Strayed() bool {
-	for _, m := range slices.Backward(s.Moves) {
-		if m.Status == MoveSucceeded {
-			return m.ToNode != s.NodeID && len(m.Volumes) > 0
-		}
-	}
-	return false
+	return slices.ContainsFunc(s.Moves, func(m Move) bool { return m.Cleanup == CopyKept && m.Stray })
 }
 
 // spare refuses to delete a copy that something needs.
@@ -591,30 +620,50 @@ func (s *PostgresStore) ServicesMoving(ctx context.Context, nodeID string) ([]Se
 // It refuses while a service is on its way off it: the files are only there.
 // It also refuses while a service may be running on it although the old server
 // has its files too: starting it there would make it run twice.
-func (s *PostgresStore) leaveMoves(ctx context.Context, tx pgx.Tx, nodeID string, now time.Time) error {
+func (s *PostgresStore) leaveMoves(ctx context.Context, tx pgx.Tx, nodeID string, now time.Time) (Change, error) {
+	var out Change
 	services, err := s.listServices(ctx, tx,
 		"s.id IN (SELECT service_id FROM service_moves WHERE (from_node = $1 OR to_node = $1) AND "+activeMoves+")", nodeID)
 	if err != nil {
-		return err
+		return out, err
 	}
 	for _, svc := range services {
 		m := svc.ActiveMove()
 		if m.FromNode == nodeID {
-			return kindError(ErrConflict, fmt.Errorf("%s is being moved off this server; wait until that is done, or cancel it", svc.Label()))
+			return out, kindError(ErrConflict, fmt.Errorf("%s is being moved off this server; wait until that is done, or cancel it", svc.Label()))
 		}
 		if m.Status == MoveStarting || m.Status == MoveReturning {
-			return kindError(ErrConflict, fmt.Errorf("%s is being moved to this server and may be running on it; wait until that is done. If the server is off for good, take the service back first with: slip move --cancel --force %s", svc.Label(), svc.Name))
+			return out, kindError(ErrConflict, fmt.Errorf("%s is being moved to this server and may be running on it; wait until that is done. If the server is off for good, take the service back first with: slip move --cancel --force %s", svc.Label(), svc.Name))
 		}
 		change, err := failMove(ctx, tx, svc, *m, "the server it was moving to was removed", now)
 		if err != nil {
-			return err
+			return out, err
 		}
-		if err := bumpNodes(ctx, tx, change.Nodes); err != nil {
-			return err
+		for _, id := range change.Nodes {
+			out.Nodes = appendNode(out.Nodes, id)
 		}
 	}
-	_, err = tx.Exec(ctx,
-		`UPDATE service_moves SET cleanup = '', forwarding = false
-		 WHERE NOT `+activeMoves+` AND `+leftOn+` = $1`, nodeID)
-	return err
+	if _, err := tx.Exec(ctx,
+		`UPDATE service_moves SET cleanup = '', stray = false, forwarding = false
+		 WHERE NOT `+activeMoves+` AND `+leftOn+` = $1`, nodeID); err != nil {
+		return out, err
+	}
+	// The services on this server lose the files they have here. What their
+	// moves left elsewhere may be all there is of them now, so a clean-up
+	// that still waits for its server must not happen any more. Only a copy
+	// that was never complete is of no use.
+	rows, err := tx.Query(ctx,
+		`UPDATE service_moves SET cleanup = 'kept', stray = true
+		 WHERE cleanup <> '' AND copied_at IS NOT NULL AND service_id IN (SELECT id FROM services WHERE node_id = $1) RETURNING `+leftOn, nodeID)
+	if err != nil {
+		return out, err
+	}
+	spared, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return out, err
+	}
+	for _, id := range spared {
+		out.Nodes = appendNode(out.Nodes, id)
+	}
+	return out, bumpNodes(ctx, tx, out.Nodes)
 }

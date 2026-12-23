@@ -3,7 +3,6 @@ package controlplane
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net"
 	"net/netip"
 	"slices"
@@ -112,20 +111,20 @@ func (cp *ControlPlane) moveDNS(ctx context.Context, svc state.Service) (MoveDNS
 	return out, nil
 }
 
-// stillVisited refuses to end the passing on while a domain points at the
-// old server: its visitors would find nothing there.
-func (cp *ControlPlane) stillVisited(ctx context.Context, svc state.Service) error {
+// stillVisited is a domain that points at the old server, if there is one:
+// its visitors would find nothing there once the passing on ends.
+func (cp *ControlPlane) stillVisited(ctx context.Context, svc state.Service) (string, error) {
 	if len(svc.Forwarders()) == 0 {
-		return nil
+		return "", nil
 	}
 	dns, err := cp.moveDNS(ctx, svc)
 	if err != nil {
-		return err
+		return "", err
 	}
 	for _, h := range dns.Hosts {
 		if h.Points == PointsOld {
-			return &invalidArgError{fmt.Errorf("%s still points at the old server, so its visitors would get an error. Change its DNS first, or clean up anyway with force", h.Host)}
+			return h.Host, nil
 		}
 	}
-	return nil
+	return "", nil
 }

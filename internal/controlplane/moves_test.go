@@ -130,7 +130,7 @@ func (g *moveRig) returned() {
 
 func (g *moveRig) start() {
 	g.t.Helper()
-	if _, err := g.cp.MoveService(context.Background(), "shop", "", "files", "srv-2"); err != nil {
+	if _, err := g.cp.MoveService(context.Background(), "shop", "", "files", "srv-2", false); err != nil {
 		g.t.Fatal(err)
 	}
 }
@@ -283,6 +283,10 @@ func TestMoveGoesBack(t *testing.T) {
 				g.t.Fatalf("taken back from a server that may run it: %v", err)
 			}
 			g.cp.hub.unsubscribe(g.subs["n2"], g.now)
+			if err := take(); err == nil || !strings.Contains(err.Error(), "may come back") {
+				g.t.Fatalf("taken back from a server that was away for a moment: %v", err)
+			}
+			g.now = g.now.Add(moveOffline)
 			if err := take(); err != nil {
 				g.t.Fatal(err)
 			}
@@ -344,6 +348,47 @@ func TestMoveWaitsForServerThatMayServe(t *testing.T) {
 	g.status(state.MoveSucceeded)
 }
 
+// Force answers every reason not to clean up, so all of them are said. And a
+// service can start on the copy again instead.
+func TestOnlyCopy(t *testing.T) {
+	g := newMoveRig(t)
+	ctx := context.Background()
+	g.start()
+	g.says("n2", done())
+	g.copied()
+	g.runs("n2")
+	pool := g.cp.store.(*state.PostgresStore).Pool()
+	if _, err := pool.Exec(ctx, `UPDATE nodes SET mesh_endpoint = CASE id WHEN 'n1' THEN '198.51.100.1:51820' ELSE '198.51.100.2:51820' END`); err != nil {
+		t.Fatal(err)
+	}
+	g.cp.lookupHost = func(context.Context, string) ([]netip.Addr, error) {
+		return []netip.Addr{netip.MustParseAddr("198.51.100.1")}, nil
+	}
+	refused := func(want ...string) {
+		t.Helper()
+		_, err := g.cp.CleanUpMoves(ctx, "shop", "", "files", false)
+		for _, w := range want {
+			if err == nil || !strings.Contains(err.Error(), w) {
+				t.Fatalf("clean up: %v, want %q", err, w)
+			}
+		}
+	}
+	g.cp.hub.unsubscribe(g.subs["n2"], g.now)
+	refused("srv-2, which has the files files uses, is not connected", "files.example.com still points")
+	g.subs["n2"] = g.cp.hub.subscribe("n2", g.now, true, true, true, true, true, true)
+	if _, err := pool.Exec(ctx, `UPDATE service_moves SET stray = true`); err != nil {
+		t.Fatal(err)
+	}
+	refused("may be the only one", "files.example.com still points")
+
+	if _, err := g.cp.MoveService(ctx, "shop", "", "files", "srv-1", true); err != nil {
+		t.Fatal(err)
+	}
+	if mv := g.doc("n1").GetMoves()[0]; !mv.GetUseCopy() || len(mv.GetReplace()) != 0 || len(mv.GetVolumes()) != 1 {
+		t.Fatalf("told to %v", mv)
+	}
+}
+
 // A newer version that fails on the new server is the deploy's trouble: the
 // one before it runs there, with visitors and new data.
 func TestMoveArrivesInAnyVersion(t *testing.T) {
@@ -397,7 +442,7 @@ func TestMoveRefusals(t *testing.T) {
 	ctx := context.Background()
 	refused := func(to, want string) {
 		t.Helper()
-		if _, err := g.cp.MoveService(ctx, "shop", "", "files", to); err == nil || !strings.Contains(err.Error(), want) {
+		if _, err := g.cp.MoveService(ctx, "shop", "", "files", to, false); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("move to %s: %v, want %q", to, err, want)
 		}
 	}

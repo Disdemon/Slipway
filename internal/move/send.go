@@ -262,10 +262,25 @@ func (m *Mover) sendFiles(ctx context.Context, w http.ResponseWriter, mv *agentv
 	}
 	// Files that changed while they were read would pass every later check:
 	// the copy only counts if nothing could write to them all along.
-	why, err = m.inUse(ctx, mv, false)
+	// That takes a moment when this server is just at work on another
+	// service. An archive may end in any number of zeros, which tell the
+	// other side meanwhile that the copy has not broken off.
+	settled := make(chan error, 1)
+	go func() { settled <- m.awaitStopped(ctx, mv, false, time.Now().Add(m.Patience)) }()
+	for waiting := true; waiting; {
+		select {
+		case err = <-settled:
+			waiting = false
+		case <-time.After(min(m.Interval, m.Stall/4)):
+			if _, werr := w.Write(make([]byte, 512)); werr != nil {
+				panic(http.ErrAbortHandler)
+			}
+			_ = http.NewResponseController(w).Flush()
+		}
+	}
 	after, serr := m.starts(ctx, mv)
-	if err = errors.Join(err, serr); err != nil || why != "" || !maps.Equal(before, after) {
-		m.Log.Warn("move: the files may have changed while they were sent", "workload", mv.GetWorkload(), "reason", why, "err", err)
+	if err = errors.Join(err, serr); err != nil || !maps.Equal(before, after) {
+		m.Log.Warn("move: the files may have changed while they were sent", "workload", mv.GetWorkload(), "err", err)
 		panic(http.ErrAbortHandler)
 	}
 	w.Header().Set(trailerDigest, sum.digest())

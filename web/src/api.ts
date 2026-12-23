@@ -231,6 +231,11 @@ export type Move = {
   // cleanup is the state of the copy it left over: on from_node, or on
   // to_node if it failed.
   cleanup?: 'kept' | 'deleting'
+  // stray: the files the service has now do not come from that copy, so it may
+  // be the only one with what is in it.
+  stray?: boolean
+  // use_copy: it starts on the files to_node already has.
+  use_copy?: boolean
   cleanup_error?: string
   // forwarding is true while from_node passes the service's visitors on.
   forwarding?: boolean
@@ -1202,8 +1207,8 @@ export const api = {
     call<PreDeployLog>('GET', svc(project, env, name, `/deploys/${deploy}/pre-deploy`)),
   scaleService: (project: string, env: string, name: string, replicas: number) =>
     call<Service>('PUT', svc(project, env, name, '/replicas'), { replicas }),
-  moveService: (project: string, env: string, name: string, to: string) =>
-    call<Service>('POST', svc(project, env, name, '/move'), { to }),
+  moveService: (project: string, env: string, name: string, to: string, useCopy: boolean) =>
+    call<Service>('POST', svc(project, env, name, '/move'), { to, use_copy: useCopy }),
   cancelMove: (project: string, env: string, name: string, force: boolean) => call<Service>('POST', svc(project, env, name, '/move/cancel'), { force }),
   cleanUpMoves: (project: string, env: string, name: string, force: boolean) => call<Service>('POST', svc(project, env, name, '/move/cleanup'), { force }),
   moveDNS: (project: string, env: string, name: string) => call<MoveDNS>('GET', svc(project, env, name, '/move/dns')),

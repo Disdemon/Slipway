@@ -41,7 +41,7 @@ func reload(t *testing.T, s *PostgresStore, name string) Service {
 
 func startMove(t *testing.T, s *PostgresStore, name, to string) Service {
 	t.Helper()
-	svc, change, err := s.StartMove(ctx, "shop", "", name, to, t0)
+	svc, change, err := s.StartMove(ctx, "shop", "", name, to, false, t0)
 	if err != nil {
 		t.Fatalf("move %s to %s: %v", name, to, err)
 	}
@@ -125,7 +125,7 @@ func TestMove(t *testing.T) {
 	if err != nil || !slices.Contains(change.Nodes, "n1") || len(svc.Forwarders()) != 0 || svc.Moves[0].Cleanup != CopyDeleting {
 		t.Fatalf("clean up: %+v, %v, %v", svc.Moves, change, err)
 	}
-	if _, _, err := s.StartMove(ctx, "shop", "", "files", "n1", t0); !errors.Is(err, ErrConflict) {
+	if _, _, err := s.StartMove(ctx, "shop", "", "files", "n1", false, t0); !errors.Is(err, ErrConflict) {
 		t.Fatalf("moved onto a copy being deleted: %v", err)
 	}
 	if _, err := s.MoveCleaned(ctx, svc.ID, 1, "in use"); err != nil {
@@ -234,6 +234,87 @@ func TestCleanUpSparesTheOnlyCopy(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// lose removes a server, and has the service start on another with empty
+	// folders.
+	lose := func(t *testing.T, s *PostgresStore, node, next string) Change {
+		t.Helper()
+		change, err := s.DeleteNode(ctx, node)
+		if err != nil {
+			t.Fatal(err)
+		}
+		place(t, s, next)
+		return change
+	}
+	move := func(t *testing.T, s *PostgresStore, to string, useCopy bool, want string) {
+		t.Helper()
+		_, _, err := s.StartMove(ctx, "shop", "", "files", to, useCopy, t0)
+		if want == "" && err != nil || want != "" && (!errors.Is(err, ErrConflict) || !strings.Contains(err.Error(), want)) {
+			t.Fatalf("move to %s: %v, want %q", to, err, want)
+		}
+	}
+	t.Run("not replaced, but started on", func(t *testing.T) {
+		s, _ := moveSetup(t)
+		svc := finishMove(t, s, "files", "n2")
+		move(t, s, "n3", true, "has no copy")
+		lose(t, s, "n2", "n3")
+		move(t, s, "n1", false, "--use-copy")
+		move(t, s, "n1", true, "")
+		if got := reload(t, s, "files"); len(got.ReplacedVolumes()) != 0 || !got.ActiveMove().UseCopy {
+			t.Fatalf("replaces %v, move %+v", got.ReplacedVolumes(), got.ActiveMove())
+		}
+		// Failing half way does not delete the copy it was to start on.
+		a, b, c, err := s.BeginMoveCopy(ctx, svc.ID, 2, t0)
+		moveStep(t, a, b, c, err)
+		a, b, c, err = s.FailMove(ctx, svc.ID, 2, "no", t0)
+		if got := moveStep(t, a, b, c, err); got.Moves[1].Cleanup != "" || !got.strayOn("n1") {
+			t.Fatalf("moves %+v", got.Moves)
+		}
+		move(t, s, "n1", true, "")
+		a, b, c, err = s.BeginMoveCopy(ctx, svc.ID, 3, t0)
+		moveStep(t, a, b, c, err)
+		a, b, c, err = s.MoveCopied(ctx, svc.ID, 3, 0, 0, t0)
+		moveStep(t, a, b, c, err)
+		a, b, c, err = s.MoveArrived(ctx, svc.ID, 3, t0)
+		if got := moveStep(t, a, b, c, err); got.NodeID != "n1" || got.strayOn("n1") || !got.strayOn("n3") {
+			t.Fatalf("on %s, moves %+v", got.NodeID, got.Moves)
+		}
+	})
+	t.Run("after the service moved on", func(t *testing.T) {
+		s, _ := moveSetup(t)
+		finishMove(t, s, "files", "n2")
+		lose(t, s, "n2", "n3")
+		enroll(t, s, "n4", t0)
+		if _, err := s.SetNodeMesh(ctx, "n4", "key-n4", "n4.example.com:51820", 64); err != nil {
+			t.Fatal(err)
+		}
+		finishMove(t, s, "files", "n4")
+		kept(t, s, false, "may be the only one")
+	})
+	t.Run("after it came back and was lost", func(t *testing.T) {
+		s, svc := moveSetup(t)
+		startMove(t, s, "files", "n2")
+		a, b, c, err := s.BeginMoveCopy(ctx, svc.ID, 1, t0)
+		moveStep(t, a, b, c, err)
+		a, b, c, err = s.MoveCopied(ctx, svc.ID, 1, 1, 1, t0)
+		moveStep(t, a, b, c, err)
+		a, b, c, err = s.AbandonMove(ctx, svc.ID, 1, "off", t0)
+		moveStep(t, a, b, c, err)
+		// What it wrote there meanwhile is not replaced without a word.
+		move(t, s, "n2", false, "may be the only one")
+		lose(t, s, "n1", "n3")
+		kept(t, s, false, "may be the only one")
+	})
+	t.Run("a clean-up that still waits", func(t *testing.T) {
+		s, _ := moveSetup(t)
+		finishMove(t, s, "files", "n2")
+		if _, _, err := s.CleanUpMoves(ctx, "shop", "", "files", false, t0); err != nil {
+			t.Fatal(err)
+		}
+		change := lose(t, s, "n2", "n3")
+		if m := reload(t, s, "files").Moves[0]; m.Cleanup != CopyKept || !m.Stray || !slices.Contains(change.Nodes, "n1") {
+			t.Fatalf("move %+v, told %v", m, change.Nodes)
+		}
+	})
 	t.Run("not on a server", func(t *testing.T) {
 		s, _ := moveSetup(t)
 		finishMove(t, s, "files", "n2")
@@ -244,7 +325,7 @@ func TestCleanUpSparesTheOnlyCopy(t *testing.T) {
 	t.Run("on a third server, without its files", func(t *testing.T) {
 		s, _ := moveSetup(t)
 		finishMove(t, s, "files", "n2")
-		place(t, s, "n3")
+		lose(t, s, "n2", "n3")
 		kept(t, s, false, "may be the only one")
 		if _, _, err := s.CleanUpMoves(ctx, "shop", "", "files", true, t0); err != nil {
 			t.Fatalf("with force: %v", err)
@@ -327,7 +408,7 @@ func TestMoveRefusals(t *testing.T) {
 	s, _ := moveSetup(t)
 	refused := func(name, to string, kind error, want string) {
 		t.Helper()
-		if _, _, err := s.StartMove(ctx, "shop", "", name, to, t0); !errors.Is(err, kind) || !strings.Contains(err.Error(), want) {
+		if _, _, err := s.StartMove(ctx, "shop", "", name, to, false, t0); !errors.Is(err, kind) || !strings.Contains(err.Error(), want) {
 			t.Errorf("move %s to %s: %v, want %q", name, to, err, want)
 		}
 	}

@@ -22,6 +22,8 @@ type moveView struct {
 	StoppedAt    *time.Time `json:"stopped_at"`
 	FinishedAt   *time.Time `json:"finished_at"`
 	Cleanup      string     `json:"cleanup"`
+	Stray        bool       `json:"stray"`
+	UseCopy      bool       `json:"use_copy"`
 	CleanupError string     `json:"cleanup_error"`
 	Forwarding   bool       `json:"forwarding"`
 }
@@ -43,7 +45,7 @@ func moveService(c *client, args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("move", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.Usage = func() {
-		fmt.Fprint(stderr, `Usage: slip move [--project P] [--environment E] [--detach] NAME SERVER
+		fmt.Fprint(stderr, `Usage: slip move [--project P] [--environment E] [--detach] [--use-copy] NAME SERVER
        slip move [--project P] [--environment E] --cancel [--force] NAME
        slip move [--project P] [--environment E] --clean-up [--force] NAME
 
@@ -55,8 +57,13 @@ where it was, with its files as they were.
 Afterwards the old server keeps its copy of the files, and passes visitors
 on to the new one. Once the domains' DNS points at the new server, --clean-up
 deletes that copy and ends the passing on. While a domain still points at
-the old server, or if that copy may be the only one, it does so only with
---force.
+the old server, or if that copy may be the only one with what is in it, it
+does so only with --force.
+
+Such a copy is never replaced either. A service gets one when it went back
+from a server it had started on, or when the server it had moved to was
+removed. --use-copy starts the service on the copy that SERVER has. The files
+the service has now stay behind as a copy of their own.
 
 Interrupting slip move does not stop the move; --cancel does, until the
 service starts on the new server. From then on the service only goes back
@@ -72,7 +79,8 @@ Flags:
 	detach := fs.Bool("detach", false, "start the move and do not wait for it")
 	cancel := fs.Bool("cancel", false, "stop the move and start the service where it was")
 	cleanUp := fs.Bool("clean-up", false, "delete what earlier moves left on other servers")
-	force := fs.Bool("force", false, "with --clean-up: do it although a domain still points at the old server, or the copy may be the only one; with --cancel: do not wait for a new server that is off for good")
+	useCopy := fs.Bool("use-copy", false, "start it on the copy of its files that server already has, and copy none")
+	force := fs.Bool("force", false, "with --clean-up: do it although a domain still points at the old server, or the copy may be the only one with what is in it; with --cancel: do not wait for a new server that is off for good")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -81,6 +89,9 @@ Flags:
 	}
 	if *force && !*cancel && !*cleanUp {
 		return errors.New("--force only goes with --clean-up or --cancel")
+	}
+	if *useCopy && (*cancel || *cleanUp) {
+		return errors.New("--use-copy only goes with a move")
 	}
 	want := 2
 	if *cancel || *cleanUp {
@@ -115,7 +126,7 @@ Flags:
 		fmt.Fprintf(stdout, "Only %s answers for %s now.\n", names(svc.NodeID), svc.Name)
 		return nil
 	}
-	if err := c.do(http.MethodPost, ref.path("/move"), map[string]string{"to": fs.Arg(1)}, &svc); err != nil {
+	if err := c.do(http.MethodPost, ref.path("/move"), map[string]any{"to": fs.Arg(1), "use_copy": *useCopy}, &svc); err != nil {
 		return err
 	}
 	m := svc.newestMove()
@@ -179,7 +190,9 @@ func watchMove(c *client, ref svcRef, number int, names func(string) string, std
 		case "preparing":
 			say(fmt.Sprintf("%s is getting ready. The service still runs.", names(m.ToNode)))
 		case "copying":
-			if m.TotalBytes > 0 {
+			if m.UseCopy {
+				say(fmt.Sprintf("Stopping it on %s.", names(m.FromNode)))
+			} else if m.TotalBytes > 0 {
 				// Whole tenths, so that a long copy does not fill the screen.
 				say(fmt.Sprintf("Offline. Copying its files: %d%% of %s.", min(m.Bytes*10/m.TotalBytes*10, 100), humanBytes(m.TotalBytes)))
 			} else {
@@ -198,14 +211,16 @@ func watchMove(c *client, ref svcRef, number int, names func(string) string, std
 			if m.Forwarding {
 				fmt.Fprintf(stdout, "%s passes visitors on until you point the DNS of its domains at %s.\n", names(m.FromNode), names(m.ToNode))
 			}
-			if m.Cleanup != "" {
+			if m.Cleanup != "" && m.Stray {
+				fmt.Fprintf(stdout, "%s still has the files it used before. Delete them only if you do not need them, with: slip move --clean-up --force %s\n", names(m.FromNode), svc.Name)
+			} else if m.Cleanup != "" {
 				fmt.Fprintf(stdout, "%s still has the old copy of its files. When all is well, delete it with: slip move --clean-up %s\n", names(m.FromNode), svc.Name)
 			}
 			return nil
 		default:
 			kept := ""
 			if m.Cleanup == "kept" {
-				kept = fmt.Sprintf("\n%s keeps its copy of the files, with anything written there. Delete it with: slip move --clean-up %s", names(m.ToNode), svc.Name)
+				kept = fmt.Sprintf("\n%s keeps its copy of the files, with anything written there. Delete it with: slip move --clean-up --force %s", names(m.ToNode), svc.Name)
 			}
 			return fmt.Errorf("the move failed: %s\n%s is on %s, with its files as they were%s", m.Message, svc.Name, names(svc.NodeID), kept)
 		}

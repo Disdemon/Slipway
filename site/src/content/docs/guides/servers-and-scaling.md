@@ -81,7 +81,7 @@ If anything goes wrong, the app starts again on the old server, whose files were
 slip move --cancel --force photos  # start it on the old server without waiting
 ```
 
-The app then has its files from before the move. Make sure the broken server stays off.
+The app then has its files from before the move. Make sure the broken server stays off. Slipway accepts this once the server has been away for 5 minutes.
 
 **Finish the move.** The old server passes visitors on to the new one, so keep it switched on until you have changed the DNS. The app's settings show the address to use and where each domain points now. Then choose **Clean up**, or:
 
@@ -89,7 +89,15 @@ The app then has its files from before the move. Make sure the broken server sta
 slip move --clean-up photos        # deletes the old copy
 ```
 
-Slipway does not clean up while a domain still points at the old server, or when the old copy may be the only one, unless you add `--force`.
+Slipway does not clean up while a domain still points at the old server, or when the old copy may be the only one with what is in it, unless you add `--force`.
+
+**Go back to a copy.** If the server an app moved to breaks down for good, the old server still has the files from before the move, unless you cleaned up. Remove the broken server, then start the app on that copy:
+
+```sh
+slip move --use-copy photos srv-1  # use the files srv-1 has, copy none
+```
+
+In the dashboard, move the app to that server as usual. Slipway says when it will use the copy there.
 
 - **Free addresses** ending in `sslip.io` contain the old server's IP address. Give the app a new one before you clean up.
 - **A public database** gets the new server's address. Change it in the clients that connect from outside.
