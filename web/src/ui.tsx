@@ -100,7 +100,7 @@ export function Input({ className = '', mono, ...rest }: InputHTMLAttributes<HTM
   return (
     <input
       spellCheck={false}
-      className={`h-8 ${sized(className, 'w') ? '' : 'w-full'} min-w-0 rounded-lg border border-line bg-canvas px-2.5 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-accent focus:outline-none ${mono ? 'font-mono text-xs' : ''} ${className}`}
+      className={`h-8 ${sized(className, 'w') ? '' : 'w-full'} min-w-0 rounded-lg border border-line bg-canvas px-2.5 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-accent focus:outline-none aria-invalid:border-rose-500 ${mono ? 'font-mono text-xs' : ''} ${className}`}
       {...rest}
     />
   )

@@ -85,7 +85,8 @@ func Translate(f *File, src Source) ([]Plan, []string) {
 			warn(s.Name, "%s", u)
 		}
 		p := Plan{Name: name, From: s.Name, Spec: workload.Spec{Name: name, Command: s.Command,
-			MemoryBytes: s.MemoryBytes, CPUMillis: s.CPUMillis}}
+			MemoryBytes: s.MemoryBytes, CPUMillis: s.CPUMillis,
+			MemoryReserved: s.MemoryReserved, CPUReserved: s.CPUReserved}}
 		if len(s.Entrypoint) > 0 {
 			warn(s.Name, "entrypoint is not supported: the image's own entrypoint runs, with command as its arguments")
 		}

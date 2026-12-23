@@ -22,6 +22,8 @@ domains = ["shop.example.com", "api.example.com:8080"]
 proxied = ["shop.example.com"]
 memory = "512M"
 cpus = 0.5
+reserve_memory = "128M"
+reserve_cpus = 0.25
 secrets = ["STRIPE_KEY"]
 replicas = 3
 pre_deploy = "npm run migrate"
@@ -92,6 +94,9 @@ func TestLoadAndTranslate(t *testing.T) {
 	}
 	if web.Spec.MemoryBytes != 512<<20 || web.Spec.CPUMillis != 500 {
 		t.Errorf("web limits = %d bytes, %d millis", web.Spec.MemoryBytes, web.Spec.CPUMillis)
+	}
+	if web.Spec.MemoryReserved != 128<<20 || web.Spec.CPUReserved != 250 {
+		t.Errorf("web reserves %d bytes, %d millis", web.Spec.MemoryReserved, web.Spec.CPUReserved)
 	}
 	if want := []state.Domain{{Host: "shop.example.com", Proxied: true}, {Host: "api.example.com", Port: 8080}}; !reflect.DeepEqual(web.Domains, want) {
 		t.Errorf("web domains = %v", web.Domains)

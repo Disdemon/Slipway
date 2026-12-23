@@ -283,6 +283,8 @@ type Workloads struct {
 	// CgroupParent, if set, returns the cgroup apps' containers go in; see
 	// docs/adr/0057-protecting-the-server.md.
 	CgroupParent func(context.Context) string
+	// MemTotal, if set, returns the server's memory, or 0 if not known.
+	MemTotal func(context.Context) int64
 	// StopTimeout is how long a container gets to stop before it is killed.
 	StopTimeout time.Duration
 	// PullTimeout bounds one image pull.
@@ -946,6 +948,27 @@ const (
 	AppOomScore = 500
 )
 
+// reservedShares is a container's CPU weight for the CPU reserved for it.
+// Docker gives every other one 1024, which counts as a tenth of a core here:
+// an app that reserves a whole core gets ten times as much as one that
+// reserves none, when both want all they can get.
+func reservedShares(millis int64) int64 {
+	if millis == 0 {
+		return 0 // Docker's default
+	}
+	return min(max(millis*1024/100, 1024), 262144)
+}
+
+// oomScore is an app's score when the kernel looks for something to kill: a
+// thousandth of the server's memory a point. An app's reserved memory does
+// not count against it, so others are killed first.
+func oomScore(reserved, total int64) int {
+	if reserved <= 0 || total <= 0 {
+		return AppOomScore
+	}
+	return max(AppOomScore-int(1000*min(reserved, total)/total), 100)
+}
+
 func (w *Workloads) containerConfig(spec workload.Spec, image, hash string) docker.ContainerConfig {
 	cfg := docker.ContainerConfig{
 		Image: image,
@@ -962,10 +985,16 @@ func (w *Workloads) containerConfig(spec workload.Spec, image, hash string) dock
 			NanoCPUs:      spec.CPUMillis * 1_000_000,
 			PidsLimit:     AppPidsLimit,
 			OomScoreAdj:   AppOomScore,
+
+			MemoryReservation: spec.MemoryReserved,
+			CPUShares:         reservedShares(spec.CPUReserved),
 		},
 	}
 	if w.CgroupParent != nil {
 		cfg.HostConfig.CgroupParent = w.CgroupParent(context.Background())
+	}
+	if spec.MemoryReserved > 0 && w.MemTotal != nil {
+		cfg.HostConfig.OomScoreAdj = oomScore(spec.MemoryReserved, w.MemTotal(context.Background()))
 	}
 	if network, names := w.network(spec.Name); network != "" {
 		cfg.HostConfig.NetworkMode = network

@@ -205,6 +205,7 @@ func (a *Agent) session(ctx context.Context) (received bool, err error) {
 		CronHold:        true,
 		EdgeRules:       true,
 		Files:           true,
+		Reservations:    true,
 	})
 	if err != nil {
 		return false, err

@@ -52,6 +52,9 @@ type Service struct {
 	Labels      map[string]string
 	MemoryBytes int64
 	CPUMillis   int64
+	// MemoryReserved and CPUReserved are kept for it.
+	MemoryReserved int64
+	CPUReserved    int64
 	// Replicas is deploy.replicas; 0 when not set.
 	Replicas int
 	// Profiles, when set, keep the service from starting by default.
@@ -223,6 +226,8 @@ func loadService(name string, n *yaml.Node) (Service, error) {
 			s.Configs, err = loadConfigRefs(v, unsupported)
 		case "mem_limit":
 			s.MemoryBytes, err = parseBytes(v.Value)
+		case "mem_reservation":
+			s.MemoryReserved, err = parseBytes(v.Value)
 		case "cpus":
 			s.CPUMillis, err = parseCPUs(v.Value)
 		case "deploy":
@@ -293,19 +298,25 @@ func loadDeploy(n *yaml.Node, s *Service, unsupported func(key, why string)) err
 		switch k {
 		case "resources":
 			for k, v := range pairs(v) {
-				if k != "limits" {
-					unsupported("deploy.resources."+k, "is not supported: Slipway sets limits only")
+				memory, cpus := &s.MemoryBytes, &s.CPUMillis
+				kind := k
+				switch kind {
+				case "limits":
+				case "reservations":
+					memory, cpus = &s.MemoryReserved, &s.CPUReserved
+				default:
+					unsupported("deploy.resources."+kind, "is not supported")
 					continue
 				}
 				for k, v := range pairs(v) {
 					var err error
 					switch k {
 					case "memory":
-						s.MemoryBytes, err = parseBytes(v.Value)
+						*memory, err = parseBytes(v.Value)
 					case "cpus":
-						s.CPUMillis, err = parseCPUs(v.Value)
+						*cpus, err = parseCPUs(v.Value)
 					default:
-						unsupported("deploy.resources.limits."+k, "is not supported")
+						unsupported("deploy.resources."+kind+"."+k, "is not supported")
 					}
 					if err != nil {
 						return fmt.Errorf("resources.limits.%s: %w", k, err)

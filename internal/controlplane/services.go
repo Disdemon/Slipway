@@ -336,6 +336,8 @@ type ServiceView struct {
 	Status *WorkloadStatus `json:"status,omitempty"`
 	// ReplicaStatus lists every replica of a service with more than one.
 	ReplicaStatus []ReplicaStatus `json:"replica_status,omitempty"`
+	// InUse is what it uses now; only ListServices fills it in.
+	InUse *InUse `json:"in_use,omitempty"`
 	// Notes, in the answer to a change, say what it did not do.
 	Notes []string `json:"notes,omitempty"`
 }
@@ -464,6 +466,10 @@ func (cp *ControlPlane) ListServices(ctx context.Context, project, env string) (
 	if err != nil {
 		return nil, err
 	}
+	inUse, err := cp.inUse(ctx)
+	if err != nil {
+		return nil, err
+	}
 	byNode := map[string]map[string]*agentv1.WorkloadStatus{}
 	out := make([]ServiceView, 0, len(services))
 	for _, svc := range services {
@@ -472,7 +478,13 @@ func (cp *ControlPlane) ListServices(ctx context.Context, project, env string) (
 			reported = cp.reports.workloads(svc.NodeID)
 			byNode[svc.NodeID] = reported
 		}
-		out = append(out, cp.view(svc, reported))
+		v := cp.view(svc, reported)
+		for _, p := range svc.Placements() {
+			if u, ok := inUse[svc.AsReplica(p.Ordinal, p.NodeID).WorkloadName()]; ok && (v.InUse == nil || u.Memory > v.InUse.Memory) {
+				v.InUse = &u
+			}
+		}
+		out = append(out, v)
 	}
 	return out, nil
 }

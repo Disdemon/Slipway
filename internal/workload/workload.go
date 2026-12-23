@@ -30,6 +30,10 @@ type Spec struct {
 	Volumes     []Volume          `json:"volumes,omitempty"`
 	MemoryBytes int64             `json:"memory_bytes,omitempty"`
 	CPUMillis   int64             `json:"cpu_millis,omitempty"`
+	// MemoryReserved and CPUReserved are kept for the workload when its
+	// server is short of either. See docs/adr/0059-sensible-limits.md.
+	MemoryReserved int64 `json:"memory_reserved_bytes,omitempty"`
+	CPUReserved    int64 `json:"cpu_reserved_millis,omitempty"`
 	// Health decides when a new container may take traffic. Nil means the
 	// defaults in docs/adr/0006-health-gated-deploys-and-rollback.md.
 	Health *HealthCheck `json:"health,omitempty"`
@@ -253,6 +257,18 @@ func (s Spec) Validate() error {
 	if s.MemoryBytes < 0 || s.CPUMillis < 0 || s.CPUMillis > maxCPUMillis {
 		add("resource limits are out of range")
 	}
+	if s.MemoryReserved != 0 && s.MemoryReserved < minMemory {
+		add("reserved memory must be at least 6 MiB")
+	}
+	if s.MemoryReserved < 0 || s.CPUReserved < 0 || s.CPUReserved > maxCPUMillis {
+		add("reserved memory or CPU is out of range")
+	}
+	if s.MemoryBytes > 0 && s.MemoryReserved > s.MemoryBytes {
+		add("more memory is reserved than the memory limit allows")
+	}
+	if s.CPUMillis > 0 && s.CPUReserved > s.CPUMillis {
+		add("more CPU is reserved than the CPU limit allows")
+	}
 	if h := s.Health; h != nil {
 		if h.Path != "" && (!strings.HasPrefix(h.Path, "/") || len(h.Path) > 1024 || strings.ContainsAny(h.Path, " \t\r\n\x00")) {
 			add("health check path %q must start with / and contain no spaces", h.Path)
@@ -427,6 +443,9 @@ func (s Spec) Proto() *agentv1.Workload {
 		Command:     slices.Clone(s.Command),
 		MemoryBytes: s.MemoryBytes,
 		CpuMillis:   s.CPUMillis,
+
+		MemoryReservedBytes: s.MemoryReserved,
+		CpuReservedMillis:   s.CPUReserved,
 	}
 	if len(s.Env) > 0 {
 		w.Env = make(map[string]string, len(s.Env))
@@ -469,6 +488,9 @@ func FromProto(w *agentv1.Workload) Spec {
 		Command:     slices.Clone(w.GetCommand()),
 		MemoryBytes: w.GetMemoryBytes(),
 		CPUMillis:   w.GetCpuMillis(),
+
+		MemoryReserved: w.GetMemoryReservedBytes(),
+		CPUReserved:    w.GetCpuReservedMillis(),
 	}
 	if len(w.GetEnv()) > 0 {
 		s.Env = make(map[string]string, len(w.GetEnv()))

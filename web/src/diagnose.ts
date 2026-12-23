@@ -74,9 +74,11 @@ export function diagnose(s: Service, node?: Node, deploys?: Deploy[], builds?: B
   if (b.status === 'failed') {
     return { tone: 'warn', label: `Running; build #${b.number} failed`, detail: b.message || lastLines(builds, b.number) }
   }
-  if (trouble) return { tone: 'warn', label: `Running; ${troubleLabel[trouble.kind] ?? 'restarted'} ${ago(trouble.at)}`, short: 'Running', detail: trouble.text }
+  if (trouble) return { tone: 'warn', label: `Running; ${troubleLabel[trouble.kind] ?? 'restarted'} ${ago(trouble.at)}`, short: capital(troubleLabel[trouble.kind] ?? 'restarted'), detail: trouble.text }
   return { tone: 'ok', label: 'Running', detail: st.message }
 }
+
+const capital = (t: string) => t[0].toUpperCase() + t.slice(1)
 
 const troubleLabel: Record<string, string> = {
   out_of_memory: 'ran out of memory',

@@ -42,6 +42,7 @@ services:
     deploy:
       resources:
         limits: {cpus: "0.5", memory: 512M}
+        reservations: {cpus: "0.25", memory: 128M}
   db:
     image: postgres:16-alpine
     environment:
@@ -125,6 +126,9 @@ func TestLoadAndTranslate(t *testing.T) {
 	}
 	if web.Spec.CPUMillis != 500 || web.Spec.MemoryBytes != 512<<20 {
 		t.Errorf("web limits %d %d", web.Spec.CPUMillis, web.Spec.MemoryBytes)
+	}
+	if web.Spec.CPUReserved != 250 || web.Spec.MemoryReserved != 128<<20 {
+		t.Errorf("web reserves %d %d", web.Spec.CPUReserved, web.Spec.MemoryReserved)
 	}
 
 	db := byName["db"]

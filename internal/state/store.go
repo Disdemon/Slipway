@@ -571,6 +571,11 @@ type Store interface {
 	WorkloadMetrics(ctx context.Context, workloads []string, from time.Time, step time.Duration) ([]MetricPoint, error)
 	// RecentNodeSamples returns each node's newest sample since a time.
 	RecentNodeSamples(ctx context.Context, since time.Time) (map[string]NodeSample, error)
+	// NodeCapacities returns what each node has and what its services may
+	// use of it.
+	NodeCapacities(ctx context.Context) (map[string]NodeCapacity, error)
+	// WorkloadUsage returns what a service's replicas used since a time.
+	WorkloadUsage(ctx context.Context, workloads []string, since time.Time) (WorkloadUsage, error)
 	// RecentWorkloadSamples returns every workload sample since a time, by
 	// workload, oldest first.
 	RecentWorkloadSamples(ctx context.Context, since time.Time) ([]WorkloadSample, error)

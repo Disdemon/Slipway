@@ -463,6 +463,10 @@ message WatchDesiredStateRequest {
   // The agent writes Workload.files. slipd gives no new version that has
   // some to an agent that does not say so.
   bool files = 6;
+  // The agent applies Workload.memory_reserved_bytes and
+  // cpu_reserved_millis. slipd gives no new version that has either to an
+  // agent that does not say so.
+  bool reservations = 7;
 }
 
 message WatchDesiredStateResponse {
@@ -872,6 +876,10 @@ message Workload {
   // Files written into the container before it starts. See
   // docs/adr/0056-config-files.md.
   repeated ConfigFile files = 19;
+  // Kept for the workload when the server is short of either; 0 means none.
+  // See docs/adr/0059-sensible-limits.md.
+  int64 memory_reserved_bytes = 20;
+  int64 cpu_reserved_millis = 21;
 }
 
 // ConfigFile is a file whose content is the value of one of the workload's

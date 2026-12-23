@@ -56,6 +56,8 @@ An app without a [memory limit](/guides/deploying/) can still not take its serve
 - Docker keeps the last 30 MB of what each container writes. Slipway's [stored logs](/guides/logs-metrics-alerts/) are separate and go back further.
 - An app may have 4096 processes and threads.
 
+To keep memory and CPU for the apps that matter most, [reserve some for them](/guides/deploying/#memory-and-cpu). The **Servers** page lists the services on each server by the memory they use, the hungriest first.
+
 This applies to each app from its first deploy after you upgrade. The memory kept back needs Docker's systemd driver on cgroup v2, the default on Ubuntu 22.04 and later and Debian 12.
 
 ## Replicas

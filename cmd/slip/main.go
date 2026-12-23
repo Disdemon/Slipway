@@ -363,6 +363,9 @@ func nodesList(c *client, stdout io.Writer) error {
 				CPUMillis   int64 `json:"cpu_millis"`
 				MemoryBytes int64 `json:"memory_bytes"`
 			} `json:"builder"`
+			Capacity *struct {
+				Warning string `json:"warning"`
+			} `json:"capacity"`
 		} `json:"nodes"`
 	}
 	if err := c.do(http.MethodGet, "/api/v1/nodes", nil, &resp); err != nil {
@@ -374,7 +377,7 @@ func nodesList(c *client, stdout io.Writer) error {
 	}
 	tw := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(tw, "ID\tHOSTNAME\tPLATFORM\tAGENT\tSTATUS\tGENERATION\tPROXY\tBUILDER")
-	var proxyErrors []string
+	var proxyErrors, warnings []string
 	for _, n := range resp.Nodes {
 		status := "disconnected"
 		if n.Connected {
@@ -389,6 +392,9 @@ func nodesList(c *client, stdout io.Writer) error {
 				proxyErrors = append(proxyErrors, n.ID+": "+n.Proxy.Message)
 			}
 		}
+		if n.Capacity != nil && n.Capacity.Warning != "" {
+			warnings = append(warnings, n.Hostname+": "+n.Capacity.Warning)
+		}
 		builder := "-"
 		if n.Builder != nil {
 			builder = builderLimits(n.Builder.CPUMillis, n.Builder.MemoryBytes)
@@ -402,6 +408,12 @@ func nodesList(c *client, stdout io.Writer) error {
 		fmt.Fprintln(stdout, "\nEdge proxy errors:")
 		for _, e := range proxyErrors {
 			fmt.Fprintln(stdout, "  "+e)
+		}
+	}
+	if len(warnings) > 0 {
+		fmt.Fprintln(stdout, "\nToo full:")
+		for _, w := range warnings {
+			fmt.Fprintln(stdout, "  "+w)
 		}
 	}
 	return nil

@@ -1137,7 +1137,7 @@ func (s *PostgresStore) chooseNode(ctx context.Context, tx pgx.Tx, svc Service) 
 // nodes unless it is pinned to one, and off nodes that run its other
 // replicas when it can.
 func (s *PostgresStore) chooseNodeAvoiding(ctx context.Context, tx pgx.Tx, svc Service, avoid []string) (nodeID string, placed bool, err error) {
-	all, err := nodesByLoad(ctx, tx, svc.ID)
+	all, err := nodesByLoad(ctx, tx, svc)
 	if err != nil {
 		return "", false, err
 	}

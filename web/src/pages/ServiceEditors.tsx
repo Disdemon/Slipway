@@ -1,5 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { api, type Service, type SettingsChange } from '../api'
+import { bytes } from '../charts'
+import { useResource } from '../live'
 import { Button, ErrorNote, Field, Icon, Input } from '../ui'
 
 // The editors of how a service's container runs. Each saves its own setting
@@ -97,8 +99,8 @@ export function HealthEditor({ s, onSaved }: { s: Service; onSaved: () => void }
           Recover it when it goes wrong
           <span className="block text-xs text-zinc-500">
             {p || h.path || (s.domains.length && !Number(port))
-              ? 'Slipway restarts it when it has not answered for a minute, and pauses it for 5 minutes when it keeps crashing.'
-              : 'Slipway pauses it for 5 minutes when it keeps crashing. Set a page to open, and it is also restarted when it stops answering.'}
+              ? 'When on, Slipway restarts it after a minute without an answer. If it keeps crashing, Slipway waits 5 minutes before each new try.'
+              : 'When on, Slipway waits 5 minutes before each new try if it keeps crashing. It can also restart it when it stops answering, once you set a page to open.'}
           </span>
         </span>
       </label>
@@ -117,26 +119,78 @@ export function healthText(s: Service): string {
   return 'The app must start and stay up.'
 }
 
-// LimitsEditor caps the memory and CPU of a service's container.
-export function LimitsEditor({ s, onSaved }: { s: Service; onSaved: () => void }) {
-  const mib = s.spec.memory_bytes ? String(Math.round(s.spec.memory_bytes / (1 << 20))) : ''
-  const cores = s.spec.cpu_millis ? String(s.spec.cpu_millis / 1000) : ''
-  const [memory, setMemory] = useState(mib)
-  const [cpu, setCPU] = useState(cores)
-  const { busy, error, save } = useSave(s, onSaved)
-  const c = Number(cpu)
+const MIB = 1 << 20
+const mibText = (b?: number) => (b ? String(Math.round(b / MIB)) : '')
+const coresText = (m?: number) => (m ? String(m / 1000) : '')
+const coresOK = (v: string) => v === '' || (Number(v) >= 0.001 && Number(v) <= 1000)
+const cores = (percent: number) => `${(percent / 100).toFixed(percent < 100 ? 2 : 1)} cores`
+
+// Used is one line of what a service used next to its limit.
+function Used({ title, now, peak, limit }: { title: string; now: string; peak: string; limit?: { text: string; share: number } }) {
+  const share = limit?.share ?? 0
   return (
-    <SettingForm label="Limits" changed={memory !== mib || cpu !== cores} busy={busy} error={error}
-      valid={(memory === '' || Number(memory) >= 6) && (cpu === '' || (c >= 0.001 && c <= 1000))}
-      onReset={() => { setMemory(mib); setCPU(cores) }}
+    <div className="min-w-0 rounded-lg border border-line bg-canvas px-3 py-2">
+      <div className="text-xs text-zinc-500">{title}</div>
+      <div className="mt-0.5 tabular-nums text-zinc-100">{now}<span className="text-zinc-500"> {limit ? `of ${limit.text}` : 'now, no limit'}</span></div>
+      {limit && (
+        <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-raised" role="meter" aria-label={`${title} of its limit`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(share * 100)}>
+          <div className={`h-full rounded-full ${share > 0.9 ? 'bg-rose-500' : share > 0.75 ? 'bg-amber-500' : 'bg-accent'}`} style={{ width: `${Math.min(100, share * 100)}%` }} />
+        </div>
+      )}
+      <div className="mt-1 text-xs tabular-nums text-zinc-500">Most: {peak}</div>
+    </div>
+  )
+}
+
+// LimitsEditor caps the memory and CPU of a service's container and reserves
+// some for it, next to what it really uses (ADR-059).
+export function LimitsEditor({ s, onSaved }: { s: Service; onSaved: () => void }) {
+  const had = {
+    memory: mibText(s.spec.memory_bytes), cpu: coresText(s.spec.cpu_millis),
+    keepMemory: mibText(s.spec.memory_reserved_bytes), keepCPU: coresText(s.spec.cpu_reserved_millis),
+  }
+  const [v, setV] = useState(had)
+  const { busy, error, save } = useSave(s, onSaved)
+  const usage = useResource(() => api.serviceUsage(s.project, s.environment, s.name), [s.id, s.deploy.number]).data
+  const set = (k: keyof typeof had, text: string) => setV((x) => ({ ...x, [k]: text }))
+  const suggested = mibText(usage?.suggested_memory_bytes)
+  const overMemory = v.memory !== '' && Number(v.keepMemory) > Number(v.memory)
+  const overCPU = v.cpu !== '' && Number(v.keepCPU) > Number(v.cpu)
+  const memoryOK = (m: string) => m === '' || Number(m) >= 6
+  return (
+    <SettingForm label="Limits" changed={(Object.keys(had) as (keyof typeof had)[]).some((k) => v[k] !== had[k])} busy={busy} error={error}
+      valid={memoryOK(v.memory) && memoryOK(v.keepMemory) && coresOK(v.cpu) && coresOK(v.keepCPU) && !overMemory && !overCPU}
+      onReset={() => setV(had)}
       onSave={() => save({
-        ...(memory !== mib && { memory_bytes: Number(memory) * (1 << 20) }),
-        ...(cpu !== cores && { cpu_millis: Math.round(c * 1000) }),
+        ...(v.memory !== had.memory && { memory_bytes: Number(v.memory) * MIB }),
+        ...(v.cpu !== had.cpu && { cpu_millis: Math.round(Number(v.cpu) * 1000) }),
+        ...(v.keepMemory !== had.keepMemory && { memory_reserved_bytes: Number(v.keepMemory) * MIB }),
+        ...(v.keepCPU !== had.keepCPU && { cpu_reserved_millis: Math.round(Number(v.keepCPU) * 1000) }),
       })}
-      note="Leave empty for no limit. An app that goes over its memory limit is stopped and started again.">
+      note={<>Limit: the most it may use. Over its memory limit, an app is stopped and started again; at its CPU limit, it gets slower.<br />Reserved: set aside for this app, even when other apps want it.</>}>
+      {usage && usage.minutes > 0 && (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Used title={s.replicas > 1 ? 'Memory, the busiest replica' : 'Memory'} now={bytes(usage.memory_now)} peak={`${bytes(usage.memory_peak)} in ${usage.days} days`}
+            limit={s.spec.memory_bytes ? { text: bytes(s.spec.memory_bytes), share: usage.memory_now / s.spec.memory_bytes } : undefined} />
+          <Used title={s.replicas > 1 ? 'CPU, the busiest replica' : 'CPU'} now={cores(usage.cpu_now)} peak={`${cores(usage.cpu_peak)} in ${usage.days} days`}
+            limit={s.spec.cpu_millis ? { text: `${s.spec.cpu_millis / 1000}`, share: usage.cpu_now * 10 / s.spec.cpu_millis } : undefined} />
+        </div>
+      )}
+      {usage && (
+        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-400">
+          {usage.advice}
+          {suggested && v.memory !== suggested && (
+            <Button size="sm" onClick={() => set('memory', suggested)}>Use {suggested} MiB</Button>
+          )}
+        </p>
+      )}
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Memory (MiB)"><Input mono value={memory} onChange={(e) => setMemory(digits(e.target.value))} placeholder="no limit" inputMode="numeric" /></Field>
-        <Field label="CPU cores"><Input mono value={cpu} onChange={(e) => setCPU(e.target.value.replace(/[^\d.]/g, ''))} placeholder="no limit" inputMode="decimal" /></Field>
+        <Field label="Memory limit (MiB)"><Input mono value={v.memory} onChange={(e) => set('memory', digits(e.target.value))} placeholder="no limit" inputMode="numeric" /></Field>
+        <Field label="CPU limit (cores)"><Input mono value={v.cpu} onChange={(e) => set('cpu', e.target.value.replace(/[^\d.]/g, ''))} placeholder="no limit" inputMode="decimal" /></Field>
+        <Field label="Reserved memory (MiB)"><Input mono value={v.keepMemory} onChange={(e) => set('keepMemory', digits(e.target.value))} placeholder="none" inputMode="numeric" aria-invalid={overMemory} />
+          {overMemory && <span className="mt-1 block text-xs text-rose-300">At most its limit, {v.memory} MiB</span>}</Field>
+        <Field label="Reserved CPU (cores)"><Input mono value={v.keepCPU} onChange={(e) => set('keepCPU', e.target.value.replace(/[^\d.]/g, ''))} placeholder="none" inputMode="decimal" aria-invalid={overCPU} />
+          {overCPU && <span className="mt-1 block text-xs text-rose-300">At most its limit, {v.cpu} cores</span>}</Field>
       </div>
     </SettingForm>
   )

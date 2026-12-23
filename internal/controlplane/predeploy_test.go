@@ -30,7 +30,7 @@ func TestPreDeployFlow(t *testing.T) {
 		if _, err := store.EnrollNode(ctx, "tok", "s", now, state.Node{ID: id, EnrolledAt: now.Add(time.Duration(i) * time.Second)}); err != nil {
 			t.Fatal(err)
 		}
-		cp.hub.subscribe(id, now, true, true, true, true)
+		cp.hub.subscribe(id, now, true, true, true, true, true)
 	}
 	if _, err := cp.CreateProject(ctx, "shop"); err != nil {
 		t.Fatal(err)
@@ -224,7 +224,7 @@ func predeployCluster(t *testing.T, now *time.Time, nodes []string, old ...strin
 			EnrolledAt: now.Add(time.Duration(i) * time.Second)}); err != nil {
 			t.Fatal(err)
 		}
-		subs[id] = cp.hub.subscribe(id, *now, !slices.Contains(old, id), true, true, true)
+		subs[id] = cp.hub.subscribe(id, *now, !slices.Contains(old, id), true, true, true, true)
 	}
 	if _, err := cp.CreateProject(ctx, "shop"); err != nil {
 		t.Fatal(err)

@@ -254,6 +254,12 @@ func writeLimits(b *strings.Builder, s state.Service) {
 	if s.Spec.CPUMillis > 0 {
 		fmt.Fprintf(b, "cpus = %s\n", strconv.FormatFloat(float64(s.Spec.CPUMillis)/1000, 'f', -1, 64))
 	}
+	if s.Spec.MemoryReserved > 0 {
+		fmt.Fprintf(b, "reserve_memory = %s\n", quote(FormatMemory(s.Spec.MemoryReserved)))
+	}
+	if s.Spec.CPUReserved > 0 {
+		fmt.Fprintf(b, "reserve_cpus = %s\n", strconv.FormatFloat(float64(s.Spec.CPUReserved)/1000, 'f', -1, 64))
+	}
 	if s.PinnedNode != "" {
 		fmt.Fprintf(b, "node = %s\n", quote(s.PinnedNode))
 	}

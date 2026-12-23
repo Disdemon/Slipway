@@ -60,7 +60,7 @@ func TestTroubleAlerts(t *testing.T) {
 	now := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
 	cp, _ := observeSetup(t, &now)
 	ctx := context.Background()
-	defer cp.hub.unsubscribe(cp.hub.subscribe("n1", now, true, true, true, true), now)
+	defer cp.hub.unsubscribe(cp.hub.subscribe("n1", now, true, true, true, true, true), now)
 	report := func(st agentv1.WorkloadState, tr *agentv1.ContainerTrouble) string {
 		t.Helper()
 		cp.reports.set("n1", &agentv1.ReportStatusRequest{Workloads: []*agentv1.WorkloadStatus{{Name: "shop-web", State: st, Trouble: tr}}}, now)

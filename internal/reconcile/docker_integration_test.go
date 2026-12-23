@@ -37,7 +37,7 @@ func TestRecoveryInRealDocker(t *testing.T) {
 	hog := workload.Spec{Name: "hog-" + id, Image: "busybox:1.37", MemoryBytes: 32 << 20,
 		// It fills its memory once it has run for long enough to be deployed.
 		Command: []string{"sh", "-c", "sleep 7; exec tail /dev/zero"}}
-	web := workload.Spec{Name: "web-" + id, Image: "busybox:1.37", Health: &workload.HealthCheck{Path: "/index.html", Port: 8080},
+	web := workload.Spec{Name: "web-" + id, Image: "busybox:1.37", MemoryBytes: 64 << 20, MemoryReserved: 16 << 20, CPUReserved: 250, Health: &workload.HealthCheck{Path: "/index.html", Port: 8080},
 		// It answers for a while, then stops without exiting.
 		Command: []string{"sh", "-c", "mkdir -p /w; echo ok >/w/index.html; httpd -f -p 8080 -h /w & sleep 6; kill -STOP $!; wait"}}
 	var status map[string]*agentv1.WorkloadStatus

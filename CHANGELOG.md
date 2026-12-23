@@ -17,6 +17,14 @@ workflow fails for a tag without one.
 - The dashboard, `slip ps` and the AI diagnosis say when an app ran out of
   memory, crashed or stopped answering, with two new alerts: `out_of_memory`
   and `not_answering`.
+- An app's settings show what it uses next to its limits, and suggest a memory
+  limit after about a day.
+- Reserve memory and CPU for an app: in its settings, with `slip run
+  --reserve-memory` and `--reserve-cpus`, in `slipway.toml`, or from a Compose
+  file's `reservations`. Upgrade your servers first: an older agent refuses to
+  deploy an app that reserves some.
+- The Servers page shows each server's memory, which services use most of it,
+  and a warning when more is reserved than there is.
 
 ## v0.1.1
 

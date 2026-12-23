@@ -483,6 +483,9 @@ func (s *PostgresStore) SyncPreview(ctx context.Context, req PreviewRequest, now
 		var items []copyItem
 		for _, b := range bases {
 			spec := copySpec(b.Spec)
+			// What is kept for the app is not kept again for each of its
+			// pull requests.
+			spec.MemoryReserved, spec.CPUReserved = 0, 0
 			settingsOut := serviceSettings{database: b.Database.Copied(), buildVars: maps.Clone(b.BuildVars)}
 			own := map[string]string{"SLIPWAY_PREVIEW": "true", "SLIPWAY_PREVIEW_PR": strconv.Itoa(req.PR)}
 			if len(b.Domains) > 0 {
