@@ -48,6 +48,14 @@ type Result struct {
 	CertExpires time.Time `json:"cert_expires,omitzero"`
 }
 
+// AgentPrefix starts the user agent of Slipway's own checks. An app that
+// sleeps is not woken for them: the agent in front of it answers instead,
+// with AsleepHeader. See docs/adr/0070-sleeping-apps.md.
+const (
+	AgentPrefix  = "Slipway-Uptime/"
+	AsleepHeader = "X-Slipway-Asleep"
+)
+
 // MaxBody is how much of a body a keyword check reads.
 const MaxBody = 1 << 20
 
@@ -135,6 +143,9 @@ func (c *Checker) http(ctx context.Context, ch Check, res *Result) error {
 	res.StatusCode = resp.StatusCode
 	if resp.TLS != nil && len(resp.TLS.PeerCertificates) > 0 {
 		res.CertExpires = resp.TLS.PeerCertificates[0].NotAfter.UTC()
+	}
+	if resp.Header.Get(AsleepHeader) != "" {
+		return nil // its server is up, and wakes it for a visitor
 	}
 	switch {
 	case ch.ExpectedStatus > 0 && resp.StatusCode != ch.ExpectedStatus:

@@ -236,11 +236,37 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		StopTimeout:  10 * time.Second,
 		PullTimeout:  15 * time.Minute,
 	}
+	// Apps that may sleep, whose visitors reach them through the agent. If its
+	// socket does not open, none sleeps.
+	proxyDir := filepath.Join(*dataDir, "proxy")
+	sleeper := &reconcile.Sleeper{Runtime: dockerClient, Pauses: pauses, File: filepath.Join(*dataDir, "asleep.json"),
+		StopTimeout: 10 * time.Second, Log: logger}
+	if ln, err := sleeper.Listen(proxyDir); err != nil {
+		logger.Warn("apps cannot sleep on this server", "err", err)
+		sleeper = nil
+	} else {
+		sleeper.Load()
+		served := make(chan struct{})
+		go func() {
+			defer close(served)
+			if err := sleeper.Serve(ctx, ln); err != nil {
+				logger.Error("requests to apps that may sleep are not taken", "err", err)
+			}
+		}()
+		// Their open requests get a moment to finish when the agent stops.
+		defer func() {
+			if ctx.Err() != nil {
+				<-served
+			}
+		}()
+	}
+	workloads.Sleep = sleeper
 	edge := &reconcile.Proxy{
+		Sleep:       sleeper,
 		Runtime:     dockerClient,
 		NodeID:      a.NodeID(),
 		Desired:     desired,
-		Dir:         filepath.Join(*dataDir, "proxy"),
+		Dir:         proxyDir,
 		Image:       *proxyImage,
 		Addresses:   edgeAddresses,
 		Serving:     workloads.Serving,
@@ -296,8 +322,24 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		if req.GetPrune() != nil {
 			return &agentv1.ReplyRequest{Reply: &agentv1.ReplyRequest_Prune{Prune: pruner.Prune(ctx, prune.TriggerRequest)}}
 		}
+		if wr := req.GetWake(); wr != nil {
+			if err := sleeper.Rouse(ctx, wr.GetWorkload()); err != nil {
+				return &agentv1.ReplyRequest{Error: err.Error()}
+			}
+			return &agentv1.ReplyRequest{}
+		}
 		if sh := req.GetShell(); sh != nil {
-			return a.StartShell(ctx, sh, func(ctx context.Context, sh *agentv1.StartShellRequest) (agent.ShellProcess, error) {
+			return a.StartShell(ctx, sh, func(ctx context.Context, sh *agentv1.StartShellRequest) (_ agent.ShellProcess, err error) {
+				// It wakes for a shell, and stays awake until that ends.
+				release, err := sleeper.Hold(ctx, sh.GetWorkload())
+				if err != nil {
+					return nil, err
+				}
+				defer func() {
+					if err != nil {
+						release()
+					}
+				}()
 				id, err := workloads.RunningContainer(ctx, sh.GetWorkload())
 				if err != nil {
 					return nil, err
@@ -306,8 +348,12 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 				if sh.GetTty() {
 					env = append(env, "TERM=xterm-256color")
 				}
-				return dockerClient.StartInteractive(ctx, id, docker.InteractiveOptions{
+				p, err := dockerClient.StartInteractive(ctx, id, docker.InteractiveOptions{
 					Cmd: sh.GetCommand(), Env: env, TTY: sh.GetTty(), Rows: uint(sh.GetRows()), Cols: uint(sh.GetCols())})
+				if err != nil {
+					return nil, err
+				}
+				return heldShell{p, release}, nil
 			})
 		}
 		logs := req.GetLogs()
@@ -340,6 +386,10 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		}
 	}()
 	workloads.Wake = poke
+	if sleeper != nil {
+		sleeper.Wake = poke
+		go sleeper.Run(ctx)
+	}
 	workloads.Watch = &reconcile.Watch{Docker: dockerClient, NodeID: a.NodeID(), Log: logger, Wake: poke}
 	go workloads.Watch.Run(ctx)
 	// A rollout moves traffic to its new container before the old one
@@ -483,13 +533,24 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 
 	// Uptime checks of other servers' domains, from this one.
 	checks := &uptime.Runner{
-		Checker:  &uptime.Checker{UserAgent: "Slipway-Uptime/" + version.Version},
+		Checker:  &uptime.Checker{UserAgent: uptime.AgentPrefix + version.Version},
 		Exchange: a.ExchangeUptime,
 		Log:      logger,
 	}
 	go checks.Run(ctx)
 
 	return a.Run(ctx)
+}
+
+// heldShell keeps the app it is in awake until it is closed.
+type heldShell struct {
+	agent.ShellProcess
+	release func()
+}
+
+func (h heldShell) Close() error {
+	defer h.release()
+	return h.ShellProcess.Close()
 }
 
 // statusMerger combines the workload and proxy reconcilers' reports into

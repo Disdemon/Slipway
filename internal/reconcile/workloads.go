@@ -105,6 +105,8 @@ type Desired struct {
 	// PreDeployStep says what the node does about the pre-deploy command of
 	// each workload's deploy, by workload name; absent means nothing.
 	PreDeployStep map[string]agentv1.PreDeployStep
+	// Sleep is how long each workload that may sleep is idle before it does.
+	Sleep map[string]time.Duration
 	// HTTPLogs has the edge proxy record the requests to services' domains.
 	// See docs/adr/0051-stored-logs.md.
 	HTTPLogs bool
@@ -261,6 +263,12 @@ func DesiredFrom(ds *agentv1.DesiredState) Desired {
 			}
 			d.Stopped[w.GetName()] = w.GetStopped()
 		}
+		if n := w.GetSleepAfterSeconds(); n != 0 {
+			if d.Sleep == nil {
+				d.Sleep = map[string]time.Duration{}
+			}
+			d.Sleep[w.GetName()] = time.Duration(n) * time.Second
+		}
 		if w.GetHold() {
 			if d.Hold == nil {
 				d.Hold = map[string]bool{}
@@ -320,6 +328,9 @@ type Workloads struct {
 	// Watch, if set, follows the containers that serve, to restart those
 	// that stop answering and pause those that keep crashing.
 	Watch *Watch
+	// Sleep, if set, stops idle workloads that may sleep and starts them for
+	// their next visitor.
+	Sleep *Sleeper
 	// Wake, if set, runs another pass soon, such as when a pre-deploy
 	// command ends.
 	Wake func()
@@ -462,7 +473,7 @@ func (w *Workloads) Reconcile(ctx context.Context) error {
 	// Before any rollout moves traffic, know what serves every workload, so
 	// the proxy configuration a rollout loads leaves the others' routes be.
 	for _, spec := range specs {
-		w.setServing(spec.Name, servingContainer(spec.Hash(), byWorkload[spec.Name]))
+		w.setServing(spec.Name, w.servingNow(spec, byWorkload[spec.Name]))
 	}
 
 	var errs []error
@@ -482,9 +493,10 @@ func (w *Workloads) Reconcile(ctx context.Context) error {
 			st, err = &agentv1.WorkloadStatus{Name: spec.Name, SpecHash: spec.Hash()}, nerr
 		} else {
 			st, err = w.reconcileOne(ctx, spec, rolloutTurn{deploy: desired.Deploys[spec.Name], hold: desired.Hold[spec.Name],
-				step: desired.PreDeployStep[spec.Name], runs: runs[spec.Name]}, routes[spec.Name], byWorkload[spec.Name])
+				step: desired.PreDeployStep[spec.Name], runs: runs[spec.Name], sleep: desired.Sleep[spec.Name]}, routes[spec.Name], byWorkload[spec.Name])
 		}
 		st.Trouble = w.Watch.report(st.GetContainerId())
+		st.Sleep = w.Sleep.status(spec.Name)
 		st.Address = w.address(ctx, spec.Name, desired.Names[spec.Name].Network)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("workload %s: %w", spec.Name, err))
@@ -529,6 +541,7 @@ func (w *Workloads) Reconcile(ctx context.Context) error {
 		w.Log.Info("workload removed", "workload", name)
 	}
 	w.Watch.tidy(wanted, containers)
+	w.Sleep.tidy(wanted)
 	if err := w.cleanPreDeploys(ctx, desired, runs); err != nil {
 		errs = append(errs, err)
 	}
@@ -562,6 +575,8 @@ type rolloutTurn struct {
 	step   agentv1.PreDeployStep
 	// runs are the workload's pre-deploy containers.
 	runs []docker.Container
+	// sleep is how long it is idle before it sleeps; 0 for never.
+	sleep time.Duration
 }
 
 func (w *Workloads) reconcileOne(ctx context.Context, spec workload.Spec, turn rolloutTurn, r route, existing []docker.Container) (*agentv1.WorkloadStatus, error) {
@@ -583,6 +598,28 @@ func (w *Workloads) reconcileOne(ctx context.Context, spec workload.Spec, turn r
 		} else {
 			old = append(old, c)
 		}
+	}
+
+	// An app that sleeps wakes before it changes: a new version replaces one
+	// that runs, and a version that fails leaves one that does.
+	if len(current) == 0 || turn.sleep == 0 {
+		for _, cs := range [][]docker.Container{current, old} {
+			for i := range cs {
+				if !w.Sleep.Asleep(spec.Name, cs[i].Name()) {
+					continue
+				}
+				if err := w.Sleep.Rouse(ctx, spec.Name); err != nil {
+					w.Log.Warn("sleeping app did not wake", "workload", spec.Name, "err", err)
+				} else {
+					cs[i].State = "running"
+				}
+			}
+		}
+	}
+	if turn.sleep == 0 {
+		w.Sleep.drop(spec.Name)
+	} else if len(current) == 0 {
+		w.Sleep.unsettle(spec.Name)
 	}
 
 	// A deploy's pre-deploy command comes first: until it has succeeded,
@@ -610,7 +647,7 @@ func (w *Workloads) reconcileOne(ctx context.Context, spec workload.Spec, turn r
 	if len(current) > 0 {
 		keep := current[0]
 		for _, c := range current {
-			if c.Running() {
+			if c.Running() || w.Sleep.Asleep(spec.Name, c.Name()) {
 				keep = c
 				break
 			}
@@ -624,6 +661,21 @@ func (w *Workloads) reconcileOne(ctx context.Context, spec workload.Spec, turn r
 		w.setServing(spec.Name, keep.Name())
 		st.SpecHash = hash
 		st.ContainerId = keep.ID
+		network, _ := w.network(spec.Name)
+		if turn.sleep != 0 {
+			if keep.Running() {
+				w.Sleep.started(ctx, spec.Name)
+			}
+			if w.Sleep.Asleep(spec.Name, keep.Name()) {
+				w.Watch.unserve(spec.Name)
+				w.Sleep.settle(spec, keep.Name(), network, r, turn.sleep)
+				st.State, st.Message = agentv1.WorkloadState_WORKLOAD_STATE_ASLEEP, blocked
+				if why := w.Sleep.failure(spec.Name); why != "" {
+					st.State, st.Message = agentv1.WorkloadState_WORKLOAD_STATE_FAILED, why
+				}
+				return st, w.removeAll(ctx, old)
+			}
+		}
 		if done, err := w.lookAfter(ctx, spec, st, &keep); done {
 			return st, errors.Join(err, w.removeAll(ctx, old))
 		}
@@ -647,8 +699,10 @@ func (w *Workloads) reconcileOne(ctx context.Context, spec workload.Spec, turn r
 		if err := w.joinNetwork(ctx, spec, keep); err != nil {
 			return st, err
 		}
-		network, _ := w.network(spec.Name)
 		w.Watch.serve(spec, keep.ID, network, r)
+		if turn.sleep != 0 {
+			w.Sleep.settle(spec, keep.Name(), network, r, turn.sleep)
+		}
 		return st, w.removeAll(ctx, old)
 	}
 
@@ -702,6 +756,7 @@ func (w *Workloads) keepStopped(ctx context.Context, spec workload.Spec, reason 
 	st := &agentv1.WorkloadStatus{Name: spec.Name, SpecHash: spec.Hash(),
 		State: agentv1.WorkloadState_WORKLOAD_STATE_STOPPED, Message: reason}
 	w.Watch.unserve(spec.Name)
+	w.Sleep.drop(spec.Name)
 	w.setServing(spec.Name, "")
 	// Its visitors get the page that says so before it stops, not an error.
 	if routed && w.OnSwitch != nil && slices.ContainsFunc(containers, docker.Container.Running) {
@@ -792,6 +847,16 @@ func (w *Workloads) clearFailure(name string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	delete(w.failed, name)
+}
+
+// servingNow is the container that serves a workload, or would once it wakes.
+func (w *Workloads) servingNow(spec workload.Spec, containers []docker.Container) string {
+	for _, c := range containers {
+		if w.Sleep.Asleep(spec.Name, c.Name()) {
+			return c.Name()
+		}
+	}
+	return servingContainer(spec.Hash(), containers)
 }
 
 // servingContainer picks the container that serves a workload: one running
@@ -895,7 +960,8 @@ func (w *Workloads) address(ctx context.Context, name, network string) string {
 	if network == "" || container == "" {
 		return ""
 	}
-	key := container + "/" + network
+	// It may come back with another address after it slept.
+	key := container + "/" + network + "/" + strconv.Itoa(w.Sleep.wakeCount(name))
 	w.mu.Lock()
 	ip, ok := w.addresses[key]
 	w.mu.Unlock()
@@ -1193,6 +1259,9 @@ func (w *Workloads) Logs(ctx context.Context, req *agentv1.LogsRequest) (*agentv
 		return nil, err
 	}
 	out.Logs, out.ContainerState = filterLogs(logs, opts.Since, query, lines), pick.State
+	if serving != "" && w.Sleep.Asleep(name, serving) {
+		out.ContainerState = "asleep"
+	}
 	return out, nil
 }
 

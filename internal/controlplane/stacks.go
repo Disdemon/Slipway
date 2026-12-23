@@ -362,11 +362,19 @@ func (cp *ControlPlane) applyPlan(ctx context.Context, st state.Stack, p compose
 			}
 		}
 	}
+	if p.SleepAfter != nil && *p.SleepAfter != 0 && len(opts.Domains) == 0 {
+		return &invalidArgError{fmt.Errorf("%s cannot sleep: it has no domain, so nobody could wake it", p.Name)}
+	}
 	if _, err := cp.PutService(ctx, st.Project, st.Environment, spec, opts); err != nil {
 		return err
 	}
 	if p.Replicas > 0 && (!ok || p.Replicas > ex.Replicas) {
 		if _, err := cp.ScaleService(ctx, st.Project, st.Environment, p.Name, p.Replicas); err != nil {
+			return err
+		}
+	}
+	if p.SleepAfter != nil && *p.SleepAfter != ex.SleepAfter {
+		if _, err := cp.SetSleep(ctx, st.Project, st.Environment, p.Name, *p.SleepAfter); err != nil {
 			return err
 		}
 	}

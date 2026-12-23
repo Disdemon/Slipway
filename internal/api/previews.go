@@ -17,6 +17,9 @@ type PreviewSettingsRequest struct {
 	TTLSeconds int64             `json:"ttl_seconds,omitempty"`
 	Max        int               `json:"max,omitempty"`
 	Env        map[string]string `json:"env,omitempty"`
+	// SleepAfter is after how many minutes without a visitor previews sleep,
+	// 0 for as what they copy; left out, it stays as it is.
+	SleepAfter *int `json:"sleep_after_minutes,omitempty"`
 }
 
 func (s *server) setPreviewSettings(w http.ResponseWriter, r *http.Request) {
@@ -24,9 +27,22 @@ func (s *server) setPreviewSettings(w http.ResponseWriter, r *http.Request) {
 	if !decodeStrict(w, r, &req, 1<<20) {
 		return
 	}
-	p, err := s.cp.SetPreviewSettings(r.Context(), r.PathValue("project"), state.PreviewSettings{
-		Base: req.Base, Domain: req.Domain, TTLSeconds: req.TTLSeconds, Max: req.Max, Env: req.Env,
-	})
+	settings := state.PreviewSettings{Base: req.Base, Domain: req.Domain, TTLSeconds: req.TTLSeconds, Max: req.Max, Env: req.Env}
+	if req.SleepAfter != nil {
+		settings.SleepAfter = *req.SleepAfter
+	} else {
+		projects, err := s.cp.ListProjects(r.Context())
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		for _, p := range projects {
+			if p.Name == r.PathValue("project") && p.Previews != nil {
+				settings.SleepAfter = p.Previews.SleepAfter
+			}
+		}
+	}
+	p, err := s.cp.SetPreviewSettings(r.Context(), r.PathValue("project"), settings)
 	if err != nil {
 		s.fail(w, err)
 		return

@@ -41,6 +41,7 @@ timeout = "90s"
 [services.worker]
 git = { repository = "https://github.com/acme/worker", branch = "prod", context = "cmd/worker" }
 dockerfile = "Dockerfile.worker"
+sleep_after = "2h"
 command = ["worker", "--queue", "default"]
 node = "node-2"
 
@@ -112,7 +113,7 @@ func TestLoadAndTranslate(t *testing.T) {
 	}
 	worker := byName["worker"]
 	if want := (&state.GitSource{Repository: "https://github.com/acme/worker", Branch: "prod", Context: "cmd/worker",
-		Dockerfile: "Dockerfile.worker"}); !reflect.DeepEqual(worker.Git, want) || worker.Node != "node-2" {
+		Dockerfile: "Dockerfile.worker"}); !reflect.DeepEqual(worker.Git, want) || worker.Node != "node-2" || worker.SleepAfter == nil || *worker.SleepAfter != 120 || web.SleepAfter != nil {
 		t.Errorf("worker = %+v on %q", worker.Git, worker.Node)
 	}
 	proxy := byName["proxy"]
@@ -168,6 +169,9 @@ func TestBadFiles(t *testing.T) {
 		{"git", "[services.web]\ngit = { repository = \"git@github.com:a/b\" }", "https URL"},
 		{"replicas", "[services.web]\nimage = \"nginx\"\nreplicas = 21", "from 1 to 20"},
 		{"proxied", "[services.web]\nimage = \"nginx\"\ndomains = [\"a.example.com\"]\nproxied = [\"b.example.com\"]", "not one of the service's domains"},
+		{"sleep", "[services.web]\nimage = \"nginx\"\nsleep_after = \"90s\"", "whole minutes"},
+		{"sleep too soon", "[services.web]\nimage = \"nginx\"\nsleep_after = \"1m\"", "after 5 minutes"},
+		{"sleep and replicas", "[services.web]\nimage = \"nginx\"\nreplicas = 2\nsleep_after = \"15m\"", "one replica"},
 		{"replicas volumes", "[services.web]\nimage = \"nginx\"\nreplicas = 2\nvolumes = [\"d:/data\"]", "one replica"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -191,6 +195,9 @@ func TestExportRoundTrip(t *testing.T) {
 	for _, p := range plans {
 		s := state.Service{Name: p.Name, Spec: p.Spec, Git: p.Git, Database: p.Database, Domains: p.Domains, PinnedNode: p.Node,
 			SecretKeys: p.NeedsSecrets, Replicas: max(p.Replicas, 1)}
+		if p.SleepAfter != nil {
+			s.SleepAfter = *p.SleepAfter
+		}
 		if p.Git != nil {
 			s.Spec.Image = "registry.slipway.internal/shop/" + p.Name + ":1"
 		}
@@ -203,7 +210,7 @@ func TestExportRoundTrip(t *testing.T) {
 	}
 	out := Export("shop", "", services)
 	for _, want := range []string{"project = \"shop\"", "[services.web]\n# Uploaded", "[databases.db.env]\nPOSTGRES_DB = \"shop\"\n",
-		"secrets = [\"STRIPE_KEY\"]", "proxied = [\"shop.example.com\"]", "timeout = \"90s\"", "replicas = 3\n", "pre_deploy = \"npm run migrate\"\npre_deploy_timeout = \"1200s\"\n", "\"127.0.0.1:5353:53/udp\""} {
+		"secrets = [\"STRIPE_KEY\"]", "proxied = [\"shop.example.com\"]", "timeout = \"90s\"", "replicas = 3\n", "sleep_after = \"120m\"\n", "pre_deploy = \"npm run migrate\"\npre_deploy_timeout = \"1200s\"\n", "\"127.0.0.1:5353:53/udp\""} {
 		if !strings.Contains(string(out), want) {
 			t.Errorf("export lacks %q:\n%s", want, out)
 		}

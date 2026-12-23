@@ -60,6 +60,8 @@ Commands:
   move [--project P] <name> <server>   Move a service to another server with its files
   move --cancel|--clean-up <name>      Stop a move, or delete the copy an old one left
   service maintenance on|off <name>    Show visitors a maintenance page (slip service help)
+  service sleep --after T <name>       Stop a service while nobody visits it, or never
+  service wake <name>                  Wake a sleeping service now
   rm [--project P] <name>              Stop and remove a service
   deploys [--project P] [--output N] <name>
                                        Show a service's deploy history
@@ -434,6 +436,8 @@ move needs a service name and a server
 Usage: slip service maintenance on [flags] NAME
        slip service maintenance off NAME
        slip service maintenance show NAME
+       slip service sleep --after 15m|never NAME
+       slip service wake NAME
 
 Maintenance mode answers a service's domains with a page saying so, status
 503 and a Retry-After header, instead of reaching the service. It works while
@@ -443,6 +447,11 @@ test it; behind Cloudflare's proxy or another proxy, Slipway sees that
 proxy's address, not the visitor's.
 
 The title, message, Retry-After and allowlist are kept while it is off.
+
+sleep stops a service once nobody has visited its domains for that long, and
+starts it again for the next visitor, who waits meanwhile; nothing is
+deployed. Only visits through its domains count: not requests from your other
+services, nor work the service does by itself. wake starts it now.
 
 Flags go before NAME:
   -allow value

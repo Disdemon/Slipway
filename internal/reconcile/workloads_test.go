@@ -178,9 +178,20 @@ func (f *fakeRuntime) ConnectNetwork(_ context.Context, network, id string, alia
 	return nil
 }
 
+// idOf takes a container's name too, as Docker does.
+func (f *fakeRuntime) idOf(id string) string {
+	for _, c := range f.containers {
+		if c.Name() == id {
+			return c.ID
+		}
+	}
+	return id
+}
+
 func (f *fakeRuntime) StartContainer(_ context.Context, id string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	id = f.idOf(id)
 	f.record("start %s", id)
 	c := f.containers[id]
 	if f.failStart[c.Image] {
@@ -196,6 +207,7 @@ func (f *fakeRuntime) StartContainer(_ context.Context, id string) error {
 func (f *fakeRuntime) StopContainer(_ context.Context, id string, _ time.Duration) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	id = f.idOf(id)
 	f.record("stop %s", id)
 	f.containers[id].State = "exited"
 	return nil

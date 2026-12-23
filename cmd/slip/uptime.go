@@ -425,7 +425,7 @@ func runProbe(ctx context.Context, c *client, token string, stderr io.Writer) er
 	log.Info("probe running", "server", c.base)
 	lastErr := ""
 	r := &uptime.Runner{
-		Checker: &uptime.Checker{UserAgent: "Slipway-Uptime/" + version.Version},
+		Checker: &uptime.Checker{UserAgent: uptime.AgentPrefix + version.Version},
 		Log:     log,
 		Exchange: func(ctx context.Context, results []uptime.Result) ([]uptime.Check, error) {
 			checks, err := probeExchange(ctx, c, token, results)

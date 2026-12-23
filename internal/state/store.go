@@ -98,6 +98,9 @@ type Service struct {
 	// Maintenance is set once a service's maintenance mode was used. See
 	// docs/adr/0053-domain-rules-and-maintenance.md.
 	Maintenance *Maintenance `json:"maintenance,omitempty"`
+	// SleepAfter is how many minutes without a visitor the service waits
+	// before it sleeps; 0 for never. See docs/adr/0070-sleeping-apps.md.
+	SleepAfter int `json:"sleep_after_minutes,omitempty"`
 	// Deploy is the service's latest deploy.
 	Deploy DeploySummary `json:"deploy"`
 	// Git is set for a service built from git; its image is Slipway's.
@@ -441,6 +444,9 @@ type Store interface {
 	// SetDomainRules replaces the redirects, basic auth and response headers
 	// of a domain of a service in project.
 	SetDomainRules(ctx context.Context, project, host string, rules EdgeRules, now time.Time) (Service, Change, error)
+	// SetSleep sets after how many minutes without a visitor a service
+	// sleeps, 0 for never.
+	SetSleep(ctx context.Context, project, env, name string, minutes int, now time.Time) (Service, Change, error)
 	// SetMaintenance turns a service's maintenance mode on or off.
 	SetMaintenance(ctx context.Context, project, env, name string, c MaintenanceChange, now time.Time) (Service, Change, error)
 	NodeAddresses(ctx context.Context) (map[string]NodeAddress, error)

@@ -452,7 +452,7 @@ func (s *PostgresStore) DuplicateService(ctx context.Context, project, env, from
 		if out.Build, out.Upload, unbuilt, err = copySource(ctx, tx, src); err != nil {
 			return err
 		}
-		settings := serviceSettings{pinnedNode: src.PinnedNode, database: src.Database.Copied(), buildVars: maps.Clone(src.BuildVars), initialSecrets: secrets}
+		settings := serviceSettings{pinnedNode: src.PinnedNode, database: src.Database.Copied(), buildVars: maps.Clone(src.BuildVars), initialSecrets: secrets, sleepAfter: &src.SleepAfter}
 		if src.Git != nil {
 			g := *src.Git
 			settings.git = &g

@@ -137,6 +137,9 @@ func writeService(b *strings.Builder, s state.Service) {
 	if s.Replicas > 1 {
 		fmt.Fprintf(b, "replicas = %d\n", s.Replicas)
 	}
+	if s.SleepAfter > 0 {
+		fmt.Fprintf(b, "sleep_after = \"%dm\"\n", s.SleepAfter)
+	}
 	writeLimits(b, s)
 	if p := s.Spec.PreDeploy; p != nil {
 		fmt.Fprintf(b, "pre_deploy = %s\n", quote(p.Command))

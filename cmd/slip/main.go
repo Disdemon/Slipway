@@ -66,6 +66,8 @@ Commands:
   move [--project P] <name> <server>   Move a service to another server with its files
   move --cancel|--clean-up <name>      Stop a move, or delete the copy an old one left
   service maintenance on|off <name>    Show visitors a maintenance page (slip service help)
+  service sleep --after T <name>       Stop a service while nobody visits it, or never
+  service wake <name>                  Wake a sleeping service now
   rm [--project P] <name>              Stop and remove a service
   deploys [--project P] [--output N] <name>
                                        Show a service's deploy history

@@ -641,7 +641,7 @@ func (cp *ControlPlane) finishAgentUpgrade(ctx context.Context, nodeID string, k
 func (cp *ControlPlane) runningWorkloads(nodeID string) int {
 	n := 0
 	for _, w := range cp.reports.workloads(nodeID) {
-		if w.GetState() == agentv1.WorkloadState_WORKLOAD_STATE_RUNNING {
+		if up(w) {
 			n++
 		}
 	}

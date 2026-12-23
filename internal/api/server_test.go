@@ -74,6 +74,7 @@ type fakeControlPlane struct {
 	ruledHost   string
 	rules       *state.EdgeRules
 	maintained  string
+	sleepAfter  int
 	maintenance *state.MaintenanceChange
 
 	serviceChanges []string

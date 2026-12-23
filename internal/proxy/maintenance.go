@@ -3,6 +3,8 @@ package proxy
 import (
 	"cmp"
 	"html"
+	"io"
+	"net/http"
 	"strconv"
 	"strings"
 )
@@ -19,9 +21,7 @@ const (
 // is part of the proxy's configuration, so it is served while the service's
 // containers are down, and needs nothing else to be up.
 func maintenancePage(m *Maintenance) map[string]any {
-	title := html.EscapeString(cmp.Or(m.Title, defaultTitle))
-	message := html.EscapeString(cmp.Or(m.Message, defaultMessage))
-	body := strings.NewReplacer("{{title}}", title, "{{message}}", message).Replace(maintenanceHTML)
+	body := page(cmp.Or(m.Title, defaultTitle), cmp.Or(m.Message, defaultMessage), "")
 	return map[string]any{
 		"handler":     "static_response",
 		"status_code": 503,
@@ -32,6 +32,23 @@ func maintenancePage(m *Maintenance) map[string]any {
 		},
 		"body": literal(body),
 	}
+}
+
+// page fills in maintenanceHTML; head is added to its head as it is.
+func page(title, message, head string) string {
+	return strings.NewReplacer("{{title}}", html.EscapeString(title), "{{message}}", html.EscapeString(message),
+		"{{head}}", head).Replace(maintenanceHTML)
+}
+
+// WriteWakingPage answers a browser whose app takes a while to wake. The page
+// loads itself again, and then waits for the app once more.
+func WriteWakingPage(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Retry-After", "2")
+	w.WriteHeader(http.StatusServiceUnavailable)
+	_, _ = io.WriteString(w, page("Waking up", "Nobody was here for a while, so this app went to sleep. It is starting now, and this page opens by itself when it is ready.",
+		`<meta http-equiv="refresh" content="1">`+"\n"))
 }
 
 // maintenanceHTML has Slipway's look (docs/adr/0047-look.md): harbour teal on
@@ -45,7 +62,7 @@ const maintenanceHTML = `<!doctype html>
 <meta name="robots" content="noindex">
 <meta name="color-scheme" content="light dark">
 <title>{{title}}</title>
-<style>
+{{head}}<style>
 :root{--bg:#fafafa;--card:#fff;--line:#e4e4e7;--text:#18181b;--muted:#5d5d66;--accent:#0f766e}
 @media (prefers-color-scheme:dark){:root{--bg:#0a0a0b;--card:#131315;--line:#27272b;--text:#ededef;--muted:#a1a1aa;--accent:#14b8a6}}
 *{box-sizing:border-box}

@@ -417,7 +417,7 @@ const serviceSelect = `SELECT s.id, p.name, e.name, s.name, s.spec, coalesce(s.p
 	coalesce(dr.number, 0), coalesce(dr.status, ''), dr.finished_at, coalesce(dr.restore_of, 0), coalesce(dr.message, ''),
 	CASE WHEN s.database IS NULL THEN NULL ELSE (SELECT max(v.finished_at) FROM backups v
 	     WHERE v.service_id = s.id AND v.kind = 'drill' AND v.status = 'succeeded') END,
-	s.build_vars, s.maintenance, s.held,
+	s.build_vars, s.maintenance, s.sleep_after, s.held,
 	e.review_changes AND NOT EXISTS (SELECT 1 FROM previews pv WHERE pv.environment_id = s.environment_id)
 	FROM services s JOIN environments e ON e.id = s.environment_id JOIN projects p ON p.id = s.project_id
 	LEFT JOIN LATERAL (SELECT number, status, finished_at, restore_of, message FROM backups
@@ -451,7 +451,7 @@ func (s *PostgresStore) scanService(row pgx.Row) (Service, error) {
 		&secrets, &resolved, &database, &svc.Stack, &svc.projectID, &svc.Replicas, &replicas,
 		&publicPort, &publicAllow, &publicCert, &publicKey, &endpoint, &volumeBackup, &drill, &pitr, &restoredFrom, &moves,
 		&drillSum.Number, &drillStatus, &drillSum.FinishedAt, &drillSum.Backup, &drillSum.Message, &drillSum.Verified, &buildVars, &maintenance,
-		&waiting, &svc.ReviewChanges)
+		&svc.SleepAfter, &waiting, &svc.ReviewChanges)
 	svc.Deploy.Status = DeployStatus(status)
 	svc.Deploy.PreDeploy = PreDeployStatus(preDeploy)
 	svc.Build.Status = BuildStatus(buildStatus)
@@ -669,6 +669,8 @@ type serviceSettings struct {
 	secrets map[string]string
 	// buildVars replace the service's build variables; nil keeps them.
 	buildVars map[string]BuildScope
+	// sleepAfter replaces the service's SleepAfter; nil keeps it.
+	sleepAfter *int
 	// initialSecrets are a new service's secrets: for a database, its
 	// passwords instead of generated ones. They are left alone for a
 	// service that exists.
@@ -857,6 +859,9 @@ func (s *PostgresStore) putServiceTx(ctx context.Context, tx pgx.Tx, project, en
 	if settings.buildVars != nil || !found {
 		svc.BuildVars = settings.buildVars
 	}
+	if settings.sleepAfter != nil {
+		svc.SleepAfter = *settings.sleepAfter
+	}
 	if len(svc.BuildVars) == 0 {
 		svc.BuildVars = nil
 	}
@@ -899,7 +904,7 @@ func (s *PostgresStore) putServiceTx(ctx context.Context, tx pgx.Tx, project, en
 		buildInputsChanged(existing, append(slices.Clone(others), existing), svc, append(slices.Clone(others), svc))
 	unchanged := !deploy && found && existing.PinnedNode == pinnedNode && domainsEqual(existing.Domains, domains) &&
 		existing.Spec.Hash() == spec.Hash() && preDeployEqual(existing.Spec, spec) && existing.Spec.LeftAlone() == spec.LeftAlone() &&
-		maps.Equal(existing.BuildVars, svc.BuildVars) &&
+		maps.Equal(existing.BuildVars, svc.BuildVars) && existing.SleepAfter == svc.SleepAfter &&
 		gitEqual(existing.Git, settings.git) && (spec.Image != "" || existing.Spec.Image == "") &&
 		maps.Equal(existing.Secrets, svc.Secrets) && maps.Equal(existing.Resolved, resolved) &&
 		databaseEqual(existing.Database, svc.Database)
@@ -989,15 +994,15 @@ func (s *PostgresStore) putServiceTx(ctx context.Context, tx pgx.Tx, project, en
 	}
 	if _, err := tx.Exec(ctx,
 		`INSERT INTO services (id, project_id, environment_id, name, workload, spec, pinned_node_id, node_id, was_placed,
-		                       created_at, updated_at, git, secrets, resolved_env, database, build_vars)
-		 VALUES ($1, $2, $3, $4, $5, $6, nullif($7, ''), nullif($8, ''), $9, $10, $11, $12, $13, $14, $15, $16)
+		                       created_at, updated_at, git, secrets, resolved_env, database, build_vars, sleep_after)
+		 VALUES ($1, $2, $3, $4, $5, $6, nullif($7, ''), nullif($8, ''), $9, $10, $11, $12, $13, $14, $15, $16, $17)
 		 ON CONFLICT (environment_id, name) DO UPDATE SET
 		   spec = EXCLUDED.spec, pinned_node_id = EXCLUDED.pinned_node_id, node_id = EXCLUDED.node_id,
 		   was_placed = EXCLUDED.was_placed, updated_at = EXCLUDED.updated_at, git = EXCLUDED.git,
 		   secrets = EXCLUDED.secrets, resolved_env = EXCLUDED.resolved_env, database = EXCLUDED.database,
-		   build_vars = EXCLUDED.build_vars`,
+		   build_vars = EXCLUDED.build_vars, sleep_after = EXCLUDED.sleep_after`,
 		svc.ID, e.projectID, e.id, svc.Name, svc.WorkloadName(), specJSON, svc.PinnedNode, svc.NodeID, svc.WasPlaced,
-		svc.CreatedAt, svc.UpdatedAt, gitJSON, secretsJSON, resolvedJSON, databaseJSON, buildVarsJSON); err != nil {
+		svc.CreatedAt, svc.UpdatedAt, gitJSON, secretsJSON, resolvedJSON, databaseJSON, buildVarsJSON, svc.SleepAfter); err != nil {
 		if isUniqueViolation(err) {
 			return svc, change, kindError(ErrConflict, fmt.Errorf("another service already runs as %s; rename the service or the environment", svc.WorkloadName()))
 		}

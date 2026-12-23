@@ -13,7 +13,6 @@ import (
 	"sync"
 	"time"
 
-	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
 	"github.com/Disdemon/Slipway/internal/cloud"
 	"github.com/Disdemon/Slipway/internal/jointoken"
 	"github.com/Disdemon/Slipway/internal/state"
@@ -319,7 +318,7 @@ func (cp *ControlPlane) movedOff(ctx context.Context, keys []serviceKey) bool {
 			return false
 		}
 		w := cp.reports.workloads(svc.NodeID)[svc.WorkloadName()]
-		if w.GetState() != agentv1.WorkloadState_WORKLOAD_STATE_RUNNING {
+		if !up(w) {
 			return false
 		}
 	}

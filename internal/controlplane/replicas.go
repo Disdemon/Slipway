@@ -139,7 +139,7 @@ func (cp *ControlPlane) connected(nodeID string) bool {
 func (cp *ControlPlane) replicaCurrent(svc state.Service, p state.ReplicaNode) bool {
 	w := svc.AsReplica(p.Ordinal, p.NodeID).Workload()
 	st := cp.reports.workloads(p.NodeID)[w.Name]
-	return st.GetSpecHash() == w.Hash() && st.GetState() == agentv1.WorkloadState_WORKLOAD_STATE_RUNNING
+	return st.GetSpecHash() == w.Hash() && up(st)
 }
 
 // deployOutcome works out a pending deploy from what every replica's node
@@ -162,7 +162,7 @@ func (cp *ControlPlane) deployOutcome(svc state.Service) (status state.DeploySta
 		switch {
 		case reported && st.GetFailedSpecHash() == hash && st.GetFailedDeploy() == uint64(svc.Deploy.Number):
 			return state.DeployFailed, st.GetFailedMessage(), true
-		case reported && st.GetSpecHash() == hash && st.GetState() == agentv1.WorkloadState_WORKLOAD_STATE_RUNNING:
+		case reported && st.GetSpecHash() == hash && up(st):
 			running++
 		case svc.Replicas > 1 && !cp.connected(p.NodeID):
 			// An offline server's replica catches up when it is back.

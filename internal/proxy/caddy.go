@@ -23,6 +23,11 @@ type Route struct {
 	// lookup fails, as while the agent restarts.
 	Lookup string
 	Port   uint32
+	// Socket, if set, is a Unix socket, inside the proxy container, that
+	// takes the requests instead: the agent's, for an app that may sleep.
+	// Upstream serves only while nothing listens on it, as while the agent
+	// restarts.
+	Socket string
 	// Balance balances a looked-up route across its upstreams, as for
 	// several static ones: Caddy only learns how many there are when it
 	// looks them up.
@@ -313,6 +318,17 @@ func reverseProxy(r Route, resolver string) map[string]any {
 		ups = append(ups, map[string]any{"dial": u})
 	}
 	h := map[string]any{"handler": "reverse_proxy"}
+	if r.Socket != "" {
+		h["upstreams"] = append([]any{map[string]any{"dial": "unix/" + r.Socket}}, ups...)
+		h["load_balancing"] = map[string]any{
+			"selection_policy": map[string]any{"policy": "first"},
+			"try_duration":     "5s",
+		}
+		h["health_checks"] = map[string]any{
+			"passive": map[string]any{"fail_duration": "3s", "max_fails": 1},
+		}
+		return h
+	}
 	if len(ups) > 0 {
 		h["upstreams"] = ups
 	}

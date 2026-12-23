@@ -235,7 +235,7 @@ func copyItems(ctx context.Context, tx pgx.Tx, services []Service, names map[str
 		for k, v := range spec.Env {
 			spec.Env[k] = rewriteNames(v, names)
 		}
-		settings := serviceSettings{database: b.Database.Copied(), buildVars: maps.Clone(b.BuildVars)}
+		settings := serviceSettings{database: b.Database.Copied(), buildVars: maps.Clone(b.BuildVars), sleepAfter: &b.SleepAfter}
 		build, upload, none, err := copySource(ctx, tx, b)
 		if err != nil {
 			return nil, nil, nil, err
