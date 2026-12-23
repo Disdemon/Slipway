@@ -146,6 +146,10 @@ function serviceItems(s: Service, node: Node | undefined, data: Data): Item[] {
       }
     }, 'to your bucket')
   }
+  if (!s.preview) {
+    out.push({ id: `dup:${s.id}`, group: 'Actions', label: `Duplicate ${who}`, hint: '', keywords: `copy clone ${who}`, service: s.id,
+      go: () => window.dispatchEvent(new CustomEvent('slipway:duplicate', { detail: s })) })
+  }
   out.push({ id: `sh:${s.id}`, group: 'Actions', label: `Shell into ${who}`, hint: s.database ? 'or its console' : '',
     keywords: `terminal exec ssh console bash ${who}`, service: s.id, go: () => navigate(tab('shell')) })
   if (s.database) {

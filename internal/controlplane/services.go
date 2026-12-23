@@ -584,6 +584,59 @@ func (cp *ControlPlane) SetEnv(ctx context.Context, project, env, name string, c
 	return view, nil
 }
 
+// Shared returns an environment's shared variables.
+func (cp *ControlPlane) Shared(ctx context.Context, project, env string) (SharedView, error) {
+	v, err := cp.store.GetShared(ctx, project, env)
+	return SharedView{SharedVariables: v}, storeErr(err)
+}
+
+// SharedView is an environment's shared variables. After a change, Notes say
+// which services still run an image with the old values.
+type SharedView struct {
+	state.SharedVariables
+	Notes []string `json:"notes,omitempty"`
+}
+
+// SetShared changes an environment's shared variables, and deploys the
+// services that refer to what changed.
+func (cp *ControlPlane) SetShared(ctx context.Context, project, env string, change state.EnvChange) (SharedView, error) {
+	v, ch, err := cp.store.SetShared(ctx, project, env, change, cp.now())
+	if err != nil {
+		return SharedView{}, storeErr(err)
+	}
+	cp.notify(ch)
+	cp.emit(EventProject, project, env, "")
+	cp.log.Info("shared variables set", "project", project, "environment", env, "variables", len(v.Env), "secrets", len(v.SecretKeys))
+	return SharedView{SharedVariables: v, Notes: notRebuiltNotes(ch)}, nil
+}
+
+// DuplicateService makes a new service with the settings of another one of
+// its environment, and builds it if it is built from source.
+func (cp *ControlPlane) DuplicateService(ctx context.Context, project, env, from, name string) (ServiceView, error) {
+	res, err := cp.store.DuplicateService(ctx, project, env, from, name, cp.now())
+	if err != nil {
+		return ServiceView{}, storeErr(err)
+	}
+	cp.changed(res.Service, res.Change)
+	cp.log.Info("service duplicated", "service", res.Service.Label(), "from", from)
+	if res.Build {
+		commit, err := cp.copyCommit(ctx, res.Service, res.Upload)
+		if err == nil {
+			_, err = cp.queueBuild(ctx, res.Service, state.BuildRequest{Commit: commit, Trigger: state.TriggerChange})
+		}
+		if err != nil {
+			res.Notes = append(res.Notes, fmt.Sprintf("%s was not built: %v", name, err))
+		}
+	}
+	svc, err := cp.store.GetService(ctx, project, env, name)
+	if err != nil {
+		return ServiceView{}, storeErr(err)
+	}
+	view := cp.view(svc, cp.reports.workloads(svc.NodeID))
+	view.Notes = append(res.Notes, notRebuiltNotes(res.Change)...)
+	return view, nil
+}
+
 // dashboardHost is the host of slipd's public URL, which the installer also
 // serves the dashboard at (docs/adr/0015-install.md), or "".
 func (cp *ControlPlane) dashboardHost() string {

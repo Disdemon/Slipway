@@ -43,13 +43,15 @@ Commands:
   run --name N --git URL [flags] [-- command...]
                                        Create or update a service (see slip run -h)
   ps [--project P] [--watch]           List services, where they run and their status
-  env [--project P] <name>             Show a service's variables and secrets
+  env [--project P] <name>             Show a service's variables and secrets, or,
+                                       with shared as the name, the environment's
   env set [--secret] [--build|--build-only] <name> KEY=VALUE...
   env unset <name> KEY...              Change them, as a new deploy
   env scope <name> runtime|build|build-only KEY...
                                        Choose which of them builds get
   redeploy [--project P] <name>        Deploy a service again with fresh containers
   scale [--project P] <name> <n>       Run n replicas of a service across servers (1-20)
+  duplicate [--project P] <name> <new> Make a new service with the settings of another
   move [--project P] <name> <server>   Move a service to another server with its files
   move --cancel|--clean-up <name>      Stop a move, or delete the copy an old one left
   service maintenance on|off <name>    Show visitors a maintenance page (slip service help)
@@ -351,6 +353,26 @@ Flags:
     	environment of the project the service is in (default production)
   -project string
     	project the service belongs to (default "default")
+```
+
+## slip duplicate
+
+```text
+Usage: slip duplicate [--project P] [--environment E] [--detach] NAME NEW-NAME
+
+Makes a new service in the same environment with the settings, variables and
+secrets of another. It gets none of its data: volumes start empty, and a
+database is a new one with its own passwords. Domains, ports open on the
+server and cron jobs stay with the first one.
+
+Flags:
+  -detach
+    	return at once instead of waiting for the deploy
+  -environment string
+    	environment of the project the service is in (default production)
+  -project string
+    	project the service belongs to (default "default")
+duplicate needs a service and a name for the new one
 ```
 
 ## slip move

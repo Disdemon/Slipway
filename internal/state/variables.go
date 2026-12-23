@@ -46,7 +46,9 @@ func rawVars(svc Service) map[string]string {
 	vars := make(map[string]string, len(svc.Spec.Env)+len(svc.Secrets)+5)
 	maps.Copy(vars, svc.Spec.Env)
 	maps.Copy(vars, svc.Secrets)
-	maps.Copy(vars, builtinVars(svc))
+	if !svc.shared {
+		maps.Copy(vars, builtinVars(svc))
+	}
 	return vars
 }
 
@@ -128,8 +130,14 @@ func (r *resolver) value(service, key string) string {
 		target, name := m[1], m[2]
 		vars, ok := r.raw[target]
 		switch {
+		case !ok && target == SharedName:
+			r.fail(target, fmt.Sprintf("%s's %s refers to %s, but %s has no shared variable %s", service, key, ref, r.scope, name))
+			return ""
 		case !ok:
 			r.fail(target, fmt.Sprintf("%s's %s refers to %s, but %s has no service %s", service, key, ref, r.scope, target))
+			return ""
+		case !hasKey(vars, name) && target == SharedName:
+			r.fail(target, fmt.Sprintf("%s's %s refers to the shared variable %s, which %s does not have", service, key, name, r.scope))
 			return ""
 		case !hasKey(vars, name):
 			r.fail(target, fmt.Sprintf("%s's %s refers to %s, but %s has no variable %s", service, key, ref, target, name))

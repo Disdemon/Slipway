@@ -28,6 +28,8 @@ type Input struct {
 	// Services are the environment's, with their secrets' values when
 	// WithSecrets is set.
 	Services []state.Service
+	// Shared has the environment's shared variables, as a service would.
+	Shared state.Service
 	// WithSecrets writes the secrets' values into .env; without it, their
 	// names are there with empty values, for the owner to fill in.
 	WithSecrets bool
@@ -373,6 +375,9 @@ func (e *ejector) resolve(from, value string, active map[string]bool) string {
 		last = m[1]
 		target, key := value[m[2]:m[3]], value[m[4]:m[5]]
 		t, ok := e.byName[target]
+		if !ok && target == state.SharedName {
+			t, ok = e.in.Shared, true
+		}
 		switch {
 		case !ok:
 			e.note("%s refers to ${{%s.%s}}, but there is no service %s; it is empty", from, target, key, target)

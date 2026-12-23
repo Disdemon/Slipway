@@ -143,6 +143,9 @@ type Service struct {
 	Resolved map[string]string `json:"-"`
 	// projectID picks the data key its secrets are sealed with.
 	projectID string
+	// shared is true for the shared variables of an environment, which take
+	// part in references as if they were a service's.
+	shared    bool
 	WasPlaced bool      `json:"-"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
@@ -457,6 +460,16 @@ type Store interface {
 	// SetEnv changes a service's variables and secrets, keeping the rest of
 	// it, and deploys the change.
 	SetEnv(ctx context.Context, project, env, name string, change EnvChange, now time.Time) (Service, Change, error)
+	// GetShared returns the variables every service of an environment can
+	// refer to; SetShared changes them, and deploys the services that do.
+	// SharedService has them as a service would, with the secrets' values: it
+	// never leaves slipd but in an export that asks for secrets.
+	SharedService(ctx context.Context, project, env string) (Service, error)
+	GetShared(ctx context.Context, project, env string) (SharedVariables, error)
+	SetShared(ctx context.Context, project, env string, change EnvChange, now time.Time) (SharedVariables, Change, error)
+	// DuplicateService makes a new service of the same environment with the
+	// settings, variables and secrets of another, and none of its data.
+	DuplicateService(ctx context.Context, project, env, from, name string, now time.Time) (ServiceCopy, error)
 	// PendingDeploys returns the services on a node whose latest deploy is
 	// pending.
 	PendingDeploys(ctx context.Context, nodeID string) ([]Service, error)

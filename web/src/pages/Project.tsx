@@ -11,6 +11,7 @@ import { CreateDatabase } from './Database'
 import { cleanHost, domainHint, FreeAddress } from './AddDomain'
 import { cleanFolder, folderName } from './ServiceEditors'
 import { RepoPicker } from './GitHub'
+import { SharedCard } from './Shared'
 import { ServicePanel } from './ServicePanel'
 import { ProjectLogs, ProjectMetrics } from './Observe'
 import { AuditLog } from './Audit'
@@ -432,7 +433,6 @@ function NewEnvironment({ project: p, from: initialFrom, onClose, onCreated }: {
   )
 }
 
-// sensitive matches variable names that usually hold credentials.
 function ProjectSettings({ project: p, env, services, nodes, onNewEnv }: {
   project: Project
   env: string
@@ -476,6 +476,8 @@ function ProjectSettings({ project: p, env, services, nodes, onNewEnv }: {
             })}
           </ul>
         </Card>
+
+        <SharedCard key={env} project={p.name} env={env} services={mine.filter((s) => s.environment === env)} />
 
         <PreviewsCard project={p} services={mine} />
 

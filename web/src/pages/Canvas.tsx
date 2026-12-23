@@ -5,6 +5,7 @@ import { healthOf, kindOf, privateHost, references } from '../cluster'
 import { ServiceTile } from '../logos'
 import { useCan } from '../me'
 import { navigate, servicePath, type PanelTab } from '../router'
+import { Duplicate } from './Duplicate'
 import { Confirm, ContextMenu, Icon, MenuItem, Pill, Status, Time, toast, type IconName } from '../ui'
 import { StackList } from './Stacks'
 
@@ -357,6 +358,7 @@ function Map({ project: p, env, services, nodes, selected, banner }: CanvasProps
 function CardMenu({ s, at, onClose }: { s: Service; at: Pos; onClose: () => void }) {
   const deploy = useCan('developer')
   const [redeploy, setRedeploy] = useState(false)
+  const [duplicate, setDuplicate] = useState(false)
   const item = (icon: IconName, text: string, onClick: () => void) => (
     <MenuItem onClick={() => { onClose(); onClick() }}><Icon name={icon} className="text-zinc-500" />{text}</MenuItem>
   )
@@ -372,6 +374,7 @@ function CardMenu({ s, at, onClose }: { s: Service; at: Pos; onClose: () => void
         }} onClose={onClose} />
     )
   }
+  if (duplicate) return <Duplicate s={s} onClose={onClose} />
   const host = s.domains[0]?.host
   return (
     <ContextMenu at={at} label={`Actions of ${s.name}`} onClose={onClose}>
@@ -386,8 +389,9 @@ function CardMenu({ s, at, onClose }: { s: Service; at: Pos; onClose: () => void
       {item('key', 'Variables', open('variables'))}
       {deploy && item('terminal', 'Shell', open('shell'))}
       {item('settings', 'Settings', open('settings'))}
+      {deploy && !s.preview && <>{rule}<MenuItem onClick={() => setDuplicate(true)}><Icon name="copy" className="text-zinc-500" />Duplicate…</MenuItem></>}
       {deploy && s.spec.image && !s.moves?.some((m) => !m.finished_at) && (
-        <>{rule}<MenuItem onClick={() => setRedeploy(true)}><Icon name="refresh" className="text-zinc-500" />Redeploy…</MenuItem></>
+        <>{s.preview && rule}<MenuItem onClick={() => setRedeploy(true)}><Icon name="refresh" className="text-zinc-500" />Redeploy…</MenuItem></>
       )}
     </ContextMenu>
   )

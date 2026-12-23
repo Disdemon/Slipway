@@ -68,6 +68,7 @@ later record supersedes an earlier one instead.
 | [060](0060-moving-a-service.md) | Moving a service to another server with its files | Accepted |
 | [061](0061-database-data.md) | Seeing and changing what is in a database | Accepted |
 | [062](0062-project-observability.md) | Logs and metrics of a whole project | Accepted |
+| [063](0063-shared-variables.md) | Shared variables, and duplicating a service | Accepted |
 
 ## Template
 

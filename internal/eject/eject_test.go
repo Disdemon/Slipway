@@ -146,6 +146,22 @@ func TestEjectWithSecrets(t *testing.T) {
 	}
 }
 
+func TestEjectSharedVariables(t *testing.T) {
+	in := Input{Project: "shop", WithSecrets: true,
+		Services: []state.Service{{Project: "shop", Name: "web", Spec: workload.Spec{Name: "web", Image: "web:1",
+			Env: map[string]string{"REGION": "${{shared.REGION}}", "KEY": "${{shared.KEY}}"}}}},
+		Shared: state.Service{Name: state.SharedName, Spec: workload.Spec{Env: map[string]string{"REGION": "eu"}},
+			SecretKeys: []string{"KEY"}, Secrets: map[string]string{"KEY": "k1"}}}
+	out, err := Eject(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cf := out.Files["docker-compose.yml"]
+	if !strings.Contains(cf, "REGION: eu") || !strings.Contains(cf, "KEY: ${SHARED_KEY}") || !strings.Contains(out.Files[".env"], "SHARED_KEY='k1'") || strings.Contains(cf, "shared:") {
+		t.Fatalf("%s\n%s", cf, out.Files[".env"])
+	}
+}
+
 func TestEjectWithoutDatabasesOrDomains(t *testing.T) {
 	out, err := Eject(Input{Project: "tools", Services: []state.Service{{Project: "tools", Name: "web", Spec: workload.Spec{Name: "web", Image: "nginx"}}}})
 	if err != nil {

@@ -171,7 +171,8 @@ func (s *PostgresStore) CreateEnvironment(ctx context.Context, project, name, fr
 		if err != nil {
 			return err
 		}
-		if _, err := insertEnvironment(ctx, tx, projectID, name, now); err != nil {
+		envID, err := insertEnvironment(ctx, tx, projectID, name, now)
+		if err != nil {
 			if isUniqueViolation(err) {
 				return kindError(ErrConflict, fmt.Errorf("project %s already has an environment %s", project, name))
 			}
@@ -192,6 +193,10 @@ func (s *PostgresStore) CreateEnvironment(ctx context.Context, project, name, fr
 		for _, b := range base {
 			names[b.WorkloadName()] = environmentPrefix(project, name) + "-" + b.Name
 		}
+		sharedNote, err := s.copyShared(ctx, tx, source.id, envID, names, nil)
+		if err != nil {
+			return err
+		}
 		var items []copyItem
 		uploads := map[string]string{}
 		var unbuilt []string
@@ -201,24 +206,15 @@ func (s *PostgresStore) CreateEnvironment(ctx context.Context, project, name, fr
 				spec.Env[k] = rewriteNames(v, names)
 			}
 			settings := serviceSettings{database: b.Database.Copied(), buildVars: maps.Clone(b.BuildVars)}
-			// Uploaded source is not fetched again: the copy runs the
-			// image it was built into. One with build variables builds that
-			// source itself, as the image holds this environment's values.
-			build := b.Git != nil && !b.Git.Uploaded()
-			if b.Git != nil && b.Git.Uploaded() && len(b.BuildVars) > 0 {
-				digest, err := imageCommit(ctx, tx, b)
-				if err != nil {
-					return err
-				}
-				if digest == "" {
-					digest = b.Build.Commit
-				}
-				if digest == "" {
-					unbuilt = append(unbuilt, fmt.Sprintf("%s was not built: run slip up to build it with this environment's values", b.Name))
-				} else {
-					build = true
-					uploads[b.Name] = digest
-				}
+			build, upload, none, err := copySource(ctx, tx, b)
+			if err != nil {
+				return err
+			}
+			if none {
+				unbuilt = append(unbuilt, fmt.Sprintf("%s was not built: run slip up to build it with this environment's values", b.Name))
+			}
+			if upload != "" {
+				uploads[b.Name] = upload
 			}
 			if b.Git != nil {
 				g := *b.Git
@@ -235,6 +231,9 @@ func (s *PostgresStore) CreateEnvironment(ctx context.Context, project, name, fr
 		}
 		out.Services, out.Build, out.Notes, out.Change = res.services, res.build, append(res.notes, unbuilt...), res.change
 		out.Uploads = uploads
+		if sharedNote != "" {
+			out.Notes = append(out.Notes, sharedNote+"; set them in the new environment")
+		}
 		for _, b := range base {
 			if own := ownSecrets(b); len(own) > 0 {
 				out.Notes = append(out.Notes, fmt.Sprintf("%s's secrets (%s) are not copied; set them with slip env set --secret",
@@ -376,7 +375,15 @@ func (s *PostgresStore) copyServices(ctx context.Context, tx pgx.Tx, project, en
 		planned[i] = Service{Project: project, Environment: env, Name: it.spec.Name, Spec: it.spec,
 			Domains: it.settings.domains, Git: it.settings.git, Secrets: secrets, BuildVars: it.settings.buildVars}
 	}
-	resolved, notes, err := resolveVariables(scopeLabel(project, env), planned, false)
+	e, err := lookupEnvironment(ctx, tx, project, env)
+	if err != nil {
+		return out, err
+	}
+	all, err := s.withShared(ctx, tx, e.id, planned)
+	if err != nil {
+		return out, err
+	}
+	resolved, notes, err := resolveVariables(scopeLabel(project, env), all, false)
 	if err != nil {
 		return out, err
 	}

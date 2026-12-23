@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"sort"
 	"strings"
@@ -32,6 +33,10 @@ Shows or changes a service's variables. A value can refer to a variable of
 another service in the same environment, as ${{db.PASSWORD}} or
 ${{db.SLIPWAY_PRIVATE_HOST}}; Slipway fills it in, and deploys the services
 that refer to a variable again when it changes.
+
+With shared as the NAME, these are the environment's shared variables, which
+every service in it can refer to as ${{shared.KEY}}. Nothing gets one without
+referring to it.
 
 A secret is a variable whose value Slipway never shows, and never copies into
 another environment or a preview. With --secret and one KEY without a value,
@@ -86,8 +91,19 @@ func envCommand(c *client, args []string, stdout, stderr io.Writer) error {
 	}
 	ref := scope.ref(fs.Arg(0))
 	svc, err := getService(c, ref)
+	// The environment's shared variables, unless a service has the name.
+	shared := ref.name == "shared" && err != nil
+	if shared {
+		var v sharedView
+		if err = c.do(http.MethodGet, ref.sharedPath(), nil, &v); err == nil {
+			svc.Spec.Env, svc.SecretKeys = v.Env, v.SecretKeys
+		}
+	}
 	if err != nil {
 		return err
+	}
+	if shared && (sub == "scope" || *build || *buildOnly) {
+		return errors.New("shared variables have no scope: mark the service's own variable that refers to one")
 	}
 	env := map[string]string{}
 	for k, v := range svc.Spec.Env {
@@ -210,6 +226,25 @@ func envCommand(c *client, args []string, stdout, stderr io.Writer) error {
 	if len(scopes) > 0 {
 		body["build"] = scopes
 	}
+	if shared {
+		var v sharedView
+		if err := c.do(http.MethodPut, ref.sharedPath(), body, &v); err != nil {
+			return err
+		}
+		printNotes(stdout, v.Notes)
+		used := map[string]bool{}
+		for _, names := range v.UsedBy {
+			for _, n := range names {
+				used[n] = true
+			}
+		}
+		if len(used) == 0 {
+			fmt.Fprintf(stdout, "Saved. Use one with: slip env set%s NAME KEY='${{shared.KEY}}'\n", ref.flags())
+			return nil
+		}
+		fmt.Fprintf(stdout, "Saved. Services that use what changed deploy now; see slip ps%s\n", ref.flags())
+		return nil
+	}
 	var out serviceView
 	if err := c.do(http.MethodPut, ref.path("/env"), body, &out); err != nil {
 		return err
@@ -220,6 +255,22 @@ func envCommand(c *client, args []string, stdout, stderr io.Writer) error {
 		return reportBuild(c, out, !*detach, waitTimeout(out.Spec)+defaultBuildWait, stdout)
 	}
 	return reportDeploy(c, out, !*detach, waitTimeout(out.Spec), stdout)
+}
+
+// sharedView is an environment's shared variables, as slipd reports them.
+type sharedView struct {
+	Env        map[string]string   `json:"env"`
+	SecretKeys []string            `json:"secret_keys"`
+	UsedBy     map[string][]string `json:"used_by"`
+	Notes      []string            `json:"notes"`
+}
+
+func (r svcRef) sharedPath() string {
+	p := "/api/v1/projects/" + url.PathEscape(r.project) + "/shared"
+	if !r.production() {
+		p += "?environment=" + url.QueryEscape(r.env)
+	}
+	return p
 }
 
 func hasEnv(env map[string]string, k string) bool {

@@ -27,6 +27,11 @@ workflow fails for a tag without one.
 - **Connect** on an app's Variables tab adds the variable it needs to reach a
   database or another app. Typing `${` in a value lists everything else you
   can refer to.
+- **Shared variables**: set a value once for an environment and use it in any of
+  its services as `${{shared.NAME}}`. Changing one deploys the services that use
+  it. They are in the project's settings, and `slip env shared`.
+- **Duplicate** a service: a new one with the same settings, variables and
+  secrets, but none of the data. `slip duplicate web web2` does the same.
 - The first app you deploy from git sets up a server to build it. Before, the
   dashboard told you to run a command. Change it on the Servers page.
 - Turn pull request previews on and off, and change them, in a project's

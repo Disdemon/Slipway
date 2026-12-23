@@ -243,8 +243,12 @@ func (cp *ControlPlane) environmentSecrets(ctx context.Context, svc state.Servic
 	if err != nil {
 		return nil, err
 	}
+	shared, err := cp.store.SharedService(ctx, svc.Project, svc.Environment)
+	if err != nil {
+		return nil, err
+	}
 	var out []string
-	for _, s := range services {
+	for _, s := range append(services, shared) {
 		for _, v := range s.Secrets {
 			out = append(out, v)
 		}

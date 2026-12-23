@@ -46,6 +46,18 @@ func (f *envSlipd) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewDecoder(r.Body).Decode(&f.body)
 		fmt.Fprint(w, `{"project":"shop","environment":"staging","name":"db","node_id":"n1","spec":{"name":"db","image":"postgres:17"},
 			"deploy":{"number":4,"status":"pending"}}`)
+	case r.Method == http.MethodGet && r.URL.Path == "/api/v1/projects/shop/shared":
+		fmt.Fprint(w, `{"env":{"REGION":"eu"},"secret_keys":["KEY"],"used_by":{}}`)
+	case r.Method == http.MethodPut && r.URL.Path == "/api/v1/projects/shop/shared":
+		f.body = map[string]json.RawMessage{}
+		_ = json.NewDecoder(r.Body).Decode(&f.body)
+		fmt.Fprint(w, `{"env":{},"secret_keys":[],"used_by":{"KEY":["web"]}}`)
+	case r.Method == http.MethodPost && r.URL.Path == "/api/v1/projects/shop/services/db/duplicate":
+		f.body = map[string]json.RawMessage{}
+		_ = json.NewDecoder(r.Body).Decode(&f.body)
+		w.WriteHeader(http.StatusCreated)
+		fmt.Fprint(w, `{"project":"shop","environment":"staging","name":"db2","node_id":"n1","spec":{"name":"db2","image":"postgres:17"},
+			"deploy":{"number":1,"status":"pending"},"notes":["db2 starts with empty volumes"]}`)
 	default:
 		w.WriteHeader(http.StatusBadRequest)
 		fmt.Fprintf(w, `{"error":"unexpected %s %s"}`, r.Method, r.URL.Path)
@@ -130,5 +142,30 @@ func TestEnvSecrets(t *testing.T) {
 	}
 	if out, code := cmd("unset", "--secret", "db", "X"); code != 1 || !strings.Contains(out, "goes with slip env set") {
 		t.Fatalf("--secret with unset: %d %s", code, out)
+	}
+}
+
+func TestSharedAndDuplicateCommands(t *testing.T) {
+	f := &envSlipd{}
+	srv := httptest.NewServer(f)
+	defer srv.Close()
+	flags := []string{"--project", "shop", "--environment", "staging"}
+	out, code := runCLI(t, srv, append([]string{"env"}, append(flags, "shared")...)...)
+	if code != 0 || !strings.Contains(out, "REGION=eu") || !strings.Contains(out, "KEY=******** (secret)") {
+		t.Fatalf("show: %d %s", code, out)
+	}
+	out, code = runCLI(t, srv, append([]string{"env", "set"}, append(flags, "shared", "A=1")...)...)
+	if code != 0 || string(f.body["env"]) != `{"A":"1","REGION":"eu"}` || !strings.HasSuffix(f.last(), "/shared?environment=staging") || !strings.Contains(out, "deploy now") {
+		t.Fatalf("set: %d %s %s %s", code, out, f.body["env"], f.last())
+	}
+	if out, code = runCLI(t, srv, append([]string{"env", "unset"}, append(flags, "shared", "KEY")...)...); code != 0 || string(f.body["secrets"]) != `{"KEY":null}` {
+		t.Fatalf("unset: %d %s %s", code, out, f.body["secrets"])
+	}
+	if out, code = runCLI(t, srv, append([]string{"env", "set", "--build"}, append(flags, "shared", "A=1")...)...); code == 0 {
+		t.Fatalf("a scope: %s", out)
+	}
+	out, code = runCLI(t, srv, append([]string{"duplicate", "--detach"}, append(flags, "db", "db2")...)...)
+	if code != 0 || string(f.body["name"]) != `"db2"` || !strings.Contains(out, "empty volumes") {
+		t.Fatalf("duplicate: %d %s", code, out)
 	}
 }

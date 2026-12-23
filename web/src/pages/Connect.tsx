@@ -1,5 +1,5 @@
 import { useId, useRef, useState, type KeyboardEvent } from 'react'
-import type { Service } from '../api'
+import type { Service, SharedVariables } from '../api'
 import { privateHost } from '../cluster'
 import { ServiceTile } from '../logos'
 import { Button, Icon } from '../ui'
@@ -33,6 +33,9 @@ function connection(s: Service): { key: string; value: string } {
   const port = s.domains[0]?.port ?? s.spec.health?.port ?? 80
   return { key: `${s.name.toUpperCase().replace(/-/g, '_')}_URL`, value: `http://${ref(s.name, 'SLIPWAY_PRIVATE_HOST')}${port === 80 ? '' : `:${port}`}` }
 }
+
+// Offer is one line of the value field's list; o is unset for a shared one.
+type Offer = { o?: Service; name: string; key: string; secret: boolean; text: string }
 
 const anyRef = /\$\{\{\s*[\w.-]+\s*\}\}/g
 
@@ -85,10 +88,11 @@ const meaning = (o: Service, key: string) => key === 'SLIPWAY_PRIVATE_HOST' ? 'p
 
 // ValueInput is a variable's value. Typing ${ lists what other services
 // offer; the arrow keys and Enter pick one.
-export function ValueInput({ value, onChange, others, className, ...rest }: {
+export function ValueInput({ value, onChange, others, shared, className, ...rest }: {
   value: string
   onChange: (v: string) => void
   others: Service[]
+  shared?: SharedVariables
   className: string
   placeholder: string
   type: 'text' | 'password'
@@ -112,16 +116,20 @@ export function ValueInput({ value, onChange, others, className, ...rest }: {
       setUp(window.innerHeight - r.bottom < 330 && r.top > 330)
     }
   }
-  const all = typed === null ? [] : others.flatMap((o) => offers(o).map((v) => ({ o, ...v, text: `${o.name}.${v.key}` })))
+  const all: Offer[] = typed === null ? [] : [
+    ...others.flatMap((o) => offers(o).map((v) => ({ o, ...v, name: o.name, text: `${o.name}.${v.key}` }))),
+    ...[...Object.keys(shared?.env ?? {}).map((key) => ({ key, secret: false })), ...(shared?.secret_keys ?? []).map((key) => ({ key, secret: true }))]
+      .map((v) => ({ ...v, name: 'shared', text: `shared.${v.key}` })),
+  ]
   const found = all.filter((v) => v.text.toLowerCase().includes(typed ?? ''))
     // The one to connect with comes first.
-    .sort((a, b) => Number(/_URL$/.test(b.key) && !!b.o.database) - Number(/_URL$/.test(a.key) && !!a.o.database)).slice(0, 50)
+    .sort((a, b) => Number(/_URL$/.test(b.key) && !!b.o?.database) - Number(/_URL$/.test(a.key) && !!a.o?.database)).slice(0, 50)
   const open = found.length > 0
   const pick = (i: number) => {
     const el = input.current
     if (!el || !found[i]) return
     const caret = el.selectionStart ?? el.value.length
-    const before = el.value.slice(0, caret).replace(/\$\{{0,2}\s*[\w.-]*$/, '') + ref(found[i].o.name, found[i].key)
+    const before = el.value.slice(0, caret).replace(/\$\{{0,2}\s*[\w.-]*$/, '') + ref(found[i].name, found[i].key)
     onChange(before + el.value.slice(caret).replace(/^\s*\}{1,2}/, ''))
     setTyped(null)
     requestAnimationFrame(() => { el.focus(); el.setSelectionRange(before.length, before.length) })
@@ -150,9 +158,9 @@ export function ValueInput({ value, onChange, others, className, ...rest }: {
             <li key={v.text} id={`${id}-${i}`} role="option" aria-selected={i === at}
               onMouseDown={(e) => { e.preventDefault(); pick(i) }} onMouseMove={() => i !== at && setAt(i)}
               className={`flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 text-xs ${i === at ? 'bg-hover' : ''}`}>
-              <ServiceTile service={v.o} size="sm" />
+              {v.o ? <ServiceTile service={v.o} size="sm" /> : <span className="grid size-7 shrink-0 place-items-center rounded-md bg-raised text-zinc-400 ring-1 ring-line"><Icon name="key" className="size-4" /></span>}
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-zinc-100"><span className="font-medium">{v.o.name}</span>{meaning(v.o, v.key) && <span className="text-zinc-400"> · {meaning(v.o, v.key)}</span>}</span>
+                <span className="block truncate text-zinc-100"><span className="font-medium">{v.o ? v.name : 'Shared'}</span>{v.o && meaning(v.o, v.key) && <span className="text-zinc-400"> · {meaning(v.o, v.key)}</span>}</span>
                 <span className="block truncate font-mono text-zinc-500">{v.key}</span>
               </span>
               {v.secret && <Icon name="lock" className="size-3 text-amber-300/80" />}

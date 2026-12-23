@@ -480,6 +480,13 @@ func (s *PostgresStore) SyncPreview(ctx context.Context, req PreviewRequest, now
 			}
 		}
 
+		sharedNote, err := s.copyShared(ctx, tx, base.id, envID, names, settings.Env)
+		if err != nil {
+			return err
+		}
+		if sharedNote != "" {
+			out.Skipped = append(out.Skipped, sharedNote)
+		}
 		var items []copyItem
 		for _, b := range bases {
 			spec := copySpec(b.Spec)

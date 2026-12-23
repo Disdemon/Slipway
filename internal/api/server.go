@@ -182,6 +182,9 @@ type ControlPlane interface {
 	SetPreDeploy(ctx context.Context, project, env, name string, p *workload.PreDeploy) (controlplane.ServiceView, error)
 	GetPreDeployLog(ctx context.Context, project, env, name string, number int) (state.PreDeployLog, error)
 	SetEnv(ctx context.Context, project, env, name string, change state.EnvChange) (controlplane.ServiceView, error)
+	Shared(ctx context.Context, project, env string) (controlplane.SharedView, error)
+	SetShared(ctx context.Context, project, env string, change state.EnvChange) (controlplane.SharedView, error)
+	DuplicateService(ctx context.Context, project, env, from, name string) (controlplane.ServiceView, error)
 	Subscribe() *controlplane.Subscription
 	SetPreviewSettings(ctx context.Context, project string, settings state.PreviewSettings) (state.Project, error)
 	DisablePreviews(ctx context.Context, project string) (state.Project, error)
@@ -333,6 +336,8 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("GET /api/v1/previews", view(s.listPreviews))
 	mux.HandleFunc("POST /api/v1/projects/{project}/environments", deploy(s.createEnvironment))
 	mux.HandleFunc("DELETE /api/v1/projects/{project}/environments/{environment}", deploy(s.deleteEnvironment))
+	mux.HandleFunc("GET /api/v1/projects/{project}/shared", view(s.getShared))
+	mux.HandleFunc("PUT /api/v1/projects/{project}/shared", deploy(s.setShared))
 	mux.HandleFunc("GET /api/v1/projects/{project}/stacks", view(s.listStacks))
 	mux.HandleFunc("GET /api/v1/projects/{project}/stacks/{name}", view(s.getStack))
 	mux.HandleFunc("PUT /api/v1/projects/{project}/stacks/{name}", deploy(s.putStack))
@@ -357,6 +362,7 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("DELETE /api/v1/projects/{project}/services/{name}", deploy(s.deleteService))
 	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/env", deploy(s.setEnv))
 	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/redeploy", deploy(s.redeploy))
+	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/duplicate", deploy(s.duplicateService))
 	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/replicas", deploy(s.scaleService))
 	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/move", deploy(s.moveService))
 	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/move/cancel", deploy(s.cancelMove))
@@ -755,6 +761,59 @@ func (s *server) setEnv(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, svc)
+}
+
+func (s *server) getShared(w http.ResponseWriter, r *http.Request) {
+	v, err := s.cp.Shared(r.Context(), r.PathValue("project"), environment(r))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, v)
+}
+
+// SetSharedRequest is the body of PUT .../shared: as SetEnvRequest, for the
+// variables every service of the environment can refer to.
+type SetSharedRequest struct {
+	Env     map[string]string  `json:"env,omitempty"`
+	Secrets map[string]*string `json:"secrets,omitempty"`
+}
+
+func (s *server) setShared(w http.ResponseWriter, r *http.Request) {
+	var req SetSharedRequest
+	if !decodeStrict(w, r, &req, 1<<20) {
+		return
+	}
+	if req.Env == nil && len(req.Secrets) == 0 {
+		writeError(w, http.StatusBadRequest, "give env or secrets")
+		return
+	}
+	v, err := s.cp.SetShared(r.Context(), r.PathValue("project"), environment(r), state.EnvChange{Env: req.Env, Secrets: req.Secrets})
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, v)
+}
+
+// DuplicateRequest is the body of POST .../services/{name}/duplicate: the
+// new service's name.
+type DuplicateRequest struct {
+	Name string `json:"name"`
+}
+
+func (s *server) duplicateService(w http.ResponseWriter, r *http.Request) {
+	var req DuplicateRequest
+	if !decodeStrict(w, r, &req, 1<<10) {
+		return
+	}
+	auditNoteFrom(r.Context()).set("to", req.Name)
+	svc, err := s.cp.DuplicateService(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"), req.Name)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, svc)
 }
 
 func (s *server) redeploy(w http.ResponseWriter, r *http.Request) {

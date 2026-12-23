@@ -379,6 +379,43 @@ func (f *fakeControlPlane) SetEnv(_ context.Context, project, env, name string, 
 	return controlplane.ServiceView{Service: state.Service{Project: project, Environment: env, Name: name}}, nil
 }
 
+func (f *fakeControlPlane) Shared(context.Context, string, string) (controlplane.SharedView, error) {
+	return controlplane.SharedView{SharedVariables: state.SharedVariables{Env: map[string]string{"REGION": "eu"}, SecretKeys: []string{"KEY"}}}, nil
+}
+
+func (f *fakeControlPlane) SetShared(_ context.Context, project, env string, change state.EnvChange) (controlplane.SharedView, error) {
+	f.setEnv, f.setSecrets, f.gotEnv = change.Env, change.Secrets, env
+	return controlplane.SharedView{}, nil
+}
+
+func (f *fakeControlPlane) DuplicateService(_ context.Context, project, env, from, name string) (controlplane.ServiceView, error) {
+	if name == "" {
+		return controlplane.ServiceView{}, controlplane.ErrInvalidArgument
+	}
+	return controlplane.ServiceView{Service: state.Service{Project: project, Environment: env, Name: name}}, nil
+}
+
+func TestSharedAndDuplicate(t *testing.T) {
+	f := &fakeControlPlane{}
+	const shared = "/api/v1/projects/shop/shared?environment=staging"
+	if rec := serve(t, f, http.MethodGet, shared, ""); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"secret_keys":["KEY"]`) {
+		t.Errorf("get: %d %s", rec.Code, rec.Body)
+	}
+	if rec := serve(t, f, http.MethodPut, shared, `{"env":{"A":"1"},"secrets":{"B":null}}`); rec.Code != http.StatusOK || f.gotEnv != "staging" || f.setEnv["A"] != "1" || len(f.setSecrets) != 1 {
+		t.Errorf("set: %d %v %v", rec.Code, f.setEnv, f.setSecrets)
+	}
+	if rec := serve(t, f, http.MethodPut, shared, `{}`); rec.Code != http.StatusBadRequest {
+		t.Errorf("nothing to set: %d", rec.Code)
+	}
+	const dup = "/api/v1/projects/shop/services/web/duplicate"
+	if rec := serve(t, f, http.MethodPost, dup, `{"name":"web2"}`); rec.Code != http.StatusCreated || !strings.Contains(rec.Body.String(), `"name":"web2"`) {
+		t.Errorf("duplicate: %d %s", rec.Code, rec.Body)
+	}
+	if rec := serve(t, f, http.MethodPost, dup, `{}`); rec.Code != http.StatusBadRequest {
+		t.Errorf("without a name: %d", rec.Code)
+	}
+}
+
 func (f *fakeControlPlane) Subscribe() *controlplane.Subscription {
 	if f.events == nil {
 		f.events = controlplane.NewBroker()
