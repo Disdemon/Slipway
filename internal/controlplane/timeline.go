@@ -21,7 +21,7 @@ func (cp *ControlPlane) Timeline(ctx context.Context, project string, f state.Ti
 	if !slices.ContainsFunc(projects, func(p state.Project) bool { return p.Name == project }) {
 		return nil, fmt.Errorf("project %s: %w", project, ErrNotFound)
 	}
-	f.Project, f.NodeID = project, ""
+	f.Project, f.Projects, f.NodeID = project, nil, ""
 	events, err := cp.store.Timeline(ctx, f)
 	return nameAlerts(events), err
 }

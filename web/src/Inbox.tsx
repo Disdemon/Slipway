@@ -51,14 +51,14 @@ const tabs: Record<string, PanelTab> = {
   cron_failed: 'cron', cron_skipped: 'cron',
 }
 
-function target(i: InboxItem): string {
+export function target(i: InboxItem): string {
   if (i.kind === 'update') return '/settings#updates'
   if (i.rule === 'uptime_down' || i.rule === 'cert_expiring') return '/uptime'
   if (!i.service || !i.project) return i.kind === 'alert' ? '/servers' : '/approvals'
   return servicePath(i.project, i.environment ?? '', i.service, i.kind === 'approval' ? 'diagnosis' : tabs[i.rule ?? ''])
 }
 
-function title(i: InboxItem): string {
+export function title(i: InboxItem): string {
   if (i.kind === 'update') return 'Slipway update'
   if (i.kind === 'approval') return i.open ? 'A fix needs your approval' : i.auto ? 'Slipway tried a fix' : 'Proposed fix'
   if (i.rule === 'deploy_failed' && i.message.startsWith('Build ')) return 'Build failed'

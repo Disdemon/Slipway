@@ -32,3 +32,15 @@ func (s *server) readInbox(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
+
+// overview answers GET /api/v1/overview: what the home page shows of the
+// member's projects (ADR-074).
+func (s *server) overview(w http.ResponseWriter, r *http.Request) {
+	o, err := s.cp.Overview(r.Context(), principalFrom(r.Context()).User)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	o.Events = forViewer(r, o.Events)
+	writeJSON(w, http.StatusOK, o)
+}

@@ -862,6 +862,9 @@ export type InboxItem = {
   ended_at?: string
   read: boolean
 }
+// Overview is what the home page shows of the member's projects (ADR-074).
+export type ProjectRequests = { project: string; requests: number; failed: number; counts: number[]; failures: number[] }
+export type Overview = { traffic: ProjectRequests[]; events: TimelineEvent[] }
 // AlertValueSource is where a rule's value comes from (ADR-054).
 export type AlertValueSource = 'default' | 'global' | 'project'
 export type AlertRule = {
@@ -1657,6 +1660,7 @@ export const api = {
   nodeMetrics: (id: string, range: MetricsRange) =>
     call<Metrics>('GET', `/api/v1/nodes/${encodeURIComponent(id)}/metrics?range=${range}`),
   alerts: (firing = false) => call<{ alerts: Alert[] }>('GET', `/api/v1/alerts${firing ? '?firing=1' : ''}`).then((r) => r.alerts),
+  overview: () => call<Overview>('GET', '/api/v1/overview'),
   inbox: () => call<{ items: InboxItem[]; unread: number }>('GET', '/api/v1/inbox'),
   readInbox: (items: string[]) => call<void>('POST', '/api/v1/inbox/read', { items }),
   alertRules: (project?: string) => call<{ rules: AlertRule[] }>('GET', alertRulesPath(project)).then((r) => r.rules),

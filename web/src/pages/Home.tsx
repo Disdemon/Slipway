@@ -1,0 +1,287 @@
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { api, can, type InboxItem, type Node, type Service, type TimelineEvent } from '../api'
+import { healthOf, inTrouble, plural, useCluster } from '../cluster'
+import type { Health } from '../diagnose'
+import { target, title } from '../Inbox'
+import { useResource } from '../live'
+import { useMe } from '../me'
+import { Link, label, servicePath } from '../router'
+import { Button, ErrorNote, Icon, Page, Skeleton, StatusDot, Time, localTimes, type IconName, type Tone } from '../ui'
+import { GetStarted, NewProject, ProjectCard } from './Projects'
+import { look, StatusPill } from './Timeline'
+import { number, share } from './Traffic'
+
+// The home page: whether everything is fine, what needs someone, and what
+// happened last, over all projects. See docs/adr/0074-home-page.md.
+
+// weight orders them: apps that fail, a server that holds some, then the rest.
+type Trouble = { id: string; weight: number; project?: string; tone: Tone; what: string; where: string; detail?: string; to: string; at?: string }
+
+const key = (s: { project?: string; environment?: string; service?: string }) => `${s.project}/${s.environment || 'production'}/${s.service}`
+
+// troubles lists what needs someone, most urgent first: what the inbox has
+// open, then what no alert has told of yet.
+function troubles(open: InboxItem[], services: { s: Service; h: Health }[], nodes: Node[]): Trouble[] {
+  const out: Trouble[] = open.filter((i) => i.kind !== 'update').map((i) => ({
+    id: i.id, weight: i.kind === 'approval' ? 1 : 3, project: i.project, tone: i.kind === 'approval' ? 'warn' : 'bad', what: title(i),
+    where: i.service && i.project ? label({ project: i.project, environment: i.environment, name: i.service }) : i.subject ?? '',
+    detail: localTimes(i.message), to: target(i), at: i.at,
+  }))
+  const told = new Set(open.filter((i) => i.service).map(key))
+  const alerted = open.filter((i) => i.rule === 'node_offline').map((i) => i.subject ?? '')
+  for (const n of nodes) {
+    if (n.connected || alerted.some((s) => s === n.id || s === n.hostname)) continue
+    const held = services.filter((x) => x.s.node_id === n.id).length
+    out.push({ id: n.id, weight: held ? 4 : 2, tone: held ? 'bad' : 'warn', what: 'Server not connected', where: n.hostname, to: '/servers', at: n.last_seen,
+      detail: held ? `${plural(held, 'service')} on it may still be running, but cannot be changed until it is back.` : 'No app runs on it.' })
+  }
+  for (const { s, h } of services) {
+    if (h.tone !== 'bad' && h.tone !== 'warn') continue
+    // An app on a server that is away is told of with the server.
+    if (told.has(key({ ...s, service: s.name })) || (s.node_id && nodes.some((n) => n.id === s.node_id && !n.connected))) continue
+    out.push({ id: s.id, weight: h.tone === 'bad' ? 3 : 1, project: s.project, at: s.status?.trouble?.at, tone: h.tone, what: h.label, where: label(s), detail: h.detail, to: servicePath(s.project, s.environment, s.name) })
+  }
+  return out.sort((a, b) => b.weight - a.weight)
+}
+
+export function Home() {
+  const { data, error } = useCluster()
+  const [creating, setCreating] = useState(false)
+  // Requests arrive without an event, so they are asked for every minute.
+  const [minute, setMinute] = useState(0)
+  useEffect(() => {
+    const t = window.setInterval(() => setMinute((n) => n + 1), 60_000)
+    return () => window.clearInterval(t)
+  }, [])
+  const overview = useResource(api.overview, [minute])
+  const inbox = useResource(api.inbox, [])
+  // Developers who reach every project, and Admins, make new ones.
+  const me = useMe()
+  const create = !!me && can(me, 'developer') && (can(me, 'admin') || me.all_projects !== false)
+  const all = useMemo(() => (data?.services ?? []).map((s) => ({ s, h: healthOf(s, data!.nodes) })), [data])
+  const open = useMemo(() => (inbox.data?.items ?? []).filter((i) => i.open), [inbox.data])
+  const needs = useMemo(() => troubles(open, all, data?.nodes ?? []), [open, all, data])
+
+  if (error && !data) return <div className="p-10"><ErrorNote>{error}</ErrorNote></div>
+  if (!data || (!inbox.data && !inbox.error)) {
+    return (
+      <Page title={<Skeleton className="h-8 w-64" />}>
+        <div role="status" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          <span className="sr-only">Loading…</span>
+          {[0, 1, 2].map((i) => <Skeleton key={i} className="h-44 rounded-2xl" />)}
+        </div>
+      </Page>
+    )
+  }
+  const { services, nodes, projects } = data
+  const busy = all.filter((x) => x.h.tone === 'busy')
+  const traffic = overview.data?.traffic ?? []
+  const requests = traffic.reduce((n, t) => n + t.requests, 0)
+  const failed = traffic.reduce((n, t) => n + t.failed, 0)
+  const events = overview.data?.events ?? []
+  const bad = needs.some((n) => n.tone === 'bad')
+
+  return (
+    <Page
+      title={services.length === 0 && needs.length === 0 ? 'Welcome to Slipway'
+        : (
+          <span className="flex items-center gap-3">
+            <span className={`grid size-7 shrink-0 place-items-center rounded-full ${bad ? 'bg-red-500/15 text-red-400' : needs.length ? 'bg-amber-500/15 text-amber-300' : 'bg-emerald-500/15 text-emerald-400'}`}>
+              <Icon name={needs.length ? 'alert' : 'check'} className="size-4" />
+            </span>
+            {needs.length ? `${plural(needs.length, 'thing')} need${needs.length === 1 ? 's' : ''} attention` : 'All is well'}
+          </span>
+        )}
+      about={services.length > 0 && (
+        <span className="flex flex-wrap items-center gap-x-5 gap-y-1">
+          <span>{plural(services.length, 'service')} in {plural(projects.length, 'project')}</span>
+          <Link to="/servers" className="hover:text-zinc-100">{plural(nodes.length, 'server')}</Link>
+          {requests > 0 && <span>{number(requests)} requests in 24 hours, {share(failed, requests)} failed</span>}
+          {busy.length > 0 && <span className="flex items-center gap-2"><StatusDot tone="busy" />{inTrouble(busy, 'deploying')}</span>}
+        </span>
+      )}
+      actions={create && (services.length > 0 || projects.length > 1) && <Button variant="accent" onClick={() => setCreating(true)}><Icon name="plus" /> New project</Button>}>
+      {create && services.length === 0 && <GetStarted projects={projects} nodes={nodes} onNewProject={() => setCreating(true)} />}
+      {needs.length > 0 && <Attention list={needs} />}
+
+      {(services.length > 0 || projects.length > 1 || !create) && <section aria-label="Projects" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        {projects.map((p) => (
+          <ProjectCard key={p.id} project={p} services={services.filter((s) => s.project === p.name)} nodes={nodes} traffic={traffic.find((t) => t.project === p.name)} visits={traffic.length > 0}
+            problems={needs.filter((n) => n.project === p.name && n.tone === 'bad').length}
+            approval={open.some((i) => i.kind === 'approval' && i.project === p.name)} />
+        ))}
+      </section>}
+
+      {services.length > 0 && (
+        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          <Activity events={events} several={projects.length > 1} loading={!overview.data && !overview.error} error={overview.error} />
+          <div className="space-y-4">
+            <ServerList nodes={nodes} services={services} />
+            {me && can(me, 'admin') && <ToDo update={open.find((i) => i.kind === 'update')} />}
+          </div>
+        </div>
+      )}
+      {creating && <NewProject onClose={() => setCreating(false)} />}
+    </Page>
+  )
+}
+
+function Panel({ title, more, children }: { title: string; more?: ReactNode; children: ReactNode }) {
+  return (
+    <section aria-label={title} className="overflow-hidden rounded-2xl border border-line bg-panel">
+      <div className="flex h-11 items-center justify-between gap-3 border-b border-line px-5">
+        <h2 className="text-sm font-semibold">{title}</h2>
+        {more}
+      </div>
+      {children}
+    </section>
+  )
+}
+
+const FIRST = 5
+
+function Attention({ list }: { list: Trouble[] }) {
+  const [all, setAll] = useState(false)
+  return (
+    <section aria-label="Needs attention" className="overflow-hidden rounded-2xl border border-line bg-panel">
+      <ul className="divide-y divide-line">
+        {list.slice(0, all ? undefined : FIRST).map((t) => (
+          <li key={t.id}>
+            <Link to={t.to} className="flex items-start gap-3 px-5 py-3.5 hover:bg-hover/60">
+              <span className="flex h-5 items-center"><StatusDot tone={t.tone} /></span>
+              <span className="min-w-0 flex-1">
+                <span className="flex items-baseline gap-3">
+                  <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 text-sm">
+                    <span className="font-medium text-zinc-100">{t.what}</span>
+                    <span className="min-w-0 break-words text-zinc-400">{t.where}</span>
+                  </span>
+                  {t.at && <span className="shrink-0 text-xs text-zinc-500"><Time iso={t.at} /></span>}
+                </span>
+                {t.detail && <span className="mt-0.5 line-clamp-4 text-xs text-zinc-500">{t.detail}</span>}
+              </span>
+              <Icon name="chevron" className="mt-1 size-3.5 shrink-0 -rotate-90 text-zinc-600" />
+            </Link>
+          </li>
+        ))}
+      </ul>
+      {list.length > FIRST && (
+        <button type="button" onClick={() => setAll((v) => !v)} className="w-full border-t border-line px-5 py-2.5 text-xs text-zinc-400 hover:bg-hover/60 hover:text-zinc-100">
+          {all ? 'Show fewer' : `Show all ${list.length}`}
+        </button>
+      )}
+    </section>
+  )
+}
+
+function Activity({ events, several, loading, error }: { events: TimelineEvent[]; several: boolean; loading: boolean; error?: string }) {
+  return (
+    <Panel title="Latest activity">
+      {error && events.length === 0 && <div className="p-4"><ErrorNote>{error}</ErrorNote></div>}
+      {loading && <div className="space-y-3 p-5">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-7" />)}</div>}
+      {!loading && !error && events.length === 0 && <p className="px-5 py-8 text-center text-sm text-zinc-500">Deploys, changes and problems show up here.</p>}
+      <ul className="py-1.5">
+        {events.map((e, i) => {
+          const l = look[e.kind] ?? look.action
+          const where = [several && e.project, e.environment !== 'production' && e.environment, e.service].filter(Boolean).join(' / ')
+          const row = (
+            <>
+              <span className={`grid size-7 shrink-0 place-items-center rounded-lg ring-1 ${l.ring}`}><Icon name={l.icon} /></span>
+              <span className="min-w-0 flex-1">
+                <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
+                  <span className="min-w-0 break-words text-zinc-100">{e.kind === 'alert' ? e.title.split(': ')[0] : e.title === 'Created' ? 'Service created' : e.title}</span>
+                  <StatusPill e={e} />
+                </span>
+                <span className="block truncate text-xs text-zinc-500">{where || e.project}{e.actor && ` · ${e.actor}`}</span>
+              </span>
+              <span className="shrink-0 text-xs text-zinc-500"><Time iso={e.at} /></span>
+            </>
+          )
+          const to = e.service ? servicePath(e.project, e.environment, e.service, l.tab) : `/projects/${e.project}/${e.environment || 'production'}/activity`
+          return <li key={i}><Link to={to} className="flex items-center gap-3 px-5 py-2 hover:bg-hover/60">{row}</Link></li>
+        })}
+      </ul>
+    </Panel>
+  )
+}
+
+function ServerList({ nodes, services }: { nodes: Node[]; services: Service[] }) {
+  return (
+    <Panel title="Servers" more={<Link to="/servers" className="text-xs text-zinc-400 hover:text-zinc-100">See all</Link>}>
+      <ul className="divide-y divide-line">
+        {nodes.slice(0, 6).map((n) => {
+          const c = n.capacity
+          const held = services.filter((s) => s.node_id === n.id).length
+          const used = c ? c.memory_used / c.memory_total : 0
+          return (
+            <li key={n.id}>
+              <Link to="/servers" className="block px-5 py-3 hover:bg-hover/60">
+                <span className="flex items-center gap-2.5 text-sm">
+                  <StatusDot tone={n.connected ? 'ok' : held ? 'bad' : 'warn'} />
+                  <span className="min-w-0 flex-1 truncate text-zinc-100">{n.hostname}</span>
+                  <span className="text-xs text-zinc-500">{n.connected ? plural(held, 'service') : 'Not connected'}</span>
+                </span>
+                {c && n.connected && (
+                  <span className="mt-2 flex items-center gap-3 pl-[18px] text-xs text-zinc-500">
+                    <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-raised">
+                      <span className={`block h-full rounded-full ${used > 0.9 ? 'bg-rose-500' : 'bg-[#338ced]'}`} style={{ width: `${Math.min(100, used * 100)}%` }} />
+                    </span>
+                    <span className="w-24 text-right tabular-nums">{Math.round(used * 100)}% memory</span>
+                  </span>
+                )}
+              </Link>
+            </li>
+          )
+        })}
+      </ul>
+      {nodes.length === 0 && <p className="px-5 py-6 text-center text-sm text-zinc-500">No servers yet.</p>}
+    </Panel>
+  )
+}
+
+const HIDDEN = 'slipway.todo.hidden'
+
+function hiddenNow(): string[] {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(HIDDEN) ?? '[]')
+    return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+// ToDo is what an admin has not set up yet that they would miss one day.
+// Each can be hidden, in this browser.
+function ToDo({ update }: { update?: InboxItem }) {
+  const backup = useResource(api.controlPlaneBackup, []).data
+  const channels = useResource(api.alertChannels, []).data
+  const [hidden, setHidden] = useState(hiddenNow)
+  const list: { id: string; icon: IconName; what: string; why: string; to: string }[] = []
+  if (update) list.push({ id: update.id, icon: 'download', what: `Update to ${update.subject}`, why: update.message, to: '/settings#updates' })
+  if (backup && !backup.enabled) list.push({ id: 'backup', icon: 'disk', what: 'Back up Slipway itself', why: 'So you can rebuild everything if this server is lost.', to: '/settings#backups' })
+  if (channels && channels.length === 0) list.push({ id: 'channel', icon: 'bell', what: 'Get told when something breaks', why: 'By email, Slack, Discord or Telegram.', to: '/settings#notifications' })
+  const shown = list.filter((x) => !hidden.includes(x.id))
+  if (shown.length === 0) return null
+  const hide = (id: string) => {
+    const next = [...hidden, id].slice(-20)
+    setHidden(next)
+    try { localStorage.setItem(HIDDEN, JSON.stringify(next)) } catch { /* it comes back on the next visit */ }
+  }
+  return (
+    <Panel title="When you have a moment">
+      <ul className="divide-y divide-line">
+        {shown.map((x) => (
+          <li key={x.id} className="group relative">
+            <Link to={x.to} className="flex items-start gap-3 py-3 pl-5 pr-12 hover:bg-hover/60">
+              <Icon name={x.icon} className="mt-0.5 size-4 shrink-0 text-zinc-500" />
+              <span className="min-w-0">
+                <span className="block text-sm text-zinc-100">{x.what}</span>
+                <span className="block text-xs text-zinc-500">{x.why}</span>
+              </span>
+            </Link>
+            <button type="button" onClick={() => hide(x.id)} aria-label={`Hide: ${x.what}`} title="Hide" className="absolute right-3 top-2.5 rounded-md p-1.5 text-zinc-600 hover:bg-hover hover:text-zinc-100"><Icon name="x" className="size-3.5" /></button>
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  )
+}
