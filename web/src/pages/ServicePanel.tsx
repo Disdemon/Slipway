@@ -118,7 +118,11 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
           <CloseButton onClose={onClose} />
         </div>
         <HealthStrip tone={health.tone} label={health.label} detail={health.detail}
-          onDiagnose={deploy && health.tone === 'bad' ? () => { setDiagnoseStart({}); go('diagnosis') } : undefined} />
+          onDiagnose={deploy && health.tone === 'bad' ? () => { setDiagnoseStart({}); go('diagnosis') } : undefined}
+          onLimit={deploy && /out of memory/.test(health.detail ?? '') ? () => {
+            go('settings')
+            window.setTimeout(() => document.getElementById('memory-and-cpu')?.scrollIntoView({ block: 'start' }), 150)
+          } : undefined} />
         {s.maintenance?.enabled && (
           <div role="status" className="flex items-center justify-between gap-3 rounded-lg border border-accent/50 bg-accent/10 px-3.5 py-2 text-sm">
             <Status tone="warn"><span className="font-medium">In maintenance: visitors get a 503 page</span></Status>
@@ -232,7 +236,7 @@ function Section({ title, hint, actions, children }: { title: string; hint?: str
   )
 }
 
-function HealthStrip({ tone, label, detail, onDiagnose }: { tone: Tone; label: string; detail?: string; onDiagnose?: () => void }) {
+function HealthStrip({ tone, label, detail, onDiagnose, onLimit }: { tone: Tone; label: string; detail?: string; onDiagnose?: () => void; onLimit?: () => void }) {
   const style = {
     ok: 'border-emerald-900/60 bg-emerald-950/20',
     busy: 'border-sky-900/60 bg-sky-950/20',
@@ -242,10 +246,13 @@ function HealthStrip({ tone, label, detail, onDiagnose }: { tone: Tone; label: s
   }[tone]
   return (
     <div className={`rounded-lg border px-3.5 py-2.5 text-sm ${style}`} role={tone === 'bad' ? 'alert' : 'status'}>
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2 max-sm:flex-wrap">
         <Status tone={tone}><span className="font-medium">{label}</span></Status>
-        {onDiagnose && (
-          <Button size="sm" variant="ghost" className="ml-auto -my-1" onClick={onDiagnose}><Icon name="sparkle" className="size-3.5" /> Diagnose</Button>
+        {(onDiagnose || onLimit) && (
+          <span className="-my-1 flex shrink-0 items-center gap-1 sm:ml-auto">
+            {onLimit && <Button size="sm" variant="ghost" onClick={onLimit}>Memory settings</Button>}
+            {onDiagnose && <Button size="sm" variant="ghost" onClick={onDiagnose}><Icon name="sparkle" className="size-3.5" /> Diagnose</Button>}
+          </span>
         )}
       </div>
       {detail && <pre className="mt-1 max-h-24 overflow-y-auto whitespace-pre-wrap break-words pl-4 font-sans text-xs text-zinc-400">{detail}</pre>}
@@ -1162,9 +1169,9 @@ function ServiceSettings({ s, nodeName, nodes, canScale, onScaled, onDelete }: {
         </>
       )}
       {canScale && (
-        <Section title="Memory and CPU">
-          <LimitsEditor key={`${s.spec.memory_bytes}:${s.spec.cpu_millis}`} s={s} onSaved={onScaled} />
-        </Section>
+        <div id="memory-and-cpu" className="scroll-mt-4"><Section title="Memory and CPU">
+          <LimitsEditor key={`${s.spec.memory_bytes}:${s.spec.cpu_millis}:${s.spec.memory_reserved_bytes}:${s.spec.cpu_reserved_millis}`} s={s} onSaved={onScaled} />
+        </Section></div>
       )}
       {!s.database && (
         <Section title="Pre-deploy command" hint="such as a database migration">

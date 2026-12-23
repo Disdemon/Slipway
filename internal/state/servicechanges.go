@@ -74,8 +74,11 @@ type SettingsChange struct {
 	Health      *workload.HealthCheck
 	MemoryBytes *int64
 	CPUMillis   *int64
-	Volumes     *[]workload.Volume
-	Ports       *[]workload.Port
+	// MemoryReserved and CPUReserved are what its server keeps for it.
+	MemoryReserved *int64
+	CPUReserved    *int64
+	Volumes        *[]workload.Volume
+	Ports          *[]workload.Port
 }
 
 // ChangeSettings implements Store.
@@ -99,6 +102,12 @@ func (s *PostgresStore) ChangeSettings(ctx context.Context, project, env, name s
 		}
 		if ch.CPUMillis != nil {
 			spec.CPUMillis = *ch.CPUMillis
+		}
+		if ch.MemoryReserved != nil {
+			spec.MemoryReserved = *ch.MemoryReserved
+		}
+		if ch.CPUReserved != nil {
+			spec.CPUReserved = *ch.CPUReserved
 		}
 		if ch.Volumes != nil {
 			spec.Volumes = slices.Clone(*ch.Volumes)

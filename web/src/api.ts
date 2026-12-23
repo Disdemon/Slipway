@@ -68,7 +68,7 @@ export type Passkey = { id: string; name: string; created_at: string; last_used_
 // SVG of its otpauth:// link.
 export type TOTPSetup = { secret: string; uri: string; qr: string }
 
-export type SettingsChange = { command?: string } & Partial<Pick<Spec, 'health' | 'memory_bytes' | 'cpu_millis' | 'volumes' | 'ports'>>
+export type SettingsChange = { command?: string } & Partial<Pick<Spec, 'health' | 'memory_bytes' | 'cpu_millis' | 'memory_reserved_bytes' | 'cpu_reserved_millis' | 'volumes' | 'ports'>>
 export type FreeDomain = { host: string; server?: string; address?: string; message?: string }
 // A one-time token for a new server, and the command that uses it.
 export type JoinToken = { token: string; expires_at: string; uses: number; join_command: string; install_command: string }
@@ -98,6 +98,9 @@ export type Spec = {
   volumes?: { name: string; path: string; read_only?: boolean }[]
   memory_bytes?: number
   cpu_millis?: number
+  // What its server keeps for it when it is short of either (ADR-059).
+  memory_reserved_bytes?: number
+  cpu_reserved_millis?: number
   health?: { path?: string; port?: number; timeout_seconds?: number; no_restart?: boolean }
   // pre_deploy runs once per deploy before the new version gets traffic.
   pre_deploy?: PreDeploy
@@ -200,6 +203,8 @@ export type Service = {
   status?: WorkloadStatus
   // replicas is how many copies run, on different servers while there are enough.
   replicas: number
+  // in_use is what it uses now, or its hungriest replica; only the list has it.
+  in_use?: { memory: number; cpu: number }
   // replica_status has each copy's state; it is present only when replicas > 1.
   replica_status?: ReplicaStatus[]
 }
@@ -219,6 +224,37 @@ export type Node = {
   last_cleanup?: Cleanup
   // cloud is set when Slipway made the server at a provider (ADR-044).
   cloud?: NodeCloud
+  // capacity is missing until the server has sent metrics (ADR-059).
+  capacity?: NodeCapacity
+}
+
+export type NodeCapacity = {
+  cpus: number
+  memory_total: number
+  memory_used: number
+  memory_for_apps: number
+  memory_reserved: number
+  memory_limits: number
+  services: number
+  unlimited: number
+  cpu_reserved_millis: number
+  warning?: string
+  note?: string
+}
+
+// What a service used in the last days, and a limit to suggest from it. CPU
+// is a percentage of one core.
+export type ServiceUsage = {
+  days: number
+  minutes: number
+  memory_now: number
+  memory_average: number
+  memory_peak: number
+  cpu_now: number
+  cpu_average: number
+  cpu_peak: number
+  suggested_memory_bytes?: number
+  advice: string
 }
 
 export type NodeCloud = {
@@ -1111,6 +1147,8 @@ export const api = {
   // Fields left out stay as they are; an empty one takes the setting away.
   changeSettings: (project: string, env: string, name: string, change: SettingsChange) =>
     call<Service>('PATCH', svc(project, env, name, '/settings'), change),
+  serviceUsage: (project: string, env: string, name: string) =>
+    call<ServiceUsage>('GET', svc(project, env, name, '/usage')),
   setFile: (project: string, env: string, name: string, file: { path: string; content: string; secret: boolean }) =>
     call<Service>('PUT', svc(project, env, name, '/files'), file),
   removeFile: (project: string, env: string, name: string, path: string) =>

@@ -88,8 +88,11 @@ type Service struct {
 	Files  map[string]string `toml:"files"`
 	Memory string            `toml:"memory"`
 	CPUs   float64           `toml:"cpus"`
-	Node   string            `toml:"node"`
-	Health *Health           `toml:"health"`
+	// ReserveMemory and ReserveCPUs are kept for it on its server.
+	ReserveMemory string  `toml:"reserve_memory"`
+	ReserveCPUs   float64 `toml:"reserve_cpus"`
+	Node          string  `toml:"node"`
+	Health        *Health `toml:"health"`
 	// PreDeploy is a command run once per deploy, before the new version
 	// gets traffic, such as a database migration; PreDeployTimeout is how
 	// long it may run, such as "20m".
@@ -161,14 +164,16 @@ type Health struct {
 
 // Database is a database Slipway runs and backs up.
 type Database struct {
-	Engine  string            `toml:"engine"`
-	Version string            `toml:"version"`
-	Backup  string            `toml:"backup"`
-	Keep    int               `toml:"keep"`
-	Env     map[string]string `toml:"env"`
-	Memory  string            `toml:"memory"`
-	CPUs    float64           `toml:"cpus"`
-	Node    string            `toml:"node"`
+	Engine        string            `toml:"engine"`
+	Version       string            `toml:"version"`
+	Backup        string            `toml:"backup"`
+	Keep          int               `toml:"keep"`
+	Env           map[string]string `toml:"env"`
+	Memory        string            `toml:"memory"`
+	CPUs          float64           `toml:"cpus"`
+	ReserveMemory string            `toml:"reserve_memory"`
+	ReserveCPUs   float64           `toml:"reserve_cpus"`
+	Node          string            `toml:"node"`
 }
 
 // Load reads a slipway.toml and checks it. Every problem is an error,
@@ -306,6 +311,9 @@ func Load(content []byte) (*File, error) {
 		if s.CPUs < 0 {
 			bad(label, "cpus must be more than 0")
 		}
+		if err := checkReserved(s.Memory, s.ReserveMemory, s.CPUs, s.ReserveCPUs); err != nil {
+			bad(label, "%v", err)
+		}
 		if s.Replicas < 0 || s.Replicas > state.MaxReplicas {
 			bad(label, "replicas is from 1 to %d", state.MaxReplicas)
 		}
@@ -335,6 +343,9 @@ func Load(content []byte) (*File, error) {
 		}
 		if d.CPUs < 0 {
 			bad(label, "cpus must be more than 0")
+		}
+		if err := checkReserved(d.Memory, d.ReserveMemory, d.CPUs, d.ReserveCPUs); err != nil {
+			bad(label, "%v", err)
 		}
 	}
 	if err := errors.Join(errs...); err != nil {
@@ -451,6 +462,24 @@ func volumes(in []string) ([]volumeSpec, error) {
 		out[len(out)-1].name, out[len(out)-1].path = parts[0], parts[1]
 	}
 	return out, nil
+}
+
+// checkReserved checks what is reserved against the limits.
+func checkReserved(memory, reserveMemory string, cpus, reserveCPUs float64) error {
+	reserved, err := ParseMemory(reserveMemory)
+	if err != nil {
+		return fmt.Errorf("reserve_%w", err)
+	}
+	if limit, err := ParseMemory(memory); err == nil && limit > 0 && reserved > limit {
+		return errors.New("reserve_memory is more than memory, the limit")
+	}
+	if reserveCPUs < 0 {
+		return errors.New("reserve_cpus must be more than 0")
+	}
+	if cpus > 0 && reserveCPUs > cpus {
+		return errors.New("reserve_cpus is more than cpus, the limit")
+	}
+	return nil
 }
 
 var memoryRe = regexp.MustCompile(`(?i)^([0-9]+(?:\.[0-9]+)?)\s*([kmgt]?)(ib|i|b)?$`)

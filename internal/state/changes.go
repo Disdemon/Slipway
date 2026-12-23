@@ -107,6 +107,12 @@ func describeChange(old Service, found bool, now Service) []string {
 	if o.CPUMillis != n.CPUMillis {
 		add("CPU %s → %s", cpuLabel(o.CPUMillis), cpuLabel(n.CPUMillis))
 	}
+	if o.MemoryReserved != n.MemoryReserved {
+		add("reserved memory %s → %s", reservedLabel(o.MemoryReserved, memoryLabel), reservedLabel(n.MemoryReserved, memoryLabel))
+	}
+	if o.CPUReserved != n.CPUReserved {
+		add("reserved CPU %s → %s", reservedLabel(o.CPUReserved, cpuLabel), reservedLabel(n.CPUReserved, cpuLabel))
+	}
 	switch {
 	case o.LeftAlone() != n.LeftAlone() && n.LeftAlone():
 		add("automatic restarts off")
@@ -335,6 +341,13 @@ func memoryLabel(b int64) string {
 	default:
 		return fmt.Sprintf("%d MiB", b>>20)
 	}
+}
+
+func reservedLabel(v int64, label func(int64) string) string {
+	if v == 0 {
+		return "none"
+	}
+	return label(v)
 }
 
 func cpuLabel(m int64) string {

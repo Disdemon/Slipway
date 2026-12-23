@@ -13,6 +13,34 @@ const gib = (b: number) => `${Math.round((b / (1 << 30)) * 10) / 10} GiB`
 const size = (b: number) =>
   b >= 1 << 30 ? gib(b) : b >= 1 << 20 ? `${Math.round(b / (1 << 20))} MiB` : b >= 1 << 10 ? `${Math.round(b / (1 << 10))} KiB` : `${b} bytes`
 
+// Capacity shows how much of a server's memory is in use and reserved, and
+// warns when it promises more than it has (ADR-059).
+function Capacity({ n }: { n: Node }) {
+  const c = n.capacity
+  if (!c) return null
+  const share = c.memory_used / c.memory_total
+  const facts = [
+    `Services may use ${size(c.memory_for_apps)}`,
+    c.memory_reserved > 0 && `${size(c.memory_reserved)} reserved`,
+    c.cpu_reserved_millis > 0 && `${c.cpu_reserved_millis / 1000} of ${c.cpus} cores reserved`,
+    c.unlimited > 0 && (c.unlimited === c.services ? 'no service has a memory limit' : `${c.unlimited} of ${c.services} services without a memory limit`),
+  ].filter(Boolean)
+  return (
+    <div className="col-span-2 sm:col-span-4">
+      <dt className="text-xs text-zinc-500">Memory</dt>
+      <dd>
+        <span className="tabular-nums text-zinc-300">{size(c.memory_used)} of {size(c.memory_total)} in use</span>
+        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-raised" role="meter" aria-label="Memory in use" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(share * 100)}>
+          <div className={`h-full rounded-full ${share > 0.9 ? 'bg-rose-500' : share > 0.75 ? 'bg-amber-500' : 'bg-accent'}`} style={{ width: `${Math.min(100, share * 100)}%` }} />
+        </div>
+        <p className="mt-2 text-xs text-zinc-500">{facts.join(' · ')}</p>
+        {c.warning && <p className="mt-1 text-xs text-amber-300">{c.warning}</p>}
+        {c.note && <p className="mt-1 text-xs text-zinc-500">{c.note}</p>}
+      </dd>
+    </div>
+  )
+}
+
 const triggers = { daily: 'daily', disk: 'disk over 80%', request: 'on request' }
 
 // Cleanup shows a server's last image cleanup, and starts one (ADR-025).
@@ -112,7 +140,8 @@ export function Servers() {
 
       <div className="mt-8 grid items-start gap-5 lg:grid-cols-2">
         {nodes.map((n) => {
-          const here = services.filter((s) => s.node_id === n.id)
+          // The hungriest first, so what fills a server is easy to find.
+          const here = services.filter((s) => s.node_id === n.id).sort((a, b) => (b.in_use?.memory ?? 0) - (a.in_use?.memory ?? 0))
           return (
             <section key={n.id} className="overflow-hidden rounded-2xl border border-line bg-panel">
               <header className="flex flex-wrap items-center gap-3 border-b border-line px-5 py-4">
@@ -135,6 +164,7 @@ export function Servers() {
                   <dd>{n.proxy ? <Status tone={n.proxy.state === 'running' ? 'ok' : n.proxy.state === 'failed' ? 'bad' : 'busy'}>{n.proxy.state}</Status> : '—'}</dd>
                 </div>
                 <div><dt className="text-xs text-zinc-500">Joined</dt><dd><Time iso={n.enrolled_at} /></dd></div>
+                <Capacity n={n} />
                 {n.cloud && (
                   <div className="col-span-2 sm:col-span-4">
                     <dt className="text-xs text-zinc-500">Cloud server</dt>
@@ -173,6 +203,12 @@ export function Servers() {
                         <StatusDot tone={healthOf(s, nodes).tone} />
                         <Icon name={k.icon} className="size-3 text-zinc-500" />
                         {label(s)}
+                        {s.in_use && (
+                          <span className={`tabular-nums ${s.spec.memory_bytes && s.in_use.memory > 0.9 * s.spec.memory_bytes ? 'text-amber-300' : 'text-zinc-500'}`}>
+                            {size(s.in_use.memory)}{s.spec.memory_bytes ? ` of ${size(s.spec.memory_bytes)}` : ''}
+                          </span>
+                        )}
+                        {n.capacity?.warning && s.spec.memory_reserved_bytes ? <span className="tabular-nums text-amber-300">reserves {size(s.spec.memory_reserved_bytes)}</span> : null}
                       </Link>
                     )
                   })}

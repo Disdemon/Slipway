@@ -238,6 +238,10 @@ Flags:
     	how long it may run, up to 1h (default 10m)
   -project string
     	project the service belongs to (default "default")
+  -reserve-cpus float
+    	CPU its server keeps for it when others want it too, in cores, such as 0.5
+  -reserve-memory string
+    	memory its server keeps for it when others want it too, such as 256m
   -v value
     	mount a named volume, NAME:/path[:ro] (repeatable)
   -wait-for-ci

@@ -73,8 +73,11 @@ type SettingsRequest struct {
 	Health      *workload.HealthCheck `json:"health,omitempty"`
 	MemoryBytes *int64                `json:"memory_bytes,omitempty"`
 	CPUMillis   *int64                `json:"cpu_millis,omitempty"`
-	Volumes     *[]workload.Volume    `json:"volumes,omitempty"`
-	Ports       *[]workload.Port      `json:"ports,omitempty"`
+	// What the server keeps for it when it is short of either.
+	MemoryReserved *int64             `json:"memory_reserved_bytes,omitempty"`
+	CPUReserved    *int64             `json:"cpu_reserved_millis,omitempty"`
+	Volumes        *[]workload.Volume `json:"volumes,omitempty"`
+	Ports          *[]workload.Port   `json:"ports,omitempty"`
 }
 
 func (s *server) changeSettings(w http.ResponseWriter, r *http.Request) {
@@ -82,7 +85,8 @@ func (s *server) changeSettings(w http.ResponseWriter, r *http.Request) {
 	if !decodeStrict(w, r, &req, 64<<10) {
 		return
 	}
-	ch := state.SettingsChange{Health: req.Health, MemoryBytes: req.MemoryBytes, CPUMillis: req.CPUMillis, Volumes: req.Volumes, Ports: req.Ports}
+	ch := state.SettingsChange{Health: req.Health, MemoryBytes: req.MemoryBytes, CPUMillis: req.CPUMillis,
+		MemoryReserved: req.MemoryReserved, CPUReserved: req.CPUReserved, Volumes: req.Volumes, Ports: req.Ports}
 	if req.Command != nil {
 		argv := cron.Argv(*req.Command)
 		ch.Command = &argv

@@ -18,6 +18,15 @@ func (s *server) serviceMetrics(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, m)
 }
 
+func (s *server) serviceUsage(w http.ResponseWriter, r *http.Request) {
+	u, err := s.cp.ServiceUsage(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, u)
+}
+
 func (s *server) nodeMetrics(w http.ResponseWriter, r *http.Request) {
 	m, err := s.cp.NodeMetrics(r.Context(), r.PathValue("id"), r.URL.Query().Get("range"))
 	if err != nil {

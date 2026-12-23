@@ -437,6 +437,8 @@ type NodeStatus struct {
 	Proxy *ProxyStatus `json:"proxy,omitempty"`
 	// LastCleanup is the node's last image cleanup, if it has reported one.
 	LastCleanup *Cleanup `json:"last_cleanup,omitempty"`
+	// Capacity is nil until the node has sent metrics.
+	Capacity *NodeCapacity `json:"capacity,omitempty"`
 }
 
 // nodeStatus adds what slipd knows of a node's connection and reports.
@@ -461,9 +463,14 @@ func (cp *ControlPlane) ListNodes(ctx context.Context) ([]NodeStatus, error) {
 	if err != nil {
 		return nil, err
 	}
+	capacity, err := cp.store.NodeCapacities(ctx)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]NodeStatus, len(nodes))
 	for i, n := range nodes {
 		out[i] = cp.nodeStatus(n)
+		out[i].Capacity = nodeCapacity(capacity[n.ID])
 		for _, c := range clouds {
 			if c.NodeID == n.ID {
 				out[i].Cloud = &NodeCloud{ID: c.ID, Provider: c.Provider, Name: c.Name, Region: c.Region, Size: c.Size,

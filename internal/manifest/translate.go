@@ -24,8 +24,9 @@ func Translate(f *File, src compose.Source, uploads map[string]string) ([]compos
 		s := f.Services[name]
 		p := compose.Plan{Name: name, From: name, Node: s.Node, NeedsSecrets: slices.Clone(s.Secrets), Replicas: s.Replicas,
 			Spec: workload.Spec{Name: name, Image: s.Image, Command: slices.Clone(s.Command), Env: maps.Clone(s.Env),
-				CPUMillis: cpuMillis(s.CPUs)}}
+				CPUMillis: cpuMillis(s.CPUs), CPUReserved: cpuMillis(s.ReserveCPUs)}}
 		p.Spec.MemoryBytes, _ = ParseMemory(s.Memory)
+		p.Spec.MemoryReserved, _ = ParseMemory(s.ReserveMemory)
 		p.BuildVars = buildVars(s)
 		p.Domains, _ = domains(s.Domains, s.Proxied)
 		for host, rules := range s.DomainRules {
@@ -86,8 +87,9 @@ func Translate(f *File, src compose.Source, uploads map[string]string) ([]compos
 		d := f.Databases[name]
 		db, _ := state.Database{Engine: d.Engine, Version: d.Version, Backup: d.Backup, Keep: d.Keep}.Normalized()
 		p := compose.Plan{Name: name, From: name, Database: &db, Node: d.Node,
-			Spec: workload.Spec{Name: name, Env: maps.Clone(d.Env), CPUMillis: cpuMillis(d.CPUs)}}
+			Spec: workload.Spec{Name: name, Env: maps.Clone(d.Env), CPUMillis: cpuMillis(d.CPUs), CPUReserved: cpuMillis(d.ReserveCPUs)}}
 		p.Spec.MemoryBytes, _ = ParseMemory(d.Memory)
+		p.Spec.MemoryReserved, _ = ParseMemory(d.ReserveMemory)
 		plans = append(plans, p)
 	}
 	slices.SortFunc(plans, func(a, b compose.Plan) int { return strings.Compare(a.Name, b.Name) })

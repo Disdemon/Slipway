@@ -124,7 +124,7 @@ func TestAlerts(t *testing.T) {
 	now := time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)
 	cp, box := observeSetup(t, &now)
 	ctx := context.Background()
-	sub := cp.hub.subscribe("n1", now, true, true, true, true)
+	sub := cp.hub.subscribe("n1", now, true, true, true, true, true)
 
 	if _, err := cp.AddAlertChannel(ctx, ChannelRequest{Kind: state.ChannelDiscord, URL: "https://evil.example.com/api/webhooks/1"}); !errors.Is(err, ErrInvalidArgument) {
 		t.Fatalf("a Discord channel elsewhere: %v", err)

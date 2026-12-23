@@ -218,6 +218,11 @@ type HostConfig struct {
 	RestartPolicy RestartPolicy            `json:"RestartPolicy"`
 	Memory        int64                    `json:"Memory,omitempty"`
 	NanoCPUs      int64                    `json:"NanoCpus,omitempty"`
+	// MemoryReservation is taken back last when memory is short, and
+	// CPUShares is the container's weight when the CPU is busy: 1024 is
+	// Docker's default.
+	MemoryReservation int64 `json:"MemoryReservation,omitempty"`
+	CPUShares         int64 `json:"CpuShares,omitempty"`
 	// PidsLimit is how many processes and threads the container may have;
 	// 0 is no limit.
 	PidsLimit int64 `json:"PidsLimit,omitempty"`

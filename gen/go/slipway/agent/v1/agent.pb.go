@@ -3319,7 +3319,11 @@ type WatchDesiredStateRequest struct {
 	EdgeRules bool `protobuf:"varint,5,opt,name=edge_rules,json=edgeRules,proto3" json:"edge_rules,omitempty"`
 	// The agent writes Workload.files. slipd gives no new version that has
 	// some to an agent that does not say so.
-	Files         bool `protobuf:"varint,6,opt,name=files,proto3" json:"files,omitempty"`
+	Files bool `protobuf:"varint,6,opt,name=files,proto3" json:"files,omitempty"`
+	// The agent applies Workload.memory_reserved_bytes and
+	// cpu_reserved_millis. slipd gives no new version that has either to an
+	// agent that does not say so.
+	Reservations  bool `protobuf:"varint,7,opt,name=reservations,proto3" json:"reservations,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3392,6 +3396,13 @@ func (x *WatchDesiredStateRequest) GetEdgeRules() bool {
 func (x *WatchDesiredStateRequest) GetFiles() bool {
 	if x != nil {
 		return x.Files
+	}
+	return false
+}
+
+func (x *WatchDesiredStateRequest) GetReservations() bool {
+	if x != nil {
+		return x.Reservations
 	}
 	return false
 }
@@ -5405,9 +5416,13 @@ type Workload struct {
 	PreDeployStep PreDeployStep `protobuf:"varint,18,opt,name=pre_deploy_step,json=preDeployStep,proto3,enum=slipway.agent.v1.PreDeployStep" json:"pre_deploy_step,omitempty"`
 	// Files written into the container before it starts. See
 	// docs/adr/0056-config-files.md.
-	Files         []*ConfigFile `protobuf:"bytes,19,rep,name=files,proto3" json:"files,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Files []*ConfigFile `protobuf:"bytes,19,rep,name=files,proto3" json:"files,omitempty"`
+	// Kept for the workload when the server is short of either; 0 means none.
+	// See docs/adr/0059-sensible-limits.md.
+	MemoryReservedBytes int64 `protobuf:"varint,20,opt,name=memory_reserved_bytes,json=memoryReservedBytes,proto3" json:"memory_reserved_bytes,omitempty"`
+	CpuReservedMillis   int64 `protobuf:"varint,21,opt,name=cpu_reserved_millis,json=cpuReservedMillis,proto3" json:"cpu_reserved_millis,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *Workload) Reset() {
@@ -5571,6 +5586,20 @@ func (x *Workload) GetFiles() []*ConfigFile {
 		return x.Files
 	}
 	return nil
+}
+
+func (x *Workload) GetMemoryReservedBytes() int64 {
+	if x != nil {
+		return x.MemoryReservedBytes
+	}
+	return 0
+}
+
+func (x *Workload) GetCpuReservedMillis() int64 {
+	if x != nil {
+		return x.CpuReservedMillis
+	}
+	return 0
 }
 
 // ConfigFile is a file whose content is the value of one of the workload's
@@ -7598,7 +7627,7 @@ const file_slipway_agent_v1_agent_proto_rawDesc = "" +
 	"\x17RenewCertificateRequest\x12\x17\n" +
 	"\acsr_der\x18\x01 \x01(\fR\x06csrDer\"C\n" +
 	"\x18RenewCertificateResponse\x12'\n" +
-	"\x0fcertificate_der\x18\x01 \x01(\fR\x0ecertificateDer\"\xe6\x01\n" +
+	"\x0fcertificate_der\x18\x01 \x01(\fR\x0ecertificateDer\"\x8a\x02\n" +
 	"\x18WatchDesiredStateRequest\x12)\n" +
 	"\x10known_generation\x18\x01 \x01(\x04R\x0fknownGeneration\x12.\n" +
 	"\x04info\x18\x02 \x01(\v2\x1a.slipway.agent.v1.NodeInfoR\x04info\x12\x1d\n" +
@@ -7607,7 +7636,8 @@ const file_slipway_agent_v1_agent_proto_rawDesc = "" +
 	"\tcron_hold\x18\x04 \x01(\bR\bcronHold\x12\x1d\n" +
 	"\n" +
 	"edge_rules\x18\x05 \x01(\bR\tedgeRules\x12\x14\n" +
-	"\x05files\x18\x06 \x01(\bR\x05files\"W\n" +
+	"\x05files\x18\x06 \x01(\bR\x05files\x12\"\n" +
+	"\freservations\x18\a \x01(\bR\freservations\"W\n" +
 	"\x19WatchDesiredStateResponse\x12:\n" +
 	"\x05state\x18\x01 \x01(\v2$.slipway.agent.v1.SignedDesiredStateR\x05state\"L\n" +
 	"\x12SignedDesiredState\x12\x18\n" +
@@ -7780,7 +7810,7 @@ const file_slipway_agent_v1_agent_proto_rawDesc = "" +
 	"\x10ProxyCertificate\x12\x14\n" +
 	"\x05names\x18\x01 \x03(\tR\x05names\x12\x19\n" +
 	"\bcert_pem\x18\x02 \x01(\tR\acertPem\x12\x17\n" +
-	"\akey_pem\x18\x03 \x01(\tR\x06keyPem\"\xa1\x06\n" +
+	"\akey_pem\x18\x03 \x01(\tR\x06keyPem\"\x85\a\n" +
 	"\bWorkload\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
 	"\x05image\x18\x02 \x01(\tR\x05image\x12\x18\n" +
@@ -7803,7 +7833,9 @@ const file_slipway_agent_v1_agent_proto_rawDesc = "" +
 	"\n" +
 	"pre_deploy\x18\x11 \x01(\v2\x1b.slipway.agent.v1.PreDeployR\tpreDeploy\x12G\n" +
 	"\x0fpre_deploy_step\x18\x12 \x01(\x0e2\x1f.slipway.agent.v1.PreDeployStepR\rpreDeployStep\x122\n" +
-	"\x05files\x18\x13 \x03(\v2\x1c.slipway.agent.v1.ConfigFileR\x05files\x1a6\n" +
+	"\x05files\x18\x13 \x03(\v2\x1c.slipway.agent.v1.ConfigFileR\x05files\x122\n" +
+	"\x15memory_reserved_bytes\x18\x14 \x01(\x03R\x13memoryReservedBytes\x12.\n" +
+	"\x13cpu_reserved_millis\x18\x15 \x01(\x03R\x11cpuReservedMillis\x1a6\n" +
 	"\bEnvEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"<\n" +

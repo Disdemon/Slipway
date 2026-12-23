@@ -16,9 +16,9 @@ slip ps                                                    # services, where the
 
 `slip run` creates the service, or replaces it if the name exists in the project. The flags describe the whole service: leaving out `--node` or `--domain` removes an earlier pin or domains. Slipway picks a server for each service. `--node <node-id>` pins it to one.
 
-Useful flags: `--cpus`, `--memory`, `-e KEY=VALUE`, `-v NAME:/path`, `--project`, `--environment`. A command after `--` replaces the image's command. See `slip run -h` or the [CLI reference](/reference/cli/) for all of them.
+Useful flags: `--cpus`, `--memory`, `--reserve-cpus`, `--reserve-memory`, `-e KEY=VALUE`, `-v NAME:/path`, `--project`, `--environment`. A command after `--` replaces the image's command. See `slip run -h` or the [CLI reference](/reference/cli/) for all of them.
 
-In the dashboard, the service's **Settings** tab changes the same things one at a time: the folders it keeps, its server ports, health check, start command, and memory and CPU limits. Saving one deploys the service and leaves the others as they are.
+In the dashboard, the service's **Settings** tab changes the same things one at a time: the folders it keeps, its server ports, health check, start command, and [memory and CPU](#memory-and-cpu). Saving one deploys the service and leaves the others as they are.
 
 **Keep your data.** A deploy replaces the app's container, and files inside it go with it. Name the folders to keep under **Storage**, or as **Folder to keep** when you create the app. The image's documentation says which they are. Files a running app already wrote to a folder are not copied when you start keeping it, so set this before you put data in. An app with several replicas cannot keep folders.
 
@@ -83,6 +83,24 @@ Slipway keeps checking an app that has a health path or a domain, every 30 secon
 - **It runs out of memory:** the service says so, with its limit, instead of showing exit code 137.
 
 The service's page, `slip ps` and [alerts](/guides/logs-metrics-alerts/#alert-rules) tell you what happened. To leave an app alone, clear **Recover it when it goes wrong** in its settings, or set `restart = false` under `health` in `slipway.toml`. That deploys nothing. Databases are never restarted or paused.
+
+## Memory and CPU
+
+An app may use all the memory and CPU that is free on its server, until you set a limit:
+
+```sh
+slip run --name app --image you/app:2 --memory 512m --cpus 1 --reserve-memory 256m --reserve-cpus 0.5
+```
+
+- **Memory limit:** an app that goes over it is stopped and started again, and its page says so. Leave room above what it normally uses.
+- **CPU limit:** an app at its limit gets slower, and keeps running.
+- **Reserved memory and CPU:** what its server keeps for it when other apps want more. Reserve some for what matters most, such as your database. Slipway puts a new service on a server that has room for it. Reserved CPU is a share of a busy CPU, not an exact amount.
+
+**Memory and CPU** in the service's **Settings** shows what it uses now, and the most in the last 7 days. After about a day of measurements it also suggests a memory limit: one and a half times that most. `slip metrics` says the same.
+
+A server that has been asked to reserve more than it has says so on the **Servers** page and in `slip nodes`. The apps still run, but it cannot keep what it promised to all of them.
+
+Reservations need the current agent. An older one refuses to deploy a service that has some, and says so.
 
 ## Pre-deploy command
 

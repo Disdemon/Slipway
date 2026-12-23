@@ -41,6 +41,15 @@ type Apps struct {
 	mu     sync.Mutex
 	done   bool
 	parent string
+	total  int64
+}
+
+// MemTotal returns the server's memory, or 0 while Docker does not answer.
+func (a *Apps) MemTotal(ctx context.Context) int64 {
+	a.Parent(ctx)
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.total
 }
 
 // Parent returns the cgroup parent for an app's container: the slice, with
@@ -59,7 +68,7 @@ func (a *Apps) Parent(ctx context.Context) string {
 	if err != nil {
 		return "" // Docker does not answer: ask again for the next container
 	}
-	a.done = true
+	a.done, a.total = true, info.MemTotal
 	if info.CgroupDriver != "systemd" || info.CgroupVersion != "2" || info.MemTotal <= 0 {
 		a.Log.Info("no memory is kept back for the system: Docker does not use systemd's cgroups v2",
 			"cgroup_driver", info.CgroupDriver, "cgroup_version", info.CgroupVersion)

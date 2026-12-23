@@ -220,6 +220,7 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 	// Workloads a volume backup holds stopped, which the reconciler leaves
 	// alone meanwhile.
 	pauses := &reconcile.Pauses{}
+	protect := &guard.Apps{Docker: dockerClient, Log: logger}
 	workloads := &reconcile.Workloads{
 		Pauses:       pauses,
 		Runtime:      dockerClient,
@@ -228,7 +229,8 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		Network:      reconcile.DefaultProxyNetwork,
 		Unprotected:  engine.Major >= 28,
 		OnStatus:     status.setWorkloads,
-		CgroupParent: (&guard.Apps{Docker: dockerClient, Log: logger}).Parent,
+		CgroupParent: protect.Parent,
+		MemTotal:     protect.MemTotal,
 		Log:          logger,
 		StopTimeout:  10 * time.Second,
 		PullTimeout:  15 * time.Minute,

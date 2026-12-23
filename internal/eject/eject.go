@@ -12,6 +12,7 @@ import (
 	"maps"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
@@ -67,7 +68,17 @@ type composeService struct {
 	Configs     []composeSecretRef         `yaml:"configs,omitempty"`
 	MemLimit    int64                      `yaml:"mem_limit,omitempty"`
 	CPUs        float64                    `yaml:"cpus,omitempty"`
+	Deploy      *composeDeploy             `yaml:"deploy,omitempty"`
 	Networks    map[string]*composeNetwork `yaml:"networks,omitempty"`
+}
+
+type composeDeploy struct {
+	Resources struct {
+		Reservations struct {
+			Memory string `yaml:"memory,omitempty"`
+			CPUs   string `yaml:"cpus,omitempty"`
+		} `yaml:"reservations"`
+	} `yaml:"resources"`
 }
 
 type composeBuild struct {
@@ -183,6 +194,16 @@ func (e *ejector) note(format string, args ...any) {
 func (e *ejector) service(s state.Service) (*composeService, string) {
 	out := &composeService{Restart: "unless-stopped", MemLimit: s.Spec.MemoryBytes,
 		CPUs: float64(s.Spec.CPUMillis) / 1000}
+	if s.Spec.MemoryReserved > 0 || s.Spec.CPUReserved > 0 {
+		out.Deploy = &composeDeploy{}
+		r := &out.Deploy.Resources.Reservations
+		if s.Spec.MemoryReserved > 0 {
+			r.Memory = strconv.FormatInt(s.Spec.MemoryReserved, 10)
+		}
+		if s.Spec.CPUReserved > 0 {
+			r.CPUs = strconv.FormatFloat(float64(s.Spec.CPUReserved)/1000, 'f', -1, 64)
+		}
+	}
 	var comment string
 	switch {
 	case s.Git != nil && s.Git.Uploaded():

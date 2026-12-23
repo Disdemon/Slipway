@@ -64,6 +64,7 @@ later record supersedes an earlier one instead.
 | [056](0056-config-files.md) | Config files | Accepted |
 | [057](0057-protecting-the-server.md) | Protecting the server from its apps | Accepted |
 | [058](0058-recovery.md) | Recovering running apps, and saying what happened | Accepted |
+| [059](0059-sensible-limits.md) | Limits next to real use, and reserved memory and CPU | Accepted |
 
 ## Template
 

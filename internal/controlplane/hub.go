@@ -21,6 +21,8 @@ type hub struct {
 	noEdgeRules map[string]bool
 	// noFiles marks the nodes whose agent writes no config files.
 	noFiles map[string]bool
+	// noReserve marks those whose agent reserves no memory or CPU.
+	noReserve map[string]bool
 }
 
 type subscription struct {
@@ -38,10 +40,11 @@ func newHub() *hub {
 		noCronHold:  map[string]bool{},
 		noEdgeRules: map[string]bool{},
 		noFiles:     map[string]bool{},
+		noReserve:   map[string]bool{},
 	}
 }
 
-func (h *hub) subscribe(nodeID string, now time.Time, preDeploy, cronHold, edgeRules, files bool) *subscription {
+func (h *hub) subscribe(nodeID string, now time.Time, preDeploy, cronHold, edgeRules, files, reservations bool) *subscription {
 	sub := &subscription{nodeID: nodeID, wake: make(chan struct{}, 1)}
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -54,6 +57,7 @@ func (h *hub) subscribe(nodeID string, now time.Time, preDeploy, cronHold, edgeR
 	h.noCronHold[nodeID] = !cronHold
 	h.noEdgeRules[nodeID] = !edgeRules
 	h.noFiles[nodeID] = !files
+	h.noReserve[nodeID] = !reservations
 	return sub
 }
 
@@ -87,6 +91,14 @@ func (h *hub) lacksFiles(nodeID string) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return len(h.subs[nodeID]) > 0 && h.noFiles[nodeID]
+}
+
+// lacksReservations reports whether a node is connected with an agent that
+// reserves no memory or CPU.
+func (h *hub) lacksReservations(nodeID string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return len(h.subs[nodeID]) > 0 && h.noReserve[nodeID]
 }
 
 func (h *hub) unsubscribe(sub *subscription, now time.Time) {

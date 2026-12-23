@@ -145,6 +145,88 @@ func (s *PostgresStore) RecentWorkloadSamples(ctx context.Context, since time.Ti
 	return out, rows.Err()
 }
 
+// NodeCapacity is what a node has, by its newest metrics, and what the
+// services placed on it may use and have reserved.
+type NodeCapacity struct {
+	CPUs        int // 0, with the memory, until the node has sent metrics
+	MemoryTotal int64
+	MemoryUsed  int64
+	// Services counts replicas too, and Unlimited those of them without a
+	// memory limit. MemoryLimits adds up the limits of the others.
+	Services       int
+	Unlimited      int
+	MemoryLimits   int64
+	MemoryReserved int64
+	CPUReserved    int64 // thousandths of a core
+}
+
+// NodeCapacities implements Store.
+func (s *PostgresStore) NodeCapacities(ctx context.Context) (map[string]NodeCapacity, error) {
+	return nodeCapacities(ctx, s.pool, "")
+}
+
+// nodeCapacities leaves one service out of what is used, if given.
+func nodeCapacities(ctx context.Context, q querier, except string) (map[string]NodeCapacity, error) {
+	rows, err := q.Query(ctx, `SELECT n.id, coalesce(m.cpus, 0), coalesce(m.memory_total, 0), coalesce(m.memory_used, 0),
+			count(p.memory), count(*) FILTER (WHERE p.memory = 0), coalesce(sum(p.memory), 0)::bigint,
+			coalesce(sum(p.memory_reserved), 0)::bigint, coalesce(sum(p.cpu_reserved), 0)::bigint
+		FROM nodes n
+		LEFT JOIN LATERAL (SELECT cpus, memory_total, memory_used FROM node_metrics
+			WHERE node_id = n.id ORDER BY at DESC LIMIT 1) m ON true
+		LEFT JOIN (SELECT pl.node_id, coalesce((s.spec->>'memory_bytes')::bigint, 0) AS memory,
+				coalesce((s.spec->>'memory_reserved_bytes')::bigint, 0) AS memory_reserved,
+				coalesce((s.spec->>'cpu_reserved_millis')::bigint, 0) AS cpu_reserved
+			FROM placements pl JOIN services s ON s.id = pl.service_id WHERE s.id <> $1) p ON p.node_id = n.id
+		GROUP BY n.id, m.cpus, m.memory_total, m.memory_used`, except)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]NodeCapacity{}
+	for rows.Next() {
+		var id string
+		var c NodeCapacity
+		if err := rows.Scan(&id, &c.CPUs, &c.MemoryTotal, &c.MemoryUsed, &c.Services, &c.Unlimited,
+			&c.MemoryLimits, &c.MemoryReserved, &c.CPUReserved); err != nil {
+			return nil, err
+		}
+		out[id] = c
+	}
+	return out, rows.Err()
+}
+
+// WorkloadUsage is what a service's replicas used. A limit is each
+// replica's, so all but Minutes is that of the replica that used most.
+type WorkloadUsage struct {
+	// Minutes is how many one-minute samples the longest-measured replica
+	// has.
+	Minutes       int
+	Newest        time.Time
+	MemoryNow     int64
+	MemoryAverage int64
+	MemoryPeak    int64
+	CPUNow        float64 // of one core
+	CPUAverage    float64
+	CPUPeak       float64
+}
+
+// WorkloadUsage implements Store.
+func (s *PostgresStore) WorkloadUsage(ctx context.Context, workloads []string, since time.Time) (WorkloadUsage, error) {
+	var u WorkloadUsage
+	var newest *time.Time
+	err := s.pool.QueryRow(ctx, `SELECT coalesce(max(n), 0), max(newest), coalesce(max(mem_now), 0), coalesce(max(mem_avg), 0),
+			coalesce(max(mem_peak), 0), coalesce(max(cpu_now), 0), coalesce(max(cpu_avg), 0), coalesce(max(cpu_peak), 0)
+		FROM (SELECT count(*) AS n, max(at) AS newest, (array_agg(memory_used ORDER BY at DESC))[1] AS mem_now,
+				avg(memory_used)::bigint AS mem_avg, max(memory_used) AS mem_peak,
+				(array_agg(cpu ORDER BY at DESC))[1]::float8 AS cpu_now, avg(cpu)::float8 AS cpu_avg, max(cpu)::float8 AS cpu_peak
+			FROM workload_metrics WHERE workload = ANY($1) AND at >= $2 GROUP BY workload) w`, workloads, since).
+		Scan(&u.Minutes, &newest, &u.MemoryNow, &u.MemoryAverage, &u.MemoryPeak, &u.CPUNow, &u.CPUAverage, &u.CPUPeak)
+	if newest != nil {
+		u.Newest = newest.UTC()
+	}
+	return u, err
+}
+
 // PruneMetrics implements Store.
 func (s *PostgresStore) PruneMetrics(ctx context.Context, before time.Time) error {
 	if _, err := s.pool.Exec(ctx, "DELETE FROM node_metrics WHERE at < $1", before); err != nil {

@@ -12,6 +12,13 @@ import (
 	"github.com/Disdemon/Slipway/internal/state"
 )
 
+func (f *fakeControlPlane) ServiceUsage(_ context.Context, project, env, name string) (controlplane.ServiceUsage, error) {
+	if name != "web" {
+		return controlplane.ServiceUsage{}, state.ErrNotFound
+	}
+	return controlplane.ServiceUsage{Days: 7, MemoryPeak: 300 << 20, SuggestedMemory: 512 << 20}, nil
+}
+
 func (f *fakeControlPlane) ServiceMetrics(_ context.Context, project, env, name, rng string) (controlplane.Metrics, error) {
 	if rng == "2y" {
 		return controlplane.Metrics{}, fmt.Errorf("%w: range is one of 1h, 6h, 24h and 7d", controlplane.ErrInvalidArgument)

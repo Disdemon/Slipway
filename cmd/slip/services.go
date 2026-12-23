@@ -78,6 +78,8 @@ Flags:
 	fs.Var(&files, "file", "write a text file of this computer into the container before it starts, LOCAL:/path (repeatable)")
 	memory := fs.String("memory", "", "memory limit, such as 256m or 1g")
 	cpus := fs.Float64("cpus", 0, "CPU limit in cores, such as 0.5")
+	reserveMemory := fs.String("reserve-memory", "", "memory its server keeps for it when others want it too, such as 256m")
+	reserveCPUs := fs.Float64("reserve-cpus", 0, "CPU its server keeps for it when others want it too, in cores, such as 0.5")
 	health := addHealthFlags(fs)
 	preDeploy := fs.String("pre-deploy", "", "a command to run before each deploy, such as a database migration (see slip pre-deploy -h)")
 	preDeployTime := fs.Duration("pre-deploy-timeout", 0, "how long it may run, up to 1h (default 10m)")
@@ -97,7 +99,7 @@ Flags:
 		return errors.New("--ci-timeout and --ci-min-wait go with --wait-for-ci")
 	}
 
-	spec := workload.Spec{Name: *name, Image: *image, Command: fs.Args(), CPUMillis: int64(*cpus * 1000)}
+	spec := workload.Spec{Name: *name, Image: *image, Command: fs.Args(), CPUMillis: int64(*cpus * 1000), CPUReserved: int64(*reserveCPUs * 1000)}
 	for _, p := range ports {
 		port, err := parsePort(p)
 		if err != nil {
@@ -155,6 +157,13 @@ Flags:
 			return err
 		}
 		spec.MemoryBytes = n
+	}
+	if *reserveMemory != "" {
+		n, err := parseBytes(*reserveMemory)
+		if err != nil {
+			return fmt.Errorf("--reserve%s", strings.TrimPrefix(err.Error(), "-"))
+		}
+		spec.MemoryReserved = n
 	}
 	hc, err := health.check()
 	if err != nil {

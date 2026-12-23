@@ -689,6 +689,7 @@ func (s *PostgresStore) CreateRestoredDatabase(ctx context.Context, project, env
 			spec.Env[k] = strings.ReplaceAll(v, "${{"+src.Name+".", "${{"+req.Name+".")
 		}
 		spec.MemoryBytes, spec.CPUMillis = src.Spec.MemoryBytes, src.Spec.CPUMillis
+		spec.MemoryReserved, spec.CPUReserved = src.Spec.MemoryReserved, src.Spec.CPUReserved
 		d := Database{Engine: src.Database.Engine, Version: src.Database.Version, Backup: src.Database.Backup, Keep: src.Database.Keep}
 		settings := serviceSettings{database: &d, initialSecrets: maps.Clone(src.Secrets)}
 		if svc, change, err = s.putServiceTx(ctx, tx, project, env, spec, settings, now, deployMeta{message: "restored from " + src.Name}); err != nil {

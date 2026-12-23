@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Disdemon/Slipway/internal/guard"
 	"github.com/Disdemon/Slipway/internal/workload"
 )
 
@@ -251,7 +252,7 @@ func (s *PostgresStore) placeReplicas(ctx context.Context, tx pgx.Tx, svc Servic
 	if err != nil {
 		return nil, err
 	}
-	nodes, err := nodesByLoad(ctx, tx, svc.ID)
+	nodes, err := nodesByLoad(ctx, tx, svc)
 	if err != nil {
 		return nil, err
 	}
@@ -341,20 +342,46 @@ type nodeRow struct {
 	builder bool
 }
 
-// nodesByLoad returns the nodes, those running the fewest workloads apart
+// hasRoom reports whether the node can keep svc's reserved memory and CPU for
+// it beside what is reserved already. A node that has not said yet how much it
+// has is given the benefit of the doubt.
+func (c NodeCapacity) hasRoom(svc Service) bool {
+	return (c.MemoryTotal == 0 || c.MemoryReserved+svc.Spec.MemoryReserved <= guard.Usable(c.MemoryTotal)) &&
+		(c.CPUs == 0 || c.CPUReserved+svc.Spec.CPUReserved <= int64(c.CPUs)*1000)
+}
+
+// nodesByLoad returns the nodes, those with room for what the service
+// reserves first, then those running the fewest workloads apart
 // from the given service's first, oldest first among equals.
-func nodesByLoad(ctx context.Context, tx pgx.Tx, serviceID string) ([]nodeRow, error) {
+func nodesByLoad(ctx context.Context, tx pgx.Tx, svc Service) ([]nodeRow, error) {
 	rows, err := tx.Query(ctx,
 		`SELECT n.id, n.builder FROM nodes n LEFT JOIN placements pl ON pl.node_id = n.id AND pl.service_id <> $1
-		 GROUP BY n.id, n.enrolled_at ORDER BY count(pl.service_id), n.enrolled_at, n.id`, serviceID)
+		 GROUP BY n.id, n.enrolled_at ORDER BY count(pl.service_id), n.enrolled_at, n.id`, svc.ID)
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (nodeRow, error) {
+	nodes, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (nodeRow, error) {
 		var n nodeRow
 		err := row.Scan(&n.id, &n.builder)
 		return n, err
 	})
+	if err != nil || len(nodes) < 2 {
+		return nodes, err
+	}
+	capacity, err := nodeCapacities(ctx, tx, svc.ID)
+	if err != nil {
+		return nil, err
+	}
+	slices.SortStableFunc(nodes, func(a, b nodeRow) int {
+		switch ra, rb := capacity[a.id].hasRoom(svc), capacity[b.id].hasRoom(svc); {
+		case ra && !rb:
+			return -1
+		case rb && !ra:
+			return 1
+		}
+		return 0
+	})
+	return nodes, nil
 }
 
 // fits checks that a node can run a replica of a service, svc as that

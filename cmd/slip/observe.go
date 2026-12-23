@@ -81,7 +81,17 @@ func metricsCommand(c *client, args []string, stdout, stderr io.Writer) error {
 	if *node == "" {
 		fmt.Fprintf(tw, "Restarts\t%d\t\t\n", last.Restarts)
 	}
-	return tw.Flush()
+	if err := tw.Flush(); err != nil || *node != "" {
+		return err
+	}
+	// An older slipd suggests nothing.
+	var u struct {
+		Advice string `json:"advice"`
+	}
+	if err := c.do(http.MethodGet, scope.ref(fs.Arg(0)).path("/usage"), nil, &u); err == nil && u.Advice != "" {
+		fmt.Fprintf(stdout, "\n%s\n", u.Advice)
+	}
+	return nil
 }
 
 // sparkline draws values as a row of at most width bars, scaled to their
