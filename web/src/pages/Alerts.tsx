@@ -35,14 +35,14 @@ const kinds: Record<Kind, KindInfo> = {
     help: 'Add an incoming webhook under Integrations and copy its URL.' },
   telegram: { label: 'Telegram', group: 'Chat', fields: [{ key: 'bot_token', label: 'Bot token', placeholder: '123456789:AA…', secret: true }, { key: 'chat_id', label: 'Chat ID', placeholder: '-1001234567890' }],
     help: 'Create a bot with @BotFather and add it to the chat, as an admin for a channel. After a message in the chat, https://api.telegram.org/bot<token>/getUpdates shows the chat’s ID.' },
-  ntfy: { label: 'ntfy', group: 'Phone and on call', fields: [{ key: 'url', label: 'Topic address', placeholder: 'https://ntfy.sh/my-topic' }, { key: 'token', label: 'Access token', placeholder: 'tk_…', secret: true, optional: true }],
+  ntfy: { label: 'ntfy', group: 'Phone and on call', fields: [{ key: 'url', label: 'Topic’s address, on ntfy.sh or your own server', placeholder: 'https://ntfy.sh/my-topic' }, { key: 'token', label: 'Access token', placeholder: 'tk_…', secret: true, optional: true }],
     help: 'Subscribe to the topic in the ntfy app. Without a token, anyone who knows a topic’s name on a public server can read it, so pick one that is hard to guess.' },
   gotify: { label: 'Gotify', group: 'Phone and on call', fields: [{ key: 'url', label: 'Server address', placeholder: 'https://gotify.example.com' }, { key: 'token', label: 'Application token', secret: true }],
     help: 'In Gotify, open Apps, create an application and copy its token.' },
   pushover: { label: 'Pushover', group: 'Phone and on call', fields: [{ key: 'user_key', label: 'User or group key', secret: true }, { key: 'token', label: 'API token', secret: true }],
     help: 'Your user key is on the page you see after signing in at pushover.net. For the token, create an application there.' },
-  pagerduty: { label: 'PagerDuty', group: 'Phone and on call', fields: [{ key: 'token', label: 'Integration key', secret: true }, { key: 'url', label: 'Account in', options: [['', 'United States'], ['https://events.eu.pagerduty.com', 'Europe']] }],
-    help: 'On a service in PagerDuty, open Integrations and add Events API V2. An alert opens an incident, and closes it when it is over.' },
+  pagerduty: { label: 'PagerDuty', group: 'Phone and on call', fields: [{ key: 'token', label: 'Integration key', secret: true }, { key: 'url', label: 'Account region', options: [['', 'United States'], ['https://events.eu.pagerduty.com', 'Europe']] }],
+    help: 'In PagerDuty, open the service to page, then Integrations, and add Events API V2. An account in Europe has eu in its address. An alert opens an incident, and closes it when it is over.' },
   email: { label: 'Email', group: 'Other', fields: [{ key: 'recipients', label: 'Addresses', placeholder: 'ops@example.com, you@example.com' }],
     help: 'Up to 20 addresses, separated by commas. Emails go through the SMTP server set in Settings.' },
   webhook: { label: 'Webhook', group: 'Other', fields: [{ key: 'url', label: 'URL', placeholder: 'https://example.com/slipway-alerts' }],
@@ -193,7 +193,7 @@ function ChannelsCard() {
                 </div>
                 <div className="text-right text-xs text-zinc-500 max-sm:mr-auto max-sm:text-left">
                   {c.last_sent_at ? <>Last sent <Time iso={c.last_sent_at} /></> : 'Nothing sent yet'}
-                  {c.last_error && <div className="text-rose-300">failed</div>}
+                  
                 </div>
                 <Button size="sm" busy={testing === c.id} onClick={() => test(c.id)}>Send test</Button>
                 <Button size="sm" variant="ghost" aria-label={`Remove ${c.name}`} onClick={() => setRemove(c)}><Icon name="trash" className="size-3.5" /></Button>
@@ -218,7 +218,8 @@ function ChannelsCard() {
               ))}
             </select>
           </Field>
-          <Field label="Name (optional)"><Input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} placeholder="#ops" /></Field>
+          <Field label="Name (optional)"><Input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} placeholder={kinds[kind].label} /></Field>
+          {!noSMTP && <p className="text-xs leading-relaxed text-zinc-400 [overflow-wrap:anywhere] sm:col-span-2">{kinds[kind].help}</p>}
           {kinds[kind].fields.map((f, _, all) => (
             <div key={`${kind} ${f.key}`} className={all.length === 1 ? 'sm:col-span-2' : ''}>
               <Field label={f.optional ? `${f.label} (optional)` : f.label}>
@@ -240,10 +241,10 @@ function ChannelsCard() {
           </p>
         ) : (
           <p className="text-xs leading-relaxed text-zinc-500 [overflow-wrap:anywhere]">
-            {kinds[kind].help}{kinds[kind].fields.some((f) => f.secret) && ' Slipway keeps keys and tokens encrypted and never shows them again.'} A new channel gets every rule; choose which afterwards.
+            {kinds[kind].fields.some((f) => f.secret) && 'Slipway keeps keys and tokens encrypted and never shows them again. '}A new channel gets every alert until you choose some. Press Send test once it is added.
           </p>
         )}
-        {error && <ErrorNote>{error}</ErrorNote>}
+        {error && <ErrorNote>{error[0].toUpperCase() + error.slice(1)}</ErrorNote>}
         <div className="flex justify-end"><Button type="submit" variant="primary" busy={busy} disabled={noSMTP}>Add channel</Button></div>
         {created?.secret && (
           <div className="space-y-2 rounded-lg border border-emerald-500/25 bg-emerald-500/10 p-3 text-sm">
