@@ -228,6 +228,8 @@ message WatchRequestsResponse {
     // Wake a sleeping workload. Answered with no reply once it answers
     // requests, or with an error.
     WakeRequest wake = 9;
+    // Count the stored requests of a service by page.
+    TrafficPagesRequest traffic_pages = 10;
   }
 }
 
@@ -296,6 +298,7 @@ message ReplyRequest {
     UpgradeAgentReply upgrade = 5;
     StartShellReply shell = 6;
     LogSearchReply search = 7;
+    TrafficPagesReply traffic_pages = 8;
     // A test_drain request is answered with no reply, and error if the
     // line did not arrive.
   }
@@ -320,6 +323,30 @@ message LogSearchRequest {
   uint32 limit = 7;
   // The longest the node may spend searching.
   uint32 budget_millis = 8;
+}
+
+// TrafficPagesRequest asks a node for the pages of a service that were asked
+// for, counted from its stored request logs.
+message TrafficPagesRequest {
+  string service_id = 1;
+  int64 since_nanos = 2;
+  uint32 budget_millis = 3;
+}
+
+message TrafficPagesReply {
+  repeated TrafficPage pages = 1;
+  // Requests for pages past the most one answer has.
+  RequestCounts others = 2;
+  // Set when the node did not get through everything: there may be more
+  // before this time, in Unix nanoseconds.
+  int64 more_before_nanos = 3;
+}
+
+message TrafficPage {
+  string method = 1;
+  // The path, with :id for each part that is a number or an ID.
+  string path = 2;
+  RequestCounts counts = 3;
 }
 
 // LogFieldFilter matches one field of a JSON line.
@@ -381,6 +408,31 @@ message MetricsSample {
   int64 time = 1;
   NodeMetrics node = 2;
   repeated WorkloadMetrics workloads = 3;
+  // The requests of the workloads that got any.
+  repeated WorkloadTraffic traffic = 4;
+}
+
+// WorkloadTraffic counts the requests a server's edge proxy took for a
+// workload in one minute.
+message WorkloadTraffic {
+  string name = 1;
+  RequestCounts counts = 2;
+}
+
+// RequestCounts counts requests by how they were answered.
+message RequestCounts {
+  // Status 1xx and 2xx.
+  uint64 ok = 1;
+  uint64 redirects = 2;
+  // 4xx, and those the visitor gave up on.
+  uint64 client_errors = 3;
+  uint64 server_errors = 4;
+  // Sent to visitors.
+  uint64 bytes = 5;
+  // How many took how long: one count for each of traffic.Bounds, and one
+  // for the longer ones. Trailing zeros may be left out. WebSockets, which
+  // last as long as a visit, are not in it.
+  repeated uint64 latency = 6 [packed = true];
 }
 
 message NodeMetrics {

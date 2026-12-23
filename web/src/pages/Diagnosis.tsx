@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { api, type Diagnosis, type Plan, type Service } from '../api'
 import { useResource } from '../live'
-import { Link } from '../router'
+import { Link, servicePath } from '../router'
 import { Button, Card, Confirm, CopyButton, ErrorNote, Field, Icon, Input, Status, Time, duration, type Tone, Loading } from '../ui'
-import { LogHistory } from './LogHistory'
+import { LogHistory, startOf } from './LogHistory'
 import { LogFrame, OutputLines, useStick } from './LogLines'
 import { PlanCard } from './Plans'
 
@@ -24,7 +24,9 @@ const MAX_SHOWN = 2000
 // LogsTab shows a service's output, read from its server: live, by asking
 // for the lines after the last one shown, or what is stored of it.
 export function LogsTab({ s }: { s: Service }) {
-  const [view, setView] = useState<'live' | 'history'>('live')
+  // A link to some requests, as the Metrics tab has, opens with them.
+  const [start] = useState(() => startOf(window.location.search))
+  const [view, setView] = useState<'live' | 'history'>(start ? 'history' : 'live')
   const tabs = (
     <div className="flex shrink-0 rounded-lg border border-line bg-raised p-0.5 text-xs" role="group" aria-label="Which logs">
       {([['live', 'Live'], ['history', 'History']] as const).map(([v, label]) => (
@@ -35,7 +37,13 @@ export function LogsTab({ s }: { s: Service }) {
   )
   return (
     <div className="flex h-full min-h-96 flex-col gap-3 p-4 sm:p-6">
-      {view === 'live' ? <LiveLogs s={s} tabs={tabs} /> : <LogHistory id={s.id} name={s.name} tabs={tabs} search={(q) => api.searchLogs(s.project, s.environment, s.name, q)} />}
+      {start && view === 'history' && (
+        <div className="flex flex-wrap items-baseline gap-x-3 text-sm">
+          <h3 className="min-w-0 break-words font-medium text-zinc-200">{start.title}</h3>
+          <Link to={servicePath(s.project, s.environment, s.name, 'metrics')} className="text-xs text-accent-strong hover:underline">Back to traffic</Link>
+        </div>
+      )}
+      {view === 'live' ? <LiveLogs s={s} tabs={tabs} /> : <LogHistory id={s.id} name={s.name} tabs={tabs} start={start} search={(q) => api.searchLogs(s.project, s.environment, s.name, q)} />}
     </div>
   )
 }

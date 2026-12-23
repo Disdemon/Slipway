@@ -338,6 +338,28 @@ func (t *tools) addReadTools(s *mcp.Server) {
 			return rawResult(res)
 		})
 
+	mcp.AddTool(s, &mcp.Tool{Name: "get_traffic", Description: "The requests visitors made to a service over a range: how many, how they were answered (status classes) and how long they took (p50 and p95 in milliseconds), as a total and as points, and the pages most asked for, slowest and failing most. Paths have :id for numbers and IDs. Search the logs with source http for single requests.", Annotations: readOnly("Get traffic")},
+		func(ctx context.Context, _ *mcp.CallToolRequest, in metricsIn) (*mcp.CallToolResult, any, error) {
+			q := url.Values{}
+			if in.Range != "" {
+				q.Set("range", in.Range)
+			}
+			var res struct {
+				Traffic json.RawMessage `json:"traffic"`
+				Pages   json.RawMessage `json:"pages"`
+			}
+			for path, to := range map[string]*json.RawMessage{"/traffic": &res.Traffic, "/traffic/pages": &res.Pages} {
+				if err := t.api.do(ctx, http.MethodGet, servicePath(in.Project, in.Environment, in.Service, path, q), nil, to); err != nil {
+					return nil, nil, err
+				}
+			}
+			raw, err := json.Marshal(res)
+			if err != nil {
+				return nil, nil, err
+			}
+			return rawResult(raw)
+		})
+
 	mcp.AddTool(s, &mcp.Tool{Name: "get_timeline", Description: "What changed and what broke in a project, newest first: deploys and rollbacks with what each changed (variable and secret names, never values), settings changes, scaling, alerts with when they resolved, failed backups and cron runs, restores and AI plans. Use it to find what changed just before something broke.", Annotations: readOnly("Get the timeline")},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in timelineIn) (*mcp.CallToolResult, any, error) {
 			q := url.Values{"limit": {"50"}}

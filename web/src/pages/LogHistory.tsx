@@ -10,6 +10,7 @@ import { Line, LogFrame, levelOf, useStick } from './LogLines'
 const ranges = [
   { id: '15m', label: 'Last 15 minutes', ms: 15 * 60_000 },
   { id: '1h', label: 'Last hour', ms: 3_600_000 },
+  { id: '6h', label: 'Last 6 hours', ms: 6 * 3_600_000 },
   { id: '24h', label: 'Last 24 hours', ms: 24 * 3_600_000 },
   { id: '7d', label: 'Last 7 days', ms: 7 * 24 * 3_600_000 },
   { id: 'all', label: 'Everything kept', ms: 0 },
@@ -25,21 +26,31 @@ function splitFilters(text: string): string[] {
   return (text.match(/(?:[^\s"]+|"[^"]*")+/g) ?? []).map((f) => f.replace(/"/g, ''))
 }
 
+// startOf reads what a link asks to see: ?show=requests&range=24h&filter=…
+export type LogStart = { source: LogSearchQuery['source']; range: string; filters: string; title: string }
+export function startOf(search: string): LogStart | undefined {
+  const q = new URLSearchParams(search)
+  if (q.get('show') !== 'requests') return undefined
+  const range = q.get('range') ?? ''
+  return { source: 'http', range: ranges.some((r) => r.id === range) ? range : '1h', filters: q.get('filter') ?? '', title: q.get('title') || 'Requests' }
+}
+
 // LogHistory searches with search: one service's lines or, with onService,
 // those of several, each line naming its own. id changes with what they are.
-export function LogHistory({ id, name, search: find, tabs, onService }: {
+export function LogHistory({ id, name, search: find, tabs, onService, start }: {
   id: string
   name: string
   search: (q: LogSearchQuery) => Promise<LogSearch>
   tabs: ReactNode
   onService?: (name: string) => void
+  start?: LogStart
 }) {
-  const [source, setSource] = useState<LogSearchQuery['source']>('app')
-  const [range, setRange] = useState('1h')
+  const [source, setSource] = useState<LogSearchQuery['source']>(start?.source ?? 'app')
+  const [range, setRange] = useState(start?.range ?? '1h')
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
   const [text, setText] = useState('')
-  const [filters, setFilters] = useState('')
+  const [filters, setFilters] = useState(start?.filters ?? '')
   const [result, setResult] = useState<LogSearch>()
   // The query result answers, which "Load older" goes on from.
   const [asked, setAsked] = useState<LogSearchQuery>()
@@ -110,7 +121,7 @@ export function LogHistory({ id, name, search: find, tabs, onService }: {
           </>
         )}
         <input value={text} onChange={(e) => setText(e.target.value)} maxLength={200} placeholder="Contains text" aria-label="Search text" className={`${input} w-40`} />
-        <input value={filters} onChange={(e) => setFilters(e.target.value)} aria-label="Field filters" className={`${input} w-56 font-mono`}
+        <input value={filters} onChange={(e) => setFilters(e.target.value)} aria-label="Field filters" className={`${input} min-w-56 max-w-96 flex-1 font-mono`}
           title="Fields of lines that are JSON. All of them must match." placeholder={source === 'http' ? 'Field: status>=500' : 'JSON field: level=error'} />
         <Button size="sm" variant="accent" type="submit" busy={busy}><Icon name="search" className="size-3.5" /> Search</Button>
       </form>
@@ -154,7 +165,7 @@ function Row({ line, showServer, onService }: { line: LogLine; showServer: boole
       const r = JSON.parse(line.line) as { method: string; host: string; path: string; status: number; duration_ms: number; ip: string }
       return (
         <Line {...from} stamp={line.time} server={server} level={r.status >= 500 ? 'error' : r.status >= 400 ? 'warn' : ''}>
-          {`${r.status} ${r.method} ${r.host}${r.path}  ${r.duration_ms} ms  ${r.ip}`}
+          {`${r.status} ${r.method} ${r.host}${r.path}  ${r.duration_ms}\u00a0ms  ${r.ip}`}
         </Line>
       )
     } catch {

@@ -65,12 +65,12 @@ type httpEntry struct {
 	Proto      string  `json:"proto"`
 }
 
-// parseAccess reads one line of the proxy's log, giving the host it was for
-// and what to store.
-func parseAccess(line []byte) (at time.Time, host, stored string, ok bool) {
+// parseAccess reads one line of the proxy's log, giving the request and what
+// to store of it.
+func parseAccess(line []byte) (at time.Time, e httpEntry, stored string, ok bool) {
 	var a accessLine
 	if json.Unmarshal(line, &a) != nil || a.Request.Method == "" {
-		return time.Time{}, "", "", false
+		return time.Time{}, httpEntry{}, "", false
 	}
 	var stamp string
 	var seconds float64
@@ -78,16 +78,16 @@ func parseAccess(line []byte) (at time.Time, host, stored string, ok bool) {
 	case json.Unmarshal(a.TS, &stamp) == nil:
 		t, err := time.Parse(time.RFC3339Nano, stamp)
 		if err != nil {
-			return time.Time{}, "", "", false
+			return time.Time{}, httpEntry{}, "", false
 		}
 		at = t
 	case json.Unmarshal(a.TS, &seconds) == nil:
 		whole, frac := math.Modf(seconds)
 		at = time.Unix(int64(whole), int64(frac*1e9))
 	default:
-		return time.Time{}, "", "", false
+		return time.Time{}, httpEntry{}, "", false
 	}
-	host = a.Request.Host
+	host := a.Request.Host
 	if h, _, err := net.SplitHostPort(host); err == nil {
 		host = h
 	}
@@ -98,28 +98,32 @@ func parseAccess(line []byte) (at time.Time, host, stored string, ok bool) {
 	if ip == "" {
 		ip = a.Request.RemoteIP
 	}
-	raw, err := json.Marshal(httpEntry{Method: a.Request.Method, Host: host, Path: path, Status: a.Status,
-		DurationMS: math.Round(a.Duration*1e5) / 100, Bytes: a.Size, IP: ip, Proto: a.Request.Proto})
+	e = httpEntry{Method: a.Request.Method, Host: host, Path: path, Status: a.Status,
+		DurationMS: math.Round(a.Duration*1e5) / 100, Bytes: a.Size, IP: ip, Proto: a.Request.Proto}
+	raw, err := json.Marshal(e)
 	if err != nil {
-		return time.Time{}, "", "", false
+		return time.Time{}, httpEntry{}, "", false
 	}
-	return at, host, string(raw), true
+	return at, e, string(raw), true
 }
 
 func (s *Shipper) takeAccess(line []byte) {
-	at, host, stored, ok := parseAccess(line)
+	at, req, stored, ok := parseAccess(line)
 	if !ok || at.UnixNano() <= s.access.after {
 		return
 	}
 	var workload string
 	if s.Hosts != nil {
-		workload = s.Hosts()[host]
+		workload = s.Hosts()[req.Host]
 	}
 	s.mu.Lock()
 	owner := s.owners[workload]
 	s.mu.Unlock()
 	if owner == "" {
 		return
+	}
+	if s.Maintained == nil || !s.Maintained(req.Host) {
+		s.Traffic.Count(workload, at, req.Status, req.DurationMS, req.Bytes)
 	}
 	s.take(logstore.Entry{Time: at, Stream: logstore.HTTP, Owner: owner, Workload: workload, Line: stored})
 	s.access.mu.Lock()

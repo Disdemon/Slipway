@@ -1648,6 +1648,7 @@ type WatchRequestsResponse struct {
 	//	*WatchRequestsResponse_Search
 	//	*WatchRequestsResponse_TestDrain
 	//	*WatchRequestsResponse_Wake
+	//	*WatchRequestsResponse_TrafficPages
 	Request       isWatchRequestsResponse_Request `protobuf_oneof:"request"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1769,6 +1770,15 @@ func (x *WatchRequestsResponse) GetWake() *WakeRequest {
 	return nil
 }
 
+func (x *WatchRequestsResponse) GetTrafficPages() *TrafficPagesRequest {
+	if x != nil {
+		if x, ok := x.Request.(*WatchRequestsResponse_TrafficPages); ok {
+			return x.TrafficPages
+		}
+	}
+	return nil
+}
+
 type isWatchRequestsResponse_Request interface {
 	isWatchRequestsResponse_Request()
 }
@@ -1809,6 +1819,11 @@ type WatchRequestsResponse_Wake struct {
 	Wake *WakeRequest `protobuf:"bytes,9,opt,name=wake,proto3,oneof"`
 }
 
+type WatchRequestsResponse_TrafficPages struct {
+	// Count the stored requests of a service by page.
+	TrafficPages *TrafficPagesRequest `protobuf:"bytes,10,opt,name=traffic_pages,json=trafficPages,proto3,oneof"`
+}
+
 func (*WatchRequestsResponse_Logs) isWatchRequestsResponse_Request() {}
 
 func (*WatchRequestsResponse_Prune) isWatchRequestsResponse_Request() {}
@@ -1824,6 +1839,8 @@ func (*WatchRequestsResponse_Search) isWatchRequestsResponse_Request() {}
 func (*WatchRequestsResponse_TestDrain) isWatchRequestsResponse_Request() {}
 
 func (*WatchRequestsResponse_Wake) isWatchRequestsResponse_Request() {}
+
+func (*WatchRequestsResponse_TrafficPages) isWatchRequestsResponse_Request() {}
 
 // WakeRequest asks the node to wake a workload it put to sleep.
 type WakeRequest struct {
@@ -2237,6 +2254,7 @@ type ReplyRequest struct {
 	//	*ReplyRequest_Upgrade
 	//	*ReplyRequest_Shell
 	//	*ReplyRequest_Search
+	//	*ReplyRequest_TrafficPages
 	Reply         isReplyRequest_Reply `protobuf_oneof:"reply"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -2338,6 +2356,15 @@ func (x *ReplyRequest) GetSearch() *LogSearchReply {
 	return nil
 }
 
+func (x *ReplyRequest) GetTrafficPages() *TrafficPagesReply {
+	if x != nil {
+		if x, ok := x.Reply.(*ReplyRequest_TrafficPages); ok {
+			return x.TrafficPages
+		}
+	}
+	return nil
+}
+
 type isReplyRequest_Reply interface {
 	isReplyRequest_Reply()
 }
@@ -2362,6 +2389,10 @@ type ReplyRequest_Search struct {
 	Search *LogSearchReply `protobuf:"bytes,7,opt,name=search,proto3,oneof"`
 }
 
+type ReplyRequest_TrafficPages struct {
+	TrafficPages *TrafficPagesReply `protobuf:"bytes,8,opt,name=traffic_pages,json=trafficPages,proto3,oneof"`
+}
+
 func (*ReplyRequest_Logs) isReplyRequest_Reply() {}
 
 func (*ReplyRequest_Prune) isReplyRequest_Reply() {}
@@ -2371,6 +2402,8 @@ func (*ReplyRequest_Upgrade) isReplyRequest_Reply() {}
 func (*ReplyRequest_Shell) isReplyRequest_Reply() {}
 
 func (*ReplyRequest_Search) isReplyRequest_Reply() {}
+
+func (*ReplyRequest_TrafficPages) isReplyRequest_Reply() {}
 
 // LogSearchRequest asks a node for stored lines of some of its workloads,
 // newest first up to limit.
@@ -2482,6 +2515,192 @@ func (x *LogSearchRequest) GetBudgetMillis() uint32 {
 	return 0
 }
 
+// TrafficPagesRequest asks a node for the pages of a service that were asked
+// for, counted from its stored request logs.
+type TrafficPagesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ServiceId     string                 `protobuf:"bytes,1,opt,name=service_id,json=serviceId,proto3" json:"service_id,omitempty"`
+	SinceNanos    int64                  `protobuf:"varint,2,opt,name=since_nanos,json=sinceNanos,proto3" json:"since_nanos,omitempty"`
+	BudgetMillis  uint32                 `protobuf:"varint,3,opt,name=budget_millis,json=budgetMillis,proto3" json:"budget_millis,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TrafficPagesRequest) Reset() {
+	*x = TrafficPagesRequest{}
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[27]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TrafficPagesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TrafficPagesRequest) ProtoMessage() {}
+
+func (x *TrafficPagesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[27]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TrafficPagesRequest.ProtoReflect.Descriptor instead.
+func (*TrafficPagesRequest) Descriptor() ([]byte, []int) {
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{27}
+}
+
+func (x *TrafficPagesRequest) GetServiceId() string {
+	if x != nil {
+		return x.ServiceId
+	}
+	return ""
+}
+
+func (x *TrafficPagesRequest) GetSinceNanos() int64 {
+	if x != nil {
+		return x.SinceNanos
+	}
+	return 0
+}
+
+func (x *TrafficPagesRequest) GetBudgetMillis() uint32 {
+	if x != nil {
+		return x.BudgetMillis
+	}
+	return 0
+}
+
+type TrafficPagesReply struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Pages []*TrafficPage         `protobuf:"bytes,1,rep,name=pages,proto3" json:"pages,omitempty"`
+	// Requests for pages past the most one answer has.
+	Others *RequestCounts `protobuf:"bytes,2,opt,name=others,proto3" json:"others,omitempty"`
+	// Set when the node did not get through everything: there may be more
+	// before this time, in Unix nanoseconds.
+	MoreBeforeNanos int64 `protobuf:"varint,3,opt,name=more_before_nanos,json=moreBeforeNanos,proto3" json:"more_before_nanos,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *TrafficPagesReply) Reset() {
+	*x = TrafficPagesReply{}
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[28]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TrafficPagesReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TrafficPagesReply) ProtoMessage() {}
+
+func (x *TrafficPagesReply) ProtoReflect() protoreflect.Message {
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[28]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TrafficPagesReply.ProtoReflect.Descriptor instead.
+func (*TrafficPagesReply) Descriptor() ([]byte, []int) {
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{28}
+}
+
+func (x *TrafficPagesReply) GetPages() []*TrafficPage {
+	if x != nil {
+		return x.Pages
+	}
+	return nil
+}
+
+func (x *TrafficPagesReply) GetOthers() *RequestCounts {
+	if x != nil {
+		return x.Others
+	}
+	return nil
+}
+
+func (x *TrafficPagesReply) GetMoreBeforeNanos() int64 {
+	if x != nil {
+		return x.MoreBeforeNanos
+	}
+	return 0
+}
+
+type TrafficPage struct {
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Method string                 `protobuf:"bytes,1,opt,name=method,proto3" json:"method,omitempty"`
+	// The path, with :id for each part that is a number or an ID.
+	Path          string         `protobuf:"bytes,2,opt,name=path,proto3" json:"path,omitempty"`
+	Counts        *RequestCounts `protobuf:"bytes,3,opt,name=counts,proto3" json:"counts,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TrafficPage) Reset() {
+	*x = TrafficPage{}
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[29]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TrafficPage) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TrafficPage) ProtoMessage() {}
+
+func (x *TrafficPage) ProtoReflect() protoreflect.Message {
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[29]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TrafficPage.ProtoReflect.Descriptor instead.
+func (*TrafficPage) Descriptor() ([]byte, []int) {
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{29}
+}
+
+func (x *TrafficPage) GetMethod() string {
+	if x != nil {
+		return x.Method
+	}
+	return ""
+}
+
+func (x *TrafficPage) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *TrafficPage) GetCounts() *RequestCounts {
+	if x != nil {
+		return x.Counts
+	}
+	return nil
+}
+
 // LogFieldFilter matches one field of a JSON line.
 type LogFieldFilter struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -2496,7 +2715,7 @@ type LogFieldFilter struct {
 
 func (x *LogFieldFilter) Reset() {
 	*x = LogFieldFilter{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[27]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2508,7 +2727,7 @@ func (x *LogFieldFilter) String() string {
 func (*LogFieldFilter) ProtoMessage() {}
 
 func (x *LogFieldFilter) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[27]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2521,7 +2740,7 @@ func (x *LogFieldFilter) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogFieldFilter.ProtoReflect.Descriptor instead.
 func (*LogFieldFilter) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{27}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *LogFieldFilter) GetField() string {
@@ -2560,7 +2779,7 @@ type LogSearchReply struct {
 
 func (x *LogSearchReply) Reset() {
 	*x = LogSearchReply{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[28]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2572,7 +2791,7 @@ func (x *LogSearchReply) String() string {
 func (*LogSearchReply) ProtoMessage() {}
 
 func (x *LogSearchReply) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[28]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2585,7 +2804,7 @@ func (x *LogSearchReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogSearchReply.ProtoReflect.Descriptor instead.
 func (*LogSearchReply) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{28}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *LogSearchReply) GetEntries() []*LogEntry {
@@ -2624,7 +2843,7 @@ type LogEntry struct {
 
 func (x *LogEntry) Reset() {
 	*x = LogEntry{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[29]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2636,7 +2855,7 @@ func (x *LogEntry) String() string {
 func (*LogEntry) ProtoMessage() {}
 
 func (x *LogEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[29]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2649,7 +2868,7 @@ func (x *LogEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogEntry.ProtoReflect.Descriptor instead.
 func (*LogEntry) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{29}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *LogEntry) GetTimeNanos() int64 {
@@ -2696,7 +2915,7 @@ type TestDrainRequest struct {
 
 func (x *TestDrainRequest) Reset() {
 	*x = TestDrainRequest{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[30]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2708,7 +2927,7 @@ func (x *TestDrainRequest) String() string {
 func (*TestDrainRequest) ProtoMessage() {}
 
 func (x *TestDrainRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[30]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2721,7 +2940,7 @@ func (x *TestDrainRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TestDrainRequest.ProtoReflect.Descriptor instead.
 func (*TestDrainRequest) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{30}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *TestDrainRequest) GetDrain() *LogDrain {
@@ -2747,7 +2966,7 @@ type LogsReply struct {
 
 func (x *LogsReply) Reset() {
 	*x = LogsReply{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[31]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2759,7 +2978,7 @@ func (x *LogsReply) String() string {
 func (*LogsReply) ProtoMessage() {}
 
 func (x *LogsReply) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[31]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2772,7 +2991,7 @@ func (x *LogsReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogsReply.ProtoReflect.Descriptor instead.
 func (*LogsReply) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{31}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *LogsReply) GetLogs() string {
@@ -2811,7 +3030,7 @@ type ReplyResponse struct {
 
 func (x *ReplyResponse) Reset() {
 	*x = ReplyResponse{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[32]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2823,7 +3042,7 @@ func (x *ReplyResponse) String() string {
 func (*ReplyResponse) ProtoMessage() {}
 
 func (x *ReplyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[32]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2836,7 +3055,7 @@ func (x *ReplyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReplyResponse.ProtoReflect.Descriptor instead.
 func (*ReplyResponse) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{32}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{35}
 }
 
 type ReportMetricsRequest struct {
@@ -2849,7 +3068,7 @@ type ReportMetricsRequest struct {
 
 func (x *ReportMetricsRequest) Reset() {
 	*x = ReportMetricsRequest{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[33]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2861,7 +3080,7 @@ func (x *ReportMetricsRequest) String() string {
 func (*ReportMetricsRequest) ProtoMessage() {}
 
 func (x *ReportMetricsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[33]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2874,7 +3093,7 @@ func (x *ReportMetricsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportMetricsRequest.ProtoReflect.Descriptor instead.
 func (*ReportMetricsRequest) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{33}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *ReportMetricsRequest) GetSamples() []*MetricsSample {
@@ -2892,7 +3111,7 @@ type ReportMetricsResponse struct {
 
 func (x *ReportMetricsResponse) Reset() {
 	*x = ReportMetricsResponse{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[34]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2904,7 +3123,7 @@ func (x *ReportMetricsResponse) String() string {
 func (*ReportMetricsResponse) ProtoMessage() {}
 
 func (x *ReportMetricsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[34]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2917,23 +3136,25 @@ func (x *ReportMetricsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportMetricsResponse.ProtoReflect.Descriptor instead.
 func (*ReportMetricsResponse) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{34}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{37}
 }
 
 // MetricsSample is the average over one minute.
 type MetricsSample struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The start of the minute, in Unix seconds.
-	Time          int64              `protobuf:"varint,1,opt,name=time,proto3" json:"time,omitempty"`
-	Node          *NodeMetrics       `protobuf:"bytes,2,opt,name=node,proto3" json:"node,omitempty"`
-	Workloads     []*WorkloadMetrics `protobuf:"bytes,3,rep,name=workloads,proto3" json:"workloads,omitempty"`
+	Time      int64              `protobuf:"varint,1,opt,name=time,proto3" json:"time,omitempty"`
+	Node      *NodeMetrics       `protobuf:"bytes,2,opt,name=node,proto3" json:"node,omitempty"`
+	Workloads []*WorkloadMetrics `protobuf:"bytes,3,rep,name=workloads,proto3" json:"workloads,omitempty"`
+	// The requests of the workloads that got any.
+	Traffic       []*WorkloadTraffic `protobuf:"bytes,4,rep,name=traffic,proto3" json:"traffic,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *MetricsSample) Reset() {
 	*x = MetricsSample{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[35]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2945,7 +3166,7 @@ func (x *MetricsSample) String() string {
 func (*MetricsSample) ProtoMessage() {}
 
 func (x *MetricsSample) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[35]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2958,7 +3179,7 @@ func (x *MetricsSample) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MetricsSample.ProtoReflect.Descriptor instead.
 func (*MetricsSample) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{35}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *MetricsSample) GetTime() int64 {
@@ -2982,6 +3203,158 @@ func (x *MetricsSample) GetWorkloads() []*WorkloadMetrics {
 	return nil
 }
 
+func (x *MetricsSample) GetTraffic() []*WorkloadTraffic {
+	if x != nil {
+		return x.Traffic
+	}
+	return nil
+}
+
+// WorkloadTraffic counts the requests a server's edge proxy took for a
+// workload in one minute.
+type WorkloadTraffic struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Counts        *RequestCounts         `protobuf:"bytes,2,opt,name=counts,proto3" json:"counts,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WorkloadTraffic) Reset() {
+	*x = WorkloadTraffic{}
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[39]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WorkloadTraffic) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WorkloadTraffic) ProtoMessage() {}
+
+func (x *WorkloadTraffic) ProtoReflect() protoreflect.Message {
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[39]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WorkloadTraffic.ProtoReflect.Descriptor instead.
+func (*WorkloadTraffic) Descriptor() ([]byte, []int) {
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{39}
+}
+
+func (x *WorkloadTraffic) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *WorkloadTraffic) GetCounts() *RequestCounts {
+	if x != nil {
+		return x.Counts
+	}
+	return nil
+}
+
+// RequestCounts counts requests by how they were answered.
+type RequestCounts struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Status 1xx and 2xx.
+	Ok        uint64 `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`
+	Redirects uint64 `protobuf:"varint,2,opt,name=redirects,proto3" json:"redirects,omitempty"`
+	// 4xx, and those the visitor gave up on.
+	ClientErrors uint64 `protobuf:"varint,3,opt,name=client_errors,json=clientErrors,proto3" json:"client_errors,omitempty"`
+	ServerErrors uint64 `protobuf:"varint,4,opt,name=server_errors,json=serverErrors,proto3" json:"server_errors,omitempty"`
+	// Sent to visitors.
+	Bytes uint64 `protobuf:"varint,5,opt,name=bytes,proto3" json:"bytes,omitempty"`
+	// How many took how long: one count for each of traffic.Bounds, and one
+	// for the longer ones. Trailing zeros may be left out. WebSockets, which
+	// last as long as a visit, are not in it.
+	Latency       []uint64 `protobuf:"varint,6,rep,packed,name=latency,proto3" json:"latency,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RequestCounts) Reset() {
+	*x = RequestCounts{}
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[40]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RequestCounts) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RequestCounts) ProtoMessage() {}
+
+func (x *RequestCounts) ProtoReflect() protoreflect.Message {
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[40]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RequestCounts.ProtoReflect.Descriptor instead.
+func (*RequestCounts) Descriptor() ([]byte, []int) {
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{40}
+}
+
+func (x *RequestCounts) GetOk() uint64 {
+	if x != nil {
+		return x.Ok
+	}
+	return 0
+}
+
+func (x *RequestCounts) GetRedirects() uint64 {
+	if x != nil {
+		return x.Redirects
+	}
+	return 0
+}
+
+func (x *RequestCounts) GetClientErrors() uint64 {
+	if x != nil {
+		return x.ClientErrors
+	}
+	return 0
+}
+
+func (x *RequestCounts) GetServerErrors() uint64 {
+	if x != nil {
+		return x.ServerErrors
+	}
+	return 0
+}
+
+func (x *RequestCounts) GetBytes() uint64 {
+	if x != nil {
+		return x.Bytes
+	}
+	return 0
+}
+
+func (x *RequestCounts) GetLatency() []uint64 {
+	if x != nil {
+		return x.Latency
+	}
+	return nil
+}
+
 type NodeMetrics struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Of all cores together: 100 is every core busy.
@@ -3001,7 +3374,7 @@ type NodeMetrics struct {
 
 func (x *NodeMetrics) Reset() {
 	*x = NodeMetrics{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[36]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3013,7 +3386,7 @@ func (x *NodeMetrics) String() string {
 func (*NodeMetrics) ProtoMessage() {}
 
 func (x *NodeMetrics) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[36]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3026,7 +3399,7 @@ func (x *NodeMetrics) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NodeMetrics.ProtoReflect.Descriptor instead.
 func (*NodeMetrics) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{36}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *NodeMetrics) GetCpuPercent() float64 {
@@ -3104,7 +3477,7 @@ type WorkloadMetrics struct {
 
 func (x *WorkloadMetrics) Reset() {
 	*x = WorkloadMetrics{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[37]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3116,7 +3489,7 @@ func (x *WorkloadMetrics) String() string {
 func (*WorkloadMetrics) ProtoMessage() {}
 
 func (x *WorkloadMetrics) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[37]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3129,7 +3502,7 @@ func (x *WorkloadMetrics) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkloadMetrics.ProtoReflect.Descriptor instead.
 func (*WorkloadMetrics) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{37}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *WorkloadMetrics) GetName() string {
@@ -3202,7 +3575,7 @@ type NodeInfo struct {
 
 func (x *NodeInfo) Reset() {
 	*x = NodeInfo{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[38]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3214,7 +3587,7 @@ func (x *NodeInfo) String() string {
 func (*NodeInfo) ProtoMessage() {}
 
 func (x *NodeInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[38]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3227,7 +3600,7 @@ func (x *NodeInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NodeInfo.ProtoReflect.Descriptor instead.
 func (*NodeInfo) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{38}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *NodeInfo) GetHostname() string {
@@ -3285,7 +3658,7 @@ type EnrollRequest struct {
 
 func (x *EnrollRequest) Reset() {
 	*x = EnrollRequest{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[39]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3297,7 +3670,7 @@ func (x *EnrollRequest) String() string {
 func (*EnrollRequest) ProtoMessage() {}
 
 func (x *EnrollRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[39]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3310,7 +3683,7 @@ func (x *EnrollRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnrollRequest.ProtoReflect.Descriptor instead.
 func (*EnrollRequest) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{39}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *EnrollRequest) GetToken() string {
@@ -3349,7 +3722,7 @@ type EnrollResponse struct {
 
 func (x *EnrollResponse) Reset() {
 	*x = EnrollResponse{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[40]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3361,7 +3734,7 @@ func (x *EnrollResponse) String() string {
 func (*EnrollResponse) ProtoMessage() {}
 
 func (x *EnrollResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[40]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3374,7 +3747,7 @@ func (x *EnrollResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnrollResponse.ProtoReflect.Descriptor instead.
 func (*EnrollResponse) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{40}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *EnrollResponse) GetNodeId() string {
@@ -3415,7 +3788,7 @@ type RenewCertificateRequest struct {
 
 func (x *RenewCertificateRequest) Reset() {
 	*x = RenewCertificateRequest{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[41]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3427,7 +3800,7 @@ func (x *RenewCertificateRequest) String() string {
 func (*RenewCertificateRequest) ProtoMessage() {}
 
 func (x *RenewCertificateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[41]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3440,7 +3813,7 @@ func (x *RenewCertificateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenewCertificateRequest.ProtoReflect.Descriptor instead.
 func (*RenewCertificateRequest) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{41}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *RenewCertificateRequest) GetCsrDer() []byte {
@@ -3459,7 +3832,7 @@ type RenewCertificateResponse struct {
 
 func (x *RenewCertificateResponse) Reset() {
 	*x = RenewCertificateResponse{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[42]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3471,7 +3844,7 @@ func (x *RenewCertificateResponse) String() string {
 func (*RenewCertificateResponse) ProtoMessage() {}
 
 func (x *RenewCertificateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[42]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3484,7 +3857,7 @@ func (x *RenewCertificateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenewCertificateResponse.ProtoReflect.Descriptor instead.
 func (*RenewCertificateResponse) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{42}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *RenewCertificateResponse) GetCertificateDer() []byte {
@@ -3531,7 +3904,7 @@ type WatchDesiredStateRequest struct {
 
 func (x *WatchDesiredStateRequest) Reset() {
 	*x = WatchDesiredStateRequest{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[43]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3543,7 +3916,7 @@ func (x *WatchDesiredStateRequest) String() string {
 func (*WatchDesiredStateRequest) ProtoMessage() {}
 
 func (x *WatchDesiredStateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[43]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3556,7 +3929,7 @@ func (x *WatchDesiredStateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchDesiredStateRequest.ProtoReflect.Descriptor instead.
 func (*WatchDesiredStateRequest) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{43}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *WatchDesiredStateRequest) GetKnownGeneration() uint64 {
@@ -3638,7 +4011,7 @@ type WatchDesiredStateResponse struct {
 
 func (x *WatchDesiredStateResponse) Reset() {
 	*x = WatchDesiredStateResponse{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[44]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3650,7 +4023,7 @@ func (x *WatchDesiredStateResponse) String() string {
 func (*WatchDesiredStateResponse) ProtoMessage() {}
 
 func (x *WatchDesiredStateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[44]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3663,7 +4036,7 @@ func (x *WatchDesiredStateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchDesiredStateResponse.ProtoReflect.Descriptor instead.
 func (*WatchDesiredStateResponse) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{44}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *WatchDesiredStateResponse) GetState() *SignedDesiredState {
@@ -3687,7 +4060,7 @@ type SignedDesiredState struct {
 
 func (x *SignedDesiredState) Reset() {
 	*x = SignedDesiredState{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[45]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3699,7 +4072,7 @@ func (x *SignedDesiredState) String() string {
 func (*SignedDesiredState) ProtoMessage() {}
 
 func (x *SignedDesiredState) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[45]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3712,7 +4085,7 @@ func (x *SignedDesiredState) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignedDesiredState.ProtoReflect.Descriptor instead.
 func (*SignedDesiredState) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{45}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *SignedDesiredState) GetPayload() []byte {
@@ -3781,7 +4154,7 @@ type DesiredState struct {
 
 func (x *DesiredState) Reset() {
 	*x = DesiredState{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[46]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3793,7 +4166,7 @@ func (x *DesiredState) String() string {
 func (*DesiredState) ProtoMessage() {}
 
 func (x *DesiredState) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[46]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3806,7 +4179,7 @@ func (x *DesiredState) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DesiredState.ProtoReflect.Descriptor instead.
 func (*DesiredState) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{46}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *DesiredState) GetNodeId() string {
@@ -3963,7 +4336,7 @@ type Move struct {
 
 func (x *Move) Reset() {
 	*x = Move{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[47]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3975,7 +4348,7 @@ func (x *Move) String() string {
 func (*Move) ProtoMessage() {}
 
 func (x *Move) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[47]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3988,7 +4361,7 @@ func (x *Move) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Move.ProtoReflect.Descriptor instead.
 func (*Move) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{47}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *Move) GetWorkload() string {
@@ -4096,7 +4469,7 @@ type RegistryLogin struct {
 
 func (x *RegistryLogin) Reset() {
 	*x = RegistryLogin{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[48]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4108,7 +4481,7 @@ func (x *RegistryLogin) String() string {
 func (*RegistryLogin) ProtoMessage() {}
 
 func (x *RegistryLogin) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[48]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4121,7 +4494,7 @@ func (x *RegistryLogin) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegistryLogin.ProtoReflect.Descriptor instead.
 func (*RegistryLogin) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{48}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *RegistryLogin) GetAddress() string {
@@ -4166,7 +4539,7 @@ type LogSettings struct {
 
 func (x *LogSettings) Reset() {
 	*x = LogSettings{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[49]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4178,7 +4551,7 @@ func (x *LogSettings) String() string {
 func (*LogSettings) ProtoMessage() {}
 
 func (x *LogSettings) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[49]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4191,7 +4564,7 @@ func (x *LogSettings) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogSettings.ProtoReflect.Descriptor instead.
 func (*LogSettings) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{49}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *LogSettings) GetRetentionDays() uint32 {
@@ -4249,7 +4622,7 @@ type LogSource struct {
 
 func (x *LogSource) Reset() {
 	*x = LogSource{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[50]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4261,7 +4634,7 @@ func (x *LogSource) String() string {
 func (*LogSource) ProtoMessage() {}
 
 func (x *LogSource) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[50]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4274,7 +4647,7 @@ func (x *LogSource) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogSource.ProtoReflect.Descriptor instead.
 func (*LogSource) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{50}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *LogSource) GetWorkload() string {
@@ -4332,7 +4705,7 @@ type LogDrain struct {
 
 func (x *LogDrain) Reset() {
 	*x = LogDrain{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[51]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4344,7 +4717,7 @@ func (x *LogDrain) String() string {
 func (*LogDrain) ProtoMessage() {}
 
 func (x *LogDrain) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[51]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4357,7 +4730,7 @@ func (x *LogDrain) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogDrain.ProtoReflect.Descriptor instead.
 func (*LogDrain) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{51}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *LogDrain) GetId() string {
@@ -4425,7 +4798,7 @@ type ImageSettings struct {
 
 func (x *ImageSettings) Reset() {
 	*x = ImageSettings{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[52]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4437,7 +4810,7 @@ func (x *ImageSettings) String() string {
 func (*ImageSettings) ProtoMessage() {}
 
 func (x *ImageSettings) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[52]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4450,7 +4823,7 @@ func (x *ImageSettings) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImageSettings.ProtoReflect.Descriptor instead.
 func (*ImageSettings) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{52}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *ImageSettings) GetKeep() []string {
@@ -4490,7 +4863,7 @@ type Mesh struct {
 
 func (x *Mesh) Reset() {
 	*x = Mesh{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[53]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4502,7 +4875,7 @@ func (x *Mesh) String() string {
 func (*Mesh) ProtoMessage() {}
 
 func (x *Mesh) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[53]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4515,7 +4888,7 @@ func (x *Mesh) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Mesh.ProtoReflect.Descriptor instead.
 func (*Mesh) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{53}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *Mesh) GetCidr() string {
@@ -4580,7 +4953,7 @@ type PublicPort struct {
 
 func (x *PublicPort) Reset() {
 	*x = PublicPort{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[54]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4592,7 +4965,7 @@ func (x *PublicPort) String() string {
 func (*PublicPort) ProtoMessage() {}
 
 func (x *PublicPort) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[54]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4605,7 +4978,7 @@ func (x *PublicPort) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PublicPort.ProtoReflect.Descriptor instead.
 func (*PublicPort) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{54}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *PublicPort) GetPort() uint32 {
@@ -4638,7 +5011,7 @@ type MeshPeer struct {
 
 func (x *MeshPeer) Reset() {
 	*x = MeshPeer{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[55]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4650,7 +5023,7 @@ func (x *MeshPeer) String() string {
 func (*MeshPeer) ProtoMessage() {}
 
 func (x *MeshPeer) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[55]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4663,7 +5036,7 @@ func (x *MeshPeer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MeshPeer.ProtoReflect.Descriptor instead.
 func (*MeshPeer) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{55}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *MeshPeer) GetNodeId() string {
@@ -4718,7 +5091,7 @@ type MeshNetwork struct {
 
 func (x *MeshNetwork) Reset() {
 	*x = MeshNetwork{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[56]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4730,7 +5103,7 @@ func (x *MeshNetwork) String() string {
 func (*MeshNetwork) ProtoMessage() {}
 
 func (x *MeshNetwork) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[56]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4743,7 +5116,7 @@ func (x *MeshNetwork) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MeshNetwork.ProtoReflect.Descriptor instead.
 func (*MeshNetwork) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{56}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *MeshNetwork) GetName() string {
@@ -4800,7 +5173,7 @@ type MeshRecord struct {
 
 func (x *MeshRecord) Reset() {
 	*x = MeshRecord{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[57]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4812,7 +5185,7 @@ func (x *MeshRecord) String() string {
 func (*MeshRecord) ProtoMessage() {}
 
 func (x *MeshRecord) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[57]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4825,7 +5198,7 @@ func (x *MeshRecord) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MeshRecord.ProtoReflect.Descriptor instead.
 func (*MeshRecord) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{57}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *MeshRecord) GetName() string {
@@ -4883,7 +5256,7 @@ type Backup struct {
 
 func (x *Backup) Reset() {
 	*x = Backup{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[58]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4895,7 +5268,7 @@ func (x *Backup) String() string {
 func (*Backup) ProtoMessage() {}
 
 func (x *Backup) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[58]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4908,7 +5281,7 @@ func (x *Backup) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Backup.ProtoReflect.Descriptor instead.
 func (*Backup) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{58}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *Backup) GetWorkload() string {
@@ -5022,7 +5395,7 @@ type BackupCounts struct {
 
 func (x *BackupCounts) Reset() {
 	*x = BackupCounts{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[59]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5034,7 +5407,7 @@ func (x *BackupCounts) String() string {
 func (*BackupCounts) ProtoMessage() {}
 
 func (x *BackupCounts) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[59]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5047,7 +5420,7 @@ func (x *BackupCounts) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BackupCounts.ProtoReflect.Descriptor instead.
 func (*BackupCounts) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{59}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *BackupCounts) GetObjects() uint64 {
@@ -5077,7 +5450,7 @@ type BackupVolume struct {
 
 func (x *BackupVolume) Reset() {
 	*x = BackupVolume{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[60]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5089,7 +5462,7 @@ func (x *BackupVolume) String() string {
 func (*BackupVolume) ProtoMessage() {}
 
 func (x *BackupVolume) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[60]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5102,7 +5475,7 @@ func (x *BackupVolume) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BackupVolume.ProtoReflect.Descriptor instead.
 func (*BackupVolume) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{60}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{65}
 }
 
 func (x *BackupVolume) GetName() string {
@@ -5135,7 +5508,7 @@ type BuilderSettings struct {
 
 func (x *BuilderSettings) Reset() {
 	*x = BuilderSettings{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[61]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[66]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5147,7 +5520,7 @@ func (x *BuilderSettings) String() string {
 func (*BuilderSettings) ProtoMessage() {}
 
 func (x *BuilderSettings) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[61]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[66]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5160,7 +5533,7 @@ func (x *BuilderSettings) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BuilderSettings.ProtoReflect.Descriptor instead.
 func (*BuilderSettings) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{61}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{66}
 }
 
 func (x *BuilderSettings) GetCpuMillis() int64 {
@@ -5221,7 +5594,7 @@ type Build struct {
 
 func (x *Build) Reset() {
 	*x = Build{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[62]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[67]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5233,7 +5606,7 @@ func (x *Build) String() string {
 func (*Build) ProtoMessage() {}
 
 func (x *Build) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[62]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[67]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5246,7 +5619,7 @@ func (x *Build) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Build.ProtoReflect.Descriptor instead.
 func (*Build) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{62}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{67}
 }
 
 func (x *Build) GetWorkload() string {
@@ -5362,7 +5735,7 @@ type Route struct {
 
 func (x *Route) Reset() {
 	*x = Route{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[63]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[68]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5374,7 +5747,7 @@ func (x *Route) String() string {
 func (*Route) ProtoMessage() {}
 
 func (x *Route) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[63]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[68]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5387,7 +5760,7 @@ func (x *Route) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Route.ProtoReflect.Descriptor instead.
 func (*Route) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{63}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{68}
 }
 
 func (x *Route) GetDomain() string {
@@ -5482,7 +5855,7 @@ type Redirect struct {
 
 func (x *Redirect) Reset() {
 	*x = Redirect{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[64]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[69]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5494,7 +5867,7 @@ func (x *Redirect) String() string {
 func (*Redirect) ProtoMessage() {}
 
 func (x *Redirect) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[64]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[69]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5507,7 +5880,7 @@ func (x *Redirect) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Redirect.ProtoReflect.Descriptor instead.
 func (*Redirect) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{64}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{69}
 }
 
 func (x *Redirect) GetFrom() string {
@@ -5543,7 +5916,7 @@ type BasicAuthAccount struct {
 
 func (x *BasicAuthAccount) Reset() {
 	*x = BasicAuthAccount{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[65]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[70]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5555,7 +5928,7 @@ func (x *BasicAuthAccount) String() string {
 func (*BasicAuthAccount) ProtoMessage() {}
 
 func (x *BasicAuthAccount) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[65]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[70]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5568,7 +5941,7 @@ func (x *BasicAuthAccount) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BasicAuthAccount.ProtoReflect.Descriptor instead.
 func (*BasicAuthAccount) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{65}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{70}
 }
 
 func (x *BasicAuthAccount) GetUsername() string {
@@ -5598,7 +5971,7 @@ type HeaderRule struct {
 
 func (x *HeaderRule) Reset() {
 	*x = HeaderRule{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[66]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[71]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5610,7 +5983,7 @@ func (x *HeaderRule) String() string {
 func (*HeaderRule) ProtoMessage() {}
 
 func (x *HeaderRule) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[66]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[71]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5623,7 +5996,7 @@ func (x *HeaderRule) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HeaderRule.ProtoReflect.Descriptor instead.
 func (*HeaderRule) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{66}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{71}
 }
 
 func (x *HeaderRule) GetAction() string {
@@ -5662,7 +6035,7 @@ type Maintenance struct {
 
 func (x *Maintenance) Reset() {
 	*x = Maintenance{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[67]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[72]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5674,7 +6047,7 @@ func (x *Maintenance) String() string {
 func (*Maintenance) ProtoMessage() {}
 
 func (x *Maintenance) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[67]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[72]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5687,7 +6060,7 @@ func (x *Maintenance) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Maintenance.ProtoReflect.Descriptor instead.
 func (*Maintenance) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{67}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{72}
 }
 
 func (x *Maintenance) GetTitle() string {
@@ -5733,7 +6106,7 @@ type ProxySettings struct {
 
 func (x *ProxySettings) Reset() {
 	*x = ProxySettings{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[68]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[73]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5745,7 +6118,7 @@ func (x *ProxySettings) String() string {
 func (*ProxySettings) ProtoMessage() {}
 
 func (x *ProxySettings) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[68]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[73]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5758,7 +6131,7 @@ func (x *ProxySettings) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxySettings.ProtoReflect.Descriptor instead.
 func (*ProxySettings) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{68}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{73}
 }
 
 func (x *ProxySettings) GetAcmeEmail() string {
@@ -5788,7 +6161,7 @@ type ProxyCertificate struct {
 
 func (x *ProxyCertificate) Reset() {
 	*x = ProxyCertificate{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[69]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[74]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5800,7 +6173,7 @@ func (x *ProxyCertificate) String() string {
 func (*ProxyCertificate) ProtoMessage() {}
 
 func (x *ProxyCertificate) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[69]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[74]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5813,7 +6186,7 @@ func (x *ProxyCertificate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxyCertificate.ProtoReflect.Descriptor instead.
 func (*ProxyCertificate) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{69}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{74}
 }
 
 func (x *ProxyCertificate) GetNames() []string {
@@ -5904,7 +6277,7 @@ type Workload struct {
 
 func (x *Workload) Reset() {
 	*x = Workload{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[70]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[75]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5916,7 +6289,7 @@ func (x *Workload) String() string {
 func (*Workload) ProtoMessage() {}
 
 func (x *Workload) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[70]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[75]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5929,7 +6302,7 @@ func (x *Workload) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Workload.ProtoReflect.Descriptor instead.
 func (*Workload) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{70}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{75}
 }
 
 func (x *Workload) GetName() string {
@@ -6107,7 +6480,7 @@ type ConfigFile struct {
 
 func (x *ConfigFile) Reset() {
 	*x = ConfigFile{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[71]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[76]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6119,7 +6492,7 @@ func (x *ConfigFile) String() string {
 func (*ConfigFile) ProtoMessage() {}
 
 func (x *ConfigFile) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[71]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[76]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6132,7 +6505,7 @@ func (x *ConfigFile) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConfigFile.ProtoReflect.Descriptor instead.
 func (*ConfigFile) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{71}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{76}
 }
 
 func (x *ConfigFile) GetPath() string {
@@ -6161,7 +6534,7 @@ type PreDeploy struct {
 
 func (x *PreDeploy) Reset() {
 	*x = PreDeploy{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[72]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[77]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6173,7 +6546,7 @@ func (x *PreDeploy) String() string {
 func (*PreDeploy) ProtoMessage() {}
 
 func (x *PreDeploy) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[72]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[77]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6186,7 +6559,7 @@ func (x *PreDeploy) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PreDeploy.ProtoReflect.Descriptor instead.
 func (*PreDeploy) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{72}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{77}
 }
 
 func (x *PreDeploy) GetCommand() string {
@@ -6222,7 +6595,7 @@ type HealthCheck struct {
 
 func (x *HealthCheck) Reset() {
 	*x = HealthCheck{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[73]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[78]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6234,7 +6607,7 @@ func (x *HealthCheck) String() string {
 func (*HealthCheck) ProtoMessage() {}
 
 func (x *HealthCheck) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[73]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[78]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6247,7 +6620,7 @@ func (x *HealthCheck) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HealthCheck.ProtoReflect.Descriptor instead.
 func (*HealthCheck) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{73}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{78}
 }
 
 func (x *HealthCheck) GetPath() string {
@@ -6291,7 +6664,7 @@ type PortMapping struct {
 
 func (x *PortMapping) Reset() {
 	*x = PortMapping{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[74]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[79]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6303,7 +6676,7 @@ func (x *PortMapping) String() string {
 func (*PortMapping) ProtoMessage() {}
 
 func (x *PortMapping) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[74]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[79]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6316,7 +6689,7 @@ func (x *PortMapping) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PortMapping.ProtoReflect.Descriptor instead.
 func (*PortMapping) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{74}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{79}
 }
 
 func (x *PortMapping) GetHostPort() uint32 {
@@ -6360,7 +6733,7 @@ type VolumeMount struct {
 
 func (x *VolumeMount) Reset() {
 	*x = VolumeMount{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[75]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[80]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6372,7 +6745,7 @@ func (x *VolumeMount) String() string {
 func (*VolumeMount) ProtoMessage() {}
 
 func (x *VolumeMount) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[75]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[80]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6385,7 +6758,7 @@ func (x *VolumeMount) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VolumeMount.ProtoReflect.Descriptor instead.
 func (*VolumeMount) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{75}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{80}
 }
 
 func (x *VolumeMount) GetName() string {
@@ -6433,7 +6806,7 @@ type ReportStatusRequest struct {
 
 func (x *ReportStatusRequest) Reset() {
 	*x = ReportStatusRequest{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[76]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[81]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6445,7 +6818,7 @@ func (x *ReportStatusRequest) String() string {
 func (*ReportStatusRequest) ProtoMessage() {}
 
 func (x *ReportStatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[76]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[81]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6458,7 +6831,7 @@ func (x *ReportStatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportStatusRequest.ProtoReflect.Descriptor instead.
 func (*ReportStatusRequest) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{76}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{81}
 }
 
 func (x *ReportStatusRequest) GetGeneration() uint64 {
@@ -6547,7 +6920,7 @@ type MoveStatus struct {
 
 func (x *MoveStatus) Reset() {
 	*x = MoveStatus{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[77]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[82]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6559,7 +6932,7 @@ func (x *MoveStatus) String() string {
 func (*MoveStatus) ProtoMessage() {}
 
 func (x *MoveStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[77]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[82]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6572,7 +6945,7 @@ func (x *MoveStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MoveStatus.ProtoReflect.Descriptor instead.
 func (*MoveStatus) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{77}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{82}
 }
 
 func (x *MoveStatus) GetWorkload() string {
@@ -6656,7 +7029,7 @@ type LogsStatus struct {
 
 func (x *LogsStatus) Reset() {
 	*x = LogsStatus{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[78]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[83]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6668,7 +7041,7 @@ func (x *LogsStatus) String() string {
 func (*LogsStatus) ProtoMessage() {}
 
 func (x *LogsStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[78]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[83]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6681,7 +7054,7 @@ func (x *LogsStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogsStatus.ProtoReflect.Descriptor instead.
 func (*LogsStatus) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{78}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{83}
 }
 
 func (x *LogsStatus) GetBytes() uint64 {
@@ -6735,7 +7108,7 @@ type DrainStatus struct {
 
 func (x *DrainStatus) Reset() {
 	*x = DrainStatus{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[79]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[84]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6747,7 +7120,7 @@ func (x *DrainStatus) String() string {
 func (*DrainStatus) ProtoMessage() {}
 
 func (x *DrainStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[79]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[84]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6760,7 +7133,7 @@ func (x *DrainStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DrainStatus.ProtoReflect.Descriptor instead.
 func (*DrainStatus) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{79}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{84}
 }
 
 func (x *DrainStatus) GetId() string {
@@ -6818,7 +7191,7 @@ type BackupStatus struct {
 
 func (x *BackupStatus) Reset() {
 	*x = BackupStatus{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[80]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[85]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6830,7 +7203,7 @@ func (x *BackupStatus) String() string {
 func (*BackupStatus) ProtoMessage() {}
 
 func (x *BackupStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[80]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[85]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6843,7 +7216,7 @@ func (x *BackupStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BackupStatus.ProtoReflect.Descriptor instead.
 func (*BackupStatus) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{80}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{85}
 }
 
 func (x *BackupStatus) GetWorkload() string {
@@ -6924,7 +7297,7 @@ type CronRun struct {
 
 func (x *CronRun) Reset() {
 	*x = CronRun{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[81]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[86]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6936,7 +7309,7 @@ func (x *CronRun) String() string {
 func (*CronRun) ProtoMessage() {}
 
 func (x *CronRun) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[81]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[86]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6949,7 +7322,7 @@ func (x *CronRun) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CronRun.ProtoReflect.Descriptor instead.
 func (*CronRun) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{81}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{86}
 }
 
 func (x *CronRun) GetJobId() string {
@@ -7034,7 +7407,7 @@ type CronRunStatus struct {
 
 func (x *CronRunStatus) Reset() {
 	*x = CronRunStatus{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[82]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[87]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7046,7 +7419,7 @@ func (x *CronRunStatus) String() string {
 func (*CronRunStatus) ProtoMessage() {}
 
 func (x *CronRunStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[82]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[87]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7059,7 +7432,7 @@ func (x *CronRunStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CronRunStatus.ProtoReflect.Descriptor instead.
 func (*CronRunStatus) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{82}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{87}
 }
 
 func (x *CronRunStatus) GetJobId() string {
@@ -7131,7 +7504,7 @@ type BuildStatus struct {
 
 func (x *BuildStatus) Reset() {
 	*x = BuildStatus{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[83]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[88]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7143,7 +7516,7 @@ func (x *BuildStatus) String() string {
 func (*BuildStatus) ProtoMessage() {}
 
 func (x *BuildStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[83]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[88]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7156,7 +7529,7 @@ func (x *BuildStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BuildStatus.ProtoReflect.Descriptor instead.
 func (*BuildStatus) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{83}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{88}
 }
 
 func (x *BuildStatus) GetWorkload() string {
@@ -7218,7 +7591,7 @@ type GetBuildSecretsRequest struct {
 
 func (x *GetBuildSecretsRequest) Reset() {
 	*x = GetBuildSecretsRequest{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[84]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[89]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7230,7 +7603,7 @@ func (x *GetBuildSecretsRequest) String() string {
 func (*GetBuildSecretsRequest) ProtoMessage() {}
 
 func (x *GetBuildSecretsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[84]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[89]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7243,7 +7616,7 @@ func (x *GetBuildSecretsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetBuildSecretsRequest.ProtoReflect.Descriptor instead.
 func (*GetBuildSecretsRequest) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{84}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{89}
 }
 
 func (x *GetBuildSecretsRequest) GetWorkload() string {
@@ -7286,7 +7659,7 @@ type GetBuildSecretsResponse struct {
 
 func (x *GetBuildSecretsResponse) Reset() {
 	*x = GetBuildSecretsResponse{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[85]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[90]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7298,7 +7671,7 @@ func (x *GetBuildSecretsResponse) String() string {
 func (*GetBuildSecretsResponse) ProtoMessage() {}
 
 func (x *GetBuildSecretsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[85]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[90]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7311,7 +7684,7 @@ func (x *GetBuildSecretsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetBuildSecretsResponse.ProtoReflect.Descriptor instead.
 func (*GetBuildSecretsResponse) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{85}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{90}
 }
 
 func (x *GetBuildSecretsResponse) GetGitToken() string {
@@ -7377,7 +7750,7 @@ type BuildVariable struct {
 
 func (x *BuildVariable) Reset() {
 	*x = BuildVariable{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[86]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[91]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7389,7 +7762,7 @@ func (x *BuildVariable) String() string {
 func (*BuildVariable) ProtoMessage() {}
 
 func (x *BuildVariable) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[86]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[91]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7402,7 +7775,7 @@ func (x *BuildVariable) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BuildVariable.ProtoReflect.Descriptor instead.
 func (*BuildVariable) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{86}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{91}
 }
 
 func (x *BuildVariable) GetName() string {
@@ -7436,7 +7809,7 @@ type GetBuildSourceRequest struct {
 
 func (x *GetBuildSourceRequest) Reset() {
 	*x = GetBuildSourceRequest{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[87]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[92]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7448,7 +7821,7 @@ func (x *GetBuildSourceRequest) String() string {
 func (*GetBuildSourceRequest) ProtoMessage() {}
 
 func (x *GetBuildSourceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[87]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[92]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7461,7 +7834,7 @@ func (x *GetBuildSourceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetBuildSourceRequest.ProtoReflect.Descriptor instead.
 func (*GetBuildSourceRequest) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{87}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{92}
 }
 
 func (x *GetBuildSourceRequest) GetWorkload() string {
@@ -7488,7 +7861,7 @@ type GetBuildSourceResponse struct {
 
 func (x *GetBuildSourceResponse) Reset() {
 	*x = GetBuildSourceResponse{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[88]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[93]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7500,7 +7873,7 @@ func (x *GetBuildSourceResponse) String() string {
 func (*GetBuildSourceResponse) ProtoMessage() {}
 
 func (x *GetBuildSourceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[88]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[93]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7513,7 +7886,7 @@ func (x *GetBuildSourceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetBuildSourceResponse.ProtoReflect.Descriptor instead.
 func (*GetBuildSourceResponse) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{88}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{93}
 }
 
 func (x *GetBuildSourceResponse) GetChunk() []byte {
@@ -7533,7 +7906,7 @@ type GetBackupURLRequest struct {
 
 func (x *GetBackupURLRequest) Reset() {
 	*x = GetBackupURLRequest{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[89]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[94]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7545,7 +7918,7 @@ func (x *GetBackupURLRequest) String() string {
 func (*GetBackupURLRequest) ProtoMessage() {}
 
 func (x *GetBackupURLRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[89]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[94]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7558,7 +7931,7 @@ func (x *GetBackupURLRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetBackupURLRequest.ProtoReflect.Descriptor instead.
 func (*GetBackupURLRequest) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{89}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{94}
 }
 
 func (x *GetBackupURLRequest) GetWorkload() string {
@@ -7589,7 +7962,7 @@ type GetBackupURLResponse struct {
 
 func (x *GetBackupURLResponse) Reset() {
 	*x = GetBackupURLResponse{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[90]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[95]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7601,7 +7974,7 @@ func (x *GetBackupURLResponse) String() string {
 func (*GetBackupURLResponse) ProtoMessage() {}
 
 func (x *GetBackupURLResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[90]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[95]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7614,7 +7987,7 @@ func (x *GetBackupURLResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetBackupURLResponse.ProtoReflect.Descriptor instead.
 func (*GetBackupURLResponse) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{90}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{95}
 }
 
 func (x *GetBackupURLResponse) GetUrl() string {
@@ -7644,7 +8017,7 @@ type ProxyStatus struct {
 
 func (x *ProxyStatus) Reset() {
 	*x = ProxyStatus{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[91]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[96]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7656,7 +8029,7 @@ func (x *ProxyStatus) String() string {
 func (*ProxyStatus) ProtoMessage() {}
 
 func (x *ProxyStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[91]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[96]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7669,7 +8042,7 @@ func (x *ProxyStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProxyStatus.ProtoReflect.Descriptor instead.
 func (*ProxyStatus) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{91}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{96}
 }
 
 func (x *ProxyStatus) GetState() WorkloadState {
@@ -7694,7 +8067,7 @@ type ReportStatusResponse struct {
 
 func (x *ReportStatusResponse) Reset() {
 	*x = ReportStatusResponse{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[92]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[97]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7706,7 +8079,7 @@ func (x *ReportStatusResponse) String() string {
 func (*ReportStatusResponse) ProtoMessage() {}
 
 func (x *ReportStatusResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[92]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[97]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7719,7 +8092,7 @@ func (x *ReportStatusResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportStatusResponse.ProtoReflect.Descriptor instead.
 func (*ReportStatusResponse) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{92}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{97}
 }
 
 type WorkloadStatus struct {
@@ -7752,7 +8125,7 @@ type WorkloadStatus struct {
 
 func (x *WorkloadStatus) Reset() {
 	*x = WorkloadStatus{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[93]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[98]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7764,7 +8137,7 @@ func (x *WorkloadStatus) String() string {
 func (*WorkloadStatus) ProtoMessage() {}
 
 func (x *WorkloadStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[93]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[98]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7777,7 +8150,7 @@ func (x *WorkloadStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkloadStatus.ProtoReflect.Descriptor instead.
 func (*WorkloadStatus) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{93}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{98}
 }
 
 func (x *WorkloadStatus) GetName() string {
@@ -7879,7 +8252,7 @@ type SleepStatus struct {
 
 func (x *SleepStatus) Reset() {
 	*x = SleepStatus{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[94]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[99]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7891,7 +8264,7 @@ func (x *SleepStatus) String() string {
 func (*SleepStatus) ProtoMessage() {}
 
 func (x *SleepStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[94]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[99]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7904,7 +8277,7 @@ func (x *SleepStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SleepStatus.ProtoReflect.Descriptor instead.
 func (*SleepStatus) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{94}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{99}
 }
 
 func (x *SleepStatus) GetAsleepSince() int64 {
@@ -7955,7 +8328,7 @@ type ContainerTrouble struct {
 
 func (x *ContainerTrouble) Reset() {
 	*x = ContainerTrouble{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[95]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[100]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7967,7 +8340,7 @@ func (x *ContainerTrouble) String() string {
 func (*ContainerTrouble) ProtoMessage() {}
 
 func (x *ContainerTrouble) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[95]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[100]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7980,7 +8353,7 @@ func (x *ContainerTrouble) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContainerTrouble.ProtoReflect.Descriptor instead.
 func (*ContainerTrouble) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{95}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{100}
 }
 
 func (x *ContainerTrouble) GetExitedAt() int64 {
@@ -8067,7 +8440,7 @@ type PreDeployStatus struct {
 
 func (x *PreDeployStatus) Reset() {
 	*x = PreDeployStatus{}
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[96]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[101]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8079,7 +8452,7 @@ func (x *PreDeployStatus) String() string {
 func (*PreDeployStatus) ProtoMessage() {}
 
 func (x *PreDeployStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_slipway_agent_v1_agent_proto_msgTypes[96]
+	mi := &file_slipway_agent_v1_agent_proto_msgTypes[101]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8092,7 +8465,7 @@ func (x *PreDeployStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PreDeployStatus.ProtoReflect.Descriptor instead.
 func (*PreDeployStatus) Descriptor() ([]byte, []int) {
-	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{96}
+	return file_slipway_agent_v1_agent_proto_rawDescGZIP(), []int{101}
 }
 
 func (x *PreDeployStatus) GetDeploy() uint64 {
@@ -8197,7 +8570,7 @@ const file_slipway_agent_v1_agent_proto_rawDesc = "" +
 	"\acsr_der\x18\x01 \x01(\fR\x06csrDer\"K\n" +
 	" IssueRegistryCertificateResponse\x12'\n" +
 	"\x0fcertificate_der\x18\x01 \x01(\fR\x0ecertificateDer\"\x16\n" +
-	"\x14WatchRequestsRequest\"\xa8\x04\n" +
+	"\x14WatchRequestsRequest\"\xf6\x04\n" +
 	"\x15WatchRequestsResponse\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x123\n" +
 	"\x04logs\x18\x02 \x01(\v2\x1d.slipway.agent.v1.LogsRequestH\x00R\x04logs\x126\n" +
@@ -8208,7 +8581,9 @@ const file_slipway_agent_v1_agent_proto_rawDesc = "" +
 	"\x06search\x18\a \x01(\v2\".slipway.agent.v1.LogSearchRequestH\x00R\x06search\x12C\n" +
 	"\n" +
 	"test_drain\x18\b \x01(\v2\".slipway.agent.v1.TestDrainRequestH\x00R\ttestDrain\x123\n" +
-	"\x04wake\x18\t \x01(\v2\x1d.slipway.agent.v1.WakeRequestH\x00R\x04wakeB\t\n" +
+	"\x04wake\x18\t \x01(\v2\x1d.slipway.agent.v1.WakeRequestH\x00R\x04wake\x12L\n" +
+	"\rtraffic_pages\x18\n" +
+	" \x01(\v2%.slipway.agent.v1.TrafficPagesRequestH\x00R\ftrafficPagesB\t\n" +
 	"\arequest\")\n" +
 	"\vWakeRequest\x12\x1a\n" +
 	"\bworkload\x18\x01 \x01(\tR\bworkload\"\x91\x01\n" +
@@ -8233,7 +8608,7 @@ const file_slipway_agent_v1_agent_proto_rawDesc = "" +
 	"\x05lines\x18\x02 \x01(\rR\x05lines\x12\x14\n" +
 	"\x05since\x18\x03 \x01(\tR\x05since\x12\x14\n" +
 	"\x05query\x18\x04 \x01(\tR\x05query\x12!\n" +
-	"\fsearch_lines\x18\x05 \x01(\rR\vsearchLines\"\xdf\x02\n" +
+	"\fsearch_lines\x18\x05 \x01(\rR\vsearchLines\"\xab\x03\n" +
 	"\fReplyRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05error\x18\x02 \x01(\tR\x05error\x121\n" +
@@ -8241,7 +8616,8 @@ const file_slipway_agent_v1_agent_proto_rawDesc = "" +
 	"\x05prune\x18\x04 \x01(\v2\x1d.slipway.agent.v1.PruneReportH\x00R\x05prune\x12?\n" +
 	"\aupgrade\x18\x05 \x01(\v2#.slipway.agent.v1.UpgradeAgentReplyH\x00R\aupgrade\x129\n" +
 	"\x05shell\x18\x06 \x01(\v2!.slipway.agent.v1.StartShellReplyH\x00R\x05shell\x12:\n" +
-	"\x06search\x18\a \x01(\v2 .slipway.agent.v1.LogSearchReplyH\x00R\x06searchB\a\n" +
+	"\x06search\x18\a \x01(\v2 .slipway.agent.v1.LogSearchReplyH\x00R\x06search\x12J\n" +
+	"\rtraffic_pages\x18\b \x01(\v2#.slipway.agent.v1.TrafficPagesReplyH\x00R\ftrafficPagesB\a\n" +
 	"\x05reply\"\x96\x02\n" +
 	"\x10LogSearchRequest\x12\x1d\n" +
 	"\n" +
@@ -8254,7 +8630,21 @@ const file_slipway_agent_v1_agent_proto_rawDesc = "" +
 	"\x06fields\x18\x05 \x03(\v2 .slipway.agent.v1.LogFieldFilterR\x06fields\x12\x16\n" +
 	"\x06source\x18\x06 \x01(\tR\x06source\x12\x14\n" +
 	"\x05limit\x18\a \x01(\rR\x05limit\x12#\n" +
-	"\rbudget_millis\x18\b \x01(\rR\fbudgetMillis\"L\n" +
+	"\rbudget_millis\x18\b \x01(\rR\fbudgetMillis\"z\n" +
+	"\x13TrafficPagesRequest\x12\x1d\n" +
+	"\n" +
+	"service_id\x18\x01 \x01(\tR\tserviceId\x12\x1f\n" +
+	"\vsince_nanos\x18\x02 \x01(\x03R\n" +
+	"sinceNanos\x12#\n" +
+	"\rbudget_millis\x18\x03 \x01(\rR\fbudgetMillis\"\xad\x01\n" +
+	"\x11TrafficPagesReply\x123\n" +
+	"\x05pages\x18\x01 \x03(\v2\x1d.slipway.agent.v1.TrafficPageR\x05pages\x127\n" +
+	"\x06others\x18\x02 \x01(\v2\x1f.slipway.agent.v1.RequestCountsR\x06others\x12*\n" +
+	"\x11more_before_nanos\x18\x03 \x01(\x03R\x0fmoreBeforeNanos\"r\n" +
+	"\vTrafficPage\x12\x16\n" +
+	"\x06method\x18\x01 \x01(\tR\x06method\x12\x12\n" +
+	"\x04path\x18\x02 \x01(\tR\x04path\x127\n" +
+	"\x06counts\x18\x03 \x01(\v2\x1f.slipway.agent.v1.RequestCountsR\x06counts\"L\n" +
 	"\x0eLogFieldFilter\x12\x14\n" +
 	"\x05field\x18\x01 \x01(\tR\x05field\x12\x0e\n" +
 	"\x02op\x18\x02 \x01(\tR\x02op\x12\x14\n" +
@@ -8281,11 +8671,22 @@ const file_slipway_agent_v1_agent_proto_rawDesc = "" +
 	"\rReplyResponse\"Q\n" +
 	"\x14ReportMetricsRequest\x129\n" +
 	"\asamples\x18\x01 \x03(\v2\x1f.slipway.agent.v1.MetricsSampleR\asamples\"\x17\n" +
-	"\x15ReportMetricsResponse\"\x97\x01\n" +
+	"\x15ReportMetricsResponse\"\xd4\x01\n" +
 	"\rMetricsSample\x12\x12\n" +
 	"\x04time\x18\x01 \x01(\x03R\x04time\x121\n" +
 	"\x04node\x18\x02 \x01(\v2\x1d.slipway.agent.v1.NodeMetricsR\x04node\x12?\n" +
-	"\tworkloads\x18\x03 \x03(\v2!.slipway.agent.v1.WorkloadMetricsR\tworkloads\"\xf0\x01\n" +
+	"\tworkloads\x18\x03 \x03(\v2!.slipway.agent.v1.WorkloadMetricsR\tworkloads\x12;\n" +
+	"\atraffic\x18\x04 \x03(\v2!.slipway.agent.v1.WorkloadTrafficR\atraffic\"^\n" +
+	"\x0fWorkloadTraffic\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x127\n" +
+	"\x06counts\x18\x02 \x01(\v2\x1f.slipway.agent.v1.RequestCountsR\x06counts\"\xbb\x01\n" +
+	"\rRequestCounts\x12\x0e\n" +
+	"\x02ok\x18\x01 \x01(\x04R\x02ok\x12\x1c\n" +
+	"\tredirects\x18\x02 \x01(\x04R\tredirects\x12#\n" +
+	"\rclient_errors\x18\x03 \x01(\x04R\fclientErrors\x12#\n" +
+	"\rserver_errors\x18\x04 \x01(\x04R\fserverErrors\x12\x14\n" +
+	"\x05bytes\x18\x05 \x01(\x04R\x05bytes\x12\x1c\n" +
+	"\alatency\x18\x06 \x03(\x04B\x02\x10\x01R\alatency\"\xf0\x01\n" +
 	"\vNodeMetrics\x12\x1f\n" +
 	"\vcpu_percent\x18\x01 \x01(\x01R\n" +
 	"cpuPercent\x12\x1f\n" +
@@ -8825,7 +9226,7 @@ func file_slipway_agent_v1_agent_proto_rawDescGZIP() []byte {
 }
 
 var file_slipway_agent_v1_agent_proto_enumTypes = make([]protoimpl.EnumInfo, 10)
-var file_slipway_agent_v1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 100)
+var file_slipway_agent_v1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 105)
 var file_slipway_agent_v1_agent_proto_goTypes = []any{
 	(MoveStep)(0),                            // 0: slipway.agent.v1.MoveStep
 	(BackupKind)(0),                          // 1: slipway.agent.v1.BackupKind
@@ -8864,85 +9265,90 @@ var file_slipway_agent_v1_agent_proto_goTypes = []any{
 	(*LogsRequest)(nil),                      // 34: slipway.agent.v1.LogsRequest
 	(*ReplyRequest)(nil),                     // 35: slipway.agent.v1.ReplyRequest
 	(*LogSearchRequest)(nil),                 // 36: slipway.agent.v1.LogSearchRequest
-	(*LogFieldFilter)(nil),                   // 37: slipway.agent.v1.LogFieldFilter
-	(*LogSearchReply)(nil),                   // 38: slipway.agent.v1.LogSearchReply
-	(*LogEntry)(nil),                         // 39: slipway.agent.v1.LogEntry
-	(*TestDrainRequest)(nil),                 // 40: slipway.agent.v1.TestDrainRequest
-	(*LogsReply)(nil),                        // 41: slipway.agent.v1.LogsReply
-	(*ReplyResponse)(nil),                    // 42: slipway.agent.v1.ReplyResponse
-	(*ReportMetricsRequest)(nil),             // 43: slipway.agent.v1.ReportMetricsRequest
-	(*ReportMetricsResponse)(nil),            // 44: slipway.agent.v1.ReportMetricsResponse
-	(*MetricsSample)(nil),                    // 45: slipway.agent.v1.MetricsSample
-	(*NodeMetrics)(nil),                      // 46: slipway.agent.v1.NodeMetrics
-	(*WorkloadMetrics)(nil),                  // 47: slipway.agent.v1.WorkloadMetrics
-	(*NodeInfo)(nil),                         // 48: slipway.agent.v1.NodeInfo
-	(*EnrollRequest)(nil),                    // 49: slipway.agent.v1.EnrollRequest
-	(*EnrollResponse)(nil),                   // 50: slipway.agent.v1.EnrollResponse
-	(*RenewCertificateRequest)(nil),          // 51: slipway.agent.v1.RenewCertificateRequest
-	(*RenewCertificateResponse)(nil),         // 52: slipway.agent.v1.RenewCertificateResponse
-	(*WatchDesiredStateRequest)(nil),         // 53: slipway.agent.v1.WatchDesiredStateRequest
-	(*WatchDesiredStateResponse)(nil),        // 54: slipway.agent.v1.WatchDesiredStateResponse
-	(*SignedDesiredState)(nil),               // 55: slipway.agent.v1.SignedDesiredState
-	(*DesiredState)(nil),                     // 56: slipway.agent.v1.DesiredState
-	(*Move)(nil),                             // 57: slipway.agent.v1.Move
-	(*RegistryLogin)(nil),                    // 58: slipway.agent.v1.RegistryLogin
-	(*LogSettings)(nil),                      // 59: slipway.agent.v1.LogSettings
-	(*LogSource)(nil),                        // 60: slipway.agent.v1.LogSource
-	(*LogDrain)(nil),                         // 61: slipway.agent.v1.LogDrain
-	(*ImageSettings)(nil),                    // 62: slipway.agent.v1.ImageSettings
-	(*Mesh)(nil),                             // 63: slipway.agent.v1.Mesh
-	(*PublicPort)(nil),                       // 64: slipway.agent.v1.PublicPort
-	(*MeshPeer)(nil),                         // 65: slipway.agent.v1.MeshPeer
-	(*MeshNetwork)(nil),                      // 66: slipway.agent.v1.MeshNetwork
-	(*MeshRecord)(nil),                       // 67: slipway.agent.v1.MeshRecord
-	(*Backup)(nil),                           // 68: slipway.agent.v1.Backup
-	(*BackupCounts)(nil),                     // 69: slipway.agent.v1.BackupCounts
-	(*BackupVolume)(nil),                     // 70: slipway.agent.v1.BackupVolume
-	(*BuilderSettings)(nil),                  // 71: slipway.agent.v1.BuilderSettings
-	(*Build)(nil),                            // 72: slipway.agent.v1.Build
-	(*Route)(nil),                            // 73: slipway.agent.v1.Route
-	(*Redirect)(nil),                         // 74: slipway.agent.v1.Redirect
-	(*BasicAuthAccount)(nil),                 // 75: slipway.agent.v1.BasicAuthAccount
-	(*HeaderRule)(nil),                       // 76: slipway.agent.v1.HeaderRule
-	(*Maintenance)(nil),                      // 77: slipway.agent.v1.Maintenance
-	(*ProxySettings)(nil),                    // 78: slipway.agent.v1.ProxySettings
-	(*ProxyCertificate)(nil),                 // 79: slipway.agent.v1.ProxyCertificate
-	(*Workload)(nil),                         // 80: slipway.agent.v1.Workload
-	(*ConfigFile)(nil),                       // 81: slipway.agent.v1.ConfigFile
-	(*PreDeploy)(nil),                        // 82: slipway.agent.v1.PreDeploy
-	(*HealthCheck)(nil),                      // 83: slipway.agent.v1.HealthCheck
-	(*PortMapping)(nil),                      // 84: slipway.agent.v1.PortMapping
-	(*VolumeMount)(nil),                      // 85: slipway.agent.v1.VolumeMount
-	(*ReportStatusRequest)(nil),              // 86: slipway.agent.v1.ReportStatusRequest
-	(*MoveStatus)(nil),                       // 87: slipway.agent.v1.MoveStatus
-	(*LogsStatus)(nil),                       // 88: slipway.agent.v1.LogsStatus
-	(*DrainStatus)(nil),                      // 89: slipway.agent.v1.DrainStatus
-	(*BackupStatus)(nil),                     // 90: slipway.agent.v1.BackupStatus
-	(*CronRun)(nil),                          // 91: slipway.agent.v1.CronRun
-	(*CronRunStatus)(nil),                    // 92: slipway.agent.v1.CronRunStatus
-	(*BuildStatus)(nil),                      // 93: slipway.agent.v1.BuildStatus
-	(*GetBuildSecretsRequest)(nil),           // 94: slipway.agent.v1.GetBuildSecretsRequest
-	(*GetBuildSecretsResponse)(nil),          // 95: slipway.agent.v1.GetBuildSecretsResponse
-	(*BuildVariable)(nil),                    // 96: slipway.agent.v1.BuildVariable
-	(*GetBuildSourceRequest)(nil),            // 97: slipway.agent.v1.GetBuildSourceRequest
-	(*GetBuildSourceResponse)(nil),           // 98: slipway.agent.v1.GetBuildSourceResponse
-	(*GetBackupURLRequest)(nil),              // 99: slipway.agent.v1.GetBackupURLRequest
-	(*GetBackupURLResponse)(nil),             // 100: slipway.agent.v1.GetBackupURLResponse
-	(*ProxyStatus)(nil),                      // 101: slipway.agent.v1.ProxyStatus
-	(*ReportStatusResponse)(nil),             // 102: slipway.agent.v1.ReportStatusResponse
-	(*WorkloadStatus)(nil),                   // 103: slipway.agent.v1.WorkloadStatus
-	(*SleepStatus)(nil),                      // 104: slipway.agent.v1.SleepStatus
-	(*ContainerTrouble)(nil),                 // 105: slipway.agent.v1.ContainerTrouble
-	(*PreDeployStatus)(nil),                  // 106: slipway.agent.v1.PreDeployStatus
-	nil,                                      // 107: slipway.agent.v1.LogDrain.HeadersEntry
-	nil,                                      // 108: slipway.agent.v1.Backup.EnvEntry
-	nil,                                      // 109: slipway.agent.v1.Workload.EnvEntry
-	(*timestamppb.Timestamp)(nil),            // 110: google.protobuf.Timestamp
+	(*TrafficPagesRequest)(nil),              // 37: slipway.agent.v1.TrafficPagesRequest
+	(*TrafficPagesReply)(nil),                // 38: slipway.agent.v1.TrafficPagesReply
+	(*TrafficPage)(nil),                      // 39: slipway.agent.v1.TrafficPage
+	(*LogFieldFilter)(nil),                   // 40: slipway.agent.v1.LogFieldFilter
+	(*LogSearchReply)(nil),                   // 41: slipway.agent.v1.LogSearchReply
+	(*LogEntry)(nil),                         // 42: slipway.agent.v1.LogEntry
+	(*TestDrainRequest)(nil),                 // 43: slipway.agent.v1.TestDrainRequest
+	(*LogsReply)(nil),                        // 44: slipway.agent.v1.LogsReply
+	(*ReplyResponse)(nil),                    // 45: slipway.agent.v1.ReplyResponse
+	(*ReportMetricsRequest)(nil),             // 46: slipway.agent.v1.ReportMetricsRequest
+	(*ReportMetricsResponse)(nil),            // 47: slipway.agent.v1.ReportMetricsResponse
+	(*MetricsSample)(nil),                    // 48: slipway.agent.v1.MetricsSample
+	(*WorkloadTraffic)(nil),                  // 49: slipway.agent.v1.WorkloadTraffic
+	(*RequestCounts)(nil),                    // 50: slipway.agent.v1.RequestCounts
+	(*NodeMetrics)(nil),                      // 51: slipway.agent.v1.NodeMetrics
+	(*WorkloadMetrics)(nil),                  // 52: slipway.agent.v1.WorkloadMetrics
+	(*NodeInfo)(nil),                         // 53: slipway.agent.v1.NodeInfo
+	(*EnrollRequest)(nil),                    // 54: slipway.agent.v1.EnrollRequest
+	(*EnrollResponse)(nil),                   // 55: slipway.agent.v1.EnrollResponse
+	(*RenewCertificateRequest)(nil),          // 56: slipway.agent.v1.RenewCertificateRequest
+	(*RenewCertificateResponse)(nil),         // 57: slipway.agent.v1.RenewCertificateResponse
+	(*WatchDesiredStateRequest)(nil),         // 58: slipway.agent.v1.WatchDesiredStateRequest
+	(*WatchDesiredStateResponse)(nil),        // 59: slipway.agent.v1.WatchDesiredStateResponse
+	(*SignedDesiredState)(nil),               // 60: slipway.agent.v1.SignedDesiredState
+	(*DesiredState)(nil),                     // 61: slipway.agent.v1.DesiredState
+	(*Move)(nil),                             // 62: slipway.agent.v1.Move
+	(*RegistryLogin)(nil),                    // 63: slipway.agent.v1.RegistryLogin
+	(*LogSettings)(nil),                      // 64: slipway.agent.v1.LogSettings
+	(*LogSource)(nil),                        // 65: slipway.agent.v1.LogSource
+	(*LogDrain)(nil),                         // 66: slipway.agent.v1.LogDrain
+	(*ImageSettings)(nil),                    // 67: slipway.agent.v1.ImageSettings
+	(*Mesh)(nil),                             // 68: slipway.agent.v1.Mesh
+	(*PublicPort)(nil),                       // 69: slipway.agent.v1.PublicPort
+	(*MeshPeer)(nil),                         // 70: slipway.agent.v1.MeshPeer
+	(*MeshNetwork)(nil),                      // 71: slipway.agent.v1.MeshNetwork
+	(*MeshRecord)(nil),                       // 72: slipway.agent.v1.MeshRecord
+	(*Backup)(nil),                           // 73: slipway.agent.v1.Backup
+	(*BackupCounts)(nil),                     // 74: slipway.agent.v1.BackupCounts
+	(*BackupVolume)(nil),                     // 75: slipway.agent.v1.BackupVolume
+	(*BuilderSettings)(nil),                  // 76: slipway.agent.v1.BuilderSettings
+	(*Build)(nil),                            // 77: slipway.agent.v1.Build
+	(*Route)(nil),                            // 78: slipway.agent.v1.Route
+	(*Redirect)(nil),                         // 79: slipway.agent.v1.Redirect
+	(*BasicAuthAccount)(nil),                 // 80: slipway.agent.v1.BasicAuthAccount
+	(*HeaderRule)(nil),                       // 81: slipway.agent.v1.HeaderRule
+	(*Maintenance)(nil),                      // 82: slipway.agent.v1.Maintenance
+	(*ProxySettings)(nil),                    // 83: slipway.agent.v1.ProxySettings
+	(*ProxyCertificate)(nil),                 // 84: slipway.agent.v1.ProxyCertificate
+	(*Workload)(nil),                         // 85: slipway.agent.v1.Workload
+	(*ConfigFile)(nil),                       // 86: slipway.agent.v1.ConfigFile
+	(*PreDeploy)(nil),                        // 87: slipway.agent.v1.PreDeploy
+	(*HealthCheck)(nil),                      // 88: slipway.agent.v1.HealthCheck
+	(*PortMapping)(nil),                      // 89: slipway.agent.v1.PortMapping
+	(*VolumeMount)(nil),                      // 90: slipway.agent.v1.VolumeMount
+	(*ReportStatusRequest)(nil),              // 91: slipway.agent.v1.ReportStatusRequest
+	(*MoveStatus)(nil),                       // 92: slipway.agent.v1.MoveStatus
+	(*LogsStatus)(nil),                       // 93: slipway.agent.v1.LogsStatus
+	(*DrainStatus)(nil),                      // 94: slipway.agent.v1.DrainStatus
+	(*BackupStatus)(nil),                     // 95: slipway.agent.v1.BackupStatus
+	(*CronRun)(nil),                          // 96: slipway.agent.v1.CronRun
+	(*CronRunStatus)(nil),                    // 97: slipway.agent.v1.CronRunStatus
+	(*BuildStatus)(nil),                      // 98: slipway.agent.v1.BuildStatus
+	(*GetBuildSecretsRequest)(nil),           // 99: slipway.agent.v1.GetBuildSecretsRequest
+	(*GetBuildSecretsResponse)(nil),          // 100: slipway.agent.v1.GetBuildSecretsResponse
+	(*BuildVariable)(nil),                    // 101: slipway.agent.v1.BuildVariable
+	(*GetBuildSourceRequest)(nil),            // 102: slipway.agent.v1.GetBuildSourceRequest
+	(*GetBuildSourceResponse)(nil),           // 103: slipway.agent.v1.GetBuildSourceResponse
+	(*GetBackupURLRequest)(nil),              // 104: slipway.agent.v1.GetBackupURLRequest
+	(*GetBackupURLResponse)(nil),             // 105: slipway.agent.v1.GetBackupURLResponse
+	(*ProxyStatus)(nil),                      // 106: slipway.agent.v1.ProxyStatus
+	(*ReportStatusResponse)(nil),             // 107: slipway.agent.v1.ReportStatusResponse
+	(*WorkloadStatus)(nil),                   // 108: slipway.agent.v1.WorkloadStatus
+	(*SleepStatus)(nil),                      // 109: slipway.agent.v1.SleepStatus
+	(*ContainerTrouble)(nil),                 // 110: slipway.agent.v1.ContainerTrouble
+	(*PreDeployStatus)(nil),                  // 111: slipway.agent.v1.PreDeployStatus
+	nil,                                      // 112: slipway.agent.v1.LogDrain.HeadersEntry
+	nil,                                      // 113: slipway.agent.v1.Backup.EnvEntry
+	nil,                                      // 114: slipway.agent.v1.Workload.EnvEntry
+	(*timestamppb.Timestamp)(nil),            // 115: google.protobuf.Timestamp
 }
 var file_slipway_agent_v1_agent_proto_depIdxs = []int32{
 	11,  // 0: slipway.agent.v1.ShipWALRequest.shipped:type_name -> slipway.agent.v1.ShippedWAL
-	110, // 1: slipway.agent.v1.ShipWALRequest.oldest_pending:type_name -> google.protobuf.Timestamp
-	110, // 2: slipway.agent.v1.ShippedWAL.archived_at:type_name -> google.protobuf.Timestamp
+	115, // 1: slipway.agent.v1.ShipWALRequest.oldest_pending:type_name -> google.protobuf.Timestamp
+	115, // 2: slipway.agent.v1.ShippedWAL.archived_at:type_name -> google.protobuf.Timestamp
 	13,  // 3: slipway.agent.v1.ShipWALResponse.urls:type_name -> slipway.agent.v1.WALFile
 	17,  // 4: slipway.agent.v1.UptimeRequest.results:type_name -> slipway.agent.v1.UptimeResult
 	16,  // 5: slipway.agent.v1.UptimeResponse.checks:type_name -> slipway.agent.v1.UptimeCheck
@@ -8952,124 +9358,131 @@ var file_slipway_agent_v1_agent_proto_depIdxs = []int32{
 	30,  // 9: slipway.agent.v1.WatchRequestsResponse.finish_upgrade:type_name -> slipway.agent.v1.FinishUpgradeRequest
 	20,  // 10: slipway.agent.v1.WatchRequestsResponse.shell:type_name -> slipway.agent.v1.StartShellRequest
 	36,  // 11: slipway.agent.v1.WatchRequestsResponse.search:type_name -> slipway.agent.v1.LogSearchRequest
-	40,  // 12: slipway.agent.v1.WatchRequestsResponse.test_drain:type_name -> slipway.agent.v1.TestDrainRequest
+	43,  // 12: slipway.agent.v1.WatchRequestsResponse.test_drain:type_name -> slipway.agent.v1.TestDrainRequest
 	28,  // 13: slipway.agent.v1.WatchRequestsResponse.wake:type_name -> slipway.agent.v1.WakeRequest
-	110, // 14: slipway.agent.v1.PruneReport.time:type_name -> google.protobuf.Timestamp
-	41,  // 15: slipway.agent.v1.ReplyRequest.logs:type_name -> slipway.agent.v1.LogsReply
-	33,  // 16: slipway.agent.v1.ReplyRequest.prune:type_name -> slipway.agent.v1.PruneReport
-	31,  // 17: slipway.agent.v1.ReplyRequest.upgrade:type_name -> slipway.agent.v1.UpgradeAgentReply
-	21,  // 18: slipway.agent.v1.ReplyRequest.shell:type_name -> slipway.agent.v1.StartShellReply
-	38,  // 19: slipway.agent.v1.ReplyRequest.search:type_name -> slipway.agent.v1.LogSearchReply
-	37,  // 20: slipway.agent.v1.LogSearchRequest.fields:type_name -> slipway.agent.v1.LogFieldFilter
-	39,  // 21: slipway.agent.v1.LogSearchReply.entries:type_name -> slipway.agent.v1.LogEntry
-	61,  // 22: slipway.agent.v1.TestDrainRequest.drain:type_name -> slipway.agent.v1.LogDrain
-	45,  // 23: slipway.agent.v1.ReportMetricsRequest.samples:type_name -> slipway.agent.v1.MetricsSample
-	46,  // 24: slipway.agent.v1.MetricsSample.node:type_name -> slipway.agent.v1.NodeMetrics
-	47,  // 25: slipway.agent.v1.MetricsSample.workloads:type_name -> slipway.agent.v1.WorkloadMetrics
-	48,  // 26: slipway.agent.v1.EnrollRequest.info:type_name -> slipway.agent.v1.NodeInfo
-	48,  // 27: slipway.agent.v1.WatchDesiredStateRequest.info:type_name -> slipway.agent.v1.NodeInfo
-	55,  // 28: slipway.agent.v1.WatchDesiredStateResponse.state:type_name -> slipway.agent.v1.SignedDesiredState
-	110, // 29: slipway.agent.v1.DesiredState.issued_at:type_name -> google.protobuf.Timestamp
-	80,  // 30: slipway.agent.v1.DesiredState.workloads:type_name -> slipway.agent.v1.Workload
-	73,  // 31: slipway.agent.v1.DesiredState.routes:type_name -> slipway.agent.v1.Route
-	78,  // 32: slipway.agent.v1.DesiredState.proxy:type_name -> slipway.agent.v1.ProxySettings
-	72,  // 33: slipway.agent.v1.DesiredState.builds:type_name -> slipway.agent.v1.Build
-	71,  // 34: slipway.agent.v1.DesiredState.builder:type_name -> slipway.agent.v1.BuilderSettings
-	68,  // 35: slipway.agent.v1.DesiredState.backups:type_name -> slipway.agent.v1.Backup
-	63,  // 36: slipway.agent.v1.DesiredState.mesh:type_name -> slipway.agent.v1.Mesh
-	62,  // 37: slipway.agent.v1.DesiredState.images:type_name -> slipway.agent.v1.ImageSettings
-	91,  // 38: slipway.agent.v1.DesiredState.cron_runs:type_name -> slipway.agent.v1.CronRun
-	59,  // 39: slipway.agent.v1.DesiredState.logs:type_name -> slipway.agent.v1.LogSettings
-	57,  // 40: slipway.agent.v1.DesiredState.moves:type_name -> slipway.agent.v1.Move
-	58,  // 41: slipway.agent.v1.DesiredState.registry_logins:type_name -> slipway.agent.v1.RegistryLogin
-	0,   // 42: slipway.agent.v1.Move.step:type_name -> slipway.agent.v1.MoveStep
-	70,  // 43: slipway.agent.v1.Move.volumes:type_name -> slipway.agent.v1.BackupVolume
-	60,  // 44: slipway.agent.v1.LogSettings.sources:type_name -> slipway.agent.v1.LogSource
-	61,  // 45: slipway.agent.v1.LogSettings.drains:type_name -> slipway.agent.v1.LogDrain
-	107, // 46: slipway.agent.v1.LogDrain.headers:type_name -> slipway.agent.v1.LogDrain.HeadersEntry
-	65,  // 47: slipway.agent.v1.Mesh.peers:type_name -> slipway.agent.v1.MeshPeer
-	66,  // 48: slipway.agent.v1.Mesh.networks:type_name -> slipway.agent.v1.MeshNetwork
-	64,  // 49: slipway.agent.v1.Mesh.public_ports:type_name -> slipway.agent.v1.PublicPort
-	67,  // 50: slipway.agent.v1.MeshNetwork.records:type_name -> slipway.agent.v1.MeshRecord
-	1,   // 51: slipway.agent.v1.Backup.kind:type_name -> slipway.agent.v1.BackupKind
-	70,  // 52: slipway.agent.v1.Backup.volumes:type_name -> slipway.agent.v1.BackupVolume
-	108, // 53: slipway.agent.v1.Backup.env:type_name -> slipway.agent.v1.Backup.EnvEntry
-	69,  // 54: slipway.agent.v1.Backup.expect:type_name -> slipway.agent.v1.BackupCounts
-	110, // 55: slipway.agent.v1.Backup.target_time:type_name -> google.protobuf.Timestamp
-	74,  // 56: slipway.agent.v1.Route.redirects:type_name -> slipway.agent.v1.Redirect
-	75,  // 57: slipway.agent.v1.Route.basic_auth:type_name -> slipway.agent.v1.BasicAuthAccount
-	76,  // 58: slipway.agent.v1.Route.headers:type_name -> slipway.agent.v1.HeaderRule
-	77,  // 59: slipway.agent.v1.Route.maintenance:type_name -> slipway.agent.v1.Maintenance
-	79,  // 60: slipway.agent.v1.ProxySettings.certificates:type_name -> slipway.agent.v1.ProxyCertificate
-	109, // 61: slipway.agent.v1.Workload.env:type_name -> slipway.agent.v1.Workload.EnvEntry
-	84,  // 62: slipway.agent.v1.Workload.ports:type_name -> slipway.agent.v1.PortMapping
-	85,  // 63: slipway.agent.v1.Workload.volumes:type_name -> slipway.agent.v1.VolumeMount
-	83,  // 64: slipway.agent.v1.Workload.health:type_name -> slipway.agent.v1.HealthCheck
-	82,  // 65: slipway.agent.v1.Workload.pre_deploy:type_name -> slipway.agent.v1.PreDeploy
-	2,   // 66: slipway.agent.v1.Workload.pre_deploy_step:type_name -> slipway.agent.v1.PreDeployStep
-	81,  // 67: slipway.agent.v1.Workload.files:type_name -> slipway.agent.v1.ConfigFile
-	3,   // 68: slipway.agent.v1.PortMapping.protocol:type_name -> slipway.agent.v1.Protocol
-	103, // 69: slipway.agent.v1.ReportStatusRequest.workloads:type_name -> slipway.agent.v1.WorkloadStatus
-	101, // 70: slipway.agent.v1.ReportStatusRequest.proxy:type_name -> slipway.agent.v1.ProxyStatus
-	93,  // 71: slipway.agent.v1.ReportStatusRequest.builds:type_name -> slipway.agent.v1.BuildStatus
-	90,  // 72: slipway.agent.v1.ReportStatusRequest.backups:type_name -> slipway.agent.v1.BackupStatus
-	33,  // 73: slipway.agent.v1.ReportStatusRequest.last_prune:type_name -> slipway.agent.v1.PruneReport
-	92,  // 74: slipway.agent.v1.ReportStatusRequest.cron_runs:type_name -> slipway.agent.v1.CronRunStatus
-	88,  // 75: slipway.agent.v1.ReportStatusRequest.logs:type_name -> slipway.agent.v1.LogsStatus
-	87,  // 76: slipway.agent.v1.ReportStatusRequest.moves:type_name -> slipway.agent.v1.MoveStatus
-	0,   // 77: slipway.agent.v1.MoveStatus.step:type_name -> slipway.agent.v1.MoveStep
-	4,   // 78: slipway.agent.v1.MoveStatus.state:type_name -> slipway.agent.v1.MoveState
-	89,  // 79: slipway.agent.v1.LogsStatus.drains:type_name -> slipway.agent.v1.DrainStatus
-	6,   // 80: slipway.agent.v1.BackupStatus.state:type_name -> slipway.agent.v1.BackupState
-	69,  // 81: slipway.agent.v1.BackupStatus.counts:type_name -> slipway.agent.v1.BackupCounts
-	110, // 82: slipway.agent.v1.CronRun.not_before:type_name -> google.protobuf.Timestamp
-	5,   // 83: slipway.agent.v1.CronRunStatus.state:type_name -> slipway.agent.v1.CronRunState
-	110, // 84: slipway.agent.v1.CronRunStatus.started_at:type_name -> google.protobuf.Timestamp
-	7,   // 85: slipway.agent.v1.BuildStatus.state:type_name -> slipway.agent.v1.BuildState
-	96,  // 86: slipway.agent.v1.GetBuildSecretsResponse.variables:type_name -> slipway.agent.v1.BuildVariable
-	58,  // 87: slipway.agent.v1.GetBuildSecretsResponse.registry_logins:type_name -> slipway.agent.v1.RegistryLogin
-	13,  // 88: slipway.agent.v1.GetBackupURLResponse.wal:type_name -> slipway.agent.v1.WALFile
-	9,   // 89: slipway.agent.v1.ProxyStatus.state:type_name -> slipway.agent.v1.WorkloadState
-	9,   // 90: slipway.agent.v1.WorkloadStatus.state:type_name -> slipway.agent.v1.WorkloadState
-	106, // 91: slipway.agent.v1.WorkloadStatus.pre_deploy:type_name -> slipway.agent.v1.PreDeployStatus
-	105, // 92: slipway.agent.v1.WorkloadStatus.trouble:type_name -> slipway.agent.v1.ContainerTrouble
-	104, // 93: slipway.agent.v1.WorkloadStatus.sleep:type_name -> slipway.agent.v1.SleepStatus
-	8,   // 94: slipway.agent.v1.PreDeployStatus.state:type_name -> slipway.agent.v1.PreDeployState
-	49,  // 95: slipway.agent.v1.AgentService.Enroll:input_type -> slipway.agent.v1.EnrollRequest
-	51,  // 96: slipway.agent.v1.AgentService.RenewCertificate:input_type -> slipway.agent.v1.RenewCertificateRequest
-	53,  // 97: slipway.agent.v1.AgentService.WatchDesiredState:input_type -> slipway.agent.v1.WatchDesiredStateRequest
-	86,  // 98: slipway.agent.v1.AgentService.ReportStatus:input_type -> slipway.agent.v1.ReportStatusRequest
-	94,  // 99: slipway.agent.v1.AgentService.GetBuildSecrets:input_type -> slipway.agent.v1.GetBuildSecretsRequest
-	97,  // 100: slipway.agent.v1.AgentService.GetBuildSource:input_type -> slipway.agent.v1.GetBuildSourceRequest
-	99,  // 101: slipway.agent.v1.AgentService.GetBackupURL:input_type -> slipway.agent.v1.GetBackupURLRequest
-	26,  // 102: slipway.agent.v1.AgentService.WatchRequests:input_type -> slipway.agent.v1.WatchRequestsRequest
-	35,  // 103: slipway.agent.v1.AgentService.Reply:input_type -> slipway.agent.v1.ReplyRequest
-	43,  // 104: slipway.agent.v1.AgentService.ReportMetrics:input_type -> slipway.agent.v1.ReportMetricsRequest
-	24,  // 105: slipway.agent.v1.AgentService.IssueRegistryCertificate:input_type -> slipway.agent.v1.IssueRegistryCertificateRequest
-	22,  // 106: slipway.agent.v1.AgentService.GetAgentBinary:input_type -> slipway.agent.v1.GetAgentBinaryRequest
-	18,  // 107: slipway.agent.v1.AgentService.Shell:input_type -> slipway.agent.v1.ShellRequest
-	14,  // 108: slipway.agent.v1.AgentService.Uptime:input_type -> slipway.agent.v1.UptimeRequest
-	10,  // 109: slipway.agent.v1.AgentService.ShipWAL:input_type -> slipway.agent.v1.ShipWALRequest
-	50,  // 110: slipway.agent.v1.AgentService.Enroll:output_type -> slipway.agent.v1.EnrollResponse
-	52,  // 111: slipway.agent.v1.AgentService.RenewCertificate:output_type -> slipway.agent.v1.RenewCertificateResponse
-	54,  // 112: slipway.agent.v1.AgentService.WatchDesiredState:output_type -> slipway.agent.v1.WatchDesiredStateResponse
-	102, // 113: slipway.agent.v1.AgentService.ReportStatus:output_type -> slipway.agent.v1.ReportStatusResponse
-	95,  // 114: slipway.agent.v1.AgentService.GetBuildSecrets:output_type -> slipway.agent.v1.GetBuildSecretsResponse
-	98,  // 115: slipway.agent.v1.AgentService.GetBuildSource:output_type -> slipway.agent.v1.GetBuildSourceResponse
-	100, // 116: slipway.agent.v1.AgentService.GetBackupURL:output_type -> slipway.agent.v1.GetBackupURLResponse
-	27,  // 117: slipway.agent.v1.AgentService.WatchRequests:output_type -> slipway.agent.v1.WatchRequestsResponse
-	42,  // 118: slipway.agent.v1.AgentService.Reply:output_type -> slipway.agent.v1.ReplyResponse
-	44,  // 119: slipway.agent.v1.AgentService.ReportMetrics:output_type -> slipway.agent.v1.ReportMetricsResponse
-	25,  // 120: slipway.agent.v1.AgentService.IssueRegistryCertificate:output_type -> slipway.agent.v1.IssueRegistryCertificateResponse
-	23,  // 121: slipway.agent.v1.AgentService.GetAgentBinary:output_type -> slipway.agent.v1.GetAgentBinaryResponse
-	19,  // 122: slipway.agent.v1.AgentService.Shell:output_type -> slipway.agent.v1.ShellResponse
-	15,  // 123: slipway.agent.v1.AgentService.Uptime:output_type -> slipway.agent.v1.UptimeResponse
-	12,  // 124: slipway.agent.v1.AgentService.ShipWAL:output_type -> slipway.agent.v1.ShipWALResponse
-	110, // [110:125] is the sub-list for method output_type
-	95,  // [95:110] is the sub-list for method input_type
-	95,  // [95:95] is the sub-list for extension type_name
-	95,  // [95:95] is the sub-list for extension extendee
-	0,   // [0:95] is the sub-list for field type_name
+	37,  // 14: slipway.agent.v1.WatchRequestsResponse.traffic_pages:type_name -> slipway.agent.v1.TrafficPagesRequest
+	115, // 15: slipway.agent.v1.PruneReport.time:type_name -> google.protobuf.Timestamp
+	44,  // 16: slipway.agent.v1.ReplyRequest.logs:type_name -> slipway.agent.v1.LogsReply
+	33,  // 17: slipway.agent.v1.ReplyRequest.prune:type_name -> slipway.agent.v1.PruneReport
+	31,  // 18: slipway.agent.v1.ReplyRequest.upgrade:type_name -> slipway.agent.v1.UpgradeAgentReply
+	21,  // 19: slipway.agent.v1.ReplyRequest.shell:type_name -> slipway.agent.v1.StartShellReply
+	41,  // 20: slipway.agent.v1.ReplyRequest.search:type_name -> slipway.agent.v1.LogSearchReply
+	38,  // 21: slipway.agent.v1.ReplyRequest.traffic_pages:type_name -> slipway.agent.v1.TrafficPagesReply
+	40,  // 22: slipway.agent.v1.LogSearchRequest.fields:type_name -> slipway.agent.v1.LogFieldFilter
+	39,  // 23: slipway.agent.v1.TrafficPagesReply.pages:type_name -> slipway.agent.v1.TrafficPage
+	50,  // 24: slipway.agent.v1.TrafficPagesReply.others:type_name -> slipway.agent.v1.RequestCounts
+	50,  // 25: slipway.agent.v1.TrafficPage.counts:type_name -> slipway.agent.v1.RequestCounts
+	42,  // 26: slipway.agent.v1.LogSearchReply.entries:type_name -> slipway.agent.v1.LogEntry
+	66,  // 27: slipway.agent.v1.TestDrainRequest.drain:type_name -> slipway.agent.v1.LogDrain
+	48,  // 28: slipway.agent.v1.ReportMetricsRequest.samples:type_name -> slipway.agent.v1.MetricsSample
+	51,  // 29: slipway.agent.v1.MetricsSample.node:type_name -> slipway.agent.v1.NodeMetrics
+	52,  // 30: slipway.agent.v1.MetricsSample.workloads:type_name -> slipway.agent.v1.WorkloadMetrics
+	49,  // 31: slipway.agent.v1.MetricsSample.traffic:type_name -> slipway.agent.v1.WorkloadTraffic
+	50,  // 32: slipway.agent.v1.WorkloadTraffic.counts:type_name -> slipway.agent.v1.RequestCounts
+	53,  // 33: slipway.agent.v1.EnrollRequest.info:type_name -> slipway.agent.v1.NodeInfo
+	53,  // 34: slipway.agent.v1.WatchDesiredStateRequest.info:type_name -> slipway.agent.v1.NodeInfo
+	60,  // 35: slipway.agent.v1.WatchDesiredStateResponse.state:type_name -> slipway.agent.v1.SignedDesiredState
+	115, // 36: slipway.agent.v1.DesiredState.issued_at:type_name -> google.protobuf.Timestamp
+	85,  // 37: slipway.agent.v1.DesiredState.workloads:type_name -> slipway.agent.v1.Workload
+	78,  // 38: slipway.agent.v1.DesiredState.routes:type_name -> slipway.agent.v1.Route
+	83,  // 39: slipway.agent.v1.DesiredState.proxy:type_name -> slipway.agent.v1.ProxySettings
+	77,  // 40: slipway.agent.v1.DesiredState.builds:type_name -> slipway.agent.v1.Build
+	76,  // 41: slipway.agent.v1.DesiredState.builder:type_name -> slipway.agent.v1.BuilderSettings
+	73,  // 42: slipway.agent.v1.DesiredState.backups:type_name -> slipway.agent.v1.Backup
+	68,  // 43: slipway.agent.v1.DesiredState.mesh:type_name -> slipway.agent.v1.Mesh
+	67,  // 44: slipway.agent.v1.DesiredState.images:type_name -> slipway.agent.v1.ImageSettings
+	96,  // 45: slipway.agent.v1.DesiredState.cron_runs:type_name -> slipway.agent.v1.CronRun
+	64,  // 46: slipway.agent.v1.DesiredState.logs:type_name -> slipway.agent.v1.LogSettings
+	62,  // 47: slipway.agent.v1.DesiredState.moves:type_name -> slipway.agent.v1.Move
+	63,  // 48: slipway.agent.v1.DesiredState.registry_logins:type_name -> slipway.agent.v1.RegistryLogin
+	0,   // 49: slipway.agent.v1.Move.step:type_name -> slipway.agent.v1.MoveStep
+	75,  // 50: slipway.agent.v1.Move.volumes:type_name -> slipway.agent.v1.BackupVolume
+	65,  // 51: slipway.agent.v1.LogSettings.sources:type_name -> slipway.agent.v1.LogSource
+	66,  // 52: slipway.agent.v1.LogSettings.drains:type_name -> slipway.agent.v1.LogDrain
+	112, // 53: slipway.agent.v1.LogDrain.headers:type_name -> slipway.agent.v1.LogDrain.HeadersEntry
+	70,  // 54: slipway.agent.v1.Mesh.peers:type_name -> slipway.agent.v1.MeshPeer
+	71,  // 55: slipway.agent.v1.Mesh.networks:type_name -> slipway.agent.v1.MeshNetwork
+	69,  // 56: slipway.agent.v1.Mesh.public_ports:type_name -> slipway.agent.v1.PublicPort
+	72,  // 57: slipway.agent.v1.MeshNetwork.records:type_name -> slipway.agent.v1.MeshRecord
+	1,   // 58: slipway.agent.v1.Backup.kind:type_name -> slipway.agent.v1.BackupKind
+	75,  // 59: slipway.agent.v1.Backup.volumes:type_name -> slipway.agent.v1.BackupVolume
+	113, // 60: slipway.agent.v1.Backup.env:type_name -> slipway.agent.v1.Backup.EnvEntry
+	74,  // 61: slipway.agent.v1.Backup.expect:type_name -> slipway.agent.v1.BackupCounts
+	115, // 62: slipway.agent.v1.Backup.target_time:type_name -> google.protobuf.Timestamp
+	79,  // 63: slipway.agent.v1.Route.redirects:type_name -> slipway.agent.v1.Redirect
+	80,  // 64: slipway.agent.v1.Route.basic_auth:type_name -> slipway.agent.v1.BasicAuthAccount
+	81,  // 65: slipway.agent.v1.Route.headers:type_name -> slipway.agent.v1.HeaderRule
+	82,  // 66: slipway.agent.v1.Route.maintenance:type_name -> slipway.agent.v1.Maintenance
+	84,  // 67: slipway.agent.v1.ProxySettings.certificates:type_name -> slipway.agent.v1.ProxyCertificate
+	114, // 68: slipway.agent.v1.Workload.env:type_name -> slipway.agent.v1.Workload.EnvEntry
+	89,  // 69: slipway.agent.v1.Workload.ports:type_name -> slipway.agent.v1.PortMapping
+	90,  // 70: slipway.agent.v1.Workload.volumes:type_name -> slipway.agent.v1.VolumeMount
+	88,  // 71: slipway.agent.v1.Workload.health:type_name -> slipway.agent.v1.HealthCheck
+	87,  // 72: slipway.agent.v1.Workload.pre_deploy:type_name -> slipway.agent.v1.PreDeploy
+	2,   // 73: slipway.agent.v1.Workload.pre_deploy_step:type_name -> slipway.agent.v1.PreDeployStep
+	86,  // 74: slipway.agent.v1.Workload.files:type_name -> slipway.agent.v1.ConfigFile
+	3,   // 75: slipway.agent.v1.PortMapping.protocol:type_name -> slipway.agent.v1.Protocol
+	108, // 76: slipway.agent.v1.ReportStatusRequest.workloads:type_name -> slipway.agent.v1.WorkloadStatus
+	106, // 77: slipway.agent.v1.ReportStatusRequest.proxy:type_name -> slipway.agent.v1.ProxyStatus
+	98,  // 78: slipway.agent.v1.ReportStatusRequest.builds:type_name -> slipway.agent.v1.BuildStatus
+	95,  // 79: slipway.agent.v1.ReportStatusRequest.backups:type_name -> slipway.agent.v1.BackupStatus
+	33,  // 80: slipway.agent.v1.ReportStatusRequest.last_prune:type_name -> slipway.agent.v1.PruneReport
+	97,  // 81: slipway.agent.v1.ReportStatusRequest.cron_runs:type_name -> slipway.agent.v1.CronRunStatus
+	93,  // 82: slipway.agent.v1.ReportStatusRequest.logs:type_name -> slipway.agent.v1.LogsStatus
+	92,  // 83: slipway.agent.v1.ReportStatusRequest.moves:type_name -> slipway.agent.v1.MoveStatus
+	0,   // 84: slipway.agent.v1.MoveStatus.step:type_name -> slipway.agent.v1.MoveStep
+	4,   // 85: slipway.agent.v1.MoveStatus.state:type_name -> slipway.agent.v1.MoveState
+	94,  // 86: slipway.agent.v1.LogsStatus.drains:type_name -> slipway.agent.v1.DrainStatus
+	6,   // 87: slipway.agent.v1.BackupStatus.state:type_name -> slipway.agent.v1.BackupState
+	74,  // 88: slipway.agent.v1.BackupStatus.counts:type_name -> slipway.agent.v1.BackupCounts
+	115, // 89: slipway.agent.v1.CronRun.not_before:type_name -> google.protobuf.Timestamp
+	5,   // 90: slipway.agent.v1.CronRunStatus.state:type_name -> slipway.agent.v1.CronRunState
+	115, // 91: slipway.agent.v1.CronRunStatus.started_at:type_name -> google.protobuf.Timestamp
+	7,   // 92: slipway.agent.v1.BuildStatus.state:type_name -> slipway.agent.v1.BuildState
+	101, // 93: slipway.agent.v1.GetBuildSecretsResponse.variables:type_name -> slipway.agent.v1.BuildVariable
+	63,  // 94: slipway.agent.v1.GetBuildSecretsResponse.registry_logins:type_name -> slipway.agent.v1.RegistryLogin
+	13,  // 95: slipway.agent.v1.GetBackupURLResponse.wal:type_name -> slipway.agent.v1.WALFile
+	9,   // 96: slipway.agent.v1.ProxyStatus.state:type_name -> slipway.agent.v1.WorkloadState
+	9,   // 97: slipway.agent.v1.WorkloadStatus.state:type_name -> slipway.agent.v1.WorkloadState
+	111, // 98: slipway.agent.v1.WorkloadStatus.pre_deploy:type_name -> slipway.agent.v1.PreDeployStatus
+	110, // 99: slipway.agent.v1.WorkloadStatus.trouble:type_name -> slipway.agent.v1.ContainerTrouble
+	109, // 100: slipway.agent.v1.WorkloadStatus.sleep:type_name -> slipway.agent.v1.SleepStatus
+	8,   // 101: slipway.agent.v1.PreDeployStatus.state:type_name -> slipway.agent.v1.PreDeployState
+	54,  // 102: slipway.agent.v1.AgentService.Enroll:input_type -> slipway.agent.v1.EnrollRequest
+	56,  // 103: slipway.agent.v1.AgentService.RenewCertificate:input_type -> slipway.agent.v1.RenewCertificateRequest
+	58,  // 104: slipway.agent.v1.AgentService.WatchDesiredState:input_type -> slipway.agent.v1.WatchDesiredStateRequest
+	91,  // 105: slipway.agent.v1.AgentService.ReportStatus:input_type -> slipway.agent.v1.ReportStatusRequest
+	99,  // 106: slipway.agent.v1.AgentService.GetBuildSecrets:input_type -> slipway.agent.v1.GetBuildSecretsRequest
+	102, // 107: slipway.agent.v1.AgentService.GetBuildSource:input_type -> slipway.agent.v1.GetBuildSourceRequest
+	104, // 108: slipway.agent.v1.AgentService.GetBackupURL:input_type -> slipway.agent.v1.GetBackupURLRequest
+	26,  // 109: slipway.agent.v1.AgentService.WatchRequests:input_type -> slipway.agent.v1.WatchRequestsRequest
+	35,  // 110: slipway.agent.v1.AgentService.Reply:input_type -> slipway.agent.v1.ReplyRequest
+	46,  // 111: slipway.agent.v1.AgentService.ReportMetrics:input_type -> slipway.agent.v1.ReportMetricsRequest
+	24,  // 112: slipway.agent.v1.AgentService.IssueRegistryCertificate:input_type -> slipway.agent.v1.IssueRegistryCertificateRequest
+	22,  // 113: slipway.agent.v1.AgentService.GetAgentBinary:input_type -> slipway.agent.v1.GetAgentBinaryRequest
+	18,  // 114: slipway.agent.v1.AgentService.Shell:input_type -> slipway.agent.v1.ShellRequest
+	14,  // 115: slipway.agent.v1.AgentService.Uptime:input_type -> slipway.agent.v1.UptimeRequest
+	10,  // 116: slipway.agent.v1.AgentService.ShipWAL:input_type -> slipway.agent.v1.ShipWALRequest
+	55,  // 117: slipway.agent.v1.AgentService.Enroll:output_type -> slipway.agent.v1.EnrollResponse
+	57,  // 118: slipway.agent.v1.AgentService.RenewCertificate:output_type -> slipway.agent.v1.RenewCertificateResponse
+	59,  // 119: slipway.agent.v1.AgentService.WatchDesiredState:output_type -> slipway.agent.v1.WatchDesiredStateResponse
+	107, // 120: slipway.agent.v1.AgentService.ReportStatus:output_type -> slipway.agent.v1.ReportStatusResponse
+	100, // 121: slipway.agent.v1.AgentService.GetBuildSecrets:output_type -> slipway.agent.v1.GetBuildSecretsResponse
+	103, // 122: slipway.agent.v1.AgentService.GetBuildSource:output_type -> slipway.agent.v1.GetBuildSourceResponse
+	105, // 123: slipway.agent.v1.AgentService.GetBackupURL:output_type -> slipway.agent.v1.GetBackupURLResponse
+	27,  // 124: slipway.agent.v1.AgentService.WatchRequests:output_type -> slipway.agent.v1.WatchRequestsResponse
+	45,  // 125: slipway.agent.v1.AgentService.Reply:output_type -> slipway.agent.v1.ReplyResponse
+	47,  // 126: slipway.agent.v1.AgentService.ReportMetrics:output_type -> slipway.agent.v1.ReportMetricsResponse
+	25,  // 127: slipway.agent.v1.AgentService.IssueRegistryCertificate:output_type -> slipway.agent.v1.IssueRegistryCertificateResponse
+	23,  // 128: slipway.agent.v1.AgentService.GetAgentBinary:output_type -> slipway.agent.v1.GetAgentBinaryResponse
+	19,  // 129: slipway.agent.v1.AgentService.Shell:output_type -> slipway.agent.v1.ShellResponse
+	15,  // 130: slipway.agent.v1.AgentService.Uptime:output_type -> slipway.agent.v1.UptimeResponse
+	12,  // 131: slipway.agent.v1.AgentService.ShipWAL:output_type -> slipway.agent.v1.ShipWALResponse
+	117, // [117:132] is the sub-list for method output_type
+	102, // [102:117] is the sub-list for method input_type
+	102, // [102:102] is the sub-list for extension type_name
+	102, // [102:102] is the sub-list for extension extendee
+	0,   // [0:102] is the sub-list for field type_name
 }
 
 func init() { file_slipway_agent_v1_agent_proto_init() }
@@ -9086,6 +9499,7 @@ func file_slipway_agent_v1_agent_proto_init() {
 		(*WatchRequestsResponse_Search)(nil),
 		(*WatchRequestsResponse_TestDrain)(nil),
 		(*WatchRequestsResponse_Wake)(nil),
+		(*WatchRequestsResponse_TrafficPages)(nil),
 	}
 	file_slipway_agent_v1_agent_proto_msgTypes[25].OneofWrappers = []any{
 		(*ReplyRequest_Logs)(nil),
@@ -9093,6 +9507,7 @@ func file_slipway_agent_v1_agent_proto_init() {
 		(*ReplyRequest_Upgrade)(nil),
 		(*ReplyRequest_Shell)(nil),
 		(*ReplyRequest_Search)(nil),
+		(*ReplyRequest_TrafficPages)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -9100,7 +9515,7 @@ func file_slipway_agent_v1_agent_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_slipway_agent_v1_agent_proto_rawDesc), len(file_slipway_agent_v1_agent_proto_rawDesc)),
 			NumEnums:      10,
-			NumMessages:   100,
+			NumMessages:   105,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

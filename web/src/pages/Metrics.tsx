@@ -3,6 +3,7 @@ import { api, type Metrics, type MetricsRange, type Service, type TimelineEvent 
 import { Meter, TimeChart, bytes, percent, type ChartMark } from '../charts'
 import { useResource } from '../live'
 import { Button, ErrorNote } from '../ui'
+import { TrafficSection } from './Traffic'
 
 // Metrics (ADR-014): each server's agent sends one-minute averages, which
 // slipd keeps for 7 days.
@@ -36,8 +37,10 @@ export function toMarks(events: TimelineEvent[] | undefined, withService = false
   for (const e of events ?? []) {
     const name = withService && e.service ? `${e.service}: ` : ''
     if (e.kind === 'alert') {
+      // On a service's own charts, "Service down: shop/web" need not name it.
+      const title = !withService && e.service && e.title.endsWith(e.service) ? e.title.split(': ')[0] : e.title
       out.push({ at: Date.parse(e.at), until: e.until ? Date.parse(e.until) : undefined, band: true,
-        label: `${e.title}${e.status === 'firing' ? ' (firing)' : ''}`, detail: e.message })
+        label: `${title}${e.status === 'firing' ? ' (firing)' : ''}`, detail: e.message })
     } else if (e.kind === 'deploy' || e.kind === 'rollback' || e.kind === 'change') {
       const changes = e.changes?.length ? e.changes.slice(0, 4).join('; ') + (e.changes.length > 4 ? `; ${e.changes.length - 4} more` : '') : ''
       out.push({ at: Date.parse(e.at), failed: e.status === 'failed',
@@ -139,10 +142,11 @@ export function ServiceMetricsTab({ s }: { s: Service }) {
     <div className="space-y-4 p-4 sm:p-6">
       <div className="flex items-center gap-2">
         <RangePicker value={range} onChange={setRange} />
-        <span className="text-xs text-zinc-500 max-sm:hidden">{m && m.points.length > 0 && `${step / 60}-minute average${step > 60 ? 's' : ''}`}</span>
         <Button size="sm" className="ml-auto" variant={table ? 'accent' : 'secondary'} aria-pressed={table} onClick={() => setTable((t) => !t)}>Table</Button>
       </div>
       {res.error && <ErrorNote>{res.error}</ErrorNote>}
+      {!s.database && <TrafficSection s={s} range={range} fresh={m} marks={marks} table={table} />}
+      {!s.database && m && <h3 className="pt-2 text-sm font-medium text-zinc-200">What it uses <span className="ml-2 text-xs font-normal text-zinc-500">{step / 60}-minute averages</span></h3>}
       {m && (table ? <MetricsTable m={m} /> : (
         <div className="grid gap-3 xl:grid-cols-2">
           <TimeChart title="CPU (100% is one core)" value={c.last && percent(c.last.cpu)} times={c.times} step={step}

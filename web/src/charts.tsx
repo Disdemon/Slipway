@@ -29,7 +29,199 @@ const MARK_BAD = '#f87171'
 const H = 132
 const PAD = { top: 8, right: 8, bottom: 20, left: 52 }
 
-export function TimeChart({ title, value, times, step, series, format, minTop = 0, reference, loading, binary, marks }: {
+// useWidth measures the box a chart fills.
+function useWidth() {
+  const box = useRef<HTMLDivElement>(null)
+  const [width, setWidth] = useState(0)
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    const ro = new ResizeObserver(([e]) => setWidth(Math.floor(e.contentRect.width)))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  return { box, width }
+}
+
+type Placed = { lines: ChartMark[]; bands: ChartMark[] }
+
+// placed are the marks inside a range; a band may stick out of it.
+function placed(marks: ChartMark[] | undefined, t0: number, t1: number): Placed {
+  return {
+    lines: (marks ?? []).filter((m) => !m.band && m.at >= t0 && m.at <= t1),
+    bands: (marks ?? []).filter((m) => m.band && m.at <= t1 && (m.until ?? Infinity) >= t0),
+  }
+}
+
+// during are the marks between two times.
+const during = (p: Placed, from: number, to: number) => [
+  ...p.lines.filter((m) => m.at >= from && m.at <= to),
+  ...p.bands.filter((m) => m.at <= to && (m.until ?? Infinity) >= from),
+]
+
+function MarkLayer({ shown, x, t0, t1 }: { shown: Placed; x: (t: number) => number; t0: number; t1: number }) {
+  return (
+    <g pointerEvents="none">
+      {shown.bands.map((m, i) => {
+        const x0 = x(Math.max(m.at, t0))
+        const w = Math.max(2, x(Math.min(m.until ?? t1, t1)) - x0)
+        return (
+          <g key={`b${i}`}>
+            <rect x={x0} y={PAD.top} width={w} height={H - PAD.top - PAD.bottom} fill={MARK_BAD} fillOpacity={0.1} />
+            <rect x={x0} y={PAD.top} width={w} height={2} fill={MARK_BAD} fillOpacity={0.7} />
+          </g>
+        )
+      })}
+      {shown.lines.map((m, i) => (
+        <g key={`l${i}`}>
+          <line x1={x(m.at)} x2={x(m.at)} y1={PAD.top} y2={H - PAD.bottom}
+            stroke={m.failed ? MARK_BAD : MARK_LINE} strokeOpacity={0.7} strokeWidth={1} strokeDasharray="3 3" />
+          <circle cx={x(m.at)} cy={PAD.top} r={3} fill={m.failed ? MARK_BAD : MARK_LINE} stroke="var(--color-panel)" strokeWidth={2} />
+        </g>
+      ))}
+    </g>
+  )
+}
+
+const MarkNotes = ({ list }: { list: ChartMark[] }) => (
+  <>
+    {list.map((m, i) => (
+      <div key={i} className="mt-1.5 max-w-72 border-t border-line pt-1.5">
+        <div className="flex items-center gap-1.5 font-medium text-zinc-100">
+          <span className={`size-1.5 shrink-0 rounded-full ${m.band || m.failed ? 'bg-red-400' : 'bg-zinc-400'}`} />{m.label}
+        </div>
+        {m.detail && <div className="mt-0.5 text-zinc-400">{m.detail}</div>}
+      </div>
+    ))}
+  </>
+)
+
+function MarkLegend({ shown }: { shown: Placed }) {
+  const names = [...new Set(shown.bands.map((m) => m.label))]
+  if (shown.lines.length + shown.bands.length === 0) return null
+  return (
+    <div className="mt-1 flex items-center gap-3 text-[11px] text-zinc-500">
+      {shown.lines.length > 0 && (
+        <span className="flex shrink-0 items-center gap-1.5"><span className="h-3 border-l border-dashed border-zinc-400" />Deploy or change</span>
+      )}
+      {shown.bands.length > 0 && (
+        <span className="flex min-w-0 items-center gap-1.5"><span className="h-2.5 w-2 shrink-0 rounded-sm bg-red-400/60" />
+          <span className="min-w-0 truncate" title={names.join('\n')}>{names.length === 1 ? names[0] : `${names.length} alerts: hover to see them`}</span>
+        </span>
+      )}
+    </div>
+  )
+}
+
+const DAY_AND_HALF = 36 * 3600_000
+const axisTime = (t: number, span: number) => new Date(t).toLocaleString(undefined, span > DAY_AND_HALF
+  ? { month: 'short', day: 'numeric' }
+  : { hour: '2-digit', minute: '2-digit' })
+const fullTime = (t: number) => new Date(t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+
+// StackBars counts things over time: one bar a step, its parts stacked in the
+// order given. A part that is there at all is at least 2px high, so that one
+// failure among thousands can be seen.
+export type BarPart = { label: string; note?: string; color: string; values: number[] }
+
+export function StackBars({ title, value, times, step, parts, format, loading, marks }: {
+  title: string
+  value?: ReactNode
+  times: number[] // ms, the start of every step
+  step: number // seconds
+  parts: BarPart[]
+  format: (v: number) => string
+  loading?: boolean
+  marks?: ChartMark[]
+}) {
+  const { box, width } = useWidth()
+  const [hover, setHover] = useState<number | null>(null)
+  const sums = useMemo(() => times.map((_, i) => parts.reduce((n, p) => n + p.values[i], 0)), [times, parts])
+  const n = times.length
+  const t0 = times[0] ?? 0
+  const t1 = (times[n - 1] ?? 0) + step * 1000
+  const ticks = niceTicks(Math.max(4, ...sums)).filter(Number.isInteger)
+  const top = ticks[ticks.length - 1]
+  const iw = width - PAD.left - PAD.right
+  const ih = H - PAD.top - PAD.bottom
+  const x = (t: number) => PAD.left + ((t - t0) / (t1 - t0)) * iw
+  const y = (v: number) => PAD.top + ih - (v / top) * ih
+  const slot = n ? iw / n : 0
+  const gap = slot > 6 ? 2 : 1
+  const shown = placed(marks, t0, t1)
+  const h = hover !== null && hover < n ? hover : null
+  const keys = (e: KeyboardEvent) => {
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      e.preventDefault()
+      setHover((v) => (v === null ? n - 1 : Math.min(n - 1, Math.max(0, v + (e.key === 'ArrowLeft' ? -1 : 1)))))
+    } else if (e.key === 'Escape') setHover(null)
+  }
+  const pick = (e: PointerEvent<SVGRectElement>) => {
+    const r = e.currentTarget.getBoundingClientRect()
+    setHover(Math.min(n - 1, Math.max(0, Math.floor(((e.clientX - r.left) / r.width) * n))))
+  }
+  const used = parts.filter((p) => p.values.some((v) => v > 0))
+  return (
+    <section className="rounded-xl border border-line bg-panel p-4">
+      <div className="mb-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <h4 className="text-xs font-medium text-zinc-400">{title}</h4>
+        {value !== undefined && <span className="text-sm font-semibold tabular-nums text-zinc-100">{value}</span>}
+        <div className="ml-auto flex flex-wrap items-center gap-x-3 text-[11px] text-zinc-400">
+          {used.map((p) => <span key={p.label} className="flex items-center gap-1.5"><span className="size-2 rounded-sm" style={{ background: p.color }} />{p.label}</span>)}
+        </div>
+      </div>
+      <div ref={box} className={`relative transition-opacity ${loading ? 'opacity-60' : ''}`} style={{ height: H }}
+        tabIndex={0} onKeyDown={keys} onBlur={() => setHover(null)} role="img" aria-label={`${title} chart. Use the arrow keys to read values.`}>
+        {width > 80 && n > 0 && (
+          <svg width={width} height={H} className="block overflow-visible">
+            {ticks.map((v) => (
+              <g key={v}>
+                <line x1={PAD.left} x2={width - PAD.right} y1={y(v)} y2={y(v)} stroke="var(--color-line)" strokeWidth={1} />
+                <text x={PAD.left - 8} y={y(v)} dy="0.32em" textAnchor="end" className="fill-zinc-500 text-[10px] tabular-nums">{format(v)}</text>
+              </g>
+            ))}
+            {[t0, (t0 + t1) / 2, t1].map((t, i) => (
+              <text key={i} x={x(t)} y={H - 4} textAnchor={i === 0 ? 'start' : i === 2 ? 'end' : 'middle'} className="fill-zinc-500 text-[10px] tabular-nums">{axisTime(t, t1 - t0)}</text>
+            ))}
+            {h !== null && <rect x={x(times[h])} y={PAD.top} width={slot} height={ih} className="fill-zinc-500" fillOpacity={0.15} />}
+            {times.map((t, i) => {
+              let from = y(0)
+              return parts.map((p) => {
+                const v = p.values[i]
+                if (!v) return null
+                const tall = Math.max(2, (v / top) * ih)
+                from -= tall
+                // The surface shows between the parts of a bar.
+                const cut = from + tall < y(0) && tall > 3 ? 1 : 0
+                return <rect key={`${t}${p.label}`} x={x(t) + gap / 2} y={from} width={Math.max(1, slot - gap)} height={tall - cut} rx={slot > 8 ? 1.5 : 0} fill={p.color} />
+              })
+            })}
+            <MarkLayer shown={shown} x={x} t0={t0} t1={t1} />
+            <rect x={PAD.left} y={0} width={iw} height={H} fill="transparent" onPointerMove={pick} onPointerDown={pick} onPointerLeave={() => setHover(null)} />
+          </svg>
+        )}
+        {h !== null && width > 80 && (
+          <div className="pointer-events-none absolute top-1 z-10 min-w-36 rounded-lg border border-line-strong bg-raised px-2.5 py-2 text-xs shadow-lg"
+            style={x(times[h]) > width / 2 ? { right: width - x(times[h]) + 8 } : { left: x(times[h]) + slot + 8 }}>
+            <div className="mb-1 whitespace-nowrap text-[11px] text-zinc-500">{fullTime(times[h])} to {axisTime(times[h] + step * 1000, 0)}</div>
+            {sums[h] === 0 && <div className="text-zinc-400">None</div>}
+            {[...parts].reverse().filter((p) => p.values[h] > 0).map((p) => (
+              <div key={p.label} className="flex items-center gap-2 whitespace-nowrap">
+                <span className="size-2 shrink-0 rounded-sm" style={{ background: p.color }} />
+                <span className="font-semibold tabular-nums text-zinc-100">{format(p.values[h])}</span>
+                <span className="text-zinc-500">{p.label}{p.note && ` (${p.note})`}</span>
+              </div>
+            ))}
+            <MarkNotes list={during(shown, times[h], times[h] + step * 1000)} />
+          </div>
+        )}
+      </div>
+      <MarkLegend shown={shown} />
+    </section>
+  )
+}
+
+export function TimeChart({ title, value, times, step, series, format, minTop = 0, reference, loading, binary, marks, domain }: {
   title: string
   // value is the headline beside the title: usually the newest reading.
   value?: ReactNode
@@ -45,22 +237,16 @@ export function TimeChart({ title, value, times, step, series, format, minTop = 
   // binary steps the axis in powers of 1024, for bytes.
   binary?: boolean
   marks?: ChartMark[]
+  // domain fixes the time axis, for a chart that has to line up with another.
+  domain?: [number, number]
 }) {
-  const box = useRef<HTMLDivElement>(null)
-  const [width, setWidth] = useState(0)
+  const { box, width } = useWidth()
   const [hover, setHover] = useState<number | null>(null)
-  useEffect(() => {
-    const el = box.current
-    if (!el) return
-    const ro = new ResizeObserver(([e]) => setWidth(Math.floor(e.contentRect.width)))
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [])
 
   const geo = useMemo(() => {
     if (!times.length || width < 80) return null
-    const t0 = times[0]
-    const t1 = Math.max(times[times.length - 1], t0 + step * 1000)
+    const t0 = domain?.[0] ?? times[0]
+    const t1 = domain?.[1] ?? Math.max(times[times.length - 1], t0 + step * 1000)
     let top = Math.max(minTop, reference?.value ?? 0)
     for (const s of series) for (const v of s.values) top = Math.max(top, v)
     const unit = binary && top >= 1024 ? 1024 ** Math.floor(Math.log(top) / Math.log(1024)) : 1
@@ -85,7 +271,8 @@ export function TimeChart({ title, value, times, step, series, format, minTop = 
         if (i === 0 || times[i] - times[i - 1] > gap) {
           if (i > 0) close(i - 1)
           runStart = i
-          line += `M${p}`
+          // A point with no neighbours shows as a dot.
+          line += `M${p}h0`
           area += `M${p}`
         } else {
           line += `L${p}`
@@ -96,26 +283,10 @@ export function TimeChart({ title, value, times, step, series, format, minTop = 
       return { line, area }
     })
     return { x, y, ticks, t0, t1, paths, iw }
-  }, [times, width, step, series, minTop, reference?.value, binary])
+  }, [times, width, step, series, minTop, reference?.value, binary, domain?.[0], domain?.[1]])
 
-  // The marks inside the range; a band is clipped to it.
-  const shown = useMemo(() => {
-    if (!geo || !marks?.length) return { lines: [] as ChartMark[], bands: [] as ChartMark[] }
-    const lines = marks.filter((m) => !m.band && m.at >= geo.t0 && m.at <= geo.t1)
-    const bands = marks.filter((m) => m.band && m.at <= geo.t1 && (m.until ?? Infinity) >= geo.t0)
-    return { lines, bands }
-  }, [geo, marks])
-  const names = [...new Set(shown.bands.map((m) => m.label))]
-  // What happened in the hovered minute: lines within half a step, and the
-  // bands over it.
-  const at = (i: number) => {
-    const t = times[i]
-    const half = (step * 1000) / 2
-    return [
-      ...shown.lines.filter((m) => Math.abs(m.at - t) <= half),
-      ...shown.bands.filter((m) => m.at - half <= t && (m.until ?? Infinity) + half >= t),
-    ]
-  }
+  const shown = useMemo(() => placed(geo ? marks : undefined, geo?.t0 ?? 0, geo?.t1 ?? 0), [geo, marks])
+  const half = (step * 1000) / 2
 
   const pick = (e: PointerEvent<SVGRectElement>) => {
     if (!geo) return
@@ -132,10 +303,6 @@ export function TimeChart({ title, value, times, step, series, format, minTop = 
     } else if (e.key === 'Escape') setHover(null)
   }
 
-  const span = times.length ? times[times.length - 1] - times[0] : 0
-  const tickTime = (t: number) => new Date(t).toLocaleString(undefined, span > 36 * 3600_000
-    ? { month: 'short', day: 'numeric' }
-    : { hour: '2-digit', minute: '2-digit' })
   const h = hover !== null && hover < times.length ? hover : null
 
   return (
@@ -166,7 +333,7 @@ export function TimeChart({ title, value, times, step, series, format, minTop = 
               </g>
             ))}
             {[geo.t0, (geo.t0 + geo.t1) / 2, geo.t1].map((t, i) => (
-              <text key={i} x={geo.x(t)} y={H - 4} textAnchor={i === 0 ? 'start' : i === 2 ? 'end' : 'middle'} className="fill-zinc-500 text-[10px] tabular-nums">{tickTime(t)}</text>
+              <text key={i} x={geo.x(t)} y={H - 4} textAnchor={i === 0 ? 'start' : i === 2 ? 'end' : 'middle'} className="fill-zinc-500 text-[10px] tabular-nums">{axisTime(t, geo.t1 - geo.t0)}</text>
             ))}
             {reference && reference.value > 0 && (
               <g>
@@ -174,23 +341,7 @@ export function TimeChart({ title, value, times, step, series, format, minTop = 
                 <text x={width - PAD.right} y={geo.y(reference.value) - 4} textAnchor="end" className="fill-zinc-400 text-[10px]">{reference.label}</text>
               </g>
             )}
-            {shown.bands.map((m, i) => {
-              const x0 = geo.x(Math.max(m.at, geo.t0))
-              const x1 = geo.x(Math.min(m.until ?? geo.t1, geo.t1))
-              return (
-                <g key={`b${i}`} pointerEvents="none">
-                  <rect x={x0} y={PAD.top} width={Math.max(2, x1 - x0)} height={H - PAD.top - PAD.bottom} fill={MARK_BAD} fillOpacity={0.1} />
-                  <rect x={x0} y={PAD.top} width={Math.max(2, x1 - x0)} height={2} fill={MARK_BAD} fillOpacity={0.7} />
-                </g>
-              )
-            })}
-            {shown.lines.map((m, i) => (
-              <g key={`l${i}`} pointerEvents="none">
-                <line x1={geo.x(m.at)} x2={geo.x(m.at)} y1={PAD.top} y2={H - PAD.bottom}
-                  stroke={m.failed ? MARK_BAD : MARK_LINE} strokeOpacity={0.7} strokeWidth={1} strokeDasharray="3 3" />
-                <circle cx={geo.x(m.at)} cy={PAD.top} r={3} fill={m.failed ? MARK_BAD : MARK_LINE} stroke="var(--color-panel)" strokeWidth={2} />
-              </g>
-            ))}
+            <MarkLayer shown={shown} x={geo.x} t0={geo.t0} t1={geo.t1} />
             {series.length === 1 && <path d={geo.paths[0].area} fill={SERIES[0]} fillOpacity={0.1} />}
             {geo.paths.map((p, i) => (
               <path key={i} d={p.line} fill="none" stroke={SERIES[i]} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
@@ -210,7 +361,7 @@ export function TimeChart({ title, value, times, step, series, format, minTop = 
         {geo && h !== null && (
           <div className="pointer-events-none absolute top-1 z-10 min-w-32 rounded-lg border border-line-strong bg-raised px-2.5 py-2 text-xs shadow-lg"
             style={geo.x(times[h]) > width / 2 ? { right: width - geo.x(times[h]) + 10 } : { left: geo.x(times[h]) + 10 }}>
-            <div className="mb-1 text-[11px] text-zinc-500">{new Date(times[h]).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</div>
+            <div className="mb-1 text-[11px] text-zinc-500">{fullTime(times[h])}</div>
             {series.map((s, i) => (
               <div key={s.label} className="flex items-center gap-2">
                 <span className="h-0.5 w-3 shrink-0 rounded-full" style={{ background: SERIES[i] }} />
@@ -218,29 +369,11 @@ export function TimeChart({ title, value, times, step, series, format, minTop = 
                 <span className="text-zinc-500">{s.label}</span>
               </div>
             ))}
-            {at(h).map((m, i) => (
-              <div key={i} className="mt-1.5 max-w-72 border-t border-line pt-1.5">
-                <div className="flex items-center gap-1.5 font-medium text-zinc-100">
-                  <span className={`size-1.5 shrink-0 rounded-full ${m.band || m.failed ? 'bg-red-400' : 'bg-zinc-400'}`} />{m.label}
-                </div>
-                {m.detail && <div className="mt-0.5 text-zinc-400">{m.detail}</div>}
-              </div>
-            ))}
+            <MarkNotes list={during(shown, times[h] - half, times[h] + half)} />
           </div>
         )}
       </div>
-      {shown.lines.length + shown.bands.length > 0 && (
-        <div className="mt-1 flex items-center gap-3 text-[11px] text-zinc-500">
-          {shown.lines.length > 0 && (
-            <span className="flex shrink-0 items-center gap-1.5"><span className="h-3 border-l border-dashed border-zinc-400" />Deploy or change</span>
-          )}
-          {shown.bands.length > 0 && (
-            <span className="flex min-w-0 items-center gap-1.5"><span className="h-2.5 w-2 shrink-0 rounded-sm bg-red-400/60" />
-              <span className="min-w-0 truncate" title={names.join('\n')}>{names.length === 1 ? names[0] : `${names.length} alerts: hover to see them`}</span>
-            </span>
-          )}
-        </div>
-      )}
+      <MarkLegend shown={shown} />
     </section>
   )
 }

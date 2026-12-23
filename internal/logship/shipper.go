@@ -19,6 +19,7 @@ import (
 	"github.com/Disdemon/Slipway/internal/docker"
 	"github.com/Disdemon/Slipway/internal/fileutil"
 	"github.com/Disdemon/Slipway/internal/logstore"
+	"github.com/Disdemon/Slipway/internal/traffic"
 )
 
 // Runtime is the part of Docker the shipper reads.
@@ -58,6 +59,11 @@ type Shipper struct {
 	Hosts func() map[string]string
 	// AccessLog is the edge proxy's request log file.
 	AccessLog string
+	// Traffic counts the requests in it, by workload.
+	Traffic traffic.Meter
+	// Maintained, if set, reports whether a domain shows its maintenance
+	// page, whose answers are not the service's and are not counted.
+	Maintained func(host string) bool
 	// Dir holds the shipper's own state.
 	Dir string
 	// OnStatus, if set, is called with what the node should report.

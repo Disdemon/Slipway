@@ -34,6 +34,13 @@ workflow fails for a tag without one.
 - **Create** is one search box: your own repositories, every public repository
   on GitHub, databases, ready-made apps and Docker images. Press `C` in a
   project to open it. Picking an image offers its versions.
+- **Traffic.** An app's Metrics tab now starts with its visitors: how many
+  requests, how many failed, how fast they were, and which pages are busiest,
+  slowest or failing. Click a page to see its requests. A project's Metrics page
+  has them for all its apps. `slip metrics` shows them too.
+- A new alert, **Many requests fail**, fires when more than 10% of an app's
+  requests end in a server error over 5 minutes. It is on by default. Upgrade
+  your servers to start counting.
 - **Marketplace.** About 570 ready-made apps, up from about 200, with their
   logos, categories and a search that knows what an app is for. Each has a page
   that shows what it runs, how its parts connect and what it keeps, and deploys

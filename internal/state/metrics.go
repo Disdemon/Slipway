@@ -232,6 +232,9 @@ func (s *PostgresStore) PruneMetrics(ctx context.Context, before time.Time) erro
 	if _, err := s.pool.Exec(ctx, "DELETE FROM node_metrics WHERE at < $1", before); err != nil {
 		return err
 	}
-	_, err := s.pool.Exec(ctx, "DELETE FROM workload_metrics WHERE at < $1", before)
+	if _, err := s.pool.Exec(ctx, "DELETE FROM workload_metrics WHERE at < $1", before); err != nil {
+		return err
+	}
+	_, err := s.pool.Exec(ctx, "DELETE FROM workload_traffic WHERE at < $1", before)
 	return err
 }

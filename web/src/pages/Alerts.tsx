@@ -82,6 +82,7 @@ export const ruleNames: Record<string, string> = {
   cpu_high: 'CPU high',
   out_of_memory: 'Out of memory',
   not_answering: 'Not answering',
+  error_rate: 'Many requests fail',
   backup_failed: 'Backup failed',
   cron_failed: 'Cron job failed',
   cron_skipped: 'Cron job skipped',

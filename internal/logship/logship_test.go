@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -19,6 +20,7 @@ import (
 	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
 	"github.com/Disdemon/Slipway/internal/docker"
 	"github.com/Disdemon/Slipway/internal/logstore"
+	"github.com/Disdemon/Slipway/internal/traffic"
 )
 
 type fakeLine struct {
@@ -196,9 +198,9 @@ func mustJSON(v any) []byte {
 
 func TestParseAccess(t *testing.T) {
 	at := time.Date(2026, 12, 13, 10, 0, 0, 5000, time.UTC)
-	got, host, line, ok := parseAccess([]byte(accessJSON(at, "Shop.example.com:443", "/cart?token=secret", 404)))
-	if !ok || !got.Equal(at) || host != "shop.example.com" {
-		t.Fatalf("%v %q %v", got, host, ok)
+	got, req, line, ok := parseAccess([]byte(accessJSON(at, "Shop.example.com:443", "/cart?token=secret", 404)))
+	if !ok || !got.Equal(at) || req.Host != "shop.example.com" {
+		t.Fatalf("%v %v %v", got, req, ok)
 	}
 	want := `{"method":"GET","host":"shop.example.com","path":"/cart","status":404,"duration_ms":12.35,"bytes":512,"ip":"203.0.113.9","proto":"HTTP/2.0"}`
 	if line != want {
@@ -255,6 +257,49 @@ func TestTheRequestLogIsFollowedAndKeptPerWorkload(t *testing.T) {
 	s.access.read(s.takeAccess)
 	if got := stored(t, s); len(got) != 3 || !strings.Contains(got[2], `"path":"/3"`) {
 		t.Errorf("after a restart: %q", got)
+	}
+}
+
+func TestRequestsAreCountedByMinuteAndPage(t *testing.T) {
+	dir := t.TempDir()
+	s := newShipper(t, newRuntime(), dir)
+	s.access.path = filepath.Join(dir, "access.log")
+	s.Hosts = func() map[string]string {
+		return map[string]string{"shop.example.com": "web", "closed.example.com": "web"}
+	}
+	s.Maintained = func(host string) bool { return host == "closed.example.com" }
+	now := time.Now()
+	text := accessJSON(now.Add(-time.Hour), "shop.example.com", "/old", 200)
+	for i, status := range []int{200, 200, 404, 503} {
+		text += accessJSON(now.Add(time.Duration(i)*time.Millisecond), "shop.example.com", "/orders/"+strconv.Itoa(i), status)
+	}
+	text += accessJSON(now.Add(time.Second), "shop.example.com", "/", 200)
+	text += accessJSON(now.Add(2*time.Second), "closed.example.com", "/", 503)
+	appendFile(t, s.access.path, text)
+	s.access.read(s.takeAccess)
+
+	var total traffic.Counts
+	for _, w := range s.Traffic.Take(now.Add(time.Minute).Unix()) {
+		if len(w) != 1 {
+			t.Fatalf("counted %v", w)
+		}
+		total.Merge(*w["web"])
+	}
+	// The maintenance page's answer is not the service's.
+	if total.OK != 4 || total.ClientErrors != 1 || total.ServerErrors != 1 {
+		t.Fatalf("counted %+v", total)
+	}
+
+	got, err := s.TrafficPages(context.Background(), &agentv1.TrafficPagesRequest{ServiceId: "svc_web", SinceNanos: now.Add(-time.Minute).UnixNano()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := got.GetPages(); len(p) != 2 || p[0].GetPath() != "/orders/:id" || p[0].GetMethod() != "GET" ||
+		p[0].GetCounts().GetOk() != 2 || p[0].GetCounts().GetServerErrors() != 1 || p[1].GetPath() != "/" || got.GetMoreBeforeNanos() != 0 {
+		t.Fatalf("pages = %v", got)
+	}
+	if none, err := s.TrafficPages(context.Background(), &agentv1.TrafficPagesRequest{ServiceId: "svc_other"}); err != nil || len(none.GetPages()) != 0 {
+		t.Fatalf("another service's pages = %v %v", none, err)
 	}
 }
 

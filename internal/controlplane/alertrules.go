@@ -29,6 +29,7 @@ const (
 	RuleCronSkipped  = "cron_skipped"
 	RuleOutOfMemory  = "out_of_memory"
 	RuleNotAnswering = "not_answering"
+	RuleErrorRate    = "error_rate"
 )
 
 // What a rule is about. A project can tune the rules about its services,
@@ -63,6 +64,9 @@ const maxHold = 24 * time.Hour
 // much of every service's samples, so one project's setting costs them all.
 const maxRestartWindow = time.Hour
 
+// maxErrorWindow does the same for the requests an error rate is taken over.
+const maxErrorWindow = time.Hour
+
 // AlertRule is one of the built-in rules, with the values in effect.
 type AlertRule struct {
 	ID          string `json:"id"`
@@ -76,8 +80,8 @@ type AlertRule struct {
 	Unit          string `json:"unit,omitempty"`
 	ThresholdFrom string `json:"threshold_from,omitempty"`
 	// ForSeconds is how long the condition must hold, nil for rules that
-	// fire on an event. For a restart loop it is the window restarts are
-	// counted over.
+	// fire on an event. For a restart loop and an error rate it is the
+	// window restarts or requests are counted over.
 	ForSeconds *int   `json:"for_seconds,omitempty"`
 	ForFrom    string `json:"for_from,omitempty"`
 
@@ -165,6 +169,13 @@ var AlertRules = defaultRules([]AlertRule{
 		describe: text("A service, or part of it, ran out of memory and was stopped. The alert ends after " + periodText(troubleOver) + " without it happening again.")},
 	{ID: RuleNotAnswering, Name: "Not answering", Scope: ScopeProject,
 		describe: text("A service with a domain or a health check page stopped answering, or was restarted for that. The alert ends after " + periodText(troubleOver) + " without it happening again.")},
+	{ID: RuleErrorRate, Name: "Many requests fail", Scope: ScopeProject,
+		limit: percentRule(ErrorRate),
+		hold:  &holdRange{def: ErrorRateWindow, min: time.Minute, max: maxErrorWindow},
+		describe: func(n int, d time.Duration) string {
+			return fmt.Sprintf("A service answered more than %d%% of its requests with an error of its own (status 500 to 599) over %s, and at least %d requests came in.",
+				n, periodText(d), errorRateRequests)
+		}},
 	{ID: RuleBackupFailed, Name: "Backup failed", Scope: ScopeProject,
 		describe: text("A database's newest backup failed, until one succeeds.")},
 	{ID: RuleCronFailed, Name: "Cron job failed", Scope: ScopeProject,
