@@ -467,6 +467,9 @@ message WatchDesiredStateRequest {
   // cpu_reserved_millis. slipd gives no new version that has either to an
   // agent that does not say so.
   bool reservations = 7;
+  // The agent runs DesiredState.moves and keeps Workload.stopped. slipd
+  // moves no service from or to an agent that does not say so.
+  bool moves = 8;
 }
 
 message WatchDesiredStateResponse {
@@ -520,6 +523,48 @@ message DesiredState {
   // stores them with the defaults and sends them nowhere. See
   // docs/adr/0051-stored-logs.md.
   LogSettings logs = 15;
+  // The node's part in moving services between servers. See
+  // docs/adr/0060-moving-a-service.md.
+  repeated Move moves = 16;
+}
+
+// Move is one node's part in moving a service, with the files in its
+// volumes, to another node.
+message Move {
+  string workload = 1;
+  // Numbered per service.
+  uint64 number = 2;
+  MoveStep step = 3;
+  // The service's volumes, each a directory of the copy.
+  repeated BackupVolume volumes = 4;
+  string service_id = 5;
+  // The other node: the one that may fetch the files, or that has them.
+  string peer = 6;
+  // For the new node: host:port of the old one on the mesh.
+  string address = 7;
+  // For the new node: volumes with these names there are an older copy of
+  // this service's and may be replaced.
+  bool replace = 8;
+  // For the new node: the image to have ready before the service stops, and
+  // the registry it comes from, as for a workload.
+  string image = 9;
+  string image_source = 10;
+  // For a cleanup: remove only volumes this move made.
+  bool only_moved = 11;
+}
+
+enum MoveStep {
+  MOVE_STEP_UNSPECIFIED = 0;
+  // On the old node: say how much there is to copy. The service runs.
+  MOVE_STEP_MEASURE = 1;
+  // On the old node: hand out the files, once nothing uses them.
+  MOVE_STEP_SEND = 2;
+  // On the new node: check that the copy can work, and get the image.
+  MOVE_STEP_PREPARE = 3;
+  // On the new node: fetch the files and check them.
+  MOVE_STEP_RECEIVE = 4;
+  // Remove a copy that is no longer needed.
+  MOVE_STEP_CLEANUP = 5;
 }
 
 // LogSettings tells a node how to keep and ship the logs of its workloads.
@@ -880,6 +925,9 @@ message Workload {
   // See docs/adr/0059-sensible-limits.md.
   int64 memory_reserved_bytes = 20;
   int64 cpu_reserved_millis = 21;
+  // When not empty, keep the workload stopped, and say this about it: its
+  // files are being copied to another server. Not part of the spec.
+  string stopped = 22;
 }
 
 // ConfigFile is a file whose content is the value of one of the workload's
@@ -961,6 +1009,33 @@ message ReportStatusRequest {
   repeated CronRunStatus cron_runs = 7;
   // The node's stored logs and drains.
   LogsStatus logs = 8;
+  // The node's moves in the desired state, as far as it has got with them.
+  repeated MoveStatus moves = 9;
+}
+
+// MoveStatus is how far a node is with its part of a move.
+message MoveStatus {
+  string workload = 1;
+  uint64 number = 2;
+  MoveStep step = 3;
+  MoveState state = 4;
+  // Why it failed.
+  string message = 5;
+  // Bytes of the service's files copied so far.
+  uint64 bytes = 6;
+  // About how many bytes there are; 0 when not known yet.
+  uint64 total_bytes = 7;
+  // Files copied, once done.
+  uint64 files = 8;
+}
+
+enum MoveState {
+  MOVE_STATE_UNSPECIFIED = 0;
+  MOVE_STATE_RUNNING = 1;
+  // All files are there; they are being read back and compared.
+  MOVE_STATE_CHECKING = 2;
+  MOVE_STATE_DONE = 3;
+  MOVE_STATE_FAILED = 4;
 }
 
 // LogsStatus is what a node reports about its stored logs and drains.

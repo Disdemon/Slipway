@@ -110,6 +110,13 @@ func (r *reports) backups(nodeID string) map[string]*agentv1.BackupStatus {
 	return out
 }
 
+// moves returns what a node last reported about its parts in moves.
+func (r *reports) moves(nodeID string) []*agentv1.MoveStatus {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.byID[nodeID].req.GetMoves()
+}
+
 // cronRuns returns the cron run statuses a node last reported, by job and
 // number.
 func (r *reports) cronRuns(nodeID string) map[string]*agentv1.CronRunStatus {
@@ -177,7 +184,9 @@ func desiredState(node state.Node, services []state.Service, builds []state.Buil
 			continue
 		}
 		w := svc.Workload()
-		if svc.PITR != nil && svc.Database != nil && svc.Database.Engine == state.EnginePostgres && svc.Replica <= 1 {
+		if svc.PITR != nil && svc.Database != nil && svc.Database.Engine == state.EnginePostgres && svc.Replica <= 1 &&
+			// What it wrote is shipped once it has settled on one server.
+			!svc.OfflineForMove() {
 			doc.PitrWorkloads = append(doc.PitrWorkloads, w.Name)
 		}
 		pw := w.Proto()

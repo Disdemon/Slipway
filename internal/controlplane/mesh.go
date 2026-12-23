@@ -72,8 +72,9 @@ func (cp *ControlPlane) observedEndpoint(ctx context.Context) string {
 
 // meshState adds the mesh to a node's desired state: its peers, and a
 // network for each environment it runs, with the names of that environment's
-// services on other nodes. Workloads learn their network.
-func (cp *ControlPlane) meshState(ctx context.Context, doc *agentv1.DesiredState, services []state.Service) error {
+// services on other nodes. Workloads learn their network. passing are the
+// services that moved away whose requests the node passes on.
+func (cp *ControlPlane) meshState(ctx context.Context, doc *agentv1.DesiredState, services, passing []state.Service) error {
 	for i, svc := range nonEmptyImages(services) {
 		doc.Workloads[i].Service = svc.Name
 		doc.Workloads[i].Domain = state.MeshDomain(svc.Project, svc.Environment)
@@ -120,7 +121,8 @@ func (cp *ControlPlane) meshState(ctx context.Context, doc *agentv1.DesiredState
 	for _, w := range doc.Workloads {
 		w.Network = networks[w.GetDomain()]
 	}
-	acmePeers(doc, services, view, p)
+	acmePeers(doc, append(slices.Clone(services), passing...), view, p)
+	moveAddresses(doc, view, p)
 	m.PublicPorts = publicPorts(services)
 	doc.Mesh = m
 	return cp.registryState(ctx, doc, view)
@@ -139,6 +141,11 @@ func (cp *ControlPlane) registryState(ctx context.Context, doc *agentv1.DesiredS
 			images = append(images, w.GetImage())
 		}
 	}
+	for _, mv := range doc.Moves {
+		if workload.IsBuiltImage(mv.GetImage()) {
+			images = append(images, mv.GetImage())
+		}
+	}
 	builders, err := cp.store.BuildNodes(ctx, images)
 	if err != nil {
 		return err
@@ -146,6 +153,11 @@ func (cp *ControlPlane) registryState(ctx context.Context, doc *agentv1.DesiredS
 	for _, w := range doc.Workloads {
 		if i, ok := index[builders[w.GetImage()]]; ok {
 			w.ImageSource = mesh.RegistryAddress(cp.mesh.NodeAddress(i))
+		}
+	}
+	for _, mv := range doc.Moves {
+		if i, ok := index[builders[mv.GetImage()]]; ok {
+			mv.ImageSource = mesh.RegistryAddress(cp.mesh.NodeAddress(i))
 		}
 	}
 	if doc.Builder != nil {
@@ -213,7 +225,7 @@ func (cp *ControlPlane) refreshVariables(ctx context.Context) {
 	cp.notify(change)
 }
 
-// acmePeers gives each route of a replicated service the edge proxies of
+// acmePeers gives each route of a service that several nodes serve the edge proxies of
 // the other nodes that serve it, by their address on the environment's
 // network. See docs/adr/0034-replicas.md.
 func acmePeers(doc *agentv1.DesiredState, services []state.Service, view state.MeshView, p mesh.Plan) {
@@ -227,7 +239,7 @@ func acmePeers(doc *agentv1.DesiredState, services []state.Service, view state.M
 	}
 	byWorkload := map[string]state.Service{}
 	for _, svc := range services {
-		if svc.Replicas > 1 {
+		if len(servedBy(svc)) > 1 {
 			byWorkload[svc.WorkloadName()] = svc
 		}
 	}
@@ -237,11 +249,11 @@ func acmePeers(doc *agentv1.DesiredState, services []state.Service, view state.M
 			continue
 		}
 		domain := state.MeshDomain(svc.Project, svc.Environment)
-		for _, pl := range svc.Placements() {
-			if pl.NodeID == "" || pl.NodeID == doc.GetNodeId() {
+		for _, id := range servedBy(svc) {
+			if id == doc.GetNodeId() {
 				continue
 			}
-			sub, ok := subnets[domain][pl.NodeID]
+			sub, ok := subnets[domain][id]
 			if !ok {
 				continue
 			}

@@ -202,7 +202,7 @@ func TestAnOldAgentServesNoProtectedDomain(t *testing.T) {
 	}
 
 	// The server's agent is replaced by one that knows no passwords.
-	cp.hub.subscribe("n1", now, true, true, false, true, true)
+	cp.hub.subscribe("n1", now, true, true, false, true, true, true)
 	if r := routeOf(t, cp, "n1", locked); r != nil {
 		t.Fatalf("served without its password: %v", r)
 	}

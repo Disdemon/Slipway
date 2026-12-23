@@ -1,0 +1,57 @@
+package api
+
+import "net/http"
+
+// Moving a service to another server with its files; see
+// docs/adr/0060-moving-a-service.md.
+
+func (s *server) moveService(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		// To is the server's ID or host name.
+		To string `json:"to"`
+	}
+	if !decodeStrict(w, r, &req, 1<<10) {
+		return
+	}
+	v, err := s.cp.MoveService(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"), req.To)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, v)
+}
+
+func (s *server) cancelMove(w http.ResponseWriter, r *http.Request) {
+	v, err := s.cp.CancelMove(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, v)
+}
+
+func (s *server) cleanUpMoves(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		// Force cleans up although a domain still points at the old server.
+		Force bool `json:"force"`
+	}
+	if !decodeStrict(w, r, &req, 1<<10) {
+		return
+	}
+	v, err := s.cp.CleanUpMoves(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"), req.Force)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, v)
+}
+
+// moveDNS says where a moved service's domains point.
+func (s *server) moveDNS(w http.ResponseWriter, r *http.Request) {
+	v, err := s.cp.MoveDNS(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, v)
+}

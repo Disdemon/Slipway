@@ -65,6 +65,7 @@ later record supersedes an earlier one instead.
 | [057](0057-protecting-the-server.md) | Protecting the server from its apps | Accepted |
 | [058](0058-recovery.md) | Recovering running apps, and saying what happened | Accepted |
 | [059](0059-sensible-limits.md) | Limits next to real use, and reserved memory and CPU | Accepted |
+| [060](0060-moving-a-service.md) | Moving a service to another server with its files | Accepted |
 
 ## Template
 

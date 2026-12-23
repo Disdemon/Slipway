@@ -23,6 +23,8 @@ type hub struct {
 	noFiles map[string]bool
 	// noReserve marks those whose agent reserves no memory or CPU.
 	noReserve map[string]bool
+	// noMoves marks those whose agent moves no services.
+	noMoves map[string]bool
 }
 
 type subscription struct {
@@ -41,10 +43,11 @@ func newHub() *hub {
 		noEdgeRules: map[string]bool{},
 		noFiles:     map[string]bool{},
 		noReserve:   map[string]bool{},
+		noMoves:     map[string]bool{},
 	}
 }
 
-func (h *hub) subscribe(nodeID string, now time.Time, preDeploy, cronHold, edgeRules, files, reservations bool) *subscription {
+func (h *hub) subscribe(nodeID string, now time.Time, preDeploy, cronHold, edgeRules, files, reservations, moves bool) *subscription {
 	sub := &subscription{nodeID: nodeID, wake: make(chan struct{}, 1)}
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -58,6 +61,7 @@ func (h *hub) subscribe(nodeID string, now time.Time, preDeploy, cronHold, edgeR
 	h.noEdgeRules[nodeID] = !edgeRules
 	h.noFiles[nodeID] = !files
 	h.noReserve[nodeID] = !reservations
+	h.noMoves[nodeID] = !moves
 	return sub
 }
 
@@ -99,6 +103,14 @@ func (h *hub) lacksReservations(nodeID string) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return len(h.subs[nodeID]) > 0 && h.noReserve[nodeID]
+}
+
+// lacksMoves reports whether a node is connected with an agent that cannot
+// take part in moving a service.
+func (h *hub) lacksMoves(nodeID string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return len(h.subs[nodeID]) > 0 && h.noMoves[nodeID]
 }
 
 func (h *hub) unsubscribe(sub *subscription, now time.Time) {

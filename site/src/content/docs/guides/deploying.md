@@ -14,7 +14,7 @@ slip run --name app --image nginx:1.27 --domain app.localhost   # serve it over 
 slip ps                                                    # services, where they run, their status
 ```
 
-`slip run` creates the service, or replaces it if the name exists in the project. The flags describe the whole service: leaving out `--node` or `--domain` removes an earlier pin or domains. Slipway picks a server for each service. `--node <node-id>` pins it to one.
+`slip run` creates the service, or replaces it if the name exists in the project. The flags describe the whole service: leaving out `--node` or `--domain` removes an earlier pin or domains. Slipway picks a server for each service. `--node <node-id>` pins it to one. To take an app that keeps files to another server, [move it](/guides/servers-and-scaling/#move-an-app-to-another-server).
 
 Useful flags: `--cpus`, `--memory`, `--reserve-cpus`, `--reserve-memory`, `-e KEY=VALUE`, `-v NAME:/path`, `--project`, `--environment`. A command after `--` replaces the image's command. See `slip run -h` or the [CLI reference](/reference/cli/) for all of them.
 

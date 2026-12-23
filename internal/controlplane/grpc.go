@@ -226,7 +226,7 @@ func (s *agentService) WatchDesiredState(req *agentv1.WatchDesiredStateRequest, 
 
 	// Subscribe before the first read so a change between the read and the
 	// wait is not missed.
-	sub := cp.hub.subscribe(nodeID, cp.now(), req.GetPreDeploy(), req.GetCronHold(), req.GetEdgeRules(), req.GetFiles(), req.GetReservations())
+	sub := cp.hub.subscribe(nodeID, cp.now(), req.GetPreDeploy(), req.GetCronHold(), req.GetEdgeRules(), req.GetFiles(), req.GetReservations(), req.GetMoves())
 	cp.emitNode(EventNode, nodeID)
 	defer func() {
 		cp.hub.unsubscribe(sub, cp.now())
@@ -267,7 +267,12 @@ func (s *agentService) WatchDesiredState(req *agentv1.WatchDesiredStateRequest, 
 			if doc.StatusDomains, err = cp.store.StatusDomains(ctx); err != nil {
 				return status.Error(codes.Internal, "look up status pages")
 			}
-			if err := cp.meshState(ctx, doc, services); err != nil {
+			passing, err := cp.moveState(ctx, doc, services)
+			if err != nil {
+				cp.log.Error("move state", "node_id", nodeID, "err", err)
+				return status.Error(codes.Internal, "look up moves")
+			}
+			if err := cp.meshState(ctx, doc, services, passing); err != nil {
 				cp.log.Error("mesh state", "node_id", nodeID, "err", err)
 				return status.Error(codes.Internal, "look up the mesh")
 			}
@@ -354,6 +359,13 @@ func (s *agentService) ReportStatus(ctx context.Context, req *agentv1.ReportStat
 		c.Message = cleanMessage(c.GetMessage())
 		c.Output = state.TrimOutput(cleanLog(c.GetOutput()))
 	}
+	if len(req.GetMoves()) > maxBuilds {
+		return nil, status.Error(codes.InvalidArgument, "too many moves in report")
+	}
+	for _, m := range req.GetMoves() {
+		m.Workload = clean(m.GetWorkload())
+		m.Message = cleanMessage(m.GetMessage())
+	}
 	cleanPrune(req.GetLastPrune())
 	cleanLogsStatus(req.GetLogs())
 	nodeID := nodeIDFrom(ctx)
@@ -381,6 +393,9 @@ func (s *agentService) ReportStatus(ctx context.Context, req *agentv1.ReportStat
 	if !proto.Equal(prunedBefore, req.GetLastPrune()) {
 		s.cp.emitNode(EventNode, nodeID)
 	}
+	// Moves first: a service that will not start where it moved to goes back
+	// rather than fail its deploy.
+	s.cp.settleMoves(ctx, nodeID)
 	if err := s.cp.settleDeploys(ctx, nodeID, changed); err != nil {
 		return nil, status.Error(codes.Unavailable, "could not record the pre-deploy command; send it again")
 	}

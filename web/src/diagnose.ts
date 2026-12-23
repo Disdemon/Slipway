@@ -27,6 +27,10 @@ export function diagnose(s: Service, node?: Node, deploys?: Deploy[], builds?: B
       detail: `Slipway has not heard from ${node.id} since ${node.last_seen ? new Date(node.last_seen).toLocaleString() : 'it joined'}. The service may still be running there.`,
     }
   }
+  const move = s.moves?.find((m) => !m.finished_at)
+  if (move && move.status !== 'preparing') {
+    return { tone: 'busy', label: 'Moving to another server', short: 'Moving', detail: move.status === 'starting' ? 'It is starting there.' : 'It is offline while its files are copied.' }
+  }
   const commit = b.commit?.slice(0, 12)
   if (s.git && !s.spec.image) {
     if (b.status === 'waiting') return { tone: 'busy', label: 'Waiting for CI', detail: b.message || `${commit} is built once its checks pass.` }

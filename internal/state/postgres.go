@@ -209,6 +209,9 @@ func (s *PostgresStore) BumpGeneration(ctx context.Context, id string) (uint64, 
 func (s *PostgresStore) DeleteNode(ctx context.Context, id string) (Change, error) {
 	var change Change
 	err := s.placementTx(ctx, func(tx pgx.Tx) error {
+		if err := s.leaveMoves(ctx, tx, id, time.Now()); err != nil {
+			return err
+		}
 		tag, err := tx.Exec(ctx, "DELETE FROM nodes WHERE id = $1", id)
 		if err != nil {
 			return err
@@ -369,7 +372,7 @@ const serviceSelect = `SELECT s.id, p.name, e.name, s.name, s.spec, coalesce(s.p
 	          FROM service_replicas r WHERE r.service_id = s.id), '[]'::jsonb),
 	s.public_port, s.public_allow, s.public_cert, s.public_key,
 	CASE WHEN s.public_port IS NULL THEN '' ELSE coalesce((SELECT n.mesh_endpoint FROM nodes n WHERE n.id = s.node_id), '') END,
-	s.volume_backup, s.drill, s.pitr, s.restored_from,
+	s.volume_backup, s.drill, s.pitr, s.restored_from, ` + movesColumn + `,
 	coalesce(dr.number, 0), coalesce(dr.status, ''), dr.finished_at, coalesce(dr.restore_of, 0), coalesce(dr.message, ''),
 	CASE WHEN s.database IS NULL THEN NULL ELSE (SELECT max(v.finished_at) FROM backups v
 	     WHERE v.service_id = s.id AND v.kind = 'drill' AND v.status = 'succeeded') END,
@@ -389,7 +392,7 @@ const whereService = " WHERE p.name = $1 AND e.name = $2 AND s.name = $3"
 
 func (s *PostgresStore) scanService(row pgx.Row) (Service, error) {
 	var svc Service
-	var spec, domains, git, secrets, resolved, database, replicas, volumeBackup, drill, pitr, restoredFrom, buildVars []byte
+	var spec, domains, git, secrets, resolved, database, replicas, volumeBackup, drill, pitr, restoredFrom, moves, buildVars []byte
 	var drillSum DrillSummary
 	var drillStatus string
 	var status, buildStatus, preDeploy string
@@ -404,7 +407,7 @@ func (s *PostgresStore) scanService(row pgx.Row) (Service, error) {
 		&git, &svc.GitTokenSet,
 		&svc.Build.Number, &buildStatus, &svc.Build.Commit, &svc.Build.Message, &svc.Build.CIURL, &svc.Preview,
 		&secrets, &resolved, &database, &svc.Stack, &svc.projectID, &svc.Replicas, &replicas,
-		&publicPort, &publicAllow, &publicCert, &publicKey, &endpoint, &volumeBackup, &drill, &pitr, &restoredFrom,
+		&publicPort, &publicAllow, &publicCert, &publicKey, &endpoint, &volumeBackup, &drill, &pitr, &restoredFrom, &moves,
 		&drillSum.Number, &drillStatus, &drillSum.FinishedAt, &drillSum.Backup, &drillSum.Message, &drillSum.Verified, &buildVars, &maintenance)
 	svc.Deploy.Status = DeployStatus(status)
 	svc.Deploy.PreDeploy = PreDeployStatus(preDeploy)
@@ -450,6 +453,12 @@ func (s *PostgresStore) scanService(row pgx.Row) (Service, error) {
 	}
 	if len(svc.ReplicaNodes) == 0 {
 		svc.ReplicaNodes = nil
+	}
+	if err := json.Unmarshal(moves, &svc.Moves); err != nil {
+		return Service{}, fmt.Errorf("service %s moves: %w", svc.ID, err)
+	}
+	if len(svc.Moves) == 0 {
+		svc.Moves = nil
 	}
 	scope := projectScope(svc.projectID)
 	if err := s.keys.openJSON(scope, labelSecrets, secrets, &svc.Secrets); err != nil {
@@ -835,6 +844,17 @@ func (s *PostgresStore) putServiceTx(ctx context.Context, tx pgx.Tx, project, en
 	if unchanged && svc.NodeID != "" {
 		return svc, change, nil // nothing to do
 	}
+	if found && !meta.fromBuild && !meta.automatic {
+		if err := steady(existing); err != nil {
+			return svc, change, err
+		}
+	}
+	// Its files stay where they are: it would start there without them.
+	if found && len(existing.Spec.Volumes) > 0 && len(spec.Volumes) > 0 && existing.WasPlaced && existing.NodeID != "" &&
+		pinnedNode != "" && pinnedNode != existing.NodeID {
+		return svc, change, kindError(ErrInvalid, fmt.Errorf(
+			"%s keeps files on its server, and would start without them on another; move it with its files with: slip move %s <server>", existing.Label(), svc.Name))
+	}
 	svc.UpdatedAt = now
 	if err := s.checkNamesFree(ctx, tx, e.id, svc); err != nil {
 		return svc, change, err
@@ -1103,6 +1123,9 @@ func (s *PostgresStore) DeleteService(ctx context.Context, project, env, name st
 		if err != nil {
 			return err
 		}
+		if err := steady(svc); err != nil {
+			return err
+		}
 		others, err := s.listServices(ctx, tx, "e.name = $1 AND p.name = $2 AND s.id <> $3", svc.Environment, project, svc.ID)
 		if err != nil {
 			return err
@@ -1118,6 +1141,9 @@ func (s *PostgresStore) DeleteService(ctx context.Context, project, env, name st
 		}
 		for _, r := range svc.Placements() {
 			change.Nodes = appendNode(change.Nodes, r.NodeID)
+		}
+		for _, id := range svc.Forwarders() {
+			change.Nodes = appendNode(change.Nodes, id)
 		}
 		return bumpNodes(ctx, tx, change.Nodes)
 	})

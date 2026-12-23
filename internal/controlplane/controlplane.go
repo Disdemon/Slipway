@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
@@ -117,6 +118,8 @@ type ControlPlane struct {
 	agentEndpoint string
 	// outboundIP is this server's address on the internet; see nodeAddresses.
 	outboundIP func() string
+	// lookupHost finds the addresses a domain points at; see MoveDNS.
+	lookupHost func(ctx context.Context, host string) ([]netip.Addr, error)
 	acmeEmail  string
 	log        *slog.Logger
 	now        func() time.Time
@@ -265,6 +268,7 @@ func New(cfg Config, store state.Store) (*ControlPlane, error) {
 		hosts:         cfg.Hosts,
 		agentEndpoint: cfg.AgentEndpoint,
 		outboundIP:    outboundIP,
+		lookupHost:    lookupHost,
 		acmeEmail:     cfg.ACMEEmail,
 		log:           cfg.Logger,
 		now:           cfg.Now,

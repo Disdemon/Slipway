@@ -1,6 +1,6 @@
 ---
 title: Servers and scaling
-description: Add servers, connect them in a private mesh, build and store images, clean up disks, run replicas and create cloud servers.
+description: Add servers, connect them in a private mesh, build and store images, clean up disks, move apps between servers, run replicas and create cloud servers.
 sidebar: { order: 8 }
 ---
 
@@ -60,6 +60,35 @@ To keep memory and CPU for the apps that matter most, [reserve some for them](/g
 
 This applies to each app from its first deploy after you upgrade. The memory kept back needs Docker's systemd driver on cgroup v2, the default on Ubuntu 22.04 and later and Debian 12.
 
+## Move an app to another server
+
+Move an app or a database with its files under **Settings → Server → Move to another server**, or with:
+
+```sh
+slip move photos srv-2             # by the server's name or ID
+slip move --cancel photos          # until it starts on the new server
+```
+
+1. The new server checks that it can reach the old one and has room. The app still runs.
+2. The app stops and its files are copied over the private mesh. Its domains show a maintenance page, and no outage alert is sent. It is offline for as long as the copy takes, so pick a quiet moment for a large one.
+3. Every file is checked, and the app starts on the new server.
+
+If anything goes wrong before that, the app starts again on the old server, whose files were only read.
+
+**Finish the move.** The old server passes visitors on to the new one, so keep it switched on until you have changed the DNS. The app's settings show the address to use and where each domain points now. Then choose **Clean up**, or:
+
+```sh
+slip move --clean-up photos        # deletes the old copy
+```
+
+Slipway does not clean up while a domain still points at the old server, unless you add `--force`.
+
+- **Free addresses** ending in `sslip.io` contain the old server's IP address. Give the app a new one before you clean up.
+- **A public database** gets the new server's address. Change it in the clients that connect from outside.
+- An app with replicas, a preview, and an app that shares a volume with another one cannot be moved.
+- An app with files needs both servers on the private mesh, and a database needs both to have the same type of processor.
+- Special attributes and access lists (xattrs and ACLs) that an app set on its files are not copied. Owners, permissions, times and links are.
+
 ## Replicas
 
 Run a service on several servers:
@@ -108,3 +137,4 @@ When you remove a server Slipway made, its services move first. Slipway destroys
 - [ADR-025: Image cleanup](/adr/0025-image-cleanup/)
 - [ADR-034: Replicas](/adr/0034-replicas/)
 - [ADR-044: Cloud servers, DNS records and wildcard certificates](/adr/0044-cloud-servers-dns-and-wildcards/)
+- [ADR-060: Moving a service](/adr/0060-moving-a-service/)

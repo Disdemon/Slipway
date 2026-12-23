@@ -25,6 +25,11 @@ workflow fails for a tag without one.
   deploy an app that reserves some.
 - The Servers page shows each server's memory, which services use most of it,
   and a warning when more is reserved than there is.
+- Move an app or a database to another server with its files, in its settings
+  or with `slip move`. It is offline while the files are copied. If anything
+  goes wrong it starts again where it was. Upgrade both servers first.
+- Pinning an app that has files to another server is now refused. It used to
+  start there with empty folders; use `slip move`.
 
 ## v0.1.1
 

@@ -701,11 +701,12 @@ const afterMaintenance = 10 * time.Second
 func maintainedHosts(services []state.Service) map[string]state.Maintenance {
 	out := map[string]state.Maintenance{}
 	for _, svc := range services {
-		if svc.Maintenance == nil {
+		m := svc.Downtime()
+		if !m.Enabled && m.EndedAt == nil {
 			continue
 		}
 		for _, d := range svc.Domains {
-			out[strings.ToLower(d.Host)] = *svc.Maintenance
+			out[strings.ToLower(d.Host)] = m
 		}
 	}
 	return out

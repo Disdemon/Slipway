@@ -23,6 +23,9 @@ func (cp *ControlPlane) settleDeploys(ctx context.Context, nodeID string, change
 	}
 	var unrecorded error
 	for _, svc := range pending {
+		if svc.OfflineForMove() {
+			continue // it has no place to run until the move ends
+		}
 		if svc.NeedsPreDeploy() {
 			ran, err := cp.settlePreDeploy(ctx, &svc)
 			if err != nil {
