@@ -785,6 +785,23 @@ export type Alert = {
   started_at: string
   resolved_at?: string
 }
+// InboxItem is one thing in the member's own inbox (ADR-068).
+export type InboxItem = {
+  id: string
+  kind: 'alert' | 'approval' | 'update'
+  rule?: string
+  subject?: string
+  project?: string
+  environment?: string
+  service?: string
+  message: string
+  open: boolean
+  plan_status?: PlanStatus
+  auto?: boolean
+  at: string
+  ended_at?: string
+  read: boolean
+}
 // AlertValueSource is where a rule's value comes from (ADR-054).
 export type AlertValueSource = 'default' | 'global' | 'project'
 export type AlertRule = {
@@ -1504,6 +1521,8 @@ export const api = {
   nodeMetrics: (id: string, range: MetricsRange) =>
     call<Metrics>('GET', `/api/v1/nodes/${encodeURIComponent(id)}/metrics?range=${range}`),
   alerts: (firing = false) => call<{ alerts: Alert[] }>('GET', `/api/v1/alerts${firing ? '?firing=1' : ''}`).then((r) => r.alerts),
+  inbox: () => call<{ items: InboxItem[]; unread: number }>('GET', '/api/v1/inbox'),
+  readInbox: (items: string[]) => call<void>('POST', '/api/v1/inbox/read', { items }),
   alertRules: (project?: string) => call<{ rules: AlertRule[] }>('GET', alertRulesPath(project)).then((r) => r.rules),
   setAlertRule: (id: string, patch: AlertRulePatch, project?: string) =>
     call<AlertRule>('PUT', `${alertRulesPath(project)}/${encodeURIComponent(id)}`, patch),

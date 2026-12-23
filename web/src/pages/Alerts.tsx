@@ -3,7 +3,7 @@ import { RulesCard } from './AlertRules'
 import { api, type Alert, type AlertChannel, type AlertRule, type SMTPSettings } from '../api'
 import { useResource } from '../live'
 import { Link, servicePath } from '../router'
-import { Button, Card, Code, Confirm, CopyButton, Empty, ErrorNote, Field, Icon, Input, Modal, Status, Time, duration, Loading, Page } from '../ui'
+import { Button, Card, Code, Confirm, CopyButton, Empty, ErrorNote, Field, Icon, Input, Modal, Status, Time, duration, localTimes, Loading, Page } from '../ui'
 
 // Alerts (ADR-014, ADR-023, ADR-054): built-in rules send to Discord, Slack,
 // email, Telegram or a signed webhook when a condition starts and when it
@@ -57,7 +57,7 @@ function AlertRow({ a }: { a: Alert }) {
       </div>
       <div className="min-w-0 flex-1 max-sm:order-last max-sm:basis-full">
         <div className="flex flex-wrap items-baseline gap-x-2">{subject}<span className="text-xs text-zinc-500">{ruleNames[a.rule] ?? a.rule}</span></div>
-        <p className="mt-0.5 text-zinc-400">{a.message}</p>
+        <p className="mt-0.5 text-zinc-400">{localTimes(a.message)}</p>
         {a.service && a.project && a.firing && (
           <Link to={servicePath(a.project, a.environment ?? '', a.service, 'diagnosis')} className="mt-1 inline-flex items-center gap-1 text-xs text-accent-strong hover:underline">
             <Icon name="sparkle" className="size-3" /> Diagnosis and proposed fix
@@ -72,7 +72,7 @@ function AlertRow({ a }: { a: Alert }) {
   )
 }
 
-const ruleNames: Record<string, string> = {
+export const ruleNames: Record<string, string> = {
   service_down: 'Service down',
   deploy_failed: 'Deploy failed',
   restart_loop: 'Restart loop',
@@ -83,6 +83,8 @@ const ruleNames: Record<string, string> = {
   out_of_memory: 'Out of memory',
   not_answering: 'Not answering',
   backup_failed: 'Backup failed',
+  cron_failed: 'Cron job failed',
+  cron_skipped: 'Cron job skipped',
   uptime_down: 'Site down',
   cert_expiring: 'Certificate expiring',
   drill_failed: 'Restore drill failed',

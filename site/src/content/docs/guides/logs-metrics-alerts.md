@@ -101,6 +101,16 @@ slip metrics --node <node-id>                 # a server instead of a service
 
 The dashboard has a **Metrics** tab on each service and charts on each server's card. Charts mark each deploy and change with a dashed line and each alert with a red band. See [Activity and audit](/guides/activity-and-audit/).
 
+## Inbox
+
+The button next to the logo opens your inbox: what went wrong while you were away, and what still needs someone. It lists alerts of the projects you can reach, fixes waiting for your approval and, for admins, a new version of Slipway.
+
+- The number is how many items are new to you. Everyone has their own.
+- Click an item to go to the page where the trouble is. That marks it read. The dot marks it read without opening it.
+- What still needs attention stays at the top until it is over, read or not.
+
+Press `G` then `I` to open it. The alert rules below decide what reaches it. To hear about trouble without opening the dashboard, add a [channel](#channels).
+
 ## Alert rules
 
 These rules are built in and on by default:
@@ -108,7 +118,7 @@ These rules are built in and on by default:
 | Rule | Fires when, unless you change it | You can change |
 |---|---|---|
 | `service_down` | a connected server reports the container failed or stopped for 2 minutes | duration |
-| `deploy_failed` | a service's newest deploy failed (not counting an automatic rollback) | |
+| `deploy_failed` | a service's newest build or deploy failed (not counting an automatic rollback) | |
 | `restart_loop` | a container restarted 3 or more times in 10 minutes | number, window |
 | `node_offline` | a server has not been connected for 2 minutes | duration |
 | `disk_full` | a server's disk is more than 90% full | percentage, duration |

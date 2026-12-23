@@ -12,6 +12,7 @@ import { Servers } from './pages/Servers'
 import { Alerts } from './pages/Alerts'
 import { UptimePage } from './pages/Uptime'
 import { ApprovalsPage, useWaitingPlans } from './pages/Plans'
+import { InboxButton, InboxPanel, useInbox } from './Inbox'
 import { Settings } from './pages/Settings'
 import { AuditPage } from './pages/Audit'
 import { TwoFactorBanner } from './pages/TwoFactor'
@@ -80,6 +81,13 @@ function Shell({ user, onUser, onSignOut }: { user: User; onUser: (u: User) => v
   const [menu, setMenu] = useState(false)
   const where = route.page === 'project' ? `${route.project}/${route.env}/${route.service ?? ''}` : route.page
   useEffect(() => setMenu(false), [where])
+  const inbox = useInbox()
+  const [inboxOpen, setInboxOpen] = useState(false)
+  useEffect(() => {
+    const toggle = () => { setMenu(false); setInboxOpen((o) => !o) }
+    window.addEventListener('slipway:inbox', toggle)
+    return () => window.removeEventListener('slipway:inbox', toggle)
+  }, [])
 
   let page: ReactNode
   switch (route.page) {
@@ -116,12 +124,14 @@ function Shell({ user, onUser, onSignOut }: { user: User; onUser: (u: User) => v
   }
   return (
     <div className="flex h-screen overflow-hidden bg-canvas text-zinc-100">
-      <Sidebar user={user} onSignOut={onSignOut} open={menu} />
+      <Sidebar user={user} onSignOut={onSignOut} open={menu} inbox={<InboxButton unread={inbox.unread} open={inboxOpen} className="ml-auto max-md:hidden" />} />
+      {inboxOpen && <InboxPanel box={inbox} onClose={() => setInboxOpen(false)} />}
       {menu && <div className="fixed inset-0 z-30 bg-black/60 md:hidden" onClick={() => setMenu(false)} />}
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex h-12 shrink-0 items-center gap-3 border-b border-line px-4 md:hidden">
           <button type="button" aria-label="Menu" onClick={() => setMenu(true)} className="rounded-md p-1 text-zinc-400 hover:text-zinc-100"><Icon name="menu" /></button>
           <Mark /> <span className="font-semibold">Slipway</span>
+          <InboxButton unread={inbox.unread} open={inboxOpen} className="ml-auto" />
         </div>
         {route.page !== 'settings' && <TwoFactorBanner user={user} />}
         <main className="min-h-0 flex-1 overflow-y-auto">{page}</main>
@@ -134,7 +144,7 @@ function Shell({ user, onUser, onSignOut }: { user: User; onUser: (u: User) => v
   )
 }
 
-function Sidebar({ user, onSignOut, open }: { user: User; onSignOut: () => void; open: boolean }) {
+function Sidebar({ user, onSignOut, open, inbox }: { user: User; onSignOut: () => void; open: boolean; inbox: ReactNode }) {
   const route = useRoute()
   const { connected } = useLive()
   const { data } = useCluster()
@@ -155,8 +165,9 @@ function Sidebar({ user, onSignOut, open }: { user: User; onSignOut: () => void;
 
   return (
     <aside className={`fixed inset-y-0 left-0 z-40 flex w-60 shrink-0 flex-col border-r border-line bg-panel transition-transform md:static md:translate-x-0 ${open ? 'translate-x-0' : '-translate-x-full'}`}>
-      <div className="flex h-14 items-center gap-2.5 px-4">
+      <div className="flex h-14 items-center gap-2.5 pl-4 pr-3">
         <Link to="/" className="flex items-center gap-2.5 font-semibold tracking-tight"><Mark /> Slipway</Link>
+        {inbox}
       </div>
       <div className="px-3">
         <button type="button" onClick={() => window.dispatchEvent(new Event('slipway:palette'))}

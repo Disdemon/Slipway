@@ -88,6 +88,11 @@ workflow fails for a tag without one.
 - **Get the newest version** of an image such as `app:latest`, in the service's
   menu or with `slip redeploy --newest`. Slipway then knows exactly which version
   runs: every replica runs the same one, and a rollback brings the old one back.
+- **Inbox**: a button next to the logo shows what happened while you were away:
+  alerts, fixes waiting for your approval and new versions of Slipway. Everyone
+  has their own, with what they have not read yet marked.
+- A failed build now raises the "Deploy failed" alert, so it reaches your
+  channels too. Until now only a failed deploy did.
 
 ## v0.1.1
 

@@ -303,8 +303,13 @@ func (s *PostgresStore) ListAlerts(ctx context.Context, firingOnly bool, limit i
 	return out, rows.Err()
 }
 
-// PruneAlerts implements Store: resolved alerts older than before go.
+// PruneAlerts implements Store: resolved alerts older than before go, and
+// with them who read them.
 func (s *PostgresStore) PruneAlerts(ctx context.Context, before time.Time) error {
-	_, err := s.pool.Exec(ctx, "DELETE FROM alerts WHERE NOT firing AND resolved_at < $1", before)
+	if _, err := s.pool.Exec(ctx, "DELETE FROM alerts WHERE NOT firing AND resolved_at < $1", before); err != nil {
+		return err
+	}
+	_, err := s.pool.Exec(ctx, `DELETE FROM inbox_read r WHERE item LIKE 'alert:%'
+		AND NOT EXISTS (SELECT 1 FROM alerts a WHERE 'alert:' || a.id = r.item)`)
 	return err
 }

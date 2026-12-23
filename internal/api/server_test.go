@@ -24,6 +24,7 @@ import (
 )
 
 type fakeControlPlane struct {
+	inboxRead   []string
 	links       []string
 	envLogs     controlplane.EnvLogQuery
 	logServices []string

@@ -131,7 +131,7 @@ var AlertRules = defaultRules([]AlertRule{
 			return "A service's container has stopped or failed" + after(d) + "."
 		}},
 	{ID: RuleDeployFailed, Name: "Deploy failed", Scope: ScopeProject,
-		describe: text("A service's newest deploy failed, until one succeeds.")},
+		describe: text("A service's newest build or deploy failed, until one succeeds.")},
 	{ID: RuleRestartLoop, Name: "Restart loop", Scope: ScopeProject,
 		limit: &thresholdRange{unit: "restarts", def: RestartLoopCount, min: 1, max: 100},
 		hold:  &holdRange{def: RestartLoopWindow, min: 2 * time.Minute, max: maxRestartWindow},
