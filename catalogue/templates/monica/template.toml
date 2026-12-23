@@ -1,16 +1,15 @@
 title = "Monica"
-description = "Monica is an open-source personal CRM to organize your interactions with the people you care about: contacts, reminders, notes, activities, gifts and journals, all in one private place."
-category = "Finance"
-website = "https://www.monicahq.com"
-tags = ["crm", "personal", "productivity"]
-source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
-notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+description = "Monica is an open-source personal relationship manager that helps you organize your social life."
+category = "Productivity"
+website = "https://github.com/monicahq/docker"
+tags = ["crm", "contacts", "personal", "relationship-manager", "php", "laravel"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
 
 [generate]
   [generate.monica]
-    APP_KEY = "alnum:32"
-  [generate.monica-db]
-    MYSQL_PASSWORD = "alnum:32"
+    APP_KEY = "base64:24"
+    HASH_SALT = "alnum:64"
 
 [check]
   path = "/"

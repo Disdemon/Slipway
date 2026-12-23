@@ -1,0 +1,12 @@
+title = "Nexus"
+description = "Open source Universal Repository Manager (x86_64 version, official), default credentials: admin/admin123"
+category = "Development"
+website = "https://help.sonatype.com/en/sonatype-nexus-repository.html"
+tags = ["repository", "manager", "open-source", "docker", "registry", "container"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

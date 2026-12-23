@@ -1,0 +1,17 @@
+# Gathergate: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.gathergate]
+    image = "ghcr.io/faas19/gathergate:1.4.0"
+    user = "1000:1000"
+    domains = ["{{domain}}:3080"]
+    volumes = ["gathergate-data:/data"]
+    secrets = ["MASTER_KEY"]
+    [services.gathergate.env]
+      BASE_URL = "https://{{domain}}"
+      DATA_DIR = "/data"
+      HOST = "0.0.0.0"
+      NODE_ENV = "production"
+      PORT = "3080"
+      TRUST_PROXY = "true"
+      TZ = "UTC"

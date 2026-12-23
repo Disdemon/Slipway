@@ -1,0 +1,17 @@
+title = "Maybe"
+description = "Maybe is a self-hosted finance tracking application designed to simplify budgeting and expenses."
+category = "Finance"
+website = "https://maybe.finance/"
+tags = ["finance", "self-hosted"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.maybe]
+    SECRET_KEY_BASE = "base64:64"
+    SYNTH_API_KEY = "base64:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

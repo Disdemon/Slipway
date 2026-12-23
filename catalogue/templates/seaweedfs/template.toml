@@ -1,0 +1,32 @@
+title = "Seaweedfs"
+description = "SeaweedFS is a fast distributed storage system for blobs, objects, and files. Features S3-compatible API, POSIX FUSE mount, and WebDAV support."
+category = "Storage"
+website = "https://seaweedfs.com/"
+tags = ["storage", "s3", "distributed", "object-storage", "file-system"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[[inputs]]
+  key = "seaweedfs_master_domain"
+  label = "Domain for seaweedfs-master"
+  hint = "Another domain pointed at your servers."
+  kind = "domain"
+  default = ""
+  optional = false
+
+[[inputs]]
+  key = "seaweedfs_s3_domain"
+  label = "Domain for seaweedfs-s3"
+  hint = "Another domain pointed at your servers."
+  kind = "domain"
+  default = ""
+  optional = false
+
+[generate]
+  [generate.seaweedfs-s3]
+    AWS_SECRET_ACCESS_KEY = "alnum:16"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

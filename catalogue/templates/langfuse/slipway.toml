@@ -1,0 +1,100 @@
+# Langfuse: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.langfuse]
+    image = "docker.io/langfuse/langfuse:4"
+    domains = ["{{domain}}:3000"]
+    secrets = ["ENCRYPTION_KEY", "NEXTAUTH_SECRET", "SALT"]
+    [services.langfuse.env]
+      CLICKHOUSE_CLUSTER_ENABLED = "false"
+      CLICKHOUSE_MIGRATION_URL = "clickhouse://${{langfuse-clickhouse.SLIPWAY_PRIVATE_HOST}}:9000"
+      CLICKHOUSE_PASSWORD = "${{langfuse-clickhouse.CLICKHOUSE_PASSWORD}}"
+      CLICKHOUSE_URL = "http://${{langfuse-clickhouse.SLIPWAY_PRIVATE_HOST}}:8123"
+      CLICKHOUSE_USER = "clickhouse"
+      DATABASE_URL = "postgresql://postgres:${{langfuse-postgres.POSTGRES_PASSWORD}}@${{langfuse-postgres.SLIPWAY_PRIVATE_HOST}}:5432/postgres"
+      HOSTNAME = "0.0.0.0"
+      LANGFUSE_ENABLE_EXPERIMENTAL_FEATURES = "false"
+      LANGFUSE_S3_BATCH_EXPORT_ENABLED = "false"
+      LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID = "minio"
+      LANGFUSE_S3_EVENT_UPLOAD_BUCKET = "langfuse"
+      LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT = "http://${{langfuse-minio.SLIPWAY_PRIVATE_HOST}}:9000"
+      LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE = "true"
+      LANGFUSE_S3_EVENT_UPLOAD_PREFIX = "events/"
+      LANGFUSE_S3_EVENT_UPLOAD_REGION = "auto"
+      LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY = "${{langfuse-minio.MINIO_ROOT_PASSWORD}}"
+      LANGFUSE_S3_MEDIA_UPLOAD_ACCESS_KEY_ID = "minio"
+      LANGFUSE_S3_MEDIA_UPLOAD_BUCKET = "langfuse"
+      LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT = "https://{{langfuse_minio_domain}}"
+      LANGFUSE_S3_MEDIA_UPLOAD_FORCE_PATH_STYLE = "true"
+      LANGFUSE_S3_MEDIA_UPLOAD_PREFIX = "media/"
+      LANGFUSE_S3_MEDIA_UPLOAD_REGION = "auto"
+      LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY = "${{langfuse-minio.MINIO_ROOT_PASSWORD}}"
+      NEXTAUTH_URL = "https://{{domain}}"
+      REDIS_AUTH = "${{langfuse-redis.REDIS_PASSWORD}}"
+      REDIS_HOST = "${{langfuse-redis.SLIPWAY_PRIVATE_HOST}}"
+      REDIS_PORT = "6379"
+      REDIS_TLS_ENABLED = "false"
+      TELEMETRY_ENABLED = "true"
+  [services.langfuse-clickhouse]
+    image = "docker.io/clickhouse/clickhouse-server:25.12"
+    user = "101:101"
+    volumes = ["langfuse-clickhouse-data:/var/lib/clickhouse", "langfuse-clickhouse-data2:/var/log/clickhouse-server"]
+    secrets = ["CLICKHOUSE_PASSWORD"]
+    [services.langfuse-clickhouse.env]
+      CLICKHOUSE_DB = "default"
+      CLICKHOUSE_USER = "clickhouse"
+  [services.langfuse-minio]
+    image = "cgr.dev/chainguard/minio@sha256:c993248207127cc1e7d551822093bfc1c23b11b23fa27dea9b97544de95571b7"
+    entrypoint = ["sh"]
+    command = ["-c", "mkdir -p /data/langfuse && minio server --address \":9000\" --console-address \":9001\" /data"]
+    domains = ["{{langfuse_minio_domain}}:9000"]
+    volumes = ["langfuse-minio-minio-data:/data"]
+    secrets = ["MINIO_ROOT_PASSWORD"]
+    [services.langfuse-minio.env]
+      MINIO_ROOT_USER = "minio"
+  [services.langfuse-worker]
+    image = "docker.io/langfuse/langfuse-worker:4"
+    [services.langfuse-worker.env]
+      CLICKHOUSE_CLUSTER_ENABLED = "false"
+      CLICKHOUSE_MIGRATION_URL = "clickhouse://${{langfuse-clickhouse.SLIPWAY_PRIVATE_HOST}}:9000"
+      CLICKHOUSE_PASSWORD = "${{langfuse-clickhouse.CLICKHOUSE_PASSWORD}}"
+      CLICKHOUSE_URL = "http://${{langfuse-clickhouse.SLIPWAY_PRIVATE_HOST}}:8123"
+      CLICKHOUSE_USER = "clickhouse"
+      DATABASE_URL = "postgresql://postgres:${{langfuse-postgres.POSTGRES_PASSWORD}}@${{langfuse-postgres.SLIPWAY_PRIVATE_HOST}}:5432/postgres"
+      ENCRYPTION_KEY = "${{langfuse.ENCRYPTION_KEY}}"
+      LANGFUSE_ENABLE_EXPERIMENTAL_FEATURES = "false"
+      LANGFUSE_S3_BATCH_EXPORT_ENABLED = "false"
+      LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID = "minio"
+      LANGFUSE_S3_EVENT_UPLOAD_BUCKET = "langfuse"
+      LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT = "http://${{langfuse-minio.SLIPWAY_PRIVATE_HOST}}:9000"
+      LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE = "true"
+      LANGFUSE_S3_EVENT_UPLOAD_PREFIX = "events/"
+      LANGFUSE_S3_EVENT_UPLOAD_REGION = "auto"
+      LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY = "${{langfuse-minio.MINIO_ROOT_PASSWORD}}"
+      LANGFUSE_S3_MEDIA_UPLOAD_ACCESS_KEY_ID = "minio"
+      LANGFUSE_S3_MEDIA_UPLOAD_BUCKET = "langfuse"
+      LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT = "http://${{langfuse-minio.SLIPWAY_PRIVATE_HOST}}:9000"
+      LANGFUSE_S3_MEDIA_UPLOAD_FORCE_PATH_STYLE = "true"
+      LANGFUSE_S3_MEDIA_UPLOAD_PREFIX = "media/"
+      LANGFUSE_S3_MEDIA_UPLOAD_REGION = "auto"
+      LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY = "${{langfuse-minio.MINIO_ROOT_PASSWORD}}"
+      NEXTAUTH_URL = "https://{{domain}}"
+      REDIS_AUTH = "${{langfuse-redis.REDIS_PASSWORD}}"
+      REDIS_HOST = "${{langfuse-redis.SLIPWAY_PRIVATE_HOST}}"
+      REDIS_PORT = "6379"
+      REDIS_TLS_ENABLED = "false"
+      SALT = "${{langfuse.SALT}}"
+      TELEMETRY_ENABLED = "true"
+
+[databases]
+  [databases.langfuse-postgres]
+    engine = "postgres"
+    version = "17"
+    [databases.langfuse-postgres.env]
+      PGTZ = "UTC"
+      POSTGRES_DB = "postgres"
+      POSTGRES_USER = "postgres"
+      TZ = "UTC"
+  [databases.langfuse-redis]
+    engine = "redis"
+    version = "7"

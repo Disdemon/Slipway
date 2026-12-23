@@ -1,0 +1,16 @@
+title = "Billmora"
+description = "Billmora (Billing Management, Operation, and Recurring Automation) is a free, open-source platform for hosting providers to manage clients, invoicing, and server provisioning."
+category = "Automation"
+website = "https://billmora.com"
+tags = ["laravel", "billing", "hosting", "automation"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.billmora]
+    GEN_APP_KEY = "base64:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

@@ -1,0 +1,24 @@
+title = "Penpot"
+description = "Penpot is the first Open Source design and prototyping platform for product teams."
+category = "Productivity"
+website = "https://help.penpot.app/technical-guide/getting-started/#install-with-docker"
+tags = ["penpot", "design", "prototyping", "figma", "open", "source"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[[inputs]]
+  key = "penpot_mailpit_domain"
+  label = "Domain for penpot-mailpit"
+  hint = "Another domain pointed at your servers."
+  kind = "domain"
+  default = ""
+  optional = false
+
+[generate]
+  [generate.penpot-backend]
+    PENPOT_SECRET_KEY = "base64:48"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

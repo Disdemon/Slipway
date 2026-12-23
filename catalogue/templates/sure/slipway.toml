@@ -1,0 +1,49 @@
+# Sure: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.sure]
+    image = "ghcr.io/we-promise/sure:0.7.6-hotfix.1"
+    domains = ["{{domain}}:3000"]
+    volumes = ["sure-app-storage:/rails/storage"]
+    secrets = ["SECRET_KEY_BASE"]
+    [services.sure.env]
+      APP_DOMAIN = "{{domain}}"
+      DB_HOST = "${{sure-postgresql.SLIPWAY_PRIVATE_HOST}}"
+      DB_PORT = "5432"
+      ONBOARDING_STATE = "open"
+      POSTGRES_DB = "sure"
+      POSTGRES_PASSWORD = "${{sure-postgresql.POSTGRES_PASSWORD}}"
+      POSTGRES_USER = "postgresql"
+      RAILS_ASSUME_SSL = "false"
+      RAILS_FORCE_SSL = "false"
+      REDIS_URL = "redis://${{sure-valkey.SLIPWAY_PRIVATE_HOST}}:6379"
+      SELF_HOSTED = "true"
+  [services.sure-valkey]
+    image = "valkey/valkey:8-alpine"
+    command = ["valkey-server", "--appendonly", "yes"]
+    volumes = ["sure-valkey-valkey:/data"]
+  [services.sure-worker]
+    image = "ghcr.io/we-promise/sure:0.7.6-hotfix.1"
+    command = ["bundle", "exec", "sidekiq"]
+    volumes = ["sure-app-storage:/rails/storage"]
+    [services.sure-worker.env]
+      APP_DOMAIN = "{{domain}}"
+      DB_HOST = "${{sure-postgresql.SLIPWAY_PRIVATE_HOST}}"
+      DB_PORT = "5432"
+      ONBOARDING_STATE = "open"
+      POSTGRES_DB = "sure"
+      POSTGRES_PASSWORD = "${{sure-postgresql.POSTGRES_PASSWORD}}"
+      POSTGRES_USER = "postgresql"
+      RAILS_ASSUME_SSL = "false"
+      RAILS_FORCE_SSL = "false"
+      REDIS_URL = "redis://${{sure-valkey.SLIPWAY_PRIVATE_HOST}}:6379"
+      SECRET_KEY_BASE = "${{sure.SECRET_KEY_BASE}}"
+      SELF_HOSTED = "true"
+
+[databases]
+  [databases.sure-postgresql]
+    engine = "postgres"
+    version = "16-alpine"
+    [databases.sure-postgresql.env]
+      POSTGRES_DB = "sure"
+      POSTGRES_USER = "postgresql"

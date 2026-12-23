@@ -1,0 +1,26 @@
+title = "Invoice Ninja"
+description = "Invoice Ninja is open-source software for invoicing, payments, expenses and time tracking: create and send invoices, accept online payments, manage clients and projects, and automate recurring billing."
+category = "Finance"
+website = "https://invoiceninja.com"
+tags = ["invoicing", "billing", "business"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["invoice-ninja-app.IN_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[[inputs]]
+  key = "admin_email"
+  label = "ADMIN_EMAIL"
+  hint = "Required by the app."
+  kind = "email"
+  default = ""
+  optional = false
+
+[generate]
+  [generate.invoice-ninja-app]
+    APP_KEY = "alnum:32"
+    IN_PASSWORD = "alnum:16"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

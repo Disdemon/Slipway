@@ -1,0 +1,20 @@
+# Neon Ws Proxy: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.neon-ws-proxy]
+    image = "ghcr.io/neondatabase/wsproxy:latest@sha256:7f2e2149aa6a57ba382a140102fba44f5053f3e44389ccc18adcecf896054efb"
+    domains = ["{{domain}}", "{{neon_ws_proxy_domain}}:2112"]
+    [services.neon-ws-proxy.env]
+      ALLOW_ADDR_REGEX = ".*"
+      APPEND_PORT = "${{neon-ws-proxy-postgres.SLIPWAY_PRIVATE_HOST}}:5432"
+      LOG_CONN_INFO = "true"
+      LOG_TRAFFIC = "false"
+
+[databases]
+  [databases.neon-ws-proxy-postgres]
+    engine = "postgres"
+    version = "17-alpine"
+    [databases.neon-ws-proxy-postgres.env]
+      POSTGRES_DB = "postgres"
+      POSTGRES_HOST_AUTH_METHOD = "password"
+      POSTGRES_USER = "postgresql"

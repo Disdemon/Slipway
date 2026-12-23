@@ -1,0 +1,20 @@
+title = "Neon Ws Proxy"
+description = "The database you love, on a serverless platform designed to help you build reliable and scalable applications faster."
+category = "Monitoring"
+website = "https://neon.tech"
+tags = ["proxy", "neon", "postgresql"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[[inputs]]
+  key = "neon_ws_proxy_domain"
+  label = "Domain for neon-ws-proxy"
+  hint = "Another domain pointed at your servers."
+  kind = "domain"
+  default = ""
+  optional = false
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

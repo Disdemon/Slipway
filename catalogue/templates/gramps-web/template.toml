@@ -1,0 +1,16 @@
+title = "Gramps Web"
+description = "Gramps Web is a self-hosted web interface for the Gramps genealogy system - build, browse and share your family tree online, with bidirectional sync to Gramps Desktop."
+category = "Other"
+website = "https://www.grampsweb.org/"
+tags = ["genealogy", "family-tree", "self-hosted"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.gramps-web]
+    GRAMPSWEB_SECRET_KEY = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

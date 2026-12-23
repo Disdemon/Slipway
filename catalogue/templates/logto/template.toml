@@ -1,0 +1,12 @@
+title = "Logto"
+description = "A comprehensive identity solution covering both the front and backend, complete with pre-built infrastructure and enterprise-grade solutions."
+category = "Security"
+website = "https://docs.logto.io/docs/tutorials/get-started/#logto-oss-self-hosted"
+tags = ["logto", "identity", "login", "authentication", "oauth", "oidc", "openid"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running.\nOptional settings it reads, which you can add on the Variables tab: ADMIN_ENDPOINT, ENDPOINT."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

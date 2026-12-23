@@ -1,0 +1,12 @@
+title = "Converter Studio Workbench"
+description = "Self-hosted file conversion workbench with offline tabular and CLI conversions, watched-folder NAS automation, and optional Converter Studio Cloud API support for 615 formats."
+category = "Productivity"
+website = "https://converter.studio"
+tags = ["pdf", "tools", "productivity", "file-conversion"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

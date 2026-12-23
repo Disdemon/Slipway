@@ -1,0 +1,17 @@
+title = "Etherpad"
+description = "Etherpad is a real-time collaborative text editor that allows multiple users to edit documents simultaneously."
+category = "Productivity"
+website = "https://etherpad.org/"
+tags = ["collaboration", "text-editor", "real-time"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["etherpad.ADMIN_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.etherpad]
+    ADMIN_PASSWORD = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

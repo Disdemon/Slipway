@@ -1,0 +1,22 @@
+title = "Open Archiver"
+description = "A self-hosted, open-source email archiving solution with full-text search capability."
+category = "Email"
+website = "https://docs.openarchiver.com/"
+tags = ["email-archiving", "email", "compliance", "search"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running.\nOptional settings it reads, which you can add on the Variables tab: STORAGE_S3_ACCESS_KEY_ID, STORAGE_S3_BUCKET, STORAGE_S3_ENDPOINT, STORAGE_S3_REGION, STORAGE_S3_SECRET_ACCESS_KEY."
+
+[generate]
+  [generate.open-archiver]
+    ENCRYPTION_KEY = "hex:32"
+    JWT_SECRET = "base64:96"
+    STORAGE_ENCRYPTION_KEY = "hex:32"
+  [generate.open-archiver-meilisearch]
+    MEILI_MASTER_KEY = "alnum:32"
+  [generate.open-archiver-valkey]
+    PASSWORD_VALKEY = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

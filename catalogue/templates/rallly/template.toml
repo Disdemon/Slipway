@@ -1,0 +1,33 @@
+title = "Rallly"
+description = "Rallly is an open-source scheduling and collaboration tool designed to make organizing events and meetings easier."
+category = "Productivity"
+website = "https://support.rallly.co/self-hosting/introduction"
+tags = ["scheduling", "rallly", "events", "meeting", "doodle"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+show = ["rallly.SECRET_PASSWORD"]
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running.\nOptional settings it reads, which you can add on the Variables tab: ALLOWED_EMAILS, SMTP_HOST, SMTP_PORT, SMTP_PWD, SMTP_USER."
+
+[[inputs]]
+  key = "initial_admin_email"
+  label = "INITIAL_ADMIN_EMAIL"
+  hint = "Required by the app."
+  kind = "email"
+  default = ""
+  optional = false
+
+[[inputs]]
+  key = "support_email"
+  label = "SUPPORT_EMAIL"
+  hint = "Required by the app."
+  kind = "email"
+  default = ""
+  optional = false
+
+[generate]
+  [generate.rallly]
+    SECRET_PASSWORD = "alnum:64"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

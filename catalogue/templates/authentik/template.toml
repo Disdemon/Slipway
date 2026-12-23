@@ -1,0 +1,24 @@
+title = "Authentik"
+description = "Authentik is an identity provider for single sign-on (SSO) authorization and authentication, with support for SAML, OAuth2, OIDC, and more."
+category = "Security"
+website = "https://goauthentik.io/"
+tags = ["authentication", "identity", "sso", "oidc", "saml", "oauth2", "self-hosted"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[[inputs]]
+  key = "authentik_domain"
+  label = "Domain for authentik"
+  hint = "Another domain pointed at your servers."
+  kind = "domain"
+  default = ""
+  optional = false
+
+[generate]
+  [generate.authentik]
+    AUTHENTIK_SECRET_KEY = "alnum:64"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

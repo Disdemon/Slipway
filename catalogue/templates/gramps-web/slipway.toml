@@ -1,0 +1,28 @@
+# Gramps Web: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.gramps-web]
+    image = "ghcr.io/gramps-project/grampsweb:26.11.3"
+    domains = ["{{domain}}:5000"]
+    volumes = ["gramps-web-gramps-users:/app/users", "gramps-web-gramps-index:/app/indexdir", "gramps-web-gramps-thumb-cache:/app/thumbnail_cache", "gramps-web-gramps-cache:/app/cache", "gramps-web-gramps-secret:/app/secret", "gramps-web-gramps-db:/root/.gramps/grampsdb", "gramps-web-gramps-media:/app/media", "gramps-web-gramps-tmp:/tmp"]
+    secrets = ["GRAMPSWEB_SECRET_KEY"]
+    [services.gramps-web.env]
+      GRAMPSWEB_BASE_URL = "https://{{domain}}"
+      GRAMPSWEB_CELERY_CONFIG__broker_url = "redis://gramps-web-redis:6379/0"
+      GRAMPSWEB_CELERY_CONFIG__result_backend = "redis://gramps-web-redis:6379/0"
+      GRAMPSWEB_RATELIMIT_STORAGE_URI = "redis://gramps-web-redis:6379/1"
+      GRAMPSWEB_TREE = "Gramps Web"
+  [services.gramps-web-celery]
+    image = "ghcr.io/gramps-project/grampsweb:26.11.3"
+    command = ["celery", "-A", "gramps_webapi.celery", "worker", "--loglevel=INFO", "--concurrency=2"]
+    volumes = ["gramps-web-gramps-users:/app/users", "gramps-web-gramps-index:/app/indexdir", "gramps-web-gramps-thumb-cache:/app/thumbnail_cache", "gramps-web-gramps-cache:/app/cache", "gramps-web-gramps-secret:/app/secret", "gramps-web-gramps-db:/root/.gramps/grampsdb", "gramps-web-gramps-media:/app/media", "gramps-web-gramps-tmp:/tmp"]
+    [services.gramps-web-celery.env]
+      GRAMPSWEB_BASE_URL = "https://{{domain}}"
+      GRAMPSWEB_CELERY_CONFIG__broker_url = "redis://gramps-web-redis:6379/0"
+      GRAMPSWEB_CELERY_CONFIG__result_backend = "redis://gramps-web-redis:6379/0"
+      GRAMPSWEB_RATELIMIT_STORAGE_URI = "redis://gramps-web-redis:6379/1"
+      GRAMPSWEB_SECRET_KEY = "${{gramps-web.GRAMPSWEB_SECRET_KEY}}"
+      GRAMPSWEB_TREE = "Gramps Web"
+  [services.gramps-web-redis]
+    image = "redis:7-alpine"
+    volumes = ["gramps-web-redis-gramps-redis:/data"]

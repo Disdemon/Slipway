@@ -1,0 +1,20 @@
+title = "Mautic"
+description = "Mautic is the world's largest open-source marketing automation project. It allows you to automate the process of finding and nurturing contacts through landing pages and forms, sending email, text messages, web notifications, and tracking your contacts."
+category = "Email"
+website = "https://www.mautic.org/"
+tags = ["marketing", "automation", "email", "crm"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[[inputs]]
+  key = "mautic_phpmyadmin_domain"
+  label = "Domain for mautic-phpmyadmin"
+  hint = "Another domain pointed at your servers."
+  kind = "domain"
+  default = ""
+  optional = false
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

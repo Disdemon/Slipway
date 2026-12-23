@@ -1,0 +1,21 @@
+# Ponos: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.ponos]
+    image = "ghcr.io/hermez-agency/ponos:0.2.0"
+    user = "ponos"
+    domains = ["{{domain}}:8787"]
+    volumes = ["ponos-data:/data", "ponos-workspace:/workspace", "ponos-claude:/home/ponos/.claude", "ponos-gh:/home/ponos/.config/gh"]
+    secrets = ["PONOS_WEB_PASSWORD", "PONOS_WEB_TOKEN"]
+    memory = "4096m"
+    [services.ponos.env]
+      ANTHROPIC_API_KEY = ""
+      CLAUDE_CODE_OAUTH_TOKEN = ""
+      GH_TOKEN = ""
+      OPENROUTER_API_KEY = ""
+      PONOS_LANGUAGE = "en"
+      PONOS_NOTION_TOKEN = ""
+      PONOS_SLACK_TOKEN = ""
+      PONOS_TELEGRAM_TOKEN = ""
+      PONOS_WEB_EMAIL = "admin@{{domain}}"
+      TZ = "UTC"

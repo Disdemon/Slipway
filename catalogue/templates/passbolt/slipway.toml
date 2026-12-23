@@ -1,0 +1,22 @@
+# Passbolt: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.passbolt]
+    image = "passbolt/passbolt:5.18.0-1-ce"
+    command = ["/usr/bin/wait-for.sh", "-t", "0", "passbolt-mariadb:3306", "--", "/docker-entrypoint.sh"]
+    domains = ["{{domain}}"]
+    volumes = ["passbolt-gpg-volume:/etc/passbolt/gpg", "passbolt-jwt-volume:/etc/passbolt/jwt"]
+    [services.passbolt.env]
+      APP_FULL_BASE_URL = "https://{{domain}}"
+      DATASOURCES_DEFAULT_DATABASE = "passbolt-db"
+      DATASOURCES_DEFAULT_HOST = "${{passbolt-mariadb.SLIPWAY_PRIVATE_HOST}}"
+      DATASOURCES_DEFAULT_PASSWORD = "${{passbolt-mariadb.MARIADB_PASSWORD}}"
+      DATASOURCES_DEFAULT_USERNAME = "passbolt"
+
+[databases]
+  [databases.passbolt-mariadb]
+    engine = "mariadb"
+    version = "11"
+    [databases.passbolt-mariadb.env]
+      MARIADB_DATABASE = "passbolt-db"
+      MARIADB_USER = "passbolt"

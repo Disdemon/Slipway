@@ -1,0 +1,41 @@
+# Typebot: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.typebot]
+    image = "baptistearno/typebot-builder:2.27"
+    domains = ["{{domain}}:3000"]
+    secrets = ["ENCRYPTION_SECRET"]
+    [services.typebot.env]
+      ADMIN_EMAIL = "typebot@example.com"
+      DATABASE_URL = "postgresql://typebot:${{typebot-db.POSTGRES_PASSWORD}}@typebot-db:5432/typebot"
+      DEFAULT_WORKSPACE_PLAN = "UNLIMITED"
+      NEXTAUTH_URL = "https://{{domain}}"
+      NEXT_PUBLIC_SMTP_FROM = "typebot@example.com"
+      NEXT_PUBLIC_VIEWER_URL = "https://{{typebot_viewer_domain}}"
+      SMTP_HOST = "'Fill'"
+      SMTP_PASSWORD = "'Fill'"
+      SMTP_PORT = "25"
+      SMTP_USERNAME = "'Fill'"
+  [services.typebot-viewer]
+    image = "baptistearno/typebot-viewer:2.27.0"
+    domains = ["{{typebot_viewer_domain}}:3000"]
+    [services.typebot-viewer.env]
+      ADMIN_EMAIL = "typebot@example.com"
+      DATABASE_URL = "postgresql://typebot:${{typebot-db.POSTGRES_PASSWORD}}@typebot-db:5432/typebot"
+      DEFAULT_WORKSPACE_PLAN = "UNLIMITED"
+      ENCRYPTION_SECRET = "${{typebot.ENCRYPTION_SECRET}}"
+      NEXTAUTH_URL = "https://{{domain}}"
+      NEXT_PUBLIC_SMTP_FROM = "typebot@example.com"
+      NEXT_PUBLIC_VIEWER_URL = "https://{{typebot_viewer_domain}}"
+      SMTP_HOST = "'Fill'"
+      SMTP_PASSWORD = "'Fill'"
+      SMTP_PORT = "25"
+      SMTP_USERNAME = "'Fill'"
+
+[databases]
+  [databases.typebot-db]
+    engine = "postgres"
+    version = "14-alpine"
+    [databases.typebot-db.env]
+      POSTGRES_DB = "typebot"
+      POSTGRES_USER = "typebot"

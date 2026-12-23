@@ -1,6 +1,6 @@
 # Dokploy import report
 
-Written by `go run ./catalogue/cmd/import-dokploy`. 369 templates converted, 483 left out:
+Written by `go run ./catalogue/cmd/import-dokploy`. 406 templates converted, 446 left out:
 
 - 3dokploy: 3dokploy: extra_hosts is not supported
 - 9router: Slipway has a template of it
@@ -18,16 +18,13 @@ Written by `go run ./catalogue/cmd/import-dokploy`. 369 templates converted, 483
 - appflowy: minio: the version of minio/minio could not be looked up
 - appsmith: Slipway has a template of it
 - appwrite: serves appwrite at a path (/v1), which Slipway domains do not have
-- aptabase: aptabase_db's password is written into the file, and aptabase uses it
+- aptabase: nothing in it says where aptabase-events-db is
 - arcane: arcane: cgroup is not supported
 - arche: docker-socket-proxy: volume /var/run/docker.sock:/var/run/docker.sock is a bind mount that was left out: it is outside the repository. Single text files of the repository are copied; for a folder, use a named volume
-- argilla: volume argilladata is shared by argilla-web and argilla-worker: they see the same data only on the same server, so pin them to one
 - artex: artex-egress-proxy: left out: it has profiles (build-only), so Compose does not start it by default
 - atlantis: atlantis-init runs once and stops, and its command cannot run before atlantis deploys
 - audiobookshelf: Slipway has a template of it
-- authentik: worker: user is not supported
 - autobase: autobase-console: volume /var/run/docker.sock:/var/run/docker.sock is a bind mount that was left out: it is outside the repository. Single text files of the repository are copied; for a folder, use a named volume
-- automatisch: volume storage is shared by automatisch and automatisch-worker: they see the same data only on the same server, so pin them to one
 - azerothcore: azerothcore-db-import runs once and stops, with another image than what waits for it
 - babybuddy: Slipway has a template of it
 - backrest: backrest: volume /:/userdata is a bind mount that was left out: it is outside the repository. Single text files of the repository are copied; for a folder, use a named volume
@@ -36,10 +33,9 @@ Written by `go run ./catalogue/cmd/import-dokploy`. 369 templates converted, 483
 - bentopdf: Slipway has a template of it
 - beszel: beszel: volume /var/run/docker.sock:/var/run/docker.sock is a bind mount that was left out: it is outside the repository. Single text files of the repository are copied; for a folder, use a named volume
 - bigcapital: nothing in it says where bigcapital-redis is
-- billmora: volume billmora-plugins is shared by billmora-app and billmora-scheduler and billmora-worker: they see the same data only on the same server, so pin them to one
-- blackcandy: proxy: entrypoint is not supported: the image's own entrypoint runs, with command as its arguments
+- blackcandy: two services would be named blackcandy
 - blender: blender: runtime is not supported
-- blogfactory: scheduler: entrypoint is not supported: the image's own entrypoint runs, with command as its arguments
+- blogfactory: its image minio/minio is not public any more
 - bluesky-pds: Slipway has a template of it
 - bolt.diy: app: extra_hosts is not supported
 - bookorbit: app: cap_add is not supported
@@ -55,9 +51,9 @@ Written by `go run ./catalogue/cmd/import-dokploy`. 369 templates converted, 483
 - cap-captcha: Slipway has a template of it
 - capso: its web address "minio_domain_1" is not one Slipway can ask for
 - castopod: Slipway has a template of it
-- chatwoot: chatwoot: entrypoint is not supported: the image's own entrypoint runs, with command as its arguments
+- chatwoot: Slipway has a template of it
 - checkmate: Slipway has a template of it
-- chibisafe: volume uploads is shared by caddy and chibisafe-server: they see the same data only on the same server, so pin them to one
+- chibisafe: two services would be named chibisafe
 - chirpstack: its web address "api-${main_domain}" is not one Slipway can ask for
 - chroma: Slipway has a template of it
 - cloud9: cloud9: volume /var/run/docker.sock:/var/run/docker.sock is a bind mount that was left out: it is outside the repository. Single text files of the repository are copied; for a folder, use a named volume
@@ -69,9 +65,8 @@ Written by `go run ./catalogue/cmd/import-dokploy`. 369 templates converted, 483
 - cockpit: Slipway has a template of it
 - code-server: Slipway has a template of it
 - coder: coder: group_add is not supported
-- colanode: minio: entrypoint is not supported: the image's own entrypoint runs, with command as its arguments
+- colanode: its image minio/minio is not public any more
 - container-monitoring: cadvisor: privileged is not supported
-- converter-studio: converter-studio: user is not supported
 - convertx: Slipway has a template of it
 - convex: Slipway has a template of it
 - crawlab-worker: has no web address: Slipway templates answer at a domain
@@ -81,30 +76,30 @@ Written by `go run ./catalogue/cmd/import-dokploy`. 369 templates converted, 483
 - cryptpad: cryptpad-init runs once and stops, with another image than what waits for it
 - cup: cup: volume /var/run/docker.sock:/var/run/docker.sock is a bind mount that was left out: it is outside the repository. Single text files of the repository are copied; for a folder, use a named volume
 - cybedefend: files runs once and stops, with volumes of its own (cybedefend-files:/files)
+- cyberchef: Slipway has a template of it
 - dashy: Slipway has a template of it
 - databasus: Slipway has a template of it
 - datalens: us: extra_hosts is not supported
 - defectdojo: initializer runs once and stops, with environment of its own (DD_ADMIN_USER)
 - deluge: deluge: volume /path/to/downloads:/downloads is a bind mount that was left out: it is outside the repository. Single text files of the repository are copied; for a folder, use a named volume
-- denokv: denokv's command uses another service's address or a generated value, which Slipway fills into variables only
+- denokv: denokv's command uses a generated value, which Slipway fills into variables only
 - dify: init_permissions runs once and stops, with another image than what waits for it
 - directus: Slipway has a template of it
 - dockge: dockge: volume /var/run/docker.sock:/var/run/docker.sock is a bind mount that was left out: it is outside the repository. Single text files of the repository are copied; for a folder, use a named volume
 - dockroute: dockroute: volume /var/run/docker.sock:/var/run/docker.sock is a bind mount that was left out: it is outside the repository. Single text files of the repository are copied; for a folder, use a named volume
 - docktail: docktail: dns is not supported
 - docmost: Slipway has a template of it
-- documenso: documenso: entrypoint is not supported: the image's own entrypoint runs, with command as its arguments
+- documenso: Slipway has a template of it
 - docuseal: Slipway has a template of it
 - dokploy-actions-runner: needs a uuid, which Slipway does not make
 - dokploy-prom-monitoring-extension: dokploy-monitoring: volume /var/run/docker.sock:/var/run/docker.sock is a bind mount that was left out: it is outside the repository. Single text files of the repository are copied; for a folder, use a named volume
 - dokuwiki: Slipway has a template of it
 - dolibarr: Slipway has a template of it
-- domain-locker: updater's command uses another service's address or a generated value, which Slipway fills into variables only
 - dossier: dossier: extra_hosts is not supported
 - dozzle: dozzle: volume /var/run/docker.sock:/var/run/docker.sock is a bind mount that was left out: it is outside the repository. Single text files of the repository are copied; for a folder, use a named volume
 - drawio: drawio: links is not supported
 - drizzle-gateway: Slipway has a template of it
-- dufs: dufs's command uses another service's address or a generated value, which Slipway fills into variables only
+- dufs: dufs's command uses a generated value, which Slipway fills into variables only
 - duplicati: Slipway has a template of it
 - easyappointments: Slipway has a template of it
 - elastic-search: Slipway has a template of it
@@ -119,20 +114,17 @@ Written by `go run ./catalogue/cmd/import-dokploy`. 369 templates converted, 483
 - erpnext: configurator runs once and stops, with another image than what waits for it
 - erpnext-v16: configurator runs once and stops, with another image than what waits for it
 - espocrm: espocrm-daemon: volumes_from is not supported
-- etherpad: app: user is not supported
 - ethora-core: serves centrifugo at a path (/connection/websocket), which Slipway domains do not have
-- evershop: database's password is written into the file, and evershop-app uses it
 - evolutionapi: Slipway has a template of it
 - evolutioncrm: input evolutioncrm_evo_crm_frontend_domain is not a name an input can have
 - excalidraw: Slipway has a template of it
 - falco: falco: cap_add is not supported
-- faraday: faraday: entrypoint is not supported: the image's own entrypoint runs, with command as its arguments
+- faraday: Slipway has a template of it
 - fava: fava-init runs once and stops, with another image than what waits for it
-- feasible: volume feasible-data is shared by account and feasible: they see the same data only on the same server, so pin them to one
+- feasible: account's command uses a generated value, which Slipway fills into variables only
 - feedbacks: needs a uuid, which Slipway does not make
 - fider: Slipway has a template of it
 - filerun: filerun-init runs once and stops, with another image than what waits for it
-- filestash: wopi_server: user is not supported
 - firecrawl: needs a uuid, which Slipway does not make
 - firefox: Slipway has a template of it
 - fitv-video-starter: fitv-video-starter: left out: it is built from source, which needs the file to come from a git repository
@@ -140,45 +132,39 @@ Written by `go run ./catalogue/cmd/import-dokploy`. 369 templates converted, 483
 - fizzy: Slipway has a template of it
 - flarepanel: serves app at a path (/api), which Slipway domains do not have
 - flipt: Slipway has a template of it
-- flower: flower's command uses another service's address or a generated value, which Slipway fills into variables only
+- flower: flower's command uses a generated value, which Slipway fills into variables only
 - flowise: Slipway has a template of it
 - fluxer: seaweedfs-init runs once and stops, with another image than what waits for it
 - fonoster: routr: ports 5060-5063:5060-5063 is not supported: publish ports one at a time
 - fontego: fontego: memswap_limit is not supported
-- forgejo: db's password is written into the file, and forgejo uses it
-- frameleaf: volume frameleaf-studio-worker is shared by frameleaf and frameleaf-machine-learning: they see the same data only on the same server, so pin them to one
 - frappe-hr: configurator runs once and stops, with another image than what waits for it
 - frappe-lending: configurator runs once and stops, with another image than what waits for it
 - frappe-lms: configurator runs once and stops, with another image than what waits for it
 - freeframe: serves freeframe-api at a path (/api), which Slipway domains do not have
 - freescout: Slipway has a template of it
 - freshrss: Slipway has a template of it
-- garage: volume garage-storage is shared by garage and garage: they see the same data only on the same server, so pin them to one
-- garage-with-ui: volume garage-storage is shared by garage and garage: they see the same data only on the same server, so pin them to one
-- gathergate: gathergate: user is not supported
+- garage-with-ui: input garage_with_ui_garage_webui_domain is not a name an input can have
 - gel: serves gel at a path (/ui), which Slipway domains do not have
 - geoserver: nothing in it says where geoserver-db is
 - ghost: Slipway has a template of it
 - gitlab-ce: gitlab: shm_size is not supported
 - glances: glances: pid is not supported
 - glpi: Slipway has a template of it
-- go-whatsapp-web-multidevice: whatsapp's command uses another service's address or a generated value, which Slipway fills into variables only
+- go-whatsapp-web-multidevice: whatsapp's command uses a generated value, which Slipway fills into variables only
 - goatcounter: Slipway has a template of it
 - gonic: gonic-init runs once and stops, with another image than what waits for it
 - gotenberg: Slipway has a template of it
 - gotify: Slipway has a template of it
 - grafana: Slipway has a template of it
-- gramps-web: volume gramps-cache is shared by gramps-web and gramps-web-celery: they see the same data only on the same server, so pin them to one
-- graylog: graylog: entrypoint is not supported: the image's own entrypoint runs, with command as its arguments
 - grimmory: Slipway has a template of it
 - grist: Slipway has a template of it
 - grocy: Slipway has a template of it
-- grovs: volume storage is shared by web and worker-1 and worker-2: they see the same data only on the same server, so pin them to one
 - habitica: mongo: database mongo uses GEN_MONGO_HABITICA_PASSWORD for something other than its password
 - harbor: needs a uuid, which Slipway does not make
 - healthchecks: Slipway has a template of it
 - heimdall: Slipway has a template of it
 - hermes: hermes: cap_add is not supported
+- heyform: Slipway has a template of it
 - heyo-docs: heyo-docs: build.dockerfile_inline is not supported
 - hi-events: Slipway has a template of it
 - hivemq-ce: hivemq-ce-init runs once and stops, with another image than what waits for it
@@ -186,7 +172,7 @@ Written by `go run ./catalogue/cmd/import-dokploy`. 369 templates converted, 483
 - homeassistant: homeassistant: volume /run/dbus:/run/dbus is a bind mount that was left out: it is outside the repository. Single text files of the repository are copied; for a folder, use a named volume
 - homebox: Slipway has a template of it
 - homelable: homelable-backend: cap_add is not supported
-- honcho: deriver: entrypoint is not supported: the image's own entrypoint runs, with command as its arguments
+- honcho: Slipway has a template of it
 - hoppscotch: migrate runs once and stops, and its command cannot run before hoppscotch deploys
 - huginn: huginn-init runs once and stops, with another image than what waits for it
 - huly: its image minio/minio is not public any more
@@ -198,7 +184,6 @@ Written by `go run ./catalogue/cmd/import-dokploy`. 369 templates converted, 483
 - inngest: Slipway has a template of it
 - instantdb: server: working_dir is not supported
 - instatic: instatic-init runs once and stops, and its command cannot run before instatic deploys
-- invoice-ninja: volume app-public is shared by app and server: they see the same data only on the same server, so pin them to one
 - it-tools: Slipway has a template of it
 - itsaplan: minio-init runs once and stops, with another image than what waits for it
 - java: java-app: working_dir is not supported
@@ -206,9 +191,9 @@ Written by `go run ./catalogue/cmd/import-dokploy`. 369 templates converted, 483
 - jellyfin: Slipway has a template of it
 - jenkins: jenkins: volume /var/run/docker.sock:/var/run/docker.sock is a bind mount that was left out: it is outside the repository. Single text files of the repository are copied; for a folder, use a named volume
 - jotty: jotty-init runs once and stops, with another image than what waits for it
-- jupyter-notebook: jupyter-notebook's command uses another service's address or a generated value, which Slipway fills into variables only
+- jupyter-notebook: jupyter-notebook's command uses a generated value, which Slipway fills into variables only
 - kanbn: migrate runs once and stops, with another image than what waits for it
-- kestra: kestra: user is not supported
+- kestra: kestra: volume /var/run/docker.sock:/var/run/docker.sock is a bind mount that was left out: it is outside the repository. Single text files of the repository are copied; for a folder, use a named volume
 - keycloak: Slipway has a template of it
 - keydb: has no web address: Slipway templates answer at a domain
 - keygen-ce: needs a uuid, which Slipway does not make
@@ -218,23 +203,18 @@ Written by `go run ./catalogue/cmd/import-dokploy`. 369 templates converted, 483
 - koel: koel-init runs once and stops, and its command cannot run before koel deploys
 - kokoro-tts: kokoro-tts: left out: it is built from source, which needs the file to come from a git repository
 - komga: komga: volume /path/to/books:/data is a bind mount that was left out: it is outside the repository. Single text files of the repository are copied; for a folder, use a named volume
-- kopia: kopia's command uses another service's address or a generated value, which Slipway fills into variables only
-- kortix: api: entrypoint is not supported: the image's own entrypoint runs, with command as its arguments
+- kopia: kopia's command uses a generated value, which Slipway fills into variables only
 - labelstudio: Slipway has a template of it
 - langflow: Slipway has a template of it
-- langfuse: clickhouse: user is not supported
 - languagetool: serves languagetool at a path (/v2/languages), which Slipway domains do not have
-- lavalink: lavalink: entrypoint is not supported: the image's own entrypoint runs, with command as its arguments
-- lazu: lazu-jobs: entrypoint is not supported: the image's own entrypoint runs, with command as its arguments
 - leaka: backend: extra_hosts is not supported
 - leantime: Slipway has a template of it
-- librechat: volume librechat-data is shared by librechat and librechat and librechat: they see the same data only on the same server, so pin them to one
 - libreoffice: Slipway has a template of it
 - librespeed: Slipway has a template of it
 - libretranslate: Slipway has a template of it
 - lidarr: Slipway has a template of it
 - limesurvey: Slipway has a template of it
-- linedesk: api: user is not supported
+- linedesk: livekit: ports 10000-10100:10000-10100/udp is not supported: publish ports one at a time
 - linkding: Slipway has a template of it
 - linkstack: nothing in it says where linkstack-mysql is
 - linkwarden: Slipway has a template of it
@@ -242,26 +222,23 @@ Written by `go run ./catalogue/cmd/import-dokploy`. 369 templates converted, 483
 - livebook: livebook-init runs once and stops, with another image than what waits for it
 - livekit: egress: cap_add is not supported
 - lodestone: lodestone: ports 25565-25590:25565-25590 is not supported: publish ports one at a time
-- logto: app: entrypoint is not supported: the image's own entrypoint runs, with command as its arguments
+- logto: Slipway has a template of it
 - loopforge: loopforge: extra_hosts is not supported
-- louez: minio: entrypoint is not supported: the image's own entrypoint runs, with command as its arguments
+- louez: its image minio/minio is not public any more
 - lowcoder: Slipway has a template of it
-- lychee: volume lychee-logs is shared by lychee and lychee-worker: they see the same data only on the same server, so pin them to one
 - macos: macos: devices is not supported
 - mage-ai: Slipway has a template of it
 - mailu: admin: dns is not supported
 - maintainerr: maintainerr-init runs once and stops, with another image than what waits for it
-- maintenant: maintenant: entrypoint is not supported: the image's own entrypoint runs, with command as its arguments
-- marblesend: worker: user is not supported
-- marimo: marimo's command uses another service's address or a generated value, which Slipway fills into variables only
+- maintenant: maintenant-app: volume /var/run/docker.sock:/var/run/docker.sock is a bind mount that was left out: it is outside the repository. Single text files of the repository are copied; for a folder, use a named volume
+- marblesend: nothing in it says where marblesend-db is
+- marimo: marimo's command uses a generated value, which Slipway fills into variables only
+- martin: Slipway has a template of it
 - mattermost: Slipway has a template of it
-- mautic: mautic: entrypoint is not supported: the image's own entrypoint runs, with command as its arguments
-- maybe: db's password is written into the file, and app uses it
 - mc-controller: mc-controller: volume /var/run/docker.sock:/var/run/docker.sock is a bind mount that was left out: it is outside the repository. Single text files of the repository are copied; for a folder, use a named volume
-- mcp-inspector: proxy: entrypoint is not supported: the image's own entrypoint runs, with command as its arguments
+- mcp-inspector: two services would be named mcp-inspector
 - mcsmanager: daemon: volume /var/run/docker.sock:/var/run/docker.sock is a bind mount that was left out: it is outside the repository. Single text files of the repository are copied; for a folder, use a named volume
 - mealie: Slipway has a template of it
-- mediacms: volume mediacms-data is shared by celery-beat and celery-worker and migrations and web: they see the same data only on the same server, so pin them to one
 - mediawiki: Slipway has a template of it
 - meilisearch: Slipway has a template of it
 - memos: Slipway has a template of it
@@ -272,15 +249,14 @@ Written by `go run ./catalogue/cmd/import-dokploy`. 369 templates converted, 483
 - miniflux: Slipway has a template of it
 - mixpost: nothing in it says where mixpost-mysql is
 - moltbot: its image ghcr.io/moltbot/clawdbot is not public any more
-- mosquitto: mosquitto: entrypoint is not supported: the image's own entrypoint runs, with command as its arguments
+- monica: Slipway has a template of it
 - multica: backend: left out: it is built from source, which needs the file to come from a git repository
 - mumble: has no web address: Slipway templates answer at a domain
-- my-links: postgres: user is not supported
 - n8n: Slipway has a template of it
-- n8n-runner-postgres-ollama: init-ollama: entrypoint is not supported: the image's own entrypoint runs, with command as its arguments
+- n8n-runner-postgres-ollama: service init-ollama would be named n8n-runner-postgres-ollama-init-ollama, which is too long
 - n8n-with-postgres: Slipway has a template of it
 - nakama: updater: left out: it has profiles (updater), so Compose does not start it by default
-- navi-music: navi-music: entrypoint is not supported: the image's own entrypoint runs, with command as its arguments
+- navi-music: has no web address: Slipway templates answer at a domain
 - naviserver: naviserver: ports 25565-25600 is not supported: publish ports one at a time
 - nebulynk: garage-volume-init runs once and stops, with another image than what waits for it
 - neko: neko: ports 52000-52100:52000-52100/udp is not supported: publish ports one at a time
@@ -289,19 +265,15 @@ Written by `go run ./catalogue/cmd/import-dokploy`. 369 templates converted, 483
 - netdata: netdata: cap_add is not supported
 - newapi: Slipway has a template of it
 - next-image-transformation: service imgproxy would be named next-image-transformation-imgproxy, which is too long
-- nextcloud-aio: nextcloud_cron: entrypoint is not supported: the image's own entrypoint runs, with command as its arguments
+- nextcloud-aio: nothing in it says where nextcloud-aio-nextcloud-redis is
 - nitropage-postgres: Slipway has a template of it
 - nocobase: Slipway has a template of it
 - nocodb: Slipway has a template of it
 - nod: browser: pids_limit is not supported
-- nodebb: nothing in it says where nodebb-mongo is
+- nodebb: Slipway has a template of it
 - nolvi: signing-init runs once and stops, with another image than what waits for it
 - notifuse: Slipway has a template of it
 - ntfy: Slipway has a template of it
-- obsidian-livesync: couchdb: user is not supported
-- odoo_17: db's password is written into the file, and web uses it
-- odoo_18: db's password is written into the file, and web uses it
-- odoo_19: db's password is written into the file, and web uses it
 - ojs: nothing in it says where ojs-db is
 - omniroute: nothing in it says where omniroute-redis is
 - once-campfire: Slipway has a template of it
@@ -311,31 +283,30 @@ Written by `go run ./catalogue/cmd/import-dokploy`. 369 templates converted, 483
 - open-webui: Slipway has a template of it
 - open_notebook: its web address "surrealdb-${main_domain}" is not one Slipway can ask for
 - openanalytics: keygen runs once and stops, with another image than what waits for it
-- openarchiver: valkey's command uses another service's address or a generated value, which Slipway fills into variables only
+- openarchiver: Slipway has a template of it
 - openbot: openbot: security_opt is not supported
 - openclaw: Slipway has a template of it
-- opencloud: opencloud: entrypoint is not supported: the image's own entrypoint runs, with command as its arguments
 - opencode: opencode: working_dir is not supported
 - opendots: opendots: build.target is not supported
 - openhands: openhands: the version of docker.all-hands.dev/all-hands-ai/openhands:latest could not be looked up
 - openinary: openinary: the version of openinary/openinary:latest could not be looked up
 - openpanel: serves op-api at a path (/api), which Slipway domains do not have
-- openproject: volume opdata is shared by cron and seeder and web and worker: they see the same data only on the same server, so pin them to one
 - openresty-manager: openresty-manager: volume /etc/resolv.conf:/etc/resolv.conf is a bind mount that was left out: it is outside the repository. Single text files of the repository are copied; for a folder, use a named volume
 - openstatus: db-migrate runs once and stops, with another image than what waits for it
 - openwa: openwa: cap_add is not supported
 - orbit: Slipway has a template of it
 - orca-server: orca-server: build.dockerfile_inline is not supported
+- organizr: Slipway has a template of it
 - oryx: oryx publishes a port on its server, which could clash with another app's
 - outline: its web address "${dex_domain}" is not one Slipway can ask for
-- owncloud-infinite-scale: owncloud-infinite-scale: entrypoint is not supported: the image's own entrypoint runs, with command as its arguments
+- owncloud-infinite-scale: two services would be named owncloud-infinite-scale
 - pairdrop: Slipway has a template of it
 - palworld: palworld publishes a port on its server, which could clash with another app's
 - paperless-ngx: Slipway has a template of it
-- passbolt: passbolt's command uses another service's address or a generated value, which Slipway fills into variables only
+- passbolt: Slipway has a template of it
 - peerdb: flow-api: environment TEMPORAL_CLIENT_CERT has no value: give one, since Slipway's servers are not your shell
 - peertube: Slipway has a template of it
-- penpot: volume penpot-assets is shared by penpot-backend and penpot-frontend: they see the same data only on the same server, so pin them to one
+- penpot: Slipway has a template of it
 - pg-pinecone: has no web address: Slipway templates answer at a domain
 - pgadmin: Slipway has a template of it
 - pgbackweb: Slipway has a template of it
@@ -351,17 +322,16 @@ Written by `go run ./catalogue/cmd/import-dokploy`. 369 templates converted, 483
 - pocketbase: Slipway has a template of it
 - pocketpress: pocketpress: left out: it is built from source, which needs the file to come from a git repository
 - poke: its image codeberg.org/poketube/poke is not public any more
-- ponos: ponos: user is not supported
 - portabase: Slipway has a template of it
 - portainer: portainer: volume /var/run/docker.sock:/var/run/docker.sock is a bind mount that was left out: it is outside the repository. Single text files of the repository are copied; for a folder, use a named volume
 - poste.io: mailserver publishes a port on its server, which could clash with another app's
 - postgres-extensor: has no web address: Slipway templates answer at a domain
-- postgres-pgadmin: pgadmin: entrypoint is not supported: the image's own entrypoint runs, with command as its arguments
 - postgres-pgdog: has no web address: Slipway templates answer at a domain
 - posthog: init-assets runs once and stops, with another image than what waits for it
 - postiz: template postiz: slipway.toml: services.postiz-temporal-elasticsearch: volume "postiz-temporal-elasticsearch-data:/usr/share/elasticsearch/data" must be name:/path, or name:/path:ro; names are lowercase letters, digits and dashes
 - powersync: serves powersync at a path (/probes/liveness), which Slipway domains do not have
-- pre0.22.5-supabase: kong: entrypoint is not supported: the image's own entrypoint runs, with command as its arguments
+- pre0.22.5-supabase: vector: security_opt is not supported
+- prefect: Slipway has a template of it
 - privatebin: Slipway has a template of it
 - pterodactyl: panel: links is not supported
 - pulse: pulse: volume /var/run/docker.sock:/var/run/docker.sock is a bind mount that was left out: it is outside the repository. Single text files of the repository are copied; for a folder, use a named volume
@@ -375,21 +345,20 @@ Written by `go run ./catalogue/cmd/import-dokploy`. 369 templates converted, 483
 - quant-ux: qux-fe: links is not supported
 - radarr: Slipway has a template of it
 - rakazo: computer runs once and stops, with another image than what waits for it
-- rallly: minio: the version of minio/minio:latest could not be looked up
-- rclone: proxy: entrypoint is not supported: the image's own entrypoint runs, with command as its arguments
+- rallly: Slipway has a template of it
+- rclone: two services would be named rclone
 - reactive-resume: Slipway has a template of it
 - readeck: Slipway has a template of it
 - redis-insight: Slipway has a template of it
 - reef-dev-cluster: reef-dev-cluster: working_dir is not supported
 - reef-keygen: reef-keygen: working_dir is not supported
-- registry: registry: entrypoint is not supported: the image's own entrypoint runs, with command as its arguments
 - relaticle: relaticle: extra_hosts is not supported
 - reloop: migrate: working_dir is not supported
 - rex: rex: network_mode is not supported
 - rill: rill-init runs once and stops, with another image than what waits for it
-- rocketchat: mongodb: its image docker.io/bitnami/mongodb:5.0 is not public any more
+- rocketchat: Slipway has a template of it
 - rote: rote-backend: the version of rabithua/rote-backend:latest could not be looked up
-- rustdesk: volume rustdesk-data is shared by hbbr and hbbs: they see the same data only on the same server, so pin them to one
+- rustdesk: has no web address: Slipway templates answer at a domain
 - rustfs: Slipway has a template of it
 - rustrak-full: input rustrak_full_rustrak_server_domain is not a name an input can have
 - rustrak-sqlite: input rustrak_sqlite_rustrak_server_domain is not a name an input can have
@@ -399,12 +368,11 @@ Written by `go run ./catalogue/cmd/import-dokploy`. 369 templates converted, 483
 - sable: sable: dns is not supported
 - scrutiny: scrutiny: cap_add is not supported
 - seanime: seanime-init runs once and stops, with another image than what waits for it
-- seaweedfs: filer's command uses another service's address or a generated value, which Slipway fills into variables only
 - semantius: jwks-fetch runs once and stops, with another image than what waits for it
 - sequin: Slipway has a template of it
 - sessy: Slipway has a template of it
 - shlink: Slipway has a template of it
-- shopnex: db's password is written into the file, and shopnex uses it
+- shopnex: db's password is written into the file, and stripe uses it
 - shopware: bootstrap runs once and stops, with another image than what waits for it
 - signoz: clickhouse: ulimits is not supported
 - silentsuite: silentsuite-init runs once and stops, with environment of its own (DATABASE_PASSWORD)
@@ -423,46 +391,42 @@ Written by `go run ./catalogue/cmd/import-dokploy`. 369 templates converted, 483
 - spacedrive: server: volume /var/spacedrive:/var/spacedrive is a bind mount that was left out: it is outside the repository. Single text files of the repository are copied; for a folder, use a named volume
 - sparkyfitness: Slipway has a template of it
 - spliit: spliit-db: volume /data/spliit/database:/var/lib/DBql/data is a bind mount that was left out: it is outside the repository. Single text files of the repository are copied; for a folder, use a named volume
+- statusnook: Slipway has a template of it
 - stirling: stirling-pdf: the version of docker.stirlingpdf.com/stirlingtools/stirling-pdf:latest could not be looked up
 - streamflow: streamflow: left out: it is built from source, which needs the file to come from a git repository
 - struxa: migrate runs once and stops, with another image than what waits for it
 - supabase: needs a jwt, which Slipway does not make
 - supertokens-mysql: Slipway has a template of it
-- sure: volume sure-app-storage is shared by sure and worker: they see the same data only on the same server, so pin them to one
-- surrealdb: surrealdb: user is not supported
+- sure: Slipway has a template of it
 - swetrix: clickhouse: cap_add is not supported
-- synapse: synapse: entrypoint is not supported: the image's own entrypoint runs, with command as its arguments
-- taiga: taiga-async: entrypoint is not supported: the image's own entrypoint runs, with command as its arguments
+- taiga: nothing in it says where taiga-events-rabbitmq is
 - tailscale-exitnode: has no web address: Slipway templates answer at a domain
 - teable: Slipway has a template of it
 - terarouter: needs a randomPort, which Slipway does not make
 - termix: Slipway has a template of it
 - thingsboard: thingsboard-init runs once and stops, with environment of its own (LOAD_DEMO)
-- tianji: postgres's password is written into the file, and tianji uses it
 - timescaledb: has no web address: Slipway templates answer at a domain
 - tolgee: Slipway has a template of it
 - tooljet: postgres: TOOLJET_HOST is its web address with a port, and Slipway serves it at 443 only
 - trailbase: Slipway has a template of it
 - transmission: Slipway has a template of it
-- triggerdotdev: coordinator: user is not supported
+- triggerdotdev: coordinator: volume /var/run/docker.sock:/var/run/docker.sock is a bind mount that was left out: it is outside the repository. Single text files of the repository are copied; for a folder, use a named volume
 - trilium: trilium: volume /root/trilium-backups:/home/node/trilium-data/backup is a bind mount that was left out: it is outside the repository. Single text files of the repository are copied; for a folder, use a named volume
 - trilium-next: Slipway has a template of it
 - trypost: needs a uuid, which Slipway does not make
-- twenty: twenty-change-vol-ownership runs once and stops, with another image than what waits for it
-- typebot: typebot-db's password is written into the file, and typebot-builder uses it
+- twenty: Slipway has a template of it
 - typecho: nothing in it says where typecho-db is
 - typesense: Slipway has a template of it
 - umami: Slipway has a template of it
 - unifi: has no web address: Slipway templates answer at a domain
 - unstructured: Slipway has a template of it
 - uptime-kuma: Slipway has a template of it
-- uptimekit: clickhouse: user is not supported
 - usesend: usesend-storage-prod: the version of minio/minio:latest could not be looked up
 - valkey: has no web address: Slipway templates answer at a domain
 - vault: Slipway has a template of it
 - vaultwarden: Slipway has a template of it
 - verdaccio: template verdaccio: {{name}} is not one of its inputs
-- vikunja: needs a jwt, which Slipway does not make
+- vikunja: Slipway has a template of it
 - wakapi: Slipway has a template of it
 - wazuh: wazuh-certs runs once and stops, with another image than what waits for it
 - weaviate: Slipway has a template of it
@@ -476,12 +440,11 @@ Written by `go run ./catalogue/cmd/import-dokploy`. 369 templates converted, 483
 - wordpress: Slipway has a template of it
 - writefreely: writefreely-init runs once and stops, with environment of its own (APP_URL)
 - wud: wud-socket-proxy: volume /var/run/docker.sock:/var/run/docker.sock is a bind mount that was left out: it is outside the repository. Single text files of the repository are copied; for a folder, use a named volume
-- wupnext: volume wupnext-db is shared by wupnext and wupnext-worker: they see the same data only on the same server, so pin them to one
 - xsshunter: xsshunterexpress-service: left out: it is built from source, which needs the file to come from a git repository
 - yamtrack: Slipway has a template of it
-- zabbix: volume zabbix-mibs is shared by zabbix-server-pgsql and zabbix-snmptraps: they see the same data only on the same server, so pin them to one
+- zabbix: nothing in it says where zabbix-java-gateway is
 - zero: Slipway has a template of it
 - zipline: Slipway has a template of it
-- zitadel: zitadel's command uses another service's address or a generated value, which Slipway fills into variables only
+- zitadel: zitadel's command uses a generated value, which Slipway fills into variables only
 - zulip: database: secrets is not supported
 - zurg: zurg: working_dir is not supported

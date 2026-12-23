@@ -1,0 +1,25 @@
+# Domain Locker: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.domain-locker]
+    image = "lissy93/domain-locker:latest@sha256:270d1fceaf762ec4d2c655edd4fc7dbd8b3131d7a96d15582ed52e260d1d1b9b"
+    domains = ["{{domain}}:3000"]
+    [services.domain-locker.env]
+      DL_ENV_TYPE = "selfHosted"
+      DL_PG_HOST = "${{domain-locker-postgres.SLIPWAY_PRIVATE_HOST}}"
+      DL_PG_NAME = "domain_locker"
+      DL_PG_PASSWORD = "${{domain-locker-postgres.POSTGRES_PASSWORD}}"
+      DL_PG_PORT = "5432"
+      DL_PG_USER = "postgres"
+      NODE_ENV = "production"
+  [services.domain-locker-updater]
+    image = "alpine:3.20"
+    command = ["/bin/sh", "-c", "\n\n  apk add --no-cache curl &&\n  echo '0 3 * * * /usr/bin/curl -s -X POST http://domain-locker:3000/api/domain-updater' > /etc/crontabs/root &&\n  echo '0 4 * * * /usr/bin/curl -s -X POST http://domain-locker:3000/api/expiration-reminders' >> /etc/crontabs/root &&\n  crond -f -L /dev/stdout\n"]
+
+[databases]
+  [databases.domain-locker-postgres]
+    engine = "postgres"
+    version = "15-alpine"
+    [databases.domain-locker-postgres.env]
+      POSTGRES_DB = "domain_locker"
+      POSTGRES_USER = "postgres"

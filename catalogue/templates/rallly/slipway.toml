@@ -1,0 +1,25 @@
+# Rallly: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.rallly]
+    image = "lukevella/rallly:4.17.0"
+    domains = ["{{domain}}:3000"]
+    secrets = ["SECRET_PASSWORD"]
+    [services.rallly.env]
+      BETTER_AUTH_TRUSTED_ORIGINS = "https://{{domain}}"
+      DATABASE_URL = "postgres://postgres:${{rallly-db.POSTGRES_PASSWORD}}@${{rallly-db.SLIPWAY_PRIVATE_HOST}}:5432/rallly"
+      INITIAL_ADMIN_EMAIL = "{{initial_admin_email}}"
+      NEXT_PUBLIC_BASE_URL = "https://{{domain}}"
+      PROXY_MODE = "external"
+      REGISTRATION_ENABLED = "true"
+      SMTP_SECURE = "false"
+      SMTP_TLS_ENABLED = "false"
+      SUPPORT_EMAIL = "{{support_email}}"
+
+[databases]
+  [databases.rallly-db]
+    engine = "postgres"
+    version = "18"
+    [databases.rallly-db.env]
+      POSTGRES_DB = "rallly"
+      POSTGRES_USER = "postgres"

@@ -1,0 +1,16 @@
+title = "Vikunja"
+description = "The open-source, self-hostable to-do app. Organize everything, on all platforms."
+category = "Productivity"
+website = "https://vikunja.io"
+tags = ["productivity", "todo"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.vikunja]
+    VIKUNJA_SERVICE_SECRET = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

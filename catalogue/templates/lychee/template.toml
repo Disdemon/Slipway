@@ -1,0 +1,17 @@
+title = "Lychee"
+description = "Free, open-source photo-management tool to upload, manage and share photos from your own server."
+category = "Media"
+website = "https://lycheeorg.dev"
+tags = ["photos", "gallery", "media"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.lychee]
+    DB_PASSWORD = "alnum:20"
+    GEN_APP_KEY = "base64:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

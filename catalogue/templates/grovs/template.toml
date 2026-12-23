@@ -1,0 +1,29 @@
+title = "Grovs"
+description = "Self-hosted deep linking, attribution and analytics for mobile and web apps."
+category = "Analytics"
+website = "https://www.grovs.io"
+tags = ["analytics", "developer-tools"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["grovs-web.BOOTSTRAP_ADMIN_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.grovs]
+    OAUTH_CLIENT_SECRET = "hex:32"
+    OAUTH_CLIENT_UID = "hex:24"
+  [generate.grovs-clickhouse]
+    CLICKHOUSE_PASSWORD = "alnum:32"
+  [generate.grovs-web]
+    ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY = "hex:32"
+    ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT = "hex:32"
+    ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY = "hex:32"
+    ADMIN_API_KEY = "hex:32"
+    BOOTSTRAP_ADMIN_PASSWORD = "alnum:24"
+    DIAGNOSTICS_API_KEY = "hex:32"
+    SECRET_KEY_BASE = "hex:32"
+    SENT_QUOTAS_WEBHOOK_KEY = "hex:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

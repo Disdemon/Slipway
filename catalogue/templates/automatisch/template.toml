@@ -1,0 +1,18 @@
+title = "Automatisch"
+description = "Automatisch is a powerful, self-hosted workflow automation tool designed for connecting your apps and automating repetitive tasks. With Automatisch, you can create workflows to sync data, send notifications, and perform various actions seamlessly across different services."
+category = "Automation"
+website = "https://automatisch.io/docs"
+tags = ["automation", "workflow", "integration"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.automatisch]
+    APP_SECRET_KEY = "alnum:32"
+    ENCRYPTION_KEY = "alnum:32"
+    WEBHOOK_SECRET_KEY = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

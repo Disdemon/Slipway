@@ -262,9 +262,10 @@ func loadOne(fsys fs.FS, name string) (Template, error) {
 			return Template{}, fmt.Errorf("%s: %w", p.Name, err)
 		}
 		// Volumes are shared by name within an environment: named after
-		// their service, another app's cannot be this one's.
+		// their service, or one of the template they share it with, another
+		// app's cannot be this one's.
 		for _, v := range p.Spec.Volumes {
-			if !strings.HasPrefix(v.Name, p.Name+"-") {
+			if !slices.ContainsFunc(plans, func(o compose.Plan) bool { return strings.HasPrefix(v.Name, o.Name+"-") }) {
 				return Template{}, fmt.Errorf("%s: volume %s must be named %s-..., since volumes are shared by name in an environment", p.Name, v.Name, p.Name)
 			}
 		}

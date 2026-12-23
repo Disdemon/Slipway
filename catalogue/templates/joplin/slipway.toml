@@ -1,0 +1,22 @@
+# Joplin: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.joplin]
+    image = "joplin/server:3.7.5"
+    domains = ["{{domain}}:22300"]
+    [services.joplin.env]
+      APP_BASE_URL = "https://{{domain}}"
+      DB_CLIENT = "pg"
+      POSTGRES_DATABASE = "joplin"
+      POSTGRES_HOST = "${{joplin-postgres.SLIPWAY_PRIVATE_HOST}}"
+      POSTGRES_PASSWORD = "${{joplin-postgres.POSTGRES_PASSWORD}}"
+      POSTGRES_PORT = "5432"
+      POSTGRES_USER = "postgres"
+
+[databases]
+  [databases.joplin-postgres]
+    engine = "postgres"
+    version = "16"
+    [databases.joplin-postgres.env]
+      POSTGRES_DB = "joplin"
+      POSTGRES_USER = "postgres"

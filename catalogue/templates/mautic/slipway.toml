@@ -1,0 +1,67 @@
+# Mautic: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.mautic]
+    image = "mautic/mautic:5.1.1-apache"
+    entrypoint = ["/bin/sh", "-c", "chown -R www-data:www-data /var/www/html && /entrypoint.sh apache2-foreground"]
+    domains = ["{{domain}}"]
+    volumes = ["mautic-data:/var/www/html"]
+    [services.mautic.env]
+      DOCKER_MAUTIC_ROLE = "mautic_web"
+      DOCKER_MAUTIC_RUN_MIGRATIONS = "true"
+      MAUTIC_DB_DATABASE = "mautic"
+      MAUTIC_DB_HOST = "${{mautic-mysql.SLIPWAY_PRIVATE_HOST}}"
+      MAUTIC_DB_PASSWORD = "${{mautic-mysql.MYSQL_PASSWORD}}"
+      MAUTIC_DB_PORT = "3306"
+      MAUTIC_DB_USER = "mautic"
+      MAUTIC_MESSENGER_DSN_EMAIL = "doctrine://default"
+      MAUTIC_MESSENGER_DSN_HIT = "doctrine://default"
+      MAUTIC_TRUSTED_PROXIES = "[\"0.0.0.0/0\"]"
+      MAUTIC_URL = "https://{{domain}}"
+      PHP_INI_DATE_TIMEZONE = "UTC"
+      PHP_MEMORY_LIMIT = "512M"
+  [services.mautic-cron]
+    image = "mautic/mautic:5.1.1-apache"
+    volumes = ["mautic-data:/var/www/html"]
+    [services.mautic-cron.env]
+      DOCKER_MAUTIC_ROLE = "mautic_cron"
+      MAUTIC_DB_DATABASE = "mautic"
+      MAUTIC_DB_HOST = "${{mautic-mysql.SLIPWAY_PRIVATE_HOST}}"
+      MAUTIC_DB_PASSWORD = "${{mautic-mysql.MYSQL_PASSWORD}}"
+      MAUTIC_DB_PORT = "3306"
+      MAUTIC_DB_USER = "mautic"
+      MAUTIC_URL = "https://{{domain}}"
+      PHP_INI_DATE_TIMEZONE = "UTC"
+  [services.mautic-phpmyadmin]
+    image = "phpmyadmin/phpmyadmin@sha256:16d0f09c25a2dee07739af9dc11e72c1bf7fb776a449f6cc03ec00b33d0c6d9b"
+    domains = ["{{mautic_phpmyadmin_domain}}"]
+    [services.mautic-phpmyadmin.env]
+      PMA_HOST = "${{mautic-mysql.SLIPWAY_PRIVATE_HOST}}"
+      PMA_PORT = "3306"
+      UPLOAD_LIMIT = "64M"
+  [services.mautic-worker]
+    image = "mautic/mautic:5.1.1-apache"
+    volumes = ["mautic-data:/var/www/html"]
+    memory = "512m"
+    [services.mautic-worker.env]
+      DOCKER_MAUTIC_ROLE = "mautic_worker"
+      DOCKER_MAUTIC_WORKERS_CONSUME_EMAIL = "2"
+      DOCKER_MAUTIC_WORKERS_CONSUME_FAILED = "2"
+      DOCKER_MAUTIC_WORKERS_CONSUME_HIT = "2"
+      MAUTIC_DB_DATABASE = "mautic"
+      MAUTIC_DB_HOST = "${{mautic-mysql.SLIPWAY_PRIVATE_HOST}}"
+      MAUTIC_DB_PASSWORD = "${{mautic-mysql.MYSQL_PASSWORD}}"
+      MAUTIC_DB_PORT = "3306"
+      MAUTIC_DB_USER = "mautic"
+      MAUTIC_MESSENGER_DSN_EMAIL = "doctrine://default"
+      MAUTIC_MESSENGER_DSN_HIT = "doctrine://default"
+      MAUTIC_URL = "https://{{domain}}"
+      PHP_INI_DATE_TIMEZONE = "UTC"
+
+[databases]
+  [databases.mautic-mysql]
+    engine = "mysql"
+    version = "8.0"
+    [databases.mautic-mysql.env]
+      MYSQL_DATABASE = "mautic"
+      MYSQL_USER = "mautic"

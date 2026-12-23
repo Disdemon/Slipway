@@ -1,0 +1,60 @@
+# Chatwoot: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.chatwoot]
+    image = "chatwoot/chatwoot:v4.19.1"
+    entrypoint = ["docker/entrypoints/rails.sh"]
+    command = ["sh", "-c", "bundle exec rails db:chatwoot_prepare && bundle exec rails s -p 3000 -b 0.0.0.0"]
+    domains = ["{{domain}}:3000"]
+    volumes = ["chatwoot-rails-data:/app/storage"]
+    secrets = ["SECRET_KEY_BASE"]
+    [services.chatwoot.env]
+      ACTIVE_STORAGE_SERVICE = "local"
+      ENABLE_ACCOUNT_SIGNUP = "false"
+      FORCE_SSL = "false"
+      FRONTEND_URL = "https://{{domain}}"
+      INSTALLATION_ENV = "docker"
+      NODE_ENV = "production"
+      POSTGRES_DATABASE = "chatwoot"
+      POSTGRES_HOST = "${{chatwoot-postgres.SLIPWAY_PRIVATE_HOST}}"
+      POSTGRES_PASSWORD = "${{chatwoot-postgres.POSTGRES_PASSWORD}}"
+      POSTGRES_USERNAME = "postgres"
+      RAILS_ENV = "production"
+      RAILS_MAX_THREADS = "5"
+      REDIS_OPENSSL_VERIFY_MODE = "none"
+      REDIS_PASSWORD = "${{chatwoot-redis.PASSWORD_REDIS}}"
+      REDIS_URL = "redis://default@${{chatwoot-redis.SLIPWAY_PRIVATE_HOST}}:6379"
+      SAFE_FETCH_ALLOW_PRIVATE_NETWORK = "false"
+  [services.chatwoot-postgres]
+    image = "pgvector/pgvector:0.8.7-pg16"
+    volumes = ["chatwoot-postgres-data:/var/lib/postgresql/data"]
+    secrets = ["POSTGRES_PASSWORD"]
+    [services.chatwoot-postgres.env]
+      POSTGRES_DB = "chatwoot"
+      POSTGRES_USER = "postgres"
+  [services.chatwoot-redis]
+    image = "redis:8.10.3-alpine"
+    command = ["sh", "-c", "redis-server --requirepass \"${PASSWORD_REDIS}\""]
+    volumes = ["chatwoot-redis-data:/data"]
+    secrets = ["PASSWORD_REDIS"]
+  [services.chatwoot-sidekiq]
+    image = "chatwoot/chatwoot:v4.19.1"
+    command = ["bundle", "exec", "sidekiq", "-C", "config/sidekiq.yml"]
+    volumes = ["chatwoot-rails-data:/app/storage"]
+    [services.chatwoot-sidekiq.env]
+      ACTIVE_STORAGE_SERVICE = "local"
+      ENABLE_ACCOUNT_SIGNUP = "false"
+      FORCE_SSL = "false"
+      FRONTEND_URL = "https://{{domain}}"
+      INSTALLATION_ENV = "docker"
+      NODE_ENV = "production"
+      POSTGRES_DATABASE = "chatwoot"
+      POSTGRES_HOST = "${{chatwoot-postgres.SLIPWAY_PRIVATE_HOST}}"
+      POSTGRES_PASSWORD = "${{chatwoot-postgres.POSTGRES_PASSWORD}}"
+      POSTGRES_USERNAME = "postgres"
+      RAILS_ENV = "production"
+      RAILS_MAX_THREADS = "5"
+      REDIS_OPENSSL_VERIFY_MODE = "none"
+      REDIS_PASSWORD = "${{chatwoot-redis.PASSWORD_REDIS}}"
+      REDIS_URL = "redis://default@${{chatwoot-redis.SLIPWAY_PRIVATE_HOST}}:6379"
+      SECRET_KEY_BASE = "${{chatwoot.SECRET_KEY_BASE}}"

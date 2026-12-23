@@ -1,0 +1,16 @@
+title = "MyLinks"
+description = "Self-hostable bookmark manager to organize, search and share your favorite links."
+category = "Productivity"
+website = "https://www.mylinks.app"
+tags = ["bookmarks", "link-sharing"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.my-links]
+    APP_KEY = "base64:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

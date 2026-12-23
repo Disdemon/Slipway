@@ -1,0 +1,35 @@
+# Wupnext: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.wupnext]
+    image = "docker.io/javierlnmn/wupnext:0.3.0"
+    domains = ["{{domain}}:8000"]
+    volumes = ["wupnext-db:/app/db"]
+    secrets = ["DJANGO_SUPERUSER_PASSWORD", "SECRET_KEY"]
+    [services.wupnext.env]
+      ALLOWED_HOSTS = "{{domain}}"
+      CSRF_TRUSTED_ORIGINS = "https://{{domain}}"
+      DEBUG = "False"
+      DEFAULT_FROM_EMAIL = "wupnext <onboarding@resend.dev>"
+      DJANGO_SUPERUSER_EMAIL = "{{admin_email}}"
+      DJANGO_SUPERUSER_USERNAME = "admin"
+      EMAIL_BACKEND = "anymail.backends.resend.EmailBackend"
+      MCP_BASE_URL = "https://{{domain}}"
+      RESEND_API_KEY = ""
+      SITE_URL = "https://{{domain}}"
+  [services.wupnext-worker]
+    image = "docker.io/javierlnmn/wupnext:latest@sha256:5e1294ca115393c3e248de62341671b2c42c99e9b8d601722b1215a8e7788225"
+    command = ["python", "manage.py", "qcluster"]
+    volumes = ["wupnext-db:/app/db"]
+    [services.wupnext-worker.env]
+      ALLOWED_HOSTS = "{{domain}}"
+      CSRF_TRUSTED_ORIGINS = "https://{{domain}}"
+      DEBUG = "False"
+      DEFAULT_FROM_EMAIL = "wupnext <onboarding@resend.dev>"
+      EMAIL_BACKEND = "anymail.backends.resend.EmailBackend"
+      Q_RETRY = "120"
+      Q_TIMEOUT = "60"
+      Q_WORKERS = "2"
+      RESEND_API_KEY = ""
+      SECRET_KEY = "${{wupnext.SECRET_KEY}}"
+      SITE_URL = "https://{{domain}}"

@@ -1,0 +1,12 @@
+title = "Rocketchat"
+description = "Self-hosted, secure and highly customizable open-source communication platform for organizations with sophisticated security and privacy concerns."
+category = "Communication"
+website = "https://github.com/RocketChat/Rocket.Chat"
+tags = ["rocketchat", "chat", "communication", "privacy", "mongodb", "open", "source"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running.\nOptional settings it reads, which you can add on the Variables tab: REG_TOKEN."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

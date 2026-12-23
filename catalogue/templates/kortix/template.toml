@@ -1,0 +1,34 @@
+title = "Kortix"
+description = "Kortix is an open source AI Operating System: AI agents that do real work for your team, with your own models and tools."
+category = "AI"
+website = "https://kortix.com"
+tags = ["ai", "agents", "automation", "self-hosted"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[[inputs]]
+  key = "kortix_api_domain"
+  label = "Domain for kortix-api"
+  hint = "Another domain pointed at your servers."
+  kind = "domain"
+  default = ""
+  optional = false
+
+[[inputs]]
+  key = "kortix_kong_domain"
+  label = "Domain for kortix-kong"
+  hint = "Another domain pointed at your servers."
+  kind = "domain"
+  default = ""
+  optional = false
+
+[generate]
+  [generate.kortix-db]
+    JWT_SECRET = "alnum:128"
+    KORTIX_SECRET_SEED = "alnum:64"
+    POSTGRES_PASSWORD = "alnum:64"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

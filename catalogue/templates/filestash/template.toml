@@ -1,0 +1,12 @@
+title = "Filestash"
+description = "Filestash is the enterprise-grade file manager connecting your storage with your identity provider and authorisations."
+category = "Storage"
+website = "https://www.filestash.app/"
+tags = ["file-manager", "document-editor", "self-hosted"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

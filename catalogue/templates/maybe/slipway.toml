@@ -1,0 +1,24 @@
+# Maybe: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.maybe]
+    image = "ghcr.io/maybe-finance/maybe:sha-68c570eed8810fd59b5b33cca51bbad5eabb4cb4"
+    domains = ["{{domain}}:3000"]
+    secrets = ["SECRET_KEY_BASE", "SYNTH_API_KEY"]
+    [services.maybe.files]
+      "/app/uploads" = "FILE_APP_UPLOADS"
+    [services.maybe.env]
+      DATABASE_URL = "postgresql://maybe:${{maybe-db.POSTGRES_PASSWORD}}@${{maybe-db.SLIPWAY_PRIVATE_HOST}}:5432/maybe"
+      FILE_APP_UPLOADS = "This is where user uploads will be stored"
+      GOOD_JOB_EXECUTION_MODE = "async"
+      RAILS_ASSUME_SSL = "false"
+      RAILS_FORCE_SSL = "false"
+      SELF_HOSTED = "true"
+
+[databases]
+  [databases.maybe-db]
+    engine = "postgres"
+    version = "16"
+    [databases.maybe-db.env]
+      POSTGRES_DB = "maybe"
+      POSTGRES_USER = "maybe"

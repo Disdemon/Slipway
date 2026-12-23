@@ -1,0 +1,31 @@
+# Etherpad: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.etherpad]
+    image = "etherpad/etherpad:latest@sha256:9fbdd05ea7996fe9ac7cb2e4df7ba571f546e71d8524ef8bd87f5e2918e26ce5"
+    user = "0:0"
+    domains = ["{{domain}}:9001"]
+    volumes = ["etherpad-plugin-packages:/opt/etherpad-lite/src/plugin_packages", "etherpad-var:/opt/etherpad-lite/var"]
+    secrets = ["ADMIN_PASSWORD"]
+    [services.etherpad.env]
+      DB_CHARSET = "utf8mb4"
+      DB_HOST = "${{etherpad-postgres.SLIPWAY_PRIVATE_HOST}}"
+      DB_NAME = "etherpad"
+      DB_PASS = "${{etherpad-postgres.POSTGRES_PASSWORD}}"
+      DB_PORT = "5432"
+      DB_TYPE = "postgres"
+      DB_USER = "admin"
+      DEFAULT_PAD_TEXT = " "
+      DISABLE_IP_LOGGING = "false"
+      NODE_ENV = "production"
+      SOFFICE = "null"
+      TRUST_PROXY = "true"
+
+[databases]
+  [databases.etherpad-postgres]
+    engine = "postgres"
+    version = "15-alpine"
+    [databases.etherpad-postgres.env]
+      PGDATA = "/var/lib/postgresql/data/pgdata"
+      POSTGRES_DB = "etherpad"
+      POSTGRES_USER = "admin"

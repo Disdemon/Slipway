@@ -1,0 +1,18 @@
+# Logto: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.logto]
+    image = "svhd/logto:1.46.0"
+    entrypoint = ["sh", "-c", "npm run cli db seed -- --swe && npm run alteration deploy latest && npm start"]
+    domains = ["{{domain}}:3001"]
+    [services.logto.env]
+      DB_URL = "postgres://postgres:${{logto-postgres.POSTGRES_PASSWORD}}@${{logto-postgres.SLIPWAY_PRIVATE_HOST}}:5432/logto"
+      TRUST_PROXY_HEADER = "1"
+
+[databases]
+  [databases.logto-postgres]
+    engine = "postgres"
+    version = "17-alpine"
+    [databases.logto-postgres.env]
+      POSTGRES_DB = "logto"
+      POSTGRES_USER = "postgres"

@@ -1,0 +1,27 @@
+# PostgreSQL + pgAdmin: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.postgres-pgadmin]
+    image = "dpage/pgadmin4:9.17"
+    entrypoint = ["/bin/sh", "-c", "cp /pgadmin4/pgpass /var/lib/pgadmin/pgpass && chmod 600 /var/lib/pgadmin/pgpass && exec /entrypoint.sh"]
+    domains = ["{{domain}}"]
+    volumes = ["postgres-pgadmin-data:/var/lib/pgadmin"]
+    secrets = ["PGADMIN_DEFAULT_PASSWORD"]
+    [services.postgres-pgadmin.files]
+      "/pgadmin4/pgpass" = "FILE_PGADMIN4_PGPASS"
+      "/pgadmin4/servers.json" = "FILE_PGADMIN4_SERVERS_JSON"
+    [services.postgres-pgadmin.env]
+      FILE_PGADMIN4_PGPASS = "${{postgres-pgadmin-postgres.SLIPWAY_PRIVATE_HOST}}:5432:*:admin:${{postgres-pgadmin-postgres.POSTGRES_PASSWORD}}\n"
+      FILE_PGADMIN4_SERVERS_JSON = "{\n  \"Servers\": {\n    \"1\": {\n      \"Name\": \"PostgreSQL\",\n      \"Group\": \"Servers\",\n      \"Host\": \"postgres\",\n      \"Port\": 5432,\n      \"MaintenanceDB\": \"postgres\",\n      \"Username\": \"admin\",\n      \"PassFile\": \"/var/lib/pgadmin/pgpass\",\n      \"SSLMode\": \"prefer\"\n    }\n  }\n}\n"
+      PGADMIN_CONFIG_MASTER_PASSWORD_REQUIRED = "False"
+      PGADMIN_CONFIG_SERVER_MODE = "False"
+      PGADMIN_DEFAULT_EMAIL = "{{admin_email}}"
+      PGADMIN_SERVER_JSON_FILE = "/pgadmin4/servers.json"
+
+[databases]
+  [databases.postgres-pgadmin-postgres]
+    engine = "postgres"
+    version = "18-alpine"
+    [databases.postgres-pgadmin-postgres.env]
+      POSTGRES_DB = "postgres"
+      POSTGRES_USER = "admin"

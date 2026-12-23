@@ -1,0 +1,16 @@
+# Rocketchat: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.rocketchat]
+    image = "registry.rocket.chat/rocketchat/rocket.chat:9.0.0"
+    domains = ["{{domain}}:3000"]
+    [services.rocketchat.env]
+      DEPLOY_METHOD = "docker"
+      MAIL_URL = "test@example.com"
+      MONGO_OPLOG_URL = "mongodb://${{rocketchat-mongodb.SLIPWAY_PRIVATE_HOST}}:27017/local?replicaSet=rs0"
+      MONGO_URL = "mongodb://${{rocketchat-mongodb.SLIPWAY_PRIVATE_HOST}}:27017/rocketchat?replicaSet=rs0"
+      ROOT_URL = "https://{{domain}}"
+  [services.rocketchat-mongodb]
+    image = "mongo:8.0"
+    command = ["sh", "-c", "\n  mongod --replSet rs0 --bind_ip_all &\n  sleep 5 &&\n  mongosh --eval 'rs.initiate({_id:\"rs0\", members:[{_id:0, host:\"rocketchat-mongodb:27017\"}]})' ||\n  true &&\n  wait\n"]
+    volumes = ["rocketchat-mongodb-data:/data/db"]

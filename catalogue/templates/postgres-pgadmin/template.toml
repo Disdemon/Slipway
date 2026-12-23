@@ -1,0 +1,25 @@
+title = "PostgreSQL + pgAdmin"
+description = "PostgreSQL 18 Alpine with pgAdmin 4 web UI, persistent volumes and healthchecks for easy database administration."
+category = "Database"
+website = "https://www.postgresql.org/"
+tags = ["database", "postgres", "postgresql", "admin", "pgadmin"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["postgres-pgadmin.PGADMIN_DEFAULT_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[[inputs]]
+  key = "admin_email"
+  label = "ADMIN_EMAIL"
+  hint = "Required by the app."
+  kind = "email"
+  default = ""
+  optional = false
+
+[generate]
+  [generate.postgres-pgadmin]
+    PGADMIN_DEFAULT_PASSWORD = "alnum:16"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

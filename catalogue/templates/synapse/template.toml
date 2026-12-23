@@ -1,0 +1,18 @@
+title = "Synapse"
+description = "Synapse is the reference homeserver implementation for Matrix, an open standard for secure, decentralised, real-time communication."
+category = "Communication"
+website = "https://element-hq.github.io/synapse/latest/"
+tags = ["matrix", "communication"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.synapse]
+    GEN_FORM_SECRET = "alnum:32"
+    GEN_MACAROON_SECRET_KEY = "alnum:32"
+    GEN_REGISTRATION_SHARED_SECRET = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

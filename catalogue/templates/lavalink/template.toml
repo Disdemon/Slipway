@@ -1,0 +1,17 @@
+title = "Lavalink"
+description = "Lavalink is an open source standalone audio sending node based on Lavaplayer."
+category = "Other"
+website = "https://lavalink.dev/"
+tags = ["voice", "discord"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["lavalink.LAVALINK_SERVER_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.lavalink]
+    LAVALINK_SERVER_PASSWORD = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

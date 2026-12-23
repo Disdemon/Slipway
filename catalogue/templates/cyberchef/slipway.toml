@@ -1,6 +1,7 @@
-# CyberChef: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+# CyberChef: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
 
 [services]
   [services.cyberchef]
-    image = "ghcr.io/gchq/cyberchef:latest@sha256:a9a35401a497fa2319d920e06b9e9bfeecb19b99fc9331ce21a5eefc61256c87"
-    domains = ["{{domain}}"]
+    image = "ghcr.io/gchq/cyberchef:11.5.0"
+    domains = ["{{domain}}:8080"]
+    volumes = ["cyberchef-data:/app/data"]

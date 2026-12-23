@@ -4,6 +4,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/Disdemon/Slipway/catalogue/internal/convert"
 )
 
 const testConf = `
@@ -78,7 +80,7 @@ func testBlueprint(t *testing.T, conf, compose string) blueprint {
 }
 
 func pinTest(image string) (string, error) {
-	if floating(image) {
+	if convert.Floating(image) {
 		return image + "@sha256:" + strings.Repeat("a", 64), nil
 	}
 	return image, nil
@@ -142,7 +144,7 @@ func TestConvertLeavesOut(t *testing.T) {
 func TestFloating(t *testing.T) {
 	for image, want := range map[string]bool{"a/b": true, "a/b:latest": true, "a/b:main-latest": true, "host:5000/b": true,
 		"a/b:1": false, "a/b:latest@sha256:00": false} {
-		if floating(image) != want {
+		if convert.Floating(image) != want {
 			t.Errorf("%s: %v", image, !want)
 		}
 	}

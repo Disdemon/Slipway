@@ -1,0 +1,12 @@
+title = "Joplin"
+description = "Self-hosted sync server for Joplin"
+category = "Productivity"
+website = "https://github.com/laurent22/joplin/blob/dev/packages/server/README.md"
+tags = ["joplin"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

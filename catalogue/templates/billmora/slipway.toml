@@ -1,0 +1,85 @@
+# Billmora: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.billmora]
+    image = "ghcr.io/billmora/billmora:latest@sha256:728f8c96a71259421cfbcc39d3bb7b3b72d4e2ef6cb28540bb96e617a99cb0fc"
+    domains = ["{{domain}}:8080"]
+    volumes = ["billmora-storage:/var/www/html/storage", "billmora-plugins:/var/www/html/plugin", "billmora-themes-resources:/var/www/html/resources/themes", "billmora-themes-public:/var/www/html/public/themes"]
+    secrets = ["GEN_APP_KEY"]
+    [services.billmora.env]
+      APP_ENV = "production"
+      APP_KEY = "base64:${{billmora.GEN_APP_KEY}}"
+      APP_NAME = "Billmora"
+      APP_URL = "https://{{domain}}"
+      AUTORUN_ENABLED = "true"
+      AUTORUN_LARAVEL_MIGRATION = "true"
+      AUTORUN_LARAVEL_MIGRATION_FORCE = "true"
+      AUTORUN_LARAVEL_MIGRATION_SEED = "true"
+      AUTORUN_LARAVEL_STORAGE_LINK = "true"
+      CACHE_STORE = "redis"
+      DB_CONNECTION = "mariadb"
+      DB_DATABASE = "billmora"
+      DB_HOST = "billmora-db"
+      DB_PASSWORD = "${{billmora-db.MARIADB_PASSWORD}}"
+      DB_PORT = "3306"
+      DB_USERNAME = "billmora"
+      QUEUE_CONNECTION = "redis"
+      REDIS_HOST = "billmora-redis"
+      REDIS_PASSWORD = "${{billmora-redis.REDIS_PASSWORD}}"
+      REDIS_PORT = "6379"
+      SESSION_DRIVER = "redis"
+  [services.billmora-scheduler]
+    image = "ghcr.io/billmora/billmora:latest@sha256:728f8c96a71259421cfbcc39d3bb7b3b72d4e2ef6cb28540bb96e617a99cb0fc"
+    command = ["/bin/sh", "-c", "while true; do php artisan schedule:run >> /dev/null 2>&1; sleep 60; done"]
+    volumes = ["billmora-storage:/var/www/html/storage", "billmora-plugins:/var/www/html/plugin", "billmora-themes-resources:/var/www/html/resources/themes", "billmora-themes-public:/var/www/html/public/themes"]
+    [services.billmora-scheduler.env]
+      APP_ENV = "production"
+      APP_KEY = "base64:${{billmora.GEN_APP_KEY}}"
+      APP_NAME = "Billmora"
+      APP_URL = "https://{{domain}}"
+      AUTORUN_ENABLED = "false"
+      CACHE_STORE = "redis"
+      DB_CONNECTION = "mariadb"
+      DB_DATABASE = "billmora"
+      DB_HOST = "billmora-db"
+      DB_PASSWORD = "${{billmora-db.MARIADB_PASSWORD}}"
+      DB_PORT = "3306"
+      DB_USERNAME = "billmora"
+      QUEUE_CONNECTION = "redis"
+      REDIS_HOST = "billmora-redis"
+      REDIS_PASSWORD = "${{billmora-redis.REDIS_PASSWORD}}"
+      REDIS_PORT = "6379"
+      SESSION_DRIVER = "redis"
+  [services.billmora-worker]
+    image = "ghcr.io/billmora/billmora:latest@sha256:728f8c96a71259421cfbcc39d3bb7b3b72d4e2ef6cb28540bb96e617a99cb0fc"
+    command = ["php", "artisan", "queue:work", "--sleep=3", "--tries=3", "--max-time=3600"]
+    volumes = ["billmora-storage:/var/www/html/storage", "billmora-plugins:/var/www/html/plugin", "billmora-themes-resources:/var/www/html/resources/themes", "billmora-themes-public:/var/www/html/public/themes"]
+    [services.billmora-worker.env]
+      APP_ENV = "production"
+      APP_KEY = "base64:${{billmora.GEN_APP_KEY}}"
+      APP_NAME = "Billmora"
+      APP_URL = "https://{{domain}}"
+      AUTORUN_ENABLED = "false"
+      CACHE_STORE = "redis"
+      DB_CONNECTION = "mariadb"
+      DB_DATABASE = "billmora"
+      DB_HOST = "billmora-db"
+      DB_PASSWORD = "${{billmora-db.MARIADB_PASSWORD}}"
+      DB_PORT = "3306"
+      DB_USERNAME = "billmora"
+      QUEUE_CONNECTION = "redis"
+      REDIS_HOST = "billmora-redis"
+      REDIS_PASSWORD = "${{billmora-redis.REDIS_PASSWORD}}"
+      REDIS_PORT = "6379"
+      SESSION_DRIVER = "redis"
+
+[databases]
+  [databases.billmora-db]
+    engine = "mariadb"
+    version = "11"
+    [databases.billmora-db.env]
+      MARIADB_DATABASE = "billmora"
+      MARIADB_USER = "billmora"
+  [databases.billmora-redis]
+    engine = "redis"
+    version = "7-alpine"

@@ -1,0 +1,16 @@
+title = "Honcho"
+description = "Honcho is a developer tool to build personalized AI agents with production-ready memory, dialectic reasoning, and stateful dialogue."
+category = "AI"
+website = "https://honcho.dev/docs/v3/contributing/self-hosting"
+tags = ["ai", "memory", "llm", "agents", "rag", "postgres", "pgvector", "redis"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running.\nOptional settings it reads, which you can add on the Variables tab: LLM_OPENAI_API_KEY."
+
+[generate]
+  [generate.honcho-database]
+    POSTGRES_PASSWORD = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

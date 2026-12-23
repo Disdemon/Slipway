@@ -1,0 +1,27 @@
+# Faraday: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.faraday]
+    image = "faradaysec/faraday:5.25.4"
+    entrypoint = ["/entrypoint.sh"]
+    domains = ["{{domain}}:5985"]
+    volumes = ["faraday-faraday:/home/faraday/.faraday"]
+    [services.faraday.env]
+      AUTHENTIK_POSTGRESQL__PASSWORD = "${{faraday-postgresql.POSTGRES_PASSWORD}}"
+      PGSQL_DBNAME = "faraday"
+      PGSQL_HOST = "${{faraday-postgresql.SLIPWAY_PRIVATE_HOST}}"
+      PGSQL_PASSWD = "${{faraday-postgresql.POSTGRES_PASSWORD}}"
+      PGSQL_USER = "postgresql"
+      REDIS_SERVER = "${{faraday-redis.SLIPWAY_PRIVATE_HOST}}"
+  [services.faraday-redis]
+    image = "redis:8.10.3-alpine"
+    command = ["--save", "60", "1", "--loglevel", "warning"]
+    volumes = ["faraday-redis-redis:/data"]
+
+[databases]
+  [databases.faraday-postgresql]
+    engine = "postgres"
+    version = "18.7"
+    [databases.faraday-postgresql.env]
+      POSTGRES_DB = "faraday"
+      POSTGRES_USER = "postgresql"
