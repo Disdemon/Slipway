@@ -24,6 +24,9 @@ const DefaultEnvironment = "production"
 type Environment struct {
 	Name      string    `json:"name"`
 	CreatedAt time.Time `json:"created_at"`
+	// ReviewChanges holds changes made in the dashboard until they are
+	// reviewed and deployed together.
+	ReviewChanges bool `json:"review_changes"`
 	// Preview is set for a pull request's preview.
 	Preview *Preview `json:"preview,omitempty"`
 }
@@ -113,7 +116,7 @@ func lookupEnvironment(ctx context.Context, q querier, project, env string) (env
 // name, production first, with their previews.
 func listEnvironments(ctx context.Context, q querier) (map[string][]Environment, error) {
 	rows, err := q.Query(ctx,
-		`SELECT p.name, e.name, e.created_at FROM environments e JOIN projects p ON p.id = e.project_id
+		`SELECT p.name, e.name, e.created_at, e.review_changes FROM environments e JOIN projects p ON p.id = e.project_id
 		 ORDER BY p.name, e.name <> 'production', e.created_at, e.name`)
 	if err != nil {
 		return nil, err
@@ -124,7 +127,7 @@ func listEnvironments(ctx context.Context, q querier) (map[string][]Environment,
 	}
 	all, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (row, error) {
 		var x row
-		err := r.Scan(&x.project, &x.env.Name, &x.env.CreatedAt)
+		err := r.Scan(&x.project, &x.env.Name, &x.env.CreatedAt, &x.env.ReviewChanges)
 		return x, err
 	})
 	if err != nil {
@@ -141,6 +144,7 @@ func listEnvironments(ctx context.Context, q querier) (map[string][]Environment,
 	out := map[string][]Environment{}
 	for _, x := range all {
 		x.env.Preview = byEnv[x.project+"/"+x.env.Name]
+		x.env.ReviewChanges = x.env.ReviewChanges && x.env.Preview == nil
 		out[x.project] = append(out[x.project], x.env)
 	}
 	return out, nil
@@ -178,7 +182,7 @@ func (s *PostgresStore) CreateEnvironment(ctx context.Context, project, name, fr
 			}
 			return err
 		}
-		out.Environment = Environment{Name: name, CreatedAt: now}
+		out.Environment = Environment{Name: name, CreatedAt: now, ReviewChanges: true}
 		if from == "" {
 			return nil
 		}

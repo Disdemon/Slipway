@@ -270,7 +270,8 @@ func (s *PostgresStore) FinishDeploy(ctx context.Context, serviceID string, numb
 }
 
 // changeService locks a service, lets edit change its spec, and saves it
-// with its other settings kept.
+// with its other settings kept. When the context says so, the change is held
+// for review instead.
 func (s *PostgresStore) changeService(ctx context.Context, project, env, name string, now time.Time, meta deployMeta,
 	edit func(cur Service, spec *workload.Spec, settings *serviceSettings) error) (Service, Change, error) {
 	var svc Service
@@ -280,6 +281,14 @@ func (s *PostgresStore) changeService(ctx context.Context, project, env, name st
 		if err != nil {
 			return err
 		}
+		live, hold := cur, Holding(ctx, cur.ReviewChanges)
+		if hold {
+			// The change is made to what people see: the settings with the
+			// changes that wait already.
+			if cur, err = cur.held.on(cur); err != nil {
+				return err
+			}
+		}
 		spec := cur.Spec
 		settings := settingsOf(cur)
 		if err := edit(cur, &spec, &settings); err != nil {
@@ -287,6 +296,12 @@ func (s *PostgresStore) changeService(ctx context.Context, project, env, name st
 		}
 		if err := keepsFiles(cur, spec, settings); err != nil {
 			return kindError(ErrInvalid, err)
+		}
+		if hold {
+			want := cur
+			want.Spec, want.Secrets, want.BuildVars = spec, settings.secrets, settings.buildVars
+			svc, err = s.holdService(ctx, tx, project, live, want, now)
+			return err
 		}
 		svc, change, err = s.putServiceTx(ctx, tx, project, cur.Environment, spec, settings, now, meta)
 		return err

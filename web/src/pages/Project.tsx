@@ -13,6 +13,7 @@ import { cleanHost, domainHint, FreeAddress } from './AddDomain'
 import { cleanFolder, folderName } from './ServiceEditors'
 import { RepoPicker } from './GitHub'
 import { SharedCard } from './Shared'
+import { ChangesBar, ReviewCard } from './Changes'
 import { ServicePanel } from './ServicePanel'
 import { ProjectLogs, ProjectMetrics } from './Observe'
 import { AuditLog } from './Audit'
@@ -70,6 +71,8 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
         </div>
       </header>
 
+      {deploy && environment && <ChangesBar key={env} project={name} env={env} services={services} onChanged={reload} />}
+
       {!environment ? (
         <div className="p-10 text-zinc-400">
           {project.name} has no environment {env}. <Link to={projectPath(name)} className="text-zinc-100 underline">Go to production</Link>.
@@ -92,7 +95,7 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
           </div>
         </div>
       ) : route.tab === 'settings' ? (
-        <ProjectSettings project={project} env={env} services={data.services} nodes={data.nodes} onNewEnv={() => setNewEnv(true)} />
+        <ProjectSettings project={project} env={env} services={data.services} nodes={data.nodes} onNewEnv={() => setNewEnv(true)} onChanged={reload} />
       ) : (
         <div className="relative min-h-0 flex-1">
           <Canvas key={env} project={project} env={environment} services={services} nodes={data.nodes} selected={route.service}
@@ -446,12 +449,13 @@ function NewEnvironment({ project: p, from: initialFrom, onClose, onCreated }: {
   )
 }
 
-function ProjectSettings({ project: p, env, services, nodes, onNewEnv }: {
+function ProjectSettings({ project: p, env, services, nodes, onNewEnv, onChanged }: {
   project: Project
   env: string
   services: Service[]
   nodes: Node[]
   onNewEnv: () => void
+  onChanged: () => void
 }) {
   const [removeEnv, setRemoveEnv] = useState<Environment | null>(null)
   const [removeProject, setRemoveProject] = useState(false)
@@ -460,6 +464,7 @@ function ProjectSettings({ project: p, env, services, nodes, onNewEnv }: {
   const mine = services.filter((s) => s.project === p.name)
   // Lasting environments first, then previews.
   const envs = [...(p.environments ?? []).filter((e) => !e.preview), ...(p.environments ?? []).filter((e) => e.preview)]
+  const here = envs.find((e) => e.name === env)
   // Previews go too, and are not counted: they come and go by themselves.
   const lasting = mine.filter((s) => !s.preview).length
 
@@ -491,6 +496,8 @@ function ProjectSettings({ project: p, env, services, nodes, onNewEnv }: {
         </Card>
 
         <SharedCard key={env} project={p.name} env={env} services={mine.filter((s) => s.environment === env)} />
+
+        {here && !here.preview && <ReviewCard key={`review-${env}`} project={p.name} env={env} on={!!here.review_changes} canEdit={deploy} onChanged={onChanged} />}
 
         <PreviewsCard project={p} services={mine} />
 

@@ -70,6 +70,7 @@ later record supersedes an earlier one instead.
 | [062](0062-project-observability.md) | Logs and metrics of a whole project | Accepted |
 | [063](0063-shared-variables.md) | Shared variables, and duplicating a service | Accepted |
 | [064](0064-create-search.md) | One search for everything a project can run | Accepted |
+| [065](0065-reviewing-changes.md) | Reviewing changes before they are deployed | Accepted |
 
 ## Template
 

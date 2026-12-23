@@ -189,6 +189,10 @@ type ControlPlane interface {
 	Shared(ctx context.Context, project, env string) (controlplane.SharedView, error)
 	SetShared(ctx context.Context, project, env string, change state.EnvChange) (controlplane.SharedView, error)
 	DuplicateService(ctx context.Context, project, env, from, name string) (controlplane.ServiceView, error)
+	HeldChanges(ctx context.Context, project, env string, check bool) (state.HeldChanges, error)
+	DeployHeld(ctx context.Context, project, env, revision, message string) (state.HeldChanges, error)
+	DiscardHeld(ctx context.Context, project, env string, d state.Discard) (state.HeldChanges, error)
+	SetReviewChanges(ctx context.Context, project, env string, on bool) error
 	Subscribe() *controlplane.Subscription
 	SetPreviewSettings(ctx context.Context, project string, settings state.PreviewSettings) (state.Project, error)
 	DisablePreviews(ctx context.Context, project string) (state.Project, error)
@@ -340,8 +344,12 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("GET /api/v1/previews", view(s.listPreviews))
 	mux.HandleFunc("POST /api/v1/projects/{project}/environments", deploy(s.createEnvironment))
 	mux.HandleFunc("DELETE /api/v1/projects/{project}/environments/{environment}", deploy(s.deleteEnvironment))
+	mux.HandleFunc("PATCH /api/v1/projects/{project}/environments/{environment}", deploy(s.updateEnvironment))
+	mux.HandleFunc("GET /api/v1/projects/{project}/changes", deploy(s.heldChanges))
+	mux.HandleFunc("POST /api/v1/projects/{project}/changes/deploy", deploy(s.deployChanges))
+	mux.HandleFunc("POST /api/v1/projects/{project}/changes/discard", deploy(s.discardChanges))
 	mux.HandleFunc("GET /api/v1/projects/{project}/shared", view(s.getShared))
-	mux.HandleFunc("PUT /api/v1/projects/{project}/shared", deploy(s.setShared))
+	mux.HandleFunc("PUT /api/v1/projects/{project}/shared", deploy(holdable(s.setShared)))
 	mux.HandleFunc("GET /api/v1/projects/{project}/stacks", view(s.listStacks))
 	mux.HandleFunc("GET /api/v1/projects/{project}/stacks/{name}", view(s.getStack))
 	mux.HandleFunc("PUT /api/v1/projects/{project}/stacks/{name}", deploy(s.putStack))
@@ -364,7 +372,7 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}", view(s.getService))
 	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}", deploy(s.putService))
 	mux.HandleFunc("DELETE /api/v1/projects/{project}/services/{name}", deploy(s.deleteService))
-	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/env", deploy(s.setEnv))
+	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/env", deploy(holdable(s.setEnv)))
 	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/redeploy", deploy(s.redeploy))
 	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/duplicate", deploy(s.duplicateService))
 	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/replicas", deploy(s.scaleService))
@@ -381,11 +389,11 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/domains/{host}", deploy(s.setServiceDomain))
 	mux.HandleFunc("DELETE /api/v1/projects/{project}/services/{name}/domains/{host}", deploy(s.removeServiceDomain))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/free-domain", view(s.freeDomain))
-	mux.HandleFunc("PATCH /api/v1/projects/{project}/services/{name}/settings", deploy(s.changeSettings))
-	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/files", deploy(s.setFile))
-	mux.HandleFunc("DELETE /api/v1/projects/{project}/services/{name}/files", deploy(s.removeFile))
-	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/image", deploy(s.setImage))
-	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/pre-deploy", deploy(s.setPreDeploy))
+	mux.HandleFunc("PATCH /api/v1/projects/{project}/services/{name}/settings", deploy(holdable(s.changeSettings)))
+	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/files", deploy(holdable(s.setFile)))
+	mux.HandleFunc("DELETE /api/v1/projects/{project}/services/{name}/files", deploy(holdable(s.removeFile)))
+	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/image", deploy(holdable(s.setImage)))
+	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/pre-deploy", deploy(holdable(s.setPreDeploy)))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/deploys/{number}/pre-deploy", view(s.getPreDeployLog))
 	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/builds", deploy(s.build))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/builds", view(s.listBuilds))
@@ -767,6 +775,7 @@ func (s *server) setEnv(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	noteHeld(r, svc.ReviewChanges)
 	writeJSON(w, http.StatusOK, svc)
 }
 
@@ -800,6 +809,7 @@ func (s *server) setShared(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	noteHeld(r, v.ReviewChanges)
 	writeJSON(w, http.StatusOK, v)
 }
 

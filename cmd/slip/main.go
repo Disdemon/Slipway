@@ -55,6 +55,9 @@ Commands:
   env unset <name> KEY...              Change them, as a new deploy
   env scope <name> runtime|build|build-only KEY...
                                        Choose which of them builds get
+  changes [--project P]                Show the changes made in the dashboard that
+                                       wait for review, and what they would do
+  changes deploy|discard               Deploy them all together, or drop them
   redeploy [--project P] <name>        Deploy a service again with fresh containers
   scale [--project P] <name> <n>       Run n replicas of a service across servers (1-20)
   duplicate [--project P] <name> <new> Make a new service with the settings of another
@@ -194,6 +197,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = preDeployCommand(c, args[1:], stdout, stderr)
 	case args[0] == "service":
 		err = serviceCommand(c, args[1:], stdout, stderr)
+	case args[0] == "changes":
+		err = changesCommand(c, args[1:], stdout, stderr)
 	case args[0] == "duplicate":
 		err = duplicateService(c, args[1:], stdout, stderr)
 	case args[0] == "move":

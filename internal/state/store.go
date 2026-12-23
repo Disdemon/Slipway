@@ -133,6 +133,12 @@ type Service struct {
 	Moves []Move `json:"moves,omitempty"`
 	// Stack names the Compose stack that made the service, if one did.
 	Stack string `json:"stack,omitempty"`
+	// ReviewChanges is true when changes made to its settings in the
+	// dashboard are held for review. See docs/adr/0065-reviewing-changes.md.
+	ReviewChanges bool `json:"review_changes,omitempty"`
+	// Held are the changes that wait to be deployed, if any do.
+	Held *HeldView `json:"held,omitempty"`
+	held *held
 	// SecretKeys names the service's secrets. Their values are never shown.
 	SecretKeys []string `json:"secret_keys,omitempty"`
 	// Secrets are the secret variables, kept out of the API.
@@ -467,6 +473,16 @@ type Store interface {
 	SharedService(ctx context.Context, project, env string) (Service, error)
 	GetShared(ctx context.Context, project, env string) (SharedVariables, error)
 	SetShared(ctx context.Context, project, env string, change EnvChange, now time.Time) (SharedVariables, Change, error)
+	// HeldChanges returns the changes that wait to be deployed. With check it
+	// tries deploying them, and says what that would do and what fails.
+	HeldChanges(ctx context.Context, project, env string, check bool, now time.Time) (HeldChanges, error)
+	// DeployHeld deploys everything that waits, or nothing if any of it
+	// fails. A revision that is not the current one is refused.
+	DeployHeld(ctx context.Context, project, env, revision, message string, now time.Time) (HeldChanges, Change, error)
+	// DiscardHeld forgets changes that wait, and returns what is left.
+	DiscardHeld(ctx context.Context, project, env string, d Discard) (HeldChanges, error)
+	// SetReviewChanges says whether an environment holds changes for review.
+	SetReviewChanges(ctx context.Context, project, env string, on bool) error
 	// DuplicateService makes a new service of the same environment with the
 	// settings, variables and secrets of another, and none of its data.
 	DuplicateService(ctx context.Context, project, env, from, name string, now time.Time) (ServiceCopy, error)

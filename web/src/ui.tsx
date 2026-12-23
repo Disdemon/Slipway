@@ -401,7 +401,8 @@ export function Toaster() {
     let id = 0
     const on = (e: Event) => {
       const t = { id: ++id, text: (e as CustomEvent<string>).detail }
-      setList((l) => [...l.slice(-2), t])
+      // Saying the same again replaces it.
+      setList((l) => [...l.filter((x) => x.text !== t.text).slice(-2), t])
       window.setTimeout(() => setList((l) => l.filter((x) => x.id !== t.id)), 3500)
     }
     window.addEventListener('slipway:toast', on)

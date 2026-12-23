@@ -14,6 +14,7 @@ import { activeMove, MoveStatus, ServerSection } from './Move'
 import { CommandEditor, commandText, FilesEditor, HealthEditor, healthText, LimitsEditor, PortsEditor, StorageEditor, variablesOf } from './ServiceEditors'
 import { Duplicate } from './Duplicate'
 import { SharedList } from './Shared'
+import { leftOut, savedText, saveText, staged, waits } from '../held'
 import { useResource } from '../live'
 import { ServiceTile } from '../logos'
 import { useCan } from '../me'
@@ -76,6 +77,9 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
 
   const { service: s, deploys, builds, nodes, node } = res.data
   const health = diagnose(s, node, deploys, builds)
+  // The forms show the service as it will be, with the changes that wait.
+  const next = deploy ? staged(s) : s
+  const saved = () => { toast(savedText(s)); res.reload() }
   const go = (t: PanelTab) => navigate(servicePath(project, env, name, t), { replace: true, keepScroll: true })
 
   // A healthy service says so beside its name; anything else gets a box.
@@ -83,7 +87,7 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
   const canRedeploy = !!s.spec.image && !activeMove(s)
   const redeploy: Action = {
     title: `Redeploy ${s.name}?`,
-    body: <>Slipway starts fresh containers of the current spec as deploy #{s.deploy.number + 1}. They take traffic only once they pass the health check.</>,
+    body: <>Slipway starts fresh containers of the current spec as deploy #{s.deploy.number + 1}. They take traffic only once they pass the health check.{leftOut(s)}</>,
     confirm: 'Redeploy',
     run: async () => {
       await api.redeploy(project, env, name)
@@ -92,7 +96,7 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
   }
   const build: Action = {
     title: `Build ${s.name}?`,
-    body: <>Slipway builds the head of <Code>{s.git?.branch || 'main'}</Code> and deploys it if the build succeeds. A build in progress is canceled.</>,
+    body: <>Slipway builds the head of <Code>{s.git?.branch || 'main'}</Code> and deploys it if the build succeeds. A build in progress is canceled.{leftOut(s)}</>,
     confirm: 'Build and deploy',
     run: async () => {
       const b = await api.startBuild(project, env, name)
@@ -169,7 +173,7 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
           { id: 'deployments', label: 'Deployments' },
           ...(s.database && deploy ? [{ id: 'data' as const, label: 'Data' }] : []),
           ...(s.database ? [{ id: 'database' as const, label: 'Database' }] : []),
-          { id: 'variables', label: <>Variables <span className="ml-1 text-xs text-zinc-500">{Object.keys(variablesOf(s).env).length + variablesOf(s).secrets.length}</span></> },
+          { id: 'variables', label: <>Variables <span className="ml-1 text-xs text-zinc-500">{Object.keys(variablesOf(next).env).length + variablesOf(next).secrets.length}</span></> },
           { id: 'logs', label: 'Logs' },
           { id: 'metrics', label: 'Metrics' },
           ...(!s.database ? [{ id: 'domains' as const, label: 'Domains' }] : []),
@@ -202,11 +206,10 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
         {tab === 'variables' && !deploy && <ReadOnlyVariables s={s} />}
         {tab === 'variables' && deploy && (
           // A change only builds get makes no deploy, so build_vars is part of the key.
-          <Variables key={`${s.deploy.number}:${(s.secret_keys ?? []).join(',')}:${JSON.stringify(s.build_vars ?? {})}`} service={s} siblings={siblings}
+          <Variables key={`${s.deploy.number}:${(next.secret_keys ?? []).join(',')}:${JSON.stringify(next.build_vars ?? {})}:${(s.held?.changes ?? []).filter((c) => c.kind === 'variable').map((c) => c.id + c.at).join()}`} service={next} siblings={siblings.map(staged)}
             onSave={async (change) => {
               await api.setEnv(project, env, name, change)
-              toast('Variables saved')
-              res.reload()
+              saved()
             }} />
         )}
         {tab === 'logs' && <LogsTab s={s} />}
@@ -220,7 +223,7 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
         {tab === 'data' && s.database && deploy && <DataTab key={s.id} s={s} />}
         {tab === 'database' && s.database && <DatabaseTab s={s} siblings={siblings} onChanged={res.reload} />}
         {tab === 'backups' && !s.database && !!s.spec.volumes?.length && <VolumeBackupsTab key={s.id} s={s} onChanged={res.reload} />}
-        {tab === 'settings' && <ServiceSettings s={s} nodes={nodes} canScale={deploy} onChanged={res.reload} onScaled={() => { toast('Saved'); res.reload() }} onDelete={!deploy ? undefined : () => setAction({
+        {tab === 'settings' && <ServiceSettings s={next} nodes={nodes} canScale={deploy} onChanged={res.reload} onSaved={saved} onScaled={() => { toast('Saved'); res.reload() }} onDelete={!deploy ? undefined : () => setAction({
           title: `Delete ${s.name}?`,
           body: <>Its containers stop and it is removed from {env}. Its volumes stay on the server. Services that refer to it must stop first.</>,
           confirm: `Delete ${s.name}`,
@@ -482,6 +485,9 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
   // a copy, which gets no secrets.
   const unset = Object.keys(s.build_vars ?? {}).filter((k) => !rows.some((r) => !r.removed && r.key.trim() === k)).sort()
 
+  // Those removed by a change that waits: the running app still has them.
+  const gone = (s.held?.changes ?? []).filter((c) => c.kind === 'variable' && c.action === 'remove' && !rows.some((r) => r.key.trim() === c.name)).map((c) => c.name)
+
   const applyRaw = (text: string) => {
     const plain: VarRow[] = []
     for (const line of text.split('\n')) {
@@ -543,7 +549,7 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
                 <Button size="sm" variant="accent" onClick={() => applyRaw(raw)}>Update variables</Button>
               </div>
             </div>
-          ) : rows.length === 0 ? (
+          ) : rows.length + gone.length === 0 ? (
             <div className="rounded-xl border border-dashed border-line px-4 py-8 text-center text-sm text-zinc-500">
               No variables. Add one, or paste a .env file into the raw editor.
             </div>
@@ -563,16 +569,18 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
                 // being typed is seen by who types it.
                 const shown = reveal.has(r.id) || (!r.secret && (!r.orig || harmless(r.value)))
                 const editable = !r.stored || r.replace
+                const waiting = waits(s, `variable:${r.key}`)
                 const unsaved = !r.orig || r.replace || r.removed || (!r.stored && saved[r.key] !== r.value) || (r.scope !== undefined && r.scope !== scopeOf(s, r.key))
                 return (
-                  <li key={r.id} title={unsaved ? 'Not deployed yet' : undefined}
-                    className={`group flex items-center gap-2 border-b border-line px-2 py-1 last:rounded-b-xl last:border-b-0 max-sm:flex-wrap max-sm:gap-y-0.5 max-sm:py-2 ${unsaved ? 'bg-accent/[0.07] shadow-[inset_2px_0_0_var(--color-accent)]' : ''} ${r.removed ? '[&>*]:opacity-40' : ''}`}>
+                  <li key={r.id} title={unsaved ? 'Not saved yet' : waiting ? 'Saved, not deployed yet' : undefined}
+                    className={`group flex items-center gap-2 border-b border-line px-2 py-1 last:rounded-b-xl last:border-b-0 max-sm:flex-wrap max-sm:gap-y-0.5 max-sm:py-2 ${unsaved ? 'bg-accent/[0.07]' : ''} ${unsaved || waiting ? 'shadow-[inset_2px_0_0_var(--color-accent)]' : ''} ${r.removed ? '[&>*]:opacity-40' : ''}`}>
                     <span className="flex w-5 shrink-0 justify-center" title={r.secret ? 'Secret: never shown again, never copied to other environments or previews' : undefined}>
                       {r.secret && <Icon name="lock" className="size-3.5 text-amber-300/80" />}
                     </span>
                     <input aria-label="Name" value={r.key} placeholder="NAME" readOnly={r.stored} autoFocus={r.id === focus}
                       onChange={(e) => update(r.id, { key: e.target.value.replace(/\s/g, '') })}
-                      className={`${cell} w-[38%] shrink-0 max-sm:w-auto max-sm:flex-1 ${r.removed ? 'line-through' : ''} ${r.stored ? 'cursor-default hover:border-transparent focus:border-transparent focus:bg-transparent' : ''}`} />
+                      className={`${cell} ${waiting && !unsaved ? 'w-[calc(38%-5.5rem)]' : 'w-[38%]'} shrink-0 max-sm:w-auto max-sm:flex-1 ${r.removed ? 'line-through' : ''} ${r.stored ? 'cursor-default hover:border-transparent focus:border-transparent focus:bg-transparent' : ''}`} />
+                    {waiting && !unsaved && <span className="w-20 shrink-0 text-right"><Pill tone="accent">not deployed</Pill></span>}
                     {editable ? (
                       <ValueInput aria-label={`Value of ${r.key || 'variable'}`} value={r.value} others={others} shared={shared}
                         placeholder={r.replace ? 'new value' : others.length ? 'value, or ${ for another service\'s' : 'value'} type={shown ? 'text' : 'password'}
@@ -610,6 +618,13 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
                   </li>
                 )
               })}
+              {gone.map((k) => (
+                <li key={k} className="flex min-h-10 items-center gap-2 border-b border-line px-2 py-1 text-xs shadow-[inset_2px_0_0_var(--color-accent)] last:rounded-b-xl last:border-b-0">
+                  <span className="w-5 shrink-0" />
+                  <span className="min-w-0 break-all px-2 font-mono text-zinc-500 line-through">{k}</span>
+                  <Pill tone="accent">removed, not deployed</Pill>
+                </li>
+              ))}
             </ul>
           )}
           {raw === null && unset.length > 0 && (
@@ -664,12 +679,12 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
           {error && <div className="mb-2"><ErrorNote>{error}</ErrorNote></div>}
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <span className="text-sm max-sm:basis-full">
-              <span className="font-medium">{count} change{count === 1 ? '' : 's'}</span>
-              {problem ? <span className="ml-2 text-rose-300">{problem}</span> : <span className="ml-2 text-zinc-500">{!rebuilds ? 'go live together, once the new version is healthy' : rolledBack ? 'saved, but not built: you rolled back to an older version' : 'rebuild the app, then go live together'}</span>}
+              <span className="font-medium">{count} {s.review_changes ? 'unsaved change' : 'change'}{count === 1 ? '' : 's'}</span>
+              {problem ? <span className="ml-2 text-rose-300">{problem}</span> : <span className="ml-2 text-zinc-500">{s.review_changes ? 'saving does not deploy yet' : !rebuilds ? 'go live together, once the new version is healthy' : rolledBack ? 'saved, but not built: you rolled back to an older version' : 'rebuild the app, then go live together'}</span>}
             </span>
             <div className="ml-auto flex gap-2">
               <Button size="sm" variant="ghost" onClick={() => { setRows(initialRows(s)); setError('') }}>Discard</Button>
-              <Button size="sm" variant="accent" busy={busy} disabled={!!problem || count === 0} onClick={save}><Icon name="rocket" className="size-3.5" /> Deploy changes</Button>
+              <Button size="sm" variant="accent" busy={busy} disabled={!!problem || count === 0} onClick={save}>{s.review_changes ? 'Save' : <><Icon name="rocket" className="size-3.5" /> Deploy changes</>}</Button>
             </div>
           </div>
         </div>
@@ -914,7 +929,7 @@ function ImageEditor({ s, onSaved }: { s: Service; onSaved: () => void }) {
     <form onSubmit={(e) => { e.preventDefault(); if (changed && !busy) void save() }}>
       <span className="flex items-center gap-2">
         <Input mono value={image} disabled={busy} aria-label="Image" onChange={(e) => setImage(e.target.value)} />
-        {changed && <Button size="sm" variant="accent" type="submit" busy={busy}>Save and deploy</Button>}
+        {changed && <Button size="sm" variant="accent" type="submit" busy={busy}>{saveText(s)}</Button>}
       </span>
       {error && <span className="mt-2 block"><ErrorNote>{error}</ErrorNote></span>}
     </form>
@@ -1000,7 +1015,7 @@ function PreDeployEditor({ s, canEdit, onSaved }: { s: Service; canEdit: boolean
         <Input type="number" min={0.1} max={60} step="any" value={minutes} disabled={busy || !command.trim()} aria-label="Timeout in minutes"
           placeholder="10" onChange={(e) => setMinutes(e.target.value)} className="w-20 shrink-0" />
         <span className="shrink-0 text-xs text-zinc-500">min</span>
-        <Button size="sm" type="submit" disabled={!changed || !valid || busy}>{busy ? 'Saving…' : 'Save and deploy'}</Button>
+        <Button size="sm" type="submit" disabled={!changed || !valid || busy}>{busy ? 'Saving…' : saveText(s)}</Button>
       </div>
       <div className="mt-2 text-xs text-zinc-500">
         Runs once per deploy in a container of its own, with the variables and volumes of the service, before the new version gets traffic.
@@ -1041,11 +1056,13 @@ function Contents({ groups }: { groups: [id: string, label: string][] }) {
   )
 }
 
-function ServiceSettings({ s, nodes, canScale, onScaled, onChanged, onDelete }: {
+function ServiceSettings({ s, nodes, canScale, onSaved, onScaled, onChanged, onDelete }: {
   s: Service
   nodes: Node[]
   canScale: boolean
-  // onScaled follows a saved setting; onChanged anything else that changed.
+  // onSaved follows a setting that may wait for review, onScaled one that
+  // does not; onChanged anything else that changed.
+  onSaved: () => void
   onScaled: () => void
   onChanged: () => void
   onDelete?: () => void
@@ -1089,7 +1106,7 @@ function ServiceSettings({ s, nodes, canScale, onScaled, onChanged, onDelete }: 
               {s.git.repository !== 'upload' && row('Watch paths', <WatchPaths key={(s.git.watch ?? []).join('\n')} s={s} />)}
               {s.git.repository !== 'upload' && row('Wait for CI', <WaitForCI key={`${s.git.wait_for_ci}:${s.git.ci_timeout_seconds}:${s.git.ci_min_wait_seconds}`} s={s} />)}
             </>
-          ) : row('Image', canScale && !s.database ? <ImageEditor key={s.spec.image} s={s} onSaved={onScaled} /> : mono(s.spec.image))}
+          ) : row('Image', canScale && !s.database ? <ImageEditor key={s.spec.image} s={s} onSaved={onSaved} /> : mono(s.spec.image))}
           {!canEdit && s.spec.command?.length ? row('Command', mono(commandText(s.spec.command))) : null}
         </dl>
       </Section></div>
@@ -1107,15 +1124,15 @@ function ServiceSettings({ s, nodes, canScale, onScaled, onChanged, onDelete }: 
               {canScale && !s.database && <Button size="sm" variant="ghost" onClick={() => navigate(servicePath(s.project, s.environment, s.name, 'domains'), { replace: true, keepScroll: true })}>Add one</Button>}
             </span>
           ))}
-          {canEdit ? row('Server ports', <PortsEditor key={JSON.stringify(s.spec.ports)} s={s} onSaved={onScaled} />) : s.spec.ports?.length ? row('Server ports', mono(s.spec.ports.map((p) => `${p.host_port}→${p.container_port}`).join(', '))) : null}
+          {canEdit ? row('Server ports', <PortsEditor key={JSON.stringify(s.spec.ports)} s={s} onSaved={onSaved} />) : s.spec.ports?.length ? row('Server ports', mono(s.spec.ports.map((p) => `${p.host_port}→${p.container_port}`).join(', '))) : null}
         </dl>
       </Section></div>
       <div id="storage" className="scroll-mt-14 space-y-6 lg:scroll-mt-6"><Section title="Storage" hint="folders that survive deploys and restarts">
-        <StorageEditor s={s} canEdit={canEdit} onSaved={onScaled} />
+        <StorageEditor s={s} canEdit={canEdit} onSaved={onSaved} />
       </Section>
       {!s.database && (canEdit || !!s.spec.files?.length) && (
         <Section title="Config files" hint="written into the app before it starts">
-          <FilesEditor s={s} canEdit={canEdit} onSaved={onScaled} />
+          <FilesEditor s={s} canEdit={canEdit} onSaved={onSaved} />
         </Section>
       )}
       </div>
@@ -1134,23 +1151,23 @@ function ServiceSettings({ s, nodes, canScale, onScaled, onChanged, onDelete }: 
       {canEdit && (
         <>
           <Section title="Health check" hint="before a new version gets visitors, and while it runs">
-            <HealthEditor key={JSON.stringify(s.spec.health)} s={s} onSaved={onScaled} />
+            <HealthEditor key={JSON.stringify(s.spec.health)} s={s} onSaved={onSaved} />
           </Section>
           <Section title="Start command">
-            <CommandEditor key={JSON.stringify(s.spec.command)} s={s} onSaved={onScaled} />
+            <CommandEditor key={JSON.stringify(s.spec.command)} s={s} onSaved={onSaved} />
           </Section>
         </>
       )}
       {!s.database && (
         <Section title="Pre-deploy command" hint="such as a database migration">
-          <PreDeployEditor key={`${s.spec.pre_deploy?.command}:${s.spec.pre_deploy?.timeout_seconds}`} s={s} canEdit={canScale} onSaved={onScaled} />
+          <PreDeployEditor key={`${s.spec.pre_deploy?.command}:${s.spec.pre_deploy?.timeout_seconds}`} s={s} canEdit={canScale} onSaved={onSaved} />
         </Section>
       )}
       </div>
       <div id="scaling" className="scroll-mt-14 space-y-6 lg:scroll-mt-6">
       {canScale && (
         <div id="memory-and-cpu" className="scroll-mt-14 lg:scroll-mt-6"><Section title="Memory and CPU">
-          <LimitsEditor key={`${s.spec.memory_bytes}:${s.spec.cpu_millis}:${s.spec.memory_reserved_bytes}:${s.spec.cpu_reserved_millis}`} s={s} onSaved={onScaled} />
+          <LimitsEditor key={`${s.spec.memory_bytes}:${s.spec.cpu_millis}:${s.spec.memory_reserved_bytes}:${s.spec.cpu_reserved_millis}`} s={s} onSaved={onSaved} />
         </Section></div>
       )}
       <Section title="Replicas" hint="copies on different servers">

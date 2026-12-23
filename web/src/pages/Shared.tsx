@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { api, type EnvChange, type Service, type SharedVariables } from '../api'
+import { stagedShared, waits } from '../held'
 import { useResource } from '../live'
 import { useCan } from '../me'
 import { Button, Card, Code, Confirm, ErrorNote, Field, Icon, Input, toast } from '../ui'
@@ -23,12 +24,13 @@ export function SharedCard({ project, env, services }: { project: string; env: s
   // The variable being edited; '' is a new one.
   const [editing, setEditing] = useState<string | null>(null)
   const [removing, setRemoving] = useState<Row | null>(null)
-  const v = res.data
+  // As they will be, with the changes that wait.
+  const v = res.data && stagedShared(res.data)
   const rows = v ? rowsOf(v) : []
   const used = (key: string) => v?.used_by?.[key] ?? []
   const save = async (change: EnvChange, done: string) => {
     const out = await api.setShared(project, env, change)
-    toast([done, ...(out.notes ?? [])].join('. '))
+    toast([out.held ? `${done}, not deployed yet` : done, ...(out.notes ?? [])].join('. '))
     setEditing(null)
     res.reload()
   }
@@ -41,13 +43,14 @@ export function SharedCard({ project, env, services }: { project: string; env: s
       </p>
       {res.error && <div className="px-5 pt-4"><ErrorNote>{res.error}</ErrorNote></div>}
       {v && editing === '' && (
-        <div className="px-5 pt-4"><SharedForm services={services} taken={rows.map((r) => r.key)} env={v.env ?? {}} used={[]} onSave={save} onClose={() => setEditing(null)} /></div>
+        <div className="px-5 pt-4"><SharedForm review={!!v.review_changes} services={services} taken={rows.map((r) => r.key)} env={v.env ?? {}} used={[]} onSave={save} onClose={() => setEditing(null)} /></div>
       )}
       <ul className="mt-4 divide-y divide-line border-t border-line empty:hidden">
         {rows.map((r) => (editing === r.key && v ? (
-          <li key={r.key} className="px-5 py-4"><SharedForm row={r} services={services} taken={[]} env={v.env ?? {}} used={used(r.key)} onSave={save} onClose={() => setEditing(null)} /></li>
+          <li key={r.key} className="px-5 py-4"><SharedForm review={!!v.review_changes} row={r} services={services} taken={[]} env={v.env ?? {}} used={used(r.key)} onSave={save} onClose={() => setEditing(null)} /></li>
         ) : (
-          <li key={r.key} className="flex items-center gap-x-3 gap-y-1 px-5 py-2.5 text-sm max-sm:flex-wrap">
+          <li key={r.key} title={v && waits(v, `variable:${r.key}`) ? 'Saved, not deployed yet' : undefined}
+            className={`flex items-center gap-x-3 gap-y-1 px-5 py-2.5 text-sm max-sm:flex-wrap ${v && waits(v, `variable:${r.key}`) ? 'shadow-[inset_2px_0_0_var(--color-accent)]' : ''}`}>
             <span className="flex min-w-0 flex-1 flex-col gap-0.5">
               <span className="flex items-center gap-1.5 font-mono text-xs text-zinc-100">
                 <span className="truncate">{r.key}</span>
@@ -82,7 +85,9 @@ export function SharedCard({ project, env, services }: { project: string; env: s
 }
 
 // SharedForm adds a shared variable, or gives one a new value.
-function SharedForm({ row, services, taken, env, used, onSave, onClose }: {
+function SharedForm({ review, row, services, taken, env, used, onSave, onClose }: {
+  // review is true when saving waits for review.
+  review: boolean
   row?: Row
   services: Service[]
   taken: string[]
@@ -126,7 +131,7 @@ function SharedForm({ row, services, taken, env, used, onSave, onClose }: {
       </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         {row ? (
-          <span className="text-xs text-zinc-500">{used.length ? `Saving deploys ${names(used)} again.` : 'No service uses it yet.'}</span>
+          <span className="text-xs text-zinc-500">{used.length ? `${review ? 'Deploying it' : 'Saving'} restarts ${names(used)}.` : 'No service uses it yet.'}</span>
         ) : (
           <label className="flex cursor-pointer items-center gap-2 text-sm text-zinc-300">
             <input type="checkbox" checked={secret} onChange={(e) => setSecret(e.target.checked)} className="accent-[var(--color-accent)]" />
@@ -135,7 +140,7 @@ function SharedForm({ row, services, taken, env, used, onSave, onClose }: {
         )}
         <span className="ml-auto flex gap-2">
           <Button size="sm" variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button size="sm" variant="accent" type="submit" busy={busy} disabled={!key || (!!row && value === row.value)}>{used.length ? 'Save and deploy' : 'Save'}</Button>
+          <Button size="sm" variant="accent" type="submit" busy={busy} disabled={!key || (!!row && value === row.value)}>{used.length && !review ? 'Save and deploy' : 'Save'}</Button>
         </span>
       </div>
       {error && <ErrorNote>{error}</ErrorNote>}
@@ -154,7 +159,7 @@ export function SharedList({ service, shared, values, taken, onAdd }: {
 }) {
   return (
     <ul className="divide-y divide-line rounded-xl border border-line">
-      {rowsOf(shared).map((r) => {
+      {rowsOf(stagedShared(shared)).map((r) => {
         // A secret's value is not known here, but slipd knows what it refers to.
         const has = (taken.includes(r.key) && !!shared.used_by?.[r.key]?.includes(service)) || values.some((v) => new RegExp(`\\$\\{\\{\\s*shared\\.${r.key}\\s*\\}\\}`).test(v))
         return (

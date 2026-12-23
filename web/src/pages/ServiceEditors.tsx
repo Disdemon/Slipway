@@ -1,11 +1,13 @@
 import { useState, type ReactNode } from 'react'
 import { api, type Service, type SettingsChange } from '../api'
 import { bytes } from '../charts'
+import { saveText } from '../held'
 import { useResource } from '../live'
 import { Button, ErrorNote, Field, Icon, Input } from '../ui'
 
 // The editors of how a service's container runs. Each saves its own setting
-// and leaves the others, and saving deploys the service.
+// and leaves the others, and saving deploys the service or, with changes
+// reviewed, waits for that.
 
 const digits = (v: string) => v.replace(/\D/g, '')
 const portOK = (v: string) => Number(v) >= 1 && Number(v) <= 65535
@@ -37,7 +39,8 @@ function useSave(s: Service, onSaved: () => void) {
 }
 
 // SettingForm is one setting's fields, with a Save that shows once they change.
-function SettingForm({ label, saveLabel = 'Save and deploy', children, note, changed, valid, busy, error, onSave, onReset }: {
+function SettingForm({ s, label, saveLabel = saveText(s), children, note, changed, valid, busy, error, onSave, onReset }: {
+  s: Service
   label: string
   saveLabel?: string
   children: ReactNode
@@ -85,7 +88,7 @@ export function HealthEditor({ s, onSaved }: { s: Service; onSaved: () => void }
   const changed = checkChanged || restart === !!h.no_restart
   const valid = (p === '' || /^\/\S*$/.test(p)) && (port === '' || portOK(port)) && Number(wait) <= 600
   return (
-    <SettingForm label="Health check" saveLabel={checkChanged ? undefined : 'Save'} changed={changed} valid={valid} busy={busy} error={error} onReset={reset}
+    <SettingForm s={s} label="Health check" saveLabel={checkChanged ? undefined : 'Save'} changed={changed} valid={valid} busy={busy} error={error} onReset={reset}
       onSave={() => save({ health: { path: p || undefined, port: Number(port) || undefined, timeout_seconds: Number(wait) || undefined, no_restart: !restart || undefined } })}
       note={<>{healthText(s)} If it does not pass in time, the old version keeps running.</>}>
       <div className="grid gap-3 sm:grid-cols-[1fr_6rem_7rem]">
@@ -158,7 +161,7 @@ export function LimitsEditor({ s, onSaved }: { s: Service; onSaved: () => void }
   const overCPU = v.cpu !== '' && Number(v.keepCPU) > Number(v.cpu)
   const memoryOK = (m: string) => m === '' || Number(m) >= 6
   return (
-    <SettingForm label="Limits" changed={(Object.keys(had) as (keyof typeof had)[]).some((k) => v[k] !== had[k])} busy={busy} error={error}
+    <SettingForm s={s} label="Limits" changed={(Object.keys(had) as (keyof typeof had)[]).some((k) => v[k] !== had[k])} busy={busy} error={error}
       valid={memoryOK(v.memory) && memoryOK(v.keepMemory) && coresOK(v.cpu) && coresOK(v.keepCPU) && !overMemory && !overCPU}
       onReset={() => setV(had)}
       onSave={() => save({
@@ -209,7 +212,7 @@ export function CommandEditor({ s, onSaved }: { s: Service; onSaved: () => void 
   const [command, setCommand] = useState(current)
   const { busy, error, save } = useSave(s, onSaved)
   return (
-    <SettingForm label="Start command" changed={command.trim() !== current} valid busy={busy} error={error}
+    <SettingForm s={s} label="Start command" changed={command.trim() !== current} valid busy={busy} error={error}
       onReset={() => setCommand(current)} onSave={() => save({ command: command.trim() })}
       note="Leave empty to use the image’s own.">
       <Input mono value={command} aria-label="Start command" onChange={(e) => setCommand(e.target.value)} placeholder="the image’s own" />
@@ -285,7 +288,7 @@ export function StorageEditor({ s, canEdit, onSaved }: { s: Service; canEdit: bo
             {taken && <p className="text-xs text-amber-300">It is kept already.</p>}
             <div className="flex justify-end gap-1.5">
               <Button size="sm" variant="ghost" disabled={busy} onClick={() => { setAdding(false); setPath('') }}>Cancel</Button>
-              <Button size="sm" variant="accent" type="submit" busy={busy} disabled={!folder || taken}>Save and deploy</Button>
+              <Button size="sm" variant="accent" type="submit" busy={busy} disabled={!folder || taken}>{saveText(s)}</Button>
             </div>
           </form>
         )}
@@ -340,7 +343,7 @@ export function PortsEditor({ s, onSaved }: { s: Service; onSaved: () => void })
           <p className="text-xs text-zinc-500">Anyone who can reach the server can connect to it. For a website, use a domain instead.</p>
           <div className="flex justify-end gap-1.5">
             <Button size="sm" variant="ghost" disabled={busy} onClick={() => setAdding(false)}>Cancel</Button>
-            <Button size="sm" variant="accent" type="submit" busy={busy} disabled={!valid}>Save and deploy</Button>
+            <Button size="sm" variant="accent" type="submit" busy={busy} disabled={!valid}>{saveText(s)}</Button>
           </div>
         </form>
       ) : (
@@ -398,22 +401,22 @@ export function FilesEditor({ s, canEdit, onSaved }: { s: Service; canEdit: bool
               {!canEdit && content !== undefined && <pre className="mt-2 max-h-72 overflow-auto rounded-lg border border-line bg-canvas p-2.5 font-mono text-xs text-zinc-300">{content}</pre>}
               {removing === f.path && (
                 <div className="mt-2 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line-strong bg-raised px-3 py-2 text-xs text-zinc-300">
-                  <span className="min-w-0 flex-1 basis-56">This deploys the app without your file. If its image has one at this path, the app uses that.{secret ? ' Keep your own copy of the content: it is deleted here.' : ''}</span>
+                  <span className="min-w-0 flex-1 basis-56">The app is deployed without your file. If its image has one at this path, the app uses that.{secret ? ' Keep your own copy of the content: it is deleted here.' : ''}</span>
                   <span className="flex gap-1.5">
-                    <Button size="sm" variant="danger" busy={busy} onClick={async () => { if (await run(() => api.removeFile(s.project, s.environment, s.name, f.path))) setRemoving('') }}>Remove and deploy</Button>
+                    <Button size="sm" variant="danger" busy={busy} onClick={async () => { if (await run(() => api.removeFile(s.project, s.environment, s.name, f.path))) setRemoving('') }}>{s.review_changes ? 'Remove' : 'Remove and deploy'}</Button>
                     <Button size="sm" variant="ghost" disabled={busy} onClick={() => setRemoving('')}>Cancel</Button>
                   </span>
                 </div>
               )}
               {open === f.path && (
-                <FileForm service={s.name} className="mt-3" path={f.path} content={content ?? ''} secret={secret} taken={[]} busy={busy} onCancel={() => setOpen(null)}
+                <FileForm saveLabel={saveText(s)} service={s.name} className="mt-3" path={f.path} content={content ?? ''} secret={secret} taken={[]} busy={busy} onCancel={() => setOpen(null)}
                   onSave={async (file) => { if (await run(() => api.setFile(s.project, s.environment, s.name, file))) setOpen(null) }} />
               )}
             </div>
           )
         })}
         {open === '' && (
-          <FileForm service={s.name} className="px-4 py-3" taken={files.map((f) => f.path)} busy={busy} onCancel={() => setOpen(null)}
+          <FileForm saveLabel={saveText(s)} service={s.name} className="px-4 py-3" taken={files.map((f) => f.path)} busy={busy} onCancel={() => setOpen(null)}
             onSave={async (file) => { if (await run(() => api.setFile(s.project, s.environment, s.name, file))) setOpen(null) }} />
         )}
       </div>
@@ -428,7 +431,8 @@ const lines = (text: string) => {
   return n === 0 ? 'empty' : n === 1 ? '1 line' : `${n} lines`
 }
 
-function FileForm({ service, path: at, content: was = '', secret: hidden = false, taken, busy, className, onSave, onCancel }: {
+function FileForm({ saveLabel, service, path: at, content: was = '', secret: hidden = false, taken, busy, className, onSave, onCancel }: {
+  saveLabel: string
   service: string
   // path is that of the file being edited; a new one has none.
   path?: string
@@ -467,7 +471,7 @@ function FileForm({ service, path: at, content: was = '', secret: hidden = false
       {used && <p className="text-xs text-amber-300">This app has that file already.</p>}
       <div className="flex justify-end gap-1.5">
         <Button size="sm" variant="ghost" disabled={busy} onClick={onCancel}>Cancel</Button>
-        <Button size="sm" variant="accent" type="submit" busy={busy} disabled={!valid}>Save and deploy</Button>
+        <Button size="sm" variant="accent" type="submit" busy={busy} disabled={!valid}>{saveLabel}</Button>
       </div>
     </form>
   )

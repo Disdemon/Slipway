@@ -144,6 +144,27 @@ Two things to watch:
 - **Migrations must work with the running version.** The old code keeps serving against the new schema until the new version has taken over, and Slipway does not undo a migration when a deploy fails or is rolled back. Add columns in one release and remove the old ones in a later one.
 - **Previews run it too.** A preview gets an empty copy of a database Slipway runs, and never the base's secrets. But a plain variable that points at a database elsewhere still does, so a pull request's migration would run against it. Keep such URLs as secrets, or [override them for previews](/guides/previews/#variables-and-overrides).
 
+## Review changes before they deploy
+
+What you save in the dashboard does not deploy at once. Variables, the image, limits, the health check, commands, kept folders, server ports and config files wait, and a bar at the top of the project says how many changes there are.
+
+**Review and deploy** lists each one with its old and new value, who made it, and which services will restart or be built again. You can take a single change out, discard them all, or say what the deploy is for. Then they deploy together: each service once, with everything that changed for it. If one of them cannot be deployed, none is, and the window says why.
+
+- Secrets are listed by name only.
+- What waits is a difference, not a copy. A change someone makes meanwhile, such as with `slip`, stays.
+- If something changed while you were reviewing, Slipway shows you the new list before it deploys.
+- Domains, replicas, maintenance pages, backups and how git pushes are handled take effect at once, as do new services, redeploys, rollbacks and pushes to git.
+
+To deploy as you save instead, turn off **Review changes before they deploy** in the project's **Settings**. Each environment has its own switch. Previews never wait.
+
+`slip` and the API deploy at once, whatever the switch says. To see and deploy what waits from a terminal:
+
+```sh
+slip changes --project shop                               # what waits, and what it does
+slip changes deploy --project shop --message "New prices"
+slip changes discard --project shop web                   # only those of one service
+```
+
 ## Redeploy, history and rollback
 
 ```sh
@@ -261,3 +282,4 @@ The token reaches private repositories and marks commits with each build's statu
 - [ADR-007: Builds from git](/adr/0007-builds-from-git/)
 - [ADR-018: Zero-config builds](/adr/0018-zero-config-builds/)
 - [ADR-017: Registry](/adr/0017-registry/)
+- [ADR-065: Reviewing changes before they are deployed](/adr/0065-reviewing-changes/)
