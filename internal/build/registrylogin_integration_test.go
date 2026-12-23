@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -125,12 +126,12 @@ func TestRegistrySignInAgainstRealDocker(t *testing.T) {
 
 	// BuildKit. The registry shares its container's network, where localhost
 	// may answer without https.
-	var desired *agentv1.DesiredState
+	var desired atomic.Pointer[agentv1.DesiredState] // the last build's watcher may still read it
 	var logins []*agentv1.RegistryLogin
 	never := make(chan struct{})
 	r := &Runner{
 		Docker: client, NodeID: name, Name: name, Volume: name, SourceDir: t.TempDir(),
-		Current: func() *agentv1.DesiredState { return desired },
+		Current: func() *agentv1.DesiredState { return desired.Load() },
 		Changed: func() <-chan struct{} { return never },
 		Secrets: func(context.Context, string, uint64) (*agentv1.GetBuildSecretsResponse, error) {
 			return &agentv1.GetBuildSecretsResponse{RegistryLogins: logins}, nil
@@ -161,10 +162,10 @@ func TestRegistrySignInAgainstRealDocker(t *testing.T) {
 			logins = []*agentv1.RegistryLogin{{Address: "localhost:5000/acme", Username: "bot", Password: password}}
 		}
 		out := workload.BuiltImage(name, int(number), strings.Repeat("a", 40))
-		desired = &agentv1.DesiredState{Builder: &agentv1.BuilderSettings{CpuMillis: 1000, MemoryBytes: 1 << 30}, Builds: []*agentv1.Build{{
+		desired.Store(&agentv1.DesiredState{Builder: &agentv1.BuilderSettings{CpuMillis: 1000, MemoryBytes: 1 << 30}, Builds: []*agentv1.Build{{
 			Workload: name, Number: number, Repository: "upload", Commit: strings.Repeat("a", 64), Builder: BuilderDockerfile, Dockerfile: "Dockerfile",
 			Image: out, RegistryLogins: password != "",
-		}}}
+		}}})
 		if !r.Pass(ctx) {
 			t.Fatal("the runner took no build")
 		}
