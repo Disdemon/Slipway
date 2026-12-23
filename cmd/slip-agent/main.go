@@ -317,7 +317,7 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		if req.GetUpgrade() != nil || req.GetFinishUpgrade() != nil {
 			return up.handle(ctx, req)
 		}
-		if req.GetSearch() != nil || req.GetTestDrain() != nil {
+		if req.GetSearch() != nil || req.GetTestDrain() != nil || req.GetTrafficPages() != nil {
 			return logRequest(ctx, logs, req)
 		}
 		if req.GetPrune() != nil {
@@ -529,6 +529,9 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		},
 		Send: a.SendMetrics,
 		Log:  logger,
+	}
+	if logs != nil {
+		sampler.Traffic = logs.Traffic.Take
 	}
 	go sampler.Run(ctx)
 

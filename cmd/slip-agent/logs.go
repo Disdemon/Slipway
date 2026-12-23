@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
@@ -39,6 +40,11 @@ func newShipper(dataDir string, dockerClient *docker.Client, a *agent.Agent, nod
 			}
 			return out
 		},
+		Maintained: func(host string) bool {
+			return slices.ContainsFunc(desired().Routes, func(r *agentv1.Route) bool {
+				return r.GetMaintenance() != nil && strings.EqualFold(r.GetDomain(), host)
+			})
+		},
 		AccessLog: filepath.Join(dataDir, "proxy", reconcile.AccessLogFile),
 		Dir:       dir,
 		Log:       logger,
@@ -57,6 +63,13 @@ func logRequest(ctx context.Context, logs *logship.Shipper, req *agentv1.WatchRe
 			return &agentv1.ReplyRequest{Error: err.Error()}
 		}
 		return &agentv1.ReplyRequest{}
+	}
+	if p := req.GetTrafficPages(); p != nil {
+		found, err := logs.TrafficPages(ctx, p)
+		if err != nil {
+			return &agentv1.ReplyRequest{Error: err.Error()}
+		}
+		return &agentv1.ReplyRequest{Reply: &agentv1.ReplyRequest_TrafficPages{TrafficPages: found}}
 	}
 	found, err := logs.Search(ctx, req.GetSearch())
 	if err != nil {

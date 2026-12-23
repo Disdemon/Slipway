@@ -1,33 +1,28 @@
 package logship
 
 import (
+	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
+	"slices"
 	"time"
 
 	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
 	"github.com/Disdemon/Slipway/internal/logstore"
+	"github.com/Disdemon/Slipway/internal/traffic"
 )
 
 // Search answers slipd's search of the node's stored lines.
 func (s *Shipper) Search(ctx context.Context, req *agentv1.LogSearchRequest) (*agentv1.LogSearchReply, error) {
-	s.init()
 	if len(req.GetQuery()) > 200 {
 		return nil, errors.New("search for at most 200 characters")
 	}
-	select {
-	case s.searches <- struct{}{}:
-		defer func() { <-s.searches }()
-	default:
-		return nil, errors.New("the server is busy with other searches; try again in a moment")
+	ctx, done, err := s.beginSearch(ctx, req.GetBudgetMillis())
+	if err != nil {
+		return nil, err
 	}
-	// The caller stops waiting after its budget: so does the search, which
-	// otherwise runs until the agent stops.
-	if ms := req.GetBudgetMillis(); ms > 0 {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, time.Duration(ms)*time.Millisecond)
-		defer cancel()
-	}
+	defer done()
 	q := logstore.Query{Owner: req.GetServiceId(), Text: req.GetQuery(), Source: req.GetSource(), Limit: int(req.GetLimit())}
 	if n := req.GetSinceNanos(); n > 0 {
 		q.Since = time.Unix(0, n)
@@ -52,6 +47,84 @@ func (s *Shipper) Search(ctx context.Context, req *agentv1.LogSearchRequest) (*a
 	}
 	if !res.MoreBefore.IsZero() {
 		out.MoreBeforeNanos = res.MoreBefore.UnixNano()
+	}
+	return out, nil
+}
+
+// beginSearch waits for nothing: it takes one of the few places there are
+// for reading the stored lines, until done is called. The caller stops
+// waiting after its budget, and so does the search, which otherwise runs
+// until the agent stops.
+func (s *Shipper) beginSearch(ctx context.Context, budgetMillis uint32) (_ context.Context, done func(), err error) {
+	s.init()
+	select {
+	case s.searches <- struct{}{}:
+	default:
+		return nil, nil, errors.New("the server is busy with other searches; try again in a moment")
+	}
+	cancel := func() {}
+	if budgetMillis > 0 {
+		ctx, cancel = context.WithTimeout(ctx, time.Duration(budgetMillis)*time.Millisecond)
+	}
+	return ctx, func() { cancel(); <-s.searches }, nil
+}
+
+const (
+	// maxPages is the most pages one answer has: the ones most asked for.
+	maxPages = 500
+	// maxCountedPages bounds what a scanner asking for made-up addresses
+	// makes the agent remember; past it, pages not seen yet count together.
+	maxCountedPages = 5000
+)
+
+// TrafficPages counts a service's stored requests by page.
+func (s *Shipper) TrafficPages(ctx context.Context, req *agentv1.TrafficPagesRequest) (*agentv1.TrafficPagesReply, error) {
+	ctx, done, err := s.beginSearch(ctx, req.GetBudgetMillis())
+	if err != nil {
+		return nil, err
+	}
+	defer done()
+	type page struct{ method, path string }
+	pages := map[page]*traffic.Counts{}
+	var others traffic.Counts
+	q := logstore.Query{Owner: req.GetServiceId(), Source: logstore.SourceHTTP, Since: time.Unix(0, req.GetSinceNanos())}
+	more, damaged := s.Store.Each(ctx, q, func(e logstore.Entry) {
+		var r httpEntry
+		if json.Unmarshal([]byte(e.Line), &r) != nil {
+			return
+		}
+		k := page{r.Method, traffic.Page(r.Path)}
+		c := pages[k]
+		if c == nil {
+			c = &others
+			if len(pages) < maxCountedPages {
+				c = &traffic.Counts{}
+				pages[k] = c
+			}
+		}
+		c.Add(r.Status, r.DurationMS, r.Bytes)
+	})
+	if damaged > 0 {
+		s.Log.Warn("logs: files of stored lines could not be read", "files", damaged, "service_id", req.GetServiceId())
+	}
+	keys := make([]page, 0, len(pages))
+	for k := range pages {
+		keys = append(keys, k)
+	}
+	slices.SortFunc(keys, func(a, b page) int {
+		return cmp.Or(cmp.Compare(pages[b].Requests(), pages[a].Requests()), cmp.Compare(a.path, b.path), cmp.Compare(a.method, b.method))
+	})
+	out := &agentv1.TrafficPagesReply{}
+	for i, k := range keys {
+		if i >= maxPages {
+			others.Merge(*pages[k])
+			continue
+		}
+		out.Pages = append(out.Pages, &agentv1.TrafficPage{Method: validUTF8(k.method), Path: validUTF8(k.path), Counts: pages[k].Proto()})
+	}
+	out.Others = others.Proto()
+	if !more.IsZero() {
+		out.MoreBeforeNanos = more.UnixNano()
 	}
 	return out, nil
 }

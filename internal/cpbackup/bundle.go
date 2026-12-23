@@ -54,9 +54,10 @@ const (
 // slip up.
 var DataFiles = []string{"ca.crt", "ca.key", "state-signing.key", "sources"}
 
-// SkipTableData are tables whose rows a backup leaves out: metrics, which
-// slipd keeps for a week and which come back as the servers report.
-var SkipTableData = []string{"node_metrics", "workload_metrics"}
+// SkipTableData are tables whose rows a backup leaves out: metrics and counts
+// of requests, which slipd keeps for a week and which come back as the
+// servers report.
+var SkipTableData = []string{"node_metrics", "workload_metrics", "workload_traffic"}
 
 // Source is where a backup is made from.
 type Source struct {

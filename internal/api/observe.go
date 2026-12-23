@@ -27,6 +27,33 @@ func (s *server) environmentMetrics(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, m)
 }
 
+func (s *server) serviceTraffic(w http.ResponseWriter, r *http.Request) {
+	t, err := s.cp.ServiceTraffic(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"), r.URL.Query().Get("range"))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, t)
+}
+
+func (s *server) serviceTrafficPages(w http.ResponseWriter, r *http.Request) {
+	t, err := s.cp.ServiceTrafficPages(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"), r.URL.Query().Get("range"))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, t)
+}
+
+func (s *server) environmentTraffic(w http.ResponseWriter, r *http.Request) {
+	t, err := s.cp.EnvironmentTraffic(r.Context(), r.PathValue("project"), environment(r), r.URL.Query().Get("range"))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, t)
+}
+
 func (s *server) serviceUsage(w http.ResponseWriter, r *http.Request) {
 	u, err := s.cp.ServiceUsage(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"))
 	if err != nil {

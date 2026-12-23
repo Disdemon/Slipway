@@ -12,6 +12,7 @@ import (
 
 	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
 	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/Slipway/internal/traffic"
 )
 
 // Metrics: see docs/adr/0014-observability.md.
@@ -28,6 +29,7 @@ func (s *agentService) ReportMetrics(ctx context.Context, req *agentv1.ReportMet
 	now := s.cp.now()
 	var nodes []state.NodeSample
 	var works []state.WorkloadSample
+	var requests []state.TrafficSample
 	for _, sm := range req.GetSamples() {
 		at := time.Unix(sm.GetTime(), 0).UTC().Truncate(time.Minute)
 		// A node's clock may be off a little; samples far from now are not
@@ -35,7 +37,7 @@ func (s *agentService) ReportMetrics(ctx context.Context, req *agentv1.ReportMet
 		if at.Before(now.Add(-2*time.Hour)) || at.After(now.Add(5*time.Minute)) {
 			continue
 		}
-		if len(sm.GetWorkloads()) > maxWorkloads {
+		if len(sm.GetWorkloads()) > maxWorkloads || len(sm.GetTraffic()) > maxWorkloads {
 			return nil, status.Error(codes.InvalidArgument, "too many workloads in a sample")
 		}
 		if n := sm.GetNode(); n != nil {
@@ -57,8 +59,16 @@ func (s *agentService) ReportMetrics(ctx context.Context, req *agentv1.ReportMet
 				NetRx: size(w.GetNetRx()), NetTx: size(w.GetNetTx()), Restarts: int(min(w.GetRestarts(), math.MaxInt32)),
 			})
 		}
+		for _, t := range sm.GetTraffic() {
+			name := clean(t.GetName())
+			if _, ok := mine[name]; ok {
+				requests = append(requests, state.TrafficSample{Workload: name, At: at, Counts: traffic.FromProto(t.GetCounts())})
+			}
+		}
 	}
-	if err := s.cp.store.SaveMetrics(ctx, nodeID, nodes, works); err != nil {
+	// Both leave out what is stored already, so a node that is told to send
+	// them again adds nothing twice.
+	if err := errors.Join(s.cp.store.SaveMetrics(ctx, nodeID, nodes, works), s.cp.store.SaveTraffic(ctx, nodeID, requests)); err != nil {
 		s.cp.log.Warn("save metrics", "node_id", nodeID, "err", err)
 		return nil, status.Error(codes.Unavailable, "could not save metrics; send them again")
 	}

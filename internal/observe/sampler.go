@@ -3,6 +3,8 @@ package observe
 import (
 	"context"
 	"log/slog"
+	"maps"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -10,6 +12,7 @@ import (
 	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
 	"github.com/Disdemon/Slipway/internal/docker"
 	"github.com/Disdemon/Slipway/internal/guard"
+	"github.com/Disdemon/Slipway/internal/traffic"
 )
 
 // Runtime is the part of Docker the sampler reads.
@@ -38,6 +41,9 @@ type Sampler struct {
 	// Workloads returns the workloads the node runs, by name, with their
 	// serving container's ID.
 	Workloads func() map[string]string
+	// Traffic, if set, gives the requests counted in each minute up to one,
+	// by the minute's start in Unix seconds and workload; each once.
+	Traffic func(through int64) map[int64]map[string]*traffic.Counts
 	// Send delivers samples to slipd.
 	Send     func(ctx context.Context, req *agentv1.ReportMetricsRequest) error
 	Interval time.Duration
@@ -251,13 +257,35 @@ func (s *Sampler) finish() {
 			NetRx: w.rx / k, NetTx: w.tx / k, Restarts: w.restarts,
 		})
 	}
-	if sample.Node == nil && len(sample.Workloads) == 0 {
-		return
+	s.pending = append(s.pending, s.addTraffic(sample)...)
+	if sample.Node != nil || len(sample.Workloads) > 0 || len(sample.Traffic) > 0 {
+		s.pending = append(s.pending, sample)
 	}
-	s.pending = append(s.pending, sample)
 	if len(s.pending) > MaxPending {
 		s.pending = s.pending[len(s.pending)-MaxPending:]
 	}
+}
+
+// addTraffic gives a sample its minute's requests, and returns samples for
+// the minutes before it that have some: those answered while the agent was
+// being replaced.
+func (s *Sampler) addTraffic(sample *agentv1.MetricsSample) []*agentv1.MetricsSample {
+	if s.Traffic == nil {
+		return nil
+	}
+	var extra []*agentv1.MetricsSample
+	minutes := s.Traffic(sample.Time)
+	for _, at := range slices.Sorted(maps.Keys(minutes)) {
+		to := sample
+		if at != sample.Time {
+			to = &agentv1.MetricsSample{Time: at}
+			extra = append(extra, to)
+		}
+		for _, name := range slices.Sorted(maps.Keys(minutes[at])) {
+			to.Traffic = append(to.Traffic, &agentv1.WorkloadTraffic{Name: name, Counts: minutes[at][name].Proto()})
+		}
+	}
+	return extra
 }
 
 // flush sends the pending samples; they stay pending if that fails.

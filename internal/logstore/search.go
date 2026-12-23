@@ -207,32 +207,8 @@ func (s *Store) Search(ctx context.Context, q Query) (Result, error) {
 			return Result{}, err
 		}
 	}
-	var since, until int64
-	if !q.Since.IsZero() {
-		since = q.Since.UnixNano()
-	}
-	if !q.Until.IsZero() {
-		until = q.Until.UnixNano()
-	}
-	candidates, cutoff := s.candidates(q)
-	defer func() {
-		for _, c := range candidates {
-			if c.open != nil {
-				_ = c.open.Close()
-			}
-		}
-	}()
-	since = max(since, cutoff)
-	candidates = slices.DeleteFunc(candidates, func(c candidate) bool {
-		drop := c.last < since || (until != 0 && c.first >= until)
-		if drop && c.open != nil {
-			_ = c.open.Close()
-		}
-		return drop
-	})
-	slices.SortFunc(candidates, func(a, b candidate) int { return int64Compare(b.last, a.last) })
-
-	m := matcher{since: since, until: until, text: []byte(strings.ToLower(q.Text)), fields: q.Fields}
+	candidates, m := s.newest(q)
+	defer closeAll(candidates)
 	var found []Entry
 	var more int64
 	trimmed, damaged := false, 0
@@ -282,6 +258,55 @@ func (s *Store) Search(ctx context.Context, q Query) (Result, error) {
 	return res, nil
 }
 
+// newest lists the segments a search has to look through, newest first, and
+// what picks the lines out of them. The caller closes them.
+func (s *Store) newest(q Query) ([]candidate, matcher) {
+	var since, until int64
+	if !q.Since.IsZero() {
+		since = q.Since.UnixNano()
+	}
+	if !q.Until.IsZero() {
+		until = q.Until.UnixNano()
+	}
+	candidates, cutoff := s.candidates(q)
+	since = max(since, cutoff)
+	candidates = slices.DeleteFunc(candidates, func(c candidate) bool {
+		drop := c.last < since || (until != 0 && c.first >= until)
+		if drop {
+			closeAll([]candidate{c})
+		}
+		return drop
+	})
+	slices.SortFunc(candidates, func(a, b candidate) int { return int64Compare(b.last, a.last) })
+	return candidates, matcher{since: since, until: until, text: []byte(strings.ToLower(q.Text)), fields: q.Fields}
+}
+
+func closeAll(list []candidate) {
+	for _, c := range list {
+		if c.open != nil {
+			_ = c.open.Close()
+		}
+	}
+}
+
+// Each calls fn with every line that matches, in no particular order; Limit
+// is not used. When it runs out of time it returns the time before which it
+// did not see every line.
+func (s *Store) Each(ctx context.Context, q Query, fn func(Entry)) (moreBefore time.Time, damaged int) {
+	candidates, m := s.newest(q)
+	defer closeAll(candidates)
+	deadline := time.Now().Add(searchBudget)
+	for i, c := range candidates {
+		if i > 0 && (time.Now().After(deadline) || ctx.Err() != nil) {
+			return time.Unix(0, c.last+1).UTC(), damaged
+		}
+		if err := m.each(c, fn); err != nil && !errors.Is(err, os.ErrNotExist) {
+			damaged++
+		}
+	}
+	return time.Time{}, damaged
+}
+
 // candidates lists the segments of the owner asked for, and the time before
 // which lines are past the retention.
 func (s *Store) candidates(q Query) ([]candidate, int64) {
@@ -316,27 +341,7 @@ type matcher struct {
 // scan returns a segment's matches, its last limit of them, and whether it
 // had more.
 func (m *matcher) scan(c candidate, limit int) (out []Entry, cut bool, err error) {
-	var r io.Reader
-	if c.open != nil {
-		r = io.LimitReader(c.open, c.size)
-	} else {
-		f, err := os.Open(c.path)
-		if err != nil {
-			return nil, false, err
-		}
-		defer f.Close()
-		z, err := gzip.NewReader(f)
-		if err != nil {
-			return nil, false, fmt.Errorf("read %s: %w", c.path, err)
-		}
-		r = z
-	}
-	err = scanLines(r, func(record []byte) {
-		e, ok := m.match(record)
-		if !ok {
-			return
-		}
-		e.Workload = c.workload
+	err = m.each(c, func(e Entry) {
 		if out = append(out, e); len(out) >= 2*limit {
 			out = append(out[:0], out[len(out)-limit:]...)
 			cut = true
@@ -346,6 +351,31 @@ func (m *matcher) scan(c candidate, limit int) (out []Entry, cut bool, err error
 		out, cut = out[len(out)-limit:], true
 	}
 	return out, cut, err
+}
+
+// each calls fn with a segment's matches, oldest first.
+func (m *matcher) each(c candidate, fn func(Entry)) error {
+	var r io.Reader
+	if c.open != nil {
+		r = io.LimitReader(c.open, c.size)
+	} else {
+		f, err := os.Open(c.path)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		z, err := gzip.NewReader(f)
+		if err != nil {
+			return fmt.Errorf("read %s: %w", c.path, err)
+		}
+		r = z
+	}
+	return scanLines(r, func(record []byte) {
+		if e, ok := m.match(record); ok {
+			e.Workload = c.workload
+			fn(e)
+		}
+	})
 }
 
 func (m *matcher) match(record []byte) (Entry, bool) {

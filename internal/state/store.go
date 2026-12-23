@@ -636,6 +636,14 @@ type Store interface {
 	// RecentWorkloadSamples returns every workload sample since a time, by
 	// workload, oldest first.
 	RecentWorkloadSamples(ctx context.Context, since time.Time) ([]WorkloadSample, error)
+	// SaveTraffic stores the requests a node counted, a minute each.
+	SaveTraffic(ctx context.Context, nodeID string, samples []TrafficSample) error
+	// Traffic returns workloads' requests since a time, added up over each
+	// step, oldest first. Steps without requests are left out.
+	Traffic(ctx context.Context, workloads []string, from time.Time, step time.Duration) ([]TrafficSample, error)
+	// RecentRequests returns how many requests every workload got since a
+	// time.
+	RecentRequests(ctx context.Context, since time.Time) ([]RequestSample, error)
 	// AppendAudit adds an entry to the audit log, giving it its number,
 	// time (as given) and hash.
 	AppendAudit(ctx context.Context, e AuditEntry) (AuditEntry, error)
@@ -649,7 +657,8 @@ type Store interface {
 	// PruneAudit deletes audit entries past the retention, as of now, and
 	// returns how many.
 	PruneAudit(ctx context.Context, now time.Time) (int64, error)
-	// PruneMetrics deletes samples from before a time.
+	// PruneMetrics deletes samples, and counts of requests, from before a
+	// time.
 	PruneMetrics(ctx context.Context, before time.Time) error
 	// CreateAlertChannel adds a channel; ErrConflict past MaxAlertChannels.
 	CreateAlertChannel(ctx context.Context, c AlertChannel, now time.Time) (AlertChannel, error)

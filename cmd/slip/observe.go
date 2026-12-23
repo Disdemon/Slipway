@@ -84,6 +84,9 @@ func metricsCommand(c *client, args []string, stdout, stderr io.Writer) error {
 	if err := tw.Flush(); err != nil || *node != "" {
 		return err
 	}
+	if err := printTraffic(c, scope.ref(fs.Arg(0)), *rng, stdout); err != nil {
+		return err
+	}
 	// An older slipd suggests nothing.
 	var u struct {
 		Advice string `json:"advice"`
@@ -92,6 +95,46 @@ func metricsCommand(c *client, args []string, stdout, stderr io.Writer) error {
 		fmt.Fprintf(stdout, "\n%s\n", u.Advice)
 	}
 	return nil
+}
+
+// printTraffic adds a service's requests, if it got any. An older slipd has
+// none to tell.
+func printTraffic(c *client, ref svcRef, rng string, stdout io.Writer) error {
+	type requests struct {
+		Requests     int64   `json:"requests"`
+		ClientErrors int64   `json:"client_errors"`
+		ServerErrors int64   `json:"server_errors"`
+		Bytes        int64   `json:"bytes"`
+		P50          float64 `json:"p50_ms"`
+		P95          float64 `json:"p95_ms"`
+	}
+	var t struct {
+		Total  requests   `json:"total"`
+		Points []requests `json:"points"`
+	}
+	if err := c.do(http.MethodGet, withQuery(ref.path("/traffic"), url.Values{"range": {rng}}), nil, &t); err != nil || t.Total.Requests == 0 {
+		return nil
+	}
+	all, failed := make([]float64, len(t.Points)), make([]float64, len(t.Points))
+	for i, p := range t.Points {
+		all[i], failed[i] = float64(p.Requests), float64(p.ServerErrors)
+	}
+	share := func(n int64) string { return fmt.Sprintf("%d (%.1f%%)", n, 100*float64(n)/float64(t.Total.Requests)) }
+	tw := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
+	fmt.Fprintf(tw, "\nRequests\t%d\t%s\n", t.Total.Requests, sparkline(all, 40))
+	fmt.Fprintf(tw, "Server errors\t%s\t%s\n", share(t.Total.ServerErrors), sparkline(failed, 40))
+	fmt.Fprintf(tw, "Client errors\t%s\t\n", share(t.Total.ClientErrors))
+	fmt.Fprintf(tw, "Response time\t%s\thalf within; 95%% within %s\n", millis(t.Total.P50), millis(t.Total.P95))
+	fmt.Fprintf(tw, "Sent\t%s\t\n", humanSize(t.Total.Bytes))
+	return tw.Flush()
+}
+
+// millis writes a response time: 0.4 ms, 230 ms or 1.2 s.
+func millis(ms float64) string {
+	if ms >= 1000 {
+		return fmt.Sprintf("%.1f s", ms/1000)
+	}
+	return fmt.Sprintf("%g ms", ms)
 }
 
 // sparkline draws values as a row of at most width bars, scaled to their

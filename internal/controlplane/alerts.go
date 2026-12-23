@@ -42,6 +42,12 @@ const (
 	// cpuClear is how many points under its threshold a service must get
 	// before a CPU alert resolves, so one that hovers there does not flap.
 	cpuClear = 5
+	// ErrorRate is the percentage of requests over ErrorRateWindow that
+	// fail on the server which alerts, once there are errorRateRequests:
+	// one failure of three says little.
+	ErrorRate         = 10
+	ErrorRateWindow   = 5 * time.Minute
+	errorRateRequests = 20
 )
 
 // troubleOver is how long after a service ran out of memory, or was
@@ -448,6 +454,10 @@ func (cp *ControlPlane) conditions(ctx context.Context, now time.Time, book rule
 				add(about(RuleCPUHigh, fmt.Sprintf("%s uses %.0f%% of its %s.", svc.Label(), used, of)))
 			}
 		}
+	}
+
+	if err := cp.errorRates(ctx, now, book, firing, byWorkload, add); err != nil {
+		return nil, err
 	}
 
 	// Cron jobs whose newest finished run went wrong.

@@ -12,6 +12,7 @@ import (
 	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
 	"github.com/Disdemon/Slipway/internal/docker"
 	"github.com/Disdemon/Slipway/internal/guard"
+	"github.com/Disdemon/Slipway/internal/traffic"
 )
 
 func TestHostRead(t *testing.T) {
@@ -170,5 +171,33 @@ func TestSampler(t *testing.T) {
 	last = sent[len(sent)-1].GetSamples()
 	if w = last[len(last)-1].GetWorkloads()[0]; w.GetMemoryLimit() != 0 {
 		t.Fatalf("the ceiling is reported as a limit: %v", w)
+	}
+}
+
+func TestSamplerSendsTraffic(t *testing.T) {
+	now := time.Date(2026, 12, 23, 10, 0, 55, 0, time.UTC)
+	meter := &traffic.Meter{Now: func() time.Time { return now }}
+	var sent []*agentv1.MetricsSample
+	s := &Sampler{Now: func() time.Time { return now }, Traffic: meter.Take,
+		Send: func(_ context.Context, req *agentv1.ReportMetricsRequest) error {
+			sent = append(sent, req.GetSamples()...)
+			return nil
+		}}
+	ctx := context.Background()
+	s.Sample(ctx)
+	// Answered while the agent was being replaced, then now.
+	meter.Count("web", now.Add(-3*time.Minute), 200, 5, 1)
+	meter.Count("web", now, 500, 5, 1)
+	now = now.Add(4 * time.Second)
+	s.Sample(ctx)
+	now = now.Add(4 * time.Second)
+	meter.Count("api", now, 200, 5, 1) // the next minute
+	s.Sample(ctx)
+	if len(sent) != 2 || sent[0].GetTime() != now.Add(-4*time.Minute).Truncate(time.Minute).Unix() || sent[0].GetTraffic()[0].GetCounts().GetOk() != 1 {
+		t.Fatalf("sent %v", sent)
+	}
+	if m := sent[1]; m.GetTime() != now.Add(-time.Minute).Truncate(time.Minute).Unix() || len(m.GetTraffic()) != 1 ||
+		m.GetTraffic()[0].GetName() != "web" || m.GetTraffic()[0].GetCounts().GetServerErrors() != 1 {
+		t.Fatalf("sent %v", sent)
 	}
 }

@@ -35,6 +35,31 @@ func (f *fakeControlPlane) EnvironmentMetrics(context.Context, string, string, s
 	return controlplane.EnvMetrics{Range: "1h", Step: 60, Services: []controlplane.ServiceSeries{{Service: "web"}}}, nil
 }
 
+func (f *fakeControlPlane) ServiceTraffic(_ context.Context, project, env, name, rng string) (controlplane.Traffic, error) {
+	return controlplane.Traffic{Range: rng, Total: controlplane.Requests{Requests: 7}}, nil
+}
+
+func (f *fakeControlPlane) ServiceTrafficPages(_ context.Context, project, env, name, rng string) (controlplane.TrafficPages, error) {
+	return controlplane.TrafficPages{Range: rng, Pages: []controlplane.TrafficPage{{Method: "GET", Path: "/" + name}}}, nil
+}
+
+func (f *fakeControlPlane) EnvironmentTraffic(_ context.Context, project, env, rng string) (controlplane.EnvTraffic, error) {
+	return controlplane.EnvTraffic{Range: rng, Services: []controlplane.ServiceRequests{{Service: project + "/" + env}}}, nil
+}
+
+func TestTraffic(t *testing.T) {
+	for path, want := range map[string]string{
+		"/api/v1/projects/shop/services/web/traffic?range=24h":           `"requests":7`,
+		"/api/v1/projects/shop/services/web/traffic/pages?range=24h":     `"path":"/web"`,
+		"/api/v1/projects/shop/traffic?range=24h&environment=production": `"service":"shop/production"`,
+	} {
+		w := serve(t, &fakeControlPlane{}, "GET", path, "")
+		if w.Code != 200 || !strings.Contains(w.Body.String(), want) || !strings.Contains(w.Body.String(), `"range":"24h"`) {
+			t.Errorf("%s: %d %s", path, w.Code, w.Body)
+		}
+	}
+}
+
 func TestEnvironmentLogs(t *testing.T) {
 	f := &fakeControlPlane{}
 	w := serve(t, f, "GET", "/api/v1/projects/shop/logs?lines=50&q=boom&service=web&service=api&after=web%402026-12-22T10%3A00%3A00.5Z", "")
