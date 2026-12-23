@@ -361,3 +361,15 @@ func TestDatabaseVolumes(t *testing.T) {
 		t.Fatalf("older database moved to %s", v)
 	}
 }
+
+// A new MongoDB's setup cannot hang, and a public one's command is as it was,
+// so an upgrade does not restart it.
+func TestMongoStart(t *testing.T) {
+	d := Database{Engine: EngineMongoDB}
+	if c := d.Command()[2]; !strings.Contains(c, "(until timeout -k 5 60 mongosh --quiet") {
+		t.Error(c)
+	}
+	if c := d.tlsCommand()[2]; !strings.Contains(c, "(until mongosh --quiet") || !strings.Contains(c, "--tlsMode") {
+		t.Error(c)
+	}
+}
