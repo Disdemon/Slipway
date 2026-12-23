@@ -20,6 +20,7 @@ import (
 	"github.com/Disdemon/Slipway/internal/dbdata"
 	"github.com/Disdemon/Slipway/internal/discover"
 	"github.com/Disdemon/Slipway/internal/eject"
+	"github.com/Disdemon/Slipway/internal/files"
 	"github.com/Disdemon/Slipway/internal/state"
 	"github.com/Disdemon/Slipway/internal/upgrade"
 	"github.com/Disdemon/Slipway/internal/uptime"
@@ -103,6 +104,11 @@ type ControlPlane interface {
 	DataRows(ctx context.Context, project, env, name string, r dbdata.PageRequest) (dbdata.Page, error)
 	DataQuery(ctx context.Context, project, env, name, sql string, write bool) ([]dbdata.Result, error)
 	ChangeData(ctx context.Context, project, env, name string, c dbdata.Change) error
+	ListFiles(ctx context.Context, project, env, name, path string) (files.Listing, error)
+	ReadFile(ctx context.Context, project, env, name, path string) (files.Content, error)
+	WriteFile(ctx context.Context, project, env, name, path, version string, size int64, in io.Reader) (string, error)
+	FetchFile(ctx context.Context, project, env, name, path string, start func(files.Download) io.Writer) error
+	ChangeFiles(ctx context.Context, project, env, name string, c controlplane.FileChange) error
 	Diagnose(ctx context.Context, project, env, name string, req controlplane.DiagnoseRequest) (state.Diagnosis, error)
 	ListDiagnoses(ctx context.Context, project, env, name string) ([]state.Diagnosis, error)
 	GetDiagnosis(ctx context.Context, project, env, name string, number int) (state.Diagnosis, error)
@@ -439,6 +445,12 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/data/rows", deploy(s.dataRows))
 	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/data/query", deploy(s.dataQuery))
 	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/data/change", deploy(s.changeData))
+	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/files", deploy(s.listFiles))
+	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/files/content", deploy(s.readFile))
+	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/files/content", deploy(s.saveFile))
+	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/files/upload", deploy(s.uploadFile))
+	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/files/download", deploy(s.downloadFile))
+	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/files/change", deploy(s.changeFiles))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/crons", view(s.listCronJobs))
 	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/crons", deploy(s.createCronJob))
 	mux.HandleFunc("PATCH /api/v1/projects/{project}/services/{name}/crons/{job}", deploy(s.updateCronJob))

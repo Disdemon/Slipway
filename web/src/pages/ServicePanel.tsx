@@ -5,6 +5,7 @@ import { diagnose, sourceOf } from '../diagnose'
 import { CronTab } from './Cron'
 import { DatabaseTab, VolumeBackupsTab } from './Database'
 import { DataTab } from './Data'
+import { FilesTab } from './Files'
 import { ConnectList, harmless, ValueInput } from './Connect'
 import { buildKey, Deployments, openBuild } from './Deployments'
 import { DeployLink } from './DeployLink'
@@ -195,6 +196,7 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
           { id: 'settings', label: 'Settings' },
         ]} more={[
           ...(deploy ? [{ id: 'shell' as const, label: 'Shell', icon: 'terminal' as const, text: 'Run commands inside it' }] : []),
+          ...(!s.database && deploy ? [{ id: 'files' as const, label: 'Files', icon: 'folder' as const, text: 'Look, change, upload, download' }] : []),
           ...(!s.database ? [{ id: 'cron' as const, label: 'Cron jobs', icon: 'clock' as const, text: 'Commands on a schedule' }] : []),
           ...(!s.database && s.spec.volumes?.length ? [{ id: 'backups' as const, label: 'Backups', icon: 'disk' as const, text: 'Copies of its files' }] : []),
           { id: 'diagnosis', label: 'Diagnosis', icon: 'sparkle', text: 'Ask the AI what is wrong' },
@@ -231,6 +233,7 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
         {tab === 'shell' && deploy && (
           <Suspense fallback={<Loading />}><ShellTab key={s.id} s={s} /></Suspense>
         )}
+        {tab === 'files' && !s.database && deploy && <FilesTab key={s.id} s={s} />}
         {tab === 'cron' && !s.database && <CronTab key={s.id} s={s} deploy={deploy} />}
         {tab === 'metrics' && <ServiceMetricsTab s={s} />}
         {tab === 'diagnosis' && <DiagnosisTab s={s} start={diagnoseStart} onStarted={() => setDiagnoseStart(null)} />}

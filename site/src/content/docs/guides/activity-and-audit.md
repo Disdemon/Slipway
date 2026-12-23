@@ -38,7 +38,7 @@ The audit log records:
 - sign-ins, including failed ones, and sign-outs;
 - reads that reveal secrets: a webhook secret, a backup download, an audit export;
 - what Slipway did on its own: builds from a push, previews, automatic rollbacks, scheduled backups and audit pruning;
-- shell sessions, with each line typed (see [Cron jobs and shell](/guides/cron-and-shell/)).
+- shell sessions, with each line typed (see [Cron jobs, shell and files](/guides/cron-and-shell/)).
 
 Each entry has the time, who (a user, an API token and its owner, or slipd), their address, the action (such as `service.env.set`), the project, environment and target, the status, and details. Secret values in the details are replaced by `[redacted]`.
 

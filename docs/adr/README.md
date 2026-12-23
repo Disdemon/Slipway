@@ -74,6 +74,7 @@ later record supersedes an earlier one instead.
 | [066](0066-copying-changes.md) | Copying changes between environments | Accepted |
 | [067](0067-deploy-links.md) | Links that deploy a service | Accepted |
 | [068](0068-inbox.md) | An inbox for each member | Accepted |
+| [069](0069-file-browser.md) | Looking at and changing an app's files | Accepted |
 
 ## Template
 

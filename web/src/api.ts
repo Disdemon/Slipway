@@ -469,6 +469,13 @@ const svc = (project: string, env: string, name: string, suffix = '') =>
   `${proj(project)}/services/${encodeURIComponent(name)}${suffix}` +
   (env && env !== PRODUCTION ? `?environment=${encodeURIComponent(env)}` : '')
 
+// filePath is the API path of a service's files.
+const filePath = (project: string, env: string, name: string, suffix: string, q: Record<string, string> = {}) => {
+  if (env && env !== PRODUCTION) q = { ...q, environment: env }
+  const query = new URLSearchParams(q).toString()
+  return `${proj(project)}/services/${encodeURIComponent(name)}/files${suffix}${query && '?' + query}`
+}
+
 // inEnv is an API path of one environment of a project.
 const inEnv = (project: string, env: string, suffix: string) =>
   proj(project) + suffix + (env && env !== PRODUCTION ? `?environment=${encodeURIComponent(env)}` : '')
@@ -500,6 +507,23 @@ export type Stack = {
   removed: string[]
   created_at: string
   applied_at: string
+}
+
+// FileEntry is a file or folder in a service's container (ADR-069).
+export type FileEntry = { name: string; kind: 'file' | 'folder' | 'other'; link?: boolean; size: number; modified?: string; mode?: string; owner?: string }
+// FileListing is what a folder holds. total is set when that is more than entries.
+export type FileListing = { path: string; entries: FileEntry[]; total?: number }
+export type FileContent = {
+  path: string
+  size: number
+  modified: string
+  mode: string
+  text: string
+  binary?: boolean
+  too_large?: boolean
+  writable: boolean
+  // version changes when the file does; saveFile takes it back.
+  version: string
 }
 
 // Template is an app Slipway deploys in a step (ADR-021): a verified one,
@@ -1478,6 +1502,56 @@ export const api = {
   dataQuery: (project: string, env: string, name: string, sql: string, write: boolean) =>
     call<{ results: DataResult[] }>('POST', svc(project, env, name, '/data/query'), { sql, write }).then((r) => r.results),
   changeData: (project: string, env: string, name: string, c: DataChange) => call<void>('POST', svc(project, env, name, '/data/change'), c),
+  files: (project: string, env: string, name: string, path: string) => call<FileListing>('GET', filePath(project, env, name, '', { path })),
+  fileContent: (project: string, env: string, name: string, path: string) => call<FileContent>('GET', filePath(project, env, name, '/content', { path })),
+  // saveFile's version is the one fileContent gave, "new" or "any".
+  saveFile: (project: string, env: string, name: string, f: { path: string; text: string; version: string }) =>
+    call<{ version: string }>('PUT', filePath(project, env, name, '/content'), f).then((r) => r.version),
+  changeFiles: (project: string, env: string, name: string, c: { action: 'folder' | 'move' | 'delete'; path: string; to?: string }) =>
+    call<void>('POST', filePath(project, env, name, '/change'), c),
+  // fetch cannot say how much of an upload is through, so this is the older
+  // way of sending.
+  uploadFile: (project: string, env: string, name: string, path: string, file: File, replace: boolean, progress: (done: number) => void, signal: AbortSignal) =>
+    new Promise<void>((resolve, reject) => {
+      const x = new XMLHttpRequest()
+      x.open('POST', filePath(project, env, name, '/upload', { path, ...(replace && { replace: 'true' }) }))
+      x.setRequestHeader('X-Slipway-Request', '1')
+      x.setRequestHeader('Content-Type', 'application/octet-stream')
+      x.responseType = 'json'
+      x.upload.onprogress = (e) => progress(e.loaded)
+      x.onload = () => {
+        if (x.status < 300) return resolve()
+        if (x.status === 401) onUnauthorized()
+        reject(new APIError(x.response?.error ?? `slipd answered ${x.status}`, x.status, false, x.response ?? {}))
+      }
+      x.onerror = () => reject(new Error('the upload was cut off'))
+      x.onabort = () => reject(new Error('stopped'))
+      signal.addEventListener('abort', () => x.abort())
+      x.send(file)
+    }),
+  downloadFile: async (project: string, env: string, name: string, path: string, progress: (done: number, total?: number) => void, signal: AbortSignal) => {
+    const res = await fetch(filePath(project, env, name, '/download', { path }), { signal, credentials: 'same-origin' })
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}))
+      if (res.status === 401) onUnauthorized()
+      throw new APIError(data.error ?? `slipd answered ${res.status}`, res.status, false, data)
+    }
+    const total = Number(res.headers.get('Content-Length')) || undefined
+    const parts: Uint8Array<ArrayBuffer>[] = []
+    let done = 0
+    const from = res.body!.getReader()
+    try {
+      for (;;) {
+        const { done: end, value } = await from.read()
+        if (end) break
+        parts.push(value)
+        progress((done += value.length), total)
+      }
+    } catch (e) {
+      throw signal.aborted ? e : new Error('the download was cut off')
+    }
+    return new Blob(parts)
+  },
   logs: (project: string, env: string, name: string, q: LogQuery = {}) => {
     const params = new URLSearchParams({ lines: String(q.lines ?? 200) })
     if (q.since) params.set('since', q.since)

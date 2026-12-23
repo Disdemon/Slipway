@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Disdemon/Slipway/internal/dbdata"
@@ -38,56 +39,110 @@ func (cp *ControlPlane) dataOf(ctx context.Context, project, env, name string) (
 	}, nil
 }
 
+// errDataTooLong is an answer longer than maxDataOutput.
+var errDataTooLong = unavailableError{"the database's answer is too long"}
+
 // runIn runs a command in a service's container and returns its output.
 func (cp *ControlPlane) runIn(ctx context.Context, project, env, name string, command []string, input string) (string, error) {
+	var out strings.Builder
+	_, err := cp.stream(ctx, project, env, name, command, strings.NewReader(input), writeFunc(func(p []byte) (int, error) {
+		if out.Len()+len(p) > maxDataOutput {
+			return 0, errDataTooLong
+		}
+		return out.Write(p)
+	}))
+	if err != nil && ctx.Err() != nil {
+		err = unavailableError{"the database took too long to answer"}
+	}
+	return out.String(), err
+}
+
+type writeFunc func([]byte) (int, error)
+
+func (f writeFunc) Write(p []byte) (int, error) { return f(p) }
+
+// stream runs a command in a service's container. What in has goes to it
+// as it is read, and its output to out as it comes, until the command ends;
+// it returns the exit code. When reading in or writing out fails, or ctx
+// ends, so does the command, with that error. Nothing goes to out once it
+// has returned.
+func (cp *ControlPlane) stream(ctx context.Context, project, env, name string, command []string, in io.Reader, out io.Writer) (int, error) {
 	sh, err := cp.OpenShell(ctx, project, env, name, ShellOptions{Command: command})
 	if err != nil {
-		return "", err
+		return 0, err
 	}
 	defer sh.Close()
+	var mu sync.Mutex
+	over := false
+	defer func() {
+		mu.Lock()
+		over = true
+		mu.Unlock()
+	}()
+	write := func(p []byte) error {
+		mu.Lock()
+		defer mu.Unlock()
+		if over {
+			return io.ErrClosedPipe
+		}
+		_, err := out.Write(p)
+		return err
+	}
 	type answer struct {
-		out string
-		err error
+		code int
+		err  error
 	}
 	done := make(chan answer, 1)
 	go func() {
-		var out strings.Builder
 		for {
 			p, end, err := sh.Recv()
 			switch {
 			case err != nil:
-				done <- answer{err: unavailableError{"the connection to the database's server was lost"}}
+				done <- answer{err: unavailableError{"the connection to the service's server was lost"}}
 				return
 			case end != nil && end.Error != "":
 				done <- answer{err: unavailableError{end.Error}}
 				return
 			case end != nil:
-				done <- answer{out: out.String()}
+				done <- answer{code: end.ExitCode}
 				return
 			}
-			if out.Len()+len(p) > maxDataOutput {
-				done <- answer{err: unavailableError{"the database's answer is too long"}}
+			if err := write(p); err != nil {
+				done <- answer{err: err}
 				return
 			}
-			out.Write(p)
 		}
 	}()
-	// Input goes in pieces a message can carry.
-	for len(input) > 0 {
-		n := min(len(input), 32<<10)
-		if _, err := sh.Write([]byte(input[:n])); err != nil {
-			break // The command ended: its output says why.
+	sent := make(chan error, 1)
+	go func() {
+		// Input goes in pieces a message can carry.
+		buf := make([]byte, 32<<10)
+		for {
+			n, err := in.Read(buf)
+			if n > 0 {
+				if _, werr := sh.Write(buf[:n]); werr != nil {
+					return // The command ended: its output says why.
+				}
+			}
+			if errors.Is(err, io.EOF) {
+				break
+			}
+			if err != nil {
+				sent <- err
+				return
+			}
 		}
-		input = input[n:]
-	}
-	if err := sh.CloseInput(); err != nil && !errors.Is(err, io.ErrClosedPipe) {
-		cp.log.Debug("close a command's input", "err", err)
-	}
+		if err := sh.CloseInput(); err != nil && !errors.Is(err, io.ErrClosedPipe) {
+			cp.log.Debug("close a command's input", "err", err)
+		}
+	}()
 	select {
 	case a := <-done:
-		return a.out, a.err
+		return a.code, a.err
+	case err := <-sent:
+		return 0, err
 	case <-ctx.Done():
-		return "", unavailableError{"the database took too long to answer"}
+		return 0, ctx.Err()
 	}
 }
 

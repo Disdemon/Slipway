@@ -155,6 +155,8 @@ function serviceItems(s: Service, node: Node | undefined, data: Data): Item[] {
     keywords: `terminal exec ssh console bash ${who}`, service: s.id, go: () => navigate(tab('shell')) })
   if (s.database) {
     out.push({ id: `data:${s.id}`, group: 'Actions', label: `Browse the data of ${who}`, hint: '', keywords: `tables rows sql query ${who}`, service: s.id, go: () => navigate(tab('data')) })
+  } else {
+    out.push({ id: `files:${s.id}`, group: 'Actions', label: `Browse the files of ${who}`, hint: '', keywords: `folder upload download edit volume ${who}`, service: s.id, go: () => navigate(tab('files')) })
   }
   if (h.tone === 'bad') {
     action('d', 'Diagnose', 'ai why failing claude', () => {

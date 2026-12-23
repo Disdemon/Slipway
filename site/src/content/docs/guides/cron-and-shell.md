@@ -1,6 +1,6 @@
 ---
-title: Cron jobs and shell
-description: Run commands on a schedule, and open a shell or a database console in a running container.
+title: Cron jobs, shell and files
+description: Run commands on a schedule, open a shell or a database console, and look at the files in a running container.
 sidebar: { order: 12 }
 ---
 
@@ -88,3 +88,27 @@ See [Activity and audit](/guides/activity-and-audit/) for the log.
 - [ADR-033: Cron jobs](/adr/0033-cron-jobs/)
 - [ADR-032: Container shell](/adr/0032-container-shell/)
 - [ADR-031: Teams and roles](/adr/0031-teams-and-roles/)
+
+## Files
+
+**More → Files** on an app's page shows the files in its running container. It opens in the app's first [volume](/guides/deploying/), or in the folder the app starts in.
+
+- Click a folder to open it, and a text file to change it. `Ctrl+S` saves. Pictures are shown.
+- **Upload**, or drop files on the list. Slipway asks before it replaces one.
+- The menu at the end of a row downloads, renames, moves or deletes. A folder downloads as a `.tar.gz`.
+
+### What stays
+
+A line above the list says whether files there outlive a deploy. Files in a volume do. Everything else comes from the image, so the next deploy undoes changes to it: use that to try something out, and put what must stay in a volume or in the image. A file Slipway writes from a variable is changed in the app's settings.
+
+If somebody, or the app, changes a file while you have it open, saving stops and asks what to do. Text you have not saved is still there when you come back from another tab.
+
+### Limits
+
+- The app must be running, and its image needs a shell and the usual small programs, as nearly every image has.
+- You can do what the app's own user may do. A file that belongs to `root` in an app that runs as another user can often be read, but not changed.
+- Text up to 1 MiB can be changed here, and files up to 256 MiB uploaded.
+- An app that runs as several copies shows the first one's files.
+- Databases have a **Data** tab instead.
+
+Developers and above can use it. The audit log has who opened, downloaded or changed which file, but not what is in it.

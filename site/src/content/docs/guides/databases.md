@@ -83,7 +83,7 @@ Open the database's own client, already signed in:
 slip shell --console db      # psql, mysql, mariadb, mongosh or redis-cli
 ```
 
-The Database tab has a button for the same. Developers and Admins can open a console, and the audit log keeps each line typed. See [Cron jobs and shell](/guides/cron-and-shell/).
+The Database tab has a button for the same. Developers and Admins can open a console, and the audit log keeps each line typed. See [Cron jobs, shell and files](/guides/cron-and-shell/).
 
 ## Open a public port
 
