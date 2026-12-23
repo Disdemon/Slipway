@@ -303,6 +303,9 @@ type Workloads struct {
 	// Pauses, if set, are workloads held stopped by something else, which
 	// the reconciler leaves alone.
 	Pauses *Pauses
+	// Watch, if set, follows the containers that serve, to restart those
+	// that stop answering and pause those that keep crashing.
+	Watch *Watch
 	// Wake, if set, runs another pass soon, such as when a pre-deploy
 	// command ends.
 	Wake func()
@@ -462,6 +465,7 @@ func (w *Workloads) Reconcile(ctx context.Context) error {
 			st, err = w.reconcileOne(ctx, spec, rolloutTurn{deploy: desired.Deploys[spec.Name], hold: desired.Hold[spec.Name],
 				step: desired.PreDeployStep[spec.Name], runs: runs[spec.Name]}, routes[spec.Name], byWorkload[spec.Name])
 		}
+		st.Trouble = w.Watch.report(st.GetContainerId())
 		st.Address = w.address(ctx, spec.Name, desired.Names[spec.Name].Network)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("workload %s: %w", spec.Name, err))
@@ -505,6 +509,7 @@ func (w *Workloads) Reconcile(ctx context.Context) error {
 		}
 		w.Log.Info("workload removed", "workload", name)
 	}
+	w.Watch.tidy(wanted, containers)
 	if err := w.cleanPreDeploys(ctx, desired, runs); err != nil {
 		errs = append(errs, err)
 	}
@@ -556,6 +561,7 @@ func (w *Workloads) reconcileOne(ctx context.Context, spec workload.Spec, turn r
 	}
 	blocked, failed := holdForPreDeploy(turn.step, st.PreDeploy, turn.runs)
 	if blocked != "" && len(current) == 0 {
+		w.Watch.unserve(spec.Name)
 		previous := w.describeOld(st, old)
 		w.setServing(spec.Name, previous)
 		st.Message = blocked
@@ -587,6 +593,9 @@ func (w *Workloads) reconcileOne(ctx context.Context, spec workload.Spec, turn r
 		w.setServing(spec.Name, keep.Name())
 		st.SpecHash = hash
 		st.ContainerId = keep.ID
+		if done, err := w.lookAfter(ctx, spec, st, &keep); done {
+			return st, errors.Join(err, w.removeAll(ctx, old))
+		}
 		switch {
 		case keep.State == "restarting":
 			st.State = agentv1.WorkloadState_WORKLOAD_STATE_STARTING
@@ -607,9 +616,12 @@ func (w *Workloads) reconcileOne(ctx context.Context, spec workload.Spec, turn r
 		if err := w.joinNetwork(ctx, spec, keep); err != nil {
 			return st, err
 		}
+		network, _ := w.network(spec.Name)
+		w.Watch.serve(spec, keep.ID, network, r)
 		return st, w.removeAll(ctx, old)
 	}
 
+	w.Watch.unserve(spec.Name)
 	// Until a new container passes its health check, an old one that runs
 	// still serves the workload.
 	previous := w.describeOld(st, old)
@@ -647,6 +659,41 @@ func (w *Workloads) reconcileOne(ctx context.Context, spec workload.Spec, turn r
 	st.ContainerId = id
 	st.State = agentv1.WorkloadState_WORKLOAD_STATE_RUNNING
 	return st, err
+}
+
+// lookAfter does what the watch asks for a workload's container: stop one that
+// keeps crashing for a while, or restart one that does not answer. It
+// reports whether that is all there is to do in this pass.
+func (w *Workloads) lookAfter(ctx context.Context, spec workload.Spec, st *agentv1.WorkloadStatus, keep *docker.Container) (done bool, err error) {
+	next := w.Watch.next(keep.ID, keep.Running(), spec.LeftAlone())
+	switch next {
+	case stepNone:
+		return false, nil
+	case stepPause:
+		if err := w.Runtime.StopContainer(ctx, keep.ID, w.StopTimeout); err != nil {
+			return true, fmt.Errorf("stop: %w", err)
+		}
+		w.Watch.pausedNow(keep.ID)
+		w.Log.Warn("workload keeps crashing; stopped for now", "workload", spec.Name, "container", short(keep.ID), "for", CrashPause)
+		fallthrough
+	case stepHold:
+		w.Watch.unserve(spec.Name)
+		st.State = agentv1.WorkloadState_WORKLOAD_STATE_FAILED
+		st.Message = fmt.Sprintf("it keeps crashing, so it is stopped and tried again every %d minutes", int(CrashPause.Minutes()))
+		return true, nil
+	}
+	w.Log.Warn("workload does not answer; restarting it", "workload", spec.Name, "container", short(keep.ID))
+	if err := w.Runtime.StopContainer(ctx, keep.ID, w.StopTimeout); err != nil {
+		return true, fmt.Errorf("stop: %w", err)
+	}
+	w.Watch.restartedNow(keep.ID)
+	if _, held := w.Pauses.Paused(spec.Name); held {
+		// A volume backup began meanwhile, and starts it when it is done.
+		st.State = agentv1.WorkloadState_WORKLOAD_STATE_STOPPED
+		return true, nil
+	}
+	keep.State = "exited" // started again below
+	return false, nil
 }
 
 // describeOld fills in the status from the old container that still runs,

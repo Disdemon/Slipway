@@ -63,6 +63,7 @@ later record supersedes an earlier one instead.
 | [055](0055-signed-releases.md) | Signed releases | Accepted |
 | [056](0056-config-files.md) | Config files | Accepted |
 | [057](0057-protecting-the-server.md) | Protecting the server from its apps | Accepted |
+| [058](0058-recovery.md) | Recovering running apps, and saying what happened | Accepted |
 
 ## Template
 

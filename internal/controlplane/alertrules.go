@@ -27,6 +27,8 @@ const (
 	RuleBackupFailed = "backup_failed"
 	RuleCronFailed   = "cron_failed"
 	RuleCronSkipped  = "cron_skipped"
+	RuleOutOfMemory  = "out_of_memory"
+	RuleNotAnswering = "not_answering"
 )
 
 // What a rule is about. A project can tune the rules about its services,
@@ -159,6 +161,10 @@ var AlertRules = defaultRules([]AlertRule{
 		describe: func(n int, d time.Duration) string {
 			return fmt.Sprintf("A service uses more than %d%% of its CPU%s: of its limit, or of its server's CPUs if it has none.", n, after(d))
 		}},
+	{ID: RuleOutOfMemory, Name: "Out of memory", Scope: ScopeProject,
+		describe: text("A service, or a process in it, was stopped because it ran out of memory, until " + periodText(troubleOver) + " pass without that.")},
+	{ID: RuleNotAnswering, Name: "Not answering", Scope: ScopeProject,
+		describe: text("A service runs but stopped answering its health check, or was restarted for that, until " + periodText(troubleOver) + " pass without that.")},
 	{ID: RuleBackupFailed, Name: "Backup failed", Scope: ScopeProject,
 		describe: text("A database's newest backup failed, until one succeeds.")},
 	{ID: RuleCronFailed, Name: "Cron job failed", Scope: ScopeProject,

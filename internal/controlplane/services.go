@@ -181,6 +181,14 @@ func desiredState(node state.Node, services []state.Service, builds []state.Buil
 			doc.PitrWorkloads = append(doc.PitrWorkloads, w.Name)
 		}
 		pw := w.Proto()
+		if svc.Database != nil {
+			// Restarting or pausing a database can make things worse: it is
+			// left to Docker and to its owner. Not part of the spec's hash.
+			if pw.Health == nil {
+				pw.Health = &agentv1.HealthCheck{}
+			}
+			pw.Health.NoRestart = true
+		}
 		pw.Deploy = uint64(svc.Deploy.Number)
 		pw.DiscardVolumes = svc.Preview
 		pw.PreDeployStep = preDeployStep(svc)
@@ -339,6 +347,8 @@ type WorkloadStatus struct {
 	Message     string `json:"message,omitempty"`
 	// Current is false while the node still runs an older spec.
 	Current bool `json:"current"`
+	// Trouble is what is wrong with the container, or went wrong lately.
+	Trouble *Trouble `json:"trouble,omitempty"`
 }
 
 // PutService creates or replaces a service with its options, places it and
@@ -477,12 +487,7 @@ func (cp *ControlPlane) view(svc state.Service, reported map[string]*agentv1.Wor
 	}
 	w := svc.Workload()
 	if st, ok := reported[w.Name]; ok {
-		v.Status = &WorkloadStatus{
-			State:       stateName(st.GetState()),
-			ContainerID: st.GetContainerId(),
-			Message:     st.GetMessage(),
-			Current:     st.GetSpecHash() == w.Hash(),
-		}
+		v.Status = cp.workloadStatus(svc, st, w.Hash())
 	}
 	return v
 }

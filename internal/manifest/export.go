@@ -176,6 +176,9 @@ func writeService(b *strings.Builder, s state.Service) {
 		if h.TimeoutSeconds != 0 {
 			fmt.Fprintf(b, "timeout = \"%ds\"\n", h.TimeoutSeconds)
 		}
+		if h.NoRestart {
+			b.WriteString("restart = false\n")
+		}
 	}
 }
 

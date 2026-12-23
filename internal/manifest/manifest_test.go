@@ -33,6 +33,7 @@ DATABASE_URL = "${{db.DATABASE_URL}}"
 
 [services.web.health]
 path = "/healthz"
+restart = false
 timeout = "90s"
 
 [services.worker]
@@ -98,7 +99,7 @@ func TestLoadAndTranslate(t *testing.T) {
 	if want := (&workload.PreDeploy{Command: "npm run migrate", TimeoutSeconds: 1200}); !reflect.DeepEqual(web.Spec.PreDeploy, want) {
 		t.Errorf("web pre-deploy = %+v", web.Spec.PreDeploy)
 	}
-	if want := (&workload.HealthCheck{Path: "/healthz", TimeoutSeconds: 90}); !reflect.DeepEqual(web.Spec.Health, want) {
+	if want := (&workload.HealthCheck{Path: "/healthz", TimeoutSeconds: 90, NoRestart: true}); !reflect.DeepEqual(web.Spec.Health, want) {
 		t.Errorf("web health = %+v", web.Spec.Health)
 	}
 	if !reflect.DeepEqual(web.NeedsSecrets, []string{"STRIPE_KEY"}) || web.Spec.Env["DATABASE_URL"] != "${{db.DATABASE_URL}}" {

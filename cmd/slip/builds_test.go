@@ -196,12 +196,7 @@ func TestWebhookAndBuilderCommands(t *testing.T) {
 
 func TestServiceStateForGitServices(t *testing.T) {
 	git := &gitSource{Repository: "https://github.com/a/b.git", Branch: "main"}
-	running := &struct {
-		State       string `json:"state"`
-		ContainerID string `json:"container_id"`
-		Message     string `json:"message"`
-		Current     bool   `json:"current"`
-	}{State: "running", Current: true}
+	running := &statusView{State: "running", Current: true}
 	cases := []struct {
 		svc  serviceView
 		want string

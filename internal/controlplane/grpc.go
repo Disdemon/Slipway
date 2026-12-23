@@ -322,6 +322,9 @@ func (s *agentService) ReportStatus(ctx context.Context, req *agentv1.ReportStat
 		}
 		w.FailedSpecHash = clean(w.GetFailedSpecHash())
 		w.FailedMessage = cleanMessage(w.GetFailedMessage())
+		if t := w.GetTrouble(); t != nil {
+			t.UnansweredError = cleanMessage(t.GetUnansweredError())
+		}
 		if p := w.GetPreDeploy(); p != nil {
 			p.Message = cleanMessage(p.GetMessage())
 			p.Output = state.TrimOutput(cleanLog(p.GetOutput()))

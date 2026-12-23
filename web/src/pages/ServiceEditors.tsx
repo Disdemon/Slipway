@@ -35,8 +35,9 @@ function useSave(s: Service, onSaved: () => void) {
 }
 
 // SettingForm is one setting's fields, with a Save that shows once they change.
-function SettingForm({ label, children, note, changed, valid, busy, error, onSave, onReset }: {
+function SettingForm({ label, saveLabel = 'Save and deploy', children, note, changed, valid, busy, error, onSave, onReset }: {
   label: string
+  saveLabel?: string
   children: ReactNode
   note?: ReactNode
   changed: boolean
@@ -55,37 +56,52 @@ function SettingForm({ label, children, note, changed, valid, busy, error, onSav
       {changed && (
         <div className="flex justify-end gap-1.5">
           <Button size="sm" variant="ghost" disabled={busy} onClick={onReset}>Cancel</Button>
-          <Button size="sm" variant="accent" type="submit" busy={busy} disabled={!valid}>Save and deploy</Button>
+          <Button size="sm" variant="accent" type="submit" busy={busy} disabled={!valid}>{saveLabel}</Button>
         </div>
       )}
     </form>
   )
 }
 
-// HealthEditor sets what a new version must answer before it gets traffic.
+// HealthEditor sets what a new version must answer before it gets traffic, and
+// what happens to one that stops answering.
 export function HealthEditor({ s, onSaved }: { s: Service; onSaved: () => void }) {
   const h = s.spec.health ?? {}
   const [path, setPath] = useState(h.path ?? '')
   const [port, setPort] = useState(h.port ? String(h.port) : '')
   const [wait, setWait] = useState(h.timeout_seconds ? String(h.timeout_seconds) : '')
+  const [restart, setRestart] = useState(!h.no_restart)
   const { busy, error, save } = useSave(s, onSaved)
   const reset = () => {
     setPath(h.path ?? '')
     setPort(h.port ? String(h.port) : '')
     setWait(h.timeout_seconds ? String(h.timeout_seconds) : '')
+    setRestart(!h.no_restart)
   }
   const p = path.trim()
-  const changed = p !== (h.path ?? '') || Number(port) !== (h.port ?? 0) || Number(wait) !== (h.timeout_seconds ?? 0)
+  const checkChanged = p !== (h.path ?? '') || Number(port) !== (h.port ?? 0) || Number(wait) !== (h.timeout_seconds ?? 0)
+  const changed = checkChanged || restart === !!h.no_restart
   const valid = (p === '' || /^\/\S*$/.test(p)) && (port === '' || portOK(port)) && Number(wait) <= 600
   return (
-    <SettingForm label="Health check" changed={changed} valid={valid} busy={busy} error={error} onReset={reset}
-      onSave={() => save({ health: { path: p || undefined, port: Number(port) || undefined, timeout_seconds: Number(wait) || undefined } })}
+    <SettingForm label="Health check" saveLabel={checkChanged ? undefined : 'Save'} changed={changed} valid={valid} busy={busy} error={error} onReset={reset}
+      onSave={() => save({ health: { path: p || undefined, port: Number(port) || undefined, timeout_seconds: Number(wait) || undefined, no_restart: !restart || undefined } })}
       note={<>{healthText(s)} If it does not pass in time, the old version keeps running.</>}>
       <div className="grid gap-3 sm:grid-cols-[1fr_6rem_7rem]">
         <Field label="Page to open"><Input mono value={path} onChange={(e) => setPath(e.target.value)} placeholder="/healthz" /></Field>
         <Field label="Port to check"><Input mono value={port} onChange={(e) => setPort(digits(e.target.value))} placeholder="auto" inputMode="numeric" /></Field>
         <Field label="Time limit (s)"><Input mono value={wait} onChange={(e) => setWait(digits(e.target.value))} placeholder="60" inputMode="numeric" /></Field>
       </div>
+      <label className="flex items-start gap-2 text-zinc-300">
+        <input type="checkbox" className="mt-1" checked={restart} onChange={(e) => setRestart(e.target.checked)} />
+        <span>
+          Recover it when it goes wrong
+          <span className="block text-xs text-zinc-500">
+            {p || h.path || (s.domains.length && !Number(port))
+              ? 'Slipway restarts it when it has not answered for a minute, and pauses it for 5 minutes when it keeps crashing.'
+              : 'Slipway pauses it for 5 minutes when it keeps crashing. Set a page to open, and it is also restarted when it stops answering.'}
+          </span>
+        </span>
+      </label>
     </SettingForm>
   )
 }

@@ -337,6 +337,8 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		}
 	}()
 	workloads.Wake = poke
+	workloads.Watch = &reconcile.Watch{Docker: dockerClient, NodeID: a.NodeID(), Log: logger, Wake: poke}
+	go workloads.Watch.Run(ctx)
 	// A rollout moves traffic to its new container before the old one
 	// stops, and waits for Caddy to stop sending new requests to the old.
 	workloads.OnSwitch = edge.Switch

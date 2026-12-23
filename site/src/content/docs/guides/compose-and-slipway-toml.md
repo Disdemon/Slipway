@@ -60,7 +60,7 @@ domains = ["shop.example.com"]
 env = { DATABASE_URL = "${{db.DATABASE_URL}}" }
 secrets = ["STRIPE_KEY"]            # set with slip env set --secret
 memory = "512M"
-health = { path = "/healthz", timeout = "90s" }
+health = { path = "/healthz", timeout = "90s" } # restart = false leaves it alone when it goes wrong
 pre_deploy = "npm run migrate"      # before each new version gets traffic
 pre_deploy_timeout = "20m"          # 10m if left out
 

@@ -64,12 +64,7 @@ func (cp *ControlPlane) replicaStatuses(svc state.Service) []ReplicaStatus {
 		rs.Workload = w.Name
 		if r.NodeID != "" {
 			if st, ok := cp.reports.workloads(r.NodeID)[w.Name]; ok {
-				rs.Status = &WorkloadStatus{
-					State:       stateName(st.GetState()),
-					ContainerID: st.GetContainerId(),
-					Message:     st.GetMessage(),
-					Current:     st.GetSpecHash() == w.Hash(),
-				}
+				rs.Status = cp.workloadStatus(svc, st, w.Hash())
 			}
 		}
 		out = append(out, rs)

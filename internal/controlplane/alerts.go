@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -42,6 +43,11 @@ const (
 	// before a CPU alert resolves, so one that hovers there does not flap.
 	cpuClear = 5
 )
+
+// troubleOver is how long after a service ran out of memory, or was
+// restarted because it did not answer, its alert resolves: long enough that
+// one that happens again and again is one alert.
+const troubleOver = 30 * time.Minute
 
 // sampleAge is how old a sample may be and still say what a service uses
 // now.
@@ -263,23 +269,46 @@ func (cp *ControlPlane) conditions(ctx context.Context, now time.Time, book rule
 		// Down: a replica's node is connected and reports its container
 		// stopped or failed.
 		down := false
+		troubled := map[string]bool{} // rules a replica already set off
 		for _, p := range svc.Placements() {
 			rep := svc.AsReplica(p.Ordinal, p.NodeID)
 			byWorkload[rep.WorkloadName()] = svc
 			// Maintenance mode is expected downtime.
-			if down || p.NodeID == "" || svc.Spec.Image == "" || !heard(p.NodeID) || svc.Maintaining() {
+			if p.NodeID == "" || svc.Spec.Image == "" || !heard(p.NodeID) || svc.Maintaining() {
 				continue
 			}
 			ws := cp.reports.workloads(p.NodeID)[rep.WorkloadName()]
+			trouble := ws.GetTrouble()
+			said := map[string]*Trouble{}
+			if trouble != nil {
+				said[RuleOutOfMemory] = memoryTrouble(trouble, svc.Spec.MemoryBytes, svc.Label())
+				said[RuleNotAnswering] = silentTrouble(trouble, svc.Label())
+			}
+			for rule, t := range said {
+				if t == nil || troubled[rule] || !t.Ongoing && now.Sub(t.At) > troubleOver {
+					continue
+				}
+				troubled[rule] = true
+				a := about(rule, t.Text)
+				a.NodeID = p.NodeID
+				add(a)
+			}
+			if down {
+				continue
+			}
 			st := ws.GetState()
-			if (st == agentv1.WorkloadState_WORKLOAD_STATE_FAILED || st == agentv1.WorkloadState_WORKLOAD_STATE_STOPPED) &&
+			// One tried again between crashes is not up yet.
+			looping := trouble.GetRetryAt() != 0
+			if (looping || st == agentv1.WorkloadState_WORKLOAD_STATE_FAILED || st == agentv1.WorkloadState_WORKLOAD_STATE_STOPPED) &&
 				lasted(RuleServiceDown, svc.ID, book.rule(RuleServiceDown, svc.Project).wait()) {
 				down = true
 				msg := svc.Label() + " is not running"
 				if svc.Replicas > 1 {
 					msg = fmt.Sprintf("Replica %d of %s, on %s, is not running", p.Ordinal, svc.Label(), p.NodeID)
 				}
-				if m := ws.GetMessage(); m != "" {
+				if looping {
+					msg = strings.TrimSuffix(troubleOf(trouble, svc.Spec.MemoryBytes, svc.Label(), now).Text, ".")
+				} else if m := ws.GetMessage(); m != "" {
 					msg += ": " + m
 				}
 				a := about(RuleServiceDown, msg+".")

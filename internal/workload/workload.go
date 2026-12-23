@@ -108,6 +108,9 @@ type HealthCheck struct {
 	// TimeoutSeconds is how long a new container has to pass; 0 means
 	// DefaultHealthTimeout.
 	TimeoutSeconds int `json:"timeout_seconds,omitempty"`
+	// NoRestart leaves a container that stops answering or keeps crashing
+	// alone, where Slipway would restart or pause it.
+	NoRestart bool `json:"no_restart,omitempty"`
 }
 
 // DefaultHealthTimeout is how long a new container has to pass its health
@@ -359,11 +362,18 @@ func (s Spec) Normalized() Spec {
 
 // Hash identifies a spec. It is the SHA-256 of the normalized spec as JSON,
 // which sorts map keys, so it does not depend on the agent's version. The
-// pre-deploy command is left out: it changes nothing about the containers
-// that serve, so changing it replaces none.
+// pre-deploy command is left out, and what to do with a container that stops
+// answering: they change nothing about the containers that serve, so changing
+// them replaces none.
 func (s Spec) Hash() string {
 	hashed := s.Normalized()
 	hashed.PreDeploy = nil
+	if hashed.Health != nil {
+		hashed.Health.NoRestart = false // Normalized made a copy
+		if *hashed.Health == (HealthCheck{}) {
+			hashed.Health = nil
+		}
+	}
 	raw, err := json.Marshal(hashed)
 	if err != nil {
 		panic("workload: marshal spec: " + err.Error()) // only plain types
@@ -379,6 +389,10 @@ func (s Spec) HealthTimeout() int {
 	}
 	return DefaultHealthTimeout
 }
+
+// LeftAlone reports whether the agent leaves the workload to Docker when it
+// stops answering or keeps crashing.
+func (s Spec) LeftAlone() bool { return s.Health != nil && s.Health.NoRestart }
 
 // PreDeployTimeout is how long the pre-deploy command may run.
 func (s Spec) PreDeployTimeout() int {
@@ -439,7 +453,7 @@ func (s Spec) Proto() *agentv1.Workload {
 		w.Files = append(w.Files, &agentv1.ConfigFile{Path: f.Path, Variable: f.Variable})
 	}
 	if h := s.Health; h != nil {
-		w.Health = &agentv1.HealthCheck{Path: h.Path, Port: uint32(h.Port), TimeoutSeconds: uint32(h.TimeoutSeconds)}
+		w.Health = &agentv1.HealthCheck{Path: h.Path, Port: uint32(h.Port), TimeoutSeconds: uint32(h.TimeoutSeconds), NoRestart: h.NoRestart}
 	}
 	if p := s.PreDeploy; p != nil {
 		w.PreDeploy = &agentv1.PreDeploy{Command: p.Command, TimeoutSeconds: uint32(p.TimeoutSeconds)}
@@ -481,7 +495,7 @@ func FromProto(w *agentv1.Workload) Spec {
 		s.Files = append(s.Files, File{Path: f.GetPath(), Variable: f.GetVariable()})
 	}
 	if h := w.GetHealth(); h != nil {
-		s.Health = &HealthCheck{Path: h.GetPath(), Port: int(h.GetPort()), TimeoutSeconds: int(h.GetTimeoutSeconds())}
+		s.Health = &HealthCheck{Path: h.GetPath(), Port: int(h.GetPort()), TimeoutSeconds: int(h.GetTimeoutSeconds()), NoRestart: h.GetNoRestart()}
 	}
 	if p := w.GetPreDeploy(); p != nil {
 		s.PreDeploy = &PreDeploy{Command: p.GetCommand(), TimeoutSeconds: int(p.GetTimeoutSeconds())}
