@@ -92,6 +92,8 @@ export type Port = { host_ip?: string; host_port: number; container_port: number
 export type Spec = {
   name: string
   image: string
+  // The version of the image Slipway looked up last, sha256:<hex>.
+  digest?: string
   command?: string[]
   env?: Record<string, string>
   ports?: Port[]
@@ -942,6 +944,9 @@ export type FoundRepository = { full_name: string; url: string; default_branch: 
 export type FoundImage = { name: string; description?: string; stars: number; pulls: number; official?: boolean }
 
 export type GitHubRepository = { full_name: string; url: string; default_branch: string; private: boolean; pushed_at?: string }
+// DeployLink is empty while a service has none.
+export type DeployLink = { url?: string; path?: string; created_at?: string; used_at?: string }
+
 export type Webhook = {
   url?: string
   path: string
@@ -1289,7 +1294,8 @@ export const api = {
     call<{ builds: Build[] }>('GET', svc(project, env, name, '/builds')).then((r) => r.builds),
   build: (project: string, env: string, name: string, n: number) => call<Build>('GET', svc(project, env, name, `/builds/${n}`)),
 
-  redeploy: (project: string, env: string, name: string) => call<Service>('POST', svc(project, env, name, '/redeploy')),
+  // newest asks the registry for the newest version of its image first.
+  redeploy: (project: string, env: string, name: string, newest = false) => call<Service>('POST', svc(project, env, name, '/redeploy'), newest ? { newest } : undefined),
   rollback: (project: string, env: string, name: string, to: number) =>
     call<Service>('POST', svc(project, env, name, '/rollback'), { to }),
   // Adds the domain, or changes its port; everything else stays.
@@ -1382,6 +1388,9 @@ export const api = {
   removeGitConnection: (id: string) => call<void>('DELETE', `/api/v1/git/connections/${encodeURIComponent(id)}`),
   gitConnectionRepositories: (id: string) =>
     call<GitHubRepository[]>('GET', `/api/v1/git/connections/${encodeURIComponent(id)}/repositories`),
+  deployLink: (project: string, env: string, name: string) => call<DeployLink>('GET', svc(project, env, name, '/deploy-link')),
+  newDeployLink: (project: string, env: string, name: string) => call<DeployLink>('POST', svc(project, env, name, '/deploy-link')),
+  deleteDeployLink: (project: string, env: string, name: string) => call<void>('DELETE', svc(project, env, name, '/deploy-link')),
   webhook: (project: string, env: string, name: string) => call<Webhook>('GET', svc(project, env, name, '/webhook')),
   setWatch: (project: string, env: string, name: string, watch: string[]) =>
     call<Service>('PUT', svc(project, env, name, '/watch'), { watch }),

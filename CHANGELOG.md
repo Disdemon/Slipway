@@ -81,6 +81,13 @@ workflow fails for a tag without one.
   goes wrong it starts again where it was. Upgrade both servers first.
 - Pinning an app that has files to another server is now refused. It used to
   start there with empty folders; use `slip move`.
+- **Deploy links**: an address that deploys one service when another tool calls
+  it, such as the one that builds it. For an image it gets the newest version of
+  the tag, or another tag with `?tag=`; for code, the newest commit. Make one in
+  the service's settings or with `slip deploy-link`.
+- **Get the newest version** of an image such as `app:latest`, in the service's
+  menu or with `slip redeploy --newest`. Slipway then knows exactly which version
+  runs: every replica runs the same one, and a rollback brings the old one back.
 
 ## v0.1.1
 

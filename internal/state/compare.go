@@ -203,10 +203,13 @@ func like(src, dst Service, names map[string]string) (want Service, secrets, not
 	spec := copySpec(src.Spec)
 	spec.Name, spec.Ports, spec.Files = dst.Spec.Name, dst.Spec.Ports, nil
 	if src.Git != nil || dst.Git != nil {
-		spec.Image = dst.Spec.Image
+		spec.Image, spec.Digest = dst.Spec.Image, dst.Spec.Digest
 		if (src.Git == nil) != (dst.Git == nil) {
 			notes = append(notes, "it is built from code in one of the two, and runs an image in the other")
 		}
+	}
+	if spec.Image == dst.Spec.Image && spec.Digest == "" {
+		spec.Digest = dst.Spec.Digest
 	}
 	// A name that is a secret in either is each one's own.
 	for k, v := range spec.Env {
@@ -376,7 +379,12 @@ func (p picked) pick(d Difference, staged, want, src Service, by heldBy) (*held,
 		}
 	}
 	// What a review does not show is not copied unseen.
-	maps.DeleteFunc(h.Spec, func(k string, _ json.RawMessage) bool { return !chosen["setting:"+k] })
+	maps.DeleteFunc(h.Spec, func(k string, _ json.RawMessage) bool {
+		if k == "digest" {
+			k = "image" // the version of it
+		}
+		return !chosen["setting:"+k]
+	})
 	for k, v := range p.secrets {
 		if !slices.Contains(d.Secrets, k) {
 			return nil, kindError(ErrInvalid, fmt.Errorf("%s does not miss a secret %s", d.Name, k))

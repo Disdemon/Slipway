@@ -44,7 +44,21 @@ type Spec struct {
 	// Files are written into the container before it starts. See
 	// docs/adr/0056-config-files.md.
 	Files []File `json:"files,omitempty"`
+	// Digest is the version of Image that was the newest when Slipway last
+	// looked it up, as sha256:<hex>. Empty means whichever version of it the
+	// server has. See docs/adr/0067-deploy-links.md.
+	Digest string `json:"digest,omitempty"`
 }
+
+// PinnedImage is the image with its exact version, if Slipway knows it.
+func (s Spec) PinnedImage() string {
+	if s.Digest == "" || s.Image == "" || strings.Contains(s.Image, "@") {
+		return s.Image
+	}
+	return NormalizeImage(s.Image) + "@" + s.Digest
+}
+
+var digestRe = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 
 // File is a file in the container whose content is the value of a variable.
 // The container does not get that variable itself.
@@ -173,6 +187,9 @@ func (s Spec) Validate() error {
 	}
 	if s.Image == "" || len(s.Image) > maxImageBytes || strings.ContainsAny(s.Image, " \t\r\n") {
 		add("image %q is not a valid image reference", s.Image)
+	}
+	if s.Digest != "" && !digestRe.MatchString(s.Digest) {
+		add("digest %q must be sha256: and 64 hex digits", s.Digest)
 	}
 	if len(s.Command) > maxCommand {
 		add("command has more than %d arguments", maxCommand)
@@ -335,7 +352,8 @@ func protocol(p string) string {
 // and hash equal.
 func (s Spec) Normalized() Spec {
 	out := s
-	out.Image = NormalizeImage(s.Image)
+	// The agent knows the version as part of the image.
+	out.Image, out.Digest = NormalizeImage(s.PinnedImage()), ""
 	if len(s.Command) == 0 {
 		out.Command = nil
 	}
@@ -431,6 +449,15 @@ func NormalizeImage(ref string) string {
 	return ref + ":latest"
 }
 
+// ImageRepository is an image without its tag and digest.
+func ImageRepository(ref string) string {
+	ref, _, _ = strings.Cut(ref, "@")
+	if i := strings.LastIndex(ref, ":"); i > strings.LastIndex(ref, "/") {
+		ref = ref[:i]
+	}
+	return ref
+}
+
 // DockerVolumeName is the Docker volume backing a workload volume. The prefix
 // keeps workloads away from volumes Slipway did not create.
 func DockerVolumeName(name string) string { return "slipway-" + name }
@@ -439,7 +466,7 @@ func DockerVolumeName(name string) string { return "slipway-" + name }
 func (s Spec) Proto() *agentv1.Workload {
 	w := &agentv1.Workload{
 		Name:        s.Name,
-		Image:       s.Image,
+		Image:       s.PinnedImage(),
 		Command:     slices.Clone(s.Command),
 		MemoryBytes: s.MemoryBytes,
 		CpuMillis:   s.CPUMillis,

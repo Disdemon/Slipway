@@ -298,6 +298,7 @@ func (s *PostgresStore) changeService(ctx context.Context, project, env, name st
 			return kindError(ErrInvalid, err)
 		}
 		if hold {
+			carryDigest(cur.Spec, &spec)
 			want := cur
 			want.Spec, want.Secrets, want.BuildVars = spec, settings.secrets, settings.buildVars
 			svc, err = s.holdService(ctx, tx, project, live, want, now)
@@ -316,6 +317,26 @@ func (s *PostgresStore) Redeploy(ctx context.Context, project, env, name string,
 			if cur.Spec.Image == "" {
 				return kindError(ErrInvalid, fmt.Errorf("%s has no image yet; build it first", cur.Label()))
 			}
+			return nil
+		})
+}
+
+// ImageVersion is a version of a service's image to deploy.
+type ImageVersion struct {
+	// From is the image the service had when the version was looked up.
+	From string
+	// Image is the image, and Digest its version, if known.
+	Image, Digest string
+}
+
+// DeployImage implements Store.
+func (s *PostgresStore) DeployImage(ctx context.Context, project, env, name string, v ImageVersion, now time.Time) (Service, Change, error) {
+	return s.changeService(ctx, project, env, name, now, deployMeta{force: true, message: "redeploy", exactImage: true},
+		func(cur Service, spec *workload.Spec, _ *serviceSettings) error {
+			if cur.Spec.Image != v.From || cur.Git != nil || cur.Database != nil {
+				return kindError(ErrConflict, fmt.Errorf("the image of %s was changed meanwhile; try again", cur.Label()))
+			}
+			spec.Image, spec.Digest = v.Image, v.Digest
 			return nil
 		})
 }

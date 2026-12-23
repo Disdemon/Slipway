@@ -62,7 +62,7 @@ func (cp *ControlPlane) imageState(ctx context.Context, doc *agentv1.DesiredStat
 	for _, svc := range services {
 		ids = append(ids, svc.ID)
 		if svc.Spec.Image != "" {
-			keep = append(keep, svc.Spec.Image)
+			keep = append(keep, svc.Spec.PinnedImage())
 		}
 	}
 	recent, err := cp.store.RecentDeployImages(ctx, ids)

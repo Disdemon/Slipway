@@ -174,7 +174,17 @@ slip rollback app          # back to the previous deploy that succeeded
 slip rollback --to 4 app   # or to a specific one
 ```
 
-A rollback is a new deploy, health-checked like any other. It restores the spec, not the image bits: an image named by a moving tag such as `:latest` comes back as that tag. Slipway keeps the last 3 deploys' images on each server so rollbacks stay quick.
+A rollback is a new deploy, health-checked like any other. Slipway keeps the last 3 deploys' images on each server so rollbacks stay quick.
+
+### Newer versions of the same tag
+
+A server uses the copy of an image it has, so a redeploy of `app:latest` runs the same version again. To get a newer one, choose **Get the newest version** in the service's menu, or run:
+
+```sh
+slip redeploy --newest app
+```
+
+Slipway asks the registry which version the tag names now and deploys exactly that one, on every replica. A rollback then brings back the version that ran. An image whose version was never looked up comes back as its tag only.
 
 In the Control Center, a service's page has the same history, build logs, and buttons to redeploy, build and roll back.
 
@@ -193,6 +203,33 @@ slipd --hooks-addr :8080 --public-url https://slip.example.com
 ```
 
 Only the webhook routes are served on `--hooks-addr`, so it can face the internet while the API stays private. The installer sets `--public-url` for you.
+
+## Deploy from another tool
+
+A deploy link lets the tool that builds your app say that a new version is ready. Make one under **Settings → Deploy link** of a service, or with:
+
+```sh
+slip deploy-link web
+```
+
+Then call it at the end of your build:
+
+```sh
+curl --fail -X POST "https://slip.example.com/hooks/deploy/…"
+```
+
+| The service | What a call deploys |
+|---|---|
+| Runs an image | The newest version of its tag, or another tag of the same image with `?tag=1.4.2` at the end |
+| Is built from git | The newest commit of its branch |
+
+- The answer comes at once, with the number of the deploy or build. It does not wait until that is done.
+- Only a POST request deploys. Opening the link in a browser does nothing.
+- Anyone who has the link can deploy this one service, and nothing else. Keep it with your build tool's secrets. **Replace** makes a new link and stops the old one.
+- A link works 5 times in a row, then once every 10 seconds.
+- Copies of a service do not get its link, and databases have none.
+
+Like the webhooks above, the link must be reachable from the tool that calls it.
 
 ## Watch paths
 

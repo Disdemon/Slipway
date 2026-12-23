@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
 export type Tone = 'ok' | 'busy' | 'warn' | 'bad' | 'idle'
@@ -176,6 +176,15 @@ export function Menu({ button, children, align = 'left', up, className = '' }: {
 }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
+  // It moves over when it would run off a narrow screen.
+  const list = useRef<HTMLDivElement>(null)
+  const [shift, setShift] = useState(0)
+  useLayoutEffect(() => {
+    if (!open || !list.current?.parentElement) return
+    const at = list.current.parentElement.getBoundingClientRect(), width = list.current.offsetWidth
+    const left = align === 'right' ? at.right - width : at.left
+    setShift(Math.max(8 - left, Math.min(0, window.innerWidth - 8 - left - width)))
+  }, [open, align])
   useEffect(() => {
     if (!open) return
     const onDown = (e: MouseEvent) => ref.current && !ref.current.contains(e.target as Node) && setOpen(false)
@@ -191,7 +200,7 @@ export function Menu({ button, children, align = 'left', up, className = '' }: {
     <div ref={ref} className="relative">
       <div className="h-full" onClick={() => setOpen((o) => !o)}>{button(open)}</div>
       {open && (
-        <div role="menu" className={`pop-in absolute ${up ? 'bottom-full mb-1.5' : 'top-full mt-1.5'} z-30 min-w-56 overflow-hidden rounded-xl border border-line-strong bg-panel p-1 shadow-2xl shadow-black/50 ${align === 'right' ? 'right-0' : 'left-0'} ${className}`}>
+        <div ref={list} role="menu" style={shift ? { marginLeft: shift, marginRight: -shift } : undefined} className={`pop-in absolute ${up ? 'bottom-full mb-1.5' : 'top-full mt-1.5'} z-30 min-w-56 overflow-hidden rounded-xl border border-line-strong bg-panel p-1 shadow-2xl shadow-black/50 ${align === 'right' ? 'right-0' : 'left-0'} ${className}`}>
           {children(() => setOpen(false))}
         </div>
       )}
@@ -442,6 +451,7 @@ const paths: Record<string, ReactNode> = {
   trash: <path d="M4.5 6.5h15M9.5 6.5V4.5h5v2M6.5 6.5l1 13h9l1-13" />,
   disk: <><ellipse cx="12" cy="7" rx="7" ry="2.5" /><path d="M5 7v10c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5V7" /></>,
   external: <path d="M14 4.5h5.5V10M19.5 4.5 11 13M18 14v4.5a1 1 0 0 1-1 1H5.5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1H10" />,
+  download: <><path d="M12 4v11M7.5 11 12 15.5 16.5 11" /><path d="M4.5 19.5h15" /></>,
   rocket: <><path d="M5 15c-1.5 1.5-2 4.5-2 4.5s3-.5 4.5-2" /><path d="M14.5 4.5c2.5-1 5-1 5-1s0 2.5-1 5L12 15l-3-3Z" /><path d="M9 12 6 11l2.5-3H12M12 15l1 3 3-2.5V12" /></>,
   refresh: <><path d="M20 11a8 8 0 0 0-14.6-4.5L4 8" /><path d="M4 4v4h4M4 13a8 8 0 0 0 14.6 4.5L20 16" /><path d="M20 20v-4h-4" /></>,
   undo: <><path d="M9 14 4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></>,
