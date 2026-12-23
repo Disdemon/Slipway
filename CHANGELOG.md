@@ -15,6 +15,11 @@ workflow fails for a tag without one.
 - Settings are in sections with addresses of their own, such as
   `/settings#backups`.
 - Fixed: a project's settings page was blank in the newest browsers.
+- Fixed: a new MongoDB database could, rarely, never take a write until it was
+  restarted.
+- Fixed: a Postgres database with version `18-alpine` stopped as soon as it
+  started, and one could be changed from `17-alpine` to `18-alpine`, which its
+  data does not survive.
 - Logs are live as soon as you open them, with times in your own timezone,
   errors and warnings marked, and search as you type.
 - Look into a database from the dashboard: a **Data** tab with its tables, rows

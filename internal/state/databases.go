@@ -144,7 +144,7 @@ var engines = map[string]engine{
 		tlsOwner: "mongodb",
 		// The self-signed certificate is its own CA; clients need not
 		// present one.
-		tlsStart: strings.Replace(mongoStart, "--bind_ip_all",
+		tlsStart: strings.Replace(strings.Replace(mongoStart, mongoLimit, "", 1), "--bind_ip_all",
 			"--bind_ip_all --tlsMode allowTLS --tlsCertificateKeyFile /tmp/slipway-tls.pem --tlsCAFile /tmp/slipway-tls.crt --tlsAllowConnectionsWithoutCertificates", 1),
 	},
 	EngineRedis: {
@@ -186,13 +186,15 @@ const mongoReplicaSet = "rs0"
 // MONGO_REPLICA_KEY. In the background, it starts the replica set once the
 // root user can sign in (the image makes that user on the first start),
 // with the service's private host name as the member's address: drivers
-// connect to the addresses the set lists.
+// connect to the addresses the set lists. Each try has a time limit: when one
+// hangs, nothing else starts the replica set, and the database never takes a
+// write.
 const mongoStart = `umask 077
 printf '%s' "$MONGO_REPLICA_KEY" > /tmp/slipway-keyfile
 chown mongodb:mongodb /tmp/slipway-keyfile
 chmod 400 /tmp/slipway-keyfile
 export SLIPWAY_MONGO_HOST="${SLIPWAY_PRIVATE_HOST:-$(hostname)}:27017"
-(until mongosh --quiet --host 127.0.0.1 --eval '
+(until ` + mongoLimit + `mongosh --quiet --host 127.0.0.1 --eval '
   db.getSiblingDB("admin").auth(process.env.MONGO_INITDB_ROOT_USERNAME, process.env.MONGO_INITDB_ROOT_PASSWORD);
   try { rs.status() } catch (e) {
     if (e.codeName !== "NotYetInitialized") throw e;
@@ -201,6 +203,11 @@ export SLIPWAY_MONGO_HOST="${SLIPWAY_PRIVATE_HOST:-$(hostname)}:27017"
   if (!db.hello().isWritablePrimary) throw new Error("not primary yet");
 ' >/dev/null 2>&1; do sleep 1; done) &
 exec docker-entrypoint.sh mongod --replSet rs0 --keyFile /tmp/slipway-keyfile --bind_ip_all`
+
+// mongoLimit ends a try that hangs. A public database's command is without it:
+// that one is made anew on every push to the server, so a change would restart
+// databases that have long been started.
+const mongoLimit = "timeout -k 5 60 "
 
 // Engines lists the database engines, for messages.
 func Engines() []string { return slices.Sorted(maps.Keys(engines)) }
@@ -217,9 +224,13 @@ func DatabaseVolumeName(name string) string { return name + "-data" }
 
 var versionRe = regexp.MustCompile(`^[0-9]+(\.[0-9]+){0,2}(-alpine)?$`)
 
-// major is a version's major number, or 0.
+// major is a version's major number, such as 18 of 18.1 and 18-alpine, or 0.
 func major(v string) int {
-	n, _ := strconv.Atoi(strings.SplitN(v, ".", 2)[0])
+	digits := strings.IndexFunc(v, func(r rune) bool { return r < '0' || r > '9' })
+	if digits < 0 {
+		digits = len(v)
+	}
+	n, _ := strconv.Atoi(v[:digits])
 	return n
 }
 
@@ -388,6 +399,8 @@ func checkDatabaseChange(old, d *Database) error {
 		return fmt.Errorf("a %s database cannot become %s; make a new service", old.Engine, d.Engine)
 	case old.Engine == EnginePostgres && major(old.Version) != major(d.Version):
 		return errors.New("a Postgres major version upgrade needs a dump and restore; make a new database and move the data")
+	case old.Engine == EnginePostgres && strings.HasSuffix(old.Version, "-alpine") != strings.HasSuffix(d.Version, "-alpine"):
+		return errors.New("Alpine's Postgres sorts text in another order, which breaks the indexes of a database made without it, and the other way round; make a new database and move the data")
 	case old.Engine == EngineMongoDB && major(d.Version) < major(old.Version):
 		return errors.New("MongoDB cannot go back to an older major version; make a new database and restore a backup into it")
 	case old.Engine == EngineMongoDB && major(d.Version) > major(old.Version)+1:
