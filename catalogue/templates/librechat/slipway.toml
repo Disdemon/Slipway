@@ -5,7 +5,7 @@
     image = "ghcr.io/danny-avila/librechat-dev:latest@sha256:b278c620834c5653801030091072cad1974b47d0fc15a5009ed1a7d6e4c4f0d7"
     domains = ["{{domain}}:3080"]
     volumes = ["librechat-data:/app/client/public/images", "librechat-data:/app/uploads", "librechat-data:/app/logs"]
-    secrets = ["JWT_REFRESH_SECRET"]
+    secrets = ["CREDS_IV", "CREDS_KEY", "JWT_REFRESH_SECRET"]
     wait_for = ["librechat-mongodb", "librechat-rag-api"]
     [services.librechat.files]
       "/app/librechat.yaml" = "FILE_APP_LIBRECHAT_YAML"
@@ -17,8 +17,6 @@
       ALLOW_SOCIAL_LOGIN = "false"
       ANTHROPIC_API_KEY = ""
       APP_TITLE = "LibreChat"
-      CREDS_IV = "e2341419ec3dd3d19b13a1a87fafcbfb"
-      CREDS_KEY = "f34be427ebb29de8d88c107a71546019685ed8b241d8f2ed00c3df97ad2566f0"
       CUSTOM_FOOTER = "Made with ❤️ by LibreChat"
       DOMAIN_CLIENT = "https://{{domain}}"
       DOMAIN_SERVER = "https://{{domain}}"
@@ -69,7 +67,7 @@
       POSTGRES_PASSWORD = "${{librechat-vectordb.POSTGRES_PASSWORD}}"
       POSTGRES_USER = "librechat_user"
       RAG_GOOGLE_API_KEY = ""
-      RAG_OPENAI_API_KEY = ""
+      RAG_OPENAI_API_KEY = "{{}}"
       RAG_PORT = "8000"
       VECTOR_DB_TYPE = "pgvector"
   [services.librechat-vectordb]
