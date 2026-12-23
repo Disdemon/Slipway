@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
@@ -28,6 +29,12 @@ func (f *fakeControlPlane) SetImage(_ context.Context, project, env, name, image
 	return controlplane.ServiceView{}, nil
 }
 
+func (f *fakeControlPlane) ChangeSettings(_ context.Context, project, env, name string, ch state.SettingsChange) (controlplane.ServiceView, error) {
+	raw, _ := json.Marshal(ch)
+	f.serviceChanges = append(f.serviceChanges, "settings "+project+"/"+env+"/"+name+" "+string(raw))
+	return controlplane.ServiceView{}, nil
+}
+
 func (f *fakeControlPlane) FreeDomain(_ context.Context, project, _, name string) (controlplane.FreeDomain, error) {
 	return controlplane.FreeDomain{Host: name + "-" + project + ".203-0-113-7.sslip.io"}, nil
 }
@@ -44,6 +51,9 @@ func TestServiceChanges(t *testing.T) {
 		{http.MethodPut, base + "/domains/a.example.com", `{"host":"b"}`, http.StatusBadRequest},
 		{http.MethodDelete, base + "/domains/a.example.com", "", http.StatusOK},
 		{http.MethodPut, base + "/image", `{"image":"app:2"}`, http.StatusOK},
+		{http.MethodPatch, base + "/settings", `{"command":"npm start","volumes":[]}`, http.StatusOK},
+		{http.MethodPatch, base + "/settings", `{"command":"a && b"}`, http.StatusOK},
+		{http.MethodPatch, base + "/settings", `{"image":"x"}`, http.StatusBadRequest},
 		{http.MethodGet, base + "/free-domain", "", http.StatusOK},
 	} {
 		rec := serve(t, f, c.method, c.url, c.body)
@@ -54,7 +64,9 @@ func TestServiceChanges(t *testing.T) {
 			t.Errorf("free domain: %s", rec.Body)
 		}
 	}
-	want := "domain shop/staging/web a.example.com|domain shop//web a.example.com|remove shop//web a.example.com|image shop//web app:2"
+	want := "domain shop/staging/web a.example.com|domain shop//web a.example.com|remove shop//web a.example.com|image shop//web app:2|" +
+		`settings shop//web {"Command":["npm","start"],"Health":null,"MemoryBytes":null,"CPUMillis":null,"Volumes":[],"Ports":null}|` +
+		`settings shop//web {"Command":["/bin/sh","-c","a \u0026\u0026 b"],"Health":null,"MemoryBytes":null,"CPUMillis":null,"Volumes":null,"Ports":null}`
 	if got := strings.Join(f.serviceChanges, "|"); got != want {
 		t.Errorf("got  %s\nwant %s", got, want)
 	}

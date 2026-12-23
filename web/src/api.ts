@@ -68,6 +68,7 @@ export type Passkey = { id: string; name: string; created_at: string; last_used_
 // SVG of its otpauth:// link.
 export type TOTPSetup = { secret: string; uri: string; qr: string }
 
+export type SettingsChange = { command?: string } & Partial<Pick<Spec, 'health' | 'memory_bytes' | 'cpu_millis' | 'volumes' | 'ports'>>
 export type FreeDomain = { host: string; server?: string; address?: string; message?: string }
 // A one-time token for a new server, and the command that uses it.
 export type JoinToken = { token: string; expires_at: string; uses: number; join_command: string; install_command: string }
@@ -1101,6 +1102,9 @@ export const api = {
     call<FreeDomain>('GET', svc(project, env, name, '/free-domain')),
   setImage: (project: string, env: string, name: string, image: string) =>
     call<Service>('PUT', svc(project, env, name, '/image'), { image }),
+  // Fields left out stay as they are; an empty one takes the setting away.
+  changeSettings: (project: string, env: string, name: string, change: SettingsChange) =>
+    call<Service>('PATCH', svc(project, env, name, '/settings'), change),
   createJoinToken: () => call<JoinToken>('POST', '/api/v1/join-tokens', {}),
   // An empty command removes it.
   setPreDeploy: (project: string, env: string, name: string, p: PreDeploy) =>

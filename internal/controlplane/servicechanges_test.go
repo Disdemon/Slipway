@@ -136,3 +136,68 @@ func TestFreeHost(t *testing.T) {
 		t.Errorf("the address of an install without a domain: %v", m)
 	}
 }
+
+// A change to how a service runs keeps what it leaves out, a zero value
+// takes a setting away, and the data volumes of databases are off limits.
+func TestChangeSettings(t *testing.T) {
+	now := time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC)
+	cp := newControlPlane(t, func() time.Time { return now })
+	ctx := context.Background()
+	enroll(t, cp, now, "n1", "n2")
+	if _, err := cp.PutService(ctx, "default", "", workload.Spec{Name: "web", Image: "app:1", Env: map[string]string{"A": "1"}},
+		state.ServiceOptions{Domains: []state.Domain{{Host: "a.example.com"}}}); err != nil {
+		t.Fatal(err)
+	}
+	change := func(name string, ch state.SettingsChange) (ServiceView, error) {
+		return cp.ChangeSettings(ctx, "default", "", name, ch)
+	}
+	must := func(ch state.SettingsChange) ServiceView {
+		t.Helper()
+		v, err := change("web", ch)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	data := []workload.Volume{{Name: "web-data", Path: "/data"}}
+	memory, none := int64(512<<20), int64(0)
+	must(state.SettingsChange{Volumes: &data})
+	must(state.SettingsChange{MemoryBytes: &memory, Health: &workload.HealthCheck{Path: "/up"}})
+	v := must(state.SettingsChange{Command: &[]string{"npm", "start"}, Ports: &[]workload.Port{{HostPort: 2222, ContainerPort: 22}}})
+	if s := v.Spec; len(s.Volumes) != 1 || s.MemoryBytes != memory || s.Health.Path != "/up" || len(s.Command) != 2 || len(s.Ports) != 1 ||
+		s.Env["A"] != "1" || s.Image != "app:1" || len(v.Domains) != 1 || v.Deploy.Number != 4 {
+		t.Fatalf("got %+v, deploy %d", s, v.Deploy.Number)
+	}
+	v = must(state.SettingsChange{MemoryBytes: &none, Health: &workload.HealthCheck{}, Volumes: &[]workload.Volume{}, Command: &[]string{}})
+	if s := v.Spec; len(s.Volumes) != 0 || s.MemoryBytes != 0 || s.Health != nil || len(s.Command) != 0 || len(s.Ports) != 1 {
+		t.Fatalf("after clearing: %+v", s)
+	}
+	for _, bad := range []state.SettingsChange{
+		{Volumes: &[]workload.Volume{{Name: "x", Path: "data"}}},
+		{Volumes: &[]workload.Volume{{Name: "x", Path: "/"}}},
+		{Ports: &[]workload.Port{{HostPort: 0, ContainerPort: 80}}},
+		{Ports: &[]workload.Port{{HostPort: 443, ContainerPort: 80}}},
+		{Health: &workload.HealthCheck{Path: "up"}},
+	} {
+		if _, err := change("web", bad); !errors.Is(err, ErrInvalidArgument) {
+			t.Errorf("%+v: %v", bad, err)
+		}
+	}
+	// Several copies cannot share a folder.
+	if _, err := cp.ScaleService(ctx, "default", "", "web", 2); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := change("web", state.SettingsChange{Volumes: &data}); !errors.Is(err, ErrInvalidArgument) {
+		t.Errorf("a volume with 2 replicas: %v", err)
+	}
+	if _, err := cp.PutService(ctx, "default", "", workload.Spec{Name: "db"},
+		state.ServiceOptions{Database: &state.Database{Engine: "postgres"}}); err != nil {
+		t.Fatal(err)
+	}
+	if v, err := change("db", state.SettingsChange{MemoryBytes: &memory}); err != nil || v.Spec.MemoryBytes != memory || len(v.Spec.Volumes) != 1 {
+		t.Errorf("a database's memory: %+v, %v", v.Spec, err)
+	}
+	if _, err := change("db", state.SettingsChange{Volumes: &[]workload.Volume{}}); !errors.Is(err, ErrInvalidArgument) {
+		t.Errorf("a database's volume: %v", err)
+	}
+}

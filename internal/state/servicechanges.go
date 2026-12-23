@@ -66,3 +66,49 @@ func (s *PostgresStore) SetImage(ctx context.Context, project, env, name, image 
 		return nil
 	})
 }
+
+// SettingsChange is a change to how a service's container runs. Nil fields
+// stay as they are; a zero value takes the setting away.
+type SettingsChange struct {
+	Command     *[]string
+	Health      *workload.HealthCheck
+	MemoryBytes *int64
+	CPUMillis   *int64
+	Volumes     *[]workload.Volume
+	Ports       *[]workload.Port
+}
+
+// ChangeSettings implements Store.
+func (s *PostgresStore) ChangeSettings(ctx context.Context, project, env, name string, ch SettingsChange, now time.Time) (Service, Change, error) {
+	return s.changeService(ctx, project, env, name, now, deployMeta{}, func(cur Service, spec *workload.Spec, _ *serviceSettings) error {
+		if cur.Database != nil && (ch.Command != nil || ch.Health != nil || ch.Volumes != nil || ch.Ports != nil) {
+			return kindError(ErrInvalid, fmt.Errorf("%s is a database: only its memory and CPU limits can be changed", cur.Label()))
+		}
+		if ch.Command != nil {
+			spec.Command = slices.Clone(*ch.Command)
+		}
+		if ch.Health != nil {
+			h := *ch.Health
+			spec.Health = &h
+			if h == (workload.HealthCheck{}) {
+				spec.Health = nil
+			}
+		}
+		if ch.MemoryBytes != nil {
+			spec.MemoryBytes = *ch.MemoryBytes
+		}
+		if ch.CPUMillis != nil {
+			spec.CPUMillis = *ch.CPUMillis
+		}
+		if ch.Volumes != nil {
+			spec.Volumes = slices.Clone(*ch.Volumes)
+		}
+		if ch.Ports != nil {
+			spec.Ports = slices.Clone(*ch.Ports)
+			if err := checkReservedPorts(*spec); err != nil {
+				return kindError(ErrInvalid, err)
+			}
+		}
+		return nil
+	})
+}

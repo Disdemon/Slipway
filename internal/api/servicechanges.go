@@ -3,7 +3,9 @@ package api
 import (
 	"net/http"
 
+	"github.com/Disdemon/Slipway/internal/cron"
 	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/Slipway/internal/workload"
 )
 
 // ServiceDomainRequest is the body of PUT .../services/{name}/domains/{host}:
@@ -55,6 +57,37 @@ func (s *server) setImage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v, err := s.cp.SetImage(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"), req.Image)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, v)
+}
+
+// SettingsRequest is the body of PATCH .../services/{name}/settings. Fields
+// left out stay as they are; an empty one takes the setting away.
+type SettingsRequest struct {
+	// Command is what the container runs instead of its image's own command.
+	// It is read like a cron job's: by a shell when it uses shell syntax.
+	Command     *string               `json:"command,omitempty"`
+	Health      *workload.HealthCheck `json:"health,omitempty"`
+	MemoryBytes *int64                `json:"memory_bytes,omitempty"`
+	CPUMillis   *int64                `json:"cpu_millis,omitempty"`
+	Volumes     *[]workload.Volume    `json:"volumes,omitempty"`
+	Ports       *[]workload.Port      `json:"ports,omitempty"`
+}
+
+func (s *server) changeSettings(w http.ResponseWriter, r *http.Request) {
+	var req SettingsRequest
+	if !decodeStrict(w, r, &req, 64<<10) {
+		return
+	}
+	ch := state.SettingsChange{Health: req.Health, MemoryBytes: req.MemoryBytes, CPUMillis: req.CPUMillis, Volumes: req.Volumes, Ports: req.Ports}
+	if req.Command != nil {
+		argv := cron.Argv(*req.Command)
+		ch.Command = &argv
+	}
+	v, err := s.cp.ChangeSettings(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"), ch)
 	if err != nil {
 		s.fail(w, err)
 		return
