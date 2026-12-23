@@ -6,6 +6,7 @@
     domains = ["{{domain}}:8080"]
     volumes = ["labelstudio-data:/label-studio/data"]
     secrets = ["LABEL_STUDIO_PASSWORD"]
+    wait_for = ["labelstudio-postgres"]
     [services.labelstudio.env]
       CSRF_TRUSTED_ORIGINS = "https://{{domain}}"
       DATA_UPLOAD_MAX_NUMBER_FILES = "10000"

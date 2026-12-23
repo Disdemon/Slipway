@@ -5,6 +5,7 @@
     image = "l429609201/misaka_danmu_server:latest@sha256:4c3e6bf993e8559096b290ac30d53ba75a1c79a79e0626cdd66538aee3d15288"
     domains = ["{{domain}}:7768"]
     volumes = ["misaka-danmu-server-danmu-config:/app/config"]
+    wait_for = ["misaka-danmu-server-postgres"]
     [services.misaka-danmu-server.env]
       DANMUAPI_ADMIN__INITIAL_USER = "admin"
       DANMUAPI_DATABASE__HOST = "${{misaka-danmu-server-postgres.SLIPWAY_PRIVATE_HOST}}"

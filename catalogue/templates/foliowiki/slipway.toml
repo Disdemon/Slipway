@@ -6,6 +6,7 @@
     domains = ["{{domain}}:4870"]
     volumes = ["foliowiki-folio-data:/app/data"]
     secrets = ["FOLIO_SECRET"]
+    wait_for = ["foliowiki-postgres", "foliowiki-redis"]
     [services.foliowiki.env]
       ASSET_BACKEND = "local"
       CURSOR_AGENT_STATE_DIR = "/app/data/assistant/state"

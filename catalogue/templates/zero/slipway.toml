@@ -6,6 +6,7 @@
     domains = ["{{domain}}:4848"]
     volumes = ["zero-data:/data"]
     secrets = ["ZERO_ADMIN_PASSWORD"]
+    wait_for = ["zero-postgres"]
     [services.zero.env]
       ZERO_APP_ID = "zero"
       ZERO_CHANGE_DB = "postgres://postgres:${{zero-postgres.POSTGRES_PASSWORD}}@${{zero-postgres.SLIPWAY_PRIVATE_HOST}}:5432/zero-db"

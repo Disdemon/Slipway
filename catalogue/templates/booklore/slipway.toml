@@ -5,6 +5,7 @@
     image = "ghcr.io/booklore-app/booklore:latest@sha256:f92dae443c38098bf8348742465f6f3b17b619cb8f0e5c2cf195dcdfbb88eaeb"
     domains = ["{{domain}}:6060"]
     volumes = ["booklore-data:/app/data", "booklore-books:/books"]
+    wait_for = ["booklore-mariadb"]
     [services.booklore.env]
       DATABASE_PASSWORD = "${{booklore-mariadb.MYSQL_PASSWORD}}"
       DATABASE_URL = "jdbc:mariadb://${{booklore-mariadb.SLIPWAY_PRIVATE_HOST}}:3306/booklore"

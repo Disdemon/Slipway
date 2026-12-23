@@ -6,6 +6,7 @@
     domains = ["{{domain}}:3000"]
     volumes = ["docmost-docmost:/app/data/storage"]
     secrets = ["APP_SECRET"]
+    wait_for = ["docmost-postgresql", "docmost-redis"]
     [services.docmost.env]
       APP_URL = "https://{{domain}}"
       DATABASE_URL = "postgresql://postgres:${{docmost-postgresql.POSTGRES_PASSWORD}}@${{docmost-postgresql.SLIPWAY_PRIVATE_HOST}}/docmost?schema=public"

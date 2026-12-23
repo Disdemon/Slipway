@@ -1,0 +1,26 @@
+# Kanbn: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.kanbn]
+    image = "ghcr.io/kanbn/kan:0.6.0"
+    domains = ["{{domain}}:3000"]
+    secrets = ["BETTER_AUTH_SECRET"]
+    wait_for = ["kanbn-migrate"]
+    [services.kanbn.env]
+      NEXT_PUBLIC_ALLOW_CREDENTIALS = "true"
+      NEXT_PUBLIC_BASE_URL = "https://{{domain}}"
+      POSTGRES_URL = "postgresql://kan:${{kanbn-postgres.POSTGRES_PASSWORD}}@${{kanbn-postgres.SLIPWAY_PRIVATE_HOST}}:5432/kan_db"
+  [services.kanbn-migrate]
+    image = "ghcr.io/kanbn/kan-migrate:0.6.0"
+    run_once = true
+    wait_for = ["kanbn-postgres"]
+    [services.kanbn-migrate.env]
+      POSTGRES_URL = "postgresql://kan:${{kanbn-postgres.POSTGRES_PASSWORD}}@${{kanbn-postgres.SLIPWAY_PRIVATE_HOST}}:5432/kan_db"
+
+[databases]
+  [databases.kanbn-postgres]
+    engine = "postgres"
+    version = "15"
+    [databases.kanbn-postgres.env]
+      POSTGRES_DB = "kan_db"
+      POSTGRES_USER = "kan"

@@ -6,6 +6,7 @@
     domains = ["{{domain}}:3000"]
     volumes = ["plunk-data:/app/data"]
     secrets = ["JWT_SECRET"]
+    wait_for = ["plunk-postgresql", "plunk-redis"]
     [services.plunk.env]
       API_DOMAIN = "{{plunk_api_domain}}"
       API_URI = "https://{{plunk_api_domain}}"

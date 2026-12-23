@@ -4,11 +4,13 @@
   [services.lazu]
     image = "ghcr.io/lazu-ai/lazu/frontend:v0.7.304"
     domains = ["{{domain}}"]
+    wait_for = ["lazu-backend"]
   [services.lazu-backend]
     image = "ghcr.io/lazu-ai/lazu/api:v0.7.304"
     command = ["--log-dir", "/data/logs"]
     volumes = ["lazu-backend-data:/data"]
     secrets = ["CRYPTO_SECRET", "ROOT_PASSWORD", "SESSION_SECRET"]
+    wait_for = ["lazu-postgres", "lazu-redis", "lazu-telemetry"]
     [services.lazu-backend.env]
       ACCESS_LOG = "false"
       DATABASE_URL = "postgresql://lazu:${{lazu-telemetry.POSTGRES_PASSWORD}}@lazu-postgres:5432/lazu_app?sslmode=disable"
@@ -29,6 +31,7 @@
     image = "ghcr.io/lazu-ai/lazu/api:v0.7.304"
     entrypoint = ["/entrypoint.sh", "/worker"]
     volumes = ["lazu-backend-data:/data"]
+    wait_for = ["lazu-backend"]
     [services.lazu-jobs.env]
       CRYPTO_SECRET = "${{lazu-backend.CRYPTO_SECRET}}"
       DATABASE_URL = "postgresql://lazu:${{lazu-telemetry.POSTGRES_PASSWORD}}@lazu-postgres:5432/lazu_app?sslmode=disable"

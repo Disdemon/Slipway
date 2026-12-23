@@ -5,6 +5,7 @@
     image = "ghcr.io/immich-app/immich-server:v3.4.1"
     domains = ["{{domain}}:2283"]
     volumes = ["immich-uploads:/usr/src/app/upload"]
+    wait_for = ["immich-database", "immich-redis"]
     [services.immich.env]
       DB_DATABASE_NAME = "immich"
       DB_DATA_LOCATION = "./postgres"

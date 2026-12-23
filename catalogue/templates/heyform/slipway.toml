@@ -6,6 +6,7 @@
     domains = ["{{domain}}:9157"]
     volumes = ["heyform-assets:/app/static/upload"]
     secrets = ["FORM_ENCRYPTION_KEY", "SESSION_KEY"]
+    wait_for = ["heyform-keydb", "heyform-mongo"]
     [services.heyform.env]
       APP_HOMEPAGE_URL = "https://{{domain}}"
       MONGO_URI = "mongodb://${{heyform-mongo.SLIPWAY_PRIVATE_HOST}}:27017/heyform"

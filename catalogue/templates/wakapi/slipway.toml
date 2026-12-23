@@ -6,6 +6,7 @@
     domains = ["{{domain}}:3000"]
     volumes = ["wakapi-data:/data"]
     secrets = ["WAKAPI_SECURITY_PASSWORD_SALT"]
+    wait_for = ["wakapi-postgres"]
     [services.wakapi.env]
       TZ = "Europe/Berlin"
       WAKAPI_ALLOW_SIGNUP = "true"

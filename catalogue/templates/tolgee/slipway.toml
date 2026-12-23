@@ -6,6 +6,7 @@
     domains = ["{{domain}}:8080"]
     volumes = ["tolgee-data:/data"]
     secrets = ["TOLGEE_AUTHENTICATION_INITIAL_PASSWORD", "TOLGEE_AUTHENTICATION_JWT_SECRET"]
+    wait_for = ["tolgee-postgresql"]
     [services.tolgee.env]
       SPRING_DATASOURCE_PASSWORD = "${{tolgee-postgresql.POSTGRES_PASSWORD}}"
       SPRING_DATASOURCE_URL = "jdbc:postgresql://${{tolgee-postgresql.SLIPWAY_PRIVATE_HOST}}:5432/tolgee"

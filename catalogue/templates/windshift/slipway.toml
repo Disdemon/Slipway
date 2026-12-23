@@ -6,6 +6,7 @@
     domains = ["{{domain}}:8080"]
     volumes = ["windshift-data:/data"]
     secrets = ["SSO_SECRET"]
+    wait_for = ["windshift-db"]
     [services.windshift.env]
       ADDITIONAL_PROXIES = ""
       ATTACHMENT_PATH = "/data/attachments"

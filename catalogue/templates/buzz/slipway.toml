@@ -1,0 +1,58 @@
+# Buzz: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.buzz]
+    image = "ghcr.io/block/buzz:0.3.0"
+    domains = ["{{domain}}:3000"]
+    volumes = ["buzz-git-data:/data/git"]
+    secrets = ["BUZZ_GIT_HOOK_HMAC_SECRET", "BUZZ_RELAY_PRIVATE_KEY"]
+    wait_for = ["buzz-minio", "buzz-minio-init", "buzz-postgres", "buzz-redis"]
+    [services.buzz.env]
+      BUZZ_ALLOW_NIP_OA_AUTH = "true"
+      BUZZ_AUTO_MIGRATE = "true"
+      BUZZ_BIND_ADDR = "0.0.0.0:3000"
+      BUZZ_CORS_ORIGINS = "https://{{domain}},tauri://localhost,http://tauri.localhost"
+      BUZZ_GIT_CONFORMANCE_PROBE = "true"
+      BUZZ_GIT_REPO_PATH = "/data/git"
+      BUZZ_HEALTH_PORT = "8080"
+      BUZZ_MEDIA_BASE_URL = "https://{{domain}}/media"
+      BUZZ_MEDIA_SERVER_DOMAIN = "{{domain}}"
+      BUZZ_METRICS_PORT = "9102"
+      BUZZ_REQUIRE_AUTH_TOKEN = "true"
+      BUZZ_REQUIRE_RELAY_MEMBERSHIP = "false"
+      BUZZ_S3_ACCESS_KEY = "minio"
+      BUZZ_S3_BUCKET = "buzz-media"
+      BUZZ_S3_ENDPOINT = "http://${{buzz-minio.SLIPWAY_PRIVATE_HOST}}:9000"
+      BUZZ_S3_SECRET_KEY = "${{buzz-minio.MINIO_ROOT_PASSWORD}}"
+      DATABASE_URL = "postgres://postgres:${{buzz-postgres.POSTGRES_PASSWORD}}@${{buzz-postgres.SLIPWAY_PRIVATE_HOST}}:5432/buzz"
+      REDIS_URL = "redis://:${{buzz-redis.REDIS_PASSWORD}}@${{buzz-redis.SLIPWAY_PRIVATE_HOST}}:6379"
+      RELAY_URL = "wss://{{domain}}"
+      RUST_LOG = "buzz_relay=info,buzz_db=info,buzz_auth=info,buzz_pubsub=info,tower_http=info"
+  [services.buzz-minio]
+    image = "pgsty/silo:RELEASE.2026-10-15T00-00-00Z"
+    command = ["server", "/data", "--console-address", ":9001"]
+    volumes = ["buzz-minio-minio-data:/data"]
+    secrets = ["MINIO_ROOT_PASSWORD"]
+    [services.buzz-minio.env]
+      MINIO_ROOT_USER = "minio"
+  [services.buzz-minio-init]
+    image = "pgsty/silo:RELEASE.2026-10-15T00-00-00Z"
+    entrypoint = ["/bin/sh", "-euc", "mc alias set local http://buzz-minio:9000 \"${BUZZ_S3_ACCESS_KEY}\" \"${BUZZ_S3_SECRET_KEY}\"\nmc mb --ignore-existing \"local/${BUZZ_S3_BUCKET}\"\nmc anonymous set none \"local/${BUZZ_S3_BUCKET}\"\n"]
+    run_once = true
+    wait_for = ["buzz-minio"]
+    [services.buzz-minio-init.env]
+      BUZZ_S3_ACCESS_KEY = "minio"
+      BUZZ_S3_BUCKET = "buzz-media"
+      BUZZ_S3_SECRET_KEY = "${{buzz-minio.MINIO_ROOT_PASSWORD}}"
+
+[databases]
+  [databases.buzz-postgres]
+    engine = "postgres"
+    version = "17-alpine"
+    [databases.buzz-postgres.env]
+      PGDATA = "/var/lib/postgresql/data/pgdata"
+      POSTGRES_DB = "buzz"
+      POSTGRES_USER = "postgres"
+  [databases.buzz-redis]
+    engine = "redis"
+    version = "7-alpine"

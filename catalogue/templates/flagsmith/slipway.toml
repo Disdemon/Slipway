@@ -5,6 +5,7 @@
     image = "docker.flagsmith.com/flagsmith/flagsmith:2.177.1"
     domains = ["{{domain}}:8000"]
     secrets = ["DJANGO_SECRET_KEY"]
+    wait_for = ["flagsmith-postgres"]
     [services.flagsmith.env]
       DATABASE_URL = "postgresql://postgres:${{flagsmith-postgres.POSTGRES_PASSWORD}}@${{flagsmith-postgres.SLIPWAY_PRIVATE_HOST}}:5432/flagsmith"
       DJANGO_ALLOWED_HOSTS = "*"

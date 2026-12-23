@@ -1,0 +1,31 @@
+# Sourcebot: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.sourcebot]
+    image = "ghcr.io/sourcebot-dev/sourcebot:v4.0.1"
+    domains = ["{{domain}}:3000"]
+    volumes = ["sourcebot-data:/data"]
+    secrets = ["AUTH_SECRET", "SOURCEBOT_ENCRYPTION_KEY"]
+    wait_for = ["sourcebot-init", "sourcebot-postgres", "sourcebot-redis"]
+    [services.sourcebot.env]
+      AUTH_URL = "https://{{domain}}"
+      CONFIG_PATH = "/data/config.json"
+      DATABASE_URL = "postgresql://postgres:${{sourcebot-postgres.POSTGRES_PASSWORD}}@sourcebot-postgres:5432/postgres"
+      REDIS_URL = "redis://sourcebot-redis:6379"
+  [services.sourcebot-init]
+    image = "busybox:1.37.0"
+    entrypoint = ["sh", "-c", "mkdir -p /data && [ -f /data/config.json ] || echo '{}' > /data/config.json; chmod -R 777 /data"]
+    user = "0:0"
+    volumes = ["sourcebot-data:/data"]
+    run_once = true
+  [services.sourcebot-redis]
+    image = "redis:8-alpine"
+    volumes = ["sourcebot-redis-data:/data"]
+
+[databases]
+  [databases.sourcebot-postgres]
+    engine = "postgres"
+    version = "16-alpine"
+    [databases.sourcebot-postgres.env]
+      POSTGRES_DB = "postgres"
+      POSTGRES_USER = "postgres"

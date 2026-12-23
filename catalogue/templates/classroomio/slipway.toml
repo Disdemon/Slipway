@@ -1,0 +1,80 @@
+# Classroomio: Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify.
+
+[services]
+  [services.classroomio]
+    image = "classroomio/dashboard:1.0.0"
+    domains = ["{{domain}}:3082"]
+    wait_for = ["classroomio-api"]
+    [services.classroomio.env]
+      CSP_CONNECT_SRC_DOMAINS = "https://{{classroomio_storage_domain}}"
+      CSP_MEDIA_SRC_DOMAINS = "https://{{classroomio_storage_domain}}"
+      NODE_ENV = "production"
+      ORIGIN = "https://{{domain}}"
+      PORT = "3082"
+      PRIVATE_SERVER_KEY = "${{classroomio-api.PRIVATE_SERVER_KEY}}"
+      PRIVATE_SERVER_URL = "http://${{classroomio-api.SLIPWAY_PRIVATE_HOST}}:3081"
+      PUBLIC_IS_SELFHOSTED = "true"
+  [services.classroomio-api]
+    image = "classroomio/api:1.0.0"
+    secrets = ["BETTER_AUTH_SECRET", "PRIVATE_SERVER_KEY"]
+    wait_for = ["classroomio-postgres", "classroomio-redis"]
+    [services.classroomio-api.env]
+      DASHBOARD_ORIGIN = "https://{{domain}}"
+      DATABASE_URL = "postgresql://postgres:${{classroomio-postgres.POSTGRES_PASSWORD}}@${{classroomio-postgres.SLIPWAY_PRIVATE_HOST}}:5432/classroomio"
+      NODE_ENV = "production"
+      OBJECT_STORAGE_ACCESS_KEY_ID = "storage"
+      OBJECT_STORAGE_ENDPOINT = "http://${{classroomio-storage.SLIPWAY_PRIVATE_HOST}}:9000"
+      OBJECT_STORAGE_FORCE_PATH_STYLE = "true"
+      OBJECT_STORAGE_MEDIA_PUBLIC_BASE_URL = "https://{{classroomio_storage_domain}}/media"
+      OBJECT_STORAGE_PUBLIC_ENDPOINT = "https://{{classroomio_storage_domain}}"
+      OBJECT_STORAGE_SECRET_ACCESS_KEY = "${{classroomio-storage.PASSWORD_STORAGE}}"
+      PORT = "3081"
+      PUBLIC_IS_SELFHOSTED = "true"
+      PUBLIC_SERVER_URL = "https://{{domain}}"
+      REDIS_URL = "redis://${{classroomio-redis.SLIPWAY_PRIVATE_HOST}}:6379"
+      WEBHOOK_ALLOW_PRIVATE_NETWORKS = "false"
+  [services.classroomio-jobs]
+    image = "classroomio/jobs:1.0.0"
+    wait_for = ["classroomio-api"]
+    [services.classroomio-jobs.env]
+      CIO_DEPLOYMENT_METHOD = "coolify"
+      CIO_TELEMETRY_DISABLED = ""
+      DATABASE_URL = "postgresql://postgres:${{classroomio-postgres.POSTGRES_PASSWORD}}@${{classroomio-postgres.SLIPWAY_PRIVATE_HOST}}:5432/classroomio"
+      LICENSE_KEY = ""
+      NODE_ENV = "production"
+      OBJECT_STORAGE_ACCESS_KEY_ID = "storage"
+      OBJECT_STORAGE_BUCKET_DOCUMENTS = "documents"
+      OBJECT_STORAGE_BUCKET_MEDIA = "media"
+      OBJECT_STORAGE_BUCKET_VIDEOS = "videos"
+      OBJECT_STORAGE_ENDPOINT = "http://${{classroomio-storage.SLIPWAY_PRIVATE_HOST}}:9000"
+      OBJECT_STORAGE_FORCE_PATH_STYLE = "true"
+      OBJECT_STORAGE_MEDIA_PUBLIC_BASE_URL = "https://{{classroomio_storage_domain}}/media"
+      OBJECT_STORAGE_PUBLIC_ENDPOINT = "https://{{classroomio_storage_domain}}"
+      OBJECT_STORAGE_SECRET_ACCESS_KEY = "${{classroomio-storage.PASSWORD_STORAGE}}"
+      PRIVATE_SERVER_KEY = "${{classroomio-api.PRIVATE_SERVER_KEY}}"
+      PUBLIC_IS_SELFHOSTED = "true"
+      REDIS_URL = "redis://${{classroomio-redis.SLIPWAY_PRIVATE_HOST}}:6379"
+      WEBHOOK_ALLOW_PRIVATE_NETWORKS = "false"
+  [services.classroomio-redis]
+    image = "redis:7-alpine"
+    command = ["redis-server", "--appendonly", "yes"]
+    volumes = ["classroomio-redis-data:/data"]
+  [services.classroomio-storage]
+    image = "chrislusf/seaweedfs:4.48"
+    entrypoint = ["/bin/sh", "-c", "mkdir -p /etc/seaweedfs\ncat > /etc/seaweedfs/s3.json <<EOF\n{\"identities\":[{\"name\":\"admin\",\"credentials\":[{\"accessKey\":\"storage\",\"secretKey\":\"${PASSWORD_STORAGE}\"}],\"actions\":[\"Admin\",\"Read\",\"Write\",\"List\",\"Tagging\"]},{\"name\":\"anonymous\",\"actions\":[\"Read:media\"]}]}\nEOF\nexec /entrypoint.sh server -s3 -s3.port=9000 -s3.config=/etc/seaweedfs/s3.json -s3.allowedOrigins=*\n"]
+    domains = ["{{classroomio_storage_domain}}:9000"]
+    volumes = ["classroomio-storage-data:/data"]
+    secrets = ["PASSWORD_STORAGE"]
+  [services.classroomio-storage-init]
+    image = "chrislusf/seaweedfs:4.48"
+    entrypoint = ["/bin/sh", "-c", "echo \"s3.bucket.create -name videos\" | weed shell -master=classroomio-storage:9333\necho \"s3.bucket.create -name documents\" | weed shell -master=classroomio-storage:9333\necho \"s3.bucket.create -name media\" | weed shell -master=classroomio-storage:9333\n# weed shell exits 0 even when a create fails, so confirm each bucket exists.\necho s3.bucket.list | weed shell -master=classroomio-storage:9333 > /tmp/buckets 2>&1\ngrep -q \"^[[:space:]]*videos[[:space:]]\" /tmp/buckets &&\n  grep -q \"^[[:space:]]*documents[[:space:]]\" /tmp/buckets &&\n  grep -q \"^[[:space:]]*media[[:space:]]\" /tmp/buckets\n"]
+    run_once = true
+    wait_for = ["classroomio-storage"]
+
+[databases]
+  [databases.classroomio-postgres]
+    engine = "postgres"
+    version = "16-alpine"
+    [databases.classroomio-postgres.env]
+      POSTGRES_DB = "classroomio"
+      POSTGRES_USER = "postgres"

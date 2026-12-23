@@ -6,6 +6,7 @@
     domains = ["{{domain}}:8080"]
     volumes = ["openclaw-data:/data"]
     secrets = ["AUTH_PASSWORD", "OPENCLAW_GATEWAY_TOKEN"]
+    wait_for = ["openclaw-browser"]
     [services.openclaw.env]
       AUTH_USERNAME = "openclaw"
       AWS_REGION = "us-east-1"

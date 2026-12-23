@@ -5,14 +5,15 @@
     image = "thomasjeong/osync:2.6.0"
     domains = ["{{domain}}:3000"]
     volumes = ["osync-coordinator-data:/data/coordinators"]
-    secrets = ["ADMIN_PASSWORD", "BETTER_AUTH_SECRET", "GEN_MINIO_KMS_KEY", "S3_SECRET_KEY", "SYNC_TOKEN_SECRET"]
+    secrets = ["ADMIN_PASSWORD", "BETTER_AUTH_SECRET", "SYNC_TOKEN_SECRET"]
+    wait_for = ["osync-minio", "osync-postgres"]
     [services.osync.env]
       ADMIN_EMAIL = "{{admin_email}}"
       COORDINATOR_DATA_DIR = "/data/coordinators"
       CORS_ORIGIN = "https://{{domain}}"
       DATABASE_URL = "postgresql://osync:${{osync-postgres.POSTGRES_PASSWORD}}@osync-postgres:5432/osync"
       LANGUAGE = "en"
-      MINIO_KMS_SECRET_KEY = "osync-key:${{osync.GEN_MINIO_KMS_KEY}}"
+      MINIO_KMS_SECRET_KEY = "osync-key:${{osync-minio.GEN_MINIO_KMS_KEY}}"
       MINIO_PUBLIC_URL = "https://{{osync_minio_domain}}"
       PORT = "3000"
       POSTGRES_DB = "osync"
@@ -24,6 +25,7 @@
       S3_ENDPOINT = "http://osync-minio:9000"
       S3_PUBLIC_ENDPOINT = "https://{{osync_minio_domain}}"
       S3_REGION = "us-east-1"
+      S3_SECRET_KEY = "${{osync-minio.MINIO_ROOT_PASSWORD}}"
       SELF_HOSTED = "true"
       SYNC_TOKEN_TTL_SECONDS = "120"
   [services.osync-minio]
@@ -31,10 +33,10 @@
     command = ["server", "/data", "--console-address", ":9001"]
     domains = ["{{osync_minio_domain}}:9000"]
     volumes = ["osync-minio-data:/data"]
+    secrets = ["GEN_MINIO_KMS_KEY", "MINIO_ROOT_PASSWORD"]
     [services.osync-minio.env]
       MINIO_KMS_AUTO_ENCRYPTION = "on"
-      MINIO_KMS_SECRET_KEY = "osync-key:${{osync.GEN_MINIO_KMS_KEY}}"
-      MINIO_ROOT_PASSWORD = "${{osync.S3_SECRET_KEY}}"
+      MINIO_KMS_SECRET_KEY = "osync-key:${{osync-minio.GEN_MINIO_KMS_KEY}}"
       MINIO_ROOT_USER = "osync"
       MINIO_SERVER_URL = "https://{{osync_minio_domain}}"
       MINIO_UPDATE = "off"

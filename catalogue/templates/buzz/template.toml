@@ -1,0 +1,19 @@
+title = "Buzz"
+description = "Self-hostable workspace where humans and AI agents collaborate on a Nostr relay you own."
+category = "Communication"
+website = "https://github.com/block/buzz"
+tags = ["buzz", "chat", "nostr", "agents", "ai", "collaboration", "relay", "block"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running.\nOptional settings it reads, which you can add on the Variables tab: RELAY_OWNER_PUBKEY."
+
+[generate]
+  [generate.buzz]
+    BUZZ_GIT_HOOK_HMAC_SECRET = "hex:32"
+    BUZZ_RELAY_PRIVATE_KEY = "hex:32"
+  [generate.buzz-minio]
+    MINIO_ROOT_PASSWORD = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

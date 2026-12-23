@@ -6,6 +6,7 @@
     domains = ["{{domain}}:3000"]
     volumes = ["cap-captcha-data:/usr/src/app/data"]
     secrets = ["ADMIN_KEY"]
+    wait_for = ["cap-captcha-valkey"]
     [services.cap-captcha.env]
       VALKEY_URL = "redis://${{cap-captcha-valkey.SLIPWAY_PRIVATE_HOST}}:6379"
   [services.cap-captcha-valkey]

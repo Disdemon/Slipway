@@ -1,0 +1,98 @@
+# Frappe Lms: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.frappe-lms]
+    image = "ghcr.io/frappe/lms:v2.52.0"
+    command = ["nginx-entrypoint.sh"]
+    domains = ["{{domain}}:8080"]
+    volumes = ["frappe-lms-sites:/home/frappe/frappe-bench/sites"]
+    [services.frappe-lms.env]
+      BACKEND = "${{frappe-lms-backend.SLIPWAY_PRIVATE_HOST}}:8000"
+      FRAPPE_SITE_NAME_HEADER = "$host"
+      SOCKETIO = "${{frappe-lms-websocket.SLIPWAY_PRIVATE_HOST}}:9000"
+      UPSTREAM_REAL_IP_ADDRESS = "127.0.0.1"
+      UPSTREAM_REAL_IP_HEADER = "X-Forwarded-For"
+      UPSTREAM_REAL_IP_RECURSIVE = "off"
+  [services.frappe-lms-backend]
+    image = "ghcr.io/frappe/lms:v2.52.0"
+    entrypoint = ["bash", "-c"]
+    command = ["until [[ -f \"sites/${SLIPWAY_INPUT_DOMAIN}/.create-site-done\" ]]; do\n\n  echo \"Waiting for site ${SLIPWAY_INPUT_DOMAIN} to be created (first boot takes a few minutes)\";\n  sleep 5;\ndone; exec /home/frappe/frappe-bench/env/bin/gunicorn --chdir=/home/frappe/frappe-bench/sites --bind=0.0.0.0:8000 --threads=4 --workers=2 --worker-class=gthread --worker-tmp-dir=/dev/shm --timeout=120 --preload frappe.app:application\n"]
+    volumes = ["frappe-lms-sites:/home/frappe/frappe-bench/sites"]
+    [services.frappe-lms-backend.env]
+      SLIPWAY_INPUT_DOMAIN = "{{domain}}"
+  [services.frappe-lms-configurator]
+    image = "ghcr.io/frappe/lms:v2.52.0"
+    entrypoint = ["bash", "-c"]
+    command = ["echo \"[configurator] starting\"; if [[ ${REGENERATE_APPS_TXT} == \"1\" ]]; then\n\n  echo \"[configurator] regenerating sites/apps.txt\";\n  ls -1 apps > sites/apps.txt;\nfi; existing_db_host=$(grep -hs '^' sites/common_site_config.json | jq -r \".db_host // empty\" 2>/dev/null || true); if [[ -n \"${existing_db_host}\" ]]; then\n\n  echo \"[configurator] common_site_config.json already configured, skipping\";\n  exit 0;\nfi; echo \"[configurator] applying bench global config\"; bench set-config -g db_host $DB_HOST; bench set-config -gp db_port $DB_PORT; bench set-config -g redis_cache \"redis://$REDIS_CACHE\"; bench set-config -g redis_queue \"redis://$REDIS_QUEUE\"; bench set-config -g redis_socketio \"redis://$REDIS_SOCKETIO\"; bench set-config -gp socketio_port $SOCKETIO_PORT; echo \"[configurator] done\";\n"]
+    volumes = ["frappe-lms-sites:/home/frappe/frappe-bench/sites"]
+    run_once = true
+    [services.frappe-lms-configurator.env]
+      DB_HOST = "${{frappe-lms-db.SLIPWAY_PRIVATE_HOST}}"
+      DB_PORT = "3306"
+      REDIS_CACHE = "${{frappe-lms-redis-cache.SLIPWAY_PRIVATE_HOST}}:6379"
+      REDIS_QUEUE = "${{frappe-lms-redis-queue.SLIPWAY_PRIVATE_HOST}}:6379"
+      REDIS_SOCKETIO = "${{frappe-lms-redis-socketio.SLIPWAY_PRIVATE_HOST}}:6379"
+      REGENERATE_APPS_TXT = "1"
+      SOCKETIO_PORT = "9000"
+  [services.frappe-lms-create-site]
+    image = "ghcr.io/frappe/lms:v2.52.0"
+    entrypoint = ["bash", "-c"]
+    command = ["wait-for-it -t 300 ${DB_HOST}:${DB_PORT}; wait-for-it -t 120 frappe-lms-redis-cache:6379; wait-for-it -t 120 frappe-lms-redis-queue:6379; export start=`date +%s`; until [[ -n `grep -hs ^ sites/common_site_config.json | jq -r \".db_host // empty\"` ]] && \\\n\n  [[ -n `grep -hs ^ sites/common_site_config.json | jq -r \".redis_cache // empty\"` ]] && \\\n  [[ -n `grep -hs ^ sites/common_site_config.json | jq -r \".redis_queue // empty\"` ]];\ndo\n\n  echo \"Waiting for sites/common_site_config.json to be created\";\n  sleep 5;\n  if (( `date +%s`-start > 120 )); then\n    echo \"could not find sites/common_site_config.json with required keys\";\n    exit 1\n  fi\ndone; echo \"sites/common_site_config.json found\"; [[ -d \"sites/${SLIPWAY_INPUT_DOMAIN}\" ]] && echo \"${SLIPWAY_INPUT_DOMAIN} already exists\" && touch sites/${SLIPWAY_INPUT_DOMAIN}/.create-site-done && exit 0; sed -i \"s/^required_apps.*/required_apps = []/\" apps/lms/lms/hooks.py; bench new-site --mariadb-user-host-login-scope='%' --admin-password=${ADMIN_PASSWORD} --db-root-username=root --db-root-password=${DB_ROOT_PASSWORD} ${INSTALL_APP_ARGS} ${SITE_NAME} || exit 1; if [[ ${ENABLE_SCHEDULER} == \"1\" ]]; then\n\n  bench --site ${SITE_NAME} enable-scheduler;\nelse\n\n  echo \"Skipping scheduler enable\";\nfi; bench --site ${SITE_NAME} clear-cache; touch sites/${SITE_NAME}/.create-site-done;\n"]
+    volumes = ["frappe-lms-sites:/home/frappe/frappe-bench/sites"]
+    secrets = ["ADMIN_PASSWORD"]
+    run_once = true
+    [services.frappe-lms-create-site.env]
+      DB_HOST = "${{frappe-lms-db.SLIPWAY_PRIVATE_HOST}}"
+      DB_PORT = "3306"
+      DB_ROOT_PASSWORD = "${{frappe-lms-db.MARIADB_ROOT_PASSWORD}}"
+      ENABLE_SCHEDULER = "1"
+      INSTALL_APP_ARGS = "--install-app lms"
+      SITE_NAME = "{{domain}}"
+      SLIPWAY_INPUT_DOMAIN = "{{domain}}"
+  [services.frappe-lms-migration]
+    image = "ghcr.io/frappe/lms:v2.52.0"
+    entrypoint = ["bash", "-c"]
+    command = ["curl -f -H \"Host: ${SLIPWAY_INPUT_DOMAIN}\" http://frappe-lms:8080/api/method/ping || { echo \"Site not reachable yet, skipping migration\"; exit 0; }; bench --site all set-config -p maintenance_mode 1; bench --site all set-config -p pause_scheduler 1; bench --site all migrate; bench --site all set-config -p maintenance_mode 0; bench --site all set-config -p pause_scheduler 0;\n"]
+    volumes = ["frappe-lms-sites:/home/frappe/frappe-bench/sites"]
+    run_once = true
+    [services.frappe-lms-migration.env]
+      SLIPWAY_INPUT_DOMAIN = "{{domain}}"
+  [services.frappe-lms-queue-default]
+    image = "ghcr.io/frappe/lms:v2.52.0"
+    command = ["bench", "worker", "--queue", "default"]
+    volumes = ["frappe-lms-sites:/home/frappe/frappe-bench/sites"]
+    wait_for = ["frappe-lms-configurator"]
+  [services.frappe-lms-queue-long]
+    image = "ghcr.io/frappe/lms:v2.52.0"
+    command = ["bench", "worker", "--queue", "long"]
+    volumes = ["frappe-lms-sites:/home/frappe/frappe-bench/sites"]
+    wait_for = ["frappe-lms-configurator"]
+  [services.frappe-lms-queue-short]
+    image = "ghcr.io/frappe/lms:v2.52.0"
+    command = ["bench", "worker", "--queue", "short"]
+    volumes = ["frappe-lms-sites:/home/frappe/frappe-bench/sites"]
+    wait_for = ["frappe-lms-configurator"]
+  [services.frappe-lms-redis-cache]
+    image = "redis:6.2-alpine"
+    volumes = ["frappe-lms-redis-cache-data:/data"]
+  [services.frappe-lms-redis-queue]
+    image = "redis:6.2-alpine"
+    volumes = ["frappe-lms-redis-queue-data:/data"]
+  [services.frappe-lms-redis-socketio]
+    image = "redis:6.2-alpine"
+    volumes = ["frappe-lms-redis-socketio-data:/data"]
+  [services.frappe-lms-scheduler]
+    image = "ghcr.io/frappe/lms:v2.52.0"
+    command = ["bench", "schedule"]
+    volumes = ["frappe-lms-sites:/home/frappe/frappe-bench/sites"]
+    wait_for = ["frappe-lms-configurator"]
+  [services.frappe-lms-websocket]
+    image = "ghcr.io/frappe/lms:v2.52.0"
+    command = ["node", "/home/frappe/frappe-bench/apps/frappe/socketio.js"]
+    volumes = ["frappe-lms-sites:/home/frappe/frappe-bench/sites"]
+    wait_for = ["frappe-lms-configurator"]
+
+[databases]
+  [databases.frappe-lms-db]
+    engine = "mariadb"
+    version = "11.8.6"

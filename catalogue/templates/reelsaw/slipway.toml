@@ -6,6 +6,7 @@
     domains = ["{{domain}}:3000"]
     volumes = ["reelsaw-data:/data"]
     secrets = ["BETTER_AUTH_SECRET"]
+    wait_for = ["reelsaw-db"]
     [services.reelsaw.env]
       AI_MODEL = "openai:gpt-4o-mini"
       ANTHROPIC_API_KEY = ""

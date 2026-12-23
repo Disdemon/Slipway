@@ -6,6 +6,7 @@
     domains = ["{{domain}}:3000"]
     volumes = ["wanderer-uploads:/app/uploads"]
     secrets = ["UPLOAD_PASSWORD"]
+    wait_for = ["wanderer-db", "wanderer-search"]
     [services.wanderer.env]
       BODY_SIZE_LIMIT = "Infinity"
       MEILI_MASTER_KEY = "${{wanderer-search.MEILI_MASTER_KEY}}"
@@ -22,6 +23,7 @@
     domains = ["db.{{domain}}:8090"]
     volumes = ["wanderer-db-data:/pb_data"]
     secrets = ["POCKETBASE_ENCRYPTION_KEY"]
+    wait_for = ["wanderer-search"]
     [services.wanderer-db.env]
       MEILI_MASTER_KEY = "${{wanderer-search.MEILI_MASTER_KEY}}"
       MEILI_URL = "http://${{wanderer-search.SLIPWAY_PRIVATE_HOST}}:7700"

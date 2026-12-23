@@ -6,6 +6,7 @@
     domains = ["{{domain}}:1337"]
     volumes = ["planka-data:/app/data"]
     secrets = ["DEFAULT_ADMIN_PASSWORD", "SECRET_KEY"]
+    wait_for = ["planka-postgres"]
     [services.planka.env]
       BASE_URL = "https://{{domain}}"
       DATABASE_URL = "postgresql://postgres:${{planka-postgres.POSTGRES_PASSWORD}}@${{planka-postgres.SLIPWAY_PRIVATE_HOST}}:5432/planka"

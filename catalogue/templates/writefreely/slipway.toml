@@ -1,0 +1,18 @@
+# Writefreely: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.writefreely]
+    image = "ghcr.io/writefreely/writefreely:v0.17.3"
+    command = ["-c", "/data/config.ini"]
+    domains = ["{{domain}}:8080"]
+    volumes = ["writefreely-data:/data"]
+    wait_for = ["writefreely-init"]
+  [services.writefreely-init]
+    image = "ghcr.io/writefreely/writefreely:v0.17.3"
+    entrypoint = ["/bin/sh"]
+    command = ["-c", "set -e\nmkdir -p /data/keys\nif [ ! -f /data/config.ini ]; then\n  cat > /data/config.ini <<EOF\n[server]\nport = 8080\nbind = 0.0.0.0\nkeys_parent_dir = /data\n[database]\ntype = sqlite3\nfilename = /data/writefreely.db\n[app]\nsite_name = WriteFreely\nhost = $APP_URL\nsingle_user = false\nopen_registration = true\nfederation = false\nEOF\nfi\nif [ ! -f /data/writefreely.db ]; then\n  cmd/writefreely/writefreely -c /data/config.ini db init\nfi\nif [ -z \"$(ls -A /data/keys 2>/dev/null)\" ]; then\n  cmd/writefreely/writefreely -c /data/config.ini keys generate\nfi\nchown -R 2:2 /data\n"]
+    user = "0:0"
+    volumes = ["writefreely-data:/data"]
+    run_once = true
+    [services.writefreely-init.env]
+      APP_URL = "https://{{domain}}"

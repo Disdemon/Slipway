@@ -6,6 +6,7 @@
     domains = ["{{domain}}:3000"]
     volumes = ["leafdesk-uploads:/app/data/uploads"]
     secrets = ["BETTER_AUTH_SECRET"]
+    wait_for = ["leafdesk-db"]
     [services.leafdesk.env]
       AI_API_KEY = ""
       AI_MODEL = ""

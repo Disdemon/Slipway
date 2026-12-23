@@ -5,6 +5,7 @@
     image = "ghcr.io/corsfix/corsfix-app:8899bb15e71c7238285ccefc4c95a0cd47daeaf0"
     domains = ["{{domain}}:3000"]
     secrets = ["AUTH_SECRET", "KEK_VERSION_1"]
+    wait_for = ["corsfix-mongodb", "corsfix-redis"]
     [services.corsfix.env]
       AUTH_TRUST_HOST = "true"
       AUTH_URL = "https://{{domain}}"
@@ -16,6 +17,7 @@
   [services.corsfix-proxy]
     image = "ghcr.io/corsfix/corsfix-proxy:8899bb15e71c7238285ccefc4c95a0cd47daeaf0"
     domains = ["{{corsfix_proxy_domain}}"]
+    wait_for = ["corsfix-mongodb", "corsfix-redis"]
     [services.corsfix-proxy.env]
       ALLOWED_ORIGINS = ""
       ALLOWED_TARGETS = ""

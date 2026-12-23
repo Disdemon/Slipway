@@ -68,6 +68,10 @@ type Service struct {
 	Retries   int
 	// Restart is its restart policy, as written.
 	Restart string
+	// Off is a service the file gives no replicas.
+	Off bool
+	// RunOnce is x-slipway-run-once: it does its work and stops.
+	RunOnce bool
 }
 
 // Dependency is a service another needs, and what must be true of it first.
@@ -253,13 +257,10 @@ func loadService(name string, n *yaml.Node) (Service, error) {
 		case "profiles":
 			s.Profiles = stringList(v)
 		case "restart":
-			s.Restart = v.Value
-			if r, times, _ := strings.Cut(v.Value, ":"); r == "on-failure" {
-				s.Retries = 3
-				if n, err := strconv.Atoi(times); err == nil && n > 0 {
-					s.Retries = n
-				}
-			}
+			r, times, _ := strings.Cut(v.Value, ":")
+			s.restartPolicy(v.Value, r, times)
+		case "x-slipway-run-once":
+			s.RunOnce = v.Value == "true"
 		case "depends_on":
 			s.DependsOn = loadDependsOn(v)
 		case "healthcheck":
@@ -315,6 +316,18 @@ func loadBuild(n *yaml.Node, unsupported func(key, why string)) (*Build, error) 
 	return b, nil
 }
 
+// restartPolicy keeps a restart policy, and how often it has a service that
+// failed start again: 3 times when the file does not say.
+func (s *Service) restartPolicy(written, policy, times string) {
+	s.Restart, s.Retries = written, 0
+	if policy == "on-failure" {
+		s.Retries = 3
+		if n, err := strconv.Atoi(times); err == nil && n > 0 {
+			s.Retries = n
+		}
+	}
+}
+
 func loadDeploy(n *yaml.Node, s *Service, unsupported func(key, why string)) error {
 	for k, v := range pairs(n) {
 		switch k {
@@ -352,14 +365,36 @@ func loadDeploy(n *yaml.Node, s *Service, unsupported func(key, why string)) err
 			}
 			switch {
 			case n == 0:
-				unsupported("deploy.replicas", "of 0 is not supported: a service runs at least one replica")
+				s.Off = true
 			case n > 20:
 				unsupported("deploy.replicas", "is more than 20: it runs 20")
 				s.Replicas = 20
 			default:
 				s.Replicas = n
 			}
+		case "mode":
+			if v.Value != "replicated" {
+				unsupported("deploy.mode", "is not supported")
+			}
 		case "restart_policy":
+			if s.Restart != "" {
+				break // the service's own wins
+			}
+			policy, times := "", ""
+			for k, v := range pairs(v) {
+				switch k {
+				case "condition":
+					policy = v.Value
+				case "max_attempts":
+					times = v.Value
+				}
+			}
+			if policy == "none" {
+				policy = "no"
+			}
+			if policy == "no" || policy == "on-failure" {
+				s.restartPolicy(policy, policy, times)
+			}
 			// Slipway restarts services itself.
 		default:
 			unsupported("deploy."+k, "is not supported")

@@ -6,6 +6,7 @@
     domains = ["{{domain}}"]
     volumes = ["hydrodactyl-var:/app/var", "hydrodactyl-nginx:/etc/nginx/http.d", "hydrodactyl-certs:/etc/letsencrypt", "hydrodactyl-logs:/app/storage/logs", "hydrodactyl-storage:/app/storage/app/public"]
     secrets = ["APP_SECRET"]
+    wait_for = ["hydrodactyl-database"]
     [services.hydrodactyl.env]
       APP_ENV = "production"
       APP_ENVIRONMENT_ONLY = "false"

@@ -5,6 +5,7 @@
     image = "ghcr.io/maciekzygmunt/excaliself:0.15.1"
     domains = ["{{domain}}:3000"]
     secrets = ["BETTER_AUTH_SECRET"]
+    wait_for = ["excaliself-db"]
     [services.excaliself.env]
       BASE_URL = "https://{{domain}}"
       DATABASE_URL = "postgresql://excaliself:${{excaliself-db.POSTGRES_PASSWORD}}@${{excaliself-db.SLIPWAY_PRIVATE_HOST}}:5432/excaliself"

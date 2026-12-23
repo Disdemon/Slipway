@@ -1,0 +1,28 @@
+# Filerun: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.filerun]
+    image = "filerun/filerun:latest@sha256:f307b4c8cf9c815ab6fe5a309f7860a99140318ee0f9531f034cdd517fb422d1"
+    domains = ["{{domain}}"]
+    volumes = ["filerun-html:/var/www/html", "filerun-user-files:/user-files"]
+    wait_for = ["filerun-init"]
+    [services.filerun.env]
+      FR_DB_HOST = "${{filerun-db.SLIPWAY_PRIVATE_HOST}}"
+      FR_DB_NAME = "filerun"
+      FR_DB_PASS = "${{filerun-db.MARIADB_PASSWORD}}"
+      FR_DB_PORT = "3306"
+      FR_DB_USER = "filerun"
+  [services.filerun-init]
+    image = "busybox:1.37"
+    command = ["chown", "-R", "1001:1001", "/var/www/html", "/user-files"]
+    volumes = ["filerun-html:/var/www/html", "filerun-user-files:/user-files"]
+    run_once = true
+
+[databases]
+  [databases.filerun-db]
+    engine = "mariadb"
+    version = "12.2"
+    [databases.filerun-db.env]
+      MARIADB_AUTO_UPGRADE = "1"
+      MARIADB_DATABASE = "filerun"
+      MARIADB_USER = "filerun"

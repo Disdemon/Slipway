@@ -5,6 +5,7 @@
     image = "docker.io/langfuse/langfuse:4"
     domains = ["{{domain}}:3000"]
     secrets = ["ENCRYPTION_KEY", "NEXTAUTH_SECRET", "SALT"]
+    wait_for = ["langfuse-clickhouse", "langfuse-minio", "langfuse-postgres", "langfuse-redis"]
     [services.langfuse.env]
       CLICKHOUSE_CLUSTER_ENABLED = "false"
       CLICKHOUSE_MIGRATION_URL = "clickhouse://${{langfuse-clickhouse.SLIPWAY_PRIVATE_HOST}}:9000"
@@ -54,6 +55,7 @@
       MINIO_ROOT_USER = "minio"
   [services.langfuse-worker]
     image = "docker.io/langfuse/langfuse-worker:4"
+    wait_for = ["langfuse-clickhouse", "langfuse-minio", "langfuse-postgres", "langfuse-redis"]
     [services.langfuse-worker.env]
       CLICKHOUSE_CLUSTER_ENABLED = "false"
       CLICKHOUSE_MIGRATION_URL = "clickhouse://${{langfuse-clickhouse.SLIPWAY_PRIVATE_HOST}}:9000"

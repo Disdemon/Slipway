@@ -15,8 +15,8 @@ notes = "A community template converted from Dokploy's templates; Slipway has no
   optional = false
 
 [generate]
-  [generate.discourse]
-    DISCOURSE_DB_PASSWORD = "alnum:32"
+  [generate.discourse-db]
+    POSTGRES_PASSWORD = "alnum:32"
 
 [check]
   path = "/"

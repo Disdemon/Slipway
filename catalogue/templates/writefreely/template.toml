@@ -1,0 +1,12 @@
+title = "Writefreely"
+description = "WriteFreely is a minimalist, Markdown-first blogging platform. This template runs it with SQLite and an init service that writes the config, initializes the database and generates keys automatically, so no SSH setup is needed."
+category = "CMS"
+website = "https://writefreely.org"
+tags = ["blog", "fediverse"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

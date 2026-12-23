@@ -1,0 +1,94 @@
+# It's a Plan: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.itsaplan]
+    image = "ghcr.io/croffasia/itsaplan-api:1.10.0"
+    command = ["bun", "run", "apps/api/src/index.ts"]
+    domains = ["api.{{domain}}:3000"]
+    secrets = ["APP_ENCRYPTION_KEY", "BETTER_AUTH_SECRET"]
+    wait_for = ["itsaplan-migrate", "itsaplan-minio-init", "itsaplan-postgres"]
+    [services.itsaplan.env]
+      API_PORT = "3000"
+      API_URL = "https://api.{{domain}}"
+      APP_URL = "https://{{domain}}"
+      CLIENT_IP_HEADER = ""
+      COOKIE_DOMAIN = ""
+      DATABASE_URL = "postgres://itsaplan:${{itsaplan-postgres.POSTGRES_PASSWORD}}@${{itsaplan-postgres.SLIPWAY_PRIVATE_HOST}}:5432/itsaplan"
+      GIT_WEBHOOK_BASE_URL = ""
+      NODE_ENV = "production"
+      S3_ACCESS_KEY_ID = "admin"
+      S3_BUCKET = "planner-attachments"
+      S3_ENDPOINT = "http://${{itsaplan-minio.SLIPWAY_PRIVATE_HOST}}:9000"
+      S3_FORCE_PATH_STYLE = "true"
+      S3_REGION = "us-east-1"
+      S3_SECRET_ACCESS_KEY = "${{itsaplan-minio.RUSTFS_SECRET_KEY}}"
+      SSRF_ALLOWED_HOSTS = ""
+      TRUSTED_PROXIES = ""
+  [services.itsaplan-bot]
+    image = "ghcr.io/croffasia/itsaplan-bot:1.10.0"
+    wait_for = ["itsaplan-migrate", "itsaplan-postgres"]
+    [services.itsaplan-bot.env]
+      APP_ENCRYPTION_KEY = "${{itsaplan.APP_ENCRYPTION_KEY}}"
+      DATABASE_URL = "postgres://itsaplan:${{itsaplan-postgres.POSTGRES_PASSWORD}}@${{itsaplan-postgres.SLIPWAY_PRIVATE_HOST}}:5432/itsaplan"
+      NODE_ENV = "production"
+  [services.itsaplan-migrate]
+    image = "ghcr.io/croffasia/itsaplan-api:1.10.0"
+    command = ["bun", "run", "packages/db/src/migrate.ts"]
+    volumes = ["itsaplan-migrate-db-backups:/backups"]
+    run_once = true
+    wait_for = ["itsaplan-postgres"]
+    [services.itsaplan-migrate.env]
+      BACKUP_RETENTION_DAYS = "30"
+      DATABASE_URL = "postgres://itsaplan:${{itsaplan-postgres.POSTGRES_PASSWORD}}@${{itsaplan-postgres.SLIPWAY_PRIVATE_HOST}}:5432/itsaplan"
+      SKIP_PRE_MIGRATION_BACKUP = ""
+  [services.itsaplan-minio]
+    image = "rustfs/rustfs:1.0.0"
+    volumes = ["itsaplan-minio-data:/data"]
+    secrets = ["RUSTFS_SECRET_KEY"]
+    [services.itsaplan-minio.env]
+      RUSTFS_ACCESS_KEY = "admin"
+  [services.itsaplan-minio-init]
+    image = "rustfs/rustfs:1.0.0"
+    entrypoint = ["/bin/sh", "-c", "curl -fsS -X PUT --aws-sigv4 aws:amz:us-east-1:s3 --user \"$S3_ACCESS_KEY_ID:$S3_SECRET_ACCESS_KEY\" \"http://itsaplan-minio:9000/$S3_BUCKET\" && echo \"bucket ready: $S3_BUCKET\""]
+    run_once = true
+    wait_for = ["itsaplan-minio"]
+    [services.itsaplan-minio-init.env]
+      S3_ACCESS_KEY_ID = "admin"
+      S3_BUCKET = "planner-attachments"
+      S3_SECRET_ACCESS_KEY = "${{itsaplan-minio.RUSTFS_SECRET_KEY}}"
+  [services.itsaplan-web]
+    image = "ghcr.io/croffasia/itsaplan-web:1.10.0"
+    domains = ["{{domain}}:3001"]
+    [services.itsaplan-web.env]
+      API_URL = "https://api.{{domain}}"
+      HOSTNAME = "0.0.0.0"
+      NODE_ENV = "production"
+      PORT = "3001"
+      PRIVACY_URL = ""
+      SERVICE_URL_API = "http://${{itsaplan.SLIPWAY_PRIVATE_HOST}}:3000"
+      TERMS_URL = ""
+  [services.itsaplan-worker]
+    image = "ghcr.io/croffasia/itsaplan-worker:1.10.0"
+    wait_for = ["itsaplan-migrate", "itsaplan-postgres"]
+    [services.itsaplan-worker.env]
+      APP_ENCRYPTION_KEY = "${{itsaplan.APP_ENCRYPTION_KEY}}"
+      DATABASE_URL = "postgres://itsaplan:${{itsaplan-postgres.POSTGRES_PASSWORD}}@${{itsaplan-postgres.SLIPWAY_PRIVATE_HOST}}:5432/itsaplan"
+      DO_NOT_TRACK = ""
+      NODE_ENV = "production"
+      S3_ACCESS_KEY_ID = "admin"
+      S3_BUCKET = "planner-attachments"
+      S3_ENDPOINT = "http://${{itsaplan-minio.SLIPWAY_PRIVATE_HOST}}:9000"
+      S3_FORCE_PATH_STYLE = "true"
+      S3_REGION = "us-east-1"
+      S3_SECRET_ACCESS_KEY = "${{itsaplan-minio.RUSTFS_SECRET_KEY}}"
+      SSRF_ALLOWED_HOSTS = ""
+      TELEMETRY_DEBUG = ""
+      TELEMETRY_DISABLED = ""
+
+[databases]
+  [databases.itsaplan-postgres]
+    engine = "postgres"
+    version = "17-alpine"
+    [databases.itsaplan-postgres.env]
+      POSTGRES_DB = "itsaplan"
+      POSTGRES_USER = "itsaplan"

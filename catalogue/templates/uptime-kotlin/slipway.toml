@@ -6,6 +6,7 @@
     domains = ["{{domain}}:8080"]
     secrets = ["ENCRYPTION_MASTER_KEY"]
     memory = "512m"
+    wait_for = ["uptime-kotlin-postgres"]
     [services.uptime-kotlin.env]
       MP_JWT_VERIFY_ISSUER = "https://{{domain}}/"
       QUARKUS_DATASOURCE_JDBC_URL = "jdbc:postgresql://${{uptime-kotlin-postgres.SLIPWAY_PRIVATE_HOST}}:5432/uptime-kotlin"

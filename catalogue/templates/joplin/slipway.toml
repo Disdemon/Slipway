@@ -4,6 +4,7 @@
   [services.joplin]
     image = "joplin/server:3.7.5"
     domains = ["{{domain}}:22300"]
+    wait_for = ["joplin-postgres"]
     [services.joplin.env]
       APP_BASE_URL = "https://{{domain}}"
       DB_CLIENT = "pg"

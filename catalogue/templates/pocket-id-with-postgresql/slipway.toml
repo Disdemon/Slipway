@@ -6,6 +6,7 @@
     domains = ["{{domain}}:1411"]
     volumes = ["pocket-id-with-postgresql-data:/app/data"]
     secrets = ["ENCRYPTION_KEY"]
+    wait_for = ["pocket-id-with-postgresql-db"]
     [services.pocket-id-with-postgresql.env]
       APP_URL = "https://{{domain}}"
       DB_CONNECTION_STRING = "postgresql://postgresql:${{pocket-id-with-postgresql-db.POSTGRES_PASSWORD}}@${{pocket-id-with-postgresql-db.SLIPWAY_PRIVATE_HOST}}:5432/pocketid"

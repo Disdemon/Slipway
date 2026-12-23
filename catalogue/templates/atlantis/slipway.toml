@@ -1,0 +1,25 @@
+# Atlantis: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.atlantis]
+    image = "ghcr.io/runatlantis/atlantis:v0.50.0"
+    command = ["server"]
+    domains = ["{{domain}}:4141"]
+    volumes = ["atlantis-data:/atlantis-data"]
+    secrets = ["ATLANTIS_GH_TOKEN", "ATLANTIS_GH_WEBHOOK_SECRET", "ATLANTIS_WEB_PASSWORD"]
+    wait_for = ["atlantis-init"]
+    [services.atlantis.env]
+      ATLANTIS_ATLANTIS_URL = "https://{{domain}}"
+      ATLANTIS_DATA_DIR = "/atlantis-data"
+      ATLANTIS_DEFAULT_TF_VERSION = "1.9.8"
+      ATLANTIS_GH_USER = "atlantis-bot"
+      ATLANTIS_PORT = "4141"
+      ATLANTIS_REPO_ALLOWLIST = "github.com/example/*"
+      ATLANTIS_WEB_BASIC_AUTH = "true"
+      ATLANTIS_WEB_USERNAME = "admin"
+  [services.atlantis-init]
+    image = "ghcr.io/runatlantis/atlantis:v0.50.0"
+    entrypoint = ["sh", "-c", "chown -R atlantis:atlantis /atlantis-data"]
+    user = "0:0"
+    volumes = ["atlantis-data:/atlantis-data"]
+    run_once = true

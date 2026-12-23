@@ -5,6 +5,7 @@
     image = "svhd/logto:1.46.0"
     entrypoint = ["sh", "-c", "npm run cli db seed -- --swe && npm run alteration deploy latest && npm start"]
     domains = ["{{domain}}:3001"]
+    wait_for = ["logto-postgres"]
     [services.logto.env]
       DB_URL = "postgres://postgres:${{logto-postgres.POSTGRES_PASSWORD}}@${{logto-postgres.SLIPWAY_PRIVATE_HOST}}:5432/logto"
       TRUST_PROXY_HEADER = "1"

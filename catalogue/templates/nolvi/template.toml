@@ -1,0 +1,30 @@
+title = "Nolvi"
+description = "Self-hosted workspace for agencies and freelancers: CRM, proposals with e-signature, projects, time tracking and Factur-X invoicing."
+category = "Finance"
+website = "https://nolvi.solidscale.tech"
+tags = ["crm", "finance", "project-management", "business", "self-hosted"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[[inputs]]
+  key = "nolvi_domain"
+  label = "Domain for nolvi"
+  hint = "Another domain pointed at your servers."
+  kind = "domain"
+  default = ""
+  optional = false
+
+[generate]
+  [generate.nolvi-api]
+    BETTER_AUTH_SECRET = "hex:32"
+    GEN_EINVOICE_KEY = "hex:32"
+    PAYMENT_LINK_SECRET = "hex:32"
+    PORTAL_JWT_SECRET = "hex:32"
+    WEBHOOK_ENCRYPTION_KEY = "hex:32"
+  [generate.nolvi-signing-init]
+    SIGNING_P12_PASSPHRASE = "hex:8"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

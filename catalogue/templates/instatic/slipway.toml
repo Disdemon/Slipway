@@ -1,0 +1,21 @@
+# Instatic: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.instatic]
+    image = "ghcr.io/corebunch/instatic:0.0.18"
+    domains = ["{{domain}}:3001"]
+    volumes = ["instatic-storage:/app/storage"]
+    secrets = ["INSTATIC_SECRET_KEY"]
+    wait_for = ["instatic-init"]
+    [services.instatic.env]
+      DATABASE_URL = "sqlite:/app/storage/data/cms.db"
+      PORT = "3001"
+      PUBLIC_ORIGIN = "https://{{domain}},https://{{domain}}"
+      STATIC_DIR = "/app/dist"
+      UPLOADS_DIR = "/app/storage/uploads"
+  [services.instatic-init]
+    image = "ghcr.io/corebunch/instatic:0.0.18"
+    entrypoint = ["chown", "-R", "bun:bun", "/app/storage"]
+    user = "0:0"
+    volumes = ["instatic-storage:/app/storage"]
+    run_once = true

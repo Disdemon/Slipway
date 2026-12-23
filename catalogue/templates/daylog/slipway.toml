@@ -6,6 +6,7 @@
     domains = ["{{domain}}:3000"]
     volumes = ["daylog-storage:/app/storage"]
     secrets = ["ENCRYPTION_MASTER_KEY", "SETUP_TOKEN"]
+    wait_for = ["daylog-postgres", "daylog-redis"]
     [services.daylog.env]
       ADMIN_EMAIL = ""
       ADMIN_NAME = "Admin"

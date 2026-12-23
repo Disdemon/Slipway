@@ -5,6 +5,7 @@
     image = "ghcr.io/va360labs/didacta-community:0.0.1-alpha.107"
     domains = ["{{domain}}:3000"]
     volumes = ["didacta-data:/app/data"]
+    wait_for = ["didacta-postgres", "didacta-redis"]
     [services.didacta.env]
       ADMIN_DATABASE_URL = "postgresql://didacta:${{didacta-postgres.GEN_POSTGRES_PASSWORD}}@${{didacta-postgres.SLIPWAY_PRIVATE_HOST}}:5432/didacta?schema=public"
       API_PORT = "4000"

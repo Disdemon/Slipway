@@ -6,6 +6,7 @@
     domains = ["{{domain}}:3002"]
     volumes = ["tududi-uploads:/app/uploads", "tududi-backups:/app/backups"]
     secrets = ["TUDUDI_SESSION_SECRET", "TUDUDI_USER_PASSWORD"]
+    wait_for = ["tududi-db"]
     [services.tududi.env]
       BASE_URL = "https://{{domain}}"
       DB_HOST = "tududi-db"

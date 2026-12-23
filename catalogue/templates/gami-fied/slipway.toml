@@ -4,6 +4,7 @@
   [services.gami-fied]
     image = "ghcr.io/gami-fied/gami-dashboard:1.3.2"
     domains = ["{{domain}}:3000"]
+    wait_for = ["gami-fied-gami-api"]
     [services.gami-fied.env]
       API_URL = "http://${{gami-fied-gami-api.SLIPWAY_PRIVATE_HOST}}:3001"
       NODE_ENV = "production"
@@ -13,6 +14,7 @@
     volumes = ["gami-fied-gami-api-backups-data:/app/storage/backups"]
     secrets = ["BETTER_AUTH_SECRET", "ENCRYPTION_MASTER_KEY", "PLATFORM_BOOTSTRAP_SECRET"]
     pre_deploy = "node packages/database/dist/migrate.js"
+    wait_for = ["gami-fied-gami-postgres", "gami-fied-gami-redis"]
     [services.gami-fied-gami-api.env]
       BACKUP_STORAGE_PATH = "/app/storage/backups"
       BETTER_AUTH_URL = "https://{{domain}}"
@@ -32,6 +34,7 @@
     secrets = ["REDIS_PASSWORD"]
   [services.gami-fied-gami-worker]
     image = "ghcr.io/gami-fied/gami-worker:1.3.2"
+    wait_for = ["gami-fied-gami-postgres", "gami-fied-gami-redis"]
     [services.gami-fied-gami-worker.env]
       BETTER_AUTH_SECRET = "${{gami-fied-gami-api.BETTER_AUTH_SECRET}}"
       BETTER_AUTH_URL = "https://{{domain}}"

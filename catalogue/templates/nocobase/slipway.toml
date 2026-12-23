@@ -6,6 +6,7 @@
     domains = ["{{domain}}:13000"]
     volumes = ["nocobase-storage:/app/nocobase/storage"]
     secrets = ["APP_KEY"]
+    wait_for = ["nocobase-postgres"]
     [services.nocobase.env]
       DB_DATABASE = "nocobase-db"
       DB_DIALECT = "postgres"

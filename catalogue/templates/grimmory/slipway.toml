@@ -5,6 +5,7 @@
     image = "grimmory/grimmory:v3.5.0"
     domains = ["{{domain}}"]
     volumes = ["grimmory-data:/app/data", "grimmory-books:/books", "grimmory-bookdrop:/bookdrop"]
+    wait_for = ["grimmory-mariadb"]
     [services.grimmory.env]
       BOOKLORE_PORT = "80"
       DATABASE_PASSWORD = "${{grimmory-mariadb.MARIADB_PASSWORD}}"

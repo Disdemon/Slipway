@@ -6,6 +6,7 @@
     entrypoint = ["/bin/sh", "-c", "chown -R www-data:www-data /var/www/html && /entrypoint.sh apache2-foreground"]
     domains = ["{{domain}}"]
     volumes = ["mautic-data:/var/www/html"]
+    wait_for = ["mautic-mysql"]
     [services.mautic.env]
       DOCKER_MAUTIC_ROLE = "mautic_web"
       DOCKER_MAUTIC_RUN_MIGRATIONS = "true"
@@ -23,6 +24,7 @@
   [services.mautic-cron]
     image = "mautic/mautic:5.1.1-apache"
     volumes = ["mautic-data:/var/www/html"]
+    wait_for = ["mautic"]
     [services.mautic-cron.env]
       DOCKER_MAUTIC_ROLE = "mautic_cron"
       MAUTIC_DB_DATABASE = "mautic"
@@ -35,6 +37,7 @@
   [services.mautic-phpmyadmin]
     image = "phpmyadmin/phpmyadmin@sha256:16d0f09c25a2dee07739af9dc11e72c1bf7fb776a449f6cc03ec00b33d0c6d9b"
     domains = ["{{mautic_phpmyadmin_domain}}"]
+    wait_for = ["mautic-mysql"]
     [services.mautic-phpmyadmin.env]
       PMA_HOST = "${{mautic-mysql.SLIPWAY_PRIVATE_HOST}}"
       PMA_PORT = "3306"
@@ -43,6 +46,7 @@
     image = "mautic/mautic:5.1.1-apache"
     volumes = ["mautic-data:/var/www/html"]
     memory = "512m"
+    wait_for = ["mautic"]
     [services.mautic-worker.env]
       DOCKER_MAUTIC_ROLE = "mautic_worker"
       DOCKER_MAUTIC_WORKERS_CONSUME_EMAIL = "2"

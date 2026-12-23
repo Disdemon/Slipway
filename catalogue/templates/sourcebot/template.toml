@@ -1,0 +1,17 @@
+title = "Sourcebot"
+description = "Self-hosted code search and codebase Q&A across GitHub, GitLab, Bitbucket and Gitea."
+category = "AI"
+website = "https://sourcebot.dev"
+tags = ["code-search", "developer-tools", "ai"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.sourcebot]
+    AUTH_SECRET = "base64:33"
+    SOURCEBOT_ENCRYPTION_KEY = "base64:24"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

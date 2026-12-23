@@ -6,6 +6,7 @@
     domains = ["{{domain}}:8484"]
     volumes = ["grist-data:/persist"]
     secrets = ["GRIST_SESSION_SECRET"]
+    wait_for = ["grist-postgres", "grist-redis"]
     [services.grist.env]
       APP_DOC_URL = "https://{{domain}}"
       APP_HOME_URL = "https://{{domain}}"

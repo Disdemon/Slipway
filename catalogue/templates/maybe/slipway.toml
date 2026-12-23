@@ -5,6 +5,7 @@
     image = "ghcr.io/maybe-finance/maybe:sha-68c570eed8810fd59b5b33cca51bbad5eabb4cb4"
     domains = ["{{domain}}:3000"]
     secrets = ["SECRET_KEY_BASE", "SYNTH_API_KEY"]
+    wait_for = ["maybe-db"]
     [services.maybe.files]
       "/app/uploads" = "FILE_APP_UPLOADS"
     [services.maybe.env]

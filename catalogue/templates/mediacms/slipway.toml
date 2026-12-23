@@ -56,6 +56,9 @@
     command = ["./deploy/docker/prestart.sh"]
     volumes = ["mediacms-data:/home/mediacms.io/mediacms/media", "mediacms-static:/home/mediacms.io/mediacms/staticfiles"]
     secrets = ["ADMIN_PASSWORD"]
+    run_once = true
+    run_once_retries = 3
+    wait_for = ["mediacms-db", "mediacms-redis"]
     [services.mediacms-migrations.env]
       ADMIN_EMAIL = "admin@localhost"
       ADMIN_USER = "admin"

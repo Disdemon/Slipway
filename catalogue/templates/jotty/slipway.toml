@@ -1,0 +1,16 @@
+# Jotty: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.jotty]
+    image = "ghcr.io/fccview/jotty:1.31.0"
+    user = "1000:1000"
+    domains = ["{{domain}}:3000"]
+    volumes = ["jotty-data:/app/data", "jotty-config:/app/config", "jotty-cache:/app/.next/cache"]
+    wait_for = ["jotty-init"]
+    [services.jotty.env]
+      NODE_ENV = "production"
+  [services.jotty-init]
+    image = "busybox:1.37"
+    command = ["sh", "-c", "mkdir -p /data/users /data/checklists /data/notes /data/sharing /data/encryption /config /cache && chown -R 1000:1000 /data /config /cache"]
+    volumes = ["jotty-data:/data", "jotty-config:/config", "jotty-cache:/cache"]
+    run_once = true

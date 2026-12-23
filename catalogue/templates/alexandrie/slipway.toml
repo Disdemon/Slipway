@@ -16,6 +16,7 @@
     image = "ghcr.io/smaug6739/alexandrie-backend:v8.14.4"
     domains = ["{{alexandrie_backend_domain}}:8201"]
     secrets = ["JWT_SECRET"]
+    wait_for = ["alexandrie-mysql", "alexandrie-rustfs"]
     [services.alexandrie-backend.env]
       ALLOW_UNSECURE = "false"
       BACKEND_PORT = "8201"

@@ -5,6 +5,7 @@
     image = "docuseal/docuseal:3.3.6"
     domains = ["{{domain}}:3000"]
     volumes = ["docuseal-with-postgres-data:/data"]
+    wait_for = ["docuseal-with-postgres-db"]
     [services.docuseal-with-postgres.env]
       DATABASE_URL = "postgresql://postgres:${{docuseal-with-postgres-db.POSTGRES_PASSWORD}}@${{docuseal-with-postgres-db.SLIPWAY_PRIVATE_HOST}}:5432/docuseal"
       HOST = "https://{{domain}}"

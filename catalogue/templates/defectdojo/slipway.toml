@@ -1,0 +1,76 @@
+# Defectdojo: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.defectdojo]
+    image = "defectdojo/defectdojo-nginx:3.6.0"
+    domains = ["{{domain}}:8080"]
+    volumes = ["defectdojo-media:/usr/share/nginx/html/media"]
+    [services.defectdojo.env]
+      DD_UWSGI_HOST = "${{defectdojo-uwsgi.SLIPWAY_PRIVATE_HOST}}"
+      DD_UWSGI_PORT = "3031"
+      NGINX_METRICS_ENABLED = "false"
+  [services.defectdojo-celerybeat]
+    image = "defectdojo/defectdojo-django:3.6.0"
+    entrypoint = ["/wait-for-it.sh", "defectdojo-postgres:5432", "-t", "30", "--", "/entrypoint-celery-beat.sh"]
+    wait_for = ["defectdojo-initializer"]
+    [services.defectdojo-celerybeat.env]
+      DD_CACHE_URL = "redis://${{defectdojo-valkey.SLIPWAY_PRIVATE_HOST}}:6379/1"
+      DD_CELERY_BROKER_URL = "redis://${{defectdojo-valkey.SLIPWAY_PRIVATE_HOST}}:6379/0"
+      DD_CREDENTIAL_AES_256_KEY = "${{defectdojo-initializer.DD_CREDENTIAL_AES_256_KEY}}"
+      DD_CSRF_TRUSTED_ORIGINS = "https://{{domain}}"
+      DD_DATABASE_URL = "postgres://defectdojo:${{defectdojo-postgres.POSTGRES_PASSWORD}}@${{defectdojo-postgres.SLIPWAY_PRIVATE_HOST}}:5432/defectdojo"
+      DD_SECRET_KEY = "${{defectdojo-initializer.DD_SECRET_KEY}}"
+  [services.defectdojo-celeryworker]
+    image = "defectdojo/defectdojo-django:3.6.0"
+    entrypoint = ["/wait-for-it.sh", "defectdojo-postgres:5432", "-t", "30", "--", "/entrypoint-celery-worker.sh"]
+    volumes = ["defectdojo-media:/app/media"]
+    wait_for = ["defectdojo-initializer"]
+    [services.defectdojo-celeryworker.env]
+      DD_CACHE_URL = "redis://${{defectdojo-valkey.SLIPWAY_PRIVATE_HOST}}:6379/1"
+      DD_CELERY_BROKER_URL = "redis://${{defectdojo-valkey.SLIPWAY_PRIVATE_HOST}}:6379/0"
+      DD_CREDENTIAL_AES_256_KEY = "${{defectdojo-initializer.DD_CREDENTIAL_AES_256_KEY}}"
+      DD_CSRF_TRUSTED_ORIGINS = "https://{{domain}}"
+      DD_DATABASE_URL = "postgres://defectdojo:${{defectdojo-postgres.POSTGRES_PASSWORD}}@${{defectdojo-postgres.SLIPWAY_PRIVATE_HOST}}:5432/defectdojo"
+      DD_SECRET_KEY = "${{defectdojo-initializer.DD_SECRET_KEY}}"
+  [services.defectdojo-initializer]
+    image = "defectdojo/defectdojo-django:3.6.0"
+    entrypoint = ["/wait-for-it.sh", "defectdojo-postgres:5432", "-t", "30", "--", "/entrypoint-initializer.sh"]
+    secrets = ["DD_ADMIN_PASSWORD", "DD_CREDENTIAL_AES_256_KEY", "DD_SECRET_KEY"]
+    run_once = true
+    wait_for = ["defectdojo-postgres"]
+    [services.defectdojo-initializer.env]
+      DD_ADMIN_FIRST_NAME = "Admin"
+      DD_ADMIN_LAST_NAME = "User"
+      DD_ADMIN_MAIL = "admin@defectdojo.local"
+      DD_ADMIN_USER = "admin"
+      DD_CACHE_URL = "redis://${{defectdojo-valkey.SLIPWAY_PRIVATE_HOST}}:6379/1"
+      DD_CELERY_BROKER_URL = "redis://${{defectdojo-valkey.SLIPWAY_PRIVATE_HOST}}:6379/0"
+      DD_CSRF_TRUSTED_ORIGINS = "https://{{domain}}"
+      DD_DATABASE_URL = "postgres://defectdojo:${{defectdojo-postgres.POSTGRES_PASSWORD}}@${{defectdojo-postgres.SLIPWAY_PRIVATE_HOST}}:5432/defectdojo"
+      DD_INITIALIZE = "true"
+  [services.defectdojo-uwsgi]
+    image = "defectdojo/defectdojo-django:3.6.0"
+    entrypoint = ["/wait-for-it.sh", "defectdojo-postgres:5432", "-t", "30", "--", "/entrypoint-uwsgi.sh"]
+    volumes = ["defectdojo-media:/app/media"]
+    wait_for = ["defectdojo-initializer"]
+    [services.defectdojo-uwsgi.env]
+      DD_ALLOWED_HOSTS = "{{domain}}"
+      DD_CACHE_URL = "redis://${{defectdojo-valkey.SLIPWAY_PRIVATE_HOST}}:6379/1"
+      DD_CELERY_BROKER_URL = "redis://${{defectdojo-valkey.SLIPWAY_PRIVATE_HOST}}:6379/0"
+      DD_CREDENTIAL_AES_256_KEY = "${{defectdojo-initializer.DD_CREDENTIAL_AES_256_KEY}}"
+      DD_CSRF_TRUSTED_ORIGINS = "https://{{domain}}"
+      DD_DATABASE_URL = "postgres://defectdojo:${{defectdojo-postgres.POSTGRES_PASSWORD}}@${{defectdojo-postgres.SLIPWAY_PRIVATE_HOST}}:5432/defectdojo"
+      DD_DEBUG = "False"
+      DD_SECRET_KEY = "${{defectdojo-initializer.DD_SECRET_KEY}}"
+  [services.defectdojo-valkey]
+    image = "valkey/valkey:9.1.2-alpine"
+    volumes = ["defectdojo-valkey-redis:/data"]
+
+[databases]
+  [databases.defectdojo-postgres]
+    engine = "postgres"
+    version = "18.6-alpine"
+    [databases.defectdojo-postgres.env]
+      PGDATA = "/var/lib/postgresql/data"
+      POSTGRES_DB = "defectdojo"
+      POSTGRES_USER = "defectdojo"

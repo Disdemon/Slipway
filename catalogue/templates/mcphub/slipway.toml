@@ -6,6 +6,7 @@
     domains = ["{{domain}}:3000"]
     volumes = ["mcphub-data:/app/data"]
     secrets = ["ADMIN_PASSWORD", "JWT_SECRET", "MCPHUB_CREDENTIAL_ENCRYPTION_KEY"]
+    wait_for = ["mcphub-postgres"]
     [services.mcphub.env]
       DB_URL = "postgresql://postgres:${{mcphub-postgres.POSTGRES_PASSWORD}}@${{mcphub-postgres.SLIPWAY_PRIVATE_HOST}}:5432/mcphub"
       EMBEDDING_MODEL = "text-embedding-3-small"

@@ -8,9 +8,6 @@ show = ["grovs-web.BOOTSTRAP_ADMIN_PASSWORD"]
 notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
 
 [generate]
-  [generate.grovs]
-    OAUTH_CLIENT_SECRET = "hex:32"
-    OAUTH_CLIENT_UID = "hex:24"
   [generate.grovs-clickhouse]
     CLICKHOUSE_PASSWORD = "alnum:32"
   [generate.grovs-web]
@@ -20,6 +17,8 @@ notes = "A community template converted from Dokploy's templates; Slipway has no
     ADMIN_API_KEY = "hex:32"
     BOOTSTRAP_ADMIN_PASSWORD = "alnum:24"
     DIAGNOSTICS_API_KEY = "hex:32"
+    OAUTH_CLIENT_SECRET = "hex:32"
+    OAUTH_CLIENT_UID = "hex:24"
     SECRET_KEY_BASE = "hex:32"
     SENT_QUOTAS_WEBHOOK_KEY = "hex:32"
 

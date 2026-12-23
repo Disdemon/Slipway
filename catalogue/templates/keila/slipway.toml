@@ -6,6 +6,7 @@
     domains = ["{{domain}}:4000"]
     volumes = ["keila-uploads:/var/lib/keila/uploads"]
     secrets = ["KEILA_PASSWORD", "SECRET_KEY_BASE"]
+    wait_for = ["keila-postgres"]
     [services.keila.env]
       DB_URL = "postgres://keila:${{keila-postgres.POSTGRES_PASSWORD}}@keila-postgres/keila"
       DISABLE_REGISTRATION = "true"

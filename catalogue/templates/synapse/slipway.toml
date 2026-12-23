@@ -7,6 +7,7 @@
     domains = ["{{domain}}:8008"]
     volumes = ["synapse-data:/data"]
     secrets = ["GEN_FORM_SECRET", "GEN_MACAROON_SECRET_KEY", "GEN_REGISTRATION_SHARED_SECRET"]
+    wait_for = ["synapse-postgres"]
     [services.synapse.files]
       "/config/homeserver.yaml" = "FILE_CONFIG_HOMESERVER_YAML"
       "/config/log.config" = "FILE_CONFIG_LOG_CONFIG"

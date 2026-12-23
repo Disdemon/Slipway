@@ -6,6 +6,7 @@
     domains = ["{{domain}}:8169"]
     volumes = ["discord-tickets-data:/home/container/user"]
     secrets = ["ENCRYPTION_KEY"]
+    wait_for = ["discord-tickets-tickets-postgres"]
     [services.discord-tickets.env]
       DB_CONNECTION_URL = "mysql://tickets:${{discord-tickets-tickets-postgres.MYSQL_PASSWORD}}@${{discord-tickets-tickets-postgres.SLIPWAY_PRIVATE_HOST}}/tickets"
       DB_PROVIDER = "mysql"

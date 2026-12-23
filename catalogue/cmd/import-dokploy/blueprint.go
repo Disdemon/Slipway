@@ -319,10 +319,7 @@ func (b *blueprint) convert(name string, pin func(string) (string, error)) (conv
 	}
 
 	convert.Fix(name, b.doc)
-	before, err := convert.Jobs(b.doc)
-	if err != nil {
-		return none, err
-	}
+	before := convert.Jobs(b.doc)
 	var prepErr error
 	b.services(func(service string, body *yaml.Node) {
 		if err := prepare(service, body, env, files, pages, pin); err != nil && prepErr == nil {

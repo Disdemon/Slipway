@@ -6,6 +6,7 @@
     domains = ["{{domain}}:8000"]
     volumes = ["casdoor-data:/data"]
     secrets = ["GEN_ADMIN_PASSWORD", "GEN_JWT_SECRET"]
+    wait_for = ["casdoor-db"]
     [services.casdoor.files]
       "/conf/app.conf" = "FILE_CONF_APP_CONF"
       "/init_data.json" = "FILE_INIT_DATA_JSON"

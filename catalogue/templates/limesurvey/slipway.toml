@@ -6,6 +6,7 @@
     domains = ["{{domain}}"]
     volumes = ["limesurvey-plugins-data:/var/www/html/plugins", "limesurvey-upload-data:/var/www/html/upload", "limesurvey-config-data:/var/www/html/application/config", "limesurvey-sessions-data:/var/lime/sessions"]
     secrets = ["LIMESURVEY_ADMIN_PASSWORD"]
+    wait_for = ["limesurvey-mariadb", "limesurvey-redis"]
     [services.limesurvey.env]
       LIMESURVEY_ADMIN_EMAIL = "admin@example.com"
       LIMESURVEY_ADMIN_NAME = "Admin"

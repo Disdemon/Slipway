@@ -101,8 +101,11 @@ type Part struct {
 	// Port is the container port its domain routes to.
 	Port    int      `json:"port,omitempty"`
 	Volumes []string `json:"volumes,omitempty"`
-	// Uses names the parts its variables or command refer to.
+	// Uses names the parts its variables or command refer to, or it waits
+	// for.
 	Uses []string `json:"uses,omitempty"`
+	// Once is a part that runs once per deploy and stops.
+	Once bool `json:"once,omitempty"`
 }
 
 // Input is a value the person deploying a template gives.
@@ -298,7 +301,7 @@ func loadOne(fsys fs.FS, name string) (Template, error) {
 func partsOf(plans []compose.Plan) []Part {
 	out := make([]Part, 0, len(plans))
 	for _, p := range plans {
-		part := Part{Name: p.Name}
+		part := Part{Name: p.Name, Once: p.Spec.Once != nil}
 		if p.Database != nil {
 			part.Engine, part.Version = p.Database.Engine, p.Database.Version
 		} else {
@@ -320,7 +323,7 @@ func partsOf(plans []compose.Plan) []Part {
 		}
 		text := strings.Join(append(texts, p.Spec.Command...), "\n")
 		for _, q := range plans {
-			if q.Name != p.Name && refersTo(text, q.Name) {
+			if q.Name != p.Name && (refersTo(text, q.Name) || slices.Contains(p.Spec.WaitFor, q.Name)) {
 				part.Uses = append(part.Uses, q.Name)
 			}
 		}
@@ -337,10 +340,11 @@ var hostKeyRe = regexp.MustCompile(`(?i)(host|hostname|server|servers|addr|addre
 var referenceRe = regexp.MustCompile(`\$\{\{\s*([a-z0-9-]+)\.`)
 
 // waits makes sure the services can be deployed one after another: one that
-// refers to ${{other.KEY}} is deployed after the other.
+// refers to ${{other.KEY}}, or waits for it, is deployed after the other.
 func waits(plans []compose.Plan) error {
 	needs := map[string][]string{}
 	for _, p := range plans {
+		needs[p.Name] = append(needs[p.Name], p.Spec.WaitFor...)
 		for _, v := range p.Spec.Env {
 			for _, m := range referenceRe.FindAllStringSubmatch(v, -1) {
 				if m[1] != p.Name {

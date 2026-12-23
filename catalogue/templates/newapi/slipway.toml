@@ -5,6 +5,7 @@
     image = "calciumion/new-api:v0.9.3.0"
     domains = ["{{domain}}:3000"]
     secrets = ["SESSION_SECRET"]
+    wait_for = ["newapi-postgresql", "newapi-redis"]
     [services.newapi.env]
       ERROR_LOG_ENABLED = "true"
       REDIS_CONN_STRING = "redis://${{newapi-redis.SLIPWAY_PRIVATE_HOST}}:6379"

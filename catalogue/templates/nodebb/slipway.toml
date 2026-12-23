@@ -6,6 +6,7 @@
     command = ["/bin/bash", "-c", " cat > /usr/src/app/setup.json <<EOL {\n\n    \"defaults\": {\n        \"postgres\": {\n            \"host\": \"postgres\",\n            \"port\": 5432,\n            \"database\": \"nodebb\",\n            \"username\": \"postgres\",\n            \"password\": \"${POSTGRES_PASSWORD}\"\n        }\n    }\n} EOL && tini -- entrypoint.sh "]
     domains = ["{{domain}}:4567"]
     volumes = ["nodebb-build:/usr/src/app/build", "nodebb-uploads:/usr/src/app/public/uploads", "nodebb-config:/opt/config"]
+    wait_for = ["nodebb-postgres"]
     [services.nodebb.env]
       POSTGRES_PASSWORD = "${{nodebb-postgres.POSTGRES_PASSWORD}}"
 

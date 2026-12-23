@@ -6,6 +6,7 @@
     domains = ["{{domain}}:9091"]
     volumes = ["authelia-config:/config"]
     secrets = ["AUTHELIA_JWT_SECRET", "AUTHELIA_SESSION_SECRET", "AUTHELIA_STORAGE_ENCRYPTION_KEY"]
+    wait_for = ["authelia-postgres", "authelia-redis"]
     [services.authelia.files]
       "/config/configuration.yml" = "FILE_CONFIG_CONFIGURATION_YML"
       "/config/users_database.yml" = "FILE_CONFIG_USERS_DATABASE_YML"

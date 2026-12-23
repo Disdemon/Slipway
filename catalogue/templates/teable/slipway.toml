@@ -6,6 +6,7 @@
     domains = ["{{domain}}:3000"]
     volumes = ["teable-data:/app/.assets"]
     secrets = ["SECRET_KEY"]
+    wait_for = ["teable-cache", "teable-db"]
     [services.teable.env]
       BACKEND_CACHE_PROVIDER = "redis"
       BACKEND_CACHE_REDIS_URI = "redis://default:${{teable-cache.REDIS_PASSWORD}}@teable-cache:6379/0"

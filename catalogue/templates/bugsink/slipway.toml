@@ -5,6 +5,7 @@
     image = "bugsink/bugsink:2"
     domains = ["{{domain}}:8000"]
     secrets = ["PASSWORD_BUGSINK", "SECRET_KEY"]
+    wait_for = ["bugsink-postgres"]
     [services.bugsink.env]
       BASE_URL = "https://{{domain}}"
       BEHIND_HTTPS_PROXY = "True"

@@ -1,0 +1,28 @@
+title = "Classroomio"
+description = "Open-source LMS to build and teach courses with lessons, quizzes, certificates, student management, and an AI tutor."
+category = "Other"
+website = "https://classroomio.com/docs/self-hosted/coolify"
+tags = ["lms", "education", "courses", "teaching", "e-learning"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+show = ["classroomio-storage.PASSWORD_STORAGE"]
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running.\nOptional settings it reads, which you can add on the Variables tab: OPENAI_API_KEY, SMTP_HOST, SMTP_PASSWORD, SMTP_PORT, SMTP_SENDER, SMTP_USER."
+
+[[inputs]]
+  key = "classroomio_storage_domain"
+  label = "Domain for classroomio-storage"
+  hint = "Another domain pointed at your servers."
+  kind = "domain"
+  default = ""
+  optional = false
+
+[generate]
+  [generate.classroomio-api]
+    BETTER_AUTH_SECRET = "hex:32"
+    PRIVATE_SERVER_KEY = "hex:32"
+  [generate.classroomio-storage]
+    PASSWORD_STORAGE = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

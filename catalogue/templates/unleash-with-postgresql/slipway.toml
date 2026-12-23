@@ -5,6 +5,7 @@
     image = "unleashorg/unleash-server:8.3.1"
     domains = ["{{domain}}:4242"]
     secrets = ["UNLEASH_DEFAULT_ADMIN_PASSWORD"]
+    wait_for = ["unleash-with-postgresql-postgres"]
     [services.unleash-with-postgresql.env]
       DATABASE_SSL = "false"
       DATABASE_URL = "postgres://postgres:${{unleash-with-postgresql-postgres.POSTGRES_PASSWORD}}@${{unleash-with-postgresql-postgres.SLIPWAY_PRIVATE_HOST}}/db"

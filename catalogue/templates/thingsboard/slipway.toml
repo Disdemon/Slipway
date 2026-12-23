@@ -1,0 +1,40 @@
+# Thingsboard: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.thingsboard]
+    image = "thingsboard/tb-node:4.3.1.1"
+    domains = ["{{domain}}:8080"]
+    volumes = ["thingsboard-logs:/var/log/thingsboard"]
+    wait_for = ["thingsboard-db", "thingsboard-init"]
+    [services.thingsboard.env]
+      JAVA_OPTS = "-Xms512m -Xmx2048m"
+      SECURITY_CORS_ALLOWED_ORIGINS = "https://{{domain}},https://{{domain}}"
+      SPRING_DATASOURCE_PASSWORD = "${{thingsboard-db.POSTGRES_PASSWORD}}"
+      SPRING_DATASOURCE_URL = "jdbc:postgresql://thingsboard-db:5432/thingsboard"
+      SPRING_DATASOURCE_USERNAME = "postgres"
+      TB_QUEUE_TYPE = "in-memory"
+      TB_SERVICE_ID = "tb-ce-node"
+  [services.thingsboard-init]
+    image = "thingsboard/tb-node:4.3.1.1"
+    command = ["bash", "-c", "set -e\nif [ -f /data/.thingsboard-installed ]; then\n  echo \"ThingsBoard database already initialized.\"\n  exit 0\nfi\nINSTALL_TB=true LOAD_DEMO=${LOAD_DEMO:-false} start-tb-node.sh\ntouch /data/.thingsboard-installed\n"]
+    user = "root"
+    volumes = ["thingsboard-init-install:/data", "thingsboard-logs:/var/log/thingsboard"]
+    run_once = true
+    run_once_retries = 3
+    wait_for = ["thingsboard-db"]
+    [services.thingsboard-init.env]
+      JAVA_OPTS = "-Xms512m -Xmx2048m"
+      LOAD_DEMO = "false"
+      SPRING_DATASOURCE_PASSWORD = "${{thingsboard-db.POSTGRES_PASSWORD}}"
+      SPRING_DATASOURCE_URL = "jdbc:postgresql://thingsboard-db:5432/thingsboard"
+      SPRING_DATASOURCE_USERNAME = "postgres"
+      TB_QUEUE_TYPE = "in-memory"
+      TB_SERVICE_ID = "tb-ce-node"
+
+[databases]
+  [databases.thingsboard-db]
+    engine = "postgres"
+    version = "18"
+    [databases.thingsboard-db.env]
+      POSTGRES_DB = "thingsboard"
+      POSTGRES_USER = "postgres"

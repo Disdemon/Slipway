@@ -5,6 +5,7 @@
     image = "cloudreve/cloudreve:4.19.1"
     domains = ["{{domain}}:5212"]
     volumes = ["cloudreve-data:/cloudreve/data"]
+    wait_for = ["cloudreve-postgres", "cloudreve-redis"]
     [services.cloudreve.env]
       "CR_CONF_Database.Host" = "${{cloudreve-postgres.SLIPWAY_PRIVATE_HOST}}"
       "CR_CONF_Database.Name" = "cloudreve-db"

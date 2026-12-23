@@ -1,0 +1,149 @@
+# Puppetflow: Converted from Dokploy's templates (MIT), github.com/Dokploy/templates.
+
+[services]
+  [services.puppetflow]
+    image = "ghcr.io/puppetflow/puppetflow:v2026.11.7"
+    domains = ["{{domain}}:8000"]
+    volumes = ["puppetflow-framework:/app/storage", "puppetflow-execution:/app/data/execution", "puppetflow-uploads:/app/data/storage"]
+    pre_deploy = "php artisan migrate --force"
+    [services.puppetflow.env]
+      APP_ENV = "production"
+      APP_KEY = "base64:${{puppetflow-stream-server.GEN_APP_KEY}}"
+      APP_QUEUES_COUNTER = "2"
+      APP_URL = "https://{{domain}}"
+      BROWSER_STREAM_ALLOWED_ORIGINS = "https://{{domain}}"
+      BROWSER_STREAM_INTERNAL_URL = "http://${{puppetflow-stream-server.SLIPWAY_PRIVATE_HOST}}:6080"
+      BROWSER_STREAM_PUBLIC_URL = "https://{{puppetflow_stream_server_domain}}"
+      BROWSER_STREAM_SECRET = "${{puppetflow-stream-server.BROWSER_STREAM_SECRET}}"
+      CONNECTION_TIMEOUT_MS = "60000000"
+      DB_CONNECTION = "sqlite"
+      DB_DATABASE = "/app/storage/database.sqlite"
+      LANG = "C.UTF-8"
+      LANGUAGE = "en-US"
+      LOG_STACK = "single,stderr"
+      PINOKIO_HOST = "${{puppetflow-pinokio.SLIPWAY_PRIVATE_HOST}}"
+      PINOKIO_PORT = "3000"
+      PINOKIO_TOKEN = "${{puppetflow-pinokio.TOKEN}}"
+      REDIS_HOST = "${{puppetflow-redis.SLIPWAY_PRIVATE_HOST}}"
+      REDIS_PORT = "6379"
+      RUNNER_API_INTERNAL_URL = "http://puppetflow:8000/api/internal/runner"
+  [services.puppetflow-init-volumes]
+    image = "busybox:1.37.0"
+    command = ["sh", "-c", "touch /framework/database.sqlite && chown -R 33:33 /framework /execution /uploads /browsers"]
+    volumes = ["puppetflow-framework:/framework", "puppetflow-execution:/execution", "puppetflow-uploads:/uploads", "puppetflow-pinokio-downloads:/browsers"]
+    run_once = true
+  [services.puppetflow-pinokio]
+    image = "ghcr.io/puppetflow/pinokio:v2026.11.1"
+    user = "33:33"
+    volumes = ["puppetflow-execution:/app/data/execution", "puppetflow-pinokio-downloads:/opt/browsers"]
+    secrets = ["TOKEN"]
+    wait_for = ["puppetflow-init-volumes"]
+    [services.puppetflow-pinokio.env]
+      HOME = "/tmp"
+      LANG = "C.UTF-8"
+      LANGUAGE = "en-US"
+      XDG_CACHE_HOME = "/tmp/.cache"
+      XDG_CONFIG_HOME = "/tmp/.config"
+  [services.puppetflow-queue-1]
+    image = "ghcr.io/puppetflow/puppetflow:v2026.11.7"
+    command = ["php", "artisan", "queue:work", "--queue=1", "--tries=1", "--timeout=630", "--sleep=3", "--max-jobs=500", "--max-time=3600"]
+    volumes = ["puppetflow-framework:/app/storage", "puppetflow-execution:/app/data/execution", "puppetflow-uploads:/app/data/storage"]
+    [services.puppetflow-queue-1.env]
+      APP_ENV = "production"
+      APP_KEY = "base64:${{puppetflow-stream-server.GEN_APP_KEY}}"
+      APP_QUEUES_COUNTER = "2"
+      APP_URL = "https://{{domain}}"
+      BROWSER_STREAM_ALLOWED_ORIGINS = "https://{{domain}}"
+      BROWSER_STREAM_INTERNAL_URL = "http://${{puppetflow-stream-server.SLIPWAY_PRIVATE_HOST}}:6080"
+      BROWSER_STREAM_PUBLIC_URL = "https://{{puppetflow_stream_server_domain}}"
+      BROWSER_STREAM_SECRET = "${{puppetflow-stream-server.BROWSER_STREAM_SECRET}}"
+      CONNECTION_TIMEOUT_MS = "60000000"
+      DB_CONNECTION = "sqlite"
+      DB_DATABASE = "/app/storage/database.sqlite"
+      LANG = "C.UTF-8"
+      LANGUAGE = "en-US"
+      LOG_STACK = "single,stderr"
+      PINOKIO_HOST = "${{puppetflow-pinokio.SLIPWAY_PRIVATE_HOST}}"
+      PINOKIO_PORT = "3000"
+      PINOKIO_TOKEN = "${{puppetflow-pinokio.TOKEN}}"
+      REDIS_HOST = "${{puppetflow-redis.SLIPWAY_PRIVATE_HOST}}"
+      REDIS_PORT = "6379"
+      RUNNER_API_INTERNAL_URL = "http://puppetflow:8000/api/internal/runner"
+  [services.puppetflow-queue-2]
+    image = "ghcr.io/puppetflow/puppetflow:v2026.11.7"
+    command = ["php", "artisan", "queue:work", "--queue=2", "--tries=1", "--timeout=630", "--sleep=3", "--max-jobs=500", "--max-time=3600"]
+    volumes = ["puppetflow-framework:/app/storage", "puppetflow-execution:/app/data/execution", "puppetflow-uploads:/app/data/storage"]
+    [services.puppetflow-queue-2.env]
+      APP_ENV = "production"
+      APP_KEY = "base64:${{puppetflow-stream-server.GEN_APP_KEY}}"
+      APP_QUEUES_COUNTER = "2"
+      APP_URL = "https://{{domain}}"
+      BROWSER_STREAM_ALLOWED_ORIGINS = "https://{{domain}}"
+      BROWSER_STREAM_INTERNAL_URL = "http://${{puppetflow-stream-server.SLIPWAY_PRIVATE_HOST}}:6080"
+      BROWSER_STREAM_PUBLIC_URL = "https://{{puppetflow_stream_server_domain}}"
+      BROWSER_STREAM_SECRET = "${{puppetflow-stream-server.BROWSER_STREAM_SECRET}}"
+      CONNECTION_TIMEOUT_MS = "60000000"
+      DB_CONNECTION = "sqlite"
+      DB_DATABASE = "/app/storage/database.sqlite"
+      LANG = "C.UTF-8"
+      LANGUAGE = "en-US"
+      LOG_STACK = "single,stderr"
+      PINOKIO_HOST = "${{puppetflow-pinokio.SLIPWAY_PRIVATE_HOST}}"
+      PINOKIO_PORT = "3000"
+      PINOKIO_TOKEN = "${{puppetflow-pinokio.TOKEN}}"
+      REDIS_HOST = "${{puppetflow-redis.SLIPWAY_PRIVATE_HOST}}"
+      REDIS_PORT = "6379"
+      RUNNER_API_INTERNAL_URL = "http://puppetflow:8000/api/internal/runner"
+  [services.puppetflow-redis]
+    image = "redis:8.2.1-alpine"
+    command = ["redis-server", "--save", "", "--appendonly", "no"]
+  [services.puppetflow-scheduler]
+    image = "ghcr.io/puppetflow/puppetflow:v2026.11.7"
+    command = ["php", "artisan", "schedule:work"]
+    volumes = ["puppetflow-framework:/app/storage", "puppetflow-execution:/app/data/execution", "puppetflow-uploads:/app/data/storage"]
+    [services.puppetflow-scheduler.env]
+      APP_ENV = "production"
+      APP_KEY = "base64:${{puppetflow-stream-server.GEN_APP_KEY}}"
+      APP_QUEUES_COUNTER = "2"
+      APP_URL = "https://{{domain}}"
+      BROWSER_STREAM_ALLOWED_ORIGINS = "https://{{domain}}"
+      BROWSER_STREAM_INTERNAL_URL = "http://${{puppetflow-stream-server.SLIPWAY_PRIVATE_HOST}}:6080"
+      BROWSER_STREAM_PUBLIC_URL = "https://{{puppetflow_stream_server_domain}}"
+      BROWSER_STREAM_SECRET = "${{puppetflow-stream-server.BROWSER_STREAM_SECRET}}"
+      CONNECTION_TIMEOUT_MS = "60000000"
+      DB_CONNECTION = "sqlite"
+      DB_DATABASE = "/app/storage/database.sqlite"
+      LANG = "C.UTF-8"
+      LANGUAGE = "en-US"
+      LOG_STACK = "single,stderr"
+      PINOKIO_HOST = "${{puppetflow-pinokio.SLIPWAY_PRIVATE_HOST}}"
+      PINOKIO_PORT = "3000"
+      PINOKIO_TOKEN = "${{puppetflow-pinokio.TOKEN}}"
+      REDIS_HOST = "${{puppetflow-redis.SLIPWAY_PRIVATE_HOST}}"
+      REDIS_PORT = "6379"
+      RUNNER_API_INTERNAL_URL = "http://puppetflow:8000/api/internal/runner"
+  [services.puppetflow-stream-server]
+    image = "ghcr.io/puppetflow/puppetflow-stream-server:v2026.11.7"
+    domains = ["{{puppetflow_stream_server_domain}}:6080"]
+    secrets = ["BROWSER_STREAM_SECRET", "GEN_APP_KEY"]
+    wait_for = ["puppetflow-redis"]
+    [services.puppetflow-stream-server.env]
+      APP_ENV = "production"
+      APP_KEY = "base64:${{puppetflow-stream-server.GEN_APP_KEY}}"
+      APP_QUEUES_COUNTER = "2"
+      APP_URL = "https://{{domain}}"
+      BROWSER_STREAM_ALLOWED_ORIGINS = "https://{{domain}}"
+      BROWSER_STREAM_INTERNAL_URL = "http://${{puppetflow-stream-server.SLIPWAY_PRIVATE_HOST}}:6080"
+      BROWSER_STREAM_PUBLIC_URL = "https://{{puppetflow_stream_server_domain}}"
+      CONNECTION_TIMEOUT_MS = "60000000"
+      DB_CONNECTION = "sqlite"
+      DB_DATABASE = "/app/storage/database.sqlite"
+      LANG = "C.UTF-8"
+      LANGUAGE = "en-US"
+      LOG_STACK = "single,stderr"
+      PINOKIO_HOST = "${{puppetflow-pinokio.SLIPWAY_PRIVATE_HOST}}"
+      PINOKIO_PORT = "3000"
+      PINOKIO_TOKEN = "${{puppetflow-pinokio.TOKEN}}"
+      REDIS_HOST = "${{puppetflow-redis.SLIPWAY_PRIVATE_HOST}}"
+      REDIS_PORT = "6379"
+      RUNNER_API_INTERNAL_URL = "http://puppetflow:8000/api/internal/runner"

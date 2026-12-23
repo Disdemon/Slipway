@@ -1,0 +1,17 @@
+title = "HiveMQ Community Edition"
+description = "Open-source MQTT 3.x and MQTT 5 broker with persistent sessions, WebSocket transport, and file-based client authentication."
+category = "Automation"
+website = "https://www.hivemq.com/"
+tags = ["broker", "iot", "mqtt"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["hivemq-ce-init.MQTT_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.hivemq-ce-init]
+    MQTT_PASSWORD = "alnum:32"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

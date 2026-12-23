@@ -6,6 +6,7 @@
     domains = ["{{domain}}:5678"]
     volumes = ["n8n-queue-data:/home/node/.n8n"]
     secrets = ["N8N_ENCRYPTION_KEY"]
+    wait_for = ["n8n-queue-postgres", "n8n-queue-redis"]
     [services.n8n-queue.env]
       DB_POSTGRESDB_DATABASE = "n8n"
       DB_POSTGRESDB_HOST = "${{n8n-queue-postgres.SLIPWAY_PRIVATE_HOST}}"
@@ -31,6 +32,7 @@
   [services.n8n-queue-n8n-worker]
     image = "n8nio/n8n:2.30.4"
     command = ["worker"]
+    wait_for = ["n8n-queue"]
     [services.n8n-queue-n8n-worker.env]
       DB_POSTGRESDB_DATABASE = "n8n"
       DB_POSTGRESDB_HOST = "${{n8n-queue-postgres.SLIPWAY_PRIVATE_HOST}}"

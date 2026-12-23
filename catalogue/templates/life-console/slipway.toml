@@ -5,6 +5,7 @@
     image = "ghcr.io/tj-coding/life-console:0.2.0"
     domains = ["{{domain}}:8080"]
     volumes = ["life-console-backups:/backups"]
+    wait_for = ["life-console-db"]
     [services.life-console.env]
       APP_URL = "https://{{domain}}"
       AUTH_PASSWORD = "on"

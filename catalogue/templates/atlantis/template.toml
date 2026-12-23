@@ -1,0 +1,19 @@
+title = "Atlantis"
+description = "Terraform pull request automation: plan and apply from PR comments, with a web UI for locks and logs."
+category = "Automation"
+website = "https://www.runatlantis.io"
+tags = ["terraform", "devops", "automation"]
+source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
+show = ["atlantis.ATLANTIS_WEB_PASSWORD"]
+notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
+
+[generate]
+  [generate.atlantis]
+    ATLANTIS_GH_TOKEN = "alnum:20"
+    ATLANTIS_GH_WEBHOOK_SECRET = "alnum:24"
+    ATLANTIS_WEB_PASSWORD = "alnum:20"
+
+[check]
+  path = "/"
+  status = 0
+  contains = ""

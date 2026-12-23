@@ -79,6 +79,10 @@ func Translate(f *File, src Source) ([]Plan, []string) {
 			warn(s.Name, "left out: it has profiles (%s), so Compose does not start it by default", strings.Join(s.Profiles, ", "))
 			continue
 		}
+		if s.Off {
+			warn(s.Name, "left out: the file gives it 0 replicas")
+			continue
+		}
 		if !state.ValidServiceName(name) {
 			warn(s.Name, "left out: Slipway service names are lowercase letters, digits and dashes, at most 32 characters")
 			continue
@@ -222,18 +226,25 @@ func Translate(f *File, src Source) ([]Plan, []string) {
 }
 
 // runsOnce gives a service what its restart policy and its depends_on mean:
-// one that others wait for to complete runs once per deploy, and waits for
-// all it depends on, as it is not started again until they are there. Any
-// other waits for what it says must be healthy or complete first, and finds
+// one that others wait for to complete runs once per deploy, as does one that
+// is not to be restarted and that nobody can open or needs. It waits for all it
+// depends on, as it is not started again until they are there. Any other
+// waits for what it says must be healthy or complete first, and finds
 // the rest when it answers.
 func runsOnce(f *File, s Service, spec *workload.Spec) {
-	if slices.ContainsFunc(f.Services, func(o Service) bool {
-		return slices.ContainsFunc(o.DependsOn, func(d Dependency) bool { return d.Service == s.Name && d.Condition == Completed })
-	}) {
+	needed, completes := false, false
+	for _, o := range f.Services {
+		for _, d := range o.DependsOn {
+			needed = needed || d.Service == s.Name
+			completes = completes || d.Service == s.Name && d.Condition == Completed
+		}
+	}
+	stops := !needed && (s.Restart == "no" || s.Restart == "false") && len(s.Ports) == 0 && len(domainsOf(s, func(string, ...any) {})) == 0
+	if s.RunOnce || stops || completes {
 		spec.Once = &workload.Once{Retries: min(s.Retries, workload.MaxOnceRetries)}
 	}
 	for _, d := range s.DependsOn {
-		there := slices.ContainsFunc(f.Services, func(o Service) bool { return o.Name == d.Service && len(o.Profiles) == 0 })
+		there := slices.ContainsFunc(f.Services, func(o Service) bool { return o.Name == d.Service && len(o.Profiles) == 0 && !o.Off })
 		if there && (spec.Once != nil || d.Condition == Completed || d.Condition == Healthy) {
 			spec.WaitFor = append(spec.WaitFor, ServiceName(d.Service))
 		}

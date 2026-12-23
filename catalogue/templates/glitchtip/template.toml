@@ -1,22 +1,14 @@
 title = "GlitchTip"
-description = "Glitchtip is simple, open source error tracking"
-category = "Other"
-website = "https://glitchtip.com/"
-tags = ["hosting"]
-source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
-notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
-
-[[inputs]]
-  key = "admin_email"
-  label = "ADMIN_EMAIL"
-  hint = "Required by the app."
-  kind = "email"
-  default = ""
-  optional = false
+description = "GlitchTip is a error tracking system."
+category = "Monitoring"
+website = "https://glitchtip.com"
+tags = ["error", "tracking", "sentry"]
+source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
+notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
 
 [generate]
   [generate.glitchtip]
-    SECRET_KEY = "base64:32"
+    SECRET_KEY = "base64:48"
 
 [check]
   path = "/"
