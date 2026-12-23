@@ -462,6 +462,10 @@ const svc = (project: string, env: string, name: string, suffix = '') =>
   `${proj(project)}/services/${encodeURIComponent(name)}${suffix}` +
   (env && env !== PRODUCTION ? `?environment=${encodeURIComponent(env)}` : '')
 
+// inEnv is an API path of one environment of a project.
+const inEnv = (project: string, env: string, suffix: string) =>
+  proj(project) + suffix + (env && env !== PRODUCTION ? `?environment=${encodeURIComponent(env)}` : '')
+
 // stk is a Compose stack's API path, followed by suffix.
 const stk = (project: string, env: string, name: string, suffix = '') =>
   `${proj(project)}/stacks/${encodeURIComponent(name)}${suffix}` +
@@ -856,6 +860,11 @@ export type AlertChannel = {
 }
 
 export type EnvChange = { env?: Record<string, string>; secrets?: Record<string, string | null>; build?: Record<string, BuildScope> }
+
+// SharedVariables are what an environment's services can refer to as
+// ${{shared.NAME}}; used_by names the services that do. notes come back from
+// a change.
+export type SharedVariables = { env?: Record<string, string>; secret_keys?: string[]; used_by?: Record<string, string[]>; notes?: string[] }
 
 export type GitHubApp = { app_id: number; slug: string; name: string; html_url: string; owner: string; created_at: string }
 export type GitHubInstallation = {
@@ -1265,6 +1274,11 @@ export const api = {
   startBuild: (project: string, env: string, name: string) => call<Build>('POST', svc(project, env, name, '/builds')),
   setEnv: (project: string, env: string, name: string, change: EnvChange) =>
     call<Service>('PUT', svc(project, env, name, '/env'), change),
+
+  shared: (project: string, env: string) => call<SharedVariables>('GET', inEnv(project, env, '/shared')),
+  setShared: (project: string, env: string, change: EnvChange) => call<SharedVariables>('PUT', inEnv(project, env, '/shared'), change),
+  duplicate: (project: string, env: string, from: string, name: string) =>
+    call<Service & { notes?: string[] }>('POST', svc(project, env, from, '/duplicate'), { name }),
 
   createProject: (name: string) => call<Project>('POST', '/api/v1/projects', { name }),
   // services is how many go with it: all it has, previews' aside, or nothing does.

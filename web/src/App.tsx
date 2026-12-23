@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { api, can, roleTitle, setUnauthorizedHandler, type SignInOptions, type User } from './api'
 import { useCluster, worst } from './cluster'
 import { LiveProvider, useLive, useResource } from './live'
+import { DuplicateHost } from './pages/Duplicate'
 import { Palette } from './Palette'
 import { Shortcuts } from './Shortcuts'
 import { Link, navigate, projectPath, useRoute } from './router'
@@ -126,6 +127,7 @@ function Shell({ user, onUser, onSignOut }: { user: User; onUser: (u: User) => v
         <main className="min-h-0 flex-1 overflow-y-auto">{page}</main>
       </div>
       <Palette onSignOut={onSignOut} />
+      <DuplicateHost />
       <Shortcuts />
       <Toaster />
     </div>

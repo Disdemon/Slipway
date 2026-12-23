@@ -334,6 +334,9 @@ func (s *PostgresStore) RefreshResolved(ctx context.Context, reason string, now 
 			if err != nil {
 				return err
 			}
+			if services, err = s.withShared(ctx, tx, e.id, services); err != nil {
+				return err
+			}
 			all, _, err := resolveVariables(scopeLabel(e.project, e.name), services, false)
 			if err != nil {
 				return err

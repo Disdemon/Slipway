@@ -111,6 +111,34 @@ In the dashboard you do not need to know the syntax. On a service's **Variables*
 - Slipway refuses to save a reference to a service or variable that does not exist, or one that loops.
 - A reference to a secret that is not set yet, such as in a copied environment, resolves to empty. The rest still deploys.
 
+## Shared variables
+
+When several services need the same value, such as an API key, set it once for the environment. In the dashboard, open the project's **Settings**, then **Shared variables**. On a service's **Variables** tab, **Use** adds one to it.
+
+```sh
+slip env set --project shop shared REGION=eu
+slip env set --project shop --secret shared STRIPE_KEY < key.txt
+slip env set --project shop web 'STRIPE_KEY=${{shared.STRIPE_KEY}}'
+slip env --project shop shared                    # what is set
+```
+
+- A service gets a shared variable only when it refers to it, so a key for one service does not end up in all of them.
+- Changing one deploys the services that refer to it, each health-gated. You cannot remove one that is in use.
+- A shared variable can refer to a service's, such as `${{db.DATABASE_URL}}`.
+- Each environment has its own. A copy of an environment, and a [preview](/guides/previews/), gets the plain ones and not the secrets.
+- They are not in `slipway.toml`. Set them in each environment the file is applied to first.
+- The name `shared` is taken, so a new service cannot have it. If an environment has one with that name already, it cannot have shared variables.
+
+## Duplicate a service
+
+**Duplicate**, in a service's **⋯** menu or a right click on the map, makes a new service in the same environment with the same settings, variables and secrets.
+
+```sh
+slip duplicate --project shop web web-next
+```
+
+It has none of the first one's data: volumes start empty, and a database is a new one with its own passwords. Domains, open ports and cron jobs stay with the first one, so that nothing answers or runs twice. It starts with one replica.
+
 ## Automatic variables
 
 Every service gets these, and other services can refer to them:
@@ -125,4 +153,5 @@ Every service gets these, and other services can refer to them:
 
 - [ADR-010: Environments and variables](/adr/0010-environments-and-variables/)
 - [ADR-016: Mesh](/adr/0016-mesh/)
+- [ADR-063: Shared variables and duplicating a service](/adr/0063-shared-variables/)
 - [ADR-049: Build variables and build secrets](/adr/0049-build-variables/)

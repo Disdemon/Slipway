@@ -92,6 +92,7 @@ var timelineActions = map[string]string{
 	"environment.delete":     "Environment removed",
 	"preview.settings.set":   "Preview settings changed",
 	"preview.remove":         "Preview removed",
+	"shared.set":             "Shared variables changed",
 	"stack.apply":            "Compose stack %s applied",
 	"stack.delete":           "Compose stack %s removed",
 	"template.deploy":        "Template deployed",

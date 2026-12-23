@@ -754,6 +754,9 @@ func (s *PostgresStore) putServiceTx(ctx context.Context, tx pgx.Tx, project, en
 
 	svc = existing
 	if !found {
+		if err := s.checkNotShared(ctx, tx, e.id, spec.Name); err != nil {
+			return svc, change, err
+		}
 		svc = Service{ID: newID("svc"), Project: project, Environment: env, Name: spec.Name, CreatedAt: now, Replicas: 1}
 	}
 	// A database stays one; Slipway keeps its image, volume and variables
@@ -840,6 +843,9 @@ func (s *PostgresStore) putServiceTx(ctx context.Context, tx pgx.Tx, project, en
 	resolved := meta.resolved
 	if resolved == nil {
 		if others, err = s.listServices(ctx, tx, "s.environment_id = $1 AND s.id <> $2", e.id, svc.ID); err != nil {
+			return svc, change, err
+		}
+		if others, err = s.withShared(ctx, tx, e.id, others); err != nil {
 			return svc, change, err
 		}
 		if all, _, err = resolveStrictFor(scopeLabel(project, env), append(slices.Clone(others), svc), svc.Name); err != nil {
@@ -1004,13 +1010,8 @@ func (s *PostgresStore) putServiceTx(ctx context.Context, tx pgx.Tx, project, en
 		change.Nodes = appendNode(change.Nodes, n)
 	}
 	// Services that refer to it get its new values, as deploys of their own.
-	for _, o := range others {
-		if o.Resolved == nil || maps.Equal(o.Resolved, all[o.Name]) {
-			continue // unchanged, or not deployed since environments came in
-		}
-		if err := s.redeployResolved(ctx, tx, o, all[o.Name], fmt.Sprintf("%s changed", svc.Name), now, &change); err != nil {
-			return svc, change, err
-		}
+	if err := s.redeployChanged(ctx, tx, others, all, svc.Name+" changed", now, &change); err != nil {
+		return svc, change, err
 	}
 	if rebuild {
 		if err := s.rebuild(ctx, tx, existing, now, &change); err != nil {
@@ -1172,7 +1173,17 @@ func (s *PostgresStore) DeleteService(ctx context.Context, project, env, name st
 		if err != nil {
 			return err
 		}
+		var envID string
+		if err := tx.QueryRow(ctx, "SELECT environment_id FROM services WHERE id = $1", svc.ID).Scan(&envID); err != nil {
+			return err
+		}
+		if others, err = s.withShared(ctx, tx, envID, others); err != nil {
+			return err
+		}
 		if users := referrers(others, name); len(users) > 0 {
+			if i := slices.Index(users, SharedName); i >= 0 && others[len(others)-1].shared {
+				users[i] = "the shared variables"
+			}
 			return kindError(ErrConflict, fmt.Errorf("%s refer to %s; change them first", strings.Join(users, ", "), name))
 		}
 		if err := keepSharedImages(ctx, tx, "b.service_id = $1", svc.ID); err != nil {

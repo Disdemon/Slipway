@@ -301,15 +301,26 @@ func TestPITR(t *testing.T) {
 		t.Fatalf("still restoring %+v", restored.RestoredFrom)
 	}
 
+	// Through a shared variable too.
+	if _, _, err := s.SetShared(ctx, "shop", "", EnvChange{Env: map[string]string{"DB": "${{db.DATABASE_URL}}"}}, t0.Add(29*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.PutService(ctx, "shop", "", workload.Spec{Name: "worker", Image: "x", Env: map[string]string{"URL": "${{shared.DB}}"}}, ServiceOptions{}, t0.Add(29*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+
 	// Switching points web at the restored database and deploys it.
 	switched, change, err := s.SwitchReferences(ctx, "shop", "", "db", "db-1203", t0.Add(30*time.Minute))
-	if err != nil || !slices.Equal(switched, []string{"web"}) || len(change.Nodes) == 0 {
+	if err != nil || !slices.Equal(switched, []string{"web", "worker"}) || len(change.Nodes) == 0 {
 		t.Fatalf("switch %v %+v %v", switched, change, err)
 	}
 	web, _ := s.GetService(ctx, "shop", "", "web")
 	if web.Spec.Env["DATABASE_URL"] != "${{db-1203.DATABASE_URL}}" || !strings.Contains(web.Resolved["DATABASE_URL"], "db-1203") ||
 		web.Deploy.Message != "now uses db-1203 instead of db" {
 		t.Fatalf("web %v %q", web.Spec.Env, web.Deploy.Message)
+	}
+	if worker, _ := s.GetService(ctx, "shop", "", "worker"); !strings.Contains(worker.Resolved["URL"], "db-1203") || worker.Deploy.Number != 2 {
+		t.Fatalf("worker %v %+v", worker.Resolved, worker.Deploy)
 	}
 	if restored, _ = s.GetService(ctx, "shop", "", "db-1203"); restored.RestoredFrom.SwitchedAt == nil {
 		t.Fatalf("not marked switched %+v", restored.RestoredFrom)

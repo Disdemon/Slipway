@@ -49,13 +49,15 @@ Commands:
   run --name N --git URL [flags] [-- command...]
                                        Create or update a service (see slip run -h)
   ps [--project P] [--watch]           List services, where they run and their status
-  env [--project P] <name>             Show a service's variables and secrets
+  env [--project P] <name>             Show a service's variables and secrets, or,
+                                       with shared as the name, the environment's
   env set [--secret] [--build|--build-only] <name> KEY=VALUE...
   env unset <name> KEY...              Change them, as a new deploy
   env scope <name> runtime|build|build-only KEY...
                                        Choose which of them builds get
   redeploy [--project P] <name>        Deploy a service again with fresh containers
   scale [--project P] <name> <n>       Run n replicas of a service across servers (1-20)
+  duplicate [--project P] <name> <new> Make a new service with the settings of another
   move [--project P] <name> <server>   Move a service to another server with its files
   move --cancel|--clean-up <name>      Stop a move, or delete the copy an old one left
   service maintenance on|off <name>    Show visitors a maintenance page (slip service help)
@@ -192,6 +194,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = preDeployCommand(c, args[1:], stdout, stderr)
 	case args[0] == "service":
 		err = serviceCommand(c, args[1:], stdout, stderr)
+	case args[0] == "duplicate":
+		err = duplicateService(c, args[1:], stdout, stderr)
 	case args[0] == "move":
 		err = moveService(c, args[1:], stdout, stderr)
 	case args[0] == "scale":

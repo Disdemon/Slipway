@@ -781,12 +781,27 @@ func (s *PostgresStore) SwitchReferences(ctx context.Context, project, env, from
 			}
 			changed = append(changed, all[i])
 		}
-		if len(changed) == 0 {
+		shared, err := s.switchShared(ctx, tx, e.id, old, repl)
+		if err != nil {
+			return err
+		}
+		if len(changed) == 0 && !shared {
 			return nil
+		}
+		if all, err = s.withShared(ctx, tx, e.id, all); err != nil {
+			return err
 		}
 		resolved, _, err := resolveVariables(scopeLabel(project, env), all, true)
 		if err != nil {
 			return kindError(ErrInvalid, err)
+		}
+		// Those that use it through a shared variable have it switched too.
+		for _, o := range all {
+			if o.shared || o.Resolved == nil || maps.Equal(o.Resolved, resolved[o.Name]) ||
+				slices.ContainsFunc(changed, func(c Service) bool { return c.ID == o.ID }) {
+				continue
+			}
+			changed = append(changed, o)
 		}
 		for _, o := range changed {
 			switched = append(switched, o.Name)

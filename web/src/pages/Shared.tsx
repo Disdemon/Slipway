@@ -1,0 +1,170 @@
+import { useState, type FormEvent } from 'react'
+import { api, type EnvChange, type Service, type SharedVariables } from '../api'
+import { useResource } from '../live'
+import { useCan } from '../me'
+import { Button, Card, Code, Confirm, ErrorNote, Field, Icon, Input, toast } from '../ui'
+import { ValueInput } from './Connect'
+
+// The variables of an environment that its services can refer to as
+// ${{shared.NAME}}. See docs/adr/0063-shared-variables.md.
+
+type Row = { key: string; value: string; secret: boolean }
+
+const rowsOf = (v: SharedVariables): Row[] => [
+  ...Object.entries(v.env ?? {}).map(([key, value]) => ({ key, value, secret: false })),
+  ...(v.secret_keys ?? []).map((key) => ({ key, value: '', secret: true })),
+].sort((a, b) => a.key.localeCompare(b.key))
+
+const names = (list: string[]) => (list.length < 2 ? list.join('') : `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}`)
+
+export function SharedCard({ project, env, services }: { project: string; env: string; services: Service[] }) {
+  const res = useResource(() => api.shared(project, env), [project, env])
+  const deploy = useCan('developer')
+  // The variable being edited; '' is a new one.
+  const [editing, setEditing] = useState<string | null>(null)
+  const [removing, setRemoving] = useState<Row | null>(null)
+  const v = res.data
+  const rows = v ? rowsOf(v) : []
+  const used = (key: string) => v?.used_by?.[key] ?? []
+  const save = async (change: EnvChange, done: string) => {
+    const out = await api.setShared(project, env, change)
+    toast([done, ...(out.notes ?? [])].join('. '))
+    setEditing(null)
+    res.reload()
+  }
+  return (
+    <Card title="Shared variables" actions={deploy && v && editing === null && (
+      <Button size="sm" onClick={() => setEditing('')}><Icon name="plus" className="size-3.5" /> New shared variable</Button>
+    )}>
+      <p className="px-5 pt-4 text-sm text-zinc-500">
+        Set a value once and use it in any service of {env}. A service gets only the ones it asks for, in its Variables tab.
+      </p>
+      {res.error && <div className="px-5 pt-4"><ErrorNote>{res.error}</ErrorNote></div>}
+      {v && editing === '' && (
+        <div className="px-5 pt-4"><SharedForm services={services} taken={rows.map((r) => r.key)} env={v.env ?? {}} used={[]} onSave={save} onClose={() => setEditing(null)} /></div>
+      )}
+      <ul className="mt-4 divide-y divide-line border-t border-line empty:hidden">
+        {rows.map((r) => (editing === r.key && v ? (
+          <li key={r.key} className="px-5 py-4"><SharedForm row={r} services={services} taken={[]} env={v.env ?? {}} used={used(r.key)} onSave={save} onClose={() => setEditing(null)} /></li>
+        ) : (
+          <li key={r.key} className="flex items-center gap-x-3 gap-y-1 px-5 py-2.5 text-sm max-sm:flex-wrap">
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="flex items-center gap-1.5 font-mono text-xs text-zinc-100">
+                <span className="truncate">{r.key}</span>
+                {r.secret && <Icon name="lock" className="size-3 text-amber-300/80" />}
+              </span>
+              <span className={`truncate font-mono text-xs text-zinc-500 ${r.secret ? 'tracking-widest' : ''}`} title={r.secret ? 'Secret: never shown again' : r.value}>{r.secret ? '••••••••' : r.value || 'empty'}</span>
+            </span>
+            <span className="shrink-0 text-xs text-zinc-500 max-sm:order-last max-sm:basis-full">{used(r.key).length ? `Used by ${names(used(r.key))}` : 'Not used yet'}</span>
+            {deploy && (
+              <span className="flex shrink-0 gap-1">
+                <Button size="sm" variant="ghost" aria-label={`Change ${r.key}`} disabled={editing !== null} onClick={() => setEditing(r.key)}>Change</Button>
+                <Button size="sm" variant="ghost" aria-label={`Remove ${r.key}`} disabled={editing !== null || used(r.key).length > 0}
+                  title={used(r.key).length ? `${names(used(r.key))} still ${used(r.key).length === 1 ? 'uses' : 'use'} it` : undefined} onClick={() => setRemoving(r)}>Remove</Button>
+              </span>
+            )}
+          </li>
+        )))}
+      </ul>
+      {v && rows.length === 0 && editing === null && (
+        <p className="border-t border-line px-5 py-5 text-center text-sm text-zinc-500">None yet. An API key that several services need is a good first one.</p>
+      )}
+      {removing && v && (
+        <Confirm title={`Remove ${removing.key}?`} danger confirm={`Remove ${removing.key}`} body="No service uses it, so nothing restarts. Its value cannot be brought back."
+          onConfirm={() => {
+            const env = { ...v.env }
+            delete env[removing.key]
+            return save(removing.secret ? { secrets: { [removing.key]: null } } : { env }, `Removed ${removing.key}`)
+          }} onClose={() => setRemoving(null)} />
+      )}
+    </Card>
+  )
+}
+
+// SharedForm adds a shared variable, or gives one a new value.
+function SharedForm({ row, services, taken, env, used, onSave, onClose }: {
+  row?: Row
+  services: Service[]
+  taken: string[]
+  // env are all the plain ones: saving replaces them together.
+  env: Record<string, string>
+  used: string[]
+  onSave: (change: EnvChange, done: string) => Promise<void>
+  onClose: () => void
+}) {
+  const [key, setKey] = useState(row?.key ?? '')
+  const [value, setValue] = useState(row?.value ?? '')
+  // Names of credentials are secrets, until someone says otherwise.
+  const [marked, setSecret] = useState<boolean | undefined>(row?.secret)
+  const secret = marked ?? /(_|^)(KEY|TOKEN|SECRET|PASSWORD|PASS|PRIVATE)(_|$)/i.test(key)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) return setError('A name is letters, digits and underscores, and does not start with a digit.')
+    if (taken.includes(key)) return setError(`${key} exists already. Change that one instead.`)
+    if (secret && !value) return setError('Give the secret a value.')
+    setBusy(true)
+    setError('')
+    try {
+      await onSave(secret ? { secrets: { [key]: value } } : { env: { ...env, [key]: value } }, `Saved ${key}`)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+      setBusy(false)
+    }
+  }
+  return (
+    <form onSubmit={submit} aria-label={row ? `Change ${row.key}` : 'New shared variable'} className="space-y-3 rounded-xl border border-line-strong bg-canvas/50 p-4">
+      <div className="grid gap-3 sm:grid-cols-[2fr_3fr]">
+        <Field label="Name"><Input mono value={key} readOnly={!!row} autoFocus={!row} placeholder="STRIPE_KEY" onChange={(e) => setKey(e.target.value.replace(/\s/g, ''))} /></Field>
+        <Field label={row?.secret ? 'New value' : 'Value'}>
+          <span className="flex">
+            <ValueInput aria-label="Value" value={value} onChange={setValue} others={services} type={secret ? 'password' : 'text'} placeholder={row?.secret ? 'replaces the stored one' : 'value'}
+              className="h-9 rounded-lg border border-line bg-canvas px-3 font-mono text-[13px] text-zinc-100 placeholder:text-zinc-600 focus:border-accent focus:outline-none" />
+          </span>
+        </Field>
+      </div>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        {row ? (
+          <span className="text-xs text-zinc-500">{used.length ? `Saving deploys ${names(used)} again.` : 'No service uses it yet.'}</span>
+        ) : (
+          <label className="flex cursor-pointer items-center gap-2 text-sm text-zinc-300">
+            <input type="checkbox" checked={secret} onChange={(e) => setSecret(e.target.checked)} className="accent-[var(--color-accent)]" />
+            Secret <span className="text-xs text-zinc-500">hidden once saved</span>
+          </label>
+        )}
+        <span className="ml-auto flex gap-2">
+          <Button size="sm" variant="ghost" onClick={onClose}>Cancel</Button>
+          <Button size="sm" variant="accent" type="submit" busy={busy} disabled={!key || (!!row && value === row.value)}>{used.length ? 'Save and deploy' : 'Save'}</Button>
+        </span>
+      </div>
+      {error && <ErrorNote>{error}</ErrorNote>}
+    </form>
+  )
+}
+
+// SharedList offers the shared variables a service does not use yet.
+export function SharedList({ shared, values, taken, onAdd }: {
+  shared: SharedVariables
+  values: string[]
+  // taken are the names the service's variables have already.
+  taken: string[]
+  onAdd: (key: string, value: string) => void
+}) {
+  return (
+    <ul className="divide-y divide-line rounded-xl border border-line">
+      {rowsOf(shared).map((r) => {
+        const has = values.some((v) => new RegExp(`\\$\\{\\{\\s*shared\\.${r.key}\\s*\\}\\}`).test(v))
+        return (
+          <li key={r.key} className="flex items-center gap-3 px-3.5 py-2">
+            <Icon name={r.secret ? 'lock' : 'key'} className={`size-3.5 shrink-0 ${r.secret ? 'text-amber-300/80' : 'text-zinc-500'}`} />
+            <span className="min-w-0 flex-1 truncate font-mono text-xs"><span className="text-zinc-200">{r.key}</span>{!r.secret && <span className="ml-3 text-zinc-500">{r.value}</span>}</span>
+            {has ? <span className="flex items-center gap-1 text-xs text-zinc-400"><Icon name="check" className="size-3.5 text-emerald-300" />Added</span>
+              : taken.includes(r.key) ? <span className="text-xs text-zinc-500">It has its own <Code>{r.key}</Code></span>
+              : <Button size="sm" aria-label={`Use ${r.key}`} onClick={() => onAdd(r.key, `\${{shared.${r.key}}}`)}>Use</Button>}
+          </li>
+        )
+      })}
+    </ul>
+  )
+}

@@ -41,7 +41,7 @@ const referenceRe = /\$\{\{\s*([A-Za-z0-9_.-]+?)\.[A-Za-z_][A-Za-z0-9_]*\s*\}\}/
 export function references(s: Service): string[] {
   const out = new Set<string>()
   for (const v of Object.values(s.spec.env ?? {})) {
-    for (const m of v.matchAll(referenceRe)) if (m[1] !== s.name) out.add(m[1])
+    for (const m of v.matchAll(referenceRe)) if (m[1] !== s.name && m[1] !== 'shared') out.add(m[1])
   }
   return [...out]
 }

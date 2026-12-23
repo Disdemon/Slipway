@@ -89,6 +89,11 @@ func TestPreviews(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	if _, _, err := s.SetShared(ctx, "shop", "", EnvChange{Env: map[string]string{"HOST": "shop-db", "STRIPE_KEY": "live"},
+		Secrets: map[string]*string{"TOKEN": strPtr("s")}}, t0); err != nil {
+		t.Fatal(err)
+	}
+
 	commit := "1111111111111111111111111111111111111111"
 	req := PreviewRequest{Project: "shop", RepoURL: repo, Repository: "acme/shop", PR: 12, Branch: "feature/cart",
 		Commit: commit, Title: "Add a cart", URL: "https://github.com/acme/shop/pull/12", Author: "ada"}
@@ -116,8 +121,11 @@ func TestPreviews(t *testing.T) {
 	if !sync.Created || sync.Preview.Project != "shop" || sync.Preview.Environment != "pr-12" || !sync.Preview.ExpiresAt.Equal(t0.Add(DefaultPreviewTTL)) {
 		t.Fatalf("preview = %+v", sync)
 	}
-	// Skipped: worker, db's secret, and web's reference to it.
-	if len(sync.Skipped) != 3 || len(sync.Services) != 3 || len(sync.Build) != 1 || sync.Build[0].Name != "web" {
+	if v, err := s.GetShared(ctx, "shop", "pr-12"); err != nil || v.Env["HOST"] != "shop-pr-12-db" || v.Env["STRIPE_KEY"] != "test" || len(v.SecretKeys) != 0 {
+		t.Fatalf("the preview's shared variables: %+v, %v", v, err)
+	}
+	// Skipped: worker, db's secret, web's reference to it, and the shared secret.
+	if len(sync.Skipped) != 4 || len(sync.Services) != 3 || len(sync.Build) != 1 || sync.Build[0].Name != "web" {
 		t.Fatalf("services = %d, build = %d, skipped = %q", len(sync.Services), len(sync.Build), sync.Skipped)
 	}
 	if !slices.Equal(sync.Change.Nodes, []string{"n1"}) {

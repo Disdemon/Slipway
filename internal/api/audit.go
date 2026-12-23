@@ -54,6 +54,8 @@ var auditActions = map[string]string{
 	"PUT /api/v1/projects/{project}/previews":                                  "preview.settings.set",
 	"DELETE /api/v1/projects/{project}/previews":                               "preview.disable",
 	"DELETE /api/v1/projects/{project}/previews/{environment}":                 "preview.remove",
+	"PUT /api/v1/projects/{project}/shared":                                    "shared.set",
+	"POST /api/v1/projects/{project}/services/{name}/duplicate":                "service.duplicate",
 	"POST /api/v1/projects/{project}/environments":                             "environment.create",
 	"DELETE /api/v1/projects/{project}/environments/{environment}":             "environment.delete",
 	"PUT /api/v1/projects/{project}/stacks/{name}":                             "stack.put",

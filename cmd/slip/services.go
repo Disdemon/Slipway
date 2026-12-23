@@ -502,6 +502,38 @@ func workloadState(s serviceView) (state, container, msg string) {
 	return state, shortID(s.Status.ContainerID), msg
 }
 
+func duplicateService(c *client, args []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("duplicate", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	fs.Usage = func() {
+		fmt.Fprint(stderr, `Usage: slip duplicate [--project P] [--environment E] [--detach] NAME NEW-NAME
+
+Makes a new service in the same environment with the settings, variables and
+secrets of another. It gets none of its data: volumes start empty, and a
+database is a new one with its own passwords. Domains, ports open on the
+server and cron jobs stay with the first one.
+
+Flags:
+`)
+		fs.PrintDefaults()
+	}
+	scope := addScopeFlags(fs)
+	detach := fs.Bool("detach", false, "return at once instead of waiting for the deploy")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 2 {
+		fs.Usage()
+		return errors.New("duplicate needs a service and a name for the new one")
+	}
+	var svc serviceView
+	if err := c.do(http.MethodPost, scope.ref(fs.Arg(0)).path("/duplicate"), map[string]string{"name": fs.Arg(1)}, &svc); err != nil {
+		return err
+	}
+	printNotes(stdout, svc.Notes)
+	return reportBuild(c, svc, !*detach, waitTimeout(svc.Spec)+defaultBuildWait, stdout)
+}
+
 func removeService(c *client, args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("rm", flag.ContinueOnError)
 	fs.SetOutput(stderr)

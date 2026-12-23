@@ -12,10 +12,12 @@ import { DomainsTab } from './Domains'
 import { ServiceMetricsTab } from './Metrics'
 import { activeMove, MoveStatus, ServerSection } from './Move'
 import { CommandEditor, commandText, FilesEditor, HealthEditor, healthText, LimitsEditor, PortsEditor, StorageEditor, variablesOf } from './ServiceEditors'
+import { Duplicate } from './Duplicate'
+import { SharedList } from './Shared'
 import { useResource } from '../live'
 import { ServiceTile } from '../logos'
 import { useCan } from '../me'
-import { navigate, projectPath, servicePath, type PanelTab } from '../router'
+import { Link, navigate, projectPath, servicePath, type PanelTab } from '../router'
 import { Button, Code, Confirm, CopyButton, ErrorNote, Host, Icon, Input, Loading, Menu, MenuItem, Pill, Status, Tabs, toast, type IconName, type Tone } from '../ui'
 // The terminal loads only when opened: xterm.js is most of its weight.
 const ShellTab = lazy(() => import('./Shell').then((m) => ({ default: m.ShellTab })))
@@ -41,6 +43,7 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
     return { service, deploys, builds, nodes, node: nodes.find((n) => n.id === service.node_id) }
   }, [project, env, name])
   const [action, setAction] = useState<Action | null>(null)
+  const [duplicating, setDuplicating] = useState(false)
   // The open deployment; undefined until someone opens or closes one.
   const [opened, setOpened] = useState<string | null | undefined>(undefined)
   const [diagnoseStart, setDiagnoseStart] = useState<DiagnoseStart | null>(null)
@@ -122,22 +125,27 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-1.5 max-sm:order-last max-sm:w-full">
-            {deploy && (s.git ? (
+            {deploy && (
               <>
-                <Button variant="accent" onClick={() => setAction(build)}><Icon name="rocket" /> Deploy</Button>
+                {!s.git ? <Button onClick={() => setAction(redeploy)} disabled={!canRedeploy}><Icon name="refresh" /> Redeploy</Button> :                 <Button variant="accent" onClick={() => setAction(build)}><Icon name="rocket" /> Deploy</Button>}
                 <Menu align="right" button={(open) => (
                   <button type="button" aria-label="More actions" aria-expanded={open} title="More actions" className="grid size-8 place-items-center rounded-lg border border-line-strong bg-raised text-zinc-300 hover:bg-hover"><Icon name="dots" /></button>
                 )}>
-                  {(close) => (
-                    <button type="button" role="menuitem" disabled={!canRedeploy} onClick={() => { close(); setAction(redeploy) }}
+                  {(close) => (<>
+                    {s.git && <button type="button" role="menuitem" disabled={!canRedeploy} onClick={() => { close(); setAction(redeploy) }}
                       className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm text-zinc-200 hover:bg-hover disabled:opacity-50">
                       <Icon name="refresh" className="mt-0.5 text-zinc-500" />
                       <span>Redeploy<span className="block text-xs text-zinc-500">Fresh containers, without a new build</span></span>
-                    </button>
-                  )}
+                    </button>}
+                    {!s.preview && <button type="button" role="menuitem" onClick={() => { close(); setDuplicating(true) }}
+                      className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm text-zinc-200 hover:bg-hover">
+                      <Icon name="copy" className="mt-0.5 text-zinc-500" />
+                      <span>Duplicate…<span className="block text-xs text-zinc-500">A new service with the same settings</span></span>
+                    </button>}
+                  </>)}
                 </Menu>
               </>
-            ) : <Button onClick={() => setAction(redeploy)} disabled={!canRedeploy}><Icon name="refresh" /> Redeploy</Button>)}
+            )}
           </div>
           <CloseButton onClose={onClose} />
         </div>
@@ -225,6 +233,7 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
         })} />}
       </div>
 
+      {duplicating && <Duplicate s={s} onClose={() => setDuplicating(false)} />}
       {action && (
         <Confirm title={action.title} body={action.body} confirm={action.confirm} danger={action.danger}
           onConfirm={async () => {
@@ -508,6 +517,8 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
     ...(s.domains[0] ? [['SLIPWAY_PUBLIC_URL', `https://${s.domains[0].host}`] as [string, string]] : []),
   ]
   const others = siblings.filter((x) => x.name !== s.name)
+  const shared = useResource(() => api.shared(s.project, s.environment), [s.project, s.environment]).data
+  const hasShared = !!shared && Object.keys(shared.env ?? {}).length + (shared.secret_keys ?? []).length > 0
   const cell = 'h-8 min-w-0 text-ellipsis rounded-md border border-transparent bg-transparent px-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 hover:border-line focus:border-accent focus:bg-canvas focus:outline-none'
 
   return (
@@ -563,7 +574,7 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
                       onChange={(e) => update(r.id, { key: e.target.value.replace(/\s/g, '') })}
                       className={`${cell} w-[38%] shrink-0 max-sm:w-auto max-sm:flex-1 ${r.removed ? 'line-through' : ''} ${r.stored ? 'cursor-default hover:border-transparent focus:border-transparent focus:bg-transparent' : ''}`} />
                     {editable ? (
-                      <ValueInput aria-label={`Value of ${r.key || 'variable'}`} value={r.value} others={others}
+                      <ValueInput aria-label={`Value of ${r.key || 'variable'}`} value={r.value} others={others} shared={shared}
                         placeholder={r.replace ? 'new value' : others.length ? 'value, or ${ for another service\'s' : 'value'} type={shown ? 'text' : 'password'}
                         onChange={(value) => update(r.id, { value })} className={`${cell} max-sm:order-2 max-sm:ml-7`} />
                     ) : (
@@ -630,11 +641,18 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
             )}
         </Section>
 
+        <Section title="Shared variables" hint={`set once for all of ${s.environment}`} actions={
+          <Link to={projectPath(s.project, s.environment, '/settings')} className="text-xs text-accent-strong hover:underline">{hasShared ? 'Manage' : 'Add one'}</Link>
+        }>
+          {hasShared && <SharedList shared={shared} values={live.map((r) => r.value)} taken={live.map((r) => r.key.trim())} onAdd={(k, v) => add(false, k, v)} />}
+          {shared && !hasShared && <p className="text-xs text-zinc-500">When several services need the same value, such as an API key, keep it in one place and use it here.</p>}
+        </Section>
+
         <Section title="Provided by Slipway">
           <ul className="overflow-hidden rounded-xl border border-line">
             {builtins.map(([k, v]) => (
-              <li key={k} className="flex items-center gap-2 border-b border-line px-4 py-2 font-mono text-xs last:border-b-0">
-                <span className="w-[42%] text-zinc-400">{k}</span><span className="truncate text-zinc-500">{v}</span>
+              <li key={k} className="flex items-center gap-x-2 border-b border-line px-4 py-2 font-mono text-xs last:border-b-0 max-sm:flex-col max-sm:items-start">
+                <span className="w-[42%] text-zinc-400 max-sm:w-auto">{k}</span><span className="truncate text-zinc-500">{v}</span>
               </li>
             ))}
           </ul>

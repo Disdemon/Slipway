@@ -2,6 +2,9 @@ package controlplane
 
 import (
 	"context"
+	"errors"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -75,4 +78,41 @@ func TestBrokerDropsForSlowSubscribers(t *testing.T) {
 	}
 	sub.Close()
 	b.Publish(Event{Kind: EventNode}) // no subscriber, no block
+}
+
+func TestSharedAndDuplicate(t *testing.T) {
+	cp := newControlPlane(t, nil)
+	ctx := context.Background()
+	key := "k1"
+	if _, err := cp.SetShared(ctx, "default", "", state.EnvChange{Secrets: map[string]*string{"KEY": &key}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cp.PutService(ctx, "default", "", workload.Spec{Name: "web", Image: "nginx", Env: map[string]string{"K": "${{shared.KEY}}"}}, state.ServiceOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	sub := cp.Subscribe()
+	defer sub.Close()
+	v, err := cp.DuplicateService(ctx, "default", "", "web", "web2")
+	if err != nil || v.Name != "web2" || v.Deploy.Number != 1 || v.Workload().Env["K"] != "k1" {
+		t.Fatalf("%+v %v", v, err)
+	}
+	if e := next(t, sub); e.Service != "web2" {
+		t.Errorf("%+v", e)
+	}
+	// What an AI is sent must not have it.
+	if got, err := cp.environmentSecrets(ctx, v.Service); err != nil || !slices.Contains(got, "k1") {
+		t.Errorf("secrets to hide: %q %v", got, err)
+	}
+	if out, err := cp.Eject(ctx, "default", "", true); err != nil || !strings.Contains(out.Files[".env"], "SHARED_KEY='k1'") {
+		t.Errorf("exported %q %v", out.Files[".env"], err)
+	}
+	if v, err := cp.Shared(ctx, "default", ""); err != nil || len(v.UsedBy["KEY"]) != 2 {
+		t.Errorf("%+v %v", v, err)
+	}
+	if _, err := cp.DuplicateService(ctx, "default", "", "web", "web2"); !errors.Is(err, ErrConflict) {
+		t.Errorf("twice: %v", err)
+	}
+	if _, err := cp.SetShared(ctx, "default", "", state.EnvChange{Secrets: map[string]*string{"KEY": nil}}); !errors.Is(err, ErrInvalidArgument) {
+		t.Errorf("removing one that is used: %v", err)
+	}
 }

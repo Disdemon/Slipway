@@ -33,7 +33,11 @@ func (cp *ControlPlane) Eject(ctx context.Context, project, env string, withSecr
 	if err != nil {
 		return eject.Output{}, err
 	}
-	out, err := eject.Eject(eject.Input{Project: project, Environment: env, Services: services, WithSecrets: withSecrets})
+	shared, err := cp.store.SharedService(ctx, project, env)
+	if err != nil {
+		return eject.Output{}, storeErr(err)
+	}
+	out, err := eject.Eject(eject.Input{Project: project, Environment: env, Services: services, Shared: shared, WithSecrets: withSecrets})
 	if err != nil {
 		return out, err
 	}

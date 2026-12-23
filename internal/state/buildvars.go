@@ -306,8 +306,12 @@ func (s *PostgresStore) BuildValues(ctx context.Context, nodeID, workloadName st
 	if i < 0 {
 		return out, ErrNotFound
 	}
-	out.Variables, out.Missing = BuildInputs(env[i], env)
-	out.Mask = referencedSecrets(env[i], env)
+	svc := env[i]
+	if env, err = s.withShared(ctx, s.pool, envID, env); err != nil {
+		return out, err
+	}
+	out.Variables, out.Missing = BuildInputs(svc, env)
+	out.Mask = referencedSecrets(svc, env)
 	if out.VariablesKey, err = s.buildKey(projectID, "variables", out.Variables); err != nil {
 		return out, err
 	}
