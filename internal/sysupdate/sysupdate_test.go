@@ -165,6 +165,7 @@ func wait(t *testing.T, u *Updater) *agentv1.SystemInstall {
 	t.Helper()
 	for range 2000 {
 		if in := u.Status().GetInstall(); in.GetFinishedAt() != nil {
+			u.watcher.Wait() // it still writes to the test's directory
 			return in
 		}
 		time.Sleep(5 * time.Millisecond)

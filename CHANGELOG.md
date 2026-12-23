@@ -15,6 +15,8 @@ workflow fails for a tag without one.
 - Settings are in sections with addresses of their own, such as
   `/settings#backups`.
 - Fixed: a project's settings page was blank in the newest browsers.
+- Fixed: a new MongoDB database could, rarely, never take a write until it was
+  restarted.
 - Fixed: a Postgres database with version `18-alpine` stopped as soon as it
   started, and one could be changed from `17-alpine` to `18-alpine`, which its
   data does not survive.
@@ -99,6 +101,8 @@ workflow fails for a tag without one.
   into a new project or one you have. Twenty are tested by Slipway every week.
   A test server starts each of the others every week too, and the Marketplace
   says which ones start and why one did not.
+- Fixed: a cron job that failed could go on showing as running, when another
+  job on the server changed at the same moment.
 - Fixed: some community apps deployed only in part, because their app and its
   database waited for each other, or because a folder's path ended in a slash.
   A Compose file of your own with such a path works now too.
