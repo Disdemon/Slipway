@@ -917,10 +917,13 @@ func (w *Workloads) containerConfig(spec workload.Spec, image, hash string) dock
 			cfg.Labels[LabelNet] = key
 		}
 	}
-	for k, v := range spec.Env {
+	for k, v := range spec.ContainerEnv() {
 		cfg.Env = append(cfg.Env, k+"="+v)
 	}
 	sort.Strings(cfg.Env)
+	for _, f := range spec.Files {
+		cfg.Files = append(cfg.Files, docker.File{Path: f.Path, Content: spec.Env[f.Variable]})
+	}
 
 	for _, p := range spec.Normalized().Ports {
 		key := strconv.Itoa(p.ContainerPort) + "/" + p.Protocol
@@ -1110,6 +1113,9 @@ func (w *Workloads) JobConfig(ctx context.Context, desired Desired, name string,
 	}
 	if spec == nil {
 		return docker.ContainerConfig{}, fmt.Errorf("%s is not deployed on this server", name)
+	}
+	if err := spec.MissingFile(); err != nil {
+		return docker.ContainerConfig{}, err
 	}
 	if serving {
 		image, err := w.servingImage(ctx, *spec)

@@ -9,11 +9,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"path"
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 
 	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
 )
@@ -35,6 +37,47 @@ type Spec struct {
 	// database migration. Nil means none. See
 	// docs/adr/0048-pre-deploy-command.md.
 	PreDeploy *PreDeploy `json:"pre_deploy,omitempty"`
+	// Files are written into the container before it starts. See
+	// docs/adr/0056-config-files.md.
+	Files []File `json:"files,omitempty"`
+}
+
+// File is a file in the container whose content is the value of a variable.
+// The container does not get that variable itself.
+type File struct {
+	Path     string `json:"path"`
+	Variable string `json:"variable"`
+}
+
+// FileVariable is the name of a variable for a file's content when nobody
+// gave one: FILE_ETC_APP_CONF for /etc/app.conf.
+func FileVariable(path string) string {
+	name := strings.Trim(notVariableRe.ReplaceAllString(strings.ToUpper(path), "_"), "_")
+	return "FILE_" + name
+}
+
+// ContainerEnv is the variables the container gets: all but the contents of
+// its files.
+func (s Spec) ContainerEnv() map[string]string {
+	if len(s.Files) == 0 {
+		return s.Env
+	}
+	env := maps.Clone(s.Env)
+	for _, f := range s.Files {
+		delete(env, f.Variable)
+	}
+	return env
+}
+
+// MissingFile returns an error naming a file whose content is not set, as
+// that of a secret is not in a copied environment.
+func (s Spec) MissingFile() error {
+	for _, f := range s.Files {
+		if _, ok := s.Env[f.Variable]; !ok {
+			return fmt.Errorf("the file %s has no content yet: set the variable or secret %s", f.Path, f.Variable)
+		}
+	}
+	return nil
 }
 
 // PreDeploy is a command run in a container of its own, once per deploy,
@@ -99,11 +142,17 @@ const (
 	minMemory     = 6 << 20 // Docker refuses less
 	maxCPUMillis  = 1_000_000
 	maxImageBytes = 512
+	maxFiles      = 32
+	// MaxFileBytes is how much a workload's files may hold together: the
+	// agent gets them with the rest of its desired state.
+	MaxFileBytes = 512 << 10
 )
 
 var (
-	nameRe   = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
-	volumeRe = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$`)
+	nameRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+	// notVariableRe matches what a variable's name leaves out of a path.
+	notVariableRe = regexp.MustCompile(`[^A-Z0-9]+`)
+	volumeRe      = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$`)
 )
 
 // Validate checks a spec on its own. ValidateSet checks a node's workloads
@@ -164,6 +213,36 @@ func (s Spec) Validate() error {
 			add("two volumes are mounted at %s", v.Path)
 		}
 		paths[v.Path] = true
+	}
+	if len(s.Files) > maxFiles {
+		add("more than %d files", maxFiles)
+	}
+	total := 0
+	for _, f := range s.Files {
+		if !strings.HasPrefix(f.Path, "/") || path.Clean(f.Path) != f.Path || f.Path == "/" || len(f.Path) > 1024 || strings.ContainsFunc(f.Path, unicode.IsControl) {
+			add("file path %q must be a clean absolute path, such as /etc/app/config.yml", f.Path)
+		}
+		for _, dir := range []string{"/proc", "/sys", "/dev"} {
+			if f.Path == dir || strings.HasPrefix(f.Path, dir+"/") {
+				add("file %s: %s belongs to the system", f.Path, dir)
+			}
+		}
+		if f.Variable == "" || strings.ContainsAny(f.Variable, "=\x00") {
+			add("file %s needs the name of the variable that holds its content", f.Path)
+		}
+		if paths[f.Path] {
+			add("%s is used twice, by a file and another file or a volume", f.Path)
+		}
+		for _, v := range s.Volumes {
+			if v.ReadOnly && strings.HasPrefix(f.Path, v.Path+"/") {
+				add("file %s is inside the read-only volume at %s", f.Path, v.Path)
+			}
+		}
+		paths[f.Path] = true
+		total += len(s.Env[f.Variable])
+	}
+	if total > MaxFileBytes {
+		add("files hold more than %d KiB together", MaxFileBytes>>10)
 	}
 	if s.MemoryBytes != 0 && s.MemoryBytes < minMemory {
 		add("memory limit must be at least 6 MiB")
@@ -252,6 +331,11 @@ func (s Spec) Normalized() Spec {
 	out.Volumes = slices.Clone(s.Volumes)
 	if len(out.Volumes) == 0 {
 		out.Volumes = nil
+	}
+	out.Files = slices.Clone(s.Files)
+	slices.SortFunc(out.Files, func(a, b File) int { return strings.Compare(a.Path, b.Path) })
+	if len(out.Files) == 0 {
+		out.Files = nil
 	}
 	if s.Health != nil {
 		h := *s.Health
@@ -351,6 +435,9 @@ func (s Spec) Proto() *agentv1.Workload {
 	for _, v := range s.Volumes {
 		w.Volumes = append(w.Volumes, &agentv1.VolumeMount{Name: v.Name, Path: v.Path, ReadOnly: v.ReadOnly})
 	}
+	for _, f := range s.Files {
+		w.Files = append(w.Files, &agentv1.ConfigFile{Path: f.Path, Variable: f.Variable})
+	}
 	if h := s.Health; h != nil {
 		w.Health = &agentv1.HealthCheck{Path: h.Path, Port: uint32(h.Port), TimeoutSeconds: uint32(h.TimeoutSeconds)}
 	}
@@ -389,6 +476,9 @@ func FromProto(w *agentv1.Workload) Spec {
 	}
 	for _, v := range w.GetVolumes() {
 		s.Volumes = append(s.Volumes, Volume{Name: v.GetName(), Path: v.GetPath(), ReadOnly: v.GetReadOnly()})
+	}
+	for _, f := range w.GetFiles() {
+		s.Files = append(s.Files, File{Path: f.GetPath(), Variable: f.GetVariable()})
 	}
 	if h := w.GetHealth(); h != nil {
 		s.Health = &HealthCheck{Path: h.GetPath(), Port: int(h.GetPort()), TimeoutSeconds: int(h.GetTimeoutSeconds())}

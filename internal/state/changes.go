@@ -93,6 +93,14 @@ func describeChange(old Service, found bool, now Service) []string {
 	} else if !slices.Equal(o.Volumes, n.Volumes) {
 		add("volumes changed")
 	}
+	if added, gone := diffNames(filePaths(o.Files), filePaths(n.Files)); len(added)+len(gone) > 0 {
+		if len(added) > 0 {
+			add("added file %s", strings.Join(added, ", "))
+		}
+		if len(gone) > 0 {
+			add("removed file %s", strings.Join(gone, ", "))
+		}
+	}
 	if o.MemoryBytes != n.MemoryBytes {
 		add("memory %s → %s", memoryLabel(o.MemoryBytes), memoryLabel(n.MemoryBytes))
 	}

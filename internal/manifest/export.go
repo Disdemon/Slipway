@@ -127,6 +127,13 @@ func writeService(b *strings.Builder, s state.Service) {
 		}
 		fmt.Fprintf(b, "volumes = %s\n", list(vs))
 	}
+	if len(s.Spec.Files) > 0 {
+		var fs []string
+		for _, f := range s.Spec.Files {
+			fs = append(fs, quote(f.Path)+" = "+quote(f.Variable))
+		}
+		fmt.Fprintf(b, "files = { %s }\n", strings.Join(fs, ", "))
+	}
 	if s.Replicas > 1 {
 		fmt.Fprintf(b, "replicas = %d\n", s.Replicas)
 	}

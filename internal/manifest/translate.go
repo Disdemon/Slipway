@@ -44,6 +44,12 @@ func Translate(f *File, src compose.Source, uploads map[string]string) ([]compos
 		for _, v := range vs {
 			p.Spec.Volumes = append(p.Spec.Volumes, workload.Volume{Name: v.name, Path: v.path, ReadOnly: v.readOnly})
 		}
+		if s.Files != nil {
+			p.Spec.Files = []workload.File{} // an empty table takes them away
+			for _, file := range slices.Sorted(maps.Keys(s.Files)) {
+				p.Spec.Files = append(p.Spec.Files, workload.File{Path: file, Variable: s.Files[file]})
+			}
+		}
 		if s.Health != nil {
 			h, _ := health(s.Health)
 			p.Spec.Health = &workload.HealthCheck{Path: h.path, Port: h.port, TimeoutSeconds: h.timeout}

@@ -94,3 +94,35 @@ func (s *server) changeSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, v)
 }
+
+// FileRequest is the body of PUT .../services/{name}/files: a text file to
+// write into the service's container before it starts.
+type FileRequest struct {
+	Path    string `json:"path"`
+	Content string `json:"content"`
+	// Secret keeps the content as a secret: it is not shown again.
+	Secret bool `json:"secret,omitempty"`
+}
+
+func (s *server) setFile(w http.ResponseWriter, r *http.Request) {
+	var req FileRequest
+	if !decodeStrict(w, r, &req, 4<<20) {
+		return
+	}
+	v, err := s.cp.SetFile(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"),
+		state.FileChange{Path: req.Path, Content: req.Content, Secret: req.Secret})
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, v)
+}
+
+func (s *server) removeFile(w http.ResponseWriter, r *http.Request) {
+	v, err := s.cp.RemoveFile(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"), r.URL.Query().Get("path"))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, v)
+}

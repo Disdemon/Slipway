@@ -488,6 +488,11 @@ type Store interface {
 	// ChangeSettings changes how a service's container runs; what the
 	// change leaves out stays.
 	ChangeSettings(ctx context.Context, project, env, name string, ch SettingsChange, now time.Time) (Service, Change, error)
+	// SetFile adds a config file to a service or replaces its content, which
+	// is kept as one of its variables, or as a secret.
+	SetFile(ctx context.Context, project, env, name string, f FileChange, now time.Time) (Service, Change, error)
+	// RemoveFile takes a config file and its content off a service.
+	RemoveFile(ctx context.Context, project, env, name, path string, now time.Time) (Service, Change, error)
 
 	// GetService returns one service.
 	GetService(ctx context.Context, project, env, name string) (Service, error)

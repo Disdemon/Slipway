@@ -8,15 +8,15 @@ import { Button, ErrorNote, Field, Icon, Input } from '../ui'
 const digits = (v: string) => v.replace(/\D/g, '')
 const portOK = (v: string) => Number(v) >= 1 && Number(v) <= 65535
 
-// useSave saves a change, and says whether it is under way or went wrong.
-function useSave(s: Service, onSaved: () => void) {
+// useRun makes a change, and says whether it is under way or went wrong.
+function useRun(onSaved: () => void) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const save = async (change: SettingsChange) => {
+  const run = async (action: () => Promise<unknown>) => {
     setBusy(true)
     setError('')
     try {
-      await api.changeSettings(s.project, s.environment, s.name, change)
+      await action()
       onSaved()
       return true
     } catch (e) {
@@ -26,7 +26,12 @@ function useSave(s: Service, onSaved: () => void) {
       setBusy(false)
     }
   }
-  return { busy, error, save }
+  return { busy, error, run }
+}
+
+function useSave(s: Service, onSaved: () => void) {
+  const { busy, error, run } = useRun(onSaved)
+  return { busy, error, save: (change: SettingsChange) => run(() => api.changeSettings(s.project, s.environment, s.name, change)) }
 }
 
 // SettingForm is one setting's fields, with a Save that shows once they change.
@@ -276,5 +281,124 @@ export function PortsEditor({ s, onSaved }: { s: Service; onSaved: () => void })
       )}
       {error && <ErrorNote>{error}</ErrorNote>}
     </div>
+  )
+}
+
+// variablesOf is a service's variables without the contents of its config
+// files, which are kept among them but are not the app's.
+export function variablesOf(s: Service): { env: Record<string, string>; secrets: string[] } {
+  const files = (s.spec.files ?? []).map((f) => f.variable)
+  return {
+    env: Object.fromEntries(Object.entries(s.spec.env ?? {}).filter(([k]) => !files.includes(k))),
+    secrets: (s.secret_keys ?? []).filter((k) => !files.includes(k)),
+  }
+}
+
+// FilesEditor writes text files into a service's container.
+export function FilesEditor({ s, canEdit, onSaved }: { s: Service; canEdit: boolean; onSaved: () => void }) {
+  const files = [...(s.spec.files ?? [])].sort((a, b) => a.path.localeCompare(b.path))
+  const contentOf = (variable: string) => s.spec.env?.[variable]
+  const isSecret = (variable: string) => !!s.secret_keys?.includes(variable)
+  // open is the path being edited; '' is a new file.
+  const [open, setOpen] = useState<string | null>(null)
+  const [removing, setRemoving] = useState('')
+  const { busy, error, run } = useRun(onSaved)
+  return (
+    <div className="space-y-3">
+      <div className="overflow-hidden rounded-xl border border-line text-sm empty:hidden">
+        {files.map((f) => {
+          const secret = isSecret(f.variable)
+          const content = contentOf(f.variable)
+          return (
+            <div key={f.path} className="border-b border-line px-4 py-2.5 last:border-b-0">
+              <div className="flex items-center justify-between gap-3">
+                <span className="min-w-0">
+                  <span className="block break-all font-mono text-xs text-zinc-200">{f.path}</span>
+                  <span className={`block text-xs ${!secret && content === undefined ? 'text-amber-300' : 'text-zinc-500'}`}>
+                    {secret ? 'secret' : content === undefined ? 'has no content yet: the app cannot start without it' : lines(content)}
+                  </span>
+                </span>
+                {canEdit && open !== f.path && removing !== f.path && (
+                  <span className="flex shrink-0 gap-1">
+                    <Button size="sm" variant="ghost" aria-label={`${secret ? 'Replace' : 'Edit'} ${f.path}`} onClick={() => { setOpen(f.path); setRemoving('') }}>{secret ? 'Replace' : 'Edit'}</Button>
+                    <Button size="sm" variant="ghost" aria-label={`Remove ${f.path}`} onClick={() => { setRemoving(f.path); setOpen(null) }}>Remove</Button>
+                  </span>
+                )}
+              </div>
+              {!canEdit && content !== undefined && <pre className="mt-2 max-h-72 overflow-auto rounded-lg border border-line bg-canvas p-2.5 font-mono text-xs text-zinc-300">{content}</pre>}
+              {removing === f.path && (
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line-strong bg-raised px-3 py-2 text-xs text-zinc-300">
+                  <span className="min-w-0 flex-1 basis-56">This deploys the app without your file. If its image has one at this path, the app uses that.{secret ? ' Keep your own copy of the content: it is deleted here.' : ''}</span>
+                  <span className="flex gap-1.5">
+                    <Button size="sm" variant="danger" busy={busy} onClick={async () => { if (await run(() => api.removeFile(s.project, s.environment, s.name, f.path))) setRemoving('') }}>Remove and deploy</Button>
+                    <Button size="sm" variant="ghost" disabled={busy} onClick={() => setRemoving('')}>Cancel</Button>
+                  </span>
+                </div>
+              )}
+              {open === f.path && (
+                <FileForm service={s.name} className="mt-3" path={f.path} content={content ?? ''} secret={secret} taken={[]} busy={busy} onCancel={() => setOpen(null)}
+                  onSave={async (file) => { if (await run(() => api.setFile(s.project, s.environment, s.name, file))) setOpen(null) }} />
+              )}
+            </div>
+          )
+        })}
+        {open === '' && (
+          <FileForm service={s.name} className="px-4 py-3" taken={files.map((f) => f.path)} busy={busy} onCancel={() => setOpen(null)}
+            onSave={async (file) => { if (await run(() => api.setFile(s.project, s.environment, s.name, file))) setOpen(null) }} />
+        )}
+      </div>
+      {error && <ErrorNote>{error}</ErrorNote>}
+      {canEdit && open !== '' && <Button size="sm" onClick={() => { setOpen(''); setRemoving('') }}><Icon name="plus" className="size-3.5" /> Add a file</Button>}
+    </div>
+  )
+}
+
+const lines = (text: string) => {
+  const n = text === '' ? 0 : text.replace(/\n$/, '').split('\n').length
+  return n === 0 ? 'empty' : n === 1 ? '1 line' : `${n} lines`
+}
+
+function FileForm({ service, path: at, content: was = '', secret: hidden = false, taken, busy, className, onSave, onCancel }: {
+  service: string
+  // path is that of the file being edited; a new one has none.
+  path?: string
+  content?: string
+  secret?: boolean
+  taken: string[]
+  busy: boolean
+  className: string
+  onSave: (file: { path: string; content: string; secret: boolean }) => void
+  onCancel: () => void
+}) {
+  const [typed, setPath] = useState(at ?? '')
+  const [content, setContent] = useState(was)
+  const [secret, setSecret] = useState(hidden)
+  const path = at ?? (typed.trim().endsWith('/') ? '' : cleanFolder(typed))
+  const used = taken.includes(path)
+  // A secret's content is not known here, so saving replaces it.
+  const changed = !at || hidden || content !== was || secret !== hidden
+  const valid = !!path && !used && changed && !(hidden && content === '')
+  return (
+    <form aria-label={at ? `Edit ${at}` : 'Add a file'} className={`space-y-3 ${className}`}
+      onSubmit={(e) => { e.preventDefault(); if (valid && !busy) onSave({ path, content, secret }) }}>
+      {!at && (
+        <Field label="Path inside the app" hint="Where the app looks for it. If the image has a file there, yours replaces it.">
+          <Input mono autoFocus value={typed} onChange={(e) => setPath(e.target.value)} placeholder="/etc/app/config.yml" />
+        </Field>
+      )}
+      <Field label={hidden ? 'New content, replacing all of the current' : 'Content'} hint={<>Can use the variables of this app and others, such as <code className="font-mono">{`\${{${service}.KEY}}`}</code>.</>}>
+        <textarea value={content} onChange={(e) => setContent(e.target.value)} autoFocus={!!at} rows={12} spellCheck={false} wrap="off"
+          className="block w-full resize-y rounded-lg border border-line bg-canvas px-2.5 py-2 font-mono text-xs leading-5 text-zinc-100 placeholder:text-zinc-600 focus:border-accent focus:outline-none" />
+      </Field>
+      <label className="flex items-start gap-2 text-xs text-zinc-300">
+        <input type="checkbox" checked={secret} onChange={(e) => setSecret(e.target.checked)} className="mt-0.5 accent-[var(--color-accent)]" />
+        <span>It holds a password or key<span className="block text-zinc-500">The content is hidden once saved, and left out of copies of this environment.</span></span>
+      </label>
+      {used && <p className="text-xs text-amber-300">This app has that file already.</p>}
+      <div className="flex justify-end gap-1.5">
+        <Button size="sm" variant="ghost" disabled={busy} onClick={onCancel}>Cancel</Button>
+        <Button size="sm" variant="accent" type="submit" busy={busy} disabled={!valid}>Save and deploy</Button>
+      </div>
+    </form>
   )
 }

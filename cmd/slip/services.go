@@ -1,12 +1,14 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"text/tabwriter"
@@ -72,6 +74,8 @@ Flags:
 	fs.Var(&ports, "p", "publish a port, HOST:CONTAINER[/udp] or IP:HOST:CONTAINER (repeatable)")
 	fs.Var(&env, "e", "set an environment variable, KEY=VALUE; a value can refer to another service's variable as ${{service.KEY}} (repeatable)")
 	fs.Var(&volumes, "v", "mount a named volume, NAME:/path[:ro] (repeatable)")
+	var files stringList
+	fs.Var(&files, "file", "write a text file of this computer into the container before it starts, LOCAL:/path (repeatable)")
 	memory := fs.String("memory", "", "memory limit, such as 256m or 1g")
 	cpus := fs.Float64("cpus", 0, "CPU limit in cores, such as 0.5")
 	health := addHealthFlags(fs)
@@ -139,6 +143,11 @@ Flags:
 			return err
 		}
 		spec.Volumes = append(spec.Volumes, vol)
+	}
+	for _, f := range files {
+		if err := addFile(&spec, f); err != nil {
+			return err
+		}
 	}
 	if *memory != "" {
 		n, err := parseBytes(*memory)
@@ -595,4 +604,33 @@ func shortID(id string) string {
 		return id[:12]
 	}
 	return id
+}
+
+// addFile adds a file of this computer, given as LOCAL:/path, to a spec.
+func addFile(spec *workload.Spec, arg string) error {
+	// The local part may be a Windows path, with a colon of its own.
+	i := strings.LastIndex(arg, ":/")
+	if i <= 0 || arg[i+2:] == "" {
+		return fmt.Errorf("--file %q: want LOCAL:/path, such as ./app.conf:/etc/app.conf", arg)
+	}
+	content, err := os.ReadFile(arg[:i])
+	if err != nil {
+		return err
+	}
+	if len(content) > workload.MaxFileBytes {
+		return fmt.Errorf("--file %s: a file can hold at most %d KiB", arg[:i], workload.MaxFileBytes>>10)
+	}
+	if bytes.IndexByte(content, 0) >= 0 {
+		return fmt.Errorf("--file %s: only text files can be added", arg[:i])
+	}
+	f := workload.File{Path: arg[i+1:], Variable: workload.FileVariable(arg[i+1:])}
+	if _, taken := spec.Env[f.Variable]; taken {
+		return fmt.Errorf("--file %s: %s is already used by another file or variable", arg, f.Variable)
+	}
+	if spec.Env == nil {
+		spec.Env = map[string]string{}
+	}
+	spec.Env[f.Variable] = string(content)
+	spec.Files = append(spec.Files, f)
+	return nil
 }

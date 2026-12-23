@@ -83,10 +83,13 @@ type Service struct {
 	Ports []string `toml:"ports"`
 	// Volumes are name:/path, with :ro after for read-only.
 	Volumes []string `toml:"volumes"`
-	Memory  string   `toml:"memory"`
-	CPUs    float64  `toml:"cpus"`
-	Node    string   `toml:"node"`
-	Health  *Health  `toml:"health"`
+	// Files are text files written into the container before it starts: the
+	// path of each, and the variable or secret that holds its content.
+	Files  map[string]string `toml:"files"`
+	Memory string            `toml:"memory"`
+	CPUs   float64           `toml:"cpus"`
+	Node   string            `toml:"node"`
+	Health *Health           `toml:"health"`
 	// PreDeploy is a command run once per deploy, before the new version
 	// gets traffic, such as a database migration; PreDeployTimeout is how
 	// long it may run, such as "20m".

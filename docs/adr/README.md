@@ -61,6 +61,7 @@ later record supersedes an earlier one instead.
 | [053](0053-domain-rules-and-maintenance.md) | Per-domain rules and maintenance mode | Accepted |
 | [054](0054-telegram-and-alert-thresholds.md) | Telegram alerts and tunable thresholds | Accepted |
 | [055](0055-signed-releases.md) | Signed releases | Accepted |
+| [056](0056-config-files.md) | Config files | Accepted |
 
 ## Template
 

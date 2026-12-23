@@ -9,6 +9,8 @@ workflow fails for a tag without one.
   image it runs.
 - Keep folders of an app, open server ports, and set its health check, start
   command, and memory and CPU limits in the dashboard.
+- Config files: text files written into an app's container before it starts,
+  from the dashboard, `slip run --file` or `files` in `slipway.toml`.
 - A free address for services without a domain of their own, through sslip.io.
 - Add a server from the dashboard: it gives you the command to run.
 - The dashboard shows what to do first, and the setup page says where to find

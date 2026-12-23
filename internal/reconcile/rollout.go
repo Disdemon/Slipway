@@ -252,6 +252,9 @@ func (w *Workloads) minUptime() time.Duration {
 // get a new container next to the old one; the others stop the old one
 // first, and start it again if the new one fails.
 func (w *Workloads) rollout(ctx context.Context, spec workload.Spec, hash string, r route, old []docker.Container) (string, error) {
+	if err := spec.MissingFile(); err != nil {
+		return "", err
+	}
 	image := workload.NormalizeImage(spec.Image)
 	if err := w.ensureImage(ctx, spec.Name, image); err != nil {
 		if workload.IsBuiltImage(image) {

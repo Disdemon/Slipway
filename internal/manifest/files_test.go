@@ -1,0 +1,40 @@
+package manifest
+
+import (
+	"reflect"
+	"testing"
+
+	"github.com/Disdemon/Slipway/internal/compose"
+	"github.com/Disdemon/Slipway/internal/state"
+	"github.com/Disdemon/Slipway/internal/workload"
+)
+
+func plansOf(t *testing.T, file string) []compose.Plan {
+	t.Helper()
+	m, err := Load([]byte(file))
+	if err != nil {
+		t.Fatalf("%v\n%s", err, file)
+	}
+	plans, _ := Translate(m, compose.Source{}, nil)
+	if len(plans) != 1 {
+		t.Fatalf("%d plans from\n%s", len(plans), file)
+	}
+	return plans
+}
+
+func TestFilesRoundTrip(t *testing.T) {
+	spec := workload.Spec{Name: "web", Image: "nginx:1.27", Env: map[string]string{"NGINX_CONF": "server {\n\tlisten \"80\";\n}\n"},
+		Files: []workload.File{{Path: "/etc/nginx/nginx.conf", Variable: "NGINX_CONF"}, {Path: "/run/key.pem", Variable: "KEY"}}}
+	out := string(Export("shop", "", []state.Service{{Name: "web", Spec: spec, SecretKeys: []string{"KEY"}, Replicas: 1}}))
+	plans := plansOf(t, out)
+	if !reflect.DeepEqual(plans[0].Spec.Files, spec.Files) || plans[0].Spec.Env["NGINX_CONF"] != spec.Env["NGINX_CONF"] {
+		t.Errorf("got %+v from\n%s", plans[0].Spec, out)
+	}
+	// Without the key the service keeps its files; an empty table removes them.
+	if p := plansOf(t, "[services.web]\nimage = \"nginx\"\n"); p[0].Spec.Files != nil {
+		t.Errorf("not named: %#v", p[0].Spec.Files)
+	}
+	if p := plansOf(t, "[services.web]\nimage = \"nginx\"\nfiles = {}\n"); p[0].Spec.Files == nil || len(p[0].Spec.Files) != 0 {
+		t.Errorf("an empty table: %#v", p[0].Spec.Files)
+	}
+}

@@ -285,6 +285,9 @@ func (s *PostgresStore) changeService(ctx context.Context, project, env, name st
 		if err := edit(cur, &spec, &settings); err != nil {
 			return err
 		}
+		if err := keepsFiles(cur, spec, settings); err != nil {
+			return kindError(ErrInvalid, err)
+		}
 		svc, change, err = s.putServiceTx(ctx, tx, project, cur.Environment, spec, settings, now, meta)
 		return err
 	})

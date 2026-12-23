@@ -182,6 +182,9 @@ func dockerTime(s string, fallback time.Time) time.Time {
 // startPreDeploy makes and starts the container of a deploy's pre-deploy
 // command: the service's, as a cron run's is, running the command.
 func (w *Workloads) startPreDeploy(ctx context.Context, spec workload.Spec, deploy uint64) (string, error) {
+	if err := spec.MissingFile(); err != nil {
+		return "", err
+	}
 	image := workload.NormalizeImage(spec.Image)
 	if err := w.ensureImage(ctx, spec.Name, image); err != nil {
 		return "", fmt.Errorf("image %s: %w", image, err)

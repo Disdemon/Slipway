@@ -300,6 +300,7 @@ func copySpec(src workload.Spec) workload.Spec {
 	spec.Env = maps.Clone(src.Env)
 	spec.Volumes = slices.Clone(src.Volumes)
 	spec.Command = slices.Clone(src.Command)
+	spec.Files = slices.Clone(src.Files)
 	if src.Health != nil {
 		h := *src.Health
 		spec.Health = &h

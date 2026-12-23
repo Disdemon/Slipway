@@ -460,6 +460,9 @@ message WatchDesiredStateRequest {
   // maintenance mode. slipd leaves out, for an agent without it, the routes
   // it would serve open that should not be.
   bool edge_rules = 5;
+  // The agent writes Workload.files. slipd gives no new version that has
+  // some to an agent that does not say so.
+  bool files = 6;
 }
 
 message WatchDesiredStateResponse {
@@ -866,6 +869,18 @@ message Workload {
   PreDeploy pre_deploy = 17;
   // Not part of the spec.
   PreDeployStep pre_deploy_step = 18;
+  // Files written into the container before it starts. See
+  // docs/adr/0056-config-files.md.
+  repeated ConfigFile files = 19;
+}
+
+// ConfigFile is a file whose content is the value of one of the workload's
+// variables, which the container then does not get as a variable.
+message ConfigFile {
+  // Absolute path inside the container.
+  string path = 1;
+  // A key of Workload.env.
+  string variable = 2;
 }
 
 message PreDeploy {
