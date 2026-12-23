@@ -167,6 +167,13 @@ func (f *fakeDocker) RemoveVolume(_ context.Context, name string) error {
 
 func (f *fakeDocker) ArchiveFrom(ctx context.Context, id, _ string) (io.ReadCloser, error) {
 	f.mu.Lock()
+	during := f.during
+	f.during = nil
+	f.mu.Unlock()
+	if during != nil {
+		defer during() // once the files are read, and the lock is free
+	}
+	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.slow != nil {
 		pr, _ := io.Pipe()
@@ -187,11 +194,6 @@ func (f *fakeDocker) ArchiveFrom(ctx context.Context, id, _ string) (io.ReadClos
 		}
 	}
 	_ = tw.Close()
-	if f.during != nil {
-		go f.during()
-		f.during = nil
-		time.Sleep(20 * time.Millisecond)
-	}
 	return io.NopCloser(&buf), nil
 }
 
@@ -666,8 +668,7 @@ func TestBusyWhenTheCopyEnds(t *testing.T) {
 	from.Quiet = func(*agentv1.DesiredState, string) bool { return !busy.Load() }
 	from.docker.during = func() {
 		busy.Store(true)
-		time.Sleep(400 * time.Millisecond)
-		busy.Store(false)
+		time.AfterFunc(400*time.Millisecond, func() { busy.Store(false) })
 	}
 	from.Stall, to.Stall = 150*time.Millisecond, 150*time.Millisecond
 	run(t, from)
