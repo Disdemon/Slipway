@@ -210,6 +210,8 @@ type ContainerConfig struct {
 	Cmd          []string            `json:"Cmd,omitempty"`
 	Entrypoint   []string            `json:"Entrypoint,omitempty"`
 	User         string              `json:"User,omitempty"`
+	WorkingDir   string              `json:"WorkingDir,omitempty"`
+	Hostname     string              `json:"Hostname,omitempty"`
 	Env          []string            `json:"Env,omitempty"`
 	Labels       map[string]string   `json:"Labels,omitempty"`
 	ExposedPorts map[string]struct{} `json:"ExposedPorts,omitempty"`
@@ -275,6 +277,21 @@ type HostConfig struct {
 	// Sysctls are kernel settings of the container's own namespaces, such
 	// as net.* ones for its network namespace.
 	Sysctls map[string]string `json:"Sysctls,omitempty"`
+	// ExtraHosts are name:address lines for the container's hosts file.
+	ExtraHosts []string `json:"ExtraHosts,omitempty"`
+	Ulimits    []Ulimit `json:"Ulimits,omitempty"`
+	// SecurityOpt holds options such as no-new-privileges:true. CapDrop
+	// takes capabilities away, or ALL, and CapAdd gives some back.
+	SecurityOpt []string `json:"SecurityOpt,omitempty"`
+	CapDrop     []string `json:"CapDrop,omitempty"`
+	CapAdd      []string `json:"CapAdd,omitempty"`
+}
+
+// Ulimit is a limit of the container's processes; -1 is none.
+type Ulimit struct {
+	Name string `json:"Name"`
+	Soft int64  `json:"Soft"`
+	Hard int64  `json:"Hard"`
 }
 
 // LogConfig is where Docker keeps a container's output.

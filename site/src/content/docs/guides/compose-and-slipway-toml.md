@@ -106,6 +106,22 @@ A service's `domain_rules` send [paths of a domain to other services](/guides/do
 
 A few images need another program to start, or another user. `entrypoint = ["/app/start.sh"]` replaces the image's entrypoint, with `command` as its arguments, and `user = "1000:1000"` says who the app runs as.
 
+Fewer still need something of their container:
+
+```toml
+[services.search]
+image = "opensearchproject/opensearch:2"
+work_dir = "/usr/share/opensearch"
+hostname = "search-1"                       # what it calls itself
+hosts = { "host.docker.internal" = "host-gateway", ldap = "10.0.0.5" }
+limits = { nofile = "65536", memlock = "-1" } # or "soft:hard"; -1 is none
+no_new_privileges = true
+drop_capabilities = ["ALL"]
+keep_capabilities = ["CHOWN", "SETUID"]
+```
+
+`hosts` are names only this app knows, each with an IP address or `host-gateway` for its server. Rights can only be taken away: a file that asks for more than containers normally have, such as `NET_ADMIN` or `privileged`, does not get them. The matching keys of Compose files are `working_dir`, `hostname`, `extra_hosts`, `ulimits`, `security_opt`, `cap_drop` and `cap_add`.
+
 Services that name the same volume [share its files](/guides/deploying/).
 
 An unknown key is an error with its line number, so a typo cannot silently change production. Secrets are named, never valued. A named secret that is not set is a warning that prints the command to set it.

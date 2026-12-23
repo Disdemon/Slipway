@@ -39,7 +39,7 @@ slip templates --verified            # only these
 
 ## Community apps
 
-About 650 more are marked **Community**. They are converted from open-source collections and kept in the repository's [catalogue folder](https://github.com/Disdemon/Slipway/tree/main/catalogue), which lists where each comes from.
+About 670 more are marked **Community**. They are converted from open-source collections and kept in the repository's [catalogue folder](https://github.com/Disdemon/Slipway/tree/main/catalogue), which lists where each comes from.
 
 Slipway has not tested them, and some may need a setting or two before they work. Before you deploy one, look at what it runs:
 

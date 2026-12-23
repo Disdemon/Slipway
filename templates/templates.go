@@ -6,12 +6,8 @@
 package templates
 
 import (
-	"bytes"
 	"cmp"
-	"crypto/rand"
 	"embed"
-	"encoding/base64"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -19,9 +15,9 @@ import (
 	"path"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/BurntSushi/toml"
 
@@ -196,7 +192,6 @@ func Load(fsys fs.FS) ([]Template, error) {
 var (
 	inputKeyRe    = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
 	placeholderRe = regexp.MustCompile(`\{\{\s*([a-z][a-z0-9_]*)\s*\}\}`)
-	generateRe    = regexp.MustCompile(`^(hex|base64|alnum):([0-9]{1,3})$`)
 	emailRe       = regexp.MustCompile(`^[^@\s"\\]+@[^@\s"\\]+\.[^@\s"\\]+$`)
 	tagRe         = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,23}$`)
 )
@@ -458,8 +453,8 @@ func (t Template) validate() error {
 	}
 	for svc, keys := range t.Generate {
 		for k, spec := range keys {
-			if !generateRe.MatchString(spec) {
-				return fmt.Errorf("[generate.%s] %s = %q is not hex:N, base64:N or alnum:N", svc, k, spec)
+			if err := t.checkGenerate(svc, k, spec); err != nil {
+				return err
 			}
 		}
 	}
@@ -553,17 +548,12 @@ func (t Template) Render(inputs map[string]string) (Rendered, error) {
 			return values[placeholderRe.FindStringSubmatch(m)[1]]
 		})
 	}
-	r := Rendered{Content: fill(t.File), Notes: strings.TrimSpace(fill(t.Notes)), Secrets: map[string]map[string]string{}}
-	for _, svc := range slices.Sorted(maps.Keys(t.Generate)) {
-		r.Secrets[svc] = map[string]string{}
-		for k, spec := range t.Generate[svc] {
-			v, err := generate(spec)
-			if err != nil {
-				return Rendered{}, err
-			}
-			r.Secrets[svc][k] = v
-		}
+	r := Rendered{Content: fill(t.File), Notes: strings.TrimSpace(fill(t.Notes))}
+	secrets, err := t.generateAll(time.Now())
+	if err != nil {
+		return Rendered{}, err
 	}
+	r.Secrets = secrets
 	for _, s := range t.Show {
 		svc, k, _ := strings.Cut(s, ".")
 		r.Shown = append(r.Shown, Credential{Service: svc, Key: k, Value: r.Secrets[svc][k]})
@@ -595,40 +585,4 @@ func checkInput(in Input, v string) error {
 		}
 	}
 	return nil
-}
-
-const alnum = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
-
-// generate makes a secret: hex:N is N random bytes as hex, base64:N is N
-// random bytes in base64, and alnum:N is N letters and digits.
-func generate(spec string) (string, error) {
-	m := generateRe.FindStringSubmatch(spec)
-	if m == nil {
-		return "", fmt.Errorf("secret %q is not hex:N, base64:N or alnum:N", spec)
-	}
-	n, _ := strconv.Atoi(m[2])
-	b := make([]byte, n)
-	if _, err := rand.Read(b); err != nil {
-		return "", err
-	}
-	switch m[1] {
-	case "hex":
-		return hex.EncodeToString(b), nil
-	case "base64":
-		return base64.StdEncoding.EncodeToString(b), nil
-	}
-	var out bytes.Buffer
-	for _, c := range b {
-		// 256 is not a multiple of 62; take another byte rather than
-		// favour the first letters.
-		for int(c) >= 256-256%len(alnum) {
-			var one [1]byte
-			if _, err := rand.Read(one[:]); err != nil {
-				return "", err
-			}
-			c = one[0]
-		}
-		out.WriteByte(alnum[int(c)%len(alnum)])
-	}
-	return out.String(), nil
 }

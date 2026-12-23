@@ -90,8 +90,8 @@ func (cp *ControlPlane) releasePreDeploys(ctx context.Context, now time.Time) {
 
 // refuseOldAgents fails the pending deploys that need something the agent of
 // one of their servers cannot do, and would silently leave out: a pre-deploy
-// command, config files, reserved memory and CPU, an entrypoint and user, or
-// running once.
+// command, config files, reserved memory and CPU, an entrypoint and user,
+// container settings, or running once.
 // It reports whether it failed any.
 func (cp *ControlPlane) refuseOldAgents(ctx context.Context, services []state.Service) (refused bool) {
 	for _, svc := range services {
@@ -111,6 +111,8 @@ func (cp *ControlPlane) refuseOldAgents(ctx context.Context, services []state.Se
 				node, what = p.NodeID, "reserved memory and CPU"
 			case ownStart(svc) && cp.hub.lacksEntrypoint(p.NodeID):
 				node, what = p.NodeID, "an entrypoint or user of the service's own"
+			case ownContainer(svc) && cp.hub.lacksContainer(p.NodeID):
+				node, what = p.NodeID, "container settings of the service's own"
 			case onceOrWaits(svc) && cp.hub.lacksOnce(p.NodeID):
 				node, what = p.NodeID, "services that run once or wait for others"
 			}
@@ -135,6 +137,8 @@ func reserves(svc state.Service) bool {
 }
 
 func ownStart(svc state.Service) bool { return len(svc.Spec.Entrypoint) > 0 || svc.Spec.User != "" }
+
+func ownContainer(svc state.Service) bool { return svc.Spec.Container != nil }
 
 func onceOrWaits(svc state.Service) bool { return svc.Spec.Once != nil || svc.WaitingFor() != "" }
 
@@ -174,6 +178,11 @@ func (cp *ControlPlane) placedState(ctx context.Context, node state.Node, servic
 	if cp.hub.lacksEntrypoint(node.ID) {
 		var more []string
 		services, more = cp.holdBack(ctx, services, ownStart)
+		held = append(held, more...)
+	}
+	if cp.hub.lacksContainer(node.ID) {
+		var more []string
+		services, more = cp.holdBack(ctx, services, ownContainer)
 		held = append(held, more...)
 	}
 	if cp.hub.lacksOnce(node.ID) {

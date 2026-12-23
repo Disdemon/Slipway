@@ -240,6 +240,8 @@ Flags:
     	restart it when it stops answering while it runs, and pause it when it keeps crashing (default true)
   -health-timeout duration
     	how long a new version has to pass its health check (default 60s)
+  -hostname string
+    	what the container calls itself
   -image string
     	image reference, such as nginx:1.27
   -memory string
@@ -276,6 +278,8 @@ Flags:
     	with --git, deploy a pushed commit only once every check the git host reports on it succeeded (turn it off with slip wait-for-ci NAME off)
   -watch value
     	with --git, build on a push only when it changes this path of the repository, a glob such as api/**; !GLOB ignores one (repeatable)
+  -workdir string
+    	the folder the container's program starts in, instead of the image's
 ```
 
 ## slip watch-paths

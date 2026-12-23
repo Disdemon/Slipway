@@ -83,6 +83,8 @@ Flags:
 	reserveCPUs := fs.Float64("reserve-cpus", 0, "CPU its server keeps for it when others want it too, in cores, such as 0.5")
 	entrypoint := fs.String("entrypoint", "", "a program to run instead of the image's entrypoint, with the command as its arguments")
 	user := fs.String("user", "", "who the container runs as, USER[:GROUP], instead of the image's user")
+	workDir := fs.String("workdir", "", "the folder the container's program starts in, instead of the image's")
+	hostname := fs.String("hostname", "", "what the container calls itself")
 	health := addHealthFlags(fs)
 	preDeploy := fs.String("pre-deploy", "", "a command to run before each deploy, such as a database migration (see slip pre-deploy -h)")
 	preDeployTime := fs.Duration("pre-deploy-timeout", 0, "how long it may run, up to 1h (default 10m)")
@@ -112,6 +114,9 @@ Flags:
 
 	spec := workload.Spec{Name: *name, Image: *image, Command: fs.Args(), CPUMillis: int64(*cpus * 1000), CPUReserved: int64(*reserveCPUs * 1000),
 		Entrypoint: cron.Argv(*entrypoint), User: *user, WaitFor: waitFor}
+	if *workDir != "" || *hostname != "" {
+		spec.Container = &workload.Container{WorkDir: *workDir, Hostname: *hostname}
+	}
 	if *once {
 		spec.Once = &workload.Once{Retries: *onceRetries, TimeoutSeconds: int(onceTimeout.Seconds())}
 	}

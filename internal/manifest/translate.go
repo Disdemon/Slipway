@@ -26,6 +26,7 @@ func Translate(f *File, src compose.Source, uploads map[string]string) ([]compos
 			Spec: workload.Spec{Name: name, Image: s.Image, Command: slices.Clone(s.Command), Env: maps.Clone(s.Env),
 				Entrypoint: slices.Clone(s.Entrypoint), User: s.User,
 				CPUMillis: cpuMillis(s.CPUs), CPUReserved: cpuMillis(s.ReserveCPUs)}}
+		p.Spec.Container, _ = s.container()
 		p.Spec.MemoryBytes, _ = ParseMemory(s.Memory)
 		p.Spec.MemoryReserved, _ = ParseMemory(s.ReserveMemory)
 		p.BuildVars = buildVars(s)

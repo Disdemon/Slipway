@@ -76,6 +76,7 @@ type SettingsRequest struct {
 	// arguments. User is who the container runs as, user[:group].
 	Entrypoint  *string               `json:"entrypoint,omitempty"`
 	User        *string               `json:"user,omitempty"`
+	Container   *workload.Container   `json:"container,omitempty"`
 	Health      *workload.HealthCheck `json:"health,omitempty"`
 	MemoryBytes *int64                `json:"memory_bytes,omitempty"`
 	CPUMillis   *int64                `json:"cpu_millis,omitempty"`
@@ -99,7 +100,7 @@ func (s *server) changeSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	ch := state.SettingsChange{Health: req.Health, MemoryBytes: req.MemoryBytes, CPUMillis: req.CPUMillis,
 		MemoryReserved: req.MemoryReserved, CPUReserved: req.CPUReserved, Volumes: req.Volumes, Ports: req.Ports,
-		Once: req.Once, KeepRunning: req.KeepRunning, WaitFor: req.WaitFor}
+		Container: req.Container, Once: req.Once, KeepRunning: req.KeepRunning, WaitFor: req.WaitFor}
 	if req.Command != nil {
 		argv := cron.Argv(*req.Command)
 		ch.Command = &argv

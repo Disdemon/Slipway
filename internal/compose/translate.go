@@ -97,7 +97,7 @@ func Translate(f *File, src Source) ([]Plan, []string) {
 			warn(s.Name, "%s", u)
 		}
 		p := Plan{Name: name, From: s.Name, Spec: workload.Spec{Name: name, Command: s.Command,
-			Entrypoint: s.Entrypoint, User: s.User, MemoryBytes: s.MemoryBytes, CPUMillis: s.CPUMillis,
+			Entrypoint: s.Entrypoint, User: s.User, Container: s.Container, MemoryBytes: s.MemoryBytes, CPUMillis: s.CPUMillis,
 			MemoryReserved: s.MemoryReserved, CPUReserved: s.CPUReserved}}
 		runsOnce(f, s, &p.Spec)
 		if r := s.Restart; p.Spec.Once == nil && (r == "no" || r == "false" || strings.HasPrefix(r, "on-failure")) {
@@ -153,7 +153,7 @@ func Translate(f *File, src Source) ([]Plan, []string) {
 			p.Spec.Image = s.Image
 			if db, secrets, why := managedDatabase(s, env); db != nil {
 				p.Database, p.Secrets = db, secrets
-				p.Spec.Image, p.Spec.Command = "", nil
+				p.Spec.Image, p.Spec.Command, p.Spec.Container = "", nil, nil
 				if db.Engine == state.EngineMariaDB {
 					p.Spec.Env = mariadbNames(p.Spec.Env)
 				}

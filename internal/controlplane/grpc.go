@@ -229,6 +229,7 @@ func (s *agentService) WatchDesiredState(req *agentv1.WatchDesiredStateRequest, 
 	// wait is not missed.
 	sub := cp.hub.subscribe(nodeID, cp.now(), req.GetPreDeploy(), req.GetCronHold(), req.GetEdgeRules(), req.GetFiles(), req.GetReservations(), req.GetMoves(), req.GetSleep(), req.GetRegistryLogins(), req.GetEntrypoint(), req.GetOnce())
 	cp.hub.servesPaths(nodeID, req.GetPaths())
+	cp.hub.appliesContainer(nodeID, req.GetContainer())
 	cp.emitNode(EventNode, nodeID)
 	defer func() {
 		cp.hub.unsubscribe(sub, cp.now())

@@ -32,7 +32,8 @@ they are backed up daily; the rest (ClickHouse for Plausible) are services.
 renders the file with the inputs (every template has `domain`; others are
 domains, emails or text, checked by kind and kept out of TOML syntax), and
 applies it as a slipway.toml stack named after the template. Secrets it
-generates (`hex:N`, `base64:N`, `alnum:N`) are set as each service is made,
+generates (`hex:N`, `base64:N`, `alnum:N`, and
+those of [ADR-080](0080-container-settings.md)) are set as each service is made,
 and are never in the stack's file; applying the stack again keeps them.
 Those a person needs, such as an admin password, are returned once in the
 response, since Slipway never shows a secret again. A template is deployed

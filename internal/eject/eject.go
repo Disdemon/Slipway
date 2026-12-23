@@ -66,6 +66,13 @@ type composeService struct {
 	Entrypoint  []string                   `yaml:"entrypoint,omitempty"`
 	Command     []string                   `yaml:"command,omitempty"`
 	User        string                     `yaml:"user,omitempty"`
+	WorkingDir  string                     `yaml:"working_dir,omitempty"`
+	Hostname    string                     `yaml:"hostname,omitempty"`
+	ExtraHosts  map[string]string          `yaml:"extra_hosts,omitempty"`
+	Ulimits     map[string]workload.Limit  `yaml:"ulimits,omitempty"`
+	SecurityOpt []string                   `yaml:"security_opt,omitempty"`
+	CapDrop     []string                   `yaml:"cap_drop,omitempty"`
+	CapAdd      []string                   `yaml:"cap_add,omitempty"`
 	Restart     string                     `yaml:"restart"`
 	DependsOn   map[string]composeDepends  `yaml:"depends_on,omitempty"`
 	Environment map[string]string          `yaml:"environment,omitempty"`
@@ -273,6 +280,13 @@ func (e *ejector) service(s state.Service) (*composeService, string) {
 		out.Entrypoint = append(out.Entrypoint, escapeDollars(c))
 	}
 	out.User = s.Spec.User
+	if c := s.Spec.Container; c != nil {
+		out.WorkingDir, out.Hostname, out.ExtraHosts, out.Ulimits = escapeDollars(c.WorkDir), c.Hostname, c.Hosts, c.Limits
+		out.CapDrop, out.CapAdd = c.DropCapabilities, c.KeepCapabilities
+		if c.NoNewPrivileges {
+			out.SecurityOpt = []string{"no-new-privileges:true"}
+		}
+	}
 	out.Environment = e.environment(s)
 	if out.Build != nil {
 		e.buildVars(s, out.Build)
