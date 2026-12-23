@@ -20,6 +20,10 @@ workflow fails for a tag without one.
 - Look into a database from the dashboard: a **Data** tab with its tables, rows
   you can filter, sort, add, change and delete, and a place to write SQL, which
   only reads until you allow changes. MongoDB and Redis can be browsed.
+- Look at an app's files from the dashboard: a **Files** tab under **More** to
+  open folders, change a text file, upload, download, rename and delete. It
+  says which files stay when you deploy and which do not. The app must be
+  running, and its image needs a shell.
 - **Logs** and **Metrics** of a whole project: every service's lines in one
   list, live or searched, and what each service uses, side by side.
 - The map shows what each service uses right now, and a right click on one opens

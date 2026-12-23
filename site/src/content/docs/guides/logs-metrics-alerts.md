@@ -128,7 +128,7 @@ These rules are built in and on by default:
 | `not_answering` | a running service does not answer its health check, or was restarted for that in the last 30 minutes | |
 | `backup_failed` | a database's newest backup failed | |
 
-Other parts of Slipway add rules too: `cron_failed` and `cron_skipped` ([Cron jobs and shell](/guides/cron-and-shell/)), **Site down** and **Certificate expiring** ([Uptime and status pages](/guides/uptime-and-status-pages/)), **Restore drill failed** and **Point-in-time recovery behind** ([Backups and restores](/guides/backups-and-restores/)). Run `slip alerts rules` for the full list.
+Other parts of Slipway add rules too: `cron_failed` and `cron_skipped` ([Cron jobs, shell and files](/guides/cron-and-shell/)), **Site down** and **Certificate expiring** ([Uptime and status pages](/guides/uptime-and-status-pages/)), **Restore drill failed** and **Point-in-time recovery behind** ([Backups and restores](/guides/backups-and-restores/)). Run `slip alerts rules` for the full list.
 
 Slipway checks every 30 seconds. An alert is sent when it fires and again when it recovers. Switching a rule off resolves its alerts without sending anything.
 

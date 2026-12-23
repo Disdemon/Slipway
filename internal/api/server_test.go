@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -16,6 +17,7 @@ import (
 	"github.com/Disdemon/Slipway/internal/controlplane"
 	"github.com/Disdemon/Slipway/internal/cpbackup"
 	"github.com/Disdemon/Slipway/internal/dbdata"
+	"github.com/Disdemon/Slipway/internal/files"
 	"github.com/Disdemon/Slipway/internal/state"
 	"github.com/Disdemon/Slipway/internal/upgrade"
 	"github.com/Disdemon/Slipway/internal/uptime"
@@ -32,6 +34,8 @@ type fakeControlPlane struct {
 	dataSQL     string
 	dataWrite   bool
 	dataChange  dbdata.Change
+	file        string
+	fileErr     error
 
 	deletedServices int
 	prov            provisioningFake
@@ -472,6 +476,33 @@ func (f *fakeControlPlane) OpenShell(_ context.Context, project, env, name strin
 		return nil, fmt.Errorf("%w: the service has no running container on this server", controlplane.ErrConflict)
 	}
 	return f.shell(o)
+}
+
+func (f *fakeControlPlane) ListFiles(_ context.Context, _, _, _, path string) (files.Listing, error) {
+	return files.Listing{Path: path, Entries: []files.Entry{{Name: "app.conf", Kind: files.KindFile}}}, f.fileErr
+}
+
+func (f *fakeControlPlane) ReadFile(_ context.Context, _, _, _, path string) (files.Content, error) {
+	return files.Content{Path: path, Text: "s3cret", Version: "6 1"}, f.fileErr
+}
+
+func (f *fakeControlPlane) WriteFile(_ context.Context, _, _, _, path, version string, size int64, in io.Reader) (string, error) {
+	b, err := io.ReadAll(in)
+	f.file = fmt.Sprintf("%s %s %d %s", path, version, size, b)
+	return "7 2", errors.Join(err, f.fileErr)
+}
+
+func (f *fakeControlPlane) FetchFile(_ context.Context, _, _, _, path string, start func(files.Download) io.Writer) error {
+	if path == "/gone" {
+		return f.fileErr
+	}
+	_, _ = io.WriteString(start(files.Download{Folder: path == "/srv", Size: 6}), "s3cret")
+	return f.fileErr
+}
+
+func (f *fakeControlPlane) ChangeFiles(_ context.Context, _, _, _ string, c controlplane.FileChange) error {
+	f.file = c.Action + " " + c.Path + " " + c.To
+	return f.fileErr
 }
 
 func (f *fakeControlPlane) DataTables(context.Context, string, string, string) ([]dbdata.Table, error) {

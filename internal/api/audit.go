@@ -74,6 +74,11 @@ var auditActions = map[string]string{
 	"POST /api/v1/projects/{project}/services/{name}/data/rows":                "service.data.view",
 	"POST /api/v1/projects/{project}/services/{name}/data/query":               "service.data.query",
 	"POST /api/v1/projects/{project}/services/{name}/data/change":              "service.data.change",
+	"GET /api/v1/projects/{project}/services/{name}/files/content":             "service.file.view",
+	"PUT /api/v1/projects/{project}/services/{name}/files/content":             "service.file.save",
+	"POST /api/v1/projects/{project}/services/{name}/files/upload":             "service.file.upload",
+	"GET /api/v1/projects/{project}/services/{name}/files/download":            "service.file.download",
+	"POST /api/v1/projects/{project}/services/{name}/files/change":             "service.file.change",
 	"POST /api/v1/projects/{project}/services/{name}/redeploy":                 "service.redeploy",
 	"PUT /api/v1/projects/{project}/services/{name}/domains/{host}":            "service.domain.set",
 	"DELETE /api/v1/projects/{project}/services/{name}/domains/{host}":         "service.domain.remove",
@@ -311,7 +316,18 @@ func (s *server) audited(h http.HandlerFunc) http.HandlerFunc {
 		}
 		sw := &statusWriter{ResponseWriter: w}
 		note := &auditNote{}
-		h(sw, r.WithContext(context.WithValue(r.Context(), auditNoteKey{}, note)))
+		aborted := false
+		func() {
+			// A download that breaks off ends this way, and is recorded too.
+			defer func() {
+				if v := recover(); v == http.ErrAbortHandler {
+					aborted = true
+				} else if v != nil {
+					panic(v)
+				}
+			}()
+			h(sw, r.WithContext(context.WithValue(r.Context(), auditNoteKey{}, note)))
+		}()
 
 		client := clientOf(r)
 		e := state.AuditEntry{Action: action, Address: client.Address, UserAgent: client.UserAgent, Status: sw.status,
@@ -384,6 +400,9 @@ func (s *server) audited(h http.HandlerFunc) http.HandlerFunc {
 			}
 		}
 		s.cp.RecordAudit(r.Context(), e)
+		if aborted {
+			panic(http.ErrAbortHandler)
+		}
 	}
 }
 

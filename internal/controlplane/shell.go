@@ -1,6 +1,7 @@
 package controlplane
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -92,9 +93,10 @@ func (s *Shell) SessionID() string { return s.ID }
 // CommandLine implements ShellSession.
 func (s *Shell) CommandLine() []string { return s.Command }
 
-// Write sends input to the command.
+// Write sends input to the command. It sends a copy: gRPC may look at a
+// message after it was sent, and the caller may use p again.
 func (s *Shell) Write(p []byte) (int, error) {
-	if err := s.send(&agentv1.ShellResponse{Input: p}); err != nil {
+	if err := s.send(&agentv1.ShellResponse{Input: bytes.Clone(p)}); err != nil {
 		return 0, err
 	}
 	return len(p), nil

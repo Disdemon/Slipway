@@ -392,6 +392,7 @@ function CardMenu({ s, at, onClose }: { s: Service; at: Pos; onClose: () => void
       {item('chart', 'Metrics', open('metrics'))}
       {item('key', 'Variables', open('variables'))}
       {deploy && item('terminal', 'Shell', open('shell'))}
+      {deploy && !s.database && item('folder', 'Files', open('files'))}
       {item('settings', 'Settings', open('settings'))}
       {deploy && !s.preview && <>{rule}<MenuItem onClick={() => setDuplicate(true)}><Icon name="copy" className="text-zinc-500" />Duplicate…</MenuItem></>}
       {deploy && s.spec.image && !s.moves?.some((m) => !m.finished_at) && (
