@@ -170,6 +170,9 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-accent);
 
 /* On the map: a bar that runs while something is being made, and dashes that
    flow in with an app's visitors. */
+/* A dot that says something moves, never so faint that it looks switched off. */
+@keyframes breathe { 50% { opacity: 0.7; } }
+.breathe { animation: breathe 2s ease-in-out infinite; }
 @keyframes run-along { from { transform: translateX(-100%); } to { transform: translateX(350%); } }
 .run-along { animation: run-along 1.6s ease-in-out infinite; }
 @keyframes flow-in { to { stroke-dashoffset: -16; } }
@@ -182,7 +185,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-accent);
 .toast-in { animation: toast-in 160ms ease-out; }
 
 @media (prefers-reduced-motion: reduce) {
-  .slide-in, .pop-in, .toast-in, .animate-pulse, .flow-in { animation: none; }
+  .slide-in, .pop-in, .toast-in, .animate-pulse, .breathe, .flow-in { animation: none; }
   .run-along { animation: none; width: 100%; opacity: 0.6; }
   .map-smooth, .map-smooth .map-layer { transition: none; }
 }

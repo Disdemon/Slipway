@@ -5,7 +5,7 @@ export type Tone = 'ok' | 'busy' | 'warn' | 'bad' | 'idle'
 
 const dot: Record<Tone, string> = {
   ok: 'bg-emerald-400',
-  busy: 'bg-sky-400 animate-pulse',
+  busy: 'bg-sky-400 breathe',
   warn: 'bg-amber-400',
   bad: 'bg-rose-500 ring-3 ring-rose-500/20',
   idle: 'bg-zinc-500',

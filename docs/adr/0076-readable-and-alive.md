@@ -37,7 +37,8 @@ visible. Lines between services do not move: Slipway does not measure what
 services ask each other, and would only be guessing.
 
 **Trouble.** The map names what is wrong at its top, each name a link, and
-tints those cards. An app that runs but fails 5% of its requests or more counts
+tints those cards. With nothing wrong it counts what is building, starting and
+waiting. An app that runs but fails 5% of its requests or more counts
 as trouble there, not as "Running". A few services are shown larger than the
 map's own size, up to 125%, so that the text can be read.
 

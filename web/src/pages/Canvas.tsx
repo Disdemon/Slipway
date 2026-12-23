@@ -135,7 +135,18 @@ function useVisitors(project: string, env: string): Record<string, Visitors> {
 function stateOf(s: Service, nodes: Node[], v?: Visitors): Health {
   const h = healthOf(s, nodes)
   if (h.tone !== 'ok' || !v || v.failing < 0.05) return h
-  return { tone: 'bad', label: `Fails ${Math.round(v.failing * 100)}% of its requests`, short: `Fails ${Math.round(v.failing * 100)}% of requests`, detail: 'Its logs and metrics show which ones.' }
+  return { tone: 'bad', label: `Fails ${Math.round(v.failing * 100)}% of its requests`, short: `Fails ${Math.round(v.failing * 100)}% of requests`, detail: 'Its request logs show which ones.' }
+}
+
+const isQueued = (s: Service) => !s.build.progress && s.build.status === 'queued' && s.deploy.status !== 'pending'
+
+// underWay counts what is being built, started or waits for that.
+function underWay(list: { s: Service; h: Health }[]) {
+  const busy = list.filter((x) => x.h.tone === 'busy')
+  const waiting = busy.filter((x) => isQueued(x.s)).length
+  const building = busy.filter((x) => x.s.build.progress).length
+  const starting = busy.length - waiting - building
+  return [building && `${building} building`, starting && `${starting} starting`, waiting && `${waiting} waiting to build`].filter(Boolean).join(', ')
 }
 
 // Problems names what is wrong, each to click, or is null when nothing is.
@@ -209,12 +220,12 @@ function Phone({ project: p, env, nodes, selected, list, visitors }: CanvasProps
   const [restart, setRestart] = useState<Service | null>(null)
   const deploy = useCan('developer')
   const health = list.map((s) => ({ s, h: stateOf(s, nodes, visitors[s.name]) }))
-  const wrong = health.some((x) => x.h.tone === 'bad' || x.h.tone === 'warn'), busy = health.filter((x) => x.h.tone === 'busy').length
+  const wrong = health.some((x) => x.h.tone === 'bad' || x.h.tone === 'warn'), busy = underWay(health)
   const order = (t: string) => (t === 'bad' ? 0 : t === 'warn' ? 1 : 2)
   return (
     <div className="space-y-3 p-4">
       {wrong ? <Problems list={health} /> : (
-        <p className="text-sm font-medium"><Status tone={busy ? 'busy' : 'ok'}>{busy ? `${busy} of ${plural(list.length, 'service')} building or starting` : list.length === 1 ? 'No problems' : `No problems in ${list.length} services`}</Status></p>
+        <p className="text-sm font-medium"><Status tone={busy ? 'busy' : 'ok'}>{busy ? busy : list.length === 1 ? 'No problems' : `No problems in ${list.length} services`}</Status></p>
       )}
       <ul className="space-y-3">
         {health.sort((a, b) => order(a.h.tone) - order(b.h.tone)).map(({ s, h }) => (
@@ -251,7 +262,7 @@ function Restart({ s, onClose }: { s: Service; onClose: () => void }) {
   const offline = !!(s.spec.volumes?.length || s.spec.ports?.length)
   return (
     <Confirm title={`Restart ${s.name}?`} confirm="Restart"
-      body={<>It starts again with the same version, as deploy #{s.deploy.number + 1}. {offline ? 'It is offline for a moment, as only one copy can use its files or port.' : 'What runs now stays until the new one is healthy.'}{leftOut(s)}</>}
+      body={<>It starts again with the same version. {offline ? 'It is offline for a moment, as only one copy can use its files or port.' : 'The current one keeps running until the new one is ready.'}{leftOut(s)}</>}
       onConfirm={async () => {
         await api.redeploy(s.project, s.environment, s.name)
         toast(`Restarting ${s.name}`)
@@ -399,7 +410,9 @@ function Map({ project: p, env, services, nodes, selected, banner, visitors }: C
   }
 
   const states = services.map((s) => ({ s, h: stateOf(s, nodes, visitors[s.name]) }))
-  const problems = states.some((x) => x.h.tone === 'bad' || x.h.tone === 'warn') && <Problems list={states} />
+  const busy = underWay(states)
+  const problems = states.some((x) => x.h.tone === 'bad' || x.h.tone === 'warn') ? <Problems list={states} />
+    : busy ? <p className="rounded-lg border border-line-strong bg-panel px-3 py-1.5 text-sm font-medium shadow-lg shadow-black/20"><Status tone="busy">{busy}</Status></p> : null
 
   const [menu, setMenu] = useState<{ name: string; x: number; y: number } | null>(null)
   const shown = menu && services.find((s) => s.name === menu.name)
@@ -596,7 +609,7 @@ function ServiceCard({ service: s, nodes, selected, visitors, failing, menu, foo
   const making = progress ? progress.doing : s.deploy.status === 'pending' ? (s.spec.pre_deploy && !s.deploy.pre_deploy_status ? 'Running its pre-deploy command' : 'Waiting until it is healthy') : s.build.status === 'queued' ? 'Waiting for its turn to build' : undefined
   const moving = !!progress || s.deploy.status === 'pending'
   const h = stateOf(s, nodes, visitors ?? failing)
-  const queued = !s.build.progress && s.build.status === 'queued' && h.tone === 'busy' && s.deploy.status !== 'pending'
+  const queued = isQueued(s) && h.tone === 'busy'
   const running = (s.replica_status ?? []).filter((r) => r.status?.state === 'running').length
   const from = s.domains[0]?.host ?? (s.git ? s.git.repository.replace(/^https:\/\/(github\.com\/)?/, '').replace(/\.git$/, '') : s.spec.image || 'No image yet')
   return (
@@ -619,7 +632,7 @@ function ServiceCard({ service: s, nodes, selected, visitors, failing, menu, foo
               : s.replicas > 1 ? <span title={`${running} of ${s.replicas} replicas run`}>{running}/{s.replicas} replicas</span>
                 : s.stack ? <span title={`Made by the Compose stack ${s.stack}`} className="flex max-w-28 items-center gap-1"><Icon name="layers" className="size-3" /><span className="truncate">{s.stack}</span></span>
                   : visitors ? <span title={visitorsText(visitors)} className="tabular-nums">{rate(visitors.perMinute)} {visitors.perMinute >= 1.5 ? 'requests' : 'request'}/min</span>
-                  : h.tone !== 'ok' && h.tone !== 'idle' && !menu ? null // on the map the status needs the room
+                  : h.tone !== 'ok' && h.tone !== 'idle' ? null // what it used says nothing now
                   : s.in_use ? <Usage s={s} /> : <Time iso={s.updated_at} />}
           </span>
         </div>
