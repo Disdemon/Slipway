@@ -636,7 +636,7 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
             : (
               <>
                 <ConnectList others={others} saved={Object.values(saved)} taken={live.map((r) => r.key.trim())} values={live.map((r) => ({ key: r.key, value: r.value }))} onAdd={(k, v) => add(false, k, v)} />
-                <p className="mt-2 text-xs text-zinc-500">For anything else a service has, type <Code>{'${'}</Code> in a value and pick it from the list. It stays up to date when the other service changes.</p>
+                <p className="mt-2 text-xs text-zinc-500">To use any other value of a service, type <Code>{'${'}</Code> and pick it from the list. It stays up to date when that service changes.</p>
               </>
             )}
         </Section>
@@ -644,7 +644,7 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
         <Section title="Shared variables" hint={`set once for all of ${s.environment}`} actions={
           <Link to={projectPath(s.project, s.environment, '/settings')} className="text-xs text-accent-strong hover:underline">{hasShared ? 'Manage' : 'Add one'}</Link>
         }>
-          {hasShared && <SharedList shared={shared} values={live.map((r) => r.value)} taken={live.map((r) => r.key.trim())} onAdd={(k, v) => add(false, k, v)} />}
+          {hasShared && <SharedList service={s.name} shared={shared} values={live.map((r) => r.value)} taken={live.map((r) => r.key.trim())} onAdd={(k, v) => add(false, k, v)} />}
           {shared && !hasShared && <p className="text-xs text-zinc-500">When several services need the same value, such as an API key, keep it in one place and use it here.</p>}
         </Section>
 

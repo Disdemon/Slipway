@@ -32,7 +32,10 @@ export function Shortcuts() {
         e.preventDefault()
         navigate(to)
       } else if (key === 'g') armed.current = Date.now() + 1500
-      else if (e.key === '?') setHelp(true)
+      else if (key === 'c' && project) {
+        e.preventDefault()
+        window.dispatchEvent(new Event('slipway:create'))
+      } else if (e.key === '?') setHelp(true)
     }
     window.addEventListener('keydown', on)
     return () => window.removeEventListener('keydown', on)
@@ -57,6 +60,7 @@ export function Shortcuts() {
       <h3 className="mb-1 mt-5 text-xs text-zinc-500">In a project</h3>
       <ul className="divide-y divide-line">
         {Object.entries(inProject).map(([k, [, label]]) => row(['G', k.toUpperCase()], label))}
+        {row(['C'], 'Add a service: search GitHub, Docker images, databases and apps')}
         {row(['Right-click'], 'A service on the map: its logs, redeploy and more')}
       </ul>
     </Modal>

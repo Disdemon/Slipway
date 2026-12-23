@@ -98,7 +98,7 @@ type CanvasProps = {
   nodes: Node[]
   selected?: string
   banner?: ReactNode
-  onCreate: (kind: CreateKind) => void
+  onCreate: (kind: CreateKind | 'search') => void
 }
 
 // Canvas shows an environment's services: a map to drag around and zoom, or
@@ -134,7 +134,7 @@ export function Canvas(props: CanvasProps) {
   return <Map {...props} />
 }
 
-function EmptyCanvas({ env, onCreate }: { env: Environment; onCreate: (kind: CreateKind) => void }) {
+function EmptyCanvas({ env, onCreate }: { env: Environment; onCreate: (kind: CreateKind | 'search') => void }) {
   const deploy = useCan('developer')
   return (
     <div className="flex flex-1 items-center justify-center p-4 sm:p-6">
@@ -142,8 +142,11 @@ function EmptyCanvas({ env, onCreate }: { env: Environment; onCreate: (kind: Cre
         <h2 className="text-xl font-semibold tracking-tight">{deploy ? 'What do you want to run?' : `Nothing runs in ${env.name} yet`}</h2>
         {deploy && (
           <>
-            <p className="mt-1.5 text-sm text-zinc-400">Pick where it comes from. It goes into {env.name}, and you can add a domain and variables later.</p>
-            <div className="mt-6 grid gap-2.5 sm:grid-cols-2">
+            <p className="mt-1.5 text-sm text-zinc-400">Search, or pick where it comes from. It goes into {env.name}, and you can add a domain and variables later.</p>
+            <button type="button" onClick={() => onCreate('search')} className="mt-5 flex h-11 w-full items-center gap-2.5 rounded-xl border border-line-strong bg-canvas px-3 text-left text-sm text-zinc-500 hover:border-accent/60 focus-visible:outline-2 focus-visible:outline-accent">
+              <Icon name="search" className="size-4" /> Search GitHub, images, databases, apps
+            </button>
+            <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
               {createChoices.map((c, i) => (
                 <button key={c.kind} type="button" onClick={() => onCreate(c.kind)}
                   className={`flex items-center gap-3 rounded-xl border border-line-strong bg-raised/60 p-3.5 text-left transition-colors hover:border-accent/60 hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent ${i === 0 ? 'sm:col-span-2' : ''}`}>

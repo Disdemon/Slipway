@@ -1,12 +1,13 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { api, PRODUCTION, type Environment, type Node, type Project, type Service } from '../api'
+import { api, PRODUCTION, type Engine, type Environment, type Node, type Project, type Service } from '../api'
 import { RulesCard } from './AlertRules'
 import { ServiceTile } from '../logos'
 import { PreviewsCard } from './Previews'
 import { plural, useCluster, worst } from '../cluster'
 import { Link, navigate, projectPath, servicePath, type Route } from '../router'
 import { Button, Card, Confirm, ErrorNote, Field, Icon, Input, Loading, Menu, MenuItem, Modal, Pill, StatusDot, Tabs, Time, shortCommit, toast } from '../ui'
-import { Canvas, createChoices, type CreateKind } from './Canvas'
+import { Canvas } from './Canvas'
+import { CreateBox, engineOf, ImageVersions, type Creating } from './Create'
 import { CreateDatabase } from './Database'
 import { cleanHost, domainHint, FreeAddress } from './AddDomain'
 import { cleanFolder, folderName } from './ServiceEditors'
@@ -24,13 +25,19 @@ type ProjectRoute = Extract<Route, { page: 'project' }>
 
 export function ProjectPage({ route }: { route: ProjectRoute }) {
   const { data, error, reload } = useCluster()
-  const [creating, setCreating] = useState<CreateKind | null>(null)
+  const [creating, setCreating] = useState<Creating | null>(null)
   const [newEnv, setNewEnv] = useState(false)
   const [rawAudit, setRawAudit] = useState(false)
   const [exporting, setExporting] = useState(false)
   const deploy = useCan('developer')
   const admin = useCan('admin')
   const { project: name, env } = route
+  // The C key opens it from anywhere in the project.
+  useEffect(() => {
+    const on = () => deploy && setCreating((c) => c ?? { kind: 'search' })
+    window.addEventListener('slipway:create', on)
+    return () => window.removeEventListener('slipway:create', on)
+  }, [deploy])
 
   if (error && !data) return <div className="p-10"><ErrorNote>{error}</ErrorNote></div>
   if (!data) return <Loading className="p-10" />
@@ -58,22 +65,7 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
           tabs={[{ id: 'canvas', label: 'Architecture' }, { id: 'logs', label: 'Logs' }, { id: 'metrics', label: 'Metrics' }, { id: 'activity', label: 'Activity' }, { id: 'settings', label: 'Settings' }]} />
         <div className="ml-auto flex h-12 items-center gap-2 sm:h-auto">
           {deploy && environment && (
-            <Menu align="right" className="w-80" button={() => <Button variant="accent"><Icon name="plus" /> Create</Button>}>
-              {(close) => (
-                <>
-                  <div className="px-2.5 pb-1 pt-1.5 text-xs text-zinc-500">New in {env}</div>
-                  {createChoices.map((c) => (
-                    <MenuItem key={c.kind} onClick={() => { close(); setCreating(c.kind) }}>
-                      <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-raised text-zinc-200 ring-1 ring-line"><Icon name={c.icon} /></span>
-                      <span className="min-w-0"><span className="block font-medium text-zinc-100">{c.title}</span><span className="block text-xs text-zinc-400">{c.text}</span></span>
-                    </MenuItem>
-                  ))}
-                  <div className="my-1 border-t border-line" />
-                  <MenuItem onClick={() => { close(); setNewEnv(true) }}><Icon name="plus" className="mx-2 text-zinc-500" />New environment</MenuItem>
-                  <MenuItem onClick={() => { close(); setExporting(true) }}><Icon name="code" className="mx-2 text-zinc-500" />Export {env} as a file</MenuItem>
-                </>
-              )}
-            </Menu>
+            <Button variant="accent" title="Add a service (C)" onClick={() => setCreating({ kind: 'search' })}><Icon name="plus" /> Create</Button>
           )}
         </div>
       </header>
@@ -104,7 +96,7 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
       ) : (
         <div className="relative min-h-0 flex-1">
           <Canvas key={env} project={project} env={environment} services={services} nodes={data.nodes} selected={route.service}
-            banner={environment.preview && <PreviewBanner project={name} env={environment} />} onCreate={setCreating} />
+            banner={environment.preview && <PreviewBanner project={name} env={environment} />} onCreate={(kind) => setCreating({ kind })} />
           {route.service && (
             <ServicePanel key={route.service} project={name} env={env} name={route.service} tab={route.panel}
               siblings={services} onClose={() => navigate(projectPath(name, env), { keepScroll: true })} />
@@ -112,22 +104,26 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
         </div>
       )}
 
-      {(creating === 'image' || creating === 'git') && environment && (
-        <CreateService kind={creating} project={name} env={env} nodes={data.nodes} onClose={() => setCreating(null)} onCreated={(svc) => {
+      {creating?.kind === 'search' && environment && (
+        <CreateBox env={env} onPick={setCreating} onClose={() => setCreating(null)}
+          onNewEnv={() => { setCreating(null); setNewEnv(true) }} onExport={() => { setCreating(null); setExporting(true) }} />
+      )}
+      {(creating?.kind === 'image' || creating?.kind === 'git') && environment && (
+        <CreateService kind={creating.kind} initial={creating} onDatabase={(engine) => setCreating({ kind: 'database', engine })} project={name} env={env} nodes={data.nodes} onClose={() => setCreating(null)} onCreated={(svc) => {
           reload()
           navigate(servicePath(name, env, svc))
         }} />
       )}
-      {creating === 'database' && environment && (
-        <CreateDatabase project={name} env={env} taken={services.map((s) => s.name)} onClose={() => setCreating(null)} onCreated={(svc) => {
+      {creating?.kind === 'database' && environment && (
+        <CreateDatabase initial={creating.engine} project={name} env={env} taken={services.map((s) => s.name)} onClose={() => setCreating(null)} onCreated={(svc) => {
           reload()
           navigate(servicePath(name, env, svc, 'database'))
         }} />
       )}
-      {creating === 'template' && environment && (
-        <TemplateGallery project={name} env={env} onClose={() => setCreating(null)} onDeployed={reload} />
+      {creating?.kind === 'template' && environment && (
+        <TemplateGallery initial={creating.template} project={name} env={env} onClose={() => setCreating(null)} onDeployed={reload} />
       )}
-      {creating === 'compose' && environment && (
+      {creating?.kind === 'compose' && environment && (
         <CreateStack project={name} env={env} onClose={() => setCreating(null)} onCreated={reload} />
       )}
       {exporting && <ExportEnvironment project={name} env={env} onClose={() => setExporting(false)} />}
@@ -228,18 +224,31 @@ function PreviewBanner({ project, env }: { project: string; env: Environment }) 
 
 const nameRe = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/
 
-function CreateService({ kind, project, env, nodes, onClose, onCreated }: {
+// guess names a service after the last part of its image or repository,
+// without a tag, digest or .git.
+function guess(kind: 'image' | 'git', src: string): string {
+  const s = kind === 'image' ? src.replace(/:[^/]*$/, '') : src
+  const last = (s.trim().replace(/\/+$/, '').split('/').at(-1) ?? '').replace(/[:@].*$/, '').replace(/\.git$/, '')
+  return last.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 63).replace(/-+$/, '')
+}
+
+function CreateService({ kind, initial, project, env, nodes, onDatabase, onClose, onCreated }: {
+  onDatabase: (engine: Engine) => void
   kind: 'image' | 'git'
+  initial: Creating
   project: string
   env: string
   nodes: Node[]
   onClose: () => void
   onCreated: (name: string) => void
 }) {
-  const [source, setSource] = useState('')
-  const [branch, setBranch] = useState('main')
-  const [name, setName] = useState('')
+  const [source, setSource] = useState(initial.source ?? '')
+  const [branch, setBranch] = useState(initial.branch ?? 'main')
+  const [name, setName] = useState(() => guess(kind, initial.source ?? ''))
   const [named, setNamed] = useState(false)
+  // Slipway hears of pushes only to repositories that are yours.
+  const foreign = !!initial.foreign && (kind === 'git' ? source : source.split(':')[0]) === initial.source
+  const engine = kind === 'image' ? engineOf(source) : undefined
   const [port, setPort] = useState('')
   const [domain, setDomain] = useState('')
   const [folder, setFolder] = useState('')
@@ -255,14 +264,9 @@ function CreateService({ kind, project, env, nodes, onClose, onCreated }: {
   const builder = picked || able[0]?.id || ''
 
   // The name follows the source until it is typed.
-  const guess = (src: string) => {
-    // The last part of a path or URL, without a tag, digest or .git.
-    const last = (src.trim().replace(/\/+$/, '').split('/').at(-1) ?? '').replace(/[:@].*$/, '').replace(/\.git$/, '')
-    return last.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 63)
-  }
   const onSource = (v: string) => {
     setSource(v)
-    if (!named) setName(guess(kind === 'image' ? v.replace(/:[^/]*$/, '') : v))
+    if (!named) setName(guess(kind, v))
   }
 
   const submit = async (e: FormEvent) => {
@@ -297,19 +301,28 @@ function CreateService({ kind, project, env, nodes, onClose, onCreated }: {
       <form onSubmit={submit} className="space-y-4">
         {kind === 'git' ? (
           <>
-            <RepoPicker selected={source} onPick={(r) => { onSource(r.url); setBranch(r.default_branch || 'main') }} />
+            {!initial.source && <RepoPicker selected={source} onPick={(r) => { onSource(r.url); setBranch(r.default_branch || 'main') }} />}
             <div className="grid gap-3 sm:grid-cols-[1fr_8rem]">
               <Field label="Repository">
                 <Input mono value={source} onChange={(e) => onSource(e.target.value)} placeholder="https://github.com/you/app" />
               </Field>
               <Field label="Branch"><Input mono value={branch} onChange={(e) => setBranch(e.target.value)} /></Field>
             </div>
-            <p className="-mt-2 text-xs text-zinc-500">Built from its Dockerfile, or without one by detecting the language, and again on every push.</p>
+            <p className="-mt-2 text-xs text-zinc-500">Built from its Dockerfile, or without one by detecting the language{foreign ? '. This is someone else’s repository, so you run their code. It does not update by itself: press Deploy to get a newer version.' : ', and again on every push.'}</p>
           </>
         ) : (
-          <Field label="Image">
-            <Input mono value={source} onChange={(e) => onSource(e.target.value)} placeholder="ghcr.io/you/app:1.0 or nginx:1.27" autoFocus />
-          </Field>
+          <>
+            <Field label="Image">
+              <Input mono value={source} onChange={(e) => onSource(e.target.value)} placeholder="ghcr.io/you/app:1.0 or nginx:1.27" autoFocus />
+            </Field>
+            <ImageVersions image={source} onPick={onSource} />
+            {engine ? (
+              <p role="note" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line-strong bg-raised px-3.5 py-2.5 text-sm text-zinc-300">
+                Slipway can run {engine.label} for you, with passwords, storage and backups.
+                <Button size="sm" onClick={() => onDatabase(engine.id)}>Use that</Button>
+              </p>
+            ) : foreign && <p className="text-xs text-amber-300/90">Anyone can upload an image under any name. Check that {source.split('/')[0]} is who you expect.</p>}
+          </>
         )}
         <Field label="Service name" hint={<>Your other services reach it at <span className="font-mono text-zinc-400">{name || 'name'}{env === PRODUCTION ? '' : '.' + env}.{project}.internal</span></>}>
           <Input mono value={name} onChange={(e) => { setNamed(true); setName(e.target.value.toLowerCase()) }} placeholder="web" />

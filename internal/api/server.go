@@ -18,6 +18,7 @@ import (
 	"github.com/Disdemon/Slipway/internal/cloud"
 	"github.com/Disdemon/Slipway/internal/controlplane"
 	"github.com/Disdemon/Slipway/internal/dbdata"
+	"github.com/Disdemon/Slipway/internal/discover"
 	"github.com/Disdemon/Slipway/internal/eject"
 	"github.com/Disdemon/Slipway/internal/state"
 	"github.com/Disdemon/Slipway/internal/upgrade"
@@ -77,6 +78,9 @@ type ControlPlane interface {
 	GitHubInstalled(ctx context.Context, id int64) (controlplane.GitHubInfo, error)
 	GitHubDisconnect(ctx context.Context) error
 	GitHubRepositories(ctx context.Context) ([]controlplane.GitHubRepository, error)
+	FindRepositories(ctx context.Context, q string) (controlplane.Found[discover.Repository], error)
+	FindImages(ctx context.Context, q string) (controlplane.Found[discover.Image], error)
+	ImageTags(ctx context.Context, image string) (controlplane.Found[string], error)
 	AISettings(ctx context.Context) (controlplane.AISettingsView, error)
 	SetAISettings(ctx context.Context, a state.AISettings) (controlplane.AISettingsView, error)
 	DeleteAISettings(ctx context.Context) error
@@ -393,6 +397,9 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("POST /api/v1/github/connect", admin(s.githubConnect))
 	mux.HandleFunc("POST /api/v1/github/installations", admin(s.githubInstalled))
 	mux.HandleFunc("GET /api/v1/github/repositories", deploy(s.githubRepositories))
+	mux.HandleFunc("GET /api/v1/discover/repositories", deploy(s.findRepositories))
+	mux.HandleFunc("GET /api/v1/discover/images", deploy(s.findImages))
+	mux.HandleFunc("GET /api/v1/discover/tags", deploy(s.imageTags))
 	mux.HandleFunc("GET /api/v1/ai", view(s.getAISettings))
 	mux.HandleFunc("PUT /api/v1/ai", admin(s.setAISettings))
 	mux.HandleFunc("DELETE /api/v1/ai", admin(s.deleteAISettings))

@@ -883,6 +883,12 @@ export type GitHubInfo = {
   webhook_url?: string
   blocked?: string
 }
+// Found is what GitHub or Docker Hub gave; unavailable says why it could not
+// be asked.
+export type Found<T> = { results: T[]; unavailable?: string }
+export type FoundRepository = { full_name: string; url: string; default_branch: string; description?: string; language?: string; stars: number; archived?: boolean; pushed_at?: string }
+export type FoundImage = { name: string; description?: string; stars: number; pulls: number; official?: boolean }
+
 export type GitHubRepository = { full_name: string; url: string; default_branch: string; private: boolean; pushed_at?: string }
 export type Webhook = {
   url?: string
@@ -1303,6 +1309,9 @@ export const api = {
   githubInstalled: (id: number) => call<GitHubInfo>('POST', '/api/v1/github/installations', { installation_id: id }),
   githubDisconnect: () => call<void>('DELETE', '/api/v1/github'),
   githubRepositories: () => call<GitHubRepository[]>('GET', '/api/v1/github/repositories'),
+  findRepositories: (q: string) => call<Found<FoundRepository>>('GET', `/api/v1/discover/repositories?q=${encodeURIComponent(q)}`),
+  findImages: (q: string) => call<Found<FoundImage>>('GET', `/api/v1/discover/images?q=${encodeURIComponent(q)}`),
+  imageTags: (image: string) => call<Found<string>>('GET', `/api/v1/discover/tags?image=${encodeURIComponent(image)}`),
   gitConnections: () => call<GitConnection[]>('GET', '/api/v1/git/connections'),
   addGitConnection: (c: { provider: GitProvider; url?: string; workspace?: string; token: string }) =>
     call<GitConnection>('POST', '/api/v1/git/connections', c),
