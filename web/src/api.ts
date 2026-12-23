@@ -68,7 +68,7 @@ export type Passkey = { id: string; name: string; created_at: string; last_used_
 // SVG of its otpauth:// link.
 export type TOTPSetup = { secret: string; uri: string; qr: string }
 
-export type SettingsChange = { command?: string; entrypoint?: string; user?: string; keep_running?: boolean } & Partial<Pick<Spec, 'once' | 'wait_for' | 'health' | 'memory_bytes' | 'cpu_millis' | 'memory_reserved_bytes' | 'cpu_reserved_millis' | 'volumes' | 'ports'>>
+export type SettingsChange = { command?: string; entrypoint?: string; user?: string; keep_running?: boolean } & Partial<Pick<Spec, 'once' | 'wait_for' | 'container' | 'health' | 'memory_bytes' | 'cpu_millis' | 'memory_reserved_bytes' | 'cpu_reserved_millis' | 'volumes' | 'ports'>>
 export type FreeDomain = { host: string; server?: string; address?: string; message?: string }
 // A one-time token for a new server, and the command that uses it.
 export type JoinToken = { token: string; expires_at: string; uses: number; join_command: string; install_command: string }
@@ -102,6 +102,8 @@ export type Spec = {
   // who the container runs as, user[:group] (ADR-077).
   entrypoint?: string[]
   user?: string
+  // container is what few images need of their container (ADR-080).
+  container?: Container
   env?: Record<string, string>
   ports?: Port[]
   volumes?: { name: string; path: string; read_only?: boolean }[]
@@ -120,6 +122,18 @@ export type Spec = {
   // files are written into the container; variable names what holds the
   // content, a variable or a secret.
   files?: { path: string; variable: string }[]
+}
+
+// Hosts maps a name to an IP address, or host-gateway for the service's own
+// server. A limit of -1 is none.
+export type Container = {
+  work_dir?: string
+  hostname?: string
+  hosts?: Record<string, string>
+  limits?: Record<string, { soft: number; hard: number }>
+  no_new_privileges?: boolean
+  drop_capabilities?: string[]
+  keep_capabilities?: string[]
 }
 
 export type Once = { retries?: number; timeout_seconds?: number }

@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { api, type Service, type SettingsChange } from '../api'
+import { api, type Container, type Service, type SettingsChange } from '../api'
 import { bytes } from '../charts'
 import { listed, minutesText } from '../diagnose'
 import { saveText } from '../held'
@@ -311,6 +311,145 @@ export function CommandEditor({ s, onSaved }: { s: Service; onSaved: () => void 
             {!userOK && <span className="mt-1 block text-xs text-rose-300">Such as 1000 or app:app</span>}</Field>
         </div>
       ) : <Button size="sm" variant="ghost" onClick={() => setMore(true)}><Icon name="plus" className="size-3.5" /> Entrypoint and user</Button>}
+    </SettingForm>
+  )
+}
+
+// The limits of a process an app may set, in the kernel's own names.
+const LIMITS: [string, string][] = [
+  ['nofile', 'Open files'], ['nproc', 'Processes'], ['memlock', 'Locked memory, bytes'], ['stack', 'Stack, bytes'], ['core', 'Crash dump, bytes'], ['fsize', 'File size, bytes'],
+]
+const HOST_GATEWAY = 'host-gateway'
+const nameOK = (v: string) => /^[a-z\d]([a-z\d-]{0,61}[a-z\d])?(\.[a-z\d]([a-z\d-]{0,61}[a-z\d])?)*$/i.test(v)
+const addressOK = (v: string) => /^(\d{1,3}\.){3}\d{1,3}$/.test(v) || (v.includes(':') && /^[\da-f:.]+$/i.test(v))
+// The rights every container has unless they are taken away.
+const RIGHTS: [string, string][] = [
+  ['CHOWN', 'Change who owns a file'], ['DAC_OVERRIDE', 'Read and write every file'], ['FOWNER', 'Change settings of files it does not own'], ['SETUID', 'Switch to another user'], ['SETGID', 'Switch to another group'],
+  ['NET_BIND_SERVICE', 'Listen on ports below 1024'], ['KILL', 'Stop other users’ programs'], ['NET_RAW', 'Ping, and send raw packets'], ['SYS_CHROOT', 'Lock a program into a folder'], ['MKNOD', 'Make device files'],
+  ['SETPCAP', 'Drop rights of its own programs'], ['SETFCAP', 'Give a program file rights'], ['FSETID', 'Keep set-user marks on changed files'], ['AUDIT_WRITE', 'Write to the server’s audit log'],
+]
+type Rights = 'usual' | 'none' | 'some'
+
+function rightsOf(c: Container): { rights: Rights; keep: string[] } {
+  const drop = c.drop_capabilities ?? []
+  if (!drop.length) return { rights: 'usual', keep: [] }
+  const keep = drop.includes('ALL') ? c.keep_capabilities ?? [] : RIGHTS.map(([k]) => k).filter((k) => !drop.includes(k))
+  return { rights: keep.length ? 'some' : 'none', keep }
+}
+
+const limitText = (l: { soft: number; hard: number }) => (l.soft === l.hard ? String(l.soft) : `${l.soft}:${l.hard}`)
+const limitOK = (v: string) => /^(-1|\d+)(:(-1|\d+))?$/.test(v)
+
+// ContainerEditor sets what few images need of their container. It can take
+// rights away from an app and never gives it more than others have (ADR-080).
+export function ContainerEditor({ s, onSaved }: { s: Service; onSaved: () => void }) {
+  const c = s.spec.container ?? {}
+  const had = {
+    dir: c.work_dir ?? '', hostname: c.hostname ?? '',
+    hosts: Object.entries(c.hosts ?? {}).map(([name, to]) => ({ name, to })),
+    limits: Object.entries(c.limits ?? {}).map(([name, l]) => ({ name, value: limitText(l) })),
+    locked: !!c.no_new_privileges, ...rightsOf(c),
+  }
+  const [v, setV] = useState(had)
+  const [open, setOpen] = useState(!!s.spec.container)
+  const { busy, error, save } = useSave(s, onSaved)
+  const set = (change: Partial<typeof had>) => setV((x) => ({ ...x, ...change }))
+  const dir = v.dir.trim()
+  const dirOK = dir === '' || dir.startsWith('/')
+  const hostname = v.hostname.trim()
+  const hostnameOK = hostname === '' || (hostname.length <= 63 && nameOK(hostname))
+  const hosts = v.hosts.map((h) => ({ name: h.name.trim(), to: h.to.trim() }))
+  const hostsOK = hosts.every((h, i) => nameOK(h.name) && (h.to === HOST_GATEWAY || addressOK(h.to)) && hosts.findIndex((o) => o.name === h.name) === i)
+  const limitsOK = v.limits.every((l) => limitOK(l.value.trim()))
+  const free = LIMITS.filter(([k]) => !v.limits.some((l) => l.name === k))
+  const rightsOK = v.rights !== 'some' || v.keep.length > 0
+  const container = (): Container => ({
+    work_dir: dir || undefined, hostname: hostname || undefined,
+    hosts: hosts.length ? Object.fromEntries(hosts.map((h) => [h.name, h.to])) : undefined,
+    limits: v.limits.length ? Object.fromEntries(v.limits.map((l) => {
+      const [soft, hard = soft] = l.value.trim().split(':')
+      return [l.name, { soft: Number(soft), hard: Number(hard) }]
+    })) : undefined,
+    no_new_privileges: v.locked || undefined,
+    ...(v.rights !== 'usual' && { drop_capabilities: ['ALL'], keep_capabilities: v.rights === 'some' ? v.keep : undefined }),
+  })
+  const sorted = (x: typeof had) => JSON.stringify({ ...x, keep: x.rights === 'some' ? [...x.keep].sort() : [] })
+  if (!open) {
+    return (
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <Button size="sm" onClick={() => setOpen(true)}>Show container settings</Button>
+        <span className="text-xs text-zinc-500">Working folder, hostname, extra hosts, ulimits, capabilities</span>
+      </div>
+    )
+  }
+  const named = (label: string, key: string) => <>{label} <code className="text-[11px] text-zinc-500">{key}</code></>
+  const remove = (label: string, onClick: () => void) => <Button size="sm" variant="ghost" type="button" aria-label={label} onClick={onClick}>Remove</Button>
+  return (
+    <SettingForm s={s} label="Container settings" changed={sorted(v) !== sorted(had)} valid={dirOK && hostnameOK && hostsOK && limitsOK && rightsOK} busy={busy} error={error}
+      onReset={() => { setV(had); if (!s.spec.container) setOpen(false) }} onSave={() => save({ container: container() })}>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label={named('Folder it starts in', 'working_dir')}><Input mono value={v.dir} onChange={(e) => set({ dir: e.target.value })} placeholder="the image’s own folder" aria-invalid={!dirOK} />
+          {!dirOK && <span className="mt-1 block text-xs text-rose-300">Starts with /, such as /app</span>}</Field>
+        <Field label="Hostname" hint={`What the app sees as its own name. Other apps still reach it as ${s.name}.`}><Input mono value={v.hostname} onChange={(e) => set({ hostname: e.target.value })} placeholder="set automatically" aria-invalid={!hostnameOK} />
+          {!hostnameOK && <span className="mt-1 block text-xs text-rose-300">Letters, digits, dashes and dots</span>}</Field>
+      </div>
+      <div className="space-y-2">
+        <div className="text-xs text-zinc-400">{named('Extra hosts', 'extra_hosts')}<span className="block text-zinc-500">Names only this app knows, and where each leads.</span></div>
+        {v.hosts.map((h, i) => {
+          const change = (x: Partial<typeof h>) => set({ hosts: v.hosts.map((o, j) => (j === i ? { ...o, ...x } : o)) })
+          const own = h.to === HOST_GATEWAY
+          return (
+            <div key={i} className="grid grid-cols-[1fr_auto] items-center gap-2 rounded-lg border border-line p-2 sm:grid-cols-[1fr_8.25rem_7rem_auto] sm:border-0 sm:p-0">
+              <span className="col-start-1 row-start-1"><Input mono value={h.name} aria-label={`Name ${i + 1}`} placeholder="host.docker.internal" onChange={(e) => change({ name: e.target.value })} aria-invalid={h.name !== '' && !nameOK(h.name.trim())} /></span>
+              <span className="col-start-2 row-start-1 sm:col-start-4">{remove(`Remove ${h.name || 'this name'}`, () => set({ hosts: v.hosts.filter((_, j) => j !== i) }))}</span>
+              <select value={own ? 'server' : 'address'} aria-label={`Where ${h.name || `name ${i + 1}`} leads`} onChange={(e) => change({ to: e.target.value === 'server' ? HOST_GATEWAY : '' })}
+                className={`h-8 rounded-lg border border-line bg-canvas px-2 text-sm focus:border-accent focus:outline-none ${own ? 'col-span-2' : 'col-span-2 sm:col-span-1'}`}>
+                <option value="server">to its server</option>
+                <option value="address">to an address</option>
+              </select>
+              {!own && <span className="col-span-2 sm:col-span-1"><Input mono value={h.to} aria-label={`Address of ${h.name || `name ${i + 1}`}`} placeholder="10.0.0.5" onChange={(e) => change({ to: e.target.value })} aria-invalid={h.to !== '' && !addressOK(h.to.trim())} /></span>}
+            </div>
+          )
+        })}
+        <Button size="sm" variant="ghost" type="button" onClick={() => set({ hosts: [...v.hosts, { name: '', to: HOST_GATEWAY }] })}><Icon name="plus" className="size-3.5" /> Add a host</Button>
+      </div>
+      <div className="space-y-2">
+        <div className="text-xs text-zinc-400">{named('Process limits', 'ulimits')}<span className="block text-zinc-500">The most each of its programs may use; -1 is unlimited. Not the same as <a href="#memory-and-cpu" className="underline hover:text-zinc-200">memory and CPU</a>.</span></div>
+        {v.limits.map((l, i) => {
+          const change = (x: Partial<typeof l>) => set({ limits: v.limits.map((o, j) => (j === i ? { ...o, ...x } : o)) })
+          return (
+            <div key={l.name} className="grid grid-cols-[1fr_7rem_auto] items-center gap-2 sm:grid-cols-[1fr_10rem_auto]">
+              <select value={l.name} aria-label={`Limit ${i + 1}`} onChange={(e) => change({ name: e.target.value })} className="h-8 min-w-0 rounded-lg border border-line bg-canvas px-2 text-sm focus:border-accent focus:outline-none">
+                {LIMITS.filter(([k]) => k === l.name || free.some(([f]) => f === k)).map(([k, title]) => <option key={k} value={k}>{title} ({k})</option>)}
+              </select>
+              <Input mono value={l.value} aria-label={`Most of ${LIMITS.find(([k]) => k === l.name)?.[1]}`} placeholder="65536" onChange={(e) => change({ value: e.target.value.replace(/[^\d:-]/g, '') })} aria-invalid={l.value !== '' && !limitOK(l.value.trim())} />
+              {remove(`Remove the limit ${l.name}`, () => set({ limits: v.limits.filter((_, j) => j !== i) }))}
+            </div>
+          )
+        })}
+        {free.length > 0 && <Button size="sm" variant="ghost" type="button" onClick={() => set({ limits: [...v.limits, { name: free[0][0], value: '' }] })}><Icon name="plus" className="size-3.5" /> Add a limit</Button>}
+      </div>
+      <Field label={named('Special rights', 'cap_drop, cap_add')} hint={v.rights === 'usual' ? undefined : 'If a right is missing, the app may not start, or one part of it may fail.'}>
+        <select value={v.rights} onChange={(e) => set({ rights: e.target.value as Rights })} className="h-8 w-full rounded-lg border border-line bg-canvas px-2 text-sm focus:border-accent focus:outline-none">
+          <option value="usual">The usual ones of a container</option>
+          <option value="none">None (cap_drop: ALL)</option>
+          <option value="some">Only those I tick (cap_drop: ALL, with cap_add)</option>
+        </select>
+      </Field>
+      {v.rights === 'some' && (
+        <div className="grid gap-1.5 sm:grid-cols-2">
+          {RIGHTS.map(([k, text]) => (
+            <label key={k} className="flex cursor-pointer items-start gap-2 text-xs text-zinc-400">
+              <input type="checkbox" className="mt-0.5 size-3.5 accent-accent" checked={v.keep.includes(k)} onChange={(e) => set({ keep: e.target.checked ? [...v.keep, k] : v.keep.filter((x) => x !== k) })} />
+              <span><span className="block font-mono text-zinc-200">{k}</span>{text}</span>
+            </label>
+          ))}
+        </div>
+      )}
+      <label className="flex items-start gap-2 text-zinc-300">
+        <input type="checkbox" className="mt-1 accent-accent" checked={v.locked} onChange={(e) => set({ locked: e.target.checked })} />
+        <span>{named('Its programs cannot gain more rights', 'no-new-privileges')}<span className="block text-xs text-zinc-500">Tools such as sudo stop working in it. Safer for an app that does not need them.</span></span>
+      </label>
     </SettingForm>
   )
 }

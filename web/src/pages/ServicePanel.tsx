@@ -14,7 +14,7 @@ import { DomainsTab } from './Domains'
 import { WakeButton } from './Sleep'
 import { ServiceMetricsTab } from './Metrics'
 import { activeMove, MoveStatus, ServerSection } from './Move'
-import { CommandEditor, commandText, FilesEditor, HealthEditor, healthText, LimitsEditor, OnceEditor, onceText, PortsEditor, StorageEditor, variablesOf, WaitForEditor } from './ServiceEditors'
+import { CommandEditor, commandText, ContainerEditor, FilesEditor, HealthEditor, healthText, LimitsEditor, OnceEditor, onceText, PortsEditor, StorageEditor, variablesOf, WaitForEditor } from './ServiceEditors'
 import { Duplicate } from './Duplicate'
 import { SharedList } from './Shared'
 import { leftOut, savedText, saveText, staged, waits } from '../held'
@@ -1228,6 +1228,11 @@ function ServiceSettings({ s, siblings, onNewest, nodes, canScale, onSaved, onSc
           <Section title="Start command">
             <CommandEditor key={JSON.stringify([s.spec.command, s.spec.entrypoint, s.spec.user])} s={s} onSaved={onSaved} />
           </Section>
+          {!s.database && (
+            <Section title="Container settings" hint="few apps need these">
+              <ContainerEditor key={JSON.stringify(s.spec.container)} s={s} onSaved={onSaved} />
+            </Section>
+          )}
         </>
       )}
       {!s.database && !once && (
