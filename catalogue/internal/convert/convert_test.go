@@ -190,3 +190,21 @@ func TestWaitsForSetUp(t *testing.T) {
 		t.Error(f)
 	}
 }
+
+// An app's encrypted port gets no address beside its plain one, and a setup
+// step of an app that is known to miss something does it.
+func TestMended(t *testing.T) {
+	c, err := Build(App{Name: "puppetflow", Title: "App", Description: "An app.", Category: "Other", Website: "https://example.com", Source: "x", Origin: "x",
+		Web: []Web{{ID: "APP", Service: "app", Port: 9000}, {ID: "SECOND", Service: "app", Port: 9443}},
+		Plans: []compose.Plan{
+			{Name: "app", From: "app", Spec: workload.Spec{Image: "example/app:1"}},
+			{Name: "init", From: "init", Spec: workload.Spec{Image: "busybox:1", Command: []string{"sh", "-c", "touch /framework/database.sqlite"}, Once: &workload.Once{Retries: 3}}},
+		},
+		Value: func(string) (Kind, string, error) { return Secret, "alnum:32", nil }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f := c.Files["slipway.toml"]; strings.Contains(f, "9443") || !strings.Contains(f, `domains = ["{{domain}}:9000"]`) || strings.Count(f, "mkdir -p") != 1 || !strings.Contains(f, "/framework/framework/views && touch /framework/database.sqlite") {
+		t.Error(f)
+	}
+}

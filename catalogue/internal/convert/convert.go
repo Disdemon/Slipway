@@ -286,7 +286,7 @@ var raised = map[string]map[string]string{"supabase/supavisor": {"nofile": "1000
 
 // asked are settings an app does not start without, that its file leaves
 // empty.
-var asked = map[string][]string{"reelsaw": {"OPENAI_API_KEY"}, "librechat": {"RAG_OPENAI_API_KEY"}}
+var asked = map[string][]string{"reelsaw": {"OPENAI_API_KEY"}, "librechat": {"RAG_OPENAI_API_KEY"}, "openclaw": {"ANTHROPIC_API_KEY"}}
 
 // own are secrets an app's file has written out, the same for everybody:
 // here everybody gets their own. Checked 2026-12-23.
@@ -302,6 +302,16 @@ var setUp = map[string][2]string{"affine": {"affine", "affine-migration"}}
 // ownPrisma runs the Prisma in the image, where the file downloads the
 // newest, which knows other commands.
 var ownPrisma = map[string][]string{"hoppscotch/hoppscotch": {"pnpm", "exec"}}
+
+// mended are texts in the commands of an app's setup, and what they have to
+// be. Checked 2026-12-24.
+var mended = map[string][2]string{
+	// Frappe's server for live updates asks for these two since 16.53.
+	"erpnext-v16": {"bench set-config -gp socketio_port", "bench set-config -g webserver_host erpnext-v16-backend; bench set-config -gp webserver_port 8000; bench set-config -gp socketio_port"},
+	// Docker fills an empty volume with what the image has there, which
+	// this step, the first to use it, keeps from happening.
+	"puppetflow": {"touch /framework/database.sqlite", "mkdir -p /framework/app /framework/logs /framework/framework/cache/data /framework/framework/sessions /framework/framework/views && touch /framework/database.sqlite"},
+}
 
 // startTime is how long the first page of an app may take: many set up
 // their database first.
@@ -362,8 +372,22 @@ func build(app App, usedFirst, plainHosts bool) (Converted, error) {
 		if c, run := plans[i].Spec.Command, ownPrisma[repository(*image)]; run != nil && len(c) > 2 && c[0] == "pnpx" && c[1] == "prisma" {
 			plans[i].Spec.Command = append(slices.Clone(run), c[1:]...)
 		}
+		if to, ok := mended[tpl]; ok {
+			c := slices.Clone(plans[i].Spec.Command)
+			for j := range c {
+				// Build may come here more than once.
+				if !strings.Contains(c[j], to[1]) {
+					c[j] = strings.ReplaceAll(c[j], to[0], to[1])
+				}
+			}
+			plans[i].Spec.Command = c
+		}
 		for _, k := range asked[tpl] {
-			if v, ok := plans[i].Spec.Env[k]; ok && v == "" {
+			// An importer may have left it out for having no value.
+			if v, ok := plans[i].Spec.Env[k]; v == "" && (ok || plans[i].Name == tpl && !slices.ContainsFunc(plans, func(p compose.Plan) bool { _, has := p.Spec.Env[k]; return has })) {
+				if plans[i].Spec.Env == nil {
+					plans[i].Spec.Env = map[string]string{}
+				}
 				plans[i].Spec.Env[k] = InputSentinel(k)
 				if in := (Input{Name: k, Required: true}); !slices.Contains(app.Inputs, in) {
 					app.Inputs = append(slices.Clone(app.Inputs), in)
@@ -377,7 +401,7 @@ func build(app App, usedFirst, plainHosts bool) (Converted, error) {
 	if len(web) == 0 {
 		return Converted{}, errors.New("has no web address: Slipway templates answer at a domain")
 	}
-	web = whole(web)
+	web = whole(plain(web))
 	byFrom := map[string]*compose.Plan{}
 	for i := range plans {
 		byFrom[plans[i].From] = &plans[i]
@@ -1081,6 +1105,15 @@ func Category(c string) string {
 		return "Productivity"
 	}
 	return "Other"
+}
+
+// plain leaves out the addresses of a service's encrypted port when it has one
+// for plain HTTP too, which is how the edge proxy talks to apps.
+func plain(web []Web) []Web {
+	encrypted := func(w Web) bool { return w.Port == 443 || w.Port == 8443 || w.Port == 9443 }
+	return slices.DeleteFunc(slices.Clone(web), func(w Web) bool {
+		return encrypted(w) && slices.ContainsFunc(web, func(o Web) bool { return o.Service == w.Service && !encrypted(o) })
+	})
 }
 
 // whole makes sure each domain has a service that answers all of it: where

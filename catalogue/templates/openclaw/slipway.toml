@@ -10,6 +10,7 @@
     [services.openclaw.health]
       timeout = "5m"
     [services.openclaw.env]
+      ANTHROPIC_API_KEY = "{{anthropic_api_key}}"
       AUTH_USERNAME = "openclaw"
       AWS_REGION = "us-east-1"
       BEDROCK_PROVIDER_FILTER = "anthropic"
