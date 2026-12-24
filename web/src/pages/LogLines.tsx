@@ -1,9 +1,11 @@
-import { memo, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useVirtualizer, type Virtualizer } from '@tanstack/react-virtual'
 import { Icon } from '../ui'
 
 // What the live and the stored logs share: lines with their time in the
 // reader's own timezone, coloured by how bad they are, in a box that stays at
-// the newest line until someone scrolls up.
+// the newest line until someone scrolls up. Only the lines in view are in the
+// page.
 
 // The colour codes programs print for a terminal say nothing here.
 // eslint-disable-next-line no-control-regex
@@ -76,46 +78,94 @@ export const Line = memo(function Line({ stamp, server, service, onService, tone
   )
 })
 
-// OutputLines shows raw container output.
-export function OutputLines({ text, mark }: { text: string; mark?: string }) {
-  return text.trimEnd().split('\n').map((l, i) => {
-    const [stamp, rest] = split(l)
-    const body = rest.replace(ansi, '')
-    return <Line key={i} stamp={stamp} level={levelOf(body)}>{mark ? highlight(body, mark) : body || ' '}</Line>
-  })
+// OutputLine shows a line of raw container output.
+const OutputLine = memo(function OutputLine({ line, mark }: { line: string; mark?: string }) {
+  const [stamp, rest] = split(line)
+  const body = rest.replace(ansi, '')
+  return <Line stamp={stamp} level={levelOf(body)}>{mark ? highlight(body, mark) : body || ' '}</Line>
+})
+
+// OutputLines shows a short piece of output, all of it.
+export function OutputLines({ text }: { text: string }) {
+  return text.trimEnd().split('\n').map((l, i) => <OutputLine key={i} line={l} />)
 }
 
-// useStick keeps box at its end as what it shows grows, until the reader
-// scrolls up.
-export function useStick(grows: unknown): { box: RefObject<HTMLDivElement | null>; away: boolean; onScroll: () => void; toEnd: () => void } {
+// OutputLog is a LogFrame of raw container output, or of children while there
+// is none.
+export function OutputLog({ stick, label, text, mark, children }: { stick: Stick; label: string; text: string; mark?: string; children: ReactNode }) {
+  const [lines, keys] = useMemo(() => {
+    const lines = text.trim() ? text.trimEnd().split('\n') : []
+    // A line is known by what it says, and which of those that say it.
+    const seen = new Map<string, number>()
+    const keys = lines.map((l) => {
+      const n = seen.get(l) ?? 0
+      seen.set(l, n + 1)
+      return `${n} ${l}`
+    })
+    return [lines, keys]
+  }, [text])
+  return <LogFrame stick={stick} label={label} keys={keys} row={(i) => <OutputLine line={lines[i]} mark={mark} />}>{children}</LogFrame>
+}
+
+// idOf numbers a line that is an object, to know it again when others come.
+const ids = new WeakMap<object, number>()
+let lastID = 0
+export function idOf(line: object) {
+  let id = ids.get(line)
+  if (id === undefined) ids.set(line, (id = ++lastID))
+  return id
+}
+
+// useStick is what a LogFrame and the one who fills it share: whether the
+// reader scrolled up, and the way back to the newest line.
+export function useStick() {
   const box = useRef<HTMLDivElement>(null)
+  const virtual = useRef<Virtualizer<HTMLDivElement, Element>>(null)
   const [away, setAway] = useState(false)
-  const awayRef = useRef(false)
   const toEnd = () => {
-    const b = box.current
-    if (b) b.scrollTop = b.scrollHeight
-    awayRef.current = false
+    virtual.current?.scrollToEnd()
     setAway(false)
   }
   const onScroll = () => {
     const b = box.current
-    if (!b) return
-    awayRef.current = b.scrollHeight - b.scrollTop - b.clientHeight > 40
-    setAway(awayRef.current)
+    if (b) setAway(b.scrollHeight - b.scrollTop - b.clientHeight > 40)
   }
-  useEffect(() => {
-    if (!awayRef.current) toEnd()
-  }, [grows])
-  return { box, away, onScroll, toEnd }
+  return { box, virtual, away, onScroll, toEnd }
 }
 
-// LogFrame is the box log lines are in: it fills the height it is given.
-export function LogFrame({ stick, label, children }: { stick: ReturnType<typeof useStick>; label: string; children: ReactNode }) {
+type Stick = ReturnType<typeof useStick>
+
+// LogFrame is the box log lines are in: it fills the height it is given. keys
+// names each line, and row draws one; children show while there are none.
+export function LogFrame({ stick, label, keys, row, children }: { stick: Stick; label: string; keys: (string | number)[]; row: (i: number) => ReactNode; children?: ReactNode }) {
+  const getItemKey = useCallback((i: number) => keys[i], [keys])
+  const virtual = useVirtualizer({
+    count: keys.length,
+    getScrollElement: () => stick.box.current,
+    getItemKey,
+    estimateSize: () => 23,
+    overscan: 30,
+    paddingStart: 8,
+    paddingEnd: 8,
+    // It stays at the end while lines arrive, unless the reader left it.
+    anchorTo: 'end',
+    followOnAppend: true,
+    scrollEndThreshold: 40,
+  })
+  stick.virtual.current = virtual
+  useLayoutEffect(() => virtual.scrollToEnd(), [virtual])
+  const items = virtual.getVirtualItems()
   return (
     <div className="relative min-h-72 flex-1">
       <div ref={stick.box} onScroll={stick.onScroll} tabIndex={0} role="log" aria-live="off" aria-label={label}
-        className="absolute inset-0 overflow-auto rounded-xl border border-line bg-canvas py-2 font-mono text-xs leading-relaxed">
-        {children}
+        className="absolute inset-0 overflow-auto rounded-xl border border-line bg-canvas font-mono text-xs leading-relaxed">
+        {keys.length === 0 ? children : (
+          <div className="relative" style={{ height: virtual.getTotalSize() }}>
+            <div className="absolute inset-x-0 top-0" style={{ transform: `translateY(${items[0]?.start ?? 0}px)` }}>
+              {items.map((item) => <div key={item.key} data-index={item.index} ref={virtual.measureElement}>{row(item.index)}</div>)}
+            </div>
+          </div>
+        )}
       </div>
       {stick.away && (
         <button type="button" onClick={stick.toEnd}

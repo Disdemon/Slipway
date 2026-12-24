@@ -4,7 +4,7 @@ import { useResource } from '../live'
 import { Link, servicePath } from '../router'
 import { Button, Card, Confirm, CopyButton, ErrorNote, Field, Icon, Input, Status, Time, duration, type Tone, Loading } from '../ui'
 import { LogHistory, startOf } from './LogHistory'
-import { LogFrame, OutputLines, useStick } from './LogLines'
+import { OutputLines, OutputLog, useStick } from './LogLines'
 import { PlanCard } from './Plans'
 
 // Logs and AI diagnosis: see docs/adr/0013-ai-diagnosis.md. The fixes the
@@ -63,7 +63,7 @@ function LiveLogs({ s, tabs }: { s: Service; tabs: ReactNode }) {
   const text = base && more && !base.endsWith('\n') ? `${base}\n${more}` : base + more
   const textRef = useRef(text)
   textRef.current = text
-  const stick = useStick(text)
+  const stick = useStick()
   const l = logs.data
   const running = !!l?.container_state
 
@@ -135,11 +135,9 @@ function LiveLogs({ s, tabs }: { s: Service; tabs: ReactNode }) {
       {!l ? !logs.error && <Loading className="" /> : !running ? (
         <div className="rounded-xl border border-dashed border-line px-4 py-8 text-center text-sm text-zinc-500">Nothing is running, so there is no live output. History has what was printed before.</div>
       ) : (
-        <LogFrame stick={stick} label={`Output of ${name}`}>
-          {text.trim() ? <OutputLines text={text} mark={query} /> : (
-            <p className="px-4 py-6 text-center font-sans text-sm text-zinc-500">{query ? `No line has “${query}”.` : live ? 'Nothing printed yet. New lines appear here by themselves.' : 'Nothing printed yet.'}</p>
-          )}
-        </LogFrame>
+        <OutputLog stick={stick} label={`Output of ${name}`} text={text} mark={query}>
+          <p className="px-4 py-6 text-center font-sans text-sm text-zinc-500">{query ? `No line has “${query}”.` : live ? 'Nothing printed yet. New lines appear here by themselves.' : 'Nothing printed yet.'}</p>
+        </OutputLog>
       )}
     </>
   )

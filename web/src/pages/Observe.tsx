@@ -7,7 +7,7 @@ import { useResource } from '../live'
 import { Link, navigate, servicePath } from '../router'
 import { Button, CopyButton, ErrorNote, Icon, Loading, Menu, StatusDot, MenuCheck, MenuItem, MenuRule } from '../ui'
 import { LogHistory } from './LogHistory'
-import { Highlighted, Line, LogFrame, cleanLine, levelOf, useStick, type Level } from './LogLines'
+import { Highlighted, Line, LogFrame, cleanLine, idOf, levelOf, useStick, type Level } from './LogLines'
 import { RangePicker, rate, toMarks, useMetrics } from './Metrics'
 import { FailingServices, RequestBars, number, over, share, useEnvTraffic } from './Traffic'
 
@@ -15,7 +15,7 @@ import { FailingServices, RequestBars, number, over, share, useEnvTraffic } from
 // problem which crosses services is followed on one page. See
 // docs/adr/0062-project-observability.md.
 
-const MAX_SHOWN = 3000
+const MAX_SHOWN = 20000
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 type Shown = 'all' | 'warn' | 'error'
@@ -81,7 +81,8 @@ function Live({ project, env, only, controls }: { project: string; env: string; 
     const level = levelOf(l.line)
     return level === 'error' || (shown === 'warn' && level === 'warn')
   }), [lines, shown])
-  const stick = useStick(list)
+  const keys = useMemo(() => list.map(idOf), [list])
+  const stick = useStick()
 
   useEffect(() => {
     let stopped = false
@@ -151,12 +152,11 @@ function Live({ project, env, only, controls }: { project: string; env: string; 
         </p>
       )}
       {!lines ? !error && <Loading className="" /> : (
-        <LogFrame stick={stick} label={`Output of ${env}`}>
-          {list.length > 0 ? list.map((l, i) => <EnvLine key={i} service={l.service} time={l.time} line={l.line} mark={query} onService={open} />) : (
-            <p className="px-4 py-6 text-center font-sans text-sm text-zinc-500">
-              {query ? `No line has “${query}”.` : lines.length > 0 ? 'No errors in the recent lines.' : 'Nothing printed yet. New lines appear here by themselves.'}
-            </p>
-          )}
+        <LogFrame stick={stick} label={`Output of ${env}`} keys={keys}
+          row={(i) => <EnvLine service={list[i].service} time={list[i].time} line={list[i].line} mark={query} onService={open} />}>
+          <p className="px-4 py-6 text-center font-sans text-sm text-zinc-500">
+            {query ? `No line has “${query}”.` : lines.length > 0 ? 'No errors in the recent lines.' : 'Nothing printed yet. New lines appear here by themselves.'}
+          </p>
         </LogFrame>
       )}
     </>

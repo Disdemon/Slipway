@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type { LogLine, LogSearch, LogSearchQuery } from '../api'
 import { Button, ErrorNote, Icon } from '../ui'
-import { Line, LogFrame, levelOf, useStick } from './LogLines'
+import { Line, LogFrame, idOf, levelOf, useStick } from './LogLines'
 
 // The stored logs of a service: the lines its containers wrote, replaced
 // ones included, and the requests the edge proxy took for it. See
@@ -56,7 +56,7 @@ export function LogHistory({ id, name, search: find, tabs, onService, start }: {
   const [asked, setAsked] = useState<LogSearchQuery>()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const stick = useStick(asked)
+  const stick = useStick()
   const latest = useRef(0)
 
   const run = async (query: LogSearchQuery, older?: LogSearch) => {
@@ -100,7 +100,8 @@ export function LogHistory({ id, name, search: find, tabs, onService, start }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, source, range])
 
-  const lines = result?.entries ?? []
+  const lines = useMemo(() => result?.entries ?? [], [result])
+  const keys = useMemo(() => lines.map(idOf), [lines])
   const servers = new Set(lines.map((l) => l.server)).size
   return (
     <>
@@ -144,9 +145,8 @@ export function LogHistory({ id, name, search: find, tabs, onService, start }: {
               {result.more_before ? 'No matches yet. Load older lines to keep looking.' : source === 'http' ? 'No stored requests match.' : 'No stored lines match.'}
             </div>
           ) : (
-            <LogFrame stick={stick} label={`Stored logs of ${name}`}>
-              {lines.map((l, i) => <Row key={`${l.time}-${l.workload}-${i}`} line={l} showServer={servers > 1 && !onService} onService={onService} />)}
-            </LogFrame>
+            <LogFrame stick={stick} label={`Stored logs of ${name}`} keys={keys}
+              row={(i) => <Row line={lines[i]} showServer={servers > 1 && !onService} onService={onService} />} />
           )}
         </>
       )}
