@@ -6,3 +6,5 @@
     domains = ["{{domain}}:4224"]
     volumes = ["dbx-data:/app/data"]
     secrets = ["DBX_PASSWORD"]
+    [services.dbx.health]
+      timeout = "5m"

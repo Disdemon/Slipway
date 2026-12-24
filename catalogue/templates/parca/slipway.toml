@@ -6,3 +6,5 @@
     command = ["/parca", "--http-address=:7070", "--storage-path=/data"]
     domains = ["{{domain}}:7070"]
     volumes = ["parca-data:/data"]
+    [services.parca.health]
+      timeout = "5m"

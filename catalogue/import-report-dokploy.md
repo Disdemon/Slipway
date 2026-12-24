@@ -221,7 +221,7 @@ Written by `go run ./catalogue/cmd/import-dokploy`. 454 templates converted, 398
 - mikrotik: mikrotik: privileged is not supported
 - minepanel: its web address "api-${main_domain}" is not one Slipway can ask for
 - miniflux: Slipway has a template of it
-- mixpost: nothing in it says where mixpost-mysql is
+- mixpost: nothing in it says where mixpost-redis is
 - moltbot: its image ghcr.io/moltbot/clawdbot is not public any more
 - monica: Slipway has a template of it
 - multica: backend: left out: it is built from source, which needs the file to come from a git repository

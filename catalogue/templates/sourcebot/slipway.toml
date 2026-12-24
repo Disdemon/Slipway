@@ -7,6 +7,8 @@
     volumes = ["sourcebot-data:/data"]
     secrets = ["AUTH_SECRET", "SOURCEBOT_ENCRYPTION_KEY"]
     wait_for = ["sourcebot-init", "sourcebot-postgres", "sourcebot-redis"]
+    [services.sourcebot.health]
+      timeout = "5m"
     [services.sourcebot.env]
       AUTH_URL = "https://{{domain}}"
       CONFIG_PATH = "/data/config.json"

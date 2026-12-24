@@ -5,6 +5,8 @@
     image = "ghcr.io/joyboy-dy/cachkey-web:0.2.0"
     domains = ["{{domain}}:3000"]
     wait_for = ["cachkey-api"]
+    [services.cachkey.health]
+      timeout = "5m"
     [services.cachkey.env]
       API_INTERNAL_URL = "http://cachkey-api:3001"
       APP_URL = "https://{{domain}}"

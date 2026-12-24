@@ -5,6 +5,8 @@
     image = "electerious/ackee:3.4.2"
     domains = ["{{domain}}:3000"]
     secrets = ["ACKEE_PASSWORD"]
+    [services.ackee.health]
+      timeout = "5m"
     [services.ackee.env]
       ACKEE_MONGODB = "mongodb://mongo:${{ackee-mongo.MONGO_INITDB_ROOT_PASSWORD}}@${{ackee-mongo.SLIPWAY_PRIVATE_HOST}}:27017"
       ACKEE_USERNAME = "default"

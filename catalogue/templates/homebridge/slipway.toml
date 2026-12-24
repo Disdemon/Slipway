@@ -5,3 +5,5 @@
     image = "homebridge/homebridge:latest@sha256:3d3a8e879f5ac59800b666a779b24ce5f1fb7cf3a1b418175907a25aaf50bf62"
     domains = ["{{domain}}:8581"]
     volumes = ["homebridge-volumes-homebridge:/homebridge"]
+    [services.homebridge.health]
+      timeout = "5m"

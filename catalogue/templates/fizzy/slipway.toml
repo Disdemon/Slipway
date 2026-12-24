@@ -6,6 +6,8 @@
     domains = ["{{domain}}"]
     volumes = ["fizzy-data:/rails/db", "fizzy-storage:/rails/storage"]
     secrets = ["RAILS_MASTER_KEY", "SECRET_KEY_BASE"]
+    [services.fizzy.health]
+      timeout = "5m"
     [services.fizzy.env]
       DATABASE_ADAPTER = "sqlite"
       RAILS_ENV = "production"

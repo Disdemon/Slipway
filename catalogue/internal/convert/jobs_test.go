@@ -41,7 +41,7 @@ services:
 // nothing is left of it that Slipway would keep restarting.
 func TestJobs(t *testing.T) {
 	root := parse(t, withJob)
-	got := Jobs(root)
+	got, _ := Jobs(root)
 	if len(got) != 1 || got["app"] != "node migrate.js && echo $HOME" {
 		t.Errorf("%q", got)
 	}
@@ -62,7 +62,7 @@ func TestJobs(t *testing.T) {
 		{"    command: [\"sh\", \"-c\", \"node migrate.js && echo $$HOME\"]\n", ""},
 	} {
 		root := parse(t, strings.Replace(withJob, change[0], change[1], 1))
-		if got := Jobs(root); len(got) != 0 {
+		if got, _ := Jobs(root); len(got) != 0 {
 			t.Errorf("%q: %q", change[1], got)
 		}
 		out, err := yaml.Marshal(root)
@@ -93,5 +93,42 @@ func TestFix(t *testing.T) {
 	Fix("immich", root)
 	if got := items(MapValue(MapValue(root, "services"), "immich"), "environment"); len(got) != 4 || got[1] != "DB_HOSTNAME" {
 		t.Errorf("%v", got)
+	}
+}
+
+// What a service needs is there before it, as a server deploys one after
+// another; a helper that fixes permissions is done first.
+func TestInOrder(t *testing.T) {
+	root := parse(t, `
+services:
+  proxy: {image: "example/proxy:1", depends_on: [app, gone]}
+  app:
+    image: example/app:1
+    depends_on:
+      db: {condition: service_healthy}
+      fix-perms: {condition: service_started}
+      tools: {}
+  fix-perms: {image: "busybox:1", restart: "no"}
+  tools: {image: "example/tools:1", restart: "no"}
+  db: {image: "postgres:17"}
+`)
+	if got, _ := Jobs(root); len(got) != 0 {
+		t.Errorf("%q", got)
+	}
+	services := MapValue(root, "services")
+	until := func(service, on string) string {
+		how := MapValue(MapValue(MapValue(services, service), "depends_on"), on)
+		if c := MapValue(how, "condition"); c != nil {
+			return c.Value
+		}
+		return ""
+	}
+	for _, c := range [][3]string{
+		{"proxy", "app", "service_healthy"}, {"proxy", "gone", ""}, {"app", "db", "service_healthy"},
+		{"app", "fix-perms", "service_completed_successfully"}, {"app", "tools", "service_healthy"},
+	} {
+		if got := until(c[0], c[1]); got != c[2] {
+			t.Errorf("%s waits for %s until %q, not %q", c[0], c[1], got, c[2])
+		}
 	}
 }

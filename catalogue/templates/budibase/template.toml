@@ -8,12 +8,14 @@ notes = "A community template converted from Coolify's catalogue; Slipway has no
 
 [generate]
   [generate.budibase-app-service]
-    API_ENCRYPTION_KEY = "base64:48"
     ENCRYPTION_KEY = "base64:48"
+  [generate.budibase-minio-service]
+    MINIO_ROOT_PASSWORD = "alnum:32"
+  [generate.budibase-worker-service]
+    API_ENCRYPTION_KEY = "base64:48"
+    COUCH_DB_PASSWORD = "alnum:32"
     INTERNAL_API_KEY = "base64:96"
     JWT_SECRET = "base64:48"
-    MINIO_SECRET_KEY = "alnum:32"
-    PASSWORD_COUCHDB = "alnum:32"
 
 [check]
   path = "/"

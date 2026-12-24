@@ -7,6 +7,8 @@
     domains = ["{{domain}}:8000"]
     volumes = ["parseable-staging:/parseable/staging", "parseable-data:/parseable/data"]
     secrets = ["P_PASSWORD"]
+    [services.parseable.health]
+      timeout = "5m"
     [services.parseable.env]
       P_ADDR = "0.0.0.0:8000"
       P_FS_DIR = "/parseable/data"

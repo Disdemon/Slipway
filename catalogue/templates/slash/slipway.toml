@@ -5,3 +5,5 @@
     image = "yourselfhosted/slash:0.5.3"
     domains = ["{{domain}}:5231"]
     volumes = ["slash-data:/var/opt/slash"]
+    [services.slash.health]
+      timeout = "5m"

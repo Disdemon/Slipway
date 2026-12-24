@@ -5,6 +5,8 @@
     image = "mattermost/focalboard:7.11.4"
     domains = ["{{domain}}:8000"]
     volumes = ["focalboard-focalboarddata:/opt/focalboard/data"]
+    [services.focalboard.health]
+      timeout = "5m"
     [services.focalboard.env]
       DB_CONFIG = "postgres://focalboard:@${{focalboard-postgres.SLIPWAY_PRIVATE_HOST}}:5432/?sslmode=disable"
       DB_TYPE = "postgres"

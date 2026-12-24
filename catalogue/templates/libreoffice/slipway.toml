@@ -5,6 +5,8 @@
     image = "lscr.io/linuxserver/libreoffice:25.8.7"
     domains = ["{{domain}}:3000"]
     volumes = ["libreoffice-config:/config"]
+    [services.libreoffice.health]
+      timeout = "5m"
     [services.libreoffice.env]
       PGID = "1000"
       PUID = "1000"

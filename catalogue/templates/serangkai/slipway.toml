@@ -6,6 +6,8 @@
     domains = ["{{domain}}:3000"]
     volumes = ["serangkai-data:/data"]
     secrets = ["ADMIN_PASSWORD", "JWT_SECRET", "SHARE_SECRET"]
+    [services.serangkai.health]
+      timeout = "5m"
     [services.serangkai.env]
       ADMIN_USERNAME = "admin"
       DATABASE_PATH = "/data/serangkai.db"

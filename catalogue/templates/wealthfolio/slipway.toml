@@ -6,6 +6,8 @@
     domains = ["{{domain}}:8088"]
     volumes = ["wealthfolio-data:/data"]
     secrets = ["WF_SECRET_KEY"]
+    [services.wealthfolio.health]
+      timeout = "5m"
     [services.wealthfolio.env]
       WF_AUTH_PASSWORD_HASH = ""
       WF_AUTH_REQUIRED = "false"

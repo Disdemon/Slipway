@@ -7,6 +7,8 @@
     domains = ["{{domain}}:8000"]
     volumes = ["shopware-code:/var/www/html", "shopware-secrets:/run/shopware-secrets", "shopware-files:/var/www/html/files", "shopware-theme:/var/www/html/public/theme", "shopware-media:/var/www/html/public/media", "shopware-thumbnail:/var/www/html/public/thumbnail", "shopware-sitemap:/var/www/html/public/sitemap"]
     wait_for = ["shopware-init"]
+    [services.shopware.health]
+      timeout = "5m"
     [services.shopware.env]
       APP_ENV = "prod"
       APP_SECRET = "${{shopware-bootstrap.APP_SECRET}}"

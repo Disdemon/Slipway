@@ -7,6 +7,8 @@
     domains = ["{{domain}}:8080"]
     volumes = ["keycloak-data:/opt/keycloak/data"]
     secrets = ["KC_BOOTSTRAP_ADMIN_PASSWORD"]
+    [services.keycloak.health]
+      timeout = "5m"
     [services.keycloak.env]
       KC_BOOTSTRAP_ADMIN_USERNAME = "admin"
       KC_HEALTH_ENABLED = "true"

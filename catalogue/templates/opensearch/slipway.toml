@@ -9,6 +9,8 @@
     [services.opensearch.limits]
       memlock = "-1"
       nofile = "65536"
+    [services.opensearch.health]
+      timeout = "5m"
     [services.opensearch.env]
       OPENSEARCH_JAVA_OPTS = "-Xms512m -Xmx512m"
       "bootstrap.memory_lock" = "true"

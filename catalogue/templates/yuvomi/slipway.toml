@@ -6,6 +6,8 @@
     domains = ["{{domain}}:3000"]
     volumes = ["yuvomi-data:/data", "yuvomi-backups:/backups", "yuvomi-modules:/app/modules", "yuvomi-documents:/documents"]
     secrets = ["DB_ENCRYPTION_KEY", "SESSION_SECRET"]
+    [services.yuvomi.health]
+      timeout = "5m"
     [services.yuvomi.env]
       BACKUP_DIR = "/backups"
       DB_PATH = "/data/yuvomi.db"

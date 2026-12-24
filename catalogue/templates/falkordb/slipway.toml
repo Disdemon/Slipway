@@ -6,6 +6,8 @@
     domains = ["{{domain}}:3000"]
     volumes = ["falkordb-data:/var/lib/falkordb/data", "falkordb-browser-data:/app/.data"]
     secrets = ["AUTH_SECRET", "ENCRYPTION_KEY", "FALKORDB_PASSWORD"]
+    [services.falkordb.health]
+      timeout = "5m"
     [services.falkordb.env]
       ALLOWED_ORIGINS = "https://{{domain}}"
       API_TOKEN_STORAGE_PATH = "/app/.data/api_tokens.json"

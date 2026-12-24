@@ -5,6 +5,9 @@
     image = "lakhansamani/authorizer:1.4.4"
     domains = ["{{domain}}:8080"]
     secrets = ["ADMIN_SECRET", "JWT_SECRET"]
+    wait_for = ["authorizer-db", "authorizer-redis"]
+    [services.authorizer.health]
+      timeout = "5m"
     [services.authorizer.env]
       ACCESS_TOKEN_EXPIRY_TIME = "86400"
       COOKIE_NAME = "authorizer"

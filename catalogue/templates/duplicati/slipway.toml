@@ -6,6 +6,8 @@
     domains = ["{{domain}}:8200"]
     volumes = ["duplicati-config:/config", "duplicati-backups:/backups"]
     secrets = ["DUPLICATI__WEBSERVICE_PASSWORD", "SETTINGS_ENCRYPTION_KEY"]
+    [services.duplicati.health]
+      timeout = "5m"
     [services.duplicati.env]
       PGID = "1000"
       PUID = "1000"

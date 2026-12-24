@@ -622,6 +622,8 @@ export type Template = {
   catalogue?: string
   tags?: string[]
   source?: string
+  // tried is what starting it on a test server gave, if it was tried as it is.
+  tried?: { at: string; ok: boolean; why?: string }
 }
 // TemplateCatalogue is a community catalogue Slipway fetches every hour.
 export type TemplateCatalogue = {

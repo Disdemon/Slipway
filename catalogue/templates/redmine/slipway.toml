@@ -7,6 +7,8 @@
     volumes = ["redmine-config:/usr/src/redmine/config", "redmine-files:/usr/src/redmine/files", "redmine-themes:/usr/src/redmine/themes", "redmine-plugins:/usr/src/redmine/plugins"]
     secrets = ["SECRET_KEY_BASE"]
     wait_for = ["redmine-postgresql"]
+    [services.redmine.health]
+      timeout = "5m"
     [services.redmine.env]
       REDMINE_DB_DATABASE = "redmine-db"
       REDMINE_DB_PASSWORD = "${{redmine-postgresql.POSTGRES_PASSWORD}}"

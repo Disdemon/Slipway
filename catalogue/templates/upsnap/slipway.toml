@@ -5,6 +5,8 @@
     image = "ghcr.io/seriousm4x/upsnap:5"
     domains = ["{{domain}}:8090"]
     volumes = ["upsnap-data:/app/pb_data"]
+    [services.upsnap.health]
+      timeout = "5m"
     [services.upsnap.env]
       TZ = "Europe/Berlin"
       UPSNAP_INTERVAL = "*/10 * * * * *"

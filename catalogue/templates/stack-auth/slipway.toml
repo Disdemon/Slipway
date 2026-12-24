@@ -6,6 +6,8 @@
     domains = ["{{domain}}:8102", "{{stack_auth_domain}}:8101"]
     secrets = ["STACK_SERVER_SECRET"]
     wait_for = ["stack-auth-db"]
+    [services.stack-auth.health]
+      timeout = "5m"
     [services.stack-auth.env]
       NEXT_PUBLIC_STACK_API_URL = "https://{{domain}}"
       NEXT_PUBLIC_STACK_DASHBOARD_URL = "https://{{stack_auth_domain}}"

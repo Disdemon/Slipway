@@ -6,5 +6,7 @@
     domains = ["{{domain}}:1880"]
     volumes = ["ejabberd-database:/opt/ejabberd/database", "ejabberd-logs:/opt/ejabberd/logs", "ejabberd-upload:/opt/ejabberd/upload"]
     secrets = ["REGISTER_ADMIN_PASSWORD"]
+    [services.ejabberd.health]
+      timeout = "5m"
     [services.ejabberd.env]
       EJABBERD_MACRO_HOST = "{{domain}}"

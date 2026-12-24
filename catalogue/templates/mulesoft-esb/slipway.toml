@@ -4,6 +4,8 @@
   [services.mulesoft-esb]
     image = "yogeshmulecraft/mulece-esb:latest@sha256:4f92e477bba84c5141416bdefb24a85dba8d9ae8febab3ad0b6af8b981c990f9"
     domains = ["{{domain}}:8081"]
+    [services.mulesoft-esb.health]
+      timeout = "5m"
     [services.mulesoft-esb.env]
       HTTP_PORT = "8081"
       MULE_BASE = "/opt/mule-standalone"

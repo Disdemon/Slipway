@@ -10,6 +10,8 @@
     wait_for = ["signoz-clickhouse", "signoz-schema-migrator-sync"]
     [services.signoz.files]
       "/root/config/prometheus.yml" = "FILE_ROOT_CONFIG_PROMETHEUS_YML"
+    [services.signoz.health]
+      timeout = "5m"
     [services.signoz.env]
       DEPLOYMENT_TYPE = "docker-standalone-amd"
       DOT_METRICS_ENABLED = "true"
@@ -48,6 +50,8 @@
     wait_for = ["signoz"]
     [services.signoz-otel-collector.files]
       "/etc/otel-collector-config.yaml" = "FILE_ETC_OTEL_COLLECTOR_CONFIG_YAML"
+    [services.signoz-otel-collector.health]
+      timeout = "5m"
     [services.signoz-otel-collector.env]
       FILE_ETC_OTEL_COLLECTOR_CONFIG_YAML = "receivers:\n  otlp:\n    protocols:\n      grpc:\n        endpoint: 0.0.0.0:4317\n      http:\n        endpoint: 0.0.0.0:4318\nprocessors:\n  batch:\nexporters:\n  clickhousetraces:\n    datasource: tcp://${{signoz-clickhouse.SLIPWAY_PRIVATE_HOST}}:9000/signoz_traces\n    use_new_schema: true\n  signozclickhousemetrics:\n    dsn: tcp://${{signoz-clickhouse.SLIPWAY_PRIVATE_HOST}}:9000/signoz_metrics\n    timeout: 15s\n  clickhouselogsexporter:\n    dsn: tcp://${{signoz-clickhouse.SLIPWAY_PRIVATE_HOST}}:9000/signoz_logs\n    timeout: 10s\n    use_new_schema: true\n  metadataexporter:\n    dsn: tcp://${{signoz-clickhouse.SLIPWAY_PRIVATE_HOST}}:9000/signoz_metadata\n    timeout: 10s\nservice:\n  pipelines:\n    traces:\n      receivers: [otlp]\n      processors: [batch]\n      exporters: [clickhousetraces, metadataexporter]\n    metrics:\n      receivers: [otlp]\n      processors: [batch]\n      exporters: [signozclickhousemetrics, metadataexporter]\n    logs:\n      receivers: [otlp]\n      processors: [batch]\n      exporters: [clickhouselogsexporter, metadataexporter]\n"
   [services.signoz-schema-migrator-async]

@@ -6,6 +6,8 @@
     command = ["--proxy-mode"]
     domains = ["{{domain}}:8069"]
     volumes = ["odoo-web-data:/var/lib/odoo", "odoo-extra-addons:/mnt/extra-addons"]
+    [services.odoo.health]
+      timeout = "5m"
     [services.odoo.env]
       HOST = "${{odoo-postgresql.SLIPWAY_PRIVATE_HOST}}"
       PASSWORD = "${{odoo-postgresql.POSTGRES_PASSWORD}}"

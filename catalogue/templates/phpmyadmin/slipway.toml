@@ -5,6 +5,8 @@
     image = "lscr.io/linuxserver/phpmyadmin:5.2.3"
     domains = ["{{domain}}"]
     volumes = ["phpmyadmin-config:/config"]
+    [services.phpmyadmin.health]
+      timeout = "5m"
     [services.phpmyadmin.env]
       PGID = "1000"
       PMA_ABSOLUTE_URI = "https://{{domain}}"

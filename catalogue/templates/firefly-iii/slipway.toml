@@ -7,6 +7,8 @@
     volumes = ["firefly-iii-upload:/var/www/html/storage/upload"]
     secrets = ["GEN_APP_KEY", "STATIC_CRON_TOKEN"]
     wait_for = ["firefly-iii-db"]
+    [services.firefly-iii.health]
+      timeout = "5m"
     [services.firefly-iii.env]
       APP_KEY = "base64:${{firefly-iii.GEN_APP_KEY}}"
       APP_URL = "https://{{domain}}"
@@ -24,6 +26,7 @@
   [services.firefly-iii-cron]
     image = "alpine:3.22"
     command = ["sh", "-c", "apk add --no-cache tzdata wget && \\\n(ln -snf /usr/share/zoneinfo/$TZ /etc/localtime || true) && \\\necho \"0 3 * * * wget -qO- http://firefly-iii:8080/api/v1/cron/$STATIC_CRON_TOKEN; echo\" | crontab - && \\\ncrond -f -L /dev/stdout\n"]
+    wait_for = ["firefly-iii"]
     [services.firefly-iii-cron.env]
       STATIC_CRON_TOKEN = "${{firefly-iii.STATIC_CRON_TOKEN}}"
       TZ = "UTC"

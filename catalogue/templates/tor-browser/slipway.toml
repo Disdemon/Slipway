@@ -4,6 +4,8 @@
   [services.tor-browser]
     image = "domistyle/tor-browser@sha256:0dd03f518271f17e19e3c186a6a52f55e316ea189d8d001bb7820ad33fa300e9"
     domains = ["{{domain}}:5800"]
+    [services.tor-browser.health]
+      timeout = "5m"
     [services.tor-browser.env]
       DISPLAY_HEIGHT = "1080"
       DISPLAY_WIDTH = "1920"

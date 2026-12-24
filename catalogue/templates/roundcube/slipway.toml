@@ -5,6 +5,8 @@
     image = "roundcube/roundcubemail:1.6.9-apache"
     domains = ["{{domain}}"]
     volumes = ["roundcube-www:/var/www/html", "roundcube-db-sqlite:/var/roundcube/db"]
+    [services.roundcube.health]
+      timeout = "5m"
     [services.roundcube.env]
       ROUNDCUBEMAIL_DB_TYPE = "sqlite"
       ROUNDCUBEMAIL_DEFAULT_HOST = "tls://mail.example.com"

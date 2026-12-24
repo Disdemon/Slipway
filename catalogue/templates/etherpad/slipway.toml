@@ -7,6 +7,9 @@
     domains = ["{{domain}}:9001"]
     volumes = ["etherpad-plugin-packages:/opt/etherpad-lite/src/plugin_packages", "etherpad-var:/opt/etherpad-lite/var"]
     secrets = ["ADMIN_PASSWORD"]
+    wait_for = ["etherpad-postgres"]
+    [services.etherpad.health]
+      timeout = "5m"
     [services.etherpad.env]
       DB_CHARSET = "utf8mb4"
       DB_HOST = "${{etherpad-postgres.SLIPWAY_PRIVATE_HOST}}"

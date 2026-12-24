@@ -4,6 +4,9 @@
   [services.adventurelog]
     image = "ghcr.io/seanmorley15/adventurelog-frontend:latest@sha256:f3f4642d8d09ebd04e23d54aa61f5892a5d6e20bd4285e34e1b761ee4935d23e"
     domains = ["{{domain}}:3000"]
+    wait_for = ["adventurelog-server"]
+    [services.adventurelog.health]
+      timeout = "5m"
     [services.adventurelog.env]
       BODY_SIZE_LIMIT = "Infinity"
       ORIGIN = "https://{{domain}}"
@@ -20,6 +23,9 @@
     domains = ["{{adventurelog_server_domain}}"]
     volumes = ["adventurelog-server-media:/code/media"]
     secrets = ["DJANGO_ADMIN_PASSWORD", "SECRET_KEY"]
+    wait_for = ["adventurelog-db"]
+    [services.adventurelog-server.health]
+      timeout = "5m"
     [services.adventurelog-server.env]
       CSRF_TRUSTED_ORIGINS = "https://{{adventurelog_server_domain}},https://{{domain}}"
       DEBUG = "False"

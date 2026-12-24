@@ -5,5 +5,7 @@
     image = "freshrss/freshrss:1.30.4"
     domains = ["{{domain}}"]
     volumes = ["freshrss-data:/var/www/FreshRSS/data", "freshrss-extensions:/var/www/FreshRSS/extensions"]
+    [services.freshrss.health]
+      timeout = "5m"
     [services.freshrss.env]
       CRON_MIN = "1,31"

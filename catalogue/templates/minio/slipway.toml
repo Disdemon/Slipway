@@ -7,6 +7,8 @@
     domains = ["{{domain}}:9001", "{{minio_domain}}:9000"]
     volumes = ["minio-data:/data"]
     secrets = ["MINIO_ROOT_PASSWORD"]
+    [services.minio.health]
+      timeout = "5m"
     [services.minio.env]
       MINIO_BROWSER_REDIRECT_URL = "https://{{domain}}"
       MINIO_ROOT_USER = "minioadmin"

@@ -7,6 +7,8 @@
     volumes = ["notifuse-data:/app/data"]
     secrets = ["SECRET_KEY"]
     wait_for = ["notifuse-postgres"]
+    [services.notifuse.health]
+      timeout = "5m"
     [services.notifuse.env]
       API_ENDPOINT = "https://{{domain}}"
       DB_HOST = "${{notifuse-postgres.SLIPWAY_PRIVATE_HOST}}"

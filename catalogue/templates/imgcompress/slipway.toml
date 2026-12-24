@@ -4,6 +4,8 @@
   [services.imgcompress]
     image = "karimz1/imgcompress:1.0.0"
     domains = ["{{domain}}:5000"]
+    [services.imgcompress.health]
+      timeout = "5m"
     [services.imgcompress.env]
       DISABLE_LOGO = "false"
       DISABLE_STORAGE_MANAGEMENT = "false"

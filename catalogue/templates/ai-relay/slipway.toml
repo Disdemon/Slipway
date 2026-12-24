@@ -6,6 +6,8 @@
     domains = ["{{domain}}:3000"]
     volumes = ["ai-relay-data:/app/data"]
     secrets = ["RELAY_ADMIN_KEY", "RELAY_API_KEY"]
+    [services.ai-relay.health]
+      timeout = "5m"
     [services.ai-relay.env]
       DEPLOY_URL = "https://{{domain}}"
       ENABLE_SELF_HOSTED_CRON = "true"

@@ -6,6 +6,8 @@
     domains = ["{{domain}}:8000"]
     volumes = ["ihatemoney-database:/database"]
     secrets = ["ADMIN_PASSWORD", "MAIL_PASSWORD", "SECRET_KEY"]
+    [services.ihatemoney.health]
+      timeout = "5m"
     [services.ihatemoney.env]
       ACTIVATE_ADMIN_DASHBOARD = "False"
       ACTIVATE_DEMO_PROJECT = "True"

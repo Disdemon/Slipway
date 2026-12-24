@@ -6,5 +6,7 @@
     domains = ["{{domain}}:6052"]
     volumes = ["esphome-config:/config"]
     secrets = ["ESPHOME_PASSWORD"]
+    [services.esphome.health]
+      timeout = "5m"
     [services.esphome.env]
       ESPHOME_USERNAME = "admin"

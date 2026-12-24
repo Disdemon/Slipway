@@ -6,5 +6,7 @@
     domains = ["{{domain}}:11080"]
     volumes = ["scrypted-volume:/server/volume"]
     secrets = ["SCRYPTED_WEBHOOK_UPDATE_AUTHORIZATION"]
+    [services.scrypted.health]
+      timeout = "5m"
     [services.scrypted.env]
       SCRYPTED_WEBHOOK_UPDATE = "http://:10444/v1/update"

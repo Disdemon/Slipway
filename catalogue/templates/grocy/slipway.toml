@@ -5,6 +5,8 @@
     image = "lscr.io/linuxserver/grocy:4.7.1"
     domains = ["{{domain}}"]
     volumes = ["grocy-config:/config"]
+    [services.grocy.health]
+      timeout = "5m"
     [services.grocy.env]
       PGID = "1000"
       PUID = "1000"

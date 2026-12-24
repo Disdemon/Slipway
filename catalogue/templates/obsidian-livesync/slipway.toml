@@ -9,6 +9,8 @@
     secrets = ["COUCHDB_PASSWORD"]
     [services.obsidian-livesync.files]
       "/opt/couchdb/etc/local.ini" = "FILE_OPT_COUCHDB_ETC_LOCAL_INI"
+    [services.obsidian-livesync.health]
+      timeout = "5m"
     [services.obsidian-livesync.env]
       COUCHDB_USER = "admin"
       FILE_OPT_COUCHDB_ETC_LOCAL_INI = "[couchdb]\nsingle_node = true\nmax_document_size = 50000000\n\n[httpd]\nWWW-Authenticate = Basic realm=\"couchdb\"\nenable_cors = true\n\n[chttpd]\nbind_address = 0.0.0.0\nenable_cors = true\nrequire_valid_user = true\nmax_http_request_size = 4294967296\n\n[cors]\ncredentials = true\norigins = app://obsidian.md,capacitor://localhost,http://localhost,\n"

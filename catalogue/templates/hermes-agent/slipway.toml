@@ -7,6 +7,8 @@
     domains = ["{{domain}}:9119"]
     volumes = ["hermes-agent-hermes-home:/opt/data"]
     secrets = ["HERMES_DASHBOARD_BASIC_AUTH_PASSWORD", "HERMES_DASHBOARD_BASIC_AUTH_SECRET"]
+    [services.hermes-agent.health]
+      timeout = "5m"
     [services.hermes-agent.env]
       ANTHROPIC_API_KEY = ""
       FIRECRAWL_API_KEY = ""

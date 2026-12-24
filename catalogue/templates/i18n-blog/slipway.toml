@@ -6,6 +6,8 @@
     domains = ["{{domain}}"]
     volumes = ["i18n-blog-data:/app/data"]
     secrets = ["JWT_SECRET"]
+    [services.i18n-blog.health]
+      timeout = "5m"
     [services.i18n-blog.env]
       DB_PATH = "/app/data/blog.db"
       GIN_MODE = "release"

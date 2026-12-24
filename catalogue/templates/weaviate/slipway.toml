@@ -7,6 +7,8 @@
     domains = ["{{domain}}:8080"]
     volumes = ["weaviate-data:/var/lib/weaviate"]
     secrets = ["AUTHENTICATION_APIKEY_ALLOWED_KEYS"]
+    [services.weaviate.health]
+      timeout = "5m"
     [services.weaviate.env]
       AUTHENTICATION_ANONYMOUS_ACCESS_ENABLED = "false"
       AUTHENTICATION_APIKEY_ENABLED = "true"

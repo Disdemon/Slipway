@@ -4,6 +4,9 @@
   [services.alexandrie]
     image = "ghcr.io/smaug6739/alexandrie-frontend:v8.14.4"
     domains = ["{{domain}}:8200"]
+    wait_for = ["alexandrie-backend"]
+    [services.alexandrie.health]
+      timeout = "5m"
     [services.alexandrie.env]
       NUXT_PUBLIC_BASE_API = "https://{{alexandrie_backend_domain}}"
       NUXT_PUBLIC_BASE_CDN = "https://{{alexandrie_rustfs_domain}}"
@@ -17,6 +20,8 @@
     domains = ["{{alexandrie_backend_domain}}:8201"]
     secrets = ["JWT_SECRET"]
     wait_for = ["alexandrie-mysql", "alexandrie-rustfs"]
+    [services.alexandrie-backend.health]
+      timeout = "5m"
     [services.alexandrie-backend.env]
       ALLOW_UNSECURE = "false"
       BACKEND_PORT = "8201"
@@ -42,6 +47,8 @@
     domains = ["{{alexandrie_rustfs_domain}}:9000"]
     volumes = ["alexandrie-rustfs-data:/data", "alexandrie-rustfs-logs:/logs"]
     secrets = ["RUSTFS_SECRET_KEY"]
+    [services.alexandrie-rustfs.health]
+      timeout = "5m"
     [services.alexandrie-rustfs.env]
       RUSTFS_ACCESS_KEY = "rustfs"
       RUSTFS_CONSOLE_ENABLE = "false"

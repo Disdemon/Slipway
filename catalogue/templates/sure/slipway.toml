@@ -7,6 +7,8 @@
     volumes = ["sure-app-storage:/rails/storage"]
     secrets = ["SECRET_KEY_BASE"]
     wait_for = ["sure-postgresql", "sure-valkey"]
+    [services.sure.health]
+      timeout = "5m"
     [services.sure.env]
       APP_DOMAIN = "{{domain}}"
       DB_HOST = "${{sure-postgresql.SLIPWAY_PRIVATE_HOST}}"

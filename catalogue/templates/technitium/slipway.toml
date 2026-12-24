@@ -5,3 +5,5 @@
     image = "technitium/dns-server:15.6.2"
     domains = ["{{domain}}:5380"]
     volumes = ["technitium-config:/etc/dns-server"]
+    [services.technitium.health]
+      timeout = "5m"

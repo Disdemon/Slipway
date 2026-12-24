@@ -5,5 +5,7 @@
     image = "steedos/steedos-community:3.0.14"
     domains = ["{{domain}}"]
     volumes = ["steedos-data:/steedos-storage"]
+    [services.steedos.health]
+      timeout = "5m"
     [services.steedos.env]
       ROOT_URL = "https://{{domain}}"

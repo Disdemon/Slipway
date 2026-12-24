@@ -5,6 +5,9 @@
     image = "chiefonboarding/chiefonboarding:v2.2.5"
     domains = ["{{domain}}:8000"]
     secrets = ["SECRET_KEY"]
+    wait_for = ["chiefonboarding-db"]
+    [services.chiefonboarding.health]
+      timeout = "5m"
     [services.chiefonboarding.env]
       ALLOWED_HOSTS = "{{domain}}"
       DATABASE_URL = "postgres://postgres:${{chiefonboarding-db.POSTGRES_PASSWORD}}@${{chiefonboarding-db.SLIPWAY_PRIVATE_HOST}}:5432/chiefonboarding"

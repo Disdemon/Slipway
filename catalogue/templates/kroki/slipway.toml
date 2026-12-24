@@ -4,3 +4,5 @@
   [services.kroki]
     image = "yuzutech/kroki:0.38.0"
     domains = ["{{domain}}:8000"]
+    [services.kroki.health]
+      timeout = "5m"

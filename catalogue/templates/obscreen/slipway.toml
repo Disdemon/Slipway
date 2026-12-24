@@ -6,6 +6,8 @@
     domains = ["{{domain}}:5000"]
     volumes = ["obscreen-data:/app/data", "obscreen-license:/app/license"]
     secrets = ["SECRET_KEY"]
+    [services.obscreen.health]
+      timeout = "5m"
     [services.obscreen.env]
       BEHIND_REVERSE_PROXY = "true"
       FROZEN_VAR_EXTERNAL_URL = "https://{{domain}}"

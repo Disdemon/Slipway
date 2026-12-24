@@ -5,5 +5,7 @@
     image = "nodered/node-red:5.0.10"
     domains = ["{{domain}}:1880"]
     volumes = ["node-red-data:/data"]
+    [services.node-red.health]
+      timeout = "5m"
     [services.node-red.env]
       TZ = "UTC"

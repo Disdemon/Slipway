@@ -5,6 +5,9 @@
     image = "chevereto/chevereto:4"
     domains = ["{{domain}}"]
     volumes = ["chevereto-storage:/var/www/html/images"]
+    wait_for = ["chevereto-mysql"]
+    [services.chevereto.health]
+      timeout = "5m"
     [services.chevereto.env]
       CHEVERETO_DB_HOST = "${{chevereto-mysql.SLIPWAY_PRIVATE_HOST}}"
       CHEVERETO_DB_NAME = "chevereto"

@@ -111,7 +111,7 @@ export function CreateBox({ env, onPick, onNewEnv, onExport, onClose }: {
       ...engines.filter((e) => has(`${e.label} ${e.id} database ${also[e.id] ?? ''}`)).map((e) => ({ id: `db ${e.id}`, group: 'Databases', tile: tileOf({ database: { engine: e.id } }),
         title: e.label, text: e.blurb, pick: () => onPick({ kind: 'database', engine: e.id }) })),
       ...apps.map((t) => ({ id: `app ${t.catalogue ?? ''}/${t.name}`, group: 'Apps, ready to use', tile: <AppLogo t={t} size="sm" />, title: t.title, text: t.description,
-        meta: !isTested(t) ? <span title="From a template catalogue, not tested by Slipway"><Pill tone="warn">Community</Pill></span> : undefined, pick: () => onPick({ kind: 'template', template: t }) })),
+        meta: isTested(t) || t.tried?.ok ? undefined : <span title={t.tried ? 'It did not start on a test server' : 'From a template catalogue, not tested by Slipway'}><Pill tone="warn">{t.tried ? 'Did not start' : 'Community'}</Pill></span>, pick: () => onPick({ kind: 'template', template: t }) })),
       ...own.map((r) => ({ id: `own ${r.url}`, group: 'Your repositories', tile: tileOf({ git: { repository: r.url } }),
         title: <>{r.full_name}{r.private && <Icon name="lock" className="ml-1.5 inline size-3 text-zinc-500" />}</>, meta: r.pushed_at && <Time iso={r.pushed_at} />,
         pick: () => onPick({ kind: 'git', source: r.url, branch: r.default_branch || 'main' }) })),

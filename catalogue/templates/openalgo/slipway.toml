@@ -6,6 +6,8 @@
     domains = ["{{domain}}:5000"]
     volumes = ["openalgo-db:/app/db", "openalgo-log:/app/log", "openalgo-strategies:/app/strategies", "openalgo-keys:/app/keys", "openalgo-tmp:/app/tmp"]
     secrets = ["API_KEY_PEPPER", "APP_KEY", "FERNET_SALT"]
+    [services.openalgo.health]
+      timeout = "5m"
     [services.openalgo.env]
       BROKER_API_KEY = ""
       BROKER_API_SECRET = ""

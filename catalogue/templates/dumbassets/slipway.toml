@@ -5,3 +5,5 @@
     image = "dumbwareio/dumbassets:latest@sha256:1bbe3a1c4aa404f3cbd9641cbf7ef24dfd3f4f09a92570eecc88d48de31517ab"
     domains = ["{{domain}}:3000"]
     volumes = ["dumbassets-data:/app/data"]
+    [services.dumbassets.health]
+      timeout = "5m"

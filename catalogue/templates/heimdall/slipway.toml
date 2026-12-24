@@ -5,6 +5,8 @@
     image = "lscr.io/linuxserver/heimdall:2.8.4"
     domains = ["{{domain}}"]
     volumes = ["heimdall-config:/config"]
+    [services.heimdall.health]
+      timeout = "5m"
     [services.heimdall.env]
       PGID = "1000"
       PUID = "1000"

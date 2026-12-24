@@ -6,6 +6,8 @@
     domains = ["{{domain}}:4321"]
     volumes = ["gitea-mirror-data:/app/data"]
     secrets = ["BETTER_AUTH_SECRET"]
+    [services.gitea-mirror.health]
+      timeout = "5m"
     [services.gitea-mirror.env]
       BETTER_AUTH_URL = "https://{{domain}}"
       DATABASE_URL = "file:data/gitea-mirror.db"

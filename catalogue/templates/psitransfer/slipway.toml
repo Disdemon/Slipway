@@ -5,3 +5,5 @@
     image = "ghcr.io/psi-4ward/psitransfer:v2.4.6"
     domains = ["{{domain}}:3000"]
     volumes = ["psitransfer-data:/data"]
+    [services.psitransfer.health]
+      timeout = "5m"

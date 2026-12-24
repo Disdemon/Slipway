@@ -5,5 +5,7 @@
     image = "fallenbagel/jellyseerr:2.7.3"
     domains = ["{{domain}}:5055"]
     volumes = ["jellyseerr-config:/app/config"]
+    [services.jellyseerr.health]
+      timeout = "5m"
     [services.jellyseerr.env]
       LOG_LEVEL = "info"

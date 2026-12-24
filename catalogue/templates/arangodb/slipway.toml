@@ -6,3 +6,5 @@
     domains = ["{{domain}}:8529"]
     volumes = ["arangodb-data:/var/lib/arangodb3"]
     secrets = ["ARANGO_ROOT_PASSWORD"]
+    [services.arangodb.health]
+      timeout = "5m"

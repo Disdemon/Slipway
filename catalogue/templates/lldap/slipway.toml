@@ -6,6 +6,8 @@
     domains = ["{{domain}}:17170"]
     volumes = ["lldap-data:/data"]
     secrets = ["GEN_KEY_SEED", "LLDAP_LDAP_USER_PASS"]
+    [services.lldap.health]
+      timeout = "5m"
     [services.lldap.env]
       LLDAP_DATABASE_URL = "sqlite:///data/lldap.db?mode=rwc"
       LLDAP_JWT_SECRET = "<redacted>      - LLDAP_KEY_SEED=${{lldap.GEN_KEY_SEED}}"

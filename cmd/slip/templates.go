@@ -39,6 +39,12 @@ type templateView struct {
 	Tier        string          `json:"tier"`
 	Catalogue   string          `json:"catalogue"`
 	Source      string          `json:"source"`
+	// Tried is what starting it on a test server gave, if somebody did.
+	Tried *struct {
+		At  string `json:"at"`
+		OK  bool   `json:"ok"`
+		Why string `json:"why"`
+	} `json:"tried"`
 }
 
 // ref is how slip names the template: catalogue/name for a community one.
@@ -61,7 +67,14 @@ func templatePath(prefix, ref string) string {
 
 // printUntested says what a community template runs.
 func printUntested(w io.Writer, t templateView) {
-	fmt.Fprintf(w, "Untested community template, from the %s catalogue: Slipway has not deployed or checked it.\n", t.Catalogue)
+	switch {
+	case t.Tried == nil:
+		fmt.Fprintf(w, "Untested community template, from the %s catalogue: Slipway has not deployed or checked it.\n", t.Catalogue)
+	case t.Tried.OK:
+		fmt.Fprintf(w, "Community template, from the %s catalogue: it started on a test server on %s, and nobody tried more than that.\n", t.Catalogue, t.Tried.At)
+	default:
+		fmt.Fprintf(w, "Community template, from the %s catalogue: it did not start on a test server on %s: %s\n", t.Catalogue, t.Tried.At, cmpOr(t.Tried.Why, "no reason given"))
+	}
 	if t.Source != "" {
 		fmt.Fprintln(w, t.Source)
 	}
@@ -174,8 +187,13 @@ func listTemplates(c *client, args []string, stdout, stderr io.Writer) error {
 			continue
 		}
 		tier := "verified"
-		if isCommunity {
+		switch {
+		case isCommunity && t.Tried == nil:
 			tier = "untested"
+		case isCommunity && t.Tried.OK:
+			tier = "starts"
+		case isCommunity:
+			tier = "did not start"
 		}
 		desc := t.Description
 		if len(desc) > 80 {

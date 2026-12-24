@@ -5,6 +5,8 @@
     image = "ghcr.io/every-app/open-seo:v0.1.6"
     domains = ["{{domain}}:3001"]
     volumes = ["openseo-data:/app/.wrangler"]
+    [services.openseo.health]
+      timeout = "5m"
     [services.openseo.env]
       ALLOWED_HOST = "{{domain}}"
       AUTH_MODE = "local_noauth"

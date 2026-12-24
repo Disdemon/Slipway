@@ -6,6 +6,8 @@
     domains = ["{{domain}}"]
     volumes = ["gotify-data:/app/data"]
     secrets = ["GOTIFY_DEFAULTUSER_PASS"]
+    [services.gotify.health]
+      timeout = "5m"
     [services.gotify.env]
       GOTIFY_DATABASE_CONNECTION = "data/gotify.db"
       GOTIFY_DATABASE_DIALECT = "sqlite3"

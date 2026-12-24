@@ -5,5 +5,7 @@
     image = "actualbudget/actual-server:26.11.0"
     domains = ["{{domain}}:5006"]
     volumes = ["actualbudget-actual-data:/data"]
+    [services.actualbudget.health]
+      timeout = "5m"
     [services.actualbudget.env]
       ACTUAL_LOGIN_METHOD = "password"

@@ -6,6 +6,8 @@
     domains = ["{{domain}}:3000"]
     volumes = ["hedgedoc-uploads:/hedgedoc/public/uploads"]
     wait_for = ["hedgedoc-database"]
+    [services.hedgedoc.health]
+      timeout = "5m"
     [services.hedgedoc.env]
       CMD_DB_URL = "postgres://hedgedoc:${{hedgedoc-database.POSTGRES_PASSWORD}}@${{hedgedoc-database.SLIPWAY_PRIVATE_HOST}}:5432/hedgedoc"
       CMD_DOMAIN = "{{domain}}"

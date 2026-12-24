@@ -6,6 +6,8 @@
     domains = ["{{domain}}:3000"]
     secrets = ["SECRET"]
     wait_for = ["onetimesecret-redis"]
+    [services.onetimesecret.health]
+      timeout = "5m"
     [services.onetimesecret.env]
       AUTH_AUTOVERIFY = "true"
       AUTH_SIGNUP = "true"

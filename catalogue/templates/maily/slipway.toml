@@ -6,6 +6,8 @@
     domains = ["{{domain}}:8477"]
     volumes = ["maily-data:/data"]
     secrets = ["MAILY_API_KEY"]
+    [services.maily.health]
+      timeout = "5m"
     [services.maily.env]
       MAILY_PORT = "8477"
       MAILY_SECRET_KEY = ""

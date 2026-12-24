@@ -5,5 +5,7 @@
     image = "kanboard/kanboard:v1.2.58"
     domains = ["{{domain}}"]
     volumes = ["kanboard-data:/var/www/app/data", "kanboard-plugins:/var/www/app/plugins"]
+    [services.kanboard.health]
+      timeout = "5m"
     [services.kanboard.env]
       TZ = "UTC"

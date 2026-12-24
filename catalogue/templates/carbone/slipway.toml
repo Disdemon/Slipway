@@ -6,5 +6,7 @@
     domains = ["{{domain}}:4000"]
     volumes = ["carbone-template:/app/template"]
     secrets = ["CARBONE_EE_LICENSE"]
+    [services.carbone.health]
+      timeout = "5m"
     [services.carbone.env]
       CARBONE_EE_STUDIO = "true"

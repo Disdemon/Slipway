@@ -5,6 +5,9 @@
     image = "mediacms/mediacms:latest@sha256:4f5d8fdf7028316f89c8a3ec227e3bc80c32902cf379093eed721e8d6749b3e0"
     domains = ["{{domain}}"]
     volumes = ["mediacms-data:/home/mediacms.io/mediacms/media", "mediacms-static:/home/mediacms.io/mediacms/staticfiles"]
+    wait_for = ["mediacms-migrations"]
+    [services.mediacms.health]
+      timeout = "5m"
     [services.mediacms.env]
       DATABASE_HOST = "${{mediacms-db.SLIPWAY_PRIVATE_HOST}}"
       DATABASE_NAME = "mediacms"
@@ -21,6 +24,7 @@
   [services.mediacms-celery-beat]
     image = "mediacms/mediacms:latest@sha256:4f5d8fdf7028316f89c8a3ec227e3bc80c32902cf379093eed721e8d6749b3e0"
     volumes = ["mediacms-data:/home/mediacms.io/mediacms/media", "mediacms-static:/home/mediacms.io/mediacms/staticfiles"]
+    wait_for = ["mediacms-redis"]
     [services.mediacms-celery-beat.env]
       DATABASE_HOST = "${{mediacms-db.SLIPWAY_PRIVATE_HOST}}"
       DATABASE_NAME = "mediacms"
@@ -38,6 +42,7 @@
   [services.mediacms-celery-worker]
     image = "mediacms/mediacms:latest@sha256:4f5d8fdf7028316f89c8a3ec227e3bc80c32902cf379093eed721e8d6749b3e0"
     volumes = ["mediacms-data:/home/mediacms.io/mediacms/media", "mediacms-static:/home/mediacms.io/mediacms/staticfiles"]
+    wait_for = ["mediacms-migrations"]
     [services.mediacms-celery-worker.env]
       DATABASE_HOST = "${{mediacms-db.SLIPWAY_PRIVATE_HOST}}"
       DATABASE_NAME = "mediacms"

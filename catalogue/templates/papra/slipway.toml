@@ -5,5 +5,7 @@
     image = "ghcr.io/papra-hq/papra:26.7.1-rootless"
     domains = ["{{domain}}:1221"]
     volumes = ["papra-data:/app/data"]
+    [services.papra.health]
+      timeout = "5m"
     [services.papra.env]
       AUTH_SECRET = "<redacted>      - SERVER_BASE_URL=https://{{domain}}"

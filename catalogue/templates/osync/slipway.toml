@@ -7,6 +7,8 @@
     volumes = ["osync-coordinator-data:/data/coordinators"]
     secrets = ["ADMIN_PASSWORD", "BETTER_AUTH_SECRET", "SYNC_TOKEN_SECRET"]
     wait_for = ["osync-minio", "osync-postgres"]
+    [services.osync.health]
+      timeout = "5m"
     [services.osync.env]
       ADMIN_EMAIL = "{{admin_email}}"
       COORDINATOR_DATA_DIR = "/data/coordinators"
@@ -34,6 +36,8 @@
     domains = ["{{osync_minio_domain}}:9000"]
     volumes = ["osync-minio-data:/data"]
     secrets = ["GEN_MINIO_KMS_KEY", "MINIO_ROOT_PASSWORD"]
+    [services.osync-minio.health]
+      timeout = "5m"
     [services.osync-minio.env]
       MINIO_KMS_AUTO_ENCRYPTION = "on"
       MINIO_KMS_SECRET_KEY = "osync-key:${{osync-minio.GEN_MINIO_KMS_KEY}}"

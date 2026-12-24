@@ -4,6 +4,8 @@
   [services.kavel-image-starter]
     image = "san8888/kavel-image-starter:1.0.1"
     domains = ["{{domain}}:3000"]
+    [services.kavel-image-starter.health]
+      timeout = "5m"
     [services.kavel-image-starter.env]
       KAVEL_API_KEY = ""
       KAVEL_MODEL = "kavel-image-v1"

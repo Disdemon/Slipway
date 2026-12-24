@@ -6,6 +6,8 @@
     command = ["serve"]
     domains = ["{{domain}}"]
     volumes = ["ntfy-cache:/var/cache/ntfy", "ntfy-db:/var/lib/ntfy"]
+    [services.ntfy.health]
+      timeout = "5m"
     [services.ntfy.env]
       NTFY_ATTACHMENT_EXPIRY_DURATION = "24h"
       NTFY_ATTACHMENT_FILE_SIZE_LIMIT = "10M"

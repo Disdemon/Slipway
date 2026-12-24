@@ -6,5 +6,7 @@
     domains = ["{{domain}}:3001"]
     volumes = ["budgero-data:/data"]
     secrets = ["SELF_HOST_JWT_SECRET"]
+    [services.budgero.health]
+      timeout = "5m"
     [services.budgero.env]
       WEBSOCKET_ALLOWED_ORIGINS = "https://{{domain}},https://{{domain}}"

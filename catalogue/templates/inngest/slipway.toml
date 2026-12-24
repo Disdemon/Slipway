@@ -7,6 +7,8 @@
     domains = ["{{domain}}:8288"]
     secrets = ["INNGEST_EVENT_KEY", "INNGEST_SIGNING_KEY"]
     wait_for = ["inngest-postgres", "inngest-redis"]
+    [services.inngest.health]
+      timeout = "5m"
     [services.inngest.env]
       INNGEST_POSTGRES_URI = "postgres://inngest:${{inngest-postgres.POSTGRES_PASSWORD}}@${{inngest-postgres.SLIPWAY_PRIVATE_HOST}}:5432/inngest"
       INNGEST_REDIS_URI = "redis://${{inngest-redis.SLIPWAY_PRIVATE_HOST}}:6379"

@@ -6,6 +6,8 @@
     domains = ["{{domain}}"]
     volumes = ["opensourcepos-uploads:/app/public/uploads", "opensourcepos-logs:/app/writable/logs"]
     wait_for = ["opensourcepos-db"]
+    [services.opensourcepos.health]
+      timeout = "5m"
     [services.opensourcepos.env]
       ALLOWED_HOSTNAMES = "{{domain}}"
       CI_ENVIRONMENT = "production"

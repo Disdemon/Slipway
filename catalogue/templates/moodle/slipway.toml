@@ -6,6 +6,9 @@
     domains = ["{{domain}}:8080"]
     volumes = ["moodle-moodledata:/var/www/moodledata", "moodle-moodlehtml:/var/www/html"]
     secrets = ["GEN_MOODLE_ADMIN_PASSWORD"]
+    wait_for = ["moodle-db"]
+    [services.moodle.health]
+      timeout = "5m"
     [services.moodle.env]
       DB_HOST = "${{moodle-db.SLIPWAY_PRIVATE_HOST}}"
       DB_NAME = "moodle"

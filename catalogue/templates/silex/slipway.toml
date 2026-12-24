@@ -6,6 +6,8 @@
     domains = ["{{domain}}:6805"]
     volumes = ["silex-storage:/silex/silex/storage", "silex-hosting:/silex/silex/hosting"]
     secrets = ["SILEX_SESSION_SECRET"]
+    [services.silex.health]
+      timeout = "5m"
     [services.silex.env]
       HOSTING_CONNECTORS = "fs,download"
       SILEX_FS_HOSTING_ROOT = "/silex/silex/hosting"

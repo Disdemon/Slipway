@@ -20,6 +20,8 @@ workflow fails for a tag without one.
 - Fixed: a Postgres database with version `18-alpine` stopped as soon as it
   started, and one could be changed from `17-alpine` to `18-alpine`, which its
   data does not survive.
+- Fixed: a Compose file with an empty `entrypoint` kept the image's own, so its
+  `command` went to the wrong program.
 - Logs are live as soon as you open them, with times in your own timezone,
   errors and warnings marked, and search as you type.
 - Look into a database from the dashboard: a **Data** tab with its tables, rows
@@ -96,8 +98,9 @@ workflow fails for a tag without one.
 - **Marketplace.** About 690 ready-made apps, up from about 200, with their
   logos, categories and a search that knows what an app is for. Each has a page
   that shows what it runs, how its parts connect and what it keeps, and deploys
-  into a new project or one you have. Twenty are tested by Slipway every week,
-  and the rest are marked Community.
+  into a new project or one you have. Twenty are tested by Slipway every week.
+  A test server starts each of the others every week too, and the Marketplace
+  says which ones start and why one did not.
 - Fixed: a cron job that failed could go on showing as running, when another
   job on the server changed at the same moment.
 - Fixed: some community apps deployed only in part, because their app and its

@@ -6,6 +6,8 @@
     domains = ["{{domain}}:3000"]
     volumes = ["legejo-data:/data"]
     secrets = ["LEGEJO_ADMIN_PASSWORD"]
+    [services.legejo.health]
+      timeout = "5m"
     [services.legejo.env]
       LEGEJO_ADMIN_USER = "admin"
       LEGEJO_AI_API_KEY = ""

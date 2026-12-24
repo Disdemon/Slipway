@@ -5,3 +5,5 @@
     image = "ghcr.io/gethomepage/homepage:v1.13.1"
     domains = ["{{domain}}:3000"]
     volumes = ["homepage-config:/app/config"]
+    [services.homepage.health]
+      timeout = "5m"

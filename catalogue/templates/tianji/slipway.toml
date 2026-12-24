@@ -4,6 +4,9 @@
   [services.tianji]
     image = "moonrailgun/tianji@sha256:f3405438db60210b7c40fd5bfec4ac27f33f654222cd58d56ade4cb5fe7b268b"
     domains = ["{{domain}}:12345"]
+    wait_for = ["tianji-postgres"]
+    [services.tianji.health]
+      timeout = "5m"
     [services.tianji.env]
       ALLOW_OPENAPI = "true"
       ALLOW_REGISTER = "false"

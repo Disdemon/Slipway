@@ -6,6 +6,8 @@
     domains = ["{{domain}}:3000"]
     secrets = ["BETTER_AUTH_SECRET"]
     wait_for = ["kanbn-migrate"]
+    [services.kanbn.health]
+      timeout = "5m"
     [services.kanbn.env]
       NEXT_PUBLIC_ALLOW_CREDENTIALS = "true"
       NEXT_PUBLIC_BASE_URL = "https://{{domain}}"

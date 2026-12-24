@@ -6,6 +6,8 @@
     domains = ["{{domain}}"]
     secrets = ["DATA_ENCRYPTION_KEY"]
     wait_for = ["hoppscotch-db-migration"]
+    [services.hoppscotch.health]
+      timeout = "5m"
     [services.hoppscotch.env]
       DATABASE_URL = "postgresql://postgres:${{hoppscotch-db.POSTGRES_PASSWORD}}@hoppscotch-db:5432/hoppscotch"
       ENABLE_SUBPATH_BASED_ACCESS = "true"
@@ -22,7 +24,7 @@
       WHITELISTED_ORIGINS = "https://{{domain}}/backend,https://{{domain}},https://{{domain}}/admin"
   [services.hoppscotch-db-migration]
     image = "hoppscotch/hoppscotch:2026.10.1"
-    command = ["pnpx", "prisma", "migrate", "deploy"]
+    command = ["pnpm", "exec", "prisma", "migrate", "deploy"]
     run_once = true
     run_once_retries = 3
     wait_for = ["hoppscotch-db"]

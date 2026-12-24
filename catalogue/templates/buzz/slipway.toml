@@ -7,6 +7,8 @@
     volumes = ["buzz-git-data:/data/git"]
     secrets = ["BUZZ_GIT_HOOK_HMAC_SECRET", "BUZZ_RELAY_PRIVATE_KEY"]
     wait_for = ["buzz-minio", "buzz-minio-init", "buzz-postgres", "buzz-redis"]
+    [services.buzz.health]
+      timeout = "5m"
     [services.buzz.env]
       BUZZ_ALLOW_NIP_OA_AUTH = "true"
       BUZZ_AUTO_MIGRATE = "true"

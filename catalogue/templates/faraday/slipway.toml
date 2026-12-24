@@ -7,6 +7,8 @@
     domains = ["{{domain}}:5985"]
     volumes = ["faraday-faraday:/home/faraday/.faraday"]
     wait_for = ["faraday-postgresql", "faraday-redis"]
+    [services.faraday.health]
+      timeout = "5m"
     [services.faraday.env]
       AUTHENTIK_POSTGRESQL__PASSWORD = "${{faraday-postgresql.POSTGRES_PASSWORD}}"
       PGSQL_DBNAME = "faraday"

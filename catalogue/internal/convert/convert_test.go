@@ -100,3 +100,93 @@ func TestSharedPassword(t *testing.T) {
 		t.Error("shows a password nobody types")
 	}
 }
+
+// Two databases with the same password in the file have one each, and an
+// address has the one of the database it names. What needs a hand to start
+// gets it: a newer MongoDB, a limit, a setting that is asked for.
+func TestWhatStartsNot(t *testing.T) {
+	c, err := Build(App{Name: "reelsaw", Title: "App", Description: "An app.", Category: "Other", Website: "https://example.com", Source: "x", Origin: "x",
+		Web: []Web{{ID: "APP", Service: "app", Port: 80}, {ID: "WS", Service: "ws", Port: 8000}},
+		Plans: []compose.Plan{
+			{Name: "app", From: "app", Spec: workload.Spec{Image: "example/app:1", Env: map[string]string{"OPENAI_API_KEY": "", "MONGO": "ws", "POOLER": "http://pooler:1",
+				"MAIN_URL": "postgresql://a:" + Sentinel("PW") + "@main-db:5432/a", "LOGS_URL": "postgresql://a:" + Sentinel("PW") + "@logs-db:5432/b",
+				"MONGO_URL": "mongodb://mongo:27017"}}},
+			{Name: "ws", From: "ws", Spec: workload.Spec{Image: "hivemq/hivemq-ce:2026.5"}},
+			{Name: "pooler", From: "pooler", Spec: workload.Spec{Image: "supabase/supavisor:2.9.5"}},
+			{Name: "main-db", From: "main-db", Database: &state.Database{Engine: "postgres", Version: "17"}, Secrets: map[string]string{"POSTGRES_PASSWORD": Sentinel("PW")}},
+			{Name: "logs-db", From: "logs-db", Database: &state.Database{Engine: "postgres", Version: "17"}, Secrets: map[string]string{"POSTGRES_PASSWORD": Sentinel("PW")}},
+			{Name: "mongo", From: "mongo", Database: &state.Database{Engine: "mongodb", Version: "8.0.17"}},
+		},
+		Value: func(string) (Kind, string, error) { return Secret, "alnum:32", nil }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := c.Files["slipway.toml"]
+	for _, want := range []string{
+		"${{reelsaw-main-db.POSTGRES_PASSWORD}}@${{reelsaw-main-db.", "${{reelsaw-logs-db.POSTGRES_PASSWORD}}@${{reelsaw-logs-db.",
+		`version = "8.0.40"`, `nofile = "100000"`, "port = 8000", `timeout = "5m"`, `OPENAI_API_KEY = "{{openai_api_key}}"`,
+	} {
+		if !strings.Contains(f, want) {
+			t.Errorf("no %s in:\n%s", want, f)
+		}
+	}
+	if strings.Count(f, "timeout") != 2 || !strings.Contains(c.Files["template.toml"], `key = "openai_api_key"`) {
+		t.Errorf("%s\n%s", f, c.Files["template.toml"])
+	}
+}
+
+// Waiting for a database does not say where it is.
+func TestAfterIsNotAnAddress(t *testing.T) {
+	app := App{Name: "app", Title: "App", Description: "An app.", Category: "Other", Website: "https://example.com", Source: "x", Origin: "x",
+		Web: []Web{{ID: "APP", Service: "app", Port: 80}}, After: map[string][]string{"app": {"db"}},
+		Plans: []compose.Plan{
+			{Name: "app", From: "app", Spec: workload.Spec{Image: "example/app:1", WaitFor: []string{"db"}}},
+			{Name: "db", From: "db", Database: &state.Database{Engine: "postgres", Version: "17"}},
+		},
+		Value: func(string) (Kind, string, error) { return Secret, "alnum:32", nil }}
+	if _, err := Build(app); err == nil || !strings.Contains(err.Error(), "where app-db is") {
+		t.Errorf("%v", err)
+	}
+	app.Plans[0].Spec.Env = map[string]string{"DB_HOST": "db"}
+	c, err := Build(app)
+	if err != nil || !strings.Contains(c.Files["slipway.toml"], `wait_for = ["app-db"]`) {
+		t.Errorf("%v\n%s", err, c.Files["slipway.toml"])
+	}
+}
+
+// A secret written into the file is made anew, and the image's own Prisma
+// runs.
+func TestOwnSecrets(t *testing.T) {
+	c, err := Build(App{Name: "karakeep", Title: "App", Description: "An app.", Category: "Other", Website: "https://example.com", Source: "x", Origin: "x",
+		Web: []Web{{ID: "APP", Service: "app", Port: 80}},
+		Plans: []compose.Plan{
+			{Name: "app", From: "app", Spec: workload.Spec{Image: "example/app:1", Env: map[string]string{"NEXTAUTH_SECRET": "public", "SETUP": "http://setup:1"}}},
+			{Name: "setup", From: "setup", Spec: workload.Spec{Image: "hoppscotch/hoppscotch:1", Command: []string{"pnpx", "prisma", "migrate", "deploy"}}},
+		},
+		Value: func(string) (Kind, string, error) { return Secret, "alnum:32", nil }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, m := c.Files["slipway.toml"], c.Files["template.toml"]
+	if strings.Contains(f, "public") || !strings.Contains(f, `secrets = ["NEXTAUTH_SECRET"]`) || !strings.Contains(m, `NEXTAUTH_SECRET = "alnum:48"`) ||
+		!strings.Contains(f, `command = ["pnpm", "exec", "prisma", "migrate", "deploy"]`) {
+		t.Errorf("%s\n%s", f, m)
+	}
+}
+
+// The app waits for its setup, though its file does not say so.
+func TestWaitsForSetUp(t *testing.T) {
+	c, err := Build(App{Name: "affine", Title: "App", Description: "An app.", Category: "Other", Website: "https://example.com", Source: "x", Origin: "x",
+		Web: []Web{{ID: "AFFINE", Service: "affine", Port: 3010}},
+		Plans: []compose.Plan{
+			{Name: "affine", From: "affine", Spec: workload.Spec{Image: "example/app:1"}},
+			{Name: "affine-migration", From: "affine_migration", Spec: workload.Spec{Image: "example/app:1", Once: &workload.Once{Retries: 3}}},
+		},
+		Value: func(string) (Kind, string, error) { return Secret, "alnum:32", nil }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f := c.Files["slipway.toml"]; !strings.Contains(f, `wait_for = ["affine-migration"]`) {
+		t.Error(f)
+	}
+}

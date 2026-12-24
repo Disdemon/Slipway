@@ -4,6 +4,9 @@
   [services.orderrestro]
     image = "ghcr.io/raktim94/nodedr-restaurant-pos-web:1.49.0"
     domains = ["{{domain}}:3000"]
+    wait_for = ["orderrestro-backend"]
+    [services.orderrestro.health]
+      timeout = "5m"
     [services.orderrestro.env]
       HOSTNAME = "0.0.0.0"
   [services.orderrestro-backend]

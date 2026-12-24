@@ -6,6 +6,9 @@
     domains = ["{{domain}}:8080"]
     volumes = ["velix-api-velix-data:/data"]
     secrets = ["JWT_SECRET"]
+    wait_for = ["velix-api-postgres", "velix-api-redis"]
+    [services.velix-api.health]
+      timeout = "5m"
     [services.velix-api.env]
       APP_ENV = "production"
       DATABASE_URL = "postgres://postgres:${{velix-api-postgres.POSTGRES_PASSWORD}}@${{velix-api-postgres.SLIPWAY_PRIVATE_HOST}}:5432/velix?sslmode=disable"

@@ -5,6 +5,8 @@
     image = "ghcr.io/bulwarkmail/webmail:1.21.2"
     domains = ["{{domain}}:3000"]
     volumes = ["bulwarkmail-data:/app/data"]
+    [services.bulwarkmail.health]
+      timeout = "5m"
     [services.bulwarkmail.env]
       HOSTNAME = "0.0.0.0"
       PORT = "3000"

@@ -7,6 +7,8 @@
     volumes = ["kimai-data:/opt/kimai/var/data"]
     secrets = ["ADMINPASS", "APP_SECRET"]
     wait_for = ["kimai-mysql"]
+    [services.kimai.health]
+      timeout = "5m"
     [services.kimai.env]
       ADMINMAIL = "admin@kimai.local"
       DATABASE_URL = "mysql://mysql:${{kimai-mysql.MYSQL_PASSWORD}}@${{kimai-mysql.SLIPWAY_PRIVATE_HOST}}/kimai?charset=utf8mb4&serverVersion=8.3.0"

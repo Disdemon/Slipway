@@ -5,6 +5,8 @@
     image = "ghcr.io/eliransu/enterplace:0.2.0"
     domains = ["{{domain}}:8080"]
     volumes = ["enterplace-data:/var/lib/enterplace"]
+    [services.enterplace.health]
+      timeout = "5m"
     [services.enterplace.env]
       ANTHROPIC_API_KEY = ""
       GEMINI_API_KEY = ""

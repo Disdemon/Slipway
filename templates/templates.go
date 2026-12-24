@@ -66,6 +66,11 @@ type Template struct {
 	// Catalogue names the catalogue a community template came from.
 	Catalogue string `json:"catalogue,omitempty" toml:"-"`
 
+	// Digest is the hash of a community template's files, and Tried what
+	// starting exactly those files gave, when somebody did.
+	Digest string       `json:"digest,omitempty" toml:"-"`
+	Tried  *TrialResult `json:"tried,omitempty" toml:"-"`
+
 	// Services, Databases and Images are read from its slipway.toml.
 	Services  []string `json:"services" toml:"-"`
 	Databases []string `json:"databases" toml:"-"`

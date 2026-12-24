@@ -4,6 +4,8 @@
   [services.pairdrop]
     image = "lscr.io/linuxserver/pairdrop:1.11.2"
     domains = ["{{domain}}:3000"]
+    [services.pairdrop.health]
+      timeout = "5m"
     [services.pairdrop.env]
       DEBUG_MODE = "false"
       PGID = "1000"

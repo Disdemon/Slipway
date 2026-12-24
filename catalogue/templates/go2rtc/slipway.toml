@@ -5,5 +5,7 @@
     image = "alexxit/go2rtc:1.9.14"
     domains = ["{{domain}}:1984"]
     volumes = ["go2rtc-config:/config"]
+    [services.go2rtc.health]
+      timeout = "5m"
     [services.go2rtc.env]
       TZ = ""

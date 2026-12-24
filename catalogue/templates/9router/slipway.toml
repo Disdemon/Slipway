@@ -6,5 +6,7 @@
     domains = ["{{domain}}:20128"]
     volumes = ["9router-9router:/app/data"]
     secrets = ["API_KEY_SECRET", "INITIAL_PASSWORD", "JWT_SECRET", "MACHINE_ID_SALT"]
+    [services.9router.health]
+      timeout = "5m"
     [services.9router.env]
       DATA_DIR = "/app/data"

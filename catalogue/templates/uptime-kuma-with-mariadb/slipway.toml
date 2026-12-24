@@ -6,6 +6,8 @@
     domains = ["{{domain}}:3001"]
     volumes = ["uptime-kuma-with-mariadb-data:/app/data"]
     wait_for = ["uptime-kuma-with-mariadb-mariadb"]
+    [services.uptime-kuma-with-mariadb.health]
+      timeout = "5m"
     [services.uptime-kuma-with-mariadb.env]
       TZ = "Etc/UTC"
 

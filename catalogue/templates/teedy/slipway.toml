@@ -6,6 +6,8 @@
     domains = ["{{domain}}:8080"]
     volumes = ["teedy-data:/data"]
     wait_for = ["teedy-db"]
+    [services.teedy.health]
+      timeout = "5m"
     [services.teedy.env]
       DATABASE_PASSWORD = "${{teedy-db.POSTGRES_PASSWORD}}"
       DATABASE_URL = "jdbc:postgresql://teedy-db:5432/teedy"

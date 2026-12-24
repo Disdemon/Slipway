@@ -4,5 +4,7 @@
   [services.gitingest]
     image = "elestio/gitingest:latest@sha256:00a58a9ef18e105b4cdce5d023fcc9dc2bc6b9df618b1252b7d092997da3646c"
     domains = ["{{domain}}:8000"]
+    [services.gitingest.health]
+      timeout = "5m"
     [services.gitingest.env]
       ALLOWED_HOSTS = "{{domain}}"

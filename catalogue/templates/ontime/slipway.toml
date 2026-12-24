@@ -5,5 +5,7 @@
     image = "getontime/ontime:v3.8.0"
     domains = ["{{domain}}:4001"]
     volumes = ["ontime-data:/data"]
+    [services.ontime.health]
+      timeout = "5m"
     [services.ontime.env]
       TZ = "UTC"

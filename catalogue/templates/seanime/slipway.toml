@@ -6,6 +6,8 @@
     domains = ["{{domain}}:43211"]
     volumes = ["seanime-config:/home/seanime/.config/Seanime", "seanime-anime:/anime", "seanime-downloads:/downloads"]
     wait_for = ["seanime-init"]
+    [services.seanime.health]
+      timeout = "5m"
     [services.seanime.env]
       SEANIME_SERVER_HOST = "0.0.0.0"
   [services.seanime-init]

@@ -5,6 +5,8 @@
     image = "ghcr.io/sysadminsmedia/homebox:0.27.1"
     domains = ["{{domain}}:7745"]
     volumes = ["homebox-data:/data"]
+    [services.homebox.health]
+      timeout = "5m"
     [services.homebox.env]
       HBOX_LOG_FORMAT = "text"
       HBOX_LOG_LEVEL = "info"

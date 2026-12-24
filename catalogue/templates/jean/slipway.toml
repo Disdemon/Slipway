@@ -6,6 +6,8 @@
     domains = ["{{domain}}:3456"]
     volumes = ["jean-data:/home/jean/.local/share/com.jean.desktop"]
     secrets = ["JEAN_TOKEN"]
+    [services.jean.health]
+      timeout = "5m"
     [services.jean.env]
       JEAN_ALLOWED_ORIGINS = ""
       JEAN_ALLOW_NATIVE_OPEN = "0"

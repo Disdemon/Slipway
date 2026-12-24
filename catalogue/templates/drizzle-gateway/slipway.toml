@@ -6,5 +6,7 @@
     domains = ["{{domain}}:4983"]
     volumes = ["drizzle-gateway-data:/app"]
     secrets = ["MASTERPASS"]
+    [services.drizzle-gateway.health]
+      timeout = "5m"
     [services.drizzle-gateway.env]
       STORE_PATH = "/app"

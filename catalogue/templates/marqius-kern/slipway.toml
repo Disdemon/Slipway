@@ -7,6 +7,8 @@
     domains = ["{{domain}}:3000"]
     volumes = ["marqius-kern-fonts:/tmp/marqius-kern-fonts"]
     secrets = ["GOTENBERG_API_BASIC_AUTH_PASSWORD"]
+    [services.marqius-kern.health]
+      timeout = "5m"
     [services.marqius-kern.env]
       GOTENBERG_API_BASIC_AUTH_USERNAME = "gotenberg"
       KERN_GOTENBERG_VERSION = "8.40.0"

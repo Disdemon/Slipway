@@ -6,6 +6,8 @@
     domains = ["{{domain}}:8080"]
     volumes = ["playmat-data:/data"]
     secrets = ["XMAGE_ADMIN_PASSWORD"]
+    [services.playmat.health]
+      timeout = "5m"
     [services.playmat.env]
       XMAGE_ALLOWED_ORIGINS = "https://{{domain}}"
       XMAGE_MEMORY = "2g"

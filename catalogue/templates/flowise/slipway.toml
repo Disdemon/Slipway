@@ -6,6 +6,8 @@
     domains = ["{{domain}}:3001"]
     volumes = ["flowise-data:/home/node"]
     secrets = ["FLOWISE_PASSWORD"]
+    [services.flowise.health]
+      timeout = "5m"
     [services.flowise.env]
       APIKEY_PATH = "/home/node/.flowise"
       BLOB_STORAGE_PATH = "/home/node/.flowise/storage"

@@ -13,12 +13,14 @@ import (
 // of a Compose file, and returns the command of each by the service that
 // waits for it, which runs it before it deploys (docs/adr/0048). One that
 // cannot run that way, as it has an image, settings or volumes of its own,
-// stays a service that runs once (docs/adr/0078).
-func Jobs(root *yaml.Node) map[string]string {
+// stays a service that runs once (docs/adr/0078). after is what inOrder
+// returns.
+func Jobs(root *yaml.Node) (commands map[string]string, after map[string][]string) {
 	services := MapValue(root, "services")
 	if services == nil || services.Kind != yaml.MappingNode {
-		return nil
+		return nil, nil
 	}
+	after = inOrder(services)
 	type svc struct {
 		name string
 		body *yaml.Node
@@ -75,10 +77,52 @@ func Jobs(root *yaml.Node) map[string]string {
 			}
 		}
 	}
-	return out
+	return out, after
 }
 
-var jobRe = regexp.MustCompile(`(?i)(^|[-_])(init|setup|token|seeder|migrat[a-z]*|create[a-z]*)($|[-_])`)
+// inOrder makes a plain depends_on wait until what it names runs, or is done.
+// Compose starts the two in that order at once; a server deploys one service
+// after another, so a proxy that went first would wait in vain for the app
+// behind it. One that is never started again, and is a job by its name, is
+// done when it stops. It returns what each service waits for because of this.
+func inOrder(services *yaml.Node) map[string][]string {
+	after := map[string][]string{}
+	word := func(s string) *yaml.Node { return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: s} }
+	for i := 1; i < len(services.Content); i += 2 {
+		n := MapValue(services.Content[i], "depends_on")
+		if n == nil {
+			continue
+		}
+		if n.Kind == yaml.SequenceNode {
+			var on []*yaml.Node
+			for _, name := range n.Content {
+				on = append(on, word(name.Value), &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"})
+			}
+			*n = yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Content: on}
+		}
+		if n.Kind != yaml.MappingNode {
+			continue
+		}
+		for j := 0; j+1 < len(n.Content); j += 2 {
+			name, how := n.Content[j].Value, n.Content[j+1]
+			body := MapValue(services, name)
+			if c := MapValue(how, "condition"); body == nil || how.Kind != yaml.MappingNode || c != nil && c.Value != "service_started" {
+				continue
+			}
+			DeleteKey(how, "condition")
+			until := "service_healthy"
+			if r := text(body, "restart"); (r == "no" || r == "false") && jobRe.MatchString(name) && MapValue(body, "ports") == nil {
+				until = "service_completed_successfully"
+			}
+			how.Content = append(how.Content, word("condition"), word(until))
+			from := services.Content[i-1].Value
+			after[from] = append(after[from], name)
+		}
+	}
+	return after
+}
+
+var jobRe = regexp.MustCompile(`(?i)(^|[-_])(init|setup|perms|permissions|token|seeder|migrat[a-z]*|create[a-z]*)($|[-_])`)
 
 // within reports whether all a service lists under a key, another does too.
 func within(body, other *yaml.Node, key string) bool {

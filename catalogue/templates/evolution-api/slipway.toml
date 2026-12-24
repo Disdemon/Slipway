@@ -7,6 +7,8 @@
     volumes = ["evolution-api-data:/evolution/instances"]
     secrets = ["AUTHENTICATION_API_KEY"]
     wait_for = ["evolution-api-postgres", "evolution-api-redis"]
+    [services.evolution-api.health]
+      timeout = "5m"
     [services.evolution-api.env]
       AUTHENTICATION_EXPOSE_IN_FETCH_INSTANCES = "true"
       CACHE_LOCAL_ENABLED = "false"

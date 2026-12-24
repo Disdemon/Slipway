@@ -6,7 +6,7 @@ import { useCan } from '../me'
 import { Link, marketPath, navigate, projectPath, servicePath } from '../router'
 import { Button, Code, CopyButton, ErrorNote, Field, Icon, Input, Loading } from '../ui'
 import { domainHint, FreeAddress } from './AddDomain'
-import { AppCard, AppLogo, isTested, TierMark, useInto, useTemplates } from './Marketplace'
+import { AppCard, AppLogo, isTested, TierMark, triedOn, useInto, useTemplates } from './Marketplace'
 
 // AppPage is one app of the marketplace: what it is, what it runs, and a
 // panel to deploy it into any project. See docs/adr/0072-marketplace.md.
@@ -357,7 +357,19 @@ function Deploy({ t }: { t: Template }) {
             </div>
           ))}
           {taken && <p className="rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-200">{picked}/{env} already has a service called <strong className="font-semibold">{taken.name}</strong>. <Link to={servicePath(picked, env, taken.name)} className="font-medium underline underline-offset-2">Open it</Link>, or pick another project{envs.length > 1 && ' or environment'} to run a second one.</p>}
-          {!isTested(t) && (
+          {t.tried?.ok && (
+            <p className="flex items-start gap-2 rounded-lg border border-line bg-raised px-3 py-2 text-xs leading-relaxed text-zinc-300">
+              <Icon name="check" className="mt-0.5 size-3.5 shrink-0" />
+              <span>It started on a test server on {triedOn(t)}, and its page answered{t.catalogue !== 'slipway' && <>, says the <Code>{t.catalogue}</Code> catalogue</>}. Nobody tried more than that, so look at what it runs before you deploy it.</span>
+            </p>
+          )}
+          {t.tried && !t.tried.ok && (
+            <p className="flex items-start gap-2 rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-200">
+              <Icon name="alert" className="mt-0.5 size-3.5 shrink-0" />
+              <span className="min-w-0 [overflow-wrap:anywhere]">It did not start on a test server on {triedOn(t)}. It may need settings of yours first, or not work at all.{t.tried.why && <span className="mt-1.5 block font-mono text-2xs">{t.tried.why}</span>}</span>
+            </p>
+          )}
+          {!isTested(t) && !t.tried && (
             <p className="flex items-start gap-2 rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-200">
               <Icon name="alert" className="mt-0.5 size-3.5 shrink-0" />
               <span>Slipway has not tested this app{t.catalogue === 'slipway' ? '' : <>. It comes from the <Code>{t.catalogue}</Code> catalogue</>}. Look at what it runs before you deploy it.</span>
@@ -366,7 +378,7 @@ function Deploy({ t }: { t: Template }) {
           {!taken && defaultPassword(t.notes) && <p className="flex items-start gap-2 rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-200"><Icon name="alert" className="mt-0.5 size-3.5 shrink-0" /><span>It starts with a password everybody knows. Sign in and change it as soon as it runs.</span></p>}
           {error && <ErrorNote>{error}</ErrorNote>}
           <Button variant="accent" type="submit" className="h-10 w-full" busy={busy} disabled={!data || !!taken || nameTaken || !target}>
-            <Icon name="rocket" /> {isTested(t) ? `Deploy ${t.title.length > 20 ? '' : t.title}` : 'Deploy untested app'}
+            <Icon name="rocket" /> {isTested(t) || t.tried?.ok ? `Deploy ${t.title.length > 20 ? '' : t.title}` : t.tried ? 'Deploy anyway' : 'Deploy untested app'}
           </Button>
         </>
       )}

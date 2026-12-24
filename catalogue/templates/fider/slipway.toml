@@ -6,6 +6,8 @@
     domains = ["{{domain}}:3000"]
     secrets = ["JWT_SECRET"]
     wait_for = ["fider-database"]
+    [services.fider.health]
+      timeout = "5m"
     [services.fider.env]
       BASE_URL = "https://{{domain}}"
       DATABASE_URL = "postgres://postgres:${{fider-database.POSTGRES_PASSWORD}}@${{fider-database.SLIPWAY_PRIVATE_HOST}}:5432/fider?sslmode=disable"

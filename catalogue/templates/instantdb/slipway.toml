@@ -7,6 +7,8 @@
     work_dir = "/app"
     domains = ["{{domain}}:8888"]
     wait_for = ["instantdb-postgres"]
+    [services.instantdb.health]
+      timeout = "5m"
     [services.instantdb.env]
       AWS_ACCESS_KEY_ID = "FILL-YOUR-CREDENTIALS"
       AWS_REGION = "us-east-1"

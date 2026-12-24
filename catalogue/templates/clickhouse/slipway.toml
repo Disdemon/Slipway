@@ -6,5 +6,7 @@
     domains = ["{{domain}}:8123"]
     volumes = ["clickhouse-data:/var/lib/clickhouse", "clickhouse-logs:/var/log/clickhouse-server"]
     secrets = ["CLICKHOUSE_PASSWORD"]
+    [services.clickhouse.health]
+      timeout = "5m"
     [services.clickhouse.env]
       CLICKHOUSE_USER = "default"

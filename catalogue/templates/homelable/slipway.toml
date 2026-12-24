@@ -5,6 +5,8 @@
     image = "ghcr.io/pouzor/homelable-frontend:3.6.0"
     domains = ["{{domain}}"]
     wait_for = ["homelable-backend"]
+    [services.homelable.health]
+      timeout = "5m"
     [services.homelable.env]
       BACKEND_UPSTREAM = "homelable-backend:8000"
   [services.homelable-backend]

@@ -7,6 +7,8 @@
     volumes = ["lychee-uploads:/app/public/uploads", "lychee-logs:/app/storage/logs", "lychee-tmp:/app/storage/tmp"]
     secrets = ["GEN_APP_KEY"]
     wait_for = ["lychee-mariadb"]
+    [services.lychee.health]
+      timeout = "5m"
     [services.lychee.env]
       APP_DEBUG = "false"
       APP_ENV = "production"

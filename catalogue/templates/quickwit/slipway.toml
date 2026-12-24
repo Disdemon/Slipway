@@ -6,3 +6,5 @@
     command = ["run"]
     domains = ["{{domain}}:7280"]
     volumes = ["quickwit-data:/quickwit/qwdata"]
+    [services.quickwit.health]
+      timeout = "5m"

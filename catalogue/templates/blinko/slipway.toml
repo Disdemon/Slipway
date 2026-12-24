@@ -6,6 +6,8 @@
     domains = ["{{domain}}:1111"]
     secrets = ["NEXTAUTH_SECRET"]
     wait_for = ["blinko-postgres"]
+    [services.blinko.health]
+      timeout = "5m"
     [services.blinko.env]
       DATABASE_URL = "postgresql://postgres:${{blinko-postgres.POSTGRES_PASSWORD}}@blinko-postgres:5432/postgres"
       NEXTAUTH_URL = "https://{{domain}}"

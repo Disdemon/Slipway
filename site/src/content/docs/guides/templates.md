@@ -41,7 +41,16 @@ slip templates --verified            # only these
 
 About 670 more are marked **Community**. They are converted from open-source collections and kept in the repository's [catalogue folder](https://github.com/Disdemon/Slipway/tree/main/catalogue), which lists where each comes from.
 
-Slipway has not tested them, and some may need a setting or two before they work. Before you deploy one, look at what it runs:
+Every week a test server starts each of them, and the Marketplace shows what happened:
+
+| Mark | Meaning |
+| --- | --- |
+| **Tested** | One of the built-in templates. Slipway checks that the app itself works. |
+| **Starts** | It started and its page answered. Nobody tried more than that. |
+| **Did not start** | It failed on the test server. Its page says why. It may need a setting of yours, such as a key, or not work. |
+| **Community** | Not tried since its files last changed. |
+
+Before you deploy one, look at what it runs:
 
 ```sh
 slip templates --community
@@ -49,7 +58,7 @@ slip templates show slipway/immich      # catalogue/template: images, volumes, p
 slip templates deploy --untested --domain photos.example.com slipway/immich
 ```
 
-The dashboard shows the same warning, and the button reads **Deploy untested app**.
+`--untested` is needed for every community app, also one that starts: it says that you looked at what it runs. The dashboard shows the same on the app's page.
 
 After you deploy an app it is yours: Slipway does not change it when the Marketplace does. Change its image like any other app's to update it.
 
@@ -70,6 +79,7 @@ slip templates catalogues rm acme
 - Slipway's own catalogue can be turned off, not removed.
 - slipd fetches each enabled catalogue when it starts and every hour after that.
 - A template that fails the same checks verified ones pass, such as pinned images, is listed as left out. The rest load.
+- An index can say which of its templates start, with `"checks"`: the address of a file on the same server like [Slipway's own](https://github.com/Disdemon/Slipway/blob/catalogue-checks/checks.json).
 - If a fetch fails, the last copy that loaded is kept and the error is shown.
 
 ## Learn more
@@ -77,3 +87,4 @@ slip templates catalogues rm acme
 - [ADR-021: Templates](/adr/0021-templates/)
 - [ADR-038: Community templates](/adr/0038-community-templates/)
 - [ADR-072: The marketplace](/adr/0072-marketplace/)
+- [ADR-081: Trying the community apps](/adr/0081-catalogue-checks/)

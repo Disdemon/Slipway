@@ -5,6 +5,9 @@
     image = "asternic/wuzapi:sha-30c1805"
     domains = ["{{domain}}:8080"]
     secrets = ["WUZAPI_ADMIN_TOKEN", "WUZAPI_GLOBAL_ENCRYPTION_KEY"]
+    wait_for = ["wuzapi-db"]
+    [services.wuzapi.health]
+      timeout = "5m"
     [services.wuzapi.env]
       DB_HOST = "${{wuzapi-db.SLIPWAY_PRIVATE_HOST}}"
       DB_NAME = "wuzapi"

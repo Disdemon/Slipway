@@ -6,6 +6,8 @@
     domains = ["{{domain}}:3000"]
     volumes = ["gitea-postgres-data:/data"]
     wait_for = ["gitea-postgres-postgres"]
+    [services.gitea-postgres.health]
+      timeout = "5m"
     [services.gitea-postgres.env]
       GITEA__database__DB_TYPE = "postgres"
       GITEA__database__HOST = "${{gitea-postgres-postgres.SLIPWAY_PRIVATE_HOST}}:5432"

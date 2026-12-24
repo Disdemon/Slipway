@@ -6,5 +6,7 @@
     domains = ["{{domain}}:8000"]
     volumes = ["2fauth-data:/2fauth"]
     secrets = ["APP_KEY"]
+    [services.2fauth.health]
+      timeout = "5m"
     [services.2fauth.env]
       APP_URL = "https://{{domain}}"

@@ -7,6 +7,8 @@
     no_new_privileges = true
     drop_capabilities = ["ALL"]
     domains = ["{{domain}}:8080"]
+    [services.redlib.health]
+      timeout = "5m"
     [services.redlib.env]
       REDLIB_BANNER = "\"\""
       REDLIB_DEFAULT_AUTOPLAY_VIDEOS = "off"

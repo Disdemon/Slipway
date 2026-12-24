@@ -4,5 +4,7 @@
   [services.embroidery-converter]
     image = "mavenwright/embroidery-converter:1.0.0"
     domains = ["{{domain}}:8080"]
+    [services.embroidery-converter.health]
+      timeout = "5m"
     [services.embroidery-converter.env]
       SHOW_CREDIT = "true"

@@ -6,5 +6,7 @@
     domains = ["{{domain}}:3000"]
     volumes = ["kokoro-web-kokoro-cache:/kokoro/cache"]
     secrets = ["KW_SECRET_API_KEY"]
+    [services.kokoro-web.health]
+      timeout = "5m"
     [services.kokoro-web.env]
       KW_PUBLIC_NO_TRACK = "false"

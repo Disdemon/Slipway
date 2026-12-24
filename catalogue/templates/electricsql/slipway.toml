@@ -6,6 +6,8 @@
     domains = ["{{domain}}:3000"]
     volumes = ["electricsql-data:/app/persistent"]
     secrets = ["ELECTRIC_SECRET"]
+    [services.electricsql.health]
+      timeout = "5m"
     [services.electricsql.env]
       DATABASE_URL = "{{database_url}}"
       ELECTRIC_STORAGE_DIR = "/app/persistent"

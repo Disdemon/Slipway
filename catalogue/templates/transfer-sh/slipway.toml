@@ -7,5 +7,7 @@
     domains = ["{{domain}}:8080"]
     volumes = ["transfer-sh-transfer-data:/data"]
     secrets = ["HTTP_AUTH_PASS"]
+    [services.transfer-sh.health]
+      timeout = "5m"
     [services.transfer-sh.env]
       HTTP_AUTH_USER = "admin"

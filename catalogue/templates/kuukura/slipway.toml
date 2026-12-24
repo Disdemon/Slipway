@@ -5,6 +5,8 @@
     image = "ghcr.io/victorlunam/kuukura:2026.10.13"
     domains = ["{{domain}}:8080"]
     volumes = ["kuukura-data:/data", "kuukura-keys:/keys"]
+    [services.kuukura.health]
+      timeout = "5m"
     [services.kuukura.env]
       VAULT_DOMAIN = "{{domain}}"
       VAULT_KEY_PROVIDER = "manual"

@@ -5,6 +5,8 @@
     image = "lscr.io/linuxserver/embystat:0.2.0"
     domains = ["{{domain}}:6555"]
     volumes = ["embystat-config:/config"]
+    [services.embystat.health]
+      timeout = "5m"
     [services.embystat.env]
       PGID = "1000"
       PUID = "1000"

@@ -6,6 +6,8 @@
     domains = ["{{domain}}:7456"]
     volumes = ["open-design-data:/app/.od"]
     secrets = ["OD_API_TOKEN"]
+    [services.open-design.health]
+      timeout = "5m"
     [services.open-design.env]
       NODE_ENV = "production"
       NODE_OPTIONS = "--max-old-space-size=192"

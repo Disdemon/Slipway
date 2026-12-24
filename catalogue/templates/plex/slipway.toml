@@ -5,6 +5,8 @@
     image = "lscr.io/linuxserver/plex:1.43.5.11079-b3b13e506-ls332"
     domains = ["{{domain}}:32400"]
     volumes = ["plex-config:/config", "plex-tv:/tv", "plex-movies:/movies"]
+    [services.plex.health]
+      timeout = "5m"
     [services.plex.env]
       PGID = "1000"
       PUID = "1000"

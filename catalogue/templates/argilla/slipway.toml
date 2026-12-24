@@ -6,6 +6,9 @@
     domains = ["{{domain}}:6900"]
     volumes = ["argilla-argilladata:/var/lib/argilla"]
     secrets = ["PASSWORD"]
+    wait_for = ["argilla-db", "argilla-elasticsearch", "argilla-redis"]
+    [services.argilla.health]
+      timeout = "5m"
     [services.argilla.env]
       API_KEY = "argilla.apikey"
       ARGILLA_DATABASE_URL = "postgresql+asyncpg://postgres:${{argilla-db.POSTGRES_PASSWORD}}@argilla-db:5432/argilla"
@@ -28,6 +31,7 @@
     image = "argilla/argilla-server:latest@sha256:3476700fbb30f95dcdbe769074e566a5dd814dd68f9922db691acf01eeced734"
     command = ["python", "-m", "argilla_server", "worker", "--num-workers", "2"]
     volumes = ["argilla-argilladata:/var/lib/argilla"]
+    wait_for = ["argilla-db", "argilla-elasticsearch", "argilla-redis"]
     [services.argilla-worker.env]
       ARGILLA_DATABASE_URL = "postgresql+asyncpg://postgres:${{argilla-db.POSTGRES_PASSWORD}}@argilla-db:5432/argilla"
       ARGILLA_ELASTICSEARCH = "http://argilla-elasticsearch:9200"

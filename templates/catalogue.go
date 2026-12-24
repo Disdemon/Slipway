@@ -1,7 +1,9 @@
 package templates
 
 import (
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"testing/fstest"
+	"time"
 
 	"github.com/Disdemon/Slipway/internal/manifest"
 )
@@ -30,6 +33,9 @@ const MaxCatalogueTemplates = 2000
 type Index struct {
 	Version int    `json:"version"`
 	Title   string `json:"title,omitempty"`
+	// Checks is where to read which of them start: the address of a
+	// checks.json, relative to the index's own.
+	Checks string `json:"checks,omitempty"`
 	// Templates are by folder name, each with its template.toml and
 	// slipway.toml.
 	Templates []IndexEntry `json:"templates"`
@@ -51,12 +57,12 @@ var catalogueFiles = []string{"template.toml", manifest.FileName}
 // BuildIndex writes the index.json of a folder of template folders, such
 // as the repository's catalogue. Only the files a template is made of are
 // read.
-func BuildIndex(fsys fs.FS, title string) ([]byte, error) {
+func BuildIndex(fsys fs.FS, title, checks string) ([]byte, error) {
 	dirs, err := fs.Glob(fsys, "*/template.toml")
 	if err != nil {
 		return nil, err
 	}
-	ix := Index{Version: IndexVersion, Title: title, Templates: []IndexEntry{}}
+	ix := Index{Version: IndexVersion, Title: title, Checks: checks, Templates: []IndexEntry{}}
 	for _, p := range dirs {
 		name := path.Dir(p)
 		e := IndexEntry{Name: name, Files: map[string]string{}}
@@ -89,10 +95,72 @@ func BuildIndex(fsys fs.FS, title string) ([]byte, error) {
 	return append(out, '\n'), nil
 }
 
+// filesDigest is a hash of a template's files, by name.
+func filesDigest(files map[string]string) string {
+	h := sha256.New()
+	for _, name := range catalogueFiles {
+		fmt.Fprintf(h, "%s %d\n%s", name, len(files[name]), files[name])
+	}
+	return hex.EncodeToString(h.Sum(nil))[:16]
+}
+
+// TrialResult is what deploying a community template on a test server gave.
+type TrialResult struct {
+	// At is the day, and OK whether it started and answered at its domain.
+	At string `json:"at"`
+	OK bool   `json:"ok"`
+	// Why says what went wrong.
+	Why string `json:"why,omitempty"`
+}
+
+// Trials is a checks.json: what trying the templates of a catalogue gave, by
+// name.
+type Trials struct {
+	Version int `json:"version"`
+	Apps    map[string]struct {
+		TrialResult
+		// Digest is of the files that were tried.
+		Digest string `json:"digest"`
+	} `json:"apps"`
+}
+
+// MaxChecksSize bounds a checks.json.
+const MaxChecksSize = 4 << 20
+
+// LoadTrials reads a checks.json.
+func LoadTrials(raw []byte) (Trials, error) {
+	var out Trials
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return Trials{}, fmt.Errorf("it is not a checks.json: %w", err)
+	}
+	if out.Version != 1 {
+		return Trials{}, fmt.Errorf("it is version %d; this Slipway reads version 1", out.Version)
+	}
+	return out, nil
+}
+
+// Of is the result of a template: nil when it was not tried, or has changed
+// since.
+func (c Trials) Of(t Template) *TrialResult {
+	a, ok := c.Apps[t.Name]
+	if _, err := time.Parse(time.DateOnly, a.At); !ok || err != nil || a.Digest == "" || a.Digest != t.Digest {
+		return nil
+	}
+	r := a.TrialResult
+	if r.OK {
+		r.Why = ""
+	}
+	if len(r.Why) > 300 {
+		r.Why = strings.ToValidUTF8(r.Why[:300], "") + "..."
+	}
+	return &r
+}
+
 // CatalogueResult is what loading a catalogue gave: the templates that
 // load, and why each other one did not.
 type CatalogueResult struct {
 	Title     string
+	Checks    string
 	Templates []Template
 	Skipped   []string
 }
@@ -115,7 +183,7 @@ func LoadCatalogue(catalogue string, index []byte) (CatalogueResult, error) {
 	case len(ix.Templates) > MaxCatalogueTemplates:
 		return CatalogueResult{}, fmt.Errorf("the catalogue lists %d templates, more than %d", len(ix.Templates), MaxCatalogueTemplates)
 	}
-	res := CatalogueResult{Title: ix.Title}
+	res := CatalogueResult{Title: ix.Title, Checks: ix.Checks}
 	seen := map[string]bool{}
 	for _, e := range ix.Templates {
 		t, err := loadEntry(e, seen)
@@ -149,6 +217,7 @@ func loadEntry(e IndexEntry, seen map[string]bool) (Template, error) {
 	if err != nil {
 		return t, err
 	}
+	t.Digest = filesDigest(e.Files)
 	// A template without its logo is still a template.
 	for _, name := range LogoFiles {
 		if raw, ok := strings.CutPrefix(e.Logo, "data:"+logoTypes[path.Ext(name)]+";base64,"); ok {

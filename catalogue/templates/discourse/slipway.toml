@@ -6,6 +6,8 @@
     domains = ["{{domain}}"]
     volumes = ["discourse-data:/shared"]
     wait_for = ["discourse-db", "discourse-redis"]
+    [services.discourse.health]
+      timeout = "5m"
     [services.discourse.env]
       DISCOURSE_DB_HOST = "discourse-db"
       DISCOURSE_DB_NAME = "discourse"

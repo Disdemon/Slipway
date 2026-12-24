@@ -4,6 +4,8 @@
   [services.networking-toolbox]
     image = "lissy93/networking-toolbox:latest@sha256:c85cfbf1267e4d48ca6f5cfc4e019049c8a075ce0cd757fc01e22338e484e132"
     domains = ["{{domain}}:3000"]
+    [services.networking-toolbox.health]
+      timeout = "5m"
     [services.networking-toolbox.env]
       HOST = "0.0.0.0"
       NODE_ENV = "production"

@@ -5,3 +5,5 @@
     image = "marcobaobao/yt-dlp-webui@sha256:a8ae96007ee3f306a1079b4edb81a6b87dc685a6e8b822cd52aa0b026cf10ff3"
     domains = ["{{domain}}:3033"]
     volumes = ["yt-dlp-webui-downloads:/downloads", "yt-dlp-webui-config:/config"]
+    [services.yt-dlp-webui.health]
+      timeout = "5m"

@@ -6,6 +6,8 @@
     domains = ["{{domain}}"]
     volumes = ["freshrss-with-mysql-data:/var/www/FreshRSS/data", "freshrss-with-mysql-extensions:/var/www/FreshRSS/extensions"]
     wait_for = ["freshrss-with-mysql-freshrss-db"]
+    [services.freshrss-with-mysql.health]
+      timeout = "5m"
     [services.freshrss-with-mysql.env]
       CRON_MIN = "1,31"
       MYSQL_DB = "freshrss"

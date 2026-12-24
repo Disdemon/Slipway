@@ -5,6 +5,9 @@
     image = "defectdojo/defectdojo-nginx:3.6.0"
     domains = ["{{domain}}:8080"]
     volumes = ["defectdojo-media:/usr/share/nginx/html/media"]
+    wait_for = ["defectdojo-uwsgi"]
+    [services.defectdojo.health]
+      timeout = "5m"
     [services.defectdojo.env]
       DD_UWSGI_HOST = "${{defectdojo-uwsgi.SLIPWAY_PRIVATE_HOST}}"
       DD_UWSGI_PORT = "3031"
@@ -12,7 +15,7 @@
   [services.defectdojo-celerybeat]
     image = "defectdojo/defectdojo-django:3.6.0"
     entrypoint = ["/wait-for-it.sh", "defectdojo-postgres:5432", "-t", "30", "--", "/entrypoint-celery-beat.sh"]
-    wait_for = ["defectdojo-initializer"]
+    wait_for = ["defectdojo-initializer", "defectdojo-postgres", "defectdojo-valkey"]
     [services.defectdojo-celerybeat.env]
       DD_CACHE_URL = "redis://${{defectdojo-valkey.SLIPWAY_PRIVATE_HOST}}:6379/1"
       DD_CELERY_BROKER_URL = "redis://${{defectdojo-valkey.SLIPWAY_PRIVATE_HOST}}:6379/0"
@@ -24,7 +27,7 @@
     image = "defectdojo/defectdojo-django:3.6.0"
     entrypoint = ["/wait-for-it.sh", "defectdojo-postgres:5432", "-t", "30", "--", "/entrypoint-celery-worker.sh"]
     volumes = ["defectdojo-media:/app/media"]
-    wait_for = ["defectdojo-initializer"]
+    wait_for = ["defectdojo-initializer", "defectdojo-postgres", "defectdojo-valkey"]
     [services.defectdojo-celeryworker.env]
       DD_CACHE_URL = "redis://${{defectdojo-valkey.SLIPWAY_PRIVATE_HOST}}:6379/1"
       DD_CELERY_BROKER_URL = "redis://${{defectdojo-valkey.SLIPWAY_PRIVATE_HOST}}:6379/0"
@@ -52,7 +55,7 @@
     image = "defectdojo/defectdojo-django:3.6.0"
     entrypoint = ["/wait-for-it.sh", "defectdojo-postgres:5432", "-t", "30", "--", "/entrypoint-uwsgi.sh"]
     volumes = ["defectdojo-media:/app/media"]
-    wait_for = ["defectdojo-initializer"]
+    wait_for = ["defectdojo-initializer", "defectdojo-postgres", "defectdojo-valkey"]
     [services.defectdojo-uwsgi.env]
       DD_ALLOWED_HOSTS = "{{domain}}"
       DD_CACHE_URL = "redis://${{defectdojo-valkey.SLIPWAY_PRIVATE_HOST}}:6379/1"

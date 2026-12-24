@@ -5,6 +5,8 @@
     image = "unclecode/crawl4ai:latest@sha256:4603d7c4d69769673dfa1214fa9abbcac2a874d4d9af07d784782af528b65c68"
     domains = ["{{domain}}:11235"]
     secrets = ["OPENAI_API_KEY"]
+    [services.crawl4ai.health]
+      timeout = "5m"
     [services.crawl4ai.env]
       ANTHROPIC_API_KEY = ""
       DEEPSEEK_API_KEY = ""

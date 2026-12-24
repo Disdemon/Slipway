@@ -4,6 +4,8 @@
   [services.anubis]
     image = "ghcr.io/techarohq/anubis:latest@sha256:077444e53e9b6b92ed8c6a71074b5327911109a6a8e1c87b57aa8ef03919f76d"
     domains = ["{{domain}}:8923"]
+    [services.anubis.health]
+      timeout = "5m"
     [services.anubis.env]
       BIND = ":8923"
       COOKIE_DOMAIN = "{{domain}}"

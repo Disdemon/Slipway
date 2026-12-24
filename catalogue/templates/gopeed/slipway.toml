@@ -6,6 +6,8 @@
     domains = ["{{domain}}:9999"]
     volumes = ["gopeed-downloads:/app/Downloads", "gopeed-storage:/app/storage"]
     secrets = ["GOPEED_PASSWORD"]
+    [services.gopeed.health]
+      timeout = "5m"
     [services.gopeed.env]
       GOPEED_USERNAME = "admin"
       GOPEED_WHITEDOWNLOADDIRS = "/app/Downloads,/app/Downloads/*"

@@ -8,6 +8,8 @@
     volumes = ["atlantis-data:/atlantis-data"]
     secrets = ["ATLANTIS_GH_TOKEN", "ATLANTIS_GH_WEBHOOK_SECRET", "ATLANTIS_WEB_PASSWORD"]
     wait_for = ["atlantis-init"]
+    [services.atlantis.health]
+      timeout = "5m"
     [services.atlantis.env]
       ATLANTIS_ATLANTIS_URL = "https://{{domain}}"
       ATLANTIS_DATA_DIR = "/atlantis-data"

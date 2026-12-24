@@ -6,6 +6,9 @@
     domains = ["{{domain}}:3456"]
     volumes = ["vikunja-files:/app/vikunja/files", "vikunja-sqlite-data:/db"]
     secrets = ["VIKUNJA_SERVICE_SECRET"]
+    wait_for = ["vikunja-init"]
+    [services.vikunja.health]
+      timeout = "5m"
     [services.vikunja.env]
       VIKUNJA_DATABASE_PATH = "/db/vikunja.db"
       VIKUNJA_DATABASE_TYPE = "sqlite"
@@ -15,3 +18,4 @@
     image = "busybox:1.38.0"
     command = ["sh", "-c", "touch /db/vikunja.db && chown -R 1000 /db && chown -R 1000 /app/vikunja/files"]
     volumes = ["vikunja-files:/app/vikunja/files", "vikunja-sqlite-data:/db"]
+    run_once = true

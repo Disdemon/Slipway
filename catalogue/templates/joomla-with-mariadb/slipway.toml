@@ -6,6 +6,8 @@
     domains = ["{{domain}}"]
     volumes = ["joomla-with-mariadb-data:/var/www/html"]
     wait_for = ["joomla-with-mariadb-mariadb"]
+    [services.joomla-with-mariadb.health]
+      timeout = "5m"
     [services.joomla-with-mariadb.env]
       JOOMLA_DB_HOST = "${{joomla-with-mariadb-mariadb.SLIPWAY_PRIVATE_HOST}}"
       JOOMLA_DB_NAME = "joomla-db"

@@ -4,6 +4,7 @@
   [services.freeframe]
     image = "ghcr.io/techiebutler/freeframe-web:1.22.0"
     domains = ["{{domain}}:3000"]
+    wait_for = ["freeframe-api"]
     [services.freeframe.domain_rules]
       [services.freeframe.domain_rules."{{domain}}"]
 
@@ -12,6 +13,8 @@
           service = "freeframe-api"
           port = 8000
           strip = true
+    [services.freeframe.health]
+      timeout = "5m"
     [services.freeframe.env]
       API_INTERNAL_URL = "http://freeframe-api:8000"
       UPLOAD_CONCURRENCY = "5"
@@ -143,6 +146,8 @@
     domains = ["{{freeframe_silo_domain}}:9000"]
     volumes = ["freeframe-silo-data:/data"]
     secrets = ["MINIO_ROOT_PASSWORD"]
+    [services.freeframe-silo.health]
+      timeout = "5m"
     [services.freeframe-silo.env]
       MINIO_ROOT_USER = "freeframe"
   [services.freeframe-worker]

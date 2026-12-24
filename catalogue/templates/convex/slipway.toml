@@ -5,6 +5,8 @@
     image = "ghcr.io/convex/convex-dashboard:a9a760ca10399ed42e1b4bb87c78539a235488c7"
     domains = ["{{domain}}:6791"]
     wait_for = ["convex-backend"]
+    [services.convex.health]
+      timeout = "5m"
     [services.convex.env]
       NEXT_PUBLIC_DEPLOYMENT_URL = "https://{{convex_backend_domain}}"
   [services.convex-backend]
@@ -12,6 +14,8 @@
     domains = ["{{convex_backend_domain}}:3210", "{{convex_backend_domain2}}:3211"]
     volumes = ["convex-backend-data:/convex/data"]
     secrets = ["INSTANCE_SECRET"]
+    [services.convex-backend.health]
+      timeout = "5m"
     [services.convex-backend.env]
       ACTIONS_USER_TIMEOUT_SECS = ""
       AWS_ACCESS_KEY_ID = ""

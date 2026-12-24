@@ -5,5 +5,7 @@
     image = "baserow/baserow:1.25.2"
     domains = ["{{domain}}"]
     volumes = ["baserow-data:/baserow/data"]
+    [services.baserow.health]
+      timeout = "5m"
     [services.baserow.env]
       BASEROW_PUBLIC_URL = "https://{{domain}}"

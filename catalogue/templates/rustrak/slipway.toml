@@ -6,6 +6,8 @@
     domains = ["{{domain}}:8080"]
     volumes = ["rustrak-data:/data"]
     secrets = ["GEN_ADMIN_PASSWORD", "SESSION_SECRET_KEY"]
+    [services.rustrak.health]
+      timeout = "5m"
     [services.rustrak.env]
       CREATE_SUPERUSER = "{{admin_email}}:${{rustrak.GEN_ADMIN_PASSWORD}}"
       HOST = "0.0.0.0"

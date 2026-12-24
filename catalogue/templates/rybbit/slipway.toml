@@ -4,7 +4,7 @@
   [services.rybbit]
     image = "ghcr.io/rybbit-io/rybbit-backend:v2.7.0"
     secrets = ["BETTER_AUTH_SECRET"]
-    wait_for = ["rybbit-clickhouse", "rybbit-redis"]
+    wait_for = ["rybbit-clickhouse", "rybbit-postgres", "rybbit-redis"]
     [services.rybbit.env]
       BASE_URL = "https://{{domain}}"
       CLICKHOUSE_DB = "analytics"
@@ -41,6 +41,7 @@
   [services.rybbit-client]
     image = "ghcr.io/rybbit-io/rybbit-client:v2.7.0"
     domains = ["{{domain}}:3002"]
+    wait_for = ["rybbit"]
     [services.rybbit-client.domain_rules]
       [services.rybbit-client.domain_rules."{{domain}}"]
 
@@ -48,6 +49,8 @@
           path = "/api"
           service = "rybbit"
           port = 3001
+    [services.rybbit-client.health]
+      timeout = "5m"
     [services.rybbit-client.env]
       NEXT_PUBLIC_BACKEND_URL = "https://{{domain}}"
       NEXT_PUBLIC_DISABLE_SIGNUP = "false"

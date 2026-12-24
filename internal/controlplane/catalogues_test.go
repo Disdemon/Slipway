@@ -40,11 +40,23 @@ type catalogueServer struct {
 	status int
 	auth   []string
 	hits   int
+	// checks is its checks.json, and checksAuth what came with a request
+	// for it.
+	checks     []byte
+	checksAuth string
 }
 
 func (c *catalogueServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if r.URL.Path == "/checks.json" {
+		c.checksAuth += r.Header.Get("Authorization")
+		if c.checks == nil {
+			w.WriteHeader(http.StatusNotFound)
+		}
+		_, _ = w.Write(c.checks)
+		return
+	}
 	c.hits++
 	c.auth = append(c.auth, r.Header.Get("Authorization"))
 	if c.status != 0 {
@@ -72,7 +84,7 @@ func TestTemplateCatalogues(t *testing.T) {
 	index, err := templates.BuildIndex(fstest.MapFS{
 		"kuma/template.toml": {Data: []byte(kumaTemplate)},
 		"kuma/slipway.toml":  {Data: []byte(kumaStack)},
-	}, "Acme")
+	}, "Acme", "checks.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,6 +145,44 @@ func TestTemplateCatalogues(t *testing.T) {
 	if _, err := cp.Template(ctx, "kuma", ""); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("kuma as a verified template: %v", err)
 	}
+
+	// Its checks mark a template, as long as they are of the same files.
+	if last.Tried != nil || last.Digest == "" {
+		t.Fatalf("tried %+v, digest %q", last.Tried, last.Digest)
+	}
+	setChecks := func(digest, extra string) {
+		srv.mu.Lock()
+		srv.checks = []byte(`{"version":1,"apps":{"kuma":{"digest":"` + digest + `","at":"2026-12-20",` + extra + `}}}`)
+		srv.mu.Unlock()
+		if err := cp.RefreshCatalogues(ctx, "acme"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tried := func() *templates.TrialResult {
+		k, err := cp.Template(ctx, "kuma", "acme")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return k.Tried
+	}
+	setChecks(last.Digest, `"ok":true,"why":"x"`)
+	if got := tried(); got == nil || !got.OK || got.At != "2026-12-20" || got.Why != "" {
+		t.Fatalf("started: %+v", got)
+	}
+	setChecks(last.Digest, `"ok":false,"why":"web: exited"`)
+	if got := tried(); got == nil || got.OK || got.Why != "web: exited" {
+		t.Fatalf("did not start: %+v", got)
+	}
+	setChecks("0123456789abcdef", `"ok":true`)
+	if got := tried(); got != nil {
+		t.Fatalf("other files: %+v", got)
+	}
+	if srv.checksAuth != "" {
+		t.Fatal("the catalogue's token went to its checks")
+	}
+	srv.mu.Lock()
+	srv.hits = 1
+	srv.mu.Unlock()
 
 	// Unchanged: 304, and it keeps what it had.
 	if err := cp.RefreshCatalogues(ctx, ""); err != nil {
@@ -196,4 +246,21 @@ func TestCatalogueRedirects(t *testing.T) {
 		httpsRedirectsOnly(https, make([]*http.Request, 5)) == nil {
 		t.Fatal("redirect rule")
 	}
+}
+
+// Checks come from the catalogue's own server only.
+func TestCatalogueChecksAddress(t *testing.T) {
+	cp := &ControlPlane{catalogueHTTP: &http.Client{Transport: failTransport{t}}}
+	for _, ref := range []string{"https://evil.example/checks.json", "//evil.example/checks.json", "http://example.com/c.json", "https://u:p@example.com/c.json", "file:///etc/passwd", "%zz"} {
+		if _, err := cp.getTrials(t.Context(), "https://example.com/a/index.json", ref); err == nil {
+			t.Errorf("%s was fetched", ref)
+		}
+	}
+}
+
+type failTransport struct{ t *testing.T }
+
+func (f failTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	f.t.Errorf("asked %s", r.URL)
+	return nil, errors.New("no")
 }

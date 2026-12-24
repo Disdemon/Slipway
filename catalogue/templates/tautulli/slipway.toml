@@ -5,6 +5,8 @@
     image = "tautulli/tautulli:v2.19.1"
     domains = ["{{domain}}:8181"]
     volumes = ["tautulli-config:/config"]
+    [services.tautulli.health]
+      timeout = "5m"
     [services.tautulli.env]
       PGID = "1000"
       PUID = "1000"

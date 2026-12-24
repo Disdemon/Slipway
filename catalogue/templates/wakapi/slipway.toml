@@ -7,6 +7,8 @@
     volumes = ["wakapi-data:/data"]
     secrets = ["WAKAPI_SECURITY_PASSWORD_SALT"]
     wait_for = ["wakapi-postgres"]
+    [services.wakapi.health]
+      timeout = "5m"
     [services.wakapi.env]
       TZ = "Europe/Berlin"
       WAKAPI_ALLOW_SIGNUP = "true"

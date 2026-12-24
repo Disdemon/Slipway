@@ -6,6 +6,8 @@
     domains = ["{{domain}}:5000"]
     volumes = ["bytestash-snippets:/data/snippets"]
     secrets = ["JWT_SECRET"]
+    [services.bytestash.health]
+      timeout = "5m"
     [services.bytestash.env]
       ALLOW_NEW_ACCOUNTS = "true"
       BASE_PATH = ""

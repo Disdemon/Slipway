@@ -4,3 +4,5 @@
   [services.bento-pdf]
     image = "ghcr.io/alam00000/bentopdf:v2.8.11"
     domains = ["{{domain}}:8080"]
+    [services.bento-pdf.health]
+      timeout = "5m"

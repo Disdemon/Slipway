@@ -6,6 +6,8 @@
     domains = ["{{domain}}:8080"]
     secrets = ["ADMIN_PASSWORD"]
     wait_for = ["miniflux-postgres"]
+    [services.miniflux.health]
+      timeout = "5m"
     [services.miniflux.env]
       ADMIN_USERNAME = "admin"
       BASE_URL = "https://{{domain}}"

@@ -4,6 +4,8 @@
   [services.librespeed]
     image = "ghcr.io/librespeed/speedtest:6.3.1"
     domains = ["{{domain}}:82"]
+    [services.librespeed.health]
+      timeout = "5m"
     [services.librespeed.env]
       DISTANCE = "km"
       MODE = "standalone"

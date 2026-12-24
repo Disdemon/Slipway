@@ -4,3 +4,5 @@
   [services.mazanoke]
     image = "ghcr.io/civilblur/mazanoke:latest@sha256:ca83cddd90cd1e4b43102884bf39025731a1c7569f3bbda9d6530de72528cbab"
     domains = ["{{domain}}"]
+    [services.mazanoke.health]
+      timeout = "5m"

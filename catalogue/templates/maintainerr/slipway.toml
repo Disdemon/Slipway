@@ -7,6 +7,8 @@
     domains = ["{{domain}}:6246"]
     volumes = ["maintainerr-data:/opt/data"]
     wait_for = ["maintainerr-init"]
+    [services.maintainerr.health]
+      timeout = "5m"
     [services.maintainerr.env]
       TZ = "Africa/Cairo"
   [services.maintainerr-init]

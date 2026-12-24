@@ -1,0 +1,125 @@
+# Starts the community apps on fresh servers and writes down which work: on a
+# pull request, some of those it changes; every week, and by hand, all of
+# them. The results of a full run go to the branch catalogue-checks, which
+# Slipway servers read. See docs/adr/0081-catalogue-checks.md.
+name: Catalogue
+
+on:
+  pull_request:
+    paths:
+      - "catalogue/templates/**"
+      - "deploy/check-community.sh"
+      - ".github/workflows/catalogue.yml"
+  schedule:
+    - cron: "11 1 * * 6" # Saturdays
+  workflow_dispatch:
+    inputs:
+      apps:
+        description: Apps to start, separated by spaces; empty is all
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: catalogue-${{ github.event.pull_request.number || github.event_name }}
+  cancel-in-progress: true
+
+jobs:
+  pick:
+    runs-on: ubuntu-24.04
+    outputs:
+      batches: ${{ steps.pick.outputs.batches }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: pick
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.base_ref }}
+          CHOSEN: ${{ inputs.apps }}
+        run: |
+          all="$(ls catalogue/templates)"
+          most=9999
+          case "$EVENT" in
+          pull_request)
+            most=60
+            list="$(git diff --name-only "origin/$BASE...HEAD" | sed -n 's|^catalogue/templates/\([^/]*\)/.*\.toml$|\1|p' | sort -u | grep -xF "$all" || true)"
+            # A change to the check itself tries it on a few.
+            [ -n "$list" ] || list="memos drawio supabase" ;;
+          workflow_dispatch)
+            list="${CHOSEN:-$all}" ;;
+          *)
+            list="$all" ;;
+          esac
+          # Batches of 30, or of 5 for a few apps, in no order so that no
+          # batch has all the large ones.
+          printf '%s\n' $list | shuf -n "$most" | jq -R 'select(test("^[a-z0-9-]+$"))' |
+            jq -cs '(if length > 100 then 30 else 5 end) as $n | [range(0; length; $n) as $i | .[$i:$i + $n] | join(" ")]' >batches
+          echo "batches=$(cat batches)" >>"$GITHUB_OUTPUT"
+          jq -r '"\(length) batches"' batches
+
+  start:
+    needs: pick
+    if: needs.pick.outputs.batches != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 10
+      matrix:
+        batch: ${{ fromJSON(needs.pick.outputs.batches) }}
+    name: start batch ${{ strategy.job-index }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build the binaries
+        run: |
+          mkdir -p dist
+          for c in slipd slip-agent slip; do
+            CGO_ENABLED=0 go build -o "dist/$c-linux-amd64" "./cmd/$c"
+          done
+      - name: Make room for images
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL; df -h /
+      - name: Download images from a mirror of Docker Hub
+        run: sudo deploy/ci-docker-mirror.sh
+      - name: Start the apps
+        env:
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          BATCH: ${{ matrix.batch }}
+        # shellcheck disable=SC2086
+        run: sudo deploy/check-community.sh dist "https://raw.githubusercontent.com/${{ github.repository }}/$SHA/catalogue/index.json" results.jsonl $BATCH
+      - if: always()
+        run: |
+          [ -s results.jsonl ] || exit 0
+          jq -r '"| \(.name) | \(if .ok then "started" else "**" + (.why | gsub("[|\n]"; " ")) + "**" end) |"' results.jsonl | { printf '| App | |\n| --- | --- |\n'; cat; } >>"$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: results-${{ strategy.job-index }}
+          path: results.jsonl
+          if-no-files-found: ignore
+
+  publish:
+    needs: start
+    if: ${{ !cancelled() && needs.start.result != 'skipped' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      # A run without any results has no artifacts, which is not an error.
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          path: results
+      - name: Write them to the branch catalogue-checks
+        env:
+          # Only what main has says anything about the apps people see.
+          DRY: ${{ (github.event_name == 'pull_request' || github.ref != 'refs/heads/main') && '--dry-run' || '' }}
+        run: |
+          [ -d results ] || { echo "no results"; exit 0; }
+          deploy/publish-checks.sh results $DRY

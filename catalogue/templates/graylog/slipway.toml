@@ -8,6 +8,8 @@
     volumes = ["graylog-data:/usr/share/graylog/data"]
     secrets = ["GRAYLOG_ADMIN_PASSWORD", "GRAYLOG_PASSWORD_SECRET"]
     wait_for = ["graylog-mongodb", "graylog-opensearch"]
+    [services.graylog.health]
+      timeout = "5m"
     [services.graylog.env]
       GRAYLOG_ELASTICSEARCH_HOSTS = "http://${{graylog-opensearch.SLIPWAY_PRIVATE_HOST}}:9200"
       GRAYLOG_HTTP_BIND_ADDRESS = "0.0.0.0:9000"
@@ -16,7 +18,7 @@
       GRAYLOG_NODE_ID_FILE = "/usr/share/graylog/data/data/node-id"
       GRAYLOG_SERVER_JAVA_OPTS = "-Xms512m -Xmx512m"
   [services.graylog-mongodb]
-    image = "mongo:8.0.29"
+    image = "mongo:8.0.40"
     command = ["mongod", "--wiredTigerCacheSizeGB", "0.25"]
     volumes = ["graylog-mongodb-data:/data/db", "graylog-mongodb-config:/data/configdb"]
   [services.graylog-opensearch]

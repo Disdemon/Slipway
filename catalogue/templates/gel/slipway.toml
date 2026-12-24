@@ -6,6 +6,8 @@
     domains = ["{{domain}}:5656"]
     volumes = ["gel-data:/var/lib/gel/data"]
     secrets = ["GEL_SERVER_PASSWORD"]
+    [services.gel.health]
+      timeout = "5m"
     [services.gel.env]
       GEL_SERVER_ADMIN_UI = "enabled"
       GEL_SERVER_HTTP_ENDPOINT_SECURITY = "optional"

@@ -6,6 +6,8 @@
     domains = ["{{domain}}:3000"]
     volumes = ["trek-data:/app/data", "trek-uploads:/app/uploads"]
     secrets = ["ADMIN_PASSWORD", "ENCRYPTION_KEY"]
+    [services.trek.health]
+      timeout = "5m"
     [services.trek.env]
       ADMIN_EMAIL = "{{admin_email}}"
       ALLOWED_ORIGINS = "https://{{domain}}"

@@ -7,6 +7,8 @@
     domains = ["{{domain}}:3000"]
     volumes = ["bluesky-pds-data:/pds"]
     secrets = ["PDS_ADMIN_PASSWORD", "PDS_JWT_SECRET", "PDS_PLC_ROTATION_KEY_K256_PRIVATE_KEY_HEX"]
+    [services.bluesky-pds.health]
+      timeout = "5m"
     [services.bluesky-pds.env]
       LOG_ENABLED = "true"
       PDS_BLOBSTORE_DISK_LOCATION = "/pds/blocks"

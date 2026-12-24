@@ -7,6 +7,8 @@
     volumes = ["billmora-storage:/var/www/html/storage", "billmora-plugins:/var/www/html/plugin", "billmora-themes-resources:/var/www/html/resources/themes", "billmora-themes-public:/var/www/html/public/themes"]
     secrets = ["GEN_APP_KEY"]
     wait_for = ["billmora-db", "billmora-redis"]
+    [services.billmora.health]
+      timeout = "5m"
     [services.billmora.env]
       APP_ENV = "production"
       APP_KEY = "base64:${{billmora.GEN_APP_KEY}}"

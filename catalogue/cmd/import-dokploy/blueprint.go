@@ -360,7 +360,7 @@ func (b *blueprint) convert(name string, pin func(string) (string, error)) (conv
 	}
 
 	convert.Fix(name, b.doc)
-	before := convert.Jobs(b.doc)
+	before, after := convert.Jobs(b.doc)
 	var prepErr error
 	shared, seen := map[string]bool{}, map[string]string{}
 	b.services(func(service string, body *yaml.Node) {
@@ -415,7 +415,7 @@ func (b *blueprint) convert(name string, pin func(string) (string, error)) (conv
 	return convert.Build(convert.App{
 		Name: name, Title: titleOf(name, b.Meta.Name), Description: about(b.Meta.Description), Category: category(b.Meta.Tags),
 		Website: website(b.Meta.Links), Tags: b.Meta.Tags, Source: Source, Origin: "Dokploy's templates",
-		Web: pages, Inputs: r.inputs, Plans: plans, PreDeploy: before,
+		Web: pages, Inputs: r.inputs, Plans: plans, PreDeploy: before, After: after,
 		Value: func(name string) (convert.Kind, string, error) {
 			if id, ok := strings.CutPrefix(name, "DOMAIN_"); ok {
 				if !slices.ContainsFunc(pages, func(w convert.Web) bool { return w.ID == id }) {

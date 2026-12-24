@@ -6,6 +6,9 @@
     domains = ["{{domain}}:1337"]
     volumes = ["strapi-data:/srv/app"]
     secrets = ["ADMIN_JWT_SECRET", "JWT_SECRET"]
+    wait_for = ["strapi-postgres"]
+    [services.strapi.health]
+      timeout = "5m"
     [services.strapi.env]
       DATABASE_CLIENT = "postgres"
       DATABASE_HOST = "${{strapi-postgres.SLIPWAY_PRIVATE_HOST}}"

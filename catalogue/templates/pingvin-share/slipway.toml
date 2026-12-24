@@ -5,5 +5,7 @@
     image = "stonith404/pingvin-share:v1.13.0"
     domains = ["{{domain}}:3000"]
     volumes = ["pingvin-share-data:/opt/app/data"]
+    [services.pingvin-share.health]
+      timeout = "5m"
     [services.pingvin-share.env]
       TZ = "UTC"

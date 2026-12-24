@@ -6,6 +6,8 @@
     domains = ["{{domain}}:5173"]
     secrets = ["AUTH_SECRET"]
     wait_for = ["kaneo-postgres"]
+    [services.kaneo.health]
+      timeout = "5m"
     [services.kaneo.env]
       DATABASE_URL = "postgresql://kaneo:${{kaneo-postgres.POSTGRES_PASSWORD}}@${{kaneo-postgres.SLIPWAY_PRIVATE_HOST}}:5432/kaneo"
       KANEO_CLIENT_URL = "https://{{domain}}"
