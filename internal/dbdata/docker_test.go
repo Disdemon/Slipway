@@ -131,10 +131,11 @@ func bigResult(t *testing.T, run Run, engine string) {
 	if engine == "postgres" {
 		return
 	}
-	// MySQL's own limit is not for this one, so Slipway stops it.
+	// MySQL's own limit is not for this one, so Slipway stops it. MariaDB's is,
+	// and wakes a sleep without an error.
 	start = time.Now()
 	_, err = Query(context.Background(), run, engine, "DO SLEEP(60)", true)
-	if d := time.Since(start); err == nil || d > Timeout+10*time.Second {
+	if d := time.Since(start); err == nil && engine == "mysql" || d > Timeout+10*time.Second {
 		t.Errorf("a slow statement ran for %s: %v", d, err)
 	}
 	res, err = Query(context.Background(), run, engine, "SELECT COUNT(*) FROM information_schema.processlist WHERE info LIKE 'DO SLEEP%'", false)
