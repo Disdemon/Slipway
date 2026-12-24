@@ -1,7 +1,7 @@
 # RustFS: the S3 API on one domain, its console on another.
 
 [services.rustfs]
-image = "rustfs/rustfs:1.0.7"
+image = "rustfs/rustfs:1.1.0"
 domains = ["{{domain}}:9000", "{{console_domain}}:9001"]
 secrets = ["RUSTFS_ACCESS_KEY", "RUSTFS_SECRET_KEY"]
 volumes = ["rustfs-data:/data"]
