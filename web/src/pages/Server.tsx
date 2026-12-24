@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { api, type Node, type NodeSystemDetails, type Service } from '../api'
-import { healthOf, inTrouble, plural, useCluster } from '../cluster'
+import { healthOf, inTrouble, plural, runsOn, useCluster } from '../cluster'
 import { useResource } from '../live'
 import { ServiceTile } from '../logos'
 import { useCan } from '../me'
@@ -33,8 +33,6 @@ function uptime(iso?: string): string {
 const providers: Record<string, string> = { hetzner: 'Hetzner', digitalocean: 'DigitalOcean' }
 export const providerName = (p: string) => providers[p] ?? p
 
-// runsOn are the services with a copy on a server.
-export const runsOn = (id: string, services: Service[]) => services.filter((s) => s.node_id === id || s.replica_status?.some((r) => r.node_id === id))
 
 // tight are the services about to run out of the memory they may use.
 const tight = (here: Service[]) => here.filter((s) => s.in_use && s.spec.memory_bytes && s.in_use.memory > 0.9 * s.spec.memory_bytes)

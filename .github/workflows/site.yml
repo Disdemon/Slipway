@@ -1,6 +1,7 @@
 # Builds the website (site/: the landing page and the docs, with the ADRs
 # from docs/adr) on every pull request that touches it, and publishes it to
-# GitHub Pages from main. See docs/adr/0046-website.md.
+# GitHub Pages from main. See docs/adr/0046-website.md. The live demo is the
+# dashboard (web/) on made-up data: docs/adr/0093-live-demo.md.
 #
 # Once: Settings → Pages → Build and deployment → Source: GitHub Actions.
 name: Site
@@ -8,9 +9,9 @@ name: Site
 on:
   push:
     branches: [main]
-    paths: [site/**, docs/adr/**, internal/api/openapi.json, .github/workflows/site.yml]
+    paths: [site/**, docs/adr/**, internal/api/openapi.json, web/**, catalogue/**, templates/**, .github/workflows/site.yml]
   pull_request:
-    paths: [site/**, docs/adr/**, internal/api/openapi.json, .github/workflows/site.yml]
+    paths: [site/**, docs/adr/**, internal/api/openapi.json, web/**, catalogue/**, templates/**, .github/workflows/site.yml]
   workflow_dispatch:
 
 permissions:
@@ -35,11 +36,23 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-          cache-dependency-path: site/pnpm-lock.yaml
+          cache-dependency-path: |
+            site/pnpm-lock.yaml
+            web/pnpm-lock.yaml
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
       - run: pnpm install --frozen-lockfile
+      - name: Build the live demo
+        working-directory: web
+        run: pnpm install --frozen-lockfile && pnpm demo
+      - name: Photograph it for the landing page
+        run: pnpm exec playwright install --with-deps chromium-headless-shell && pnpm pictures
       - run: pnpm build
       - name: Check internal links
         run: node scripts/check-links.mjs
+      - name: Open every screen of the demo
+        run: node scripts/check-demo.mjs
       - if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@v3
         with:

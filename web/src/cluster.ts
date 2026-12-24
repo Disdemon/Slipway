@@ -74,3 +74,6 @@ export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' :
 // publicAddress is where visitors open a service, on its own domain or at a
 // path of another's: nothing if they cannot.
 export const publicAddress = (s: Service) => s.domains[0]?.host ?? (s.path_of?.[0] && s.path_of[0].host + s.path_of[0].path)
+
+// runsOn are the services with a copy on a server.
+export const runsOn = (id: string, services: Service[]) => services.filter((s) => s.node_id === id || s.replica_status?.some((r) => r.node_id === id))

@@ -224,7 +224,7 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
               onDiagnose={deploy ? (d) => { setDiagnoseStart({ subject: 'deploy', number: d.number }); go('diagnosis') } : undefined}
               onRollback={!deploy ? undefined : (d) => setAction({
                 title: `Roll back to deploy #${d.number}?`,
-                body: <>Slipway deploys the spec of #{d.number} (<Code>{d.spec.image}</Code>) as a new deploy, health-checked like any other.</>,
+                body: <>Slipway runs the version of #{d.number} (<Code>{d.spec.image}</Code>) again, as a new deploy, health-checked like any other.</>,
                 confirm: `Roll back to #${d.number}`,
                 danger: true,
                 run: async () => {

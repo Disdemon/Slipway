@@ -5,6 +5,10 @@ workflow fails for a tag without one.
 
 ## Unreleased
 
+- A **live demo** on the website: the real dashboard on made-up apps, in your
+  browser. Nothing to install, and nothing it does leaves the page.
+- Home counts a service on every server that runs a copy of it, as the Servers
+  page does.
 - **File storage** for uploads and pictures, S3-compatible, beside the databases
   under **Create**. An app connects in one click, with the variables S3 libraries
   already read. It can have a domain for links that browsers open, and it is

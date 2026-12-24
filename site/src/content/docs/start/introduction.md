@@ -9,6 +9,8 @@ Slipway deploys apps, databases and preview environments to servers you own. You
 Slipway is not ready for production yet. Try it on a spare server, and [tell us what breaks](https://github.com/Disdemon/Slipway/issues).
 :::
 
+To look around before you install anything, open the [live demo](/demo/): the dashboard itself on made-up apps, in your browser.
+
 ## What it does
 
 - **Deploys from git or an image.** A push builds your Dockerfile, or, with none, an image Railpack makes for Node, Python, Go, PHP, Ruby, Java, static sites and more. See [Deploying services](/guides/deploying/).

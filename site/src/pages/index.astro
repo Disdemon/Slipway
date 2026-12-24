@@ -1,8 +1,6 @@
 ---
 // The landing page. Everything it claims is in the README and the ADRs;
 // keep it that way. See docs/adr/0046-website.md.
-import { existsSync } from 'node:fs'
-import Mockup from '../components/Mockup.astro'
 
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/')
 // The social card needs an absolute URL.
@@ -10,20 +8,20 @@ const card = new URL(base + 'social.png', Astro.site).href
 const docs = (path: string) => base + path
 const repo = 'https://github.com/Disdemon/Slipway'
 const install = 'curl -fsSL https://raw.githubusercontent.com/Disdemon/Slipway/main/deploy/install.sh | sudo sh'
-// The demo recording (site/demo/record.mjs --publish) is shown once it is made.
-const video = ['slipway-demo.mp4', 'slipway-demo.webm'].find((f) => existsSync('public/demo/' + f))
+// The dashboard itself, on made-up data (docs/adr/0093-live-demo.md).
+const demo = base + 'demo/'
 
 const basics = [
   { title: 'Deploy from git', body: 'Push and it builds: with your Dockerfile, or with none, as Railpack detects Node, Python, Go, PHP, Ruby, Java and static sites.' },
   { title: 'A canvas per environment', body: 'Production, staging, and a pr-<N> copy for each pull request, each with its own services, variables and volumes.' },
   { title: 'Databases in a step', body: 'Postgres, MySQL, MariaDB, MongoDB and Redis, with generated passwords, a connection URL to refer to, and backups to your S3 bucket.' },
   { title: 'Deploys that roll back', body: 'A new version takes traffic only once it passes its health check. If it fails, the old one keeps serving.' },
-  { title: 'A marketplace of apps', body: 'About 570 apps to deploy in a few clicks, with their databases, passwords and certificate. Twenty are deployed every week to see that they work.' },
+  { title: 'A marketplace of apps', body: 'More than 650 apps to deploy in a few clicks, with their databases, passwords and certificate. Twenty are deployed every week to see that they work.' },
   { title: 'Domains and HTTPS', body: 'Certificates come on their own. With a Cloudflare token, DNS records follow your services as they move and scale.' },
 ]
 
 const depth = [
-  { title: 'Backups you have tested', body: 'Each database’s newest backup is restored and checked every day. Postgres restores to any minute of the last 7 days.', link: 'guides/backups-and-restores/' },
+  { title: 'Backups you have tested', body: 'With backups on, each database’s newest one is restored and checked every day. Postgres restores to any minute of the last 7 days.', link: 'guides/backups-and-restores/' },
   { title: 'An assistant on call', body: 'When a deploy fails, Claude reads what changed and the logs, with secrets taken out, and proposes undoable fixes. In production, a person approves them.', link: 'guides/ai/' },
   { title: 'Many servers, one network', body: 'Servers join a WireGuard mesh. Run replicas across them, and Slipway moves them off a server that goes offline. It can rent servers at Hetzner and DigitalOcean too.', link: 'guides/servers-and-scaling/' },
   { title: 'Teams, with an audit trail', body: 'Roles and project limits, two-factor, single sign-on with Google, GitHub or OIDC, passkeys, and an audit log whose entries are hash-chained.', link: 'guides/teams-and-access/' },
@@ -55,8 +53,9 @@ const depth = [
     <header class="nav">
       <a class="brand" href={base}><img src={base + 'favicon.svg'} alt="" width="26" height="26" /> Slipway</a>
       <nav>
+        <a href={demo}>Live demo</a>
         <a href={docs('start/introduction/')}>Docs</a>
-        <a href={docs('adr/')}>Decisions</a>
+        <a class="wide" href={docs('adr/')}>Decisions</a>
         <a href={repo}>GitHub</a>
         <button type="button" class="theme" id="theme" aria-label="Switch between light and dark">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" /></svg>
@@ -78,18 +77,22 @@ const depth = [
         </div>
         <p class="hint">On a fresh Ubuntu or Debian server. <a href={docs('start/install/')}>What it does</a></p>
         <div class="actions">
-          <a class="btn primary" href={docs('start/introduction/')}>Read the docs</a>
+          <a class="btn primary" href={demo}>Try the live demo</a>
+          <a class="btn" href={docs('start/introduction/')}>Read the docs</a>
           <a class="btn" href={repo}>View on GitHub</a>
         </div>
-        <div class="shot"><Mockup /></div>
+        <p class="hint">The real dashboard on a made-up shop, in your browser. No server, no sign-in.</p>
+        <a class="shot" href={demo} aria-label="Open the live demo">
+          {/* Taken from the demo when the site is built (scripts/demo-pictures.mjs). Only the ones on show are fetched. */}
+          {['dark', 'light'].map((t) => (
+            <>
+              <img class={`${t} map`} src={`${demo}map-${t}.png`} width="1280" height="760" loading="lazy" alt="A project in Slipway: a map of a shop's apps, databases and file storage, with who uses what and how many visitors each has" />
+              <img class={`${t} phone`} src={`${demo}phone-${t}.png`} width="390" height="760" loading="lazy" alt="The same project on a phone, as a list" />
+            </>
+          ))}
+          <span class="btn primary" aria-hidden="true">Click around in it</span>
+        </a>
       </section>
-
-      {video && (
-        <section class="section">
-          <h2>See it work</h2>
-          <video class="video" src={base + 'demo/' + video} controls muted playsinline preload="metadata"></video>
-        </section>
-      )}
 
       <section class="section">
         <p class="eyebrow">The basics, done the way you like them</p>
@@ -155,7 +158,8 @@ const depth = [
           <a class="btn" href={docs('reference/architecture/')}>The architecture</a>
         </div>
         <pre class="term"><code><span class="c"># the same things, from a terminal</span>
-<span class="p">$</span> slip run --name web --git https://github.com/you/shop --domain shop.example.com
+<span class="p">$</span> slip run --name web --git https://github.com/you/shop \
+    --domain shop.example.com
 <span class="p">$</span> slip db create --backup daily db
 <span class="p">$</span> slip env set web 'DATABASE_URL=$&#123;&#123;db.DATABASE_URL&#125;&#125;'
 <span class="p">$</span> slip previews enable --domain preview.example.com
@@ -168,6 +172,7 @@ const depth = [
         <p>Slipway is pre-alpha: expect rough edges, and tell us about them.</p>
         <div class="actions">
           <a class="btn primary" href={docs('start/install/')}>Install</a>
+          <a class="btn" href={demo}>Look around first</a>
           <a class="btn" href={repo + '/issues'}>Open an issue</a>
         </div>
       </section>
@@ -175,6 +180,7 @@ const depth = [
 
     <footer>
       <span>Slipway</span>
+      <a href={demo}>Live demo</a>
       <a href={docs('start/introduction/')}>Docs</a>
       <a href={docs('adr/')}>Architecture decisions</a>
       <a href={repo}>GitHub</a>
@@ -262,7 +268,7 @@ const depth = [
       h1 { margin: 22px auto 0; max-width: 16ch; font-size: clamp(40px, 7vw, 76px); line-height: 1.02; letter-spacing: -0.035em; font-weight: 700; }
       .grad { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
       .lede { margin: 22px auto 0; max-width: 60ch; font-size: clamp(17px, 2vw, 19px); color: var(--muted); }
-      .install { display: flex; align-items: center; gap: 8px; margin: 32px auto 0; max-width: 760px; padding: 8px 8px 8px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); text-align: left; }
+      .install { display: flex; align-items: center; gap: 8px; margin: 32px auto 0; max-width: 880px; padding: 8px 8px 8px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); text-align: left; }
       .install code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; font-size: 13.5px; color: var(--text); scrollbar-width: none; }
       .install button { flex: none; padding: 7px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
       .install button:hover { border-color: var(--line-strong); }
@@ -273,7 +279,12 @@ const depth = [
       .btn:hover { border-color: var(--line-strong); }
       .btn.primary { border-color: transparent; background: var(--btn); color: var(--btn-ink); box-shadow: 0 0 24px var(--glow); }
       .btn.primary:hover { filter: brightness(1.08); }
-      .shot { margin: clamp(48px, 7vw, 72px) auto 0; max-width: 1120px; }
+      .shot { position: relative; display: block; margin: clamp(48px, 7vw, 72px) auto 0; max-width: 1120px; text-decoration: none; }
+      .shot img { display: block; width: 100%; height: auto; border: 1px solid var(--line-strong); border-radius: 14px; box-shadow: 0 0 80px -20px var(--glow); }
+      .shot .phone, :root[data-theme='light'] .shot .dark, :root:not([data-theme='light']) .shot .light { display: none; }
+      .shot .btn { position: absolute; left: 50%; bottom: 28px; transform: translate(-50%, 8px); opacity: 0; transition: opacity 0.15s, transform 0.15s; }
+      .shot:hover .btn, .shot:focus-visible .btn { opacity: 1; transform: translate(-50%, 0); }
+      .shot:focus-visible { outline: 2px solid var(--accent); outline-offset: 6px; border-radius: 14px; }
 
       .section { max-width: 1120px; margin: 0 auto; padding: clamp(64px, 9vw, 104px) clamp(16px, 4vw, 40px) 0; }
       .eyebrow { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
@@ -284,7 +295,6 @@ const depth = [
       .card p { margin: 8px 0 0; font-size: 15px; color: var(--muted); }
       .card.link:hover { border-color: var(--line-strong); background: var(--panel-2); }
       .more { display: inline-block; margin-top: 12px; font-size: 14px; color: var(--accent); }
-      .video { display: block; width: 100%; margin-top: 28px; border: 1px solid var(--line); border-radius: 14px; background: var(--term); }
 
       .steps ol { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin: 32px 0 0; padding: 0; list-style: none; counter-reset: step; }
       .steps li { position: relative; padding: 20px 22px 20px 64px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); counter-increment: step; }
@@ -299,6 +309,7 @@ const depth = [
       .split p { color: var(--muted); }
       .split .btn { margin-top: 8px; }
       .term { margin: 0; padding: 20px 22px; overflow-x: auto; border: 1px solid var(--line); border-radius: 14px; background: var(--term); font-size: 13.5px; line-height: 1.75; color: #e4eeee; }
+      .split .term code { padding: 0; background: none; color: inherit; font-size: inherit; }
       .term .c { color: #6c8083; }
       .term .p { color: #2dd4bf; user-select: none; }
 
@@ -309,7 +320,13 @@ const depth = [
       footer a:hover { color: var(--text); }
 
       @media (max-width: 820px) {
+        .install code { white-space: normal; overflow-wrap: anywhere; }
         .split { grid-template-columns: 1fr; }
+      }
+      @media (max-width: 520px) {
+        .nav .wide, .shot .map { display: none; }
+        .shot { max-width: 320px; }
+        :root[data-theme='light'] .shot .phone.light, :root:not([data-theme='light']) .shot .phone.dark { display: block; }
       }
     </style>
   </body>

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { api, type Template } from '../api'
 import { AppMark, hasMark } from '../logos'
-import { Link, marketPath, navigate } from '../router'
+import { Link, address, here, marketPath, navigate } from '../router'
 import { ErrorNote, Icon, Loading, overlayOpen, typing } from '../ui'
 
 // The marketplace: every ready-made app, tested ones built in (ADR-021) and
@@ -76,10 +76,9 @@ export function AppLogo({ t, size = 'md' }: { t: Pick<Template, 'name' | 'title'
   // Ours are drawn for this size; the others are whatever the app offers.
   if (hasMark(t.name)) return <span className={`${box} bg-raised`}><AppMark name={t.name} className="size-[60%]" /></span>
   if (id && !broken) {
-    const query = new URLSearchParams({ ...(t.catalogue ? { catalogue: t.catalogue } : {}), v: id })
     return (
       <span className={`${box} bg-raised ${ink === 'dark' ? 'logo-dark' : ink === 'light' ? 'logo-light' : ''}`}>
-        <img src={`/api/v1/templates/${encodeURIComponent(t.name)}/logo?${query}`} alt="" loading="lazy" decoding="async" draggable={false}
+        <img src={api.templateLogo(t)} alt="" loading="lazy" decoding="async" draggable={false}
           onError={() => setBroken(true)} onLoad={(e) => {
             const got = inks.get(id) ?? inkOf(e.currentTarget)
             inks.set(id, got)
@@ -156,13 +155,13 @@ export function Marketplace() {
   // The address keeps the search, so going back to it finds the same list.
   useEffect(() => {
     const p = new URLSearchParams({ ...(into && { into }), ...(query.trim() && { q: query.trim() }), ...(category && { category }) }).toString()
-    window.history.replaceState(null, '', '/marketplace' + (p ? '?' + p : ''))
+    window.history.replaceState(null, '', address('/marketplace' + (p ? '?' + p : '')))
     setShown(PAGE)
   }, [query, category, into])
   // A link to the marketplace from the marketplace, such as the sidebar's.
   useEffect(() => {
     const on = () => {
-      if (location.pathname !== '/marketplace') return
+      if (here() !== '/marketplace') return
       setInto(at().get('into') ?? '')
       setQuery(at().get('q') ?? '')
       setCategory(at().get('category') ?? '')
