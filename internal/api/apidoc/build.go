@@ -192,7 +192,7 @@ func (s *schemas) operation(r route, d described, path string) (map[string]any, 
 		rest = rest[m[4]-1:]
 	}
 	needed := must[r.Pattern]
-	query := slices.Clone(r.Query)
+	query := slices.DeleteFunc(slices.Clone(r.Query), func(q string) bool { return slices.Contains(refused[r.Pattern], q) })
 	slices.SortStableFunc(query, func(a, b string) int {
 		rank := func(n string) int {
 			switch {
@@ -245,8 +245,6 @@ func (s *schemas) operation(r route, d described, path string) (map[string]any, 
 				return nil, fmt.Errorf("its example: %w", err)
 			}
 			media["example"] = json.RawMessage(d.Example)
-		} else if v, ok := s.sample(in, 0).(map[string]any); ok && len(v) > 0 {
-			media["example"] = v
 		}
 		delete(in, "required")
 		op["requestBody"] = map[string]any{"required": !r.Optional, "content": map[string]any{"application/json": media}}
@@ -296,47 +294,6 @@ func (s *schemas) operation(r route, d described, path string) (map[string]any, 
 	op["responses"] = map[string]any{strconv.Itoa(status): good,
 		"default": map[string]any{"description": "What is wrong.", "content": map[string]any{"application/json": map[string]any{"schema": schema{"$ref": "#/components/schemas/Error"}}}}}
 	return op, nil
-}
-
-// sample is a value to fill in, with the fields that are always there: in a
-// body, those are the ones that matter.
-func (s *schemas) sample(in schema, depth int) any {
-	in = s.deref(in)
-	kind, _ := in["type"].(string)
-	if list, ok := in["type"].([]string); ok {
-		kind = list[0]
-	}
-	switch kind {
-	case "string":
-		if vals, ok := in["enum"].([]string); ok {
-			return vals[0]
-		}
-		if in["format"] == "date-time" {
-			return "2026-12-11T10:00:00Z"
-		}
-		return "..."
-	case "integer", "number":
-		return 0
-	case "boolean":
-		// Not true: nobody should force something because an example does.
-		return false
-	case "array":
-		if items, ok := in["items"].(schema); ok && depth < 3 {
-			return []any{s.sample(items, depth+1)}
-		}
-		return []any{}
-	case "object":
-		out := map[string]any{}
-		props, _ := in["properties"].(map[string]any)
-		needed, _ := in["required"].([]string)
-		for _, k := range needed {
-			if depth < 3 {
-				out[k] = s.sample(props[k].(schema), depth+1)
-			}
-		}
-		return out
-	}
-	return nil
 }
 
 // deref follows a reference.

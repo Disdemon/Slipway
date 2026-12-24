@@ -10033,14 +10033,6 @@
     "operationId": "listPlansOfEveryProject",
     "parameters": [
      {
-      "description": "Only of environments with this name. Default: every environment.",
-      "in": "query",
-      "name": "environment",
-      "schema": {
-       "type": "string"
-      }
-     },
-     {
       "description": "Only plans about the alert with this number.",
       "in": "query",
       "name": "alert",
@@ -10168,9 +10160,6 @@
     "requestBody": {
      "content": {
       "application/json": {
-       "example": {
-        "mode": "..."
-       },
        "schema": {
         "$ref": "#/components/schemas/AIPolicyRequest"
        }
@@ -10352,10 +10341,6 @@
     "requestBody": {
      "content": {
       "application/json": {
-       "example": {
-        "kind": "discord",
-        "name": "..."
-       },
        "schema": {
         "$ref": "#/components/schemas/ChannelRequest"
        }
@@ -10445,11 +10430,6 @@
     "requestBody": {
      "content": {
       "application/json": {
-       "example": {
-        "rules": [
-         "..."
-        ]
-       },
        "schema": {
         "$ref": "#/components/schemas/ChannelRulesRequest"
        }
@@ -10639,10 +10619,6 @@
     "requestBody": {
      "content": {
       "application/json": {
-       "example": {
-        "for_seconds": 0,
-        "threshold": 0
-       },
        "schema": {
         "$ref": "#/components/schemas/AlertRulePatch"
        }
@@ -10961,9 +10937,6 @@
     "requestBody": {
      "content": {
       "application/json": {
-       "example": {
-        "retention_days": 0
-       },
        "schema": {
         "$ref": "#/components/schemas/AuditSettings"
        }
@@ -11039,11 +11012,6 @@
     "requestBody": {
      "content": {
       "application/json": {
-       "example": {
-        "email": "...",
-        "name": "...",
-        "password": "..."
-       },
        "schema": {
         "$ref": "#/components/schemas/PasswordTokenRequest"
        }
@@ -11139,11 +11107,6 @@
     "requestBody": {
      "content": {
       "application/json": {
-       "example": {
-        "access_key": "...",
-        "bucket": "...",
-        "endpoint": "..."
-       },
        "schema": {
         "$ref": "#/components/schemas/BackupStorageRequest"
        }
@@ -11227,9 +11190,6 @@
     "requestBody": {
      "content": {
       "application/json": {
-       "example": {
-        "name": "..."
-       },
        "schema": {
         "$ref": "#/components/schemas/CertificateRequest"
        }
@@ -11483,9 +11443,6 @@
     "requestBody": {
      "content": {
       "application/json": {
-       "example": {
-        "token": "..."
-       },
        "schema": {
         "$ref": "#/components/schemas/TokenRequest"
        }
@@ -11522,13 +11479,6 @@
     "requestBody": {
      "content": {
       "application/json": {
-       "example": {
-        "image": "...",
-        "name": "...",
-        "provider": "...",
-        "region": "...",
-        "size": "..."
-       },
        "schema": {
         "$ref": "#/components/schemas/CreateCloudServerRequest"
        }
@@ -11963,9 +11913,6 @@
     "requestBody": {
      "content": {
       "application/json": {
-       "example": {
-        "token": "..."
-       },
        "schema": {
         "$ref": "#/components/schemas/TokenRequest"
        }
@@ -12070,10 +12017,6 @@
     "requestBody": {
      "content": {
       "application/json": {
-       "example": {
-        "provider": "...",
-        "token": "..."
-       },
        "schema": {
         "$ref": "#/components/schemas/GitConnectionRequest"
        }
@@ -12321,12 +12264,6 @@
     "requestBody": {
      "content": {
       "application/json": {
-       "example": {
-        "items": [
-         "..."
-        ],
-        "to": "2026-12-11T10:00:00Z"
-       },
        "schema": {
         "properties": {
          "items": {
@@ -12428,10 +12365,6 @@
     "requestBody": {
      "content": {
       "application/json": {
-       "example": {
-        "message": "...",
-        "status": "..."
-       },
        "schema": {
         "$ref": "#/components/schemas/IncidentRequest"
        }
@@ -12474,6 +12407,10 @@
     "requestBody": {
      "content": {
       "application/json": {
+       "example": {
+        "ttl": "1h",
+        "uses": 1
+       },
        "schema": {
         "$ref": "#/components/schemas/CreateJoinTokenRequest"
        }
@@ -12558,9 +12495,6 @@
     "requestBody": {
      "content": {
       "application/json": {
-       "example": {
-        "url": "..."
-       },
        "schema": {
         "$ref": "#/components/schemas/DrainRequest"
        }
@@ -12723,11 +12657,6 @@
     "requestBody": {
      "content": {
       "application/json": {
-       "example": {
-        "http_logs": false,
-        "max_mb": 0,
-        "retention_days": 0
-       },
        "schema": {
         "$ref": "#/components/schemas/LogSettings"
        }
@@ -12811,15 +12740,6 @@
     "requestBody": {
      "content": {
       "application/json": {
-       "example": {
-        "all_projects": false,
-        "email": "...",
-        "password": "...",
-        "projects": [
-         "..."
-        ],
-        "role": "..."
-       },
        "schema": {
         "$ref": "#/components/schemas/NewMember"
        }
@@ -12907,13 +12827,6 @@
     "requestBody": {
      "content": {
       "application/json": {
-       "example": {
-        "all_projects": false,
-        "projects": [
-         "..."
-        ],
-        "role": "..."
-       },
        "schema": {
         "$ref": "#/components/schemas/MemberRequest"
        }
@@ -12967,9 +12880,6 @@
     "requestBody": {
      "content": {
       "application/json": {
-       "example": {
-        "password": "..."
-       },
        "schema": {
         "$ref": "#/components/schemas/PasswordRequest"
        }
@@ -13938,15 +13848,6 @@
     "requestBody": {
      "content": {
       "application/json": {
-       "example": {
-        "steps": [
-         {
-          "service": "...",
-          "tool": "...",
-          "why": "..."
-         }
-        ]
-       },
        "schema": {
         "$ref": "#/components/schemas/ProposeRequest"
        }
@@ -14321,10 +14222,6 @@
     "requestBody": {
      "content": {
       "application/json": {
-       "example": {
-        "for_seconds": 0,
-        "threshold": 0
-       },
        "schema": {
         "$ref": "#/components/schemas/AlertRulePatch"
        }
@@ -14514,9 +14411,6 @@
     "requestBody": {
      "content": {
       "application/json": {
-       "example": {
-        "from": "..."
-       },
        "schema": {
         "$ref": "#/components/schemas/CopyRequest"
        }
@@ -14705,7 +14599,7 @@
      "content": {
       "application/json": {
        "example": {
-        "proxied": false
+        "proxied": true
        },
        "schema": {
         "$ref": "#/components/schemas/DomainRequest"
@@ -14981,7 +14875,7 @@
      "content": {
       "application/json": {
        "example": {
-        "review_changes": false
+        "review_changes": true
        },
        "schema": {
         "$ref": "#/components/schemas/EnvironmentRequest"
@@ -15443,9 +15337,6 @@
     "requestBody": {
      "content": {
       "application/json": {
-       "example": {
-        "domain": "..."
-       },
        "schema": {
         "$ref": "#/components/schemas/PreviewSettingsRequest"
        }
@@ -16366,9 +16257,9 @@
      "content": {
       "application/json": {
        "example": {
-        "command": "...",
-        "name": "...",
-        "schedule": "..."
+        "name": "nightly",
+        "schedule": "0 3 * * *",
+        "command": "npm run cleanup"
        },
        "schema": {
         "$ref": "#/components/schemas/CronJobRequest"
@@ -16509,6 +16400,9 @@
     "requestBody": {
      "content": {
       "application/json": {
+       "example": {
+        "schedule": "0 4 * * *"
+       },
        "schema": {
         "$ref": "#/components/schemas/CronJobPatch"
        }
@@ -16806,10 +16700,6 @@
     "requestBody": {
      "content": {
       "application/json": {
-       "example": {
-        "action": "...",
-        "table": "..."
-       },
        "schema": {
         "$ref": "#/components/schemas/Change"
        }
@@ -16874,7 +16764,7 @@
      "content": {
       "application/json": {
        "example": {
-        "sql": "..."
+        "sql": "select count(*) from orders"
        },
        "schema": {
         "$ref": "#/components/schemas/DataQueryRequest"
@@ -16957,9 +16847,6 @@
     "requestBody": {
      "content": {
       "application/json": {
-       "example": {
-        "table": "..."
-       },
        "schema": {
         "$ref": "#/components/schemas/DataRowsRequest"
        }
@@ -18055,17 +17942,18 @@
       }
      },
      {
-      "description": "The environment. Default: production.",
+      "description": "The full path in the container.",
       "in": "query",
-      "name": "environment",
+      "name": "path",
+      "required": true,
       "schema": {
        "type": "string"
       }
      },
      {
-      "description": "The full path in the container.",
+      "description": "The environment. Default: production.",
       "in": "query",
-      "name": "path",
+      "name": "environment",
       "schema": {
        "type": "string"
       }
@@ -18215,8 +18103,8 @@
      "content": {
       "application/json": {
        "example": {
-        "content": "...",
-        "path": "..."
+        "path": "/etc/app/app.conf",
+        "content": "workers = 4\n"
        },
        "schema": {
         "$ref": "#/components/schemas/FileRequest"
@@ -18288,10 +18176,6 @@
     "requestBody": {
      "content": {
       "application/json": {
-       "example": {
-        "action": "...",
-        "path": "..."
-       },
        "schema": {
         "$ref": "#/components/schemas/FileChange"
        }
@@ -18344,17 +18228,18 @@
       }
      },
      {
-      "description": "The environment. Default: production.",
+      "description": "The full path in the container.",
       "in": "query",
-      "name": "environment",
+      "name": "path",
+      "required": true,
       "schema": {
        "type": "string"
       }
      },
      {
-      "description": "The full path in the container.",
+      "description": "The environment. Default: production.",
       "in": "query",
-      "name": "path",
+      "name": "environment",
       "schema": {
        "type": "string"
       }
@@ -18421,11 +18306,6 @@
     "requestBody": {
      "content": {
       "application/json": {
-       "example": {
-        "path": "...",
-        "text": "...",
-        "version": "..."
-       },
        "schema": {
         "$ref": "#/components/schemas/SaveFileRequest"
        }
@@ -18494,17 +18374,18 @@
       }
      },
      {
-      "description": "The environment. Default: production.",
+      "description": "The full path in the container.",
       "in": "query",
-      "name": "environment",
+      "name": "path",
+      "required": true,
       "schema": {
        "type": "string"
       }
      },
      {
-      "description": "The full path in the container.",
+      "description": "The environment. Default: production.",
       "in": "query",
-      "name": "path",
+      "name": "environment",
       "schema": {
        "type": "string"
       }
@@ -18559,17 +18440,18 @@
       }
      },
      {
-      "description": "The environment. Default: production.",
+      "description": "The full path in the container.",
       "in": "query",
-      "name": "environment",
+      "name": "path",
+      "required": true,
       "schema": {
        "type": "string"
       }
      },
      {
-      "description": "The full path in the container.",
+      "description": "The environment. Default: production.",
       "in": "query",
-      "name": "path",
+      "name": "environment",
       "schema": {
        "type": "string"
       }
@@ -19148,10 +19030,6 @@
     "requestBody": {
      "content": {
       "application/json": {
-       "example": {
-        "to": "...",
-        "use_copy": false
-       },
        "schema": {
         "properties": {
          "to": {
@@ -19230,9 +19108,6 @@
     "requestBody": {
      "content": {
       "application/json": {
-       "example": {
-        "force": false
-       },
        "schema": {
         "properties": {
          "force": {
@@ -19309,12 +19184,6 @@
     "requestBody": {
      "content": {
       "application/json": {
-       "example": {
-        "force": false,
-        "seen": [
-         "..."
-        ]
-       },
        "schema": {
         "properties": {
          "force": {
@@ -19515,7 +19384,8 @@
      "content": {
       "application/json": {
        "example": {
-        "on": false
+        "on": true,
+        "keep": 7
        },
        "schema": {
         "$ref": "#/components/schemas/PITRRequest"
@@ -19588,6 +19458,9 @@
     "requestBody": {
      "content": {
       "application/json": {
+       "example": {
+        "time": "2026-12-11T10:00:00Z"
+       },
        "schema": {
         "$ref": "#/components/schemas/PITRRestoreRequest"
        }
@@ -19668,7 +19541,7 @@
      "content": {
       "application/json": {
        "example": {
-        "command": "..."
+        "command": "npm run migrate"
        },
        "schema": {
         "$ref": "#/components/schemas/PreDeployRequest"
@@ -19740,12 +19613,6 @@
     "requestBody": {
      "content": {
       "application/json": {
-       "example": {
-        "allow": [
-         "..."
-        ],
-        "enabled": false
-       },
        "schema": {
         "properties": {
          "allow": {
@@ -20567,7 +20434,8 @@
      "content": {
       "application/json": {
        "example": {
-        "schedule": "..."
+        "schedule": "0 3 * * *",
+        "keep": 7
        },
        "schema": {
         "$ref": "#/components/schemas/VolumeBackupRequest"
@@ -20640,9 +20508,7 @@
      "content": {
       "application/json": {
        "example": {
-        "enabled": false,
-        "min_wait_seconds": 0,
-        "timeout_seconds": 0
+        "enabled": true
        },
        "schema": {
         "properties": {
@@ -21422,9 +21288,6 @@
     "requestBody": {
      "content": {
       "application/json": {
-       "example": {
-        "revision": "..."
-       },
        "schema": {
         "$ref": "#/components/schemas/UpdateAppRequest"
        }
@@ -21535,12 +21398,6 @@
     "requestBody": {
      "content": {
       "application/json": {
-       "example": {
-        "choices": {},
-        "description": "...",
-        "name": "...",
-        "title": "..."
-       },
        "schema": {
         "$ref": "#/components/schemas/OwnTemplateRequest"
        }
@@ -21821,10 +21678,6 @@
     "requestBody": {
      "content": {
       "application/json": {
-       "example": {
-        "kind": "...",
-        "target": "..."
-       },
        "schema": {
         "$ref": "#/components/schemas/UptimeCheckRequest"
        }
@@ -22054,9 +21907,9 @@
      "content": {
       "application/json": {
        "example": {
-        "address": "...",
-        "password": "...",
-        "username": "..."
+        "address": "ghcr.io",
+        "username": "acme",
+        "password": "..."
        },
        "schema": {
         "$ref": "#/components/schemas/RegistryLoginRequest"
@@ -22133,16 +21986,6 @@
   "/api/v1/services": {
    "get": {
     "operationId": "listServicesOfEveryProject",
-    "parameters": [
-     {
-      "description": "Only of environments with this name. Default: every environment.",
-      "in": "query",
-      "name": "environment",
-      "schema": {
-       "type": "string"
-      }
-     }
-    ],
     "responses": {
      "200": {
       "content": {
@@ -22242,10 +22085,6 @@
     "requestBody": {
      "content": {
       "application/json": {
-       "example": {
-        "from": "...",
-        "host": "..."
-       },
        "schema": {
         "$ref": "#/components/schemas/SMTPRequest"
        }
@@ -22288,9 +22127,6 @@
     "requestBody": {
      "content": {
       "application/json": {
-       "example": {
-        "to": "..."
-       },
        "schema": {
         "$ref": "#/components/schemas/SMTPTestRequest"
        }
@@ -22457,23 +22293,6 @@
     "requestBody": {
      "content": {
       "application/json": {
-       "example": {
-        "client_id": "...",
-        "client_secret": "...",
-        "issuer": "...",
-        "join_domains": [
-         "..."
-        ],
-        "join_orgs": [
-         "..."
-        ],
-        "join_projects": [
-         "..."
-        ],
-        "join_role": "...",
-        "name": "...",
-        "trust_email": false
-       },
        "schema": {
         "$ref": "#/components/schemas/SSOProviderRequest"
        }
@@ -22557,16 +22376,6 @@
     "requestBody": {
      "content": {
       "application/json": {
-       "example": {
-        "groups": [
-         {
-          "components": [],
-          "name": "..."
-         }
-        ],
-        "slug": "...",
-        "title": "..."
-       },
        "schema": {
         "$ref": "#/components/schemas/StatusPageRequest"
        }
@@ -22654,16 +22463,6 @@
     "requestBody": {
      "content": {
       "application/json": {
-       "example": {
-        "groups": [
-         {
-          "components": [],
-          "name": "..."
-         }
-        ],
-        "slug": "...",
-        "title": "..."
-       },
        "schema": {
         "$ref": "#/components/schemas/StatusPageRequest"
        }
@@ -22717,10 +22516,6 @@
     "requestBody": {
      "content": {
       "application/json": {
-       "example": {
-        "message": "...",
-        "status": "..."
-       },
        "schema": {
         "$ref": "#/components/schemas/IncidentRequest"
        }
@@ -22794,8 +22589,7 @@
      "content": {
       "application/json": {
        "example": {
-        "require_sso": false,
-        "require_totp": false
+        "require_totp": true
        },
        "schema": {
         "$ref": "#/components/schemas/TeamSettingsRequest"
@@ -23525,9 +23319,6 @@
     "requestBody": {
      "content": {
       "application/json": {
-       "example": {
-        "name": "..."
-       },
        "schema": {
         "properties": {
          "name": {

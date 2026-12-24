@@ -82,11 +82,13 @@ export const fieldsOf = (s?: Schema): Field[] =>
 const samples: Record<string, string> = {
   project: 'shop', environment: 'staging', host: 'shop.example.com', number: '12', job: 'nightly', rule: 'disk_full',
   provider: 'hetzner', slug: 'status', secret: 'SECRET', id: 'ID', from: 'staging', schedule: '0+3+*+*+*', image: 'nginx',
+  path: '/data/app.conf',
 }
 
 // curl is a request to a route, as one would type it.
 export function curl(r: Route): string {
   const path = r.path.replace(/([a-z-]+)\/\{name\}/g, (_, of) => `${of}/${{ templates: 'nextcloud', certificates: 'example.com' }[of as string] ?? 'web'}`)
+    .replace('sso/{provider}', 'sso/google')
     .replace(/\{([a-z]+)\}/g, (_, k) => samples[k] ?? k)
   const query = (r.parameters ?? []).filter((p) => p.in === 'query' && p.required).map((p) => `${p.name}=${samples[p.name] ?? '...'}`).join('&')
   const url = `https://slip.example.com${path}${query && `?${query}`}`

@@ -34,14 +34,19 @@ set -eu
 web=https://slip.example.com/api/v1/projects/shop/services/web
 auth="Authorization: Bearer $SLIP_TOKEN"
 
-number=$(curl --fail-with-body -sS -X PUT "$web/image" -H "$auth" \
-  -d '{"image": "ghcr.io/acme/shop:1.4.2"}' | jq .deploy.number)
+# When the request is refused, show why and stop.
+out=$(curl --fail-with-body -sS -X PUT "$web/image" -H "$auth" \
+  -d '{"image": "ghcr.io/acme/shop:1.4.2"}') || { printf '%s\n' "$out" >&2; exit 1; }
+number=$(printf '%s' "$out" | jq .deploy.number)
 
-while :; do
-  status=$(curl --fail-with-body -sS "$web/deploys" -H "$auth" |
-    jq -r ".deploys[] | select(.number == $number) | .status")
-  [ "$status" = pending ] || break
+# Look every 3 seconds, for 10 minutes at most.
+status=pending
+tries=0
+while [ "$status" = pending ] && [ "$tries" -lt 200 ]; do
   sleep 3
+  tries=$((tries + 1))
+  out=$(curl --fail-with-body -sS "$web/deploys" -H "$auth") || continue
+  status=$(printf '%s' "$out" | jq -r ".deploys[] | select(.number == $number) | .status")
 done
 
 echo "Deploy $number: $status"
@@ -49,6 +54,8 @@ echo "Deploy $number: $status"
 ```
 
 A deploy is `pending`, then `succeeded` or `failed`. It is `superseded` when a newer one took its place before it was done.
+
+Give every version a tag of its own. Setting the image a service already has makes no new deploy, so with a tag like `latest` the script would report the deploy from before. To fetch such a tag again, [deploy again](/api/deploys/#deploy-again) with `{"newest": true}`.
 
 ## Create a service
 
@@ -64,7 +71,7 @@ The project has to be there already: [create it](/api/projects/#create-a-project
 
 - **Environments.** Most routes about a service take `?environment=staging`. Without it they work on production.
 - **Changes deploy at once.** Routes that take `?review=auto` can have it wait with the others, in an environment that reviews its changes.
-- **Secret values are not returned.** Showing a service names its secrets and leaves out their values. Only an Admin can get them, by [exporting a project](/api/projects/#export-a-project-as-plain-compose-files) with its secrets. A new token, a recovery key and the passwords of a new app are returned once, when they are created.
+- **Secret values are not returned.** Showing a service names its secrets and leaves out their values. An Admin can [export a project](/api/projects/#export-a-project-as-plain-compose-files) with them. A Developer can still read them inside a running service, through its shell or files, so give out a Developer token with that in mind. A new token, a recovery key and the passwords of a new app are returned once, when they are created.
 - **Unknown fields are an error.** A field Slipway does not know is refused, so a typo does not pass unseen. Where a field is needed and missing, the message says so.
 
 ## When something is wrong
