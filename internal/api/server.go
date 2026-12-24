@@ -251,6 +251,11 @@ type ControlPlane interface {
 	AddAIPolicy(ctx context.Context, p state.AIPolicy) (state.AIPolicy, error)
 	DeleteAIPolicy(ctx context.Context, id int64) error
 	Template(ctx context.Context, name, catalogue string) (templates.Template, error)
+	// DraftOwnTemplate says what saving an environment as a template would
+	// do, and SaveOwnTemplate does it.
+	DraftOwnTemplate(ctx context.Context, project, env string) (controlplane.OwnTemplateDraft, error)
+	SaveOwnTemplate(ctx context.Context, project, env string, req controlplane.OwnTemplateRequest) (templates.Template, error)
+	DeleteOwnTemplate(ctx context.Context, name string) error
 	TemplateCatalogues(ctx context.Context) ([]controlplane.CatalogueView, error)
 	AddTemplateCatalogue(ctx context.Context, c state.TemplateCatalogue) (controlplane.CatalogueView, error)
 	UpdateTemplateCatalogue(ctx context.Context, id string, u state.CatalogueUpdate) (controlplane.CatalogueView, error)
@@ -405,6 +410,9 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("GET /api/v1/templates/{name}", view(s.getTemplate))
 	mux.HandleFunc("GET /api/v1/templates/{name}/logo", view(s.templateLogo))
 	mux.HandleFunc("POST /api/v1/projects/{project}/templates/{name}", deploy(s.deployTemplate))
+	mux.HandleFunc("GET /api/v1/projects/{project}/template", deploy(s.draftOwnTemplate))
+	mux.HandleFunc("POST /api/v1/projects/{project}/template", deploy(s.saveOwnTemplate))
+	mux.HandleFunc("DELETE /api/v1/own-templates/{name}", admin(s.deleteOwnTemplate))
 	// Where community templates come from is an admin's call.
 	mux.HandleFunc("GET /api/v1/template-catalogues", admin(s.listCatalogues))
 	mux.HandleFunc("POST /api/v1/template-catalogues", admin(s.addCatalogue))

@@ -68,10 +68,24 @@ func (cp *ControlPlane) update(ctx context.Context, st state.Stack, given map[st
 	if err != nil {
 		return nil, err
 	}
+	existing, err := cp.environmentServices(ctx, st.Project, st.Environment)
+	if err != nil {
+		return nil, storeErr(err)
+	}
 	u := &appUpdate{template: t, inputs: map[string]string{}}
 	filled := map[string]string{}
 	for _, in := range t.Inputs {
 		v := strings.TrimSpace(given[in.Key])
+		if in.Kind == templates.KindSecret {
+			// It is not kept with the inputs, but in the services that have it.
+			if filled[in.Key] = v; v == "" && !in.Optional {
+				filled[in.Key] = in.Placeholder()
+				if !hasSecret(t, in, existing) {
+					u.asks = append(u.asks, in)
+				}
+			}
+			continue
+		}
 		if v == "" {
 			v = st.Template.Inputs[in.Key]
 		}
@@ -107,6 +121,25 @@ func (cp *ControlPlane) update(ctx context.Context, st state.Stack, given map[st
 	slices.SortStableFunc(now, func(a, b compose.Plan) int { return planRank(a) - planRank(b) })
 	u.order = waitedForFirst(now)
 	return u, nil
+}
+
+// hasSecret reports whether every service that gets a secret input has a
+// value for it.
+func hasSecret(t templates.Template, in templates.Input, services []state.Service) bool {
+	for name, keys := range t.Generate {
+		for k, spec := range keys {
+			if spec != "input:"+in.Key {
+				continue
+			}
+			if !slices.ContainsFunc(services, func(s state.Service) bool {
+				_, plain := s.Spec.Env[k]
+				return s.Name == name && (plain || slices.Contains(s.SecretKeys, k))
+			}) {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func plansByName(plans []compose.Plan) map[string]compose.Plan {
@@ -149,6 +182,9 @@ func (cp *ControlPlane) updateView(ctx context.Context, st state.Stack, u *appUp
 			continue
 		case i < 0:
 			runs := p.Spec.Image
+			if p.Git != nil {
+				runs = p.Git.Repository
+			}
 			if p.Database != nil {
 				runs = strings.TrimSpace(engineTitle(p.Database.Engine) + " " + p.Database.Version)
 			}
@@ -171,6 +207,9 @@ func (cp *ControlPlane) updateView(ctx context.Context, st state.Stack, u *appUp
 				}
 			}
 			continue
+		}
+		if was.Git != nil && p.Git != nil && (was.Git.Repository != p.Git.Repository || was.Git.Branch != p.Git.Branch) {
+			note("%s is built from %s, branch %s, now. Change that in its Settings.", p.Name, p.Git.Repository, p.Git.Branch)
 		}
 		for _, d := range p.Domains {
 			for _, o := range was.Domains {

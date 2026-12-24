@@ -28,6 +28,24 @@ func (f *fakeControlPlane) Template(_ context.Context, name, catalogue string) (
 	return templates.Template{}, controlplane.ErrNotFound
 }
 
+func (f *fakeControlPlane) DraftOwnTemplate(_ context.Context, project, env string) (controlplane.OwnTemplateDraft, error) {
+	return controlplane.OwnTemplateDraft{Name: project, Title: env}, nil
+}
+
+func (f *fakeControlPlane) SaveOwnTemplate(_ context.Context, project, env string, req controlplane.OwnTemplateRequest) (templates.Template, error) {
+	if req.Choices["web.KEY"] == controlplane.ChoiceKeep {
+		return templates.Template{}, controlplane.ErrInvalidArgument
+	}
+	return templates.Template{Name: req.Name, Title: req.Title, Tier: templates.TierOwn, Saved: &templates.Saved{Project: project, Environment: env}}, nil
+}
+
+func (f *fakeControlPlane) DeleteOwnTemplate(_ context.Context, name string) error {
+	if name != "shop" {
+		return controlplane.ErrNotFound
+	}
+	return nil
+}
+
 func (f *fakeControlPlane) TemplateCatalogues(context.Context) ([]controlplane.CatalogueView, error) {
 	return f.catalogues, nil
 }
@@ -166,5 +184,25 @@ func TestCatalogueRoutes(t *testing.T) {
 	}
 	if rec := serve(t, cp, http.MethodDelete, "/api/v1/template-catalogues/acme", ""); rec.Code != http.StatusNotFound {
 		t.Fatalf("delete again: %d", rec.Code)
+	}
+}
+
+func TestOwnTemplateRoutes(t *testing.T) {
+	cp := &fakeControlPlane{}
+	for _, c := range []struct {
+		method, path, body string
+		code               int
+		want               string
+	}{
+		{http.MethodGet, "/api/v1/projects/shop/template?environment=staging", "", http.StatusOK, `"title":"staging"`},
+		{http.MethodPost, "/api/v1/projects/shop/template?environment=staging", `{"name":"mine","title":"Mine","choices":{"web.KEY":"ask"}}`, http.StatusOK, `"environment":"staging"`},
+		{http.MethodPost, "/api/v1/projects/shop/template", `{"name":"mine","title":"Mine","choices":{"web.KEY":"keep"}}`, http.StatusBadRequest, ""},
+		{http.MethodPost, "/api/v1/projects/shop/template", `{"file":"x"}`, http.StatusBadRequest, ""},
+		{http.MethodDelete, "/api/v1/own-templates/shop", "", http.StatusNoContent, ""},
+		{http.MethodDelete, "/api/v1/own-templates/other", "", http.StatusNotFound, ""},
+	} {
+		if rec := serve(t, cp, c.method, c.path, c.body); rec.Code != c.code || !strings.Contains(rec.Body.String(), c.want) {
+			t.Errorf("%s %s: %d %s", c.method, c.path, rec.Code, rec.Body)
+		}
 	}
 }

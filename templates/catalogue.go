@@ -198,6 +198,21 @@ func LoadCatalogue(catalogue string, index []byte) (CatalogueResult, error) {
 	return res, nil
 }
 
+// LoadOwn reads a template somebody saved from a project, from its two files.
+func LoadOwn(name string, files map[string]string) (Template, error) {
+	fsys := fstest.MapFS{}
+	for file, content := range files {
+		fsys[path.Join(name, file)] = &fstest.MapFile{Data: []byte(content)}
+	}
+	t, err := loadOne(fsys, name, true)
+	t.Tier, t.Catalogue = TierOwn, OwnCatalogue
+	return t, err
+}
+
+// OwnCatalogue is what the templates people saved go by where a catalogue is
+// named. No catalogue can have that name.
+const OwnCatalogue = "own"
+
 func loadEntry(e IndexEntry, seen map[string]bool) (Template, error) {
 	switch {
 	case seen[e.Name]:
@@ -213,7 +228,7 @@ func loadEntry(e IndexEntry, seen map[string]bool) (Template, error) {
 		}
 		fsys[e.Name+"/"+name] = &fstest.MapFile{Data: []byte(content)}
 	}
-	t, err := loadOne(fsys, e.Name)
+	t, err := loadOne(fsys, e.Name, false)
 	if err != nil {
 		return t, err
 	}

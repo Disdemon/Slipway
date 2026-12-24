@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"time"
 )
@@ -17,7 +18,9 @@ import (
 var (
 	generateRe = regexp.MustCompile(`^(?:(hex|base64|alnum):([0-9]{1,3})|uuid)$`)
 	// jwtRe is a token signed with another secret the template makes.
-	jwtRe = regexp.MustCompile(`^jwt:([a-z0-9-]+)\.([A-Za-z0-9_]+) (\{.*\})$`)
+	// inputRe is a secret the person deploying the template gives.
+	inputRe = regexp.MustCompile(`^input:([a-z][a-z0-9_]{0,31})$`)
+	jwtRe   = regexp.MustCompile(`^jwt:([a-z0-9-]+)\.([A-Za-z0-9_]+) (\{.*\})$`)
 )
 
 // jwtLife is how long a token made for an app is good: such a token is a key
@@ -29,9 +32,15 @@ func (t *Template) checkGenerate(svc, key, spec string) error {
 	if generateRe.MatchString(spec) {
 		return nil
 	}
+	if m := inputRe.FindStringSubmatch(spec); m != nil {
+		if !slices.ContainsFunc(t.Inputs, func(in Input) bool { return in.Key == m[1] && in.Kind == KindSecret }) {
+			return fmt.Errorf("[generate.%s] %s is input %s, which is not one of its inputs of kind secret", svc, key, m[1])
+		}
+		return nil
+	}
 	m := jwtRe.FindStringSubmatch(spec)
 	if m == nil {
-		return fmt.Errorf("[generate.%s] %s = %q is not hex:N, base64:N, alnum:N, uuid or jwt:SERVICE.KEY {claims}", svc, key, spec)
+		return fmt.Errorf("[generate.%s] %s = %q is not hex:N, base64:N, alnum:N, uuid, input:KEY or jwt:SERVICE.KEY {claims}", svc, key, spec)
 	}
 	if signer, ok := t.Generate[m[1]][m[2]]; !ok || !generateRe.MatchString(signer) {
 		return fmt.Errorf("[generate.%s] %s is signed with %s.%s, which is no key the template makes", svc, key, m[1], m[2])
@@ -56,13 +65,19 @@ func claims(text string) (map[string]any, error) {
 }
 
 // generateAll makes the secrets of a deploy, by service and key: those that
-// are signed with another after it.
-func (t *Template) generateAll(now time.Time) (map[string]map[string]string, error) {
+// are signed with another after it. An optional input nobody gave makes none.
+func (t *Template) generateAll(now time.Time, inputs map[string]string) (map[string]map[string]string, error) {
 	out := map[string]map[string]string{}
 	for svc, keys := range t.Generate {
 		out[svc] = map[string]string{}
 		for k, spec := range keys {
 			if jwtRe.MatchString(spec) {
+				continue
+			}
+			if m := inputRe.FindStringSubmatch(spec); m != nil {
+				if v := inputs[m[1]]; v != "" {
+					out[svc][k] = v
+				}
 				continue
 			}
 			v, err := generate(spec)

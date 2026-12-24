@@ -20,8 +20,8 @@ func (s *server) listTemplates(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for i := range all {
-		if all[i].Tier == templates.TierCommunity {
-			all[i].File, all[i].Notes, all[i].Parts = "", "", nil
+		if all[i].Tier != templates.TierVerified {
+			all[i].File, all[i].Notes, all[i].Parts, all[i].Made = "", "", nil, nil
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"templates": all})
@@ -82,6 +82,39 @@ func (s *server) deployTemplate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, d)
+}
+
+// Templates people save from their projects. See
+// docs/adr/0084-own-templates.md.
+
+func (s *server) draftOwnTemplate(w http.ResponseWriter, r *http.Request) {
+	d, err := s.cp.DraftOwnTemplate(r.Context(), r.PathValue("project"), r.URL.Query().Get("environment"))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, d)
+}
+
+func (s *server) saveOwnTemplate(w http.ResponseWriter, r *http.Request) {
+	var req controlplane.OwnTemplateRequest
+	if !decodeStrict(w, r, &req, 256<<10) {
+		return
+	}
+	t, err := s.cp.SaveOwnTemplate(r.Context(), r.PathValue("project"), r.URL.Query().Get("environment"), req)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, t)
+}
+
+func (s *server) deleteOwnTemplate(w http.ResponseWriter, r *http.Request) {
+	if err := s.cp.DeleteOwnTemplate(r.Context(), r.PathValue("name")); err != nil {
+		s.fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // The community catalogue routes; see docs/adr/0038-community-templates.md.

@@ -1,12 +1,13 @@
-import { useEffect, useLayoutEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { api, PRODUCTION, type Service, type Template, type TemplateDeploy, type TemplatePart } from '../api'
 import { useCluster } from '../cluster'
 import { ServiceTile } from '../logos'
 import { useCan } from '../me'
 import { Link, marketPath, navigate, projectPath, servicePath } from '../router'
-import { Button, Code, CopyButton, ErrorNote, Field, Icon, Input, Loading } from '../ui'
+import { Button, Code, Confirm, CopyButton, ErrorNote, Field, Icon, Input, Loading, Time } from '../ui'
 import { domainHint, FreeAddress } from './AddDomain'
-import { AppCard, AppLogo, isTested, TierMark, triedOn, useInto, useTemplates } from './Marketplace'
+import { SaveTemplate } from './SaveTemplate'
+import { AppCard, AppLogo, forgetTemplates, isOwn, isTested, TierMark, triedOn, useInto, useTemplates } from './Marketplace'
 
 // AppPage is one app of the marketplace: what it is, what it runs, and a
 // panel to deploy it into any project. See docs/adr/0072-marketplace.md.
@@ -20,12 +21,13 @@ export function AppPage({ name, catalogue }: { name: string; catalogue: string }
   const { into } = useInto()
   // In the newest browsers scrollTo returns a promise, which an effect may not.
   useLayoutEffect(() => { document.querySelector('main')?.scrollTo(0, 0) }, [])
-  useEffect(() => {
+  const reload = useCallback(() => {
     api.template(name, catalogue || undefined).then(setT, (e: unknown) => setError(e instanceof Error ? e.message : String(e)))
   }, [name, catalogue])
+  useEffect(reload, [reload])
 
   const similar = useMemo(() => {
-    if (!t || !list) return []
+    if (!t || !list || isOwn(t)) return []
     const tags = new Set(t.tags ?? [])
     const near = (x: Template) => (x.tags ?? []).filter((w) => tags.has(w) && w !== 'self-hosted').length * 2 + Number(x.category === t.category) + Number(isTested(x))
     return list.filter((x) => (x.name !== t.name || x.catalogue !== t.catalogue) && x.category === t.category).sort((a, b) => near(b) - near(a)).slice(0, 3)
@@ -58,11 +60,12 @@ export function AppPage({ name, catalogue }: { name: string; catalogue: string }
             <p className="mt-1.5 max-w-2xl text-[15px] leading-relaxed text-zinc-400">{t.description}</p>
             <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm">
               <TierMark t={t} />
-              <a href={t.website} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-zinc-300 hover:text-zinc-100"><Icon name="external" className="size-3.5 text-zinc-500" />{host}</a>
+              {host && <a href={t.website} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-zinc-300 hover:text-zinc-100"><Icon name="external" className="size-3.5 text-zinc-500" />{host}</a>}
+              {t.saved && <Saved t={t} onSaved={reload} />}
             </div>
           </div>
         </header>
-        <aside className="lg:sticky lg:top-6 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-start"><Deploy t={t} /></aside>
+        <aside className="lg:sticky lg:top-6 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-start"><Deploy key={t.saved?.at} t={t} /></aside>
         <div className="min-w-0 space-y-8">
           <Section title="What it runs">
             <PartsMap t={t} parts={t.parts ?? []} />
@@ -103,12 +106,34 @@ function notesOf(notes: string): string[] {
   }, [])
 }
 
+// Saved says what one's own template was made of, and lets an admin remove it.
+function Saved({ t, onSaved }: { t: Template; onSaved: () => void }) {
+  const can = useCan('developer')
+  const [saving, setSaving] = useState(false)
+  const admin = useCan('admin')
+  const [removing, setRemoving] = useState(false)
+  const s = t.saved!
+  return (
+    <>
+      <span className="text-zinc-400">Saved from <Link to={projectPath(s.project, s.environment)} className="text-zinc-300 hover:text-zinc-100">{s.project}{s.environment !== PRODUCTION && `/${s.environment}`}</Link> <Time iso={s.at} />{s.by && ` by ${s.by.split('@')[0]}`}</span>
+      {can && <Button size="sm" onClick={() => setSaving(true)}>Update template</Button>}
+      {admin && <Button size="sm" variant="ghost" onClick={() => setRemoving(true)}>Remove</Button>}
+      {saving && <SaveTemplate project={s.project} env={s.environment} onSaved={onSaved} onClose={() => setSaving(false)} />}
+      {removing && (
+        <Confirm title={`Remove ${t.title}?`} confirm="Remove template" danger onClose={() => setRemoving(false)}
+          onConfirm={async () => { await api.removeTemplate(t.name); forgetTemplates(); navigate('/marketplace') }}
+          body="Apps you deployed from it stay as they are, and hear of no newer versions. The project it was saved from is not touched." />
+      )}
+    </>
+  )
+}
+
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return <section aria-label={title}><h2 className="mb-3 text-base font-semibold text-zinc-100">{title}</h2>{children}</section>
 }
 
 const engineNames: Record<string, string> = { postgres: 'PostgreSQL', mysql: 'MySQL', mariadb: 'MariaDB', mongodb: 'MongoDB', redis: 'Redis' }
-const what = (p: TemplatePart) => p.engine ? `${engineNames[p.engine] ?? p.engine} ${p.version ?? ''}`.trim() : (p.image ?? '').replace(/@sha256:.*$/, '')
+const what = (p: TemplatePart) => p.engine ? `${engineNames[p.engine] ?? p.engine} ${p.version ?? ''}`.trim() : (p.image ?? p.repository ?? '').replace(/@sha256:.*$/, '')
 
 // isStore is a database Slipway does not run as one: to it, any container.
 const isStore = (p: TemplatePart) => !p.engine && !!p.volumes?.length && /(^|\/)(postgres|postgis|pgvector|timescaledb|mysql|mariadb|mongo|redis|valkey|clickhouse|elasticsearch|couchdb|influxdb)[^/]*$/.test(p.image ?? '')
@@ -248,7 +273,7 @@ function Deploy({ t }: { t: Template }) {
   const from = useInto()
   const [picked, setPicked] = useState(from.project)
   const [environment, setEnvironment] = useState(from.env || PRODUCTION)
-  const [fresh, setFresh] = useState(t.name)
+  const [fresh, setFresh] = useState<string>()
   const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(t.inputs.map((i) => [i.key, i.default ?? ''])))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -259,8 +284,12 @@ function Deploy({ t }: { t: Template }) {
   const making = !!data && !project
   const envs = (project?.environments ?? []).filter((e) => !e.preview).map((e) => e.name)
   const env = making ? PRODUCTION : envs.includes(environment) ? environment : envs[0] ?? PRODUCTION
-  const target = making ? fresh.trim() : picked
+  // One's own is most likely deployed beside the project it was saved from.
+  let name = t.name
+  for (let n = 2; isOwn(t) && projects.some((p) => p.name === name); n++) name = `${t.name.slice(0, 28)}-${n}`
+  const target = making ? (fresh ?? name).trim() : picked
   const taken = making ? undefined : data?.services.find((s) => s.project === picked && s.environment === env && [...t.services, ...(t.databases ?? [])].includes(s.name))
+  const made = isOwn(t) ? [...new Set(Object.values(t.made ?? {}).flat())] : []
   const nameTaken = making && projects.some((p) => p.name === target)
 
   const submit = async (e: FormEvent) => {
@@ -337,7 +366,7 @@ function Deploy({ t }: { t: Template }) {
           )}
           {making ? (
             <Field label="Name of the new project" hint={nameTaken ? <span className="text-amber-300">You have a project with this name. Pick it above, or use another name.</span> : undefined}>
-              <Input className="h-9" value={fresh} required maxLength={32} onChange={(e) => setFresh(e.target.value.toLowerCase())} />
+              <Input className="h-9" value={fresh ?? name} required maxLength={32} onChange={(e) => setFresh(e.target.value.toLowerCase())} />
             </Field>
           ) : envs.length > 1 && (
             <Field label="Environment">
@@ -347,7 +376,7 @@ function Deploy({ t }: { t: Template }) {
           {t.inputs.map((i) => (
             <div key={i.key} className="space-y-1.5">
               <Field label={i.optional ? `${i.label} (optional)` : i.label} hint={i.kind === 'domain' && values[i.key]?.endsWith('.sslip.io') ? domainHint(values[i.key]) : i.hint}>
-                <Input className="h-9" mono={i.kind === 'domain'} type={i.kind === 'email' ? 'email' : 'text'} value={values[i.key] ?? ''} required={!i.optional}
+                <Input className="h-9" mono={i.kind === 'domain'} type={i.kind === 'email' ? 'email' : i.kind === 'secret' ? 'password' : 'text'} autoComplete={i.kind === 'secret' ? 'new-password' : undefined} value={values[i.key] ?? ''} required={!i.optional}
                   placeholder={i.kind === 'domain' ? `${i.key === 'domain' ? t.name : i.key.replace(/_domain\d*$/, '').replace(/_/g, '-')}.example.com` : i.kind === 'email' ? 'you@example.com' : ''}
                   onChange={(e) => setValues({ ...values, [i.key]: i.kind === 'domain' ? e.target.value.toLowerCase() : e.target.value })} />
               </Field>
@@ -356,6 +385,7 @@ function Deploy({ t }: { t: Template }) {
               )}
             </div>
           ))}
+          {made.length > 0 && <p className="text-xs leading-relaxed text-zinc-500">Made for you: <span className="break-all font-mono text-zinc-400">{made.join(', ')}</span>.</p>}
           {taken && <p className="rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-200">{picked}/{env} already has a service called <strong className="font-semibold">{taken.name}</strong>. <Link to={servicePath(picked, env, taken.name)} className="font-medium underline underline-offset-2">Open it</Link>, or pick another project{envs.length > 1 && ' or environment'} to run a second one.</p>}
           {t.tried?.ok && (
             <p className="flex items-start gap-2 rounded-lg border border-line bg-raised px-3 py-2 text-xs leading-relaxed text-zinc-300">
@@ -369,7 +399,7 @@ function Deploy({ t }: { t: Template }) {
               <span className="min-w-0 [overflow-wrap:anywhere]">It did not start on a test server on {triedOn(t)}. It may need settings of yours first, or not work at all.{t.tried.why && <span className="mt-1.5 block font-mono text-2xs">{t.tried.why}</span>}</span>
             </p>
           )}
-          {!isTested(t) && !t.tried && (
+          {!isTested(t) && !isOwn(t) && !t.tried && (
             <p className="flex items-start gap-2 rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-200">
               <Icon name="alert" className="mt-0.5 size-3.5 shrink-0" />
               <span>Slipway has not tested this app{t.catalogue === 'slipway' ? '' : <>. It comes from the <Code>{t.catalogue}</Code> catalogue</>}. Look at what it runs before you deploy it.</span>
@@ -378,7 +408,7 @@ function Deploy({ t }: { t: Template }) {
           {!taken && defaultPassword(t.notes) && <p className="flex items-start gap-2 rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-200"><Icon name="alert" className="mt-0.5 size-3.5 shrink-0" /><span>It starts with a password everybody knows. Sign in and change it as soon as it runs.</span></p>}
           {error && <ErrorNote>{error}</ErrorNote>}
           <Button variant="accent" type="submit" className="h-10 w-full" busy={busy} disabled={!data || !!taken || nameTaken || !target}>
-            <Icon name="rocket" /> {isTested(t) || t.tried?.ok ? `Deploy ${t.title.length > 20 ? '' : t.title}` : t.tried ? 'Deploy anyway' : 'Deploy untested app'}
+            <Icon name="rocket" /> {isTested(t) || isOwn(t) || t.tried?.ok ? `Deploy ${t.title.length > 20 ? '' : t.title}` : t.tried ? 'Deploy anyway' : 'Deploy untested app'}
           </Button>
         </>
       )}

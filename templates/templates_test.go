@@ -122,7 +122,7 @@ func TestGenerate(t *testing.T) {
 func TestSignedToken(t *testing.T) {
 	tpl := Template{Generate: map[string]map[string]string{"db": {"KEY": "alnum:32"}, "api": {"ANON": `jwt:db.KEY {"role":"anon"}`}}}
 	now := time.Unix(1_800_000_000, 0)
-	got, err := tpl.generateAll(now)
+	got, err := tpl.generateAll(now, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

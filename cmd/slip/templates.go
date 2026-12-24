@@ -1,12 +1,14 @@
 package main
 
 import (
+	"cmp"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"text/tabwriter"
 )
@@ -94,6 +96,9 @@ const templatesUsage = `Usage: slip templates [ls] [--verified|--community]
        slip templates show <template>
        slip templates deploy [--project P] [--environment E] [--name N] --domain D [--set KEY=VALUE]... [--untested] <template>
        slip templates update [--project P] [--environment E] [--set KEY=VALUE]... [--yes] <name>
+       slip templates save [--project P] [--environment E] --title T [--name N] [--description D] [--category C]
+                           [--ask|--new|--keep SERVICE.KEY]... [--yes]
+       slip templates rm own/<name>
        slip templates catalogues [ls]
        slip templates catalogues add [--title T] [--token TOKEN] <name> <https://.../index.json>
        slip templates catalogues on|off|rm|refresh <name>
@@ -111,6 +116,10 @@ are printed once, when it is deployed: keep them.
 slip templates update shows what the newer version of an app's template
 changes, and makes the changes with --yes. The name is its stack's. What you
 changed yourself stays as it is.
+
+slip templates save makes a template of your own from an environment, named
+own/N. Without --yes it only shows what it would ask for, make anew and keep.
+A secret's value is never part of it: --new makes one each time, --ask asks.
 
 Catalogues are managed by admins: Slipway's own can be turned off; others
 are added by URL, with a bearer token for a private one.
@@ -161,6 +170,18 @@ func templatesCommand(c *client, args []string, stdout, stderr io.Writer) error 
 		return nil
 	case "deploy":
 		return deployTemplate(c, args, stdout, stderr)
+	case "save":
+		return saveTemplate(c, args, stdout, stderr)
+	case "rm":
+		if len(args) != 1 || !strings.HasPrefix(args[0], "own/") {
+			return errors.New("usage: slip templates rm own/<name>")
+		}
+		name := strings.TrimPrefix(args[0], "own/")
+		if err := c.do(http.MethodDelete, "/api/v1/own-templates/"+url.PathEscape(name), nil, nil); err != nil {
+			return err
+		}
+		fmt.Fprintf(stdout, "Removed %s. Apps deployed from it stay as they are.\n", args[0])
+		return nil
 	case "update":
 		return updateApp(c, args, stdout, stderr)
 	case "help", "-h", "--help":
@@ -190,11 +211,13 @@ func listTemplates(c *client, args []string, stdout, stderr io.Writer) error {
 	fmt.Fprintln(tw, "TEMPLATE\tTIER\tCATEGORY\tDESCRIPTION")
 	for _, t := range resp.Templates {
 		isCommunity := t.Tier == "community"
-		if (*verified && isCommunity) || (*community && !isCommunity) {
+		if (*verified && t.Tier != "verified") || (*community && !isCommunity) {
 			continue
 		}
 		tier := "verified"
 		switch {
+		case t.Tier == "own":
+			tier = "yours"
 		case isCommunity && t.Tried == nil:
 			tier = "untested"
 		case isCommunity && t.Tried.OK:
@@ -251,7 +274,7 @@ func deployTemplate(c *client, args []string, stdout, stderr io.Writer) error {
 	if *domain != "" {
 		inputs["domain"] = *domain
 	}
-	if strings.Contains(fs.Arg(0), "/") {
+	if strings.Contains(fs.Arg(0), "/") && !strings.HasPrefix(fs.Arg(0), "own/") {
 		var t templateView
 		if err := c.do(http.MethodGet, templatePath("/api/v1", fs.Arg(0)), nil, &t); err != nil {
 			return err
@@ -291,6 +314,116 @@ func deployTemplate(c *client, args []string, stdout, stderr io.Writer) error {
 	if out.Notes != "" {
 		fmt.Fprintf(stdout, "\n%s\n", out.Notes)
 	}
+	return nil
+}
+
+// choiceFlag collects the variables to do one thing with.
+type choiceFlag struct {
+	choices map[string]string
+	choice  string
+}
+
+func (f choiceFlag) String() string { return "" }
+
+func (f choiceFlag) Set(v string) error {
+	if svc, k, ok := strings.Cut(v, "."); !ok || svc == "" || k == "" {
+		return fmt.Errorf("%q is not SERVICE.KEY", v)
+	}
+	f.choices[v] = f.choice
+	return nil
+}
+
+// saveTemplate makes a template of one's own from an environment. See
+// docs/adr/0084-own-templates.md.
+func saveTemplate(c *client, args []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("templates save", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	fs.Usage = func() {
+		fmt.Fprint(stderr, templatesUsage+"\nFlags:\n")
+		fs.PrintDefaults()
+	}
+	scope := addScopeFlags(fs)
+	title := fs.String("title", "", "the template's title")
+	name := fs.String("name", "", "its name (default: the project's, or the one it was saved with before)")
+	description := fs.String("description", "", "what it is for")
+	category := fs.String("category", "", "its category in the marketplace")
+	yes := fs.Bool("yes", false, "save it, rather than only show what it would have")
+	choices := map[string]string{}
+	fs.Var(choiceFlag{choices, "ask"}, "ask", "ask for this variable or secret each time, SERVICE.KEY; repeat for each")
+	fs.Var(choiceFlag{choices, "new"}, "new", "make this secret anew each time, SERVICE.KEY; repeat for each")
+	fs.Var(choiceFlag{choices, "keep"}, "keep", "keep this variable's value, SERVICE.KEY; repeat for each")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 0 {
+		return errors.New("usage: slip templates save [--project P] --title T [--ask|--new|--keep SERVICE.KEY]... [--yes]")
+	}
+	ref := scope.ref("template")
+	path := projectPath(ref.project) + "/template"
+	if !ref.production() {
+		path += "?environment=" + url.QueryEscape(ref.env)
+	}
+	var d struct {
+		Name        string   `json:"name"`
+		Title       string   `json:"title"`
+		Description string   `json:"description"`
+		Category    string   `json:"category"`
+		Services    []string `json:"services"`
+		Domains     []string `json:"domains"`
+		Notes       []string `json:"notes"`
+		Values      []struct {
+			Service string `json:"service"`
+			Key     string `json:"key"`
+			Secret  bool   `json:"secret"`
+			Choice  string `json:"choice"`
+		} `json:"values"`
+	}
+	if err := c.do(http.MethodGet, path, nil, &d); err != nil {
+		return err
+	}
+	req := map[string]any{"name": cmp.Or(*name, d.Name), "title": cmp.Or(*title, d.Title), "description": cmp.Or(*description, d.Description),
+		"category": cmp.Or(*category, d.Category)}
+	fmt.Fprintf(stdout, "own/%s: %s\nServices: %s\n", req["name"], req["title"], strings.Join(d.Services, ", "))
+	if len(d.Domains) > 0 {
+		fmt.Fprintf(stdout, "Asks for a domain in place of: %s\n", strings.Join(d.Domains, ", "))
+	}
+	all := map[string]string{}
+	for _, v := range d.Values {
+		all[v.Service+"."+v.Key] = v.Choice
+	}
+	for id, choice := range choices {
+		if _, ok := all[id]; !ok {
+			return fmt.Errorf("there is no variable %s", id)
+		}
+		all[id] = choice
+	}
+	for _, x := range []struct{ choice, title string }{{"ask", "Asks for"}, {"new", "Makes anew"}, {"keep", "Keeps the value of"}} {
+		var ids []string
+		for id, choice := range all {
+			if choice == x.choice {
+				ids = append(ids, id)
+			}
+		}
+		if len(ids) > 0 {
+			slices.Sort(ids)
+			fmt.Fprintf(stdout, "%s: %s\n", x.title, strings.Join(ids, ", "))
+		}
+	}
+	for i, n := range d.Notes {
+		if i == 0 {
+			fmt.Fprintln(stdout, "Not part of it:")
+		}
+		fmt.Fprintf(stdout, "  - %s\n", n)
+	}
+	if !*yes {
+		fmt.Fprintln(stdout, "\nNothing was saved. Everybody who signs in here can read what it keeps. If that is fine, add --yes.")
+		return nil
+	}
+	req["choices"] = all
+	if err := c.do(http.MethodPost, path, req, nil); err != nil {
+		return err
+	}
+	fmt.Fprintf(stdout, "\nSaved. Deploy it with: slip templates deploy --project P own/%s\n", req["name"])
 	return nil
 }
 

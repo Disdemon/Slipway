@@ -5,7 +5,7 @@ import { ServiceTile } from '../logos'
 import { Icon, Modal, Pill, Time, type IconName } from '../ui'
 import { createChoices, type CreateKind } from './Canvas'
 import { engines } from './Database'
-import { AppLogo, isTested, score, useTemplates } from './Marketplace'
+import { AppLogo, isOwn, isTested, score, useTemplates } from './Marketplace'
 
 // The Create box: one search over everything a project can run. Databases,
 // apps and your own repositories are found here; GitHub and Docker Hub are
@@ -72,17 +72,20 @@ async function ownRepositories(): Promise<GitHubRepository[]> {
   return lists.flat()
 }
 
-export function CreateBox({ env, onPick, onNewEnv, onExport, onClose }: {
+export function CreateBox({ env, onPick, onNewEnv, onExport, onSave, project, onClose }: {
   env: string
   onPick: (c: Creating) => void
   onNewEnv: () => void
   onExport: () => void
+  onSave?: () => void
+  project: string
   onClose: () => void
 }) {
   const [query, setQuery] = useState('')
   const [at, setAt] = useState(0)
   const id = useId()
   const templates = useTemplates().list
+  const saved = templates?.find((t) => t.saved?.project === project && t.saved.environment === env)?.title
   const mine = useResource(ownRepositories, []).data
   const q = query.trim()
   const low = q.toLowerCase()
@@ -111,7 +114,7 @@ export function CreateBox({ env, onPick, onNewEnv, onExport, onClose }: {
       ...engines.filter((e) => has(`${e.label} ${e.id} database ${also[e.id] ?? ''}`)).map((e) => ({ id: `db ${e.id}`, group: 'Databases', tile: tileOf({ database: { engine: e.id } }),
         title: e.label, text: e.blurb, pick: () => onPick({ kind: 'database', engine: e.id }) })),
       ...apps.map((t) => ({ id: `app ${t.catalogue ?? ''}/${t.name}`, group: 'Apps, ready to use', tile: <AppLogo t={t} size="sm" />, title: t.title, text: t.description,
-        meta: isTested(t) || t.tried?.ok ? undefined : <span title={t.tried ? 'It did not start on a test server' : 'From a template catalogue, not tested by Slipway'}><Pill tone="warn">{t.tried ? 'Did not start' : 'Community'}</Pill></span>, pick: () => onPick({ kind: 'template', template: t }) })),
+        meta: isOwn(t) ? 'Yours' : isTested(t) || t.tried?.ok ? undefined : <span title={t.tried ? 'It did not start on a test server' : 'From a template catalogue, not tested by Slipway'}><Pill tone="warn">{t.tried ? 'Did not start' : 'Community'}</Pill></span>, pick: () => onPick({ kind: 'template', template: t }) })),
       ...own.map((r) => ({ id: `own ${r.url}`, group: 'Your repositories', tile: tileOf({ git: { repository: r.url } }),
         title: <>{r.full_name}{r.private && <Icon name="lock" className="ml-1.5 inline size-3 text-zinc-500" />}</>, meta: r.pushed_at && <Time iso={r.pushed_at} />,
         pick: () => onPick({ kind: 'git', source: r.url, branch: r.default_branch || 'main' }) })),
@@ -168,7 +171,7 @@ export function CreateBox({ env, onPick, onNewEnv, onExport, onClose }: {
         </ul>
         {!q && (
           <div className="mt-2 border-t border-line pt-2">
-            {([['plus', 'New environment', onNewEnv], ['code', `Export ${env} as a file`, onExport]] as const).map(([icon, text, go]) => (
+            {([['plus', 'New environment', onNewEnv], ...(onSave ? [['tidy', saved ? `Update the ${saved} template` : `Save ${env} as a template`, onSave] as const] : []), ['code', `Export ${env} as a file`, onExport]] as const).map(([icon, text, go]) => (
               <button key={text} type="button" onClick={go} className="flex w-full items-center gap-3 rounded-lg px-2.5 py-1.5 text-left text-sm text-zinc-300 hover:bg-hover">
                 <span className="grid w-7 place-items-center"><Icon name={icon} className="size-4 text-zinc-500" /></span>{text}
               </button>

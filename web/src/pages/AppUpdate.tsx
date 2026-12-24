@@ -108,7 +108,7 @@ export function AppUpdateDialog({ stack, onClose, onUpdated }: { stack: Stack; o
           </Scroll>
           {update.asks.map((i, n) => (
             <Field key={i.key} label={i.label} hint={i.hint ?? 'The new version needs it.'}>
-              <Input value={values[i.key] ?? ''} data-autofocus={n === 0 || undefined} onChange={(e) => setValues({ ...values, [i.key]: e.target.value })} />
+              <Input type={i.kind === 'secret' ? 'password' : 'text'} autoComplete={i.kind === 'secret' ? 'new-password' : undefined} value={values[i.key] ?? ''} data-autofocus={n === 0 || undefined} onChange={(e) => setValues({ ...values, [i.key]: e.target.value })} />
             </Field>
           ))}
           {error && <ErrorNote>{error}</ErrorNote>}

@@ -33,7 +33,8 @@ type TemplateDeploy struct {
 	Credentials []templates.Credential `json:"credentials"`
 }
 
-// Templates lists the verified templates, then the community ones from
+// Templates lists the verified templates, then people's own, then the
+// community ones from
 // the enabled catalogues.
 func (cp *ControlPlane) Templates(ctx context.Context) ([]templates.Template, error) {
 	all, err := templates.All()
@@ -44,7 +45,11 @@ func (cp *ControlPlane) Templates(ctx context.Context) ([]templates.Template, er
 	if err != nil {
 		return nil, err
 	}
-	return append(all, community...), nil
+	own, err := cp.ownTemplates(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return slices.Concat(all, own, community), nil
 }
 
 // Template returns one template: a verified one, or with catalogue set, one
@@ -56,6 +61,13 @@ func (cp *ControlPlane) Template(ctx context.Context, name, catalogue string) (t
 			return t, ErrNotFound
 		}
 		return t, err
+	}
+	if catalogue == templates.OwnCatalogue {
+		saved, err := cp.store.OwnTemplate(ctx, name)
+		if err != nil {
+			return templates.Template{}, storeErr(err)
+		}
+		return ownTemplateView(saved)
 	}
 	community, err := cp.communityTemplates(ctx)
 	if err != nil {
@@ -104,7 +116,8 @@ func (cp *ControlPlane) DeployTemplate(ctx context.Context, project, env, name s
 	st := state.Stack{Project: project, Environment: env, Name: stack, Kind: state.StackSlipway,
 		Template: &state.StackTemplate{Name: t.Name, Title: t.Title, Catalogue: t.Catalogue, Inputs: map[string]string{}}}
 	for k, v := range req.Inputs {
-		if v = strings.TrimSpace(v); v != "" {
+		secret := slices.ContainsFunc(t.Inputs, func(in templates.Input) bool { return in.Key == k && in.Kind == templates.KindSecret })
+		if v = strings.TrimSpace(v); v != "" && !secret {
 			st.Template.Inputs[k] = v
 		}
 	}

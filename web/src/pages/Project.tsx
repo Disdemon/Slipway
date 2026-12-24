@@ -20,6 +20,7 @@ import { ServicePanel } from './ServicePanel'
 import { ProjectLogs, ProjectMetrics } from './Observe'
 import { AuditLog } from './Audit'
 import { Timeline } from './Timeline'
+import { SaveTemplate, TemplateCard } from './SaveTemplate'
 import { CreateStack, ExportEnvironment } from './Stacks'
 import { useCan } from '../me'
 
@@ -32,6 +33,7 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
   const [rawAudit, setRawAudit] = useState(false)
   const [exporting, setExporting] = useState(false)
   const [copying, setCopying] = useState(false)
+  const [saving, setSaving] = useState(false)
   const deploy = useCan('developer')
   const admin = useCan('admin')
   const { project: name, env } = route
@@ -113,7 +115,8 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
 
       {creating?.kind === 'search' && environment && (
         <CreateBox env={env} onPick={create} onClose={() => setCreating(null)}
-          onNewEnv={() => { setCreating(null); setNewEnv(true) }} onExport={() => { setCreating(null); setExporting(true) }} />
+          onNewEnv={() => { setCreating(null); setNewEnv(true) }} onExport={() => { setCreating(null); setExporting(true) }}
+          onSave={services.length > 0 && !environment.preview ? () => { setCreating(null); setSaving(true) } : undefined} project={name} />
       )}
       {(creating?.kind === 'image' || creating?.kind === 'git') && environment && (
         <CreateService kind={creating.kind} initial={creating} onDatabase={(engine) => setCreating({ kind: 'database', engine })} project={name} env={env} nodes={data.nodes} onClose={() => setCreating(null)} onCreated={(svc) => {
@@ -130,6 +133,7 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
       {creating?.kind === 'compose' && environment && (
         <CreateStack project={name} env={env} onClose={() => setCreating(null)} onCreated={reload} />
       )}
+      {saving && <SaveTemplate project={name} env={env} onClose={() => setSaving(false)} />}
       {exporting && <ExportEnvironment project={name} env={env} onClose={() => setExporting(false)} />}
       {copying && (
         <CopyChanges project={project} current={env} services={data.services.filter((s) => s.project === name)} onClose={() => setCopying(false)}
@@ -513,6 +517,8 @@ function ProjectSettings({ project: p, env, services, nodes, onNewEnv, onChanged
         {here && !here.preview && <ReviewCard key={`review-${env}`} project={p.name} env={env} on={!!here.review_changes} canEdit={deploy} onChanged={onChanged} />}
 
         <PreviewsCard project={p} services={mine} />
+
+        {deploy && here && !here.preview && mine.some((s) => s.environment === env) && <TemplateCard key={`template-${env}`} project={p.name} env={env} />}
 
         <RulesCard project={p.name} title="Alerts" />
 

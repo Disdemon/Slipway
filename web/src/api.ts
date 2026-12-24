@@ -605,9 +605,20 @@ export type FileContent = {
 // built in and deploy-tested, or a community one from a catalogue, which is
 // not (ADR-038). A community template in the list comes without its file,
 // notes and parts.
-export type TemplateInput = { key: string; label: string; hint?: string; kind: 'domain' | 'email' | 'text'; default?: string; optional?: boolean }
-export type TemplatePart = { name: string; image?: string; engine?: Engine; version?: string; port?: number; volumes?: string[]; uses?: string[] }
+export type TemplateInput = { key: string; label: string; hint?: string; kind: 'domain' | 'email' | 'text' | 'secret'; default?: string; optional?: boolean }
+export type TemplatePart = { name: string; image?: string; repository?: string; engine?: Engine; version?: string; port?: number; volumes?: string[]; uses?: string[] }
+// OwnTemplateDraft is what saving an environment as a template would do
+// (ADR-084): a value is kept, made anew or asked for.
+export type OwnTemplateChoice = 'keep' | 'new' | 'ask'
+export type OwnTemplateValue = { service: string; key: string; secret?: boolean; value?: string; sensitive?: boolean; choice: OwnTemplateChoice }
+export type OwnTemplateDraft = {
+  name: string; title: string; description: string; category: string; replaces?: boolean
+  services: string[]; domains: string[]; values: OwnTemplateValue[]; notes: string[]
+}
 export type Template = {
+  // made are the secrets made for it when it is deployed, by service.
+  made?: Record<string, string[]>
+  saved?: { project: string; environment: string; by?: string; at: string }
   name: string
   title: string
   description: string
@@ -625,7 +636,7 @@ export type Template = {
   logo?: string
   file: string
   notes: string
-  tier: 'verified' | 'community'
+  tier: 'verified' | 'community' | 'own'
   catalogue?: string
   tags?: string[]
   source?: string
@@ -1775,6 +1786,10 @@ export const api = {
   templates: () => call<{ templates: Template[] }>('GET', '/api/v1/templates').then((r) => r.templates),
   template: (name: string, catalogue?: string) =>
     call<Template>('GET', `/api/v1/templates/${encodeURIComponent(name)}${catalogue ? `?catalogue=${encodeURIComponent(catalogue)}` : ''}`),
+  draftTemplate: (project: string, env: string) => call<OwnTemplateDraft>('GET', `${proj(project)}/template?environment=${encodeURIComponent(env)}`),
+  saveTemplate: (project: string, env: string, body: { name: string; title: string; description: string; category: string; choices: Record<string, OwnTemplateChoice> }) =>
+    call<Template>('POST', `${proj(project)}/template?environment=${encodeURIComponent(env)}`, body),
+  removeTemplate: (name: string) => call<void>('DELETE', `/api/v1/own-templates/${encodeURIComponent(name)}`),
   deployTemplate: (project: string, env: string, name: string, body: { stack?: string; inputs: Record<string, string> }, catalogue?: string) =>
     call<TemplateDeploy>('POST', `${proj(project)}/templates/${encodeURIComponent(name)}${catalogue ? `?catalogue=${encodeURIComponent(catalogue)}` : ''}`,
       { environment: env, ...body }),

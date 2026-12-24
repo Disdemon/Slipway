@@ -165,6 +165,8 @@ var auditActions = map[string]string{
 	"PUT /api/v1/projects/{project}/services/{name}/pitr":                      "pitr.settings",
 	"POST /api/v1/projects/{project}/services/{name}/pitr/restore":             "pitr.restore",
 	"POST /api/v1/projects/{project}/services/{name}/switch":                   "database.switch",
+	"POST /api/v1/projects/{project}/template":                                 "template.save",
+	"DELETE /api/v1/own-templates/{name}":                                      "template.remove",
 	"POST /api/v1/template-catalogues":                                         "template_catalogue.add",
 	"POST /api/v1/template-catalogues/refresh":                                 "template_catalogue.refresh",
 	"PUT /api/v1/template-catalogues/{id}":                                     "template_catalogue.update",

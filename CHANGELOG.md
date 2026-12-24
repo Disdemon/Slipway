@@ -104,6 +104,10 @@ workflow fails for a tag without one.
   into a new project or one you have. Twenty are tested by Slipway every week.
   A test server starts each of the others every week too, and the Marketplace
   says which ones start and why one did not.
+- **Your own templates.** Save a project as a template from its **Create** menu,
+  and deploy it again in one step. Domains are asked for, secrets are made anew
+  or asked for and never saved, and saving it again offers the change to what
+  you deployed from it. In the terminal it is `slip templates save`.
 - **Updates for Marketplace apps.** When a newer version of an app you deploy
   from now on is out, the project says so. You see every change before it is
   made, and what you changed yourself stays. In the terminal it is

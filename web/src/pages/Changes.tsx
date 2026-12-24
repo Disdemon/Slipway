@@ -149,7 +149,7 @@ function Review({ project, env, services, message: initial, onClose, onChanged }
 }
 
 // Scroll fades out at the bottom while there is more below.
-export function Scroll({ children, tall }: { children: ReactNode; tall?: boolean }) {
+export function Scroll({ children, tall, full }: { children: ReactNode; tall?: boolean; full?: boolean }) {
   const box = useRef<HTMLDivElement>(null)
   const [more, setMore] = useState(false)
   const measure = () => {
@@ -159,7 +159,7 @@ export function Scroll({ children, tall }: { children: ReactNode; tall?: boolean
   useEffect(measure)
   return (
     <div className="relative -mx-6">
-      <div ref={box} onScroll={measure} tabIndex={0} aria-label="Changes" className={`${tall ? 'max-h-[max(40vh,calc(100dvh-25rem))]' : 'max-h-[52vh]'} space-y-3 overflow-y-auto px-6 focus:outline-none`}>{children}</div>
+      <div ref={box} onScroll={measure} tabIndex={0} aria-label="Changes" className={`${full ? 'max-h-[calc(100dvh-12rem)] border-y border-line py-4 max-sm:max-h-[calc(100dvh-14rem)]' : tall ? 'max-h-[max(40vh,calc(100dvh-25rem))]' : 'max-h-[52vh]'} space-y-3 overflow-y-auto px-6 focus:outline-none`}>{children}</div>
       {more && <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-linear-to-t from-panel to-transparent" />}
     </div>
   )

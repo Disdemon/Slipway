@@ -79,6 +79,32 @@ The name is that of the app's stack: the template's own, unless you gave another
 
 Slipway never updates an app by itself. Apps deployed with an older Slipway than the one that added updates are not marked. Neither is an app whose file you replaced with your own.
 
+## Save your own template
+
+Save a project you have running, and deploy it again in one step, for another customer or a new project.
+
+1. In the project, press **Create**, then **Save production as a template**. It is also in the project's **Settings**.
+2. Give it a title. Look at what it does with each password and key: *Make a new one* or *Ask each time*.
+3. Open **other variables** to have it ask for some of those too. The rest keep their values.
+4. Press **Save template**. It is now first in the Marketplace, under **Your templates**.
+
+- It asks for a domain in place of each one the project has, also where a variable contains it.
+- The values of secrets are never saved. A variable that looks like a password or key is asked for, unless you choose otherwise.
+- Volumes and databases start empty.
+- Cron jobs, the server a service runs on and a database's public address are not part of it. The dialog lists what is left out.
+- Everyone who signs in to your Slipway can see and deploy it, including the variables it keeps.
+
+Update the template when the project has changed: **Update template** is on the template's page and in the project's **Settings**. What you deployed from the template is then offered an [update](#update-an-app).
+
+```sh
+slip templates save --project shop --title Shop                      # show what it would ask for and keep
+slip templates save --project shop --title Shop --ask web.SHOP_NAME --yes
+slip templates deploy --project new-shop --domain new.example.com --set stripe_key=KEY own/shop
+slip templates rm own/shop
+```
+
+Developers can save a template. Admins can remove one.
+
 ### Manage catalogues
 
 Admins choose where templates come from, under **Settings → Templates**, or:
@@ -104,5 +130,6 @@ slip templates catalogues rm acme
 - [ADR-021: Templates](/adr/0021-templates/)
 - [ADR-038: Community templates](/adr/0038-community-templates/)
 - [ADR-072: The marketplace](/adr/0072-marketplace/)
+- [ADR-084: Your own templates](/adr/0084-own-templates/)
 - [ADR-083: Updating apps](/adr/0083-app-updates/)
 - [ADR-081: Trying the community apps](/adr/0081-catalogue-checks/)

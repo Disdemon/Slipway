@@ -123,6 +123,7 @@ Commands:
   templates [ls|show]                  List the app templates, or show one (community ones as catalogue/name)
   templates catalogues [ls|add|on|off|rm|refresh]
                                        Manage where community templates come from
+  templates save --title T             Make a template of your own from a project
   templates deploy --domain D <name>   Deploy an app such as Plausible or Gitea, with its databases
   up [-f slipway.toml] [--prune]       Apply a slipway.toml, uploading the folders it builds
   validate [-f slipway.toml]           Check a slipway.toml without applying it
@@ -525,6 +526,9 @@ Usage: slip templates [ls] [--verified|--community]
        slip templates show <template>
        slip templates deploy [--project P] [--environment E] [--name N] --domain D [--set KEY=VALUE]... [--untested] <template>
        slip templates update [--project P] [--environment E] [--set KEY=VALUE]... [--yes] <name>
+       slip templates save [--project P] [--environment E] --title T [--name N] [--description D] [--category C]
+                           [--ask|--new|--keep SERVICE.KEY]... [--yes]
+       slip templates rm own/<name>
        slip templates catalogues [ls]
        slip templates catalogues add [--title T] [--token TOKEN] <name> <https://.../index.json>
        slip templates catalogues on|off|rm|refresh <name>
@@ -542,6 +546,10 @@ are printed once, when it is deployed: keep them.
 slip templates update shows what the newer version of an app's template
 changes, and makes the changes with --yes. The name is its stack's. What you
 changed yourself stays as it is.
+
+slip templates save makes a template of your own from an environment, named
+own/N. Without --yes it only shows what it would ask for, make anew and keep.
+A secret's value is never part of it: --new makes one each time, --ask asks.
 
 Catalogues are managed by admins: Slipway's own can be turned off; others
 are added by URL, with a bearer token for a private one.
