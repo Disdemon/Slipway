@@ -64,16 +64,18 @@ export const Line = memo(function Line({ stamp, server, service, onService, tone
   level?: Level
   children: ReactNode
 }) {
+  // On a phone, who printed it takes a row of its own, above the line.
+  const from = !!service || !!server
   const edge = { error: 'border-rose-400 bg-rose-500/10', warn: 'border-amber-400 bg-amber-500/5', debug: 'border-transparent', '': 'border-transparent' }[level]
   return (
-    <div className={`flex gap-x-3 border-l-2 px-3 py-px hover:bg-raised/60 max-sm:flex-wrap ${edge}`}>
+    <div className={`flex gap-x-3 border-l-2 px-3 py-px hover:bg-raised/60 ${from ? 'max-sm:flex-wrap' : ''} ${edge}`}>
       {stamp && <LineTime iso={stamp} />}
       {service && (
         <button type="button" tabIndex={-1} onClick={() => onService?.(service)} title={`Logs of ${service}`}
-          className="w-28 shrink-0 truncate text-left text-zinc-400 hover:text-accent-strong hover:underline max-sm:w-auto">{service}</button>
+          className="w-28 shrink-0 self-start truncate text-left text-zinc-400 hover:text-accent-strong hover:underline max-sm:w-auto">{service}</button>
       )}
       {server && <span className="shrink-0 text-zinc-500">{server}</span>}
-      <span className={`min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere] max-sm:basis-full ${tone ?? levelTone[level]}`}>{children}</span>
+      <span className={`min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere] ${from ? 'max-sm:basis-full' : ''} ${tone ?? levelTone[level]}`}>{children}</span>
     </div>
   )
 })

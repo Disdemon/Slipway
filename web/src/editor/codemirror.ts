@@ -48,11 +48,16 @@ const theme = EditorView.theme({
   '.cm-searchMatch-selected': { backgroundColor: 'var(--selection)' },
   '.cm-panels': { backgroundColor: colour('raised'), color: colour('zinc-200'), fontFamily: 'var(--font-sans)' },
   '.cm-panels-top': { borderBottom: `1px solid ${colour('line')}` },
-  // Its own letters are very small.
-  '.cm-panel.cm-search, .cm-panel.cm-search label, .cm-panel.cm-search input, .cm-panel.cm-search button': { fontSize: 'var(--text-2xs, 0.75rem)' },
-  '.cm-textfield': { backgroundColor: colour('canvas'), border: `1px solid ${colour('line-strong')}`, borderRadius: '6px' },
+  // It looks like the dashboard's own fields and buttons.
+  '.cm-panel.cm-search': { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px', padding: '8px 32px 8px 8px' },
+  '.cm-panel.cm-search br': { flexBasis: '100%', content: '""', height: '0' },
+  '.cm-panel.cm-search, .cm-panel.cm-search label, .cm-panel.cm-search input, .cm-panel.cm-search button': { fontFamily: 'var(--font-sans)', fontSize: '0.75rem', lineHeight: '1rem', margin: '0' },
+  '.cm-panel.cm-search label': { display: 'inline-flex', alignItems: 'center', gap: '4px', color: colour('zinc-400') },
+  '.cm-panel.cm-search input[type=checkbox]': { accentColor: colour('accent') },
+  '.cm-panel.cm-search button[name=close]': { top: '6px', right: '8px', fontSize: '1rem', color: colour('zinc-400'), padding: '2px 6px' },
+  '.cm-textfield': { backgroundColor: colour('canvas'), color: 'inherit', border: `1px solid ${colour('line-strong')}`, borderRadius: '6px', padding: '4px 8px' },
   '.cm-textfield:focus': { outline: `2px solid ${colour('accent')}` },
-  '.cm-button': { backgroundImage: 'none', backgroundColor: colour('panel'), border: `1px solid ${colour('line-strong')}`, borderRadius: '6px' },
+  '.cm-button': { backgroundImage: 'none', backgroundColor: colour('panel'), border: `1px solid ${colour('line-strong')}`, borderRadius: '6px', padding: '4px 8px' },
   '.cm-button:active': { backgroundImage: 'none', backgroundColor: colour('hover') },
 })
 
@@ -74,6 +79,12 @@ export type Options = {
   placeholder?: string
   label: string
 }
+
+// The words of the find panel.
+const phrases = EditorState.phrases.of({
+  next: 'Next', previous: 'Previous', all: 'Select all', replace: 'Replace', 'replace all': 'Replace all',
+  'match case': 'Match case', regexp: 'Pattern (regex)', 'by word': 'Whole words',
+})
 
 // A change that came from outside is not told back to whoever made it.
 const outside = Annotation.define<boolean>()
@@ -112,7 +123,7 @@ export function create(root: ShadowRoot, o: Options, onChange: (value: string) =
     state: EditorState.create({
       doc: o.value,
       extensions: [
-        own, lineNumbers(), history(), bracketMatching(), search({ top: true }), highlightSelectionMatches(),
+        own, lineNumbers(), history(), bracketMatching(), search({ top: true }), phrases, highlightSelectionMatches(),
         keymap.of([...searchKeymap, ...historyKeymap, ...defaultKeymap]),
         theme, syntaxHighlighting(highlight),
         settings.of(of(o)),

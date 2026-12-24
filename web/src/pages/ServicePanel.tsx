@@ -560,6 +560,9 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
   const others = siblings.filter((x) => x.name !== s.name)
   const shared = useResource(['shared', s.project, s.environment], () => api.shared(s.project, s.environment)).data
   const hasShared = !!shared && Object.keys(shared.env ?? {}).length + (shared.secret_keys ?? []).length > 0
+  // The raw editor has all but the secrets.
+  const asRaw = () => rows.filter((r) => !r.secret && !r.removed && r.key).map((r) => `${r.key}=${r.value}`).join('\n')
+  const hidden = rows.filter((r) => r.secret && !r.removed).length
   const cell = 'h-8 min-w-0 text-ellipsis rounded-md border border-transparent bg-transparent px-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 hover:border-line focus:border-accent focus:bg-canvas focus:outline-none'
 
   return (
@@ -567,7 +570,7 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
       <div className="flex-1 space-y-6 p-6">
         <Section title={plural(rows.filter((r) => !r.removed).length, 'variable')} hint="for this service in this environment" actions={
           <>
-            <Button size="sm" variant="ghost" onClick={() => setRaw(raw === null ? rows.filter((r) => !r.secret && !r.removed && r.key).map((r) => `${r.key}=${r.value}`).join('\n') : null)}>
+            <Button size="sm" variant="ghost" onClick={() => setRaw(raw === null ? asRaw() : null)}>
               <Icon name="code" className="size-3.5" /> {raw === null ? 'Raw editor' : 'Table'}
             </Button>
             <Button size="sm" variant="ghost" onClick={() => add(true)}><Icon name="lock" className="size-3.5" /> New secret</Button>
@@ -578,9 +581,9 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
             <div className="space-y-2">
               <Editor value={raw} onChange={setRaw} language="ini" wrap aria-label="Variables as KEY=VALUE lines"
                 className="min-h-46 w-full rounded-xl border border-line bg-canvas text-xs leading-relaxed text-zinc-100 focus-within:border-accent" />
-              <div className="flex items-center justify-between text-xs text-zinc-500">
-                <span>One KEY=VALUE per line, like a .env file. Secrets are not shown here and stay as they are.</span>
-                <Button size="sm" variant="accent" onClick={() => applyRaw(raw)}>Update variables</Button>
+              <div className="flex items-center justify-between gap-3 text-xs text-zinc-500">
+                <span>One KEY=VALUE per line, like a .env file.{hidden > 0 && ` ${plural(hidden, 'secret')} ${hidden === 1 ? 'is' : 'are'} not shown here and ${hidden === 1 ? 'stays as it is' : 'stay as they are'}.`}</span>
+                <Button size="sm" variant="accent" disabled={raw === asRaw()} onClick={() => applyRaw(raw)}>Update variables</Button>
               </div>
             </div>
           ) : rows.length + gone.length === 0 ? (

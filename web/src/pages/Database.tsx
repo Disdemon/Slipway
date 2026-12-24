@@ -703,7 +703,7 @@ export function VolumeBackupsTab({ s, onChanged, inside }: { s: Service; onChang
         {storage.data && !configured && (
           <div className="mb-3 rounded-xl border border-amber-500/25 bg-amber-400/5 px-4 py-3 text-sm text-amber-200">
             {files && schedule ? 'These files are not backed up: backups have nowhere to go.' : files ? 'Backups need an S3-compatible bucket somewhere else, as a copy here is lost with the server.' : 'Backups need an S3-compatible bucket.'}{' '}
-            <Link to="/settings#backups" className="underline">Set one in Settings</Link>.
+            <Link to="/settings#backups" className="underline">Set a bucket in Settings</Link>.
           </div>
         )}
         {error && <div className="mb-3"><ErrorNote>{error}</ErrorNote></div>}

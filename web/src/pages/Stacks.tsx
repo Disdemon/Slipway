@@ -100,9 +100,9 @@ export function CreateStack({ initial, project, env, onClose, onCreated }: {
           <Input mono value={name} onChange={(e) => { setNamed(true); setName(e.target.value.toLowerCase()) }} placeholder="app" />
         </Field>
         {error && <ErrorNote>{error}</ErrorNote>}
-        <div className="flex items-center justify-between gap-2 pt-2">
+        <div className="flex items-center justify-between gap-3 pt-2 max-sm:flex-col max-sm:items-stretch">
           <span className="text-xs text-zinc-500">Postgres, MySQL, MariaDB, MongoDB and Redis with a password become databases with backups.</span>
-          <div className="flex gap-2">
+          <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={onClose}>Cancel</Button>
             <Button variant="accent" type="submit" busy={busy} disabled={!ready}><Icon name="rocket" /> Deploy</Button>
           </div>

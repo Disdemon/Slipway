@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type { LogLine, LogSearch, LogSearchQuery } from '../api'
-import { plural } from '../cluster'
 import { Button, CopyButton, ErrorNote, Icon } from '../ui'
 import { Line, LogFrame, idOf, levelOf, useStick } from './LogLines'
 
@@ -137,7 +136,7 @@ export function LogHistory({ id, name, search: find, tabs, onService, start }: {
       {result && (
         <>
           <div className="flex min-h-7 items-center justify-between gap-2 text-xs text-zinc-500">
-            <span className="flex-1">{lines.length > 0 && plural(lines.length, 'line')}</span>
+            <span className="flex-1">{lines.length > 0 && `${lines.length.toLocaleString()} ${lines.length === 1 ? 'line' : 'lines'}`}</span>
             {result.more_before && asked && (
               <Button size="sm" variant="ghost" busy={busy} onClick={() => void run({ ...asked, until: result.more_before }, result)}>
                 Load older lines
@@ -158,7 +157,7 @@ export function LogHistory({ id, name, search: find, tabs, onService, start }: {
         </>
       )}
       <p className="text-xs text-zinc-500">
-        Each server keeps its own lines. Retention, HTTP request logs and drains are in Settings.
+        Each server keeps its own lines. How long, whether HTTP requests are kept, and where else logs are sent, is in Settings.
       </p>
     </>
   )
