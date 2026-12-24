@@ -606,7 +606,7 @@ function BackupRows({ list, active, onDownload, onRestore }: {
 // Repository shows what opens a service's encrypted backups without Slipway,
 // and says so when that is the only thing that would.
 function Repository({ id }: { id: string }) {
-  const own = useResource(api.controlPlaneBackup, []).data
+  const own = useResource(['control-plane-backup'], api.controlPlaneBackup).data
   const [found, setFound] = useState<{ address?: string; password: string } | null>(null)
   const [error, setError] = useState('')
   const show = async () => {

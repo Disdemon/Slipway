@@ -1,31 +1,19 @@
 // Types and calls for the slipd API (docs/adr). Every call is same-origin;
 // changes carry X-Slipway-Request, which slipd requires with a session.
 
+// The shapes slipd sends are named here from api.gen.ts, which is made from
+// internal/api/openapi.json: run `pnpm api-types` after that changes. Where
+// the document says less than the dashboard relies on, a type is narrowed or
+// written out.
+type S = components['schemas']
+// Narrow is T with the fields of N in place of its own.
+type Narrow<T, N> = Omit<T, keyof N> & N
+
+import type { components } from './api.gen'
+
 // Role is what a member may do, most first (ADR-031).
 export type Role = 'owner' | 'admin' | 'developer' | 'viewer'
-export type User = {
-  id: string
-  email: string
-  role: Role
-  created_at: string
-  totp?: boolean
-  // must_change_password: an Admin's temporary password, to change first.
-  must_change_password?: boolean
-  // all_projects is false when a Developer or Viewer reaches only projects.
-  all_projects?: boolean
-  projects?: string[]
-  last_seen_at?: string | null
-  // has_password is false for a member who signs in only with single
-  // sign-on or a passkey.
-  has_password?: boolean
-  passkeys?: number
-  // sso lists the providers the member's accounts are linked at.
-  sso?: string[]
-  // sign_in_method says how this session signed in: password, passkey or
-  // sso:<provider>.
-  sign_in_method?: string
-  signed_in_at?: string
-}
+export type User = Narrow<S['User'], { role: Role; signed_in_at?: string }>
 
 const rank: Record<Role, number> = { viewer: 1, developer: 2, admin: 3, owner: 4 }
 
@@ -43,20 +31,7 @@ export type NewMember = { email: string; password: string; role: Role; all_proje
 export type SSOButton = { id: string; name: string }
 export type SignInOptions = { sso: SSOButton[]; passkeys: boolean; dashboard_url?: string }
 export type SSOProviderID = 'google' | 'github' | 'oidc'
-export type SSOProvider = {
-  id: SSOProviderID
-  name: string
-  client_id: string
-  issuer?: string
-  trust_email?: boolean
-  join_domains: string[]
-  join_orgs: string[]
-  join_role: 'developer' | 'viewer'
-  join_projects: string[]
-  has_secret: boolean
-  callback_url: string
-  updated_at: string
-}
+export type SSOProvider = Narrow<S['SSOProviderView'], { id: SSOProviderID; join_role: 'developer' | 'viewer' }>
 export type SSOSettings = { providers: SSOProvider[]; callback_base: string; require_sso: boolean }
 export type SSOProviderInput = Omit<SSOProvider, 'id' | 'has_secret' | 'callback_url' | 'updated_at'> & { client_secret: string }
 // PasskeyChallenge's options go to navigator.credentials (see webauthn.ts).
@@ -69,9 +44,9 @@ export type Passkey = { id: string; name: string; created_at: string; last_used_
 export type TOTPSetup = { secret: string; uri: string; qr: string }
 
 export type SettingsChange = { command?: string; entrypoint?: string; user?: string; keep_running?: boolean } & Partial<Pick<Spec, 'once' | 'wait_for' | 'container' | 'health' | 'memory_bytes' | 'cpu_millis' | 'memory_reserved_bytes' | 'cpu_reserved_millis' | 'volumes' | 'ports'>>
-export type FreeDomain = { host: string; server?: string; address?: string; message?: string }
+export type FreeDomain = S['FreeDomain']
 // A one-time token for a new server, and the command that uses it.
-export type JoinToken = { token: string; expires_at: string; uses: number; join_command: string; install_command: string }
+export type JoinToken = S['IssuedToken']
 // proxied sends the domain's records through Cloudflare's proxy, when
 // Slipway manages its DNS (ADR-044).
 // no_cache asks Cloudflare to store none of its answers (ADR-087).
@@ -137,25 +112,18 @@ export type Container = {
   keep_capabilities?: string[]
 }
 
-export type Once = { retries?: number; timeout_seconds?: number }
+export type Once = S['Once']
 
 export type PreDeploy = { command: string; timeout_seconds?: number }
 
 // PreDeployLog is what a deploy's pre-deploy command did; output is the end
 // of what it printed, once it finished.
-export type PreDeployLog = { deploy: number; command?: string; status?: PreDeployStatus; output?: string }
+export type PreDeployLog = S['PreDeployLog']
 export type PreDeployStatus = 'succeeded' | 'failed'
 
 export type DeployStatus = 'pending' | 'succeeded' | 'failed' | 'superseded'
 
-export type DeploySummary = {
-  number: number
-  status: DeployStatus
-  message?: string
-  rollback_of?: number
-  automatic?: boolean
-  pre_deploy_status?: PreDeployStatus
-}
+export type DeploySummary = S['DeploySummary']
 
 export type Deploy = DeploySummary & { spec: Spec; created_at: string; finished_at?: string; changes?: string[] }
 
@@ -188,7 +156,7 @@ export type WorkloadStatus = { state: string; container_id?: string; message?: s
 export type SleepStatus = { asleep_since?: string; woken_at?: string; wake_ms?: number }
 
 // What is wrong with a running container, or went wrong in the last day.
-export type Trouble = { kind: string; text: string; at: string; ongoing: boolean }
+export type Trouble = S['Trouble']
 
 // One copy of a service that runs as several (replicas).
 export type BuildScope = 'runtime' | 'build' | 'build-only'
@@ -363,60 +331,17 @@ export type NodeSystemDetails = NodeSystem & {
   install?: { started_at: string; finished_at?: string; count: number; security_only: boolean; docker: boolean; error?: string; output?: string }
 }
 
-export type NodeCapacity = {
-  cpus: number
-  memory_total: number
-  memory_used: number
-  cpu_percent: number
-  disk_used: number
-  disk_total: number
-  memory_for_apps: number
-  memory_reserved: number
-  memory_limits: number
-  services: number
-  unlimited: number
-  cpu_reserved_millis: number
-  warning?: string
-  note?: string
-}
+export type NodeCapacity = S['NodeCapacity']
 
 // What a service used in the last days, and a limit to suggest from it. CPU
 // is a percentage of one core.
-export type ServiceUsage = {
-  days: number
-  minutes: number
-  memory_now: number
-  memory_average: number
-  memory_peak: number
-  cpu_now: number
-  cpu_average: number
-  cpu_peak: number
-  suggested_memory_bytes?: number
-  advice: string
-}
+export type ServiceUsage = S['ServiceUsage']
 
-export type NodeCloud = {
-  id: string
-  provider: string
-  name: string
-  region: string
-  size: string
-  monthly: number
-  currency: string
-  ipv4?: string
-  ipv6?: string
-}
+export type NodeCloud = S['NodeCloud']
 
 // Cloud servers, DNS records and wildcard certificates (ADR-044).
-export type CloudProvider = { id: string; title: string; configured: boolean }
-export type CloudServer = NodeCloud & {
-  provider_id: string
-  image: string
-  status: 'creating' | 'booting' | 'ready' | 'failed' | 'destroying'
-  message?: string
-  node_id?: string
-  created_at: string
-}
+export type CloudProvider = S['CloudProvider']
+export type CloudServer = Narrow<S['CloudServer'], { status: 'creating' | 'booting' | 'ready' | 'failed' | 'destroying' }>
 export type CloudSize = {
   id: string
   cpus: number
@@ -451,25 +376,12 @@ export type DNSStatus = { configured: boolean; updated_at?: string; zones: { id:
 export type WildcardCert = { name: string; auto: boolean; not_after?: string; issued_at?: string; status: 'pending' | 'issued' | 'failed'; message?: string; next_try?: string }
 
 // An image cleanup on a server (ADR-025).
-export type Cleanup = { at: string; trigger?: 'daily' | 'disk' | 'request'; images_removed: number; bytes_freed: number; error?: string }
+export type Cleanup = Narrow<S['Cleanup'], { trigger: 'daily' | 'disk' | 'request' | '' }>
 
 // Preview environments (ADR-009).
-export type PreviewSettings = { base?: string; domain: string; ttl_seconds: number; max: number; env?: Record<string, string>; sleep_after_minutes?: number }
+export type PreviewSettings = S['PreviewSettings']
 
-export type Preview = {
-  project: string
-  environment: string
-  repository: string
-  pr: number
-  branch: string
-  commit: string
-  title?: string
-  url?: string
-  author?: string
-  created_at: string
-  updated_at: string
-  expires_at: string
-}
+export type Preview = S['Preview']
 
 // Environment is one copy of a project's services (ADR-010).
 export type Environment = {
@@ -602,36 +514,26 @@ export type Stack = {
   applied_at: string
 }
 // AppUpdate is what updating an app to its template's newer version does.
-export type AppUpdateService = { name: string; new?: boolean; runs?: string; changes: HeldChange[]; kept: HeldChange[] }
-export type AppUpdate = { title: string; revision: string; asks: TemplateInput[]; services: AppUpdateService[]; notes: string[] }
+export type AppUpdateService = Narrow<S['AppUpdateService'], { changes: HeldChange[]; kept: HeldChange[] }>
+export type AppUpdate = Narrow<S['AppUpdate'], { asks: TemplateInput[]; services: AppUpdateService[] }>
 
 // FileEntry is a file or folder in a service's container (ADR-069).
-export type FileEntry = { name: string; kind: 'file' | 'folder' | 'other'; link?: boolean; size: number; modified?: string; mode?: string; owner?: string }
+export type FileEntry = Narrow<S['Entry'], { kind: 'file' | 'folder' | 'other' }>
 // FileListing is what a folder holds. total is set when that is more than entries.
-export type FileListing = { path: string; entries: FileEntry[]; total?: number }
-export type FileContent = {
-  path: string
-  size: number
-  modified: string
-  mode: string
-  text: string
-  binary?: boolean
-  too_large?: boolean
-  writable: boolean
-  // version changes when the file does; saveFile takes it back.
-  version: string
-}
+export type FileListing = Narrow<S['Listing'], { entries: FileEntry[] }>
+// version changes when the file does; saveFile takes it back.
+export type FileContent = S['Content']
 
 // Template is an app Slipway deploys in a step (ADR-021): a verified one,
 // built in and deploy-tested, or a community one from a catalogue, which is
 // not (ADR-038). A community template in the list comes without its file,
 // notes and parts.
-export type TemplateInput = { key: string; label: string; hint?: string; kind: 'domain' | 'email' | 'text' | 'secret'; default?: string; optional?: boolean }
-export type TemplatePart = { name: string; image?: string; repository?: string; engine?: Engine; version?: string; port?: number; volumes?: string[]; uses?: string[] }
+export type TemplateInput = Narrow<S['Input'], { kind: 'domain' | 'email' | 'text' | 'secret' }>
+export type TemplatePart = Narrow<S['Part'], { engine?: Engine }>
 // OwnTemplateDraft is what saving an environment as a template would do
 // (ADR-084): a value is kept, made anew or asked for.
 export type OwnTemplateChoice = 'keep' | 'new' | 'ask'
-export type OwnTemplateValue = { service: string; key: string; secret?: boolean; value?: string; sensitive?: boolean; choice: OwnTemplateChoice }
+export type OwnTemplateValue = Narrow<S['OwnTemplateValue'], { choice: OwnTemplateChoice }>
 export type OwnTemplateDraft = {
   name: string; title: string; description: string; category: string; replaces?: boolean
   services: string[]; domains: string[]; values: OwnTemplateValue[]; notes: string[]
@@ -715,7 +617,7 @@ export type RepositoryLook = {
   repository: string; branch: string; dockerfile?: string; port?: number; port_from?: string
   variables: LookedVariable[]; variables_from?: string; compose?: string; databases?: Engine[]
 }
-export type ImageLook = { image: string; port?: number; unavailable?: string }
+export type ImageLook = S['ImageLook']
 
 // garage is file storage, S3-compatible, rather than a database (ADR-092).
 export type Engine = 'postgres' | 'mysql' | 'mariadb' | 'mongodb' | 'redis' | 'garage'
@@ -724,19 +626,12 @@ export type Engine = 'postgres' | 'mysql' | 'mariadb' | 'mongodb' | 'redis' | 'g
 // allow lists the IPv4 networks that may connect; none means any. url leaves
 // the password as PASSWORD, the secret password_secret names; it and host are
 // missing until the server's address is known.
-export type PublicAccess = {
-  port: number
-  allow?: string[]
-  host?: string
-  cert: string
-  url?: string
-  password_secret?: string
-}
+export type PublicAccess = S['PublicAccess']
 export type BackupSchedule = '' | 'hourly' | 'daily' | 'weekly'
 export type Database = { engine: Engine; version?: string; backup?: BackupSchedule; keep?: number }
-export type VolumeBackup = { schedule?: BackupSchedule; keep?: number; stop?: boolean }
+export type VolumeBackup = Narrow<S['VolumeBackup'], { schedule?: BackupSchedule }>
 export type DrillSchedule = 'daily' | 'weekly' | 'off'
-export type DrillSettings = { schedule?: DrillSchedule; at?: string; check?: string }
+export type DrillSettings = Narrow<S['DrillSettings'], { schedule?: DrillSchedule }>
 export type DrillSummary = {
   number: number
   status: Backup['status']
@@ -789,18 +684,8 @@ export type Backup = {
   created_at: string
   finished_at?: string
 }
-export type BackupRepository = { id: string; address?: string }
-export type BackupStorage = {
-  configured: boolean
-  endpoint?: string
-  region?: string
-  bucket?: string
-  prefix?: string
-  path_style?: boolean
-  access_key?: string
-  secret_key_set?: boolean
-  updated_at?: string
-}
+export type BackupRepository = S['BackupRepositoryView']
+export type BackupStorage = S['BackupStorageView']
 export type BackupStorageInput = {
   endpoint: string
   region?: string
@@ -812,13 +697,7 @@ export type BackupStorageInput = {
 }
 
 // AI diagnosis: see docs/adr/0013-ai-diagnosis.md.
-export type AISettings = {
-  configured: boolean
-  provider?: 'anthropic'
-  model?: string
-  api_key_set?: boolean
-  updated_at?: string
-}
+export type AISettings = Narrow<S['AISettingsView'], { provider: 'anthropic' | '' }>
 export type AISettingsInput = { provider?: 'anthropic'; model?: string; api_key?: string }
 export type DiagnosisSubject = 'deploy' | 'build' | 'service'
 export type Diagnosis = {
@@ -841,18 +720,8 @@ export type Diagnosis = {
 export type AIToolName = 'restart_service' | 'rollback_service' | 'scale_service' | 'set_env_var' | 'unset_env_var' | 'deploy_image'
 export type PolicyMode = 'auto' | 'approve' | 'off'
 export type PlanStatus = 'no_action' | 'proposed' | 'blocked' | 'running' | 'succeeded' | 'failed' | 'denied' | 'expired' | 'undoing' | 'undone'
-export type PlanAction = { tool: AIToolName; service: string; deploy?: number; replicas?: number; key?: string; value?: string }
-export type PlanStep = PlanAction & {
-  why?: string
-  description: string
-  decision: PolicyMode
-  policy?: number
-  reason: string
-  status?: 'done' | 'failed' | 'skipped' | 'undone'
-  message?: string
-  deploy_number?: number
-  undo?: PlanAction
-}
+export type PlanAction = Narrow<S['PlanAction'], { tool: AIToolName }>
+export type PlanStep = Narrow<S['PlanStep'], { tool: AIToolName; decision: PolicyMode; status?: 'done' | 'failed' | 'skipped' | 'undone'; undo?: PlanAction }>
 export type Plan = {
   id: number
   project: string
@@ -873,29 +742,12 @@ export type Plan = {
   created_at: string
   finished_at?: string
 }
-export type AIPolicy = {
-  id: number
-  project?: string
-  environment?: string
-  tools?: AIToolName[]
-  mode: PolicyMode
-  days?: number[]
-  start?: string
-  end?: string
-  time_zone?: string
-  created_by?: string
-  created_at: string
-}
+export type AIPolicy = Narrow<S['AIPolicy'], { tools?: AIToolName[]; mode: PolicyMode }>
 export type AIPolicyInput = Omit<AIPolicy, 'id' | 'created_by' | 'created_at'>
 export type AITool = { name: AIToolName; title: string; description: string; decision?: { mode: PolicyMode; policy?: number; reason: string } }
 export type PlanQuery = { environment?: string; service?: string; diagnosis?: number; status?: PlanStatus[]; limit?: number }
 
-export type WorkloadLogs = {
-  logs: string
-  container_state?: string
-  failed_deploy?: number
-  failed_logs?: string
-}
+export type WorkloadLogs = S['WorkloadLogs']
 
 // The project timeline (ADR-043): what changed and what broke, newest first.
 export type TimelineKind = 'deploy' | 'rollback' | 'change' | 'alert' | 'backup' | 'restore' | 'move' | 'cron' | 'ai' | 'action' | 'skip' | 'ci'
@@ -923,32 +775,13 @@ export type TimelineQuery = { environment?: string; service?: string; since?: st
 
 // Observability (ADR-014).
 export type MetricsRange = '1h' | '6h' | '24h' | '7d'
-export type MetricPoint = {
-  at: string
-  cpu: number
-  memory_used: number
-  memory_total?: number
-  disk_used?: number
-  disk_total?: number
-  net_rx: number
-  net_tx: number
-  restarts?: number
-}
-export type Metrics = { range: MetricsRange; step_seconds: number; points: MetricPoint[] }
+export type MetricPoint = S['MetricPoint']
+export type Metrics = Narrow<S['Metrics'], { range: MetricsRange }>
 // Traffic (ADR-073): requests by how they were answered.
-export type Requests = {
-  requests: number
-  ok: number
-  redirects: number
-  client_errors: number
-  server_errors: number
-  bytes: number
-  p50_ms: number
-  p95_ms: number
-}
-export type TrafficPoint = Requests & { at: string }
-export type Traffic = { range: MetricsRange; step_seconds: number; total: Requests; points: TrafficPoint[]; off?: boolean; outdated?: string[] }
-export type TrafficPage = Requests & { method: string; path: string }
+export type Requests = S['Requests']
+export type TrafficPoint = S['TrafficPoint']
+export type Traffic = Narrow<S['Traffic'], { range: MetricsRange }>
+export type TrafficPage = S['TrafficPage']
 export type TrafficPages = { range: MetricsRange; pages: TrafficPage[]; others?: number; since?: string; unavailable?: { server: string; error: string }[] }
 export type EnvTraffic = {
   range: MetricsRange
@@ -973,24 +806,9 @@ export type Alert = {
   resolved_at?: string
 }
 // InboxItem is one thing in the member's own inbox (ADR-068).
-export type InboxItem = {
-  id: string
-  kind: 'alert' | 'approval' | 'update'
-  rule?: string
-  subject?: string
-  project?: string
-  environment?: string
-  service?: string
-  message: string
-  open: boolean
-  plan_status?: PlanStatus
-  auto?: boolean
-  at: string
-  ended_at?: string
-  read: boolean
-}
+export type InboxItem = Narrow<S['InboxItem'], { kind: 'alert' | 'approval' | 'update'; plan_status?: PlanStatus; ended_at?: string }>
 // Overview is what the home page shows of the member's projects (ADR-074).
-export type ProjectRequests = { project: string; requests: number; failed: number; counts: number[]; failures: number[] }
+export type ProjectRequests = S['ProjectRequests']
 export type Overview = { traffic: ProjectRequests[]; events: TimelineEvent[] }
 // AlertValueSource is where a rule's value comes from (ADR-054).
 export type AlertValueSource = 'default' | 'global' | 'project'
@@ -1013,11 +831,8 @@ export type AlertRulePatch = { enabled?: boolean; threshold?: number | null; for
 
 // Uptime checks, probes, status pages and incidents (ADR-041).
 export type UptimeStatus = 'up' | 'down' | 'unknown' | 'maintenance'
-export type UptimeDay = { check_id: number; day: string; up_seconds: number; down_seconds: number; latency_ms: number }
-export type UptimeLocation = {
-  location: string; name: string; at: string; ok: boolean; failing: boolean
-  status_code?: number; latency_ms: number; error?: string; same_server?: boolean
-}
+export type UptimeDay = S['UptimeDay']
+export type UptimeLocation = S['UptimeLocation']
 export type UptimeCheck = {
   id: number; project: string; environment?: string; service?: string; domain?: string; auto: boolean
   name: string; kind: 'http' | 'keyword' | 'tcp'; target: string; expected_status: number; keyword?: string
@@ -1043,7 +858,7 @@ export type StatusPage = {
 }
 export type StatusPageInput = Omit<StatusPage, 'id' | 'created_at' | 'updated_at'>
 export type IncidentStatus = 'investigating' | 'identified' | 'monitoring' | 'resolved'
-export type IncidentUpdate = { id: number; status: IncidentStatus; message: string; by?: string; created_at: string }
+export type IncidentUpdate = Narrow<S['IncidentUpdate'], { status: IncidentStatus }>
 export type Incident = {
   id: number; check_id?: number; page_id?: number; title: string; status: IncidentStatus
   impact: 'minor' | 'major' | 'maintenance'; auto: boolean; started_at: string; resolved_at?: string; updates: IncidentUpdate[]
@@ -1084,39 +899,17 @@ export type EnvChange = { env?: Record<string, string>; secrets?: Record<string,
 export type SharedVariables = { env?: Record<string, string>; secret_keys?: string[]; used_by?: Record<string, string[]>; notes?: string[]; review_changes?: boolean; held?: HeldView }
 
 // HeldChange is one change that waits to be deployed.
-export type HeldChange = {
-  id: string
-  kind: 'variable' | 'file' | 'setting'
-  name: string
-  action: 'add' | 'change' | 'remove'
-  from?: string
-  to?: string
-  secret?: boolean
-  note?: string
-  by?: string
-  at?: string
-}
+export type HeldChange = Narrow<S['HeldChange'], { kind: 'variable' | 'file' | 'setting'; action: 'add' | 'change' | 'remove'; at?: string }>
 // HeldView is a service's changes that wait, and its settings with them made.
 export type HeldView = { changes: HeldChange[]; spec: Spec; secret_keys: string[]; build_vars?: Record<string, BuildScope> }
-export type HeldService = { name: string; shared?: boolean; changes: HeldChange[]; problem?: string }
-export type HeldEffect = { name: string; deploys?: boolean; builds?: boolean; note?: string }
-export type HeldChanges = { revision: string; count: number; services: HeldService[]; effects?: HeldEffect[] }
+export type HeldService = Narrow<S['HeldService'], { changes: HeldChange[] }>
+export type HeldEffect = S['HeldEffect']
+export type HeldChanges = Narrow<S['HeldChanges'], { services: HeldService[] }>
 
 // Comparison is what the environment from has that to does not. Secrets are
 // the names to has no value for: values are never copied.
-export type Comparison = { from: string; to: string; revision: string; same: number; services: Difference[] }
-export type Difference = {
-  name: string
-  shared?: boolean
-  status: 'changed' | 'new' | 'extra'
-  changes: HeldChange[]
-  secrets?: string[]
-  // along are shared variables a new service takes with it, needs services
-  // it uses that to does not have either.
-  along?: string[]
-  needs?: string[]
-  notes?: string[]
-}
+export type Comparison = Narrow<S['Comparison'], { services: Difference[] }>
+export type Difference = Narrow<S['Difference'], { status: 'new' | 'changed' | 'extra'; changes: HeldChange[] }>
 type OfService = { service?: string; shared?: boolean }
 export type CopyRequest = {
   from: string
@@ -1125,17 +918,10 @@ export type CopyRequest = {
   new: string[]
   secrets: (OfService & { name: string; value: string })[]
 }
-export type ChangesCopied = { count: number; waiting: boolean; new: string[]; building?: string[]; effects?: HeldEffect[]; notes?: string[] }
+export type ChangesCopied = S['ChangesCopied']
 
-export type GitHubApp = { app_id: number; slug: string; name: string; html_url: string; owner: string; created_at: string }
-export type GitHubInstallation = {
-  id: number
-  account: string
-  account_type: string
-  repository_selection: 'all' | 'selected' | string
-  suspended?: boolean
-  created_at: string
-}
+export type GitHubApp = S['GitHubApp']
+export type GitHubInstallation = S['Installation']
 export type GitHubInfo = {
   connected: boolean
   app?: GitHubApp
@@ -1180,14 +966,7 @@ export type GitConnection = {
 
 // RegistryLogin is a saved sign-in for private images: those under address,
 // a registry or a part of one.
-export type RegistryLogin = {
-  id: string
-  address: string
-  username: string
-  created_at: string
-  updated_at: string
-  services: number
-}
+export type RegistryLogin = S['RegistryLoginView']
 
 export interface UpgradeServer {
   node_id: string
@@ -1225,15 +1004,7 @@ export interface UpgradeInfo {
 export const upgradeActive = (s?: UpgradeStatus) =>
   !!s && ['downloading', 'upgrading', 'rolling_back', 'upgrading_servers'].includes(s.state)
 
-export interface ControlPlaneBackupRun {
-  trigger: 'nightly' | 'manual' | 'upgrade' | 'new repository'
-  started_at: string
-  finished_at: string
-  ok: boolean
-  name?: string
-  size?: number
-  error?: string
-}
+export type ControlPlaneBackupRun = Narrow<S['ControlPlaneBackupRun'], { trigger: 'manual' | 'nightly' | 'upgrade' | 'new repository' }>
 
 export interface ControlPlaneBackup {
   available: boolean
@@ -1279,14 +1050,7 @@ export interface AuditFilter {
   limit?: number
 }
 
-export interface AuditCheck {
-  ok: boolean
-  checked: number
-  from: number
-  head: number
-  broken_at?: number
-  problem?: string
-}
+export type AuditCheck = S['AuditCheck']
 
 const auditQuery = (f: AuditFilter, extra: Record<string, string> = {}) => {
   const q = new URLSearchParams(extra)
@@ -1347,9 +1111,9 @@ export type CronInput = {
 }
 
 // The logs and metrics of a whole environment (ADR-062).
-export type EnvLogLine = { service: string; time?: string; line: string }
-export type EnvLogs = { lines: EnvLogLine[]; after: Record<string, string>; unavailable?: { service: string; error: string }[] }
-export type ServiceSeries = { service: string; at: number[]; cpu: number[]; memory: number[]; net_rx: number[]; net_tx: number[] }
+export type EnvLogLine = S['EnvLogLine']
+export type EnvLogs = S['EnvLogs']
+export type ServiceSeries = S['ServiceSeries']
 export type EnvMetrics = { range: MetricsRange; step_seconds: number; services: ServiceSeries[] }
 
 function logSearchParams(q: LogSearchQuery): URLSearchParams {
@@ -1363,7 +1127,7 @@ function logSearchParams(q: LogSearchQuery): URLSearchParams {
 
 // What is in a database (ADR-061). A null cell is NULL.
 export type DataTable = { schema?: string; name: string; kind: 'table' | 'view' | 'collection' | 'keys'; rows?: number; bytes?: number }
-export type DataColumn = { name: string; type?: string; nullable?: boolean; key?: boolean; default?: boolean; read_only?: boolean }
+export type DataColumn = S['Column']
 export type DataRequest = { schema?: string; table: string; column?: string; op?: string; value?: string; sort?: string; desc?: boolean; after?: string }
 export type DataPage = {
   columns: DataColumn[]
@@ -1395,7 +1159,7 @@ export type LogSearchQuery = {
 }
 
 // service is set in a search of a whole environment.
-export type LogLine = { time: string; stream: 'stdout' | 'stderr' | 'http'; server: string; workload: string; container?: string; line: string; service?: string }
+export type LogLine = Narrow<S['LogLine'], { stream: 'http' | 'stdout' | 'stderr' }>
 
 export type LogSearch = {
   entries: LogLine[]

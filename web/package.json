@@ -4,6 +4,7 @@
   "type": "module",
   "packageManager": "pnpm@12.4.2",
   "scripts": {
+    "api-types": "openapi-typescript ../internal/api/openapi.json -o src/api.gen.ts",
     "dev": "vite",
     "build": "tsc --noEmit && vite build && node -e \"require('fs').writeFileSync('../internal/webui/dist/.gitkeep', '')\"",
     "preview": "vite preview"
@@ -34,6 +35,7 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "openapi-typescript": "^7.13.0",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",
     "vite": "^8.4.2"
