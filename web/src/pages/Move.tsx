@@ -170,12 +170,12 @@ export function ServerSection({ s, nodes, canEdit, onChanged }: { s: Service; no
   const lost = stray.length > 0 && !unused
   const passing = left.some((m) => m.forwarding) && s.domains.length > 0
   const here = name(s.node_id ?? '')
-  const dns = useResource(() => (canClean ? api.moveDNS(s.project, s.environment, s.name) : Promise.resolve(undefined)), [s.id, canClean, passing, s.domains.length, s.node_id])
+  const dns = useResource(['move-dns', s.project, s.environment, s.name, s.id, canClean], () => (canClean ? api.moveDNS(s.project, s.environment, s.name) : Promise.resolve(undefined)), { again: `${passing} ${s.domains.length} ${s.node_id}` })
   // To force a clean-up answers all of these, so all of them are shown. Until
   // they are known it is not forced, and Slipway refuses with the reasons.
-  const keep = dns.data?.keep ?? []
+  const keep = (!dns.old && dns.data?.keep) || []
   const hereNow = !!nodes.find((n) => n.id === s.node_id)?.connected
-  const arrived = !!dns.data?.hosts.length && dns.data.hosts.every((h) => h.points === 'new')
+  const arrived = !dns.old && !!dns.data?.hosts.length && dns.data.hosts.every((h) => h.points === 'new')
   const wait = `If you changed that in the last few hours, wait a little: some visitors may still arrive at ${places}.`
   return (
     <div className="space-y-3">

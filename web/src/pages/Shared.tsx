@@ -19,7 +19,7 @@ const rowsOf = (v: SharedVariables): Row[] => [
 const names = (list: string[]) => (list.length < 2 ? list.join('') : `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}`)
 
 export function SharedCard({ project, env, services }: { project: string; env: string; services: Service[] }) {
-  const res = useResource(() => api.shared(project, env), [project, env])
+  const res = useResource(['shared', project, env], () => api.shared(project, env))
   const deploy = useCan('developer')
   // The variable being edited; '' is a new one.
   const [editing, setEditing] = useState<string | null>(null)

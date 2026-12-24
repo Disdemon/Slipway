@@ -33,7 +33,7 @@ export function TemplateCard({ project, env }: { project: string; env: string })
 }
 
 export function SaveTemplate({ project, env, onSaved, onClose }: { project: string; env: string; onSaved?: () => void; onClose: () => void }) {
-  const { data: draft, error: loadError } = useResource(() => api.draftTemplate(project, env), [project, env])
+  const { data: draft, error: loadError } = useResource(['draft-template', project, env], () => api.draftTemplate(project, env), { once: true })
   const { list } = useTemplates()
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')

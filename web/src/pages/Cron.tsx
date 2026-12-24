@@ -66,7 +66,7 @@ const apiError = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 export function CronTab({ s, deploy }: { s: Service; deploy: boolean }) {
   const { project, environment: env, name } = s
-  const jobs = useResource(() => api.crons(project, env, name), [project, env, name])
+  const jobs = useResource(['crons', project, env, name], () => api.crons(project, env, name))
   const [selected, setSelected] = useState<string | null>(null)
   const [form, setForm] = useState<CronJob | 'new' | null>(null)
   const [remove, setRemove] = useState<CronJob | null>(null)
@@ -219,8 +219,8 @@ const triggerText = (r: CronRun) => (r.trigger === 'schedule' ? 'Scheduled' : r.
 
 function Runs({ s, job }: { s: Service; job: CronJob }) {
   const { project, environment: env, name } = s
-  const runs = useResource(() => api.cronRuns(project, env, name, job.name), [project, env, name, job.name, job.last_run?.number, job.last_run?.status])
-  const nodes = useResource(api.nodes, [])
+  const runs = useResource(['cron-runs', project, env, name, job.name], () => api.cronRuns(project, env, name, job.name), { again: `${job.last_run?.number} ${job.last_run?.status}` })
+  const nodes = useResource(['nodes'], api.nodes)
   const [picked, setPicked] = useState<number | null>(null)
   const list = runs.data ?? []
   const anyActive = list.some(active)
@@ -295,7 +295,7 @@ function RunRow({ run: r, selected, host, onPick, detail }: { run: CronRun; sele
 
 function RunOutput({ s, job, run }: { s: Service; job: string; run: CronRun }) {
   const { project, environment: env, name } = s
-  const res = useResource(() => api.cronRun(project, env, name, job, run.number), [project, env, name, job, run.number, run.status])
+  const res = useResource(['cron-run', project, env, name, job, run.number], () => api.cronRun(project, env, name, job, run.number), { again: run.status })
   const live = active(res.data ?? run)
   useEffect(() => {
     if (!live) return

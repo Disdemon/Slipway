@@ -71,6 +71,10 @@ jobs:
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
+      - name: Check the API types are current
+        run: |
+          pnpm api-types
+          git diff --exit-code -- src/api.gen.ts || (echo "Run 'pnpm api-types' in web/ and commit the result." && exit 1)
       - run: pnpm build
 
   shell:

@@ -269,7 +269,7 @@ const select = 'h-9 w-full rounded-lg border border-line-strong/70 bg-canvas px-
 
 function Deploy({ t }: { t: Template }) {
   const can = useCan('developer')
-  const { data, error: loadError } = useCluster()
+  const { data, error: loadError, old } = useCluster()
   const from = useInto()
   const [picked, setPicked] = useState(from.project)
   const [environment, setEnvironment] = useState(from.env || PRODUCTION)
@@ -281,7 +281,7 @@ function Deploy({ t }: { t: Template }) {
 
   const projects = data?.projects ?? []
   const project = projects.find((p) => p.name === picked)
-  const making = !!data && !project
+  const making = !!data && !project && !old
   const envs = (project?.environments ?? []).filter((e) => !e.preview).map((e) => e.name)
   const env = making ? PRODUCTION : envs.includes(environment) ? environment : envs[0] ?? PRODUCTION
   // One's own is most likely deployed beside the project it was saved from.

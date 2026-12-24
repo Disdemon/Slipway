@@ -62,7 +62,7 @@ export function CreateDatabase({ initial = 'postgres', project, env, taken, onCl
   const [backup, setBackup] = useState<BackupSchedule>(env === PRODUCTION ? 'daily' : '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const storage = useResource(api.backupStorage, [])
+  const storage = useResource(['backup-storage'], api.backupStorage)
   const e = engines.find((x) => x.id === engine)!
 
   const pick = (id: Engine) => {
@@ -171,8 +171,8 @@ export function DatabaseTab({ s, siblings, onChanged }: { s: Service; siblings: 
   const apps = siblings.filter((a) => !a.database)
   const users = apps.filter((a) => references(a).includes(name))
   const others = apps.filter((a) => !users.includes(a))
-  const backups = useResource(() => api.backups(project, env, name), [project, env, name])
-  const storage = useResource(api.backupStorage, [])
+  const backups = useResource(['backups', project, env, name], () => api.backups(project, env, name))
+  const storage = useResource(['backup-storage'], api.backupStorage)
   const [restore, setRestore] = useState<Backup | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -434,7 +434,7 @@ function localInput(iso?: string) {
 function PITRSection({ s, configured, onChanged }: { s: Service; configured: boolean; onChanged: () => void }) {
   const { project, environment: env, name } = s
   const deploy = useCan('developer')
-  const view = useResource(() => api.pitr(project, env, name), [project, env, name, !!s.pitr])
+  const view = useResource(['pitr', project, env, name], () => api.pitr(project, env, name), { again: !!s.pitr })
   const v = view.data
   const [keep, setKeep] = useState(String(s.pitr?.keep || 7))
   const [confirm, setConfirm] = useState<'on' | 'off' | ''>('')
@@ -606,7 +606,7 @@ function BackupRows({ list, active, onDownload, onRestore }: {
 // Repository shows what opens a service's encrypted backups without Slipway,
 // and says so when that is the only thing that would.
 function Repository({ id }: { id: string }) {
-  const own = useResource(api.controlPlaneBackup, []).data
+  const own = useResource(['control-plane-backup'], api.controlPlaneBackup).data
   const [found, setFound] = useState<{ address?: string; password: string } | null>(null)
   const [error, setError] = useState('')
   const show = async () => {
@@ -646,8 +646,8 @@ export function VolumeBackupsTab({ s, onChanged, inside }: { s: Service; onChang
   const { project, environment: env, name } = s
   const deploy = useCan('developer')
   const admin = useCan('admin')
-  const backups = useResource(() => api.backups(project, env, name), [project, env, name])
-  const storage = useResource(api.backupStorage, [])
+  const backups = useResource(['backups', project, env, name], () => api.backups(project, env, name))
+  const storage = useResource(['backup-storage'], api.backupStorage)
   const files = isStorage(s)
   const v: VolumeBackup = files ? { schedule: s.database!.backup, keep: s.database!.keep, stop: true } : s.volume_backup ?? {}
   const [schedule, setSchedule] = useState<BackupSchedule>(v.schedule ?? '')
@@ -703,7 +703,7 @@ export function VolumeBackupsTab({ s, onChanged, inside }: { s: Service; onChang
         {storage.data && !configured && (
           <div className="mb-3 rounded-xl border border-amber-500/25 bg-amber-400/5 px-4 py-3 text-sm text-amber-200">
             {files && schedule ? 'These files are not backed up: backups have nowhere to go.' : files ? 'Backups need an S3-compatible bucket somewhere else, as a copy here is lost with the server.' : 'Backups need an S3-compatible bucket.'}{' '}
-            <Link to="/settings#backups" className="underline">Set one in Settings</Link>.
+            <Link to="/settings#backups" className="underline">Set a bucket in Settings</Link>.
           </div>
         )}
         {error && <div className="mb-3"><ErrorNote>{error}</ErrorNote></div>}
@@ -866,7 +866,7 @@ function PublicAccessSection({ s, onChanged }: { s: Service; onChanged: () => vo
 
 // BackupStorageCard sets the bucket database backups go to.
 export function BackupStorageCard() {
-  const res = useResource(api.backupStorage, [])
+  const res = useResource(['backup-storage'], api.backupStorage)
   const [editing, setEditing] = useState(false)
   const [remove, setRemove] = useState(false)
   const s = res.data

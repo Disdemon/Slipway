@@ -4,7 +4,7 @@ import { useResource } from '../live'
 import { Link, servicePath } from '../router'
 import { Button, Card, Confirm, CopyButton, ErrorNote, Field, Icon, Input, Status, Time, duration, type Tone, Loading } from '../ui'
 import { LogHistory, startOf } from './LogHistory'
-import { LogFrame, OutputLines, useStick } from './LogLines'
+import { OutputLines, OutputLog, useStick } from './LogLines'
 import { PlanCard } from './Plans'
 
 // Logs and AI diagnosis: see docs/adr/0013-ai-diagnosis.md. The fixes the
@@ -54,7 +54,7 @@ function LiveLogs({ s, tabs }: { s: Service; tabs: ReactNode }) {
   const [draft, setDraft] = useState('')
   const [query, setQuery] = useState('')
   const [nonce, setNonce] = useState(0)
-  const logs = useResource(() => api.logs(project, env, name, { lines: 500, q: query }), [project, env, name, query, nonce])
+  const logs = useResource(['logs', project, env, name, 500, query], () => api.logs(project, env, name, { lines: 500, q: query }), { keep: 4, again: nonce })
   // more holds the lines that arrived since, after logs.data.
   const [more, setMore] = useState('')
   const [lost, setLost] = useState('')
@@ -63,7 +63,7 @@ function LiveLogs({ s, tabs }: { s: Service; tabs: ReactNode }) {
   const text = base && more && !base.endsWith('\n') ? `${base}\n${more}` : base + more
   const textRef = useRef(text)
   textRef.current = text
-  const stick = useStick(text)
+  const stick = useStick()
   const l = logs.data
   const running = !!l?.container_state
 
@@ -135,11 +135,9 @@ function LiveLogs({ s, tabs }: { s: Service; tabs: ReactNode }) {
       {!l ? !logs.error && <Loading className="" /> : !running ? (
         <div className="rounded-xl border border-dashed border-line px-4 py-8 text-center text-sm text-zinc-500">Nothing is running, so there is no live output. History has what was printed before.</div>
       ) : (
-        <LogFrame stick={stick} label={`Output of ${name}`}>
-          {text.trim() ? <OutputLines text={text} mark={query} /> : (
-            <p className="px-4 py-6 text-center font-sans text-sm text-zinc-500">{query ? `No line has “${query}”.` : live ? 'Nothing printed yet. New lines appear here by themselves.' : 'Nothing printed yet.'}</p>
-          )}
-        </LogFrame>
+        <OutputLog stick={stick} label={`Output of ${name}`} text={text} mark={query}>
+          <p className="px-4 py-6 text-center font-sans text-sm text-zinc-500">{query ? `No line has “${query}”.` : live ? 'Nothing printed yet. New lines appear here by themselves.' : 'Nothing printed yet.'}</p>
+        </OutputLog>
       )}
     </>
   )
@@ -162,9 +160,9 @@ export function DiagnosisTab({ s, start, onStarted }: {
   onStarted: () => void
 }) {
   const { project, environment: env, name } = s
-  const list = useResource(() => api.diagnoses(project, env, name), [project, env, name])
-  const plans = useResource(() => api.plans(project, { environment: env, service: name, limit: 50 }), [project, env, name])
-  const ai = useResource(api.aiSettings, [])
+  const list = useResource(['diagnoses', project, env, name], () => api.diagnoses(project, env, name))
+  const plans = useResource(['plans', project, { environment: env, service: name, limit: 50 }], () => api.plans(project, { environment: env, service: name, limit: 50 }))
+  const ai = useResource(['ai-settings'], api.aiSettings)
   const [open, setOpen] = useState<number | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -357,7 +355,7 @@ const models = [
 
 // AICard sets the AI provider in Settings.
 export function AICard() {
-  const res = useResource(api.aiSettings, [])
+  const res = useResource(['ai-settings'], api.aiSettings)
   const [editing, setEditing] = useState(false)
   const [remove, setRemove] = useState(false)
   const a = res.data

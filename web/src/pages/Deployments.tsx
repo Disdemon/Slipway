@@ -211,8 +211,8 @@ function RunLink({ url }: { url?: string }) {
 function PreDeployResult({ d, service: s }: { d: Deploy; service: Service }) {
   const status = d.pre_deploy_status ?? (d.status === 'pending' && !d.automatic ? 'running' : undefined)
   const log = useResource(
-    () => (status && status !== 'running' ? api.preDeployLog(s.project, s.environment, s.name, d.number) : Promise.resolve(undefined)),
-    [s.project, s.environment, s.name, d.number, status])
+    ['pre-deploy-log', s.project, s.environment, s.name, d.number, status ?? ''],
+    () => (status && status !== 'running' ? api.preDeployLog(s.project, s.environment, s.name, d.number) : Promise.resolve(undefined)))
   if (!status) return null
   return (
     <div className="space-y-1.5 pt-1.5">
@@ -228,7 +228,7 @@ function PreDeployResult({ d, service: s }: { d: Deploy; service: Service }) {
 }
 
 function BuildLog({ project, env, name, number }: { project: string; env: string; name: string; number: number }) {
-  const { data, error } = useResource(() => api.build(project, env, name, number), [project, env, name, number])
+  const { data, error } = useResource(['build', project, env, name, number], () => api.build(project, env, name, number))
   const ref = useRef<HTMLPreElement>(null)
   const follow = useRef(true)
   useEffect(() => {

@@ -88,7 +88,7 @@ export function CreateBox({ env, onPick, onNewEnv, onExport, onSave, project, on
   const id = useId()
   const templates = useTemplates().list
   const saved = templates?.find((t) => t.saved?.project === project && t.saved.environment === env)?.title
-  const mine = useResource(ownRepositories, []).data
+  const mine = useResource(['own-repositories'], ownRepositories).data
   const q = query.trim()
   const low = q.toLowerCase()
   const typed = typedSource(q)

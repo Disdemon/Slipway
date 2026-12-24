@@ -11,7 +11,7 @@ import { dnsLabel } from './Provisioning'
 // DomainsTab is a service's maintenance switch and, for each domain, its DNS,
 // paths (ADR-079), redirects, basic auth and response headers (ADR-053).
 export function DomainsTab({ s, siblings, canEdit, onChanged }: { s: Service; siblings: Service[]; canEdit: boolean; onChanged: () => void }) {
-  const dns = useResource(() => api.projectDNS(s.project), [s.project])
+  const dns = useResource(['project-dns', s.project], () => api.projectDNS(s.project))
   const [error, setError] = useState('')
   const [adding, setAdding] = useState(false)
   const managed = !!dns.data?.configured

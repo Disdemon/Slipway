@@ -6,10 +6,10 @@ import type { IconName, Tone } from './ui'
 // useCluster loads everything the shell and the overview pages show, again
 // whenever slipd reports a change.
 export function useCluster() {
-  return useResource(async () => {
+  return useResource(['cluster'], async () => {
     const [services, nodes, projects] = await Promise.all([api.services(), api.nodes(), api.projects()])
     return { services, nodes, projects }
-  }, [])
+  })
 }
 
 export const rank = (t: Tone) => ({ idle: 0, ok: 1, busy: 2, warn: 3, bad: 4 })[t]

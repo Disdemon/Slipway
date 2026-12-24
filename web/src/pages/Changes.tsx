@@ -22,7 +22,7 @@ export function openReview(project: string, env: string, message = '') {
 }
 
 export function ChangesBar({ project, env, services, onChanged }: { project: string; env: string; services: Service[]; onChanged: () => void }) {
-  const res = useResource(() => api.changes(project, env), [project, env])
+  const res = useResource(['changes', project, env], () => api.changes(project, env))
   const [open, setOpen] = useState(false)
   // message is what the review starts with as what it is for.
   const [message, setMessage] = useState('')
@@ -57,14 +57,15 @@ export function ChangesBar({ project, env, services, onChanged }: { project: str
 }
 
 function Review({ project, env, services, message: initial, onClose, onChanged }: { project: string; env: string; services: Service[]; message: string; onClose: () => void; onChanged: () => void }) {
-  const res = useResource(() => api.changes(project, env, true), [project, env])
+  const res = useResource(['changes-check', project, env], () => api.changes(project, env, true))
   const [message, setMessage] = useState(initial)
   const [busy, setBusy] = useState(false)
   // dropping is the change being discarded, by service and ID.
   const [dropping, setDropping] = useState('')
   const [discarding, setDiscarding] = useState(false)
   const [error, setError] = useState('')
-  const held = res.data
+  // It is deployed from here, so it is shown only as it is now.
+  const held = res.old ? undefined : res.data
   const blocked = held?.services.some((s) => s.problem)
 
   const deploy = async () => {

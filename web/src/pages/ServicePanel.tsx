@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Fragment, lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api, type Build, type BuildScope, type EnvChange, type GitSource, type Node, type Service } from '../api'
 import { isStorage, plural, privateHost } from '../cluster'
 import { asleep, diagnose, listed, sourceOf } from '../diagnose'
@@ -19,11 +19,12 @@ import { Duplicate } from './Duplicate'
 import { ReplicasSection } from './Replicas'
 import { SharedList } from './Shared'
 import { leftOut, savedText, saveText, staged, waits } from '../held'
-import { useResource } from '../live'
+import { useRenewed, useResource } from '../live'
 import { ServiceTile } from '../logos'
 import { useCan } from '../me'
 import { Link, navigate, projectPath, servicePath, type PanelTab } from '../router'
-import { Button, Code, Confirm, CopyButton, ErrorNote, Host, Icon, Input, Loading, Menu, MenuItem, Pill, Status, Tabs, toast, type IconName, type Tone } from '../ui'
+import { Button, Code, Confirm, CopyButton, ErrorNote, Host, Icon, Input, Loading, Menu, MenuItem, Pill, Status, Tabs, toast, type IconName, type Tone, typing } from '../ui'
+import { Editor } from '../Editor'
 // The terminal loads only when opened: xterm.js is most of its weight.
 const ShellTab = lazy(() => import('./Shell').then((m) => ({ default: m.ShellTab })))
 
@@ -38,7 +39,7 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
   siblings: Service[]
   onClose: () => void
 }) {
-  const res = useResource(async () => {
+  const res = useResource(['service-panel', project, env, name], async () => {
     const service = await api.service(project, env, name)
     const [deploys, builds, nodes] = await Promise.all([
       api.deploys(project, env, name),
@@ -46,7 +47,10 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
       api.nodes(),
     ])
     return { service, deploys, builds, nodes, node: nodes.find((n) => n.id === service.node_id) }
-  }, [project, env, name])
+  })
+  // The tabs' forms were filled from what an earlier visit left, if that is what
+  // shows first: they are made again when the service turns out to differ.
+  const renewed = useRenewed(res, ({ service: s }) => [s.spec, s.domains, s.git, s.held, s.database, s.volume_backup, s.pitr, s.secret_keys, s.build_vars, s.autoscale, s.replicas, s.review_changes])
   const [action, setAction] = useState<Action | null>(null)
   const [duplicating, setDuplicating] = useState(false)
   // The open deployment; undefined until someone opens or closes one.
@@ -57,8 +61,7 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
   const deploy = useCan('developer')
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement
-      if (e.key === 'Escape' && !t.closest('[role=dialog], [role=menu]') && !/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) onClose()
+      if (e.key === 'Escape' && !(e.target as HTMLElement).closest('[role=dialog], [role=menu]') && !typing(e)) onClose()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -231,38 +234,40 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
               })} />
           </div>
         )}
-        {tab === 'variables' && !deploy && <ReadOnlyVariables s={s} />}
-        {tab === 'variables' && deploy && (
-          // A change only builds get makes no deploy, so build_vars is part of the key.
-          <Variables key={`${s.deploy.number}:${(next.secret_keys ?? []).join(',')}:${JSON.stringify(next.build_vars ?? {})}:${(s.held?.changes ?? []).filter((c) => c.kind === 'variable').map((c) => c.id + c.at).join()}`} service={next} siblings={siblings.map(staged)}
-            onSave={async (change) => {
-              await api.setEnv(project, env, name, change)
-              saved()
-            }} />
-        )}
-        {tab === 'logs' && <LogsTab s={s} />}
-        {tab === 'shell' && deploy && (
-          <Suspense fallback={<Loading />}><ShellTab key={s.id} s={s} /></Suspense>
-        )}
-        {tab === 'files' && !s.database && deploy && <FilesTab key={s.id} s={s} />}
-        {tab === 'cron' && !s.database && <CronTab key={s.id} s={s} deploy={deploy} />}
-        {tab === 'metrics' && <ServiceMetricsTab s={s} />}
-        {tab === 'diagnosis' && <DiagnosisTab s={s} start={diagnoseStart} onStarted={() => setDiagnoseStart(null)} />}
-        {tab === 'domains' && (!s.database || isStorage(s)) && <DomainsTab key={s.id} s={s} siblings={siblings} canEdit={deploy} onChanged={res.reload} />}
-        {tab === 'data' && s.database && !isStorage(s) && deploy && <DataTab key={s.id} s={s} />}
-        {tab === 'database' && s.database && <DatabaseTab s={s} siblings={siblings} onChanged={res.reload} />}
-        {tab === 'backups' && !s.database && !!s.spec.volumes?.length && <VolumeBackupsTab key={s.id} s={s} onChanged={res.reload} />}
-        {tab === 'settings' && <ServiceSettings s={next} siblings={siblings} onNewest={() => setAction(newest)} nodes={nodes} canScale={deploy} onChanged={res.reload} onSaved={saved} onScaled={() => { toast('Saved'); res.reload() }} onDelete={!deploy ? undefined : () => setAction({
-          title: `Delete ${s.name}?`,
-          body: <>Its containers stop and it is removed from {env}. Its volumes stay on the server. Services that refer to it must stop first.</>,
-          confirm: `Delete ${s.name}`,
-          danger: true,
-          run: async () => {
-            await api.deleteService(project, env, name)
-            toast(`Deleted ${name}`)
-            navigate(projectPath(project, env))
-          },
-        })} />}
+        <Fragment key={renewed}>
+          {tab === 'variables' && !deploy && <ReadOnlyVariables s={s} />}
+          {tab === 'variables' && deploy && (
+            // A change only builds get makes no deploy, so build_vars is part of the key.
+            <Variables key={`${s.deploy.number}:${(next.secret_keys ?? []).join(',')}:${JSON.stringify(next.build_vars ?? {})}:${(s.held?.changes ?? []).filter((c) => c.kind === 'variable').map((c) => c.id + c.at).join()}`} service={next} siblings={siblings.map(staged)}
+              onSave={async (change) => {
+                await api.setEnv(project, env, name, change)
+                saved()
+              }} />
+          )}
+          {tab === 'logs' && <LogsTab s={s} />}
+          {tab === 'shell' && deploy && (
+            <Suspense fallback={<Loading />}><ShellTab key={s.id} s={s} /></Suspense>
+          )}
+          {tab === 'files' && !s.database && deploy && <FilesTab key={s.id} s={s} />}
+          {tab === 'cron' && !s.database && <CronTab key={s.id} s={s} deploy={deploy} />}
+          {tab === 'metrics' && <ServiceMetricsTab s={s} />}
+          {tab === 'diagnosis' && <DiagnosisTab s={s} start={diagnoseStart} onStarted={() => setDiagnoseStart(null)} />}
+          {tab === 'domains' && (!s.database || isStorage(s)) && <DomainsTab key={s.id} s={s} siblings={siblings} canEdit={deploy} onChanged={res.reload} />}
+          {tab === 'data' && s.database && !isStorage(s) && deploy && <DataTab key={s.id} s={s} />}
+          {tab === 'database' && s.database && <DatabaseTab s={s} siblings={siblings} onChanged={res.reload} />}
+          {tab === 'backups' && !s.database && !!s.spec.volumes?.length && <VolumeBackupsTab key={s.id} s={s} onChanged={res.reload} />}
+          {tab === 'settings' && <ServiceSettings s={next} siblings={siblings} onNewest={() => setAction(newest)} nodes={nodes} canScale={deploy} onChanged={res.reload} onSaved={saved} onScaled={() => { toast('Saved'); res.reload() }} onDelete={!deploy ? undefined : () => setAction({
+            title: `Delete ${s.name}?`,
+            body: <>Its containers stop and it is removed from {env}. Its volumes stay on the server. Services that refer to it must stop first.</>,
+            confirm: `Delete ${s.name}`,
+            danger: true,
+            run: async () => {
+              await api.deleteService(project, env, name)
+              toast(`Deleted ${name}`)
+              navigate(projectPath(project, env))
+            },
+          })} />}
+        </Fragment>
       </div>
 
       {duplicating && <Duplicate s={s} onClose={() => setDuplicating(false)} />}
@@ -553,8 +558,11 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
     ...(s.domains[0] ? [['SLIPWAY_PUBLIC_URL', `https://${s.domains[0].host}`] as [string, string]] : []),
   ]
   const others = siblings.filter((x) => x.name !== s.name)
-  const shared = useResource(() => api.shared(s.project, s.environment), [s.project, s.environment]).data
+  const shared = useResource(['shared', s.project, s.environment], () => api.shared(s.project, s.environment)).data
   const hasShared = !!shared && Object.keys(shared.env ?? {}).length + (shared.secret_keys ?? []).length > 0
+  // The raw editor has all but the secrets.
+  const asRaw = () => rows.filter((r) => !r.secret && !r.removed && r.key).map((r) => `${r.key}=${r.value}`).join('\n')
+  const hidden = rows.filter((r) => r.secret && !r.removed).length
   const cell = 'h-8 min-w-0 text-ellipsis rounded-md border border-transparent bg-transparent px-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 hover:border-line focus:border-accent focus:bg-canvas focus:outline-none'
 
   return (
@@ -562,7 +570,7 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
       <div className="flex-1 space-y-6 p-6">
         <Section title={plural(rows.filter((r) => !r.removed).length, 'variable')} hint="for this service in this environment" actions={
           <>
-            <Button size="sm" variant="ghost" onClick={() => setRaw(raw === null ? rows.filter((r) => !r.secret && !r.removed && r.key).map((r) => `${r.key}=${r.value}`).join('\n') : null)}>
+            <Button size="sm" variant="ghost" onClick={() => setRaw(raw === null ? asRaw() : null)}>
               <Icon name="code" className="size-3.5" /> {raw === null ? 'Raw editor' : 'Table'}
             </Button>
             <Button size="sm" variant="ghost" onClick={() => add(true)}><Icon name="lock" className="size-3.5" /> New secret</Button>
@@ -571,12 +579,11 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
         }>
           {raw !== null ? (
             <div className="space-y-2">
-              <textarea value={raw} onChange={(e) => setRaw(e.target.value)} spellCheck={false} rows={Math.max(8, raw.split('\n').length + 1)}
-                aria-label="Variables as KEY=VALUE lines"
-                className="w-full rounded-xl border border-line bg-canvas p-3 font-mono text-xs leading-relaxed text-zinc-100 focus:border-accent focus:outline-none" />
-              <div className="flex items-center justify-between text-xs text-zinc-500">
-                <span>One KEY=VALUE per line, like a .env file. Secrets are not shown here and stay as they are.</span>
-                <Button size="sm" variant="accent" onClick={() => applyRaw(raw)}>Update variables</Button>
+              <Editor value={raw} onChange={setRaw} language="ini" wrap aria-label="Variables as KEY=VALUE lines"
+                className="min-h-46 w-full rounded-xl border border-line bg-canvas text-xs leading-relaxed text-zinc-100 focus-within:border-accent" />
+              <div className="flex items-center justify-between gap-3 text-xs text-zinc-500">
+                <span>One KEY=VALUE per line, like a .env file.{hidden > 0 && ` ${plural(hidden, 'secret')} ${hidden === 1 ? 'is' : 'are'} not shown here and ${hidden === 1 ? 'stays as it is' : 'stay as they are'}.`}</span>
+                <Button size="sm" variant="accent" disabled={raw === asRaw()} onClick={() => applyRaw(raw)}>Update variables</Button>
               </div>
             </div>
           ) : rows.length + gone.length === 0 ? (
@@ -860,7 +867,8 @@ function OnPush({ s }: { s: Service }) {
 }
 
 function Webhook({ s }: { s: Service }) {
-  const wh = useResource(() => api.webhook(s.project, s.environment ?? '', s.name), [s.project, s.environment, s.name])
+  const wh = useResource(['webhook', s.project, s.environment, s.name, s.git?.repository, s.git?.branch],
+    () => api.webhook(s.project, s.environment ?? '', s.name), { once: true })
   const [show, setShow] = useState(false)
   if (!wh.data) return <span className="text-zinc-500">Builds and deploys.</span>
   if (wh.data.via_app) {

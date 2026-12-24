@@ -17,7 +17,7 @@ const tokenHelp: Record<string, React.ReactNode> = {
 
 // CloudCard saves the providers' API tokens.
 export function CloudCard() {
-  const res = useResource(api.cloud, [])
+  const res = useResource(['cloud'], api.cloud)
   const [editing, setEditing] = useState<CloudProvider | null>(null)
   const [remove, setRemove] = useState<CloudProvider | null>(null)
   return (
@@ -97,7 +97,7 @@ export const dnsLabel: Record<HostDNS['state'], string> = {
 // DNSCard saves the Cloudflare token and shows what Slipway did about
 // each domain's records.
 export function DNSCard() {
-  const res = useResource(api.dns, [])
+  const res = useResource(['dns'], api.dns)
   const [editing, setEditing] = useState(false)
   const [remove, setRemove] = useState(false)
   const st: DNSStatus | undefined = res.data
@@ -162,7 +162,7 @@ const certTone = { pending: 'busy', issued: 'ok', failed: 'bad' } as const
 
 // CertificatesCard lists the wildcard certificates slipd issues.
 export function CertificatesCard() {
-  const res = useResource(api.certificates, [])
+  const res = useResource(['certificates'], api.certificates)
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -233,11 +233,11 @@ export function CertificatesCard() {
 
 // CreateServer makes a server at a provider.
 export function CreateServer({ onClose }: { onClose: () => void }) {
-  const cloud = useResource(api.cloud, [])
+  const cloud = useResource(['cloud'], api.cloud)
   const configured = cloud.data?.providers.filter((p) => p.configured) ?? []
   const [provider, setProvider] = useState('')
   const chosen = provider || configured[0]?.id || ''
-  const options = useResource(() => (chosen ? api.cloudOptions(chosen) : Promise.resolve(undefined)), [chosen])
+  const options = useResource(['cloud-options', chosen], () => (chosen ? api.cloudOptions(chosen) : Promise.resolve(undefined)))
   const [region, setRegion] = useState('')
   const [size, setSize] = useState('')
   const [image, setImage] = useState('')
@@ -334,7 +334,7 @@ const cloudLabel: Record<CloudServer['status'], string> = {
 
 // PendingServers shows the cloud servers that are not, or no longer, nodes.
 export function PendingServers({ admin }: { admin: boolean }) {
-  const res = useResource(api.cloud, [])
+  const res = useResource(['cloud'], api.cloud)
   const [remove, setRemove] = useState<CloudServer | null>(null)
   const pending = res.data?.servers.filter((s) => s.status !== 'ready') ?? []
   return (

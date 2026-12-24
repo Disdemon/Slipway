@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNod
 import { api, type DataColumn, type DataPage, type DataResult, type DataRequest, type DataTable, type Service } from '../api'
 import { bytes } from '../charts'
 import { Button, Confirm, CopyButton, ErrorNote, Icon, Input, Loading, Modal, toast } from '../ui'
+import { Editor } from '../Editor'
 import { Link, servicePath } from '../router'
 
 // What is in a database: its tables, their rows, and a place to write SQL.
@@ -437,13 +438,9 @@ function Query({ s, tables, onChanged }: { s: Service; tables: DataTable[]; onCh
   return (
     <>
       <div className="border-b border-line p-3">
-        <textarea value={sql} onChange={(e) => { setSQL(e.target.value); sessionStorage.setItem(store, e.target.value) }} aria-label="SQL" spellCheck={false} autoFocus placeholder={example}
-          onKeyDown={(e) => {
-            if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey)) return
-            e.preventDefault()
-            void run()
-          }}
-          className="block h-32 w-full resize-y rounded-lg border border-line-strong/70 bg-canvas p-3 font-mono text-xs leading-relaxed text-zinc-100 outline-none placeholder:text-zinc-600 focus:border-accent focus:ring-2 focus:ring-accent/20" />
+        <Editor value={sql} onChange={(v) => { setSQL(v); sessionStorage.setItem(store, v) }} aria-label="SQL" autoFocus placeholder={example}
+          language="sql" wrap keys={{ 'Mod-enter': () => void run() }}
+          className="h-32 w-full resize-y rounded-lg border border-line-strong/70 bg-canvas text-xs leading-relaxed text-zinc-100 focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/20" />
         <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-2">
           <label className="flex items-center gap-2 text-xs text-zinc-300">
             <input type="checkbox" checked={write} onChange={(e) => setWrite(e.target.checked)} className="accent-[var(--color-accent)]" />

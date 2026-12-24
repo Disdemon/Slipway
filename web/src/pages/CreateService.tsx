@@ -129,8 +129,8 @@ export function CreateService({ kind, initial, project, env, nodes, services, on
   const git = useLook<RepositoryLook>(kind === 'git' && complete(repo.url) ? [repo.url, wantedBranch, context].join('\n') : '',
     () => api.lookAtRepository(repo.url, wantedBranch, context))
   const img = useLook<ImageLook>(kind === 'image' && /^[\w][\w./:@-]*\w$/.test(image) ? image : '', () => api.lookAtImage(image))
-  const pushes = useResource(() => Promise.all([api.github(), api.gitConnections().catch(() => [])])
-    .then(([g, c]) => ({ github: g.connected && g.installations.length > 0, hosts: c.map((x) => new URL(x.base_url).host) })), [])
+  const pushes = useResource(['push-sources'], () => Promise.all([api.github(), api.gitConnections().catch(() => [])])
+    .then(([g, c]) => ({ github: g.connected && g.installations.length > 0, hosts: c.map((x) => new URL(x.base_url).host) })))
   const looking = git.busy || img.busy
   const branch = wantedBranch || git.look?.branch || ''
   const found = kind === 'git' ? git.look : img.look

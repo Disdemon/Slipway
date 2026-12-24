@@ -18,14 +18,14 @@ const RANGES: { id: MetricsRange; label: string }[] = [
 export const rate = (v: number) => `${bytes(v)}/s`
 
 // useMetrics fetches a range, and again every minute, when a new point lands.
-export function useMetrics<T = Metrics>(load: (r: MetricsRange) => Promise<T>, key: string) {
+export function useMetrics<T = Metrics>(load: (r: MetricsRange) => Promise<T>, whose: string[]) {
   const [range, setRange] = useState<MetricsRange>('1h')
   const [tick, setTick] = useState(0)
   useEffect(() => {
     const t = window.setInterval(() => setTick((n) => n + 1), 60_000)
     return () => window.clearInterval(t)
   }, [])
-  const res = useResource(() => load(range), [key, range, tick])
+  const res = useResource([...whose, range], () => load(range), { keep: whose.length, again: tick })
   return { range, setRange, res }
 }
 
@@ -110,13 +110,13 @@ function MetricsTable({ m, node }: { m: Metrics; node?: boolean }) {
 // ServiceMetricsTab charts a service's container.
 export function ServiceMetricsTab({ s }: { s: Service }) {
   const { project, environment: env, name } = s
-  const { range, setRange, res } = useMetrics((r) => api.serviceMetrics(project, env, name, r), `${project}/${env}/${name}`)
+  const { range, setRange, res } = useMetrics((r) => api.serviceMetrics(project, env, name, r), ['service-metrics', project, env, name])
   const [table, setTable] = useState(false)
   const m = res.data
   const c = useMemo(() => columns(m), [m])
   // What changed and what broke over the range, drawn on the charts; the
   // charts stand without it.
-  const events = useResource(() => api.timeline(project, { environment: env, service: name, range }).catch(() => ({ events: [] })), [project, env, name, range, m])
+  const events = useResource(['timeline', project, env, name, range, 'quiet'], () => api.timeline(project, { environment: env, service: name, range }).catch(() => ({ events: [] })), { keep: 4, again: m })
   const marks = useMemo(() => toMarks(events.data?.events), [events.data])
   const limit = c.last?.memory_total || s.spec.memory_bytes || 0
   const restarts = c.last?.restarts ?? 0
@@ -175,10 +175,10 @@ export function ServiceMetricsTab({ s }: { s: Service }) {
 
 // NodeMetrics charts a server, on its page.
 export function NodeMetrics({ id, title }: { id: string; title: string }) {
-  const { range, setRange, res } = useMetrics((r) => api.nodeMetrics(id, r), id)
+  const { range, setRange, res } = useMetrics((r) => api.nodeMetrics(id, r), ['node-metrics', id])
   const m = res.data
   const c = useMemo(() => columns(m), [m])
-  const events = useResource(() => api.nodeTimeline(id, range).catch(() => []), [id, range, m])
+  const events = useResource(['node-timeline', id, range, 'quiet'], () => api.nodeTimeline(id, range).catch(() => []), { keep: 2, again: m })
   const marks = useMemo(() => toMarks(events.data, true), [events.data])
   const step = m?.step_seconds ?? 60
   const last = c.last

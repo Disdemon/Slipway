@@ -53,8 +53,8 @@ export function Home() {
     const t = window.setInterval(() => setMinute((n) => n + 1), 60_000)
     return () => window.clearInterval(t)
   }, [])
-  const overview = useResource(api.overview, [minute])
-  const inbox = useResource(api.inbox, [])
+  const overview = useResource(['overview'], api.overview, { again: minute })
+  const inbox = useResource(['inbox'], api.inbox)
   // Developers who reach every project, and Admins, make new ones.
   const me = useMe()
   const create = !!me && can(me, 'developer') && (can(me, 'admin') || me.all_projects !== false)
@@ -252,8 +252,8 @@ function hiddenNow(): string[] {
 // ToDo is what an admin has not set up yet that they would miss one day.
 // Each can be hidden, in this browser.
 function ToDo({ nodes, update }: { nodes: Node[]; update?: InboxItem }) {
-  const backup = useResource(api.controlPlaneBackup, []).data
-  const channels = useResource(api.alertChannels, []).data
+  const backup = useResource(['control-plane-backup'], api.controlPlaneBackup).data
+  const channels = useResource(['alert-channels'], api.alertChannels).data
   const [hidden, setHidden] = useState(hiddenNow)
   const list: { id: string; icon: IconName; what: string; why: string; to: string }[] = []
   if (update) list.push({ id: update.id, icon: 'download', what: `Update to ${update.subject}`, why: update.message, to: '/settings#updates' })

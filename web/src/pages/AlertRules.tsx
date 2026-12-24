@@ -11,7 +11,7 @@ import { Button, Card, ErrorNote, Field, Input, Modal, Pill } from '../ui'
 // RulesCard shows everyone's rules, or, with a project, the ones that
 // project can tune. Admins change everyone's; Developers a project's.
 export function RulesCard({ project, title = 'Rules' }: { project?: string; title?: string }) {
-  const rules = useResource(() => api.alertRules(project), [project])
+  const rules = useResource(['alert-rules', project ?? ''], () => api.alertRules(project))
   const admin = useCan('admin')
   const developer = useCan('developer')
   const editable = project ? developer : admin

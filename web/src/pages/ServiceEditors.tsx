@@ -5,6 +5,7 @@ import { listed, minutesText } from '../diagnose'
 import { saveText } from '../held'
 import { useResource } from '../live'
 import { Button, ErrorNote, Field, Icon, Input } from '../ui'
+import { Editor, languageOf } from '../Editor'
 
 // The editors of how a service's container runs. Each saves its own setting
 // and leaves the others, and saving deploys the service or, with changes
@@ -236,7 +237,7 @@ export function LimitsEditor({ s, onSaved }: { s: Service; onSaved: () => void }
   }
   const [v, setV] = useState(had)
   const { busy, error, save } = useSave(s, onSaved)
-  const usage = useResource(() => api.serviceUsage(s.project, s.environment, s.name), [s.id, s.deploy.number]).data
+  const usage = useResource(['usage', s.project, s.environment, s.name, s.id], () => api.serviceUsage(s.project, s.environment, s.name), { again: s.deploy.number }).data
   const set = (k: keyof typeof had, text: string) => setV((x) => ({ ...x, [k]: text }))
   const suggested = mibText(usage?.suggested_memory_bytes)
   const overMemory = v.memory !== '' && Number(v.keepMemory) > Number(v.memory)
@@ -482,7 +483,7 @@ export function StorageEditor({ s, canEdit, onSaved }: { s: Service; canEdit: bo
   const [removing, setRemoving] = useState('')
   const [from, setFrom] = useState('')
   const { busy, error, save } = useSave(s, onSaved)
-  const all = useResource(() => (s.database ? Promise.resolve([]) : api.services()), [s.id, s.deploy.number]).data ?? []
+  const all = useResource(s.database ? ['services', 'none'] : ['services'], () => (s.database ? Promise.resolve([]) : api.services()), { again: `${s.id} ${s.deploy.number}` }).data ?? []
   const others = all.filter((o) => o.id !== s.id && o.project === s.project && o.environment === s.environment && !o.database)
   const sharing = (volume: string) => others.filter((o) => o.spec.volumes?.some((v) => v.name === volume)).map((o) => o.name)
   const shareable = others.flatMap((o) => (o.spec.volumes ?? []).map((v) => ({ service: o.name, path: v.path, name: v.name })))
@@ -712,8 +713,8 @@ function FileForm({ saveLabel, service, path: at, content: was = '', secret: hid
         </Field>
       )}
       <Field label={hidden ? 'New content, replacing all of the current' : 'Content'} hint={<>Can use the variables of this app and others, such as <code className="font-mono">{`\${{${service}.KEY}}`}</code>.</>}>
-        <textarea value={content} onChange={(e) => setContent(e.target.value)} autoFocus={!!at} rows={12} spellCheck={false} wrap="off"
-          className="block w-full resize-y rounded-lg border border-line bg-canvas px-2.5 py-2 font-mono text-xs leading-5 text-zinc-100 placeholder:text-zinc-600 focus:border-accent focus:outline-none" />
+        <Editor value={content} onChange={setContent} autoFocus={!!at} language={languageOf(path)} aria-label={hidden ? 'New content' : 'Content'}
+          className="h-64 w-full resize-y rounded-lg border border-line bg-canvas text-xs leading-5 text-zinc-100 focus-within:border-accent" />
       </Field>
       <label className="flex items-start gap-2 text-xs text-zinc-300">
         <input type="checkbox" checked={secret} onChange={(e) => setSecret(e.target.checked)} className="mt-0.5 accent-[var(--color-accent)]" />

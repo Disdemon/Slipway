@@ -27,7 +27,7 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 // MembersCard lists the team, for Admins.
 export function MembersCard({ user }: { user: User }) {
-  const members = useResource(api.members, [])
+  const members = useResource(['members'], api.members)
   const [editing, setEditing] = useState<User | 'new' | null>(null)
   const [resetting, setResetting] = useState<User | null>(null)
   const [confirm, setConfirm] = useState<{ kind: 'remove' | 'totp'; member: User } | null>(null)
@@ -122,7 +122,7 @@ export function MembersCard({ user }: { user: User }) {
 
 // TeamRule is the switch that makes everyone use two-factor sign-in.
 function TeamRule({ user }: { user: User }) {
-  const team = useResource(api.team, [])
+  const team = useResource(['team'], api.team)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const on = team.data?.require_totp ?? false
@@ -165,7 +165,7 @@ function MemberDialog({ user, member, onClose, onSaved }: {
   onClose: () => void
   onSaved: (email: string, password?: string) => void
 }) {
-  const projects = useResource(api.projects, [])
+  const projects = useResource(['projects'], api.projects)
   const [email, setEmail] = useState('')
   const [role, setRole] = useState<Role>(member?.role ?? 'developer')
   const [all, setAll] = useState(member?.all_projects ?? true)
@@ -173,7 +173,7 @@ function MemberDialog({ user, member, onClose, onSaved }: {
   const [password] = useState(temporaryPassword)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const sso = useResource(() => (member ? Promise.resolve(null) : api.sso()), [member])
+  const sso = useResource(member ? ['sso', 'none'] : ['sso'], () => (member ? Promise.resolve(null) : api.sso()))
   const [ssoOnly, setSSOOnly] = useState(false)
   const offered = roles.filter((r) => r.role !== 'admin' || user.role === 'owner')
   const limited = !all && role !== 'admin'

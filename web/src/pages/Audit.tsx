@@ -228,7 +228,7 @@ const retentions = [
 
 // AuditCard is the audit log's place in Settings.
 export function AuditCard() {
-  const retention = useResource(api.auditRetention, [])
+  const retention = useResource(['audit-retention'], api.auditRetention)
   const [error, setError] = useState('')
   const options = retention.data !== undefined && !retentions.some((r) => r.days === retention.data)
     ? [...retentions, { days: retention.data, label: `${retention.data} days` }]

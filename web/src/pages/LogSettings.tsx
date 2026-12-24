@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { api, type LogDrain, type LogSettings } from '../api'
 import { useCluster } from '../cluster'
-import { useResource } from '../live'
+import { useRenewed, useResource } from '../live'
 import { Button, Card, Confirm, Empty, ErrorNote, Field, Icon, Input, Time, Loading } from '../ui'
 
 // How servers store logs, and the drains they send them to (ADR-051).
@@ -11,7 +11,8 @@ const select = 'h-8 rounded-lg border border-line bg-canvas px-2 text-sm text-zi
 const megabytes = (bytes: number) => `${(bytes / (1 << 20)).toFixed(1)} MB`
 
 export function LogsCard() {
-  const res = useResource(api.logSettings, [])
+  const res = useResource(['log-settings'], api.logSettings)
+  const renewed = useRenewed(res, (d) => [d.retention_days, d.max_mb, d.http_logs])
   return (
     <Card title={<span className="flex items-center gap-2"><Icon name="search" className="size-4 text-zinc-400" /> Stored logs</span>}>
       <div className="space-y-4 px-5 py-4">
@@ -19,7 +20,7 @@ export function LogsCard() {
           Each server keeps what its services write, also after a container is replaced, and the oldest lines go first when a limit is reached.
         </p>
         {res.error && <ErrorNote>{res.error}</ErrorNote>}
-        {res.data ? <LogForm current={res.data} onSaved={res.reload} /> : <Loading rows={2} className="" />}
+        {res.data ? <LogForm key={renewed} current={res.data} onSaved={res.reload} /> : <Loading rows={2} className="" />}
       </div>
     </Card>
   )
@@ -88,7 +89,7 @@ function LogForm({ current, onSaved }: { current: LogSettings; onSaved: () => vo
 }
 
 export function LogDrainsCard() {
-  const res = useResource(api.logDrains, [])
+  const res = useResource(['log-drains'], api.logDrains)
   const [adding, setAdding] = useState(false)
   const [remove, setRemove] = useState<LogDrain | null>(null)
   return (

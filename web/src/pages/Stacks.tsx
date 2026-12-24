@@ -4,6 +4,7 @@ import { useResource } from '../live'
 import { useCan } from '../me'
 import { navigate, servicePath } from '../router'
 import { Button, Code, Confirm, ErrorNote, Field, Icon, Input, Modal, Pill, Tabs, Time, shortCommit } from '../ui'
+import { Editor } from '../Editor'
 import { AppUpdateDialog } from './AppUpdate'
 import { plural } from '../cluster'
 import { AppMark, hasMark } from '../logos'
@@ -12,9 +13,6 @@ import { RepoPicker } from './GitHub'
 // Compose stacks: a Compose file deployed as services. See ADR-019.
 
 const stackNameRe = /^[a-z]([a-z0-9-]{0,30}[a-z0-9])?$/
-
-const textareaClass =
-  'w-full rounded-xl border border-line bg-canvas p-3 font-mono text-xs leading-relaxed text-zinc-100 placeholder:text-zinc-600 focus:border-accent focus:outline-none'
 
 // guessName makes a stack name of a repository URL.
 const guessName = (src: string) =>
@@ -82,7 +80,7 @@ export function CreateStack({ initial, project, env, onClose, onCreated }: {
           <>
             <RepoPicker selected={repo} onPick={(r) => { onRepo(r.url); setBranch(r.default_branch || 'main') }} />
             <div className="grid gap-3 sm:grid-cols-[1fr_8rem]">
-              <Field label="Repository" hint="Services with build: are built from it, and every push to the branch applies the file again.">
+              <Field label="Repository" hint={<>Services that use <code>build:</code> are built from it, and every push to the branch applies the file again.</>}>
                 <Input mono value={repo} onChange={(e) => onRepo(e.target.value)} placeholder="https://github.com/you/app" />
               </Field>
               <Field label="Branch"><Input mono value={branch} onChange={(e) => setBranch(e.target.value)} /></Field>
@@ -92,18 +90,19 @@ export function CreateStack({ initial, project, env, onClose, onCreated }: {
             </Field>
           </>
         ) : (
-          <Field label="Compose file" hint="Services with build: need the file in a repository; here they are left out.">
-            <textarea value={content} onChange={(e) => setContent(e.target.value)} spellCheck={false} rows={14}
-              placeholder={'services:\n  web:\n    image: nginx:1.27\n    ports: ["8080:80"]'} className={textareaClass} />
+          <Field label="Compose file" hint={<>Services that use <code>build:</code> only work from a repository. Pasted here, they are left out.</>}>
+            <Editor value={content} onChange={setContent} language="yaml" wrap aria-label="Compose file"
+              placeholder={'services:\n  web:\n    image: nginx:1.27\n    ports: ["8080:80"]'}
+              className="h-80 w-full resize-y rounded-xl border border-line bg-canvas text-xs leading-relaxed text-zinc-100 focus-within:border-accent" />
           </Field>
         )}
         <Field label="Stack name" hint="Each of its services becomes a service of its own; the stack only keeps them in step with the file.">
           <Input mono value={name} onChange={(e) => { setNamed(true); setName(e.target.value.toLowerCase()) }} placeholder="app" />
         </Field>
         {error && <ErrorNote>{error}</ErrorNote>}
-        <div className="flex items-center justify-between gap-2 pt-2">
+        <div className="flex items-center justify-between gap-3 pt-2 max-sm:flex-col max-sm:items-stretch">
           <span className="text-xs text-zinc-500">Postgres, MySQL, MariaDB, MongoDB and Redis with a password become databases with backups.</span>
-          <div className="flex gap-2">
+          <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={onClose}>Cancel</Button>
             <Button variant="accent" type="submit" busy={busy} disabled={!ready}><Icon name="rocket" /> Deploy</Button>
           </div>
@@ -159,7 +158,7 @@ function StackIcon({ st, className }: { st: Stack; className: string }) {
 // StackList is the corner of the map with its stacks, after lead; on a phone
 // they are above the list of services.
 export function StackList({ project, env, lead, phone }: { project: string; env: string; lead?: ReactNode; phone?: boolean }) {
-  const { data: stacks } = useResource(() => api.stacks(project, env), [project, env])
+  const { data: stacks } = useResource(['stacks', project, env], () => api.stacks(project, env))
   const [open, setOpen] = useState<string | null>(null)
   const [update, setUpdate] = useState<string | null>(null)
   const can = useCan('developer')

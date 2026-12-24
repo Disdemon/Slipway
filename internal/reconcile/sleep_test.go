@@ -136,6 +136,23 @@ func visit(t *testing.T, front *httptest.Server, path string, headers ...string)
 	return resp, string(body)
 }
 
+// visitsOver waits until every visit counts as over: a visitor has its whole
+// answer a moment before that, and it must not end after the clock moved on.
+func visitsOver(t *testing.T, s *Sleeper) {
+	t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(time.Millisecond) {
+		s.mu.Lock()
+		open := s.apps["web"].open
+		s.mu.Unlock()
+		if open == 0 {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%d visits still open", open)
+		}
+	}
+}
+
 func asleep(s *Sleeper) bool { return s.Asleep("web", "box") }
 
 func TestSleepAndWake(t *testing.T) {
@@ -149,6 +166,7 @@ func TestSleepAndWake(t *testing.T) {
 	if _, body := visit(t, front, "/a%2Fb?x=1;y&z", "X-Forwarded-For", "203.0.113.9", "X-Forwarded-Proto", "https"); body != "web.test /a%2Fb?x=1;y&z 203.0.113.9 https" {
 		t.Fatalf("the app saw %q", body)
 	}
+	visitsOver(t, s)
 	c.forward(2 * time.Second)
 	s.Check(t.Context())
 	if asleep(s) {
@@ -189,6 +207,7 @@ func TestSleepAndWake(t *testing.T) {
 	}
 
 	// Checks do not keep it awake either.
+	visitsOver(t, s)
 	c.forward(idleFor + time.Second)
 	visit(t, front, "/", "User-Agent", uptime.AgentPrefix+"v1")
 	s.Check(t.Context())

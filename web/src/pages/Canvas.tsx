@@ -115,7 +115,7 @@ function useVisitors(project: string, env: string): Record<string, Visitors> {
     const t = window.setInterval(() => { if (!document.hidden) setTick((n) => n + 1) }, 30_000)
     return () => window.clearInterval(t)
   }, [])
-  const res = useResource<EnvTraffic | undefined>(() => api.envTraffic(project, env, '1h').catch(() => undefined), [project, env, tick])
+  const res = useResource<EnvTraffic | undefined>(['env-traffic', project, env, '1h', 'quiet'], () => api.envTraffic(project, env, '1h').catch(() => undefined), { again: tick })
   return useMemo(() => {
     const out: Record<string, Visitors> = {}
     const t = res.data

@@ -18,7 +18,7 @@ const states = {
 // no open ports (ADR-087).
 export function TunnelPanel({ n, here }: { n: Node; here: Service[] }) {
   const admin = useCan('admin')
-  const dns = useResource(() => (admin ? api.dns() : Promise.resolve(undefined)), [admin])
+  const dns = useResource(admin ? ['dns'] : ['dns', 'none'], () => (admin ? api.dns() : Promise.resolve(undefined)))
   const [asking, setAsking] = useState<'' | 'on' | 'off'>('')
   const t = n.tunnel
   if (!admin) return null

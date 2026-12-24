@@ -85,7 +85,7 @@ const failsNow = (m: ChartMark) => m.band && m.until === undefined && m.label.st
 // TrafficSection is the top of a service's Metrics tab.
 export function TrafficSection({ s, range, fresh, marks, table }: { s: Service; range: MetricsRange; fresh: unknown; marks: ChartMark[]; table: boolean }) {
   const { project, environment: env, name } = s
-  const res = useResource(() => api.serviceTraffic(project, env, name, range), [project, env, name, range, fresh])
+  const res = useResource(['service-traffic', project, env, name, range], () => api.serviceTraffic(project, env, name, range), { keep: 4, again: fresh })
   const t = res.data
   const slow = useMemo(() => {
     const points = (t?.points ?? []).filter((p) => p.requests > 0)
@@ -292,5 +292,5 @@ export function FailingServices({ project, env, traffic, range, marks }: { proje
 
 // useEnvTraffic gives a project's requests; one that cannot tell shows none.
 export function useEnvTraffic(project: string, env: string, range: MetricsRange, fresh: unknown) {
-  return useResource<EnvTraffic | undefined>(() => api.envTraffic(project, env, range).catch(() => undefined), [project, env, range, fresh])
+  return useResource<EnvTraffic | undefined>(['env-traffic', project, env, range, 'quiet'], () => api.envTraffic(project, env, range).catch(() => undefined), { keep: 3, again: fresh })
 }

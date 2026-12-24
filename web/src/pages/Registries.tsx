@@ -40,7 +40,7 @@ const nameOf = (address: string) => known.find((k) => k.address === address)?.la
 const services = (n: number) => (n === 0 ? 'no service uses it yet' : `used by ${n} service${n === 1 ? '' : 's'}`)
 
 export function RegistriesCard() {
-  const saved = useResource(api.registries, [])
+  const saved = useResource(['registries'], api.registries)
   const [remove, setRemove] = useState<RegistryLogin | null>(null)
   const list = saved.data?.logins ?? []
   // Coming from a deploy a registry refused, its sign-in is open.
@@ -192,7 +192,7 @@ function SignIn({ address: fixed, typed = fixed, username: before = '', onSaved,
 // PullsAs says, below the name of an image, who it is pulled as, and lets an
 // admin sign in there and then.
 export function PullsAs({ image }: { image: string }) {
-  const saved = useResource(api.registries, [])
+  const saved = useResource(['registries'], api.registries)
   const admin = useCan('admin')
   const [open, setOpen] = useState('')
   const name = image.trim()

@@ -10,7 +10,10 @@ import { ChangeText, Scroll } from './Changes'
 // what changes, what stays as people set it, and what is left to them. See
 // docs/adr/0083-app-updates.md.
 export function AppUpdateDialog({ stack, onClose, onUpdated }: { stack: Stack; onClose: () => void; onUpdated: (st: Stack) => void }) {
-  const { data: update, error: loadError, reload } = useResource(() => api.appUpdate(stack.project, stack.environment, stack.name), [stack.project, stack.environment, stack.name])
+  const res = useResource(['app-update', stack.project, stack.environment, stack.name], () => api.appUpdate(stack.project, stack.environment, stack.name))
+  // It is confirmed, so it is shown only as it is now.
+  const { error: loadError, reload } = res
+  const update = res.old ? undefined : res.data
   const [values, setValues] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')

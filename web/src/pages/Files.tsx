@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type
 import { api, APIError, type FileContent, type FileEntry, type FileListing, type Service } from '../api'
 import { bytes } from '../charts'
 import { Button, Confirm, ContextMenu, ErrorNote, Field, Icon, Input, Loading, Menu, MenuItem, Modal, Pill, Time, toast } from '../ui'
+import { Editor as CodeEditor, languageOf } from '../Editor'
 import { Link, servicePath } from '../router'
 
 // The files in a service's container: look around, change a text, upload,
@@ -507,15 +508,9 @@ function Editor({ s, path, onClose, onDownload }: { s: Service; path: string; on
       )}
       {error && <div className="space-y-3 p-3"><ErrorNote>{error}</ErrorNote>{!file && <Button onClick={() => void load()}><Icon name="refresh" /> Try again</Button>}</div>}
       {!file ? !error && <Loading rows={6} /> : can ? (
-        <textarea value={text} onChange={(e) => write(e.target.value)} readOnly={!file.writable} spellCheck={false} wrap="off" aria-label={`Text of ${base(path)}`}
-          autoCapitalize="off" autoCorrect="off"
-          onKeyDown={(e) => {
-            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
-              e.preventDefault()
-              void save()
-            }
-          }}
-          className="min-h-0 w-full flex-1 resize-none bg-transparent p-4 font-mono text-xs leading-5 text-zinc-200 outline-none [tab-size:4] max-sm:text-base" />
+        <CodeEditor key={path} value={text} onChange={write} readOnly={!file.writable} aria-label={`Text of ${base(path)}`}
+          language={languageOf(path)} keys={{ 'Mod-s': () => void save() }}
+          className="min-h-0 w-full flex-1 bg-panel text-xs leading-5 text-zinc-200 max-sm:text-base" />
       ) : (
         <div className="grid min-h-0 flex-1 place-items-center overflow-auto p-6 text-center text-sm text-zinc-400">
           {picture ? <img src={picture} alt={base(path)} className="max-h-full max-w-full rounded-lg border border-line" />
