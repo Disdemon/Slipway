@@ -2,6 +2,7 @@ import { useState, type FormEvent, type ReactNode } from 'react'
 import { RulesCard } from './AlertRules'
 import { api, type Alert, type AlertChannel, type AlertRule, type SMTPSettings } from '../api'
 import { useResource } from '../live'
+import { ruleNames } from '../rules'
 import { Link, servicePath } from '../router'
 import { Button, Card, Code, Confirm, CopyButton, Empty, ErrorNote, Field, Icon, Input, Modal, Status, Time, duration, localTimes, Loading, Page } from '../ui'
 
@@ -102,26 +103,6 @@ function AlertRow({ a }: { a: Alert }) {
       </div>
     </li>
   )
-}
-
-export const ruleNames: Record<string, string> = {
-  service_down: 'Service down',
-  deploy_failed: 'Deploy failed',
-  restart_loop: 'Restart loop',
-  node_offline: 'Server offline',
-  disk_full: 'Disk almost full',
-  memory_high: 'Memory near limit',
-  cpu_high: 'CPU high',
-  out_of_memory: 'Out of memory',
-  not_answering: 'Not answering',
-  error_rate: 'Many requests fail',
-  backup_failed: 'Backup failed',
-  cron_failed: 'Cron job failed',
-  cron_skipped: 'Cron job skipped',
-  uptime_down: 'Site down',
-  cert_expiring: 'Certificate expiring',
-  drill_failed: 'Restore drill failed',
-  pitr_behind: 'Point-in-time recovery behind',
 }
 
 function ChannelsCard() {

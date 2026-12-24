@@ -340,13 +340,9 @@ export function ServerPage({ id }: { id: string }) {
       </>}
       actions={admin && (
         <Menu align="right" button={(open) => <Button aria-haspopup="menu" aria-expanded={open}>Actions <Icon name="chevron" className="size-3.5" /></Button>}>
-          {(close) => (
-            <>
-              <MenuItem onClick={() => { close(); setBuilding(true) }}>{n.builder ? 'Change how it builds apps' : 'Build apps here'}</MenuItem>
-              {y && n.connected && <MenuItem onClick={() => { close(); setRestarting(true) }}>Restart the server</MenuItem>}
-              <MenuItem onClick={() => { close(); setKeep(false); setRemoving(true) }}>Remove from Slipway</MenuItem>
-            </>
-          )}
+              <MenuItem onClick={() => { setBuilding(true) }}>{n.builder ? 'Change how it builds apps' : 'Build apps here'}</MenuItem>
+              {y && n.connected && <MenuItem onClick={() => { setRestarting(true) }}>Restart the server</MenuItem>}
+              <MenuItem onClick={() => { setKeep(false); setRemoving(true) }}>Remove from Slipway</MenuItem>
         </Menu>
       )}>
       {!n.connected && <ErrorNote>Slipway cannot reach this server. {here.length > 0 && 'Its apps may still be running, but they cannot be changed until it is back. '}Check that it is on and that its network works.</ErrorNote>}

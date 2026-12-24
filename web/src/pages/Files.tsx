@@ -153,12 +153,8 @@ export function FilesTab({ s }: { s: Service }) {
               <Icon name="refresh" className={busy ? 'animate-spin' : ''} />
             </button>
             <Menu align="right" className="!min-w-40" button={(on) => <Button aria-expanded={on}><Icon name="plus" /> New</Button>}>
-              {(close) => (
-                <>
-                  <MenuItem onClick={() => { close(); setAsk({ kind: 'file' }) }}><Icon name="file" className="text-zinc-500" /> File…</MenuItem>
-                  <MenuItem onClick={() => { close(); setAsk({ kind: 'folder' }) }}><Icon name="folder" className="text-zinc-500" /> Folder…</MenuItem>
-                </>
-              )}
+                  <MenuItem onClick={() => { setAsk({ kind: 'file' }) }}><Icon name="file" className="text-zinc-500" /> File…</MenuItem>
+                  <MenuItem onClick={() => { setAsk({ kind: 'folder' }) }}><Icon name="folder" className="text-zinc-500" /> Folder…</MenuItem>
             </Menu>
             <Button variant="accent" onClick={() => pick.current?.click()}><Icon name="upload" /> Upload</Button>
             <input ref={pick} type="file" multiple hidden aria-label="Files to upload" onChange={(e) => {
@@ -250,7 +246,7 @@ export function FilesTab({ s }: { s: Service }) {
         <ContextMenu at={menu.at} label={`Actions for ${menu.entry.name}`} onClose={() => setMenu(null)}>
           {(() => {
             const e = menu.entry, path = join(dir, e.name), item = (icon: Parameters<typeof Icon>[0]['name'], label: string, run: () => void) => (
-              <MenuItem onClick={() => { setMenu(null); run() }}><Icon name={icon} className="text-zinc-500" /> {label}</MenuItem>
+              <MenuItem onClick={run}><Icon name={icon} className="text-zinc-500" /> {label}</MenuItem>
             )
             const fixed = volumes.some((v) => under(v.path, path))
             return (

@@ -1,29 +1,16 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { Suspense, useCallback, useEffect, useState, type ReactNode } from 'react'
 import { api, can, roleTitle, setUnauthorizedHandler, type SignInOptions, type User } from './api'
 import { useCluster, worst } from './cluster'
 import { LiveProvider, useLive, useResource } from './live'
-import { DuplicateHost } from './pages/Duplicate'
 import { Palette } from './Palette'
 import { Shortcuts } from './Shortcuts'
 import { Link, navigate, projectPath, useRoute } from './router'
-import { ProjectPage } from './pages/Project'
-import { Home } from './pages/Home'
-import { Servers } from './pages/Servers'
-import { ServerPage } from './pages/Server'
-import { Marketplace } from './pages/Marketplace'
-import { AppPage } from './pages/AppPage'
-import { Alerts } from './pages/Alerts'
-import { UptimePage } from './pages/Uptime'
-import { ApprovalsPage, useWaitingPlans } from './pages/Plans'
 import { InboxButton, InboxPanel, useInbox } from './Inbox'
-import { Settings } from './pages/Settings'
-import { AuditPage } from './pages/Audit'
-import { TwoFactorBanner } from './pages/TwoFactor'
-import { Login, Mark, Setup } from './pages/SignIn'
-import { PasswordGate, TwoFactorGate } from './pages/Members'
 import { MeContext } from './me'
+import { Alerts, AppPage, ApprovalsPage, AuditPage, DuplicateHost, Home, Login, Marketplace, PasswordGate, ProjectPage, ServerPage, Servers, Settings, Setup, TwoFactorGate, UptimePage, fetchPages } from './pages'
+import { TwoFactorBanner } from './TwoFactorBanner'
 import { setTheme, themeChoice, type ThemeChoice } from './theme'
-import { ErrorNote, Icon, Menu, MenuItem, StatusDot, Toaster, type IconName } from './ui'
+import { ErrorNote, Icon, Loading, Mark, Menu, MenuItem, StatusDot, Toaster, MenuChoice, type IconName } from './ui'
 
 type Session =
   | { kind: 'loading' }
@@ -32,6 +19,11 @@ type Session =
   | { kind: 'signedIn'; user: User; totpSetup?: boolean }
 
 export function App() {
+  return <Suspense fallback={<main className="min-h-screen bg-canvas" />}><Gate /></Suspense>
+}
+
+// Gate shows the dashboard to who is signed in, and asks the others to.
+function Gate() {
   const [session, setSession] = useState<Session>({ kind: 'loading' })
   const check = useCallback(() => {
     api
@@ -84,6 +76,7 @@ function Shell({ user, onUser, onSignOut }: { user: User; onUser: (u: User) => v
   const [menu, setMenu] = useState(false)
   const where = route.page === 'project' ? `${route.project}/${route.env}/${route.service ?? ''}` : route.page
   useEffect(() => setMenu(false), [where])
+  useEffect(fetchPages, [])
   const inbox = useInbox()
   const [inboxOpen, setInboxOpen] = useState(false)
   useEffect(() => {
@@ -146,10 +139,10 @@ function Shell({ user, onUser, onSignOut }: { user: User; onUser: (u: User) => v
           <InboxButton unread={inbox.unread} open={inboxOpen} className="ml-auto" />
         </div>
         {route.page !== 'settings' && <TwoFactorBanner user={user} />}
-        <main className="min-h-0 flex-1 overflow-y-auto">{page}</main>
+        <main className="min-h-0 flex-1 overflow-y-auto"><Suspense fallback={<div className="p-6 sm:p-10"><Loading rows={5} /></div>}>{page}</Suspense></main>
       </div>
       <Palette onSignOut={onSignOut} />
-      <DuplicateHost />
+      <Suspense><DuplicateHost /></Suspense>
       <Shortcuts />
       <Toaster />
     </div>
@@ -164,7 +157,7 @@ function Sidebar({ user, onSignOut, open, inbox }: { user: User; onSignOut: () =
   const current = route.page === 'project' ? route.project : ''
   const firing = useResource(() => api.alerts(true), []).data ?? []
   const uptimeDown = (useResource(api.uptimeChecks, []).data ?? []).filter((c) => c.enabled && c.status === 'down').length
-  const waiting = useWaitingPlans()
+  const waiting = useResource(() => api.plans(undefined, { status: ['proposed'], limit: 100 }), []).data?.length ?? 0
   const update = useResource(api.upgrade, []).data
 
   const item = (to: string, icon: IconName, text: string, active: boolean, extra?: ReactNode) => (
@@ -218,7 +211,7 @@ function Sidebar({ user, onSignOut, open, inbox }: { user: User; onSignOut: () =
       </nav>
 
       <div className="border-t border-line p-3">
-        <Menu up className="w-full" button={(open) => (
+        <Menu up className="w-[var(--anchor-width)]" button={(open) => (
           <button type="button" aria-expanded={open} aria-label="Account" className={`flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-raised ${open ? 'bg-raised' : ''}`}>
             <span className="grid size-7 shrink-0 place-items-center rounded-full bg-raised text-xs font-semibold uppercase text-zinc-200 ring-1 ring-line-strong">{user.email[0]}</span>
             <span className="min-w-0 flex-1 truncate text-xs text-zinc-300">{user.email}</span>
@@ -226,17 +219,13 @@ function Sidebar({ user, onSignOut, open, inbox }: { user: User; onSignOut: () =
             <Icon name="dots" className="text-zinc-500" />
           </button>
         )}>
-          {(close) => (
-            <>
               <div className="flex items-center gap-1.5 px-2.5 pb-2 pt-1.5 text-xs text-zinc-500">
                 {roleTitle(user.role)} · {connected ? 'live updates on' : 'reconnecting…'}
               </div>
               <ThemeSwitch />
-              <MenuItem onClick={() => { close(); navigate('/settings#account') }}><Icon name="user" className="text-zinc-500" />Your account</MenuItem>
-              <MenuItem hint={<kbd className="font-sans">?</kbd>} onClick={() => { close(); window.dispatchEvent(new KeyboardEvent('keydown', { key: '?' })) }}><Icon name="keyboard" className="text-zinc-500" />Keyboard shortcuts</MenuItem>
+              <MenuItem onClick={() => { navigate('/settings#account') }}><Icon name="user" className="text-zinc-500" />Your account</MenuItem>
+              <MenuItem hint={<kbd className="font-sans">?</kbd>} onClick={() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: '?' })) }}><Icon name="keyboard" className="text-zinc-500" />Keyboard shortcuts</MenuItem>
               <MenuItem onClick={onSignOut}><Icon name="logout" className="text-zinc-500" />Sign out</MenuItem>
-            </>
-          )}
         </Menu>
       </div>
     </aside>
@@ -249,14 +238,7 @@ function ThemeSwitch() {
   const [choice, setChoice] = useState<ThemeChoice>(themeChoice)
   const options: [ThemeChoice, IconName, string][] = [['system', 'monitor', 'System'], ['light', 'sun', 'Light'], ['dark', 'moon', 'Dark']]
   return (
-    <div role="radiogroup" aria-label="Theme" className="mx-1 mb-1 flex rounded-lg border border-line bg-canvas p-0.5">
-      {options.map(([value, icon, label]) => (
-        <button key={value} type="button" role="radio" aria-checked={choice === value} title={`${label} theme`}
-          onClick={() => { setTheme(value); setChoice(value) }}
-          className={`flex flex-1 items-center justify-center gap-1.5 rounded-md py-1 text-xs transition-colors ${choice === value ? 'bg-raised text-zinc-100 shadow-sm' : 'text-zinc-500 hover:text-zinc-200'}`}>
-          <Icon name={icon} className="size-3.5" />{label}
-        </button>
-      ))}
-    </div>
+    <MenuChoice label="Theme" value={choice} onChange={(v) => { setTheme(v); setChoice(v) }}
+      options={options.map(([value, icon, label]) => ({ value, title: `${label} theme`, label: <><Icon name={icon} className="size-3.5" />{label}</> }))} />
   )
 }

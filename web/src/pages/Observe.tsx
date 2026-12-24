@@ -5,7 +5,7 @@ import { healthOf, useCluster } from '../cluster'
 import { ServiceTile } from '../logos'
 import { useResource } from '../live'
 import { Link, navigate, servicePath } from '../router'
-import { Button, CopyButton, ErrorNote, Icon, Loading, Menu, StatusDot } from '../ui'
+import { Button, CopyButton, ErrorNote, Icon, Loading, Menu, StatusDot, MenuCheck, MenuItem, MenuRule } from '../ui'
 import { LogHistory } from './LogHistory'
 import { Highlighted, Line, LogFrame, cleanLine, levelOf, useStick, type Level } from './LogLines'
 import { RangePicker, rate, toMarks, useMetrics } from './Metrics'
@@ -38,27 +38,19 @@ export function ProjectLogs({ project, env, services }: { project: string; env: 
             className={`rounded-md px-3 py-1 ${view === v ? 'bg-hover text-zinc-100' : 'text-zinc-400 hover:text-zinc-200'}`}>{label}</button>
         ))}
       </div>
-      <Menu className="max-h-80 overflow-y-auto" button={(open) => (
+      <Menu button={(open) => (
         <button type="button" aria-expanded={open} className="flex h-7 items-center gap-1.5 rounded-lg border border-line bg-raised px-2.5 text-xs text-zinc-200 hover:bg-hover">
           <Icon name="layers" className="size-3.5 text-zinc-500" />
           {only.length === 0 ? 'All services' : only.length === 1 ? only[0] : `${only.length} services`}
           <Icon name="chevron" className="size-3 text-zinc-500" />
         </button>
       )}>
-        {() => (
-          <>
-            {names.map((n) => (
-              <label key={n} className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-sm text-zinc-300 hover:bg-hover">
-                <input type="checkbox" checked={only.includes(n)} className="accent-[var(--color-accent)]"
-                  onChange={(e) => setPicked(e.target.checked ? [...only, n] : only.filter((o) => o !== n))} />
-                <span className="truncate">{n}</span>
-              </label>
-            ))}
-            {only.length > 0 && (
-              <button type="button" onClick={() => setPicked([])} className="mt-1 w-full rounded-lg border-t border-line px-2.5 py-1.5 text-left text-xs text-zinc-400 hover:bg-hover hover:text-zinc-100">Show all of them</button>
-            )}
-          </>
-        )}
+        <div className="max-h-72 overflow-y-auto">
+          {names.map((n) => (
+            <MenuCheck key={n} checked={only.includes(n)} onChange={(on) => setPicked(on ? [...only, n] : only.filter((o) => o !== n))}><span className="truncate">{n}</span></MenuCheck>
+          ))}
+        </div>
+        {only.length > 0 && <><MenuRule /><MenuItem stay onClick={() => setPicked([])}>Show all of them</MenuItem></>}
       </Menu>
     </>
   )

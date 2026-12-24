@@ -1,6 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { APIError, api, type PasskeyChallenge, type SignInOptions, type User } from '../api'
-import { Button, ErrorNote, Icon } from '../ui'
+import { Button, ErrorNote, Icon, Mark } from '../ui'
 import { cancelled, passkeysWork, usePasskey } from '../webauthn'
 
 function Field({ label, hint, ...rest }: { label: string; hint?: ReactNode } & React.InputHTMLAttributes<HTMLInputElement>) {
@@ -30,23 +30,6 @@ function Frame({ title, subtitle, children }: { title: string; subtitle: ReactNo
         {children}
       </div>
     </main>
-  )
-}
-
-export function Mark() {
-  return (
-    // The Bow wave mark (site/public/favicon.svg).
-    <svg viewBox="0 0 64 64" className="size-7 shrink-0" aria-hidden>
-      <defs>
-        <linearGradient id="slipway-mark" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#2dd4bf" />
-          <stop offset="1" stopColor="#0f766e" />
-        </linearGradient>
-      </defs>
-      <rect width="64" height="64" rx="15" fill="url(#slipway-mark)" />
-      <path d="M10 44C27 45 42 36 53 12c3 25-10 38-33 39z" fill="#fff" />
-      <path d="M10 53.5h20M16 58.5h12" stroke="#fff" strokeWidth="3" strokeLinecap="round" opacity=".75" />
-    </svg>
   )
 }
 

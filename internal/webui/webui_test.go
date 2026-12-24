@@ -1,6 +1,8 @@
 package webui
 
 import (
+	"compress/gzip"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -41,6 +43,34 @@ func TestHandler(t *testing.T) {
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/", nil))
 	if rec.Code != http.StatusMethodNotAllowed {
 		t.Errorf("POST: %d", rec.Code)
+	}
+}
+
+func TestGzipped(t *testing.T) {
+	script := strings.Repeat("console.log(1);", 200)
+	h := handler(fstest.MapFS{"assets/app-1.js": {Data: []byte(script)}, "assets/a.woff2": {Data: []byte("font")}})
+	get := func(path, accept string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.Header.Set("Accept-Encoding", accept)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+	for range 2 {
+		rec := get("/assets/app-1.js", "br, gzip")
+		z, err := gzip.NewReader(rec.Body)
+		if err != nil || rec.Header().Get("Content-Encoding") != "gzip" || !strings.Contains(rec.Header().Get("Cache-Control"), "immutable") {
+			t.Fatalf("%v %v", err, rec.Header())
+		}
+		if got, err := io.ReadAll(z); err != nil || string(got) != script {
+			t.Fatalf("%q %v", got, err)
+		}
+	}
+	if rec := get("/assets/app-1.js", ""); rec.Body.String() != script || rec.Header().Get("Content-Encoding") != "" || rec.Header().Get("Vary") == "" {
+		t.Errorf("without gzip: %v", rec.Header())
+	}
+	if rec := get("/assets/a.woff2", "gzip"); rec.Body.String() != "font" || rec.Header().Get("Content-Encoding") != "" {
+		t.Errorf("font: %v", rec.Header())
 	}
 }
 

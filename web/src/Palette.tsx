@@ -1,9 +1,9 @@
 import { openInbox } from './Inbox'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react'
 import { api, type Node, type Service } from './api'
 import { asleep, diagnose, minutesText } from './diagnose'
 import { label, navigate, projectPath, serverPath, servicePath, useRoute, type PanelTab } from './router'
-import { Button, ErrorNote, StatusDot, type Tone } from './ui'
+import { Button, ErrorNote, StatusDot, type Tone, Overlay } from './ui'
 import { useCan } from './me'
 
 // The ⌘K palette: from anywhere, a few keystrokes reach any service, server
@@ -208,14 +208,13 @@ export function Palette({ onSignOut }: { onSignOut: () => void }) {
   // Viewers get no service actions.
   const deploy = useCan('developer')
   const panel = useRef<HTMLDivElement>(null)
-  const dialog = useRef<HTMLDialogElement>(null)
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const typing = e.target instanceof HTMLElement && (e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))
       if ((e.key === 'k' && (e.metaKey || e.ctrlKey)) || (e.key === '/' && !typing)) {
         e.preventDefault()
-        setOpen((o) => !o)
+        setOpen((o) => !o && !document.querySelector('[role=dialog]'))
       }
     }
     const onOpen = () => setOpen(true)
@@ -234,7 +233,6 @@ export function Palette({ onSignOut }: { onSignOut: () => void }) {
     setScope(null)
     setPending(null)
     setRecent(readRecent())
-    dialog.current?.showModal()
     input.current?.focus()
     const ok = <T,>(p: Promise<T>) => p.catch(() => undefined)
     Promise.all([ok(api.services()), ok(api.nodes()), ok(api.aiSettings()), ok(api.backupStorage())]).then(([services, nodes, ai, storage]) =>
@@ -383,18 +381,15 @@ export function Palette({ onSignOut }: { onSignOut: () => void }) {
   }
 
   // Esc steps back out of a confirm or an error before it closes the palette.
-  const onCancel = (e: React.SyntheticEvent) => {
-    if (pending && pending.phase !== 'done' && pending.phase !== 'running') {
-      e.preventDefault()
-      setPending(null)
-    }
+  const onClose: ComponentProps<typeof Overlay>['onClose'] = (e) => {
+    if (e.reason !== 'escape-key' || !pending || pending.phase === 'done' || pending.phase === 'running') return close()
+    e.cancel()
+    setPending(null)
   }
 
   let index = 0
   return (
-    <dialog ref={dialog} onClose={close} onCancel={onCancel} aria-label="Command palette"
-      onClick={(e) => e.target === dialog.current && close()}
-      className="mx-auto mt-[12vh] w-full max-w-xl overflow-hidden rounded-xl border border-zinc-700 bg-panel p-0 text-zinc-100 shadow-2xl backdrop:bg-black/60">
+    <Overlay label="Command palette" focus={() => input.current} onClose={onClose} className="mt-[12vh] max-w-xl rounded-xl">
       {pending ? (
         <div ref={panel} tabIndex={-1} onKeyDown={onPanelKey} className="space-y-3 px-5 py-4 focus:outline-none" aria-live="polite">
           {pending.phase === 'loading' && <p className="py-4 text-center text-sm text-zinc-500">Loading…</p>}
@@ -472,6 +467,6 @@ export function Palette({ onSignOut }: { onSignOut: () => void }) {
           </div>
         </>
       )}
-    </dialog>
+    </Overlay>
   )
 }

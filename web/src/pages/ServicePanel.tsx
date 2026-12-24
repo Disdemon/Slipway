@@ -58,7 +58,7 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement
-      if (e.key === 'Escape' && !t.closest('dialog') && !/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) onClose()
+      if (e.key === 'Escape' && !t.closest('[role=dialog], [role=menu]') && !/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) onClose()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -158,23 +158,18 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
                 <Menu align="right" button={(open) => (
                   <button type="button" aria-label="More actions" aria-expanded={open} title="More actions" className="grid size-8 place-items-center rounded-lg border border-line-strong bg-raised text-zinc-300 hover:bg-hover"><Icon name="dots" /></button>
                 )}>
-                  {(close) => (<>
-                    {s.git && <button type="button" role="menuitem" disabled={!canRedeploy} onClick={() => { close(); setAction(redeploy) }}
-                      className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm text-zinc-200 hover:bg-hover disabled:opacity-50">
-                      <Icon name="refresh" className="mt-0.5 text-zinc-500" />
-                      <span>Redeploy<span className="block text-xs text-zinc-500">Restarts it with fresh containers, without a new build</span></span>
-                    </button>}
-                    {!s.git && !s.database && !s.spec.image.includes('@') && <button type="button" role="menuitem" disabled={!canRedeploy} onClick={() => { close(); setAction(newest) }}
-                      className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm text-zinc-200 hover:bg-hover disabled:opacity-50">
-                      <Icon name="download" className="mt-0.5 text-zinc-500" />
-                      <span>Get the newest version<span className="block text-xs text-zinc-500 [overflow-wrap:anywhere]">Deploys the latest {s.spec.image}</span></span>
-                    </button>}
-                    {!s.preview && <button type="button" role="menuitem" onClick={() => { close(); setDuplicating(true) }}
-                      className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm text-zinc-200 hover:bg-hover">
-                      <Icon name="copy" className="mt-0.5 text-zinc-500" />
-                      <span>Duplicate…<span className="block text-xs text-zinc-500">A new service with the same settings</span></span>
-                    </button>}
-                  </>)}
+                  {s.git && <MenuItem disabled={!canRedeploy} onClick={() => setAction(redeploy)} about>
+                    <Icon name="refresh" className="text-zinc-500" />
+                    <span>Redeploy<span className="block text-xs text-zinc-500">Restarts it with fresh containers, without a new build</span></span>
+                  </MenuItem>}
+                  {!s.git && !s.database && !s.spec.image.includes('@') && <MenuItem disabled={!canRedeploy} onClick={() => setAction(newest)} about>
+                    <Icon name="download" className="text-zinc-500" />
+                    <span>Get the newest version<span className="block text-xs text-zinc-500 [overflow-wrap:anywhere]">Deploys the latest {s.spec.image}</span></span>
+                  </MenuItem>}
+                  {!s.preview && <MenuItem onClick={() => setDuplicating(true)} about>
+                    <Icon name="copy" className="text-zinc-500" />
+                    <span>Duplicate…<span className="block text-xs text-zinc-500">A new service with the same settings</span></span>
+                  </MenuItem>}
                 </Menu>
               </>
             )}
@@ -324,8 +319,8 @@ function PanelTabs({ tab, tabs, more, onChange }: {
             {other && <span className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-accent" />}
           </button>
         )}>
-          {(close) => rest.map((m) => (
-            <MenuItem key={m.id} active={m.id === tab} onClick={() => { close(); onChange(m.id) }}>
+          {rest.map((m) => (
+            <MenuItem key={m.id} active={m.id === tab} onClick={() => { onChange(m.id) }}>
               <Icon name={m.icon} className="text-zinc-500" />
               <span><span className="block">{m.label}</span>{m.text && <span className="block text-xs text-zinc-500">{m.text}</span>}</span>
             </MenuItem>
