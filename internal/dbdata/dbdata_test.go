@@ -475,3 +475,37 @@ func sqlScenario(t *testing.T, run Run, engine string) {
 		t.Errorf("a mistake: %v", err)
 	}
 }
+
+// A statement the database does not stop by itself is stopped.
+func TestMySQLStops(t *testing.T) {
+	was := stopAfter
+	stopAfter = 20 * time.Millisecond
+	defer func() { stopAfter = was }()
+	var lock string
+	locked, killed := make(chan struct{}), make(chan struct{})
+	run := func(ctx context.Context, cmd []string, input string) (string, error) {
+		if m := regexp.MustCompile(`GET_LOCK\('(\w+)'`).FindStringSubmatch(input); m != nil {
+			lock = m[1]
+			close(locked)
+			select {
+			case <-killed:
+				return answer(cmd, "", 1, "ERROR 2013 (HY000) at line 6: Lost connection to MySQL server during query"), nil
+			case <-time.After(10 * time.Second):
+				return "", errors.New("not stopped")
+			}
+		}
+		<-locked
+		switch input {
+		case "SELECT IS_USED_LOCK('" + lock + "') AS holder;\n":
+			return answer(cmd, "<resultset><row>\n\t<field name=\"holder\">42</field>\n</row></resultset>\n", 0, ""), nil
+		case "KILL 42;\n":
+			close(killed)
+			return answer(cmd, "", 0, ""), nil
+		}
+		t.Errorf("sent %q", input)
+		return "", errors.New("unexpected")
+	}
+	if _, err := Query(context.Background(), run, "mysql", "update pets set born = now()", true); err == nil || !strings.Contains(err.Error(), "longer than 15 seconds") {
+		t.Errorf("a statement that was stopped: %v", err)
+	}
+}

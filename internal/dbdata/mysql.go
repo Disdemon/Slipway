@@ -9,6 +9,7 @@ import (
 	"io"
 	"regexp"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -68,7 +69,7 @@ func myQuote(v string) (string, error) {
 // goes in a file only the container's root reads, not on a command line.
 func (m mysql) script() string {
 	return `printf '[client]\nuser=root\npassword="%s"\n' "$` + m.vars + `_ROOT_PASSWORD" >"$d/cnf"; exec ` +
-		m.client + ` --defaults-extra-file="$d/cnf" --xml --quick --default-character-set=utf8mb4 "$` + m.vars + `_DATABASE"`
+		m.client + ` --defaults-extra-file="$d/cnf" --skip-reconnect --xml --quick --default-character-set=utf8mb4 "$` + m.vars + `_DATABASE"`
 }
 
 var atLineRe = regexp.MustCompile(`^(ERROR \d+ \(\w+\)) at line \d+: `)
@@ -80,7 +81,7 @@ func (m mysql) run(ctx context.Context, run Run, statements []string, write bool
 	if m.client == "mariadb" {
 		limit = fmt.Sprintf("SET SESSION max_statement_time = %d", int(Timeout.Seconds()))
 	}
-	fmt.Fprintf(&in, "%s;\nSET SESSION lock_wait_timeout = 5;\nSET SESSION innodb_lock_wait_timeout = 5;\n", limit)
+	fmt.Fprintf(&in, "%s;\nSET SESSION lock_wait_timeout = 5;\nSET SESSION innodb_lock_wait_timeout = 5;\nDO GET_LOCK('%s', 0);\n", limit, mark)
 	if !write {
 		in.WriteString("SET SESSION TRANSACTION READ ONLY;\n")
 	}
@@ -88,7 +89,11 @@ func (m mysql) run(ctx context.Context, run Run, statements []string, write bool
 		// The marked result ends a statement's, with the rows it affected.
 		fmt.Fprintf(&in, "%s\n;\nSELECT ROW_COUNT() AS `%s`;\n", s, mark)
 	}
+	stopped := m.watch(ctx, run, mark)
 	out, err := exec(ctx, run, m.script(), in.String())
+	if stopped() && err != nil {
+		return nil, &Error{fmt.Sprintf("this ran for longer than %d seconds, so it was stopped", int(Timeout.Seconds()))}
+	}
 	if err != nil {
 		var e *Error
 		if errors.As(err, &e) {
@@ -97,6 +102,49 @@ func (m mysql) run(ctx context.Context, run Run, statements []string, write bool
 		return nil, err
 	}
 	return readXML(out, mark, statements)
+}
+
+// stopAfter is when a request that is still running is ended from outside.
+var stopAfter = Timeout + 3*time.Second
+
+// watch ends the connection that holds the lock named mark if it is still
+// there after stopAfter. The database's own limit is for SELECT only in MySQL,
+// where it also, rarely, does not come. The function it returns ends the watch
+// and says whether the connection was ended.
+func (m mysql) watch(ctx context.Context, run Run, mark string) func() bool {
+	over, done := make(chan struct{}), make(chan bool, 1)
+	go func() {
+		t := time.NewTimer(stopAfter)
+		defer t.Stop()
+		select {
+		case <-over:
+			done <- false
+		case <-t.C:
+			// Whoever asked may have left: the database must stop all the same.
+			ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+			defer cancel()
+			done <- m.stop(ctx, run, mark)
+		}
+	}()
+	return func() bool {
+		if ctx.Err() != nil {
+			return false // Nobody waits for the answer: the watch goes on.
+		}
+		close(over)
+		return <-done
+	}
+}
+
+var lockHolderRe = regexp.MustCompile(`<field name="holder">(\d+)</field>`)
+
+func (m mysql) stop(ctx context.Context, run Run, mark string) bool {
+	out, err := exec(ctx, run, m.script(), "SELECT IS_USED_LOCK('"+mark+"') AS holder;\n")
+	id := lockHolderRe.FindStringSubmatch(out.text)
+	if err != nil || id == nil {
+		return false
+	}
+	_, err = exec(ctx, run, m.script(), "KILL "+id[1]+";\n")
+	return err == nil
 }
 
 type xmlField struct {

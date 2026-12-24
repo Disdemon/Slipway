@@ -128,6 +128,19 @@ func bigResult(t *testing.T, run Run, engine string) {
 	if d := time.Since(start); d > Timeout+10*time.Second {
 		t.Errorf("a slow query ran for %s", d)
 	}
+	if engine == "postgres" {
+		return
+	}
+	// MySQL's own limit is not for this one, so Slipway stops it.
+	start = time.Now()
+	_, err = Query(context.Background(), run, engine, "DO SLEEP(60)", true)
+	if d := time.Since(start); err == nil || d > Timeout+10*time.Second {
+		t.Errorf("a slow statement ran for %s: %v", d, err)
+	}
+	res, err = Query(context.Background(), run, engine, "SELECT COUNT(*) FROM information_schema.processlist WHERE info LIKE 'DO SLEEP%'", false)
+	if err != nil || len(res) != 1 || len(res[0].Rows) != 1 || *res[0].Rows[0][0] != "0" {
+		t.Errorf("a stopped statement still runs: %+v, %v", res, err)
+	}
 }
 
 func mongoScenario(t *testing.T, run Run, sh func(string) error) {
