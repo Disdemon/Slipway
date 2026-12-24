@@ -56,7 +56,6 @@ export function SaveTemplate({ project, env, onSaved, onClose }: { project: stri
   const choiceOf = (v: OwnTemplateValue) => choices[id(v)] ?? v.choice
   const secret = draft.values.filter((v) => v.secret || v.sensitive)
   const plain = draft.values.filter((v) => !v.secret && !v.sensitive)
-  const asked = draft.domains.length + draft.values.filter((v) => choiceOf(v) === 'ask').length
   // Saving again keeps its name, so that apps made from it hear of the change.
   const name = draft.replaces ? draft.name : slug(title)
   const categories = [...new Set((list ?? []).map((t) => t.category))].sort()
@@ -78,6 +77,10 @@ export function SaveTemplate({ project, env, onSaved, onClose }: { project: stri
       setBusy(false)
     }
   }
+  // A domain inside a variable is replaced as well.
+  const moves = (v: OwnTemplateValue) => draft.domains.some((h) => new RegExp(`(^|[^a-z0-9.-])${h.replace(/\./g, '\\.')}($|[^a-z0-9.-])`, 'i').test(v.value ?? ''))
+  const asks = draft.values.filter((v) => choiceOf(v) === 'ask').length
+  const askedFor = [draft.domains.length === 1 ? 'a domain' : draft.domains.length ? `${draft.domains.length} domains` : '', asks ? plural(asks, 'value') : ''].filter(Boolean).join(' and ')
   const row = (v: OwnTemplateValue) => (
     <li key={id(v)} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3.5 py-2">
       <div className="min-w-0 flex-1 basis-48">
@@ -86,7 +89,7 @@ export function SaveTemplate({ project, env, onSaved, onClose }: { project: stri
       </div>
       <select aria-label={`${v.key} of ${v.service}`} value={choiceOf(v)} onChange={(e) => setChoices({ ...choices, [id(v)]: e.target.value as OwnTemplateChoice })}
         className="h-8 rounded-lg border border-line-strong/70 bg-canvas px-2 text-xs text-zinc-100 hover:border-line-strong focus:border-accent focus:outline-none">
-        {!v.secret && <option value="keep">Keep this value</option>}
+        {!v.secret && <option value="keep">{moves(v) ? 'Use the new domain' : 'Keep this value'}</option>}
         <option value="ask">Ask each time</option>
         {(v.secret || v.sensitive) && <option value="new">Make a new one</option>}
       </select>
@@ -141,7 +144,7 @@ export function SaveTemplate({ project, env, onSaved, onClose }: { project: stri
         </Scroll>
         {error && <ErrorNote>{error}</ErrorNote>}
         <div className="flex flex-wrap items-center justify-end gap-2">
-          <span className="mr-auto text-xs text-zinc-500 max-sm:w-full">{asked ? `Asks for ${plural(asked, 'value')} when deployed` : 'Asks for nothing when deployed'}</span>
+          <span className="mr-auto text-xs text-zinc-500 max-sm:w-full">{askedFor ? `Asks for ${askedFor} when deployed` : 'Asks for nothing when deployed'}</span>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
           <Button variant="accent" type="submit" busy={busy} disabled={!name}>{draft.replaces ? 'Update template' : 'Save template'}</Button>
         </div>
