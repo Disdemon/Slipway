@@ -59,6 +59,12 @@ const theme = EditorView.theme({
   '.cm-textfield:focus': { outline: `2px solid ${colour('accent')}` },
   '.cm-button': { backgroundImage: 'none', backgroundColor: colour('panel'), border: `1px solid ${colour('line-strong')}`, borderRadius: '6px', padding: '4px 8px' },
   '.cm-button:active': { backgroundImage: 'none', backgroundColor: colour('hover') },
+  // On a phone each field shares its row with its own buttons.
+  '@media (max-width: 640px)': {
+    '.cm-panel.cm-search .cm-textfield': { flex: '1 1 100px', minWidth: '0' },
+    '.cm-panel.cm-search button[name=select]': { display: 'none' },
+    '.cm-panel.cm-search label': { gap: '3px' },
+  },
 })
 
 const highlight = HighlightStyle.define([

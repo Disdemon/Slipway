@@ -80,7 +80,7 @@ export function CreateStack({ initial, project, env, onClose, onCreated }: {
           <>
             <RepoPicker selected={repo} onPick={(r) => { onRepo(r.url); setBranch(r.default_branch || 'main') }} />
             <div className="grid gap-3 sm:grid-cols-[1fr_8rem]">
-              <Field label="Repository" hint="Services with build: are built from it, and every push to the branch applies the file again.">
+              <Field label="Repository" hint={<>Services that use <code>build:</code> are built from it, and every push to the branch applies the file again.</>}>
                 <Input mono value={repo} onChange={(e) => onRepo(e.target.value)} placeholder="https://github.com/you/app" />
               </Field>
               <Field label="Branch"><Input mono value={branch} onChange={(e) => setBranch(e.target.value)} /></Field>
@@ -90,7 +90,7 @@ export function CreateStack({ initial, project, env, onClose, onCreated }: {
             </Field>
           </>
         ) : (
-          <Field label="Compose file" hint="Services with build: need the file in a repository; here they are left out.">
+          <Field label="Compose file" hint={<>Services that use <code>build:</code> only work from a repository. Pasted here, they are left out.</>}>
             <Editor value={content} onChange={setContent} language="yaml" wrap aria-label="Compose file"
               placeholder={'services:\n  web:\n    image: nginx:1.27\n    ports: ["8080:80"]'}
               className="h-80 w-full resize-y rounded-xl border border-line bg-canvas text-xs leading-relaxed text-zinc-100 focus-within:border-accent" />
