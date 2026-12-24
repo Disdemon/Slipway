@@ -18,7 +18,7 @@ if [ -z "$from" ]; then
 fi
 # How long the app may be away, in milliseconds. A release with another
 # version of Caddy replaces the edge proxy, which holds ports 80 and 443.
-most_away=15000
+most_away=5000
 domain="slipway.localhost"
 jar="$(mktemp)"
 old="$(mktemp -d)"

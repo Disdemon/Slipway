@@ -30,6 +30,8 @@ Slipway only goes forward: a release older than the running one is refused, howe
 
 `slip upgrade` waits until the upgrade is over. Pass `--no-wait` to return once it has started. The dashboard is away while slipd restarts, then shows progress when it is back. Your apps keep running: only the control plane stops.
 
+Some releases bring a new version of Caddy, the web server in front of your apps. Then the websites on each server are away once for a moment, about a second, while it is replaced. The [release notes](https://github.com/Disdemon/Slipway/releases) say so, and what else works differently afterwards. Read their first part before you upgrade.
+
 Upgrades need the control plane installed with `install.sh`. Otherwise the dashboard says why it cannot upgrade.
 
 ## What happens to slipd

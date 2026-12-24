@@ -31,7 +31,7 @@ cd web && pnpm build
 
 - `go test ./...` starts its own throwaway Postgres. Set `SLIPWAY_TEST_DATABASE_URL` to use a server of your own.
 - `SLIPWAY_DOCKER_TESTS=1` also runs the tests that drive a real Docker daemon; with `SLIPWAY_BUILD_TEST_REPO` and `SLIPWAY_BUILD_TEST_COMMIT` they build with a real BuildKit.
-- CI also installs Slipway on a fresh runner and runs the [chaos tests](/reference/architecture/#agents-not-an-orchestrator).
+- CI also installs Slipway on a fresh runner, upgrades the newest release to your code (`deploy/test-upgrade.sh`), and runs the [chaos tests](/reference/architecture/#agents-not-an-orchestrator).
 
 ## The dashboard
 
