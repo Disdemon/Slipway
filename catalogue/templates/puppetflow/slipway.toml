@@ -32,7 +32,7 @@
       RUNNER_API_INTERNAL_URL = "http://puppetflow:8000/api/internal/runner"
   [services.puppetflow-init-volumes]
     image = "busybox:1.37.0"
-    command = ["sh", "-c", "touch /framework/database.sqlite && chown -R 33:33 /framework /execution /uploads /browsers"]
+    command = ["sh", "-c", "mkdir -p /framework/app /framework/logs /framework/framework/cache/data /framework/framework/sessions /framework/framework/views && touch /framework/database.sqlite && chown -R 33:33 /framework /execution /uploads /browsers"]
     volumes = ["puppetflow-framework:/framework", "puppetflow-execution:/execution", "puppetflow-uploads:/uploads", "puppetflow-pinokio-downloads:/browsers"]
     run_once = true
   [services.puppetflow-pinokio]

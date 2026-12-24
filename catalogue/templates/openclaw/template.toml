@@ -7,6 +7,14 @@ source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio
 show = ["openclaw.AUTH_PASSWORD"]
 notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running.\nOptional settings it reads, which you can add on the Variables tab: AI_GATEWAY_API_KEY, ANTHROPIC_API_KEY, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_SESSION_TOKEN, CEREBRAS_API_KEY, COPILOT_GITHUB_TOKEN, DEEPGRAM_API_KEY, DISCORD_BOT_TOKEN, GEMINI_API_KEY, GROQ_API_KEY, KIMI_API_KEY, MINIMAX_API_KEY, MISTRAL_API_KEY, MOONSHOT_API_KEY, OLLAMA_BASE_URL, OPENAI_API_KEY, OPENCLAW_DOCKER_APT_PACKAGES, OPENCLAW_PRIMARY_MODEL, OPENCODE_API_KEY, OPENROUTER_API_KEY, SLACK_APP_TOKEN, SLACK_BOT_TOKEN, SYNTHETIC_API_KEY, TELEGRAM_BOT_TOKEN, VENICE_API_KEY, WHATSAPP_ENABLED, XAI_API_KEY, XIAOMI_API_KEY, ZAI_API_KEY."
 
+[[inputs]]
+  key = "anthropic_api_key"
+  label = "ANTHROPIC_API_KEY"
+  hint = "Required by the app."
+  kind = "text"
+  default = ""
+  optional = false
+
 [generate]
   [generate.openclaw]
     AUTH_PASSWORD = "alnum:32"

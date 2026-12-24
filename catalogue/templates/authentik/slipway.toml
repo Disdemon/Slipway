@@ -4,7 +4,7 @@
   [services.authentik]
     image = "ghcr.io/goauthentik/server:2026.8.2"
     command = ["server"]
-    domains = ["{{domain}}:9000", "{{authentik_domain}}:9443"]
+    domains = ["{{domain}}:9000"]
     volumes = ["authentik-data:/data", "authentik-custom-templates:/templates"]
     secrets = ["AUTHENTIK_SECRET_KEY"]
     wait_for = ["authentik-postgresql"]
