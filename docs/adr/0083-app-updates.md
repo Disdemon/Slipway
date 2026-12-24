@@ -45,7 +45,8 @@ wait with other changes (ADR-065): it has just been reviewed.
 
 **Secrets that exist are never made anew.** One that the template asks for now
 is made if the service has no variable of that name. A value that data may be
-encrypted with stays, even if the template now keeps it in another way.
+encrypted with stays, even if the template now keeps it in another way. A
+variable that the template has made a secret becomes one, with the value it has.
 
 If a service cannot be updated, the app stays at the version it had, with the
 reason, and the next try goes on from there.

@@ -219,6 +219,7 @@ func Load(fsys fs.FS) ([]Template, error) {
 var (
 	inputKeyRe    = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
 	placeholderRe = regexp.MustCompile(`\{\{\s*([a-z][a-z0-9_]*)\s*\}\}`)
+	emptyRe       = regexp.MustCompile(`\{\{\s*\}\}`)
 	emailRe       = regexp.MustCompile(`^[^@\s"\\]+@[^@\s"\\]+\.[^@\s"\\]+$`)
 	tagRe         = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,23}$`)
 )
@@ -496,6 +497,9 @@ func (t Template) validate(own bool) error {
 		seen[in.Key] = true
 	}
 	for _, text := range []string{t.File, t.Notes} {
+		if emptyRe.MatchString(text) {
+			return errors.New("{{}} names no input")
+		}
 		for _, m := range placeholderRe.FindAllStringSubmatch(text, -1) {
 			if !seen[m[1]] {
 				return fmt.Errorf("{{%s}} is not one of its inputs", m[1])

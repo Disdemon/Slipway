@@ -10,9 +10,13 @@ notes = "A community template converted from Coolify's catalogue; Slipway has no
   key = "typesense_api_key"
   label = "TYPESENSE_API_KEY"
   hint = "Required by the app."
-  kind = "text"
+  kind = "secret"
   default = ""
   optional = false
+
+[generate]
+  [generate.typesense]
+    TYPESENSE_API_KEY = "input:typesense_api_key"
 
 [check]
   path = "/"

@@ -5,9 +5,9 @@
     image = "typesense/typesense:30.2"
     domains = ["{{domain}}:8108"]
     volumes = ["typesense-data:/data"]
+    secrets = ["TYPESENSE_API_KEY"]
     [services.typesense.health]
       timeout = "5m"
     [services.typesense.env]
-      TYPESENSE_API_KEY = "{{typesense_api_key}}"
       TYPESENSE_DATA_DIR = "/data"
       TYPESENSE_ENABLE_CORS = "true"

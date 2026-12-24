@@ -10,12 +10,13 @@ notes = "A community template converted from Coolify's catalogue; Slipway has no
   key = "database_url"
   label = "DATABASE_URL"
   hint = "Required by the app."
-  kind = "text"
+  kind = "secret"
   default = ""
   optional = false
 
 [generate]
   [generate.electricsql]
+    DATABASE_URL = "input:database_url"
     ELECTRIC_SECRET = "alnum:64"
 
 [check]

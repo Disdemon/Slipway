@@ -6,6 +6,14 @@ tags = ["ai", "chatbot", "llm", "mit-license", "byok", "generative-ai"]
 source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
 notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
 
+[[inputs]]
+  key = "rag_openai_api_key"
+  label = "RAG_OPENAI_API_KEY"
+  hint = "Required by the app."
+  kind = "secret"
+  default = ""
+  optional = false
+
 [generate]
   [generate.librechat]
     CREDS_IV = "hex:16"
@@ -15,6 +23,7 @@ notes = "A community template converted from Dokploy's templates; Slipway has no
     MEILI_MASTER_KEY = "alnum:32"
   [generate.librechat-rag-api]
     JWT_SECRET = "alnum:64"
+    RAG_OPENAI_API_KEY = "input:rag_openai_api_key"
   [generate.librechat-vectordb]
     POSTGRES_PASSWORD = "alnum:16"
 

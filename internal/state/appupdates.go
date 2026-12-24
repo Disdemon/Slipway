@@ -90,7 +90,14 @@ func (u SpecUpdate) merge(cur Service) (want, forced Service, err error) {
 			continue // somebody made it a secret, or has one of that name
 		}
 		if _, now := u.Secrets[k]; now {
-			continue // a secret from now on: the value in use stays as it is
+			// A secret from now on: the value in use stays, as one.
+			if value := cur.Spec.Env[k]; value != "" {
+				for _, s := range []Service{want, forced} {
+					delete(s.Spec.Env, k)
+					s.Secrets[k] = value
+				}
+			}
+			continue
 		}
 		had, has := cur.Spec.Env[k]
 		was, given := u.From.Env[k]

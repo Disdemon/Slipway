@@ -26,12 +26,13 @@ notes = "A community template converted from Coolify's catalogue; Slipway has no
   key = "oidc_idp_client_secret"
   label = "OIDC_IDP_CLIENT_SECRET"
   hint = "Required by the app."
-  kind = "text"
+  kind = "secret"
   default = ""
   optional = false
 
 [generate]
   [generate.grist]
+    GRIST_OIDC_IDP_CLIENT_SECRET = "input:oidc_idp_client_secret"
     GRIST_SESSION_SECRET = "base64:24"
 
 [check]

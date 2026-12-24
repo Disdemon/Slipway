@@ -10,7 +10,7 @@ notes = "A community template converted from Coolify's catalogue; Slipway has no
   key = "cap_aws_access_key"
   label = "CAP_AWS_ACCESS_KEY"
   hint = "Required by the app."
-  kind = "text"
+  kind = "secret"
   default = ""
   optional = false
 
@@ -18,7 +18,7 @@ notes = "A community template converted from Coolify's catalogue; Slipway has no
   key = "cap_aws_secret_key"
   label = "CAP_AWS_SECRET_KEY"
   hint = "Required by the app."
-  kind = "text"
+  kind = "secret"
   default = ""
   optional = false
 
@@ -64,6 +64,8 @@ notes = "A community template converted from Coolify's catalogue; Slipway has no
 
 [generate]
   [generate.cap]
+    CAP_AWS_ACCESS_KEY = "input:cap_aws_access_key"
+    CAP_AWS_SECRET_KEY = "input:cap_aws_secret_key"
     DATABASE_ENCRYPTION_KEY = "alnum:64"
     NEXTAUTH_SECRET = "alnum:64"
 

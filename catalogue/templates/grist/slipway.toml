@@ -5,7 +5,7 @@
     image = "gristlabs/grist:1.7.22"
     domains = ["{{domain}}:8484"]
     volumes = ["grist-data:/persist"]
-    secrets = ["GRIST_SESSION_SECRET"]
+    secrets = ["GRIST_OIDC_IDP_CLIENT_SECRET", "GRIST_SESSION_SECRET"]
     wait_for = ["grist-postgres", "grist-redis"]
     [services.grist.health]
       timeout = "5m"
@@ -21,7 +21,6 @@
       GRIST_HIDE_UI_ELEMENTS = "billing,sendToDrive,supportGrist,multiAccounts,tutorials"
       GRIST_HOME_INCLUDE_STATIC = "true"
       GRIST_OIDC_IDP_CLIENT_ID = "{{oidc_idp_client_id}}"
-      GRIST_OIDC_IDP_CLIENT_SECRET = "{{oidc_idp_client_secret}}"
       GRIST_OIDC_IDP_ISSUER = "{{oidc_idp_issuer}}"
       GRIST_OIDC_IDP_SCOPES = "openid profile email"
       GRIST_OIDC_IDP_SKIP_END_SESSION_ENDPOINT = "false"

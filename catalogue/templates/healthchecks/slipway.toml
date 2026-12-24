@@ -5,6 +5,7 @@
     image = "healthchecks/healthchecks:v5.0.3"
     domains = ["{{domain}}:8000"]
     volumes = ["healthchecks-data:/data"]
+    secrets = ["SECRET_KEY"]
     [services.healthchecks.health]
       timeout = "5m"
     [services.healthchecks.env]
@@ -20,5 +21,4 @@
       EMAIL_USE_SSL = "True"
       EMAIL_USE_TLS = "False"
       REGISTRATION_OPEN = "True"
-      SECRET_KEY = "{{secret_key}}}"
       SITE_ROOT = "https://{{domain}}"

@@ -18,9 +18,13 @@ notes = "A community template converted from Coolify's catalogue; Slipway has no
   key = "pgadmin_default_password"
   label = "PGADMIN_DEFAULT_PASSWORD"
   hint = "Required by the app."
-  kind = "text"
+  kind = "secret"
   default = ""
   optional = false
+
+[generate]
+  [generate.pgadmin]
+    PGADMIN_DEFAULT_PASSWORD = "input:pgadmin_default_password"
 
 [check]
   path = "/"

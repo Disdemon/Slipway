@@ -5,12 +5,12 @@
     image = "ghcr.io/denoland/celld:v0.6.3"
     domains = ["{{domain}}:8080"]
     volumes = ["celld-data:/var/lib/celld"]
+    secrets = ["AWS_SECRET_ACCESS_KEY"]
     [services.celld.health]
       timeout = "5m"
     [services.celld.env]
       AWS_ACCESS_KEY_ID = "{{aws_access_key_id}}"
       AWS_REGION = "us-east-1"
-      AWS_SECRET_ACCESS_KEY = "{{aws_secret_access_key}}"
       AWS_SESSION_TOKEN = ""
       CELLD_ADDR = "0.0.0.0:8080"
       CELLD_ADVERTISE = "celld:8081"

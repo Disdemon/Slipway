@@ -34,12 +34,13 @@ notes = "A community template converted from Coolify's catalogue; Slipway has no
   key = "aws_ses_secret_access_key"
   label = "AWS_SES_SECRET_ACCESS_KEY"
   hint = "Required by the app."
-  kind = "text"
+  kind = "secret"
   default = ""
   optional = false
 
 [generate]
   [generate.plunk]
+    AWS_SES_SECRET_ACCESS_KEY = "input:aws_ses_secret_access_key"
     JWT_SECRET = "alnum:64"
 
 [check]
