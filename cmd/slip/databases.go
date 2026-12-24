@@ -21,12 +21,12 @@ func dbCommand(c *client, args []string, stdout, stderr io.Writer) error {
 		return dbPublic(c, args[1:], stdout, stderr)
 	}
 	if len(args) == 0 || args[0] != "create" {
-		return errors.New("usage: slip db create [--project P] [--environment E] [--engine postgres|mysql|mariadb|mongodb|redis] [--version V] [--backup hourly|daily|weekly] [--keep N] <name>")
+		return errors.New("usage: slip db create [--project P] [--environment E] [--engine postgres|mysql|mariadb|mongodb|redis|garage] [--version V] [--backup hourly|daily|weekly] [--keep N] <name>")
 	}
 	fs := flag.NewFlagSet("db create", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	scope := addScopeFlags(fs)
-	engine := fs.String("engine", "postgres", "postgres, mysql, mariadb, mongodb or redis")
+	engine := fs.String("engine", "postgres", "postgres, mysql, mariadb, mongodb, redis, or garage for file storage")
 	version := fs.String("version", "", "image tag, such as 17 or 8.4 (default the engine's)")
 	backup := fs.String("backup", "", "back it up hourly, daily or weekly (needs backup storage)")
 	keep := fs.Int("keep", 0, "scheduled backups to keep (default 7)")
@@ -53,16 +53,25 @@ func dbCommand(c *client, args []string, stdout, stderr io.Writer) error {
 	if err := c.do(http.MethodPut, ref.path(""), body, &svc); err != nil {
 		return err
 	}
-	urlVar := "DATABASE_URL"
+	vars := []string{"DATABASE_URL"}
+	what := svc.Database.Engine + " " + svc.Database.Version + " database"
 	switch svc.Database.Engine {
 	case "redis":
-		urlVar = "REDIS_URL"
+		vars[0] = "REDIS_URL"
 	case "mongodb":
-		urlVar = "MONGO_URL"
+		vars[0] = "MONGO_URL"
+	case "garage":
+		// The names S3 libraries read by themselves.
+		vars = []string{"AWS_ENDPOINT_URL_S3", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_REGION", "S3_BUCKET"}
+		what = "file storage"
 	}
-	fmt.Fprintf(stdout, "Created %s %s database %s.\n", svc.Database.Engine, svc.Database.Version, ref)
+	fmt.Fprintf(stdout, "Created %s %s.\n", what, ref)
 	fmt.Fprintf(stdout, "Its passwords are generated secrets. Other services in %s connect with:\n", ref.envLabel())
-	fmt.Fprintf(stdout, "  slip env set%s <service> %s='${{%s.%s}}'\n", ref.flags(), urlVar, ref.name, urlVar)
+	fmt.Fprintf(stdout, "  slip env set%s <service>", ref.flags())
+	for _, v := range vars {
+		fmt.Fprintf(stdout, " %s='${{%s.%s}}'", v, ref.name, v)
+	}
+	fmt.Fprintln(stdout)
 	return nil
 }
 

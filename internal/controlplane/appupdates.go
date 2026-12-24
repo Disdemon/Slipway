@@ -255,6 +255,8 @@ func engineTitle(engine string) string {
 		return "MongoDB"
 	case "redis":
 		return "Redis"
+	case "garage":
+		return "File storage"
 	}
 	return engine
 }

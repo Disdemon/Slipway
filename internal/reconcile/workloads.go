@@ -149,6 +149,8 @@ func (d Desired) WithoutMesh() Desired {
 // WorkloadNames are where a workload is reached from its environment.
 type WorkloadNames struct {
 	Service, Domain, Network string
+	// Subdomains are names below the service's own that lead to it too.
+	Subdomains []string
 }
 
 // rolloutOrder sorts workloads by name, but rolls out a workload another
@@ -229,6 +231,9 @@ func (n WorkloadNames) Aliases(workload string) []string {
 	}
 	if n.Service != "" && n.Domain != "" {
 		out = append(out, n.Service+"."+n.Domain)
+		for _, sub := range n.Subdomains {
+			out = append(out, sub+"."+n.Service+"."+n.Domain)
+		}
 	}
 	return out
 }
@@ -265,7 +270,7 @@ func DesiredFrom(ds *agentv1.DesiredState) Desired {
 			if d.Names == nil {
 				d.Names = map[string]WorkloadNames{}
 			}
-			d.Names[w.GetName()] = WorkloadNames{Service: w.GetService(), Domain: w.GetDomain(), Network: w.GetNetwork()}
+			d.Names[w.GetName()] = WorkloadNames{Service: w.GetService(), Domain: w.GetDomain(), Network: w.GetNetwork(), Subdomains: w.GetSubdomains()}
 		}
 		if w.GetDeploy() != 0 {
 			if d.Deploys == nil {

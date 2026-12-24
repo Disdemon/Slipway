@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { api, type Environment, type EnvTraffic, type Node, type Project, type Service } from '../api'
 import { bytes, percent } from '../charts'
-import { healthOf, kindOf, plural, privateHost, references, publicAddress } from '../cluster'
+import { healthOf, isStorage, kindOf, plural, privateHost, references, publicAddress } from '../cluster'
 import { leftOut } from '../held'
 import { ServiceTile } from '../logos'
 import type { Health } from '../diagnose'
@@ -18,7 +18,7 @@ export type CreateKind = 'git' | 'image' | 'database' | 'template' | 'compose'
 // offer the same five.
 export const createChoices: { kind: CreateKind; icon: IconName; title: string; text: string }[] = [
   { kind: 'git', icon: 'git', title: 'Git repository', text: 'Builds it, and again on every push' },
-  { kind: 'database', icon: 'database', title: 'Database', text: 'Postgres, MySQL, MongoDB, Redis…' },
+  { kind: 'database', icon: 'database', title: 'Database', text: 'Postgres, MySQL, Redis… and file storage' },
   { kind: 'template', icon: 'sparkle', title: 'Marketplace', text: 'Ready-made apps, such as Ghost or n8n' },
   { kind: 'image', icon: 'box', title: 'Docker image', text: 'From any registry' },
   { kind: 'compose', icon: 'layers', title: 'Compose file', text: 'From a repository, or pasted' },
@@ -48,7 +48,7 @@ const useNarrow = () => useSyncExternalStore((f) => {
   return () => narrow.removeEventListener('change', f)
 }, () => narrow.matches)
 
-const isDatabase = (s: Service) => kindOf(s).icon === 'database'
+const isDatabase = (s: Service) => kindOf(s).icon === 'database' || isStorage(s)
 
 // arrange puts apps in rows with the databases on rows below them, each row
 // centred, as people draw it.
@@ -543,11 +543,11 @@ function CardMenu({ s, at, onClose }: { s: Service; at: Pos; onClose: () => void
         <MenuItem stay onClick={() => setRedeploy(true)}><Icon name="refresh" className="text-zinc-500" />{s.spec.once ? 'Run again…' : 'Restart…'}</MenuItem>
       )}
       <MenuRule />
-      {s.database && deploy && item('table', 'Data', open('data'))}
+      {s.database && !isStorage(s) && deploy && item('table', 'Data', open('data'))}
       {item('list', 'Logs', open('logs'))}
       {item('chart', 'Metrics', open('metrics'))}
       {item('key', 'Variables', open('variables'))}
-      {deploy && item('terminal', 'Shell', open('shell'))}
+      {deploy && !isStorage(s) && item('terminal', 'Shell', open('shell'))}
       {deploy && !s.database && item('folder', 'Files', open('files'))}
       {item('settings', 'Settings', open('settings'))}
       {deploy && !s.preview && <><MenuRule /><MenuItem stay onClick={() => setDuplicate(true)}><Icon name="copy" className="text-zinc-500" />Duplicate…</MenuItem></>}

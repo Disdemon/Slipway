@@ -2,6 +2,7 @@ package state
 
 import (
 	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"maps"
@@ -56,11 +57,15 @@ const (
 	EngineMariaDB  = "mariadb"
 	EngineMongoDB  = "mongodb"
 	EngineRedis    = "redis"
+	// EngineGarage keeps files, not tables: see docs/adr/0092-file-storage.md.
+	EngineGarage = "garage"
 )
 
 // engine is what Slipway knows about running one database engine.
 type engine struct {
-	image          string
+	image string
+	// tag is what comes before the version in the image's tag.
+	tag            string
 	defaultVersion string
 	port           int
 	// path is where its data lives, for a version.
@@ -69,10 +74,23 @@ type engine struct {
 	// passwords Slipway generates.
 	plain   map[string]string
 	secrets []string
+	// hex are the secrets that must be 32 bytes in hex.
+	hex []string
 	// urlVar is the variable with a URL to connect with, and url builds it
 	// from a reference to the service's variables.
 	urlVar string
 	url    func(ref func(key string) string, port int) string
+	// shares are the variables others need besides that URL, each with the
+	// service's own variable it has the value of.
+	shares map[string]string
+	// config is a file written into the container, configVar the variable with
+	// its content, and configText that content, given the service's private
+	// host.
+	config, configVar, configText string
+	// files is set for an engine that keeps files over HTTP: it is backed up
+	// by copying its volume, can have domains, and has no tables, console or
+	// public port.
+	files bool
 	// command, if set, is the container's command.
 	command []string
 	// With public access on, the container's command is tlsFiles, which
@@ -166,7 +184,56 @@ var engines = map[string]engine{
 		tlsStart: strings.ReplaceAll(redisStart, `--requirepass "$REDIS_PASSWORD"`,
 			`--requirepass "$REDIS_PASSWORD" --tls-port 6380 --tls-cert-file /tmp/slipway-tls.crt --tls-key-file /tmp/slipway-tls.key --tls-auth-clients no`),
 	},
+	EngineGarage: {
+		image: "dxflrs/garage", tag: "v", defaultVersion: strings.TrimPrefix(DefaultStorageImage, "dxflrs/garage:v"), port: 3900,
+		files: true,
+		path:  func(string) string { return "/var/lib/garage" },
+		plain: map[string]string{"GARAGE_DEFAULT_BUCKET": "files", "AWS_REGION": storageRegion},
+		// The access key is a secret too: the two are made together.
+		secrets: []string{"GARAGE_DEFAULT_ACCESS_KEY", "GARAGE_DEFAULT_SECRET_KEY", "GARAGE_RPC_SECRET"},
+		hex:     []string{"GARAGE_RPC_SECRET"},
+		// The names S3 libraries read by themselves.
+		urlVar: "AWS_ENDPOINT_URL_S3",
+		url: func(ref func(string) string, port int) string {
+			return fmt.Sprintf("http://%s:%d", ref(VarPrivateHost), port)
+		},
+		shares: map[string]string{"AWS_ACCESS_KEY_ID": "GARAGE_DEFAULT_ACCESS_KEY", "AWS_SECRET_ACCESS_KEY": "GARAGE_DEFAULT_SECRET_KEY",
+			"S3_BUCKET": "GARAGE_DEFAULT_BUCKET"},
+		config: "/etc/garage.toml", configVar: "GARAGE_CONFIG", configText: garageConfig,
+		// On its first start it sets itself up as the only server, and makes
+		// the key and the bucket from the variables above.
+		command: []string{"/garage", "server", "--single-node", "--default-bucket"},
+	},
 }
+
+// DefaultStorageImage is the file storage a new service gets.
+const DefaultStorageImage = "dxflrs/garage:v2.6.0"
+
+// storageRegion is what clients sign requests for. Many assume this one when
+// nobody says.
+const storageRegion = "us-east-1"
+
+// garageConfig is for one server with one copy of the data: an index that a
+// power cut does not break, and files that are flushed to the disk. Only the
+// S3 port listens outside the container. Its root_domain has it read the
+// bucket from the host name too, which is where many S3 libraries put it.
+const garageConfig = `# Written by Slipway. Its secrets come from the service's variables.
+metadata_dir = "/var/lib/garage/meta"
+data_dir = "/var/lib/garage/data"
+db_engine = "sqlite"
+metadata_fsync = true
+data_fsync = true
+replication_factor = 1
+block_ram_buffer_max = "64MiB"
+
+rpc_bind_addr = "127.0.0.1:3901"
+rpc_public_addr = "127.0.0.1:3901"
+
+[s3_api]
+api_bind_addr = "[::]:3900"
+s3_region = "` + storageRegion + `"
+root_domain = ".%s"
+`
 
 const redisStart = `cd /data
 if [ -f slipway-restore.rdb ]; then
@@ -245,7 +312,7 @@ func (d Database) Normalized() (Database, error) {
 	if d.Version == "" {
 		d.Version = e.defaultVersion
 	}
-	if !versionRe.MatchString(d.Version) {
+	if !versionRe.MatchString(d.Version) || e.files && (strings.Count(d.Version, ".") != 2 || strings.HasSuffix(d.Version, "-alpine")) {
 		return d, fmt.Errorf("database version %q must be a version such as %s", d.Version, e.defaultVersion)
 	}
 	d.Backup = strings.ToLower(strings.TrimSpace(d.Backup))
@@ -279,7 +346,30 @@ func (d *Database) IsDatabaseSecret(key string) bool {
 }
 
 // Image is the image the database runs.
-func (d Database) Image() string { return engines[d.Engine].image + ":" + d.Version }
+func (d Database) Image() string {
+	e := engines[d.Engine]
+	return e.image + ":" + e.tag + d.Version
+}
+
+// KeepsFiles reports whether it is file storage rather than a database.
+func (d *Database) KeepsFiles() bool { return d != nil && engines[d.Engine].files }
+
+// Subdomains are the names before a service's private host that lead to it
+// too: the bucket of file storage, given its variables.
+func (d *Database) Subdomains(env map[string]string) []string {
+	if bucket := env["GARAGE_DEFAULT_BUCKET"]; d.KeepsFiles() && hostLabelRe.MatchString(bucket) {
+		return []string{bucket}
+	}
+	return nil
+}
+
+// Noun is what it is, in a sentence.
+func (d Database) Noun() string {
+	if engines[d.Engine].files {
+		return "file storage"
+	}
+	return d.Engine + " database"
+}
 
 // Command is the database container's command, if it has its own.
 func (d Database) Command() []string { return slices.Clone(engines[d.Engine].command) }
@@ -289,6 +379,16 @@ func (d Database) Port() int { return engines[d.Engine].port }
 
 // URLVar is the variable other services refer to, to connect.
 func (d Database) URLVar() string { return engines[d.Engine].urlVar }
+
+// ConnectVars are all the variables other services refer to, to connect.
+func (d Database) ConnectVars() []string {
+	e := engines[d.Engine]
+	out := append([]string{e.urlVar}, slices.Sorted(maps.Keys(e.shares))...)
+	if e.files {
+		out = append(out, "AWS_REGION")
+	}
+	return out
+}
 
 // DataPath is where the database keeps its data in its container.
 func (d Database) DataPath() string { return engines[d.Engine].path(d.Version) }
@@ -336,9 +436,20 @@ func databaseSpec(d Database, spec workload.Spec, volume string) (workload.Spec,
 			env[k] = v
 		}
 	}
+	ref := func(key string) string { return "${{" + spec.Name + "." + key + "}}" }
 	if _, ok := env[e.urlVar]; !ok {
-		ref := func(key string) string { return "${{" + spec.Name + "." + key + "}}" }
 		env[e.urlVar] = e.url(ref, e.port)
+	}
+	for k, own := range e.shares {
+		if _, ok := env[k]; !ok {
+			env[k] = ref(own)
+		}
+	}
+	if e.config != "" {
+		if _, ok := env[e.configVar]; !ok {
+			env[e.configVar] = fmt.Sprintf(e.configText, ref(VarPrivateHost))
+		}
+		spec.Files = []workload.File{{Path: e.config, Variable: e.configVar}}
 	}
 	for _, k := range e.secrets {
 		delete(env, k) // passwords are secrets
@@ -350,8 +461,14 @@ func databaseSpec(d Database, spec workload.Spec, volume string) (workload.Spec,
 // databaseSecrets generates a database's passwords.
 func databaseSecrets(d Database) map[string]string {
 	out := map[string]string{}
-	for _, k := range engines[d.Engine].secrets {
+	e := engines[d.Engine]
+	for _, k := range e.secrets {
 		out[k] = password()
+		if slices.Contains(e.hex, k) {
+			var b [32]byte
+			_, _ = rand.Read(b[:])
+			out[k] = hex.EncodeToString(b[:])
+		}
 	}
 	return out
 }
@@ -396,11 +513,13 @@ func checkDatabaseChange(old, d *Database) error {
 	case old == nil || d == nil:
 		return nil
 	case old.Engine != d.Engine:
-		return fmt.Errorf("a %s database cannot become %s; make a new service", old.Engine, d.Engine)
+		return fmt.Errorf("a %s cannot become a %s; make a new service", old.Noun(), d.Noun())
 	case old.Engine == EnginePostgres && major(old.Version) != major(d.Version):
 		return errors.New("a Postgres major version upgrade needs a dump and restore; make a new database and move the data")
 	case old.Engine == EnginePostgres && strings.HasSuffix(old.Version, "-alpine") != strings.HasSuffix(d.Version, "-alpine"):
 		return errors.New("Alpine's Postgres sorts text in another order, which breaks the indexes of a database made without it, and the other way round; make a new database and move the data")
+	case old.Engine == EngineGarage && major(old.Version) != major(d.Version):
+		return errors.New("a major version of the file storage changes how it keeps its data; make a new one and copy the files")
 	case old.Engine == EngineMongoDB && major(d.Version) < major(old.Version):
 		return errors.New("MongoDB cannot go back to an older major version; make a new database and restore a backup into it")
 	case old.Engine == EngineMongoDB && major(d.Version) > major(old.Version)+1:

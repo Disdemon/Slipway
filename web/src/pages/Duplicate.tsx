@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { api, type Service } from '../api'
+import { isStorage } from '../cluster'
 import { useResource } from '../live'
 import { navigate, servicePath } from '../router'
 import { Button, ErrorNote, Field, Icon, Input, Modal, toast } from '../ui'
@@ -53,7 +54,7 @@ export function Duplicate({ s, onClose }: { s: Service; onClose: () => void }) {
     )
   }
   const kept = [
-    s.database ? 'its data. The new database starts empty, with its own passwords' : s.spec.volumes?.length ? 'its files: volumes start empty' : '',
+    s.database ? isStorage(s) ? 'its files. The new storage starts empty, with its own keys' : 'its data. The new database starts empty, with its own passwords' : s.spec.volumes?.length ? 'its files: volumes start empty' : '',
     s.domains.length ? 'its domains' : '',
     s.spec.ports?.length ? 'ports open on the server' : '',
     s.database ? '' : 'cron jobs',

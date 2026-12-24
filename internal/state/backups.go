@@ -481,7 +481,7 @@ func (s *PostgresStore) GetBackup(ctx context.Context, project, env, name string
 // left out until that backup has succeeded.
 func (s *PostgresStore) ActiveBackups(ctx context.Context, nodeID string) ([]BackupJob, error) {
 	rows, err := s.pool.Query(ctx,
-		`SELECT s.workload, b.number, b.kind, b.engine, coalesce((s.volume_backup->>'stop')::boolean, false),
+		`SELECT s.workload, b.number, b.kind, b.engine, coalesce((s.volume_backup->>'stop')::boolean, coalesce(s.database->>'engine' = '`+EngineGarage+`', false)),
 		   coalesce(b.restore_of, 0), r.objects, r.rows, b.target_time, b.format = 'restic'
 		 FROM backups b JOIN services s ON s.id = b.service_id
 		 LEFT JOIN backups r ON b.kind = 'drill' AND r.service_id = b.service_id AND r.number = b.restore_of

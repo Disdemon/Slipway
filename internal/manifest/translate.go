@@ -98,6 +98,7 @@ func Translate(f *File, src compose.Source, uploads map[string]string) ([]compos
 		db, _ := state.Database{Engine: d.Engine, Version: d.Version, Backup: d.Backup, Keep: d.Keep}.Normalized()
 		p := compose.Plan{Name: name, From: name, Database: &db, Node: d.Node,
 			Spec: workload.Spec{Name: name, Env: maps.Clone(d.Env), CPUMillis: cpuMillis(d.CPUs), CPUReserved: cpuMillis(d.ReserveCPUs)}}
+		p.Domains, _ = domains(d.Domains, nil, nil)
 		p.Spec.MemoryBytes, _ = ParseMemory(d.Memory)
 		p.Spec.MemoryReserved, _ = ParseMemory(d.ReserveMemory)
 		plans = append(plans, p)

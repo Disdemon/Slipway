@@ -6325,7 +6325,8 @@ func (x *MeshNetwork) GetRecords() []*MeshRecord {
 // MeshRecord is a DNS name in an environment's domain.
 type MeshRecord struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Service name, the first label of the name.
+	// Service name, the first label of the name; or *. and that name, for any
+	// one label before it.
 	Name          string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	Address       string `protobuf:"bytes,2,opt,name=address,proto3" json:"address,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -7629,7 +7630,11 @@ type Workload struct {
 	Waiting string `protobuf:"bytes,28,opt,name=waiting,proto3" json:"waiting,omitempty"`
 	// What few images need of their container; unset means Docker's defaults.
 	// See docs/adr/0080-container-settings.md.
-	Container     *ContainerSettings `protobuf:"bytes,29,opt,name=container,proto3" json:"container,omitempty"`
+	Container *ContainerSettings `protobuf:"bytes,29,opt,name=container,proto3" json:"container,omitempty"`
+	// Names below the service's private one that lead to the workload too: the
+	// bucket of file storage. Not part of the spec. See
+	// docs/adr/0092-file-storage.md.
+	Subdomains    []string `protobuf:"bytes,30,rep,name=subdomains,proto3" json:"subdomains,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -7863,6 +7868,13 @@ func (x *Workload) GetWaiting() string {
 func (x *Workload) GetContainer() *ContainerSettings {
 	if x != nil {
 		return x.Container
+	}
+	return nil
+}
+
+func (x *Workload) GetSubdomains() []string {
+	if x != nil {
+		return x.Subdomains
 	}
 	return nil
 }
@@ -10712,7 +10724,7 @@ const file_slipway_agent_v1_agent_proto_rawDesc = "" +
 	"\x10ProxyCertificate\x12\x14\n" +
 	"\x05names\x18\x01 \x03(\tR\x05names\x12\x19\n" +
 	"\bcert_pem\x18\x02 \x01(\tR\acertPem\x12\x17\n" +
-	"\akey_pem\x18\x03 \x01(\tR\x06keyPem\"\xa9\t\n" +
+	"\akey_pem\x18\x03 \x01(\tR\x06keyPem\"\xc9\t\n" +
 	"\bWorkload\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
 	"\x05image\x18\x02 \x01(\tR\x05image\x12\x18\n" +
@@ -10747,7 +10759,10 @@ const file_slipway_agent_v1_agent_proto_rawDesc = "" +
 	"\x04once\x18\x1a \x01(\v2\x16.slipway.agent.v1.OnceR\x04once\x12\x1b\n" +
 	"\tonce_done\x18\x1b \x01(\bR\bonceDone\x12\x18\n" +
 	"\awaiting\x18\x1c \x01(\tR\awaiting\x12A\n" +
-	"\tcontainer\x18\x1d \x01(\v2#.slipway.agent.v1.ContainerSettingsR\tcontainer\x1a6\n" +
+	"\tcontainer\x18\x1d \x01(\v2#.slipway.agent.v1.ContainerSettingsR\tcontainer\x12\x1e\n" +
+	"\n" +
+	"subdomains\x18\x1e \x03(\tR\n" +
+	"subdomains\x1a6\n" +
 	"\bEnvEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xf4\x03\n" +

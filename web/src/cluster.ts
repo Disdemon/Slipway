@@ -26,9 +26,14 @@ export function worst(list: Service[], nodes: Map<string, Node> | Node[]): Healt
 
 const databases = /(^|\/)(postgres|postgis|mysql|mariadb|mongo|redis|valkey|keydb|clickhouse|cockroach|timescale|memcached|elasticsearch|opensearch|minio)\b/i
 
+// isStorage says that a service is file storage: Slipway runs it as it runs a
+// database, but it keeps files, over HTTP.
+export const isStorage = (s: Service) => s.database?.engine === 'garage'
+
 // kindOf picks a service's icon and color from where it comes from.
 export function kindOf(s: Service): { icon: IconName; tint: string } {
   if (s.git) return { icon: 'git', tint: 'text-orange-300 bg-orange-400/10 ring-orange-400/20' }
+  if (isStorage(s)) return { icon: 'folder', tint: 'text-amber-300 bg-amber-400/10 ring-amber-400/20' }
   if (s.database) return { icon: 'database', tint: 'text-sky-300 bg-sky-400/10 ring-sky-400/20' }
   if (databases.test(s.spec.image)) return { icon: 'database', tint: 'text-sky-300 bg-sky-400/10 ring-sky-400/20' }
   return { icon: 'box', tint: 'text-teal-300 bg-teal-400/10 ring-teal-400/20' }

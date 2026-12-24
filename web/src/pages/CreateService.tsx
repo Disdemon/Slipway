@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { api, PRODUCTION, type Engine, type FreeDomain, type ImageLook, type LookedVariable, type Node, type PutService, type RepositoryLook, type Service } from '../api'
-import { plural } from '../cluster'
+import { isStorage, plural } from '../cluster'
 import { useResource } from '../live'
 import { ServiceTile } from '../logos'
 import { useCan } from '../me'
@@ -9,7 +9,7 @@ import { Button, ErrorNote, Field, Host, Icon, Input, Modal } from '../ui'
 import { cleanHost, domainHint } from './AddDomain'
 import { harmless, ValueInput } from './Connect'
 import { engineOf, ImageVersions, type Creating } from './Create'
-import { engines, urlVar } from './Database'
+import { engines, urlVar, whatOf } from './Database'
 import { RepoPicker } from './GitHub'
 import { PullsAs } from './Registries'
 import { cleanFolder, folderName } from './ServiceEditors'
@@ -154,7 +154,7 @@ export function CreateService({ kind, initial, project, env, nodes, services, on
   const secretsMade = useMemo(() => Object.fromEntries(variables.filter((v) => v.generate).map((v) => [v.key, random()])), [variables])
   const choiceOf = (v: LookedVariable): Choice => {
     if (edits[v.key]) return edits[v.key]
-    if (v.database) {
+    if (v.database && !v.from) {
       const e = v.database
       const has = services.find((s) => s.database?.engine === e) ?? (e === 'mysql' || e === 'mariadb' ? services.find((s) => s.database?.engine === 'mysql' || s.database?.engine === 'mariadb') : undefined)
       return has ? { kind: 'database', name: has.name } : { kind: 'make', engine: e }
@@ -163,6 +163,10 @@ export function CreateService({ kind, initial, project, env, nodes, services, on
     return { kind: 'text', value: v.generate ? secretsMade[v.key] : v.value ?? '' }
   }
   const choices = variables.map((v) => ({ v, c: choiceOf(v) }))
+  // The address, bucket and keys of file storage come from one place, so
+  // choosing it for one of them chooses it for all.
+  const edit = (v: LookedVariable, c: Choice) => setEdits((o) => ({ ...o,
+    ...Object.fromEntries((v.from && c.kind !== 'text' ? variables.filter((x) => x.from) : [v]).map((x) => [x.key, c])) }))
   // What the file already gives a good value needs no look.
   const plain = (v: LookedVariable) => !v.database && !v.own_address && !v.secret && !!v.value
   const [allVars, setAllVars] = useState(false)
@@ -206,7 +210,7 @@ export function CreateService({ kind, initial, project, env, nodes, services, on
       const build: PutService['build_vars'] = {}
       for (const { v, c } of choices) {
         const db = c.kind === 'database' ? c.name : c.kind === 'make' ? made.current[c.engine]! : ''
-        const value = db ? `\${{${db}.${urlVar(c.kind === 'make' ? c.engine : services.find((s) => s.name === db)?.database?.engine)}}}`
+        const value = db ? `\${{${db}.${v.from ?? urlVar(c.kind === 'make' ? c.engine : services.find((s) => s.name === db)?.database?.engine)}}}`
           : c.kind === 'own' ? (host ? `\${{${name}.SLIPWAY_PUBLIC_URL}}` : '') : c.kind === 'text' ? c.value : ''
         if (!value.trim()) continue
         if (v.secret && !harmless(value)) secrets[v.key] = value
@@ -342,8 +346,8 @@ export function CreateService({ kind, initial, project, env, nodes, services, on
               {empty > 0 && <span className="text-xs text-zinc-500">{empty} without a value {empty === 1 ? 'is' : 'are'} left out{rest.length > 0 && !allVars && <>. <TextButton onClick={() => setAllVars(true)}>Show all</TextButton></>}</span>}
             </div>
             <ul className="space-y-2">
-              {asked.map(({ v, c }, i) => <VariableRow key={v.key} v={v} c={c} services={services} again={c.kind === 'make' && asked.slice(0, i).some((x) => x.c.kind === 'make' && x.c.engine === c.engine)} onChange={(n) => setEdits((o) => ({ ...o, [v.key]: n }))} />)}
-              {allVars && rest.map(({ v, c }) => <VariableRow key={v.key} v={v} c={c} services={services} onChange={(n) => setEdits((o) => ({ ...o, [v.key]: n }))} />)}
+              {asked.map(({ v, c }, i) => <VariableRow key={v.key} v={v} c={c} services={services} again={c.kind === 'make' && asked.slice(0, i).some((x) => x.c.kind === 'make' && x.c.engine === c.engine)} onChange={(n) => edit(v, n)} />)}
+              {allVars && rest.map(({ v, c }) => <VariableRow key={v.key} v={v} c={c} services={services} onChange={(n) => edit(v, n)} />)}
               {added.map((a, i) => {
                 const set = (n: Partial<typeof a>) => setAdded((o) => o.map((x, j) => (j === i ? { ...x, ...n } : x)))
                 return (
@@ -430,7 +434,7 @@ const valueBox = 'h-8 min-w-0 rounded-lg border border-line-strong/70 bg-canvas 
 const tileOf = (engine: Engine) => <ServiceTile size="sm" className="-my-1 scale-75" service={{ database: { engine }, spec: { name: '', image: '' } } as unknown as Service} />
 
 function VariableRow({ v, c, services, again, onChange }: { v: LookedVariable; c: Choice; services: Service[]; again?: boolean; onChange: (c: Choice) => void }) {
-  const dbs = v.database ? services.filter((s) => s.database) : []
+  const dbs = v.database ? services.filter((s) => s.database && isStorage(s) === !!v.from) : []
   const db = c.kind === 'database' ? services.find((s) => s.name === c.name)?.database?.engine : c.kind === 'make' ? c.engine : undefined
   const made = v.generate && c.kind === 'text' && /^[0-9a-f]{64}$/.test(c.value)
   return (
@@ -441,14 +445,14 @@ function VariableRow({ v, c, services, again, onChange }: { v: LookedVariable; c
           <ValueInput value={c.value} onChange={(value) => onChange({ kind: 'text', value })} others={services} aria-label={`Value of ${v.key}`}
             type={v.secret && !harmless(c.value) ? 'password' : 'text'} placeholder={v.example ? `like ${v.example}` : 'empty'}
             className={valueBox} />
-          {v.database && <TextButton onClick={() => onChange(dbs.length ? { kind: 'database', name: dbs[0].name } : { kind: 'make', engine: v.database! })}>Use a database here</TextButton>}
+          {v.database && <TextButton onClick={() => onChange(dbs.length ? { kind: 'database', name: dbs[0].name } : { kind: 'make', engine: v.database! })}>{v.from ? 'Use file storage' : 'Use a database here'}</TextButton>}
           {v.own_address && <TextButton onClick={() => onChange({ kind: 'own' })}>Its own address</TextButton>}
         </span>
       ) : (
         <span className="flex h-8 min-w-0 items-center gap-2 rounded-lg border border-line bg-raised px-2.5 text-xs text-zinc-200">
           {db ? tileOf(db) : <Icon name="globe" className="size-3.5 text-zinc-400" />}
           <span className="min-w-0 flex-1 truncate">
-            {c.kind === 'own' ? 'The app’s own address' : c.kind === 'make' ? again ? <>The same new {labelOf(c.engine)}</> : <>A new {labelOf(c.engine)} database</> : <>Your <span className="font-medium">{c.name}</span> database</>}
+            {c.kind === 'own' ? 'The app’s own address' : c.kind === 'make' ? again ? <>The same new {labelOf(c.engine)}</> : <>A new {whatOf(c.engine)}</> : <>Your <span className="font-medium">{c.name}</span> {v.from ? 'storage' : 'database'}</>}
           </span>
           <button type="button" aria-label={`Type a value for ${v.key} instead`} title="Type a value instead" onClick={() => onChange({ kind: 'text', value: '' })} className="rounded p-0.5 text-zinc-500 hover:bg-hover hover:text-zinc-100"><Icon name="edit" className="size-3.5" /></button>
         </span>

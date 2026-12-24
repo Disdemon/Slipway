@@ -262,6 +262,9 @@ func (s *PostgresStore) SetPublicAccess(ctx context.Context, project, env, name 
 		if cur.Database == nil {
 			return kindError(ErrInvalid, fmt.Errorf("%s is not a database; only databases get a public port, other services publish host ports", cur.Label()))
 		}
+		if cur.Database.KeepsFiles() {
+			return kindError(ErrInvalid, fmt.Errorf("%s keeps files over HTTP; give it a domain instead of a public port", cur.Label()))
+		}
 		if cur.Preview {
 			return kindError(ErrInvalid, errors.New("a preview's databases cannot be public"))
 		}

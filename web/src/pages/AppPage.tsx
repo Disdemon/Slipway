@@ -132,7 +132,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   return <section aria-label={title}><h2 className="mb-3 text-base font-semibold text-zinc-100">{title}</h2>{children}</section>
 }
 
-const engineNames: Record<string, string> = { postgres: 'PostgreSQL', mysql: 'MySQL', mariadb: 'MariaDB', mongodb: 'MongoDB', redis: 'Redis' }
+const engineNames: Record<string, string> = { postgres: 'PostgreSQL', mysql: 'MySQL', mariadb: 'MariaDB', mongodb: 'MongoDB', redis: 'Redis', garage: 'File storage' }
 const what = (p: TemplatePart) => p.engine ? `${engineNames[p.engine] ?? p.engine} ${p.version ?? ''}`.trim() : (p.image ?? p.repository ?? '').replace(/@sha256:.*$/, '')
 
 // isStore is a database Slipway does not run as one: to it, any container.

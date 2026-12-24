@@ -214,6 +214,7 @@ func desiredState(node state.Node, services []state.Service, builds []state.Buil
 		pw.DiscardVolumes = svc.Preview
 		pw.PreDeployStep = preDeployStep(svc)
 		pw.Waiting = svc.WaitingFor()
+		pw.Subdomains = svc.Database.Subdomains(w.Env)
 		pw.OnceDone = svc.Spec.Once != nil && svc.Deploy.Status != state.DeployPending
 		if svc.CannotSleep() == "" {
 			pw.SleepAfterSeconds = uint32(svc.SleepAfter * 60)

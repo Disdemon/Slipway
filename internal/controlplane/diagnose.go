@@ -346,7 +346,7 @@ func (cp *ControlPlane) describeService(ctx context.Context, svc state.Service) 
 		b.WriteString("\n")
 	}
 	if svc.Database != nil {
-		fmt.Fprintf(&b, "A %s %s database Slipway runs\n", svc.Database.Engine, svc.Database.Version)
+		fmt.Fprintf(&b, "A %s Slipway runs, %s\n", svc.Database.Noun(), svc.Database.Version)
 	}
 	if svc.Preview {
 		b.WriteString("In a preview environment for a pull request\n")

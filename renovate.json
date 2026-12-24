@@ -24,13 +24,14 @@
     },
     {
       "customType": "regex",
-      "description": "The images the agent runs, pinned in Go: Caddy, the registry, BuildKit, cloudflared, restic and the helpers' Alpine",
+      "description": "The images the agent runs, pinned in Go: Caddy, the registry, BuildKit, cloudflared, restic, the file storage and the helpers' Alpine",
       "managerFilePatterns": [
         "/^internal/reconcile/(proxy|tunnel)\\.go$/",
         "/^internal/registry/registry\\.go$/",
         "/^internal/build/runner\\.go$/",
         "/^internal/build/railpack\\.go$/",
-        "/^internal/backup/volumes\\.go$/"
+        "/^internal/backup/volumes\\.go$/",
+        "/^internal/state/databases\\.go$/"
       ],
       "matchStrings": [
         "(?:Default\\w*Image|HelperImage|ResticImage|prepareBase|\\tImage)\\s*= \"(?<depName>[^\":]+):(?<currentValue>[^\"]+)\""

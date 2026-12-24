@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api, type Build, type BuildScope, type EnvChange, type GitSource, type Node, type Service } from '../api'
-import { plural, privateHost } from '../cluster'
+import { isStorage, plural, privateHost } from '../cluster'
 import { asleep, diagnose, listed, sourceOf } from '../diagnose'
 import { CronTab } from './Cron'
 import { DatabaseTab, VolumeBackupsTab } from './Database'
@@ -143,7 +143,7 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
                 <a href={`https://${s.path_of[0].host}${s.path_of[0].path}`} target="_blank" rel="noreferrer" className="flex min-w-0 items-center gap-1 text-zinc-200 hover:text-accent-strong">
                   <span className="truncate">{s.path_of[0].host}{s.path_of[0].path}</span><Icon name="external" className="size-3 text-zinc-500" />
                 </a>
-              ) : deploy && !s.database && !s.spec.once && (
+              ) : deploy && (!s.database || isStorage(s)) && !s.spec.once && (
                 <button type="button" onClick={() => go('domains')} className="flex shrink-0 items-center gap-1 text-accent-strong hover:underline">
                   <Icon name="plus" className="size-3.5" />Add a domain
                 </button>
@@ -198,15 +198,15 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
         )}
         <PanelTabs tab={tab} onChange={go} tabs={[
           { id: 'deployments', label: 'Deployments' },
-          ...(s.database && deploy ? [{ id: 'data' as const, label: 'Data' }] : []),
-          ...(s.database ? [{ id: 'database' as const, label: 'Database' }] : []),
+          ...(s.database && !isStorage(s) && deploy ? [{ id: 'data' as const, label: 'Data' }] : []),
+          ...(s.database ? [{ id: 'database' as const, label: isStorage(s) ? 'Storage' : 'Database' }] : []),
           { id: 'variables', label: <>Variables <span className="ml-1 text-xs text-zinc-500">{Object.keys(variablesOf(next).env).length + variablesOf(next).secrets.length}</span></> },
           { id: 'logs', label: 'Logs' },
           { id: 'metrics', label: 'Metrics' },
-          ...(!s.database && !s.spec.once ? [{ id: 'domains' as const, label: 'Domains' }] : []),
+          ...((!s.database || isStorage(s)) && !s.spec.once ? [{ id: 'domains' as const, label: 'Domains' }] : []),
           { id: 'settings', label: 'Settings' },
         ]} more={[
-          ...(deploy ? [{ id: 'shell' as const, label: 'Shell', icon: 'terminal' as const, text: 'Run commands inside it' }] : []),
+          ...(deploy && !isStorage(s) ? [{ id: 'shell' as const, label: 'Shell', icon: 'terminal' as const, text: 'Run commands inside it' }] : []),
           ...(!s.database && deploy ? [{ id: 'files' as const, label: 'Files', icon: 'folder' as const, text: 'Look, change, upload, download' }] : []),
           ...(!s.database ? [{ id: 'cron' as const, label: 'Cron jobs', icon: 'clock' as const, text: 'Commands on a schedule' }] : []),
           ...(!s.database && s.spec.volumes?.length ? [{ id: 'backups' as const, label: 'Backups', icon: 'disk' as const, text: 'Copies of its files' }] : []),
@@ -248,8 +248,8 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
         {tab === 'cron' && !s.database && <CronTab key={s.id} s={s} deploy={deploy} />}
         {tab === 'metrics' && <ServiceMetricsTab s={s} />}
         {tab === 'diagnosis' && <DiagnosisTab s={s} start={diagnoseStart} onStarted={() => setDiagnoseStart(null)} />}
-        {tab === 'domains' && !s.database && <DomainsTab key={s.id} s={s} siblings={siblings} canEdit={deploy} onChanged={res.reload} />}
-        {tab === 'data' && s.database && deploy && <DataTab key={s.id} s={s} />}
+        {tab === 'domains' && (!s.database || isStorage(s)) && <DomainsTab key={s.id} s={s} siblings={siblings} canEdit={deploy} onChanged={res.reload} />}
+        {tab === 'data' && s.database && !isStorage(s) && deploy && <DataTab key={s.id} s={s} />}
         {tab === 'database' && s.database && <DatabaseTab s={s} siblings={siblings} onChanged={res.reload} />}
         {tab === 'backups' && !s.database && !!s.spec.volumes?.length && <VolumeBackupsTab key={s.id} s={s} onChanged={res.reload} />}
         {tab === 'settings' && <ServiceSettings s={next} siblings={siblings} onNewest={() => setAction(newest)} nodes={nodes} canScale={deploy} onChanged={res.reload} onSaved={saved} onScaled={() => { toast('Saved'); res.reload() }} onDelete={!deploy ? undefined : () => setAction({
@@ -675,16 +675,16 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
           )}
         </Section>
 
-        <Section title="Connect to another service" hint="adds the variable your app needs to reach it">
+        {!s.database && <Section title="Connect to another service" hint="adds the variable your app needs to reach it">
           {others.length === 0
             ? <p className="text-xs text-zinc-500">Nothing else runs in {s.environment} yet. A database or another app you add there shows up here.</p>
             : (
               <>
-                <ConnectList others={others} saved={Object.values(saved)} taken={live.map((r) => r.key.trim())} values={live.map((r) => ({ key: r.key, value: r.value }))} onAdd={(k, v) => add(false, k, v)} />
+                <ConnectList others={others} saved={Object.values(saved)} taken={live.map((r) => r.key.trim())} values={live.map((r) => ({ key: r.key, value: r.value }))} onAdd={(vars) => vars.forEach((v) => add(false, v.key, v.value))} />
                 <p className="mt-2 text-xs text-zinc-500">To use any other value of a service, type <Code>{'${'}</Code> and pick it from the list. It stays up to date when that service changes.</p>
               </>
             )}
-        </Section>
+        </Section>}
 
         <Section title="Shared variables" hint={`set once for all of ${s.environment}`} actions={
           <Link to={projectPath(s.project, s.environment, '/settings')} className="text-xs text-accent-strong hover:underline">{hasShared ? 'Manage' : 'Add one'}</Link>
@@ -1116,13 +1116,13 @@ function ServiceSettings({ s, siblings, onNewest, nodes, canScale, onSaved, onSc
           {row('Public', s.domains.length ? (
             <span className="flex items-center justify-between gap-2">
               <span className="min-w-0">{s.domains.map((d) => <span key={d.host} className="block font-mono text-xs"><Host name={d.host} /> <span className="whitespace-nowrap text-zinc-500">→ :{d.port || 80}</span></span>)}</span>
-              {!s.database && <Button size="sm" variant="ghost" onClick={() => navigate(servicePath(s.project, s.environment, s.name, 'domains'), { replace: true, keepScroll: true })}>Manage</Button>}
+              {(!s.database || isStorage(s)) && <Button size="sm" variant="ghost" onClick={() => navigate(servicePath(s.project, s.environment, s.name, 'domains'), { replace: true, keepScroll: true })}>Manage</Button>}
             </span>
           ) : (
             <span className="flex items-center justify-between gap-2">
               {s.path_of?.length ? <span className="min-w-0">{s.path_of.map((p) => <span key={p.host + p.path} className="block break-all font-mono text-xs">{p.host}{p.path}</span>)}</span>
                 : <span className="text-zinc-500">{once ? 'None: it runs once and stops' : 'No domain'}</span>}
-              {canScale && !s.database && !once && <Button size="sm" variant="ghost" onClick={() => navigate(servicePath(s.project, s.environment, s.name, 'domains'), { replace: true, keepScroll: true })}>Add one</Button>}
+              {canScale && (!s.database || isStorage(s)) && !once && <Button size="sm" variant="ghost" onClick={() => navigate(servicePath(s.project, s.environment, s.name, 'domains'), { replace: true, keepScroll: true })}>Add one</Button>}
             </span>
           ))}
           {canEdit && !once ? row('Server ports', <PortsEditor key={JSON.stringify(s.spec.ports)} s={s} onSaved={onSaved} />) : s.spec.ports?.length ? row('Server ports', mono(s.spec.ports.map((p) => `${p.host_port}→${p.container_port}`).join(', '))) : null}

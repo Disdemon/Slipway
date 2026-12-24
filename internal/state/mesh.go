@@ -51,6 +51,8 @@ type MeshService struct {
 	Name     string
 	Workload string
 	NodeID   string
+	// Subdomains is set when any name before the service's leads to it too.
+	Subdomains bool
 }
 
 // MeshEnvironment is the private network of an environment on a node.
@@ -243,13 +245,14 @@ func (s *PostgresStore) NodeMesh(ctx context.Context, id string) (MeshView, []st
 			return err
 		}
 		rows, err = tx.Query(ctx,
-			`SELECT environment_id, name, workload, node_id FROM placements
-			 WHERE environment_id = ANY($1) AND node_id IS NOT NULL AND node_id <> $2 ORDER BY name, ordinal`, ids, id)
+			`SELECT p.environment_id, p.name, p.workload, p.node_id, coalesce(s.database->>'engine' = $3, false) FROM placements p
+			 JOIN services s ON s.id = p.service_id
+			 WHERE p.environment_id = ANY($1) AND p.node_id IS NOT NULL AND p.node_id <> $2 ORDER BY p.name, p.ordinal`, ids, id, EngineGarage)
 		if err != nil {
 			return err
 		}
 		var svc MeshService
-		if _, err := pgx.ForEachRow(rows, []any{&envID, &svc.Name, &svc.Workload, &svc.NodeID}, func() error {
+		if _, err := pgx.ForEachRow(rows, []any{&envID, &svc.Name, &svc.Workload, &svc.NodeID, &svc.Subdomains}, func() error {
 			byID[envID].Remote = append(byID[envID].Remote, svc)
 			return nil
 		}); err != nil {

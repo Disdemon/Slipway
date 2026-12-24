@@ -1,6 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { api, PRODUCTION, type Backup, type BackupSchedule, type DrillSchedule, type Engine, type Service, type VolumeBackup } from '../api'
-import { references } from '../cluster'
+import { isStorage, references } from '../cluster'
 import { staged } from '../held'
 import { ServiceTile } from '../logos'
 import { useResource } from '../live'
@@ -16,6 +16,7 @@ export const engines: { id: Engine; label: string; blurb: string; version: strin
   { id: 'mariadb', label: 'MariaDB', blurb: 'The open MySQL, for WordPress and PHP apps', version: '11.8', name: 'mariadb' },
   { id: 'mongodb', label: 'MongoDB', blurb: 'Documents; transactions work', version: '8.0', name: 'mongo' },
   { id: 'redis', label: 'Redis', blurb: 'Cache, queues and sessions', version: '7.4', name: 'redis' },
+  { id: 'garage', label: 'File storage', blurb: 'Uploads and pictures, S3-compatible', version: '2.6.0', name: 'files' },
 ]
 
 const schedules: { id: BackupSchedule; label: string }[] = [
@@ -28,7 +29,14 @@ const schedules: { id: BackupSchedule; label: string }[] = [
 const nameRe = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/
 
 // urlVar is the variable other services connect with.
-export const urlVar = (e?: Engine) => (e === 'redis' ? 'REDIS_URL' : e === 'mongodb' ? 'MONGO_URL' : 'DATABASE_URL')
+export const urlVar = (e?: Engine) => (e === 'redis' ? 'REDIS_URL' : e === 'mongodb' ? 'MONGO_URL' : e === 'garage' ? 'AWS_ENDPOINT_URL_S3' : 'DATABASE_URL')
+
+// connectVars are all the variables other services connect with: a database's
+// address has everything in it, and S3 libraries read these by themselves.
+export const connectVars = (e?: Engine) => (e === 'garage' ? ['AWS_ENDPOINT_URL_S3', 'AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY', 'AWS_REGION', 'S3_BUCKET'] : [urlVar(e)])
+
+// whatOf names an engine in a sentence.
+export const whatOf = (e: Engine) => (e === 'garage' ? 'file storage' : `${engines.find((x) => x.id === e)?.label ?? e} database`)
 
 function Select<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: { id: T; label: string }[] }) {
   return (
@@ -64,7 +72,7 @@ export function CreateDatabase({ initial = 'postgres', project, env, taken, onCl
   const submit = async (ev: FormEvent) => {
     ev.preventDefault()
     setError('')
-    if (!nameRe.test(name)) return setError('Give the database a name: lowercase letters, digits and dashes.')
+    if (!nameRe.test(name)) return setError('Give it a name: lowercase letters, digits and dashes.')
     if (taken.includes(name)) return setError(`${env} already has a service called ${name}.`)
     setBusy(true)
     try {
@@ -79,9 +87,9 @@ export function CreateDatabase({ initial = 'postgres', project, env, taken, onCl
   const noStorage = backup && storage.data && !storage.data.configured
 
   return (
-    <Modal wide title={<span className="flex items-center gap-2.5"><Icon name="database" className="size-5 text-zinc-400" />Create a database</span>} onClose={onClose}>
+    <Modal wide title={<span className="flex items-center gap-2.5"><Icon name={engine === 'garage' ? 'folder' : 'database'} className="size-5 text-zinc-400" />{engine === 'garage' ? 'Create file storage' : 'Create a database'}</span>} onClose={onClose}>
       <form onSubmit={submit} className="space-y-4">
-        <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Engine">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Engine">
           {engines.map((x) => (
             <button key={x.id} type="button" role="radio" aria-checked={engine === x.id} onClick={() => pick(x.id)}
               className={`rounded-xl border px-3.5 py-3 text-left transition ${engine === x.id ? 'border-accent bg-accent/10 ring-1 ring-accent/40' : 'border-line bg-raised hover:border-line-strong'}`}>
@@ -91,24 +99,26 @@ export function CreateDatabase({ initial = 'postgres', project, env, taken, onCl
           ))}
         </div>
         <div className="grid gap-3 sm:grid-cols-[1fr_8rem]">
-          <Field label="Name" hint={<>Others in {env} connect with <span className="font-mono text-zinc-400">{'${{'}{name || 'name'}.{urlVar(engine)}{'}}'}</span>.</>}>
+          <Field label="Name" hint={engine === 'garage' ? 'Connect an app to it in one click once it is there.' : <>Others in {env} connect with <span className="font-mono text-zinc-400">{'${{'}{name || 'name'}.{urlVar(engine)}{'}}'}</span>.</>}>
             <Input mono value={name} onChange={(ev) => { setNamed(true); setName(ev.target.value.toLowerCase()) }} />
           </Field>
           <Field label="Version"><Input mono value={version} onChange={(ev) => setVersion(ev.target.value)} placeholder={e.version} /></Field>
         </div>
         <Field label="Backups" hint={noStorage
           ? <>Backups need storage first: set an S3 bucket in <Link to="/settings#backups" className="text-zinc-300 underline">Settings</Link>.</>
-          : 'Backups go to your S3-compatible bucket; the last 7 scheduled ones are kept.'}>
+          : `Backups go to ${storage.data?.bucket ?? 'your S3-compatible bucket'}, the bucket in Settings; the last 7 scheduled ones are kept.`}>
           <Select value={backup} onChange={setBackup} options={schedules} />
         </Field>
         <p className="text-xs leading-relaxed text-zinc-500">
-          Slipway makes its user and passwords, keeps its data on a volume of the server it runs on, and checks it is up before it takes connections.
-          {env !== PRODUCTION && ' A copy of this environment gets its own, empty database.'}
+          {engine === 'garage'
+            ? 'For the files an app saves, with the S3 libraries it already uses. Slipway makes the first bucket and its keys. The files are on one server: the backups are the only other copy.'
+            : 'Slipway makes its user and passwords, keeps its data on a volume of the server it runs on, and checks it is up before it takes connections.'}
+          {env !== PRODUCTION && ` A copy of this environment gets its own, empty ${engine === 'garage' ? 'storage' : 'database'}.`}
         </p>
         {error && <ErrorNote>{error}</ErrorNote>}
         <div className="flex justify-end gap-2 pt-2">
           <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="accent" busy={busy}>Create {e.label}</Button>
+          <Button type="submit" variant="accent" busy={busy}>Create {engine === 'garage' ? 'file storage' : e.label}</Button>
         </div>
       </form>
     </Modal>
@@ -168,11 +178,12 @@ export function DatabaseTab({ s, siblings, onChanged }: { s: Service; siblings: 
   const [busy, setBusy] = useState(false)
   const [schedule, setSchedule] = useState<BackupSchedule>(d.backup ?? '')
   const [keep, setKeep] = useState(String(d.keep || 7))
-  const ref = `\${{${name}.${urlVar(d.engine)}}}`
+  const vars = connectVars(d.engine).map((key) => ({ key, value: `\${{${name}.${key}}}` }))
+  const files = isStorage(s)
   const deploy = useCan('developer')
   const [connect, setConnect] = useState<Service | null>(null)
   // An app that has the variable already chooses another name on its own page.
-  const taken = (a: Service) => urlVar(d.engine) in (a.spec.env ?? {}) || (a.secret_keys ?? []).includes(urlVar(d.engine))
+  const taken = (a: Service) => vars.some(({ key }) => key in (a.spec.env ?? {}) || (a.secret_keys ?? []).includes(key))
   const all = backups.data ?? []
   const list = all.filter((b) => b.kind === 'backup' || b.kind === 'restore')
   const active = list.find((b) => b.status === 'queued' || b.status === 'running')
@@ -203,7 +214,7 @@ export function DatabaseTab({ s, siblings, onChanged }: { s: Service; siblings: 
 
   return (
     <div className="space-y-6 p-6">
-      <Section title="Connect" hint={`${d.engine} ${d.version ?? ''}`}>
+      <Section title="Connect" hint={`${files ? 'Garage' : d.engine} ${d.version ?? ''}`}>
         <div className="space-y-3 rounded-xl border border-line p-4">
           {users.length > 0 && (
             <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -218,22 +229,36 @@ export function DatabaseTab({ s, siblings, onChanged }: { s: Service; siblings: 
             </div>
           )}
           <p className="text-sm text-zinc-400">
-            {users.length === 0 ? `Services you add to ${env} connect on their Variables tab. ` : ''}
-            Slipway fills in the address and password, and redeploys the service if they change.
+            {users.length === 0 ? 'A service you add later is connected on its Variables tab. ' : ''}
+            {files ? 'It gets the address, bucket and keys as five variables that S3 libraries know. If they change, Slipway redeploys it.'
+              : 'It gets the address and password as a variable. If they change, Slipway redeploys it.'}
           </p>
           <details className="text-xs text-zinc-500">
-            <summary className="w-fit cursor-pointer hover:text-zinc-200">Set the variable by hand</summary>
-            <div className="mt-2 flex items-center justify-between gap-2 rounded-lg bg-raised px-3 py-2 font-mono text-sm text-zinc-200">
-              <span className="truncate">{urlVar(d.engine)}={ref}</span>
-              <CopyButton text={ref} />
+            <summary className="w-fit cursor-pointer hover:text-zinc-200">Set the {files ? 'variables' : 'variable'} by hand</summary>
+            <div className="mt-2 space-y-1 rounded-lg bg-raised px-3 py-2 font-mono text-sm text-zinc-200">
+              {vars.map((v) => <div key={v.key} className="[overflow-wrap:anywhere]">{v.key}=<wbr />{v.value}</div>)}
+            </div>
+            <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
+              <span>Add {files ? 'them' : 'it'} to the others in the Raw editor of the app’s Variables tab. Slipway puts the real {files ? 'values' : 'value'} in.</span>
+              <CopyButton text={vars.map((v) => `${v.key}=${v.value}`).join('\n')} label={files ? 'Copy all' : 'Copy'} />
             </div>
           </details>
-          <p className="text-xs text-zinc-500">
-            {s.public ? 'Services in ' + env + ' connect privately, without TLS.' : `Only services in ${env} can reach it.`} Its passwords
-            are secrets on the Variables tab; changing one there does not change the password inside the database.
-          </p>
+          {files ? (
+            <p className="text-xs text-zinc-500">
+              {s.domains.length === 0
+                ? <>Only services in {env} can reach it. For links that a browser opens, <Link to={servicePath(project, env, name, 'domains')} className="text-zinc-300 underline">give it a domain</Link>.</>
+                : <>Browsers reach it at <span className="font-mono text-zinc-400">{s.domains[0].host}</span>: make the links with that address, and with “path-style” turned on in the S3 library. Services in {env} reach it privately.</>}
+            </p>
+          ) : (
+            <p className="text-xs text-zinc-500">
+              {s.public ? 'Services in ' + env + ' connect privately, without TLS.' : `Only services in ${env} can reach it.`} Its passwords
+              are secrets on the Variables tab; changing one there does not change the password inside the database.
+            </p>
+          )}
         </div>
       </Section>
+
+      {files ? <VolumeBackupsTab s={s} onChanged={onChanged} inside /> : <>
 
       {s.restored_from && <RestoredSection s={s} onChanged={onChanged} />}
 
@@ -263,12 +288,13 @@ export function DatabaseTab({ s, siblings, onChanged }: { s: Service; siblings: 
       <DrillSection s={s} list={all} configured={!!configured} onChanged={onChanged} reload={backups.reload} />
 
       {d.engine === 'postgres' && !s.preview && <PITRSection s={s} configured={!!configured} onChanged={onChanged} />}
+      </>}
 
       {connect && (
         <Confirm title={`Connect ${connect.name} to ${name}?`} confirm="Connect"
-          body={<>Slipway adds <Code>{urlVar(d.engine)}</Code> to {connect.name}, with the address and password of {name}{connect.review_changes ? ', for you to review and deploy.' : ', and deploys it.'}</>}
+          body={<>Slipway adds {vars.map((v, i) => <span key={v.key}>{i > 0 && (i === vars.length - 1 ? ' and ' : ', ')}<Code>{v.key}</Code></span>)} to {connect.name}, with the {files ? 'address, bucket and keys' : 'address and password'} of {name}{connect.review_changes ? ', for you to review and deploy.' : ', and deploys it.'}</>}
           onConfirm={async () => {
-            await api.setEnv(project, env, connect.name, { env: { ...staged(connect).spec.env, [urlVar(d.engine)]: ref } })
+            await api.setEnv(project, env, connect.name, { env: { ...staged(connect).spec.env, ...Object.fromEntries(vars.map((v) => [v.key, v.value])) } })
             toast(connect.review_changes ? 'Saved, not deployed yet' : `${connect.name} is connected to ${name}`)
             onChanged()
           }}
@@ -293,7 +319,7 @@ export function DatabaseTab({ s, siblings, onChanged }: { s: Service; siblings: 
 // drillNouns names what a drill counts in each engine.
 const drillNouns: Record<Engine, [string, string]> = {
   postgres: ['tables', 'rows'], mysql: ['tables', 'rows'], mariadb: ['tables', 'rows'],
-  mongodb: ['collections', 'documents'], redis: ['databases', 'keys'],
+  mongodb: ['collections', 'documents'], redis: ['databases', 'keys'], garage: ['buckets', 'files'],
 }
 const drillSchedules: { id: DrillSchedule; label: string }[] = [
   { id: 'daily', label: 'Daily' }, { id: 'weekly', label: 'Weekly' }, { id: 'off', label: 'Only when asked' },
@@ -599,7 +625,7 @@ function Repository({ id }: { id: string }) {
           or <Link to="/settings#backups" className="underline">back up Slipway in Settings</Link>.
         </p>
       )}
-      {!found ? <button type="button" className="underline hover:text-zinc-200" onClick={show}>Show how to open these with restic</button> : (
+      {!found ? <button type="button" className="underline hover:text-zinc-200" onClick={show}>Show the password, and how to open these with restic</button> : (
         <div className="space-y-2 rounded-lg border border-line px-3 py-2">
           <p>Keep the password somewhere safe: with your bucket's keys it opens every backup of this service, without Slipway.</p>
           {found.address && <div className="flex items-center justify-between gap-2"><span className="truncate font-mono">{found.address}</span><CopyButton text={found.address} /></div>}
@@ -614,13 +640,16 @@ function Repository({ id }: { id: string }) {
 // VolumeBackupsTab backs up the files in a service's volumes: on a
 // schedule or when asked, optionally stopping it meanwhile. See
 // docs/adr/0037-volume-backups.md.
-export function VolumeBackupsTab({ s, onChanged }: { s: Service; onChanged: () => void }) {
+// Inside another tab it has no edge of its own: file storage has its backups
+// below how to connect to it, and always stops for them.
+export function VolumeBackupsTab({ s, onChanged, inside }: { s: Service; onChanged: () => void; inside?: boolean }) {
   const { project, environment: env, name } = s
   const deploy = useCan('developer')
   const admin = useCan('admin')
   const backups = useResource(() => api.backups(project, env, name), [project, env, name])
   const storage = useResource(api.backupStorage, [])
-  const v: VolumeBackup = s.volume_backup ?? {}
+  const files = isStorage(s)
+  const v: VolumeBackup = files ? { schedule: s.database!.backup, keep: s.database!.keep, stop: true } : s.volume_backup ?? {}
   const [schedule, setSchedule] = useState<BackupSchedule>(v.schedule ?? '')
   const [keep, setKeep] = useState(String(v.keep || 7))
   const [stop, setStop] = useState(!!v.stop)
@@ -647,7 +676,8 @@ export function VolumeBackupsTab({ s, onChanged }: { s: Service; onChanged: () =
   const save = () => run(async () => {
     const n = Number(keep)
     if (schedule && (!Number.isInteger(n) || n < 1)) throw new Error('Keep at least one backup.')
-    await api.setVolumeBackup(project, env, name, { schedule, keep: schedule ? n : undefined, stop })
+    if (files) await api.putService(project, env, name, { ...s.spec, database: { ...s.database!, backup: schedule, keep: schedule ? n : undefined } })
+    else await api.setVolumeBackup(project, env, name, { schedule, keep: schedule ? n : undefined, stop })
     onChanged()
   })
   const download = (b: Backup) => run(async () => {
@@ -664,7 +694,7 @@ export function VolumeBackupsTab({ s, onChanged }: { s: Service; onChanged: () =
   const changed = schedule !== (v.schedule ?? '') || stop !== !!v.stop || (schedule !== '' && Number(keep) !== (v.keep || 7))
 
   return (
-    <div className="space-y-6 p-6">
+    <div className={inside ? 'space-y-6' : 'space-y-6 p-6'}>
       <Section title="Backups" hint={configured ? `${volumes.map((x) => x.name).join(', ')} to ${storage.data?.bucket}` : undefined} actions={deploy &&
         <Button size="sm" busy={busy && !restore} disabled={!configured || !!active || !s.node_id} onClick={() => run(() => api.backupNow(project, env, name))}>
           <Icon name="disk" className="size-3.5" /> Back up now
@@ -672,7 +702,8 @@ export function VolumeBackupsTab({ s, onChanged }: { s: Service; onChanged: () =
       }>
         {storage.data && !configured && (
           <div className="mb-3 rounded-xl border border-amber-500/25 bg-amber-400/5 px-4 py-3 text-sm text-amber-200">
-            Backups need an S3-compatible bucket. <Link to="/settings#backups" className="underline">Set one in Settings</Link>.
+            {files && schedule ? 'These files are not backed up: backups have nowhere to go.' : files ? 'Backups need an S3-compatible bucket somewhere else, as a copy here is lost with the server.' : 'Backups need an S3-compatible bucket.'}{' '}
+            <Link to="/settings#backups" className="underline">Set one in Settings</Link>.
           </div>
         )}
         {error && <div className="mb-3"><ErrorNote>{error}</ErrorNote></div>}
@@ -683,7 +714,7 @@ export function VolumeBackupsTab({ s, onChanged }: { s: Service; onChanged: () =
               {schedule && <div className="w-24"><Field label="Keep"><Input mono value={keep} onChange={(e) => setKeep(e.target.value.replace(/\D/g, ''))} inputMode="numeric" /></Field></div>}
               <Button size="sm" variant="accent" disabled={!changed} busy={busy && changed} onClick={save}>Save</Button>
             </div>
-            <label className="flex items-start gap-2 text-sm text-zinc-300">
+            {files ? <p className="text-xs text-zinc-500">The files are copied while it runs; then it stops for a moment, so that the last changes are in the backup too.</p> : <label className="flex items-start gap-2 text-sm text-zinc-300">
               <input type="checkbox" className="mt-0.5" checked={stop} onChange={(e) => setStop(e.target.checked)} />
               <span>Stop {name} while its volumes are copied
                 <span className="block text-xs text-zinc-500">
@@ -691,20 +722,20 @@ export function VolumeBackupsTab({ s, onChanged }: { s: Service; onChanged: () =
                   the files are copied while it runs.
                 </span>
               </span>
-            </label>
+            </label>}
           </div>
         )}
         <BackupRows list={list} active={!!active} onDownload={admin ? download : undefined} onRestore={deploy ? setRestore : undefined} />
         <p className="mt-2 text-xs text-zinc-500">
-          Only what changed is sent, encrypted. A download is a .tar.gz with a folder per volume. A server whose agent is older makes
-          whole, unencrypted archives until it is upgraded.
+          Only what changed is sent, encrypted. {inside ? 'A download holds the storage’s own data, for a restore: to get at single files, use an S3 client.' : 'A download is a .tar.gz with a folder per volume.'} A
+          server whose agent is older makes whole, unencrypted archives until it is upgraded.
         </p>
         {admin && list.some((b) => b.format === 'restic') && <Repository id={s.id} />}
       </Section>
 
       {restore && (
-        <Confirm title={`Restore backup #${restore.number}?`} danger confirm={`Replace ${name}'s volumes`}
-          body={<><Code>{name}</Code> is stopped and the files in its volumes are replaced with backup #{restore.number}, made{' '}
+        <Confirm title={`Restore backup #${restore.number}?`} danger confirm={`Replace ${name}'s ${files ? 'files' : 'volumes'}`}
+          body={<><Code>{name}</Code> is stopped and {files ? 'all its files are' : 'the files in its volumes are'} replaced with backup #{restore.number}, made{' '}
             <Time iso={restore.created_at} />. Then it starts again. Slipway backs up what is there first, so you can undo this by
             restoring that backup.</>}
           onConfirm={async () => {

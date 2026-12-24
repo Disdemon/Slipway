@@ -43,7 +43,7 @@ func parse(t *testing.T, resp []byte) (dnsmessage.Header, []dnsmessage.Resource)
 func testDNS() *DNS {
 	d := &DNS{Log: slog.New(slog.DiscardHandler)}
 	d.Update(&agentv1.Mesh{Networks: []*agentv1.MeshNetwork{
-		{Subnet: "10.240.0.64/26", Domain: "shop.internal", Records: []*agentv1.MeshRecord{{Name: "db", Address: "10.240.16.66"}}},
+		{Subnet: "10.240.0.64/26", Domain: "shop.internal", Records: []*agentv1.MeshRecord{{Name: "db", Address: "10.240.16.66"}, {Name: "files", Address: "10.240.16.67"}, {Name: "*.files", Address: "10.240.16.67"}}},
 		{Subnet: "10.240.0.128/26", Domain: "staging.shop.internal", Records: []*agentv1.MeshRecord{{Name: "db", Address: "10.240.16.130"}}},
 	}})
 	return d
@@ -69,6 +69,10 @@ func TestDNSAnswers(t *testing.T) {
 		{"db.shop.internal.", dnsmessage.TypeA, staging, dnsmessage.RCodeNameError, "", false},
 		{"cache.shop.internal.", dnsmessage.TypeA, shop, dnsmessage.RCodeNameError, "", false},
 		{"x.db.shop.internal.", dnsmessage.TypeA, shop, dnsmessage.RCodeNameError, "", false},
+		// A bucket of file storage.
+		{"photos.files.shop.internal.", dnsmessage.TypeA, shop, dnsmessage.RCodeSuccess, "10.240.16.67", false},
+		{"x.photos.files.shop.internal.", dnsmessage.TypeA, shop, dnsmessage.RCodeNameError, "", false},
+		{"photos.files.shop.internal.", dnsmessage.TypeA, staging, dnsmessage.RCodeNameError, "", false},
 		{"db.shop.internal.", dnsmessage.TypeA, stranger, dnsmessage.RCodeRefused, "", false},
 		// A bare name, as musl sends it with Docker's ndots:0.
 		{"db.", dnsmessage.TypeA, shop, dnsmessage.RCodeSuccess, "10.240.16.66", false},

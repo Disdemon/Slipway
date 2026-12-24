@@ -326,6 +326,12 @@ func (e *ejector) service(s state.Service) (*composeService, string) {
 	}
 	// The names Slipway gave it still reach it.
 	out.Networks = map[string]*composeNetwork{"default": {Aliases: []string{s.PrivateHost(), s.WorkloadName()}}}
+	for _, sub := range s.Database.Subdomains(s.Spec.Env) {
+		out.Networks["default"].Aliases = append(out.Networks["default"].Aliases, sub+"."+s.Name)
+	}
+	if s.Database.KeepsFiles() {
+		e.note("%s: its files are in the volume %s, which backup.sh does not copy; copy them with an S3 client, or restore a Slipway backup with restic", s.Name, e.volumeName(s.Name, s.Spec.Volumes[0].Name))
+	}
 	if p := s.Spec.PreDeploy; p != nil {
 		e.note("%s: its pre-deploy command (%s) is not ejected; run it yourself before starting a new version", s.Name, p.Command)
 	}

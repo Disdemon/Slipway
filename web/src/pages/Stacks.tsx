@@ -77,7 +77,7 @@ export function CreateStack({ initial, project, env, onClose, onCreated }: {
   return (
     <Modal wide title={<span className="flex items-center gap-2.5"><Icon name="layers" className="size-5 text-zinc-400" />Deploy a Compose file</span>} onClose={onClose}>
       <form onSubmit={submit} className="space-y-4">
-        <Tabs value={from} onChange={setFrom} tabs={[{ id: 'git', label: 'From a repository' }, { id: 'paste', label: 'Paste it' }]} />
+        <div><Tabs value={from} onChange={setFrom} tabs={[{ id: 'git', label: 'From a repository' }, { id: 'paste', label: 'Paste it' }]} /></div>
         {from === 'git' ? (
           <>
             <RepoPicker selected={repo} onPick={(r) => { onRepo(r.url); setBranch(r.default_branch || 'main') }} />
@@ -287,7 +287,7 @@ export function ExportEnvironment({ project, env, onClose }: { project: string; 
   return (
     <Modal wide title={<span className="flex items-center gap-2.5"><Icon name="code" className="size-5 text-zinc-400" />Export {project} / {env}</span>} onClose={onClose}>
       <div className="space-y-4 text-sm">
-        <Tabs value={mode} onChange={pick} tabs={[{ id: 'toml', label: 'slipway.toml' }, { id: 'eject', label: 'Eject' }]} />
+        <div><Tabs value={mode} onChange={pick} tabs={[{ id: 'toml', label: 'slipway.toml' }, { id: 'eject', label: 'Eject' }]} /></div>
         <p className="text-zinc-400">
           {mode === 'toml'
             ? <>The environment's services and databases as a <Code>slipway.toml</Code>. Commit it next to your code and apply it with <Code>slip up</Code>; secrets are listed by name only.</>

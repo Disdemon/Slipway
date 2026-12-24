@@ -1,9 +1,9 @@
 import { useId, useRef, useState, type KeyboardEvent } from 'react'
 import type { Service, SharedVariables } from '../api'
-import { privateHost } from '../cluster'
+import { isStorage, privateHost } from '../cluster'
 import { ServiceTile } from '../logos'
 import { Button, Icon } from '../ui'
-import { urlVar } from './Database'
+import { connectVars, urlVar } from './Database'
 import { variablesOf } from './ServiceEditors'
 
 // Referring to another service's variables without knowing the syntax: the
@@ -23,15 +23,13 @@ function offers(s: Service): { key: string; secret: boolean }[] {
   ]
 }
 
-// connection is the variable an app usually wants to reach a service: a
-// database's URL, or an app's private address with its port.
-function connection(s: Service): { key: string; value: string } {
-  if (s.database) {
-    const key = urlVar(s.database.engine)
-    return { key, value: ref(s.name, key) }
-  }
+// connection is what an app usually wants to reach a service: a database's
+// URL, the address and keys of file storage, or an app's private address with
+// its port.
+function connection(s: Service): { key: string; value: string }[] {
+  if (s.database) return connectVars(s.database.engine).map((key) => ({ key, value: ref(s.name, key) }))
   const port = s.domains[0]?.port ?? s.spec.health?.port ?? 80
-  return { key: `${s.name.toUpperCase().replace(/-/g, '_')}_URL`, value: `http://${ref(s.name, 'SLIPWAY_PRIVATE_HOST')}${port === 80 ? '' : `:${port}`}` }
+  return [{ key: `${s.name.toUpperCase().replace(/-/g, '_')}_URL`, value: `http://${ref(s.name, 'SLIPWAY_PRIVATE_HOST')}${port === 80 ? '' : `:${port}`}` }]
 }
 
 // Offer is one line of the value field's list; o is unset for a shared one.
@@ -52,7 +50,7 @@ export function ConnectList({ others, values, saved, taken, onAdd }: {
   taken: string[]
   // saved are the values already deployed: only those connect anything.
   saved: string[]
-  onAdd: (key: string, value: string) => void
+  onAdd: (vars: { key: string; value: string }[]) => void
 }) {
   return (
     <ul className="grid gap-2 sm:grid-cols-2">
@@ -61,20 +59,23 @@ export function ConnectList({ others, values, saved, taken, onAdd }: {
         // By reference, or by its private address written out.
         const used = values.find((v) => new RegExp(`\\$\\{\\{\\s*${o.name}\\.`).test(v.value) || new RegExp(`(^|[/@])${privateHost(o).replace(/\./g, '\\.')}(?![\\w.-])`).test(v.value))
         // A second DATABASE_URL gets the service's name in front.
-        const own = `${o.name.toUpperCase().replace(/-/g, '_')}_URL`
-        const key = [c.key, own, ...Array.from({ length: 8 }, (_, i) => `${own}_${i + 2}`)].find((k) => !taken.includes(k)) ?? own
+        const upper = o.name.toUpperCase().replace(/-/g, '_')
+        const own = `${upper}_URL`
+        const key = [c[0].key, own, ...Array.from({ length: 8 }, (_, i) => `${own}_${i + 2}`)].find((k) => !taken.includes(k)) ?? own
+        // Those of file storage belong together, under one set of names.
+        const vars = c.length === 1 ? [{ key, value: c[0].value }] : c.some((v) => taken.includes(v.key)) ? c.map((v) => ({ ...v, key: `${upper}_${v.key}` })) : c
         return (
           <li key={o.name} className="flex items-center gap-3 rounded-xl border border-line px-3 py-2.5">
             <ServiceTile service={o} size="sm" />
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm font-medium text-zinc-200">{o.name}</span>
-              <span className="block truncate font-mono text-xs text-zinc-500">{used?.key ?? key}</span>
+              <span className="block truncate font-mono text-xs text-zinc-500">{c.length > 1 ? 'Its address, bucket and keys' : used?.key ?? key}</span>
             </span>
             {used
               ? saved.includes(used.value)
                 ? <span className="flex items-center gap-1 text-xs text-emerald-300"><Icon name="check" className="size-3.5" />Connected</span>
                 : <span className="text-xs text-accent-strong">Deploy to connect</span>
-              : <Button size="sm" aria-label={`Connect to ${o.name}`} onClick={() => onAdd(key, c.value)}>Connect</Button>}
+              : <Button size="sm" aria-label={`Connect to ${o.name}`} onClick={() => onAdd(vars)}>Connect</Button>}
           </li>
         )
       })}
@@ -84,7 +85,7 @@ export function ConnectList({ others, values, saved, taken, onAdd }: {
 
 // meaning says what a variable is where its name does not.
 const meaning = (o: Service, key: string) => key === 'SLIPWAY_PRIVATE_HOST' ? 'private address' : key === 'SLIPWAY_PUBLIC_URL' ? 'public address'
-  : o.database && key === urlVar(o.database.engine) ? 'everything needed to connect' : ''
+  : o.database && key === urlVar(o.database.engine) ? isStorage(o) ? 'its address' : 'everything needed to connect' : ''
 
 // ValueInput is a variable's value. Typing ${ lists what other services
 // offer; the arrow keys and Enter pick one.

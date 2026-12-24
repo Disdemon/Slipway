@@ -1,7 +1,7 @@
 ---
 title: Logs, metrics and alerts
 description: Read and search a service's logs and requests, send them elsewhere, see its traffic, CPU and memory, and get alerts.
-sidebar: { order: 13 }
+sidebar: { order: 14 }
 ---
 
 ## Home

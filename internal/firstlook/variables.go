@@ -29,6 +29,9 @@ type Variable struct {
 	Generate bool `json:"generate,omitempty"`
 	// Database is the engine that this is the address of.
 	Database string `json:"database,omitempty"`
+	// From is the variable of the file storage that has this value, when
+	// Database is its engine.
+	From string `json:"from,omitempty"`
 	// OwnAddress says that this is the app's own public address.
 	OwnAddress bool `json:"own_address,omitempty"`
 }
@@ -46,6 +49,40 @@ var (
 	stageRe       = regexp.MustCompile(`^(NODE|RAILS|RACK|APP|FLASK|GO|MIX|SYMFONY|ENVIRONMENT)(_ENV)?$`)
 	databaseRe    = regexp.MustCompile(`^(\w+_)?(DATABASE|DB|POSTGRES|POSTGRESQL|PG|MYSQL|MARIADB|MONGO|MONGODB|REDIS|VALKEY)_(PRISMA_|DIRECT_|CONNECTION_)?(URL|URI|DSN|STRING)$`)
 )
+
+// storageRe matches what apps call the S3 storage they keep files in, and
+// storageVars says which of the file storage's variables has the value.
+var (
+	storageRe   = regexp.MustCompile(`^(?:AWS_S3|AWS|S3|STORAGE)_(.+)$`)
+	storageVars = map[string]string{
+		"ENDPOINT": "AWS_ENDPOINT_URL_S3", "ENDPOINT_URL": "AWS_ENDPOINT_URL_S3", "ENDPOINT_URL_S3": "AWS_ENDPOINT_URL_S3",
+		"ACCESS_KEY": "AWS_ACCESS_KEY_ID", "ACCESS_KEY_ID": "AWS_ACCESS_KEY_ID",
+		"SECRET_ACCESS_KEY": "AWS_SECRET_ACCESS_KEY", "SECRET_KEY": "AWS_SECRET_ACCESS_KEY",
+		"BUCKET": "S3_BUCKET", "BUCKET_NAME": "S3_BUCKET",
+		"REGION": "AWS_REGION", "DEFAULT_REGION": "AWS_REGION",
+	}
+)
+
+// offerStorage marks the variables that file storage could fill in. Only an
+// app that lets one say where its storage is can use another than Amazon's.
+func offerStorage(vars []Variable) {
+	from := make([]string, len(vars))
+	has := map[string]bool{}
+	for i, v := range vars {
+		if m := storageRe.FindStringSubmatch(v.Key); m != nil {
+			from[i] = storageVars[m[1]]
+			has[from[i]] = true
+		}
+	}
+	if !has["AWS_ENDPOINT_URL_S3"] || !has["AWS_ACCESS_KEY_ID"] || !has["AWS_SECRET_ACCESS_KEY"] || !has["S3_BUCKET"] {
+		return
+	}
+	for i := range vars {
+		if from[i] != "" {
+			vars[i].Database, vars[i].From, vars[i].OwnAddress = "garage", from[i], false
+		}
+	}
+}
 
 // engines are the databases whose addresses start with these.
 var engines = map[string]string{
@@ -87,6 +124,7 @@ func ReadVariables(content []byte) []Variable {
 			break
 		}
 	}
+	offerStorage(out)
 	return out
 }
 

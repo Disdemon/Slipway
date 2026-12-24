@@ -939,7 +939,8 @@ message MeshNetwork {
 
 // MeshRecord is a DNS name in an environment's domain.
 message MeshRecord {
-  // Service name, the first label of the name.
+  // Service name, the first label of the name; or *. and that name, for any
+  // one label before it.
   string name = 1;
   string address = 2;
 }
@@ -1254,6 +1255,10 @@ message Workload {
   // What few images need of their container; unset means Docker's defaults.
   // See docs/adr/0080-container-settings.md.
   ContainerSettings container = 29;
+  // Names below the service's private one that lead to the workload too: the
+  // bucket of file storage. Not part of the spec. See
+  // docs/adr/0092-file-storage.md.
+  repeated string subdomains = 30;
 }
 
 // ContainerSettings are settings of a workload's container that give it no

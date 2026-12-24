@@ -1,7 +1,7 @@
 ---
 title: Backups and restores
 description: Set where backups go, schedule database and volume backups, restore them, prove they restore, and recover Postgres to any minute.
-sidebar: { order: 11 }
+sidebar: { order: 12 }
 ---
 
 Backups go to an S3-compatible bucket (AWS S3, R2, B2, MinIO). You set the bucket once, then give each database or service a schedule.

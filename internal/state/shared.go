@@ -479,7 +479,7 @@ func (s *PostgresStore) DuplicateService(ctx context.Context, project, env, from
 			out.Notes = append(out.Notes, name+" has no code yet: run slip up to upload it")
 		}
 		if src.Database != nil {
-			out.Notes = append(out.Notes, fmt.Sprintf("%s is a new, empty %s database with its own passwords", name, src.Database.Engine))
+			out.Notes = append(out.Notes, fmt.Sprintf("%s is a new, empty %s with its own passwords", name, src.Database.Noun()))
 		} else if len(spec.Volumes) > 0 {
 			out.Notes = append(out.Notes, name+" starts with empty volumes")
 		}

@@ -133,6 +133,8 @@ func (s *PostgresStore) checkPaths(ctx context.Context, tx pgx.Tx, project strin
 			return err
 		}
 		switch {
+		case to.Database.KeepsFiles():
+			return kindError(ErrInvalid, fmt.Errorf("path %s: %s is file storage, whose links need a domain of its own", p.Path, p.Service))
 		case to.Database != nil:
 			return kindError(ErrInvalid, fmt.Errorf("path %s: %s is a database, which speaks no HTTP", p.Path, p.Service))
 		case to.Spec.Once != nil:

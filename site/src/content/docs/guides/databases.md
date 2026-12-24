@@ -106,6 +106,7 @@ The same controls are in the **Public access** section of the **Database** tab.
 
 ## Learn more
 
+- [File storage](/guides/file-storage/), for uploads and pictures
 - [ADR-012: Databases and backups](/adr/0012-databases/)
 - [ADR-026: MongoDB and MariaDB](/adr/0026-mongodb-and-mariadb/)
 - [ADR-036: Public database access](/adr/0036-public-databases/)

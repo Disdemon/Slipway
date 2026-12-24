@@ -22,7 +22,7 @@ func (s *PostgresStore) SetServiceDomain(ctx context.Context, project, env, name
 		return Service{}, Change{}, kindError(ErrInvalid, err)
 	}
 	return s.changeService(ctx, project, env, name, now, deployMeta{}, func(cur Service, _ *workload.Spec, settings *serviceSettings) error {
-		if cur.Database != nil {
+		if cur.Database != nil && !cur.Database.KeepsFiles() {
 			return kindError(ErrInvalid, errors.New("a database has no domains; make it public instead"))
 		}
 		domains := slices.Clone(settings.domains)
