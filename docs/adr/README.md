@@ -89,6 +89,7 @@ later record supersedes an earlier one instead.
 | [081](0081-catalogue-checks.md) | Trying the community apps | Accepted |
 | [082](0082-more-alert-channels.md) | More alert channels | Accepted |
 | [083](0083-app-updates.md) | Updating apps from the Marketplace | Accepted |
+| [084](0084-own-templates.md) | Your own templates | Accepted |
 
 ## Template
 

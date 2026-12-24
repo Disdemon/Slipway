@@ -172,6 +172,26 @@ func TestDeployEveryCommunityTemplate(t *testing.T) {
 						t.Errorf("%s: an update keeps %+v of %s, %v", tp.Name, u.Kept, p.Name, err)
 					}
 				}
+				// Whoever has the app can save it as a template of their own,
+				// without its secrets.
+				own, err := cp.SaveOwnTemplate(ctx, tp.Name, "", OwnTemplateRequest{Name: "saved", Title: tp.Title, Choices: map[string]string{}})
+				if err != nil {
+					t.Errorf("%s: save it: %v", tp.Name, err)
+					continue
+				}
+				if err := store.DeleteOwnTemplate(ctx, "saved"); err != nil {
+					t.Fatal(err)
+				}
+				for svc, keys := range r.Secrets {
+					for k, v := range keys {
+						if strings.Contains(own.File, v) {
+							t.Errorf("%s: the saved template has the secret %s.%s", tp.Name, svc, k)
+						}
+					}
+				}
+				if len(own.Parts) != len(tp.Parts) {
+					t.Errorf("%s: saved %d parts of %d", tp.Name, len(own.Parts), len(tp.Parts))
+				}
 			}
 		})
 	}

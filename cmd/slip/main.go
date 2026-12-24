@@ -129,6 +129,7 @@ Commands:
   templates [ls|show]                  List the app templates, or show one (community ones as catalogue/name)
   templates catalogues [ls|add|on|off|rm|refresh]
                                        Manage where community templates come from
+  templates save --title T             Make a template of your own from a project
   templates deploy --domain D <name>   Deploy an app such as Plausible or Gitea, with its databases
   up [-f slipway.toml] [--prune]       Apply a slipway.toml, uploading the folders it builds
   validate [-f slipway.toml]           Check a slipway.toml without applying it

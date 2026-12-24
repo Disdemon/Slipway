@@ -24,6 +24,14 @@ func Export(project, env string, services []state.Service) []byte {
 	fmt.Fprintf(&b, "# The %s environment of %s, written by slip export.\n", cmp.Or(env, state.DefaultEnvironment), project)
 	b.WriteString("# Apply it with slip up; see docs/adr/0020-slipway-toml.md.\n")
 	fmt.Fprintf(&b, "project = %s\n", quote(project))
+	b.Write(ExportServices(services))
+	return []byte(b.String())
+}
+
+// ExportServices is the part of Export that says nothing of the project the
+// services are in.
+func ExportServices(services []state.Service) []byte {
+	var b strings.Builder
 	services = slices.Clone(services)
 	slices.SortFunc(services, func(a, c state.Service) int { return strings.Compare(a.Name, c.Name) })
 	for _, s := range services {

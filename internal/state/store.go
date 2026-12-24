@@ -800,6 +800,13 @@ type Store interface {
 	DeleteTemplateCatalogue(ctx context.Context, id string) error
 	// SaveCatalogueFetch records a fetch of the catalogue at fetchedURL.
 	SaveCatalogueFetch(ctx context.Context, id, fetchedURL string, f CatalogueFetch, now time.Time) error
+	// OwnTemplates lists the templates people saved from their projects, by
+	// name; SaveOwnTemplate adds one, or replaces the one that was saved from
+	// the same environment under its name.
+	OwnTemplates(ctx context.Context) ([]OwnTemplate, error)
+	OwnTemplate(ctx context.Context, name string) (OwnTemplate, error)
+	SaveOwnTemplate(ctx context.Context, t OwnTemplate, now time.Time) (OwnTemplate, error)
+	DeleteOwnTemplate(ctx context.Context, name string) error
 	// SetVolumeBackup sets how a service's volumes are backed up.
 	SetVolumeBackup(ctx context.Context, project, env, name string, v VolumeBackup, now time.Time) (Service, error)
 	// Uptime checks, probes, status pages and incidents

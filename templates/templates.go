@@ -61,10 +61,17 @@ type Template struct {
 	Source string `json:"source,omitempty" toml:"source"`
 
 	// Tier is verified for the built-in templates, deploy-tested in CI,
-	// and community for a catalogue's.
+	// community for a catalogue's, and own for those people saved from
+	// their projects.
 	Tier string `json:"tier" toml:"-"`
 	// Catalogue names the catalogue a community template came from.
 	Catalogue string `json:"catalogue,omitempty" toml:"-"`
+
+	// Made names the secrets made for it when it is deployed, by service.
+	Made map[string][]string `json:"made,omitempty" toml:"-"`
+
+	// Saved says where one's own template came from.
+	Saved *Saved `json:"saved,omitempty" toml:"-"`
 
 	// Digest is the hash of a community template's files, and Tried what
 	// starting exactly those files gave, when somebody did.
@@ -92,13 +99,23 @@ type Template struct {
 	Logo   Logo   `json:"-" toml:"-"`
 }
 
+// Saved is what a template somebody made of a project was made of.
+type Saved struct {
+	Project     string    `json:"project"`
+	Environment string    `json:"environment"`
+	By          string    `json:"by,omitempty"`
+	At          time.Time `json:"at"`
+}
+
 // Part is one service or database of a template.
 type Part struct {
 	Name string `json:"name"`
-	// Image is a service's, and Engine and Version a database's.
-	Image   string `json:"image,omitempty"`
-	Engine  string `json:"engine,omitempty"`
-	Version string `json:"version,omitempty"`
+	// Image is a service's, or Repository what it is built from; Engine and
+	// Version are a database's.
+	Image      string `json:"image,omitempty"`
+	Repository string `json:"repository,omitempty"`
+	Engine     string `json:"engine,omitempty"`
+	Version    string `json:"version,omitempty"`
 	// Port is the container port its domain routes to.
 	Port    int      `json:"port,omitempty"`
 	Volumes []string `json:"volumes,omitempty"`
@@ -114,7 +131,8 @@ type Input struct {
 	Key   string `json:"key" toml:"key"`
 	Label string `json:"label" toml:"label"`
 	Hint  string `json:"hint,omitempty" toml:"hint"`
-	// Kind is domain, email or text.
+	// Kind is domain, email, text or secret. A secret one goes into the
+	// secrets [generate] gives it to as input:KEY, and never into the file.
 	Kind     string `json:"kind" toml:"kind"`
 	Default  string `json:"default,omitempty" toml:"default"`
 	Optional bool   `json:"optional,omitempty" toml:"optional"`
@@ -132,7 +150,11 @@ type Check struct {
 const (
 	TierVerified  = "verified"
 	TierCommunity = "community"
+	TierOwn       = "own"
 )
+
+// KindSecret is the kind of an input that is a secret.
+const KindSecret = "secret"
 
 // DomainInput is the input every template has: the domain its main
 // service answers at.
@@ -183,7 +205,7 @@ func Load(fsys fs.FS) ([]Template, error) {
 	var out []Template
 	var errs []error
 	for _, p := range dirs {
-		t, err := loadOne(fsys, path.Dir(p))
+		t, err := loadOne(fsys, path.Dir(p), false)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("template %s: %w", path.Dir(p), err))
 			continue
@@ -201,7 +223,10 @@ var (
 	tagRe         = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,23}$`)
 )
 
-func loadOne(fsys fs.FS, name string) (Template, error) {
+// loadOne reads and checks one template. One's own may do what a template for
+// everybody may not: build from a repository, use an image without a version,
+// and have no website or domain.
+func loadOne(fsys fs.FS, name string, own bool) (Template, error) {
 	meta, err := fs.ReadFile(fsys, path.Join(name, "template.toml"))
 	if err != nil {
 		return Template{}, err
@@ -219,8 +244,10 @@ func loadOne(fsys fs.FS, name string) (Template, error) {
 		return Template{}, err
 	}
 	t.Name, t.File = name, string(file)
-	t.Inputs = append([]Input{DomainInput}, t.Inputs...)
-	if err := t.validate(); err != nil {
+	if !own || strings.Contains(t.File, "{{"+DomainInput.Key+"}}") {
+		t.Inputs = append([]Input{DomainInput}, t.Inputs...)
+	}
+	if err := t.validate(own); err != nil {
 		return Template{}, err
 	}
 	// It must render, with example inputs, into a slipway.toml Slipway
@@ -248,13 +275,27 @@ func loadOne(fsys fs.FS, name string) (Template, error) {
 		return Template{}, err
 	}
 	t.Parts = partsOf(plans)
+	for svc, keys := range t.Generate {
+		for k, spec := range keys {
+			if strings.HasPrefix(spec, "input:") {
+				continue
+			}
+			if t.Made == nil {
+				t.Made = map[string][]string{}
+			}
+			t.Made[svc] = append(t.Made[svc], k)
+		}
+		slices.Sort(t.Made[svc])
+	}
 	for _, p := range plans {
 		if p.Database != nil {
 			t.Databases = append(t.Databases, p.Name)
 			continue
 		}
 		t.Services = append(t.Services, p.Name)
-		t.Images = append(t.Images, p.Spec.Image)
+		if p.Spec.Image != "" {
+			t.Images = append(t.Images, p.Spec.Image)
+		}
 		for _, v := range p.Spec.Volumes {
 			t.Volumes = append(t.Volumes, v.Name+":"+v.Path)
 		}
@@ -272,7 +313,7 @@ func loadOne(fsys fs.FS, name string) (Template, error) {
 				}
 			}
 		}
-		if err := pinned(p.Spec.Image); err != nil {
+		if err := pinned(p.Spec.Image); err != nil && !own {
 			return Template{}, fmt.Errorf("%s: %w", p.Name, err)
 		}
 		// Volumes are shared by name within an environment: named after
@@ -317,6 +358,9 @@ func partsOf(plans []compose.Plan) []Part {
 			part.Engine, part.Version = p.Database.Engine, p.Database.Version
 		} else {
 			part.Image = p.Spec.Image
+		}
+		if p.Git != nil {
+			part.Repository = p.Git.Repository
 		}
 		for _, v := range p.Spec.Volumes {
 			part.Volumes = append(part.Volumes, v.Path)
@@ -417,15 +461,15 @@ func refersTo(text, name string) bool {
 	}
 }
 
-func (t Template) validate() error {
+func (t Template) validate(own bool) error {
 	switch {
 	case !state.ValidStackName(t.Name):
 		return fmt.Errorf("folder name %q is not a stack name", t.Name)
 	case t.Title == "" || t.Description == "" || t.Category == "":
 		return errors.New("template.toml needs a title, description and category")
-	case !strings.HasPrefix(t.Website, "https://"):
+	case !strings.HasPrefix(t.Website, "https://") && !(own && t.Website == ""):
 		return errors.New("template.toml needs a website, https://")
-	case t.Check.Path == "" || !strings.HasPrefix(t.Check.Path, "/"):
+	case !strings.HasPrefix(t.Check.Path, "/") && !(own && t.Check.Path == ""):
 		return errors.New("template.toml needs [check] with a path to test it at")
 	case len(t.Title) > 60 || len(t.Description) > 400 || len(t.Category) > 30 || len(t.Source) > 200 || len(t.Tags) > 12:
 		return errors.New("template.toml: title, description, category, source or tags are too long")
@@ -442,8 +486,10 @@ func (t Template) validate() error {
 			return fmt.Errorf("input key %q must be lowercase letters, digits and _", in.Key)
 		case seen[in.Key]:
 			return fmt.Errorf("input %s is given twice (domain is always there)", in.Key)
-		case in.Kind != "domain" && in.Kind != "email" && in.Kind != "text":
-			return fmt.Errorf("input %s: kind %q is not domain, email or text", in.Key, in.Kind)
+		case in.Kind != "domain" && in.Kind != "email" && in.Kind != "text" && in.Kind != KindSecret:
+			return fmt.Errorf("input %s: kind %q is not domain, email, text or secret", in.Key, in.Kind)
+		case in.Kind == KindSecret && in.Default != "":
+			return fmt.Errorf("input %s is secret, and a template has no secrets of its own: leave out its default", in.Key)
 		case in.Label == "":
 			return fmt.Errorf("input %s needs a label", in.Key)
 		}
@@ -453,6 +499,9 @@ func (t Template) validate() error {
 		for _, m := range placeholderRe.FindAllStringSubmatch(text, -1) {
 			if !seen[m[1]] {
 				return fmt.Errorf("{{%s}} is not one of its inputs", m[1])
+			}
+			if slices.ContainsFunc(t.Inputs, func(in Input) bool { return in.Key == m[1] && in.Kind == KindSecret }) {
+				return fmt.Errorf("{{%s}} is secret, so it cannot be in the file: give it to a secret in [generate], as input:%s", m[1], m[1])
 			}
 		}
 	}
@@ -566,7 +615,7 @@ func (t Template) Render(inputs map[string]string) (Rendered, error) {
 		})
 	}
 	r := Rendered{Content: fill(t.File), Notes: strings.TrimSpace(fill(t.Notes))}
-	secrets, err := t.generateAll(time.Now())
+	secrets, err := t.generateAll(time.Now(), values)
 	if err != nil {
 		return Rendered{}, err
 	}
@@ -595,6 +644,10 @@ func checkInput(in Input, v string) error {
 	case "email":
 		if !emailRe.MatchString(v) {
 			return fmt.Errorf("%s: %q is not an email address", in.Key, v)
+		}
+	case KindSecret:
+		if len(v) > 8192 || strings.ContainsRune(v, 0) {
+			return fmt.Errorf("%s: at most 8192 characters", in.Key)
 		}
 	default:
 		if len(v) > 200 || strings.ContainsAny(v, "\"\\\r\n\t{}") {

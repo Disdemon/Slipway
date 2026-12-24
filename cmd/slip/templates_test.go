@@ -57,6 +57,15 @@ func TestTemplatesCommands(t *testing.T) {
 			w.WriteHeader(http.StatusCreated)
 			fmt.Fprint(w, `{"stack":{"project":"cms","environment":"production","name":"directus","kind":"slipway","services":["directus","directus-db"],"warnings":[],"removed":[]},
 				"notes":"Open https://cms.example.com","credentials":[{"service":"directus","key":"ADMIN_PASSWORD","value":"s3cret"}]}`)
+		case "/api/v1/projects/cms/template":
+			if r.Method == http.MethodPost {
+				fmt.Fprint(w, `{"name":"cms"}`)
+				return
+			}
+			fmt.Fprint(w, `{"name":"cms","title":"Cms","category":"Other","services":["web"],"domains":["cms.example.com"],"notes":["The cron jobs of web."],
+				"values":[{"service":"web","key":"KEY","secret":true,"choice":"new"},{"service":"web","key":"MODE","value":"x","choice":"keep"}]}`)
+		case "/api/v1/own-templates/cms":
+			w.WriteHeader(http.StatusNoContent)
 		case "/api/v1/projects/cms/stacks/wiki":
 			fmt.Fprint(w, `{"project":"cms","environment":"production","name":"wiki","kind":"slipway","services":["wiki"],"warnings":[],"removed":[],"update":true}`)
 		case "/api/v1/projects/cms/stacks/wiki/update":
@@ -135,6 +144,21 @@ func TestTemplatesCommands(t *testing.T) {
 	if out, code := runCLI(t, srv, "templates", "update", "--project", "cms", "--yes", "--set", "mail=a@b.co", "wiki"); code != 0 ||
 		gotPath != "POST /api/v1/projects/cms/stacks/wiki/update" || gotBody["revision"] != "r1" {
 		t.Fatalf("update: %d %s %v %s", code, gotPath, gotBody, out)
+	}
+	if out, code := runCLI(t, srv, "templates", "save", "--project", "cms"); code != 0 || gotPath != "GET /api/v1/projects/cms/template" ||
+		!strings.Contains(out, "Makes anew: web.KEY") || !strings.Contains(out, "Nothing was saved") {
+		t.Fatalf("save shown: %d %s %s", code, gotPath, out)
+	}
+	if out, code := runCLI(t, srv, "templates", "save", "--project", "cms", "--title", "Site", "--ask", "web.KEY", "--yes"); code != 0 ||
+		gotPath != "POST /api/v1/projects/cms/template" || gotBody["title"] != "Site" || gotBody["choices"].(map[string]any)["web.KEY"] != "ask" ||
+		gotBody["choices"].(map[string]any)["web.MODE"] != "keep" {
+		t.Fatalf("save: %d %s %v %s", code, gotPath, gotBody, out)
+	}
+	if out, code := runCLI(t, srv, "templates", "save", "--project", "cms", "--ask", "web.OTHER"); code == 0 || !strings.Contains(out, "no variable web.OTHER") {
+		t.Fatalf("save an unknown variable: %d %s", code, out)
+	}
+	if out, code := runCLI(t, srv, "templates", "rm", "own/cms"); code != 0 || gotPath != "DELETE /api/v1/own-templates/cms" {
+		t.Fatalf("rm: %d %s %s", code, gotPath, out)
 	}
 	if out, code := runCLI(t, srv, "templates", "deploy", "--set", "nonsense", "directus"); code == 0 || !strings.Contains(out, "not KEY=VALUE") {
 		t.Fatalf("bad --set: %d %s", code, out)

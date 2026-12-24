@@ -105,6 +105,9 @@ func (s *PostgresStore) AddTemplateCatalogue(ctx context.Context, c TemplateCata
 	if !catalogueIDRe.MatchString(c.ID) {
 		return c, kindError(ErrInvalid, errors.New("a catalogue's name is lowercase letters, digits and dashes, at most 32 characters"))
 	}
+	if c.ID == OwnTemplates {
+		return c, kindError(ErrInvalid, errors.New("own is the name for the templates you save from your projects: give the catalogue another"))
+	}
 	if c.Title, err = checkCatalogueTitle(c.Title); err != nil {
 		return c, kindError(ErrInvalid, err)
 	}

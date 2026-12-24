@@ -18,6 +18,11 @@ export function AppUpdateDialog({ stack, onClose, onUpdated }: { stack: Stack; o
   const missing = update?.asks.some((i) => !values[i.key]?.trim())
   const changing = update?.services.filter((s) => s.new || s.changes.length) ?? []
   const versions = versionsOf(changing)
+  // One's own template has the name of the project it was saved from.
+  const own = stack.template?.catalogue === 'own'
+  const target = own ? stack.project : title
+  // With nothing but variables changed, the same app starts again.
+  const same = changing.every((s) => !s.new && s.changes.every((c) => c.kind === 'variable'))
   // Two copies of these cannot run side by side (ADR-006).
   const { data: cluster } = useCluster()
   const mine = cluster?.services.filter((s) => s.project === stack.project && s.environment === stack.environment && stack.services.includes(s.name)) ?? []
@@ -43,12 +48,13 @@ export function AppUpdateDialog({ stack, onClose, onUpdated }: { stack: Stack; o
   }
 
   return (
-    <Modal title={`Update ${title}`} wide onClose={onClose}>
+    <Modal title={`Update ${target}`} wide onClose={onClose}>
       {loadError && !update && <ErrorNote>{loadError}</ErrorNote>}
       {!update && !loadError && <Loading rows={3} />}
       {update && (
         <form className="space-y-5" onSubmit={(e) => { e.preventDefault(); if (!busy && !missing) void run() }}>
           <Scroll tall>
+            {own && <p className="text-sm leading-relaxed text-zinc-400">Your template {title} was saved again. This brings its changes to {stack.project}, and touches no other project.</p>}
             {changing.length === 0 && <p className="text-sm text-zinc-400">Nothing changes in what runs now.</p>}
             {versions.length > 0 && (
               <ul className="space-y-1">
@@ -62,7 +68,7 @@ export function AppUpdateDialog({ stack, onClose, onUpdated }: { stack: Stack; o
             )}
             {again.length > 0 && (
               <p className="text-sm leading-relaxed text-zinc-300">
-                {offline.length ? <>{names(offline.map((s) => s.name))} {offline.length === 1 ? 'is' : 'are'} offline for a moment while the new version starts.</> : 'The app keeps running until the new version is ready.'}
+                {offline.length ? <>{names(offline.map((s) => s.name))} {offline.length === 1 ? 'is' : 'are'} offline for a moment while {same ? 'starting again' : 'the new version starts'}.</> : 'The app keeps running until the new version is ready.'}
               </p>
             )}
             {changing.length > 0 && (
@@ -96,7 +102,7 @@ export function AppUpdateDialog({ stack, onClose, onUpdated }: { stack: Stack; o
                 <ul className="space-y-1">{update.notes.map((n) => <li key={n}>{n}</li>)}</ul>
               </section>
             )}
-            {changing.length > 0 && (
+            {!same && (
               <p className="text-xs leading-relaxed text-zinc-400">
                 The app may change its data when the new version starts, and going back to the old version does not undo that.
                 {keeps.length > 0 && <> Back up first: {keeps.map((s, i) => (
@@ -108,13 +114,13 @@ export function AppUpdateDialog({ stack, onClose, onUpdated }: { stack: Stack; o
           </Scroll>
           {update.asks.map((i, n) => (
             <Field key={i.key} label={i.label} hint={i.hint ?? 'The new version needs it.'}>
-              <Input value={values[i.key] ?? ''} data-autofocus={n === 0 || undefined} onChange={(e) => setValues({ ...values, [i.key]: e.target.value })} />
+              <Input type={i.kind === 'secret' ? 'password' : 'text'} autoComplete={i.kind === 'secret' ? 'new-password' : undefined} value={values[i.key] ?? ''} data-autofocus={n === 0 || undefined} onChange={(e) => setValues({ ...values, [i.key]: e.target.value })} />
             </Field>
           ))}
           {error && <ErrorNote>{error}</ErrorNote>}
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={onClose}>Not now</Button>
-            <Button variant="accent" type="submit" busy={busy} disabled={missing}><Icon name="rocket" /> {changing.length ? `Update ${title}` : 'Got it'}</Button>
+            <Button variant="accent" type="submit" busy={busy} disabled={missing}><Icon name="rocket" /> {changing.length ? `Update ${target}` : 'Got it'}</Button>
           </div>
         </form>
       )}

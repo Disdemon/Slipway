@@ -25,6 +25,11 @@ export function useTemplates(): { list?: Template[]; error: string } {
   return state
 }
 
+// forgetTemplates has the next page ask again, after one's own changed.
+export const forgetTemplates = () => { kept = undefined }
+
+// isOwn is one somebody here saved from a project (ADR-084).
+export const isOwn = (t: Template) => t.tier === 'own'
 export const isTested = (t: Template) => t.tier === 'verified'
 // starts is whether it is known to start: a test server started it.
 const starts = (t: Template) => isTested(t) || !!t.tried?.ok
@@ -91,6 +96,7 @@ export function AppLogo({ t, size = 'md' }: { t: Pick<Template, 'name' | 'title'
 }
 
 export function TierMark({ t }: { t: Template }) {
+  if (isOwn(t)) return <span className="shrink-0 text-xs text-accent-strong" title={t.saved && `Saved from ${t.saved.project}`}>Yours</span>
   return isTested(t)
     ? <span className="inline-flex shrink-0 items-center gap-1 text-xs text-emerald-300" title="Slipway deploys it every week to see that it works"><Icon name="check" className="size-3.5" />Tested</span>
     : t.tried?.ok
@@ -110,7 +116,7 @@ const known = ['open-webui', 'supabase', 'appwrite', 'dify', 'flowise', 'langflo
   'getoutline', 'jitsi', 'triliumnext', 'evolution-api', 'phpmyadmin', 'adminer', 'clickhouse', 'qdrant', 'weaviate', 'rabbitmq', 'garage', 'seafile', 'filebrowser', 'minecraft', 'penpot', 'formbricks', 'typebot', 'rybbit', 'convex', 'directus']
 const rankOf = new Map(known.map((name, i) => [name, i]))
 const order = (a: Template, b: Template) =>
-  Number(isTested(b)) - Number(isTested(a)) || Number(a.tried?.ok === false) - Number(b.tried?.ok === false) || (rankOf.get(a.name) ?? 999) - (rankOf.get(b.name) ?? 999) || a.title.localeCompare(b.title)
+  Number(isOwn(b)) - Number(isOwn(a)) || Number(isTested(b)) - Number(isTested(a)) || Number(a.tried?.ok === false) - Number(b.tried?.ok === false) || (rankOf.get(a.name) ?? 999) - (rankOf.get(b.name) ?? 999) || a.title.localeCompare(b.title)
 
 // score is how well an app matches what was typed: by name before what it is
 // for. 0 is not at all.
@@ -125,9 +131,10 @@ export function score(t: Template, words: string[]): number {
     if (!s) return 0
     total += s
   }
-  return total + (isTested(t) ? 8 : t.tried?.ok === false ? 0 : (rankOf.has(t.name) ? 6 : 0) + (t.tried ? 1 : 0))
+  return total + (isOwn(t) ? 10 : isTested(t) ? 8 : t.tried?.ok === false ? 0 : (rankOf.has(t.name) ? 6 : 0) + (t.tried ? 1 : 0))
 }
 
+const YOURS = 'yours'
 const TESTED = 'tested'
 const STARTS = 'starts'
 const PAGE = 60
@@ -184,15 +191,16 @@ export function Marketplace() {
     for (const t of sorted) n.set(t.category, (n.get(t.category) ?? 0) + 1)
     return [...n].sort(([a], [b]) => Number(a === 'Other') - Number(b === 'Other') || a.localeCompare(b))
   }, [sorted])
+  const yours = sorted.filter(isOwn)
   const tested = sorted.filter(isTested)
   const known = sorted.filter(starts)
-  const inCategory = category === TESTED ? tested : category === STARTS ? known : category ? sorted.filter((t) => t.category === category) : sorted
+  const inCategory = category === YOURS ? yours : category === TESTED ? tested : category === STARTS ? known : category ? sorted.filter((t) => t.category === category) : sorted
   const found = words.length ? inCategory.map((t) => ({ t, s: score(t, words) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s).map((x) => x.t) : inCategory
   const pick = (c: string) => {
     setCategory(c)
     scroller()?.scrollTo(0, 0)
   }
-  const choices: [id: string, label: string, n: number][] = [['', 'All apps', sorted.length], [TESTED, 'Tested by Slipway', tested.length],
+  const choices: [id: string, label: string, n: number][] = [['', 'All apps', sorted.length], ...(yours.length ? [[YOURS, 'Your templates', yours.length] as [string, string, number]] : []), [TESTED, 'Tested by Slipway', tested.length],
     ...(known.length > tested.length ? [[STARTS, 'Known to start', known.length] as [string, string, number]] : []), ...categories.map(([c, n]): [string, string, number] => [c, c, n])]
   const cards = (apps: Template[]) => (
     <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{apps.map((t) => <li key={`${t.catalogue ?? ''}/${t.name}`} className="min-w-0"><AppCard t={t} into={into} /></li>)}</ul>
@@ -247,6 +255,7 @@ export function Marketplace() {
           <div className="min-w-0 flex-1">
             {!words.length && !category ? (
               <div className="space-y-10">
+                {yours.length > 0 && section(YOURS, 'Your templates', 'Saved from your own projects.', yours)}
                 {section(TESTED, 'Tested by Slipway', 'Deployed every week to see that they work, and kept up to date.', tested)}
                 {categories.filter(([c]) => c !== 'Other').map(([c]) => section(c, c, '', sorted.filter((t) => t.category === c)))}
               </div>
@@ -268,6 +277,7 @@ export function Marketplace() {
               </>
             )}
             <p className="mt-12 border-t border-line pt-5 text-xs leading-relaxed text-zinc-500">
+              Add your own: in a project, press <span className="text-zinc-300">Create</span>, then <span className="text-zinc-300">Save as a template</span>. {' '}
               Community apps come from template catalogues. “Starts” means that a test server started the app and its page answered, not that anybody tried all of it. Each app's page says what it runs before you deploy it. Names and logos belong to their owners.
             </p>
           </div>

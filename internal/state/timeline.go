@@ -103,6 +103,7 @@ var timelineActions = map[string]string{
 	"stack.update":           "App %s updated to its newer version",
 	"stack.delete":           "Compose stack %s removed",
 	"template.deploy":        "Template deployed",
+	"template.save":          "Saved as a template",
 	"project.eject":          "slipway.toml exported",
 }
 
