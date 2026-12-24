@@ -57,6 +57,16 @@ func TestTemplatesCommands(t *testing.T) {
 			w.WriteHeader(http.StatusCreated)
 			fmt.Fprint(w, `{"stack":{"project":"cms","environment":"production","name":"directus","kind":"slipway","services":["directus","directus-db"],"warnings":[],"removed":[]},
 				"notes":"Open https://cms.example.com","credentials":[{"service":"directus","key":"ADMIN_PASSWORD","value":"s3cret"}]}`)
+		case "/api/v1/projects/cms/stacks/wiki":
+			fmt.Fprint(w, `{"project":"cms","environment":"production","name":"wiki","kind":"slipway","services":["wiki"],"warnings":[],"removed":[],"update":true}`)
+		case "/api/v1/projects/cms/stacks/wiki/update":
+			if r.Method == http.MethodPost {
+				fmt.Fprint(w, `{"project":"cms","environment":"production","name":"wiki","kind":"slipway","services":["wiki"],"warnings":[],"removed":[]}`)
+				return
+			}
+			fmt.Fprint(w, `{"title":"Wiki","revision":"r1","asks":[{"key":"mail","label":"Email"}],"notes":["Move the database yourself."],"services":[
+				{"name":"wiki","changes":[{"kind":"setting","name":"Image","action":"change","from":"wiki:1","to":"wiki:2"}],"kept":[{"kind":"variable","name":"LEVEL","action":"change","from":"warn","to":"debug"}]},
+				{"name":"worker","new":true,"runs":"wiki:2","changes":[],"kept":[]}]}`)
 		default:
 			http.NotFound(w, r)
 		}
@@ -112,6 +122,19 @@ func TestTemplatesCommands(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("deploy output lacks %q:\n%s", want, out)
 		}
+	}
+	out, code = runCLI(t, srv, "templates", "update", "--project", "cms", "wiki")
+	if code != 0 || strings.HasPrefix(gotPath, "POST") {
+		t.Fatalf("update shown: %d %s %s", code, gotPath, out)
+	}
+	for _, want := range []string{"~ Image: wiki:1 → wiki:2", "worker, new, runs wiki:2", "LEVEL of wiki", "Move the database yourself.", "needs --set mail=", "Nothing was changed."} {
+		if !strings.Contains(out, want) {
+			t.Errorf("update output lacks %q:\n%s", want, out)
+		}
+	}
+	if out, code := runCLI(t, srv, "templates", "update", "--project", "cms", "--yes", "--set", "mail=a@b.co", "wiki"); code != 0 ||
+		gotPath != "POST /api/v1/projects/cms/stacks/wiki/update" || gotBody["revision"] != "r1" {
+		t.Fatalf("update: %d %s %v %s", code, gotPath, gotBody, out)
 	}
 	if out, code := runCLI(t, srv, "templates", "deploy", "--set", "nonsense", "directus"); code == 0 || !strings.Contains(out, "not KEY=VALUE") {
 		t.Fatalf("bad --set: %d %s", code, out)

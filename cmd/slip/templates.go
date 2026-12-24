@@ -93,6 +93,7 @@ func cmpOr(a, b string) string {
 const templatesUsage = `Usage: slip templates [ls] [--verified|--community]
        slip templates show <template>
        slip templates deploy [--project P] [--environment E] [--name N] --domain D [--set KEY=VALUE]... [--untested] <template>
+       slip templates update [--project P] [--environment E] [--set KEY=VALUE]... [--yes] <name>
        slip templates catalogues [ls]
        slip templates catalogues add [--title T] [--token TOKEN] <name> <https://.../index.json>
        slip templates catalogues on|off|rm|refresh <name>
@@ -106,6 +107,10 @@ runs, and deploying one takes --untested.
 --domain is where the app answers; --set gives a template's other inputs,
 which slip templates show lists. Passwords and keys it generates for you
 are printed once, when it is deployed: keep them.
+
+slip templates update shows what the newer version of an app's template
+changes, and makes the changes with --yes. The name is its stack's. What you
+changed yourself stays as it is.
 
 Catalogues are managed by admins: Slipway's own can be turned off; others
 are added by URL, with a bearer token for a private one.
@@ -156,6 +161,8 @@ func templatesCommand(c *client, args []string, stdout, stderr io.Writer) error 
 		return nil
 	case "deploy":
 		return deployTemplate(c, args, stdout, stderr)
+	case "update":
+		return updateApp(c, args, stdout, stderr)
 	case "help", "-h", "--help":
 		fmt.Fprint(stdout, templatesUsage)
 		return nil
@@ -284,6 +291,95 @@ func deployTemplate(c *client, args []string, stdout, stderr io.Writer) error {
 	if out.Notes != "" {
 		fmt.Fprintf(stdout, "\n%s\n", out.Notes)
 	}
+	return nil
+}
+
+// updateApp shows what the newer version of an app's template changes, and
+// with --yes makes the changes. See docs/adr/0083-app-updates.md.
+func updateApp(c *client, args []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("templates update", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	fs.Usage = func() {
+		fmt.Fprint(stderr, templatesUsage+"\nFlags:\n")
+		fs.PrintDefaults()
+	}
+	scope := addScopeFlags(fs)
+	inputs := setFlags{}
+	fs.Var(inputs, "set", "an input the new version asks for, KEY=VALUE; repeat for each")
+	yes := fs.Bool("yes", false, "make the changes, rather than only show them")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 1 {
+		return errors.New("usage: slip templates update [--project P] [--set KEY=VALUE]... [--yes] <name>")
+	}
+	ref := scope.ref(fs.Arg(0))
+	var st stackView
+	if err := c.do(http.MethodGet, stackPath(ref, ""), nil, &st); err != nil {
+		return err
+	}
+	if !st.Update {
+		fmt.Fprintf(stdout, "%s has no update.\n", ref)
+		return nil
+	}
+	var u struct {
+		Title    string          `json:"title"`
+		Revision string          `json:"revision"`
+		Asks     []templateInput `json:"asks"`
+		Notes    []string        `json:"notes"`
+		Services []struct {
+			Name    string       `json:"name"`
+			New     bool         `json:"new"`
+			Runs    string       `json:"runs"`
+			Changes []heldChange `json:"changes"`
+			Kept    []heldChange `json:"kept"`
+		} `json:"services"`
+	}
+	if err := c.do(http.MethodGet, stackPath(ref, "/update"), nil, &u); err != nil {
+		return err
+	}
+	fmt.Fprintf(stdout, "Update of %s (%s):\n", ref, u.Title)
+	for _, s := range u.Services {
+		switch {
+		case s.New:
+			fmt.Fprintf(stdout, "\n%s, new, runs %s\n", s.Name, s.Runs)
+		case len(s.Changes) > 0:
+			fmt.Fprintf(stdout, "\n%s\n", s.Name)
+		}
+		for _, ch := range s.Changes {
+			fmt.Fprintf(stdout, "  %s\n", changeLine(ch))
+		}
+	}
+	kept := false
+	for _, s := range u.Services {
+		for _, ch := range s.Kept {
+			if !kept {
+				fmt.Fprintln(stdout, "\nYou changed these yourself, so they stay:")
+				kept = true
+			}
+			fmt.Fprintf(stdout, "  %s of %s\n", ch.Name, s.Name)
+		}
+	}
+	if len(u.Notes) > 0 {
+		fmt.Fprintln(stdout, "\nLeft to you:")
+		for _, n := range u.Notes {
+			fmt.Fprintf(stdout, "  - %s\n", n)
+		}
+	}
+	for _, in := range u.Asks {
+		if inputs[in.Key] == "" {
+			fmt.Fprintf(stdout, "\nThe new version needs --set %s=... (%s)\n", in.Key, in.Label)
+		}
+	}
+	if !*yes {
+		fmt.Fprintln(stdout, "\nNothing was changed. The app may change its data when the new version starts, and going\nback does not undo that: take a backup first if the data matters. Then add --yes.")
+		return nil
+	}
+	if err := c.do(http.MethodPost, stackPath(ref, "/update"), map[string]any{"revision": u.Revision, "inputs": map[string]string(inputs)}, &st); err != nil {
+		return err
+	}
+	fmt.Fprintln(stdout)
+	printStack(stdout, st, true)
 	return nil
 }
 

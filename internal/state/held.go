@@ -147,6 +147,27 @@ func patchOf(from, to map[string]string) map[string]*string {
 	return out
 }
 
+// patchFiles is patch for the variables of files, by path.
+func patchFiles(files []workload.File, p map[string]*string) []workload.File {
+	out := slices.Clone(files)
+	for _, path := range slices.Sorted(maps.Keys(p)) {
+		variable := p[path]
+		i := slices.IndexFunc(out, func(f workload.File) bool { return f.Path == path })
+		switch {
+		case variable == nil && i >= 0:
+			out = slices.Delete(out, i, i+1)
+		case variable != nil && i >= 0:
+			out[i].Variable = *variable
+		case variable != nil:
+			out = append(out, workload.File{Path: path, Variable: *variable})
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
 // on returns svc with the held changes made.
 func (h *held) on(svc Service) (Service, error) {
 	if h.empty() {
@@ -178,22 +199,7 @@ func (h *held) on(svc Service) (Service, error) {
 	spec.Env = patch(svc.Spec.Env, h.Env)
 	svc.Secrets = patch(svc.Secrets, h.Secrets)
 	svc.SecretKeys = sortedKeys(svc.Secrets)
-	spec.Files = slices.Clone(svc.Spec.Files)
-	for _, path := range slices.Sorted(maps.Keys(h.Files)) {
-		variable := h.Files[path]
-		i := slices.IndexFunc(spec.Files, func(f workload.File) bool { return f.Path == path })
-		switch {
-		case variable == nil && i >= 0:
-			spec.Files = slices.Delete(spec.Files, i, i+1)
-		case variable != nil && i >= 0:
-			spec.Files[i].Variable = *variable
-		case variable != nil:
-			spec.Files = append(spec.Files, workload.File{Path: path, Variable: *variable})
-		}
-	}
-	if len(spec.Files) == 0 {
-		spec.Files = nil
-	}
+	spec.Files = patchFiles(svc.Spec.Files, h.Files)
 	svc.Spec = spec
 	scopes := map[string]BuildScope{}
 	has := func(k string) bool {

@@ -100,6 +100,7 @@ var timelineActions = map[string]string{
 	"changes.deploy":         "Changes deployed together",
 	"changes.copy":           "Changes copied from another environment",
 	"stack.apply":            "Compose stack %s applied",
+	"stack.update":           "App %s updated to its newer version",
 	"stack.delete":           "Compose stack %s removed",
 	"template.deploy":        "Template deployed",
 	"project.eject":          "slipway.toml exported",

@@ -498,6 +498,18 @@ func exampleOf(kind string) string {
 	return "example"
 }
 
+// Placeholder stands for a value nobody has given yet, where what the
+// template would do is shown before it is asked for.
+func (in Input) Placeholder() string {
+	switch in.Kind {
+	case "domain":
+		return "what-you-enter.example.com"
+	case "email":
+		return "what-you-enter@example.com"
+	}
+	return "(what you enter)"
+}
+
 func cmpOr(a, b string) string {
 	if a != "" {
 		return a

@@ -38,6 +38,9 @@ type StackRequest struct {
 type StackView struct {
 	state.Stack
 	Removed []string `json:"removed"`
+	// Update is true when the template it was deployed from has a newer
+	// version: see AppUpdate.
+	Update bool `json:"update,omitempty"`
 }
 
 // PutStack deploys a Compose file or a slipway.toml into an environment as
@@ -459,6 +462,11 @@ func (cp *ControlPlane) stackView(ctx context.Context, st state.Stack) (StackVie
 		if s.Stack == st.Name && environmentMatches(s.Environment, st.Environment) && !slices.Contains(st.Services, s.Name) {
 			v.Removed = append(v.Removed, s.Name)
 		}
+	}
+	if u, err := cp.update(ctx, st, nil); err != nil {
+		cp.log.Warn("look for a newer version of an app", "stack", serviceLabelOf(st), "err", err)
+	} else {
+		v.Update = u != nil
 	}
 	return v, nil
 }

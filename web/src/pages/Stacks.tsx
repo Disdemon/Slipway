@@ -1,8 +1,12 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { api, type Stack } from '../api'
 import { useResource } from '../live'
+import { useCan } from '../me'
 import { navigate, servicePath } from '../router'
 import { Button, Code, Confirm, ErrorNote, Field, Icon, Input, Modal, Pill, Tabs, Time, shortCommit } from '../ui'
+import { AppUpdateDialog } from './AppUpdate'
+import { plural } from '../cluster'
+import { AppMark, hasMark } from '../logos'
 import { RepoPicker } from './GitHub'
 
 // Compose stacks: a Compose file deployed as services. See ADR-019.
@@ -114,7 +118,7 @@ function StackSummary({ stack: st }: { stack: Stack }) {
       <div className="text-zinc-400">
         {st.git ? (
           <>From <Code>{st.git.repository.replace(/^https:\/\//, '').replace(/\.git$/, '')}</Code> <Code>{st.git.path}</Code> on <Code>{st.git.branch}</Code>{st.commit && <> at <Code>{shortCommit(st.commit)}</Code></>}.</>
-        ) : 'From a pasted file.'}{' '}
+        ) : st.template ? 'From the Marketplace.' : 'From a pasted file.'}{' '}
         Applied <Time iso={st.applied_at} />.
       </div>
       <div>
@@ -144,23 +148,31 @@ function StackSummary({ stack: st }: { stack: Stack }) {
   )
 }
 
-// StackList shows an environment's stacks over its canvas.
-// StackList is the corner of the map with its stacks, after lead.
-export function StackList({ project, env, lead }: { project: string; env: string; lead?: ReactNode }) {
+const titleOf = (st: Stack) => st.template?.title ?? (st.kind === 'slipway' ? 'slipway.toml' : st.name)
+
+function StackIcon({ st, className }: { st: Stack; className: string }) {
+  if (st.template && hasMark(st.template.name)) return <AppMark name={st.template.name} className={className} />
+  return <Icon name={st.template ? 'tidy' : st.kind === 'slipway' ? 'code' : 'layers'} className={`${className} text-zinc-400`} />
+}
+
+// StackList is the corner of the map with its stacks, after lead; on a phone
+// they are above the list of services.
+export function StackList({ project, env, lead, phone }: { project: string; env: string; lead?: ReactNode; phone?: boolean }) {
   const { data: stacks } = useResource(() => api.stacks(project, env), [project, env])
   const [open, setOpen] = useState<string | null>(null)
   if (!stacks?.length && !lead) return null
   const shown = stacks?.find((s) => s.name === open)
   return (
     <>
-      <div className="pointer-events-none absolute left-4 top-4 z-10 flex flex-wrap gap-2">
+      <div className={phone ? 'flex flex-wrap gap-2 empty:hidden' : 'pointer-events-none absolute left-4 top-4 z-10 flex flex-wrap gap-2'}>
         {lead}
         {stacks?.map((st) => (
           <button key={st.id} type="button" onClick={() => setOpen(st.name)}
-            className="pointer-events-auto flex items-center gap-2 rounded-lg border border-line-strong bg-panel/90 px-2.5 py-1.5 text-xs shadow-lg shadow-black/30 backdrop-blur hover:border-zinc-500">
-            <Icon name={st.kind === 'slipway' ? 'code' : 'layers'} className="size-3.5 text-zinc-400" />
-            <span className="font-medium">{st.kind === 'slipway' ? 'slipway.toml' : st.name}</span>
-            <span className="text-zinc-500">{st.services.length} services</span>
+            className={`pointer-events-auto flex items-center gap-2 rounded-lg border border-line-strong bg-panel/90 px-2.5 text-xs shadow-lg shadow-black/30 backdrop-blur hover:border-zinc-500 ${phone ? 'h-11' : 'py-1.5'}`}>
+            <StackIcon st={st} className="size-3.5" />
+            <span className="font-medium">{titleOf(st)}</span>
+            <span className="text-zinc-500">{plural(st.services.length, 'service')}</span>
+            {st.update && <Pill tone="accent">Update</Pill>}
             {st.error ? <Pill tone="bad">failed</Pill> : st.warnings.length + st.removed.length > 0 && <Pill tone="warn">{st.warnings.length + st.removed.length}</Pill>}
           </button>
         ))}
@@ -176,6 +188,8 @@ function StackDetail({ stack: initial, onClose }: { stack: Stack; onClose: () =>
   const [error, setError] = useState('')
   const [forget, setForget] = useState(false)
   const [showFile, setShowFile] = useState(false)
+  const [updating, setUpdating] = useState(false)
+  const can = useCan('developer')
   const apply = async () => {
     setBusy(true)
     setError('')
@@ -193,17 +207,24 @@ function StackDetail({ stack: initial, onClose }: { stack: Stack; onClose: () =>
         body={<>Its services keep running as they are, and pushes no longer change them. Remove them one by one if you no longer need them.</>} />
     )
   }
+  if (updating) return <AppUpdateDialog stack={st} onClose={() => setUpdating(false)} onUpdated={(next) => { setSt(next); setUpdating(false); if (!next.warnings.length) onClose() }} />
   return (
-    <Modal wide title={<span className="flex items-center gap-2.5"><Icon name={st.kind === 'slipway' ? 'code' : 'layers'} className="size-5 text-zinc-400" />
-      {st.kind === 'slipway' ? `slipway.toml (${st.name})` : st.name}</span>} onClose={onClose}>
+    <Modal wide title={<span className="flex items-center gap-2.5"><StackIcon st={st} className="size-5" />
+      {st.template?.title ?? (st.kind === 'slipway' ? `slipway.toml (${st.name})` : st.name)}</span>} onClose={onClose}>
+      {st.update && (
+        <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-accent/40 bg-accent/10 p-3 text-sm">
+          <span className="min-w-0 flex-1 basis-56"><span className="font-medium">A newer version is out.</span> <span className="text-zinc-400">See what changes before anything does.</span></span>
+          {can && <Button size="sm" variant="accent" onClick={() => setUpdating(true)}>See the update</Button>}
+        </div>
+      )}
       <StackSummary stack={st} />
       {showFile && <pre className="mt-4 max-h-80 overflow-auto rounded-xl border border-line bg-canvas p-3 font-mono text-xs text-zinc-300">{st.content}</pre>}
       {error && <div className="mt-4"><ErrorNote>{error}</ErrorNote></div>}
-      <div className="flex items-center justify-between gap-2 pt-5">
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-5">
         <Button variant="ghost" onClick={() => setForget(true)}><Icon name="trash" /> Forget stack</Button>
         <div className="flex gap-2">
           <Button variant="ghost" onClick={() => setShowFile(!showFile)}><Icon name="code" /> {showFile ? 'Hide' : 'Show'} file</Button>
-          <Button variant="accent" busy={busy} onClick={apply}><Icon name="refresh" /> {st.git ? 'Apply the branch again' : 'Apply again'}</Button>
+          <Button variant={st.template && !st.error ? 'ghost' : 'accent'} busy={busy} onClick={apply}><Icon name="refresh" /> {st.git ? 'Apply the branch again' : 'Apply again'}</Button>
         </div>
       </div>
     </Modal>

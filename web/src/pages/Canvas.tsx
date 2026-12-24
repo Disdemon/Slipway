@@ -227,6 +227,7 @@ function Phone({ project: p, env, nodes, selected, list, visitors }: CanvasProps
       {wrong ? <Problems list={health} /> : (
         <p className="text-sm font-medium"><Status tone={busy ? 'busy' : 'ok'}>{busy ? busy : list.length === 1 ? 'No problems' : `No problems in ${list.length} services`}</Status></p>
       )}
+      {!env.preview && <StackList project={p.name} env={env.name} phone />}
       <ul className="space-y-3">
         {health.sort((a, b) => order(a.h.tone) - order(b.h.tone)).map(({ s, h }) => (
           <li key={s.id} className="relative">

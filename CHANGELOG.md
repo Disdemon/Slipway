@@ -104,6 +104,10 @@ workflow fails for a tag without one.
   into a new project or one you have. Twenty are tested by Slipway every week.
   A test server starts each of the others every week too, and the Marketplace
   says which ones start and why one did not.
+- **Updates for Marketplace apps.** When a newer version of an app you deploy
+  from now on is out, the project says so. You see every change before it is
+  made, and what you changed yourself stays. In the terminal it is
+  `slip templates update`.
 - Fixed: a cron job that failed could go on showing as running, when another
   job on the server changed at the same moment.
 - Fixed: some community apps deployed only in part, because their app and its

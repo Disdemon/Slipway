@@ -38,7 +38,7 @@ HEAD
 		printf '\n## slip %s\n\n```text\n' "$c"
 		# Some commands take -h, the others a help subcommand.
 		case "$c" in
-		run | login | logs | watch-paths | wait-for-ci | pre-deploy | scale | compose | templates | previews | environments | git) usage_of "$c" -h ;;
+		run | login | logs | watch-paths | wait-for-ci | pre-deploy | scale | compose | previews | environments | git) usage_of "$c" -h ;;
 		*) usage_of "$c" help ;;
 		esac
 		echo '```'

@@ -573,9 +573,16 @@ export type Stack = {
   warnings: string[]
   error?: string
   removed: string[]
+  // template is what it was deployed from, if its file is still that one's;
+  // update is set when that has a newer version (ADR-083).
+  template?: { name: string; title: string; catalogue?: string }
+  update?: boolean
   created_at: string
   applied_at: string
 }
+// AppUpdate is what updating an app to its template's newer version does.
+export type AppUpdateService = { name: string; new?: boolean; runs?: string; changes: HeldChange[]; kept: HeldChange[] }
+export type AppUpdate = { title: string; revision: string; asks: TemplateInput[]; services: AppUpdateService[]; notes: string[] }
 
 // FileEntry is a file or folder in a service's container (ADR-069).
 export type FileEntry = { name: string; kind: 'file' | 'folder' | 'other'; link?: boolean; size: number; modified?: string; mode?: string; owner?: string }
@@ -1761,6 +1768,9 @@ export const api = {
   putStack: (project: string, env: string, name: string, body: { git?: StackGit; content?: string }) =>
     call<Stack>('PUT', stk(project, env, name), body),
   applyStack: (project: string, env: string, name: string) => call<Stack>('POST', stk(project, env, name, '/apply')),
+  appUpdate: (project: string, env: string, name: string) => call<AppUpdate>('GET', stk(project, env, name, '/update')),
+  updateApp: (project: string, env: string, name: string, revision: string, inputs: Record<string, string>) =>
+    call<Stack>('POST', stk(project, env, name, '/update'), { revision, inputs }),
   deleteStack: (project: string, env: string, name: string) => call<void>('DELETE', stk(project, env, name)),
   templates: () => call<{ templates: Template[] }>('GET', '/api/v1/templates').then((r) => r.templates),
   template: (name: string, catalogue?: string) =>

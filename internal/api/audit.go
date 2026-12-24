@@ -67,6 +67,7 @@ var auditActions = map[string]string{
 	"DELETE /api/v1/projects/{project}/environments/{environment}":             "environment.delete",
 	"PUT /api/v1/projects/{project}/stacks/{name}":                             "stack.put",
 	"POST /api/v1/projects/{project}/stacks/{name}/apply":                      "stack.apply",
+	"POST /api/v1/projects/{project}/stacks/{name}/update":                     "stack.update",
 	"DELETE /api/v1/projects/{project}/stacks/{name}":                          "stack.delete",
 	"POST /api/v1/sources":                                                     "source.upload",
 	"POST /api/v1/projects/{project}/eject":                                    "project.eject",

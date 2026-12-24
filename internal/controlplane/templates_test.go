@@ -15,6 +15,7 @@ import (
 	"github.com/Disdemon/Slipway/internal/jointoken"
 	"github.com/Disdemon/Slipway/internal/state"
 	"github.com/Disdemon/Slipway/internal/state/statetest"
+	"github.com/Disdemon/Slipway/internal/workload"
 	"github.com/Disdemon/Slipway/templates"
 )
 
@@ -149,9 +150,27 @@ func TestDeployEveryCommunityTemplate(t *testing.T) {
 					t.Errorf("%s: %v", tp.Name, err)
 					continue
 				}
-				view, err := cp.applyStackWith(ctx, state.Stack{Project: tp.Name, Name: tp.Name, Kind: state.StackSlipway}, r.Content, "", "", r.Secrets)
+				st := state.Stack{Project: tp.Name, Name: tp.Name, Kind: state.StackSlipway}
+				view, err := cp.applyStackWith(ctx, st, r.Content, "", "", r.Secrets)
 				if err != nil || len(view.Warnings) > 0 {
 					t.Errorf("%s: %v %q", tp.Name, err, view.Warnings)
+				}
+				// Each service is as its template has it, or an update
+				// would take what Slipway made of it for a choice of the
+				// person's and keep it. Here every field changes.
+				plans, _, err := cp.stackPlans(ctx, st, r.Content, "", "")
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, p := range plans {
+					if p.Database != nil {
+						continue
+					}
+					to := workload.Spec{Name: p.Name, Image: "example/other:9", User: "77", Command: []string{"other"}}
+					u, err := store.PreviewUpdate(ctx, tp.Name, "", p.Name, state.SpecUpdate{From: p.Spec, To: to})
+					if err != nil || len(u.Kept) > 0 {
+						t.Errorf("%s: an update keeps %+v of %s, %v", tp.Name, u.Kept, p.Name, err)
+					}
 				}
 			}
 		})

@@ -34,6 +34,7 @@ type stackView struct {
 	Warnings    []string  `json:"warnings"`
 	Error       string    `json:"error"`
 	Removed     []string  `json:"removed"`
+	Update      bool      `json:"update"`
 	AppliedAt   time.Time `json:"applied_at"`
 }
 

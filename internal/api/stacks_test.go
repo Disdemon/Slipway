@@ -45,6 +45,15 @@ func (f *fakeControlPlane) DeleteStack(_ context.Context, project, env, name str
 	return err
 }
 
+func (f *fakeControlPlane) AppUpdate(_ context.Context, project, env, name string) (controlplane.AppUpdate, error) {
+	_, err := f.stack("update?", project, env, name, controlplane.StackRequest{})
+	return controlplane.AppUpdate{Title: "Wiki", Revision: "r1"}, err
+}
+
+func (f *fakeControlPlane) UpdateApp(_ context.Context, project, env, name, revision string, inputs map[string]string) (controlplane.StackView, error) {
+	return f.stack("update to "+revision+" with "+inputs["mail"], project, env, name, controlplane.StackRequest{})
+}
+
 func TestStackRoutes(t *testing.T) {
 	cp := &fakeControlPlane{}
 	rec := serve(t, cp, http.MethodPut, "/api/v1/projects/shop/stacks/app?environment=staging",
@@ -69,9 +78,14 @@ func TestStackRoutes(t *testing.T) {
 		{http.MethodGet, "/api/v1/projects/shop/stacks", "list", http.StatusOK},
 		{http.MethodDelete, "/api/v1/projects/shop/stacks/app", "delete", http.StatusNoContent},
 		{http.MethodGet, "/api/v1/projects/nope/stacks/app", "get", http.StatusNotFound},
+		{http.MethodGet, "/api/v1/projects/shop/stacks/app/update", "update?", http.StatusOK},
 	} {
 		if rec := serve(t, cp, c.method, c.path, ""); rec.Code != c.code || last().op != c.op {
 			t.Errorf("%s %s: %d %s", c.method, c.path, rec.Code, last().op)
 		}
+	}
+	if rec := serve(t, cp, http.MethodPost, "/api/v1/projects/shop/stacks/app/update?environment=staging", `{"revision":"r1","inputs":{"mail":"a@b.co"}}`); rec.Code != http.StatusOK ||
+		last().op != "update to r1 with a@b.co" || last().env != "staging" {
+		t.Errorf("update: %d %+v", rec.Code, last())
 	}
 }

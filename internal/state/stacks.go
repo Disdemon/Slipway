@@ -29,6 +29,9 @@ type Stack struct {
 	// Content is the file as last applied; Commit is where it came from.
 	Content string `json:"content"`
 	Commit  string `json:"commit,omitempty"`
+	// Template is what the file was made from, for an app deployed from a
+	// template whose file nobody replaced since.
+	Template *StackTemplate `json:"template,omitempty"`
 	// Services are the Slipway services the file makes.
 	Services []string `json:"services"`
 	// Warnings name what the file has that Slipway left out; Error is why
@@ -98,14 +101,14 @@ func (g StackGit) Dir() string {
 func ValidStackName(name string) bool { return ValidServiceName(name) }
 
 const stackSelect = `SELECT st.id, p.name, e.name, st.name, st.kind, st.git, st.uploads, st.content, st.commit, st.services,
-	st.warnings, st.error, st.created_at, st.applied_at
+	st.warnings, st.error, st.created_at, st.applied_at, st.template
 	FROM stacks st JOIN environments e ON e.id = st.environment_id JOIN projects p ON p.id = e.project_id`
 
 func scanStack(row pgx.Row) (Stack, error) {
 	var st Stack
-	var git, uploads, services, warnings []byte
+	var git, uploads, services, warnings, template []byte
 	if err := row.Scan(&st.ID, &st.Project, &st.Environment, &st.Name, &st.Kind, &git, &uploads, &st.Content, &st.Commit, &services,
-		&warnings, &st.Error, &st.CreatedAt, &st.AppliedAt); err != nil {
+		&warnings, &st.Error, &st.CreatedAt, &st.AppliedAt, &template); err != nil {
 		return st, err
 	}
 	if err := json.Unmarshal(uploads, &st.Uploads); err != nil {
@@ -118,6 +121,12 @@ func scanStack(row pgx.Row) (Stack, error) {
 		st.Git = &StackGit{}
 		if err := json.Unmarshal(git, st.Git); err != nil {
 			return st, fmt.Errorf("stack %s source: %w", st.ID, err)
+		}
+	}
+	if template != nil {
+		st.Template = &StackTemplate{}
+		if err := json.Unmarshal(template, st.Template); err != nil {
+			return st, fmt.Errorf("stack %s template: %w", st.ID, err)
 		}
 	}
 	if err := json.Unmarshal(services, &st.Services); err != nil {
@@ -198,6 +207,12 @@ func (s *PostgresStore) PutStack(ctx context.Context, st Stack, now time.Time) (
 			return st, err
 		}
 	}
+	var template []byte
+	if st.Template != nil {
+		if template, err = json.Marshal(st.Template); err != nil {
+			return st, err
+		}
+	}
 	if st.Kind == "" {
 		st.Kind = StackCompose
 	}
@@ -221,12 +236,12 @@ func (s *PostgresStore) PutStack(ctx context.Context, st Stack, now time.Time) (
 	warnings, _ := json.Marshal(st.Warnings)
 	err = s.pool.QueryRow(ctx,
 		`INSERT INTO stacks (id, environment_id, name, git, content, commit, services, warnings, error, created_at, applied_at,
-		   kind, uploads)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10, $11, $12)
+		   kind, uploads, template)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10, $11, $12, $13)
 		 ON CONFLICT (environment_id, name) DO UPDATE SET git = $4, content = $5, commit = $6, services = $7,
-		   warnings = $8, error = $9, applied_at = $10, kind = $11, uploads = $12
+		   warnings = $8, error = $9, applied_at = $10, kind = $11, uploads = $12, template = $13
 		 RETURNING id, created_at, applied_at`,
-		newID("stk"), e.id, st.Name, git, st.Content, st.Commit, services, warnings, st.Error, now, st.Kind, uploads).
+		newID("stk"), e.id, st.Name, git, st.Content, st.Commit, services, warnings, st.Error, now, st.Kind, uploads, template).
 		Scan(&st.ID, &st.CreatedAt, &st.AppliedAt)
 	st.Environment = environmentName(st.Environment)
 	return st, err
