@@ -1625,7 +1625,7 @@
       "type": "string"
      },
      "trigger": {
-      "description": "Nightly, manual or upgrade.",
+      "description": "Nightly, manual, upgrade or new repository.",
       "type": "string"
      }
     },
