@@ -5,6 +5,7 @@ import { listed, minutesText } from '../diagnose'
 import { saveText } from '../held'
 import { useResource } from '../live'
 import { Button, ErrorNote, Field, Icon, Input } from '../ui'
+import { Editor, languageOf } from '../Editor'
 
 // The editors of how a service's container runs. Each saves its own setting
 // and leaves the others, and saving deploys the service or, with changes
@@ -712,8 +713,8 @@ function FileForm({ saveLabel, service, path: at, content: was = '', secret: hid
         </Field>
       )}
       <Field label={hidden ? 'New content, replacing all of the current' : 'Content'} hint={<>Can use the variables of this app and others, such as <code className="font-mono">{`\${{${service}.KEY}}`}</code>.</>}>
-        <textarea value={content} onChange={(e) => setContent(e.target.value)} autoFocus={!!at} rows={12} spellCheck={false} wrap="off"
-          className="block w-full resize-y rounded-lg border border-line bg-canvas px-2.5 py-2 font-mono text-xs leading-5 text-zinc-100 placeholder:text-zinc-600 focus:border-accent focus:outline-none" />
+        <Editor value={content} onChange={setContent} autoFocus={!!at} language={languageOf(path)} aria-label={hidden ? 'New content' : 'Content'}
+          className="h-64 w-full resize-y rounded-lg border border-line bg-canvas text-xs leading-5 text-zinc-100 focus-within:border-accent" />
       </Field>
       <label className="flex items-start gap-2 text-xs text-zinc-300">
         <input type="checkbox" checked={secret} onChange={(e) => setSecret(e.target.checked)} className="mt-0.5 accent-[var(--color-accent)]" />

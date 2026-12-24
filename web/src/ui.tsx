@@ -567,3 +567,10 @@ export function CopyButton({ text, label = 'Copy' }: { text: string; label?: str
     }}>{done ? 'Copied' : label}</Button>
   )
 }
+
+// typing reports whether a key press goes into a field: the code editor's is
+// inside a shadow root, so the event's target is only the box around it.
+export function typing(e: Event) {
+  const t = e.composedPath()[0]
+  return t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))
+}

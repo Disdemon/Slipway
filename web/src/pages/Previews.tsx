@@ -5,6 +5,7 @@ import { minutesText } from '../diagnose'
 import { sleepChoices } from './Sleep'
 import { useCan } from '../me'
 import { Button, Card, Code, Confirm, ErrorNote, Field, Icon, Input, Modal, Pill, toast } from '../ui'
+import { Editor } from '../Editor'
 import { Link } from '../router'
 import { cleanHost } from './AddDomain'
 
@@ -140,8 +141,8 @@ function PreviewForm({ project: p, onClose, onSaved }: { project: Project; onClo
         </Field>
         {more ? (
           <Field label="Variables of every preview" hint="One NAME=value per line. They win over what is copied. For test values: they are not secret.">
-            <textarea value={vars} onChange={(e) => setVars(e.target.value)} rows={4} spellCheck={false} placeholder="PAYMENTS=test"
-              className="w-full rounded-lg border border-line-strong bg-canvas p-2.5 font-mono text-xs leading-relaxed text-zinc-100 placeholder:text-zinc-600 focus:border-accent focus:outline-none" />
+            <Editor value={vars} onChange={setVars} language="ini" wrap placeholder="PAYMENTS=test" aria-label="Variables of every preview"
+              className="h-28 w-full resize-y rounded-lg border border-line-strong bg-canvas text-xs leading-relaxed text-zinc-100 focus-within:border-accent" />
           </Field>
         ) : (
           <button type="button" onClick={() => setMore(true)} className="flex items-center gap-1.5 text-sm text-zinc-400 hover:text-zinc-100">

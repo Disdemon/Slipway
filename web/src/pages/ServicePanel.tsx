@@ -23,7 +23,8 @@ import { useRenewed, useResource } from '../live'
 import { ServiceTile } from '../logos'
 import { useCan } from '../me'
 import { Link, navigate, projectPath, servicePath, type PanelTab } from '../router'
-import { Button, Code, Confirm, CopyButton, ErrorNote, Host, Icon, Input, Loading, Menu, MenuItem, Pill, Status, Tabs, toast, type IconName, type Tone } from '../ui'
+import { Button, Code, Confirm, CopyButton, ErrorNote, Host, Icon, Input, Loading, Menu, MenuItem, Pill, Status, Tabs, toast, type IconName, type Tone, typing } from '../ui'
+import { Editor } from '../Editor'
 // The terminal loads only when opened: xterm.js is most of its weight.
 const ShellTab = lazy(() => import('./Shell').then((m) => ({ default: m.ShellTab })))
 
@@ -60,8 +61,7 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
   const deploy = useCan('developer')
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement
-      if (e.key === 'Escape' && !t.closest('[role=dialog], [role=menu]') && !/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) onClose()
+      if (e.key === 'Escape' && !(e.target as HTMLElement).closest('[role=dialog], [role=menu]') && !typing(e)) onClose()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -576,9 +576,8 @@ function Variables({ service: s, siblings, onSave }: { service: Service; sibling
         }>
           {raw !== null ? (
             <div className="space-y-2">
-              <textarea value={raw} onChange={(e) => setRaw(e.target.value)} spellCheck={false} rows={Math.max(8, raw.split('\n').length + 1)}
-                aria-label="Variables as KEY=VALUE lines"
-                className="w-full rounded-xl border border-line bg-canvas p-3 font-mono text-xs leading-relaxed text-zinc-100 focus:border-accent focus:outline-none" />
+              <Editor value={raw} onChange={setRaw} language="ini" wrap aria-label="Variables as KEY=VALUE lines"
+                className="min-h-46 w-full rounded-xl border border-line bg-canvas text-xs leading-relaxed text-zinc-100 focus-within:border-accent" />
               <div className="flex items-center justify-between text-xs text-zinc-500">
                 <span>One KEY=VALUE per line, like a .env file. Secrets are not shown here and stay as they are.</span>
                 <Button size="sm" variant="accent" onClick={() => applyRaw(raw)}>Update variables</Button>

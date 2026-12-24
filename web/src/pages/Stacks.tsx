@@ -4,6 +4,7 @@ import { useResource } from '../live'
 import { useCan } from '../me'
 import { navigate, servicePath } from '../router'
 import { Button, Code, Confirm, ErrorNote, Field, Icon, Input, Modal, Pill, Tabs, Time, shortCommit } from '../ui'
+import { Editor } from '../Editor'
 import { AppUpdateDialog } from './AppUpdate'
 import { plural } from '../cluster'
 import { AppMark, hasMark } from '../logos'
@@ -12,9 +13,6 @@ import { RepoPicker } from './GitHub'
 // Compose stacks: a Compose file deployed as services. See ADR-019.
 
 const stackNameRe = /^[a-z]([a-z0-9-]{0,30}[a-z0-9])?$/
-
-const textareaClass =
-  'w-full rounded-xl border border-line bg-canvas p-3 font-mono text-xs leading-relaxed text-zinc-100 placeholder:text-zinc-600 focus:border-accent focus:outline-none'
 
 // guessName makes a stack name of a repository URL.
 const guessName = (src: string) =>
@@ -93,8 +91,9 @@ export function CreateStack({ initial, project, env, onClose, onCreated }: {
           </>
         ) : (
           <Field label="Compose file" hint="Services with build: need the file in a repository; here they are left out.">
-            <textarea value={content} onChange={(e) => setContent(e.target.value)} spellCheck={false} rows={14}
-              placeholder={'services:\n  web:\n    image: nginx:1.27\n    ports: ["8080:80"]'} className={textareaClass} />
+            <Editor value={content} onChange={setContent} language="yaml" wrap aria-label="Compose file"
+              placeholder={'services:\n  web:\n    image: nginx:1.27\n    ports: ["8080:80"]'}
+              className="h-80 w-full resize-y rounded-xl border border-line bg-canvas text-xs leading-relaxed text-zinc-100 focus-within:border-accent" />
           </Field>
         )}
         <Field label="Stack name" hint="Each of its services becomes a service of its own; the stack only keeps them in step with the file.">

@@ -4,7 +4,7 @@ import { api, type Node, type Service } from './api'
 import { isStorage } from './cluster'
 import { asleep, diagnose, minutesText } from './diagnose'
 import { label, navigate, projectPath, serverPath, servicePath, useRoute, type PanelTab } from './router'
-import { Button, ErrorNote, StatusDot, type Tone, Overlay } from './ui'
+import { Button, ErrorNote, StatusDot, type Tone, Overlay, typing } from './ui'
 import { useCan } from './me'
 
 // The ⌘K palette: from anywhere, a few keystrokes reach any service, server
@@ -215,8 +215,7 @@ export function Palette({ onSignOut }: { onSignOut: () => void }) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const typing = e.target instanceof HTMLElement && (e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))
-      if ((e.key === 'k' && (e.metaKey || e.ctrlKey)) || (e.key === '/' && !typing)) {
+      if ((e.key === 'k' && (e.metaKey || e.ctrlKey)) || (e.key === '/' && !typing(e))) {
         e.preventDefault()
         setOpen((o) => !o && !document.querySelector('[role=dialog]'))
       }

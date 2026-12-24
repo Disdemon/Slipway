@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { navigate, projectPath, useRoute } from './router'
 import { openInbox } from './Inbox'
-import { Modal, overlayOpen } from './ui'
+import { Modal, overlayOpen, typing } from './ui'
 
 // Keyboard shortcuts: G and then a letter goes to a page, ? lists them all.
 // They rest while someone types, uses a terminal, or has a dialog open.
@@ -22,9 +22,7 @@ export function Shortcuts() {
   const project = route.page === 'project' ? route : undefined
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
-      const t = e.target instanceof HTMLElement ? e.target : null
-      if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented || overlayOpen()
-        || t?.isContentEditable || (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return
+      if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented || overlayOpen() || typing(e)) return
       const key = e.key.toLowerCase()
       if (Date.now() < armed.current) {
         armed.current = 0
