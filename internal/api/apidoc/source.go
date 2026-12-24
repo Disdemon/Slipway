@@ -464,7 +464,7 @@ func (s *schemas) ofNamed(t *types.Named) (schema, error) {
 		return schema{"type": "string", "format": "date-time"}, nil
 	case "time.Duration":
 		return schema{"type": "integer", "description": "Nanoseconds."}, nil
-	case "encoding/json.RawMessage":
+	case "encoding/json.RawMessage", "encoding/json/jsontext.Value": // one type, by its name before and since Go 1.27
 		return schema{}, nil
 	}
 	for i := range t.NumMethods() {
