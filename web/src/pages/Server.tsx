@@ -8,6 +8,7 @@ import { Link, navigate, servicePath } from '../router'
 import { Button, Confirm, CopyButton, ErrorNote, Field, Icon, Input, Loading, Menu, MenuItem, Modal, Page, Pill, Status, StatusDot, Time, toast } from '../ui'
 import { NodeMetrics } from './Metrics'
 import { money } from './Provisioning'
+import { TunnelPanel } from './Tunnel'
 
 const GIB = 1 << 30
 const gib = (b: number) => `${Math.round((b / GIB) * 10) / 10} GiB`
@@ -100,7 +101,7 @@ function Tiles({ n }: { n: Node }) {
   )
 }
 
-function Panel({ title, more, children }: { title: string; more?: ReactNode; children: ReactNode }) {
+export function Panel({ title, more, children }: { title: string; more?: ReactNode; children: ReactNode }) {
   return (
     <section aria-label={title} className="overflow-hidden rounded-2xl border border-line bg-panel">
       <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-line px-5 py-1.5">
@@ -353,6 +354,7 @@ export function ServerPage({ id }: { id: string }) {
       {c?.warning && <p className="rounded-xl border border-amber-500/25 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">{c.warning}</p>}
       <Tiles n={n} />
       {admin && <Updates n={n} onRestart={() => setRestarting(true)} />}
+      <TunnelPanel n={n} here={here} />
       <NodeMetrics id={n.id} title={n.connected ? 'Load' : 'Load, until it was last seen'} />
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <Runs here={here} nodes={nodes} warn={!!c?.warning} away={!n.connected} />

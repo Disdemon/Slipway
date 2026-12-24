@@ -447,17 +447,3 @@ func (s *PostgresStore) ACMEAccountKey(ctx context.Context, newKey func() ([]byt
 	}
 	return s.keys.openString(settingsScope, labelACMEKey, sealed)
 }
-
-// SetDomainProxied implements Store: whether a domain of a service in
-// project goes through Cloudflare's proxy. It changes no deploy: only the
-// DNS records depend on it.
-func (s *PostgresStore) SetDomainProxied(ctx context.Context, project, host string, proxied bool) error {
-	tag, err := s.pool.Exec(ctx,
-		`UPDATE service_domains d SET proxied = $3
-		 FROM services sv JOIN environments e ON e.id = sv.environment_id JOIN projects p ON p.id = e.project_id
-		 WHERE d.service_id = sv.id AND p.name = $1 AND d.host = lower($2)`, project, host, proxied)
-	if err == nil && tag.RowsAffected() == 0 {
-		return kindError(ErrNotFound, fmt.Errorf("no domain %s in project %s", host, project))
-	}
-	return err
-}

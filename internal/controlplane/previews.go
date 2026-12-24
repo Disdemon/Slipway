@@ -105,6 +105,7 @@ func (cp *ControlPlane) Run(ctx context.Context) {
 	go cp.fetchCataloguesLoop(ctx)
 	go cp.cloudLoop(ctx)
 	go cp.dnsLoop(ctx)
+	go cp.cacheLoop(ctx)
 	go cp.certLoop(ctx)
 	go cp.runCI(ctx)
 	previews := time.NewTicker(PreviewSweepInterval)

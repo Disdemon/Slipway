@@ -1,9 +1,11 @@
 package controlplane
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -16,7 +18,8 @@ import (
 // DNS records for every domain, through Cloudflare. Slipway creates the
 // A and AAAA records of a domain in a zone the token can edit, pointing at
 // the servers that serve it, and changes or deletes only the records it
-// created. See docs/adr/0044-cloud-servers-dns-and-wildcards.md.
+// created. A server with a tunnel is pointed at through that. See
+// docs/adr/0044-cloud-servers-dns-and-wildcards.md and 0087-cloudflare.md.
 
 const (
 	// dnsInterval is how often records are checked without a change.
@@ -43,6 +46,11 @@ type dnsState struct {
 	hosts   map[string]HostDNS
 	checked time.Time
 	err     string
+	// tunnels is what Cloudflare last said about each, by tunnel ID, shipped
+	// what the servers were last told of them, and next when to look again.
+	tunnels map[string]seenTunnel
+	shipped string
+	next    time.Duration
 }
 
 // HostDNS is what Slipway did about a domain's records.
@@ -56,6 +64,17 @@ type HostDNS struct {
 	State       string   `json:"state"`
 	Message     string   `json:"message,omitempty"`
 	Records     []string `json:"records,omitempty"` // such as "A 203.0.113.10"
+	// Kind is dashboard or status_page for a domain of Slipway's own, and
+	// empty for a service's.
+	Kind string `json:"kind,omitempty"`
+	// Tunnel is set when visitors come through a server's tunnel.
+	Tunnel bool `json:"tunnel,omitempty"`
+	// Note is something to know about it though its records are right.
+	Note string `json:"note,omitempty"`
+	// CacheClearedAt is when Cloudflare's cache of it was last cleared, and
+	// CacheError why that did not work the last time.
+	CacheClearedAt *time.Time `json:"cache_cleared_at,omitempty"`
+	CacheError     string     `json:"cache_error,omitempty"`
 }
 
 // DNSStatus is the DNS automation as the API shows it.
@@ -136,6 +155,12 @@ func (cp *ControlPlane) SaveDNSToken(ctx context.Context, token string) (DNSStat
 // DeleteDNSToken forgets the Cloudflare token. The records Slipway made
 // stay at Cloudflare; it no longer changes them.
 func (cp *ControlPlane) DeleteDNSToken(ctx context.Context) error {
+	// Nothing could turn them off any more.
+	if tunnels, err := cp.store.Tunnels(ctx); err != nil {
+		return err
+	} else if len(tunnels) > 0 {
+		return &invalidArgError{errors.New("a server uses a tunnel to Cloudflare, which needs the token: turn the tunnel off first, on the server's page, and wait until it is gone")}
+	}
 	if err := cp.store.DeleteDNSToken(ctx); err != nil {
 		return err
 	}
@@ -155,12 +180,21 @@ func (cp *ControlPlane) DNSStatus(ctx context.Context) (DNSStatus, error) {
 		return DNSStatus{}, err
 	}
 	st := DNSStatus{Configured: true, UpdatedAt: &at, Zones: []cloudflare.Zone{}, Hosts: []HostDNS{}}
+	cached, err := cp.store.CachedHosts(ctx)
+	if err != nil {
+		return DNSStatus{}, err
+	}
+	cleared := map[string]*time.Time{}
+	for _, h := range cached {
+		cleared[h.Host] = h.ClearedAt
+	}
 	cp.dns.mu.Lock()
 	defer cp.dns.mu.Unlock()
 	if cp.dns.zones != nil {
 		st.Zones = cp.dns.zones
 	}
 	for _, h := range cp.dns.hosts {
+		h.CacheClearedAt, h.CacheError = cleared[h.Host], cp.cache.errs[h.Host]
 		st.Hosts = append(st.Hosts, h)
 	}
 	slices.SortFunc(st.Hosts, func(a, b HostDNS) int { return strings.Compare(a.Host, b.Host) })
@@ -172,6 +206,22 @@ func (cp *ControlPlane) DNSStatus(ctx context.Context) (DNSStatus, error) {
 	return st, nil
 }
 
+// ProjectDNS says what was done about the records of a project's domains, and
+// about what Cloudflare stores of them. Without a token there is nothing.
+func (cp *ControlPlane) ProjectDNS(ctx context.Context, project string) (DNSStatus, error) {
+	st, err := cp.DNSStatus(ctx)
+	if err != nil {
+		return DNSStatus{}, err
+	}
+	out := DNSStatus{Configured: st.Configured, CheckedAt: st.CheckedAt, Zones: []cloudflare.Zone{}, Hosts: []HostDNS{}}
+	for _, h := range st.Hosts {
+		if h.Kind == "" && h.Project == project {
+			out.Hosts = append(out.Hosts, h)
+		}
+	}
+	return out, nil
+}
+
 // HostDNSStatus says what was done about one domain's records; ok is false
 // if nothing is known.
 func (cp *ControlPlane) HostDNSStatus(host string) (HostDNS, bool) {
@@ -179,17 +229,6 @@ func (cp *ControlPlane) HostDNSStatus(host string) (HostDNS, bool) {
 	defer cp.dns.mu.Unlock()
 	h, ok := cp.dns.hosts[strings.ToLower(host)]
 	return h, ok
-}
-
-// SetDomainProxied says whether a domain's records go through Cloudflare's
-// proxy. The service is not deployed again.
-func (cp *ControlPlane) SetDomainProxied(ctx context.Context, project, host string, proxied bool) error {
-	if err := cp.store.SetDomainProxied(ctx, project, host, proxied); err != nil {
-		return err
-	}
-	cp.kickDNS()
-	cp.emit(EventService, project, "", "")
-	return nil
 }
 
 // kickDNS asks for the records to be checked soon.
@@ -202,15 +241,18 @@ func (cp *ControlPlane) kickDNS() {
 
 // dnsLoop keeps the records in step until ctx ends.
 func (cp *ControlPlane) dnsLoop(ctx context.Context) {
-	t := time.NewTicker(dnsInterval)
-	defer t.Stop()
 	for {
 		cp.reconcileDNS(ctx)
+		cp.dns.mu.Lock()
+		t := time.NewTimer(cmp.Or(cp.dns.next, dnsInterval))
+		cp.dns.mu.Unlock()
 		select {
 		case <-ctx.Done():
+			t.Stop()
 			return
 		case <-t.C:
 		case <-cp.dns.kick:
+			t.Stop()
 			// Let a burst of changes settle.
 			select {
 			case <-ctx.Done():
@@ -221,8 +263,6 @@ func (cp *ControlPlane) dnsLoop(ctx context.Context) {
 	}
 }
 
-type recordKey struct{ host, typ, content string }
-
 // reconcileDNS makes the records Slipway manages match the domains.
 func (cp *ControlPlane) reconcileDNS(ctx context.Context) {
 	c, err := cp.dnsClient(ctx)
@@ -231,10 +271,18 @@ func (cp *ControlPlane) reconcileDNS(ctx context.Context) {
 	}
 	cp.dnsBusy.Lock()
 	defer cp.dnsBusy.Unlock()
-	hosts, err := cp.dnsPass(ctx, c)
+	tunnels, err := cp.dnsTunnels(ctx)
+	var hosts map[string]HostDNS
+	next := dnsInterval
+	if err == nil {
+		cp.lookAtTunnels(ctx, c, tunnels)
+		if hosts, err = cp.dnsPass(ctx, c, tunnels); err == nil {
+			next = cp.afterTunnels(ctx, c, tunnels)
+		}
+	}
 	cp.dns.mu.Lock()
 	defer cp.dns.mu.Unlock()
-	cp.dns.checked = cp.now()
+	cp.dns.checked, cp.dns.next = cp.now(), next
 	if err != nil {
 		cp.dns.err = err.Error()
 		cp.log.Warn("dns: update records", "err", err)
@@ -244,12 +292,100 @@ func (cp *ControlPlane) reconcileDNS(ctx context.Context) {
 	cp.dns.hosts = hosts
 }
 
-func (cp *ControlPlane) dnsPass(ctx context.Context, c *cloudflare.Client) (map[string]HostDNS, error) {
-	zones, err := cp.zones(ctx, c)
+// dnsTunnels returns the tunnels, with those of servers that were removed
+// marked as leaving.
+func (cp *ControlPlane) dnsTunnels(ctx context.Context) ([]state.Tunnel, error) {
+	tunnels, err := cp.store.Tunnels(ctx)
+	if err != nil || len(tunnels) == 0 {
+		return nil, err
+	}
+	nodes, err := cp.store.ListNodes(ctx)
 	if err != nil {
 		return nil, err
 	}
+	for i, t := range tunnels {
+		if !slices.ContainsFunc(nodes, func(n state.Node) bool { return n.ID == t.NodeID }) {
+			tunnels[i].Removing = true
+		}
+	}
+	return tunnels, nil
+}
+
+// afterTunnels tells the servers what changed, ends the tunnels that are
+// done, and returns when to look again.
+func (cp *ControlPlane) afterTunnels(ctx context.Context, c *cloudflare.Client, tunnels []state.Tunnel) time.Duration {
+	cp.shipTunnels(ctx)
+	if len(tunnels) == 0 {
+		return dnsInterval
+	}
+	next := tunnelInterval
+	if cp.endTunnels(ctx, c, tunnels) {
+		next = tunnelSoon
+	}
+	cp.dns.mu.Lock()
+	defer cp.dns.mu.Unlock()
+	for _, t := range tunnels {
+		if !cp.dns.tunnels[t.TunnelID].up && cp.now().Sub(t.CreatedAt) < tunnelPatience {
+			next = tunnelSoon
+		}
+	}
+	return next
+}
+
+// managedHost is a domain whose records Slipway may keep.
+type managedHost struct {
+	state.PublicHost
+	kind string
+}
+
+// managedHosts are the services' domains, and Slipway's own on a server with
+// a tunnel: whoever installed Slipway set the records of those.
+func (cp *ControlPlane) managedHosts(ctx context.Context, byNode map[string]state.Tunnel, owned map[string][]state.DNSRecord) ([]managedHost, error) {
 	public, err := cp.store.PublicHosts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]managedHost, 0, len(public))
+	for _, h := range public {
+		h.Host = strings.ToLower(h.Host)
+		out = append(out, managedHost{PublicHost: h})
+	}
+	dashboards, err := cp.store.Dashboards(ctx)
+	if err != nil || len(dashboards) == 0 {
+		return out, err
+	}
+	pages, err := cp.store.StatusDomains(ctx)
+	if err != nil {
+		return nil, err
+	}
+	own := map[string]*managedHost{}
+	add := func(host, kind, node string) {
+		host = strings.ToLower(host)
+		// Once Slipway has them, it keeps them, with a tunnel or without.
+		if _, tunnel := byNode[node]; !tunnel && len(owned[host]) == 0 {
+			return
+		}
+		if own[host] == nil {
+			own[host] = &managedHost{PublicHost: state.PublicHost{Host: host}, kind: kind}
+		}
+		own[host].NodeIDs = append(own[host].NodeIDs, node)
+	}
+	for _, node := range slices.Sorted(maps.Keys(dashboards)) {
+		add(dashboards[node], "dashboard", node)
+		for _, p := range pages {
+			add(p, "status_page", node)
+		}
+	}
+	for _, host := range slices.Sorted(maps.Keys(own)) {
+		if !slices.ContainsFunc(out, func(h managedHost) bool { return h.Host == host }) {
+			out = append(out, *own[host])
+		}
+	}
+	return out, nil
+}
+
+func (cp *ControlPlane) dnsPass(ctx context.Context, c *cloudflare.Client, tunnels []state.Tunnel) (map[string]HostDNS, error) {
+	zones, err := cp.zones(ctx, c)
 	if err != nil {
 		return nil, err
 	}
@@ -257,128 +393,246 @@ func (cp *ControlPlane) dnsPass(ctx context.Context, c *cloudflare.Client) (map[
 	if err != nil {
 		return nil, err
 	}
-	owned, err := cp.store.DNSRecords(ctx)
+	records, err := cp.store.DNSRecords(ctx)
 	if err != nil {
 		return nil, err
 	}
-	have := map[recordKey]state.DNSRecord{}
-	ownedHosts := map[string]bool{}
-	for _, r := range owned {
-		have[recordKey{r.Host, r.Type, r.Content}] = r
-		ownedHosts[r.Host] = true
+	owned := map[string][]state.DNSRecord{}
+	for _, r := range records {
+		owned[r.Host] = append(owned[r.Host], r)
+	}
+	byNode, leaving := map[string]state.Tunnel{}, map[string]bool{}
+	for _, t := range tunnels {
+		if t.Removing {
+			leaving[t.Target()] = true
+		} else {
+			byNode[t.NodeID] = t
+		}
+	}
+	hosts, err := cp.managedHosts(ctx, byNode, owned)
+	if err != nil {
+		return nil, err
 	}
 
 	status := map[string]HostDNS{}
-	want := map[recordKey]state.DNSRecord{}
-	for _, h := range public {
-		host := strings.ToLower(h.Host)
-		st := HostDNS{Host: host, Project: h.Project, Environment: h.Environment, Service: h.Service, Proxied: h.Proxied}
-		zone, ok := cloudflare.ZoneFor(zones, host)
-		if !ok {
-			st.State, st.Message = DNSNoZone, "No Cloudflare zone the token can edit has this domain: set its record yourself."
-			status[host] = st
-			continue
-		}
-		st.Zone = zone.Name
-		if len(h.NodeIDs) == 0 {
-			st.State, st.Message = DNSWaiting, "Its service waits for a server."
-			status[host] = st
-			continue
-		}
-		var targets []recordKey
-		for _, id := range h.NodeIDs {
-			a := addrs[id]
-			if a.IPv4 != "" && !slices.Contains(targets, recordKey{host, "A", a.IPv4}) {
-				targets = append(targets, recordKey{host, "A", a.IPv4})
+	for _, h := range hosts {
+		st, want := cp.hostRecords(h, zones, addrs, byNode, owned[h.Host])
+		switch st.State {
+		case DNSManaged:
+			if err := cp.setRecords(ctx, c, &st, owned[h.Host], want); err != nil {
+				return nil, err
 			}
-			if a.IPv6 != "" && !slices.Contains(targets, recordKey{host, "AAAA", a.IPv6}) {
-				targets = append(targets, recordKey{host, "AAAA", a.IPv6})
+		case DNSNoZone:
+			if err := cp.dropRecords(ctx, c, owned[h.Host]); err != nil {
+				return nil, err
 			}
-		}
-		if len(targets) == 0 {
-			st.State, st.Message = DNSNoAddress, "Its server has no known public address: set the record yourself."
-			status[host] = st
-			continue
-		}
-		if !ownedHosts[host] {
-			// Take a name over only if nobody else has records for it.
-			existing, err := c.Records(ctx, zone.ID, host)
-			if err != nil {
-				st.State, st.Message = DNSError, err.Error()
-				status[host] = st
-				continue
-			}
-			var others []string
-			for _, r := range existing {
-				if r.Type == "A" || r.Type == "AAAA" || r.Type == "CNAME" {
-					others = append(others, r.Type+" "+r.Content)
+		default:
+			// Its records keep pointing somewhere until it is known where to,
+			// except to a tunnel that is going.
+			var gone []state.DNSRecord
+			for _, r := range owned[h.Host] {
+				if leaving[r.Content] {
+					gone = append(gone, r)
 				}
 			}
-			if len(others) > 0 {
-				st.State = DNSConflict
-				st.Message = fmt.Sprintf("Cloudflare already has %s for it, which Slipway did not create. Delete it there and Slipway takes over, or keep it.",
-					strings.Join(others, ", "))
-				status[host] = st
-				continue
-			}
-		}
-		for _, k := range targets {
-			want[k] = state.DNSRecord{Host: host, Type: k.typ, Content: k.content, ZoneID: zone.ID, Proxied: h.Proxied}
-			st.Records = append(st.Records, k.typ+" "+k.content)
-		}
-		st.State = DNSManaged
-		status[host] = st
-	}
-
-	now := cp.now()
-	fail := func(host string, err error) {
-		st := status[host]
-		st.State, st.Message = DNSError, err.Error()
-		status[host] = st
-	}
-	// Create what is missing; fix what changed.
-	for k, w := range want {
-		r, ok := have[k]
-		switch {
-		case !ok:
-			rec, err := c.Create(ctx, w.ZoneID, cloudflare.Record{Type: w.Type, Name: w.Host, Content: w.Content, Proxied: w.Proxied, Comment: cloudflare.Comment})
-			if err != nil {
-				fail(w.Host, err)
-				continue
-			}
-			w.RecordID, w.CreatedAt = rec.ID, now
-			if err := cp.store.SaveDNSRecord(ctx, w); err != nil {
+			if err := cp.dropRecords(ctx, c, gone); err != nil {
 				return nil, err
+			}
+		}
+		status[h.Host] = st
+	}
+	// Slipway's records that no domain wants any more.
+	for host, rs := range owned {
+		if _, ok := status[host]; !ok {
+			if err := cp.dropRecords(ctx, c, rs); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return status, nil
+}
+
+// hostRecords works out the records a domain should have, or why it gets
+// none. have are those Slipway made for it.
+func (cp *ControlPlane) hostRecords(h managedHost, zones []cloudflare.Zone, addrs map[string]state.NodeAddress, byNode map[string]state.Tunnel, have []state.DNSRecord) (HostDNS, []state.DNSRecord) {
+	st := HostDNS{Host: h.Host, Project: h.Project, Environment: h.Environment, Service: h.Service, Proxied: h.Proxied, Kind: h.kind}
+	zone, ok := cloudflare.ZoneFor(zones, h.Host)
+	if !ok {
+		st.State, st.Message = DNSNoZone, "Your Cloudflare token cannot see this domain: set its record yourself."
+		if len(h.NodeIDs) > 0 && !slices.ContainsFunc(h.NodeIDs, func(id string) bool { _, has := byNode[id]; return !has }) {
+			st.Message = "Your Cloudflare token cannot see this domain, so it cannot use the server's tunnel."
+		}
+		return st, nil
+	}
+	st.Zone = zone.Name
+	if len(h.NodeIDs) == 0 {
+		st.State, st.Message = DNSWaiting, "Its service waits for a server."
+		return st, nil
+	}
+	now := ""
+	for _, r := range have {
+		if r.Type == "CNAME" {
+			now = r.Content
+		}
+	}
+	target, message, wait, tunnel := cp.throughTunnel(h.NodeIDs, byNode, zone, now)
+	// Moving a name that Cloudflare has no certificate for would break it, so
+	// that takes somebody who says they have one: the domain's switch.
+	deep := deepName(h.Host, zone.Name)
+	if tunnel && deep && !h.Proxied {
+		tunnel, byNode = false, nil
+		st.Note = "It does not use the server's tunnel: Cloudflare's free certificate does not cover a name with this many dots. " +
+			"Use a shorter name, or buy a certificate for it at Cloudflare and then turn on Cloudflare for this domain."
+	}
+	if tunnel && target == "" {
+		if st.State, st.Message = DNSError, message; wait {
+			st.State = DNSWaiting
+		}
+		st.Tunnel = now != ""
+		return st, nil
+	}
+	var want []state.DNSRecord
+	add := func(typ, content string, proxied bool) {
+		if content != "" && !slices.ContainsFunc(want, func(r state.DNSRecord) bool { return r.Type == typ && r.Content == content }) {
+			want = append(want, state.DNSRecord{Host: h.Host, Type: typ, Content: content, ZoneID: zone.ID, Proxied: proxied})
+		}
+	}
+	if tunnel {
+		st.Tunnel = true
+		add("CNAME", target, true)
+	} else {
+		for _, id := range h.NodeIDs {
+			// A server with a tunnel may take visitors no other way.
+			if _, has := byNode[id]; !has {
+				add("A", addrs[id].IPv4, h.Proxied)
+				add("AAAA", addrs[id].IPv6, h.Proxied)
+			}
+		}
+	}
+	if len(want) == 0 {
+		st.State, st.Message = DNSNoAddress, "Its server has no known public address: set the record yourself."
+		return st, nil
+	}
+	if deep && h.Proxied {
+		st.Note = "Visitors see a security warning unless you bought a certificate for it at Cloudflare: the free one does not cover a name with this many dots."
+	}
+	st.State = DNSManaged
+	return st, want
+}
+
+// setRecords makes a domain's records those in want. What Cloudflare refuses
+// ends up in st.
+func (cp *ControlPlane) setRecords(ctx context.Context, c *cloudflare.Client, st *HostDNS, have, want []state.DNSRecord) error {
+	refused := func(err error) { st.State, st.Message = DNSError, err.Error() }
+	is := func(a state.DNSRecord) func(state.DNSRecord) bool {
+		return func(b state.DNSRecord) bool { return a.Type == b.Type && a.Content == b.Content }
+	}
+	cname := func(r state.DNSRecord) bool { return r.Type == "CNAME" }
+	// A name with a CNAME has no other record, so they change places at once.
+	atOnce := len(have) > 0 && (slices.ContainsFunc(have, cname) || slices.ContainsFunc(want, cname)) &&
+		(len(have) != len(want) || slices.ContainsFunc(want, func(w state.DNSRecord) bool { return !slices.ContainsFunc(have, is(w)) }))
+	if len(have) == 0 || atOnce {
+		// Take a name over only if nobody else has records for it.
+		existing, err := c.Records(ctx, want[0].ZoneID, st.Host)
+		if err != nil {
+			refused(err)
+			return nil
+		}
+		var others, ours []string
+		for _, r := range existing {
+			switch {
+			case slices.ContainsFunc(have, func(h state.DNSRecord) bool { return h.RecordID == r.ID }):
+				ours = append(ours, r.ID)
+			case r.Type == "A" || r.Type == "AAAA" || r.Type == "CNAME":
+				others = append(others, r.Type+" "+r.Content)
+			}
+		}
+		if len(others) > 0 {
+			st.State = DNSConflict
+			st.Message = fmt.Sprintf("Cloudflare already has %s for it, which Slipway did not create. Delete it there and Slipway takes over, or keep it.",
+				strings.Join(others, ", "))
+			return nil
+		}
+		if atOnce {
+			return cp.replaceRecords(ctx, c, st, ours, want)
+		}
+	}
+	for _, w := range want {
+		st.Records = append(st.Records, w.Type+" "+w.Content)
+		i := slices.IndexFunc(have, is(w))
+		switch {
+		case i < 0:
+			rec, err := c.Create(ctx, w.ZoneID, record(w))
+			if err != nil {
+				refused(err)
+				continue
+			}
+			w.RecordID, w.CreatedAt = rec.ID, cp.now()
+			if err := cp.store.SaveDNSRecord(ctx, w); err != nil {
+				return err
 			}
 			cp.log.Info("dns: record created", "host", w.Host, "type", w.Type, "content", w.Content)
-		case r.Proxied != w.Proxied:
-			if err := c.Update(ctx, r.ZoneID, cloudflare.Record{ID: r.RecordID, Type: r.Type, Name: r.Host, Content: r.Content,
-				Proxied: w.Proxied, Comment: cloudflare.Comment}); err != nil {
-				fail(w.Host, err)
+		case have[i].Proxied != w.Proxied:
+			r := have[i]
+			r.Proxied = w.Proxied
+			rec := record(r)
+			rec.ID = r.RecordID
+			if err := c.Update(ctx, r.ZoneID, rec); err != nil {
+				refused(err)
 				continue
 			}
-			r.Proxied = w.Proxied
 			if err := cp.store.SaveDNSRecord(ctx, r); err != nil {
-				return nil, err
+				return err
 			}
 		}
 	}
-	// Delete Slipway's records that no domain wants any more.
-	for k, r := range have {
-		if _, ok := want[k]; ok {
-			continue
+	if st.State != DNSManaged {
+		return nil // the old ones stay until the new ones are there
+	}
+	var gone []state.DNSRecord
+	for _, r := range have {
+		if !slices.ContainsFunc(want, is(r)) {
+			gone = append(gone, r)
 		}
-		if st, ok := status[r.Host]; ok && (st.State == DNSError || st.State == DNSNoAddress || st.State == DNSWaiting) {
-			continue // keep pointing somewhere until it is known where
-		}
+	}
+	return cp.dropRecords(ctx, c, gone)
+}
+
+// replaceRecords puts want in the place of the records with the IDs, in one
+// step.
+func (cp *ControlPlane) replaceRecords(ctx context.Context, c *cloudflare.Client, st *HostDNS, ids []string, want []state.DNSRecord) error {
+	add := make([]cloudflare.Record, len(want))
+	for i, w := range want {
+		add[i] = record(w)
+	}
+	made, err := c.Replace(ctx, want[0].ZoneID, ids, add)
+	if err != nil {
+		st.State, st.Message = DNSError, err.Error()
+		return nil
+	}
+	for i, r := range made {
+		want[i].RecordID, want[i].CreatedAt = r.ID, cp.now()
+		st.Records = append(st.Records, want[i].Type+" "+want[i].Content)
+	}
+	cp.log.Info("dns: records replaced", "host", st.Host, "with", st.Records)
+	return cp.store.ReplaceDNSRecords(ctx, st.Host, want)
+}
+
+func record(r state.DNSRecord) cloudflare.Record {
+	return cloudflare.Record{Type: r.Type, Name: r.Host, Content: r.Content, Proxied: r.Proxied, Comment: cloudflare.Comment}
+}
+
+// dropRecords deletes records Slipway made.
+func (cp *ControlPlane) dropRecords(ctx context.Context, c *cloudflare.Client, records []state.DNSRecord) error {
+	for _, r := range records {
 		if err := c.Delete(ctx, r.ZoneID, r.RecordID); err != nil {
 			cp.log.Warn("dns: delete a record", "host", r.Host, "err", err)
 			continue
 		}
 		if err := cp.store.DeleteDNSRecord(ctx, r); err != nil {
-			return nil, err
+			return err
 		}
 		cp.log.Info("dns: record deleted", "host", r.Host, "type", r.Type, "content", r.Content)
 	}
-	return status, nil
+	return nil
 }

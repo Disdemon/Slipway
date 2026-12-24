@@ -230,6 +230,16 @@ func (s *agentService) WatchDesiredState(req *agentv1.WatchDesiredStateRequest, 
 	sub := cp.hub.subscribe(nodeID, cp.now(), req.GetPreDeploy(), req.GetCronHold(), req.GetEdgeRules(), req.GetFiles(), req.GetReservations(), req.GetMoves(), req.GetSleep(), req.GetRegistryLogins(), req.GetEntrypoint(), req.GetOnce())
 	cp.hub.servesPaths(nodeID, req.GetPaths())
 	cp.hub.appliesContainer(nodeID, req.GetContainer())
+	cp.hub.runsTunnel(nodeID, req.GetTunnel())
+	// Only the agent on slipd's own machine serves the dashboard. Were
+	// another one believed, it could have the domain led to itself.
+	dashboard := ""
+	if fromHere(ctx) {
+		dashboard = strings.ToLower(clean(req.GetDashboard()))
+	}
+	if err := cp.store.SetNodeDashboard(ctx, nodeID, dashboard); err != nil {
+		cp.log.Warn("update where the dashboard is", "node_id", nodeID, "err", err)
+	}
 	cp.emitNode(EventNode, nodeID)
 	defer func() {
 		cp.hub.unsubscribe(sub, cp.now())
@@ -296,6 +306,10 @@ func (s *agentService) WatchDesiredState(req *agentv1.WatchDesiredStateRequest, 
 				cp.log.Error("certificate state", "node_id", nodeID, "err", err)
 				return status.Error(codes.Internal, "look up certificates")
 			}
+			if err := cp.tunnelState(ctx, doc); err != nil {
+				cp.log.Error("tunnel state", "node_id", nodeID, "err", err)
+				return status.Error(codes.Internal, "look up tunnels")
+			}
 			// Logs never hold up what a node runs.
 			if err := cp.logState(ctx, doc, node, services); err != nil {
 				cp.log.Warn("log settings are not sent to the server", "node_id", nodeID, "err", err)
@@ -332,6 +346,7 @@ func (s *agentService) ReportStatus(ctx context.Context, req *agentv1.ReportStat
 	}
 	if p := req.GetProxy(); p != nil {
 		p.Message = cleanMessage(p.GetMessage())
+		p.TunnelMessage = cleanMessage(p.GetTunnelMessage())
 	}
 	for _, w := range req.GetWorkloads() {
 		if a, err := netip.ParseAddr(w.GetAddress()); err != nil || !a.Is4() {

@@ -105,14 +105,20 @@ func writeService(b *strings.Builder, s state.Service) {
 			}
 		}
 		fmt.Fprintf(b, "domains = %s\n", list(ds))
-		var proxied []string
+		var proxied, noCache []string
 		for _, d := range s.Domains {
 			if d.Proxied {
 				proxied = append(proxied, d.Host)
 			}
+			if d.NoCache {
+				noCache = append(noCache, d.Host)
+			}
 		}
 		if len(proxied) > 0 {
 			fmt.Fprintf(b, "proxied = %s\n", list(proxied))
+		}
+		if len(noCache) > 0 {
+			fmt.Fprintf(b, "no_cache = %s\n", list(noCache))
 		}
 	}
 	if len(s.Spec.Ports) > 0 {

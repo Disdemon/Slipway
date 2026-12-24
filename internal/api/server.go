@@ -146,7 +146,11 @@ type ControlPlane interface {
 	SetAlertChannelRules(ctx context.Context, id string, rules []string) (controlplane.ChannelView, error)
 	SMTP(ctx context.Context) (controlplane.SMTPView, error)
 	DetachNode(ctx context.Context, id string) error
-	SetDomainProxied(ctx context.Context, project, host string, proxied bool) error
+	SetDomainCloudflare(ctx context.Context, project, host string, ch state.CloudflareChange) error
+	ClearCache(ctx context.Context, project, host string) error
+	ProjectDNS(ctx context.Context, project string) (controlplane.DNSStatus, error)
+	EnableTunnel(ctx context.Context, nodeID, account string) (controlplane.NodeStatus, error)
+	DisableTunnel(ctx context.Context, nodeID string) error
 	CloudTokens(ctx context.Context) ([]state.CloudToken, error)
 	SaveCloudToken(ctx context.Context, provider, token string) error
 	DeleteCloudToken(ctx context.Context, provider string) error
@@ -371,6 +375,8 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("DELETE /api/v1/nodes/{id}", admin(s.removeNode))
 	mux.HandleFunc("PUT /api/v1/nodes/{id}/builder", admin(s.setBuilder))
 	mux.HandleFunc("DELETE /api/v1/nodes/{id}/builder", admin(s.unsetBuilder))
+	mux.HandleFunc("PUT /api/v1/nodes/{id}/tunnel", admin(s.enableTunnel))
+	mux.HandleFunc("DELETE /api/v1/nodes/{id}/tunnel", admin(s.disableTunnel))
 	mux.HandleFunc("POST /api/v1/nodes/{id}/prune", admin(s.pruneNode))
 	mux.HandleFunc("GET /api/v1/nodes/{id}/system", admin(s.nodeSystem))
 	mux.HandleFunc("POST /api/v1/nodes/{id}/updates/check", admin(s.checkNodeUpdates))
@@ -381,6 +387,8 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("DELETE /api/v1/projects/{project}", admin(s.deleteProject))
 	mux.HandleFunc("PUT /api/v1/projects/{project}/previews", deploy(s.setPreviewSettings))
 	mux.HandleFunc("PUT /api/v1/projects/{project}/domains/{host}", deploy(s.setDomain))
+	mux.HandleFunc("GET /api/v1/projects/{project}/dns", view(s.projectDNS))
+	mux.HandleFunc("POST /api/v1/projects/{project}/domains/{host}/clear-cache", deploy(s.clearCache))
 	mux.HandleFunc("PUT /api/v1/projects/{project}/domains/{host}/rules", deploy(s.setDomainRules))
 	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/maintenance", deploy(s.setMaintenance))
 	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/sleep", deploy(s.setSleep))
@@ -677,6 +685,15 @@ func (s *server) listNodes(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.fail(w, err)
 		return
+	}
+	if u := principalFrom(r.Context()).User; state.RoleRank(u.Role) < state.RoleRank(state.RoleAdmin) {
+		// Whose domains come through a tunnel is not for every member.
+		for i, n := range nodes {
+			if n.Tunnel != nil {
+				t := *n.Tunnel
+				t.Domains, nodes[i].Tunnel = []string{}, &t
+			}
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"nodes": nodes})
 }

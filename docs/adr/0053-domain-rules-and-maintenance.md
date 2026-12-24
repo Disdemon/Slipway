@@ -136,7 +136,7 @@ headers are ignored by it until it is upgraded.
   miss custom Docker address pools and block a VPN's real clients.
 - The allowlist sees the address that connects. Behind Cloudflare's proxy,
   or any other proxy, that is the proxy's, so the list cannot pick out a
-  visitor there. Trusting a proxy's forwarded address is left for later.
+  visitor there. Through a Cloudflare tunnel it can ([ADR-087](0087-cloudflare.md)).
 - A server that is offline applies a change when it next hears from slipd;
   until then it serves as before. That includes turning maintenance on.
 - A reload can refuse the odd request made in its last milliseconds (ADR-005);

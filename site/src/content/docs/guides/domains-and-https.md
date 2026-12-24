@@ -133,8 +133,10 @@ containers are down, so you can stop, move or restore them behind it.
 
 - The title, message, wait and allowlist are kept while it is off.
 - `--allow` takes IP addresses and CIDR ranges that still reach the app, so you
-  can test it. The server compares them with the address that connects, so the
-  list does not work for domains behind Cloudflare's proxy or another proxy.
+  can test it. The server compares them with the address that connects. For a
+  domain behind Cloudflare's proxy or another proxy that is the proxy's, so the
+  list lets nobody in there. Through a [tunnel](#visitors-through-a-cloudflare-tunnel)
+  it works.
 - On a default Docker install, visitors over IPv6 reach the proxy from Docker's
   own address on the server, as do requests from the server itself. That
   address never matches the list, so they get the page, even if you listed
@@ -176,7 +178,7 @@ curl -k https://app.localhost/
 With a Cloudflare API token, every domain in a zone the token can edit gets A and AAAA records to the servers that serve it. Records follow services as they move or scale, and a removed domain's records are deleted.
 
 ```sh
-echo "$CF_TOKEN" | slip dns token set     # needs Zone:Read and DNS:Edit
+echo "$CF_TOKEN" | slip dns token set     # needs Zone:Read and DNS:Edit, see below
 slip dns                                   # what Slipway did for each domain
 slip dns token rm                          # forget the token; records stay at Cloudflare
 ```
@@ -185,6 +187,42 @@ slip dns token rm                          # forget the token; records stay at C
 - Records are DNS-only by default. Each domain has a switch for Cloudflare's proxy, in the service's Domains tab and in `slipway.toml` (`proxied = [...]`).
 - A server with no known public address gets no records, and the status says so.
 - Other DNS hosts need records set by hand. The status shows "Not in Cloudflare".
+
+The token's permissions, made at Cloudflare under **My Profile → API Tokens**:
+
+| Permission | For |
+| --- | --- |
+| `Zone:Read` and `DNS:Edit` on your zones | Records and wildcard certificates |
+| `Cache Purge:Purge` on your zones | Clearing stored files after a deploy |
+| `Cloudflare Tunnel:Edit` on your account | Tunnels |
+
+The last two are optional. Without one, the rest works, and the dashboard says what is missing where you need it.
+
+## Domains behind Cloudflare's proxy
+
+Tick **Visitors come through Cloudflare** at a domain in the service's Domains tab. Cloudflare then stands between visitors and your server, and keeps copies of your files to answer faster.
+
+- **Old files after a deploy.** Slipway clears what Cloudflare stored of a domain when a deploy finishes, and again a minute later. It needs `Cache Purge:Purge`. **Clear stored files** does it by hand, as does `slip dns clear <project> <domain>`. Files a visitor's own browser kept are up to your app's `Cache-Control` headers.
+- **Storing nothing.** Untick **It may store files**, or list the domain under `no_cache = [...]` in `slipway.toml`.
+- **Who the visitor is.** Logs, and the `X-Forwarded-For` header your app gets, name the visitor and not Cloudflare. Somebody who tries hard can forge that address, so your app should not let anyone in by it alone.
+- **A record you set yourself.** Tick the box too if you point a domain at Cloudflare's proxy by hand. Slipway then knows where to look for the visitor's address.
+
+## Visitors through a Cloudflare tunnel
+
+A server can connect to Cloudflare by itself and let its visitors in that way. You can then close its ports for them, and it can stand behind a home router.
+
+1. Save a token with `Zone:Read`, `DNS:Edit` and `Cloudflare Tunnel:Edit` in **Settings → Cloud and DNS**.
+2. Open the server's page and choose **Use a tunnel**, or run `slip nodes tunnel <node-id>`.
+
+Slipway makes the tunnel, starts it, and moves the domains over once it is connected. Only domains in the same Cloudflare account can use it, and the page lists those that are still reached directly. When there are none, you can close ports 80 and 443. The dashboard's own domain and your status pages move too, if they are on that server. If you once made a record for one by hand, the page lists it: delete that record at Cloudflare, and Slipway makes the new one within a minute.
+
+- Cloudflare can read everything that goes through it, passwords included, as with its proxy.
+- Its free certificate covers `example.com` and `app.example.com`, but not `a.b.example.com`. Such a name does not move, unless you tick **Visitors come through Cloudflare** at it, for which you need a certificate for it at Cloudflare.
+- A service on several servers uses the tunnels only when each of them has one.
+- The server must be allowed to open connections to the internet on port 7844.
+- [Public databases](/guides/databases/) and the connections between servers do not go through it.
+
+To turn it off, open ports 80 and 443 again, then choose **Turn off** or run `slip nodes tunnel --off <node-id>`. The domains move back to the server's address, and the tunnel is deleted.
 
 ## Wildcard certificates
 

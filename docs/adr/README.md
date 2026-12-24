@@ -92,6 +92,7 @@ later record supersedes an earlier one instead.
 | [084](0084-own-templates.md) | Your own templates | Accepted |
 | [085](0085-api-reference.md) | API reference | Accepted |
 | [086](0086-automatic-scaling.md) | Automatic scaling | Accepted |
+| [087](0087-cloudflare.md) | Cloudflare: visitors' addresses, the cache and a tunnel | Accepted |
 
 ## Template
 

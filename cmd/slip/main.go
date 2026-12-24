@@ -34,13 +34,15 @@ Commands:
   nodes remove [--keep] <node-id>      Remove a server; one Slipway made is destroyed at its provider
                                        unless --keep
   cloud [token|options|create|rm]      Make servers at Hetzner or DigitalOcean (slip cloud help)
-  dns [token set|rm]                   DNS records for every domain through Cloudflare (slip dns help)
+  dns [clear|token set|token rm]       DNS records for every domain through Cloudflare (slip dns help)
   certs [add|renew|rm]                 Wildcard certificates slipd issues (slip certs help)
   nodes builder [--cpus N] [--memory SIZE] [--off] <node-id>
                                        Let a server build images from git
   nodes prune <node-id>                Delete a server's old images now
   nodes updates [--install] <node-id>  Look for updates of a server's system, and install them
                                        (--security: only security fixes; --docker: Docker too)
+  nodes tunnel [--account ID] [--off] <node-id>
+                                       Let visitors in through Cloudflare, with no open ports
   nodes restart <node-id>              Restart a server; its apps come back with it
   projects                             List projects and their environments
   projects create <name>               Create a project
@@ -239,6 +241,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = nodesPrune(c, args[2], stdout)
 	case args[0] == "nodes" && len(args) > 2 && args[1] == "updates":
 		err = nodesUpdates(c, args[2:], stdout, stderr)
+	case args[0] == "nodes" && len(args) > 2 && args[1] == "tunnel":
+		err = nodesTunnel(c, args[2:], stdout, stderr)
 	case args[0] == "nodes" && len(args) == 3 && args[1] == "restart":
 		err = nodesRestart(c, args[2], stdout)
 	case args[0] == "nodes" && len(args) > 1 && args[1] == "builder":

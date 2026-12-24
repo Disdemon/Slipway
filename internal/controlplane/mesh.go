@@ -70,6 +70,16 @@ func (cp *ControlPlane) observedEndpoint(ctx context.Context) string {
 	return net.JoinHostPort(host, strconv.Itoa(mesh.DefaultPort))
 }
 
+// fromHere reports whether the other end of a call is on this machine.
+func fromHere(ctx context.Context) bool {
+	p, ok := peer.FromContext(ctx)
+	if !ok || p.Addr == nil {
+		return false
+	}
+	ap, err := netip.ParseAddrPort(p.Addr.String())
+	return err == nil && ap.Addr().Unmap().IsLoopback()
+}
+
 // meshState adds the mesh to a node's desired state: its peers, and a
 // network for each environment it runs, with the names of that environment's
 // services on other nodes. Workloads learn their network. passing are the

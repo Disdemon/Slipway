@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/Disdemon/Slipway/internal/cloud"
@@ -20,13 +21,43 @@ type provisioningFake struct {
 	certs    []string
 	renewed  string
 	proxied  string
+	cleared  string
+	tunnel   string
 }
 
-func (f *fakeControlPlane) SetDomainProxied(_ context.Context, project, host string, proxied bool) error {
+func (f *fakeControlPlane) SetDomainCloudflare(_ context.Context, project, host string, ch state.CloudflareChange) error {
 	if project != "shop" {
 		return controlplane.ErrNotFound
 	}
-	f.prov.proxied = host + "=" + map[bool]string{true: "on", false: "off"}[proxied]
+	word := func(b *bool) string {
+		if b == nil {
+			return "-"
+		}
+		return map[bool]string{true: "on", false: "off"}[*b]
+	}
+	f.prov.proxied = host + "=" + word(ch.Proxied) + "," + word(ch.NoCache)
+	return nil
+}
+
+func (f *fakeControlPlane) ClearCache(_ context.Context, project, host string) error {
+	if project != "shop" {
+		return controlplane.ErrNotFound
+	}
+	f.prov.cleared = host
+	return nil
+}
+
+func (f *fakeControlPlane) ProjectDNS(_ context.Context, project string) (controlplane.DNSStatus, error) {
+	return controlplane.DNSStatus{Hosts: []controlplane.HostDNS{{Host: "shop.example.com", Project: project}}}, nil
+}
+
+func (f *fakeControlPlane) EnableTunnel(_ context.Context, nodeID, account string) (controlplane.NodeStatus, error) {
+	f.prov.tunnel = nodeID + "@" + account
+	return controlplane.NodeStatus{Tunnel: &controlplane.NodeTunnel{State: controlplane.TunnelStarting}}, nil
+}
+
+func (f *fakeControlPlane) DisableTunnel(_ context.Context, nodeID string) error {
+	f.prov.tunnel = ""
 	return nil
 }
 
@@ -158,8 +189,23 @@ func TestProvisioningRoutes(t *testing.T) {
 		t.Fatalf("delete token: %d", rec.Code)
 	}
 
-	if rec := serve(t, f, http.MethodPut, "/api/v1/projects/shop/domains/shop.example.com", `{"proxied":true}`); rec.Code != http.StatusNoContent || f.prov.proxied != "shop.example.com=on" {
+	if rec := serve(t, f, http.MethodPut, "/api/v1/projects/shop/domains/shop.example.com", `{"proxied":true}`); rec.Code != http.StatusNoContent || f.prov.proxied != "shop.example.com=on,-" {
 		t.Fatalf("proxied: %d %s", rec.Code, rec.Body)
+	}
+	if rec := serve(t, f, http.MethodPut, "/api/v1/projects/shop/domains/shop.example.com", `{"no_cache":false}`); rec.Code != http.StatusNoContent || f.prov.proxied != "shop.example.com=-,off" {
+		t.Fatalf("no_cache: %d %s", rec.Code, f.prov.proxied)
+	}
+	if rec := serve(t, f, http.MethodPost, "/api/v1/projects/shop/domains/shop.example.com/clear-cache", ""); rec.Code != http.StatusNoContent || f.prov.cleared != "shop.example.com" {
+		t.Fatalf("clear cache: %d %s", rec.Code, rec.Body)
+	}
+	if rec := serve(t, f, http.MethodGet, "/api/v1/projects/shop/dns", ""); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"project":"shop"`) {
+		t.Fatalf("project dns: %d %s", rec.Code, rec.Body)
+	}
+	if rec := serve(t, f, http.MethodPut, "/api/v1/nodes/n1/tunnel", `{"account_id":"a1"}`); rec.Code != http.StatusOK || f.prov.tunnel != "n1@a1" || !strings.Contains(rec.Body.String(), `"state":"starting"`) {
+		t.Fatalf("tunnel: %d %s", rec.Code, rec.Body)
+	}
+	if rec := serve(t, f, http.MethodDelete, "/api/v1/nodes/n1/tunnel", ""); rec.Code != http.StatusNoContent || f.prov.tunnel != "" {
+		t.Fatalf("tunnel off: %d %s", rec.Code, rec.Body)
 	}
 	if rec := serve(t, f, http.MethodPut, "/api/v1/dns", `{"token":"cftok"}`); rec.Code != http.StatusOK || f.prov.dnsToken != "cftok" {
 		t.Fatalf("dns: %d %s", rec.Code, rec.Body)

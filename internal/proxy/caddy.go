@@ -51,8 +51,20 @@ type Route struct {
 	Maintenance *Maintenance
 	// Paths go elsewhere; the first that matches counts.
 	Paths []Path
+	// Proxied is a domain that goes through Cloudflare's proxy: the visitor's
+	// address it names goes to the request log and the upstreams, and never
+	// counts for Maintenance.Allow.
+	Proxied bool
+	// NoCache asks Cloudflare to store none of the answers.
+	NoCache bool
 	// dropPassword keeps a password given to the proxy from the upstreams.
 	dropPassword bool
+	// tunnel, for the requests that come through a tunnel, is the network it
+	// is on.
+	tunnel []string
+	// visitor, if set, is the placeholder with the address the upstreams are
+	// told instead of the connection's.
+	visitor string
 }
 
 // acmeRelayHeader marks an ACME challenge passed on from another proxy, so
@@ -78,6 +90,12 @@ type Options struct {
 	// requests to the routes' domains are logged to, without their query
 	// strings, headers or cookies. See docs/adr/0051-stored-logs.md.
 	AccessLog string
+	// NoCertificates are domains that no certificate is needed for: their
+	// visitors only come through the tunnel.
+	NoCertificates []string
+	// Tunnel is the network, such as 172.19.0.0/16, that the server's tunnel
+	// is on; empty without one.
+	Tunnel []string
 }
 
 // accessLogger is the name of the request log's logger.
@@ -126,7 +144,7 @@ func Config(routes []Route, opts Options) ([]byte, error) {
 	slices.SortFunc(routes, func(a, b Route) int { return strings.Compare(a.Domain, b.Domain) })
 
 	httpRoutes := make([]any, 0, len(routes)+1)
-	var public, relayed, given []string
+	var public, relayed, given, without []string
 	var relayRoutes []any
 	for _, r := range routes {
 		httpRoutes = append(httpRoutes, map[string]any{
@@ -139,6 +157,10 @@ func Config(routes []Route, opts Options) ([]byte, error) {
 		}
 		if covered(opts.Certificates, r.Domain) {
 			given = append(given, r.Domain)
+			continue
+		}
+		if slices.ContainsFunc(opts.NoCertificates, func(d string) bool { return strings.EqualFold(d, r.Domain) }) {
+			without = append(without, r.Domain)
 			continue
 		}
 		if len(r.ACMEPeers) == 0 {
@@ -158,23 +180,17 @@ func Config(routes []Route, opts Options) ([]byte, error) {
 	}
 	// Requests for any other host get a plain 404 rather than Caddy's
 	// empty 200.
-	httpRoutes = append(httpRoutes, map[string]any{
-		"handle": []any{map[string]any{
-			"handler":     "static_response",
-			"status_code": 404,
-			"body":        "No Slipway service has this domain.\n",
-		}},
-	})
+	httpRoutes = append(httpRoutes, noSuchDomain())
 
 	main := map[string]any{
 		// Automatic HTTPS adds the HTTP-to-HTTPS redirect on :80.
 		"listen": []string{":443"},
 		"routes": httpRoutes,
 	}
-	if len(given) > 0 {
-		// These use the certificates loaded below; they still get the
-		// redirect.
-		main["automatic_https"] = map[string]any{"skip_certificates": given}
+	if skip := append(slices.Clone(given), without...); len(skip) > 0 {
+		// These use the certificates loaded below, or need none; they still
+		// get the redirect.
+		main["automatic_https"] = map[string]any{"skip_certificates": skip}
 	}
 	// Only services' domains are logged: not a scanner asking for a host
 	// no service has.
@@ -190,6 +206,13 @@ func Config(routes []Route, opts Options) ([]byte, error) {
 		main["logs"] = map[string]any{"logger_names": logged, "skip_unmapped_hosts": true}
 	}
 	servers := map[string]any{"slipway": main}
+	if len(opts.Tunnel) > 0 {
+		t := tunnelled(routes, opts.Tunnel, opts.Resolver)
+		if logs, ok := main["logs"]; ok {
+			t["logs"] = logs
+		}
+		servers[tunnelServer] = t
+	}
 	if len(relayRoutes) > 0 {
 		// Caddy answers the challenges it started itself before any route
 		// runs; these pass on the rest. A challenge passed on to us that we
@@ -253,6 +276,11 @@ func Config(routes []Route, opts Options) ([]byte, error) {
 		cfg["logging"] = accessLogging(opts.AccessLog)
 	}
 	return json.MarshalIndent(cfg, "", "  ")
+}
+
+// noSuchDomain answers the requests for a host that no route has.
+func noSuchDomain() map[string]any {
+	return map[string]any{"handle": []any{notFound("No Slipway service has this domain.\n")}}
 }
 
 // accessLogging writes the request log to file and keeps it out of Caddy's
@@ -394,5 +422,7 @@ func isInternalName(domain string) bool {
 
 // Upstream joins a workload name and a container port into a dial address.
 func Upstream(workload string, port uint32) string {
-	return workload + ":" + strconv.FormatUint(uint64(port), 10)
+	return workload + ":" + portString(port)
 }
+
+func portString(port uint32) string { return strconv.FormatUint(uint64(port), 10) }

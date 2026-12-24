@@ -111,10 +111,11 @@ func TestDNSAndPublicHosts(t *testing.T) {
 		t.Fatalf("hosts %+v", hosts)
 	}
 
-	if err := s.SetDomainProxied(ctx, "shop", "WWW.example.com", true); err != nil {
+	yes := true
+	if ch, err := s.SetDomainCloudflare(ctx, "shop", "WWW.example.com", CloudflareChange{Proxied: &yes}); err != nil || len(ch.Nodes) == 0 {
 		t.Fatal(err)
 	}
-	if err := s.SetDomainProxied(ctx, "other", "www.example.com", true); !errors.Is(err, ErrNotFound) {
+	if _, err := s.SetDomainCloudflare(ctx, "other", "www.example.com", CloudflareChange{Proxied: &yes}); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("other project: %v", err)
 	}
 	if hosts, _ = s.PublicHosts(ctx); !hosts[1].Proxied {
@@ -221,5 +222,100 @@ func TestWildcardCerts(t *testing.T) {
 	}
 	if d, err := s.PreviewDomains(ctx); err != nil || !slices.Equal(d, []string{"preview.example.com"}) {
 		t.Fatalf("preview domains %v %v", d, err)
+	}
+}
+
+func TestTunnels(t *testing.T) {
+	s := openStore(t)
+	enroll(t, s, "n1", t0)
+	tun := Tunnel{NodeID: "n1", AccountID: "a1", TunnelID: "t1", Name: "slipway-n1", Token: "tunnel-secret", CreatedAt: t0}
+	if err := s.AddTunnel(ctx, tun); err != nil {
+		t.Fatal(err)
+	}
+	other := tun
+	other.TunnelID = "t2"
+	if err := s.AddTunnel(ctx, other); !errors.Is(err, ErrConflict) {
+		t.Errorf("a second one of a server: %v", err)
+	}
+	var raw string
+	if err := s.pool.QueryRow(ctx, "SELECT token FROM tunnels").Scan(&raw); err != nil || strings.Contains(raw, "secret") {
+		t.Errorf("the token is stored as %q, %v", raw, err)
+	}
+	if list, err := s.Tunnels(ctx); err != nil || len(list) != 1 || list[0].Token != tun.Token || list[0].Removing || list[0].Target() != "t1.cfargotunnel.com" {
+		t.Errorf("tunnels %+v, %v", list, err)
+	}
+	if err := s.RemoveTunnel(ctx, "n1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RemoveTunnel(ctx, "n2"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("a server without: %v", err)
+	}
+	if list, _ := s.Tunnels(ctx); len(list) != 1 || !list[0].Removing {
+		t.Errorf("turned off: %+v", list)
+	}
+	if err := s.DeleteTunnel(ctx, "t1"); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ := s.Tunnels(ctx); len(list) != 0 {
+		t.Errorf("deleted: %+v", list)
+	}
+	if err := s.SetNodeDashboard(ctx, "n1", "slip.example.com"); err != nil {
+		t.Fatal(err)
+	}
+	if d, err := s.Dashboards(ctx); err != nil || len(d) != 1 || d["n1"] != "slip.example.com" {
+		t.Errorf("dashboards %v, %v", d, err)
+	}
+}
+
+func TestWhatCloudflareStores(t *testing.T) {
+	s := openStore(t)
+	enroll(t, s, "n1", t0)
+	if _, err := s.CreateProject(ctx, "shop", t0); err != nil {
+		t.Fatal(err)
+	}
+	put := func(domains ...Domain) {
+		t.Helper()
+		if _, _, err := s.PutService(ctx, "shop", "", workload.Spec{Name: "web", Image: "nginx"}, ServiceOptions{Domains: domains}, t0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put(Domain{Host: "a.example.com", Proxied: true}, Domain{Host: "b.example.com"}, Domain{Host: "c.example.com"})
+	// Not proxied, but behind a tunnel, whose record always is.
+	if err := s.ReplaceDNSRecords(ctx, "c.example.com", []DNSRecord{{Host: "c.example.com", Type: "CNAME", Content: "t1.cfargotunnel.com", ZoneID: "z1", RecordID: "r1", Proxied: true, CreatedAt: t0}}); err != nil {
+		t.Fatal(err)
+	}
+	list := func() []CachedHost {
+		t.Helper()
+		l, err := s.CachedHosts(ctx)
+		if err != nil || len(l) != 2 || l[0].Host != "a.example.com" || l[1].Host != "c.example.com" || l[0].Project != "shop" {
+			t.Fatalf("cached %+v, %v", l, err)
+		}
+		return l
+	}
+	first := list()
+	again := t0.Add(time.Minute)
+	if err := s.CacheCleared(ctx, first, t0, &again); err != nil {
+		t.Fatal(err)
+	}
+	if l := list(); l[0].Cleared != l[0].Version || !l[0].ClearedAt.Equal(t0) || !l[0].AgainAt.Equal(again) {
+		t.Errorf("cleared: %+v", l[0])
+	}
+	// Rules answer for the app, so a change of them counts.
+	if _, _, err := s.SetDomainRules(ctx, "shop", "a.example.com", EdgeRules{Headers: []HeaderRule{{Action: "set", Name: "X-A", Value: "b"}}}, t0); err != nil {
+		t.Fatal(err)
+	}
+	if l := list(); l[0].Version == l[0].Cleared || l[1].Version != l[1].Cleared {
+		t.Errorf("after new rules: %+v", l)
+	}
+	yes := true
+	if _, err := s.SetDomainCloudflare(ctx, "shop", "a.example.com", CloudflareChange{NoCache: &yes}); err != nil {
+		t.Fatal(err)
+	}
+	if l := list(); l[0].Version != "off" {
+		t.Errorf("storing nothing: %+v", l[0])
+	}
+	svc, err := s.GetService(ctx, "shop", "", "web")
+	if err != nil || !svc.Domains[0].Proxied || !svc.Domains[0].NoCache {
+		t.Errorf("domains %+v, %v", svc.Domains, err)
 	}
 }

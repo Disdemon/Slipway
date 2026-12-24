@@ -41,6 +41,8 @@ type hub struct {
 	// noContainer marks those whose agent leaves out a service's container
 	// settings.
 	noContainer map[string]bool
+	// noTunnel marks those whose agent runs no tunnel.
+	noTunnel map[string]bool
 	// since is when each connected node's connection began.
 	since map[string]time.Time
 }
@@ -68,6 +70,7 @@ func newHub() *hub {
 		noOnce:       map[string]bool{},
 		noPaths:      map[string]bool{},
 		noContainer:  map[string]bool{},
+		noTunnel:     map[string]bool{},
 		since:        map[string]time.Time{},
 	}
 }
@@ -167,6 +170,21 @@ func (h *hub) lacksContainer(nodeID string) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return len(h.subs[nodeID]) > 0 && h.noContainer[nodeID]
+}
+
+// runsTunnel records whether a node's agent runs a tunnel.
+func (h *hub) runsTunnel(nodeID string, ok bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.noTunnel[nodeID] = !ok
+}
+
+// lacksTunnel reports whether a node is connected with an agent that runs no
+// tunnel.
+func (h *hub) lacksTunnel(nodeID string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return len(h.subs[nodeID]) > 0 && h.noTunnel[nodeID]
 }
 
 // servesPaths records whether a node's agent serves a domain's paths from

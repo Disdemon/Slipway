@@ -44,6 +44,7 @@ const (
 	labelCatalogueToken   = "template_catalogues.token"
 	labelCloudToken       = "cloud_tokens.token"
 	labelDNSToken         = "dns_settings.token"
+	labelTunnelToken      = "tunnels.token"
 	labelCertKey          = "wildcard_certs.key_pem"
 	labelACMEKey          = "acme_account.key_pem"
 	labelSSOSecret        = "sso_providers.client_secret"
@@ -258,6 +259,7 @@ var settingsColumns = []settingsColumn{
 	{"template_catalogues", "id", "token", labelCatalogueToken},
 	{"cloud_tokens", "provider", "token", labelCloudToken},
 	{"dns_settings", "singleton", "token", labelDNSToken},
+	{"tunnels", "node_id", "token", labelTunnelToken},
 	{"wildcard_certs", "name", "key_pem", labelCertKey},
 	{"acme_account", "singleton", "key_pem", labelACMEKey},
 	{"sso_providers", "id", "client_secret", labelSSOSecret},

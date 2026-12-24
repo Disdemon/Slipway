@@ -29,6 +29,7 @@ type fakeClouds struct {
 	records  map[string]map[string]any // Cloudflare records by ID
 	nextID   int
 	puts     int
+	cloudflareExtras
 }
 
 func newFakeClouds(t *testing.T) (*fakeClouds, *httptest.Server) {
@@ -105,7 +106,7 @@ func (f *fakeClouds) serve(w http.ResponseWriter, r *http.Request) {
 		case path == "/user/tokens/verify":
 			ok(map[string]any{"status": "active"})
 		case path == "/zones":
-			ok([]any{map[string]any{"id": "z1", "name": "example.com"}})
+			ok(f.zoneList())
 		case path == "/zones/z1/dns_records" && r.Method == http.MethodGet:
 			var out []any
 			for _, rec := range f.records {
@@ -117,11 +118,13 @@ func (f *fakeClouds) serve(w http.ResponseWriter, r *http.Request) {
 		case path == "/zones/z1/dns_records" && r.Method == http.MethodPost:
 			var rec map[string]any
 			_ = json.NewDecoder(r.Body).Decode(&rec)
-			f.nextID++
-			rec["id"] = fmt.Sprint("r", f.nextID)
-			f.records[rec["id"].(string)] = rec
+			if msg := f.add(rec); msg != "" {
+				w.WriteHeader(http.StatusBadRequest)
+				reply(map[string]any{"success": false, "errors": []any{map[string]any{"code": 81053, "message": msg}}})
+				return
+			}
 			ok(rec)
-		case strings.HasPrefix(path, "/zones/z1/dns_records/"):
+		case strings.HasPrefix(path, "/zones/z1/dns_records/") && !strings.HasSuffix(path, "/batch"):
 			id := strings.TrimPrefix(path, "/zones/z1/dns_records/")
 			if r.Method == http.MethodDelete {
 				delete(f.records, id)
@@ -136,7 +139,7 @@ func (f *fakeClouds) serve(w http.ResponseWriter, r *http.Request) {
 			f.puts++
 			ok(rec)
 		default:
-			http.NotFound(w, r)
+			f.serveExtras(w, r, path, ok)
 		}
 	default:
 		http.NotFound(w, r)

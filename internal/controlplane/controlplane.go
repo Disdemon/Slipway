@@ -214,6 +214,7 @@ type ControlPlane struct {
 	cloudHTTP     *http.Client
 	cloudflareAPI string
 	dns           dnsState
+	cache         cacheState
 	dnsBusy       sync.Mutex
 	certs         certState
 	acmeDirectory string
@@ -306,6 +307,7 @@ func New(cfg Config, store state.Store) (*ControlPlane, error) {
 		cloudHTTP:     cfg.CloudHTTP,
 		cloudflareAPI: cfg.CloudflareAPI,
 		dns:           dnsState{kick: make(chan struct{}, 1)},
+		cache:         cacheState{kick: make(chan struct{}, 1), errs: map[string]string{}},
 		certs:         certState{kick: make(chan struct{}, 1)},
 		acmeDirectory: cfg.ACMEDirectory,
 	}
@@ -472,6 +474,8 @@ type NodeStatus struct {
 	System *NodeSystem `json:"system,omitempty"`
 	// Capacity is nil until the node has sent metrics.
 	Capacity *NodeCapacity `json:"capacity,omitempty"`
+	// Tunnel is set when visitors come to the node through Cloudflare.
+	Tunnel *NodeTunnel `json:"tunnel,omitempty"`
 }
 
 // nodeStatus adds what slipd knows of a node's connection and reports.
@@ -485,6 +489,8 @@ func (cp *ControlPlane) nodeStatus(n state.Node) NodeStatus {
 type ProxyStatus struct {
 	State   string `json:"state"` // starting, running, stopped, failed
 	Message string `json:"message,omitempty"`
+	// TunnelMessage is why the node's tunnel does not run, if it should.
+	TunnelMessage string `json:"-"`
 }
 
 // ListNodes returns every node with its connection status.
@@ -501,9 +507,14 @@ func (cp *ControlPlane) ListNodes(ctx context.Context) ([]NodeStatus, error) {
 	if err != nil {
 		return nil, err
 	}
+	tunnels, err := cp.nodeTunnels(ctx)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]NodeStatus, len(nodes))
 	for i, n := range nodes {
 		out[i] = cp.nodeStatus(n)
+		out[i].Tunnel = tunnels[n.ID]
 		out[i].Capacity = nodeCapacity(capacity[n.ID])
 		for _, c := range clouds {
 			if c.NodeID == n.ID {
@@ -589,8 +600,10 @@ func (cp *ControlPlane) notify(change state.Change) {
 		cp.hub.notify(id)
 	}
 	if len(ids) > 0 {
-		// Servers or domains may have changed: check the DNS records.
+		// Servers or domains may have changed: check the DNS records, and
+		// what Cloudflare stores of them.
 		cp.kickDNS()
+		cp.kickCache()
 	}
 }
 

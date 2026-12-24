@@ -108,6 +108,9 @@ type Proxy struct {
 	Name    string
 	Volume  string
 	Network string
+	// TunnelImage is the image of a tunnel to Cloudflare; DefaultTunnelImage
+	// when empty.
+	TunnelImage string
 	// HTTPPort and HTTPSPort are the host ports published; 80 and 443 when 0.
 	HTTPPort  int
 	HTTPSPort int
@@ -144,6 +147,7 @@ type Proxy struct {
 	loaded     []byte // the configuration Caddy last accepted
 	loadedInto string // the container it was loaded into
 	resolver   *proxy.Resolver
+	pulled     chan error // the end of getting the tunnel's image, if on its way
 }
 
 func (p *Proxy) defaults() {
@@ -251,7 +255,7 @@ func (p *Proxy) reconcile(ctx context.Context, desired Desired) (*agentv1.ProxyS
 		}
 		if s, route, ok := p.sleepRoute(r, desired, addrs); ok {
 			sleepers = append(sleepers, s)
-			routes = append(routes, withRules(route, r))
+			routes = append(routes, throughCloudflare(withRules(route, r), r))
 			continue
 		}
 		route, ok := p.upstreams(r, addrs, lookups)
@@ -260,7 +264,7 @@ func (p *Proxy) reconcile(ctx context.Context, desired Desired) (*agentv1.ProxyS
 			route, ok = proxy.Route{Domain: r.GetDomain(), ACMEPeers: r.GetAcmePeers()}, true
 		}
 		if ok { // or else the domain answers 404 until something serves it
-			routes = append(routes, withRules(route, r))
+			routes = append(routes, throughCloudflare(withRules(route, r), r))
 		}
 	}
 	// Who answers their paths, once every domain has its own addresses.
@@ -289,10 +293,17 @@ func (p *Proxy) reconcile(ctx context.Context, desired Desired) (*agentv1.ProxyS
 		}
 	}
 	opts := proxy.Options{
-		AdminSocket:  proxyMount + "/admin.sock",
-		Resolver:     "unix/" + proxyMount + "/" + lookupSocket,
-		ACMEEmail:    desired.ACMEEmail,
-		Certificates: certs,
+		AdminSocket:    proxyMount + "/admin.sock",
+		Resolver:       "unix/" + proxyMount + "/" + lookupSocket,
+		ACMEEmail:      desired.ACMEEmail,
+		Certificates:   certs,
+		NoCertificates: desired.NoCertificates,
+	}
+	if desired.Tunnel != nil {
+		var err error
+		if opts.Tunnel, err = p.tunnelNetwork(ctx); err != nil {
+			return nil, err
+		}
 	}
 	if desired.HTTPLogs {
 		opts.AccessLog = proxyMount + "/" + AccessLogFile
@@ -348,14 +359,24 @@ func (p *Proxy) reconcile(ctx context.Context, desired Desired) (*agentv1.ProxyS
 	if err := p.routeMesh(ctx, id, desired.Mesh); err != nil {
 		return nil, err
 	}
-	// A proxy started or joined to a network in this pass has gateways the
-	// configuration was made without.
-	if allows {
-		now, err := p.gateways(ctx)
-		if err != nil {
-			return nil, err
+	// The proxy serves with or without the tunnel.
+	tunnelErr := p.joinTunnel(ctx, id, desired.Tunnel)
+	// A proxy started or joined to a network in this pass has gateways, and a
+	// tunnel's network, that the configuration was made without.
+	if allows || desired.Tunnel != nil {
+		now, network := gateways, opts.Tunnel
+		if allows {
+			if now, err = p.gateways(ctx); err != nil {
+				return nil, err
+			}
 		}
-		if !slices.Equal(now, gateways) {
+		if desired.Tunnel != nil {
+			if network, err = p.tunnelNetwork(ctx); err != nil {
+				return nil, err
+			}
+		}
+		if !slices.Equal(now, gateways) || !slices.Equal(network, opts.Tunnel) {
+			opts.Tunnel = network
 			if config, err = proxy.Config(guardAllowlists(routes, now), opts); err != nil {
 				return nil, err
 			}
@@ -374,7 +395,16 @@ func (p *Proxy) reconcile(ctx context.Context, desired Desired) (*agentv1.ProxyS
 		p.loaded, p.loadedInto = config, id
 		p.Log.Info("edge proxy configured", "routes", len(routes))
 	}
-	return &agentv1.ProxyStatus{State: agentv1.WorkloadState_WORKLOAD_STATE_RUNNING}, nil
+	st := &agentv1.ProxyStatus{State: agentv1.WorkloadState_WORKLOAD_STATE_RUNNING}
+	// Once the proxy takes its requests.
+	if tunnelErr == nil {
+		tunnelErr = p.runTunnel(ctx, desired.Tunnel)
+	}
+	if tunnelErr != nil {
+		p.Log.Warn("tunnel to Cloudflare", "err", tunnelErr)
+		st.TunnelMessage = tunnelErr.Error()
+	}
+	return st, nil
 }
 
 // upstreams makes the route to those who answer r; ok is false while nobody
@@ -475,6 +505,12 @@ func withRules(route proxy.Route, r *agentv1.Route) proxy.Route {
 		route.Maintenance = &proxy.Maintenance{Title: m.GetTitle(), Message: m.GetMessage(),
 			RetryAfter: int(m.GetRetryAfterSeconds()), Allow: m.GetAllow()}
 	}
+	return route
+}
+
+// throughCloudflare adds what a domain behind Cloudflare's proxy needs.
+func throughCloudflare(route proxy.Route, r *agentv1.Route) proxy.Route {
+	route.Proxied, route.NoCache = r.GetProxied(), r.GetNoCache()
 	return route
 }
 
@@ -663,7 +699,11 @@ func (p *Proxy) removeStaleSocket() {
 }
 
 func (p *Proxy) ensureImage(ctx context.Context) error {
-	image := workload.NormalizeImage(p.Image)
+	return p.pull(ctx, workload.NormalizeImage(p.Image))
+}
+
+// pull makes sure the node has an image.
+func (p *Proxy) pull(ctx context.Context, image string) error {
 	ok, err := p.Runtime.ImageExists(ctx, image)
 	if err != nil || ok {
 		return err

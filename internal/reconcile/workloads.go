@@ -94,6 +94,11 @@ type Desired struct {
 	ACMEEmail string
 	// Certificates are wildcard certificates slipd issued for some routes.
 	Certificates []*agentv1.ProxyCertificate
+	// NoCertificates are domains the proxy needs no certificate for, and
+	// Tunnel is the node's tunnel to Cloudflare, or nil. See
+	// docs/adr/0087-cloudflare.md.
+	NoCertificates []string
+	Tunnel         *agentv1.Tunnel
 	// Mesh is the node's part of the WireGuard mesh; nil without one.
 	Mesh *agentv1.Mesh
 	// Names gives each workload's service name, domain and mesh network, by
@@ -235,16 +240,18 @@ func DesiredFrom(ds *agentv1.DesiredState) Desired {
 		return Desired{}
 	}
 	d := Desired{
-		Known:         true,
-		Doc:           ds,
-		Generation:    ds.GetGeneration(),
-		Routes:        ds.GetRoutes(),
-		StatusDomains: ds.GetStatusDomains(),
-		ACMEEmail:     ds.GetProxy().GetAcmeEmail(),
-		Certificates:  ds.GetProxy().GetCertificates(),
-		Mesh:          ds.GetMesh(),
-		HTTPLogs:      !ds.GetLogs().GetHttpOff(),
-		Logins:        imageauth.FromProto(ds.GetRegistryLogins()),
+		Known:          true,
+		Doc:            ds,
+		Generation:     ds.GetGeneration(),
+		Routes:         ds.GetRoutes(),
+		StatusDomains:  ds.GetStatusDomains(),
+		ACMEEmail:      ds.GetProxy().GetAcmeEmail(),
+		Certificates:   ds.GetProxy().GetCertificates(),
+		NoCertificates: ds.GetProxy().GetNoCertificates(),
+		Tunnel:         ds.GetProxy().GetTunnel(),
+		Mesh:           ds.GetMesh(),
+		HTTPLogs:       !ds.GetLogs().GetHttpOff(),
+		Logins:         imageauth.FromProto(ds.GetRegistryLogins()),
 	}
 	for _, w := range ds.GetWorkloads() {
 		d.Workloads = append(d.Workloads, workload.FromProto(w))
