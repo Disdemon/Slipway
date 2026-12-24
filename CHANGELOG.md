@@ -20,6 +20,8 @@ workflow fails for a tag without one.
 - Fixed: a Postgres database with version `18-alpine` stopped as soon as it
   started, and one could be changed from `17-alpine` to `18-alpine`, which its
   data does not survive.
+- Fixed: a slow change to a MySQL database from the **Data** tab, and rarely a
+  slow query, went on in the database after the 15 second limit.
 - Fixed: a Compose file with an empty `entrypoint` kept the image's own, so its
   `command` went to the wrong program.
 - Logs are live as soon as you open them, with times in your own timezone,
