@@ -146,16 +146,18 @@ func buildRestic(t *testing.T) string {
 	if testing.Short() {
 		t.Skip("builds restic")
 	}
-	mod, err := filepath.Abs("../../tools/restic/go.mod")
-	if err != nil {
-		t.Fatal(err)
-	}
 	var stderr bytes.Buffer
-	cmd := exec.Command("go", "tool", "-modfile="+mod, "-n", "restic")
-	cmd.Stderr = &stderr
+	// From its own folder, so that its go.mod picks the toolchain it needs.
+	cmd := exec.Command("go", "tool", "-n", "restic")
+	cmd.Dir, cmd.Stderr = "../../tools/restic", &stderr
 	out, err := cmd.Output()
 	if err != nil {
-		t.Skipf("restic cannot be built from tools/restic here (it needs its modules): %v\n%s", err, stderr.String())
+		report := t.Skipf
+		// CI has the modules: there, this must not pass by being left out.
+		if os.Getenv("SLIPWAY_DOCKER_TESTS") == "1" {
+			report = t.Fatalf
+		}
+		report("restic cannot be built from tools/restic here (it needs its modules): %v\n%s", err, stderr.String())
 	}
 	return strings.TrimSpace(string(out))
 }
