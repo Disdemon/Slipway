@@ -117,7 +117,7 @@ export function Panel({ title, more, children }: { title: string; more?: ReactNo
 // (ADR-075).
 function Updates({ n, onRestart }: { n: Node; onRestart: () => void }) {
   const y = n.system
-  const res = useResource(() => api.nodeSystem(n.id), [n.id])
+  const res = useResource(['node-system', n.id], () => api.nodeSystem(n.id))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [list, setList] = useState(false)
@@ -305,14 +305,14 @@ function Fact({ name, children }: { name: string; children: ReactNode }) {
 }
 
 export function ServerPage({ id }: { id: string }) {
-  const { data, error } = useCluster()
+  const { data, error, old } = useCluster()
   const admin = useCan('admin')
   const [removing, setRemoving] = useState(false)
   const [keep, setKeep] = useState(false)
   const [building, setBuilding] = useState(false)
   const [restarting, setRestarting] = useState(false)
   if (error && !data) return <div className="p-10"><ErrorNote>{error}</ErrorNote></div>
-  if (!data) return <Loading className="p-10" />
+  if (!data || (old && !data.nodes.some((x) => x.id === id))) return <Loading className="p-10" />
   const { nodes, services } = data
   const n = nodes.find((x) => x.id === id)
   const back = <Link to="/servers" className="mb-2 inline-block text-sm text-zinc-400 hover:text-zinc-100">← Servers</Link>

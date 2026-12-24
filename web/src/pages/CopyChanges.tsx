@@ -82,7 +82,7 @@ function Differences({ project, from, to, services, review, onClose, onDone }: {
   onClose: () => void
   onDone: (out: ChangesCopied) => void
 }) {
-  const res = useResource(() => api.compare(project, from, to), [project, from, to])
+  const res = useResource(['compare', project, from, to], () => api.compare(project, from, to))
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [secrets, setSecrets] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)

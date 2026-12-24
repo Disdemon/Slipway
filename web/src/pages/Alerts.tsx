@@ -52,7 +52,7 @@ const kinds: Record<Kind, KindInfo> = {
 const kindGroups = ['Chat', 'Phone and on call', 'Other']
 
 export function Alerts() {
-  const alerts = useResource(() => api.alerts(), [])
+  const alerts = useResource(['alerts', false], () => api.alerts())
   const list = alerts.data ?? []
   const firing = list.filter((a) => a.firing)
   const resolved = list.filter((a) => !a.firing)
@@ -106,9 +106,9 @@ function AlertRow({ a }: { a: Alert }) {
 }
 
 function ChannelsCard() {
-  const channels = useResource(api.alertChannels, [])
-  const rules = useResource(api.alertRules, [])
-  const smtp = useResource(api.smtp, [])
+  const channels = useResource(['alert-channels'], api.alertChannels)
+  const rules = useResource(['alert-rules', ''], () => api.alertRules())
+  const smtp = useResource(['smtp'], api.smtp)
   const [editRules, setEditRules] = useState<AlertChannel | null>(null)
   const [kind, setKind] = useState<Kind>('discord')
   const [name, setName] = useState('')
@@ -314,7 +314,7 @@ function RulesDialog({ channel, rules, onClose, onSaved }: {
 // EmailCard sets the SMTP server alert emails go through; it lives in
 // Settings.
 export function EmailCard() {
-  const res = useResource(api.smtp, [])
+  const res = useResource(['smtp'], api.smtp)
   const [editing, setEditing] = useState(false)
   const [remove, setRemove] = useState(false)
   const [to, setTo] = useState('')

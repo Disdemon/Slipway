@@ -60,7 +60,7 @@ function useSection(admin: boolean): Section {
 }
 
 export function Settings({ user, onUser, onSignOut }: { user: User; onUser: (u: User) => void; onSignOut: () => void }) {
-  const tokens = useResource(api.tokens, [])
+  const tokens = useResource(['tokens'], api.tokens)
   const [name, setName] = useState('')
   const [readOnly, setReadOnly] = useState(false)
   const [project, setProject] = useState('')

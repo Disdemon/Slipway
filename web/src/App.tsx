@@ -1,7 +1,7 @@
-import { Suspense, useCallback, useEffect, useState, type ReactNode } from 'react'
+import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, can, roleTitle, setUnauthorizedHandler, type SignInOptions, type User } from './api'
 import { useCluster, worst } from './cluster'
-import { LiveProvider, useLive, useResource } from './live'
+import { LiveProvider, queries, useLive, useResource } from './live'
 import { Palette } from './Palette'
 import { Shortcuts } from './Shortcuts'
 import { Link, navigate, projectPath, useRoute } from './router'
@@ -25,12 +25,18 @@ export function App() {
 // Gate shows the dashboard to who is signed in, and asks the others to.
 function Gate() {
   const [session, setSession] = useState<Session>({ kind: 'loading' })
+  // Whose data is kept: nobody else's, and none once signed out.
+  const who = useRef<string>(undefined)
   const check = useCallback(() => {
     api
       .session()
-      .then((s) => setSession(s.user
-        ? { kind: 'signedIn', user: s.user, totpSetup: s.totp_setup_required }
-        : { kind: 'signedOut', setup: s.setup_needed, options: s.sign_in }))
+      .then((s) => {
+        if (!s.user || s.user.id !== who.current) queries.clear()
+        who.current = s.user?.id
+        setSession(s.user
+          ? { kind: 'signedIn', user: s.user, totpSetup: s.totp_setup_required }
+          : { kind: 'signedOut', setup: s.setup_needed, options: s.sign_in })
+      })
       .catch((e: unknown) => setSession({ kind: 'error', message: e instanceof Error ? e.message : String(e) }))
   }, [])
   useEffect(() => {
@@ -155,10 +161,10 @@ function Sidebar({ user, onSignOut, open, inbox }: { user: User; onSignOut: () =
   const { data } = useCluster()
   const projects = data?.projects ?? []
   const current = route.page === 'project' ? route.project : ''
-  const firing = useResource(() => api.alerts(true), []).data ?? []
-  const uptimeDown = (useResource(api.uptimeChecks, []).data ?? []).filter((c) => c.enabled && c.status === 'down').length
-  const waiting = useResource(() => api.plans(undefined, { status: ['proposed'], limit: 100 }), []).data?.length ?? 0
-  const update = useResource(api.upgrade, []).data
+  const firing = useResource(['alerts', true], () => api.alerts(true)).data ?? []
+  const uptimeDown = (useResource(['uptime-checks'], api.uptimeChecks).data ?? []).filter((c) => c.enabled && c.status === 'down').length
+  const waiting = useResource(['plans', '', { status: ['proposed'], limit: 100 }], () => api.plans(undefined, { status: ['proposed'], limit: 100 })).data?.length ?? 0
+  const update = useResource(['upgrade'], api.upgrade).data
 
   const item = (to: string, icon: IconName, text: string, active: boolean, extra?: ReactNode) => (
     <Link to={to} className={`group flex h-8 items-center gap-2.5 rounded-lg px-2.5 text-sm transition-colors ${active ? 'bg-raised text-zinc-100' : 'text-zinc-400 hover:bg-raised/60 hover:text-zinc-100'}`}>

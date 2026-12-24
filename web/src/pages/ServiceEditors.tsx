@@ -236,7 +236,7 @@ export function LimitsEditor({ s, onSaved }: { s: Service; onSaved: () => void }
   }
   const [v, setV] = useState(had)
   const { busy, error, save } = useSave(s, onSaved)
-  const usage = useResource(() => api.serviceUsage(s.project, s.environment, s.name), [s.id, s.deploy.number]).data
+  const usage = useResource(['usage', s.project, s.environment, s.name, s.id], () => api.serviceUsage(s.project, s.environment, s.name), { again: s.deploy.number }).data
   const set = (k: keyof typeof had, text: string) => setV((x) => ({ ...x, [k]: text }))
   const suggested = mibText(usage?.suggested_memory_bytes)
   const overMemory = v.memory !== '' && Number(v.keepMemory) > Number(v.memory)
@@ -482,7 +482,7 @@ export function StorageEditor({ s, canEdit, onSaved }: { s: Service; canEdit: bo
   const [removing, setRemoving] = useState('')
   const [from, setFrom] = useState('')
   const { busy, error, save } = useSave(s, onSaved)
-  const all = useResource(() => (s.database ? Promise.resolve([]) : api.services()), [s.id, s.deploy.number]).data ?? []
+  const all = useResource(s.database ? ['services', 'none'] : ['services'], () => (s.database ? Promise.resolve([]) : api.services()), { again: `${s.id} ${s.deploy.number}` }).data ?? []
   const others = all.filter((o) => o.id !== s.id && o.project === s.project && o.environment === s.environment && !o.database)
   const sharing = (volume: string) => others.filter((o) => o.spec.volumes?.some((v) => v.name === volume)).map((o) => o.name)
   const shareable = others.flatMap((o) => (o.spec.volumes ?? []).map((v) => ({ service: o.name, path: v.path, name: v.name })))

@@ -32,7 +32,7 @@ function RecoveryKey({ value, onDone }: { value: string; onDone: () => void }) {
 
 // ControlPlaneBackupCard is the backups of slipd itself, in Settings.
 export function ControlPlaneBackupCard() {
-  const res = useResource(api.controlPlaneBackup, [])
+  const res = useResource(['control-plane-backup'], api.controlPlaneBackup)
   const [key, setKey] = useState('')
   const [confirm, setConfirm] = useState<'new-key' | 'off' | null>(null)
   const [error, setError] = useState('')

@@ -9,7 +9,7 @@ const nameRe = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/
 
 // Duplicate makes a new service with the settings of s, and opens it.
 export function Duplicate({ s, onClose }: { s: Service; onClose: () => void }) {
-  const others = useResource(() => api.services(), [])
+  const others = useResource(['services'], () => api.services())
   const taken = (others.data ?? []).filter((o) => o.project === s.project && o.environment === s.environment).map((o) => o.name)
   const base = s.name.slice(0, 54).replace(/-+$/, '')
   const free = ['-copy', ...Array.from({ length: 20 }, (_, i) => `-copy-${i + 2}`)].map((x) => base + x).find((n) => !taken.includes(n)) ?? ''

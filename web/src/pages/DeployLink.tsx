@@ -9,7 +9,7 @@ import { Button, Code, Confirm, CopyButton, ErrorNote, Time, toast } from '../ui
 // docs/adr/0067-deploy-links.md.
 export function DeployLink({ s }: { s: Service }) {
   const env = s.environment ?? ''
-  const res = useResource(() => api.deployLink(s.project, env, s.name), [s.project, env, s.name])
+  const res = useResource(['deploy-link', s.project, env, s.name], () => api.deployLink(s.project, env, s.name), { once: true })
   const [show, setShow] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')

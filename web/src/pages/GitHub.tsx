@@ -43,7 +43,7 @@ function useGitHubReturn(onDone: (note: string) => void, onError: (err: string) 
 }
 
 export function GitHubCard() {
-  const gh = useResource(api.github, [])
+  const gh = useResource(['github'], api.github)
   const [note, setNote] = useState('')
   const [error, setError] = useState('')
   const [disconnect, setDisconnect] = useState(false)

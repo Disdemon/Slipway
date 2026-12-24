@@ -195,14 +195,14 @@ function total(m: EnvMetrics | undefined, of: (s: ServiceSeries) => number[]) {
 const newest = (v: number[]) => v[v.length - 1]
 
 export function ProjectMetrics({ project, env, services }: { project: string; env: string; services: Service[] }) {
-  const { range, setRange, res } = useMetrics((r) => api.envMetrics(project, env, r), `${project}/${env}`)
+  const { range, setRange, res } = useMetrics((r) => api.envMetrics(project, env, r), ['env-metrics', project, env])
   const cluster = useCluster()
   const m = res.data
   const cpu = useMemo(() => total(m, (s) => s.cpu), [m])
   const memory = useMemo(() => total(m, (s) => s.memory), [m])
   const rx = useMemo(() => total(m, (s) => s.net_rx), [m])
   const tx = useMemo(() => total(m, (s) => s.net_tx), [m])
-  const events = useResource(() => api.timeline(project, { environment: env, range }).catch(() => ({ events: [] })), [project, env, range, m])
+  const events = useResource(['timeline', project, env, '', range, 'quiet'], () => api.timeline(project, { environment: env, range }).catch(() => ({ events: [] })), { keep: 4, again: m })
   const marks = useMemo(() => toMarks(events.data?.events, true), [events.data])
   const step = m?.step_seconds ?? 60
   const [by, setBy] = useState<'memory' | 'cpu' | 'requests'>('memory')

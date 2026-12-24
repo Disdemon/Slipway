@@ -51,7 +51,7 @@ function Progress({ status }: { status: UpgradeStatus }) {
 
 // UpgradeCard is Slipway's version, and its upgrades, in Settings.
 export function UpgradeCard() {
-  const info = useResource(api.upgrade, [])
+  const info = useResource(['upgrade'], api.upgrade)
   const [confirm, setConfirm] = useState<'slipd' | 'servers' | null>(null)
   const [error, setError] = useState('')
   const d = info.data

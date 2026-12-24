@@ -12,7 +12,7 @@ import { ErrorNote, Icon, Loading, Pill, Time, duration, localTimes, toast, type
 export type InboxState = { items?: InboxItem[]; unread: number; error?: string; read: (items: InboxItem[]) => void }
 
 export function useInbox(): InboxState {
-  const res = useResource(api.inbox, [])
+  const res = useResource(['inbox'], api.inbox)
   // done is what was just read here, before slipd has said so.
   const [done, setDone] = useState<ReadonlySet<string>>(new Set())
   const items = res.data?.items.map((i) => (done.has(i.id) ? { ...i, read: true } : i))

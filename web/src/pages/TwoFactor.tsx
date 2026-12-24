@@ -7,7 +7,7 @@ import { Button, Card, CopyButton, ErrorNote, Field, Icon, Input, Modal } from '
 // See ADR-022.
 
 export function TwoFactorCard({ user, onChange }: { user: User; onChange: (totp: boolean) => void }) {
-  const status = useResource(() => api.totpStatus(), [user.totp])
+  const status = useResource(['totp-status', user.id], () => api.totpStatus(), { again: user.totp })
   const [setup, setSetup] = useState(false)
   const [confirm, setConfirm] = useState<'disable' | 'codes' | null>(null)
   const [codes, setCodes] = useState<string[] | null>(null)
@@ -71,7 +71,7 @@ export function TwoFactorCard({ user, onChange }: { user: User; onChange: (totp:
 // SetupDialog turns two-factor sign-in on. onEnabled runs as soon as it is
 // on; the recovery codes show until onClose.
 export function SetupDialog({ onClose, onEnabled }: { onClose: () => void; onEnabled: () => void }) {
-  const secret = useResource<TOTPSetup>(() => api.totpSetup(), [])
+  const secret = useResource<TOTPSetup>(['totp-setup'], () => api.totpSetup(), { once: true })
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')

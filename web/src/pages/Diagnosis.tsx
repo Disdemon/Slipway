@@ -54,7 +54,7 @@ function LiveLogs({ s, tabs }: { s: Service; tabs: ReactNode }) {
   const [draft, setDraft] = useState('')
   const [query, setQuery] = useState('')
   const [nonce, setNonce] = useState(0)
-  const logs = useResource(() => api.logs(project, env, name, { lines: 500, q: query }), [project, env, name, query, nonce])
+  const logs = useResource(['logs', project, env, name, 500, query], () => api.logs(project, env, name, { lines: 500, q: query }), { keep: 4, again: nonce })
   // more holds the lines that arrived since, after logs.data.
   const [more, setMore] = useState('')
   const [lost, setLost] = useState('')
@@ -162,9 +162,9 @@ export function DiagnosisTab({ s, start, onStarted }: {
   onStarted: () => void
 }) {
   const { project, environment: env, name } = s
-  const list = useResource(() => api.diagnoses(project, env, name), [project, env, name])
-  const plans = useResource(() => api.plans(project, { environment: env, service: name, limit: 50 }), [project, env, name])
-  const ai = useResource(api.aiSettings, [])
+  const list = useResource(['diagnoses', project, env, name], () => api.diagnoses(project, env, name))
+  const plans = useResource(['plans', project, { environment: env, service: name, limit: 50 }], () => api.plans(project, { environment: env, service: name, limit: 50 }))
+  const ai = useResource(['ai-settings'], api.aiSettings)
   const [open, setOpen] = useState<number | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -357,7 +357,7 @@ const models = [
 
 // AICard sets the AI provider in Settings.
 export function AICard() {
-  const res = useResource(api.aiSettings, [])
+  const res = useResource(['ai-settings'], api.aiSettings)
   const [editing, setEditing] = useState(false)
   const [remove, setRemove] = useState(false)
   const a = res.data

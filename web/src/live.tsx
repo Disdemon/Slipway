@@ -1,4 +1,15 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { hashKey, QueryClient, useQuery, type Query, type QueryKey } from '@tanstack/react-query'
+import { APIError } from './api'
+
+// What was fetched is kept, so that going back to a page shows it at once and
+// then refreshes. A failure is shown at once, and focusing the window asks
+// nothing (ADR-091).
+export const queries = new QueryClient({
+  defaultOptions: {
+    queries: { retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false, networkMode: 'always', structuralSharing: false },
+  },
+})
 
 // Live updates (ADR-008): slipd's event stream says what changed, and every
 // view fetches what it shows again. A missed event only means the next one,
@@ -8,17 +19,29 @@ type Live = { version: number; connected: boolean }
 
 const LiveContext = createContext<Live>({ version: 0, connected: false })
 
+// refresh fetches again what is shown, and marks the rest as old. A first
+// fetch that is under way may have missed the change, so it starts again.
+function refresh() {
+  void queries.cancelQueries({ predicate: (q: Query) => q.state.data === undefined && !q.isStatic() })
+  void queries.invalidateQueries()
+}
+
 export function LiveProvider({ children }: { children: ReactNode }) {
   const [live, setLive] = useState<Live>({ version: 0, connected: false })
   useEffect(() => {
     let timer: number | undefined
+    const changed = () => {
+      refresh()
+      setLive((l) => ({ ...l, version: l.version + 1 }))
+    }
     const bump = () => {
       // Changes come in bursts; refetch once a burst settles.
       window.clearTimeout(timer)
-      timer = window.setTimeout(() => setLive((l) => ({ ...l, version: l.version + 1 })), 150)
+      timer = window.setTimeout(changed, 150)
     }
     const es = new EventSource('/api/v1/events')
     es.addEventListener('hello', () => {
+      refresh()
       setLive((l) => ({ version: l.version + 1, connected: true }))
     })
     es.addEventListener('change', bump)
@@ -33,27 +56,64 @@ export function LiveProvider({ children }: { children: ReactNode }) {
 
 export const useLive = () => useContext(LiveContext)
 
-export type Resource<T> = { data?: T; error?: string; loading: boolean; reload: () => void }
+// old says the data is from an earlier visit, and not confirmed yet.
+export type Resource<T> = { data?: T; error?: string; loading: boolean; old: boolean; reload: () => void }
 
-// useResource fetches with load, again whenever deps change or slipd reports
-// a change. The previous data stays on screen while it refetches.
-export function useResource<T>(load: () => Promise<T>, deps: unknown[]): Resource<T> {
-  const { version } = useLive()
-  const [state, setState] = useState<{ data?: T; error?: string; loading: boolean }>({ loading: true })
-  const [nonce, setNonce] = useState(0)
-  const loadRef = useRef(load)
-  loadRef.current = load
+type Options = {
+  // keep says how many parts of the key say whose the data is: while those
+  // stay, the data of the key before stays until the new one is there.
+  // Without it, another key starts empty.
+  keep?: number
+  // again refetches when it changes.
+  again?: unknown
+  // once is for what holds a secret, or what asking for changes: it is not
+  // kept, and only reload asks again.
+  once?: boolean
+}
+
+type Box<T> = { value: T }
+
+// useResource fetches with load, again whenever slipd reports a change. key
+// is a name and what load is called with: the same key must always mean the
+// same shape of data.
+export function useResource<T>(key: QueryKey, load: () => Promise<T>, { keep, again, once }: Options = {}): Resource<T> {
+  const whose = (k: QueryKey) => hashKey(k.slice(0, keep))
+  const q = useQuery({
+    queryKey: key,
+    // Boxed, because a query may not answer undefined.
+    queryFn: async (): Promise<Box<T>> => ({ value: await load() }),
+    placeholderData: keep === undefined ? undefined : (before: Box<T> | undefined, query) => (query && whose(query.queryKey) === whose(key) ? before : undefined),
+    ...(once && { staleTime: 'static' as const, gcTime: 0 }),
+  }, queries)
+  const { refetch } = q
+  const reload = useCallback(() => void refetch(), [refetch])
+  const last = useRef(again)
   useEffect(() => {
-    let stale = false
-    loadRef
-      .current()
-      .then((data) => !stale && setState({ data, loading: false }))
-      .catch((e: unknown) => !stale && setState((s) => ({ ...s, error: e instanceof Error ? e.message : String(e), loading: false })))
-    return () => {
-      stale = true
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [version, nonce, ...deps])
-  const reload = useCallback(() => setNonce((n) => n + 1), [])
-  return { ...state, reload }
+    if (last.current === again) return
+    last.current = again
+    reload()
+  }, [again, reload])
+  // A refetch with nothing to show forgets its error: it stays until an answer.
+  const failed = useRef<{ key: string; error: string }>(undefined)
+  const hash = hashKey(key)
+  if (q.error) failed.current = { key: hash, error: q.error.message }
+  else if (q.isSuccess) failed.current = undefined
+  const error = failed.current?.key === hash ? failed.current.error : undefined
+  // What slipd says is not there is not shown from before.
+  const gone = q.error instanceof APIError && q.error.status === 404
+  return { data: gone ? undefined : q.data?.value, error, loading: q.isPending && !error, old: q.data !== undefined && !q.isFetchedAfterMount, reload }
+}
+
+// useRenewed counts up when the first fresh answer is not what an earlier
+// visit left, so that forms filled from the old one can be made again.
+export function useRenewed<T>(res: Resource<T>, of: (data: T) => unknown): number {
+  const shown = useRef<string>(undefined)
+  const renewed = useRef(0)
+  if (res.data === undefined) shown.current = undefined
+  else if (res.old) shown.current = JSON.stringify(of(res.data))
+  else if (shown.current !== undefined) {
+    if (JSON.stringify(of(res.data)) !== shown.current) renewed.current++
+    shown.current = undefined
+  }
+  return renewed.current
 }

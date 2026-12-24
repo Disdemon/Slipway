@@ -24,7 +24,7 @@ import { useCan } from '../me'
 type ProjectRoute = Extract<Route, { page: 'project' }>
 
 export function ProjectPage({ route }: { route: ProjectRoute }) {
-  const { data, error, reload } = useCluster()
+  const { data, error, old, reload } = useCluster()
   const [creating, setCreating] = useState<Creating | null>(null)
   const [newEnv, setNewEnv] = useState(false)
   const [rawAudit, setRawAudit] = useState(false)
@@ -47,6 +47,8 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
   if (!data) return <Loading className="p-10" />
   const project = data.projects.find((p) => p.name === name)
   if (!project) {
+    // One made a moment ago is not in what an earlier visit left.
+    if (old) return <Loading className="p-10" />
     return (
       <div className="p-10 text-zinc-400">
         There is no project {name}. <Link to="/" className="text-zinc-100 underline">See your projects</Link>.

@@ -7,7 +7,7 @@ import { Button, Card, Confirm, ErrorNote, Icon, Input, Pill, Time } from '../ui
 // Slipway fetches each one every hour and keeps the last copy that loaded.
 
 export function CataloguesCard() {
-  const list = useResource(api.catalogues, [])
+  const list = useResource(['catalogues'], api.catalogues)
   const [remove, setRemove] = useState<TemplateCatalogue | null>(null)
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')

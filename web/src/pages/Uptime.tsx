@@ -29,8 +29,8 @@ function errorText(e: unknown) {
 export function UptimePage() {
   const admin = useCan('admin')
   const [tab, setTab] = useState<Tab>('checks')
-  const checks = useResource(api.uptimeChecks, [])
-  const incidents = useResource(api.incidents, [])
+  const checks = useResource(['uptime-checks'], api.uptimeChecks)
+  const incidents = useResource(['incidents'], api.incidents)
   const list = checks.data ?? []
   const down = list.filter((c) => c.enabled && c.status === 'down').length
   const open = (incidents.data ?? []).filter((i) => !i.resolved_at).length
@@ -204,7 +204,7 @@ function AddCheck({ onClose, onAdded }: { onClose: () => void; onAdded: () => vo
 
 function CheckDetail({ check, onClose, onChanged }: { check: UptimeCheck; onClose: () => void; onChanged: () => void }) {
   const deploy = useCan('developer')
-  const detail = useResource(() => api.uptimeCheck(check.project, check.id), [check.project, check.id])
+  const detail = useResource(['uptime-check', check.project, check.id], () => api.uptimeCheck(check.project, check.id))
   const c = detail.data ?? check
   const [target, setTarget] = useState(check.target)
   const [expect, setExpect] = useState(check.expected_status ? String(check.expected_status) : '')
@@ -314,7 +314,7 @@ function CheckDetail({ check, onClose, onChanged }: { check: UptimeCheck; onClos
 
 function PagesTab({ checks }: { checks: UptimeCheck[] }) {
   const admin = useCan('admin')
-  const pages = useResource(api.statusPages, [])
+  const pages = useResource(['status-pages'], api.statusPages)
   const [editing, setEditing] = useState<StatusPage | 'new' | null>(null)
   return (
     <>
@@ -460,7 +460,7 @@ const title = (s: string) => s[0].toUpperCase() + s.slice(1)
 
 function IncidentsTab({ incidents, error, checks, reload }: { incidents: Incident[]; error?: string; checks: UptimeCheck[]; reload: () => void }) {
   const admin = useCan('admin')
-  const pages = useResource(api.statusPages, []).data ?? []
+  const pages = useResource(['status-pages'], api.statusPages).data ?? []
   const [writing, setWriting] = useState(false)
   const [updating, setUpdating] = useState<Incident | null>(null)
   const openList = incidents.filter((i) => !i.resolved_at)
@@ -601,7 +601,7 @@ function UpdateIncident({ incident, onClose, onDone }: { incident: Incident; onC
 }
 
 function ProbesTab() {
-  const probes = useResource(api.probes, [])
+  const probes = useResource(['probes'], api.probes)
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')

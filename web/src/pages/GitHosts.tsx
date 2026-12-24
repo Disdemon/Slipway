@@ -15,7 +15,7 @@ const tokenHint: Record<GitProvider, string> = {
 }
 
 export function GitHostsCard({ admin }: { admin: boolean }) {
-  const conns = useResource(api.gitConnections, [])
+  const conns = useResource(['git-connections'], api.gitConnections)
   const [remove, setRemove] = useState<GitConnection | null>(null)
   const list = conns.data ?? []
   const noHooks = list.length > 0 && list.every((c) => !c.hook_url)

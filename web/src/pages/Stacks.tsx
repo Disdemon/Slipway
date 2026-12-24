@@ -159,7 +159,7 @@ function StackIcon({ st, className }: { st: Stack; className: string }) {
 // StackList is the corner of the map with its stacks, after lead; on a phone
 // they are above the list of services.
 export function StackList({ project, env, lead, phone }: { project: string; env: string; lead?: ReactNode; phone?: boolean }) {
-  const { data: stacks } = useResource(() => api.stacks(project, env), [project, env])
+  const { data: stacks } = useResource(['stacks', project, env], () => api.stacks(project, env))
   const [open, setOpen] = useState<string | null>(null)
   const [update, setUpdate] = useState<string | null>(null)
   const can = useCan('developer')

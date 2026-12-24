@@ -79,7 +79,7 @@ function guessDevice() {
 
 // PasskeysCard lists the member's passkeys and adds and removes them.
 export function PasskeysCard({ user, onUser, onSignOut }: { user: User; onUser: (u: User) => void; onSignOut: () => void }) {
-  const res = useResource(api.passkeys, [])
+  const res = useResource(['passkeys'], api.passkeys)
   const [remove, setRemove] = useState<{ id: string; name: string } | null>(null)
   const [error, setError] = useState<unknown>(null)
   const keys = res.data?.passkeys ?? []
@@ -147,7 +147,7 @@ const appHelp: Record<SSOProviderID, ReactNode> = {
 
 // SSOCard sets up single sign-on providers and the rule that requires it.
 export function SSOCard({ user }: { user: User }) {
-  const res = useResource(api.sso, [])
+  const res = useResource(['sso'], api.sso)
   const [editing, setEditing] = useState<SSOProviderID | null>(null)
   const [remove, setRemove] = useState<SSOProvider | null>(null)
   const byID = new Map(res.data?.providers.map((p) => [p.id, p]))

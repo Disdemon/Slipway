@@ -138,8 +138,8 @@ export function PlanCard({ plan: p, showService }: { plan: Plan; showService?: b
 
 // ApprovalsPage is the inbox: plans waiting for someone, then recent ones.
 export function ApprovalsPage() {
-  const waiting = useResource(() => api.plans(undefined, { status: ['proposed', 'blocked'], limit: 50 }), [])
-  const recent = useResource(() => api.plans(undefined, { limit: 30 }), [])
+  const waiting = useResource(['plans', '', { status: ['proposed', 'blocked'], limit: 50 }], () => api.plans(undefined, { status: ['proposed', 'blocked'], limit: 50 }))
+  const recent = useResource(['plans', '', { limit: 30 }], () => api.plans(undefined, { limit: 30 }))
   const done = (recent.data ?? []).filter((p) => p.status !== 'proposed' && p.status !== 'blocked' && p.status !== 'no_action')
   return (
     <Page title="Approvals" about={<>Fixes the AI proposed after a diagnosis, and changes AI agents asked for over MCP. Outside production they run without asking; in production a person approves, unless
@@ -177,7 +177,7 @@ function policyWhen(p: AIPolicy): string {
 
 // AIPoliciesCard lists and adds the policies on what the AI may do.
 export function AIPoliciesCard() {
-  const res = useResource(api.aiPolicies, [])
+  const res = useResource(['ai-policies'], api.aiPolicies)
   const [adding, setAdding] = useState(false)
   const [remove, setRemove] = useState<AIPolicy | null>(null)
   const list = res.data ?? []
