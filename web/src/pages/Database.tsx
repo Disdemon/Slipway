@@ -553,24 +553,24 @@ function BackupRows({ list, active, onDownload, onRestore }: {
   return (
     <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line">
       {list.map((b) => (
-        <li key={b.number} className="flex items-center gap-3 px-4 py-2.5 text-sm">
+        // On a phone the details and buttons go below the first line. A message always has a line of its own.
+        <li key={b.number} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 text-sm">
           <span className="w-9 font-mono text-xs text-zinc-500">#{b.number}</span>
-          <Status tone={statusTone[b.status]}>{backupLabel(b)}</Status>
-          <span className="min-w-0 flex-1 truncate text-xs text-zinc-500" title={b.message || b.key}>
-            {b.status === 'failed' ? <span className="text-rose-300">{b.message}</span>
-              : b.status === 'succeeded' ? [formatSize(b.size),
-                b.format === 'restic' && (b.added ? `${formatSize(b.added)} added` : 'nothing new'),
-                b.format === 'restic' && 'encrypted', duration(b.created_at, b.finished_at), b.message].filter(Boolean).join(' · ')
-              : b.after ? `waits for #${b.after}` : b.status}
+          <span className="shrink-0"><Status tone={statusTone[b.status]}>{backupLabel(b)}</Status></span>
+          <span className="min-w-0 truncate text-xs text-zinc-500 max-sm:order-1 max-sm:basis-full sm:flex-1" title={b.key}>
+            {b.status === 'succeeded' ? [formatSize(b.size),
+              b.format === 'restic' && b.kind === 'backup' && (b.added ? `${formatSize(b.added)} added` : 'nothing new'),
+              b.format === 'restic' && b.kind === 'backup' && 'encrypted', duration(b.created_at, b.finished_at)].filter(Boolean).join(' · ')
+              : b.after && !b.finished_at ? `waits for #${b.after}` : b.status}
           </span>
-          <span className="shrink-0 text-xs text-zinc-500"><Time iso={b.created_at} /></span>
+          <span className="shrink-0 text-xs text-zinc-500 max-sm:ml-auto"><Time iso={b.created_at} /></span>
           {b.kind === 'backup' && b.status === 'succeeded' && (onDownload || onRestore) && (
-            <span className="flex shrink-0 gap-1">
+            <span className="flex shrink-0 gap-1 max-sm:order-3 max-sm:-ml-2.5 max-sm:basis-full">
               {onDownload && <Button size="sm" variant="ghost" onClick={() => onDownload(b)}>Download</Button>}
               {onRestore && <Button size="sm" variant="ghost" disabled={active} onClick={() => onRestore(b)}>Restore</Button>}
             </span>
           )}
-          {b.kind === 'restore' && <Pill>restore</Pill>}
+          {b.message && <p className={`order-2 basis-full text-xs wrap-anywhere ${b.status === 'failed' ? 'text-rose-300' : 'text-zinc-500'}`}>{b.message}</p>}
         </li>
       ))}
     </ul>
