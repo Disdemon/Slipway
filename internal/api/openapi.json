@@ -418,8 +418,7 @@
       "type": "string"
      },
      "details": {
-      "description": "What changed, with secret values left out.",
-      "type": "string"
+      "description": "What changed, with secret values left out."
      },
      "environment": {
       "type": "string"
