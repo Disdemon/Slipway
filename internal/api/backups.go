@@ -1,9 +1,14 @@
 package api
 
 import (
+	"errors"
+	"io"
+	"mime"
 	"net/http"
 	"strconv"
+	"time"
 
+	"github.com/Disdemon/Slipway/internal/controlplane"
 	"github.com/Disdemon/Slipway/internal/state"
 )
 
@@ -103,11 +108,70 @@ func (s *server) downloadBackup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	url, err := s.cp.BackupDownloadURL(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"), n)
+	if errors.Is(err, controlplane.ErrBackupStreamed) {
+		s.streamBackup(w, r, n)
+		return
+	}
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, DownloadResponse{URL: url})
+}
+
+// streamBackup sends a restic backup, which the service's server makes into
+// an archive as it goes.
+func (s *server) streamBackup(w http.ResponseWriter, r *http.Request, number int) {
+	started := false
+	err := s.cp.StreamBackup(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"), number, func(file string) io.Writer {
+		started = true
+		w.Header().Set("Content-Type", "application/gzip")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": file}))
+		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(controlplane.FileTransfer))
+		w.WriteHeader(http.StatusOK)
+		return w
+	})
+	switch {
+	case err == nil:
+		_ = http.NewResponseController(w).SetWriteDeadline(time.Time{})
+	case !started:
+		s.fail(w, err)
+	default:
+		auditNoteFrom(r.Context()).set("cut_off", true)
+		s.log.Warn("a backup's download was cut off", "service", r.PathValue("project")+"/"+r.PathValue("name"), "err", err)
+		// The browser must not take what it has for the whole archive.
+		panic(http.ErrAbortHandler)
+	}
+}
+
+// BackupRepositoriesResponse is the body of GET /api/v1/backup-repositories.
+type BackupRepositoriesResponse struct {
+	Repositories []controlplane.BackupRepositoryView `json:"repositories"`
+}
+
+// RepositoryPasswordResponse is the password of a backup repository.
+type RepositoryPasswordResponse struct {
+	Password string `json:"password"`
+}
+
+func (s *server) listBackupRepositories(w http.ResponseWriter, r *http.Request) {
+	repos, err := s.cp.BackupRepositories(r.Context())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, BackupRepositoriesResponse{Repositories: repos})
+}
+
+func (s *server) backupRepositoryPassword(w http.ResponseWriter, r *http.Request) {
+	password, err := s.cp.BackupRepositoryPassword(r.Context(), r.PathValue("id"))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, RepositoryPasswordResponse{Password: password})
 }
 
 // VolumeBackupRequest is the body of PUT .../services/{name}/volume-backup:

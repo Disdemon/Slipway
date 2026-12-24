@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
@@ -218,6 +219,7 @@ func (a *Agent) session(ctx context.Context) (received bool, err error) {
 		Paths:           true,
 		Container:       true,
 		Tunnel:          true,
+		Restic:          true,
 		Dashboard:       a.Dashboard,
 	})
 	if err != nil {
@@ -416,6 +418,49 @@ func (a *Agent) BackupURL(ctx context.Context, workload string, number uint64) (
 		return "", err
 	}
 	return resp.GetUrl(), nil
+}
+
+// ResticJob asks the control plane what a restic backup or restore needs,
+// such as its repository's password. It is never cached.
+func (a *Agent) ResticJob(ctx context.Context, req *agentv1.ResticJobRequest) (*agentv1.ResticJobResponse, error) {
+	client, err := a.connected()
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	return client.ResticJob(ctx, req)
+}
+
+// BackupObject asks the control plane about one object of a backup
+// repository.
+func (a *Agent) BackupObject(ctx context.Context, req *agentv1.BackupObjectRequest) (*agentv1.BackupObjectResponse, error) {
+	client, err := a.connected()
+	if err != nil {
+		return nil, err
+	}
+	// A list of a large repository takes a while, and is large.
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	return client.BackupObject(ctx, req, grpc.MaxCallRecvMsgSize(64<<20))
+}
+
+// SendDump opens the stream a download's archive goes to slipd on.
+func (a *Agent) SendDump(ctx context.Context) (agentv1.AgentService_SendDumpClient, error) {
+	client, err := a.connected()
+	if err != nil {
+		return nil, err
+	}
+	return client.SendDump(ctx)
+}
+
+func (a *Agent) connected() (agentv1.AgentServiceClient, error) {
+	a.clientMu.Lock()
+	defer a.clientMu.Unlock()
+	if a.client == nil {
+		return nil, ErrNotConnected
+	}
+	return a.client, nil
 }
 
 // accept verifies a signed document, caches it and makes it current.

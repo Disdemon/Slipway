@@ -139,6 +139,9 @@ func (cp *ControlPlane) BackupDownloadURL(ctx context.Context, project, env, nam
 	if b.Kind != state.KindBackup || b.Status != state.BackupSucceeded {
 		return "", &invalidArgError{fmt.Errorf("#%d is not a finished backup", number)}
 	}
+	if b.Format == state.FormatRestic {
+		return "", ErrBackupStreamed
+	}
 	return cp.presign(ctx, http.MethodGet, b.Key, DownloadURLExpiry)
 }
 
@@ -199,7 +202,13 @@ func (cp *ControlPlane) expireBackups(ctx context.Context, svc state.Service) er
 	}
 	client := cp.bucket(storage)
 	var errs []error
+	removed := 0
 	for _, b := range old {
+		if b.Status == state.BackupSucceeded && b.Format == state.FormatRestic {
+			// The node forgets its snapshot with a later backup, and its
+			// record goes then.
+			continue
+		}
 		if b.Status == state.BackupSucceeded {
 			if err := client.Delete(ctx, storage.Prefix+b.Key); err != nil {
 				errs = append(errs, fmt.Errorf("delete %s: %w", b.Key, err))
@@ -208,9 +217,11 @@ func (cp *ControlPlane) expireBackups(ctx context.Context, svc state.Service) er
 		}
 		if err := cp.store.DeleteBackupRecord(ctx, svc.ID, b.Number); err != nil {
 			errs = append(errs, err)
+			continue
 		}
+		removed++
 	}
-	cp.log.Info("old backups removed", "service", svc.Label(), "count", len(old)-len(errs))
+	cp.log.Info("old backups removed", "service", svc.Label(), "count", removed)
 	return errors.Join(errs...)
 }
 
@@ -242,7 +253,8 @@ func (cp *ControlPlane) settleBackups(ctx context.Context, nodeID string, prev m
 		if !ok {
 			continue
 		}
-		upd := state.BackupUpdate{Status: st, Message: b.GetMessage(), Size: int64(b.GetSize()), WALStart: b.GetWalStart()}
+		upd := state.BackupUpdate{Status: st, Message: b.GetMessage(), Size: int64(b.GetSize()), WALStart: b.GetWalStart(),
+			Snapshot: b.GetSnapshot(), Added: int64(b.GetAdded()), Forgotten: b.GetForgotten(), Checked: b.GetChecked()}
 		if c := b.GetCounts(); c != nil && st == state.BackupSucceeded {
 			upd.Counts = &state.Counts{Objects: int64(c.GetObjects()), Rows: int64(c.GetRows())}
 		}
@@ -265,6 +277,7 @@ func (cp *ControlPlane) settleBackups(ctx context.Context, nodeID string, prev m
 			continue
 		}
 		cp.notify(out.Change)
+		cp.restics.finished(jobID(backup.ServiceID, backup.Number))
 		if backup.Status == state.BackupFailed {
 			cp.log.Warn(string(backup.Kind)+" failed", "service", svc.Label(), "number", backup.Number, "reason", backup.Message)
 			continue
@@ -296,6 +309,9 @@ func (s *agentService) GetBackupURL(ctx context.Context, req *agentv1.GetBackupU
 	}
 	if err != nil {
 		return nil, status.Error(codes.Internal, "look up backup")
+	}
+	if b.Format == state.FormatRestic {
+		return nil, status.Error(codes.FailedPrecondition, "this backup needs a newer agent: upgrade the server")
 	}
 	method := http.MethodPut
 	if b.Kind == state.KindRestore || b.Kind == state.KindDrill || b.Kind == state.KindPITR {
@@ -332,7 +348,7 @@ func backupJobs(jobs []state.BackupJob, services []state.Service) []*agentv1.Bac
 		b := &agentv1.Backup{Workload: j.Workload, Number: uint64(j.Number), Engine: j.Engine, Kind: backupKind(j.Kind)}
 		drillJob(b, j, byWorkload[j.Workload])
 		if j.Engine == state.EngineVolumes {
-			b.Stop = j.Stop
+			b.Stop, b.Restic = j.Stop, j.Restic
 			svc := byWorkload[j.Workload]
 			w := svc.Workload()
 			for i, v := range svc.Spec.Volumes {

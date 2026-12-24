@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"strings"
 	"testing"
@@ -48,6 +49,18 @@ func (f *fakeControlPlane) Restore(_ context.Context, project, env, name string,
 
 func (f *fakeControlPlane) BackupDownloadURL(_ context.Context, project, env, name string, number int) (string, error) {
 	return "https://bucket.example.com/1.dump.gz?X-Amz-Signature=x", nil
+}
+
+func (f *fakeControlPlane) StreamBackup(_ context.Context, _, _, _ string, _ int, _ func(string) io.Writer) error {
+	return controlplane.ErrNotFound
+}
+
+func (f *fakeControlPlane) BackupRepositories(context.Context) ([]controlplane.BackupRepositoryView, error) {
+	return []controlplane.BackupRepositoryView{}, nil
+}
+
+func (f *fakeControlPlane) BackupRepositoryPassword(context.Context, string) (string, error) {
+	return "p", nil
 }
 
 func (f *fakeControlPlane) SetVolumeBackup(_ context.Context, project, env, name string, v state.VolumeBackup) (controlplane.ServiceView, error) {

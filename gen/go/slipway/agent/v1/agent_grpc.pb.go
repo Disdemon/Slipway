@@ -34,6 +34,9 @@ const (
 	AgentService_Shell_FullMethodName                    = "/slipway.agent.v1.AgentService/Shell"
 	AgentService_Uptime_FullMethodName                   = "/slipway.agent.v1.AgentService/Uptime"
 	AgentService_ShipWAL_FullMethodName                  = "/slipway.agent.v1.AgentService/ShipWAL"
+	AgentService_ResticJob_FullMethodName                = "/slipway.agent.v1.AgentService/ResticJob"
+	AgentService_BackupObject_FullMethodName             = "/slipway.agent.v1.AgentService/BackupObject"
+	AgentService_SendDump_FullMethodName                 = "/slipway.agent.v1.AgentService/SendDump"
 )
 
 // AgentServiceClient is the client API for AgentService service.
@@ -95,6 +98,17 @@ type AgentServiceClient interface {
 	// to upload and gets a URL for each, and reports the ones it uploaded.
 	// See docs/adr/0042-restore-drills-and-pitr.md.
 	ShipWAL(ctx context.Context, in *ShipWALRequest, opts ...grpc.CallOption) (*ShipWALResponse, error)
+	// ResticJob returns what a restic backup or restore of the calling node
+	// needs but the desired state must not carry, such as the repository's
+	// password. See docs/adr/0090-restic-volume-backups.md.
+	ResticJob(ctx context.Context, in *ResticJobRequest, opts ...grpc.CallOption) (*ResticJobResponse, error)
+	// BackupObject is one request of a node's restic to its repository. The
+	// node never holds the storage's keys: slipd answers a read or an upload
+	// with a URL for that one object, and looks, lists and deletes itself.
+	BackupObject(ctx context.Context, in *BackupObjectRequest, opts ...grpc.CallOption) (*BackupObjectResponse, error)
+	// SendDump carries the archive of a backup that a StartDumpRequest asked
+	// for, from the node to slipd.
+	SendDump(ctx context.Context, opts ...grpc.CallOption) (grpc.ClientStreamingClient[SendDumpRequest, SendDumpResponse], error)
 }
 
 type agentServiceClient struct {
@@ -294,6 +308,39 @@ func (c *agentServiceClient) ShipWAL(ctx context.Context, in *ShipWALRequest, op
 	return out, nil
 }
 
+func (c *agentServiceClient) ResticJob(ctx context.Context, in *ResticJobRequest, opts ...grpc.CallOption) (*ResticJobResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ResticJobResponse)
+	err := c.cc.Invoke(ctx, AgentService_ResticJob_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *agentServiceClient) BackupObject(ctx context.Context, in *BackupObjectRequest, opts ...grpc.CallOption) (*BackupObjectResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(BackupObjectResponse)
+	err := c.cc.Invoke(ctx, AgentService_BackupObject_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *agentServiceClient) SendDump(ctx context.Context, opts ...grpc.CallOption) (grpc.ClientStreamingClient[SendDumpRequest, SendDumpResponse], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &AgentService_ServiceDesc.Streams[5], AgentService_SendDump_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[SendDumpRequest, SendDumpResponse]{ClientStream: stream}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type AgentService_SendDumpClient = grpc.ClientStreamingClient[SendDumpRequest, SendDumpResponse]
+
 // AgentServiceServer is the server API for AgentService service.
 // All implementations must embed UnimplementedAgentServiceServer
 // for forward compatibility.
@@ -353,6 +400,17 @@ type AgentServiceServer interface {
 	// to upload and gets a URL for each, and reports the ones it uploaded.
 	// See docs/adr/0042-restore-drills-and-pitr.md.
 	ShipWAL(context.Context, *ShipWALRequest) (*ShipWALResponse, error)
+	// ResticJob returns what a restic backup or restore of the calling node
+	// needs but the desired state must not carry, such as the repository's
+	// password. See docs/adr/0090-restic-volume-backups.md.
+	ResticJob(context.Context, *ResticJobRequest) (*ResticJobResponse, error)
+	// BackupObject is one request of a node's restic to its repository. The
+	// node never holds the storage's keys: slipd answers a read or an upload
+	// with a URL for that one object, and looks, lists and deletes itself.
+	BackupObject(context.Context, *BackupObjectRequest) (*BackupObjectResponse, error)
+	// SendDump carries the archive of a backup that a StartDumpRequest asked
+	// for, from the node to slipd.
+	SendDump(grpc.ClientStreamingServer[SendDumpRequest, SendDumpResponse]) error
 	mustEmbedUnimplementedAgentServiceServer()
 }
 
@@ -407,6 +465,15 @@ func (UnimplementedAgentServiceServer) Uptime(context.Context, *UptimeRequest) (
 }
 func (UnimplementedAgentServiceServer) ShipWAL(context.Context, *ShipWALRequest) (*ShipWALResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ShipWAL not implemented")
+}
+func (UnimplementedAgentServiceServer) ResticJob(context.Context, *ResticJobRequest) (*ResticJobResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ResticJob not implemented")
+}
+func (UnimplementedAgentServiceServer) BackupObject(context.Context, *BackupObjectRequest) (*BackupObjectResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method BackupObject not implemented")
+}
+func (UnimplementedAgentServiceServer) SendDump(grpc.ClientStreamingServer[SendDumpRequest, SendDumpResponse]) error {
+	return status.Error(codes.Unimplemented, "method SendDump not implemented")
 }
 func (UnimplementedAgentServiceServer) mustEmbedUnimplementedAgentServiceServer() {}
 func (UnimplementedAgentServiceServer) testEmbeddedByValue()                      {}
@@ -660,6 +727,49 @@ func _AgentService_ShipWAL_Handler(srv interface{}, ctx context.Context, dec fun
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AgentService_ResticJob_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ResticJobRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentServiceServer).ResticJob(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AgentService_ResticJob_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentServiceServer).ResticJob(ctx, req.(*ResticJobRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AgentService_BackupObject_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(BackupObjectRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentServiceServer).BackupObject(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AgentService_BackupObject_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentServiceServer).BackupObject(ctx, req.(*BackupObjectRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AgentService_SendDump_Handler(srv interface{}, stream grpc.ServerStream) error {
+	return srv.(AgentServiceServer).SendDump(&grpc.GenericServerStream[SendDumpRequest, SendDumpResponse]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type AgentService_SendDumpServer = grpc.ClientStreamingServer[SendDumpRequest, SendDumpResponse]
+
 // AgentService_ServiceDesc is the grpc.ServiceDesc for AgentService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -707,6 +817,14 @@ var AgentService_ServiceDesc = grpc.ServiceDesc{
 			MethodName: "ShipWAL",
 			Handler:    _AgentService_ShipWAL_Handler,
 		},
+		{
+			MethodName: "ResticJob",
+			Handler:    _AgentService_ResticJob_Handler,
+		},
+		{
+			MethodName: "BackupObject",
+			Handler:    _AgentService_BackupObject_Handler,
+		},
 	},
 	Streams: []grpc.StreamDesc{
 		{
@@ -733,6 +851,11 @@ var AgentService_ServiceDesc = grpc.ServiceDesc{
 			StreamName:    "Shell",
 			Handler:       _AgentService_Shell_Handler,
 			ServerStreams: true,
+			ClientStreams: true,
+		},
+		{
+			StreamName:    "SendDump",
+			Handler:       _AgentService_SendDump_Handler,
 			ClientStreams: true,
 		},
 	},

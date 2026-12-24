@@ -24,7 +24,7 @@
     },
     {
       "customType": "regex",
-      "description": "The images the agent runs, pinned in Go: Caddy, the registry, BuildKit, cloudflared and the helpers' Alpine",
+      "description": "The images the agent runs, pinned in Go: Caddy, the registry, BuildKit, cloudflared, restic and the helpers' Alpine",
       "managerFilePatterns": [
         "/^internal/reconcile/(proxy|tunnel)\\.go$/",
         "/^internal/registry/registry\\.go$/",
@@ -33,7 +33,7 @@
         "/^internal/backup/volumes\\.go$/"
       ],
       "matchStrings": [
-        "(?:Default\\w*Image|HelperImage|prepareBase|\\tImage)\\s*= \"(?<depName>[^\":]+):(?<currentValue>[^\"]+)\""
+        "(?:Default\\w*Image|HelperImage|ResticImage|prepareBase|\\tImage)\\s*= \"(?<depName>[^\":]+):(?<currentValue>[^\"]+)\""
       ],
       "datasourceTemplate": "docker"
     },
@@ -79,6 +79,14 @@
       "schedule": [
         "before 6am on monday"
       ]
+    },
+    {
+      "description": "The restic servers run, and the one the tests build from tools/restic: move them together",
+      "matchPackageNames": [
+        "restic/restic",
+        "github.com/restic/restic"
+      ],
+      "groupName": "restic"
     },
     {
       "matchPackageNames": [

@@ -140,6 +140,7 @@ type ControlPlane struct {
 	hub      *hub
 	requests requests
 	shells   shells
+	restics  restics
 	reports  *reports
 	events   *Broker
 	// waits is what the servers were last told that pending deploys wait
