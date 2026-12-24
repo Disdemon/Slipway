@@ -27,6 +27,7 @@ import (
 	"github.com/Disdemon/Slipway/internal/desiredstate"
 	"github.com/Disdemon/Slipway/internal/discover"
 	"github.com/Disdemon/Slipway/internal/gitsource"
+	"github.com/Disdemon/Slipway/internal/imageauth"
 	"github.com/Disdemon/Slipway/internal/jointoken"
 	"github.com/Disdemon/Slipway/internal/mesh"
 	"github.com/Disdemon/Slipway/internal/pki"
@@ -94,6 +95,9 @@ type Config struct {
 	// ResolveBranch finds the commit at a branch's head; tests replace it.
 	// Nil means gitsource.ResolveBranch over GitHTTP.
 	ResolveBranch func(ctx context.Context, repo, branch, token string) (string, error)
+	// DefaultBranch finds the branch a repository starts on; tests replace
+	// it. Nil means gitsource.DefaultBranch over GitHTTP.
+	DefaultBranch func(ctx context.Context, repo, token string) (string, error)
 	// ReadRepoFile reads a file of a repository at a commit; tests replace
 	// it. Nil means gitsource.ReadFile over GitHTTP.
 	ReadRepoFile func(ctx context.Context, repo, commit, name, token string) ([]byte, error)
@@ -150,7 +154,10 @@ type ControlPlane struct {
 	digests       *registry.Digests
 	linkUses      linkLimiter
 	resolveBranch func(ctx context.Context, repo, branch, token string) (string, error)
-	readRepoFile  func(ctx context.Context, repo, commit, name, token string) ([]byte, error)
+	defaultBranch func(ctx context.Context, repo, token string) (string, error)
+	// imagePorts reads the ports an image names; tests replace it.
+	imagePorts   func(ctx context.Context, image string, login *imageauth.Login) ([]string, error)
+	readRepoFile func(ctx context.Context, repo, commit, name, token string) ([]byte, error)
 	// sources keeps the source slip up uploads.
 	sources   sourceStore
 	github    *gitsource.StatusClient
@@ -263,7 +270,15 @@ func New(cfg Config, store state.Store) (*ControlPlane, error) {
 			return gitsource.ReadFile(ctx, hc, api, repo, commit, name, token)
 		}
 	}
+	defaultBranch := cfg.DefaultBranch
+	if defaultBranch == nil {
+		hc := cfg.GitHTTP
+		defaultBranch = func(ctx context.Context, repo, token string) (string, error) {
+			return gitsource.DefaultBranch(ctx, hc, repo, token)
+		}
+	}
 	cp := &ControlPlane{
+		defaultBranch: defaultBranch,
 		alertNow:      make(chan struct{}, 1),
 		ciNow:         make(chan struct{}, 1),
 		ciHolds:       map[string]time.Time{},
@@ -311,6 +326,7 @@ func New(cfg Config, store state.Store) (*ControlPlane, error) {
 		certs:         certState{kick: make(chan struct{}, 1)},
 		acmeDirectory: cfg.ACMEDirectory,
 	}
+	cp.imagePorts = cp.digests.Ports
 	if cp.imageDigest == nil {
 		cp.imageDigest = cp.lookupDigest
 	}

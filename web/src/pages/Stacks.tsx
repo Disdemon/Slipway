@@ -25,18 +25,19 @@ const guessName = (src: string) =>
     .replace(/^[^a-z]+|-+$/g, '')
     .slice(0, 32)
 
-export function CreateStack({ project, env, onClose, onCreated }: {
+export function CreateStack({ initial, project, env, onClose, onCreated }: {
+  initial?: { source?: string; branch?: string; path?: string }
   project: string
   env: string
   onClose: () => void
   onCreated: () => void
 }) {
   const [from, setFrom] = useState<'git' | 'paste'>('git')
-  const [repo, setRepo] = useState('')
-  const [branch, setBranch] = useState('main')
-  const [path, setPath] = useState('')
+  const [repo, setRepo] = useState(initial?.source ?? '')
+  const [branch, setBranch] = useState(initial?.branch || 'main')
+  const [path, setPath] = useState(initial?.path ?? '')
   const [content, setContent] = useState('')
-  const [name, setName] = useState('')
+  const [name, setName] = useState(() => guessName(initial?.source ?? ''))
   const [named, setNamed] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')

@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { api, PRODUCTION, type Engine, type Environment, type Node, type Project, type Service } from '../api'
+import { api, PRODUCTION, type Environment, type Node, type Project, type Service } from '../api'
 import { RulesCard } from './AlertRules'
 import { ServiceTile } from '../logos'
 import { PreviewsCard } from './Previews'
@@ -7,12 +7,9 @@ import { plural, useCluster, worst } from '../cluster'
 import { Link, marketPath, navigate, projectPath, servicePath, type Route } from '../router'
 import { Button, Card, Confirm, ErrorNote, Field, Icon, Input, Loading, Menu, MenuItem, Modal, Pill, StatusDot, Tabs, Time, shortCommit, toast } from '../ui'
 import { Canvas } from './Canvas'
-import { PullsAs } from './Registries'
-import { CreateBox, engineOf, ImageVersions, type Creating } from './Create'
+import { CreateBox, type Creating } from './Create'
+import { CreateService } from './CreateService'
 import { CreateDatabase } from './Database'
-import { cleanHost, domainHint, FreeAddress } from './AddDomain'
-import { cleanFolder, folderName } from './ServiceEditors'
-import { RepoPicker } from './GitHub'
 import { SharedCard } from './Shared'
 import { ChangesBar, openReview, ReviewCard } from './Changes'
 import { CopyChanges } from './CopyChanges'
@@ -119,7 +116,8 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
           onSave={services.length > 0 && !environment.preview ? () => { setCreating(null); setSaving(true) } : undefined} project={name} />
       )}
       {(creating?.kind === 'image' || creating?.kind === 'git') && environment && (
-        <CreateService kind={creating.kind} initial={creating} onDatabase={(engine) => setCreating({ kind: 'database', engine })} project={name} env={env} nodes={data.nodes} onClose={() => setCreating(null)} onCreated={(svc) => {
+        <CreateService kind={creating.kind} initial={creating} onDatabase={(engine) => setCreating({ kind: 'database', engine })}
+          onCompose={(source, branch, path) => setCreating({ kind: 'compose', source, branch, path })} project={name} env={env} nodes={data.nodes} services={services} onClose={() => setCreating(null)} onCreated={(svc) => {
           reload()
           navigate(servicePath(name, env, svc))
         }} />
@@ -131,7 +129,7 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
         }} />
       )}
       {creating?.kind === 'compose' && environment && (
-        <CreateStack project={name} env={env} onClose={() => setCreating(null)} onCreated={reload} />
+        <CreateStack initial={creating} project={name} env={env} onClose={() => setCreating(null)} onCreated={reload} />
       )}
       {saving && <SaveTemplate project={name} env={env} onClose={() => setSaving(false)} />}
       {exporting && <ExportEnvironment project={name} env={env} onClose={() => setExporting(false)} />}
@@ -238,158 +236,6 @@ function PreviewBanner({ project, env }: { project: string; env: Environment }) 
           onClose={() => setRemove(false)} />
       )}
     </div>
-  )
-}
-
-const nameRe = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/
-
-// guess names a service after the last part of its image or repository,
-// without a tag, digest or .git.
-function guess(kind: 'image' | 'git', src: string): string {
-  const s = kind === 'image' ? src.replace(/:[^/]*$/, '') : src
-  const last = (s.trim().replace(/\/+$/, '').split('/').at(-1) ?? '').replace(/[:@].*$/, '').replace(/\.git$/, '')
-  return last.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 63).replace(/-+$/, '')
-}
-
-function CreateService({ kind, initial, project, env, nodes, onDatabase, onClose, onCreated }: {
-  onDatabase: (engine: Engine) => void
-  kind: 'image' | 'git'
-  initial: Creating
-  project: string
-  env: string
-  nodes: Node[]
-  onClose: () => void
-  onCreated: (name: string) => void
-}) {
-  const [source, setSource] = useState(initial.source ?? '')
-  const [branch, setBranch] = useState(initial.branch ?? 'main')
-  const [name, setName] = useState(() => guess(kind, initial.source ?? ''))
-  const [named, setNamed] = useState(false)
-  // Slipway hears of pushes only to repositories that are yours.
-  const foreign = !!initial.foreign && (kind === 'git' ? source : source.split(':')[0]) === initial.source
-  const engine = kind === 'image' ? engineOf(source) : undefined
-  const [port, setPort] = useState('')
-  const [domain, setDomain] = useState('')
-  const [folder, setFolder] = useState('')
-  const [more, setMore] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-
-  // The first app from git also picks the server that builds.
-  const admin = useCan('admin')
-  const noBuilder = kind === 'git' && !nodes.some((n) => n.builder)
-  const able = nodes.filter((n) => n.connected)
-  const [picked, setBuilder] = useState('')
-  const builder = picked || able[0]?.id || ''
-
-  // The name follows the source until it is typed.
-  const onSource = (v: string) => {
-    setSource(v)
-    if (!named) setName(guess(kind, v))
-  }
-
-  const submit = async (e: FormEvent) => {
-    e.preventDefault()
-    setError('')
-    if (!nameRe.test(name)) return setError('Give the service a name: lowercase letters, digits and dashes.')
-    const p = port ? Number(port) : undefined
-    if (port && (!Number.isInteger(p) || p! < 1 || p! > 65535)) return setError(`${port} is not a port.`)
-    const keep = cleanFolder(folder)
-    if (folder.trim() && !keep) return setError(`${folder.trim()} is not a folder to keep. Give its full path, such as /data.`)
-    setBusy(true)
-    try {
-      if (noBuilder) await api.setBuilder(builder, {})
-      await api.putService(project, env, name, {
-        name,
-        image: kind === 'image' ? source.trim() : '',
-        git: kind === 'git' ? { repository: source.trim(), branch: branch.trim() || 'main' } : undefined,
-        domains: cleanHost(domain) ? [{ host: cleanHost(domain), port: p }] : undefined,
-        health: p && !cleanHost(domain) ? { port: p } : undefined,
-        volumes: keep ? [{ name: folderName(name, keep, []), path: keep }] : undefined,
-      })
-      onClose()
-      onCreated(name)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
-      setBusy(false)
-    }
-  }
-
-  return (
-    <Modal wide title={<span className="flex items-center gap-2.5"><Icon name={kind === 'git' ? 'git' : 'box'} className="size-5 text-zinc-400" />{kind === 'git' ? 'Deploy a git repository' : 'Deploy a Docker image'}</span>} onClose={onClose}>
-      <form onSubmit={submit} className="space-y-4">
-        {kind === 'git' ? (
-          <>
-            {!initial.source && <RepoPicker selected={source} onPick={(r) => { onSource(r.url); setBranch(r.default_branch || 'main') }} />}
-            <div className="grid gap-3 sm:grid-cols-[1fr_8rem]">
-              <Field label="Repository">
-                <Input mono value={source} onChange={(e) => onSource(e.target.value)} placeholder="https://github.com/you/app" />
-              </Field>
-              <Field label="Branch"><Input mono value={branch} onChange={(e) => setBranch(e.target.value)} /></Field>
-            </div>
-            <p className="-mt-2 text-xs text-zinc-500">Built from its Dockerfile, or without one by detecting the language{foreign ? '. This is someone else’s repository, so you run their code. It does not update by itself: press Deploy to get a newer version.' : ', and again on every push.'}</p>
-          </>
-        ) : (
-          <>
-            <Field label="Image">
-              <Input mono value={source} onChange={(e) => onSource(e.target.value)} placeholder="ghcr.io/you/app:1.0 or nginx:1.27" autoFocus />
-            </Field>
-            <ImageVersions image={source} onPick={onSource} />
-            <PullsAs image={source} />
-            {engine ? (
-              <p role="note" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line-strong bg-raised px-3.5 py-2.5 text-sm text-zinc-300">
-                Slipway can run {engine.label} for you, with passwords, storage and backups.
-                <Button size="sm" onClick={() => onDatabase(engine.id)}>Use that</Button>
-              </p>
-            ) : foreign && <p className="text-xs text-amber-300/90">Anyone can upload an image under any name. Check that {source.split('/')[0]} is who you expect.</p>}
-          </>
-        )}
-        <Field label="Service name" hint={<>Your other services reach it at <span className="font-mono text-zinc-400">{name || 'name'}{env === PRODUCTION ? '' : '.' + env}.{project}.internal</span></>}>
-          <Input mono value={name} onChange={(e) => { setNamed(true); setName(e.target.value.toLowerCase()) }} placeholder="web" />
-        </Field>
-        <div className="grid gap-3 sm:grid-cols-[1fr_7rem]">
-          <div className="space-y-1.5">
-            <Field label="Public domain (optional)" hint={domainHint(domain)}>
-              <Input mono value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="app.example.com" />
-            </Field>
-            {!domain && <FreeAddress project={project} env={env} name={nameRe.test(name) ? name : ''} onPick={setDomain} />}
-          </div>
-          <Field label="App port" ><Input mono value={port} onChange={(e) => setPort(e.target.value.replace(/\D/g, ''))} placeholder="80" inputMode="numeric" /></Field>
-        </div>
-        {more ? (
-          <Field label="Folder to keep" hint="If the app saves files, such as uploads or a SQLite database, give their folder. Everything else is replaced at each deploy.">
-            <Input mono autoFocus value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="/data" />
-          </Field>
-        ) : (
-          <button type="button" onClick={() => setMore(true)} className="flex items-center gap-1.5 text-sm text-zinc-400 hover:text-zinc-100">
-            <Icon name="plus" className="size-3.5" /> Keep files the app saves, such as uploads
-          </button>
-        )}
-        {noBuilder && (nodes.length === 0 ? (
-          <p role="note" className="rounded-lg border border-amber-500/25 bg-amber-500/10 px-3.5 py-2.5 text-sm text-amber-200">There is no server to build and run it yet. <Link to="/servers" className="underline">Add a server</Link> first.</p>
-        ) : !admin ? (
-          <p role="note" className="rounded-lg border border-amber-500/25 bg-amber-500/10 px-3.5 py-2.5 text-sm text-amber-200">No server builds apps yet. Ask an admin to choose one on the Servers page.</p>
-        ) : able.length === 0 ? (
-          <p role="note" className="rounded-lg border border-amber-500/25 bg-amber-500/10 px-3.5 py-2.5 text-sm text-amber-200">Building needs a connected server, and none is connected right now. <Link to="/servers" className="underline">See your servers</Link>.</p>
-        ) : able.length === 1 ? (
-          <p className="text-xs text-zinc-500">It is built on <span className="text-zinc-300">{able[0].hostname}</span>, using at most half of it. You can change that on the server’s own page.</p>
-        ) : (
-          <Field label="Server that builds" hint="It builds this and later apps from git, using at most half of itself. You can change that on the server’s own page.">
-            <select value={builder} onChange={(e) => setBuilder(e.target.value)} className="h-9 w-full rounded-lg border border-line-strong bg-canvas px-2.5 text-sm text-zinc-100 focus:border-accent focus:outline-none">
-              {able.map((n) => <option key={n.id} value={n.id}>{n.hostname}</option>)}
-            </select>
-          </Field>
-        ))}
-        {error && <ErrorNote>{error}</ErrorNote>}
-        <div className="flex items-center justify-between gap-2 pt-2">
-          <span className="text-xs text-zinc-500">You can add variables next.</span>
-          <div className="flex gap-2">
-            <Button variant="ghost" onClick={onClose}>Cancel</Button>
-            <Button variant="accent" type="submit" busy={busy} disabled={!source.trim() || (noBuilder && (!admin || !builder))}><Icon name="rocket" /> Deploy</Button>
-          </div>
-        </div>
-      </form>
-    </Modal>
   )
 }
 

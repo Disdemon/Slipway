@@ -21,7 +21,7 @@ slip run --name api --image you/api:1 --domain api.example.com:3000   # containe
 
 ## No domain of your own?
 
-Choose **Free address** when you add a domain, or **Use a free address** when you create the app. Slipway fills in a name such as `web-default.203-0-113-7.sslip.io`, which holds your server's public IP address. It works without any DNS setup, and gets HTTPS like any other domain.
+An app you create gets a free address by itself. For one you have, choose **Free address** when you add a domain. Slipway fills in a name such as `web-default.203-0-113-7.sslip.io`, which holds your server's public IP address. It works without any DNS setup, and gets HTTPS like any other domain.
 
 - [sslip.io](https://sslip.io) is a public DNS service that Slipway does not run. Use a domain of your own for anything people rely on.
 - The address belongs to one server. If the service moves to another server, remove the address and add a new one.

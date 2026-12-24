@@ -9,11 +9,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/netip"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -108,6 +110,69 @@ func (d *Digests) Digest(ctx context.Context, image string, login *imageauth.Log
 		}
 	}
 	return "", fmt.Errorf("%s did not say which version %s:%s is", host, repo, tag)
+}
+
+// Ports returns the ports that an image says it answers on, as in 80/tcp. login is as in Digest.
+func (d *Digests) Ports(ctx context.Context, image string, login *imageauth.Login) ([]string, error) {
+	host, repo, tag := splitImage(image)
+	if _, digest, ok := strings.Cut(image, "@"); ok {
+		tag = digest
+	}
+	base := "https://" + host + "/v2/" + repo
+	var auth string
+	get := func(path string, v any) error {
+		resp, err := d.ask(ctx, http.MethodGet, base+path, auth)
+		if err == nil && resp.StatusCode == http.StatusUnauthorized && auth == "" {
+			resp.Body.Close()
+			if auth, err = d.authorize(ctx, resp.Header.Get("Www-Authenticate"), "repository:"+repo+":pull", login); err == nil {
+				resp, err = d.ask(ctx, http.MethodGet, base+path, auth)
+			}
+		}
+		if err != nil {
+			return fmt.Errorf("%s: %w", host, err)
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			return fmt.Errorf("%s answered %d", host, resp.StatusCode)
+		}
+		return json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(v)
+	}
+	var m struct {
+		Manifests []struct {
+			Digest   string `json:"digest"`
+			Platform struct {
+				OS   string `json:"os"`
+				Arch string `json:"architecture"`
+			} `json:"platform"`
+		} `json:"manifests"`
+		Config struct {
+			Digest string `json:"digest"`
+		} `json:"config"`
+	}
+	if err := get("/manifests/"+url.PathEscape(tag), &m); err != nil {
+		return nil, err
+	}
+	// The ports of one platform are those of the others.
+	for _, p := range m.Manifests {
+		if p.Platform.OS == "linux" && p.Platform.Arch != "unknown" && digestRe.MatchString(p.Digest) {
+			if err := get("/manifests/"+p.Digest, &m); err != nil {
+				return nil, err
+			}
+			break
+		}
+	}
+	if !digestRe.MatchString(m.Config.Digest) {
+		return nil, fmt.Errorf("%s does not say what %s:%s holds", host, repo, tag)
+	}
+	var c struct {
+		Config struct {
+			ExposedPorts map[string]struct{} `json:"ExposedPorts"`
+		} `json:"config"`
+	}
+	if err := get("/blobs/"+m.Config.Digest, &c); err != nil {
+		return nil, err
+	}
+	return slices.Sorted(maps.Keys(c.Config.ExposedPorts)), nil
 }
 
 func (d *Digests) ask(ctx context.Context, method, u, auth string) (*http.Response, error) {

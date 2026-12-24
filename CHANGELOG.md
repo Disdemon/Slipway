@@ -208,6 +208,11 @@ workflow fails for a tag without one.
 - **Get the newest version** of an image such as `app:latest`, in the service's
   menu or with `slip redeploy --newest`. Slipway then knows exactly which version
   runs: every replica runs the same one, and a rollback brings the old one back.
+- **Deploy a repository with its address alone.** Slipway looks at it first and
+  fills in the branch, the port its Dockerfile names and the variables in its
+  `.env.example` or Compose file. It makes the database it asks for, makes up its secrets, and
+  gives it a working address. An image's port is filled in too.
+- Fixed: creating an app with the name of one that exists replaced that one.
 - **Inbox**: a button next to the logo shows what happened while you were away:
   alerts, fixes waiting for your approval and new versions of Slipway. Everyone
   has their own, with what they have not read yet marked.

@@ -94,6 +94,7 @@ later record supersedes an earlier one instead.
 | [086](0086-automatic-scaling.md) | Automatic scaling | Accepted |
 | [087](0087-cloudflare.md) | Cloudflare: visitors' addresses, the cache and a tunnel | Accepted |
 | [088](0088-ready-made-parts.md) | Ready-made parts first, and kept up to date | Accepted |
+| [089](0089-first-ten-minutes.md) | Look before asking: deploying a repository from its address alone | Accepted |
 
 ## Template
 
