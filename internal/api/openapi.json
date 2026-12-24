@@ -550,6 +550,10 @@
    "Backup": {
     "description": "One backup or restore of a database, or of a service's volumes.",
     "properties": {
+     "added": {
+      "description": "How many bytes a restic backup added to the repository.",
+      "type": "integer"
+     },
      "after": {
       "description": "The backup a restore of volumes waits for: the one it makes of what is there first.",
       "type": "integer"
@@ -579,6 +583,10 @@
        "null"
       ]
      },
+     "format": {
+      "description": "Restic for a volume backup that is a snapshot in the service's repository, and empty for a whole archive.",
+      "type": "string"
+     },
      "key": {
       "description": "The object's key in the bucket, under the storage's prefix.",
       "type": "string"
@@ -605,6 +613,9 @@
      },
      "size": {
       "type": "integer"
+     },
+     "snapshot": {
+      "type": "string"
      },
      "status": {
       "enum": [
@@ -635,6 +646,61 @@
      "number",
      "status",
      "trigger"
+    ],
+    "type": "object"
+   },
+   "BackupRepositoriesResponse": {
+    "description": "",
+    "properties": {
+     "repositories": {
+      "items": {
+       "$ref": "#/components/schemas/BackupRepositoryView"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "repositories"
+    ],
+    "type": "object"
+   },
+   "BackupRepositoryView": {
+    "description": "A service's restic repository as the API shows it.",
+    "properties": {
+     "address": {
+      "description": "Opens it with restic and the storage's keys.",
+      "type": "string"
+     },
+     "checked_at": {
+      "format": "date-time",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "created_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "environment": {
+      "type": "string"
+     },
+     "id": {
+      "type": "string"
+     },
+     "project": {
+      "type": "string"
+     },
+     "service": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "created_at",
+     "environment",
+     "id",
+     "project",
+     "service"
     ],
     "type": "object"
    },
@@ -6769,6 +6835,18 @@
     ],
     "type": "object"
    },
+   "RepositoryPasswordResponse": {
+    "description": "The password of a backup repository.",
+    "properties": {
+     "password": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "password"
+    ],
+    "type": "object"
+   },
    "Requests": {
     "description": "Counts requests by how they were answered. `p50_ms` and `p95_ms` are the response times, in milliseconds, that half and 95% of them stayed within.",
     "properties": {
@@ -11360,6 +11438,83 @@
     "tags": [
      "Members and tokens"
     ]
+   }
+  },
+  "/api/v1/backup-repositories": {
+   "get": {
+    "description": "Those of deleted services are listed too.",
+    "operationId": "listRepositoriesOfFolderBackups",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BackupRepositoriesResponse"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "List the repositories of folder backups",
+    "tags": [
+     "Databases, files and backups"
+    ],
+    "x-role": "Admin"
+   }
+  },
+  "/api/v1/backup-repositories/{id}/password": {
+   "get": {
+    "description": "It opens the backups with restic, without Slipway.",
+    "operationId": "showRepositoryPassword",
+    "parameters": [
+     {
+      "description": "The repository's ID, which is its service's.",
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RepositoryPasswordResponse"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Show a repository's password",
+    "tags": [
+     "Databases, files and backups"
+    ],
+    "x-role": "Admin"
    }
   },
   "/api/v1/backup-storage": {
@@ -16546,7 +16701,8 @@
   },
   "/api/v1/projects/{project}/services/{name}/backups/{number}/download": {
    "get": {
-    "operationId": "getLinkToDownloadBackup",
+    "description": "A link for a whole archive; a restic backup is sent as a .tar.gz.",
+    "operationId": "downloadBackup",
     "parameters": [
      {
       "description": "The project's name.",
@@ -16587,6 +16743,7 @@
     "responses": {
      "200": {
       "content": {
+       "application/gzip": {},
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/DownloadResponse"
@@ -16606,7 +16763,7 @@
       "description": "What is wrong."
      }
     },
-    "summary": "Get a link to download a backup",
+    "summary": "Download a backup",
     "tags": [
      "Databases, files and backups"
     ],
@@ -24468,7 +24625,7 @@
     "listBackups",
     "backUpNow",
     "restoreBackup",
-    "getLinkToDownloadBackup",
+    "downloadBackup",
     "setBackupsOfServiceFolders",
     "testRestoreNow",
     "setRestoreTests",
@@ -24478,7 +24635,9 @@
     "pointServicesAtRestoredDatabase",
     "showWhereBackupsAreKept",
     "setWhereBackupsAreKept",
-    "forgetWhereBackupsAreKept"
+    "forgetWhereBackupsAreKept",
+    "listRepositoriesOfFolderBackups",
+    "showRepositoryPassword"
    ],
    "x-slug": "data"
   },

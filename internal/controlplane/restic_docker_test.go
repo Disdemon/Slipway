@@ -74,9 +74,9 @@ func TestResticVolumesInDocker(t *testing.T) {
 		ln /data/sub/a.txt /data/hard && ln -s sub/a.txt /data/sym && chown 1002:1003 /data/sub /uploads && chmod 750 /data/sub &&
 		echo up > /uploads/u`)
 	sh(`apk add --no-cache attr >/dev/null && setfattr -n user.note -v kept /data/sub/a.txt`)
-	state := `stat -c '%n %u:%g %a %h' /data/sub /data/sub/a.txt /data/hard /uploads && readlink /data/sym &&
+	look := `stat -c '%n %u:%g %a %h' /data/sub /data/sub/a.txt /data/hard /uploads && readlink /data/sym &&
 		cat /data/hard /uploads/u && ls /data /uploads && getfattr --only-values -n user.note /data/sub/a.txt`
-	want := sh(state)
+	want := sh(look)
 
 	h.work()
 	b := h.backups()[first.Number]
@@ -92,7 +92,7 @@ func TestResticVolumesInDocker(t *testing.T) {
 	h.must(err)
 	h.work()
 	h.backups()
-	if got := sh(state); got != want {
+	if got := sh(look); got != want {
 		t.Fatalf("after the restore:\n%s\nwant:\n%s", got, want)
 	}
 

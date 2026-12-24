@@ -1,6 +1,8 @@
 # ADR-037: Volume backups
 
-**Status:** Accepted
+**Status:** Accepted. [ADR-090](0090-restic-volume-backups.md) replaces how new
+backups are stored, copied and restored; what follows still holds for those made
+before it and on servers with an older agent.
 
 ## Context
 

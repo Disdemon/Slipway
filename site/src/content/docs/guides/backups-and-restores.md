@@ -17,7 +17,7 @@ slip backups storage rm         # forget it; the backups stay in the bucket
 
 The secret key is read from standard input. Other flags are `--region`, `--prefix` (a folder in the bucket) and `--path-style` (for MinIO and similar). Slipway writes and deletes a small test object when you save, so a mistake shows at once. In the Control Center this is the **Backup storage** card in Settings.
 
-The same bucket also holds the [control-plane backup](/operations/control-plane-backup/). Slipway does not encrypt database or volume backups: use the bucket's server-side encryption.
+The same bucket also holds the [control-plane backup](/operations/control-plane-backup/). Volume backups are encrypted. Slipway does not encrypt database backups, or the archives an older agent makes: use the bucket's server-side encryption.
 
 ## Database backups
 
@@ -42,7 +42,7 @@ Objects are named `<prefix><project>/<environment>/<service>/<time>-<n>.<ext>.gz
 
 ## Volume backups
 
-A service that has volumes has **More → Backups** on its page. All its volumes go into one `.tar.gz` in the same bucket, with a folder per volume and owners and permissions kept.
+A service that has volumes has **More → Backups** on its page. Each service gets a [restic](https://restic.net) repository of its own in the same bucket. A backup sends only what changed since the last one, encrypted, and needs no copy on the server's disk. Owners, permissions, links and extended attributes are kept.
 
 ```sh
 slip backups schedule --project shop --every daily --stop uploads   # --every off for only when asked
@@ -51,11 +51,35 @@ slip backups restore --yes --project shop uploads 4
 ```
 
 - `--every` is `hourly`, `daily`, `weekly` or `off`. `--keep N` sets how many to keep.
-- Files are copied while the service runs. With `--stop`, the service stops for the copy and starts again once the archive is made. Use it for files such as SQLite databases.
+- Files are copied while the service runs. With `--stop`, a first pass copies them while it runs, then it stops for what changed since and starts again. Use it for files such as SQLite databases.
+- A file that disappears while a running service is copied is noted on the backup. A file that cannot be read fails it.
+- Once a week a backup also checks the repository. If the check fails, the backup is marked failed.
 - A restore **backs up what is there first**. If that safety backup fails, the restore changes nothing. Then it stops the service, replaces the volumes' contents and starts it again. To undo a restore, restore the safety backup.
 - Safety backups are not counted in retention and are not removed by it.
+- Download gives a `.tar.gz` with a folder per volume. The service's server makes it, so it must be connected.
+- Deleting a service keeps its backups in the bucket.
+- Backups made before an upgrade stay as they are, and a server whose agent is older keeps making whole archives, up to 5 GiB.
 - A database's volumes are not copied this way: its backups are dumps.
 - A copied environment or a preview does not get the schedule.
+
+### Open them without Slipway
+
+A repository is an ordinary restic repository. You need the bucket's keys and the repository's password. An admin finds both the address and the password under **More → Backups**, or:
+
+```sh
+slip backups repositories        # also lists those of deleted services
+slip backups password svc_1a2b3c
+```
+
+Keep the password somewhere safe. Then, on any computer with restic:
+
+```sh
+export AWS_ACCESS_KEY_ID=... AWS_SECRET_ACCESS_KEY=... RESTIC_PASSWORD=...
+restic -r s3:https://s3.us-east-1.amazonaws.com/my-backups/restic/svc_1a2b3c snapshots
+restic -r s3:https://s3.us-east-1.amazonaws.com/my-backups/restic/svc_1a2b3c restore latest --target ./restored
+```
+
+Slipway's backup number is each snapshot's tag, such as `slipway-4`. Only read from the repository: Slipway removes its locks and clears it out itself.
 
 ## Restore drills
 
@@ -98,5 +122,6 @@ slip pitr off --project shop db                        # what was shipped expire
 
 - [ADR-012: Databases and backups](/adr/0012-databases/)
 - [ADR-037: Volume backups](/adr/0037-volume-backups/)
+- [ADR-090: Volume backups with restic](/adr/0090-restic-volume-backups/)
 - [ADR-042: Restore drills and point-in-time recovery](/adr/0042-restore-drills-and-pitr/)
 - [ADR-030: Control-plane backup](/adr/0030-control-plane-backup/)

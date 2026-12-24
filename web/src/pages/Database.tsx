@@ -558,7 +558,9 @@ function BackupRows({ list, active, onDownload, onRestore }: {
           <Status tone={statusTone[b.status]}>{backupLabel(b)}</Status>
           <span className="min-w-0 flex-1 truncate text-xs text-zinc-500" title={b.message || b.key}>
             {b.status === 'failed' ? <span className="text-rose-300">{b.message}</span>
-              : b.status === 'succeeded' ? `${formatSize(b.size)} · ${duration(b.created_at, b.finished_at)}`
+              : b.status === 'succeeded' ? [formatSize(b.size),
+                b.format === 'restic' && (b.added ? `${formatSize(b.added)} added` : 'nothing new'),
+                b.format === 'restic' && 'encrypted', duration(b.created_at, b.finished_at), b.message].filter(Boolean).join(' · ')
               : b.after ? `waits for #${b.after}` : b.status}
           </span>
           <span className="shrink-0 text-xs text-zinc-500"><Time iso={b.created_at} /></span>
@@ -572,6 +574,32 @@ function BackupRows({ list, active, onDownload, onRestore }: {
         </li>
       ))}
     </ul>
+  )
+}
+
+// Repository shows what opens a service's encrypted backups without Slipway.
+function Repository({ id }: { id: string }) {
+  const [found, setFound] = useState<{ address?: string; password: string } | null>(null)
+  const [error, setError] = useState('')
+  const show = async () => {
+    try {
+      const [all, password] = await Promise.all([api.backupRepositories(), api.repositoryPassword(id)])
+      setFound({ address: all.find((r) => r.id === id)?.address, password })
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    }
+  }
+  return (
+    <div className="mt-2 text-xs text-zinc-500">
+      {!found ? <button type="button" className="underline hover:text-zinc-200" onClick={show}>Show how to open these with restic</button> : (
+        <div className="space-y-2 rounded-lg border border-line px-3 py-2">
+          <p>Keep the password somewhere safe: with your bucket's keys it opens every backup of this service, without Slipway.</p>
+          {found.address && <div className="flex items-center justify-between gap-2"><span className="truncate font-mono">{found.address}</span><CopyButton text={found.address} /></div>}
+          <div className="flex items-center justify-between gap-2"><span>Repository password</span><CopyButton text={found.password} label="Copy password" /></div>
+        </div>
+      )}
+      {error && <ErrorNote>{error}</ErrorNote>}
+    </div>
   )
 }
 
@@ -615,7 +643,8 @@ export function VolumeBackupsTab({ s, onChanged }: { s: Service; onChanged: () =
     onChanged()
   })
   const download = (b: Backup) => run(async () => {
-    window.location.href = await api.backupDownload(project, env, name, b.number)
+    window.location.href = b.format === 'restic' ? api.backupArchive(project, env, name, b.number)
+      : await api.backupDownload(project, env, name, b.number)
   })
   const changed = schedule !== (v.schedule ?? '') || stop !== !!v.stop || (schedule !== '' && Number(keep) !== (v.keep || 7))
 
@@ -651,7 +680,11 @@ export function VolumeBackupsTab({ s, onChanged }: { s: Service; onChanged: () =
           </div>
         )}
         <BackupRows list={list} active={!!active} onDownload={admin ? download : undefined} onRestore={deploy ? setRestore : undefined} />
-        <p className="mt-2 text-xs text-zinc-500">Each backup is a .tar.gz with a folder per volume, owners and permissions kept.</p>
+        <p className="mt-2 text-xs text-zinc-500">
+          Only what changed is sent, encrypted. A download is a .tar.gz with a folder per volume. A server whose agent is older makes
+          whole, unencrypted archives until it is upgraded.
+        </p>
+        {admin && list.some((b) => b.format === 'restic') && <Repository id={s.id} />}
       </Section>
 
       {restore && (
