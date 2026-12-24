@@ -17,6 +17,14 @@ Press **Create** in a project, or the `C` key, and type what you want to run. On
 
 You can also paste the address of a repository, or the name of an image in any registry. Picking a result opens its form filled in.
 
+For a repository, the address is all you have to give. Slipway looks at it and shows what it found before you press **Deploy**:
+
+- **Port:** the one its Dockerfile names with `EXPOSE`, or the image it is based on. If its Dockerfile names no port, Slipway asks. An app without a Dockerfile is told its port in the `PORT` variable.
+- **Address:** a [free one](/guides/domains-and-https/) that works at once. You can use your own domain, or keep the app private.
+- **Variables:** those in its `.env.example` or, without one, in its Compose file. Where the app wants a database, Slipway connects one of yours or makes a new one. It makes up random secrets, such as `JWT_SECRET`, and fills in the app's own address. Passwords and `localhost` addresses in that file are only shown as examples. What you leave empty is left out.
+
+The name, branch, folder in the repository and folder to keep are under **More settings**. If the repository has a Compose file, you can deploy that instead. Do that when the app comes in several parts.
+
 Images that anyone can upload are listed last and say so. Check who made one before you run it. A public repository that is not yours is not built again by itself when its owner changes it: press **Deploy** to get a newer version.
 
 Your server sends the search to GitHub and Docker Hub, without anything about you. On a server with no way out to the internet those two are left out, and the rest works.

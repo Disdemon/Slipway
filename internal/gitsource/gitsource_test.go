@@ -79,6 +79,17 @@ func TestResolveBranchWithToken(t *testing.T) {
 	}
 }
 
+func TestDefaultBranch(t *testing.T) {
+	srv := gitServer(t, "")
+	ctx := context.Background()
+	if got, err := DefaultBranch(ctx, srv.Client(), srv.URL+"/acme/web.git", ""); err != nil || got != "main" {
+		t.Errorf("%q, %v", got, err)
+	}
+	if _, err := DefaultBranch(ctx, srv.Client(), srv.URL+"/acme/missing.git", ""); !errors.Is(err, ErrAccess) {
+		t.Errorf("missing repo: %v", err)
+	}
+}
+
 func TestResolveBranchRefusesNonGit(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, "<html>hi</html>")
@@ -90,12 +101,12 @@ func TestResolveBranchRefusesNonGit(t *testing.T) {
 }
 
 func TestParseEmptyRepository(t *testing.T) {
-	refs, err := parseAdvertisement(strings.NewReader(pkt("# service=git-upload-pack\n") + "0000" +
+	refs, _, err := parseAdvertisement(strings.NewReader(pkt("# service=git-upload-pack\n") + "0000" +
 		pkt("0000000000000000000000000000000000000000 capabilities^{}\x00agent=git\n") + "0000"))
 	if err != nil || len(refs) != 0 {
 		t.Fatalf("refs %v, %v", refs, err)
 	}
-	if _, err := parseAdvertisement(strings.NewReader("zzzz")); err == nil {
+	if _, _, err := parseAdvertisement(strings.NewReader("zzzz")); err == nil {
 		t.Fatal("garbage parsed")
 	}
 }

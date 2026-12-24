@@ -95,6 +95,8 @@ type ControlPlane interface {
 	GitHubRepositories(ctx context.Context) ([]controlplane.GitHubRepository, error)
 	FindRepositories(ctx context.Context, q string) (controlplane.Found[discover.Repository], error)
 	FindImages(ctx context.Context, q string) (controlplane.Found[discover.Image], error)
+	LookAtRepository(ctx context.Context, src state.GitSource) (controlplane.RepositoryLook, error)
+	LookAtImage(ctx context.Context, image string) (controlplane.ImageLook, error)
 	ImageTags(ctx context.Context, image string) (controlplane.Found[string], error)
 	AISettings(ctx context.Context) (controlplane.AISettingsView, error)
 	SetAISettings(ctx context.Context, a state.AISettings) (controlplane.AISettingsView, error)
@@ -476,6 +478,8 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("GET /api/v1/discover/repositories", deploy(s.findRepositories))
 	mux.HandleFunc("GET /api/v1/discover/images", deploy(s.findImages))
 	mux.HandleFunc("GET /api/v1/discover/tags", deploy(s.imageTags))
+	mux.HandleFunc("GET /api/v1/discover/repository", deploy(s.lookAtRepository))
+	mux.HandleFunc("GET /api/v1/discover/image", deploy(s.lookAtImage))
 	mux.HandleFunc("GET /api/v1/ai", view(s.getAISettings))
 	mux.HandleFunc("PUT /api/v1/ai", admin(s.setAISettings))
 	mux.HandleFunc("DELETE /api/v1/ai", admin(s.deleteAISettings))
@@ -805,6 +809,9 @@ type PutServiceRequest struct {
 	// "build" or "build-only"; leaving it out keeps them. See
 	// docs/adr/0049-build-variables.md.
 	BuildVars map[string]state.BuildScope `json:"build_vars,omitempty"`
+	// Secrets are a new service's secrets; those of a service that exists
+	// are changed with its variables.
+	Secrets map[string]string `json:"secrets,omitempty"`
 }
 
 func (s *server) putService(w http.ResponseWriter, r *http.Request) {
@@ -820,9 +827,19 @@ func (s *server) putService(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "name in the body does not match the URL")
 		return
 	}
+	if len(req.Secrets) > 0 {
+		switch _, err := s.cp.GetService(r.Context(), r.PathValue("project"), environment(r), name); {
+		case err == nil:
+			writeError(w, http.StatusBadRequest, "secrets are only for a new service; change those of one that exists with its variables")
+			return
+		case !errors.Is(err, controlplane.ErrNotFound):
+			s.fail(w, err)
+			return
+		}
+	}
 	svc, err := s.cp.PutService(r.Context(), r.PathValue("project"), environment(r), req.Spec,
 		state.ServiceOptions{PinnedNode: req.PinnedNode, Domains: req.Domains, Git: req.Git, GitToken: req.GitToken, Database: req.Database,
-			BuildVars: req.BuildVars})
+			BuildVars: req.BuildVars, InitialSecrets: req.Secrets})
 	if err != nil {
 		s.fail(w, err)
 		return

@@ -696,7 +696,24 @@ const held = (path: string) => withQuery(path, new URLSearchParams({ review: 'au
 // EnvChange changes a service's variables: env replaces the plain ones, and
 // secrets sets those named, removing the ones set to null.
 // PutService creates or replaces a service: its spec, domains and source.
-export type PutService = Partial<Spec> & { domains?: Domain[]; git?: GitSource; pinned_node?: string; database?: Database }
+export type PutService = Partial<Spec> & {
+  domains?: Domain[]; git?: GitSource; pinned_node?: string; database?: Database
+  build_vars?: Record<string, Exclude<BuildScope, 'runtime'>>
+  // Only for a new service.
+  secrets?: Record<string, string>
+}
+
+// What a repository or an image says about how to run it (ADR-089). example
+// is what the file says where that is no value to deploy with.
+export type LookedVariable = {
+  key: string; value?: string; example?: string; hint?: string
+  secret?: boolean; build?: boolean; generate?: boolean; own_address?: boolean; database?: Engine
+}
+export type RepositoryLook = {
+  repository: string; branch: string; dockerfile?: string; port?: number; port_from?: string
+  variables: LookedVariable[]; variables_from?: string; compose?: string; databases?: Engine[]
+}
+export type ImageLook = { image: string; port?: number; unavailable?: string }
 
 export type Engine = 'postgres' | 'mysql' | 'mariadb' | 'mongodb' | 'redis'
 
@@ -1590,6 +1607,9 @@ export const api = {
   githubRepositories: () => call<GitHubRepository[]>('GET', '/api/v1/github/repositories'),
   findRepositories: (q: string) => call<Found<FoundRepository>>('GET', `/api/v1/discover/repositories?q=${encodeURIComponent(q)}`),
   findImages: (q: string) => call<Found<FoundImage>>('GET', `/api/v1/discover/images?q=${encodeURIComponent(q)}`),
+  lookAtRepository: (repository: string, branch: string, context: string) =>
+    call<RepositoryLook>('GET', withQuery('/api/v1/discover/repository', new URLSearchParams({ repository, ...(branch && { branch }), ...(context && { context }) }))),
+  lookAtImage: (image: string) => call<ImageLook>('GET', withQuery('/api/v1/discover/image', new URLSearchParams({ image }))),
   imageTags: (image: string) => call<Found<string>>('GET', `/api/v1/discover/tags?image=${encodeURIComponent(image)}`),
   registries: () => call<{ logins: RegistryLogin[]; old_servers?: string[] }>('GET', '/api/v1/registries'),
   // saveRegistry replaces the sign-in for the same address. unchecked saves

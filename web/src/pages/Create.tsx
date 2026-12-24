@@ -19,6 +19,8 @@ export type Creating = {
   // source is a repository's address or an image's name.
   source?: string
   branch?: string
+  // path is a Compose file's in the repository.
+  path?: string
   // foreign is a repository found on GitHub that is not yours, or an image
   // that is not an official one.
   foreign?: boolean

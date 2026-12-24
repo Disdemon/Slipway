@@ -86,6 +86,47 @@ func TestDigest(t *testing.T) {
 	}
 }
 
+func TestPorts(t *testing.T) {
+	arm, amd, conf := "sha256:"+strings.Repeat("0a", 32), "sha256:"+strings.Repeat("0b", 32), "sha256:"+strings.Repeat("0c", 32)
+	var srv *httptest.Server
+	srv = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/token" {
+			fmt.Fprint(w, `{"token": "anyone"}`)
+			return
+		}
+		if r.Header.Get("Authorization") != "Bearer anyone" {
+			w.Header().Set("Www-Authenticate", `Bearer realm="`+srv.URL+`/token"`)
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		switch r.URL.Path {
+		case "/v2/acme/web/manifests/1":
+			fmt.Fprintf(w, `{"manifests":[{"digest":%q,"platform":{"os":"unknown","architecture":"unknown"}},{"digest":%q,"platform":{"os":"linux","architecture":"amd64"}}]}`, arm, amd)
+		case "/v2/acme/web/manifests/" + amd:
+			fmt.Fprintf(w, `{"config":{"digest":%q}}`, conf)
+		case "/v2/acme/web/blobs/" + conf:
+			fmt.Fprint(w, `{"config":{"ExposedPorts":{"8080/tcp":{},"53/udp":{}}}}`)
+		case "/v2/acme/web/manifests/old":
+			fmt.Fprint(w, `{"schemaVersion":1}`)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+	d := NewDigests(srv.Client())
+	host := strings.TrimPrefix(srv.URL, "https://")
+	for _, image := range []string{"/acme/web:1", "/acme/web:other@" + amd} {
+		if got, err := d.Ports(context.Background(), host+image, nil); err != nil || strings.Join(got, " ") != "53/udp 8080/tcp" {
+			t.Errorf("%s: %v, %v", image, got, err)
+		}
+	}
+	for image, want := range map[string]string{"/acme/web:gone": "answered 404", "/acme/web:old": "does not say"} {
+		if _, err := d.Ports(context.Background(), host+image, nil); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v", image, err)
+		}
+	}
+}
+
 // A registry that gives tokens, as GHCR does, and one that takes the
 // password itself, as a self-hosted one does.
 func TestSignedIn(t *testing.T) {

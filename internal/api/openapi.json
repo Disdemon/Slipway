@@ -3816,6 +3816,24 @@
     ],
     "type": "object"
    },
+   "ImageLook": {
+    "description": "What an image says about how to run it. `unavailable` says why there is nothing when its registry could not be asked.",
+    "properties": {
+     "image": {
+      "type": "string"
+     },
+     "port": {
+      "type": "integer"
+     },
+     "unavailable": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "image"
+    ],
+    "type": "object"
+   },
    "ImageRequest": {
     "description": "",
     "properties": {
@@ -6404,6 +6422,13 @@
       ],
       "description": "A command run before a new version rolls out, such as a database migration. Nil means none."
      },
+     "secrets": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "description": "A new service's secrets; those of a service that exists are changed with its variables.",
+      "type": "object"
+     },
      "user": {
       "type": "string"
      },
@@ -6692,6 +6717,55 @@
      "full_name",
      "stars",
      "url"
+    ],
+    "type": "object"
+   },
+   "RepositoryLook": {
+    "description": "What a repository says about how to run it. What it does not say is left out.",
+    "properties": {
+     "branch": {
+      "description": "The one asked for, or the one the repository starts on.",
+      "type": "string"
+     },
+     "compose": {
+      "description": "The path of its `compose` file, and `databases` the engines of the databases that runs.",
+      "type": "string"
+     },
+     "databases": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "dockerfile": {
+      "description": "The path of its `dockerfile`; without one, the build finds out itself what the app is.",
+      "type": "string"
+     },
+     "port": {
+      "description": "Where the app answers, and `port_from` the file or image that says so.",
+      "type": "integer"
+     },
+     "port_from": {
+      "type": "string"
+     },
+     "repository": {
+      "type": "string"
+     },
+     "variables": {
+      "description": "Those in `variables_from`: its example of a .env file or, without one, its `compose` file.",
+      "items": {
+       "$ref": "#/components/schemas/Variable"
+      },
+      "type": "array"
+     },
+     "variables_from": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "branch",
+     "repository",
+     "variables"
     ],
     "type": "object"
    },
@@ -9845,6 +9919,47 @@
     ],
     "type": "object"
    },
+   "Variable": {
+    "description": "A variable an example file names. `value` is what to start with, and `example` what the file says when that is no value to deploy with: a password, or an address on somebody's own computer.",
+    "properties": {
+     "build": {
+      "description": "Says that the value ends up in the built files, so the build needs it too.",
+      "type": "boolean"
+     },
+     "database": {
+      "description": "The engine that this is the address of.",
+      "type": "string"
+     },
+     "example": {
+      "type": "string"
+     },
+     "generate": {
+      "description": "Says that any random text will do.",
+      "type": "boolean"
+     },
+     "hint": {
+      "description": "What the file's comments say of it.",
+      "type": "string"
+     },
+     "key": {
+      "type": "string"
+     },
+     "own_address": {
+      "description": "Says that this is the app's own public address.",
+      "type": "boolean"
+     },
+     "secret": {
+      "type": "boolean"
+     },
+     "value": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "key"
+    ],
+    "type": "object"
+   },
    "Volume": {
     "description": "Mounts a named volume.",
     "properties": {
@@ -11926,6 +12041,50 @@
     "x-role": "Viewer"
    }
   },
+  "/api/v1/discover/image": {
+   "get": {
+    "description": "The port it says its app answers on.",
+    "operationId": "lookIntoImage",
+    "parameters": [
+     {
+      "description": "The image, such as nginx.",
+      "in": "query",
+      "name": "image",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ImageLook"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Look into an image",
+    "tags": [
+     "Repositories and registries"
+    ],
+    "x-role": "Developer"
+   }
+  },
   "/api/v1/discover/images": {
    "get": {
     "operationId": "searchPublicImages",
@@ -12004,6 +12163,74 @@
      }
     },
     "summary": "Search public repositories",
+    "tags": [
+     "Repositories and registries"
+    ],
+    "x-role": "Developer"
+   }
+  },
+  "/api/v1/discover/repository": {
+   "get": {
+    "description": "What it says about how to run it: its first branch, the port its Dockerfile names, and the variables in its example of a .env file.",
+    "operationId": "lookIntoRepository",
+    "parameters": [
+     {
+      "description": "The repository's address, such as https://github.com/acme/shop.",
+      "in": "query",
+      "name": "repository",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The branch. Default: the one the repository starts on.",
+      "in": "query",
+      "name": "branch",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The folder in the repository that holds the app. Default: the root.",
+      "in": "query",
+      "name": "context",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The Dockerfile's path in that folder. Default: Dockerfile.",
+      "in": "query",
+      "name": "dockerfile",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RepositoryLook"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Look into a repository",
     "tags": [
      "Repositories and registries"
     ],
@@ -24403,7 +24630,9 @@
     "deleteRegistrySignIn",
     "searchPublicRepositories",
     "searchPublicImages",
-    "listImageTags"
+    "listImageTags",
+    "lookIntoRepository",
+    "lookIntoImage"
    ],
    "x-slug": "sources"
   },

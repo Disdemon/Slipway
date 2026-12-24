@@ -35,12 +35,39 @@ var DefaultClient = &http.Client{Timeout: 30 * time.Second}
 // x-access-token, which GitHub, GitLab, Gitea and Forgejo accept for access
 // tokens, or of x-token-auth on Bitbucket.
 func ResolveBranch(ctx context.Context, hc *http.Client, repo, branch, token string) (string, error) {
+	refs, _, err := readRefs(ctx, hc, repo, token)
+	if err != nil {
+		return "", err
+	}
+	sha, ok := refs["refs/heads/"+branch]
+	if !ok {
+		return "", fmt.Errorf("branch %s does not exist in %s", branch, repo)
+	}
+	return sha, nil
+}
+
+// DefaultBranch returns the branch a repository starts on.
+func DefaultBranch(ctx context.Context, hc *http.Client, repo, token string) (string, error) {
+	refs, head, err := readRefs(ctx, hc, repo, token)
+	switch {
+	case err != nil:
+		return "", err
+	case len(refs) == 0:
+		return "", fmt.Errorf("%s has nothing in it yet", repo)
+	case head == "":
+		return "", fmt.Errorf("%s does not say which branch it starts on", repo)
+	}
+	return head, nil
+}
+
+// readRefs asks a repository for its refs and for the branch it starts on.
+func readRefs(ctx context.Context, hc *http.Client, repo, token string) (refs map[string]string, head string, err error) {
 	if hc == nil {
 		hc = DefaultClient
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimSuffix(repo, "/")+"/info/refs?service=git-upload-pack", nil)
 	if err != nil {
-		return "", err
+		return nil, "", err
 	}
 	req.Header.Set("User-Agent", "git/slipway")
 	if token != "" {
@@ -48,26 +75,22 @@ func ResolveBranch(ctx context.Context, hc *http.Client, repo, branch, token str
 	}
 	resp, err := hc.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("reach %s: %w", repo, err)
+		return nil, "", fmt.Errorf("reach %s: %w", repo, err)
 	}
 	defer resp.Body.Close()
 	switch {
 	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusNotFound:
-		return "", ErrAccess
+		return nil, "", ErrAccess
 	case resp.StatusCode != http.StatusOK:
-		return "", fmt.Errorf("%s answered %s", repo, resp.Status)
+		return nil, "", fmt.Errorf("%s answered %s", repo, resp.Status)
 	case resp.Header.Get("Content-Type") != "application/x-git-upload-pack-advertisement":
-		return "", fmt.Errorf("%s is not a git repository served over smart HTTP", repo)
+		return nil, "", fmt.Errorf("%s is not a git repository served over smart HTTP", repo)
 	}
-	refs, err := parseAdvertisement(io.LimitReader(resp.Body, 32<<20))
+	refs, head, err = parseAdvertisement(io.LimitReader(resp.Body, 32<<20))
 	if err != nil {
-		return "", fmt.Errorf("read refs of %s: %w", repo, err)
+		return nil, "", fmt.Errorf("read refs of %s: %w", repo, err)
 	}
-	sha, ok := refs["refs/heads/"+branch]
-	if !ok {
-		return "", fmt.Errorf("branch %s does not exist in %s", branch, repo)
-	}
-	return sha, nil
+	return refs, head, nil
 }
 
 // GitUser is the user name to send an access token as over git's HTTPS
@@ -80,34 +103,34 @@ func GitUser(repo string) string {
 }
 
 // parseAdvertisement reads the pkt-lines of an upload-pack ref
-// advertisement and returns the refs it lists.
-func parseAdvertisement(r io.Reader) (map[string]string, error) {
+// advertisement and returns the refs it lists, and the branch HEAD names.
+func parseAdvertisement(r io.Reader) (refs map[string]string, head string, err error) {
 	br := bufio.NewReader(r)
-	refs := map[string]string{}
+	refs = map[string]string{}
 	first := true
 	flushes := 0
 	for flushes < 2 {
 		var size [4]byte
 		if _, err := io.ReadFull(br, size[:]); err != nil {
 			if errors.Is(err, io.EOF) && flushes == 1 {
-				return refs, nil
+				return refs, head, nil
 			}
-			return nil, err
+			return nil, "", err
 		}
 		n, err := strconv.ParseUint(string(size[:]), 16, 16)
 		if err != nil {
-			return nil, fmt.Errorf("bad pkt-line length %q", size[:])
+			return nil, "", fmt.Errorf("bad pkt-line length %q", size[:])
 		}
 		if n == 0 {
 			flushes++
 			continue
 		}
 		if n < 4 {
-			return nil, fmt.Errorf("bad pkt-line length %d", n)
+			return nil, "", fmt.Errorf("bad pkt-line length %d", n)
 		}
 		line := make([]byte, n-4)
 		if _, err := io.ReadFull(br, line); err != nil {
-			return nil, err
+			return nil, "", err
 		}
 		text := strings.TrimSuffix(string(line), "\n")
 		if first {
@@ -117,7 +140,13 @@ func parseAdvertisement(r io.Reader) (map[string]string, error) {
 			}
 		}
 		if i := strings.IndexByte(text, 0); i >= 0 {
-			text = text[:i] // capabilities follow the first ref
+			// Capabilities follow the first ref.
+			for c := range strings.FieldsSeq(text[i+1:]) {
+				if b, ok := strings.CutPrefix(c, "symref=HEAD:refs/heads/"); ok {
+					head = b
+				}
+			}
+			text = text[:i]
 		}
 		sha, name, ok := strings.Cut(text, " ")
 		if !ok || len(sha) != 40 || strings.HasSuffix(name, "^{}") {
@@ -125,7 +154,7 @@ func parseAdvertisement(r io.Reader) (map[string]string, error) {
 		}
 		refs[name] = sha
 	}
-	return refs, nil
+	return refs, head, nil
 }
 
 // VerifySignature checks a GitHub webhook's X-Hub-Signature-256 header.

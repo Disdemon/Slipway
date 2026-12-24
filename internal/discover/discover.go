@@ -87,6 +87,11 @@ func (f *Finder) now() time.Time {
 	return time.Now()
 }
 
+// Remember keeps other answers of sites that Slipway asks beside these.
+func Remember[T any](f *Finder, key string, ask func() (T, error)) (T, error) {
+	return remember(f, key, ask)
+}
+
 // remember returns the answer to key from the last ten minutes, or asks.
 func remember[T any](f *Finder, key string, ask func() (T, error)) (T, error) {
 	now := f.now()
