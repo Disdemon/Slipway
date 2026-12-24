@@ -3,11 +3,15 @@
 package webui
 
 import (
+	"bytes"
+	"compress/gzip"
 	"embed"
 	"io/fs"
 	"net/http"
 	"path"
+	"strconv"
 	"strings"
+	"sync"
 )
 
 //go:embed all:dist
@@ -40,6 +44,7 @@ func handler(files fs.FS, formTargets ...string) http.Handler {
 		index = []byte(notBuilt)
 	}
 	fileServer := http.FileServerFS(files)
+	zipped := &gzipped{files: files}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			w.Header().Set("Allow", "GET, HEAD")
@@ -55,6 +60,9 @@ func handler(files fs.FS, formTargets ...string) http.Handler {
 					// Vite puts a hash of the content in every asset's name.
 					h.Set("Cache-Control", "public, max-age=31536000, immutable")
 				}
+				if zipped.serve(w, r, name) {
+					return
+				}
 				fileServer.ServeHTTP(w, r)
 				return
 			}
@@ -67,6 +75,46 @@ func handler(files fs.FS, formTargets ...string) http.Handler {
 		h.Set("Cache-Control", "no-cache")
 		_, _ = w.Write(index)
 	})
+}
+
+// gzipped serves the scripts and styles compressed, each compressed once.
+type gzipped struct {
+	files fs.FS
+	done  sync.Map // name → func() []byte
+}
+
+func (g *gzipped) serve(w http.ResponseWriter, r *http.Request, name string) bool {
+	kind := map[string]string{".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml"}[path.Ext(name)]
+	if kind == "" {
+		return false
+	}
+	w.Header().Set("Vary", "Accept-Encoding")
+	if !strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+		return false
+	}
+	body, _ := g.done.LoadOrStore(name, sync.OnceValue(func() []byte {
+		data, err := fs.ReadFile(g.files, name)
+		if err != nil {
+			return nil
+		}
+		var b bytes.Buffer
+		z, _ := gzip.NewWriterLevel(&b, gzip.BestCompression)
+		_, _ = z.Write(data)
+		_ = z.Close()
+		return b.Bytes()
+	}))
+	data := body.(func() []byte)()
+	if data == nil {
+		return false
+	}
+	h := w.Header()
+	h.Set("Content-Type", kind)
+	h.Set("Content-Encoding", "gzip")
+	h.Set("Content-Length", strconv.Itoa(len(data)))
+	if r.Method != http.MethodHead {
+		_, _ = w.Write(data)
+	}
+	return true
 }
 
 const notBuilt = `<!doctype html>

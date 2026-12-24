@@ -158,11 +158,6 @@ export function ApprovalsPage() {
   )
 }
 
-// useWaitingPlans counts the plans waiting for approval, for the sidebar.
-export function useWaitingPlans(): number {
-  return useResource(() => api.plans(undefined, { status: ['proposed'], limit: 100 }), []).data?.length ?? 0
-}
-
 const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const tools = Object.keys(toolTitles) as AIToolName[]
 

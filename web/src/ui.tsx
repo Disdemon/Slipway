@@ -1,5 +1,7 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
-import { createPortal } from 'react-dom'
+import { Fragment, useEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactElement, type ReactNode } from 'react'
+import { Dialog } from '@base-ui/react/dialog'
+import { Menu as BaseMenu } from '@base-ui/react/menu'
+import { Tabs as BaseTabs } from '@base-ui/react/tabs'
 
 export type Tone = 'ok' | 'busy' | 'warn' | 'bad' | 'idle'
 
@@ -137,7 +139,10 @@ export function ErrorNote({ children }: { children: ReactNode }) {
   return <div role="alert" className="rounded-lg border border-rose-500/25 bg-rose-500/10 px-4 py-3 text-sm text-rose-300">{children}</div>
 }
 
-// Tabs is a row of tabs underlined like Railway's; value names the open one.
+// Tabs, menus and dialogs are Base UI's (ADR-091): it does the focus, the
+// keys and the placing, this file how they look.
+
+// Tabs is a row of underlined tabs; value names the open one.
 export function Tabs<T extends string>({ tabs, value, onChange, className = '' }: {
   // A hidden tab keeps its place, for one that does not fit.
   tabs: { id: T; label: ReactNode; hidden?: boolean }[]
@@ -152,118 +157,124 @@ export function Tabs<T extends string>({ tabs, value, onChange, className = '' }
     if (ref.current && open) ref.current.scrollLeft = open.offsetLeft - (ref.current.clientWidth - open.offsetWidth) / 2
   }, [value])
   return (
-    <div ref={ref} role="tablist" className={`relative flex items-center gap-1 ${className}`}>
-      {tabs.map((t) => (
-        <button key={t.id} type="button" role="tab" aria-selected={t.id === value} onClick={() => onChange(t.id)}
-          className={`relative h-full px-3 text-sm transition-colors ${t.hidden ? 'invisible' : ''} ${t.id === value ? 'text-zinc-100' : 'text-zinc-500 hover:text-zinc-200'}`}>
-          {t.label}
-          {t.id === value && <span className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-accent" />}
-        </button>
-      ))}
-    </div>
+    <BaseTabs.Root value={value} onValueChange={(v) => onChange(v as T)} className="contents">
+      <BaseTabs.List ref={ref} className={`relative flex items-center gap-1 ${className}`}>
+        {tabs.map((t) => (
+          <BaseTabs.Tab key={t.id} value={t.id} disabled={t.hidden}
+            className={`relative h-full px-3 text-sm transition-colors ${t.hidden ? 'invisible' : ''} ${t.id === value ? 'text-zinc-100' : 'text-zinc-500 hover:text-zinc-200'}`}>
+            {t.label}
+            {t.id === value && <span className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-accent" />}
+          </BaseTabs.Tab>
+        ))}
+      </BaseTabs.List>
+    </BaseTabs.Root>
   )
 }
 
-// Menu is a button that opens a list below it, closed by a click outside or
-// Escape.
-export function Menu({ button, children, align = 'left', up, className = '' }: {
-  button: (open: boolean) => ReactNode
-  children: (close: () => void) => ReactNode
+// MenuList is the list of a menu, placed where it fits.
+function MenuList({ className = '', children, label, ...at }: Pick<BaseMenu.Positioner.Props, 'side' | 'align' | 'sideOffset' | 'anchor'> & { className?: string; label?: string; children: ReactNode }) {
+  return (
+    <BaseMenu.Portal>
+      <BaseMenu.Positioner collisionPadding={8} className="z-50 outline-none" {...at}>
+        <BaseMenu.Popup aria-label={label} className={`pop-in max-h-[var(--available-height)] min-w-56 overflow-y-auto rounded-xl border border-line-strong bg-panel p-1 shadow-2xl shadow-black/50 outline-none ${className}`}>
+          {children}
+        </BaseMenu.Popup>
+      </BaseMenu.Positioner>
+    </BaseMenu.Portal>
+  )
+}
+
+// Menu is a button that opens a list below it. Choosing an item closes it.
+export function Menu({ button, children, align = 'left', up, className }: {
+  button: (open: boolean) => ReactElement
+  children: ReactNode
   align?: 'left' | 'right'
   // up opens it above the button, for one at the bottom of the screen.
   up?: boolean
   className?: string
 }) {
   const [open, setOpen] = useState(false)
-  const ref = useRef<HTMLDivElement>(null)
-  // It moves over when it would run off a narrow screen.
-  const list = useRef<HTMLDivElement>(null)
-  const [shift, setShift] = useState(0)
-  useLayoutEffect(() => {
-    if (!open || !list.current?.parentElement) return
-    const at = list.current.parentElement.getBoundingClientRect(), width = list.current.offsetWidth
-    const left = align === 'right' ? at.right - width : at.left
-    setShift(Math.max(8 - left, Math.min(0, window.innerWidth - 8 - left - width)))
-  }, [open, align])
-  useEffect(() => {
-    if (!open) return
-    const onDown = (e: MouseEvent) => ref.current && !ref.current.contains(e.target as Node) && setOpen(false)
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
-    document.addEventListener('mousedown', onDown)
-    document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('mousedown', onDown)
-      document.removeEventListener('keydown', onKey)
-    }
-  }, [open])
   return (
-    <div ref={ref} className="relative">
-      <div className="h-full" onClick={() => setOpen((o) => !o)}>{button(open)}</div>
-      {open && (
-        <div ref={list} role="menu" style={shift ? { marginLeft: shift, marginRight: -shift } : undefined} className={`pop-in absolute ${up ? 'bottom-full mb-1.5' : 'top-full mt-1.5'} z-30 min-w-56 overflow-hidden rounded-xl border border-line-strong bg-panel p-1 shadow-2xl shadow-black/50 ${align === 'right' ? 'right-0' : 'left-0'} ${className}`}>
-          {children(() => setOpen(false))}
-        </div>
-      )}
-    </div>
+    <BaseMenu.Root open={open} onOpenChange={setOpen} modal={false}>
+      <BaseMenu.Trigger render={button(open)} />
+      <MenuList side={up ? 'top' : 'bottom'} align={align === 'right' ? 'end' : 'start'} sideOffset={6} className={className}>{children}</MenuList>
+    </BaseMenu.Root>
   )
 }
 
-// ContextMenu is a list at a point of the screen, for a right click. It
-// takes the focus, and gives it back when it closes.
+// ContextMenu is a list at a point of the screen, for a right click.
 export function ContextMenu({ at, label, onClose, children }: { at: { x: number; y: number }; label: string; onClose: () => void; children: ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null)
-  const [pos, setPos] = useState(at)
+  const point = useMemo(() => ({ getBoundingClientRect: () => new DOMRect(at.x, at.y, 0, 0) }), [at.x, at.y])
   const close = useRef(onClose)
   close.current = onClose
+  // What it points at moves away under a wheel.
   useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const from = document.activeElement as HTMLElement | null
-    const r = el.getBoundingClientRect()
-    setPos({ x: Math.max(8, Math.min(at.x, window.innerWidth - r.width - 8)), y: Math.max(8, Math.min(at.y, window.innerHeight - r.height - 8)) })
-    el.querySelector<HTMLElement>('[role=menuitem]')?.focus({ preventScroll: true })
-    const out = (e: Event) => !el.contains(e.target as Node) && close.current()
-    document.addEventListener('pointerdown', out, true)
-    document.addEventListener('wheel', out, { capture: true, passive: true })
-    const away = () => close.current()
-    window.addEventListener('blur', away)
-    return () => {
-      document.removeEventListener('pointerdown', out, true)
-      document.removeEventListener('wheel', out, true)
-      window.removeEventListener('blur', away)
-      if (el.contains(document.activeElement) || document.activeElement === document.body) from?.focus({ preventScroll: true })
-    }
-  }, [at.x, at.y])
-  const keys = (e: ReactKeyboardEvent) => {
-    e.stopPropagation()
-    if (e.key === 'Escape' || e.key === 'Tab') {
-      e.preventDefault()
-      onClose()
-    }
-    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
-    e.preventDefault()
-    const items = [...e.currentTarget.querySelectorAll<HTMLElement>('[role=menuitem]')]
-    const i = items.indexOf(document.activeElement as HTMLElement)
-    items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus()
-  }
-  return createPortal(
-    <div ref={ref} role="menu" aria-label={label} onKeyDown={keys} onContextMenu={(e) => e.preventDefault()} style={{ left: pos.x, top: pos.y }}
-      className="pop-in fixed z-50 min-w-52 rounded-xl border border-line-strong bg-panel p-1 shadow-2xl shadow-black/50">
-      {children}
-    </div>,
-    document.body,
+    const away = (e: Event) => !(e.target as Element).closest?.('[role=menu]') && close.current()
+    document.addEventListener('wheel', away, { capture: true, passive: true })
+    return () => document.removeEventListener('wheel', away, true)
+  }, [])
+  return (
+    <BaseMenu.Root open modal={false} onOpenChange={(open) => !open && onClose()}>
+      <MenuList anchor={point} side="bottom" align="start" label={label}>{children}</MenuList>
+    </BaseMenu.Root>
   )
 }
 
-export function MenuItem({ children, onClick, active, hint }: { children: ReactNode; onClick: () => void; active?: boolean; hint?: ReactNode }) {
+const menuItem = 'flex w-full cursor-pointer select-none gap-2.5 rounded-lg px-2.5 text-left text-sm outline-none transition-colors data-highlighted:bg-hover data-disabled:cursor-not-allowed data-disabled:opacity-50'
+
+// MenuItem does something and closes its menu; with stay the menu is left
+// open, or to onClick.
+export function MenuItem({ children, onClick, active, hint, about, stay, disabled }: {
+  children: ReactNode
+  onClick: () => void
+  active?: boolean
+  hint?: ReactNode
+  // about is a second line, under the first.
+  about?: ReactNode
+  stay?: boolean
+  disabled?: boolean
+}) {
   return (
-    <button type="button" role="menuitem" onClick={onClick}
-      className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors hover:bg-hover focus-visible:bg-hover focus-visible:outline-none ${active ? 'text-zinc-100' : 'text-zinc-300'}`}>
+    <BaseMenu.Item onClick={onClick} closeOnClick={!stay} disabled={disabled}
+      className={`${menuItem} ${about ? 'items-start py-2 [&>svg]:mt-0.5' : 'items-center py-1.5'} ${active || about ? 'text-zinc-100' : 'text-zinc-300'}`}>
       {children}
       {hint && <span className="ml-auto pl-4 text-xs text-zinc-500">{hint}</span>}
-    </button>
+    </BaseMenu.Item>
   )
 }
+
+// MenuCheck is an item that is on or off, and leaves its menu open.
+export function MenuCheck({ checked, onChange, children }: { checked: boolean; onChange: (on: boolean) => void; children: ReactNode }) {
+  return (
+    <BaseMenu.CheckboxItem checked={checked} onCheckedChange={onChange} className={`${menuItem} items-center py-1.5 text-zinc-300`}>
+      <span className={`grid size-4 shrink-0 place-items-center rounded border ${checked ? 'border-accent bg-accent text-accent-ink' : 'border-line-strong bg-canvas'}`}>
+        <BaseMenu.CheckboxItemIndicator><Icon name="check" className="size-3" /></BaseMenu.CheckboxItemIndicator>
+      </span>
+      {children}
+    </BaseMenu.CheckboxItem>
+  )
+}
+
+// MenuChoice is a row in a menu to pick one of, which leaves it open.
+export function MenuChoice<T extends string>({ label, value, options, onChange }: {
+  label: string
+  value: T
+  options: { value: T; title: string; label: ReactNode }[]
+  onChange: (v: T) => void
+}) {
+  return (
+    <BaseMenu.RadioGroup aria-label={label} value={value} onValueChange={(v) => onChange(v as T)} className="mx-1 mb-1 flex rounded-lg border border-line bg-canvas p-0.5">
+      {options.map((o) => (
+        <BaseMenu.RadioItem key={o.value} value={o.value} title={o.title}
+          className={`flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-md py-1 text-xs outline-none transition-colors data-highlighted:text-zinc-100 data-highlighted:ring-1 data-highlighted:ring-line-strong ${o.value === value ? 'bg-raised text-zinc-100 shadow-sm' : 'text-zinc-500'}`}>
+          {o.label}
+        </BaseMenu.RadioItem>
+      ))}
+    </BaseMenu.RadioGroup>
+  )
+}
+
+export const MenuRule = () => <BaseMenu.Separator className="my-1 border-t border-line" />
 
 const units: [Intl.RelativeTimeFormatUnit, number][] = [
   ['year', 31536000],
@@ -310,27 +321,50 @@ export function Time({ iso }: { iso?: string | null }) {
   return <time dateTime={iso} title={new Date(iso).toLocaleString()}>{ago(iso)}</time>
 }
 
-// Modal is a dialog over the page; Escape or a click outside closes it.
-export function Modal({ title, children, onClose, wide }: { title: ReactNode; children: ReactNode; onClose: () => void; wide?: boolean }) {
-  const ref = useRef<HTMLDialogElement>(null)
-  const body = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    ref.current?.showModal()
-    // showModal focuses the first control, the close button; the body's
-    // first field, or a button marked data-autofocus, is the better start.
-    body.current?.querySelector<HTMLElement>('[data-autofocus], input:not([type=radio]), textarea, select, input')?.focus()
-  }, [])
+// overlayOpen reports whether a dialog or a menu has the keyboard.
+export const overlayOpen = () => !!document.querySelector('[role=dialog], [role=menu]')
+
+// Overlay is a box over the page, with everything behind it out of reach.
+export function Overlay({ children, onClose, focus, label, className }: {
+  children: ReactNode
+  // onClose is told why; canceling the event keeps it open.
+  onClose: (e: Dialog.Root.ChangeEventDetails) => void
+  focus: () => HTMLElement | null | undefined
+  label?: string
+  className: string
+}) {
   return (
-    <dialog ref={ref} onClose={onClose} onClick={(e) => e.target === ref.current && onClose()}
-      className={`pop-in m-auto w-[calc(100%-1.5rem)] ${wide ? 'max-w-xl' : 'max-w-md'} rounded-2xl border border-line-strong bg-panel p-0 text-zinc-100 shadow-2xl shadow-black/60 backdrop:bg-black/50`}>
+    <Dialog.Root open onOpenChange={(open, e) => !open && onClose(e)}>
+      <Dialog.Portal>
+        <Dialog.Backdrop forceRender className="fixed inset-0 z-50 bg-black/50" />
+        <Dialog.Viewport className="fixed inset-0 z-50 flex justify-center overflow-hidden p-3">
+          <Dialog.Popup aria-label={label} initialFocus={() => focus() ?? true}
+            className={`pop-in h-fit max-h-full w-full overflow-y-auto border border-line-strong bg-panel text-zinc-100 shadow-2xl shadow-black/60 outline-none ${className}`}>
+            {children}
+          </Dialog.Popup>
+        </Dialog.Viewport>
+      </Dialog.Portal>
+    </Dialog.Root>
+  )
+}
+
+// Modal is a dialog over the page. Escape or a click outside closes it, but
+// a slip of the mouse does not throw away what somebody typed.
+export function Modal({ title, children, onClose, wide }: { title: ReactNode; children: ReactNode; onClose: () => void; wide?: boolean }) {
+  const body = useRef<HTMLDivElement>(null)
+  const typed = useRef(false)
+  return (
+    <Overlay className={`my-auto rounded-2xl ${wide ? 'max-w-xl' : 'max-w-md'}`}
+      onClose={(e) => (e.reason === 'outside-press' && typed.current ? e.cancel() : onClose())}
+      // The body's first field, or a button marked data-autofocus, is a better
+      // start than the close button.
+      focus={() => body.current?.querySelector<HTMLElement>('[data-autofocus]') ?? body.current?.querySelector<HTMLElement>('input:not([type=radio]), textarea, select, input')}>
       <div className="flex items-center justify-between px-6 pb-1 pt-5">
-        <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
-        <button type="button" aria-label="Close" onClick={onClose} className="rounded-md p-1 text-zinc-500 hover:bg-hover hover:text-zinc-100">
-          <Icon name="x" />
-        </button>
+        <Dialog.Title className="text-lg font-semibold tracking-tight">{title}</Dialog.Title>
+        <Dialog.Close aria-label="Close" className="rounded-md p-1 text-zinc-500 hover:bg-hover hover:text-zinc-100"><Icon name="x" /></Dialog.Close>
       </div>
-      <div ref={body} className="px-6 pb-6 pt-4">{children}</div>
-    </dialog>
+      <div ref={body} onInput={() => { typed.current = true }} className="px-6 pb-6 pt-4">{children}</div>
+    </Overlay>
   )
 }
 
@@ -438,6 +472,23 @@ export function Toaster() {
 }
 
 export const shortCommit = (c?: string) => (c ? c.slice(0, 7) : '')
+
+// Mark is the Bow wave (site/public/favicon.svg).
+export function Mark() {
+  return (
+    <svg viewBox="0 0 64 64" className="size-7 shrink-0" aria-hidden>
+      <defs>
+        <linearGradient id="slipway-mark" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#2dd4bf" />
+          <stop offset="1" stopColor="#0f766e" />
+        </linearGradient>
+      </defs>
+      <rect width="64" height="64" rx="15" fill="url(#slipway-mark)" />
+      <path d="M10 44C27 45 42 36 53 12c3 25-10 38-33 39z" fill="#fff" />
+      <path d="M10 53.5h20M16 58.5h12" stroke="#fff" strokeWidth="3" strokeLinecap="round" opacity=".75" />
+    </svg>
+  )
+}
 
 // Icons, drawn on a 24px grid with a 1.75 stroke.
 const paths: Record<string, ReactNode> = {

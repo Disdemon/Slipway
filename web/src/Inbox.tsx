@@ -3,8 +3,8 @@ import { api, type InboxItem } from './api'
 import { useResource } from './live'
 import { useCan } from './me'
 import { navigate, servicePath, type PanelTab } from './router'
-import { ruleNames } from './pages/Alerts'
-import { ErrorNote, Icon, Loading, Pill, Time, duration, localTimes, toast, type IconName } from './ui'
+import { ruleNames } from './rules'
+import { ErrorNote, Icon, Loading, Pill, Time, duration, localTimes, toast, type IconName, overlayOpen } from './ui'
 
 // The inbox (ADR-068): what happened while the member was away, with what
 // they have not read yet marked. Everyone has their own.
@@ -89,7 +89,7 @@ export function InboxPanel({ box, onClose }: { box: InboxState; onClose: () => v
       if (!ref.current?.contains(t) && !t.closest?.('[data-inbox-button]')) close.current()
     }
     const key = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return
+      if (e.key !== 'Escape' || overlayOpen()) return
       close.current()
       from?.focus?.({ preventScroll: true })
     }

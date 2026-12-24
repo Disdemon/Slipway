@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { api, type Template } from '../api'
 import { AppMark, hasMark } from '../logos'
 import { Link, marketPath, navigate } from '../router'
-import { ErrorNote, Icon, Loading } from '../ui'
+import { ErrorNote, Icon, Loading, overlayOpen } from '../ui'
 
 // The marketplace: every ready-made app, tested ones built in (ADR-021) and
 // community ones from catalogues, which are not tested and say so (ADR-038).
@@ -177,7 +177,7 @@ export function Marketplace() {
   }, [list])
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
-      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]') || /^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement).tagName)) return
+      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || overlayOpen() || /^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement).tagName)) return
       e.preventDefault()
       input.current?.focus()
     }

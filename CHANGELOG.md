@@ -35,6 +35,10 @@ workflow fails for a tag without one.
   running, and its image needs a shell.
 - **Logs** and **Metrics** of a whole project: every service's lines in one
   list, live or searched, and what each service uses, side by side.
+- The dashboard opens faster: it loads 247 kB of files instead of about 1.2 MB,
+  and the other pages after that.
+- Menus and tabs work with the arrow keys, and a click beside a dialog no
+  longer throws away what you typed in it.
 - Newer versions of what Slipway runs on your servers: Caddy 2.11.9, the image
   registry 3.1.5, BuildKit 0.35.2 and Railpack 0.46.2.
 - Fixed: when a Slipway update came with a new version of Caddy, the websites on

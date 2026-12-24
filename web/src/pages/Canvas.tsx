@@ -9,7 +9,7 @@ import { useCan } from '../me'
 import { useResource } from '../live'
 import { navigate, servicePath, type PanelTab } from '../router'
 import { Duplicate } from './Duplicate'
-import { Confirm, ContextMenu, Icon, Button, MenuItem, Pill, Status, StatusDot, Time, toast, type IconName } from '../ui'
+import { Confirm, ContextMenu, Icon, Button, MenuItem, Pill, Status, StatusDot, Time, toast, type IconName, MenuRule } from '../ui'
 import { StackList } from './Stacks'
 
 export type CreateKind = 'git' | 'image' | 'database' | 'template' | 'compose'
@@ -527,10 +527,9 @@ function CardMenu({ s, at, onClose }: { s: Service; at: Pos; onClose: () => void
   const [redeploy, setRedeploy] = useState(false)
   const [duplicate, setDuplicate] = useState(false)
   const item = (icon: IconName, text: string, onClick: () => void) => (
-    <MenuItem onClick={() => { onClose(); onClick() }}><Icon name={icon} className="text-zinc-500" />{text}</MenuItem>
+    <MenuItem onClick={onClick}><Icon name={icon} className="text-zinc-500" />{text}</MenuItem>
   )
   const open = (tab: PanelTab) => () => navigate(servicePath(s.project, s.environment, s.name, tab), { keepScroll: true })
-  const rule = <div className="my-1 border-t border-line" />
   if (redeploy) return <Restart s={s} onClose={onClose} />
   if (duplicate) return <Duplicate s={s} onClose={onClose} />
   const host = publicAddress(s)
@@ -541,9 +540,9 @@ function CardMenu({ s, at, onClose }: { s: Service; at: Pos; onClose: () => void
         void navigator.clipboard?.writeText(privateHost(s)).then(() => toast(`Copied ${privateHost(s)}`), () => {})
       })}
       {deploy && canRestart(s) && (
-        <MenuItem onClick={() => setRedeploy(true)}><Icon name="refresh" className="text-zinc-500" />{s.spec.once ? 'Run again…' : 'Restart…'}</MenuItem>
+        <MenuItem stay onClick={() => setRedeploy(true)}><Icon name="refresh" className="text-zinc-500" />{s.spec.once ? 'Run again…' : 'Restart…'}</MenuItem>
       )}
-      {rule}
+      <MenuRule />
       {s.database && deploy && item('table', 'Data', open('data'))}
       {item('list', 'Logs', open('logs'))}
       {item('chart', 'Metrics', open('metrics'))}
@@ -551,7 +550,7 @@ function CardMenu({ s, at, onClose }: { s: Service; at: Pos; onClose: () => void
       {deploy && item('terminal', 'Shell', open('shell'))}
       {deploy && !s.database && item('folder', 'Files', open('files'))}
       {item('settings', 'Settings', open('settings'))}
-      {deploy && !s.preview && <>{rule}<MenuItem onClick={() => setDuplicate(true)}><Icon name="copy" className="text-zinc-500" />Duplicate…</MenuItem></>}
+      {deploy && !s.preview && <><MenuRule /><MenuItem stay onClick={() => setDuplicate(true)}><Icon name="copy" className="text-zinc-500" />Duplicate…</MenuItem></>}
     </ContextMenu>
   )
 }

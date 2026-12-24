@@ -5,7 +5,7 @@ import { ServiceTile } from '../logos'
 import { PreviewsCard } from './Previews'
 import { plural, useCluster, worst } from '../cluster'
 import { Link, marketPath, navigate, projectPath, servicePath, type Route } from '../router'
-import { Button, Card, Confirm, ErrorNote, Field, Icon, Input, Loading, Menu, MenuItem, Modal, Pill, StatusDot, Tabs, Time, shortCommit, toast } from '../ui'
+import { Button, Card, Confirm, ErrorNote, Field, Icon, Input, Loading, Menu, MenuItem, Modal, Pill, StatusDot, Tabs, Time, shortCommit, toast, MenuRule } from '../ui'
 import { Canvas } from './Canvas'
 import { CreateBox, type Creating } from './Create'
 import { CreateService } from './CreateService'
@@ -168,10 +168,10 @@ function EnvSwitcher({ project: p, current, services, nodes, onNew, onCopy }: {
   const toneOf = (e: Environment) => worst(services.filter((s) => s.project === p.name && s.environment === e.name), nodes)?.tone
   const count = (e: Environment) => services.filter((s) => s.project === p.name && s.environment === e.name).length
   const cur = envs.find((e) => e.name === current)
-  const row = (e: Environment, close: () => void) => {
+  const row = (e: Environment) => {
     const tone = toneOf(e)
     return (
-      <MenuItem key={e.name} active={e.name === current} onClick={() => { close(); navigate(projectPath(p.name, e.name)) }}
+      <MenuItem key={e.name} active={e.name === current} onClick={() => { navigate(projectPath(p.name, e.name)) }}
         hint={<span className="tabular-nums">{count(e)}</span>}>
         <span className="flex w-4 justify-center">{e.name === current ? <Icon name="check" className="size-3.5 text-accent-strong" /> : null}</span>
         {tone ? <StatusDot tone={tone} /> : <span className="size-2 rounded-full bg-zinc-700" />}
@@ -188,21 +188,19 @@ function EnvSwitcher({ project: p, current, services, nodes, onNew, onCopy }: {
         <Icon name="chevron" className="size-3.5 text-zinc-500" />
       </button>
     )}>
-      {(close) => (
         <div className="w-72">
           <div className="px-2.5 pb-1 pt-1.5 text-xs text-zinc-500">Environments</div>
-          {lasting.map((e) => row(e, close))}
+          {lasting.map(row)}
           {previews.length > 0 && (
             <>
               <div className="mt-1 border-t border-line px-2.5 pb-1 pt-2 text-xs text-zinc-500">Pull request previews</div>
-              {previews.map((e) => row(e, close))}
+              {previews.map(row)}
             </>
           )}
-          <div className="my-1 border-t border-line" />
-          <MenuItem onClick={() => { close(); onNew() }}><span className="flex w-4 justify-center"><Icon name="plus" className="size-3.5" /></span>New environment</MenuItem>
-          {onCopy && lasting.length > 1 && <MenuItem onClick={() => { close(); onCopy() }}><span className="flex w-4 justify-center"><Icon name="copy" className="size-3.5" /></span>Copy changes to another environment</MenuItem>}
+          <MenuRule />
+          <MenuItem onClick={() => { onNew() }}><span className="flex w-4 justify-center"><Icon name="plus" className="size-3.5" /></span>New environment</MenuItem>
+          {onCopy && lasting.length > 1 && <MenuItem onClick={() => { onCopy() }}><span className="flex w-4 justify-center"><Icon name="copy" className="size-3.5" /></span>Copy changes to another environment</MenuItem>}
         </div>
-      )}
     </Menu>
   )
 }
