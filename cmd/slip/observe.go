@@ -180,9 +180,14 @@ const alertsUsage = `usage:
   slip alerts channels                          Where alerts are sent, and which rules each gets
   slip alerts channel add --discord URL [--name N] [--rules R,R]
   slip alerts channel add --slack URL [--name N] [--rules R,R]
+  slip alerts channel add --teams URL | --google-chat URL | --mattermost URL [--name N] [--rules R,R]
+                                                --mattermost is for Rocket.Chat too
   slip alerts channel add --email ADDR,ADDR [--name N] [--rules R,R]
   slip alerts channel add --telegram CHAT_ID [--name N] [--rules R,R]
                                                 The bot's token is read from standard input
+  slip alerts channel add --ntfy URL [--with-token] [--name N] [--rules R,R]
+  slip alerts channel add --gotify URL | --pushover USER_KEY | --pagerduty us|eu [--name N] [--rules R,R]
+                                                The token, or PagerDuty's integration key, is read from standard input
   slip alerts channel add --webhook URL [--name N] [--rules R,R]
   slip alerts channel rules <id> all|R,R        Choose which rules a channel gets
   slip alerts channel test <id>                 Send a test message
@@ -240,6 +245,9 @@ func alertsCommand(c *client, args []string, stdout, stderr io.Writer) error {
 			if ch.ChatID != "" {
 				to = "chat " + ch.ChatID
 			}
+			if ch.Kind == "pushover" {
+				to = "Pushover"
+			}
 			if ch.Rules != nil {
 				rules = strings.Join(ch.Rules, ",")
 			}
@@ -254,6 +262,14 @@ func alertsCommand(c *client, args []string, stdout, stderr io.Writer) error {
 		email := fs.String("email", "", "comma-separated email addresses")
 		webhook := fs.String("webhook", "", "a URL to POST signed JSON to")
 		telegram := fs.String("telegram", "", "the ID of the chat a Telegram bot writes to; its token is read from standard input")
+		teams := fs.String("teams", "", "the URL of a Teams workflow that posts to a channel")
+		googleChat := fs.String("google-chat", "", "a Google Chat space's webhook URL")
+		mattermost := fs.String("mattermost", "", "a Mattermost or Rocket.Chat incoming webhook URL")
+		ntfy := fs.String("ntfy", "", "an ntfy topic's address, such as https://ntfy.sh/my-topic")
+		withToken := fs.Bool("with-token", false, "with --ntfy, read an access token from standard input")
+		gotify := fs.String("gotify", "", "a Gotify server's address; its application's token is read from standard input")
+		pushover := fs.String("pushover", "", "a Pushover user or group key; the API token is read from standard input")
+		pagerduty := fs.String("pagerduty", "", "us or eu, where the PagerDuty account is; the integration key is read from standard input")
 		name := fs.String("name", "", "a name for the channel")
 		rules := fs.String("rules", "", "comma-separated rules the channel gets; every rule when not given")
 		if err := fs.Parse(args[2:]); err != nil {
@@ -261,7 +277,8 @@ func alertsCommand(c *client, args []string, stdout, stderr io.Writer) error {
 		}
 		req := map[string]any{"name": *name}
 		given := 0
-		for kind, v := range map[string]string{"discord": *discord, "slack": *slack, "webhook": *webhook, "email": *email, "telegram": *telegram} {
+		for kind, v := range map[string]string{"discord": *discord, "slack": *slack, "webhook": *webhook, "email": *email, "telegram": *telegram,
+			"teams": *teams, "googlechat": *googleChat, "mattermost": *mattermost, "ntfy": *ntfy, "gotify": *gotify, "pushover": *pushover, "pagerduty": *pagerduty} {
 			if v == "" {
 				continue
 			}
@@ -272,17 +289,27 @@ func alertsCommand(c *client, args []string, stdout, stderr io.Writer) error {
 				req["recipients"] = splitList(v)
 			case "telegram":
 				req["chat_id"] = v
+			case "pushover":
+				req["user_key"] = v
+			case "pagerduty":
+				switch v {
+				case "us":
+				case "eu":
+					req["url"] = "https://events.eu.pagerduty.com"
+				default:
+					return errors.New("--pagerduty is us or eu, where the account is")
+				}
 			default:
 				req["url"] = v
 			}
 		}
-		if given != 1 || fs.NArg() != 0 {
+		if given != 1 || fs.NArg() != 0 || (*withToken && *ntfy == "") {
 			return errors.New(alertsUsage)
 		}
 		if *rules != "" {
 			req["rules"] = splitList(*rules)
 		}
-		if *telegram != "" {
+		if *telegram != "" || *withToken || *gotify != "" || *pushover != "" || *pagerduty != "" {
 			// Not a flag, so that the token stays out of the shell's history.
 			raw, err := io.ReadAll(io.LimitReader(stdin, 4<<10))
 			if err != nil {
@@ -290,9 +317,16 @@ func alertsCommand(c *client, args []string, stdout, stderr io.Writer) error {
 			}
 			token := strings.TrimSpace(string(raw))
 			if token == "" {
+				if *telegram == "" {
+					return errors.New("give the token or key on standard input, such as: echo $TOKEN | slip alerts channel add ...")
+				}
 				return errors.New("give the bot's token on standard input, such as: echo $TELEGRAM_BOT_TOKEN | slip alerts channel add --telegram CHAT_ID")
 			}
-			req["bot_token"] = token
+			if *telegram != "" {
+				req["bot_token"] = token
+			} else {
+				req["token"] = token
+			}
 		}
 		var out struct {
 			ID     string `json:"id"`

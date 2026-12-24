@@ -1,22 +1,54 @@
-import { useState, type FormEvent } from 'react'
+import { useState, type FormEvent, type ReactNode } from 'react'
 import { RulesCard } from './AlertRules'
 import { api, type Alert, type AlertChannel, type AlertRule, type SMTPSettings } from '../api'
 import { useResource } from '../live'
 import { Link, servicePath } from '../router'
 import { Button, Card, Code, Confirm, CopyButton, Empty, ErrorNote, Field, Icon, Input, Modal, Status, Time, duration, localTimes, Loading, Page } from '../ui'
 
-// Alerts (ADR-014, ADR-023, ADR-054): built-in rules send to Discord, Slack,
-// email, Telegram or a signed webhook when a condition starts and when it
-// ends. Each channel gets every rule, or the ones picked for it.
+// Alerts (ADR-014, ADR-023, ADR-054, ADR-082): built-in rules send to the
+// channels below when a condition starts and when it ends. Each channel gets
+// every rule, or the ones picked for it.
 
-const kindLabel: Record<AlertChannel['kind'], string> = { discord: 'Discord', slack: 'Slack', email: 'Email', telegram: 'Telegram', webhook: 'Webhook' }
-
-const kindHelp: Record<Exclude<AlertChannel['kind'], 'webhook'>, string> = {
-  discord: 'In Discord, open the channel’s settings, then Integrations, then Webhooks, and copy the webhook’s URL.',
-  slack: 'In Slack, add the Incoming Webhooks app to a channel (api.slack.com/apps → Incoming Webhooks) and copy its webhook URL.',
-  email: 'Up to 20 addresses, separated by commas. Emails go through the SMTP server set in Settings.',
-  telegram: 'Create a bot with @BotFather and add it to the chat, as an admin for a channel. After a message in the chat, https://api.telegram.org/bot<token>/getUpdates shows the chat’s ID. Slipway keeps the token encrypted and never shows it again.',
+type Kind = AlertChannel['kind']
+type ChannelField = {
+  key: 'url' | 'token' | 'user_key' | 'bot_token' | 'chat_id' | 'recipients'
+  label: string
+  placeholder?: string
+  secret?: boolean
+  optional?: boolean
+  options?: [value: string, label: string][]
 }
+type KindInfo = { label: string; group: string; fields: ChannelField[]; help: ReactNode }
+const webhookURL = (placeholder: string): ChannelField[] => [{ key: 'url', label: 'Webhook URL', placeholder }]
+
+// kinds are the services alerts go to: what each needs and where to find it.
+const kinds: Record<Kind, KindInfo> = {
+  discord: { label: 'Discord', group: 'Chat', fields: webhookURL('https://discord.com/api/webhooks/…'),
+    help: 'In Discord, open the channel’s settings, then Integrations, then Webhooks, and copy the webhook’s URL.' },
+  slack: { label: 'Slack', group: 'Chat', fields: webhookURL('https://hooks.slack.com/services/…'),
+    help: 'In Slack, add the Incoming Webhooks app to a channel (api.slack.com/apps → Incoming Webhooks) and copy its webhook URL.' },
+  teams: { label: 'Microsoft Teams', group: 'Chat', fields: webhookURL('https://….logic.azure.com/workflows/…'),
+    help: 'In Teams, open the channel’s menu, then Workflows, and pick the one that posts to a channel when a webhook request is received. Copy the address it shows at the end.' },
+  googlechat: { label: 'Google Chat', group: 'Chat', fields: webhookURL('https://chat.googleapis.com/v1/spaces/…'),
+    help: 'In the space’s menu, open Apps & integrations, then Webhooks, add one and copy its URL.' },
+  mattermost: { label: 'Mattermost or Rocket.Chat', group: 'Chat', fields: webhookURL('https://chat.example.com/hooks/…'),
+    help: 'Add an incoming webhook under Integrations and copy its URL.' },
+  telegram: { label: 'Telegram', group: 'Chat', fields: [{ key: 'bot_token', label: 'Bot token', placeholder: '123456789:AA…', secret: true }, { key: 'chat_id', label: 'Chat ID', placeholder: '-1001234567890' }],
+    help: 'Create a bot with @BotFather and add it to the chat, as an admin for a channel. After a message in the chat, https://api.telegram.org/bot<token>/getUpdates shows the chat’s ID.' },
+  ntfy: { label: 'ntfy', group: 'Phone and on call', fields: [{ key: 'url', label: 'Topic’s address, on ntfy.sh or your own server', placeholder: 'https://ntfy.sh/my-topic' }, { key: 'token', label: 'Access token', placeholder: 'tk_…', secret: true, optional: true }],
+    help: 'Subscribe to the topic in the ntfy app. Without a token, anyone who knows a topic’s name on a public server can read it, so pick one that is hard to guess.' },
+  gotify: { label: 'Gotify', group: 'Phone and on call', fields: [{ key: 'url', label: 'Server address', placeholder: 'https://gotify.example.com' }, { key: 'token', label: 'Application token', secret: true }],
+    help: 'In Gotify, open Apps, create an application and copy its token.' },
+  pushover: { label: 'Pushover', group: 'Phone and on call', fields: [{ key: 'user_key', label: 'User or group key', secret: true }, { key: 'token', label: 'API token', secret: true }],
+    help: 'Your user key is on the page you see after signing in at pushover.net. For the token, create an application there.' },
+  pagerduty: { label: 'PagerDuty', group: 'Phone and on call', fields: [{ key: 'token', label: 'Integration key', secret: true }, { key: 'url', label: 'Account region', options: [['', 'United States'], ['https://events.eu.pagerduty.com', 'Europe']] }],
+    help: 'In PagerDuty, open the service to page, then Integrations, and add Events API V2. An account in Europe has eu in its address. An alert opens an incident, and closes it when it is over.' },
+  email: { label: 'Email', group: 'Other', fields: [{ key: 'recipients', label: 'Addresses', placeholder: 'ops@example.com, you@example.com' }],
+    help: 'Up to 20 addresses, separated by commas. Emails go through the SMTP server set in Settings.' },
+  webhook: { label: 'Webhook', group: 'Other', fields: [{ key: 'url', label: 'URL', placeholder: 'https://example.com/slipway-alerts' }],
+    help: <>Slipway POSTs JSON and signs it: <Code>X-Slipway-Signature: v1=hex(HMAC-SHA256(secret, timestamp + "." + body))</Code>, with the timestamp in <Code>X-Slipway-Timestamp</Code>.</> },
+}
+const kindGroups = ['Chat', 'Phone and on call', 'Other']
 
 export function Alerts() {
   const alerts = useResource(() => api.alerts(), [])
@@ -97,11 +129,9 @@ function ChannelsCard() {
   const rules = useResource(api.alertRules, [])
   const smtp = useResource(api.smtp, [])
   const [editRules, setEditRules] = useState<AlertChannel | null>(null)
-  const [kind, setKind] = useState<AlertChannel['kind']>('discord')
+  const [kind, setKind] = useState<Kind>('discord')
   const [name, setName] = useState('')
-  // url is what the channel sends to: a URL, addresses or a Telegram chat.
-  const [url, setUrl] = useState('')
-  const [token, setToken] = useState('')
+  const [values, setValues] = useState<Partial<Record<ChannelField['key'], string>>>({})
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [created, setCreated] = useState<AlertChannel | null>(null)
@@ -114,14 +144,11 @@ function ChannelsCard() {
     setError('')
     setBusy(true)
     try {
-      const c = await api.addAlertChannel(kind === 'email'
-        ? { kind, name, recipients: url.split(',').map((s) => s.trim()).filter(Boolean) }
-        : kind === 'telegram' ? { kind, name, bot_token: token, chat_id: url }
-          : { kind, name, url })
+      const { recipients, ...rest } = values
+      const c = await api.addAlertChannel({ kind, name: name.trim() || kinds[kind].label, ...rest, ...(recipients !== undefined && { recipients: recipients.split(',').map((x) => x.trim()).filter(Boolean) }) })
       setCreated(c.secret ? c : null)
       setName('')
-      setUrl('')
-      setToken('')
+      setValues({})
       channels.reload()
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
@@ -144,6 +171,8 @@ function ChannelsCard() {
   }
 
   const list = channels.data ?? []
+  const noSMTP = kind === 'email' && smtp.data?.configured === false
+  const selectClass = 'h-9 w-full rounded-lg border border-line bg-canvas px-2 text-sm text-zinc-200 outline-none focus:border-accent'
   return (
     <Card title="Channels">
       {list.length === 0 && !channels.loading && <Empty>No channels yet: alerts are only shown here.</Empty>}
@@ -151,19 +180,20 @@ function ChannelsCard() {
         <ul className="divide-y divide-line border-b border-line">
           {list.map((c) => (
             <li key={c.id} className="px-5 py-3 text-sm">
-              <div className="flex items-center gap-3">
-                <span className="w-16 shrink-0 text-xs text-zinc-500">{kindLabel[c.kind] ?? c.kind}</span>
-                <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <span className="w-20 shrink-0 text-xs text-zinc-500 max-sm:hidden">{kinds[c.kind]?.label ?? c.kind}</span>
+                <div className="min-w-0 flex-1 max-sm:basis-full">
+                  {c.name !== kinds[c.kind]?.label && <div className="text-xs text-zinc-500 sm:hidden">{kinds[c.kind]?.label ?? c.kind}</div>}
                   <div className="font-medium text-zinc-100">{c.name}</div>
-                  <div className="truncate font-mono text-xs text-zinc-500">{c.kind === 'email' ? c.recipients?.join(', ') : c.kind === 'telegram' ? `chat ${c.chat_id}` : c.url}</div>
+                  {c.kind !== 'pushover' && <div className="truncate font-mono text-xs text-zinc-500">{c.kind === 'email' ? c.recipients?.join(', ') : c.kind === 'telegram' ? `chat ${c.chat_id}` : c.url}</div>}
                   <button type="button" onClick={() => setEditRules(c)} className="mt-0.5 text-left text-xs text-zinc-400 hover:text-zinc-100"
                     title="Choose which alerts this channel gets">
                     {rulesSummary(c.rules, rules.data)} <span className="text-zinc-500">· change</span>
                   </button>
                 </div>
-                <div className="text-right text-xs text-zinc-500">
+                <div className="text-right text-xs text-zinc-500 max-sm:mr-auto max-sm:text-left">
                   {c.last_sent_at ? <>Last sent <Time iso={c.last_sent_at} /></> : 'Nothing sent yet'}
-                  {c.last_error && <div className="text-rose-300">failed</div>}
+                  
                 </div>
                 <Button size="sm" busy={testing === c.id} onClick={() => test(c.id)}>Send test</Button>
                 <Button size="sm" variant="ghost" aria-label={`Remove ${c.name}`} onClick={() => setRemove(c)}><Icon name="trash" className="size-3.5" /></Button>
@@ -177,42 +207,45 @@ function ChannelsCard() {
         </ul>
       )}
       <form onSubmit={add} className="space-y-3 px-5 py-4">
-        <div className="flex flex-wrap gap-2">
-          <select value={kind} aria-label="Channel kind"
-            onChange={(e) => { setKind(e.target.value as AlertChannel['kind']); setUrl(''); setToken('') }}
-            className="h-9 rounded-lg border border-line bg-canvas px-2 text-sm text-zinc-200 outline-none focus:border-accent">
-            <option value="discord">Discord</option>
-            <option value="slack">Slack</option>
-            <option value="email">Email</option>
-            <option value="telegram">Telegram</option>
-            <option value="webhook">Webhook</option>
-          </select>
-          <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} placeholder="Name, such as #ops" aria-label="Channel name" className="w-40 max-sm:w-auto max-sm:flex-1" />
-          {kind === 'telegram' && (
-            <Input type="password" value={token} onChange={(e) => setToken(e.target.value)} required mono autoComplete="new-password"
-              aria-label="Bot token" placeholder="Bot token, 123456789:AA…" className="min-w-0 flex-1" />
-          )}
-          <Input value={url} onChange={(e) => setUrl(e.target.value)} required mono
-            aria-label={kind === 'email' ? 'Email addresses' : kind === 'telegram' ? 'Chat ID' : 'URL'} className="min-w-0 flex-1 max-sm:basis-full"
-            disabled={kind === 'email' && smtp.data?.configured === false}
-            placeholder={{ discord: 'https://discord.com/api/webhooks/…', slack: 'https://hooks.slack.com/services/…',
-              email: 'ops@example.com, you@example.com', telegram: 'Chat ID, -1001234567890',
-              webhook: 'https://example.com/slipway-alerts' }[kind]} />
-          <Button type="submit" variant="primary" busy={busy} disabled={kind === 'email' && smtp.data?.configured === false}>Add channel</Button>
+        <h3 className="text-sm font-medium text-zinc-100">Add a channel</h3>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Send to">
+            <select value={kind} onChange={(e) => { setKind(e.target.value as Kind); setValues({}); setError('') }} className={selectClass}>
+              {kindGroups.map((g) => (
+                <optgroup key={g} label={g}>
+                  {(Object.keys(kinds) as Kind[]).filter((k) => kinds[k].group === g).map((k) => <option key={k} value={k}>{kinds[k].label}</option>)}
+                </optgroup>
+              ))}
+            </select>
+          </Field>
+          <Field label="Name (optional)"><Input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} placeholder={kinds[kind].label} /></Field>
+          {!noSMTP && <p className="text-xs leading-relaxed text-zinc-400 [overflow-wrap:anywhere] sm:col-span-2">{kinds[kind].help}</p>}
+          {kinds[kind].fields.map((f, _, all) => (
+            <div key={`${kind} ${f.key}`} className={all.length === 1 ? 'sm:col-span-2' : ''}>
+              <Field label={f.optional ? `${f.label} (optional)` : f.label}>
+                {f.options ? (
+                  <select value={values[f.key] ?? ''} onChange={(e) => setValues({ ...values, [f.key]: e.target.value })} className={selectClass}>
+                    {f.options.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+                  </select>
+                ) : (
+                  <Input mono type={f.secret ? 'password' : 'text'} autoComplete={f.secret ? 'new-password' : 'off'} spellCheck={false} required={!f.optional} disabled={noSMTP}
+                    value={values[f.key] ?? ''} onChange={(e) => setValues({ ...values, [f.key]: e.target.value })} placeholder={f.placeholder} />
+                )}
+              </Field>
+            </div>
+          ))}
         </div>
-        {kind === 'email' && smtp.data?.configured === false ? (
+        {noSMTP ? (
           <p className="text-xs text-amber-300">
             Set up an SMTP server first, in <Link to="/settings#notifications" className="underline">Settings → Alerts and email</Link>.
           </p>
         ) : (
-          <p className="text-xs text-zinc-500">
-            {kind === 'webhook'
-              ? <>Slipway POSTs JSON and signs it: <Code>X-Slipway-Signature: v1=hex(HMAC-SHA256(secret, timestamp + "." + body))</Code>, with the timestamp in <Code>X-Slipway-Timestamp</Code>.</>
-              : kindHelp[kind]}{' '}
-            A new channel gets every rule; choose which afterwards.
+          <p className="text-xs leading-relaxed text-zinc-500 [overflow-wrap:anywhere]">
+            {kinds[kind].fields.some((f) => f.secret) && 'Slipway keeps keys and tokens encrypted and never shows them again. '}A new channel gets every alert until you choose some. Press Send test once it is added.
           </p>
         )}
-        {error && <ErrorNote>{error}</ErrorNote>}
+        {error && <ErrorNote>{error[0].toUpperCase() + error.slice(1)}</ErrorNote>}
+        <div className="flex justify-end"><Button type="submit" variant="primary" busy={busy} disabled={noSMTP}>Add channel</Button></div>
         {created?.secret && (
           <div className="space-y-2 rounded-lg border border-emerald-500/25 bg-emerald-500/10 p-3 text-sm">
             <div>Webhook <span className="font-medium">{created.name}</span> added. Its signing secret is shown only now:</div>

@@ -22,6 +22,15 @@ const (
 	// ChannelTelegram sends through a Telegram bot; see
 	// docs/adr/0054-telegram-and-alert-thresholds.md.
 	ChannelTelegram ChannelKind = "telegram"
+	// These are in docs/adr/0082-more-alert-channels.md. Teams, Google Chat
+	// and Mattermost, or Rocket.Chat, take a webhook URL; the others a key.
+	ChannelTeams      ChannelKind = "teams"
+	ChannelGoogleChat ChannelKind = "googlechat"
+	ChannelMattermost ChannelKind = "mattermost"
+	ChannelNtfy       ChannelKind = "ntfy"
+	ChannelGotify     ChannelKind = "gotify"
+	ChannelPushover   ChannelKind = "pushover"
+	ChannelPagerDuty  ChannelKind = "pagerduty"
 )
 
 // AlertChannel is a place alerts are sent to.
@@ -39,7 +48,7 @@ type AlertChannel struct {
 	// Rules are the rules the channel gets; nil is every rule.
 	Rules []string `json:"rules"`
 	// Secret signs a webhook's body, and the API shows it once, when the
-	// channel is made. A Telegram channel keeps its bot's token here, which
+	// channel is made. Other channels keep their token or key here, which
 	// the API never shows.
 	Secret     string     `json:"-"`
 	CreatedAt  time.Time  `json:"created_at"`

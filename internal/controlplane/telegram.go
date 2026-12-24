@@ -52,22 +52,12 @@ func telegramEscape(s string, n int) string {
 // telegramText is an alert as a Telegram message in HTML: a title, what
 // happened, when, and a link to the Control Center.
 func (cp *ControlPlane) telegramText(a state.Alert) string {
-	title := "🔴 " + ruleName(a.Rule) + ": " + a.Subject
-	if a.Rule == "test" {
-		title = "Slipway alerts work"
-	} else if !a.Firing {
-		title = "✅ Resolved: " + ruleName(a.Rule) + ": " + a.Subject
-	}
-	at := a.StartedAt
-	if a.ResolvedAt != nil {
-		at = *a.ResolvedAt
-	}
-	out := "<b>" + telegramEscape(title, 250) + "</b>"
+	out := "<b>" + telegramEscape(alertTitle(a), 250) + "</b>"
 	// Telegram takes at most 4096 characters once the markup is read.
 	if a.Message != "" {
 		out += "\n" + telegramEscape(a.Message, 3000)
 	}
-	out += "\n<i>" + at.UTC().Format("2006-01-02 15:04 UTC") + "</i>"
+	out += "\n<i>" + alertTime(a).Format(alertTimeFormat) + "</i>"
 	if link := cp.alertLink(a); link != "" {
 		out += "\n<a href=\"" + html.EscapeString(link) + "\">Open in Slipway</a>"
 	}

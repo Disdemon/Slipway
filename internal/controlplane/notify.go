@@ -40,8 +40,10 @@ func viewChannel(c state.AlertChannel) ChannelView {
 	return ChannelView{AlertChannel: c, URLHint: hint}
 }
 
-// ChannelRequest makes an alert channel: a URL for Discord, Slack and
-// webhooks, recipients for email, a bot token and a chat for Telegram.
+// ChannelRequest makes an alert channel: a URL for the chat services and
+// webhooks, recipients for email, a bot token and a chat for Telegram, a
+// token for ntfy (optional) and Gotify beside their URL, a token and a user
+// key for Pushover, and an integration key as the token for PagerDuty.
 // Rules are the rules it gets; leave them out for every rule.
 type ChannelRequest struct {
 	Kind       state.ChannelKind `json:"kind"`
@@ -50,6 +52,8 @@ type ChannelRequest struct {
 	Recipients []string          `json:"recipients,omitempty"`
 	BotToken   string            `json:"bot_token,omitempty"`
 	ChatID     string            `json:"chat_id,omitempty"`
+	Token      string            `json:"token,omitempty"`
+	UserKey    string            `json:"user_key,omitempty"`
 	Rules      []string          `json:"rules,omitempty"`
 }
 
@@ -74,9 +78,29 @@ func checkChannelURL(kind state.ChannelKind, raw string) error {
 		if u.Scheme != "https" || strings.ToLower(u.Hostname()) != "hooks.slack.com" || !strings.HasPrefix(u.Path, "/services/") {
 			return errors.New("a Slack URL looks like https://hooks.slack.com/services/…: in Slack, add the Incoming Webhooks app to a channel and copy its webhook URL")
 		}
+	case state.ChannelTeams:
+		if host := strings.ToLower(u.Hostname()); u.Scheme != "https" || host == "teams.microsoft.com" || host == "teams.live.com" {
+			return errors.New("that is not a workflow's address: in Teams, open the channel's menu, then Workflows, pick “Post to a channel when a webhook request is received” and copy the address it ends with")
+		}
+	case state.ChannelGoogleChat:
+		if u.Scheme != "https" || strings.ToLower(u.Hostname()) != "chat.googleapis.com" || !strings.HasPrefix(u.Path, "/v1/spaces/") {
+			return errors.New("a Google Chat URL looks like https://chat.googleapis.com/v1/spaces/…: in the space's menu, open Apps & integrations, then Webhooks")
+		}
+	case state.ChannelMattermost:
+		if !strings.Contains(u.Path, "/hooks/") {
+			return errors.New("a Mattermost or Rocket.Chat URL looks like https://chat.example.com/hooks/…: add an incoming webhook under Integrations")
+		}
+	case state.ChannelNtfy:
+		if !ntfyTopic.MatchString(u.Path) || u.RawQuery != "" || u.User != nil {
+			return errors.New("an ntfy address is a server and a topic, such as https://ntfy.sh/my-topic; the topic has letters, digits, - and _")
+		}
+	case state.ChannelGotify:
+		if u.RawQuery != "" || u.User != nil {
+			return errors.New("a Gotify address is the server's, such as https://gotify.example.com")
+		}
 	case state.ChannelWebhook:
 	default:
-		return errors.New("kind is discord, slack, email, telegram or webhook")
+		return errors.New("kind is discord, slack, teams, googlechat, mattermost, telegram, email, ntfy, gotify, pushover, pagerduty or webhook")
 	}
 	return nil
 }
@@ -119,7 +143,19 @@ func (cp *ControlPlane) AddAlertChannel(ctx context.Context, req ChannelRequest)
 	if req.Kind != state.ChannelTelegram && (req.BotToken != "" || req.ChatID != "") {
 		return ChannelView{}, &invalidArgError{errors.New("only Telegram channels take a bot token and a chat ID")}
 	}
-	if req.Kind == state.ChannelTelegram {
+	req.Token, req.UserKey = strings.TrimSpace(req.Token), strings.TrimSpace(req.UserKey)
+	if !keyedKinds[req.Kind] && (req.Token != "" || req.UserKey != "") {
+		return ChannelView{}, &invalidArgError{errors.New("only ntfy, Gotify, Pushover and PagerDuty channels take a token")}
+	}
+	secret := req.BotToken
+	if keyedKinds[req.Kind] {
+		if len(req.Recipients) > 0 {
+			return ChannelView{}, &invalidArgError{errors.New("only email channels take recipients")}
+		}
+		if req.URL, secret, err = checkKeyed(req); err != nil {
+			return ChannelView{}, &invalidArgError{err}
+		}
+	} else if req.Kind == state.ChannelTelegram {
 		if req.URL != "" || len(req.Recipients) > 0 {
 			return ChannelView{}, &invalidArgError{errors.New("a Telegram channel takes a bot token and a chat ID, nothing else")}
 		}
@@ -156,7 +192,7 @@ func (cp *ControlPlane) AddAlertChannel(ctx context.Context, req ChannelRequest)
 		return ChannelView{}, &invalidArgError{errors.New("name a channel in at most 60 characters")}
 	}
 	c, err := cp.store.CreateAlertChannel(ctx, state.AlertChannel{Kind: req.Kind, Name: req.Name, URL: req.URL,
-		Recipients: recipients, Rules: rules, ChatID: req.ChatID, Secret: req.BotToken}, cp.now())
+		Recipients: recipients, Rules: rules, ChatID: req.ChatID, Secret: secret}, cp.now())
 	if err != nil {
 		return ChannelView{}, err
 	}
@@ -301,6 +337,14 @@ func (cp *ControlPlane) deliver(ctx context.Context, c state.AlertChannel, a sta
 		return cp.sendAlertEmail(ctx, m, c.Recipients, a)
 	case state.ChannelTelegram:
 		return cp.sendTelegram(ctx, c, a)
+	case state.ChannelNtfy, state.ChannelGotify, state.ChannelPushover, state.ChannelPagerDuty:
+		return cp.sendKeyed(ctx, c, a)
+	case state.ChannelTeams:
+		body, err = json.Marshal(cp.teamsMessage(a))
+	case state.ChannelGoogleChat:
+		body, err = json.Marshal(cp.googleChatMessage(a))
+	case state.ChannelMattermost:
+		body, err = json.Marshal(cp.mattermostMessage(a))
 	case state.ChannelDiscord:
 		body, err = json.Marshal(cp.discordMessage(a))
 	case state.ChannelSlack:
@@ -413,20 +457,11 @@ func ruleName(id string) string {
 // discordMessage is a Discord webhook body: one embed, red while firing,
 // green once resolved.
 func (cp *ControlPlane) discordMessage(a state.Alert) map[string]any {
-	title, color := "🔴 "+ruleName(a.Rule)+": "+a.Subject, 0xE5484D
-	if a.Rule == "test" {
-		title, color = "Slipway alerts work", 0x6E56CF
-	} else if !a.Firing {
-		title, color = "✅ Resolved: "+ruleName(a.Rule)+": "+a.Subject, 0x30A46C
-	}
 	embed := map[string]any{
-		"title":       clipRunes(title, 250),
+		"title":       clipRunes(alertTitle(a), 250),
 		"description": clipRunes(a.Message, 2000),
-		"color":       color,
-		"timestamp":   a.StartedAt.UTC().Format(time.RFC3339),
-	}
-	if a.ResolvedAt != nil {
-		embed["timestamp"] = a.ResolvedAt.UTC().Format(time.RFC3339)
+		"color":       pick(a, 0x14B8A6, 0xE5484D, 0x30A46C),
+		"timestamp":   alertTime(a).Format(time.RFC3339),
 	}
 	if link := cp.alertLink(a); link != "" {
 		embed["url"] = link
@@ -439,12 +474,7 @@ func (cp *ControlPlane) discordMessage(a state.Alert) map[string]any {
 // red while firing and green once resolved, with the title linking to the
 // Control Center.
 func (cp *ControlPlane) slackMessage(a state.Alert) map[string]any {
-	title, color := "🔴 "+ruleName(a.Rule)+": "+a.Subject, "#E5484D"
-	if a.Rule == "test" {
-		title, color = "Slipway alerts work", "#6E56CF"
-	} else if !a.Firing {
-		title, color = "✅ Resolved: "+ruleName(a.Rule)+": "+a.Subject, "#30A46C"
-	}
+	title, color := alertTitle(a), pick(a, "#14B8A6", "#E5484D", "#30A46C")
 	heading := "*" + slackEscape(clipRunes(title, 250)) + "*"
 	if link := cp.alertLink(a); link != "" {
 		heading = "*<" + link + "|" + slackEscape(clipRunes(title, 250)) + ">*"
@@ -453,11 +483,8 @@ func (cp *ControlPlane) slackMessage(a state.Alert) map[string]any {
 	if a.Message != "" {
 		text += "\n" + slackEscape(clipRunes(a.Message, 2500))
 	}
-	at := a.StartedAt
-	if a.ResolvedAt != nil {
-		at = *a.ResolvedAt
-	}
-	when := fmt.Sprintf("Slipway · <!date^%d^{date_short_pretty} at {time}|%s>", at.Unix(), at.UTC().Format("2006-01-02 15:04 UTC"))
+	at := alertTime(a)
+	when := fmt.Sprintf("Slipway · <!date^%d^{date_short_pretty} at {time}|%s>", at.Unix(), at.Format(alertTimeFormat))
 	return map[string]any{
 		"text":         title, // for notifications
 		"unfurl_links": false,

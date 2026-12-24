@@ -215,6 +215,13 @@ slip alerts channel add --discord https://discord.com/api/webhooks/...
 slip alerts channel add --slack https://hooks.slack.com/services/...
 slip alerts channel add --email ops@example.com --rules service_down,backup_failed
 echo "$TELEGRAM_BOT_TOKEN" | slip alerts channel add --telegram -1001234567890
+slip alerts channel add --teams https://...logic.azure.com/workflows/...
+slip alerts channel add --google-chat https://chat.googleapis.com/v1/spaces/...
+slip alerts channel add --mattermost https://chat.example.com/hooks/...
+slip alerts channel add --ntfy https://ntfy.sh/my-topic
+echo "$GOTIFY_TOKEN" | slip alerts channel add --gotify https://gotify.example.com
+echo "$PUSHOVER_TOKEN" | slip alerts channel add --pushover USER_KEY
+echo "$PAGERDUTY_KEY" | slip alerts channel add --pagerduty us
 slip alerts channel add --webhook https://example.com/hook --name pager
 slip alerts channels             # each channel and the rules it gets
 slip alerts channel test 2       # send a test message
@@ -223,7 +230,13 @@ slip alerts channel rm 2
 ```
 
 - **Discord** and **Slack** use an incoming webhook URL. Messages link to the service or server in the Control Center.
+- **Microsoft Teams** uses a workflow: in the channel's menu, open **Workflows**, pick the one that posts to a channel when a webhook request is received, and copy the address it ends with. Addresses of the older Office 365 connectors no longer work.
+- **Google Chat** uses a webhook of the space: **Apps & integrations → Webhooks** in its menu.
+- **Mattermost** and **Rocket.Chat** use an incoming webhook, under **Integrations**.
 - **Telegram** posts through a bot of yours (below).
+- **ntfy** and **Gotify** send to your phone through a public server or your own. For a protected ntfy topic, add `--with-token` and give the token on standard input. A topic on a public server can be read by anyone who knows its name.
+- **Pushover** sends to your phone with an application's token and your user key.
+- **PagerDuty** opens an incident when an alert starts and closes it when it is over. Add the **Events API V2** integration to a service and use its key; `--pagerduty eu` is for accounts in Europe.
 - **Email** goes through one SMTP server that you set once (below). A channel is a list of addresses. A resolved alert replies to the one that fired, so mail apps show them as a thread.
 - **Webhook** gets a JSON body with `type` (`alert.firing`, `alert.resolved` or `alert.test`), `alert`, `rule_name` and `url`. Each request is signed with `X-Slipway-Signature` (an HMAC-SHA256 of the timestamp and body, with a secret Slipway shows once) and carries `X-Slipway-Timestamp`, so a receiver can refuse old requests.
 - Each channel gets every rule unless you pick some with `--rules`. A channel with no list also gets rules added later.
@@ -259,3 +272,4 @@ In the dashboard, **Alerts** lists what is firing, the channels and the rules.
 - [ADR-014: Observability](/adr/0014-observability/)
 - [ADR-023: Slack and email alerts](/adr/0023-slack-and-email-alerts/)
 - [ADR-054: Telegram alerts and tunable thresholds](/adr/0054-telegram-and-alert-thresholds/)
+- [ADR-082: More alert channels](/adr/0082-more-alert-channels/)
