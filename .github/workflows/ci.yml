@@ -139,6 +139,29 @@ jobs:
           BRANCH: ${{ github.head_ref || github.ref_name }}
         run: sudo deploy/test-install.sh dist "$BRANCH"
 
+  # Upgrades the newest published release to this code, as its users will: an
+  # app, a database and a second server must come through. See
+  # deploy/test-upgrade.sh.
+  upgrade:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build the binaries, as a release newer than any
+        run: |
+          mkdir -p dist-next
+          for c in slipd slip-agent; do
+            CGO_ENABLED=0 go build -ldflags "-X github.com/Disdemon/Slipway/internal/version.Version=v99.0.0-test" \
+              -o "dist-next/$c-linux-amd64" "./cmd/$c"
+          done
+          (cd dist-next && sha256sum -- * >SHA256SUMS)
+      - name: Download images from a mirror of Docker Hub
+        run: sudo deploy/ci-docker-mirror.sh
+      - name: Upgrade the newest release
+        run: sudo deploy/test-upgrade.sh dist-next
+
   # Breaks things around running apps on a fresh runner: kills slipd during a
   # deploy, cuts slipd off from the agent, fills the disk. Two apps are probed
   # through the edge proxy the whole time and not one request may fail. See
