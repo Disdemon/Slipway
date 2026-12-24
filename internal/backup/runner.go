@@ -1,8 +1,10 @@
 // Package backup runs the backups and restores in a node's desired state:
 // it dumps a database inside its container, or copies the files in a
 // service's volumes, and uploads that to a presigned URL, or downloads one
-// and loads it. The node never holds the storage's keys. See
-// docs/adr/0012-databases.md and docs/adr/0037-volume-backups.md.
+// and loads it. Volumes go into a restic repository where the agent can
+// (docs/adr/0090-restic-volume-backups.md). The node never holds the
+// storage's keys. See docs/adr/0012-databases.md and
+// docs/adr/0037-volume-backups.md.
 package backup
 
 import (
@@ -46,6 +48,14 @@ type Runner struct {
 	// Files returns where a point-in-time restore downloads its base backup
 	// from, and the log segments it replays.
 	Files func(ctx context.Context, workload string, number uint64) (string, []*agentv1.WALFile, error)
+	// Restic returns what a restic backup or restore needs, and Object asks
+	// slipd about one object of its repository.
+	Restic func(context.Context, *agentv1.ResticJobRequest) (*agentv1.ResticJobResponse, error)
+	Object func(context.Context, *agentv1.BackupObjectRequest) (*agentv1.BackupObjectResponse, error)
+	// ResticDir holds restic's caches and sockets.
+	ResticDir string
+	// OpenRestic runs restic; nil runs it in a container.
+	OpenRestic func(context.Context, ResticSpec) (ResticShell, error)
 	// OnStatus receives the status of every backup in the desired state
 	// whenever one changes.
 	OnStatus func([]*agentv1.BackupStatus)
@@ -64,6 +74,8 @@ type Runner struct {
 	mu       sync.Mutex
 	statuses map[key]*agentv1.BackupStatus
 	order    []key
+	// swept is the desired state whose departed services' caches are gone.
+	swept *agentv1.DesiredState
 }
 
 type key struct {
@@ -92,6 +104,7 @@ func (r *Runner) defaults() {
 // Run runs backups until ctx is done.
 func (r *Runner) Run(ctx context.Context) {
 	r.defaults()
+	r.sweepRestic(ctx)
 	for {
 		changed := r.Changed()
 		ran := r.Pass(ctx)
@@ -117,6 +130,10 @@ func (r *Runner) Pass(ctx context.Context) bool {
 	ds := r.Current()
 	if ds == nil {
 		return false
+	}
+	if r.ResticDir != "" && ds != r.swept {
+		r.swept = ds
+		r.dropCaches(ds)
 	}
 	job := r.track(ds.GetBackups())
 	if job == nil {
@@ -244,6 +261,7 @@ func (r *Runner) run(ctx context.Context, job *agentv1.Backup) {
 	start := time.Now()
 
 	var size int64
+	var restic *agentv1.BackupStatus
 	var counts *agentv1.BackupCounts
 	var walStart string
 	var err error
@@ -254,10 +272,15 @@ func (r *Runner) run(ctx context.Context, job *agentv1.Backup) {
 		size, walStart, err = r.base(jobCtx, job)
 	case kind == "point-in-time restore":
 		err = r.pitr(jobCtx, job)
+	case kind == "restore" && job.GetRestic():
+		err = r.resticRestore(jobCtx, job)
 	case kind == "restore" && job.GetEngine() == EngineVolumes:
 		err = r.volumeRestore(jobCtx, job)
 	case kind == "restore":
 		err = r.restore(jobCtx, job)
+	case job.GetRestic():
+		restic, err = r.resticBackup(jobCtx, job)
+		size = int64(restic.GetSize())
 	case job.GetEngine() == EngineVolumes:
 		size, err = r.volumeBackup(jobCtx, job)
 	default:
@@ -273,8 +296,12 @@ func (r *Runner) run(ctx context.Context, job *agentv1.Backup) {
 		r.setStatus(k, &agentv1.BackupStatus{State: agentv1.BackupState_BACKUP_STATE_FAILED, Message: err.Error(), Counts: counts})
 		r.Log.Warn(kind+" failed", "workload", k.workload, "number", k.number, "err", err)
 	default:
-		r.setStatus(k, &agentv1.BackupStatus{State: agentv1.BackupState_BACKUP_STATE_SUCCEEDED, Size: uint64(size),
-			Counts: counts, WalStart: walStart})
+		st := &agentv1.BackupStatus{}
+		if restic != nil {
+			st = restic
+		}
+		st.State, st.Size, st.Counts, st.WalStart = agentv1.BackupState_BACKUP_STATE_SUCCEEDED, uint64(size), counts, walStart
+		r.setStatus(k, st)
 		r.Log.Info(kind+" succeeded", "workload", k.workload, "number", k.number, "size", size,
 			"took", time.Since(start).Round(time.Second))
 	}

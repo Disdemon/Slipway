@@ -75,7 +75,94 @@ service AgentService {
   // to upload and gets a URL for each, and reports the ones it uploaded.
   // See docs/adr/0042-restore-drills-and-pitr.md.
   rpc ShipWAL(ShipWALRequest) returns (ShipWALResponse);
+
+  // ResticJob returns what a restic backup or restore of the calling node
+  // needs but the desired state must not carry, such as the repository's
+  // password. See docs/adr/0090-restic-volume-backups.md.
+  rpc ResticJob(ResticJobRequest) returns (ResticJobResponse);
+
+  // BackupObject is one request of a node's restic to its repository. The
+  // node never holds the storage's keys: slipd answers a read or an upload
+  // with a URL for that one object, and looks, lists and deletes itself.
+  rpc BackupObject(BackupObjectRequest) returns (BackupObjectResponse);
+
+  // SendDump carries the archive of a backup that a StartDumpRequest asked
+  // for, from the node to slipd.
+  rpc SendDump(stream SendDumpRequest) returns (SendDumpResponse);
 }
+
+message ResticJobRequest {
+  string workload = 1;
+  uint64 number = 2;
+}
+
+message ResticJobResponse {
+  // The repository's password.
+  string password = 1;
+  // The service's ID: it names the node's cache and the host in snapshots.
+  string repository = 2;
+  // For a restore: the snapshot to restore.
+  string snapshot = 3;
+  // For a backup: snapshots to forget once it has succeeded.
+  repeated string forget = 4;
+  // For a backup: check the repository too.
+  bool check = 5;
+}
+
+enum ObjectOp {
+  OBJECT_OP_UNSPECIFIED = 0;
+  OBJECT_OP_STAT = 1;
+  OBJECT_OP_GET = 2;
+  OBJECT_OP_PUT = 3;
+  OBJECT_OP_LIST = 4;
+  OBJECT_OP_DELETE = 5;
+}
+
+message BackupObjectRequest {
+  // The job that asks, or else the download session.
+  string workload = 1;
+  uint64 number = 2;
+  string session = 3;
+  ObjectOp op = 4;
+  // config, keys, locks, data, index or snapshots.
+  string type = 5;
+  // 64 hex digits; empty for config and for a list.
+  string name = 6;
+  // For a put: the object's size.
+  uint64 size = 7;
+}
+
+message BackupObjectResponse {
+  // For a get, and for a put of an object that is not there yet.
+  string url = 1;
+  // For a stat, and for a put: whether the object is there, and its size.
+  bool exists = 2;
+  uint64 size = 3;
+  // For a list.
+  repeated StoredObject objects = 4;
+}
+
+message StoredObject {
+  string name = 1;
+  uint64 size = 2;
+}
+
+// StartDumpRequest asks a node to send a backup as a gzipped tar archive.
+message StartDumpRequest {
+  string session = 1;
+  string password = 2;
+  string snapshot = 3;
+}
+
+message SendDumpRequest {
+  // In the first message.
+  string session = 1;
+  bytes chunk = 2;
+  // In the last message, why the archive is not whole.
+  string error = 3;
+}
+
+message SendDumpResponse {}
 
 message ShipWALRequest {
   // The database's workload; it must be one of the node's pitr_workloads.
@@ -236,6 +323,9 @@ message WatchRequestsResponse {
     InstallUpdatesRequest install_updates = 12;
     // Restart the machine. Answered just before it goes down.
     RestartMachineRequest restart_machine = 13;
+    // Send a restic backup with SendDump. Answered with no reply once it
+    // started, or with an error.
+    StartDumpRequest dump = 14;
   }
 }
 
@@ -619,6 +709,9 @@ message WatchDesiredStateRequest {
   bool tunnel = 15;
   // The domain at which this node's proxy serves the dashboard, if it does.
   string dashboard = 16;
+  // The agent backs volumes up with restic (Backup.restic). slipd keeps
+  // making whole archives on a node whose agent does not say so.
+  bool restic = 17;
 }
 
 message WatchDesiredStateResponse {
@@ -885,6 +978,9 @@ message Backup {
   // container.
   string data_dir = 13;
   string mount_path = 14;
+  // For volumes: the backup is in the service's restic repository, rather
+  // than one archive.
+  bool restic = 15;
 }
 
 // BackupCounts is how much a database holds: its tables or collections,
@@ -1333,7 +1429,8 @@ message BackupStatus {
   string workload = 1;
   uint64 number = 2;
   BackupState state = 3;
-  // Why it failed, when state is BACKUP_STATE_FAILED.
+  // Why it failed, when state is BACKUP_STATE_FAILED; for one that
+  // succeeded, anything worth knowing about it.
   string message = 4;
   // Bytes uploaded, for a backup that succeeded.
   uint64 size = 5;
@@ -1342,6 +1439,14 @@ message BackupStatus {
   BackupCounts counts = 6;
   // For a base backup: the first write-ahead log segment it needs.
   string wal_start = 7;
+  // For a restic backup: its snapshot, and how many bytes it added to the
+  // repository. size is then what the volumes hold.
+  string snapshot = 8;
+  uint64 added = 9;
+  // The snapshots of ResticJobResponse.forget that are gone now.
+  repeated string forgotten = 10;
+  // The repository was checked and is sound.
+  bool checked = 11;
 }
 
 // CronRun is one run of a cron job: a fresh container from a workload's

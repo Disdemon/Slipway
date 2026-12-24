@@ -31,7 +31,7 @@ Every pull request to Slipway runs a chaos test in CI: it kills slipd during a d
 ## Data
 
 - slipd's state is in Postgres. Every secret in it is encrypted with a key per project, wrapped by the master key in `/etc/slipway/master.key`. See [Security](/operations/security/).
-- Database and volume backups go straight from the server to your S3 bucket, through links slipd signs for each file, so the bucket's keys stay with slipd.
+- Database and volume backups go straight from the server to your S3 bucket, through links slipd signs for each file, so the bucket's keys stay with slipd. Volume backups are restic repositories, encrypted; restic on the server runs with no network and reaches its repository through the agent.
 
 ## In the repository
 

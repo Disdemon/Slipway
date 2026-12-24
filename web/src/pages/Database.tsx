@@ -553,25 +553,61 @@ function BackupRows({ list, active, onDownload, onRestore }: {
   return (
     <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line">
       {list.map((b) => (
-        <li key={b.number} className="flex items-center gap-3 px-4 py-2.5 text-sm">
+        // On a phone the details and buttons go below the first line. A message always has a line of its own.
+        <li key={b.number} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 text-sm">
           <span className="w-9 font-mono text-xs text-zinc-500">#{b.number}</span>
-          <Status tone={statusTone[b.status]}>{backupLabel(b)}</Status>
-          <span className="min-w-0 flex-1 truncate text-xs text-zinc-500" title={b.message || b.key}>
-            {b.status === 'failed' ? <span className="text-rose-300">{b.message}</span>
-              : b.status === 'succeeded' ? `${formatSize(b.size)} · ${duration(b.created_at, b.finished_at)}`
-              : b.after ? `waits for #${b.after}` : b.status}
+          <span className="shrink-0"><Status tone={statusTone[b.status]}>{backupLabel(b)}</Status></span>
+          <span className="min-w-0 truncate text-xs text-zinc-500 max-sm:order-1 max-sm:basis-full sm:flex-1" title={b.key}>
+            {b.status === 'succeeded' ? [formatSize(b.size),
+              b.format === 'restic' && b.kind === 'backup' && (b.added ? `${formatSize(b.added)} added` : 'nothing new'),
+              b.format === 'restic' && b.kind === 'backup' && 'encrypted', duration(b.created_at, b.finished_at)].filter(Boolean).join(' · ')
+              : b.after && !b.finished_at ? `waits for #${b.after}` : b.status}
           </span>
-          <span className="shrink-0 text-xs text-zinc-500"><Time iso={b.created_at} /></span>
+          <span className="shrink-0 text-xs text-zinc-500 max-sm:ml-auto"><Time iso={b.created_at} /></span>
           {b.kind === 'backup' && b.status === 'succeeded' && (onDownload || onRestore) && (
-            <span className="flex shrink-0 gap-1">
+            <span className="flex shrink-0 gap-1 max-sm:order-3 max-sm:-ml-2.5 max-sm:basis-full">
               {onDownload && <Button size="sm" variant="ghost" onClick={() => onDownload(b)}>Download</Button>}
               {onRestore && <Button size="sm" variant="ghost" disabled={active} onClick={() => onRestore(b)}>Restore</Button>}
             </span>
           )}
-          {b.kind === 'restore' && <Pill>restore</Pill>}
+          {b.message && <p className={`order-2 basis-full text-xs wrap-anywhere ${b.status === 'failed' ? 'text-rose-300' : 'text-zinc-500'}`}>{b.message}</p>}
         </li>
       ))}
     </ul>
+  )
+}
+
+// Repository shows what opens a service's encrypted backups without Slipway,
+// and says so when that is the only thing that would.
+function Repository({ id }: { id: string }) {
+  const own = useResource(api.controlPlaneBackup, []).data
+  const [found, setFound] = useState<{ address?: string; password: string } | null>(null)
+  const [error, setError] = useState('')
+  const show = async () => {
+    try {
+      const [all, password] = await Promise.all([api.backupRepositories(), api.repositoryPassword(id)])
+      setFound({ address: all.find((r) => r.id === id)?.address, password })
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    }
+  }
+  return (
+    <div className="mt-2 text-xs text-zinc-500">
+      {own && !own.enabled && (
+        <p className="mb-2 rounded-xl border border-amber-500/25 bg-amber-400/5 px-4 py-3 text-sm text-amber-200">
+          Slipway itself is not backed up. If you lose this server, these backups open only with the password below: keep a copy,
+          or <Link to="/settings#backups" className="underline">back up Slipway in Settings</Link>.
+        </p>
+      )}
+      {!found ? <button type="button" className="underline hover:text-zinc-200" onClick={show}>Show how to open these with restic</button> : (
+        <div className="space-y-2 rounded-lg border border-line px-3 py-2">
+          <p>Keep the password somewhere safe: with your bucket's keys it opens every backup of this service, without Slipway.</p>
+          {found.address && <div className="flex items-center justify-between gap-2"><span className="truncate font-mono">{found.address}</span><CopyButton text={found.address} /></div>}
+          <div className="flex items-center justify-between gap-2"><span>Repository password</span><CopyButton text={found.password} label="Copy password" /></div>
+        </div>
+      )}
+      {error && <ErrorNote>{error}</ErrorNote>}
+    </div>
   )
 }
 
@@ -615,7 +651,15 @@ export function VolumeBackupsTab({ s, onChanged }: { s: Service; onChanged: () =
     onChanged()
   })
   const download = (b: Backup) => run(async () => {
-    window.location.href = await api.backupDownload(project, env, name, b.number)
+    if (b.format !== 'restic') {
+      window.location.href = await api.backupDownload(project, env, name, b.number)
+      return
+    }
+    // A download that cannot start is then the browser's to report, and this page stays.
+    const a = document.createElement('a')
+    a.href = api.backupArchive(project, env, name, b.number)
+    a.download = ''
+    a.click()
   })
   const changed = schedule !== (v.schedule ?? '') || stop !== !!v.stop || (schedule !== '' && Number(keep) !== (v.keep || 7))
 
@@ -651,7 +695,11 @@ export function VolumeBackupsTab({ s, onChanged }: { s: Service; onChanged: () =
           </div>
         )}
         <BackupRows list={list} active={!!active} onDownload={admin ? download : undefined} onRestore={deploy ? setRestore : undefined} />
-        <p className="mt-2 text-xs text-zinc-500">Each backup is a .tar.gz with a folder per volume, owners and permissions kept.</p>
+        <p className="mt-2 text-xs text-zinc-500">
+          Only what changed is sent, encrypted. A download is a .tar.gz with a folder per volume. A server whose agent is older makes
+          whole, unencrypted archives until it is upgraded.
+        </p>
+        {admin && list.some((b) => b.format === 'restic') && <Repository id={s.id} />}
       </Section>
 
       {restore && (

@@ -194,6 +194,9 @@ type ControlPlane interface {
 	BackupNow(ctx context.Context, project, env, name string) (state.Backup, error)
 	Restore(ctx context.Context, project, env, name string, number int) (state.Backup, error)
 	BackupDownloadURL(ctx context.Context, project, env, name string, number int) (string, error)
+	StreamBackup(ctx context.Context, project, env, name string, number int, start func(file string) io.Writer) error
+	BackupRepositories(ctx context.Context) ([]controlplane.BackupRepositoryView, error)
+	BackupRepositoryPassword(ctx context.Context, id string) (string, error)
 	SetVolumeBackup(ctx context.Context, project, env, name string, v state.VolumeBackup) (controlplane.ServiceView, error)
 	DrillNow(ctx context.Context, project, env, name string, number int) (state.Backup, error)
 	SetDrill(ctx context.Context, project, env, name string, d state.DrillSettings) (controlplane.ServiceView, error)
@@ -572,6 +575,8 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("GET /api/v1/backup-storage", view(s.getBackupStorage))
 	mux.HandleFunc("PUT /api/v1/backup-storage", admin(s.setBackupStorage))
 	mux.HandleFunc("DELETE /api/v1/backup-storage", admin(s.deleteBackupStorage))
+	mux.HandleFunc("GET /api/v1/backup-repositories", admin(s.listBackupRepositories))
+	mux.HandleFunc("GET /api/v1/backup-repositories/{id}/password", admin(s.backupRepositoryPassword))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/backups", view(s.listBackups))
 	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/backups", deploy(s.backupNow))
 	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/backups/{number}/restore", deploy(s.restore))

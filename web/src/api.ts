@@ -778,10 +778,15 @@ export type Backup = {
   // after is the backup a volume restore waits for.
   after?: number
   size?: number
+  // restic is a volume backup that sends only what changed, encrypted: size
+  // is what the volumes hold, and added what was new.
+  format?: 'restic'
+  added?: number
   message?: string
   created_at: string
   finished_at?: string
 }
+export type BackupRepository = { id: string; address?: string }
 export type BackupStorage = {
   configured: boolean
   endpoint?: string
@@ -1218,7 +1223,7 @@ export const upgradeActive = (s?: UpgradeStatus) =>
   !!s && ['downloading', 'upgrading', 'rolling_back', 'upgrading_servers'].includes(s.state)
 
 export interface ControlPlaneBackupRun {
-  trigger: 'nightly' | 'manual' | 'upgrade'
+  trigger: 'nightly' | 'manual' | 'upgrade' | 'new repository'
   started_at: string
   finished_at: string
   ok: boolean
@@ -1665,6 +1670,11 @@ export const api = {
     call<Backup>('POST', svc(project, env, name, `/backups/${n}/restore`)),
   backupDownload: (project: string, env: string, name: string, n: number) =>
     call<{ url: string }>('GET', svc(project, env, name, `/backups/${n}/download`)).then((r) => r.url),
+  // A restic backup has no link of its own: the address itself sends it.
+  backupArchive: (project: string, env: string, name: string, n: number) => svc(project, env, name, `/backups/${n}/download`),
+  backupRepositories: () => call<{ repositories: BackupRepository[] }>('GET', '/api/v1/backup-repositories').then((r) => r.repositories ?? []),
+  repositoryPassword: (id: string) =>
+    call<{ password: string }>('GET', `/api/v1/backup-repositories/${encodeURIComponent(id)}/password`).then((r) => r.password),
   backupStorage: () => call<BackupStorage>('GET', '/api/v1/backup-storage'),
   setBackupStorage: (b: BackupStorageInput) => call<BackupStorage>('PUT', '/api/v1/backup-storage', b),
   deleteBackupStorage: () => call<void>('DELETE', '/api/v1/backup-storage'),

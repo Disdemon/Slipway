@@ -29,6 +29,9 @@ const EngineVolumes = "volumes"
 // that never starts.
 const HelperImage = "alpine:3.22"
 
+// ResticImage is restic's own image, which backs volumes up (ADR-090).
+const ResticImage = "restic/restic:0.20.0"
+
 // volumesDir is where the helper container mounts the volumes.
 const volumesDir = "/volumes"
 

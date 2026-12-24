@@ -50,6 +50,8 @@ const (
 	labelSSOSecret        = "sso_providers.client_secret"
 	labelDrainURL         = "log_drains.url"
 	labelDrainHeaders     = "log_drains.headers"
+
+	labelRepositoryPassword = "backup_repositories.password"
 )
 
 // settingsScope is the data key of what belongs to no project.
@@ -265,6 +267,7 @@ var settingsColumns = []settingsColumn{
 	{"sso_providers", "id", "client_secret", labelSSOSecret},
 	{"log_drains", "id", "url", labelDrainURL},
 	{"log_drains", "id", "headers", labelDrainHeaders},
+	{"backup_repositories", "service_id", "password", labelRepositoryPassword},
 }
 
 // MasterKeyID returns the ID of the master key the database's data keys

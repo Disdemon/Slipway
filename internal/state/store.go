@@ -906,6 +906,13 @@ type Store interface {
 	// services on the given nodes.
 	ReplicaPeers(ctx context.Context, nodes []string) ([]string, error)
 
+	// SetNodeRestic records whether a node's agent backs volumes up with
+	// restic.
+	SetNodeRestic(ctx context.Context, nodeID string, ok bool) error
+	// BackupRepositories lists the services' restic repositories, and
+	// RepositoryPassword opens one.
+	BackupRepositories(ctx context.Context) ([]BackupRepository, error)
+	RepositoryPassword(ctx context.Context, serviceID string) (BackupRepository, string, error)
 	// BackupStorage returns where backups go, or ErrNotFound.
 	BackupStorage(ctx context.Context) (BackupStorage, error)
 	// SaveBackupStorage sets where backups go; an empty secret key keeps

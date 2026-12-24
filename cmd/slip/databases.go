@@ -6,6 +6,9 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
+	"os"
+	"slices"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -79,6 +82,8 @@ type backupView struct {
 	RestoreOf  int        `json:"restore_of"`
 	After      int        `json:"after"`
 	Size       int64      `json:"size"`
+	Format     string     `json:"format"`
+	Added      int64      `json:"added"`
 	Message    string     `json:"message"`
 	CreatedAt  time.Time  `json:"created_at"`
 	FinishedAt *time.Time `json:"finished_at"`
@@ -88,20 +93,23 @@ const backupsUsage = `usage:
   slip backups [--project P] [--environment E] <name>       List a database's or a service's volume backups
   slip backups now [--project P] [--environment E] <name>   Back it up now
   slip backups restore [--yes] [...] <name> <number>         Replace its data with a backup
-  slip backups download [...] <name> <number>                Print a link to download one
+  slip backups download [...] <name> <number>                Print a link to download one; an encrypted
+                                                             volume backup is saved here as a .tar.gz
   slip backups schedule [...] [--every hourly|daily|weekly|off] [--keep N] [--stop] <name>
                                                              Back up a service's volumes on a schedule;
                                                              --stop stops it while they are copied
   slip backups storage                                       Show where backups go
   slip backups storage set --endpoint URL --bucket B --access-key K [--region R] [--prefix P] [--path-style]
                                                              Set it; the secret key is read from standard input
-  slip backups storage rm                                    Forget it (the backups stay in the bucket)`
+  slip backups storage rm                                    Forget it (the backups stay in the bucket)
+  slip backups repositories                                  List where encrypted volume backups are kept
+  slip backups password <id>                                 Show the password that opens one with restic`
 
 func backupsCommand(c *client, args []string, stdout, stderr io.Writer) error {
 	sub := ""
 	if len(args) > 0 {
 		switch args[0] {
-		case "now", "restore", "download", "storage", "schedule", "help":
+		case "now", "restore", "download", "storage", "schedule", "repositories", "password", "help":
 			sub, args = args[0], args[1:]
 		}
 	}
@@ -111,6 +119,9 @@ func backupsCommand(c *client, args []string, stdout, stderr io.Writer) error {
 	}
 	if sub == "storage" {
 		return backupStorage(c, args, stdout, stderr)
+	}
+	if sub == "repositories" || sub == "password" {
+		return backupRepositories(c, sub, args, stdout)
 	}
 	if sub == "schedule" {
 		return volumeBackupSchedule(c, args, stdout, stderr)
@@ -160,6 +171,15 @@ func backupsCommand(c *client, args []string, stdout, stderr io.Writer) error {
 		fmt.Fprintf(stdout, "Restore #%d of backup #%d into %s is queued.\n", b.Number, number, ref)
 		return nil
 	case "download":
+		var list struct {
+			Backups []backupView `json:"backups"`
+		}
+		if err := c.do(http.MethodGet, ref.path("/backups"), nil, &list); err != nil {
+			return err
+		}
+		if slices.ContainsFunc(list.Backups, func(b backupView) bool { return b.Number == number && b.Format == "restic" }) {
+			return saveBackup(c, ref, number, stdout)
+		}
 		var d struct {
 			URL string `json:"url"`
 		}
@@ -186,6 +206,9 @@ func backupsCommand(c *client, args []string, stdout, stderr io.Writer) error {
 		if b.Size > 0 {
 			size = humanSize(b.Size)
 		}
+		if b.Format == "restic" && b.Status == "succeeded" {
+			size += " (" + humanSize(b.Added) + " added)"
+		}
 		if b.Kind == "restore" {
 			note = strings.TrimSpace(fmt.Sprintf("of #%d %s", b.RestoreOf, b.Message))
 		}
@@ -194,6 +217,64 @@ func backupsCommand(c *client, args []string, stdout, stderr io.Writer) error {
 		}
 		fmt.Fprintf(tw, "#%d\t%s\t%s\t%s\t%s\t%s\t%s\n", b.Number, b.Kind, b.Status, b.Trigger, size,
 			b.CreatedAt.Local().Format(time.DateTime), note)
+	}
+	return tw.Flush()
+}
+
+// saveBackup writes an encrypted volume backup, which has no link, to a file
+// in this folder.
+func saveBackup(c *client, ref svcRef, number int, stdout io.Writer) error {
+	file := fmt.Sprintf("%s-backup-%d.tar.gz", ref.name, number)
+	f, err := os.OpenFile(file, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	long := *c
+	// The server makes the archive as it sends it.
+	long.http = &http.Client{Timeout: 31 * time.Minute, Transport: c.http.Transport}
+	err = long.do(http.MethodGet, ref.path(fmt.Sprintf("/backups/%d/download", number)), nil, io.Writer(f))
+	if err = errors.Join(err, f.Close()); err != nil {
+		_ = os.Remove(file)
+		return err
+	}
+	fmt.Fprintf(stdout, "Saved to %s\n", file)
+	return nil
+}
+
+func backupRepositories(c *client, sub string, args []string, stdout io.Writer) error {
+	if sub == "password" {
+		if len(args) != 1 {
+			return errors.New(backupsUsage)
+		}
+		var p struct {
+			Password string `json:"password"`
+		}
+		if err := c.do(http.MethodGet, "/api/v1/backup-repositories/"+url.PathEscape(args[0])+"/password", nil, &p); err != nil {
+			return err
+		}
+		fmt.Fprintln(stdout, p.Password)
+		return nil
+	}
+	var resp struct {
+		Repositories []struct {
+			ID          string `json:"id"`
+			Project     string `json:"project"`
+			Environment string `json:"environment"`
+			Service     string `json:"service"`
+			Address     string `json:"address"`
+		} `json:"repositories"`
+	}
+	if err := c.do(http.MethodGet, "/api/v1/backup-repositories", nil, &resp); err != nil {
+		return err
+	}
+	if len(resp.Repositories) == 0 {
+		fmt.Fprintln(stdout, "No volume backups have been made with restic yet.")
+		return nil
+	}
+	tw := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(tw, "ID\tSERVICE\tREPOSITORY")
+	for _, r := range resp.Repositories {
+		fmt.Fprintf(tw, "%s\t%s/%s/%s\t%s\n", r.ID, r.Project, r.Environment, r.Service, r.Address)
 	}
 	return tw.Flush()
 }

@@ -157,6 +157,7 @@ var auditActions = map[string]string{
 	"POST /api/v1/smtp/test":                                                   "smtp.test",
 	"PUT /api/v1/backup-storage":                                               "backup_storage.set",
 	"DELETE /api/v1/backup-storage":                                            "backup_storage.delete",
+	"GET /api/v1/backup-repositories/{id}/password":                            "backup.password",
 	"POST /api/v1/projects/{project}/services/{name}/crons":                    "cron.create",
 	"PATCH /api/v1/projects/{project}/services/{name}/crons/{job}":             "cron.update",
 	"DELETE /api/v1/projects/{project}/services/{name}/crons/{job}":            "cron.delete",

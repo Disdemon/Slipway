@@ -695,7 +695,8 @@ usage:
   slip backups [--project P] [--environment E] <name>       List a database's or a service's volume backups
   slip backups now [--project P] [--environment E] <name>   Back it up now
   slip backups restore [--yes] [...] <name> <number>         Replace its data with a backup
-  slip backups download [...] <name> <number>                Print a link to download one
+  slip backups download [...] <name> <number>                Print a link to download one; an encrypted
+                                                             volume backup is saved here as a .tar.gz
   slip backups schedule [...] [--every hourly|daily|weekly|off] [--keep N] [--stop] <name>
                                                              Back up a service's volumes on a schedule;
                                                              --stop stops it while they are copied
@@ -703,6 +704,8 @@ usage:
   slip backups storage set --endpoint URL --bucket B --access-key K [--region R] [--prefix P] [--path-style]
                                                              Set it; the secret key is read from standard input
   slip backups storage rm                                    Forget it (the backups stay in the bucket)
+  slip backups repositories                                  List where encrypted volume backups are kept
+  slip backups password <id>                                 Show the password that opens one with restic
 ```
 
 ## slip drills

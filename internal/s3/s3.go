@@ -232,6 +232,22 @@ func (c *Client) Put(ctx context.Context, key string, body []byte) error {
 	return responseError(resp, http.StatusOK)
 }
 
+// Stat returns an object's size, and whether it is there.
+func (c *Client) Stat(ctx context.Context, key string) (int64, bool, error) {
+	resp, err := c.do(ctx, http.MethodHead, key, nil)
+	if err != nil {
+		return 0, false, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		return 0, false, nil
+	}
+	if err := responseError(resp, http.StatusOK); err != nil {
+		return 0, false, err
+	}
+	return resp.ContentLength, true, nil
+}
+
 // Delete removes an object; one that is not there is no error.
 func (c *Client) Delete(ctx context.Context, key string) error {
 	resp, err := c.do(ctx, http.MethodDelete, key, nil)

@@ -325,6 +325,34 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		workloads.BeforeRemove = logs.Finish
 	}
 
+	// Database and volume backups run apart too: a dump or copy can take a
+	// while.
+	// Docker mounts restic's socket and cache from here, by a full path.
+	resticDir, err := filepath.Abs(filepath.Join(*dataDir, "restic"))
+	if err != nil {
+		return err
+	}
+	backups := &backup.Runner{
+		Docker:   dockerClient,
+		Current:  a.Current,
+		Changed:  a.Changed,
+		URL:      a.BackupURL,
+		Files:    a.BackupFiles,
+		OnStatus: status.setBackups,
+		TempDir:  filepath.Join(*dataDir, "backups"),
+		Log:      logger,
+		Pauses:   pauses,
+
+		Restic:    a.ResticJob,
+		Object:    a.BackupObject,
+		ResticDir: resticDir,
+	}
+	for _, dir := range []string{backups.TempDir, backups.ResticDir} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return err
+		}
+	}
+
 	// slipd asks for a workload's recent logs when a user or the AI
 	// diagnosis needs them, and for an image cleanup when a user asks.
 	up := &upgrader{agent: a, dataDir: *dataDir, log: logger, exit: exitSelf}
@@ -340,6 +368,14 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		}
 		if req.GetPrune() != nil {
 			return &agentv1.ReplyRequest{Reply: &agentv1.ReplyRequest_Prune{Prune: pruner.Prune(ctx, prune.TriggerRequest)}}
+		}
+		if d := req.GetDump(); d != nil {
+			// The sending goes on after this answer, while the connection lasts.
+			err := backups.Dump(ctx, d, func(ctx context.Context) (backup.DumpSender, error) { return a.SendDump(ctx) })
+			if err != nil {
+				return &agentv1.ReplyRequest{Error: err.Error()}
+			}
+			return &agentv1.ReplyRequest{}
 		}
 		if wr := req.GetWake(); wr != nil {
 			if err := sleeper.Rouse(ctx, wr.GetWorkload()); err != nil {
@@ -472,21 +508,6 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		}()
 	}
 
-	// Database and volume backups too: a dump or copy can take a while.
-	backups := &backup.Runner{
-		Docker:   dockerClient,
-		Current:  a.Current,
-		Changed:  a.Changed,
-		URL:      a.BackupURL,
-		Files:    a.BackupFiles,
-		OnStatus: status.setBackups,
-		TempDir:  filepath.Join(*dataDir, "backups"),
-		Log:      logger,
-		Pauses:   pauses,
-	}
-	if err := os.MkdirAll(backups.TempDir, 0o700); err != nil {
-		return err
-	}
 	go backups.Run(ctx)
 
 	// Services that move to or from this server, with their files.

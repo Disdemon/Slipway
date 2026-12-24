@@ -95,6 +95,7 @@ later record supersedes an earlier one instead.
 | [087](0087-cloudflare.md) | Cloudflare: visitors' addresses, the cache and a tunnel | Accepted |
 | [088](0088-ready-made-parts.md) | Ready-made parts first, and kept up to date | Accepted |
 | [089](0089-first-ten-minutes.md) | Look before asking: deploying a repository from its address alone | Accepted |
+| [090](0090-restic-volume-backups.md) | Volume backups with restic | Accepted |
 | [091](0091-dashboard-parts.md) | The dashboard's menus, tabs and dialogs are Base UI's | Accepted |
 
 ## Template

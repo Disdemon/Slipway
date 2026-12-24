@@ -231,6 +231,9 @@ func (s *agentService) WatchDesiredState(req *agentv1.WatchDesiredStateRequest, 
 	cp.hub.servesPaths(nodeID, req.GetPaths())
 	cp.hub.appliesContainer(nodeID, req.GetContainer())
 	cp.hub.runsTunnel(nodeID, req.GetTunnel())
+	if err := cp.store.SetNodeRestic(ctx, nodeID, req.GetRestic()); err != nil {
+		cp.log.Warn("record how a node backs up volumes", "node_id", nodeID, "err", err)
+	}
 	// Only the agent on slipd's own machine serves the dashboard. Were
 	// another one believed, it could have the domain led to itself.
 	dashboard := ""
@@ -377,6 +380,9 @@ func (s *agentService) ReportStatus(ctx context.Context, req *agentv1.ReportStat
 	for _, b := range req.GetBackups() {
 		b.Workload = clean(b.GetWorkload())
 		b.Message = cleanMessage(b.GetMessage())
+		if !objectName.MatchString(b.GetSnapshot()) {
+			b.Snapshot = ""
+		}
 	}
 	if len(req.GetCronRuns()) > maxBuilds {
 		return nil, status.Error(codes.InvalidArgument, "too many cron runs in report")
