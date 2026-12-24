@@ -1,0 +1,25 @@
+---
+// Every object the API takes and answers with.
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro'
+import Fields from '../../components/Fields.astro'
+import { fieldsOf, schemas } from '../../lib/api'
+const names = Object.keys(schemas).sort((a, b) => a.localeCompare(b))
+const letters = [...new Set(names.map((n) => n[0]))]
+const parts = (text = '') => text.split('`').map((t, i) => ({ t, code: i % 2 === 1 }))
+---
+
+<StarlightPage frontmatter={{ title: 'Objects', description: 'Every object the API takes and answers with, and its fields.', editUrl: false }} headings={letters.flatMap((l) => [{ depth: 2, slug: `letter-${l.toLowerCase()}`, text: l }, ...names.filter((n) => n[0] === l).map((n) => ({ depth: 3, slug: n.toLowerCase(), text: n }))])}>
+  <p>Every object the API takes and answers with. A field marked <em>always there</em> is in every answer. The others are left out when there is nothing to say.</p>
+  {letters.map((l) => (
+    <>
+      <h2 id={`letter-${l.toLowerCase()}`}>{l}</h2>
+      {names.filter((n) => n[0] === l).map((n) => (
+        <section class="api-object not-content">
+          <h3 id={n.toLowerCase()}><a href={`#${n.toLowerCase()}`}>{n}</a></h3>
+          {schemas[n].description && <p>{parts(schemas[n].description).map((p) => (p.code ? <code>{p.t}</code> : p.t))}</p>}
+          <Fields fields={fieldsOf(schemas[n])} mark="always there" />
+        </section>
+      ))}
+    </>
+  ))}
+</StarlightPage>

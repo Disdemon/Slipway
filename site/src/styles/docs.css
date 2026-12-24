@@ -26,3 +26,28 @@
   --sl-color-gray-7: #fafafa;
   --sl-color-black: #ffffff;
 }
+
+/* The API reference (src/pages/api). */
+.api-route { margin-top: 3.5rem; }
+.api-route h2 a, .api-object h3 a { color: inherit; text-decoration: none; }
+.api-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.75rem; margin-top: 0.75rem; font-size: var(--sl-text-sm); }
+.api-line code { font-family: var(--__sl-font-mono); color: var(--sl-color-white); overflow-wrap: anywhere; }
+.api-method { border-radius: 0.3rem; padding: 0.1rem 0.45rem; font-family: var(--__sl-font-mono); font-size: var(--sl-text-xs); font-weight: 600; background: var(--sl-color-gray-6); color: var(--sl-color-gray-1); }
+.api-post, .api-put, .api-patch { background: var(--sl-color-accent-low); color: var(--sl-color-accent-high); }
+.api-delete { background: #4c1518; color: #fecaca; }
+:root[data-theme='light'] .api-delete { background: #fee2e2; color: #991b1b; }
+.api-role { color: var(--sl-color-gray-3); }
+.api-parts { margin-top: 1.25rem; font-size: var(--sl-text-sm); line-height: 1.6; color: var(--sl-color-gray-2); }
+.api-parts h3 { margin: 1.5rem 0 0.25rem; font-size: var(--sl-text-sm); font-weight: 600; color: var(--sl-color-white); }
+.api-kind { color: var(--sl-color-gray-3); font-weight: 400; }
+.api-parts a, .api-object p a, .api-fields a { color: var(--sl-color-text-accent); }
+.api-parts code, .api-object code { font-family: var(--__sl-font-mono); font-size: 0.8125rem; color: var(--sl-color-white); overflow-wrap: anywhere; }
+.api-fields { margin: 0; }
+.api-fields > div { padding: 0.55rem 0; border-top: 1px solid var(--sl-color-gray-5); }
+.api-fields > div:first-child { border-top: 0; }
+.api-fields dt { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.6rem; }
+.api-fields dd { margin: 0.1rem 0 0; }
+.api-needed { color: var(--sl-color-text-accent); font-size: var(--sl-text-xs); }
+.api-parts summary { cursor: pointer; width: fit-content; color: var(--sl-color-text-accent); }
+.api-object { margin-top: 2rem; font-size: var(--sl-text-sm); line-height: 1.6; color: var(--sl-color-gray-2); scroll-margin-top: 5rem; }
+.api-object h3 { font-size: var(--sl-text-lg); font-weight: 600; color: var(--sl-color-white); scroll-margin-top: 5rem; }

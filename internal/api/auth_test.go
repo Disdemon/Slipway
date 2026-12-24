@@ -248,7 +248,7 @@ func TestEveryRouteNeedsSignIn(t *testing.T) {
 		}
 	}
 	// These stay open.
-	for _, path := range []string{"/healthz", "/api/v1/version"} {
+	for _, path := range []string{"/healthz", "/api/v1/version", "/api/v1/openapi.json"} {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
 		if rec.Code != http.StatusOK || rec.Header().Get("X-Content-Type-Options") != "nosniff" {

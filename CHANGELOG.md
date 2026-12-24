@@ -119,6 +119,9 @@ workflow fails for a tag without one.
 - Fixed: some community apps deployed only in part, because their app and its
   database waited for each other, or because a folder's path ended in a slash.
   A Compose file of your own with such a path works now too.
+- **API reference.** Everything the dashboard does, you can do from a script. The
+  website lists every route with what it takes and gives, and your own Slipway
+  has it as an OpenAPI file at `/api/v1/openapi.json`.
 - **Private images.** Sign in once to GitHub, Docker Hub, GitLab or a registry
   of your own, in Settings → Registries or with `slip registry login`. Every
   server then pulls private images by itself, and builds can start from them.

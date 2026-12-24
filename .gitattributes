@@ -3,3 +3,4 @@ gen/** linguist-generated=true
 *.png binary
 *.jpg binary
 *.ico binary
+internal/api/openapi.json linguist-generated=true
