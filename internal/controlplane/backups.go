@@ -283,6 +283,9 @@ func (cp *ControlPlane) settleBackups(ctx context.Context, nodeID string, prev m
 			continue
 		}
 		cp.log.Info(string(backup.Kind)+" succeeded", "service", svc.Label(), "number", backup.Number, "size", backup.Size)
+		if backup.Kind == state.KindBackup && backup.Format == state.FormatRestic {
+			cp.keepPassword(ctx, backup.ServiceID)
+		}
 		if backup.Kind == state.KindPITR {
 			cp.emit(EventService, svc.Project, svc.Environment, svc.Name)
 		}

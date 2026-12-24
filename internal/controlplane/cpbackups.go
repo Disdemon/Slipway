@@ -29,6 +29,8 @@ const (
 	CPBackupNightly = "nightly"
 	CPBackupManual  = "manual"
 	CPBackupUpgrade = "upgrade"
+	// CPBackupRepository keeps the password of a new backup repository.
+	CPBackupRepository = "new repository"
 )
 
 var (
@@ -209,7 +211,7 @@ func (cp *ControlPlane) StartControlPlaneBackup(ctx context.Context) error {
 
 func (cp *ControlPlane) startCPBackup(ctx context.Context, trigger string) {
 	go func() {
-		if _, err := cp.BackUpControlPlane(context.WithoutCancel(ctx), trigger); err != nil {
+		if _, err := cp.BackUpControlPlane(context.WithoutCancel(ctx), trigger); err != nil && !errors.Is(err, ErrConflict) {
 			cp.log.Error("control-plane backup", "trigger", trigger, "err", err)
 		}
 	}()

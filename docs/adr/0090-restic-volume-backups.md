@@ -32,9 +32,9 @@ lists and deletes itself, and on every request checks:
   job made itself. A restore writes and removes nothing but locks, and a
   download only reads.
 
-**Layout.** restic's own S3 layout under `<prefix>restic/<service id>/`, so
-`restic -r s3:…` with the bucket's keys and the password opens it without
-Slipway.
+**Layout.** restic's own S3 layout under `<prefix>restic/<service id>-<random>/`,
+so `restic -r s3:…` with the bucket's keys and the password opens it without
+Slipway. The random part is new with each password.
 
 **Password.** 32 random bytes, made by slipd with the first backup, sealed in
 Postgres with the settings key (ADR-027), so key rotation and the control-plane
@@ -42,7 +42,10 @@ backup cover it. Its row is not tied to the service: deleting a service or an
 environment keeps the objects, as it keeps archives, and they stay openable.
 It reaches a server only in answer to a call about its own job, and restic only
 in the environment of each command run in the container, not in the container's
-settings. Admins can see it (audited).
+settings. Admins can see it (audited). When a repository is new
+and the control-plane backup is on, slipd backs itself up right after the first
+volume backup, not the next night. When it is off, the Backups tab says that only
+the password opens the backups.
 
 **Backup.** `restic init` if there is no repository, then a backup of
 `/volumes` with the volumes mounted read-only. With "stop during backup" a
@@ -74,8 +77,12 @@ whole archives. A restic backup cannot be restored on them.
 - Losing slipd's database and its backup loses the password, unless an admin
   kept a copy.
 - After the control plane is restored from a backup older than a service's
-  first restic backup, that service's repository has a password slipd does not
-  know, and its backups fail until the repository is moved away.
+  first restic backup, slipd does not know that repository. It starts another
+  beside it, and the old one stays until someone deletes it.
+- A restore writes into the live volumes. One that is cut off leaves them partly
+  restored, and says so; the safety backup made just before is what undoes it.
+- A job that is cut off can leave a snapshot no record names. Retention does not
+  remove it, as slipd only forgets what it knows.
 - A download needs the service's server to be connected.
 - Every object is one call to slipd. A very large repository is listed in one
   answer, limited to 64 MiB (about 700,000 objects).

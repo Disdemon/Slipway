@@ -1223,7 +1223,7 @@ export const upgradeActive = (s?: UpgradeStatus) =>
   !!s && ['downloading', 'upgrading', 'rolling_back', 'upgrading_servers'].includes(s.state)
 
 export interface ControlPlaneBackupRun {
-  trigger: 'nightly' | 'manual' | 'upgrade'
+  trigger: 'nightly' | 'manual' | 'upgrade' | 'new repository'
   started_at: string
   finished_at: string
   ok: boolean

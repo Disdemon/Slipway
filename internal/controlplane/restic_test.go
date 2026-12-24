@@ -31,6 +31,7 @@ import (
 	"github.com/Disdemon/Slipway/internal/docker"
 	"github.com/Disdemon/Slipway/internal/jointoken"
 	"github.com/Disdemon/Slipway/internal/reconcile"
+	"github.com/Disdemon/Slipway/internal/seal"
 	"github.com/Disdemon/Slipway/internal/state"
 	"github.com/Disdemon/Slipway/internal/workload"
 )
@@ -150,6 +151,7 @@ func buildRestic(t *testing.T) string {
 	// From its own folder, so that its go.mod picks the toolchain it needs.
 	cmd := exec.Command("go", "tool", "-n", "restic")
 	cmd.Dir, cmd.Stderr = "../../tools/restic", &stderr
+	cmd.Env = append(os.Environ(), "GOTOOLCHAIN=auto")
 	out, err := cmd.Output()
 	if err != nil {
 		report := t.Skipf
@@ -524,12 +526,12 @@ func TestBackupObjectRefused(t *testing.T) {
 	// The URL is for one object, in this service's repository.
 	resp, err := h.agents.BackupObject(h.node, &agentv1.BackupObjectRequest{Workload: "shop-web", Number: uint64(b.Number), Op: put, Type: "data", Name: name})
 	h.must(err)
-	if !strings.Contains(resp.GetUrl(), "/b/slip/restic/"+b.ServiceID+"/data/ab/"+name+"?") || !strings.Contains(resp.GetUrl(), "X-Amz-Expires=900") {
+	if !strings.Contains(resp.GetUrl(), "/b/slip/"+b.Key+"/data/ab/"+name+"?") || !strings.Contains(resp.GetUrl(), "X-Amz-Expires=900") {
 		t.Fatalf("url %s", resp.GetUrl())
 	}
 
 	// What is there is never written over.
-	h.bucket.objects["slip/restic/"+b.ServiceID+"/data/ab/"+name] = []byte("x")
+	h.bucket.objects["slip/"+b.Key+"/data/ab/"+name] = []byte("x")
 	resp, err = h.agents.BackupObject(h.node, &agentv1.BackupObjectRequest{Workload: "shop-web", Number: uint64(b.Number), Op: put, Type: "data", Name: name})
 	if h.must(err); resp.GetUrl() != "" || !resp.GetExists() || resp.GetSize() != 1 {
 		t.Fatalf("overwrite: %v", resp)
@@ -576,5 +578,56 @@ func TestBackupObjectRefused(t *testing.T) {
 	_, err = h.cp.Restore(ctx, h.project, "", "web", 1)
 	if err == nil {
 		t.Fatal("an older agent was given a restic restore")
+	}
+}
+
+// TestRepositoryPasswordKept proves that slipd backs itself up once a new
+// repository holds a backup, as its password is nowhere else, and only then.
+func TestRepositoryPasswordKept(t *testing.T) {
+	h := newResticHarness(t, "shop")
+	ctx := context.Background()
+	master, err := seal.NewKey()
+	h.must(err)
+	h.cp.cpBackups.cfg.Source.MasterKeyFile = filepath.Join(t.TempDir(), "master.key")
+	h.must(seal.WriteFile(h.cp.cpBackups.cfg.Source.MasterKeyFile, master))
+	h.cp.cpBackups.cfg.Source.Run = func(_ context.Context, _ []string, _ string, args ...string) error {
+		return os.WriteFile(filepath.Join(strings.TrimSuffix(args[7], ":/backup"), "slipd.dump"), []byte("db"), 0o600)
+	}
+	last := func() *state.ControlPlaneBackupRun {
+		waitFor(t, func() bool { v, _ := h.cp.ControlPlaneBackup(ctx); return v.LastRun != nil && v.Running == "" })
+		v, err := h.cp.ControlPlaneBackup(ctx)
+		h.must(err)
+		return v.LastRun
+	}
+	backUp := func() state.Backup {
+		t.Helper()
+		h.now = h.now.Add(time.Minute)
+		b, err := h.cp.BackupNow(ctx, h.project, "", "web")
+		h.must(err)
+		h.now = h.now.Add(time.Minute)
+		_, err = h.agents.ReportStatus(h.node, &agentv1.ReportStatusRequest{Backups: []*agentv1.BackupStatus{{Workload: "shop-web",
+			Number: uint64(b.Number), State: agentv1.BackupState_BACKUP_STATE_SUCCEEDED, Snapshot: strings.Repeat("ab", 32)}}})
+		h.must(err)
+		return b
+	}
+	_, err = h.cp.EnableControlPlaneBackup(ctx, "me")
+	h.must(err)
+	if run := last(); !run.OK || run.Trigger != CPBackupManual {
+		t.Fatalf("turning it on: %+v", run)
+	}
+	first := backUp()
+	waitFor(t, func() bool {
+		v, _ := h.cp.ControlPlaneBackup(ctx)
+		return v.LastRun.Trigger == CPBackupRepository && v.Running == ""
+	})
+	run := last()
+	if !run.OK {
+		t.Fatalf("a new repository: %+v", run)
+	}
+	if second := backUp(); second.Key != first.Key {
+		t.Fatalf("the repository moved from %s to %s", first.Key, second.Key)
+	}
+	if again := last(); !again.StartedAt.Equal(run.StartedAt) {
+		t.Fatalf("slipd was backed up again for a password it had kept: %+v", again)
 	}
 }

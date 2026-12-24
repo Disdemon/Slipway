@@ -30,11 +30,9 @@ type BackupRepository struct {
 	Service     string     `json:"service"`
 	CheckedAt   *time.Time `json:"checked_at,omitempty"`
 	CreatedAt   time.Time  `json:"created_at"`
+	// Key is where it is, under the storage's prefix.
+	Key string `json:"-"`
 }
-
-// RepositoryKey is where a service's repository is, under the storage's
-// prefix. It goes by the service's ID, so a rename does not move it.
-func RepositoryKey(serviceID string) string { return "restic/" + serviceID }
 
 // SetNodeRestic records whether a node's agent backs up with restic.
 func (s *PostgresStore) SetNodeRestic(ctx context.Context, nodeID string, ok bool) error {
@@ -51,23 +49,29 @@ func nodeRestic(ctx context.Context, tx pgx.Tx, nodeID string) (bool, error) {
 	return ok, err
 }
 
-// ensureRepository makes the service's repository, with a password of its
-// own, unless it has one.
-func (s *PostgresStore) ensureRepository(ctx context.Context, tx pgx.Tx, svc Service, now time.Time) error {
-	raw := make([]byte, 32)
+// ensureRepository returns where the service's repository is, and makes it
+// one, with a password of its own, unless it has one. The place goes by the
+// service's ID, so a rename does not move it, and by a random part: a slipd
+// restored from before the repository was made would find it with a password
+// it does not know, and starts another beside it instead.
+func (s *PostgresStore) ensureRepository(ctx context.Context, tx pgx.Tx, svc Service, now time.Time) (string, error) {
+	raw := make([]byte, 36)
 	if _, err := rand.Read(raw); err != nil {
-		return err
+		return "", err
 	}
-	sealed, err := s.keys.sealString(settingsScope, labelRepositoryPassword, hex.EncodeToString(raw))
+	sealed, err := s.keys.sealString(settingsScope, labelRepositoryPassword, hex.EncodeToString(raw[:32]))
 	if err != nil {
-		return err
+		return "", err
 	}
-	_, err = tx.Exec(ctx,
-		`INSERT INTO backup_repositories (service_id, project, environment, service, password, created_at)
-		 VALUES ($1, $2, $3, $4, $5, $6)
-		 ON CONFLICT (service_id) DO UPDATE SET project = EXCLUDED.project, environment = EXCLUDED.environment, service = EXCLUDED.service`,
-		svc.ID, svc.Project, environmentName(svc.Environment), svc.Name, sealed, now)
-	return err
+	var key string
+	err = tx.QueryRow(ctx,
+		`INSERT INTO backup_repositories (service_id, project, environment, service, password, object_key, created_at)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7)
+		 ON CONFLICT (service_id) DO UPDATE SET project = EXCLUDED.project, environment = EXCLUDED.environment, service = EXCLUDED.service
+		 RETURNING object_key`,
+		svc.ID, svc.Project, environmentName(svc.Environment), svc.Name, sealed,
+		"restic/"+svc.ID+"-"+hex.EncodeToString(raw[32:]), now).Scan(&key)
+	return key, err
 }
 
 // forgettable is the snapshots a new scheduled backup makes too many: those
@@ -87,7 +91,7 @@ func forgettable(ctx context.Context, tx pgx.Tx, serviceID string, keep int) ([]
 
 // BackupRepositories lists the repositories, without their passwords.
 func (s *PostgresStore) BackupRepositories(ctx context.Context) ([]BackupRepository, error) {
-	rows, err := s.pool.Query(ctx, `SELECT service_id, project, environment, service, checked_at, created_at
+	rows, err := s.pool.Query(ctx, `SELECT service_id, project, environment, service, checked_at, created_at, object_key
 		FROM backup_repositories ORDER BY project, environment, service, created_at`)
 	if err != nil {
 		return nil, err
@@ -99,9 +103,9 @@ func (s *PostgresStore) BackupRepositories(ctx context.Context) ([]BackupReposit
 func (s *PostgresStore) RepositoryPassword(ctx context.Context, serviceID string) (BackupRepository, string, error) {
 	var r BackupRepository
 	var sealed string
-	err := s.pool.QueryRow(ctx, `SELECT service_id, project, environment, service, checked_at, created_at, password
+	err := s.pool.QueryRow(ctx, `SELECT service_id, project, environment, service, checked_at, created_at, object_key, password
 		FROM backup_repositories WHERE service_id = $1`, serviceID).
-		Scan(&r.ServiceID, &r.Project, &r.Environment, &r.Service, &r.CheckedAt, &r.CreatedAt, &sealed)
+		Scan(&r.ServiceID, &r.Project, &r.Environment, &r.Service, &r.CheckedAt, &r.CreatedAt, &r.Key, &sealed)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return r, "", kindError(ErrNotFound, errors.New("there is no such backup repository"))
 	}

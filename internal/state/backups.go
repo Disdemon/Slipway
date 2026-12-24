@@ -339,13 +339,14 @@ func (s *PostgresStore) queueBackupTx(ctx context.Context, tx pgx.Tx, project, e
 		return b, change, err
 	}
 	// store says where a new backup goes.
-	store := func(b *Backup) error {
+	store := func(b *Backup) (err error) {
 		if b.Engine != EngineVolumes || !restic {
 			b.Key = key(b.Number)
 			return nil
 		}
-		b.Key, b.Format = RepositoryKey(svc.ID), FormatRestic
-		return s.ensureRepository(ctx, tx, svc, now)
+		b.Format = FormatRestic
+		b.Key, err = s.ensureRepository(ctx, tx, svc, now)
+		return err
 	}
 	switch req.Kind {
 	case KindBackup:

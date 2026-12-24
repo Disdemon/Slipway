@@ -55,10 +55,11 @@ type restics struct {
 
 // dump is a download a node has been asked to send.
 type dump struct {
-	node, serviceID string
-	stream          chan grpc.ClientStreamingServer[agentv1.SendDumpRequest, agentv1.SendDumpResponse]
-	done            chan struct{}
-	taken           bool
+	// repo is the key of the repository it reads.
+	node, repo string
+	stream     chan grpc.ClientStreamingServer[agentv1.SendDumpRequest, agentv1.SendDumpResponse]
+	done       chan struct{}
+	taken      bool
 }
 
 func jobID(serviceID string, number int) string { return fmt.Sprintf("%s#%d", serviceID, number) }
@@ -116,7 +117,7 @@ func (s *agentService) ResticJob(ctx context.Context, req *agentv1.ResticJobRequ
 		s.cp.log.Error("open a backup repository", "service_id", b.ServiceID, "err", err)
 		return nil, status.Error(codes.Internal, "open the backup repository")
 	}
-	resp := &agentv1.ResticJobResponse{Password: password, Repository: b.ServiceID}
+	resp := &agentv1.ResticJobResponse{Password: password, Repository: path.Base(b.Key)}
 	if b.Kind == state.KindRestore {
 		resp.Snapshot = b.Snapshot
 	} else {
@@ -129,7 +130,8 @@ func (s *agentService) ResticJob(ctx context.Context, req *agentv1.ResticJobRequ
 
 // access is what one caller may do in one repository.
 type access struct {
-	serviceID string
+	// repo is the repository's key, under the storage's prefix.
+	repo string
 	// job is the backup that writes; empty for a restore or a download.
 	job    string
 	forget []string
@@ -143,13 +145,13 @@ func (s *agentService) access(ctx context.Context, req *agentv1.BackupObjectRequ
 		if d == nil {
 			return access{}, status.Error(codes.NotFound, "this node has no such download to send")
 		}
-		return access{serviceID: d.serviceID}, nil
+		return access{repo: d.repo}, nil
 	}
 	b, err := s.resticJob(ctx, req.GetWorkload(), req.GetNumber())
 	if err != nil {
 		return access{}, err
 	}
-	a := access{serviceID: b.ServiceID, locks: true}
+	a := access{repo: b.Key, locks: true}
 	if b.Kind == state.KindBackup {
 		a.job, a.forget = jobID(b.ServiceID, b.Number), b.Forget
 	}
@@ -203,7 +205,7 @@ func (s *agentService) BackupObject(ctx context.Context, req *agentv1.BackupObje
 	client := s.cp.bucket(storage)
 	// The key is made here, from parts checked above: it cannot leave the
 	// service's repository. The layout is restic's own.
-	prefix := storage.Prefix + state.RepositoryKey(a.serviceID) + "/"
+	prefix := storage.Prefix + a.repo + "/"
 	key := prefix + "config"
 	switch {
 	case typ == "data" && !list:
@@ -287,7 +289,7 @@ func (cp *ControlPlane) StreamBackup(ctx context.Context, project, env, name str
 		return err
 	}
 	session := hex.EncodeToString(raw[:])
-	d := &dump{node: svc.NodeID, serviceID: b.ServiceID, done: make(chan struct{}),
+	d := &dump{node: svc.NodeID, repo: b.Key, done: make(chan struct{}),
 		stream: make(chan grpc.ClientStreamingServer[agentv1.SendDumpRequest, agentv1.SendDumpResponse], 1)}
 	cp.restics.mu.Lock()
 	if cp.restics.dumps == nil {
@@ -382,10 +384,6 @@ type BackupRepositoryView struct {
 	Address string `json:"address,omitempty"`
 }
 
-func repositoryAddress(b state.BackupStorage, serviceID string) string {
-	return "s3:" + b.Endpoint + "/" + b.Bucket + "/" + b.Prefix + state.RepositoryKey(serviceID)
-}
-
 // BackupRepositories lists the services' restic repositories, those of
 // deleted services too.
 func (cp *ControlPlane) BackupRepositories(ctx context.Context) ([]BackupRepositoryView, error) {
@@ -402,11 +400,37 @@ func (cp *ControlPlane) BackupRepositories(ctx context.Context) ([]BackupReposit
 	for _, r := range repos {
 		v := BackupRepositoryView{BackupRepository: r}
 		if configured {
-			v.Address = repositoryAddress(storage, r.ServiceID)
+			v.Address = "s3:" + storage.Endpoint + "/" + storage.Bucket + "/" + storage.Prefix + r.Key
 		}
 		out = append(out, v)
 	}
 	return out, nil
+}
+
+// keepPassword backs slipd up, if its backups are on, once a repository has
+// been made that none of them know: without its password the volume backups
+// in it cannot be opened, and the next night can be too late.
+func (cp *ControlPlane) keepPassword(ctx context.Context, serviceID string) {
+	if cp.cpBackups.cfg.Blocked != "" {
+		return
+	}
+	set, err := cp.store.ControlPlaneBackup(ctx)
+	if errors.Is(err, state.ErrNotFound) {
+		return
+	}
+	var repo state.BackupRepository
+	if err == nil {
+		repo, _, err = cp.store.RepositoryPassword(ctx, serviceID)
+	}
+	if err != nil {
+		cp.log.Warn("look up whether a backup repository's password is backed up", "service_id", serviceID, "err", err)
+		return
+	}
+	// A run that failed is tried again with the next volume backup.
+	if run := set.LastRun; run != nil && run.OK && run.StartedAt.After(repo.CreatedAt) {
+		return
+	}
+	cp.startCPBackup(ctx, CPBackupRepository)
 }
 
 // BackupRepositoryPassword returns the password that opens a repository.

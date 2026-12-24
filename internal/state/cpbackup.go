@@ -24,7 +24,7 @@ type ControlPlaneBackup struct {
 
 // ControlPlaneBackupRun is one backup of the control plane.
 type ControlPlaneBackupRun struct {
-	// Trigger is nightly, manual or upgrade.
+	// Trigger is nightly, manual, upgrade or new repository.
 	Trigger    string    `json:"trigger"`
 	StartedAt  time.Time `json:"started_at"`
 	FinishedAt time.Time `json:"finished_at"`

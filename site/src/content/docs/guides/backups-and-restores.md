@@ -71,12 +71,12 @@ slip backups repositories        # also lists those of deleted services
 slip backups password svc_1a2b3c
 ```
 
-Keep the password somewhere safe. Then, on any computer with restic:
+Keep the password somewhere safe: if you lose Slipway's server and have no [control-plane backup](/operations/control-plane-backup/), nothing else opens these backups. Then, on any computer with restic:
 
 ```sh
 export AWS_ACCESS_KEY_ID=... AWS_SECRET_ACCESS_KEY=... RESTIC_PASSWORD=...
-restic -r s3:https://s3.us-east-1.amazonaws.com/my-backups/restic/svc_1a2b3c snapshots
-restic -r s3:https://s3.us-east-1.amazonaws.com/my-backups/restic/svc_1a2b3c restore latest --target ./restored
+restic -r s3:https://s3.us-east-1.amazonaws.com/my-backups/restic/svc_1a2b3c-9f8e7d6c snapshots
+restic -r s3:https://s3.us-east-1.amazonaws.com/my-backups/restic/svc_1a2b3c-9f8e7d6c restore latest --target ./restored
 ```
 
 Slipway's backup number is each snapshot's tag, such as `slipway-4`. Only read from the repository: Slipway removes its locks and clears it out itself.

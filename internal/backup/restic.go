@@ -366,8 +366,10 @@ func (r *Runner) resticRestore(ctx context.Context, job *agentv1.Backup) error {
 		return err
 	}
 	defer release()
-	_, err = j.run(ctx, args...)
-	return err
+	if _, err = j.run(ctx, args...); err != nil {
+		return fmt.Errorf("the files are only partly restored: restore this backup again, or the one made just before it: %w", err)
+	}
+	return nil
 }
 
 // dumpTime bounds one download.

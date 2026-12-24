@@ -577,8 +577,10 @@ function BackupRows({ list, active, onDownload, onRestore }: {
   )
 }
 
-// Repository shows what opens a service's encrypted backups without Slipway.
+// Repository shows what opens a service's encrypted backups without Slipway,
+// and says so when that is the only thing that would.
 function Repository({ id }: { id: string }) {
+  const own = useResource(api.controlPlaneBackup, []).data
   const [found, setFound] = useState<{ address?: string; password: string } | null>(null)
   const [error, setError] = useState('')
   const show = async () => {
@@ -591,6 +593,12 @@ function Repository({ id }: { id: string }) {
   }
   return (
     <div className="mt-2 text-xs text-zinc-500">
+      {own && !own.enabled && (
+        <p className="mb-2 rounded-xl border border-amber-500/25 bg-amber-400/5 px-4 py-3 text-sm text-amber-200">
+          Slipway itself is not backed up. If you lose this server, these backups open only with the password below: keep a copy,
+          or <Link to="/settings#backups" className="underline">back up Slipway in Settings</Link>.
+        </p>
+      )}
       {!found ? <button type="button" className="underline hover:text-zinc-200" onClick={show}>Show how to open these with restic</button> : (
         <div className="space-y-2 rounded-lg border border-line px-3 py-2">
           <p>Keep the password somewhere safe: with your bucket's keys it opens every backup of this service, without Slipway.</p>
@@ -643,8 +651,15 @@ export function VolumeBackupsTab({ s, onChanged }: { s: Service; onChanged: () =
     onChanged()
   })
   const download = (b: Backup) => run(async () => {
-    window.location.href = b.format === 'restic' ? api.backupArchive(project, env, name, b.number)
-      : await api.backupDownload(project, env, name, b.number)
+    if (b.format !== 'restic') {
+      window.location.href = await api.backupDownload(project, env, name, b.number)
+      return
+    }
+    // A download that cannot start is then the browser's to report, and this page stays.
+    const a = document.createElement('a')
+    a.href = api.backupArchive(project, env, name, b.number)
+    a.download = ''
+    a.click()
   })
   const changed = schedule !== (v.schedule ?? '') || stop !== !!v.stop || (schedule !== '' && Number(keep) !== (v.keep || 7))
 
