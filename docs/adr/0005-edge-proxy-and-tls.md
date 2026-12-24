@@ -16,7 +16,7 @@ with it.
 ### One Caddy per node, run by the agent
 
 Every node is an ingress node for now. The agent runs Caddy as a container
-named `slipway-proxy`, using an image pinned in the agent (`caddy:2.10.2`;
+named `slipway-proxy`, using an image pinned in the agent (`caddy:2.11.9` since ADR-088;
 `--proxy-image` overrides it):
 
 - It publishes 80/tcp, 443/tcp and 443/udp (HTTP/3) on the host.

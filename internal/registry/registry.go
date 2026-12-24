@@ -33,7 +33,7 @@ import (
 
 const (
 	// Image is the registry Slipway runs, pinned.
-	Image = "registry:3.0.0"
+	Image = "registry:3.1.5"
 	// ContainerName and Volume hold a builder's registry and its images.
 	ContainerName = "slipway-registry"
 	Volume        = "slipway-registry"
@@ -257,12 +257,26 @@ func (r *Registry) serve(ctx context.Context, address string) error {
 		return fmt.Errorf("list containers: %w", err)
 	}
 	var keep *docker.Container
+	var old []docker.Container
 	for _, c := range containers {
 		if c.Labels[labelSpecHash] == hash && keep == nil {
 			c := c
 			keep = &c
-			continue
+		} else {
+			old = append(old, c)
 		}
+	}
+	// Before the old one goes: other nodes pull from it meanwhile.
+	if keep == nil {
+		if ok, err := r.Docker.ImageExists(ctx, Image); err != nil {
+			return err
+		} else if !ok {
+			if err := r.Docker.PullImage(ctx, Image); err != nil {
+				return err
+			}
+		}
+	}
+	for _, c := range old {
 		// Older settings or certificate: replace it. The images stay in the
 		// volume.
 		if err := r.Docker.RemoveContainer(ctx, c.ID); err != nil {
@@ -276,13 +290,6 @@ func (r *Registry) serve(ctx context.Context, address string) error {
 			return err
 		}
 	default:
-		if ok, err := r.Docker.ImageExists(ctx, Image); err != nil {
-			return err
-		} else if !ok {
-			if err := r.Docker.PullImage(ctx, Image); err != nil {
-				return err
-			}
-		}
 		id, err := r.Docker.CreateContainer(ctx, ContainerName, r.containerConfig(hash))
 		if err != nil {
 			return err

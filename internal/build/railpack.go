@@ -24,7 +24,7 @@ const (
 // Railpack, pinned: the CLI that writes the build plan and the BuildKit
 // frontend that builds it come from the same release.
 const (
-	RailpackVersion  = "0.46.1"
+	RailpackVersion  = "0.46.2"
 	RailpackFrontend = "ghcr.io/railwayapp/railpack-frontend:v" + RailpackVersion
 	// prepareBase is the image railpack prepare runs in.
 	prepareBase = "alpine:3.22"
@@ -39,8 +39,8 @@ const (
 // railpackReleases are the Linux builds of the Railpack CLI, by GOARCH, with
 // the SHA-256 the release publishes.
 var railpackReleases = map[string]struct{ target, sha256 string }{
-	"amd64": {"x86_64-unknown-linux-musl", "3430e5a918f53b8a55aa3a9ee7f8265c1438947ecc587bc7491397cf1d372a60"},
-	"arm64": {"arm64-unknown-linux-musl", "caec7d54b001862d87df480fe6b1d27991bc91910c16dfbc4cb4e65179d355ba"},
+	"amd64": {"x86_64-unknown-linux-musl", "95342c705a29a0bed31108d03726dbdfb9d4e128464926e13430ce2cf3ebca6c"},
+	"arm64": {"arm64-unknown-linux-musl", "0b78b33ae8c3331a8442a0956959dea3b5febda0de1525d8c088c7544c779984"},
 }
 
 // prepareDockerfile fetches the source, then, unless it has the Dockerfile

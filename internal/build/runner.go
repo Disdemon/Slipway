@@ -26,7 +26,7 @@ import (
 
 // Defaults for the BuildKit daemon on a builder.
 const (
-	DefaultImage  = "moby/buildkit:v0.35.1"
+	DefaultImage  = "moby/buildkit:v0.35.2"
 	DefaultName   = "slipway-buildkit"
 	DefaultVolume = "slipway-buildkit"
 )

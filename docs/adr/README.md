@@ -93,6 +93,7 @@ later record supersedes an earlier one instead.
 | [085](0085-api-reference.md) | API reference | Accepted |
 | [086](0086-automatic-scaling.md) | Automatic scaling | Accepted |
 | [087](0087-cloudflare.md) | Cloudflare: visitors' addresses, the cache and a tunnel | Accepted |
+| [088](0088-ready-made-parts.md) | Ready-made parts first, and kept up to date |
 
 ## Template
 

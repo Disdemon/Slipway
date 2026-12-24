@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/netip"
+	"slices"
 	"strconv"
 
 	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
@@ -100,9 +101,16 @@ func (p *Proxy) runTunnel(ctx context.Context, t *agentv1.Tunnel) error {
 	}
 	var keep *docker.Container
 	cfg := p.tunnelConfig(t)
-	for i, c := range cs {
-		if t != nil && keep == nil && c.Labels[LabelSpecHash] == cfg.Labels[LabelSpecHash] {
+	if t != nil {
+		if i := slices.IndexFunc(cs, func(c docker.Container) bool { return c.Labels[LabelSpecHash] == cfg.Labels[LabelSpecHash] }); i >= 0 {
 			keep = &cs[i]
+		} else if ok, err := p.fetch(ctx, cfg.Image); err != nil || !ok {
+			// The one before goes on until this one's image is here.
+			return err
+		}
+	}
+	for _, c := range cs {
+		if keep != nil && c.ID == keep.ID {
 			continue
 		}
 		if err := p.Runtime.RemoveContainer(ctx, c.ID); err != nil {
@@ -116,9 +124,6 @@ func (p *Proxy) runTunnel(ctx context.Context, t *agentv1.Tunnel) error {
 	if keep != nil {
 		return p.Runtime.StartContainer(ctx, keep.ID)
 	}
-	if ok, err := p.tunnelImage(ctx, cfg.Image); err != nil || !ok {
-		return err
-	}
 	id, err := p.Runtime.CreateContainer(ctx, tunnelContainer, cfg)
 	if err != nil {
 		return err
@@ -131,30 +136,6 @@ func (p *Proxy) runTunnel(ctx context.Context, t *agentv1.Tunnel) error {
 	}
 	p.Log.Info("tunnel started", "container", short(id), "tunnel", t.GetId())
 	return nil
-}
-
-// tunnelImage reports whether the node has the tunnel's image. If not, it gets
-// it while the proxy goes on: a deploy waits for the proxy's passes, and must
-// not wait for this. A later pass finds the image, or why there is none.
-func (p *Proxy) tunnelImage(ctx context.Context, image string) (bool, error) {
-	select {
-	case err := <-p.pulled:
-		p.pulled = nil
-		if err != nil {
-			return false, err
-		}
-	default:
-		if p.pulled != nil {
-			return false, nil
-		}
-	}
-	if ok, err := p.Runtime.ImageExists(ctx, image); err != nil || ok {
-		return ok, err
-	}
-	done := make(chan error, 1)
-	p.pulled = done
-	go func() { done <- p.pull(context.WithoutCancel(ctx), image) }()
-	return false, nil
 }
 
 func (p *Proxy) tunnelConfig(t *agentv1.Tunnel) docker.ContainerConfig {
