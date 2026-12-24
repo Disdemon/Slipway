@@ -613,7 +613,9 @@ function ServiceCard({ service: s, nodes, selected, visitors, failing, menu, foo
   const moving = !!progress || (s.deploy.status === 'pending' && !s.waits?.length)
   const h = stateOf(s, nodes, visitors ?? failing)
   const queued = isQueued(s) && h.tone === 'busy'
-  const running = (s.replica_status ?? []).filter((r) => r.status?.state === 'running').length
+  // Those that leave are not missed.
+  const staying = (s.replica_status ?? []).filter((r) => !r.leaving)
+  const running = staying.filter((r) => r.status?.state === 'running').length
   const from = publicAddress(s) ?? (s.git ? s.git.repository.replace(/^https:\/\/(github\.com\/)?/, '').replace(/\.git$/, '') : s.spec.image || 'No image yet')
   return (
     <div className={`relative overflow-hidden rounded-xl border bg-panel shadow-lg shadow-black/30 transition-[border-color,box-shadow] ${selected ? 'border-accent ring-2 ring-accent/25' : h.tone === 'bad' ? 'border-rose-500/70 bg-[color-mix(in_oklab,var(--color-panel),var(--color-rose-500)_7%)] group-hover/card:border-rose-500' : 'border-line-strong group-hover/card:border-zinc-600'}`}>
@@ -632,7 +634,7 @@ function ServiceCard({ service: s, nodes, selected, visitors, failing, menu, foo
             {progress ? <span className="flex items-center gap-2">{progress.steps ? <span title="Of the Dockerfile's stage it is at">step {progress.step} of {progress.steps}</span> : null}<Clock since={progress.started_at} /></span>
               : s.held ? <Pill tone="accent">{plural(s.held.changes.length, 'change')}</Pill>
               : s.maintenance?.enabled ? <Pill tone="warn">Maintenance</Pill>
-              : s.replicas > 1 ? <span title={`${running} of ${s.replicas} replicas run`}>{running}/{s.replicas} replicas</span>
+              : s.replicas > 1 ? <span title={`${running} of ${staying.length} replicas run${s.autoscale ? `. It scales automatically, ${s.autoscale.min} to ${s.autoscale.max}` : ''}`}>{running}/{staying.length} replicas</span>
                 : s.stack ? <span title={`Made by the Compose stack ${s.stack}`} className="flex max-w-28 items-center gap-1"><Icon name="layers" className="size-3" /><span className="truncate">{s.stack}</span></span>
                   : visitors ? <span title={visitorsText(visitors)} className="tabular-nums">{rate(visitors.perMinute)} {visitors.perMinute >= 1.5 ? 'requests' : 'request'}/min</span>
                   : h.tone !== 'ok' && h.tone !== 'idle' ? null // what it used says nothing now

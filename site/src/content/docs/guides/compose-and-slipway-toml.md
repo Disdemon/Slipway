@@ -68,6 +68,7 @@ reserve_memory = "256M"             # kept for it on its server; reserve_cpus to
 health = { path = "/healthz", timeout = "90s" } # restart = false leaves it alone when it goes wrong
 pre_deploy = "npm run migrate"      # before each new version gets traffic
 pre_deploy_timeout = "20m"          # 10m if left out
+autoscale = { min = 2, max = 6, cpu = 70 } # more replicas while it is busy; or a number: replicas = 3
 sleep_after = "30m"                 # stop it while nobody visits; "never" turns that off
 wait_for = ["db", "setup"]          # start a new version only once these are ready
 

@@ -91,6 +91,7 @@ later record supersedes an earlier one instead.
 | [083](0083-app-updates.md) | Updating apps from the Marketplace | Accepted |
 | [084](0084-own-templates.md) | Your own templates | Accepted |
 | [085](0085-api-reference.md) | API reference | Accepted |
+| [086](0086-automatic-scaling.md) | Automatic scaling | Accepted |
 
 ## Template
 

@@ -145,7 +145,7 @@ export function OnceEditor({ s, onSaved }: { s: Service; onSaved: () => void }) 
   const { busy, error, save } = useSave(s, onSaved)
   // What a service that stops cannot have.
   const inTheWay = [
-    s.domains.length > 0 && 'its domain', !!s.spec.ports?.length && 'its server ports', s.replicas > 1 && 'its replicas', !!s.spec.pre_deploy && 'its pre-deploy command',
+    s.domains.length > 0 && 'its domain', !!s.spec.ports?.length && 'its server ports', s.autoscale ? 'its automatic scaling' : s.replicas > 1 && 'its replicas', !!s.spec.pre_deploy && 'its pre-deploy command',
   ].filter((x): x is string => !!x)
   const seconds = v.minutes.trim() ? Math.round(Number(v.minutes) * 60) : 0
   const minutesOK = !v.minutes.trim() || (seconds >= 1 && seconds <= 86400)
@@ -545,7 +545,7 @@ export function StorageEditor({ s, canEdit, onSaved }: { s: Service; canEdit: bo
         )}
       </div>
       {error && <ErrorNote>{error}</ErrorNote>}
-      {canEdit && !adding && (s.replicas > 1
+      {canEdit && !adding && (s.autoscale || s.replicas > 1
         ? <p className="text-xs text-zinc-500">An app with several replicas cannot keep folders: each runs on its own server.</p>
         : <Button size="sm" onClick={() => setAdding(true)}><Icon name="plus" className="size-3.5" /> Keep a folder</Button>)}
     </div>

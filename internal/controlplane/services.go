@@ -400,6 +400,9 @@ type ServiceView struct {
 	Status *WorkloadStatus `json:"status,omitempty"`
 	// ReplicaStatus lists every replica of a service with more than one.
 	ReplicaStatus []ReplicaStatus `json:"replica_status,omitempty"`
+	// AutoscaleStatus is what automatic scaling makes of it now; nil until
+	// Slipway has looked.
+	AutoscaleStatus *AutoscaleStatus `json:"autoscale_status,omitempty"`
 	// InUse is what it uses now; only ListServices fills it in.
 	InUse *InUse `json:"in_use,omitempty"`
 	// CannotSleep says why it does not sleep, whatever its setting.
@@ -570,6 +573,9 @@ func (cp *ControlPlane) view(svc state.Service, reported map[string]*agentv1.Wor
 	v := ServiceView{Service: svc, CannotSleep: cp.cannotSleep(svc)}
 	if svc.Replicas > 1 {
 		v.ReplicaStatus = cp.replicaStatuses(svc)
+	}
+	if svc.Autoscale != nil {
+		v.AutoscaleStatus = cp.scaler.get(svc.ID)
 	}
 	if svc.NodeID == "" {
 		return v

@@ -42,6 +42,8 @@ func (s Service) CannotSleep() string {
 		return d.Rules != nil && slices.ContainsFunc(d.Rules.Paths, func(p PathRoute) bool { return p.To(s) == s.Name })
 	}):
 		return "a path of its domain leads to another port of it, and a visitor there would not wake it"
+	case s.Autoscale != nil:
+		return "it scales automatically"
 	case s.Replicas > 1:
 		return "it runs as several replicas"
 	case len(s.Spec.Ports) > 0:

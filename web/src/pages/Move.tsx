@@ -155,7 +155,8 @@ export function ServerSection({ s, nodes, canEdit, onChanged }: { s: Service; no
   const active = activeMove(s)
   const last = newestMove(s)
   const servers = [...new Set((s.replica_status ?? []).map((r) => r.node_id).filter((x): x is string => !!x))]
-  const why = s.replicas > 1 ? 'Slipway spreads the copies over your servers itself.'
+  const why = s.autoscale ? 'It scales automatically, on servers Slipway chooses itself.'
+    : s.replicas > 1 ? 'Slipway spreads the copies over your servers itself.'
     : s.preview ? 'Previews are not moved.'
       : !others.length ? 'This is your only server. Add another to be able to move it.' : ''
   const left = (s.moves ?? []).filter((m) => m.finished_at && (m.cleanup || m.forwarding))

@@ -510,7 +510,7 @@ func (t *tools) addWriteTools(s *mcp.Server) {
 			return propose(ctx, in.serviceIn, step("rollback_service", in.serviceIn, in.Why, func(m map[string]any) { m["deploy"] = in.Deploy }))
 		})
 
-	mcp.AddTool(s, &mcp.Tool{Name: "scale_service", Description: "Set how many replicas a service runs (1 to 10). Services with volumes and databases run one. Runs as the team's AI policies allow.", Annotations: change("Scale a service")},
+	mcp.AddTool(s, &mcp.Tool{Name: "scale_service", Description: "Set how many replicas a service runs (1 to 10). Services with volumes and databases run one, and those that scale automatically choose it themselves. Runs as the team's AI policies allow.", Annotations: change("Scale a service")},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in scaleIn) (*mcp.CallToolResult, any, error) {
 			return propose(ctx, in.serviceIn, step("scale_service", in.serviceIn, in.Why, func(m map[string]any) { m["replicas"] = in.Replicas }))
 		})
@@ -713,9 +713,13 @@ func summarizeService(raw json.RawMessage) map[string]any {
 		Database *struct {
 			Engine string `json:"engine"`
 		} `json:"database"`
-		Replicas int `json:"replicas"`
-		NodeID   string
-		Domains  []struct {
+		Replicas  int `json:"replicas"`
+		Autoscale *struct {
+			Min int `json:"min"`
+			Max int `json:"max"`
+		} `json:"autoscale"`
+		NodeID  string
+		Domains []struct {
 			Host string `json:"host"`
 		} `json:"domains"`
 		Deploy struct {
@@ -734,6 +738,9 @@ func summarizeService(raw json.RawMessage) map[string]any {
 	_ = json.Unmarshal(raw, &s)
 	out := map[string]any{"project": s.Project, "environment": s.Environment, "name": s.Name, "replicas": s.Replicas,
 		"deploy": fmt.Sprintf("#%d %s", s.Deploy.Number, s.Deploy.Status)}
+	if a := s.Autoscale; a != nil {
+		out["scales_automatically"] = fmt.Sprintf("between %d and %d replicas", a.Min, a.Max)
+	}
 	switch {
 	case s.Database != nil:
 		out["database"] = s.Database.Engine

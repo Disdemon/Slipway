@@ -141,6 +141,7 @@ type ControlPlane struct {
 	// waits is what the servers were last told that pending deploys wait
 	// for, by service.
 	waitsMu   sync.Mutex
+	scaler    autoscaler
 	waits     map[string]string
 	mesh      mesh.Plan
 	publicURL string

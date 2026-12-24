@@ -87,6 +87,13 @@ type Service struct {
 	Replicas int `json:"replicas"`
 	// ReplicaNodes places the replicas after the first, by ordinal.
 	ReplicaNodes []ReplicaNode `json:"replica_nodes,omitempty"`
+	// Autoscale has the number of replicas follow how busy the service is;
+	// nil for a number that stays. See docs/adr/0086-automatic-scaling.md.
+	Autoscale *Autoscale `json:"autoscale,omitempty"`
+	// DrainTo, unless 0, is how many replicas stay: those after it get no
+	// more visitors since DrainAt, and go soon.
+	DrainTo int        `json:"-"`
+	DrainAt *time.Time `json:"-"`
 	// Replica, above 1, makes this the service's copy for that replica: it
 	// runs as its own workload. NodeServices returns such copies.
 	Replica int `json:"-"`
@@ -776,6 +783,22 @@ type Store interface {
 	// A database or a service with volumes keeps one. See
 	// docs/adr/0034-replicas.md.
 	ScaleService(ctx context.Context, project, env, name string, replicas int, now time.Time) (Service, Change, error)
+	// SetAutoscale has a service's number of replicas follow how busy it is,
+	// or, with nil, stay as it is now. New replicas do not go to the offline
+	// nodes. See docs/adr/0086-automatic-scaling.md.
+	SetAutoscale(ctx context.Context, project, env, name string, a *Autoscale, offline []string, now time.Time) (Service, Change, error)
+	// Autoscaled lists the services that scale automatically.
+	Autoscaled(ctx context.Context) ([]Service, error)
+	// ServiceLoad is how busy a service's replicas were each minute since
+	// from, or since they last changed.
+	ServiceLoad(ctx context.Context, svc Service, from time.Time) (Load, error)
+	// ScaleTo has an automatically scaled service run n replicas, or as many
+	// as there is room for, and records why. Replicas too many get no more
+	// visitors, and FinishDrains removes them.
+	ScaleTo(ctx context.Context, serviceID string, n int, why string, offline []string, now time.Time) (Service, Change, error)
+	// FinishDrains removes the replicas that got no more visitors since
+	// before, and returns their services.
+	FinishDrains(ctx context.Context, before time.Time) ([]Service, Change, error)
 	// SetPublicAccess turns a database's public port on, with the IPv4
 	// networks allowed to connect (none: any), or off.
 	SetPublicAccess(ctx context.Context, project, env, name string, on bool, allow []string, now time.Time) (Service, Change, error)

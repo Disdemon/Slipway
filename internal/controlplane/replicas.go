@@ -31,6 +31,8 @@ type ReplicaStatus struct {
 	Ordinal  int    `json:"ordinal"`
 	NodeID   string `json:"node_id,omitempty"`
 	Workload string `json:"workload"`
+	// Leaving is true for one that gets no more visitors and goes soon.
+	Leaving bool `json:"leaving,omitempty"`
 	// Status is nil while the replica is unplaced or not reported yet.
 	Status *WorkloadStatus `json:"status,omitempty"`
 }
@@ -58,7 +60,7 @@ func nodesOfReplicas(svc state.Service) []string {
 func (cp *ControlPlane) replicaStatuses(svc state.Service) []ReplicaStatus {
 	var out []ReplicaStatus
 	for _, r := range svc.Placements() {
-		rs := ReplicaStatus{Ordinal: r.Ordinal, NodeID: r.NodeID}
+		rs := ReplicaStatus{Ordinal: r.Ordinal, NodeID: r.NodeID, Leaving: svc.Leaving(r.Ordinal)}
 		rep := svc.AsReplica(r.Ordinal, r.NodeID)
 		w := rep.Workload()
 		rs.Workload = w.Name
@@ -97,7 +99,7 @@ func (cp *ControlPlane) replicaState(doc *agentv1.DesiredState, services []state
 		}
 		port := strconv.FormatUint(uint64(r.GetPort()), 10)
 		for _, p := range svc.Placements() {
-			if p.NodeID == "" || p.NodeID == doc.GetNodeId() {
+			if p.NodeID == "" || p.NodeID == doc.GetNodeId() || svc.Leaving(p.Ordinal) {
 				continue
 			}
 			name := svc.AsReplica(p.Ordinal, p.NodeID).WorkloadName()

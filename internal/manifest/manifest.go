@@ -118,6 +118,9 @@ type Service struct {
 	// Replicas is how many copies of the service run, each on its own
 	// server while there are enough; 1 when not set.
 	Replicas int `toml:"replicas"`
+	// Autoscale has their number follow how busy the service is instead.
+	// Left out, the service keeps what it has, unless replicas is set.
+	Autoscale *Autoscale `toml:"autoscale"`
 	// SleepAfter puts the service to sleep after this long without a
 	// visitor, such as "15m"; "never" turns that off.
 	SleepAfter string `toml:"sleep_after"`
@@ -366,6 +369,21 @@ func Load(content []byte) (*File, error) {
 		if s.Replicas < 0 || s.Replicas > state.MaxReplicas {
 			bad(label, "replicas is from 1 to %d", state.MaxReplicas)
 		}
+		if s.Autoscale != nil {
+			if _, err := s.Autoscale.setting(); err != nil {
+				bad(label, "autoscale: %v", err)
+			}
+			switch {
+			case s.Replicas > 0:
+				bad(label, "autoscale and replicas do not go together: one is a number that follows how busy the service is, the other one that stays")
+			case len(s.Volumes) > 0:
+				bad(label, "a service with volumes runs one replica, so it has no autoscale: replicas cannot share them")
+			case s.SleepAfter != "" && s.SleepAfter != "never":
+				bad(label, "sleep_after and autoscale do not go together")
+			case s.RunOnce != nil && *s.RunOnce:
+				bad(label, "a service with run_once stops when it is done: it has no autoscale")
+			}
+		}
 		if s.Replicas > 1 && len(s.Volumes) > 0 {
 			bad(label, "a service with volumes runs one replica: replicas cannot share them")
 		}
@@ -596,6 +614,21 @@ func health(h *Health) (*healthSpec, error) {
 }
 
 // preDeploy reads a service's pre-deploy command, or nil without one.
+// Autoscale is when a service gets more replicas: min and max are how many
+// it may have, cpu how many percent of its CPU each should use, and requests
+// how many it should get a minute.
+type Autoscale struct {
+	Min      int `toml:"min"`
+	Max      int `toml:"max"`
+	CPU      int `toml:"cpu"`
+	Requests int `toml:"requests"`
+}
+
+func (a Autoscale) setting() (*state.Autoscale, error) {
+	out := &state.Autoscale{Min: a.Min, Max: a.Max, CPUPercent: a.CPU, RequestsPerMinute: a.Requests}
+	return out, out.Check()
+}
+
 // sleepAfter is a service's sleep_after in minutes, 0 for never, or nil when
 // the file does not say.
 func sleepAfter(s string) (*int, error) {

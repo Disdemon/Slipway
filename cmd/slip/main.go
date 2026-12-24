@@ -65,6 +65,8 @@ Commands:
                                        not, and copy some of it there
   redeploy [--project P] <name>        Deploy a service again with fresh containers
   scale [--project P] <name> <n>       Run n replicas of a service across servers (1-20)
+  scale --min N --max N [--cpu N]      Run as many replicas as a service needs (--off stops that)
+        [--requests N] <name>
   duplicate [--project P] <name> <new> Make a new service with the settings of another
   move [--project P] <name> <server>   Move a service to another server with its files
   move --cancel|--clean-up <name>      Stop a move, or delete the copy an old one left

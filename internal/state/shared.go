@@ -489,7 +489,9 @@ func (s *PostgresStore) DuplicateService(ctx context.Context, project, env, from
 		if len(src.Spec.Ports) > 0 {
 			out.Notes = append(out.Notes, "the ports open on the server stay with "+from)
 		}
-		if src.Replicas > 1 {
+		if src.Autoscale != nil {
+			out.Notes = append(out.Notes, name+" starts with one replica, and does not scale automatically")
+		} else if src.Replicas > 1 {
 			out.Notes = append(out.Notes, name+" starts with one replica")
 		}
 		var crons int

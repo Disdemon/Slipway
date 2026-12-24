@@ -56,6 +56,8 @@ var groups = []group{
 		{"PUT " + service + "/files", "Set a config file", "", `{"path": "/etc/app/app.conf", "content": "workers = 4\n"}`},
 		{"DELETE " + service + "/files", "Remove a config file", "", ""},
 		{"PUT " + service + "/replicas", "Set how many copies run", "", `{"replicas": 3}`},
+		{"PUT " + service + "/autoscale", "Scale a service automatically", "Slipway then runs min to max copies, as many as keep each at cpu_percent of its CPU limit (of one core without one) and requests_per_minute. Leave one of the two out to go by the other.", `{"min": 2, "max": 6, "cpu_percent": 70}`},
+		{"DELETE " + service + "/autoscale", "Stop scaling a service automatically", "It keeps the copies it has now.", ""},
 		{"POST " + service + "/duplicate", "Duplicate a service", "", `{"name": "web-2"}`},
 		{"PUT " + service + "/sleep", "Set when a service sleeps", "After how many minutes without a visitor; 0 is never.", `{"after_minutes": 30}`},
 		{"POST " + service + "/wake", "Wake a sleeping service", "", ""},

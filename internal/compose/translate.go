@@ -55,6 +55,12 @@ type Plan struct {
 	// Replicas, if set, is how many replicas the service runs; 0 keeps
 	// its count.
 	Replicas int
+	// FixedReplicas stops a service that scales automatically from doing so;
+	// without it Replicas is for one that does not.
+	FixedReplicas bool
+	// Autoscale, if set, has the number of replicas follow how busy the
+	// service is.
+	Autoscale *state.Autoscale
 	// SleepAfter, if set, is after how many minutes without a visitor the
 	// service sleeps, 0 for never; nil keeps what it has.
 	SleepAfter *int

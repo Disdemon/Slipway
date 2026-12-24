@@ -90,6 +90,12 @@ workflow fails for a tag without one.
   attention, with a link to where to fix it. Below it are your projects with
   their visitors, the latest activity of all of them, your servers, and what is
   still worth setting up. `G` then `H` opens it.
+- **Automatic scaling.** An app gets more replicas when it is busy and fewer when
+  it is quiet, between the fewest and the most you allow. It goes by CPU, by
+  requests a minute, or both. New ones start only on servers with room, and one
+  that leaves gets no new visitors before it stops. The app's settings show how
+  busy each is and what keeps it from having more. It is under **Replicas**, in
+  `slip scale --min 2 --max 6`, and `autoscale` in `slipway.toml`.
 - **Traffic.** An app's Metrics tab now starts with its visitors: how many
   requests, how many failed, how fast they were, and which pages are busiest,
   slowest or failing. Click a page to see its requests. A project's Metrics page

@@ -57,7 +57,7 @@ func (cp *ControlPlane) leadTo(r *agentv1.Route, nodeID string, svc state.Servic
 	for _, p := range svc.Placements() {
 		name := svc.AsReplica(p.Ordinal, p.NodeID).WorkloadName()
 		switch {
-		case p.NodeID == "":
+		case p.NodeID == "" || svc.Leaving(p.Ordinal) && p.NodeID != nodeID:
 		case p.NodeID == nodeID:
 			if name != r.Workload {
 				r.LocalWorkloads = append(r.LocalWorkloads, name)

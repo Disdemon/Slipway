@@ -72,11 +72,13 @@ type fakeControlPlane struct {
 	removed     string
 	setSpec     workload.Spec
 
-	ruledHost   string
-	rules       *state.EdgeRules
-	maintained  string
-	sleepAfter  int
-	maintenance *state.MaintenanceChange
+	ruledHost    string
+	rules        *state.EdgeRules
+	maintained   string
+	sleepAfter   int
+	autoscale    *state.Autoscale
+	autoscaleSet bool
+	maintenance  *state.MaintenanceChange
 
 	serviceChanges []string
 	preDeploySet   bool
