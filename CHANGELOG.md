@@ -18,14 +18,22 @@ made-up apps, or [install it](https://disdemon.github.io/Slipway/start/install/)
 ### Before you upgrade
 
 Upgrade in **Settings → Updates** or with `slip upgrade latest`. Slipway upgrades
-itself and then your servers, a few at a time. An upgrade that fails is undone by
-itself. **After one that worked you cannot go back to v0.1.1**, because Slipway's
-own database has changed. Your apps' databases are not touched.
+itself and then your servers, a few at a time. If an upgrade fails, it is undone by
+itself. If it succeeds, **you cannot go back to v0.1.1**, because Slipway's own
+database has changed; your apps' databases are not touched. You need not do
+anything first, but this is a good moment to turn on the backup of Slipway itself,
+under **Settings → Backups**.
 
 The upgrade restarts none of your apps and databases. The websites on each server,
 and the dashboard, are away once for a moment, while Caddy, the web server in front
 of your apps, is replaced: half a second in our test, which upgrades a v0.1.1 with
 apps, databases and a second server on it.
+
+**Check copies of environments and previews you made before.** They may still use
+the database of the environment they were copied from, and the upgrade does not
+change that. Look at their variables: in a copy named `staging`,
+`db.shop.internal` should be `db.staging.shop.internal`. Change it, or delete the
+copy and make it again after the upgrade.
 
 This works differently afterwards:
 
@@ -35,35 +43,33 @@ This works differently afterwards:
   settings.
 - **An app that does not answer for a minute is restarted**, if it has a domain or
   a health check path. One that crashes again and again is tried every 5 minutes.
-  To leave an app alone, clear **Recover it when it goes wrong** in its settings.
-  Databases are always left alone.
-- **Some memory is kept for the system and Slipway**: a tenth of the server's, at
-  least 256 MiB and at most 2 GiB. Each app can have 4096 processes, and Docker
-  keeps only the last 30 MB of its output. This applies from an app's next deploy.
+  This starts as soon as its server is upgraded. If an app is often busy for that
+  long, clear **Recover it when it goes wrong** in its settings. Databases are
+  always left alone.
+- **Volume backups are encrypted from now on**, each app's with a password that
+  Slipway keeps. If you lose Slipway's server and have no copy of the password, the
+  backups cannot be opened. So turn on the backup of Slipway itself, or copy the
+  password from the app's **More → Backups**. The first new backup sends everything
+  again. Older backups stay and can still be restored.
+- **Three limits reach each app at its next deploy.** Some memory is kept for the
+  system and Slipway: a tenth of the server's, at least 256 MiB and at most 2 GiB.
+  An app can have 4096 processes. Docker keeps the last 30 MB of its output.
 - **You may get new alerts.** Channels that get every alert now also hear of an
   app that ran out of memory, stopped answering or fails more than 10% of its
   requests, and of failed builds.
-- **Volume backups are encrypted, in a new format.** Nothing opens them without
-  their password, which Slipway keeps. So turn on the backup of Slipway itself
-  under **Settings → Backups**, or copy the password from an app's **More →
-  Backups**. The first new backup sends everything again. Older backups stay and
-  can still be restored.
-- **Compose files**: a service with 0 replicas is not started, where one ran
-  before, and `depends_on` conditions are waited for.
-- **An app that keeps files cannot be pinned to another server any more**, where
-  it started with empty folders. Move it instead: its files go along.
+- **Compose files**: a service set to 0 replicas is no longer started. Before, one
+  copy ran. A service with `depends_on` conditions now waits for them.
+- **The server of an app that keeps files**: you can no longer just pin the app to
+  another one, as it started there with empty folders. Use **Move**, which takes
+  the files along.
 
-**Look at copies of environments and previews you made before.** Their variables
-may name addresses such as `db.shop.internal`, which lead to the environment they
-were copied from, its database too. Copies you make from now on get their own.
-
-A server that could not be upgraded, because it was switched off for example, goes
-on working. Most of what is new needs the new version on it too.
+A server that was off during the upgrade keeps working on the old version. Upgrade
+it in **Settings → Updates** when it is back: most of what is new needs that.
 
 Some parts have passed our tests but are hardly used on real servers yet: file
-storage, the new volume backups, automatic scaling and the Cloudflare tunnel. Try
-them on something small first, and [tell us](https://github.com/Disdemon/Slipway/issues)
-what breaks.
+storage, automatic scaling, the Cloudflare tunnel and the new volume backups. Your
+backups change over by themselves, so download the first new one and see that your
+files are in it. [Tell us](https://github.com/Disdemon/Slipway/issues) what breaks.
 
 ### The dashboard
 
@@ -161,8 +167,8 @@ what breaks.
 
 - In the dashboard, an app created with the name of one that exists replaced that
   one. It now asks for another name.
-- A copy of an environment, or a preview, reached the apps of the environment it
-  was copied from (see above).
+- New copies of an environment, and previews, no longer reach the database and apps
+  of the original. Those you made before need a look (see above).
 - A Slipway update with a new version of Caddy took a server's websites down
   while it was downloaded, and for good if that failed.
 - A Postgres database with version `18-alpine` stopped as soon as it started, and
