@@ -72,6 +72,8 @@ jobs:
           for c in slipd slip-agent slip; do
             CGO_ENABLED=0 go build -o "dist/$c-linux-amd64" "./cmd/$c"
           done
+      - name: Download images from a mirror of Docker Hub
+        run: sudo deploy/ci-docker-mirror.sh
       - name: Deploy ${{ matrix.template }}
         run: sudo deploy/test-templates.sh dist "${{ matrix.template }}"
 
