@@ -48,11 +48,15 @@ func (f *fakeControlPlane) Restore(_ context.Context, project, env, name string,
 }
 
 func (f *fakeControlPlane) BackupDownloadURL(_ context.Context, project, env, name string, number int) (string, error) {
+	if number == 2 {
+		return "", controlplane.ErrBackupStreamed
+	}
 	return "https://bucket.example.com/1.dump.gz?X-Amz-Signature=x", nil
 }
 
-func (f *fakeControlPlane) StreamBackup(_ context.Context, _, _, _ string, _ int, _ func(string) io.Writer) error {
-	return controlplane.ErrNotFound
+func (f *fakeControlPlane) StreamBackup(_ context.Context, _, _, name string, _ int, start func(string) io.Writer) error {
+	_, err := io.WriteString(start(name+"-backup-2.tar.gz"), "archive")
+	return err
 }
 
 func (f *fakeControlPlane) BackupRepositories(context.Context) ([]controlplane.BackupRepositoryView, error) {
@@ -112,6 +116,11 @@ func TestBackupRoutes(t *testing.T) {
 	}
 	if rec = serve(t, f, http.MethodGet, "/api/v1/projects/shop/services/db/backups/1/download", ""); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "X-Amz-Signature") {
 		t.Fatalf("download: %d %s", rec.Code, rec.Body)
+	}
+	// A restic backup has no link: the address itself sends it.
+	if rec = serve(t, f, http.MethodGet, "/api/v1/projects/shop/services/db/backups/2/download", ""); rec.Code != http.StatusOK || rec.Body.String() != "archive" ||
+		rec.Header().Get("Content-Disposition") != "attachment; filename=db-backup-2.tar.gz" {
+		t.Fatalf("streamed download: %d %v %s", rec.Code, rec.Header(), rec.Body)
 	}
 	if rec = serve(t, f, http.MethodDelete, "/api/v1/backup-storage", ""); rec.Code != http.StatusNoContent || f.bkStorage != nil {
 		t.Fatalf("delete storage: %d", rec.Code)
