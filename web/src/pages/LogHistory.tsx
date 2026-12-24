@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type { LogLine, LogSearch, LogSearchQuery } from '../api'
-import { Button, ErrorNote, Icon } from '../ui'
+import { plural } from '../cluster'
+import { Button, CopyButton, ErrorNote, Icon } from '../ui'
 import { Line, LogFrame, idOf, levelOf, useStick } from './LogLines'
 
 // The stored logs of a service: the lines its containers wrote, replaced
@@ -135,11 +136,17 @@ export function LogHistory({ id, name, search: find, tabs, onService, start }: {
       ))}
       {result && (
         <>
-          {result.more_before && asked && (
-            <Button size="sm" variant="ghost" className="self-center" busy={busy} onClick={() => void run({ ...asked, until: result.more_before }, result)}>
-              Load older lines
-            </Button>
-          )}
+          <div className="flex min-h-7 items-center justify-between gap-2 text-xs text-zinc-500">
+            <span className="flex-1">{lines.length > 0 && plural(lines.length, 'line')}</span>
+            {result.more_before && asked && (
+              <Button size="sm" variant="ghost" busy={busy} onClick={() => void run({ ...asked, until: result.more_before }, result)}>
+                Load older lines
+              </Button>
+            )}
+            <span className="flex flex-1 justify-end">
+              {lines.length > 0 && <CopyButton text={lines.map((l) => [l.time, onService && l.service, servers > 1 && !onService && l.server, l.line].filter(Boolean).join(' ')).join('\n')} label="Copy all" />}
+            </span>
+          </div>
           {lines.length === 0 ? (
             <div className="rounded-xl border border-dashed border-line px-4 py-8 text-center text-sm text-zinc-500">
               {result.more_before ? 'No matches yet. Load older lines to keep looking.' : source === 'http' ? 'No stored requests match.' : 'No stored lines match.'}

@@ -25,14 +25,16 @@ export function App() {
 // Gate shows the dashboard to who is signed in, and asks the others to.
 function Gate() {
   const [session, setSession] = useState<Session>({ kind: 'loading' })
-  // Whose data is kept: nobody else's, and none once signed out.
+  // Who was signed in last. What was fetched for them is dropped when they
+  // sign out, and for somebody else the dashboard starts over.
   const who = useRef<string>(undefined)
   const check = useCallback(() => {
     api
       .session()
       .then((s) => {
-        if (!s.user || s.user.id !== who.current) queries.clear()
-        who.current = s.user?.id
+        if (s.user && who.current && s.user.id !== who.current) return window.location.reload()
+        if (s.user) who.current = s.user.id
+        else queries.clear()
         setSession(s.user
           ? { kind: 'signedIn', user: s.user, totpSetup: s.totp_setup_required }
           : { kind: 'signedOut', setup: s.setup_needed, options: s.sign_in })
