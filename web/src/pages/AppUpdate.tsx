@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { api, APIError, type AppUpdateService, type Stack } from '../api'
-import { plural } from '../cluster'
+import { plural, useCluster } from '../cluster'
 import { useResource } from '../live'
+import { navigate, servicePath } from '../router'
 import { Button, ErrorNote, Field, Icon, Input, Loading, Modal, toast } from '../ui'
 import { ChangeText, Scroll } from './Changes'
 
@@ -16,6 +17,14 @@ export function AppUpdateDialog({ stack, onClose, onUpdated }: { stack: Stack; o
   const title = update?.title ?? stack.template?.title ?? stack.name
   const missing = update?.asks.some((i) => !values[i.key]?.trim())
   const changing = update?.services.filter((s) => s.new || s.changes.length) ?? []
+  const versions = versionsOf(changing)
+  // Two copies of these cannot run side by side (ADR-006).
+  const { data: cluster } = useCluster()
+  const mine = cluster?.services.filter((s) => s.project === stack.project && s.environment === stack.environment && stack.services.includes(s.name)) ?? []
+  const again = mine.filter((s) => changing.some((c) => c.name === s.name && !c.new))
+  const offline = again.filter((s) => s.spec.volumes?.length || s.spec.ports?.length)
+  const keeps = mine.filter((s) => s.database || s.spec.volumes?.length)
+  const names = (list: string[]) => list.length < 2 ? list[0] : `${list.slice(0, -1).join(', ')} and ${list.at(-1)}`
   const kept = update?.services.filter((s) => s.kept.length) ?? []
 
   const run = async () => {
@@ -41,7 +50,30 @@ export function AppUpdateDialog({ stack, onClose, onUpdated }: { stack: Stack; o
         <form className="space-y-5" onSubmit={(e) => { e.preventDefault(); if (!busy && !missing) void run() }}>
           <Scroll tall>
             {changing.length === 0 && <p className="text-sm text-zinc-400">Nothing changes in what runs now.</p>}
-            {changing.map((s) => <ServiceChanges key={s.name} s={s} />)}
+            {versions.length > 0 && (
+              <ul className="space-y-1">
+                {versions.map((v) => (
+                  <li key={v.names[0]} className="flex flex-wrap items-baseline gap-x-2.5 text-lg font-semibold tabular-nums">
+                    {versions.length > 1 && <span className="text-sm font-medium text-zinc-400">{names(v.names)}</span>}
+                    <span><span className="text-zinc-500">{v.from}</span> <span className="text-zinc-500">→</span> {v.to}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {again.length > 0 && (
+              <p className="text-sm leading-relaxed text-zinc-300">
+                {offline.length ? <>{names(offline.map((s) => s.name))} {offline.length === 1 ? 'is' : 'are'} offline for a moment while the new version starts.</> : 'The app keeps running until the new version is ready.'}
+              </p>
+            )}
+            {changing.length > 0 && (
+              <details className="group" open={!versions.length}>
+                <summary className="mb-3 flex cursor-pointer list-none items-center gap-2 text-sm text-zinc-300 hover:text-zinc-100">
+                  <Icon name="chevron" className="size-4 -rotate-90 text-zinc-500 transition-transform group-open:rotate-0" />
+                  Everything that changes <span className="text-zinc-500">{plural(changing.reduce((n, s) => n + (s.new ? 1 : s.changes.length), 0), 'change')} in {plural(changing.length, 'service')}</span>
+                </summary>
+                <div className="space-y-3">{changing.map((s) => <ServiceChanges key={s.name} s={s} />)}</div>
+              </details>
+            )}
             {kept.length > 0 && (
               <details className="group rounded-xl border border-line text-xs">
                 <summary className="flex cursor-pointer list-none items-center gap-2 px-3.5 py-2.5 text-sm text-zinc-300 hover:text-zinc-100">
@@ -64,6 +96,15 @@ export function AppUpdateDialog({ stack, onClose, onUpdated }: { stack: Stack; o
                 <ul className="space-y-1">{update.notes.map((n) => <li key={n}>{n}</li>)}</ul>
               </section>
             )}
+            {changing.length > 0 && (
+              <p className="text-xs leading-relaxed text-zinc-400">
+                The app may change its data when the new version starts, and going back to the old version does not undo that.
+                {keeps.length > 0 && <> Back up first: {keeps.map((s, i) => (
+                  <span key={s.name}>{i > 0 && ', '}<button type="button" className="text-zinc-200 underline underline-offset-2 hover:text-zinc-100"
+                    onClick={() => { onClose(); navigate(servicePath(stack.project, stack.environment, s.name, s.database ? 'database' : 'backups')) }}>{s.database ? s.name : `${s.name}'s files`}</button></span>
+                ))}.</>}
+              </p>
+            )}
           </Scroll>
           {update.asks.map((i, n) => (
             <Field key={i.key} label={i.label} hint={i.hint ?? 'The new version needs it.'}>
@@ -71,7 +112,6 @@ export function AppUpdateDialog({ stack, onClose, onUpdated }: { stack: Stack; o
             </Field>
           ))}
           {error && <ErrorNote>{error}</ErrorNote>}
-          {changing.length > 0 && <p className="text-xs leading-relaxed text-zinc-400">The app may change its data when the new version starts, and going back to the old one does not undo that. If the data matters, take a backup first.</p>}
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={onClose}>Not now</Button>
             <Button variant="accent" type="submit" busy={busy} disabled={missing}><Icon name="rocket" /> {changing.length ? `Update ${title}` : 'Got it'}</Button>
@@ -80,6 +120,22 @@ export function AppUpdateDialog({ stack, onClose, onUpdated }: { stack: Stack; o
       )}
     </Modal>
   )
+}
+
+// versionsOf are the version numbers in the images that change, such as 6.84.2
+// of ghost:6.84.2-alpine, with the services that move from one to the other.
+function versionsOf(services: AppUpdateService[]) {
+  const number = (image = '') => image.replace(/@.*$/, '').split('/').pop()?.split(':')[1]?.match(/\d+(\.\d+)+/)?.[0]
+  const out: { from: string; to: string; names: string[] }[] = []
+  for (const s of services) {
+    const image = s.changes.find((c) => c.kind === 'setting' && c.name === 'Image')
+    const from = number(image?.from), to = number(image?.to)
+    if (!from || !to || from === to) continue
+    const same = out.find((v) => v.from === from && v.to === to)
+    if (same) same.names.push(s.name)
+    else out.push({ from, to, names: [s.name] })
+  }
+  return out
 }
 
 const short = (text = '') => (text.length > 120 ? `${text.slice(0, 120)}…` : text)

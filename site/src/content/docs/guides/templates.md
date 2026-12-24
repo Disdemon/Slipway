@@ -62,7 +62,7 @@ slip templates deploy --untested --domain photos.example.com slipway/immich
 
 ## Update an app
 
-When the Marketplace has a newer version of an app, the app is marked **Update** in the corner of the project's map. Open it and press **See the update**. It lists:
+When the Marketplace has a newer version of an app, an **Update** button appears next to its name in the corner of the project's map. It shows the old and the new version, if the app goes offline for a moment, and:
 
 - every setting, variable and service that changes
 - what you changed yourself, which stays as you have it

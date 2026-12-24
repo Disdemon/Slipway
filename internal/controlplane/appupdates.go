@@ -162,8 +162,12 @@ func (cp *ControlPlane) updateView(ctx context.Context, st state.Stack, u *appUp
 		if p.Database != nil {
 			if was.Database == nil || *was.Database != *p.Database {
 				if old := existing[i].Database; old == nil || old.Engine != p.Database.Engine || old.Version != p.Database.Version {
-					note("The app is made for %s %s now. The database %s stays as it is: moving its data to another version is not part of an update.",
-						engineTitle(p.Database.Engine), p.Database.Version, p.Name)
+					has := "as it is"
+					if old != nil {
+						has = strings.TrimSpace("on " + engineTitle(old.Engine) + " " + old.Version)
+					}
+					note("The database %s stays %s. The new version is made for %s %s, and Slipway has not tried it with yours: see if the app's own release notes say that it works. An update never moves a database's data to another version.",
+						p.Name, has, engineTitle(p.Database.Engine), p.Database.Version)
 				}
 			}
 			continue

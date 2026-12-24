@@ -160,24 +160,31 @@ function StackIcon({ st, className }: { st: Stack; className: string }) {
 export function StackList({ project, env, lead, phone }: { project: string; env: string; lead?: ReactNode; phone?: boolean }) {
   const { data: stacks } = useResource(() => api.stacks(project, env), [project, env])
   const [open, setOpen] = useState<string | null>(null)
-  if (!stacks?.length && !lead) return null
+  const [update, setUpdate] = useState<string | null>(null)
+  const can = useCan('developer')
   const shown = stacks?.find((s) => s.name === open)
+  const updating = stacks?.find((s) => s.name === update)
+  if (!stacks?.length && !lead) return null
   return (
     <>
       <div className={phone ? 'flex flex-wrap gap-2 empty:hidden' : 'pointer-events-none absolute left-4 top-4 z-10 flex flex-wrap gap-2'}>
         {lead}
         {stacks?.map((st) => (
-          <button key={st.id} type="button" onClick={() => setOpen(st.name)}
-            className={`pointer-events-auto flex items-center gap-2 rounded-lg border border-line-strong bg-panel/90 px-2.5 text-xs shadow-lg shadow-black/30 backdrop-blur hover:border-zinc-500 ${phone ? 'h-11' : 'py-1.5'}`}>
-            <StackIcon st={st} className="size-3.5" />
-            <span className="font-medium">{titleOf(st)}</span>
-            <span className="text-zinc-500">{plural(st.services.length, 'service')}</span>
-            {st.update && <Pill tone="accent">Update</Pill>}
-            {st.error ? <Pill tone="bad">failed</Pill> : st.warnings.length + st.removed.length > 0 && <Pill tone="warn">{st.warnings.length + st.removed.length}</Pill>}
-          </button>
+          <div key={st.id} className={`pointer-events-auto flex items-center rounded-lg border border-line-strong bg-panel/90 text-xs shadow-lg shadow-black/30 backdrop-blur ${phone ? 'h-11' : ''}`}>
+            <button type="button" onClick={() => setOpen(st.name)} className="flex h-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-hover">
+              <StackIcon st={st} className="size-3.5" />
+              <span className="font-medium">{titleOf(st)}</span>
+              <span className="text-zinc-500">{plural(st.services.length, 'service')}</span>
+              {st.error ? <Pill tone="bad">failed</Pill> : st.warnings.length + st.removed.length > 0 && <Pill tone="warn">{st.warnings.length + st.removed.length}</Pill>}
+            </button>
+            {st.update && can && (
+              <button type="button" aria-label={`Update ${titleOf(st)}`} onClick={() => setUpdate(st.name)} className={`mr-1.5 rounded-md bg-accent/12 px-2 font-medium text-accent-strong hover:bg-accent/20 ${phone ? 'h-8' : 'py-0.5'}`}>Update</button>
+            )}
+          </div>
         ))}
       </div>
       {shown && <StackDetail stack={shown} onClose={() => setOpen(null)} />}
+      {updating && <AppUpdateDialog stack={updating} onClose={() => setUpdate(null)} onUpdated={(st) => { setUpdate(null); if (st.warnings.length) setOpen(st.name) }} />}
     </>
   )
 }
@@ -213,7 +220,7 @@ function StackDetail({ stack: initial, onClose }: { stack: Stack; onClose: () =>
       {st.template?.title ?? (st.kind === 'slipway' ? `slipway.toml (${st.name})` : st.name)}</span>} onClose={onClose}>
       {st.update && (
         <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-accent/40 bg-accent/10 p-3 text-sm">
-          <span className="min-w-0 flex-1 basis-56"><span className="font-medium">A newer version is out.</span> <span className="text-zinc-400">See what changes before anything does.</span></span>
+          <span className="min-w-0 flex-1 basis-56"><span className="font-medium">A newer version is out.</span> <span className="text-zinc-400">Nothing changes until you confirm.</span></span>
           {can && <Button size="sm" variant="accent" onClick={() => setUpdating(true)}>See the update</Button>}
         </div>
       )}
