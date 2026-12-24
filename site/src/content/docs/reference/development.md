@@ -50,4 +50,16 @@ make site-cli                                       # after changing slip's help
 
 The docs are Markdown in `site/src/content/docs/`. The decisions under `/adr/` are copied from `docs/adr/` at build time, so edit them there. The [CLI reference](/reference/cli/) is generated from `slip`'s own help text, and the [API reference](/api/) from the API's source: after changing a route or what it takes, run `go run ./internal/api/apidoc/cmd/build-openapi`. A new route needs a line in `internal/api/apidoc/routes.go`.
 
+## The live demo
+
+The [live demo](/demo/) is the dashboard in `web/`, built with made-up answers in place of slipd's ([why](/adr/0093-live-demo/)).
+
+```sh
+cd web && pnpm install && pnpm demo                 # build it into site/public/demo
+cd ../site && pnpm install && pnpm pictures         # photograph it for the landing page
+pnpm build && pnpm check                            # build the site, then open every screen of the demo
+```
+
+The answers are in `web/src/demo/`, one for each call in `web/src/api.ts`, with the same types. When a screen makes a new call, answer it in `web/src/demo/api.ts`: the check fails when a screen gets no answer, prints an error or asks for anything outside the demo.
+
 See [CONTRIBUTING.md](https://github.com/Disdemon/Slipway/blob/main/CONTRIBUTING.md).

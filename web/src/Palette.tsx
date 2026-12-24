@@ -133,7 +133,7 @@ function serviceItems(s: Service, node: Node | undefined, data: Data): Item[] {
       if (!to) throw new Error(`${who} has no earlier deploy that succeeded.`)
       return {
         title: `Roll back ${who} to deploy #${to.number}?`,
-        body: `Slipway deploys the spec of #${to.number}${to.spec.image ? ` (${to.spec.image})` : ''} as a new deploy, health-checked like any other.`,
+        body: `Slipway runs the version of #${to.number}${to.spec.image ? ` (${to.spec.image})` : ''} again, as a new deploy, health-checked like any other.`,
         confirm: `Roll back to #${to.number}`,
         danger: true,
         run: async () => {

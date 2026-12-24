@@ -13,6 +13,9 @@ web/dist/
 internal/webui/dist/*
 !internal/webui/dist/.gitkeep
 
+# The live demo, built into the site (pnpm demo in web)
+site/public/demo/
+
 # Local config and secrets
 .env
 .env.*

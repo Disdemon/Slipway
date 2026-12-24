@@ -11,9 +11,12 @@ assistant that works under permission controls you set.
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-0d9488)](LICENSE)
 [![Docs](https://img.shields.io/badge/docs-disdemon.github.io%2FSlipway-0d9488)](https://disdemon.github.io/Slipway/)
 
-> **Status: pre-alpha.** Everything below is built and tested in CI, but there
-> is no release yet, so the install command works once the first one is
-> published. Follow along, try it from source, or help shape it.
+> **Status: pre-alpha.** Everything below is built and tested in CI, and the
+> [first releases](https://github.com/Disdemon/Slipway/releases) are out. Expect
+> rough edges: try it on a spare server, and tell us what breaks.
+
+**Try it:** the [live demo](https://disdemon.github.io/Slipway/demo/) is the real
+dashboard on made-up apps, in your browser. Nothing to install.
 
 **Docs:** [disdemon.github.io/Slipway](https://disdemon.github.io/Slipway/):
 install, guides, the CLI reference and the [architecture decisions](docs/adr/).

@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { api, type JoinToken, type Node, type Service } from '../api'
-import { plural, useCluster } from '../cluster'
+import { plural, runsOn, useCluster } from '../cluster'
 import { useCan } from '../me'
 import { Link, serverPath } from '../router'
 import { Button, CopyButton, ErrorNote, Icon, Loading, Page, Pill, Status, Time } from '../ui'
 import { CreateServer, PendingServers } from './Provisioning'
-import { providerName, remarks, runsOn, size } from './Server'
+import { providerName, remarks, size } from './Server'
 
 // JoinCommand makes a one-time token and shows the command that uses it.
 function JoinCommand() {

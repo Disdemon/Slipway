@@ -30,6 +30,16 @@ export type Route =
   | { page: 'notfound' }
 
 const PRODUCTION = 'production'
+
+// base is the path the dashboard is served under: none, as slipd serves it at
+// the root of its own domain. The demo on the website has one (ADR-093).
+const base = import.meta.env.BASE_URL.replace(/\/$/, '')
+
+// address is what the browser shows for a path of the dashboard, and here the
+// path of what it shows now.
+export const address = (to: string) => base + to
+export const here = () => window.location.pathname.slice(base.length) || '/'
+
 const panelTabs: PanelTab[] = ['deployments', 'logs', 'shell', 'files', 'cron', 'metrics', 'diagnosis', 'variables', 'domains', 'data', 'database', 'backups', 'settings']
 
 export function parse(path: string): Route {
@@ -83,17 +93,17 @@ export const label = (s: { project: string; environment?: string; name: string }
   s.environment && s.environment !== PRODUCTION ? `${s.project}/${s.environment}/${s.name}` : `${s.project}/${s.name}`
 
 export function navigate(to: string, { replace = false, keepScroll = false } = {}) {
-  if (to === window.location.pathname + window.location.search) return
-  if (replace) window.history.replaceState(null, '', to)
-  else window.history.pushState(null, '', to)
+  if (to === here() + window.location.search) return
+  if (replace) window.history.replaceState(null, '', address(to))
+  else window.history.pushState(null, '', address(to))
   window.dispatchEvent(new PopStateEvent('popstate'))
   if (!keepScroll) window.scrollTo(0, 0)
 }
 
 export function useRoute(): Route {
-  const [path, setPath] = useState(window.location.pathname)
+  const [path, setPath] = useState(here)
   useEffect(() => {
-    const on = () => setPath(window.location.pathname)
+    const on = () => setPath(here())
     window.addEventListener('popstate', on)
     return () => window.removeEventListener('popstate', on)
   }, [])
@@ -108,7 +118,7 @@ export function Link({ to, className, children, title, keepScroll, onNavigate }:
     navigate(to, { keepScroll })
   }
   return (
-    <a href={to} onClick={onClick} className={className} title={title}>
+    <a href={address(to)} onClick={onClick} className={className} title={title}>
       {children}
     </a>
   )

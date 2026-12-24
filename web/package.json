@@ -7,6 +7,7 @@
     "api-types": "openapi-typescript ../internal/api/openapi.json -o src/api.gen.ts",
     "dev": "vite",
     "build": "tsc --noEmit && vite build && node -e \"require('fs').writeFileSync('../internal/webui/dist/.gitkeep', '')\"",
+    "demo": "vite build --config vite.demo.config.ts && cd .. && go run ./catalogue/cmd/demo-market site/public/demo/market",
     "preview": "vite preview"
   },
   "dependencies": {

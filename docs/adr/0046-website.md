@@ -39,9 +39,12 @@ it, and the install's speed was a claim nobody had measured.
   the docs share the reader's choice.
 - The landing page draws the project canvas in HTML instead of showing a
   screenshot, so it stays sharp, needs no demo data and follows the theme.
+  *(Since [ADR-093](0093-live-demo.md) it shows pictures of the live demo.)*
 - The copy names no other product.
 
 ### The demo recording
+
+*Replaced by the live demo, [ADR-093](0093-live-demo.md); `record.mjs` is gone.*
 
 **`site/demo/record.mjs` drives a running Slipway with Playwright and records
 it.**

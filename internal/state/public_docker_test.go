@@ -52,9 +52,11 @@ func TestPublicTLSInDocker(t *testing.T) {
 		want:   "TLS",
 	}, {
 		engine: EngineMongoDB,
-		plain:  mongo + `--eval 'if (!db.hello().isWritablePrimary) throw new Error("not primary")'`,
-		tls:    mongo + `--tls --tlsCAFile ` + ca + ` --tlsAllowInvalidHostnames --eval 'print(db.hello().isWritablePrimary)'`,
-		want:   "true",
+		// The image first runs a server of its own, without the replica set,
+		// to make the user. It takes writes too, and then goes away.
+		plain: mongo + `--eval 'const h = db.hello(); if (!h.isWritablePrimary || h.setName !== "rs0") throw new Error("not primary")'`,
+		tls:   mongo + `--tls --tlsCAFile ` + ca + ` --tlsAllowInvalidHostnames --eval 'print(db.hello().isWritablePrimary)'`,
+		want:  "true",
 	}, {
 		engine: EngineRedis,
 		plain:  `REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli -h 127.0.0.1 PING`,

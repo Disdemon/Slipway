@@ -229,10 +229,10 @@ export function DiagnosisTab({ s, start, onStarted }: {
             <li key={d.number} className="rounded-xl border border-line bg-raised/40">
               <button type="button" onClick={() => setOpen(shown === d.number ? -1 : d.number)} aria-expanded={shown === d.number}
                 className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm">
-                <Status tone={statusTone[d.status]}><span className="font-medium">#{d.number}</span></Status>
-                <span className="text-zinc-300">{subjectLabel(d)}</span>
-                <span className="ml-auto flex items-center gap-3 text-xs text-zinc-500">
-                  {d.status === 'running' ? 'thinking…' : d.finished_at && duration(d.created_at, d.finished_at)}
+                <span className="shrink-0"><Status tone={statusTone[d.status]}><span className="font-medium">#{d.number}</span></Status></span>
+                <span className="min-w-0 truncate text-zinc-300">{subjectLabel(d)}</span>
+                <span className="ml-auto flex shrink-0 items-center gap-3 whitespace-nowrap text-xs text-zinc-500">
+                  {d.status === 'running' ? 'thinking…' : d.finished_at && <span className="max-sm:hidden">{duration(d.created_at, d.finished_at)}</span>}
                   <Time iso={d.created_at} />
                   <Icon name="chevron" className={`size-3.5 transition-transform ${shown === d.number ? 'rotate-180' : ''}`} />
                 </span>

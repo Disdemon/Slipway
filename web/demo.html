@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- The demo has no server, and may not ask one. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; form-action 'none'; base-uri 'none'" />
+    <meta name="theme-color" content="#0a0a0b" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="description" content="Click through Slipway's dashboard with made-up apps, in your browser. Nothing to install." />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <title>Slipway live demo</title>
+    <script src="/theme.js"></script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <noscript>The demo is the dashboard itself, and needs JavaScript.</noscript>
+    <script type="module" src="/src/demo/main.tsx"></script>
+  </body>
+</html>

@@ -31,6 +31,7 @@ for (const page of pages) {
     if (!existsSync(file) && !existsSync(join(file, 'index.html'))) bad.push(`${page.slice(dist.length)}: ${url}`)
   }
 }
+if (!existsSync(join(dist, 'demo', 'index.html'))) console.error('The live demo is not built: run "pnpm demo" in web/, then build the site again.')
 if (bad.length) {
   console.error(`${bad.length} broken links:\n` + [...new Set(bad)].join('\n'))
   process.exit(1)

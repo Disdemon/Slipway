@@ -1612,6 +1612,9 @@ export const api = {
   templates: () => call<{ templates: Template[] }>('GET', '/api/v1/templates').then((r) => r.templates),
   template: (name: string, catalogue?: string) =>
     call<Template>('GET', `/api/v1/templates/${encodeURIComponent(name)}${catalogue ? `?catalogue=${encodeURIComponent(catalogue)}` : ''}`),
+  // Where the logo is, for an img: its hash is in it, so browsers keep it.
+  templateLogo: (t: Pick<Template, 'name' | 'logo' | 'catalogue'>) =>
+    `/api/v1/templates/${encodeURIComponent(t.name)}/logo?${new URLSearchParams({ ...(t.catalogue ? { catalogue: t.catalogue } : {}), v: t.logo ?? '' })}`,
   draftTemplate: (project: string, env: string) => call<OwnTemplateDraft>('GET', `${proj(project)}/template?environment=${encodeURIComponent(env)}`),
   saveTemplate: (project: string, env: string, body: { name: string; title: string; description: string; category: string; choices: Record<string, OwnTemplateChoice> }) =>
     call<Template>('POST', `${proj(project)}/template?environment=${encodeURIComponent(env)}`, body),

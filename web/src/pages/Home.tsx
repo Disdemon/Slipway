@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { api, can, type InboxItem, type Node, type Service, type TimelineEvent } from '../api'
-import { healthOf, inTrouble, plural, useCluster } from '../cluster'
+import { healthOf, inTrouble, plural, runsOn, useCluster } from '../cluster'
 import type { Health } from '../diagnose'
 import { target, title } from '../Inbox'
 import { useResource } from '../live'
@@ -31,7 +31,7 @@ function troubles(open: InboxItem[], services: { s: Service; h: Health }[], node
   const alerted = open.filter((i) => i.rule === 'node_offline').map((i) => i.subject ?? '')
   for (const n of nodes) {
     if (n.connected || alerted.some((s) => s === n.id || s === n.hostname)) continue
-    const held = services.filter((x) => x.s.node_id === n.id).length
+    const held = runsOn(n.id, services.map((x) => x.s)).length
     out.push({ id: n.id, weight: held ? 4 : 2, tone: held ? 'bad' : 'warn', what: 'Server not connected', where: n.hostname, to: serverPath(n.id), at: n.last_seen,
       detail: held ? `${plural(held, 'service')} on it may still be running, but cannot be changed until it is back.` : 'No app runs on it.' })
   }
@@ -210,7 +210,7 @@ function ServerList({ nodes, services }: { nodes: Node[]; services: Service[] })
       <ul className="divide-y divide-line">
         {nodes.slice(0, 6).map((n) => {
           const c = n.capacity
-          const held = services.filter((s) => s.node_id === n.id).length
+          const held = runsOn(n.id, services).length
           const used = c ? c.memory_used / c.memory_total : 0
           return (
             <li key={n.id}>
