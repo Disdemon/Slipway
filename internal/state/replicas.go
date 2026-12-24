@@ -106,12 +106,15 @@ func (s *PostgresStore) ScaleService(ctx context.Context, project, env, name str
 		if err := steady(cur); err != nil {
 			return err
 		}
+		if err := notScaled(cur); err != nil {
+			return kindError(ErrInvalid, err)
+		}
 		if n > 1 {
 			if err := replicable(cur); err != nil {
 				return kindError(ErrInvalid, err)
 			}
 		}
-		if n == cur.Replicas {
+		if n == cur.Replicas && cur.DrainTo == 0 {
 			svc = cur
 			return nil
 		}
@@ -127,29 +130,18 @@ func (s *PostgresStore) ScaleService(ctx context.Context, project, env, name str
 		for _, id := range gone {
 			change.Nodes = appendNode(change.Nodes, id)
 		}
-		for k := cur.Replicas + 1; k <= n; k++ {
-			if k < 2 {
-				continue
-			}
-			workloadName := ReplicaWorkloadName(cur.AsReplica(1, "").WorkloadName(), k)
-			var taken bool
-			if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM placements WHERE workload = $1)", workloadName).Scan(&taken); err != nil {
-				return err
-			}
-			if taken {
-				return kindError(ErrConflict, fmt.Errorf("another service already runs as %s, the name of replica %d; rename one of them", workloadName, k))
-			}
-			if _, err := tx.Exec(ctx, "INSERT INTO service_replicas (service_id, ordinal) VALUES ($1, $2) ON CONFLICT DO NOTHING", cur.ID, k); err != nil {
+		if err := addReplicas(ctx, tx, cur, n); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, "UPDATE services SET replicas = $2, updated_at = $3, drain_to = NULL, drain_at = NULL WHERE id = $1", cur.ID, n, now); err != nil {
+			return err
+		}
+		if was := cur.Serving(); was != n {
+			if err := recordConfigChange(ctx, tx, cur.ID, []string{replicaChange(was, n)}, now); err != nil {
 				return err
 			}
 		}
-		if _, err := tx.Exec(ctx, "UPDATE services SET replicas = $2, updated_at = $3 WHERE id = $1", cur.ID, n, now); err != nil {
-			return err
-		}
-		if err := recordConfigChange(ctx, tx, cur.ID, []string{fmt.Sprintf("replicas %d → %d", cur.Replicas, n)}, now); err != nil {
-			return err
-		}
-		cur.Replicas = n
+		cur.Replicas, cur.DrainTo, cur.DrainAt = n, 0, nil
 		nodes, err := s.placeReplicas(ctx, tx, cur, nil)
 		if err != nil {
 			return err
@@ -165,6 +157,25 @@ func (s *PostgresStore) ScaleService(ctx context.Context, project, env, name str
 		return bumpNodes(ctx, tx, change.Nodes)
 	})
 	return svc, change, err
+}
+
+// addReplicas makes the rows of a service's replicas up to the nth, on no
+// server yet.
+func addReplicas(ctx context.Context, tx pgx.Tx, svc Service, n int) error {
+	for k := max(svc.Replicas+1, 2); k <= n; k++ {
+		workloadName := ReplicaWorkloadName(svc.AsReplica(1, "").WorkloadName(), k)
+		var taken bool
+		if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM placements WHERE workload = $1)", workloadName).Scan(&taken); err != nil {
+			return err
+		}
+		if taken {
+			return kindError(ErrConflict, fmt.Errorf("another service already runs as %s, the name of replica %d; rename one of them", workloadName, k))
+		}
+		if _, err := tx.Exec(ctx, "INSERT INTO service_replicas (service_id, ordinal) VALUES ($1, $2) ON CONFLICT DO NOTHING", svc.ID, k); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // replicable says why a service cannot have more than one replica.
@@ -246,8 +257,11 @@ func (s *PostgresStore) getServiceByID(ctx context.Context, q querier, id string
 // avoided or can no longer run it, or the node also runs another replica of
 // the service while a node that runs none could take it. The replica that may
 // be running a pre-deploy command stays too, unless the service is pinned
-// elsewhere. It returns the nodes whose workloads changed.
-func (s *PostgresStore) placeReplicas(ctx context.Context, tx pgx.Tx, svc Service, avoid []string) ([]string, error) {
+// elsewhere. The replicas an automatically scaled service has beyond its
+// fewest come and go: they only go where there is room, not to the nodes in
+// shy, and are not moved to spread them. It returns the nodes whose
+// workloads changed.
+func (s *PostgresStore) placeReplicas(ctx context.Context, tx pgx.Tx, svc Service, avoid []string, shy ...string) ([]string, error) {
 	if svc.Replicas <= 1 {
 		return nil, nil
 	}
@@ -290,16 +304,18 @@ func (s *PostgresStore) placeReplicas(ctx context.Context, tx pgx.Tx, svc Servic
 		}
 	}
 	var changed []string
+	var room *spareRoom
 	for i := range reps {
 		r := &reps[i]
 		cur := r.NodeID
+		extra := svc.Autoscale != nil && r.Ordinal > svc.Autoscale.Min
 		fits := func(id string) bool { return s.fits(ctx, tx, svc.AsReplica(r.Ordinal, id)) == nil }
 		if cur != "" && r.Ordinal == svc.PreDeployRunner() && (svc.PinnedNode == "" || cur == svc.PinnedNode) {
 			continue
 		}
 		if cur != "" {
 			keep := usable(cur) && fits(cur)
-			if keep && count[cur] > 1 {
+			if keep && count[cur] > 1 && !extra {
 				for _, n := range nodes {
 					if count[n.id] == 0 && usable(n.id) && fits(n.id) {
 						keep = false
@@ -315,15 +331,23 @@ func (s *PostgresStore) placeReplicas(ctx context.Context, tx pgx.Tx, svc Servic
 		// The nodes that run fewest of its replicas first, then by load.
 		candidates := slices.Clone(nodes)
 		slices.SortStableFunc(candidates, func(a, b nodeRow) int { return count[a.id] - count[b.id] })
+		if extra && room == nil {
+			if room, err = s.spareRoomFor(ctx, tx, svc); err != nil {
+				return nil, err
+			}
+		}
 		next := ""
 		for _, n := range candidates {
-			if usable(n.id) && fits(n.id) {
+			if usable(n.id) && (!extra || !slices.Contains(shy, n.id) && room.at(n.id)) && fits(n.id) {
 				next = n.id
 				break
 			}
 		}
 		if next != "" {
 			count[next]++
+			if extra {
+				room.take(next)
+			}
 		}
 		if next == cur {
 			continue

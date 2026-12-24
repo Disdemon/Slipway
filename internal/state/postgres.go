@@ -421,7 +421,8 @@ const serviceSelect = `SELECT s.id, p.name, e.name, s.name, s.spec, coalesce(s.p
 	s.build_vars, s.maintenance, s.sleep_after, s.held,
 	e.review_changes AND NOT EXISTS (SELECT 1 FROM previews pv WHERE pv.environment_id = s.environment_id),
 	` + waitsColumn + `,
-	` + pathOfColumn + `
+	` + pathOfColumn + `,
+	s.autoscale, coalesce(s.drain_to, 0), s.drain_at
 	FROM services s JOIN environments e ON e.id = s.environment_id JOIN projects p ON p.id = s.project_id
 	LEFT JOIN LATERAL (SELECT number, status, finished_at, restore_of, message FROM backups
 	                   WHERE service_id = s.id AND kind = 'drill' AND status IN ('succeeded', 'failed')
@@ -445,7 +446,7 @@ func (s *PostgresStore) scanService(row pgx.Row) (Service, error) {
 	var publicPort *int
 	var publicAllow []string
 	var publicCert, publicKey, endpoint string
-	var maintenance, waiting, waits, pathOf []byte
+	var maintenance, waiting, waits, pathOf, autoscale []byte
 	var buildStarted *time.Time
 	var buildLog string
 	err := row.Scan(&svc.ID, &svc.Project, &svc.Environment, &svc.Name, &spec, &svc.PinnedNode,
@@ -457,7 +458,8 @@ func (s *PostgresStore) scanService(row pgx.Row) (Service, error) {
 		&secrets, &resolved, &database, &svc.Stack, &svc.projectID, &svc.Replicas, &replicas,
 		&publicPort, &publicAllow, &publicCert, &publicKey, &endpoint, &volumeBackup, &drill, &pitr, &restoredFrom, &moves,
 		&drillSum.Number, &drillStatus, &drillSum.FinishedAt, &drillSum.Backup, &drillSum.Message, &drillSum.Verified, &buildVars, &maintenance,
-		&svc.SleepAfter, &waiting, &svc.ReviewChanges, &waits, &pathOf)
+		&svc.SleepAfter, &waiting, &svc.ReviewChanges, &waits, &pathOf,
+		&autoscale, &svc.DrainTo, &svc.DrainAt)
 	svc.Deploy.Status = DeployStatus(status)
 	svc.Deploy.PreDeploy = PreDeployStatus(preDeploy)
 	svc.Build.Status = BuildStatus(buildStatus)
@@ -504,6 +506,11 @@ func (s *PostgresStore) scanService(row pgx.Row) (Service, error) {
 	if pathOf != nil {
 		if err := json.Unmarshal(pathOf, &svc.PathOf); err != nil {
 			return Service{}, fmt.Errorf("service %s paths: %w", svc.ID, err)
+		}
+	}
+	if autoscale != nil {
+		if err := json.Unmarshal(autoscale, &svc.Autoscale); err != nil {
+			return Service{}, fmt.Errorf("service %s automatic scaling: %w", svc.ID, err)
 		}
 	}
 	if maintenance != nil {
@@ -951,11 +958,15 @@ func (s *PostgresStore) putServiceTx(ctx context.Context, tx pgx.Tx, project, en
 			return svc, change, err
 		}
 	}
-	if svc.Replicas > 1 {
+	if svc.Replicas > 1 || svc.Autoscale != nil {
 		probe := svc
 		probe.Spec, probe.Database = spec, settings.database
 		if err := replicable(probe); err != nil {
-			return svc, change, kindError(ErrInvalid, fmt.Errorf("%w; or scale it to 1 replica first", err))
+			first := "scale it to 1 replica first"
+			if svc.Autoscale != nil {
+				first = "turn off its automatic scaling and " + first
+			}
+			return svc, change, kindError(ErrInvalid, fmt.Errorf("%w; or %s", err, first))
 		}
 	}
 	if unchanged && svc.NodeID != "" {

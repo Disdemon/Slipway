@@ -192,7 +192,15 @@ export type Trouble = { kind: string; text: string; at: string; ongoing: boolean
 // One copy of a service that runs as several (replicas).
 export type BuildScope = 'runtime' | 'build' | 'build-only'
 
-export type ReplicaStatus = { ordinal: number; node_id?: string; workload: string; status?: WorkloadStatus }
+// leaving is one that gets no more visitors and goes soon.
+export type ReplicaStatus = { ordinal: number; node_id?: string; workload: string; leaving?: boolean; status?: WorkloadStatus }
+
+// Autoscale has the number of copies follow how busy a service is (ADR-086).
+export type Autoscale = { min: number; max: number; cpu_percent?: number; requests_per_minute?: number }
+
+// AutoscaleStatus is what each copy does now, and what keeps it from as many
+// as it wants, if anything.
+export type AutoscaleStatus = { replicas: number; wanted: number; cpu_percent?: number; requests_per_minute?: number; measured_at?: string; note?: string }
 
 export type Service = {
   id: string
@@ -253,6 +261,9 @@ export type Service = {
   moves?: Move[]
   // replicas is how many copies run, on different servers while there are enough.
   replicas: number
+  // autoscale has their number follow how busy it is.
+  autoscale?: Autoscale
+  autoscale_status?: AutoscaleStatus
   // in_use is what it uses now, or its hungriest replica; only the list has it.
   in_use?: { memory: number; cpu: number }
   // replica_status has each copy's state; it is present only when replicas > 1.
@@ -1506,6 +1517,9 @@ export const api = {
     call<PreDeployLog>('GET', svc(project, env, name, `/deploys/${deploy}/pre-deploy`)),
   scaleService: (project: string, env: string, name: string, replicas: number) =>
     call<Service>('PUT', svc(project, env, name, '/replicas'), { replicas }),
+  setAutoscale: (project: string, env: string, name: string, a: Autoscale) => call<Service>('PUT', svc(project, env, name, '/autoscale'), a),
+  // It keeps the copies it has now.
+  stopAutoscale: (project: string, env: string, name: string) => call<Service>('DELETE', svc(project, env, name, '/autoscale')),
   moveService: (project: string, env: string, name: string, to: string, useCopy: boolean) =>
     call<Service>('POST', svc(project, env, name, '/move'), { to, use_copy: useCopy }),
   cancelMove: (project: string, env: string, name: string, force: boolean) => call<Service>('POST', svc(project, env, name, '/move/cancel'), { force }),

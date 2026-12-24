@@ -210,6 +210,8 @@ func (s *PostgresStore) movable(ctx context.Context, tx pgx.Tx, cur Service, to 
 	switch {
 	case cur.Preview:
 		return invalid("%s is a preview; previews are not moved", label)
+	case cur.Autoscale != nil:
+		return invalid("%s scales automatically, on servers Slipway chooses itself; turn that off, and scale it to 1, to move it", label)
 	case cur.Replicas > 1:
 		return invalid("%s runs as %d replicas on several servers, which Slipway places itself; scale it to 1 to move it", label, cur.Replicas)
 	case cur.NodeID == "":

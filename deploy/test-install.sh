@@ -161,6 +161,46 @@ echo_deployed() { api GET /api/v1/projects/shop/services/echo | jq -e '.deploy.n
 retry 120 "the second deploy of shop/echo never succeeded" echo_deployed
 retry 60 "shop/echo's replicas are not both on the new deploy" echo_running
 
+echo "--- automatic scaling, with visitors all the while"
+visits="$(mktemp)" lost="$(mktemp)"
+(
+	while [ -e "$visits" ]; do
+		curl -fsS -k --max-time 5 --resolve echo.localhost:443:127.0.0.1 -o /dev/null https://echo.localhost/ 2>>"$lost" || date +%T >>"$lost"
+		sleep 0.2
+	done
+) &
+none_lost() { [ ! -s "$lost" ] || fail "visitors of shop/echo got no answer $1: $(cat "$lost")"; }
+# third: how many containers of a third replica there are.
+third() {
+	{
+		docker ps -q --filter label=slipway.workload=shop-echo-r3
+		docker exec node2 docker ps -q --filter label=slipway.workload=shop-echo-r3
+	} | wc -l
+}
+has_third() { [ "$(third)" -gt 0 ]; }
+no_third() { [ "$(third)" -eq 0 ]; }
+api PUT /api/v1/projects/shop/services/echo/replicas '{"replicas":3}' >/dev/null || fail "scale shop/echo to 3"
+retry 60 "the third replica of shop/echo never ran" has_third
+sleep 5
+# More than it may have: one gets no more visitors, and then goes.
+api PUT /api/v1/projects/shop/services/echo/autoscale '{"min":1,"max":2,"cpu_percent":70}' >/dev/null || fail "scale shop/echo automatically"
+api GET /api/v1/projects/shop/services/echo | jq -e '[.replica_status[] | select(.leaving)] | length == 1' >/dev/null ||
+	fail "no replica of shop/echo leaves"
+retry 60 "the third replica of shop/echo was not removed" no_third
+none_lost "while a replica left"
+# About five visits a second are more than two replicas should get.
+api PUT /api/v1/projects/shop/services/echo/autoscale '{"min":1,"max":3,"requests_per_minute":60}' >/dev/null || fail "scale shop/echo by its requests"
+if ! (retry 180 "waiting" has_third) >/dev/null 2>&1; then
+	fail "shop/echo got no third replica: $(api GET /api/v1/projects/shop/services/echo | jq -c .autoscale_status)"
+fi
+sleep 5
+none_lost "while a replica was added"
+rm -f "$visits"
+wait
+rm -f "$lost"
+api GET '/api/v1/projects/shop/timeline?service=echo' | grep -q 'busy: ' || fail "the timeline does not say why shop/echo scaled"
+api DELETE /api/v1/projects/shop/services/echo/autoscale >/dev/null || fail "stop scaling shop/echo automatically"
+
 api PUT /api/v1/projects/shop/services/echo/replicas '{"replicas":1}' >/dev/null || fail "scale shop/echo to 1"
 no_second() {
 	[ -z "$(docker ps -aq --filter label=slipway.workload=shop-echo-r2)" ] &&

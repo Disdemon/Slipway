@@ -334,6 +334,7 @@ type serviceView struct {
 	Status        *statusView     `json:"status"`
 	Replicas      int             `json:"replicas"`
 	ReplicaStatus []replicaStatus `json:"replica_status"`
+	Autoscale     *autoscale      `json:"autoscale"`
 	// Moves are its newest move to another server, and older ones that left
 	// something there.
 	Moves []moveView `json:"moves"`

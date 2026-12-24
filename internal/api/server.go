@@ -173,6 +173,7 @@ type ControlPlane interface {
 	DeleteCronJob(ctx context.Context, project, env, service, name string) error
 	RunCronJob(ctx context.Context, project, env, service, name string) (state.CronRun, error)
 	ScaleService(ctx context.Context, project, env, name string, replicas int) (controlplane.ServiceView, error)
+	SetAutoscale(ctx context.Context, project, env, name string, a *state.Autoscale) (controlplane.ServiceView, error)
 	MoveService(ctx context.Context, project, env, name, to string, useCopy bool) (controlplane.ServiceView, error)
 	CancelMove(ctx context.Context, project, env, name string, force bool) (controlplane.ServiceView, error)
 	CleanUpMoves(ctx context.Context, project, env, name string, force bool, seen []string) (controlplane.ServiceView, error)
@@ -430,6 +431,8 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/redeploy", deploy(s.redeploy))
 	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/duplicate", deploy(s.duplicateService))
 	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/replicas", deploy(s.scaleService))
+	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/autoscale", deploy(s.setAutoscale))
+	mux.HandleFunc("DELETE /api/v1/projects/{project}/services/{name}/autoscale", deploy(s.stopAutoscale))
 	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/move", deploy(s.moveService))
 	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/move/cancel", deploy(s.cancelMove))
 	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/move/cleanup", deploy(s.cleanUpMoves))

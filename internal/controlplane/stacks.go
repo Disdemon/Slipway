@@ -398,6 +398,17 @@ func (cp *ControlPlane) applyPlan(ctx context.Context, st state.Stack, p compose
 				}
 			}
 		}
+		if ex.Autoscale != nil {
+			if p.FixedReplicas {
+				view, err := cp.SetAutoscale(ctx, st.Project, st.Environment, p.Name, nil)
+				if err != nil {
+					return err
+				}
+				ex = view.Service
+			} else {
+				p.Replicas = 0
+			}
+		}
 		// Fewer replicas first: the new spec may only allow one.
 		if p.Replicas > 0 && p.Replicas < ex.Replicas {
 			if _, err := cp.ScaleService(ctx, st.Project, st.Environment, p.Name, p.Replicas); err != nil {
@@ -426,6 +437,11 @@ func (cp *ControlPlane) applyPlan(ctx context.Context, st state.Stack, p compose
 	}
 	if p.Replicas > 0 && (!ok || p.Replicas > ex.Replicas) {
 		if _, err := cp.ScaleService(ctx, st.Project, st.Environment, p.Name, p.Replicas); err != nil {
+			return err
+		}
+	}
+	if p.Autoscale != nil && (ex.Autoscale == nil || *ex.Autoscale != *p.Autoscale) {
+		if _, err := cp.SetAutoscale(ctx, st.Project, st.Environment, p.Name, p.Autoscale); err != nil {
 			return err
 		}
 	}

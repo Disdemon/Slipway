@@ -59,6 +59,8 @@ Commands:
                                        not, and copy some of it there
   redeploy [--project P] <name>        Deploy a service again with fresh containers
   scale [--project P] <name> <n>       Run n replicas of a service across servers (1-20)
+  scale --min N --max N [--cpu N]      Run as many replicas as a service needs (--off stops that)
+        [--requests N] <name>
   duplicate [--project P] <name> <new> Make a new service with the settings of another
   move [--project P] <name> <server>   Move a service to another server with its files
   move --cancel|--clean-up <name>      Stop a move, or delete the copy an old one left
@@ -371,17 +373,34 @@ Flags:
 
 ```text
 Usage: slip scale [--project P] [--environment E] NAME REPLICAS
+       slip scale [--project P] [--environment E] --min N --max N [--cpu N] [--requests N] NAME
+       slip scale [--project P] [--environment E] --off NAME
 
 Runs REPLICAS copies of a service (1 to 20), each on its own server while
 there are enough. Every server running one serves the service's domains and
 shares requests among all of them, so point the domains' DNS at each of
 those servers. A service with volumes, or a database, runs as one.
 
+With --min and --max, Slipway runs as many replicas as the service needs: it
+adds some when each uses more than --cpu percent of its CPU limit (of one core
+without one), or gets more than --requests a minute, for two minutes, and
+removes some after ten quiet ones. --off keeps the number it has now.
+
 Flags:
+  -cpu int
+    	how many percent of its CPU each replica should use (default 70, unless --requests is given)
   -environment string
     	environment of the project the service is in (default production)
+  -max int
+    	the most replicas, when it scales automatically
+  -min int
+    	the fewest replicas, when it scales automatically (default 1)
+  -off
+    	stop scaling automatically
   -project string
     	project the service belongs to (default "default")
+  -requests int
+    	how many requests a minute each replica should get
 ```
 
 ## slip duplicate

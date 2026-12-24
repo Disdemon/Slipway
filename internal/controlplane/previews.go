@@ -172,6 +172,7 @@ func (cp *ControlPlane) Run(ctx context.Context) {
 			cp.sweepReplicas(ctx)
 			cp.sweepMoves(ctx)
 			cp.releaseWaiting(ctx)
+			cp.sweepAutoscale(ctx)
 		case <-alerts.C:
 			checkAlerts()
 		case <-uptimeTick.C:

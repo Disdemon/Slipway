@@ -25,7 +25,8 @@ with private environment networks (ADR-016), an edge proxy on every server
 Replicas setting in the dashboard, `replicas` in slipway.toml (ADR-020) or
 Compose's `deploy.replicas` (ADR-019). Scaling is audited as
 `service.scale`. Environment copies and previews start with one replica.
-Autoscaling is left for later.
+ADR-086 has the number follow how busy the
+service is.
 
 **What can have replicas.** A service with volumes cannot: replicas on
 different servers cannot share them, and Slipway does not pretend they

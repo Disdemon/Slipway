@@ -92,6 +92,8 @@ var auditActions = map[string]string{
 	"DELETE /api/v1/projects/{project}/services/{name}/files":                  "service.file.remove",
 	"PUT /api/v1/projects/{project}/services/{name}/pre-deploy":                "service.pre_deploy",
 	"PUT /api/v1/projects/{project}/services/{name}/replicas":                  "service.scale",
+	"PUT /api/v1/projects/{project}/services/{name}/autoscale":                 "service.autoscale_set",
+	"DELETE /api/v1/projects/{project}/services/{name}/autoscale":              "service.autoscale_off",
 	"POST /api/v1/projects/{project}/services/{name}/move":                     "service.move",
 	"POST /api/v1/projects/{project}/services/{name}/move/cancel":              "service.move_cancel",
 	"POST /api/v1/projects/{project}/services/{name}/move/cleanup":             "service.move_cleanup",

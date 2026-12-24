@@ -279,6 +279,7 @@ func (s *agentService) WatchDesiredState(req *agentv1.WatchDesiredStateRequest, 
 				cp.log.Error("path state", "node_id", nodeID, "err", err)
 				return status.Error(codes.Internal, "look up who answers the domains' paths")
 			}
+			drainRoutes(doc, services)
 			if err := cp.meshState(ctx, doc, services, passing); err != nil {
 				cp.log.Error("mesh state", "node_id", nodeID, "err", err)
 				return status.Error(codes.Internal, "look up the mesh")

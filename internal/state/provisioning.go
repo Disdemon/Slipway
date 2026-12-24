@@ -254,12 +254,16 @@ type PublicHost struct {
 }
 
 // PublicHosts implements Store: every service domain, with the nodes its
-// service and replicas run on.
+// service and replicas run on. The replicas an automatically scaled service
+// has beyond its fewest are left out: a visitor whose resolver remembers an
+// address must still find somebody there after they went. The proxies of the
+// others send them visitors.
 func (s *PostgresStore) PublicHosts(ctx context.Context) ([]PublicHost, error) {
 	rows, err := s.pool.Query(ctx,
 		`SELECT d.host, d.proxied, p.name, e.name, s.name,
 		   array_remove(array_cat(ARRAY[s.node_id], coalesce((SELECT array_agg(DISTINCT r.node_id) FROM service_replicas r
-		     WHERE r.service_id = s.id AND r.node_id IS NOT NULL), '{}')), NULL)
+		     WHERE r.service_id = s.id AND r.node_id IS NOT NULL
+		       AND r.ordinal <= coalesce((s.autoscale->>'min')::integer, s.replicas)), '{}')), NULL)
 		 FROM service_domains d JOIN services s ON s.id = d.service_id
 		 JOIN environments e ON e.id = s.environment_id JOIN projects p ON p.id = e.project_id
 		 ORDER BY d.host`)

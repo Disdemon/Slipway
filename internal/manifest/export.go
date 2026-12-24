@@ -151,10 +151,19 @@ func writeService(b *strings.Builder, s state.Service) {
 		}
 		fmt.Fprintf(b, "files = { %s }\n", strings.Join(fs, ", "))
 	}
-	if s.Replicas > 1 {
+	if a := s.Autoscale; a != nil {
+		fmt.Fprintf(b, "autoscale = { min = %d, max = %d", a.Min, a.Max)
+		if a.CPUPercent > 0 {
+			fmt.Fprintf(b, ", cpu = %d", a.CPUPercent)
+		}
+		if a.RequestsPerMinute > 0 {
+			fmt.Fprintf(b, ", requests = %d", a.RequestsPerMinute)
+		}
+		b.WriteString(" }\n")
+	} else if s.Replicas > 1 {
 		fmt.Fprintf(b, "replicas = %d\n", s.Replicas)
 	}
-	if s.SleepAfter > 0 {
+	if s.SleepAfter > 0 && s.Autoscale == nil {
 		fmt.Fprintf(b, "sleep_after = \"%dm\"\n", s.SleepAfter)
 	}
 	writeLimits(b, s)

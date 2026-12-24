@@ -176,6 +176,11 @@ func TestBadFiles(t *testing.T) {
 		{"sleep", "[services.web]\nimage = \"nginx\"\nsleep_after = \"90s\"", "whole minutes"},
 		{"sleep too soon", "[services.web]\nimage = \"nginx\"\nsleep_after = \"1m\"", "after 5 minutes"},
 		{"sleep and replicas", "[services.web]\nimage = \"nginx\"\nreplicas = 2\nsleep_after = \"15m\"", "one replica"},
+		{"autoscale and replicas", "[services.web]\nimage = \"nginx\"\nreplicas = 2\nautoscale = { min = 1, max = 3 }", "do not go together"},
+		{"autoscale volumes", "[services.web]\nimage = \"nginx\"\nautoscale = { min = 1, max = 3 }\nvolumes = [\"d:/data\"]", "one replica"},
+		{"autoscale sleep", "[services.web]\nimage = \"nginx\"\nautoscale = { min = 1, max = 3 }\nsleep_after = \"15m\"", "do not go together"},
+		{"autoscale limits", "[services.web]\nimage = \"nginx\"\nautoscale = { min = 3, max = 3 }", "more than the fewest"},
+		{"autoscale run once", "[services.web]\nimage = \"nginx\"\nautoscale = { min = 1, max = 3 }\nrun_once = true", "no autoscale"},
 		{"replicas volumes", "[services.web]\nimage = \"nginx\"\nreplicas = 2\nvolumes = [\"d:/data\"]", "one replica"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -184,6 +189,30 @@ func TestBadFiles(t *testing.T) {
 				t.Errorf("err = %v, want it to mention %q", err, tc.want)
 			}
 		})
+	}
+}
+
+func TestAutoscaleRoundTrip(t *testing.T) {
+	f, err := Load([]byte("[services.web]\nimage = \"nginx\"\nautoscale = { min = 2, max = 6, requests = 600 }\n[services.worker]\nimage = \"nginx\"\nautoscale = { max = 3 }\n[services.other]\nimage = \"nginx\"\nreplicas = 1\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]*state.Autoscale{"web": {Min: 2, Max: 6, RequestsPerMinute: 600}, "worker": {Min: 1, Max: 3, CPUPercent: 70}, "other": nil}
+	plans, _ := Translate(f, compose.Source{}, nil)
+	var services []state.Service
+	for _, p := range plans {
+		if !reflect.DeepEqual(p.Autoscale, want[p.Name]) || p.FixedReplicas != (p.Name == "other") {
+			t.Errorf("%s: %+v, fixed %v", p.Name, p.Autoscale, p.FixedReplicas)
+		}
+		// The replicas it has just now, and when it slept before, stay out.
+		services = append(services, state.Service{Name: p.Name, Spec: p.Spec, Replicas: 4, Autoscale: p.Autoscale, SleepAfter: 15})
+	}
+	out := string(ExportServices(services[1:]))
+	if !strings.Contains(out, "autoscale = { min = 2, max = 6, requests = 600 }\n") || !strings.Contains(out, "autoscale = { min = 1, max = 3, cpu = 70 }\n") {
+		t.Errorf("export:\n%s", out)
+	}
+	if _, err := Load([]byte("project = \"shop\"\n" + out)); err != nil {
+		t.Errorf("read again: %v\n%s", err, out)
 	}
 }
 

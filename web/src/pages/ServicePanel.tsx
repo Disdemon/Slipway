@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { api, type Build, type BuildScope, type EnvChange, type GitSource, type Node, type ReplicaStatus, type Service } from '../api'
+import { api, type Build, type BuildScope, type EnvChange, type GitSource, type Node, type Service } from '../api'
 import { plural, privateHost } from '../cluster'
 import { asleep, diagnose, listed, sourceOf } from '../diagnose'
 import { CronTab } from './Cron'
@@ -16,6 +16,7 @@ import { ServiceMetricsTab } from './Metrics'
 import { activeMove, MoveStatus, ServerSection } from './Move'
 import { CommandEditor, commandText, ContainerEditor, FilesEditor, HealthEditor, healthText, LimitsEditor, OnceEditor, onceText, PortsEditor, StorageEditor, variablesOf, WaitForEditor } from './ServiceEditors'
 import { Duplicate } from './Duplicate'
+import { ReplicasSection } from './Replicas'
 import { SharedList } from './Shared'
 import { leftOut, savedText, saveText, staged, waits } from '../held'
 import { useResource } from '../live'
@@ -933,19 +934,6 @@ function checkEvents(provider: string | undefined) {
   }
 }
 
-const replicaState = (r: ReplicaStatus): [Tone, string] => {
-  const st = r.status
-  if (!r.node_id) return ['idle', 'Waiting']
-  if (!st) return ['idle', 'Unknown']
-  if (st.state === 'running') return ['ok', 'Running']
-  if (st.state === 'asleep') return ['idle', 'Asleep']
-  if (st.state === 'finished') return ['ok', 'Finished']
-  if (st.state === 'failed') return ['bad', 'Failed']
-  if (st.state === 'stopped') return ['warn', 'Stopped']
-  return ['busy', st.state === 'starting' ? 'Starting' : 'Updating']
-}
-
-// ReplicasEditor sets how many copies of a service run.
 // ImageEditor changes the image a service runs, such as to a newer tag.
 function ImageEditor({ s, onSaved }: { s: Service; onSaved: () => void }) {
   const [image, setImage] = useState(s.spec.image)
@@ -972,47 +960,6 @@ function ImageEditor({ s, onSaved }: { s: Service; onSaved: () => void }) {
       </span>
       {error && <span className="mt-2 block"><ErrorNote>{error}</ErrorNote></span>}
     </form>
-  )
-}
-
-function ReplicasEditor({ s, canScale, onScaled }: { s: Service; canScale: boolean; onScaled: () => void }) {
-  const [value, setValue] = useState(String(s.replicas))
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const n = Number(value)
-  const valid = Number.isInteger(n) && n >= 1 && n <= 20
-  // Only raising above one is blocked: a service that already has several may come down.
-  const blocked = s.database ? 'A database runs as one container.'
-    : s.spec.volumes?.length && s.replicas <= 1 ? 'This app keeps folders on one server, so it runs as one copy.' : ''
-  const save = async () => {
-    setBusy(true)
-    setError('')
-    try {
-      await api.scaleService(s.project, s.environment, s.name, n)
-      onScaled()
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <div className="rounded-xl border border-line px-4 py-3 text-sm">
-      <div className="flex items-center justify-between gap-4">
-        <span className="text-zinc-500">Replicas</span>
-        {canScale && !blocked ? (
-          <span className="flex items-center gap-2">
-            <Input type="number" min={1} max={20} value={value} disabled={!!blocked || busy} aria-label="Replicas"
-              onChange={(e) => setValue(e.target.value)} className="w-20" />
-            <Button size="sm" onClick={save} disabled={!!blocked || busy || !valid || n === s.replicas}>{busy ? 'Saving…' : 'Save'}</Button>
-          </span>
-        ) : <span className="text-zinc-200">{s.replicas}</span>}
-      </div>
-      <div className="mt-2 text-xs text-zinc-500">
-        {blocked || 'Each replica runs on its own server while there are enough. A deploy reaches them one at a time.'}
-      </div>
-      {error && <div className="mt-2"><ErrorNote>{error}</ErrorNote></div>}
-    </div>
   )
 }
 
@@ -1126,9 +1073,6 @@ function ServiceSettings({ s, siblings, onNewest, nodes, canScale, onSaved, onSc
   // A database's container is Slipway's to run: only its limits change.
   const canEdit = canScale && !s.database
   const once = !!s.spec.once
-  const hostname = (id?: string) => (id ? nodes.find((n) => n.id === id)?.hostname ?? id : undefined)
-  const replicas = s.replica_status ?? []
-  const servers = [...new Set(replicas.map((r) => hostname(r.node_id)).filter((h): h is string => !!h))]
   const groups: [string, string][] = [
     ['source', 'Source'], ['networking', 'Networking'], ['storage', s.database ? 'Storage' : 'Storage and files'], ['server', 'Server'],
     ...(canEdit || !!s.status?.container_id || !s.database ? [['deploying', 'Deploying'] as [string, string]] : []),
@@ -1247,32 +1191,11 @@ function ServiceSettings({ s, siblings, onNewest, nodes, canScale, onSaved, onSc
           <LimitsEditor key={`${s.spec.memory_bytes}:${s.spec.cpu_millis}:${s.spec.memory_reserved_bytes}:${s.spec.cpu_reserved_millis}`} s={s} onSaved={onSaved} />
         </Section></div>
       )}
-      {!once && <Section title="Replicas" hint="copies on different servers">
-        <ReplicasEditor s={s} canScale={canScale} onScaled={onScaled} />
-        {replicas.length > 1 && (
-          <ul className="mt-3 overflow-hidden rounded-xl border border-line text-sm">
-            {replicas.map((r) => {
-              const host = hostname(r.node_id)
-              const [tone, label] = replicaState(r)
-              return (
-                <li key={r.ordinal} className="flex items-center justify-between gap-4 border-b border-line px-4 py-2.5 last:border-b-0">
-                  <span className="min-w-0 truncate"><span className="text-zinc-200">Replica {r.ordinal}</span>{' '}
-                    {host ? <span className="font-mono text-xs text-zinc-400">{host}</span> : <span className="text-zinc-500">waiting for a server</span>}</span>
-                  <span className="flex min-w-0 items-center gap-2 text-xs">
-                    {(r.status?.trouble?.text ?? r.status?.message) && <span className="truncate text-zinc-500" title={r.status?.trouble?.text}>{r.status?.trouble?.text ?? r.status?.message}</span>}
-                    <Pill tone={tone}>{label}</Pill>
-                  </span>
-                </li>
-              )
-            })}
-          </ul>
-        )}
-        {s.replicas > 1 && s.domains.length > 0 && servers.length > 0 && (
-          <div className="mt-3 rounded-xl border border-line bg-raised px-4 py-3 text-xs text-zinc-400">
-            Point the DNS of {s.domains.map((d) => d.host).join(', ')} at each of these servers: {servers.join(', ')}
-          </div>
-        )}
-      </Section>}
+      {!once && (
+        <div id="replicas" className="scroll-mt-14 lg:scroll-mt-6"><Section title="Replicas" hint="copies of this app that share its visitors">
+          <ReplicasSection s={s} nodes={nodes} canEdit={canScale} onChanged={onChanged} />
+        </Section></div>
+      )}
       </div>
       {onDelete && (
         <div id="danger" className="scroll-mt-14 space-y-6 lg:scroll-mt-6"><Section title="Danger zone">

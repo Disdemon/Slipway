@@ -284,6 +284,9 @@ func (cp *ControlPlane) checkStep(ctx context.Context, s ai.Step, services map[s
 		if svc.Database != nil {
 			return errors.New("databases run one replica")
 		}
+		if svc.Autoscale != nil {
+			return errors.New("the service scales automatically")
+		}
 		if len(svc.Spec.Volumes) > 0 && s.Replicas > 1 {
 			return errors.New("a service with volumes runs one replica")
 		}

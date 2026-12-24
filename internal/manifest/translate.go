@@ -31,6 +31,10 @@ func Translate(f *File, src compose.Source, uploads map[string]string) ([]compos
 		p.Spec.MemoryReserved, _ = ParseMemory(s.ReserveMemory)
 		p.BuildVars = buildVars(s)
 		p.SleepAfter, _ = sleepAfter(s.SleepAfter)
+		p.FixedReplicas = s.Replicas > 0
+		if s.Autoscale != nil {
+			p.Autoscale, _ = s.Autoscale.setting()
+		}
 		p.Domains, _ = domains(s.Domains, s.Proxied)
 		for host, rules := range s.DomainRules {
 			for i := range p.Domains {

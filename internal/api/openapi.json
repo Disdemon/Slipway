@@ -470,6 +470,67 @@
     },
     "type": "object"
    },
+   "Autoscale": {
+    "description": "When a service gets more replicas, and how many it may have.",
+    "properties": {
+     "cpu_percent": {
+      "description": "How busy each replica should be, of its CPU limit or of one core without one; 0 leaves the CPU out of it.",
+      "type": "integer"
+     },
+     "max": {
+      "type": "integer"
+     },
+     "min": {
+      "type": "integer"
+     },
+     "requests_per_minute": {
+      "description": "How many requests each replica should get; 0 leaves them out of it.",
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "AutoscaleStatus": {
+    "description": "What automatic scaling makes of a service now.",
+    "properties": {
+     "cpu_percent": {
+      "description": "`cpu_percent` and `requests_per_minute` are each replica's share in the last minute measured; not set before one was, or if it is not aimed for.",
+      "type": [
+       "number",
+       "null"
+      ]
+     },
+     "measured_at": {
+      "format": "date-time",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "note": {
+      "description": "Says what keeps it from what it wants, in a sentence.",
+      "type": "string"
+     },
+     "replicas": {
+      "description": "How many get visitors, and `wanted` how many it would run were it allowed more and had the servers room for all.",
+      "type": "integer"
+     },
+     "requests_per_minute": {
+      "type": [
+       "number",
+       "null"
+      ]
+     },
+     "wanted": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "replicas",
+     "wanted"
+    ],
+    "type": "object"
+   },
    "Backup": {
     "description": "One backup or restore of a database, or of a service's volumes.",
     "properties": {
@@ -6465,6 +6526,10 @@
    "ReplicaStatus": {
     "description": "One replica of a service and what its node last reported about it.",
     "properties": {
+     "leaving": {
+      "description": "True for one that gets no more visitors and goes soon.",
+      "type": "boolean"
+     },
      "node_id": {
       "type": "string"
      },
@@ -7161,6 +7226,28 @@
    "ServiceView": {
     "description": "A service with what its node last reported about it.",
     "properties": {
+     "autoscale": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Autoscale"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Has the number of replicas follow how busy the service is; null for a number that stays."
+     },
+     "autoscale_status": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/AutoscaleStatus"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "What automatic scaling makes of it now; null until Slipway has looked."
+     },
      "build": {
       "$ref": "#/components/schemas/BuildSummary",
       "description": "The service's latest build."
@@ -15672,6 +15759,141 @@
     "x-role": "Developer"
    }
   },
+  "/api/v1/projects/{project}/services/{name}/autoscale": {
+   "delete": {
+    "description": "It keeps the copies it has now.",
+    "operationId": "stopScalingServiceAutomatically",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The service's name.",
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ServiceView"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Stop scaling a service automatically",
+    "tags": [
+     "Services"
+    ],
+    "x-role": "Developer"
+   },
+   "put": {
+    "description": "Slipway then runs min to max copies, as many as keep each at cpu_percent of its CPU limit (of one core without one) and requests_per_minute. Leave one of the two out to go by the other.",
+    "operationId": "scaleServiceAutomatically",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The service's name.",
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "example": {
+        "min": 2,
+        "max": 6,
+        "cpu_percent": 70
+       },
+       "schema": {
+        "$ref": "#/components/schemas/Autoscale"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ServiceView"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Scale a service automatically",
+    "tags": [
+     "Services"
+    ],
+    "x-role": "Developer"
+   }
+  },
   "/api/v1/projects/{project}/services/{name}/backups": {
    "get": {
     "operationId": "listBackups",
@@ -23624,6 +23846,8 @@
     "setConfigFile",
     "removeConfigFile",
     "setHowManyCopiesRun",
+    "scaleServiceAutomatically",
+    "stopScalingServiceAutomatically",
     "duplicateService",
     "setWhenServiceSleeps",
     "wakeSleepingService",

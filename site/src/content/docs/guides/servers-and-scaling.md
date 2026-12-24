@@ -146,6 +146,31 @@ You can also set Replicas in the dashboard, `replicas = 3` in `slipway.toml`, or
 - A server that has been offline for 2 minutes has its replicas started on the others. They spread out again when it returns. A service without replicas waits for its server.
 - Copies of an environment and previews start with one replica.
 
+## Automatic scaling
+
+Instead of a fixed number, let the number of replicas follow how busy the service is. In the app's **Settings**, under **Replicas**, choose **Automatic**. Or use the command line:
+
+```sh
+slip scale --min 2 --max 6 web                    # each at about 70% of its CPU
+slip scale --min 2 --max 6 --cpu 50 web
+slip scale --min 1 --max 10 --requests 600 web    # each gets about 600 requests a minute
+slip scale --off web                              # keep the number it has now
+```
+
+In `slipway.toml` it is `autoscale = { min = 2, max = 6, cpu = 70, requests = 600 }`, with `cpu`, `requests` or both. A service there with `replicas` instead stops scaling automatically.
+
+**What it goes by.** CPU is a share of the service's CPU limit, or of one core if it has none. [Set a limit](#memory-and-cpu-limits) so that the number means what you expect. Requests suit an app that waits for a database or another service most of the time. With both, it runs the larger number of replicas.
+
+**When it changes.** It adds replicas when two full minutes in a row need more, and removes some when ten minutes did with fewer. A rush of one minute changes nothing. So it takes about three minutes until more replicas start, and longer if a server has to download the image first. Let it always run enough for what comes suddenly.
+
+**Room.** The fewest replicas are placed like a fixed number. More only start on servers that are connected, not busy, and have the memory for one more. When there is no room, the settings say how many it wants. Slipway does not buy servers by itself.
+
+**Domains.** Point the DNS at the servers of the fewest replicas. They are always there, and send visitors on to the others. The settings name them, and Slipway does it for the records it manages. For an app that must stay up when a server fails, run at least two.
+
+**Removing a replica.** It gets no new visitors for 30 seconds, and only then stops. Open connections such as WebSockets are cut when it stops, as in a deploy, so clients should connect again.
+
+Every change is in the project's **Activity** with its reason, such as "replicas 2 → 4, busy: 91% CPU each". What cannot have replicas, such as a database or a service with volumes, cannot scale automatically, and a service that does never sleeps. Requests are counted from the request logs: while those are off, Slipway adds replicas by CPU only and removes none.
+
 ## Sleep when nobody visits
 
 An app that few people open can stop while nobody visits it, so it uses no memory or CPU, and start again for the next visitor. Its files are kept. What it held only in memory is lost, such as the logins of some apps. In the app's **Domains** tab, under **Sleep when nobody visits**, choose a time from 5 minutes to a day. From the command line you can set any time up to 7 days:
@@ -166,7 +191,7 @@ In `slipway.toml` it is `sleep_after = "15m"`. Nothing sleeps unless you ask, an
 Do not put an app to sleep that works by itself, such as one that sends emails on a timer or handles a queue: that work stops with it. Requests from your other services over the private network do not wake it either.
 :::
 
-Databases do not sleep, nor do services without a domain, with published ports or with several replicas. [Previews](/guides/previews/#let-idle-previews-sleep) can have a time of their own. Your servers need an up-to-date Slipway agent: upgrade them first.
+Databases do not sleep, nor do services without a domain, with published ports with several replicas, or that scale automatically. [Previews](/guides/previews/#let-idle-previews-sleep) can have a time of their own. Your servers need an up-to-date Slipway agent: upgrade them first.
 
 ## Cloud servers
 
