@@ -614,6 +614,11 @@ message WatchDesiredStateRequest {
   // The agent applies Workload.container. slipd gives no new version that has
   // it to an agent that does not say so.
   bool container = 14;
+  // The agent runs a tunnel (ProxySettings.tunnel). slipd gives none to an
+  // agent that does not say so.
+  bool tunnel = 15;
+  // The domain at which this node's proxy serves the dashboard, if it does.
+  string dashboard = 16;
 }
 
 message WatchDesiredStateResponse {
@@ -989,6 +994,12 @@ message Route {
   // The paths of the domain that lead elsewhere; the first that matches
   // counts. See docs/adr/0079-domains-with-paths.md.
   repeated PathRoute paths = 12;
+  // The domain goes through Cloudflare's proxy: the visitor's address that
+  // Cloudflare names counts for the request log and for what the workload is
+  // told, never for an allowlist. See docs/adr/0087-cloudflare.md.
+  bool proxied = 13;
+  // Cloudflare is asked to store none of the domain's answers.
+  bool no_cache = 14;
 }
 
 // PathRoute is a path of a domain that another workload answers.
@@ -1046,6 +1057,20 @@ message ProxySettings {
   // routes. Those routes use them instead of getting their own. See
   // docs/adr/0044-cloud-servers-dns-and-wildcards.md.
   repeated ProxyCertificate certificates = 2;
+  // Domains the proxy gets no certificate for, as their visitors only come
+  // through a tunnel.
+  repeated string no_certificates = 3;
+  // The node's tunnel to Cloudflare; unset without one. See
+  // docs/adr/0087-cloudflare.md.
+  Tunnel tunnel = 4;
+}
+
+// Tunnel is a connection the node opens to Cloudflare, which visitors come in
+// through. It leads to the edge proxy and nowhere else.
+message Tunnel {
+  string id = 1;
+  // What cloudflared signs in with.
+  string token = 2;
 }
 
 // ProxyCertificate is a certificate and its key, PEM-encoded.
@@ -1465,6 +1490,8 @@ message ProxyStatus {
   WorkloadState state = 1;
   // The last error, when state is WORKLOAD_STATE_FAILED.
   string message = 2;
+  // Why the node's tunnel does not run; empty while it does, or without one.
+  string tunnel_message = 3;
 }
 
 message ReportStatusResponse {}

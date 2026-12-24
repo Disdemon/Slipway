@@ -15,7 +15,7 @@ import (
 
 // route is the route of one of a service's domains, served by workload.
 func route(svc state.Service, workload string, d state.Domain) *agentv1.Route {
-	r := &agentv1.Route{Domain: d.Host, Workload: workload, Port: uint32(d.Port)}
+	r := &agentv1.Route{Domain: d.Host, Workload: workload, Port: uint32(d.Port), Proxied: d.Proxied, NoCache: d.NoCache}
 	if rules := d.Rules; rules != nil {
 		for _, x := range rules.Redirects {
 			r.Redirects = append(r.Redirects, &agentv1.Redirect{From: x.From, To: x.To, Status: uint32(x.Status)})

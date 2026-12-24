@@ -35,6 +35,14 @@ func New(token string) *Client {
 type Zone struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
+	// Account is whose zone it is.
+	Account Account `json:"account"`
+}
+
+// Account is a Cloudflare account.
+type Account struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 // Record is a DNS record.
@@ -111,7 +119,7 @@ func (c *Client) do(ctx context.Context, method, path string, body, out any) err
 			msg = env.Errors[0].Message
 		}
 		if res.StatusCode == http.StatusUnauthorized || res.StatusCode == http.StatusForbidden {
-			msg = "the API token was refused or may not do this; it needs Zone:Read and DNS:Edit (" + msg + ")"
+			msg = "the API token was refused or may not do this; it needs " + needs(path) + " (" + msg + ")"
 		}
 		return &Error{Status: res.StatusCode, Message: msg}
 	}
@@ -119,6 +127,17 @@ func (c *Client) do(ctx context.Context, method, path string, body, out any) err
 		return json.Unmarshal(env.Result, out)
 	}
 	return nil
+}
+
+// needs is the permission a token must have for a path of the API.
+func needs(path string) string {
+	switch {
+	case strings.Contains(path, "/cfd_tunnel"):
+		return "Cloudflare Tunnel:Edit on the account"
+	case strings.HasSuffix(path, "/purge_cache"):
+		return "Cache Purge:Purge on the zone"
+	}
+	return "Zone:Read and DNS:Edit"
 }
 
 // Verify checks the token is active.

@@ -105,7 +105,7 @@ func (r *reports) proxy(nodeID string) *ProxyStatus {
 	if p == nil {
 		return nil
 	}
-	return &ProxyStatus{State: stateName(p.GetState()), Message: p.GetMessage()}
+	return &ProxyStatus{State: stateName(p.GetState()), Message: p.GetMessage(), TunnelMessage: p.GetTunnelMessage()}
 }
 
 // builds returns the build statuses a node last reported, by workload and

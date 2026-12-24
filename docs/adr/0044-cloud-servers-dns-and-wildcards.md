@@ -104,6 +104,8 @@ stock Caddy image, which has no Cloudflare DNS module.
   sent over the agents' mutual TLS, and stored root-only on the node.
 - DNS automation covers Cloudflare only. Other DNS hosts still need records
   set by hand; the status shows "Not in Cloudflare".
+- What else Cloudflare does for a domain, and records that lead to a tunnel, are
+  in [ADR-087](0087-cloudflare.md).
 - A provider token can create servers that cost money, so only admins can
   set one or create servers, and every action is audited.
 

@@ -24,6 +24,9 @@ type Domain struct {
 	// when Slipway manages them. See
 	// docs/adr/0044-cloud-servers-dns-and-wildcards.md.
 	Proxied bool `json:"proxied,omitempty"`
+	// NoCache asks Cloudflare to store none of the domain's answers. See
+	// docs/adr/0087-cloudflare.md.
+	NoCache bool `json:"no_cache,omitempty"`
 	// Rules are its redirects, basic auth and response headers. In a change
 	// to a service, leaving them out keeps the domain's. See
 	// docs/adr/0053-domain-rules-and-maintenance.md.
@@ -185,8 +188,8 @@ func setDomains(ctx context.Context, tx pgx.Tx, serviceID string, domains []Doma
 		if err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, "INSERT INTO service_domains (host, service_id, port, proxied, rules, auth) VALUES ($1, $2, $3, $4, $5, $6)",
-			d.Host, serviceID, d.Port, d.Proxied, rules, auth); err != nil {
+		if _, err := tx.Exec(ctx, "INSERT INTO service_domains (host, service_id, port, proxied, rules, auth, no_cache) VALUES ($1, $2, $3, $4, $5, $6, $7)",
+			d.Host, serviceID, d.Port, d.Proxied, rules, auth, d.NoCache); err != nil {
 			return err
 		}
 	}

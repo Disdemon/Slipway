@@ -35,7 +35,7 @@ func Translate(f *File, src compose.Source, uploads map[string]string) ([]compos
 		if s.Autoscale != nil {
 			p.Autoscale, _ = s.Autoscale.setting()
 		}
-		p.Domains, _ = domains(s.Domains, s.Proxied)
+		p.Domains, _ = domains(s.Domains, s.Proxied, s.NoCache)
 		for host, rules := range s.DomainRules {
 			for i := range p.Domains {
 				if strings.EqualFold(p.Domains[i].Host, host) {

@@ -191,7 +191,9 @@ func describeChange(old Service, found bool, now Service) []string {
 			add("removed domain %s", strings.Join(gone, ", "))
 		}
 	} else if slices.ContainsFunc(old.Domains, func(o Domain) bool {
-		return !slices.ContainsFunc(now.Domains, func(n Domain) bool { return n.Host == o.Host && n.Port == o.Port && n.Proxied == o.Proxied })
+		return !slices.ContainsFunc(now.Domains, func(n Domain) bool {
+			return n.Host == o.Host && n.Port == o.Port && n.Proxied == o.Proxied && n.NoCache == o.NoCache
+		})
 	}) {
 		add("domain settings changed")
 	}

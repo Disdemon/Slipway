@@ -100,8 +100,48 @@ func (s *server) removeCloudServer(w http.ResponseWriter, r *http.Request) {
 }
 
 // DomainRequest is the body of PUT /api/v1/projects/{project}/domains/{host}.
+// It changes what it names and leaves the rest.
 type DomainRequest struct {
-	Proxied bool `json:"proxied"`
+	// Proxied sends the domain through Cloudflare's proxy.
+	Proxied *bool `json:"proxied"`
+	// NoCache asks Cloudflare to store none of the domain's answers.
+	NoCache *bool `json:"no_cache"`
+}
+
+// TunnelRequest is the body of PUT /api/v1/nodes/{id}/tunnel.
+type TunnelRequest struct {
+	// AccountID is the Cloudflare account the tunnel is made in; it may be
+	// left out when the token sees the domains of only one.
+	AccountID string `json:"account_id,omitempty"`
+}
+
+func (s *server) enableTunnel(w http.ResponseWriter, r *http.Request) {
+	var req TunnelRequest
+	if !decodeStrict(w, r, &req, 1<<10) {
+		return
+	}
+	n, err := s.cp.EnableTunnel(r.Context(), r.PathValue("id"), req.AccountID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, n)
+}
+
+func (s *server) disableTunnel(w http.ResponseWriter, r *http.Request) {
+	if err := s.cp.DisableTunnel(r.Context(), r.PathValue("id")); err != nil {
+		s.fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *server) clearCache(w http.ResponseWriter, r *http.Request) {
+	if err := s.cp.ClearCache(r.Context(), r.PathValue("project"), r.PathValue("host")); err != nil {
+		s.fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *server) setDomain(w http.ResponseWriter, r *http.Request) {
@@ -109,11 +149,20 @@ func (s *server) setDomain(w http.ResponseWriter, r *http.Request) {
 	if !decodeStrict(w, r, &req, 1<<10) {
 		return
 	}
-	if err := s.cp.SetDomainProxied(r.Context(), r.PathValue("project"), r.PathValue("host"), req.Proxied); err != nil {
+	if err := s.cp.SetDomainCloudflare(r.Context(), r.PathValue("project"), r.PathValue("host"), state.CloudflareChange{Proxied: req.Proxied, NoCache: req.NoCache}); err != nil {
 		s.fail(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *server) projectDNS(w http.ResponseWriter, r *http.Request) {
+	st, err := s.cp.ProjectDNS(r.Context(), r.PathValue("project"))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, st)
 }
 
 func (s *server) getDNS(w http.ResponseWriter, r *http.Request) {

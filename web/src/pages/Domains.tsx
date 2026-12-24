@@ -1,10 +1,9 @@
-import { useState, type ReactNode } from 'react'
-import { api, type EdgeRules, type HeaderRule, type Service } from '../api'
+import { useEffect, useState, type ReactNode } from 'react'
+import { api, type Domain, type EdgeRules, type HeaderRule, type HostDNS, type Service } from '../api'
 import { useResource } from '../live'
 import { plural } from '../cluster'
-import { useCan } from '../me'
 import { Link, servicePath } from '../router'
-import { Button, Code, Empty, ErrorNote, Host, Icon, Input, Pill, Status, Time } from '../ui'
+import { Button, Code, Empty, ErrorNote, Host, Icon, Input, Pill, Status, Time, toast } from '../ui'
 import { SleepCard } from './Sleep'
 import { AddDomain } from './AddDomain'
 import { dnsLabel } from './Provisioning'
@@ -12,15 +11,15 @@ import { dnsLabel } from './Provisioning'
 // DomainsTab is a service's maintenance switch and, for each domain, its DNS,
 // paths (ADR-079), redirects, basic auth and response headers (ADR-053).
 export function DomainsTab({ s, siblings, canEdit, onChanged }: { s: Service; siblings: Service[]; canEdit: boolean; onChanged: () => void }) {
-  const admin = useCan('admin')
-  const dns = useResource(() => (admin ? api.dns() : Promise.resolve(undefined)), [admin])
+  const dns = useResource(() => api.projectDNS(s.project), [s.project])
   const [error, setError] = useState('')
   const [adding, setAdding] = useState(false)
   const managed = !!dns.data?.configured
-  const toggle = async (host: string, proxied: boolean) => {
+  const through = (host: string) => dns.data?.hosts.find((h) => h.host === host)?.tunnel
+  const set = async (host: string, change: { proxied?: boolean; no_cache?: boolean }) => {
     setError('')
     try {
-      await api.setDomainProxied(s.project, host, proxied)
+      await api.setDomainCloudflare(s.project, host, change)
       dns.reload()
       onChanged()
     } catch (e) {
@@ -32,6 +31,13 @@ export function DomainsTab({ s, siblings, canEdit, onChanged }: { s: Service; si
     dns.reload()
     onChanged()
   }
+  // Records follow a change a moment later, and tell of a tunnel that starts.
+  const { reload } = dns
+  useEffect(() => {
+    if (!managed) return
+    const t = setInterval(reload, 10_000)
+    return () => clearInterval(t)
+  }, [managed, reload])
   if (!s.domains.length) {
     if (s.spec.once) return <Empty>This app runs once per deploy and stops, so it has no domain.</Empty>
     const reached = <ReachedAt s={s} />
@@ -51,19 +57,23 @@ export function DomainsTab({ s, siblings, canEdit, onChanged }: { s: Service; si
           <h3 className="text-sm font-medium text-zinc-200">Give {s.name} an address</h3>
           <p className="mt-1 text-sm text-zinc-400">{s.path_of?.length ? 'Its own domain, beside the address above.' : 'Nobody can open it from the internet yet. Your other services can still reach it.'}</p>
         </div>
-        <AddDomain s={s} onAdded={added} />
+        <AddDomain s={s} managed={managed} onAdded={added} />
       </div>
     )
   }
   return (
     <div className="space-y-6 p-6">
       {canEdit && (adding
-        ? <AddDomain s={s} onAdded={added} onCancel={() => setAdding(false)} />
+        ? <AddDomain s={s} managed={managed} onAdded={added} onCancel={() => setAdding(false)} />
         : <div className="flex justify-end"><Button size="sm" onClick={() => setAdding(true)}><Icon name="plus" className="size-3.5" /> Add domain</Button></div>)}
       {error && <ErrorNote>{error}</ErrorNote>}
       <ReachedAt s={s} />
       {s.domains.map((d) => {
         const st = dns.data?.hosts.find((h) => h.host === d.host)
+        // Beside its paths and headers, unless the domain is at Cloudflare.
+        const known = !!d.proxied || !!st?.zone
+        const cloudflare = !d.host.endsWith('.sslip.io') &&
+          <Cloudflare d={d} st={st} managed={managed} project={s.project} canEdit={canEdit} onSet={(change) => set(d.host, change)} onCleared={dns.reload} />
         return (
           <section key={d.host} aria-label={d.host} className="rounded-xl border border-line">
             <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-4 py-3">
@@ -72,23 +82,78 @@ export function DomainsTab({ s, siblings, canEdit, onChanged }: { s: Service; si
                 <span className="shrink-0 whitespace-nowrap text-zinc-500">→ :{d.port || 80}</span>
               </a>
               {st && <Pill tone={st.state === 'managed' ? 'ok' : st.state === 'error' ? 'bad' : st.state === 'conflict' || st.state === 'no_address' ? 'warn' : 'idle'}>DNS: {dnsLabel[st.state]}</Pill>}
-              {(managed || d.proxied) && (
-                <label className="ml-auto flex items-center gap-1.5 text-xs text-zinc-400" title="Send this domain's records through Cloudflare's proxy">
-                  <input type="checkbox" checked={!!d.proxied} disabled={!canEdit} onChange={(e) => toggle(d.host, e.target.checked)} />
-                  Cloudflare proxy
-                </label>
-              )}
               {canEdit && <DomainActions key={d.port} s={s} host={d.host} port={d.port || 80} onChanged={added} />}
               {st && st.state !== 'managed' && st.message && <span className="w-full text-xs text-zinc-500">{st.message}</span>}
             </header>
-            <Fold label="Paths, redirects, password and headers" note={rulesNote(d.rules)} open={!!rulesNote(d.rules)}>
+            {known && cloudflare}
+            <Fold label={known || !cloudflare ? 'Paths, redirects, password and headers' : 'Paths, redirects, password, headers and Cloudflare'} note={rulesNote(d.rules)} open={!!rulesNote(d.rules)}>
+            {!known && cloudflare}
             <RulesEditor key={JSON.stringify(d.rules ?? {})} s={s} siblings={siblings} host={d.host} rules={d.rules} canEdit={canEdit} onSaved={onChanged} />
             </Fold>
           </section>
         )
       })}
       <SleepCard s={s} canEdit={canEdit} onChanged={onChanged} />
-      <MaintenanceCard key={maintenanceKey(s)} s={s} canEdit={canEdit} onChanged={onChanged} />
+      <MaintenanceCard key={maintenanceKey(s)} s={s} canEdit={canEdit} onChanged={onChanged} through={through} />
+    </div>
+  )
+}
+
+// Cloudflare says whether a domain's visitors come through Cloudflare, and
+// what that may store of it (ADR-087).
+function Cloudflare({ d, st, managed, project, canEdit, onSet, onCleared }: {
+  d: Domain
+  st?: HostDNS
+  managed: boolean
+  project: string
+  canEdit: boolean
+  onSet: (change: { proxied?: boolean; no_cache?: boolean }) => Promise<void>
+  onCleared: () => void
+}) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const on = !!d.proxied || !!st?.tunnel
+  const clear = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      await api.clearCache(project, d.host)
+      toast(`Cloudflare gets ${d.host} from your server again`)
+      onCleared()
+    } catch (e) {
+      setError(message(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  // Without a token somebody may still have set the record by hand.
+  if (!on && !canEdit) return null
+  return (
+    <div className="space-y-2 border-b border-line px-4 py-2.5 text-xs text-zinc-400">
+      <div className="flex min-h-7 flex-wrap items-center gap-x-5 gap-y-2">
+        {st?.tunnel ? (
+          <span className="flex items-center gap-1.5 text-zinc-300"><Icon name="lock" className="size-3.5 text-accent-strong" /> Visitors come through Cloudflare’s tunnel</span>
+        ) : (
+          <label className="flex items-center gap-2 text-zinc-300">
+            <input type="checkbox" checked={!!d.proxied} disabled={!canEdit} onChange={(e) => onSet({ proxied: e.target.checked })} />
+            Visitors come through Cloudflare
+          </label>
+        )}
+        {on && (
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={!d.no_cache} disabled={!canEdit} onChange={(e) => onSet({ no_cache: !e.target.checked })} />
+            It may store files to answer faster
+          </label>
+        )}
+        {on && st?.zone && canEdit && <Button size="sm" className="ml-auto" busy={busy} onClick={clear}><Icon name="refresh" className="size-3.5" /> Clear stored files</Button>}
+      </div>
+      {!on && st?.zone && <p className="text-zinc-500">Turns on Cloudflare’s proxy for this domain. It hides your server’s address and can make your site faster.</p>}
+      {on && st?.zone && !d.no_cache && !st.cache_error && (
+        <p className="text-zinc-500">Slipway clears what Cloudflare stored after each deploy{st.cache_cleared_at && <>, last <Time iso={st.cache_cleared_at} /></>}.</p>
+      )}
+      {!st?.zone && <p className="text-zinc-500">Tick this only if its record at Cloudflare goes through the proxy. {managed ? 'The token in Settings cannot see this domain' : 'Without a Cloudflare token in Settings'}{managed ? ', so Slipway cannot' : ' Slipway cannot'} set the record or clear stored files after a deploy.</p>}
+      {st?.note && <p className="text-amber-300">{st.note}</p>}
+      {(error || st?.cache_error) && <ErrorNote>{error || `Stored files were not cleared, so visitors may still get old ones: ${st?.cache_error}`}</ErrorNote>}
     </div>
   )
 }
@@ -191,7 +256,7 @@ const select = 'h-8 shrink-0 rounded-lg border border-line bg-canvas px-2 text-x
 
 // MaintenanceCard turns maintenance mode on and off, asking in place first,
 // and edits the page visitors then get.
-function MaintenanceCard({ s, canEdit, onChanged }: { s: Service; canEdit: boolean; onChanged: () => void }) {
+function MaintenanceCard({ s, canEdit, onChanged, through }: { s: Service; canEdit: boolean; onChanged: () => void; through?: (host: string) => boolean | undefined }) {
   const m = s.maintenance
   const on = !!m?.enabled
   const [title, setTitle] = useState(m?.title ?? '')
@@ -207,7 +272,8 @@ function MaintenanceCard({ s, canEdit, onChanged }: { s: Service; canEdit: boole
   const list = allow.split(/[\s,]+/).filter(Boolean)
   const changed = title.trim() !== (m?.title ?? '') || text.trim() !== (m?.message ?? '') ||
     seconds !== (m?.retry_after_seconds ?? 0) || list.join(' ') !== (m?.allow ?? []).join(' ')
-  const proxied = s.domains.filter((d) => d.proxied).map((d) => d.host)
+  // Through a tunnel, only Cloudflare can say who a visitor is.
+  const proxied = s.domains.filter((d) => d.proxied && !through?.(d.host)).map((d) => d.host)
   const hosts = [...s.domains.map((d) => d.host), ...(s.path_of ?? []).map((p) => p.host + p.path)].join(', ')
 
   const save = async (enabled: boolean) => {
@@ -274,8 +340,8 @@ function MaintenanceCard({ s, canEdit, onChanged }: { s: Service; canEdit: boole
         </fieldset>
         {proxied.length > 0 && list.length > 0 && (
           <div className="rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
-            {proxied.join(', ')} goes through Cloudflare’s proxy, so the server sees Cloudflare’s address, not the visitor’s:
-            the list above does not work there.
+            {proxied.join(', ')} goes through Cloudflare, which others can use to pretend they have an address on this list.
+            So the list lets nobody in there. It works if the server uses a tunnel: see its page under Servers.
           </div>
         )}
         {error && <ErrorNote>{error}</ErrorNote>}

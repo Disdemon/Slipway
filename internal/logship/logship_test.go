@@ -209,6 +209,10 @@ func TestParseAccess(t *testing.T) {
 	if got, _, _, ok := parseAccess([]byte(`{"ts":1765620000.5,"request":{"method":"GET","host":"a"}}`)); !ok || got.UnixMilli() != 1765620000500 {
 		t.Errorf("a number for the time: %v %v", got, ok)
 	}
+	// The proxy names the visitor when somebody stands between them.
+	if _, _, line, ok := parseAccess([]byte(`{"ts":1765620000.5,"visitor":"198.51.100.7","request":{"client_ip":"104.16.0.1","method":"GET","host":"a"}}`)); !ok || !strings.Contains(line, `"ip":"198.51.100.7"`) {
+		t.Errorf("a visitor through Cloudflare: %s", line)
+	}
 	for _, bad := range []string{"", "{}", "not json", `{"ts":"yesterday","request":{"method":"GET"}}`} {
 		if _, _, _, ok := parseAccess([]byte(bad)); ok {
 			t.Errorf("%q was taken", bad)

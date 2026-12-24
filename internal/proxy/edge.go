@@ -1,6 +1,7 @@
 package proxy
 
 import (
+	"slices"
 	"strings"
 )
 
@@ -61,20 +62,38 @@ func literal(s string) string {
 	return strings.NewReplacer("{", `\{`, "}", `\}`).Replace(s)
 }
 
-// handlers are what a route's requests go through, in order: the maintenance
-// page, the response headers, the redirects, the password and then the
+// handlers are what a route's requests go through, in order: who they are
+// from, the maintenance page, the response headers, the redirects, the password and then the
 // upstreams, a path's own or the domain's.
 func handlers(r Route, resolver string) []any {
 	var out []any
+	switch {
+	case len(r.tunnel) > 0:
+		r.visitor = "{http.vars.client_ip}"
+	case r.Proxied:
+		out = visitorOf()
+		r.visitor = "{http.vars." + visitorVar + "}"
+	}
+	if r.NoCache {
+		out = append(out, noCache())
+	}
 	if m := r.Maintenance; m != nil {
 		page := maintenancePage(m)
 		if len(m.Allow) == 0 {
-			return []any{page}
+			return append(out, page)
+		}
+		// The connection's address, unless it came through the tunnel, where
+		// the visitor's is known for certain.
+		from := remoteIP
+		gateways := m.Gateways
+		if len(r.tunnel) > 0 {
+			// One of the tunnel's own is a visitor it did not name.
+			from, gateways = clientIP, append(slices.Clone(gateways), r.tunnel...)
 		}
 		// The sets of a match are alternatives: not allowed, or a gateway.
-		match := []any{map[string]any{"not": []any{remoteIP(m.Allow)}}}
-		if len(m.Gateways) > 0 {
-			match = append(match, remoteIP(m.Gateways))
+		match := []any{map[string]any{"not": []any{from(m.Allow)}}}
+		if len(gateways) > 0 {
+			match = append(match, from(gateways))
 		}
 		out = append(out, subroute(map[string]any{"match": match, "handle": []any{page}}))
 	}
@@ -94,6 +113,8 @@ func handlers(r Route, resolver string) []any {
 	for _, p := range r.Paths {
 		to := p.To
 		to.Redirects, to.Headers, to.Protected, to.Paths = nil, nil, false, nil
+		to.Proxied, to.NoCache = false, false
+		to.tunnel, to.visitor = r.tunnel, r.visitor
 		to.dropPassword = r.Protected
 		handle := handlers(to, resolver)
 		if p.Strip {
@@ -110,9 +131,21 @@ func handlers(r Route, resolver string) []any {
 		return append(out, textResponse(503, "Nothing is running here yet.\n"))
 	}
 	proxy := reverseProxy(r, resolver)
+	request := map[string]any{}
 	if r.Protected || r.dropPassword {
 		// The password is for the proxy: the app and its logs need not see it.
-		proxy["headers"] = map[string]any{"request": map[string]any{"delete": []string{"Authorization"}}}
+		request["delete"] = []string{"Authorization"}
+	}
+	if r.visitor != "" {
+		set := map[string]any{"X-Forwarded-For": []string{r.visitor}}
+		if len(r.tunnel) > 0 {
+			// The visitor's side of it is always encrypted.
+			set["X-Forwarded-Proto"] = []string{"https"}
+		}
+		request["set"] = set
+	}
+	if len(request) > 0 {
+		proxy["headers"] = map[string]any{"request": request}
 	}
 	return append(out, proxy)
 }
@@ -120,6 +153,12 @@ func handlers(r Route, resolver string) []any {
 // remoteIP matches the address a request's connection comes from.
 func remoteIP(ranges []string) map[string]any {
 	return map[string]any{"remote_ip": map[string]any{"ranges": ranges}}
+}
+
+// clientIP matches the address of who a request is from, where the server
+// believes what the connection says about it.
+func clientIP(ranges []string) map[string]any {
+	return map[string]any{"client_ip": map[string]any{"ranges": ranges}}
 }
 
 func subroute(routes ...any) map[string]any {

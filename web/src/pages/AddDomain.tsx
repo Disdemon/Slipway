@@ -43,7 +43,7 @@ export function FreeAddress({ project, env, name, onPick }: { project: string; e
 // AddDomain gives a service another domain, or its first. A free address and
 // a domain of one's own are equal choices; the first is offered first to a
 // service without any.
-export function AddDomain({ s, onAdded, onCancel }: { s: Service; onAdded: () => void; onCancel?: () => void }) {
+export function AddDomain({ s, managed, onAdded, onCancel }: { s: Service; managed?: boolean; onAdded: () => void; onCancel?: () => void }) {
   const [free, setFree] = useState<FreeDomain | null>(null)
   const [mode, setMode] = useState<'free' | 'own'>(s.domains.length ? 'own' : 'free')
   const [own, setOwn] = useState('')
@@ -80,7 +80,7 @@ export function AddDomain({ s, onAdded, onCancel }: { s: Service; onAdded: () =>
       <Tabs className="-mx-3 h-9" value={mode} onChange={setMode} tabs={[{ id: 'free', label: 'Free address' }, { id: 'own', label: 'Your own domain' }]} />
       <div className="grid gap-3 sm:grid-cols-[1fr_7rem]">
         {mode === 'own' ? (
-          <Field label="Domain" hint={<>Point its DNS at {free?.address ? <>your server, <span className="font-mono text-zinc-300">{free.address}</span></> : 'your server'}. HTTPS is set up for you.</>}>
+          <Field label="Domain" hint={<>{managed ? 'In your Cloudflare zones its DNS is set for you. Otherwise point it at' : 'Point its DNS at'} {free?.address ? <>your server, <span className="font-mono text-zinc-300">{free.address}</span></> : 'your server'}. HTTPS is set up for you.</>}>
             <Input mono autoFocus value={own} onChange={(e) => setOwn(e.target.value)} placeholder="app.example.com" />
           </Field>
         ) : (

@@ -35,6 +35,12 @@ workflow fails for a tag without one.
   running, and its image needs a shell.
 - **Logs** and **Metrics** of a whole project: every service's lines in one
   list, live or searched, and what each service uses, side by side.
+- Domains behind Cloudflare: logs and apps see the visitor's address instead of
+  Cloudflare's, stored files are cleared after each deploy, and a switch keeps
+  Cloudflare from storing any.
+- Let visitors in through a Cloudflare tunnel, with one click on a server's page:
+  the server then needs no open ports for them and can stand behind a home
+  router.
 - The map shows what each service uses right now, and a right click on one opens
   its logs, data or shell, or redeploys it. Press `?` for keyboard shortcuts.
 - **Connect** on an app's Variables tab adds the variable it needs to reach a

@@ -134,6 +134,22 @@
     ],
     "type": "object"
    },
+   "Account": {
+    "description": "A Cloudflare account.",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "name"
+    ],
+    "type": "object"
+   },
    "Alert": {
     "description": "One time a rule's condition held.",
     "properties": {
@@ -2609,6 +2625,10 @@
      "host": {
       "type": "string"
      },
+     "no_cache": {
+      "description": "Asks Cloudflare to store none of the domain's answers.",
+      "type": "boolean"
+     },
      "port": {
       "description": "The container port; 0 means DefaultDomainPort.",
       "type": "integer"
@@ -2632,10 +2652,21 @@
     "type": "object"
    },
    "DomainRequest": {
-    "description": "",
+    "description": "It changes what it names and leaves the rest.",
     "properties": {
+     "no_cache": {
+      "description": "Asks Cloudflare to store none of the domain's answers.",
+      "type": [
+       "boolean",
+       "null"
+      ]
+     },
      "proxied": {
-      "type": "boolean"
+      "description": "Sends the domain through Cloudflare's proxy.",
+      "type": [
+       "boolean",
+       "null"
+      ]
      }
     },
     "type": "object"
@@ -3705,13 +3736,32 @@
    "HostDNS": {
     "description": "What Slipway did about a domain's records.",
     "properties": {
+     "cache_cleared_at": {
+      "description": "When Cloudflare's cache of it was last cleared, and `cache_error` why that did not work the last time.",
+      "format": "date-time",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "cache_error": {
+      "type": "string"
+     },
      "environment": {
       "type": "string"
      },
      "host": {
       "type": "string"
      },
+     "kind": {
+      "description": "Dashboard or status_page for a domain of Slipway's own, and empty for a service's.",
+      "type": "string"
+     },
      "message": {
+      "type": "string"
+     },
+     "note": {
+      "description": "Something to know about it though its records are right.",
       "type": "string"
      },
      "project": {
@@ -3732,6 +3782,10 @@
      },
      "state": {
       "type": "string"
+     },
+     "tunnel": {
+      "description": "Set when visitors come through a server's tunnel.",
+      "type": "boolean"
      },
      "zone": {
       "type": "string"
@@ -4918,6 +4972,17 @@
        }
       ],
       "description": "Nil until the node has said what it runs."
+     },
+     "tunnel": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/NodeTunnel"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Set when visitors come to the node through Cloudflare."
      }
     },
     "required": [
@@ -5084,6 +5149,39 @@
      "restart_required",
      "security",
      "updates"
+    ],
+    "type": "object"
+   },
+   "NodeTunnel": {
+    "description": "A server's tunnel to Cloudflare.",
+    "properties": {
+     "created_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "domains": {
+      "description": "Those whose visitors come through it.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "message": {
+      "type": "string"
+     },
+     "name": {
+      "description": "What it is called at Cloudflare.",
+      "type": "string"
+     },
+     "state": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "created_at",
+     "domains",
+     "name",
+     "state"
     ],
     "type": "object"
    },
@@ -9203,6 +9301,16 @@
     ],
     "type": "object"
    },
+   "TunnelRequest": {
+    "description": "",
+    "properties": {
+     "account_id": {
+      "description": "The Cloudflare account the tunnel is made in; it may be left out when the token sees the domains of only one.",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "UpdateAppRequest": {
     "description": "",
     "properties": {
@@ -9985,6 +10093,10 @@
    "Zone": {
     "description": "A DNS zone the token can edit.",
     "properties": {
+     "account": {
+      "$ref": "#/components/schemas/Account",
+      "description": "Whose zone it is."
+     },
      "id": {
       "type": "string"
      },
@@ -9993,6 +10105,7 @@
      }
     },
     "required": [
+     "account",
      "id",
      "name"
     ],
@@ -13444,6 +13557,96 @@
     "x-role": "Viewer"
    }
   },
+  "/api/v1/nodes/{id}/tunnel": {
+   "delete": {
+    "description": "Its domains move off it first.",
+    "operationId": "turnServerTunnelOff",
+    "parameters": [
+     {
+      "description": "The server's ID.",
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "It worked. The answer is empty."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Turn a server's tunnel off",
+    "tags": [
+     "Servers"
+    ],
+    "x-role": "Admin"
+   },
+   "put": {
+    "description": "The server then needs no open ports.",
+    "operationId": "letVisitorsInThroughCloudflareTunnel",
+    "parameters": [
+     {
+      "description": "The server's ID.",
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "example": {},
+       "schema": {
+        "$ref": "#/components/schemas/TunnelRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/NodeStatus"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Let visitors in through a Cloudflare tunnel",
+    "tags": [
+     "Servers"
+    ],
+    "x-role": "Admin"
+   }
+  },
   "/api/v1/nodes/{id}/updates/check": {
    "post": {
     "operationId": "lookForSystemUpdates",
@@ -14659,9 +14862,54 @@
     "x-role": "Developer"
    }
   },
+  "/api/v1/projects/{project}/dns": {
+   "get": {
+    "description": "What Slipway did about them at Cloudflare, and when it last cleared the cache.",
+    "operationId": "showDnsRecordsOfProjectDomains",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DNSStatus"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Show the DNS records of a project's domains",
+    "tags": [
+     "Domains and certificates"
+    ],
+    "x-role": "Viewer"
+   }
+  },
   "/api/v1/projects/{project}/domains/{host}": {
    "put": {
-    "operationId": "setWhetherDomainGoesThroughCloudflareProxy",
+    "description": "Whether it goes through the proxy, and whether that may store its answers.",
+    "operationId": "setWhatCloudflareDoesForDomain",
     "parameters": [
      {
       "description": "The project's name.",
@@ -14710,7 +14958,53 @@
       "description": "What is wrong."
      }
     },
-    "summary": "Set whether a domain goes through Cloudflare's proxy",
+    "summary": "Set what Cloudflare does for a domain",
+    "tags": [
+     "Domains and certificates"
+    ],
+    "x-role": "Developer"
+   }
+  },
+  "/api/v1/projects/{project}/domains/{host}/clear-cache": {
+   "post": {
+    "description": "Slipway does so by itself after each deploy.",
+    "operationId": "clearCloudflareCacheOfDomain",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The domain, such as shop.example.com.",
+      "in": "path",
+      "name": "host",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "It worked. The answer is empty."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Clear Cloudflare's cache of a domain",
     "tags": [
      "Domains and certificates"
     ],
@@ -23915,7 +24209,9 @@
     "addDomainToService",
     "removeDomainFromService",
     "suggestFreeDomain",
-    "setWhetherDomainGoesThroughCloudflareProxy",
+    "setWhatCloudflareDoesForDomain",
+    "showDnsRecordsOfProjectDomains",
+    "clearCloudflareCacheOfDomain",
     "setDomainRules",
     "turnMaintenancePageOnOrOff",
     "listWildcardCertificates",
@@ -24074,6 +24370,8 @@
     "removeServer",
     "letServerRunBuilds",
     "stopServerRunningBuilds",
+    "letVisitorsInThroughCloudflareTunnel",
+    "turnServerTunnelOff",
     "cleanUpServerOldImages",
     "showServerSystemAndItsUpdates",
     "lookForSystemUpdates",

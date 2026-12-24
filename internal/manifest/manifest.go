@@ -91,6 +91,8 @@ type Service struct {
 	// Proxied names the domains whose DNS records, when Slipway manages
 	// them in Cloudflare, go through Cloudflare's proxy.
 	Proxied []string `toml:"proxied"`
+	// NoCache names the domains Cloudflare is asked to store nothing of.
+	NoCache []string `toml:"no_cache"`
 	// DomainRules are the redirects, basic auth, response headers and paths
 	// of domains. A domain's table replaces its rules, so an empty one removes
 	// them; a domain without a table keeps what it has.
@@ -336,7 +338,7 @@ func Load(content []byte) (*File, error) {
 				bad(label, "%s is in both build_env and build_only", k)
 			}
 		}
-		ds, err := domains(s.Domains, s.Proxied)
+		ds, err := domains(s.Domains, s.Proxied, s.NoCache)
 		if err != nil {
 			bad(label, "%v", err)
 		}
@@ -465,19 +467,22 @@ func btoi(b bool) int {
 	return 0
 }
 
-func domains(in, proxied []string) ([]state.Domain, error) {
+func domains(in, proxied, noCache []string) ([]state.Domain, error) {
 	var out []state.Domain
 	defer func() {
 		for i := range out {
-			out[i].Proxied = slices.ContainsFunc(proxied, func(p string) bool { return strings.EqualFold(p, out[i].Host) })
+			is := func(p string) bool { return strings.EqualFold(p, out[i].Host) }
+			out[i].Proxied, out[i].NoCache = slices.ContainsFunc(proxied, is), slices.ContainsFunc(noCache, is)
 		}
 	}()
-	for _, p := range proxied {
-		if !slices.ContainsFunc(in, func(d string) bool {
-			host, _, _ := strings.Cut(d, ":")
-			return strings.EqualFold(strings.TrimSpace(host), p)
-		}) {
-			return nil, fmt.Errorf("proxied %q is not one of the service's domains", p)
+	for key, list := range map[string][]string{"proxied": proxied, "no_cache": noCache} {
+		for _, p := range list {
+			if !slices.ContainsFunc(in, func(d string) bool {
+				host, _, _ := strings.Cut(d, ":")
+				return strings.EqualFold(strings.TrimSpace(host), p)
+			}) {
+				return nil, fmt.Errorf("%s %q is not one of the service's domains", key, p)
+			}
 		}
 	}
 	for _, d := range in {

@@ -243,17 +243,26 @@ func cloudCreate(c *client, args []string, stdout, stderr io.Writer) error {
 
 const dnsUsage = `Usage:
   slip dns                  What Slipway did about each domain's DNS records
-  slip dns token set        Save a Cloudflare API token (Zone:Read, DNS:Edit), read from standard input
+  slip dns clear <project> <domain>
+                            Clear Cloudflare's cache of a domain; each deploy does so by itself
+  slip dns token set        Save a Cloudflare API token, read from standard input
   slip dns token rm         Forget it; the records stay at Cloudflare
 
 With a token, every domain in a zone the token can edit gets A and AAAA
 records to the servers that serve it. Slipway never changes a record it did
-not create.`
+not create. The token needs Zone:Read and DNS:Edit, and Cache Purge:Purge to
+clear the cache and Cloudflare Tunnel:Edit for slip nodes tunnel.`
 
 func dnsCommand(c *client, args []string, stdout, stderr io.Writer) error {
 	switch {
 	case len(args) == 0 || args[0] == "status":
 		return dnsStatus(c, stdout)
+	case len(args) == 3 && args[0] == "clear":
+		if err := c.do(http.MethodPost, "/api/v1/projects/"+url.PathEscape(args[1])+"/domains/"+url.PathEscape(args[2])+"/clear-cache", nil, nil); err != nil {
+			return err
+		}
+		fmt.Fprintf(stdout, "Cloudflare gets %s from the server again.\n", args[2])
+		return nil
 	case len(args) == 3 && args[0] == "token" && args[1] == "set" || len(args) == 2 && args[0] == "token" && args[1] == "set":
 		tok, err := readAPIToken("slip dns token set")
 		if err != nil {
@@ -289,6 +298,10 @@ func dnsStatus(c *client, stdout io.Writer) error {
 			State   string   `json:"state"`
 			Message string   `json:"message"`
 			Records []string `json:"records"`
+			Kind    string   `json:"kind"`
+			Tunnel  bool     `json:"tunnel"`
+			Note    string   `json:"note"`
+			Cache   string   `json:"cache_error"`
 		} `json:"hosts"`
 		CheckedAt *time.Time `json:"checked_at"`
 		Error     string     `json:"error"`
@@ -317,10 +330,20 @@ func dnsStatus(c *client, stdout io.Writer) error {
 	fmt.Fprintln(tw, "DOMAIN\tSERVICE\tSTATE\tRECORDS")
 	for _, h := range st.Hosts {
 		state := h.State
-		if h.Proxied {
+		switch {
+		case h.Tunnel:
+			state += " (tunnel)"
+		case h.Proxied:
 			state += " (proxied)"
 		}
-		fmt.Fprintf(tw, "%s\t%s/%s\t%s\t%s\n", h.Host, h.Project, h.Service, state, dash(strings.Join(h.Records, ", ")))
+		whose := h.Project + "/" + h.Service
+		switch h.Kind {
+		case "dashboard":
+			whose = "the dashboard"
+		case "status_page":
+			whose = "a status page"
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", h.Host, whose, state, dash(strings.Join(h.Records, ", ")))
 	}
 	if err := tw.Flush(); err != nil {
 		return err
@@ -328,6 +351,12 @@ func dnsStatus(c *client, stdout io.Writer) error {
 	for _, h := range st.Hosts {
 		if h.State != "managed" && h.Message != "" {
 			fmt.Fprintf(stdout, "%s: %s\n", h.Host, h.Message)
+		}
+		if h.Note != "" {
+			fmt.Fprintf(stdout, "%s: %s\n", h.Host, h.Note)
+		}
+		if h.Cache != "" {
+			fmt.Fprintf(stdout, "%s: its cache was not cleared: %s\n", h.Host, h.Cache)
 		}
 	}
 	return nil
@@ -394,4 +423,38 @@ func certsCommand(c *client, args []string, stdout io.Writer) error {
 		return nil
 	}
 	return errors.New(certsUsage)
+}
+
+const tunnelUsage = `Usage:
+  slip nodes tunnel [--account ID] <node-id>   Let visitors in through Cloudflare
+  slip nodes tunnel --off <node-id>            Move its domains off the tunnel and delete it
+
+The server connects to Cloudflare, and visitors come in through that: it needs
+no open ports. Its domains must be in a Cloudflare account that the token of
+slip dns token set can edit. --account says which, if there are several.`
+
+func nodesTunnel(c *client, args []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("nodes tunnel", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	account := fs.String("account", "", "the Cloudflare account to make it in, by ID")
+	off := fs.Bool("off", false, "turn it off")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 1 {
+		return errors.New(tunnelUsage)
+	}
+	path := "/api/v1/nodes/" + url.PathEscape(fs.Arg(0)) + "/tunnel"
+	if *off {
+		if err := c.do(http.MethodDelete, path, nil, nil); err != nil {
+			return err
+		}
+		fmt.Fprintln(stdout, "Its domains move off the tunnel, which is deleted then. They need ports 80 and 443 open again. See slip dns.")
+		return nil
+	}
+	if err := c.do(http.MethodPut, path, map[string]string{"account_id": *account}, nil); err != nil {
+		return err
+	}
+	fmt.Fprintln(stdout, "The tunnel is starting. Its domains move to it once Cloudflare says it is connected; watch with slip dns.")
+	return nil
 }

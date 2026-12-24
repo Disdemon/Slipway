@@ -39,7 +39,10 @@ type accessTail struct {
 // accessLine is a line of Caddy's JSON access log, as proxy.Config sets it
 // up: no query string, headers or cookies.
 type accessLine struct {
-	TS      json.RawMessage `json:"ts"`
+	TS json.RawMessage `json:"ts"`
+	// Visitor is whom Cloudflare says the request is from, for a domain that
+	// goes through its proxy: see proxy.VisitorField.
+	Visitor string `json:"visitor"`
 	Request struct {
 		ClientIP string `json:"client_ip"`
 		RemoteIP string `json:"remote_ip"`
@@ -94,7 +97,10 @@ func parseAccess(line []byte) (at time.Time, e httpEntry, stored string, ok bool
 	host = strings.ToLower(host)
 	// The proxy leaves the query out; make sure of it.
 	path, _, _ := strings.Cut(a.Request.URI, "?")
-	ip := a.Request.ClientIP
+	ip := a.Visitor
+	if ip == "" {
+		ip = a.Request.ClientIP
+	}
 	if ip == "" {
 		ip = a.Request.RemoteIP
 	}

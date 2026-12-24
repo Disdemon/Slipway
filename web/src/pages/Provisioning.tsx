@@ -102,7 +102,7 @@ export function DNSCard() {
   const [remove, setRemove] = useState(false)
   const st: DNSStatus | undefined = res.data
   return (
-    <Card title={<span className="flex items-center gap-2"><Icon name="globe" className="size-4 text-zinc-400" /> DNS</span>} actions={st?.configured && !editing && (
+    <Card title={<span className="flex items-center gap-2"><Icon name="globe" className="size-4 text-zinc-400" /> Cloudflare</span>} actions={st?.configured && !editing && (
       <>
         <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>Change token</Button>
         <Button size="sm" variant="ghost" onClick={() => setRemove(true)}>Remove</Button>
@@ -112,11 +112,12 @@ export function DNSCard() {
         {!st ? <Loading rows={2} className="" /> : !st.configured || editing ? (
           <>
             <p className="text-sm text-zinc-400">
-              With a Cloudflare API token, every domain in a zone it can edit gets A and AAAA records to the servers that serve it, kept up to date
-              as services move and scale. Slipway never changes a record it did not create.
+              With a Cloudflare API token, your domains there point at the right server by themselves, also when an app moves or scales. What Cloudflare stored of a domain is cleared after each deploy, and a server can let visitors in
+              without open ports. Slipway never changes a record it did not create.
             </p>
             <TokenForm label="Cloudflare API token"
-              help={<>Create one at Cloudflare → My Profile → API Tokens, with <b>Zone:Read</b> and <b>DNS:Edit</b> on your zones.</>}
+              help={<>Create one at <a href="https://dash.cloudflare.com/profile/api-tokens" target="_blank" rel="noreferrer" className="text-accent-strong hover:underline">Cloudflare → My Profile → API Tokens</a>.
+                Needed: <b>Zone:Read</b> and <b>DNS:Edit</b>. Optional: <b>Cache Purge:Purge</b> to clear stored files after a deploy, and <b>Cloudflare Tunnel:Edit</b> for tunnels.</>}
               save={api.setDNSToken} onDone={() => { setEditing(false); res.reload() }} onCancel={st.configured ? () => setEditing(false) : undefined} />
           </>
         ) : (
@@ -134,13 +135,15 @@ export function DNSCard() {
           {st.hosts.map((h) => (
             <li key={h.host} className="px-5 py-2.5">
               <div className="flex items-center gap-3">
-                <span className="min-w-0 flex-1 truncate font-mono text-xs text-zinc-100">{h.host}</span>
-                <span className="hidden text-xs text-zinc-500 sm:inline">{h.project}/{h.service}</span>
-                {h.proxied && <Pill tone="accent">proxied</Pill>}
+                <span className="min-w-0 flex-1 break-all font-mono text-xs text-zinc-100">{h.host}</span>
+                <span className="hidden text-xs text-zinc-500 sm:inline">{h.kind === 'dashboard' ? 'this dashboard' : h.kind ? 'status page' : `${h.project}/${h.service}`}</span>
+                {h.tunnel ? <Pill tone="accent">tunnel</Pill> : h.proxied && <Pill tone="accent">proxied</Pill>}
                 <Status tone={dnsTone[h.state]}>{dnsLabel[h.state]}</Status>
               </div>
               {h.records?.length ? <div className="mt-0.5 font-mono text-xs text-zinc-500">{h.records.join(' · ')}</div> : null}
               {h.state !== 'managed' && h.message && <div className="mt-0.5 text-xs text-zinc-500">{h.message}</div>}
+              {h.note && <div className="mt-0.5 text-xs text-amber-300">{h.note}</div>}
+              {h.cache_error && <div className="mt-0.5 text-xs text-amber-300">Its stored files were not cleared: {h.cache_error}</div>}
             </li>
           ))}
         </ul>

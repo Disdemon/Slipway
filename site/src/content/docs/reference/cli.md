@@ -28,13 +28,15 @@ Commands:
   nodes remove [--keep] <node-id>      Remove a server; one Slipway made is destroyed at its provider
                                        unless --keep
   cloud [token|options|create|rm]      Make servers at Hetzner or DigitalOcean (slip cloud help)
-  dns [token set|rm]                   DNS records for every domain through Cloudflare (slip dns help)
+  dns [clear|token set|token rm]       DNS records for every domain through Cloudflare (slip dns help)
   certs [add|renew|rm]                 Wildcard certificates slipd issues (slip certs help)
   nodes builder [--cpus N] [--memory SIZE] [--off] <node-id>
                                        Let a server build images from git
   nodes prune <node-id>                Delete a server's old images now
   nodes updates [--install] <node-id>  Look for updates of a server's system, and install them
                                        (--security: only security fixes; --docker: Docker too)
+  nodes tunnel [--account ID] [--off] <node-id>
+                                       Let visitors in through Cloudflare, with no open ports
   nodes restart <node-id>              Restart a server; its apps come back with it
   projects                             List projects and their environments
   projects create <name>               Create a project
@@ -995,12 +997,15 @@ the provider once its services run elsewhere (--keep leaves it running).
 ```text
 Usage:
   slip dns                  What Slipway did about each domain's DNS records
-  slip dns token set        Save a Cloudflare API token (Zone:Read, DNS:Edit), read from standard input
+  slip dns clear <project> <domain>
+                            Clear Cloudflare's cache of a domain; each deploy does so by itself
+  slip dns token set        Save a Cloudflare API token, read from standard input
   slip dns token rm         Forget it; the records stay at Cloudflare
 
 With a token, every domain in a zone the token can edit gets A and AAAA
 records to the servers that serve it. Slipway never changes a record it did
-not create.
+not create. The token needs Zone:Read and DNS:Edit, and Cache Purge:Purge to
+clear the cache and Cloudflare Tunnel:Edit for slip nodes tunnel.
 ```
 
 ## slip certs

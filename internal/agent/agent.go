@@ -68,6 +68,10 @@ type Agent struct {
 	// OnRequest answers a request slipd makes outside the desired state,
 	// such as for a workload's logs. Set it before Run; nil refuses them.
 	OnRequest func(context.Context, *agentv1.WatchRequestsResponse) *agentv1.ReplyRequest
+
+	// Dashboard is the domain this node's proxy serves the dashboard at, if
+	// it does. Set it before Run.
+	Dashboard string
 }
 
 // New loads the node identity and the cached desired state from dataDir.
@@ -213,6 +217,8 @@ func (a *Agent) session(ctx context.Context) (received bool, err error) {
 		Once:            true,
 		Paths:           true,
 		Container:       true,
+		Tunnel:          true,
+		Dashboard:       a.Dashboard,
 	})
 	if err != nil {
 		return false, err

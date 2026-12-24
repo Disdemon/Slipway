@@ -331,7 +331,7 @@ func carryRules(old, domains []Domain) []Domain {
 
 func domainsEqual(a, b []Domain) bool {
 	return slices.EqualFunc(a, b, func(x, y Domain) bool {
-		return x.Host == y.Host && x.Port == y.Port && x.Proxied == y.Proxied && !rulesDiffer(x.Rules, y.Rules)
+		return x.Host == y.Host && x.Port == y.Port && x.Proxied == y.Proxied && x.NoCache == y.NoCache && !rulesDiffer(x.Rules, y.Rules)
 	})
 }
 

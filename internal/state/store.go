@@ -455,7 +455,20 @@ type Store interface {
 	SaveDNSRecord(ctx context.Context, r DNSRecord) error
 	DeleteDNSRecord(ctx context.Context, r DNSRecord) error
 	PublicHosts(ctx context.Context) ([]PublicHost, error)
-	SetDomainProxied(ctx context.Context, project, host string, proxied bool) error
+	// SetDomainCloudflare says whether a domain goes through Cloudflare's
+	// proxy, and whether that may store its answers (ADR-087).
+	SetDomainCloudflare(ctx context.Context, project, host string, ch CloudflareChange) (Change, error)
+	CachedHosts(ctx context.Context) ([]CachedHost, error)
+	CacheCleared(ctx context.Context, hosts []CachedHost, now time.Time, again *time.Time) error
+	// ReplaceDNSRecords stores a host's records after all of them changed.
+	ReplaceDNSRecords(ctx context.Context, host string, records []DNSRecord) error
+	Tunnels(ctx context.Context) ([]Tunnel, error)
+	AddTunnel(ctx context.Context, t Tunnel) error
+	RemoveTunnel(ctx context.Context, nodeID string) error
+	DeleteTunnel(ctx context.Context, tunnelID string) error
+	// SetNodeDashboard stores the domain a server serves the dashboard at.
+	SetNodeDashboard(ctx context.Context, nodeID, domain string) error
+	Dashboards(ctx context.Context) (map[string]string, error)
 	// SetDomainRules replaces the redirects, basic auth and response headers
 	// of a domain of a service in project.
 	SetDomainRules(ctx context.Context, project, host string, rules EdgeRules, now time.Time) (Service, Change, error)

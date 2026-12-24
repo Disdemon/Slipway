@@ -74,7 +74,8 @@ export type FreeDomain = { host: string; server?: string; address?: string; mess
 export type JoinToken = { token: string; expires_at: string; uses: number; join_command: string; install_command: string }
 // proxied sends the domain's records through Cloudflare's proxy, when
 // Slipway manages its DNS (ADR-044).
-export type Domain = { host: string; port?: number; proxied?: boolean; rules?: EdgeRules }
+// no_cache asks Cloudflare to store none of its answers (ADR-087).
+export type Domain = { host: string; port?: number; proxied?: boolean; no_cache?: boolean; rules?: EdgeRules }
 // What the proxy does for a domain beyond routing it (ADR-053). A password is
 // only ever sent; password_set says a user has one.
 export type Redirect = { from?: string; to: string; status?: number }
@@ -329,6 +330,8 @@ export type Node = {
   connected: boolean
   last_seen?: string
   proxy?: { state: string; message?: string }
+  // tunnel is set when visitors come to it through Cloudflare (ADR-087).
+  tunnel?: { state: 'starting' | 'connected' | 'disconnected' | 'failed' | 'stopping'; message?: string; name: string; domains: string[]; created_at: string }
   last_cleanup?: Cleanup
   // cloud is set when Slipway made the server at a provider (ADR-044).
   cloud?: NodeCloud
@@ -436,8 +439,15 @@ export type HostDNS = {
   state: 'managed' | 'conflict' | 'no_zone' | 'no_address' | 'waiting' | 'error'
   message?: string
   records?: string[]
+  // kind is set for a domain of Slipway's own.
+  kind?: 'dashboard' | 'status_page'
+  // tunnel is set when visitors come through a server's tunnel (ADR-087).
+  tunnel?: boolean
+  note?: string
+  cache_cleared_at?: string
+  cache_error?: string
 }
-export type DNSStatus = { configured: boolean; updated_at?: string; zones: { id: string; name: string }[]; hosts: HostDNS[]; checked_at?: string; error?: string }
+export type DNSStatus = { configured: boolean; updated_at?: string; zones: { id: string; name: string; account?: { id: string; name: string } }[]; hosts: HostDNS[]; checked_at?: string; error?: string }
 export type WildcardCert = { name: string; auto: boolean; not_after?: string; issued_at?: string; status: 'pending' | 'issued' | 'failed'; message?: string; next_try?: string }
 
 // An image cleanup on a server (ADR-025).
@@ -1458,8 +1468,13 @@ export const api = {
   createCloudServer: (req: { provider: string; name: string; region: string; size: string; image?: string }) =>
     call<CloudServer>('POST', '/api/v1/cloud/servers', req),
   removeCloudServer: (id: string) => call<void>('DELETE', `/api/v1/cloud/servers/${encodeURIComponent(id)}`),
-  setDomainProxied: (project: string, host: string, proxied: boolean) =>
-    call<void>('PUT', `/api/v1/projects/${encodeURIComponent(project)}/domains/${encodeURIComponent(host)}`, { proxied }),
+  setDomainCloudflare: (project: string, host: string, change: { proxied?: boolean; no_cache?: boolean }) =>
+    call<void>('PUT', `/api/v1/projects/${encodeURIComponent(project)}/domains/${encodeURIComponent(host)}`, change),
+  clearCache: (project: string, host: string) =>
+    call<void>('POST', `/api/v1/projects/${encodeURIComponent(project)}/domains/${encodeURIComponent(host)}/clear-cache`),
+  projectDNS: (project: string) => call<DNSStatus>('GET', `/api/v1/projects/${encodeURIComponent(project)}/dns`),
+  enableTunnel: (node: string, account?: string) => call<Node>('PUT', `/api/v1/nodes/${encodeURIComponent(node)}/tunnel`, account ? { account_id: account } : {}),
+  disableTunnel: (node: string) => call<void>('DELETE', `/api/v1/nodes/${encodeURIComponent(node)}/tunnel`),
   setDomainRules: (project: string, host: string, rules: EdgeRules) =>
     call<EdgeRules>('PUT', `/api/v1/projects/${encodeURIComponent(project)}/domains/${encodeURIComponent(host)}/rules`, rules),
   // Fields left out keep what the service has.

@@ -140,6 +140,7 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 	fs := flag.NewFlagSet("run", flag.ContinueOnError)
 	dataDir := fs.String("data-dir", defaultDataDir(), "directory for the node identity and state cache")
 	interval := fs.Duration("interval", reconcile.DefaultInterval, "time between reconcile passes")
+	tunnelImage := fs.String("tunnel-image", reconcile.DefaultTunnelImage, "image of the tunnel to Cloudflare")
 	proxyImage := fs.String("proxy-image", reconcile.DefaultProxyImage, "image of the Caddy edge proxy")
 	buildkitImage := fs.String("buildkit-image", build.DefaultImage, "image of the BuildKit daemon, on builders")
 	dashDomain := fs.String("dashboard-domain", os.Getenv("SLIP_AGENT_DASHBOARD_DOMAIN"),
@@ -265,6 +266,9 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		}()
 	}
 	workloads.Sleep = sleeper
+	if d := dashboardRoute(*dashDomain, *dashSocket); d != nil {
+		a.Dashboard = d.Domain
+	}
 	edge := &reconcile.Proxy{
 		Sleep:       sleeper,
 		Runtime:     dockerClient,
@@ -272,6 +276,7 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		Desired:     desired,
 		Dir:         proxyDir,
 		Image:       *proxyImage,
+		TunnelImage: *tunnelImage,
 		Addresses:   edgeAddresses,
 		Serving:     workloads.Serving,
 		Dashboard:   dashboardRoute(*dashDomain, *dashSocket),
