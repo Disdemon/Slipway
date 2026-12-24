@@ -200,9 +200,11 @@ func (cp *ControlPlane) OpenShell(ctx context.Context, project, env, name string
 		}
 		console, ok := consoles[svc.Database.Engine]
 		if !ok {
-			return nil, &invalidArgError{fmt.Errorf("there is no console for %s databases", svc.Database.Engine)}
+			return nil, &invalidArgError{fmt.Errorf("there is no console for %s", svc.Database.Noun())}
 		}
 		cmd = []string{"/bin/sh", "-c", console}
+	case len(cmd) == 0 && svc.Database.KeepsFiles():
+		return nil, &invalidArgError{errors.New("the image of the file storage has no shell; use an S3 client instead")}
 	case len(cmd) == 0:
 		cmd = defaultShell
 	}

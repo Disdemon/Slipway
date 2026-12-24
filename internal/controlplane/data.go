@@ -34,6 +34,9 @@ func (cp *ControlPlane) dataOf(ctx context.Context, project, env, name string) (
 	if svc.Database == nil {
 		return "", nil, &invalidArgError{fmt.Errorf("%s is not a database Slipway runs", name)}
 	}
+	if svc.Database.KeepsFiles() {
+		return "", nil, &invalidArgError{fmt.Errorf("%s keeps files, not tables", name)}
+	}
 	return svc.Database.Engine, func(ctx context.Context, command []string, input string) (string, error) {
 		return cp.runIn(ctx, project, env, name, command, input)
 	}, nil

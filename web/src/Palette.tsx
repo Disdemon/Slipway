@@ -1,6 +1,7 @@
 import { openInbox } from './Inbox'
 import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react'
 import { api, type Node, type Service } from './api'
+import { isStorage } from './cluster'
 import { asleep, diagnose, minutesText } from './diagnose'
 import { label, navigate, projectPath, serverPath, servicePath, useRoute, type PanelTab } from './router'
 import { Button, ErrorNote, StatusDot, type Tone, Overlay } from './ui'
@@ -148,7 +149,8 @@ function serviceItems(s: Service, node: Node | undefined, data: Data): Item[] {
       if (!s.node_id) throw new Error(`${who} is not running on a server yet.`)
       return {
         title: `Back up ${who} now?`,
-        body: s.database ? 'Slipway dumps the database and uploads it to your backup bucket. The database stays online.'
+        body: isStorage(s) ? `Slipway copies the files of ${who} to your backup bucket. It stops for a moment at the end.`
+          : s.database ? 'Slipway dumps the database and uploads it to your backup bucket. The database stays online.'
           : s.volume_backup?.stop ? `Slipway stops ${who}, copies the files in its volumes, starts it again, and uploads them to your backup bucket.`
           : `Slipway copies the files in its volumes, while it runs, to your backup bucket.`,
         confirm: 'Back up now',
@@ -163,9 +165,11 @@ function serviceItems(s: Service, node: Node | undefined, data: Data): Item[] {
     out.push({ id: `dup:${s.id}`, group: 'Actions', label: `Duplicate ${who}`, hint: '', keywords: `copy clone ${who}`, service: s.id,
       go: () => window.dispatchEvent(new CustomEvent('slipway:duplicate', { detail: s })) })
   }
-  out.push({ id: `sh:${s.id}`, group: 'Actions', label: `Shell into ${who}`, hint: s.database ? 'or its console' : '',
+  if (!isStorage(s)) out.push({ id: `sh:${s.id}`, group: 'Actions', label: `Shell into ${who}`, hint: s.database ? 'or its console' : '',
     keywords: `terminal exec ssh console bash ${who}`, service: s.id, go: () => navigate(tab('shell')) })
-  if (s.database) {
+  if (isStorage(s)) {
+    out.push({ id: `storage:${s.id}`, group: 'Actions', label: `Connect an app to ${who}`, hint: '', keywords: `s3 bucket keys files uploads ${who}`, service: s.id, go: () => navigate(tab('database')) })
+  } else if (s.database) {
     out.push({ id: `data:${s.id}`, group: 'Actions', label: `Browse the data of ${who}`, hint: '', keywords: `tables rows sql query ${who}`, service: s.id, go: () => navigate(tab('data')) })
   } else {
     out.push({ id: `files:${s.id}`, group: 'Actions', label: `Browse the files of ${who}`, hint: '', keywords: `folder upload download edit volume ${who}`, service: s.id, go: () => navigate(tab('files')) })

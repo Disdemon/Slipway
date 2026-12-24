@@ -693,7 +693,7 @@ func (s *PostgresStore) copyNew(ctx context.Context, tx pgx.Tx, project, env, fr
 func leftBehind(b Service) []string {
 	var out []string
 	if b.Database != nil {
-		out = append(out, fmt.Sprintf("%s is a new, empty %s database with its own passwords", b.Name, b.Database.Engine))
+		out = append(out, fmt.Sprintf("%s is a new, empty %s with its own passwords", b.Name, b.Database.Noun()))
 	}
 	if len(b.Domains) > 0 {
 		out = append(out, fmt.Sprintf("%s's domains are not copied; a domain belongs to one service", b.Name))

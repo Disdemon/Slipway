@@ -1,7 +1,7 @@
 ---
 title: Teams and access
 description: Add members with roles, require two-factor or single sign-on, use passkeys, and make API tokens for CI and agents.
-sidebar: { order: 16 }
+sidebar: { order: 17 }
 ---
 
 ## Members and roles

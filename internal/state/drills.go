@@ -278,7 +278,7 @@ func (s *PostgresStore) SetDrill(ctx context.Context, project, env, name string,
 		if err != nil {
 			return err
 		}
-		if cur.Database == nil {
+		if cur.Database == nil || cur.Database.KeepsFiles() {
 			return kindError(ErrInvalid, fmt.Errorf("%s is not a database; drills restore database backups", cur.Label()))
 		}
 		if _, err := tx.Exec(ctx, "UPDATE services SET drill = $2, updated_at = $3 WHERE id = $1", cur.ID, raw, now); err != nil {
@@ -387,7 +387,7 @@ func (s *PostgresStore) DueDrills(ctx context.Context, now time.Time) ([]Service
 			svc.ID).Scan(&last); err != nil {
 			return nil, err
 		}
-		if drillDue(svc.DrillSettings(), last, now) {
+		if !svc.Database.KeepsFiles() && drillDue(svc.DrillSettings(), last, now) {
 			due = append(due, svc)
 		}
 	}

@@ -84,6 +84,10 @@ engine = "postgres"
 version = "17"
 backup = "daily"                    # hourly, daily or weekly
 keep = 14
+
+[databases.files]
+engine = "garage"                   # file storage; the only one that takes domains
+domains = ["files.example.com"]
 ```
 
 A service built from source can give variables to its builds. Name them in `build_env` (build and containers) or `build_only`:

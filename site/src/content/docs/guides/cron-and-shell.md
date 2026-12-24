@@ -1,7 +1,7 @@
 ---
 title: Cron jobs, shell and files
 description: Run commands on a schedule, open a shell or a database console, and look at the files in a running container.
-sidebar: { order: 12 }
+sidebar: { order: 13 }
 ---
 
 ## Cron jobs

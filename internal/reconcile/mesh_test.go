@@ -15,7 +15,7 @@ func meshDesired(gen uint64, specs ...workload.Spec) Desired {
 		Mesh: &agentv1.Mesh{NodeAddress: "10.240.0.1", Networks: []*agentv1.MeshNetwork{
 			{Name: "slipway-shop", Subnet: "10.240.0.64/26", Bridge: "slw1", Domain: "shop.internal"},
 		}},
-		Names: map[string]WorkloadNames{"shop-web": {Service: "web", Domain: "shop.internal", Network: "slipway-shop"}},
+		Names: map[string]WorkloadNames{"shop-web": {Service: "web", Domain: "shop.internal", Network: "slipway-shop", Subdomains: []string{"photos"}}},
 	}
 }
 
@@ -39,7 +39,7 @@ func TestWorkloadOnMeshNetwork(t *testing.T) {
 		t.Fatalf("host config %+v", hc)
 	}
 	aliases := cfg.cfg.NetworkingConfig.EndpointsConfig["slipway-shop"].Aliases
-	if !slices.Equal(aliases, []string{"shop-web", "web", "web.shop.internal"}) {
+	if !slices.Equal(aliases, []string{"shop-web", "web", "web.shop.internal", "photos.web.shop.internal"}) {
 		t.Fatalf("aliases %q", aliases)
 	}
 	if _, legacy := cfg.cfg.NetworkingConfig.EndpointsConfig["slipway"]; legacy {
@@ -81,7 +81,7 @@ func TestExistingContainerMovesToMesh(t *testing.T) {
 	if err := h.pass(t); err != nil {
 		t.Fatal(err)
 	}
-	assertCalls(t, h.rt.takeCalls(), "connect c02 slipway as shop-web,web,web.shop.internal")
+	assertCalls(t, h.rt.takeCalls(), "connect c02 slipway as shop-web,web,web.shop.internal,photos.web.shop.internal")
 }
 
 func TestProxyJoinsMeshNetworks(t *testing.T) {

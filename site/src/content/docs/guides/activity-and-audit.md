@@ -1,7 +1,7 @@
 ---
 title: Activity and audit
 description: See what changed and what broke in a project, and keep a tamper-evident record of who did what.
-sidebar: { order: 17 }
+sidebar: { order: 18 }
 ---
 
 Slipway keeps two records. The **Activity** timeline answers "what changed before this broke?". The **audit log** answers "who did what, from where?".

@@ -124,3 +124,29 @@ not a line
 		t.Errorf("%d variables", len(many))
 	}
 }
+
+// Those of an app that can keep its files anywhere are offered from file
+// storage, all or none.
+func TestStorageVariables(t *testing.T) {
+	const file = `
+S3_ENDPOINT=http://localhost:9000
+S3_ACCESS_KEY=
+S3_SECRET_KEY=
+S3_BUCKET_NAME=uploads
+AWS_REGION=eu-west-1
+S3_FORCE_PATH_STYLE=true
+`
+	want := map[string]string{"S3_ENDPOINT": "AWS_ENDPOINT_URL_S3", "S3_ACCESS_KEY": "AWS_ACCESS_KEY_ID", "S3_SECRET_KEY": "AWS_SECRET_ACCESS_KEY",
+		"S3_BUCKET_NAME": "S3_BUCKET", "AWS_REGION": "AWS_REGION", "S3_FORCE_PATH_STYLE": ""}
+	for _, v := range ReadVariables([]byte(file)) {
+		if v.From != want[v.Key] || (v.From != "") != (v.Database == "garage") {
+			t.Errorf("%s is offered %q of %q", v.Key, v.From, v.Database)
+		}
+	}
+	// This one only knows Amazon's.
+	for _, v := range ReadVariables([]byte("AWS_ACCESS_KEY_ID=\nAWS_SECRET_ACCESS_KEY=\nAWS_BUCKET=\n")) {
+		if v.From != "" || v.Database != "" {
+			t.Errorf("%s is offered %q", v.Key, v.From)
+		}
+	}
+}

@@ -54,6 +54,8 @@ func (v VolumeBackup) Normalized() (VolumeBackup, error) {
 // or its volumes.
 func backupEngine(svc Service) (string, error) {
 	switch {
+	case svc.Database.KeepsFiles():
+		return EngineVolumes, nil
 	case svc.Database != nil:
 		return svc.Database.Engine, nil
 	case len(svc.Spec.Volumes) > 0:
@@ -99,7 +101,7 @@ func (s *PostgresStore) SetVolumeBackup(ctx context.Context, project, env, name 
 		}
 		switch {
 		case cur.Database != nil:
-			return kindError(ErrInvalid, fmt.Errorf("%s is a database: its backups are dumps, set with its database settings", cur.Label()))
+			return kindError(ErrInvalid, fmt.Errorf("%s is a database: its backups are set with its database settings", cur.Label()))
 		case len(cur.Spec.Volumes) == 0:
 			return kindError(ErrInvalid, fmt.Errorf("%s has no volumes to back up", cur.Label()))
 		case v.Schedule != "" && cur.Preview:

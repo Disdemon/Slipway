@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { api, type Autoscale, type Node, type ReplicaStatus, type Service } from '../api'
+import { isStorage } from '../cluster'
 import { Link, projectPath } from '../router'
 import { Button, ErrorNote, Input, Pill, Time, toast, type Tone } from '../ui'
 
@@ -138,7 +139,7 @@ function ReplicasForm({ s, canEdit, onChanged }: { s: Service; canEdit: boolean;
   const set = (k: keyof typeof had, x: string | boolean) => setV((o) => ({ ...o, [k]: x }))
   // Only raising above one is blocked: a service that already has several may come down.
   const one = s.replicas <= 1 && !a
-  const blocked = s.database ? 'A database runs as one container.'
+  const blocked = s.database ? `${isStorage(s) ? 'File storage' : 'A database'} runs as one container.`
     : s.spec.volumes?.length && one ? 'This app keeps folders on one server, so it runs as one replica.' : ''
   if (blocked || !canEdit) {
     return (

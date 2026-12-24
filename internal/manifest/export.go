@@ -298,6 +298,13 @@ func writeDatabase(b *strings.Builder, s state.Service) {
 			fmt.Fprintf(b, "keep = %d\n", d.Keep)
 		}
 	}
+	if len(s.Domains) > 0 {
+		var hosts []string
+		for _, dom := range s.Domains {
+			hosts = append(hosts, dom.Host)
+		}
+		fmt.Fprintf(b, "domains = %s\n", list(hosts))
+	}
 	writeLimits(b, s)
 	defaults := d.DefaultEnv(s.Name)
 	env := map[string]string{}

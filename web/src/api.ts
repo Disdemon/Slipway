@@ -708,6 +708,8 @@ export type PutService = Partial<Spec> & {
 export type LookedVariable = {
   key: string; value?: string; example?: string; hint?: string
   secret?: boolean; build?: boolean; generate?: boolean; own_address?: boolean; database?: Engine
+  // from is which of the file storage's variables has the value.
+  from?: string
 }
 export type RepositoryLook = {
   repository: string; branch: string; dockerfile?: string; port?: number; port_from?: string
@@ -715,7 +717,8 @@ export type RepositoryLook = {
 }
 export type ImageLook = { image: string; port?: number; unavailable?: string }
 
-export type Engine = 'postgres' | 'mysql' | 'mariadb' | 'mongodb' | 'redis'
+// garage is file storage, S3-compatible, rather than a database (ADR-092).
+export type Engine = 'postgres' | 'mysql' | 'mariadb' | 'mongodb' | 'redis' | 'garage'
 
 // PublicAccess is a database's TCP port on its server, with TLS on (ADR-036).
 // allow lists the IPv4 networks that may connect; none means any. url leaves

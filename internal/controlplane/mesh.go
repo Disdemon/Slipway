@@ -123,6 +123,9 @@ func (cp *ControlPlane) meshState(ctx context.Context, doc *agentv1.DesiredState
 		for _, r := range e.Remote {
 			if st := cp.reports.workloads(r.NodeID)[r.Workload]; st.GetAddress() != "" {
 				net.Records = append(net.Records, &agentv1.MeshRecord{Name: r.Name, Address: st.GetAddress()})
+				if r.Subdomains {
+					net.Records = append(net.Records, &agentv1.MeshRecord{Name: "*." + r.Name, Address: st.GetAddress()})
+				}
 			}
 		}
 		m.Networks = append(m.Networks, net)

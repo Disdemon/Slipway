@@ -97,6 +97,7 @@ later record supersedes an earlier one instead.
 | [089](0089-first-ten-minutes.md) | Look before asking: deploying a repository from its address alone | Accepted |
 | [090](0090-restic-volume-backups.md) | Volume backups with restic | Accepted |
 | [091](0091-dashboard-parts.md) | The dashboard's menus, tabs and dialogs are Base UI's | Accepted |
+| [092](0092-file-storage.md) | File storage that connects like a database | Accepted |
 
 ## Template
 

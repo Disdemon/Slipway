@@ -1,7 +1,7 @@
 ---
 title: AI diagnosis and agents
 description: Ask Claude why a deploy failed, approve or undo its proposed fixes, and let AI agents work through the MCP server.
-sidebar: { order: 15 }
+sidebar: { order: 16 }
 ---
 
 Slipway can ask Claude why something failed, using your own Anthropic API key. It can also propose a fix, and AI agents can deploy and inspect through an MCP server. In the Control Center, a service has a **Logs** tab, a failed deploy has a **Diagnose** button, and the sidebar has an **Approvals** inbox.

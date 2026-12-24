@@ -10011,6 +10011,10 @@
      "example": {
       "type": "string"
      },
+     "from": {
+      "description": "The variable of the file storage that has this value, when `database` is its engine.",
+      "type": "string"
+     },
      "generate": {
       "description": "Says that any random text will do.",
       "type": "boolean"

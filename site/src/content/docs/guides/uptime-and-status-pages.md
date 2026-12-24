@@ -1,7 +1,7 @@
 ---
 title: Uptime and status pages
 description: Check your domains from outside, add your own checks, run probes elsewhere, and publish status pages and incidents.
-sidebar: { order: 14 }
+sidebar: { order: 15 }
 ---
 
 Every public domain a service serves is checked from outside. In the Control Center, **Uptime** lists the checks with their daily bars, and has the status pages, incidents and probes.

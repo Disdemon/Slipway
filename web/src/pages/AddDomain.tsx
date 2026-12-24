@@ -77,7 +77,7 @@ export function AddDomain({ s, managed, onAdded, onCancel }: { s: Service; manag
   }
   return (
     <form onSubmit={submit} aria-label="Add a domain" className="space-y-4 rounded-xl border border-line px-4 pb-4 pt-2">
-      <Tabs className="-mx-3 h-9" value={mode} onChange={setMode} tabs={[{ id: 'free', label: 'Free address' }, { id: 'own', label: 'Your own domain' }]} />
+      <div><Tabs className="-mx-3 h-9" value={mode} onChange={setMode} tabs={[{ id: 'free', label: 'Free address' }, { id: 'own', label: 'Your own domain' }]} /></div>
       <div className="grid gap-3 sm:grid-cols-[1fr_7rem]">
         {mode === 'own' ? (
           <Field label="Domain" hint={<>{managed ? 'In your Cloudflare zones its DNS is set for you. Otherwise point it at' : 'Point its DNS at'} {free?.address ? <>your server, <span className="font-mono text-zinc-300">{free.address}</span></> : 'your server'}. HTTPS is set up for you.</>}>

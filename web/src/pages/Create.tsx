@@ -29,7 +29,7 @@ export type Creating = {
 type Option = { id: string; group: string; tile: ReactNode; title: ReactNode; text?: string; meta?: ReactNode; pick: () => void }
 
 // What people type for an engine besides its name.
-const also: Partial<Record<Engine, string>> = { postgres: 'pg psql sql postgis', mysql: 'sql', mariadb: 'sql mysql', mongodb: 'mongo nosql documents', redis: 'cache queue valkey key value' }
+const also: Partial<Record<Engine, string>> = { postgres: 'pg psql sql postgis', mysql: 'sql', mariadb: 'sql mysql', mongodb: 'mongo nosql documents', redis: 'cache queue valkey key value', garage: 's3 bucket object storage uploads minio r2 blob pictures' }
 
 const count = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 })
 
@@ -113,7 +113,7 @@ export function CreateBox({ env, onPick, onNewEnv, onExport, onSave, project, on
     return [
       ...(typed ? [{ id: 'typed', group: typed.kind === 'git' ? 'Git repository' : 'Docker image', tile: typed.kind === 'git' ? tileOf({ git: { repository: typed.source } }) : tileOf({ image: typed.source }),
         title: typed.source, text: typed.kind === 'git' ? 'Build and run this repository' : 'Run this image', pick: () => onPick(typed) }] : []),
-      ...engines.filter((e) => has(`${e.label} ${e.id} database ${also[e.id] ?? ''}`)).map((e) => ({ id: `db ${e.id}`, group: 'Databases', tile: tileOf({ database: { engine: e.id } }),
+      ...engines.filter((e) => has(`${e.label} ${e.id} database ${also[e.id] ?? ''}`)).map((e) => ({ id: `db ${e.id}`, group: 'Databases and file storage', tile: tileOf({ database: { engine: e.id } }),
         title: e.label, text: e.blurb, pick: () => onPick({ kind: 'database', engine: e.id }) })),
       ...apps.map((t) => ({ id: `app ${t.catalogue ?? ''}/${t.name}`, group: 'Apps, ready to use', tile: <AppLogo t={t} size="sm" />, title: t.title, text: t.description,
         meta: isOwn(t) ? 'Yours' : isTested(t) || t.tried?.ok ? undefined : <span title={t.tried ? 'It did not start on a test server' : 'From a template catalogue, not tested by Slipway'}><Pill tone="warn">{t.tried ? 'Did not start' : 'Community'}</Pill></span>, pick: () => onPick({ kind: 'template', template: t }) })),

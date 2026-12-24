@@ -685,7 +685,7 @@ usage: slip drains [ls]
 ## slip db
 
 ```text
-usage: slip db create [--project P] [--environment E] [--engine postgres|mysql|mariadb|mongodb|redis] [--version V] [--backup hourly|daily|weekly] [--keep N] <name>
+usage: slip db create [--project P] [--environment E] [--engine postgres|mysql|mariadb|mongodb|redis|garage] [--version V] [--backup hourly|daily|weekly] [--keep N] <name>
 ```
 
 ## slip backups

@@ -32,6 +32,8 @@ func CheckSleepAfter(minutes int) error {
 // wake it when somebody comes.
 func (s Service) CannotSleep() string {
 	switch {
+	case s.Database != nil && s.Database.KeepsFiles():
+		return "file storage is used by other services, which Slipway does not see"
 	case s.Database != nil:
 		return "a database is used by other services, which Slipway does not see"
 	case len(s.Domains) == 0:

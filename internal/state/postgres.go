@@ -870,6 +870,15 @@ func (s *PostgresStore) putServiceTx(ctx context.Context, tx pgx.Tx, project, en
 	}
 	svc.Spec = spec
 	svc.PinnedNode = pinnedNode
+	if settings.database.KeepsFiles() {
+		// Nothing listens on the port a domain has when none is given.
+		domains = slices.Clone(domains)
+		for i := range domains {
+			if domains[i].Port == DefaultDomainPort {
+				domains[i].Port = settings.database.Port()
+			}
+		}
+	}
 	// A domain keeps its rules unless the change gives others.
 	domains = carryRules(existing.Domains, domains)
 	svc.Domains = domains
@@ -943,7 +952,7 @@ func (s *PostgresStore) putServiceTx(ctx context.Context, tx pgx.Tx, project, en
 	if spec.PreDeploy != nil && settings.database != nil {
 		return svc, change, kindError(ErrInvalid, errors.New("a database Slipway runs takes no pre-deploy command; set it on the service that uses it"))
 	}
-	if len(spec.Files) > 0 && settings.database != nil {
+	if len(spec.Files) > 0 && settings.database != nil && !settings.database.KeepsFiles() {
 		return svc, change, kindError(ErrInvalid, errors.New("a database Slipway runs takes no config files"))
 	}
 	if spec.Once != nil {

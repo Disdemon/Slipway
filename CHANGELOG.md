@@ -5,6 +5,11 @@ workflow fails for a tag without one.
 
 ## Unreleased
 
+- **File storage** for uploads and pictures, S3-compatible, beside the databases
+  under **Create**. An app connects in one click, with the variables S3 libraries
+  already read. It can have a domain for links that browsers open, and it is
+  backed up like any volume. The first look at a repository offers it when the
+  app asks for S3 settings.
 - Volume backups send only what changed, encrypted, with no size limit and no
   copy on the server's disk (restic). With **stop during backup** the service is
   stopped only for what changed during a first pass. Servers still never hold

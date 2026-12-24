@@ -277,7 +277,7 @@ func (s *PostgresStore) movable(ctx context.Context, tx pgx.Tx, cur Service, to 
 			}
 		}
 	}
-	if cur.Database != nil && !useCopy && arch[0] != "" && arch[1] != "" && arch[0] != arch[1] {
+	if cur.Database != nil && !cur.Database.KeepsFiles() && !useCopy && arch[0] != "" && arch[1] != "" && arch[0] != arch[1] {
 		return invalid("a database's files only work on the same kind of processor, and the servers have %s and %s; back it up and restore it into a new database there instead", arch[0], arch[1])
 	}
 	var busy bool

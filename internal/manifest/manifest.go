@@ -215,8 +215,10 @@ type Health struct {
 
 // Database is a database Slipway runs and backs up.
 type Database struct {
-	Engine        string            `toml:"engine"`
-	Version       string            `toml:"version"`
+	Engine  string `toml:"engine"`
+	Version string `toml:"version"`
+	// Domains are for file storage only.
+	Domains       []string          `toml:"domains"`
 	Backup        string            `toml:"backup"`
 	Keep          int               `toml:"keep"`
 	Env           map[string]string `toml:"env"`
@@ -419,8 +421,14 @@ func Load(content []byte) (*File, error) {
 		if !state.ValidServiceName(name) {
 			bad(label, "database names are lowercase letters, digits and dashes, at most 32 characters")
 		}
-		if _, err := (state.Database{Engine: d.Engine, Version: d.Version, Backup: d.Backup, Keep: d.Keep}).Normalized(); err != nil {
+		db, err := state.Database{Engine: d.Engine, Version: d.Version, Backup: d.Backup, Keep: d.Keep}.Normalized()
+		if err != nil {
 			bad(label, "%v", err)
+		}
+		if _, err := domains(d.Domains, nil, nil); err != nil {
+			bad(label, "%v", err)
+		} else if len(d.Domains) > 0 && !db.KeepsFiles() {
+			bad(label, "a database has no domains; only file storage (engine = \"garage\") does")
 		}
 		if _, err := ParseMemory(d.Memory); err != nil {
 			bad(label, "%v", err)

@@ -74,6 +74,7 @@ func ReadCompose(content []byte) ComposeFile {
 		}
 		out.Variables = append(out.Variables, v)
 	}
+	offerStorage(out.Variables)
 	return out
 }
 

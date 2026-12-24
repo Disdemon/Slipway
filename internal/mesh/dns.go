@@ -223,7 +223,11 @@ func (d *DNS) answer(query []byte, from netip.Addr) (resp []byte, forward bool) 
 	case name == "internal" || strings.HasSuffix(name, ".internal"):
 		label, ok := strings.CutSuffix(name, "."+nw.domain)
 		a, found := nw.records[label]
-		if !ok || strings.Contains(label, ".") || !found {
+		if _, service, sub := strings.Cut(label, "."); sub {
+			// Only file storage has names below its own: its buckets.
+			a, found = nw.records["*."+service]
+		}
+		if !ok || !found {
 			return reply(query, dnsmessage.RCodeNameError, nil), false
 		}
 		addrs = a

@@ -157,6 +157,7 @@ export function Tabs<T extends string>({ tabs, value, onChange, className = '' }
     if (ref.current && open) ref.current.scrollLeft = open.offsetLeft - (ref.current.clientWidth - open.offsetWidth) / 2
   }, [value])
   return (
+    // The root is no box of its own, so in a list with gaps the tabs need one around them.
     <BaseTabs.Root value={value} onValueChange={(v) => onChange(v as T)} className="contents">
       <BaseTabs.List ref={ref} className={`relative flex items-center gap-1 ${className}`}>
         {tabs.map((t) => (
