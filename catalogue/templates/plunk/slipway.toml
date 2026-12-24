@@ -5,7 +5,7 @@
     image = "ghcr.io/useplunk/plunk:0.18.0"
     domains = ["{{domain}}:3000"]
     volumes = ["plunk-data:/app/data"]
-    secrets = ["JWT_SECRET"]
+    secrets = ["AWS_SES_SECRET_ACCESS_KEY", "JWT_SECRET"]
     wait_for = ["plunk-postgresql", "plunk-redis"]
     [services.plunk.health]
       timeout = "5m"
@@ -15,7 +15,6 @@
       AUTO_PROJECT_DISABLE = "false"
       AWS_SES_ACCESS_KEY_ID = "{{aws_ses_access_key_id}}"
       AWS_SES_REGION = "{{aws_ses_region}}"
-      AWS_SES_SECRET_ACCESS_KEY = "{{aws_ses_secret_access_key}}"
       DASHBOARD_DOMAIN = "{{domain}}"
       DASHBOARD_URI = "https://{{domain}}"
       DATABASE_URL = "postgresql://postgres:${{plunk-postgresql.POSTGRES_PASSWORD}}@${{plunk-postgresql.SLIPWAY_PRIVATE_HOST}}:5432/plunk"

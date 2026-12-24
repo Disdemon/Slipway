@@ -10,13 +10,14 @@ notes = "A community template converted from Dokploy's templates; Slipway has no
   key = "openai_api_key"
   label = "OPENAI_API_KEY"
   hint = "Required by the app."
-  kind = "text"
+  kind = "secret"
   default = ""
   optional = false
 
 [generate]
   [generate.reelsaw]
     BETTER_AUTH_SECRET = "base64:48"
+    OPENAI_API_KEY = "input:openai_api_key"
 
 [check]
   path = "/"

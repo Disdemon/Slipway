@@ -4,16 +4,14 @@
   [services.cap]
     image = "ghcr.io/capsoftware/cap-web:latest@sha256:b93679f183fa5ce417e03d0b59dd9bdf094d5491cacf291dbada3fc024b82718"
     domains = ["{{domain}}:3000"]
-    secrets = ["DATABASE_ENCRYPTION_KEY", "NEXTAUTH_SECRET"]
+    secrets = ["CAP_AWS_ACCESS_KEY", "CAP_AWS_SECRET_KEY", "DATABASE_ENCRYPTION_KEY", "NEXTAUTH_SECRET"]
     wait_for = ["cap-db"]
     [services.cap.health]
       timeout = "5m"
     [services.cap.env]
-      CAP_AWS_ACCESS_KEY = "{{cap_aws_access_key}}"
       CAP_AWS_BUCKET = "{{cap_aws_bucket}}"
       CAP_AWS_ENDPOINT = "{{cap_aws_endpoint}}"
       CAP_AWS_REGION = "{{cap_aws_region}}"
-      CAP_AWS_SECRET_KEY = "{{cap_aws_secret_key}}"
       DATABASE_URL = "mysql://mysql:${{cap-db.MYSQL_PASSWORD}}@cap-db:3306/planetscale"
       NEXTAUTH_URL = "https://{{domain}}"
       NEXT_RUNTIME = "nodejs"

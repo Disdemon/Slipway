@@ -291,8 +291,17 @@ var asked = map[string][]string{"reelsaw": {"OPENAI_API_KEY"}, "librechat": {"RA
 // own are secrets an app's file has written out, the same for everybody:
 // here everybody gets their own. Checked 2026-12-23.
 var own = map[string]map[string]string{
-	"karakeep":  {"NEXTAUTH_SECRET": "alnum:48"},
-	"librechat": {"CREDS_KEY": "hex:32", "CREDS_IV": "hex:16"},
+	"karakeep":     {"NEXTAUTH_SECRET": "alnum:48"},
+	"librechat":    {"CREDS_KEY": "hex:32", "CREDS_IV": "hex:16"},
+	"healthchecks": {"SECRET_KEY": "alnum:50"},
+}
+
+// secretRe matches the inputs that are keys and passwords, and addresses that
+// hold one. The ID of an access key is not secret, and goes with one that is.
+var secretRe = regexp.MustCompile(`(^|_)(SECRET|TOKEN|PASSWORD|PASS|KEY|DATABASE_URL)(_|$)`)
+
+func isSecret(input string) bool {
+	return secretRe.MatchString(input) && !strings.HasSuffix(input, "_ID")
 }
 
 // setUp are apps whose file does not say that a service waits for the step
@@ -383,8 +392,9 @@ func build(app App, usedFirst, plainHosts bool) (Converted, error) {
 			plans[i].Spec.Command = c
 		}
 		for _, k := range asked[tpl] {
-			// An importer may have left it out for having no value.
-			if v, ok := plans[i].Spec.Env[k]; v == "" && (ok || plans[i].Name == tpl && !slices.ContainsFunc(plans, func(p compose.Plan) bool { _, has := p.Spec.Env[k]; return has })) {
+			// An importer may have left it out for having no value. Build may
+			// come here more than once, and has it then.
+			if v, ok := plans[i].Spec.Env[k]; v == InputSentinel(k) || v == "" && (ok || plans[i].Name == tpl && !slices.ContainsFunc(plans, func(p compose.Plan) bool { _, has := p.Spec.Env[k]; return has })) {
 				if plans[i].Spec.Env == nil {
 					plans[i].Spec.Env = map[string]string{}
 				}
@@ -517,6 +527,9 @@ func build(app App, usedFirst, plainHosts bool) (Converted, error) {
 	// Variables the template needs from the person deploying it.
 	inputKeys := map[string]string{}
 	for _, in := range app.Inputs {
+		if own[tpl][in.Name] != "" {
+			continue
+		}
 		key := strings.ToLower(in.Name)
 		if !regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`).MatchString(key) || key == "domain" {
 			return Converted{}, fmt.Errorf("variable %s cannot be an input", in.Name)
@@ -524,6 +537,9 @@ func build(app App, usedFirst, plainHosts bool) (Converted, error) {
 		kind := "text"
 		if strings.Contains(key, "email") {
 			kind = "email"
+		}
+		if isSecret(in.Name) {
+			kind = templates.KindSecret
 		}
 		inputKeys[in.Name] = key
 		m.Inputs = append(m.Inputs, templates.Input{Key: key, Label: in.Name, Kind: kind, Optional: !in.Required,
@@ -596,13 +612,22 @@ func build(app App, usedFirst, plainHosts bool) (Converted, error) {
 			if got, ok := values[name]; ok {
 				return got
 			}
-			if v, ok := strings.CutPrefix(name, "INPUT_"); ok {
-				return "{{" + inputKeys[v] + "}}"
-			}
-			kind, spec, verr := app.Value(name)
-			if verr != nil {
-				err = verr
-				return ""
+			// kind is Secret for an input that is one: it goes where those
+			// made for the app do.
+			var kind Kind = Secret
+			var spec string
+			input, typed := strings.CutPrefix(name, "INPUT_")
+			switch {
+			case typed && !isSecret(input):
+				return "{{" + inputKeys[input] + "}}"
+			case typed:
+				spec = "input:" + inputKeys[input]
+			default:
+				var verr error
+				if kind, spec, verr = app.Value(name); verr != nil {
+					err = verr
+					return ""
+				}
 			}
 			switch kind {
 			case Domain, Address:
@@ -623,7 +648,7 @@ func build(app App, usedFirst, plainHosts bool) (Converted, error) {
 			// variable's own name when that is all its value, otherwise
 			// under the name the other tool has for it.
 			owner := names[p.From]
-			secret := strings.TrimPrefix(name, "SERVICE_")
+			secret := strings.TrimPrefix(strings.TrimPrefix(name, "SERVICE_"), "INPUT_")
 			if s == v && key != "" {
 				secret = key
 			}
@@ -803,6 +828,9 @@ func build(app App, usedFirst, plainHosts bool) (Converted, error) {
 		slices.Sort(keys)
 		f.Services[n].Secrets = slices.Compact(keys)
 		for _, k := range f.Services[n].Secrets {
+			if strings.HasPrefix(m.Generate[n][k], "input:") {
+				continue // whoever typed it knows it
+			}
 			if strings.Contains(k, "PASSWORD") && !strings.Contains(k, "DB") && !strings.Contains(k, "DATABASE") && !storeRe.MatchString(k) {
 				m.Show = append(m.Show, n+"."+k)
 			}

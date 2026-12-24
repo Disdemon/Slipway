@@ -5,10 +5,9 @@
     image = "electricsql/electric:1.8.1"
     domains = ["{{domain}}:3000"]
     volumes = ["electricsql-data:/app/persistent"]
-    secrets = ["ELECTRIC_SECRET"]
+    secrets = ["DATABASE_URL", "ELECTRIC_SECRET"]
     [services.electricsql.health]
       timeout = "5m"
     [services.electricsql.env]
-      DATABASE_URL = "{{database_url}}"
       ELECTRIC_STORAGE_DIR = "/app/persistent"
       ELECTRIC_USAGE_REPORTING = "false"

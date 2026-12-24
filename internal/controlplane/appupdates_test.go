@@ -37,6 +37,7 @@ const wikiOne = `[services.wiki]
     MODE = "small"
     OLD = "yes"
     THEME = "light"
+    API_KEY = "{{api_key}}"
 [services.wiki-search]
   image = "example/search:1"
 [databases.wiki-db]
@@ -51,7 +52,7 @@ const wikiTwo = `[services.wiki]
   command = ["serve", "--fast"]
   domains = ["{{domain}}:8080"]
   volumes = ["wiki-data:/data"]
-  secrets = ["KEY", "SIGNING"]
+  secrets = ["KEY", "SIGNING", "API_KEY"]
   [services.wiki.env]
     URL = "https://{{domain}}"
     MODE = "large"
@@ -93,7 +94,11 @@ func TestAppUpdate(t *testing.T) {
 		srv.body = index
 	}
 	srv := &catalogueServer{}
-	publish(srv, wikiTemplate, wikiOne)
+	publish(srv, wikiTemplate+`[[inputs]]
+  key = "api_key"
+  label = "API key"
+  kind = "text"
+`, wikiOne)
 	ts := httptest.NewTLSServer(srv)
 	defer ts.Close()
 	cp.catalogueHTTP = ts.Client()
@@ -104,7 +109,7 @@ func TestAppUpdate(t *testing.T) {
 	if _, err := cp.AddTemplateCatalogue(ctx, state.TemplateCatalogue{ID: "acme", Title: "Acme", URL: ts.URL + "/index.json"}); err != nil {
 		t.Fatal(err)
 	}
-	d, err := cp.DeployTemplate(ctx, "docs", "", "wiki", TemplateRequest{Catalogue: "acme", Inputs: map[string]string{"domain": "wiki.example.com"}})
+	d, err := cp.DeployTemplate(ctx, "docs", "", "wiki", TemplateRequest{Catalogue: "acme", Inputs: map[string]string{"domain": "wiki.example.com", "api_key": "sk-typed"}})
 	if err != nil || len(d.Stack.Warnings) > 0 {
 		t.Fatalf("%+v %v", d, err)
 	}
@@ -119,12 +124,16 @@ func TestAppUpdate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	env := map[string]string{"URL": "https://wiki.example.com", "MODE": "small", "OLD": "yes", "THEME": "blue", "MINE": "1"}
+	env := map[string]string{"URL": "https://wiki.example.com", "MODE": "small", "OLD": "yes", "THEME": "blue", "MINE": "1", "API_KEY": "sk-newer"}
 	if _, _, err := store.SetEnv(ctx, "docs", "", "wiki", state.EnvChange{Env: env}, now); err != nil {
 		t.Fatal(err)
 	}
 
-	publish(srv, strings.Replace(wikiTemplate, "KEY = ", "SIGNING = \"hex:16\"\n  KEY = ", 1)+`[[inputs]]
+	publish(srv, strings.Replace(wikiTemplate, "KEY = ", "API_KEY = \"input:api_key\"\n  SIGNING = \"hex:16\"\n  KEY = ", 1)+`[[inputs]]
+  key = "api_key"
+  label = "API key"
+  kind = "secret"
+[[inputs]]
   key = "mail"
   label = "Mail address"
   kind = "email"
@@ -158,7 +167,7 @@ func TestAppUpdate(t *testing.T) {
 		}
 		return strings.Join(out, ", ")
 	}
-	if got := ids(wiki.Changes); got != "change setting:image, add setting:command, add variable:MAIL, change variable:MODE, remove variable:OLD, add variable:SIGNING" {
+	if got := ids(wiki.Changes); got != "change setting:image, add setting:command, change variable:API_KEY, add variable:MAIL, change variable:MODE, remove variable:OLD, add variable:SIGNING" {
 		t.Errorf("changes: %s", got)
 	}
 	if got := ids(wiki.Kept); got != "change variable:THEME" {
@@ -183,6 +192,18 @@ func TestAppUpdate(t *testing.T) {
 	done, err := cp.UpdateApp(ctx, "docs", "", "wiki", u.Revision, map[string]string{"mail": "me@example.com"})
 	if err != nil || len(done.Warnings) > 0 || done.Update || !slices.Equal(done.Removed, []string{"wiki-search"}) {
 		t.Fatalf("%+v %v", done, err)
+	}
+	// The key typed before is a secret now, as the person had it, and
+	// nothing of the app keeps it in plain text.
+	keyed, err := store.GetService(ctx, "docs", "", "wiki")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, plain := keyed.Spec.Env["API_KEY"]; plain || keyed.Secrets["API_KEY"] != "sk-newer" {
+		t.Errorf("API_KEY after the update: plain %v, %q", plain, keyed.Secrets["API_KEY"])
+	}
+	if kept, err := store.GetStack(ctx, "docs", "", "wiki"); err != nil || strings.Contains(kept.Content, "sk-") || len(kept.Template.Inputs["api_key"]) > 0 {
+		t.Errorf("the app keeps the key: %+v %v", kept, err)
 	}
 	svc, err := store.GetService(ctx, "docs", "", "wiki")
 	if err != nil {

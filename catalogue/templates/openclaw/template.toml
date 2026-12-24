@@ -11,12 +11,13 @@ notes = "A community template converted from Coolify's catalogue; Slipway has no
   key = "anthropic_api_key"
   label = "ANTHROPIC_API_KEY"
   hint = "Required by the app."
-  kind = "text"
+  kind = "secret"
   default = ""
   optional = false
 
 [generate]
   [generate.openclaw]
+    ANTHROPIC_API_KEY = "input:anthropic_api_key"
     AUTH_PASSWORD = "alnum:32"
     OPENCLAW_GATEWAY_TOKEN = "alnum:64"
 

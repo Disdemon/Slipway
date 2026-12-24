@@ -141,6 +141,8 @@ func TestDeployEveryCommunityTemplate(t *testing.T) {
 						inputs[in.Key] = strings.ReplaceAll(in.Key, "_", "-") + "." + tp.Name + ".example.com"
 					case "email":
 						inputs[in.Key] = "me@example.com"
+					case templates.KindSecret:
+						inputs[in.Key] = "typed-" + in.Key
 					default:
 						inputs[in.Key] = cmp.Or(in.Default, "example")
 					}

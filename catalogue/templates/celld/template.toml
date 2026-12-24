@@ -26,9 +26,13 @@ notes = "A community template converted from Coolify's catalogue; Slipway has no
   key = "aws_secret_access_key"
   label = "AWS_SECRET_ACCESS_KEY"
   hint = "Required by the app."
-  kind = "text"
+  kind = "secret"
   default = ""
   optional = false
+
+[generate]
+  [generate.celld]
+    AWS_SECRET_ACCESS_KEY = "input:aws_secret_access_key"
 
 [check]
   path = "/"

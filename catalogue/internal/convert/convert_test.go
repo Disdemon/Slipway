@@ -124,7 +124,7 @@ func TestWhatStartsNot(t *testing.T) {
 	f := c.Files["slipway.toml"]
 	for _, want := range []string{
 		"${{reelsaw-main-db.POSTGRES_PASSWORD}}@${{reelsaw-main-db.", "${{reelsaw-logs-db.POSTGRES_PASSWORD}}@${{reelsaw-logs-db.",
-		`version = "8.0.40"`, `nofile = "100000"`, "port = 8000", `timeout = "5m"`, `OPENAI_API_KEY = "{{openai_api_key}}"`,
+		`version = "8.0.40"`, `nofile = "100000"`, "port = 8000", `timeout = "5m"`, `secrets = ["OPENAI_API_KEY"]`,
 	} {
 		if !strings.Contains(f, want) {
 			t.Errorf("no %s in:\n%s", want, f)
@@ -206,5 +206,34 @@ func TestMended(t *testing.T) {
 	}
 	if f := c.Files["slipway.toml"]; strings.Contains(f, "9443") || !strings.Contains(f, `domains = ["{{domain}}:9000"]`) || strings.Count(f, "mkdir -p") != 1 || !strings.Contains(f, "/framework/framework/views && touch /framework/database.sqlite") {
 		t.Error(f)
+	}
+}
+
+// A key people type is a secret, which others refer to, and is not shown back
+// to them. Build gives the same the second time.
+func TestTypedKeys(t *testing.T) {
+	app := App{Name: "reelsaw", Title: "App", Description: "An app.", Category: "Other", Website: "https://example.com", Source: "x", Origin: "x",
+		Web:    []Web{{ID: "APP", Service: "app", Port: 80}},
+		Inputs: []Input{{Name: "ADMIN_PASSWORD", Required: true}, {Name: "AWS_ACCESS_KEY_ID", Required: true}},
+		Plans: []compose.Plan{
+			{Name: "app", From: "app", Spec: workload.Spec{Image: "example/app:1", Env: map[string]string{
+				"ADMIN_PASSWORD": InputSentinel("ADMIN_PASSWORD"), "AWS_ID": InputSentinel("AWS_ACCESS_KEY_ID"), "OPENAI_API_KEY": ""}}},
+			{Name: "worker", From: "worker", Spec: workload.Spec{Image: "example/app:1", Env: map[string]string{"LOGIN": "admin:" + InputSentinel("ADMIN_PASSWORD")}}},
+		},
+		Value: func(string) (Kind, string, error) { return Secret, "alnum:32", nil }}
+	for range 2 {
+		c, err := Build(app)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f, m := c.Files["slipway.toml"], c.Files["template.toml"]
+		if !strings.Contains(f, `secrets = ["ADMIN_PASSWORD", "OPENAI_API_KEY"]`) || !strings.Contains(f, `AWS_ID = "{{aws_access_key_id}}"`) ||
+			!strings.Contains(f, `LOGIN = "admin:${{reelsaw.ADMIN_PASSWORD}}"`) {
+			t.Error(f)
+		}
+		if !strings.Contains(m, `ADMIN_PASSWORD = "input:admin_password"`) || !strings.Contains(m, `OPENAI_API_KEY = "input:openai_api_key"`) ||
+			strings.Count(m, `kind = "secret"`) != 2 || strings.Contains(m, "show") {
+			t.Error(m)
+		}
 	}
 }

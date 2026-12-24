@@ -361,7 +361,7 @@ Written by `go run ./catalogue/cmd/import-dokploy`. 454 templates converted, 398
 - termix: Slipway has a template of it
 - timescaledb: has no web address: Slipway templates answer at a domain
 - tolgee: Slipway has a template of it
-- tooljet: postgres: TOOLJET_HOST is its web address with a port, and Slipway serves it at 443 only
+- tooljet: postgres: TOOLJET_HTTP_PROXY is its web address with a port, and Slipway serves it at 443 only
 - trailbase: Slipway has a template of it
 - transmission: Slipway has a template of it
 - triggerdotdev: coordinator: volume /var/run/docker.sock:/var/run/docker.sock is a bind mount that was left out: it is outside the repository. Single text files of the repository are copied; for a folder, use a named volume

@@ -6,13 +6,9 @@ tags = ["monitoring", "status", "performance", "web", "services", "applications"
 source = "Converted from Coolify's templates (Apache-2.0), github.com/coollabsio/coolify"
 notes = "A community template converted from Coolify's catalogue; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
 
-[[inputs]]
-  key = "secret_key"
-  label = "SECRET_KEY"
-  hint = "Required by the app."
-  kind = "text"
-  default = ""
-  optional = false
+[generate]
+  [generate.healthchecks]
+    SECRET_KEY = "alnum:50"
 
 [check]
   path = "/"
