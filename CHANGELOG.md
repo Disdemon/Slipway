@@ -17,6 +17,10 @@ workflow fails for a tag without one.
   making whole archives until its agent is upgraded. Admins can copy the
   password that opens a service's backups with restic, without Slipway. When
   Slipway backs itself up, it does so right after a new password is made.
+- Going back to a page shows it at once, and then brings it up to date.
+- Config files, SQL, Compose files and variables are written in an editor with
+  line numbers, colours, undo and find.
+- Long logs stay quick, and the live log of a project keeps 20,000 lines.
 - A new look: black and dark gray (or white) with teal only for buttons, links
   and what is selected, its own font, and the logos of what each app runs.
 - The project page is a map you can move, zoom and tidy, and a list on phones.
