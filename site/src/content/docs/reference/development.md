@@ -48,6 +48,6 @@ cd site && pnpm install && pnpm dev                 # the landing page and docs,
 make site-cli                                       # after changing slip's help text
 ```
 
-The docs are Markdown in `site/src/content/docs/`. The decisions under `/adr/` are copied from `docs/adr/` at build time, so edit them there. The [CLI reference](/reference/cli/) is generated from `slip`'s own help text.
+The docs are Markdown in `site/src/content/docs/`. The decisions under `/adr/` are copied from `docs/adr/` at build time, so edit them there. The [CLI reference](/reference/cli/) is generated from `slip`'s own help text, and the [API reference](/api/) from the API's source: after changing a route or what it takes, run `go run ./internal/api/apidoc/cmd/build-openapi`. A new route needs a line in `internal/api/apidoc/routes.go`.
 
 See [CONTRIBUTING.md](https://github.com/Disdemon/Slipway/blob/main/CONTRIBUTING.md).

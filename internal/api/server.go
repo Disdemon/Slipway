@@ -6,6 +6,7 @@ package api
 
 import (
 	"context"
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"io"
@@ -315,6 +316,7 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	admin := func(h http.HandlerFunc) http.HandlerFunc { return s.authed(s.audited(s.allow(needAdmin, h))) }
 	mux.HandleFunc("GET /healthz", handleHealth)
 	mux.HandleFunc("GET /api/v1/version", handleVersion)
+	mux.HandleFunc("GET /api/v1/openapi.json", handleOpenAPI)
 
 	mux.HandleFunc("GET /api/v1/auth/session", s.session)
 	mux.HandleFunc("POST /api/v1/auth/login", s.audited(s.login))
@@ -624,6 +626,16 @@ func handleHealth(w http.ResponseWriter, _ *http.Request) {
 
 func handleVersion(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, version.Get())
+}
+
+//go:embed openapi.json
+var openAPI []byte
+
+// handleOpenAPI answers with the reference of this version's API. It is made
+// by internal/api/apidoc; see docs/adr/0085-api-reference.md.
+func handleOpenAPI(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write(openAPI)
 }
 
 // CreateJoinTokenRequest is the body of POST /api/v1/join-tokens. Both

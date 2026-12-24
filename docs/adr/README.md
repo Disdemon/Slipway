@@ -90,6 +90,7 @@ later record supersedes an earlier one instead.
 | [082](0082-more-alert-channels.md) | More alert channels | Accepted |
 | [083](0083-app-updates.md) | Updating apps from the Marketplace | Accepted |
 | [084](0084-own-templates.md) | Your own templates | Accepted |
+| [085](0085-api-reference.md) | API reference | Accepted |
 
 ## Template
 

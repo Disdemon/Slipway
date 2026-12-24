@@ -1,0 +1,58 @@
+---
+// A chapter of the API reference: its routes, from internal/api/openapi.json.
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro'
+import { Code } from '@astrojs/starlight/components'
+import Fields from '../../components/Fields.astro'
+import { answerOf, curl, fieldsOf, groups, kind, refName, schemas, type Group } from '../../lib/api'
+
+export const getStaticPaths = () => groups.map((group) => ({ params: { group: group.slug }, props: { group } }))
+const { group } = Astro.props as { group: Group }
+const base = import.meta.env.BASE_URL.replace(/\/$/, '')
+const headings = group.routes.map((r) => ({ depth: 2, slug: r.slug, text: r.summary }))
+const parts = (text = '') => text.split('`').map((t, i) => ({ t, code: i % 2 === 1 }))
+---
+
+<StarlightPage frontmatter={{ title: group.title, description: group.about, editUrl: false }} headings={headings}>
+  <p>{group.about}</p>
+  {group.routes.map((r) => {
+    const json = r.requestBody?.content['application/json']?.schema
+    const body = json && (schemas[refName(json) ?? ''] ?? json)
+    const params = (r.parameters ?? []).map((p) => ({ name: p.name, schema: p.schema, required: p.in === 'query' && !!p.required, note: p.description }))
+    const answer = answerOf(r)
+    const known = answer.schema && kind(answer.schema)
+    return (
+      <section class="api-route">
+        <h2 id={r.slug}><a href={`#${r.slug}`}>{r.summary}</a></h2>
+        <p class="api-line not-content">
+          <span class={`api-method api-${r.method}`}>{r.method.toUpperCase()}</span>
+          <code>{r.path.split('/').map((s, i) => <>{i > 0 && <>/<wbr /></>}{s}</>)}</code>
+          <span class="api-role">{r['x-role'] ? `${r['x-role']}${r['x-role'] === 'Admin' ? '' : ' and up'}` : 'No token'}</span>
+        </p>
+        {r.description && <p>{parts(r.description).map((p) => (p.code ? <code>{p.t}</code> : p.t))}</p>}
+        {answer.status !== '101' && <Code code={curl(r)} lang="sh" frame="none" />}
+        <div class="not-content api-parts">
+          {params.length > 0 && <><h3>In the address</h3><Fields fields={params} mark="required" /></>}
+          {r.requestBody && (
+            <>
+              <h3>Body{!r.requestBody.required && <span class="api-kind"> can be left out</span>}</h3>
+              {body?.description && <p>{parts(body.description).map((p) => (p.code ? <code>{p.t}</code> : p.t))}</p>}
+              {body ? <Fields fields={fieldsOf(body)} /> : <p>The file itself, not JSON.</p>}
+            </>
+          )}
+          <h3>Answer <span class="api-kind">{answer.status}</span></h3>
+          {known?.ref
+            ? (
+              <details>
+                <summary>{known.text}</summary>
+                <p>{parts(schemas[known.ref].description).map((p) => (p.code ? <code>{p.t}</code> : p.t))} <a href={`${base}/api/objects/#${known.ref.toLowerCase()}`}>See it with the other objects</a></p>
+                <Fields fields={fieldsOf(schemas[known.ref])} mark="always there" />
+              </details>
+            )
+            : answer.schema?.properties
+              ? <Fields fields={fieldsOf(answer.schema)} />
+              : <p>{answer.schema ? known!.text : answer.type ? <code>{answer.type}</code> : answer.text}</p>}
+        </div>
+      </section>
+    )
+  })}
+</StarlightPage>

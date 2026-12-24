@@ -1,0 +1,26 @@
+---
+// The fields of an object, or the values in an address.
+import { allowed, kind, type Field } from '../lib/api'
+// mark is the word for those that are required, if any.
+const { fields, mark } = Astro.props as { fields: (Field & { note?: string })[]; mark?: string }
+const base = import.meta.env.BASE_URL.replace(/\/$/, '')
+// Descriptions have names in backticks.
+const parts = (text = '') => text.split('`').map((t, i) => ({ t, code: i % 2 === 1 }))
+---
+
+<dl class="api-fields">
+  {fields.map((f) => {
+    const k = kind(f.schema)
+    return (
+      <div>
+        <dt><code>{f.name}</code> <span class="api-kind">{k.ref ? <a href={`${base}/api/objects/#${k.ref.toLowerCase()}`}>{k.text}</a> : k.text}</span>{mark && f.required && <span class="api-needed">{mark}</span>}</dt>
+        {(f.schema.description || f.note || allowed(f.schema).length > 0) && (
+          <dd>
+            {parts(f.note ?? f.schema.description).map((p) => (p.code ? <code>{p.t}</code> : p.t))}
+            {allowed(f.schema).length > 0 && <span class="api-enum">{' '}One of {allowed(f.schema).map((v, i) => <>{i > 0 && ', '}<code>{v}</code></>)}.</span>}
+          </dd>
+        )}
+      </div>
+    )
+  })}
+</dl>
