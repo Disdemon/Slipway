@@ -521,11 +521,30 @@ usage: slip up [-f slipway.toml] [--project P] [--environment E] [--prune]
 ## slip templates
 
 ```text
-Usage of templates ls:
-  -community
-    	list only the community templates
-  -verified
-    	list only the verified templates
+Usage: slip templates [ls] [--verified|--community]
+       slip templates show <template>
+       slip templates deploy [--project P] [--environment E] [--name N] --domain D [--set KEY=VALUE]... [--untested] <template>
+       slip templates update [--project P] [--environment E] [--set KEY=VALUE]... [--yes] <name>
+       slip templates catalogues [ls]
+       slip templates catalogues add [--title T] [--token TOKEN] <name> <https://.../index.json>
+       slip templates catalogues on|off|rm|refresh <name>
+
+Templates deploy an app, with its databases, in one step. Verified ones are
+built in, and each is a slipway.toml tested by CI every week. Community
+ones, named catalogue/template, come from template catalogues Slipway
+fetches every hour, and are not tested: slip templates show lists what one
+runs, and deploying one takes --untested.
+
+--domain is where the app answers; --set gives a template's other inputs,
+which slip templates show lists. Passwords and keys it generates for you
+are printed once, when it is deployed: keep them.
+
+slip templates update shows what the newer version of an app's template
+changes, and makes the changes with --yes. The name is its stack's. What you
+changed yourself stays as it is.
+
+Catalogues are managed by admins: Slipway's own can be turned off; others
+are added by URL, with a bearer token for a private one.
 ```
 
 ## slip environments

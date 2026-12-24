@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 
 	"github.com/Disdemon/Slipway/internal/state"
 	"github.com/Disdemon/Slipway/templates"
@@ -100,7 +101,13 @@ func (cp *ControlPlane) DeployTemplate(ctx context.Context, project, env, name s
 				envLabel(project, env), s.Name, t.Title)
 		}
 	}
-	st := state.Stack{Project: project, Environment: env, Name: stack, Kind: state.StackSlipway}
+	st := state.Stack{Project: project, Environment: env, Name: stack, Kind: state.StackSlipway,
+		Template: &state.StackTemplate{Name: t.Name, Title: t.Title, Catalogue: t.Catalogue, Inputs: map[string]string{}}}
+	for k, v := range req.Inputs {
+		if v = strings.TrimSpace(v); v != "" {
+			st.Template.Inputs[k] = v
+		}
+	}
 	view, err := cp.applyStackWith(ctx, st, r.Content, "", "", r.Secrets)
 	if err != nil {
 		return TemplateDeploy{}, err

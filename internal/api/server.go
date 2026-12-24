@@ -232,6 +232,10 @@ type ControlPlane interface {
 	GetStack(ctx context.Context, project, env, name string) (controlplane.StackView, error)
 	ListStacks(ctx context.Context, project, env string) ([]controlplane.StackView, error)
 	DeleteStack(ctx context.Context, project, env, name string) error
+	// AppUpdate says what the newer version of an app's template changes, and
+	// UpdateApp makes it.
+	AppUpdate(ctx context.Context, project, env, name string) (controlplane.AppUpdate, error)
+	UpdateApp(ctx context.Context, project, env, name, revision string, inputs map[string]string) (controlplane.StackView, error)
 	UploadSource(ctx context.Context, r io.Reader) (controlplane.SourceInfo, error)
 	ExportManifest(ctx context.Context, project, env string) (string, error)
 	Eject(ctx context.Context, project, env string, withSecrets bool) (eject.Output, error)
@@ -392,6 +396,8 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("PUT /api/v1/projects/{project}/stacks/{name}", deploy(s.putStack))
 	mux.HandleFunc("POST /api/v1/projects/{project}/stacks/{name}/apply", deploy(s.applyStack))
 	mux.HandleFunc("DELETE /api/v1/projects/{project}/stacks/{name}", deploy(s.deleteStack))
+	mux.HandleFunc("GET /api/v1/projects/{project}/stacks/{name}/update", view(s.appUpdate))
+	mux.HandleFunc("POST /api/v1/projects/{project}/stacks/{name}/update", deploy(s.updateApp))
 	mux.HandleFunc("POST /api/v1/sources", deploy(s.uploadSource))
 	mux.HandleFunc("GET /api/v1/projects/{project}/manifest", view(s.exportManifest))
 	mux.HandleFunc("POST /api/v1/projects/{project}/eject", deploy(s.eject))

@@ -60,7 +60,24 @@ slip templates deploy --untested --domain photos.example.com slipway/immich
 
 `--untested` is needed for every community app, also one that starts: it says that you looked at what it runs. The dashboard shows the same on the app's page.
 
-After you deploy an app it is yours: Slipway does not change it when the Marketplace does. Change its image like any other app's to update it.
+## Update an app
+
+When the Marketplace has a newer version of an app, an **Update** button appears next to its name in the corner of the project's map. It shows the old and the new version, if the app goes offline for a moment, and:
+
+- every setting, variable and service that changes
+- what you changed yourself, which stays as you have it
+- what is left to you, such as moving a database to a newer version
+
+Nothing changes until you press **Update**. The app may change its data when the new version starts, and going back to the old version does not undo that. If the data matters, take a backup first.
+
+```sh
+slip templates update --project blog ghost          # show what would change
+slip templates update --project blog --yes ghost    # do it
+```
+
+The name is that of the app's stack: the template's own, unless you gave another with `--name`.
+
+Slipway never updates an app by itself. Apps deployed with an older Slipway than the one that added updates are not marked. Neither is an app whose file you replaced with your own.
 
 ### Manage catalogues
 
@@ -87,4 +104,5 @@ slip templates catalogues rm acme
 - [ADR-021: Templates](/adr/0021-templates/)
 - [ADR-038: Community templates](/adr/0038-community-templates/)
 - [ADR-072: The marketplace](/adr/0072-marketplace/)
+- [ADR-083: Updating apps](/adr/0083-app-updates/)
 - [ADR-081: Trying the community apps](/adr/0081-catalogue-checks/)

@@ -418,6 +418,10 @@ type Store interface {
 	// UploadsInUse returns the digests of the uploaded sources still
 	// needed: named by a stack, being built, or last built by a service.
 	UploadsInUse(ctx context.Context) ([]string, error)
+	// PreviewUpdate says what an update from a template would change in a
+	// service, and UpdateFromTemplate makes it and deploys the service.
+	PreviewUpdate(ctx context.Context, project, env, name string, u SpecUpdate) (UpdateChanges, error)
+	UpdateFromTemplate(ctx context.Context, project, env, name, message string, u SpecUpdate, now time.Time) (Service, Change, error)
 	// DeleteStack removes a stack; its services stay, made by no stack.
 	DeleteStack(ctx context.Context, project, env, name string) error
 

@@ -75,3 +75,37 @@ func (s *server) deleteStack(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
+
+// appUpdate says what the newer version of the template an app was deployed
+// from would change, or 404 when there is none. See
+// docs/adr/0083-app-updates.md.
+func (s *server) appUpdate(w http.ResponseWriter, r *http.Request) {
+	u, err := s.cp.AppUpdate(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, u)
+}
+
+// UpdateAppRequest is the body of
+// POST /api/v1/projects/{project}/stacks/{name}/update.
+type UpdateAppRequest struct {
+	// Revision is that of the update as it was shown.
+	Revision string `json:"revision"`
+	// Inputs are those it asks for.
+	Inputs map[string]string `json:"inputs,omitempty"`
+}
+
+func (s *server) updateApp(w http.ResponseWriter, r *http.Request) {
+	var req UpdateAppRequest
+	if !decodeStrict(w, r, &req, 64<<10) {
+		return
+	}
+	st, err := s.cp.UpdateApp(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"), req.Revision, req.Inputs)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, st)
+}
