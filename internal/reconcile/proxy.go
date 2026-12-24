@@ -33,7 +33,7 @@ const LabelProxy = "slipway.proxy"
 
 // Defaults for the edge proxy. See docs/adr/0005-edge-proxy-and-tls.md.
 const (
-	DefaultProxyImage   = "caddy:2.10.2"
+	DefaultProxyImage   = "caddy:2.11.9"
 	DefaultProxyName    = "slipway-proxy"
 	DefaultProxyVolume  = "slipway-proxy-data"
 	DefaultProxyNetwork = "slipway"
@@ -147,7 +147,8 @@ type Proxy struct {
 	loaded     []byte // the configuration Caddy last accepted
 	loadedInto string // the container it was loaded into
 	resolver   *proxy.Resolver
-	pulled     chan error // the end of getting the tunnel's image, if on its way
+	fetches    map[string]*fetching // images on their way, see fetch
+	waiting    string               // why an older proxy still runs, if one does
 }
 
 func (p *Proxy) defaults() {
@@ -395,7 +396,7 @@ func (p *Proxy) reconcile(ctx context.Context, desired Desired) (*agentv1.ProxyS
 		p.loaded, p.loadedInto = config, id
 		p.Log.Info("edge proxy configured", "routes", len(routes))
 	}
-	st := &agentv1.ProxyStatus{State: agentv1.WorkloadState_WORKLOAD_STATE_RUNNING}
+	st := &agentv1.ProxyStatus{State: agentv1.WorkloadState_WORKLOAD_STATE_RUNNING, Message: p.waiting}
 	// Once the proxy takes its requests.
 	if tunnelErr == nil {
 		tunnelErr = p.runTunnel(ctx, desired.Tunnel)
@@ -652,7 +653,21 @@ func (p *Proxy) ensureContainer(ctx context.Context) (string, bool, error) {
 			old = append(old, c)
 		}
 	}
-	// The old proxy holds ports 80 and 443, so it goes first.
+	// The old proxy holds ports 80 and 443, so it goes before the new one is
+	// made. But not before the new one's image is here: every site on the
+	// node would be down while it is on its way, or for good if it cannot be
+	// had, as when the registry limits how much the node may pull.
+	p.waiting = ""
+	if keep == nil {
+		if i := slices.IndexFunc(old, func(c docker.Container) bool { return c.Running() }); i >= 0 {
+			if ok, err := p.fetch(ctx, cfg.Image); err != nil {
+				p.waiting = "an older proxy keeps running, as the new one could not be had: " + err.Error()
+				return old[i].ID, false, nil
+			} else if !ok {
+				return old[i].ID, false, nil
+			}
+		}
+	}
 	for _, c := range old {
 		if err := p.Runtime.RemoveContainer(ctx, c.ID); err != nil {
 			return "", false, fmt.Errorf("remove old proxy: %w", err)
@@ -700,6 +715,49 @@ func (p *Proxy) removeStaleSocket() {
 
 func (p *Proxy) ensureImage(ctx context.Context) error {
 	return p.pull(ctx, workload.NormalizeImage(p.Image))
+}
+
+// fetchAgain is how long fetch waits before it tries an image again that it
+// could not get.
+const fetchAgain = time.Minute
+
+// fetching is an image on its way, or one that could not be had.
+type fetching struct {
+	done  chan error
+	err   error
+	ended time.Time
+}
+
+// fetch reports whether the node has an image. If not, it gets it while the
+// proxy goes on: a deploy waits for the proxy's passes, and must not wait for
+// this. A later pass finds the image, or why there is none.
+func (p *Proxy) fetch(ctx context.Context, image string) (bool, error) {
+	f := p.fetches[image]
+	if f != nil && f.ended.IsZero() {
+		select {
+		case f.err = <-f.done:
+			f.ended = time.Now()
+			if f.err != nil {
+				p.Log.Warn("an image could not be pulled", "image", image, "again_in", fetchAgain, "err", f.err)
+			}
+		default:
+			return false, nil
+		}
+	}
+	if ok, err := p.Runtime.ImageExists(ctx, image); err != nil || ok {
+		delete(p.fetches, image)
+		return ok, err
+	}
+	if f != nil && f.err != nil && time.Since(f.ended) < fetchAgain {
+		return false, f.err
+	}
+	f = &fetching{done: make(chan error, 1)}
+	if p.fetches == nil {
+		p.fetches = map[string]*fetching{}
+	}
+	p.fetches[image] = f
+	go func() { f.done <- p.pull(context.WithoutCancel(ctx), image) }()
+	return false, nil
 }
 
 // pull makes sure the node has an image.

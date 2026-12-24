@@ -731,7 +731,7 @@ func TestPrepareDockerfilePinsRailpack(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		"ADD --checksum=sha256:3430e5a918f53b8a55aa3a9ee7f8265c1438947ecc587bc7491397cf1d372a60 " +
+		"ADD --checksum=sha256:" + railpackReleases["amd64"].sha256 + " " +
 			"https://github.com/railwayapp/railpack/releases/download/v" + RailpackVersion + "/railpack-v" + RailpackVersion + "-x86_64-unknown-linux-musl.tar.gz",
 		"COPY --from=src . /app",
 		"railpack prepare /app --plan-out /out/railpack-plan.json --error-missing-start",

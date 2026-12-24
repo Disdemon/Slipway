@@ -35,6 +35,11 @@ workflow fails for a tag without one.
   running, and its image needs a shell.
 - **Logs** and **Metrics** of a whole project: every service's lines in one
   list, live or searched, and what each service uses, side by side.
+- Newer versions of what Slipway runs on your servers: Caddy 2.11.9, the image
+  registry 3.1.5, BuildKit 0.35.2 and Railpack 0.46.2.
+- Fixed: when a Slipway update came with a new version of Caddy, the websites on
+  a server were down while it was downloaded, and stayed down if the download
+  failed. The old one now runs until the new one is there.
 - Domains behind Cloudflare: logs and apps see the visitor's address instead of
   Cloudflare's, stored files are cleared after each deploy, and a switch keeps
   Cloudflare from storing any.

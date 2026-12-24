@@ -2,6 +2,7 @@ package registry
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -138,13 +139,16 @@ func TestCertificateIsIssuedOnceAndRenewed(t *testing.T) {
 type fakeDocker struct {
 	containers []docker.Container
 	removed    []string
+	pullErr    error // makes the image one that must be pulled, and cannot be
 }
 
 func (f *fakeDocker) ListContainers(context.Context, map[string]string) ([]docker.Container, error) {
 	return f.containers, nil
 }
-func (f *fakeDocker) ImageExists(context.Context, string) (bool, error) { return true, nil }
-func (f *fakeDocker) PullImage(context.Context, string) error           { return nil }
+func (f *fakeDocker) ImageExists(context.Context, string) (bool, error) {
+	return f.pullErr == nil, nil
+}
+func (f *fakeDocker) PullImage(context.Context, string) error { return f.pullErr }
 func (f *fakeDocker) CreateContainer(context.Context, string, docker.ContainerConfig) (string, error) {
 	return "c1", nil
 }
@@ -155,6 +159,32 @@ func (f *fakeDocker) RemoveContainer(_ context.Context, id string) error {
 }
 func (f *fakeDocker) Exec(context.Context, string, []string, []string, io.Writer, io.Writer) (int, error) {
 	return 0, nil
+}
+
+// Other nodes pull from the old registry while its successor's image is not
+// here.
+func TestRegistryStaysWhileItsUpdateCannotBeHad(t *testing.T) {
+	ca := newCA(t)
+	d := &fakeDocker{containers: []docker.Container{{ID: "old", State: "running"}}, pullErr: errors.New("too many requests")}
+	r := &Registry{
+		Docker: d, NodeID: "node-1", Dir: t.TempDir(), CertsDir: t.TempDir(), TLSFiles: ca.files(t), Log: slog.New(slog.DiscardHandler),
+		Desired: func() *agentv1.DesiredState {
+			return &agentv1.DesiredState{Mesh: &agentv1.Mesh{NodeAddress: "10.240.0.1"}, Builder: &agentv1.BuilderSettings{}}
+		},
+		Issue: func(_ context.Context, csr []byte) ([]byte, error) {
+			c, err := ca.ca.SignRegistryCSR(csr, "node-1", net.ParseIP("10.240.0.1"), time.Now())
+			if err != nil {
+				return nil, err
+			}
+			return c.Raw, nil
+		},
+	}
+	if err := r.Reconcile(context.Background()); err == nil || !strings.Contains(err.Error(), "too many requests") {
+		t.Fatalf("err = %v", err)
+	}
+	if len(d.removed) != 0 {
+		t.Fatalf("removed %v", d.removed)
+	}
 }
 
 func TestNotABuilderRunsNoRegistry(t *testing.T) {

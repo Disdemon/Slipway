@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"os"
 	"regexp"
 	"slices"
@@ -189,10 +190,11 @@ func TestRenovateFindsEveryImage(t *testing.T) {
 	}
 	var cfg struct {
 		CustomManagers []struct {
-			MatchStrings []string `json:"matchStrings"`
+			ManagerFilePatterns []string `json:"managerFilePatterns"`
+			MatchStrings        []string `json:"matchStrings"`
 		} `json:"customManagers"`
 	}
-	if err := json.Unmarshal(b, &cfg); err != nil || len(cfg.CustomManagers) != 1 {
+	if err := json.Unmarshal(b, &cfg); err != nil || len(cfg.CustomManagers) != 3 {
 		t.Fatalf("renovate.json: %v", err)
 	}
 	re := regexp.MustCompile(cfg.CustomManagers[0].MatchStrings[0])
@@ -211,6 +213,37 @@ func TestRenovateFindsEveryImage(t *testing.T) {
 		if !slices.Equal(found, want) {
 			t.Errorf("%s: Renovate finds %v, the template runs %v", tp.Name, found, want)
 		}
+	}
+
+	// And what the agent runs on every server, pinned in Go: any constant
+	// that names an image and its version.
+	pinned := regexp.MustCompile(`(?m)^\s*(?:const )?\w*(?:Image|Base)\s*= "([\w./-]+:[\w.-]+)"`)
+	tools := cfg.CustomManagers[1]
+	re = regexp.MustCompile(tools.MatchStrings[0])
+	found := 0
+	err = fs.WalkDir(os.DirFS(".."), "internal", func(path string, e fs.DirEntry, err error) error {
+		if err != nil || e.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return err
+		}
+		src, err := os.ReadFile("../" + path)
+		if err != nil {
+			return err
+		}
+		for _, m := range pinned.FindAllStringSubmatch(string(src), -1) {
+			found++
+			watched := slices.ContainsFunc(tools.ManagerFilePatterns, func(p string) bool {
+				return regexp.MustCompile(strings.Trim(p, "/")).MatchString(path)
+			}) && slices.ContainsFunc(re.FindAllStringSubmatch(string(src), -1), func(w []string) bool {
+				return w[re.SubexpIndex("depName")]+":"+w[re.SubexpIndex("currentValue")] == m[1]
+			})
+			if !watched {
+				t.Errorf("%s runs %s, which Renovate does not watch", path, m[1])
+			}
+		}
+		return nil
+	})
+	if err != nil || found < 6 {
+		t.Errorf("found %d pinned images in the Go sources: %v", found, err)
 	}
 }
 

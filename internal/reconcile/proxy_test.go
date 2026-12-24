@@ -212,12 +212,77 @@ func TestProxyRestartedAndReplaced(t *testing.T) {
 	}
 
 	// A new image replaces the container, removing the old one first since
-	// it holds ports 80 and 443. Its certificates live on in the volume.
+	// it holds ports 80 and 443, but only once the image is here. Its
+	// certificates live on in the volume.
 	h.p.Image = "caddy:2.11.0"
+	h.untilProxy(t, "c02")
+	assertCalls(t, h.rt.takeCalls(), "pull caddy:2.11.0", "remove c01", "create c02 slipway-proxy", "start c02")
+}
+
+// untilProxy passes until the proxy is the container id and no other.
+func (h *proxyHarness) untilProxy(t *testing.T, id string) {
+	t.Helper()
+	for range 200 {
+		if err := h.pass(t); err != nil {
+			t.Fatal(err)
+		}
+		h.rt.mu.Lock()
+		_, there := h.rt.containers[id]
+		h.rt.mu.Unlock()
+		if there {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatalf("the proxy never became %s", id)
+}
+
+// Every website on the node goes through the proxy, so an update of it whose
+// image cannot be had must not take the running one away.
+func TestProxyStaysWhileItsUpdateCannotBeHad(t *testing.T) {
+	h := newProxyHarness(t)
+	h.route("www.example.com")
 	if err := h.pass(t); err != nil {
 		t.Fatal(err)
 	}
-	assertCalls(t, h.rt.takeCalls(), "remove c01", "pull caddy:2.11.0", "create c02 slipway-proxy", "start c02")
+	h.rt.takeCalls()
+
+	h.p.Image = "caddy:2.11.0"
+	h.rt.private = map[string]string{h.p.Image: "nobody has this"}
+	for range 200 {
+		if err := h.pass(t); err != nil {
+			t.Fatal(err)
+		}
+		if h.status.GetMessage() != "" {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if !strings.Contains(h.status.GetMessage(), "denied") || h.status.GetState() != agentv1.WorkloadState_WORKLOAD_STATE_RUNNING {
+		t.Fatalf("status = %v, want it running and saying why it is an older one", h.status)
+	}
+	// It still takes new routes, and the registry is not asked at every pass.
+	h.route("www.example.com", "new.example.com")
+	for range 5 {
+		if err := h.pass(t); err != nil {
+			t.Fatal(err)
+		}
+	}
+	assertCalls(t, h.rt.takeCalls(), "pull caddy:2.11.0")
+	if !strings.Contains(h.loader.last(), "new.example.com") {
+		t.Error("the older proxy got no new routes")
+	}
+
+	// Later the image can be had.
+	h.rt.mu.Lock()
+	h.rt.private = nil
+	h.rt.mu.Unlock()
+	h.p.fetches[h.p.Image].ended = time.Now().Add(-2 * fetchAgain)
+	h.untilProxy(t, "c02")
+	assertCalls(t, h.rt.takeCalls(), "pull caddy:2.11.0", "remove c01", "create c02 slipway-proxy", "start c02")
+	if h.status.GetMessage() != "" {
+		t.Errorf("message = %q after the update", h.status.GetMessage())
+	}
 }
 
 func TestProxyFailureIsReported(t *testing.T) {

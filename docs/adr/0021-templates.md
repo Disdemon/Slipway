@@ -74,7 +74,8 @@ issue when one fails.
 **Kept current by Renovate.** `renovate.json` finds each `image = "..."` in
 the templates and opens a pull request for a new version (or digest),
 which the workflow deploys before it is merged. A test checks Renovate's
-pattern finds every image the templates run. The Renovate GitHub app has
+pattern finds every image the templates run. It also watches what the agent
+runs itself (ADR-088). The Renovate GitHub app has
 to be installed on the repository.
 
 **Where.** `GET /api/v1/templates`, `GET /api/v1/templates/{name}` and the

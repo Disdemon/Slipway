@@ -1,22 +1,119 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "description": "Keeps the templates' images up to date: each update is a pull request whose Templates workflow deploys the template it changes. See docs/adr/0021-templates.md.",
-  "extends": ["config:recommended"],
-  "enabledManagers": ["custom.regex"],
+  "description": "Keeps what Slipway stands on up to date. Templates: each update is a pull request whose Templates workflow deploys the template it changes (docs/adr/0021-templates.md). The rest comes grouped, so there are few pull requests: the tools Slipway runs on servers once a week, libraries and CI actions once a month.",
+  "extends": [
+    "config:recommended"
+  ],
+  "enabledManagers": [
+    "custom.regex",
+    "gomod",
+    "npm",
+    "github-actions"
+  ],
   "customManagers": [
     {
       "customType": "regex",
       "description": "image = \"name:tag\" or \"name:tag@sha256:...\" in a template's slipway.toml",
-      "managerFilePatterns": ["/^templates/[^/]+/slipway\\.toml$/"],
-      "matchStrings": ["image = \"(?<depName>[^\"@]+?):(?<currentValue>[^\":@/]+)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?\""],
+      "managerFilePatterns": [
+        "/^templates/[^/]+/slipway\\.toml$/"
+      ],
+      "matchStrings": [
+        "image = \"(?<depName>[^\"@]+?):(?<currentValue>[^\":@/]+)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?\""
+      ],
       "datasourceTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "The images the agent runs, pinned in Go: Caddy, the registry, BuildKit, cloudflared and the helpers' Alpine",
+      "managerFilePatterns": [
+        "/^internal/reconcile/(proxy|tunnel)\\.go$/",
+        "/^internal/registry/registry\\.go$/",
+        "/^internal/build/runner\\.go$/",
+        "/^internal/build/railpack\\.go$/",
+        "/^internal/backup/volumes\\.go$/"
+      ],
+      "matchStrings": [
+        "(?:Default\\w*Image|HelperImage|prepareBase|\\tImage)\\s*= \"(?<depName>[^\":]+):(?<currentValue>[^\"]+)\""
+      ],
+      "datasourceTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "Railpack, whose checksums must be changed with it",
+      "managerFilePatterns": [
+        "/^internal/build/railpack\\.go$/"
+      ],
+      "matchStrings": [
+        "RailpackVersion\\s*= \"(?<currentValue>[^\"]+)\""
+      ],
+      "depNameTemplate": "railwayapp/railpack",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^v(?<version>.+)$"
     }
   ],
   "packageRules": [
     {
-      "matchManagers": ["custom.regex"],
-      "labels": ["templates"],
-      "commitMessageTopic": "{{depName}} in templates"
+      "matchManagers": [
+        "custom.regex"
+      ],
+      "labels": [
+        "templates"
+      ],
+      "commitMessageTopic": "{{depName}} in templates",
+      "matchFileNames": [
+        "templates/**"
+      ]
+    },
+    {
+      "description": "What the agent runs on every server. CI starts them for real",
+      "matchManagers": [
+        "custom.regex"
+      ],
+      "matchFileNames": [
+        "internal/**"
+      ],
+      "labels": [
+        "tools"
+      ],
+      "groupName": "tools Slipway runs",
+      "schedule": [
+        "before 6am on monday"
+      ]
+    },
+    {
+      "matchPackageNames": [
+        "railwayapp/railpack"
+      ],
+      "prBodyNotes": [
+        "Railpack: put the two Linux checksums of the release's checksums.txt in `railpackReleases` too, or builds refuse the download."
+      ]
+    },
+    {
+      "matchManagers": [
+        "gomod"
+      ],
+      "groupName": "Go libraries",
+      "schedule": [
+        "before 6am on the first day of the month"
+      ]
+    },
+    {
+      "matchManagers": [
+        "npm"
+      ],
+      "groupName": "dashboard and site libraries",
+      "schedule": [
+        "before 6am on the first day of the month"
+      ]
+    },
+    {
+      "matchManagers": [
+        "github-actions"
+      ],
+      "groupName": "CI actions",
+      "schedule": [
+        "before 6am on the first day of the month"
+      ]
     }
   ]
 }
