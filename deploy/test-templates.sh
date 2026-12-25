@@ -17,9 +17,13 @@ trap 'rm -f "$jar"' EXIT
 
 # api METHOD PATH [BODY]: a request to the API through the edge proxy.
 api() {
-	curl -fsS -k --resolve "$domain:443:127.0.0.1" -b "$jar" -c "$jar" \
-		-H "X-Slipway-Request: 1" -H "Content-Type: application/json" \
-		-X "$1" "https://$domain$2" ${3:+--data "$3"}
+	if ! api_answer="$(curl --fail-with-body -sS -k --resolve "$domain:443:127.0.0.1" -b "$jar" -c "$jar" \
+			-H "X-Slipway-Request: 1" -H "Content-Type: application/json" \
+			-X "$1" "https://$domain$2" ${3:+--data "$3"})"; then
+		printf '%s\n' "$api_answer" >&2 # why
+		return 1
+	fi
+	printf '%s\n' "$api_answer"
 }
 
 # report shows what each service of a template is doing, and its logs.

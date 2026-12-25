@@ -65,6 +65,14 @@ func readRefs(ctx context.Context, hc *http.Client, repo, token string) (refs ma
 	if hc == nil {
 		hc = DefaultClient
 	}
+	refs, err = again(ctx, func() (r map[string]string, err error) {
+		r, head, err = readRefsOnce(ctx, hc, repo, token)
+		return r, err
+	})
+	return refs, head, err
+}
+
+func readRefsOnce(ctx context.Context, hc *http.Client, repo, token string) (refs map[string]string, head string, err error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimSuffix(repo, "/")+"/info/refs?service=git-upload-pack", nil)
 	if err != nil {
 		return nil, "", err
@@ -75,20 +83,20 @@ func readRefs(ctx context.Context, hc *http.Client, repo, token string) (refs ma
 	}
 	resp, err := hc.Do(req)
 	if err != nil {
-		return nil, "", fmt.Errorf("reach %s: %w", repo, err)
+		return nil, "", fmt.Errorf("reach %s: %w", repo, unreached(err))
 	}
 	defer resp.Body.Close()
 	switch {
 	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusNotFound:
 		return nil, "", ErrAccess
 	case resp.StatusCode != http.StatusOK:
-		return nil, "", fmt.Errorf("%s answered %s", repo, resp.Status)
+		return nil, "", refused(repo, resp)
 	case resp.Header.Get("Content-Type") != "application/x-git-upload-pack-advertisement":
 		return nil, "", fmt.Errorf("%s is not a git repository served over smart HTTP", repo)
 	}
 	refs, head, err = parseAdvertisement(io.LimitReader(resp.Body, 32<<20))
 	if err != nil {
-		return nil, "", fmt.Errorf("read refs of %s: %w", repo, err)
+		return nil, "", fmt.Errorf("read refs of %s: %w", repo, unreached(err))
 	}
 	return refs, head, nil
 }
