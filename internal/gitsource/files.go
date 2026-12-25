@@ -136,6 +136,10 @@ func escapePath(p string) string {
 }
 
 func get(ctx context.Context, hc *http.Client, target string, prepare func(*http.Request)) ([]byte, error) {
+	return again(ctx, func() ([]byte, error) { return getOnce(ctx, hc, target, prepare) })
+}
+
+func getOnce(ctx context.Context, hc *http.Client, target string, prepare func(*http.Request)) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 	if err != nil {
 		return nil, err
@@ -144,21 +148,21 @@ func get(ctx context.Context, hc *http.Client, target string, prepare func(*http
 	prepare(req)
 	resp, err := hc.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, unreached(err)
 	}
 	defer resp.Body.Close()
 	switch {
 	case resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
 		return nil, ErrNoFile
 	case resp.StatusCode != http.StatusOK:
-		return nil, fmt.Errorf("%s answered %s", req.URL.Host, resp.Status)
+		return nil, refused(req.URL.Host, resp)
 	case strings.HasPrefix(resp.Header.Get("Content-Type"), "text/html"):
 		// A sign-in page or the host's own 404 page, not the file.
 		return nil, ErrNoFile
 	}
 	content, err := io.ReadAll(io.LimitReader(resp.Body, MaxFileSize+1))
 	if err != nil {
-		return nil, err
+		return nil, unreached(err)
 	}
 	if len(content) > MaxFileSize {
 		return nil, fmt.Errorf("the file is larger than %d bytes", MaxFileSize)

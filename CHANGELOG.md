@@ -5,6 +5,9 @@ workflow fails for a tag without one.
 
 ## Unreleased
 
+- When GitHub or another git host is too busy to answer, or the connection breaks,
+  Slipway tries twice more before it says that a branch or a file cannot be read.
+
 ## v0.2.0
 
 Slipway runs your apps and databases on servers you own. This release brings a

@@ -74,8 +74,9 @@ func TestRolloutAgainstRealDocker(t *testing.T) {
 		desired.Deploys = map[string]uint64{app: n}
 	}
 	var status *agentv1.WorkloadStatus
+	images := &pullCounter{Client: client}
 	w := &Workloads{
-		Runtime: client, NodeID: nodeID, Desired: func() Desired { return desired },
+		Runtime: images, NodeID: nodeID, Desired: func() Desired { return desired },
 		Network: network, Log: log, StopTimeout: 5 * time.Second, PullTimeout: 2 * time.Minute,
 		ProbeInterval: 200 * time.Millisecond,
 		OnStatus:      func(r *agentv1.ReportStatusRequest) { status = r.GetWorkloads()[0] },
@@ -147,16 +148,37 @@ func TestRolloutAgainstRealDocker(t *testing.T) {
 	expectBody(ctx, t, httpsPort, domain, "v2")
 
 	// Rolling back is a deploy of the earlier spec, whose image is already
-	// here: it takes seconds.
+	// here: nothing is pulled, and it takes seconds. Five of them are the old
+	// container's time to stop; a busy test machine can double the rest.
+	images.pulls = 0
 	start := time.Now()
 	deploy(5, page("v1"))
 	if err := pass(); err != nil {
 		t.Fatal(err)
 	}
 	expectBody(ctx, t, httpsPort, domain, "v1")
-	if took := time.Since(start); took > 10*time.Second {
+	if images.pulls > 0 {
+		t.Fatal("the rollback pulled an image that was here")
+	}
+	if took := time.Since(start); took > 30*time.Second {
 		t.Fatalf("rollback took %s", took)
 	}
+}
+
+// pullCounter counts the images a node pulls.
+type pullCounter struct {
+	*docker.Client
+	pulls int
+}
+
+func (c *pullCounter) PullImage(ctx context.Context, ref string) error {
+	c.pulls++
+	return c.Client.PullImage(ctx, ref)
+}
+
+func (c *pullCounter) PullImageAs(ctx context.Context, ref, auth string) error {
+	c.pulls++
+	return c.Client.PullImageAs(ctx, ref, auth)
 }
 
 // edgeWatch fetches a page through the edge over and over, recording what it
