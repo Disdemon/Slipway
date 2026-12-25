@@ -118,7 +118,7 @@ export const nodes: Node[] = [
   { id: 'fra-1', cpus: 4, memory: 8, disk: 160, used: 0.44, age: 212, builder: true },
   { id: 'fra-2', cpus: 4, memory: 8, disk: 160, used: 0.31, age: 96, builder: false },
 ].map((n, i) => ({
-  id: n.id, hostname: n.id, os: 'linux', arch: 'amd64', agent_version: 'v0.1.1', enrolled_at: ago(n.age * DAY), generation: 240 + i, connected: true, last_seen: now(),
+  id: n.id, hostname: n.id, os: 'linux', arch: 'amd64', agent_version: 'v0.2.0', enrolled_at: ago(n.age * DAY), generation: 240 + i, connected: true, last_seen: now(),
   proxy: { state: 'running' }, ...(n.builder && { builder: { cpu_millis: 2000, memory_bytes: 4 * GiB } }),
   last_cleanup: { at: ago(9 * HOUR), bytes_freed: Math.round((1.8 - i * 0.7) * GiB), images_removed: 11 - i * 5, trigger: 'daily' },
   capacity: {
