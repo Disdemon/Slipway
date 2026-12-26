@@ -232,6 +232,7 @@ var groups = []group{
 		{"GET " + service + "/diagnoses", "List diagnoses", "", ""},
 		{"POST " + service + "/diagnoses", "Diagnose a service", "", ""},
 		{"GET " + service + "/diagnoses/{number}", "Show a diagnosis", "", ""},
+		{"POST /ai/ask", "Ask a question, or for a change", "Answers with a line of JSON for each step while it works, and the answer last. What it changes waits: settings and variables in the review of their environment, and restarts, rollbacks and replicas for approval.", ""},
 		{"GET /ai/tools", "List the actions AI can take", "", ""},
 		{"GET /ai/plans", "List the plans of every project", "A plan is a change that AI proposes.", ""},
 		{"GET " + project + "/ai/plans", "List a project's plans", "", ""},

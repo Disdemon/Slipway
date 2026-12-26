@@ -20,6 +20,8 @@ type Provider interface {
 	Check(ctx context.Context) error
 	// Complete sends one request and returns the reply.
 	Complete(ctx context.Context, req Request) (Reply, error)
+	// Converse answers a question, looking things up with tools first.
+	Converse(ctx context.Context, c Conversation) (Reply, error)
 }
 
 // Request is one question for the model.

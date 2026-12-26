@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -111,8 +112,16 @@ type logsIn struct {
 
 type metricsIn struct {
 	serviceIn
-	Range string `json:"range,omitempty" jsonschema:"1h, 6h, 24h or 7d (default 1h)"`
+	Range string `json:"range,omitempty" jsonschema:"1h, 6h, 24h, 7d or 30d (default 1h)"`
 }
+
+type connectionsIn struct {
+	scopeIn
+	Range string `json:"range,omitempty" jsonschema:"1h, 6h, 24h, 7d or 30d (default 1h)"`
+}
+
+// literals are the values in a statement.
+var literals = regexp.MustCompile(`'(?:[^'\\\\]|\\\\.)*'`)
 
 type timelineIn struct {
 	Project     string `json:"project" jsonschema:"the project"`
@@ -358,6 +367,64 @@ func (t *tools) addReadTools(s *mcp.Server) {
 				return nil, nil, err
 			}
 			return rawResult(raw)
+		})
+
+	mcp.AddTool(s, &mcp.Tool{Name: "get_connections", Description: "What the services of an environment sent each other over a range, busiest first: from calls to, with the bytes sent and received and how many connections were started. Use it to find what a service depends on.", Annotations: readOnly("Get traffic between services")},
+		func(ctx context.Context, _ *mcp.CallToolRequest, in connectionsIn) (*mcp.CallToolResult, any, error) {
+			q := url.Values{}
+			if in.Environment != "" {
+				q.Set("environment", in.Environment)
+			}
+			if in.Range != "" {
+				q.Set("range", in.Range)
+			}
+			var res struct {
+				Links []struct {
+					From     string `json:"from"`
+					To       string `json:"to"`
+					Sent     uint64 `json:"bytes_sent"`
+					Received uint64 `json:"bytes_received"`
+					SentIn   uint64 `json:"sent,omitempty"`
+					GotIn    uint64 `json:"received,omitempty"`
+					Opened   uint64 `json:"opened"`
+				} `json:"links"`
+				Uncounted json.RawMessage `json:"uncounted,omitempty"`
+			}
+			if err := t.api.do(ctx, http.MethodGet, projectPath(in.Project)+"/traffic/between?"+q.Encode(), nil, &res); err != nil {
+				return nil, nil, err
+			}
+			for i := range res.Links {
+				l := &res.Links[i]
+				l.Sent, l.Received, l.SentIn, l.GotIn = l.SentIn, l.GotIn, 0, 0
+			}
+			return jsonResult(res)
+		})
+
+	mcp.AddTool(s, &mcp.Tool{Name: "get_database_health", Description: "How a database is doing: size, connections and their limit, statements that run now, its largest tables, and the queries that took most of its time.", Annotations: readOnly("Get a database's health")},
+		func(ctx context.Context, _ *mcp.CallToolRequest, in serviceIn) (*mcp.CallToolResult, any, error) {
+			var res json.RawMessage
+			if err := t.api.do(ctx, http.MethodGet, servicePath(in.Project, in.Environment, in.Service, "/data/health", nil), nil, &res); err != nil {
+				return nil, nil, err
+			}
+			// What somebody looks up is not for the model, only how.
+			return rawResult(json.RawMessage(literals.ReplaceAll(res, []byte("'…'"))))
+		})
+
+	mcp.AddTool(s, &mcp.Tool{Name: "list_servers", Description: "The servers: whether each is connected, its cores, and how much memory, CPU and disk are used and reserved.", Annotations: readOnly("List servers")},
+		func(ctx context.Context, _ *mcp.CallToolRequest, _ noInput) (*mcp.CallToolResult, any, error) {
+			var res struct {
+				Nodes []struct {
+					ID        string          `json:"id"`
+					Hostname  string          `json:"hostname"`
+					Connected bool            `json:"connected"`
+					LastSeen  *time.Time      `json:"last_seen,omitempty"`
+					Capacity  json.RawMessage `json:"capacity,omitempty"`
+				} `json:"nodes"`
+			}
+			if err := t.api.do(ctx, http.MethodGet, "/api/v1/nodes", nil, &res); err != nil {
+				return nil, nil, err
+			}
+			return jsonResult(res.Nodes)
 		})
 
 	mcp.AddTool(s, &mcp.Tool{Name: "get_timeline", Description: "What changed and what broke in a project, newest first: deploys and rollbacks with what each changed (variable and secret names, never values), settings changes, scaling, alerts with when they resolved, failed backups and cron runs, restores and AI plans. Use it to find what changed just before something broke.", Annotations: readOnly("Get the timeline")},

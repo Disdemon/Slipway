@@ -166,11 +166,11 @@ function keep(s: Service, w: Want) {
 
 // hold makes a change to a service: it waits, or is deployed at once where
 // nobody asked for a review.
-export function hold(s: Service, f: (w: Want) => void): Service {
+export function hold(s: Service, f: (w: Want) => void, always = false): Service {
   const w = wants.get(key(s)) ?? { spec: clone(s.spec), secret_keys: [...(s.secret_keys ?? [])], build_vars: { ...s.build_vars }, touched: [], stamps: {} }
   f(w)
   keep(s, w)
-  if (s.held && !environmentOf(s.project, s.environment)?.review_changes) release(s)
+  if (s.held && !always && !environmentOf(s.project, s.environment)?.review_changes) release(s)
   return s
 }
 

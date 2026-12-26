@@ -725,7 +725,7 @@ export type Diagnosis = {
   finished_at?: string
 }
 // AI actions: see docs/adr/0039-ai-actions.md.
-export type AIToolName = 'restart_service' | 'rollback_service' | 'scale_service' | 'set_env_var' | 'unset_env_var' | 'deploy_image'
+export type AIToolName = 'restart_service' | 'rollback_service' | 'scale_service' | 'set_env_var' | 'unset_env_var' | 'deploy_image' | 'change_settings'
 export type PolicyMode = 'auto' | 'approve' | 'off'
 export type PlanStatus = 'no_action' | 'proposed' | 'blocked' | 'running' | 'succeeded' | 'failed' | 'denied' | 'expired' | 'undoing' | 'undone'
 export type PlanAction = Narrow<S['PlanAction'], { tool: AIToolName }>
@@ -752,6 +752,11 @@ export type Plan = {
 }
 export type AIPolicy = Narrow<S['AIPolicy'], { tools?: AIToolName[]; mode: PolicyMode }>
 export type AIPolicyInput = Omit<AIPolicy, 'id' | 'created_by' | 'created_at'>
+// AskRequest is a question for the search box, or a change asked for there.
+export type AskRequest = { question: string; project?: string; environment?: string; service?: string; earlier?: { question: string; answer: string }[] }
+// AskChanged is what now waits for a yes: a service's changes, or a plan.
+export type AskChanged = { project: string; environment?: string; service?: string; plan?: number }
+export type AskEvent = { kind: 'step' | 'text' | 'answer' | 'error'; text?: string; tool?: string; input?: Record<string, unknown>; changed?: AskChanged[]; model?: string; input_tokens?: number; output_tokens?: number }
 export type AITool = { name: AIToolName; title: string; description: string; decision?: { mode: PolicyMode; policy?: number; reason: string } }
 export type PlanQuery = { environment?: string; service?: string; diagnosis?: number; status?: PlanStatus[]; limit?: number }
 
@@ -1497,6 +1502,27 @@ export const api = {
     if (q.limit) p.set('limit', String(q.limit))
     const qs = p.toString()
     return call<{ plans: Plan[] }>('GET', `${project ? proj(project) : '/api/v1'}/ai/plans${qs ? '?' + qs : ''}`).then((r) => r.plans)
+  },
+  // ask tells heard what happens while the question is being answered: a
+  // line of JSON for each.
+  ask: async (req: AskRequest, heard: (e: AskEvent) => void, signal: AbortSignal): Promise<void> => {
+    const res = await fetch('/api/v1/ai/ask', {
+      method: 'POST', signal, credentials: 'same-origin', headers: { 'X-Slipway-Request': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(req),
+    })
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}))
+      if (res.status === 401 || (res.status === 403 && data.gate)) onUnauthorized()
+      throw new APIError(data.error ?? `slipd answered ${res.status}`, res.status, false, data)
+    }
+    const from = res.body!.pipeThrough(new TextDecoderStream()).getReader()
+    let rest = ''
+    for (;;) {
+      const { done, value } = await from.read()
+      if (done) return
+      const lines = (rest + value).split('\n')
+      rest = lines.pop()!
+      for (const l of lines) if (l) heard(JSON.parse(l) as AskEvent)
+    }
   },
   plan: (project: string, id: number) => call<Plan>('GET', `${proj(project)}/ai/plans/${id}`),
   decidePlan: (project: string, id: number, verb: 'approve' | 'deny' | 'undo') => call<Plan>('POST', `${proj(project)}/ai/plans/${id}/${verb}`),

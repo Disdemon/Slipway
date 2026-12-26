@@ -33,6 +33,25 @@ func (m *fakeModel) provider(a state.AISettings) ai.Provider {
 
 func (m *fakeModel) Check(context.Context) error { return m.checkErr }
 
+// Converse uses each tool once, and answers with what they said.
+func (m *fakeModel) Converse(ctx context.Context, c ai.Conversation) (ai.Reply, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.prompts = append(m.prompts, c.Question)
+	for _, t := range c.Earlier {
+		m.prompts = append(m.prompts, t.Question, t.Answer)
+	}
+	var said []string
+	for _, t := range c.Tools {
+		text, err := t.Call(ctx, []byte(`{}`))
+		if err != nil {
+			text = err.Error()
+		}
+		said = append(said, text)
+	}
+	return ai.Reply{Text: strings.Join(said, "\n")}, m.err
+}
+
 func (m *fakeModel) Complete(_ context.Context, req ai.Request) (ai.Reply, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

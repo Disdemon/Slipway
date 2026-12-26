@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Disdemon/Slipway/internal/ai"
 	"github.com/Disdemon/Slipway/internal/cloud"
 	"github.com/Disdemon/Slipway/internal/controlplane"
 	"github.com/Disdemon/Slipway/internal/dbdata"
@@ -273,6 +274,7 @@ type ControlPlane interface {
 	GetPlan(ctx context.Context, project string, id int64) (state.Plan, error)
 	ApprovePlan(ctx context.Context, project string, id int64, by, token string) (state.Plan, error)
 	ProposePlan(ctx context.Context, project string, req controlplane.ProposeRequest) (state.Plan, error)
+	Ask(ctx context.Context, req controlplane.AskRequest, tools []ai.Callable, text func(string)) (controlplane.AskReply, error)
 	DenyPlan(ctx context.Context, project string, id int64, by string) (state.Plan, error)
 	UndoPlan(ctx context.Context, project string, id int64, by string) (state.Plan, error)
 	AIPolicies(ctx context.Context) ([]state.AIPolicy, error)
@@ -538,6 +540,7 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	// AI actions: plans are approved, denied and undone by whoever could
 	// take their steps by hand; policies are an admin's.
 	mux.HandleFunc("GET /api/v1/ai/tools", view(s.aiTools))
+	mux.HandleFunc("POST /api/v1/ai/ask", deploy(s.ask))
 	mux.HandleFunc("GET /api/v1/ai/plans", view(s.listPlans))
 	mux.HandleFunc("GET /api/v1/projects/{project}/ai/plans", view(s.listPlans))
 	mux.HandleFunc("POST /api/v1/projects/{project}/ai/plans", deploy(s.proposePlan))
@@ -640,6 +643,7 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	if opts.UI != nil {
 		mux.Handle("/", opts.UI)
 	}
+	s.self = mux
 	return securityHeaders(s.statusHosts(mux))
 }
 
@@ -669,6 +673,8 @@ type server struct {
 	auth    Authenticator
 	log     *slog.Logger
 	domains statusDomains
+	// self answers the requests slipd makes to its own API.
+	self http.Handler
 	// publicURL is Options.PublicURL.
 	publicURL   string
 	logSearches searchLimiter

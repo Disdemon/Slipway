@@ -114,6 +114,21 @@ const tries = {
     await go(page, `${shop}/services/api`)
     await page.getByText('set variable FREE_SHIPPING_FROM').first().waitFor({ timeout: 15_000 })
   },
+  async 'ask, and ask for a change'(page) {
+    await go(page, shop)
+    await page.keyboard.press('Control+k')
+    await page.getByLabel('Search').fill('why is checkout slow')
+    await page.getByRole('option', { name: /^Ask/ }).first().click()
+    await page.getByText('order mails do not go out').waitFor({ timeout: 15_000 })
+    await page.getByRole('button', { name: 'Stop' }).waitFor({ state: 'hidden' })
+    await page.getByLabel('Ask something else').fill('give the worker more memory')
+    await page.keyboard.press('Enter')
+    await page.getByRole('dialog').getByRole('button', { name: 'Review and deploy' }).click({ timeout: 15_000 })
+    await shot(page, 'try-ask')
+    await page.getByRole('dialog').getByRole('button', { name: /^Deploy/ }).click()
+    await go(page, `${shop}/services/worker`)
+    await page.getByText('memory', { exact: false }).first().waitFor({ timeout: 15_000 })
+  },
   async 'a made-up address goes nowhere'(page) {
     await go(page, `${shop}/services/web/domains`)
     await page.locator('a[href^="https://shop.example.com"]').first().click()

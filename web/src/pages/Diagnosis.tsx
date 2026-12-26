@@ -342,7 +342,7 @@ function inline(text: string): ReactNode[] {
     if (m.index > last) out.push(text.slice(last, m.index))
     const t = m[0]
     out.push(t.startsWith('**')
-      ? <strong key={m.index} className="font-semibold text-zinc-100">{t.slice(2, -2)}</strong>
+      ? <strong key={m.index} className="font-semibold text-zinc-100">{inline(t.slice(2, -2))}</strong>
       : <code key={m.index} className="rounded bg-raised px-1 py-0.5 font-mono text-[0.85em] text-zinc-200">{t.slice(1, -1)}</code>)
     last = m.index + t.length
   }

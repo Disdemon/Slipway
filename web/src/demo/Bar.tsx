@@ -9,6 +9,7 @@ import { INES, services, tooMuch } from './world'
 const at = (name: string, tab?: PanelTab) => servicePath('storefront', 'production', name, tab)
 const tries: { icon: IconName; title: string; text: string; to: string; first?: () => void }[] = [
   { icon: 'sparkle', title: 'Fix an app that keeps crashing', text: 'The worker of the shop runs out of memory. Read what the AI found, and approve its fix.', to: at('worker', 'diagnosis') },
+  { icon: 'search', title: 'Ask, or ask for a change', text: 'Type “why is checkout slow” or “give the worker more memory” in the search box.', to: '/projects/storefront', first: () => { window.setTimeout(() => window.dispatchEvent(new Event('slipway:palette')), 350) } },
   { icon: 'rocket', title: 'Watch a push go live', text: 'A colleague pushes to the shop’s repository. See it build and take over.', to: at('web'), first: () => { startBuild(find('storefront', 'production', 'web'), { trigger: 'push', actor: INES }); changed() } },
   { icon: 'layers', title: 'Install an app', text: 'Pick one from the marketplace and watch it start.', to: '/marketplace' },
   { icon: 'git', title: 'Change a setting, then deploy it', text: 'Edit a variable. It waits until you review it and deploy.', to: at('web', 'variables') },

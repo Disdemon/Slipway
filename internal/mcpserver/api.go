@@ -27,6 +27,9 @@ type API struct {
 	HTTP *http.Client
 	// UserAgent names the agent in the audit log.
 	UserAgent string
+	// Header replaces the token with other headers, for requests that act as
+	// one that came in.
+	Header http.Header
 }
 
 // APIError is an error answer from the API.
@@ -61,7 +64,12 @@ func (a *API) do(ctx context.Context, method, path string, body, out any) error 
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	req.Header.Set("Authorization", "Bearer "+a.Token)
+	for k, v := range a.Header {
+		req.Header[k] = v
+	}
+	if a.Token != "" {
+		req.Header.Set("Authorization", "Bearer "+a.Token)
+	}
 	req.Header.Set("User-Agent", a.UserAgent)
 	res, err := a.client().Do(req)
 	if err != nil {

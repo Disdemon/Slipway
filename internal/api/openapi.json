@@ -361,6 +361,30 @@
     ],
     "type": "object"
    },
+   "AskRequest": {
+    "description": "A question or a change someone typed, where in the dashboard they were, and what was asked and answered before it.",
+    "properties": {
+     "earlier": {
+      "items": {
+       "$ref": "#/components/schemas/Turn"
+      },
+      "type": "array"
+     },
+     "environment": {
+      "type": "string"
+     },
+     "project": {
+      "type": "string"
+     },
+     "question": {
+      "type": "string"
+     },
+     "service": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "AuditCheck": {
     "description": "The outcome of checking the audit log's hash chain.",
     "properties": {
@@ -6815,6 +6839,10 @@
      },
      "summary": {
       "type": "string"
+     },
+     "wait": {
+      "description": "Has the plan wait for a person whatever the policies allow.",
+      "type": "boolean"
      }
     },
     "type": "object"
@@ -10157,6 +10185,18 @@
     },
     "type": "object"
    },
+   "Turn": {
+    "description": "A question asked before, and its answer.",
+    "properties": {
+     "answer": {
+      "type": "string"
+     },
+     "question": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "UpdateAppRequest": {
     "description": "",
     "properties": {
@@ -11116,6 +11156,45 @@
      "AI"
     ],
     "x-role": "Admin"
+   }
+  },
+  "/api/v1/ai/ask": {
+   "post": {
+    "description": "Answers with a line of JSON for each step while it works, and the answer last. What it changes waits: settings and variables in the review of their environment, and restarts, rollbacks and replicas for approval.",
+    "operationId": "askQuestionOrForChange",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AskRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/x-ndjson": {}
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Ask a question, or for a change",
+    "tags": [
+     "AI"
+    ],
+    "x-role": "Developer"
    }
   },
   "/api/v1/ai/plans": {
@@ -26478,6 +26557,7 @@
     "listDiagnoses",
     "diagnoseService",
     "showDiagnosis",
+    "askQuestionOrForChange",
     "listActionsAiCanTake",
     "listPlansOfEveryProject",
     "listProjectPlans",

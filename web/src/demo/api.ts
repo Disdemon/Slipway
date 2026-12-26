@@ -2,6 +2,7 @@ import {
   APIError, PRODUCTION, type AIPolicy, type api, type AITool, type Backup, type Brand, type Comparison, type CronJob, type CronRun, type HeldChanges, type HeldService, type InboxItem, type Move, type Node, type Project, type RecordQuery, type RepositoryLook,
   type Service, type SharedVariables, type Stack, type StatusPage, type Template, type TimelineEvent, type TimelineQuery, type WildcardCert, type MetricsRange,
 } from '../api'
+import { answer } from './ask'
 import { change as changeData, databaseHealth, listTables, page, query } from './data'
 import { alter, content, list as listFiles, put, save, treeOf } from './files'
 import { counts, recent, search } from './logs'
@@ -188,7 +189,8 @@ function inbox(): InboxItem[] {
 const tools: AITool[] = [
   { name: 'restart_service', title: 'Restart a service', description: 'Fresh containers from the same version.' }, { name: 'rollback_service', title: 'Roll back a service', description: 'Back to an earlier deploy that succeeded.' },
   { name: 'scale_service', title: 'Scale a service', description: 'More or fewer copies.' }, { name: 'set_env_var', title: 'Set a variable', description: 'A plain variable, never a secret.' }, { name: 'unset_env_var', title: 'Remove a variable', description: 'A plain variable, never a secret.' },
-  { name: 'deploy_image', title: 'Deploy an image', description: 'Another version of an image, for agents over MCP.' },
+  { name: 'deploy_image', title: 'Deploy an image', description: 'Another version of an image, for the search box and agents over MCP.' },
+  { name: 'change_settings', title: 'Change settings', description: 'Limits, the command and the health check, from the search box.' },
 ]
 const policies: AIPolicy[] = [{ id: 1, mode: 'auto', project: 'storefront', environment: 'staging', time_zone: 'UTC', created_by: YOU, created_at: ago(90 * DAY) }]
 const certificates: WildcardCert[] = [{ name: '*.preview.example.com', auto: true, status: 'issued', issued_at: ago(31 * DAY), not_after: iso(Date.now() + 59 * DAY) }]
@@ -623,6 +625,7 @@ export const demo: Demo = {
     const p = policies.find((p) => (!p.project || p.project === project) && (!p.environment || p.environment === env) && (!p.tools?.length || p.tools.includes(t.name)))
     return { ...t, decision: p ? { mode: p.mode, policy: p.id, reason: `Policy #${p.id}` } : { mode: 'approve' as const, reason: 'Slipway’s default policy' } }
   }),
+  ask: (req, heard, signal) => answer(req, heard, signal),
   aiPolicies: () => policies,
   addAIPolicy: (p) => { const n = { ...p, id: Math.max(0, ...policies.map((x) => x.id)) + 1, created_by: YOU, created_at: now() }; policies.unshift(n); return n },
   deleteAIPolicy: (id) => { policies.splice(policies.findIndex((p) => p.id === id), 1) },

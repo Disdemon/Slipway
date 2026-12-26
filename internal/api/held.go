@@ -8,17 +8,19 @@ import (
 
 // Changes held for review: see docs/adr/0065-reviewing-changes.md.
 
-// holdable lets a request ask for its change to be held, with review=auto,
-// where the environment has changes reviewed. Without it the change is
-// deployed at once.
+// holdable lets a request ask for its change to be held: with review=auto
+// where the environment has changes reviewed, with review=always anywhere.
+// Without it the change is deployed at once.
 func holdable(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Query().Get("review") {
 		case "":
 		case "auto":
 			r = r.WithContext(state.WithHold(r.Context(), state.HoldAuto))
+		case "always":
+			r = r.WithContext(state.WithHold(r.Context(), state.HoldAlways))
 		default:
-			writeError(w, http.StatusBadRequest, "review is auto or left out")
+			writeError(w, http.StatusBadRequest, "review is auto, always or left out")
 			return
 		}
 		h(w, r)

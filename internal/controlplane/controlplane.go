@@ -21,6 +21,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Disdemon/Slipway/internal/ai"
@@ -201,6 +202,8 @@ type ControlPlane struct {
 	ciHolds  map[string]time.Time
 	// newProvider replaces the AI provider, for tests.
 	newProvider func(state.AISettings) ai.Provider
+	// asks counts the questions being answered.
+	asks atomic.Int32
 	// investigated counts the investigations alerts started this hour;
 	// planPollEvery, if set, is how often a plan's deploys are checked, for
 	// tests.

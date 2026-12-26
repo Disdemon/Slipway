@@ -122,6 +122,7 @@ var auditActions = map[string]string{
 	"PUT /api/v1/ai":                                                           "ai.set",
 	"DELETE /api/v1/ai":                                                        "ai.delete",
 	"POST /api/v1/projects/{project}/services/{name}/diagnoses":                "service.diagnose",
+	"POST /api/v1/ai/ask":                                                      "ai.ask",
 	"POST /api/v1/projects/{project}/ai/plans":                                 "ai.plan.propose",
 	"POST /api/v1/projects/{project}/ai/plans/{id}/approve":                    "ai.plan.approve",
 	"POST /api/v1/projects/{project}/ai/plans/{id}/deny":                       "ai.plan.deny",
@@ -367,6 +368,11 @@ func (s *server) audited(h http.HandlerFunc) http.HandlerFunc {
 				e.Project = s
 			case "environment.create":
 				e.Environment = s
+			case "ai.ask":
+				e.Project, _ = m["project"].(string)
+				// What people type may be private, or a secret.
+				delete(m, "question")
+				delete(m, "earlier")
 			}
 		}
 		details := map[string]any{}
@@ -387,6 +393,9 @@ func (s *server) audited(h http.HandlerFunc) http.HandlerFunc {
 		}
 		if body != nil {
 			details["request"] = body
+		}
+		if askedFor(r.Context()) {
+			details["asked_ai"] = true
 		}
 		for k, v := range note.details {
 			details[k] = v
