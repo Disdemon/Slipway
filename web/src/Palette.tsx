@@ -272,6 +272,7 @@ export function Palette({ onSignOut }: { onSignOut: () => void }) {
       )) : []),
       { id: 'p:inbox', group: 'Go to', label: 'Inbox', hint: 'what happened', keywords: 'notifications unread news', go: openInbox },
       { id: 'p:alerts', group: 'Go to', label: 'Alerts', hint: '', go: () => navigate('/alerts') },
+      { id: 'p:appearance', group: 'Go to', label: 'Appearance', keywords: 'theme dark light color accent text size spacing clock', hint: '', go: () => navigate('/settings#appearance') },
       { id: 'p:settings', group: 'Go to', label: 'Settings and API tokens', hint: '', go: () => navigate('/settings') },
       { id: 'a:signout', group: 'Go to', label: 'Sign out', hint: '', go: onSignOut },
     )

@@ -134,6 +134,8 @@ type ControlPlane interface {
 	ListAlerts(ctx context.Context, firingOnly bool) ([]state.Alert, error)
 	Inbox(ctx context.Context, u state.User) (controlplane.Inbox, error)
 	Overview(ctx context.Context, u state.User) (controlplane.Overview, error)
+	Prefs(ctx context.Context, userID string) (state.Prefs, error)
+	ChangePrefs(ctx context.Context, userID string, change state.Prefs) (state.Prefs, error)
 	MarkInboxRead(ctx context.Context, userID string, items []string, to time.Time) error
 	ListAlertRules(ctx context.Context) ([]controlplane.AlertRule, error)
 	SetAlertRule(ctx context.Context, id string, patch controlplane.AlertRulePatch) (controlplane.AlertRule, error)
@@ -544,6 +546,8 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("GET /api/v1/inbox", view(s.inbox))
 	mux.HandleFunc("GET /api/v1/overview", view(s.overview))
 	mux.HandleFunc("POST /api/v1/inbox/read", view(s.readInbox))
+	mux.HandleFunc("GET /api/v1/prefs", view(s.prefs))
+	mux.HandleFunc("PATCH /api/v1/prefs", view(s.changePrefs))
 	mux.HandleFunc("GET /api/v1/alert-rules", view(s.listAlertRules))
 	mux.HandleFunc("PUT /api/v1/alert-rules/{rule}", admin(s.setAlertRule))
 	mux.HandleFunc("DELETE /api/v1/alert-rules/{rule}", admin(s.resetAlertRule))

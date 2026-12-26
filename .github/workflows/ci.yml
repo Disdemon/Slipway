@@ -75,6 +75,8 @@ jobs:
         run: |
           pnpm api-types
           git diff --exit-code -- src/api.gen.ts || (echo "Run 'pnpm api-types' in web/ and commit the result." && exit 1)
+      - name: Check that every theme can be read
+        run: node scripts/check-looks.mjs
       - run: pnpm build
 
   shell:

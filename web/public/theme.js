@@ -1,10 +1,15 @@
-// Sets the dashboard's theme before the first paint, so a light-mode reader
-// never sees a dark flash. A file, not inline, because the dashboard's
-// Content-Security-Policy allows only its own scripts. src/theme.ts keeps it
-// up to date afterwards.
+// Puts the chosen look on the page before the first paint, so nobody sees a
+// flash of another one. A file, not inline, because the dashboard's
+// Content-Security-Policy allows only its own scripts. src/theme.ts writes
+// what is read here, and keeps the page up to date afterwards.
 ;(function () {
-  var choice = null
-  try { choice = localStorage.getItem('slipway.theme') } catch (e) {}
-  var light = choice === 'light' || (choice !== 'dark' && matchMedia('(prefers-color-scheme: light)').matches)
-  document.documentElement.dataset.theme = light ? 'light' : 'dark'
+  var root = document.documentElement
+  var paint = {}
+  try {
+    paint = JSON.parse(localStorage.getItem('slipway.paint')) || { mode: localStorage.getItem('slipway.theme') }
+  } catch (e) {}
+  var mode = paint.mode === 'light' || paint.mode === 'dark' ? paint.mode : matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'
+  root.dataset.theme = mode
+  var vars = Object.assign({}, paint[mode], paint.sizes)
+  for (var name in vars) root.style.setProperty(name, vars[name])
 })()

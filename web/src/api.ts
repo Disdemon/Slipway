@@ -1230,6 +1230,8 @@ export const api = {
   setup: (code: string, email: string, password: string) =>
     call<{ user: User }>('POST', '/api/v1/auth/setup', { code, email, password }),
   logout: () => call<void>('POST', '/api/v1/auth/logout'),
+  prefs: () => call<Record<string, unknown>>('GET', '/api/v1/prefs'),
+  changePrefs: (change: Record<string, unknown>) => call<Record<string, unknown>>('PATCH', '/api/v1/prefs', change),
   changePassword: (current: string, password: string) =>
     call<{ user: User; totp_setup_required?: boolean }>('POST', '/api/v1/auth/password', { current_password: current, password }),
   members: () => call<{ members: User[] }>('GET', '/api/v1/members').then((r) => r.members),

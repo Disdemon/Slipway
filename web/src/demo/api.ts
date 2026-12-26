@@ -205,6 +205,9 @@ export const demo: Demo = {
   /* Signing in: always as the owner */
   session: () => ({ user: { ...members[0], last_seen_at: now() }, setup_needed: false }),
   logout: () => {},
+  // The browser keeps them, as it would for an account.
+  prefs: () => ({}),
+  changePrefs: (change) => change,
   members: () => members,
   addMember: (m) => { const u = { ...members[2], ...m, id: `usr_${hex(8, m.email)}`, created_at: now(), last_seen_at: null, must_change_password: true, totp: false }; members.push(u); return u },
   updateMember: (id, m) => Object.assign(members.find((x) => x.id === id)!, m),

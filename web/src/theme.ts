@@ -1,36 +1,48 @@
-// The dashboard's theme: the system's setting unless the member picks light
-// or dark, remembered in this browser. public/theme.js applies it before the
-// first paint; this keeps it current.
+import { varsOf, type Mode } from './looks'
+import { prefs, setPrefs, watchPrefs, type Prefs } from './prefs'
+
+// Puts the look someone chose on the page, and keeps what it worked out for
+// public/theme.js, which does the same before the first paint.
 export type ThemeChoice = 'system' | 'light' | 'dark'
 
-const KEY = 'slipway.theme'
 const media = window.matchMedia('(prefers-color-scheme: light)')
+const root = document.documentElement
 
-export function themeChoice(): ThemeChoice {
-  try {
-    const v = localStorage.getItem(KEY)
-    return v === 'light' || v === 'dark' ? v : 'system'
-  } catch {
-    return 'system'
-  }
-}
+/** modeOf is whether the page is light or dark now. */
+export const modeOf = (p: Prefs): Mode => p.mode ?? (media.matches ? 'light' : 'dark')
 
-function apply(choice: ThemeChoice) {
-  const light = choice === 'light' || (choice === 'system' && media.matches)
-  document.documentElement.dataset.theme = light ? 'light' : 'dark'
-}
+export const setTheme = (choice: ThemeChoice) => setPrefs({ mode: choice === 'system' ? undefined : choice })
 
-export function setTheme(choice: ThemeChoice) {
-  try {
-    if (choice === 'system') localStorage.removeItem(KEY)
-    else localStorage.setItem(KEY, choice)
-  } catch {
-    // Storage is off: the choice lasts until the page reloads.
-  }
-  apply(choice)
-}
+const between = (v: unknown, least: number, most: number) => (typeof v === 'number' && v >= least && v <= most ? v : 100)
 
-media.addEventListener('change', () => {
-  if (themeChoice() === 'system') apply('system')
+// sizesOf are the text and the room around things. Every length in the
+// dashboard is made of these two.
+const sizesOf = (p: Prefs) => ({
+  'font-size': between(p.size, 80, 150) === 100 ? '' : `${p.size}%`,
+  '--spacing': between(p.space, 70, 140) === 100 ? '' : `${(0.25 * p.space!) / 100}rem`,
 })
-apply(themeChoice())
+
+let put: string[] = []
+
+function apply() {
+  const p = prefs()
+  const vars = { dark: varsOf(p.look, 'dark', p.accent), light: varsOf(p.look, 'light', p.accent) }
+  const sizes = sizesOf(p)
+  const mode = modeOf(p)
+  root.dataset.theme = mode
+  const now = { ...vars[mode], ...sizes }
+  for (const k of put) if (!(k in now)) root.style.removeProperty(k)
+  for (const [k, v] of Object.entries(now)) root.style.setProperty(k, v)
+  put = Object.keys(now)
+  try {
+    localStorage.setItem('slipway.paint', JSON.stringify({ mode: p.mode, ...vars, sizes }))
+  } catch {
+    // Storage is off: the next page starts out in Slipway's own look.
+  }
+}
+
+media.addEventListener('change', apply)
+watchPrefs(apply)
+// What public/theme.js put there may be of a version before this one.
+put = Array.from(root.style)
+apply()

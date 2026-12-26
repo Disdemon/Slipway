@@ -14232,6 +14232,87 @@
     "x-role": "Admin"
    }
   },
+  "/api/v1/prefs": {
+   "get": {
+    "description": "Your theme, text size and so on, which follow you to every browser.",
+    "operationId": "showHowYouLikeDashboard",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Show how you like the dashboard",
+    "tags": [
+     "Logs, metrics and alerts"
+    ],
+    "x-role": "Viewer"
+   },
+   "patch": {
+    "description": "What you leave out stays; null removes one.",
+    "operationId": "changeHowYouLikeDashboard",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "example": {
+        "look": "nord",
+        "accent": null
+       },
+       "schema": {
+        "additionalProperties": {},
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": {},
+         "type": "object"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Change how you like the dashboard",
+    "tags": [
+     "Logs, metrics and alerts"
+    ],
+    "x-role": "Viewer"
+   }
+  },
   "/api/v1/previews": {
    "get": {
     "operationId": "listEveryPreview",
@@ -24685,6 +24766,8 @@
     "showOverviewOfHomePage",
     "listNotifications",
     "markNotificationsAsRead",
+    "showHowYouLikeDashboard",
+    "changeHowYouLikeDashboard",
     "listAlerts",
     "listAlertRules",
     "changeAlertRule",
