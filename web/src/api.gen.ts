@@ -376,6 +376,52 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/brand": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Show the dashboard's name and look
+         * @description Anyone can read it: the sign-in page shows it.
+         */
+        get: operations["showDashboardNameAndLook"];
+        /**
+         * Change the dashboard's name and look
+         * @description look and accent are for members who have not chosen theirs. What you leave out goes back to Slipway's own; the logo stays.
+         */
+        put: operations["changeDashboardNameAndLook"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/brand/logo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Show the logo */
+        get: operations["showLogo"];
+        /**
+         * Change the logo
+         * @description The body is the picture: PNG, JPEG, WebP or SVG, at most 512 KB.
+         */
+        put: operations["changeLogo"];
+        post?: never;
+        /** Go back to Slipway's logo */
+        delete: operations["goBackToSlipwayLogo"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/certificates": {
         parameters: {
             query?: never;
@@ -3950,6 +3996,15 @@ export interface components {
             password_set?: boolean;
             username?: string;
         };
+        /** @description The name and look a team gives its dashboard. What is empty is Slipway's own. */
+        Brand: {
+            accent?: string;
+            /** @description Names the logo's content, and changes with it. */
+            logo?: string;
+            /** @description `look` and `accent` are for members who have not chosen theirs. */
+            look?: string;
+            name?: string;
+        };
         /** @description One build of a service. */
         Build: {
             /** @description Links to the check that holds or failed the build. */
@@ -6228,6 +6283,11 @@ export interface components {
             /** @description The services whose deploys the pending one waits for. */
             waits?: components["schemas"]["Wait"][];
         };
+        SetBrandRequest: {
+            accent?: string;
+            look?: string;
+            name?: string;
+        };
         /** @description The limits of all builds on the node together. 0 or no body means half the node's cores or memory. */
         SetBuilderRequest: {
             cpu_millis?: number;
@@ -7947,6 +8007,166 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    showDashboardNameAndLook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Brand"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    changeDashboardNameAndLook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "name": "Acme Cloud",
+                 *       "accent": "#f97316"
+                 *     }
+                 */
+                "application/json": components["schemas"]["SetBrandRequest"];
+            };
+        };
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Brand"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    showLogo: {
+        parameters: {
+            query?: {
+                /** @description The logo's version. With it, the answer may be cached. */
+                v?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    changeLogo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": unknown;
+            };
+        };
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Brand"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    goBackToSlipwayLogo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Brand"];
+                };
             };
             /** @description What is wrong. */
             default: {

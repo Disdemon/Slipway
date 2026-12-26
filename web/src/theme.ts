@@ -1,3 +1,4 @@
+import { brand, watchBrand } from './brand'
 import { varsOf, type Mode } from './looks'
 import { prefs, setPrefs, watchPrefs, type Prefs } from './prefs'
 
@@ -10,6 +11,9 @@ const root = document.documentElement
 
 /** modeOf is whether the page is light or dark now. */
 export const modeOf = (p: Prefs): Mode => p.mode ?? (media.matches ? 'light' : 'dark')
+
+// chosen is the member's look, or the team's for who has not chosen.
+export const chosen = (p: Prefs) => ({ look: p.look ?? brand().look, accent: p.accent ?? (p.look ? undefined : brand().accent) })
 
 export const setTheme = (choice: ThemeChoice) => setPrefs({ mode: choice === 'system' ? undefined : choice })
 
@@ -26,7 +30,8 @@ let put: string[] = []
 
 function apply() {
   const p = prefs()
-  const vars = { dark: varsOf(p.look, 'dark', p.accent), light: varsOf(p.look, 'light', p.accent) }
+  const { look, accent } = chosen(p)
+  const vars = { dark: varsOf(look, 'dark', accent), light: varsOf(look, 'light', accent) }
   const sizes = sizesOf(p)
   const mode = modeOf(p)
   root.dataset.theme = mode
@@ -43,6 +48,7 @@ function apply() {
 
 media.addEventListener('change', apply)
 watchPrefs(apply)
+watchBrand(apply)
 // What public/theme.js put there may be of a version before this one.
 put = Array.from(root.style)
 apply()

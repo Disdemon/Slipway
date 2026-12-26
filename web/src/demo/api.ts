@@ -1,5 +1,5 @@
 import {
-  APIError, PRODUCTION, type AIPolicy, type api, type AITool, type Backup, type Comparison, type CronJob, type CronRun, type HeldChanges, type HeldService, type InboxItem, type Move, type Node, type Project, type RepositoryLook,
+  APIError, PRODUCTION, type AIPolicy, type api, type AITool, type Backup, type Brand, type Comparison, type CronJob, type CronRun, type HeldChanges, type HeldService, type InboxItem, type Move, type Node, type Project, type RepositoryLook,
   type Service, type SharedVariables, type Stack, type StatusPage, type Template, type TimelineEvent, type TimelineQuery, type WildcardCert, type MetricsRange,
 } from '../api'
 import { change as changeData, listTables, page, query } from './data'
@@ -17,6 +17,7 @@ import { PROD, YOU, builds, copies, databaseSpec, deploys, engineSpecs, key, key
 type API = typeof api
 export type Demo = { [K in keyof API]?: (...a: Parameters<API[K]>) => Awaited<ReturnType<API[K]>> | Promise<Awaited<ReturnType<API[K]>>> }
 
+const brand: Brand = {}
 export const refuse = (what = 'This is left out of the demo. On your own server it works.') => { throw new APIError(what, 403) }
 const later = (ms: number, f: () => void) => window.setTimeout(() => { f(); changed() }, ms)
 const range = { '1h': HOUR, '6h': 6 * HOUR, '24h': DAY, '7d': 7 * DAY }
@@ -203,8 +204,11 @@ const commonPorts: Record<string, number> = { nginx: 80, caddy: 80, httpd: 80, g
 
 export const demo: Demo = {
   /* Signing in: always as the owner */
-  session: () => ({ user: { ...members[0], last_seen_at: now() }, setup_needed: false }),
+  session: () => ({ user: { ...members[0], last_seen_at: now() }, setup_needed: false, brand }),
   logout: () => {},
+  setBrand: (b) => Object.assign(brand, { name: b.name || undefined, look: b.look || undefined, accent: b.accent || undefined }),
+  setBrandLogo: (file) => Object.assign(brand, { logo: URL.createObjectURL(file) }),
+  removeBrandLogo: () => Object.assign(brand, { logo: undefined }),
   // The browser keeps them, as it would for an account.
   prefs: () => ({}),
   changePrefs: (change) => change,

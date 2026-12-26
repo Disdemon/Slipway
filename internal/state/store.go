@@ -734,6 +734,13 @@ type Store interface {
 	ListAlerts(ctx context.Context, firingOnly bool, limit int) ([]Alert, error)
 	// PruneAlerts deletes alerts resolved before a time.
 	PruneAlerts(ctx context.Context, before time.Time) error
+	// Brand returns the name and look the team gives its dashboard.
+	Brand(ctx context.Context) (Brand, error)
+	// SetBrand saves them, except for the logo.
+	SetBrand(ctx context.Context, b Brand, now time.Time) error
+	BrandLogo(ctx context.Context) (BrandLogo, error)
+	// SetBrandLogo saves the logo; one without data removes it.
+	SetBrandLogo(ctx context.Context, l BrandLogo, now time.Time) error
 	// Prefs returns how a member likes the dashboard.
 	Prefs(ctx context.Context, userID string) (Prefs, error)
 	// ChangePrefs sets the preferences named and leaves the others; null

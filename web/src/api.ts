@@ -23,6 +23,8 @@ export const can = (u: Pick<User, 'role'>, role: Role) => (rank[u.role] ?? 0) >=
 export const roleTitle = (r: Role) => r[0].toUpperCase() + r.slice(1)
 
 // TeamSettings are the rules for every member.
+// Brand is the team's own name and look; logo names the picture's content.
+export type Brand = { name?: string; look?: string; accent?: string; logo?: string }
 export type TeamSettings = { require_totp: boolean; require_sso?: boolean; updated_at?: string }
 // password is empty for a member who signs in only with single sign-on.
 export type NewMember = { email: string; password: string; role: Role; all_projects: boolean; projects: string[] }
@@ -1205,7 +1207,7 @@ const alertRulesPath = (project?: string) =>
   project ? `/api/v1/projects/${encodeURIComponent(project)}/alert-rules` : '/api/v1/alert-rules'
 
 export const api = {
-  session: async (): Promise<{ user?: User; setup_needed: boolean; totp_setup_required?: boolean; sign_in?: SignInOptions }> => {
+  session: async (): Promise<{ user?: User; setup_needed: boolean; totp_setup_required?: boolean; sign_in?: SignInOptions; brand?: Brand }> => {
     const res = await fetch('/api/v1/auth/session', { credentials: 'same-origin' })
     return res.json()
   },
@@ -1230,6 +1232,14 @@ export const api = {
   setup: (code: string, email: string, password: string) =>
     call<{ user: User }>('POST', '/api/v1/auth/setup', { code, email, password }),
   logout: () => call<void>('POST', '/api/v1/auth/logout'),
+  setBrand: (b: Pick<Brand, 'name' | 'look' | 'accent'>) => call<Brand>('PUT', '/api/v1/brand', b),
+  setBrandLogo: async (file: Blob): Promise<Brand> => {
+    const res = await fetch('/api/v1/brand/logo', { method: 'PUT', headers: { 'X-Slipway-Request': '1', 'Content-Type': 'application/octet-stream' }, body: file, credentials: 'same-origin' })
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok) throw new APIError(data.error ?? `slipd answered ${res.status}`, res.status, false, data)
+    return data
+  },
+  removeBrandLogo: () => call<Brand>('DELETE', '/api/v1/brand/logo'),
   prefs: () => call<Record<string, unknown>>('GET', '/api/v1/prefs'),
   changePrefs: (change: Record<string, unknown>) => call<Record<string, unknown>>('PATCH', '/api/v1/prefs', change),
   changePassword: (current: string, password: string) =>
