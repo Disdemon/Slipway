@@ -1,6 +1,8 @@
 import { useSyncExternalStore } from 'react'
 import { api } from './api'
 import type { HomePanel } from './home'
+import type { ListColumn } from './pages/ServiceList'
+import type { ProjectPrefs } from './projects'
 
 // How someone likes the dashboard (ADR-095). It is kept on their account, so
 // it follows them, and in this browser, so the page starts out right.
@@ -10,6 +12,11 @@ export type Prefs = {
   accent?: string // #rrggbb instead of the look's
   size?: number // text, in percent
   space?: number // the room around things, in percent
+  // views is how a project's apps are shown; unset, on the map.
+  views?: Record<string, 'cards' | 'list'>
+  // list is how lists of apps are sorted, and the columns taken out of them.
+  list?: { by?: ListColumn; down?: boolean; hide?: ListColumn[] }
+  projects?: ProjectPrefs // their order and colors; see projects.ts
   home?: HomePanel[] // how Home is arranged; see home.ts
   clock?: 12 | 24 // unset, as the browser has it
   // panelWidth is the service panel's, in pixels; unset, it follows the window.

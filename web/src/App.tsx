@@ -1,16 +1,17 @@
 import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, can, roleTitle, setUnauthorizedHandler, type SignInOptions, type User } from './api'
-import { useCluster, worst } from './cluster'
+import { useCluster } from './cluster'
 import { LiveProvider, queries, useLive, useResource } from './live'
 import { Palette } from './Palette'
 import { Shortcuts } from './Shortcuts'
-import { Link, navigate, projectPath, useRoute } from './router'
+import { Link, navigate, useRoute } from './router'
 import { InboxButton, InboxPanel, useInbox } from './Inbox'
 import { MeContext } from './me'
 import { Alerts, AppPage, ApprovalsPage, AuditPage, DuplicateHost, Home, Login, Marketplace, PasswordGate, ProjectPage, ServerPage, Servers, Settings, Setup, TwoFactorGate, UptimePage, fetchPages } from './pages'
 import { TwoFactorBanner } from './TwoFactorBanner'
 import { BrandMark, keepBrand, useName } from './brand'
 import { loadPrefs, usePrefs } from './prefs'
+import { SidebarProjects } from './SidebarProjects'
 import { setTheme, type ThemeChoice } from './theme'
 import { ErrorNote, Icon, Loading, Menu, MenuItem, StatusDot, Toaster, MenuChoice, type IconName } from './ui'
 
@@ -198,19 +199,7 @@ function Sidebar({ user, onSignOut, open, inbox }: { user: User; onSignOut: () =
 
       <nav className="mt-4 min-h-0 flex-1 space-y-0.5 overflow-y-auto px-3">
         {item('/', 'home', 'Home', route.page === 'projects')}
-        <div role="group" aria-label="Projects" className="space-y-0.5 pb-2">
-          {projects.map((p) => {
-            const h = data ? worst(data.services.filter((s) => s.project === p.name), data.nodes) : undefined
-            const active = p.name === current
-            return (
-              <Link key={p.id} to={projectPath(p.name)}
-                className={`flex h-8 items-center gap-2.5 rounded-lg pl-9 pr-2.5 text-sm transition-colors ${active ? 'bg-raised text-zinc-100' : 'text-zinc-400 hover:bg-raised/60 hover:text-zinc-100'}`}>
-                <span className="truncate">{p.name}</span>
-                {h && h.tone !== 'ok' && h.tone !== 'idle' && <span className="ml-auto" title={h.label}><StatusDot tone={h.tone} /></span>}
-              </Link>
-            )
-          })}
-        </div>
+        {data && <SidebarProjects projects={projects} services={data.services} nodes={data.nodes} current={current} />}
         {item('/marketplace', 'tidy', 'Marketplace', route.page === 'marketplace' || route.page === 'app')}
         {item('/servers', 'server', 'Servers', route.page === 'servers' || route.page === 'server',
           data && <span className="text-xs tabular-nums text-zinc-500">{data.nodes.filter((n) => n.connected).length}/{data.nodes.length}</span>)}
