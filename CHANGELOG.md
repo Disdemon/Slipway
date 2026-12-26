@@ -7,6 +7,14 @@ workflow fails for a tag without one.
 
 - The dashboard uses the whole window, however wide. An open app sits beside the
   map instead of over it: drag its edge to make it wider, or open it as a full page.
+- Home has the buttons for what needs you: restart an app, open its logs, or read
+  and approve a proposed fix.
+- Home, the activity page and the marks on charts call a deploy by its commit
+  message or by what was changed, no longer "Deploy #19".
+- Logs, charts and lists all show the time the way your browser does. Logs used 24
+  hours whatever the rest did.
+- Uptime says how many days it covers when a check is younger than 30 days, and
+  100% now means never down.
 - When GitHub or another git host is too busy to answer, or the connection breaks,
   Slipway tries twice more before it says that a branch or a file cannot be read.
 

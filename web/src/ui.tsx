@@ -2,6 +2,7 @@ import { Fragment, useEffect, useMemo, useRef, useState, type ButtonHTMLAttribut
 import { Dialog } from '@base-ui/react/dialog'
 import { Menu as BaseMenu } from '@base-ui/react/menu'
 import { Tabs as BaseTabs } from '@base-ui/react/tabs'
+import { dayClock, exact } from './clock'
 
 export type Tone = 'ok' | 'busy' | 'warn' | 'bad' | 'idle'
 
@@ -309,7 +310,7 @@ export function duration(from?: string, to?: string): string {
 // localTimes writes the times in one of slipd's messages, which are in UTC,
 // as this browser's.
 export const localTimes = (text: string) =>
-  text.replace(/\b\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ/g, (t) => new Date(t).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }))
+  text.replace(/\b\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ/g, (t) => dayClock(t))
 
 export function Time({ iso }: { iso?: string | null }) {
   // Re-render each minute so relative times stay right.
@@ -319,7 +320,7 @@ export function Time({ iso }: { iso?: string | null }) {
     return () => window.clearInterval(t)
   }, [])
   if (!iso) return <span className="text-zinc-500">never</span>
-  return <time dateTime={iso} title={new Date(iso).toLocaleString()}>{ago(iso)}</time>
+  return <time dateTime={iso} title={exact(iso)}>{ago(iso)}</time>
 }
 
 // overlayOpen reports whether a dialog or a menu has the keyboard.

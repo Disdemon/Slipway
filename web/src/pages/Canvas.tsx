@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { api, type Environment, type EnvTraffic, type Node, type Project, type Service } from '../api'
 import { bytes, percent } from '../charts'
+import { exact } from '../clock'
 import { healthOf, isStorage, kindOf, plural, privateHost, references, publicAddress } from '../cluster'
-import { leftOut } from '../held'
 import { ServiceTile } from '../logos'
 import type { Health } from '../diagnose'
 import { useCan } from '../me'
 import { useResource } from '../live'
 import { navigate, servicePath, type PanelTab } from '../router'
 import { Duplicate } from './Duplicate'
-import { Confirm, ContextMenu, Icon, Button, MenuItem, Pill, Status, StatusDot, Time, toast, type IconName, MenuRule } from '../ui'
+import { ContextMenu, Icon, Button, MenuItem, Pill, Status, StatusDot, Time, toast, type IconName, MenuRule } from '../ui'
+import { canRestart, Restart } from './Restart'
 import { StackList } from './Stacks'
 
 export type CreateKind = 'git' | 'image' | 'database' | 'template' | 'compose'
@@ -250,24 +251,6 @@ function Phone({ project: p, env, nodes, selected, list, visitors }: CanvasProps
       {menu && shown && <CardMenu key={menu.name} s={shown} at={menu} onClose={() => setMenu(null)} />}
       {restart && <Restart s={restart} onClose={() => setRestart(null)} />}
     </div>
-  )
-}
-
-const canRestart = (s: Service) => !!s.spec.image && !s.moves?.some((m) => !m.finished_at)
-
-// Restart is a redeploy, under the name people look for.
-function Restart({ s, onClose }: { s: Service; onClose: () => void }) {
-  // Two of these cannot run side by side (ADR-006).
-  const offline = !!(s.spec.volumes?.length || s.spec.ports?.length)
-  const once = !!s.spec.once
-  return (
-    <Confirm title={once ? `Run ${s.name} again?` : `Restart ${s.name}?`} confirm={once ? 'Run again' : 'Restart'}
-      body={once ? <>It runs again from the start.{leftOut(s)}</>
-        : <>It starts again with the same version. {offline ? 'It is offline for a moment, as only one copy can use its files or port.' : 'The current one keeps running until the new one is ready.'}{leftOut(s)}</>}
-      onConfirm={async () => {
-        await api.redeploy(s.project, s.environment, s.name)
-        toast(once ? `Running ${s.name} again` : `Restarting ${s.name}`)
-      }} onClose={onClose} />
   )
 }
 
@@ -581,7 +564,7 @@ function Usage({ s }: { s: Service }) {
   const { cpu, memory } = s.in_use!
   const limit = s.spec.memory_bytes
   return (
-    <span className="tabular-nums" title={`Now: ${percent(cpu)} of a CPU core, ${bytes(memory)} of memory${limit ? ` of its ${bytes(limit)} limit` : ''}. Changed ${new Date(s.updated_at).toLocaleString()}.`}>
+    <span className="tabular-nums" title={`Now: ${percent(cpu)} of a CPU core, ${bytes(memory)} of memory${limit ? ` of its ${bytes(limit)} limit` : ''}. Changed ${exact(s.updated_at)}.`}>
       {percent(cpu)} CPU <span className="text-zinc-600">·</span> <span className={limit && memory > 0.9 * limit ? 'text-amber-300' : ''}>{bytes(memory)}</span>
     </span>
   )

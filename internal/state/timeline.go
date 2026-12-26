@@ -47,6 +47,10 @@ type TimelineEvent struct {
 	Message string `json:"message,omitempty"`
 	// Number is the deploy's, backup's or cron run's.
 	Number int `json:"number,omitempty"`
+	// Commit is what a deploy was built from, and CommitTitle the first line
+	// of its message.
+	Commit      string `json:"commit,omitempty"`
+	CommitTitle string `json:"commit_title,omitempty"`
 	// URL links to the check that holds or refused a commit.
 	URL string `json:"url,omitempty"`
 	// Until is when an alert resolved, or a deploy finished.
@@ -202,8 +206,9 @@ func (s *PostgresStore) Timeline(ctx context.Context, f TimelineFilter) ([]Timel
 func (s *PostgresStore) timelineDeploys(ctx context.Context, f TimelineFilter) ([]TimelineEvent, error) {
 	q := serviceScope(f)
 	sql := q.sql(`SELECT x.created_at, p.name, e.name, s.name, coalesce(s.node_id, ''), x.number, x.status, x.message,
-		coalesce(x.rollback_of, 0), x.automatic, x.changes, x.actor, x.actor_address, x.finished_at
-		FROM deploys x`+serviceJoin, "x.created_at", f)
+		coalesce(x.rollback_of, 0), x.automatic, x.changes, x.actor, x.actor_address, x.finished_at,
+		coalesce(b.commit, ''), coalesce(b.title, '')
+		FROM deploys x LEFT JOIN builds b ON b.service_id = x.service_id AND b.deploy = x.number`+serviceJoin, "x.created_at", f)
 	rows, err := s.pool.Query(ctx, sql, q.args...)
 	if err != nil {
 		return nil, err
@@ -215,7 +220,7 @@ func (s *PostgresStore) timelineDeploys(ctx context.Context, f TimelineFilter) (
 		var automatic bool
 		var changes []byte
 		if err := row.Scan(&ev.At, &ev.Project, &ev.Environment, &ev.Service, &ev.NodeID, &ev.Number, &status, &ev.Message,
-			&rollbackOf, &automatic, &changes, &ev.Actor, &ev.Address, &ev.Until); err != nil {
+			&rollbackOf, &automatic, &changes, &ev.Actor, &ev.Address, &ev.Until, &ev.Commit, &ev.CommitTitle); err != nil {
 			return ev, err
 		}
 		_ = json.Unmarshal(changes, &ev.Changes)

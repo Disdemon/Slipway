@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { api, can, roleTitle, type Token, type User } from '../api'
+import { fullDay } from '../clock'
 import { useCluster } from '../cluster'
 import { useResource } from '../live'
 import { Link } from '../router'
@@ -170,7 +171,7 @@ export function Settings({ user, onUser, onSignOut }: { user: User; onUser: (u: 
                     <span className="font-mono">{t.prefix}…</span> · made <Time iso={t.created_at} /> · used <Time iso={t.last_used_at} />
                     {t.read_only && <> · read only</>}
                     {t.projects?.length ? <> · only {t.projects.join(', ')}</> : null}
-                    {t.expires_at && <> · expires {new Date(t.expires_at).toLocaleDateString()}</>}
+                    {t.expires_at && <> · expires {fullDay(t.expires_at)}</>}
                   </div>
                 </div>
                 <Button variant="ghost" className="text-xs" onClick={() => setRevoke(t)}>Revoke</Button>

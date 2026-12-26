@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { api, auditExportURL, type AuditCheck, type AuditEntry, type AuditFilter } from '../api'
+import { exact } from '../clock'
 import { Link, projectPath } from '../router'
 import { useResource } from '../live'
 import { Button, Card, Code, Empty, ErrorNote, Pill, Time, type Tone, Page } from '../ui'
@@ -152,7 +153,7 @@ export function AuditLog({ project }: { project?: string }) {
                   {open === e.seq && (
                     <tr className="bg-canvas/60">
                       <td colSpan={6} className="space-y-2 px-5 py-3 text-xs text-zinc-400">
-                        <div>Entry #{e.seq} · {new Date(e.at).toLocaleString()}{e.user_agent && <> · {e.user_agent}</>}</div>
+                        <div>Entry #{e.seq} · {exact(e.at)}{e.user_agent && <> · {e.user_agent}</>}</div>
                         {e.details && Object.keys(e.details).length > 0 && (
                           <pre className="max-h-64 overflow-auto rounded-lg border border-line bg-canvas p-3 font-mono text-xs text-zinc-300">
                             {JSON.stringify(e.details, null, 2)}

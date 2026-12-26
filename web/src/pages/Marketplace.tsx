@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { api, type Template } from '../api'
+import { fullDay } from '../clock'
 import { AppMark, hasMark } from '../logos'
 import { Link, address, here, marketPath, navigate } from '../router'
 import { ErrorNote, Icon, Loading, overlayOpen, typing } from '../ui'
@@ -33,7 +34,7 @@ export const isOwn = (t: Template) => t.tier === 'own'
 export const isTested = (t: Template) => t.tier === 'verified'
 // starts is whether it is known to start: a test server started it.
 const starts = (t: Template) => isTested(t) || !!t.tried?.ok
-export const triedOn = (t: Template) => new Date(`${t.tried?.at}T12:00:00Z`).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })
+export const triedOn = (t: Template) => fullDay(`${t.tried?.at}T12:00:00Z`)
 
 // A logo is drawn for a white page or a black one, and nobody says which: a
 // look at its pixels does. dark needs a light tile behind it, light a dark

@@ -20,7 +20,15 @@ const selectClass = 'h-8 w-full rounded-lg border border-line bg-canvas px-2 tex
 const statusTone: Record<UptimeCheck['status'], Tone> = { up: 'ok', down: 'bad', unknown: 'idle', maintenance: 'warn' }
 const statusText: Record<UptimeCheck['status'], string> = { up: 'Up', down: 'Down', unknown: 'No data', maintenance: 'In maintenance' }
 
-const pct = (v: number | undefined) => (v === undefined || v < 0 ? '—' : `${(100 * v).toFixed(v >= 0.9995 ? 1 : 2)}%`)
+// Rounded down, so that 100% means never down.
+const pct = (v: number | undefined) => (v === undefined || v < 0 ? '—' : v >= 1 ? '100%' : `${(Math.floor(v * 10_000) / 100).toFixed(2)}%`)
+
+// period is the time an uptime is of: a check younger than the days asked for
+// has only its own.
+function period(c: UptimeCheck, days: number): string {
+  const age = Math.floor((Date.now() - Date.parse(c.created_at)) / 864e5)
+  return days === 1 ? '24 hours' : age >= days ? `${days} days` : age > 1 ? `${age} days` : age === 1 ? '1 day' : 'since today'
+}
 
 function errorText(e: unknown) {
   return e instanceof Error ? e.message : String(e)
@@ -116,7 +124,7 @@ function ChecksTab({ checks, loading, reload }: { checks: UptimeCheck[]; loading
                   <div className="hidden 3xl:block"><Bars days={c.days} n={long ? 90 : 30} /></div>
                   <div className="text-right text-sm tabular-nums">
                     <div className="text-zinc-200">{pct(c.uptime['30d'])}</div>
-                    <div className="text-xs text-zinc-500">{c.last_checked_at ? `30 days · ${c.last_latency_ms} ms` : '30 days'}</div>
+                    <div className="text-xs text-zinc-500">{period(c, 30)}{c.last_checked_at && ` · ${c.last_latency_ms} ms`}</div>
                   </div>
                 </button>
               </li>
@@ -257,11 +265,12 @@ function CheckDetail({ check, onClose, onChanged }: { check: UptimeCheck; onClos
           <Bars days={c.days} tall />
           <div className="mt-1.5 flex justify-between text-xs text-zinc-500"><span>90 days ago</span><span>Today</span></div>
         </div>
-        <div className="grid grid-cols-4 gap-2 text-center">
-          {(['1d', '7d', '30d', '90d'] as const).map((k) => (
+        <div className="grid auto-cols-fr grid-flow-col gap-2 text-center">
+          {/* Once two would show the same days, the longer is left out. */}
+          {(['1d', '7d', '30d', '90d'] as const).filter((k, i, all) => i === 0 || period(c, parseInt(k)) !== period(c, parseInt(all[i - 1]))).map((k) => (
             <div key={k} className="rounded-lg border border-line bg-canvas py-2">
               <div className="text-sm font-semibold tabular-nums text-zinc-100">{pct(c.uptime[k])}</div>
-              <div className="text-xs text-zinc-500">{k === '1d' ? '24 hours' : k.replace('d', ' days')}</div>
+              <div className="text-xs text-zinc-500">{period(c, parseInt(k))}</div>
             </div>
           ))}
         </div>

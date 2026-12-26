@@ -764,6 +764,9 @@ export type TimelineEvent = {
   status?: 'ok' | 'failed' | 'pending' | 'superseded' | 'firing' | 'resolved' | 'skipped' | 'waiting' | 'ci_failed'
   message?: string
   number?: number
+  // commit and commit_title are what a deploy was built from.
+  commit?: string
+  commit_title?: string
   url?: string
   until?: string
   // actor and address are shown to admins only.

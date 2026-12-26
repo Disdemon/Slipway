@@ -1,5 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { api, PRODUCTION, type Backup, type BackupSchedule, type DrillSchedule, type Engine, type Service, type VolumeBackup } from '../api'
+import { dayClock, exact } from '../clock'
 import { isStorage, references } from '../cluster'
 import { staged } from '../held'
 import { ServiceTile } from '../logos'
@@ -482,7 +483,7 @@ function PITRSection({ s, configured, onChanged }: { s: Service; configured: boo
           <div className="space-y-1.5 rounded-xl border border-line px-4 py-3 text-sm">
             {v.from && v.until
               ? <Status tone={v.error ? 'warn' : 'ok'}>
-                  Can restore to any time from {new Date(v.from).toLocaleString()} to {new Date(v.until).toLocaleString()}
+                  Can restore to any time from {dayClock(v.from)} to {dayClock(v.until)}
                 </Status>
               : <Status tone="busy">Waiting for the first base backup and log</Status>}
             <p className="text-xs text-zinc-500">
@@ -534,7 +535,7 @@ function RestoredSection({ s, onChanged }: { s: Service; onChanged: () => void }
   const deploy = useCan('developer')
   const [confirm, setConfirm] = useState(false)
   const [switched, setSwitched] = useState<string[] | null>(null)
-  const to = r.target ? `as of ${new Date(r.target).toLocaleString()}` : 'to the end of its shipped log'
+  const to = r.target ? `as of ${exact(r.target)}` : 'to the end of its shipped log'
   return (
     <Section title="Point-in-time restore" hint={`of ${r.service}`}>
       <div className="flex flex-wrap items-center gap-3 rounded-xl border border-line px-4 py-3 text-sm">

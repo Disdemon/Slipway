@@ -1,6 +1,7 @@
 import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useVirtualizer, type Virtualizer } from '@tanstack/react-virtual'
 import { Icon } from '../ui'
+import { clockSeconds, exact, shortDay } from '../clock'
 
 // What the live and the stored logs share: lines with their time in the
 // reader's own timezone, coloured by how bad they are, in a box that stays at
@@ -46,8 +47,8 @@ export function LineTime({ iso }: { iso: string }) {
   const at = new Date(iso)
   const today = at.toDateString() === new Date().toDateString()
   return (
-    <time dateTime={iso} title={at.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'medium' })} className="shrink-0 select-none tabular-nums text-zinc-500">
-      {!today && `${at.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} `}{at.toLocaleTimeString(undefined, { hour12: false })}
+    <time dateTime={iso} title={exact(at)} className="shrink-0 select-none tabular-nums text-zinc-500">
+      {!today && `${shortDay(at)} `}{clockSeconds(at)}
     </time>
   )
 }

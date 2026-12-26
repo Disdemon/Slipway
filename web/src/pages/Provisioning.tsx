@@ -1,5 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { api, type CloudProvider, type CloudServer, type DNSStatus, type HostDNS, type WildcardCert } from '../api'
+import { fullDay } from '../clock'
 import { useResource } from '../live'
 import { Button, Card, Code, Confirm, Empty, ErrorNote, Field, Icon, Input, Modal, Pill, Status, Time, Loading } from '../ui'
 
@@ -211,7 +212,7 @@ export function CertificatesCard() {
               <div className="flex items-center gap-3">
                 <span className="min-w-0 flex-1 truncate font-mono text-xs text-zinc-100">{c.name}</span>
                 {c.auto && <Pill>previews</Pill>}
-                <span className="text-xs text-zinc-500">{c.not_after ? <>expires {new Date(c.not_after).toLocaleDateString()}</> : 'not issued yet'}</span>
+                <span className="text-xs text-zinc-500">{c.not_after ? <>expires {fullDay(c.not_after)}</> : 'not issued yet'}</span>
                 <Status tone={certTone[c.status]}>{c.status}</Status>
                 <Button size="sm" variant="ghost" onClick={() => renew(c)} title="Issue it again now"><Icon name="refresh" className="size-3.5" /></Button>
                 {!c.auto && <Button size="sm" variant="ghost" onClick={() => setRemove(c)} title="Remove"><Icon name="trash" className="size-3.5" /></Button>}

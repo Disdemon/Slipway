@@ -1,4 +1,5 @@
 import type { Build, Deploy, Node, Service } from './api'
+import { exact } from './clock'
 import { ago, type Tone } from './ui'
 
 // Health is a service's state in one line, and why, for the spec's test:
@@ -24,7 +25,7 @@ export function diagnose(s: Service, node?: Node, deploys?: Deploy[], builds?: B
       tone: 'warn',
       label: `${node.hostname} is disconnected`,
       short: 'Server offline',
-      detail: `Slipway has not heard from ${node.id} since ${node.last_seen ? new Date(node.last_seen).toLocaleString() : 'it joined'}. The service may still be running there.`,
+      detail: `Slipway has not heard from ${node.id} since ${node.last_seen ? exact(node.last_seen) : 'it joined'}. The service may still be running there.`,
     }
   }
   const move = s.moves?.find((m) => !m.finished_at)

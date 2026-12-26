@@ -554,7 +554,7 @@ export const demo: Demo = {
   deleteAlertChannel: (id) => { channels.splice(channels.findIndex((c) => c.id === id), 1) },
   testAlertChannel: () => refuse('The demo sends nothing. On your own server a message would arrive now.'),
   smtp: () => ({ configured: true, host: 'mail.example.com', port: 587, security: 'starttls', username: 'slipway', from: 'Slipway <slipway@example.com>', password_set: true }),
-  uptimeChecks: () => checks.map((c) => ({ ...c, last_checked_at: ago(9000), days: days(c).slice(-30) })),
+  uptimeChecks: () => checks.map((c) => ({ ...c, last_checked_at: ago(9000), days: days(c) })),
   uptimeCheck: (_, id) => { const c = checks.find((c) => c.id === id); return c ? { ...c, last_checked_at: ago(9000), days: days(c) } : refuse('there is no such check') },
   addUptimeCheck: (project, c) => { const n = check(project, c.target ?? '', 40 + Math.round(60 * dice(c.target ?? '')), { ...c, name: c.name || (c.target ?? '').replace(/^https?:\/\//, ''), status_since: now(), created_at: now() }); checks.push(n); return n },
   updateUptimeCheck: (_, id, c) => Object.assign(checks.find((x) => x.id === id)!, c),

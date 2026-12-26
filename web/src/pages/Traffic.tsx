@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api, type EnvTraffic, type MetricsRange, type Requests, type Service, type Traffic, type TrafficPage, type TrafficPages, type TrafficPoint } from '../api'
+import { dayClock } from '../clock'
 import { StackBars, TimeChart, bytes, type BarPart, type ChartMark } from '../charts'
 import { useResource } from '../live'
 import { Link, navigate, servicePath } from '../router'
@@ -157,7 +158,7 @@ function TrafficTable({ points }: { points: TrafficPoint[] }) {
         <tbody className="divide-y divide-line text-zinc-300">
           {rows.map((p) => (
             <tr key={p.at}>
-              <td className="px-3 py-1.5 text-zinc-400">{new Date(p.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</td>
+              <td className="px-3 py-1.5 text-zinc-400">{dayClock(p.at)}</td>
               {[number(p.requests), number(p.redirects), number(p.client_errors), number(p.server_errors), millis(p.p50_ms), millis(p.p95_ms), bytes(p.bytes)].map((v, i) => (
                 <td key={i} className={`px-3 py-1.5 text-right ${i === 3 && p.server_errors > 0 ? 'text-red-400' : ''}`}>{v}</td>
               ))}
@@ -263,7 +264,7 @@ function Pages({ s, range, res, trouble }: { s: Service; range: MetricsRange; re
       )}
       {d && (d.since || d.unavailable?.length || (all && d.others)) ? (
         <div className="space-y-1 border-t border-line px-4 py-2 text-xs text-zinc-500">
-          {d.since && <p>There were too many requests to go through all of them: complete from {new Date(d.since).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}.</p>}
+          {d.since && <p>There were too many requests to go through all of them: complete from {dayClock(d.since)}.</p>}
           {all && !!d.others && <p>{number(d.others)} more pages got fewer requests.</p>}
           {d.unavailable?.map((u) => <p key={u.server}>Without {u.server}: {u.error}.</p>)}
         </div>

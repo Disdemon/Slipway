@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { clock, dayClock, shortDay } from './clock'
 
 // Time-series charts for metrics (ADR-014). Thin 2px lines, a 10% wash under
 // a lone series, solid hairline grid, and a crosshair that snaps to the
@@ -114,10 +115,7 @@ function MarkLegend({ shown }: { shown: Placed }) {
 }
 
 const DAY_AND_HALF = 36 * 3600_000
-const axisTime = (t: number, span: number) => new Date(t).toLocaleString(undefined, span > DAY_AND_HALF
-  ? { month: 'short', day: 'numeric' }
-  : { hour: '2-digit', minute: '2-digit' })
-const fullTime = (t: number) => new Date(t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+const axisTime = (t: number, span: number) => (span > DAY_AND_HALF ? shortDay(t) : clock(t))
 
 // StackBars counts things over time: one bar a step, its parts stacked in the
 // order given. A part that is there at all is at least 2px high, so that one
@@ -203,7 +201,7 @@ export function StackBars({ title, value, times, step, parts, format, loading, m
         {h !== null && width > 80 && (
           <div className="pointer-events-none absolute top-1 z-10 min-w-36 rounded-lg border border-line-strong bg-raised px-2.5 py-2 text-xs shadow-lg"
             style={x(times[h]) > width / 2 ? { right: width - x(times[h]) + 8 } : { left: x(times[h]) + slot + 8 }}>
-            <div className="mb-1 whitespace-nowrap text-2xs text-zinc-500">{fullTime(times[h])} to {axisTime(times[h] + step * 1000, 0)}</div>
+            <div className="mb-1 whitespace-nowrap text-2xs text-zinc-500">{dayClock(times[h])} to {axisTime(times[h] + step * 1000, 0)}</div>
             {sums[h] === 0 && <div className="text-zinc-400">None</div>}
             {[...parts].reverse().filter((p) => p.values[h] > 0).map((p) => (
               <div key={p.label} className="flex items-center gap-2 whitespace-nowrap">
@@ -361,7 +359,7 @@ export function TimeChart({ title, value, times, step, series, format, minTop = 
         {geo && h !== null && (
           <div className="pointer-events-none absolute top-1 z-10 min-w-32 rounded-lg border border-line-strong bg-raised px-2.5 py-2 text-xs shadow-lg"
             style={geo.x(times[h]) > width / 2 ? { right: width - geo.x(times[h]) + 10 } : { left: geo.x(times[h]) + 10 }}>
-            <div className="mb-1 text-2xs text-zinc-500">{fullTime(times[h])}</div>
+            <div className="mb-1 text-2xs text-zinc-500">{dayClock(times[h])}</div>
             {series.map((s, i) => (
               <div key={s.label} className="flex items-center gap-2">
                 <span className="h-0.5 w-3 shrink-0 rounded-full" style={{ background: SERIES[i] }} />
