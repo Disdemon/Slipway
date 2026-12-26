@@ -7,6 +7,7 @@ import { add, idOf, panelsOf, remove, setHome, useHome, usual, type HomePanel } 
 import { useResource } from '../live'
 import { useCan, useMe } from '../me'
 import { prefs } from '../prefs'
+import { inOrder, useProjectPrefs } from '../projects'
 import { Link, label, navigate, serverPath, servicePath } from '../router'
 import { Button, ErrorNote, Icon, Menu, MenuItem, Modal, Page, Skeleton, StatusDot, Time, localTimes, toast, type IconName, type Tone } from '../ui'
 import { AddPanel, AppPanel, ChartPanel, findService, Gone, nameOf, RangeChoice } from './HomePanels'
@@ -60,6 +61,7 @@ export function Home() {
   const { data, error } = useCluster()
   const [creating, setCreating] = useState(false)
   const home = useHome()
+  const kept = useProjectPrefs()
   const [editing, setEditing] = useState(false)
   const [adding, setAdding] = useState(false)
   // before is the member's order when they began, started the one they saw.
@@ -92,7 +94,8 @@ export function Home() {
       </Page>
     )
   }
-  const { services, nodes, projects } = data
+  const { services, nodes } = data
+  const projects = inOrder(data.projects, services, kept)
   const busy = all.filter((x) => x.h.tone === 'busy')
   const traffic = overview.data?.traffic ?? []
   const requests = traffic.reduce((n, t) => n + t.requests, 0)

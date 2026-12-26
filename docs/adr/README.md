@@ -103,6 +103,7 @@ later record supersedes an earlier one instead.
 | [095](0095-themes.md) | Themes, an accent, text size and a clock of your own | Accepted |
 | [096](0096-name-and-logo.md) | A team's own name and logo | Accepted |
 | [097](0097-home-panels.md) | Home is arranged by who looks at it | Accepted |
+| [098](0098-views-and-projects.md) | Map, cards or list, several apps at once, and projects of one's own | Accepted |
 
 ## Template
 

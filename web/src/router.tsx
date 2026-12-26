@@ -110,7 +110,7 @@ export function useRoute(): Route {
   return parse(path)
 }
 
-export function Link({ to, className, children, title, keepScroll, onNavigate }: { to: string; className?: string; children: ReactNode; title?: string; keepScroll?: boolean; onNavigate?: () => void }) {
+export function Link({ to, className, children, title, keepScroll, onNavigate, describedBy }: { describedBy?: string; to: string; className?: string; children: ReactNode; title?: string; keepScroll?: boolean; onNavigate?: () => void }) {
   const onClick = (e: MouseEvent) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return
     e.preventDefault()
@@ -118,7 +118,7 @@ export function Link({ to, className, children, title, keepScroll, onNavigate }:
     navigate(to, { keepScroll })
   }
   return (
-    <a href={address(to)} onClick={onClick} className={className} title={title}>
+    <a href={address(to)} onClick={onClick} className={className} title={title} aria-describedby={describedBy}>
       {children}
     </a>
   )

@@ -7,10 +7,12 @@ import { ServiceTile } from '../logos'
 import type { Health } from '../diagnose'
 import { useCan } from '../me'
 import { useResource } from '../live'
+import { usePrefs } from '../prefs'
 import { navigate, servicePath, type PanelTab } from '../router'
 import { Duplicate } from './Duplicate'
 import { ContextMenu, Icon, Button, MenuItem, Pill, Status, StatusDot, Time, toast, type IconName, MenuRule } from '../ui'
 import { canRestart, Restart } from './Restart'
+import { ServiceViews, Together, usePicked, type Picked } from './ServiceList'
 import { StackList } from './Stacks'
 
 export type CreateKind = 'git' | 'image' | 'database' | 'template' | 'compose'
@@ -89,9 +91,9 @@ function useLayout(key: string, services: Service[]) {
     for (const [k, v] of Object.entries(saved)) if (out[k]) out[k] = v
     return out
   }, [services, saved])
-  const move = (name: string, p: Pos, persist: boolean) => {
+  const move = (to: Record<string, Pos>, persist: boolean) => {
     setSaved((s) => {
-      const next = { ...s, [name]: p }
+      const next = { ...s, ...to }
       if (persist) localStorage.setItem(storageKey, JSON.stringify(next))
       return next
     })
@@ -104,11 +106,11 @@ function useLayout(key: string, services: Service[]) {
 }
 
 // Visitors is how many requests an app gets now, and how many of them fail.
-type Visitors = { perMinute: number; failing: number }
+export type Visitors = { perMinute: number; failing: number }
 
 // useVisitors asks for the requests of an environment's apps every half
 // minute. The newest two minutes are still on their way from the servers.
-function useVisitors(project: string, env: string): Record<string, Visitors> {
+export function useVisitors(project: string, env: string): Record<string, Visitors> {
   const [tick, setTick] = useState(0)
   useEffect(() => {
     const t = window.setInterval(() => { if (!document.hidden) setTick((n) => n + 1) }, 30_000)
@@ -131,7 +133,7 @@ function useVisitors(project: string, env: string): Record<string, Visitors> {
 
 // stateOf is a service's health, seen from its visitors too: one that runs and
 // fails them is not fine.
-function stateOf(s: Service, nodes: Node[], v?: Visitors): Health {
+export function stateOf(s: Service, nodes: Node[], v?: Visitors): Health {
   const h = healthOf(s, nodes)
   if (h.tone !== 'ok' || !v || v.failing < 0.05) return h
   return { tone: 'bad', label: `Fails ${Math.round(v.failing * 100)}% of its requests`, short: `Fails ${Math.round(v.failing * 100)}% of requests`, detail: 'Its request logs show which ones.' }
@@ -171,7 +173,7 @@ function Problems({ list }: { list: { s: Service; h: Health }[] }) {
   )
 }
 
-const rate = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10_000 ? 0 : 1)}k` : n >= 1 ? String(Math.round(n)) : 'under 1')
+export const rate = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10_000 ? 0 : 1)}k` : n >= 1 ? String(Math.round(n)) : 'under 1')
 
 const visitorsText = (v: Visitors) => `${rate(v.perMinute)} ${v.perMinute >= 1.5 ? 'requests' : 'request'} a minute${v.failing > 0 ? `, ${v.failing < 0.01 ? 'under 1' : Math.round(v.failing * 100)}% failing` : ''}, over the last 5 minutes`
 
@@ -183,12 +185,15 @@ type CanvasProps = {
   selected?: string
   banner?: ReactNode
   onCreate: (kind: CreateKind | 'search') => void
+  onChanged: () => void
 }
 
 // Canvas shows an environment's services: a map to drag around and zoom, or
 // on a phone a list.
 export function Canvas(props: CanvasProps) {
   const small = useNarrow()
+  const as = usePrefs().views?.[props.project.name]
+  const picked = usePicked(props.services)
   const { project: p, env, services, banner } = props
   const visitors = useVisitors(p.name, env.name)
   if (services.length === 0) {
@@ -208,7 +213,23 @@ export function Canvas(props: CanvasProps) {
       </div>
     )
   }
-  return <Map {...props} visitors={visitors} />
+  if (as) {
+    const states = services.map((s) => ({ s, h: stateOf(s, props.nodes, visitors[s.name]) }))
+    return (
+      <>
+      <div className="absolute inset-0 overflow-auto">
+        {banner && <div className="relative h-24">{banner}</div>}
+        <div className="px-4 pb-24 pt-5 sm:px-6">
+          <ServiceViews as={as} services={services} nodes={props.nodes} selected={props.selected} picked={picked}
+            visitors={Object.fromEntries(services.flatMap((s) => (visitors[s.name] ? [[s.id, visitors[s.name]]] : [])))}
+            lead={<><Problems list={states} />{!env.preview && <StackList project={p.name} env={env.name} phone />}</>} />
+        </div>
+      </div>
+      <Together services={services} picked={picked} onDone={props.onChanged} />
+      </>
+    )
+  }
+  return <><Map {...props} visitors={visitors} picked={picked} /><Together services={services} picked={picked} onDone={props.onChanged} /></>
 }
 
 // Phone is the map as a list: how all is, and each service with its actions
@@ -282,8 +303,9 @@ function EmptyCanvas({ env, onCreate }: { env: Environment; onCreate: (kind: Cre
   )
 }
 
-function Map({ project: p, env, services, nodes, selected, banner, visitors }: CanvasProps & { visitors: Record<string, Visitors> }) {
+function Map({ project: p, env, services, nodes, selected, banner, visitors, picked }: CanvasProps & { visitors: Record<string, Visitors>; picked: Picked }) {
   const { positions, move, tidy, moved } = useLayout(`${p.name}/${env.name}`, services)
+  const deploy = useCan('developer')
   const box = useRef<HTMLDivElement>(null)
   const [view, setView] = useState<View>({ x: 0, y: 0, k: 1 })
   // The view follows the services until someone moves it themselves.
@@ -291,7 +313,7 @@ function Map({ project: p, env, services, nodes, selected, banner, visitors }: C
   // smooth is off while a pointer or the wheel moves the view.
   const [smooth, setSmooth] = useState(false)
   const [ready, setReady] = useState(false)
-  const drag = useRef<{ name?: string; start: Pos; from: Pos; moved: boolean } | null>(null)
+  const drag = useRef<{ name?: string; start: Pos; from: Pos; cards: Record<string, Pos>; moved: boolean } | null>(null)
 
   // An open panel takes its room from the map's box.
   const room = useCallback(() => ({ w: box.current?.clientWidth ?? 0, h: box.current?.clientHeight ?? 0 }), [])
@@ -367,7 +389,9 @@ function Map({ project: p, env, services, nodes, selected, banner, visitors }: C
     if (e.button !== 0) return
     e.stopPropagation()
     ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
-    drag.current = { name, start: { x: e.clientX, y: e.clientY }, from: name ? positions[name] : view, moved: false }
+    // Selected cards move together.
+    const group = name && picked.ids.has(services.find((s) => s.name === name)!.id) ? services.filter((s) => picked.ids.has(s.id)).map((s) => s.name) : name ? [name] : []
+    drag.current = { name, start: { x: e.clientX, y: e.clientY }, from: view, cards: Object.fromEntries(group.map((n) => [n, positions[n]])), moved: false }
   }
   const moving = (e: ReactPointerEvent, last = false) => {
     const d = drag.current
@@ -380,14 +404,18 @@ function Map({ project: p, env, services, nodes, selected, banner, visitors }: C
       setSmooth(false)
       setOwn(true)
     }
-    if (d.name) move(d.name, { x: snap(d.from.x + dx / view.k), y: snap(d.from.y + dy / view.k) }, last)
+    if (d.name) move(Object.fromEntries(Object.entries(d.cards).map(([n, from]) => [n, { x: snap(from.x + dx / view.k), y: snap(from.y + dy / view.k) }])), last)
     else setView((v) => ({ ...v, x: d.from.x + dx, y: d.from.y + dy }))
   }
   const up = (e: ReactPointerEvent) => {
     const d = drag.current
     if (d?.moved) moving(e, true)
     drag.current = null
-    if (d?.name && !d.moved) navigate(servicePath(p.name, env.name, d.name), { keepScroll: true })
+    if (!d || d.moved) return
+    // With Ctrl, ⌘ or Shift a click selects; on the map it lets go of all.
+    if (d.name && deploy && (e.ctrlKey || e.metaKey || e.shiftKey)) picked.toggle(services.find((s) => s.name === d.name)!.id)
+    else if (!d.name) picked.clear()
+    else navigate(servicePath(p.name, env.name, d.name), { keepScroll: true })
   }
 
   const states = services.map((s) => ({ s, h: stateOf(s, nodes, visitors[s.name]) }))
@@ -451,7 +479,8 @@ function Map({ project: p, env, services, nodes, selected, banner, visitors }: C
               setOwn(true)
               setView(v)
             }}>
-            <ServiceCard service={s} nodes={nodes} selected={selected === s.name} failing={visitors[s.name]} />
+            <ServiceCard service={s} nodes={nodes} selected={selected === s.name || picked.ids.has(s.id)} failing={visitors[s.name]} />
+            {picked.ids.has(s.id) && <span className="absolute -left-2 -top-2 grid size-5 place-items-center rounded-full bg-accent text-accent-ink"><Icon name="check" className="size-3" /></span>}
             <button type="button" tabIndex={-1} aria-label={`Actions of ${s.name}`} title="Actions"
               onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}
               onClick={(e) => {
@@ -466,7 +495,7 @@ function Map({ project: p, env, services, nodes, selected, banner, visitors }: C
         ))}
       </div>
       <div data-still className="contents" onPointerDown={(e) => e.stopPropagation()}>
-        {menu && shown && <CardMenu key={`${menu.x},${menu.y}`} s={shown} at={menu} onClose={() => setMenu(null)} />}
+        {menu && shown && <CardMenu key={`${menu.x},${menu.y}`} s={shown} at={menu} onClose={() => setMenu(null)} picked={picked} />}
         {banner}
         {env.preview ? problems && <div className="absolute left-4 top-4 z-10">{problems}</div> : <StackList project={p.name} env={env.name} lead={problems} />}
         <div className="absolute bottom-4 left-4 z-10 flex cursor-default overflow-hidden rounded-lg border border-line-strong bg-panel shadow-lg shadow-black/30">
@@ -500,7 +529,7 @@ function Arriving({ v, at, onOpen }: { v: Visitors; at: Pos; onOpen: () => void 
 }
 
 // CardMenu is what a right click on a service offers.
-function CardMenu({ s, at, onClose }: { s: Service; at: Pos; onClose: () => void }) {
+function CardMenu({ s, at, onClose, picked }: { s: Service; at: Pos; onClose: () => void; picked?: Picked }) {
   const deploy = useCan('developer')
   const [redeploy, setRedeploy] = useState(false)
   const [duplicate, setDuplicate] = useState(false)
@@ -517,6 +546,7 @@ function CardMenu({ s, at, onClose }: { s: Service; at: Pos; onClose: () => void
       {item('copy', 'Copy its private address', () => {
         void navigator.clipboard?.writeText(privateHost(s)).then(() => toast(`Copied ${privateHost(s)}`), () => {})
       })}
+      {deploy && picked && <MenuItem hint={navigator.platform.startsWith('Mac') ? '⌘ click' : 'Ctrl click'} onClick={() => picked.toggle(s.id)}><Icon name="check" className="text-zinc-500" />{picked.ids.has(s.id) ? 'Unselect' : 'Select'}</MenuItem>}
       {deploy && canRestart(s) && (
         <MenuItem stay onClick={() => setRedeploy(true)}><Icon name="refresh" className="text-zinc-500" />{s.spec.once ? 'Run again…' : 'Restart…'}</MenuItem>
       )}
@@ -583,7 +613,7 @@ function Clock({ since }: { since: string }) {
 
 // A card says visitors itself on a phone, where nothing flows in above it;
 // failing is for the map, which shows them there. foot is a line below.
-function ServiceCard({ service: s, nodes, selected, visitors, failing, menu, foot }: { service: Service; nodes: Node[]; selected: boolean; visitors?: Visitors; failing?: Visitors; menu?: boolean; foot?: ReactNode }) {
+export function ServiceCard({ service: s, nodes, selected, visitors, failing, menu, foot }: { service: Service; nodes: Node[]; selected: boolean; visitors?: Visitors; failing?: Visitors; menu?: boolean; foot?: ReactNode }) {
   // What is being made shows in place of where it comes from.
   const progress = s.build.progress
   const making = progress ? progress.doing : s.deploy.status === 'pending' ? (s.waits?.length || s.spec.once ? undefined : s.spec.pre_deploy && !s.deploy.pre_deploy_status ? 'Running its pre-deploy command' : 'Waiting until it is healthy') : s.build.status === 'queued' ? 'Waiting for its turn to build' : undefined

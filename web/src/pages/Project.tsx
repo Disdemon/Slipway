@@ -14,6 +14,7 @@ import { SharedCard } from './Shared'
 import { ChangesBar, openReview, ReviewCard } from './Changes'
 import { CopyChanges } from './CopyChanges'
 import { ServicePanel } from './ServicePanel'
+import { ViewSwitch } from './ServiceList'
 import { ProjectLogs, ProjectMetrics } from './Observe'
 import { AuditLog } from './Audit'
 import { Timeline } from './Timeline'
@@ -70,6 +71,7 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
           onChange={(t) => navigate(projectPath(name, env, t === 'canvas' ? '' : '/' + t))}
           tabs={[{ id: 'canvas', label: 'Architecture' }, { id: 'logs', label: 'Logs' }, { id: 'metrics', label: 'Metrics' }, { id: 'activity', label: 'Activity' }, { id: 'settings', label: 'Settings' }]} />
         <div className="ml-auto flex h-12 items-center gap-2 sm:h-auto">
+          {route.tab === 'canvas' && services.length > 0 && <span className="max-sm:hidden"><ViewSwitch project={name} /></span>}
           {deploy && environment && (
             <Button variant="accent" title="Add a service (C)" onClick={() => setCreating({ kind: 'search' })}><Icon name="plus" /> Create</Button>
           )}
@@ -104,7 +106,7 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
       ) : (
         <div className="relative flex min-h-0 flex-1">
           <div className="relative min-w-0 flex-1"><Canvas key={env} project={project} env={environment} services={services} nodes={data.nodes} selected={route.service}
-            banner={environment.preview && <PreviewBanner project={name} env={environment} />} onCreate={(kind) => create({ kind })} /></div>
+            banner={environment.preview && <PreviewBanner project={name} env={environment} />} onCreate={(kind) => create({ kind })} onChanged={reload} /></div>
           {route.service && (
             <ServicePanel key={route.service} project={name} env={env} name={route.service} tab={route.panel}
               siblings={services} onClose={() => navigate(projectPath(name, env), { keepScroll: true })} />

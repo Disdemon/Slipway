@@ -18,6 +18,9 @@ workflow fails for a tag without one.
 - Themes: eight looks, each dark and light, with an accent colour of your own,
   text size, spacing and a 24-hour or AM/PM clock. They are in Settings, under
   Appearance, and follow your account to every browser.
+- Show a project as a map, cards or a list you can sort. Select several apps to
+  deploy, restart, delete or put on Home together. Pin, color and drag your
+  projects in the sidebar.
 - Arrange Home: move, size and take off its panels, and add cards and charts of
   your apps, projects and servers. Charts have a pin that puts them there. An
   Admin can set the order the team starts with.

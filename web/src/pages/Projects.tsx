@@ -5,6 +5,7 @@ import { ServiceTile } from '../logos'
 import { Link, navigate, projectPath } from '../router'
 import { ago, Button, ErrorNote, Field, Icon, Input, Modal, Pill, Status, StatusDot } from '../ui'
 import { useMe } from '../me'
+import { useProjectPrefs } from '../projects'
 import { number, share } from './Traffic'
 
 // GetStarted is what to do next, until something is deployed.
@@ -54,6 +55,7 @@ export function ProjectCard({ project: p, services, nodes, traffic, visits, prob
   // approval says that a fix for it waits for someone's yes.
   approval?: boolean
 }) {
+  const color = useProjectPrefs().colors?.[p.name]
   const prod = services.filter((s) => s.environment === PRODUCTION)
   const envs = (p.environments ?? []).filter((e) => !e.preview)
   const changed = services.reduce((last, s) => (s.updated_at > last ? s.updated_at : last), '')
@@ -68,6 +70,7 @@ export function ProjectCard({ project: p, services, nodes, traffic, visits, prob
     <Link to={projectPath(p.name)} className="card group flex flex-col overflow-hidden rounded-2xl border border-line bg-panel p-5 transition hover:-translate-y-0.5 hover:border-line-strong hover:shadow-xl hover:shadow-black/25 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
       <span className="flex items-center justify-between gap-3">
         <span className="flex min-w-0 items-center gap-1.5 text-lg font-semibold tracking-tight">
+          {color && <span className="mr-1 size-3 shrink-0 rounded-[4px]" style={{ background: color }} />}
           <span className="truncate">{p.name}</span>
           <Icon name="chevron" className="size-4 shrink-0 -rotate-90 text-zinc-600 transition group-hover:translate-x-0.5 group-hover:text-accent-strong" />
         </span>

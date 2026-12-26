@@ -66,6 +66,7 @@ export function Shortcuts() {
       <ul className="divide-y divide-line">
         {Object.entries(inProject).map(([k, [, label]]) => row(['G', k.toUpperCase()], label))}
         {row(['C'], 'Add a service: search GitHub, Docker images, databases and apps')}
+        {row([navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl', 'Click'], 'Select apps on the map, to act on several at once')}
         {row(['Right-click'], 'A service on the map: its logs, redeploy and more')}
       </ul>
     </Modal>
