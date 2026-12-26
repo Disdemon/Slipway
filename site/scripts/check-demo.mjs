@@ -21,7 +21,7 @@ const tabs = {
 }
 const screens = [
   '/', '/marketplace', '/marketplace/n8n', '/servers', '/servers/fra-1', '/servers/fra-2', '/uptime', '/alerts', '/approvals', '/settings/audit',
-  ...['account', 'tokens', 'team', 'git', 'registries', 'servers', 'templates', 'backups', 'notifications', 'logs', 'ai', 'updates'].map((s) => `/settings#${s}`),
+  ...['account', 'appearance', 'tokens', 'team', 'git', 'registries', 'servers', 'templates', 'backups', 'notifications', 'logs', 'ai', 'updates'].map((s) => `/settings#${s}`),
   ...['', '/logs', '/metrics', '/activity', '/settings'].map((t) => shop + t), '/projects/storefront/staging', '/projects/storefront/pr-42', '/projects/blog', '/projects/statistics',
   ...Object.entries(tabs).flatMap(([s, list]) => list.map((t) => `${shop}/services/${s}${t && `/${t}`}`)),
   '/projects/storefront/staging/services/web', '/projects/blog/production/services/ghost', '/projects/blog/production/services/ghost/backups', '/projects/blog/production/services/ghost-db/data', '/projects/statistics/production/services/umami/settings',
