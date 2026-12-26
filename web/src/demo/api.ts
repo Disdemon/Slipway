@@ -2,7 +2,7 @@ import {
   APIError, PRODUCTION, type AIPolicy, type api, type AITool, type Backup, type Brand, type Comparison, type CronJob, type CronRun, type HeldChanges, type HeldService, type InboxItem, type Move, type Node, type Project, type RecordQuery, type RepositoryLook,
   type Service, type SharedVariables, type Stack, type StatusPage, type Template, type TimelineEvent, type TimelineQuery, type WildcardCert, type MetricsRange,
 } from '../api'
-import { change as changeData, listTables, page, query } from './data'
+import { change as changeData, databaseHealth, listTables, page, query } from './data'
 import { alter, content, list as listFiles, put, save, treeOf } from './files'
 import { recent, search } from './logs'
 import { audit, auto, backups, channels, check, checks, crons, days, drains, hosts, incidents, members, next, patchRule, probes, registries, repositories, rulesOf, runKey, runs, setCrons, statusPages, systems, tokens, wrote } from './records'
@@ -491,6 +491,8 @@ export const demo: Demo = {
   pitr: (p, e, n) => { const s = find(p, e, n); return s.pitr ? { on: true, keep: s.pitr.keep, from: ago(7 * DAY), until: ago(40_000), pending: 0, reported_at: ago(20_000), segments: 1840, bytes: 2.1 * GiB, last_shipped: ago(40_000), last_base: { number: 208, kind: 'base', trigger: 'schedule', status: 'succeeded', engine: 'postgres', key: '', size: 118 * MiB, created_at: ago(2 * DAY), finished_at: ago(2 * DAY - 40_000) } } : { on: false, keep: 7, pending: 0, segments: 0, bytes: 0 } },
   setPITR: (p, e, n, on, keep) => { const s = find(p, e, n); s.pitr = on ? { keep: keep ?? 7 } : undefined; return s },
   restoreToTime: () => refuse('The demo leaves going back to a moment out. On your own server it fills a new database with how things were then, and you switch when you are happy with it.'),
+  databaseHealth: (p, e, n) => { const s = find(p, e, n); return databaseHealth(s, Date.now() - Date.parse(deploys.get(key(s))?.[0]?.created_at ?? s.created_at)) },
+  setQueryStats: (p, e, n, on) => { const s = find(p, e, n); s.query_stats = on; return s },
   dataTables: (p, e, n) => listTables(find(p, e, n)),
   dataRows: (p, e, n, r) => page(find(p, e, n), r),
   dataQuery: (p, e, n, sql) => query(find(p, e, n), sql),

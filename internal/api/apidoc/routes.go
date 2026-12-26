@@ -125,6 +125,8 @@ var groups = []group{
 		{"DELETE /dns", "Disconnect DNS", "", ""},
 	}},
 	{"data", "Databases, files and backups", "What is in a service's databases and folders, and the copies kept of it.", []described{
+		{"GET " + service + "/data/health", "Show how a database is doing", "Its size, connections, largest tables, what runs now, and the statements that took the most time. Values are left out of those.", ""},
+		{"PUT " + service + "/query-stats", "Count a database's queries, or stop", "For PostgreSQL and MariaDB, which restart for it. The others always count.", `{"on": true}`},
 		{"GET " + service + "/data/tables", "List a database's tables", "", ""},
 		{"POST " + service + "/data/rows", "Read a table's rows", "", ""},
 		{"POST " + service + "/data/query", "Run a query", "", `{"sql": "select count(*) from orders"}`},
