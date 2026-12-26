@@ -170,6 +170,7 @@ var auditActions = map[string]string{
 	"PUT /api/v1/projects/{project}/services/{name}/volume-backup":             "backup.volume_settings",
 	"POST /api/v1/projects/{project}/services/{name}/drills":                   "drill.run",
 	"PUT /api/v1/projects/{project}/services/{name}/drill":                     "drill.settings",
+	"PUT /api/v1/projects/{project}/services/{name}/query-stats":               "database.query_stats",
 	"PUT /api/v1/projects/{project}/services/{name}/pitr":                      "pitr.settings",
 	"POST /api/v1/projects/{project}/services/{name}/pitr/restore":             "pitr.restore",
 	"POST /api/v1/projects/{project}/services/{name}/switch":                   "database.switch",

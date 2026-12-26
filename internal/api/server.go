@@ -111,6 +111,8 @@ type ControlPlane interface {
 	TestLogDrain(ctx context.Context, id string) ([]controlplane.DrainTest, error)
 	OpenShell(ctx context.Context, project, env, name string, o controlplane.ShellOptions) (controlplane.ShellSession, error)
 	DataTables(ctx context.Context, project, env, name string) ([]dbdata.Table, error)
+	DatabaseHealth(ctx context.Context, project, env, name string) (dbdata.Health, error)
+	SetQueryStats(ctx context.Context, project, env, name string, on bool) (controlplane.ServiceView, error)
 	DataRows(ctx context.Context, project, env, name string, r dbdata.PageRequest) (dbdata.Page, error)
 	DataQuery(ctx context.Context, project, env, name, sql string, write bool) ([]dbdata.Result, error)
 	ChangeData(ctx context.Context, project, env, name string, c dbdata.Change) error
@@ -508,6 +510,8 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("POST /api/v1/log-drains/{id}/test", admin(s.testLogDrain))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/shell", deploy(s.shell))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/data/tables", deploy(s.dataTables))
+	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/data/health", deploy(s.databaseHealth))
+	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/query-stats", deploy(s.setQueryStats))
 	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/data/rows", deploy(s.dataRows))
 	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/data/query", deploy(s.dataQuery))
 	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/data/change", deploy(s.changeData))

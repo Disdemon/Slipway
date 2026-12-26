@@ -13,7 +13,9 @@ import { useEffect, useState, type MouseEvent, type ReactNode } from 'react'
 //
 // The older /services/<project>[/<environment>]/<name> paths still work.
 
-export type PanelTab = 'deployments' | 'logs' | 'shell' | 'files' | 'cron' | 'metrics' | 'diagnosis' | 'variables' | 'domains' | 'data' | 'database' | 'backups' | 'settings'
+// overview is a database's first page; any other service has its deployments
+// there.
+export type PanelTab = 'overview' | 'deployments' | 'logs' | 'shell' | 'files' | 'cron' | 'metrics' | 'diagnosis' | 'variables' | 'domains' | 'data' | 'database' | 'backups' | 'settings'
 export type ProjectTab = 'canvas' | 'logs' | 'metrics' | 'settings' | 'activity'
 
 export const everythingTabs = ['apps', 'domains', 'deployments', 'backups'] as const
@@ -45,17 +47,17 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '')
 export const address = (to: string) => base + to
 export const here = () => window.location.pathname.slice(base.length) || '/'
 
-const panelTabs: PanelTab[] = ['deployments', 'logs', 'shell', 'files', 'cron', 'metrics', 'diagnosis', 'variables', 'domains', 'data', 'database', 'backups', 'settings']
+const panelTabs: PanelTab[] = ['overview', 'deployments', 'logs', 'shell', 'files', 'cron', 'metrics', 'diagnosis', 'variables', 'domains', 'data', 'database', 'backups', 'settings']
 
 export function parse(path: string): Route {
   const parts = path.split('/').filter(Boolean).map(decodeURIComponent)
   const project = (p: string, env = PRODUCTION, rest: string[] = []): Route => {
-    if (rest.length === 0) return { page: 'project', project: p, env, tab: 'canvas', panel: 'deployments' }
+    if (rest.length === 0) return { page: 'project', project: p, env, tab: 'canvas', panel: 'overview' }
     if (rest.length === 1 && ['logs', 'metrics', 'settings', 'activity'].includes(rest[0])) {
-      return { page: 'project', project: p, env, tab: rest[0] as ProjectTab, panel: 'deployments' }
+      return { page: 'project', project: p, env, tab: rest[0] as ProjectTab, panel: 'overview' }
     }
     if (rest[0] === 'services' && (rest.length === 2 || (rest.length === 3 && panelTabs.includes(rest[2] as PanelTab)))) {
-      return { page: 'project', project: p, env, tab: 'canvas', service: rest[1], panel: (rest[2] as PanelTab) ?? 'deployments' }
+      return { page: 'project', project: p, env, tab: 'canvas', service: rest[1], panel: (rest[2] as PanelTab) ?? 'overview' }
     }
     return { page: 'notfound' }
   }
@@ -89,7 +91,7 @@ export const projectPath = (project: string, env = PRODUCTION, suffix = '') =>
 export const serverPath = (id: string) => `/servers/${enc(id)}`
 
 export const servicePath = (project: string, env: string, name: string, tab?: PanelTab) =>
-  projectPath(project, env, `/services/${enc(name)}${tab && tab !== 'deployments' ? '/' + tab : ''}`)
+  projectPath(project, env, `/services/${enc(name)}${tab && tab !== 'overview' ? '/' + tab : ''}`)
 
 // marketPath is an app's page in the marketplace; into, as
 // project/environment, is where it is being added.
