@@ -409,7 +409,9 @@ type LogSearchQuery struct {
 	Fields       []logstore.Filter
 	// Source is "app", "http" or "" for both.
 	Source string
-	Limit  int
+	// Level keeps lines at least that bad: "error", "warn" or "" for all.
+	Level string
+	Limit int
 }
 
 // LogLine is a stored line.
@@ -444,25 +446,51 @@ func (cp *ControlPlane) SearchLogs(ctx context.Context, project, env, name strin
 	if err != nil {
 		return LogSearch{}, err
 	}
-	if len(q.Search) > 200 {
-		return LogSearch{}, &invalidArgError{errors.New("search for at most 200 characters")}
-	}
-	if len(q.Fields) > 10 {
-		return LogSearch{}, &invalidArgError{errors.New("give at most 10 field filters")}
-	}
-	switch q.Source {
-	case "", logstore.SourceApp, logstore.SourceHTTP:
-	default:
-		return LogSearch{}, &invalidArgError{errors.New("the source is app, http or all")}
+	req, err := q.request(svc.ID)
+	if err != nil {
+		return LogSearch{}, err
 	}
 	limit := q.Limit
 	if limit <= 0 {
 		limit = logstore.DefaultLimit
 	}
 	limit = min(limit, logstore.MaxLimit)
-	// By ID, not by workload name: another project's service can have had a
-	// workload of this one's name (ADR-010).
-	req := &agentv1.LogSearchRequest{ServiceId: svc.ID, Query: q.Search, Source: q.Source, Limit: uint32(limit),
+	req.Limit = uint32(limit)
+	nodes, err := cp.store.ListNodes(ctx)
+	if err != nil {
+		return LogSearch{}, err
+	}
+	answers, problems := cp.askAll(ctx, nodes, &agentv1.WatchRequestsResponse{Request: &agentv1.WatchRequestsResponse_Search{Search: req}})
+	replies := make([]*agentv1.LogSearchReply, len(nodes))
+	for i, a := range answers {
+		replies[i] = a.GetSearch()
+		// An agent from before there were levels sends every line.
+		if r := replies[i]; r != nil && q.Level != "" {
+			r.Entries = slices.DeleteFunc(r.Entries, func(l *agentv1.LogEntry) bool {
+				return !logstore.Entry{Stream: l.GetStream(), Line: l.GetLine()}.AtLeast(q.Level)
+			})
+		}
+	}
+	return mergeLogs(nodes, replies, problems, limit), nil
+}
+
+// request is what a node is asked for the lines of a service. By ID, not by
+// workload name: another project's service can have had a workload of this
+// one's name (ADR-010).
+func (q LogSearchQuery) request(service string) (*agentv1.LogSearchRequest, error) {
+	if len(q.Search) > 200 {
+		return nil, &invalidArgError{errors.New("search for at most 200 characters")}
+	}
+	if len(q.Fields) > 10 {
+		return nil, &invalidArgError{errors.New("give at most 10 field filters")}
+	}
+	if !slices.Contains([]string{"", logstore.SourceApp, logstore.SourceHTTP}, q.Source) {
+		return nil, &invalidArgError{errors.New("the source is app, http or all")}
+	}
+	if !slices.Contains([]string{"", logstore.LevelError, logstore.LevelWarn}, q.Level) {
+		return nil, &invalidArgError{errors.New("the level is error or warn")}
+	}
+	req := &agentv1.LogSearchRequest{ServiceId: service, Query: q.Search, Source: q.Source, Level: q.Level,
 		BudgetMillis: uint32(logSearchBudget.Milliseconds())}
 	if !q.Since.IsZero() {
 		req.SinceNanos = q.Since.UnixNano()
@@ -472,22 +500,21 @@ func (cp *ControlPlane) SearchLogs(ctx context.Context, project, env, name strin
 	}
 	for _, f := range q.Fields {
 		if err := f.Check(); err != nil {
-			return LogSearch{}, &invalidArgError{err}
+			return nil, &invalidArgError{err}
 		}
 		req.Fields = append(req.Fields, &agentv1.LogFieldFilter{Field: f.Field, Op: f.Op, Value: f.Value})
 	}
-	nodes, err := cp.store.ListNodes(ctx)
-	if err != nil {
-		return LogSearch{}, err
-	}
+	return req, nil
+}
 
-	replies := make([]*agentv1.LogSearchReply, len(nodes))
-	problems := make([]string, len(nodes))
+// askAll asks every node to look through its stored lines. Those that could
+// not have a problem in place of an answer.
+func (cp *ControlPlane) askAll(ctx context.Context, nodes []state.Node, req *agentv1.WatchRequestsResponse) ([]*agentv1.ReplyRequest, []string) {
+	replies, problems := make([]*agentv1.ReplyRequest, len(nodes)), make([]string, len(nodes))
 	var wg sync.WaitGroup
 	for i, n := range nodes {
 		wg.Go(func() {
-			rep, err := cp.requests.askWithin(ctx, n.ID, &agentv1.WatchRequestsResponse{
-				Request: &agentv1.WatchRequestsResponse_Search{Search: req}}, logSearchTimeout)
+			rep, err := cp.requests.askWithin(ctx, n.ID, &agentv1.WatchRequestsResponse{Request: req.Request}, logSearchTimeout)
 			switch {
 			case errors.Is(err, ErrNodeOffline):
 				problems[i] = "not connected"
@@ -496,12 +523,12 @@ func (cp *ControlPlane) SearchLogs(ctx context.Context, project, env, name strin
 			case rep.GetError() != "":
 				problems[i] = cleanMessage(rep.GetError())
 			default:
-				replies[i] = rep.GetSearch()
+				replies[i] = rep
 			}
 		})
 	}
 	wg.Wait()
-	return mergeLogs(nodes, replies, problems, limit), nil
+	return replies, problems
 }
 
 // mergeLogs combines the servers' answers. Where one looked no further back

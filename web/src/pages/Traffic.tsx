@@ -11,7 +11,7 @@ import { Pin, thingOf } from './HomePanels'
 // The requests visitors make to a service, how they were answered and how
 // long that took. See docs/adr/0073-traffic.md.
 
-export const over: Record<MetricsRange, string> = { '1h': 'last hour', '6h': 'last 6 hours', '24h': 'last 24 hours', '7d': 'last 7 days' }
+export const over: Record<MetricsRange, string> = { '1h': 'last hour', '6h': 'last 6 hours', '24h': 'last 24 hours', '7d': 'last 7 days', '30d': 'last 30 days' }
 
 const short = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 })
 export const number = (v: number) => (v < 10_000 ? v.toLocaleString() : short.format(v))
@@ -64,7 +64,7 @@ function rateOf(n: number, minutes: number) {
   return `${number(Math.max(1, Math.round(perMinute * 60)))} an hour`
 }
 
-const minutesOf: Record<MetricsRange, number> = { '1h': 60, '6h': 360, '24h': 1440, '7d': 10080 }
+const minutesOf: Record<MetricsRange, number> = { '1h': 60, '6h': 360, '24h': 1440, '7d': 10080, '30d': 43200 }
 
 // usePages asks for a service's pages, and again every fifth minute: not on
 // every change as useResource does, since servers read files for it.
@@ -102,7 +102,7 @@ export function TrafficSection({ s, range, fresh, marks, table }: { s: Service; 
   if (!t) return res.error ? <ErrorNote>{res.error}</ErrorNote> : null
   if (t.total.requests === 0) return <NoTraffic s={s} t={t} />
   const n = t.total
-  // The range may be a week, in which an app that broke just now looks fine.
+  // The range may be a month, in which an app that broke just now looks fine.
   const failing = marks.find(failsNow)
   const worst = failing && sorted([...(pages.data?.pages ?? [])], 'failing')[0]
   const start = Date.parse(t.points[0].at)
@@ -270,7 +270,7 @@ function Pages({ s, range, res, trouble }: { s: Service; range: MetricsRange; re
       )}
       {d && (d.since || d.unavailable?.length || (all && d.others)) ? (
         <div className="space-y-1 border-t border-line px-4 py-2 text-xs text-zinc-500">
-          {d.since && <p>There were too many requests to go through all of them: complete from {dayClock(d.since)}.</p>}
+          {d.since && <p>Pages are counted from the request logs. They are complete from {dayClock(d.since)}: older ones are not kept, or were too many to go through.</p>}
           {all && !!d.others && <p>{number(d.others)} more pages got fewer requests.</p>}
           {d.unavailable?.map((u) => <p key={u.server}>Without {u.server}: {u.error}.</p>)}
         </div>

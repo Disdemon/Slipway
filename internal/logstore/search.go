@@ -25,8 +25,10 @@ type Query struct {
 	Since, Until time.Time
 	// Text keeps only lines containing it, ignoring case.
 	Text string
-	// Fields keeps only lines that are JSON objects matching every filter.
+	// Fields keeps only lines with fields that match every filter.
 	Fields []Filter
+	// Level keeps only lines at least that bad: LevelError or LevelWarn.
+	Level string
 	// Source is SourceApp, SourceHTTP or "" for both.
 	Source string
 	// Limit is the most lines returned, the newest.
@@ -47,13 +49,15 @@ type Result struct {
 
 // Limits on one search, so it answers well within the time slipd waits.
 const (
-	DefaultLimit  = 200
-	MaxLimit      = 1000
+	DefaultLimit = 200
+	MaxLimit     = 1000
+	// MaxSteps is the most stretches of time lines are counted over.
+	MaxSteps      = 200
 	searchBudget  = 8 * time.Second
 	maxReplyBytes = 2 << 20
 )
 
-// Filter matches one field of a line that is a JSON object.
+// Filter matches one field of a line that has fields.
 type Filter struct {
 	// Field is a key, with dots for nested ones, such as request.method.
 	Field string
@@ -184,6 +188,37 @@ func Object(line string) (map[string]any, bool) {
 	return obj, true
 }
 
+// Fields are those of a line that is a JSON object or logfmt, which is pairs
+// such as level=info msg="Order placed" and nothing else, two at least.
+func Fields(line string) (map[string]any, bool) {
+	if obj, ok := Object(line); ok {
+		return obj, true
+	}
+	obj := map[string]any{}
+	for rest := strings.TrimSpace(line); rest != ""; {
+		eq := strings.IndexByte(rest, '=')
+		if eq <= 0 || strings.ContainsAny(rest[:eq], " \t\"{}") {
+			return nil, false
+		}
+		name, value := rest[:eq], ""
+		if rest = rest[eq+1:]; strings.HasPrefix(rest, `"`) {
+			quoted, err := strconv.QuotedPrefix(rest)
+			if err != nil {
+				return nil, false
+			}
+			value, _ = strconv.Unquote(quoted)
+			if rest = rest[len(quoted):]; rest != "" && rest[0] != ' ' {
+				return nil, false
+			}
+		} else {
+			value, rest, _ = strings.Cut(rest, " ")
+		}
+		obj[name] = value
+		rest = strings.TrimLeft(rest, " ")
+	}
+	return obj, len(obj) >= 2
+}
+
 // candidate is a segment a search may read.
 type candidate struct {
 	workload    string
@@ -278,7 +313,7 @@ func (s *Store) newest(q Query) ([]candidate, matcher) {
 		return drop
 	})
 	slices.SortFunc(candidates, func(a, b candidate) int { return int64Compare(b.last, a.last) })
-	return candidates, matcher{since: since, until: until, text: []byte(strings.ToLower(q.Text)), fields: q.Fields}
+	return candidates, matcher{since: since, until: until, text: []byte(strings.ToLower(q.Text)), fields: q.Fields, level: q.Level}
 }
 
 func closeAll(list []candidate) {
@@ -335,6 +370,7 @@ type matcher struct {
 	since, until int64
 	text         []byte // lowercase
 	fields       []Filter
+	level        string
 	lower        []byte
 }
 
@@ -409,7 +445,7 @@ func (m *matcher) match(record []byte) (Entry, bool) {
 		e.Container = c
 	}
 	if len(m.fields) > 0 {
-		obj, ok := Object(e.Line)
+		obj, ok := Fields(e.Line)
 		if !ok {
 			return Entry{}, false
 		}
@@ -418,6 +454,9 @@ func (m *matcher) match(record []byte) (Entry, bool) {
 				return Entry{}, false
 			}
 		}
+	}
+	if m.level != "" && !e.AtLeast(m.level) {
+		return Entry{}, false
 	}
 	return e, true
 }

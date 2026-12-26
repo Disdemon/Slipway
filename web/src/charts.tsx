@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
-import { clock, dayClock, shortDay } from './clock'
+import { clock, clockSeconds, dayClock, shortDay } from './clock'
 
 // Time-series charts for metrics (ADR-014). Thin lines, a wash that fades
 // under a lone series, a faint grid, and a crosshair that snaps to the nearest
@@ -133,7 +133,7 @@ const axisTime = (t: number, span: number) => (span > DAY_AND_HALF ? shortDay(t)
 // failure among thousands can be seen.
 export type BarPart = { label: string; note?: string; color: string; values: number[] }
 
-export function StackBars({ title, value, more, times, step, parts, format, loading, marks }: {
+export function StackBars({ title, value, more, times, step, parts, format, loading, marks, head, onSelect }: {
   title: string
   value?: ReactNode
   more?: ReactNode // at the end of its heading
@@ -143,16 +143,23 @@ export function StackBars({ title, value, more, times, step, parts, format, load
   format: (v: number) => string
   loading?: boolean
   marks?: ChartMark[]
+  // head stands in place of the heading, the legend and the card around it.
+  head?: ReactNode
+  // onSelect gets the time that was clicked or dragged over, in ms.
+  onSelect?: (from: number, to: number) => void
 }) {
   const { box, width } = useWidth()
   const H = useContext(ChartHeight)
   const [hover, setHover] = useState<number | null>(null)
+  const [held, setHeld] = useState<number | null>(null)
   const sums = useMemo(() => times.map((_, i) => parts.reduce((n, p) => n + p.values[i], 0)), [times, parts])
   const n = times.length
   const t0 = times[0] ?? 0
   const t1 = (times[n - 1] ?? 0) + step * 1000
-  const ticks = niceTicks(Math.max(4, ...sums)).filter(Number.isInteger)
-  const top = ticks[ticks.length - 1]
+  const every = niceTicks(Math.max(4, ...sums)).filter(Number.isInteger)
+  const top = every[every.length - 1]
+  // Between the ground and the top there is no room in a low one.
+  const ticks = H < 100 ? [0, top] : every
   const iw = width - PAD.left - PAD.right
   const ih = H - PAD.top - PAD.bottom
   const x = (t: number) => PAD.left + ((t - t0) / (t1 - t0)) * iw
@@ -165,29 +172,38 @@ export function StackBars({ title, value, more, times, step, parts, format, load
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       e.preventDefault()
       setHover((v) => (v === null ? n - 1 : Math.min(n - 1, Math.max(0, v + (e.key === 'ArrowLeft' ? -1 : 1)))))
-    } else if (e.key === 'Escape') setHover(null)
+    } else if (e.key === 'Escape') {
+      setHover(null)
+      setHeld(null)
+    } else if (e.key === 'Enter' && h !== null) onSelect?.(times[h], times[h] + step * 1000)
   }
   const pick = (e: PointerEvent<SVGRectElement>) => {
     const r = e.currentTarget.getBoundingClientRect()
-    setHover(Math.min(n - 1, Math.max(0, Math.floor(((e.clientX - r.left) / r.width) * n))))
+    const i = Math.min(n - 1, Math.max(0, Math.floor(((e.clientX - r.left) / r.width) * n)))
+    setHover(i)
+    return i
   }
+  const from = held === null || h === null ? h : Math.min(held, h)
+  const to = held === null || h === null ? h : Math.max(held, h)
   const used = parts.filter((p) => p.values.some((v) => v > 0))
   return (
-    <section className="card rounded-xl border border-line bg-panel p-4">
-      <div className="mb-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h4 className="text-xs font-medium text-zinc-400">{title}</h4>
-        {value !== undefined && <span className="text-sm font-semibold tabular-nums text-zinc-100">{value}</span>}
-        {more && <span className="ml-auto flex items-center gap-2 self-center text-xs text-zinc-500">{more}</span>}
-      </div>
+    <section className={head ? '' : 'card rounded-xl border border-line bg-panel p-4'}>
+      {head ?? (
+        <div className="mb-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <h4 className="text-xs font-medium text-zinc-400">{title}</h4>
+          {value !== undefined && <span className="text-sm font-semibold tabular-nums text-zinc-100">{value}</span>}
+          {more && <span className="ml-auto flex items-center gap-2 self-center text-xs text-zinc-500">{more}</span>}
+        </div>
+      )}
       <div ref={box} className={`relative transition-opacity ${loading ? 'opacity-60' : ''}`} style={{ height: H }}
-        tabIndex={0} onKeyDown={keys} onBlur={() => setHover(null)} role="img" aria-label={`${title} chart. Use the arrow keys to read values.`}>
+        tabIndex={0} onKeyDown={keys} onBlur={() => setHover(null)} role="img" aria-label={`${title} chart. Use the arrow keys to read values${onSelect ? ', and Enter to look at that time' : ''}.`}>
         {width > 80 && n > 0 && (
           <svg width={width} height={H} className="block overflow-visible">
             <Grid ticks={ticks} y={y} right={width - PAD.right} format={format} />
             {[t0, (t0 + t1) / 2, t1].map((t, i) => (
               <text key={i} x={x(t)} y={H - 4} textAnchor={i === 0 ? 'start' : i === 2 ? 'end' : 'middle'} className="fill-zinc-500 text-2xs tabular-nums">{axisTime(t, t1 - t0)}</text>
             ))}
-            {h !== null && <rect x={x(times[h])} y={PAD.top} width={slot} height={ih} className="fill-zinc-500" fillOpacity={0.15} />}
+            {from !== null && to !== null && <rect x={x(times[from])} y={PAD.top} width={slot * (to - from + 1)} height={ih} className="fill-zinc-500" fillOpacity={0.15} />}
             {times.map((t, i) => {
               let from = y(0)
               return parts.map((p) => {
@@ -201,13 +217,26 @@ export function StackBars({ title, value, more, times, step, parts, format, load
               })
             })}
             <MarkLayer shown={shown} x={x} t0={t0} t1={t1} />
-            <rect x={PAD.left} y={0} width={iw} height={H} fill="transparent" onPointerMove={pick} onPointerDown={pick} onPointerLeave={() => setHover(null)} />
+            <rect x={PAD.left} y={0} width={iw} height={H} fill="transparent" onPointerMove={pick} className={onSelect && 'cursor-pointer touch-pan-y'}
+              onPointerDown={(e) => {
+                const i = pick(e)
+                if (!onSelect || e.button !== 0) return
+                e.currentTarget.setPointerCapture(e.pointerId)
+                setHeld(i)
+              }}
+              onPointerUp={(e) => {
+                if (held === null) return
+                const i = pick(e)
+                setHeld(null)
+                onSelect?.(times[Math.min(held, i)], times[Math.max(held, i)] + step * 1000)
+              }}
+              onPointerCancel={() => setHeld(null)} onPointerLeave={() => { setHover(null); setHeld(null) }} />
           </svg>
         )}
         {h !== null && width > 80 && (
           <div className="pointer-events-none absolute top-1 z-10 min-w-36 rounded-lg border border-line-strong bg-raised px-2.5 py-2 text-xs shadow-lg"
             style={x(times[h]) > width / 2 ? { right: width - x(times[h]) + 8 } : { left: x(times[h]) + slot + 8 }}>
-            <div className="mb-1 whitespace-nowrap text-2xs text-zinc-500">{dayClock(times[h])} to {axisTime(times[h] + step * 1000, 0)}</div>
+            <div className="mb-1 whitespace-nowrap text-2xs text-zinc-500">{step < 60 ? `${shortDay(times[h])}, ${clockSeconds(times[h])}` : dayClock(times[h])} to {step < 60 ? clockSeconds(times[h] + step * 1000) : axisTime(times[h] + step * 1000, 0)}</div>
             {sums[h] === 0 && <div className="text-zinc-400">None</div>}
             {[...parts].reverse().filter((p) => p.values[h] > 0).map((p) => (
               <div key={p.label} className="flex items-center gap-2 whitespace-nowrap">
@@ -220,7 +249,7 @@ export function StackBars({ title, value, more, times, step, parts, format, load
           </div>
         )}
       </div>
-      <Legend shown={shown} items={used} />
+      {!head && <Legend shown={shown} items={used} />}
     </section>
   )
 }

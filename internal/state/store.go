@@ -700,8 +700,8 @@ type Store interface {
 	// returns how many.
 	PruneAudit(ctx context.Context, now time.Time) (int64, error)
 	// PruneMetrics deletes samples, and counts of requests, from before a
-	// time.
-	PruneMetrics(ctx context.Context, before time.Time) error
+	// time, and makes one of each hour before minutes.
+	PruneMetrics(ctx context.Context, before, minutes time.Time) error
 	// CreateAlertChannel adds a channel; ErrConflict past MaxAlertChannels.
 	CreateAlertChannel(ctx context.Context, c AlertChannel, now time.Time) (AlertChannel, error)
 	ListAlertChannels(ctx context.Context) ([]AlertChannel, error)

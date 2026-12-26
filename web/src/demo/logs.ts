@@ -1,5 +1,6 @@
-import type { LogLine, LogSearch, LogSearchQuery, Service } from '../api'
-import { pathsFor } from './series'
+import type { LogCounts, LogLine, LogSearch, LogSearchQuery, Service } from '../api'
+import { saidOf } from '../logs'
+import { pathsFor, tide } from './series'
 import { DAY, HOUR, dice, iso, pick } from './time'
 import { crashing, loads, key } from './world'
 
@@ -10,6 +11,10 @@ type Printed = { at: number; line: string; stream: 'stdout' | 'stderr' }
 
 const address = (...of: (string | number)[]) => `${pick(['203.0.113', '198.51.100', '192.0.2'], ...of, 'net')}.${1 + Math.floor(dice(...of, 'ip') * 253)}`
 const things = ['linen-shirt', 'oak-chair', 'wool-blanket', 'desk-lamp', 'clay-bowl']
+
+// trouble is when paying fails more than it does: a few minutes, some hours
+// apart.
+const trouble = (at: number) => Math.floor(at / 420_000) % 31 === 7 || (Date.now() - at) % (9 * HOUR) < 34 * 60_000 && (Date.now() - at) % (9 * HOUR) > 26 * 60_000
 
 // every is how far apart a service's lines are, and say what they are.
 function voice(s: Service): { every: number; say: (at: number, n: number) => string | [string, 'stderr'] | '' } {
@@ -30,15 +35,15 @@ function voice(s: Service): { every: number; say: (at: number, n: number) => str
   if (s.database) return { every: 60_000, say: () => 'connection accepted' }
   switch (s.name) {
     case 'web':
-      return { every: s.environment === 'production' ? 1100 : 9000, say: (_, n) => {
-        if (dice(s.id, n, 'x') > 0.994) return ['Error: The payment service took longer than 10 seconds\n    at pay (/app/server/checkout.js:88:11)'.split('\n')[0], 'stderr']
+      return { every: s.environment === 'production' ? 1100 : 9000, say: (at, n) => {
+        if (dice(s.id, n, 'x') > (trouble(at) ? 0.88 : 0.9992)) return ['Error: The payment service took longer than 10 seconds\n    at pay (/app/server/checkout.js:88:11)'.split('\n')[0], 'stderr']
         const [method, p] = path(n)
         return `${method} ${p} 200 in ${how(n)}ms`
       } }
     case 'api':
-      return { every: s.environment === 'production' ? 900 : 7000, say: (_, n) => {
+      return { every: s.environment === 'production' ? 900 : 7000, say: (at, n) => {
         const x = dice(s.id, n, 'x')
-        if (x > 0.995) return ['{"level":"error","msg":"payment failed","reason":"timeout","ms":10001}', 'stderr']
+        if (x > (trouble(at) ? 0.9 : 0.9994)) return ['{"level":"error","msg":"payment failed","reason":"timeout","ms":10001}', 'stderr']
         if (x > 0.985) return '{"level":"warn","msg":"slow query","table":"orders","ms":812}'
         if (x > 0.93) return `{"level":"info","msg":"order placed","order":${48_000 + (n % 9000)},"items":${1 + (n % 4)}}`
         const [method, p] = path(n)
@@ -61,13 +66,15 @@ function voice(s: Service): { every: number; say: (at: number, n: number) => str
 }
 
 // back goes through a service's lines from the newest to the oldest.
-function* back(s: Service, from: number, to: number): Generator<Printed> {
+function* back(s: Service, from: number, to: number, skip = 1): Generator<Printed> {
   const { every, say } = voice(s)
   const born = Math.max(from, Date.parse(s.created_at))
   const slept = s.status?.state === 'asleep' ? Date.parse(s.status.sleep?.asleep_since ?? '') : Infinity
-  for (let n = Math.floor(Math.min(to, slept) / every); n * every > born; n--) {
+  for (let n = Math.floor(Math.min(to, slept) / every); n * every > born; n -= skip) {
     const at = n * every + Math.floor(dice(s.id, n, 'at') * every * 0.8)
     if (at > to || at <= from) continue
+    // Fewer lines at night, and never quite as many as the minute before.
+    if (!s.database && every < 10_000 && s.name !== 'worker' && dice(s.id, n, 'busy') > tide(at) * (0.72 + 0.4 * dice(s.id, Math.floor(at / 60_000), 'now'))) continue
     const said = say(at, n)
     if (said) yield { at, line: typeof said === 'string' ? said : said[0], stream: typeof said === 'string' ? 'stdout' : 'stderr' }
   }
@@ -85,11 +92,11 @@ export function recent(s: Service, { lines, since = 0, q = '' }: { lines: number
 }
 
 // visits are the lines Slipway's proxy writes about a service's visitors.
-function* visits(s: Service, from: number, to: number): Generator<LogLine> {
+function* visits(s: Service, from: number, to: number, skip = 1): Generator<LogLine> {
   const l = loads.get(key(s))
   if (!l?.requests || !s.domains.length) return
   const every = 60_000 / l.requests
-  for (let n = Math.floor(to / every); n * every > from; n--) {
+  for (let n = Math.floor(to / every); n * every > from; n -= skip) {
     const at = n * every
     const x = dice(s.id, n, 'status')
     const list = pathsFor(s)
@@ -100,10 +107,10 @@ function* visits(s: Service, from: number, to: number): Generator<LogLine> {
   }
 }
 
-function matches(line: string, fields: string[]): boolean {
-  if (fields.length === 0) return true
-  let of: Record<string, unknown>
-  try { of = JSON.parse(line) } catch { return false }
+function matches(l: { line: string; stream: string }, fields: string[], level?: string): boolean {
+  const said = saidOf(l)
+  if (level && said.level !== 'error' && (level === 'error' || said.level !== 'warn')) return false
+  const of = Object.fromEntries(said.all)
   return fields.every((f) => {
     const [, name, op, want] = /^([\w.]+)(>=|<=|!=|=|>|<|~)(.*)$/.exec(f) ?? []
     const has = of[name]
@@ -130,7 +137,7 @@ export function search(list: Service[], q: LogSearchQuery): LogSearch {
       for (const l of lines) {
         // Enough to fill a page: the rest is asked for with "Load older lines".
         if (n >= limit || ++read > 40_000) { more = Math.max(more, Date.parse(l.time)); break }
-        if ((!words || l.line.toLowerCase().includes(words)) && matches(l.line, q.fields ?? [])) { found.push(l); n++ }
+        if ((!words || l.line.toLowerCase().includes(words)) && matches(l, q.fields ?? [], q.level)) { found.push(l); n++ }
       }
     }
   }
@@ -138,4 +145,37 @@ export function search(list: Service[], q: LogSearchQuery): LogSearch {
   const entries = found.slice(0, limit).reverse()
   const cut = found.length > limit || more > 0
   return { entries, more_before: cut ? (entries.length ? entries[0].time : iso(more)) : undefined }
+}
+
+const steps = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200, 86400]
+
+// counts goes through the lines as the servers would, but over a long time
+// looks at some of them and multiplies.
+export function counts(list: Service[], q: LogSearchQuery): LogCounts {
+  const to = q.until ? Math.min(Date.parse(q.until), Date.now()) : Date.now()
+  const since = q.since ? Date.parse(q.since) : to - 7 * DAY
+  const step = steps.find((s) => to - since <= s * 71_000) ?? DAY / 1000
+  const from = Math.floor(since / (step * 1000)) * step * 1000
+  const n = Math.ceil((to - from) / (step * 1000))
+  const out = { from: iso(from), step_seconds: step, lines: Array<number>(n).fill(0), warnings: Array<number>(n).fill(0), errors: Array<number>(n).fill(0) }
+  const words = q.q?.toLowerCase() ?? ''
+  for (const s of list) {
+    const count = (l: { at: number; line: string; stream: string }, by: number) => {
+      const i = Math.floor((l.at - from) / (step * 1000))
+      if (i < 0 || i >= n || (words && !l.line.toLowerCase().includes(words)) || !matches(l, q.fields ?? [], q.level)) return
+      out.lines[i] += by
+      const level = saidOf(l).level
+      if (level === 'error') out.errors[i] += by
+      else if (level === 'warn') out.warnings[i] += by
+    }
+    if (q.source !== 'http') {
+      const by = Math.ceil((to - from) / voice(s).every / 9000)
+      for (const l of back(s, from, to, by)) count(l, by)
+    }
+    if (q.source !== 'app') {
+      const by = Math.ceil(((to - from) / 60_000) * (loads.get(key(s))?.requests ?? 0) / 9000) || 1
+      for (const l of visits(s, from, to, by)) count({ at: Date.parse(l.time), line: l.line, stream: 'http' }, by)
+    }
+  }
+  return out
 }

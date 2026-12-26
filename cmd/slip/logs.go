@@ -67,9 +67,9 @@ func logstoreSource(httpLogs, all bool) string {
 
 // storedSearch is what slip logs asks the stored logs for.
 type storedSearch struct {
-	since, until, grep, source string
-	fields                     []string
-	lines                      int
+	since, until, grep, source, level string
+	fields                            []string
+	lines                             int
 }
 
 // searchStored prints a service's stored lines that match.
@@ -90,6 +90,9 @@ func searchStored(c *client, ref svcRef, s storedSearch, stdout, stderr io.Write
 	}
 	if s.source != "" {
 		q.Set("source", s.source)
+	}
+	if s.level != "" {
+		q.Set("level", s.level)
 	}
 	q["field"] = s.fields
 	var found logSearchView

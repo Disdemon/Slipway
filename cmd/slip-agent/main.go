@@ -360,7 +360,7 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		if req.GetUpgrade() != nil || req.GetFinishUpgrade() != nil {
 			return up.handle(ctx, req)
 		}
-		if req.GetSearch() != nil || req.GetTestDrain() != nil || req.GetTrafficPages() != nil {
+		if req.GetSearch() != nil || req.GetTestDrain() != nil || req.GetTrafficPages() != nil || req.GetLogCounts() != nil {
 			return logRequest(ctx, logs, req)
 		}
 		if req.GetCheckSystem() != nil || req.GetInstallUpdates() != nil || req.GetRestartMachine() != nil {

@@ -4,7 +4,7 @@ import {
 } from '../api'
 import { change as changeData, databaseHealth, listTables, page, query } from './data'
 import { alter, content, list as listFiles, put, save, treeOf } from './files'
-import { recent, search } from './logs'
+import { counts, recent, search } from './logs'
 import { audit, auto, backups, channels, check, checks, crons, days, drains, hosts, incidents, members, next, patchRule, probes, registries, repositories, rulesOf, runKey, runs, setCrons, statusPages, systems, tokens, wrote } from './records'
 import { envMetrics, envTraffic, nodeMetrics, projectRequests, requestsNow, serviceMetrics, serviceTraffic, trafficPages, usage } from './series'
 import { alerts, amount, changed, decide, diagnose, diagnoses, differences, drop, environmentOf, find, happened, hold, inEnv, logOf, plans, projectOf, release, startBuild, startDeploy, timeline } from './sim'
@@ -29,7 +29,7 @@ function records<T extends ReturnType<typeof recordOf> & { created_at: string; s
   return { list, next: list.length === limit ? list[limit - 1].created_at : undefined }
 }
 const later = (ms: number, f: () => void) => window.setTimeout(() => { f(); changed() }, ms)
-const range = { '1h': HOUR, '6h': 6 * HOUR, '24h': DAY, '7d': 7 * DAY }
+const range = { '1h': HOUR, '6h': 6 * HOUR, '24h': DAY, '7d': 7 * DAY, '30d': 30 * DAY }
 
 // shown is a service with what it does this moment.
 function shown(s: Service): Service {
@@ -543,6 +543,8 @@ export const demo: Demo = {
   },
   searchLogs: (p, e, n, q) => search([find(p, e, n)], q),
   searchEnvLogs: (p, e, q, only = []) => search(inEnv(p, e).filter((s) => !only.length || only.includes(s.name)), q),
+  logCounts: (p, e, n, q) => counts([find(p, e, n)], q),
+  envLogCounts: (p, e, q, only = []) => counts(inEnv(p, e).filter((s) => !only.length || only.includes(s.name)), q),
   envLogs: (p, e, q) => {
     const after: Record<string, string> = {}
     const lines = inEnv(p, e).filter((s) => !q.services?.length || q.services.includes(s.name)).flatMap((s) => {

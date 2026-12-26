@@ -17,17 +17,33 @@ import (
 // searchLogs answers GET .../logs/search?since=T&until=T&q=TEXT&field=F&source=S&limit=N.
 // field may be given several times, as level=error or status>=500.
 func (s *server) searchLogs(w http.ResponseWriter, r *http.Request) {
-	s.logSearch(w, r, func(q controlplane.LogSearchQuery) (controlplane.LogSearch, error) {
-		return s.cp.SearchLogs(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"), q)
-	})
+	q, done, ok := s.logQuery(w, r)
+	if !ok {
+		return
+	}
+	defer done()
+	found, err := s.cp.SearchLogs(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"), q)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, found)
 }
 
 // searchEnvironmentLogs answers GET /api/v1/projects/{project}/logs/search,
 // for every service of the environment or those named by service.
 func (s *server) searchEnvironmentLogs(w http.ResponseWriter, r *http.Request) {
-	s.logSearch(w, r, func(q controlplane.LogSearchQuery) (controlplane.LogSearch, error) {
-		return s.cp.SearchEnvironmentLogs(r.Context(), r.PathValue("project"), environment(r), r.URL.Query()["service"], q)
-	})
+	q, done, ok := s.logQuery(w, r)
+	if !ok {
+		return
+	}
+	defer done()
+	found, err := s.cp.SearchEnvironmentLogs(r.Context(), r.PathValue("project"), environment(r), r.URL.Query()["service"], q)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, found)
 }
 
 // environmentLogs answers GET /api/v1/projects/{project}/logs. after is
@@ -55,9 +71,42 @@ func (s *server) environmentLogs(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-func (s *server) logSearch(w http.ResponseWriter, r *http.Request, search func(controlplane.LogSearchQuery) (controlplane.LogSearch, error)) {
+// logCounts answers GET .../logs/counts, which takes what a search does and
+// says how many lines it has over time.
+func (s *server) logCounts(w http.ResponseWriter, r *http.Request) {
+	q, done, ok := s.logQuery(w, r)
+	if !ok {
+		return
+	}
+	defer done()
+	found, err := s.cp.LogCounts(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"), q)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, found)
+}
+
+// environmentLogCounts answers GET /api/v1/projects/{project}/logs/counts.
+func (s *server) environmentLogCounts(w http.ResponseWriter, r *http.Request) {
+	q, done, ok := s.logQuery(w, r)
+	if !ok {
+		return
+	}
+	defer done()
+	found, err := s.cp.EnvironmentLogCounts(r.Context(), r.PathValue("project"), environment(r), r.URL.Query()["service"], q)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, found)
+}
+
+// logQuery reads what to search for, and takes one of the member's searches
+// until done is called. When it is not ok it has answered.
+func (s *server) logQuery(w http.ResponseWriter, r *http.Request) (q controlplane.LogSearchQuery, done func(), ok bool) {
 	v := r.URL.Query()
-	q := controlplane.LogSearchQuery{Search: v.Get("q"), Source: v.Get("source")}
+	q = controlplane.LogSearchQuery{Search: v.Get("q"), Source: v.Get("source"), Level: v.Get("level")}
 	if q.Source == "all" {
 		q.Source = ""
 	}
@@ -66,7 +115,7 @@ func (s *server) logSearch(w http.ResponseWriter, r *http.Request, search func(c
 			t, err := time.Parse(time.RFC3339Nano, raw)
 			if err != nil {
 				writeError(w, http.StatusBadRequest, key+" is an RFC 3339 time, such as 2026-12-11T10:00:00Z")
-				return
+				return q, nil, false
 			}
 			*dst = t
 		}
@@ -75,7 +124,7 @@ func (s *server) logSearch(w http.ResponseWriter, r *http.Request, search func(c
 		n, err := strconv.Atoi(raw)
 		if err != nil || n < 1 {
 			writeError(w, http.StatusBadRequest, "limit is a positive number")
-			return
+			return q, nil, false
 		}
 		q.Limit = n
 	}
@@ -83,7 +132,7 @@ func (s *server) logSearch(w http.ResponseWriter, r *http.Request, search func(c
 		f, err := logstore.ParseFilter(raw)
 		if err != nil {
 			writeError(w, http.StatusBadRequest, err.Error())
-			return
+			return q, nil, false
 		}
 		q.Fields = append(q.Fields, f)
 	}
@@ -91,15 +140,9 @@ func (s *server) logSearch(w http.ResponseWriter, r *http.Request, search func(c
 	if !ok {
 		w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(wait.Seconds()))))
 		writeError(w, http.StatusTooManyRequests, "too many log searches at once; try again in a few seconds")
-		return
+		return q, nil, false
 	}
-	defer done()
-	found, err := search(q)
-	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, found)
+	return q, done, true
 }
 
 func (s *server) getLogSettings(w http.ResponseWriter, r *http.Request) {

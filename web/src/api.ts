@@ -792,7 +792,7 @@ type RecordOf = { service_id: string; project: string; environment: string; serv
 export type DeployRecord = RecordOf & DeploySummary & { created_at: string; finished_at?: string; changes?: string[]; commit?: string; commit_title?: string; build?: number; build_status?: BuildStatus; actor?: string }
 export type BackupRecord = RecordOf & Backup
 export type RequestsNow = S['RequestsNow']
-export type MetricsRange = '1h' | '6h' | '24h' | '7d'
+export type MetricsRange = '1h' | '6h' | '24h' | '7d' | '30d'
 export type MetricPoint = S['MetricPoint']
 export type Metrics = Narrow<S['Metrics'], { range: MetricsRange }>
 // Traffic (ADR-073): requests by how they were answered.
@@ -1139,6 +1139,7 @@ function logSearchParams(q: LogSearchQuery): URLSearchParams {
   if (q.since) p.set('since', q.since)
   if (q.until) p.set('until', q.until)
   if (q.q) p.set('q', q.q)
+  if (q.level) p.set('level', q.level)
   for (const f of q.fields ?? []) p.append('field', f)
   return p
 }
@@ -1175,6 +1176,8 @@ export type LogSearchQuery = {
   until?: string
   q?: string
   fields?: string[]
+  // level keeps the lines at least that bad.
+  level?: 'warn' | 'error'
   limit?: number
 }
 
@@ -1187,6 +1190,9 @@ export type LogSearch = {
   unavailable?: { server: string; error: string }[]
   damaged?: { server: string; error: string }[]
 }
+
+// How many lines a search has over time, for the bars above it (ADR-101).
+export type LogCounts = S['LogCounts']
 
 export type LogSettings = {
   retention_days: number
@@ -1592,6 +1598,14 @@ export const api = {
     p.set('environment', env)
     for (const s of services) p.append('service', s)
     return call<LogSearch>('GET', `${proj(project)}/logs/search?${p}`)
+  },
+  logCounts: (project: string, env: string, name: string, q: LogSearchQuery) =>
+    call<LogCounts>('GET', withQuery(svc(project, env, name, '/logs/counts'), logSearchParams(q))),
+  envLogCounts: (project: string, env: string, q: LogSearchQuery, services: string[] = []) => {
+    const p = logSearchParams(q)
+    p.set('environment', env)
+    for (const s of services) p.append('service', s)
+    return call<LogCounts>('GET', `${proj(project)}/logs/counts?${p}`)
   },
   envMetrics: (project: string, env: string, range: MetricsRange) =>
     call<EnvMetrics>('GET', `${proj(project)}/metrics?${new URLSearchParams({ environment: env, range })}`),

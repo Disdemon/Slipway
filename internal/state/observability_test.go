@@ -5,6 +5,8 @@ import (
 	"errors"
 	"testing"
 	"time"
+
+	"github.com/Disdemon/Slipway/internal/traffic"
 )
 
 func TestMetrics(t *testing.T) {
@@ -49,7 +51,7 @@ func TestMetrics(t *testing.T) {
 		t.Fatalf("recent workloads = %v %v", recent, err)
 	}
 
-	if err := s.PruneMetrics(ctx, t0.Add(9*time.Minute)); err != nil {
+	if err := s.PruneMetrics(ctx, t0.Add(9*time.Minute), t0); err != nil {
 		t.Fatal(err)
 	}
 	if pts, _ := s.NodeMetrics(ctx, "n1", t0, time.Minute); len(pts) != 1 {
@@ -208,4 +210,59 @@ func mustChannels(t *testing.T, s *PostgresStore) []AlertChannel {
 		t.Fatal(err)
 	}
 	return list
+}
+
+// Minutes older than a week become hours, which charts read the same way.
+func TestThinMetrics(t *testing.T) {
+	s := openStore(t)
+	enroll(t, s, "n1", t0)
+	at := t0.UTC().Truncate(time.Hour)
+	for i := range 180 {
+		m := at.Add(time.Duration(i) * time.Minute)
+		if err := s.SaveMetrics(ctx, "n1", []NodeSample{{At: m, CPU: float64(i % 60), CPUs: 2, MemoryUsed: 100, MemoryTotal: 200}},
+			[]WorkloadSample{{Workload: "w", At: m, CPU: float64(i % 60), MemoryUsed: int64(i / 60), Restarts: i / 60}}); err != nil {
+			t.Fatal(err)
+		}
+		n := traffic.Counts{OK: 2, ServerErrors: 1}
+		n.Latency[1] = 3
+		if err := s.SaveTraffic(ctx, "n1", []TrafficSample{{Workload: "w", At: m, Counts: n}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows := func() (n [3]int) {
+		for i, table := range []string{"node_metrics", "workload_metrics", "workload_traffic"} {
+			if err := s.pool.QueryRow(ctx, "SELECT count(*) FROM "+table).Scan(&n[i]); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return n
+	}
+	// Half past the second hour: only the first two are whole hours. Doing it
+	// again changes nothing.
+	for range 2 {
+		if err := s.PruneMetrics(ctx, at, at.Add(2*time.Hour+30*time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+		if n := rows(); n != [3]int{62, 62, 62} {
+			t.Fatalf("rows %v", n)
+		}
+	}
+	pts, err := s.WorkloadMetrics(ctx, []string{"w"}, at, time.Hour)
+	if err != nil || len(pts) != 3 {
+		t.Fatalf("points %+v %v", pts, err)
+	}
+	for i, p := range pts {
+		if !p.At.Equal(at.Add(time.Duration(i)*time.Hour)) || p.CPU != 29.5 || p.MemoryUsed != int64(i) || p.Restarts != i {
+			t.Errorf("point %d: %+v", i, p)
+		}
+	}
+	counts, err := s.Traffic(ctx, []string{"w"}, at, time.Hour)
+	if err != nil || len(counts) != 3 {
+		t.Fatalf("traffic %+v %v", counts, err)
+	}
+	for i, c := range counts {
+		if c.OK != 120 || c.ServerErrors != 60 || c.Latency[1] != 180 {
+			t.Errorf("traffic %d: %+v", i, c)
+		}
+	}
 }
