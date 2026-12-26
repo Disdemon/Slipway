@@ -14,7 +14,7 @@ import { canRestart } from './Restart'
 // Apps as cards or as a list, and what can be done with several at once
 // (ADR-098).
 
-const columns = { name: 'App', status: 'Status', cpu: 'CPU', memory: 'Memory', requests: 'Requests', changed: 'Last change', server: 'Server' } as const
+const columns = { name: 'App', status: 'Status', cpu: 'CPU', memory: 'Memory', requests: 'Requests', changed: 'Last change', server: 'Runs on' } as const
 export type ListColumn = keyof typeof columns
 const numeric: ListColumn[] = ['cpu', 'memory', 'requests']
 // These start with the most, the worst or the newest.
@@ -46,10 +46,8 @@ const Check = ({ label, checked, some, onChange, className = '' }: { label: stri
     onChange={() => {}} onClick={(e) => { e.stopPropagation(); onChange(!checked, e.shiftKey) }} className={`size-4 cursor-pointer accent-(--color-accent) ${className}`} />
 )
 
-const isDatabaseTone = (s: Service) => (s.database ? 1 : 0)
-
 /** ServiceViews shows services as cards or as a list, sorted and searched. */
-export function ServiceViews({ as, services, nodes, visitors, selected, picked, lead, several }: {
+export function ServiceViews({ as, services, nodes, visitors, selected, picked, lead, several, find }: {
   as: 'cards' | 'list'
   services: Service[]
   nodes: Node[]
@@ -60,10 +58,13 @@ export function ServiceViews({ as, services, nodes, visitors, selected, picked, 
   lead?: ReactNode
   // several says that they are of more than one project or environment.
   several?: boolean
+  // find is what is searched for, by who has a box of their own for it.
+  find?: string
 }) {
   const list = usePrefs().list ?? {}
   const by = list.by ?? 'name'
-  const [query, setQuery] = useState('')
+  const [typed, setQuery] = useState('')
+  const query = find ?? typed
   const [last, setLast] = useState('')
   const deploy = useCan('developer')
   const hostOf = (s: Service) => nodes.find((n) => n.id === s.node_id)?.hostname ?? ''
@@ -73,7 +74,7 @@ export function ServiceViews({ as, services, nodes, visitors, selected, picked, 
     .filter(({ s, h, host }) => !words || [s.name, s.project, s.environment, publicAddress(s), s.git?.repository, s.spec.image, h.label, host, s.stack].some((x) => x?.toLowerCase().includes(words)))
     .sort((a, b) => {
       const by2 = {
-        name: () => (several ? a.s.project.localeCompare(b.s.project) : 0) || isDatabaseTone(a.s) - isDatabaseTone(b.s) || a.s.name.localeCompare(b.s.name),
+        name: () => a.s.name.localeCompare(b.s.name) || a.s.project.localeCompare(b.s.project),
         status: () => rank(b.h.tone) - rank(a.h.tone),
         cpu: () => (b.s.in_use?.cpu ?? -1) - (a.s.in_use?.cpu ?? -1),
         memory: () => (b.s.in_use?.memory ?? -1) - (a.s.in_use?.memory ?? -1),
@@ -103,16 +104,16 @@ export function ServiceViews({ as, services, nodes, visitors, selected, picked, 
     <div className="@container space-y-4">
       <div className="flex flex-wrap items-center gap-2">
         {lead}
-        <span className="relative ml-auto w-full max-w-64">
+        {find === undefined && <span className="relative ml-auto w-full max-w-64">
           <Icon name="search" className="pointer-events-none absolute left-2.5 top-2 size-4 text-zinc-500" />
           <Input type="search" aria-label="Find an app" placeholder="Find an app" value={query} onChange={(e) => setQuery(e.target.value)} className="h-8 !pl-8" />
-        </span>
+        </span>}
         {as === 'cards' ? (
           <select aria-label="Sort by" value={by} onChange={(e) => set({ by: e.target.value as ListColumn, down: false })} className="h-8 rounded-lg border border-line-strong bg-raised px-2 text-sm text-zinc-200">
             {(Object.keys(columns) as ListColumn[]).map((c) => <option key={c} value={c}>{c === 'name' ? 'Name' : columns[c]}</option>)}
           </select>
         ) : (
-          <Menu align="right" button={(on) => <button type="button" aria-expanded={on} title="Columns" className="flex h-8 items-center gap-1.5 rounded-lg border border-line-strong bg-raised px-2.5 text-sm text-zinc-200 hover:bg-hover"><Icon name="table" className="size-4" />Columns</button>}>
+          <Menu align="right" button={(on) => <button type="button" aria-expanded={on} title="Columns" className="flex h-8 max-sm:hidden items-center gap-1.5 rounded-lg border border-line-strong bg-raised px-2.5 text-sm text-zinc-200 hover:bg-hover"><Icon name="table" className="size-4" />Columns</button>}>
             {(Object.keys(columns) as ListColumn[]).filter((c) => c !== 'name').map((c) => (
               <MenuCheck key={c} checked={shows(c)} onChange={(on) => set({ hide: on ? list.hide?.filter((x) => x !== c) : [...(list.hide ?? []), c] })}>{columns[c]}</MenuCheck>
             ))}
@@ -128,7 +129,7 @@ export function ServiceViews({ as, services, nodes, visitors, selected, picked, 
                 <Link to={servicePath(s.project, s.environment, s.name)} keepScroll className="block rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
                   <ServiceCard service={s} nodes={nodes} selected={selected === s.name || picked.ids.has(s.id)} visitors={visitors[s.id]} menu={deploy} />
                 </Link>
-                {deploy && <Check label={`Select ${s.name}`} checked={picked.ids.has(s.id)} onChange={pick(s.id)} className={`absolute right-4 top-4 ${picked.ids.size ? '' : 'opacity-0 focus-visible:opacity-100 group-hover/card:opacity-100 pointer-coarse:opacity-100'}`} />}
+                {deploy && <span className={`absolute -left-2 -top-2 flex ${picked.ids.size ? '' : 'opacity-0 focus-within:opacity-100 group-hover/card:opacity-100 pointer-coarse:opacity-100'}`}><Check label={`Select ${s.name}`} checked={picked.ids.has(s.id)} onChange={pick(s.id)} className="bg-panel" /></span>}
               </li>
             ))}
           </ul>
@@ -139,7 +140,7 @@ export function ServiceViews({ as, services, nodes, visitors, selected, picked, 
                 <tr>
                   {deploy && <th className="w-11 pl-4"><Check label="Select all" checked={all} some={picked.ids.size > 0} onChange={(on) => picked.set(on ? rows.map((r) => r.s.id) : [])} className="align-middle" /></th>}
                   {shown.map((c) => (
-                    <th key={c} aria-sort={by === c ? (falls ? 'descending' : 'ascending') : 'none'} className={`${room[c]} ${c === 'name' ? 'w-[32%]' : c === 'status' ? 'w-[18%]' : ''} h-10 px-3 font-medium ${numeric.includes(c) ? 'text-right' : ''}`}>
+                    <th key={c} aria-sort={by === c ? (falls ? 'descending' : 'ascending') : 'none'} className={`${room[c]} ${c === 'name' ? '@xl:w-[30%]' : c === 'status' ? 'w-[36%] @xl:w-[17%]' : c === 'changed' ? 'w-[14%]' : ''} h-10 px-3 font-medium ${numeric.includes(c) ? 'text-right' : ''}`}>
                       <button type="button" onClick={() => set({ by: c, down: by === c && !list.down })} className={`inline-flex items-center gap-1 hover:text-zinc-100 ${by === c ? 'text-zinc-200' : ''}`}>
                         {columns[c]}{by === c && <Icon name="chevron" className={`size-3 ${falls ? '' : 'rotate-180'}`} />}
                       </button>
@@ -167,7 +168,7 @@ export function ServiceViews({ as, services, nodes, visitors, selected, picked, 
                     memory: s.in_use && <span className={limit && s.in_use.memory > 0.9 * limit ? 'text-amber-300' : ''} title={limit ? `of its ${bytes(limit)} limit` : undefined}>{bytes(s.in_use.memory)}</span>,
                     requests: v && <>{rate(v.perMinute)}<span className="text-zinc-500">/min</span></>,
                     changed: <Time iso={s.updated_at} />,
-                    server: s.replicas > 1 ? `${s.replicas} copies` : host,
+                    server: s.replicas > 1 ? `${s.replicas} replicas` : host,
                   }
                   return (
                     <tr key={s.id} onClick={(e) => !(e.target as Element).closest('a, input') && open(s)}
@@ -192,7 +193,7 @@ type Action = 'deploy' | 'restart' | 'delete'
 const hasNew = (s: Service) => !s.preview && (!!s.git || (!s.database && !!s.spec.image && !s.spec.image.includes('@'))) && !s.moves?.some((m) => !m.finished_at)
 
 /** Together is the bar with what can be done with the services selected. */
-export function Together({ services, picked, onDone }: { services: Service[]; picked: Picked; onDone: () => void }) {
+export function Together({ services, picked, onDone, place = 'absolute inset-x-3 bottom-16' }: { services: Service[]; picked: Picked; onDone: () => void; place?: string }) {
   const [action, setAction] = useState<Action | null>(null)
   const deploy = useCan('developer')
   const chosen = services.filter((s) => picked.ids.has(s.id))
@@ -210,7 +211,7 @@ export function Together({ services, picked, onDone }: { services: Service[]; pi
   }
   return (
     <>
-      <div role="toolbar" aria-label="With the apps selected" className="toast-in absolute inset-x-3 bottom-16 z-30 mx-auto flex w-fit flex-wrap items-center gap-1.5 rounded-xl border border-line-strong bg-raised p-1.5 pl-4 text-sm shadow-2xl shadow-black/50">
+      <div role="toolbar" aria-label="With the apps selected" className={`toast-in ${place} z-30 mx-auto flex w-fit flex-wrap items-center gap-1.5 rounded-xl border border-line-strong bg-raised p-1.5 pl-4 text-sm shadow-2xl shadow-black/50`}>
         <span className="mr-2 font-medium tabular-nums">{plural(chosen.length, 'app')} selected</span>
         <Button size="sm" disabled={!news.length} title={news.length ? undefined : 'None of them has something newer to get'} onClick={() => setAction('deploy')}><Icon name="rocket" className="size-3.5" />Deploy</Button>
         <Button size="sm" disabled={!up.length} onClick={() => setAction('restart')}><Icon name="refresh" className="size-3.5" />Restart</Button>

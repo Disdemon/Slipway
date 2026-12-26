@@ -6,6 +6,7 @@ import { asleep, diagnose, minutesText } from './diagnose'
 import { label, navigate, projectPath, serverPath, servicePath, useRoute, type PanelTab } from './router'
 import { Button, ErrorNote, StatusDot, type Tone, Overlay, typing } from './ui'
 import { useCan } from './me'
+import { usePrefs, type Prefs } from './prefs'
 
 // The ⌘K palette: from anywhere, a few keystrokes reach any service, server
 // or page, or run a service action (redeploy, build, roll back, back up,
@@ -39,6 +40,7 @@ type Pending =
 
 const RECENT_KEY = 'slipway.palette.recent'
 const RECENT_MAX = 6
+const noFilters: NonNullable<Prefs['saved']> = []
 
 function readRecent(): string[] {
   try {
@@ -250,6 +252,7 @@ export function Palette({ onSignOut }: { onSignOut: () => void }) {
     else input.current?.focus()
   }, [open, pending])
 
+  const saved = usePrefs().saved ?? noFilters
   const items = useMemo<Item[]>(() => {
     const byNode = new Map(data.nodes.map((n) => [n.id, n]))
     const out: Item[] = []
@@ -264,6 +267,11 @@ export function Palette({ onSignOut }: { onSignOut: () => void }) {
     }
     out.push(
       { id: 'p:overview', group: 'Go to', label: 'Home', hint: 'all projects', keywords: 'overview projects dashboard', go: () => navigate('/') },
+      { id: 'p:everything', group: 'Go to', label: 'Everything', hint: 'all apps', keywords: 'list services filter', go: () => navigate('/everything') },
+      { id: 'p:all-domains', group: 'Go to', label: 'All domains', hint: '', keywords: 'certificates hosts', go: () => navigate('/everything/domains') },
+      { id: 'p:all-deployments', group: 'Go to', label: 'All deployments', hint: '', keywords: 'deploys builds failed', go: () => navigate('/everything/deployments') },
+      { id: 'p:all-backups', group: 'Go to', label: 'All backups', hint: '', keywords: 'restore', go: () => navigate('/everything/backups') },
+      ...saved.map((v) => ({ id: `f:${v.name}`, group: 'Go to' as const, label: v.name, hint: 'saved filter', go: () => navigate(v.to) })),
       { id: 'p:marketplace', group: 'Go to', label: 'Marketplace', hint: 'ready-made apps', keywords: 'templates apps install', go: () => navigate('/marketplace') },
       { id: 'p:servers', group: 'Go to', label: 'Servers', hint: '', go: () => navigate('/servers') },
       { id: 'p:uptime', group: 'Go to', label: 'Uptime', hint: 'checks, status pages', go: () => navigate('/uptime') },
@@ -277,7 +285,7 @@ export function Palette({ onSignOut }: { onSignOut: () => void }) {
       { id: 'a:signout', group: 'Go to', label: 'Sign out', hint: '', go: onSignOut },
     )
     return out
-  }, [data, onSignOut, deploy])
+  }, [data, onSignOut, deploy, saved])
 
   // sections is what the palette lists: with no query, recent items, then
   // what belongs to the page on screen, then the rest; with a query, the

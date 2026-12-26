@@ -1,15 +1,15 @@
 import {
-  APIError, PRODUCTION, type AIPolicy, type api, type AITool, type Backup, type Brand, type Comparison, type CronJob, type CronRun, type HeldChanges, type HeldService, type InboxItem, type Move, type Node, type Project, type RepositoryLook,
+  APIError, PRODUCTION, type AIPolicy, type api, type AITool, type Backup, type Brand, type Comparison, type CronJob, type CronRun, type HeldChanges, type HeldService, type InboxItem, type Move, type Node, type Project, type RecordQuery, type RepositoryLook,
   type Service, type SharedVariables, type Stack, type StatusPage, type Template, type TimelineEvent, type TimelineQuery, type WildcardCert, type MetricsRange,
 } from '../api'
 import { change as changeData, listTables, page, query } from './data'
 import { alter, content, list as listFiles, put, save, treeOf } from './files'
 import { recent, search } from './logs'
 import { audit, auto, backups, channels, check, checks, crons, days, drains, hosts, incidents, members, next, patchRule, probes, registries, repositories, rulesOf, runKey, runs, setCrons, statusPages, systems, tokens, wrote } from './records'
-import { envMetrics, envTraffic, nodeMetrics, projectRequests, serviceMetrics, serviceTraffic, trafficPages, usage } from './series'
+import { envMetrics, envTraffic, nodeMetrics, projectRequests, requestsNow, serviceMetrics, serviceTraffic, trafficPages, usage } from './series'
 import { alerts, amount, changed, decide, diagnose, diagnoses, differences, drop, environmentOf, find, happened, hold, inEnv, logOf, plans, projectOf, release, startBuild, startDeploy, timeline } from './sim'
 import { DAY, GiB, HOUR, MIN, MiB, ago, clone, dice, hex, iso, now } from './time'
-import { PROD, YOU, builds, copies, databaseSpec, deploys, engineSpecs, key, keyOf, loads, nodes, projects, services, type Load } from './world'
+import { PROD, YOU, actors, builds, copies, databaseSpec, deploys, engineSpecs, key, keyOf, loads, nodes, projects, services, type Load } from './world'
 
 // The dashboard's calls, answered from the demo's made-up world. What is not
 // here is left out of the demo, and says so.
@@ -20,6 +20,14 @@ export type Demo = { [K in keyof API]?: (...a: Parameters<API[K]>) => Awaited<Re
 const brand: Brand = {}
 let teamHome: Awaited<ReturnType<typeof api.home>>['panels']
 export const refuse = (what = 'This is left out of the demo. On your own server it works.') => { throw new APIError(what, 403) }
+const recordOf = (s: Service) => ({ service_id: s.id, project: s.project, environment: s.environment, service: s.name })
+function records<T extends ReturnType<typeof recordOf> & { created_at: string; status?: string }>(all: T[], q: RecordQuery, words: (x: T) => (string | undefined)[]) {
+  const limit = q.limit ?? 50, find = q.q?.toLowerCase() ?? ''
+  const list = all.filter((x) => (!q.project || x.project === q.project) && (!q.environment || (q.environment === 'other' ? x.environment !== PROD : x.environment === q.environment)) && (!q.status || x.status === q.status) &&
+    (!q.before || x.created_at < q.before) && [x.service, x.project, x.environment, ...words(x)].some((w) => w?.toLowerCase().includes(find)))
+    .sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, limit)
+  return { list, next: list.length === limit ? list[limit - 1].created_at : undefined }
+}
 const later = (ms: number, f: () => void) => window.setTimeout(() => { f(); changed() }, ms)
 const range = { '1h': HOUR, '6h': 6 * HOUR, '24h': DAY, '7d': 7 * DAY }
 
@@ -27,7 +35,8 @@ const range = { '1h': HOUR, '6h': 6 * HOUR, '24h': DAY, '7d': 7 * DAY }
 function shown(s: Service): Service {
   const u = usage(s, Date.now())
   if (s.autoscale && s.autoscale_status) Object.assign(s.autoscale_status, { replicas: s.replicas, wanted: Math.max(s.autoscale.min, Math.min(s.autoscale.max, s.replicas)), measured_at: ago(20_000) })
-  return { ...s, review_changes: !!environmentOf(s.project, s.environment)?.review_changes, in_use: s.status?.state === 'asleep' ? undefined : { memory: Math.round(u.memory / Math.max(1, s.replicas)), cpu: u.cpu / Math.max(1, s.replicas) } }
+  const d = s.database && backups(s).find((b) => b.kind === 'drill' && b.status !== 'queued' && b.status !== 'running')
+  return { ...s, ...(d && { last_drill: { number: d.number, status: d.status, finished_at: d.finished_at, backup: d.restore_of ?? 0, verified: d.finished_at } }), review_changes: !!environmentOf(s.project, s.environment)?.review_changes, in_use: s.status?.state === 'asleep' ? undefined : { memory: Math.round(u.memory / Math.max(1, s.replicas)), cpu: u.cpu / Math.max(1, s.replicas) } }
 }
 
 const load = (n: Node, r: MetricsRange) => {
@@ -548,6 +557,26 @@ export const demo: Demo = {
   envTraffic: (p, e, r) => envTraffic(inEnv(p, e), r),
   timeline: (project, q = {}) => event((x) => x.project === project && (!q.environment || x.environment === q.environment) && (!q.service || x.service === q.service), q),
   overview: () => ({ traffic: projects.flatMap((p) => projectRequests(p.name) ?? []), events: event(() => true, { limit: 20 }).events }),
+  requestsNow,
+  allDeploys: (q) => {
+    const all = services.flatMap((s) => {
+      const of = builds.get(key(s)) ?? []
+      return [
+        ...(deploys.get(key(s)) ?? []).map((d) => { const b = of.find((b) => b.deploy === d.number); return { ...recordOf(s), ...d, commit: b?.commit, commit_title: b?.title, actor: d.automatic ? undefined : actors.get(`${key(s)}#${d.number}`) } }),
+        ...of.filter((b) => !b.deploy && b.status !== 'succeeded').map((b) => ({ ...recordOf(s), number: 0, build: b.number, build_status: b.status, status: b.status === 'failed' || b.status === 'ci_failed' ? 'failed' as const : b.status === 'canceled' ? 'superseded' as const : 'pending' as const, message: b.message, commit: b.commit, commit_title: b.title, created_at: b.created_at, finished_at: b.finished_at })),
+      ]
+    })
+    const { list, next } = records(all, q, (d) => [d.commit, d.commit_title])
+    return { deploys: list, next }
+  },
+  allBackups: (q) => {
+    const { list, next } = records(services.flatMap((s) => backups(s).map((b) => ({ ...recordOf(s), ...b }))), q, () => [])
+    return { backups: list, next }
+  },
+  newestBackups: () => services.flatMap((s) => (['succeeded', 'failed'] as const).flatMap((status) => {
+    const b = backups(s).find((b) => b.kind === 'backup' && b.status === status)
+    return b ? [{ ...recordOf(s), ...b }] : []
+  })),
   logSettings: () => logSettings,
   setLogSettings: (s) => Object.assign(logSettings, s),
   logDrains: () => drains,

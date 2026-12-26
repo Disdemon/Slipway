@@ -16,6 +16,8 @@ export type Prefs = {
   views?: Record<string, 'cards' | 'list'>
   // list is how lists of apps are sorted, and the columns taken out of them.
   list?: { by?: ListColumn; down?: boolean; hide?: ListColumn[] }
+  // saved are the filters kept on the page with everything.
+  saved?: { name: string; to: string }[]
   projects?: ProjectPrefs // their order and colors; see projects.ts
   home?: HomePanel[] // how Home is arranged; see home.ts
   clock?: 12 | 24 // unset, as the browser has it

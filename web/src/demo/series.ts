@@ -135,6 +135,13 @@ export function envTraffic(list: Service[], range: MetricsRange): EnvTraffic {
   }
 }
 
+export function requestsNow() {
+  return services.filter((s) => s.domains.length > 0).map((s) => {
+    const n = requestsAt(s, Date.now() - 6 * MIN, 5 * MIN)
+    return { service_id: s.id, per_minute: n.requests / 5, failing: n.requests ? n.server_errors / n.requests : 0 }
+  }).filter((r) => r.per_minute > 0)
+}
+
 export function projectRequests(project: string): ProjectRequests | undefined {
   const own = services.filter((s) => s.project === project && s.environment === PROD)
   const end = Math.floor(Date.now() / HOUR) * HOUR

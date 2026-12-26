@@ -42,7 +42,7 @@ export function openBuild(builds: Build[]): string | null {
   return b && (working(b) || heldByCI(b) || b.status === 'failed') ? buildKey(b.number) : null
 }
 
-const buildState: Record<NonNullable<Build['status']>, [Tone, string]> = {
+export const buildState: Record<NonNullable<Build['status']>, [Tone, string]> = {
   waiting: ['busy', 'Waiting for CI'], queued: ['busy', 'Queued'], running: ['busy', 'Building'], succeeded: ['ok', 'Built'],
   failed: ['bad', 'Build failed'], canceled: ['idle', 'Canceled'], ci_failed: ['warn', 'CI failed'],
 }
@@ -56,7 +56,7 @@ function stateOf({ deploy: d, build: b }: Entry, current: number, s: Service): [
   return ({ pending: ['busy', 'Deploying'], failed: ['bad', 'Failed'], superseded: ['idle', 'Replaced'] } as Record<string, [Tone, string]>)[d.status]
 }
 
-const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)
+export const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)
 
 // titleOf says what changed, in the words of whoever changed it if there are any.
 function titleOf({ deploy: d, build: b }: Entry): string {

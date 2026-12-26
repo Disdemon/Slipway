@@ -434,6 +434,13 @@ type Store interface {
 
 	// ListDeploys returns a service's deploys, newest first, at most limit.
 	ListDeploys(ctx context.Context, project, env, name string, limit int) ([]Deploy, error)
+	// DeployRecords and BackupRecords return the deploys, and the backups,
+	// restores and drills, of several projects, newest first.
+	DeployRecords(ctx context.Context, f RecordFilter) ([]DeployRecord, error)
+	BackupRecords(ctx context.Context, f RecordFilter) ([]BackupRecord, error)
+	// NewestBackups returns the newest backup that succeeded and the newest
+	// that failed of every service of some projects.
+	NewestBackups(ctx context.Context, projects []string) ([]BackupRecord, error)
 	// Timeline returns what changed and what broke in a project, or on a
 	// server, newest first.
 	Timeline(ctx context.Context, f TimelineFilter) ([]TimelineEvent, error)

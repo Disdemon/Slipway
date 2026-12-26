@@ -8,6 +8,7 @@ import { useEffect, useState, type MouseEvent, type ReactNode } from 'react'
 //   /projects/<project>/<environment>/activity, /logs, /metrics
 //   /projects/<project>/<environment>/services/<name>[/<tab>]
 //   /marketplace, /marketplace/[<catalogue>/]<app>
+//   /everything[/<tab>]?project=&env=&status=&q=
 //   /servers, /uptime, /alerts, /approvals, /settings, /settings/audit
 //
 // The older /services/<project>[/<environment>]/<name> paths still work.
@@ -15,9 +16,13 @@ import { useEffect, useState, type MouseEvent, type ReactNode } from 'react'
 export type PanelTab = 'deployments' | 'logs' | 'shell' | 'files' | 'cron' | 'metrics' | 'diagnosis' | 'variables' | 'domains' | 'data' | 'database' | 'backups' | 'settings'
 export type ProjectTab = 'canvas' | 'logs' | 'metrics' | 'settings' | 'activity'
 
+export const everythingTabs = ['apps', 'domains', 'deployments', 'backups'] as const
+export type EverythingTab = (typeof everythingTabs)[number]
+
 export type Route =
   | { page: 'projects' }
   | { page: 'servers' }
+  | { page: 'everything'; tab: EverythingTab }
   | { page: 'server'; id: string }
   | { page: 'marketplace' }
   | { page: 'app'; name: string; catalogue: string }
@@ -56,6 +61,10 @@ export function parse(path: string): Route {
   }
   // /login is where a failed single sign-on comes back to (ADR-045).
   if (parts.length === 0 || (parts.length === 1 && parts[0] === 'login')) return { page: 'projects' }
+  if (parts[0] === 'everything' && parts.length <= 2) {
+    const tab = (parts[1] ?? 'apps') as EverythingTab
+    if (everythingTabs.includes(tab)) return { page: 'everything', tab }
+  }
   if (parts.length === 1 && parts[0] === 'servers') return { page: 'servers' }
   if (parts.length === 2 && parts[0] === 'servers') return { page: 'server', id: parts[1] }
   if (parts.length === 1 && parts[0] === 'marketplace') return { page: 'marketplace' }
@@ -108,6 +117,17 @@ export function useRoute(): Route {
     return () => window.removeEventListener('popstate', on)
   }, [])
   return parse(path)
+}
+
+// useSearch is the query of the address, such as ?q=shop.
+export function useSearch(): string {
+  const [search, setSearch] = useState(window.location.search)
+  useEffect(() => {
+    const on = () => setSearch(window.location.search)
+    window.addEventListener('popstate', on)
+    return () => window.removeEventListener('popstate', on)
+  }, [])
+  return search
 }
 
 export function Link({ to, className, children, title, keepScroll, onNavigate, describedBy }: { describedBy?: string; to: string; className?: string; children: ReactNode; title?: string; keepScroll?: boolean; onNavigate?: () => void }) {

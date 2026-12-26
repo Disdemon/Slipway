@@ -649,6 +649,146 @@
     ],
     "type": "object"
    },
+   "BackupPage": {
+    "description": "",
+    "properties": {
+     "backups": {
+      "items": {
+       "$ref": "#/components/schemas/BackupRecord"
+      },
+      "type": "array"
+     },
+     "next": {
+      "format": "date-time",
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "backups"
+    ],
+    "type": "object"
+   },
+   "BackupRecord": {
+    "description": "A backup, restore or drill in a list of several services'.",
+    "properties": {
+     "added": {
+      "description": "How many bytes a restic backup added to the repository.",
+      "type": "integer"
+     },
+     "after": {
+      "description": "The backup a restore of volumes waits for: the one it makes of what is there first.",
+      "type": "integer"
+     },
+     "counts": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Counts"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "What a database backup counted right after it was made, or what a drill's copy held; null when not counted."
+     },
+     "created_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "engine": {
+      "type": "string"
+     },
+     "environment": {
+      "type": "string"
+     },
+     "finished_at": {
+      "format": "date-time",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "format": {
+      "description": "Restic for a volume backup that is a snapshot in the service's repository, and empty for a whole archive.",
+      "type": "string"
+     },
+     "key": {
+      "description": "The object's key in the bucket, under the storage's prefix.",
+      "type": "string"
+     },
+     "kind": {
+      "enum": [
+       "backup",
+       "base",
+       "drill",
+       "pitr",
+       "restore"
+      ],
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     },
+     "number": {
+      "type": "integer"
+     },
+     "project": {
+      "type": "string"
+     },
+     "restore_of": {
+      "description": "The backup a restore restores.",
+      "type": "integer"
+     },
+     "service": {
+      "type": "string"
+     },
+     "service_id": {
+      "type": "string"
+     },
+     "size": {
+      "type": "integer"
+     },
+     "snapshot": {
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "failed",
+       "queued",
+       "running",
+       "succeeded"
+      ],
+      "type": "string"
+     },
+     "target_time": {
+      "description": "The time a point-in-time restore recovers to; null for all of the log that was shipped.",
+      "format": "date-time",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "trigger": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "created_at",
+     "engine",
+     "environment",
+     "key",
+     "kind",
+     "number",
+     "project",
+     "service",
+     "service_id",
+     "status",
+     "trigger"
+    ],
+    "type": "object"
+   },
    "BackupRepositoriesResponse": {
     "description": "",
     "properties": {
@@ -2453,6 +2593,130 @@
       "type": "string"
      }
     },
+    "type": "object"
+   },
+   "DeployPage": {
+    "description": "The body of GET /api/v1/deploys, and next the before= of the next older page, if there may be one.",
+    "properties": {
+     "deploys": {
+      "items": {
+       "$ref": "#/components/schemas/DeployRecord"
+      },
+      "type": "array"
+     },
+     "next": {
+      "format": "date-time",
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "deploys"
+    ],
+    "type": "object"
+   },
+   "DeployRecord": {
+    "description": "A deploy in a list of several services', or a build that made none: then its number is 0, and its status the deploy's that is closest.",
+    "properties": {
+     "actor": {
+      "description": "Who made it; the API shows it to admins only.",
+      "type": "string"
+     },
+     "automatic": {
+      "description": "Marks a rollback slipd made because a deploy failed.",
+      "type": "boolean"
+     },
+     "build": {
+      "description": "The build that made no deploy, and `build_status` how far it got.",
+      "type": "integer"
+     },
+     "build_status": {
+      "enum": [
+       "canceled",
+       "ci_failed",
+       "failed",
+       "queued",
+       "running",
+       "succeeded",
+       "waiting"
+      ],
+      "type": "string"
+     },
+     "changes": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "commit": {
+      "description": "What it was built from, and `commit_title` the first line of its message.",
+      "type": "string"
+     },
+     "commit_title": {
+      "type": "string"
+     },
+     "created_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "environment": {
+      "type": "string"
+     },
+     "finished_at": {
+      "format": "date-time",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "message": {
+      "type": "string"
+     },
+     "number": {
+      "type": "integer"
+     },
+     "pre_deploy_status": {
+      "description": "Says how the pre-deploy command went, once it finished.",
+      "enum": [
+       "failed",
+       "succeeded"
+      ],
+      "type": "string"
+     },
+     "project": {
+      "type": "string"
+     },
+     "rollback_of": {
+      "description": "The deploy whose spec a rollback restores.",
+      "type": "integer"
+     },
+     "service": {
+      "type": "string"
+     },
+     "service_id": {
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "failed",
+       "pending",
+       "succeeded",
+       "superseded"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "created_at",
+     "environment",
+     "number",
+     "project",
+     "service",
+     "service_id",
+     "status"
+    ],
     "type": "object"
    },
    "DeploySummary": {
@@ -6956,6 +7220,41 @@
      "redirects",
      "requests",
      "server_errors"
+    ],
+    "type": "object"
+   },
+   "RequestsNow": {
+    "description": "How many requests a service gets a minute, and the share of them that fails on the server, from 0 to 1.",
+    "properties": {
+     "failing": {
+      "type": "number"
+     },
+     "per_minute": {
+      "type": "number"
+     },
+     "service_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "failing",
+     "per_minute",
+     "service_id"
+    ],
+    "type": "object"
+   },
+   "RequestsNowList": {
+    "description": "",
+    "properties": {
+     "services": {
+      "items": {
+       "$ref": "#/components/schemas/RequestsNow"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "services"
     ],
     "type": "object"
    },
@@ -11710,6 +12009,130 @@
     "x-role": "Admin"
    }
   },
+  "/api/v1/backups": {
+   "get": {
+    "description": "Backups, restores and restore checks, newest first. When there is more, next is the before of the next page.",
+    "operationId": "listBackupsOfEveryProject",
+    "parameters": [
+     {
+      "description": "Only of environments with this name, or other for all but production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Only from before this time. For the next page, give the next of this one.",
+      "in": "query",
+      "name": "before",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Only this kind: backup, restore, drill, base or pitr.",
+      "in": "query",
+      "name": "kind",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The most to return.",
+      "in": "query",
+      "name": "limit",
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "description": "Only of this project. Default: all you can reach.",
+      "in": "query",
+      "name": "project",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Only those whose service, project or environment has this.",
+      "in": "query",
+      "name": "q",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Only those that are queued, running, succeeded or failed.",
+      "in": "query",
+      "name": "status",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BackupPage"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "List the backups of every project",
+    "tags": [
+     "Databases, files and backups"
+    ],
+    "x-role": "Viewer"
+   }
+  },
+  "/api/v1/backups/newest": {
+   "get": {
+    "description": "The newest that succeeded and the newest that failed of each.",
+    "operationId": "showEveryServiceNewestBackup",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BackupPage"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Show every service's newest backup",
+    "tags": [
+     "Databases, files and backups"
+    ],
+    "x-role": "Viewer"
+   }
+  },
   "/api/v1/brand": {
    "get": {
     "description": "Anyone can read it: the sign-in page shows it.",
@@ -12470,6 +12893,89 @@
     "summary": "Show when a schedule runs next",
     "tags": [
      "Scheduled jobs"
+    ],
+    "x-role": "Viewer"
+   }
+  },
+  "/api/v1/deploys": {
+   "get": {
+    "description": "Newest first. When there is more, next is the before of the next page.",
+    "operationId": "listDeploysOfEveryProject",
+    "parameters": [
+     {
+      "description": "Only of environments with this name, or other for all but production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Only from before this time. For the next page, give the next of this one.",
+      "in": "query",
+      "name": "before",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The most to return.",
+      "in": "query",
+      "name": "limit",
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "description": "Only of this project. Default: all you can reach.",
+      "in": "query",
+      "name": "project",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Only those whose service, project, environment or commit has this.",
+      "in": "query",
+      "name": "q",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Only those that are pending, succeeded, failed or superseded.",
+      "in": "query",
+      "name": "status",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeployPage"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "List the deploys of every project",
+    "tags": [
+     "Deploys and builds"
     ],
     "x-role": "Viewer"
    }
@@ -23329,6 +23835,39 @@
     "x-role": "Admin"
    }
   },
+  "/api/v1/requests": {
+   "get": {
+    "description": "Requests a minute over the last five minutes, and the share of them that fails. A service that gets none is left out.",
+    "operationId": "showHowManyRequestsEveryServiceGetsNow",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RequestsNowList"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Show how many requests every service gets now",
+    "tags": [
+     "Services"
+    ],
+    "x-role": "Viewer"
+   }
+  },
   "/api/v1/services": {
    "get": {
     "operationId": "listServicesOfEveryProject",
@@ -24960,6 +25499,7 @@
    "name": "Services",
    "x-order": [
     "listServicesOfEveryProject",
+    "showHowManyRequestsEveryServiceGetsNow",
     "listProjectServices",
     "showService",
     "createOrReplaceService",
@@ -24988,6 +25528,7 @@
    "description": "Each change of a service is a deploy, with a number that counts up. Services made from source are built first.",
    "name": "Deploys and builds",
    "x-order": [
+    "listDeploysOfEveryProject",
     "listDeploys",
     "deployAgain",
     "rollBack",
@@ -25069,6 +25610,8 @@
     "uploadFile",
     "downloadFileOrFolder",
     "makeRenameOrDeleteFiles",
+    "listBackupsOfEveryProject",
+    "showEveryServiceNewestBackup",
     "listBackups",
     "backUpNow",
     "restoreBackup",

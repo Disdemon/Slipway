@@ -17,11 +17,11 @@ type Tab = 'checks' | 'pages' | 'incidents' | 'probes'
 
 const selectClass = 'h-8 w-full rounded-lg border border-line bg-canvas px-2 text-sm text-zinc-200 outline-none focus:border-accent'
 
-const statusTone: Record<UptimeCheck['status'], Tone> = { up: 'ok', down: 'bad', unknown: 'idle', maintenance: 'warn' }
+export const statusTone: Record<UptimeCheck['status'], Tone> = { up: 'ok', down: 'bad', unknown: 'idle', maintenance: 'warn' }
 const statusText: Record<UptimeCheck['status'], string> = { up: 'Up', down: 'Down', unknown: 'No data', maintenance: 'In maintenance' }
 
 // Rounded down, so that 100% means never down.
-const pct = (v: number | undefined) => (v === undefined || v < 0 ? '—' : v >= 1 ? '100%' : `${(Math.floor(v * 10_000) / 100).toFixed(2)}%`)
+export const pct = (v: number | undefined) => (v === undefined || v < 0 ? '—' : v >= 1 ? '100%' : `${(Math.floor(v * 10_000) / 100).toFixed(2)}%`)
 
 // period is the time an uptime is of: a check younger than the days asked for
 // has only its own.

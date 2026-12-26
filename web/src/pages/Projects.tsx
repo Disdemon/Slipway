@@ -57,7 +57,7 @@ export function ProjectCard({ project: p, services, nodes, traffic, visits, prob
 }) {
   const color = useProjectPrefs().colors?.[p.name]
   const prod = services.filter((s) => s.environment === PRODUCTION)
-  const envs = (p.environments ?? []).filter((e) => !e.preview)
+  const envs = (p.environments ?? []).length
   const changed = services.reduce((last, s) => (s.updated_at > last ? s.updated_at : last), '')
   const previews = (p.environments ?? []).filter((e) => e.preview).length
   const all = services.map((s) => ({ s, h: healthOf(s, nodes) }))
@@ -99,8 +99,7 @@ export function ProjectCard({ project: p, services, nodes, traffic, visits, prob
         {prod.length > shown.length && <span className="px-1 text-xs text-zinc-500">+{prod.length - shown.length} more</span>}
       </span>
       <span className="mt-auto flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-zinc-500">
-        <span>{plural(services.length, 'service')}</span>
-        {envs.length > 1 && <span>· {plural(envs.length, 'environment')}</span>}
+        <span>{plural(services.length, 'app')}{envs > 1 && ` in ${plural(envs, 'environment')}`}</span>
         {previews > 0 && <Pill tone="accent"><Icon name="pr" className="size-3" />{previews}</Pill>}
       </span>
       {traffic ? <Visits t={traffic} /> : visits && <span className="mt-4 flex h-[3.25rem] items-center border-t border-line text-xs text-zinc-500">No requests in 24 hours</span>}
