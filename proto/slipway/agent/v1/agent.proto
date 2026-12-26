@@ -326,6 +326,8 @@ message WatchRequestsResponse {
     // Send a restic backup with SendDump. Answered with no reply once it
     // started, or with an error.
     StartDumpRequest dump = 14;
+    // Count the stored lines of a service over time.
+    LogCountsRequest log_counts = 15;
   }
 }
 
@@ -454,6 +456,7 @@ message ReplyRequest {
     TrafficPagesReply traffic_pages = 8;
     // Answers check_system and install_updates.
     SystemStatus system = 9;
+    LogCountsReply log_counts = 10;
     // A test_drain request is answered with no reply, and error if the
     // line did not arrive.
   }
@@ -471,13 +474,33 @@ message LogSearchRequest {
   int64 until_nanos = 3;
   // Only lines containing this text, ignoring case.
   string query = 4;
-  // Only lines that are JSON objects whose fields all match.
+  // Only lines with fields, as JSON or logfmt, that all match.
   repeated LogFieldFilter fields = 5;
   // "app", "http", or "" for both.
   string source = 6;
   uint32 limit = 7;
   // The longest the node may spend searching.
   uint32 budget_millis = 8;
+  // Only lines at least this bad: "error", "warn", or "" for every line.
+  string level = 9;
+}
+
+// LogCountsRequest asks a node how many lines a search has in each stretch
+// of time. The limit of the search is not used, and it has to have both its
+// ends.
+message LogCountsRequest {
+  LogSearchRequest search = 1;
+  int64 step_nanos = 2;
+}
+
+// LogCountsReply has a count for each step from the search's start on.
+message LogCountsReply {
+  repeated uint32 lines = 1;
+  repeated uint32 warnings = 2;
+  repeated uint32 errors = 3;
+  // Set when the node did not get through everything: there may be more
+  // before this time, in Unix nanoseconds.
+  int64 more_before_nanos = 4;
 }
 
 // TrafficPagesRequest asks a node for the pages of a service that were asked

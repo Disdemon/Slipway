@@ -121,7 +121,7 @@ func TestPublicAccess(t *testing.T) {
 
 	// Off: the port goes, the certificate stays for next time.
 	db, _, err = s.SetPublicAccess(ctx, "shop", "", "db", false, nil, t0)
-	if err != nil || db.Public != nil || len(db.Workload().Command) != 0 {
+	if err != nil || db.Public != nil || strings.Contains(strings.Join(db.Workload().Command, " "), "ssl") {
 		t.Fatalf("off: %+v %q %v", db.Public, db.Workload().Command, err)
 	}
 	if _, _, err := s.SetPublicAccess(ctx, "shop", "", "db", false, []string{"203.0.113.7"}, t0); !errors.Is(err, ErrInvalid) {

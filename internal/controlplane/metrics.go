@@ -99,6 +99,7 @@ var MetricsRanges = []MetricsRange{
 	{"6h", 6 * time.Hour, time.Minute},
 	{"24h", 24 * time.Hour, 5 * time.Minute},
 	{"7d", 7 * 24 * time.Hour, 30 * time.Minute},
+	{"30d", 30 * 24 * time.Hour, 2 * time.Hour},
 }
 
 func metricsRange(name string) (MetricsRange, error) {
@@ -110,7 +111,7 @@ func metricsRange(name string) (MetricsRange, error) {
 			return r, nil
 		}
 	}
-	return MetricsRange{}, &invalidArgError{fmt.Errorf("range is one of 1h, 6h, 24h and 7d, not %q", name)}
+	return MetricsRange{}, &invalidArgError{fmt.Errorf("range is one of 1h, 6h, 24h, 7d and 30d, not %q", name)}
 }
 
 // Metrics is a chart's data.
@@ -161,7 +162,7 @@ func (cp *ControlPlane) pruneObservations(ctx context.Context) error {
 	now := cp.now()
 	_, auditErr := cp.store.PruneAudit(ctx, now)
 	return errors.Join(
-		cp.store.PruneMetrics(ctx, now.Add(-state.MetricsRetention)),
+		cp.store.PruneMetrics(ctx, now.Add(-state.MetricsRetention), now.Add(-state.MetricsMinutes)),
 		cp.store.PruneAlerts(ctx, now.Add(-30*24*time.Hour)),
 		pruneErr(cp.store.PruneCronRuns(ctx, now.Add(-CronRetention))),
 		cp.store.PruneUptime(ctx, now),

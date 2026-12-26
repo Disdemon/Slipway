@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -45,7 +46,11 @@ func TestInDocker(t *testing.T) {
 			for _, k := range db.Secrets() {
 				env = append(env, k+"=s3cretS3cretS3cretS3cretS3cret"+k[:2])
 			}
-			id, err := dc.CreateContainer(ctx, "slipway-test-data-"+engine, docker.ContainerConfig{Image: db.Image(), Cmd: db.Command(), Env: env})
+			// As Slipway starts one that counts its statements.
+			svc := state.Service{Project: "p", Environment: "production", Name: "db", Database: &db, QueryStats: true}
+			svc.Spec.Command = db.Command()
+			command := svc.Workload().Command
+			id, err := dc.CreateContainer(ctx, "slipway-test-data-"+engine, docker.ContainerConfig{Image: db.Image(), Cmd: command, Env: env})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -104,6 +109,7 @@ func TestInDocker(t *testing.T) {
 				sqlScenario(t, run, engine)
 				bigResult(t, run, engine)
 			}
+			healthScenario(t, run, sh, engine)
 		})
 	}
 }
@@ -141,6 +147,50 @@ func bigResult(t *testing.T, run Run, engine string) {
 	res, err = Query(context.Background(), run, engine, "SELECT COUNT(*) FROM information_schema.processlist WHERE info LIKE 'DO SLEEP%'", false)
 	if err != nil || len(res) != 1 || len(res[0].Rows) != 1 || *res[0].Rows[0][0] != "0" {
 		t.Errorf("a stopped statement still runs: %+v, %v", res, err)
+	}
+}
+
+// healthScenario has something slow run, and finds it again.
+func healthScenario(t *testing.T, run Run, sh func(string) error, engine string) {
+	ctx := context.Background()
+	want := "SLEEP"
+	var err error
+	switch engine {
+	case state.EnginePostgres:
+		want = "FROM loose x, loose y"
+		_, err = Query(ctx, run, engine, "SELECT count(*) FROM loose x, loose y", false)
+	case state.EngineMongoDB:
+		want = "find pets {$where, age}"
+		err = sh(`mongosh --quiet -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin app --eval '
+			db.pets.find({ $where: "sleep(20) || true", age: { $gte: 0 } }).toArray()'`)
+	case state.EngineRedis:
+		want = "DEL"
+		err = sh(`REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli CONFIG SET slowlog-log-slower-than 0 && REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli DEL cart:991`)
+	default:
+		_, err = Query(ctx, run, engine, "SELECT SLEEP(1) FROM loose LIMIT 1", false)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := ReadHealth(ctx, run, engine)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h.Version == "" || h.Up == nil || h.Bytes == nil || *h.Bytes <= 0 || h.Connections == nil || h.MaxConnections == nil || *h.MaxConnections <= 0 {
+		t.Errorf("health %+v", h)
+	}
+	if engine != state.EngineRedis && (len(h.Largest) == 0 || h.Largest[0].Bytes == nil) {
+		t.Errorf("largest %+v", h.Largest)
+	}
+	if !h.Queries.On || !slices.ContainsFunc(h.Queries.List, func(q QueryStat) bool {
+		return strings.Contains(q.Text, want) && q.Calls > 0 && q.TotalMS >= 0 && q.MaxMS >= q.MeanMS*0.99
+	}) {
+		t.Errorf("no %q among the statements: %+v", want, h.Queries)
+	}
+	for _, q := range h.Queries.List {
+		if strings.Contains(q.Text, "pg_stat") || strings.Contains(q.Text, "slipway") || strings.Contains(q.Text, "991") {
+			t.Errorf("not the app's, or has values: %q", q.Text)
+		}
 	}
 }
 

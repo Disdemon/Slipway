@@ -170,3 +170,62 @@ func TestSearchAsksTheNodesAndTheyLearnTheSettings(t *testing.T) {
 		t.Errorf("deleting twice: %v", err)
 	}
 }
+
+func TestLogCountsAddUpServicesAndServers(t *testing.T) {
+	now := time.Date(2026, 12, 25, 10, 7, 30, 0, time.UTC)
+	cp := newControlPlane(t, func() time.Time { return now })
+	ctx := context.Background()
+	enrollTestNode(t, cp, "n1")
+	for _, name := range []string{"web", "api"} {
+		if _, err := cp.PutService(ctx, "default", "", workload.Spec{Name: name, Image: "nginx:1.27"}, state.ServiceOptions{PinnedNode: "n1"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	svc := &agentService{cp: cp}
+	nodeCtx, disconnect := context.WithCancel(context.WithValue(ctx, nodeIDKey{}, "n1"))
+	defer disconnect()
+	stream := &fakeRequestStream{ctx: nodeCtx, sent: make(chan *agentv1.WatchRequestsResponse, 1)}
+	go func() { _ = svc.WatchRequests(&agentv1.WatchRequestsRequest{}, stream) }()
+	outdated := false
+	go func() {
+		for req := range stream.sent {
+			c := req.GetLogCounts()
+			n := int((c.GetSearch().GetUntilNanos()-c.GetSearch().GetSinceNanos()-1)/c.GetStepNanos()) + 1
+			rep := &agentv1.LogCountsReply{Lines: make([]uint32, n), Errors: make([]uint32, n), Warnings: make([]uint32, n)}
+			rep.Lines[0], rep.Lines[n-1], rep.Errors[n-1] = 2, 5, 1
+			answer := &agentv1.ReplyRequest{Id: req.GetId(), Reply: &agentv1.ReplyRequest_LogCounts{LogCounts: rep}}
+			if outdated {
+				answer.Reply = nil
+			}
+			_, _ = svc.Reply(nodeCtx, answer)
+		}
+	}()
+	waitFor(t, func() bool { return cp.requests.connected("n1") })
+
+	got, err := cp.EnvironmentLogCounts(ctx, "default", "", nil, LogSearchQuery{Since: now.Add(-time.Hour), Level: "error"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := len(got.Lines) - 1
+	if got.Step != 60 || !got.From.Equal(time.Date(2026, 12, 25, 9, 7, 0, 0, time.UTC)) || last != 60 || got.Lines[0] != 4 || got.Lines[last] != 10 || got.Errors[last] != 2 || len(got.Unavailable) != 0 {
+		t.Errorf("counts = %+v", got)
+	}
+	for _, span := range []time.Duration{time.Second, 15 * time.Minute, 24 * time.Hour, 7 * 24 * time.Hour, 400 * 24 * time.Hour} {
+		got, err := cp.LogCounts(ctx, "default", "", "web", LogSearchQuery{Since: now.Add(-span)})
+		if err != nil || len(got.Lines) > maxLogBars || got.From.Add(time.Duration(len(got.Lines)*got.Step)*time.Second).Before(now) {
+			t.Errorf("%s: %d bars of %ds from %s, %v", span, len(got.Lines), got.Step, got.From, err)
+		}
+	}
+	if got, err := cp.LogCounts(ctx, "default", "", "web", LogSearchQuery{}); err != nil || now.Sub(got.From) < 6*24*time.Hour {
+		t.Errorf("everything kept: from %s, %v", got.From, err)
+	}
+	for _, bad := range []LogSearchQuery{{Since: now, Until: now}, {Level: "bad"}} {
+		if _, err := cp.LogCounts(ctx, "default", "", "web", bad); !errors.Is(err, ErrInvalidArgument) {
+			t.Errorf("%+v: %v", bad, err)
+		}
+	}
+	outdated = true
+	if got, err := cp.LogCounts(ctx, "default", "", "web", LogSearchQuery{}); err != nil || len(got.Unavailable) != 1 || !strings.Contains(got.Unavailable[0].Error, "another version") {
+		t.Errorf("an older agent: %+v %v", got.Unavailable, err)
+	}
+}

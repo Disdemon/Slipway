@@ -76,7 +76,7 @@ func TestServiceTraffic(t *testing.T) {
 		env.Services[0].Counts[i] != 10 || env.Services[0].Failed[i] != 1 || env.Points[i].ServerErrors != 1 {
 		t.Errorf("environment = %+v %v", env, err)
 	}
-	if err := cp.store.PruneMetrics(ctx, now); err != nil {
+	if err := cp.store.PruneMetrics(ctx, now, now); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := cp.ServiceTraffic(ctx, "shop", "", "web", "1h"); got.Total.Requests != 0 {

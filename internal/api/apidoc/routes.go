@@ -125,6 +125,8 @@ var groups = []group{
 		{"DELETE /dns", "Disconnect DNS", "", ""},
 	}},
 	{"data", "Databases, files and backups", "What is in a service's databases and folders, and the copies kept of it.", []described{
+		{"GET " + service + "/data/health", "Show how a database is doing", "Its size, connections, largest tables, what runs now, and the statements that took the most time. Values are left out of those.", ""},
+		{"PUT " + service + "/query-stats", "Count a database's queries, or stop", "For PostgreSQL and MariaDB, which restart for it. The others always count.", `{"on": true}`},
 		{"GET " + service + "/data/tables", "List a database's tables", "", ""},
 		{"POST " + service + "/data/rows", "Read a table's rows", "", ""},
 		{"POST " + service + "/data/query", "Run a query", "", `{"sql": "select count(*) from orders"}`},
@@ -168,8 +170,10 @@ var groups = []group{
 	{"observe", "Logs, metrics and alerts", "What services and servers do, and who hears when something is wrong.", []described{
 		{"GET " + service + "/logs", "Read a service's newest log lines", "", ""},
 		{"GET " + service + "/logs/search", "Search a service's stored logs", "", ""},
+		{"GET " + service + "/logs/counts", "Count a service's stored log lines over time", "", ""},
 		{"GET " + project + "/logs", "Read an environment's newest log lines", "", ""},
 		{"GET " + project + "/logs/search", "Search an environment's stored logs", "", ""},
+		{"GET " + project + "/logs/counts", "Count an environment's stored log lines over time", "", ""},
 		{"GET " + service + "/metrics", "Show a service's metrics", "", ""},
 		{"GET " + project + "/metrics", "Show an environment's metrics", "", ""},
 		{"GET " + service + "/usage", "Show a service's use against its limits", "", ""},
@@ -361,7 +365,7 @@ var left = map[string]string{
 var queries = map[string]string{
 	"environment":              "The environment. Default: production.",
 	"review":                   "Set to auto to hold the change for review, in environments that review changes. Default: it deploys at once.",
-	"range":                    "How far back: 1h, 6h, 24h or 7d. Default: 1h.",
+	"range":                    "How far back: 1h, 6h, 24h, 7d or 30d. Default: 1h.",
 	"q":                        "What to search for.",
 	"service":                  "Only of this service.",
 	"since":                    "Only from this time on, such as 2026-12-11T10:00:00Z.",
@@ -372,6 +376,7 @@ var queries = map[string]string{
 	"catalogue":                "The template catalogue it is from. Default: the templates built in.",
 	"project":                  "Only of this project.",
 	"field":                    "Only log lines with this field, such as level=error. It can be given more than once.",
+	"level":                    "Only log lines at least this bad: error or warn.",
 	"source":                   "Only lines from here: app is what the app prints, http the requests it gets.",
 	"rows":                     "The terminal's height in lines.",
 	"cols":                     "The terminal's width in characters.",
@@ -416,8 +421,8 @@ var queries = map[string]string{
 	"q GET /deploys":                               "Only those whose service, project, environment or commit has this.",
 	"q GET /backups":                               "Only those whose service, project or environment has this.",
 	"environment GET /projects/{project}/ai/plans": "Only of this environment. Default: every environment.",
-	"range GET /projects/{project}/timeline":       "How far back: 1h, 6h, 24h or 7d, in place of since.",
-	"range GET /nodes/{id}/timeline":               "How far back: 1h, 6h, 24h or 7d. Default: 1h.",
+	"range GET /projects/{project}/timeline":       "How far back: 1h, 6h, 24h, 7d or 30d, in place of since.",
+	"range GET /nodes/{id}/timeline":               "How far back: 1h, 6h, 24h, 7d or 30d. Default: 1h.",
 }
 
 // must are the values in an address that cannot be left out.

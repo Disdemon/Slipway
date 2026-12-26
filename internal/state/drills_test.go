@@ -354,7 +354,7 @@ func TestPITR(t *testing.T) {
 
 	// Off: the database runs without archiving; what is left expires.
 	svc, _, err = s.SetPITR(ctx, "shop", "", "db", nil, t0)
-	if err != nil || svc.PITR != nil || len(svc.Workload().Command) != 0 {
+	if err != nil || svc.PITR != nil || strings.Contains(strings.Join(svc.Workload().Command, " "), "archive") {
 		t.Fatalf("off %+v %q %v", svc.PITR, svc.Workload().Command, err)
 	}
 	left, err := s.PITRLeftovers(ctx)

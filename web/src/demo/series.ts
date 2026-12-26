@@ -7,12 +7,12 @@ import { PROD, crashing, key, loads, services, type Load } from './world'
 
 // How long a range is, and how far apart its points are: of what servers and
 // services use, and of the requests.
-const long: Record<MetricsRange, number> = { '1h': HOUR, '6h': 6 * HOUR, '24h': DAY, '7d': 7 * DAY }
-const fine: Record<MetricsRange, number> = { '1h': MIN, '6h': MIN, '24h': 5 * MIN, '7d': 30 * MIN }
-const coarse: Record<MetricsRange, number> = { '1h': MIN, '6h': 5 * MIN, '24h': 20 * MIN, '7d': 3 * HOUR }
+const long: Record<MetricsRange, number> = { '1h': HOUR, '6h': 6 * HOUR, '24h': DAY, '7d': 7 * DAY, '30d': 30 * DAY }
+const fine: Record<MetricsRange, number> = { '1h': MIN, '6h': MIN, '24h': 5 * MIN, '7d': 30 * MIN, '30d': 2 * HOUR }
+const coarse: Record<MetricsRange, number> = { '1h': MIN, '6h': 5 * MIN, '24h': 20 * MIN, '7d': 3 * HOUR, '30d': 12 * HOUR }
 
 // tide is how busy the world is, from a third at night to all of it in the evening.
-function tide(t: number): number {
+export function tide(t: number): number {
   const d = new Date(t)
   const h = d.getHours() + d.getMinutes() / 60
   return 0.66 + 0.24 * Math.sin(((h - 9.5) / 24) * 2 * Math.PI) + 0.1 * Math.sin(((h - 5) / 12) * 2 * Math.PI)
@@ -161,12 +161,14 @@ const plain: (typeof pathsOf)[string] = [['GET', '/', 0.7, 1], ['GET', '/favicon
 export const pathsFor = (s: Service) => pathsOf[s.name] ?? plain
 
 export function trafficPages(s: Service, range: MetricsRange): TrafficPages {
-  const t = serviceTraffic(s, range).total
+  // Pages are counted from the logs, which go back a week.
+  const since = range === '30d' ? iso(Date.now() - 7 * DAY) : undefined
+  const t = serviceTraffic(s, since ? '7d' : range).total
   const pages = pathsFor(s).map(([method, path, part, slow]) => {
     const requests = Math.round(t.requests * part)
     const failed = path.includes('checkout') || path.includes('orders') ? Math.min(requests, Math.round(t.server_errors * 0.6)) : 0
     const client = Math.round(requests * (path.includes('search') ? 0.02 : 0.004))
     return { method, path, requests, ok: requests - failed - client, redirects: 0, client_errors: client, server_errors: failed, bytes: Math.round((t.bytes * part)), p50_ms: t.p50_ms * slow, p95_ms: t.p95_ms * slow }
   }).filter((p) => p.requests > 0)
-  return { range, pages, others: Math.max(0, t.requests - pages.reduce((n, p) => n + p.requests, 0)) }
+  return { range, pages, since, others: Math.max(0, t.requests - pages.reduce((n, p) => n + p.requests, 0)) }
 }
