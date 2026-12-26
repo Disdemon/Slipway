@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { api, type Diagnosis, type Plan, type Service } from '../api'
 import { useResource } from '../live'
+import { askOf, localTime, usualAsk, type Ask, type LogPlace } from '../logs'
 import { Link, servicePath } from '../router'
 import { Button, Card, Confirm, CopyButton, ErrorNote, Field, Icon, Input, Status, Time, duration, type Tone, Loading } from '../ui'
-import { LogHistory, startOf } from './LogHistory'
-import { OutputLines, OutputLog, useStick } from './LogLines'
+import { LastHour } from './LogBars'
+import { LogHistory, LogSwitch } from './LogHistory'
+import { LogTable, OutputLines, linesOf, useStick } from './LogLines'
 import { PlanCard } from './Plans'
 
 // Logs and AI diagnosis: see docs/adr/0013-ai-diagnosis.md. The fixes the
@@ -25,30 +27,28 @@ const MAX_SHOWN = 2000
 // for the lines after the last one shown, or what is stored of it.
 export function LogsTab({ s }: { s: Service }) {
   // A link to some requests, as the Metrics tab has, opens with them.
-  const [start] = useState(() => startOf(window.location.search))
+  const [start, setStart] = useState(() => askOf(window.location.search))
   const [view, setView] = useState<'live' | 'history'>(start ? 'history' : 'live')
-  const tabs = (
-    <div className="flex shrink-0 rounded-lg border border-line bg-raised p-0.5 text-xs" role="group" aria-label="Which logs">
-      {([['live', 'Live'], ['history', 'History']] as const).map(([v, label]) => (
-        <button key={v} type="button" onClick={() => setView(v)} aria-pressed={view === v}
-          className={`rounded-md px-3 py-1 ${view === v ? 'bg-hover text-zinc-100' : 'text-zinc-400 hover:text-zinc-200'}`}>{label}</button>
-      ))}
-    </div>
-  )
+  const place = useMemo(() => ({ project: s.project, environment: s.environment, service: s.name }), [s.project, s.environment, s.name])
+  const onAsk = useCallback((a: Partial<Ask>) => {
+    setStart({ ...usualAsk, ...a })
+    setView('history')
+  }, [])
+  const tabs = <LogSwitch view={view} onChange={(v) => { setStart(undefined); setView(v) }} />
   return (
     <div className="flex h-full min-h-96 flex-col gap-3 p-4 sm:p-6">
-      {start && view === 'history' && (
+      {start?.title && view === 'history' && (
         <div className="flex flex-wrap items-baseline gap-x-3 text-sm">
           <h3 className="min-w-0 break-words font-medium text-zinc-200">{start.title}</h3>
           <Link to={servicePath(s.project, s.environment, s.name, 'metrics')} className="text-xs text-accent-strong hover:underline">Back to traffic</Link>
         </div>
       )}
-      {view === 'live' ? <LiveLogs s={s} tabs={tabs} /> : <LogHistory id={s.id} name={s.name} tabs={tabs} start={start} search={(q) => api.searchLogs(s.project, s.environment, s.name, q)} />}
+      {view === 'live' ? <LiveLogs s={s} place={place} tabs={tabs} onAsk={onAsk} /> : <LogHistory place={place} name={s.name} tabs={tabs} start={start} />}
     </div>
   )
 }
 
-function LiveLogs({ s, tabs }: { s: Service; tabs: ReactNode }) {
+function LiveLogs({ s, place, tabs, onAsk }: { s: Service; place: LogPlace; tabs: ReactNode; onAsk: (a: Partial<Ask>) => void }) {
   const { project, environment: env, name } = s
   const [live, setLive] = useState(true)
   const [draft, setDraft] = useState('')
@@ -63,6 +63,7 @@ function LiveLogs({ s, tabs }: { s: Service; tabs: ReactNode }) {
   const text = base && more && !base.endsWith('\n') ? `${base}\n${more}` : base + more
   const textRef = useRef(text)
   textRef.current = text
+  const { lines, keys } = useMemo(() => linesOf(text), [text])
   const stick = useStick()
   const l = logs.data
   const running = !!l?.container_state
@@ -121,6 +122,7 @@ function LiveLogs({ s, tabs }: { s: Service; tabs: ReactNode }) {
         </Button>
         {text.trim() && <CopyButton text={text} label="Copy all" />}
       </div>
+      <LastHour place={place} onAsk={onAsk} />
       {logs.error && <ErrorNote>{logs.error}</ErrorNote>}
       {lost && <ErrorNote>New lines stopped coming in, trying again: {lost}</ErrorNote>}
       {l?.container_state && l.container_state !== 'running' && <p className="text-xs text-amber-300">The container is {l.container_state}. This is the end of its output.</p>}
@@ -135,9 +137,10 @@ function LiveLogs({ s, tabs }: { s: Service; tabs: ReactNode }) {
       {!l ? !logs.error && <Loading className="" /> : !running ? (
         <div className="rounded-xl border border-dashed border-line px-4 py-8 text-center text-sm text-zinc-500">Nothing is running, so there is no live output. History has what was printed before.</div>
       ) : (
-        <OutputLog stick={stick} label={`Output of ${name}`} text={text} mark={query}>
+        <LogTable stick={stick} label={`Output of ${name}`} keep={`${project}/${env}/${name}`} lines={lines} keys={keys} mark={query} onFilter={(filters) => onAsk({ filters })}
+          onAround={(o) => onAsk({ range: 'custom', from: localTime(Date.parse(o.time!) - 30_000), to: localTime(Date.parse(o.time!) + 31_000), source: 'all' })}>
           <p className="px-4 py-6 text-center font-sans text-sm text-zinc-500">{query ? `No line has “${query}”.` : live ? 'Nothing printed yet. New lines appear here by themselves.' : 'Nothing printed yet.'}</p>
-        </OutputLog>
+        </LogTable>
       )}
     </>
   )
@@ -339,7 +342,7 @@ function inline(text: string): ReactNode[] {
     if (m.index > last) out.push(text.slice(last, m.index))
     const t = m[0]
     out.push(t.startsWith('**')
-      ? <strong key={m.index} className="font-semibold text-zinc-100">{t.slice(2, -2)}</strong>
+      ? <strong key={m.index} className="font-semibold text-zinc-100">{inline(t.slice(2, -2))}</strong>
       : <code key={m.index} className="rounded bg-raised px-1 py-0.5 font-mono text-[0.85em] text-zinc-200">{t.slice(1, -1)}</code>)
     last = m.index + t.length
   }

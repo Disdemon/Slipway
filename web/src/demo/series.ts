@@ -1,4 +1,5 @@
-import type { EnvMetrics, EnvTraffic, Metrics, MetricsRange, ProjectRequests, Requests, Service, Traffic, TrafficPages, TrafficPoint } from '../api'
+import type { EnvLinks, EnvMetrics, EnvTraffic, Metrics, MetricsRange, ProjectRequests, Requests, Service, Traffic, TrafficPages, TrafficPoint } from '../api'
+import { references } from '../cluster'
 import { DAY, HOUR, MIN, dice, iso } from './time'
 import { PROD, crashing, key, loads, services, type Load } from './world'
 
@@ -7,12 +8,12 @@ import { PROD, crashing, key, loads, services, type Load } from './world'
 
 // How long a range is, and how far apart its points are: of what servers and
 // services use, and of the requests.
-const long: Record<MetricsRange, number> = { '1h': HOUR, '6h': 6 * HOUR, '24h': DAY, '7d': 7 * DAY }
-const fine: Record<MetricsRange, number> = { '1h': MIN, '6h': MIN, '24h': 5 * MIN, '7d': 30 * MIN }
-const coarse: Record<MetricsRange, number> = { '1h': MIN, '6h': 5 * MIN, '24h': 20 * MIN, '7d': 3 * HOUR }
+const long: Record<MetricsRange, number> = { '1h': HOUR, '6h': 6 * HOUR, '24h': DAY, '7d': 7 * DAY, '30d': 30 * DAY }
+const fine: Record<MetricsRange, number> = { '1h': MIN, '6h': MIN, '24h': 5 * MIN, '7d': 30 * MIN, '30d': 2 * HOUR }
+const coarse: Record<MetricsRange, number> = { '1h': MIN, '6h': 5 * MIN, '24h': 20 * MIN, '7d': 3 * HOUR, '30d': 12 * HOUR }
 
 // tide is how busy the world is, from a third at night to all of it in the evening.
-function tide(t: number): number {
+export function tide(t: number): number {
   const d = new Date(t)
   const h = d.getHours() + d.getMinutes() / 60
   return 0.66 + 0.24 * Math.sin(((h - 9.5) / 24) * 2 * Math.PI) + 0.1 * Math.sin(((h - 5) / 12) * 2 * Math.PI)
@@ -135,6 +136,25 @@ export function envTraffic(list: Service[], range: MetricsRange): EnvTraffic {
   }
 }
 
+// What one app sends another for each request it takes, and gets back.
+const perCall: Record<string, [sent: number, received: number, opened: number]> = {
+  api: [1400, 6200, 0.04], 'shop-db': [2100, 19_000, 0], cache: [700, 2600, 0], uploads: [900, 34_000, 0.2], 'ghost-db': [1500, 24_000, 0], 'umami-db': [1100, 1900, 0],
+}
+
+export function envLinks(list: Service[], range: MetricsRange): EnvLinks {
+  const at = times(range, coarse[range])
+  const links = list.flatMap((s) => references(s).flatMap((name) => {
+    const to = list.find((x) => x.name === name)
+    if (!to || !perCall[name] || s.status?.state === 'asleep') return []
+    const [sent, received, opened] = perCall[name]
+    // A worker takes jobs, not requests, and few while it keeps crashing.
+    const calls = at.map((t) => (Math.min(t, Date.now()) < Date.parse(s.created_at) ? 0 : ((loadOf(s).requests || 90) * tide(t) * wobble(0.15, s.id, name, t) * coarse[range]) / MIN * (crashing(s, t) ? 0.08 : 1)))
+    const all = calls.reduce((a, b) => a + b, 0)
+    return all < 1 ? [] : [{ from: s.name, to: name, sent: Math.round(all * sent), received: Math.round(all * received), opened: Math.round(all * opened), counts: calls.map((n) => Math.round(n * (sent + received))), guessed: opened === 0 || undefined }]
+  }))
+  return { range, step_seconds: coarse[range] / 1000, from: iso(at[0]), links: links.sort((a, b) => b.sent + b.received - a.sent - a.received) }
+}
+
 export function requestsNow() {
   return services.filter((s) => s.domains.length > 0).map((s) => {
     const n = requestsAt(s, Date.now() - 6 * MIN, 5 * MIN)
@@ -161,12 +181,14 @@ const plain: (typeof pathsOf)[string] = [['GET', '/', 0.7, 1], ['GET', '/favicon
 export const pathsFor = (s: Service) => pathsOf[s.name] ?? plain
 
 export function trafficPages(s: Service, range: MetricsRange): TrafficPages {
-  const t = serviceTraffic(s, range).total
+  // Pages are counted from the logs, which go back a week.
+  const since = range === '30d' ? iso(Date.now() - 7 * DAY) : undefined
+  const t = serviceTraffic(s, since ? '7d' : range).total
   const pages = pathsFor(s).map(([method, path, part, slow]) => {
     const requests = Math.round(t.requests * part)
-    const failed = path.includes('checkout') || path.includes('orders') ? Math.min(requests, Math.round(t.server_errors * 0.6)) : 0
+    const failed = /checkout|orders/.test(path) ? Math.min(requests, Math.round(t.server_errors * (method === 'POST' ? 0.6 : 0.15))) : 0
     const client = Math.round(requests * (path.includes('search') ? 0.02 : 0.004))
     return { method, path, requests, ok: requests - failed - client, redirects: 0, client_errors: client, server_errors: failed, bytes: Math.round((t.bytes * part)), p50_ms: t.p50_ms * slow, p95_ms: t.p95_ms * slow }
   }).filter((p) => p.requests > 0)
-  return { range, pages, others: Math.max(0, t.requests - pages.reduce((n, p) => n + p.requests, 0)) }
+  return { range, pages, since, others: Math.max(0, t.requests - pages.reduce((n, p) => n + p.requests, 0)) }
 }

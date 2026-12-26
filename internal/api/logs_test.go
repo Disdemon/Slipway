@@ -21,6 +21,16 @@ func (f *fakeControlPlane) SearchLogs(_ context.Context, project, env, name stri
 	return controlplane.LogSearch{Entries: []controlplane.LogLine{{Time: time.Unix(1, 0).UTC(), Stream: "stdout", Server: "n1", Line: "found"}}}, nil
 }
 
+func (f *fakeControlPlane) LogCounts(_ context.Context, project, env, name string, q controlplane.LogSearchQuery) (controlplane.LogCounts, error) {
+	f.logSearch = q
+	return controlplane.LogCounts{Step: 60, Lines: []int64{3}, Warnings: []int64{0}, Errors: []int64{1}}, nil
+}
+
+func (f *fakeControlPlane) EnvironmentLogCounts(_ context.Context, project, env string, services []string, q controlplane.LogSearchQuery) (controlplane.LogCounts, error) {
+	f.logSearch, f.logServices = q, services
+	return controlplane.LogCounts{}, nil
+}
+
 func (f *fakeControlPlane) SearchEnvironmentLogs(_ context.Context, project, env string, services []string, q controlplane.LogSearchQuery) (controlplane.LogSearch, error) {
 	f.logSearch, f.logServices = q, services
 	return controlplane.LogSearch{Entries: []controlplane.LogLine{{Service: "web", Line: "found"}}}, nil
@@ -47,11 +57,16 @@ func (f *fakeControlPlane) EnvironmentTraffic(_ context.Context, project, env, r
 	return controlplane.EnvTraffic{Range: rng, Services: []controlplane.ServiceRequests{{Service: project + "/" + env}}}, nil
 }
 
+func (f *fakeControlPlane) EnvironmentLinks(_ context.Context, project, env, rng string) (controlplane.EnvLinks, error) {
+	return controlplane.EnvLinks{Range: rng, Links: []controlplane.Link{{From: project, To: env}}}, nil
+}
+
 func TestTraffic(t *testing.T) {
 	for path, want := range map[string]string{
-		"/api/v1/projects/shop/services/web/traffic?range=24h":           `"requests":7`,
-		"/api/v1/projects/shop/services/web/traffic/pages?range=24h":     `"path":"/web"`,
-		"/api/v1/projects/shop/traffic?range=24h&environment=production": `"service":"shop/production"`,
+		"/api/v1/projects/shop/traffic/between?environment=dev&range=24h": `"from":"shop","to":"dev"`,
+		"/api/v1/projects/shop/services/web/traffic?range=24h":            `"requests":7`,
+		"/api/v1/projects/shop/services/web/traffic/pages?range=24h":      `"path":"/web"`,
+		"/api/v1/projects/shop/traffic?range=24h&environment=production":  `"service":"shop/production"`,
 	} {
 		w := serve(t, &fakeControlPlane{}, "GET", path, "")
 		if w.Code != 200 || !strings.Contains(w.Body.String(), want) || !strings.Contains(w.Body.String(), `"range":"24h"`) {
@@ -75,6 +90,13 @@ func TestEnvironmentLogs(t *testing.T) {
 	w = serve(t, f, "GET", "/api/v1/projects/shop/logs/search?source=http&service=web&field=status%3E%3D500", "")
 	if w.Code != http.StatusOK || f.logSearch.Source != "http" || len(f.logSearch.Fields) != 1 || !slices.Equal(f.logServices, []string{"web"}) {
 		t.Errorf("search: %d %+v %v", w.Code, f.logSearch, f.logServices)
+	}
+	w = serve(t, f, "GET", "/api/v1/projects/shop/logs/counts?service=api&level=error", "")
+	if w.Code != http.StatusOK || f.logSearch.Level != "error" || !slices.Equal(f.logServices, []string{"api"}) {
+		t.Errorf("counts: %d %+v %v", w.Code, f.logSearch, f.logServices)
+	}
+	if w := serve(t, f, "GET", "/api/v1/projects/shop/services/web/logs/counts?q=boom", ""); w.Code != http.StatusOK || f.logSearch.Search != "boom" || !strings.Contains(w.Body.String(), `"errors":[1]`) {
+		t.Errorf("counts of a service: %d %s", w.Code, w.Body)
 	}
 	if w := serve(t, f, "GET", "/api/v1/projects/shop/metrics?range=1h", ""); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"service":"web"`) {
 		t.Errorf("metrics: %d %s", w.Code, w.Body)

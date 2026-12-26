@@ -195,7 +195,7 @@ function Sidebar({ user, onSignOut, open, inbox }: { user: User; onSignOut: () =
       <div className="px-3">
         <button type="button" onClick={() => window.dispatchEvent(new Event('slipway:palette'))}
           className="flex h-8 w-full items-center gap-2 rounded-lg border border-line bg-canvas px-2.5 text-sm text-zinc-500 hover:border-line-strong hover:text-zinc-300">
-          <Icon name="search" className="size-3.5" /> Search
+          <Icon name="search" className="size-3.5" /> Search or ask
           <kbd className="ml-auto rounded border border-line px-1 font-sans text-2xs text-zinc-500">{navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl'} K</kbd>
         </button>
       </div>

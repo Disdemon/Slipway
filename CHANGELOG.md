@@ -24,6 +24,29 @@ workflow fails for a tag without one.
 - Show a project as a map, cards or a list you can sort. Select several apps to
   deploy, restart, delete or put on Home together. Pin, color and drag your
   projects in the sidebar.
+- A database opens on an overview: its size, connections and how much it reads from
+  memory, whether its data is safe (last backup, last tested restore), where to reach
+  it, what runs now, its slowest queries and its largest tables. New PostgreSQL
+  databases count their queries from the start; for one you have, turn it on there,
+  which restarts it.
+- Logs you can read. Fields of JSON and logfmt lines become columns, a line unfolds
+  to all of them, and each app has its own color where their lines are together.
+  Bars show when there were many lines, warnings and errors: click or drag over
+  them to see that moment. Search for errors alone, send a search to somebody by
+  its address, or pin it to Home. `slip logs --level error` does it in a terminal.
+- The map shows what your apps send each other: dashes run from the app that calls
+  to the one that answers, with the amount on the line. An app's Metrics tab lists
+  who it talks to, in both directions. Nothing to add to your apps, and nothing of
+  what they say is read, only how much. It needs Linux 5.7 or later on the server.
+- Ask in the search box. Type "why is checkout slow" and Claude, with your own API
+  key, looks at the logs, charts, deployments and databases and answers there. Type
+  "give the worker more memory" and the change waits in the review, like one you
+  made yourself. It sees what you may see, with secrets taken out, and nothing it
+  prepares runs without a yes.
+- AI agents over MCP can look at the servers, at what apps send each other and at
+  how a database is doing.
+- Charts reach back 30 days instead of 7. After an update the longer ones fill up
+  day by day.
 - Arrange Home: move, size and take off its panels, and add cards and charts of
   your apps, projects and servers. Charts have a pin that puts them there. An
   Admin can set the order the team starts with.

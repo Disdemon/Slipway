@@ -82,6 +82,9 @@ type planModel struct {
 
 func (m *planModel) provider(state.AISettings) ai.Provider { return m }
 func (m *planModel) Check(context.Context) error           { return nil }
+func (m *planModel) Converse(context.Context, ai.Conversation) (ai.Reply, error) {
+	return ai.Reply{}, errors.New("not asked")
+}
 func (m *planModel) Complete(_ context.Context, req ai.Request) (ai.Reply, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

@@ -1,9 +1,11 @@
 package observe
 
 import (
+	"cmp"
 	"context"
 	"log/slog"
 	"maps"
+	"net/netip"
 	"slices"
 	"sort"
 	"sync"
@@ -12,6 +14,7 @@ import (
 	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
 	"github.com/Disdemon/Slipway/internal/docker"
 	"github.com/Disdemon/Slipway/internal/guard"
+	"github.com/Disdemon/Slipway/internal/links"
 	"github.com/Disdemon/Slipway/internal/traffic"
 )
 
@@ -44,6 +47,9 @@ type Sampler struct {
 	// Traffic, if set, gives the requests counted in each minute up to one,
 	// by the minute's start in Unix seconds and workload; each once.
 	Traffic func(through int64) map[int64]map[string]*traffic.Counts
+	// Links, if set, gives what addresses in the mesh sent each other since
+	// it was last asked, and the node's own block of the mesh.
+	Links func() (map[links.Pair]links.Count, netip.Prefix, error)
 	// Send delivers samples to slipd.
 	Send     func(ctx context.Context, req *agentv1.ReportMetricsRequest) error
 	Interval time.Duration
@@ -55,6 +61,15 @@ type Sampler struct {
 	minute  int64
 	acc     *minuteAcc
 	pending []*agentv1.MetricsSample
+	// addresses are the workloads' containers of the last few minutes: one
+	// that was replaced sent something in the minute it went.
+	addresses map[netip.Addr]resident
+}
+
+// resident is who had an address, and when it was last seen there.
+type resident struct {
+	workload string
+	at       time.Time
 }
 
 // reading is the raw counters at one moment.
@@ -63,6 +78,7 @@ type reading struct {
 	host       HostCounters
 	hostOK     bool
 	containers map[string]containerReading // by workload
+	addresses  map[netip.Addr]string       // to workload
 }
 
 type containerReading struct {
@@ -128,6 +144,7 @@ func (s *Sampler) Sample(ctx context.Context) {
 	r := s.read(ctx)
 
 	s.mu.Lock()
+	s.remember(r)
 	minute := r.at.Truncate(time.Minute).Unix()
 	if s.acc != nil && minute != s.minute {
 		s.finish()
@@ -147,7 +164,7 @@ func (s *Sampler) Sample(ctx context.Context) {
 }
 
 func (s *Sampler) read(ctx context.Context) *reading {
-	r := &reading{at: s.Now(), containers: map[string]containerReading{}}
+	r := &reading{at: s.Now(), containers: map[string]containerReading{}, addresses: map[netip.Addr]string{}}
 	if s.Host != nil {
 		h, err := s.Host.Read()
 		if err != nil {
@@ -171,6 +188,11 @@ func (s *Sampler) read(ctx context.Context) *reading {
 		cr := containerReading{id: id, stats: st}
 		if d, err := s.Docker.InspectContainer(ctx, id); err == nil {
 			cr.restarts = uint32(max(d.RestartCount, 0))
+			for _, n := range d.NetworkSettings.Networks {
+				if a, err := netip.ParseAddr(n.IPAddress); err == nil {
+					r.addresses[a] = name
+				}
+			}
 			if d.Config.Labels[guard.LabelCeiling] != "" {
 				cr.stats.MemoryLimit = 0 // Nobody set it: the app has no limit of its own.
 			}
@@ -258,7 +280,8 @@ func (s *Sampler) finish() {
 		})
 	}
 	s.pending = append(s.pending, s.addTraffic(sample)...)
-	if sample.Node != nil || len(sample.Workloads) > 0 || len(sample.Traffic) > 0 {
+	s.addLinks(sample)
+	if sample.Node != nil || len(sample.Workloads) > 0 || len(sample.Traffic) > 0 || len(sample.Links) > 0 {
 		s.pending = append(s.pending, sample)
 	}
 	if len(s.pending) > MaxPending {
@@ -286,6 +309,56 @@ func (s *Sampler) addTraffic(sample *agentv1.MetricsSample) []*agentv1.MetricsSa
 		}
 	}
 	return extra
+}
+
+// residence is how long an address still counts as a workload's after it was
+// last seen there.
+const residence = 3 * time.Minute
+
+func (s *Sampler) remember(r *reading) {
+	if s.addresses == nil {
+		s.addresses = map[netip.Addr]resident{}
+	}
+	for a, name := range r.addresses {
+		s.addresses[a] = resident{name, r.at}
+	}
+	maps.DeleteFunc(s.addresses, func(_ netip.Addr, w resident) bool { return r.at.Sub(w.at) > residence })
+}
+
+// addLinks gives a sample what the workloads sent each other. What others
+// sent, such as the edge proxy and cron runs, is left out.
+func (s *Sampler) addLinks(sample *agentv1.MetricsSample) {
+	if s.Links == nil {
+		return
+	}
+	counts, node, err := s.Links()
+	if err != nil {
+		sample.LinkCounting, sample.LinkError = agentv1.LinkCounting_LINK_COUNTING_FAILED, err.Error()
+		return
+	}
+	sample.LinkCounting = agentv1.LinkCounting_LINK_COUNTING_ON
+	type key struct{ from, to, address string }
+	sums := map[key]links.Count{}
+	for p, n := range counts {
+		k := key{from: s.addresses[p.From].workload, to: s.addresses[p.To].workload}
+		if k.from == "" || k.from == k.to {
+			continue
+		}
+		if k.to == "" {
+			if node.Contains(p.To) {
+				continue
+			}
+			k.address = p.To.String()
+		}
+		was := sums[k]
+		sums[k] = links.Count{Bytes: was.Bytes + n.Bytes, Opened: was.Opened + n.Opened}
+	}
+	for k, n := range sums {
+		sample.Links = append(sample.Links, &agentv1.WorkloadLink{From: k.from, To: k.to, ToAddress: k.address, Bytes: n.Bytes, Opened: n.Opened})
+	}
+	slices.SortFunc(sample.Links, func(a, b *agentv1.WorkloadLink) int {
+		return cmp.Or(cmp.Compare(a.From, b.From), cmp.Compare(a.To, b.To), cmp.Compare(a.ToAddress, b.ToAddress))
+	})
 }
 
 // flush sends the pending samples; they stay pending if that fails.

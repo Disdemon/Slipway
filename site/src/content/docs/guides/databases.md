@@ -55,6 +55,21 @@ Services reach a database by its private name, such as `db.shop.internal`, over 
 
 A copied environment or a preview gets its own, empty database with the same engine and version, new passwords and no backup schedule. Nothing is copied from production.
 
+## The Overview tab
+
+A database opens on its **Overview** tab:
+
+- **Its numbers**: size, connections and how many it allows, how much it reads from memory instead of the disk, and how long it has run. Redis shows the memory it uses and how often a key was found.
+- **Is the data safe?** The last backup, the last restore that was tested, and for PostgreSQL whether you can go back to any minute. What is missing has a button.
+- **Connect**: its private address, the variable other services use, and which services use it.
+- **Running now**: queries that have run for a second or longer, those that wait for a lock, and transactions somebody left open.
+- **Slowest queries**, by the time they took in total or each time. Click one to read all of it. Values are left out.
+- **Largest tables**.
+
+PostgreSQL and MariaDB have to be started in a special way to count their queries. New PostgreSQL databases are. For others, choose **Start counting** on the tab: the database restarts for it, which takes a few seconds. MySQL always counts. MongoDB and Redis only note what is slow: over 100 ms and over 10 ms.
+
+Viewers see the backups and the address. The rest is for Developers and Admins.
+
 ## The Database tab
 
 A database's **Database** tab in the Control Center shows:

@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Disdemon/Slipway/internal/ai"
 	"github.com/Disdemon/Slipway/internal/cloud"
 	"github.com/Disdemon/Slipway/internal/controlplane"
 	"github.com/Disdemon/Slipway/internal/dbdata"
@@ -103,6 +104,8 @@ type ControlPlane interface {
 	DeleteAISettings(ctx context.Context) error
 	ServiceLogs(ctx context.Context, project, env, name string, q controlplane.LogQuery) (controlplane.WorkloadLogs, error)
 	SearchLogs(ctx context.Context, project, env, name string, q controlplane.LogSearchQuery) (controlplane.LogSearch, error)
+	LogCounts(ctx context.Context, project, env, name string, q controlplane.LogSearchQuery) (controlplane.LogCounts, error)
+	EnvironmentLogCounts(ctx context.Context, project, env string, services []string, q controlplane.LogSearchQuery) (controlplane.LogCounts, error)
 	LogSettings(ctx context.Context) (controlplane.LogSettingsView, error)
 	SetLogSettings(ctx context.Context, l state.LogSettings) (controlplane.LogSettingsView, error)
 	LogDrains(ctx context.Context) ([]controlplane.DrainView, error)
@@ -111,6 +114,8 @@ type ControlPlane interface {
 	TestLogDrain(ctx context.Context, id string) ([]controlplane.DrainTest, error)
 	OpenShell(ctx context.Context, project, env, name string, o controlplane.ShellOptions) (controlplane.ShellSession, error)
 	DataTables(ctx context.Context, project, env, name string) ([]dbdata.Table, error)
+	DatabaseHealth(ctx context.Context, project, env, name string) (dbdata.Health, error)
+	SetQueryStats(ctx context.Context, project, env, name string, on bool) (controlplane.ServiceView, error)
 	DataRows(ctx context.Context, project, env, name string, r dbdata.PageRequest) (dbdata.Page, error)
 	DataQuery(ctx context.Context, project, env, name, sql string, write bool) ([]dbdata.Result, error)
 	ChangeData(ctx context.Context, project, env, name string, c dbdata.Change) error
@@ -127,6 +132,7 @@ type ControlPlane interface {
 	ServiceTraffic(ctx context.Context, project, env, name, rng string) (controlplane.Traffic, error)
 	ServiceTrafficPages(ctx context.Context, project, env, name, rng string) (controlplane.TrafficPages, error)
 	EnvironmentTraffic(ctx context.Context, project, env, rng string) (controlplane.EnvTraffic, error)
+	EnvironmentLinks(ctx context.Context, project, env, rng string) (controlplane.EnvLinks, error)
 	EnvironmentLogs(ctx context.Context, project, env string, q controlplane.EnvLogQuery) (controlplane.EnvLogs, error)
 	SearchEnvironmentLogs(ctx context.Context, project, env string, services []string, q controlplane.LogSearchQuery) (controlplane.LogSearch, error)
 	ServiceUsage(ctx context.Context, project, env, name string) (controlplane.ServiceUsage, error)
@@ -268,6 +274,7 @@ type ControlPlane interface {
 	GetPlan(ctx context.Context, project string, id int64) (state.Plan, error)
 	ApprovePlan(ctx context.Context, project string, id int64, by, token string) (state.Plan, error)
 	ProposePlan(ctx context.Context, project string, req controlplane.ProposeRequest) (state.Plan, error)
+	Ask(ctx context.Context, req controlplane.AskRequest, tools []ai.Callable, text func(string)) (controlplane.AskReply, error)
 	DenyPlan(ctx context.Context, project string, id int64, by string) (state.Plan, error)
 	UndoPlan(ctx context.Context, project string, id int64, by string) (state.Plan, error)
 	AIPolicies(ctx context.Context) ([]state.AIPolicy, error)
@@ -500,6 +507,7 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("DELETE /api/v1/ai", admin(s.deleteAISettings))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/logs", view(s.serviceLogs))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/logs/search", view(s.searchLogs))
+	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/logs/counts", view(s.logCounts))
 	mux.HandleFunc("GET /api/v1/log-settings", admin(s.getLogSettings))
 	mux.HandleFunc("PUT /api/v1/log-settings", admin(s.setLogSettings))
 	mux.HandleFunc("GET /api/v1/log-drains", admin(s.listLogDrains))
@@ -508,6 +516,8 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("POST /api/v1/log-drains/{id}/test", admin(s.testLogDrain))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/shell", deploy(s.shell))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/data/tables", deploy(s.dataTables))
+	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/data/health", deploy(s.databaseHealth))
+	mux.HandleFunc("PUT /api/v1/projects/{project}/services/{name}/query-stats", deploy(s.setQueryStats))
 	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/data/rows", deploy(s.dataRows))
 	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/data/query", deploy(s.dataQuery))
 	mux.HandleFunc("POST /api/v1/projects/{project}/services/{name}/data/change", deploy(s.changeData))
@@ -530,6 +540,7 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	// AI actions: plans are approved, denied and undone by whoever could
 	// take their steps by hand; policies are an admin's.
 	mux.HandleFunc("GET /api/v1/ai/tools", view(s.aiTools))
+	mux.HandleFunc("POST /api/v1/ai/ask", deploy(s.ask))
 	mux.HandleFunc("GET /api/v1/ai/plans", view(s.listPlans))
 	mux.HandleFunc("GET /api/v1/projects/{project}/ai/plans", view(s.listPlans))
 	mux.HandleFunc("POST /api/v1/projects/{project}/ai/plans", deploy(s.proposePlan))
@@ -548,8 +559,10 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("GET /api/v1/projects/{project}/timeline", view(s.timeline))
 	mux.HandleFunc("GET /api/v1/projects/{project}/logs", view(s.environmentLogs))
 	mux.HandleFunc("GET /api/v1/projects/{project}/logs/search", view(s.searchEnvironmentLogs))
+	mux.HandleFunc("GET /api/v1/projects/{project}/logs/counts", view(s.environmentLogCounts))
 	mux.HandleFunc("GET /api/v1/projects/{project}/metrics", view(s.environmentMetrics))
 	mux.HandleFunc("GET /api/v1/projects/{project}/traffic", view(s.environmentTraffic))
+	mux.HandleFunc("GET /api/v1/projects/{project}/traffic/between", view(s.environmentLinks))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/traffic", view(s.serviceTraffic))
 	mux.HandleFunc("GET /api/v1/projects/{project}/services/{name}/traffic/pages", view(s.serviceTrafficPages))
 	mux.HandleFunc("GET /api/v1/alerts", view(s.listAlerts))
@@ -630,6 +643,7 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	if opts.UI != nil {
 		mux.Handle("/", opts.UI)
 	}
+	s.self = mux
 	return securityHeaders(s.statusHosts(mux))
 }
 
@@ -659,6 +673,8 @@ type server struct {
 	auth    Authenticator
 	log     *slog.Logger
 	domains statusDomains
+	// self answers the requests slipd makes to its own API.
+	self http.Handler
 	// publicURL is Options.PublicURL.
 	publicURL   string
 	logSearches searchLimiter

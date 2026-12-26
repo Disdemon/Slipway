@@ -12,7 +12,7 @@ func TestData(t *testing.T) {
 	cp := &fakeControlPlane{}
 	h := NewHandler(cp, Options{Auth: teamAuth(), Log: slog.New(slog.DiscardHandler)})
 	call := func(cookie, method, path, body string) *httptest.ResponseRecorder {
-		req := httptest.NewRequest(method, "/api/v1/projects/shop/services/db/data/"+path, strings.NewReader(body))
+		req := httptest.NewRequest(method, "/api/v1/projects/shop/services/db/"+strings.TrimPrefix("data/"+path, "data//"), strings.NewReader(body))
 		req.Header.Set("Cookie", SessionCookie+"="+cookie)
 		req.Header.Set("X-Slipway-Request", "1")
 		req.Header.Set("Content-Type", "application/json")
@@ -28,6 +28,15 @@ func TestData(t *testing.T) {
 	}
 	if rec := call("c-dev", "GET", "tables", ""); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"name":"pets"`) {
 		t.Errorf("tables: %d %s", rec.Code, rec.Body)
+	}
+	if rec := call("c-viewer", "GET", "health", ""); rec.Code != http.StatusForbidden {
+		t.Errorf("a viewer sees queries: %d", rec.Code)
+	}
+	if rec := call("c-dev", "GET", "health", ""); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"version":"17.2"`) {
+		t.Errorf("health: %d %s", rec.Code, rec.Body)
+	}
+	if rec := call("c-dev", "PUT", "/query-stats", `{"on":true}`); rec.Code != http.StatusOK || cp.queryStats == nil || !*cp.queryStats {
+		t.Errorf("counting: %d %s", rec.Code, rec.Body)
 	}
 	rec := call("c-dev", "POST", "rows?environment=staging", `{"table":"pets","column":"name","op":"eq","value":"ann@example.com","sort":"id"}`)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"rows":[[null]]`) {
@@ -54,7 +63,7 @@ func TestData(t *testing.T) {
 			log.Write(e.Details)
 		}
 	}
-	if !actions["service.data.view"] || !actions["service.data.query"] || !actions["service.data.change"] {
+	if !actions["database.query_stats"] || !actions["service.data.view"] || !actions["service.data.query"] || !actions["service.data.change"] {
 		t.Errorf("audited %v", actions)
 	}
 	for _, secret := range []string{"ann@example.com", "hunter2", "Private Name"} {

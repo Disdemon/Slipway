@@ -26,6 +26,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ai/ask": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask a question, or for a change
+         * @description Answers with a line of JSON for each step while it works, and the answer last. What it changes waits: settings and variables in the review of their environment, and restarts, rollbacks and replicas for approval.
+         */
+        post: operations["askQuestionOrForChange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ai/plans": {
         parameters: {
             query?: never;
@@ -1868,6 +1888,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project}/logs/counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Count an environment's stored log lines over time */
+        get: operations["countEnvironmentStoredLogLinesOverTime"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project}/logs/search": {
         parameters: {
             query?: never;
@@ -2218,6 +2255,26 @@ export interface paths {
         put?: never;
         /** Change a row */
         post: operations["changeRow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project}/services/{name}/data/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Show how a database is doing
+         * @description Its size, connections, largest tables, what runs now, and the statements that took the most time. Values are left out of those.
+         */
+        get: operations["showHowDatabaseIsDoing"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2606,6 +2663,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project}/services/{name}/logs/counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Count a service's stored log lines over time */
+        get: operations["countServiceStoredLogLinesOverTime"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project}/services/{name}/logs/search": {
         parameters: {
             query?: never;
@@ -2799,6 +2873,26 @@ export interface paths {
         get?: never;
         /** Open or close a database to the internet */
         put: operations["openOrCloseDatabaseToInternet"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project}/services/{name}/query-stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Count a database's queries, or stop
+         * @description For PostgreSQL and MariaDB, which restart for it. The others always count.
+         */
+        put: operations["countDatabaseQueriesOrStop"];
         post?: never;
         delete?: never;
         options?: never;
@@ -3238,6 +3332,23 @@ export interface paths {
         };
         /** Show an environment's traffic */
         get: operations["showEnvironmentTraffic"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project}/traffic/between": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Show the traffic between an environment's services */
+        get: operations["showTrafficBetweenEnvironmentServices"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3947,6 +4058,14 @@ export interface components {
             /** @description A service or database the template did not have before, and `runs` what it runs. */
             new?: boolean;
             runs?: string;
+        };
+        /** @description A question or a change someone typed, where in the dashboard they were, and what was asked and answered before it. */
+        AskRequest: {
+            earlier?: components["schemas"]["Turn"][];
+            environment?: string;
+            project?: string;
+            question?: string;
+            service?: string;
         };
         /** @description The outcome of checking the audit log's hash chain. */
         AuditCheck: {
@@ -4947,6 +5066,16 @@ export interface components {
             /** @description A file's, in bytes. */
             size: number;
         };
+        /** @description The traffic between an environment's services, busiest first. */
+        EnvLinks: {
+            /** Format: date-time */
+            from: string;
+            links: components["schemas"]["Link"][];
+            range: string;
+            step_seconds: number;
+            /** @description Names the servers that do not count it, and why. */
+            uncounted?: components["schemas"]["DrainTest"][];
+        };
         /** @description A line of a service's output. `time` is as the container's server stamped it. */
         EnvLogLine: {
             line: string;
@@ -5126,6 +5255,23 @@ export interface components {
             name?: string;
             value?: string;
         };
+        /** @description What a database says about itself. What it does not know is null. */
+        Health: {
+            /** @description The size of its data: on disk or, for Redis, in memory. */
+            bytes?: number | null;
+            /** @description The share of reads, from 0 to 1, that memory answered. For Redis, it is the share of reads that found their key. */
+            cache_hits?: number | null;
+            connections?: number | null;
+            /** @description Its largest tables or collections. */
+            largest: components["schemas"]["Table"][];
+            max_connections?: number | null;
+            queries: components["schemas"]["QueryStats"];
+            /** @description The statements that have run for a second or more, the longest first. */
+            running: components["schemas"]["RunningQuery"][];
+            /** @description How many seconds it has run. */
+            up_seconds?: number | null;
+            version?: string;
+        };
         /** @description How the agent probes a new container. */
         HealthCheck: {
             /** @description Leaves a container that stops answering or keeps crashing alone, where Slipway would restart or pause it. */
@@ -5205,6 +5351,8 @@ export interface components {
             node?: string;
             project?: string;
             range?: string;
+            /** @description Of a panel with a search of the logs: the query of the address that opens it. */
+            search?: string;
             service?: string;
             /** @description A height someone chose; without it a panel is as tall as what is in it. */
             tall?: number;
@@ -5370,6 +5518,20 @@ export interface components {
             hard?: number;
             soft?: number;
         };
+        /** @description The traffic between two services. `from` is the one that starts the connections. */
+        Link: {
+            /** @description The bytes of both directions in each step. */
+            counts: number[];
+            from: string;
+            /** @description Set when no connection was started in this time, because they are kept open: `from` is then the one more likely to have. */
+            guessed?: boolean;
+            /** @description How many connections `from` started. */
+            opened: number;
+            received: number;
+            /** @description `sent` went from `from` to `to`, and `received` came back, in bytes. Both count the headers of the packets. */
+            sent: number;
+            to: string;
+        };
         /** @description What a folder holds: folders first, then by name. */
         Listing: {
             entries: components["schemas"]["Entry"][];
@@ -5377,6 +5539,22 @@ export interface components {
             path: string;
             /** @description How many there are, when that is more than are listed. */
             total?: number;
+        };
+        /** @description How many lines a search has in each step, from `from` on. */
+        LogCounts: {
+            errors: number[];
+            /** Format: date-time */
+            from: string;
+            lines: number[];
+            /**
+             * Format: date-time
+             * @description Set when lines before it were not all counted.
+             */
+            more_before?: string | null;
+            step_seconds: number;
+            /** @description Names the servers whose lines are not in it, and why. */
+            unavailable?: components["schemas"]["DrainTest"][];
+            warnings: number[];
         };
         /** @description A stored line. */
         LogLine: {
@@ -6023,6 +6201,8 @@ export interface components {
             environment?: string;
             steps?: components["schemas"]["Step"][];
             summary?: string;
+            /** @description Has the plan wait for a person whatever the policies allow. */
+            wait?: boolean;
         };
         /** @description The state of a node's edge proxy. */
         ProxyStatus: {
@@ -6101,6 +6281,33 @@ export interface components {
             uploads?: {
                 [key: string]: string;
             };
+        };
+        /** @description One kind of statement: its values are left out. */
+        QueryStat: {
+            calls: number;
+            max_ms: number;
+            mean_ms: number;
+            /** @description Set when it read a whole collection for want of an index. */
+            scan?: boolean;
+            text: string;
+            total_ms: number;
+        };
+        /** @description Says where a database's time went. */
+        QueryStats: {
+            list: components["schemas"]["QueryStat"][];
+            /** @description Set when the database counts its statements. */
+            on: boolean;
+            /**
+             * Format: date-time
+             * @description When the counting began, if known.
+             */
+            since?: string | null;
+            slow_ms?: number;
+            /** @description Set when it only notes those over a limit, `slow_ms`. */
+            slow_only?: boolean;
+        };
+        QueryStatsRequest: {
+            on?: boolean;
         };
         /** @description The answer to POST /api/v1/control-plane-backup/key: the recovery key, shown this once. */
         RecoveryKeyResponse: {
@@ -6263,6 +6470,15 @@ export interface components {
         /** @description `to` is the deploy to return to; 0 or no body means the newest deploy that succeeded before the latest one. */
         RollbackRequest: {
             to?: number;
+        };
+        /** @description A statement that runs now. */
+        RunningQuery: {
+            /** @description Set on a transaction somebody left open: nothing runs, but it keeps its locks. */
+            idle?: boolean;
+            seconds: number;
+            text: string;
+            /** @description Set while another one's lock holds it up. */
+            waiting?: boolean;
         };
         /** @description The server alert emails go through. `security` is starttls (the default), tls or none; a port of 0 is the usual one for it. An empty password keeps the stored one for the same user. */
         SMTPRequest: {
@@ -6471,6 +6687,8 @@ export interface components {
             project: string;
             /** @description Set when the database has a public port. */
             public?: components["schemas"]["PublicAccess"] | null;
+            /** @description Set when a PostgreSQL or MariaDB database is started so that it counts its statements; others always do. */
+            query_stats?: boolean;
             /** @description Places the replicas after the first, by ordinal. */
             replica_nodes?: components["schemas"]["ReplicaNode"][];
             /** @description Lists every replica of a service with more than one. */
@@ -7029,6 +7247,11 @@ export interface components {
             /** @description The Cloudflare account the tunnel is made in; it may be left out when the token sees the domains of only one. */
             account_id?: string;
         };
+        /** @description A question asked before, and its answer. */
+        Turn: {
+            answer?: string;
+            question?: string;
+        };
         UpdateAppRequest: {
             /** @description Those it asks for. */
             inputs?: {
@@ -7388,6 +7611,39 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    askQuestionOrForChange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AskRequest"];
+            };
+        };
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/x-ndjson": unknown;
+                };
             };
             /** @description What is wrong. */
             default: {
@@ -10234,7 +10490,7 @@ export interface operations {
     showServerMetrics: {
         parameters: {
             query?: {
-                /** @description How far back: 1h, 6h, 24h or 7d. Default: 1h. */
+                /** @description How far back: 1h, 6h, 24h, 7d or 30d. Default: 1h. */
                 range?: string;
             };
             header?: never;
@@ -10363,7 +10619,7 @@ export interface operations {
     showServerTimeline: {
         parameters: {
             query?: {
-                /** @description How far back: 1h, 6h, 24h or 7d. Default: 1h. */
+                /** @description How far back: 1h, 6h, 24h, 7d or 30d. Default: 1h. */
                 range?: string;
             };
             header?: never;
@@ -11691,6 +11947,57 @@ export interface operations {
             };
         };
     };
+    countEnvironmentStoredLogLinesOverTime: {
+        parameters: {
+            query?: {
+                /** @description The environment. Default: production. */
+                environment?: string;
+                /** @description Only log lines with this field, such as level=error. It can be given more than once. */
+                field?: string[];
+                /** @description Only log lines at least this bad: error or warn. */
+                level?: string;
+                /** @description The most to return. */
+                limit?: number;
+                /** @description What to search for. */
+                q?: string;
+                /** @description Only of this service. */
+                service?: string[];
+                /** @description Only from this time on, such as 2026-12-11T10:00:00Z. */
+                since?: string;
+                /** @description Only lines from here: app is what the app prints, http the requests it gets. */
+                source?: string;
+                /** @description Only up to this time, such as 2026-12-11T12:00:00Z. */
+                until?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The project's name. */
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogCounts"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     searchEnvironmentStoredLogs: {
         parameters: {
             query?: {
@@ -11698,6 +12005,8 @@ export interface operations {
                 environment?: string;
                 /** @description Only log lines with this field, such as level=error. It can be given more than once. */
                 field?: string[];
+                /** @description Only log lines at least this bad: error or warn. */
+                level?: string;
                 /** @description The most to return. */
                 limit?: number;
                 /** @description What to search for. */
@@ -11782,7 +12091,7 @@ export interface operations {
             query?: {
                 /** @description The environment. Default: production. */
                 environment?: string;
-                /** @description How far back: 1h, 6h, 24h or 7d. Default: 1h. */
+                /** @description How far back: 1h, 6h, 24h, 7d or 30d. Default: 1h. */
                 range?: string;
             };
             header?: never;
@@ -12796,6 +13105,43 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    showHowDatabaseIsDoing: {
+        parameters: {
+            query?: {
+                /** @description The environment. Default: production. */
+                environment?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The project's name. */
+                project: string;
+                /** @description The service's name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Health"];
+                };
             };
             /** @description What is wrong. */
             default: {
@@ -13973,6 +14319,57 @@ export interface operations {
             };
         };
     };
+    countServiceStoredLogLinesOverTime: {
+        parameters: {
+            query?: {
+                /** @description The environment. Default: production. */
+                environment?: string;
+                /** @description Only log lines with this field, such as level=error. It can be given more than once. */
+                field?: string[];
+                /** @description Only log lines at least this bad: error or warn. */
+                level?: string;
+                /** @description The most to return. */
+                limit?: number;
+                /** @description What to search for. */
+                q?: string;
+                /** @description Only from this time on, such as 2026-12-11T10:00:00Z. */
+                since?: string;
+                /** @description Only lines from here: app is what the app prints, http the requests it gets. */
+                source?: string;
+                /** @description Only up to this time, such as 2026-12-11T12:00:00Z. */
+                until?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The project's name. */
+                project: string;
+                /** @description The service's name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogCounts"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     searchServiceStoredLogs: {
         parameters: {
             query?: {
@@ -13980,6 +14377,8 @@ export interface operations {
                 environment?: string;
                 /** @description Only log lines with this field, such as level=error. It can be given more than once. */
                 field?: string[];
+                /** @description Only log lines at least this bad: error or warn. */
+                level?: string;
                 /** @description The most to return. */
                 limit?: number;
                 /** @description What to search for. */
@@ -14074,7 +14473,7 @@ export interface operations {
             query?: {
                 /** @description The environment. Default: production. */
                 environment?: string;
-                /** @description How far back: 1h, 6h, 24h or 7d. Default: 1h. */
+                /** @description How far back: 1h, 6h, 24h, 7d or 30d. Default: 1h. */
                 range?: string;
             };
             header?: never;
@@ -14498,6 +14897,52 @@ export interface operations {
             };
         };
     };
+    countDatabaseQueriesOrStop: {
+        parameters: {
+            query?: {
+                /** @description The environment. Default: production. */
+                environment?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The project's name. */
+                project: string;
+                /** @description The service's name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "on": true
+                 *     }
+                 */
+                "application/json": components["schemas"]["QueryStatsRequest"];
+            };
+        };
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceView"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     deployAgain: {
         parameters: {
             query?: {
@@ -14822,7 +15267,7 @@ export interface operations {
             query?: {
                 /** @description The environment. Default: production. */
                 environment?: string;
-                /** @description How far back: 1h, 6h, 24h or 7d. Default: 1h. */
+                /** @description How far back: 1h, 6h, 24h, 7d or 30d. Default: 1h. */
                 range?: string;
             };
             header?: never;
@@ -14861,7 +15306,7 @@ export interface operations {
             query?: {
                 /** @description The environment. Default: production. */
                 environment?: string;
-                /** @description How far back: 1h, 6h, 24h or 7d. Default: 1h. */
+                /** @description How far back: 1h, 6h, 24h, 7d or 30d. Default: 1h. */
                 range?: string;
             };
             header?: never;
@@ -15639,7 +16084,7 @@ export interface operations {
                 before?: string;
                 /** @description The most to return. */
                 limit?: number;
-                /** @description How far back: 1h, 6h, 24h or 7d, in place of since. */
+                /** @description How far back: 1h, 6h, 24h, 7d or 30d, in place of since. */
                 range?: string;
                 /** @description Only of this service. */
                 service?: string;
@@ -15680,7 +16125,7 @@ export interface operations {
             query?: {
                 /** @description The environment. Default: production. */
                 environment?: string;
-                /** @description How far back: 1h, 6h, 24h or 7d. Default: 1h. */
+                /** @description How far back: 1h, 6h, 24h, 7d or 30d. Default: 1h. */
                 range?: string;
             };
             header?: never;
@@ -15699,6 +16144,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EnvTraffic"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    showTrafficBetweenEnvironmentServices: {
+        parameters: {
+            query?: {
+                /** @description The environment. Default: production. */
+                environment?: string;
+                /** @description How far back: 1h, 6h, 24h, 7d or 30d. Default: 1h. */
+                range?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The project's name. */
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvLinks"];
                 };
             };
             /** @description What is wrong. */

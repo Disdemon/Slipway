@@ -18,7 +18,7 @@ Paste the printed command on the new server. It needs Docker 25 or later. The se
 
 ## A server's page
 
-Choose a server on the **Servers** page to see how busy it is, the last hour to 7 days of its load, what runs on it, and whether its system needs updates.
+Choose a server on the **Servers** page to see how busy it is, the last hour to 30 days of its load, what runs on it, and whether its system needs updates.
 
 ## System updates
 

@@ -28,6 +28,7 @@ import (
 	"github.com/Disdemon/Slipway/internal/cronjob"
 	"github.com/Disdemon/Slipway/internal/docker"
 	"github.com/Disdemon/Slipway/internal/guard"
+	"github.com/Disdemon/Slipway/internal/links"
 	"github.com/Disdemon/Slipway/internal/mesh"
 	"github.com/Disdemon/Slipway/internal/move"
 	"github.com/Disdemon/Slipway/internal/observe"
@@ -360,7 +361,7 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		if req.GetUpgrade() != nil || req.GetFinishUpgrade() != nil {
 			return up.handle(ctx, req)
 		}
-		if req.GetSearch() != nil || req.GetTestDrain() != nil || req.GetTrafficPages() != nil {
+		if req.GetSearch() != nil || req.GetTestDrain() != nil || req.GetTrafficPages() != nil || req.GetLogCounts() != nil {
 			return logRequest(ctx, logs, req)
 		}
 		if req.GetCheckSystem() != nil || req.GetInstallUpdates() != nil || req.GetRestartMachine() != nil {
@@ -571,6 +572,13 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 	}
 	if logs != nil {
 		sampler.Traffic = logs.Traffic.Take
+	}
+	if *meshOn && mesh.Supported {
+		between := &links.Mesh{Range: func() (string, string) {
+			m := meshes.Desired()
+			return m.GetCidr(), m.GetNodeCidr()
+		}}
+		sampler.Links = between.Take
 	}
 	go sampler.Run(ctx)
 

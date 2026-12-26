@@ -140,6 +140,10 @@ type Service struct {
 	LastDrill *DrillSummary `json:"last_drill,omitempty"`
 	// PITR is set when a Postgres database has point-in-time recovery on.
 	PITR *PITRSettings `json:"pitr,omitempty"`
+	// QueryStats is set when a PostgreSQL or MariaDB database is started so
+	// that it counts its statements; others always do. See
+	// docs/adr/0100-database-overview.md.
+	QueryStats bool `json:"query_stats,omitempty"`
 	// RestoredFrom is set on a database a point-in-time restore made.
 	RestoredFrom *RestoredFrom `json:"restored_from,omitempty"`
 	// Moves are the service's newest move to another server, and older ones
@@ -194,7 +198,7 @@ func (s Service) Workload() workload.Spec {
 		v.Name = prefix + "-" + v.Name
 		w.Volumes = append(w.Volumes, v)
 	}
-	return s.withPITR(s.withPublic(w))
+	return s.withQueryStats(s.withPITR(s.withPublic(w)))
 }
 
 // Label names the service for people: project/service in production,
@@ -679,6 +683,12 @@ type Store interface {
 	// Traffic returns workloads' requests since a time, added up over each
 	// step, oldest first. Steps without requests are left out.
 	Traffic(ctx context.Context, workloads []string, from time.Time, step time.Duration) ([]TrafficSample, error)
+	// SaveLinks stores what the workloads of a node sent others, a minute
+	// each.
+	SaveLinks(ctx context.Context, nodeID string, samples []LinkSample) error
+	// Links returns what workloads sent each other since a time, added up
+	// over each step, oldest first.
+	Links(ctx context.Context, workloads []string, from time.Time, step time.Duration) ([]LinkSample, error)
 	// RecentRequests returns how many requests every workload got since a
 	// time.
 	RecentRequests(ctx context.Context, since time.Time) ([]RequestSample, error)
@@ -696,8 +706,8 @@ type Store interface {
 	// returns how many.
 	PruneAudit(ctx context.Context, now time.Time) (int64, error)
 	// PruneMetrics deletes samples, and counts of requests, from before a
-	// time.
-	PruneMetrics(ctx context.Context, before time.Time) error
+	// time, and makes one of each hour before minutes.
+	PruneMetrics(ctx context.Context, before, minutes time.Time) error
 	// CreateAlertChannel adds a channel; ErrConflict past MaxAlertChannels.
 	CreateAlertChannel(ctx context.Context, c AlertChannel, now time.Time) (AlertChannel, error)
 	ListAlertChannels(ctx context.Context) ([]AlertChannel, error)
@@ -976,6 +986,9 @@ type Store interface {
 	// SetPITR turns a Postgres database's point-in-time recovery on, or
 	// off with nil.
 	SetPITR(ctx context.Context, project, env, name string, p *PITRSettings, now time.Time) (Service, Change, error)
+	// SetQueryStats turns a database's counting of its statements on or
+	// off, which restarts it.
+	SetQueryStats(ctx context.Context, project, env, name string, on bool, now time.Time) (Service, Change, error)
 	// DueBaseBackups returns the databases due a base backup.
 	DueBaseBackups(ctx context.Context, now time.Time) ([]Service, error)
 	// PITRService finds a database with point-in-time recovery on by the

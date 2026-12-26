@@ -97,6 +97,12 @@ const states: Record<Mode, Record<string, string>> = {
   light: { 'emerald-300': '#008236', 'sky-300': '#0069a8', 'amber-300': '#bb4d00', 'rose-300': '#c70036', 'red-300': '#c10007', 'red-400': '#e7000b' },
 }
 
+// The colours of apps in logs, as index.css has them.
+const apps: Record<Mode, string[]> = {
+  dark: ['#1fa1bb', '#a59038', '#c7738e', '#207e27', '#0d6abb', '#9b4089'],
+  light: ['#3a8ce0', '#9d882f', '#ba6c95', '#15761f', '#284ea7', '#8c2764'],
+}
+
 export const lookOf = (id?: string) => looks.find((l) => l.id === id) ?? looks[0]
 
 /** varsOf are the CSS variables of a look; none for Slipway's own, which index.css has. */
@@ -133,6 +139,7 @@ export function varsOf(id: string | undefined, mode: Mode, accent?: string): Rec
     '--chart-calm': readable(mix(s.muted, s.canvas, 0.45), [s.panel], 3, s.text),
     '--chart-ink': mix(s.muted, s.canvas, 0.2),
   })
+  apps[mode].forEach((c, i) => { v[`--app-${i + 1}`] = readable(c, [s.canvas], 3, end) })
   // A soft fill of the state's own colour is behind some of these.
   for (const [name, c] of Object.entries(states[mode])) v[`--color-${name}`] = readable(c, [...surfaces, mix(s.panel, c, 0.12)], least, end)
   return v

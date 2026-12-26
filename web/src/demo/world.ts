@@ -207,7 +207,7 @@ function shop() {
 
   make({
     project, name: 'shop-db', node: 'fra-1', database: { engine: 'postgres', version: '17', backup: 'daily', keep: 7 }, load: { cpu: 18, memory: 410 * MiB, requests: 0, ms: 0 }, spec: { memory_bytes: 1 * GiB }, history: { count: 3, every: 24 * 40, last: 24 * 31 },
-    more: { pitr: { keep: 7 }, drill: { schedule: 'daily' }, last_drill: { number: 212, status: 'succeeded', finished_at: ago(7 * HOUR), backup: 211, verified: ago(7 * HOUR) } },
+    more: { query_stats: true, pitr: { keep: 7 }, drill: { schedule: 'daily' }, last_drill: { number: 212, status: 'succeeded', finished_at: ago(7 * HOUR), backup: 211, verified: ago(7 * HOUR) } },
   })
   make({ project, name: 'cache', node: 'fra-1', database: { engine: 'redis', version: '7.4' }, load: { cpu: 5, memory: 62 * MiB, requests: 0, ms: 0 }, spec: { memory_bytes: 256 * MiB }, history: { count: 2, every: 24 * 60, last: 24 * 70 } })
   make({ project, name: 'uploads', node: 'fra-2', database: { engine: 'garage', version: '2.6.0', backup: 'daily', keep: 7 }, load: { cpu: 3, memory: 74 * MiB, requests: 38, ms: 9 }, history: { count: 1, every: 24, last: 24 * 12 }, domains: [{ host: 'files.example.com', port: 3900 }] })

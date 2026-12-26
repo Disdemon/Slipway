@@ -17,14 +17,14 @@ const demo = `${base}/demo`
 const shop = '/projects/storefront/production'
 const tabs = {
   web: ['', 'variables', 'logs', 'metrics', 'domains', 'settings', 'shell', 'files', 'cron', 'diagnosis'], api: ['', 'cron', 'metrics', 'files'], worker: ['', 'diagnosis', 'logs', 'metrics', 'variables'],
-  'shop-db': ['', 'data', 'database', 'variables', 'logs', 'settings', 'shell'], cache: ['', 'data', 'database'], uploads: ['', 'database', 'domains'],
+  'shop-db': ['', 'deployments', 'data', 'database', 'variables', 'logs', 'settings', 'shell'], cache: ['', 'data', 'database'], uploads: ['', 'database', 'domains'],
 }
 const screens = [
   '/', '/marketplace', '/marketplace/n8n', '/everything', '/everything/domains', '/everything/deployments', '/everything/deployments?status=failed', '/everything/backups', '/everything/backups?show=history', '/servers', '/servers/fra-1', '/servers/fra-2', '/uptime', '/alerts', '/approvals', '/settings/audit',
   ...['account', 'appearance', 'tokens', 'team', 'git', 'registries', 'servers', 'templates', 'backups', 'notifications', 'logs', 'ai', 'updates'].map((s) => `/settings#${s}`),
-  ...['', '/logs', '/metrics', '/activity', '/settings'].map((t) => shop + t), '/projects/storefront/staging', '/projects/storefront/pr-42', '/projects/blog', '/projects/statistics',
+  ...['', '/logs', '/logs?show=history&range=24h&level=error', '/metrics', '/activity', '/settings'].map((t) => shop + t), '/projects/storefront/staging', '/projects/storefront/pr-42', '/projects/blog', '/projects/statistics',
   ...Object.entries(tabs).flatMap(([s, list]) => list.map((t) => `${shop}/services/${s}${t && `/${t}`}`)),
-  '/projects/storefront/staging/services/web', '/projects/blog/production/services/ghost', '/projects/blog/production/services/ghost/backups', '/projects/blog/production/services/ghost-db/data', '/projects/statistics/production/services/umami/settings',
+  '/projects/storefront/staging/services/web', '/projects/blog/production/services/ghost', '/projects/blog/production/services/ghost/backups', '/projects/blog/production/services/ghost-db', '/projects/blog/production/services/ghost-db/data', '/projects/statistics/production/services/umami-db', '/projects/statistics/production/services/umami/settings',
 ].filter((s) => !o.only || s.includes(o.only))
 
 const problems = []
@@ -113,6 +113,21 @@ const tries = {
     await page.getByRole('dialog').getByRole('button', { name: /^Deploy/ }).click()
     await go(page, `${shop}/services/api`)
     await page.getByText('set variable FREE_SHIPPING_FROM').first().waitFor({ timeout: 15_000 })
+  },
+  async 'ask, and ask for a change'(page) {
+    await go(page, shop)
+    await page.keyboard.press('Control+k')
+    await page.getByLabel('Search').fill('why is checkout slow')
+    await page.getByRole('option', { name: /^Ask/ }).first().click()
+    await page.getByText('Placing an order is the slow step').waitFor({ timeout: 15_000 })
+    await page.getByRole('button', { name: 'Stop' }).waitFor({ state: 'hidden' })
+    await page.getByLabel('Ask something else').fill('give the worker more memory')
+    await page.keyboard.press('Enter')
+    await page.getByRole('dialog').getByRole('button', { name: 'Review and deploy' }).click({ timeout: 15_000 })
+    await shot(page, 'try-ask')
+    await page.getByRole('dialog').getByRole('button', { name: /^Deploy/ }).click()
+    await go(page, `${shop}/services/worker`)
+    await page.getByText('memory', { exact: false }).first().waitFor({ timeout: 15_000 })
   },
   async 'a made-up address goes nowhere'(page) {
     await go(page, `${shop}/services/web/domains`)

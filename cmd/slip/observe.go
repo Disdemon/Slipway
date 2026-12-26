@@ -30,12 +30,12 @@ func metricsCommand(c *client, args []string, stdout, stderr io.Writer) error {
 	fs.SetOutput(stderr)
 	scope := addScopeFlags(fs)
 	node := fs.String("node", "", "show this server instead of a service")
-	rng := fs.String("range", "1h", "how far back: 1h, 6h, 24h or 7d")
+	rng := fs.String("range", "1h", "how far back: 1h, 6h, 24h, 7d or 30d")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if (*node == "") == (fs.NArg() != 1) || fs.NArg() > 1 {
-		return errors.New("usage: slip metrics [--project P] [--environment E] [--range 1h|6h|24h|7d] <name>\n       slip metrics --node ID [--range ...]")
+		return errors.New("usage: slip metrics [--project P] [--environment E] [--range 1h|6h|24h|7d|30d] <name>\n       slip metrics --node ID [--range ...]")
 	}
 	var path, what string
 	if *node != "" {

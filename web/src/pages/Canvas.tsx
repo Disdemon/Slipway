@@ -11,6 +11,7 @@ import { usePrefs } from '../prefs'
 import { navigate, servicePath, type PanelTab } from '../router'
 import { Duplicate } from './Duplicate'
 import { ContextMenu, Icon, Button, MenuItem, Pill, Status, StatusDot, Time, toast, type IconName, MenuRule } from '../ui'
+import { Flowing, flowText, perMinute, useFlows, type Flow } from './Links'
 import { canRestart, Restart } from './Restart'
 import { ServiceViews, Together, usePicked, type Picked } from './ServiceList'
 import { StackList } from './Stacks'
@@ -108,14 +109,19 @@ function useLayout(key: string, services: Service[]) {
 // Visitors is how many requests an app gets now, and how many of them fail.
 export type Visitors = { perMinute: number; failing: number }
 
-// useVisitors asks for the requests of an environment's apps every half
-// minute. The newest two minutes are still on their way from the servers.
-export function useVisitors(project: string, env: string): Record<string, Visitors> {
+function useHalfMinutes() {
   const [tick, setTick] = useState(0)
   useEffect(() => {
     const t = window.setInterval(() => { if (!document.hidden) setTick((n) => n + 1) }, 30_000)
     return () => window.clearInterval(t)
   }, [])
+  return tick
+}
+
+// useVisitors asks for the requests of an environment's apps every half
+// minute. The newest two minutes are still on their way from the servers.
+export function useVisitors(project: string, env: string): Record<string, Visitors> {
+  const tick = useHalfMinutes()
   const res = useResource<EnvTraffic | undefined>(['env-traffic', project, env, '1h', 'quiet'], () => api.envTraffic(project, env, '1h').catch(() => undefined), { again: tick })
   return useMemo(() => {
     const out: Record<string, Visitors> = {}
@@ -428,7 +434,25 @@ function Map({ project: p, env, services, nodes, selected, banner, visitors, pic
 
   const names = new Set(services.map((s) => s.name))
   const [over, setOver] = useState('')
-  const edges = services.flatMap((s) => references(s).filter((t) => names.has(t)).map((t) => ({ from: s, to: services.find((q) => q.name === t)! })))
+  const flows = useFlows(p.name, env.name, useHalfMinutes()).filter((f) => names.has(f.from) && names.has(f.to))
+  // A line for each service another one's settings name, and for those that
+  // talk without.
+  const at = (n: string) => services.find((q) => q.name === n)!
+  const edges = services.flatMap((s) => references(s).filter((t) => names.has(t)).map((t) => ({ from: s, to: at(t) })))
+  for (const f of flows) if (!edges.some((e) => same(e.from.name, e.to.name, f))) edges.push({ from: at(f.from), to: at(f.to) })
+  const lines = edges.map(({ from, to }) => ({ from, to, ...line(positions[from.name], heightOf(from), positions[to.name], heightOf(to)), flow: flows.find((f) => same(from.name, to.name, f)),
+    lit: [from.name, to.name].some((n) => n === selected || n === over) }))
+  // Where lines come in from above, visitors come in beside them: on the left,
+  // or on the right when all lines are from the left.
+  const beside = (s: Service) => {
+    const at = positions[s.name]
+    const above = lines.flatMap((l) => (l.from.name === s.name ? [positions[l.to.name]] : l.to.name === s.name ? [positions[l.from.name]] : [])).filter((o) => o.y + CARD_H <= at.y)
+    return !above.length ? 0 : (above.some((o) => o.x >= at.x) ? -1 : 1) * CARD_W * 0.28
+  }
+  const labels = roomFor(lines, services.flatMap((s) => {
+    const at = positions[s.name], card = { ...at, w: CARD_W, h: heightOf(s) }
+    return visitors[s.name] ? [card, { x: at.x + beside(s) + CARD_W / 2 - 74, y: at.y - VISITORS_H, w: 148, h: 24 }] : [card]
+  }))
   const control = (label: string, icon: IconName, onClick: () => void) => (
     <button type="button" aria-label={label} title={label} onClick={() => { setSmooth(true); onClick() }}
       className="grid size-8 place-items-center text-zinc-400 transition-colors hover:bg-hover hover:text-zinc-100 focus-visible:bg-hover focus-visible:outline-none">
@@ -442,13 +466,22 @@ function Map({ project: p, env, services, nodes, selected, banner, visitors, pic
       style={{ backgroundPosition: `${view.x}px ${view.y}px`, backgroundSize: `${GRID * view.k}px ${GRID * view.k}px` }}>
       <div className={`map-layer absolute left-0 top-0 origin-top-left ${ready ? '' : 'invisible'}`} style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})` }}>
         <svg className="pointer-events-none absolute left-0 top-0 size-px overflow-visible" aria-hidden>
-          {edges.map(({ from, to }) => (
-            <path key={`${from.name}>${to.name}`} d={line(positions[from.name], heightOf(from), positions[to.name], heightOf(to))} fill="none" strokeWidth={1.5}
-              className={[from.name, to.name].some((n) => n === selected || n === over) ? 'stroke-accent' : 'stroke-zinc-600'} />
+          {lines.map(({ from, to, d, first, flow, lit }) => (
+            <g key={`${from.name}>${to.name}`}>
+              <path d={d} fill="none" strokeWidth={1.5} className={flow ? 'stroke-accent/25' : lit ? 'stroke-accent' : 'stroke-zinc-600'} />
+              {flow && <Flowing d={d} back={(first === 'a' ? from.name : to.name) !== flow.from} flow={flow} lit={lit} />}
+            </g>
           ))}
+          {labels.map(({ from, to, mid, stem }) => stem && <path key={`${from.name}>${to.name}`} d={`M ${mid.x} ${mid.y} L ${stem.x} ${stem.y}`} strokeWidth={1.5} strokeDasharray="2 4" className="stroke-accent/60" />)}
         </svg>
+        {labels.map(({ from, to, flow, mid, lit }) => (
+          <button key={`${from.name}>${to.name}`} type="button" title={flowText(flow!)} aria-label={flowText(flow!)} onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}
+            onClick={() => navigate(servicePath(p.name, env.name, flow!.from, 'metrics'), { keepScroll: true })}
+            className={`absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer whitespace-nowrap rounded-full border bg-panel px-2 py-0.5 text-xs tabular-nums transition-colors hover:border-zinc-600 hover:text-zinc-100 focus-visible:outline-2 focus-visible:outline-accent ${lit ? 'z-10 border-accent/60 text-zinc-100' : 'border-line-strong text-zinc-400'}`}
+            style={{ left: mid.x, top: mid.y }}>{perMinute(flow!.sent + flow!.received)}</button>
+        ))}
         {services.map((s) => visitors[s.name] && (
-          <Arriving key={s.id} v={visitors[s.name]} at={positions[s.name]} onOpen={() => navigate(servicePath(p.name, env.name, s.name, 'metrics'), { keepScroll: true })} />
+          <Arriving key={s.id} v={visitors[s.name]} at={{ x: positions[s.name].x + beside(s), y: positions[s.name].y }} onOpen={() => navigate(servicePath(p.name, env.name, s.name, 'metrics'), { keepScroll: true })} />
         ))}
         {services.map((s) => (
           <div key={s.id} role="button" tabIndex={0} aria-label={`${s.name}: ${stateOf(s, nodes, visitors[s.name]).label}`}
@@ -576,16 +609,47 @@ function reveal(v: View, at: Pos & { h: number }, w: number, h: number): View {
 }
 
 // line joins two cards at the sides that face each other.
-function line(a: Pos, ah: number, b: Pos, bh: number): string {
+// It starts at the one that is above or to the left, a or b.
+function line(a: Pos, ah: number, b: Pos, bh: number): { d: string; at: (t: number) => Pos; above: Pos; first: 'a' | 'b' } {
+  // Of a curve whose control points are halfway in one direction.
+  const ease = (from: number, to: number, t: number) => from + (to - from) * t * t * (3 - 2 * t)
+  const go = (from: number, to: number, t: number) => from + (to - from) * (1.5 * t - 1.5 * t * t + t * t * t)
   const flip = b.y < a.y
   const [t, th, u] = flip ? [b, bh, a] : [a, ah, b]
   if (u.y >= t.y + th) {
     const x1 = t.x + CARD_W / 2, y1 = t.y + th, x2 = u.x + CARD_W / 2, y2 = u.y, m = (y1 + y2) / 2
-    return `M ${x1} ${y1} C ${x1} ${m}, ${x2} ${m}, ${x2} ${y2}`
+    return { d: `M ${x1} ${y1} C ${x1} ${m}, ${x2} ${m}, ${x2} ${y2}`, at: (t) => ({ x: ease(x1, x2, t), y: go(y1, y2, t) }), above: { x: (x1 + x2) / 2, y: m }, first: flip ? 'b' : 'a' }
   }
   const [l, lh, r, rh] = a.x <= b.x ? [a, ah, b, bh] : [b, bh, a, ah]
   const x1 = l.x + CARD_W, y1 = l.y + Math.min(lh, CARD_H) / 2, x2 = r.x, y2 = r.y + Math.min(rh, CARD_H) / 2, m = (x1 + x2) / 2
-  return `M ${x1} ${y1} C ${m} ${y1}, ${m} ${y2}, ${x2} ${y2}`
+  return { d: `M ${x1} ${y1} C ${m} ${y1}, ${m} ${y2}, ${x2} ${y2}`, at: (t) => ({ x: go(x1, x2, t), y: ease(y1, y2, t) }), above: { x: m, y: Math.min(a.y, b.y) - 14 }, first: a.x <= b.x ? 'a' : 'b' }
+}
+
+const same = (a: string, b: string, f: Flow) => (a === f.from && b === f.to) || (a === f.to && b === f.from)
+
+// roomFor places the labels on their lines, where the fewest others pass:
+// near the middle if it can. One that would cover a card, a visitors' label or
+// another label is left out. Between two cards side by side there is no room
+// on the line, so it stands above the gap, on a stem.
+function roomFor<L extends { at: (t: number) => Pos; above: Pos; lit: boolean; flow?: Flow }>(all: L[], taken: (Pos & { w: number; h: number })[]): (L & { mid: Pos; stem?: Pos })[] {
+  const W = 92, H = 24
+  const much = (l: L) => (l.lit ? 1e15 : 0) + l.flow!.sent + l.flow!.received
+  const near = (a: Pos, b: Pos) => Math.abs(a.x - b.x) < W && Math.abs(a.y - b.y) < H
+  const free = (p: Pos) => !taken.some((c) => p.x + W / 2 > c.x && p.x - W / 2 < c.x + c.w && p.y + H / 2 > c.y && p.y - H / 2 < c.y + c.h) && !out.some((o) => near(o.mid, p))
+  const steps = Array.from({ length: 25 }, (_, i) => i / 24)
+  const passes = (l: L, p: Pos) => steps.some((t) => { const q = l.at(t); return Math.abs(q.x - p.x) < W / 2 + 4 && Math.abs(q.y - p.y) < H / 2 + 2 })
+  const out: (L & { mid: Pos; stem?: Pos })[] = []
+  for (const l of [...all].filter((l) => l.flow).sort((a, b) => much(b) - much(a))) {
+    let best: Pos | undefined, least = Infinity
+    for (const t of [0.5, 0.4, 0.6, 0.3, 0.7, 0.22, 0.78]) {
+      const p = l.at(t)
+      const cost = all.filter((o) => o !== l && passes(o, p)).length + Math.abs(t - 0.5)
+      if (cost < least && free(p)) [best, least] = [p, cost]
+    }
+    if (best) out.push({ ...l, mid: best })
+    else if (free(l.above)) out.push({ ...l, mid: l.above, stem: l.at(0.5) })
+  }
+  return out
 }
 
 // Usage is what a service uses right now; its memory turns amber near the
