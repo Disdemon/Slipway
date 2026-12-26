@@ -58,7 +58,8 @@ func logsCommand(c *client, args []string, stdout, stderr io.Writer) error {
 	since := fs.String("since", "", "stored lines from this time on: a time, or how long ago such as 2h or 3d")
 	until := fs.String("until", "", "stored lines before this time")
 	var fields listFlag
-	fs.Var(&fields, "field", "only JSON lines with this field, such as level=error or status>=500 (repeatable)")
+	fs.Var(&fields, "field", "only lines with this field, in JSON or logfmt, such as level=error or status>=500 (repeatable)")
+	level := fs.String("level", "", "only stored lines at least this bad: error or warn")
 	httpLogs := fs.Bool("http", false, "the HTTP requests the edge proxy took for the service")
 	all := fs.Bool("all", false, "the service's output and its HTTP requests")
 	if err := fs.Parse(args); err != nil {
@@ -68,7 +69,7 @@ func logsCommand(c *client, args []string, stdout, stderr io.Writer) error {
 		return errors.New(logsUsage)
 	}
 	ref := scope.ref(fs.Arg(0))
-	stored := *since != "" || *until != "" || len(fields) > 0 || *httpLogs || *all ||
+	stored := *since != "" || *until != "" || len(fields) > 0 || *level != "" || *httpLogs || *all ||
 		(*grep != "" && !*follow && !*failed && *searchLines == 0)
 	if stored {
 		if *follow || *failed || *searchLines != 0 {
@@ -76,7 +77,7 @@ func logsCommand(c *client, args []string, stdout, stderr io.Writer) error {
 		}
 		source := logstoreSource(*httpLogs, *all)
 		return searchStored(c, ref, storedSearch{since: *since, until: *until, grep: *grep, source: source,
-			fields: fields, lines: *lines}, stdout, stderr)
+			fields: fields, level: *level, lines: *lines}, stdout, stderr)
 	}
 	q := url.Values{"lines": {fmt.Sprint(*lines)}}
 	if *grep != "" {

@@ -36,12 +36,17 @@ func pgQuote(v string) (string, error) {
 
 // psql keeps few rows in memory at a time, so a query that returns a whole
 // table does not fill the container's memory. $2 stands for NULL, $3 are the
-// session's settings.
+// session's settings, and $4 is the database, or empty for the app's.
 const psql = `export PGPASSWORD="$POSTGRES_PASSWORD" PGCLIENTENCODING=UTF8 PGOPTIONS="$3"; ` +
-	`exec psql -X -q --csv -P null="$2" -v ON_ERROR_STOP=1 -v FETCH_COUNT=200 -U "$POSTGRES_USER" -d "$POSTGRES_DB"`
+	`exec psql -X -q --csv -P null="$2" -v ON_ERROR_STOP=1 -v FETCH_COUNT=200 -U "$POSTGRES_USER" -d "${4:-$POSTGRES_DB}"`
 
 // run runs statements and returns what each printed.
-func (postgres) run(ctx context.Context, run Run, statements []string, write bool) ([]Result, error) {
+func (p postgres) run(ctx context.Context, run Run, statements []string, write bool) ([]Result, error) {
+	return p.runIn(ctx, run, "", statements, write)
+}
+
+// runIn is run in the database named db; empty is the app's.
+func (postgres) runIn(ctx context.Context, run Run, db string, statements []string, write bool) ([]Result, error) {
 	mark, null := newMark(), newMark()
 	opts := fmt.Sprintf("-c statement_timeout=%d -c lock_timeout=5000 -c standard_conforming_strings=on", Timeout.Milliseconds())
 	if !write {
@@ -52,7 +57,7 @@ func (postgres) run(ctx context.Context, run Run, statements []string, write boo
 		// The mark ends a statement's output, with the rows it affected.
 		fmt.Fprintf(&in, "%s\n;\n\\echo %s :ROW_COUNT\n", s, mark)
 	}
-	out, err := exec(ctx, run, psql, in.String(), null, opts)
+	out, err := exec(ctx, run, psql, in.String(), null, opts, db)
 	if err != nil {
 		var e *Error
 		if errors.As(err, &e) {

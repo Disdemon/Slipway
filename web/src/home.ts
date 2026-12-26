@@ -6,7 +6,7 @@ import { prefs, setPrefs, usePrefs } from './prefs'
 // the usual one. Panels stand on 12 columns and move up as far as they can.
 export const chartNames = { requests: 'Requests', response: 'Response time', cpu: 'CPU', memory: 'Memory', network: 'Network' } as const
 export type HomeChart = keyof typeof chartNames
-const kinds = ['attention', 'projects', 'activity', 'servers', 'todo', 'project', 'app', 'chart'] as const
+const kinds = ['attention', 'projects', 'activity', 'servers', 'todo', 'project', 'app', 'chart', 'search'] as const
 
 export type HomeThing = {
   kind: (typeof kinds)[number]
@@ -16,6 +16,7 @@ export type HomeThing = {
   node?: string
   chart?: HomeChart
   range?: MetricsRange
+  search?: string // of the logs, as the address of the page has it; see logs.ts
 }
 // tall is a height someone chose, in steps of 8 pixels; without it a panel is
 // as tall as what is in it.
@@ -23,7 +24,7 @@ export type HomePanel = HomeThing & { x: number; y: number; w: number; tall?: nu
 
 export const COLUMNS = 12
 
-export const idOf = (p: HomeThing) => [p.kind, p.project, p.environment, p.service, p.node, p.chart].filter(Boolean).join(':')
+export const idOf = (p: HomeThing) => [p.kind, p.project, p.environment, p.service, p.node, p.chart, p.search].filter(Boolean).join(':')
 
 export const usual = (): HomePanel[] => window.matchMedia('(min-width: 112rem)').matches
   ? [
@@ -43,7 +44,7 @@ export function panelsOf(v: unknown): HomePanel[] | undefined {
   const seen = new Set<string>()
   const out: HomePanel[] = []
   for (const p of v as HomePanel[]) {
-    if (!p || !kinds.includes(p.kind) || (p.chart && !(p.chart in chartNames)) || seen.has(idOf(p))) continue
+    if (!p || !kinds.includes(p.kind) || (p.chart && !(p.chart in chartNames)) || (p.kind === 'search') !== !!p.search || seen.has(idOf(p))) continue
     seen.add(idOf(p))
     const w = n(p.w, 2, COLUMNS)
     out.push({ ...p, w, x: n(p.x, 0, COLUMNS - w), y: n(p.y, 0, 5000), tall: p.tall ? n(p.tall, 10, 250) : undefined })
@@ -67,11 +68,11 @@ export const setHome = (panels: HomePanel[] | undefined) => setPrefs({ home: pan
 export function add(panels: HomePanel[], thing: HomeThing): HomePanel[] {
   const first = panels.find((p) => p.kind === 'attention' && p.x === 0)
   const narrow = !!first && first.w <= 4
-  const w = thing.kind === 'projects' ? COLUMNS - (narrow ? first.w : 0) : thing.kind === 'activity' ? 7 : narrow ? 3 : 4
+  const w = thing.kind === 'projects' ? COLUMNS - (narrow ? first.w : 0) : thing.kind === 'activity' ? 7 : thing.kind === 'search' ? 6 : narrow ? 3 : 4
   // Room is made between the rows, which close up again by themselves.
   const loose = panels.map((p) => ({ ...p, y: p.y * 2 + 1 }))
   const last = loose[loose.length - 1]
-  const beside = last && ['app', 'chart', 'project'].includes(last.kind) && last.x + last.w + w <= COLUMNS
+  const beside = last && ['app', 'chart', 'project', 'search'].includes(last.kind) && last.x + last.w + w <= COLUMNS
   return [...loose, beside ? { ...thing, x: last.x + last.w, y: last.y, w } : { ...thing, x: narrow ? first.w : 0, y: first && !narrow ? first.y * 2 + 2 : 0, w }]
 }
 

@@ -3346,6 +3346,41 @@
     ],
     "type": "object"
    },
+   "EnvLinks": {
+    "description": "The traffic between an environment's services, busiest first.",
+    "properties": {
+     "from": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "links": {
+      "items": {
+       "$ref": "#/components/schemas/Link"
+      },
+      "type": "array"
+     },
+     "range": {
+      "type": "string"
+     },
+     "step_seconds": {
+      "type": "integer"
+     },
+     "uncounted": {
+      "description": "Names the servers that do not count it, and why.",
+      "items": {
+       "$ref": "#/components/schemas/DrainTest"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "from",
+     "links",
+     "range",
+     "step_seconds"
+    ],
+    "type": "object"
+   },
    "EnvLogLine": {
     "description": "A line of a service's output. `time` is as the container's server stamped it.",
     "properties": {
@@ -3890,6 +3925,70 @@
     },
     "type": "object"
    },
+   "Health": {
+    "description": "What a database says about itself. What it does not know is null.",
+    "properties": {
+     "bytes": {
+      "description": "The size of its data: on disk or, for Redis, in memory.",
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "cache_hits": {
+      "description": "The share of reads, from 0 to 1, that memory answered. For Redis, it is the share of reads that found their key.",
+      "type": [
+       "number",
+       "null"
+      ]
+     },
+     "connections": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "largest": {
+      "description": "Its largest tables or collections.",
+      "items": {
+       "$ref": "#/components/schemas/Table"
+      },
+      "type": "array"
+     },
+     "max_connections": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "queries": {
+      "$ref": "#/components/schemas/QueryStats"
+     },
+     "running": {
+      "description": "The statements that have run for a second or more, the longest first.",
+      "items": {
+       "$ref": "#/components/schemas/RunningQuery"
+      },
+      "type": "array"
+     },
+     "up_seconds": {
+      "description": "How many seconds it has run.",
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "version": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "largest",
+     "queries",
+     "running"
+    ],
+    "type": "object"
+   },
    "HealthCheck": {
     "description": "How the agent probes a new container.",
     "properties": {
@@ -4113,6 +4212,10 @@
       "type": "string"
      },
      "range": {
+      "type": "string"
+     },
+     "search": {
+      "description": "Of a panel with a search of the logs: the query of the address that opens it.",
       "type": "string"
      },
      "service": {
@@ -4596,6 +4699,48 @@
     },
     "type": "object"
    },
+   "Link": {
+    "description": "The traffic between two services. `from` is the one that starts the connections.",
+    "properties": {
+     "counts": {
+      "description": "The bytes of both directions in each step.",
+      "items": {
+       "type": "integer"
+      },
+      "type": "array"
+     },
+     "from": {
+      "type": "string"
+     },
+     "guessed": {
+      "description": "Set when no connection was started in this time, because they are kept open: `from` is then the one more likely to have.",
+      "type": "boolean"
+     },
+     "opened": {
+      "description": "How many connections `from` started.",
+      "type": "integer"
+     },
+     "received": {
+      "type": "integer"
+     },
+     "sent": {
+      "description": "`sent` went from `from` to `to`, and `received` came back, in bytes. Both count the headers of the packets.",
+      "type": "integer"
+     },
+     "to": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "counts",
+     "from",
+     "opened",
+     "received",
+     "sent",
+     "to"
+    ],
+    "type": "object"
+   },
    "Listing": {
     "description": "What a folder holds: folders first, then by name.",
     "properties": {
@@ -4617,6 +4762,59 @@
     "required": [
      "entries",
      "path"
+    ],
+    "type": "object"
+   },
+   "LogCounts": {
+    "description": "How many lines a search has in each step, from `from` on.",
+    "properties": {
+     "errors": {
+      "items": {
+       "type": "integer"
+      },
+      "type": "array"
+     },
+     "from": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "lines": {
+      "items": {
+       "type": "integer"
+      },
+      "type": "array"
+     },
+     "more_before": {
+      "description": "Set when lines before it were not all counted.",
+      "format": "date-time",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "step_seconds": {
+      "type": "integer"
+     },
+     "unavailable": {
+      "description": "Names the servers whose lines are not in it, and why.",
+      "items": {
+       "$ref": "#/components/schemas/DrainTest"
+      },
+      "type": "array"
+     },
+     "warnings": {
+      "items": {
+       "type": "integer"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "errors",
+     "from",
+     "lines",
+     "step_seconds",
+     "warnings"
     ],
     "type": "object"
    },
@@ -6879,6 +7077,82 @@
     },
     "type": "object"
    },
+   "QueryStat": {
+    "description": "One kind of statement: its values are left out.",
+    "properties": {
+     "calls": {
+      "type": "integer"
+     },
+     "max_ms": {
+      "type": "number"
+     },
+     "mean_ms": {
+      "type": "number"
+     },
+     "scan": {
+      "description": "Set when it read a whole collection for want of an index.",
+      "type": "boolean"
+     },
+     "text": {
+      "type": "string"
+     },
+     "total_ms": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "calls",
+     "max_ms",
+     "mean_ms",
+     "text",
+     "total_ms"
+    ],
+    "type": "object"
+   },
+   "QueryStats": {
+    "description": "Says where a database's time went.",
+    "properties": {
+     "list": {
+      "items": {
+       "$ref": "#/components/schemas/QueryStat"
+      },
+      "type": "array"
+     },
+     "on": {
+      "description": "Set when the database counts its statements.",
+      "type": "boolean"
+     },
+     "since": {
+      "description": "When the counting began, if known.",
+      "format": "date-time",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "slow_ms": {
+      "type": "number"
+     },
+     "slow_only": {
+      "description": "Set when it only notes those over a limit, `slow_ms`.",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "list",
+     "on"
+    ],
+    "type": "object"
+   },
+   "QueryStatsRequest": {
+    "description": "",
+    "properties": {
+     "on": {
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
    "RecoveryKeyResponse": {
     "description": "The answer to POST /api/v1/control-plane-backup/key: the recovery key, shown this once.",
     "properties": {
@@ -7349,6 +7623,30 @@
       "type": "integer"
      }
     },
+    "type": "object"
+   },
+   "RunningQuery": {
+    "description": "A statement that runs now.",
+    "properties": {
+     "idle": {
+      "description": "Set on a transaction somebody left open: nothing runs, but it keeps its locks.",
+      "type": "boolean"
+     },
+     "seconds": {
+      "type": "integer"
+     },
+     "text": {
+      "type": "string"
+     },
+     "waiting": {
+      "description": "Set while another one's lock holds it up.",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "seconds",
+     "text"
+    ],
     "type": "object"
    },
    "SMTPRequest": {
@@ -8052,6 +8350,10 @@
        }
       ],
       "description": "Set when the database has a public port."
+     },
+     "query_stats": {
+      "description": "Set when a PostgreSQL or MariaDB database is started so that it counts its statements; others always do.",
+      "type": "boolean"
      },
      "replica_nodes": {
       "description": "Places the replicas after the first, by ordinal.",
@@ -14600,7 +14902,7 @@
       }
      },
      {
-      "description": "How far back: 1h, 6h, 24h or 7d. Default: 1h.",
+      "description": "How far back: 1h, 6h, 24h, 7d or 30d. Default: 1h.",
       "in": "query",
       "name": "range",
       "schema": {
@@ -14773,7 +15075,7 @@
       }
      },
      {
-      "description": "How far back: 1h, 6h, 24h or 7d. Default: 1h.",
+      "description": "How far back: 1h, 6h, 24h, 7d or 30d. Default: 1h.",
       "in": "query",
       "name": "range",
       "schema": {
@@ -16710,6 +17012,127 @@
     "x-role": "Viewer"
    }
   },
+  "/api/v1/projects/{project}/logs/counts": {
+   "get": {
+    "operationId": "countEnvironmentStoredLogLinesOverTime",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Only log lines with this field, such as level=error. It can be given more than once.",
+      "in": "query",
+      "name": "field",
+      "schema": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      }
+     },
+     {
+      "description": "Only log lines at least this bad: error or warn.",
+      "in": "query",
+      "name": "level",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The most to return.",
+      "in": "query",
+      "name": "limit",
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "description": "What to search for.",
+      "in": "query",
+      "name": "q",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Only of this service.",
+      "in": "query",
+      "name": "service",
+      "schema": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      }
+     },
+     {
+      "description": "Only from this time on, such as 2026-12-11T10:00:00Z.",
+      "in": "query",
+      "name": "since",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Only lines from here: app is what the app prints, http the requests it gets.",
+      "in": "query",
+      "name": "source",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Only up to this time, such as 2026-12-11T12:00:00Z.",
+      "in": "query",
+      "name": "until",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LogCounts"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Count an environment's stored log lines over time",
+    "tags": [
+     "Logs, metrics and alerts"
+    ],
+    "x-role": "Viewer"
+   }
+  },
   "/api/v1/projects/{project}/logs/search": {
    "get": {
     "operationId": "searchEnvironmentStoredLogs",
@@ -16740,6 +17163,14 @@
         "type": "string"
        },
        "type": "array"
+      }
+     },
+     {
+      "description": "Only log lines at least this bad: error or warn.",
+      "in": "query",
+      "name": "level",
+      "schema": {
+       "type": "string"
       }
      },
      {
@@ -16904,7 +17335,7 @@
       }
      },
      {
-      "description": "How far back: 1h, 6h, 24h or 7d. Default: 1h.",
+      "description": "How far back: 1h, 6h, 24h, 7d or 30d. Default: 1h.",
       "in": "query",
       "name": "range",
       "schema": {
@@ -18575,6 +19006,67 @@
      }
     },
     "summary": "Change a row",
+    "tags": [
+     "Databases, files and backups"
+    ],
+    "x-role": "Developer"
+   }
+  },
+  "/api/v1/projects/{project}/services/{name}/data/health": {
+   "get": {
+    "description": "Its size, connections, largest tables, what runs now, and the statements that took the most time. Values are left out of those.",
+    "operationId": "showHowDatabaseIsDoing",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The service's name.",
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Health"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Show how a database is doing",
     "tags": [
      "Databases, files and backups"
     ],
@@ -20594,6 +21086,125 @@
     "x-role": "Viewer"
    }
   },
+  "/api/v1/projects/{project}/services/{name}/logs/counts": {
+   "get": {
+    "operationId": "countServiceStoredLogLinesOverTime",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The service's name.",
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Only log lines with this field, such as level=error. It can be given more than once.",
+      "in": "query",
+      "name": "field",
+      "schema": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      }
+     },
+     {
+      "description": "Only log lines at least this bad: error or warn.",
+      "in": "query",
+      "name": "level",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The most to return.",
+      "in": "query",
+      "name": "limit",
+      "schema": {
+       "type": "integer"
+      }
+     },
+     {
+      "description": "What to search for.",
+      "in": "query",
+      "name": "q",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Only from this time on, such as 2026-12-11T10:00:00Z.",
+      "in": "query",
+      "name": "since",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Only lines from here: app is what the app prints, http the requests it gets.",
+      "in": "query",
+      "name": "source",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "Only up to this time, such as 2026-12-11T12:00:00Z.",
+      "in": "query",
+      "name": "until",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LogCounts"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Count a service's stored log lines over time",
+    "tags": [
+     "Logs, metrics and alerts"
+    ],
+    "x-role": "Viewer"
+   }
+  },
   "/api/v1/projects/{project}/services/{name}/logs/search": {
    "get": {
     "operationId": "searchServiceStoredLogs",
@@ -20633,6 +21244,14 @@
         "type": "string"
        },
        "type": "array"
+      }
+     },
+     {
+      "description": "Only log lines at least this bad: error or warn.",
+      "in": "query",
+      "name": "level",
+      "schema": {
+       "type": "string"
       }
      },
      {
@@ -20810,7 +21429,7 @@
       }
      },
      {
-      "description": "How far back: 1h, 6h, 24h or 7d. Default: 1h.",
+      "description": "How far back: 1h, 6h, 24h, 7d or 30d. Default: 1h.",
       "in": "query",
       "name": "range",
       "schema": {
@@ -21512,6 +22131,80 @@
     "x-role": "Admin"
    }
   },
+  "/api/v1/projects/{project}/services/{name}/query-stats": {
+   "put": {
+    "description": "For PostgreSQL and MariaDB, which restart for it. The others always count.",
+    "operationId": "countDatabaseQueriesOrStop",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The service's name.",
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "example": {
+        "on": true
+       },
+       "schema": {
+        "$ref": "#/components/schemas/QueryStatsRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ServiceView"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Count a database's queries, or stop",
+    "tags": [
+     "Databases, files and backups"
+    ],
+    "x-role": "Developer"
+   }
+  },
   "/api/v1/projects/{project}/services/{name}/redeploy": {
    "post": {
     "description": "The body may be left out.",
@@ -22086,7 +22779,7 @@
       }
      },
      {
-      "description": "How far back: 1h, 6h, 24h or 7d. Default: 1h.",
+      "description": "How far back: 1h, 6h, 24h, 7d or 30d. Default: 1h.",
       "in": "query",
       "name": "range",
       "schema": {
@@ -22154,7 +22847,7 @@
       }
      },
      {
-      "description": "How far back: 1h, 6h, 24h or 7d. Default: 1h.",
+      "description": "How far back: 1h, 6h, 24h, 7d or 30d. Default: 1h.",
       "in": "query",
       "name": "range",
       "schema": {
@@ -23401,7 +24094,7 @@
       }
      },
      {
-      "description": "How far back: 1h, 6h, 24h or 7d, in place of since.",
+      "description": "How far back: 1h, 6h, 24h, 7d or 30d, in place of since.",
       "in": "query",
       "name": "range",
       "schema": {
@@ -23476,7 +24169,7 @@
       }
      },
      {
-      "description": "How far back: 1h, 6h, 24h or 7d. Default: 1h.",
+      "description": "How far back: 1h, 6h, 24h, 7d or 30d. Default: 1h.",
       "in": "query",
       "name": "range",
       "schema": {
@@ -23507,6 +24200,65 @@
      }
     },
     "summary": "Show an environment's traffic",
+    "tags": [
+     "Logs, metrics and alerts"
+    ],
+    "x-role": "Viewer"
+   }
+  },
+  "/api/v1/projects/{project}/traffic/between": {
+   "get": {
+    "operationId": "showTrafficBetweenEnvironmentServices",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "How far back: 1h, 6h, 24h, 7d or 30d. Default: 1h.",
+      "in": "query",
+      "name": "range",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EnvLinks"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Show the traffic between an environment's services",
     "tags": [
      "Logs, metrics and alerts"
     ],
@@ -25599,6 +26351,8 @@
    "description": "What is in a service's databases and folders, and the copies kept of it.",
    "name": "Databases, files and backups",
    "x-order": [
+    "showHowDatabaseIsDoing",
+    "countDatabaseQueriesOrStop",
     "listDatabaseTables",
     "readTableRows",
     "runQuery",
@@ -25652,14 +26406,17 @@
    "x-order": [
     "readServiceNewestLogLines",
     "searchServiceStoredLogs",
+    "countServiceStoredLogLinesOverTime",
     "readEnvironmentNewestLogLines",
     "searchEnvironmentStoredLogs",
+    "countEnvironmentStoredLogLinesOverTime",
     "showServiceMetrics",
     "showEnvironmentMetrics",
     "showServiceUseAgainstItsLimits",
     "showServiceTraffic",
     "showServiceTrafficByPage",
     "showEnvironmentTraffic",
+    "showTrafficBetweenEnvironmentServices",
     "followWhatChanges",
     "showOverviewOfHomePage",
     "listNotifications",

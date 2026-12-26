@@ -3,6 +3,7 @@ import { api, type Build, type BuildScope, type EnvChange, type GitSource, type 
 import { isStorage, plural, privateHost } from '../cluster'
 import { asleep, diagnose, listed, sourceOf } from '../diagnose'
 import { CronTab } from './Cron'
+import { DatabaseOverview } from './DatabaseOverview'
 import { DatabaseTab, VolumeBackupsTab } from './Database'
 import { DataTab } from './Data'
 import { FilesTab } from './Files'
@@ -33,7 +34,7 @@ const ShellTab = lazy(() => import('./Shell').then((m) => ({ default: m.ShellTab
 type Action = { title: string; body: ReactNode; confirm: string; danger?: boolean; run: () => Promise<void> }
 
 // ServicePanel is a service's page, opened beside the canvas.
-export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
+export function ServicePanel({ project, env, name, tab: asked, siblings, onClose }: {
   project: string
   env: string
   name: string
@@ -50,6 +51,8 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
     ])
     return { service, deploys, builds, nodes, node: nodes.find((n) => n.id === service.node_id) }
   })
+  const hasOverview = !!res.data?.service.database && !isStorage(res.data.service)
+  const tab: PanelTab = asked === 'overview' && !hasOverview ? 'deployments' : asked
   // The tabs' forms were filled from what an earlier visit left, if that is what
   // shows first: they are made again when the service turns out to differ.
   const renewed = useRenewed(res, ({ service: s }) => [s.spec, s.domains, s.git, s.held, s.database, s.volume_backup, s.pitr, s.secret_keys, s.build_vars, s.autoscale, s.replicas, s.review_changes])
@@ -87,7 +90,8 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
   // The forms show the service as it will be, with the changes that wait.
   const next = deploy ? staged(s) : s
   const saved = () => { toast(savedText(s)); res.reload() }
-  const go = (t: PanelTab) => navigate(servicePath(project, env, name, t), { replace: true, keepScroll: true })
+  // What opens first needs no name in the address.
+  const go = (t: PanelTab) => navigate(servicePath(project, env, name, t === 'deployments' && !hasOverview ? undefined : t), { replace: true, keepScroll: true })
 
   // The service that failed and that this one waits for.
   const blocker = s.deploy.status === 'pending' ? s.waits?.find((w) => w.state === 'failed')?.service : undefined
@@ -199,6 +203,7 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
           </div>
         )}
         <PanelTabs tab={tab} onChange={go} tabs={[
+          ...(hasOverview ? [{ id: 'overview' as const, label: 'Overview' }] : []),
           { id: 'deployments', label: 'Deployments' },
           ...(s.database && !isStorage(s) && deploy ? [{ id: 'data' as const, label: 'Data' }] : []),
           ...(s.database ? [{ id: 'database' as const, label: isStorage(s) ? 'Storage' : 'Database' }] : []),
@@ -217,6 +222,7 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
       </header>
 
       <div className={`@container min-h-0 flex-1 overflow-y-auto ${wideTabs.includes(tab) ? '' : '[&>*]:max-w-[96rem]'}`}>
+        {tab === 'overview' && <DatabaseOverview key={s.id} s={s} siblings={siblings} onChanged={res.reload} go={go} />}
         {tab === 'deployments' && (
           <div className="p-4 sm:p-6">
             <Deployments service={s} deploys={deploys} builds={builds} open={opened === undefined ? openBuild(builds) : opened} onOpen={setOpened}
@@ -249,7 +255,7 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
           )}
           {tab === 'files' && !s.database && deploy && <FilesTab key={s.id} s={s} />}
           {tab === 'cron' && !s.database && <CronTab key={s.id} s={s} deploy={deploy} />}
-          {tab === 'metrics' && <ServiceMetricsTab s={s} />}
+          {tab === 'metrics' && <ServiceMetricsTab s={s} services={siblings} />}
           {tab === 'diagnosis' && <DiagnosisTab s={s} start={diagnoseStart} onStarted={() => setDiagnoseStart(null)} />}
           {tab === 'domains' && (!s.database || isStorage(s)) && <DomainsTab key={s.id} s={s} siblings={siblings} canEdit={deploy} onChanged={res.reload} />}
           {tab === 'data' && s.database && !isStorage(s) && deploy && <DataTab key={s.id} s={s} />}
@@ -336,7 +342,7 @@ function PanelTabs({ tab, tabs, more, onChange }: {
 }
 
 const tabIcons: Partial<Record<PanelTab, IconName>> = {
-  deployments: 'rocket', data: 'table', database: 'database', variables: 'key', logs: 'list', metrics: 'chart', domains: 'globe', settings: 'settings',
+  overview: 'pulse', deployments: 'rocket', data: 'table', database: 'database', variables: 'key', logs: 'list', metrics: 'chart', domains: 'globe', settings: 'settings',
 }
 
 // These use all the room there is; forms and lists stop where a line gets too

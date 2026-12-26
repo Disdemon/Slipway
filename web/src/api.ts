@@ -221,6 +221,8 @@ export type Service = {
   last_drill?: DrillSummary
   // pitr is set while a Postgres database ships its write-ahead log.
   pitr?: { keep: number }
+  // query_stats is set while a Postgres or MariaDB database counts its queries.
+  query_stats?: boolean
   // restored_from is set on a database a point-in-time restore made.
   restored_from?: RestoredFrom
   // stack names the Compose stack that made the service (ADR-019).
@@ -790,7 +792,7 @@ type RecordOf = { service_id: string; project: string; environment: string; serv
 export type DeployRecord = RecordOf & DeploySummary & { created_at: string; finished_at?: string; changes?: string[]; commit?: string; commit_title?: string; build?: number; build_status?: BuildStatus; actor?: string }
 export type BackupRecord = RecordOf & Backup
 export type RequestsNow = S['RequestsNow']
-export type MetricsRange = '1h' | '6h' | '24h' | '7d'
+export type MetricsRange = '1h' | '6h' | '24h' | '7d' | '30d'
 export type MetricPoint = S['MetricPoint']
 export type Metrics = Narrow<S['Metrics'], { range: MetricsRange }>
 // Traffic (ADR-073): requests by how they were answered.
@@ -807,6 +809,9 @@ export type EnvTraffic = {
   services: { service: string; total: Requests; counts: number[]; failed: number[] }[]
   off?: boolean
 }
+// What services send each other (ADR-102).
+export type ServiceLink = S['Link']
+export type EnvLinks = { range: MetricsRange; step_seconds: number; from: string; links: ServiceLink[]; uncounted?: { server: string; error?: string }[] }
 export type LogQuery = { lines?: number; since?: string; q?: string; searchLines?: number }
 export type Alert = {
   id: number
@@ -1137,11 +1142,14 @@ function logSearchParams(q: LogSearchQuery): URLSearchParams {
   if (q.since) p.set('since', q.since)
   if (q.until) p.set('until', q.until)
   if (q.q) p.set('q', q.q)
+  if (q.level) p.set('level', q.level)
   for (const f of q.fields ?? []) p.append('field', f)
   return p
 }
 
 // What is in a database (ADR-061). A null cell is NULL.
+export type DatabaseHealth = S['Health']
+export type QueryStat = S['QueryStat']
 export type DataTable = { schema?: string; name: string; kind: 'table' | 'view' | 'collection' | 'keys'; rows?: number; bytes?: number }
 export type DataColumn = S['Column']
 export type DataRequest = { schema?: string; table: string; column?: string; op?: string; value?: string; sort?: string; desc?: boolean; after?: string }
@@ -1171,6 +1179,8 @@ export type LogSearchQuery = {
   until?: string
   q?: string
   fields?: string[]
+  // level keeps the lines at least that bad.
+  level?: 'warn' | 'error'
   limit?: number
 }
 
@@ -1183,6 +1193,9 @@ export type LogSearch = {
   unavailable?: { server: string; error: string }[]
   damaged?: { server: string; error: string }[]
 }
+
+// How many lines a search has over time, for the bars above it (ADR-101).
+export type LogCounts = S['LogCounts']
 
 export type LogSettings = {
   retention_days: number
@@ -1494,6 +1507,8 @@ export const api = {
   deleteAIPolicy: (id: number) => call<void>('DELETE', `/api/v1/ai/policies/${id}`),
   setAISettings: (a: AISettingsInput) => call<AISettings>('PUT', '/api/v1/ai', a),
   deleteAISettings: () => call<void>('DELETE', '/api/v1/ai'),
+  databaseHealth: (project: string, env: string, name: string) => call<DatabaseHealth>('GET', svc(project, env, name, '/data/health')),
+  setQueryStats: (project: string, env: string, name: string, on: boolean) => call<Service>('PUT', svc(project, env, name, '/query-stats'), { on }),
   dataTables: (project: string, env: string, name: string) =>
     call<{ tables: DataTable[] }>('GET', svc(project, env, name, '/data/tables')).then((r) => r.tables),
   dataRows: (project: string, env: string, name: string, r: DataRequest) => call<DataPage>('POST', svc(project, env, name, '/data/rows'), r),
@@ -1572,6 +1587,8 @@ export const api = {
     call<Traffic>('GET', withQuery(svc(project, env, name, '/traffic'), new URLSearchParams({ range }))),
   trafficPages: (project: string, env: string, name: string, range: MetricsRange) =>
     call<TrafficPages>('GET', withQuery(svc(project, env, name, '/traffic/pages'), new URLSearchParams({ range }))),
+  envLinks: (project: string, env: string, range: MetricsRange) =>
+    call<EnvLinks>('GET', `${proj(project)}/traffic/between?${new URLSearchParams({ environment: env, range })}`),
   envTraffic: (project: string, env: string, range: MetricsRange) =>
     call<EnvTraffic>('GET', `${proj(project)}/traffic?${new URLSearchParams({ environment: env, range })}`),
   envLogs: (project: string, env: string, q: { services?: string[]; q?: string; lines?: number; after?: Record<string, string> }) => {
@@ -1586,6 +1603,14 @@ export const api = {
     p.set('environment', env)
     for (const s of services) p.append('service', s)
     return call<LogSearch>('GET', `${proj(project)}/logs/search?${p}`)
+  },
+  logCounts: (project: string, env: string, name: string, q: LogSearchQuery) =>
+    call<LogCounts>('GET', withQuery(svc(project, env, name, '/logs/counts'), logSearchParams(q))),
+  envLogCounts: (project: string, env: string, q: LogSearchQuery, services: string[] = []) => {
+    const p = logSearchParams(q)
+    p.set('environment', env)
+    for (const s of services) p.append('service', s)
+    return call<LogCounts>('GET', `${proj(project)}/logs/counts?${p}`)
   },
   envMetrics: (project: string, env: string, range: MetricsRange) =>
     call<EnvMetrics>('GET', `${proj(project)}/metrics?${new URLSearchParams({ environment: env, range })}`),

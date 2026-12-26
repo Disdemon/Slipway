@@ -20,6 +20,9 @@ export type Prefs = {
   saved?: { name: string; to: string }[]
   projects?: ProjectPrefs // their order and colors; see projects.ts
   home?: HomePanel[] // how Home is arranged; see home.ts
+  // logColumns are the columns somebody chose for the logs of an app or an
+  // environment; without them the page chooses.
+  logColumns?: Record<string, string[]>
   clock?: 12 | 24 // unset, as the browser has it
   // panelWidth is the service panel's, in pixels; unset, it follows the window.
   panelWidth?: number

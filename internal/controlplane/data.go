@@ -170,6 +170,31 @@ func (cp *ControlPlane) DataTables(ctx context.Context, project, env, name strin
 	return out, dataErr(err)
 }
 
+// DatabaseHealth asks a service's database how it is doing.
+func (cp *ControlPlane) DatabaseHealth(ctx context.Context, project, env, name string) (dbdata.Health, error) {
+	ctx, cancel := context.WithTimeout(ctx, dataWait)
+	defer cancel()
+	engine, run, err := cp.dataOf(ctx, project, env, name)
+	if err != nil {
+		return dbdata.Health{}, err
+	}
+	out, err := dbdata.ReadHealth(ctx, run, engine)
+	return out, dataErr(err)
+}
+
+// SetQueryStats turns a database's counting of its statements on or off,
+// which restarts it.
+func (cp *ControlPlane) SetQueryStats(ctx context.Context, project, env, name string, on bool) (ServiceView, error) {
+	svc, change, err := cp.store.SetQueryStats(ctx, project, env, name, on, cp.now())
+	if err != nil {
+		return ServiceView{}, storeErr(err)
+	}
+	cp.notify(change)
+	cp.emit(EventService, project, env, name)
+	cp.log.Info("counting of queries set", "service", svc.Label(), "on", svc.QueryStats)
+	return cp.view(svc, cp.reports.workloads(svc.NodeID)), nil
+}
+
 // DataRows returns a page of a table.
 func (cp *ControlPlane) DataRows(ctx context.Context, project, env, name string, r dbdata.PageRequest) (dbdata.Page, error) {
 	ctx, cancel := context.WithTimeout(ctx, dataWait)

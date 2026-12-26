@@ -11,6 +11,7 @@ import { usePrefs } from '../prefs'
 import { navigate, servicePath, type PanelTab } from '../router'
 import { Duplicate } from './Duplicate'
 import { ContextMenu, Icon, Button, MenuItem, Pill, Status, StatusDot, Time, toast, type IconName, MenuRule } from '../ui'
+import { Flowing, flowText, perMinute, useFlows, type Flow } from './Links'
 import { canRestart, Restart } from './Restart'
 import { ServiceViews, Together, usePicked, type Picked } from './ServiceList'
 import { StackList } from './Stacks'
@@ -108,14 +109,19 @@ function useLayout(key: string, services: Service[]) {
 // Visitors is how many requests an app gets now, and how many of them fail.
 export type Visitors = { perMinute: number; failing: number }
 
-// useVisitors asks for the requests of an environment's apps every half
-// minute. The newest two minutes are still on their way from the servers.
-export function useVisitors(project: string, env: string): Record<string, Visitors> {
+function useHalfMinutes() {
   const [tick, setTick] = useState(0)
   useEffect(() => {
     const t = window.setInterval(() => { if (!document.hidden) setTick((n) => n + 1) }, 30_000)
     return () => window.clearInterval(t)
   }, [])
+  return tick
+}
+
+// useVisitors asks for the requests of an environment's apps every half
+// minute. The newest two minutes are still on their way from the servers.
+export function useVisitors(project: string, env: string): Record<string, Visitors> {
+  const tick = useHalfMinutes()
   const res = useResource<EnvTraffic | undefined>(['env-traffic', project, env, '1h', 'quiet'], () => api.envTraffic(project, env, '1h').catch(() => undefined), { again: tick })
   return useMemo(() => {
     const out: Record<string, Visitors> = {}
@@ -428,7 +434,15 @@ function Map({ project: p, env, services, nodes, selected, banner, visitors, pic
 
   const names = new Set(services.map((s) => s.name))
   const [over, setOver] = useState('')
-  const edges = services.flatMap((s) => references(s).filter((t) => names.has(t)).map((t) => ({ from: s, to: services.find((q) => q.name === t)! })))
+  const flows = useFlows(p.name, env.name, useHalfMinutes()).filter((f) => names.has(f.from) && names.has(f.to))
+  // A line for each service another one's settings name, and for those that
+  // talk without.
+  const at = (n: string) => services.find((q) => q.name === n)!
+  const edges = services.flatMap((s) => references(s).filter((t) => names.has(t)).map((t) => ({ from: s, to: at(t) })))
+  for (const f of flows) if (!edges.some((e) => same(e.from.name, e.to.name, f))) edges.push({ from: at(f.from), to: at(f.to) })
+  const lines = edges.map(({ from, to }) => ({ from, to, ...line(positions[from.name], heightOf(from), positions[to.name], heightOf(to)), flow: flows.find((f) => same(from.name, to.name, f)),
+    lit: [from.name, to.name].some((n) => n === selected || n === over) }))
+  const labels = roomFor(lines.filter((l) => l.flow), services.map((s) => ({ ...positions[s.name], h: heightOf(s) })))
   const control = (label: string, icon: IconName, onClick: () => void) => (
     <button type="button" aria-label={label} title={label} onClick={() => { setSmooth(true); onClick() }}
       className="grid size-8 place-items-center text-zinc-400 transition-colors hover:bg-hover hover:text-zinc-100 focus-visible:bg-hover focus-visible:outline-none">
@@ -442,11 +456,19 @@ function Map({ project: p, env, services, nodes, selected, banner, visitors, pic
       style={{ backgroundPosition: `${view.x}px ${view.y}px`, backgroundSize: `${GRID * view.k}px ${GRID * view.k}px` }}>
       <div className={`map-layer absolute left-0 top-0 origin-top-left ${ready ? '' : 'invisible'}`} style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})` }}>
         <svg className="pointer-events-none absolute left-0 top-0 size-px overflow-visible" aria-hidden>
-          {edges.map(({ from, to }) => (
-            <path key={`${from.name}>${to.name}`} d={line(positions[from.name], heightOf(from), positions[to.name], heightOf(to))} fill="none" strokeWidth={1.5}
-              className={[from.name, to.name].some((n) => n === selected || n === over) ? 'stroke-accent' : 'stroke-zinc-600'} />
+          {lines.map(({ from, to, d, first, flow, lit }) => (
+            <g key={`${from.name}>${to.name}`}>
+              <path d={d} fill="none" strokeWidth={1.5} className={flow ? 'stroke-accent/25' : lit ? 'stroke-accent' : 'stroke-zinc-600'} />
+              {flow && <Flowing d={d} back={(first === 'a' ? from.name : to.name) !== flow.from} flow={flow} lit={lit} />}
+            </g>
           ))}
         </svg>
+        {labels.map(({ from, to, flow, mid, lit }) => (
+          <button key={`${from.name}>${to.name}`} type="button" title={flowText(flow!)} aria-label={flowText(flow!)} onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}
+            onClick={() => navigate(servicePath(p.name, env.name, flow!.from, 'metrics'), { keepScroll: true })}
+            className={`absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer whitespace-nowrap rounded-full border bg-panel px-2 py-0.5 text-xs tabular-nums transition-colors hover:border-zinc-600 hover:text-zinc-100 focus-visible:outline-2 focus-visible:outline-accent ${lit ? 'z-10 border-accent/60 text-zinc-100' : 'border-line-strong text-zinc-400'}`}
+            style={{ left: mid.x, top: mid.y }}>{perMinute(flow!.sent + flow!.received)}</button>
+        ))}
         {services.map((s) => visitors[s.name] && (
           <Arriving key={s.id} v={visitors[s.name]} at={positions[s.name]} onOpen={() => navigate(servicePath(p.name, env.name, s.name, 'metrics'), { keepScroll: true })} />
         ))}
@@ -576,16 +598,40 @@ function reveal(v: View, at: Pos & { h: number }, w: number, h: number): View {
 }
 
 // line joins two cards at the sides that face each other.
-function line(a: Pos, ah: number, b: Pos, bh: number): string {
+// It starts at the one that is above or to the left, a or b.
+function line(a: Pos, ah: number, b: Pos, bh: number): { d: string; at: (t: number) => Pos; above: Pos; first: 'a' | 'b' } {
+  // Of a curve whose control points are halfway in one direction.
+  const ease = (from: number, to: number, t: number) => from + (to - from) * t * t * (3 - 2 * t)
+  const go = (from: number, to: number, t: number) => from + (to - from) * (1.5 * t - 1.5 * t * t + t * t * t)
   const flip = b.y < a.y
   const [t, th, u] = flip ? [b, bh, a] : [a, ah, b]
   if (u.y >= t.y + th) {
     const x1 = t.x + CARD_W / 2, y1 = t.y + th, x2 = u.x + CARD_W / 2, y2 = u.y, m = (y1 + y2) / 2
-    return `M ${x1} ${y1} C ${x1} ${m}, ${x2} ${m}, ${x2} ${y2}`
+    return { d: `M ${x1} ${y1} C ${x1} ${m}, ${x2} ${m}, ${x2} ${y2}`, at: (t) => ({ x: ease(x1, x2, t), y: go(y1, y2, t) }), above: { x: (x1 + x2) / 2, y: m }, first: flip ? 'b' : 'a' }
   }
   const [l, lh, r, rh] = a.x <= b.x ? [a, ah, b, bh] : [b, bh, a, ah]
   const x1 = l.x + CARD_W, y1 = l.y + Math.min(lh, CARD_H) / 2, x2 = r.x, y2 = r.y + Math.min(rh, CARD_H) / 2, m = (x1 + x2) / 2
-  return `M ${x1} ${y1} C ${m} ${y1}, ${m} ${y2}, ${x2} ${y2}`
+  return { d: `M ${x1} ${y1} C ${m} ${y1}, ${m} ${y2}, ${x2} ${y2}`, at: (t) => ({ x: go(x1, x2, t), y: ease(y1, y2, t) }), above: { x: m, y: Math.min(a.y, b.y) - 14 }, first: a.x <= b.x ? 'a' : 'b' }
+}
+
+const same = (a: string, b: string, f: Flow) => (a === f.from && b === f.to) || (a === f.to && b === f.from)
+
+// roomFor places the labels: on the middle of their line or, where another
+// one crosses it there, nearer to an end. One that would cover a card or
+// another label is left out. Between two cards side by side it goes above the
+// gap.
+function roomFor<L extends { at: (t: number) => Pos; above: Pos; lit: boolean; flow?: Flow }>(all: L[], cards: (Pos & { h: number })[]): (L & { mid: Pos })[] {
+  const W = 92, H = 24
+  const much = (l: L) => (l.lit ? 1e15 : 0) + l.flow!.sent + l.flow!.received
+  const near = (a: Pos, b: Pos) => Math.abs(a.x - b.x) < W && Math.abs(a.y - b.y) < H
+  const out: (L & { mid: Pos })[] = []
+  for (const l of [...all].sort((a, b) => much(b) - much(a))) {
+    const free = [...[0.5, 0.72, 0.28].map(l.at), l.above].find((p, i) => (
+      !cards.some((c) => p.x + W / 2 > c.x && p.x - W / 2 < c.x + CARD_W && p.y + H / 2 > c.y && p.y - H / 2 < c.y + c.h)
+      && !out.some((o) => near(o.mid, p)) && (i > 0 || !all.some((o) => o !== l && near(o.at(0.5), p)))))
+    if (free) out.push({ ...l, mid: free })
+  }
+  return out
 }
 
 // Usage is what a service uses right now; its memory turns amber near the

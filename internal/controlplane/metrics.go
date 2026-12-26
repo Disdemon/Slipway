@@ -20,7 +20,7 @@ import (
 // ReportMetrics stores a node's samples. Workloads the node did not last
 // report running are left out, so a node cannot write another's metrics.
 func (s *agentService) ReportMetrics(ctx context.Context, req *agentv1.ReportMetricsRequest) (*agentv1.ReportMetricsResponse, error) {
-	const maxSamples, maxWorkloads = 120, 1000
+	const maxSamples, maxWorkloads, maxLinks = 120, 1000, 20000
 	if len(req.GetSamples()) > maxSamples {
 		return nil, status.Error(codes.InvalidArgument, "too many samples")
 	}
@@ -30,6 +30,8 @@ func (s *agentService) ReportMetrics(ctx context.Context, req *agentv1.ReportMet
 	var nodes []state.NodeSample
 	var works []state.WorkloadSample
 	var requests []state.TrafficSample
+	var between []state.LinkSample
+	workloadAt := s.cp.reports.workloadAt()
 	for _, sm := range req.GetSamples() {
 		at := time.Unix(sm.GetTime(), 0).UTC().Truncate(time.Minute)
 		// A node's clock may be off a little; samples far from now are not
@@ -37,7 +39,7 @@ func (s *agentService) ReportMetrics(ctx context.Context, req *agentv1.ReportMet
 		if at.Before(now.Add(-2*time.Hour)) || at.After(now.Add(5*time.Minute)) {
 			continue
 		}
-		if len(sm.GetWorkloads()) > maxWorkloads || len(sm.GetTraffic()) > maxWorkloads {
+		if len(sm.GetWorkloads()) > maxWorkloads || len(sm.GetTraffic()) > maxWorkloads || len(sm.GetLinks()) > maxLinks {
 			return nil, status.Error(codes.InvalidArgument, "too many workloads in a sample")
 		}
 		if n := sm.GetNode(); n != nil {
@@ -65,10 +67,15 @@ func (s *agentService) ReportMetrics(ctx context.Context, req *agentv1.ReportMet
 				requests = append(requests, state.TrafficSample{Workload: name, At: at, Counts: traffic.FromProto(t.GetCounts())})
 			}
 		}
+		between = append(between, s.cp.linkSamples(sm, at, mine, workloadAt)...)
 	}
-	// Both leave out what is stored already, so a node that is told to send
+	for _, sm := range req.GetSamples() {
+		s.cp.links.set(nodeID, sm)
+	}
+	// All leave out what is stored already, so a node that is told to send
 	// them again adds nothing twice.
-	if err := errors.Join(s.cp.store.SaveMetrics(ctx, nodeID, nodes, works), s.cp.store.SaveTraffic(ctx, nodeID, requests)); err != nil {
+	if err := errors.Join(s.cp.store.SaveMetrics(ctx, nodeID, nodes, works), s.cp.store.SaveTraffic(ctx, nodeID, requests),
+		s.cp.store.SaveLinks(ctx, nodeID, between)); err != nil {
 		s.cp.log.Warn("save metrics", "node_id", nodeID, "err", err)
 		return nil, status.Error(codes.Unavailable, "could not save metrics; send them again")
 	}
@@ -99,6 +106,7 @@ var MetricsRanges = []MetricsRange{
 	{"6h", 6 * time.Hour, time.Minute},
 	{"24h", 24 * time.Hour, 5 * time.Minute},
 	{"7d", 7 * 24 * time.Hour, 30 * time.Minute},
+	{"30d", 30 * 24 * time.Hour, 2 * time.Hour},
 }
 
 func metricsRange(name string) (MetricsRange, error) {
@@ -110,7 +118,7 @@ func metricsRange(name string) (MetricsRange, error) {
 			return r, nil
 		}
 	}
-	return MetricsRange{}, &invalidArgError{fmt.Errorf("range is one of 1h, 6h, 24h and 7d, not %q", name)}
+	return MetricsRange{}, &invalidArgError{fmt.Errorf("range is one of 1h, 6h, 24h, 7d and 30d, not %q", name)}
 }
 
 // Metrics is a chart's data.
@@ -161,7 +169,7 @@ func (cp *ControlPlane) pruneObservations(ctx context.Context) error {
 	now := cp.now()
 	_, auditErr := cp.store.PruneAudit(ctx, now)
 	return errors.Join(
-		cp.store.PruneMetrics(ctx, now.Add(-state.MetricsRetention)),
+		cp.store.PruneMetrics(ctx, now.Add(-state.MetricsRetention), now.Add(-state.MetricsMinutes)),
 		cp.store.PruneAlerts(ctx, now.Add(-30*24*time.Hour)),
 		pruneErr(cp.store.PruneCronRuns(ctx, now.Add(-CronRetention))),
 		cp.store.PruneUptime(ctx, now),

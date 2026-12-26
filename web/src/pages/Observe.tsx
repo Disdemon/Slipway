@@ -1,13 +1,15 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, type EnvLogLine, type EnvLogs, type EnvMetrics, type Service, type ServiceSeries } from '../api'
 import { Sparkline, TimeChart, bytes, percent } from '../charts'
 import { healthOf, useCluster } from '../cluster'
 import { ServiceTile } from '../logos'
 import { useResource } from '../live'
+import { askOf, localTime, marksOf, saidOf, usualAsk, type Ask, type LogPlace } from '../logs'
 import { Link, navigate, servicePath } from '../router'
 import { Button, CopyButton, ErrorNote, Icon, Loading, Menu, StatusDot, MenuCheck, MenuItem, MenuRule } from '../ui'
-import { LogHistory } from './LogHistory'
-import { Highlighted, Line, LogFrame, cleanLine, idOf, levelOf, useStick, type Level } from './LogLines'
+import { LastHour } from './LogBars'
+import { LogHistory, LogSwitch } from './LogHistory'
+import { AppMark, LogTable, useStick } from './LogLines'
 import { RangePicker, rate, toMarks, useMetrics } from './Metrics'
 import { FailingServices, RequestBars, number, over, share, useEnvTraffic } from './Traffic'
 
@@ -21,23 +23,25 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 type Shown = 'all' | 'warn' | 'error'
 
 export function ProjectLogs({ project, env, services }: { project: string; env: string; services: Service[] }) {
-  const [view, setView] = useState<'live' | 'history'>('live')
-  const [picked, setPicked] = useState<string[]>([])
+  const [start, setStart] = useState(() => askOf(window.location.search))
+  const [view, setView] = useState<'live' | 'history'>(start ? 'history' : 'live')
+  const [picked, setPicked] = useState<string[]>(start?.services ?? [])
   const names = services.map((s) => s.name).sort()
+  const age = services.map((s) => s.name + s.created_at).join()
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const apps = useMemo(() => marksOf(services), [age])
   // A service deleted meanwhile is no longer asked for.
-  const only = picked.filter((n) => names.includes(n))
-  const search = useCallback((q: Parameters<typeof api.searchEnvLogs>[2]) => api.searchEnvLogs(project, env, q, only),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [project, env, only.join()])
+  const now = picked.filter((n) => names.includes(n)).join()
+  const only = useMemo(() => (now ? now.split(',') : []), [now])
+  const place = useMemo(() => ({ project, environment: env }), [project, env])
+  const onAsk = useCallback((a: Partial<Ask>) => {
+    setStart({ ...usualAsk, ...a })
+    setView('history')
+  }, [])
 
   const controls = (
     <>
-      <div className="flex shrink-0 rounded-lg border border-line bg-raised p-0.5 text-xs" role="group" aria-label="Which logs">
-        {([['live', 'Live'], ['history', 'History']] as const).map(([v, label]) => (
-          <button key={v} type="button" onClick={() => setView(v)} aria-pressed={view === v}
-            className={`rounded-md px-3 py-1 ${view === v ? 'bg-hover text-zinc-100' : 'text-zinc-400 hover:text-zinc-200'}`}>{label}</button>
-        ))}
-      </div>
+      <LogSwitch view={view} onChange={(v) => { setStart(undefined); setView(v) }} />
       <Menu button={(open) => (
         <button type="button" aria-expanded={open} className="flex h-7 items-center gap-1.5 rounded-lg border border-line bg-raised px-2.5 text-xs text-zinc-200 hover:bg-hover">
           <Icon name="layers" className="size-3.5 text-zinc-500" />
@@ -47,7 +51,7 @@ export function ProjectLogs({ project, env, services }: { project: string; env: 
       )}>
         <div className="max-h-72 overflow-y-auto">
           {names.map((n) => (
-            <MenuCheck key={n} checked={only.includes(n)} onChange={(on) => setPicked(on ? [...only, n] : only.filter((o) => o !== n))}><span className="truncate">{n}</span></MenuCheck>
+            <MenuCheck key={n} checked={only.includes(n)} onChange={(on) => setPicked(on ? [...only, n] : only.filter((o) => o !== n))}><AppMark n={apps.get(n)} /><span className="truncate">{n}</span></MenuCheck>
           ))}
         </div>
         {only.length > 0 && <><MenuRule /><MenuItem stay onClick={() => setPicked([])}>Show all of them</MenuItem></>}
@@ -58,13 +62,13 @@ export function ProjectLogs({ project, env, services }: { project: string; env: 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3 p-4 sm:p-6">
       {view === 'live'
-        ? <Live project={project} env={env} only={only} controls={controls} />
-        : <LogHistory id={`${project}/${env}/${only.join()}`} name={env} search={search} tabs={controls} onService={(n) => navigate(servicePath(project, env, n, 'logs'))} />}
+        ? <Live place={place} project={project} env={env} only={only} apps={apps} controls={controls} onAsk={onAsk} />
+        : <LogHistory place={place} services={only} apps={apps} name={env} tabs={controls} start={start} onService={(n) => navigate(servicePath(project, env, n, 'logs'))} />}
     </div>
   )
 }
 
-function Live({ project, env, only, controls }: { project: string; env: string; only: string[]; controls: React.ReactNode }) {
+function Live({ place, project, env, only, apps, controls, onAsk }: { place: LogPlace; project: string; env: string; only: string[]; apps: Map<string, number>; controls: React.ReactNode; onAsk: (a: Partial<Ask>) => void }) {
   const [live, setLive] = useState(true)
   const [shown, setShown] = useState<Shown>('all')
   const [draft, setDraft] = useState('')
@@ -78,10 +82,9 @@ function Live({ project, env, only, controls }: { project: string; env: string; 
   liveRef.current = live
   const list = useMemo(() => (lines ?? []).filter((l) => {
     if (shown === 'all') return true
-    const level = levelOf(l.line)
+    const level = saidOf(l).level
     return level === 'error' || (shown === 'warn' && level === 'warn')
   }), [lines, shown])
-  const keys = useMemo(() => list.map(idOf), [list])
   const stick = useStick()
 
   useEffect(() => {
@@ -145,6 +148,7 @@ function Live({ project, env, only, controls }: { project: string; env: string; 
         </Button>
         {list.length > 0 && <CopyButton text={list.map((l) => `${l.time ?? ''} ${l.service} ${l.line}`.trim()).join('\n')} label="Copy all" />}
       </div>
+      <LastHour place={place} services={only} onAsk={onAsk} />
       {error && <ErrorNote>{lines ? 'New lines stopped coming in, trying again: ' : ''}{error}</ErrorNote>}
       {away && away.length > 0 && (
         <p className="text-xs text-amber-300" title={away.map((u) => `${u.service}: ${u.error}`).join('\n')}>
@@ -152,22 +156,16 @@ function Live({ project, env, only, controls }: { project: string; env: string; 
         </p>
       )}
       {!lines ? !error && <Loading className="" /> : (
-        <LogFrame stick={stick} label={`Output of ${env}`} keys={keys}
-          row={(i) => <EnvLine service={list[i].service} time={list[i].time} line={list[i].line} mark={query} onService={open} />}>
+        <LogTable stick={stick} label={`Output of ${env}`} keep={`${project}/${env}`} lines={list} mark={query} apps={apps} onService={open} onFilter={(filters) => onAsk({ filters })}
+          onAround={(o) => onAsk({ range: 'custom', from: localTime(Date.parse(o.time!) - 30_000), to: localTime(Date.parse(o.time!) + 31_000), source: 'all' })}>
           <p className="px-4 py-6 text-center font-sans text-sm text-zinc-500">
             {query ? `No line has “${query}”.` : lines.length > 0 ? 'No errors in the recent lines.' : 'Nothing printed yet. New lines appear here by themselves.'}
           </p>
-        </LogFrame>
+        </LogTable>
       )}
     </>
   )
 }
-
-const EnvLine = memo(function EnvLine({ service, time, line, mark, onService }: EnvLogLine & { mark?: string; onService: (name: string) => void }) {
-  const body = cleanLine(line)
-  const level: Level = levelOf(body)
-  return <Line stamp={time} service={service} onService={onService} level={level}>{mark ? <Highlighted text={body} q={mark} /> : body || ' '}</Line>
-})
 
 const Nothing = ({ children }: { children: React.ReactNode }) => (
   <div className="grid h-full place-items-center p-8"><p className="max-w-sm text-center text-sm text-zinc-500">{children}</p></div>
