@@ -3320,6 +3320,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project}/traffic/between": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Show the traffic between an environment's services */
+        get: operations["showTrafficBetweenEnvironmentServices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project}/uptime/checks": {
         parameters: {
             query?: never;
@@ -5021,6 +5038,16 @@ export interface components {
             /** @description A file's, in bytes. */
             size: number;
         };
+        /** @description The traffic between an environment's services, busiest first. */
+        EnvLinks: {
+            /** Format: date-time */
+            from: string;
+            links: components["schemas"]["Link"][];
+            range: string;
+            step_seconds: number;
+            /** @description Names the servers that do not count it, and why. */
+            uncounted?: components["schemas"]["DrainTest"][];
+        };
         /** @description A line of a service's output. `time` is as the container's server stamped it. */
         EnvLogLine: {
             line: string;
@@ -5462,6 +5489,20 @@ export interface components {
         Limit: {
             hard?: number;
             soft?: number;
+        };
+        /** @description The traffic between two services. `from` is the one that starts the connections. */
+        Link: {
+            /** @description The bytes of both directions in each step. */
+            counts: number[];
+            from: string;
+            /** @description Set when no connection was started in this time, because they are kept open: `from` is then the one more likely to have. */
+            guessed?: boolean;
+            /** @description How many connections `from` started. */
+            opened: number;
+            received: number;
+            /** @description `sent` went from `from` to `to`, and `received` came back, in bytes. Both count the headers of the packets. */
+            sent: number;
+            to: string;
         };
         /** @description What a folder holds: folders first, then by name. */
         Listing: {
@@ -16035,6 +16076,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EnvTraffic"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    showTrafficBetweenEnvironmentServices: {
+        parameters: {
+            query?: {
+                /** @description The environment. Default: production. */
+                environment?: string;
+                /** @description How far back: 1h, 6h, 24h, 7d or 30d. Default: 1h. */
+                range?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The project's name. */
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvLinks"];
                 };
             };
             /** @description What is wrong. */

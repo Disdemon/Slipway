@@ -6,7 +6,7 @@ import { change as changeData, databaseHealth, listTables, page, query } from '.
 import { alter, content, list as listFiles, put, save, treeOf } from './files'
 import { counts, recent, search } from './logs'
 import { audit, auto, backups, channels, check, checks, crons, days, drains, hosts, incidents, members, next, patchRule, probes, registries, repositories, rulesOf, runKey, runs, setCrons, statusPages, systems, tokens, wrote } from './records'
-import { envMetrics, envTraffic, nodeMetrics, projectRequests, requestsNow, serviceMetrics, serviceTraffic, trafficPages, usage } from './series'
+import { envLinks, envMetrics, envTraffic, nodeMetrics, projectRequests, requestsNow, serviceMetrics, serviceTraffic, trafficPages, usage } from './series'
 import { alerts, amount, changed, decide, diagnose, diagnoses, differences, drop, environmentOf, find, happened, hold, inEnv, logOf, plans, projectOf, release, startBuild, startDeploy, timeline } from './sim'
 import { DAY, GiB, HOUR, MIN, MiB, ago, clone, dice, hex, iso, now } from './time'
 import { PROD, YOU, actors, builds, copies, databaseSpec, deploys, engineSpecs, key, keyOf, loads, nodes, projects, services, type Load } from './world'
@@ -558,6 +558,7 @@ export const demo: Demo = {
   envMetrics: (p, e, r) => envMetrics(inEnv(p, e), r),
   serviceTraffic: (p, e, n, r) => serviceTraffic(find(p, e, n), r),
   trafficPages: (p, e, n, r) => trafficPages(find(p, e, n), r),
+  envLinks: (p, e, r) => envLinks(inEnv(p, e), r),
   envTraffic: (p, e, r) => envTraffic(inEnv(p, e), r),
   timeline: (project, q = {}) => event((x) => x.project === project && (!q.environment || x.environment === q.environment) && (!q.service || x.service === q.service), q),
   overview: () => ({ traffic: projects.flatMap((p) => projectRequests(p.name) ?? []), events: event(() => true, { limit: 20 }).events }),

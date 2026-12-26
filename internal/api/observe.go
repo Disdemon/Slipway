@@ -54,6 +54,15 @@ func (s *server) environmentTraffic(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, t)
 }
 
+func (s *server) environmentLinks(w http.ResponseWriter, r *http.Request) {
+	l, err := s.cp.EnvironmentLinks(r.Context(), r.PathValue("project"), environment(r), r.URL.Query().Get("range"))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, l)
+}
+
 func (s *server) serviceUsage(w http.ResponseWriter, r *http.Request) {
 	u, err := s.cp.ServiceUsage(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"))
 	if err != nil {

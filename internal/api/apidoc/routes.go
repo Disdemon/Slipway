@@ -180,6 +180,7 @@ var groups = []group{
 		{"GET " + service + "/traffic", "Show a service's traffic", "", ""},
 		{"GET " + service + "/traffic/pages", "Show a service's traffic by page", "", ""},
 		{"GET " + project + "/traffic", "Show an environment's traffic", "", ""},
+		{"GET " + project + "/traffic/between", "Show the traffic between an environment's services", "", ""},
 		{"GET /events", "Follow what changes", "Server-sent events: the stream stays open, and each event names the kind of thing that changed, such as deploy or service. Ask for the thing itself to see its new state.", ""},
 		{"GET /overview", "Show the overview of the home page", "", ""},
 		{"GET /inbox", "List notifications", "", ""},

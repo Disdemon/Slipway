@@ -228,9 +228,12 @@ func TestThinMetrics(t *testing.T) {
 		if err := s.SaveTraffic(ctx, "n1", []TrafficSample{{Workload: "w", At: m, Counts: n}}); err != nil {
 			t.Fatal(err)
 		}
+		if err := s.SaveLinks(ctx, "n1", []LinkSample{{Workload: "w", Peer: "db", At: m, Bytes: 10, Opened: 1}}); err != nil {
+			t.Fatal(err)
+		}
 	}
-	rows := func() (n [3]int) {
-		for i, table := range []string{"node_metrics", "workload_metrics", "workload_traffic"} {
+	rows := func() (n [4]int) {
+		for i, table := range []string{"node_metrics", "workload_metrics", "workload_traffic", "workload_links"} {
 			if err := s.pool.QueryRow(ctx, "SELECT count(*) FROM "+table).Scan(&n[i]); err != nil {
 				t.Fatal(err)
 			}
@@ -243,7 +246,7 @@ func TestThinMetrics(t *testing.T) {
 		if err := s.PruneMetrics(ctx, at, at.Add(2*time.Hour+30*time.Minute)); err != nil {
 			t.Fatal(err)
 		}
-		if n := rows(); n != [3]int{62, 62, 62} {
+		if n := rows(); n != [4]int{62, 62, 62, 62} {
 			t.Fatalf("rows %v", n)
 		}
 	}
@@ -264,5 +267,18 @@ func TestThinMetrics(t *testing.T) {
 		if c.OK != 120 || c.ServerErrors != 60 || c.Latency[1] != 180 {
 			t.Errorf("traffic %d: %+v", i, c)
 		}
+	}
+	links, err := s.Links(ctx, []string{"w", "db"}, at, time.Hour)
+	if err != nil || len(links) != 3 {
+		t.Fatalf("links %+v %v", links, err)
+	}
+	for i, l := range links {
+		if l.Peer != "db" || l.Bytes != 600 || l.Opened != 60 {
+			t.Errorf("link %d: %+v", i, l)
+		}
+	}
+	// Only between workloads that were both asked for.
+	if links, err = s.Links(ctx, []string{"w"}, at, time.Hour); err != nil || len(links) != 0 {
+		t.Errorf("links of one %+v %v", links, err)
 	}
 }

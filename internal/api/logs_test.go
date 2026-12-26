@@ -57,11 +57,16 @@ func (f *fakeControlPlane) EnvironmentTraffic(_ context.Context, project, env, r
 	return controlplane.EnvTraffic{Range: rng, Services: []controlplane.ServiceRequests{{Service: project + "/" + env}}}, nil
 }
 
+func (f *fakeControlPlane) EnvironmentLinks(_ context.Context, project, env, rng string) (controlplane.EnvLinks, error) {
+	return controlplane.EnvLinks{Range: rng, Links: []controlplane.Link{{From: project, To: env}}}, nil
+}
+
 func TestTraffic(t *testing.T) {
 	for path, want := range map[string]string{
-		"/api/v1/projects/shop/services/web/traffic?range=24h":           `"requests":7`,
-		"/api/v1/projects/shop/services/web/traffic/pages?range=24h":     `"path":"/web"`,
-		"/api/v1/projects/shop/traffic?range=24h&environment=production": `"service":"shop/production"`,
+		"/api/v1/projects/shop/traffic/between?environment=dev&range=24h": `"from":"shop","to":"dev"`,
+		"/api/v1/projects/shop/services/web/traffic?range=24h":            `"requests":7`,
+		"/api/v1/projects/shop/services/web/traffic/pages?range=24h":      `"path":"/web"`,
+		"/api/v1/projects/shop/traffic?range=24h&environment=production":  `"service":"shop/production"`,
 	} {
 		w := serve(t, &fakeControlPlane{}, "GET", path, "")
 		if w.Code != 200 || !strings.Contains(w.Body.String(), want) || !strings.Contains(w.Body.String(), `"range":"24h"`) {

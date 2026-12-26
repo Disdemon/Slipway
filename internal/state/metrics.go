@@ -258,11 +258,16 @@ var thinMetrics = []string{
 	INSERT INTO workload_traffic (workload, at, node_id, ok, redirects, client_errors, server_errors, bytes, latency)
 	SELECT workload, h, node_id, sum(ok)::bigint, sum(redirects)::bigint, sum(client_errors)::bigint, sum(server_errors)::bigint, sum(bytes)::bigint, ` + latencySums + `
 	FROM old GROUP BY workload, node_id, h`,
+	`WITH hours AS (SELECT DISTINCT workload, peer, node_id, ` + hourOf + ` AS h FROM workload_links WHERE at < $1 AND at <> ` + hourOf + `),
+	old AS (DELETE FROM workload_links m USING hours WHERE m.workload = hours.workload AND m.peer = hours.peer AND m.node_id = hours.node_id AND m.at >= h AND m.at < h + interval '1 hour' RETURNING h, m.*)
+	INSERT INTO workload_links (workload, peer, at, node_id, bytes, opened)
+	SELECT workload, peer, h, node_id, sum(bytes)::bigint, sum(opened)::bigint
+	FROM old GROUP BY workload, peer, node_id, h`,
 }
 
 // PruneMetrics implements Store.
 func (s *PostgresStore) PruneMetrics(ctx context.Context, before, minutes time.Time) error {
-	for _, table := range []string{"node_metrics", "workload_metrics", "workload_traffic"} {
+	for _, table := range []string{"node_metrics", "workload_metrics", "workload_traffic", "workload_links"} {
 		if _, err := s.pool.Exec(ctx, "DELETE FROM "+table+" WHERE at < $1", before); err != nil {
 			return err
 		}

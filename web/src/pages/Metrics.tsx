@@ -4,6 +4,7 @@ import { dayClock } from '../clock'
 import { TimeChart, bytes, percent, type ChartMark } from '../charts'
 import { useResource } from '../live'
 import { Button, ErrorNote } from '../ui'
+import { Between } from './Links'
 import { TrafficSection } from './Traffic'
 import { eventTitle } from './Timeline'
 import type { HomeChart } from '../home'
@@ -113,7 +114,7 @@ function MetricsTable({ m, node }: { m: Metrics; node?: boolean }) {
 }
 
 // ServiceMetricsTab charts a service's container.
-export function ServiceMetricsTab({ s }: { s: Service }) {
+export function ServiceMetricsTab({ s, services }: { s: Service; services: Service[] }) {
   const { project, environment: env, name } = s
   const { range, setRange, res } = useMetrics((r) => api.serviceMetrics(project, env, name, r), ['service-metrics', project, env, name])
   const [table, setTable] = useState(false)
@@ -152,6 +153,7 @@ export function ServiceMetricsTab({ s }: { s: Service }) {
       </div>
       {res.error && <ErrorNote>{res.error}</ErrorNote>}
       {!s.database && <TrafficSection s={s} range={range} fresh={m} marks={marks} table={table} />}
+      <Between s={s} services={services} range={range} fresh={m} />
       {!s.database && m && <h3 className="pt-2 text-sm font-medium text-zinc-200">What it uses <span className="ml-2 text-xs font-normal text-zinc-500">{step / 60}-minute averages</span></h3>}
       {m && (table ? <MetricsTable m={m} /> : (
         <div className="grid gap-3 @2xl:grid-cols-2 @[100rem]:grid-cols-4">

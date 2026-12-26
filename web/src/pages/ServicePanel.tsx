@@ -255,7 +255,7 @@ export function ServicePanel({ project, env, name, tab: asked, siblings, onClose
           )}
           {tab === 'files' && !s.database && deploy && <FilesTab key={s.id} s={s} />}
           {tab === 'cron' && !s.database && <CronTab key={s.id} s={s} deploy={deploy} />}
-          {tab === 'metrics' && <ServiceMetricsTab s={s} />}
+          {tab === 'metrics' && <ServiceMetricsTab s={s} services={siblings} />}
           {tab === 'diagnosis' && <DiagnosisTab s={s} start={diagnoseStart} onStarted={() => setDiagnoseStart(null)} />}
           {tab === 'domains' && (!s.database || isStorage(s)) && <DomainsTab key={s.id} s={s} siblings={siblings} canEdit={deploy} onChanged={res.reload} />}
           {tab === 'data' && s.database && !isStorage(s) && deploy && <DataTab key={s.id} s={s} />}

@@ -90,3 +90,41 @@ func (s *PostgresStore) RecentRequests(ctx context.Context, since time.Time) ([]
 		return r, err
 	})
 }
+
+// LinkSample is what a workload sent another one over a stretch of time.
+type LinkSample struct {
+	Workload, Peer string
+	At             time.Time
+	Bytes          int64
+	// Opened is how many connections Workload started to Peer.
+	Opened int64
+}
+
+// SaveLinks implements Store. Like SaveMetrics, it leaves a minute already
+// stored as it is.
+func (s *PostgresStore) SaveLinks(ctx context.Context, nodeID string, samples []LinkSample) error {
+	if len(samples) == 0 {
+		return nil
+	}
+	b := &pgx.Batch{}
+	for _, l := range samples {
+		b.Queue(`INSERT INTO workload_links (workload, peer, at, node_id, bytes, opened)
+			VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING`, l.Workload, l.Peer, l.At, nodeID, l.Bytes, l.Opened)
+	}
+	return s.pool.SendBatch(ctx, b).Close()
+}
+
+// Links implements Store.
+func (s *PostgresStore) Links(ctx context.Context, workloads []string, from time.Time, step time.Duration) ([]LinkSample, error) {
+	rows, err := s.pool.Query(ctx, `SELECT workload, peer, date_bin($3, at, timestamptz '2000-01-01') AS t, sum(bytes)::bigint, sum(opened)::bigint
+		FROM workload_links WHERE workload = ANY($1) AND peer = ANY($1) AND at >= $2
+		GROUP BY workload, peer, t ORDER BY t, workload, peer`, workloads, from, step)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (l LinkSample, err error) {
+		err = row.Scan(&l.Workload, &l.Peer, &l.At, &l.Bytes, &l.Opened)
+		l.At = l.At.UTC()
+		return l, err
+	})
+}
