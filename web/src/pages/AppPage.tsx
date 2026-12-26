@@ -46,7 +46,7 @@ export function AppPage({ name, catalogue }: { name: string; catalogue: string }
     .map((l) => l.replace(/\{\{\s*domain\s*\}\}/g, 'your domain').replace(/\{\{\s*(\w+)\s*\}\}/g, (_, k: string) => t.inputs.find((i) => i.key === k)?.label ?? k))
   const host = t.website.replace(/^https:\/\/(www\.)?/, '').replace(/\/.*$/, '')
   return (
-    <div className="mx-auto max-w-[84rem] px-4 pb-20 pt-6 sm:px-8">
+    <div className="3xl:px-10 px-4 pb-20 pt-6 sm:px-8">
       <nav aria-label="Breadcrumb" className="mb-6 flex items-center gap-2 text-sm text-zinc-500">
         <Link to={marketPath(undefined, into)} className="hover:text-zinc-100">Marketplace</Link>/
         <Link to={`/marketplace?${new URLSearchParams({ ...(into && { into }), category: t.category })}`} className="hover:text-zinc-100">{t.category}</Link>/

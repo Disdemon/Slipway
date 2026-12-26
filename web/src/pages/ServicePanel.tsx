@@ -14,6 +14,7 @@ import { DomainsTab } from './Domains'
 import { WakeButton } from './Sleep'
 import { ServiceMetricsTab } from './Metrics'
 import { activeMove, MoveStatus, ServerSection } from './Move'
+import { PanelFrame } from './PanelFrame'
 import { CommandEditor, commandText, ContainerEditor, FilesEditor, HealthEditor, healthText, LimitsEditor, OnceEditor, onceText, PortsEditor, StorageEditor, variablesOf, WaitForEditor } from './ServiceEditors'
 import { Duplicate } from './Duplicate'
 import { ReplicasSection } from './Replicas'
@@ -22,6 +23,7 @@ import { leftOut, savedText, saveText, staged, waits } from '../held'
 import { useRenewed, useResource } from '../live'
 import { ServiceTile } from '../logos'
 import { useCan } from '../me'
+import { setPrefs, usePrefs } from '../prefs'
 import { Link, navigate, projectPath, servicePath, type PanelTab } from '../router'
 import { Button, Code, Confirm, CopyButton, ErrorNote, Host, Icon, Input, Loading, Menu, MenuItem, Pill, Status, Tabs, toast, type IconName, type Tone, typing } from '../ui'
 import { Editor } from '../Editor'
@@ -68,10 +70,7 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
   }, [onClose])
 
   const shell = (children: ReactNode) => (
-    <aside aria-label={`Service ${name}`}
-      className={`slide-in absolute inset-y-0 right-0 z-20 flex w-full ${tab === 'data' ? 'max-w-[1280px]' : 'max-w-[820px]'} flex-col border-l border-line-strong bg-panel shadow-[-24px_0_60px_var(--panel-shadow)] transition-[max-width] duration-200`}>
-      {children}
-    </aside>
+    <PanelFrame label={`Service ${name}`} wide={tab === 'data'}>{children}</PanelFrame>
   )
   if (res.error && !res.data) {
     return shell(
@@ -137,7 +136,7 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
               <h2 className="truncate text-xl font-semibold tracking-tight">{s.name}</h2>
               {calm && <span className="shrink-0 text-xs"><Status tone={health.tone}>{health.label}</Status></span>}
             </div>
-            <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:flex-nowrap">
+            <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs">
               {s.domains[0] ? (
                 <a href={`https://${s.domains[0].host}`} target="_blank" rel="noreferrer" className="flex min-w-0 items-center gap-1 text-zinc-200 hover:text-accent-strong">
                   <span className="truncate">{s.domains[0].host}</span><Icon name="external" className="size-3 text-zinc-500" />
@@ -177,7 +176,7 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
               </>
             )}
           </div>
-          <CloseButton onClose={onClose} />
+          <span className="flex shrink-0 items-center"><FullButton /><CloseButton onClose={onClose} /></span>
         </div>
         {!calm && (!activeMove(s) || activeMove(s)?.status === 'preparing') && <HealthStrip tone={health.tone} label={health.label} detail={health.detail}
           onDiagnose={deploy && health.tone === 'bad' ? () => { setDiagnoseStart({}); go('diagnosis') } : undefined}
@@ -217,7 +216,7 @@ export function ServicePanel({ project, env, name, tab, siblings, onClose }: {
         ]} />
       </header>
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className={`@container min-h-0 flex-1 overflow-y-auto ${wideTabs.includes(tab) ? '' : '[&>*]:max-w-[96rem]'}`}>
         {tab === 'deployments' && (
           <div className="p-4 sm:p-6">
             <Deployments service={s} deploys={deploys} builds={builds} open={opened === undefined ? openBuild(builds) : opened} onOpen={setOpened}
@@ -338,6 +337,20 @@ function PanelTabs({ tab, tabs, more, onChange }: {
 
 const tabIcons: Partial<Record<PanelTab, IconName>> = {
   deployments: 'rocket', data: 'table', database: 'database', variables: 'key', logs: 'list', metrics: 'chart', domains: 'globe', settings: 'settings',
+}
+
+// These use all the room there is; forms and lists stop where a line gets too
+// long to follow.
+const wideTabs: PanelTab[] = ['data', 'logs', 'metrics', 'shell', 'files']
+
+function FullButton() {
+  const full = !!usePrefs().panelFull
+  if (full) return <Button size="sm" variant="ghost" title="Show it beside the map" onClick={() => setPrefs({ panelFull: false })} className="max-[1040px]:hidden"><Icon name="side" />Beside the map</Button>
+  return (
+    <button type="button" aria-label="Open as a full page" title="Open as a full page" onClick={() => setPrefs({ panelFull: true })} className="rounded-lg p-1.5 text-zinc-500 hover:bg-hover hover:text-zinc-100 max-[1040px]:hidden">
+      <Icon name="expand" />
+    </button>
+  )
 }
 
 function CloseButton({ onClose }: { onClose: () => void }) {
@@ -1040,7 +1053,7 @@ function Contents({ groups }: { groups: [id: string, label: string][] }) {
     if (list && on && list.scrollWidth > list.clientWidth) list.scrollTo({ left: on.offsetLeft - 16 })
   }, [at])
   return (
-    <nav ref={nav} aria-label="Settings of this service" className="sticky top-0 z-10 -mx-4 flex gap-1 overflow-x-auto border-b border-line bg-panel px-3 py-2 [scrollbar-width:none] sm:-mx-6 sm:px-5 lg:top-6 lg:mx-0 lg:w-36 lg:shrink-0 lg:flex-col lg:self-start lg:border-0 lg:p-0">
+    <nav ref={nav} aria-label="Settings of this service" className="sticky top-0 z-10 -mx-4 flex gap-1 overflow-x-auto border-b border-line bg-panel px-3 py-2 [scrollbar-width:none] sm:-mx-6 sm:px-5 @2xl:top-6 @2xl:mx-0 @2xl:w-36 @2xl:shrink-0 @2xl:flex-col @2xl:self-start @2xl:border-0 @2xl:p-0">
       {groups.map(([id, label]) => (
         <button key={id} type="button" aria-current={at === id || undefined}
           onClick={() => { document.getElementById(id)?.scrollIntoView({ block: 'start' }); setAt(id) }}
@@ -1082,15 +1095,15 @@ function ServiceSettings({ s, siblings, onNewest, nodes, canScale, onSaved, onSc
     ['scaling', 'Resources'], ...(onDelete ? [['danger', 'Danger zone'] as [string, string]] : []),
   ]
   return (
-    <div className="gap-8 p-4 pt-0 sm:p-6 sm:pt-0 lg:flex lg:pt-6">
+    <div className="gap-8 p-4 pt-0 sm:p-6 sm:pt-0 @2xl:flex @2xl:pt-6">
       <Contents groups={groups} />
-      <div className="min-w-0 flex-1 space-y-8 max-lg:pt-5">
+      <div className="min-w-0 flex-1 space-y-8 @max-2xl:pt-5">
       {canScale && s.stack && (
         <p className="rounded-xl border border-line bg-raised px-4 py-3 text-xs text-zinc-400">
           This app comes from the Compose file <Code>{s.stack}</Code>. Deploying that file again puts its own settings back, so change lasting things there.
         </p>
       )}
-      <div id="source" className="scroll-mt-14 space-y-6 lg:scroll-mt-6"><Section title="Source">
+      <div id="source" className="scroll-mt-14 space-y-6 @2xl:scroll-mt-6"><Section title="Source">
         <dl className="overflow-hidden rounded-xl border border-line">
           {s.git ? (
             <>
@@ -1118,7 +1131,7 @@ function ServiceSettings({ s, siblings, onNewest, nodes, canScale, onSaved, onSc
         </Section>
       )}
       </div>
-      <div id="networking" className="scroll-mt-14 space-y-6 lg:scroll-mt-6"><Section title="Networking">
+      <div id="networking" className="scroll-mt-14 space-y-6 @2xl:scroll-mt-6"><Section title="Networking">
         <dl className="overflow-hidden rounded-xl border border-line">
           {row('Private', <span className="flex items-center justify-between gap-2">{mono(host)}<CopyButton text={host} /></span>)}
           {row('Public', s.domains.length ? (
@@ -1136,7 +1149,7 @@ function ServiceSettings({ s, siblings, onNewest, nodes, canScale, onSaved, onSc
           {canEdit && !once ? row('Server ports', <PortsEditor key={JSON.stringify(s.spec.ports)} s={s} onSaved={onSaved} />) : s.spec.ports?.length ? row('Server ports', mono(s.spec.ports.map((p) => `${p.host_port}→${p.container_port}`).join(', '))) : null}
         </dl>
       </Section></div>
-      <div id="storage" className="scroll-mt-14 space-y-6 lg:scroll-mt-6"><Section title="Storage" hint="folders that survive deploys and restarts">
+      <div id="storage" className="scroll-mt-14 space-y-6 @2xl:scroll-mt-6"><Section title="Storage" hint="folders that survive deploys and restarts">
         <StorageEditor s={s} canEdit={canEdit} onSaved={onSaved} />
       </Section>
       {!s.database && (canEdit || !!s.spec.files?.length) && (
@@ -1145,10 +1158,10 @@ function ServiceSettings({ s, siblings, onNewest, nodes, canScale, onSaved, onSc
         </Section>
       )}
       </div>
-      <div id="server" className="scroll-mt-14 space-y-6 lg:scroll-mt-6"><Section title="Server" hint={s.pinned_node && !s.spec.volumes?.length ? 'pinned: it stays on this one' : undefined}>
+      <div id="server" className="scroll-mt-14 space-y-6 @2xl:scroll-mt-6"><Section title="Server" hint={s.pinned_node && !s.spec.volumes?.length ? 'pinned: it stays on this one' : undefined}>
         <ServerSection s={s} nodes={nodes} canEdit={canScale} onChanged={onChanged} />
       </Section></div>
-      <div id="deploying" className="scroll-mt-14 space-y-6 lg:scroll-mt-6">
+      <div id="deploying" className="scroll-mt-14 space-y-6 @2xl:scroll-mt-6">
       {(!canEdit || !!s.status?.container_id) && <Section title="Container">
         <dl className="overflow-hidden rounded-xl border border-line">
           {!canEdit && !once && row('Health check', healthText(s))}
@@ -1188,20 +1201,20 @@ function ServiceSettings({ s, siblings, onNewest, nodes, canScale, onSaved, onSc
         </Section>
       )}
       </div>
-      <div id="scaling" className="scroll-mt-14 space-y-6 lg:scroll-mt-6">
+      <div id="scaling" className="scroll-mt-14 space-y-6 @2xl:scroll-mt-6">
       {canScale && (
-        <div id="memory-and-cpu" className="scroll-mt-14 lg:scroll-mt-6"><Section title="Memory and CPU">
+        <div id="memory-and-cpu" className="scroll-mt-14 @2xl:scroll-mt-6"><Section title="Memory and CPU">
           <LimitsEditor key={`${s.spec.memory_bytes}:${s.spec.cpu_millis}:${s.spec.memory_reserved_bytes}:${s.spec.cpu_reserved_millis}`} s={s} onSaved={onSaved} />
         </Section></div>
       )}
       {!once && (
-        <div id="replicas" className="scroll-mt-14 lg:scroll-mt-6"><Section title="Replicas" hint="copies of this app that share its visitors">
+        <div id="replicas" className="scroll-mt-14 @2xl:scroll-mt-6"><Section title="Replicas" hint="copies of this app that share its visitors">
           <ReplicasSection s={s} nodes={nodes} canEdit={canScale} onChanged={onChanged} />
         </Section></div>
       )}
       </div>
       {onDelete && (
-        <div id="danger" className="scroll-mt-14 space-y-6 lg:scroll-mt-6"><Section title="Danger zone">
+        <div id="danger" className="scroll-mt-14 space-y-6 @2xl:scroll-mt-6"><Section title="Danger zone">
           <div className="flex items-center justify-between gap-4 rounded-xl border border-rose-500/25 px-4 py-3 text-sm">
             <div>
               <div className="font-medium">Delete {s.name}</div>

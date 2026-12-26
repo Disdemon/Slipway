@@ -88,7 +88,7 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
         <div className="min-h-0 flex-1 overflow-y-auto"><ProjectMetrics key={env} project={name} env={env} services={services} /></div>
       ) : route.tab === 'activity' ? (
         <div className="min-h-0 flex-1 overflow-y-auto">
-          <div className="mx-auto max-w-5xl space-y-6 px-4 py-8 sm:px-8">
+          <div className="space-y-6 px-4 py-6 sm:px-8 3xl:px-10">
             {rawAudit && admin ? (
               <>
                 <Button variant="ghost" className="text-xs" onClick={() => setRawAudit(false)}>← Back to the timeline</Button>
@@ -102,9 +102,9 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
       ) : route.tab === 'settings' ? (
         <ProjectSettings project={project} env={env} services={data.services} nodes={data.nodes} onNewEnv={() => setNewEnv(true)} onChanged={reload} />
       ) : (
-        <div className="relative min-h-0 flex-1">
-          <Canvas key={env} project={project} env={environment} services={services} nodes={data.nodes} selected={route.service}
-            banner={environment.preview && <PreviewBanner project={name} env={environment} />} onCreate={(kind) => create({ kind })} />
+        <div className="relative flex min-h-0 flex-1">
+          <div className="relative min-w-0 flex-1"><Canvas key={env} project={project} env={environment} services={services} nodes={data.nodes} selected={route.service}
+            banner={environment.preview && <PreviewBanner project={name} env={environment} />} onCreate={(kind) => create({ kind })} /></div>
           {route.service && (
             <ServicePanel key={route.service} project={name} env={env} name={route.service} tab={route.panel}
               siblings={services} onClose={() => navigate(projectPath(name, env), { keepScroll: true })} />
@@ -338,7 +338,8 @@ function ProjectSettings({ project: p, env, services, nodes, onNewEnv, onChanged
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto max-w-3xl space-y-6 px-4 py-6 sm:px-8 sm:py-10">
+      <div className="grid items-start gap-6 px-4 py-6 sm:px-8 2xl:grid-cols-2 3xl:px-10">
+        <div className="min-w-0 space-y-6">
         <Card title="Environments" actions={deploy && <Button size="sm" onClick={onNewEnv}><Icon name="plus" className="size-3.5" /> New environment</Button>}>
           <ul className="divide-y divide-line">
             {envs.map((e) => {
@@ -361,7 +362,9 @@ function ProjectSettings({ project: p, env, services, nodes, onNewEnv, onChanged
         <SharedCard key={env} project={p.name} env={env} services={mine.filter((s) => s.environment === env)} />
 
         {here && !here.preview && <ReviewCard key={`review-${env}`} project={p.name} env={env} on={!!here.review_changes} canEdit={deploy} onChanged={onChanged} />}
+        </div>
 
+        <div className="min-w-0 space-y-6">
         <PreviewsCard project={p} services={mine} />
 
         {deploy && here && !here.preview && mine.some((s) => s.environment === env) && <TemplateCard key={`template-${env}`} project={p.name} env={env} />}
@@ -379,6 +382,7 @@ function ProjectSettings({ project: p, env, services, nodes, onNewEnv, onChanged
             </div>
           </Card>
         )}
+        </div>
       </div>
 
       {removeEnv && (

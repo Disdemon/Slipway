@@ -198,7 +198,7 @@ export function Settings({ user, onUser, onSignOut }: { user: User; onUser: (u: 
   return (
     <Page title="Settings">
       <div className="gap-10 lg:flex">
-        <nav aria-label="Settings" className="-mx-4 mb-6 flex gap-1 overflow-x-auto border-b border-line px-4 pb-3 [scrollbar-width:none] sm:-mx-8 sm:px-8 lg:sticky lg:top-8 lg:mx-0 lg:mb-0 lg:w-48 lg:shrink-0 lg:flex-col lg:self-start lg:border-0 lg:p-0">
+        <nav aria-label="Settings" className="-mx-4 mb-6 flex gap-1 overflow-x-auto border-b border-line px-4 pb-3 [scrollbar-width:none] sm:-mx-8 sm:px-8 lg:sticky lg:top-8 lg:mx-0 lg:mb-0 lg:w-48 lg:shrink-0 3xl:w-56 lg:flex-col lg:self-start lg:border-0 lg:p-0">
           {sections.filter((x) => admin || !x.admin).map((x) => (
             <Link key={x.id} to={`/settings#${x.id}`} keepScroll
               className={`flex h-9 shrink-0 items-center gap-2.5 rounded-lg px-2.5 text-sm transition-colors ${x.id === at ? 'bg-raised font-medium text-zinc-100' : 'text-zinc-400 hover:bg-raised/60 hover:text-zinc-100'}`}>
@@ -211,7 +211,7 @@ export function Settings({ user, onUser, onSignOut }: { user: User; onUser: (u: 
             <h2 className="text-lg font-semibold tracking-tight">{here.label}</h2>
             <p className="mt-0.5 text-sm text-zinc-400">{here.about}</p>
           </div>
-          {body[at]}
+          <div className="grid items-start gap-6 [&>*]:min-w-0 3xl:grid-cols-2 3xl:[&>:only-child]:col-span-2 3xl:[&>:only-child]:max-w-6xl">{body[at]}</div>
         </div>
       </div>
       {revoke && (

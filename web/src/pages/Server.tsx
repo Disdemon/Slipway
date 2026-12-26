@@ -347,12 +347,17 @@ export function ServerPage({ id }: { id: string }) {
       {n.proxy?.message && <ErrorNote>{n.proxy.message}</ErrorNote>}
       {c?.warning && <p className="rounded-xl border border-amber-500/25 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">{c.warning}</p>}
       <Tiles n={n} />
-      {admin && <Updates n={n} onRestart={() => setRestarting(true)} />}
-      <TunnelPanel n={n} here={here} />
-      <NodeMetrics id={n.id} title={n.connected ? 'Load' : 'Load, until it was last seen'} />
-      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <Runs here={here} nodes={nodes} warn={!!c?.warning} away={!n.connected} />
-        <Panel title="Details">
+      <div className="grid items-start gap-x-4 gap-y-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div className="contents 3xl:grid 3xl:gap-6">
+          <div className="order-2 min-w-0 lg:col-span-2 3xl:col-span-1"><NodeMetrics id={n.id} title={n.connected ? 'Load' : 'Load, until it was last seen'} /></div>
+          <div className="order-3 min-w-0"><Runs here={here} nodes={nodes} warn={!!c?.warning} away={!n.connected} /></div>
+        </div>
+        <div className="contents 3xl:grid 3xl:gap-6">
+        <div className="order-1 grid min-w-0 gap-6 lg:col-span-2 3xl:col-span-1">
+          {admin && <Updates n={n} onRestart={() => setRestarting(true)} />}
+          <TunnelPanel n={n} here={here} />
+        </div>
+        <div className="order-4 min-w-0"><Panel title="Details">
           <dl className="space-y-3 px-5 py-4 text-sm">
             {n.cloud && <Fact name="Rented as">{n.cloud.size} in {n.cloud.region}, {money(n.cloud.monthly, n.cloud.currency)} a month at {providerName(n.cloud.provider)}</Fact>}
             {n.cloud?.ipv4 && <Fact name="Address"><span className="font-mono text-xs">{n.cloud.ipv4}</span></Fact>}
@@ -366,7 +371,8 @@ export function ServerPage({ id }: { id: string }) {
             <div className="border-t border-line pt-3"><Cleanup n={n} /></div>
             {c?.note && <p className="border-t border-line pt-3 text-xs text-zinc-500">{c.note}</p>}
           </dl>
-        </Panel>
+        </Panel></div>
+        </div>
       </div>
       {building && <BuilderForm n={n} only={nodes.filter((x) => x.builder).length === 1} onClose={() => setBuilding(false)} />}
       {restarting && (

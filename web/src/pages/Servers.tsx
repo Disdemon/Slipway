@@ -122,7 +122,7 @@ export function Servers() {
   return (
     <Page title="Servers" about={nodes.length > 1 && verdict.length > 0 ? verdict.join(' · ') : 'Where your apps run. They keep running even when this dashboard is down.'}
       actions={admin && <Button variant="accent" onClick={() => setCreating(true)}><Icon name="plus" /> Create server</Button>}>
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(min(100%,30rem),1fr))]">
         {list.map((x) => <ServerCard key={x.n.id} {...x} />)}
         <PendingServers admin={admin} />
         {admin && <section className="flex flex-col justify-center gap-3 rounded-2xl border border-dashed border-line-strong p-6 text-sm text-zinc-400">

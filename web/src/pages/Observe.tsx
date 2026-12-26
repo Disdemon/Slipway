@@ -223,7 +223,7 @@ export function ProjectMetrics({ project, env, services }: { project: string; en
   if (services.length === 0) return <Nothing>Nothing runs in {env} yet. What your services use will be here, side by side.</Nothing>
   if (!m) return res.error ? <div className="p-6"><ErrorNote>{res.error}</ErrorNote></div> : <Loading className="p-6" rows={6} />
   return (
-    <div className="mx-auto max-w-7xl space-y-4 p-4 sm:p-6">
+    <div className="space-y-4 p-4 sm:p-6">
       <div className="flex flex-wrap items-center gap-2">
         <RangePicker value={range} onChange={setRange} />
         <span className="text-xs text-zinc-500 max-sm:hidden">All of {env} together, then each service</span>
@@ -281,7 +281,7 @@ export function ProjectMetrics({ project, env, services }: { project: string; en
                   </td>
                   <td className="px-4 py-3">
                     <span className="flex items-center gap-4 max-sm:block">
-                      <span className="w-32 shrink-0 tabular-nums max-sm:w-auto">
+                      <span className="w-36 shrink-0 whitespace-nowrap tabular-nums max-sm:w-auto">
                         <span className={tight ? 'text-amber-300' : 'text-zinc-200'}>{now.memory === undefined ? '—' : bytes(now.memory)}</span>
                         {limit > 0 && now.memory !== undefined && <span className="text-xs text-zinc-500 max-sm:hidden"> of {bytes(limit)}</span>}
                       </span>

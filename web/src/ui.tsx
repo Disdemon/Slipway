@@ -407,7 +407,7 @@ export function Confirm({ title, body, confirm, danger, onConfirm, onClose }: {
   )
 }
 
-// Page is a page of the sidebar: one width, one kind of heading.
+// Page is a page of the sidebar: all of the window, one kind of heading.
 export function Page({ title, about, actions, above, children }: {
   title: ReactNode
   about?: ReactNode
@@ -416,7 +416,7 @@ export function Page({ title, about, actions, above, children }: {
   children: ReactNode
 }) {
   return (
-    <div className="mx-auto max-w-5xl px-4 py-6 sm:px-8 sm:py-10">
+    <div className="px-4 py-6 sm:px-8 sm:py-8 3xl:px-10">
       {above}
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
         <div className="min-w-0 max-w-2xl">
@@ -425,7 +425,7 @@ export function Page({ title, about, actions, above, children }: {
         </div>
         {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
       </div>
-      <div className="mt-6 space-y-6 sm:mt-8">{children}</div>
+      <div className="mt-6 space-y-6">{children}</div>
     </div>
   )
 }
@@ -532,6 +532,8 @@ const paths: Record<string, ReactNode> = {
   dots: <path d="M5.5 12h.01M12 12h.01M18.5 12h.01" strokeWidth={2.6} />,
   minus: <path d="M5 12h14" />,
   fit: <path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4" />,
+  expand: <path d="M14 4.5h5.500V10M19.500 4.500 13.500 10.500M10 19.500H4.500V14M4.500 19.500l6-6" />,
+  side: <><rect x="3.5" y="4.5" width="17" height="15" rx="1.5" /><path d="M13.5 4.500v15" /></>,
   tidy: <><rect x="4" y="4" width="6.5" height="6.5" rx="1.2" /><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.2" /><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.2" /><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.2" /></>,
   key: <><circle cx="8" cy="15" r="4" /><path d="m11 12 8.5-8.5M16 7l2.5 2.5M14 9l2 2" /></>,
   sparkle: <><path d="M12 3.5 13.8 9 19.5 10.5 13.8 12 12 17.5 10.2 12 4.5 10.5 10.2 9Z" /><path d="M18.5 15.5 19.2 17.8 21.5 18.5 19.2 19.2 18.5 21.5 17.8 19.2 15.5 18.5 17.8 17.8Z" /></>,
