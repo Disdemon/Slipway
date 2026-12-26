@@ -176,6 +176,8 @@ var groups = []group{
 		{"GET /overview", "Show the overview of the home page", "", ""},
 		{"GET /inbox", "List notifications", "", ""},
 		{"POST /inbox/read", "Mark notifications as read", "", ""},
+		{"GET /prefs", "Show how you like the dashboard", "Your theme, text size and so on, which follow you to every browser.", ""},
+		{"PATCH /prefs", "Change how you like the dashboard", "What you leave out stays; null removes one.", `{"look": "nord", "accent": null}`},
 		{"GET /alerts", "List alerts", "", ""},
 		{"GET /alert-rules", "List the alert rules", "", ""},
 		{"PUT /alert-rules/{rule}", "Change an alert rule", "For every project without its own.", ""},

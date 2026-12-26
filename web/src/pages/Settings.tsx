@@ -17,16 +17,18 @@ import { LogDrainsCard, LogsCard } from './LogSettings'
 import { GitHubCard } from './GitHub'
 import { GitHostsCard } from './GitHosts'
 import { RegistriesCard } from './Registries'
+import { AppearanceCards } from './Appearance'
 import { CataloguesCard } from './Catalogues'
 import { TwoFactorCard } from './TwoFactor'
 import { ChangePasswordForm, MembersCard } from './Members'
 import { CertificatesCard, CloudCard, DNSCard } from './Provisioning'
 import { PasskeysCard, SSOCard } from './SignInMethods'
 
-type Section = 'account' | 'tokens' | 'team' | 'git' | 'registries' | 'servers' | 'templates' | 'backups' | 'notifications' | 'logs' | 'ai' | 'updates'
+type Section = 'account' | 'appearance' | 'tokens' | 'team' | 'git' | 'registries' | 'servers' | 'templates' | 'backups' | 'notifications' | 'logs' | 'ai' | 'updates'
 
 const sections: { id: Section; label: string; icon: IconName; about: string; admin?: boolean }[] = [
   { id: 'account', label: 'Account', icon: 'lock', about: 'Your password and how you sign in.' },
+  { id: 'appearance', label: 'Appearance', icon: 'sun', about: 'How the dashboard looks to you, in every browser you sign in with.' },
   { id: 'tokens', label: 'API tokens', icon: 'key', about: 'Keys for scripts, CI and AI agents.' },
   { id: 'team', label: 'Team', icon: 'user', about: 'Who can sign in here, and what they may do.', admin: true },
   { id: 'git', label: 'Git', icon: 'git', about: 'Where your code lives, so pushes deploy.', admin: true },
@@ -183,6 +185,7 @@ export function Settings({ user, onUser, onSignOut }: { user: User; onUser: (u: 
   )
   const body: Record<Section, ReactNode> = {
     account: <>{account}<TwoFactorCard user={user} onChange={(totp) => onUser({ ...user, totp })} /><PasskeysCard user={user} onUser={onUser} onSignOut={onSignOut} /></>,
+    appearance: <AppearanceCards />,
     tokens: tokenList,
     team: <><MembersCard user={user} /><SSOCard user={user} /></>,
     git: <><GitHubCard /><GitHostsCard admin={admin} /></>,

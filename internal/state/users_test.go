@@ -2,7 +2,9 @@ package state
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 )
@@ -27,6 +29,30 @@ func TestUsersSessionsAndTokens(t *testing.T) {
 	}
 	if got, err := s.UserByEmail(ctx, "OWNER@example.com"); err != nil || got.ID != u.ID || got.PasswordHash != "h1" {
 		t.Fatalf("by email: %+v %v", got, err)
+	}
+
+	// Preferences change one by one.
+	if p, err := s.Prefs(ctx, u.ID); err != nil || len(p) != 0 {
+		t.Fatalf("no prefs: %v %v", p, err)
+	}
+	for _, c := range []struct {
+		change Prefs
+		want   string
+	}{
+		{Prefs{"look": []byte(`"nord"`), "size": []byte("16")}, `{"look":"nord","size":16}`},
+		{Prefs{"size": []byte("null"), "clock": []byte("24")}, `{"clock":24,"look":"nord"}`},
+	} {
+		if p, err := s.ChangePrefs(ctx, u.ID, c.change); err != nil {
+			t.Fatal(err)
+		} else if raw, _ := json.Marshal(p); string(raw) != c.want {
+			t.Fatalf("prefs: %s, want %s", raw, c.want)
+		}
+	}
+	if _, err := s.ChangePrefs(ctx, u.ID, Prefs{"look": []byte(`"` + strings.Repeat("x", MaxPrefs) + `"`)}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("too much: %v", err)
+	}
+	if _, err := s.ChangePrefs(ctx, "usr_none", Prefs{}); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("no member: %v", err)
 	}
 
 	// Sessions end when they expire or go unused.

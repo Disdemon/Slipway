@@ -734,6 +734,11 @@ type Store interface {
 	ListAlerts(ctx context.Context, firingOnly bool, limit int) ([]Alert, error)
 	// PruneAlerts deletes alerts resolved before a time.
 	PruneAlerts(ctx context.Context, before time.Time) error
+	// Prefs returns how a member likes the dashboard.
+	Prefs(ctx context.Context, userID string) (Prefs, error)
+	// ChangePrefs sets the preferences named and leaves the others; null
+	// removes one. It returns all of them.
+	ChangePrefs(ctx context.Context, userID string, change Prefs) (Prefs, error)
 	// InboxRead returns what a member has read of their inbox.
 	InboxRead(ctx context.Context, userID string) (InboxRead, error)
 	// MarkInboxRead marks items read, and everything up to a time unless it

@@ -1,6 +1,8 @@
 // Every date and time in the dashboard is written here, so that logs, charts
 // and lists agree: in the browser's language and with its clock, 24-hour or
-// AM/PM.
+// AM/PM, unless they chose one (pages/Appearance.tsx).
+
+import { prefs, watchPrefs } from './prefs'
 
 type When = string | number | Date
 
@@ -8,12 +10,18 @@ const HM: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit' }
 const DAY: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' }
 
 const made = new Map<string, Intl.DateTimeFormat>()
+let hours = prefs().clock
+watchPrefs(() => {
+  if (hours === prefs().clock) return
+  hours = prefs().clock
+  made.clear()
+})
 
 // write formats a moment; making a formatter is slow, so each is kept.
 function write(at: When, o: Intl.DateTimeFormatOptions): string {
   const key = JSON.stringify(o)
   let f = made.get(key)
-  if (!f) made.set(key, f = new Intl.DateTimeFormat(undefined, o))
+  if (!f) made.set(key, f = new Intl.DateTimeFormat(undefined, hours && o.hour ? { ...o, hourCycle: hours === 24 ? 'h23' : 'h12' } : o))
   const d = new Date(at)
   return Number.isNaN(d.getTime()) ? '' : f.format(d)
 }

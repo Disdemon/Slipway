@@ -9,7 +9,8 @@ import { InboxButton, InboxPanel, useInbox } from './Inbox'
 import { MeContext } from './me'
 import { Alerts, AppPage, ApprovalsPage, AuditPage, DuplicateHost, Home, Login, Marketplace, PasswordGate, ProjectPage, ServerPage, Servers, Settings, Setup, TwoFactorGate, UptimePage, fetchPages } from './pages'
 import { TwoFactorBanner } from './TwoFactorBanner'
-import { setTheme, themeChoice, type ThemeChoice } from './theme'
+import { loadPrefs, usePrefs } from './prefs'
+import { setTheme, type ThemeChoice } from './theme'
 import { ErrorNote, Icon, Loading, Mark, Menu, MenuItem, StatusDot, Toaster, MenuChoice, type IconName } from './ui'
 
 type Session =
@@ -85,6 +86,7 @@ function Shell({ user, onUser, onSignOut }: { user: User; onUser: (u: User) => v
   const where = route.page === 'project' ? `${route.project}/${route.env}/${route.service ?? ''}` : route.page
   useEffect(() => setMenu(false), [where])
   useEffect(fetchPages, [])
+  useEffect(() => void loadPrefs(), [])
   const inbox = useInbox()
   const [inboxOpen, setInboxOpen] = useState(false)
   useEffect(() => {
@@ -231,6 +233,7 @@ function Sidebar({ user, onSignOut, open, inbox }: { user: User; onSignOut: () =
                 {roleTitle(user.role)} · {connected ? 'live updates on' : 'reconnecting…'}
               </div>
               <ThemeSwitch />
+              <MenuItem onClick={() => { navigate('/settings#appearance') }}><Icon name="sun" className="text-zinc-500" />Themes and text size</MenuItem>
               <MenuItem onClick={() => { navigate('/settings#account') }}><Icon name="user" className="text-zinc-500" />Your account</MenuItem>
               <MenuItem hint={<kbd className="font-sans">?</kbd>} onClick={() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: '?' })) }}><Icon name="keyboard" className="text-zinc-500" />Keyboard shortcuts</MenuItem>
               <MenuItem onClick={onSignOut}><Icon name="logout" className="text-zinc-500" />Sign out</MenuItem>
@@ -240,13 +243,13 @@ function Sidebar({ user, onSignOut, open, inbox }: { user: User; onSignOut: () =
   )
 }
 
-// ThemeSwitch picks the dashboard's theme: the system's, light or dark,
-// remembered in this browser (src/theme.ts).
+// ThemeSwitch picks the system's theme, light or dark. The rest is in
+// Settings, under Appearance.
 function ThemeSwitch() {
-  const [choice, setChoice] = useState<ThemeChoice>(themeChoice)
+  const choice = usePrefs().mode ?? 'system'
   const options: [ThemeChoice, IconName, string][] = [['system', 'monitor', 'System'], ['light', 'sun', 'Light'], ['dark', 'moon', 'Dark']]
   return (
-    <MenuChoice label="Theme" value={choice} onChange={(v) => { setTheme(v); setChoice(v) }}
+    <MenuChoice label="Theme" value={choice} onChange={setTheme}
       options={options.map(([value, icon, label]) => ({ value, title: `${label} theme`, label: <><Icon name={icon} className="size-3.5" />{label}</> }))} />
   )
 }
