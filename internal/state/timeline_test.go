@@ -82,6 +82,11 @@ func TestTimeline(t *testing.T) {
 	if _, _, err := s.PutService(alice, "shop", "", workload.Spec{Name: "web", Image: "nginx:1.28", Env: map[string]string{"MODE": "x"}}, ServiceOptions{}, at(2)); err != nil {
 		t.Fatal(err)
 	}
+	// The second deploy was built from a commit.
+	if _, err := s.pool.Exec(ctx, `INSERT INTO builds (service_id, number, source, commit, branch, trigger, title, image, status, deploy, created_at)
+		SELECT id, 1, '{}', 'abc1234def', 'main', 'push', 'Say when it is back', 'x', 'succeeded', 2, $1 FROM services WHERE name = 'web'`, at(2)); err != nil {
+		t.Fatal(err)
+	}
 	// A database's backup schedule: no deploy, a change.
 	if _, _, err := s.PutService(ctx, "shop", "", workload.Spec{Name: "db"}, ServiceOptions{Database: &Database{Engine: "postgres"}}, at(3)); err != nil {
 		t.Fatal(err)
@@ -151,10 +156,10 @@ func TestTimeline(t *testing.T) {
 		t.Fatalf("backups %+v", backups)
 	}
 	if !slices.Equal(deploy.Changes, []string{"image 1.27 → 1.28", "set variable MODE"}) || deploy.Status != "pending" ||
-		deploy.Number != 2 || deploy.Actor != "alice@example.com" || deploy.NodeID != "n1" {
+		deploy.Commit != "abc1234def" || deploy.CommitTitle != "Say when it is back" || deploy.Number != 2 || deploy.Actor != "alice@example.com" || deploy.NodeID != "n1" {
 		t.Fatalf("deploy %+v", deploy)
 	}
-	if created.Changes != nil || created.Number != 1 || deploy.Status != "pending" {
+	if created.Commit != "" || created.Changes != nil || created.Number != 1 || deploy.Status != "pending" {
 		t.Fatalf("created %+v", created)
 	}
 

@@ -6590,6 +6590,9 @@ export interface components {
             at: string;
             /** @description Says what changed, by name; never a value. */
             changes?: string[];
+            /** @description What a deploy was built from, and `commit_title` the first line of its message. */
+            commit?: string;
+            commit_title?: string;
             environment: string;
             kind: string;
             message?: string;

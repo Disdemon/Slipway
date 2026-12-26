@@ -9049,6 +9049,13 @@
       },
       "type": "array"
      },
+     "commit": {
+      "description": "What a deploy was built from, and `commit_title` the first line of its message.",
+      "type": "string"
+     },
+     "commit_title": {
+      "type": "string"
+     },
      "environment": {
       "type": "string"
      },

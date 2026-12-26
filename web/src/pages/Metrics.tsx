@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api, type Metrics, type MetricsRange, type Service, type TimelineEvent } from '../api'
+import { dayClock } from '../clock'
 import { TimeChart, bytes, percent, type ChartMark } from '../charts'
 import { useResource } from '../live'
 import { Button, ErrorNote } from '../ui'
 import { TrafficSection } from './Traffic'
+import { eventTitle } from './Timeline'
 
 // Metrics (ADR-014): each server's agent sends one-minute averages, which
 // slipd keeps for 7 days.
@@ -44,7 +46,7 @@ export function toMarks(events: TimelineEvent[] | undefined, withService = false
     } else if (e.kind === 'deploy' || e.kind === 'rollback' || e.kind === 'change') {
       const changes = e.changes?.length ? e.changes.slice(0, 4).join('; ') + (e.changes.length > 4 ? `; ${e.changes.length - 4} more` : '') : ''
       out.push({ at: Date.parse(e.at), failed: e.status === 'failed',
-        label: `${name}${e.title}${e.status === 'failed' ? ' failed' : ''}`, detail: changes || e.message })
+        label: `${name}${eventTitle(e)}${e.status === 'failed' ? ' failed' : ''}`, detail: [/^Deploy #/.test(e.title) && e.title, eventTitle(e).toLowerCase() !== changes.toLowerCase() && changes].filter(Boolean).join(': ') || e.message })
     }
   }
   return out
@@ -93,7 +95,7 @@ function MetricsTable({ m, node }: { m: Metrics; node?: boolean }) {
         <tbody className="divide-y divide-line text-zinc-300">
           {rows.map((p) => (
             <tr key={p.at}>
-              <td className="px-3 py-1.5 text-zinc-400">{new Date(p.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</td>
+              <td className="px-3 py-1.5 text-zinc-400">{dayClock(p.at)}</td>
               <td className="px-3 py-1.5 text-right">{percent(p.cpu)}</td>
               <td className="px-3 py-1.5 text-right">{bytes(p.memory_used)}</td>
               <td className="px-3 py-1.5 text-right">{rate(p.net_rx)}</td>

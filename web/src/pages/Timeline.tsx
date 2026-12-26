@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api, type Service, type TimelineEvent, type TimelineKind } from '../api'
+import { clock, exact, longDay } from '../clock'
 import { useLive } from '../live'
 import { Link, servicePath, type PanelTab } from '../router'
 import { Button, Card, Empty, ErrorNote, Icon, Pill, type IconName } from '../ui'
@@ -50,8 +51,26 @@ function since(range: string) {
   return range === 'all' ? undefined : new Date(Date.now() - Number(range) * 864e5).toISOString().replace(/\.\d+Z$/, 'Z')
 }
 
-const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })
-const clock = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+const plain = (e: TimelineEvent) => e.kind === 'deploy' && /^Deploy #\d+$/.test(e.title)
+
+// eventTitle names a deploy by what it brought: the commit's own words, or
+// else what was changed. Its number says nothing to anyone.
+export function eventTitle(e: TimelineEvent): string {
+  if (e.kind === 'deploy' && e.title === 'Created') return 'First deploy'
+  if (!plain(e)) return e.title
+  if (e.commit_title) return e.commit_title
+  if (e.commit) return `Commit ${e.commit.slice(0, 7)}`
+  const what = e.changes?.join('; ')
+  return what ? what.charAt(0).toUpperCase() + what.slice(1) : e.title
+}
+
+// changesOf is what the title does not already say.
+function changesOf(e: TimelineEvent): string[] {
+  if (e.kind === 'alert' || !e.changes) return []
+  if (!plain(e)) return e.changes
+  // The image of a commit is named after the commit.
+  return e.commit ? e.changes.filter((c) => !c.startsWith('image ')) : []
+}
 
 function lasted(from: string, to: string) {
   const m = Math.max(1, Math.round((Date.parse(to) - Date.parse(from)) / 60_000))
@@ -74,13 +93,14 @@ export function StatusPill({ e }: { e: TimelineEvent }) {
 
 function Row({ e, project, admin }: { e: TimelineEvent; project: string; admin: boolean }) {
   const l = look[e.kind] ?? look.action
+  const changes = changesOf(e)
   return (
     <li className="flex gap-3 px-5 py-3">
       <span className={`mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg ring-1 ${l.ring}`}><Icon name={l.icon} /></span>
       {/* On a wide page a row reads from the left: when, what, and what changed. */}
       <div className="min-w-0 flex-1 3xl:grid 3xl:grid-cols-[minmax(0,32rem)_minmax(0,1fr)] 3xl:items-start 3xl:gap-x-8">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-          <span className="font-medium text-zinc-100">{e.title}</span>
+          <span className="min-w-0 break-words font-medium text-zinc-100">{eventTitle(e)}</span>
           {e.service && (
             <Link to={servicePath(project, e.environment, e.service, l.tab)} className="rounded-md bg-raised px-1.5 py-0.5 font-mono text-xs text-zinc-300 hover:text-zinc-100">
               {e.service}
@@ -90,9 +110,11 @@ function Row({ e, project, admin }: { e: TimelineEvent; project: string; admin: 
           <StatusPill e={e} />
         </div>
         <div className="min-w-0 3xl:row-span-2 3xl:pt-0.5 3xl:[&>:first-child]:mt-0">
-        {e.changes && e.changes.length > 0 && e.kind !== 'alert' && (
-          <ul className="mt-1.5 flex flex-wrap gap-1.5">
-            {e.changes.map((c, i) => <li key={i} className="rounded-md border border-line px-1.5 py-0.5 font-mono text-xs text-zinc-300">{c}</li>)}
+        {(changes.length > 0 || e.commit || plain(e)) && (
+          <ul className="mt-1.5 flex flex-wrap items-center gap-1.5">
+            {plain(e) && <li className="text-xs text-zinc-500">Deploy #{e.number}</li>}
+            {e.commit && <li title="Commit" className="font-mono text-xs text-zinc-500">{e.commit.slice(0, 7)}</li>}
+            {changes.map((c, i) => <li key={i} className="rounded-md border border-line px-1.5 py-0.5 font-mono text-xs text-zinc-300">{c}</li>)}
           </ul>
         )}
         {e.message && <p className={`mt-1 text-xs ${problem(e) ? 'text-rose-300/90' : 'text-zinc-400'}`}>{e.message}</p>}
@@ -109,7 +131,7 @@ function Row({ e, project, admin }: { e: TimelineEvent; project: string; admin: 
           </p>
         )}
       </div>
-      <time dateTime={e.at} title={new Date(e.at).toLocaleString()} className="shrink-0 pt-0.5 text-xs tabular-nums text-zinc-500 3xl:-order-1 3xl:w-16 3xl:pt-1.5">{clock(e.at)}</time>
+      <time dateTime={e.at} title={exact(e.at)} className="shrink-0 pt-0.5 text-xs tabular-nums text-zinc-500 3xl:-order-1 3xl:w-16 3xl:pt-1.5">{clock(e.at)}</time>
     </li>
   )
 }
@@ -169,7 +191,7 @@ export function Timeline({ project, env, services, admin, onAudit }: {
   const visible = events.filter((e) => show === 'all' || (show === 'problems' ? problem(e) : CHANGE_KINDS.includes(e.kind) && !problem(e)))
   const days: { day: string; events: TimelineEvent[] }[] = []
   for (const e of visible) {
-    const d = day(e.at)
+    const d = longDay(e.at)
     if (days[days.length - 1]?.day !== d) days.push({ day: d, events: [] })
     days[days.length - 1].events.push(e)
   }

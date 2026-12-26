@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { api, type CronInput, type CronJob, type CronOverlap, type CronRun, type CronRunStatus, type Service } from '../api'
+import { zoned } from '../clock'
 import { useResource } from '../live'
 import { Button, Code, Confirm, ErrorNote, Field, Icon, Input, Modal, Pill, Time, duration, type Tone } from '../ui'
 
@@ -51,16 +52,6 @@ const browserZone = (() => {
     return ''
   }
 })()
-
-// fmt shows an instant in a zone; an unknown zone falls back to the browser's.
-function fmt(iso: string, timeZone?: string): string {
-  const o: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }
-  try {
-    return new Date(iso).toLocaleString(undefined, { ...o, timeZone })
-  } catch {
-    return new Date(iso).toLocaleString(undefined, o)
-  }
-}
 
 const apiError = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
@@ -193,7 +184,7 @@ function JobRow({ job: j, open, deploy, busy, onSelect, onRun, onEdit, onToggle,
           </div>
           <div className="truncate font-mono text-xs text-zinc-500" title={j.command}>{j.command}</div>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-zinc-500">
-            <span>Next: {next ? <time dateTime={next} title={`${fmt(next, j.timezone)} (${j.timezone})\n${fmt(next)} (your time)`}><Time iso={next} /></time> : <span>{j.enabled ? '—' : 'not scheduled'}</span>}</span>
+            <span>Next: {next ? <time dateTime={next} title={`${zoned(next, j.timezone)} (${j.timezone})\n${zoned(next)} (your time)`}><Time iso={next} /></time> : <span>{j.enabled ? '—' : 'not scheduled'}</span>}</span>
             <span className="flex items-center gap-1.5">Last:{' '}
               {j.last_run ? <><RunPill run={j.last_run} /> <Time iso={j.last_run.finished_at ?? j.last_run.started_at ?? j.last_run.created_at} /></> : <span>never run</span>}
             </span>
@@ -236,7 +227,7 @@ function Runs({ s, job }: { s: Service; job: CronJob }) {
     <Section title={`Runs of ${job.name}`} hint="newest first, up to 100">
       {next.length > 0 && (
         <p className="mb-2.5 text-xs text-zinc-500">
-          Next: {next.slice(0, 3).map((t, i) => <span key={t}>{i > 0 && ', '}<time dateTime={t} title={`${fmt(t)} (your time)`}>{fmt(t, job.timezone)}</time></span>)} <span>({job.timezone})</span>
+          Next: {next.slice(0, 3).map((t, i) => <span key={t}>{i > 0 && ', '}<time dateTime={t} title={`${zoned(t)} (your time)`}>{zoned(t, job.timezone)}</time></span>)} <span>({job.timezone})</span>
         </p>
       )}
       {runs.error && !runs.data ? <ErrorNote>{runs.error}</ErrorNote> : list.length === 0 ? (
@@ -413,8 +404,8 @@ function CronForm({ job, taken, onClose, onSave }: { job?: CronJob; taken: strin
               <ul className={`space-y-0.5 ${preview.loading ? 'opacity-50' : ''}`}>
                 {preview.runs.slice(0, 5).map((t) => (
                   <li key={t} className="flex justify-between gap-3 text-zinc-300">
-                    <span>{fmt(t, zone)} <span className="text-zinc-500">{zone}</span></span>
-                    {zone !== browserZone && browserZone && <span className="text-zinc-500">{fmt(t)} your time</span>}
+                    <span>{zoned(t, zone)} <span className="text-zinc-500">{zone}</span></span>
+                    {zone !== browserZone && browserZone && <span className="text-zinc-500">{zoned(t)} your time</span>}
                   </li>
                 ))}
               </ul>

@@ -4,18 +4,20 @@ import { healthOf, inTrouble, plural, runsOn, useCluster } from '../cluster'
 import type { Health } from '../diagnose'
 import { target, title } from '../Inbox'
 import { useResource } from '../live'
-import { useMe } from '../me'
-import { Link, label, serverPath, servicePath } from '../router'
-import { Button, ErrorNote, Icon, Page, Skeleton, StatusDot, Time, localTimes, type IconName, type Tone } from '../ui'
+import { useCan, useMe } from '../me'
+import { Link, label, navigate, serverPath, servicePath } from '../router'
+import { Button, ErrorNote, Icon, Modal, Page, Skeleton, StatusDot, Time, localTimes, type IconName, type Tone } from '../ui'
 import { GetStarted, NewProject, ProjectCard } from './Projects'
-import { look, StatusPill } from './Timeline'
+import { PlanCard } from './Plans'
+import { canRestart, Restart } from './Restart'
+import { eventTitle, look, StatusPill } from './Timeline'
 import { number, share } from './Traffic'
 
 // The home page: whether everything is fine, what needs someone, and what
 // happened last, over all projects. See docs/adr/0074-home-page.md.
 
 // weight orders them: apps that fail, a server that holds some, then the rest.
-type Trouble = { id: string; weight: number; project?: string; tone: Tone; what: string; where: string; detail?: string; to: string; at?: string }
+type Trouble = { id: string; weight: number; project?: string; tone: Tone; what: string; where: string; detail?: string; to: string; at?: string; app?: Service; plan?: number }
 
 const key = (s: { project?: string; environment?: string; service?: string }) => `${s.project}/${s.environment || 'production'}/${s.service}`
 
@@ -26,6 +28,7 @@ function troubles(open: InboxItem[], services: { s: Service; h: Health }[], node
     id: i.id, weight: i.kind === 'approval' ? 1 : 3, project: i.project, tone: i.kind === 'approval' ? 'warn' : 'bad', what: title(i),
     where: i.service && i.project ? label({ project: i.project, environment: i.environment, name: i.service }) : i.subject ?? '',
     detail: localTimes(i.message), to: target(i), at: i.at,
+    app: services.find((x) => key({ ...x.s, service: x.s.name }) === key(i))?.s, plan: i.kind === 'approval' ? Number(i.id.split(':')[1]) || undefined : undefined,
   }))
   const told = new Set(open.filter((i) => i.service).map(key))
   const alerted = open.filter((i) => i.rule === 'node_offline').map((i) => i.subject ?? '')
@@ -39,7 +42,7 @@ function troubles(open: InboxItem[], services: { s: Service; h: Health }[], node
     if (h.tone !== 'bad' && h.tone !== 'warn') continue
     // An app on a server that is away is told of with the server.
     if (told.has(key({ ...s, service: s.name })) || (s.node_id && nodes.some((n) => n.id === s.node_id && !n.connected))) continue
-    out.push({ id: s.id, weight: h.tone === 'bad' ? 3 : 1, project: s.project, at: s.status?.trouble?.at, tone: h.tone, what: h.label, where: label(s), detail: h.detail, to: servicePath(s.project, s.environment, s.name) })
+    out.push({ id: s.id, weight: h.tone === 'bad' ? 3 : 1, project: s.project, at: s.status?.trouble?.at, tone: h.tone, what: h.label, where: label(s), detail: h.detail, to: servicePath(s.project, s.environment, s.name), app: s })
   }
   return out.sort((a, b) => b.weight - a.weight)
 }
@@ -148,12 +151,15 @@ const FIRST = 5
 
 function Attention({ list }: { list: Trouble[] }) {
   const [all, setAll] = useState(false)
+  const [restart, setRestart] = useState<Service | null>(null)
+  const [plan, setPlan] = useState<{ project: string; id: number } | null>(null)
+  const deploy = useCan('developer')
   return (
     <section aria-label="Needs attention" className="overflow-hidden rounded-2xl border border-line bg-panel">
       <ul className="divide-y divide-line">
         {list.slice(0, all ? undefined : FIRST).map((t) => (
-          <li key={t.id}>
-            <Link to={t.to} className="flex items-start gap-3 px-5 py-3.5 hover:bg-hover/60">
+          <li key={t.id} className="transition-colors hover:bg-hover/60">
+            <Link to={t.to} className="flex items-start gap-3 px-5 py-3.5">
               <span className="flex h-5 items-center"><StatusDot tone={t.tone} /></span>
               <span className="min-w-0 flex-1">
                 <span className="flex items-baseline gap-3">
@@ -167,6 +173,14 @@ function Attention({ list }: { list: Trouble[] }) {
               </span>
               <Icon name="chevron" className="mt-1 size-3.5 shrink-0 -rotate-90 text-zinc-600" />
             </Link>
+            {t.app && (
+              <div className="-mt-1 flex flex-wrap gap-2 pb-3.5 pl-10 pr-5">
+                {t.plan && t.project && deploy
+                  ? <Button size="sm" variant="accent" onClick={() => setPlan({ project: t.project!, id: t.plan! })}><Icon name="check" className="size-3.5" />Review and approve</Button>
+                  : deploy && canRestart(t.app) && <Button size="sm" onClick={() => setRestart(t.app!)}><Icon name="refresh" className="size-3.5" />{t.app.spec.once ? 'Run again' : 'Restart'}</Button>}
+                {!t.plan && <Button size="sm" onClick={() => navigate(servicePath(t.app!.project, t.app!.environment, t.app!.name, 'logs'))}><Icon name="list" className="size-3.5" />Logs</Button>}
+              </div>
+            )}
           </li>
         ))}
       </ul>
@@ -175,7 +189,19 @@ function Attention({ list }: { list: Trouble[] }) {
           {all ? 'Show fewer' : `Show all ${list.length}`}
         </button>
       )}
+      {restart && <Restart s={restart} onClose={() => setRestart(null)} />}
+      {plan && <PlanDialog {...plan} onClose={() => setPlan(null)} />}
     </section>
+  )
+}
+
+// PlanDialog shows a fix step by step before it is approved, and how it went.
+function PlanDialog({ project, id, onClose }: { project: string; id: number; onClose: () => void }) {
+  const { data, error } = useResource(['plan', project, String(id)], () => api.plan(project, id))
+  return (
+    <Modal wide title="A fix that needs your approval" onClose={onClose}>
+      {error && !data ? <ErrorNote>{error}</ErrorNote> : data ? <PlanCard plan={data} showService /> : <Skeleton className="h-40" />}
+    </Modal>
   )
 }
 
@@ -194,10 +220,10 @@ function Activity({ events, several, loading, error }: { events: TimelineEvent[]
               <span className={`grid size-7 shrink-0 place-items-center rounded-lg ring-1 ${l.ring}`}><Icon name={l.icon} /></span>
               <span className="min-w-0 flex-1">
                 <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
-                  <span className="min-w-0 break-words text-zinc-100">{e.kind === 'alert' ? e.title.split(': ')[0] : e.title === 'Created' ? 'Service created' : e.title}</span>
+                  <span className="min-w-0 break-words text-zinc-100">{e.kind === 'alert' ? e.title.split(': ')[0] : eventTitle(e)}</span>
                   <StatusPill e={e} />
                 </span>
-                <span className="block truncate text-xs text-zinc-500">{where || e.project}{e.actor && ` · ${e.actor}`}</span>
+                <span className="block truncate text-xs text-zinc-500">{where || e.project}{e.kind === 'deploy' && e.number ? ` · #${e.number}` : ''}{e.actor && ` · ${e.actor}`}</span>
               </span>
               <span className="shrink-0 text-xs text-zinc-500"><Time iso={e.at} /></span>
             </>

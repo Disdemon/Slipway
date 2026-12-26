@@ -313,7 +313,9 @@ export function timeline(want: (s: { project: string; environment: string; servi
     for (const d of deploys.get(key(s)) ?? []) {
       const first = d.changes?.length === 1 && d.changes[0] === 'created'
       const again = d.message === 'redeploy'
+      const built = (builds.get(key(s)) ?? []).find((b) => b.deploy === d.number)
       out.push({
+        commit: built?.commit, commit_title: built?.title,
         at: d.created_at, kind: d.rollback_of ? 'rollback' : 'deploy', project: s.project, environment: s.environment, service: s.name, node_id: s.node_id, number: d.number, until: d.finished_at,
         title: d.rollback_of ? `Rolled back to #${d.rollback_of}${d.automatic ? ' automatically' : ''}` : first ? 'Created' : again ? 'Redeployed' : `Deploy #${d.number}`,
         changes: first ? undefined : d.changes, status: d.status === 'succeeded' ? 'ok' : d.status, message: again ? undefined : d.message, actor: d.automatic ? 'slipd' : actors.get(`${key(s)}#${d.number}`),
