@@ -1,6 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { APIError, api, type PasskeyChallenge, type SignInOptions, type User } from '../api'
-import { Button, ErrorNote, Icon, Mark } from '../ui'
+import { BrandMark, useName } from '../brand'
+import { Button, ErrorNote, Icon } from '../ui'
 import { cancelled, passkeysWork, usePasskey } from '../webauthn'
 
 function Field({ label, hint, ...rest }: { label: string; hint?: ReactNode } & React.InputHTMLAttributes<HTMLInputElement>) {
@@ -17,12 +18,13 @@ function Field({ label, hint, ...rest }: { label: string; hint?: ReactNode } & R
 }
 
 function Frame({ title, subtitle, children }: { title: string; subtitle: ReactNode; children: ReactNode }) {
+  const name = useName()
   return (
     <main className="flex min-h-screen items-center justify-center dot-grid p-6 text-zinc-100">
       <div className="w-full max-w-sm space-y-6 rounded-2xl border border-line bg-panel p-6 shadow-2xl shadow-black/40 sm:p-8">
         <div className="space-y-1.5">
           <div className="mb-5 flex items-center gap-2.5 text-base font-semibold tracking-tight">
-            <Mark /> Slipway
+            <BrandMark /> {name}
           </div>
           <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
           <p className="text-sm text-zinc-400">{subtitle}</p>
@@ -136,7 +138,7 @@ export function Login({ onSignedIn, options }: { onSignedIn: (u: User) => void; 
   const sso = options?.sso ?? []
   const passkeys = options?.passkeys && passkeysWork()
   return (
-    <Frame title="Sign in" subtitle="Use your Slipway account.">
+    <Frame title="Sign in" subtitle={`Use your ${useName()} account.`}>
       {ssoError && <ErrorNote>Single sign-on did not work: {ssoError}</ErrorNote>}
       {(sso.length > 0 || passkeys) && (
         <div className="space-y-2">

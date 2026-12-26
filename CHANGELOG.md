@@ -18,6 +18,9 @@ workflow fails for a tag without one.
 - Themes: eight looks, each dark and light, with an accent colour of your own,
   text size, spacing and a 24-hour or AM/PM clock. They are in Settings, under
   Appearance, and follow your account to every browser.
+- Your own name and logo on the dashboard, its sign-in page and the browser's
+  tab, and a theme that new members start with. An Admin sets them in Settings,
+  under Appearance.
 - A finer look. Charts are teal and calmer: deploys and alerts sit on a line
   above the plot instead of over it, and charts beside each other line up. A
   project's card says when it last changed and shows its day of visitors along

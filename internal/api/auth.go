@@ -220,6 +220,8 @@ type SessionResponse struct {
 	// SignIn, when nobody is signed in, lists the ways in besides a
 	// password.
 	SignIn *SignInOptions `json:"sign_in,omitempty"`
+	// Brand is the name and look of the dashboard, signed in or not.
+	Brand *state.Brand `json:"brand,omitempty"`
 }
 
 func (s *server) sessionView(u state.User) SessionResponse {
@@ -230,6 +232,11 @@ func (s *server) sessionView(u state.User) SessionResponse {
 }
 
 func (s *server) session(w http.ResponseWriter, r *http.Request) {
+	brand, err := s.cp.Brand(r.Context())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
 	p, err := s.authenticate(r)
 	if err != nil {
 		if !errors.Is(err, auth.ErrUnauthenticated) && !errors.Is(err, errForgery) {
@@ -237,10 +244,12 @@ func (s *server) session(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeJSON(w, http.StatusUnauthorized, SessionResponse{SetupNeeded: s.auth.SetupNeeded(), Error: "sign in first",
-			SignIn: s.signInOptions(r)})
+			SignIn: s.signInOptions(r), Brand: &brand})
 		return
 	}
-	writeJSON(w, http.StatusOK, s.sessionView(p.User))
+	view := s.sessionView(p.User)
+	view.Brand = &brand
+	writeJSON(w, http.StatusOK, view)
 }
 
 // LoginRequest is the body of POST /api/v1/auth/login. Code is the

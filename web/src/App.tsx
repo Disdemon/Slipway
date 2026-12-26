@@ -9,9 +9,10 @@ import { InboxButton, InboxPanel, useInbox } from './Inbox'
 import { MeContext } from './me'
 import { Alerts, AppPage, ApprovalsPage, AuditPage, DuplicateHost, Home, Login, Marketplace, PasswordGate, ProjectPage, ServerPage, Servers, Settings, Setup, TwoFactorGate, UptimePage, fetchPages } from './pages'
 import { TwoFactorBanner } from './TwoFactorBanner'
+import { BrandMark, keepBrand, useName } from './brand'
 import { loadPrefs, usePrefs } from './prefs'
 import { setTheme, type ThemeChoice } from './theme'
-import { ErrorNote, Icon, Loading, Mark, Menu, MenuItem, StatusDot, Toaster, MenuChoice, type IconName } from './ui'
+import { ErrorNote, Icon, Loading, Menu, MenuItem, StatusDot, Toaster, MenuChoice, type IconName } from './ui'
 
 type Session =
   | { kind: 'loading' }
@@ -34,6 +35,7 @@ function Gate() {
       .session()
       .then((s) => {
         if (s.user && who.current && s.user.id !== who.current) return window.location.reload()
+        keepBrand(s.brand)
         if (s.user) who.current = s.user.id
         else queries.clear()
         setSession(s.user
@@ -83,6 +85,7 @@ function Gate() {
 function Shell({ user, onUser, onSignOut }: { user: User; onUser: (u: User) => void; onSignOut: () => void }) {
   const route = useRoute()
   const [menu, setMenu] = useState(false)
+  const name = useName()
   const where = route.page === 'project' ? `${route.project}/${route.env}/${route.service ?? ''}` : route.page
   useEffect(() => setMenu(false), [where])
   useEffect(fetchPages, [])
@@ -145,7 +148,7 @@ function Shell({ user, onUser, onSignOut }: { user: User; onUser: (u: User) => v
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex h-12 shrink-0 items-center gap-3 border-b border-line px-4 md:hidden">
           <button type="button" aria-label="Menu" onClick={() => setMenu(true)} className="rounded-md p-1 text-zinc-400 hover:text-zinc-100"><Icon name="menu" /></button>
-          <Mark /> <span className="font-semibold">Slipway</span>
+          <BrandMark /> <span className="truncate font-semibold">{name}</span>
           <InboxButton unread={inbox.unread} open={inboxOpen} className="ml-auto" />
         </div>
         {route.page !== 'settings' && <TwoFactorBanner user={user} />}
@@ -160,6 +163,7 @@ function Shell({ user, onUser, onSignOut }: { user: User; onUser: (u: User) => v
 }
 
 function Sidebar({ user, onSignOut, open, inbox }: { user: User; onSignOut: () => void; open: boolean; inbox: ReactNode }) {
+  const name = useName()
   const route = useRoute()
   const { connected } = useLive()
   const { data } = useCluster()
@@ -181,7 +185,7 @@ function Sidebar({ user, onSignOut, open, inbox }: { user: User; onSignOut: () =
   return (
     <aside className={`fixed inset-y-0 left-0 z-40 flex w-60 shrink-0 flex-col border-r border-line bg-panel transition-transform md:static md:translate-x-0 ${open ? 'translate-x-0' : '-translate-x-full'}`}>
       <div className="flex h-14 items-center gap-2.5 pl-4 pr-3">
-        <Link to="/" className="flex items-center gap-2.5 font-semibold tracking-tight"><Mark /> Slipway</Link>
+        <Link to="/" className="flex min-w-0 items-center gap-2.5 font-semibold tracking-tight"><BrandMark /> <span className="truncate">{name}</span></Link>
         {inbox}
       </div>
       <div className="px-3">

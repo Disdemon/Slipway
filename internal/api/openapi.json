@@ -793,6 +793,26 @@
     },
     "type": "object"
    },
+   "Brand": {
+    "description": "The name and look a team gives its dashboard. What is empty is Slipway's own.",
+    "properties": {
+     "accent": {
+      "type": "string"
+     },
+     "logo": {
+      "description": "Names the logo's content, and changes with it.",
+      "type": "string"
+     },
+     "look": {
+      "description": "`look` and `accent` are for members who have not chosen theirs.",
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "Build": {
     "description": "One build of a service.",
     "properties": {
@@ -7783,6 +7803,21 @@
     ],
     "type": "object"
    },
+   "SetBrandRequest": {
+    "description": "",
+    "properties": {
+     "accent": {
+      "type": "string"
+     },
+     "look": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
    "SetBuilderRequest": {
     "description": "The limits of all builds on the node together. 0 or no body means half the node's cores or memory.",
     "properties": {
@@ -11619,6 +11654,186 @@
     "summary": "Set where backups are kept",
     "tags": [
      "Databases, files and backups"
+    ],
+    "x-role": "Admin"
+   }
+  },
+  "/api/v1/brand": {
+   "get": {
+    "description": "Anyone can read it: the sign-in page shows it.",
+    "operationId": "showDashboardNameAndLook",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Brand"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "security": [],
+    "summary": "Show the dashboard's name and look",
+    "tags": [
+     "Members and tokens"
+    ]
+   },
+   "put": {
+    "description": "look and accent are for members who have not chosen theirs. What you leave out goes back to Slipway's own; the logo stays.",
+    "operationId": "changeDashboardNameAndLook",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "example": {
+        "name": "Acme Cloud",
+        "accent": "#f97316"
+       },
+       "schema": {
+        "$ref": "#/components/schemas/SetBrandRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Brand"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Change the dashboard's name and look",
+    "tags": [
+     "Members and tokens"
+    ],
+    "x-role": "Admin"
+   }
+  },
+  "/api/v1/brand/logo": {
+   "delete": {
+    "operationId": "goBackToSlipwayLogo",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Brand"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Go back to Slipway's logo",
+    "tags": [
+     "Members and tokens"
+    ],
+    "x-role": "Admin"
+   },
+   "get": {
+    "operationId": "showLogo",
+    "parameters": [
+     {
+      "description": "The logo's version. With it, the answer may be cached.",
+      "in": "query",
+      "name": "v",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "security": [],
+    "summary": "Show the logo",
+    "tags": [
+     "Members and tokens"
+    ]
+   },
+   "put": {
+    "description": "The body is the picture: PNG, JPEG, WebP or SVG, at most 512 KB.",
+    "operationId": "changeLogo",
+    "requestBody": {
+     "content": {
+      "application/octet-stream": {}
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Brand"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Change the logo",
+    "tags": [
+     "Members and tokens"
     ],
     "x-role": "Admin"
    }
@@ -24905,6 +25120,11 @@
     "removeMember",
     "showTeamSettings",
     "changeTeamSettings",
+    "showDashboardNameAndLook",
+    "changeDashboardNameAndLook",
+    "showLogo",
+    "changeLogo",
+    "goBackToSlipwayLogo",
     "showSingleSignOn",
     "setUpSingleSignOnProvider",
     "removeSingleSignOnProvider"
