@@ -166,7 +166,7 @@ export function Home() {
         )}
       about={services.length > 0 && (
         <span className="flex flex-wrap items-center gap-x-5 gap-y-1">
-          <span>{plural(services.length, 'service')} in {plural(projects.length, 'project')}</span>
+          <span>{plural(services.length, 'app')} in {plural(projects.length, 'project')}</span>
           <Link to="/servers" className="hover:text-zinc-100">{plural(nodes.length, 'server')}</Link>
           {requests > 0 && <span>{number(requests)} requests in 24 hours, {share(failed, requests)} failed</span>}
           {busy.length > 0 && <span className="flex items-center gap-2"><StatusDot tone="busy" />{inTrouble(busy, 'deploying')}</span>}
@@ -343,7 +343,7 @@ function ServerList({ nodes, services }: { nodes: Node[]; services: Service[] })
                 <span className="flex items-center gap-2.5 text-sm">
                   <StatusDot tone={n.connected ? 'ok' : held ? 'bad' : 'warn'} />
                   <span className="min-w-0 flex-1 truncate text-zinc-100">{n.hostname}</span>
-                  <span className="text-xs text-zinc-500">{n.connected ? plural(held, 'service') : 'Not connected'}</span>
+                  <span className="text-xs text-zinc-500">{n.connected ? plural(held, 'app') : 'Not connected'}</span>
                 </span>
                 {c && n.connected && (
                   <span className="mt-2 flex items-center gap-3 pl-[18px] text-xs text-zinc-500">

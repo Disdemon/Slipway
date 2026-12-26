@@ -12,6 +12,7 @@ function page<K extends string, C extends ComponentType<any>>(load: () => Promis
 
 export const Home = page(() => import('./Home'), 'Home')
 export const ProjectPage = page(() => import('./Project'), 'ProjectPage')
+export const EverythingPage = page(() => import('./Everything'), 'EverythingPage')
 export const Servers = page(() => import('./Servers'), 'Servers')
 export const ServerPage = page(() => import('./Server'), 'ServerPage')
 export const Marketplace = page(() => import('./Marketplace'), 'Marketplace')

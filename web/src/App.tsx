@@ -7,7 +7,7 @@ import { Shortcuts } from './Shortcuts'
 import { Link, navigate, useRoute } from './router'
 import { InboxButton, InboxPanel, useInbox } from './Inbox'
 import { MeContext } from './me'
-import { Alerts, AppPage, ApprovalsPage, AuditPage, DuplicateHost, Home, Login, Marketplace, PasswordGate, ProjectPage, ServerPage, Servers, Settings, Setup, TwoFactorGate, UptimePage, fetchPages } from './pages'
+import { Alerts, AppPage, ApprovalsPage, AuditPage, DuplicateHost, EverythingPage, Home, Login, Marketplace, PasswordGate, ProjectPage, ServerPage, Servers, Settings, Setup, TwoFactorGate, UptimePage, fetchPages } from './pages'
 import { TwoFactorBanner } from './TwoFactorBanner'
 import { BrandMark, keepBrand, useName } from './brand'
 import { loadPrefs, usePrefs } from './prefs'
@@ -103,6 +103,9 @@ function Shell({ user, onUser, onSignOut }: { user: User; onUser: (u: User) => v
   switch (route.page) {
     case 'projects':
       page = <Home />
+      break
+    case 'everything':
+      page = <EverythingPage tab={route.tab} />
       break
     case 'servers':
       page = <Servers />
@@ -200,6 +203,7 @@ function Sidebar({ user, onSignOut, open, inbox }: { user: User; onSignOut: () =
       <nav className="mt-4 min-h-0 flex-1 space-y-0.5 overflow-y-auto px-3">
         {item('/', 'home', 'Home', route.page === 'projects')}
         {data && <SidebarProjects projects={projects} services={data.services} nodes={data.nodes} current={current} />}
+        {item('/everything', 'list', 'Everything', route.page === 'everything')}
         {item('/marketplace', 'tidy', 'Marketplace', route.page === 'marketplace' || route.page === 'app')}
         {item('/servers', 'server', 'Servers', route.page === 'servers' || route.page === 'server',
           data && <span className="text-xs tabular-nums text-zinc-500">{data.nodes.filter((n) => n.connected).length}/{data.nodes.length}</span>)}

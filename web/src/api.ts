@@ -593,6 +593,8 @@ export type TemplateDeploy = { stack: Stack; notes: string; credentials: { servi
 // path, and notes on what to do by hand.
 export type Ejected = { files: Record<string, string>; notes: string[] }
 
+const filled = (q: object) => Object.entries(q).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => [k, String(v)])
+
 // withQuery adds params to a path that may already have a query.
 const withQuery = (path: string, params: URLSearchParams) => `${path}${path.includes('?') ? '&' : '?'}${params}`
 
@@ -781,6 +783,13 @@ export type TimelinePage = { events: TimelineEvent[]; next?: string }
 export type TimelineQuery = { environment?: string; service?: string; since?: string; before?: string; range?: MetricsRange; limit?: number }
 
 // Observability (ADR-014).
+// Every project's deploys, backups and requests (ADR-099).
+export type RecordQuery = { project?: string; environment?: string; status?: string; kind?: string; q?: string; before?: string; limit?: number }
+type RecordOf = { service_id: string; project: string; environment: string; service: string }
+// A build that made no deploy has build, and number 0.
+export type DeployRecord = RecordOf & DeploySummary & { created_at: string; finished_at?: string; changes?: string[]; commit?: string; commit_title?: string; build?: number; build_status?: BuildStatus; actor?: string }
+export type BackupRecord = RecordOf & Backup
+export type RequestsNow = S['RequestsNow']
 export type MetricsRange = '1h' | '6h' | '24h' | '7d'
 export type MetricPoint = S['MetricPoint']
 export type Metrics = Narrow<S['Metrics'], { range: MetricsRange }>
@@ -1591,6 +1600,10 @@ export const api = {
     call<Metrics>('GET', `/api/v1/nodes/${encodeURIComponent(id)}/metrics?range=${range}`),
   alerts: (firing = false) => call<{ alerts: Alert[] }>('GET', `/api/v1/alerts${firing ? '?firing=1' : ''}`).then((r) => r.alerts),
   overview: () => call<Overview>('GET', '/api/v1/overview'),
+  allDeploys: (q: RecordQuery) => call<{ deploys: DeployRecord[]; next?: string }>('GET', withQuery('/api/v1/deploys', new URLSearchParams(filled(q)))),
+  allBackups: (q: RecordQuery) => call<{ backups: BackupRecord[]; next?: string }>('GET', withQuery('/api/v1/backups', new URLSearchParams(filled(q)))),
+  newestBackups: () => call<{ backups: BackupRecord[] }>('GET', '/api/v1/backups/newest').then((r) => r.backups),
+  requestsNow: () => call<{ services: RequestsNow[] }>('GET', '/api/v1/requests').then((r) => r.services),
   inbox: () => call<{ items: InboxItem[]; unread: number }>('GET', '/api/v1/inbox'),
   readInbox: (items: string[]) => call<void>('POST', '/api/v1/inbox/read', { items }),
   alertRules: (project?: string) => call<{ rules: AlertRule[] }>('GET', alertRulesPath(project)).then((r) => r.rules),

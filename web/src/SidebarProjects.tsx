@@ -35,7 +35,7 @@ export function SidebarProjects({ projects, services, nodes, current }: { projec
         accessibility={{ screenReaderInstructions: { draggable: 'Press space to pick it up, the arrow keys to move it, and space again to let go.' } }}>
         <SortableContext items={shown.map((p) => p.name)} strategy={verticalListSortingStrategy}>
           {shown.map((p) => (
-            <Row key={p.id} name={p.name} active={p.name === current} color={prefs.colors?.[p.name]} pinned={!!prefs.pinned?.includes(p.name)}
+            <Row key={p.id} name={p.name} active={p.name === current} open={menu?.name === p.name} color={prefs.colors?.[p.name]} pinned={!!prefs.pinned?.includes(p.name)}
               health={worst(services.filter((s) => s.project === p.name), nodes)} onMenu={(x, y) => setMenu({ name: p.name, x, y })} />
           ))}
         </SortableContext>
@@ -45,12 +45,12 @@ export function SidebarProjects({ projects, services, nodes, current }: { projec
   )
 }
 
-function Row({ name, active, color, pinned, health: h, onMenu }: { name: string; active: boolean; color?: string; pinned: boolean; health: ReturnType<typeof worst>; onMenu: (x: number, y: number) => void }) {
+function Row({ name, active, open, color, pinned, health: h, onMenu }: { name: string; active: boolean; open: boolean; color?: string; pinned: boolean; health: ReturnType<typeof worst>; onMenu: (x: number, y: number) => void }) {
   const { setNodeRef, listeners, attributes, transform, transition, isDragging } = useSortable({ id: name })
   return (
     <div ref={setNodeRef} style={{ transform: CSS.Translate.toString(transform), transition }} {...listeners} onDragStart={(e) => e.preventDefault()}
       onContextMenu={(e) => { e.preventDefault(); onMenu(e.clientX, e.clientY) }}
-      className={`group/project relative rounded-lg transition-colors ${isDragging ? 'z-10 bg-raised shadow-lg shadow-black/30' : active ? 'bg-raised' : 'hover:bg-raised/60 has-[:focus-visible]:bg-raised/60'}`}>
+      className={`group/project relative rounded-lg transition-colors ${isDragging ? 'z-10 bg-raised shadow-lg shadow-black/30' : active ? 'bg-raised' : open ? 'bg-raised/60 ring-1 ring-line-strong' : 'hover:bg-raised/60 has-[:focus-visible]:bg-raised/60'}`}>
       <Link to={projectPath(name)} describedBy={attributes['aria-describedby']}
         className={`flex h-8 items-center gap-2.5 rounded-lg pl-9 pr-2.5 text-sm ${active ? 'text-zinc-100' : 'text-zinc-400 group-hover/project:text-zinc-100'}`}>
         <span className="absolute left-[13px] grid size-3 place-items-center">
@@ -82,6 +82,7 @@ function ProjectMenu({ name, at, onClose }: { name: string; at: { x: number; y: 
   }
   return (
     <ContextMenu at={at} label={`${name} in the sidebar`} onClose={onClose}>
+      <div className="max-w-56 truncate px-2.5 pb-1.5 pt-1 text-sm font-medium text-zinc-100">{name}</div>
       <MenuItem onClick={() => setProjects(p, { pinned: pinned ? p.pinned!.filter((n) => n !== name) : [...(p.pinned ?? []), name] })}>
         <Icon name="pin" className="text-zinc-500" />{pinned ? 'Unpin' : 'Pin to the top'}
       </MenuItem>
@@ -90,7 +91,7 @@ function ProjectMenu({ name, at, onClose }: { name: string; at: { x: number; y: 
       <MenuChoice label="Color" value={color ?? ''} onChange={(c) => paint(c || undefined)}
         options={[{ value: '', title: 'None', label: <Icon name="x" className="size-3" /> }, ...accents.map((c, i) => ({ value: c, title: colorNames[i], label: <span className="size-3.5 rounded-[4px]" style={{ background: c }} /> }))]} />
       <MenuRule />
-      <div className="px-2.5 pb-1.5 pt-1 text-xs text-zinc-500">Order of projects</div>
+      <div className="px-2.5 pb-1.5 pt-1 text-xs text-zinc-500">Order of all projects</div>
       <MenuChoice label="Order of projects" value={p.sort ?? 'name'} onChange={(sort) => setProjects(p, { sort })} options={orders} />
     </ContextMenu>
   )

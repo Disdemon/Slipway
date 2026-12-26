@@ -376,6 +376,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/backups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the backups of every project
+         * @description Backups, restores and restore checks, newest first. When there is more, next is the before of the next page.
+         */
+        get: operations["listBackupsOfEveryProject"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/backups/newest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Show every service's newest backup
+         * @description The newest that succeeded and the newest that failed of each.
+         */
+        get: operations["showEveryServiceNewestBackup"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/brand": {
         parameters: {
             query?: never;
@@ -630,6 +670,26 @@ export interface paths {
         };
         /** Show when a schedule runs next */
         get: operations["showWhenScheduleRunsNext"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/deploys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the deploys of every project
+         * @description Newest first. When there is more, next is the before of the next page.
+         */
+        get: operations["listDeploysOfEveryProject"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3260,6 +3320,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Show how many requests every service gets now
+         * @description Requests a minute over the last five minutes, and the share of them that fails. A service that gets none is left out.
+         */
+        get: operations["showHowManyRequestsEveryServiceGetsNow"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/services": {
         parameters: {
             query?: never;
@@ -3970,6 +4050,49 @@ export interface components {
             target_time?: string | null;
             trigger: string;
         };
+        BackupPage: {
+            backups: components["schemas"]["BackupRecord"][];
+            /** Format: date-time */
+            next?: string | null;
+        };
+        /** @description A backup, restore or drill in a list of several services'. */
+        BackupRecord: {
+            /** @description How many bytes a restic backup added to the repository. */
+            added?: number;
+            /** @description The backup a restore of volumes waits for: the one it makes of what is there first. */
+            after?: number;
+            /** @description What a database backup counted right after it was made, or what a drill's copy held; null when not counted. */
+            counts?: components["schemas"]["Counts"] | null;
+            /** Format: date-time */
+            created_at: string;
+            engine: string;
+            environment: string;
+            /** Format: date-time */
+            finished_at?: string | null;
+            /** @description Restic for a volume backup that is a snapshot in the service's repository, and empty for a whole archive. */
+            format?: string;
+            /** @description The object's key in the bucket, under the storage's prefix. */
+            key: string;
+            /** @enum {string} */
+            kind: "backup" | "base" | "drill" | "pitr" | "restore";
+            message?: string;
+            number: number;
+            project: string;
+            /** @description The backup a restore restores. */
+            restore_of?: number;
+            service: string;
+            service_id: string;
+            size?: number;
+            snapshot?: string;
+            /** @enum {string} */
+            status: "failed" | "queued" | "running" | "succeeded";
+            /**
+             * Format: date-time
+             * @description The time a point-in-time restore recovers to; null for all of the log that was shipped.
+             */
+            target_time?: string | null;
+            trigger: string;
+        };
         BackupRepositoriesResponse: {
             repositories: components["schemas"]["BackupRepositoryView"][];
         };
@@ -4565,6 +4688,46 @@ export interface components {
             error?: string;
             message?: string;
             service?: string;
+        };
+        /** @description The body of GET /api/v1/deploys, and next the before= of the next older page, if there may be one. */
+        DeployPage: {
+            deploys: components["schemas"]["DeployRecord"][];
+            /** Format: date-time */
+            next?: string | null;
+        };
+        /** @description A deploy in a list of several services', or a build that made none: then its number is 0, and its status the deploy's that is closest. */
+        DeployRecord: {
+            /** @description Who made it; the API shows it to admins only. */
+            actor?: string;
+            /** @description Marks a rollback slipd made because a deploy failed. */
+            automatic?: boolean;
+            /** @description The build that made no deploy, and `build_status` how far it got. */
+            build?: number;
+            /** @enum {string} */
+            build_status?: "canceled" | "ci_failed" | "failed" | "queued" | "running" | "succeeded" | "waiting";
+            changes?: string[];
+            /** @description What it was built from, and `commit_title` the first line of its message. */
+            commit?: string;
+            commit_title?: string;
+            /** Format: date-time */
+            created_at: string;
+            environment: string;
+            /** Format: date-time */
+            finished_at?: string | null;
+            message?: string;
+            number: number;
+            /**
+             * @description Says how the pre-deploy command went, once it finished.
+             * @enum {string}
+             */
+            pre_deploy_status?: "failed" | "succeeded";
+            project: string;
+            /** @description The deploy whose spec a rollback restores. */
+            rollback_of?: number;
+            service: string;
+            service_id: string;
+            /** @enum {string} */
+            status: "failed" | "pending" | "succeeded" | "superseded";
         };
         /** @description A deploy without its spec. */
         DeploySummary: {
@@ -6057,6 +6220,15 @@ export interface components {
             redirects: number;
             requests: number;
             server_errors: number;
+        };
+        /** @description How many requests a service gets a minute, and the share of them that fails on the server, from 0 to 1. */
+        RequestsNow: {
+            failing: number;
+            per_minute: number;
+            service_id: string;
+        };
+        RequestsNowList: {
+            services: components["schemas"]["RequestsNow"][];
         };
         /** @description Set on a database a point-in-time restore made. */
         RestoredFrom: {
@@ -8062,6 +8234,79 @@ export interface operations {
             };
         };
     };
+    listBackupsOfEveryProject: {
+        parameters: {
+            query?: {
+                /** @description Only of environments with this name, or other for all but production. */
+                environment?: string;
+                /** @description Only from before this time. For the next page, give the next of this one. */
+                before?: string;
+                /** @description Only this kind: backup, restore, drill, base or pitr. */
+                kind?: string;
+                /** @description The most to return. */
+                limit?: number;
+                /** @description Only of this project. Default: all you can reach. */
+                project?: string;
+                /** @description Only those whose service, project or environment has this. */
+                q?: string;
+                /** @description Only those that are queued, running, succeeded or failed. */
+                status?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupPage"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    showEveryServiceNewestBackup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupPage"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     showDashboardNameAndLook: {
         parameters: {
             query?: never;
@@ -8672,6 +8917,48 @@ export interface operations {
                     "application/json": {
                         next_runs: string[];
                     };
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listDeploysOfEveryProject: {
+        parameters: {
+            query?: {
+                /** @description Only of environments with this name, or other for all but production. */
+                environment?: string;
+                /** @description Only from before this time. For the next page, give the next of this one. */
+                before?: string;
+                /** @description The most to return. */
+                limit?: number;
+                /** @description Only of this project. Default: all you can reach. */
+                project?: string;
+                /** @description Only those whose service, project, environment or commit has this. */
+                q?: string;
+                /** @description Only those that are pending, succeeded, failed or superseded. */
+                status?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeployPage"];
                 };
             };
             /** @description What is wrong. */
@@ -15652,6 +15939,35 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    showHowManyRequestsEveryServiceGetsNow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestsNowList"];
+                };
             };
             /** @description What is wrong. */
             default: {

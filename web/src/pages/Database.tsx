@@ -20,7 +20,7 @@ export const engines: { id: Engine; label: string; blurb: string; version: strin
   { id: 'garage', label: 'File storage', blurb: 'Uploads and pictures, S3-compatible', version: '2.6.0', name: 'files' },
 ]
 
-const schedules: { id: BackupSchedule; label: string }[] = [
+export const schedules: { id: BackupSchedule; label: string }[] = [
   { id: '', label: 'Only when asked' },
   { id: 'hourly', label: 'Every hour' },
   { id: 'daily', label: 'Every day' },
@@ -39,7 +39,7 @@ export const connectVars = (e?: Engine) => (e === 'garage' ? ['AWS_ENDPOINT_URL_
 // whatOf names an engine in a sentence.
 export const whatOf = (e: Engine) => (e === 'garage' ? 'file storage' : `${engines.find((x) => x.id === e)?.label ?? e} database`)
 
-function Select<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: { id: T; label: string }[] }) {
+export function Select<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: { id: T; label: string }[] }) {
   return (
     <select value={value} onChange={(e) => onChange(e.target.value as T)}
       className="h-9 w-full rounded-lg border border-line bg-raised px-2.5 text-sm text-zinc-100 outline-none focus:border-accent">
@@ -138,7 +138,7 @@ function AppLink({ a, add, onConnect }: { a: Service; add?: boolean; onConnect?:
   )
 }
 
-const statusTone: Record<Backup['status'], Tone> = { queued: 'busy', running: 'busy', succeeded: 'ok', failed: 'bad' }
+export const statusTone: Record<Backup['status'], Tone> = { queued: 'busy', running: 'busy', succeeded: 'ok', failed: 'bad' }
 
 export function formatSize(n?: number) {
   if (!n) return '—'

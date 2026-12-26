@@ -184,7 +184,7 @@ export function AddPanel({ on, admin, services, nodes, projects, onToggle, onClo
   const glyph = (name: string) => <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-raised text-zinc-400"><Icon name={name} /></span>
   const lists: [string, ReactNode[]][] = [
     ['General', ([['projects', 'layers', 'All projects'], ['activity', 'pulse', 'Latest activity'], ['servers', 'server', 'Servers'], ['todo', 'check', 'When you have a moment']] as const)
-      .filter(([kind, , name]) => has(name) && (kind !== 'todo' || admin)).map(([kind, icon, name]) => row(kind, glyph(icon), name, '', chip('Show', { kind })))],
+      .filter(([kind, , name]) => has(name) && (kind !== 'todo' || admin)).map(([kind, icon, name]) => row(kind, glyph(icon), name, '', chip(on({ kind }) ? 'On Home' : 'Show', { kind })))],
     ['Projects', projects.filter((p) => has(p.name)).map((p) => row(p.id, glyph('layers'), p.name, '', chip('Card', { kind: 'project', project: p.name })))],
     ['Apps', services.filter((s) => !s.preview && has(`${s.project} ${s.name}`)).map((s) => row(s.id, <ServiceTile service={s} />, s.name, `${s.project}${s.environment === PRODUCTION ? '' : ` / ${s.environment}`}`,
       <>{chip('Card', { kind: 'app', ...thingOf(s) })}{(s.database ? boxCharts : appCharts).map((c) => chip(chartNames[c], { kind: 'chart', chart: c, ...thingOf(s) }))}</>))],

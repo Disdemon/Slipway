@@ -82,7 +82,7 @@ export function AppearanceCards() {
           ))}
         </div>
         <div className="border-t border-line">
-          <Row title="Accent" about="For buttons and what is selected. Moved a little where it could not be read.">
+          <Row title="Accent" about="For buttons and what is selected. Slipway adjusts it slightly where it would be hard to read.">
             <div className="flex flex-wrap items-center gap-2">
               {accents.map((c) => (
                 <button key={c} type="button" aria-label={`Accent ${c}`} aria-pressed={accent === c} onClick={() => setPrefs({ accent: c })}
@@ -92,12 +92,12 @@ export function AppearanceCards() {
                 {!own && <Icon name="plus" className="size-3.5" />}
                 <input type="color" aria-label="Another color" value={accent ?? look[mode].accent} onChange={(e) => setPrefs({ accent: e.target.value })} className="absolute inset-0 size-full cursor-pointer opacity-0" />
               </label>
-              {p.accent && <Button size="sm" variant="ghost" onClick={() => setPrefs({ accent: undefined })}>The theme's own</Button>}
+              <Button size="sm" variant="ghost" aria-pressed={!p.accent} onClick={() => setPrefs({ accent: undefined })}>{!p.accent && <Icon name="check" className="size-3.5 text-accent-strong" />}The theme's own</Button>
             </div>
           </Row>
         </div>
       </Card>
-      <Card title="Text and room">
+      <Card title="Text and spacing">
         <div className="divide-y divide-line">
           <Row title="Text size" about="Everything grows and shrinks with it.">
             <Choice label="Text size" value={p.size ?? 100} options={[[93.75, 'Small'], [100, 'Normal'], [112.5, 'Large'], [125, 'Larger']]} onChange={(v) => setPrefs({ size: v === 100 ? undefined : v })} />
@@ -106,7 +106,7 @@ export function AppearanceCards() {
             <Choice label="Spacing" value={p.space ?? 100} options={[[86, 'Compact'], [100, 'Normal'], [114, 'Roomy']]} onChange={(v) => setPrefs({ space: v === 100 ? undefined : v })} />
           </Row>
           <Row title="Clock" about={<>In lists and charts: {clock(example)}. In logs: {clockSeconds(example)}.</>}>
-            <Choice label="Clock" value={String(p.clock ?? '')} options={[['', 'As the browser'], ['24', '24 hours'], ['12', 'AM and PM']]} onChange={(v) => setPrefs({ clock: v === '24' ? 24 : v === '12' ? 12 : undefined })} />
+            <Choice label="Clock" value={String(p.clock ?? '')} options={[['', 'Browser default'], ['24', '24 hours'], ['12', 'AM and PM']]} onChange={(v) => setPrefs({ clock: v === '24' ? 24 : v === '12' ? 12 : undefined })} />
           </Row>
         </div>
       </Card>

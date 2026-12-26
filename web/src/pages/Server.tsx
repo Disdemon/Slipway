@@ -253,7 +253,7 @@ function Runs({ here, nodes, warn, away }: { here: Service[]; nodes: Node[]; war
   // The hungriest first, so what fills a server is easy to find.
   const list = [...here].sort((a, b) => (b.in_use?.memory ?? 0) - (a.in_use?.memory ?? 0))
   return (
-    <Panel title={away ? 'Runs here, or did' : 'Runs here'} more={<span className="text-xs text-zinc-500">{plural(here.length, 'service')}</span>}>
+    <Panel title={away ? 'Runs here, or did' : 'Runs here'} more={<span className="text-xs text-zinc-500">{plural(here.length, 'app')}</span>}>
       {list.length === 0 && <p className="px-5 py-6 text-center text-sm text-zinc-500">Nothing yet. Slipway puts new apps on the server with the most room.</p>}
       <ul className="divide-y divide-line">
         {list.map((s) => {

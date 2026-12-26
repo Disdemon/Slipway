@@ -8,7 +8,7 @@ import { Modal, overlayOpen, typing } from './ui'
 
 const mac = navigator.platform.startsWith('Mac')
 const go: Record<string, [to: string, label: string]> = {
-  h: ['/', 'Home'], k: ['/marketplace', 'Marketplace'], s: ['/servers', 'Servers'], u: ['/uptime', 'Uptime'], a: ['/alerts', 'Alerts'], ',': ['/settings', 'Settings'],
+  h: ['/', 'Home'], e: ['/everything', 'Everything: apps, domains, deployments, backups'], k: ['/marketplace', 'Marketplace'], s: ['/servers', 'Servers'], u: ['/uptime', 'Uptime'], a: ['/alerts', 'Alerts'], ',': ['/settings', 'Settings'],
 }
 const inProject: Record<string, [suffix: string, label: string]> = {
   m: ['', 'Architecture'], l: ['/logs', 'Logs'], c: ['/metrics', 'Metrics'], t: ['/activity', 'Activity'],

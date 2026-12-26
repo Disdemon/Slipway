@@ -18,6 +18,9 @@ workflow fails for a tag without one.
 - Themes: eight looks, each dark and light, with an accent colour of your own,
   text size, spacing and a 24-hour or AM/PM clock. They are in Settings, under
   Appearance, and follow your account to every browser.
+- Everything, a new page: the apps, domains, deployments and backups of all your
+  projects, by status, project and environment. Save a filter to come back to
+  it. It says which apps with data are not backed up.
 - Show a project as a map, cards or a list you can sort. Select several apps to
   deploy, restart, delete or put on Home together. Pin, color and drag your
   projects in the sidebar.

@@ -94,7 +94,7 @@ function ServerCard({ n, here, notes }: { n: Node; here: Service[]; notes: { bad
       )}
       <span className="mt-auto pt-5">
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1.5 border-t border-line pt-4 text-xs text-zinc-500">
-          <span>{plural(here.length, 'service')}{n.builder && ' · builds apps'}</span>
+          <span>{plural(here.length, 'app')}{n.builder && ' · builds apps'}</span>
           {n.connected && bad.map((x) => <Status key={x.say} tone="bad"><span className="inline-block first-letter:uppercase">{x.say}</span></Status>)}
           <span className="ml-auto">{u && (u.tone ? <Pill tone={u.tone}>{u.say}</Pill> : u.say)}</span>
         </span>
