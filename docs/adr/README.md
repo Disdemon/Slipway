@@ -102,6 +102,7 @@ later record supersedes an earlier one instead.
 | [094](0094-whole-screen.md) | Pages fill the window, and an open app sits beside the map | Accepted |
 | [095](0095-themes.md) | Themes, an accent, text size and a clock of your own | Accepted |
 | [096](0096-name-and-logo.md) | A team's own name and logo | Accepted |
+| [097](0097-home-panels.md) | Home is arranged by who looks at it | Accepted |
 
 ## Template
 

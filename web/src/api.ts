@@ -1,6 +1,8 @@
 // Types and calls for the slipd API (docs/adr). Every call is same-origin;
 // changes carry X-Slipway-Request, which slipd requires with a session.
 
+import type { HomePanel } from './home'
+
 // The shapes slipd sends are named here from api.gen.ts, which is made from
 // internal/api/openapi.json: run `pnpm api-types` after that changes. Where
 // the document says less than the dashboard relies on, a type is narrowed or
@@ -1232,6 +1234,8 @@ export const api = {
   setup: (code: string, email: string, password: string) =>
     call<{ user: User }>('POST', '/api/v1/auth/setup', { code, email, password }),
   logout: () => call<void>('POST', '/api/v1/auth/logout'),
+  home: () => call<{ panels?: HomePanel[] }>('GET', '/api/v1/home'),
+  setTeamHome: (panels: HomePanel[]) => call<{ panels?: HomePanel[] }>('PUT', '/api/v1/home', { panels }),
   setBrand: (b: Pick<Brand, 'name' | 'look' | 'accent'>) => call<Brand>('PUT', '/api/v1/brand', b),
   setBrandLogo: async (file: Blob): Promise<Brand> => {
     const res = await fetch('/api/v1/brand/logo', { method: 'PUT', headers: { 'X-Slipway-Request': '1', 'Content-Type': 'application/octet-stream' }, body: file, credentials: 'same-origin' })

@@ -3818,6 +3818,58 @@
     ],
     "type": "object"
    },
+   "HomeLayout": {
+    "description": "How Home is arranged, in the body and the answer of /api/v1/home. Without panels it is the usual order.",
+    "properties": {
+     "panels": {
+      "items": {
+       "$ref": "#/components/schemas/HomePanel"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "HomePanel": {
+    "description": "One panel of the dashboard's Home, on a grid of 12 columns. Which of its names count depends on `kind`.",
+    "properties": {
+     "chart": {
+      "type": "string"
+     },
+     "environment": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string"
+     },
+     "node": {
+      "type": "string"
+     },
+     "project": {
+      "type": "string"
+     },
+     "range": {
+      "type": "string"
+     },
+     "service": {
+      "type": "string"
+     },
+     "tall": {
+      "description": "A height someone chose; without it a panel is as tall as what is in it.",
+      "type": "integer"
+     },
+     "w": {
+      "type": "integer"
+     },
+     "x": {
+      "type": "integer"
+     },
+     "y": {
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
    "HostDNS": {
     "description": "What Slipway did about a domain's records.",
     "properties": {
@@ -13031,6 +13083,94 @@
      "Repositories and registries"
     ],
     "x-role": "Developer"
+   }
+  },
+  "/api/v1/home": {
+   "get": {
+    "description": "For members who have not arranged theirs. No panels is the usual order.",
+    "operationId": "showHowHomeIsArranged",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HomeLayout"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Show how Home is arranged",
+    "tags": [
+     "Members and tokens"
+    ],
+    "x-role": "Viewer"
+   },
+   "put": {
+    "description": "Send no panels to go back to the usual order.",
+    "operationId": "arrangeHomeForEveryone",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "example": {
+        "panels": [
+         {
+          "kind": "chart",
+          "project": "shop",
+          "environment": "production",
+          "service": "web",
+          "chart": "cpu",
+          "x": 0,
+          "y": 0,
+          "w": 4
+         }
+        ]
+       },
+       "schema": {
+        "$ref": "#/components/schemas/HomeLayout"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HomeLayout"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Arrange Home for everyone",
+    "tags": [
+     "Members and tokens"
+    ],
+    "x-role": "Admin"
    }
   },
   "/api/v1/inbox": {
@@ -25120,6 +25260,8 @@
     "removeMember",
     "showTeamSettings",
     "changeTeamSettings",
+    "showHowHomeIsArranged",
+    "arrangeHomeForEveryone",
     "showDashboardNameAndLook",
     "changeDashboardNameAndLook",
     "showLogo",

@@ -134,6 +134,8 @@ type ControlPlane interface {
 	ListAlerts(ctx context.Context, firingOnly bool) ([]state.Alert, error)
 	Inbox(ctx context.Context, u state.User) (controlplane.Inbox, error)
 	Overview(ctx context.Context, u state.User) (controlplane.Overview, error)
+	HomePanels(ctx context.Context) ([]state.HomePanel, error)
+	SetHomePanels(ctx context.Context, panels []state.HomePanel) error
 	Brand(ctx context.Context) (state.Brand, error)
 	SetBrand(ctx context.Context, b state.Brand) (state.Brand, error)
 	BrandLogo(ctx context.Context) (state.BrandLogo, error)
@@ -550,6 +552,8 @@ func NewHandler(cp ControlPlane, opts Options) http.Handler {
 	mux.HandleFunc("GET /api/v1/inbox", view(s.inbox))
 	mux.HandleFunc("GET /api/v1/overview", view(s.overview))
 	mux.HandleFunc("POST /api/v1/inbox/read", view(s.readInbox))
+	mux.HandleFunc("GET /api/v1/home", view(s.home))
+	mux.HandleFunc("PUT /api/v1/home", admin(s.setHome))
 	mux.HandleFunc("GET /api/v1/brand", s.brand)
 	mux.HandleFunc("PUT /api/v1/brand", admin(s.setBrand))
 	mux.HandleFunc("GET /api/v1/brand/logo", s.brandLogo)

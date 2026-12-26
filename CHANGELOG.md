@@ -18,6 +18,9 @@ workflow fails for a tag without one.
 - Themes: eight looks, each dark and light, with an accent colour of your own,
   text size, spacing and a 24-hour or AM/PM clock. They are in Settings, under
   Appearance, and follow your account to every browser.
+- Arrange Home: move, size and take off its panels, and add cards and charts of
+  your apps, projects and servers. Charts have a pin that puts them there. An
+  Admin can set the order the team starts with.
 - Your own name and logo on the dashboard, its sign-in page and the browser's
   tab, and a theme that new members start with. An Admin sets them in Settings,
   under Appearance.

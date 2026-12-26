@@ -1,12 +1,15 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { api, can, type InboxItem, type Node, type Service, type TimelineEvent } from '../api'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { api, can, type InboxItem, type Node, type Project, type Service, type TimelineEvent } from '../api'
 import { healthOf, inTrouble, plural, runsOn, useCluster } from '../cluster'
 import type { Health } from '../diagnose'
 import { target, title } from '../Inbox'
+import { add, idOf, panelsOf, remove, setHome, useHome, usual, type HomePanel } from '../home'
 import { useResource } from '../live'
 import { useCan, useMe } from '../me'
+import { prefs } from '../prefs'
 import { Link, label, navigate, serverPath, servicePath } from '../router'
-import { Button, ErrorNote, Icon, Modal, Page, Skeleton, StatusDot, Time, localTimes, type IconName, type Tone } from '../ui'
+import { Button, ErrorNote, Icon, Menu, MenuItem, Modal, Page, Skeleton, StatusDot, Time, localTimes, toast, type IconName, type Tone } from '../ui'
+import { AddPanel, AppPanel, ChartPanel, findService, Gone, nameOf, RangeChoice } from './HomePanels'
 import { GetStarted, NewProject, ProjectCard } from './Projects'
 import { PlanCard } from './Plans'
 import { canRestart, Restart } from './Restart'
@@ -47,9 +50,22 @@ function troubles(open: InboxItem[], services: { s: Service; h: Health }[], node
   return out.sort((a, b) => b.weight - a.weight)
 }
 
+const HomeGrid = lazy(() => import('./HomeGrid'))
+
+// useWide says that the grid fits; on less, panels stand below each other.
+const room = window.matchMedia('(min-width: 1150px)')
+const useWide = () => useSyncExternalStore((f) => { room.addEventListener('change', f); return () => room.removeEventListener('change', f) }, () => room.matches)
+
 export function Home() {
   const { data, error } = useCluster()
   const [creating, setCreating] = useState(false)
+  const home = useHome()
+  const [editing, setEditing] = useState(false)
+  const [adding, setAdding] = useState(false)
+  // before is the member's order when they began, started the one they saw.
+  const before = useRef<HomePanel[]>(undefined)
+  const started = useRef<HomePanel[]>(undefined)
+  const wide = useWide()
   // Requests arrive without an event, so they are asked for every minute.
   const [minute, setMinute] = useState(0)
   useEffect(() => {
@@ -66,7 +82,7 @@ export function Home() {
   const needs = useMemo(() => troubles(open, all, data?.nodes ?? []), [open, all, data])
 
   if (error && !data) return <div className="p-10"><ErrorNote>{error}</ErrorNote></div>
-  if (!data || (!inbox.data && !inbox.error)) {
+  if (!data || (!inbox.data && !inbox.error) || home.loading) {
     return (
       <Page title={<Skeleton className="h-8 w-64" />}>
         <div role="status" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -83,6 +99,56 @@ export function Home() {
   const failed = traffic.reduce((n, t) => n + t.failed, 0)
   const events = overview.data?.events ?? []
   const bad = needs.some((n) => n.tone === 'bad')
+  const admin = !!me && can(me, 'admin')
+
+  const card = (p: Project) => (
+    <ProjectCard key={p.id} project={p} services={services.filter((s) => s.project === p.name)} nodes={nodes} traffic={traffic.find((t) => t.project === p.name)} visits={traffic.length > 0}
+      problems={needs.filter((n) => n.project === p.name && n.tone === 'bad').length}
+      approval={open.some((i) => i.kind === 'approval' && i.project === p.name)} />
+  )
+  const panel = {
+    attention: () => needs.length > 0 && <Attention list={needs} />,
+    servers: () => <ServerList nodes={nodes} services={services} />,
+    todo: () => admin && <ToDo nodes={nodes} update={open.find((i) => i.kind === 'update')} />,
+    projects: () => (
+      <section aria-label="Projects" className="grid gap-4" style={{ gridTemplateColumns: projects.length > 2 ? 'repeat(auto-fit, minmax(min(100%, 19rem), 1fr))' : 'repeat(auto-fill, minmax(min(100%, 26rem), 1fr))' }}>
+        {projects.map(card)}
+      </section>
+    ),
+    activity: () => <Activity events={events} several={projects.length > 1} loading={!overview.data && !overview.error} error={overview.error} />,
+  }
+  // Nothing is arranged before there is something to show.
+  const arranged = services.length > 0 ? home.panels : undefined
+  const render = (p: HomePanel, height?: number): ReactNode => {
+    if (p.kind in panel) return panel[p.kind as keyof typeof panel]()
+    const project = p.kind === 'project' && projects.find((x) => x.name === p.project)
+    if (project) return card(project)
+    const node = nodes.find((n) => n.id === p.node)
+    const s = findService(p, services)
+    if (p.kind === 'chart' && (node || s)) return <ChartPanel p={p} node={node} height={height} again={minute} />
+    if (p.kind === 'app' && s) return <AppPanel s={s} nodes={nodes} again={minute} />
+    // In the team's order it is only left out: it is not theirs to change.
+    return home.own && <Gone p={p} nodes={nodes} onRemove={() => setHome(remove(arranged!, idOf(p)))} />
+  }
+  const arrange = () => {
+    before.current = prefs().home
+    if (!home.own) setHome(started.current = home.team ?? usual())
+    setEditing(true)
+  }
+  const done = () => {
+    // Who changed nothing keeps following the team's order, or the usual.
+    if (!before.current && JSON.stringify(panelsOf(prefs().home)) === JSON.stringify(panelsOf(started.current))) setHome(undefined)
+    setEditing(false)
+  }
+  const forAll = async (panels: HomePanel[], says: string) => {
+    try {
+      await api.setTeamHome(panels)
+      home.reload()
+      toast(says)
+    } catch (e) {
+      toast(e instanceof Error ? e.message : String(e))
+    }
+  }
 
   return (
     <Page
@@ -103,33 +169,57 @@ export function Home() {
           {busy.length > 0 && <span className="flex items-center gap-2"><StatusDot tone="busy" />{inTrouble(busy, 'deploying')}</span>}
         </span>
       )}
-      actions={create && (services.length > 0 || projects.length > 1) && <Button variant="accent" onClick={() => setCreating(true)}><Icon name="plus" /> New project</Button>}>
+      actions={editing ? (
+        <>
+          <Menu align="right" button={(on) => <button type="button" aria-label="More" aria-expanded={on} title="More" className="grid size-8 place-items-center rounded-lg border border-line-strong bg-raised text-zinc-300 hover:bg-hover"><Icon name="dots" /></button>}>
+            <MenuItem about onClick={() => { setHome(undefined); before.current = undefined; setEditing(false) }}>
+              <Icon name="undo" className="text-zinc-500" /><span>Start over<span className="block text-xs text-zinc-500">{home.team ? 'Back to your team’s order' : 'Back to the usual order'}</span></span>
+            </MenuItem>
+            {admin && <MenuItem about onClick={() => void forAll(arranged ?? [], 'New members start with this order')}>
+              <Icon name="user" className="text-zinc-500" /><span>Use it for the team<span className="block text-xs text-zinc-500">For who has not arranged their own</span></span>
+            </MenuItem>}
+            {admin && home.team && <MenuItem about onClick={() => void forAll([], 'The team has the usual order again')}>
+              <Icon name="x" className="text-zinc-500" /><span>Drop the team’s order<span className="block text-xs text-zinc-500">Yours stays as it is</span></span>
+            </MenuItem>}
+          </Menu>
+          <Button onClick={() => setAdding(true)}><Icon name="plus" /> Add</Button>
+          <Button variant="ghost" onClick={() => { setHome(before.current); setEditing(false) }}>Cancel</Button>
+          <Button variant="accent" onClick={done}><Icon name="check" /> Done</Button>
+        </>
+      ) : (
+        <>
+          {services.length > 0 && wide && <Button onClick={arrange}><Icon name="table" /> Arrange</Button>}
+          {create && (services.length > 0 || projects.length > 1) && <Button variant="accent" onClick={() => setCreating(true)}><Icon name="plus" /> New project</Button>}
+        </>
+      )}>
+      {editing && <p className="text-sm text-zinc-400">Drag a panel to move it, pull its edges to size it, and take off what you do not need. <span className="text-zinc-500">It is kept on your account.</span></p>}
       {create && services.length === 0 && <GetStarted projects={projects} nodes={nodes} onNewProject={() => setCreating(true)} />}
 
-      {/* One column on a phone; on a large monitor what needs someone and the
-          servers stand beside the projects and what happened. */}
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] 3xl:grid-cols-[minmax(26rem,1fr)_minmax(0,3fr)]">
-        <div className="contents 3xl:grid 3xl:gap-4">
-          {needs.length > 0 && <div className="order-1 lg:col-span-2 3xl:col-span-1"><Attention list={needs} /></div>}
-          {services.length > 0 && (
-            <div className="order-4 grid min-w-0 gap-4">
-              <ServerList nodes={nodes} services={services} />
-              {me && can(me, 'admin') && <ToDo nodes={nodes} update={open.find((i) => i.kind === 'update')} />}
-            </div>
-          )}
+      {arranged ? (wide ? (
+        <Suspense fallback={<Skeleton className="h-96 rounded-2xl" />}>
+          <HomeGrid panels={arranged} editing={editing} onChange={setHome} render={render} name={(p) => nameOf(p, nodes)}
+            tools={(p) => p.kind === 'chart' && <RangeChoice p={p} onChange={(range) => setHome(arranged.map((o) => (o === p ? { ...o, range } : o)))} />} />
+        </Suspense>
+      ) : (
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+          {[...arranged].sort((x, y) => x.y - y.y || x.x - y.x).map((p) => <div key={idOf(p)} className="empty:hidden">{render(p)}</div>)}
         </div>
-        <div className="contents 3xl:grid 3xl:gap-4">
-      {(services.length > 0 || projects.length > 1 || !create) && <section aria-label="Projects" className="order-2 grid gap-4 lg:col-span-2 3xl:col-span-1" style={{ gridTemplateColumns: projects.length > 2 ? 'repeat(auto-fit, minmax(min(100%, 19rem), 1fr))' : 'repeat(auto-fill, minmax(min(100%, 26rem), 1fr))' }}>
-        {projects.map((p) => (
-          <ProjectCard key={p.id} project={p} services={services.filter((s) => s.project === p.name)} nodes={nodes} traffic={traffic.find((t) => t.project === p.name)} visits={traffic.length > 0}
-            problems={needs.filter((n) => n.project === p.name && n.tone === 'bad').length}
-            approval={open.some((i) => i.kind === 'approval' && i.project === p.name)} />
-        ))}
-      </section>}
-
-          {services.length > 0 && <div className="order-3 min-w-0"><Activity events={events} several={projects.length > 1} loading={!overview.data && !overview.error} error={overview.error} /></div>}
+      )) : (
+        // One column on a phone; on a large monitor what needs someone and the
+        // servers stand beside the projects and what happened.
+        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] 3xl:grid-cols-[minmax(26rem,1fr)_minmax(0,3fr)]">
+          <div className="contents 3xl:grid 3xl:gap-4">
+            {needs.length > 0 && <div className="order-1 lg:col-span-2 3xl:col-span-1">{panel.attention()}</div>}
+            {services.length > 0 && <div className="order-4 grid min-w-0 gap-4">{panel.servers()}{panel.todo()}</div>}
+          </div>
+          <div className="contents 3xl:grid 3xl:gap-4">
+            {(services.length > 0 || projects.length > 1 || !create) && <div className="order-2 lg:col-span-2 3xl:col-span-1">{panel.projects()}</div>}
+            {services.length > 0 && <div className="order-3 min-w-0">{panel.activity()}</div>}
+          </div>
         </div>
-      </div>
+      )}
+      {adding && arranged && <AddPanel on={(x) => arranged.some((p) => idOf(p) === idOf(x))} admin={admin} services={services} nodes={nodes} projects={projects}
+        onToggle={(x) => setHome(arranged.some((p) => idOf(p) === idOf(x)) ? remove(arranged, idOf(x)) : add(arranged, x))} onClose={() => setAdding(false)} />}
       {creating && <NewProject onClose={() => setCreating(false)} />}
     </Page>
   )
@@ -138,7 +228,7 @@ export function Home() {
 function Panel({ title, more, children }: { title: string; more?: ReactNode; children: ReactNode }) {
   return (
     <section aria-label={title} className="overflow-hidden rounded-2xl border border-line bg-panel">
-      <div className="flex h-11 items-center justify-between gap-3 border-b border-line px-5">
+      <div className="sticky top-0 z-[1] flex h-11 items-center justify-between gap-3 border-b border-line bg-panel px-5">
         <h2 className="text-sm font-semibold">{title}</h2>
         {more}
       </div>

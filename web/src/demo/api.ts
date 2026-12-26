@@ -18,6 +18,7 @@ type API = typeof api
 export type Demo = { [K in keyof API]?: (...a: Parameters<API[K]>) => Awaited<ReturnType<API[K]>> | Promise<Awaited<ReturnType<API[K]>>> }
 
 const brand: Brand = {}
+let teamHome: Awaited<ReturnType<typeof api.home>>['panels']
 export const refuse = (what = 'This is left out of the demo. On your own server it works.') => { throw new APIError(what, 403) }
 const later = (ms: number, f: () => void) => window.setTimeout(() => { f(); changed() }, ms)
 const range = { '1h': HOUR, '6h': 6 * HOUR, '24h': DAY, '7d': 7 * DAY }
@@ -211,6 +212,8 @@ export const demo: Demo = {
   removeBrandLogo: () => Object.assign(brand, { logo: undefined }),
   // The browser keeps them, as it would for an account.
   prefs: () => ({}),
+  home: () => ({ panels: teamHome }),
+  setTeamHome: (panels) => { teamHome = panels; return { panels } },
   changePrefs: (change) => change,
   members: () => members,
   addMember: (m) => { const u = { ...members[2], ...m, id: `usr_${hex(8, m.email)}`, created_at: now(), last_seen_at: null, must_change_password: true, totp: false }; members.push(u); return u },

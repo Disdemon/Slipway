@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { api, type EnvTraffic, type MetricsRange, type Requests, type Service, type Traffic, type TrafficPage, type TrafficPages, type TrafficPoint } from '../api'
 import { dayClock } from '../clock'
 import { StackBars, TimeChart, bytes, type BarPart, type ChartMark } from '../charts'
 import { useResource } from '../live'
 import { Link, navigate, servicePath } from '../router'
 import { ErrorNote, Icon } from '../ui'
+import type { HomeChart } from '../home'
+import { Pin, thingOf } from './HomePanels'
 
 // The requests visitors make to a service, how they were answered and how
 // long that took. See docs/adr/0073-traffic.md.
@@ -13,7 +15,7 @@ export const over: Record<MetricsRange, string> = { '1h': 'last hour', '6h': 'la
 
 const short = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 })
 export const number = (v: number) => (v < 10_000 ? v.toLocaleString() : short.format(v))
-const millis = (v: number) => (v >= 10_000 ? `${Math.round(v / 1000)} s` : v >= 1000 ? `${(v / 1000).toFixed(1)} s` : v >= 10 || v === 0 ? `${Math.round(v)} ms` : `${v.toFixed(1)} ms`)
+export const millis = (v: number) => (v >= 10_000 ? `${Math.round(v / 1000)} s` : v >= 1000 ? `${(v / 1000).toFixed(1)} s` : v >= 10 || v === 0 ? `${Math.round(v)} ms` : `${v.toFixed(1)} ms`)
 
 // share writes a part of a whole: 0%, 0.02% or 12%.
 export function share(part: number, whole: number): string {
@@ -32,10 +34,16 @@ const partsOf = (points: TrafficPoint[]): BarPart[] => [
   { label: 'Failed', note: '5xx', color: 'var(--chart-bad)', values: points.map((p) => p.server_errors) },
 ]
 
-export function RequestBars({ title, t, loading, marks }: { title: string; t: Pick<Traffic, 'points' | 'step_seconds'>; loading?: boolean; marks?: ChartMark[] }) {
+// slowness is how long requests took, as the lines of a chart.
+export function slowness(t?: Traffic) {
+  const points = (t?.points ?? []).filter((p) => p.requests > 0)
+  return { times: points.map((p) => Date.parse(p.at)), series: [{ label: 'Typical', values: points.map((p) => p.p50_ms) }, { label: 'Slowest 5%', values: points.map((p) => p.p95_ms) }] }
+}
+
+export function RequestBars({ title, t, loading, marks, more }: { title: string; t: Pick<Traffic, 'points' | 'step_seconds'>; loading?: boolean; marks?: ChartMark[]; more?: ReactNode }) {
   const times = useMemo(() => t.points.map((p) => Date.parse(p.at)), [t])
   const parts = useMemo(() => partsOf(t.points), [t])
-  return <StackBars title={title} times={times} step={t.step_seconds} parts={parts} format={number} loading={loading} marks={marks} />
+  return <StackBars title={title} times={times} step={t.step_seconds} parts={parts} format={number} loading={loading} marks={marks} more={more} />
 }
 
 function Figure({ label, value, note, bad }: { label: string; value: string; note: string; bad?: boolean }) {
@@ -88,10 +96,8 @@ export function TrafficSection({ s, range, fresh, marks, table }: { s: Service; 
   const { project, environment: env, name } = s
   const res = useResource(['service-traffic', project, env, name, range], () => api.serviceTraffic(project, env, name, range), { keep: 4, again: fresh })
   const t = res.data
-  const slow = useMemo(() => {
-    const points = (t?.points ?? []).filter((p) => p.requests > 0)
-    return { times: points.map((p) => Date.parse(p.at)), series: [{ label: 'Typical', values: points.map((p) => p.p50_ms) }, { label: 'Slowest 5%', values: points.map((p) => p.p95_ms) }] }
-  }, [t])
+  const slow = useMemo(() => slowness(t), [t])
+  const pin = (chart: HomeChart) => !s.preview && <Pin thing={{ kind: 'chart', chart, range, ...thingOf(s) }} />
   const pages = usePages(s, range, !!t && t.total.requests > 0)
   if (!t) return res.error ? <ErrorNote>{res.error}</ErrorNote> : null
   if (t.total.requests === 0) return <NoTraffic s={s} t={t} />
@@ -121,9 +127,9 @@ export function TrafficSection({ s, range, fresh, marks, table }: { s: Service; 
       </div>
       {table ? <TrafficTable points={t.points} /> : (
         <div className="grid gap-3 @2xl:grid-cols-2">
-          <RequestBars title="Requests" t={t} loading={res.loading} marks={marks} />
+          <RequestBars title="Requests" t={t} loading={res.loading} marks={marks} more={pin('requests')} />
           <TimeChart title="Response time" times={slow.times} step={t.step_seconds} series={slow.series} format={millis} minTop={10}
-            loading={res.loading} marks={marks} domain={[start, end]} />
+            loading={res.loading} marks={marks} domain={[start, end]} more={pin('response')} />
         </div>
       )}
       <Pages s={s} range={range} res={pages} trouble={!!failing || n.server_errors / n.requests >= 0.01} />

@@ -290,6 +290,8 @@ var groups = []group{
 		{"DELETE /members/{id}", "Remove a member", "", ""},
 		{"GET /team", "Show the team's settings", "", ""},
 		{"PUT /team", "Change the team's settings", "", `{"require_totp": true}`},
+		{"GET /home", "Show how Home is arranged", "For members who have not arranged theirs. No panels is the usual order.", ""},
+		{"PUT /home", "Arrange Home for everyone", "Send no panels to go back to the usual order.", `{"panels": [{"kind": "chart", "project": "shop", "environment": "production", "service": "web", "chart": "cpu", "x": 0, "y": 0, "w": 4}]}`},
 		{"GET /brand", "Show the dashboard's name and look", "Anyone can read it: the sign-in page shows it.", ""},
 		{"PUT /brand", "Change the dashboard's name and look", "look and accent are for members who have not chosen theirs. What you leave out goes back to Slipway's own; the logo stays.", `{"name": "Acme Cloud", "accent": "#f97316"}`},
 		{"GET /brand/logo", "Show the logo", "", ""},
