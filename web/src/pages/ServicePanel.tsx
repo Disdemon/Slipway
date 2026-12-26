@@ -25,7 +25,7 @@ import { ServiceTile } from '../logos'
 import { useCan } from '../me'
 import { setPrefs, usePrefs } from '../prefs'
 import { Link, navigate, projectPath, servicePath, type PanelTab } from '../router'
-import { Button, Code, Confirm, CopyButton, ErrorNote, Host, Icon, Input, Loading, Menu, MenuItem, Pill, Status, Tabs, toast, type IconName, type Tone, typing } from '../ui'
+import { Button, Code, Confirm, CopyButton, ErrorNote, Host, Icon, Input, Loading, Menu, MenuItem, Pill, Status, Tabs, toast, type IconName, type Tone, typing, Switch } from '../ui'
 import { Editor } from '../Editor'
 // The terminal loads only when opened: xterm.js is most of its weight.
 const ShellTab = lazy(() => import('./Shell').then((m) => ({ default: m.ShellTab })))
@@ -361,11 +361,28 @@ function CloseButton({ onClose }: { onClose: () => void }) {
   )
 }
 
-function Section({ title, hint, actions, children }: { title: string; hint?: string; actions?: ReactNode; children: ReactNode }) {
+// Group is one of the parts of a page of settings: what it is about, then its
+// sections.
+function Group({ id, icon, title, about, children }: { id: string; icon: IconName; title: string; about: string; children: ReactNode }) {
+  return (
+    <div id={id} className="scroll-mt-14 border-b border-line pb-9 last:border-b-0 last:pb-0 @2xl:scroll-mt-6">
+      <header className="mb-5 flex items-center gap-3">
+        <span className={`grid size-9 shrink-0 place-items-center rounded-lg border ${id === 'danger' ? 'border-rose-500/25 bg-rose-500/10 text-rose-300' : 'border-line bg-raised text-zinc-300'}`}><Icon name={icon} className="size-[18px]" /></span>
+        <div className="min-w-0">
+          <h3 className="text-base font-semibold tracking-tight text-zinc-100">{title}</h3>
+          <p className="text-xs text-zinc-500">{about}</p>
+        </div>
+      </header>
+      <div className="space-y-6">{children}</div>
+    </div>
+  )
+}
+
+function Section({ title, hint, actions, children }: { title?: string; hint?: string; actions?: ReactNode; children: ReactNode }) {
   return (
     <section>
-      <div className="mb-2.5 flex flex-wrap items-baseline gap-x-2 gap-y-2">
-        <h3 className="shrink-0 text-sm font-medium text-zinc-200">{title}</h3>
+      <div className="mb-2.5 flex flex-wrap items-baseline gap-x-2 gap-y-2 empty:hidden">
+        {title && <h3 className="shrink-0 text-sm font-medium text-zinc-200">{title}</h3>}
         {hint && <span className={`text-xs text-zinc-500 ${actions ? 'max-sm:hidden' : ''}`}>{hint}</span>}
         {actions && <div className="ml-auto flex items-center gap-1.5">{actions}</div>}
       </div>
@@ -761,9 +778,9 @@ export const shortDigest = (d: string) => d.replace('sha256:', '').slice(0, 12)
 function BuildWith({ git }: { git: GitSource }) {
   const file = git.dockerfile || 'Dockerfile'
   const path = <span className="break-all font-mono text-xs">{[git.context, file].filter(Boolean).join('/')}</span>
-  if (git.builder === 'railpack') return <span>Railpack <span className="text-zinc-500">(zero-config)</span></span>
+  if (git.builder === 'railpack') return <span>Automatic <span className="text-zinc-500">(Railpack finds out how)</span></span>
   if (git.builder === 'dockerfile' || file !== 'Dockerfile') return path
-  return <span>{path} <span className="text-zinc-500">if there is one, else Railpack</span></span>
+  return <span>{path} <span className="text-zinc-500">if there is one, else automatic</span></span>
 }
 
 // WatchPaths sets which files a push must change to build the service.
@@ -797,7 +814,7 @@ function WatchPaths({ s }: { s: Service }) {
         rows={Math.max(2, value.split('\n').length + 1)} placeholder={'Every file. For example: src/**'}
         className="w-full rounded-lg border border-line bg-canvas px-3 py-1.5 font-mono text-xs text-zinc-100 focus:border-accent focus:outline-none" />
       <div className="text-xs text-zinc-500">
-        One glob per line, from the repository's root; <code>!</code> ignores. A push builds this service only when it changes a
+        One pattern per line, from the repository's root; <code>!</code> ignores. A push builds this service only when it changes a
         matching file. Empty builds on every push.
       </div>
       {value !== saved && <Button size="sm" variant="accent" disabled={busy} onClick={save}>Save watch paths</Button>}
@@ -842,7 +859,7 @@ function WaitForCI({ s }: { s: Service }) {
   return (
     <div className="space-y-1.5">
       <label className="flex items-center gap-2">
-        <input type="checkbox" checked={on} disabled={busy} onChange={(e) => save(e.target.checked, limit, least)} />
+        <Switch checked={on} disabled={busy} onChange={(e) => save(e.target.checked, limit, least)} />
         Deploy a pushed commit only once its CI passed
       </label>
       {on && (
@@ -1053,7 +1070,7 @@ function Contents({ groups }: { groups: [id: string, label: string][] }) {
     if (list && on && list.scrollWidth > list.clientWidth) list.scrollTo({ left: on.offsetLeft - 16 })
   }, [at])
   return (
-    <nav ref={nav} aria-label="Settings of this service" className="sticky top-0 z-10 -mx-4 flex gap-1 overflow-x-auto border-b border-line bg-panel px-3 py-2 [scrollbar-width:none] sm:-mx-6 sm:px-5 @2xl:top-6 @2xl:mx-0 @2xl:w-36 @2xl:shrink-0 @2xl:flex-col @2xl:self-start @2xl:border-0 @2xl:p-0">
+    <nav ref={nav} aria-label="Settings of this service" className="sticky top-0 z-10 -mx-4 scroll-fade-x flex gap-1 overflow-x-auto border-b border-line bg-panel px-3 py-2 [scrollbar-width:none] @2xl:[mask-image:none] sm:-mx-6 sm:px-5 @2xl:top-6 @2xl:mx-0 @2xl:w-36 @2xl:shrink-0 @2xl:flex-col @2xl:self-start @2xl:border-0 @2xl:p-0">
       {groups.map(([id, label]) => (
         <button key={id} type="button" aria-current={at === id || undefined}
           onClick={() => { document.getElementById(id)?.scrollIntoView({ block: 'start' }); setAt(id) }}
@@ -1097,14 +1114,14 @@ function ServiceSettings({ s, siblings, onNewest, nodes, canScale, onSaved, onSc
   return (
     <div className="gap-8 p-4 pt-0 sm:p-6 sm:pt-0 @2xl:flex @2xl:pt-6">
       <Contents groups={groups} />
-      <div className="min-w-0 flex-1 space-y-8 @max-2xl:pt-5">
+      <div className="min-w-0 flex-1 space-y-9 @max-2xl:pt-5">
       {canScale && s.stack && (
         <p className="rounded-xl border border-line bg-raised px-4 py-3 text-xs text-zinc-400">
           This app comes from the Compose file <Code>{s.stack}</Code>. Deploying that file again puts its own settings back, so change lasting things there.
         </p>
       )}
-      <div id="source" className="scroll-mt-14 space-y-6 @2xl:scroll-mt-6"><Section title="Source">
-        <dl className="overflow-hidden rounded-xl border border-line">
+      <Group id="source" icon={s.git ? 'git' : 'box'} title="Source" about="Where the app comes from, and what a push does."><Section>
+        <dl className="card overflow-hidden rounded-xl border border-line bg-canvas/40">
           {s.git ? (
             <>
               {row('Repository', mono(s.git.repository))}
@@ -1130,9 +1147,9 @@ function ServiceSettings({ s, siblings, onNewest, nodes, canScale, onSaved, onSc
           <DeployLink key={`${s.project}/${s.environment}/${s.name}`} s={s} />
         </Section>
       )}
-      </div>
-      <div id="networking" className="scroll-mt-14 space-y-6 @2xl:scroll-mt-6"><Section title="Networking">
-        <dl className="overflow-hidden rounded-xl border border-line">
+      </Group>
+      <Group id="networking" icon="globe" title="Networking" about="The addresses your other apps and your visitors use."><Section>
+        <dl className="card overflow-hidden rounded-xl border border-line bg-canvas/40">
           {row('Private', <span className="flex items-center justify-between gap-2">{mono(host)}<CopyButton text={host} /></span>)}
           {row('Public', s.domains.length ? (
             <span className="flex items-center justify-between gap-2">
@@ -1148,8 +1165,8 @@ function ServiceSettings({ s, siblings, onNewest, nodes, canScale, onSaved, onSc
           ))}
           {canEdit && !once ? row('Server ports', <PortsEditor key={JSON.stringify(s.spec.ports)} s={s} onSaved={onSaved} />) : s.spec.ports?.length ? row('Server ports', mono(s.spec.ports.map((p) => `${p.host_port}→${p.container_port}`).join(', '))) : null}
         </dl>
-      </Section></div>
-      <div id="storage" className="scroll-mt-14 space-y-6 @2xl:scroll-mt-6"><Section title="Storage" hint="folders that survive deploys and restarts">
+      </Section></Group>
+      <Group id="storage" icon="disk" title={s.database ? 'Storage' : 'Storage and files'} about="What stays when the app is deployed or restarted."><Section title={s.database ? undefined : 'Folders'}>
         <StorageEditor s={s} canEdit={canEdit} onSaved={onSaved} />
       </Section>
       {!s.database && (canEdit || !!s.spec.files?.length) && (
@@ -1157,13 +1174,13 @@ function ServiceSettings({ s, siblings, onNewest, nodes, canScale, onSaved, onSc
           <FilesEditor s={s} canEdit={canEdit} onSaved={onSaved} />
         </Section>
       )}
-      </div>
-      <div id="server" className="scroll-mt-14 space-y-6 @2xl:scroll-mt-6"><Section title="Server" hint={s.pinned_node && !s.spec.volumes?.length ? 'pinned: it stays on this one' : undefined}>
+      </Group>
+      <Group id="server" icon="server" title="Server" about="The machine it runs on."><Section hint={s.pinned_node && !s.spec.volumes?.length ? 'pinned: it stays on this one' : undefined}>
         <ServerSection s={s} nodes={nodes} canEdit={canScale} onChanged={onChanged} />
-      </Section></div>
-      <div id="deploying" className="scroll-mt-14 space-y-6 @2xl:scroll-mt-6">
+      </Section></Group>
+      <Group id="deploying" icon="rocket" title="Deploying" about="How a new version starts, and when it counts as healthy.">
       {(!canEdit || !!s.status?.container_id) && <Section title="Container">
-        <dl className="overflow-hidden rounded-xl border border-line">
+        <dl className="card overflow-hidden rounded-xl border border-line bg-canvas/40">
           {!canEdit && !once && row('Health check', healthText(s))}
           {!canEdit && once && row('Runs', onceText(s))}
           {!canEdit && s.spec.wait_for?.length ? row('Waits for', listed(s.spec.wait_for)) : null}
@@ -1200,8 +1217,8 @@ function ServiceSettings({ s, siblings, onNewest, nodes, canScale, onSaved, onSc
           <PreDeployEditor key={`${s.spec.pre_deploy?.command}:${s.spec.pre_deploy?.timeout_seconds}`} s={s} canEdit={canScale} onSaved={onSaved} />
         </Section>
       )}
-      </div>
-      <div id="scaling" className="scroll-mt-14 space-y-6 @2xl:scroll-mt-6">
+      </Group>
+      <Group id="scaling" icon="chart" title="Resources" about="How much it may use, and how many copies run.">
       {canScale && (
         <div id="memory-and-cpu" className="scroll-mt-14 @2xl:scroll-mt-6"><Section title="Memory and CPU">
           <LimitsEditor key={`${s.spec.memory_bytes}:${s.spec.cpu_millis}:${s.spec.memory_reserved_bytes}:${s.spec.cpu_reserved_millis}`} s={s} onSaved={onSaved} />
@@ -1212,9 +1229,9 @@ function ServiceSettings({ s, siblings, onNewest, nodes, canScale, onSaved, onSc
           <ReplicasSection s={s} nodes={nodes} canEdit={canScale} onChanged={onChanged} />
         </Section></div>
       )}
-      </div>
+      </Group>
       {onDelete && (
-        <div id="danger" className="scroll-mt-14 space-y-6 @2xl:scroll-mt-6"><Section title="Danger zone">
+        <Group id="danger" icon="trash" title="Danger zone" about="Things that cannot be undone."><Section>
           <div className="flex items-center justify-between gap-4 rounded-xl border border-rose-500/25 px-4 py-3 text-sm">
             <div>
               <div className="font-medium">Delete {s.name}</div>
@@ -1222,7 +1239,7 @@ function ServiceSettings({ s, siblings, onNewest, nodes, canScale, onSaved, onSc
             </div>
             <Button variant="danger" size="sm" onClick={onDelete}><Icon name="trash" className="size-3.5" /> Delete service</Button>
           </div>
-        </Section></div>
+        </Section></Group>
       )}
       </div>
     </div>

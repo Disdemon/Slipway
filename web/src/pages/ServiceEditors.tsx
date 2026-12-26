@@ -4,7 +4,7 @@ import { bytes } from '../charts'
 import { listed, minutesText } from '../diagnose'
 import { saveText } from '../held'
 import { useResource } from '../live'
-import { Button, ErrorNote, Field, Icon, Input } from '../ui'
+import { Button, ErrorNote, Field, Icon, Input, Switch } from '../ui'
 import { Editor, languageOf } from '../Editor'
 
 // The editors of how a service's container runs. Each saves its own setting
@@ -99,7 +99,7 @@ export function HealthEditor({ s, onSaved }: { s: Service; onSaved: () => void }
         <Field label="Time limit (s)"><Input mono value={wait} onChange={(e) => setWait(digits(e.target.value))} placeholder="60" inputMode="numeric" /></Field>
       </div>
       <label className="flex items-start gap-2 text-zinc-300">
-        <input type="checkbox" className="mt-1" checked={restart} onChange={(e) => setRestart(e.target.checked)} />
+        <Switch className="mt-1" checked={restart} onChange={(e) => setRestart(e.target.checked)} />
         <span>
           Recover it when it goes wrong
           <span className="block text-xs text-zinc-500">
@@ -154,7 +154,7 @@ export function OnceEditor({ s, onSaved }: { s: Service; onSaved: () => void }) 
   const changed = v.once !== had.once || (v.once && (v.minutes.trim() !== had.minutes || Number(v.retries) !== Number(had.retries)))
   const choice = (once: boolean, title: string, text: string, disabled = false) => (
     <label className={`flex gap-2.5 rounded-lg border px-3 py-2.5 ${disabled ? 'cursor-not-allowed border-line opacity-60' : `cursor-pointer ${v.once === once ? 'border-accent bg-accent/5' : 'border-line hover:bg-hover'}`}`}>
-      <input type="radio" name="once" className="mt-0.5 size-4 shrink-0 accent-accent" checked={v.once === once} disabled={disabled} onChange={() => setV((x) => ({ ...x, once }))} />
+      <input type="radio" name="once" className="mt-0.5 size-4 shrink-0" checked={v.once === once} disabled={disabled} onChange={() => setV((x) => ({ ...x, once }))} />
       <span><span className="block font-medium text-zinc-200">{title}</span><span className="block text-xs text-zinc-400">{text}</span></span>
     </label>
   )
@@ -200,7 +200,7 @@ export function WaitForEditor({ s, siblings, onSaved }: { s: Service; siblings: 
           return (
             <label key={o.id} title={back ? `${o.name} waits for ${s.name}` : undefined}
               className={`flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs ${back ? 'cursor-not-allowed border-line text-zinc-500' : `cursor-pointer ${on ? 'border-accent bg-accent/5 text-zinc-100' : 'border-line text-zinc-300 hover:bg-hover'}`}`}>
-              <input type="checkbox" className="size-3.5 accent-accent" checked={on} disabled={back}
+              <input type="checkbox" className="size-3.5" checked={on} disabled={back}
                 onChange={() => setPicked((x) => (on ? x.filter((n) => n !== o.name) : [...x, o.name]))} />
               {o.name}{o.spec.once && <span className="text-zinc-500">runs once</span>}
             </label>
@@ -441,14 +441,14 @@ export function ContainerEditor({ s, onSaved }: { s: Service; onSaved: () => voi
         <div className="grid gap-1.5 sm:grid-cols-2">
           {RIGHTS.map(([k, text]) => (
             <label key={k} className="flex cursor-pointer items-start gap-2 text-xs text-zinc-400">
-              <input type="checkbox" className="mt-0.5 size-3.5 accent-accent" checked={v.keep.includes(k)} onChange={(e) => set({ keep: e.target.checked ? [...v.keep, k] : v.keep.filter((x) => x !== k) })} />
+              <input type="checkbox" className="mt-0.5 size-3.5" checked={v.keep.includes(k)} onChange={(e) => set({ keep: e.target.checked ? [...v.keep, k] : v.keep.filter((x) => x !== k) })} />
               <span><span className="block font-mono text-zinc-200">{k}</span>{text}</span>
             </label>
           ))}
         </div>
       )}
       <label className="flex items-start gap-2 text-zinc-300">
-        <input type="checkbox" className="mt-1 accent-accent" checked={v.locked} onChange={(e) => set({ locked: e.target.checked })} />
+        <Switch className="mt-1" checked={v.locked} onChange={(e) => set({ locked: e.target.checked })} />
         <span>{named('Its programs cannot gain more rights', 'no-new-privileges')}<span className="block text-xs text-zinc-500">Tools such as sudo stop working in it. Safer for an app that does not need them.</span></span>
       </label>
     </SettingForm>
@@ -717,7 +717,7 @@ function FileForm({ saveLabel, service, path: at, content: was = '', secret: hid
           className="h-64 w-full resize-y rounded-lg border border-line bg-canvas text-xs leading-5 text-zinc-100 focus-within:border-accent" />
       </Field>
       <label className="flex items-start gap-2 text-xs text-zinc-300">
-        <input type="checkbox" checked={secret} onChange={(e) => setSecret(e.target.checked)} className="mt-0.5 accent-[var(--color-accent)]" />
+        <Switch checked={secret} onChange={(e) => setSecret(e.target.checked)} className="mt-0.5" />
         <span>It holds a password or key<span className="block text-zinc-500">The content is hidden once saved, and left out of copies of this environment.</span></span>
       </label>
       {used && <p className="text-xs text-amber-300">This app has that file already.</p>}

@@ -55,7 +55,7 @@ export function Card({ title, actions, children, className = '' }: {
   className?: string
 }) {
   return (
-    <section className={`rounded-xl border border-line bg-panel ${className}`}>
+    <section className={`card rounded-xl border border-line bg-panel ${className}`}>
       {(title || actions) && (
         <header className="flex min-h-12 items-center justify-between gap-4 border-b border-line px-5 py-2.5">
           <h2 className="text-sm font-semibold text-zinc-100">{title}</h2>
@@ -82,7 +82,8 @@ export function Button({ variant = 'secondary', size = 'md', busy, className = '
     accent: main,
     secondary: 'border border-line-strong bg-raised text-zinc-100 hover:border-zinc-600 hover:bg-hover',
     danger: 'border border-rose-500/30 bg-rose-500/10 text-rose-300 hover:border-rose-500/60 hover:bg-rose-500/15',
-    ghost: 'text-zinc-400 hover:bg-hover hover:text-zinc-100',
+    // Filled a little: words alone do not look like something to press.
+    ghost: 'bg-hover/45 text-zinc-300 hover:bg-hover hover:text-zinc-100',
   }[variant]
   const sizes = { sm: 'h-7 px-2.5 text-xs', md: 'h-8 px-3 text-sm' }[size]
   return (
@@ -111,6 +112,12 @@ export function Input({ className = '', mono, ...rest }: InputHTMLAttributes<HTM
       {...rest}
     />
   )
+}
+
+// Switch is for a setting that is on or off; a plain checkbox is for picking
+// things from a list or saying yes to something.
+export function Switch({ className = '', ...rest }: InputHTMLAttributes<HTMLInputElement>) {
+  return <input type="checkbox" role="switch" className={`switch ${className}`} {...rest} />
 }
 
 export function Field({ label, hint, children }: { label: ReactNode; hint?: ReactNode; children: ReactNode }) {

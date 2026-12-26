@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { api, type DataColumn, type DataPage, type DataResult, type DataRequest, type DataTable, type Service } from '../api'
 import { bytes } from '../charts'
-import { Button, Confirm, CopyButton, ErrorNote, Icon, Input, Loading, Modal, toast } from '../ui'
+import { Button, Confirm, CopyButton, ErrorNote, Icon, Input, Loading, Modal, toast, Switch } from '../ui'
 import { Editor } from '../Editor'
 import { Link, servicePath } from '../router'
 
@@ -443,7 +443,7 @@ function Query({ s, tables, onChanged }: { s: Service; tables: DataTable[]; onCh
           className="h-32 w-full resize-y rounded-lg border border-line-strong/70 bg-canvas text-xs leading-relaxed text-zinc-100 focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/20" />
         <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-2">
           <label className="flex items-center gap-2 text-xs text-zinc-300">
-            <input type="checkbox" checked={write} onChange={(e) => setWrite(e.target.checked)} className="accent-[var(--color-accent)]" />
+            <Switch checked={write} onChange={(e) => setWrite(e.target.checked)}  />
             Allow changes
           </label>
           <span className="text-xs text-zinc-500 max-sm:order-last max-sm:basis-full">{write ? 'It can now change and delete data. Each statement takes effect at once.' : 'Only reads: the database refuses anything that would change data.'}</span>

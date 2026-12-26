@@ -3,7 +3,7 @@ import { api, type EnvChange, type Service, type SharedVariables } from '../api'
 import { stagedShared, waits } from '../held'
 import { useResource } from '../live'
 import { useCan } from '../me'
-import { Button, Card, Code, Confirm, ErrorNote, Field, Icon, Input, toast } from '../ui'
+import { Button, Card, Code, Confirm, ErrorNote, Field, Icon, Input, toast, Switch } from '../ui'
 import { ValueInput } from './Connect'
 
 // The variables of an environment that its services can refer to as
@@ -134,7 +134,7 @@ function SharedForm({ review, row, services, taken, env, used, onSave, onClose }
           <span className="text-xs text-zinc-500">{used.length ? `${review ? 'Deploying it' : 'Saving'} restarts ${names(used)}.` : 'No service uses it yet.'}</span>
         ) : (
           <label className="flex cursor-pointer items-center gap-2 text-sm text-zinc-300">
-            <input type="checkbox" checked={secret} onChange={(e) => setSecret(e.target.checked)} className="accent-[var(--color-accent)]" />
+            <Switch checked={secret} onChange={(e) => setSecret(e.target.checked)}  />
             Secret <span className="text-xs text-zinc-500">hidden once saved</span>
           </label>
         )}

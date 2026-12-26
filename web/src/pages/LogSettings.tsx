@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { api, type LogDrain, type LogSettings } from '../api'
 import { useCluster } from '../cluster'
 import { useRenewed, useResource } from '../live'
-import { Button, Card, Confirm, Empty, ErrorNote, Field, Icon, Input, Time, Loading } from '../ui'
+import { Button, Card, Confirm, Empty, ErrorNote, Field, Icon, Input, Time, Loading, Switch } from '../ui'
 
 // How servers store logs, and the drains they send them to (ADR-051).
 
@@ -58,7 +58,7 @@ function LogForm({ current, onSaved }: { current: LogSettings; onSaved: () => vo
           </Field>
         </div>
         <label className="flex items-start gap-2 text-sm text-zinc-300">
-          <input type="checkbox" checked={httpLogs} onChange={(e) => setHTTPLogs(e.target.checked)} className="mt-1" />
+          <Switch checked={httpLogs} onChange={(e) => setHTTPLogs(e.target.checked)} className="mt-1" />
           <span>
             Record HTTP requests to services' domains
             <span className="block text-xs text-zinc-500">Method, host, path, status, duration, size and client IP. Query strings, headers and cookies are not recorded.</span>

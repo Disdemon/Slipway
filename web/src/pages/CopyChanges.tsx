@@ -183,13 +183,13 @@ function Section({ d, from, to, service, picked, secrets, onToggle, onSecret }: 
   const fresh = d.status === 'new'
   const all = fresh ? [id(d, 'new')] : usual(d).map((c) => id(d, c.id))
   const on = all.filter((i) => picked.has(i)).length
-  const box = 'mt-0.5 shrink-0 accent-[var(--color-accent)]'
+  const box = 'mt-0.5 shrink-0'
   const missing = fresh && !on ? [] : d.secrets ?? []
   return (
     <section aria-label={titleOf(d)} className="overflow-clip rounded-xl border border-line">
       <label className={`sticky top-0 z-10 flex items-center gap-2.5 bg-sunken px-3.5 py-2.5 text-sm ${all.length ? 'cursor-pointer' : ''}`}>
         {all.length > 0 && (
-          <input type="checkbox" className="shrink-0 accent-[var(--color-accent)]" aria-label={fresh ? `Add ${d.name} to ${to}` : `Everything new in ${titleOf(d)}`}
+          <input type="checkbox" className="shrink-0" aria-label={fresh ? `Add ${d.name} to ${to}` : `Everything new in ${titleOf(d)}`}
             checked={on === all.length} ref={(el) => { if (el) el.indeterminate = on > 0 && on < all.length }} onChange={(e) => onToggle(all, e.target.checked)} />
         )}
         <Tile service={d.shared ? undefined : service} />

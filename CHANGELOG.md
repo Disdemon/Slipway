@@ -15,6 +15,12 @@ workflow fails for a tag without one.
   hours whatever the rest did.
 - Uptime says how many days it covers when a check is younger than 30 days, and
   100% now means never down.
+- A finer look. Charts are teal and calmer: deploys and alerts sit on a line
+  above the plot instead of over it, and charts beside each other line up. A
+  project's card says when it last changed and shows its day of visitors along
+  its foot. A service's settings have headings that say what each part is about,
+  settings that are on or off are switches, and buttons without a border have a
+  light fill.
 - When GitHub or another git host is too busy to answer, or the connection breaks,
   Slipway tries twice more before it says that a branch or a file cannot be read.
 

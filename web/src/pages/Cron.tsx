@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { api, type CronInput, type CronJob, type CronOverlap, type CronRun, type CronRunStatus, type Service } from '../api'
 import { zoned } from '../clock'
 import { useResource } from '../live'
-import { Button, Code, Confirm, ErrorNote, Field, Icon, Input, Modal, Pill, Time, duration, type Tone } from '../ui'
+import { Button, Code, Confirm, ErrorNote, Field, Icon, Input, Modal, Pill, Time, duration, type Tone, Switch } from '../ui'
 
 // Cron jobs of a service: a command on a schedule, run in a fresh container of
 // the service's image.
@@ -429,7 +429,7 @@ function CronForm({ job, taken, onClose, onSave }: { job?: CronJob; taken: strin
           </Field>
         </div>
         <label className="flex items-center gap-2 text-sm text-zinc-400">
-          <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} /> Enabled
+          <Switch checked={enabled} onChange={(e) => setEnabled(e.target.checked)} /> Enabled
         </label>
         {error && <ErrorNote>{error}</ErrorNote>}
         <div className="flex justify-end gap-2 pt-2">

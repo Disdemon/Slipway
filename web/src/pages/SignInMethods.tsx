@@ -1,7 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { APIError, api, type SSOProvider, type SSOProviderID, type User } from '../api'
 import { useResource } from '../live'
-import { Button, Card, Confirm, CopyButton, ErrorNote, Field, Icon, Input, Modal, Pill, Status, Time } from '../ui'
+import { Button, Card, Confirm, CopyButton, ErrorNote, Field, Icon, Input, Modal, Pill, Status, Time, Switch } from '../ui'
 import { cancelled, makePasskey, passkeysWork } from '../webauthn'
 
 // Passkeys and single sign-on (ADR-045).
@@ -216,8 +216,8 @@ function RequireSSO({ user, on, providers, onChange }: { user: User; on: boolean
   return (
     <div className="space-y-2 border-t border-line px-5 py-4 text-sm">
       <label className="flex items-start gap-3">
-        <input type="checkbox" checked={on} disabled={busy || (!on && (providers === 0 || !ready))}
-          onChange={() => (on ? turnOff() : setConfirm(true))} className="mt-0.5 size-4 accent-[var(--color-accent)]" />
+        <Switch checked={on} disabled={busy || (!on && (providers === 0 || !ready))}
+          onChange={() => (on ? turnOff() : setConfirm(true))} className="mt-0.5 size-4" />
         <span>
           <span className="block text-zinc-200">Require single sign-on</span>
           <span className="block text-xs text-zinc-500">
@@ -307,7 +307,7 @@ function ProviderDialog({ id, current, base, onClose, onSaved }: {
         </div>
         {id === 'oidc' && (
           <label className="flex items-start gap-3">
-            <input type="checkbox" checked={trust} onChange={(e) => setTrust(e.target.checked)} className="mt-0.5 size-4 accent-[var(--color-accent)]" />
+            <Switch checked={trust} onChange={(e) => setTrust(e.target.checked)} className="mt-0.5" />
             <span>
               <span className="block text-zinc-200">Trust its email addresses</span>
               <span className="block text-xs text-zinc-500">

@@ -255,7 +255,7 @@ function ServerList({ nodes, services }: { nodes: Node[]; services: Service[] })
                 {c && n.connected && (
                   <span className="mt-2 flex items-center gap-3 pl-[18px] text-xs text-zinc-500">
                     <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-raised">
-                      <span className={`block h-full rounded-full ${used > 0.9 ? 'bg-rose-500' : 'bg-[#338ced]'}`} style={{ width: `${Math.min(100, used * 100)}%` }} />
+                      <span className={`block h-full rounded-full ${used > 0.9 ? 'bg-rose-500' : 'bg-(--chart-1)'}`} style={{ width: `${Math.min(100, used * 100)}%` }} />
                     </span>
                     <span className="w-24 text-right tabular-nums">{Math.round(used * 100)}% memory</span>
                   </span>

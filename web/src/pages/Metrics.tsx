@@ -170,7 +170,7 @@ export function ServiceMetricsTab({ s }: { s: Service }) {
         </div>
       ))}
       <p className="text-xs text-zinc-500">The server's agent samples every 10 seconds and sends one-minute averages. Slipway keeps 7 days.
-        Dashed lines are deploys and changes, red bands alerts; hover one to see what changed.</p>
+        Dots above a chart are deploys and changes, red lines are alerts: point at one to see what changed.</p>
     </div>
   )
 }

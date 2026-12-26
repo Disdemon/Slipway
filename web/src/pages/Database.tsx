@@ -7,7 +7,7 @@ import { ServiceTile } from '../logos'
 import { useResource } from '../live'
 import { useCan } from '../me'
 import { Link, navigate, servicePath } from '../router'
-import { Button, Card, Code, Confirm, CopyButton, ErrorNote, Field, Icon, Input, Modal, Pill, Status, Time, duration, toast, type Tone, Loading } from '../ui'
+import { Button, Card, Code, Confirm, CopyButton, ErrorNote, Field, Icon, Input, Modal, Pill, Status, Time, duration, toast, type Tone, Loading, Switch } from '../ui'
 
 // Databases Slipway runs: see docs/adr/0012-databases.md.
 
@@ -716,7 +716,7 @@ export function VolumeBackupsTab({ s, onChanged, inside }: { s: Service; onChang
               <Button size="sm" variant="accent" disabled={!changed} busy={busy && changed} onClick={save}>Save</Button>
             </div>
             {files ? <p className="text-xs text-zinc-500">The files are copied while it runs; then it stops for a moment, so that the last changes are in the backup too.</p> : <label className="flex items-start gap-2 text-sm text-zinc-300">
-              <input type="checkbox" className="mt-0.5" checked={stop} onChange={(e) => setStop(e.target.checked)} />
+              <Switch className="mt-0.5" checked={stop} onChange={(e) => setStop(e.target.checked)} />
               <span>Stop {name} while its volumes are copied
                 <span className="block text-xs text-zinc-500">
                   For files that must not change mid-copy, such as SQLite databases. It starts again as soon as the copy is made. Otherwise
@@ -942,7 +942,7 @@ function StorageForm({ current, onDone, onCancel }: { current?: { endpoint?: str
           placeholder={current ? 'unchanged' : ''} /></Field>
       </div>
       <label className="flex items-center gap-2 text-sm text-zinc-400">
-        <input type="checkbox" checked={pathStyle} onChange={(e) => setPathStyle(e.target.checked)} /> Bucket in the path (MinIO and some others)
+        <Switch checked={pathStyle} onChange={(e) => setPathStyle(e.target.checked)} /> Bucket in the path (MinIO and some others)
       </label>
       {error && <ErrorNote>{error}</ErrorNote>}
       <div className="flex justify-end gap-2">

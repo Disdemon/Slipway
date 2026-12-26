@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { api, type Autoscale, type Node, type ReplicaStatus, type Service } from '../api'
 import { isStorage } from '../cluster'
 import { Link, projectPath } from '../router'
-import { Button, ErrorNote, Input, Pill, Time, toast, type Tone } from '../ui'
+import { Button, ErrorNote, Input, Pill, Time, toast, type Tone, Switch } from '../ui'
 
 // How many copies of a service run: a number that stays (ADR-034), or one
 // that follows how busy it is (ADR-086).
@@ -187,7 +187,7 @@ function ReplicasForm({ s, canEdit, onChanged }: { s: Service; canEdit: boolean;
   )
   const goBy = (k: 'byCPU' | 'byRequests', line: ReactNode, hint: ReactNode) => (
     <div className="flex gap-2.5">
-      <input type="checkbox" checked={v[k]} disabled={busy} onChange={(e) => set(k, e.target.checked)} aria-label={k === 'byCPU' ? 'Go by CPU' : 'Go by requests'} className="mt-2 size-4 shrink-0 accent-accent" />
+      <Switch checked={v[k]} disabled={busy} onChange={(e) => set(k, e.target.checked)} aria-label={k === 'byCPU' ? 'Go by CPU' : 'Go by requests'} className="mt-2 shrink-0" />
       <div className="min-w-0">
         <div className={`flex flex-wrap items-center gap-2 ${v[k] ? 'text-zinc-300' : 'text-zinc-500'}`}>{line}</div>
         <p className="mt-1 text-xs text-zinc-500">{hint}</p>

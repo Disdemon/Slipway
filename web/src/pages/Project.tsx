@@ -293,7 +293,7 @@ function NewEnvironment({ project: p, from: initialFrom, onClose, onCreated }: {
           <div className="grid gap-2">
             {[...lasting.map((e) => e.name), ''].map((f) => (
               <label key={f || 'empty'} className={`flex cursor-pointer items-start gap-3 rounded-lg border px-3 py-2.5 text-sm ${from === f ? 'border-accent/60 bg-accent/5' : 'border-line hover:border-line-strong'}`}>
-                <input type="radio" name="from" className="mt-1 accent-[var(--color-accent)]" checked={from === f} onChange={() => setFrom(f)} />
+                <input type="radio" name="from" className="mt-1" checked={from === f} onChange={() => setFrom(f)} />
                 <span>
                   <span className="block text-zinc-100">{f ? `A copy of ${f}` : 'Empty'}</span>
                   <span className="block text-xs text-zinc-500">{f ? 'Services and variables, built fresh. Secrets, domains and host ports stay behind.' : 'Add services to it yourself.'}</span>
@@ -351,7 +351,7 @@ function ProjectSettings({ project: p, env, services, nodes, onNewEnv, onChanged
                   <Link to={projectPath(p.name, e.name)} className="font-medium hover:underline">{e.name}</Link>
                   {e.preview && <Pill tone="accent"><Icon name="pr" className="size-3" />#{e.preview.pr}</Pill>}
                   {e.name === env && <span className="text-xs text-zinc-500">you are here</span>}
-                  <span className="ml-auto text-xs text-zinc-500 max-sm:order-last max-sm:ml-6 max-sm:basis-full">{plural(list.length, 'service')} · <Time iso={e.created_at} /></span>
+                  <span className="ml-auto text-xs text-zinc-500 max-sm:order-last max-sm:ml-6 max-sm:basis-full">{plural(list.length, 'service')} · created <Time iso={e.created_at} /></span>
                   {deploy && e.name !== PRODUCTION && <Button size="sm" variant="ghost" className="max-sm:ml-auto" onClick={() => setRemoveEnv(e)}>Remove</Button>}
                 </li>
               )

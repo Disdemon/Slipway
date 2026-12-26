@@ -218,6 +218,7 @@ export function ProjectMetrics({ project, env, services }: { project: string; en
   [m, services, by, traffic])
 
   // One scale for all, so that a busy service looks busy.
+  const topMemory = useMemo(() => rows.reduce((n, { x }) => x.memory.reduce((a, b) => Math.max(a, b), n), 1) * 1.1, [rows])
   const topCPU = useMemo(() => rows.reduce((n, { x }) => x.cpu.reduce((a, b) => Math.max(a, b), n), 10) * 1.1, [rows])
 
   if (services.length === 0) return <Nothing>Nothing runs in {env} yet. What your services use will be here, side by side.</Nothing>
@@ -285,13 +286,13 @@ export function ProjectMetrics({ project, env, services }: { project: string; en
                         <span className={tight ? 'text-amber-300' : 'text-zinc-200'}>{now.memory === undefined ? '—' : bytes(now.memory)}</span>
                         {limit > 0 && now.memory !== undefined && <span className="text-xs text-zinc-500 max-sm:hidden"> of {bytes(limit)}</span>}
                       </span>
-                      <Sparkline times={times} values={x.memory} step={step} top={limit || undefined} label={`Memory of ${s.name}`} />
+                      <Sparkline times={times} values={x.memory} step={step} top={limit || topMemory} label={`Memory of ${s.name}`} />
                     </span>
                   </td>
                   {visited && (
                     <td className="whitespace-nowrap px-4 py-3 tabular-nums text-zinc-200 max-md:hidden">
                       {got ? number(got.requests) : '—'}
-                      {!!got?.server_errors && <span className="ml-2 text-xs text-red-400">{share(got.server_errors, got.requests)} failed</span>}
+                      {!!got?.server_errors && <span className={`ml-2 text-xs ${got.server_errors / got.requests >= 0.01 ? 'text-red-400' : 'text-zinc-500'}`}>{share(got.server_errors, got.requests)} failed</span>}
                     </td>
                   )}
                   <td className="whitespace-nowrap px-4 py-3 text-xs tabular-nums text-zinc-400 max-lg:hidden">{now.rx === undefined ? '—' : <>in {rate(now.rx)}<br />out {rate(now.tx)}</>}</td>
@@ -301,7 +302,7 @@ export function ProjectMetrics({ project, env, services }: { project: string; en
           </tbody>
         </table>
       </section>
-      <p className="text-xs text-zinc-500">Dashed lines are deploys and changes, red bands are alerts: point at one to see which. CPU lines share one scale. A memory line is drawn against the service's limit where it has one.</p>
+      <p className="text-xs text-zinc-500">Dots above a chart are deploys and changes, red lines are alerts: point at one to see which. CPU lines share one scale. A memory line is drawn against the service's limit, or against the busiest one here if it has none.</p>
     </div>
   )
 }

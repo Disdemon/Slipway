@@ -5,7 +5,7 @@ import { useResource } from '../live'
 import { ServiceTile } from '../logos'
 import { useCan } from '../me'
 import { Link, navigate, servicePath } from '../router'
-import { Button, Confirm, CopyButton, ErrorNote, Field, Icon, Input, Loading, Menu, MenuItem, Modal, Page, Pill, Status, StatusDot, Time, toast } from '../ui'
+import { Button, Confirm, CopyButton, ErrorNote, Field, Icon, Input, Loading, Menu, MenuItem, Modal, Page, Pill, Status, StatusDot, Time, toast, Switch } from '../ui'
 import { NodeMetrics } from './Metrics'
 import { money } from './Provisioning'
 import { TunnelPanel } from './Tunnel'
@@ -68,7 +68,7 @@ function Tile({ title, share, value, children }: { title: string; share: number;
         <span className="text-xs tabular-nums text-zinc-400 max-sm:text-2xs">{value}</span>
       </div>
       <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-raised" role="meter" aria-label={title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={n}>
-        <div className={`h-full rounded-full ${share > 0.9 ? 'bg-rose-500' : 'bg-[#338ced]'}`} style={{ width: `${Math.min(100, Math.max(1, n))}%` }} />
+        <div className={`h-full rounded-full ${share > 0.9 ? 'bg-rose-500' : 'bg-(--chart-1)'}`} style={{ width: `${Math.min(100, Math.max(1, n))}%` }} />
       </div>
       {children && <p className="mt-3 text-xs text-zinc-500 max-sm:hidden">{children}</p>}
     </section>
@@ -394,7 +394,7 @@ export function ServerPage({ id }: { id: string }) {
                 <>
                   {!keep && <p className="text-rose-200">Slipway made this server, so it then destroys it at {providerName(n.cloud.provider)}, with its disk, once its services run elsewhere.</p>}
                   <label className="flex items-center gap-2 text-zinc-300">
-                    <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} />
+                    <Switch checked={keep} onChange={(e) => setKeep(e.target.checked)} />
                     Keep it running at {providerName(n.cloud.provider)}
                   </label>
                 </>
