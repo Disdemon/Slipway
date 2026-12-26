@@ -27,6 +27,7 @@ import (
 
 type fakeControlPlane struct {
 	system      []string // what was asked of a server's system
+	home        []state.HomePanel
 	inboxRead   []string
 	brand       state.Brand
 	logo        string

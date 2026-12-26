@@ -37,6 +37,7 @@ var auditActions = map[string]string{
 	"POST /api/v1/members/{id}/password":    "member.password_reset",
 	"DELETE /api/v1/members/{id}/totp":      "member.totp_reset",
 	"DELETE /api/v1/members/{id}":           "member.remove",
+	"PUT /api/v1/home":                      "home.set",
 	"PUT /api/v1/brand":                     "brand.set", "PUT /api/v1/brand/logo": "brand.logo.set", "DELETE /api/v1/brand/logo": "brand.logo.remove",
 	"PUT /api/v1/team":                                                         "team.settings.set",
 	"GET /api/v1/auth/sso/{provider}/callback":                                 "auth.sso",

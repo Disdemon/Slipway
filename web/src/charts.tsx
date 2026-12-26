@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { clock, dayClock, shortDay } from './clock'
 
 // Time-series charts for metrics (ADR-014). Thin lines, a wash that fades
@@ -27,7 +27,9 @@ export type ChartMark = {
 const MARK_LINE = 'var(--chart-ink)'
 const MARK_BAD = 'var(--chart-bad)'
 
-const H = 140
+const HEIGHT = 140
+// ChartHeight is how tall charts are drawn, in pixels, for a box somebody sized.
+export const ChartHeight = createContext(HEIGHT)
 // RAIL is where the marks are, in the space above the plot.
 const RAIL = 5
 const PAD = { top: 16, right: 8, bottom: 20, left: 60 }
@@ -63,6 +65,7 @@ const during = (p: Placed, from: number, to: number) => [
 ]
 
 function MarkLayer({ shown, x, t0, t1 }: { shown: Placed; x: (t: number) => number; t0: number; t1: number }) {
+  const H = useContext(ChartHeight)
   return (
     <g pointerEvents="none">
       {shown.bands.map((m, i) => {
@@ -130,9 +133,10 @@ const axisTime = (t: number, span: number) => (span > DAY_AND_HALF ? shortDay(t)
 // failure among thousands can be seen.
 export type BarPart = { label: string; note?: string; color: string; values: number[] }
 
-export function StackBars({ title, value, times, step, parts, format, loading, marks }: {
+export function StackBars({ title, value, more, times, step, parts, format, loading, marks }: {
   title: string
   value?: ReactNode
+  more?: ReactNode // at the end of its heading
   times: number[] // ms, the start of every step
   step: number // seconds
   parts: BarPart[]
@@ -141,6 +145,7 @@ export function StackBars({ title, value, times, step, parts, format, loading, m
   marks?: ChartMark[]
 }) {
   const { box, width } = useWidth()
+  const H = useContext(ChartHeight)
   const [hover, setHover] = useState<number | null>(null)
   const sums = useMemo(() => times.map((_, i) => parts.reduce((n, p) => n + p.values[i], 0)), [times, parts])
   const n = times.length
@@ -172,6 +177,7 @@ export function StackBars({ title, value, times, step, parts, format, loading, m
       <div className="mb-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <h4 className="text-xs font-medium text-zinc-400">{title}</h4>
         {value !== undefined && <span className="text-sm font-semibold tabular-nums text-zinc-100">{value}</span>}
+        {more && <span className="ml-auto flex items-center gap-2 self-center text-xs text-zinc-500">{more}</span>}
       </div>
       <div ref={box} className={`relative transition-opacity ${loading ? 'opacity-60' : ''}`} style={{ height: H }}
         tabIndex={0} onKeyDown={keys} onBlur={() => setHover(null)} role="img" aria-label={`${title} chart. Use the arrow keys to read values.`}>
@@ -219,10 +225,11 @@ export function StackBars({ title, value, times, step, parts, format, loading, m
   )
 }
 
-export function TimeChart({ title, value, times, step, series, format, minTop = 0, reference, loading, binary, marks, domain }: {
+export function TimeChart({ title, value, more, times, step, series, format, minTop = 0, reference, loading, binary, marks, domain }: {
   title: string
   // value is the headline beside the title: usually the newest reading.
   value?: ReactNode
+  more?: ReactNode // at the end of its heading
   times: number[] // ms, ascending
   step: number // seconds between points
   series: ChartSeries[]
@@ -239,6 +246,7 @@ export function TimeChart({ title, value, times, step, series, format, minTop = 
   domain?: [number, number]
 }) {
   const { box, width } = useWidth()
+  const H = useContext(ChartHeight)
   const wash = useId()
   const [hover, setHover] = useState<number | null>(null)
 
@@ -282,7 +290,7 @@ export function TimeChart({ title, value, times, step, series, format, minTop = 
       return { line, area }
     })
     return { x, y, ticks, t0, t1, paths, iw }
-  }, [times, width, step, series, minTop, reference?.value, binary, domain?.[0], domain?.[1]])
+  }, [times, width, step, series, minTop, H, reference?.value, binary, domain?.[0], domain?.[1]])
 
   const shown = useMemo(() => placed(geo ? marks : undefined, geo?.t0 ?? 0, geo?.t1 ?? 0), [geo, marks])
   const half = (step * 1000) / 2
@@ -309,6 +317,7 @@ export function TimeChart({ title, value, times, step, series, format, minTop = 
       <div className="mb-2 flex items-baseline gap-3">
         <h4 className="text-xs font-medium text-zinc-400">{title}</h4>
         {value !== undefined && <span className="text-sm font-semibold tabular-nums text-zinc-100">{value}</span>}
+        {more && <span className="ml-auto flex items-center gap-2 self-center text-xs text-zinc-500">{more}</span>}
       </div>
       <div ref={box} className={`relative transition-opacity ${loading ? 'opacity-60' : ''}`} style={{ height: H }}
         tabIndex={times.length ? 0 : -1} onKeyDown={keys} onBlur={() => setHover(null)}

@@ -6,6 +6,8 @@ import { useResource } from '../live'
 import { Button, ErrorNote } from '../ui'
 import { TrafficSection } from './Traffic'
 import { eventTitle } from './Timeline'
+import type { HomeChart } from '../home'
+import { Pin, thingOf } from './HomePanels'
 
 // Metrics (ADR-014): each server's agent sends one-minute averages, which
 // slipd keeps for 7 days.
@@ -65,7 +67,7 @@ export function RangePicker({ value, onChange }: { value: MetricsRange; onChange
   )
 }
 
-function columns(m?: Metrics) {
+export function columns(m?: Metrics) {
   const points = m?.points ?? []
   return {
     times: points.map((p) => Date.parse(p.at)),
@@ -140,6 +142,7 @@ export function ServiceMetricsTab({ s }: { s: Service }) {
     return n
   }, [m])
   const step = m?.step_seconds ?? 60
+  const pin = (chart: HomeChart) => !s.preview && <Pin thing={{ kind: 'chart', chart, range, ...thingOf(s) }} />
   return (
     <div className="space-y-4 p-4 sm:p-6">
       <div className="flex items-center gap-2">
@@ -151,12 +154,12 @@ export function ServiceMetricsTab({ s }: { s: Service }) {
       {!s.database && m && <h3 className="pt-2 text-sm font-medium text-zinc-200">What it uses <span className="ml-2 text-xs font-normal text-zinc-500">{step / 60}-minute averages</span></h3>}
       {m && (table ? <MetricsTable m={m} /> : (
         <div className="grid gap-3 @2xl:grid-cols-2 @[100rem]:grid-cols-4">
-          <TimeChart title="CPU (100% is one core)" value={c.last && percent(c.last.cpu)} times={c.times} step={step}
+          <TimeChart more={pin('cpu')} title="CPU (100% is one core)" value={c.last && percent(c.last.cpu)} times={c.times} step={step}
             series={[{ label: 'CPU', values: c.cpu }]} format={percent} minTop={10} loading={res.loading} marks={marks} />
-          <TimeChart title="Memory" value={c.last && bytes(c.last.memory_used)} times={c.times} step={step} binary
+          <TimeChart more={pin('memory')} title="Memory" value={c.last && bytes(c.last.memory_used)} times={c.times} step={step} binary
             series={[{ label: 'Memory', values: c.mem }]} format={bytes} loading={res.loading} marks={marks}
             reference={limit ? { value: limit, label: `limit ${bytes(limit)}` } : undefined} />
-          <TimeChart title="Network" times={c.times} step={step} binary marks={marks}
+          <TimeChart more={pin('network')} title="Network" times={c.times} step={step} binary marks={marks}
             series={[{ label: 'In', values: c.rx }, { label: 'Out', values: c.tx }]} format={rate} loading={res.loading} />
           <section className="rounded-xl border border-line bg-panel p-4">
             <h4 className="text-xs font-medium text-zinc-400">Restarts since the last deploy</h4>
@@ -184,6 +187,7 @@ export function NodeMetrics({ id, title }: { id: string; title: string }) {
   const marks = useMemo(() => toMarks(events.data, true), [events.data])
   const step = m?.step_seconds ?? 60
   const last = c.last
+  const pin = (chart: HomeChart) => <Pin thing={{ kind: 'chart', chart, range, node: id }} />
   return (
     <section aria-label={title} className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -193,12 +197,12 @@ export function NodeMetrics({ id, title }: { id: string; title: string }) {
       {res.error && <ErrorNote>{res.error}</ErrorNote>}
       {m && (
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
-          <TimeChart title="CPU, all cores" value={last && percent(last.cpu)} times={c.times} step={step}
+          <TimeChart more={pin('cpu')} title="CPU, all cores" value={last && percent(last.cpu)} times={c.times} step={step}
             series={[{ label: 'CPU', values: c.cpu }]} format={percent} minTop={100} loading={res.loading} marks={marks} />
-          <TimeChart title="Memory" value={last && bytes(last.memory_used)} times={c.times} step={step} binary
+          <TimeChart more={pin('memory')} title="Memory" value={last && bytes(last.memory_used)} times={c.times} step={step} binary
             series={[{ label: 'Memory', values: c.mem }]} format={bytes} loading={res.loading} marks={marks}
             reference={last?.memory_total ? { value: last.memory_total, label: `total ${bytes(last.memory_total)}` } : undefined} />
-          <TimeChart title="Network" times={c.times} step={step} binary marks={marks}
+          <TimeChart more={pin('network')} title="Network" times={c.times} step={step} binary marks={marks}
             series={[{ label: 'In', values: c.rx }, { label: 'Out', values: c.tx }]} format={rate} loading={res.loading} />
         </div>
       )}

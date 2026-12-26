@@ -858,6 +858,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/home": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Show how Home is arranged
+         * @description For members who have not arranged theirs. No panels is the usual order.
+         */
+        get: operations["showHowHomeIsArranged"];
+        /**
+         * Arrange Home for everyone
+         * @description Send no panels to go back to the usual order.
+         */
+        put: operations["arrangeHomeForEveryone"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inbox": {
         parameters: {
             query?: never;
@@ -5006,6 +5030,25 @@ export interface components {
             secret_keys: string[];
             spec: components["schemas"]["Spec"];
         };
+        /** @description How Home is arranged, in the body and the answer of /api/v1/home. Without panels it is the usual order. */
+        HomeLayout: {
+            panels?: components["schemas"]["HomePanel"][];
+        };
+        /** @description One panel of the dashboard's Home, on a grid of 12 columns. Which of its names count depends on `kind`. */
+        HomePanel: {
+            chart?: string;
+            environment?: string;
+            kind?: string;
+            node?: string;
+            project?: string;
+            range?: string;
+            service?: string;
+            /** @description A height someone chose; without it a panel is as tall as what is in it. */
+            tall?: number;
+            w?: number;
+            x?: number;
+            y?: number;
+        };
         /** @description What Slipway did about a domain's records. */
         HostDNS: {
             /**
@@ -9122,6 +9165,84 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GitHubRepository"][];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    showHowHomeIsArranged: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeLayout"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    arrangeHomeForEveryone: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "panels": [
+                 *         {
+                 *           "kind": "chart",
+                 *           "project": "shop",
+                 *           "environment": "production",
+                 *           "service": "web",
+                 *           "chart": "cpu",
+                 *           "x": 0,
+                 *           "y": 0,
+                 *           "w": 4
+                 *         }
+                 *       ]
+                 *     }
+                 */
+                "application/json": components["schemas"]["HomeLayout"];
+            };
+        };
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeLayout"];
                 };
             };
             /** @description What is wrong. */

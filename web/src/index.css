@@ -254,6 +254,18 @@ input.switch:checked::after { transform: translate(calc(2rem - 0.85rem - 6px), -
 @keyframes flow-in { to { stroke-dashoffset: -16; } }
 .flow-in { animation: flow-in var(--flow, 2s) linear infinite; }
 
+/* Home, arranged (HomeGrid.tsx): it stands still unless somebody moves it. */
+.home-grid:not(.arranging) :is(.react-grid-item, .react-grid-layout) { transition: none; }
+.home-tall > section { height: 100%; overflow-y: auto; }
+.home-grid .react-grid-item.react-grid-placeholder { background: none; opacity: 1; }
+.home-grid .react-grid-placeholder::after { content: ""; position: absolute; inset: 0 0 1rem; border-radius: 1rem; background: color-mix(in srgb, var(--color-accent) 18%, transparent); }
+.home-grid .react-grid-item > .react-resizable-handle { opacity: 1; z-index: 5; bottom: 16px; width: 24px; height: 24px; }
+.home-grid .react-grid-item > .react-resizable-handle::after { width: 9px; height: 9px; right: 6px; bottom: 6px; border-color: var(--color-zinc-400); border-bottom-right-radius: 3px; }
+.home-grid .react-grid-item > .react-resizable-handle:is(.react-resizable-handle-e, .react-resizable-handle-s) { transform: none; }
+.home-grid .react-grid-item > .react-resizable-handle-e { bottom: auto; }
+.home-grid .react-grid-item > .react-resizable-handle-e::after { width: 4px; height: 24px; right: 3px; bottom: 0; border: 0; border-radius: 2px; background: var(--color-zinc-500); }
+.home-grid .react-grid-item > .react-resizable-handle-s::after { width: 24px; height: 4px; right: 0; bottom: 3px; border: 0; border-radius: 2px; background: var(--color-zinc-500); }
+
 @keyframes toast-in {
   from { transform: translateY(8px); opacity: 0; }
   to { transform: none; opacity: 1; }
@@ -263,7 +275,7 @@ input.switch:checked::after { transform: translate(calc(2rem - 0.85rem - 6px), -
 @media (prefers-reduced-motion: reduce) {
   .slide-in, .pop-in, .toast-in, .animate-pulse, .breathe, .flow-in { animation: none; }
   .run-along { animation: none; width: 100%; opacity: 0.6; }
-  .map-smooth, .map-smooth .map-layer, input.switch::after { transition: none; }
+  .map-smooth, .map-smooth .map-layer, input.switch::after, .home-grid .react-grid-item { transition: none; }
 }
 
 ::selection { background: var(--selection); }

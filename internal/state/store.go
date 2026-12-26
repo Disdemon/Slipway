@@ -734,6 +734,10 @@ type Store interface {
 	ListAlerts(ctx context.Context, firingOnly bool, limit int) ([]Alert, error)
 	// PruneAlerts deletes alerts resolved before a time.
 	PruneAlerts(ctx context.Context, before time.Time) error
+	// HomePanels is how Home is arranged for members who have not arranged
+	// theirs; none is the usual order.
+	HomePanels(ctx context.Context) ([]HomePanel, error)
+	SetHomePanels(ctx context.Context, p []HomePanel, now time.Time) error
 	// Brand returns the name and look the team gives its dashboard.
 	Brand(ctx context.Context) (Brand, error)
 	// SetBrand saves them, except for the logo.

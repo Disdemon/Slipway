@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { api } from './api'
+import type { HomePanel } from './home'
 
 // How someone likes the dashboard (ADR-095). It is kept on their account, so
 // it follows them, and in this browser, so the page starts out right.
@@ -9,6 +10,7 @@ export type Prefs = {
   accent?: string // #rrggbb instead of the look's
   size?: number // text, in percent
   space?: number // the room around things, in percent
+  home?: HomePanel[] // how Home is arranged; see home.ts
   clock?: 12 | 24 // unset, as the browser has it
   // panelWidth is the service panel's, in pixels; unset, it follows the window.
   panelWidth?: number
