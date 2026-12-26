@@ -102,9 +102,21 @@ export function Home() {
       )}
       actions={create && (services.length > 0 || projects.length > 1) && <Button variant="accent" onClick={() => setCreating(true)}><Icon name="plus" /> New project</Button>}>
       {create && services.length === 0 && <GetStarted projects={projects} nodes={nodes} onNewProject={() => setCreating(true)} />}
-      {needs.length > 0 && <Attention list={needs} />}
 
-      {(services.length > 0 || projects.length > 1 || !create) && <section aria-label="Projects" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      {/* One column on a phone; on a large monitor what needs someone and the
+          servers stand beside the projects and what happened. */}
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] 3xl:grid-cols-[minmax(26rem,1fr)_minmax(0,3fr)]">
+        <div className="contents 3xl:grid 3xl:gap-4">
+          {needs.length > 0 && <div className="order-1 lg:col-span-2 3xl:col-span-1"><Attention list={needs} /></div>}
+          {services.length > 0 && (
+            <div className="order-4 grid min-w-0 gap-4">
+              <ServerList nodes={nodes} services={services} />
+              {me && can(me, 'admin') && <ToDo nodes={nodes} update={open.find((i) => i.kind === 'update')} />}
+            </div>
+          )}
+        </div>
+        <div className="contents 3xl:grid 3xl:gap-4">
+      {(services.length > 0 || projects.length > 1 || !create) && <section aria-label="Projects" className="order-2 grid gap-4 lg:col-span-2 3xl:col-span-1" style={{ gridTemplateColumns: projects.length > 2 ? 'repeat(auto-fit, minmax(min(100%, 19rem), 1fr))' : 'repeat(auto-fill, minmax(min(100%, 26rem), 1fr))' }}>
         {projects.map((p) => (
           <ProjectCard key={p.id} project={p} services={services.filter((s) => s.project === p.name)} nodes={nodes} traffic={traffic.find((t) => t.project === p.name)} visits={traffic.length > 0}
             problems={needs.filter((n) => n.project === p.name && n.tone === 'bad').length}
@@ -112,15 +124,9 @@ export function Home() {
         ))}
       </section>}
 
-      {services.length > 0 && (
-        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-          <Activity events={events} several={projects.length > 1} loading={!overview.data && !overview.error} error={overview.error} />
-          <div className="space-y-4">
-            <ServerList nodes={nodes} services={services} />
-            {me && can(me, 'admin') && <ToDo nodes={nodes} update={open.find((i) => i.kind === 'update')} />}
-          </div>
+          {services.length > 0 && <div className="order-3 min-w-0"><Activity events={events} several={projects.length > 1} loading={!overview.data && !overview.error} error={overview.error} /></div>}
         </div>
-      )}
+      </div>
       {creating && <NewProject onClose={() => setCreating(false)} />}
     </Page>
   )
@@ -179,7 +185,7 @@ function Activity({ events, several, loading, error }: { events: TimelineEvent[]
       {error && events.length === 0 && <div className="p-4"><ErrorNote>{error}</ErrorNote></div>}
       {loading && <div className="space-y-3 p-5">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-7" />)}</div>}
       {!loading && !error && events.length === 0 && <p className="px-5 py-8 text-center text-sm text-zinc-500">Deploys, changes and problems show up here.</p>}
-      <ul className="py-1.5">
+      <ul className="py-1.5 3xl:columns-2 3xl:gap-0">
         {events.map((e, i) => {
           const l = look[e.kind] ?? look.action
           const where = [several && e.project, e.environment !== 'production' && e.environment, e.service].filter(Boolean).join(' / ')
@@ -197,7 +203,7 @@ function Activity({ events, several, loading, error }: { events: TimelineEvent[]
             </>
           )
           const to = e.service ? servicePath(e.project, e.environment, e.service, l.tab) : `/projects/${e.project}/${e.environment || 'production'}/activity`
-          return <li key={i}><Link to={to} className="flex items-center gap-3 px-5 py-2 hover:bg-hover/60">{row}</Link></li>
+          return <li key={i} className="break-inside-avoid"><Link to={to} className="flex items-center gap-3 px-5 py-2 hover:bg-hover/60">{row}</Link></li>
         })}
       </ul>
     </Panel>

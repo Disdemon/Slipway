@@ -20,6 +20,8 @@
    emerald-700, ...), so light text stays readable on light surfaces
    without a light: variant on every class. */
 @theme {
+  /* From here on a page has room for two of what it shows one of. */
+  --breakpoint-3xl: 112rem;
   --color-canvas: #0a0a0b;
   --color-panel: #131315;
   --color-raised: #1c1c1f;

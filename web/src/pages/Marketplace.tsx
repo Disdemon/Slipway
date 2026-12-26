@@ -201,8 +201,9 @@ export function Marketplace() {
   }
   const choices: [id: string, label: string, n: number][] = [['', 'All apps', sorted.length], ...(yours.length ? [[YOURS, 'Your templates', yours.length] as [string, string, number]] : []), [TESTED, 'Tested by Slipway', tested.length],
     ...(known.length > tested.length ? [[STARTS, 'Known to start', known.length] as [string, string, number]] : []), ...categories.map(([c, n]): [string, string, number] => [c, c, n])]
-  const cards = (apps: Template[]) => (
-    <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{apps.map((t) => <li key={`${t.catalogue ?? ''}/${t.name}`} className="min-w-0"><AppCard t={t} into={into} /></li>)}</ul>
+  // some shows two rows of them, whatever fits in one.
+  const cards = (apps: Template[], some = false) => (
+    <ul className={`grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 3xl:grid-cols-5 ${some ? '2xl:max-3xl:[&>:nth-child(n+9)]:hidden max-2xl:[&>:nth-child(n+7)]:hidden' : ''}`}>{apps.map((t) => <li key={`${t.catalogue ?? ''}/${t.name}`} className="min-w-0"><AppCard t={t} into={into} /></li>)}</ul>
   )
   const section = (id: string, title: string, about: string, apps: Template[]) => (
     <section key={id} aria-label={title}>
@@ -211,12 +212,12 @@ export function Marketplace() {
         {about && <p className="min-w-0 truncate text-sm text-zinc-500 max-sm:hidden">{about}</p>}
         {apps.length > 6 && <button type="button" onClick={() => pick(id)} className="ml-auto shrink-0 text-sm text-zinc-400 hover:text-zinc-100">See all {apps.length}</button>}
       </div>
-      {cards(apps.slice(0, 6))}
+      {cards(apps.slice(0, 10), true)}
     </section>
   )
 
   return (
-    <div className="mx-auto max-w-[84rem] px-4 pb-20 pt-8 sm:px-8 sm:pt-12">
+    <div className="px-4 pb-20 pt-8 sm:px-8 3xl:px-10">
       <header className="mb-8">
         <h1 className="text-2xl font-semibold tracking-tight sm:text-[2rem]">Marketplace</h1>
         <p className="mt-1.5 max-w-2xl text-sm text-zinc-400 sm:text-base">

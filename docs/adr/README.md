@@ -99,6 +99,7 @@ later record supersedes an earlier one instead.
 | [091](0091-dashboard-parts.md) | The dashboard's menus, tabs and dialogs are Base UI's | Accepted |
 | [092](0092-file-storage.md) | File storage that connects like a database | Accepted |
 | [093](0093-live-demo.md) | The live demo is the dashboard on made-up data | Accepted |
+| [094](0094-whole-screen.md) | Pages fill the window, and an open app sits beside the map | Accepted |
 
 ## Template
 

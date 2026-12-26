@@ -111,7 +111,7 @@ export function TrafficSection({ s, range, fresh, marks, table }: { s: Service; 
             {worst && <> Most failures in the {over[range]}: <Link to={logsOf(s, range, worst, true)} className="break-words font-medium underline decoration-zinc-500 underline-offset-2 hover:decoration-current">{worst.method} {worst.path}</Link>.</>}</span>
         </p>
       )}
-      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line @2xl:grid-cols-4">
         <Figure label="Requests" value={number(n.requests)} note={`${rateOf(n.requests, minutesOf[range])}, ${bytes(n.bytes)} sent`} />
         <Figure label="Failed" value={share(n.server_errors, n.requests)} bad={n.server_errors > 0 && n.server_errors / n.requests >= 0.01}
           note={n.server_errors ? `${number(n.server_errors)} server error${n.server_errors === 1 ? '' : 's'}` : 'No server errors'} />
@@ -119,7 +119,7 @@ export function TrafficSection({ s, range, fresh, marks, table }: { s: Service; 
         <Figure label="Slowest 5%" value={millis(n.p95_ms)} note="1 in 20 took longer" />
       </div>
       {table ? <TrafficTable points={t.points} /> : (
-        <div className="grid gap-3 xl:grid-cols-2">
+        <div className="grid gap-3 @2xl:grid-cols-2">
           <RequestBars title="Requests" t={t} loading={res.loading} marks={marks} />
           <TimeChart title="Response time" times={slow.times} step={t.step_seconds} series={slow.series} format={millis} minTop={10}
             loading={res.loading} marks={marks} domain={[start, end]} />

@@ -77,7 +77,8 @@ function Row({ e, project, admin }: { e: TimelineEvent; project: string; admin: 
   return (
     <li className="flex gap-3 px-5 py-3">
       <span className={`mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg ring-1 ${l.ring}`}><Icon name={l.icon} /></span>
-      <div className="min-w-0 flex-1">
+      {/* On a wide page a row reads from the left: when, what, and what changed. */}
+      <div className="min-w-0 flex-1 3xl:grid 3xl:grid-cols-[minmax(0,32rem)_minmax(0,1fr)] 3xl:items-start 3xl:gap-x-8">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
           <span className="font-medium text-zinc-100">{e.title}</span>
           {e.service && (
@@ -88,6 +89,7 @@ function Row({ e, project, admin }: { e: TimelineEvent; project: string; admin: 
           {e.environment && <span className="text-xs text-zinc-500">{e.environment}</span>}
           <StatusPill e={e} />
         </div>
+        <div className="min-w-0 3xl:row-span-2 3xl:pt-0.5 3xl:[&>:first-child]:mt-0">
         {e.changes && e.changes.length > 0 && e.kind !== 'alert' && (
           <ul className="mt-1.5 flex flex-wrap gap-1.5">
             {e.changes.map((c, i) => <li key={i} className="rounded-md border border-line px-1.5 py-0.5 font-mono text-xs text-zinc-300">{c}</li>)}
@@ -99,6 +101,7 @@ function Row({ e, project, admin }: { e: TimelineEvent; project: string; admin: 
             View run<Icon name="external" className="size-3" />
           </a>
         )}
+        </div>
         {admin && (e.actor || e.address) && (
           <p className="mt-1 text-xs text-zinc-500">
             {e.actor ? <>by <span className="text-zinc-300">{e.actor}</span></> : null}
@@ -106,7 +109,7 @@ function Row({ e, project, admin }: { e: TimelineEvent; project: string; admin: 
           </p>
         )}
       </div>
-      <time dateTime={e.at} title={new Date(e.at).toLocaleString()} className="shrink-0 pt-0.5 text-xs tabular-nums text-zinc-500">{clock(e.at)}</time>
+      <time dateTime={e.at} title={new Date(e.at).toLocaleString()} className="shrink-0 pt-0.5 text-xs tabular-nums text-zinc-500 3xl:-order-1 3xl:w-16 3xl:pt-1.5">{clock(e.at)}</time>
     </li>
   )
 }

@@ -5,6 +5,8 @@ workflow fails for a tag without one.
 
 ## Unreleased
 
+- The dashboard uses the whole window, however wide. An open app sits beside the
+  map instead of over it: drag its edge to make it wider, or open it as a full page.
 - When GitHub or another git host is too busy to answer, or the connection breaks,
   Slipway tries twice more before it says that a branch or a file cannot be read.
 

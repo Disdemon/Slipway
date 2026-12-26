@@ -32,8 +32,6 @@ const MIN_ZOOM = 0.35
 const MAX_ZOOM = 1.5
 // A few services are shown larger than life.
 const FIT_ZOOM = 1.25
-// The service panel's width, which covers the right of a wide canvas.
-const PANEL_W = 820
 const snap = (v: number) => Math.round(v / GRID) * GRID
 // The room above a card for its visitors.
 const VISITORS_H = 48
@@ -312,11 +310,8 @@ function Map({ project: p, env, services, nodes, selected, banner, visitors }: C
   const [ready, setReady] = useState(false)
   const drag = useRef<{ name?: string; start: Pos; from: Pos; moved: boolean } | null>(null)
 
-  // room is the part of the canvas an open panel leaves free.
-  const room = useCallback(() => {
-    const w = box.current?.clientWidth ?? 0
-    return { w: selected && w - PANEL_W > 200 ? w - PANEL_W : w, h: box.current?.clientHeight ?? 0 }
-  }, [selected])
+  // An open panel takes its room from the map's box.
+  const room = useCallback(() => ({ w: box.current?.clientWidth ?? 0, h: box.current?.clientHeight ?? 0 }), [])
 
   const fit = useCallback((): View => {
     const { w, h } = room()

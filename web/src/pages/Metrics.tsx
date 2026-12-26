@@ -148,7 +148,7 @@ export function ServiceMetricsTab({ s }: { s: Service }) {
       {!s.database && <TrafficSection s={s} range={range} fresh={m} marks={marks} table={table} />}
       {!s.database && m && <h3 className="pt-2 text-sm font-medium text-zinc-200">What it uses <span className="ml-2 text-xs font-normal text-zinc-500">{step / 60}-minute averages</span></h3>}
       {m && (table ? <MetricsTable m={m} /> : (
-        <div className="grid gap-3 xl:grid-cols-2">
+        <div className="grid gap-3 @2xl:grid-cols-2 @[100rem]:grid-cols-4">
           <TimeChart title="CPU (100% is one core)" value={c.last && percent(c.last.cpu)} times={c.times} step={step}
             series={[{ label: 'CPU', values: c.cpu }]} format={percent} minTop={10} loading={res.loading} marks={marks} />
           <TimeChart title="Memory" value={c.last && bytes(c.last.memory_used)} times={c.times} step={step} binary

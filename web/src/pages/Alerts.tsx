@@ -60,20 +60,24 @@ export function Alerts() {
     <Page title="Alerts" about="Slipway checks its rules every 30 seconds, and tells your channels when something goes wrong and when it is fixed.">
       {alerts.error && <ErrorNote>{alerts.error}</ErrorNote>}
 
+      <div className="grid items-start gap-6 3xl:grid-cols-2">
+      <div className="contents 3xl:grid 3xl:gap-6">
       <Card title={<>Firing <span className="ml-1 text-xs font-normal text-zinc-500">{firing.length}</span></>}>
         {firing.length === 0
           ? <div className="flex items-center gap-2 px-5 py-4 text-sm text-zinc-400"><Icon name="check" className="size-4 text-emerald-400" /> Nothing is wrong right now.</div>
           : <ul className="divide-y divide-line">{firing.map((a) => <AlertRow key={a.id} a={a} />)}</ul>}
       </Card>
-
-      <ChannelsCard />
-      <RulesCard />
-
       {resolved.length > 0 && (
-        <Card title="Resolved">
+        <Card title="Resolved" className="order-1">
           <ul className="divide-y divide-line">{resolved.slice(0, 50).map((a) => <AlertRow key={a.id} a={a} />)}</ul>
         </Card>
       )}
+      </div>
+      <div className="grid min-w-0 gap-6">
+        <ChannelsCard />
+        <RulesCard />
+      </div>
+      </div>
     </Page>
   )
 }

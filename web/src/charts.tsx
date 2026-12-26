@@ -27,7 +27,7 @@ const MARK_LINE = '#8d9ea1'
 const MARK_BAD = '#f87171'
 
 const H = 132
-const PAD = { top: 8, right: 8, bottom: 20, left: 52 }
+const PAD = { top: 8, right: 8, bottom: 20, left: 60 }
 
 // useWidth measures the box a chart fills.
 function useWidth() {
@@ -394,7 +394,7 @@ export function Sparkline({ times, values, step, top, minTop = 0, label }: { tim
     d += `${gap ? 'M' : 'L'}${(((times[i] - t0) / span) * w).toFixed(1)},${(h - 1.5 - (v / full) * (h - 3)).toFixed(1)}`
   })
   return (
-    <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" role="img" aria-label={label} className="h-7 w-full min-w-16 max-w-72 flex-1 max-sm:mt-1 max-sm:h-5">
+    <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" role="img" aria-label={label} className="h-7 w-full min-w-16 max-w-72 flex-1 3xl:max-w-none max-sm:mt-1 max-sm:h-5">
       <path d={d} fill="none" stroke={SERIES[0]} strokeWidth={1.75} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
     </svg>
   )

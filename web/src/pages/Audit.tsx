@@ -111,7 +111,7 @@ export function AuditLog({ project }: { project?: string }) {
         <input value={actor} onChange={(e) => setActor(e.target.value)} placeholder="Who: email or token" aria-label="Who"
           className={`${inputClass} w-44`} />
         <input value={action} onChange={(e) => setAction(e.target.value)} placeholder="Action, such as service." aria-label="Action"
-          className={`${inputClass} w-48 font-mono`} />
+          className={`${inputClass} w-60 font-mono`} />
         {!project && (
           <input value={proj} onChange={(e) => setProj(e.target.value)} placeholder="Project" aria-label="Project"
             className={`${inputClass} w-32`} />

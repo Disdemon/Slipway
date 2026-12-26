@@ -146,6 +146,7 @@ export function ApprovalsPage() {
           an Admin's policy in <Link to="/settings#ai" className="text-accent-strong hover:underline">Settings</Link> says otherwise.
           Everything it does is in the audit log and can be undone.</>}>
       {(waiting.error || recent.error) && <ErrorNote>{waiting.error || recent.error}</ErrorNote>}
+      <div className="grid items-start gap-6 [&>*]:min-w-0 3xl:grid-cols-2">
       <Card title={<>Waiting <span className="ml-1 text-xs font-normal text-zinc-500">{waiting.data?.length ?? 0}</span></>}>
         {waiting.data && waiting.data.length === 0
           ? <div className="flex items-center gap-2 px-5 py-4 text-sm text-zinc-400"><Icon name="check" className="size-4 text-emerald-400" /> No plan is waiting for approval.</div>
@@ -154,6 +155,7 @@ export function ApprovalsPage() {
       <Card title="Recent">
         {done.length === 0 ? <Empty>No plan has run yet.</Empty> : <div className="space-y-3 p-4">{done.map((p) => <PlanCard key={p.id} plan={p} showService />)}</div>}
       </Card>
+      </div>
     </Page>
   )
 }

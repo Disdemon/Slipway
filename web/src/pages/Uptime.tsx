@@ -88,6 +88,9 @@ function ChecksTab({ checks, loading, reload }: { checks: UptimeCheck[]; loading
   const [open, setOpen] = useState<UptimeCheck | null>(null)
   const sorted = [...checks].sort((a, b) => Number(b.enabled && b.status === 'down') - Number(a.enabled && a.status === 'down') ||
     a.project.localeCompare(b.project) || a.name.localeCompare(b.name))
+  // Three months of bars, once some check has more than one to show.
+  const month = new Date(Date.now() - 30 * 24 * 3600_000).toISOString().slice(0, 10)
+  const long = checks.some((c) => c.days?.some((d) => d.day.slice(0, 10) < month))
   return (
     <>
       <Card title="Checks" actions={deploy && <Button size="sm" variant="accent" onClick={() => setAdding(true)}><Icon name="plus" className="size-3.5" /> Add check</Button>}>
@@ -97,7 +100,7 @@ function ChecksTab({ checks, loading, reload }: { checks: UptimeCheck[]; loading
           <ul className="divide-y divide-line">
             {sorted.map((c) => (
               <li key={c.id}>
-                <button type="button" onClick={() => setOpen(c)} className="grid w-full grid-cols-[1fr_auto] items-center gap-x-6 gap-y-2 px-5 py-3 text-left hover:bg-raised/40 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_7rem]">
+                <button type="button" onClick={() => setOpen(c)} className="grid w-full grid-cols-[1fr_auto] items-center gap-x-6 gap-y-2 px-5 py-3 text-left hover:bg-raised/40 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_7rem] 3xl:grid-cols-[minmax(0,1fr)_56rem_7rem]">
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
                       <Status tone={c.enabled ? statusTone[c.status] : 'idle'}><span className="font-medium text-zinc-100">{c.name}</span></Status>
@@ -109,7 +112,8 @@ function ChecksTab({ checks, loading, reload }: { checks: UptimeCheck[]; loading
                     </div>
                     {c.enabled && c.status === 'down' && c.last_error && <div className="mt-0.5 truncate pl-4 text-xs text-rose-300">{c.last_error}</div>}
                   </div>
-                  <div className="hidden md:block"><Bars days={c.days} n={30} /></div>
+                  <div className="hidden md:block 3xl:hidden"><Bars days={c.days} n={30} /></div>
+                  <div className="hidden 3xl:block"><Bars days={c.days} n={long ? 90 : 30} /></div>
                   <div className="text-right text-sm tabular-nums">
                     <div className="text-zinc-200">{pct(c.uptime['30d'])}</div>
                     <div className="text-xs text-zinc-500">{c.last_checked_at ? `30 days · ${c.last_latency_ms} ms` : '30 days'}</div>
