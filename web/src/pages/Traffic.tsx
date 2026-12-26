@@ -23,13 +23,13 @@ export function share(part: number, whole: number): string {
   return `${v >= 10 ? Math.round(v) : v >= 1 ? v.toFixed(1) : v.toFixed(2)}%`
 }
 
-// The colours are of states: blue for answered, gray for redirects, amber and
+// The colours are of states: teal for answered, gray for redirects, amber and
 // red for what went wrong. The legend and tooltip name each.
 const partsOf = (points: TrafficPoint[]): BarPart[] => [
-  { label: 'Answered', note: '2xx', color: '#338ced', values: points.map((p) => p.ok) },
-  { label: 'Redirected', note: '3xx', color: '#7d8790', values: points.map((p) => p.redirects) },
-  { label: 'Refused', note: '4xx', color: '#c98500', values: points.map((p) => p.client_errors) },
-  { label: 'Failed', note: '5xx', color: '#dc4146', values: points.map((p) => p.server_errors) },
+  { label: 'Answered', note: '2xx', color: 'var(--chart-1)', values: points.map((p) => p.ok) },
+  { label: 'Redirected', note: '3xx', color: 'var(--chart-calm)', values: points.map((p) => p.redirects) },
+  { label: 'Refused', note: '4xx', color: 'var(--chart-warn)', values: points.map((p) => p.client_errors) },
+  { label: 'Failed', note: '5xx', color: 'var(--chart-bad)', values: points.map((p) => p.server_errors) },
 ]
 
 export function RequestBars({ title, t, loading, marks }: { title: string; t: Pick<Traffic, 'points' | 'step_seconds'>; loading?: boolean; marks?: ChartMark[] }) {
@@ -237,7 +237,7 @@ function Pages({ s, range, res, trouble }: { s: Service; range: MetricsRange; re
                 return (
                   <tr key={p.method + p.path} className="cursor-pointer hover:bg-hover/60" onClick={() => navigate(to)}>
                     <td className="relative px-4 py-2">
-                      <span className={`absolute inset-y-1 left-1 rounded ${by === 'failing' ? 'bg-red-500/15' : 'bg-[#338ced]/10'}`} style={{ width: `calc(${(100 * weight(p)) / most}% - 8px)` }} />
+                      <span className={`absolute inset-y-1 left-1 rounded ${by === 'failing' ? 'bg-red-500/15' : 'bg-(--chart-1)/10'}`} style={{ width: `calc(${(100 * weight(p)) / most}% - 8px)` }} />
                       <Link to={to} title={`${p.method} ${p.path}: see these requests`} className="relative flex items-baseline gap-2 font-mono text-xs max-sm:gap-1 max-sm:text-xs">
                         <span className="w-11 shrink-0 truncate text-2xs max-sm:w-9 max-sm:text-2xs text-zinc-500">{p.method}</span>
                         <span className="min-w-0 truncate text-zinc-200">{p.path}</span>

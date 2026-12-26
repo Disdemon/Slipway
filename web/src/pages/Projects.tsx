@@ -3,7 +3,7 @@ import { api, can, PRODUCTION, type Node, type Project, type ProjectRequests, ty
 import { healthOf, inTrouble, plural, rank } from '../cluster'
 import { ServiceTile } from '../logos'
 import { Link, navigate, projectPath } from '../router'
-import { Button, ErrorNote, Field, Icon, Input, Modal, Pill, Status, StatusDot } from '../ui'
+import { ago, Button, ErrorNote, Field, Icon, Input, Modal, Pill, Status, StatusDot } from '../ui'
 import { useMe } from '../me'
 import { number, share } from './Traffic'
 
@@ -56,6 +56,7 @@ export function ProjectCard({ project: p, services, nodes, traffic, visits, prob
 }) {
   const prod = services.filter((s) => s.environment === PRODUCTION)
   const envs = (p.environments ?? []).filter((e) => !e.preview)
+  const changed = services.reduce((last, s) => (s.updated_at > last ? s.updated_at : last), '')
   const previews = (p.environments ?? []).filter((e) => e.preview).length
   const all = services.map((s) => ({ s, h: healthOf(s, nodes) }))
   const failing = all.filter((x) => x.h.tone === 'bad')
@@ -64,9 +65,12 @@ export function ProjectCard({ project: p, services, nodes, traffic, visits, prob
   // What is not well comes first, so that it is never among the "more".
   const shown = [...prod].sort((a, b) => rank(healthOf(b, nodes).tone) - rank(healthOf(a, nodes).tone)).slice(0, 6)
   return (
-    <Link to={projectPath(p.name)} className="group flex flex-col rounded-2xl border border-line bg-panel p-5 transition-colors hover:border-line-strong hover:bg-raised/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+    <Link to={projectPath(p.name)} className="card group flex flex-col overflow-hidden rounded-2xl border border-line bg-panel p-5 transition hover:-translate-y-0.5 hover:border-line-strong hover:shadow-xl hover:shadow-black/25 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
       <span className="flex items-center justify-between gap-3">
-        <span className="truncate text-base font-semibold tracking-tight">{p.name}</span>
+        <span className="flex min-w-0 items-center gap-1.5 text-lg font-semibold tracking-tight">
+          <span className="truncate">{p.name}</span>
+          <Icon name="chevron" className="size-4 shrink-0 -rotate-90 text-zinc-600 transition group-hover:translate-x-0.5 group-hover:text-accent-strong" />
+        </span>
         <span className="flex min-w-0 max-w-[65%] text-xs">
           {problems > 1 || (problems === 1 && !failing.length) ? <Status tone="bad">{plural(problems, 'problem')}</Status>
             : failing.length ? <Status tone="bad">{inTrouble(failing, 'failing')}</Status>
@@ -76,6 +80,7 @@ export function ProjectCard({ project: p, services, nodes, traffic, visits, prob
                 : services.length ? <Status tone="ok">Running</Status> : null}
         </span>
       </span>
+      {changed && <span className="mt-0.5 text-xs text-zinc-500">Changed {ago(changed)}</span>}
       <span className="mb-5 mt-4 flex flex-wrap items-center gap-1.5">
         {prod.length === 0 && <span className="py-1.5 text-sm text-zinc-500">No services yet</span>}
         {shown.map((x) => {
@@ -100,20 +105,21 @@ export function ProjectCard({ project: p, services, nodes, traffic, visits, prob
   )
 }
 
-// Visits is a project's requests over the last day, a bar for each hour.
+// Visits is a project's requests over the last day, a bar for each hour, along
+// the whole foot of its card.
 function Visits({ t }: { t: ProjectRequests }) {
   const top = Math.max(1, ...t.counts)
   return (
-    <span className="mt-4 flex h-[3.25rem] items-end gap-4 border-t border-line text-xs text-zinc-500">
-      <span className="shrink-0">
-        <span className="block text-sm font-semibold tabular-nums text-zinc-100">{number(t.requests)}</span>
-        {t.requests === 1 ? 'request' : 'requests'}, 24 h
-        {t.failed > 0 && <span className={t.failed / t.requests >= 0.01 ? 'text-red-400' : ''}> · {share(t.failed, t.requests)} failed</span>}
+    <span className="-mx-5 -mb-5 mt-4 block border-t border-line bg-canvas/40 pt-3 text-xs text-zinc-500">
+      <span className="flex items-baseline gap-1.5 px-5">
+        <span className="text-base font-semibold tabular-nums text-zinc-100">{number(t.requests)}</span>
+        {t.requests === 1 ? 'request' : 'requests'} in 24 hours
+        {t.failed > 0 && <span className={`ml-auto ${t.failed / t.requests >= 0.01 ? 'text-red-400' : ''}`}>{share(t.failed, t.requests)} failed</span>}
       </span>
-      <span aria-hidden className="ml-auto flex h-8 w-36 min-w-0 shrink items-end gap-px">
+      <span aria-hidden className="mt-2 flex h-14 items-end gap-0.5 px-1">
         {t.counts.map((n, i) => (
-          <span key={i} className={`flex flex-1 flex-col overflow-hidden rounded-[1px] ${n ? 'bg-[#338ced]' : 'bg-line-strong'}`} style={{ height: n ? `max(2px, ${(100 * n) / top}%)` : 1 }}>
-            {t.failures[i] > 0 && <span className="shrink-0 bg-[#dc4146]" style={{ height: `max(2px, ${(100 * t.failures[i]) / n}%)` }} />}
+          <span key={i} className={`flex flex-1 flex-col overflow-hidden rounded-t-[3px] ${n ? 'bg-(--chart-1)/55 transition-colors group-hover:bg-(--chart-1)/80' : 'bg-line-strong'}`} style={{ height: n ? `max(2px, ${(100 * n) / top}%)` : 1 }}>
+            {t.failures[i] / n >= 0.01 && <span className="shrink-0 bg-(--chart-bad)" style={{ height: `max(2px, ${(100 * t.failures[i]) / n}%)` }} />}
           </span>
         ))}
       </span>

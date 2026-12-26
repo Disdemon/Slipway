@@ -69,6 +69,16 @@
   --dot: rgb(255 255 255 / 0.09);
   --selection: rgb(45 212 191 / 0.3);
   --panel-shadow: rgb(0 0 0 / 0.55);
+  /* The light that falls on the top edge of a card. */
+  --edge: rgb(255 255 255 / 0.035);
+  /* Charts: the first and second line, states of requests, and the ink of
+     deploys. Each pair is told apart by people who see fewer colours. */
+  --chart-1: #14a394;
+  --chart-2: #e76624;
+  --chart-calm: #6c747c;
+  --chart-warn: #c98500;
+  --chart-bad: #dc4146;
+  --chart-ink: #8d9ea1;
 }
 
 :root[data-theme="light"] {
@@ -101,6 +111,11 @@
   --color-violet-50: oklch(28.3% 0.141 291.089); --color-violet-100: oklch(38% 0.189 293.745); --color-violet-200: oklch(43.2% 0.232 292.759); --color-violet-300: oklch(49.1% 0.27 292.581); --color-violet-400: oklch(54.1% 0.281 293.009); --color-violet-600: oklch(70.2% 0.183 293.541); --color-violet-700: oklch(81.1% 0.111 293.571); --color-violet-800: oklch(89.4% 0.057 293.283); --color-violet-900: oklch(94.3% 0.029 294.588); --color-violet-950: oklch(96.9% 0.016 293.756);
   --color-yellow-50: oklch(28.6% 0.066 53.813); --color-yellow-100: oklch(42.1% 0.095 57.708); --color-yellow-200: oklch(47.6% 0.114 61.907); --color-yellow-300: oklch(55.4% 0.135 66.442); --color-yellow-400: oklch(68.1% 0.162 75.834); --color-yellow-600: oklch(85.2% 0.199 91.936); --color-yellow-700: oklch(90.5% 0.182 98.111); --color-yellow-800: oklch(94.5% 0.129 101.54); --color-yellow-900: oklch(97.3% 0.071 103.193); --color-yellow-950: oklch(98.7% 0.026 102.212);
   --dot: rgb(14 14 16 / 0.12);
+  --edge: transparent;
+  --chart-1: #0d9488;
+  --chart-2: #c2570c;
+  --chart-calm: #8d959d;
+  --chart-ink: #6b7a7d;
   --selection: rgb(15 118 110 / 0.2);
   /* Shadows and modal backdrops use black: on light surfaces a softer,
      tinted black reads as depth rather than dirt. */
@@ -132,7 +147,66 @@ select {
   background-repeat: no-repeat;
 }
 select:not(:disabled) { cursor: pointer; }
-input[type="checkbox"], input[type="radio"] { accent-color: var(--color-accent); }
+
+/* What can be clicked says so. */
+@layer base {
+  button:not(:disabled), [role="button"], summary, label:has(> input:not(:disabled)), input:is([type="checkbox"], [type="radio"]):not(:disabled) { cursor: pointer; }
+}
+
+/* Boxes to tick are drawn here, not by the browser, and a setting that is on
+   or off is a switch (Switch in ui.tsx). */
+input:is([type="checkbox"], [type="radio"]):not(.sr-only) {
+  appearance: none;
+  flex-shrink: 0;
+  width: 1rem;
+  height: 1rem;
+  border: 1px solid var(--color-zinc-600);
+  border-radius: 0.3rem;
+  background: var(--color-canvas) center / 0.8rem no-repeat;
+  transition: background-color 120ms, border-color 120ms;
+}
+input[type="radio"]:not(.sr-only) { border-radius: 50%; }
+input:is([type="checkbox"], [type="radio"]):not(.sr-only):hover:not(:disabled) { border-color: var(--color-zinc-400); }
+input:is([type="checkbox"], [type="radio"]):not(.sr-only):focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+input:is([type="checkbox"], [type="radio"]):not(.sr-only):disabled { opacity: 0.45; cursor: not-allowed; }
+input:is([type="checkbox"], [type="radio"]):not(.sr-only):checked { border-color: var(--color-accent); background-color: var(--color-accent); }
+input[type="checkbox"]:not(.sr-only, .switch) { position: relative; }
+input[type="checkbox"]:not(.sr-only, .switch):checked::after {
+  content: "";
+  position: absolute;
+  inset: 0.05rem 0.3rem 0.2rem;
+  border: solid var(--color-accent-ink);
+  border-width: 0 2px 2px 0;
+  transform: rotate(42deg);
+}
+input[type="radio"]:not(.sr-only):checked { box-shadow: inset 0 0 0 0.2rem var(--color-accent); background-color: var(--color-accent-ink); }
+input.switch.switch {
+  position: relative;
+  width: 2rem;
+  height: 1.15rem;
+  border-color: transparent;
+  border-radius: 99px;
+  background-color: var(--color-zinc-700);
+}
+input.switch.switch:hover:not(:disabled) { border-color: transparent; background-color: var(--color-zinc-600); }
+input.switch.switch:checked, input.switch.switch:checked:hover:not(:disabled) { background-color: var(--color-accent); }
+input.switch::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 2px;
+  width: 0.85rem;
+  height: 0.85rem;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.35);
+  transform: translateY(-50%);
+  transition: transform 140ms ease-out;
+}
+input.switch:checked::after { transform: translate(calc(2rem - 0.85rem - 6px), -50%); }
+
+/* A card: a surface with light on its top edge. */
+.card { box-shadow: inset 0 1px 0 var(--edge); }
 
 /* An app's logo in black on a dark page, or white on a light one, gets a tile
    it can be seen on. */
@@ -189,7 +263,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--color-accent);
 @media (prefers-reduced-motion: reduce) {
   .slide-in, .pop-in, .toast-in, .animate-pulse, .breathe, .flow-in { animation: none; }
   .run-along { animation: none; width: 100%; opacity: 0.6; }
-  .map-smooth, .map-smooth .map-layer { transition: none; }
+  .map-smooth, .map-smooth .map-layer, input.switch::after { transition: none; }
 }
 
 ::selection { background: var(--selection); }

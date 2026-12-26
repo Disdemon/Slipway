@@ -1,18 +1,18 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { clock, dayClock, shortDay } from './clock'
 
-// Time-series charts for metrics (ADR-014). Thin 2px lines, a 10% wash under
-// a lone series, solid hairline grid, and a crosshair that snaps to the
-// nearest minute and reads every series out. Colours are the dark steps of
-// the categorical palette, validated against the panel surface.
+// Time-series charts for metrics (ADR-014). Thin lines, a wash that fades
+// under a lone series, a faint grid, and a crosshair that snaps to the nearest
+// minute and reads every series out. What happened sits on a rail above the
+// plot, so that it never covers a line. The colours are index.css's.
 
-export const SERIES = ['#338ced', '#e76624'] as const
+export const SERIES = ['var(--chart-1)', 'var(--chart-2)'] as const
 
 export type ChartSeries = { label: string; values: number[] }
 
 // ChartMark is something that happened, drawn over a chart (ADR-043): a
-// deploy or change is a dashed line at its minute, an alert a band from when
-// it fired until it resolved. Hovering a minute lists what happened then.
+// deploy or change is a dot at its minute, an alert a strip from when it fired
+// until it resolved. Hovering a minute lists what happened then.
 export type ChartMark = {
   at: number // ms
   until?: number // ms, for a band; open while it is still firing
@@ -24,11 +24,13 @@ export type ChartMark = {
 
 // MARK_* are the marks' colours: a neutral ink for changes, status red for
 // failures and alerts, which the legend and tooltip also name in words.
-const MARK_LINE = '#8d9ea1'
-const MARK_BAD = '#f87171'
+const MARK_LINE = 'var(--chart-ink)'
+const MARK_BAD = 'var(--chart-bad)'
 
-const H = 132
-const PAD = { top: 8, right: 8, bottom: 20, left: 60 }
+const H = 140
+// RAIL is where the marks are, in the space above the plot.
+const RAIL = 5
+const PAD = { top: 16, right: 8, bottom: 20, left: 60 }
 
 // useWidth measures the box a chart fills.
 function useWidth() {
@@ -65,19 +67,13 @@ function MarkLayer({ shown, x, t0, t1 }: { shown: Placed; x: (t: number) => numb
     <g pointerEvents="none">
       {shown.bands.map((m, i) => {
         const x0 = x(Math.max(m.at, t0))
-        const w = Math.max(2, x(Math.min(m.until ?? t1, t1)) - x0)
-        return (
-          <g key={`b${i}`}>
-            <rect x={x0} y={PAD.top} width={w} height={H - PAD.top - PAD.bottom} fill={MARK_BAD} fillOpacity={0.1} />
-            <rect x={x0} y={PAD.top} width={w} height={2} fill={MARK_BAD} fillOpacity={0.7} />
-          </g>
-        )
+        return <rect key={`b${i}`} x={x0} y={RAIL - 1.5} width={Math.max(3, x(Math.min(m.until ?? t1, t1)) - x0)} height={3} rx={1.5} fill={MARK_BAD} />
       })}
       {shown.lines.map((m, i) => (
         <g key={`l${i}`}>
-          <line x1={x(m.at)} x2={x(m.at)} y1={PAD.top} y2={H - PAD.bottom}
-            stroke={m.failed ? MARK_BAD : MARK_LINE} strokeOpacity={0.7} strokeWidth={1} strokeDasharray="3 3" />
-          <circle cx={x(m.at)} cy={PAD.top} r={3} fill={m.failed ? MARK_BAD : MARK_LINE} stroke="var(--color-panel)" strokeWidth={2} />
+          <line x1={x(m.at)} x2={x(m.at)} y1={RAIL + 3} y2={H - PAD.bottom}
+            stroke={m.failed ? MARK_BAD : MARK_LINE} strokeOpacity={0.35} strokeWidth={1} strokeDasharray="2 4" />
+          <circle cx={x(m.at)} cy={RAIL} r={3.5} fill={m.failed ? MARK_BAD : MARK_LINE} stroke="var(--color-panel)" strokeWidth={1.5} />
         </g>
       ))}
     </g>
@@ -97,22 +93,34 @@ const MarkNotes = ({ list }: { list: ChartMark[] }) => (
   </>
 )
 
-function MarkLegend({ shown }: { shown: Placed }) {
+// Legend is under the plot, so that charts beside each other line up.
+function Legend({ shown, items = [], line }: { shown: Placed; items?: { label: string; color: string }[]; line?: boolean }) {
   const names = [...new Set(shown.bands.map((m) => m.label))]
-  if (shown.lines.length + shown.bands.length === 0) return null
+  if (shown.lines.length + shown.bands.length + items.length === 0) return null
   return (
-    <div className="mt-1 flex items-center gap-3 text-2xs text-zinc-500">
-      {shown.lines.length > 0 && (
-        <span className="flex shrink-0 items-center gap-1.5"><span className="h-3 border-l border-dashed border-zinc-400" />Deploy or change</span>
-      )}
+    <div className="mt-2 flex flex-wrap items-center gap-x-3.5 gap-y-1 text-2xs text-zinc-400">
+      {items.map((p) => <span key={p.label} className="flex items-center gap-1.5"><span className={line ? 'h-0.5 w-3 rounded-full' : 'size-2 rounded-sm'} style={{ background: p.color }} />{p.label}</span>)}
+      {shown.lines.length > 0 && <span className="flex shrink-0 items-center gap-1.5"><span className="size-1.5 rounded-full" style={{ background: MARK_LINE }} />Deploy or change</span>}
       {shown.bands.length > 0 && (
-        <span className="flex min-w-0 items-center gap-1.5"><span className="h-2.5 w-2 shrink-0 rounded-sm bg-red-400/60" />
-          <span className="min-w-0 truncate" title={names.join('\n')}>{names.length === 1 ? names[0] : `${names.length} alerts: hover to see them`}</span>
+        <span className="flex min-w-0 items-center gap-1.5"><span className="h-[3px] w-3 shrink-0 rounded-full" style={{ background: MARK_BAD }} />
+          <span className="min-w-0 truncate" title={names.join('\n')}>{names.length === 1 ? names[0] : `${names.length} alerts`}</span>
         </span>
       )}
     </div>
   )
 }
+
+// Grid is the hairlines and their numbers; only the ground is a full line.
+const Grid = ({ ticks, y, right, format }: { ticks: number[]; y: (v: number) => number; right: number; format: (v: number) => string }) => (
+  <>
+    {ticks.map((v, i) => (
+      <g key={v}>
+        <line x1={PAD.left} x2={right} y1={y(v)} y2={y(v)} stroke="var(--color-line)" strokeWidth={1} strokeOpacity={i === 0 ? 1 : 0.55} />
+        <text x={PAD.left - 8} y={y(v)} dy="0.32em" textAnchor="end" className="fill-zinc-500 text-2xs tabular-nums">{format(v)}</text>
+      </g>
+    ))}
+  </>
+)
 
 const DAY_AND_HALF = 36 * 3600_000
 const axisTime = (t: number, span: number) => (span > DAY_AND_HALF ? shortDay(t) : clock(t))
@@ -160,24 +168,16 @@ export function StackBars({ title, value, times, step, parts, format, loading, m
   }
   const used = parts.filter((p) => p.values.some((v) => v > 0))
   return (
-    <section className="rounded-xl border border-line bg-panel p-4">
+    <section className="card rounded-xl border border-line bg-panel p-4">
       <div className="mb-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <h4 className="text-xs font-medium text-zinc-400">{title}</h4>
         {value !== undefined && <span className="text-sm font-semibold tabular-nums text-zinc-100">{value}</span>}
-        <div className="ml-auto flex flex-wrap items-center gap-x-3 text-2xs text-zinc-400">
-          {used.map((p) => <span key={p.label} className="flex items-center gap-1.5"><span className="size-2 rounded-sm" style={{ background: p.color }} />{p.label}</span>)}
-        </div>
       </div>
       <div ref={box} className={`relative transition-opacity ${loading ? 'opacity-60' : ''}`} style={{ height: H }}
         tabIndex={0} onKeyDown={keys} onBlur={() => setHover(null)} role="img" aria-label={`${title} chart. Use the arrow keys to read values.`}>
         {width > 80 && n > 0 && (
           <svg width={width} height={H} className="block overflow-visible">
-            {ticks.map((v) => (
-              <g key={v}>
-                <line x1={PAD.left} x2={width - PAD.right} y1={y(v)} y2={y(v)} stroke="var(--color-line)" strokeWidth={1} />
-                <text x={PAD.left - 8} y={y(v)} dy="0.32em" textAnchor="end" className="fill-zinc-500 text-2xs tabular-nums">{format(v)}</text>
-              </g>
-            ))}
+            <Grid ticks={ticks} y={y} right={width - PAD.right} format={format} />
             {[t0, (t0 + t1) / 2, t1].map((t, i) => (
               <text key={i} x={x(t)} y={H - 4} textAnchor={i === 0 ? 'start' : i === 2 ? 'end' : 'middle'} className="fill-zinc-500 text-2xs tabular-nums">{axisTime(t, t1 - t0)}</text>
             ))}
@@ -214,7 +214,7 @@ export function StackBars({ title, value, times, step, parts, format, loading, m
           </div>
         )}
       </div>
-      <MarkLegend shown={shown} />
+      <Legend shown={shown} items={used} />
     </section>
   )
 }
@@ -239,6 +239,7 @@ export function TimeChart({ title, value, times, step, series, format, minTop = 
   domain?: [number, number]
 }) {
   const { box, width } = useWidth()
+  const wash = useId()
   const [hover, setHover] = useState<number | null>(null)
 
   const geo = useMemo(() => {
@@ -304,19 +305,10 @@ export function TimeChart({ title, value, times, step, series, format, minTop = 
   const h = hover !== null && hover < times.length ? hover : null
 
   return (
-    <section className="rounded-xl border border-line bg-panel p-4">
+    <section className="card rounded-xl border border-line bg-panel p-4">
       <div className="mb-2 flex items-baseline gap-3">
         <h4 className="text-xs font-medium text-zinc-400">{title}</h4>
         {value !== undefined && <span className="text-sm font-semibold tabular-nums text-zinc-100">{value}</span>}
-        {series.length > 1 && (
-          <div className="ml-auto flex items-center gap-3 text-2xs text-zinc-400">
-            {series.map((s, i) => (
-              <span key={s.label} className="flex items-center gap-1.5">
-                <span className="h-0.5 w-3 rounded-full" style={{ background: SERIES[i] }} />{s.label}
-              </span>
-            ))}
-          </div>
-        )}
       </div>
       <div ref={box} className={`relative transition-opacity ${loading ? 'opacity-60' : ''}`} style={{ height: H }}
         tabIndex={times.length ? 0 : -1} onKeyDown={keys} onBlur={() => setHover(null)}
@@ -324,12 +316,7 @@ export function TimeChart({ title, value, times, step, series, format, minTop = 
         {!times.length && <div className="grid h-full place-items-center text-xs text-zinc-500">No data in this range yet.</div>}
         {geo && (
           <svg width={width} height={H} className="block overflow-visible">
-            {geo.ticks.map((v) => (
-              <g key={v}>
-                <line x1={PAD.left} x2={width - PAD.right} y1={geo.y(v)} y2={geo.y(v)} stroke="var(--color-line)" strokeWidth={1} />
-                <text x={PAD.left - 8} y={geo.y(v)} dy="0.32em" textAnchor="end" className="fill-zinc-500 text-2xs tabular-nums">{format(v)}</text>
-              </g>
-            ))}
+            <Grid ticks={geo.ticks} y={geo.y} right={width - PAD.right} format={format} />
             {[geo.t0, (geo.t0 + geo.t1) / 2, geo.t1].map((t, i) => (
               <text key={i} x={geo.x(t)} y={H - 4} textAnchor={i === 0 ? 'start' : i === 2 ? 'end' : 'middle'} className="fill-zinc-500 text-2xs tabular-nums">{axisTime(t, geo.t1 - geo.t0)}</text>
             ))}
@@ -340,9 +327,14 @@ export function TimeChart({ title, value, times, step, series, format, minTop = 
               </g>
             )}
             <MarkLayer shown={shown} x={geo.x} t0={geo.t0} t1={geo.t1} />
-            {series.length === 1 && <path d={geo.paths[0].area} fill={SERIES[0]} fillOpacity={0.1} />}
+            {series.length === 1 && (
+              <>
+                <linearGradient id={wash} x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor={SERIES[0]} stopOpacity={0.28} /><stop offset="1" stopColor={SERIES[0]} stopOpacity={0.02} /></linearGradient>
+                <path d={geo.paths[0].area} fill={`url(#${wash})`} />
+              </>
+            )}
             {geo.paths.map((p, i) => (
-              <path key={i} d={p.line} fill="none" stroke={SERIES[i]} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+              <path key={i} d={p.line} fill="none" stroke={SERIES[i]} strokeWidth={1.75} strokeLinejoin="round" strokeLinecap="round" />
             ))}
             {h !== null && (
               <g pointerEvents="none">
@@ -371,7 +363,7 @@ export function TimeChart({ title, value, times, step, series, format, minTop = 
           </div>
         )}
       </div>
-      <MarkLegend shown={shown} />
+      <Legend shown={shown} line items={series.length > 1 ? series.map((s, i) => ({ label: s.label, color: SERIES[i] })) : []} />
     </section>
   )
 }
@@ -401,9 +393,9 @@ export function Sparkline({ times, values, step, top, minTop = 0, label }: { tim
 // Meter is a figure with a bar: a share of a whole, such as a disk.
 export function Meter({ title, used, total, format }: { title: string; used: number; total: number; format: (v: number) => string }) {
   const share = total > 0 ? used / total : 0
-  const tone = share > 0.9 ? 'bg-rose-500' : share > 0.75 ? 'bg-amber-500' : 'bg-[#338ced]'
+  const tone = share > 0.9 ? 'bg-rose-500' : share > 0.75 ? 'bg-amber-500' : 'bg-(--chart-1)'
   return (
-    <section className="rounded-xl border border-line bg-panel p-4">
+    <section className="card rounded-xl border border-line bg-panel p-4">
       <div className="flex items-baseline gap-3">
         <h4 className="text-xs font-medium text-zinc-400">{title}</h4>
         <span className="text-sm font-semibold tabular-nums text-zinc-100">{Math.round(share * 100)}%</span>

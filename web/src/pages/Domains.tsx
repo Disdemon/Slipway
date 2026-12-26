@@ -3,7 +3,7 @@ import { api, type Domain, type EdgeRules, type HeaderRule, type HostDNS, type S
 import { useResource } from '../live'
 import { plural } from '../cluster'
 import { Link, servicePath } from '../router'
-import { Button, Code, Empty, ErrorNote, Host, Icon, Input, Pill, Status, Time, toast } from '../ui'
+import { Button, Code, Empty, ErrorNote, Host, Icon, Input, Pill, Status, Time, toast, Switch } from '../ui'
 import { SleepCard } from './Sleep'
 import { AddDomain } from './AddDomain'
 import { dnsLabel } from './Provisioning'
@@ -135,13 +135,13 @@ function Cloudflare({ d, st, managed, project, canEdit, onSet, onCleared }: {
           <span className="flex items-center gap-1.5 text-zinc-300"><Icon name="lock" className="size-3.5 text-accent-strong" /> Visitors come through Cloudflare’s tunnel</span>
         ) : (
           <label className="flex items-center gap-2 text-zinc-300">
-            <input type="checkbox" checked={!!d.proxied} disabled={!canEdit} onChange={(e) => onSet({ proxied: e.target.checked })} />
+            <Switch checked={!!d.proxied} disabled={!canEdit} onChange={(e) => onSet({ proxied: e.target.checked })} />
             Visitors come through Cloudflare
           </label>
         )}
         {on && (
           <label className="flex items-center gap-2">
-            <input type="checkbox" checked={!d.no_cache} disabled={!canEdit} onChange={(e) => onSet({ no_cache: !e.target.checked })} />
+            <Switch checked={!d.no_cache} disabled={!canEdit} onChange={(e) => onSet({ no_cache: !e.target.checked })} />
             It may store files to answer faster
           </label>
         )}
@@ -451,7 +451,7 @@ function RulesEditor({ s, siblings, host, rules, canEdit, onSaved }: {
                 <span className="w-20"><Input mono aria-label="Port the app listens on" value={p.port} required inputMode="numeric" pattern="[0-9]{1,5}" placeholder="3000" onChange={(e) => edit('paths', i, { port: e.target.value.replace(/\D/g, '') })} /></span>
               </label>
               <label className="flex items-center gap-1.5 text-xs text-zinc-400 max-sm:order-2" title="Ask the app for the address without this path in front">
-                <input type="checkbox" className="size-3.5 accent-accent" checked={p.strip} onChange={(e) => edit('paths', i, { strip: e.target.checked })} />Send without {clean(p.path) || 'the path'}
+                <Switch  checked={p.strip} onChange={(e) => edit('paths', i, { strip: e.target.checked })} />Send without {clean(p.path) || 'the path'}
               </label>
               <span className="max-sm:order-1 sm:ml-auto">{drop('paths', i, 'path')}</span>
               {!apps.some((o) => o.name === p.service) && <p className="w-full text-xs text-amber-300 max-sm:order-2">Visitors to {host}{clean(p.path)} get an error: there is no app called {p.service} in this environment. Pick another, or remove this path.</p>}

@@ -3,7 +3,7 @@ import { api, APIError, type HeldChange, type HeldChanges, type HeldService, typ
 import { plural } from '../cluster'
 import { useResource } from '../live'
 import { ServiceTile } from '../logos'
-import { Button, Card, Confirm, ErrorNote, Field, Icon, Input, Loading, Modal, Time, toast } from '../ui'
+import { Button, Card, Confirm, ErrorNote, Field, Icon, Input, Loading, Modal, Time, toast, Switch } from '../ui'
 
 // Changes that wait: the bar that says so, and the review that deploys them
 // together. See docs/adr/0065-reviewing-changes.md.
@@ -254,7 +254,7 @@ export function ReviewCard({ project, env, on, canEdit, onChanged }: { project: 
   return (
     <Card title="Deploying changes">
       <label className="flex items-start gap-3 px-5 py-4 text-sm">
-        <input type="checkbox" className="mt-1 accent-[var(--color-accent)]" checked={on} disabled={!canEdit || busy} onChange={(e) => void set(e.target.checked)} />
+        <Switch className="mt-1" checked={on} disabled={!canEdit || busy} onChange={(e) => void set(e.target.checked)} />
         <span>
           Review changes to {env} before they deploy
           <span className="mt-0.5 block text-zinc-500">

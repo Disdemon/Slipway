@@ -110,7 +110,7 @@ export function DNSCard() {
       </>
     )}>
       <div className="space-y-3 px-5 py-4">
-        {!st ? <Loading rows={2} className="" /> : !st.configured || editing ? (
+        {!st ? <Loading rows={2} /> : !st.configured || editing ? (
           <>
             <p className="text-sm text-zinc-400">
               With a Cloudflare API token, your domains there point at the right server by themselves, also when an app moves or scales. What Cloudflare stored of a domain is cleared after each deploy, and a server can let visitors in
@@ -266,7 +266,7 @@ export function CreateServer({ onClose }: { onClose: () => void }) {
   const select = 'h-8 w-full rounded-lg border border-line bg-canvas px-2 text-sm text-zinc-200 outline-none focus:border-accent'
   return (
     <Modal title="Create a server" onClose={onClose} wide>
-      {!cloud.data ? <Loading rows={2} className="" /> : configured.length === 0 ? (
+      {!cloud.data ? <Loading rows={2} /> : configured.length === 0 ? (
         <div className="space-y-2 text-sm text-zinc-400">
           <p>Add a Hetzner or DigitalOcean API token under Settings → Cloud and DNS first.</p>
         </div>
@@ -303,7 +303,7 @@ export function CreateServer({ onClose }: { onClose: () => void }) {
                   {sizes.length === 0 && <div className="p-3 text-sm text-zinc-500">No sizes in this region.</div>}
                   {sizes.map((s) => (
                     <label key={s.id} className={`flex cursor-pointer items-center gap-3 border-b border-line px-3 py-2 text-sm last:border-b-0 ${sz?.id === s.id ? 'bg-raised' : 'hover:bg-hover'}`}>
-                      <input type="radio" name="size" checked={sz?.id === s.id} onChange={() => setSize(s.id)} className="accent-[var(--color-accent)]" />
+                      <input type="radio" name="size" checked={sz?.id === s.id} onChange={() => setSize(s.id)} />
                       <span className="w-24 font-mono text-xs text-zinc-100">{s.id}</span>
                       <span className="flex-1 text-xs text-zinc-400">
                         {s.cpus} CPU · {Math.round(s.memory_mb / 1024)} GB · {s.disk_gb} GB disk{s.arch === 'arm64' ? ' · Arm' : ''}

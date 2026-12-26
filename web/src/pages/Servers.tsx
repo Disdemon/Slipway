@@ -50,7 +50,7 @@ function Load({ what, share, detail }: { what: string; share: number; detail: st
         <span className="tabular-nums text-zinc-300">{n}%</span>
       </span>
       <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-raised" role="meter" aria-label={what} aria-valuemin={0} aria-valuemax={100} aria-valuenow={n}>
-        <span className={`block h-full rounded-full ${share > 0.9 ? 'bg-rose-500' : 'bg-[#338ced]'}`} style={{ width: `${Math.min(100, Math.max(1, n))}%` }} />
+        <span className={`block h-full rounded-full ${share > 0.9 ? 'bg-rose-500' : 'bg-(--chart-1)'}`} style={{ width: `${Math.min(100, Math.max(1, n))}%` }} />
       </span>
     </span>
   )

@@ -1,7 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { api, can, roleTitle, type Role, type User } from '../api'
 import { useResource } from '../live'
-import { Button, Card, Confirm, CopyButton, Empty, ErrorNote, Field, Icon, Input, Mark, Modal, Pill, Time } from '../ui'
+import { Button, Card, Confirm, CopyButton, Empty, ErrorNote, Field, Icon, Input, Mark, Modal, Pill, Time, Switch } from '../ui'
 import { AddPasskey, SignInBadges } from './SignInMethods'
 import { SetupDialog } from './TwoFactor'
 
@@ -143,8 +143,8 @@ function TeamRule({ user }: { user: User }) {
   return (
     <div className="space-y-2 border-t border-line px-5 py-4 text-sm">
       <label className="flex items-start gap-3">
-        <input type="checkbox" checked={on} disabled={busy || !team.data || (!on && !covered)} onChange={toggle}
-          className="mt-0.5 size-4 accent-[var(--color-accent)]" />
+        <Switch checked={on} disabled={busy || !team.data || (!on && !covered)} onChange={toggle}
+          className="mt-0.5 size-4" />
         <span>
           <span className="block text-zinc-200">Require two-factor sign-in for everyone</span>
           <span className="block text-xs text-zinc-500">
@@ -210,7 +210,7 @@ function MemberDialog({ user, member, onClose, onSaved }: {
           <legend className="mb-1.5 text-xs font-medium text-zinc-400">Role</legend>
           {offered.map((r) => (
             <label key={r.role} className={`flex cursor-pointer gap-3 rounded-lg border px-3 py-2 text-sm ${role === r.role ? 'border-accent bg-accent/5' : 'border-line hover:border-line-strong'}`}>
-              <input type="radio" name="role" checked={role === r.role} onChange={() => setRole(r.role)} className="mt-0.5 accent-[var(--color-accent)]" />
+              <input type="radio" name="role" checked={role === r.role} onChange={() => setRole(r.role)} className="mt-0.5" />
               <span><span className="block text-zinc-100">{roleTitle(r.role)}</span><span className="block text-xs text-zinc-500">{r.text}</span></span>
             </label>
           ))}
@@ -220,17 +220,17 @@ function MemberDialog({ user, member, onClose, onSaved }: {
           <fieldset className="space-y-2">
             <legend className="mb-1.5 text-xs font-medium text-zinc-400">Projects</legend>
             <label className="flex items-center gap-2 text-sm">
-              <input type="radio" name="access" checked={all} onChange={() => setAll(true)} className="accent-[var(--color-accent)]" /> Every project, including new ones
+              <input type="radio" name="access" checked={all} onChange={() => setAll(true)} /> Every project, including new ones
             </label>
             <label className="flex items-center gap-2 text-sm">
-              <input type="radio" name="access" checked={!all} onChange={() => setAll(false)} className="accent-[var(--color-accent)]" /> Only these:
+              <input type="radio" name="access" checked={!all} onChange={() => setAll(false)} /> Only these:
             </label>
             {!all && (
               <div className="ml-6 max-h-44 space-y-1 overflow-y-auto rounded-lg border border-line p-2">
                 {projects.error && <ErrorNote>{projects.error}</ErrorNote>}
                 {projects.data?.map((p) => (
                   <label key={p.id} className="flex items-center gap-2 text-sm">
-                    <input type="checkbox" checked={chosen.includes(p.name)} className="accent-[var(--color-accent)]"
+                    <input type="checkbox" checked={chosen.includes(p.name)}
                       onChange={(e) => setChosen(e.target.checked ? [...chosen, p.name] : chosen.filter((n) => n !== p.name))} />
                     {p.name}
                   </label>
@@ -241,7 +241,7 @@ function MemberDialog({ user, member, onClose, onSaved }: {
         )}
         {!member && (sso.data?.providers.length ?? 0) > 0 && (
           <label className="flex items-start gap-3 text-sm">
-            <input type="checkbox" checked={ssoOnly} onChange={(e) => setSSOOnly(e.target.checked)} className="mt-0.5 size-4 accent-[var(--color-accent)]" />
+            <Switch checked={ssoOnly} onChange={(e) => setSSOOnly(e.target.checked)} className="mt-0.5" />
             <span>
               <span className="block text-zinc-200">No password</span>
               <span className="block text-xs text-zinc-500">They sign in with single sign-on, with an account that has this email.</span>
