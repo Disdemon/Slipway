@@ -79,7 +79,7 @@ export function Between({ s, services, range, fresh }: { s: Service; services: S
   }
   return (
     <section className="overflow-hidden rounded-xl border border-line bg-panel">
-      <h3 className="px-4 py-3 text-sm font-medium text-zinc-200">Between apps, {over[range]}</h3>
+      <h3 className="px-4 py-3 text-sm font-medium text-zinc-200">{s.name} and other apps, {over[range]}</h3>
       {mine.length === 0 ? <p className="border-t border-line px-4 py-6 text-center text-sm text-zinc-500">{uncounted.length ? 'Nothing was counted.' : `${s.name} and the other apps here sent each other nothing.`}</p> : (
         <table className="w-full table-fixed text-left text-sm">
           <thead className="border-t border-line text-xs text-zinc-500">

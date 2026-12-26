@@ -63,6 +63,7 @@ func (s *server) ask(w http.ResponseWriter, r *http.Request) {
 	var used []string
 	started := false
 	out := http.NewResponseController(w)
+	_ = out.SetWriteDeadline(time.Time{})
 	send := func(e AskEvent) {
 		mu.Lock()
 		defer mu.Unlock()
@@ -71,7 +72,6 @@ func (s *server) ask(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "application/x-ndjson")
 			w.Header().Set("Cache-Control", "no-store")
 			w.Header().Set("X-Accel-Buffering", "no")
-			_ = out.SetWriteDeadline(time.Time{})
 			w.WriteHeader(http.StatusOK)
 		}
 		_ = json.NewEncoder(w).Encode(e)

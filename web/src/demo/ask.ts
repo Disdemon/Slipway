@@ -1,8 +1,8 @@
 import type { AskChanged, AskEvent, AskRequest, Service } from '../api'
-import { usage } from './series'
+import { trafficPages, usage } from './series'
 import { alerts, amount, changed, hold, inEnv } from './sim'
 import { MiB } from './time'
-import { BATCH, PROD, key, loads, nodes, services, tooMuch } from './world'
+import { BATCH, PROD, nodes, services, tooMuch } from './world'
 
 // What the search box answers in the demo. No AI is asked: a few questions
 // have an answer made from the demo's own numbers, and the rest says so.
@@ -33,7 +33,7 @@ function prepare(req: AskRequest): Prepared {
       changed()
       return {
         looks: [['get_service', at(s)], ['get_metrics', at(s)], ['change_settings', { ...at(s), memory_mib: (before * 2) / MiB }]],
-        text: `**\`${s.name}\` gets ${amount(before * 2)} instead of ${amount(before)}, once you deploy it.** It uses about ${amount(Math.round(now / MiB) * MiB)} now.${tooMuch(s) ? `\n\nThat stops it running out of memory. The cause is \`${BATCH}\`, though: setting it back to 50 would do without the memory.` : ''}\n\n${written}`,
+        text: `**\`${s.name}\` gets ${amount(before * 2)} instead of ${amount(before)}, once you deploy it.** ${tooMuch(s) ? `It is stopped each time it reaches its limit, and a batch of 5,000 mails needs about 405 MiB.\n\nThe cause is \`${BATCH}\`, though: set back to 50, it needs no more memory.` : `It uses about ${amount(Math.round(now / MiB) * MiB)} now.`}\n\n${written}`,
         changed: [at(s)],
       }
     }
@@ -55,10 +55,11 @@ function prepare(req: AskRequest): Prepared {
   if (/why|wrong|attention|healthy|fail|crash|slow|restart|broken|changed/.test(q)) {
     if (/slow|checkout/.test(q) && failing && !named) {
       const w = { project: 'storefront', environment: PROD, service: 'worker' }
-      const ms = (name: string) => loads.get(key(here.find((s) => s.name === name)!))!.ms
+      const pages = trafficPages(here.find((s) => s.name === 'api')!, '1h').pages
+      const order = pages.find((p) => p.method === 'POST' && p.path === '/v1/orders')!, fast = pages.find((p) => p.path === '/v1/cart')!
       return {
         looks: [['list_services', { project }], ['get_traffic', { ...w, service: 'web' }], ['get_traffic', { ...w, service: 'api' }], ['get_connections', { project, environment: env }], ['get_database_health', { ...w, service: 'shop-db' }], ['get_logs', w]],
-        text: `**The pages are not slow, but order mails do not go out, which may look like it.** The \`worker\` that sends them keeps running out of memory.\n\n- \`web\` answers in about ${ms('web')} ms and \`api\` in ${ms('api')} ms, as usual.\n- \`shop-db\` has connections to spare.\n- The \`worker\` stops after about 2,300 of the 5,000 mails it now makes at once.\n\n**What to do:** set \`${BATCH}\` back to 50. Ask me to, and the change waits for your yes.\n\n${written}`,
+        text: `**Placing an order is the slow step, and its mail never arrives.** The \`worker\` that sends the order mails keeps running out of memory.\n\n- \`POST /v1/orders\` on \`api\` takes about ${Math.round(order.p50_ms)} ms, and one in twenty over ${Math.round(order.p95_ms)} ms. The cart takes ${Math.round(fast.p50_ms)} ms.\n${order.server_errors ? `- ${order.server_errors} of ${order.requests} orders failed in the last hour.\n` : ''}- The \`worker\` stops after about 2,300 of the 5,000 mails it now makes at once.\n\nThese are two separate problems. The logs do not say why the order request itself is slow.\n\n**What to do:** for the mails, set \`${BATCH}\` back to 50. Ask me to, and the change waits for your yes.\n\n${written}`,
       }
     }
     if (failing) {

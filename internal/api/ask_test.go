@@ -5,12 +5,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Disdemon/Slipway/internal/ai"
 	"github.com/Disdemon/Slipway/internal/controlplane"
@@ -20,6 +22,14 @@ import (
 func (f *fakeControlPlane) Ask(ctx context.Context, req controlplane.AskRequest, tools []ai.Callable, text func(string)) (controlplane.AskReply, error) {
 	if req.Question == "no key" {
 		return controlplane.AskReply{}, controlplane.ErrInvalidArgument
+	}
+	if req.Question == "take your time" {
+		select {
+		case <-ctx.Done():
+			return controlplane.AskReply{}, ctx.Err()
+		case <-time.After(400 * time.Millisecond):
+			return controlplane.AskReply{Text: "Took it."}, nil
+		}
 	}
 	for _, line := range strings.Split(req.Question, "\n") {
 		name, input, _ := strings.Cut(line, " ")
@@ -94,5 +104,24 @@ func TestAsk(t *testing.T) {
 	last := cp.audits[0]
 	if last.Action != "ai.ask" || last.Project != "default" || !strings.Contains(string(last.Details), `"looked_at":["list_deploys"]`) || strings.Contains(string(last.Details), "question") {
 		t.Errorf("audited as %+v %s", last, last.Details)
+	}
+}
+
+// An answer may take longer than the server gives a request to arrive.
+func TestAskOutlivesReadTimeout(t *testing.T) {
+	srv := httptest.NewUnstartedServer(NewHandler(&fakeControlPlane{}, Options{Auth: teamAuth(), Log: slog.New(slog.DiscardHandler)}))
+	srv.Config.ReadTimeout = 100 * time.Millisecond
+	srv.Start()
+	defer srv.Close()
+	req, _ := http.NewRequest(http.MethodPost, srv.URL+"/api/v1/ai/ask", strings.NewReader(`{"question":"take your time"}`))
+	req.Header.Set("Cookie", SessionCookie+"=c-dev")
+	req.Header.Set("X-Slipway-Request", "1")
+	res, err := srv.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if body, _ := io.ReadAll(res.Body); res.StatusCode != http.StatusOK || !strings.Contains(string(body), "Took it.") {
+		t.Fatalf("%d %s", res.StatusCode, body)
 	}
 }

@@ -35,7 +35,7 @@ export function DatabaseOverview({ s, siblings, onChanged, go }: { s: Service; s
       {deploy && (res.error && !h
         ? <ErrorNote>{name} does not say how it is doing: {res.error}</ErrorNote>
         : <Tiles h={h} engine={s.database!.engine} />)}
-      <div className="grid items-start gap-4 @3xl:grid-cols-2">
+      <div className="grid items-start gap-4 [&>*]:min-w-0 @3xl:grid-cols-2">
         <Safety s={s} go={go} />
         <Address s={s} siblings={siblings} go={go} />
       </div>

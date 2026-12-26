@@ -119,7 +119,7 @@ const tries = {
     await page.keyboard.press('Control+k')
     await page.getByLabel('Search').fill('why is checkout slow')
     await page.getByRole('option', { name: /^Ask/ }).first().click()
-    await page.getByText('order mails do not go out').waitFor({ timeout: 15_000 })
+    await page.getByText('Placing an order is the slow step').waitFor({ timeout: 15_000 })
     await page.getByRole('button', { name: 'Stop' }).waitFor({ state: 'hidden' })
     await page.getByLabel('Ask something else').fill('give the worker more memory')
     await page.keyboard.press('Enter')
