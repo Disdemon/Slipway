@@ -127,7 +127,7 @@ export function CreateDatabase({ initial = 'postgres', project, env, taken, onCl
 }
 
 // AppLink opens an app's variables, where it is connected to a database.
-function AppLink({ a, add, onConnect }: { a: Service; add?: boolean; onConnect?: () => void }) {
+export function AppLink({ a, add, onConnect }: { a: Service; add?: boolean; onConnect?: () => void }) {
   const cls = 'flex items-center gap-2 rounded-lg border border-line-strong bg-raised py-1 pl-1.5 pr-2.5 text-xs font-medium text-zinc-100 hover:bg-hover'
   if (onConnect) return <button type="button" onClick={onConnect} className={cls}><Icon name="plus" className="mx-0.5 size-3.5 text-zinc-500" />{a.name}</button>
   return (
@@ -318,7 +318,7 @@ export function DatabaseTab({ s, siblings, onChanged }: { s: Service; siblings: 
 }
 
 // drillNouns names what a drill counts in each engine.
-const drillNouns: Record<Engine, [string, string]> = {
+export const drillNouns: Record<Engine, [string, string]> = {
   postgres: ['tables', 'rows'], mysql: ['tables', 'rows'], mariadb: ['tables', 'rows'],
   mongodb: ['collections', 'documents'], redis: ['databases', 'keys'], garage: ['buckets', 'files'],
 }

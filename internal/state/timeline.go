@@ -91,6 +91,7 @@ var timelineActions = map[string]string{
 	"database.switch":        "Services switched to %s",
 	"pitr.restore":           "Point-in-time restore of %s started",
 	"pitr.settings":          "Point-in-time recovery of %s changed",
+	"database.query_stats":   "Counting the queries of %s changed",
 	"drill.settings":         "Restore drills of %s changed",
 	"cron.create":            "Cron job added to %s",
 	"cron.update":            "Cron job of %s changed",

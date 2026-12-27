@@ -22,6 +22,33 @@ func (s *server) dataTables(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"tables": out})
 }
 
+func (s *server) databaseHealth(w http.ResponseWriter, r *http.Request) {
+	out, err := s.cp.DatabaseHealth(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// QueryStatsRequest is the body of PUT .../services/{name}/query-stats.
+type QueryStatsRequest struct {
+	On bool `json:"on"`
+}
+
+func (s *server) setQueryStats(w http.ResponseWriter, r *http.Request) {
+	var req QueryStatsRequest
+	if !decodeStrict(w, r, &req, 1<<10) {
+		return
+	}
+	view, err := s.cp.SetQueryStats(r.Context(), r.PathValue("project"), environment(r), r.PathValue("name"), req.On)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
 // DataRowsRequest asks for a page of a table. It is a body, not a query,
 // so that what someone looks for stays out of proxies' logs.
 type DataRowsRequest struct {

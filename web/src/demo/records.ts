@@ -46,10 +46,10 @@ export function backups(s: Service): Backup[] {
   const midnight = new Date().setHours(3, 0, 0, 0) - (new Date().getHours() < 3 ? DAY : 0)
   for (let d = 0; d < days; d++) {
     const at = midnight - d * DAY + 40_000 * dice(s.id, d)
-    if (drilled) out.push({ number: n--, kind: 'drill', trigger: 'schedule', status: 'succeeded', engine, key: '', restore_of: n, counts: { objects: 5, rows: Math.round(size * 1900 * (1 - d * 0.002)) }, created_at: iso(at + 22 * MIN), finished_at: iso(at + 22 * MIN + 21_000) })
+    if (drilled) out.push({ number: n--, kind: 'drill', trigger: 'schedule', status: 'succeeded', engine, key: '', restore_of: n, counts: { objects: s.name === 'umami-db' ? 2 : 5, rows: Math.round(size * 1900 * (1 - d * 0.002)) }, created_at: iso(at + 22 * MIN), finished_at: iso(at + 22 * MIN + 21_000) })
     out.push({
       number: n--, kind: 'backup', trigger: 'schedule', status: 'succeeded', engine, key: `slipway/${s.project}/${s.name}/${iso(at).slice(0, 10)}`, size: Math.round(size * MiB * (1 - d * 0.004)), created_at: iso(at), finished_at: iso(at + 9000 + size * 60),
-      ...(engine === 'volumes' || engine === 'garage' ? { format: 'restic' as const, added: Math.round(size * MiB * 0.004 * (0.4 + dice(s.id, d, 'add'))) } : { counts: { objects: 5, rows: Math.round(size * 1900 * (1 - d * 0.002)) } }),
+      ...(engine === 'volumes' || engine === 'garage' ? { format: 'restic' as const, added: Math.round(size * MiB * 0.004 * (0.4 + dice(s.id, d, 'add'))) } : { counts: { objects: s.name === 'umami-db' ? 2 : 5, rows: Math.round(size * 1900 * (1 - d * 0.002)) } }),
     })
   }
   return out

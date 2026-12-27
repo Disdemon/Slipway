@@ -119,6 +119,7 @@ type fakeControlPlane struct {
 	drilled        int
 	drill          *state.DrillSettings
 	pitrSet        bool
+	queryStats     *bool
 	pitr           *state.PITRSettings
 	pitrRestore    *controlplane.PITRRestoreRequest
 	switched       string
@@ -511,6 +512,15 @@ func (f *fakeControlPlane) FetchFile(_ context.Context, _, _, _, path string, st
 func (f *fakeControlPlane) ChangeFiles(_ context.Context, _, _, _ string, c controlplane.FileChange) error {
 	f.file = c.Action + " " + c.Path + " " + c.To
 	return f.fileErr
+}
+
+func (f *fakeControlPlane) DatabaseHealth(context.Context, string, string, string) (dbdata.Health, error) {
+	return dbdata.Health{Version: "17.2", Queries: dbdata.QueryStats{On: true}}, nil
+}
+
+func (f *fakeControlPlane) SetQueryStats(_ context.Context, _, _, _ string, on bool) (controlplane.ServiceView, error) {
+	f.queryStats = &on
+	return controlplane.ServiceView{}, nil
 }
 
 func (f *fakeControlPlane) DataTables(context.Context, string, string, string) ([]dbdata.Table, error) {

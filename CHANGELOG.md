@@ -24,6 +24,11 @@ workflow fails for a tag without one.
 - Show a project as a map, cards or a list you can sort. Select several apps to
   deploy, restart, delete or put on Home together. Pin, color and drag your
   projects in the sidebar.
+- A database opens on an overview: its size, connections and how much it reads from
+  memory, whether its data is safe (last backup, last tested restore), where to reach
+  it, what runs now, its slowest queries and its largest tables. New PostgreSQL
+  databases count their queries from the start; for one you have, turn it on there,
+  which restarts it.
 - Arrange Home: move, size and take off its panels, and add cards and charts of
   your apps, projects and servers. Charts have a pin that puts them there. An
   Admin can set the order the team starts with.

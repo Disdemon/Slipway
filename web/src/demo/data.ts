@@ -1,5 +1,5 @@
-import { APIError, type DataChange, type DataColumn, type DataPage, type DataRequest, type DataResult, type DataTable, type Service } from '../api'
-import { DAY, HOUR, MIN, dice, iso, pick } from './time'
+import { APIError, type DatabaseHealth, type DataChange, type DataColumn, type DataPage, type DataRequest, type DataResult, type DataTable, type Service } from '../api'
+import { DAY, HOUR, MIN, MiB, dice, iso, pick } from './time'
 import { key } from './world'
 
 // What is in the demo's databases. The people in it are made up.
@@ -28,6 +28,8 @@ function shop(small: boolean): Tables {
       list: many(orders, (i) => [String(i), String(1 + Math.floor(dice(i, 'who') * customers)), i > orders - 9 ? pick(['new', 'paid'], i) : pick(['paid', 'packed', 'shipped', 'shipped', 'shipped', 'returned'], i), (11 + dice(i, 't') * 240).toFixed(2), dice(i, 'n') > 0.85 ? 'Leave it with the neighbour' : null, stamp(at(i, orders))]) },
     products: { kind: 'table', rows: goods.length, bytes: 32_768, columns: [id, col('name', 'text'), col('price', 'numeric(10,2)'), col('stock', 'integer'), col('picture', 'text', { nullable: true })],
       list: goods.map(([name, price], i) => [String(i + 1), name, price, String(Math.floor(dice(name) * 160)), `products/${name.toLowerCase().replace(' ', '-')}.webp`]) },
+    ...(!small && { visits: { kind: 'table', rows: 86_532, bytes: 61 * MiB, columns: [id, col('path', 'text'), col('customer_id', 'bigint', { nullable: true }), col('seen_at', 'timestamp with time zone', { default: true })],
+      list: many(86_532, (i) => [String(i), pick(['/', '/cart', '/products/oak-chair', '/products/linen-shirt', '/search'], i), i % 5 ? null : String(1 + i % customers), stamp(Date.now() - (86_532 - i) * 31_000)]) } satisfies Table }),
     gift_cards: { kind: 'table', rows: 18, bytes: 16_384, columns: [id, col('balance', 'numeric(10,2)'), col('expires_on', 'date', { nullable: true })], list: many(18, (i) => [String(i), pick(['25.00', '50.00', '100.00', '12.40'], i), iso(Date.now() + (200 + i) * DAY).slice(0, 10)]) },
     open_orders: { kind: 'view', rows: 8, bytes: 0, columns: [col('id', 'bigint'), col('status', 'text'), col('total', 'numeric(10,2)')], list: many(8, (i) => [String(orders - i + 1), 'new', (30 + 90 * dice(i)).toFixed(2)]) },
   }
@@ -41,7 +43,7 @@ const mysql = (): Tables => ({
 
 const statistics = (): Tables => ({
   website: { kind: 'table', rows: 2, bytes: 16_384, columns: [col('website_id', 'uuid', { key: true }), col('name', 'character varying(100)'), col('domain', 'character varying(500)', { nullable: true })], list: [['7d1c6a02-41f5-4c1e-9a30-2f5b7e0d8c11', 'Shop', 'shop.example.com'], ['b2f90e6d-08a4-4d57-8e6b-91c3aa5f7d20', 'Blog', 'blog.example.com']] },
-  website_event: { kind: 'table', rows: 400, bytes: 131_072, columns: [col('event_id', 'uuid', { key: true }), col('url_path', 'character varying(500)'), col('created_at', 'timestamp with time zone', { default: true })], list: many(400, (i) => [`${i.toString(16).padStart(8, '0')}-41f5-4c1e-9a30-2f5b7e0d8c11`, pick(['/', '/cart', '/products/oak-chair', '/products/linen-shirt', '/search'], i), stamp(Date.now() - (400 - i) * 21_000)]) },
+  website_event: { kind: 'table', rows: 140_598, bytes: 102 * MiB, columns: [col('event_id', 'uuid', { key: true }), col('url_path', 'character varying(500)'), col('created_at', 'timestamp with time zone', { default: true })], list: many(140_598, (i) => [`${i.toString(16).padStart(8, '0')}-41f5-4c1e-9a30-2f5b7e0d8c11`, pick(['/', '/cart', '/products/oak-chair', '/products/linen-shirt', '/search'], i), stamp(Date.now() - (140_598 - i) * 21_000)]) },
 })
 
 const redis = (): Tables => ({
@@ -63,6 +65,60 @@ export function tablesOf(s: Service): Tables {
 export const listTables = (s: Service): DataTable[] => Object.entries(tablesOf(s)).map(([name, t]) => ({
   name, kind: t.kind, rows: t.kind === 'view' ? undefined : t.list.length, bytes: t.bytes || undefined, ...(s.database?.engine === 'postgres' && { schema: 'public' }),
 }))
+
+// What a database says of itself: its size and queries, as the tables above
+// would make them. Times are in milliseconds.
+type Asked = [text: string, callsAnHour: number, mean: number, max: number, scan?: boolean]
+const asked: Record<string, Asked[]> = {
+  'shop-db': [
+    ['SELECT o.id, o.status, o.total, c.name, c.email\nFROM orders o\nJOIN customers c ON c.id = o.customer_id\nWHERE o.created_at > now() - $1::interval\nORDER BY o.created_at DESC', 62, 212.4, 1840],
+    ['SELECT id, name, price, stock, picture FROM products WHERE stock > $1 ORDER BY name LIMIT $2', 4100, 1.9, 48],
+    ['SELECT count(*) FROM orders WHERE customer_id = $1 AND status = ANY($2)', 940, 6.2, 131],
+    ['UPDATE products SET stock = stock - $1 WHERE id = $2 AND stock >= $1 RETURNING stock', 118, 11.8, 402],
+    ['INSERT INTO orders (customer_id, status, total, note) VALUES ($1, $2, $3, $4) RETURNING id, created_at', 118, 3.4, 77],
+    ['SELECT id, name, email, city FROM customers WHERE lower(email) = lower($1)', 760, 0.9, 22],
+    ['SELECT date_trunc($1, created_at) AS day, sum(total), count(*)\nFROM orders\nWHERE status <> $2\nGROUP BY day\nORDER BY day', 1, 486, 1210],
+    ['SELECT balance, expires_on FROM gift_cards WHERE id = $1 FOR UPDATE', 14, 0.6, 9],
+    ['UPDATE orders SET status = $1 WHERE id = $2', 236, 0.8, 34],
+    ['DELETE FROM carts WHERE updated_at < now() - $1::interval', 1, 38, 96],
+  ],
+  'ghost-db': [
+    ['SELECT `posts` . * FROM `posts` WHERE `posts` . `status` = ? AND `posts` . `type` = ? ORDER BY `published_at` DESC LIMIT ?', 210, 5.8, 94],
+    ['SELECT COUNT ( * ) AS `aggregate` FROM `members` WHERE `status` = ?', 34, 12.6, 88],
+    ['UPDATE `members` SET `last_seen_at` = ? WHERE `id` = ?', 21, 1.7, 19],
+  ],
+  'umami-db': [
+    ['SELECT url_path, count(*) FROM website_event WHERE website_id = $1 AND created_at BETWEEN $2 AND $3 GROUP BY url_path ORDER BY 2 DESC LIMIT $4', 46, 74.5, 612],
+    ['INSERT INTO website_event (event_id, website_id, url_path, created_at) VALUES ($1, $2, $3, $4)', 830, 0.7, 28],
+  ],
+  cache: [['KEYS session:*', 0.25, 24.6, 31], ['HGETALL cart:*', 0.4, 11.2, 14]],
+}
+export function databaseHealth(s: Service, up: number): DatabaseHealth {
+  const engine = s.database!.engine
+  const prod = !s.environment || s.environment === 'production'
+  const redis = engine === 'redis', counts = redis || engine === 'mysql' || !!s.query_stats
+  const since = Math.min(up, 6 * DAY)
+  const list = prod ? asked[s.name] ?? [] : []
+  const tables = redis ? [] : listTables(s).filter((t) => t.kind === 'table').sort((a, b) => (b.bytes ?? 0) - (a.bytes ?? 0))
+  const wave = Math.round(3 * dice(s.name, Math.floor(Date.now() / 30_000)))
+  return {
+    version: { postgres: '17.6', mysql: '8.4.6', redis: '7.4.5' }[engine as string] ?? s.database!.version,
+    up_seconds: Math.round(up / 1000),
+    bytes: prod ? { 'shop-db': 71 * MiB, 'ghost-db': 26 * MiB, 'umami-db': 111 * MiB, cache: 41 * MiB }[s.name] ?? 12 * MiB : 9 * MiB,
+    connections: (prod ? { 'shop-db': 21, 'ghost-db': 6, 'umami-db': 9, cache: 8 }[s.name] ?? 2 : 2) + wave,
+    max_connections: redis ? 10_000 : engine === 'mysql' ? 151 : 100,
+    cache_hits: redis ? 0.934 : 0.9962,
+    running: [],
+    largest: tables.map((t) => ({ ...t, schema: t.schema ?? '' })),
+    queries: {
+      on: counts, ...(redis && { slow_only: true, slow_ms: 10 }), ...(counts && !redis && { since: iso(Date.now() - since) }),
+      list: counts ? list.map(([text, each, mean_ms, max_ms, scan]) => {
+        const calls = Math.max(1, Math.round(each * since / HOUR))
+        return { text, calls, mean_ms, max_ms, total_ms: calls * mean_ms, scan }
+      }) : [],
+    },
+  }
+}
 
 const PAGE = 100
 const like = (v: string, pattern: string) => new RegExp('^' + pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/[%*]/g, '.*') + '$', 'i').test(v)

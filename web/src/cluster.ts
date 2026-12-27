@@ -69,7 +69,7 @@ export function inTrouble(list: { s: Service; h: Health }[], many: string): stri
   return `${list[0].s.name} ${what[0].toLowerCase()}${what.slice(1)}`
 }
 
-export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
+export const plural = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`
 
 // publicAddress is where visitors open a service, on its own domain or at a
 // path of another's: nothing if they cannot.

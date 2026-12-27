@@ -221,6 +221,8 @@ export type Service = {
   last_drill?: DrillSummary
   // pitr is set while a Postgres database ships its write-ahead log.
   pitr?: { keep: number }
+  // query_stats is set while a Postgres or MariaDB database counts its queries.
+  query_stats?: boolean
   // restored_from is set on a database a point-in-time restore made.
   restored_from?: RestoredFrom
   // stack names the Compose stack that made the service (ADR-019).
@@ -1142,6 +1144,8 @@ function logSearchParams(q: LogSearchQuery): URLSearchParams {
 }
 
 // What is in a database (ADR-061). A null cell is NULL.
+export type DatabaseHealth = S['Health']
+export type QueryStat = S['QueryStat']
 export type DataTable = { schema?: string; name: string; kind: 'table' | 'view' | 'collection' | 'keys'; rows?: number; bytes?: number }
 export type DataColumn = S['Column']
 export type DataRequest = { schema?: string; table: string; column?: string; op?: string; value?: string; sort?: string; desc?: boolean; after?: string }
@@ -1494,6 +1498,8 @@ export const api = {
   deleteAIPolicy: (id: number) => call<void>('DELETE', `/api/v1/ai/policies/${id}`),
   setAISettings: (a: AISettingsInput) => call<AISettings>('PUT', '/api/v1/ai', a),
   deleteAISettings: () => call<void>('DELETE', '/api/v1/ai'),
+  databaseHealth: (project: string, env: string, name: string) => call<DatabaseHealth>('GET', svc(project, env, name, '/data/health')),
+  setQueryStats: (project: string, env: string, name: string, on: boolean) => call<Service>('PUT', svc(project, env, name, '/query-stats'), { on }),
   dataTables: (project: string, env: string, name: string) =>
     call<{ tables: DataTable[] }>('GET', svc(project, env, name, '/data/tables')).then((r) => r.tables),
   dataRows: (project: string, env: string, name: string, r: DataRequest) => call<DataPage>('POST', svc(project, env, name, '/data/rows'), r),

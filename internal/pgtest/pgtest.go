@@ -68,6 +68,8 @@ func start() {
 		RuntimePath(filepath.Join(tmpDir, "runtime")).
 		DataPath(filepath.Join(tmpDir, "data")).
 		CachePath(filepath.Join(cache, "slipway", "embedded-postgres")).
+		// For the tests of counted statements; it costs others nothing.
+		StartParameters(map[string]string{"shared_preload_libraries": "pg_stat_statements"}).
 		StartTimeout(60 * time.Second).
 		Logger(io.Discard)
 	// Test binaries run in parallel. On a cold cache they all download

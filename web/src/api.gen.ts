@@ -2224,6 +2224,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project}/services/{name}/data/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Show how a database is doing
+         * @description Its size, connections, largest tables, what runs now, and the statements that took the most time. Values are left out of those.
+         */
+        get: operations["showHowDatabaseIsDoing"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project}/services/{name}/data/query": {
         parameters: {
             query?: never;
@@ -2799,6 +2819,26 @@ export interface paths {
         get?: never;
         /** Open or close a database to the internet */
         put: operations["openOrCloseDatabaseToInternet"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project}/services/{name}/query-stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Count a database's queries, or stop
+         * @description For PostgreSQL and MariaDB, which restart for it. The others always count.
+         */
+        put: operations["countDatabaseQueriesOrStop"];
         post?: never;
         delete?: never;
         options?: never;
@@ -5126,6 +5166,23 @@ export interface components {
             name?: string;
             value?: string;
         };
+        /** @description What a database says about itself. What it does not know is null. */
+        Health: {
+            /** @description The size of its data: on disk or, for Redis, in memory. */
+            bytes?: number | null;
+            /** @description The share of reads, from 0 to 1, that memory answered. For Redis, it is the share of reads that found their key. */
+            cache_hits?: number | null;
+            connections?: number | null;
+            /** @description Its largest tables or collections. */
+            largest: components["schemas"]["Table"][];
+            max_connections?: number | null;
+            queries: components["schemas"]["QueryStats"];
+            /** @description The statements that have run for a second or more, the longest first. */
+            running: components["schemas"]["RunningQuery"][];
+            /** @description How many seconds it has run. */
+            up_seconds?: number | null;
+            version?: string;
+        };
         /** @description How the agent probes a new container. */
         HealthCheck: {
             /** @description Leaves a container that stops answering or keeps crashing alone, where Slipway would restart or pause it. */
@@ -6102,6 +6159,33 @@ export interface components {
                 [key: string]: string;
             };
         };
+        /** @description One kind of statement: its values are left out. */
+        QueryStat: {
+            calls: number;
+            max_ms: number;
+            mean_ms: number;
+            /** @description Set when it read a whole collection for want of an index. */
+            scan?: boolean;
+            text: string;
+            total_ms: number;
+        };
+        /** @description Says where a database's time went. */
+        QueryStats: {
+            list: components["schemas"]["QueryStat"][];
+            /** @description Set when the database counts its statements. */
+            on: boolean;
+            /**
+             * Format: date-time
+             * @description When the counting began, if known.
+             */
+            since?: string | null;
+            slow_ms?: number;
+            /** @description Set when it only notes those over a limit, `slow_ms`. */
+            slow_only?: boolean;
+        };
+        QueryStatsRequest: {
+            on?: boolean;
+        };
         /** @description The answer to POST /api/v1/control-plane-backup/key: the recovery key, shown this once. */
         RecoveryKeyResponse: {
             recovery_key: string;
@@ -6263,6 +6347,15 @@ export interface components {
         /** @description `to` is the deploy to return to; 0 or no body means the newest deploy that succeeded before the latest one. */
         RollbackRequest: {
             to?: number;
+        };
+        /** @description A statement that runs now. */
+        RunningQuery: {
+            /** @description Set on a transaction somebody left open: nothing runs, but it keeps its locks. */
+            idle?: boolean;
+            seconds: number;
+            text: string;
+            /** @description Set while another one's lock holds it up. */
+            waiting?: boolean;
         };
         /** @description The server alert emails go through. `security` is starttls (the default), tls or none; a port of 0 is the usual one for it. An empty password keeps the stored one for the same user. */
         SMTPRequest: {
@@ -6471,6 +6564,8 @@ export interface components {
             project: string;
             /** @description Set when the database has a public port. */
             public?: components["schemas"]["PublicAccess"] | null;
+            /** @description Set when a PostgreSQL or MariaDB database is started so that it counts its statements; others always do. */
+            query_stats?: boolean;
             /** @description Places the replicas after the first, by ordinal. */
             replica_nodes?: components["schemas"]["ReplicaNode"][];
             /** @description Lists every replica of a service with more than one. */
@@ -12808,6 +12903,43 @@ export interface operations {
             };
         };
     };
+    showHowDatabaseIsDoing: {
+        parameters: {
+            query?: {
+                /** @description The environment. Default: production. */
+                environment?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The project's name. */
+                project: string;
+                /** @description The service's name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Health"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     runQuery: {
         parameters: {
             query?: {
@@ -14475,6 +14607,52 @@ export interface operations {
                     allow?: string[];
                     enabled?: boolean;
                 };
+            };
+        };
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceView"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    countDatabaseQueriesOrStop: {
+        parameters: {
+            query?: {
+                /** @description The environment. Default: production. */
+                environment?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The project's name. */
+                project: string;
+                /** @description The service's name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "on": true
+                 *     }
+                 */
+                "application/json": components["schemas"]["QueryStatsRequest"];
             };
         };
         responses: {

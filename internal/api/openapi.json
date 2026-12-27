@@ -3890,6 +3890,70 @@
     },
     "type": "object"
    },
+   "Health": {
+    "description": "What a database says about itself. What it does not know is null.",
+    "properties": {
+     "bytes": {
+      "description": "The size of its data: on disk or, for Redis, in memory.",
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "cache_hits": {
+      "description": "The share of reads, from 0 to 1, that memory answered. For Redis, it is the share of reads that found their key.",
+      "type": [
+       "number",
+       "null"
+      ]
+     },
+     "connections": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "largest": {
+      "description": "Its largest tables or collections.",
+      "items": {
+       "$ref": "#/components/schemas/Table"
+      },
+      "type": "array"
+     },
+     "max_connections": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "queries": {
+      "$ref": "#/components/schemas/QueryStats"
+     },
+     "running": {
+      "description": "The statements that have run for a second or more, the longest first.",
+      "items": {
+       "$ref": "#/components/schemas/RunningQuery"
+      },
+      "type": "array"
+     },
+     "up_seconds": {
+      "description": "How many seconds it has run.",
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "version": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "largest",
+     "queries",
+     "running"
+    ],
+    "type": "object"
+   },
    "HealthCheck": {
     "description": "How the agent probes a new container.",
     "properties": {
@@ -6879,6 +6943,82 @@
     },
     "type": "object"
    },
+   "QueryStat": {
+    "description": "One kind of statement: its values are left out.",
+    "properties": {
+     "calls": {
+      "type": "integer"
+     },
+     "max_ms": {
+      "type": "number"
+     },
+     "mean_ms": {
+      "type": "number"
+     },
+     "scan": {
+      "description": "Set when it read a whole collection for want of an index.",
+      "type": "boolean"
+     },
+     "text": {
+      "type": "string"
+     },
+     "total_ms": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "calls",
+     "max_ms",
+     "mean_ms",
+     "text",
+     "total_ms"
+    ],
+    "type": "object"
+   },
+   "QueryStats": {
+    "description": "Says where a database's time went.",
+    "properties": {
+     "list": {
+      "items": {
+       "$ref": "#/components/schemas/QueryStat"
+      },
+      "type": "array"
+     },
+     "on": {
+      "description": "Set when the database counts its statements.",
+      "type": "boolean"
+     },
+     "since": {
+      "description": "When the counting began, if known.",
+      "format": "date-time",
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "slow_ms": {
+      "type": "number"
+     },
+     "slow_only": {
+      "description": "Set when it only notes those over a limit, `slow_ms`.",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "list",
+     "on"
+    ],
+    "type": "object"
+   },
+   "QueryStatsRequest": {
+    "description": "",
+    "properties": {
+     "on": {
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
    "RecoveryKeyResponse": {
     "description": "The answer to POST /api/v1/control-plane-backup/key: the recovery key, shown this once.",
     "properties": {
@@ -7349,6 +7489,30 @@
       "type": "integer"
      }
     },
+    "type": "object"
+   },
+   "RunningQuery": {
+    "description": "A statement that runs now.",
+    "properties": {
+     "idle": {
+      "description": "Set on a transaction somebody left open: nothing runs, but it keeps its locks.",
+      "type": "boolean"
+     },
+     "seconds": {
+      "type": "integer"
+     },
+     "text": {
+      "type": "string"
+     },
+     "waiting": {
+      "description": "Set while another one's lock holds it up.",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "seconds",
+     "text"
+    ],
     "type": "object"
    },
    "SMTPRequest": {
@@ -8052,6 +8216,10 @@
        }
       ],
       "description": "Set when the database has a public port."
+     },
+     "query_stats": {
+      "description": "Set when a PostgreSQL or MariaDB database is started so that it counts its statements; others always do.",
+      "type": "boolean"
      },
      "replica_nodes": {
       "description": "Places the replicas after the first, by ordinal.",
@@ -18581,6 +18749,67 @@
     "x-role": "Developer"
    }
   },
+  "/api/v1/projects/{project}/services/{name}/data/health": {
+   "get": {
+    "description": "Its size, connections, largest tables, what runs now, and the statements that took the most time. Values are left out of those.",
+    "operationId": "showHowDatabaseIsDoing",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The service's name.",
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Health"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Show how a database is doing",
+    "tags": [
+     "Databases, files and backups"
+    ],
+    "x-role": "Developer"
+   }
+  },
   "/api/v1/projects/{project}/services/{name}/data/query": {
    "post": {
     "operationId": "runQuery",
@@ -21510,6 +21739,80 @@
      "Databases, files and backups"
     ],
     "x-role": "Admin"
+   }
+  },
+  "/api/v1/projects/{project}/services/{name}/query-stats": {
+   "put": {
+    "description": "For PostgreSQL and MariaDB, which restart for it. The others always count.",
+    "operationId": "countDatabaseQueriesOrStop",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The service's name.",
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "example": {
+        "on": true
+       },
+       "schema": {
+        "$ref": "#/components/schemas/QueryStatsRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ServiceView"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Count a database's queries, or stop",
+    "tags": [
+     "Databases, files and backups"
+    ],
+    "x-role": "Developer"
    }
   },
   "/api/v1/projects/{project}/services/{name}/redeploy": {
@@ -25599,6 +25902,8 @@
    "description": "What is in a service's databases and folders, and the copies kept of it.",
    "name": "Databases, files and backups",
    "x-order": [
+    "showHowDatabaseIsDoing",
+    "countDatabaseQueriesOrStop",
     "listDatabaseTables",
     "readTableRows",
     "runQuery",
