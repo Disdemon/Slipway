@@ -7,8 +7,13 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// MetricsRetention is how long metrics are kept.
-const MetricsRetention = 7 * 24 * time.Hour
+const (
+	// MetricsMinutes is how long metrics are kept as they came, a minute
+	// each. Older ones are an average for each hour.
+	MetricsMinutes = 7 * 24 * time.Hour
+	// MetricsRetention is how long those are kept.
+	MetricsRetention = 30 * 24 * time.Hour
+)
 
 // NodeSample is a node's resource use over one minute.
 type NodeSample struct {
@@ -231,14 +236,41 @@ func (s *PostgresStore) WorkloadUsage(ctx context.Context, workloads []string, s
 	return u, err
 }
 
+// hourOf is the start of the hour a row is of.
+const hourOf = "date_bin('1 hour', at, timestamptz '2000-01-01')"
+
+// thinMetrics makes one row of each hour before $1, at its start, out of the
+// rows of its minutes. An hour that was done has nothing off its start. Use is
+// averaged and requests are added up, so charts read both kinds alike.
+var thinMetrics = []string{
+	`WITH hours AS (SELECT DISTINCT node_id, ` + hourOf + ` AS h FROM node_metrics WHERE at < $1 AND at <> ` + hourOf + `),
+	old AS (DELETE FROM node_metrics m USING hours WHERE m.node_id = hours.node_id AND m.at >= h AND m.at < h + interval '1 hour' RETURNING h, m.*)
+	INSERT INTO node_metrics (node_id, at, cpu, cpus, memory_used, memory_total, disk_used, disk_total, net_rx, net_tx)
+	SELECT node_id, h, avg(cpu), max(cpus), avg(memory_used)::bigint, max(memory_total), max(disk_used), max(disk_total), avg(net_rx)::bigint, avg(net_tx)::bigint
+	FROM old GROUP BY node_id, h`,
+	`WITH hours AS (SELECT DISTINCT workload, ` + hourOf + ` AS h FROM workload_metrics WHERE at < $1 AND at <> ` + hourOf + `),
+	old AS (DELETE FROM workload_metrics m USING hours WHERE m.workload = hours.workload AND m.at >= h AND m.at < h + interval '1 hour' RETURNING h, m.*)
+	INSERT INTO workload_metrics (workload, at, node_id, cpu, memory_used, memory_limit, net_rx, net_tx, restarts)
+	SELECT workload, h, max(node_id), avg(cpu), avg(memory_used)::bigint, max(memory_limit), avg(net_rx)::bigint, avg(net_tx)::bigint, max(restarts)
+	FROM old GROUP BY workload, h`,
+	`WITH hours AS (SELECT DISTINCT workload, node_id, ` + hourOf + ` AS h FROM workload_traffic WHERE at < $1 AND at <> ` + hourOf + `),
+	old AS (DELETE FROM workload_traffic m USING hours WHERE m.workload = hours.workload AND m.node_id = hours.node_id AND m.at >= h AND m.at < h + interval '1 hour' RETURNING h, m.*)
+	INSERT INTO workload_traffic (workload, at, node_id, ok, redirects, client_errors, server_errors, bytes, latency)
+	SELECT workload, h, node_id, sum(ok)::bigint, sum(redirects)::bigint, sum(client_errors)::bigint, sum(server_errors)::bigint, sum(bytes)::bigint, ` + latencySums + `
+	FROM old GROUP BY workload, node_id, h`,
+}
+
 // PruneMetrics implements Store.
-func (s *PostgresStore) PruneMetrics(ctx context.Context, before time.Time) error {
-	if _, err := s.pool.Exec(ctx, "DELETE FROM node_metrics WHERE at < $1", before); err != nil {
-		return err
+func (s *PostgresStore) PruneMetrics(ctx context.Context, before, minutes time.Time) error {
+	for _, table := range []string{"node_metrics", "workload_metrics", "workload_traffic"} {
+		if _, err := s.pool.Exec(ctx, "DELETE FROM "+table+" WHERE at < $1", before); err != nil {
+			return err
+		}
 	}
-	if _, err := s.pool.Exec(ctx, "DELETE FROM workload_metrics WHERE at < $1", before); err != nil {
-		return err
+	for _, sql := range thinMetrics {
+		if _, err := s.pool.Exec(ctx, sql, minutes.UTC().Truncate(time.Hour)); err != nil {
+			return err
+		}
 	}
-	_, err := s.pool.Exec(ctx, "DELETE FROM workload_traffic WHERE at < $1", before)
-	return err
+	return nil
 }

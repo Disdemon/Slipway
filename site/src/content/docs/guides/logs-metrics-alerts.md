@@ -38,28 +38,40 @@ slip logs --failed web                        # the output of the last failed de
 
 In the dashboard, **Logs → Live** shows the running container and **Logs → History** searches the stored logs.
 
+### Read them
+
+- Lines written as JSON or logfmt (`level=info msg="Order placed" ms=12`) are taken apart: the message comes first and the fields most lines have become columns. **Columns** chooses others.
+- Click such a line to see all its fields. **Only these** and **Not these** search for that value or leave it out. **What else was printed then** shows the minute around it, requests included.
+- Warnings are amber and errors red, going by the level a logger writes or the word a line starts with.
+- The bars above the lines show how many there were, and how many were warnings and errors. Click a bar, or drag over several, to see only that time. On **Live** they cover the last hour.
+- Servers count for up to 8 seconds. If there are too many lines for that, the page says how far back the bars go: choose a shorter time or a filter.
+
+The address of the page has your search in it, so you can send it to a colleague. The pin next to the bars keeps the search on your Home, with its bars and its newest lines.
+
 ### All services together
 
-A project's own **Logs** page has the lines of every service in the environment in one list, in order of time, with the service's name on each. Show errors alone, pick some of the services, or search. **History** searches what is stored, for up to 40 services at once. Click a name to open that service's own logs.
+A project's own **Logs** page has the lines of every service in the environment in one list, in order of time, with the service's name and color on each. Show errors alone, pick some of the services, or search. **History** searches what is stored, for up to 40 services at once. Click a name to open that service's own logs.
 
 A project's **Metrics** page adds up the requests, CPU, memory and network of the environment, and lists what each service uses, the hungriest first.
 
 ## Search stored logs
 
-Each server keeps the output of its services' containers, so it is still there after a deploy replaces them. The output of a pre-deploy command, a cron run or a build is not among it: it is kept with its deploy, run or build. Any of `--since`, `--until`, `--grep`, `--field`, `--http` or `--all` searches it:
+Each server keeps the output of its services' containers, so it is still there after a deploy replaces them. The output of a pre-deploy command, a cron run or a build is not among it: it is kept with its deploy, run or build. Any of `--since`, `--until`, `--grep`, `--field`, `--level`, `--http` or `--all` searches it:
 
 ```sh
 slip logs --grep "connection refused" web         # every stored line with this text
 slip logs --since 2h --until 1h web               # a stretch of time: ago, or 2026-12-13T10:00:00Z
-slip logs --field level=error --since 3d web      # JSON lines whose field matches
+slip logs --level error --since 3d web            # errors, or --level warn for warnings too
+slip logs --field 'ms>1000' web                   # lines whose field matches
 slip logs --field 'status>=500' --http web        # failed requests
 slip logs --all --since 15m web                   # output and requests together
 ```
 
 - `--grep` ignores case.
-- `--field` works on lines that are JSON objects. It takes `=`, `!=`, `>`, `>=`, `<`, `<=` and `~` (contains), and dots for nested fields (`user.id=42`). Give it several times to require all of them.
+- `--level` goes by the level a logger writes, or the word a line starts with. For requests, `error` is a status of 500 or more and `warn` one of 400 or more.
+- `--field` works on lines that are JSON objects or logfmt. It takes `=`, `!=`, `>`, `>=`, `<`, `<=` and `~` (contains), and dots for nested fields (`user.id=42`). Give it several times to require all of them.
 - A search returns the newest 200 matches (`--lines`, up to 1000) and says how to get older ones.
-- You can run 2 searches at once, and 30 a minute after a burst of 10. A server runs 4 at a time and names itself as not searched when it is busy. After 8 seconds of searching it answers with what it has, and you can get older matches from there.
+- You can run 2 searches at once, and 30 a minute after a burst of 20. A server runs 4 at a time. One more waits up to 5 seconds, and then the server names itself as not searched. After 8 seconds of searching it answers with what it has, and you can get older matches from there.
 - What is not UTF-8 text is stored with `\uFFFD` in its place.
 - A search asks every server the service may have run on. It names the ones it could not reach: their lines are searchable again when they reconnect, and are lost if the server is deleted.
 - To search only the running container's recent output instead, give `--search-lines N` with `--grep`.
@@ -110,7 +122,7 @@ Each request is a `POST` of up to 500 lines, as NDJSON (one object a line) or, w
 
 ## Traffic
 
-A service's **Metrics** tab starts with what its visitors get, over the last hour, 6 hours, 24 hours or 7 days:
+A service's **Metrics** tab starts with what its visitors get, over the last hour, 6 hours, 24 hours, 7 days or 30 days:
 
 - how many requests came in, and how many failed (status 500 to 599)
 - the typical response time, which half of the requests stayed within, and the slow one, which 95% did
@@ -118,6 +130,7 @@ A service's **Metrics** tab starts with what its visitors get, over the last hou
 
 Click a page to see its requests in the logs. `slip metrics` prints the totals as well.
 
+- The pages go back as far as the request logs are kept, 7 days unless you change it.
 - Requests are counted from the [request logs](#http-request-logs), with nothing to add to your app. Switching those off stops the counting.
 - Only requests to the service's domains count, not those between services. Slipway's own uptime checks count too.
 - **Refused** is an answer with status 400 to 499, or a visitor who left before the answer. Scanners cause many on any public address.
@@ -127,7 +140,7 @@ Click a page to see its requests in the logs. `slip metrics` prints the totals a
 
 ## Metrics
 
-Every server sends its CPU, memory, disk and network once a minute, and so does each service. Slipway keeps 7 days.
+Every server sends its CPU, memory, disk and network once a minute, and so does each service. Slipway keeps every minute for 7 days, and the average of each hour for 30 days.
 
 ```sh
 slip metrics --project shop --range 24h web   # CPU, memory, network and requests

@@ -1,12 +1,15 @@
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { api, PRODUCTION, type MetricsRange, type Node, type Project, type Service } from '../api'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { api, PRODUCTION, type LogLine, type MetricsRange, type Node, type Project, type Service } from '../api'
 import { bytes, ChartHeight, percent, Sparkline, TimeChart } from '../charts'
+import { clock, exact } from '../clock'
 import { healthOf } from '../cluster'
 import { chartNames, idOf, toggle, useHome, type HomeChart, type HomePanel, type HomeThing } from '../home'
 import { useResource } from '../live'
 import { ServiceTile } from '../logos'
-import { Link, serverPath, servicePath } from '../router'
+import { addressOf, askOf, between, logRanges, queryOf, saidOf, sayAsk, searchLogs, usualAsk, type Ask } from '../logs'
+import { Link, navigate, projectPath, serverPath, servicePath } from '../router'
 import { Button, Icon, Input, Modal, Skeleton, Status, toast } from '../ui'
+import { LogBars, useLogCounts } from './LogBars'
 import { columns, rate } from './Metrics'
 import { millis, RequestBars, slowness } from './Traffic'
 
@@ -18,9 +21,17 @@ export const findService = (p: HomeThing, services: Service[]) => services.find(
 
 const names: Partial<Record<HomeThing['kind'], string>> = { attention: 'Needs attention', projects: 'Projects', activity: 'Latest activity', servers: 'Servers', todo: 'When you have a moment' }
 const whose = (p: HomeThing, nodes: Node[]) => (p.node ? nodes.find((n) => n.id === p.node)?.hostname ?? 'A server' : p.service && p.environment !== PRODUCTION ? `${p.service} (${p.environment})` : p.service ?? '')
-export const nameOf = (p: HomeThing, nodes: Node[]) => names[p.kind] ?? (p.kind === 'project' ? p.project! : p.chart ? `${whose(p, nodes)}: ${chartNames[p.chart]}` : whose(p, nodes))
+export const nameOf = (p: HomeThing, nodes: Node[]) => names[p.kind] ?? (p.kind === 'search' ? searchName(p) : p.kind === 'project' ? p.project! : p.chart ? `${whose(p, nodes)}: ${chartNames[p.chart]}` : whose(p, nodes))
 
-const ranges: { id: MetricsRange; label: string }[] = [{ id: '1h', label: '1 hour' }, { id: '6h', label: '6 hours' }, { id: '24h', label: '24 hours' }, { id: '7d', label: '7 days' }]
+const placeOf = (p: HomeThing) => ({ project: p.project ?? '', environment: p.environment ?? PRODUCTION, service: p.service })
+const askFor = (p: HomeThing): Ask => askOf(`?${p.search}`) ?? usualAsk
+function searchName(p: HomeThing) {
+  const a = askFor(p)
+  const of = p.service ?? (a.services.length ? a.services.join(', ') : p.project!)
+  return sayAsk(a, p.environment === PRODUCTION ? of : `${of} (${p.environment})`)
+}
+
+const ranges: { id: MetricsRange; label: string }[] = [{ id: '1h', label: '1 hour' }, { id: '6h', label: '6 hours' }, { id: '24h', label: '24 hours' }, { id: '7d', label: '7 days' }, { id: '30d', label: '30 days' }]
 
 export function RangeChoice({ p, onChange }: { p: HomePanel; onChange: (r: MetricsRange) => void }) {
   return (
@@ -84,6 +95,52 @@ function UseChart({ project, environment, service, range, title, more, again, ch
   if (chart === 'memory') return <TimeChart {...common} binary value={c.last && bytes(c.last.memory_used)} series={[{ label: 'Memory', values: c.mem }]} format={bytes}
     reference={total ? { value: total, label: `${node ? 'total' : 'limit'} ${bytes(total)}` } : undefined} />
   return <TimeChart {...common} value={c.last && percent(c.last.cpu)} series={[{ label: 'CPU', values: c.cpu }]} format={percent} minTop={node ? 100 : 10} />
+}
+
+// SearchPanel is a search of the logs somebody pinned: how many lines there
+// were, when, and the newest of them.
+export function SearchPanel({ p, height }: { p: HomePanel; height?: number }) {
+  const place = useMemo(() => placeOf(p), [p])
+  const ask = useMemo(() => askFor(p), [p])
+  const { counts, error, loading } = useLogCounts(place, ask, 5 * 60_000)
+  const [lines, setLines] = useState<LogLine[]>()
+  // The lines are asked for after the bars, each time those are new.
+  useEffect(() => {
+    if (!counts) return
+    let stale = false
+    searchLogs(place, { ...queryOf(ask), limit: 20 }, ask.services).then((r) => !stale && setLines(r.entries)).catch(() => undefined)
+    return () => { stale = true }
+  }, [counts, place, ask])
+  const to = `${p.service ? servicePath(place.project, place.environment, p.service, 'logs') : projectPath(place.project, place.environment, '/logs')}?${p.search}`
+  const title = nameOf(p, [])
+  const newest = [...(lines ?? [])].reverse().slice(0, height ? 20 : 4)
+  return (
+    <section aria-label={title} className="card flex h-full flex-col overflow-hidden rounded-xl border border-line bg-panel p-4">
+      <div className="mb-2 flex items-baseline gap-3">
+        <h4 className="min-w-0 truncate text-xs font-medium text-zinc-400" title={title}>{title}</h4>
+        <span className="ml-auto flex shrink-0 items-center gap-2 self-center text-xs text-zinc-500">{logRanges.find((r) => r.id === ask.range)?.label}
+          <Link to={to} aria-label="Open" title="Open" className="rounded p-0.5 hover:text-zinc-100"><Icon name="chevron" className="size-3.5 -rotate-90" /></Link></span>
+      </div>
+      {!counts ? (error ? <p className="py-8 text-center text-sm text-zinc-500">{error}</p> : <Skeleton className="h-28 rounded-lg" />) : (
+        <LogBars counts={counts} http={ask.source === 'http'} level={ask.level} loading={loading} height={90} onSelect={(from, until) => navigate(`${to.split('?')[0]}?${addressOf({ ...ask, range: 'custom', ...between(from, until) })}`)} />
+      )}
+      {counts && !counts.lines.some(Boolean) && <p className="py-2 text-center text-xs text-zinc-500">Nothing in this time.</p>}
+      {newest.length > 0 && (
+        <ul className="mt-2 min-h-0 flex-1 overflow-hidden border-t border-line pt-2 font-mono text-xs leading-relaxed">
+          {newest.map((l, i) => {
+            const said = saidOf(l)
+            return (
+              <li key={i} className="flex gap-3">
+                <span title={exact(l.time)} className="shrink-0 tabular-nums text-zinc-500">{clock(l.time)}</span>
+                {!p.service && <span className="w-20 shrink-0 truncate text-zinc-400">{l.service}</span>}
+                <span className="min-w-0 truncate text-zinc-300">{said.title}{said.rest.map(([k, v]) => `  ${k}=${v}`).join('')}</span>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </section>
+  )
 }
 
 function NoChart({ title, more, children }: { title: string; more?: ReactNode; children: ReactNode }) {

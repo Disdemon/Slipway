@@ -35,6 +35,8 @@ const (
 	// The most searches run at once: each decompresses what it reads, on a
 	// server that has apps to run.
 	maxSearches = 4
+	// searchWait is how long one more waits for its turn.
+	searchWait = 5 * time.Second
 	// A stopped container is read again this often, for one that restarted
 	// and stopped between two scans.
 	stoppedEvery = 10 * time.Second

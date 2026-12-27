@@ -54,11 +54,11 @@ func (cp *ControlPlane) ServiceUsage(ctx context.Context, project, env, name str
 		names = append(names, svc.AsReplica(p.Ordinal, p.NodeID).WorkloadName())
 	}
 	now := cp.now()
-	u, err := cp.store.WorkloadUsage(ctx, names, now.Add(-state.MetricsRetention))
+	u, err := cp.store.WorkloadUsage(ctx, names, now.Add(-state.MetricsMinutes))
 	if err != nil {
 		return ServiceUsage{}, err
 	}
-	out := ServiceUsage{Days: int(state.MetricsRetention / (24 * time.Hour)), Minutes: u.Minutes,
+	out := ServiceUsage{Days: int(state.MetricsMinutes / (24 * time.Hour)), Minutes: u.Minutes,
 		MemoryAverage: u.MemoryAverage, MemoryPeak: u.MemoryPeak, CPUAverage: u.CPUAverage, CPUPeak: u.CPUPeak}
 	// A stopped service uses nothing now, whatever it last used.
 	if now.Sub(u.Newest) < 5*time.Minute {

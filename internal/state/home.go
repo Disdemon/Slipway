@@ -19,9 +19,12 @@ type HomePanel struct {
 	Node        string `json:"node,omitempty"`
 	Chart       string `json:"chart,omitempty"`
 	Range       string `json:"range,omitempty"`
-	X           int    `json:"x"`
-	Y           int    `json:"y"`
-	W           int    `json:"w"`
+	// Search is of a panel with a search of the logs: the query of the
+	// address that opens it.
+	Search string `json:"search,omitempty"`
+	X      int    `json:"x"`
+	Y      int    `json:"y"`
+	W      int    `json:"w"`
 	// Tall is a height someone chose; without it a panel is as tall as what is
 	// in it.
 	Tall int `json:"tall,omitempty"`

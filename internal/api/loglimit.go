@@ -9,7 +9,7 @@ import (
 // may search, so each member's are bounded.
 const (
 	searchesAtOnce = 2
-	searchBurst    = 10
+	searchBurst    = 20
 	searchEvery    = 2 * time.Second // one more search, after the burst
 )
 

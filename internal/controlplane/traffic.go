@@ -22,7 +22,7 @@ import (
 // trafficRanges are those of MetricsRanges, in steps wide enough to draw as
 // bars.
 var trafficRanges = map[string]time.Duration{
-	"1h": time.Minute, "6h": 5 * time.Minute, "24h": 20 * time.Minute, "7d": 3 * time.Hour,
+	"1h": time.Minute, "6h": 5 * time.Minute, "24h": 20 * time.Minute, "7d": 3 * time.Hour, "30d": 12 * time.Hour,
 }
 
 // trafficDelay is how long a minute's requests take to arrive after it has
@@ -333,6 +333,14 @@ func (cp *ControlPlane) ServiceTrafficPages(ctx context.Context, project, env, n
 	wg.Wait()
 	out := mergePages(replies)
 	out.Range = r.Name
+	// Charts reach further back than the request logs pages are counted from.
+	logs, err := cp.store.LogSettings(ctx)
+	if err != nil {
+		return TrafficPages{}, err
+	}
+	if kept := cp.now().UTC().AddDate(0, 0, -logs.RetentionDays); kept.After(from) && (out.Since == nil || kept.After(*out.Since)) {
+		out.Since = &kept
+	}
 	// A server the service is not on matters only if it could be asked.
 	for i, n := range nodes {
 		here := slices.ContainsFunc(svc.Placements(), func(p state.ReplicaNode) bool { return p.NodeID == n.ID })

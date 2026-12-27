@@ -10,7 +10,7 @@ import { prefs } from '../prefs'
 import { inOrder, useProjectPrefs } from '../projects'
 import { Link, label, navigate, serverPath, servicePath } from '../router'
 import { Button, ErrorNote, Icon, Menu, MenuItem, Modal, Page, Skeleton, StatusDot, Time, localTimes, toast, type IconName, type Tone } from '../ui'
-import { AddPanel, AppPanel, ChartPanel, findService, Gone, nameOf, RangeChoice } from './HomePanels'
+import { AddPanel, AppPanel, ChartPanel, findService, Gone, nameOf, RangeChoice, SearchPanel } from './HomePanels'
 import { GetStarted, NewProject, ProjectCard } from './Projects'
 import { PlanCard } from './Plans'
 import { canRestart, Restart } from './Restart'
@@ -129,6 +129,7 @@ export function Home() {
     const node = nodes.find((n) => n.id === p.node)
     const s = findService(p, services)
     if (p.kind === 'chart' && (node || s)) return <ChartPanel p={p} node={node} height={height} again={minute} />
+    if (p.kind === 'search' && (p.service ? s : projects?.some((o) => o.name === p.project))) return <SearchPanel p={p} height={height} />
     if (p.kind === 'app' && s) return <AppPanel s={s} nodes={nodes} again={minute} />
     // In the team's order it is only left out: it is not theirs to change.
     return home.own && <Gone p={p} nodes={nodes} onRemove={() => setHome(remove(arranged!, idOf(p)))} />

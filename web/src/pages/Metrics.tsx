@@ -10,13 +10,14 @@ import type { HomeChart } from '../home'
 import { Pin, thingOf } from './HomePanels'
 
 // Metrics (ADR-014): each server's agent sends one-minute averages, which
-// slipd keeps for 7 days.
+// slipd keeps for 7 days, and an average of each hour for 30.
 
 const RANGES: { id: MetricsRange; label: string }[] = [
   { id: '1h', label: 'Last hour' },
   { id: '6h', label: '6 hours' },
   { id: '24h', label: '24 hours' },
   { id: '7d', label: '7 days' },
+  { id: '30d', label: '30 days' },
 ]
 
 export const rate = (v: number) => `${bytes(v)}/s`
@@ -172,7 +173,7 @@ export function ServiceMetricsTab({ s }: { s: Service }) {
           </section>
         </div>
       ))}
-      <p className="text-xs text-zinc-500">The server's agent samples every 10 seconds and sends one-minute averages. Slipway keeps 7 days.
+      <p className="text-xs text-zinc-500">The server's agent samples every 10 seconds and sends one-minute averages. Slipway keeps those 7 days, and an average of each hour for 30 days.
         Dots above a chart are deploys and changes, red lines are alerts: point at one to see what changed.</p>
     </div>
   )

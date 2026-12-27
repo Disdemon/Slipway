@@ -1868,6 +1868,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project}/logs/counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Count an environment's stored log lines over time */
+        get: operations["countEnvironmentStoredLogLinesOverTime"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project}/logs/search": {
         parameters: {
             query?: never;
@@ -2618,6 +2635,23 @@ export interface paths {
         };
         /** Read a service's newest log lines */
         get: operations["readServiceNewestLogLines"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project}/services/{name}/logs/counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Count a service's stored log lines over time */
+        get: operations["countServiceStoredLogLinesOverTime"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5262,6 +5296,8 @@ export interface components {
             node?: string;
             project?: string;
             range?: string;
+            /** @description Of a panel with a search of the logs: the query of the address that opens it. */
+            search?: string;
             service?: string;
             /** @description A height someone chose; without it a panel is as tall as what is in it. */
             tall?: number;
@@ -5434,6 +5470,22 @@ export interface components {
             path: string;
             /** @description How many there are, when that is more than are listed. */
             total?: number;
+        };
+        /** @description How many lines a search has in each step, from `from` on. */
+        LogCounts: {
+            errors: number[];
+            /** Format: date-time */
+            from: string;
+            lines: number[];
+            /**
+             * Format: date-time
+             * @description Set when lines before it were not all counted.
+             */
+            more_before?: string | null;
+            step_seconds: number;
+            /** @description Names the servers whose lines are not in it, and why. */
+            unavailable?: components["schemas"]["DrainTest"][];
+            warnings: number[];
         };
         /** @description A stored line. */
         LogLine: {
@@ -10329,7 +10381,7 @@ export interface operations {
     showServerMetrics: {
         parameters: {
             query?: {
-                /** @description How far back: 1h, 6h, 24h or 7d. Default: 1h. */
+                /** @description How far back: 1h, 6h, 24h, 7d or 30d. Default: 1h. */
                 range?: string;
             };
             header?: never;
@@ -10458,7 +10510,7 @@ export interface operations {
     showServerTimeline: {
         parameters: {
             query?: {
-                /** @description How far back: 1h, 6h, 24h or 7d. Default: 1h. */
+                /** @description How far back: 1h, 6h, 24h, 7d or 30d. Default: 1h. */
                 range?: string;
             };
             header?: never;
@@ -11786,6 +11838,57 @@ export interface operations {
             };
         };
     };
+    countEnvironmentStoredLogLinesOverTime: {
+        parameters: {
+            query?: {
+                /** @description The environment. Default: production. */
+                environment?: string;
+                /** @description Only log lines with this field, such as level=error. It can be given more than once. */
+                field?: string[];
+                /** @description Only log lines at least this bad: error or warn. */
+                level?: string;
+                /** @description The most to return. */
+                limit?: number;
+                /** @description What to search for. */
+                q?: string;
+                /** @description Only of this service. */
+                service?: string[];
+                /** @description Only from this time on, such as 2026-12-11T10:00:00Z. */
+                since?: string;
+                /** @description Only lines from here: app is what the app prints, http the requests it gets. */
+                source?: string;
+                /** @description Only up to this time, such as 2026-12-11T12:00:00Z. */
+                until?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The project's name. */
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogCounts"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     searchEnvironmentStoredLogs: {
         parameters: {
             query?: {
@@ -11793,6 +11896,8 @@ export interface operations {
                 environment?: string;
                 /** @description Only log lines with this field, such as level=error. It can be given more than once. */
                 field?: string[];
+                /** @description Only log lines at least this bad: error or warn. */
+                level?: string;
                 /** @description The most to return. */
                 limit?: number;
                 /** @description What to search for. */
@@ -11877,7 +11982,7 @@ export interface operations {
             query?: {
                 /** @description The environment. Default: production. */
                 environment?: string;
-                /** @description How far back: 1h, 6h, 24h or 7d. Default: 1h. */
+                /** @description How far back: 1h, 6h, 24h, 7d or 30d. Default: 1h. */
                 range?: string;
             };
             header?: never;
@@ -14105,6 +14210,57 @@ export interface operations {
             };
         };
     };
+    countServiceStoredLogLinesOverTime: {
+        parameters: {
+            query?: {
+                /** @description The environment. Default: production. */
+                environment?: string;
+                /** @description Only log lines with this field, such as level=error. It can be given more than once. */
+                field?: string[];
+                /** @description Only log lines at least this bad: error or warn. */
+                level?: string;
+                /** @description The most to return. */
+                limit?: number;
+                /** @description What to search for. */
+                q?: string;
+                /** @description Only from this time on, such as 2026-12-11T10:00:00Z. */
+                since?: string;
+                /** @description Only lines from here: app is what the app prints, http the requests it gets. */
+                source?: string;
+                /** @description Only up to this time, such as 2026-12-11T12:00:00Z. */
+                until?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The project's name. */
+                project: string;
+                /** @description The service's name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogCounts"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     searchServiceStoredLogs: {
         parameters: {
             query?: {
@@ -14112,6 +14268,8 @@ export interface operations {
                 environment?: string;
                 /** @description Only log lines with this field, such as level=error. It can be given more than once. */
                 field?: string[];
+                /** @description Only log lines at least this bad: error or warn. */
+                level?: string;
                 /** @description The most to return. */
                 limit?: number;
                 /** @description What to search for. */
@@ -14206,7 +14364,7 @@ export interface operations {
             query?: {
                 /** @description The environment. Default: production. */
                 environment?: string;
-                /** @description How far back: 1h, 6h, 24h or 7d. Default: 1h. */
+                /** @description How far back: 1h, 6h, 24h, 7d or 30d. Default: 1h. */
                 range?: string;
             };
             header?: never;
@@ -15000,7 +15158,7 @@ export interface operations {
             query?: {
                 /** @description The environment. Default: production. */
                 environment?: string;
-                /** @description How far back: 1h, 6h, 24h or 7d. Default: 1h. */
+                /** @description How far back: 1h, 6h, 24h, 7d or 30d. Default: 1h. */
                 range?: string;
             };
             header?: never;
@@ -15039,7 +15197,7 @@ export interface operations {
             query?: {
                 /** @description The environment. Default: production. */
                 environment?: string;
-                /** @description How far back: 1h, 6h, 24h or 7d. Default: 1h. */
+                /** @description How far back: 1h, 6h, 24h, 7d or 30d. Default: 1h. */
                 range?: string;
             };
             header?: never;
@@ -15817,7 +15975,7 @@ export interface operations {
                 before?: string;
                 /** @description The most to return. */
                 limit?: number;
-                /** @description How far back: 1h, 6h, 24h or 7d, in place of since. */
+                /** @description How far back: 1h, 6h, 24h, 7d or 30d, in place of since. */
                 range?: string;
                 /** @description Only of this service. */
                 service?: string;
@@ -15858,7 +16016,7 @@ export interface operations {
             query?: {
                 /** @description The environment. Default: production. */
                 environment?: string;
-                /** @description How far back: 1h, 6h, 24h or 7d. Default: 1h. */
+                /** @description How far back: 1h, 6h, 24h, 7d or 30d. Default: 1h. */
                 range?: string;
             };
             header?: never;

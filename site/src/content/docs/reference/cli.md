@@ -640,13 +640,15 @@ usage: slip logs [--project P] [--environment E] [--lines N] [-f] [--failed] <na
   -failed
     	show the output of the last failed deploy's container instead
   -field value
-    	only JSON lines with this field, such as level=error or status>=500 (repeatable)
+    	only lines with this field, in JSON or logfmt, such as level=error or status>=500 (repeatable)
   -follow
     	keep printing new lines as they come
   -grep string
     	only lines containing this text, ignoring case
   -http
     	the HTTP requests the edge proxy took for the service
+  -level string
+    	only stored lines at least this bad: error or warn
   -lines int
     	lines from the end, up to 1000; in a search, the most matches (default 200)
   -project string

@@ -51,7 +51,7 @@ func TestSearchStoredLogsAndDrains(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	out, code := runCLI(t, srv, "logs", "--project", "shop", "--since", "2h", "--all", "--field", "level=error", "--grep", "bo", "web")
+	out, code := runCLI(t, srv, "logs", "--project", "shop", "--since", "2h", "--all", "--field", "level=error", "--level", "warn", "--grep", "bo", "web")
 	for _, want := range []string{"[a] boom", "[b] 500 GET x.test/p 2.5ms 192.0.2.1", "add --until 2026-12-13T09:00:00Z", "Server c was not searched"} {
 		if code != 0 || !strings.Contains(out, want) {
 			t.Fatalf("search: %d, no %q in\n%s", code, want, out)

@@ -29,6 +29,13 @@ workflow fails for a tag without one.
   it, what runs now, its slowest queries and its largest tables. New PostgreSQL
   databases count their queries from the start; for one you have, turn it on there,
   which restarts it.
+- Logs you can read. Fields of JSON and logfmt lines become columns, a line unfolds
+  to all of them, and each app has its own color where their lines are together.
+  Bars show when there were many lines, warnings and errors: click or drag over
+  them to see that moment. Search for errors alone, send a search to somebody by
+  its address, or pin it to Home. `slip logs --level error` does it in a terminal.
+- Charts reach back 30 days instead of 7. After an update the longer ones fill up
+  day by day.
 - Arrange Home: move, size and take off its panels, and add cards and charts of
   your apps, projects and servers. Charts have a pin that puts them there. An
   Admin can set the order the team starts with.

@@ -604,3 +604,33 @@ func TestAContainerIsNotReadUntilItsServiceIsKnown(t *testing.T) {
 		t.Errorf("following %d, %d cursors", following, cursors)
 	}
 }
+
+func TestLinesAreCountedOverTimeByHowBadTheyAre(t *testing.T) {
+	s := newShipper(t, newRuntime(), t.TempDir())
+	at := time.Now().Add(-10 * time.Minute).Truncate(time.Minute)
+	for i, line := range []string{"ready", "level=error msg=no", "level=warn msg=low", "level=error msg=no", "level=info msg=yes"} {
+		s.Store.Append(logstore.Entry{Owner: "svc_web", Workload: "web", Stream: logstore.Stdout, Time: at.Add(time.Duration(i) * 30 * time.Second), Line: line})
+	}
+	req := &agentv1.LogCountsRequest{StepNanos: int64(time.Minute), Search: &agentv1.LogSearchRequest{ServiceId: "svc_web",
+		SinceNanos: at.UnixNano(), UntilNanos: at.Add(3 * time.Minute).UnixNano()}}
+	got, err := s.Counts(t.Context(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(got.GetLines(), []uint32{2, 2, 1}) || !slices.Equal(got.GetErrors(), []uint32{1, 1, 0}) || !slices.Equal(got.GetWarnings(), []uint32{0, 1, 0}) {
+		t.Errorf("counts = %v", got)
+	}
+	req.Search.Level = "warn"
+	req.Search.Fields = []*agentv1.LogFieldFilter{{Field: "msg", Op: "=", Value: "no"}}
+	if got, err := s.Counts(t.Context(), req); err != nil || !slices.Equal(got.GetLines(), []uint32{1, 1, 0}) {
+		t.Errorf("only the bad ones = %v %v", got, err)
+	}
+	found, err := s.Search(t.Context(), &agentv1.LogSearchRequest{ServiceId: "svc_web", Level: "warn"})
+	if err != nil || len(found.GetEntries()) != 3 {
+		t.Errorf("a search of warnings = %v %v", found, err)
+	}
+	req.StepNanos = int64(time.Second / 2)
+	if _, err := s.Counts(t.Context(), req); err == nil {
+		t.Error("more steps than there may be were counted")
+	}
+}

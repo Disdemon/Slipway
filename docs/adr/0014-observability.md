@@ -46,6 +46,7 @@ call, minutes within the last two hours (and not ahead by more than five
 minutes), and only workloads it has placed on that node. Values are clamped to
 sane ranges. Points go into `node_metrics` and `workload_metrics`, one row per
 minute per node or workload, and are deleted after 7 days, once an hour.
+(Since ADR-101 they become one row an hour then, kept for 30 days.)
 
 Charts read a range at a fixed step, averaged in SQL with `date_bin`:
 

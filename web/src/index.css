@@ -79,6 +79,14 @@
   --chart-warn: #c98500;
   --chart-bad: #dc4146;
   --chart-ink: #8d9ea1;
+  /* Apps, where lines of several are together. All six are told apart by
+     people who see fewer colours too. */
+  --app-1: #1fa1bb;
+  --app-2: #a59038;
+  --app-3: #c7738e;
+  --app-4: #207e27;
+  --app-5: #0d6abb;
+  --app-6: #9b4089;
 }
 
 :root[data-theme="light"] {
@@ -116,6 +124,12 @@
   --chart-2: #c2570c;
   --chart-calm: #8d959d;
   --chart-ink: #6b7a7d;
+  --app-1: #3a8ce0;
+  --app-2: #9d882f;
+  --app-3: #ba6c95;
+  --app-4: #15761f;
+  --app-5: #284ea7;
+  --app-6: #8c2764;
   --selection: rgb(15 118 110 / 0.2);
   /* Shadows and modal backdrops use black: on light surfaces a softer,
      tinted black reads as depth rather than dirt. */

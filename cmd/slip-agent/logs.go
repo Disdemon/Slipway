@@ -85,6 +85,13 @@ func logRequest(ctx context.Context, logs *logship.Shipper, req *agentv1.WatchRe
 		}
 		return &agentv1.ReplyRequest{Reply: &agentv1.ReplyRequest_TrafficPages{TrafficPages: found}}
 	}
+	if c := req.GetLogCounts(); c != nil {
+		found, err := logs.Counts(ctx, c)
+		if err != nil {
+			return &agentv1.ReplyRequest{Error: err.Error()}
+		}
+		return &agentv1.ReplyRequest{Reply: &agentv1.ReplyRequest_LogCounts{LogCounts: found}}
+	}
 	found, err := logs.Search(ctx, req.GetSearch())
 	if err != nil {
 		return &agentv1.ReplyRequest{Error: err.Error()}
