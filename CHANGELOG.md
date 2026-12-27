@@ -38,6 +38,13 @@ workflow fails for a tag without one.
   to the one that answers, with the amount on the line. An app's Metrics tab lists
   who it talks to, in both directions. Nothing to add to your apps, and nothing of
   what they say is read, only how much. It needs Linux 5.7 or later on the server.
+- Ask in the search box. Type "why is checkout slow" and Claude, with your own API
+  key, looks at the logs, charts, deployments and databases and answers there. Type
+  "give the worker more memory" and the change waits in the review, like one you
+  made yourself. It sees what you may see, with secrets taken out, and nothing it
+  prepares runs without a yes.
+- AI agents over MCP can look at the servers, at what apps send each other and at
+  how a database is doing.
 - Charts reach back 30 days instead of 7. After an update the longer ones fill up
   day by day.
 - Arrange Home: move, size and take off its panels, and add cards and charts of

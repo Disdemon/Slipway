@@ -717,6 +717,8 @@ type ProposeRequest struct {
 	Environment string    `json:"environment,omitempty"`
 	Summary     string    `json:"summary,omitempty"`
 	Steps       []ai.Step `json:"steps"`
+	// Wait has the plan wait for a person whatever the policies allow.
+	Wait bool `json:"wait,omitempty"`
 	// By names who the agent acts for; Token is the API token it used.
 	By    string `json:"-"`
 	Token string `json:"-"`
@@ -751,6 +753,9 @@ func (cp *ControlPlane) ProposePlan(ctx context.Context, project string, req Pro
 			return state.Plan{}, &invalidArgError{fmt.Errorf("step %d (%s): %w", i+1, s.Describe(), err)}
 		}
 		dec := DecidePolicy(policies, project, env, s.Tool, cp.now())
+		if req.Wait && dec.Mode == state.PolicyAuto {
+			dec = Decision{Mode: state.PolicyApprove, Reason: "It was asked for in the search box, so it waits for a yes."}
+		}
 		plan.Steps = append(plan.Steps, state.PlanStep{
 			PlanAction:  state.PlanAction{Tool: s.Tool, Service: s.Service, Deploy: s.Deploy, Replicas: s.Replicas, Key: s.Key, Value: s.Value},
 			Why:         s.Why,

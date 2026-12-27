@@ -1,10 +1,10 @@
 ---
 title: AI diagnosis and agents
-description: Ask Claude why a deploy failed, approve or undo its proposed fixes, and let AI agents work through the MCP server.
+description: Ask Claude in the search box, find out why a deploy failed, approve or undo proposed fixes, and let AI agents work through the MCP server.
 sidebar: { order: 16 }
 ---
 
-Slipway can ask Claude why something failed, using your own Anthropic API key. It can also propose a fix, and AI agents can deploy and inspect through an MCP server. In the Control Center, a service has a **Logs** tab, a failed deploy has a **Diagnose** button, and the sidebar has an **Approvals** inbox.
+Slipway can ask Claude why something failed, using your own Anthropic API key. It can also propose a fix, answer questions in the search box, and AI agents can deploy and inspect through an MCP server. In the Control Center, a service has a **Logs** tab, a failed deploy has a **Diagnose** button, and the sidebar has an **Approvals** inbox.
 
 ## Set it up
 
@@ -17,6 +17,29 @@ slip ai rm                                     # forget it and its key
 
 The key is read from standard input and never shown again.
 
+## Ask in the search box
+
+Press **Ctrl K** (**⌘ K** on a Mac) and write what you want in your own words, such as:
+
+- Why is checkout slow?
+- What changed in storefront today?
+- Which server has the most room?
+- Give the worker more memory
+- Set LOG_LEVEL to debug on the api
+
+Claude looks things up while you watch: logs, metrics, traffic, deployments, alerts, databases and servers. It knows which project or app you have open, and takes further questions. Closing the box does not stop it. Your last conversation stays until you reload the page or sign out.
+
+**Nothing it changes runs by itself**, in any environment and whatever the [policies](#policies) allow:
+
+| You ask for | It waits |
+|---|---|
+| a memory or CPU limit, the command, the health check, a plain variable, an image | in the review of its environment, with **Review and deploy** below the answer |
+| a restart, a rollback, more or fewer replicas | for approval below the answer, and under **Approvals** |
+
+It cannot read or set secrets, delete anything, create apps, or change domains and servers. A policy with `--mode off` for a tool turns it off here too.
+
+Developers and above can ask. It sees and changes only what the person who asks may, and the audit log has who asked and what was looked at (not the words), and names each change "AI, asked by" with their email. Secrets are taken out as [described below](#what-is-redacted). A question uses more of your API credit than a diagnosis when it has to look in many places: it stops after 14 rounds or 5 minutes.
+
 ## Diagnose
 
 ```sh
@@ -28,7 +51,7 @@ slip diagnose --show 3 --prompt web            # an earlier diagnosis, and what 
 
 ### What it reads
 
-A diagnosis is one request to the model. The model has no tools, so it cannot run commands or change anything. It gets:
+A diagnosis is one request to the model. Here the model has no tools, so it cannot run commands or change anything. It gets:
 
 - the service: its image or git source, domains, server, the names (never the values) of its secrets, and its spec;
 - the last 10 deploys, and what changed since the last one that succeeded;
@@ -92,7 +115,7 @@ When an alert about a service fires and an AI provider is set, Slipway starts a 
 
 ## MCP server
 
-Agents such as Claude Code, Cursor or Claude Desktop can work through Slipway's MCP server. It offers tools to list services and projects, read logs, metrics, alerts and uptime, diagnose, deploy templates, and back up. Tools that change a service, such as restart, roll back, scale, set a variable or deploy an image, become plans under the same policies. So in production a person approves them, and an agent can never approve its own plan.
+Agents such as Claude Code, Cursor or Claude Desktop can work through Slipway's MCP server. It offers tools to list services, projects and servers, read logs, metrics, traffic between apps, the health of a database, alerts and uptime, diagnose, deploy templates, and back up. Tools that change a service, such as restart, roll back, scale, set a variable or deploy an image, become plans under the same policies. So in production a person approves them, and an agent can never approve its own plan.
 
 No tool deletes anything, restores a backup, or reads secret values.
 
@@ -115,3 +138,4 @@ Every tool is a call to Slipway's own API with the token, so the member's role, 
 - [ADR-013: AI diagnosis](/adr/0013-ai-diagnosis/)
 - [ADR-039: AI actions](/adr/0039-ai-actions/)
 - [ADR-040: MCP server](/adr/0040-mcp-server/)
+- [ADR-103: Ask or change, in the search box](/adr/0103-ask-or-change/)

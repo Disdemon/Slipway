@@ -26,6 +26,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ai/ask": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask a question, or for a change
+         * @description Answers with a line of JSON for each step while it works, and the answer last. What it changes waits: settings and variables in the review of their environment, and restarts, rollbacks and replicas for approval.
+         */
+        post: operations["askQuestionOrForChange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ai/plans": {
         parameters: {
             query?: never;
@@ -4039,6 +4059,14 @@ export interface components {
             new?: boolean;
             runs?: string;
         };
+        /** @description A question or a change someone typed, where in the dashboard they were, and what was asked and answered before it. */
+        AskRequest: {
+            earlier?: components["schemas"]["Turn"][];
+            environment?: string;
+            project?: string;
+            question?: string;
+            service?: string;
+        };
         /** @description The outcome of checking the audit log's hash chain. */
         AuditCheck: {
             /** @description The first entry that is missing or does not check out. */
@@ -6173,6 +6201,8 @@ export interface components {
             environment?: string;
             steps?: components["schemas"]["Step"][];
             summary?: string;
+            /** @description Has the plan wait for a person whatever the policies allow. */
+            wait?: boolean;
         };
         /** @description The state of a node's edge proxy. */
         ProxyStatus: {
@@ -7217,6 +7247,11 @@ export interface components {
             /** @description The Cloudflare account the tunnel is made in; it may be left out when the token sees the domains of only one. */
             account_id?: string;
         };
+        /** @description A question asked before, and its answer. */
+        Turn: {
+            answer?: string;
+            question?: string;
+        };
         UpdateAppRequest: {
             /** @description Those it asks for. */
             inputs?: {
@@ -7576,6 +7611,39 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    askQuestionOrForChange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AskRequest"];
+            };
+        };
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/x-ndjson": unknown;
+                };
             };
             /** @description What is wrong. */
             default: {

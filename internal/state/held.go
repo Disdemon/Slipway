@@ -36,6 +36,8 @@ const (
 	HoldNever HoldMode = iota
 	// HoldAuto holds it if its environment has changes reviewed.
 	HoldAuto
+	// HoldAlways holds it whatever its environment says.
+	HoldAlways
 )
 
 type holdKey struct{}
@@ -50,7 +52,7 @@ func WithHold(ctx context.Context, mode HoldMode) context.Context {
 // environment has changes reviewed.
 func Holding(ctx context.Context, review bool) bool {
 	mode, _ := ctx.Value(holdKey{}).(HoldMode)
-	return mode == HoldAuto && review
+	return mode == HoldAlways || mode == HoldAuto && review
 }
 
 // held is what waits for one service, or for the shared variables. In its

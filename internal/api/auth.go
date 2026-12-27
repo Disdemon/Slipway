@@ -113,7 +113,11 @@ func (s *server) authed(h http.HandlerFunc) http.HandlerFunc {
 		}
 		ctx := context.WithValue(r.Context(), principalKey{}, p)
 		// Who the changes this request makes are by, on the timeline.
-		ctx = state.WithActor(ctx, state.Actor{Name: actorName(p), Address: clientOf(r).Address})
+		by := actorName(p)
+		if askedFor(ctx) {
+			by = askedBy(by)
+		}
+		ctx = state.WithActor(ctx, state.Actor{Name: by, Address: clientOf(r).Address})
 		h(w, r.WithContext(ctx))
 	}
 }

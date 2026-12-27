@@ -141,7 +141,7 @@ Click a page to see its requests in the logs. `slip metrics` prints the totals a
 
 ## Traffic between apps
 
-Each server also counts what your apps send each other over their private network: an app and its database, or one app and another's API. The map shows it as it happens, and an app's **Metrics** tab lists under **Between apps** who it talks to: bytes sent and received, and how many connections were started. "Kept open" means no new connection was needed.
+Each server also counts what your apps send each other over their private network: an app and its database, or one app and another's API. The map shows it as it happens, and an app's **Metrics** tab lists who it talks to: bytes it sent and received, and how many connections were started. "Kept open" means no new connection was needed.
 
 - Only amounts are counted, by the server's kernel. What is in the packets is not read.
 - Amounts include the headers of the packets, so they are a little more than your data.

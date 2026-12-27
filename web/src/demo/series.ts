@@ -186,7 +186,7 @@ export function trafficPages(s: Service, range: MetricsRange): TrafficPages {
   const t = serviceTraffic(s, since ? '7d' : range).total
   const pages = pathsFor(s).map(([method, path, part, slow]) => {
     const requests = Math.round(t.requests * part)
-    const failed = path.includes('checkout') || path.includes('orders') ? Math.min(requests, Math.round(t.server_errors * 0.6)) : 0
+    const failed = /checkout|orders/.test(path) ? Math.min(requests, Math.round(t.server_errors * (method === 'POST' ? 0.6 : 0.15))) : 0
     const client = Math.round(requests * (path.includes('search') ? 0.02 : 0.004))
     return { method, path, requests, ok: requests - failed - client, redirects: 0, client_errors: client, server_errors: failed, bytes: Math.round((t.bytes * part)), p50_ms: t.p50_ms * slow, p95_ms: t.p95_ms * slow }
   }).filter((p) => p.requests > 0)

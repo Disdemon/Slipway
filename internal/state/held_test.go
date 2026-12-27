@@ -235,3 +235,32 @@ func TestDescribeFiles(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 }
+
+// A change can be made to wait where the environment has none reviewed.
+func TestHoldAlways(t *testing.T) {
+	s := openStore(t)
+	enroll(t, s, "n1", t0)
+	if _, err := s.CreateProject(ctx, "shop", t0); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetReviewChanges(ctx, "shop", "", false); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.PutService(ctx, "shop", "", workload.Spec{Name: "web", Image: "web:1", Env: map[string]string{"A": "1"}}, ServiceOptions{}, t0); err != nil {
+		t.Fatal(err)
+	}
+	always := WithHold(ctx, HoldAlways)
+	svc, ch, err := s.SetEnv(always, "shop", "", "web", EnvChange{Env: map[string]string{"A": "2"}}, t0)
+	if err != nil || len(ch.Nodes) != 0 || svc.Spec.Env["A"] != "1" || svc.Held == nil {
+		t.Fatalf("%+v, %+v, %v", svc, ch, err)
+	}
+	// One saved in the dashboard is deployed at once, and the other waits on.
+	svc, _, err = s.SetImage(WithHold(ctx, HoldAuto), "shop", "", "web", "web:2", t0)
+	if err != nil || svc.Spec.Image != "web:2" || svc.Spec.Env["A"] != "1" || svc.Held == nil {
+		t.Fatalf("%+v, %v", svc, err)
+	}
+	h, err := s.HeldChanges(ctx, "shop", "", false, t0)
+	if err != nil || !slices.Equal(changeIDs(h), []string{"web change variable:A"}) {
+		t.Fatalf("waiting: %q, %v", changeIDs(h), err)
+	}
+}

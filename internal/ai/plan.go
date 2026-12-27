@@ -31,6 +31,9 @@ const (
 	// ToolDeployImage is offered to agents over MCP, not to the diagnosis
 	// model: see docs/adr/0040-mcp-server.md.
 	ToolDeployImage = "deploy_image"
+	// ToolSettings is offered to what people ask in the search box, whose
+	// changes wait in the review: see docs/adr/0103-ask-or-change.md.
+	ToolSettings = "change_settings"
 )
 
 // Tool is an action a plan may take.
@@ -54,6 +57,7 @@ var Tools = []Tool{
 	{ToolSetEnv, "Set variable", "Set a plain (not secret) variable to a value, and deploy the change (key, value).", TierReversible, false},
 	{ToolUnsetEnv, "Remove variable", "Remove a plain (not secret) variable, and deploy the change (key).", TierReversible, false},
 	{ToolDeployImage, "Deploy image", "Deploy another image, such as a new tag, to a service that runs an image (value: the image reference). Rolling back undoes it.", TierReversible, true},
+	{ToolSettings, "Change settings", "Change a service's memory or CPU limit, command or health check, when someone asks for it in the search box. It waits in the review of its environment.", TierReversible, true},
 }
 
 // ModelTools are the tools a plan after a diagnosis may use.
@@ -130,6 +134,8 @@ func (s Step) Check() error {
 		return errors.New("a step names its service")
 	}
 	switch s.Tool {
+	case ToolSettings:
+		return errors.New("settings are changed from the search box, not by a plan")
 	case ToolRollback:
 		if s.Deploy < 0 {
 			return errors.New("a rollback's deploy is a deploy number, or 0 for the previous good one")

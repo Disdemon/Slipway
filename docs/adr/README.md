@@ -108,6 +108,7 @@ later record supersedes an earlier one instead.
 | [100](0100-database-overview.md) | A database opens on how it is doing | Accepted |
 | [101](0101-readable-logs.md) | Logs one can read | Accepted |
 | [102](0102-traffic-between-apps.md) | Traffic between apps, counted in the kernel | Accepted |
+| [103](0103-ask-or-change.md) | Ask or change, in the search box | Accepted |
 
 ## Template
 

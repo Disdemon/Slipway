@@ -36,7 +36,8 @@ export const toolTitles: Record<AIToolName, string> = {
   scale_service: 'Scale',
   set_env_var: 'Set a variable',
   unset_env_var: 'Remove a variable',
-  deploy_image: 'Deploy an image (agents)',
+  deploy_image: 'Deploy an image',
+  change_settings: 'Change limits, command or health check (search box)',
 }
 
 const canUndo = (p: Plan) => (p.status === 'succeeded' || p.status === 'failed') && p.steps.some((s) => s.status === 'done' && s.undo)
@@ -65,7 +66,7 @@ export function PlanCard({ plan: p, showService }: { plan: Plan; showService?: b
     <section className="rounded-xl border border-line bg-canvas/60" aria-label={`Plan #${p.id}`}>
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2.5">
         <Icon name="sparkle" className="size-3.5 text-accent-strong" />
-        <span className="text-sm font-medium text-zinc-200">{p.diagnosis_number ? 'Proposed fix' : 'Agent change'}</span>
+        <span className="text-sm font-medium text-zinc-200">{p.diagnosis_number ? 'Proposed fix' : 'Requested change'}</span>
         <span className="text-xs text-zinc-500">plan #{p.id}</span>
         {showService && (
           <Link to={servicePath(p.project, p.environment, p.service, 'diagnosis')} className="text-xs text-zinc-300 hover:underline">
@@ -142,8 +143,8 @@ export function ApprovalsPage() {
   const recent = useResource(['plans', '', { limit: 30 }], () => api.plans(undefined, { limit: 30 }))
   const done = (recent.data ?? []).filter((p) => p.status !== 'proposed' && p.status !== 'blocked' && p.status !== 'no_action')
   return (
-    <Page title="Approvals" about={<>Fixes the AI proposed after a diagnosis, and changes AI agents asked for over MCP. Outside production they run without asking; in production a person approves, unless
-          an Admin's policy in <Link to="/settings#ai" className="text-accent-strong hover:underline">Settings</Link> says otherwise.
+    <Page title="Approvals" about={<>Fixes the AI proposed after a diagnosis, and changes asked for in the search box or by AI agents over MCP. What the search box prepares always waits here. The rest
+          runs without asking outside production, and in production a person approves, unless an Admin's policy in <Link to="/settings#ai" className="text-accent-strong hover:underline">Settings</Link> says otherwise.
           Everything it does is in the audit log and can be undone.</>}>
       {(waiting.error || recent.error) && <ErrorNote>{waiting.error || recent.error}</ErrorNote>}
       <div className="grid items-start gap-6 [&>*]:min-w-0 3xl:grid-cols-2">
@@ -186,8 +187,8 @@ export function AIPoliciesCard() {
   return (
     <Card title="AI actions" actions={!adding && <Button size="sm" variant="ghost" onClick={() => setAdding(true)}><Icon name="plus" className="size-3.5" /> Add policy</Button>}>
       <p className="border-b border-line px-5 py-3 text-sm text-zinc-400">
-        After a diagnosis, the AI can propose restarting, rolling back, scaling or changing a plain variable; agents over MCP can also deploy a new image. Neither ever deletes anything or touches secrets.
-        Without a policy it acts on its own outside production and asks for approval in production. The most specific policy wins; of equal ones, the strictest.
+        After a diagnosis, the AI can propose restarting, rolling back, scaling or changing a plain variable; agents over MCP can also deploy a new image, and the search box can prepare new limits, a command or a health check. None of them ever deletes anything or touches secrets.
+        Without a policy it acts on its own outside production and asks for approval in production; what somebody asks for in the search box always waits. The most specific policy wins; of equal ones, the strictest.
       </p>
       {res.error && <div className="px-5 py-3"><ErrorNote>{res.error}</ErrorNote></div>}
       {adding && <PolicyForm onDone={() => { setAdding(false); res.reload() }} onCancel={() => setAdding(false)} />}

@@ -60,9 +60,9 @@ export function RangePicker({ value, onChange }: { value: MetricsRange; onChange
   return (
     <div role="radiogroup" aria-label="Time range" className="flex rounded-lg border border-line bg-canvas p-0.5">
       {RANGES.map((r) => (
-        <button key={r.id} type="button" role="radio" aria-checked={value === r.id} onClick={() => onChange(r.id)}
+        <button key={r.id} type="button" role="radio" aria-checked={value === r.id} aria-label={r.label} onClick={() => onChange(r.id)}
           className={`h-6 whitespace-nowrap rounded-md px-2 text-xs sm:px-2.5 transition-colors ${value === r.id ? 'bg-raised text-zinc-100' : 'text-zinc-500 hover:text-zinc-200'}`}>
-          {r.label}
+          <span className="max-sm:hidden">{r.label}</span><span className="sm:hidden">{r.id}</span>
         </button>
       ))}
     </div>

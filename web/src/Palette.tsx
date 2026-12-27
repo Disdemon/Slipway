@@ -4,14 +4,17 @@ import { api, type Node, type Service } from './api'
 import { isStorage } from './cluster'
 import { asleep, diagnose, minutesText } from './diagnose'
 import { label, navigate, projectPath, serverPath, servicePath, useRoute, type PanelTab } from './router'
-import { Button, ErrorNote, StatusDot, type Tone, Overlay, typing } from './ui'
+import { Button, ErrorNote, Icon, StatusDot, type Tone, Overlay, typing } from './ui'
 import { useCan } from './me'
 import { usePrefs, type Prefs } from './prefs'
+import { ask, asksSomething, forget, isAsking, useAsking, type AskAbout } from './asking'
+import { AskView } from './Ask'
 
 // The ⌘K palette: from anywhere, a few keystrokes reach any service, server
 // or page, or run a service action (redeploy, build, roll back, back up,
 // diagnose). An action that changes something asks first, inside the
-// palette, and shows how it went there.
+// palette, and shows how it went there. A sentence is a question for Claude,
+// or a change to prepare (ADR-0103).
 
 // A Step is an action ready to confirm.
 type Step = { title: string; body: string; confirm: string; danger?: boolean; run: () => Promise<Done> }
@@ -30,6 +33,8 @@ type Item = {
   service?: string
   go?: () => void
   act?: () => Step | Promise<Step>
+  // ask is the question it asks, or '' to go back to the one before.
+  ask?: string
 }
 
 type Pending =
@@ -201,6 +206,18 @@ export function previousDeploy<D extends { number: number; status: string }>(dep
     .find((d) => d.status === 'succeeded' && d.number < s.deploy.number && d.number !== s.deploy.rollback_of)
 }
 
+// ideas are questions worth asking about what is on screen.
+function ideas(data: Data, about: AskAbout): string[] {
+  const s = about.service ? data.services.find((s) => s.project === about.project && s.environment === about.environment && s.name === about.service) : undefined
+  if (s) {
+    const h = diagnose(s, data.nodes.find((n) => n.id === s.node_id))
+    if (s.database) return [`Is ${s.name} healthy?`, `What makes ${s.name} slow?`, `Which apps use ${s.name}?`]
+    return [h.tone === 'bad' ? `Why does ${s.name} keep failing?` : `Is ${s.name} healthy?`, `What changed in ${s.name} lately?`, `Give ${s.name} more memory`]
+  }
+  if (about.project) return [`Is anything wrong in ${about.project}?`, `What changed in ${about.project} today?`, 'Which app here uses the most memory?']
+  return ['Does anything need attention?', 'What changed today?', 'Which server has the most room?']
+}
+
 export function Palette({ onSignOut }: { onSignOut: () => void }) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -214,6 +231,12 @@ export function Palette({ onSignOut }: { onSignOut: () => void }) {
   // Viewers get no service actions.
   const deploy = useCan('developer')
   const panel = useRef<HTMLDivElement>(null)
+  // talking shows the conversation in place of the results.
+  const [talking, setTalking] = useState(false)
+  const talk = useRef<HTMLTextAreaElement>(null)
+  const conversation = useAsking()
+  // It ends with the session.
+  useEffect(() => forget, [])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -237,6 +260,7 @@ export function Palette({ onSignOut }: { onSignOut: () => void }) {
     setActive(0)
     setScope(null)
     setPending(null)
+    setTalking(isAsking())
     setRecent(readRecent())
     input.current?.focus()
     const ok = <T,>(p: Promise<T>) => p.catch(() => undefined)
@@ -250,7 +274,7 @@ export function Palette({ onSignOut }: { onSignOut: () => void }) {
     if (!open) return
     if (pending) panel.current?.focus()
     else input.current?.focus()
-  }, [open, pending])
+  }, [open, pending, talking])
 
   const saved = usePrefs().saved ?? noFilters
   const items = useMemo<Item[]>(() => {
@@ -321,15 +345,41 @@ export function Palette({ onSignOut }: { onSignOut: () => void }) {
     return out
   }, [items, query, scope, recent, route, data.services])
 
-  const results = useMemo(() => sections.flatMap((s) => s.items), [sections])
   const scoped = scope ? data.services.find((s) => s.id === scope) : undefined
+  const about: AskAbout = scoped ? { project: scoped.project, environment: scoped.environment, service: scoped.name }
+    : route.page === 'project' ? { project: route.project, environment: route.env, service: route.service } : {}
+  // A sentence comes first, as what else it matches is chance; the name of a
+  // thing finds the thing, and can still be asked about.
+  const shown = ((): { title: string; items: Item[] }[] => {
+    if (!deploy || !data.loaded) return sections
+    const q = query.trim()
+    if (!q) {
+      const old = !scope && conversation.turns.at(-1)
+      return old ? [{ title: '', items: [{ id: 'ask-back', group: 'Ask', label: `Back to “${old.question}”`, hint: old.state === 'busy' ? 'still answering' : 'your last question', ask: '' }] }, ...sections] : sections
+    }
+    const top = sections[0]?.items[0]
+    const known = !!top && q.toLowerCase().split(/\s+/).every((w) => `${top.label} ${top.keywords ?? ''}`.toLowerCase().includes(w))
+    const row = { title: '', items: [{ id: 'ask', group: 'Ask', label: `Ask: “${q}”`, hint: data.ai ? 'answered by Claude' : 'needs your Anthropic key', ask: q }] }
+    return asksSomething(q, known) ? [row, ...sections] : [...sections, row]
+  })()
+  const results = shown.flatMap((s) => s.items)
 
   if (!open) return null
 
   const close = () => setOpen(false)
 
+  const put = (question: string) => {
+    if (!data.ai) return setPending({ phase: 'done', done: { message: 'Asking uses your own Anthropic API key, and none is set yet. An Admin adds it in Settings, under AI.', open: '/settings#ai' } })
+    void ask(question, about)
+    setTalking(true)
+  }
+
   const choose = async (item: Item | undefined) => {
     if (!item) return
+    if (item.ask !== undefined) {
+      if (item.ask) return put(item.ask)
+      return setTalking(true)
+    }
     remember(item.id)
     if (item.go) {
       close()
@@ -401,8 +451,8 @@ export function Palette({ onSignOut }: { onSignOut: () => void }) {
 
   let index = 0
   return (
-    <Overlay label="Command palette" focus={() => input.current} onClose={onClose} className="mt-[12vh] max-w-xl rounded-xl">
-      {pending ? (
+    <Overlay label="Command palette" focus={() => talk.current ?? input.current} onClose={onClose} className={`rounded-xl transition-[max-width] ${talking ? 'mt-[8vh] max-w-3xl' : 'mt-[12vh] max-w-xl'}`}>
+      {talking && conversation.turns.length > 0 ? <AskView back={() => { setTalking(false); setQuery(''); setActive(0) }} close={close} input={talk} /> : pending ? (
         <div ref={panel} tabIndex={-1} onKeyDown={onPanelKey} className="space-y-3 px-5 py-4 focus:outline-none" aria-live="polite">
           {pending.phase === 'loading' && <p className="py-4 text-center text-sm text-zinc-500">Loading…</p>}
           {(pending.phase === 'confirm' || pending.phase === 'running') && pending.step && (
@@ -443,13 +493,23 @@ export function Palette({ onSignOut }: { onSignOut: () => void }) {
                 className="shrink-0 rounded-md bg-raised px-2 py-0.5 text-xs text-zinc-300 ring-1 ring-line hover:bg-hover">{label(scoped)} ×</button>
             )}
             <input ref={input} value={query} onKeyDown={onKeyDown} onChange={(e) => { setQuery(e.target.value); setActive(0) }}
-              placeholder={scoped ? 'Pick an action…' : 'Find a service, server or domain, or type an action…'} aria-label="Search" role="combobox"
+              placeholder={scoped ? (deploy ? 'Pick an action, or ask…' : 'Search…') : deploy ? 'Find anything, or ask in your own words…' : 'Find a service, server or domain…'} aria-label="Search" role="combobox"
               aria-expanded aria-controls="palette-results" aria-activedescendant={results[active]?.id}
               className="w-full bg-transparent py-3.5 text-base placeholder:text-zinc-500 focus:outline-none" />
           </div>
+          {deploy && data.loaded && data.ai && !query && (
+            <div className="flex flex-wrap gap-1.5 border-b border-line px-4 py-2.5" aria-label="Questions to ask">
+              {ideas(data, about).map((q) => (
+                <button key={q} type="button" onClick={() => put(q)}
+                  className="flex items-center gap-1.5 rounded-full border border-line bg-canvas/60 px-2.5 py-1 text-xs text-zinc-300 hover:border-line-strong hover:bg-hover hover:text-zinc-100">
+                  <Icon name="sparkle" className="size-3 text-accent-strong" /> {q}
+                </button>
+              ))}
+            </div>
+          )}
           <ul id="palette-results" role="listbox" className="max-h-[50vh] overflow-y-auto py-2">
             {results.length === 0 && <li className="px-4 py-6 text-center text-sm text-zinc-500">{data.loaded ? 'Nothing matches.' : 'Loading…'}</li>}
-            {sections.map((sec, si) => (
+            {shown.map((sec, si) => (
               <li key={si} role="presentation">
                 {sec.title && <div className="px-4 pb-1 pt-2 text-xs font-medium text-zinc-500">{sec.title}</div>}
                 <ul role="presentation">
@@ -459,7 +519,7 @@ export function Palette({ onSignOut }: { onSignOut: () => void }) {
                       <li key={r.id} id={r.id} role="option" aria-selected={i === active} onMouseMove={() => setActive(i)} onClick={() => void choose(r)}
                         className={`flex cursor-pointer items-center justify-between gap-4 px-4 py-2 text-sm ${i === active ? 'bg-hover' : ''}`}>
                         <span className="flex min-w-0 items-center gap-2.5">
-                          {r.tone ? <StatusDot tone={r.tone} /> : <span className="size-2" />}
+                          {r.ask !== undefined ? <Icon name="sparkle" className="-mx-0.5 size-3.5 text-accent-strong" /> : r.tone ? <StatusDot tone={r.tone} /> : <span className="size-2" />}
                           <span className="truncate">{r.label}</span>
                         </span>
                         <span className="shrink-0 text-xs text-zinc-500">{r.hint || r.group}</span>
@@ -472,7 +532,7 @@ export function Palette({ onSignOut }: { onSignOut: () => void }) {
           </ul>
           <div className="flex gap-4 border-t border-line px-4 py-2 text-xs text-zinc-500">
             <span><kbd className="font-sans">↑↓</kbd> move</span>
-            <span><kbd className="font-sans">↵</kbd> {results[active]?.act ? 'run' : 'open'}</span>
+            <span><kbd className="font-sans">↵</kbd> {results[active]?.ask ? 'ask' : results[active]?.act ? 'run' : 'open'}</span>
             {!scope && results[active]?.service && <span><kbd className="font-sans">tab</kbd> actions</span>}
             {scope && <span><kbd className="font-sans">⌫</kbd> everything</span>}
             <span><kbd className="font-sans">esc</kbd> close</span>

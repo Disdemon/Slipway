@@ -120,4 +120,15 @@ func TestAgentPlans(t *testing.T) {
 	if err != nil || p3.Status != state.PlanBlocked || !strings.Contains(p3.Steps[0].Reason, "Policy #1") {
 		t.Fatalf("blocked %+v %v", p3, err)
 	}
+
+	// What is asked for in the search box waits, also where policies let the
+	// AI act on its own.
+	p4, err := cp.ProposePlan(ctx, "shop", ProposeRequest{Environment: "staging", By: "dev@example.test", Wait: true,
+		Steps: []ai.Step{{Tool: ai.ToolRestart, Service: "web"}}})
+	if err != nil || p4.Status != state.PlanProposed || p4.Steps[0].Decision != state.PolicyApprove {
+		t.Fatalf("asked for %+v %v", p4, err)
+	}
+	if _, err := cp.ProposePlan(ctx, "shop", ProposeRequest{Steps: []ai.Step{{Tool: ai.ToolSettings, Service: "web"}}}); err == nil {
+		t.Fatal("a plan changed settings")
+	}
 }

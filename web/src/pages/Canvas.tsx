@@ -442,7 +442,17 @@ function Map({ project: p, env, services, nodes, selected, banner, visitors, pic
   for (const f of flows) if (!edges.some((e) => same(e.from.name, e.to.name, f))) edges.push({ from: at(f.from), to: at(f.to) })
   const lines = edges.map(({ from, to }) => ({ from, to, ...line(positions[from.name], heightOf(from), positions[to.name], heightOf(to)), flow: flows.find((f) => same(from.name, to.name, f)),
     lit: [from.name, to.name].some((n) => n === selected || n === over) }))
-  const labels = roomFor(lines.filter((l) => l.flow), services.map((s) => ({ ...positions[s.name], h: heightOf(s) })))
+  // Where lines come in from above, visitors come in beside them: on the left,
+  // or on the right when all lines are from the left.
+  const beside = (s: Service) => {
+    const at = positions[s.name]
+    const above = lines.flatMap((l) => (l.from.name === s.name ? [positions[l.to.name]] : l.to.name === s.name ? [positions[l.from.name]] : [])).filter((o) => o.y + CARD_H <= at.y)
+    return !above.length ? 0 : (above.some((o) => o.x >= at.x) ? -1 : 1) * CARD_W * 0.28
+  }
+  const labels = roomFor(lines, services.flatMap((s) => {
+    const at = positions[s.name], card = { ...at, w: CARD_W, h: heightOf(s) }
+    return visitors[s.name] ? [card, { x: at.x + beside(s) + CARD_W / 2 - 74, y: at.y - VISITORS_H, w: 148, h: 24 }] : [card]
+  }))
   const control = (label: string, icon: IconName, onClick: () => void) => (
     <button type="button" aria-label={label} title={label} onClick={() => { setSmooth(true); onClick() }}
       className="grid size-8 place-items-center text-zinc-400 transition-colors hover:bg-hover hover:text-zinc-100 focus-visible:bg-hover focus-visible:outline-none">
@@ -462,6 +472,7 @@ function Map({ project: p, env, services, nodes, selected, banner, visitors, pic
               {flow && <Flowing d={d} back={(first === 'a' ? from.name : to.name) !== flow.from} flow={flow} lit={lit} />}
             </g>
           ))}
+          {labels.map(({ from, to, mid, stem }) => stem && <path key={`${from.name}>${to.name}`} d={`M ${mid.x} ${mid.y} L ${stem.x} ${stem.y}`} strokeWidth={1.5} strokeDasharray="2 4" className="stroke-accent/60" />)}
         </svg>
         {labels.map(({ from, to, flow, mid, lit }) => (
           <button key={`${from.name}>${to.name}`} type="button" title={flowText(flow!)} aria-label={flowText(flow!)} onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}
@@ -470,7 +481,7 @@ function Map({ project: p, env, services, nodes, selected, banner, visitors, pic
             style={{ left: mid.x, top: mid.y }}>{perMinute(flow!.sent + flow!.received)}</button>
         ))}
         {services.map((s) => visitors[s.name] && (
-          <Arriving key={s.id} v={visitors[s.name]} at={positions[s.name]} onOpen={() => navigate(servicePath(p.name, env.name, s.name, 'metrics'), { keepScroll: true })} />
+          <Arriving key={s.id} v={visitors[s.name]} at={{ x: positions[s.name].x + beside(s), y: positions[s.name].y }} onOpen={() => navigate(servicePath(p.name, env.name, s.name, 'metrics'), { keepScroll: true })} />
         ))}
         {services.map((s) => (
           <div key={s.id} role="button" tabIndex={0} aria-label={`${s.name}: ${stateOf(s, nodes, visitors[s.name]).label}`}
@@ -616,20 +627,27 @@ function line(a: Pos, ah: number, b: Pos, bh: number): { d: string; at: (t: numb
 
 const same = (a: string, b: string, f: Flow) => (a === f.from && b === f.to) || (a === f.to && b === f.from)
 
-// roomFor places the labels: on the middle of their line or, where another
-// one crosses it there, nearer to an end. One that would cover a card or
-// another label is left out. Between two cards side by side it goes above the
-// gap.
-function roomFor<L extends { at: (t: number) => Pos; above: Pos; lit: boolean; flow?: Flow }>(all: L[], cards: (Pos & { h: number })[]): (L & { mid: Pos })[] {
+// roomFor places the labels on their lines, where the fewest others pass:
+// near the middle if it can. One that would cover a card, a visitors' label or
+// another label is left out. Between two cards side by side there is no room
+// on the line, so it stands above the gap, on a stem.
+function roomFor<L extends { at: (t: number) => Pos; above: Pos; lit: boolean; flow?: Flow }>(all: L[], taken: (Pos & { w: number; h: number })[]): (L & { mid: Pos; stem?: Pos })[] {
   const W = 92, H = 24
   const much = (l: L) => (l.lit ? 1e15 : 0) + l.flow!.sent + l.flow!.received
   const near = (a: Pos, b: Pos) => Math.abs(a.x - b.x) < W && Math.abs(a.y - b.y) < H
-  const out: (L & { mid: Pos })[] = []
-  for (const l of [...all].sort((a, b) => much(b) - much(a))) {
-    const free = [...[0.5, 0.72, 0.28].map(l.at), l.above].find((p, i) => (
-      !cards.some((c) => p.x + W / 2 > c.x && p.x - W / 2 < c.x + CARD_W && p.y + H / 2 > c.y && p.y - H / 2 < c.y + c.h)
-      && !out.some((o) => near(o.mid, p)) && (i > 0 || !all.some((o) => o !== l && near(o.at(0.5), p)))))
-    if (free) out.push({ ...l, mid: free })
+  const free = (p: Pos) => !taken.some((c) => p.x + W / 2 > c.x && p.x - W / 2 < c.x + c.w && p.y + H / 2 > c.y && p.y - H / 2 < c.y + c.h) && !out.some((o) => near(o.mid, p))
+  const steps = Array.from({ length: 25 }, (_, i) => i / 24)
+  const passes = (l: L, p: Pos) => steps.some((t) => { const q = l.at(t); return Math.abs(q.x - p.x) < W / 2 + 4 && Math.abs(q.y - p.y) < H / 2 + 2 })
+  const out: (L & { mid: Pos; stem?: Pos })[] = []
+  for (const l of [...all].filter((l) => l.flow).sort((a, b) => much(b) - much(a))) {
+    let best: Pos | undefined, least = Infinity
+    for (const t of [0.5, 0.4, 0.6, 0.3, 0.7, 0.22, 0.78]) {
+      const p = l.at(t)
+      const cost = all.filter((o) => o !== l && passes(o, p)).length + Math.abs(t - 0.5)
+      if (cost < least && free(p)) [best, least] = [p, cost]
+    }
+    if (best) out.push({ ...l, mid: best })
+    else if (free(l.above)) out.push({ ...l, mid: l.above, stem: l.at(0.5) })
   }
   return out
 }
