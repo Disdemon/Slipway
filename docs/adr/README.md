@@ -107,6 +107,7 @@ later record supersedes an earlier one instead.
 | [099](0099-everything.md) | One page with everything, and filters that are kept | Accepted |
 | [100](0100-database-overview.md) | A database opens on how it is doing | Accepted |
 | [101](0101-readable-logs.md) | Logs one can read | Accepted |
+| [102](0102-traffic-between-apps.md) | Traffic between apps, counted in the kernel | Accepted |
 
 ## Template
 

@@ -213,6 +213,14 @@ no_second() {
 retry 60 "the second replica of shop/echo was not removed" no_second
 api DELETE /api/v1/projects/shop/services/echo >/dev/null || fail "remove shop/echo"
 
+echo "--- traffic between apps is counted on both servers"
+fetch shop-app slipway-shop db.shop.internal || fail "shop/app cannot reach db.shop.internal"
+between() { api GET '/api/v1/projects/shop/traffic/between?range=1h'; }
+counted() { between | jq -e '.uncounted == null and ([.links[] | select(.from == "app" and .to == "db" and .opened > 0 and .sent > 100 and .received > 600)] | length == 1)'; }
+if ! (retry 90 "waiting" counted) >/dev/null 2>&1; then
+	fail "traffic from shop/app to shop/db was not counted: $(between | jq -c '[.uncounted, (.links | map(del(.counts)))]')"
+fi
+
 echo "--- a MongoDB replica set on the mesh"
 api PUT /api/v1/projects/shop/services/docs "{\"database\":{\"engine\":\"mongodb\"},\"pinned_node\":\"$node1\"}" >/dev/null ||
 	fail "create the MongoDB shop/docs"

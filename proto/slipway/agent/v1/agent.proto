@@ -588,6 +588,33 @@ message MetricsSample {
   repeated WorkloadMetrics workloads = 3;
   // The requests of the workloads that got any.
   repeated WorkloadTraffic traffic = 4;
+  // What workloads sent each other.
+  repeated WorkloadLink links = 5;
+  // Whether the node counts links. Agents that cannot yet leave it
+  // unspecified.
+  LinkCounting link_counting = 6;
+  // Why it does not, when link_counting says so.
+  string link_error = 7;
+}
+
+enum LinkCounting {
+  LINK_COUNTING_UNSPECIFIED = 0;
+  LINK_COUNTING_ON = 1;
+  LINK_COUNTING_FAILED = 2;
+}
+
+// WorkloadLink is what a workload on the node sent another one over their
+// private network in one minute. What came back is counted where the other
+// one runs.
+message WorkloadLink {
+  string from = 1;
+  // One of the two: a workload on this node, or the address of one on
+  // another.
+  string to = 2;
+  string to_address = 3;
+  uint64 bytes = 4;
+  // TCP connections it started.
+  uint64 opened = 5;
 }
 
 // WorkloadTraffic counts the requests a server's edge proxy took for a

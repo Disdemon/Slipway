@@ -809,6 +809,9 @@ export type EnvTraffic = {
   services: { service: string; total: Requests; counts: number[]; failed: number[] }[]
   off?: boolean
 }
+// What services send each other (ADR-102).
+export type ServiceLink = S['Link']
+export type EnvLinks = { range: MetricsRange; step_seconds: number; from: string; links: ServiceLink[]; uncounted?: { server: string; error?: string }[] }
 export type LogQuery = { lines?: number; since?: string; q?: string; searchLines?: number }
 export type Alert = {
   id: number
@@ -1584,6 +1587,8 @@ export const api = {
     call<Traffic>('GET', withQuery(svc(project, env, name, '/traffic'), new URLSearchParams({ range }))),
   trafficPages: (project: string, env: string, name: string, range: MetricsRange) =>
     call<TrafficPages>('GET', withQuery(svc(project, env, name, '/traffic/pages'), new URLSearchParams({ range }))),
+  envLinks: (project: string, env: string, range: MetricsRange) =>
+    call<EnvLinks>('GET', `${proj(project)}/traffic/between?${new URLSearchParams({ environment: env, range })}`),
   envTraffic: (project: string, env: string, range: MetricsRange) =>
     call<EnvTraffic>('GET', `${proj(project)}/traffic?${new URLSearchParams({ environment: env, range })}`),
   envLogs: (project: string, env: string, q: { services?: string[]; q?: string; lines?: number; after?: Record<string, string> }) => {

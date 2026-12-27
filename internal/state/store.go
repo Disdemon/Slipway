@@ -683,6 +683,12 @@ type Store interface {
 	// Traffic returns workloads' requests since a time, added up over each
 	// step, oldest first. Steps without requests are left out.
 	Traffic(ctx context.Context, workloads []string, from time.Time, step time.Duration) ([]TrafficSample, error)
+	// SaveLinks stores what the workloads of a node sent others, a minute
+	// each.
+	SaveLinks(ctx context.Context, nodeID string, samples []LinkSample) error
+	// Links returns what workloads sent each other since a time, added up
+	// over each step, oldest first.
+	Links(ctx context.Context, workloads []string, from time.Time, step time.Duration) ([]LinkSample, error)
 	// RecentRequests returns how many requests every workload got since a
 	// time.
 	RecentRequests(ctx context.Context, since time.Time) ([]RequestSample, error)

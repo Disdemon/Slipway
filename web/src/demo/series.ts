@@ -1,4 +1,5 @@
-import type { EnvMetrics, EnvTraffic, Metrics, MetricsRange, ProjectRequests, Requests, Service, Traffic, TrafficPages, TrafficPoint } from '../api'
+import type { EnvLinks, EnvMetrics, EnvTraffic, Metrics, MetricsRange, ProjectRequests, Requests, Service, Traffic, TrafficPages, TrafficPoint } from '../api'
+import { references } from '../cluster'
 import { DAY, HOUR, MIN, dice, iso } from './time'
 import { PROD, crashing, key, loads, services, type Load } from './world'
 
@@ -133,6 +134,25 @@ export function envTraffic(list: Service[], range: MetricsRange): EnvTraffic {
     range, step_seconds: coarse[range] / 1000, points, total: add(points),
     services: each.map(({ s, points }) => ({ service: s.name, total: add(points), counts: points.map((p) => p.requests), failed: points.map((p) => p.server_errors) })).filter((x) => x.total.requests > 0),
   }
+}
+
+// What one app sends another for each request it takes, and gets back.
+const perCall: Record<string, [sent: number, received: number, opened: number]> = {
+  api: [1400, 6200, 0.04], 'shop-db': [2100, 19_000, 0], cache: [700, 2600, 0], uploads: [900, 34_000, 0.2], 'ghost-db': [1500, 24_000, 0], 'umami-db': [1100, 1900, 0],
+}
+
+export function envLinks(list: Service[], range: MetricsRange): EnvLinks {
+  const at = times(range, coarse[range])
+  const links = list.flatMap((s) => references(s).flatMap((name) => {
+    const to = list.find((x) => x.name === name)
+    if (!to || !perCall[name] || s.status?.state === 'asleep') return []
+    const [sent, received, opened] = perCall[name]
+    // A worker takes jobs, not requests, and few while it keeps crashing.
+    const calls = at.map((t) => (Math.min(t, Date.now()) < Date.parse(s.created_at) ? 0 : ((loadOf(s).requests || 90) * tide(t) * wobble(0.15, s.id, name, t) * coarse[range]) / MIN * (crashing(s, t) ? 0.08 : 1)))
+    const all = calls.reduce((a, b) => a + b, 0)
+    return all < 1 ? [] : [{ from: s.name, to: name, sent: Math.round(all * sent), received: Math.round(all * received), opened: Math.round(all * opened), counts: calls.map((n) => Math.round(n * (sent + received))), guessed: opened === 0 || undefined }]
+  }))
+  return { range, step_seconds: coarse[range] / 1000, from: iso(at[0]), links: links.sort((a, b) => b.sent + b.received - a.sent - a.received) }
 }
 
 export function requestsNow() {

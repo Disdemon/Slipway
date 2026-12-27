@@ -16,6 +16,7 @@ A project opens on a map of its services, with lines from each to the databases 
 
 - While a service builds, its card shows the command the build is at, the step within its Dockerfile's stage, and how long it has taken.
 - Above an app is how many requests it gets a minute, over the last five complete minutes. It turns red when 5% or more of them fail. Click it for the app's traffic.
+- Lines with running dashes are apps that send each other something now: the dashes go from the app that calls to the one that answers, and the number is both directions together. Click it for [who that app talks to](#traffic-between-apps).
 - A right click on a service, or its **⋯** button, opens its logs, variables or shell, or restarts it. **Restart** starts fresh containers of the same version, which take over once they are healthy.
 
 What is wrong is named at the top of the map: an app that crashes or did not deploy, and one that runs but fails 5% or more of its requests.
@@ -137,6 +138,15 @@ Click a page to see its requests in the logs. `slip metrics` prints the totals a
 - Requests answered by the maintenance page do not count.
 - Response times are estimates, and WebSockets have none.
 - A server that has not been upgraded yet sends no counts.
+
+## Traffic between apps
+
+Each server also counts what your apps send each other over their private network: an app and its database, or one app and another's API. The map shows it as it happens, and an app's **Metrics** tab lists under **Between apps** who it talks to: bytes sent and received, and how many connections were started. "Kept open" means no new connection was needed.
+
+- Only amounts are counted, by the server's kernel. What is in the packets is not read.
+- Amounts include the headers of the packets, so they are a little more than your data.
+- Visitors, cron runs and pre-deploy commands are not in it.
+- It needs Linux 5.7 or later with version 2 cgroups, which Ubuntu 22.04 and Debian 12 have. Where it does not work, the tab says why.
 
 ## Metrics
 

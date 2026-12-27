@@ -3,15 +3,19 @@ package observe
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math"
+	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
 	agentv1 "github.com/Disdemon/Slipway/gen/go/slipway/agent/v1"
 	"github.com/Disdemon/Slipway/internal/docker"
 	"github.com/Disdemon/Slipway/internal/guard"
+	"github.com/Disdemon/Slipway/internal/links"
 	"github.com/Disdemon/Slipway/internal/traffic"
 )
 
@@ -62,6 +66,7 @@ type fakeDocker struct {
 	stats    map[string]docker.Stats
 	restarts map[string]int
 	labels   map[string]map[string]string
+	address  map[string]string
 }
 
 func (d *fakeDocker) Stats(_ context.Context, id string) (docker.Stats, error) {
@@ -75,6 +80,11 @@ func (d *fakeDocker) Stats(_ context.Context, id string) (docker.Stats, error) {
 func (d *fakeDocker) InspectContainer(_ context.Context, id string) (docker.ContainerDetails, error) {
 	out := docker.ContainerDetails{ID: id, RestartCount: d.restarts[id]}
 	out.Config.Labels = d.labels[id]
+	if a := d.address[id]; a != "" {
+		out.NetworkSettings.Networks = map[string]struct {
+			IPAddress string `json:"IPAddress"`
+		}{"slipway-shop": {IPAddress: a}}
+	}
 	return out, nil
 }
 
@@ -199,5 +209,60 @@ func TestSamplerSendsTraffic(t *testing.T) {
 	if m := sent[1]; m.GetTime() != now.Add(-time.Minute).Truncate(time.Minute).Unix() || len(m.GetTraffic()) != 1 ||
 		m.GetTraffic()[0].GetName() != "web" || m.GetTraffic()[0].GetCounts().GetServerErrors() != 1 {
 		t.Fatalf("sent %v", sent)
+	}
+}
+
+func TestSamplerNamesLinks(t *testing.T) {
+	now := time.Date(2026, 12, 25, 10, 0, 35, 0, time.UTC)
+	at := netip.MustParseAddr
+	dk := &fakeDocker{stats: map[string]docker.Stats{"w1": {}, "w2": {}, "d1": {}},
+		address: map[string]string{"w1": "10.240.16.66", "w2": "10.240.16.68", "d1": "10.240.16.67"}}
+	serving := map[string]string{"shop-web": "w1", "shop-db": "d1"}
+	counts, failed := map[links.Pair]links.Count{}, error(nil)
+	var sent []*agentv1.MetricsSample
+	s := &Sampler{Docker: dk, Now: func() time.Time { return now },
+		Workloads: func() map[string]string { return serving },
+		Links: func() (map[links.Pair]links.Count, netip.Prefix, error) {
+			return counts, netip.MustParsePrefix("10.240.16.0/20"), failed
+		},
+		Send: func(_ context.Context, req *agentv1.ReportMetricsRequest) error {
+			sent = append(sent, req.GetSamples()...)
+			return nil
+		}}
+	next := func() {
+		s.Sample(context.Background())
+		now = now.Add(10 * time.Second)
+	}
+	next()
+	serving["shop-web"] = "w2" // a deploy: both sent something this minute
+	counts = map[links.Pair]links.Count{
+		{From: at("10.240.16.66"), To: at("10.240.16.67")}: {Bytes: 100, Opened: 1},
+		{From: at("10.240.16.68"), To: at("10.240.16.67")}: {Bytes: 20, Opened: 2},
+		{From: at("10.240.16.67"), To: at("10.240.16.66")}: {Bytes: 5000},
+		{From: at("10.240.16.68"), To: at("10.240.32.70")}: {Bytes: 7},                // on another server
+		{From: at("10.240.16.68"), To: at("10.240.16.1")}:  {Bytes: 9},                // the server's DNS
+		{From: at("10.240.16.80"), To: at("10.240.16.68")}: {Bytes: 1, Opened: 1},     // the edge proxy
+		{From: at("10.240.16.66"), To: at("10.240.16.68")}: {Bytes: 1000, Opened: 10}, // old to new
+	}
+	next()
+	next()
+	next()
+	if len(sent) != 1 || sent[0].GetLinkCounting() != agentv1.LinkCounting_LINK_COUNTING_ON {
+		t.Fatalf("sent %v", sent)
+	}
+	var got []string
+	for _, l := range sent[0].GetLinks() {
+		got = append(got, fmt.Sprint(l.GetFrom(), ">", l.GetTo(), l.GetToAddress(), " ", l.GetBytes(), " ", l.GetOpened()))
+	}
+	if want := []string{"shop-db>shop-web 5000 0", "shop-web>10.240.32.70 7 0", "shop-web>shop-db 120 3"}; !slices.Equal(got, want) {
+		t.Errorf("links %q, want %q", got, want)
+	}
+
+	failed = errors.New("no version 2 cgroups")
+	for range 6 {
+		next()
+	}
+	if m := sent[len(sent)-1]; len(sent) != 2 || m.GetLinkCounting() != agentv1.LinkCounting_LINK_COUNTING_FAILED || m.GetLinkError() == "" {
+		t.Errorf("sent %v", sent)
 	}
 }

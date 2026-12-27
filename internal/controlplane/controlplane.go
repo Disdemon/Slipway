@@ -142,6 +142,7 @@ type ControlPlane struct {
 	shells   shells
 	restics  restics
 	reports  *reports
+	links    linkCounting
 	events   *Broker
 	// waits is what the servers were last told that pending deploys wait
 	// for, by service.

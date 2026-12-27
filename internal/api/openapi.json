@@ -3346,6 +3346,41 @@
     ],
     "type": "object"
    },
+   "EnvLinks": {
+    "description": "The traffic between an environment's services, busiest first.",
+    "properties": {
+     "from": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "links": {
+      "items": {
+       "$ref": "#/components/schemas/Link"
+      },
+      "type": "array"
+     },
+     "range": {
+      "type": "string"
+     },
+     "step_seconds": {
+      "type": "integer"
+     },
+     "uncounted": {
+      "description": "Names the servers that do not count it, and why.",
+      "items": {
+       "$ref": "#/components/schemas/DrainTest"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "from",
+     "links",
+     "range",
+     "step_seconds"
+    ],
+    "type": "object"
+   },
    "EnvLogLine": {
     "description": "A line of a service's output. `time` is as the container's server stamped it.",
     "properties": {
@@ -4662,6 +4697,48 @@
       "type": "integer"
      }
     },
+    "type": "object"
+   },
+   "Link": {
+    "description": "The traffic between two services. `from` is the one that starts the connections.",
+    "properties": {
+     "counts": {
+      "description": "The bytes of both directions in each step.",
+      "items": {
+       "type": "integer"
+      },
+      "type": "array"
+     },
+     "from": {
+      "type": "string"
+     },
+     "guessed": {
+      "description": "Set when no connection was started in this time, because they are kept open: `from` is then the one more likely to have.",
+      "type": "boolean"
+     },
+     "opened": {
+      "description": "How many connections `from` started.",
+      "type": "integer"
+     },
+     "received": {
+      "type": "integer"
+     },
+     "sent": {
+      "description": "`sent` went from `from` to `to`, and `received` came back, in bytes. Both count the headers of the packets.",
+      "type": "integer"
+     },
+     "to": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "counts",
+     "from",
+     "opened",
+     "received",
+     "sent",
+     "to"
+    ],
     "type": "object"
    },
    "Listing": {
@@ -24129,6 +24206,65 @@
     "x-role": "Viewer"
    }
   },
+  "/api/v1/projects/{project}/traffic/between": {
+   "get": {
+    "operationId": "showTrafficBetweenEnvironmentServices",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "How far back: 1h, 6h, 24h, 7d or 30d. Default: 1h.",
+      "in": "query",
+      "name": "range",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EnvLinks"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Show the traffic between an environment's services",
+    "tags": [
+     "Logs, metrics and alerts"
+    ],
+    "x-role": "Viewer"
+   }
+  },
   "/api/v1/projects/{project}/uptime/checks": {
    "post": {
     "operationId": "addUptimeCheck",
@@ -26280,6 +26416,7 @@
     "showServiceTraffic",
     "showServiceTrafficByPage",
     "showEnvironmentTraffic",
+    "showTrafficBetweenEnvironmentServices",
     "followWhatChanges",
     "showOverviewOfHomePage",
     "listNotifications",
