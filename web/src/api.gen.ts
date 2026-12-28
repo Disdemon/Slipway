@@ -2010,7 +2010,11 @@ export interface paths {
          * @description Or change their settings.
          */
         put: operations["turnOnPreviewEnvironments"];
-        post?: never;
+        /**
+         * Preview a branch or an image
+         * @description Asked again, it brings the preview up to date and starts its time over.
+         */
+        post: operations["previewBranchOrImage"];
         /** Turn off preview environments */
         delete: operations["turnOffPreviewEnvironments"];
         options?: never;
@@ -2153,6 +2157,23 @@ export interface paths {
          * @description It replaces the data the service has now.
          */
         post: operations["restoreBackup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project}/services/{name}/branches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the branches of its repository */
+        get: operations["listBranchesOfItsRepository"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4323,6 +4344,12 @@ export interface components {
             password_set?: boolean;
             username?: string;
         };
+        /** @description The branches of the repository a service is built from. */
+        BranchList: {
+            branches: string[];
+            /** @description The one the repository starts on. */
+            default?: string;
+        };
         /** @description The name and look a team gives its dashboard. What is empty is Slipway's own. */
         Brand: {
             accent?: string;
@@ -6277,26 +6304,46 @@ export interface components {
             command?: string;
             timeout_seconds?: number;
         };
-        /** @description An environment made for a pull request. */
+        /** @description An environment made to try a pull request, a branch or an image. */
         Preview: {
             author?: string;
-            /** @description `branch` and `commit` are the pull request's head as of the last update. */
-            branch: string;
-            commit: string;
+            /** @description `branch` and `commit` are the head as of the last update. */
+            branch?: string;
+            commit?: string;
             /** Format: date-time */
             created_at: string;
             environment: string;
             /** Format: date-time */
             expires_at: string;
-            pr: number;
+            image?: string;
+            /** @enum {string} */
+            kind: "branch" | "image" | "pull_request";
+            pr?: number;
             /** @description `project` and `environment` name the preview. */
             project: string;
-            /** @description Owner/name, and `pr` the pull request's number there. */
-            repository: string;
+            /** @description Owner/name of a pull request, and `pr` its number there; of a branch, it is the repository's `url`. */
+            repository?: string;
+            /** @description The one that runs `image`, in an image's preview. */
+            service?: string;
             title?: string;
             /** Format: date-time */
             updated_at: string;
             url?: string;
+        };
+        /** @description A preview somebody asked for. */
+        PreviewMade: {
+            /** @description Names the services being built, and `notes` say what was not copied, did not resolve or did not build. */
+            building: string[];
+            /** @description False when there was one, which is now up to date. */
+            created: boolean;
+            notes: string[];
+            preview: components["schemas"]["Preview"];
+        };
+        /** @description Asks for a preview: of `branch` of the repository `service` is built from, or of `image` in `service`'s place. */
+        PreviewOf: {
+            branch?: string;
+            image?: string;
+            service?: string;
         };
         /** @description PreviewSettings turn previews on for a project. */
         PreviewSettings: {
@@ -12456,6 +12503,48 @@ export interface operations {
             };
         };
     };
+    previewBranchOrImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The project's name. */
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "service": "web",
+                 *       "branch": "gift-cards"
+                 *     }
+                 */
+                "application/json": components["schemas"]["PreviewOf"];
+            };
+        };
+        responses: {
+            /** @description It was made. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewMade"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     turnOffPreviewEnvironments: {
         parameters: {
             query?: never;
@@ -12911,6 +13000,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Backup"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listBranchesOfItsRepository: {
+        parameters: {
+            query?: {
+                /** @description The environment. Default: production. */
+                environment?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The project's name. */
+                project: string;
+                /** @description The service's name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It worked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BranchList"];
                 };
             };
             /** @description What is wrong. */

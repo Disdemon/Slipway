@@ -68,6 +68,17 @@ func TestResolveBranch(t *testing.T) {
 	}
 }
 
+func TestBranches(t *testing.T) {
+	srv := gitServer(t, "")
+	names, head, err := Branches(context.Background(), srv.Client(), srv.URL+"/acme/web.git", "")
+	if err != nil || head != "main" || strings.Join(names, " ") != "feature/x main" {
+		t.Errorf("%v, starts on %q, %v", names, head, err)
+	}
+	if _, _, err := Branches(context.Background(), srv.Client(), srv.URL+"/acme/missing.git", ""); !errors.Is(err, ErrAccess) {
+		t.Errorf("missing repo: %v", err)
+	}
+}
+
 func TestResolveBranchWithToken(t *testing.T) {
 	srv := gitServer(t, "ghp_x")
 	ctx := context.Background()

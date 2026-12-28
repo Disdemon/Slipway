@@ -37,6 +37,9 @@ func (f *previewSlipd) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		f.settings = &s
 		_ = json.NewEncoder(w).Encode(map[string]any{"name": "shop", "previews": s})
+	case r.Method == http.MethodPost && r.URL.Path == "/api/v1/projects/shop/previews":
+		fmt.Fprint(w, `{"preview":{"project":"shop","environment":"cart","kind":"branch","branch":"feature/cart","expires_at":"2026-12-12T12:00:00Z"},
+			"created":true,"building":["web"],"notes":["db's secrets (PASSWORD) are not copied"]}`)
 	case r.Method == http.MethodDelete && r.URL.Path == "/api/v1/projects/shop/previews":
 		f.settings = nil
 		fmt.Fprint(w, `{"name":"shop"}`)
@@ -93,6 +96,13 @@ func TestPreviewsCommands(t *testing.T) {
 	}
 	if runCLI(t, srv, "previews", "--project", "shop"); f.listed != "/api/v1/projects/shop/previews" {
 		t.Fatalf("listed %q", f.listed)
+	}
+	if out, code := runCLI(t, srv, "previews", "create", "--project", "shop", "--branch", "feature/cart", "web"); code != 0 ||
+		!strings.Contains(out, "Preview shop/cart of branch feature/cart created") || !strings.Contains(out, "Building web.") {
+		t.Fatalf("create: %d %s", code, out)
+	}
+	if _, code := runCLI(t, srv, "previews", "create", "--project", "shop", "web"); code != 1 {
+		t.Fatalf("create of nothing: %d", code)
 	}
 	if out, code := runCLI(t, srv, "previews", "rm", "--project", "shop", "pr-12"); code != 0 || f.removed != "pr-12" {
 		t.Fatalf("rm: %d %s", code, out)

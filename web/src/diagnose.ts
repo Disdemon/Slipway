@@ -62,7 +62,7 @@ export function diagnose(s: Service, node?: Node, deploys?: Deploy[], builds?: B
   if (d.status === 'pending') {
     return {
       tone: 'busy',
-      label: d.rollback_of ? `Rolling back to #${d.rollback_of}` : `Deploying #${d.number}`,
+      label: d.rollback_of ? `Rolling back to #${d.rollback_of}` : d.number ? `Deploying #${d.number}` : 'Deploying',
       detail: d.number === 1 ? 'It is ready once it has started and passes its health check.' : 'The new version takes traffic once it passes its health check.',
     }
   }

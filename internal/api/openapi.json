@@ -957,6 +957,25 @@
     },
     "type": "object"
    },
+   "BranchList": {
+    "description": "The branches of the repository a service is built from.",
+    "properties": {
+     "branches": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "default": {
+      "description": "The one the repository starts on.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "branches"
+    ],
+    "type": "object"
+   },
    "Brand": {
     "description": "The name and look a team gives its dashboard. What is empty is Slipway's own.",
     "properties": {
@@ -6908,13 +6927,13 @@
     "type": "object"
    },
    "Preview": {
-    "description": "An environment made for a pull request.",
+    "description": "An environment made to try a pull request, a branch or an image.",
     "properties": {
      "author": {
       "type": "string"
      },
      "branch": {
-      "description": "`branch` and `commit` are the pull request's head as of the last update.",
+      "description": "`branch` and `commit` are the head as of the last update.",
       "type": "string"
      },
      "commit": {
@@ -6931,6 +6950,17 @@
       "format": "date-time",
       "type": "string"
      },
+     "image": {
+      "type": "string"
+     },
+     "kind": {
+      "enum": [
+       "branch",
+       "image",
+       "pull_request"
+      ],
+      "type": "string"
+     },
      "pr": {
       "type": "integer"
      },
@@ -6939,7 +6969,11 @@
       "type": "string"
      },
      "repository": {
-      "description": "Owner/name, and `pr` the pull request's number there.",
+      "description": "Owner/name of a pull request, and `pr` its number there; of a branch, it is the repository's `url`.",
+      "type": "string"
+     },
+     "service": {
+      "description": "The one that runs `image`, in an image's preview.",
       "type": "string"
      },
      "title": {
@@ -6954,16 +6988,60 @@
      }
     },
     "required": [
-     "branch",
-     "commit",
      "created_at",
      "environment",
      "expires_at",
-     "pr",
+     "kind",
      "project",
-     "repository",
      "updated_at"
     ],
+    "type": "object"
+   },
+   "PreviewMade": {
+    "description": "A preview somebody asked for.",
+    "properties": {
+     "building": {
+      "description": "Names the services being built, and `notes` say what was not copied, did not resolve or did not build.",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "created": {
+      "description": "False when there was one, which is now up to date.",
+      "type": "boolean"
+     },
+     "notes": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "preview": {
+      "$ref": "#/components/schemas/Preview"
+     }
+    },
+    "required": [
+     "building",
+     "created",
+     "notes",
+     "preview"
+    ],
+    "type": "object"
+   },
+   "PreviewOf": {
+    "description": "Asks for a preview: of `branch` of the repository `service` is built from, or of `image` in `service`'s place.",
+    "properties": {
+     "branch": {
+      "type": "string"
+     },
+     "image": {
+      "type": "string"
+     },
+     "service": {
+      "type": "string"
+     }
+    },
     "type": "object"
    },
    "PreviewSettings": {
@@ -18026,6 +18104,62 @@
     ],
     "x-role": "Viewer"
    },
+   "post": {
+    "description": "Asked again, it brings the preview up to date and starts its time over.",
+    "operationId": "previewBranchOrImage",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "example": {
+        "service": "web",
+        "branch": "gift-cards"
+       },
+       "schema": {
+        "$ref": "#/components/schemas/PreviewOf"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PreviewMade"
+        }
+       }
+      },
+      "description": "It was made."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Preview a branch or an image",
+    "tags": [
+     "Projects and environments"
+    ],
+    "x-role": "Developer"
+   },
    "put": {
     "description": "Or change their settings.",
     "operationId": "turnOnPreviewEnvironments",
@@ -18780,6 +18914,66 @@
     "summary": "Restore a backup",
     "tags": [
      "Databases, files and backups"
+    ],
+    "x-role": "Developer"
+   }
+  },
+  "/api/v1/projects/{project}/services/{name}/branches": {
+   "get": {
+    "operationId": "listBranchesOfItsRepository",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The service's name.",
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BranchList"
+        }
+       }
+      },
+      "description": "It worked."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "List the branches of its repository",
+    "tags": [
+     "Deploys and builds"
     ],
     "x-role": "Developer"
    }
@@ -26932,6 +27126,7 @@
     "copyChangesFromAnotherEnvironment",
     "turnOnPreviewEnvironments",
     "turnOffPreviewEnvironments",
+    "previewBranchOrImage",
     "listProjectPreviews",
     "removePreview",
     "listEveryPreview",
@@ -26982,6 +27177,7 @@
     "showOutputOfDeployPreDeployCommand",
     "startBuild",
     "listBuilds",
+    "listBranchesOfItsRepository",
     "showBuildAndItsLog",
     "setWhichPathsStartBuild",
     "setWhetherPushesWaitForCi",

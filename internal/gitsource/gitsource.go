@@ -18,6 +18,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -58,6 +59,22 @@ func DefaultBranch(ctx context.Context, hc *http.Client, repo, token string) (st
 		return "", fmt.Errorf("%s does not say which branch it starts on", repo)
 	}
 	return head, nil
+}
+
+// Branches returns the names of a repository's branches, in order, and which
+// one it starts on.
+func Branches(ctx context.Context, hc *http.Client, repo, token string) (names []string, head string, err error) {
+	refs, head, err := readRefs(ctx, hc, repo, token)
+	if err != nil {
+		return nil, "", err
+	}
+	for ref := range refs {
+		if name, ok := strings.CutPrefix(ref, "refs/heads/"); ok {
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
+	return names, head, nil
 }
 
 // readRefs asks a repository for its refs and for the branch it starts on.

@@ -395,13 +395,16 @@ export type Cleanup = Narrow<S['Cleanup'], { trigger: 'daily' | 'disk' | 'reques
 export type PreviewSettings = S['PreviewSettings']
 
 export type Preview = S['Preview']
+export type PreviewOf = S['PreviewOf']
+export type PreviewMade = S['PreviewMade']
+export type BranchList = S['BranchList']
 
 // Environment is one copy of a project's services (ADR-010).
 export type Environment = {
   name: string
   created_at: string
   review_changes?: boolean
-  // preview is set for a pull request's preview.
+  // preview is set for the preview of a pull request, a branch or an image.
   preview?: Preview
 }
 
@@ -1730,6 +1733,11 @@ export const api = {
 
   setPreviews: (project: string, settings: PreviewSettings) => call<Project>('PUT', `${proj(project)}/previews`, settings),
   disablePreviews: (project: string) => call<Project>('DELETE', `${proj(project)}/previews`),
+  // createPreview makes a preview of a branch or an image, or brings the one
+  // there is up to date and starts its time over.
+  createPreview: (project: string, of: PreviewOf) => call<PreviewMade>('POST', `${proj(project)}/previews`, of),
+  branches: (project: string, env: string, name: string) =>
+    call<BranchList>('GET', svc(project, env, name, '/branches')),
   removePreview: (project: string, env: string) =>
     call<void>('DELETE', `${proj(project)}/previews/${encodeURIComponent(env)}`),
 

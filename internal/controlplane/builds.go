@@ -309,11 +309,26 @@ func heldByCI(s state.Service) bool {
 	return s.Build.Status == state.BuildWaiting || s.Build.Status == state.BuildCIFailed
 }
 
-// pushHook queues builds for a push to repository: for every service of
+// pushHook acts on a push to repository: it brings the previews of the pushed
+// branch up to date, or removes them with it, and builds what builds it.
+func (cp *ControlPlane) pushHook(ctx context.Context, project, repository string, push gitsource.Push) HookResult {
+	previews := cp.pushPreviews(ctx, project, repository, push)
+	res := cp.pushServices(ctx, project, repository, push)
+	if len(previews) == 0 {
+		return res
+	}
+	// That nothing else builds the branch is no news then.
+	if !strings.HasPrefix(res.Message, "ignored") {
+		previews = append(previews, res)
+	}
+	return mergeResults(previews)
+}
+
+// pushServices queues builds for a push to repository: for every service of
 // project, or of every project if project is empty, outside previews, that
 // builds the pushed branch. A skip marker in the commit message builds none
 // of them, and watch paths leave out those the push does not touch.
-func (cp *ControlPlane) pushHook(ctx context.Context, project, repository string, push gitsource.Push) HookResult {
+func (cp *ControlPlane) pushServices(ctx context.Context, project, repository string, push gitsource.Push) HookResult {
 	branch, ok := strings.CutPrefix(push.Ref, "refs/heads/")
 	if !ok {
 		return HookResult{Status: http.StatusOK, Message: fmt.Sprintf("ignored: %s is not a branch", push.Ref)}

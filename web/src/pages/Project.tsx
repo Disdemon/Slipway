@@ -3,6 +3,7 @@ import { api, PRODUCTION, type Environment, type Node, type Project, type Servic
 import { RulesCard } from './AlertRules'
 import { ServiceTile } from '../logos'
 import { PreviewsCard } from './Previews'
+import { NewPreview, ofPreview, PreviewAddresses, PreviewStays, stays } from './NewPreview'
 import { plural, useCluster, worst } from '../cluster'
 import { Link, marketPath, navigate, projectPath, servicePath, type Route } from '../router'
 import { Button, Card, Confirm, ErrorNote, Field, Icon, Input, Loading, Menu, MenuItem, Modal, Pill, StatusDot, Tabs, Time, shortCommit, toast, MenuRule } from '../ui'
@@ -28,6 +29,7 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
   const { data, error, old, reload } = useCluster()
   const [creating, setCreating] = useState<Creating | null>(null)
   const [newEnv, setNewEnv] = useState(false)
+  const [newPreview, setNewPreview] = useState(false)
   const [rawAudit, setRawAudit] = useState(false)
   const [exporting, setExporting] = useState(false)
   const [copying, setCopying] = useState(false)
@@ -66,7 +68,7 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
         <span className="hidden text-zinc-500 sm:block">/</span>
         <span className="truncate text-sm font-semibold">{project.name}</span>
         <span className="text-zinc-500">/</span>
-        <EnvSwitcher project={project} current={env} services={data.services} nodes={data.nodes} onNew={() => setNewEnv(true)} onCopy={deploy ? () => setCopying(true) : undefined} />
+        <EnvSwitcher project={project} current={env} services={data.services} nodes={data.nodes} onNew={() => setNewEnv(true)} onPreview={deploy ? () => setNewPreview(true) : undefined} onCopy={deploy ? () => setCopying(true) : undefined} />
         <Tabs className={`${route.service ? 'max-sm:hidden' : ''} order-last -mx-3 h-10 w-full max-sm:justify-between max-sm:[&>button]:px-2.5 sm:order-none sm:mx-0 sm:ml-4 sm:h-full sm:w-auto`} value={route.tab}
           onChange={(t) => navigate(projectPath(name, env, t === 'canvas' ? '' : '/' + t))}
           tabs={[{ id: 'canvas', label: 'Architecture' }, { id: 'logs', label: 'Logs' }, { id: 'metrics', label: 'Metrics' }, { id: 'activity', label: 'Activity' }, { id: 'settings', label: 'Settings' }]} />
@@ -106,7 +108,7 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
       ) : (
         <div className="relative flex min-h-0 flex-1">
           <div className="relative min-w-0 flex-1"><Canvas key={env} project={project} env={environment} services={services} nodes={data.nodes} selected={route.service}
-            banner={environment.preview && <PreviewBanner project={name} env={environment} />} onCreate={(kind) => create({ kind })} onChanged={reload} /></div>
+            banner={environment.preview && <PreviewBanner project={name} env={environment} services={services} base={project.previews?.base || PRODUCTION} onChanged={reload} />} onCreate={(kind) => create({ kind })} onChanged={reload} /></div>
           {route.service && (
             <ServicePanel key={route.service} project={name} env={env} name={route.service} tab={route.panel}
               siblings={services} onClose={() => navigate(projectPath(name, env), { keepScroll: true })} />
@@ -146,6 +148,10 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
             if (review) openReview(name, to, `Copied from ${from}`)
           }} />
       )}
+      {newPreview && (
+        <NewPreview project={project} services={data.services} onClose={() => setNewPreview(false)} onTurnedOn={reload}
+          onMade={(e) => { setNewPreview(false); navigate(projectPath(name, e)) }} />
+      )}
       {newEnv && (
         <NewEnvironment project={project} from={environment && !environment.preview ? env : PRODUCTION} onClose={() => setNewEnv(false)}
           onCreated={(e) => {
@@ -158,12 +164,13 @@ export function ProjectPage({ route }: { route: ProjectRoute }) {
 }
 
 // EnvSwitcher picks the environment, Railway-style, from the top bar.
-function EnvSwitcher({ project: p, current, services, nodes, onNew, onCopy }: {
+function EnvSwitcher({ project: p, current, services, nodes, onNew, onPreview, onCopy }: {
   project: Project
   current: string
   services: Service[]
   nodes: Node[]
   onNew: () => void
+  onPreview?: () => void
   onCopy?: () => void
 }) {
   const envs = p.environments ?? []
@@ -179,7 +186,7 @@ function EnvSwitcher({ project: p, current, services, nodes, onNew, onCopy }: {
         hint={<span className="tabular-nums">{count(e)}</span>}>
         <span className="flex w-4 justify-center">{e.name === current ? <Icon name="check" className="size-3.5 text-accent-strong" /> : null}</span>
         {tone ? <StatusDot tone={tone} /> : <span className="size-2 rounded-full bg-zinc-700" />}
-        <span className="truncate">{e.preview ? <>#{e.preview.pr} <span className="text-zinc-500">{e.preview.title}</span></> : e.name}</span>
+        <span className="truncate">{e.preview ? <>{ofPreview(e.preview).short} <span className="text-zinc-500">{e.preview.kind === 'image' ? `as ${e.preview.service}` : e.preview.kind === 'branch' ? '' : e.preview.title}</span></> : e.name}</span>
       </MenuItem>
     )
   }
@@ -188,7 +195,7 @@ function EnvSwitcher({ project: p, current, services, nodes, onNew, onCopy }: {
       <button type="button" aria-label={`Environment ${current}`} aria-expanded={open}
         className={`flex h-8 items-center gap-2 rounded-lg border px-2.5 text-sm transition-colors ${open ? 'border-line-strong bg-raised' : 'border-line hover:border-line-strong hover:bg-raised'}`}>
         {cur && <StatusDot tone={toneOf(cur) ?? 'idle'} />}
-        {cur?.preview ? <><Icon name="pr" className="size-3.5 text-accent-strong" />{current}</> : current}
+        {cur?.preview ? <><Icon name={ofPreview(cur.preview).icon} className="size-3.5 text-accent-strong" />{current}</> : current}
         <Icon name="chevron" className="size-3.5 text-zinc-500" />
       </button>
     )}>
@@ -197,40 +204,65 @@ function EnvSwitcher({ project: p, current, services, nodes, onNew, onCopy }: {
           {lasting.map(row)}
           {previews.length > 0 && (
             <>
-              <div className="mt-1 border-t border-line px-2.5 pb-1 pt-2 text-xs text-zinc-500">Pull request previews</div>
+              <div className="mt-1 border-t border-line px-2.5 pb-1 pt-2 text-xs text-zinc-500">Previews</div>
               {previews.map(row)}
             </>
           )}
           <MenuRule />
           <MenuItem onClick={() => { onNew() }}><span className="flex w-4 justify-center"><Icon name="plus" className="size-3.5" /></span>New environment</MenuItem>
+          {onPreview && <MenuItem onClick={() => { onPreview() }}><span className="flex w-4 justify-center"><Icon name="eye" className="size-3.5" /></span>New preview of a branch or image</MenuItem>}
           {onCopy && lasting.length > 1 && <MenuItem onClick={() => { onCopy() }}><span className="flex w-4 justify-center"><Icon name="copy" className="size-3.5" /></span>Copy changes to another environment</MenuItem>}
         </div>
     </Menu>
   )
 }
 
-function PreviewBanner({ project, env }: { project: string; env: Environment }) {
+function PreviewBanner({ project, env, services, base, onChanged }: { project: string; env: Environment; services: Service[]; base: string; onChanged: () => void }) {
   const p = env.preview!
+  const { icon, what } = ofPreview(p)
+  const [busy, setBusy] = useState(false)
+  // The app a branch is built as; the branch's others follow.
+  const app = p.kind === 'image' ? p.service : services.find((s) => s.git?.repository === p.repository)?.name
+  const update = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      const out = await api.createPreview(project, { service: app, ...(p.kind === 'image' ? { image: p.image } : { branch: p.branch }) })
+      toast(`${out.building.length ? `Building ${out.building.join(', ')}` : p.kind === 'image' ? 'Running the newest version of the image' : 'Already at the newest commit'}. Kept for ${stays(p)} more.`)
+      onChanged()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    }
+    setBusy(false)
+  }
+  const [error, setError] = useState('')
   const [remove, setRemove] = useState(false)
   const deploy = useCan('developer')
   return (
-    <div className="absolute inset-x-0 top-0 z-10 cursor-default p-4 max-sm:static">
+    <div className="cursor-default">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-accent/40 bg-panel/90 px-4 py-3 text-sm shadow-xl shadow-black/40 backdrop-blur">
-        <span className="grid size-8 place-items-center rounded-lg bg-accent/15 text-accent-strong"><Icon name="pr" /></span>
-        <div className="min-w-0">
-          <div className="truncate">
-            {p.url ? <a href={p.url} target="_blank" rel="noreferrer" className="font-medium hover:underline">Pull request #{p.pr}</a> : <span className="font-medium">Pull request #{p.pr}</span>}
-            {p.title && <span className="text-zinc-400"> · {p.title}</span>}
+        <span className="grid size-8 place-items-center rounded-lg bg-accent/15 text-accent-strong"><Icon name={icon} /></span>
+        <div className="min-w-0 flex-1 basis-40">
+          <div className="truncate max-sm:whitespace-normal">
+            {p.url ? <a href={p.url} target="_blank" rel="noreferrer" className="font-medium hover:underline">{what}</a> : <span className="font-medium">{what}</span>}
+            {p.title && p.kind === 'pull_request' && <span className="text-zinc-400"> · {p.title}</span>}
           </div>
-          <div className="truncate text-xs text-zinc-500">
-            <span className="font-mono">{p.branch}@{shortCommit(p.commit)}</span>{p.author && <> by {p.author}</>} · without production's secrets · removed <Time iso={p.expires_at} /> unless pushed to
+          <div className="text-xs text-zinc-500">
+            {p.kind !== 'image' && <><span className="font-mono">{p.kind === 'branch' ? shortCommit(p.commit) : `${p.branch}@${shortCommit(p.commit)}`}</span>{p.kind === 'branch' && p.title && <> “{p.title}”</>}{p.author && <> by {p.author}</>} · </>}without {base}'s secrets · <PreviewStays p={p} />
           </div>
         </div>
-        {deploy && <Button size="sm" variant="ghost" className="ml-auto" onClick={() => setRemove(true)}>Remove preview</Button>}
+        <PreviewAddresses services={services} />
+        {deploy && (
+          <div className="ml-auto flex gap-1">
+            {p.kind !== 'pull_request' && app && <Button size="sm" busy={busy} onClick={update}>Update now</Button>}
+            <Button size="sm" variant="ghost" onClick={() => setRemove(true)}>Remove preview</Button>
+          </div>
+        )}
+        {error && <div className="basis-full"><ErrorNote>{error}</ErrorNote></div>}
       </div>
       {remove && (
         <Confirm title={`Remove preview ${env.name}?`} danger confirm="Remove preview"
-          body={<>Its services and volumes are deleted, and its pull request comment says so. The next push to pull request #{p.pr} makes it again.</>}
+          body={p.kind === 'pull_request' ? <>Its services and volumes are deleted, and its pull request comment says so. The next push to pull request #{p.pr} makes it again.</> : <>Its services and volumes are deleted. The {p.kind === 'branch' ? 'branch' : 'image'} itself is not touched.</>}
           onConfirm={async () => {
             await api.removePreview(project, env.name)
             navigate(projectPath(project))
@@ -351,10 +383,10 @@ function ProjectSettings({ project: p, env, services, nodes, onNewEnv, onChanged
                 <li key={e.name} className="flex items-center gap-x-4 gap-y-0.5 px-5 py-3 text-sm max-sm:flex-wrap">
                   {h ? <StatusDot tone={h.tone} /> : <span className="size-2 rounded-full bg-zinc-700" />}
                   <Link to={projectPath(p.name, e.name)} className="font-medium hover:underline">{e.name}</Link>
-                  {e.preview && <Pill tone="accent"><Icon name="pr" className="size-3" />#{e.preview.pr}</Pill>}
-                  {e.name === env && <span className="text-xs text-zinc-500">you are here</span>}
+                  {e.preview && <Pill tone="accent"><Icon name={ofPreview(e.preview).icon} className="size-3" />{e.preview.kind === 'pull_request' ? ofPreview(e.preview).short : e.preview.kind}</Pill>}
+                  {e.name === env && <span className="text-xs text-zinc-500">{e.preview ? <><span className="max-sm:hidden">you are </span>here</> : 'you are here'}</span>}
                   <span className="ml-auto text-xs text-zinc-500 max-sm:order-last max-sm:ml-6 max-sm:basis-full">{plural(list.length, 'service')} · created <Time iso={e.created_at} /></span>
-                  {deploy && e.name !== PRODUCTION && <Button size="sm" variant="ghost" className="max-sm:ml-auto" onClick={() => setRemoveEnv(e)}>Remove</Button>}
+                  {deploy && e.name !== PRODUCTION && <Button size="sm" variant="ghost" className="max-sm:-my-1 max-sm:ml-auto" onClick={() => setRemoveEnv(e)}>Remove</Button>}
                 </li>
               )
             })}

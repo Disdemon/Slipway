@@ -28,7 +28,7 @@ install, guides, the CLI reference and the [architecture decisions](docs/adr/).
   Apps keep running, and keep converging, if the control plane is down. See
   [ADR-001](docs/adr/0001-no-orchestrator-in-core.md).
 - **Safe deploys by default.** Health-gated blue/green deploys with automatic
-  rollback, and a preview environment for every pull request.
+  rollback, and a preview environment for every pull request, or any branch or image.
 - **Backups you have tested.** Scheduled restore drills, and point-in-time
   recovery for Postgres.
 - **Config as code, with an exit.** One `slipway.toml` per project, applied on

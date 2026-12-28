@@ -383,7 +383,7 @@ func (cp *ControlPlane) DeleteEnvironment(ctx context.Context, project, name, re
 	cp.notify(change)
 	cp.emit(EventProject, project, name, "")
 	if p := env.Preview; p != nil {
-		cp.log.Info("preview removed", "project", project, "environment", name, "pr", p.PR, "reason", reason)
+		cp.log.Info("preview removed", "project", project, "environment", name, "of", p.Of(), "reason", reason)
 		cp.previewComment(*p, nil, "The preview was removed: "+reason+".")
 	} else {
 		cp.log.Info("environment removed", "project", project, "environment", name)

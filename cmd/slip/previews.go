@@ -27,8 +27,11 @@ type previewSettings struct {
 type previewView struct {
 	Project     string    `json:"project"`
 	Environment string    `json:"environment"`
+	Kind        string    `json:"kind"`
 	Repository  string    `json:"repository"`
 	PR          int       `json:"pr"`
+	Service     string    `json:"service"`
+	Image       string    `json:"image"`
 	Branch      string    `json:"branch"`
 	Commit      string    `json:"commit"`
 	Title       string    `json:"title"`
@@ -38,17 +41,35 @@ type previewView struct {
 	ExpiresAt   time.Time `json:"expires_at"`
 }
 
+// of says what a preview is of.
+func (p previewView) of() string {
+	switch p.Kind {
+	case "branch":
+		return "branch " + p.Branch
+	case "image":
+		return p.Service + " with " + p.Image
+	}
+	return fmt.Sprintf("%s#%d", p.Repository, p.PR)
+}
+
 const previewsUsage = `Usage: slip previews [--project P]
+       slip previews create --project P --branch B|--image I <service>
        slip previews enable --project P --domain D [--base production] [--ttl 72h] [--max 5]
        slip previews env --project P
        slip previews env set|unset --project P KEY=VALUE...|KEY...
-       slip previews rm --project P pr-<N>
+       slip previews rm --project P <environment>
        slip previews disable --project P
 
 With previews on, each pull request into a git service's branch gets an
 environment of its own, pr-<N>: a copy of the base environment, built from
 the pull request and served at <service>-<project>-pr-<N>.<domain>. Point a
-wildcard DNS record for the domain at your servers. Previews start with
+wildcard DNS record for the domain at your servers.
+
+slip previews create makes one of any other branch of a service's repository,
+which then follows its pushes, or of an image in the service's place. Run it
+again to bring that preview up to date and start its time over.
+
+Previews start with
 empty volumes and get the base's variables but never its secrets, so keep
 passwords and keys as secrets (slip env set --secret). Variables set with
 slip previews env set apply to every preview.
@@ -62,6 +83,8 @@ func previewsCommand(c *client, args []string, stdout, stderr io.Writer) error {
 	switch sub {
 	case "":
 		return previewsList(c, args, stdout, stderr)
+	case "create":
+		return previewsCreate(c, args, stdout, stderr)
 	case "enable":
 		return previewsEnable(c, args, stdout, stderr)
 	case "env":
@@ -73,7 +96,7 @@ func previewsCommand(c *client, args []string, stdout, stderr io.Writer) error {
 			return err
 		}
 		if fs.NArg() != 1 {
-			return errors.New("usage: slip previews rm --project P pr-<N>")
+			return errors.New("usage: slip previews rm --project P <environment>")
 		}
 		env := fs.Arg(0)
 		if p, e, ok := strings.Cut(env, "/"); ok {
@@ -82,7 +105,11 @@ func previewsCommand(c *client, args []string, stdout, stderr io.Writer) error {
 		if err := c.do(http.MethodDelete, projectPath(*project)+"/previews/"+url.PathEscape(env), nil, nil); err != nil {
 			return err
 		}
-		fmt.Fprintf(stdout, "Preview %s/%s removed. A push to its pull request makes it again.\n", *project, env)
+		fmt.Fprintf(stdout, "Preview %s/%s removed.", *project, env)
+		if strings.HasPrefix(env, "pr-") {
+			fmt.Fprint(stdout, " A push to its pull request makes it again.")
+		}
+		fmt.Fprintln(stdout)
 		return nil
 	case "disable":
 		fs := previewFlags("previews disable", stderr)
@@ -142,19 +169,56 @@ func previewsList(c *client, args []string, stdout, stderr io.Writer) error {
 		return nil
 	}
 	tw := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "PREVIEW\tPULL REQUEST\tCOMMIT\tEXPIRES")
+	fmt.Fprintln(tw, "PREVIEW\tOF\tCOMMIT\tEXPIRES")
 	for _, p := range resp.Previews {
 		commit := p.Commit
 		if len(commit) > 12 {
 			commit = commit[:12]
 		}
-		pr := fmt.Sprintf("%s#%d", p.Repository, p.PR)
+		of := p.of()
 		if p.Title != "" {
-			pr += " " + clipText(p.Title, 40)
+			of += " " + clipText(p.Title, 40)
 		}
-		fmt.Fprintf(tw, "%s/%s\t%s\t%s\t%s\n", p.Project, p.Environment, pr, commit, p.ExpiresAt.Local().Format(time.DateTime))
+		fmt.Fprintf(tw, "%s/%s\t%s\t%s\t%s\n", p.Project, p.Environment, of, orDash(commit), p.ExpiresAt.Local().Format(time.DateTime))
 	}
 	return tw.Flush()
+}
+
+// previewsCreate previews a branch or an image.
+func previewsCreate(c *client, args []string, stdout, stderr io.Writer) error {
+	fs := previewFlags("previews create", stderr)
+	project := fs.String("project", "default", "project the service belongs to")
+	branch := fs.String("branch", "", "branch of the service's repository to build")
+	image := fs.String("image", "", "image to run in the service's place, such as acme/web:2.0-rc1")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 1 || (*branch == "") == (*image == "") {
+		return errors.New("usage: slip previews create --project P --branch B|--image I <service>")
+	}
+	var made struct {
+		Preview  previewView `json:"preview"`
+		Created  bool        `json:"created"`
+		Building []string    `json:"building"`
+		Notes    []string    `json:"notes"`
+	}
+	if err := c.do(http.MethodPost, projectPath(*project)+"/previews",
+		map[string]string{"service": fs.Arg(0), "branch": *branch, "image": *image}, &made); err != nil {
+		return err
+	}
+	p, verb := made.Preview, "updated"
+	if made.Created {
+		verb = "created"
+	}
+	fmt.Fprintf(stdout, "Preview %s/%s of %s %s. It is removed %s.\n", p.Project, p.Environment, p.of(), verb, p.ExpiresAt.Local().Format(time.DateTime))
+	if len(made.Building) > 0 {
+		fmt.Fprintf(stdout, "Building %s.\n", strings.Join(made.Building, ", "))
+	}
+	for _, n := range made.Notes {
+		fmt.Fprintf(stdout, "Note: %s\n", n)
+	}
+	fmt.Fprintf(stdout, "See its addresses with: slip ps --project %s --env %s\n", p.Project, p.Environment)
+	return nil
 }
 
 // shortDuration prints 72h rather than 72h0m0s.

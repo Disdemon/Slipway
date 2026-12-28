@@ -129,6 +129,16 @@ const tries = {
     await go(page, `${shop}/services/worker`)
     await page.getByText('memory', { exact: false }).first().waitFor({ timeout: 15_000 })
   },
+  async 'preview a branch'(page) {
+    await go(page, shop)
+    await page.getByRole('button', { name: /^Environment / }).click()
+    await page.getByText('New preview of a branch or image').click()
+    await page.getByRole('option', { name: /spring-sale/ }).getByRole('button').click()
+    await shot(page, 'try-preview')
+    await page.getByRole('button', { name: 'Create preview' }).click()
+    await page.getByRole('button', { name: 'Watch it start' }).click()
+    await page.getByText('Branch spring-sale').waitFor()
+  },
   async 'a made-up address goes nowhere'(page) {
     await go(page, `${shop}/services/web/domains`)
     await page.locator('a[href^="https://shop.example.com"]').first().click()

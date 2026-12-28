@@ -139,7 +139,7 @@ export const projects: Project[] = [
       { name: 'staging', created_at: ago(190 * DAY), review_changes: true },
       {
         name: 'pr-42', created_at: ago(5 * HOUR), review_changes: true,
-        preview: { pr: 42, title: 'Gift cards at the checkout', author: 'jonas', branch: 'gift-cards', commit: hex(40, 'pr-42'), project: 'storefront', environment: 'pr-42', repository: 'https://github.com/acme/storefront', url: 'https://github.com/acme/storefront/pull/42', created_at: ago(5 * HOUR), updated_at: ago(70 * MIN), expires_at: iso(Date.now() + 3 * DAY) },
+        preview: { kind: 'pull_request', pr: 42, title: 'Gift cards at the checkout', author: 'jonas', branch: 'gift-cards', commit: hex(40, 'pr-42'), project: 'storefront', environment: 'pr-42', repository: 'https://github.com/acme/storefront', url: 'https://github.com/acme/storefront/pull/42', created_at: ago(5 * HOUR), updated_at: ago(70 * MIN), expires_at: iso(Date.now() + 3 * DAY) },
       },
     ],
     previews: { base: 'staging', domain: 'preview.example.com', max: 5, ttl_seconds: 3 * 86400, sleep_after_minutes: 30 },

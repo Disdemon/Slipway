@@ -1,0 +1,11 @@
+DELETE FROM services WHERE environment_id IN (SELECT environment_id FROM previews WHERE kind <> 'pull_request');
+DELETE FROM environments WHERE id IN (SELECT environment_id FROM previews WHERE kind <> 'pull_request');
+DROP INDEX previews_of_image;
+DROP INDEX previews_of_branch;
+DROP INDEX previews_of_pull_request;
+ALTER TABLE previews ADD CONSTRAINT previews_project_id_repository_pr_key UNIQUE (project_id, repository, pr);
+ALTER TABLE previews DROP CONSTRAINT previews_pr_check;
+ALTER TABLE previews ADD CONSTRAINT previews_pr_check CHECK (pr > 0);
+ALTER TABLE previews DROP COLUMN image;
+ALTER TABLE previews DROP COLUMN service;
+ALTER TABLE previews DROP COLUMN kind;

@@ -17,7 +17,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Disdemon/Slipway/internal/gitsource"
 	"github.com/Disdemon/Slipway/internal/jointoken"
+	"github.com/Disdemon/Slipway/internal/registry"
 	"github.com/Disdemon/Slipway/internal/state"
 	"github.com/Disdemon/Slipway/internal/state/statetest"
 	"github.com/Disdemon/Slipway/internal/workload"
@@ -373,6 +375,135 @@ func TestEnvironmentsAndPushes(t *testing.T) {
 	}
 	if err := cp.RemovePreview(ctx, "shop", "production", "x"); err == nil {
 		t.Fatal("removed production as a preview")
+	}
+}
+
+// A preview of a branch follows its pushes and goes with it, and one of an
+// image runs it in the place of its app.
+func TestPreviewsOfBranchesAndImages(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)
+	store := statetest.Open(t)
+	heads := map[string]string{"main": strings.Repeat("1", 40), "feature/gift-cards": strings.Repeat("2", 40)}
+	digest := "sha256:" + strings.Repeat("ab", 32)
+	cp, err := New(Config{
+		DataDir: t.TempDir(), Hosts: []string{"127.0.0.1"}, AgentEndpoint: "panel.example.com:7443",
+		ResolveBranch: func(_ context.Context, _, branch, _ string) (string, error) {
+			if heads[branch] == "" {
+				return "", errors.New("no such branch")
+			}
+			return heads[branch], nil
+		},
+		Branches: func(context.Context, string, string) ([]string, string, error) {
+			return []string{"feature/gift-cards", "main"}, "main", nil
+		},
+		ImageDigest: func(_ context.Context, image string) (string, error) {
+			if strings.HasSuffix(image, ":gone") {
+				return "", registry.ErrNoImage
+			}
+			return digest, nil
+		},
+		Logger: slog.New(slog.DiscardHandler), Now: func() time.Time { return now },
+	}, store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.AddJoinToken(ctx, state.JoinToken{ID: "tok", SecretHash: jointoken.HashSecret("s"), CreatedAt: now,
+		ExpiresAt: now.Add(time.Hour), UsesLeft: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.EnrollNode(ctx, "tok", "s", now, state.Node{ID: "n1", EnrolledAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cp.SetBuilder(ctx, "n1", &state.BuilderSettings{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cp.CreateProject(ctx, "shop"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cp.PutService(ctx, "shop", "", workload.Spec{Name: "web"}, state.ServiceOptions{
+		Git: &state.GitSource{Repository: "https://github.com/acme/shop"}, Domains: []state.Domain{{Host: "shop.com", Port: 3000}}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cp.PutService(ctx, "shop", "", workload.Spec{Name: "api", Image: "acme/api:1"}, state.ServiceOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	refused := func(of PreviewOf, want string) {
+		t.Helper()
+		if _, err := cp.CreatePreview(ctx, "shop", of); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%+v: %v, want %q", of, err, want)
+		}
+	}
+	refused(PreviewOf{Service: "web", Branch: "main"}, "previews are off")
+	if _, err := cp.SetPreviewSettings(ctx, "shop", state.PreviewSettings{Domain: "preview.example.com", Max: 2}); err != nil {
+		t.Fatal(err)
+	}
+	refused(PreviewOf{Service: "web"}, "name a branch or an image")
+	refused(PreviewOf{Service: "web", Branch: "main", Image: "x"}, "name a branch or an image")
+	refused(PreviewOf{Service: "web", Branch: "nope"}, "read branch nope")
+	refused(PreviewOf{Service: "api", Branch: "main"}, "is not built from a repository")
+	refused(PreviewOf{Service: "api", Image: "acme/api:gone"}, "no such image")
+	if list, err := cp.Branches(ctx, "shop", "", "web"); err != nil || len(list.Branches) != 2 || list.Default != "main" {
+		t.Errorf("branches %+v, %v", list, err)
+	}
+
+	made, err := cp.CreatePreview(ctx, "shop", PreviewOf{Service: "web", Branch: "feature/gift-cards"})
+	if err != nil || !made.Created || made.Preview.Environment != "gift-cards" || !slices.Equal(made.Building, []string{"web"}) {
+		t.Fatalf("made %+v, %v", made, err)
+	}
+	web, err := store.GetService(ctx, "shop", "gift-cards", "web")
+	if err != nil || web.Domains[0].Host != "web-shop-gift-cards.preview.example.com" || web.Git.Branch != "feature/gift-cards" ||
+		web.Spec.Env["SLIPWAY_PREVIEW"] != "true" || web.Spec.Env["SLIPWAY_PREVIEW_PR"] != "" {
+		t.Fatalf("web %+v, %v", web, err)
+	}
+	// Asked again it starts its time over, and makes no second one.
+	now = now.Add(time.Hour)
+	if again, err := cp.CreatePreview(ctx, "shop", PreviewOf{Service: "web", Branch: "feature/gift-cards"}); err != nil || again.Created ||
+		!again.Preview.ExpiresAt.After(made.Preview.ExpiresAt) || len(again.Building) != 0 {
+		t.Fatalf("again %+v, %v", again, err)
+	}
+
+	push := func(branch, after string, deleted bool) HookResult {
+		return cp.pushHook(ctx, "shop", "https://github.com/acme/shop.git", gitsource.Push{Ref: "refs/heads/" + branch, After: after, Deleted: deleted, Title: "Wrap it"})
+	}
+	next := strings.Repeat("3", 40)
+	if res := push("feature/gift-cards", next, false); res.Status != http.StatusAccepted || res.Message != "updated preview shop/gift-cards; building web" {
+		t.Fatalf("push: %+v", res)
+	}
+	if res := push("feature/gift-cards", next, false); res.Status != http.StatusOK || !strings.Contains(res.Message, "already at") {
+		t.Fatalf("the same push: %+v", res)
+	}
+	heads["feature/gift-cards"] = next
+	if again, err := cp.CreatePreview(ctx, "shop", PreviewOf{Service: "web", Branch: "feature/gift-cards"}); err != nil || again.Preview.Title != "Wrap it" {
+		t.Fatalf("asked again, it lost its title: %+v, %v", again.Preview, err)
+	}
+	if res := push("other", next, false); !strings.HasPrefix(res.Message, "ignored: no service") {
+		t.Fatalf("another branch: %+v", res)
+	}
+
+	// An image runs in the place of a service built from git, too.
+	image, err := cp.CreatePreview(ctx, "shop", PreviewOf{Service: "web", Image: "acme/web:2.0-rc1"})
+	if err != nil || image.Preview.Environment != "web-2-0-rc1" || len(image.Building) != 0 {
+		t.Fatalf("image %+v, %v", image, err)
+	}
+	web, err = store.GetService(ctx, "shop", "web-2-0-rc1", "web")
+	if err != nil || web.Git != nil || web.Spec.Image != "acme/web:2.0-rc1" || web.Spec.Digest != digest {
+		t.Fatalf("web %+v, %v", web, err)
+	}
+	if api, err := store.GetService(ctx, "shop", "web-2-0-rc1", "api"); err != nil || api.Spec.Image != "acme/api:1" {
+		t.Fatalf("api %+v, %v", api, err)
+	}
+	refused(PreviewOf{Service: "api", Image: "acme/api:2"}, "its limit")
+
+	if res := push("feature/gift-cards", strings.Repeat("0", 40), true); res.Status != http.StatusOK || res.Message != "removed preview shop/gift-cards" {
+		t.Fatalf("deleted: %+v", res)
+	}
+	now = now.Add(30 * 24 * time.Hour)
+	if err := cp.SweepPreviews(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if left, err := cp.ListPreviews(ctx, "shop"); err != nil || len(left) != 0 {
+		t.Fatalf("left %+v, %v", left, err)
 	}
 }
 

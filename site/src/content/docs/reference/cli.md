@@ -605,16 +605,23 @@ usage: slip projects | slip projects create <name> | slip projects rm [--service
 
 ```text
 Usage: slip previews [--project P]
+       slip previews create --project P --branch B|--image I <service>
        slip previews enable --project P --domain D [--base production] [--ttl 72h] [--max 5]
        slip previews env --project P
        slip previews env set|unset --project P KEY=VALUE...|KEY...
-       slip previews rm --project P pr-<N>
+       slip previews rm --project P <environment>
        slip previews disable --project P
 
 With previews on, each pull request into a git service's branch gets an
 environment of its own, pr-<N>: a copy of the base environment, built from
 the pull request and served at <service>-<project>-pr-<N>.<domain>. Point a
-wildcard DNS record for the domain at your servers. Previews start with
+wildcard DNS record for the domain at your servers.
+
+slip previews create makes one of any other branch of a service's repository,
+which then follows its pushes, or of an image in the service's place. Run it
+again to bring that preview up to date and start its time over.
+
+Previews start with
 empty volumes and get the base's variables but never its secrets, so keep
 passwords and keys as secrets (slip env set --secret). Variables set with
 slip previews env set apply to every preview.

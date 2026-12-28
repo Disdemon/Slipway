@@ -15,8 +15,20 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Preview environments: a temporary environment per pull request, copied
-// from a base environment. See docs/adr/0009-preview-environments.md.
+// Preview environments: a temporary environment per pull request, branch or
+// image, copied from a base environment. See
+// docs/adr/0009-preview-environments.md and
+// docs/adr/0105-branch-and-image-previews.md.
+
+// PreviewKind is what a preview is of.
+type PreviewKind string
+
+// What a preview is of.
+const (
+	PreviewPullRequest PreviewKind = "pull_request"
+	PreviewBranch      PreviewKind = "branch"
+	PreviewImage       PreviewKind = "image"
+)
 
 // ErrPreviewLimit is returned, wrapped in ErrConflict, when a project already
 // has as many previews as its settings allow.
@@ -95,17 +107,23 @@ func (s PreviewSettings) Normalized() (PreviewSettings, error) {
 	return s, nil
 }
 
-// Preview is an environment made for a pull request.
+// Preview is an environment made to try a pull request, a branch or an
+// image.
 type Preview struct {
 	// Project and Environment name the preview.
-	Project     string `json:"project"`
-	Environment string `json:"environment"`
-	// Repository is owner/name, and PR the pull request's number there.
-	Repository string `json:"repository"`
-	PR         int    `json:"pr"`
-	// Branch and Commit are the pull request's head as of the last update.
-	Branch    string    `json:"branch"`
-	Commit    string    `json:"commit"`
+	Project     string      `json:"project"`
+	Environment string      `json:"environment"`
+	Kind        PreviewKind `json:"kind"`
+	// Repository is owner/name of a pull request, and PR its number there; of
+	// a branch, it is the repository's URL.
+	Repository string `json:"repository,omitempty"`
+	PR         int    `json:"pr,omitempty"`
+	// Branch and Commit are the head as of the last update.
+	Branch string `json:"branch,omitempty"`
+	Commit string `json:"commit,omitempty"`
+	// Service is the one that runs Image, in an image's preview.
+	Service   string    `json:"service,omitempty"`
+	Image     string    `json:"image,omitempty"`
 	Title     string    `json:"title,omitempty"`
 	URL       string    `json:"url,omitempty"`
 	Author    string    `json:"author,omitempty"`
@@ -118,10 +136,29 @@ type Preview struct {
 // Label names the preview for people: project/environment.
 func (p Preview) Label() string { return p.Project + "/" + p.Environment }
 
-// PreviewRequest asks for a pull request's preview to be made or updated.
+// Of names what it is a preview of.
+func (p Preview) Of() string { return previewOf(p.Kind, p.PR, p.Branch, p.Service, p.Image) }
+
+func previewOf(kind PreviewKind, pr int, branch, service, image string) string {
+	switch kind {
+	case PreviewBranch:
+		return "branch " + branch
+	case PreviewImage:
+		return service + " with " + image
+	}
+	return fmt.Sprintf("pull request #%d", pr)
+}
+
+// PreviewRequest asks for a preview to be made or updated.
 type PreviewRequest struct {
 	// Project is the project to preview.
 	Project string
+	// Kind is what it is of; empty is a pull request.
+	Kind PreviewKind
+	// Service runs Image at Digest, in an image's preview.
+	Service string
+	Image   string
+	Digest  string
 	// RepoURL is the repository as its services name it, normalized; its
 	// services build the pull request.
 	RepoURL string
@@ -162,18 +199,59 @@ type PreviewSync struct {
 	Change  Change
 }
 
-// previewEnvironmentNames are the names a pull request's preview tries, in
-// order: pr-12, then pr-12-2 and so on.
-func previewEnvironmentNames(pr int) []string {
+// previewEnvironmentNames are the names a preview tries, in order: pr-12,
+// then pr-12-2 and so on. A branch's has the last part of its name, and an
+// image's the service and the tag.
+func previewEnvironmentNames(req PreviewRequest) []string {
+	name := "pr-" + strconv.Itoa(req.PR)
+	switch req.Kind {
+	case PreviewBranch:
+		name = environmentNameOf(req.Branch[strings.LastIndexByte(req.Branch, '/')+1:], "branch")
+	case PreviewImage:
+		name = environmentNameOf(req.Service+"-"+imageVersion(req.Image), "image")
+	}
 	var names []string
 	for i := 1; i <= 9; i++ {
-		name := "pr-" + strconv.Itoa(pr)
+		next := name
 		if i > 1 {
-			name += "-" + strconv.Itoa(i)
+			next = strings.TrimRight(name[:min(len(name), maxEnvironmentName-2)], "-") + "-" + strconv.Itoa(i)
 		}
-		names = append(names, name)
+		names = append(names, next)
 	}
 	return names
+}
+
+const maxEnvironmentName = 20
+
+// environmentNameOf makes the name of an environment out of any text. Names
+// like pr-12 stay for pull requests.
+func environmentNameOf(text, fallback string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(text) {
+		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' {
+			b.WriteRune(r)
+		} else if b.Len() > 0 && !strings.HasSuffix(b.String(), "-") {
+			b.WriteByte('-')
+		}
+	}
+	name := b.String()
+	name = strings.Trim(name[:min(len(name), maxEnvironmentName)], "-")
+	if name == "" || name == DefaultEnvironment || reservedEnvironmentRe.MatchString(name) {
+		return fallback
+	}
+	return name
+}
+
+// imageVersion is an image's tag, or the start of its digest.
+func imageVersion(image string) string {
+	image, digest, _ := strings.Cut(image, "@")
+	if i := strings.LastIndexByte(image, ':'); i > strings.LastIndexByte(image, '/') {
+		return image[i+1:]
+	}
+	if _, hash, ok := strings.Cut(digest, ":"); ok {
+		return hash[:min(len(hash), 8)]
+	}
+	return "latest"
 }
 
 // previewHost is a preview service's domain:
@@ -242,13 +320,13 @@ func previewEnv(base, names, overrides, own map[string]string) map[string]string
 	return env
 }
 
-const previewSelect = `SELECT p.name, e.name, pv.repository, pv.pr, pv.branch, pv.commit, pv.title, pv.url,
+const previewSelect = `SELECT p.name, e.name, pv.kind, pv.service, pv.image, pv.repository, pv.pr, pv.branch, pv.commit, pv.title, pv.url,
 	pv.author, coalesce(pv.comment_id, 0), pv.created_at, pv.updated_at, pv.expires_at
 	FROM previews pv JOIN environments e ON e.id = pv.environment_id JOIN projects p ON p.id = pv.project_id`
 
 func scanPreview(row pgx.Row) (Preview, error) {
 	var p Preview
-	err := row.Scan(&p.Project, &p.Environment, &p.Repository, &p.PR, &p.Branch, &p.Commit, &p.Title, &p.URL,
+	err := row.Scan(&p.Project, &p.Environment, &p.Kind, &p.Service, &p.Image, &p.Repository, &p.PR, &p.Branch, &p.Commit, &p.Title, &p.URL,
 		&p.Author, &p.CommentID, &p.CreatedAt, &p.UpdatedAt, &p.ExpiresAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return p, ErrNotFound
@@ -261,7 +339,7 @@ func listPreviews(ctx context.Context, q querier, where string, args ...any) ([]
 	if where != "" {
 		sql += " WHERE " + where
 	}
-	rows, err := q.Query(ctx, sql+" ORDER BY p.name, pv.repository, pv.pr", args...)
+	rows, err := q.Query(ctx, sql+" ORDER BY p.name, pv.kind DESC, pv.repository, pv.pr, pv.created_at", args...)
 	if err != nil {
 		return nil, err
 	}
@@ -296,8 +374,13 @@ func (s *PostgresStore) GetPreview(ctx context.Context, project, env string) (Pr
 
 // PreviewByPR implements Store.
 func (s *PostgresStore) PreviewByPR(ctx context.Context, project, repository string, pr int) (Preview, error) {
-	return scanPreview(s.pool.QueryRow(ctx, previewSelect+" WHERE p.name = $1 AND pv.repository = $2 AND pv.pr = $3",
+	return scanPreview(s.pool.QueryRow(ctx, previewSelect+" WHERE p.name = $1 AND pv.repository = $2 AND pv.pr = $3 AND pv.kind = 'pull_request'",
 		project, repository, pr))
+}
+
+// PreviewsOfBranch implements Store.
+func (s *PostgresStore) PreviewsOfBranch(ctx context.Context, project, repository, branch string) ([]Preview, error) {
+	return listPreviews(ctx, s.pool, "pv.kind = 'branch' AND pv.repository = $1 AND pv.branch = $2 AND ($3 = '' OR p.name = $3)", repository, branch, project)
 }
 
 // ExpiredPreviews implements Store.
@@ -366,26 +449,39 @@ func (s *PostgresStore) SetPreviewSettings(ctx context.Context, project string, 
 	return out, err
 }
 
-// SyncPreview makes a pull request's preview, or brings it up to date with
-// the pull request's head and the base environment's services, as one step.
+// SyncPreview makes a preview, or brings it up to date with the head of its
+// branch and the base environment's services, as one step.
 func (s *PostgresStore) SyncPreview(ctx context.Context, req PreviewRequest, now time.Time) (PreviewSync, error) {
 	var out PreviewSync
-	switch {
-	case req.PR < 1:
-		return out, kindError(ErrInvalid, fmt.Errorf("pull request number %d is not valid", req.PR))
-	case !ValidCommit(req.Commit):
-		return out, kindError(ErrInvalid, fmt.Errorf("commit %q must be a full SHA", req.Commit))
-	case req.Repository == "" || len(req.Repository) > 200:
-		return out, kindError(ErrInvalid, errors.New("the pull request's repository is missing"))
+	if req.Kind == "" {
+		req.Kind = PreviewPullRequest
 	}
-	source, err := GitSource{Repository: req.RepoURL, Branch: req.Branch}.Normalized()
-	if err != nil {
-		return out, kindError(ErrInvalid, err)
+	if req.Kind == PreviewImage {
+		if req.Service == "" || req.Image == "" {
+			return out, kindError(ErrInvalid, errors.New("name the service and the image to try"))
+		}
+	} else {
+		source, err := GitSource{Repository: req.RepoURL, Branch: req.Branch}.Normalized()
+		if err != nil {
+			return out, kindError(ErrInvalid, err)
+		}
+		req.RepoURL, req.Branch, req.Service, req.Image = source.Repository, source.Branch, "", ""
+		if req.Kind == PreviewBranch {
+			req.Repository = req.RepoURL
+		}
+		switch {
+		case req.Kind == PreviewPullRequest && req.PR < 1:
+			return out, kindError(ErrInvalid, fmt.Errorf("pull request number %d is not valid", req.PR))
+		case !ValidCommit(req.Commit):
+			return out, kindError(ErrInvalid, fmt.Errorf("commit %q must be a full SHA", req.Commit))
+		case req.Repository == "" || len(req.Repository) > 200 && req.Kind == PreviewPullRequest:
+			return out, kindError(ErrInvalid, errors.New("the pull request's repository is missing"))
+		}
 	}
-	req.RepoURL, req.Branch = source.Repository, source.Branch
+	what := previewOf(req.Kind, req.PR, req.Branch, req.Service, req.Image)
 	req.Title, req.URL, req.Author = clip(req.Title, 200), clip(req.URL, 500), clip(req.Author, 100)
 
-	err = s.placementTx(ctx, func(tx pgx.Tx) error {
+	err := s.placementTx(ctx, func(tx pgx.Tx) error {
 		out = PreviewSync{}
 		var projectID string
 		var raw []byte
@@ -416,8 +512,9 @@ func (s *PostgresStore) SyncPreview(ctx context.Context, req PreviewRequest, now
 		var envID, name string
 		err = tx.QueryRow(ctx,
 			`SELECT pv.environment_id, e.name FROM previews pv JOIN environments e ON e.id = pv.environment_id
-			 WHERE pv.project_id = $1 AND pv.repository = $2 AND pv.pr = $3`,
-			projectID, req.Repository, req.PR).Scan(&envID, &name)
+			 WHERE pv.project_id = $1 AND pv.kind = $2 AND pv.repository = $3 AND pv.pr = $4
+			 AND ($2 <> 'branch' OR pv.branch = $5) AND pv.service = $6 AND pv.image = $7`,
+			projectID, req.Kind, req.Repository, req.PR, req.Branch, req.Service, req.Image).Scan(&envID, &name)
 		switch {
 		case errors.Is(err, pgx.ErrNoRows):
 			var count int
@@ -427,7 +524,7 @@ func (s *PostgresStore) SyncPreview(ctx context.Context, req PreviewRequest, now
 			if count >= settings.Max {
 				return kindError(ErrConflict, fmt.Errorf("%w: project %s already has %d preview(s), its limit", ErrPreviewLimit, req.Project, count))
 			}
-			for _, candidate := range previewEnvironmentNames(req.PR) {
+			for _, candidate := range previewEnvironmentNames(req) {
 				id := newID("env")
 				tag, err := tx.Exec(ctx,
 					`INSERT INTO environments (id, project_id, name, created_at) VALUES ($1, $2, $3, $4)
@@ -441,20 +538,21 @@ func (s *PostgresStore) SyncPreview(ctx context.Context, req PreviewRequest, now
 				}
 			}
 			if envID == "" {
-				return kindError(ErrConflict, fmt.Errorf("no free environment name for the preview of pull request #%d", req.PR))
+				return kindError(ErrConflict, fmt.Errorf("no free environment name for the preview of %s", what))
 			}
 			if _, err := tx.Exec(ctx,
-				`INSERT INTO previews (environment_id, project_id, repository, pr, branch, commit, title, url, author, created_at, updated_at, expires_at)
-				 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10, $11)`,
-				envID, projectID, req.Repository, req.PR, req.Branch, req.Commit, req.Title, req.URL, req.Author, now, expires); err != nil {
+				`INSERT INTO previews (environment_id, project_id, repository, pr, branch, commit, title, url, author, created_at, updated_at, expires_at, kind, service, image)
+				 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10, $11, $12, $13, $14)`,
+				envID, projectID, req.Repository, req.PR, req.Branch, req.Commit, req.Title, req.URL, req.Author, now, expires, req.Kind, req.Service, req.Image); err != nil {
 				return err
 			}
 			out.Created = true
 		case err != nil:
 			return err
 		default:
+			// Who asks for the same commit again does not say its title.
 			if _, err := tx.Exec(ctx,
-				`UPDATE previews SET branch = $2, commit = $3, title = $4, url = $5, author = $6, updated_at = $7, expires_at = $8
+				`UPDATE previews SET branch = $2, commit = $3, title = CASE WHEN $4 = '' AND commit = $3 THEN title ELSE $4 END, url = $5, author = $6, updated_at = $7, expires_at = $8
 				 WHERE environment_id = $1`,
 				envID, req.Branch, req.Commit, req.Title, req.URL, req.Author, now, expires); err != nil {
 				return err
@@ -471,6 +569,15 @@ func (s *PostgresStore) SyncPreview(ctx context.Context, req PreviewRequest, now
 		current, err := s.listServices(ctx, tx, "s.environment_id = $1", envID)
 		if err != nil {
 			return err
+		}
+		if req.Kind == PreviewImage {
+			i := slices.IndexFunc(bases, func(b Service) bool { return b.Name == req.Service })
+			switch {
+			case i < 0:
+				return kindError(ErrInvalid, fmt.Errorf("%s has no service %s to try an image with", scopeLabel(req.Project, settings.Base), req.Service))
+			case bases[i].Database != nil:
+				return kindError(ErrInvalid, fmt.Errorf("%s is a database: a preview has one of its own, of the same version", req.Service))
+			}
 		}
 		stale := map[string]Service{}
 		for _, svc := range current {
@@ -502,7 +609,10 @@ func (s *PostgresStore) SyncPreview(ctx context.Context, req PreviewRequest, now
 			if settings.SleepAfter != 0 && b.Database == nil {
 				settingsOut.sleepAfter = &settings.SleepAfter
 			}
-			own := map[string]string{"SLIPWAY_PREVIEW": "true", "SLIPWAY_PREVIEW_PR": strconv.Itoa(req.PR)}
+			own := map[string]string{"SLIPWAY_PREVIEW": "true"}
+			if req.Kind == PreviewPullRequest {
+				own["SLIPWAY_PREVIEW_PR"] = strconv.Itoa(req.PR)
+			}
 			if len(b.Domains) > 0 {
 				domains, err := normalizeDomains([]Domain{{Host: previewHost(b.Name, req.Project, name, settings.Domain), Port: b.Domains[0].Port, Rules: previewRules(b.Domains)}})
 				if err != nil {
@@ -513,6 +623,8 @@ func (s *PostgresStore) SyncPreview(ctx context.Context, req PreviewRequest, now
 			build, noBuild, fromBase := false, false, false
 			keep := slices.Contains(req.Keep, b.Name) && stale[b.Name].Spec.Image != ""
 			switch {
+			case b.Name == req.Service:
+				spec.Image, spec.Digest = req.Image, req.Digest
 			case b.Git != nil && b.Git.Repository == req.RepoURL:
 				g := *b.Git
 				g.Branch = req.Branch
@@ -548,7 +660,7 @@ func (s *PostgresStore) SyncPreview(ctx context.Context, req PreviewRequest, now
 			}
 		}
 		res, err := s.copyServices(ctx, tx, req.Project, name, items, now, req.Commit,
-			fmt.Sprintf("preview of pull request #%d", req.PR))
+			"preview of "+what)
 		if err != nil {
 			return err
 		}
