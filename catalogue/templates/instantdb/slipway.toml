@@ -6,13 +6,13 @@
     command = ["java", "-Djava.awt.headless=true", "-server", "-jar", "target/instant-standalone.jar"]
     work_dir = "/app"
     domains = ["{{domain}}:8888"]
+    secrets = ["AWS_SECRET_ACCESS_KEY"]
     wait_for = ["instantdb-postgres"]
     [services.instantdb.health]
       timeout = "5m"
     [services.instantdb.env]
-      AWS_ACCESS_KEY_ID = "FILL-YOUR-CREDENTIALS"
+      AWS_ACCESS_KEY_ID = "{{aws_access_key_id}}"
       AWS_REGION = "us-east-1"
-      AWS_SECRET_ACCESS_KEY = "FILL-YOUR-CREDENTIALS"
       DATABASE_URL = "postgresql://instant:${{instantdb-postgres.POSTGRES_PASSWORD}}@${{instantdb-postgres.SLIPWAY_PRIVATE_HOST}}:5432/instant"
       HOST = "0.0.0.0"
       NODE_ENV = "production"

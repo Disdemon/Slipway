@@ -15,6 +15,7 @@
     domains = ["{{mcpspan_api_domain}}:6271"]
     secrets = ["API_KEY_SECRET"]
     pre_deploy = "./node_modules/.bin/node-pg-migrate up"
+    wait_for = ["mcpspan-db"]
     [services.mcpspan-api.health]
       timeout = "5m"
     [services.mcpspan-api.env]

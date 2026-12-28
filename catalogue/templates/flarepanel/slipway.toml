@@ -25,8 +25,8 @@
     image = "ghcr.io/flarepanel-dev/flarepanel-api:1.0.0"
     volumes = ["flarepanel-app-data:/data"]
     secrets = ["COOKIE_SECRET", "ENCRYPTION_KEY"]
-    pre_deploy = "bun ./scripts/migrate-sqlite.ts && bun ./scripts/migrate-code.ts"
-    wait_for = ["flarepanel-redis", "flarepanel-redpanda"]
+    pre_deploy = "cd /app/packages/db && bun ./scripts/migrate-sqlite.ts && bun ./scripts/migrate-code.ts"
+    wait_for = ["flarepanel-clickhouse", "flarepanel-redis", "flarepanel-redpanda"]
     [services.flarepanel-app.env]
       ALLOW_INVITATION = "true"
       ALLOW_REGISTRATION = "false"

@@ -66,7 +66,7 @@ notes = "A community template converted from Coolify's catalogue; Slipway has no
   [generate.cap]
     CAP_AWS_ACCESS_KEY = "input:cap_aws_access_key"
     CAP_AWS_SECRET_KEY = "input:cap_aws_secret_key"
-    DATABASE_ENCRYPTION_KEY = "alnum:64"
+    DATABASE_ENCRYPTION_KEY = "hex:32"
     NEXTAUTH_SECRET = "alnum:64"
 
 [check]

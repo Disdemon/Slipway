@@ -13,7 +13,7 @@
       REDMINE_DB_DATABASE = "redmine-db"
       REDMINE_DB_PASSWORD = "${{redmine-postgresql.POSTGRES_PASSWORD}}"
       REDMINE_DB_PORT = "5432"
-      REDMINE_DB_POSTGRES = "postgresql"
+      REDMINE_DB_POSTGRES = "${{redmine-postgresql.SLIPWAY_PRIVATE_HOST}}"
       REDMINE_DB_USERNAME = "postgres"
 
 [databases]

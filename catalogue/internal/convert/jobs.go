@@ -1,6 +1,7 @@
 package convert
 
 import (
+	_ "embed" // fixes.yaml
 	"fmt"
 	"regexp"
 	"slices"
@@ -69,15 +70,55 @@ func Jobs(root *yaml.Node) (commands map[string]string, after map[string][]strin
 		if err != nil || MapValue(job.body, "entrypoint") != nil || out[o.name] != "" {
 			continue
 		}
+		// It runs in the other's folder now.
+		if dir := MapValue(job.body, "working_dir"); dir != nil && !strings.ContainsAny(dir.Value, " '\"$`;&|") {
+			if at := MapValue(o.body, "working_dir"); at == nil || at.Value != dir.Value {
+				command = "cd " + dir.Value + " && " + command
+			}
+		}
 		out[o.name] = command
 		DeleteKey(services, job.name)
+		// The service that runs it now needs what it needed, and others
+		// that waited for it wait for that service.
+		if n := MapValue(job.body, "depends_on"); n != nil && n.Kind == yaml.MappingNode {
+			for j := 0; j+1 < len(n.Content); j += 2 {
+				if c := MapValue(n.Content[j+1], "condition"); c != nil {
+					waitFor(o.body, n.Content[j].Value, c.Value)
+				}
+			}
+		}
 		for _, s := range all {
-			if n := MapValue(s.body, "depends_on"); n != nil && n.Kind == yaml.MappingNode {
+			if n := MapValue(s.body, "depends_on"); n != nil && n.Kind == yaml.MappingNode && MapValue(n, job.name) != nil {
 				DeleteKey(n, job.name)
+				if s.name != o.name && !needs(services, o.name, s.name, nil) {
+					waitFor(s.body, o.name, "service_healthy")
+					after[s.name] = append(after[s.name], o.name)
+				}
 			}
 		}
 	}
 	return out, after
+}
+
+// waitFor makes a service wait for another, unless it does already.
+func waitFor(body *yaml.Node, name, condition string) {
+	word := func(s string) *yaml.Node { return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: s} }
+	n := MapValue(body, "depends_on")
+	if n == nil {
+		n = &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+		body.Content = append(body.Content, word("depends_on"), n)
+	}
+	if n.Kind == yaml.MappingNode && MapValue(n, name) == nil {
+		n.Content = append(n.Content, word(name), &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Content: []*yaml.Node{word("condition"), word(condition)}})
+	}
+}
+
+// needs reports whether a service waits for another, itself or through
+// others.
+func needs(services *yaml.Node, name, other string, seen []string) bool {
+	return slices.ContainsFunc(items(MapValue(services, name), "depends_on"), func(on string) bool {
+		return on == other || !slices.Contains(seen, on) && needs(services, on, other, append(seen, name))
+	})
 }
 
 // inOrder makes a plain depends_on wait until what it names runs, or is done.
@@ -189,27 +230,90 @@ func commandLine(n *yaml.Node) (string, error) {
 	return strings.ReplaceAll(line, "\x00", "$"), nil
 }
 
-// fixes are the addresses of an app's own parts that it only finds because
-// Compose calls them what the app expects, by app and service.
-var fixes = map[string]map[string][][2]string{
-	"immich":     {"immich": {{"DB_HOSTNAME", "database"}, {"REDIS_HOSTNAME", "redis"}, {"IMMICH_MACHINE_LEARNING_URL", "http://immich-machine-learning:3003"}}},
-	"linkwarden": {"linkwarden": {{"MEILI_HOST", "http://meilisearch:7700"}}},
+// fixesFile is what to lay over each app's Compose file.
+//
+//go:embed fixes.yaml
+var fixesFile []byte
+
+// Fix lays what is known to be missing or wrong over an app's Compose file.
+// Two catalogues may have an app of one name with other services: only one
+// with an image is added.
+func Fix(app string, root *yaml.Node) {
+	var doc yaml.Node
+	if err := yaml.Unmarshal(fixesFile, &doc); err != nil {
+		panic(err) // it is part of this program
+	}
+	services, over := MapValue(root, "services"), MapValue(doc.Content[0], app)
+	if services == nil || over == nil {
+		return
+	}
+	for i := len(over.Content) - 2; i >= 0; i -= 2 {
+		if MapValue(services, over.Content[i].Value) == nil && MapValue(over.Content[i+1], "image") == nil {
+			over.Content = slices.Delete(over.Content, i, i+2)
+		}
+	}
+	overlay(services, over)
 }
 
-// Fix writes them into the app's Compose file.
-func Fix(app string, root *yaml.Node) {
-	services := MapValue(root, "services")
-	for name, vars := range fixes[app] {
-		env := MapValue(MapValue(services, name), "environment")
-		if env == nil {
-			continue
-		}
-		for _, v := range vars {
-			if env.Kind == yaml.SequenceNode {
-				env.Content = append(env.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: v[0] + "=" + v[1]})
-			} else {
-				env.Content = append(env.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: v[0]}, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: v[1]})
+// overlay lays one map over another. The variables and depends_on of a
+// service can be a list in one and a map in the other.
+func overlay(base, over *yaml.Node) {
+	for i := 0; i+1 < len(over.Content); i += 2 {
+		key, v := over.Content[i], over.Content[i+1]
+		had := MapValue(base, key.Value)
+		switch {
+		case v.Tag == "!!null":
+			DeleteKey(base, key.Value)
+		case had == nil:
+			base.Content = append(base.Content, key, v)
+		case key.Value == "environment":
+			vars := map[string]*yaml.Node{}
+			var names []string
+			for j := 0; j < len(v.Content); j++ {
+				name, value := v.Content[j].Value, v.Content[j]
+				if v.Kind == yaml.MappingNode {
+					j++
+					value = v.Content[j]
+				} else {
+					n, text, _ := strings.Cut(name, "=")
+					name, value = n, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: text}
+				}
+				vars[name], names = value, append(names, name)
 			}
+			for _, name := range names {
+				setVariable(had, name, vars[name])
+			}
+		case key.Value == "depends_on":
+			for _, name := range v.Content {
+				if had.Kind == yaml.MappingNode && MapValue(had, name.Value) == nil {
+					had.Content = append(had.Content, name, &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"})
+				} else if had.Kind == yaml.SequenceNode {
+					had.Content = append(had.Content, name)
+				}
+			}
+		case had.Kind == yaml.MappingNode && v.Kind == yaml.MappingNode:
+			overlay(had, v)
+		default:
+			*had = *v
 		}
+	}
+}
+
+// setVariable sets a variable of a service, or takes it out for null.
+func setVariable(env *yaml.Node, name string, v *yaml.Node) {
+	if env.Kind == yaml.MappingNode {
+		DeleteKey(env, name)
+	} else {
+		env.Content = slices.DeleteFunc(env.Content, func(n *yaml.Node) bool {
+			k, _, _ := strings.Cut(n.Value, "=")
+			return k == name
+		})
+	}
+	switch {
+	case v.Tag == "!!null":
+	case env.Kind == yaml.MappingNode:
+		env.Content = append(env.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: name}, v)
+	default:
+		env.Content = append(env.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: name + "=" + v.Value})
 	}
 }

@@ -1,6 +1,6 @@
 # Coolify import report
 
-Written by `go run ./catalogue/cmd/import-coolify`. 216 templates converted, 188 left out:
+Written by `go run ./catalogue/cmd/import-coolify`. 215 templates converted, 189 left out:
 
 - airbyte: variable bucket is not set: it was left empty
 - anythingllm: anything-llm: cap_add SYS_ADMIN is not supported: it gives the app rights over its server
@@ -35,6 +35,7 @@ Written by `go run ./catalogue/cmd/import-coolify`. 216 templates converted, 188
 - dozzle: dozzle: volume /var/run/docker.sock:/var/run/docker.sock is a bind mount, which is not supported: use a named volume, or if it is a file, add it to the service's config files
 - edgedb: marked ignore in Coolify
 - elasticsearch-with-kibana: service elasticsearch would be named elasticsearch-with-kibana-elasticsearch, which is too long
+- electricsql: the template from Dokploy's catalogue is the more complete one
 - emqx-enterprise: emqx publishes a port on its server, which could clash with another app's
 - ente-photos-with-s3: input ente_photos_with_s3_albums_domain is not a name an input can have
 - ente-photos: postgres: uses SERVICE_DB_NAME, which Slipway does not make

@@ -8,5 +8,5 @@
     [services.barrage.health]
       timeout = "5m"
     [services.barrage.env]
-      DELUGE_URL = "http://your-deluge-ip:8112"
-      NEXTAUTH_URL = "http://"
+      DELUGE_URL = "{{deluge_url}}"
+      NEXTAUTH_URL = "https://{{domain}}"

@@ -13,5 +13,5 @@ notes = "A community template converted from Dokploy's templates; Slipway has no
 
 [check]
   path = "/"
-  status = 0
+  status = 502
   contains = ""

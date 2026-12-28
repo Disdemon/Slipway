@@ -5,6 +5,7 @@
     image = "caddy:2-alpine"
     domains = ["{{domain}}"]
     volumes = ["semantius-caddy-data:/data", "semantius-caddy-config:/config"]
+    wait_for = ["semantius-nginx", "semantius-postgrest"]
     [services.semantius.files]
       "/etc/caddy/Caddyfile" = "FILE_ETC_CADDY_CADDYFILE"
     [services.semantius.health]

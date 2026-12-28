@@ -7,6 +7,14 @@ source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates
 show = ["barrage.BARRAGE_PASSWORD", "barrage.DELUGE_PASSWORD"]
 notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
 
+[[inputs]]
+  key = "deluge_url"
+  label = "DELUGE_URL"
+  hint = "Required by the app."
+  kind = "text"
+  default = "http://deluge:8112"
+  optional = false
+
 [generate]
   [generate.barrage]
     BARRAGE_PASSWORD = "alnum:16"

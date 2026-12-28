@@ -5,6 +5,7 @@
     image = "electerious/ackee:3.4.2"
     domains = ["{{domain}}:3000"]
     secrets = ["ACKEE_PASSWORD"]
+    wait_for = ["ackee-mongo"]
     [services.ackee.health]
       timeout = "5m"
     [services.ackee.env]
@@ -14,6 +15,6 @@
 [databases]
   [databases.ackee-mongo]
     engine = "mongodb"
-    version = "4"
+    version = "7.0"
     [databases.ackee-mongo.env]
       MONGO_INITDB_ROOT_USERNAME = "mongo"

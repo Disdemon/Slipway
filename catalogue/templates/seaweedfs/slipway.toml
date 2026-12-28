@@ -3,7 +3,7 @@
 [services]
   [services.seaweedfs]
     image = "chrislusf/seaweedfs:4.02"
-    command = ["-v=0", "filer", "-defaultReplicaPlacement=000", "-master=seaweedfs-master:9333", "-ip=filer", "-ip.bind=0.0.0.0", "-port=8888"]
+    command = ["-v=0", "filer", "-defaultReplicaPlacement=000", "-master=seaweedfs-master:9333", "-ip=seaweedfs", "-ip.bind=0.0.0.0", "-port=8888"]
     domains = ["filer.{{domain}}:8888"]
     volumes = ["seaweedfs-filer:/data"]
     memory = "1024m"
@@ -14,7 +14,7 @@
       WEED_MASTER = "${{seaweedfs-master.SLIPWAY_PRIVATE_HOST}}:9333"
   [services.seaweedfs-master]
     image = "chrislusf/seaweedfs:4.02"
-    command = ["-v=0", "master", "-volumeSizeLimitMB=10240", "-ip=master", "-ip.bind=0.0.0.0", "-port=9333", "-mdir=/data/master"]
+    command = ["-v=0", "master", "-volumeSizeLimitMB=10240", "-ip=seaweedfs-master", "-ip.bind=0.0.0.0", "-port=9333", "-mdir=/data/master"]
     domains = ["master.{{seaweedfs_master_domain}}:9333"]
     volumes = ["seaweedfs-master-master:/data/master"]
     memory = "512m"
@@ -26,6 +26,7 @@
     domains = ["s3.{{seaweedfs_s3_domain}}:8333"]
     secrets = ["AWS_SECRET_ACCESS_KEY"]
     memory = "512m"
+    wait_for = ["seaweedfs"]
     [services.seaweedfs-s3.health]
       timeout = "5m"
     [services.seaweedfs-s3.env]

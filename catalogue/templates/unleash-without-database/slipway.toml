@@ -3,7 +3,7 @@
 [services]
   [services.unleash-without-database]
     image = "unleashorg/unleash-server:8.3.1"
-    command = ["node", "index.js"]
+    command = ["node", "dist/server.js"]
     domains = ["{{domain}}:4242"]
     secrets = ["UNLEASH_DEFAULT_ADMIN_PASSWORD"]
     [services.unleash-without-database.health]

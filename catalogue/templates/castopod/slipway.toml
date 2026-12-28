@@ -12,6 +12,7 @@
     [services.castopod.env]
       CP_BASEURL = "https://{{domain}}"
       CP_CACHE_HANDLER = "redis"
+      CP_DATABASE_HOSTNAME = "${{castopod-mariadb.SLIPWAY_PRIVATE_HOST}}"
       CP_DISABLE_HTTPS = "1"
       CP_REDIS_HOST = "${{castopod-redis.SLIPWAY_PRIVATE_HOST}}"
       CP_REDIS_PASSWORD = "${{castopod-redis.REDIS_PASSWORD}}"

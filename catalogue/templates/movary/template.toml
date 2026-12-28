@@ -6,6 +6,10 @@ tags = ["media", "movies", "movie-tracker", "self-hosted", "plex", "jellyfin", "
 source = "Converted from Dokploy's templates (MIT), github.com/Dokploy/templates"
 notes = "A community template converted from Dokploy's templates; Slipway has not deploy-tested it.\nOpen https://{{domain}} once it is running."
 
+[generate]
+  [generate.movary]
+    APPLICATION_SECRET = "hex:32"
+
 [check]
   path = "/"
   status = 0
