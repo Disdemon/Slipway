@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { Fragment, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { api, can, roleTitle, type Token, type User } from '../api'
 import { fullDay } from '../clock'
 import { useCluster } from '../cluster'
@@ -28,20 +28,21 @@ import { PasskeysCard, SSOCard } from './SignInMethods'
 
 type Section = 'account' | 'appearance' | 'tools' | 'tokens' | 'team' | 'git' | 'registries' | 'servers' | 'scanning' | 'templates' | 'backups' | 'notifications' | 'logs' | 'ai' | 'updates'
 
-const sections: { id: Section; label: string; icon: IconName; about: string; admin?: boolean }[] = [
-  { id: 'account', label: 'Account', icon: 'lock', about: 'Your password and how you sign in.' },
+// group starts a part of the list.
+const sections: { id: Section; label: string; icon: IconName; about: string; admin?: boolean; group?: string }[] = [
+  { id: 'account', group: 'You', label: 'Account', icon: 'lock', about: 'Your password and how you sign in.' },
   { id: 'appearance', label: 'Appearance', icon: 'sun', about: 'How the dashboard looks to you, in every browser you sign in with.' },
   { id: 'tools', label: 'AI tools', icon: 'terminal', about: 'Let Claude, Cursor and other AI tools work with your apps, as you.' },
   { id: 'tokens', label: 'API tokens', icon: 'key', about: 'Keys for scripts and CI.' },
-  { id: 'team', label: 'Team', icon: 'user', about: 'Who can sign in here, and what they may do.', admin: true },
-  { id: 'git', label: 'Git', icon: 'git', about: 'Where your code lives, so pushes deploy.', admin: true },
+  { id: 'git', group: 'Connections', label: 'Git', icon: 'git', about: 'Where your code lives, so pushes deploy.', admin: true },
   { id: 'registries', label: 'Registries', icon: 'box', about: 'Sign-ins for the places that hold your private images.', admin: true },
   { id: 'servers', label: 'Cloud and DNS', icon: 'globe', about: 'Accounts Slipway may make servers, DNS records and certificates with.', admin: true },
-  { id: 'scanning', label: 'Image scanning', icon: 'shield', about: 'Known security holes in what your apps are made of.', admin: true },
   { id: 'templates', label: 'Templates', icon: 'layers', about: 'Where ready-made apps come from.', admin: true },
+  { id: 'team', group: 'Team and safety', label: 'Team', icon: 'user', about: 'Who can sign in here, and what they may do.', admin: true },
+  { id: 'scanning', label: 'Image scanning', icon: 'shield', about: 'Known security holes in what your apps are made of.', admin: true },
   { id: 'backups', label: 'Backups', icon: 'disk', about: 'Where backups go, and a copy of Slipway itself.', admin: true },
   { id: 'notifications', label: 'Alerts and email', icon: 'bell', about: 'What Slipway warns about, and the server it sends email with.', admin: true },
-  { id: 'logs', label: 'Logs and audit', icon: 'terminal', about: 'How long logs are kept, and who did what.', admin: true },
+  { id: 'logs', group: 'Slipway', label: 'Logs and audit', icon: 'terminal', about: 'How long logs are kept, and who did what.', admin: true },
   { id: 'ai', label: 'AI', icon: 'sparkle', about: 'Diagnosis, and what it may change without asking.', admin: true },
   { id: 'updates', label: 'Updates', icon: 'refresh', about: 'The version of Slipway that runs.', admin: true },
 ]
@@ -210,11 +211,14 @@ export function Settings({ user, onUser, onSignOut }: { user: User; onUser: (u: 
     <Page title="Settings">
       <div className="gap-10 lg:flex">
         <nav aria-label="Settings" className="-mx-4 mb-6 flex gap-1 overflow-x-auto border-b border-line px-4 pb-3 [scrollbar-width:none] sm:-mx-8 sm:px-8 lg:sticky lg:top-8 lg:mx-0 lg:mb-0 lg:w-48 lg:shrink-0 3xl:w-56 lg:flex-col lg:self-start lg:border-0 lg:p-0">
-          {sections.filter((x) => admin || !x.admin).map((x) => (
-            <Link key={x.id} to={`/settings#${x.id}`} keepScroll
+          {sections.filter((x) => admin || !x.admin).map((x, i) => (
+            <Fragment key={x.id}>
+            {x.group && <h3 className={`px-2.5 pb-1 text-xs font-medium text-zinc-500 max-lg:hidden ${i ? 'pt-4' : ''}`}>{x.group}</h3>}
+            <Link to={`/settings#${x.id}`} keepScroll
               className={`flex h-9 shrink-0 items-center gap-2.5 rounded-lg px-2.5 text-sm transition-colors ${x.id === at ? 'bg-raised font-medium text-zinc-100' : 'text-zinc-400 hover:bg-raised/60 hover:text-zinc-100'}`}>
               <Icon name={x.icon} className={`size-4 ${x.id === at ? 'text-accent-strong' : 'text-zinc-500'}`} />{x.label}
             </Link>
+            </Fragment>
           ))}
         </nav>
         <div className="min-w-0 flex-1 space-y-6">

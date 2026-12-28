@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { holesText } from './Holes'
-import { api, type Environment, type EnvTraffic, type Node, type Project, type Service } from '../api'
+import { api, type Environment, type EnvMetrics, type EnvTraffic, type Node, type Project, type Service } from '../api'
 import { bytes, percent } from '../charts'
 import { exact } from '../clock'
 import { healthOf, isStorage, kindOf, plural, privateHost, references, publicAddress } from '../cluster'
@@ -31,16 +31,18 @@ export const createChoices: { kind: CreateKind; icon: IconName; title: string; t
 
 const CARD_W = 264
 const CARD_H = 112
+// A strip below it shows the last hour.
+const TREND_H = 26
 const VOLUME_H = 30
 const GRID = 22
 const MIN_ZOOM = 0.35
-const MAX_ZOOM = 1.5
-// A few services are shown larger than life.
-const FIT_ZOOM = 1.25
+const MAX_ZOOM = 2
+// A few services are shown larger than life, more so on a large monitor.
+const largest = (w: number, h: number) => (w >= 1800 && h >= 900 ? 1.6 : 1.25)
 const snap = (v: number) => Math.round(v / GRID) * GRID
 // The room above a card for its visitors.
 const VISITORS_H = 48
-const heightOf = (s: Service) => CARD_H + (s.spec.volumes?.length ?? 0) * VOLUME_H
+const heightOf = (s: Service) => CARD_H + TREND_H + (s.spec.volumes?.length ?? 0) * VOLUME_H
 
 type Pos = { x: number; y: number }
 type View = Pos & { k: number }
@@ -107,8 +109,9 @@ function useLayout(key: string, services: Service[]) {
   return { positions, move, tidy, moved: Object.keys(saved).some((n) => services.some((s) => s.name === n)) }
 }
 
-// Visitors is how many requests an app gets now, and how many of them fail.
-export type Visitors = { perMinute: number; failing: number }
+// Visitors is how many requests an app gets now, and how many of them fail;
+// hour is how many it got in each step of the last one.
+export type Visitors = { perMinute: number; failing: number; hour?: number[] }
 
 function useHalfMinutes() {
   const [tick, setTick] = useState(0)
@@ -132,10 +135,37 @@ export function useVisitors(project: string, env: string): Record<string, Visito
     const sum = (list: number[]) => list.slice(-(late + span), -late).reduce((a, b) => a + b, 0)
     for (const s of t.services) {
       const n = sum(s.counts)
-      if (n > 0) out[s.service] = { perMinute: (n * 60) / (span * t.step_seconds), failing: sum(s.failed) / n }
+      if (n > 0) out[s.service] = { perMinute: (n * 60) / (span * t.step_seconds), failing: sum(s.failed) / n, hour: s.counts.slice(0, -late) }
     }
     return out
   }, [res.data])
+}
+
+// useCPU is what each service of an environment used in the last hour, asked
+// for every minute as the servers send it.
+function useCPU(project: string, env: string): Record<string, number[]> {
+  const tick = useHalfMinutes()
+  const res = useResource<EnvMetrics | undefined>(['env-metrics', project, env, '1h', 'quiet'], () => api.envMetrics(project, env, '1h').catch(() => undefined), { again: tick >> 1 })
+  return useMemo(() => Object.fromEntries((res.data?.services ?? []).map((s) => [s.service, s.cpu])), [res.data])
+}
+
+// Trend is the last hour of a service along the foot of its card: its
+// requests if it has visitors, else the CPU it used.
+function Trend({ v, cpu, bad }: { v?: Visitors; cpu?: number[]; bad: boolean }) {
+  const values = v?.hour ?? cpu ?? []
+  const what = v?.hour ? 'Requests in the last hour' : 'CPU in the last hour'
+  const top = Math.max(v?.hour ? 1 : 2, ...values) * 1.1
+  const at = (n: number, i: number) => `${((i / (values.length - 1)) * CARD_W).toFixed(1)},${(TREND_H - 1 - (n / top) * (TREND_H - 4)).toFixed(1)}`
+  return (
+    <div title={values.length > 1 ? what : undefined} className={bad ? 'text-rose-400' : 'text-accent'} style={{ height: TREND_H }}>
+      {values.length > 1 && (
+        <svg viewBox={`0 0 ${CARD_W} ${TREND_H}`} preserveAspectRatio="none" className="block size-full" role="img" aria-label={what}>
+          <path d={`M0,${TREND_H} L${values.map(at).join(' L')} L${CARD_W},${TREND_H} Z`} fill="currentColor" opacity={0.14} />
+          <path d={`M${values.map(at).join(' L')}`} fill="none" stroke="currentColor" strokeWidth={1.25} strokeLinejoin="round" opacity={0.8} vectorEffect="non-scaling-stroke" />
+        </svg>
+      )}
+    </div>
+  )
 }
 
 // stateOf is a service's health, seen from its visitors too: one that runs and
@@ -332,7 +362,7 @@ function Map({ project: p, env, services, nodes, selected, banner, visitors, pic
     const at = services.map((s) => ({ ...positions[s.name], h: heightOf(s) }))
     const x0 = Math.min(...at.map((a) => a.x)), x1 = Math.max(...at.map((a) => a.x)) + CARD_W
     const y0 = Math.min(...at.map((a, i) => a.y - (services[i].domains.length ? VISITORS_H : 0))), y1 = Math.max(...at.map((a) => a.y + a.h))
-    const k = Math.min(FIT_ZOOM, Math.max(least, Math.min((w - 48) / (x1 - x0), (h - 140) / (y1 - y0))))
+    const k = Math.min(largest(w, h), Math.max(least, Math.min((w - 48) / (x1 - x0), (h - 140) / (y1 - y0))))
     const v = { k, x: (w - (x1 - x0) * k) / 2 - x0 * k, y: Math.max(56, (h - (y1 - y0) * k) * 0.42) - y0 * k }
     const s = selected ? at[services.findIndex((q) => q.name === selected)] : undefined
     return s ? reveal(v, s, w, h) : v
@@ -435,6 +465,7 @@ function Map({ project: p, env, services, nodes, selected, banner, visitors, pic
 
   const names = new Set(services.map((s) => s.name))
   const [over, setOver] = useState('')
+  const cpu = useCPU(p.name, env.name)
   const flows = useFlows(p.name, env.name, useHalfMinutes()).filter((f) => names.has(f.from) && names.has(f.to))
   // A line for each service another one's settings name, and for those that
   // talk without.
@@ -450,7 +481,9 @@ function Map({ project: p, env, services, nodes, selected, banner, visitors, pic
     const above = lines.flatMap((l) => (l.from.name === s.name ? [positions[l.to.name]] : l.to.name === s.name ? [positions[l.from.name]] : [])).filter((o) => o.y + CARD_H <= at.y)
     return !above.length ? 0 : (above.some((o) => o.x >= at.x) ? -1 : 1) * CARD_W * 0.28
   }
-  const labels = roomFor(lines, services.flatMap((s) => {
+  // How much goes over a line is told while one of its ends is looked at:
+  // all at once they bury the map.
+  const labels = roomFor(lines.filter((l) => l.lit), services.flatMap((s) => {
     const at = positions[s.name], card = { ...at, w: CARD_W, h: heightOf(s) }
     return visitors[s.name] ? [card, { x: at.x + beside(s) + CARD_W / 2 - 74, y: at.y - VISITORS_H, w: 148, h: 24 }] : [card]
   }))
@@ -488,7 +521,7 @@ function Map({ project: p, env, services, nodes, selected, banner, visitors, pic
           <div key={s.id} role="button" tabIndex={0} aria-label={`${s.name}: ${stateOf(s, nodes, visitors[s.name]).label}`}
             className="group/card absolute select-none rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             style={{ left: positions[s.name].x, top: positions[s.name].y, width: CARD_W }}
-            onPointerEnter={() => setOver(s.name)} onPointerLeave={() => setOver('')}
+            onPointerEnter={() => setOver(s.name)} onPointerLeave={() => setOver('')} onBlur={() => setOver('')}
             onPointerDown={(e) => down(e, s.name)} onPointerMove={(e) => { e.stopPropagation(); moving(e) }} onPointerUp={(e) => { e.stopPropagation(); up(e) }}
             onContextMenu={(e) => {
               e.preventDefault()
@@ -504,6 +537,7 @@ function Map({ project: p, env, services, nodes, selected, banner, visitors, pic
               navigate(servicePath(p.name, env.name, s.name), { keepScroll: true })
             }}
             onFocus={(e) => {
+              setOver(s.name)
               // Tab brings a card outside the view into it.
               if (!e.currentTarget.matches(':focus-visible')) return
               const { w, h } = room()
@@ -513,7 +547,8 @@ function Map({ project: p, env, services, nodes, selected, banner, visitors, pic
               setOwn(true)
               setView(v)
             }}>
-            <ServiceCard service={s} nodes={nodes} selected={selected === s.name || picked.ids.has(s.id)} failing={visitors[s.name]} />
+            <ServiceCard service={s} nodes={nodes} selected={selected === s.name || picked.ids.has(s.id)} failing={visitors[s.name]}
+              trend={(bad) => <Trend v={visitors[s.name]} cpu={cpu[s.name]} bad={bad} />} />
             {picked.ids.has(s.id) && <span className="absolute -left-2 -top-2 grid size-5 place-items-center rounded-full bg-accent text-accent-ink"><Icon name="check" className="size-3" /></span>}
             <button type="button" tabIndex={-1} aria-label={`Actions of ${s.name}`} title="Actions"
               onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}
@@ -682,7 +717,7 @@ function Clock({ since }: { since: string }) {
 
 // A card says visitors itself on a phone, where nothing flows in above it;
 // failing is for the map, which shows them there. foot is a line below.
-export function ServiceCard({ service: s, nodes, selected, visitors, failing, menu, foot }: { service: Service; nodes: Node[]; selected: boolean; visitors?: Visitors; failing?: Visitors; menu?: boolean; foot?: ReactNode }) {
+export function ServiceCard({ service: s, nodes, selected, visitors, failing, menu, foot, trend }: { trend?: (bad: boolean) => ReactNode; service: Service; nodes: Node[]; selected: boolean; visitors?: Visitors; failing?: Visitors; menu?: boolean; foot?: ReactNode }) {
   // What is being made shows in place of where it comes from.
   const progress = s.build.progress
   const making = progress ? progress.doing : s.deploy.status === 'pending' ? (s.waits?.length || s.spec.once ? undefined : s.deploy.scan === 'waiting' ? 'Before it goes live' : s.spec.pre_deploy && !s.deploy.pre_deploy_status ? 'Running its pre-deploy command' : 'Waiting until it is healthy') : s.build.status === 'queued' ? 'Waiting for its turn to build' : undefined
@@ -719,6 +754,7 @@ export function ServiceCard({ service: s, nodes, selected, visitors, failing, me
           </span>
         </div>
       </div>
+      {trend?.(h.tone === 'bad')}
       {foot && <p className="border-t border-rose-500/25 px-4 py-2.5 text-xs text-rose-200 [overflow-wrap:anywhere]">{foot}</p>}
       {s.spec.volumes?.map((v) => (
         <div key={v.name} title={`Volume ${v.name}, at ${v.path}`} className="flex items-center gap-2 border-t border-line bg-sunken px-4 text-xs text-zinc-400" style={{ height: VOLUME_H }}>

@@ -3,7 +3,7 @@ import { api, PRODUCTION, type Backup, type BackupSchedule, type DrillSchedule, 
 import { dayClock, exact } from '../clock'
 import { isStorage, references } from '../cluster'
 import { staged } from '../held'
-import { ServiceTile } from '../logos'
+import { EngineMark, ServiceTile } from '../logos'
 import { useResource } from '../live'
 import { copied, SecondCopySection } from './SecondCopy'
 import { useCan } from '../me'
@@ -96,8 +96,8 @@ export function CreateDatabase({ initial = 'postgres', project, env, taken, onCl
           {engines.map((x) => (
             <button key={x.id} type="button" role="radio" aria-checked={engine === x.id} onClick={() => pick(x.id)}
               className={`rounded-xl border px-3.5 py-3 text-left transition ${engine === x.id ? 'border-accent bg-accent/10 ring-1 ring-accent/40' : 'border-line bg-raised hover:border-line-strong'}`}>
-              <span className="block text-sm font-medium">{x.label}</span>
-              <span className="mt-0.5 block text-xs text-zinc-500">{x.blurb}</span>
+              <span className="flex items-center gap-2 text-sm font-medium"><EngineMark engine={x.id} className="size-5 shrink-0" />{x.label}</span>
+              <span className="mt-1.5 block text-xs text-zinc-500">{x.blurb}</span>
             </button>
           ))}
         </div>

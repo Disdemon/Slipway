@@ -48,7 +48,7 @@ export function DatabaseOverview({ s, siblings, onChanged, go }: { s: Service; s
   )
 }
 
-function Heading({ title, hint, children }: { title: string; hint?: ReactNode; children?: ReactNode }) {
+export function Heading({ title, hint, children }: { title: string; hint?: ReactNode; children?: ReactNode }) {
   return (
     <div className="mb-2.5 flex flex-wrap items-center gap-x-2 gap-y-1.5">
       <h3 className="text-sm font-medium text-zinc-200">{title}</h3>
@@ -58,7 +58,7 @@ function Heading({ title, hint, children }: { title: string; hint?: ReactNode; c
   )
 }
 
-function Tile({ label, value, note, share, tone }: { label: string; value: ReactNode; note?: ReactNode; share?: number; tone?: Tone }) {
+export function Tile({ label, value, note, share, tone }: { label: string; value: ReactNode; note?: ReactNode; share?: number; tone?: Tone }) {
   return (
     <div className="card rounded-xl border border-line bg-panel px-4 py-3">
       <dt className="text-xs text-zinc-400">{label}</dt>

@@ -16,7 +16,7 @@ const demo = `${base}/demo`
 
 const shop = '/projects/storefront/production'
 const tabs = {
-  web: ['', 'variables', 'logs', 'metrics', 'domains', 'settings', 'shell', 'files', 'cron', 'security', 'diagnosis'], api: ['', 'security', 'cron', 'metrics', 'files'], worker: ['', 'diagnosis', 'logs', 'metrics', 'variables'],
+  web: ['', 'deployments', 'variables', 'logs', 'metrics', 'domains', 'settings', 'shell', 'files', 'cron', 'security', 'diagnosis'], api: ['', 'security', 'cron', 'metrics', 'files'], worker: ['', 'deployments', 'diagnosis', 'logs', 'metrics', 'variables'],
   'shop-db': ['', 'deployments', 'data', 'database', 'variables', 'logs', 'settings', 'shell'], cache: ['', 'data', 'database'], uploads: ['', 'database', 'domains'],
 }
 const screens = [

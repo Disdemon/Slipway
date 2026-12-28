@@ -73,6 +73,12 @@ export function AppMark({ name, className = '' }: { name: string; className?: st
   const logo = apps.find((a) => a === name)
   return logo ? <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden className={`${className} ${colors[logo]}`}><path d={shapes[logo]} /></svg> : null
 }
+// EngineMark is the logo of a database, or of file storage.
+export function EngineMark({ engine, className = '' }: { engine: string; className?: string }) {
+  const logo = engines[engine]
+  if (!logo || logo === 'mysql') return <Icon name={logo ? 'database' : 'folder'} className={`${className} ${logo ? colors[logo] : 'text-zinc-300'}`} />
+  return <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden className={`${className} ${colors[logo]}`}><path d={shapes[logo]} /></svg>
+}
 export const hasMark = (name: string) => (apps as readonly string[]).includes(name)
 
 // ServiceTile is a service's icon on a small square.

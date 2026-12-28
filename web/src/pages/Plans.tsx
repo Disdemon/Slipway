@@ -73,7 +73,7 @@ export function PlanCard({ plan: p, showService }: { plan: Plan; showService?: b
             {label({ project: p.project, environment: p.environment, name: p.service })}
           </Link>
         )}
-        <span className="ml-auto"><Status tone={st.tone}>{st.text}</Status></span>
+        <span className="ml-auto text-sm"><Status tone={st.tone}>{st.text}</Status></span>
       </div>
       <div className="space-y-3 px-4 py-3">
         <p className="text-sm text-zinc-300">{p.summary}</p>

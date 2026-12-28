@@ -13,8 +13,8 @@ import { useEffect, useState, type MouseEvent, type ReactNode } from 'react'
 //
 // The older /services/<project>[/<environment>]/<name> paths still work.
 
-// overview is a database's first page; any other service has its deployments
-// there.
+// overview is the first page of an app or a database. File storage and what
+// runs once have their deployments there.
 export type PanelTab = 'overview' | 'deployments' | 'logs' | 'shell' | 'files' | 'cron' | 'metrics' | 'diagnosis' | 'variables' | 'domains' | 'data' | 'database' | 'backups' | 'security' | 'settings'
 export type ProjectTab = 'canvas' | 'logs' | 'metrics' | 'settings' | 'activity'
 

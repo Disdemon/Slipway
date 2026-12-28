@@ -115,6 +115,7 @@ later record supersedes an earlier one instead.
 | [107](0107-image-scanning.md) | Scan images for known holes | Accepted |
 | [108](0108-outside-secret-stores.md) | Outside secret stores, Infisical first | Accepted |
 | [109](0109-database-failover.md) | A second copy of a Postgres database, with Patroni | Accepted |
+| [110](0110-app-overview.md) | An app opens on how it is doing | Accepted |
 
 ## Template
 

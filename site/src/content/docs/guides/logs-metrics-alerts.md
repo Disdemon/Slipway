@@ -15,13 +15,25 @@ Below that are your projects with their requests over the last 24 hours, the lat
 A project opens on a map of its services, with lines from each to the databases and services it uses.
 
 - While a service builds, its card shows the command the build is at, the step within its Dockerfile's stage, and how long it has taken.
+- Along the foot of each card is its last hour: the requests of an app with visitors, or the CPU the service used. It is red while something is wrong.
 - Above an app is how many requests it gets a minute, over the last five complete minutes. It turns red when 5% or more of them fail. Click it for the app's traffic.
-- Lines with running dashes are apps that send each other something now: the dashes go from the app that calls to the one that answers, and the number is both directions together. Click it for [who that app talks to](#traffic-between-apps).
+- Lines with running dashes are apps that send each other something now: the dashes go from the app that calls to the one that answers, Point at an app, or open it, for how much that is, both directions together. Click the number for [who that app talks to](#traffic-between-apps).
 - A right click on a service, or its **⋯** button, opens its logs, variables or shell, or restarts it. **Restart** starts fresh containers of the same version, which take over once they are healthy.
 
 What is wrong is named at the top of the map: an app that crashes or did not deploy, and one that runs but fails 5% or more of its requests.
 
 On a phone the map is a list that starts with what is wrong, with buttons to read the logs or restart. To keep Slipway on your home screen, open the browser's menu and choose **Add to Home Screen**.
+
+## An app's Overview
+
+An app opens on its **Overview** tab:
+
+- **The last 24 hours**: its requests, how many failed, how long a typical one took, and its memory against its limit. An app without visitors shows its CPU, memory and restarts instead.
+- **Where it is**: its domains, the private address other apps use, and the servers it runs on.
+- **Works with**: the databases and apps it uses, and those that use it, with how each is doing.
+- **Deployments**: what runs now and the versions before it. **Roll back** on the one before runs it again.
+
+When the app is broken, the way out comes first: a proposed fix that waits for your approval, what changed last with **Roll back** beside the last version that was deployed before it, and the last lines the app wrote.
 
 ## Logs
 
