@@ -3826,7 +3826,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List your API tokens */
+        /**
+         * List your API tokens
+         * @description AI tools that signed in with your account are listed too, with app set.
+         */
         get: operations["listYourApiTokens"];
         put?: never;
         /**
@@ -3850,7 +3853,10 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Revoke an API token */
+        /**
+         * Revoke an API token
+         * @description Or sign an AI tool out.
+         */
         delete: operations["revokeApiToken"];
         options?: never;
         head?: never;
@@ -5911,6 +5917,8 @@ export interface components {
         };
         /** @description An API token that was just made; `token` is shown once. */
         NewToken: {
+            /** @description `app`: an AI tool that signed in with the member's account, not a token they made. It works only for the MCP server, and `expires_at` moves on each time the tool renews it. */
+            app?: boolean;
             /** Format: date-time */
             created_at: string;
             /**
@@ -5928,6 +5936,11 @@ export interface components {
             projects?: string[];
             /** @description Limits the token to what a Viewer can do. */
             read_only?: boolean;
+            /**
+             * Format: date-time
+             * @description `renew_by`, for an app, is when it must sign in again unless it is used.
+             */
+            renew_by?: string | null;
             token: string;
             user_id: string;
         };
@@ -7368,6 +7381,8 @@ export interface components {
         };
         /** @description An API token in a list; `current` marks the one the request used. */
         TokenView: {
+            /** @description `app`: an AI tool that signed in with the member's account, not a token they made. It works only for the MCP server, and `expires_at` moves on each time the tool renews it. */
+            app?: boolean;
             /** Format: date-time */
             created_at: string;
             current: boolean;
@@ -7386,6 +7401,11 @@ export interface components {
             projects?: string[];
             /** @description Limits the token to what a Viewer can do. */
             read_only?: boolean;
+            /**
+             * Format: date-time
+             * @description `renew_by`, for an app, is when it must sign in again unless it is used.
+             */
+            renew_by?: string | null;
             user_id: string;
         };
         /** @description A tool a plan may take, with what the policies decide for it in an environment now, when one was named. */

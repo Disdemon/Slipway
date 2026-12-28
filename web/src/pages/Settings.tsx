@@ -17,6 +17,7 @@ import { LogDrainsCard, LogsCard } from './LogSettings'
 import { GitHubCard } from './GitHub'
 import { GitHostsCard } from './GitHosts'
 import { RegistriesCard } from './Registries'
+import { AIToolsCards } from './AITools'
 import { AppearanceCards } from './Appearance'
 import { CataloguesCard } from './Catalogues'
 import { TwoFactorCard } from './TwoFactor'
@@ -24,12 +25,13 @@ import { ChangePasswordForm, MembersCard } from './Members'
 import { CertificatesCard, CloudCard, DNSCard } from './Provisioning'
 import { PasskeysCard, SSOCard } from './SignInMethods'
 
-type Section = 'account' | 'appearance' | 'tokens' | 'team' | 'git' | 'registries' | 'servers' | 'templates' | 'backups' | 'notifications' | 'logs' | 'ai' | 'updates'
+type Section = 'account' | 'appearance' | 'tools' | 'tokens' | 'team' | 'git' | 'registries' | 'servers' | 'templates' | 'backups' | 'notifications' | 'logs' | 'ai' | 'updates'
 
 const sections: { id: Section; label: string; icon: IconName; about: string; admin?: boolean }[] = [
   { id: 'account', label: 'Account', icon: 'lock', about: 'Your password and how you sign in.' },
   { id: 'appearance', label: 'Appearance', icon: 'sun', about: 'How the dashboard looks to you, in every browser you sign in with.' },
-  { id: 'tokens', label: 'API tokens', icon: 'key', about: 'Keys for scripts, CI and AI agents.' },
+  { id: 'tools', label: 'AI tools', icon: 'terminal', about: 'Let Claude, Cursor and other AI tools work with your apps, as you.' },
+  { id: 'tokens', label: 'API tokens', icon: 'key', about: 'Keys for scripts and CI.' },
   { id: 'team', label: 'Team', icon: 'user', about: 'Who can sign in here, and what they may do.', admin: true },
   { id: 'git', label: 'Git', icon: 'git', about: 'Where your code lives, so pushes deploy.', admin: true },
   { id: 'registries', label: 'Registries', icon: 'box', about: 'Sign-ins for the places that hold your private images.', admin: true },
@@ -64,6 +66,7 @@ function useSection(admin: boolean): Section {
 
 export function Settings({ user, onUser, onSignOut }: { user: User; onUser: (u: User) => void; onSignOut: () => void }) {
   const tokens = useResource(['tokens'], api.tokens)
+  const keys = tokens.data?.filter((t) => !t.app)
   const [name, setName] = useState('')
   const [readOnly, setReadOnly] = useState(false)
   const [project, setProject] = useState('')
@@ -107,7 +110,7 @@ export function Settings({ user, onUser, onSignOut }: { user: User; onUser: (u: 
               ) : (
                 <div className="flex flex-wrap items-center gap-3">
                   <Button size="sm" onClick={() => { setChanging(true); setChanged(false) }}>Change password</Button>
-                  {changed && <span className="text-xs text-zinc-400">Changed. Your other sessions ended and your API tokens were revoked.</span>}
+                  {changed && <span className="text-xs text-zinc-400">Changed. Your other sessions ended and your API tokens and AI tools lost access.</span>}
                 </div>
               )}
             </dd>
@@ -119,12 +122,12 @@ export function Settings({ user, onUser, onSignOut }: { user: User; onUser: (u: 
       <Card title="Your tokens">
         <div className="space-y-3 border-b border-line px-5 py-4">
           <p className="text-sm text-zinc-400">
-            For CI, scripts and AI agents: <Code>SLIP_TOKEN=… slip deploy web</Code>, or an MCP client (<Code>slip mcp</Code>, or <Code>/mcp</Code> on this server).
-            On your own computer, <Code>slip login</Code> makes one for you. Give an agent a token no wider than it needs.
+            For scripts and CI: <Code>SLIP_TOKEN=… slip deploy web</Code>. On your own computer, <Code>slip login</Code> makes one for you.
+            Give each no more than it needs. <Link to="/settings#tools" className="text-zinc-200 underline">AI tools</Link> sign in without one.
           </p>
           <form onSubmit={create} className="space-y-2">
             <div className="flex gap-2">
-              <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={100} placeholder="Name, such as github-actions or claude-code"
+              <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={100} placeholder="Name, such as github-actions"
                 aria-label="Token name"
                 className="min-w-0 flex-1 rounded-lg border border-line bg-canvas px-3 py-1.5 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-accent focus:outline-none" />
               <Button type="submit" variant="primary">Create token</Button>
@@ -161,11 +164,11 @@ export function Settings({ user, onUser, onSignOut }: { user: User; onUser: (u: 
           )}
         </div>
         {tokens.error && <div className="p-4"><ErrorNote>{tokens.error}</ErrorNote></div>}
-        {tokens.data?.length === 0 ? (
+        {keys?.length === 0 ? (
           <Empty>No tokens.</Empty>
         ) : (
           <ul className="divide-y divide-line text-sm">
-            {tokens.data?.map((t) => (
+            {keys?.map((t) => (
               <li key={t.id} className="flex items-center justify-between gap-4 px-5 py-2.5">
                 <div className="min-w-0">
                   <div className="truncate text-zinc-100">{t.name}</div>
@@ -186,6 +189,7 @@ export function Settings({ user, onUser, onSignOut }: { user: User; onUser: (u: 
   const body: Record<Section, ReactNode> = {
     account: <>{account}<TwoFactorCard user={user} onChange={(totp) => onUser({ ...user, totp })} /><PasskeysCard user={user} onUser={onUser} onSignOut={onSignOut} /></>,
     appearance: <AppearanceCards />,
+    tools: <AIToolsCards />,
     tokens: tokenList,
     team: <><MembersCard user={user} /><SSOCard user={user} /></>,
     git: <><GitHubCard /><GitHostsCard admin={admin} /></>,

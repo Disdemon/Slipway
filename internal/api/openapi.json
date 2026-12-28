@@ -5686,6 +5686,10 @@
    "NewToken": {
     "description": "An API token that was just made; `token` is shown once.",
     "properties": {
+     "app": {
+      "description": "`app`: an AI tool that signed in with the member's account, not a token they made. It works only for the MCP server, and `expires_at` moves on each time the tool renews it.",
+      "type": "boolean"
+     },
      "created_at": {
       "format": "date-time",
       "type": "string"
@@ -5725,6 +5729,14 @@
      "read_only": {
       "description": "Limits the token to what a Viewer can do.",
       "type": "boolean"
+     },
+     "renew_by": {
+      "description": "`renew_by`, for an app, is when it must sign in again unless it is used.",
+      "format": "date-time",
+      "type": [
+       "string",
+       "null"
+      ]
      },
      "token": {
       "type": "string"
@@ -10306,6 +10318,10 @@
    "TokenView": {
     "description": "An API token in a list; `current` marks the one the request used.",
     "properties": {
+     "app": {
+      "description": "`app`: an AI tool that signed in with the member's account, not a token they made. It works only for the MCP server, and `expires_at` moves on each time the tool renews it.",
+      "type": "boolean"
+     },
      "created_at": {
       "format": "date-time",
       "type": "string"
@@ -10348,6 +10364,14 @@
      "read_only": {
       "description": "Limits the token to what a Viewer can do.",
       "type": "boolean"
+     },
+     "renew_by": {
+      "description": "`renew_by`, for an app, is when it must sign in again unless it is used.",
+      "format": "date-time",
+      "type": [
+       "string",
+       "null"
+      ]
      },
      "user_id": {
       "type": "string"
@@ -26523,6 +26547,7 @@
   },
   "/api/v1/tokens": {
    "get": {
+    "description": "AI tools that signed in with your account are listed too, with app set.",
     "operationId": "listYourApiTokens",
     "responses": {
      "200": {
@@ -26614,6 +26639,7 @@
   },
   "/api/v1/tokens/{id}": {
    "delete": {
+    "description": "Or sign an AI tool out.",
     "operationId": "revokeApiToken",
     "parameters": [
      {

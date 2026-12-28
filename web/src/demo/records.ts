@@ -22,7 +22,9 @@ export const members: User[] = [
 
 export const tokens: Token[] = [
   { id: 'tok_1', name: 'GitHub Actions', prefix: 'slip_7f3a', created_at: ago(120 * DAY), last_used_at: ago(3 * HOUR), projects: ['storefront'] },
-  { id: 'tok_2', name: 'Claude Code', prefix: 'slip_b20c', created_at: ago(22 * DAY), last_used_at: ago(1 * DAY), read_only: true, expires_at: iso(Date.now() + 68 * DAY) },
+  { id: 'tok_2', name: 'Nightly report', prefix: 'slip_b20c', created_at: ago(22 * DAY), last_used_at: ago(1 * DAY), read_only: true, expires_at: iso(Date.now() + 68 * DAY) },
+  { id: 'tok_3', name: 'Claude Code', prefix: 'slip_91ce', created_at: ago(12 * DAY), last_used_at: ago(20 * MIN), app: true },
+  { id: 'tok_4', name: 'Cursor', prefix: 'slip_5d02', created_at: ago(5 * DAY), last_used_at: ago(2 * DAY), app: true, read_only: true, projects: ['storefront'] },
 ]
 
 /* Backups and drills */

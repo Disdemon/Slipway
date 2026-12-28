@@ -111,6 +111,7 @@ later record supersedes an earlier one instead.
 | [103](0103-ask-or-change.md) | Ask or change, in the search box | Accepted |
 | [104](0104-moving-in.md) | Moving in from another platform | Accepted |
 | [105](0105-branch-and-image-previews.md) | Previews of a branch or an image | Accepted |
+| [106](0106-ai-tools-sign-in.md) | AI tools sign in with your account | Accepted |
 
 ## Template
 

@@ -27,6 +27,7 @@ var auditActions = map[string]string{
 	"POST /api/v1/auth/tokens":              "auth.cli_login",
 	"POST /api/v1/tokens":                   "token.create",
 	"DELETE /api/v1/tokens/{id}":            "token.revoke",
+	"POST /api/v1/auth/connect":             "auth.connect",
 	"POST /api/v1/auth/totp/setup":          "auth.totp.setup",
 	"POST /api/v1/auth/totp/enable":         "auth.totp.enable",
 	"POST /api/v1/auth/totp/disable":        "auth.totp.disable",
@@ -372,6 +373,9 @@ func (s *server) audited(h http.HandlerFunc) http.HandlerFunc {
 				e.Project = s
 			case "environment.create":
 				e.Environment = s
+			case "auth.connect":
+				// What the tool sent is long and means nothing to people.
+				delete(m, "request")
 			case "ai.ask":
 				e.Project, _ = m["project"].(string)
 				// What people type may be private, or a secret.

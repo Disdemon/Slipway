@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -56,6 +57,7 @@ type Store interface {
 	TokenUser(ctx context.Context, hash []byte, now time.Time) (state.User, state.APIToken, error)
 	ListAPITokens(ctx context.Context, userID string) ([]state.APIToken, error)
 	DeleteAPIToken(ctx context.Context, userID, id string) error
+	RenewAPIToken(ctx context.Context, key []byte, client string, next state.Renewal, now time.Time) (state.APIToken, error)
 	SSOProviders(ctx context.Context) ([]state.SSOProvider, error)
 	SSOProvider(ctx context.Context, id string) (state.SSOProvider, error)
 	SaveSSOProvider(ctx context.Context, p state.SSOProvider) error
@@ -109,9 +111,13 @@ type Service struct {
 	// stand-ins for Google and GitHub in tests.
 	HTTP                               *http.Client
 	GoogleIssuer, GitHubURL, GitHubAPI string
+	// AITools fetches what an AI tool says about itself; nil uses a client
+	// that reaches only public addresses.
+	AITools *http.Client
 
 	sso ssoState
 	pk  passkeyState
+	ai  aiState
 
 	// hashing bounds how many argon2id hashes run at once (64 MiB each).
 	hashing chan struct{}
@@ -462,7 +468,9 @@ func (s *Service) TokenForPassword(ctx context.Context, email, password, code, n
 
 // ListTokens lists a user's API tokens.
 func (s *Service) ListTokens(ctx context.Context, u state.User) ([]state.APIToken, error) {
-	return s.store.ListAPITokens(ctx, u.ID)
+	list, err := s.store.ListAPITokens(ctx, u.ID)
+	// An AI tool nobody used for long is signed out.
+	return slices.DeleteFunc(list, func(t state.APIToken) bool { return t.RenewBy != nil && !s.now().Before(*t.RenewBy) }), err
 }
 
 // RevokeToken deletes one of a user's API tokens.

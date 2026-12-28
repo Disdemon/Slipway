@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Disdemon/Slipway/internal/auth"
+	"github.com/Disdemon/Slipway/internal/mcpserver"
 	"github.com/Disdemon/Slipway/internal/state"
 )
 
@@ -43,6 +44,7 @@ type Authenticator interface {
 	ListTokens(ctx context.Context, u state.User) ([]state.APIToken, error)
 	RevokeToken(ctx context.Context, u state.User, id string) error
 	SSOAuthenticator
+	AIAuthenticator
 }
 
 const (
@@ -104,6 +106,9 @@ func (s *server) authed(h http.HandlerFunc) http.HandlerFunc {
 		case errors.Is(err, errForgery):
 			writeError(w, http.StatusForbidden, err.Error())
 			return
+		case errors.Is(err, errOnlyMCP):
+			writeError(w, http.StatusForbidden, err.Error())
+			return
 		case errors.Is(err, auth.ErrUnauthenticated):
 			writeError(w, http.StatusUnauthorized, "sign in first: slip login, or open the dashboard")
 			return
@@ -122,7 +127,12 @@ func (s *server) authed(h http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-var errForgery = errors.New("cross-site request refused")
+var (
+	errForgery = errors.New("cross-site request refused")
+	// An AI tool keeps to the MCP server, whose tools follow the rules for
+	// what an AI may change without asking (ADR-106).
+	errOnlyMCP = errors.New("an AI tool's sign-in works only for the MCP server, at " + mcpserver.Path)
+)
 
 // actorName names who a request is by, as the audit log and the timeline
 // do.
@@ -142,6 +152,9 @@ func (s *server) authenticate(r *http.Request) (principal, error) {
 		u, t, err := s.auth.FromToken(r.Context(), strings.TrimSpace(secret))
 		if err != nil {
 			return principal{}, err
+		}
+		if t.App && !mcpserver.InProcess(r.Context()) {
+			return principal{}, errOnlyMCP
 		}
 		// A narrower token makes a narrower member: every check after this
 		// sees only what the token may do.

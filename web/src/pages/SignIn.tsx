@@ -17,7 +17,7 @@ function Field({ label, hint, ...rest }: { label: string; hint?: ReactNode } & R
   )
 }
 
-function Frame({ title, subtitle, children }: { title: string; subtitle: ReactNode; children: ReactNode }) {
+export function Frame({ title, subtitle, children }: { title: string; subtitle: ReactNode; children: ReactNode }) {
   const name = useName()
   return (
     <main className="flex min-h-screen items-center justify-center dot-grid p-6 text-zinc-100">

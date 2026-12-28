@@ -13,7 +13,7 @@ import (
 
 func TestEveryWriteIsAudited(t *testing.T) {
 	var src []byte
-	for _, f := range []string{"server.go", "uptime.go"} {
+	for _, f := range []string{"server.go", "uptime.go", "aitools.go"} {
 		b, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)
@@ -24,10 +24,11 @@ func TestEveryWriteIsAudited(t *testing.T) {
 	seen := map[string]bool{}
 	// Probes report results every 15 seconds with their own token: that is
 	// not a change anyone makes. Beginning a passkey step only hands out a
-	// challenge; finishing it is audited. Reading one's own inbox, or
+	// challenge; finishing it is audited. Looking at
+	// who asks to sign in is no answer yet. Reading one's own inbox, or
 	// choosing a theme, changes nothing for anyone else.
 	notAudited := map[string]bool{"POST /api/v1/uptime/probe": true, "POST /api/v1/auth/passkey/begin": true,
-		"POST /api/v1/passkeys/begin": true, "POST /api/v1/inbox/read": true, "PATCH /api/v1/prefs": true}
+		"POST /api/v1/passkeys/begin": true, "POST /api/v1/inbox/read": true, "POST /api/v1/auth/connect/check": true, "PATCH /api/v1/prefs": true}
 	for _, m := range routes {
 		seen[m[1]] = true
 		if !strings.HasPrefix(m[1], "GET ") && !notAudited[m[1]] {

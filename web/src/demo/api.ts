@@ -243,6 +243,8 @@ export const demo: Demo = {
     tokens.unshift(t)
     return { ...t, token: 'slip_demo_this_one_opens_nothing' }
   },
+  checkConnect: () => ({ tool: { name: 'Claude Code', site: 'claude.ai' } }),
+  answerConnect: () => ({ redirect: '#' }),
   revokeToken: (id) => { tokens.splice(tokens.findIndex((t) => t.id === id), 1) },
 
   /* Servers */
