@@ -247,7 +247,10 @@ func (s *PostgresStore) NodeMesh(ctx context.Context, id string) (MeshView, []st
 		rows, err = tx.Query(ctx,
 			`SELECT p.environment_id, p.name, p.workload, p.node_id, coalesce(s.database->>'engine' = $3, false) FROM placements p
 			 JOIN services s ON s.id = p.service_id
-			 WHERE p.environment_id = ANY($1) AND p.node_id IS NOT NULL AND p.node_id <> $2 ORDER BY p.name, p.ordinal`, ids, id, EngineGarage)
+			 WHERE p.environment_id = ANY($1) AND p.node_id IS NOT NULL AND p.node_id <> $2
+			   AND NOT EXISTS (SELECT 1 FROM failovers f WHERE f.service_id = p.service_id AND f.stage NOT IN ('preparing', 'off'))
+			 UNION ALL SELECT environment_id, name, workload, node_id, false FROM (`+failoverNames+`) c
+			 WHERE environment_id = ANY($1) AND node_id <> $2 ORDER BY 2, 3`, ids, id, EngineGarage)
 		if err != nil {
 			return err
 		}

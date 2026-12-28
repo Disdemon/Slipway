@@ -86,8 +86,11 @@ func fromHere(ctx context.Context) bool {
 // services that moved away whose requests the node passes on.
 func (cp *ControlPlane) meshState(ctx context.Context, doc *agentv1.DesiredState, services, passing []state.Service) error {
 	for i, svc := range nonEmptyImages(services) {
-		doc.Workloads[i].Service = svc.Name
+		doc.Workloads[i].Service = svc.MeshName()
 		doc.Workloads[i].Domain = state.MeshDomain(svc.Project, svc.Environment)
+	}
+	if err := cp.failoverState(ctx, doc); err != nil {
+		return err
 	}
 	view, bumped, err := cp.store.NodeMesh(ctx, doc.GetNodeId())
 	if err != nil {

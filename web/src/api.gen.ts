@@ -2665,6 +2665,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project}/services/{name}/failover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Keep a second copy of a database on another server
+         * @description For Postgres. It takes over by itself when the server of the main copy is lost. A third server only votes. Give servers by ID or host name, or leave them out for Slipway to choose. The database starts again once. How it goes is in failover and failover_status of the service.
+         */
+        put: operations["keepSecondCopyOfDatabaseOnAnotherServer"];
+        post?: never;
+        /**
+         * Go back to one copy
+         * @description The main copy starts again once, on the server it is on. The other server keeps the files of its copy.
+         */
+        delete: operations["goBackToOneCopy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project}/services/{name}/failover/replace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give a lost server's part to another server
+         * @description Leave lost out for a server that was removed from Slipway, and to for Slipway to choose.
+         */
+        post: operations["giveLostServerPartToAnotherServer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project}/services/{name}/failover/switch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make the second copy the main one
+         * @description Open connections end, and apps connect again.
+         */
+        post: operations["makeSecondCopyMainOne"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project}/services/{name}/files": {
         parameters: {
             query?: never;
@@ -4805,6 +4869,16 @@ export interface components {
             shared?: boolean;
             value?: string;
         };
+        /** @description A copy or a vote on a server. */
+        CopyStatus: {
+            /** @description About how far a copy is behind, when it is. */
+            behind_bytes?: number;
+            message?: string;
+            /** @description Empty once the server was removed from Slipway. */
+            node_id?: string;
+            /** @description Main, in_step, copying, starting, waiting, failed, away or lost for a copy; ready, starting, failed, away or lost for a vote. */
+            state: string;
+        };
         /** @description How much a database holds: its tables or collections, and their rows, documents or keys, each table counted to at most 1000001. */
         Counts: {
             objects: number;
@@ -5372,6 +5446,42 @@ export interface components {
         Error: {
             /** @description What is wrong, for people. */
             error: string;
+        };
+        /** @description A database's second copy. */
+        Failover: {
+            /** @description Where the two copies run, and `keepers` where the three keepers do, which vote on which copy is the main one. */
+            copies: components["schemas"]["FailoverPart"][];
+            keepers: components["schemas"]["FailoverPart"][];
+            /** @description Says why Slipway turned it off by itself. */
+            message?: string;
+            /**
+             * Format: date-time
+             * @description When the stage began.
+             */
+            since: string;
+            /** @enum {string} */
+            stage: "copying" | "leaving" | "off" | "on" | "preparing" | "switching";
+            /**
+             * Format: date-time
+             * @description When another copy last became the main one.
+             */
+            switched_at?: string | null;
+        };
+        /** @description A copy or a keeper on a server. */
+        FailoverPart: {
+            n: number;
+            /** @description Empty once the server was removed from Slipway. */
+            node_id?: string;
+        };
+        /** @description How a database's second copy does. */
+        FailoverStatus: {
+            copies: components["schemas"]["CopyStatus"][];
+            /** @description Has the servers that vote on which copy is the main one. */
+            keepers: components["schemas"]["CopyStatus"][];
+            /** @description True while everything saved is on both servers. */
+            protected: boolean;
+            /** @description Says what the next step waits for. */
+            waiting?: string;
         };
         /** @description A file in the container whose content is the value of a variable. The container does not get that variable itself. */
         File: {
@@ -7146,6 +7256,10 @@ export interface components {
             drill?: components["schemas"]["DrillSettings"] | null;
             /** @description The environment the service belongs to. */
             environment: string;
+            /** @description Set once a Postgres database had a second copy on another server. */
+            failover?: components["schemas"]["Failover"] | null;
+            /** @description How the second copy of a database does; null without. */
+            failover_status?: components["schemas"]["FailoverStatus"] | null;
             /** @description Set for a service built from git; its image is Slipway's. */
             git?: components["schemas"]["GitSource"] | null;
             /** @description True when the service has a git token. The token itself is never shown. */
@@ -14794,6 +14908,180 @@ export interface operations {
         responses: {
             /** @description It worked. */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceView"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    keepSecondCopyOfDatabaseOnAnotherServer: {
+        parameters: {
+            query?: {
+                /** @description The environment. Default: production. */
+                environment?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The project's name. */
+                project: string;
+                /** @description The service's name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "second": "srv-2",
+                 *       "third": "srv-3"
+                 *     }
+                 */
+                "application/json": {
+                    second?: string;
+                    third?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description It has started. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceView"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    goBackToOneCopy: {
+        parameters: {
+            query?: {
+                /** @description The environment. Default: production. */
+                environment?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The project's name. */
+                project: string;
+                /** @description The service's name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It has started. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceView"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    giveLostServerPartToAnotherServer: {
+        parameters: {
+            query?: {
+                /** @description The environment. Default: production. */
+                environment?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The project's name. */
+                project: string;
+                /** @description The service's name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "lost": "srv-2",
+                 *       "to": "srv-4"
+                 *     }
+                 */
+                "application/json": {
+                    lost?: string;
+                    to?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description It has started. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceView"];
+                };
+            };
+            /** @description What is wrong. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    makeSecondCopyMainOne: {
+        parameters: {
+            query?: {
+                /** @description The environment. Default: production. */
+                environment?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The project's name. */
+                project: string;
+                /** @description The service's name. */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It has started. */
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };

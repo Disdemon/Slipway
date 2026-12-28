@@ -1,13 +1,14 @@
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useState, type FormEvent } from 'react'
 import { api, PRODUCTION, type Backup, type BackupSchedule, type DrillSchedule, type Engine, type Service, type VolumeBackup } from '../api'
 import { dayClock, exact } from '../clock'
 import { isStorage, references } from '../cluster'
 import { staged } from '../held'
 import { ServiceTile } from '../logos'
 import { useResource } from '../live'
+import { copied, SecondCopySection } from './SecondCopy'
 import { useCan } from '../me'
 import { Link, navigate, servicePath } from '../router'
-import { Button, Card, Code, Confirm, CopyButton, ErrorNote, Field, Icon, Input, Modal, Pill, Status, Time, duration, toast, type Tone, Loading, Switch } from '../ui'
+import { Button, Card, Code, Confirm, CopyButton, ErrorNote, Field, Icon, Input, Modal, Pill, Status, Time, duration, toast, type Tone, Loading, Switch, Section } from '../ui'
 import { CopyDialog, CopyNote, useCopy } from './CopyData'
 
 // Databases Slipway runs: see docs/adr/0012-databases.md.
@@ -153,19 +154,6 @@ export function formatSize(n?: number) {
   return `${i === 0 ? v : v.toFixed(1)} ${units[i]}`
 }
 
-function Section({ title, hint, actions, children }: { title: string; hint?: ReactNode; actions?: ReactNode; children: ReactNode }) {
-  return (
-    <section>
-      <div className="mb-2.5 flex items-baseline gap-2">
-        <h3 className="text-sm font-medium text-zinc-200">{title}</h3>
-        {hint && <span className="text-xs text-zinc-500">{hint}</span>}
-        {actions && <div className="ml-auto flex items-center gap-1.5">{actions}</div>}
-      </div>
-      {children}
-    </section>
-  )
-}
-
 // DatabaseTab is a database's connection details and backups.
 export function DatabaseTab({ s, siblings, onChanged }: { s: Service; siblings: Service[]; onChanged: () => void }) {
   const d = s.database!
@@ -265,6 +253,8 @@ export function DatabaseTab({ s, siblings, onChanged }: { s: Service; siblings: 
       {files ? <VolumeBackupsTab s={s} onChanged={onChanged} inside /> : <>
 
       {s.restored_from && <RestoredSection s={s} onChanged={onChanged} />}
+
+      {d.engine === 'postgres' && !s.preview && <SecondCopySection s={s} onChanged={onChanged} />}
 
       <PublicAccessSection s={s} onChanged={onChanged} />
 
@@ -482,8 +472,8 @@ function PITRSection({ s, configured, onChanged }: { s: Service; configured: boo
           {deploy && (
             <div className="flex flex-wrap items-end gap-3">
               <div className="w-28"><Field label="Keep (days)"><Input mono value={keep} onChange={(e) => setKeep(e.target.value.replace(/\D/g, ''))} inputMode="numeric" /></Field></div>
-              <Button size="sm" variant="accent" disabled={!configured} onClick={() => setConfirm('on')}>Turn on</Button>
-              {!configured && <span className="pb-2 text-xs text-zinc-500">It needs backup storage first.</span>}
+              <Button size="sm" variant="accent" disabled={!configured || copied(s)} onClick={() => setConfirm('on')}>Turn on</Button>
+              {copied(s) ? <span className="pb-2 text-xs text-zinc-500">It does not go together with a second copy yet.</span> : !configured && <span className="pb-2 text-xs text-zinc-500">It needs backup storage first.</span>}
             </div>
           )}
         </div>
@@ -808,7 +798,7 @@ function PublicAccessSection({ s, onChanged }: { s: Service; onChanged: () => vo
         <Button size="sm" variant="ghost" onClick={() => setClosing(true)}>Close port</Button>
       </>
     ) : (
-      <Button size="sm" onClick={edit}><Icon name="globe" className="size-3.5" /> Open to the internet</Button>
+      <Button size="sm" onClick={edit} disabled={copied(s)}><Icon name="globe" className="size-3.5" /> Open to the internet</Button>
     ))}>
       {editing ? (
         <form onSubmit={save} className="space-y-3 rounded-xl border border-line p-4">
@@ -832,6 +822,7 @@ function PublicAccessSection({ s, onChanged }: { s: Service; onChanged: () => vo
       ) : !p ? (
         <div className="rounded-xl border border-dashed border-line px-4 py-4 text-sm text-zinc-500">
           No public port: only services in {s.environment} reach it.
+          {copied(s) && ' A public port does not go together with a second copy yet.'}
           {!admin && ' An Admin can open it to the internet, for a database GUI or a service hosted elsewhere.'}
         </div>
       ) : (

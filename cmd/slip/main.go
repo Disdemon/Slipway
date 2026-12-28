@@ -75,6 +75,11 @@ Commands:
   duplicate [--project P] <name> <new> Make a new service with the settings of another
   move [--project P] <name> <server>   Move a service to another server with its files
   move --cancel|--clean-up <name>      Stop a move, or delete the copy an old one left
+  failover on|off <name>               Keep a second copy of a Postgres database on
+                                       another server, which takes over if one is lost
+  failover status|switch|replace <name>
+                                       Show how it does, change places, or give a lost
+                                       server's part to another one
   service maintenance on|off <name>    Show visitors a maintenance page (slip service help)
   service sleep --after T <name>       Stop a service while nobody visits it, or never
   service wake <name>                  Wake a sleeping service now
@@ -227,6 +232,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = duplicateService(c, args[1:], stdout, stderr)
 	case args[0] == "move":
 		err = moveService(c, args[1:], stdout, stderr)
+	case args[0] == "failover":
+		err = failoverCommand(c, args[1:], stdout, stderr)
 	case args[0] == "scale":
 		err = scaleService(c, args[1:], stdout, stderr)
 	case args[0] == "token" && len(args) > 1 && args[1] == "create":

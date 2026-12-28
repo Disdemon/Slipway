@@ -2005,6 +2005,30 @@
     },
     "type": "object"
    },
+   "CopyStatus": {
+    "description": "A copy or a vote on a server.",
+    "properties": {
+     "behind_bytes": {
+      "description": "About how far a copy is behind, when it is.",
+      "type": "integer"
+     },
+     "message": {
+      "type": "string"
+     },
+     "node_id": {
+      "description": "Empty once the server was removed from Slipway.",
+      "type": "string"
+     },
+     "state": {
+      "description": "Main, in_step, copying, starting, waiting, failed, away or lost for a copy; ready, starting, failed, away or lost for a vote.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "state"
+    ],
+    "type": "object"
+   },
    "Counts": {
     "description": "How much a database holds: its tables or collections, and their rows, documents or keys, each table counted to at most 1000001.",
     "properties": {
@@ -3700,6 +3724,107 @@
     },
     "required": [
      "error"
+    ],
+    "type": "object"
+   },
+   "Failover": {
+    "description": "A database's second copy.",
+    "properties": {
+     "copies": {
+      "description": "Where the two copies run, and `keepers` where the three keepers do, which vote on which copy is the main one.",
+      "items": {
+       "$ref": "#/components/schemas/FailoverPart"
+      },
+      "type": "array"
+     },
+     "keepers": {
+      "items": {
+       "$ref": "#/components/schemas/FailoverPart"
+      },
+      "type": "array"
+     },
+     "message": {
+      "description": "Says why Slipway turned it off by itself.",
+      "type": "string"
+     },
+     "since": {
+      "description": "When the stage began.",
+      "format": "date-time",
+      "type": "string"
+     },
+     "stage": {
+      "enum": [
+       "copying",
+       "leaving",
+       "off",
+       "on",
+       "preparing",
+       "switching"
+      ],
+      "type": "string"
+     },
+     "switched_at": {
+      "description": "When another copy last became the main one.",
+      "format": "date-time",
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "copies",
+     "keepers",
+     "since",
+     "stage"
+    ],
+    "type": "object"
+   },
+   "FailoverPart": {
+    "description": "A copy or a keeper on a server.",
+    "properties": {
+     "n": {
+      "type": "integer"
+     },
+     "node_id": {
+      "description": "Empty once the server was removed from Slipway.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "n"
+    ],
+    "type": "object"
+   },
+   "FailoverStatus": {
+    "description": "How a database's second copy does.",
+    "properties": {
+     "copies": {
+      "items": {
+       "$ref": "#/components/schemas/CopyStatus"
+      },
+      "type": "array"
+     },
+     "keepers": {
+      "description": "Has the servers that vote on which copy is the main one.",
+      "items": {
+       "$ref": "#/components/schemas/CopyStatus"
+      },
+      "type": "array"
+     },
+     "protected": {
+      "description": "True while everything saved is on both servers.",
+      "type": "boolean"
+     },
+     "waiting": {
+      "description": "Says what the next step waits for.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "copies",
+     "keepers",
+     "protected"
     ],
     "type": "object"
    },
@@ -9094,6 +9219,28 @@
      "environment": {
       "description": "The environment the service belongs to.",
       "type": "string"
+     },
+     "failover": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Failover"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Set once a Postgres database had a second copy on another server."
+     },
+     "failover_status": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/FailoverStatus"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "How the second copy of a database does; null without."
      },
      "git": {
       "anyOf": [
@@ -21893,6 +22040,292 @@
     "x-role": "Developer"
    }
   },
+  "/api/v1/projects/{project}/services/{name}/failover": {
+   "delete": {
+    "description": "The main copy starts again once, on the server it is on. The other server keeps the files of its copy.",
+    "operationId": "goBackToOneCopy",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The service's name.",
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ServiceView"
+        }
+       }
+      },
+      "description": "It has started."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Go back to one copy",
+    "tags": [
+     "Databases, files and backups"
+    ],
+    "x-role": "Developer"
+   },
+   "put": {
+    "description": "For Postgres. It takes over by itself when the server of the main copy is lost. A third server only votes. Give servers by ID or host name, or leave them out for Slipway to choose. The database starts again once. How it goes is in failover and failover_status of the service.",
+    "operationId": "keepSecondCopyOfDatabaseOnAnotherServer",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The service's name.",
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "example": {
+        "second": "srv-2",
+        "third": "srv-3"
+       },
+       "schema": {
+        "properties": {
+         "second": {
+          "type": "string"
+         },
+         "third": {
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ServiceView"
+        }
+       }
+      },
+      "description": "It has started."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Keep a second copy of a database on another server",
+    "tags": [
+     "Databases, files and backups"
+    ],
+    "x-role": "Developer"
+   }
+  },
+  "/api/v1/projects/{project}/services/{name}/failover/replace": {
+   "post": {
+    "description": "Leave lost out for a server that was removed from Slipway, and to for Slipway to choose.",
+    "operationId": "giveLostServerPartToAnotherServer",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The service's name.",
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "example": {
+        "lost": "srv-2",
+        "to": "srv-4"
+       },
+       "schema": {
+        "properties": {
+         "lost": {
+          "type": "string"
+         },
+         "to": {
+          "type": "string"
+         }
+        },
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ServiceView"
+        }
+       }
+      },
+      "description": "It has started."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Give a lost server's part to another server",
+    "tags": [
+     "Databases, files and backups"
+    ],
+    "x-role": "Developer"
+   }
+  },
+  "/api/v1/projects/{project}/services/{name}/failover/switch": {
+   "post": {
+    "description": "Open connections end, and apps connect again.",
+    "operationId": "makeSecondCopyMainOne",
+    "parameters": [
+     {
+      "description": "The project's name.",
+      "in": "path",
+      "name": "project",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The service's name.",
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "The environment. Default: production.",
+      "in": "query",
+      "name": "environment",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ServiceView"
+        }
+       }
+      },
+      "description": "It has started."
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "description": "What is wrong."
+     }
+    },
+    "summary": "Make the second copy the main one",
+    "tags": [
+     "Databases, files and backups"
+    ],
+    "x-role": "Developer"
+   }
+  },
   "/api/v1/projects/{project}/services/{name}/files": {
    "delete": {
     "operationId": "removeConfigFile",
@@ -28223,6 +28656,10 @@
     "seeHowLastCopyWent",
     "testRestoreNow",
     "setRestoreTests",
+    "keepSecondCopyOfDatabaseOnAnotherServer",
+    "goBackToOneCopy",
+    "makeSecondCopyMainOne",
+    "giveLostServerPartToAnotherServer",
     "showWhichMomentsDatabaseCanGoBackTo",
     "turnPointInTimeRestoreOnOrOff",
     "restoreDatabaseToMoment",

@@ -24,18 +24,19 @@
     },
     {
       "customType": "regex",
-      "description": "The images the agent runs, pinned in Go: Caddy, the registry, BuildKit, cloudflared, restic, the image scanner, the file storage and the helpers' Alpine",
+      "description": "The images the agent runs, pinned in Go: Caddy, the registry, BuildKit, cloudflared, restic, the image scanner, HAProxy, the file storage and the helpers' Alpine",
       "managerFilePatterns": [
         "/^internal/reconcile/(proxy|tunnel)\\.go$/",
         "/^internal/registry/registry\\.go$/",
         "/^internal/build/runner\\.go$/",
         "/^internal/scan/scan\\.go$/",
+        "/^internal/failover/failover\\.go$/",
         "/^internal/build/railpack\\.go$/",
         "/^internal/backup/volumes\\.go$/",
         "/^internal/state/databases\\.go$/"
       ],
       "matchStrings": [
-        "(?:Default\\w*Image|HelperImage|ResticImage|prepareBase|\\tImage|const Image)\\s*= \"(?<depName>[^\":]+):(?<currentValue>[^\"]+)\""
+        "(?:Default\\w*Image|HelperImage|ResticImage|ProxyImage|prepareBase|\\tImage|const Image)\\s*= \"(?<depName>[^\":]+):(?<currentValue>[^\"]+)\""
       ],
       "datasourceTemplate": "docker"
     },

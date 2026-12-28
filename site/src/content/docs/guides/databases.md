@@ -79,6 +79,10 @@ A database's **Database** tab in the Control Center shows:
 - when a restore was last verified;
 - the Public access section.
 
+## Keep a second copy on another server
+
+A Postgres database can have a second copy that takes over by itself when its server is lost. See [A database that survives a lost server](/guides/database-failover/).
+
 ## Look at and change the data
 
 A database's **Data** tab shows what is in it, without a client on your computer.

@@ -192,6 +192,7 @@ const rules: Rule[] = [
   rule('backup_failed', 'Backup failed', () => "A database's newest backup failed, until one succeeds."),
   rule('image_holes', 'Critical hole in an image', () => 'The image a service runs has a critical known hole that has a fix, until a newer version is deployed or the hole is accepted. Only while images are scanned.'),
   rule('secrets_stale', 'Secrets out of date', (_, s) => `An environment's secrets could not be read from Infisical for ${period(s)}. Its services keep the last values.`, { for_seconds: 1800 }),
+  rule('no_second_copy', 'Database without its second copy', (_, s) => `A database that has a second copy on another server would not have survived the loss of a server for ${period(s)}.`, { for_seconds: 300 }),
   rule('cron_failed', 'Cron job failed', () => "A cron job's newest run failed or timed out, and has no retries left, until a run succeeds."),
   rule('cron_skipped', 'Cron run skipped or missed', () => "A cron job's newest run was skipped because the last one still ran, or missed, until a run finishes."),
   rule('uptime_down', 'Site down', (_, s) => `An uptime check failed twice in a row from most of the places that run it${s ? `, and has been down for ${period(s)}` : ''}.`, { for_seconds: 0 }),

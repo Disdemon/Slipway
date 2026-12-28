@@ -29,8 +29,8 @@ install, guides, the CLI reference and the [architecture decisions](docs/adr/).
   [ADR-001](docs/adr/0001-no-orchestrator-in-core.md).
 - **Safe deploys by default.** Health-gated blue/green deploys with automatic
   rollback, and a preview environment for every pull request, or any branch or image.
-- **Backups you have tested.** Scheduled restore drills, and point-in-time
-  recovery for Postgres.
+- **Data that survives.** Scheduled restore drills, point-in-time recovery for
+  Postgres, and a second copy on another server that takes over by itself.
 - **Config as code, with an exit.** One `slipway.toml` per project, applied on
   push, and `slip eject` to plain Docker Compose plus a Caddyfile.
 - **An assistant you can trust with production.** Typed tools in risk tiers,
@@ -42,7 +42,7 @@ install, guides, the CLI reference and the [architecture decisions](docs/adr/).
 |---|---|
 | **Deploy** | Git push, Dockerfile, Railpack or an image; Docker Compose; 20 one-click templates and community catalogues; replicas across servers |
 | **Environments** | Projects with production, staging and per-PR previews; variables, secrets and references, also from Infisical; custom domains with automatic HTTPS |
-| **Data** | Postgres, MySQL, MariaDB, MongoDB and Redis; S3 backups, restore drills, point-in-time recovery for Postgres; volume backups |
+| **Data** | Postgres, MySQL, MariaDB, MongoDB and Redis; S3 backups, restore drills, point-in-time recovery and a second copy that takes over for Postgres; volume backups |
 | **Operate** | Live and stored logs with search and drains, HTTP request logs, traffic and response times for each app, metrics, alerts (chat, email, phone, PagerDuty, webhooks) with thresholds per project, uptime checks and status pages, cron jobs, a shell into any container |
 | **Servers** | WireGuard mesh between servers, a registry on each builder, image cleanup, system updates; create servers on Hetzner or DigitalOcean, DNS on Cloudflare |
 | **Teams** | Roles and project limits, SSO (Google, GitHub, OIDC), passkeys, two-factor sign-in, an audit log with a hash chain, image scanning for known holes |

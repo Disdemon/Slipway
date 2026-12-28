@@ -140,6 +140,10 @@ type Service struct {
 	LastDrill *DrillSummary `json:"last_drill,omitempty"`
 	// PITR is set when a Postgres database has point-in-time recovery on.
 	PITR *PITRSettings `json:"pitr,omitempty"`
+	// Failover is set once a Postgres database had a second copy on another
+	// server. See docs/adr/0109-database-failover.md.
+	Failover *Failover `json:"failover,omitempty"`
+	standby  bool
 	// Holes counts the known holes in the image it runs, once that was
 	// scanned and while images are.
 	Holes *HoleCounts `json:"holes,omitempty"`
@@ -205,7 +209,7 @@ func (s Service) Workload() workload.Spec {
 		v.Name = prefix + "-" + v.Name
 		w.Volumes = append(w.Volumes, v)
 	}
-	return s.withQueryStats(s.withPITR(s.withPublic(w)))
+	return s.withFailover(s.withQueryStats(s.withPITR(s.withPublic(w))))
 }
 
 // Label names the service for people: project/service in production,
@@ -541,6 +545,20 @@ type Store interface {
 	SyncSecretStore(ctx context.Context, project, env string, store SecretStore, found map[string]string, now time.Time) (StoreSync, error)
 	SecretStoreFailed(ctx context.Context, project, env, why string, now time.Time) error
 	RemoveSecretStore(ctx context.Context, project, env string) (SharedVariables, error)
+	// StartFailover gives a Postgres database a second copy on another
+	// server, AdvanceFailover takes it to the next stage, and StopFailover
+	// has it run alone again. SetFailoverMain records where the main copy is
+	// now, and ReplaceFailover gives a lost server's part to another one.
+	// Failovers returns the databases that have a second copy, and
+	// NodeFailovers those a node has a part in. See
+	// docs/adr/0109-database-failover.md.
+	StartFailover(ctx context.Context, project, env, name string, want FailoverServers, codename string, away []string, now time.Time) (Service, Change, error)
+	AdvanceFailover(ctx context.Context, svc Service, to FailoverStage, now time.Time) (Service, Change, error)
+	StopFailover(ctx context.Context, project, env, name, message string, now time.Time) (Service, Change, error)
+	SetFailoverMain(ctx context.Context, svc Service, nodeID string, timeline int64, now time.Time) (out Service, change Change, moved bool, err error)
+	ReplaceFailover(ctx context.Context, project, env, name, lost, to string, away []string, now time.Time) (Service, Change, error)
+	Failovers(ctx context.Context) ([]Service, error)
+	NodeFailovers(ctx context.Context, nodeID string) ([]Service, error)
 	// SecretStoreOf returns an environment's store with its credentials, and
 	// SecretStores all of them, the longest unread first.
 	SecretStoreOf(ctx context.Context, project, env string) (StoreToSync, error)

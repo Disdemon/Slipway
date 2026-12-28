@@ -315,6 +315,8 @@ func (s *PostgresStore) SetPITR(ctx context.Context, project, env, name string, 
 			return kindError(ErrInvalid, fmt.Errorf("%s is not a Postgres database; point-in-time recovery is for Postgres", cur.Label()))
 		case cur.Preview && p != nil:
 			return kindError(ErrInvalid, errors.New("a preview's databases are thrown away with it; they do not get point-in-time recovery"))
+		case p != nil && cur.Failover.Active():
+			return errNotAlone(cur, "point-in-time recovery")
 		case p != nil && cur.Replicas > 1:
 			return kindError(ErrInvalid, errors.New("a database runs one replica"))
 		}

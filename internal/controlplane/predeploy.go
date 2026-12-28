@@ -198,6 +198,7 @@ func (cp *ControlPlane) placedState(ctx context.Context, node state.Node, servic
 	}
 	doc := desiredState(node, services, builds, backups, cp.acmeEmail)
 	cp.replicaState(doc, services)
+	cp.copyState(doc, services)
 	if cp.hub.lacksEdgeRules(node.ID) {
 		cp.closeForOldAgent(node, doc)
 	}

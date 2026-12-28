@@ -6,6 +6,7 @@ import { useResource } from '../live'
 import { useCan } from '../me'
 import type { PanelTab } from '../router'
 import { Button, Confirm, CopyButton, ErrorNote, Icon, Loading, Pill, Skeleton, Status, Time, duration, toast, type Tone } from '../ui'
+import { copied } from './SecondCopy'
 import { AppLink, drillNouns, engines, schedules, urlVar } from './Database'
 
 // The first page of a database: how it is doing, whether its data is safe,
@@ -141,11 +142,16 @@ function Safety({ s, go }: { s: Service; go: (t: PanelTab) => void }) {
             : <>Backup #{drill.backup} came back whole{counts && `: ${plural(counts.objects, objects.slice(0, -1))}, ${plural(counts.rows, things.slice(0, -1))}`}</>}
         </Row>
       ) : <Row tone="idle" title="No restore tested yet">{good ? 'Slipway restores the newest backup into a throwaway copy and checks it.' : 'The first test comes after the first backup.'}</Row>}
+      {copied(s) && (s.failover!.stage === 'on'
+        ? <Row tone={s.failover_status?.protected ? 'ok' : 'warn'} title={s.failover_status?.protected ? 'Keeps working if a server is lost' : 'Would stop if its server is lost now'} action={open('Open')}>
+            {s.failover_status?.protected ? 'A second copy on another server takes over.' : 'Its second copy is not in step.'}
+          </Row>
+        : <Row tone="busy" title={s.failover!.stage === 'leaving' ? 'The second copy is being removed' : 'Getting a second copy'} action={open('Open')}>On another server.</Row>)}
       {d.engine === 'postgres' && (s.pitr
         ? <Row tone={pitr.data?.error ? 'warn' : pitr.data?.from ? 'ok' : 'busy'} title={pitr.data?.from ? 'Can go back to any minute' : 'Any minute: waiting for the first copy'}>
             {pitr.data?.error ? `Sending its log failed: ${pitr.data.error}` : `of the last ${plural(s.pitr.keep, 'day')}`}
           </Row>
-        : <Row tone="idle" title="Can only go back to a backup" action={open('Set up')}>Slipway can also keep every minute of the last days.</Row>)}
+        : !copied(s) && <Row tone="idle" title="Can only go back to a backup" action={open('Set up')}>Slipway can also keep every minute of the last days.</Row>)}
     </>
   }
   return <section><Heading title="Is the data safe?" /><ul className={box}>{rows}</ul></section>

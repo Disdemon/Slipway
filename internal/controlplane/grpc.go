@@ -231,6 +231,7 @@ func (s *agentService) WatchDesiredState(req *agentv1.WatchDesiredStateRequest, 
 	cp.hub.servesPaths(nodeID, req.GetPaths())
 	cp.hub.appliesContainer(nodeID, req.GetContainer())
 	cp.hub.runsTunnel(nodeID, req.GetTunnel())
+	cp.hub.runsCopies(nodeID, req.GetDatabaseCopies())
 	if err := cp.store.SetNodeRestic(ctx, nodeID, req.GetRestic()); err != nil {
 		cp.log.Warn("record how a node backs up volumes", "node_id", nodeID, "err", err)
 	}
@@ -360,6 +361,7 @@ func (s *agentService) ReportStatus(ctx context.Context, req *agentv1.ReportStat
 		if t := w.GetTrouble(); t != nil {
 			t.UnansweredError = cleanMessage(t.GetUnansweredError())
 		}
+		cleanCopy(w.GetCopy())
 		if p := w.GetPreDeploy(); p != nil {
 			p.Message = cleanMessage(p.GetMessage())
 			p.Output = state.TrimOutput(cleanLog(p.GetOutput()))
@@ -430,6 +432,7 @@ func (s *agentService) ReportStatus(ctx context.Context, req *agentv1.ReportStat
 	// Moves first: a service that will not start where it moved to goes back
 	// rather than fail its deploy.
 	s.cp.settleMoves(ctx, nodeID)
+	s.cp.failoverReport(before, req)
 	if err := s.cp.settleDeploys(ctx, nodeID, changed); err != nil {
 		return nil, status.Error(codes.Unavailable, "could not record the pre-deploy command; send it again")
 	}

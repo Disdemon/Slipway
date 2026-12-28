@@ -407,6 +407,8 @@ type ServiceView struct {
 	// AutoscaleStatus is what automatic scaling makes of it now; nil until
 	// Slipway has looked.
 	AutoscaleStatus *AutoscaleStatus `json:"autoscale_status,omitempty"`
+	// FailoverStatus is how the second copy of a database does; nil without.
+	FailoverStatus *FailoverStatus `json:"failover_status,omitempty"`
 	// InUse is what it uses now; only ListServices fills it in.
 	InUse *InUse `json:"in_use,omitempty"`
 	// CannotSleep says why it does not sleep, whatever its setting.
@@ -584,6 +586,7 @@ func (cp *ControlPlane) view(svc state.Service, reported map[string]*agentv1.Wor
 	if svc.NodeID == "" {
 		return v
 	}
+	v.FailoverStatus = cp.failoverStatus(svc)
 	w := svc.Workload()
 	if st, ok := reported[w.Name]; ok {
 		v.Status = cp.workloadStatus(svc, st, w.Hash())

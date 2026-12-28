@@ -117,6 +117,7 @@ export function copies(s: Service, n: number): Service['replica_status'] {
 export const nodes: Node[] = [
   { id: 'fra-1', cpus: 4, memory: 8, disk: 160, used: 0.44, age: 212, builder: true },
   { id: 'fra-2', cpus: 4, memory: 8, disk: 160, used: 0.31, age: 96, builder: false },
+  { id: 'nbg-1', cpus: 2, memory: 4, disk: 40, used: 0.22, age: 41, builder: false },
 ].map((n, i) => ({
   id: n.id, hostname: n.id, os: 'linux', arch: 'amd64', agent_version: 'v0.3.0', enrolled_at: ago(n.age * DAY), generation: 240 + i, connected: true, last_seen: now(),
   proxy: { state: 'running' }, ...(n.builder && { builder: { cpu_millis: 2000, memory_bytes: 4 * GiB } }),
@@ -126,7 +127,7 @@ export const nodes: Node[] = [
     memory_reserved: 0, memory_limits: (4 - i) * GiB, services: 0, unlimited: 0, disk_total: n.disk * GiB, disk_used: Math.round(n.disk * GiB * n.used),
   },
   system: {
-    name: 'Ubuntu 24.04.3 LTS', kernel: '6.8.0-90-generic', booted_at: ago((24 - i * 9) * DAY), checked_at: ago(3 * HOUR + i * 20 * MIN), updates: i ? 7 : 0, security: i ? 2 : 0, docker: 0,
+    name: 'Ubuntu 24.04.3 LTS', kernel: '6.8.0-90-generic', booted_at: ago((24 - i * 9) * DAY), checked_at: ago(3 * HOUR + i * 20 * MIN), updates: i === 1 ? 7 : 0, security: i === 1 ? 2 : 0, docker: 0,
     restart_required: false, automatic: !i, control_plane: !i, installing: false,
   },
 }))
@@ -238,7 +239,7 @@ function others() {
     project: 'statistics', name: 'umami', node: 'fra-1', image: 'ghcr.io/umami-software/umami:3.5.1', port: 3000, domains: [{ host: 'stats.example.com', port: 3000 }], vars: { DATABASE_URL: '${{umami-db.DATABASE_URL}}' }, secrets: ['APP_SECRET'],
     spec: { health: { path: '/api/heartbeat', port: 3000 }, memory_bytes: 512 * MiB }, load: { cpu: 6, memory: 168 * MiB, requests: 190, ms: 14 }, history: { count: 4, every: 24 * 14, last: 24 * 9 }, more: { stack: 'umami' },
   })
-  make({ project: 'statistics', name: 'umami-db', node: 'fra-1', database: { engine: 'postgres', version: '17', backup: 'daily', keep: 7 }, load: { cpu: 3, memory: 132 * MiB, requests: 0, ms: 0 }, history: { count: 1, every: 1, last: 24 * 61 }, more: { stack: 'umami' } })
+  make({ project: 'statistics', name: 'umami-db', node: 'fra-1', database: { engine: 'postgres', version: '17', backup: 'daily', keep: 7 }, load: { cpu: 3, memory: 132 * MiB, requests: 0, ms: 0 }, history: { count: 1, every: 1, last: 24 * 61 }, more: { stack: 'umami', failover: { stage: 'on', since: ago(18 * DAY), copies: [{ n: 1, node_id: 'fra-1' }, { n: 2, node_id: 'fra-2' }], keepers: nodes.map((x, i) => ({ n: i + 1, node_id: x.id })) } } })
 }
 
 shop()
