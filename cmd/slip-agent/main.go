@@ -442,6 +442,7 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		}
 	}()
 	workloads.Wake = poke
+	meshes.Wake = poke
 	if sleeper != nil {
 		sleeper.Wake = poke
 		go sleeper.Run(ctx)

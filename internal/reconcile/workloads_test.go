@@ -20,6 +20,8 @@ import (
 
 // fakeRuntime is an in-memory Docker that records the calls made to it.
 type fakeRuntime struct {
+	// gone are networks that could not be made.
+	gone map[string]bool
 	// private gives the sign-in, as Docker gets it, that an image needs.
 	private map[string]string
 	// refuseLogins has the registry accept no sign-in.
@@ -179,6 +181,9 @@ func (f *fakeRuntime) EnsureMeshNetwork(_ context.Context, spec docker.NetworkSp
 func (f *fakeRuntime) ConnectNetworkAt(_ context.Context, network, id, ipv4 string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.gone[network] {
+		return fmt.Errorf("connect: %w", docker.ErrNotFound)
+	}
 	f.record("connect %s %s at %s", id, network, ipv4)
 	c := f.containers[id]
 	if c.NetworkSettings.Networks == nil {
